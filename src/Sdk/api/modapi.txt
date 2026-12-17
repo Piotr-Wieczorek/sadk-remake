@@ -3763,6 +3763,7 @@ Core.Game.Settlers.Settler? Core.Game.Settlers.SettlerSystem.FindNearest(Sadk.En
 Core.Game.Settlers.SettlerSystem.ctor()
 Sadk.Engine.Content.GameConfigDef Core.Game.Settlers.SettlerSystem.Config { get; }
 Sadk.Engine.Registry.RegistryEntry? Core.Game.Settlers.SettlerSystem.SkeletonDoodad { get; }
+Sadk.Engine.Simulation.SettlerRenderInputs Core.Game.Settlers.SettlerSystem.RenderInputsOf(Core.Game.Settlers.Settler s)
 System.Boolean Core.Game.Settlers.SettlerSystem.LeavesBuilding(Sadk.Engine.Registry.RegistryEntry good)
 System.Boolean Core.Game.Settlers.SettlerSystem.RemoveSettler(Core.Game.Settlers.Settler s)
 System.Boolean Core.Game.Settlers.SettlerSystem.SetLook(Core.Game.Settlers.Settler settler, Sadk.Engine.Registry.RegistryEntry? look)
@@ -9056,6 +9057,7 @@ default System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.Building
 default System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.EntityId> Sadk.Engine.Simulation.IBuildingView.DepotSettlers { get; }
 default System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.EntityId> Sadk.Engine.Simulation.IBuildingView.HomeSettlers { get; }
 default System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.EntityId> Sadk.Engine.Simulation.IBuildingView.Workers { get; }
+default System.ValueTuple<System.Single, System.Single>? Sadk.Engine.Simulation.IBuildingView.SiteShip { get; }
 type interface Sadk.Engine.Simulation.ICommandHandler [NamedContract("commandHandler")]
 Sadk.Engine.Simulation.CommandResult Sadk.Engine.Simulation.ICommandHandler.Validate(Sadk.Engine.Simulation.IGameCommand command, Sadk.Engine.Simulation.CommandContext ctx)
 System.Void Sadk.Engine.Simulation.ICommandHandler.Execute(Sadk.Engine.Simulation.IGameCommand command, Sadk.Engine.Simulation.CommandContext ctx)
@@ -9155,6 +9157,8 @@ System.Int32 Sadk.Engine.Simulation.IMilitaryBuildingView.FlagSoldierCount { get
 System.Int32 Sadk.Engine.Simulation.IMilitaryBuildingView.SoldierKind { get; }
 System.Int32 Sadk.Engine.Simulation.IMilitaryBuildingView.Zone { get; }
 System.Single Sadk.Engine.Simulation.IMilitaryBuildingView.CatapultFireStamp { get; }
+default Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.IMilitaryBuildingView.CatapultTargetBuilding { get; }
+default Sadk.Engine.Simulation.MapPos Sadk.Engine.Simulation.IMilitaryBuildingView.CatapultTarget { get; }
 type interface Sadk.Engine.Simulation.IMilitaryQueries
 System.Boolean Sadk.Engine.Simulation.IMilitaryQueries.IsOccupied(Sadk.Engine.Simulation.EntityId building)
 System.Int32 Sadk.Engine.Simulation.IMilitaryQueries.ToggleSoldierKindBlockReason(Sadk.Engine.Simulation.EntityId building)
@@ -9233,6 +9237,9 @@ Sadk.Engine.Simulation.MapPos Sadk.Engine.Simulation.ISettlerView.LookAt { get; 
 Sadk.Engine.Simulation.MotionSample Sadk.Engine.Simulation.ISettlerView.Motion { get; }
 System.Boolean Sadk.Engine.Simulation.ISettlerView.AboardShip { get; }
 System.Int32 Sadk.Engine.Simulation.ISettlerView.State { get; }
+default System.Boolean Sadk.Engine.Simulation.ISettlerView.HasNotArrived { get; }
+default System.Boolean Sadk.Engine.Simulation.ISettlerView.IsInWorkCycle { get; }
+default System.Single Sadk.Engine.Simulation.ISettlerView.WorkProgress { get; }
 type interface Sadk.Engine.Simulation.ISettlerWorkView
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.ISettlerWorkView.CarrierStreet(Sadk.Engine.Simulation.EntityId carrier)
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.ISettlerWorkView.WorkDeposit(Sadk.Engine.Simulation.EntityId worker)
@@ -9482,6 +9489,10 @@ type sealed class Sadk.Engine.Simulation.MissingTribeException : System.Exceptio
 Sadk.Engine.Simulation.MissingTribeException.ctor(System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Int32, System.Int32>> players)
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Int32, System.Int32>> Sadk.Engine.Simulation.MissingTribeException.Players { get; }
 System.String Sadk.Engine.Simulation.MissingTribeException.Text(Sadk.Engine.Simulation.MapContent content)
+Sadk.Engine.Simulation.MapPos Sadk.Engine.Simulation.MotionSample.PathStart { get; init; }
+Sadk.Engine.Simulation.MapPos Sadk.Engine.Simulation.MotionSample.PathTarget { get; init; }
+System.Int32 Sadk.Engine.Simulation.MotionSample.PathCount { get; init; }
+System.Int32 Sadk.Engine.Simulation.MotionSample.PathIndex { get; init; }
 type class Sadk.Engine.Simulation.NamedAttribute : System.Attribute
 Sadk.Engine.Simulation.NamedAttribute.ctor(System.String name)
 System.String Sadk.Engine.Simulation.NamedAttribute.Name { get; }
@@ -9931,6 +9942,7 @@ override System.Type Sadk.Engine.Simulation.SettlerLookChanged.EqualityContract 
 type sealed record Sadk.Engine.Simulation.SettlerPathChanged : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.SettlerPathChanged>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.SettlerPathChanged.Id { get; init; }
 Sadk.Engine.Simulation.SettlerPathChanged.ctor(Sadk.Engine.Simulation.EntityId Id)
+System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MapPos>? Sadk.Engine.Simulation.SettlerPathChanged.Cells { get; init; }
 override System.Type Sadk.Engine.Simulation.SettlerPathChanged.EqualityContract { protected get; }
 type sealed record Sadk.Engine.Simulation.SettlerProfessionChanged : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.SettlerProfessionChanged>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
 Sadk.Engine.Registry.RegistryEntry Sadk.Engine.Simulation.SettlerProfessionChanged.From { get; init; }
@@ -9939,6 +9951,25 @@ Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.SettlerProfessionChanged.
 Sadk.Engine.Simulation.SettlerProfessionChanged.ctor(Sadk.Engine.Simulation.EntityId Settler, System.Int32 Owner, Sadk.Engine.Registry.RegistryEntry From, Sadk.Engine.Registry.RegistryEntry To)
 System.Int32 Sadk.Engine.Simulation.SettlerProfessionChanged.Owner { get; init; }
 override System.Type Sadk.Engine.Simulation.SettlerProfessionChanged.EqualityContract { protected get; }
+type record struct Sadk.Engine.Simulation.SettlerRenderInputs : System.IEquatable<Sadk.Engine.Simulation.SettlerRenderInputs>
+Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.SettlerRenderInputs.CarrierStreet { get; init; }
+Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.SettlerRenderInputs.WorkDeposit { get; init; }
+Sadk.Engine.Simulation.FinePos? Sadk.Engine.Simulation.SettlerRenderInputs.Opponent { get; init; }
+Sadk.Engine.Simulation.FinePos? Sadk.Engine.Simulation.SettlerRenderInputs.ShipRide { get; init; }
+Sadk.Engine.Simulation.FinePos? Sadk.Engine.Simulation.SettlerRenderInputs.Site { get; init; }
+Sadk.Engine.Simulation.FinePos? Sadk.Engine.Simulation.SettlerRenderInputs.Work { get; init; }
+Sadk.Engine.Simulation.MapPos Sadk.Engine.Simulation.SettlerRenderInputs.LookAt { get; init; }
+Sadk.Engine.Simulation.SettlerRenderInputs.ctor(Sadk.Engine.Simulation.MapPos LookAt, Sadk.Engine.Simulation.FinePos? ShipRide, Sadk.Engine.Simulation.FinePos? Opponent, Sadk.Engine.Simulation.FinePos? Site, Sadk.Engine.Simulation.FinePos? Work, Sadk.Engine.Simulation.EntityId WorkDeposit, System.Boolean WorksAtDeposit, System.Single? WorkAnimSpeed, Sadk.Engine.Simulation.EntityId CarrierStreet, System.Boolean SpeedRaised, System.Boolean PresentInBuilding)
+System.Boolean Sadk.Engine.Simulation.SettlerRenderInputs.PresentInBuilding { get; init; }
+System.Boolean Sadk.Engine.Simulation.SettlerRenderInputs.SpeedRaised { get; init; }
+System.Boolean Sadk.Engine.Simulation.SettlerRenderInputs.WorksAtDeposit { get; init; }
+System.Single? Sadk.Engine.Simulation.SettlerRenderInputs.WorkAnimSpeed { get; init; }
+static Sadk.Engine.Simulation.SettlerRenderInputs Sadk.Engine.Simulation.SettlerRenderInputs.None { get; }
+type sealed record Sadk.Engine.Simulation.SettlerRenderInputsChanged : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.SettlerRenderInputsChanged>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
+Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.SettlerRenderInputsChanged.Settler { get; init; }
+Sadk.Engine.Simulation.SettlerRenderInputs Sadk.Engine.Simulation.SettlerRenderInputsChanged.Inputs { get; init; }
+Sadk.Engine.Simulation.SettlerRenderInputsChanged.ctor(Sadk.Engine.Simulation.EntityId Settler, Sadk.Engine.Simulation.SettlerRenderInputs Inputs)
+override System.Type Sadk.Engine.Simulation.SettlerRenderInputsChanged.EqualityContract { protected get; }
 type record struct Sadk.Engine.Simulation.SettlerRoute : System.IEquatable<Sadk.Engine.Simulation.SettlerRoute>
 Sadk.Engine.Simulation.SettlerRoute.ctor(System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MapPos> Cells, System.Int32 Index)
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MapPos> Sadk.Engine.Simulation.SettlerRoute.Cells { get; init; }

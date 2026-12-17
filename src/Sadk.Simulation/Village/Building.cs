@@ -129,12 +129,25 @@ public sealed partial class Building : MapEntity, IBuildingView
     IEnumerable<KeyValuePair<RegistryEntry, int>> IBuildingView.OutputStock => OutputStock.Entries;
     IEnumerable<KeyValuePair<RegistryEntry, int>> IBuildingView.SiteStock => EffectiveConstruction.Stock.Entries;
     IEnumerable<KeyValuePair<RegistryEntry, bool>> IBuildingView.GoodFlags => GoodFlags;
+    (float RemainingMain, float RemainingFrame)? IBuildingView.SiteShip => Village.SiteShip(this);
     int IBuildingView.WorkerCount => WorkerCount;
     bool IBuildingView.Upgrading => Upgrade.Active;
     RegistryEntry? IBuildingView.UpgradeTarget => Upgrade.Active ? Upgrade.Target : null;
     float IBuildingView.UpgradeRemainingA => Upgrade.Active ? Upgrade.Site.RemainingA : 0f;
     float IBuildingView.UpgradeRemainingB => Upgrade.Active ? Upgrade.Site.RemainingB : 0f;
-    IReadOnlyList<BuildingRequest> IBuildingView.Requests => Requests.All.Select(r => new BuildingRequest(r.Good, r.Package)).ToArray();
+    // the view's list, refilled at each read (valid until the next): a view cache, never saved, hashed or walked by the simulation
+    readonly List<BuildingRequest> requestsView = new();
+
+    IReadOnlyList<BuildingRequest> IBuildingView.Requests
+    {
+        get
+        {
+            requestsView.Clear();
+            var all = Requests.All;
+            for (int i = 0; i < all.Count; i++) requestsView.Add(new BuildingRequest(all[i].Good, all[i].Package));
+            return requestsView;
+        }
+    }
     IReadOnlyList<EntityId> IBuildingView.Workers => WorkerSlots;
     IReadOnlyList<EntityId> IBuildingView.DepotSettlers => DepotSettlers;
     IReadOnlyList<EntityId> IBuildingView.HomeSettlers => HomeSettlers;

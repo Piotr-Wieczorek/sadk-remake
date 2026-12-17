@@ -139,6 +139,12 @@ public interface IBuildingView : IEntityView
     /// "+N" of a soldier or a second carrier counts them by type (<c>ReferencesSettler::CountByPropertyId</c> S 0053d840).
     /// </summary>
     IReadOnlyList<EntityId> HomeSettlers => Array.Empty<EntityId>();
+
+    /// <summary>
+    /// The remaining main and frame work of the ship a ship-building site builds (<c>Construction +0x50</c>, <c>shipRef</c>; the
+    /// ship's <c>+0x4c</c> and <c>+0x48</c>), null for any other building.
+    /// </summary>
+    (float RemainingMain, float RemainingFrame)? SiteShip => null;
 }
 
 /// <summary>

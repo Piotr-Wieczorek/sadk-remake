@@ -86,11 +86,6 @@ public sealed class CarrierBoats(CharacterLayer layer, CharacterEvasion evasion,
     public IParticles? Particles { get; set; }
 
     /// <summary>
-    /// The street a carrier's movement refers to (<see cref="ISettlerWorkView.CarrierStreet"/>); null: none.
-    /// </summary>
-    public Func<long, long>? CarrierStreet { get; set; }
-
-    /// <summary>
     /// Whether a logic cell has the water bit 0x4 (<see cref="GridBits.Water"/>); null: none has.
     /// </summary>
     public Func<MapPos, bool>? WaterCell { get; set; }
@@ -158,9 +153,10 @@ public sealed class CarrierBoats(CharacterLayer layer, CharacterEvasion evasion,
     /// <summary>
     /// <c>CharacterCarrier::Update</c> S 006c9250 for one carrier in a logic tick (see the class): <paramref name="moving"/>
     /// the logic movement's step runs, <paramref name="holding"/> the good in his hands (none: null),
-    /// <paramref name="dying"/> state 5, <paramref name="cell"/> his logic cell.
+    /// <paramref name="dying"/> state 5, <paramref name="cell"/> his logic cell, <paramref name="street"/> the street his
+    /// movement refers to (<see cref="SettlerRenderInputs.CarrierStreet"/>, −1 for none).
     /// </summary>
-    public Result Update(long id, bool moving, string? holding, bool dying, MapPos cell, float seconds)
+    public Result Update(long id, bool moving, string? holding, bool dying, MapPos cell, long street, float seconds)
     {
         if (!rowers.TryGetValue(id, out var r)) rowers[id] = r = new Rower();
         if (!OnWaterTile(id, cell))
@@ -171,15 +167,14 @@ public sealed class CarrierBoats(CharacterLayer layer, CharacterEvasion evasion,
             if (!dying) evasion.SetHeight(id, 0f);
             return new Result(-1, false, null);
         }
-        long streetId = CarrierStreet?.Invoke(id) ?? -1;
-        if (streetId < 0 || !streets.TryGetValue(streetId, out var street))
+        if (street < 0 || !streets.TryGetValue(street, out var boat))
         {
             r.Boat = -1;
             r.OnBoat = false;
             return new Result(-1, false, null);
         }
-        r.Draft = street.Draft;
-        r.Boat = streetId;
+        r.Draft = boat.Draft;
+        r.Boat = street;
         // the carrier holds his wake while he lives (paused, the particle layer parks it); one freed under him (the shown map
         // cleared) is started again
         if (Live(r.Fx) is null && Particles is { } particles && layer.Get(id) is { } record)
@@ -187,7 +182,7 @@ public sealed class CarrierBoats(CharacterLayer layer, CharacterEvasion evasion,
             r.Fx = particles.Start("BoatFX", null, record.Current.Drawn);
             r.Fx?.SetEmitting(false, layer.PresentationTime);
         }
-        if (!street.HasBoat) return new Result(-1, false, null);
+        if (!boat.HasBoat) return new Result(-1, false, null);
         bool useBoat = !evasion.AtPathEnd(id);
         if (useBoat && layer.Get(id) is { } drawn)
         {
@@ -216,15 +211,15 @@ public sealed class CarrierBoats(CharacterLayer layer, CharacterEvasion evasion,
         float bob = MathF.Sin(r.BobPhase) * 0.15f + 0.3f;
         if (r.OnBoat)
         {
-            street.PaddleShown = true;
-            Items?.SetVisible(street.Paddle, true);
+            boat.PaddleShown = true;
+            Items?.SetVisible(boat.Paddle, true);
             evasion.SetSnapToTerrain(id, false);
             evasion.SetHeight(id, r.Draft * bob);
             r.BobPhase = seconds * 0.7f * TwoPi + r.BobPhase;
             return new Result(moving ? 5 : 4, keyChanged, keyA);
         }
-        street.PaddleShown = false;
-        Items?.SetVisible(street.Paddle, false);
+        boat.PaddleShown = false;
+        Items?.SetVisible(boat.Paddle, false);
         evasion.SetSnapToTerrain(id, true);
         var logic = evasion.LogicPosition(id) ?? layer.Get(id)?.Current.Position ?? Vector3.Zero;
         float height = r.Draft * bob + geometry.WaterY - geometry.HeightAt(logic.X, logic.Z);

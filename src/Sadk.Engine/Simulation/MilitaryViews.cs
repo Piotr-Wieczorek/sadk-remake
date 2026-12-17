@@ -245,6 +245,17 @@ public interface IMilitaryBuildingView
     /// 0 while a shot runs, which <c>CatapultBuilding::Update</c> S 006d6000 reads for the throw and its sound.
     /// </summary>
     float CatapultFireStamp { get; }
+
+    /// <summary>
+    /// The cell a catapult aims its next stone at (its catapult state's target); <see cref="MapPos.None"/> for none and for
+    /// another building.
+    /// </summary>
+    MapPos CatapultTarget => MapPos.None;
+
+    /// <summary>
+    /// The building standing on <see cref="CatapultTarget"/>; none without one.
+    /// </summary>
+    EntityId CatapultTargetBuilding => EntityId.None;
 }
 
 /// <summary>

@@ -7,10 +7,21 @@ namespace Sadk.Engine.Simulation;
 /// A walker started a walk or a new step on a changed path (docs/remake/sim-boundary.md §5.1, state group; the original's
 /// callback slot <c>+0x5c</c>, <c>NotifySettler_Slot5C</c>, raised by <c>SettlerMovement::StartRoughMove</c> S 00657480,
 /// <c>MoveToFinePos</c> S 006574d0 and <c>SettlerMovement::Update</c> S 00658140). The presentation rebuilds the street
-/// spline or the straight step from the next motion sample.
+/// spline or the straight step from the next motion sample (its <see cref="MotionSample.PathStart"/>,
+/// <see cref="MotionSample.PathTarget"/>) and, for a walk along no street, from <see cref="Cells"/>.
 /// </summary>
 [ModApi]
-public sealed record SettlerPathChanged(EntityId Id) : SimEvent;
+public sealed record SettlerPathChanged(EntityId Id) : SimEvent
+{
+    /// <summary>
+    /// The rough path's cells when the walk follows no street (path mode 1, the free path <c>SettlerMovement +0x58</c>; or a
+    /// street path whose street reference is not valid, <c>+0x90</c>) and no fine walk is on: target first as the logic keeps
+    /// them, copied when the path changed. Null for a walk along a street (its route is the street's own cells), a fine walk
+    /// or a walker without one. The original's render movement builds the route spline of such a walk through them
+    /// (<c>CharacterMovement::SetPath</c> S 006c5160).
+    /// </summary>
+    public IReadOnlyList<MapPos>? Cells { get; init; }
+}
 
 /// <summary>
 /// An entity's action timer started (sim-boundary.md §5.1; <c>NSettlers::Animation::Start</c> S 0065f080, which the original's
@@ -113,4 +124,20 @@ public interface ISettlerView : IEntityView, IActionTimerView
     /// S 0053bfb0): the ship the settler rides (its cargo or on its way to board), none when it rides no ship.
     /// </summary>
     EntityId Ship { get; }
+
+    /// <summary>
+    /// <c>Settler::HasNotArrived</c> (virtual slot 9): the settler is still on its way to its workplace or home (the info box's
+    /// "moving" mark of a worker slot).
+    /// </summary>
+    bool HasNotArrived => false;
+
+    /// <summary>
+    /// <c>Settler::IsInWorkCycle</c> (virtual slot 10; a worker's S 0065c7d0): the settler is inside a work cycle.
+    /// </summary>
+    bool IsInWorkCycle => false;
+
+    /// <summary>
+    /// A worker's progress through its work cycle, 0 to 1 (<c>Production::GetWorkProgress</c> S 00565770); 0 for other settlers.
+    /// </summary>
+    float WorkProgress => 0f;
 }

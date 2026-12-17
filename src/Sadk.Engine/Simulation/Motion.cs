@@ -48,6 +48,34 @@ public readonly record struct MotionSample(EntityId Id, FinePos From, FinePos To
     public MapPos Cell { get; init; } = MapPos.None;
 
     /// <summary>
+    /// While the step runs, the number of cells of the rough path the walker follows (a settler's street path in street mode,
+    /// else its free path: <c>SettlerMovement +0x44</c> picks <c>+0x90</c> or <c>+0x58</c>); 0 standing and where the source
+    /// gives none. The original's render movement reads it with <see cref="PathIndex"/> to place a step on the route spline
+    /// (<c>CharacterMovement::StepAlongSpline</c> S 006c4d90).
+    /// </summary>
+    [ModApi]
+    public int PathCount { get; init; }
+
+    /// <summary>
+    /// While the step runs, the index of the rough path's cell the walker goes to (the street path's <c>+0x84</c>, the free
+    /// path's <c>+0x68</c>; the cells are kept target first, so it counts down); 0 standing.
+    /// </summary>
+    [ModApi]
+    public int PathIndex { get; init; }
+
+    /// <summary>
+    /// While the step runs, the rough path's last cell (where it began: the original's back of the path), and
+    /// <see cref="PathTarget"/> its first (where it ends, its front); <see cref="MapPos.None"/> standing or for an empty path.
+    /// <c>CharacterMovement::SetPath</c> S 006c5160 looks both up among the route spline's cells for the segment range.
+    /// </summary>
+    [ModApi]
+    public MapPos PathStart { get; init; } = MapPos.None;
+
+    /// <inheritdoc cref="PathStart"/>
+    [ModApi]
+    public MapPos PathTarget { get; init; } = MapPos.None;
+
+    /// <summary>
     /// The step is running: <c>progress &gt;= 0</c>.
     /// </summary>
     public bool Moving => Progress >= 0f;

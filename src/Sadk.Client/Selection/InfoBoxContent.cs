@@ -54,13 +54,13 @@ public static class InfoBoxContent
     /// <summary>
     /// The product fans' progress (S 00635c50): 1, or while the type makes goods and is no catapult
     /// (<c>Production::ProducesGoods</c> S 00565550) and its first worker is in a work cycle (<c>Production::IsWorkerInWorkCycle</c>
-    /// S 00565740: <c>Worker::IsInWorkCycle</c> S 0065c7d0) that worker's <see cref="Worker.WorkProgress"/>
-    /// (<c>Production::GetWorkProgress</c> S 00565770). A presentation read of core.game's settler (no engine view carries it).
+    /// S 00565740: <c>Worker::IsInWorkCycle</c> S 0065c7d0) that worker's <see cref="ISettlerView.WorkProgress"/>
+    /// (<c>Production::GetWorkProgress</c> S 00565770).
     /// </summary>
     public static float ProductProgress(IWorldView world, IBuildingView b, BuildingDef def)
     {
         if (def.Production.Product.Good?.Entry is null || def.Military.Catapult) return 1f;
-        if (b.WorkerCount <= 0 || b.Workers.Count == 0 || !world.TryGet<Worker>(b.Workers[0], out var worker) || !worker.IsInWorkCycle) return 1f;
+        if (b.WorkerCount <= 0 || b.Workers.Count == 0 || !world.TryGet<ISettlerView>(b.Workers[0], out var worker) || !worker.IsInWorkCycle) return 1f;
         return worker.WorkProgress;
     }
 
@@ -185,8 +185,8 @@ public static class InfoBoxContent
 
     /// <summary>
     /// <c>GoodButton::SetFromBuildingWorker</c> S 006308b0: the type's worker (<c>BuildingProperty+0x90</c>), maximum 1; with a
-    /// worker amount 1, the first worker as the unit, "moving" from its slot 9 (<see cref="Settler.HasNotArrived"/>) and "working"
-    /// from its slot 10 (<see cref="Settler.IsInWorkCycle"/>); without one amount 0 and marked "not available". The button shows
+    /// worker amount 1, the first worker as the unit, "moving" from its slot 9 (<see cref="ISettlerView.HasNotArrived"/>) and "working"
+    /// from its slot 10 (<see cref="ISettlerView.IsInWorkCycle"/>); without one amount 0 and marked "not available". The button shows
     /// no count (<c>SetEntry(…, false)</c>).
     /// </summary>
     internal static GoodSlot? WorkerOf(IWorldView world, IBuildingView b)
@@ -197,10 +197,10 @@ public static class InfoBoxContent
     }
 
     // a present settler on a worker button: amount 1 of 1, its unit, moving (slot 9) and working (slot 10) as the original's
-    // virtual calls give them (a presentation read of core.game's settler)
+    // virtual calls give them (the settler's view)
     internal static GoodSlot SettlerSlot(IWorldView world, Sadk.Engine.Registry.RegistryEntry good, EntityId id)
     {
-        world.TryGet<Settler>(id, out var s);
+        world.TryGet<ISettlerView>(id, out var s);
         return new GoodSlot(good, Amount: 1, Max: 1, Moving: s?.HasNotArrived ?? false, Working: s?.IsInWorkCycle ?? false, Unit: id);
     }
 
@@ -211,7 +211,7 @@ public static class InfoBoxContent
     /// (<c>Building::GetConstruction</c> S 0055bf90: the upgrade's while one runs): of a ship-building site whose construction
     /// references a ship (<c>shipRef</c>, <c>Construction +0x50</c>) the ship's two remaining values (<c>(1 − ship+0x4c) +
     /// (1 − ship+0x48)</c>), else the construction's own (<c>(1 − remainingB) + (1 − remainingA)</c>), halved. The ship is a
-    /// presentation read of core.game's village (<see cref="VillageSystem.SiteShip"/>).
+    /// site's view (<see cref="IBuildingView.SiteShip"/>).
     /// <para>[TODO] S 006397e0: the box's second branch, a selected ship under construction (game selection kind 5: the progress
     /// of the ship at <c>selection+0x88</c>, the tribe's builder, and the material list of the site the ship's builder works for,
     /// hidden without one) is not built. A click never reaches it: a ship on its slipway selects its site
@@ -221,7 +221,7 @@ public static class InfoBoxContent
     public static float ConstructionProgress(IWorldView world, IBuildingView b)
     {
         if (b.Upgrading) return ProgressOf(b.UpgradeRemainingB, b.UpgradeRemainingA);
-        if (world.TryGet<Building>(b.Id, out var site) && world.View<VillageSystem>()?.SiteShip(site) is { } ship)
+        if (b.SiteShip is { } ship)
             return ProgressOf(ship.RemainingFrame, ship.RemainingMain);
         return ProgressOf(b.RemainingB, b.RemainingA);
     }

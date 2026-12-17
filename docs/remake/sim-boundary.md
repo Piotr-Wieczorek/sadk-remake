@@ -280,7 +280,7 @@ that ran when a drawing ended as `drawwait`.
 visibility maps computed against a read-only view, applied in a fixed order; deadline jobs started at tick N and
 applied at N + k). Not designed yet; it may not draw random numbers or combine floats out of order.
 
-### 4.4 The read model [the maintainer's decision 2026-12-17; steps 0 and 1B implemented; switched over: the grids and the queries]
+### 4.4 The read model [the maintainer's decisions 2026-12-17: option D, then pattern 3; steps 0, 1B and P3-1a implemented; from the change stream: the grids and the settlers; switched over: the queries]
 
 **The presentation reads a published world** [implemented]. At a tick boundary the thread that holds the world copies what
 the presentation reads into a **frame** (`Sadk.Engine.Simulation.ReadModel.WorldFrame`): the views of the catalog's
@@ -292,6 +292,16 @@ thread has moved past it, and a publication is made only when the main thread ha
 command changed the world since. The frame answers `View<T>` from the system views, `TryGet<T>` and `Query` from the
 entities of the published kinds (ordered by id); it holds no grids (`Map` is null).
 
+**Pattern 3: changes, not snapshots** [the maintainer's decision 2026-12-17]. The simulation runs as fast as it can on its
+own thread and clock and never waits for the renderer; the presentation keeps its own state per entity and takes only the
+changes the tick records carry (events, motion samples, grid patches), and interpolates the motion by simulation time, so a
+simulation that cannot keep the set speed slows what happens on screen while the frames stay smooth. No handover may cost in
+proportion to the world: no snapshot of every view per frame, no reads on a schedule under a lock. Each group's change stream
+is proven complete by a differential test: the state rebuilt from the records alone equals what the world's views say at
+every tick. The frame below stays for the system views published so far and the standing queries; entities are not published
+whole, they come from the change stream group by group (the grids, "Grid patches"; the settlers, "The settlers from the change
+stream"; the buildings, flags, streets, goods, info boxes, tooltips and the mods' reads [TODO P3-1b]).
+
 **The facade** [implemented]. `ISimHost.World`, `MatchContext.World` and the feeds' `FeedTarget.World` return the host's
 `ShownWorld`, which forwards each read per view: to the shown frame when one is shown and the view's group is switched over
 (`SwitchOver(Type)`, `SwitchOver(EntityKind)`; `Tick` and `Session` follow `ISessionView`), else to the live world, which the
@@ -302,7 +312,8 @@ world) no frame is shown and every read is live; `SimHost.PublishNow` publishes 
 **At the handoff** [implemented]. The simulation thread publishes at the end of a drawing's ticks, before it gives the world
 back; the main thread takes the frame with the world (`EndDraw`), so the frame and the live world are of the same tick until
 the main thread runs a command. Groups are switched over one by one, each with the differential test proving the frame equal
-to the world [TODO: the entities and players (step 1A)]; the grids and the interface's questions are ("Grids and queries").
+to the world; the grids and the interface's questions are ("Grids and queries"); the entities take the change stream instead
+(pattern 3, above).
 
 **Snapshots come from a source generator** [implemented] (the maintainer, 2026-12-17: a surface covered whole, generated where
 it is large and regular, design-principles.md §3.3). A view interface marked `[Published]` (an entity view with its kinds,
@@ -381,6 +392,57 @@ buffer (`TickRecord.Grids`, `GridPatch`), returned to the pool two advances late
 - *A frame of delay*: at the handoff a standing query not yet answered in the shown frame is answered live
   (`ShownWorld.Answer`); a one-shot query is answered at the end of the next drawing's ticks and handed over with its frame.
 
+**The settlers from the change stream** [implemented, P3-1a]. The settlers' drawing (`SettlerFeed` and what it drives:
+`CharacterEvasion`, `EntrancePasses`, `CarrierBoats`, `CharacterLayer`) reads nothing of the world; each figure keeps what the
+records last said of its settler:
+- *Events*: `EntityAdded` (followed by the settler's state, `EntityStateChanged`, also the state it is made in),
+  `EntityRemoved`, `EntityStateChanged`, `ActionTimerStarted`, `WorkplaceChanged`, `SettlerLookChanged`, `SettlerPathChanged`,
+  and `SettlerRenderInputsChanged`: the values the original's render logic reads of the logic settler every tick besides its
+  motion (`SettlerRenderInputs`: the look-at cell, the ship a standing settler faces, a soldier's opponent at its fine position
+  and its presence in its building, a builder's site, a worker's work target, deposit, behaviour trait and work animation speed,
+  a carrier's street, the speed effect). They change rarely, so they are an event: core.game's settler system computes them for
+  every settler after the tick's systems, with the motion samples (`SettlerSystem.CollectMotion`, `RenderInputsOf`), each as the
+  view it was read through answers it, and announces those that differ from the last announced (`Settler.LastInputs`,
+  presentation bookkeeping: neither saved nor in the state hash); a loaded settler announces its own in the post-load
+  announcement. Being emitted after the systems, they reach the records' consumers (`MatchContext.Events`) and no in-tick
+  handler.
+- *Motion samples*: while a step runs, the rough path's cell count, index and two ends (`MotionSample.PathCount`, `PathIndex`,
+  `PathStart`, `PathTarget`), which the route spline's step and segment range read (§6.2); standing, none, so a standing
+  settler's sample does not change with its path.
+- *The cells of a walk along no street* (`SettlerPathChanged.Cells`: a free walk, or a street path without a valid street;
+  null for a street walk and a fine walk), copied when the path changes, which the free walk's own spline runs through. The
+  spline is built from the tick's last sample, so the cells must be those of the tick's end: a settler whose walk the tick
+  changed once more without a notice (its street went later in the tick) gets its `SettlerPathChanged` again after the systems,
+  with the cells it ends the tick with (`Settler.PathCells`, bookkeeping as above).
+
+The grids the drawing needs (the street at a cell, a cell's water bit) are read from the grid mirror the records' patches keep
+("Grid patches"). The feed applies a record's state changes and render inputs before its events in order, so the render logic
+and an event's handling read the state after the record's tick. The good a figure holds (its selection key A) comes from the
+goods' item layer, whose holders `GoodsFeed.Sample` still reads from the world per frame [TODO P3-1b]; the records carry it
+(`CarriedPackageChanged`) and the proof below rebuilds it from them.
+
+Proof: `ReadModel/SettlerStreamTests` rebuilds the settlers from the records alone and compares, after every tick, the
+settlers there are, profession, owner, state, workplace, carried good, the motion sample, the rough path, the cells of a
+changed walk along no street and the render inputs with the world's views, read as the drawing read them (`ISettlerView`,
+`ISettlerWorkView`, `ISoldierView`, `IWorkBehaviourView`), with the host's fences on (the announcement draws no random number
+and takes no id); a match ticked without any collection ends in the same state hash. The long runs (`[Heavy]`) cover work,
+carrying, fights and deaths [known, the test machine, Debug]: steinfjord 5,000 ticks (96,093 settler comparisons, 34 deaths,
+275 strikes), Ship Ahoi with a sea attack 12,934 ticks (3,055,186 comparisons, one path change sent again), C01 6,563 ticks
+(611,587 comparisons, 33 deaths). Not exercised by them: a settler waiting for a ship and facing it (`ShipRide` stayed none).
+`Repository/ClientBoundaryTests` keeps the drawing off the world: the files of `src/Sadk.Client/Characters/` but the ships',
+the types it is handed (`DepositWorkObjects`) and every lambda the client assigns to a member of a type declared there touch no
+view interface and no world but its `Map`.
+
+Timing [the remake's own]: a work start in an earlier record of a frame reads that record's tick's inputs (before: the world
+at the end of the frame); the catch-up of a frame's earlier ticks steps the spline with the index of the sample whose progress
+it uses (before: the live index of the frame's last tick); what a command in the gap changes reaches a figure with the next
+tick's record, as the motion does (before: with the next frame's live read). Cost [known, the test machine, Debug]: on Ship
+Ahoi at tick 2,500 with 158 settlers a collection takes 0.12 to 0.14 ms of the simulation thread, the render inputs about
+0.05 ms of it; a tick that changes nothing announces nothing and its collection allocates nothing
+(`CollectingAnUnchangedTick...`); an event object per change (0.03 to 0.34 a tick in the long runs) and the cells of a walk
+along no street, which the presentation copied before.
+[TODO P3-1b] the ships and animals still read their views per record, the goods feed's holders (`GoodsFeed.Sample`) per frame.
+
 **Nothing flows back**. Publishing and queries run on the thread that holds the world between two ticks; with the fences on
 (`SimHostOptions.Fences`) a publication or query that draws a random number or takes an id throws, and a snapshot read after
 its frame moved on (a reference kept across frames, or an entity that left the frame) throws. The profile's `STATS` line has
@@ -423,8 +485,11 @@ changed path, where the original calls callback slot +0x5c (a street step never 
 always 0 in the original, SJ §3.8.5, so a replan raises no event either); `ActionTimerStarted`, `EntityStateChanged` and
 `CarriedPackageChanged` replace the scene's per-tick polling of timers, states and carried goods. `EntityRemoved`
 carries a `RemoveReason` (`Entered`, `Died`) and, for a settler that entered a building, `Into` (that building). A
-settler's `EntityAdded` comes before the `LeaveBuilding` walk its constructor starts, with no step between. `Died` is
-emitted when the settler is erased, one tick after it reached state 6 (SJ §3.3).
+settler's `EntityAdded` comes before the `LeaveBuilding` walk its constructor starts, with no step between, and is followed by
+its state (`EntityStateChanged`, also the state 1 it is made in, which no change announces). `Died` is emitted when the settler
+is erased, one tick after it reached state 6 (SJ §3.3). `SettlerRenderInputsChanged` follows the tick's systems for every
+settler whose render inputs changed, and a `SettlerPathChanged` again for a settler whose walk's cells the tick changed after its
+change (§4.4, "The settlers from the change stream").
 
 Living map as built (sadk-remake 514d96c): the engine holds the event types (`LivingMap.cs`). `DepositShown(id, type,
 cell, finePos, reason, growth)` is the deposit's `EntityAdded`, emitted where the original raises "deposit shown"
@@ -525,7 +590,10 @@ As built (sadk-remake a2bd808): `TickRecord.Motion` holds the samples taken afte
 implement `IMotionSource`, in tick order (`World.CollectMotion`). A `MotionSample` carries the from and to fine
 positions, the progress, the street, the heading and the flags `FineMode`, `Queued`, `Aboard` and `Dying`. `Street` is
 the street the settler serves (`CurrentStreet`), not the street of the leg it walks; which one the route spline needs
-is open (§11 item 4). A sample also carries the settler's logic `Cell` (`SettlerMovement +0x128`; the original's
+is open (§11 item 4). While its step runs, a settler's sample carries its rough path's cell count, the index of the cell it
+walks to and the path's two ends (`PathCount`, `PathIndex`, `PathStart`, `PathTarget`: the street path in street mode, else the
+free path, `SettlerMovement +0x44`), which `StepAlongSpline` S 006c4d90 and `SetPath` S 006c5160 read [implemented, P3-1a]. A
+sample also carries the settler's logic `Cell` (`SettlerMovement +0x128`; the original's
 movement +0x04 explored test, S 006c57b0, reads it) [implemented, sadk-remake 9fb619f]; other sources leave it None.
 The presentation builds each street's route spline itself and walks a step along it as `StepAlongSpline` S 006c4d90
 does ([animation-models.md](https://github.com/J4n1X/SAdK-Resurrected/blob/master/docs/sim/animation-models.md) §3.19). Animals publish the same types: `MotionSample`,
@@ -535,9 +603,11 @@ defined once in the engine (`Motion.cs`, `EntityStateEvents.cs`) for settlers an
 The simulation publishes **logic** values only: what it stores and saves. The presentation turns them into world
 positions per tick (route spline, height snap, evade offset, boat bobbing) and keeps `prev` / `current` per object,
 the original's split (RE §3.10, AM §3.17, §3.18). Only entities that moved or changed are in a frame. On
-`EntityAdded`, `prev = current = sample` (no glide from the origin). State that the scene samples per tick without
-moving (construction progress, growth, `depletedTicks`, hit-point ratio, military flag) is read through the views in
-step 3 of §4.2 and kept with a `prev` value where the original interpolates (the construction plane, growth fades).
+`EntityAdded`, `prev = current = sample` (no glide from the origin). What a settler's render logic reads of
+its settler besides the motion comes as `SettlerRenderInputsChanged` (§4.4) [implemented, P3-1a]. Other state that the scene
+samples per tick without moving (construction progress, growth, `depletedTicks`, hit-point ratio, military flag) is read
+through the views in step 3 of §4.2 [TODO P3-1b: from the change stream] and kept with a `prev` value where the original
+interpolates (the construction plane, growth fades).
 
 Animation choice remains a presentation rule over simulation state (AM §3.9: action timer kind → slot; keys from
 the carried good, profession, workplace, tribe). The simulation never waits for an animation (AM §8); every duration

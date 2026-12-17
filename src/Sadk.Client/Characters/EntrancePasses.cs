@@ -70,13 +70,6 @@ public sealed class EntrancePasses
     public IBuildingEntrances? Buildings { get; set; }
 
     /// <summary>
-    /// <c>NSettlers::Soldier::IsPresentInBuilding(true)</c> S 00658f90 of a soldier (its home building's reference valid, its
-    /// movement not busy, its cell the building's entrance cell; the fight ignored), as the match mode reads it from the
-    /// logic soldier; null: false.
-    /// </summary>
-    public Func<long, bool>? SoldierInBuilding { get; set; }
-
-    /// <summary>
     /// The door triggers made (each moves a door's close time out; the first of a cycle opens it).
     /// </summary>
     public int Triggers { get; private set; }
@@ -176,12 +169,14 @@ public sealed class EntrancePasses
     /// unset one becomes "the logic cell (<c>+0x128</c>) is the target building's entrance cell (<c>Building +0xf8</c>) and no
     /// fine walk", without a target it stays;</description></item>
     /// <item><description>a soldier, <c>CharacterSoldier::UpdateAttachedItem</c> S 006c7b50: when the flag is set, or it stands
-    /// and plays type 0, the flag becomes <see cref="SoldierInBuilding"/>;</description></item>
+    /// and plays type 0, the flag becomes <paramref name="presentInBuilding"/> (<c>NSettlers::Soldier::IsPresentInBuilding(true)</c>
+    /// S 00658f90: its home building's reference valid, its movement not busy, its cell the building's entrance cell, the
+    /// fight ignored; <see cref="SettlerRenderInputs.PresentInBuilding"/>);</description></item>
     /// <item><description>a carrier, <c>CharacterCarrier::UpdateAttachedItem</c> S 006c8ee0: always cleared.</description></item>
     /// </list>
     /// False for a settler this class does not follow.
     /// </summary>
-    public bool UpdateInside(long settler, int requestedType)
+    public bool UpdateInside(long settler, int requestedType, bool presentInBuilding = false)
     {
         if (!walkers.TryGetValue(settler, out var w)) return false;
         var m = w.Last;
@@ -195,7 +190,7 @@ public sealed class EntrancePasses
         else if (w.Target != -1 && entrances.TryGetValue(w.Target, out var entrance)) w.Inside = m.Cell == entrance && !fine;
         else if (w.Target != -1) w.Inside = false;
         if (w.Class == Logic.Soldier && (w.Inside || !m.Moving && requestedType == 0))
-            w.Inside = SoldierInBuilding?.Invoke(settler) ?? false;
+            w.Inside = presentInBuilding;
         if (w.Class == Logic.Carrier) w.Inside = false;
         return w.Inside;
     }

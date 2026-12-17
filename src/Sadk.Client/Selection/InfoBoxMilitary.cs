@@ -146,7 +146,7 @@ public static class InfoBoxMilitary
     {
         var company = new GoodSlot?[2 * CompanyLevels];
         var arrows = new bool[2 * CompanyLevels];
-        var config = world.View<MilitarySystem>()?.Config;
+        var config = world.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey);
         var tribe = world.View<IPlayersView>()?.PlayerOf(b.Owner).Tribe;
         var store = b.OutputStock.ToDictionary(kv => kv.Key, kv => kv.Value);
         var input = b.InputStock.ToDictionary(kv => kv.Key, kv => kv.Value);

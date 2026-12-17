@@ -45,7 +45,7 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
             ? new LeaveBuilding(this, system.Flags, jobs.CreateLeaveFromIdle(worker), () => jobs.IsAtIdlePosition(worker))
             : new LeaveBuilding(this, system.Flags);
         Timer.Started = t => system.Emit(new ActionTimerStarted(Id, t.Kind, t.Total));
-        Movement.PathChanged = _ => system.Emit(new SettlerPathChanged(Id));
+        Movement.PathChanged = _ => system.Emit(SettlerSystem.PathChangedOf(this));
         Movement.Streets = system.StreetsOf(player);
         Movement.StepSpeed = system.StepSpeedOf(this);
         Movement.FlagQueue = system.FlagQueue;
@@ -181,6 +181,21 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     /// The sample published last, to publish only what changed.
     /// </summary>
     internal MotionSample? LastSample { get; set; }
+
+    /// <summary>
+    /// The render inputs announced last (<see cref="SettlerSystem.AnnounceRenderInputs"/>), to announce only what changed.
+    /// </summary>
+    internal SettlerRenderInputs LastInputs { get; set; } = SettlerRenderInputs.None;
+
+    /// <summary>
+    /// The cells the last <see cref="SettlerPathChanged"/> carried, and whether one was sent since the last collection
+    /// (<see cref="SettlerSystem.CollectMotion"/> sends the change again when the tick changed the cells once more): the
+    /// presentation's bookkeeping, neither saved nor hashed.
+    /// </summary>
+    internal IReadOnlyList<MapPos>? PathCells { get; set; }
+
+    /// <inheritdoc cref="PathCells"/>
+    internal bool PathChangedSinceCollect { get; set; }
 
     /// <summary>
     /// Sets the carried package and announces the change (<see cref="CarriedPackageChanged"/>); the transport's writes go
@@ -360,6 +375,8 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     /// Slot 9: "has not arrived yet" (<c>NVillage::Workers::HasArrivedWorker</c> S 0055b4d0).
     /// </summary>
     public abstract bool HasNotArrived { get; }
+
+    float ISettlerView.WorkProgress => this is Worker worker ? worker.WorkProgress : 0f;
 
     /// <summary>
     /// Slot 10: in a work cycle.

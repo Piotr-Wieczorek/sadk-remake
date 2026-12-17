@@ -55,6 +55,18 @@ public sealed partial class Stock
     public IEnumerable<KeyValuePair<RegistryEntry, int>> Entries => counts;
 
     /// <summary>
+    /// The sum of the counts of the goods <paramref name="which"/> takes, walked by index (no enumerator object: the views read
+    /// it per frame).
+    /// </summary>
+    public int SumOf(Func<RegistryEntry, bool> which)
+    {
+        int sum = 0;
+        for (int i = 0; i < counts.Count; i++)
+            if (which(counts.GetKeyAtIndex(i))) sum += counts.GetValueAtIndex(i);
+        return sum;
+    }
+
+    /// <summary>
     /// <c>GetCount</c> S 005399b0: the count of a good, 0 when absent; does not insert.
     /// </summary>
     public int GetCount(RegistryEntry good) => counts.TryGetValue(good, out int n) ? n : 0;

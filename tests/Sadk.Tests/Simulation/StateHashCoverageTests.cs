@@ -52,7 +52,7 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
         (new(@"^Building\.Upgrade\.(Builder|Site\.(Paused|RemainingA|RemainingB))$"), "hashed while an upgrade runs only"),
         (new(@"^Building\.(ViewFlagSoldiers|ViewZone)$"), "the flag view's cache of the garrison"),
         (new(@"^Building\.maxHitpoints$"), "the type's health, pinned between an upgrade's type change and its rescale (the original keeps it neither)"),
-        (new(@"^(Worker|Carrier|Constructor|Soldier)\.(Heading|LastSample)$"), "the motion output's (presentation)"),
+        (new(@"^(Worker|Carrier|Constructor|Soldier)\.(Heading|LastSample|LastInputs|PathCells|PathChangedSinceCollect)$"), "the motion output's (presentation)"),
         (new(@"^Ship\.LastSample$"), "the motion output's (presentation)"),
         (new(@"\.Movement\.RenderDirty$"), "presentation; the load derives it from the interpolator"),
         (new(@"\.Movement\.LoadedWithoutTail$"), "a load-time marker: set by the load of one of the original's saves, cleared by its post-load before any tick"),

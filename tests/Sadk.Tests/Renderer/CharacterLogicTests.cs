@@ -58,8 +58,9 @@ public sealed class CharacterLogicTests
     {
         var spline = Straight();
         // forward: the path as the logic keeps it, reversed (target first): [c3, c2, c1, c0]; start c0 at segment 0, end c3
-        var forward = new WalkPath(Cells.Reverse().ToArray(), 2);
-        var (start, end) = CharacterEvasion.SegmentRange(Cells, forward.Cells);
+        var forwardCells = Cells.Reverse().ToArray();
+        var forward = new WalkPath(forwardCells.Length, 2);
+        var (start, end) = CharacterEvasion.SegmentRange(Cells, forwardCells);
         Assert.Equal((0u, 3u), (start, end));
         // the first step (index 2: the target c1) at progress 0.5: segment 0 − 2 − 2 + 4 = 0, half way from c0 to c1 (the
         // curve is symmetric there)
@@ -68,8 +69,8 @@ public sealed class CharacterLogicTests
         // facing +x: the original's yaw of (1, 0, 0) is +π/2 (Math_YawFromDirection S 006eece0)
         Assert.Equal(MathF.PI / 2, step.Yaw, 4);
         // backward: the walk from c3 to c0; path [c0, c1, c2, c3]: start 3, end 0, so the segment is end + index at 1 − progress
-        var backward = new WalkPath(Cells.ToArray(), 2);
-        (start, end) = CharacterEvasion.SegmentRange(Cells, backward.Cells);
+        var backward = new WalkPath(Cells.Length, 2);
+        (start, end) = CharacterEvasion.SegmentRange(Cells, Cells);
         Assert.Equal((3u, 0u), (start, end));
         step = CharacterEvasion.SplineStep(spline, start, end, backward, 0.25f)!.Value;
         // a quarter of the way from c3 to c2 on the curve (the Hermite point of segment 2 at 1 − 0.25)
@@ -77,8 +78,9 @@ public sealed class CharacterLogicTests
         Assert.InRange(step.Position.X, 2.5f, 3f);
         Assert.Equal(-MathF.PI / 2, step.Yaw, 4);
         // a segment beyond the spline (a path whose ends the spline lacks) is no spline step
-        var other = new WalkPath(new[] { new MapPos(9, 9), new MapPos(8, 9) }, 0);
-        (start, end) = CharacterEvasion.SegmentRange(Cells, other.Cells);
+        var otherCells = new[] { new MapPos(9, 9), new MapPos(8, 9) };
+        var other = new WalkPath(otherCells.Length, 0);
+        (start, end) = CharacterEvasion.SegmentRange(Cells, otherCells);
         Assert.Equal((4u, 4u), (start, end));
         Assert.Null(CharacterEvasion.SplineStep(spline, start, end, other, 0.5f));
     }
@@ -164,7 +166,7 @@ public sealed class CharacterLogicTests
     {
         if (!MatchKit.Available) return;
         var present = false;
-        var passes = new EntrancePasses { Buildings = new Doors(), SoldierInBuilding = _ => present };
+        var passes = new EntrancePasses { Buildings = new Doors() };
         var entrance = new MapPos(10, 11);
         var outside = new MapPos(10, 12);
         var carrier = new EntityId(1);
@@ -182,13 +184,13 @@ public sealed class CharacterLogicTests
         Assert.False(passes.UpdateInside(1, 0));
         // a soldier standing in type 0 takes IsPresentInBuilding even without a target (CharacterSoldier S 006c7b50) ...
         passes.Apply(Record(3, Array.Empty<SimEvent>(), Stand(2, outside)));
-        Assert.False(passes.UpdateInside(2, 0));
+        Assert.False(passes.UpdateInside(2, 0, present));
         present = true;
-        Assert.True(passes.UpdateInside(2, 0));
+        Assert.True(passes.UpdateInside(2, 0, present));
         // ... but not in another type while the flag is clear
         present = true;
         passes.Apply(Record(4, Array.Empty<SimEvent>(), Walk(2, outside, entrance, 0.2f)));
-        Assert.False(passes.UpdateInside(2, 1));
+        Assert.False(passes.UpdateInside(2, 1, present));
     }
 
     [Heavy]
@@ -241,8 +243,11 @@ public sealed class CharacterLogicTests
             {
                 if (settlers.ById(m.Id) is not { } s) continue;
                 if (!m.Moving || (m.Flags & MotionFlags.FineMode) != 0 || m.From == m.To) continue;
+                // the sample's rough path (its count, index and ends) is the live route's
                 var route = world.View<ISettlerWorkView>()!.RouteOf(s.Id)!.Value;
-                var walk = new WalkPath(route.Cells, route.Index);
+                Assert.Equal((route.Cells.Count, route.Index), (m.PathCount, m.PathIndex));
+                Assert.Equal((route.Cells[^1], route.Cells[0]), (m.PathStart, m.PathTarget));
+                var walk = new WalkPath(m.PathCount, m.PathIndex);
                 IReadOnlyList<MapPos> cells;
                 if (m.Street.IsValid)
                 {
@@ -256,11 +261,11 @@ public sealed class CharacterLogicTests
                 else
                 {
                     // a free walk has a spline of its own through its path's cells when there are more than two
-                    if (walk.Cells.Count <= 2) continue;
-                    cells = walk.Cells.ToArray();
+                    if (route.Cells.Count <= 2) continue;
+                    cells = route.Cells.ToArray();
                     freeSteps++;
                 }
-                var (start, end) = CharacterEvasion.SegmentRange(cells, walk.Cells);
+                var (start, end) = CharacterEvasion.SegmentRange(cells, m.PathStart, m.PathTarget);
                 var (segment, _, sign) = CharacterEvasion.SplineSegment(start, end, walk, m.Progress);
                 Assert.True(segment + 1 < (uint)cells.Count, $"tick {world.Tick}: settler {s.Id} segment {segment} of {cells.Count}");
                 // the segment is the step: from its cell to its target cell, forward or backward
@@ -269,7 +274,7 @@ public sealed class CharacterLogicTests
                 var expected = sign > 0 ? (from, to) : (to, from);
                 Assert.True(expected == (cells[(int)segment], cells[(int)segment + 1]),
                     $"tick {world.Tick}: settler {s.Id} ({s.GetType().Name}, street {m.Street}) step {from} -> {to} at {m.Progress}; spline "
-                    + $"[{string.Join(" ", cells)}], path [{string.Join(" ", walk.Cells)}] index {walk.Index}, range {start}..{end}, segment {segment}");
+                    + $"[{string.Join(" ", cells)}], path [{string.Join(" ", route.Cells)}] index {walk.Index}, range {start}..{end}, segment {segment}");
             }
             world.BeginTick();
             world.UpdateSystems();

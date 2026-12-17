@@ -43,6 +43,24 @@ public readonly record struct HoverTip(string Text, bool OwnObject, EntityId Sol
 /// </summary>
 public static class HoverTipRules
 {
+    [ThreadStatic] static List<EntityId>? doodads;
+
+    /// <summary>
+    /// The sign doodad on a cell (<c>DoodadSystem::FindAtCell</c> with the sign type): a doodad of the sign type whose position is
+    /// the cell's sampled vertex, read through the doodads' entity views.
+    /// </summary>
+    static DoodadDef? SignAt(IWorldView world, MapPos cell)
+    {
+        var at = cell.SampleVertex;
+        var ids = doodads ??= new List<EntityId>();
+        ids.Clear();
+        world.Query(EntityKind.Doodad, new GridRect(cell.X - 1, cell.Y - 1, cell.X + 1, cell.Y + 1), ids);
+        foreach (var id in ids)
+            if (world.TryGet<IEntityView>(id, out var e) && e.FinePos == at && e.Type?.Definition is DoodadDef { Type: DoodadType.Sign } sign)
+                return sign;
+        return null;
+    }
+
     public const string Carrier = "!Carrier";
     public const string Flag = "!Flag";
     public const string UnderConstruction = "!(Under construction)";
@@ -83,7 +101,7 @@ public static class HoverTipRules
         if (ship is { IsValid: true } s2 && world.TryGet<IShipView>(s2, out var hitShip))
             return hitShip.Owner == local && world.View<INavyQueries>() is { } navy
                 ? new HoverTip(text(navy.ShipNameKey(s2)), true, EntityId.None) : HoverTip.None;
-        if (world.View<DoodadSystem>()?.FindAtCell(cell, DoodadType.Sign)?.Definition is { } sign)
+        if (SignAt(world, cell) is { } sign)
             return new HoverTip(text(sign.Name), false, EntityId.None);
         return HoverTip.None;
     }

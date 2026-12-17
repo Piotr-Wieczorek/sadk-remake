@@ -69,9 +69,10 @@ public static class InfoBoxCatapult
             for (int i = 0; i < n; i++) stones.Add(new GoodSlot(good, Amount: 1));
         foreach (var r in b.Requests)
             stones.Add(r.OnTheWay ? new GoodSlot(r.Good, Amount: 1, Arrow: true, Unit: r.Package) : new GoodSlot(r.Good, NotAvailable: true));
-        var target = world.TryGet<Building>(b.Id, out var building) ? building.Military.Catapult.Target : MapPos.None;
+        world.TryGet<IMilitaryBuildingView>(b.Id, out var catapult);
+        var target = catapult?.CatapultTarget ?? MapPos.None;
         bool inMap = world.Map is { } map && map.InMap(target);
-        var at = inMap ? world.View<VillageSystem>()?.BuildingAt(target)?.Id ?? EntityId.None : EntityId.None;
+        var at = inMap ? catapult!.CatapultTargetBuilding : EntityId.None;
         return new CatapultBoxContent { Health = b.HitpointRatio, Stones = stones, TargetInMap = inMap, TargetBuilding = at };
     }
 

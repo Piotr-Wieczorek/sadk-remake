@@ -213,7 +213,7 @@ public sealed partial class BuildController : Node
         Func<MapPos, uint>? debug = null;
         if (DebugBuildFlags.Requested)
         {
-            var starts = host.World.View<MapSystem>()?.Info.StartPositions;
+            var starts = host.World.View<IMapInfoView>()?.StartPositions;
             var start = starts is not null && local < starts.Count ? starts[local] : MapPos.None;
             GD.Print($"core.game.build: DEBUG construction flags from {DebugBuildFlags.Option}, not the simulation's (start {start})");
             debug = c => host.World.Map is { } m ? DebugBuildFlags.Rule(m, c, local, start) : 0;

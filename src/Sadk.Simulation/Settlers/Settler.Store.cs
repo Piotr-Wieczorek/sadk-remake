@@ -121,7 +121,7 @@ public abstract partial class Settler
         System.Emit(new EntityStateChanged(Id, State));
         if (Timer.Kind != ActionKinds.None) System.Emit(new ActionTimerStarted(Id, Timer.Kind, Timer.Total));
         if (Package.IsValid) System.Emit(new CarriedPackageChanged(Id, CarriedGood, Package));
-        if (Movement.Interpolator.IsMoving) System.Emit(new SettlerPathChanged(Id));
+        if (Movement.Interpolator.IsMoving) System.Emit(SettlerSystem.PathChangedOf(this));
     }
 
     // ── checksum and state ──────────────────────────────────────────────────────────────────────────────────────────

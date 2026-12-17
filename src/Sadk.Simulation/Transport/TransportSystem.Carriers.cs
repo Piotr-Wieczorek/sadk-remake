@@ -213,7 +213,7 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
         if (!street.ContainsCell(MapGrid.Of(m.Cell)) || m.Streets is not { } net) return;
         m.Rough.Path.Street.TruncateAtNextFlag(net);
         m.Rough.Path.Street.TrimBehindPreviousFlag(net);
-        World.Emit(new SettlerPathChanged(c.Id));
+        World.Emit(Core.Game.Settlers.SettlerSystem.PathChangedOf(c));
     }
 
     /// <summary>

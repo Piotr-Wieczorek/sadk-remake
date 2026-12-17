@@ -132,7 +132,7 @@ public sealed class ConstructionBoxPart : InfoBoxPart
             for (int i = 0; i < n; i++) list.Add(new GoodSlot(good, Amount: 1));
         InfoBoxContent.AddRequests(b, list, null);
         if (InfoBoxContent.TribeOf(world, b)?.Constructor?.Entry is { } c)
-            Worker = world.TryGet<Building>(b.Id, out var site) && site.Builder.IsValid ? InfoBoxContent.SettlerSlot(world, c, site.Builder)
+            Worker = b.Builder.IsValid ? InfoBoxContent.SettlerSlot(world, c, b.Builder)
                 : new GoodSlot(c, Amount: 0, Max: 1, NotAvailable: true);
     }
 
@@ -468,26 +468,25 @@ public sealed class DepotBoxPart : InfoBoxPart
     /// <summary>
     /// The castle's two soldier lists (S 00633b60, <see cref="DepotSoldiers"/>): for kind 0 and 1, per level of
     /// <c>SoldierLevelRange(tribe, kind, ascending)</c> the soldier good of <c>MilitaryConfig::GetSoldierId</c>. A presentation read
-    /// of core.game's garrison (<see cref="MilitarySystem.IsPresentInBuilding"/>, <see cref="MilitarySystem.LevelOf"/>).
+    /// of the garrison's soldiers (<see cref="ISoldierView.PresentInBuilding"/>, <see cref="ISoldierView.Level"/>).
     /// </summary>
     void CastleSoldiers(IWorldView world, IBuildingView b)
     {
-        var military = world.View<MilitarySystem>();
+        var config = world.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey);
         var owner = world.View<IPlayersView>()?.PlayerOf(b.Owner).Tribe;
-        world.TryGet<Building>(b.Id, out var building);
+        world.TryGet<IMilitaryBuildingView>(b.Id, out var building);
         for (int kind = 0; kind < 2; kind++)
         {
             var entries = soldiers[kind];
             entries.Clear();
-            if (military is null || owner is null) continue;
-            foreach (int level in SoldierTable.LevelRange(military.Config, owner, kind, true))
+            if (config is null || owner is null) continue;
+            foreach (int level in SoldierTable.LevelRange(config, owner, kind, true))
             {
-                var good = SoldierTable.GetSoldier(military.Config, owner, kind, level)?.Entry;
+                var good = SoldierTable.GetSoldier(config, owner, kind, level)?.Entry;
                 int present = 0;
                 if (building is not null)
-                    foreach (var id in building.Military.Garrison)
-                        if (military.SoldierById(id) is { } s && military.IsPresentInBuilding(s, true)
-                            && (int?)(s.Profession.Definition as GoodDef)?.Soldier.SoldierType == kind && military.LevelOf(s) == level)
+                    foreach (var id in building.Garrison)
+                        if (world.TryGet<ISoldierView>(id, out var s) && s.PresentInBuilding && s.SoldierKind == kind && s.Level == level)
                             present++;
                 int referenced = 0;
                 if (good is not null)

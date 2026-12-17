@@ -118,50 +118,29 @@ public sealed class WorldFeeds : IDisposable
         // g_AnimTimeScale also slows the start of a tree's fall (TreeInstance::StartFalling S 006dd050)
         if (characters.Library is { } animLibrary) deposits.AnimSpeed = animLibrary.GlobalSpeed;
         var feed = settlers = new SettlerFeed(characters, map.Geometry) { Doors = doors };
-        // a worker's work drives its workplace's animations while it is not away from it, and turns its figure to the work
-        // (CharacterWorker::Update S 006c8ab0 reads the logic worker: Worker::IsAwayFromWorkplace S 0065cd70, the speed
-        // factor, the work's target)
-        if (shown.View<ISettlerWorkView>() is { } work)
+        // what the render logics read of the logic settlers (the work, the site, the ship, the look-at cell, the opponent, the
+        // work animation's speed, the carrier's street, the speed effect, the soldier's presence, the route) comes with the tick
+        // records (SettlerRenderInputsChanged, the motion samples, SettlerPathChanged); what is wired here is the presentation's
+        // own: the felled trees on the map objects layer (CharacterWorker::UpdateFellingObject S 006c87d0)
+        if (renderer.Layer<ObjectLayer>() is { } workObjects) feed.WorkObjects = new DepositWorkObjects(deposits, workObjects, map);
+        // the water streets' boats (CharacterCarrier::Update S 006c9250: the carrier's street, the logic cell's water bit, read
+        // from the grid mirror the records' patches keep, sim-boundary.md §4.4)
+        var boats = feed.Boats = new CarrierBoats(characters, feed.Evasion, map.Geometry)
         {
-            feed.WorkTarget = id => work.WorkTarget(new EntityId(id));
-            feed.WorkObjectOf = id => work.WorkDeposit(new EntityId(id)) is { IsValid: true } deposit ? deposit.Value : null;
-            if (shown.View<IWorkBehaviourView>() is { } behaviours) feed.WorksAtDeposit = type => behaviours.TraitsOf(type).WorksAtDeposit;
-            // the felled trees fall on the map objects layer (CharacterWorker::UpdateFellingObject S 006c87d0)
-            if (renderer.Layer<ObjectLayer>() is { } workObjects) feed.WorkObjects = new DepositWorkObjects(deposits, workObjects, map);
-            // what the other render logics face (CharacterConstructor::Update S 006c8480, CharacterSettler::Update S 006c7640)
-            feed.SiteTarget = id => work.SiteTarget(new EntityId(id));
-            feed.ShipTarget = id => work.ShipRideTarget(new EntityId(id));
-            feed.LookAt = id => shown.TryGet<ISettlerView>(new EntityId(id), out var view) ? view.LookAt : null;
-            feed.FightTarget = id => WorkTargets.OpponentOf(shown, id);
-            feed.WorldTick = () => shown.Tick;
-            // the SettlerSpeed effect (CharacterMovement::UpdateLogic S 006c4f40) and the water streets' boats
-            // (CharacterCarrier::Update S 006c9250: the carrier's street, the logic cell's water bit)
-            feed.SpeedRaised = id => work.SpeedRaised(new EntityId(id));
-            var boats = feed.Boats = new CarrierBoats(characters, feed.Evasion, map.Geometry)
-            {
-                Items = renderer.Services.Get<IPlacedItems>(),
-                Particles = renderer.Services.Get<Particles.IParticles>(),
-                CarrierStreet = id => work.CarrierStreet(new EntityId(id)) is { IsValid: true } street ? street.Value : -1,
-                WaterCell = cell => shown.Map is { } waterMap && waterMap.InMap(cell)
-                                    && (waterMap.GridStates[cell.Y * waterMap.Width + cell.X] & GridBits.Water) != 0,
-            };
-            boatFrames = () => boats.Frame(id => characters.Get(id) is { Moving: true });
-            characters.Framed += boatFrames;
-            // the route splines of the walks (CharacterMovement::SetPath S 006c5160, StepAlongSpline S 006c4d90): the street
-            // in object layer 2 of a cell and the logic path
-            feed.Evasion.Paths = id => work.RouteOf(new EntityId(id)) is { } route ? new WalkPath(route.Cells, route.Index) : null;
-            feed.Evasion.StreetAt = cell => shown.Map is { } streetMap && cell.X >= 0 && cell.Y >= 0 && cell.X < streetMap.Width
-                                            && cell.Y < streetMap.Height && streetMap.ObjectAt(cell, CellLayer.Street) is { IsValid: true } street
-                ? street.Value : -1;
-            // the inside flag of a soldier (CharacterSoldier::UpdateAttachedItem S 006c7b50 → Soldier::IsPresentInBuilding)
-            if (doors is not null)
-                doors.SoldierInBuilding = id => shown.TryGet<ISoldierView>(new EntityId(id), out var soldier) && soldier.PresentInBuilding;
-            if (renderer.Services.Get<IWorkplaceAnimations>() is { } workplaces)
-            {
-                feed.Workplaces = workplaces;
-                feed.WorkplaceAnimSpeed = id => work.WorkAnimSpeed(new EntityId(id));
-            }
-        }
+            Items = renderer.Services.Get<IPlacedItems>(),
+            Particles = renderer.Services.Get<Particles.IParticles>(),
+            WaterCell = cell => shown.Map is { } waterMap && waterMap.InMap(cell)
+                                && (waterMap.GridStates[cell.Y * waterMap.Width + cell.X] & GridBits.Water) != 0,
+        };
+        boatFrames = () => boats.Frame(id => characters.Get(id) is { Moving: true });
+        characters.Framed += boatFrames;
+        // the route splines of the street walks (CharacterMovement::SetPath S 006c5160): the street in object layer 2 of a cell,
+        // from the grid mirror
+        feed.Evasion.StreetAt = cell => shown.Map is { } streetMap && cell.X >= 0 && cell.Y >= 0 && cell.X < streetMap.Width
+                                        && cell.Y < streetMap.Height && streetMap.ObjectAt(cell, CellLayer.Street) is { IsValid: true } street
+            ? street.Value : -1;
+        // a worker's work drives its workplace's animations (CharacterWorker::UpdateWorkplaceWork S 006c88c0)
+        if (renderer.Services.Get<IWorkplaceAnimations>() is { } workplaces) feed.Workplaces = workplaces;
         // the street evasion resolves only the streets in view (CCharacterMgr::Update S 00692a30)
         var frustum = new Sadk.Presentation.Rendering.FrustumPlanes();
         feed.Evasion.Frustum = () => frustum.Read(renderer.Camera);

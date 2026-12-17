@@ -2122,6 +2122,15 @@ ctx.Own(MatchParts.Register("guild.blessing", c => c.Events.On<GuildHallBlessed>
 the tick of the record being handed out. The match's own panels and widgets read their events the same way (`Note`,
 `Flush` above).
 
+The settlers are drawn from the records alone, never from a read of the world per frame (docs/remake/sim-boundary.md
+§4.4), and a mod that draws or follows settlers can do the same. A settler's `MotionSample` carries, while its step runs,
+its rough path's `PathCount`, `PathIndex`, `PathStart` and `PathTarget`; `SettlerPathChanged.Cells` holds the cells of a
+walk that follows no street; `SettlerRenderInputsChanged` comes after the tick for every settler whose
+`SettlerRenderInputs` changed (the look-at cell, the ship it waits for, a soldier's opponent and presence in its building,
+a builder's site, a worker's work target, deposit, behaviour trait and animation speed, a carrier's street, the speed
+effect), and in a loaded settler's announcement. These come with the record, not to the simulation's `On<T>`: they state
+what the tick left.
+
 ### The UI's look
 
 Every screen takes its look from one Godot theme, merged from each layer's `ui/theme.tres`: the engine's first, then
@@ -2718,7 +2727,8 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `IStreetView`, `IUpgradeQueries`, `IVictoryView`, `IWorkBehaviourView`, `IWorldView`, `Layer<TContract>` (since 0.3),
   `MapChanged`, `MapContent` (since 0.3), `MapContentRow` (since 0.3), `MapLayer`, `MapPos`, `MapRef` (since 0.3),
   `MapSectionType` (since 0.3), `MatchDecided`, `MatchSettingAttribute`, `MatchSettings`, `MatchSetup` (since 0.3),
-  `MatchSlot` (since 0.3), `MessagePosted`, `MissingTribeException` (since 0.3), `NamedAttribute`,
+  `MatchSlot` (since 0.3), `MessagePosted`, `MissingTribeException` (since 0.3), `MotionSample.PathCount`,
+  `MotionSample.PathIndex`, `MotionSample.PathStart`, `MotionSample.PathTarget`, `NamedAttribute`,
   `NamedContractAttribute`, `NamedImplementations`, `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`,
   `PlacementRules`, `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`,
   `ProductAmountLayer`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`,
@@ -2726,14 +2736,14 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`,
   `SavePart` (since 0.3), `SaveReader`, `SaveSectionAttribute` (since 0.3), `SaveWriter`, `SavedAttribute`,
   `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`, `SettlerLookChanged`, `SettlerPathChanged`,
-  `SettlerProfessionChanged`, `SettlerRoute`, `SimBinaryReader` (since 0.3), `SimBinaryWriter` (since 0.3), `SimEvent`,
-  `SimRandom`, `SimSystem`, `SimSystemAttribute`, `SlotKind` (since 0.3), `SlotKinds` (since 0.3),
-  `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`, `SpawnTriggered`,
-  `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`, `StartupSettingAttribute`,
-  `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`,
-  `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`,
-  `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`,
-  `WorldBuildPhase`
+  `SettlerProfessionChanged`, `SettlerRenderInputs`, `SettlerRenderInputsChanged`, `SettlerRoute`,
+  `SimBinaryReader` (since 0.3), `SimBinaryWriter` (since 0.3), `SimEvent`, `SimRandom`, `SimSystem`,
+  `SimSystemAttribute`, `SlotKind` (since 0.3), `SlotKinds` (since 0.3), `SoldierFightLinkChanged`,
+  `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`, `SpawnTriggered`, `SpeedChanged`,
+  `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`, `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`,
+  `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`, `TrainingChanged`, `UniqueIds`,
+  `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`,
+  `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`, `WorldBuildPhase`
 - `Sadk.Engine.Simulation.ReadModel`: `FramePublication`, `FrameSnapshot`, `GridChange`, `GridMirror`, `GridPatch`,
   `GridPatcher`, `IWorldFrame`, `IWorldQuery<TResult>`, `MapSpanGrid<T>`, `PublishedAttribute`, `PublishedGrid`,
   `PublishedGridAttribute`, `PublishedOverAttribute`, `PublisherSet`, `QueryTicket`, `QueryTicket<TResult>`,

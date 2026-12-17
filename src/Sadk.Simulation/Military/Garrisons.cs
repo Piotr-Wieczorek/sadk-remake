@@ -548,8 +548,7 @@ public sealed class Garrisons : MilitaryPart
     /// <c>Depot::CountStoredSoldiers</c>: the soldier goods in the building's store (its output stock), the flag's count of a
     /// headquarters (S 0055fd40).
     /// </summary>
-    internal static int StoredSoldiers(Building b) =>
-        b.OutputStock.Entries.Where(e => e.Key.Definition is GoodDef { SettlerType: SettlerType.Soldier }).Sum(e => e.Value);
+    internal static int StoredSoldiers(Building b) => b.OutputStock.SumOf(static good => good.Definition is GoodDef { SettlerType: SettlerType.Soldier });
 
     /// <summary>
     /// The view's copies: the zone and the flag's soldier count (S 0055fd40: the present soldiers, the stocked soldiers of a

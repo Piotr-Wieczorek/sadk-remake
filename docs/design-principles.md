@@ -234,8 +234,9 @@ mods (src/Mods): built against the assemblies they need
 - **Simulation assemblies never reference Godot.** This covers `Sadk.Engine`, `Sadk.Session`, `Sadk.Simulation` and
   every mod's simulation assembly. `ModSet` refuses a mod's simulation assembly that references Godot.
 - **The presentation reads views and sends commands.** It reads the simulation only through the world's views between
-  two advances and changes it only through commands. It never holds the concrete `World` or looks up a system
-  (`Repository/ClientBoundaryTests`). The map editor is the one exception: its world stands still, no tick driver runs it,
+  two advances and changes it only through commands. It never holds the concrete `World`, looks up a system or reads an
+  entity's class (`Repository/ClientBoundaryTests`). What it draws per entity it takes from the tick records' changes
+  (sim-boundary.md §4.4, pattern 3): the settlers so far. The map editor is the one exception: its world stands still, no tick driver runs it,
   and it changes it on the main thread through `Core.Game.Editing` (`docs/remake/map-editor.md` §1).
 - **`Sadk.Game` is a host only.** It finds and checks the installation, converts it, mounts the file system, loads the
   mods and shows their modes. Game code does not go there.
@@ -788,7 +789,7 @@ comments in their editors through the SDK, and malformed XML (CS1570) breaks the
   | Test | Keeps |
   |---|---|
   | `Repository/StatusTagTests` | the deviation vocabulary (§2.4) |
-  | `Repository/ClientBoundaryTests` | the presentation off the concrete world (§3.4) |
+  | `Repository/ClientBoundaryTests` | the presentation off the concrete world and the simulation's concrete classes (systems, entities); the settlers' drawing off the world but its grid mirror (§3.4; sim-boundary.md §4.4) |
   | `Repository/ModApiSurfaceTests` | the `[ModApi]` marks and the SDK guide's list equal; every type a marked signature names marked or a written exception (§4.7) |
   | `Repository/ModApiBaselineTests` | every change of the marked surface seen against `src/Sdk/api/modapi.txt`, breaks named in `breaking.md` (§4.7) |
   | `Repository/ModReferenceTests` | the shipped mods on the marked surface, today's exceptions on a list that only shrinks (§4.7) |

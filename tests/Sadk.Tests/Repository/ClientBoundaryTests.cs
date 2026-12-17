@@ -101,4 +101,153 @@ public class ClientBoundaryTests
         }
         Assert.True(found.Count == 0, "the presentation reaches into the simulation:\n" + string.Join("\n", found));
     }
+
+    /// <summary>
+    /// Static members of core.game's systems the presentation may use: values fixed for the match or pure functions of their
+    /// arguments, no world state.
+    /// </summary>
+    static readonly (string Type, string Member)[] AllowedStatics =
+    [
+        ("PlayerTable", "IsSlot"),
+        ("PlayerTable", "SlotCount"),
+        // the ticks a depleted deposit stays (the original's constant)
+        ("ResourceSystem", "RemovalTicks"),
+    ];
+
+    /// <summary>
+    /// A concrete class of the simulation's state: a system (<c>SimSystem</c>) or an entity (a class that implements
+    /// <c>IEntityView</c>) of core.game or the engine. The presentation reads them through their views, which a published frame
+    /// answers (docs/remake/sim-boundary.md §4.4).
+    /// </summary>
+    static bool IsSimulationClass(ITypeSymbol? type)
+    {
+        if (type is not INamedTypeSymbol { TypeKind: TypeKind.Class } named) return false;
+        string assembly = named.ContainingAssembly?.Name ?? "";
+        if (assembly is not ("Sadk.Simulation" or "Sadk.Engine")) return false;
+        for (var t = named; t is not null; t = t.BaseType)
+            if (t.Name == "SimSystem" && t.ContainingNamespace.ToDisplayString() == "Sadk.Engine.Simulation") return true;
+        return named.AllInterfaces.Any(i => i.Name == "IEntityView");
+    }
+
+    [Fact]
+    public void ThePresentationReadsNoConcreteSimulationClass()
+    {
+        var ws = Workspace.Value;
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var name in Presentation)
+        {
+            var project = ws.Find(name) ?? throw new InvalidOperationException($"project {name} is not in the workspace");
+            foreach (var tree in project.Compilation.SyntaxTrees.Where(t => !IsGenerated(t)))
+            {
+                var model = project.Compilation.GetSemanticModel(tree);
+                var lines = tree.GetText().Lines;
+                var rel = Path.GetRelativePath(ws.Root, tree.FilePath).Replace('\\', '/');
+                foreach (var node in tree.GetRoot().DescendantNodes())
+                {
+                    if (node.Parent is MemberAccessExpressionSyntax access && access.Expression == node
+                        && model.GetSymbolInfo(access).Symbol is { IsStatic: true } member
+                        && AllowedStatics.Any(a => a.Type == member.ContainingType?.Name && a.Member == member.Name)) continue;
+                    if (node is TypeSyntax && node.Parent is not (MemberAccessExpressionSyntax or QualifiedNameSyntax) && node.Ancestors().Any(a => a is DocumentationCommentTriviaSyntax)) continue;
+                    bool hit = node switch
+                    {
+                        ExpressionSyntax e => model.GetTypeInfo(e) is var t && (IsSimulationClass(t.Type) || IsSimulationClass(t.ConvertedType)),
+                        SingleVariableDesignationSyntax d => model.GetDeclaredSymbol(d) is ILocalSymbol l && IsSimulationClass(l.Type),
+                        _ => false,
+                    };
+                    if (!hit || InAllowedMember(node, model)) continue;
+                    var line = lines.GetLineFromPosition(node.SpanStart);
+                    found.Add($"{rel}:{line.LineNumber + 1}: {line.ToString().Trim()}");
+                }
+            }
+        }
+        Assert.True(found.Count == 0, "the presentation reads a concrete simulation class (read its view):\n" + string.Join("\n", found));
+    }
+
+    /// <summary>
+    /// The settlers' drawing (docs/remake/sim-boundary.md §4.4, "The settlers from the change stream"): the files of
+    /// <c>src/Sadk.Client/Characters/</c> but the ships' (<see cref="ShipFiles"/>, which still read their views per record
+    /// [TODO P3-1b]), the types the drawing is handed (<see cref="DrawingTypes"/>), and every lambda the client assigns to a
+    /// member of a type declared there (the delegates the feeds wire into the drawing).
+    /// </summary>
+    static readonly string[] ShipFiles = ["ShipFeed.cs", "ShipFrames.cs", "ShipConstruction.cs"];
+
+    /// <inheritdoc cref="ShipFiles"/>
+    static readonly string[] DrawingTypes = ["DepositWorkObjects"];
+
+    /// <summary>
+    /// What the settlers' drawing may not touch: the world (<c>World</c>, <c>ShownWorld</c>, a frame) and every view interface
+    /// of the simulation's assemblies (an interface whose name ends in <c>View</c>, <c>IWorldView</c> among them) but the grid
+    /// mirror's <c>IMapView</c>, which the records' patches keep.
+    /// </summary>
+    static bool IsWorldRead(ITypeSymbol? type)
+    {
+        if (type is not INamedTypeSymbol named) return false;
+        string assembly = named.ContainingAssembly?.Name ?? "";
+        if (assembly is not ("Sadk.Engine" or "Sadk.Simulation" or "Sadk.Session")) return false;
+        if (named.Name is "World" or "ShownWorld" or "WorldFrame" or "IWorldFrame") return true;
+        return named.TypeKind == TypeKind.Interface && named.Name.EndsWith("View", StringComparison.Ordinal) && named.Name != "IMapView";
+    }
+
+    static bool InCharacters(string rel) =>
+        rel.StartsWith("src/Sadk.Client/Characters/", StringComparison.Ordinal) && !ShipFiles.Contains(Path.GetFileName(rel));
+
+    // the node lies in a drawing type, or in a lambda assigned to a member of one
+    static bool InDrawing(SyntaxNode node, SemanticModel model, ISet<INamedTypeSymbol> drawing)
+    {
+        foreach (var ancestor in node.Ancestors())
+        {
+            if (ancestor is BaseTypeDeclarationSyntax type && model.GetDeclaredSymbol(type) is INamedTypeSymbol declared
+                && (drawing.Contains(declared) || DrawingTypes.Contains(declared.Name))) return true;
+            if (ancestor is LambdaExpressionSyntax lambda && lambda.Parent is AssignmentExpressionSyntax assignment && assignment.Right == lambda
+                && model.GetSymbolInfo(assignment.Left).Symbol is { ContainingType: { } owner } && drawing.Contains(owner)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The settlers' figures are drawn only from the tick records (pattern 3, docs/remake/sim-boundary.md §4.4): the drawing
+    /// reads no view and no world member but <c>Map</c>, the grid mirror. A read of the live world per frame would come back as
+    /// a finding here.
+    /// </summary>
+    [Fact]
+    public void TheSettlersDrawingReadsOnlyTheRecords()
+    {
+        var ws = Workspace.Value;
+        var project = ws.Find("Sadk.Client") ?? throw new InvalidOperationException("project Sadk.Client is not in the workspace");
+        var trees = project.Compilation.SyntaxTrees.Where(t => !IsGenerated(t)).ToList();
+        // the types declared in the drawing's files
+        var drawing = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+        foreach (var tree in trees)
+        {
+            if (!InCharacters(Path.GetRelativePath(ws.Root, tree.FilePath).Replace('\\', '/'))) continue;
+            var model = project.Compilation.GetSemanticModel(tree);
+            foreach (var type in tree.GetRoot().DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
+                if (model.GetDeclaredSymbol(type) is INamedTypeSymbol symbol) drawing.Add(symbol);
+        }
+        Assert.Contains(drawing, t => t.Name == "SettlerFeed");
+        Assert.Contains(drawing, t => t.Name == "CharacterEvasion");
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var tree in trees)
+        {
+            var model = project.Compilation.GetSemanticModel(tree);
+            var lines = tree.GetText().Lines;
+            var rel = Path.GetRelativePath(ws.Root, tree.FilePath).Replace('\\', '/');
+            foreach (var node in tree.GetRoot().DescendantNodes())
+            {
+                bool hit = node switch
+                {
+                    ExpressionSyntax e => model.GetTypeInfo(e) is var t && (IsWorldRead(t.Type) || IsWorldRead(t.ConvertedType)),
+                    SingleVariableDesignationSyntax d => model.GetDeclaredSymbol(d) is ILocalSymbol l && IsWorldRead(l.Type),
+                    _ => false,
+                };
+                if (!hit) continue;
+                // the grid mirror: the world's Map
+                if (node.Parent is MemberAccessExpressionSyntax { Name.Identifier.Text: "Map" } map && map.Expression == node) continue;
+                if (!InCharacters(rel) && !InDrawing(node, model, drawing)) continue;
+                var line = lines.GetLineFromPosition(node.SpanStart);
+                found.Add($"{rel}:{line.LineNumber + 1}: {line.ToString().Trim()}");
+            }
+        }
+        Assert.True(found.Count == 0, "the settlers' drawing reads the world (take it from the tick records):\n" + string.Join("\n", found));
+    }
 }

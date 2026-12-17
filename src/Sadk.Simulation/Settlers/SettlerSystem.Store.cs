@@ -74,7 +74,7 @@ public sealed partial class SettlerSystem : ISaveSection
     /// <summary>
     /// <c>settlers->PostLoad</c> (save-format.md §3.6 step 5, after the village, the street net and the navy): what is not
     /// stored is set again (the dig reservations), then every settler is announced in list order
-    /// (<see cref="Settler.AnnounceLoaded"/>).
+    /// (<see cref="Settler.AnnounceLoaded"/>), each with its render inputs (<see cref="AnnounceRenderInputs"/>).
     /// </summary>
     public void PostLoad(SaveLoad load)
     {
@@ -84,7 +84,11 @@ public sealed partial class SettlerSystem : ISaveSection
                 if (s.Movement.LoadedWithoutTail)
                     s.Movement.PostLoadOfOriginal(id => net.FlagById(new EntityId(id)) is { } flag ? Core.Game.Map.MapGrid.Of(flag.Cell) : null);
         foreach (var s in All) s.PostLoad(load);
-        foreach (var s in All) s.AnnounceLoaded();
+        foreach (var s in All)
+        {
+            s.AnnounceLoaded();
+            AnnounceRenderInputs(s);
+        }
     }
 
     // ── checksum and state (settlers-jobs.md §7) ────────────────────────────────────────────────────────────────────
