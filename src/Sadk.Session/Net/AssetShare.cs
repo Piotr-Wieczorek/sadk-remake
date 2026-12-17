@@ -152,16 +152,33 @@ public static class AssetWire
         public byte[] Done() => b.ToArray();
     }
 
+    /// <summary>
+    /// Reads a message after its tag; a read past its end throws <see cref="InvalidDataException"/>.
+    /// </summary>
     internal ref struct Reader(ReadOnlySpan<byte> data)
     {
         readonly ReadOnlySpan<byte> d = data;
         int at = 1;
-        public uint U32() { var v = BinaryPrimitives.ReadUInt32LittleEndian(d[at..]); at += 4; return v; }
-        public long I64() { var v = BinaryPrimitives.ReadInt64LittleEndian(d[at..]); at += 8; return v; }
-        public byte Byte() => d[at++];
-        public string Text() { int n = d[at] | d[at + 1] << 8; var s = Encoding.UTF8.GetString(d.Slice(at + 2, n)); at += 2 + n; return s; }
-        public ReadOnlySpan<byte> Rest() => d[at..];
+        public uint U32() { var v = BinaryPrimitives.ReadUInt32LittleEndian(Take(4)); return v; }
+        public long I64() { var v = BinaryPrimitives.ReadInt64LittleEndian(Take(8)); return v; }
+        public byte Byte() => Take(1)[0];
+        public string Text() { var n = Take(2); return Encoding.UTF8.GetString(Take(n[0] | n[1] << 8)); }
+        public ReadOnlySpan<byte> Rest() => d[Math.Min(at, d.Length)..];
+
+        ReadOnlySpan<byte> Take(int n)
+        {
+            if (at > d.Length - n) throw new InvalidDataException($"an assetshare message of {d.Length} bytes ends before {at + n}");
+            var s = d.Slice(at, n);
+            at += n;
+            return s;
+        }
     }
+
+    /// <summary>
+    /// The most bytes an asset or a resync's world unpacks to (1 GiB), and the most it may grow over its packed size (Brotli
+    /// shrinks the game's maps, saves and mod packs far less): a length a peer writes is checked before it is allocated.
+    /// </summary>
+    public const long MaxRawBytes = 1L << 30, MaxRatio = 1024;
 
     /// <summary>
     /// The SHA-256 of bytes as lower-case hex.
@@ -175,8 +192,15 @@ public static class AssetWire
         return ms.ToArray();
     }
 
-    internal static byte[] Unpack(byte[] packed, long rawLength)
+    /// <summary>
+    /// The bytes <paramref name="packed"/> unpacks to, exactly <paramref name="rawLength"/> of them; a length beyond
+    /// <see cref="MaxRawBytes"/> or <see cref="MaxRatio"/> times the packed size is refused (<see cref="InvalidDataException"/>)
+    /// before anything is allocated.
+    /// </summary>
+    public static byte[] Unpack(byte[] packed, long rawLength)
     {
+        if (rawLength < 0 || rawLength > MaxRawBytes || rawLength > packed.LongLength * MaxRatio)
+            throw new InvalidDataException($"{packed.Length} packed bytes said to unpack to {rawLength}");
         using var input = new MemoryStream(packed);
         using var brotli = new BrotliStream(input, CompressionMode.Decompress);
         var raw = new byte[rawLength];
@@ -286,7 +310,7 @@ public sealed class AssetServer
                 }
             }
         }
-        catch (Exception e) when (e is ArgumentOutOfRangeException or IndexOutOfRangeException) { Log.Add($"{from:x8}: a message that does not read"); }
+        catch (InvalidDataException) { Log.Add($"{from:x8}: a message that does not read"); }
         return true;
     }
 
@@ -368,12 +392,18 @@ public sealed class AssetFetcher
     public (string Name, long Got, long Total)? Progress => current is { } c ? (c.Name.Length > 0 ? c.Name : c.Request.ToString(), c.Part?.Length ?? 0, c.Total) : null;
 
     /// <summary>
-    /// Sends the next request, takes what arrived, acknowledges it.
+    /// Sends the next request, takes what arrived, acknowledges it. Only the host answers: what another peer sends on the file
+    /// channel is dropped, and a message that does not read is dropped too.
     /// </summary>
     public void Pump()
     {
         if (current is null && queue.TryDequeue(out var next)) Start(next.Request, next.PartFile);
-        while (files.TryTake(out _, out var data)) Handle(data);
+        while (files.TryTake(out uint from, out var data))
+        {
+            if (from != NetIds.Host) continue;
+            try { Handle(data); }
+            catch (InvalidDataException) { }
+        }
     }
 
     void Start(AssetRequest request, string partFile)
@@ -398,6 +428,11 @@ public sealed class AssetFetcher
             case AssetWire.Header:
                 c.Total = r.I64();
                 c.Raw = r.I64();
+                if (c.Total < 0 || c.Total > AssetWire.MaxRawBytes || c.Raw < 0 || c.Raw > AssetWire.MaxRawBytes)
+                {
+                    Finish(new AssetResult(c.Request, null, c.Name, $"the host announced {c.Total} bytes for {c.Raw}"), keepPart: false);
+                    return;
+                }
                 c.RawHash = r.Text();
                 c.PackedHash = r.Text();
                 c.Name = r.Text();
@@ -421,7 +456,7 @@ public sealed class AssetFetcher
             case AssetWire.Chunk:
                 long offset = r.I64();
                 var bytes = r.Rest();
-                if (c.Part is null || offset != c.Part.Length) return;
+                if (c.Part is null || offset != c.Part.Length || offset + bytes.Length > c.Total) return;
                 c.Part.Write(bytes);
                 if (c.Part.Length - c.LastAck >= AckBytes || c.Part.Length == c.Total)
                 {

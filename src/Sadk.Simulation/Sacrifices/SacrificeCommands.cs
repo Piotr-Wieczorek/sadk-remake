@@ -11,8 +11,9 @@ namespace Core.Game.Sacrifices;
 /// <remarks>
 /// <para>
 /// The five sacrifice commands (game-commands.md §3.4, executors S 00782510, S 00782660, S 007825b0, S 00782700, S 007827a0).
-/// Each looks the building up by its unique id and needs its type's working mode 9; the executors check no owner (the
-/// component's owner is used, not the sender) and fail silently. Here a command the original would ignore is refused with the
+/// Each looks the building up by its unique id and needs its type's working mode 9 and, in the remake, a building of the sender's
+/// ([original-bug] S 00782510, S 00782660, S 007825b0, S 00782700, S 007827a0: the executors check no owner, the component's owner
+/// is used, not the sender, so a peer could order, start or abort with another player's building); the executors fail silently. Here a command the original would ignore is refused with the
 /// reason, so the sender learns it; the check codes are the original's (quests-sacrifices-stats.md §3.2.3, §3.2.4, §3.2.8).
 /// </para>
 /// </remarks>
@@ -153,16 +154,16 @@ public sealed record AbortSacrificeResearch(long Building) : IGameCommand
 static class SacrificeCommandChecks
 {
     /// <summary>
-    /// The common lookup: the building exists, its type has working mode 9, its owner is a player slot, and the world has the
-    /// sacrifice system.
+    /// The common lookup: the building exists and is the sender's (<see cref="VillageCommandChecks.Owned(CommandContext, long)"/>),
+    /// its type has working mode 9, its owner is a player slot, and the world has the sacrifice system.
     /// </summary>
     public static CommandResult Building(CommandContext ctx, long id, out Building building, out SacrificeSystem sacrifices)
     {
         building = null!;
         sacrifices = null!;
         if (!ctx.World.TryGetSystem<SacrificeSystem>(out sacrifices)) return CommandResult.Refused("no-sacrifices");
-        if (!ctx.World.TryGetSystem<VillageSystem>(out var village) || village.ById(new EntityId(id)) is not { } b)
-            return CommandResult.Refused("no-such-building");
+        if (!ctx.World.TryGetSystem<VillageSystem>(out _)) return CommandResult.Refused("no-such-building");
+        if (VillageCommandChecks.Owned(ctx, id, out var b) is { Accepted: false } notOwned) return notOwned;
         if (!sacrifices.IsSacrificeBuilding(b)) return CommandResult.Refused("not-a-sacrifice-building");
         if (!PlayerTable.IsSlot(b.Owner)) return CommandResult.Refused("no-such-player");
         building = b;

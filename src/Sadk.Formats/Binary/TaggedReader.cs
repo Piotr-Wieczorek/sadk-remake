@@ -79,6 +79,18 @@ public class TaggedReader : LittleEndianReader
     }
 
     /// <summary>
+    /// The cell count of a grid read as its width and height (a map layer): the grid must have the map's size and its cells of
+    /// <paramref name="bytesEach"/> bytes must fit what is left, else the grid is refused before anything is allocated for it.
+    /// </summary>
+    public int Cells(int width, int height, int bytesEach, int mapWidth, int mapHeight)
+    {
+        if (width != mapWidth || height != mapHeight) throw Fail($"a grid of {width} x {height} on a map of {mapWidth} x {mapHeight}");
+        long n = (long)width * height;
+        if (n * Math.Max(1, bytesEach) > Remaining) throw Fail($"a grid of {n} cells cannot fit in {Remaining} bytes");
+        return (int)n;
+    }
+
+    /// <summary>
     /// <c>ReadString</c> S 007808d0 bounded: a length of 0x800 or more is refused (the original overflows its stack buffer);
     /// the bytes are Latin-1; like the original's, the result ends at the first zero byte.
     /// </summary>

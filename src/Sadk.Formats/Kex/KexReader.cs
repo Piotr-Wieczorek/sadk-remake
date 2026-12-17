@@ -34,13 +34,14 @@ public static class KexReader
     {
         var m = new KexMesh { Name = r.Str(), ExportName = r.Str() };
         uint numIndices = r.U32(), numVertices = r.U32(), numStreams = r.U32(), numBones = r.U32(), numMaterials = r.U32();
-        m.VertexCount = checked((int)numVertices);
-        m.Indices = new uint[numIndices];
-        for (int i = 0; i < numIndices; i++) m.Indices[i] = r.U32();
-        for (uint i = 0; i < numStreams; i++)
+        // the counts are checked against what is left before anything is allocated for them
+        m.VertexCount = r.Count(numVertices, 0);
+        m.Indices = new uint[r.Count(numIndices, 4)];
+        for (int i = 0; i < m.Indices.Length; i++) m.Indices[i] = r.U32();
+        for (int i = r.Count(numStreams, 5); i > 0; i--)
         {
             var type = (KexStreamType)r.U8();
-            m.Streams.Add(new KexStream { Type = type, Data = r.Bytes(checked((int)r.U32())) });
+            m.Streams.Add(new KexStream { Type = type, Data = r.Bytes(r.Count(r.U32(), 1)) });
         }
         for (uint i = 0; i < numBones; i++) m.BoneNames.Add(r.Str());
         for (uint i = 0; i < numMaterials; i++) m.Materials.Add(ReadMaterial(r));
@@ -79,14 +80,14 @@ public static class KexReader
     static KexAnimation ReadAnimation(Reader r)
     {
         var a = new KexAnimation { Name = r.Str(), ExportName = r.Str(), Length = r.F32() };
-        int tracks = r.I32();
-        a.KeyCount = r.I32();
+        int tracks = r.Count(r.U32(), 7);
+        a.KeyCount = r.Count(r.U32(), 0);
         for (int t = 0; t < tracks; t++)
         {
             var tr = new KexTrack { Bone = r.Str() };
-            if (r.U8() == 1) { tr.Positions = new Vector3[a.KeyCount]; for (int i = 0; i < a.KeyCount; i++) tr.Positions[i] = r.Vec3(); }
-            if (r.U8() == 1) { tr.Rotations = new Quaternion[a.KeyCount]; for (int i = 0; i < a.KeyCount; i++) tr.Rotations[i] = r.Quat(); }
-            if (r.U8() == 1) { tr.Scales = new Mat3[a.KeyCount]; for (int i = 0; i < a.KeyCount; i++) tr.Scales[i] = r.Mat3(); }
+            if (r.U8() == 1) { tr.Positions = new Vector3[r.Count((uint)a.KeyCount, 12)]; for (int i = 0; i < a.KeyCount; i++) tr.Positions[i] = r.Vec3(); }
+            if (r.U8() == 1) { tr.Rotations = new Quaternion[r.Count((uint)a.KeyCount, 16)]; for (int i = 0; i < a.KeyCount; i++) tr.Rotations[i] = r.Quat(); }
+            if (r.U8() == 1) { tr.Scales = new Mat3[r.Count((uint)a.KeyCount, 36)]; for (int i = 0; i < a.KeyCount; i++) tr.Scales[i] = r.Mat3(); }
             a.Tracks.Add(tr);
         }
         return a;
@@ -148,6 +149,16 @@ public static class KexReader
         public int I32() => BitConverter.ToInt32(Take(4));
         public float F32() => BitConverter.ToSingle(Take(4));
         public byte[] Bytes(int n) => Take(n).ToArray();
+
+        /// <summary>
+        /// A count from the file, refused when that many records of <paramref name="bytesEach"/> bytes cannot fit in what is left
+        /// (0: a count of something read elsewhere, only kept within an int).
+        /// </summary>
+        public int Count(uint n, int bytesEach)
+        {
+            if (n > int.MaxValue || (long)n * bytesEach > Remaining) throw new InvalidDataException($"a count of {n} cannot fit in {Remaining} bytes at {p}");
+            return (int)n;
+        }
         public string Str() { int n = I32(); return n > 0 ? Encoding.Latin1.GetString(Take(n)) : ""; }
         public Vector3 Vec3() => new(F32(), F32(), F32());
         public Quaternion Quat() => new(F32(), F32(), F32(), F32());

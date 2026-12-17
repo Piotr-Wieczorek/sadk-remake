@@ -317,7 +317,8 @@ public sealed partial class NetSession
 
     /// <summary>
     /// <c>AddClientGameEventsToServerGameEvents</c> S 0040e0d0: a client's package goes into the collected package of its
-    /// header's tick when the client owns a slot ("Trying to add packages from user not in game" else).
+    /// header's tick when the client owns a slot ("Trying to add packages from user not in game" else), with only the events the
+    /// client may send for that slot (<see cref="AdmitBlock"/>).
     /// </summary>
     void AddClientPackage(uint from, byte[] data)
     {
@@ -327,6 +328,7 @@ public sealed partial class NetSession
             Notice(SessionNoticeKind.Error, $"Trying to add packages from user not in game ({from:x8})");
             return;
         }
+        data = AdmitBlock(slot, data);
         // the newest package of each slot: a resync's player sends from the one after it (docs/remake/multiplayer.md §5)
         if (collected.AddReceived(data, from) && TickPackage.IsPackage(data, out int tick))
             lastBlock[slot] = Math.Max(tick, lastBlock.GetValueOrDefault(slot, int.MinValue));

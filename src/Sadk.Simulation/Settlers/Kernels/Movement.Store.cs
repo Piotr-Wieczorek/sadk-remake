@@ -164,6 +164,9 @@ public sealed partial class StreetPath
         cells.Clear();
         int n = r.Count(20);
         for (int i = 0; i < n; i++) cells.Add(r.GridCell());
+        // a valid route walks its cells by the index (PopNextCell); a damaged save would index outside them at run time. An invalid
+        // route keeps whatever index its last plan left (ComputeRoute S 007741e0)
+        if (RouteValid && (Index < -1 || Index > cells.Count)) throw r.Fail($"a street path's index {Index} for {cells.Count} cells");
         leg.Clear();
         CurrentStreet = r.Unique().Value;
         ReplanPending = r.Bool();

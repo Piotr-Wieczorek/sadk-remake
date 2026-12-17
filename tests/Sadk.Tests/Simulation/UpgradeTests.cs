@@ -180,7 +180,11 @@ public sealed class UpgradeTests
         Set(b, nameof(Building.VariantKey), 0x101);
         run.World.TakeEvents();
 
-        var result = run.World.Execute(new StartUpgrade(b.Id.Value), 1);              // no owner check
+        // [original-bug] S 00781540 and S 00781150 check no owner; the remake refuses another player's building
+        Assert.Equal("not-your-building", run.World.Execute(new StartUpgrade(b.Id.Value), 1).Reason);
+        Assert.Equal("not-your-building", run.World.Execute(new DestroyBuilding(b.Id.Value), 1).Reason);
+        Assert.Equal("not-your-building", run.World.Execute(new ToggleProduction(b.Id.Value), -1).Reason);
+        var result = run.World.Execute(new StartUpgrade(b.Id.Value), 0);
         Assert.True(result.Accepted);
         var started = Assert.Single(run.World.TakeEvents().OfType<UpgradeStarted>());
         Assert.Equal((b.Id, "towerBav"), (started.Id, started.Target!.Key));
@@ -307,7 +311,8 @@ public sealed class UpgradeTests
         Assert.Equal(new[] { ("plank", 2), ("stoneBav", 5) }, Entries(b.Upgrade.Site.Stock));
         run.World.TakeEvents();
 
-        Assert.True(run.World.Execute(new CancelUpgrade(b.Id.Value), 1).Accepted);  // no owner check
+        Assert.Equal("not-your-building", run.World.Execute(new CancelUpgrade(b.Id.Value), 1).Reason); // S 007815d0 checks no owner
+        Assert.True(run.World.Execute(new CancelUpgrade(b.Id.Value), 0).Accepted);
         var events = run.World.TakeEvents();
         // AbortAndReturnGoods: one unit per stack of the six (limit 1): plank 2, stoneBav 4; the flag is then full, so the refund
         // (plank trunc(3 × 0.336 + 0.5) = 1, no halving) places nothing and the fifth stoneBav goes with the construction
