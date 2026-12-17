@@ -1,5 +1,6 @@
 using Godot;
 using Sadk.Engine.Intents;
+using Sadk.Presentation.Diagnostics;
 using Sadk.Presentation.Ui;
 
 namespace Sadk.Game;
@@ -10,7 +11,8 @@ namespace Sadk.Game;
 /// they were opened, a modal one behind a shade that takes the input (<see cref="ModalShade"/>). Both layers start with a
 /// root that carries the UI theme (<see cref="UiTheme"/>), so modes and overlays are styled alike. Views are freed at once
 /// when their mode or
-/// overlay goes, so nothing of a mod is left when its code is unloaded.
+/// overlay goes, so nothing of a mod is left when its code is unloaded. Every change of mode asks for a sweep of the
+/// managed heap (<see cref="MemorySweep"/>), run by <c>Boot</c> two frames later.
 /// </summary>
 public sealed class ModeHost : IIntentHost
 {
@@ -31,6 +33,8 @@ public sealed class ModeHost : IIntentHost
 
     public void ShowMode(IntentView mode)
     {
+        // the mode left is gone (Remove freed its view); what it held is swept once its queued frees are through
+        MemorySweep.After($"the change to {mode.Id}");
         switch (mode.View)
         {
             case Control c: boot.Show(c); break;

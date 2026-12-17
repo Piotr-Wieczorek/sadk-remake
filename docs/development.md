@@ -394,8 +394,9 @@ The main menu's **Free game** (core.game's entry, the overlay `core.game.freegam
 and player count, the options (start resources, win condition, fog of war) and the six player rows (type and computer level,
 tribe, team, colour, start position) with the original's rules. Start emits `core.game.match` with the setup and
 `loading=true`, which shows the original's loading panel (`menuLoading.xml`) while the match is built, its bar moving by
-the original's stages (the log's `core.game.match: loaded in N ms, F frames` line; `--verbose` logs every report as
-`loading: <fraction> <key> at <ms> ms`); the back button and the end-of-game dialogs (`menuGameEnd.xml`, whose "Quit"
+the original's stages and staying until the match's first picture stands (the log's `core.game.match: loaded in N ms, F
+frames`, `memory: swept after the match's load in N ms, the heap A to B MB` and `core.game.match: the loading panel fades
+N s after the load` lines; `--verbose` logs every report as `loading: <fraction> <key> at <ms> ms`); the back button and the end-of-game dialogs (`menuGameEnd.xml`, whose "Quit"
 leaves once the statistics close) return to the main menu. The first row's type offers, after the player, the computer
 levels too (the remake's own): a computer plays the row and the match is **watched** (`core.game.match?watch=<slot>`, the
 row's start position): the fog of war off, the view and HUD the watched player's, and only the commands a watcher may send

@@ -73,6 +73,11 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroun
     public string Name => "core.game.occlusion";
 
     /// <summary>
+    /// The load's bake is not in place yet: no job has composed every occluder so far and one runs or waits.
+    /// </summary>
+    public bool Preparing => !Settled && Pending;
+
+    /// <summary>
     /// The bake of the shown map, null while none is shown or the level is Off.
     /// </summary>
     public GroundOcclusion? Bake => bake;

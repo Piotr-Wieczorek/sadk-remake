@@ -2730,13 +2730,15 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ViewPublisher<TView, TSnapshot>`, `ViewPublisherAttribute`, `WorldFrame`
 - `Sadk.Presentation.Campaign`: `CampaignData`, `CampaignMap`, `CampaignRules`, `CampaignTable`, `CampaignTile`,
   `MapStateKind`, `UserMapState`, `UserMapStates`, `UserProfile`
+- `Sadk.Presentation.Diagnostics`: `MemorySweep`
 - `Sadk.Presentation.Lobby`: `ILobbyMaterials`, `LobbyFadePart`, `LobbyGraphics`, `LobbyLightMapBox`,
   `LobbyMaterialPassSlot`, `LobbyMaterialPlan`, `LobbyMaterialProviders`, `LobbyMaterialVariants`, `LobbyPassMask`,
   `LobbyPassSlot`, `LobbyPlannedPass`, `LobbyRenderOptions`, `LobbyTechnique`, `LobbyZoneLight`,
   `OriginalLobbyMaterials`
 - `Sadk.Presentation.Rendering`: `IWorldLayer`, `MeshSurfaces`, `RenderGlobals.Declare`, `RenderServices`,
   `WorldLayers.Register`, `WorldRenderer.Camera`, `WorldRenderer.CameraProcessPriority`, `WorldRenderer.Focus`,
-  `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`, `WorldServices.Register`
+  `WorldRenderer.Preparing`, `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`,
+  `WorldServices.Register`
 - `Sadk.Presentation.Settings`: `InputActions.Declare`, `InputActions.Remove`
 - `Sadk.Presentation.Ui`: `CursorMode`, `CursorState`, `GoodSlot`, `UiCursor`, `UiCursorDef`, `UiCursors`,
   `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`, `UiRadialMenu`, `UiTextBlock`, `UiTips.RegisterProvider`

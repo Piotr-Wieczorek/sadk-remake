@@ -265,6 +265,7 @@ public partial class Boot : Node
 
     public override void _Process(double delta)
     {
+        Sadk.Presentation.Diagnostics.MemorySweep.Frame();
         if (mapEntry?.Busy == true) mapEntry.Step();
         else
         {

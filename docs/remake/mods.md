@@ -809,6 +809,15 @@ which would keep an unloaded mod's code alive (§9.3). Every intent is declared 
 | **handler** | running code, without a view and without leaving the mode: a command with one doer | `core.mainmenu.addmenuitem` |
 | **event** | nothing: it announces that something happened; **listeners** react to it | `engine.start`, `core.game.matchended` |
 
+**Every change of mode sweeps the managed heap** [implemented] (`MemorySweep`, `Sadk.Presentation.Diagnostics`): what
+the mode just left held is dead, and a blocking collection of every generation, the large objects' heap compacted and the
+finalizers run (which gives back Godot's objects only C# still held), takes it at once instead of in pauses while the
+player is in the next part of the game. The host asks for it when the next mode's view is shown and runs it two frames
+later: a node freed with `QueueFree` lives to the end of its frame and keeps its C# object alive with all its fields
+hold, so a sweep in the frame of the change would miss it. A mode with a load of its own sweeps again at the load's
+end, behind its loading screen (`MemorySweep.Now`; a match does, sim-boundary.md). The log's line:
+`memory: swept after <what> in N ms, the heap A to B MB`.
+
 A **listener** reacts to an event, when its condition holds (`when="type=network"`, `name=value` or `name!=value`,
 several joined by `;`), by emitting one intent: the event's parameters that the target declares, plus constants
 (`<Set>`). A listener written in C# runs its method instead, which may return the intent to emit. Whether that intent

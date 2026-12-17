@@ -45,6 +45,14 @@ public interface IWorldLayer
     void Frame(double delta) { }
 
     /// <summary>
+    /// Whether the layer still makes the first picture of the shown world in the background (a bake on a worker, objects
+    /// that come in over the first frames): a loading screen stays over the world until no layer does
+    /// (<see cref="WorldRenderer.Preparing"/>). Later work of the same kind, after a change in a running world, is not
+    /// reported.
+    /// </summary>
+    bool Preparing => false;
+
+    /// <summary>
     /// The renderer's settings changed.
     /// </summary>
     void ApplySettings() { }
@@ -159,6 +167,21 @@ public partial class WorldRenderer : Node3D
     /// The renderer's layers, in the order they are shown.
     /// </summary>
     public IReadOnlyList<IWorldLayer> Layers => layers;
+
+    /// <summary>
+    /// Whether a layer still makes the first picture of the shown world in the background
+    /// (<see cref="IWorldLayer.Preparing"/>).
+    /// </summary>
+    [ModApi]
+    public bool Preparing
+    {
+        get
+        {
+            foreach (var l in layers)
+                if (l.Preparing) return true;
+            return false;
+        }
+    }
 
     /// <summary>
     /// What the layers offer one another while a world is shown (renderer.md §2.2): a layer resolves the services it uses in

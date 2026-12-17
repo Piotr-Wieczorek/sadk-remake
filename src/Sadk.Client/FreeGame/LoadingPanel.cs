@@ -196,8 +196,17 @@ public sealed partial class LoadingPanel : Control
 /// A match entered with <c>loading=true</c>: the loading panel over the screen, drawn alone for one frame, then the match's
 /// load (<see cref="MatchView.Loading"/>) a frame at a time: a frame whenever the status text changes, before the work of its
 /// stage, and every frame while the world is built on its worker thread; the bar moves by the original's stages
-/// (<see cref="LoadStages"/>). After the load the match's view enters the tree under this node (the renderer's first
-/// picture is built then) and the panel fades out over the running match.
+/// (<see cref="LoadStages"/>). After the load the match's view enters the tree under this node and the panel stays over it
+/// (the remake's own; the original's load has no work left when its panel goes):
+/// <list type="number">
+/// <item><see cref="FirstFrames"/> frames are drawn under the panel: the renderer's first picture is built in them, the
+/// long frames of a match's start.</item>
+/// <item>The garbage of the load is swept (<see cref="Sadk.Presentation.Diagnostics.MemorySweep"/>): the pause is behind
+/// the panel instead of in the first minute of play.</item>
+/// <item>The panel waits while a layer still makes its part of the first picture in the background
+/// (<see cref="MatchView.Preparing"/>), at most <see cref="HoldSeconds"/>, then fades out over the running match.</item>
+/// </list>
+/// The match runs under the panel meanwhile, as it runs under the fade.
 /// <para>
 /// A load that throws is ended and handed to <c>failed</c>. When this node leaves the tree before the view entered it (the
 /// mode was left, the game quit), the view is closed (the load ended, a world being built waited for) and freed.
@@ -205,10 +214,21 @@ public sealed partial class LoadingPanel : Control
 /// </summary>
 public sealed partial class MatchLoadingView : Node3D
 {
+    /// <summary>
+    /// The frames drawn under the panel after the view entered the tree, before the collection.
+    /// </summary>
+    public const int FirstFrames = 3;
+
+    /// <summary>
+    /// The longest the panel waits for the layers' background work after the load, in real seconds.
+    /// </summary>
+    public const double HoldSeconds = 10;
+
     readonly LoadingPanel? panel;
     readonly Action<Exception>? failed;
-    int frames;
-    bool entered;
+    int frames, shown;
+    long enteredAt;
+    bool entered, collected, done;
 
     public MatchLoadingView() { }
 
@@ -237,8 +257,14 @@ public sealed partial class MatchLoadingView : Node3D
     public override void _Process(double delta)
     {
         using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
+        if (View is null || done) return;
+        if (entered)
+        {
+            Settle();
+            return;
+        }
         // the first frame draws the panel alone
-        if (View is null || View.Loading.Finished || ++frames < 2) return;
+        if (View.Loading.Finished || ++frames < 2) return;
         var load = View.Loading;
         try
         {
@@ -255,8 +281,27 @@ public sealed partial class MatchLoadingView : Node3D
             return;
         }
         entered = true;
+        enteredAt = System.Diagnostics.Stopwatch.GetTimestamp();
         AddChild(View);
         GD.Print($"core.game.match: loaded in {load.ElapsedMs} ms, {frames - 1} frames");
+        if (IsInstanceValid(panel)) panel!.SetProgress(LoadingPanel.CompletedKey, 1f);
+    }
+
+    // the view is in the tree: its first frames under the panel, the load's garbage collected, the layers' background work
+    // waited for, then the fade
+    void Settle()
+    {
+        if (++shown <= FirstFrames) return;
+        if (!collected)
+        {
+            collected = true;
+            Sadk.Presentation.Diagnostics.MemorySweep.Now("the match's load");
+            return;
+        }
+        double held = System.Diagnostics.Stopwatch.GetElapsedTime(enteredAt).TotalSeconds;
+        if (IsInstanceValid(View) && View!.Preparing && held < HoldSeconds) return;
+        done = true;
+        GD.Print($"core.game.match: the loading panel fades {held:0.0} s after the load");
         if (IsInstanceValid(panel)) panel!.Complete();
     }
 

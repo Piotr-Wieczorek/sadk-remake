@@ -191,6 +191,12 @@ public sealed record MatchParams(string? Map = null, string? Slots = null, int R
 public sealed partial class MatchView : Node3D
 {
     MapRenderer renderer = null!;
+
+    /// <summary>
+    /// Whether the renderer still makes the first picture of the match's world in the background
+    /// (<see cref="WorldRenderer.Preparing"/>); false before the view is in the tree.
+    /// </summary>
+    public bool Preparing => renderer is not null && renderer.Preparing;
     // the match camera: the original's or the free orbit camera (CoreGameSettings.CameraStyle; a pose of the run's asks for the
     // free one)
     OrbitCamera? orbit;
