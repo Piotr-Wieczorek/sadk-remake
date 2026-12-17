@@ -234,6 +234,8 @@ public partial class WorldRenderer : Node3D
         Context = context;
         Settings = settings;
         ReferenceEyeDistance = referenceEyeDistance;
+        // what the shaders compile against, before a layer loads one
+        ShaderSettings.Apply(settings);
         EyeDistance = referenceEyeDistance;
         Name = "WorldRenderer";
         Camera = new Camera3D

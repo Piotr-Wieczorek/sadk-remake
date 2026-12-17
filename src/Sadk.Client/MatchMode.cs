@@ -483,6 +483,8 @@ public sealed partial class MatchView : Node3D
         // the match's events on the main thread (MatchEvents): each record after every consumer of the base game's
         session.Driver.Published += c.Events.Publish;
         installs.Add(() => session.Driver.Published -= c.Events.Publish);
+        // the match's rows in the performance display (F3)
+        installs.Add(Sadk.Presentation.Diagnostics.PerformanceHud.Register(new MatchPerformance(session.Driver, renderer)));
         bool withStats = p.Stats || StatsFromLaunch;
         if (withStats) { stats = new MapViewStats(renderer, session.Driver, p.Missed) { Passes = p.Passes }; session.Driver.Profile = true; }
         BuildMode.UiFrameProfile.Enabled = withStats;

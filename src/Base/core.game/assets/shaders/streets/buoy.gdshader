@@ -7,6 +7,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_always, cull_back;
 #include "vfs://shaders/sadk/ground_layer.gdshaderinc"
 #include "vfs://shaders/sadk/globals.gdshaderinc"
+#include "vfs://shaders/sadk/lit.gdshaderinc"
 #include "vfs://shaders/sadk/gamma.gdshaderinc"
 #include "vfs://shaders/sadk/axes.gdshaderinc"
 #include "vfs://shaders/sadk/mirror.gdshaderinc"

@@ -37,6 +37,12 @@ public interface ISimHost
     /// </summary>
     double PublishTotalMs { get; }
 
+    /// <summary>
+    /// The milliseconds the simulation's ticks took on the thread that ran them, summed (the performance display's
+    /// milliseconds per tick).
+    /// </summary>
+    double TickTotalMs { get; }
+
     NetTickState Net { get; }
 
     /// <summary>
@@ -474,7 +480,19 @@ public sealed partial class SimHost : ISimHost
         if (events.Length > 0) published.Add(new TickRecord(world.Tick, true, events, null, netTick) { Grids = PatchesOf(events) });
     }
 
+    long tickTime;
+
+    /// <inheritdoc/>
+    public double TickTotalMs => System.Diagnostics.Stopwatch.GetElapsedTime(0, Interlocked.Read(ref tickTime)).TotalMilliseconds;
+
     void RunTick()
+    {
+        long began = System.Diagnostics.Stopwatch.GetTimestamp();
+        try { RunTickTimed(); }
+        finally { Interlocked.Add(ref tickTime, System.Diagnostics.Stopwatch.GetTimestamp() - began); }
+    }
+
+    void RunTickTimed()
     {
         CheckFences();
         world.BeginTick();

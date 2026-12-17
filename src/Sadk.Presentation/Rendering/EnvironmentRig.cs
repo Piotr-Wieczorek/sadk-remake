@@ -255,6 +255,7 @@ public sealed partial class EnvironmentRig : Node3D
     public void ApplySettings()
     {
         var s = renderer.Settings;
+        ShaderSettings.Apply(s);
         Sun.ShadowEnabled = s.Shadows;
         Sun.DirectionalShadowMode = s.ShadowSplits switch
         {

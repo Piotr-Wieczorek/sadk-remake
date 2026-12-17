@@ -487,10 +487,10 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         try
         {
             relayDecals = false;
-            MoveToGround(boxes, g);
+            using (Sadk.Presentation.Simulation.FrameProfile.Time("objects.toGround")) MoveToGround(boxes, g);
         }
         finally { relayDecals = true; }
-        RelayDecals(heights);
+        using (Sadk.Presentation.Simulation.FrameProfile.Time("objects.decals")) RelayDecals(heights);
     }
 
     // with the decals laid again by MapChanged for whole blocks, a move there does not lay them again
@@ -509,6 +509,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
             (moved ??= new()).Add((r.Id, new Transform3D(r.Transform.Basis, new Vector3(o.X, y, o.Z))));
         }
         if (moved is null) return;
+        using var _ = Sadk.Presentation.Simulation.FrameProfile.Time("objects.moved");
         foreach (var (id, t) in moved) UpdateObject(id, t);
         Regrounded += moved.Count;
     }

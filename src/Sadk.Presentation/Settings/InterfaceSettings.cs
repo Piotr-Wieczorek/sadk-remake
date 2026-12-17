@@ -58,4 +58,12 @@ public sealed class InterfaceSettings : SettingsSection
     /// </summary>
     [Setting("originalCursor")]
     public bool OriginalCursor { get; set; } = true;
+
+    /// <summary>
+    /// Whether the performance display shows over every screen (<see cref="Sadk.Presentation.Diagnostics.PerformanceHud"/>:
+    /// the frame times as a graph, the main thread's, the renderer's and the graphics processor's time, the garbage and
+    /// the memory); its key (F3, <c>engine.performance</c>) switches it.
+    /// </summary>
+    [Setting("performance")]
+    public bool Performance { get; set; }
 }

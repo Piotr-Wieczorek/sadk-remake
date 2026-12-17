@@ -298,6 +298,25 @@ the map objects and the info overlays (which fade in over 0.2 s) are there, so a
 `--trace-audio` logs every sound and music track started (a track with its length), a channel the mixer refuses, the mute
 on focus loss and each door that opens or closes (its building, cell and position); Godot's own `--audio-driver Dummy`
 (before the `--`) runs the audio without a sound device, as on the build machine.
+**The performance display** (F3, or Options > Game > Interface > Performance display; `InterfaceSettings.Performance`,
+`Sadk.Presentation.Diagnostics.PerformanceHud`) is a panel over every screen: the main menu, a loading screen, a match, the
+map editor. Its graph holds the last 300 frames, one column each, to the scale of its 60 and 30 fps lines: the main thread's
+updates (blue: from the first node's update to the start of the drawing, so every node's `_Process` and the deferred calls
+after it), the renderer's work on the processor (green) and the rest of the frame up to its real length (grey: the wait for
+the graphics processor, V-Sync or the frame limit, and the input handlers and physics steps between two frames), a mark at the graphics processor's time
+(orange) and a red foot in a frame the collector paused. Its rows, made again twice a second: the frame rate with the mean
+frame and the slowest hundredth; the three times as bars against the frame and what limits the frame rate (the graphics
+processor's time counts the views of the registered sources too, the match's mirror); the processor time of the whole process in cores
+(every thread: the simulation's and the workers' too); the managed garbage a second, the collections per generation and the longest pause; the methods the runtime compiled
+in the window and the time that took (code that runs for the first time waits for its compilation: a single long frame); the
+managed heap, the process's memory and the video memory; draw calls, triangles and nodes. A part of the game adds rows of
+its own with `PerformanceHud.Register(IPerformanceSource)` until it disposes the registration; a match adds its
+simulation's (`MatchPerformance`: ticks a second, the time of one tick on the simulation's thread from
+`ISimHost.TickTotalMs`, how busy that thread is, what the main thread waits for a tick and spends taking over the ticks'
+changes, the mirror view's time). The display's own texts are plain English in the code, not text keys: a diagnostic is
+not translated. Hidden it costs one test a frame. An unattended run from the project (`godot --path src/Sadk.Game`) runs
+the C# assemblies of the Debug build, so its processor times are well above a release's (`tools/export-game.sh`).
+
 `core.game.match?stats=true` logs a `STATS` line every two seconds (the frame rate, the longest frame and process step,
 the terrain's main-thread share, the collector, the render times; the memory: `rss` the process's resident set, `godot`
 Godot's own allocations, `objects`, `nodes` and `orphans` Godot's object and node counts, `resources` the resources
