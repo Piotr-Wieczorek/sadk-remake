@@ -13,6 +13,9 @@ namespace Core.Game.AI;
 public sealed class AiData
 {
     readonly Registry? registry;
+    // the entries by original id as the registry answers them (definitions are read-only after the data stage); a miss is
+    // kept too
+    readonly Dictionary<int, RegistryEntry?> goods = new(), buildings = new();
 
     public AiData(Registry? registry) => this.registry = registry;
 
@@ -31,16 +34,23 @@ public sealed class AiData
     /// </summary>
     public GoodDef? Good(int id) => GoodEntry(id)?.Definition as GoodDef;
 
-    public RegistryEntry? GoodEntry(int id) =>
-        id != -1 && registry is { } r && r.TryGetKind(BaseKinds.Good, out _) && r.TryGetById(BaseKinds.Good, id, out var e) ? e : null;
+    public RegistryEntry? GoodEntry(int id) => Entry(goods, BaseKinds.Good, id);
 
     /// <summary>
     /// <c>PropertiesDb::GetBuildingProperty(id)</c>; null when the registry has no such type.
     /// </summary>
     public BuildingDef? Building(int id) => BuildingEntry(id)?.Definition as BuildingDef;
 
-    public RegistryEntry? BuildingEntry(int id) =>
-        id != -1 && registry is { } r && r.TryGetKind(BaseKinds.Building, out _) && r.TryGetById(BaseKinds.Building, id, out var e) ? e : null;
+    public RegistryEntry? BuildingEntry(int id) => Entry(buildings, BaseKinds.Building, id);
+
+    RegistryEntry? Entry(Dictionary<int, RegistryEntry?> known, string kind, int id)
+    {
+        if (id == -1) return null;
+        if (known.TryGetValue(id, out var cached)) return cached;
+        var entry = registry is { } r && r.TryGetKind(kind, out _) && r.TryGetById(kind, id, out var e) ? e : null;
+        known[id] = entry;
+        return entry;
+    }
 
     /// <summary>
     /// <c>PropertiesDb::GetAiProperty(id)</c> S 005476e0: the profile with the original id, null when there is none.

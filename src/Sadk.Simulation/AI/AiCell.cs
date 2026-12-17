@@ -269,7 +269,13 @@ public sealed partial class AiCell
     /// <summary>
     /// The needs of a good filed in the cell.
     /// </summary>
-    public int CountNeedsOfType(int good) => Needs.Count(n => n.GoodId == good);
+    public int CountNeedsOfType(int good)
+    {
+        int count = 0;
+        for (int i = 0; i < Needs.Count; i++)
+            if (Needs[i].GoodId == good) count++;
+        return count;
+    }
 
     /// <summary>
     /// <c>Cell::CanAcceptNeed</c> S 00594a20: not marked full for the good, and fewer than 20 needs unless the need has

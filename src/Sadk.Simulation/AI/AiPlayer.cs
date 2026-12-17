@@ -344,7 +344,14 @@ public sealed partial class AiPlayer
     /// <summary>
     /// <c>Player::CountProductionsOfType</c> S 00582d90: the productions of a good (+0x18).
     /// </summary>
-    public int CountProductionsOfType(int good) => Productions.Values.Count(p => p.GoodId == good);
+    public int CountProductionsOfType(int good)
+    {
+        var all = Productions.Values;
+        int n = 0;
+        for (int i = 0; i < all.Count; i++)
+            if (all[i].GoodId == good) n++;
+        return n;
+    }
 
     /// <summary>
     /// A new need of <paramref name="good"/> (<see cref="AddNeed"/>), attached to the first depot of the player's first AI cell
@@ -436,7 +443,13 @@ public sealed partial class AiPlayer
     public bool IsGoodStockBelowMargin(int good, int margin)
     {
         int threshold = margin + 40;
-        if (Cells.All.Any(c => c.CountObjectsOfType(good) > 0)) threshold /= 2;
+        var cells = Cells.All;
+        for (int i = 0; i < cells.Count; i++)
+            if (cells[i].CountObjectsOfType(good) > 0)
+            {
+                threshold /= 2;
+                break;
+            }
         return Stock(good) < threshold;
     }
 

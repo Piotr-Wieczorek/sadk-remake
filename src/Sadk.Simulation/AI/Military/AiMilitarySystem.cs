@@ -147,28 +147,69 @@ public sealed partial class AiMilitarySystem
     /// </summary>
     public float SumGridValue3x3(int k, GridPos p, bool enemies)
     {
-        float sum = 0f;
-        var players = Player.System.Players;
-        var maps = Player.System.MilitaryMaps;
-        for (int dx = -1; dx < 2; dx++)
-            for (int dy = -1; dy < 2; dy++)
-            {
-                float weight = dx == 1 && dy == 1 ? 1.0f : 0.5f;
-                var c = new GridPos(p.X + dx, p.Y + dy);
-                for (int i = 0; i < PlayerTable.SlotCount && i < maps.Count; i++)
-                {
-                    if (!players[i].Active || !maps[i].Contains(c)) continue;
-                    if (Player.IsEnemy(i) != enemies) continue;
-                    sum = maps[i].At(c).Value(k) * weight + sum;
-                }
-            }
-        return sum;
+        SlotMasks(out int active, out int enemy);
+        SumGridValues3x3(k, p, active, enemy, out float enemySum, out float alliedSum);
+        return enemies ? enemySum : alliedSum;
     }
 
     /// <summary>
     /// <c>MilitarySystem::GetEnemyMinusAlliedGridValue(k, p)</c> S 00585240: the enemy sum minus the allied sum.
     /// </summary>
-    public float EnemyMinusAllied(int k, GridPos p) => SumGridValue3x3(k, p, true) - SumGridValue3x3(k, p, false);
+    public float EnemyMinusAllied(int k, GridPos p)
+    {
+        SlotMasks(out int active, out int enemy);
+        return EnemyMinusAllied(k, p, active, enemy);
+    }
+
+    /// <summary>
+    /// <see cref="EnemyMinusAllied(int, GridPos)"/> with the slots' masks of <see cref="SlotMasks"/> taken once by a caller that
+    /// asks many cells.
+    /// </summary>
+    public float EnemyMinusAllied(int k, GridPos p, int active, int enemy)
+    {
+        SumGridValues3x3(k, p, active, enemy, out float enemySum, out float alliedSum);
+        return enemySum - alliedSum;
+    }
+
+    /// <summary>
+    /// Per slot 0..7 (and within the military maps): bit <c>i</c> of <paramref name="active"/> when the game player is
+    /// active, of <paramref name="enemy"/> when it is an enemy of the AI (<see cref="AiPlayer.IsEnemy"/>). Both are pure, so a
+    /// caller may take them once for its whole question.
+    /// </summary>
+    public void SlotMasks(out int active, out int enemy)
+    {
+        var players = Player.System.Players;
+        int slots = Math.Min(PlayerTable.SlotCount, Player.System.MilitaryMaps.Count);
+        active = enemy = 0;
+        for (int i = 0; i < slots; i++)
+        {
+            if (players[i].Active) active |= 1 << i;
+            if (Player.IsEnemy(i)) enemy |= 1 << i;
+        }
+    }
+
+    // SumEnemyGridValue3x3 and SumAlliedGridValue3x3 in one pass: each sum gets its terms in the original's order (dx outer,
+    // dy inner, slot 0..7), so both are the floats the two walks give
+    void SumGridValues3x3(int k, GridPos p, int active, int enemy, out float enemySum, out float alliedSum)
+    {
+        var maps = Player.System.MilitaryMaps;
+        int slots = Math.Min(PlayerTable.SlotCount, maps.Count);
+        enemySum = 0f;
+        alliedSum = 0f;
+        for (int dx = -1; dx < 2; dx++)
+            for (int dy = -1; dy < 2; dy++)
+            {
+                float weight = dx == 1 && dy == 1 ? 1.0f : 0.5f;
+                var c = new GridPos(p.X + dx, p.Y + dy);
+                for (int i = 0; i < slots; i++)
+                {
+                    if ((active & (1 << i)) == 0 || !maps[i].Contains(c)) continue;
+                    float term = maps[i].At(c).Value(k) * weight;
+                    if ((enemy & (1 << i)) != 0) enemySum = term + enemySum;
+                    else alliedSum = term + alliedSum;
+                }
+            }
+    }
 
     /// <summary>
     /// <c>MilitarySystem+0x84</c>.
@@ -375,6 +416,14 @@ public sealed partial class AiMilitarySystem
         var bestPos = GridPos.None;
         var ownLow = GridPos.LowResOf(Player.Start);
         var ownFull = new MapPos(ownLow.X * 8, ownLow.Y * 8);
+        // pure per slot: the activity and enmity once for the scan, the threat sum once per cell
+        int active = 0, enemy = 0;
+        for (int p = 0; p < PlayerTable.SlotCount; p++)
+        {
+            if (Player.System.Players[p].Active) active |= 1 << p;
+            if (Player.IsEnemy(p)) enemy |= 1 << p;
+        }
+        SlotMasks(out int sumActive, out int sumEnemy);
         for (int x = 0; x < terr.Width; x++)
             for (int y = 0; y < terr.Height; y++)
             {
@@ -382,9 +431,11 @@ public sealed partial class AiMilitarySystem
                 if (sel.IsTargetCell(c)) continue;
                 var te = terr.At(c);
                 bool ownThreat = own.HasNeighborWithNonzeroThreat(c);
+                float threat = 0f;
+                bool threatKnown = false;
                 for (int p = 0; p < PlayerTable.SlotCount; p++)
                 {
-                    if (!Player.System.Players[p].Active || !Player.IsEnemy(p)) continue;
+                    if ((active & enemy & (1 << p)) == 0) continue;
                     var map = maps[p];
                     var e = map.At(c);
                     int score = e.Score;
@@ -393,7 +444,12 @@ public sealed partial class AiMilitarySystem
                     if (!ownThreat && !HasNeighborOwnHarborCandidate(map, c)) continue;
                     float a = e.ThreatUnfinished + fScore;
                     float b = a + own.At(c).Score;
-                    float d = b - EnemyMinusAllied(0, c);
+                    if (!threatKnown)
+                    {
+                        threat = EnemyMinusAllied(0, c, sumActive, sumEnemy);
+                        threatKnown = true;
+                    }
+                    float d = b - threat;
                     int dist = HexGrid.Distance(new MapPos(x * 8, y * 8), ownFull);
                     float v = (Player.Map.Width - dist) * 20 + d;
                     uint n = unchecked(te.Counters[TerritoryMapElement.AttackMisses] +
@@ -568,6 +624,8 @@ public sealed partial class AiMilitarySystem
         float maxRatio = 0f;
         var fallback = MapPos.None;
         bool anyFallback = false;
+        float ownStrength = 0f, enemyStrength = 0f;
+        bool strengthsKnown = false;
         foreach (var b in candidates.Values)
         {
             float attackers = ScoreAttackers(b.Owner, b);
@@ -583,8 +641,13 @@ public sealed partial class AiMilitarySystem
                 continue;
             }
             float k = ModeFactor(profile.MilitaryMode);
-            float ownStrength = MilitaryStrength(Player.GamePlayer.Index);
-            float enemyStrength = MilitaryStrength(b.Owner);
+            // pure and the same for every candidate (all are the target player's; nothing changes until an attack starts)
+            if (!strengthsKnown)
+            {
+                ownStrength = MilitaryStrength(Player.GamePlayer.Index);
+                enemyStrength = MilitaryStrength(t.Player);
+                strengthsKnown = true;
+            }
             uint failed = Player.TerritoryMap.At(t.Pos).Counters[TerritoryMapElement.AttacksWithoutCapture];
             if (AttackRule.Attacks(decision, new AiAttackWeights(k, ownStrength, enemyStrength, failed)))
             {

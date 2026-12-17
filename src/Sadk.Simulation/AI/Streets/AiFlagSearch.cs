@@ -48,9 +48,10 @@ public sealed class AiFlagSearch : IFloodFillPredicate
     {
         if (from == to) return true;
         var c = MapGrid.Of(to);
+        // the distance first: every test is a pure read, so the cheapest decides first
+        if (HexGrid.Distance(c, Origin) > 10) return false;
         if (map.HasBits(c, GridBits.Deposit)) return false;
-        if (!map.Grid.IsWalkable(to) && !(AllowShallowWater && StreetRules.IsShallowWaterCell(map, c, net.MaxWaterStreetDepth))) return false;
-        return HexGrid.Distance(c, Origin) <= 10;
+        return map.Grid.IsWalkable(to) || (AllowShallowWater && StreetRules.IsShallowWaterCell(map, c, net.MaxWaterStreetDepth));
     }
 
     public bool Visit(GridCell cell)

@@ -16,6 +16,9 @@ public sealed class StreetConstruction
 {
     readonly AiPlayer player;
     readonly List<MapPos> tried = new();
+    // the one plan the strategies run, restarted before each (Plan), and a copy of a plan's path
+    AiStreetPlan? plan;
+    readonly List<MapPos> pathCells = new();
 
     internal StreetConstruction(AiPlayer player) => this.player = player;
 
@@ -253,13 +256,11 @@ public sealed class StreetConstruction
     /// </summary>
     bool EvaluateStrategy(Flag from, Flag to)
     {
-        var sys = System;
         switch (StrategyStep)
         {
             case Strategies.Direct:
             {
-                var plan = new AiStreetPlan(sys);
-                plan.Begin(to);
+                var plan = Plan(to);
                 if (plan.Valid)
                 {
                     plan.PlanPath(from.Cell, to.Cell, false);
@@ -269,19 +270,18 @@ public sealed class StreetConstruction
                         BestStrategy = StrategyStep;
                     }
                 }
-                plan.End();
                 return false;
             }
             case Strategies.ToTargetStreet:
             {
-                var plan = new AiStreetPlan(sys);
-                plan.Begin(to);
+                var plan = Plan(to);
                 if (plan.Valid)
                 {
                     var q = player.Map.Query;
-                    foreach (var link in to.Links.ToList())
+                    var links = to.Links;
+                    for (int li = 0; li < links.Count; li++)
                     {
-                        var street = link.Street;
+                        var street = links[li].Street;
                         if (street.StreetType is not (StreetType.Land or StreetType.Upgraded)) continue;
                         int last = street.Path.Count - 1;
                         for (int i = 1; i < last; i++)
@@ -298,13 +298,12 @@ public sealed class StreetConstruction
                         }
                     }
                 }
-                plan.End();
                 return false;
             }
             case Strategies.ViaTargetFlag:
             case Strategies.ViaSourceFlag:
             {
-                var plan = new AiStreetPlan(sys);
+                var plan = Plan(null);
                 var second = StrategyStep == Strategies.ViaTargetFlag ? to : from;
                 plan.PlanBetweenFlags(from, to);
                 int length = plan.PathLength;
@@ -318,20 +317,20 @@ public sealed class StreetConstruction
                         BestStrategy = StrategyStep;
                     }
                 }
-                plan.Reset();
                 return false;
             }
             case Strategies.ViaPathCell:
             {
-                var plan = new AiStreetPlan(sys);
+                var plan = Plan(null);
                 plan.PlanBetweenFlags(from, to);
                 int length = plan.PathLength;
                 if (plan.Valid && length <= BestCost)
                 {
                     var q = player.Map.Query;
-                    var cells = plan.Path;
+                    // a copy: every plan below overwrites the plan's path
+                    plan.CopyPathTo(pathCells);
                     var end = plan.EndCell;
-                    foreach (var cell in cells)
+                    foreach (var cell in pathCells)
                     {
                         if (!q.CanPlaceFlagAt(cell, from.Owner, false)) continue;
                         plan.PlanPath(end, cell, false);
@@ -344,13 +343,11 @@ public sealed class StreetConstruction
                         }
                     }
                 }
-                plan.Reset();
                 return false;
             }
             case Strategies.WaterStreet:
             {
-                var plan = new AiStreetPlan(sys);
-                plan.Begin(to);
+                var plan = Plan(to);
                 if (plan.Valid)
                 {
                     plan.PlanPath(from.Cell, to.Cell, player.WaterStreets);
@@ -360,7 +357,6 @@ public sealed class StreetConstruction
                         BestStrategy = StrategyStep;
                     }
                 }
-                plan.End();
                 return false;
             }
             case Strategies.Build:
@@ -372,6 +368,14 @@ public sealed class StreetConstruction
             default:
                 return false;
         }
+    }
+
+    // the plan as a new one bound to the flag (valid and active), or unbound and not valid with null (AiStreetPlan.Restart)
+    AiStreetPlan Plan(Flag? to)
+    {
+        var p = plan ??= new AiStreetPlan(System);
+        p.Restart(to);
+        return p;
     }
 
     bool BuildBest(Flag from, Flag to)
@@ -386,7 +390,7 @@ public sealed class StreetConstruction
             case Strategies.ViaTargetFlag:
             case Strategies.ViaSourceFlag:
             {
-                var plan = new AiStreetPlan(sys);
+                var plan = Plan(null);
                 plan.PlanBetweenFlags(from, to);
                 bool built = false;
                 if (plan.Valid)
@@ -395,12 +399,11 @@ public sealed class StreetConstruction
                     sys.BuildStreetTo(from, to.Cell, StreetType.Land);
                     built = sys.BuildStreetTo(BestStrategy == Strategies.ViaTargetFlag ? to : from, plan.EndCell, StreetType.Land);
                 }
-                plan.Reset();
                 return built;
             }
             case Strategies.ViaPathCell:
             {
-                var plan = new AiStreetPlan(sys);
+                var plan = Plan(null);
                 plan.PlanBetweenFlags(from, to);
                 bool built = false;
                 if (plan.Valid)
@@ -413,13 +416,11 @@ public sealed class StreetConstruction
                     // [deviation: crash] S 005a34a0: the original builds from the resolved reference unguarded
                     if (other is not null) built = sys.BuildStreetTo(other, Via, StreetType.Land);
                 }
-                plan.Reset();
                 return built;
             }
             case Strategies.WaterStreet:
             {
-                var plan = new AiStreetPlan(sys);
-                plan.Begin(to);
+                var plan = Plan(to);
                 bool built = false;
                 if (plan.Valid)
                 {
@@ -429,7 +430,6 @@ public sealed class StreetConstruction
                     var path = plan.Path;
                     if (path.Count > 0) built = BuildPathInSegments(from, path);
                 }
-                plan.End();
                 return built;
             }
             default:

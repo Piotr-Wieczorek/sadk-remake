@@ -78,7 +78,7 @@ public sealed class AiStreetsTests(ITestOutputHelper output)
         if (!MatchKit.Available) return;
         var (world, ai, castle) = Steinfjord();
         var map = world.System<MapSystem>();
-        var analyzer = ai.StreetPathAnalyzer;
+        var analyzer = new AiStreetPlan(ai);
         analyzer.Flag = castle;
         var to = castle.Cell;
         // a free owned cell two steps from the flag, entered from its neighbour towards the flag

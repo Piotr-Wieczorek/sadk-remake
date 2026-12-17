@@ -61,7 +61,7 @@ public sealed class NeedCreation
         if (!player.NeedsEnabled || player.Tribe is not { } tribe) return;
         float now = player.Now;
         var depot = player.Buildings.Values.FirstOrDefault(b => b.IsDepot);
-        var c = AiData.ConstructionInputs(tribe);
+        var c = player.System.TribeData(tribe).ConstructionInputs;
         void Add(int good)
         {
             var n = player.AddNeed(good);
