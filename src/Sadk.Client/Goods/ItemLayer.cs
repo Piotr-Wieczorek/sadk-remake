@@ -408,11 +408,14 @@ public sealed partial class ItemLayer : IMapLayer
     /// <see cref="DirectionHanded"/>).</description></item>
     /// </list>
     /// A change of binding takes effect the next tick, as in the original (the decision reads the bindings before the tick's
-    /// changes).
+    /// changes). True when the call changed something of the item (its logic carrier, its binding, the latch): the next call
+    /// with the same holder may then change it again; false when it left the item as it was, and so will every later call
+    /// until the holder or the item's pile changes (the rule reads nothing else).
     /// </summary>
-    public void UpdateHolder(long id, bool lying, long carrier, long ship)
+    public bool UpdateHolder(long id, bool lying, long carrier, long ship)
     {
-        if (!records.TryGetValue(id, out var r)) return;
+        if (!records.TryGetValue(id, out var r)) return false;
+        bool changed = r.LogicCarrier != carrier;
         r.LogicCarrier = carrier;
         long character = r.Character, onShip = r.Ship;
         int bone = -1;
@@ -423,7 +426,11 @@ public sealed partial class ItemLayer : IMapLayer
             {
                 if (!lying && carrier == 0)
                 {
-                    if (ship != onShip) r.Ship = onShip = 0;
+                    if (ship != onShip)
+                    {
+                        r.Ship = onShip = 0;
+                        changed = true;
+                    }
                 }
                 else
                 {
@@ -455,15 +462,22 @@ public sealed partial class ItemLayer : IMapLayer
             else if (carrier != 0 && !r.PileLatch && r.Pile is not null)
             {
                 r.PileLatch = true;
+                changed = true;
                 DirectionHanded?.Invoke(carrier, r.StackAngle);
             }
         }
-        if (r.Character != character) Attach(r, character, bone);
+        if (r.Character != character)
+        {
+            Attach(r, character, bone);
+            changed = true;
+        }
         if (onShip != r.Ship)
         {
             r.Ship = onShip;
+            changed = true;
             Refresh(r);
         }
+        return changed;
     }
 
     // Item::AttachToCharacter S 006d0830: the old character lets go (the item takes its attached transform one last time, then

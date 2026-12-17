@@ -280,7 +280,7 @@ that ran when a drawing ended as `drawwait`.
 visibility maps computed against a read-only view, applied in a fixed order; deadline jobs started at tick N and
 applied at N + k). Not designed yet; it may not draw random numbers or combine floats out of order.
 
-### 4.4 The read model [the maintainer's decisions 2026-12-17: option D, then pattern 3; steps 0, 1B and P3-1a implemented; from the change stream: the grids and the settlers; switched over: the queries]
+### 4.4 The read model [the maintainer's decisions 2026-12-17: option D, then pattern 3; steps 0, 1B, P3-1a and P3-1b implemented; from the change stream: the grids and the whole drawing of the world; switched over: the queries]
 
 **The presentation reads a published world** [implemented]. At a tick boundary the thread that holds the world copies what
 the presentation reads into a **frame** (`Sadk.Engine.Simulation.ReadModel.WorldFrame`): the views of the catalog's
@@ -300,7 +300,9 @@ proportion to the world: no snapshot of every view per frame, no reads on a sche
 is proven complete by a differential test: the state rebuilt from the records alone equals what the world's views say at
 every tick. The frame below stays for the system views published so far and the standing queries; entities are not published
 whole, they come from the change stream group by group (the grids, "Grid patches"; the settlers, "The settlers from the change
-stream"; the buildings, flags, streets, goods, info boxes, tooltips and the mods' reads [TODO P3-1b]).
+stream"; the goods, buildings, flags, streets, ships, animals, deposits and effects, "The world's drawing from the change
+stream"). The interface (info boxes, tooltips, bars, panels, the build mode) still reads the views, "The interface's reads"
+[TODO P3-2: as requests to the simulation's thread].
 
 **The facade** [implemented]. `ISimHost.World`, `MatchContext.World` and the feeds' `FeedTarget.World` return the host's
 `ShownWorld`, which forwards each read per view: to the shown frame when one is shown and the view's group is switched over
@@ -386,9 +388,10 @@ buffer (`TickRecord.Grids`, `GridPatch`), returned to the pool two advances late
   until the new one is answered); the build menu's placement rules at a cell (`PlacementRulesRefuse`: a type
   with rules shows disabled until the answer, then the menu is shown again); a sacrifice button's click (`SacrificeOrderCheck`, the clicks sent in their order);
   the statistics panel's nearest building (`NearestBuilding`).
-- *Still live* [TODO step 2, read at the handoff]: the ship box's name and requests and the sacrifice box (`InfoBoxShip`,
-  `InfoBoxSacrifice`, step 1A's), the sacrifice bar's `CheckCanStart` (`SacrificeBarModel`), the military flags' `IsOccupied`
-  (`BuildingRules`), Fleet's ship name, the debug command's `CanPlaceBuildingTypeAt` and SadkMcp's rule questions.
+- *Still live* [TODO P3-2, read at the handoff]: the ship box's name and requests and the sacrifice box (`InfoBoxShip`,
+  `InfoBoxSacrifice`, step 1A's), the sacrifice bar's `CheckCanStart` (`SacrificeBarModel`), Fleet's ship name, the debug
+  command's `CanPlaceBuildingTypeAt` and SadkMcp's rule questions; with them every view read of the interface ("The
+  interface's reads").
 - *A frame of delay*: at the handoff a standing query not yet answered in the shown frame is answered live
   (`ShownWorld.Answer`); a one-shot query is answered at the end of the next drawing's ticks and handed over with its frame.
 
@@ -418,8 +421,7 @@ records last said of its settler:
 The grids the drawing needs (the street at a cell, a cell's water bit) are read from the grid mirror the records' patches keep
 ("Grid patches"). The feed applies a record's state changes and render inputs before its events in order, so the render logic
 and an event's handling read the state after the record's tick. The good a figure holds (its selection key A) comes from the
-goods' item layer, whose holders `GoodsFeed.Sample` still reads from the world per frame [TODO P3-1b]; the records carry it
-(`CarriedPackageChanged`) and the proof below rebuilds it from them.
+goods' item layer, which is fed by the records too ("The world's drawing from the change stream" below).
 
 Proof: `ReadModel/SettlerStreamTests` rebuilds the settlers from the records alone and compares, after every tick, the
 settlers there are, profession, owner, state, workplace, carried good, the motion sample, the rough path, the cells of a
@@ -429,9 +431,9 @@ and takes no id); a match ticked without any collection ends in the same state h
 carrying, fights and deaths [known, the test machine, Debug]: steinfjord 5,000 ticks (96,093 settler comparisons, 34 deaths,
 275 strikes), Ship Ahoi with a sea attack 12,934 ticks (3,055,186 comparisons, one path change sent again), C01 6,563 ticks
 (611,587 comparisons, 33 deaths). Not exercised by them: a settler waiting for a ship and facing it (`ShipRide` stayed none).
-`Repository/ClientBoundaryTests` keeps the drawing off the world: the files of `src/Sadk.Client/Characters/` but the ships',
-the types it is handed (`DepositWorkObjects`) and every lambda the client assigns to a member of a type declared there touch no
-view interface and no world but its `Map`.
+`Repository/ClientBoundaryTests` keeps the drawing off the world (`TheSettlersDrawingReadsOnlyTheRecords`): the files of
+`src/Sadk.Client/Characters/` but the ships', the types it is handed (`DepositWorkObjects`) and every lambda the client assigns
+to a member of a type declared there touch no view interface and no world but its `Map`.
 
 Timing [the remake's own]: a work start in an earlier record of a frame reads that record's tick's inputs (before: the world
 at the end of the frame); the catch-up of a frame's earlier ticks steps the spline with the index of the sample whose progress
@@ -441,7 +443,138 @@ Ahoi at tick 2,500 with 158 settlers a collection takes 0.12 to 0.14 ms of the s
 0.05 ms of it; a tick that changes nothing announces nothing and its collection allocates nothing
 (`CollectingAnUnchangedTick...`); an event object per change (0.03 to 0.34 a tick in the long runs) and the cells of a walk
 along no street, which the presentation copied before.
-[TODO P3-1b] the ships and animals still read their views per record, the goods feed's holders (`GoodsFeed.Sample`) per frame.
+
+**The world's drawing from the change stream** [implemented, P3-1b]. What the scene shows of the world besides the settlers
+comes from the records as well: the feeds take a record and nothing else (`WorldFeeds.Apply(TickRecord)`), no drawing code
+reads the world, and the sampling of the world after a frame's ticks is gone (`WorldFeeds.Sample` and `MatchMode.Sample`
+with their profile scopes). The one thing the drawing reads beside the records is the grid mirror (`MatchContext.Grids`,
+`FeedTarget.Grids`), which the records' patches keep. What the original's render objects read of their logic objects every
+frame or tick is announced by the simulation where it changed: after every tick's systems, with the motion samples, the world
+asks each system that implements `IRenderInputSource` (`World.CollectMotion`, in tick order), and once more at the end of the
+world's build (a new game and a loaded one alike, `World.Build`) and after the commands of a gap between two ticks
+(`World.AnnounceRenderInputs`, called by the tick driver, and by the map editor after an edit), so the build's record and a
+gap's record carry the state they leave. Each system compares what it would announce with what it announced last (bookkeeping
+on the entity: neither saved nor in the state hash, named in `StateHashCoverageTests`) and emits an event per difference; an
+entity announced again under its id (`EntityAdded`: a type change, a transfer, a load) starts from nothing announced. The
+announcements are emitted after the systems, so they reach the records' consumers and no in-tick handler, draw no random number
+and take no id. A value that changes rarely is an event; one that changes with every step is a motion sample; one that changes
+every tick by a fixed step is a course, announced where it starts, turns or ends and stepped by both sides in between.
+
+- *The goods* (`GoodsFeed`, `ItemLayer`; the original's `S2CG::Item`). A package's holder, which `Item::Update` S 006d9500
+  reads of the logic package every tick (lying on a flag, its carrier, its cargo ship), comes as `PackageHolderChanged`
+  (core.game's transport system, `TransportSystem.AnnounceRenderInputs`). The feed keeps each package's holder and runs the
+  item's holder rule (`ItemLayer.UpdateHolder`, a state machine that takes one step per tick) once per tick record, for the
+  items that are not settled: one whose holder or pile changed, until a step changes nothing. A building site's pile of goods
+  (`RenderScaffoldGoods` S 006d8240) comes as `SiteStockChanged` (the goods the site holds, in the stock's order, while the
+  building's own construction runs and no upgrade) and the cell of its entrance flag with the building's render inputs (below).
+  The good a figure holds follows from the item's holder (`ItemLayer.HeldChanged`).
+- *The buildings and their door paths* (`SimulationBuildings`, `SimulationStreets`). `BuildingRenderInputsChanged` carries a
+  building's `BuildingRenderInputs`: the cell of its entrance flag (the door path, `Building::CreateEntranceStreet` S 006aa7b0,
+  and a site's pile), whether it is occupied (`Building::IsOccupied` S 0055c400), its territory updater active, the flag's
+  soldier count (S 0055fd40), the wanted soldier kind and the zone (the military flag, `DrawFlags` S 006d2820), a catapult's
+  running shot (`CatapultBuilding::Update` S 006d6000), whether its own construction runs, and its buff tests
+  (`BuildingBuffState`, `Building::Update` S 006abcf0: the buff emitters of `SceneEffects`) (core.game's village system,
+  `VillageSystem.RenderInputsOf`, each value as the view it was read through answers it). The military flag is a function of the
+  building's type and these inputs (`BuildingRules.FlagOf`, a mod's `IMilitaryFlagProvider.FlagOf`), asked when they change.
+  Construction progress, the hit points, the upgrade and the doors were events before (`ConstructionProgressed`,
+  `BuildingCompleted`, `BuildingDamaged`, `UpgradeStarted`, `UpgradeChanged`, `EntrancePassed`).
+- *The ships* (`ShipFeed`; `Ship::Update` S 006a54c0, `UpdateVisuals` S 006a5cc0). `ShipRenderInputsChanged` carries a ship's
+  `ShipRenderInputs`: its state (the sink clip in states 6 and 7) and the two remaining-work values of a ship on the slipway
+  (the fade, the frame and its stages; both 0 for a ship afloat) (core.game's navy system, `NavySystem.RenderInputsOf`). The
+  position, the heading and whether it is under way are its motion samples, as before.
+- *The sea routes' buoys* (`RouteBuoyFires`; `ShipRoute::Update` S 006a6d50). Whether a route is served, a living ship among
+  those assigned to it (`NavySystem.IsServed`), comes as `ShipRouteServedChanged`; the fire burns on the buoys of a served
+  route.
+- *The animals* (`AnimalFeed`). An animal's position, step and heading are motion samples (`ResourceSystem`, an
+  `IMotionSource`): one after it appears (its heading at rest), one per tick while it walks, and one when it stops or
+  anything else of the sample changed, so an animal at rest sends none. Its state was an event before
+  (`EntityStateChanged`).
+- *The deposits' growth and removal* (`DepositGrowth`; `Deposit::Update`). A deposit's growth and its removal counter change
+  every tick while it grows or disappears, by a fixed step: they come as a course, `DepositGrowthChanged(deposit, growth,
+  growthPerTick, depletedTicks, depletedPerTick)`, announced when the course starts, turns or ends (`DepositShown` starts one
+  that stands at its growth). The scene steps its copy once per tick record (`growth = growthPerTick + growth` in single
+  precision, as the simulation adds it); the simulation steps the course it announced the same way and announces again only
+  where the deposit left it, so the two never differ. Core.game follows only the deposits its update list holds and those
+  still on a course (`ResourceSystem.AnnounceRenderInputs`).
+- *The map objects* (`SimulationObjects`). They were events already; a flag that serves a harbour is drawn as the harbour
+  flag when a `HarbourLinked` names it, in the record that adds it or an earlier one, and a loaded world announces its linked
+  harbours again with its build.
+- *The scene's effects* (`SceneEffects`). The buff emitters follow the buildings' render inputs; a running sacrifice's
+  remaining ticks, which back-date its movie after a load, come with `SacrificeState.RemainingTicks`, and an applied effect's
+  definition with `SacrificeEffectApplied.Definition`.
+
+A world that stands still (the map editor's, `FeedTarget.Standing`) is drawn from its events alone: what the scene took after
+a frame's ticks before (the military flags, the catapults, the goods' holders and sites' piles, the deposits' courses and
+objects, the buoys' fires) is left out there, and the editor announces after each edit, so a placed building's door path and
+a ship's state arrive.
+
+Proof: `ReadModel/WorldStreamTests` rebuilds each group from the records alone and compares it after every tick with the
+world's views, read as the drawing read them, with the host's fences on: every package's holder (`IPackageView`,
+`IPackageCargoView`), every site and its pile (`IBuildingView.SiteStock`, the entrance flag's `IEntityView`), every
+building's render inputs, its buffs (`IBuildingBuffsView`) and the military flag the original's rule makes of them
+(`IBuildingView`, `IMilitaryBuildingView`, `IMilitaryQueries.IsOccupied`, `IFlagView`), every ship's inputs (`IShipView`) and
+every route's fire (`IShipRouteView.Ships`), every animal's motion (`IMotionView`, the position the samples leave) and every
+shown deposit's growth and removal counter (`IGrowthView`, bit for bit); a match ticked without any collection ends in the
+same state hash. Light runs: steinfjord 600 ticks for the goods, the buildings, the animals and deposits; sown, harvested and
+killed deposits over 1,300 ticks (9 course events for 3,099 steps of growth and removal); a sacrifice that buffs the start
+castle, from its start to its end 6,000 ticks later; a ferry with a ship on the slipway over 400 ticks. The long ones
+(`[Heavy]`) [known, the test machine, Debug], comparisons of packages / buildings / animals / deposits: steinfjord 9,000 ticks
+(62,835 / 53,224 / 638,987 / 6,824,059), Ship Ahoi with a sea attack 9,000 ticks (724,414 / 587,683 / 1,379,255 / 9,499,203,
+with 9,001 ship and 54,006 route comparisons; three buildings announced again under their id; 316 course events for 52,883
+steps), C01 12,000 ticks (57,744 / 108,604 / 380,272 / 8,199,229), and goods over a sea street on Ship Ahoi (943 comparisons
+of packages in a hold, one unloaded; a ship built on the slipway and launched, 3,368 ship comparisons). Not exercised by them:
+a catapult's shot and a sinking ship. `AnnouncingAnUnchangedTickAnnouncesNothingAndAllocatesNothing` holds each announcing
+system, and the whole collection after a tick, to no event and no allocation when nothing changed.
+`Repository/ClientBoundaryTests` keeps the drawing off the world: `TheSettlersDrawingReadsOnlyTheRecords` the characters'
+files (the settlers' and the ships'), `TheWorldsDrawingReadsOnlyTheRecords` the other groups' (`StreamedDrawing`:
+`src/Sadk.Client/Goods/`, `Buildings/`, `Streets/`, `LivingMap/`, `Objects/`, `Particles/` and `WorldFeeds.cs`).
+
+Timing [the remake's own]: an item's holder rule runs once per tick record, in the records' order, for the items a record
+touched (before: once per frame with ticks for every package, from the world after the frame's last tick; the original runs it
+every tick for every item), so at a high speed an item passes through each tick's state; a figure's held good and the turn of a
+handover (`HeldChanged`, `DirectionHanded`) reach the settler feed within the record's goods step, after its settlers step
+(before: after the frame's ticks); a site's pile is laid again when its stock or flag event arrives (before: compared every
+frame); a military flag, a catapult's shot and a door path change with the record that carries them (before: after the frame's
+ticks, the door path with the record that first found the flag in the world); a ship's clip, swell and slipway follow the
+inputs each record carries (before: the view as the frame's last tick left it), a new ship's from the end of its record; an
+animal's heading and death sink step once per tick record (before: once per frame, the heading caught up by at most 8
+steps), and its pose goes to the character layer with the frame's last record, as before; only the animals with a new sample,
+a heading still turning or a sink are walked per record; the growing and disappearing deposits'
+objects and the buoys' fires are set with the frame's last record (before: after the frame's ticks), the buff emitters
+likewise, from the inputs the records left; a sacrifice's movie is back-dated by the remaining ticks at its event's tick;
+what a command in a gap changes comes with the gap's record. Cost [known, the test machine, Debug]: on Ship Ahoi at tick
+2,500 an announcement takes about 97 µs for 64 buildings (six buff tests each), 6 µs for 68 packages, under 1 µs for 1,120
+deposits and 149 animals and for the routes; the whole collection after a tick, the settlers' included, 0.37 ms; an event
+object per change. In Release on a save of the same map at tick 11,999 (464 settlers, 145 buildings, 200 packages; the
+test machine's processor capped at 15 W) a tick with its collection takes 2.33 ms, 0.09 ms of it these announcements and
+0.19 ms the settlers' collection. The inputs are found by asking every entity after each tick, so this part grows with the
+world [TODO: mark an entity where an input's source is written; `docs/known-bugs.md`].
+
+**The interface's reads** [as built; TODO P3-2: each a request to the simulation's thread]. The interface reads the world
+through the host's `ShownWorld` (`ISimHost.World`, `MatchContext.World`): view interfaces only, never a concrete simulation
+class (`ClientBoundaryTests.ThePresentationReadsNoConcreteSimulationClass`); the concrete `World` is touched only where a match
+is set up, saved or debugged (`MatchMode`'s set-up, `CurrentMatch.Save`, `SimDebug`). By how often they read:
+
+- *Queries already* (answered by the thread that holds the world, "Grids and queries"): the action panel's block reasons, the
+  street cursor and planner, the attack slider, the placement rules, the sacrifice button's check, the nearest building; and
+  the goods bar's figures, one standing question per entry (`PlayerGoodBalance`; before, four walks of the orders, the needs
+  and the buildings per frame) [implemented, P3-1b].
+- *Read when shown or on a click* (a one-shot query each in P3-2): the build menu and the placement (`BuildPlacement`,
+  `BuildController`'s clicks), the street mode's clicks (`StreetBuildMode`), the good buttons' rules (`GoodButtonRules`), the
+  rich tooltips (`RichTips`), the statistics panel's building list, the panels' widgets at their set-up (`PanelWidgets`,
+  `MatchHud`), the match's outcome (`MatchOutcome`), the debug commands, the save.
+- *Read every frame while shown* (a standing query each in P3-2): the selection's info box (`BuildController._Process` →
+  `SelectionUi.RefreshBox` → `InfoBoxView.Show` → every `InfoBox*.Update`: buildings, content, military, fight, catapult,
+  ship, sacrifice), the action panel's availability (`ActionPanelView._Process` → `GameActions`), the tooltip under the
+  pointer (`WorldTooltip._Process` → `WorldPointer.Probe`) and the cursor's marker (`WorldPointer.UpdateCursorMarker`), a
+  selected ship's ring (`SelectionRing._Process`), the statistics panel's pages (`StatisticsPanel`), the diplomacy page
+  (`IngameSettingsPanel.UpdateDiplomacy`).
+- *Read every frame, shown or not* (a standing query, or the records, in P3-2): the sacrifice bar (`SacrificeBar._Process`:
+  the sacrifices view and each building's owner), the info overlays (`InfoOverlayPanel._Process`), the music's state
+  (`MatchAudio._Process`: the tick, the contacts, the fight list), the minimap (`MinimapView._Process`: all ships and fights
+  once per simulation tick, the buildings when its picture is made again), the UI automation's step. Each needs an answer type
+  of its own (the bar's frame, a box's content), which is the interface's redesign P3-2 makes.
+
 
 **Nothing flows back**. Publishing and queries run on the thread that holds the world between two ticks; with the fences on
 (`SimHostOptions.Fences`) a publication or query that draws a random number or takes an id throws, and a snapshot read after
@@ -464,7 +597,7 @@ deposits, doodads, flags, buildings, settlers and ships already carry the identi
 |---|---|---|
 | world | `WorldBuildBegin/End`, `LoadRebuildBegin/End` (bracket around the re-sent "added" events after a load) | callback slots +0x00, +0x04 |
 | entities | `EntityAdded(id, kind, type, owner, cell, finePos, reason)` with reason Placed, Loaded, TypeChanged, Transferred, Spawned; `EntityRemoved(id, kind, reason, info)` with `info` = cell, fine position, type, owner, `leavesRemains`, `destroyed` | the 34 add / remove slots (buildings, flags, settlers, streets, deposits, animals, packages, remains, doodads, ships, harbours, routes, projectiles, sacrifices, chests, spawn points) |
-| state | `EntityTurned(id, kind, direction?)` (the remake's own: the direction a map or a mod gives an object, `EntityAdded.Direction` when it appears with one), `UpgradeStarted(building, targetType)`, `UpgradeCancelled`, `StreetUpgraded`, `DepositShown`, `DepositDepleted(id, depletedTicks)`, `SettlerPathChanged(id)`, `PackagePile(id, flag, attached)`, `ChestOpened(id, player)`, `HarborLinked(flag)`, `FightChanged(id)`, `CarriedPackageChanged(settler)`, `ActionTimerStarted(entity, kind, totalTicks)`, `EntityStateChanged(entity, state)` | slots +0x10..+0x14, +0x44..+0x50, +0x5c, +0x60..+0x6c, +0xc8..+0xd0; the per-tick polling of action timers and states |
+| state | `EntityTurned(id, kind, direction?)` (the remake's own: the direction a map or a mod gives an object, `EntityAdded.Direction` when it appears with one), `UpgradeStarted(building, targetType)`, `UpgradeCancelled`, `StreetUpgraded`, `DepositShown`, `DepositDepleted(id, depletedTicks)`, `SettlerPathChanged(id)`, `PackagePile(id, flag, attached)`, `ChestOpened(id, player)`, `HarbourLinked(harbour, flag, owner)`, `FightChanged(id)`, `CarriedPackageChanged(settler)`, `ActionTimerStarted(entity, kind, totalTicks)`, `EntityStateChanged(entity, state)`; what the render objects read every tick, announced after the tick where it changed (§4.4): `SettlerRenderInputsChanged`, `PackageHolderChanged(package, holder)`, `SiteStockChanged(building, goods)`, `BuildingRenderInputsChanged(building, inputs)`, `ShipRenderInputsChanged(ship, inputs)`, `ShipRouteServedChanged(route, served)`, `DepositGrowthChanged(deposit, growth, growthPerTick, depletedTicks, depletedPerTick)` | slots +0x10..+0x14, +0x44..+0x50, +0x5c, +0x60..+0x6c, +0xc8..+0xd0; the per-tick polling of action timers and states |
 | one-shot | `Strike(attacker, target)`, `ProjectileLaunched(id, kind, source, target, launchTick, impactTick)`, `ProjectileEnded(id, impact)`, `SpawnTriggered(id)`, `SacrificeEffect(kind, subject)`, `SacrificeState(building, state)` | slots +0x30, +0x98, +0x9c, +0xa0..+0xc4, +0xdc |
 | map | `MapChanged(layer, rect, player)`, layer = Heights, Patterns, Territory, Exploration, ConstructionFlags, GroundResources, Reinitialised; one merged rectangle per layer, player and tick | `NMap::CallbackReceiver`; **new**: territory with a rectangle (the original rebuilds all borders), construction flags (the original recomputes the build overlay per frame) |
 | players | `PlayerAdded/Renamed/Removed`, `MessagePosted(player, messageKey, type, args, cell?)`, `MessagesLoaded(player, messages)`, `QuestChanged(slot)`, `StatisticsSampled(player)`, `PlayerDefeated(index)`, `MatchDecided(winners)` | player table notifications; message and statistics listeners; the victory code's local-player branches |
@@ -598,16 +731,19 @@ movement +0x04 explored test, S 006c57b0, reads it) [implemented, sadk-remake 9f
 The presentation builds each street's route spline itself and walks a step along it as `StepAlongSpline` S 006c4d90
 does ([animation-models.md](https://github.com/J4n1X/SAdK-Resurrected/blob/master/docs/sim/animation-models.md) §3.19). Animals publish the same types: `MotionSample`,
 `MotionFlags` and `EntityStateChanged` are
-defined once in the engine (`Motion.cs`, `EntityStateEvents.cs`) for settlers and animals (sadk-remake 514d96c).
+defined once in the engine (`Motion.cs`, `EntityStateEvents.cs`) for settlers and animals (sadk-remake 514d96c). An animal's
+sample is in a record after it appears, while it walks and when it stopped or changed otherwise; one at rest sends none
+[implemented, P3-1b].
+The ships' samples carry the position, the step and the heading as the settlers' do.
 
 The simulation publishes **logic** values only: what it stores and saves. The presentation turns them into world
 positions per tick (route spline, height snap, evade offset, boat bobbing) and keeps `prev` / `current` per object,
 the original's split (RE §3.10, AM §3.17, §3.18). Only entities that moved or changed are in a frame. On
 `EntityAdded`, `prev = current = sample` (no glide from the origin). What a settler's render logic reads of
 its settler besides the motion comes as `SettlerRenderInputsChanged` (§4.4) [implemented, P3-1a]. Other state that the scene
-samples per tick without moving (construction progress, growth, `depletedTicks`, hit-point ratio, military flag) is read
-through the views in step 3 of §4.2 [TODO P3-1b: from the change stream] and kept with a `prev` value where the original
-interpolates (the construction plane, growth fades).
+follows per tick without moving (construction progress, growth, `depletedTicks`, hit-point ratio, military flag, a ship's
+remaining work) comes as events where it changes (§4.4, "The world's drawing from the change stream") [implemented, P3-1b]
+and is kept with a `prev` value where the original interpolates (the construction plane, growth fades).
 
 Animation choice remains a presentation rule over simulation state (AM §3.9: action timer kind → slot; keys from
 the carried good, profession, workplace, tribe). The simulation never waits for an animation (AM §8); every duration

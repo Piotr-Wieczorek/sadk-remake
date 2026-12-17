@@ -9,19 +9,29 @@ namespace Sadk.Tests.Renderer;
 
 /// <summary>
 /// The sea route buoys' fire (<see cref="RouteBuoyFires"/>, <c>RouteBuoy::Tick</c> S 006dbd10): a route's buoys burn while one of
-/// its assigned ships is a live ship, read from the route's state, so a loaded save's buoys burn as the running match's did;
-/// the emitter stands at the buoy-space point (0, 3.75, 0) of the bobbing buoy. MP_6P_ship_ahoi's route from player 0's
-/// harbour (36, 71) to the free harbour (45, 55).
+/// its assigned ships is a live ship, as the tick records say (<see cref="ShipRouteServedChanged"/>), so a loaded save's buoys
+/// burn with its build's record as the running match's did; the emitter stands at the buoy-space point (0, 3.75, 0) of the
+/// bobbing buoy. MP_6P_ship_ahoi's route from player 0's harbour (36, 71) to the free harbour (45, 55).
 /// </summary>
 public sealed class RouteBuoyFireTests
 {
     static readonly EntityId HomeHarbour = new(155019), Route = new(175082);
 
-    static void Step(World world)
+    // the fires' bookkeeping alone: no particles, no layer
+    static RouteBuoyFires Fires() => new(null, null!, null!, null);
+
+    static void Take(World world, RouteBuoyFires fires)
+    {
+        foreach (var e in world.TakeEvents()) fires.Apply(e);
+    }
+
+    // a tick as the tick driver runs it: the systems, the announcements of what is drawn, the record's events
+    static void Step(World world, RouteBuoyFires fires)
     {
         world.BeginTick();
         world.UpdateSystems();
-        world.TakeEvents();
+        world.AnnounceRenderInputs();
+        Take(world, fires);
     }
 
     [Fact]
@@ -29,24 +39,27 @@ public sealed class RouteBuoyFireTests
     {
         if (!MatchKit.Available) return;
         var world = MatchKit.Build(MatchKit.Map("MP_6P_ship_ahoi"));
-        world.TakeEvents();
-        Step(world);
+        var fires = Fires();
+        Take(world, fires);
+        Step(world, fires);
         var navy = world.System<NavySystem>();
-        Assert.False(RouteBuoyFires.Burns(world, Route));
+        Assert.False(fires.Burns(Route));
 
         // an idle ship anchored off the harbour, then assigned to the route
         var ship = navy.CreateShip(0, navy.HarbourById(HomeHarbour)!.Exits[0].Cell);
-        for (int t = 0; t < 300 && !(ship.Movement.LyingStill && !ship.Movement.MarkedTile.IsNone); t++) Step(world);
-        Assert.False(RouteBuoyFires.Burns(world, Route));
+        for (int t = 0; t < 300 && !(ship.Movement.LyingStill && !ship.Movement.MarkedTile.IsNone); t++) Step(world, fires);
+        Assert.False(fires.Burns(Route));
         Assert.True(navy.AssignNearestIdleShip(navy.RouteById(Route)!, 0));
-        Step(world);
-        Assert.True(RouteBuoyFires.Burns(world, Route));
+        Step(world, fires);
+        Assert.True(fires.Burns(Route));
 
-        // the save's world: the same route burns from its state, with no event of the running match
+        // the save's world: the same route burns with the build's record, with no event of the running match
         var bytes = world.Save(world.StartClock);
         var loaded = World.Load(MatchKit.Catalog(), MatchKit.Registry, SaveGame.Parse(bytes, MatchKit.Registry));
-        Assert.True(RouteBuoyFires.Burns(loaded, Route));
-        Assert.False(RouteBuoyFires.Burns(loaded, new EntityId(1)));
+        var after = Fires();
+        Take(loaded, after);
+        Assert.True(after.Burns(Route));
+        Assert.False(after.Burns(new EntityId(1)));
     }
 
     [Fact]

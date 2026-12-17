@@ -406,7 +406,6 @@ public sealed partial class MatchView : Node3D
         var colours = new PlayerColours(global::Core.Game.Rendering.PlayerPalette.Of(rc));
         foreach (var pl in ActivePlayers(world)) colours.Set(pl.Index, pl.ColorIndex);
         feeds.Objects.Colours = colours;
-        feeds.Objects.ServesHarbour = id => shown.TryGet<IFlagView>(id, out var f) && f.Harbour.IsValid;
 
         TakeGrids(loaded.Map, world.Map!, local);
         if (ReadMapData(rc, loaded, mapPath, colours) is not { } shownMap) yield break;
@@ -462,7 +461,7 @@ public sealed partial class MatchView : Node3D
         PoseCamera(p);
         yield return LoadStages.Finalizing;
         // the match's tick driver; its records feed the map objects (the build's record comes first)
-        installs.Add(MatchInstallers.Session(c, Apply, new Action<FrameTicks>[] { FlushMapChanges, Sample }, showDebug, out var session));
+        installs.Add(MatchInstallers.Session(c, Apply, new Action<FrameTicks>[] { FlushMapChanges }, showDebug, out var session));
         session.Finished += ok => Finished?.Invoke(ok);
         // a simulation that throws names the mods whose patches may have caused it, in the log and on the screen (P10)
         session.Driver.Patchers = ctx.PatchersOf;
@@ -826,7 +825,7 @@ public sealed partial class MatchView : Node3D
         if (record.Tick >= 0) PostLoadNotes();
         scriptUi?.Apply(record.Events.Span, record.Tick);
         if (host is null) return;
-        feeds.Apply(record, host.World);
+        feeds.Apply(record);
         foreach (var e in record.Events.Span) ApplyOutcome(e);
         debugCommands?.Apply(record, host);
     }
@@ -836,13 +835,6 @@ public sealed partial class MatchView : Node3D
     {
         feeds.Flush();
         hud?.Flush();
-    }
-
-    // after a frame's ticks: the state the scene samples per tick (sim-boundary.md §6.2)
-    void Sample(FrameTicks frame)
-    {
-        if (host is null || map is null || frame.Records.Count == 0) return;
-        feeds.Sample(host.World);
     }
 
     /// <summary>

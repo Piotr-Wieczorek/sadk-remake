@@ -58,6 +58,26 @@ public interface IGrowthView
 }
 
 /// <summary>
+/// A deposit's growth or removal counter left the course last announced (docs/remake/sim-boundary.md §4.4, §5.1): the values
+/// the scene scales a growing tree or field by and sinks a disappearing deposit by, which change with every tick while they
+/// change at all. So the event states the values at the end of the tick and what each tick adds from then on; a consumer
+/// that follows a deposit adds <paramref name="GrowthPerTick"/> to the growth (float32, <c>step + growth</c>) and
+/// <paramref name="DepletedPerTick"/> to the counter once for every tick record after this one, until the next event for the
+/// deposit. A deposit shown (<see cref="DepositShown"/>) starts at its event's growth, the counter 0 and nothing added per
+/// tick. Emitted after the tick's systems (and at the end of the world's build, and after the commands of a gap between two
+/// ticks) for every shown deposit whose values differ from that course: when it starts or stops growing, when its removal
+/// starts, and whenever a rule moves it otherwise. It reaches the tick record's consumers, not the in-tick handlers
+/// (<see cref="World.On{T}"/>).
+/// </summary>
+/// <param name="Deposit">the deposit</param>
+/// <param name="Growth"><see cref="IGrowthView.Growth"/> at the end of the tick</param>
+/// <param name="GrowthPerTick">what every later tick adds to the growth, 0 while it stands</param>
+/// <param name="DepletedTicks"><see cref="IGrowthView.DepletedTicks"/> at the end of the tick</param>
+/// <param name="DepletedPerTick">what every later tick adds to the removal counter, 0 while it stands</param>
+[ModApi(Since = "0.3")]
+public sealed record DepositGrowthChanged(EntityId Deposit, float Growth, float GrowthPerTick, int DepletedTicks, int DepletedPerTick) : SimEvent;
+
+/// <summary>
 /// An entity that moves on the map: its motion sample of the last tick (sim-boundary.md §6.2).
 /// </summary>
 [ModApi]

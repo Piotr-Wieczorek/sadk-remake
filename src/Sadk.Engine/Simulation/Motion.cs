@@ -94,3 +94,22 @@ public interface IMotionSource
     /// </summary>
     void CollectMotion(List<MotionSample> into);
 }
+
+/// <summary>
+/// A system that announces what the presentation draws of its entities besides their motion (docs/remake/sim-boundary.md
+/// §4.4, pattern 3): after every tick, with the motion samples, and once at the end of the world's build, the world asks every
+/// such system in tick order to emit a change event for each entity whose render inputs differ from those it announced last.
+/// The presentation keeps the values with its own objects and reads nothing of the world. Announcing only reads the world: what a
+/// system remembers of the last announcement is the presentation's bookkeeping (neither saved nor in the state hash), and a
+/// world ticked without any announcement ends in the same state. The events reach the tick record's consumers, not the in-tick
+/// handlers (<see cref="World.On{T}"/>): they state what the tick left, they are no moment of the game.
+/// </summary>
+[ModApi(Since = "0.3")]
+public interface IRenderInputSource
+{
+    /// <summary>
+    /// Emits the change event of every entity whose render inputs changed since they were announced last; an entity that never
+    /// announced any announces what differs from its event's documented start values.
+    /// </summary>
+    void AnnounceRenderInputs();
+}

@@ -435,7 +435,21 @@ public sealed partial class World : IWorldView
     public void CollectMotion(List<MotionSample> into)
     {
         foreach (var s in systems)
+        {
             if (s is IMotionSource m) m.CollectMotion(into);
+            if (s is IRenderInputSource r) r.AnnounceRenderInputs();
+        }
+    }
+
+    /// <summary>
+    /// What the presentation draws besides the motion, announced where it changed (sim-boundary.md §4.4): every
+    /// <see cref="IRenderInputSource"/> system in tick order. <see cref="CollectMotion"/> does it after each tick; the build does
+    /// it once at its end, so the build's record carries the state the first frame draws (a new game's and a loaded save's).
+    /// </summary>
+    public void AnnounceRenderInputs()
+    {
+        foreach (var s in systems)
+            if (s is IRenderInputSource r) r.AnnounceRenderInputs();
     }
 
     /// <summary>
@@ -532,6 +546,8 @@ public sealed partial class World : IWorldView
         MapBatch.End();
         if (newGame || Setup.MapType == MapTypes.CampaignA2m) Run(WorldBuildPhase.Started, build);
         Run(WorldBuildPhase.Loaded, build);
+        // what the first frame draws besides the entities themselves (the goods' holders, the buildings' flags, ...)
+        AnnounceRenderInputs();
     }
 
     void Run(WorldBuildPhase phase, WorldBuild build)

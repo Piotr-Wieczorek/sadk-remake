@@ -472,6 +472,8 @@ public sealed partial class SimHost : ISimHost
         {
             CheckFences();
             foreach (var c in due) Execute(c, CommandPhase.BetweenTicks);
+            // what the commands changed of the drawn state reaches the presentation with the gap's record, not a tick later
+            world.AnnounceRenderInputs();
             Fence();
             worldVersion++;
         }

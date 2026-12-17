@@ -2,6 +2,7 @@ using System.Xml.Linq;
 using Godot;
 using Core.Game.Rendering.BuildMode;
 using Core.Game.Rendering.Panels;
+using Core.Game.ReadModel.Queries;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -95,7 +96,9 @@ public sealed class SmallGoodIcons
 /// <see cref="IPlayerStockView"/>) with <c>+</c> before a positive delta in <c>small_no_alias_white</c>, coloured
 /// <c>textColRed</c> when <c>amount &lt; −delta</c>, else <c>textColGreen</c> (<c>textColOrange</c> is read by the original but never
 /// used); the good's name as tooltip (<c>GoodInfo::Refresh</c> S 006460d0, <c>SetupGoodTooltip</c> S 00645e90), refreshed every
-/// frame (S 00646310).
+/// frame (S 00646310). The remake watches each entry's figures as a standing question (<see cref="PlayerGoodBalance"/>,
+/// docs/remake/sim-boundary.md §4.4): the thread that holds the world answers it with each publication, and a frame reads the
+/// answer of the frame shown.
 /// <para>
 /// On entering a match the set <c>currentSetIndex</c> (0) of the local tribe is applied (<c>RefreshGoodSet</c> S 00628780,
 /// <c>ApplyGoodSet</c> S 00628720: the set's first four goods); a click on <c>selector</c> advances to the tribe's next set,
@@ -119,6 +122,9 @@ public sealed partial class GoodsBar : Control
         public TextureRect? Icon;
         public Label? Label;
         public RegistryEntry? Good;
+        // the good's figures as a standing question (sim-boundary.md §4.4): answered with each publication, read per frame
+        public PlayerGoodBalance? Question;
+        public readonly WatchedAnswer<PlayerGoodBalance, GoodBalance> Balance = new();
         // what the label shows, so a frame whose figures stand still writes nothing
         public (int Amount, int Change)? Shown;
     }
@@ -199,6 +205,7 @@ public sealed partial class GoodsBar : Control
         {
             var e = entries[k];
             e.Good = GoodSets.Resolve(tribe, set.Goods[k]);
+            e.Question = e.Good is { } entry ? new PlayerGoodBalance(local, entry) : null;
             if (e.Good is not { Definition: GoodDef g } || e.Icon?.GetParent() is not Control pic) continue;
             // the good's icon (the original applies it every frame; it does not change), the picture hidden when
             // iconconfig.xml has none; the good tip (GoodInfo::SetupGoodTooltip S 00645e90: TooltipCache kind 2, the good as data,
@@ -220,15 +227,23 @@ public sealed partial class GoodsBar : Control
         ApplySet();
     }
 
+    /// <summary>
+    /// The entries' questions are watched no longer.
+    /// </summary>
+    public override void _ExitTree()
+    {
+        foreach (var e in entries) e.Balance.Dispose();
+    }
+
     public override void _Process(double delta)
     {
         using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         if (tribe is null) ApplySet();
-        if (host.World.View<IPlayerStockView>() is not { } stock) return;
+        var world = host.World;
         foreach (var e in entries)
         {
-            if (e.Good is not { } good) continue;
-            var (amount, change) = stock.StockAndPending(local, good);
+            if (e.Question is not { } question) continue;
+            var (amount, change) = e.Balance.Answer(host, world, question);
             if (e.Label is null || e.Shown == (amount, change)) continue;
             e.Shown = (amount, change);
             e.Label.Text = $"{amount} / {(change > 0 ? "+" : "")}{change}";

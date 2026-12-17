@@ -1631,8 +1631,8 @@ original's spheres with two additions, stored in `world/environment.xml` and ble
   min(1, 3g))`, sway while being felled, fall, fallen; changes faded at 10 per second), `mapobject.stone` (a new
   stage is a removal plus an addition with new draws, RE §3.11), `mapobject.wheat` (growth on Y), `mapobject.gate`
   (a fire emitter at the box centre on its first visible frame), `mapobject.routebuoy` (bobbing in the vertex shader;
-  `Buoy_Fire` while one of the route's assigned ships is a live ship, `RouteBuoy::Tick` S 006dbd10, from the route's state on
-  every sampled frame, a loaded save's included; `RouteBuoyFires` [implemented]), `mapobject.flag` (owner colour, wave),
+  `Buoy_Fire` while one of the route's assigned ships is a live ship, `RouteBuoy::Tick` S 006dbd10, from the tick records'
+  `ShipRouteServedChanged`, a loaded save's build record included; `RouteBuoyFires` [implemented]), `mapobject.flag` (owner colour, wave),
   `mapobject.plain`.
 - **Level fade**: `DepositDepleted` starts the 20-tick fade (the pile sinks by `level × extentY`); removal follows.
 - **Foliage as opaque cutouts** (maintainer, 2026-10-15): the elements the original blends (blend mode 1 and the
@@ -1881,9 +1881,10 @@ the GPU skinning of §9. [draft; suggestion forwarded by the maintainer 2026-10-
   stacks of the same key; `MergeStacks` keeps the moved item's old stack transform, with the refined switch
   `ItemPile.PlaceMergedItems` (off).
 - **In hands**: carried goods keep their own size; the character scale 1.2 is in the skeleton and is taken out of the
-  attachment rotation. The holder rule runs once per frame (the original's per tick); a new held-good key changes the
-  animation at once (the original's a tick later).
-- **Differences**: no notifier per item; items cast shadows. `IPackageCargoView` is declared, not implemented.
+  attachment rotation. The holder rule runs once per tick record for the items a record touched, from the holders the
+  records carry (`PackageHolderChanged`, sim-boundary.md §4.4; the original's per tick for every item); a new held-good key
+  changes the animation at once (the original's a tick later).
+- **Differences**: no notifier per item; items cast shadows.
   Decisions to review: [sim-boundary.md](sim-boundary.md) §11 item 4.
 - **Open**: the carrier turning to the stack; default tool items; animated items; the water-street boats
   (`CharacterCarrier::UpdateAttachedItem` S 006c8ee0); hiding under the fog of war.

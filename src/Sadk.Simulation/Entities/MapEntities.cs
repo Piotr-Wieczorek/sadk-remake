@@ -109,7 +109,43 @@ public sealed class Deposit : MapEntity, IGrowthView
     /// <summary>
     /// The deposit's "added" event: the "deposit shown" of the original, with its growth.
     /// </summary>
-    public override EntityAdded Added(AddReason reason) => new DepositShown(Id, Type, Cell, FinePos, reason, Growth) { Direction = Direction };
+    public override EntityAdded Added(AddReason reason)
+    {
+        // the presentation takes the deposit as its event shows it: this growth, no removal, nothing added per tick
+        Announced = new DepositCourse(Growth, 0f, 0, 0);
+        return new DepositShown(Id, Type, Cell, FinePos, reason, Growth) { Direction = Direction };
+    }
+
+    /// <summary>
+    /// The course last announced (<see cref="DepositShown"/>, <see cref="DepositGrowthChanged"/>), stepped with every tick as
+    /// the presentation steps it (<see cref="ResourceSystem.AnnounceRenderInputs"/>), and whether the system watches the
+    /// deposit for leaving it: the presentation's bookkeeping, neither saved nor hashed.
+    /// </summary>
+    internal DepositCourse Announced { get; set; }
+
+    /// <inheritdoc cref="Announced"/>
+    internal bool Watched { get; set; }
+}
+
+/// <summary>
+/// The course of a deposit's growth and removal counter as the presentation follows it between two
+/// <see cref="DepositGrowthChanged"/> events: the values and what a tick adds to each.
+/// </summary>
+internal readonly record struct DepositCourse(float Growth, float GrowthPerTick, int DepletedTicks, int DepletedPerTick)
+{
+    /// <summary>
+    /// The course one tick on, as a consumer of <see cref="DepositGrowthChanged"/> steps it (float32, <c>step + growth</c>).
+    /// </summary>
+    public DepositCourse Next => this with
+    {
+        Growth = GrowthPerTick != 0f ? GrowthPerTick + Growth : Growth,
+        DepletedTicks = DepletedTicks + DepletedPerTick,
+    };
+
+    /// <summary>
+    /// Nothing is added per tick.
+    /// </summary>
+    public bool Stands => GrowthPerTick == 0f && DepletedPerTick == 0;
 }
 
 /// <summary>
@@ -235,6 +271,19 @@ public sealed class Animal : MapEntity, IMotionView
     /// <c>Animal::IsAliveAndUnreserved</c> S 00541c60: not dead and no hunter reserved it.
     /// </summary>
     public bool IsAliveAndUnreserved => !IsDead && !Hunter.IsValid;
+
+    /// <summary>
+    /// The last motion sample handed out (<see cref="ResourceSystem.CollectMotion"/>), null before the first: the
+    /// presentation's bookkeeping, neither saved nor hashed.
+    /// </summary>
+    internal MotionSample? LastSample { get; set; }
+
+    public override EntityAdded Added(AddReason reason)
+    {
+        // the presentation makes the animal again with its added event: its motion sample is handed out anew
+        LastSample = null;
+        return base.Added(reason);
+    }
 
     /// <summary>
     /// The logic position of the last tick (sim-boundary.md §6.2): from the current cell to the next one while a step runs.

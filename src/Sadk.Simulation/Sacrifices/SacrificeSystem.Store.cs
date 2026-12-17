@@ -267,7 +267,10 @@ public sealed partial class SacrificeSystem : ISaveSection
         {
             foreach (var s in p.Sacrifices)
                 World.Emit(new SacrificeState(s.Building, SacrificeStateKind.Started)
-                    { Sacrifice = s.Id, Definition = s.Definition, Owner = s.Owner, Target = s.Target });
+                {
+                    Sacrifice = s.Id, Definition = s.Definition, Owner = s.Owner, Target = s.Target,
+                    RemainingTicks = s.RemainingTicks(World.Tick),
+                });
             var research = p.Research;
             if (research.Running)
                 World.Emit(new SacrificeState(research.Building, SacrificeStateKind.ResearchStarted)

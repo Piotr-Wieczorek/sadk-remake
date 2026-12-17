@@ -45,8 +45,10 @@ public interface IMapObjectSource
 /// sea route two, one buoy at each end of a route with both harbours), every <see cref="EntityRemoved"/> takes them away.
 /// The world's build publishes its objects in the original's post-load order, so the draws are the map view's. Which kinds
 /// are map objects is the table <see cref="Kinds"/>; animals are characters and come with the GPU skinning. A flag carries its
-/// owner, tinted with the player's colour (<see cref="Colours"/>), and is drawn as the harbour flag when it serves a harbour
-/// (<see cref="ServesHarbour"/>, read when its event is applied).
+/// owner, tinted with the player's colour (<see cref="Colours"/>), and is drawn as the harbour flag while it serves a harbour:
+/// from the <see cref="HarbourLinked"/> that names it, in the record that adds it (a flag gets its harbour in the tick that
+/// places it, <see cref="Note"/>) or an earlier one, until the harbour's next <see cref="HarbourLinked"/>; a loaded world
+/// announces its linked harbours again. Nothing here reads the world.
 /// </summary>
 public sealed class SimulationObjects : IMapObjectSource
 {
@@ -59,10 +61,21 @@ public sealed class SimulationObjects : IMapObjectSource
     /// </summary>
     public PlayerColours? Colours { get; set; }
 
+    // the flags the records said serve a harbour (HarbourLinked), and each linked harbour's flag: a flag stays one while its
+    // harbour's link stands, also when it is taken away and announced again (an edit undone, a look that changed)
+    readonly HashSet<EntityId> harbourFlags = new();
+    readonly Dictionary<EntityId, EntityId> flagOfHarbour = new();
+
     /// <summary>
-    /// Whether a flag serves a harbour (the world's <see cref="IFlagView.Harbour"/>); without it every flag is a street flag.
+    /// Before a record's events are applied: the flags its <see cref="HarbourLinked"/> events name serve a harbour, so a flag
+    /// the same record adds is made as the harbour flag at once, by one placement request as the original makes it (a flag is
+    /// linked after its "added" event, in the same tick).
     /// </summary>
-    public Func<EntityId, bool>? ServesHarbour { get; set; }
+    public void Note(ReadOnlySpan<SimEvent> events)
+    {
+        foreach (var e in events)
+            if (e is HarbourLinked { Flag.IsValid: true } linked) harbourFlags.Add(linked.Flag);
+    }
 
     public Color ColourOf(int owner) => Colours?.Of(owner) ?? Colors.White;
 
@@ -97,8 +110,18 @@ public sealed class SimulationObjects : IMapObjectSource
     {
         if (e is EntityAdded a) Add(a);
         else if (e is EntityRemoved r) Remove(r.Id);
+        else if (e is HarbourLinked linked) Link(linked);
         else if (e is EntityTurned t) Turn(t);
         else if (e is PlayerAdded p) Colours?.Apply(p);
+    }
+
+    // a harbour got its flag (known since Note) or lost it: the flag it had serves no harbour any more
+    void Link(HarbourLinked e)
+    {
+        if (flagOfHarbour.Remove(e.Harbour, out var before) && before != e.Flag) harbourFlags.Remove(before);
+        if (!e.Flag.IsValid) return;
+        flagOfHarbour[e.Harbour] = e.Flag;
+        harbourFlags.Add(e.Flag);
     }
 
     void Turn(EntityTurned e)
@@ -115,7 +138,7 @@ public sealed class SimulationObjects : IMapObjectSource
     {
         if (!Kinds.TryGetValue(e.Kind, out var list)) return;
         Remove(e.Id);
-        if (list == MapObjectList.Flag && ServesHarbour?.Invoke(e.Id) == true) list = MapObjectList.HarborFlag;
+        if (list == MapObjectList.Flag && harbourFlags.Contains(e.Id)) list = MapObjectList.HarborFlag;
         var nodes = new List<LinkedListNode<PlacementRequest>>();
         int index = added++;
         int type = e.Type?.Id ?? -1;

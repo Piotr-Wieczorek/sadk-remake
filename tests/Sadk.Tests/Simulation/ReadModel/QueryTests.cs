@@ -76,6 +76,46 @@ public sealed class QueryTests
         Assert.Equal(hash, world.ComputeStateHash());
     }
 
+    /// <summary>
+    /// The goods bar's figures (<see cref="PlayerGoodBalance"/>): each published frame answers the watched questions as the
+    /// stock view answers at that tick, for every good of a player's tribe over a running game, and watching draws nothing
+    /// from the simulation.
+    /// </summary>
+    [Fact]
+    public void TheGoodsBarsFiguresAreTheStockViewsAtEveryPublication()
+    {
+        if (!MatchKit.Available) return;
+        var (world, host) = Game(60);
+        var stock = world.View<IPlayerStockView>()!;
+        // both players of the map (the second a computer, whose economy gives the trends)
+        var asked = new List<(int Player, Sadk.Engine.Registry.RegistryEntry Good)>();
+        for (int player = 0; player < 2; player++)
+            foreach (var g in ((Sadk.Engine.Content.TribeDef)world.View<Core.Game.IPlayersView>()!.PlayerOf(player).Tribe!.Definition).Goods)
+                asked.Add((player, g.Entry!));
+        var watched = asked.Select(a => host.Watch(new PlayerGoodBalance(a.Player, a.Good))).ToList();
+        int stocked = 0, trending = 0;
+        for (int round = 0; round < 40; round++)
+        {
+            host.Step(25);
+            uint hash = world.ComputeStateHash();
+            long draws = world.Random.Draws;
+            var frame = host.PublishNow();
+            for (int i = 0; i < asked.Count; i++)
+            {
+                Assert.True(frame.TryAnswer(watched[i], out var answer));
+                Assert.Equal(stock.StockAndPending(asked[i].Player, asked[i].Good), answer);
+                if (answer.Amount != 0) stocked++;
+                if (answer.Delta != 0) trending++;
+            }
+            Assert.Equal(draws, world.Random.Draws);
+            Assert.Equal(hash, world.ComputeStateHash());
+        }
+        foreach (var q in watched) q.Dispose();
+        Assert.True(stocked > 0 && trending > 0, $"{stocked} answers with a stock, {trending} with a trend");
+        // a slot that is none, and a world without the view, answer nothing
+        Assert.Equal(default, new PlayerGoodBalance(-1, asked[0].Good).Answer(world));
+    }
+
     [Fact]
     public void TheStreetCursorsAnswerIsTheLiveQueries()
     {

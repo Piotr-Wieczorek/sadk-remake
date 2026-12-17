@@ -162,20 +162,17 @@ public static class BuildingRules
     public static bool IsMilitaryBuilding(Sadk.Engine.Content.BuildingDef type) => type.Military.SoldierLimit != 0 && type.Military.TerritoryRange > 0;
 
     /// <summary>
-    /// The military flag's state of a building from the world's views as <c>DrawFlags</c> S 006d2820 reads it each frame, or
-    /// null for a building without one: the full flag (<see cref="MilitaryFlagState.Active"/>) once the building is occupied
+    /// The military flag's state of a building of a type from its render inputs (<see cref="Sadk.Engine.Simulation.BuildingRenderInputs"/>,
+    /// what <c>DrawFlags</c> S 006d2820 reads of the logic each frame, handed over with the tick records), or null for a type
+    /// without one: the full flag (<see cref="MilitaryFlagState.Active"/>) once the building is occupied
     /// (<c>Building::IsOccupied</c> S 0055c400) and its territory updater active, else the bare pole
     /// (<c>MilitaryFlagInactive</c>); its soldier count (S 0055fd40), the wanted kind (<c>Military+0x68</c>) and the zone
     /// (S 0055fbb0). Whether the building's own construction is done is the layer's test.
     /// </summary>
-    public static MilitaryFlagState? FlagOf(Sadk.Engine.Simulation.IWorldView world, Sadk.Engine.Simulation.EntityId id)
-    {
-        if (!world.TryGet<Sadk.Engine.Simulation.IBuildingView>(id, out var b) || b.Type?.Definition is not Sadk.Engine.Content.BuildingDef type
-            || !HasMilitaryFlag(type) || !world.TryGet<Sadk.Engine.Simulation.IMilitaryBuildingView>(id, out var m))
-            return null;
-        bool active = world.View<Sadk.Engine.Simulation.IMilitaryQueries>()?.IsOccupied(id) == true && m.TerritoryActive;
-        return new MilitaryFlagState(active, m.FlagSoldierCount, m.SoldierKind != 0, IsMilitaryBuilding(type), m.Zone);
-    }
+    public static MilitaryFlagState? FlagOf(Sadk.Engine.Content.BuildingDef type, Sadk.Engine.Simulation.BuildingRenderInputs inputs) =>
+        HasMilitaryFlag(type)
+            ? new MilitaryFlagState(inputs.Occupied && inputs.TerritoryActive, inputs.FlagSoldiers, inputs.SoldierKind != 0, IsMilitaryBuilding(type), inputs.Zone)
+            : null;
 
     /// <summary>
     /// The military flag's mesh index (S 006d2a13 .. S 006d2a2b): 0 for the inactive flag, else <c>1 + n</c> for sword

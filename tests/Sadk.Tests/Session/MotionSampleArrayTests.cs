@@ -20,6 +20,10 @@ public sealed class MotionSampleArrayTests
     {
         if (!MatchKit.Available) return;
         var world = MatchKit.Build(MatchKit.Map("MP_6P_ship_ahoi"));
+        // every animal gives one sample when it is first collected, also at rest (its heading), which would make the first
+        // record the largest of the run: taken here, before the host, so the first record is as small as a match's start
+        // and the later ticks need larger arrays
+        world.CollectMotion(new List<MotionSample>());
         var host = MatchKit.Host(world);
         List<(TickRecord Record, MotionSample[] Copy)> last = new();
         int first = 0, most = 0;

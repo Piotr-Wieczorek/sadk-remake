@@ -153,15 +153,15 @@ public sealed partial class EditorView : Node3D
         feeds = new WorldFeeds(palette.Of);
         var colours = new PlayerColours(palette);
         feeds.Objects.Colours = colours;
-        feeds.Objects.ServesHarbour = id => world.TryGet<IFlagView>(id, out var f) && f.Harbour.IsValid;
         TakeGrids(session.Opened, world.Map!);
         shown = MapData.Load(rc, session.Loaded.Ref.Path, session.Opened, feeds.Objects, colours);
         renderer.Show(shown);
         float tickSeconds = 0.1f;
-        feeds.Install(new FeedTarget(rc, renderer, shown, world, Clock, tickSeconds));
+        // the editor's world stands still: what a running world's drawing follows from tick to tick is left out
+        feeds.Install(new FeedTarget(rc, renderer, shown, () => world.Map, Clock, tickSeconds) { Standing = true });
         session.Journal.AddRange(world.TakeEvents());
         var announced = session.Replay();
-        if (announced.Length > 0) feeds.Apply(new TickRecord(-1, true, announced, null, 0), world);
+        if (announced.Length > 0) feeds.Apply(new TickRecord(-1, true, announced, null, 0));
 
         if (stash is null && session.PackagePath is { } opened) EditorSettings.Remember(ctx.Settings, opened);
         PutMenus(session);
@@ -388,13 +388,16 @@ public sealed partial class EditorView : Node3D
     void Publish()
     {
         if (Context is not { } c || feeds is null) return;
+        // what the feeds draw besides the entities' own events (a new building's entrance flag for its door path, a ship's
+        // slipway) is announced where an edit changed it, as a tick driver does after a gap's commands
+        c.Session.World.AnnounceRenderInputs();
         var events = c.Session.World.TakeEvents();
         if (events.Length == 0) return;
         c.Session.Journal.AddRange(events);
         HearAmbients(events);
         var record = new TickRecord(0, true, events, null, 0);
         feeds.NoteMapChanges(record);
-        feeds.Apply(record, c.Session.World);
+        feeds.Apply(record);
         feeds.Flush();
         c.RaiseAnnounced(events);
     }

@@ -55,6 +55,11 @@ public sealed partial class Stock
     public IEnumerable<KeyValuePair<RegistryEntry, int>> Entries => counts;
 
     /// <summary>
+    /// The entry at an index of the map's order (0 .. <see cref="EntryCount"/> − 1), for a walk without an enumerator object.
+    /// </summary>
+    public KeyValuePair<RegistryEntry, int> EntryAt(int index) => new(counts.GetKeyAtIndex(index), counts.GetValueAtIndex(index));
+
+    /// <summary>
     /// The sum of the counts of the goods <paramref name="which"/> takes, walked by index (no enumerator object: the views read
     /// it per frame).
     /// </summary>

@@ -35,11 +35,14 @@ public sealed class DoorPathTests
         var built = world.TakeEvents();
         var castles = built.OfType<BuildingAdded>().ToList();
         Assert.NotEmpty(castles);
-        foreach (var e in built) source.Apply(e);
-        // nothing before the world is read: the original makes the path in the render building's constructor or update, once
-        // the logic building's entrance flag reference is valid
+        // nothing with the buildings' added events alone: the original makes the path in the render building's constructor or
+        // update, once the logic building's entrance flag reference is valid; the records give the flag's cell with the
+        // building's render inputs, which follow in the build's record
+        foreach (var e in built)
+            if (e is not BuildingRenderInputsChanged) source.Apply(e);
         Assert.Empty(sink.Added);
-        source.Settle(world);
+        foreach (var e in built)
+            if (e is BuildingRenderInputsChanged) source.Apply(e);
         Assert.Equal(castles.Count, sink.Added.Count);
         foreach (var b in castles)
         {
@@ -50,7 +53,8 @@ public sealed class DoorPathTests
             Assert.Equal(HexGrid.Step(b.Cell, 1), path.Flag);
         }
         // once only; a layer that connects later gets them all
-        source.Settle(world);
+        foreach (var e in built)
+            if (e is BuildingRenderInputsChanged) source.Apply(e);
         Assert.Equal(castles.Count, sink.Added.Count);
         // a building with remains keeps its path through the demolition sink; one without goes at once
         var first = castles[0];

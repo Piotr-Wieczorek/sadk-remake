@@ -140,6 +140,46 @@ public interface IShipRouteView : IEntityView
 }
 
 /// <summary>
+/// What the drawing reads of a logic ship besides its motion (docs/remake/sim-boundary.md §4.4, §6.2): the original's render
+/// ship reads these of the logic ship every tick (<c>S2CG::Ship::Update</c> S 006a54c0: the state for the sinking clip, the
+/// two remaining-work values for the slipway's frame and the hull's fade). The simulation hands them over as a value
+/// (<see cref="ShipRenderInputsChanged"/>), so the presentation keeps them with its ship and reads nothing of the world.
+/// </summary>
+/// <param name="State"><see cref="IShipView.State"/> (<c>EShipState</c>)</param>
+/// <param name="RemainingMain"><see cref="IShipView.RemainingMain"/>, the planking phase</param>
+/// <param name="RemainingFrame"><see cref="IShipView.RemainingFrame"/>, the frame phase</param>
+[ModApi(Since = "0.3")]
+public readonly record struct ShipRenderInputs(int State, float RemainingMain, float RemainingFrame)
+{
+    /// <summary>
+    /// <see cref="IShipView.Finished"/>: both remaining-work values are at or below 0.
+    /// </summary>
+    public bool Finished => RemainingMain <= 0f && RemainingFrame <= 0f;
+}
+
+/// <summary>
+/// A ship's render inputs changed (docs/remake/sim-boundary.md §4.4, §5.1): emitted after the tick's systems (and at the end
+/// of the world's build, and after the commands of a gap between two ticks) for every ship whose
+/// <see cref="ShipRenderInputs"/> differ from those it last announced; a new ship announces its own. While a ship is built its
+/// remaining work changes with the work, so the event comes in every tick its constructor works. It reaches the tick record's
+/// consumers, not the in-tick handlers (<see cref="World.On{T}"/>).
+/// </summary>
+/// <param name="Ship">the ship</param>
+/// <param name="Inputs">its inputs at the end of the tick</param>
+[ModApi(Since = "0.3")]
+public sealed record ShipRenderInputsChanged(EntityId Ship, ShipRenderInputs Inputs) : SimEvent;
+
+/// <summary>
+/// Whether a sea route is served changed (docs/remake/sim-boundary.md §4.4, §5.1): one of the ships assigned to it
+/// (<see cref="IShipRouteView.Ships"/>) is a live ship, which is what lights the route's buoys (<c>S2CG::RouteBuoy::Tick</c>
+/// S 006dbd10). Emitted like <see cref="ShipRenderInputsChanged"/>; a new route is not served until the event says so.
+/// </summary>
+/// <param name="Route">the route</param>
+/// <param name="Served">a live ship is assigned to it</param>
+[ModApi(Since = "0.3")]
+public sealed record ShipRouteServedChanged(EntityId Route, bool Served) : SimEvent;
+
+/// <summary>
 /// The navy's answers for the action buttons and the ship boxes (game-commands.md §5.1, ingame-ui.md §3.6): pure reads of the
 /// navy's state, valid between two advances.
 /// </summary>
@@ -182,7 +222,8 @@ public interface INavyQueries
 /// <summary>
 /// A harbour got or lost its flag (sim-boundary.md §5.1, navy group): <c>Harbor::AttachFlag</c> S 005b49f0 when a flag is placed on
 /// the harbour cell, <c>Harbor::DetachFlag</c> S 005b5370 when that flag goes. The harbour's owner is the flag's owner, −1 without
-/// a flag; the presentation swaps the street flag for the harbour flag and colours the harbour.
+/// a flag; the presentation draws that flag as the harbour flag. A world that is loaded announces every harbour that has its
+/// flag again, with the build's events, so the record that shows a flag also says whether it serves a harbour.
 /// </summary>
 /// <param name="Harbour">The harbour.</param>
 /// <param name="Flag">The flag on its cell; none after a detach.</param>

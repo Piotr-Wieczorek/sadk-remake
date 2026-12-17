@@ -164,14 +164,11 @@ public class ClientBoundaryTests
     }
 
     /// <summary>
-    /// The settlers' drawing (docs/remake/sim-boundary.md §4.4, "The settlers from the change stream"): the files of
-    /// <c>src/Sadk.Client/Characters/</c> but the ships' (<see cref="ShipFiles"/>, which still read their views per record
-    /// [TODO P3-1b]), the types the drawing is handed (<see cref="DrawingTypes"/>), and every lambda the client assigns to a
-    /// member of a type declared there (the delegates the feeds wire into the drawing).
+    /// The types the characters' drawing is handed besides those of its own files (docs/remake/sim-boundary.md §4.4, "The
+    /// settlers from the change stream"); with the files of <c>src/Sadk.Client/Characters/</c> (the settlers', the ships' and
+    /// the layer's) and every lambda the client assigns to a member of a type declared there (the delegates the feeds wire into
+    /// the drawing), they are what the test keeps off the world.
     /// </summary>
-    static readonly string[] ShipFiles = ["ShipFeed.cs", "ShipFrames.cs", "ShipConstruction.cs"];
-
-    /// <inheritdoc cref="ShipFiles"/>
     static readonly string[] DrawingTypes = ["DepositWorkObjects"];
 
     /// <summary>
@@ -188,8 +185,7 @@ public class ClientBoundaryTests
         return named.TypeKind == TypeKind.Interface && named.Name.EndsWith("View", StringComparison.Ordinal) && named.Name != "IMapView";
     }
 
-    static bool InCharacters(string rel) =>
-        rel.StartsWith("src/Sadk.Client/Characters/", StringComparison.Ordinal) && !ShipFiles.Contains(Path.GetFileName(rel));
+    static bool InCharacters(string rel) => rel.StartsWith("src/Sadk.Client/Characters/", StringComparison.Ordinal);
 
     // the node lies in a drawing type, or in a lambda assigned to a member of one
     static bool InDrawing(SyntaxNode node, SemanticModel model, ISet<INamedTypeSymbol> drawing)
@@ -205,12 +201,54 @@ public class ClientBoundaryTests
     }
 
     /// <summary>
-    /// The settlers' figures are drawn only from the tick records (pattern 3, docs/remake/sim-boundary.md §4.4): the drawing
-    /// reads no view and no world member but <c>Map</c>, the grid mirror. A read of the live world per frame would come back as
-    /// a finding here.
+    /// The settlers' figures and the ships are drawn only from the tick records (pattern 3, docs/remake/sim-boundary.md §4.4):
+    /// the drawing reads no view and no world member but <c>Map</c>, the grid mirror. A read of the live world per frame would
+    /// come back as a finding here.
     /// </summary>
     [Fact]
     public void TheSettlersDrawingReadsOnlyTheRecords()
+    {
+        var found = WorldReads(InCharacters, ["SettlerFeed", "CharacterEvasion", "ShipFeed"]);
+        Assert.True(found.Count == 0, "the characters' drawing reads the world (take it from the tick records):\n" + string.Join("\n", found));
+    }
+
+    /// <summary>
+    /// The files of the world's drawing besides the characters', which come from the tick records alone
+    /// (docs/remake/sim-boundary.md §4.4, pattern 3), each a folder (ending in <c>/</c>) or a file: the goods, the buildings,
+    /// the streets and door paths, the animals and deposits, the map objects with the buoys' fires, the scene's effects, and
+    /// the feeds' wiring itself. A group is added when its drawing is moved to the change stream, and none is taken away.
+    /// </summary>
+    static readonly string[] StreamedDrawing =
+    [
+        "src/Sadk.Client/Goods/",
+        "src/Sadk.Client/Buildings/",
+        "src/Sadk.Client/Streets/",
+        "src/Sadk.Client/LivingMap/",
+        "src/Sadk.Client/Objects/",
+        "src/Sadk.Client/Particles/",
+        "src/Sadk.Client/WorldFeeds.cs",
+    ];
+
+    static bool InStreamedDrawing(string rel) =>
+        StreamedDrawing.Any(part => part.EndsWith('/') ? rel.StartsWith(part, StringComparison.Ordinal) : rel == part);
+
+    /// <summary>
+    /// The groups of the world's drawing that are fed by the tick records (<see cref="StreamedDrawing"/>) read no view and no
+    /// world member but <c>Map</c>, the grid mirror; nor does a lambda the client assigns to a member of a type declared there.
+    /// </summary>
+    [Fact]
+    public void TheWorldsDrawingReadsOnlyTheRecords()
+    {
+        var found = WorldReads(InStreamedDrawing,
+            ["GoodsFeed", "SimulationBuildings", "SimulationStreets", "AnimalFeed", "DepositGrowth", "RouteBuoyFires", "SimulationObjects",
+                "SceneEffects", "WorldFeeds"]);
+        Assert.True(found.Count == 0, "the world's drawing reads the world (take it from the tick records):\n" + string.Join("\n", found));
+    }
+
+    // every read of the world (IsWorldRead, but its Map) in the client's files that inFiles takes, in the types they declare,
+    // in the handed types (DrawingTypes) and in the lambdas assigned to a member of a type declared there; expected names the
+    // types that must be among the declared ones (the test looks at the files it means to)
+    static SortedSet<string> WorldReads(Func<string, bool> inFiles, string[] expected)
     {
         var ws = Workspace.Value;
         var project = ws.Find("Sadk.Client") ?? throw new InvalidOperationException("project Sadk.Client is not in the workspace");
@@ -219,13 +257,12 @@ public class ClientBoundaryTests
         var drawing = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         foreach (var tree in trees)
         {
-            if (!InCharacters(Path.GetRelativePath(ws.Root, tree.FilePath).Replace('\\', '/'))) continue;
+            if (!inFiles(Path.GetRelativePath(ws.Root, tree.FilePath).Replace('\\', '/'))) continue;
             var model = project.Compilation.GetSemanticModel(tree);
             foreach (var type in tree.GetRoot().DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
                 if (model.GetDeclaredSymbol(type) is INamedTypeSymbol symbol) drawing.Add(symbol);
         }
-        Assert.Contains(drawing, t => t.Name == "SettlerFeed");
-        Assert.Contains(drawing, t => t.Name == "CharacterEvasion");
+        foreach (var name in expected) Assert.Contains(drawing, t => t.Name == name);
         var found = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var tree in trees)
         {
@@ -243,11 +280,11 @@ public class ClientBoundaryTests
                 if (!hit) continue;
                 // the grid mirror: the world's Map
                 if (node.Parent is MemberAccessExpressionSyntax { Name.Identifier.Text: "Map" } map && map.Expression == node) continue;
-                if (!InCharacters(rel) && !InDrawing(node, model, drawing)) continue;
+                if (!inFiles(rel) && !InDrawing(node, model, drawing)) continue;
                 var line = lines.GetLineFromPosition(node.SpanStart);
                 found.Add($"{rel}:{line.LineNumber + 1}: {line.ToString().Trim()}");
             }
         }
-        Assert.True(found.Count == 0, "the settlers' drawing reads the world (take it from the tick records):\n" + string.Join("\n", found));
+        return found;
     }
 }

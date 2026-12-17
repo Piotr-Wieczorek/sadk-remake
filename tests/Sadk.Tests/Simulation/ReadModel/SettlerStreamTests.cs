@@ -111,36 +111,9 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
     public void TheSettlersFollowLongMatchesRecordByRecord(string map, int maxTicks)
     {
         if (!MatchKit.Available) return;
-        var loaded = MatchKit.Map(map);
-        Run run;
-        if (map == "MP_6P_ship_ahoi") run = SeaAttack(loaded, maxTicks);
-        else
-        {
-            var world = map.StartsWith('C')
-                ? new World(MatchKit.Catalog(), MatchSetups.ForMap(loaded, MatchKit.Registry) with { GodPlayers = new[] { 0 } },
-                    new WorldInputs(MatchKit.Registry, loaded.Map, loaded.ScriptSource(MatchKit.Vfs, MatchKit.ScriptSupport, null)))
-                : MatchKit.Build(loaded, MatchKit.Setup(loaded) with { GodPlayers = new[] { 0 } });
-            // a castle without soldiers in its store gets three of each soldier its tribe trains, for the guard houses
-            var castle = world.System<VillageSystem>().Buildings.First(b => b.Owner == 0);
-            if (!castle.OutputStock.Entries.Any(e => e.Key.Definition is GoodDef { SettlerType: SettlerType.Soldier } && e.Value > 0))
-                foreach (var job in world.System<PlayerTable>()[0].TribeDef!.Jobs.Select(r => r.Entry!).Where(e => e.Definition is GoodDef { SettlerType: SettlerType.Soldier }))
-                    castle.OutputStock.AddEntry(job, 3);
-            run = new Run(world, output);
-            var attacker = new Attacker(run);
-            while (run.World.Tick < maxTicks && !(run.Coverage.Complete && run.World.Tick >= 5000))
-            {
-                if (run.World.Tick % 100 == 0) attacker.Act();
-                // the gatherers once the guard houses have their first places
-                if (run.World.Tick == 1500) Gatherers(run.World, 2, c => run.Host.Submit(c).Queued);
-                // no death by tick 6000 (C01's fight wounds and kills nobody): player 0 destroys its castle, and the settlers
-                // without a home stray and die (settlers-jobs.md §3.4)
-                if (run.World.Tick == 6000 && run.Coverage.Deaths == 0
-                    && run.World.System<VillageSystem>().Buildings.FirstOrDefault(b => b.Owner == 0 && VillageSystem.IsHeadquartersType(b.Definition)) is { } hq)
-                    output.WriteLine($"tick 6000: castle {hq.Id} destroyed: {run.Host.Submit(new DestroyBuilding(hq.Id.Value))}, standing {run.World.System<VillageSystem>().ById(hq.Id) is not null}");
-                run.Step();
-            }
-            output.WriteLine($"{map}: player 0 {attacker}");
-        }
+        // Ship Ahoi goes on until a path change was also sent again after its tick (a carrier's walk changed once more in the
+        // tick, near tick 12,934)
+        var run = LongMatch(map, maxTicks, output, done: map == "MP_6P_ship_ahoi" ? r => r.Coverage.Complete && r.Coverage.Resent > 0 && r.World.Tick >= 5000 : null);
         run.Report(map);
         var c = run.Coverage;
         Assert.True(c.Work > 0 && c.Carried > 0 && c.Routes > 0 && c.FreeRoutes > 0, $"{map}: {c}");
@@ -148,10 +121,52 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
         if (map == "MP_6P_ship_ahoi") Assert.True(c.Resent > 0, $"{map}: no path change sent again: {c}");
     }
 
+    /// <summary>
+    /// A long match of the three the stream proofs share (see the class): steinfjord and C01 with player 0, a god, building guard
+    /// houses and gatherers and attacking, Ship Ahoi with the sea attack; stepped and compared record by record until
+    /// <paramref name="done"/> (by default: work, carrying, a fight and a death seen and tick 5000 reached) or
+    /// <paramref name="maxTicks"/>. <paramref name="probes"/> are the other groups' mirrors, applied and compared with the
+    /// settlers' (<see cref="IStreamProbe"/>); <paramref name="compareSettlers"/> false leaves the settlers' comparison to the
+    /// settlers' own test (their mirror still counts what the match covered).
+    /// </summary>
+    internal static Run LongMatch(string map, int maxTicks, ITestOutputHelper output, IReadOnlyList<IStreamProbe>? probes = null,
+        bool compareSettlers = true, Func<Run, bool>? done = null)
+    {
+        done ??= r => r.Coverage.Complete && r.World.Tick >= 5000;
+        var loaded = MatchKit.Map(map);
+        if (map == "MP_6P_ship_ahoi") return SeaAttack(loaded, maxTicks, output, probes, compareSettlers, done);
+        var world = map.StartsWith('C')
+            ? new World(MatchKit.Catalog(), MatchSetups.ForMap(loaded, MatchKit.Registry) with { GodPlayers = new[] { 0 } },
+                new WorldInputs(MatchKit.Registry, loaded.Map, loaded.ScriptSource(MatchKit.Vfs, MatchKit.ScriptSupport, null)))
+            : MatchKit.Build(loaded, MatchKit.Setup(loaded) with { GodPlayers = new[] { 0 } });
+        // a castle without soldiers in its store gets three of each soldier its tribe trains, for the guard houses
+        var castle = world.System<VillageSystem>().Buildings.First(b => b.Owner == 0);
+        if (!castle.OutputStock.Entries.Any(e => e.Key.Definition is GoodDef { SettlerType: SettlerType.Soldier } && e.Value > 0))
+            foreach (var job in world.System<PlayerTable>()[0].TribeDef!.Jobs.Select(r => r.Entry!).Where(e => e.Definition is GoodDef { SettlerType: SettlerType.Soldier }))
+                castle.OutputStock.AddEntry(job, 3);
+        var run = new Run(world, output, probes, compareSettlers);
+        var attacker = new Attacker(run);
+        while (run.World.Tick < maxTicks && !done(run))
+        {
+            if (run.World.Tick % 100 == 0) attacker.Act();
+            // the gatherers once the guard houses have their first places
+            if (run.World.Tick == 1500) Gatherers(run.World, 2, c => run.Host.Submit(c).Queued);
+            // no death by tick 6000 (C01's fight wounds and kills nobody): player 0 destroys its castle, and the settlers
+            // without a home stray and die (settlers-jobs.md §3.4)
+            if (run.World.Tick == 6000 && run.Coverage.Deaths == 0
+                && run.World.System<VillageSystem>().Buildings.FirstOrDefault(b => b.Owner == 0 && VillageSystem.IsHeadquartersType(b.Definition)) is { } hq)
+                output.WriteLine($"tick 6000: castle {hq.Id} destroyed: {run.Host.Submit(new DestroyBuilding(hq.Id.Value))}, standing {run.World.System<VillageSystem>().ById(hq.Id) is not null}");
+            run.Step();
+        }
+        output.WriteLine($"{map}: player 0 {attacker}");
+        return run;
+    }
+
     // FightEndTests.ASeaAttackEnds' setup with the computer players kept: the harbours by their map ids, the far one in player 1's
     // territory with a castle of player 1 beside it, player 0's guard house by its own harbour and a ship; the attack once the
     // garrison stands in the guard house and the ship lies still at its harbour
-    Run SeaAttack(LoadedMap loaded, int maxTicks)
+    static Run SeaAttack(LoadedMap loaded, int maxTicks, ITestOutputHelper output, IReadOnlyList<IStreamProbe>? probes, bool compareSettlers,
+        Func<Run, bool> done)
     {
         // set up before the first tick (a host takes a world that has run no tick): what FightEndTests sets up after one; player 1
         // plays nothing (as there), the other computer players play
@@ -189,11 +204,9 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
         var ship = navy.CreateShip(0, home.Exits[0].Cell);
         Gatherers(world, 2, c => world.Execute(c, 0).Accepted);
         // the host from here: the build record carries everything up to now
-        var run = new Run(world, output);
+        var run = new Run(world, output, probes, compareSettlers);
         bool attacked = false;
-        // on until a path change was also sent again after its tick (a carrier's walk changed once more in the tick, near
-        // tick 12,934)
-        while (world.Tick < maxTicks && !(run.Coverage.Complete && run.Coverage.Resent > 0 && world.Tick >= 5000))
+        while (world.Tick < maxTicks && !done(run))
         {
             run.Step();
             if (attacked || guard.Military.Garrison.Count < 2
@@ -237,7 +250,7 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
     /// <summary>
     /// A host over the world and the mirror of its settlers, compared after every step.
     /// </summary>
-    sealed class Run
+    internal sealed class Run
     {
         public World World { get; }
         public SimHost Host { get; }
@@ -245,12 +258,16 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
         public Coverage Coverage { get; } = new();
         readonly ITestOutputHelper output;
         readonly List<EntityId> ids = new();
+        readonly IReadOnlyList<IStreamProbe> probes;
+        readonly bool compareSettlers;
         int compared;
 
-        public Run(World world, ITestOutputHelper output)
+        public Run(World world, ITestOutputHelper output, IReadOnlyList<IStreamProbe>? probes = null, bool compareSettlers = true)
         {
             World = world;
             this.output = output;
+            this.probes = probes ?? [];
+            this.compareSettlers = compareSettlers;
             Host = new SimHost(world, new OfflineTransport(world.Catalog.Commands), SimKit.Options(world.System<VillageSystem>().GameConfig.GameSpeed));
         }
 
@@ -259,8 +276,14 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
             // the live world is at the end of the step: the mirror is compared once it has taken all of the step's records (the
             // build's record and the tick's)
             var records = Host.Step(1).Records;
-            foreach (var record in records) Mirror.Apply(record, Coverage);
-            if (records.Count > 0) Compare(records[^1]);
+            foreach (var record in records)
+            {
+                Mirror.Apply(record, Coverage);
+                foreach (var probe in probes) probe.Apply(record);
+            }
+            if (records.Count == 0) return;
+            if (compareSettlers) Compare(records[^1]);
+            foreach (var probe in probes) probe.Compare(World, records[^1]);
         }
 
         // the mirror against the world's views, through IWorldView only (what the presentation could read)
@@ -336,7 +359,7 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
     /// <summary>
     /// What the records cover.
     /// </summary>
-    sealed class Coverage
+    internal sealed class Coverage
     {
         public int Work, Carried, Deaths, Routes, FreeRoutes, Resent, Strikes, EnemyBuildings;
         public int Fights, ShipRides, Sites, LookAts, Boats, Present, AnimSpeeds, Inputs;
@@ -365,7 +388,7 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
     /// <summary>
     /// The settlers' render-relevant state, built only from the tick records.
     /// </summary>
-    sealed class SettlerMirror
+    internal sealed class SettlerMirror
     {
         public sealed class Figure
         {
@@ -438,7 +461,7 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
     /// cells from its other buildings) every fourth call while it has fewer than eight, connected to its nearest flag; then
     /// an attack on every enemy building it can attack (<c>FightEndTests.FightsAgainstTheComputerEnd</c>).
     /// </summary>
-    sealed class Attacker(Run run)
+    internal sealed class Attacker(Run run)
     {
         readonly List<Building> own = new();
         int calls, attacks;
@@ -500,4 +523,22 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
             }
         }
     }
+}
+
+/// <summary>
+/// One group of the world's drawing rebuilt from the tick records alone (sim-boundary.md §4.4, pattern 3), compared with the
+/// live world's views after every step of a <see cref="SettlerStreamTests.Run"/>.
+/// </summary>
+internal interface IStreamProbe
+{
+    /// <summary>
+    /// One record, in order: the only way anything reaches the probe.
+    /// </summary>
+    void Apply(TickRecord record);
+
+    /// <summary>
+    /// The probe's state against the world's views, read as the drawing read them before its group came with the records;
+    /// <paramref name="last"/> is the step's last record.
+    /// </summary>
+    void Compare(IWorldView world, TickRecord last);
 }

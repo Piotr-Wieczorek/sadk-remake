@@ -33,7 +33,7 @@ public sealed partial class SacrificeSystem
         s.Building = b.Id;
         b.Sacrifice.Active = s.Id;
         World.Emit(new SacrificeState(b.Id, SacrificeStateKind.Started)
-            { Sacrifice = s.Id, Definition = definition, Owner = s.Owner, Target = s.Target });
+            { Sacrifice = s.Id, Definition = definition, Owner = s.Owner, Target = s.Target, RemainingTicks = s.RemainingTicks(World.Tick) });
         RecomputeModifiers();
         foreach (var e in EffectsOf(s)) e.Code.Started(new SacrificeEffectContext(this, s, e.Row, e.Use));
         return s;

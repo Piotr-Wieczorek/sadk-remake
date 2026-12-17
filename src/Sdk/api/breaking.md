@@ -25,3 +25,27 @@ class compiles unchanged, a mod built against 0.3 is built again).
 
 Release note: a rule's layer class (`…Layer`) is generated from its `[GameRule]` interface; `StackedRule`, `StackedPiece`
 and `CommandHandler` share the base `Layer<TContract>`. Mods built for 0.3 are built again for 0.4.
+
+**The systems that announce what is drawn** (pattern 3, docs/remake/sim-boundary.md §4.4; source compatible: nothing a mod
+calls changed, a mod built against 0.3 is built again).
+
+- `type sealed class Core.Game.Transport.TransportSystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Net.IStreetNetHooks, Core.Game.Settlers.ICarrierJobs, Core.Game.Settlers.ISettlerTransport, Core.Game.Transport.Kernels.IPackageRouting<Core.Game.Transport.Package, Sadk.Engine.Simulation.MapPos>, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.ISaveSection [SaveSection(0, After = "core.game.settlers"), SimSystem("core.game.transport", After = "core.game.settlers")]`
+  Now also `IRenderInputSource` (the packages' holders, `PackageHolderChanged`). Nothing to change in a mod's source.
+- `type sealed class Core.Game.Village.VillageSystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Entities.IResourceLinkHandler, Core.Game.INewPlayerHandler, Core.Game.Net.IStreetNetHooks, Core.Game.Settlers.IConstructorJobs, Core.Game.Settlers.ISettlerBuildings, Core.Game.Settlers.ISettlerHomes, Core.Game.Settlers.ISettlerWorkplaces, Core.Game.Settlers.ISpecialistJobs, Core.Game.Settlers.IWorkerJobs, Core.Game.Transport.ITransportVillage, Sadk.Engine.Simulation.IBuildingBuffsView, Sadk.Engine.Simulation.IComponentView, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.IPlayerBuildingsView, Sadk.Engine.Simulation.IPlayerStockView, Sadk.Engine.Simulation.ISaveSection, Sadk.Engine.Simulation.IUpgradeQueries, Sadk.Engine.Simulation.IWorkBehaviourView [SaveSection(0, After = "core.game.players"), SimSystem("core.game.village", After = "core.game.mapbatch.begin")]`
+  Now also `IRenderInputSource` (the buildings' render inputs and the sites' stock). Nothing to change in a mod's source.
+- `type sealed class Core.Game.Navy.NavySystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Military.IMilitaryNavy, Core.Game.Navy.IVillageNavy, Core.Game.Net.IStreetNetHooks, Core.Game.Sacrifices.ISacrificeNavy, Core.Game.Settlers.ISettlerShips, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapPartSource, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.IMotionSource, Sadk.Engine.Simulation.INavyQueries, Sadk.Engine.Simulation.ISaveSection [BuildOrder(2, Before = "core.game.settlers"), SaveSection(1), SimSystem("core.game.navy", After = "core.game.military")]`
+  Now also `IRenderInputSource` (the ships' render inputs, `ShipRenderInputsChanged`, and whether a route is served, `ShipRouteServedChanged`). Nothing to change in a mod's source.
+
+**The military flag from the tick records** (pattern 3, docs/remake/sim-boundary.md §4.4: the buildings are drawn from what
+each tick sends, so a flag provider is asked when a building's render inputs change, not per frame with the live world).
+
+- `Core.Game.Rendering.Buildings.MilitaryFlagState? Core.Game.Rendering.Buildings.IMilitaryFlagProvider.FlagOf(Sadk.Engine.Simulation.IWorldView world, Sadk.Engine.Simulation.EntityId building)`
+  Now `FlagOf(BuildingDef type, BuildingRenderInputs inputs)`: the building's type and what the records last said of it
+  (`BuildingRenderInputs`: occupied, the territory active, the flag's soldier count, the wanted kind, the zone, under
+  construction). A provider that read more of the world keeps it itself from the records (`MatchContext.Events`).
+- `static Core.Game.Rendering.Buildings.MilitaryFlagState? Core.Game.Rendering.Buildings.BuildingFlags.FlagOf(Sadk.Engine.Simulation.IWorldView world, Sadk.Engine.Simulation.EntityId building)`
+  Now `BuildingFlags.FlagOf(BuildingDef type, BuildingRenderInputs inputs)`; the inputs of a building come with
+  `BuildingRenderInputsChanged`, or from `VillageSystem.RenderInputsOf(building)` on the simulation's side.
+
+Release note: a military flag provider (`IMilitaryFlagProvider`) answers from the building's type and its
+`BuildingRenderInputs` in place of the world and the building's id.

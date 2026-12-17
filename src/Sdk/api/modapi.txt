@@ -339,7 +339,6 @@ System.Boolean Core.Game.Editing.MapEditing.RemoveAmbientAt(Sadk.Engine.Simulati
 System.Boolean Core.Game.Editing.MapEditing.RemoveHarbour(Sadk.Engine.Simulation.EntityId id)
 System.Boolean Core.Game.Editing.MapEditing.RemovePoint(System.String name)
 System.Boolean Core.Game.Editing.MapEditing.RemoveRoute(Sadk.Engine.Simulation.EntityId id)
-System.Collections.Generic.IReadOnlyList<Core.Game.Navy.ShipRoute> Core.Game.Editing.MapEditing.RecomputeRoutes()
 System.Boolean Core.Game.Editing.MapEditing.RemoveStartPosition(Sadk.Engine.Simulation.MapPos cell)
 System.Boolean Core.Game.Editing.MapEditing.RenamePoint(System.String name, System.String to)
 System.Boolean Core.Game.Editing.MapEditing.SetInitialGoods(System.Int32 tribe, System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Int32, System.Int32>> goods)
@@ -359,6 +358,7 @@ System.Collections.Generic.IReadOnlyList<Core.Game.Chests.Chest> Core.Game.Editi
 System.Collections.Generic.IReadOnlyList<Core.Game.Entities.Ambient> Core.Game.Editing.MapEditing.Ambients { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Navy.Harbour> Core.Game.Editing.MapEditing.Harbours { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Navy.Ship> Core.Game.Editing.MapEditing.Ships { get; }
+System.Collections.Generic.IReadOnlyList<Core.Game.Navy.ShipRoute> Core.Game.Editing.MapEditing.RecomputeRoutes()
 System.Collections.Generic.IReadOnlyList<Core.Game.Navy.ShipRoute> Core.Game.Editing.MapEditing.Routes { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Village.Building> Core.Game.Editing.MapEditing.Buildings { get; }
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Content.AiLevel> Core.Game.Editing.MapEditing.ComputerLevels { get; }
@@ -465,6 +465,7 @@ System.Single Core.Game.Entities.Animal.Progress { get; }
 System.Single Core.Game.Entities.Animal.TimeStamp { get; set; }
 System.UInt32 Core.Game.Entities.Animal.PathIndex { get; set; }
 System.UInt32 Core.Game.Entities.Animal.StackIndex { get; set; }
+override Sadk.Engine.Simulation.EntityAdded Core.Game.Entities.Animal.Added(Sadk.Engine.Simulation.AddReason reason)
 override Sadk.Engine.Simulation.EntityKind Core.Game.Entities.Animal.Kind { get; }
 override System.Int32? Core.Game.Entities.Animal.Direction { get; }
 type class Core.Game.Entities.CoreGamePatternFlush : Core.Game.Entities.IPatternFlushRule [Rule()]
@@ -529,7 +530,9 @@ System.Boolean Core.Game.Entities.ResourceSystem.IsDiggable(Sadk.Engine.Simulati
 System.Collections.Generic.IReadOnlyList<Core.Game.Entities.Animal> Core.Game.Entities.ResourceSystem.AnimalsAt(Sadk.Engine.Simulation.MapPos cell)
 System.Int32 Core.Game.Entities.ResourceSystem.DetachAnimal(Core.Game.Entities.Animal a)
 System.Int32 Core.Game.Entities.ResourceSystem.DetachDeposit(Core.Game.Entities.Deposit d)
+System.ValueTuple<System.Single, System.Int32> Core.Game.Entities.ResourceSystem.PerTickOf(Core.Game.Entities.Deposit d)
 System.Void Core.Game.Entities.ResourceSystem.AfterPostLoad(Sadk.Engine.Simulation.SaveLoad load)
+System.Void Core.Game.Entities.ResourceSystem.AnnounceRenderInputs()
 System.Void Core.Game.Entities.ResourceSystem.EraseAnimal(Core.Game.Entities.Animal a, Sadk.Engine.Simulation.RemoveReason reason)
 System.Void Core.Game.Entities.ResourceSystem.Kill(Core.Game.Entities.Animal a)
 System.Void Core.Game.Entities.ResourceSystem.KillDepositAt(Sadk.Engine.Simulation.MapPos cell)
@@ -1455,7 +1458,7 @@ const System.String Core.Game.Navy.NavyNames.Ferry = "navy.ferry"
 const System.String Core.Game.Navy.NavyNames.FerryRegistry = "shipFerry"
 const System.String Core.Game.Navy.NavyNames.MilitaryMission = "navy.militaryMission"
 const System.String Core.Game.Navy.NavyNames.MilitaryMissionRegistry = "militaryMission"
-type sealed class Core.Game.Navy.NavySystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Military.IMilitaryNavy, Core.Game.Navy.IVillageNavy, Core.Game.Net.IStreetNetHooks, Core.Game.Sacrifices.ISacrificeNavy, Core.Game.Settlers.ISettlerShips, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapPartSource, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.IMotionSource, Sadk.Engine.Simulation.INavyQueries, Sadk.Engine.Simulation.ISaveSection [BuildOrder(2, Before = "core.game.settlers"), SaveSection(1), SimSystem("core.game.navy", After = "core.game.military")]
+type sealed class Core.Game.Navy.NavySystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Military.IMilitaryNavy, Core.Game.Navy.IVillageNavy, Core.Game.Net.IStreetNetHooks, Core.Game.Sacrifices.ISacrificeNavy, Core.Game.Settlers.ISettlerShips, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapPartSource, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.IMotionSource, Sadk.Engine.Simulation.INavyQueries, Sadk.Engine.Simulation.IRenderInputSource, Sadk.Engine.Simulation.ISaveSection [BuildOrder(2, Before = "core.game.settlers"), SaveSection(1), SimSystem("core.game.navy", After = "core.game.military")]
 Core.Game.Military.Fight? Core.Game.Navy.NavySystem.MissionFight(Core.Game.Navy.Ship s)
 Core.Game.Navy.CoastQueries Core.Game.Navy.NavySystem.Coast { get; }
 Core.Game.Navy.Expeditions Core.Game.Navy.NavySystem.Expeditions { get; }
@@ -1499,6 +1502,7 @@ System.Boolean Core.Game.Navy.NavySystem.HasActivePlayerExpedition(Core.Game.Nav
 System.Boolean Core.Game.Navy.NavySystem.HasPlayerShip(Core.Game.Navy.ShipRoute r, System.Int32 player)
 System.Boolean Core.Game.Navy.NavySystem.Initialized { get; }
 System.Boolean Core.Game.Navy.NavySystem.IsPlayerExpeditionWaitingForOrders(Core.Game.Navy.ShipRoute r, System.Int32 player)
+System.Boolean Core.Game.Navy.NavySystem.IsServed(Core.Game.Navy.ShipRoute route)
 System.Boolean Core.Game.Navy.NavySystem.SailToHarbour(Core.Game.Navy.Ship s, Core.Game.Navy.Harbour h)
 System.Boolean Core.Game.Navy.NavySystem.TryGetEntity(Sadk.Engine.Simulation.EntityId id, out System.Object entity)
 System.Collections.Generic.IEnumerable<Core.Game.Navy.ShipRoute> Core.Game.Navy.NavySystem.RoutesOf(Sadk.Engine.Simulation.EntityId harbour)
@@ -1516,6 +1520,7 @@ System.Int32 Core.Game.Navy.NavySystem.NearestHarbourWithEnemyRoute(Sadk.Engine.
 System.String Core.Game.Navy.NavySystem.ShipNameKey(Core.Game.Navy.Ship s)
 System.ValueTuple<Sadk.Engine.Simulation.MapPos, Sadk.Engine.Simulation.MapPos> Core.Game.Navy.NavySystem.FindShipPlacement(Sadk.Engine.Simulation.MapPos origin, System.Int32 radius, System.Int32 player)
 System.Void Core.Game.Navy.NavySystem.ActivateMilitary(Core.Game.Navy.Ship s)
+System.Void Core.Game.Navy.NavySystem.AnnounceRenderInputs()
 System.Void Core.Game.Navy.NavySystem.AttachFlag(Core.Game.Navy.Harbour h, Core.Game.Net.Flag flag)
 System.Void Core.Game.Navy.NavySystem.BoardMission(Core.Game.Settlers.Soldier soldier, Core.Game.Navy.Ship ship)
 System.Void Core.Game.Navy.NavySystem.CollectMotion(System.Collections.Generic.List<Sadk.Engine.Simulation.MotionSample> into)
@@ -1556,6 +1561,7 @@ override System.Void Core.Game.Navy.NavySystem.Start(Sadk.Engine.Simulation.Matc
 override System.Void Core.Game.Navy.NavySystem.Update()
 override System.Void Core.Game.Navy.NavySystem.WriteChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
 override System.Void Core.Game.Navy.NavySystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
+static Sadk.Engine.Simulation.ShipRenderInputs Core.Game.Navy.NavySystem.RenderInputsOf(Core.Game.Navy.Ship s)
 static System.Boolean Core.Game.Navy.NavySystem.IsSinkingOrSunk(Core.Game.Navy.Ship s)
 static System.Collections.Generic.IEnumerable<Sadk.Engine.Simulation.MapPos> Core.Game.Navy.NavySystem.CellsOf(Core.Game.Navy.Harbour h)
 static System.Collections.Generic.IEnumerable<System.ValueTuple<Sadk.Engine.Simulation.MapPos, System.ValueTuple<Sadk.Engine.Simulation.MapPos, Sadk.Engine.Simulation.MapPos>>> Core.Game.Navy.NavySystem.ExitsOf(Sadk.Engine.Content.HarbourDef def, Sadk.Engine.Simulation.MapPos cell)
@@ -1650,6 +1656,7 @@ System.Void Core.Game.Navy.Ship.TakeOffRoute()
 System.Void Core.Game.Navy.Ship.UnassignPendingPassengers()
 System.Void Core.Game.Navy.Ship.UnlinkPassenger(Core.Game.Settlers.Settler settler)
 System.Void Core.Game.Navy.Ship.UnlinkRoute(Core.Game.Navy.ShipRoute route)
+override Sadk.Engine.Simulation.EntityAdded Core.Game.Navy.Ship.Added(Sadk.Engine.Simulation.AddReason reason)
 override Sadk.Engine.Simulation.EntityKind Core.Game.Navy.Ship.Kind { get; }
 override System.String Core.Game.Navy.Ship.ToString()
 System.Boolean Core.Game.Navy.ShipCargo.DisembarkOneSettler(Core.Game.Navy.Ship s)
@@ -2066,6 +2073,11 @@ System.Boolean Core.Game.ReadModel.Queries.PlannerState.Equals(Core.Game.ReadMod
 System.Int32 Core.Game.ReadModel.Queries.PlannerState.State { get; init; }
 override System.Int32 Core.Game.ReadModel.Queries.PlannerState.GetHashCode()
 static Core.Game.ReadModel.Queries.PlannerState Core.Game.ReadModel.Queries.PlannerState.Empty { get; }
+type sealed record Core.Game.ReadModel.Queries.PlayerGoodBalance : Sadk.Engine.Simulation.ReadModel.IWorldQuery<Sadk.Engine.Simulation.GoodBalance>, System.IEquatable<Core.Game.ReadModel.Queries.PlayerGoodBalance>
+Core.Game.ReadModel.Queries.PlayerGoodBalance.ctor(System.Int32 Player, Sadk.Engine.Registry.RegistryEntry Good)
+Sadk.Engine.Registry.RegistryEntry Core.Game.ReadModel.Queries.PlayerGoodBalance.Good { get; init; }
+Sadk.Engine.Simulation.GoodBalance Core.Game.ReadModel.Queries.PlayerGoodBalance.Answer(Sadk.Engine.Simulation.IWorldView live)
+System.Int32 Core.Game.ReadModel.Queries.PlayerGoodBalance.Player { get; init; }
 type sealed class Core.Game.ReadModel.Queries.PointsPlanner
 Core.Game.ReadModel.Queries.PlannerState Core.Game.ReadModel.Queries.PointsPlanner.Save()
 Core.Game.ReadModel.Queries.PointsPlanner.ctor()
@@ -2241,7 +2253,7 @@ System.Func<Sadk.Engine.Simulation.MapPos, System.UInt32>? Core.Game.Rendering.B
 System.Single Core.Game.Rendering.BuildMode.IBuildOverlay.Alpha { get; set; }
 System.Void Core.Game.Rendering.BuildMode.IBuildOverlay.Note(Sadk.Engine.Simulation.MapChanged e, System.Int32 player)
 type static class Core.Game.Rendering.Buildings.BuildingFlags
-static Core.Game.Rendering.Buildings.MilitaryFlagState? Core.Game.Rendering.Buildings.BuildingFlags.FlagOf(Sadk.Engine.Simulation.IWorldView world, Sadk.Engine.Simulation.EntityId building)
+static Core.Game.Rendering.Buildings.MilitaryFlagState? Core.Game.Rendering.Buildings.BuildingFlags.FlagOf(Sadk.Engine.Content.BuildingDef type, Sadk.Engine.Simulation.BuildingRenderInputs inputs)
 static System.Boolean Core.Game.Rendering.Buildings.BuildingFlags.HasFlag(Sadk.Engine.Content.BuildingDef type)
 static System.IDisposable Core.Game.Rendering.Buildings.BuildingFlags.Register(Core.Game.Rendering.Buildings.IMilitaryFlagProvider provider)
 override System.Void Core.Game.Rendering.Buildings.BuildingGalleryMode.Exit()
@@ -2269,7 +2281,7 @@ System.Boolean Core.Game.Rendering.Buildings.IBuildingPlaces.RayHits(System.Int6
 System.Single? Core.Game.Rendering.Buildings.IBuildingPlaces.HitDistance(System.Int64 id, Godot.Vector3 origin, Godot.Vector3 dir, System.Single max)
 System.ValueTuple<Godot.Transform3D, Godot.Aabb>? Core.Game.Rendering.Buildings.IBuildingPlaces.TurnedBounds(System.Int64 id)
 type interface Core.Game.Rendering.Buildings.IMilitaryFlagProvider
-Core.Game.Rendering.Buildings.MilitaryFlagState? Core.Game.Rendering.Buildings.IMilitaryFlagProvider.FlagOf(Sadk.Engine.Simulation.IWorldView world, Sadk.Engine.Simulation.EntityId building)
+Core.Game.Rendering.Buildings.MilitaryFlagState? Core.Game.Rendering.Buildings.IMilitaryFlagProvider.FlagOf(Sadk.Engine.Content.BuildingDef type, Sadk.Engine.Simulation.BuildingRenderInputs inputs)
 System.Boolean Core.Game.Rendering.Buildings.IMilitaryFlagProvider.HasFlag(Sadk.Engine.Content.BuildingDef type)
 type sealed record Core.Game.Rendering.Buildings.MilitaryFlagState : System.IEquatable<Core.Game.Rendering.Buildings.MilitaryFlagState>
 Core.Game.Rendering.Buildings.MilitaryFlagState.ctor(System.Boolean Active, System.Int32 Soldiers, System.Boolean Bow, System.Boolean Military, System.Int32 Zone)
@@ -2695,6 +2707,7 @@ Core.Game.Rendering.MapGeometry Core.Game.Rendering.MatchContext.Geometry { get;
 Core.Game.Rendering.MapRenderer Core.Game.Rendering.MatchContext.Renderer { get; init; }
 Core.Game.Rendering.MatchView Core.Game.Rendering.MatchContext.View { get; init; }
 Sadk.Engine.Intents.IntentEmitter Core.Game.Rendering.MatchContext.Intents { get; init; }
+Sadk.Engine.Simulation.IMapView? Core.Game.Rendering.MatchContext.Grids { get; }
 Sadk.Engine.Simulation.IWorldView Core.Game.Rendering.MatchContext.World { get; init; }
 System.Int32 Core.Game.Rendering.MatchContext.Local { get; }
 type sealed class Core.Game.Rendering.MatchEvents
@@ -3974,6 +3987,7 @@ System.Boolean Core.Game.Transport.Package.PlacedOnFlag { get; }
 System.Int32 Core.Game.Transport.Package.BlockedCount { get; set; }
 System.Int32 Core.Game.Transport.Package.RevalidateCount { get; }
 System.Int32 Core.Game.Transport.Package.Ticket { get; set; }
+override Sadk.Engine.Simulation.EntityAdded Core.Game.Transport.Package.Added(Sadk.Engine.Simulation.AddReason reason)
 override Sadk.Engine.Simulation.EntityKind Core.Game.Transport.Package.Kind { get; }
 override System.String Core.Game.Transport.Package.ToString()
 type class Core.Game.Transport.PackageChooser : Sadk.Engine.Simulation.StackedPiece<Core.Game.Transport.PackageChooser, Core.Game.Transport.IPackageChooser>, Core.Game.Transport.IPackageChooser [PackageChooser("transport.choosePackage")]
@@ -4044,7 +4058,7 @@ const System.String Core.Game.Transport.TransportNames.PackageChooserRegistry = 
 const System.String Core.Game.Transport.TransportNames.ReturnDepot = "transport.returnDepot"
 const System.String Core.Game.Transport.TransportNames.ReturnDepotRegistry = "returnDepot"
 const System.String Core.Game.Transport.TransportNames.StreetCarrier = "carrier.street"
-type sealed class Core.Game.Transport.TransportSystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Net.IStreetNetHooks, Core.Game.Settlers.ICarrierJobs, Core.Game.Settlers.ISettlerTransport, Core.Game.Transport.Kernels.IPackageRouting<Core.Game.Transport.Package, Sadk.Engine.Simulation.MapPos>, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.ISaveSection [SaveSection(0, After = "core.game.settlers"), SimSystem("core.game.transport", After = "core.game.settlers")]
+type sealed class Core.Game.Transport.TransportSystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Net.IStreetNetHooks, Core.Game.Settlers.ICarrierJobs, Core.Game.Settlers.ISettlerTransport, Core.Game.Transport.Kernels.IPackageRouting<Core.Game.Transport.Package, Sadk.Engine.Simulation.MapPos>, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IRenderInputSource, Sadk.Engine.Simulation.ISaveSection [SaveSection(0, After = "core.game.settlers"), SimSystem("core.game.transport", After = "core.game.settlers")]
 Core.Game.Net.Flag? Core.Game.Transport.TransportSystem.EntranceFlagOf(Core.Game.Village.Building b)
 Core.Game.Net.Flag? Core.Game.Transport.TransportSystem.TargetFlagOf(Core.Game.Transport.NeedGood n)
 Core.Game.Net.Flag? Core.Game.Transport.TransportSystem.TargetFlagOf(Core.Game.Transport.Package p)
@@ -4096,6 +4110,7 @@ System.Collections.Generic.IReadOnlyList<Core.Game.Transport.NeedGood> Core.Game
 System.Collections.Generic.IReadOnlyList<Core.Game.Transport.Package> Core.Game.Transport.TransportSystem.Packages { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Transport.Package> Core.Game.Transport.TransportSystem.PackagesOf(System.Int32 player)
 System.Int32 Core.Game.Transport.TransportSystem.RankOf(System.Int32 player, Sadk.Engine.Registry.RegistryEntry good)
+System.Void Core.Game.Transport.TransportSystem.AnnounceRenderInputs()
 System.Void Core.Game.Transport.TransportSystem.AttachToFlag(Core.Game.Transport.Package p, Core.Game.Net.Flag flag)
 System.Void Core.Game.Transport.TransportSystem.BeginDropAtFlag(Core.Game.Settlers.Settler s)
 System.Void Core.Game.Transport.TransportSystem.CancelShipRequestForPackage(Core.Game.Navy.Ship ship, Core.Game.Transport.Package p)
@@ -4538,7 +4553,7 @@ System.Void Core.Game.Village.VillageRemakeStateSystem.Save(Sadk.Engine.Simulati
 override System.Void Core.Game.Village.VillageRemakeStateSystem.Update()
 override System.Void Core.Game.Village.VillageRemakeStateSystem.WriteChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
 override System.Void Core.Game.Village.VillageRemakeStateSystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
-type sealed class Core.Game.Village.VillageSystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Entities.IResourceLinkHandler, Core.Game.INewPlayerHandler, Core.Game.Net.IStreetNetHooks, Core.Game.Settlers.IConstructorJobs, Core.Game.Settlers.ISettlerBuildings, Core.Game.Settlers.ISettlerHomes, Core.Game.Settlers.ISettlerWorkplaces, Core.Game.Settlers.ISpecialistJobs, Core.Game.Settlers.IWorkerJobs, Core.Game.Transport.ITransportVillage, Sadk.Engine.Simulation.IBuildingBuffsView, Sadk.Engine.Simulation.IComponentView, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.IPlayerBuildingsView, Sadk.Engine.Simulation.IPlayerStockView, Sadk.Engine.Simulation.ISaveSection, Sadk.Engine.Simulation.IUpgradeQueries, Sadk.Engine.Simulation.IWorkBehaviourView [SaveSection(0, After = "core.game.players"), SimSystem("core.game.village", After = "core.game.mapbatch.begin")]
+type sealed class Core.Game.Village.VillageSystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Entities.IResourceLinkHandler, Core.Game.INewPlayerHandler, Core.Game.Net.IStreetNetHooks, Core.Game.Settlers.IConstructorJobs, Core.Game.Settlers.ISettlerBuildings, Core.Game.Settlers.ISettlerHomes, Core.Game.Settlers.ISettlerWorkplaces, Core.Game.Settlers.ISpecialistJobs, Core.Game.Settlers.IWorkerJobs, Core.Game.Transport.ITransportVillage, Sadk.Engine.Simulation.IBuildingBuffsView, Sadk.Engine.Simulation.IComponentView, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.IPlayerBuildingsView, Sadk.Engine.Simulation.IPlayerStockView, Sadk.Engine.Simulation.IRenderInputSource, Sadk.Engine.Simulation.ISaveSection, Sadk.Engine.Simulation.IUpgradeQueries, Sadk.Engine.Simulation.IWorkBehaviourView [SaveSection(0, After = "core.game.players"), SimSystem("core.game.village", After = "core.game.mapbatch.begin")]
 Core.Game.Entities.ResourceSystem? Core.Game.Village.VillageSystem.ResourceSys { get; }
 Core.Game.MapScript.JobLocks Core.Game.Village.VillageSystem.JobLocksOf(Core.Game.Village.Building b)
 Core.Game.Military.Barracks.IPromotionOrderRule Core.Game.Village.VillageSystem.PromotionOrderRule { get; }
@@ -4594,7 +4609,9 @@ Sadk.Engine.Content.MilitaryConfigDef Core.Game.Village.VillageSystem.MilitaryCo
 Sadk.Engine.Content.TribeDef? Core.Game.Village.VillageSystem.OwnerTribeDef(Core.Game.Village.Building b)
 Sadk.Engine.Registry.RegistryEntry Core.Game.Village.VillageSystem.GoodFlagKey(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good)
 Sadk.Engine.Registry.RegistryEntry? Core.Game.Village.VillageSystem.OwnerTribe(Core.Game.Village.Building b)
+Sadk.Engine.Simulation.BuildingBuffState Core.Game.Village.VillageSystem.BuffsOf(Core.Game.Village.Building b)
 Sadk.Engine.Simulation.BuildingBuffState Core.Game.Village.VillageSystem.BuffsOf(Sadk.Engine.Simulation.EntityId building)
+Sadk.Engine.Simulation.BuildingRenderInputs Core.Game.Village.VillageSystem.RenderInputsOf(Core.Game.Village.Building b)
 Sadk.Engine.Simulation.EntityId Core.Game.Village.VillageSystem.NearestOfType(System.Int32 player, Sadk.Engine.Simulation.MapPos from, Sadk.Engine.Registry.RegistryEntry type, System.Int32 maxDist, System.Boolean completedOnly)
 Sadk.Engine.Simulation.EntityId Core.Game.Village.VillageSystem.SpawnCarrier(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry carrierGood)
 Sadk.Engine.Simulation.EntityId Core.Game.Village.VillageSystem.SpawnSettlerOfGood(Core.Game.Village.Building supplier, Sadk.Engine.Registry.RegistryEntry good)
@@ -4640,6 +4657,8 @@ System.ValueTuple<System.Single, System.Single>? Core.Game.Village.VillageSystem
 System.Void Core.Game.Village.VillageSystem.ActivateTerritory(Core.Game.Village.Building b, Core.Game.Map.MapSystem map)
 System.Void Core.Game.Village.VillageSystem.ActivateTerritoryFromScript(Core.Game.Village.Building b)
 System.Void Core.Game.Village.VillageSystem.AddToStock(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good, System.Int32 amount, System.Boolean input = false)
+System.Void Core.Game.Village.VillageSystem.AnnounceRenderInputs()
+System.Void Core.Game.Village.VillageSystem.AnnounceSiteStock(Core.Game.Village.Building b)
 System.Void Core.Game.Village.VillageSystem.ApplyBuildingDamage(Core.Game.Village.Building b, System.Int32 damage)
 System.Void Core.Game.Village.VillageSystem.CancelAllOrders(Core.Game.Village.Building b)
 System.Void Core.Game.Village.VillageSystem.CancelAllOrdersOf(Core.Game.Village.Building b)
@@ -8631,6 +8650,23 @@ Sadk.Engine.Registry.RegistryEntry? Sadk.Engine.Simulation.BuildingRemoved.Tribe
 Sadk.Engine.Simulation.BuildingRemoved.ctor(Sadk.Engine.Simulation.EntityId Id, Sadk.Engine.Registry.RegistryEntry? Type, System.Int32 Owner, Sadk.Engine.Simulation.MapPos Cell, Sadk.Engine.Simulation.FinePos FinePos, Sadk.Engine.Simulation.RemoveReason Reason, System.Boolean LeavesRemains, System.Boolean Destroyed, Sadk.Engine.Registry.RegistryEntry? Tribe)
 System.Boolean Sadk.Engine.Simulation.BuildingRemoved.Destroyed { get; init; }
 override System.Type Sadk.Engine.Simulation.BuildingRemoved.EqualityContract { protected get; }
+type record struct Sadk.Engine.Simulation.BuildingRenderInputs : System.IEquatable<Sadk.Engine.Simulation.BuildingRenderInputs>
+Sadk.Engine.Simulation.BuildingBuffState Sadk.Engine.Simulation.BuildingRenderInputs.Buffs { get; init; }
+Sadk.Engine.Simulation.BuildingRenderInputs.ctor(Sadk.Engine.Simulation.MapPos EntranceFlag, System.Boolean Occupied, System.Boolean TerritoryActive, System.Int32 FlagSoldiers, System.Int32 SoldierKind, System.Int32 Zone, System.Boolean CatapultFiring, System.Boolean UnderConstruction, Sadk.Engine.Simulation.BuildingBuffState Buffs)
+Sadk.Engine.Simulation.MapPos Sadk.Engine.Simulation.BuildingRenderInputs.EntranceFlag { get; init; }
+System.Boolean Sadk.Engine.Simulation.BuildingRenderInputs.CatapultFiring { get; init; }
+System.Boolean Sadk.Engine.Simulation.BuildingRenderInputs.Occupied { get; init; }
+System.Boolean Sadk.Engine.Simulation.BuildingRenderInputs.TerritoryActive { get; init; }
+System.Boolean Sadk.Engine.Simulation.BuildingRenderInputs.UnderConstruction { get; init; }
+System.Int32 Sadk.Engine.Simulation.BuildingRenderInputs.FlagSoldiers { get; init; }
+System.Int32 Sadk.Engine.Simulation.BuildingRenderInputs.SoldierKind { get; init; }
+System.Int32 Sadk.Engine.Simulation.BuildingRenderInputs.Zone { get; init; }
+static Sadk.Engine.Simulation.BuildingRenderInputs Sadk.Engine.Simulation.BuildingRenderInputs.None { get; }
+type sealed record Sadk.Engine.Simulation.BuildingRenderInputsChanged : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.BuildingRenderInputsChanged>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
+Sadk.Engine.Simulation.BuildingRenderInputs Sadk.Engine.Simulation.BuildingRenderInputsChanged.Inputs { get; init; }
+Sadk.Engine.Simulation.BuildingRenderInputsChanged.ctor(Sadk.Engine.Simulation.EntityId Building, Sadk.Engine.Simulation.BuildingRenderInputs Inputs)
+Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.BuildingRenderInputsChanged.Building { get; init; }
+override System.Type Sadk.Engine.Simulation.BuildingRenderInputsChanged.EqualityContract { protected get; }
 type record struct Sadk.Engine.Simulation.BuildingRequest : System.IEquatable<Sadk.Engine.Simulation.BuildingRequest>
 Sadk.Engine.Registry.RegistryEntry Sadk.Engine.Simulation.BuildingRequest.Good { get; init; }
 Sadk.Engine.Simulation.BuildingRequest.ctor(Sadk.Engine.Registry.RegistryEntry Good, Sadk.Engine.Simulation.EntityId Package)
@@ -8793,6 +8829,14 @@ Sadk.Engine.Simulation.DepositDepleted.ctor(Sadk.Engine.Simulation.EntityId Id, 
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.DepositDepleted.Id { get; init; }
 System.Int32 Sadk.Engine.Simulation.DepositDepleted.DepletedTicks { get; init; }
 override System.Type Sadk.Engine.Simulation.DepositDepleted.EqualityContract { protected get; }
+type sealed record Sadk.Engine.Simulation.DepositGrowthChanged : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.DepositGrowthChanged>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
+Sadk.Engine.Simulation.DepositGrowthChanged.ctor(Sadk.Engine.Simulation.EntityId Deposit, System.Single Growth, System.Single GrowthPerTick, System.Int32 DepletedTicks, System.Int32 DepletedPerTick)
+Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.DepositGrowthChanged.Deposit { get; init; }
+System.Int32 Sadk.Engine.Simulation.DepositGrowthChanged.DepletedPerTick { get; init; }
+System.Int32 Sadk.Engine.Simulation.DepositGrowthChanged.DepletedTicks { get; init; }
+System.Single Sadk.Engine.Simulation.DepositGrowthChanged.Growth { get; init; }
+System.Single Sadk.Engine.Simulation.DepositGrowthChanged.GrowthPerTick { get; init; }
+override System.Type Sadk.Engine.Simulation.DepositGrowthChanged.EqualityContract { protected get; }
 type sealed record Sadk.Engine.Simulation.DepositShown : Sadk.Engine.Simulation.EntityAdded, System.IEquatable<Sadk.Engine.Simulation.DepositShown>, System.IEquatable<Sadk.Engine.Simulation.EntityAdded>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
 Sadk.Engine.Simulation.DepositShown.ctor(Sadk.Engine.Simulation.EntityId Id, Sadk.Engine.Registry.RegistryEntry? Type, Sadk.Engine.Simulation.MapPos Cell, Sadk.Engine.Simulation.FinePos FinePos, Sadk.Engine.Simulation.AddReason Reason, System.Single Growth)
 System.Single Sadk.Engine.Simulation.DepositShown.Growth { get; init; }
@@ -9200,6 +9244,8 @@ type interface Sadk.Engine.Simulation.IPlayerStockView
 Sadk.Engine.Simulation.GoodBalance Sadk.Engine.Simulation.IPlayerStockView.StockAndPending(System.Int32 player, Sadk.Engine.Registry.RegistryEntry good)
 type interface Sadk.Engine.Simulation.IProductAmountRule [GameRule("production.productAmount")]
 System.Int32 Sadk.Engine.Simulation.IProductAmountRule.Amount(in Sadk.Engine.Simulation.ProductAmountQuery query)
+type interface Sadk.Engine.Simulation.IRenderInputSource
+System.Void Sadk.Engine.Simulation.IRenderInputSource.AnnounceRenderInputs()
 type interface Sadk.Engine.Simulation.ISacrificesView
 System.Boolean Sadk.Engine.Simulation.ISacrificesView.IsResearched(System.Int32 player, Sadk.Engine.Registry.RegistryEntry definition)
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Registry.RegistryEntry> Sadk.Engine.Simulation.ISacrificesView.Offers(System.Int32 player)
@@ -9515,6 +9561,13 @@ type sealed record Sadk.Engine.Simulation.NetTickLengthChanged : Sadk.Engine.Sim
 Sadk.Engine.Simulation.NetTickLengthChanged.ctor(System.Int32 Length)
 System.Int32 Sadk.Engine.Simulation.NetTickLengthChanged.Length { get; init; }
 override System.Type Sadk.Engine.Simulation.NetTickLengthChanged.EqualityContract { protected get; }
+type sealed record Sadk.Engine.Simulation.PackageHolderChanged : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.PackageHolderChanged>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
+Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.PackageHolderChanged.CargoShip { get; init; }
+Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.PackageHolderChanged.Carrier { get; init; }
+Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.PackageHolderChanged.Package { get; init; }
+Sadk.Engine.Simulation.PackageHolderChanged.ctor(Sadk.Engine.Simulation.EntityId Package, System.Boolean PlacedOnFlag, Sadk.Engine.Simulation.EntityId Carrier, Sadk.Engine.Simulation.EntityId CargoShip)
+System.Boolean Sadk.Engine.Simulation.PackageHolderChanged.PlacedOnFlag { get; init; }
+override System.Type Sadk.Engine.Simulation.PackageHolderChanged.EqualityContract { protected get; }
 type sealed record Sadk.Engine.Simulation.PackagePile : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.PackagePile>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.PackagePile.Flag { get; init; }
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.PackagePile.Package { get; init; }
@@ -9835,6 +9888,7 @@ System.Int32 Sadk.Engine.Simulation.RunningSacrificeInfo.StartTick { get; init; 
 System.Int32 Sadk.Engine.Simulation.RunningSacrificeInfo.Target { get; init; }
 System.Single Sadk.Engine.Simulation.RunningSacrificeInfo.Progress { get; init; }
 type sealed record Sadk.Engine.Simulation.SacrificeEffectApplied : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.SacrificeEffectApplied>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
+Sadk.Engine.Registry.RegistryEntry? Sadk.Engine.Simulation.SacrificeEffectApplied.Definition { get; init; }
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.SacrificeEffectApplied.Sacrifice { get; init; }
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.SacrificeEffectApplied.Subject { get; init; }
 Sadk.Engine.Simulation.MapPos Sadk.Engine.Simulation.SacrificeEffectApplied.Cell { get; init; }
@@ -9854,6 +9908,7 @@ Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.SacrificeState.Sacrifice 
 Sadk.Engine.Simulation.SacrificeState.ctor(Sadk.Engine.Simulation.EntityId Building, Sadk.Engine.Simulation.SacrificeStateKind State)
 Sadk.Engine.Simulation.SacrificeStateKind Sadk.Engine.Simulation.SacrificeState.State { get; init; }
 System.Int32 Sadk.Engine.Simulation.SacrificeState.Owner { get; init; }
+System.Int32 Sadk.Engine.Simulation.SacrificeState.RemainingTicks { get; init; }
 System.Int32 Sadk.Engine.Simulation.SacrificeState.Target { get; init; }
 override System.Type Sadk.Engine.Simulation.SacrificeState.EqualityContract { protected get; }
 type enum Sadk.Engine.Simulation.SacrificeStateKind : System.Byte
@@ -9974,6 +10029,22 @@ type record struct Sadk.Engine.Simulation.SettlerRoute : System.IEquatable<Sadk.
 Sadk.Engine.Simulation.SettlerRoute.ctor(System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MapPos> Cells, System.Int32 Index)
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MapPos> Sadk.Engine.Simulation.SettlerRoute.Cells { get; init; }
 System.Int32 Sadk.Engine.Simulation.SettlerRoute.Index { get; init; }
+type record struct Sadk.Engine.Simulation.ShipRenderInputs : System.IEquatable<Sadk.Engine.Simulation.ShipRenderInputs>
+Sadk.Engine.Simulation.ShipRenderInputs.ctor(System.Int32 State, System.Single RemainingMain, System.Single RemainingFrame)
+System.Boolean Sadk.Engine.Simulation.ShipRenderInputs.Finished { get; }
+System.Int32 Sadk.Engine.Simulation.ShipRenderInputs.State { get; init; }
+System.Single Sadk.Engine.Simulation.ShipRenderInputs.RemainingFrame { get; init; }
+System.Single Sadk.Engine.Simulation.ShipRenderInputs.RemainingMain { get; init; }
+type sealed record Sadk.Engine.Simulation.ShipRenderInputsChanged : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.ShipRenderInputsChanged>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
+Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.ShipRenderInputsChanged.Ship { get; init; }
+Sadk.Engine.Simulation.ShipRenderInputs Sadk.Engine.Simulation.ShipRenderInputsChanged.Inputs { get; init; }
+Sadk.Engine.Simulation.ShipRenderInputsChanged.ctor(Sadk.Engine.Simulation.EntityId Ship, Sadk.Engine.Simulation.ShipRenderInputs Inputs)
+override System.Type Sadk.Engine.Simulation.ShipRenderInputsChanged.EqualityContract { protected get; }
+type sealed record Sadk.Engine.Simulation.ShipRouteServedChanged : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.ShipRouteServedChanged>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
+Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.ShipRouteServedChanged.Route { get; init; }
+Sadk.Engine.Simulation.ShipRouteServedChanged.ctor(Sadk.Engine.Simulation.EntityId Route, System.Boolean Served)
+System.Boolean Sadk.Engine.Simulation.ShipRouteServedChanged.Served { get; init; }
+override System.Type Sadk.Engine.Simulation.ShipRouteServedChanged.EqualityContract { protected get; }
 type sealed class Sadk.Engine.Simulation.SimBinaryReader : Sadk.Formats.Binary.LittleEndianReader
 Sadk.Engine.Simulation.SimBinaryReader Sadk.Engine.Simulation.SimBinaryReader.Block()
 Sadk.Engine.Simulation.SimBinaryReader.ctor(System.Byte[] data)
@@ -10026,6 +10097,11 @@ System.String? Sadk.Engine.Simulation.SimSystemAttribute.After { get; set; }
 System.String? Sadk.Engine.Simulation.SimSystemAttribute.Before { get; set; }
 System.String? Sadk.Engine.Simulation.SimSystemAttribute.Replaces { get; set; }
 System.String? Sadk.Engine.Simulation.SimSystemAttribute.Setting { get; set; }
+type sealed record Sadk.Engine.Simulation.SiteStockChanged : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.SimEvent>, System.IEquatable<Sadk.Engine.Simulation.SiteStockChanged>
+Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.SiteStockChanged.Building { get; init; }
+Sadk.Engine.Simulation.SiteStockChanged.ctor(Sadk.Engine.Simulation.EntityId Building, System.Collections.Generic.IReadOnlyList<System.ValueTuple<Sadk.Engine.Registry.RegistryEntry, System.Int32>> Stock)
+System.Collections.Generic.IReadOnlyList<System.ValueTuple<Sadk.Engine.Registry.RegistryEntry, System.Int32>> Sadk.Engine.Simulation.SiteStockChanged.Stock { get; init; }
+override System.Type Sadk.Engine.Simulation.SiteStockChanged.EqualityContract { protected get; }
 type enum Sadk.Engine.Simulation.SlotKind : System.Byte
 enum Sadk.Engine.Simulation.SlotKind.Closed = 0
 enum Sadk.Engine.Simulation.SlotKind.Computer = 1
@@ -10214,6 +10290,7 @@ System.Int32 Sadk.Engine.Simulation.World.Tick { get; }
 System.String? Sadk.Engine.Simulation.World.SectionOwner(System.String id)
 System.UInt32 Sadk.Engine.Simulation.World.ComputeChecksum()
 System.UInt32 Sadk.Engine.Simulation.World.ComputeStateHash()
+System.Void Sadk.Engine.Simulation.World.AnnounceRenderInputs()
 System.Void Sadk.Engine.Simulation.World.BeginTick()
 System.Void Sadk.Engine.Simulation.World.CollectMotion(System.Collections.Generic.List<Sadk.Engine.Simulation.MotionSample> into)
 System.Void Sadk.Engine.Simulation.World.Emit(Sadk.Engine.Simulation.SimEvent e)

@@ -43,6 +43,14 @@ public sealed record MatchContext
     [ModApi]
     public required IWorldView World { get; init; }
 
+    /// <summary>
+    /// The world's grids as the main thread may read them at any time: the grid mirror, which the tick records' patches keep
+    /// (sim-boundary.md §4.4, "Grids and queries"); null while the world has no map. It is what the world's drawing reads
+    /// beside the records, and all it reads of the world.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public IMapView? Grids => World.Map;
+
     public required MatchSetup Setup { get; init; }
     public required MatchSeat Seat { get; init; }
     /// <summary>

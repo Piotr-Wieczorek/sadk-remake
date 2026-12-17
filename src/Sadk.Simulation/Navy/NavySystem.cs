@@ -334,6 +334,10 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
             foreach (var s in ships) World.Emit(s.Added(AddReason.Loaded));
             foreach (var r in routes) World.Emit(r.Added(AddReason.Loaded));
             foreach (var h in harbours) World.Emit(h.Added(AddReason.Loaded));
+            // a harbour that has its flag is announced as linked again, as the running match announced it when the flag was
+            // placed: the scene draws that flag as the harbour flag (S2CG: the flag's object is made after the link)
+            foreach (var h in harbours)
+                if (h.Flag.IsValid) World.Emit(new HarbourLinked(h.Id, h.Flag, h.Owner));
         }
     }
 

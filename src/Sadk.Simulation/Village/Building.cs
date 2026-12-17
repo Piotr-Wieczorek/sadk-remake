@@ -132,6 +132,17 @@ public sealed partial class Building : MapEntity, IBuildingView
     (float RemainingMain, float RemainingFrame)? IBuildingView.SiteShip => Village.SiteShip(this);
     int IBuildingView.WorkerCount => WorkerCount;
     bool IBuildingView.Upgrading => Upgrade.Active;
+
+    /// <summary>
+    /// The render inputs announced last (<see cref="VillageSystem.AnnounceRenderInputs"/>), to announce only what changed:
+    /// presentation bookkeeping, neither saved nor hashed, so a loaded building announces its own again.
+    /// </summary>
+    internal BuildingRenderInputs AnnouncedInputs { get; set; } = BuildingRenderInputs.None;
+
+    /// <summary>
+    /// The site stock announced last (<see cref="SiteStockChanged"/>), bookkeeping as <see cref="AnnouncedInputs"/>.
+    /// </summary>
+    internal (RegistryEntry Good, int Count)[] AnnouncedSiteStock { get; set; } = [];
     RegistryEntry? IBuildingView.UpgradeTarget => Upgrade.Active ? Upgrade.Target : null;
     float IBuildingView.UpgradeRemainingA => Upgrade.Active ? Upgrade.Site.RemainingA : 0f;
     float IBuildingView.UpgradeRemainingB => Upgrade.Active ? Upgrade.Site.RemainingB : 0f;
@@ -152,8 +163,14 @@ public sealed partial class Building : MapEntity, IBuildingView
     IReadOnlyList<EntityId> IBuildingView.DepotSettlers => DepotSettlers;
     IReadOnlyList<EntityId> IBuildingView.HomeSettlers => HomeSettlers;
 
-    public override EntityAdded Added(AddReason reason) =>
-        new BuildingAdded(Id, Type, Owner, Cell, FinePos, reason, Tribe, Entrance, Construction.RemainingA, Construction.RemainingB);
+    public override EntityAdded Added(AddReason reason)
+    {
+        // the presentation makes the building again with its added event (a type change, a transfer, a load): its render
+        // inputs and site stock are announced anew
+        AnnouncedInputs = BuildingRenderInputs.None;
+        AnnouncedSiteStock = [];
+        return new BuildingAdded(Id, Type, Owner, Cell, FinePos, reason, Tribe, Entrance, Construction.RemainingA, Construction.RemainingB);
+    }
 
     /// <summary>
     /// The footprint cells (<see cref="Footprint"/>).

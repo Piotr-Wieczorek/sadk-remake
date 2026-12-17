@@ -15,6 +15,22 @@ namespace Sadk.Engine.Simulation;
 public sealed record PackagePile(EntityId Package, EntityId Flag, bool Attached) : SimEvent;
 
 /// <summary>
+/// Where a package is held changed (docs/remake/sim-boundary.md §4.4, §5.1): what the original's item reads of its logic
+/// package every tick (<c>Item::UpdateCarrierAttachment</c> S 006d09b0, run for every item by
+/// <c>UpdateAllCarrierAttachments</c> S 0069c4e0). Emitted after the tick's systems (and at the end of the world's build, and
+/// after the commands of a gap between two ticks) for every package whose three values differ from those it last announced (a
+/// new package's from: not lying, no carrier, no ship). It reaches the tick record's consumers (the presentation,
+/// <c>MatchContext.Events</c>), not the in-tick handlers (<see cref="World.On{T}"/>).
+/// </summary>
+/// <param name="Package">the package</param>
+/// <param name="PlacedOnFlag">it lies on a flag (<see cref="IPackageView.PlacedOnFlag"/>)</param>
+/// <param name="Carrier">the settler that carries it or claimed it on its flag (<see cref="IPackageView.Carrier"/>), none
+/// otherwise</param>
+/// <param name="CargoShip">the ship whose cargo holds it (<see cref="IPackageCargoView.CargoShip"/>), none otherwise</param>
+[ModApi(Since = "0.3")]
+public sealed record PackageHolderChanged(EntityId Package, bool PlacedOnFlag, EntityId Carrier, EntityId CargoShip) : SimEvent;
+
+/// <summary>
 /// A player message (sim-boundary.md §5.1, players group): the original's <c>NPlayer::PostMessage</c> with a text key, a
 /// message type and the cell it points at (<see cref="MapPos.None"/> for none). The simulation posts keys, never texts; the
 /// presentation looks them up and decides what to show to which local player.

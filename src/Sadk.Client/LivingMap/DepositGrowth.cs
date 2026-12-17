@@ -9,13 +9,15 @@ namespace Core.Game.Rendering.LivingMap;
 
 /// <summary>
 /// The growing, falling and disappearing deposits of a running world on the map objects layer (rendering.md §3.12;
-/// sim-boundary.md §6.2, state the scene samples per tick): a deposit shown with a growth below 1 or announced as
-/// disappearing is followed, a felled one falls; once per frame with new ticks its object's transform is set from the one it
-/// was placed with:
+/// sim-boundary.md §4.4, §6.2): a deposit shown with a growth below 1, announced as disappearing or given a course
+/// (<see cref="DepositGrowthChanged"/>) is followed, a felled one falls. A followed deposit's growth and removal counter come
+/// from the tick records alone: the values of its last event, stepped once per tick record by what the event says a tick
+/// adds (<see cref="Step"/>); nothing here reads the world. Once per frame with records its object's transform is set from the
+/// one it was placed with (<see cref="Update"/>):
 /// <list type="bullet">
 /// <item><description>growth (<c>TreeInstance::UpdateAnimation</c> S 006dcb10, <c>WheatInstance::UpdateAnimation</c> S 006dc590):
 /// the model axes scaled by <c>min(1, w·g)</c> across and <c>min(1, h·g)</c> up, with the factors of the element type in
-/// <c>visuals/map-objects.xml</c> (<see cref="MapObjectVisuals.GrowthOf"/>), from its <see cref="IGrowthView"/>;</description></item>
+/// <c>visuals/map-objects.xml</c> (<see cref="MapObjectVisuals.GrowthOf"/>), from its growth;</description></item>
 /// <item><description>the fall (<see cref="StartFalling"/>, <see cref="Tick"/>): turned in its model space about the fall
 /// axis by the fall angle (<c>TreeInstance::UpdateAnimation</c> state 3);</description></item>
 /// <item><description>removal (<c>MapObjLayer::AnimateMeshesAndLevelFades</c> S 0068d160): lowered by
@@ -34,8 +36,18 @@ public sealed class DepositGrowth
         public bool Dirty = true;
     }
 
+    // a followed deposit's growth and removal counter as the records last gave them, and what a tick adds to each
+    // (DepositGrowthChanged; a deposit shown starts at its event's growth, the counter 0 and nothing added)
+    struct Course
+    {
+        public float Growth, GrowthPerTick;
+        public int DepletedTicks, DepletedPerTick;
+    }
+
     readonly MapObjectVisuals visuals;
     readonly Dictionary<EntityId, Transform3D?> followed = new();
+    readonly Dictionary<EntityId, Course> courses = new();
+    readonly List<EntityId> stepping = new();
     readonly Dictionary<EntityId, Fall> falls = new();
     // the sink of the followed deposits that fall (their last depletion)
     readonly Dictionary<EntityId, float> sinks = new();
@@ -81,23 +93,65 @@ public sealed class DepositGrowth
             case DepositShown s:
                 // shown again (sown anew): a new object with a new placement
                 followed.Remove(s.Id);
+                courses.Remove(s.Id);
                 falls.Remove(s.Id);
                 sinks.Remove(s.Id);
-                if (s.Growth < 1.0f) followed[s.Id] = null;
+                if (s.Growth < 1.0f) Follow(s.Id, new Course { Growth = s.Growth });
                 break;
             case DepositDepleted d:
-                followed.TryAdd(d.Id, null);
+                // its course follows in the record (DepositGrowthChanged); a grown deposit's growth is not below 1
+                if (!followed.ContainsKey(d.Id)) Follow(d.Id, new Course { Growth = 1.0f, DepletedTicks = d.DepletedTicks });
+                break;
+            case DepositGrowthChanged g:
+                Follow(g.Deposit, new Course
+                {
+                    Growth = g.Growth, GrowthPerTick = g.GrowthPerTick, DepletedTicks = g.DepletedTicks, DepletedPerTick = g.DepletedPerTick,
+                });
                 break;
             case EntityTurned t when followed.ContainsKey(t.Id):
                 turned.Add(t.Id);
                 break;
             case EntityRemoved r when r.Kind == EntityKind.Deposit:
                 followed.Remove(r.Id);
+                courses.Remove(r.Id);
                 falls.Remove(r.Id);
                 sinks.Remove(r.Id);
                 break;
         }
     }
+
+    void Follow(EntityId id, Course course)
+    {
+        followed.TryAdd(id, null);
+        courses[id] = course;
+    }
+
+    /// <summary>
+    /// A tick passed (a tick's record, before its events): every followed deposit's growth and removal counter take what its
+    /// last <see cref="DepositGrowthChanged"/> says a tick adds (float32, <c>step + growth</c>, as the simulation's own
+    /// course), so they equal the world's at the end of the record's tick once its events are applied.
+    /// </summary>
+    public void Step()
+    {
+        if (courses.Count == 0) return;
+        stepping.Clear();
+        foreach (var (id, c) in courses)
+            if (c.GrowthPerTick != 0f || c.DepletedPerTick != 0) stepping.Add(id);
+        foreach (var id in stepping)
+        {
+            var c = courses[id];
+            if (c.GrowthPerTick != 0f) c.Growth = c.GrowthPerTick + c.Growth;
+            c.DepletedTicks += c.DepletedPerTick;
+            courses[id] = c;
+        }
+    }
+
+    /// <summary>
+    /// A followed deposit's growth and removal counter as the records give them now; null for one not followed (grown and
+    /// not disappearing, or unknown).
+    /// </summary>
+    public (float Growth, int DepletedTicks)? CourseOf(EntityId id) =>
+        courses.TryGetValue(id, out var c) ? (c.Growth, c.DepletedTicks) : null;
 
     /// <summary>
     /// A deposit's object as a worker's render logic reads it (<c>MapObjLayer::GetInstanceByUniqueAndType</c>, the instance
@@ -145,16 +199,16 @@ public sealed class DepositGrowth
     }
 
     /// <summary>
-    /// Sets the followed and the falling deposits' objects from the world's state after a frame's ticks.
+    /// Sets the followed and the falling deposits' objects from what the records said last, after a frame's records.
     /// </summary>
-    public void Update(IWorldView world, ObjectLayer layer, MapData map)
+    public void Update(ObjectLayer layer, MapData map)
     {
         if (followed.Count == 0 && falls.Count == 0) return;
         done.Clear();
         foreach (var (id, placed) in followed.ToArray())
         {
             var oid = new ObjectId(id.Value);
-            if (layer.Get(oid) is not { } record || !world.TryGet<IGrowthView>(id, out var growth))
+            if (layer.Get(oid) is not { } record || !courses.TryGetValue(id, out var growth))
             {
                 done.Add(id);
                 continue;
@@ -187,7 +241,11 @@ public sealed class DepositGrowth
             if (growth.Growth >= 1.0f && growth.DepletedTicks == 0) done.Add(id);
         }
         turned.Clear();
-        foreach (var id in done) followed.Remove(id);
+        foreach (var id in done)
+        {
+            followed.Remove(id);
+            courses.Remove(id);
+        }
         foreach (var (id, fall) in falls)
         {
             if (!fall.Dirty) continue;

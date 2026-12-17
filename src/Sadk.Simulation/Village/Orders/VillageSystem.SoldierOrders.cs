@@ -277,8 +277,15 @@ public sealed partial class VillageSystem
     /// <c>Soldiers::CountPresentSoldiers</c> above 0 (<c>Building::IsOccupied</c> S 0055c400): a garrison soldier stands in the
     /// building.
     /// </summary>
-    bool HasPresentSoldier(Building b) =>
-        MilitarySys is { } military && b.Military.Garrison.Any(id => military.SoldierById(id) is { } s && military.Garrisons.IsPresentInBuilding(s, true));
+    bool HasPresentSoldier(Building b)
+    {
+        if (MilitarySys is not { } military) return false;
+        // by index: the buildings' render inputs ask after every tick (no closure, no enumerator)
+        var garrison = b.Military.Garrison;
+        for (int i = 0; i < garrison.Count; i++)
+            if (military.SoldierById(garrison[i]) is { } s && military.Garrisons.IsPresentInBuilding(s, true)) return true;
+        return false;
+    }
 
     /// <summary>
     /// <c>Player_CountStockedSoldiersOfClass</c> S 005324d0: the player's stock of the kind's soldier goods over all levels.

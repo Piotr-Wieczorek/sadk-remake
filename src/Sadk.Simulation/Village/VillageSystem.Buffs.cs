@@ -18,13 +18,18 @@ public sealed partial class VillageSystem : IBuildingBuffsView
     /// limit whose territory updater is active (building <c>+0xc4</c>, <c>TerritoryUpdater</c>, its <c>bActive</c> <c>+0x08</c>,
     /// the member <c>Building::StoreSavegame</c> S 0055c470 stores after the field connection).
     /// </summary>
-    public BuildingBuffState BuffsOf(EntityId building)
+    public BuildingBuffState BuffsOf(EntityId building) => ById(building) is { } b ? BuffsOf(b) : default;
+
+    /// <summary>
+    /// <see cref="BuffsOf(EntityId)"/> of a building at hand.
+    /// </summary>
+    public BuildingBuffState BuffsOf(Building b) =>
+        World.View<ISacrificesView>() is { } sacrifices ? BuffsOf(b, sacrifices, World.Rules.TryGet<IProductAmountRule>(out var rule) ? rule : null) : default;
+
+    // BuffsOf with the two lookups made by the caller, which asks for every building in a row (AnnounceRenderInputs)
+    BuildingBuffState BuffsOf(Building b, ISacrificesView sacrifices, IProductAmountRule? productAmount)
     {
-        if (ById(building) is not { } b || World.View<ISacrificesView>() is not { } sacrifices) return default;
         var def = b.Definition;
-        int owner = b.Owner;
-        bool military = Military.Catapults.IsActiveMilitaryBuilding(b);
-        var productAmount = World.Rules.TryGet<IProductAmountRule>(out var rule) ? rule : null;
-        return BuildingBuffRules.All(def, WorkOf(def), new BuffInputs(sacrifices, owner, military, productAmount));
+        return BuildingBuffRules.All(def, WorkOf(def), new BuffInputs(sacrifices, b.Owner, Military.Catapults.IsActiveMilitaryBuilding(b), productAmount));
     }
 }

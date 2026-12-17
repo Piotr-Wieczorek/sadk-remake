@@ -1966,15 +1966,17 @@ for 3D) from `Enter`/`Open`; the game shows it and frees it when the mode or ove
 Which buildings carry a military flag and what it shows is the original's rule (a building with soldiers and a territory,
 or the headquarters: `BuildingRules.HasMilitaryFlag`, S 0055fd00) unless a mod's provider says otherwise:
 `BuildingFlags.Register(IMilitaryFlagProvider)` in your client part's `OnLoad`, asked before the original and the last
-loaded first. `HasFlag(type)` claims a building type, `FlagOf(world, building)` gives its `MilitaryFlagState` each frame
-(null leaves it to the next provider). The mod `src/Mods/Archery` gives its archery tower, which holds no
-soldiers, the bow flag:
+loaded first. `HasFlag(type)` claims a building type, `FlagOf(type, inputs)` gives its `MilitaryFlagState` from the
+building's `BuildingRenderInputs`, asked whenever the tick records change them (`BuildingRenderInputsChanged`), never per
+frame; null leaves it to the next provider. The mod `src/Mods/Archery` gives its archery tower, which holds no
+soldiers, the bow flag once it is built:
 
 ```csharp
 public sealed class ArcheryFlag : IMilitaryFlagProvider
 {
     public bool HasFlag(BuildingDef type) => type.Entry?.Key.StartsWith("archery.tower", StringComparison.Ordinal) == true;
-    public MilitaryFlagState? FlagOf(IWorldView world, EntityId building) => new(Active: true, Soldiers: 0, Bow: true, Military: false, Zone: 0);
+    public MilitaryFlagState? FlagOf(BuildingDef type, BuildingRenderInputs inputs) =>
+        new(Active: !inputs.UnderConstruction, Soldiers: 0, Bow: true, Military: false, Zone: 0);
 }
 ```
 
@@ -2130,6 +2132,34 @@ walk that follows no street; `SettlerRenderInputsChanged` comes after the tick f
 a builder's site, a worker's work target, deposit, behaviour trait and animation speed, a carrier's street, the speed
 effect), and in a loaded settler's announcement. These come with the record, not to the simulation's `On<T>`: they state
 what the tick left.
+
+The rest of the world is drawn the same way, and each of these comes after the tick, in the build's record of a new or
+loaded game, and after a command between two ticks, only where the value changed:
+
+- `PackageHolderChanged(package, holder)`: where a good is (lying, with its carrier, aboard its ship).
+- `SiteStockChanged(building, goods)`: the goods a building site holds, for its pile.
+- `BuildingRenderInputsChanged(building, inputs)`: a building's `BuildingRenderInputs` (the cell of its entrance flag,
+  occupied, the territory active, the flag's soldiers, the wanted soldier kind, the zone, a catapult's running shot, under
+  construction, its buff tests).
+- `ShipRenderInputsChanged(ship, inputs)`: a ship's state and, on the slipway, its two remaining-work values.
+- `ShipRouteServedChanged(route, served)`: whether a sea route has a living ship (its buoys' fire).
+- `DepositGrowthChanged(deposit, growth, growthPerTick, depletedTicks, depletedPerTick)`: a deposit's growth and removal
+  counter as a course. Step your copy once per tick record (`growth = growthPerTick + growth` as a `float`,
+  `depletedTicks += depletedPerTick`) before you apply the record's events; an event comes only where the deposit leaves
+  the course, so a field that grows for a thousand ticks sends two. `DepositShown` starts a course that stands.
+- An animal's `MotionSample` is in a record once after it appears, while it walks and once when it stops; a ship's and a
+  settler's as before.
+- `HarbourLinked` names the flag of a harbour, also in a loaded game's build record; `SacrificeState.RemainingTicks` and
+  `SacrificeEffectApplied.Definition` say what a running sacrifice's picture needs.
+
+A system of your mod announces what its own drawing needs the same way: implement `IRenderInputSource`, compare with what
+you announced last (keep that outside your saved and hashed state, and forget it in the entity's `Added`, so a loaded
+or re-announced entity is announced anew) and `World.Emit` an event per difference; `AnnounceRenderInputs` runs after
+every tick's systems, so it may only read. A world that is ticked without it ends in the same state.
+
+What the interface shows all the time is asked as a standing question instead of read per frame: `PlayerGoodBalance`
+(a player's stock of a good and its trend, the goods bar's figures) is answered with each publication
+(`WatchedAnswer<TQuery, TResult>`, `ISimHost.Watch`).
 
 ### The UI's look
 
@@ -2466,11 +2496,11 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ResourceSystem.DepositById`, `ResourceSystem.DetachAnimal` (since 0.3), `ResourceSystem.DetachDeposit` (since 0.3),
   `ResourceSystem.EraseAnimal`, `ResourceSystem.FindHuntableAnimalAt`, `ResourceSystem.FindNearestFreeDeposit`,
   `ResourceSystem.FindNearestHuntableAnimal`, `ResourceSystem.HarvestDepositAt`, `ResourceSystem.IsDiggable`,
-  `ResourceSystem.Kill`, `ResourceSystem.KillDepositAt`, `ResourceSystem.ReattachAnimal` (since 0.3),
-  `ResourceSystem.ReattachDeposit` (since 0.3), `ResourceSystem.RemoveDepositAt`, `ResourceSystem.SpawnAnimal`,
-  `ResourceSystem.SpawnAnimalWalking`, `SpawnPointSystem.AddSpawn` (since 0.3),
-  `SpawnPointSystem.DetachSpawn` (since 0.3), `SpawnPointSystem.FindSpawnAt` (since 0.3),
-  `SpawnPointSystem.ReattachSpawn` (since 0.3)
+  `ResourceSystem.Kill`, `ResourceSystem.KillDepositAt`, `ResourceSystem.PerTickOf` (since 0.3),
+  `ResourceSystem.ReattachAnimal` (since 0.3), `ResourceSystem.ReattachDeposit` (since 0.3),
+  `ResourceSystem.RemoveDepositAt`, `ResourceSystem.SpawnAnimal`, `ResourceSystem.SpawnAnimalWalking`,
+  `SpawnPointSystem.AddSpawn` (since 0.3), `SpawnPointSystem.DetachSpawn` (since 0.3),
+  `SpawnPointSystem.FindSpawnAt` (since 0.3), `SpawnPointSystem.ReattachSpawn` (since 0.3)
 - `Core.Game.Map`: `EntityTurned` (since 0.3), `FixedTribes` (since 0.3), `Footprint.Cells`,
   `GameQuery.AllOwnedBy` (since 0.3), `GameQuery.CanPlaceBuildingAt`, `GameQuery.CanPlaceBuildingTypeAt`,
   `GameQuery.HasNoTerritoryBuildingWithinRadius4`, `GivenDirections` (since 0.3), `MapDirections` (since 0.3),
@@ -2513,14 +2543,14 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLayer`, `WaterStreetLengthQuery`
 - `Core.Game.Net.Kernels`: `StreetOrder`, `StreetTraffic`
 - `Core.Game.ReadModel.Queries`: `AttackAvailability`, `AttackerCounts`, `AttackerCountsAnswer`,
-  `FlagRemoveBlockReason`, `NearestBuilding`, `PlacementRulesRefuse`, `PlannerState`, `PointsPlanner`,
-  `SacrificeActionCodes`, `SacrificeActions`, `SacrificeOrderCheck`, `SeaRouteActionCodes`, `SeaRouteActions`,
-  `StreetCursor`, `StreetCursorAnswer`, `StreetPlan`, `StreetPlanAnswer`, `StreetPlanStep`, `StreetPlanning`,
-  `ToggleSoldierKindBlockReason`, `UpgradeBlockReason`
+  `FlagRemoveBlockReason`, `NearestBuilding`, `PlacementRulesRefuse`, `PlannerState`, `PlayerGoodBalance` (since 0.3),
+  `PointsPlanner`, `SacrificeActionCodes`, `SacrificeActions`, `SacrificeOrderCheck`, `SeaRouteActionCodes`,
+  `SeaRouteActions`, `StreetCursor`, `StreetCursorAnswer`, `StreetPlan`, `StreetPlanAnswer`, `StreetPlanStep`,
+  `StreetPlanning`, `ToggleSoldierKindBlockReason`, `UpgradeBlockReason`
 - `Core.Game.Rendering`: `ExtraValues` (since 0.3), `IMapEnvironment` (since 0.3), `IMapLayer`, `MapGeometry.CellAt`,
   `MapGeometry.CellCenter`, `MapGeometry.Extent`, `MapGeometry.HeightAt`, `MapGeometry.WaterY`, `MapLayers.Register`,
-  `MapServices.Register`, `MatchContext.Geometry`, `MatchContext.Intents`, `MatchContext.Local`,
-  `MatchContext.Renderer`, `MatchContext.View`, `MatchContext.World`, `MatchEvents`, `MatchParts`,
+  `MapServices.Register`, `MatchContext.Geometry`, `MatchContext.Grids` (since 0.3), `MatchContext.Intents`,
+  `MatchContext.Local`, `MatchContext.Renderer`, `MatchContext.View`, `MatchContext.World`, `MatchEvents`, `MatchParts`,
   `MatchView.CameraOwner`, `MatchView.CutscenePlaying`, `MatchView.HideHud`, `MatchView.HudChanged`,
   `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.PlayCutscene`,
   `MatchView.StopCutscene`, `MatchView.TakeCamera`, `PlayerPalette` (since 0.3), `WeatherMix` (since 0.3)
@@ -2705,40 +2735,43 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `RefMap<TKey, TValue>`, `Registry`, `RegistryEntry`, `RegistryException`, `RegistryIgnoreAttribute`, `RegistryKind`,
   `ValidationContext`
 - `Sadk.Engine.Simulation`: `ActionTimerStarted`, `AddReason`, `BuildOrderAttribute`, `BuildingAdded`, `BuildingBuff`,
-  `BuildingBuffState`, `BuildingCompleted`, `BuildingRemoved`, `BuildingRequest`, `BuildingStockChanged`,
+  `BuildingBuffState`, `BuildingCompleted`, `BuildingRemoved`, `BuildingRenderInputs` (since 0.3),
+  `BuildingRenderInputsChanged` (since 0.3), `BuildingRequest`, `BuildingStockChanged`,
   `CapabilityAttribute` (since 0.3), `CarriedPackageChanged`, `CatapultChanged`, `CellLayer`, `CellResource`,
   `ChecksumWriter`, `CommandContext`, `CommandHandler<T>`, `CommandHandlerAttribute`, `CommandHandlers`,
   `CommandRecordHandler`, `CommandResolved`, `CommandResult`, `ComponentBar`, `ComponentButton`, `ComponentContext`,
   `ComponentGood`, `ComponentRow`, `ComponentSection`, `ComponentSectionDef`, `ComponentSections`, `ComponentState`,
   `ComponentText`, `ComponentTypeAttribute`, `ComponentTypes`, `ConstructionBits`, `ConstructionChanged`,
-  `DepositDepleted`, `DepositShown`, `EntityAdded`, `EntityId`, `EntityKind`, `EntityRemoved`, `EntityStateChanged`,
-  `FightChanged`, `FightEnded`, `FightOutcome`, `FightPhase`, `FinePos`, `FlagLinkView`, `FlagStackView`,
-  `GameCommandAttribute`, `GameRuleAttribute`, `GarrisonChanged`, `GoodBalance`, `GoodFlagChanged`, `GridBits`,
-  `GridRect`, `GroupMembershipLayer`, `GroupMembershipQuery`, `HarbourLinked`, `HexGrid`, `HitpointsChanged`,
-  `IActionTimerView`, `IArrangementEntryView`, `IArrangementGroupView`, `IAttackQueries`, `IBuildingBuffsView`,
-  `IBuildingPlacementQueries`, `IBuildingView`, `ICommandHandler`, `IComponentStateView<TView>`, `IComponentType`,
-  `IComponentView`, `IEntityView`, `IFightListView`, `IFightView`, `IFlagView`, `IGameCommand`, `IGroupMembershipRule`,
-  `IGrowthView`, `IInspectable`, `IMapInfoView`, `IMapMove` (since 0.3), `IMapScriptView`,
+  `DepositDepleted`, `DepositGrowthChanged` (since 0.3), `DepositShown`, `EntityAdded`, `EntityId`, `EntityKind`,
+  `EntityRemoved`, `EntityStateChanged`, `FightChanged`, `FightEnded`, `FightOutcome`, `FightPhase`, `FinePos`,
+  `FlagLinkView`, `FlagStackView`, `GameCommandAttribute`, `GameRuleAttribute`, `GarrisonChanged`, `GoodBalance`,
+  `GoodFlagChanged`, `GridBits`, `GridRect`, `GroupMembershipLayer`, `GroupMembershipQuery`, `HarbourLinked`, `HexGrid`,
+  `HitpointsChanged`, `IActionTimerView`, `IArrangementEntryView`, `IArrangementGroupView`, `IAttackQueries`,
+  `IBuildingBuffsView`, `IBuildingPlacementQueries`, `IBuildingView`, `ICommandHandler`, `IComponentStateView<TView>`,
+  `IComponentType`, `IComponentView`, `IEntityView`, `IFightListView`, `IFightView`, `IFlagView`, `IGameCommand`,
+  `IGroupMembershipRule`, `IGrowthView`, `IInspectable`, `IMapInfoView`, `IMapMove` (since 0.3), `IMapScriptView`,
   `IMapSectionSource` (since 0.3), `IMapView`, `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`,
   `INamedSlotUseCheck`, `INavyQueries`, `IPackageCargoView`, `IPackageView`, `IPlacementRule`, `IPlayerBuildingsView`,
-  `IPlayerContactsView`, `IPlayerSettingsView`, `IPlayerStockView`, `IProductAmountRule`, `ISacrificesView`,
-  `ISaveSection`, `ISessionView` (since 0.3), `ISettlerView`, `ISettlerWorkView`, `IShipRouteView`, `IShipView`,
-  `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`, `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`,
-  `IStreetView`, `IUpgradeQueries`, `IVictoryView`, `IWorkBehaviourView`, `IWorldView`, `Layer<TContract>` (since 0.3),
-  `MapChanged`, `MapContent` (since 0.3), `MapContentRow` (since 0.3), `MapLayer`, `MapPos`, `MapRef` (since 0.3),
-  `MapSectionType` (since 0.3), `MatchDecided`, `MatchSettingAttribute`, `MatchSettings`, `MatchSetup` (since 0.3),
-  `MatchSlot` (since 0.3), `MessagePosted`, `MissingTribeException` (since 0.3), `MotionSample.PathCount`,
-  `MotionSample.PathIndex`, `MotionSample.PathStart`, `MotionSample.PathTarget`, `NamedAttribute`,
-  `NamedContractAttribute`, `NamedImplementations`, `NetTickLengthChanged`, `PackagePile`, `PlacementRuleAttribute`,
-  `PlacementRules`, `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`,
-  `ProductAmountLayer`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`,
-  `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RuleSlot<T>` (since 0.3), `RunningSacrificeInfo`,
-  `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`,
-  `SavePart` (since 0.3), `SaveReader`, `SaveSectionAttribute` (since 0.3), `SaveWriter`, `SavedAttribute`,
-  `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`, `SettlerLookChanged`, `SettlerPathChanged`,
-  `SettlerProfessionChanged`, `SettlerRenderInputs`, `SettlerRenderInputsChanged`, `SettlerRoute`,
-  `SimBinaryReader` (since 0.3), `SimBinaryWriter` (since 0.3), `SimEvent`, `SimRandom`, `SimSystem`,
-  `SimSystemAttribute`, `SlotKind` (since 0.3), `SlotKinds` (since 0.3), `SoldierFightLinkChanged`,
+  `IPlayerContactsView`, `IPlayerSettingsView`, `IPlayerStockView`, `IProductAmountRule`,
+  `IRenderInputSource` (since 0.3), `ISacrificesView`, `ISaveSection`, `ISessionView` (since 0.3), `ISettlerView`,
+  `ISettlerWorkView`, `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`,
+  `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`,
+  `IWorkBehaviourView`, `IWorldView`, `Layer<TContract>` (since 0.3), `MapChanged`, `MapContent` (since 0.3),
+  `MapContentRow` (since 0.3), `MapLayer`, `MapPos`, `MapRef` (since 0.3), `MapSectionType` (since 0.3), `MatchDecided`,
+  `MatchSettingAttribute`, `MatchSettings`, `MatchSetup` (since 0.3), `MatchSlot` (since 0.3), `MessagePosted`,
+  `MissingTribeException` (since 0.3), `MotionSample.PathCount`, `MotionSample.PathIndex`, `MotionSample.PathStart`,
+  `MotionSample.PathTarget`, `NamedAttribute`, `NamedContractAttribute`, `NamedImplementations`, `NetTickLengthChanged`,
+  `PackageHolderChanged` (since 0.3), `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`,
+  `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `ProductAmountLayer`, `ProductAmountQuery`,
+  `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`,
+  `RuleAttribute`, `RuleSet`, `RuleSlot<T>` (since 0.3), `RunningSacrificeInfo`, `SacrificeEffectApplied`,
+  `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SavePart` (since 0.3), `SaveReader`,
+  `SaveSectionAttribute` (since 0.3), `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`,
+  `ScriptReport`, `ScriptUi`, `SettlerLookChanged`, `SettlerPathChanged`, `SettlerProfessionChanged`,
+  `SettlerRenderInputs`, `SettlerRenderInputsChanged`, `SettlerRoute`, `ShipRenderInputs` (since 0.3),
+  `ShipRenderInputsChanged` (since 0.3), `ShipRouteServedChanged` (since 0.3), `SimBinaryReader` (since 0.3),
+  `SimBinaryWriter` (since 0.3), `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`,
+  `SiteStockChanged` (since 0.3), `SlotKind` (since 0.3), `SlotKinds` (since 0.3), `SoldierFightLinkChanged`,
   `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`, `SpawnTriggered`, `SpeedChanged`,
   `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`, `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`,
   `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`, `TrainingChanged`, `UniqueIds`,

@@ -297,6 +297,19 @@ public sealed partial class Ship : MapEntity, IShipView
     /// </summary>
     internal MotionSample? LastSample { get; set; }
 
+    /// <summary>
+    /// The render inputs announced last (<see cref="NavySystem.AnnounceRenderInputs"/>), null before the first: the
+    /// presentation's bookkeeping, neither saved nor hashed.
+    /// </summary>
+    internal ShipRenderInputs? AnnouncedInputs { get; set; }
+
+    public override EntityAdded Added(AddReason reason)
+    {
+        // the presentation makes the ship again with its added event: its render inputs are announced anew
+        AnnouncedInputs = null;
+        return base.Added(reason);
+    }
+
     internal void SyncCell()
     {
         Cell = Movement.Cell;

@@ -125,6 +125,19 @@ public sealed partial class Package : MapEntity, IFlagPackage, IPackageView, IPa
     EntityId IPackageView.TargetBuilding => TargetBuilding?.Id ?? EntityId.None;
 
     /// <summary>
+    /// The holder announced last (<see cref="TransportSystem.AnnounceRenderInputs"/>), to announce only what changed:
+    /// presentation bookkeeping, neither saved nor hashed, so a loaded package announces its own again.
+    /// </summary>
+    internal PackageHolder AnnouncedHolder { get; set; } = PackageHolder.None;
+
+    public override EntityAdded Added(AddReason reason)
+    {
+        // the presentation makes the package's item again with its added event: its holder is announced anew
+        AnnouncedHolder = PackageHolder.None;
+        return base.Added(reason);
+    }
+
+    /// <summary>
     /// The package's cell for the views: its flag's, else its carrier's.
     /// </summary>
     internal void RefreshCell()

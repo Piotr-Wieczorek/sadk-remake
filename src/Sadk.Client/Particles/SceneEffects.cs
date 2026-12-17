@@ -25,9 +25,12 @@ namespace Core.Game.Rendering.Particles;
 /// <item><description><see cref="ProjectileAdded"/> and <see cref="ProjectileEnded"/>: a projectile's <c>flightPFX</c> along its
 /// arc and, for a catapult stone, its <c>impactPFX</c> and <c>impactSound</c> where it lands (<see cref="ProjectileFlight"/>; in
 /// the shipped data the catapult stone's <c>BoulderFly</c>, <c>BoulderHit</c> and <c>catapult impact</c>).</description></item>
-/// <item><description>The building buffs of <c>Building::Update</c> S 006abcf0 (<see cref="BuildingBuffs"/>), tested after each
-/// record against the owners' modifier tables.</description></item>
+/// <item><description>The building buffs of <c>Building::Update</c> S 006abcf0 (<see cref="BuildingBuffs"/>): each building's
+/// tests as the simulation made them against the owners' modifier tables, from its render inputs
+/// (<see cref="BuildingRenderInputsChanged"/>), applied once per frame with the frame's last record.</description></item>
 /// </list>
+/// Everything comes with the tick records (docs/remake/sim-boundary.md §4.4); the effects read nothing of the world but the
+/// explored state of a cell, which <see cref="Explored"/> answers from the grid mirror.
 /// </summary>
 public sealed class SceneEffects
 {
@@ -50,6 +53,8 @@ public sealed class SceneEffects
     sealed class Site
     {
         public bool Scaffold, Upgrading;
+        // the building's buff tests as the records last gave them (BuildingRenderInputs.Buffs)
+        public BuildingBuffState Tests;
         public readonly IEffectHandle?[] Buffs = new IEffectHandle?[6];
     }
 
@@ -63,7 +68,6 @@ public sealed class SceneEffects
 
     readonly MapRenderer renderer;
     readonly MapGeometry geometry;
-    readonly int viewer;
     readonly double tickSeconds;
     readonly Dictionary<long, IMovieHandle> sacrificeMovies = new();
     readonly Dictionary<long, SacrificeDef> running = new();
@@ -74,19 +78,23 @@ public sealed class SceneEffects
 
     /// <param name="renderer">the renderer showing the map, whose services (renderer.md §2.2) show the effects</param>
     /// <param name="geometry">the shown map's geometry</param>
-    /// <param name="viewer">the viewing player (the harbour reveal tests its exploration)</param>
     /// <param name="tickSeconds">the tick length (the back-dating of a movie, time info +8)</param>
-    public SceneEffects(MapRenderer renderer, MapGeometry geometry, int viewer, double tickSeconds)
+    public SceneEffects(MapRenderer renderer, MapGeometry geometry, double tickSeconds)
     {
         this.renderer = renderer;
         this.geometry = geometry;
-        this.viewer = viewer;
         this.tickSeconds = tickSeconds;
         // made once the map is shown, when the layers have offered their services
         Particles = renderer.Services.Get<IParticles>();
         Buildings = renderer.Services.Get<IBuildingPlaces>();
         Characters = renderer.Services.Get<ICharacterPlaces>();
     }
+
+    /// <summary>
+    /// Whether the viewing player has explored a cell, from the grid mirror the records' patches keep (a revealed harbour's
+    /// effect plays only on an explored cell); unset: nowhere.
+    /// </summary>
+    public Func<MapPos, bool>? Explored { get; set; }
 
     IParticles? Particles { get; }
     IBuildingPlaces? Buildings { get; }
@@ -95,14 +103,14 @@ public sealed class SceneEffects
     /// <summary>
     /// The events of one published record, in order, then the building buffs (with the frame's last record, <see cref="TickRecord.MoreFollow"/>).
     /// </summary>
-    public void Apply(TickRecord record, IWorldView? world)
+    public void Apply(TickRecord record)
     {
-        foreach (var e in record.Events.Span) Apply(e, record.Tick, world);
-        // the buffs read the world as it stands after the frame's ticks: once per frame, with its last record
-        if (record.Tick >= 0 && !record.MoreFollow) UpdateBuffs(world?.View<IBuildingBuffsView>());
+        foreach (var e in record.Events.Span) Apply(e, record.Tick);
+        // the buffs as the frame's ticks left them: once per frame, with its last record
+        if (record.Tick >= 0 && !record.MoreFollow) UpdateBuffs();
     }
 
-    void Apply(SimEvent e, int tick, IWorldView? world)
+    void Apply(SimEvent e, int tick)
     {
         switch (e)
         {
@@ -122,14 +130,17 @@ public sealed class SceneEffects
             case UpgradeCancelled u when sites.TryGetValue(u.Id.Value, out var s):
                 s.Upgrading = false;
                 break;
+            case BuildingRenderInputsChanged i when sites.TryGetValue(i.Building.Value, out var s):
+                s.Tests = i.Inputs.Buffs;
+                break;
             case EntityRemoved r when r.Kind == EntityKind.Building:
                 Remove(r.Id.Value);
                 break;
             case SacrificeState s:
-                OnSacrificeState(s, tick, world?.View<ISacrificesView>());
+                OnSacrificeState(s, tick);
                 break;
             case SacrificeEffectApplied a:
-                OnSacrificeEffect(a, world);
+                OnSacrificeEffect(a);
                 break;
             case StrikeLanded k:
                 OnStrike(k);
@@ -153,7 +164,7 @@ public sealed class SceneEffects
 
     // ── sacrifices (S 00681850, S 00681890, S 006818d0, S 00681900, S 00681930) ─────────────────────────────────────────────
 
-    void OnSacrificeState(SacrificeState s, int tick, ISacrificesView? view)
+    void OnSacrificeState(SacrificeState s, int tick)
     {
         long b = s.Building.Value;
         var def = s.Definition?.Definition as SacrificeDef;
@@ -163,8 +174,8 @@ public sealed class SceneEffects
                 if (def is null) return;
                 running[s.Sacrifice.Value] = def;
                 // StartSacrificeEffect S 006acf10: back-dated by duration − remaining ticks, so a movie re-attached after a load
-                // stays in phase
-                int remaining = view?.RunningOf(s.Owner).FirstOrDefault(r => r.Id == s.Sacrifice)?.RemainingTicks ?? def.Duration;
+                // stays in phase; the event carries the ticks left when it was announced
+                int remaining = s.RemainingTicks >= 0 ? s.RemainingTicks : def.Duration;
                 PlayAtBuilding(b, def.GfxName, remaining, def.Duration);
                 break;
             case SacrificeStateKind.ResearchStarted:
@@ -209,11 +220,10 @@ public sealed class SceneEffects
     // slots +0xb8 (Scene::AddShipEffectInstance S 0067f3b0), +0xbc (OnSacrificeAppliedToSettler S 006819a0), +0xc0
     // (OnSacrificeAppliedToCell S 00681fd0), +0xc4 (OnBuildingRevealedBySacrifice S 00681960): the sacrifice definition's
     // buffGfxName (+0x3c)
-    void OnSacrificeEffect(SacrificeEffectApplied a, IWorldView? world)
+    void OnSacrificeEffect(SacrificeEffectApplied a)
     {
         if (Particles is not { } particles) return;
-        var def = running.GetValueOrDefault(a.Sacrifice.Value)
-                  ?? world?.View<ISacrificesView>()?.RunningOf(a.Owner).FirstOrDefault(r => r.Id == a.Sacrifice)?.Definition.Definition as SacrificeDef;
+        var def = running.GetValueOrDefault(a.Sacrifice.Value) ?? a.Definition?.Definition as SacrificeDef;
         if (def is null) return;
         string name = def.BuffGfxName;
         long id = a.Subject.Value;
@@ -233,7 +243,7 @@ public sealed class SceneEffects
             case SacrificeEffectKind.RevealNavyObject:
                 // a particle effect named like the movie (looked up without regard to case: "explore" is Explore.pfx), at the
                 // cell, only when the viewing player has explored it
-                if (a.Cell.IsNone || world?.Map is not { } map || !map.InMap(a.Cell) || !map.IsExplored(a.Cell, viewer)) return;
+                if (a.Cell.IsNone || Explored?.Invoke(a.Cell) != true) return;
                 particles.OneShot(name, geometry.CellCenter(a.Cell));
                 break;
         }
@@ -328,13 +338,13 @@ public sealed class SceneEffects
 
     // ── building buffs (S 006abcf0) ───────────────────────────────────────────────────────────────────────────────────────
 
-    void UpdateBuffs(IBuildingBuffsView? view)
+    void UpdateBuffs()
     {
-        if (view is null || Particles is not { } particles || Buildings is not { } layer) return;
+        if (Particles is not { } particles || Buildings is not { } layer) return;
         foreach (var (id, s) in sites)
         {
             if (s.Scaffold || s.Upgrading || layer.Node(id) is not { } node) continue;
-            var tests = view.BuffsOf(new EntityId(id));
+            var tests = s.Tests;
             for (int i = 0; i < s.Buffs.Length; i++)
             {
                 var buff = (BuildingBuff)i;
