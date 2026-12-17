@@ -379,7 +379,13 @@ public sealed partial class VillageSystem
     void AttachEntranceFlag(Building b, MapSystem map)
     {
         var cell = HexGrid.Step(b.Cell, 1);
-        if (!map.InMap(cell) || !World.TryGetSystem<StreetNetSystem>(out var net)) return;
+        if (!map.InMap(cell))
+        {
+            // only a building set up without the placement test can get here (a map's or a script's): it never gets a delivery
+            Warn($"building {b.Type?.Key} at {b.Cell}: its flag cell {cell} lies outside the map, it has no flag");
+            return;
+        }
+        if (!World.TryGetSystem<StreetNetSystem>(out var net)) return;
         // in set-up mode without the harbour on the cell, whose flag the map would keep
         var flag = net.FindFlagAt(b.Owner, cell) ?? (placing == Placing.SetUp ? net.PlaceFlag(b.Owner, cell) : net.LogicPlaceFlag(b.Owner, cell));
         b.EntranceFlag = flag.Id;

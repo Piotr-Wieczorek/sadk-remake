@@ -18,10 +18,22 @@ public sealed class SacrificeModifiers
     readonly int[] flags = new int[TypeCount];
     readonly float[] ownBonus = new float[TypeCount], hostileDivisor = new float[TypeCount], effective = new float[TypeCount];
 
-    internal SacrificeModifiers(int player)
+    internal SacrificeModifiers(int player, bool readOnly = false)
     {
         Player = player;
         Reset();
+        ReadOnly = readOnly;
+    }
+
+    /// <summary>
+    /// The neutral table of an index that is not a slot (<see cref="SacrificeSystem.Modifiers"/>): shared by every world, so
+    /// it refuses <see cref="SetValue"/> and <see cref="RaiseValue"/>.
+    /// </summary>
+    public bool ReadOnly { get; }
+
+    void Writing()
+    {
+        if (ReadOnly) throw new InvalidOperationException("the neutral sacrifice modifiers of a player index that is no slot cannot change");
     }
 
     /// <summary>
@@ -94,14 +106,21 @@ public sealed class SacrificeModifiers
     /// <summary>
     /// Sets a named value (<see cref="Value"/>), from an effect's <see cref="ISacrificeEffect.Modify"/>.
     /// </summary>
-    public void SetValue(string name, float value) => (values ??= new(StringComparer.Ordinal))[name] = value;
+    /// <exception cref="InvalidOperationException">the table is the neutral one (<see cref="ReadOnly"/>)</exception>
+    public void SetValue(string name, float value)
+    {
+        Writing();
+        (values ??= new(StringComparer.Ordinal))[name] = value;
+    }
 
     /// <summary>
     /// Raises a named value to <paramref name="value"/> when it is unset or lower: two running sacrifices of the effect give
     /// the stronger one, as the original's own bonuses do (<c>SacrificeModifiers_AssignMax</c> S 00663090).
     /// </summary>
+    /// <exception cref="InvalidOperationException">the table is the neutral one (<see cref="ReadOnly"/>)</exception>
     public void RaiseValue(string name, float value)
     {
+        Writing();
         if (!HasValue(name) || Value(name) < value) SetValue(name, value);
     }
 

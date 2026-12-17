@@ -70,6 +70,7 @@ public sealed class SpeedButtonWidget : IHudWidget
         var speed = hud.Under(MinimapBorderWidget.ElementName, "roundingamebutton");
         var intents = hud.Intents;
         hud.Press(() => intents.Emit(CurrentMatch.SpeedAction));
+        hud.KeyAction(CurrentMatch.SpeedAction);
         x2 = speed.FindChild("x2", true, false) as Control;
         x3 = speed.FindChild("x3", true, false) as Control;
         foreach (var c in new[] { x2, x3 }) if (c is not null) c.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -107,6 +108,7 @@ public sealed class OptionsButtonWidget : IHudWidget
             if (!f.Paused()) intents.Emit("engine.options");
         };
         hud.Press(open);
+        hud.KeyAction(HudFrame.OptionsAction);
     }
 
     public bool Key(InputEvent e)

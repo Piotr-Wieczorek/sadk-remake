@@ -13,5 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="../Sadk.Engine/Sadk.Engine.csproj" />
     <ProjectReference Include="../Sadk.Session/Sadk.Session.csproj" />
+    <!-- the read model's source generator: snapshots and publishers of the [Published] views (sim-boundary.md §4.4) -->
+    <ProjectReference Include="../Sadk.ReadModel.Generator/Sadk.ReadModel.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

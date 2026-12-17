@@ -18,6 +18,7 @@ public sealed partial class StreetNetSystem
     /// </summary>
     internal void LinkFlags(Flag a, Flag b, Street street)
     {
+        TopologyChanged();
         a.AddLink(street, b);
         b.AddLink(street, a);
         SetFlagRefByPosition(street, a);
@@ -32,6 +33,7 @@ public sealed partial class StreetNetSystem
     /// </summary>
     internal void UnlinkFlags(Flag a, Flag b, Street street)
     {
+        TopologyChanged();
         a.RemoveLink(street, b);
         b.RemoveLink(street, a);
         ClearFlagRef(street, a);
@@ -104,7 +106,8 @@ public sealed partial class StreetNetSystem
     internal void RecomputeFlagContinent(Flag flag, int netKind)
     {
         cache.Clear(flag.Owner, netKind);
-        foreach (var f in flagsByPlayer[flag.Owner]) f.SearchMark = -1;
+        SearchStamps.Reset(flag.Owner);                     // every flag of the owner reads −1
+        TopologyChanged();
         collected.Clear();
         Collect(flag, netKind);
         var id = World.Ids.NewId();

@@ -63,8 +63,7 @@ public sealed partial class NeedsArrangement
     /// +0x20: the good the tribe's first working-mode-2 building plants (<c>AiTribe_GetPlantedResourceOfMode2Building</c>
     /// S 0059faf0), −1 for none.
     /// </summary>
-    public int PlantedResourceType => player.Tribe is { } t && AiData.BuildingsOf(t).FirstOrDefault(b => b.Production.WorkingMode == BuildingWorkingMode.Farming) is { } farm
-        ? AiData.PlantedGood(farm) : -1;
+    public int PlantedResourceType => player.Tribe is { } t ? player.System.TribeData(t).PlantedGood : -1;
 
     /// <summary>
     /// S 00594650.
@@ -135,13 +134,19 @@ public sealed partial class NeedsArrangement
             var good = player.Data.Good(n.GoodId);
             AiCell? best = null;
             int bestScore = 100000;
+            bool collected = false;
             foreach (var cell in player.Cells.All)
             {
                 if (!cell.CanAcceptNeed(n)) continue;
                 best ??= cell;
+                if (!collected)
+                {
+                    CollectHolders(good, false, n.GoodId);
+                    collected = true;
+                }
                 int inputs = cell.CountNeedsOfType(n.GoodId) * 50;
-                foreach (int input in AiData.InputsOf(good)) inputs += MinDistanceToCellWithType(input, cell.Centre);
-                int consumer = MinDistanceToConsumer(n.GoodId, cell.Centre);
+                for (int i = 0; i < inputSpans.Count; i++) inputs += MinOverHolders(inputSpans[i], cell.Centre);
+                int consumer = MinDistanceToConsumerOf(cell.Centre);
                 int score = consumer;
                 if (inputs < 100000)
                 {
@@ -205,11 +210,86 @@ public sealed partial class NeedsArrangement
         return false;
     }
 
+    // A cell that holds a good, as MinDistanceToCellWithType and MinDistanceToConsumer see it: its centre, whether a free
+    // production halves the distance, and the factor of a consumer's distance (the cell's needs of the placed good + 1).
+    readonly record struct GoodHolder(MapPos Centre, bool Half, int Factor);
+
+    // the holders of the goods of one placement, a span per good: the inputs in list order, then the consumers
+    readonly List<GoodHolder> holders = new();
+    readonly List<(int Start, int Count)> inputSpans = new(), consumerSpans = new();
+
+    /// <summary>
+    /// The holders a placement's distance terms read, collected once (the cells do not change while a placement is scored):
+    /// per input of <paramref name="good"/> in list order (only the first with <paramref name="firstInputOnly"/>) the cells
+    /// that hold it, and per consumer of <paramref name="placed"/> (<see cref="AiTribeData.ConsumersOf"/>) the cells that hold
+    /// the consumer, with the factor of <see cref="MinDistanceToConsumer"/>.
+    /// </summary>
+    public void CollectHolders(Sadk.Engine.Content.GoodDef? good, bool firstInputOnly, int placed)
+    {
+        holders.Clear();
+        inputSpans.Clear();
+        consumerSpans.Clear();
+        if (good is not null)
+            foreach (var c in good.Costs)
+            {
+                inputSpans.Add(Collect(AiData.IdOf(c.Good), -1));
+                if (firstInputOnly) break;
+            }
+        if (player.Tribe is { } tribe)
+            foreach (int k in player.System.TribeData(tribe).ConsumersOf(placed)) consumerSpans.Add(Collect(k, placed));
+    }
+
+    (int Start, int Count) Collect(int good, int factorGood)
+    {
+        int start = holders.Count;
+        foreach (var c in player.Cells.All)
+        {
+            bool half;
+            if (c.HasFreeProductionOfType(good)) half = true;
+            else if (c.CountObjectsOfType(good) > 0) half = false;
+            else continue;
+            holders.Add(new GoodHolder(c.Centre, half, factorGood == -1 ? 1 : c.CountNeedsOfType(factorGood) + 1));
+        }
+        return (start, holders.Count - start);
+    }
+
+    /// <summary>
+    /// The input spans of the last <see cref="CollectHolders"/>, in input order.
+    /// </summary>
+    public IReadOnlyList<(int Start, int Count)> InputSpans => inputSpans;
+
+    /// <summary>
+    /// <see cref="MinDistanceToCellWithType"/> over one span of <see cref="CollectHolders"/> (each holder's distance, halved
+    /// for a free production, times its factor), starting from <paramref name="min"/>.
+    /// </summary>
+    public int MinOverHolders((int Start, int Count) span, MapPos pos, int min = 100000)
+    {
+        for (int i = span.Start; i < span.Start + span.Count; i++)
+        {
+            var h = holders[i];
+            int d = HexGrid.Distance(h.Centre, pos);
+            if (h.Half) d /= 2;
+            d *= h.Factor;
+            if (d < min) min = d;
+        }
+        return min;
+    }
+
+    /// <summary>
+    /// <see cref="MinDistanceToConsumer"/> of the placed good of the last <see cref="CollectHolders"/> at <paramref name="pos"/>.
+    /// </summary>
+    public int MinDistanceToConsumerOf(MapPos pos)
+    {
+        int best = 100000;
+        for (int i = 0; i < consumerSpans.Count; i++) best = MinOverHolders(consumerSpans[i], pos, best);
+        return best;
+    }
+
     /// <summary>
     /// <c>GetMinDistanceToCellWithType</c> S 00593c20: the smallest hex distance from <c>pos</c> to a cell centre with a free
     /// production of the good (halved) or a production of it (full); 100000 when none.
     /// </summary>
-    internal int MinDistanceToCellWithType(int good, MapPos pos)
+    public int MinDistanceToCellWithType(int good, MapPos pos)
     {
         int min = 100000;
         foreach (var c in player.Cells.All)
@@ -229,7 +309,7 @@ public sealed partial class NeedsArrangement
     /// distance with a production of it, else the best so far; times (needs of the good in the cell + 1); the minimum, 100000
     /// when none.
     /// </summary>
-    internal int MinDistanceToConsumer(int good, MapPos pos)
+    public int MinDistanceToConsumer(int good, MapPos pos)
     {
         int best = 100000;
         if (player.Tribe is not { } tribe) return best;

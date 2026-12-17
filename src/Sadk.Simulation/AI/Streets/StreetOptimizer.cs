@@ -54,10 +54,12 @@ public sealed class StreetOptimizer
         if (street.StreetType is not (StreetType.Water or StreetType.Sea))
         {
             var q = player.Map.Query;
-            foreach (var cell in street.Path.ToList())
-                if (q.CanPlaceFlagAt(cell, owner, false))
+            // over the live path: the loop ends at the flag it places
+            var cells = street.Path;
+            for (int i = 0; i < cells.Count; i++)
+                if (q.CanPlaceFlagAt(cells[i], owner, false))
                 {
-                    net.LogicPlaceFlag(owner, cell);
+                    net.LogicPlaceFlag(owner, cells[i]);
                     break;
                 }
         }
@@ -243,7 +245,7 @@ public sealed class StreetRouteOptimizer
         if (building.Construction.IsUnderConstruction)
         {
             if (Stage != 0) return true;
-            var inputs = player.Tribe is { } tribe ? AiData.ConstructionInputs(tribe) : Array.Empty<int>();
+            var inputs = player.Tribe is { } tribe ? player.System.TribeData(tribe).ConstructionInputs : Array.Empty<int>();
             if (inputs.Count < 1) return true;
             if (Net.FlagById(building.EntranceFlag) is not { } siteFlag) return true;
             for (int i = 0; i < inputs.Count && partner is null; i++)
@@ -383,7 +385,7 @@ public sealed class StreetRouteOptimizer
     /// (<see cref="FindFlagNear"/>, excluding the cut route and the tried flags) is tried: none moves to the next index; found,
     /// it joins the tried flags and, when it is in b's goods net, a plan from it to the route cell
     /// (<see cref="AiStreetPlan.PlanPath"/>, bound to the route flag) whose travel cost
-    /// (<see cref="StreetPathAnalyzer.PathTravelCost"/>) plus the path costs near flag → b's flag and route flag → a's flag is
+    /// (<see cref="AiStreetPlan.PathTravelCost"/>) plus the path costs near flag → b's flag and route flag → a's flag is
     /// below <c>oldCost − 2</c> is built (<see cref="ComputerPlayerSystem.BuildStreetTo"/>): done; otherwise a failure, and
     /// more than 2 move to the next index. An index past the route: done.
     /// </summary>
@@ -411,22 +413,19 @@ public sealed class StreetRouteOptimizer
         path.Add(near.Cell);
         if (near.NetContinent(0) != start.NetContinent(0)) return false;
         var routeFlag = net.FlagAt(cell);
-        var plan = new AiStreetPlan(System);
-        plan.Begin(routeFlag);
+        var plan = new AiStreetPlan(System, routeFlag);
         plan.PlanPath(near.Cell, cell, false);
         if (plan.Valid && routeFlag is not null)
         {
-            int length = plan.Analyzer.PathTravelCost();
+            int length = plan.PathTravelCost();
             int c1 = net.GetFlagPathCost(near, start, 0);
             int c2 = net.GetFlagPathCost(routeFlag, target, 0);
             if (c1 + length + c2 < oldCost - 2)
             {
                 System.BuildStreetTo(near, cell, StreetType.Land);
-                plan.End();
                 return true;
             }
         }
-        plan.End();
         FailCount++;
         if (FailCount > 2) AdvancePathIndex();
         return false;

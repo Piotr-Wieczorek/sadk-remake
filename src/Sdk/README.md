@@ -538,7 +538,11 @@ with a client side keeps that side's state in its client code: nodes, its HUD, `
 Never keep it in a simulation system or a `[Saved]` member: a camera position, a UI choice or anything a player sets for
 themselves differs between machines and would make every match with your mod look desynchronised. The client changes the
 simulation only by commands, which every machine runs at the same tick. The engine helps: a mod's simulation assembly
-may not reference Godot, and simulation code sees startup and match settings, never `User` ones.
+may not reference Godot, and simulation code sees startup and match settings, never `User` ones. A match setting is read
+from the match (`World.MatchSettings`, or a `[MatchSetting]` property), never through `ctx.Settings`: `Get` and `Value`
+throw for one, since the profile's value differs between machines; `ctx.Settings.GetMatchDefault<T>(name)` is the value
+the next match starts with (a setup screen's). Your settings are named `<your mod id>.<name>`; a dotted name in another
+mod's namespace is refused.
 
 **Taking a system's slot.** `[SimSystem("mymod.statistics", Replaces = "core.game.statistics")]` runs your system where the
 named one ran, and that one's `Update` no longer runs. The replaced system stays with its state, its operations, its save
@@ -596,6 +600,92 @@ public override void Build(WorldBuildPhase phase, WorldBuild build)
 
 The hex grid is the engine's (`HexGrid`: directions 0..5 by number, `Step`, `Distance`, `Spiral`, `Ring`, `DirectionTo`,
 `SampleVertex`); new objects take their ids from `World.Ids.NewId()`, inside a tick, a command or the build only.
+
+### Publishing a view (the read model)
+
+The interface reads the world through view interfaces (`IBuildingView`, `IPlayerContactsView`, your own). The simulation
+is moving to its own clock, where the main thread no longer touches the live world: it reads a **frame** the simulation
+thread publishes at a tick boundary, which implements the same interfaces (docs/remake/sim-boundary.md §4.4). A view of
+your simulation part joins the frame by an attribute; the SDK's source generator (`analyzers/Sadk.ReadModel.Generator.dll`,
+run for built and source mods alike) writes its snapshot class and its publisher:
+
+```csharp
+using Sadk.Engine.Simulation.ReadModel;
+
+[Published]                          // a system view: what World.View<IAlchemyView>() returns
+public interface IAlchemyView
+{
+    int Slots { get; }
+    int Brewed { get; }
+    ViewList<RegistryEntry> Recipes { get; }                          // lists: walked without garbage
+    int StockOf([PublishedOver(nameof(Slots))] int slot);              // a table over 0 .. Slots - 1
+}
+
+[Published("alchemy.cauldron")]      // an entity view, published for every entity of that kind
+public interface ICauldronView : IEntityView { float Heat { get; } }
+```
+
+The generator writes `AlchemyViewSnapshot` (it implements `IAlchemyView` and copies every member in place, without garbage
+once it exists) and `AlchemyViewPublisher`, which the game finds in your assembly as it finds your systems. What a snapshot
+may hold: values and structs of plain data, strings, types marked `[SharedWithFrames]` (registry entries and definitions
+are), lists (`ViewList<T>`, `IReadOnlyList<T>`, `IEnumerable<T>`; prefer `ViewList<T>`: a caller's `foreach` takes no
+enumerator object), other `[Published]` interfaces, and methods whose `int` parameters are marked `[PublishedOver]`. Anything
+else is a compile error with its reason (`SADKRM001` to `SADKRM005`): a method with other parameters, a setter, an event, a
+live object. Two ways out: a question that is no state becomes a query (`IWorldQuery<T>`, a record with a pure
+`Answer(IWorldView live)`, asked with `host.Ask` once or `host.Watch` at every frame), or you implement the member yourself in
+the snapshot's partial class and copy what it needs:
+
+```csharp
+public sealed partial class RouteViewSnapshot
+{
+    int origin;
+    public int CostTo(int x, int y) { CheckFrame(); return origin + x + y; }
+    partial void CopyMore(IRouteView live) => origin = live.CostTo(0, 0);
+}
+```
+
+A snapshot is valid for the frame it was read from: keep the id, not the view, across frames (in debug builds and tests a
+snapshot read after its frame moved on throws). Until a view's group is switched over, the game still reads it live.
+
+**Your own grid.** A per-cell layer of your simulation part travels to the interface as patches in the tick records, as the
+map's own grids do (heights, grid states, exploration, construction flags, the object layers): derive from `PublishedGrid` (or
+`MapSpanGrid<T>` for a span of `IMapView`), mark it `[PublishedGrid]` and give it a constructor without parameters. Its changes
+come from a `MapChanged` of its layer, or, when your writers announce nothing, from `TakeChanges`, where you hand over the
+rectangles your own dirty tracking collected (no state of the game: neither saved nor in a checksum):
+
+```csharp
+[PublishedGrid]
+sealed class HeatGrid() : PublishedGrid(new MapLayer("alchemy.heat"), sizeof(int))
+{
+    public override (int Width, int Height) Size(IWorldView live) => live.View<IAlchemyView>() is { } a ? (a.Width, a.Height) : (0, 0);
+    public override void Copy(IWorldView live, GridRect rect, int player, Span<byte> into) => /* rect's values, row by row */;
+    public override void TakeChanges(IWorldView live, List<GridChange> into) => live.View<IAlchemyView>()?.TakeDirty(into);
+}
+```
+
+The interface reads its copy from the grid mirror, kept current record by record: `((ShownWorld)host.World).Grids?.Values<int>(new
+MapLayer("alchemy.heat"))`; `World.Map` in a match is that mirror too, so `ObjectAt`, `IsExplored` and `ConstructionFlagsAt` never
+reach the live map.
+
+**Asking a question.** A rule evaluated against the world (may this be placed, why is this action blocked, where is the
+nearest X) is a query: a record with a pure `Answer(IWorldView live)` that draws no random number, takes no id and fills no
+cache the checksum covers (the fenced test host throws otherwise). The thread that holds the world answers it between two
+ticks. An action button asks through its selection, which keeps the question as a standing query while the selection stays
+(pass a static lambda: it is the question's key, so asking every frame makes nothing):
+
+```csharp
+public sealed record CauldronBlockReason(EntityId Cauldron, int Player) : IWorldQuery<int>
+{
+    public int Answer(IWorldView live) => live.View<IAlchemyQueries>()?.BlockReason(Cauldron, Player) ?? -1;
+}
+
+Availability = s => s.Answer(static s => new CauldronBlockReason(s.Target.Id, s.Local)) switch { 0 => (true, 0), var code => (false, code) },
+```
+
+Elsewhere `Sadk.Session` has the same helpers core.game uses: `StandingAnswers` (the questions a part keeps for what it shows),
+`WatchedAnswer<TQuery, TResult>` (one standing question whose terms change, a cursor's cell) and `AskedAnswer<TQuery, TResult>`
+(a one-shot question asked again when its terms change; until the answer is handed over with a later frame, the last answer
+stands). Their records need value equality: a record whose terms include an array overrides `Equals` to compare it by content.
 
 ### Reacting to the game
 
@@ -2405,6 +2495,11 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `Street`, `StreetNetSystem`, `StreetPlanner.ctor`, `StreetSplitLayer`, `StreetSplitQuery`, `StreetUpgradeLayer`,
   `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLayer`, `WaterStreetLengthQuery`
 - `Core.Game.Net.Kernels`: `StreetOrder`, `StreetTraffic`
+- `Core.Game.ReadModel.Queries`: `AttackAvailability`, `AttackerCounts`, `AttackerCountsAnswer`,
+  `FlagRemoveBlockReason`, `NearestBuilding`, `PlacementRulesRefuse`, `PlannerState`, `PointsPlanner`,
+  `SacrificeActionCodes`, `SacrificeActions`, `SacrificeOrderCheck`, `SeaRouteActionCodes`, `SeaRouteActions`,
+  `StreetCursor`, `StreetCursorAnswer`, `StreetPlan`, `StreetPlanAnswer`, `StreetPlanStep`, `StreetPlanning`,
+  `ToggleSoldierKindBlockReason`, `UpgradeBlockReason`
 - `Core.Game.Rendering`: `ExtraValues` (since 0.3), `IMapEnvironment` (since 0.3), `IMapLayer`, `MapGeometry.CellAt`,
   `MapGeometry.CellCenter`, `MapGeometry.Extent`, `MapGeometry.HeightAt`, `MapGeometry.WaterY`, `MapLayers.Register`,
   `MapServices.Register`, `MatchContext.Geometry`, `MatchContext.Intents`, `MatchContext.Local`,
@@ -2420,9 +2515,9 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `CutsceneFiles`, `CutscenePath`
 - `Core.Game.Rendering.FogOfWar`: `FogOfWarLayer.Suspend`, `IFogOfWar`
 - `Core.Game.Rendering.Hud`: `BookDialog`, `HudWidgetContext.Built`, `HudWidgetContext.Disable`,
-  `HudWidgetContext.Element`, `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.Match`,
-  `HudWidgetContext.Name`, `HudWidgetContext.Press`, `HudWidgetContext.Top`, `HudWidgetContext.Ui`,
-  `HudWidgetContext.Under`, `HudWidgets.Register`, `IHudWidget`, `TutorialPages`, `TutorialPanel`
+  `HudWidgetContext.Element`, `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.KeyAction`,
+  `HudWidgetContext.Match`, `HudWidgetContext.Name`, `HudWidgetContext.Press`, `HudWidgetContext.Top`,
+  `HudWidgetContext.Ui`, `HudWidgetContext.Under`, `HudWidgets.Register`, `IHudWidget`, `TutorialPages`, `TutorialPanel`
 - `Core.Game.Rendering.Objects`: `IObjectPlaces`, `MapObjectRecord`, `ObjectLayer.Hide` (since 0.3),
   `ObjectLayer.NearFade`, `ObjectLayer.Records`, `ObjectVisual.Bounds`
 - `Core.Game.Rendering.Particles`: `IEffectHandle`, `IMovieHandle`, `IParticles`
@@ -2431,11 +2526,13 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `InfoBoxMilitary.OrderEntry`, `InfoBoxMilitary.SoldierEntry`, `InfoBoxPart`, `InfoBoxView.AddMember`,
   `InfoBoxView.BuildMembers`, `InfoBoxView.Keep`, `InfoBoxView.Look`, `InfoBoxView.Member`, `InfoBoxView.Picture`,
   `InfoBoxView.SetEntries`, `InfoBoxView.SetHeadline`, `InfoBoxView.SetWorker`, `InfoBoxes.Extend`,
-  `InfoBoxes.Register`, `InfoBoxes.RegisterChoice`, `MenuSelection.Actions`, `MenuSelection.Box`, `MenuSelection.Cell`,
-  `MenuSelection.GameTarget`, `MenuSelection.Kind`, `MenuSelection.Local`, `MenuSelection.Mode`, `MenuSelection.Send`,
-  `MenuSelection.Target`, `MenuSelection.World`, `MilitaryBoxContent`, `MilitaryBoxPart.Content`, `SelectionAction`,
-  `SelectionActions.Add`, `SelectionActions.AddToBox`, `SelectionActions.Register`, `SelectionKind`, `SelectionTarget`,
-  `ShipBoxContent`, `ShipBoxPart.Content`, `ShipBoxPart.ShowShip`, `ShipBoxPart.ShownShip`
+  `InfoBoxes.Register`, `InfoBoxes.RegisterChoice`, `MenuSelection.Actions`, `MenuSelection.Answer`,
+  `MenuSelection.Box`, `MenuSelection.Cell`, `MenuSelection.GameTarget`, `MenuSelection.Kind`,
+  `MenuSelection.LastStreetClick`, `MenuSelection.Local`, `MenuSelection.Mode`, `MenuSelection.Send`,
+  `MenuSelection.StreetClickPending`, `MenuSelection.Target`, `MenuSelection.World`, `MilitaryBoxContent`,
+  `MilitaryBoxPart.Content`, `SelectionAction`, `SelectionActions.Add`, `SelectionActions.AddToBox`,
+  `SelectionActions.Register`, `SelectionKind`, `SelectionTarget`, `ShipBoxContent`, `ShipBoxPart.Content`,
+  `ShipBoxPart.ShowShip`, `ShipBoxPart.ShownShip`
 - `Core.Game.Rendering.Streets`: `IStreetBuoys`
 - `Core.Game.Rendering.Terrain`: `IGroundOcclusion`, `OccluderKey`, `TerrainPatternMaterial` (since 0.3)
 - `Core.Game.Sacrifices`: `ArcherAttackSpeedEffect`, `ArcherHitChanceEffect`, `BuildingArmorEffect`,
@@ -2495,18 +2592,18 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `HeightScope` (since 0.3), `HeightStatistics` (since 0.3), `HistoryEntry` (since 0.3), `IEditorEntry` (since 0.3),
   `IEditorMode` (since 0.3), `IEditorOverlay` (since 0.3), `IEditorReach` (since 0.3), `IHistoryStep` (since 0.3),
   `MapCheck` (since 0.3), `MapCheckInput` (since 0.3), `MapChecks` (since 0.3), `MapDataLayers` (since 0.3),
-  `MapEditorParts` (since 0.3), `MapFormat` (since 0.3), `MapFormats` (since 0.3), `MapModUse` (since 0.3),
-  `MapMods` (since 0.3), `MapPackages` (since 0.3), `MapProblem` (since 0.3), `MapSectionPart` (since 0.3),
-  `MapSectionParts` (since 0.3), `MapStatistics` (since 0.3), `MinimapMarks` (since 0.3), `ModChecks` (since 0.3),
-  `ModRow` (since 0.3), `ModUses` (since 0.3), `ModsDialog` (since 0.3), `ModsPlan` (since 0.3), `NewMaps` (since 0.3),
-  `OptionRows` (since 0.3), `OriginalChecks` (since 0.3), `OriginalFiles` (since 0.3), `OriginalRules` (since 0.3),
-  `OverlayLabels` (since 0.3), `OverlayLook` (since 0.3), `OverlayMesh` (since 0.3), `PlacedChecks` (since 0.3),
-  `Preview` (since 0.3), `ProblemLevel` (since 0.3), `RemakeOnly` (since 0.3), `RemakeOnlyUse` (since 0.3),
-  `SacrificePresets` (since 0.3), `ScriptChecks` (since 0.3), `ScriptFiles` (since 0.3), `ScriptsDialog` (since 0.3),
-  `SectionChecks` (since 0.3), `SectionUse` (since 0.3), `SidecarPart` (since 0.3), `SnapshotOverlay` (since 0.3),
-  `StatisticsRow` (since 0.3), `StatusField` (since 0.3), `ToolMemory` (since 0.3), `ToolOptions` (since 0.3),
-  `TribeSetup` (since 0.3), `TribesDialog` (since 0.3), `WaterDialog` (since 0.3), `WholeDisc` (since 0.3),
-  `ZoneSpace` (since 0.3)
+  `MapEditorParts` (since 0.3), `MapFix` (since 0.3), `MapFormat` (since 0.3), `MapFormats` (since 0.3),
+  `MapModUse` (since 0.3), `MapMods` (since 0.3), `MapPackages` (since 0.3), `MapProblem` (since 0.3),
+  `MapSectionPart` (since 0.3), `MapSectionParts` (since 0.3), `MapStatistics` (since 0.3), `MinimapMarks` (since 0.3),
+  `ModChecks` (since 0.3), `ModRow` (since 0.3), `ModUses` (since 0.3), `ModsDialog` (since 0.3),
+  `ModsPlan` (since 0.3), `NewMaps` (since 0.3), `OptionRows` (since 0.3), `OriginalChecks` (since 0.3),
+  `OriginalFiles` (since 0.3), `OriginalRules` (since 0.3), `OverlayLabels` (since 0.3), `OverlayLook` (since 0.3),
+  `OverlayMesh` (since 0.3), `PlacedChecks` (since 0.3), `Preview` (since 0.3), `ProblemLevel` (since 0.3),
+  `RemakeOnly` (since 0.3), `RemakeOnlyUse` (since 0.3), `SacrificePresets` (since 0.3), `ScriptChecks` (since 0.3),
+  `ScriptFiles` (since 0.3), `ScriptsDialog` (since 0.3), `SectionChecks` (since 0.3), `SectionUse` (since 0.3),
+  `SidecarPart` (since 0.3), `SnapshotOverlay` (since 0.3), `StatisticsRow` (since 0.3), `StatusField` (since 0.3),
+  `ToolMemory` (since 0.3), `ToolOptions` (since 0.3), `TribeSetup` (since 0.3), `TribesDialog` (since 0.3),
+  `WaterDialog` (since 0.3), `WholeDisc` (since 0.3), `ZoneSpace` (since 0.3)
 - `Core.MapEditor.Brushes`: `BrushEditor` (since 0.3)
 - `Core.MapEditor.Content`: `ContentChecks` (since 0.3), `ContentDialog` (since 0.3), `ContentFiles` (since 0.3),
   `OwnContent` (since 0.3), `OwnContentEdits` (since 0.3), `OwnEntries` (since 0.3), `OwnSound` (since 0.3),
@@ -2543,13 +2640,13 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `MirrorSymmetry` (since 0.3), `MirrorZones` (since 0.3), `PartTurn` (since 0.3)
 - `Core.MapEditor.Objects`: `AmbientSection` (since 0.3), `AnimalSection` (since 0.3), `Biome` (since 0.3),
   `Brush` (since 0.3), `BrushEntry` (since 0.3), `BrushForm` (since 0.3), `BrushGroups` (since 0.3),
-  `BrushSource` (since 0.3), `BrushStore` (since 0.3), `BrushesTab` (since 0.3), `BuildingSection` (since 0.3),
-  `CellOutline` (since 0.3), `ChestSection` (since 0.3), `DepositSection` (since 0.3), `DoodadSection` (since 0.3),
-  `NamedPointSection` (since 0.3), `ObjectArea` (since 0.3), `ObjectChoice` (since 0.3), `ObjectData` (since 0.3),
-  `ObjectEntry` (since 0.3), `ObjectParts` (since 0.3), `ObjectPictures` (since 0.3), `ObjectPlace` (since 0.3),
-  `ObjectSection` (since 0.3), `ObjectTools` (since 0.3), `ObjectTurner` (since 0.3), `ObjectsTab` (since 0.3),
-  `RegistrySection` (since 0.3), `ResourceSection` (since 0.3), `ScatterPreset` (since 0.3),
-  `ScatterPresets` (since 0.3), `ShipSection` (since 0.3), `SpawnSection` (since 0.3), `TextureSection` (since 0.3)
+  `BrushListing` (since 0.3), `BrushSource` (since 0.3), `BrushStore` (since 0.3), `BrushesTab` (since 0.3),
+  `BuildingSection` (since 0.3), `CellOutline` (since 0.3), `ChestSection` (since 0.3), `DepositSection` (since 0.3),
+  `DoodadSection` (since 0.3), `NamedPointSection` (since 0.3), `ObjectArea` (since 0.3), `ObjectChoice` (since 0.3),
+  `ObjectData` (since 0.3), `ObjectEntry` (since 0.3), `ObjectParts` (since 0.3), `ObjectPictures` (since 0.3),
+  `ObjectPlace` (since 0.3), `ObjectSection` (since 0.3), `ObjectTools` (since 0.3), `ObjectTurner` (since 0.3),
+  `ObjectsTab` (since 0.3), `RegistrySection` (since 0.3), `ResourceSection` (since 0.3), `ShipSection` (since 0.3),
+  `SpawnSection` (since 0.3), `TextureSection` (since 0.3)
 - `Core.MapEditor.Resize`: `MapResize` (since 0.3), `ObjectRule` (since 0.3), `ResizeNote` (since 0.3),
   `ResizeOutcome` (since 0.3), `ResizePlace` (since 0.3), `ResizePlan` (since 0.3), `ResizeStep` (since 0.3),
   `ResourceRule` (since 0.3)
@@ -2566,12 +2663,12 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `AiLevels` (since 0.3), `AiMilitaryMode`, `AiProfileDef`, `AiSacrificeSection`, `AiSpecialSection`, `AiTaskNames`,
   `AnimalDef`, `BaseKinds`, `BuildingAiSection`, `BuildingDef`, `BuildingWorkingMode`, `ConstructionSection`,
   `DepositDef`, `DoodadDef`, `DoodadType`, `FavoriteSacrifice`, `GameConfigDef`, `GoodAiSection`, `GoodAmount`,
-  `GoodAmountList`, `GoodDef`, `GoodType`, `HarbourDef`, `MilitaryConfigDef`, `MilitarySection`, `PatternDef`,
-  `PlacementSection`, `Position`, `ProductionSection`, `ProjectileType`, `RemainsDef`, `Rgba`, `SacrificeCategory`,
-  `SacrificeDef`, `SacrificeEffect`, `SacrificeEffectNames`, `SacrificeEffectType`, `SacrificeTarget`,
-  `SettlerClassNames`, `SettlerType`, `ShipConfigDef`, `SignDoodad`, `SignList`, `SignTableDef`, `SlotParameter`,
-  `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`, `SoldierReach`, `SoldierSection`, `SoldierType`, `SoundDef`,
-  `SoundType`, `SpawnPointTypeDef`, `SpawnType`, `TribeDef`, `UseList`, `WorkBehaviourNames`
+  `GoodAmountList`, `GoodDef`, `GoodType`, `HarbourDef`, `IAiTaskOrder` (since 0.3), `MilitaryConfigDef`,
+  `MilitarySection`, `PatternDef`, `PlacementSection`, `Position`, `ProductionSection`, `ProjectileType`, `RemainsDef`,
+  `Rgba`, `SacrificeCategory`, `SacrificeDef`, `SacrificeEffect`, `SacrificeEffectNames`, `SacrificeEffectType`,
+  `SacrificeTarget`, `SettlerClassNames`, `SettlerType`, `ShipConfigDef`, `SignDoodad`, `SignList`, `SignTableDef`,
+  `SlotParameter`, `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`, `SoldierReach`, `SoldierSection`, `SoldierType`,
+  `SoundDef`, `SoundType`, `SpawnPointTypeDef`, `SpawnType`, `TribeDef`, `UseList`, `WorkBehaviourNames`
 - `Sadk.Engine.Data`: `DataStageContext`, `DataSubStage`, `IDataStage`, `ModLog`, `ModdingReference` (since 0.3),
   `XmlDefinitions`
 - `Sadk.Engine.Intents`: `EventAttribute`, `HandlerAttribute`, `IMapMode` (since 0.3), `Intent`, `IntentEmitter`,
@@ -2580,11 +2677,12 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Sadk.Engine.Lua`: `BindingClass`, `ILuaTable`, `LuaArgs`, `LuaBindingException`, `LuaContext`,
   `LuaFunctionAttribute`, `LuaLibrary`, `LuaLibraryAttribute`, `LuaResult`
 - `Sadk.Engine.Mods`: `IClientMod`, `IMod`, `ISettingsStage`, `MapAdmission` (since 0.3), `MapGate` (since 0.3),
-  `MapOutlook` (since 0.3), `ModContext`, `ModPack` (since 0.3), `ModSettings.Bool`, `ModSettings.Changed`,
-  `ModSettings.Choice`, `ModSettings.Double`, `ModSettings.Enum`, `ModSettings.Float`, `ModSettings.Get`,
-  `ModSettings.Has`, `ModSettings.Int`, `ModSettings.Section`, `ModSettings.Set`, `ModSettings.String`,
-  `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`, `NamedRegistry<T>`, `SetHandover` (since 0.3),
-  `SettingScope`
+  `MapOutlook` (since 0.3), `ModContentKind` (since 0.3), `ModContentKinds` (since 0.3), `ModContext`,
+  `ModPack` (since 0.3), `ModSettings.Bool`, `ModSettings.Changed`, `ModSettings.Choice`, `ModSettings.Double`,
+  `ModSettings.Enum`, `ModSettings.Float`, `ModSettings.Get`, `ModSettings.GetMatchDefault` (since 0.3),
+  `ModSettings.Has`, `ModSettings.Int`, `ModSettings.MatchDefault` (since 0.3), `ModSettings.Section`,
+  `ModSettings.Set`, `ModSettings.String`, `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`,
+  `NamedRegistry<T>`, `SetHandover` (since 0.3), `SettingScope`
 - `Sadk.Engine.Registry`: `AttachedSection`, `CanonicalNameAttribute`, `Def`, `DefList<T>`, `DefSection`, `Freezable`,
   `IDefCollection`, `IDefMap`, `OmitWhenEmptyAttribute`, `PresentationAttribute`, `Ref`, `Ref<T>`,
   `RefMap<TKey, TValue>`, `Registry`, `RegistryEntry`, `RegistryException`, `RegistryIgnoreAttribute`, `RegistryKind`,
@@ -2625,6 +2723,11 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `StrikeLanded`, `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`,
   `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`,
   `WorldBuildEnd`, `WorldBuildPhase`
+- `Sadk.Engine.Simulation.ReadModel`: `FramePublication`, `FrameSnapshot`, `GridChange`, `GridMirror`, `GridPatch`,
+  `GridPatcher`, `IWorldFrame`, `IWorldQuery<TResult>`, `MapSpanGrid<T>`, `PublishedAttribute`, `PublishedGrid`,
+  `PublishedGridAttribute`, `PublishedOverAttribute`, `PublisherSet`, `QueryTicket`, `QueryTicket<TResult>`,
+  `SharedWithFramesAttribute`, `ShownWorld`, `StandingQuery`, `StandingQuery<TResult>`, `ViewList<T>`, `ViewPublisher`,
+  `ViewPublisher<TView, TSnapshot>`, `ViewPublisherAttribute`, `WorldFrame`
 - `Sadk.Presentation.Campaign`: `CampaignData`, `CampaignMap`, `CampaignRules`, `CampaignTable`, `CampaignTile`,
   `MapStateKind`, `UserMapState`, `UserMapStates`, `UserProfile`
 - `Sadk.Presentation.Lobby`: `ILobbyMaterials`, `LobbyFadePart`, `LobbyGraphics`, `LobbyLightMapBox`,

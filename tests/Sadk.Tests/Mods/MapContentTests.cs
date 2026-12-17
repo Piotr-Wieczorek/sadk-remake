@@ -83,4 +83,23 @@ public sealed class MapContentTests
         var note = ModUses.ToNote(s.Edit, MatchKit.Catalog(), written, new MapContent([.. Noted.Rows, ground]));
         Assert.Equal(new[] { ("lava", 2), ("vikings", 1) }, note.Rows.Select(r => (r.Key, r.Count)));
     }
+
+    /// <summary>
+    /// What a map holds of a mod that is not loaded is counted over the same kinds the format survey looks at: a harbour of the
+    /// missing mod's type keeps its row (it stays in the map), as the patterns and doodads do.
+    /// </summary>
+    [Fact]
+    public void SaveKeepsTheRowOfAMissingModsHarbour()
+    {
+        if (!MatchKit.Available) return;
+        var s = EditorSession.Open(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map("MP_6P_ship_ahoi"));
+        var harbours = s.Edit.ObjectsIn(Sadk.Engine.Simulation.EntityKind.Harbour, s.Edit.Map.All).Where(h => h.Type is not null).ToList();
+        Assert.NotEmpty(harbours);
+        var type = harbours[0].Type!;
+        int n = harbours.Count(h => h.Type!.Id == type.Id);
+        var row = new MapContentRow(type.Kind.Name, type.Id, "gone_harbour", "gone_harbour", "vikings", 5);
+        var written = EditorWorlds.ExportMap(s.World, s.Opened);
+        var note = ModUses.ToNote(s.Edit, MatchKit.Catalog(), written, new MapContent([row]));
+        Assert.Contains(note.Rows, r => r.Key == "gone_harbour" && r.Count == n);
+    }
 }

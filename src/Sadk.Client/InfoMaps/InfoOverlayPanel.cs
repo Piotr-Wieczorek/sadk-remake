@@ -91,6 +91,11 @@ public sealed partial class InfoOverlayPanel : Control
         public float? Fade;
     }
 
+    // a building's stocked and missing goods, kept for the next building
+    readonly HashSet<RegistryEntry> inStock = new();
+    readonly List<RegistryEntry> wanted = new();
+    readonly List<Texture2D?> missing = new();
+
     public InfoOverlayPanel() { }
 
     /// <param name="ui">builds the overlays from <c>templates.xml</c></param>
@@ -310,7 +315,8 @@ public sealed partial class InfoOverlayPanel : Control
                 else if (!show && e.View.Visible) e.Fade = 0;
             }
             Advance(e, delta);
-            // the content is refreshed while the overlay shows (S 00641030, S 0063de50, S 0063e2d0)
+            // the content is refreshed in every frame while the overlay shows (S 00641030, S 0063de50, S 0063e2d0); the views apply
+            // only what changed, so an overlay whose building did not change costs a few reads and makes no garbage
             if (!e.View.Visible) continue;
             switch (e.View)
             {
@@ -372,15 +378,27 @@ public sealed partial class InfoOverlayPanel : Control
         if (!w.TryGet<IBuildingView>(id, out var b) || b.Type?.Definition is not BuildingDef def) return;
         var input = Input(w, id, b, def);
         var state = InfoMapRules.Building(input);
-        var missing = new List<Texture2D?>();
+        missing.Clear();
         if (state.MissingGoods)
         {
             // UpdateMissingGoodIcons S 0063fd10: the requested goods with no delivery on its way that are not in the stock,
             // once each, in the goods' order, at most ten
-            var stock = b.InputStock.Where(kv => kv.Value > 0).Select(kv => kv.Key).ToHashSet();
-            foreach (var good in b.Requests.Where(r => !r.OnTheWay).Select(r => r.Good).Where(g => !stock.Contains(g)).Distinct()
-                         .OrderBy(g => g.Id).Take(BuildingOverlayView.GoodIconCount))
+            inStock.Clear();
+            foreach (var (good, amount) in b.InputStock)
+                if (amount > 0) inStock.Add(good);
+            wanted.Clear();
+            var requests = b.Requests;
+            for (int i = 0; i < requests.Count; i++)                // by index: a list's enumerator through its interface is garbage
+            {
+                var r = requests[i];
+                if (!r.OnTheWay && !inStock.Contains(r.Good) && !wanted.Contains(r.Good)) wanted.Add(r.Good);
+            }
+            wanted.Sort(static (x, y) => x.Id.CompareTo(y.Id));
+            for (int i = 0; i < wanted.Count && i < BuildingOverlayView.GoodIconCount; i++)
+            {
+                var good = wanted[i];
                 missing.Add(GoodIcon(good.Definition is GoodDef gd ? gd.Name : good.Key) ?? (emptyGoodTexture ??= ui.Picture(emptyGood)));
+            }
         }
         view.Apply(state, missing);
     }
@@ -395,8 +413,9 @@ public sealed partial class InfoOverlayPanel : Control
             // of the building's tribe (MilitaryConfig::GetSoldierId over SoldierLevelRange) counted in Depot+0x28
             if (w.TryGet<IMilitaryBuildingView>(id, out var m))
             {
-                foreach (var s in m.Garrison)
-                    if (w.TryGet<ISoldierView>(s, out var sv)) { if (sv.SoldierKind == 0) swords++; else if (sv.SoldierKind == 1) bows++; }
+                var garrison = m.Garrison;
+                for (int i = 0; i < garrison.Count; i++)
+                    if (w.TryGet<ISoldierView>(garrison[i], out var sv)) { if (sv.SoldierKind == 0) swords++; else if (sv.SoldierKind == 1) bows++; }
                 attacked = m.UnderAttackBy.IsValid;
             }
             var kinds = SoldierGoods(w, b.Tribe);
@@ -422,11 +441,12 @@ public sealed partial class InfoOverlayPanel : Control
     }
 
     readonly Dictionary<RegistryEntry, Dictionary<RegistryEntry, int>> soldierGoods = new();
+    static readonly Dictionary<RegistryEntry, int> NoSoldierGoods = new();
 
     // the soldier goods of a tribe and their kinds (the military config's tables, mi_setSoldierId)
     Dictionary<RegistryEntry, int> SoldierGoods(IWorldView w, RegistryEntry? tribe)
     {
-        if (tribe is null) return new();
+        if (tribe is null) return NoSoldierGoods;
         if (soldierGoods.TryGetValue(tribe, out var map)) return map;
         map = new Dictionary<RegistryEntry, int>();
         if (w.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey) is { } config && tribe.Definition is TribeDef t)
@@ -436,12 +456,13 @@ public sealed partial class InfoOverlayPanel : Control
         return soldierGoods[tribe] = map;
     }
 
+    // by the good's name as asked, so that a name with spaces is not replaced again in every frame
     Texture2D? GoodIcon(string name)
     {
+        if (goodIcons.TryGetValue(name, out var t)) return t;
         var key = name.Replace(' ', '_');
-        if (goodIcons.TryGetValue(key, out var t)) return t;
         t = goodPictures.TryGetValue(key, out var p) ? ui.Picture(p) : null;
-        goodIcons[key] = t;
+        goodIcons[name] = t;
         return t;
     }
 }

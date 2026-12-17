@@ -266,12 +266,13 @@ public sealed partial class EditorView
         c.BeginEdit("!core.mapeditor.file.refresh");
         s.Edit.RefreshForSave();
         c.EndEdit();
-        // a map saved under another name than the one it was read or last saved under is another map
-        if (!s.IsNew && name != s.Name) s.Identity = NewMaps.NewGuid();
+        // a map saved under another name than the one it was read or last saved under is another map; the session takes the new
+        // identity only once the save has written (Finish)
+        var identity = !s.IsNew && name != s.Name ? NewMaps.NewGuid() : s.Identity;
         var editor = MapPackages.EditorXml(c);
         MapPicture.Render(this, c, MapPicture.PreviewSide, MapPicture.PreviewSide, false, image =>
         {
-            try { Finish(c, name, image?.SavePngToBuffer(), editor, after, image); }
+            try { Finish(c, name, identity, image?.SavePngToBuffer(), editor, after, image); }
             finally
             {
                 saving = false;
@@ -282,17 +283,19 @@ public sealed partial class EditorView
         });
     }
 
-    void Finish(EditorContext c, string name, byte[]? preview, XElement? editor, Action? after, Image? picture = null)
+    void Finish(EditorContext c, string name, byte[]? identity, byte[]? preview, XElement? editor, Action? after, Image? picture = null)
     {
         var s = c.Session;
         try
         {
-            var bytes = PackageBytes(c, name, preview, editor);
-            var file = EditorMaps.Write(name, bytes);
+            var bytes = PackageBytes(c, name, preview, editor, identity);
+            // the Original format: the original's files beside the package (map-editor.md §6.4, EditorView.Format.cs), made before
+            // anything is written and written with the package as one operation
+            var original = s.Format == MapFormat.Original ? PrepareOriginal(c, name, bytes, picture) : null;
+            var file = EditorMaps.Write(name, bytes, original);
             AllowOwnCode(s, EditorMaps.LogicalPath(name), bytes);
-            // the Original format: the original's files beside the package (map-editor.md §6.4, EditorView.Format.cs)
-            if (s.Format == MapFormat.Original) WriteOriginal(c, name, bytes, picture);
             EditorMaps.Mount(c.Render.Vfs);
+            s.Identity = identity;
             s.Name = name;
             s.PackagePath = EditorMaps.LogicalPath(name);
             s.IsNew = false;
@@ -316,11 +319,11 @@ public sealed partial class EditorView
     /// The package of the map as it stands, under a name (Save, test play): the world's map part with the session's identity,
     /// what the package it was read from carries beside the map, the editor's file and the preview.
     /// </summary>
-    internal static byte[] PackageBytes(EditorContext c, string name, byte[]? preview, XElement? editor)
+    internal static byte[] PackageBytes(EditorContext c, string name, byte[]? preview, XElement? editor, byte[]? identity = null)
     {
         var s = c.Session;
         var map = EditorWorlds.ExportMap(s.World, s.Opened);
-        if (s.Identity is { } id)
+        if ((identity ?? s.Identity) is { } id)
         {
             map.Info.Guid = id;
             map.Info.GuidValid = true;

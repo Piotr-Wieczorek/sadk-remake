@@ -33,8 +33,16 @@ public sealed class AssetSource
 
 /// <summary>
 /// Loads one format of one kind (docs/remake/assets.md §5.2, "loaders by format"). Loading has two steps:
-/// <c>Decode</c> reads and decodes and may run on any thread; <c>Finish</c> makes what has to be made on the main thread
-/// (GPU resources) and returns the asset. Loaders without a main-thread part return the decoded value unchanged.
+/// <c>Decode</c> reads and decodes; <c>Finish</c> makes the engine's resources from the decoded value (a texture, a mesh)
+/// and returns the asset. Loaders without such a part return the decoded value unchanged.
+/// <para>
+/// Threads: both steps run on the thread that asks <see cref="AssetCache.Load{T}"/>, and the cache is asked from worker
+/// threads by design (preloads, Godot's resource loader for <c>vfs://</c>), so <c>Finish</c> may run on any thread. It may
+/// make resources (Godot's resource and rendering server calls are thread-safe), but must not touch the scene tree or any
+/// other main-thread state; the cache's lock per asset keeps two threads from building the same asset and its shared parts
+/// at once. A loader that needs the main thread for its result leaves that step to its caller there: workers then use
+/// <see cref="AssetCache.Decode"/> and the main thread finishes and <see cref="AssetCache.Put"/>s the asset.
+/// </para>
 /// </summary>
 [ModApi]
 public interface IAssetLoader
@@ -132,9 +140,9 @@ public sealed class AssetCache
     public int Count => cache.Count;
 
     /// <summary>
-    /// The asset a reference names, loaded on this thread (both steps). Throws when the reference resolves to
-    /// nothing or no loader takes the file's format. Threads asking for the same asset at once get the same object: the
-    /// first loads it, the others wait for it.
+    /// The asset a reference names, loaded on this thread (both steps, <see cref="IAssetLoader"/> "Threads"). Throws when the
+    /// reference resolves to nothing or no loader takes the file's format. Threads asking for the same asset at once get the
+    /// same object: the first loads it (<see cref="IAssetLoader.Finish"/> runs once), the others wait for it.
     /// </summary>
     public T Load<T>(string reference, AssetKind kind) where T : class
     {

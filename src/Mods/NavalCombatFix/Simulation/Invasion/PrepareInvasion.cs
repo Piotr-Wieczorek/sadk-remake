@@ -9,8 +9,9 @@ namespace NavalCombatFix.Invasion;
 /// (<see cref="InvasionSystem.BlockFor"/>), an idle ship is assigned to the route the way the game starts an expedition
 /// (<see cref="Expeditions.AssignNearestIdleShip"/>, S 005ba720), and the player's ship on the route
 /// (<see cref="SeaRoutes.PlayerShipOn"/>, <c>GetPlayerEntryOrFirst</c>) enters the invasion's first state,
-/// <see cref="InvasionStates.SailHome"/>. As the game's ship-route commands, it takes the player from the payload and does not
-/// compare it with the sender.
+/// <see cref="InvasionStates.SailHome"/>. As the game's ship-route commands it names the player, which must be the sender
+/// (<c>not-the-sender</c>; the original mod's <c>prepare_invasion</c> takes the player from the payload, so a peer could start an
+/// invasion with another player's ships).
 /// </summary>
 /// <param name="Route">the sea route's id</param>
 /// <param name="Player">the player who prepares the invasion</param>
@@ -34,6 +35,7 @@ public sealed record PrepareInvasion(long Route, int Player) : IGameCommand
     {
         var navy = ctx.World.System<NavySystem>();
         if (navy.RouteById(new EntityId(Route)) is not { } r) return CommandResult.Refused("no-such-route");
+        if (Player != ctx.Sender) return CommandResult.Refused("not-the-sender");
         var block = InvasionSystem.BlockFor(navy, r, Player);
         return block == InvasionBlock.Ready ? CommandResult.Ok : CommandResult.Refused(Code(block));
     }

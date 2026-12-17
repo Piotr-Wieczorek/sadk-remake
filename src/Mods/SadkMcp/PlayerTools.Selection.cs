@@ -75,13 +75,15 @@ public sealed partial class PlayerTools
         return screen.Build ?? throw new ToolException("the game screen has no build controller");
     }
 
-    JsonNode ClickCell(JsonObject a)
+    async Task<ToolResult> ClickCell(JsonObject a)
     {
         var b = Controller();
         var c = Cell(a);
         if (!Explored(c)) throw new ToolException($"({c.X}, {c.Y}) is not explored: you cannot see it");
         b.Click(c);
-        return Selection();
+        // a street click waits for its plan, which the simulation's thread answers with a later frame
+        if (b.Selection.StreetClickPending) await Until(() => !b.Selection.StreetClickPending, maxWait());
+        return ToolResult.Json(Selection());
     }
 
     JsonObject Cancel()
@@ -277,7 +279,19 @@ public sealed partial class PlayerTools
         return parts.Count == 0 ? "none" : string.Join(", ", parts);
     }
 
-    JsonNode BuildStreet(JsonObject a)
+    /// <summary>
+    /// A street click as the player makes it (<see cref="MenuSelection.ClickInStreetMode"/>): its plan is asked of the simulation's
+    /// thread, so the click may wait (<see cref="StreetClick.Pending"/>) until a later frame handles it; the result is then the
+    /// selection's <see cref="MenuSelection.LastStreetClick"/>. Pending still after <c>maxWait</c> seconds.
+    /// </summary>
+    async Task<StreetClick?> ClickStreet(MenuSelection s, MapPos cell)
+    {
+        var r = s.ClickInStreetMode(cell);
+        if (r != StreetClick.Pending) return r;
+        return await Until(() => !s.StreetClickPending, maxWait()) ? s.LastStreetClick : StreetClick.Pending;
+    }
+
+    async Task<ToolResult> BuildStreet(JsonObject a)
     {
         var b = Controller();
         var w = Match();
@@ -300,15 +314,15 @@ public sealed partial class PlayerTools
         foreach (var p in points)
         {
             if (s.Mode != 3 || s.Street is not { Ended: false }) break;
-            var r = s.ClickInStreetMode(p);
+            var r = await ClickStreet(s, p);
             clicks.Add(new JsonObject { ["cell"] = Xy(p), ["result"] = r?.ToString() ?? "no street mode" });
-            if (r == StreetClick.Accepted && s.Street is { PlanCanComplete: true }) break;
+            if (r == StreetClick.Pending || r == StreetClick.Accepted && s.Street is { PlanCanComplete: true }) break;
         }
         if (a.OptBool("end_with_flag") && s.Mode == 3 && s.Street is { Ended: false, PlanCanComplete: false } open && open.Waypoints.Count > 1)
         {
             // the last waypoint clicked again: the street box (0x12) with "create flag" (MenuSelection.ClickInStreetMode)
             var last = open.Waypoints[^1];
-            var r = s.ClickInStreetMode(last);
+            var r = await ClickStreet(s, last);
             clicks.Add(new JsonObject { ["cell"] = Xy(last), ["result"] = r?.ToString() ?? "no street mode" });
             int flagButton = Enumerable.Range(0, 4).FirstOrDefault(i => s.ShownAction(i) == GameActions.FlagCreate, -1);
             if (flagButton >= 0 && s.Availability(GameActions.FlagCreate).Available) s.Press(flagButton);
@@ -325,6 +339,6 @@ public sealed partial class PlayerTools
                 o["note"] = "the street is still being placed: click more cells with click_cell (ending on a flag), or cancel";
         }
         else o["complete"] = s.Mode != 3;
-        return o;
+        return ToolResult.Json(o);
     }
 }

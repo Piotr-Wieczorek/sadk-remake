@@ -71,7 +71,8 @@ public sealed partial class Building
     public EntityId OwnBuilder => ownBuilder;
 
     /// <summary>
-    /// <c>Workers</c> +0x10: the ten worker slots; none in an empty slot. Slots are not compacted (§3.18).
+    /// <c>Workers</c> +0x10: the ten worker slots; none in an empty slot. The workers fill the first <see cref="WorkerCount"/>
+    /// slots in the order they came (<see cref="RemoveWorker"/> closes the hole it leaves).
     /// </summary>
     public IReadOnlyList<EntityId> WorkerSlots => workerSlots;
 
@@ -93,13 +94,22 @@ public sealed partial class Building
     }
 
     /// <summary>
-    /// <c>Workers::RemoveWorker</c> S 0055b470: the slot of the settler cleared where it is, the count down.
+    /// <c>Workers::RemoveWorker</c> S 0055b470: the settler's slot found, the count down; the later workers move down one slot.
+    /// <para>
+    /// [known] Fixes a bug of the original: S 0055b470 clears the slot where it is and leaves a hole, while its readers take
+    /// the first slots for the workers: <c>Workers::HasArrivedWorker</c> S 0055b4d0 scans the first <c>workerCount</c> slots
+    /// (a hole hides the last worker from <c>Building::IsOccupied</c> S 0055c400), the computer player's demolition test
+    /// S 0058dae0 and the good balance read slot 0 (a hole there reads as a worker not at work), and <c>Workers::Load</c>
+    /// S 0055b6f0 closes the holes, so a loaded or resynced game answered differently from the uninterrupted one. Compact
+    /// slots keep the workers' order, so save and checksum, which write the occupied slots in order, are unchanged.
+    /// </para>
     /// </summary>
     internal bool RemoveWorker(EntityId settler)
     {
         int i = Array.IndexOf(workerSlots, settler);
         if (i < 0 || !settler.IsValid) return false;
-        workerSlots[i] = EntityId.None;
+        Array.Copy(workerSlots, i + 1, workerSlots, i, workerSlots.Length - i - 1);
+        workerSlots[^1] = EntityId.None;
         WorkerCount--;
         return true;
     }

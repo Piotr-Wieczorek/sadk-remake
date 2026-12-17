@@ -87,24 +87,55 @@ public sealed partial class StreetNetSystem
     /// An end on a street drops its flag when the street's other flag is the next one of the route (S 007735b0 on the
     /// target-first flag vector: the start flag popped from the back when element <c>n−2</c> is the start street's end flag
     /// <c>+0x58</c>; the target flag erased from the front when the size is above 1 and element 1 is the end street's end flag).
+    /// <para>
+    /// The route is read in the finder's target-first list (<see cref="FlagPathFinder{TFlag, TStreet}.CollectPathShared"/>)
+    /// from both ends, without a copy. A street walk plans a leg to its route target and then the leg's cells, which plans
+    /// again: when that second plan has the same ends and current street and no search ran, no mark was written and the flag
+    /// graph did not change since (<see cref="FlagPathFinder{TFlag, TStreet}.SearchCount"/>,
+    /// <see cref="FlagSearchStamps.Version"/>, the net's topology version, the flag count), the search would find the same
+    /// route and leave the same marks, so the last plan is returned (the ends are resolved again and must be the same).
+    /// </para>
     /// </summary>
-    StreetRoutePlan Plan(int player, MapPos from, MapPos to, long currentStreet)
+    LegPlan PlanLeg(int player, MapPos from, MapPos to, long currentStreet)
     {
         var (fromFlag, fromStreet) = ResolveEnd(player, from);
         var (toFlag, toStreet) = ResolveEnd(player, to);
+        if (memoPlayer == player && memoFrom == from && memoTo == to && memoStreet == currentStreet && memoSearches == finder.SearchCount
+            && memoMarks == SearchStamps.Version && memoTopology == topologyVersion && memoFlags == flags.Count
+            && ReferenceEquals(memo.FromFlag, fromFlag) && ReferenceEquals(memo.FromStreet, fromStreet)
+            && ReferenceEquals(memo.ToFlag, toFlag) && ReferenceEquals(memo.ToStreet, toStreet))
+            return memo;
+        var plan = Plan(fromFlag, fromStreet, toFlag, toStreet, to, currentStreet);
+        memo = new LegPlan(plan, fromFlag, fromStreet, toFlag, toStreet);
+        (memoPlayer, memoFrom, memoTo, memoStreet) = (player, from, to, currentStreet);
+        (memoSearches, memoMarks, memoTopology, memoFlags) = (finder.SearchCount, SearchStamps.Version, topologyVersion, flags.Count);
+        return memo;
+    }
+
+    // a planned leg with the ends it resolved
+    readonly record struct LegPlan(StreetRoutePlan Plan, Flag? FromFlag, Street? FromStreet, Flag? ToFlag, Street? ToStreet);
+
+    LegPlan memo;
+    int memoPlayer = -1, memoFlags;
+    MapPos memoFrom, memoTo;
+    long memoStreet, memoSearches = -1, memoMarks, memoTopology;
+
+    StreetRoutePlan Plan(Flag? fromFlag, Street? fromStreet, Flag? toFlag, Street? toStreet, MapPos to, long currentStreet)
+    {
         if (fromFlag is null || toFlag is null) return StreetRoutePlan.None;
         if (ReferenceEquals(fromFlag, toFlag)) return PlanSameFlag(fromFlag, fromStreet, toStreet, to);
         var preferred = currentStreet >= 0 ? (ulong?)currentStreet : null;
         if (!finder.Search(fromFlag, toFlag, FlagPathFinder<Flag, Street>.WalkingNet, false, preferred)) return StreetRoutePlan.None;
-        var flags = finder.CollectPath();
-        flags.Reverse();
+        // target first: the walk starts at route[first] and ends at route[last]
+        var route = finder.CollectPathShared();
+        int first = route.Count - 1, last = 0;
         // an end on a street between the first two (or the last two) flags of the route: that flag is not walked to
-        if (fromStreet is not null && flags.Count >= 2 && IsStreetBetween(fromStreet, flags[0], flags[1])) flags.RemoveAt(0);
-        if (toStreet is not null && flags.Count >= 2 && IsStreetBetween(toStreet, flags[^2], flags[^1])) flags.RemoveAt(flags.Count - 1);
-        if (flags.Count == 1) return PlanSameFlag(flags[0], fromStreet, toStreet, to);
+        if (fromStreet is not null && first - last >= 1 && IsStreetBetween(fromStreet, route[first], route[first - 1])) first--;
+        if (toStreet is not null && first - last >= 1 && IsStreetBetween(toStreet, route[last + 1], route[last])) last++;
+        if (first == last) return PlanSameFlag(route[first], fromStreet, toStreet, to);
         return fromStreet is not null
-            ? new StreetRoutePlan(true, 1, MapGrid.Of(flags[0].Cell))
-            : new StreetRoutePlan(true, 3, MapGrid.Of(flags[1].Cell));
+            ? new StreetRoutePlan(true, 1, MapGrid.Of(route[first].Cell))
+            : new StreetRoutePlan(true, 3, MapGrid.Of(route[first - 1].Cell));
     }
 
     static bool IsStreetBetween(Street s, Flag a, Flag b) =>
@@ -128,7 +159,15 @@ public sealed partial class StreetNetSystem
     bool ComputeLeg(int player, MapPos from, MapPos waypoint, long currentStreet, List<GridCell> cells)
     {
         cells.Clear();
-        var plan = Plan(player, from, waypoint, currentStreet);
+        return AppendLeg(player, from, waypoint, currentStreet, cells, reversed: false);
+    }
+
+    // the leg's cells appended to `cells`, in walking order or leg end first; false (nothing appended) when no leg is planned.
+    // The plan's resolved ends are its own (the same call, nothing changed since)
+    bool AppendLeg(int player, MapPos from, MapPos waypoint, long currentStreet, List<GridCell> cells, bool reversed)
+    {
+        var leg = PlanLeg(player, from, waypoint, currentStreet);
+        var plan = leg.Plan;
         if (!plan.Planned) return false;
         var next = MapGrid.Of(plan.Next);
         Street? street;
@@ -136,13 +175,14 @@ public sealed partial class StreetNetSystem
         {
             case 0:
             case 1:
-                street = ResolveEnd(player, from).Street;
+                street = leg.FromStreet;
                 break;
             case 2:
-                street = ResolveEnd(player, waypoint).Street;
+                street = leg.ToStreet;
                 break;
             default:
-                var a = FindFlagAt(player, from);
+                // kind 3 has its start on a flag: the flag ResolveEnd found first on the cell
+                var a = leg.FromStreet is null ? leg.FromFlag : FindFlagAt(player, from);
                 var b = FindFlagAt(player, next);
                 if (a is null || b is null) return false;
                 var current = FindStreet(new EntityId(currentStreet));
@@ -150,30 +190,28 @@ public sealed partial class StreetNetSystem
                 break;
         }
         if (street is null) return false;
-        int i = IndexOn(street, from), j = IndexOn(street, next);
+        var path = street.PathList;
+        int i = path.IndexOf(from), j = path.IndexOf(next);
         if (i < 0 || j < 0) return false;
+        if (reversed) (i, j) = (j, i);
         int step = j >= i ? 1 : -1;
         for (int k = i; ; k += step)
         {
-            cells.Add(MapGrid.Of(street.Path[k]));
+            cells.Add(MapGrid.Of(path[k]));
             if (k == j) break;
         }
         return true;
     }
 
-    static int IndexOn(Street s, MapPos cell)
-    {
-        for (int i = 0; i < s.Path.Count; i++)
-            if (s.Path[i] == cell) return i;
-        return -1;
-    }
-
     sealed class PlayerNetwork(StreetNetSystem net, int player) : IStreetNetwork
     {
-        public StreetRoutePlan Plan(GridCell from, GridCell to, long currentStreet) => net.Plan(player, MapGrid.Of(from), MapGrid.Of(to), currentStreet);
+        public StreetRoutePlan Plan(GridCell from, GridCell to, long currentStreet) => net.PlanLeg(player, MapGrid.Of(from), MapGrid.Of(to), currentStreet).Plan;
 
         public bool ComputeLeg(GridCell from, GridCell waypoint, long currentStreet, List<GridCell> cells) =>
             net.ComputeLeg(player, MapGrid.Of(from), MapGrid.Of(waypoint), currentStreet, cells);
+
+        public bool AppendLegReversed(GridCell from, GridCell waypoint, long currentStreet, List<GridCell> cells) =>
+            net.AppendLeg(player, MapGrid.Of(from), MapGrid.Of(waypoint), currentStreet, cells, reversed: true);
 
         public bool HasStreetBit(GridCell c) => net.Map.InMap(MapGrid.Of(c)) && net.Map.HasBits(MapGrid.Of(c), GridBits.Street);
 

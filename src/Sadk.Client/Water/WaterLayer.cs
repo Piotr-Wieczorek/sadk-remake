@@ -152,12 +152,17 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
     {
         var g = map.Geometry;
         float y = g.WaterY;
-        mirrorBoxes = map.Blocks.Where(b => b.LowestHeight <= g.SeaLevel).Select(b =>
+        // refilled in place after every height change: the mirror holds the list and is told it changed (Set)
+        mirrorBoxes.Clear();
+        var blocks = map.Blocks;
+        for (int i = 0; i < blocks.Count; i++)
         {
+            var b = blocks[i];
+            if (b.LowestHeight > g.SeaLevel) continue;
             var end = b.Bounds.End;
             end.Y = MathF.Max(end.Y, y);
-            return new Aabb(b.Bounds.Position, end - b.Bounds.Position);
-        }).ToList();
+            mirrorBoxes.Add(new Aabb(b.Bounds.Position, end - b.Bounds.Position));
+        }
         if (!readsMirror || renderer is null) return;
         if (mirrorBoxes.Count > 0) renderer.Mirror.Set(this, mirrorBoxes);
         else renderer.Mirror.Remove(this);

@@ -174,6 +174,11 @@ Each mod declares its settings in C# (`ISettingsStage`) or in `data/settings.lua
 | `match` | read by simulation code at run time (rules, named pieces, systems) | stored in the match, its saves and its command log; set by the host before the match, fixed for the match; every peer takes the host's values, and the join compares the mod set with each match setting at its declared default |
 | `user` | presentation and input only | local; never read by simulation code |
 
+A setting's name is `<mod id>.<name>`: a mod declares only in its own namespace (a dotted name that starts with another
+id is refused at its settings stage). `ModSettings.Get`/`Value` read startup and user settings; a match setting read
+through them throws, since the profile's value differs between peers: a running match reads `World.MatchSettings`, and
+the value the next match starts with is `ModSettings.GetMatchDefault` [implemented, R1 of the code review].
+
 `user` settings may change while the game runs and announce the change; their values are kept in the profile as
 `<Setting name value>` and handed to the mod at load [implemented 2026-10-15]. The options show them in the mod's
 sections (below), labelled by the text key `!<mod id>.<name>`. Startup settings are shown in the same section after
@@ -571,7 +576,11 @@ A mod in a match is `(id, version, content hash)`. The content hash covers the s
 manifest, `data/`, `defs/`, `scripts/`, the simulation assemblies and the libraries in `bin/` (not a declared client
 assembly), the sources of the simulation parts (§7.5), and the values of the mod's `startup` settings. Client
 assemblies and sources and assets are not covered: client-only differences are allowed. The files' part is
-`ModSource.ContentHash` in sadk-remake [implemented 2026-10-27]. The match identity records the hashes of the match
+`ModSource.ContentHash` in sadk-remake [implemented 2026-10-27]. Which files of a mod's folder count is one table,
+`ModContentKinds`: each kind (the data-stage scripts, the rest of `data/`, `defs/*.xml`, the rest of `defs/`, `scripts/`,
+the libraries in `bin/`) says whether a mod with such a file is in the match set (§2) and whether the file is in the
+content hash, and both decisions read it, so a new kind cannot reach one and miss the other [implemented, R1 of the code
+review]. The match identity records the hashes of the match
 set's mods that are not built in as its own part (`MatchIdentity.ContentHashes`, form 4), and a mod that patches
 simulation code is hashed with its client code (its patches may sit there); the startup settings' values are the
 identity's `StartupSettings` part [implemented, sadk-remake 3a3d690, mod-surface.md P8].
@@ -1196,7 +1205,8 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
   guide with the loaded mods' types, and every XML document merged and patched, under the path a patch names.
 - **The step list** [implemented, sadk-remake r4-steps]: core.game's built-in behaviour `work.steps` (`StepListWork`,
   `src/Sadk.Simulation/Work/StepListWork.cs`), a `StepBehaviour` whose `Plan` reads the definition's
-  `Production.Behaviour` children in order, one `Job` builder call each, so a linear job without decisions needs no code:
+  `Production.Behaviour` children in order, one `Job` builder call each (once per production section, the plan kept beside
+  it and shared by every worker of the type: `StepListWork.PlanOf`), so a linear job without decisions needs no code:
   `<Find shore="n|radius"/>` (a query of the step library named by the step's one parameter, its value the argument;
   `shore`: `TargetQueries.NearestShore`, `radius` the building's `WorkingRadius`; the queries are a list over the step
   library's own, and a job that needs another query is a coded `StepBehaviour`, whose `Find` takes any `ITargetQuery`),

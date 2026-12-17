@@ -51,6 +51,29 @@ public sealed class InfoMapTests
         Assert.False(InfoMapRules.OnScreen(new Vector2(10, 10), new Vector2(1024, 768), false));
     }
 
+    /// <summary>
+    /// A shown overlay asks in every frame: its state is made without garbage (the percent texts made once), and two states of
+    /// the same building are equal, which is how the view finds that it has nothing to change.
+    /// </summary>
+    [Fact]
+    public void AnOverlaysStateAllocatesNothingAndComparesByValue()
+    {
+        var site = new BuildingOverlayInput { Name = "Woodcutter", RemainingA = 0.5f, RemainingB = 0.2f };
+        var tower = new BuildingOverlayInput { Name = "Tower", TerritoryBuilding = true, HitpointRatio = 0.75f, Swordsmen = 2 };
+        InfoMapRules.Building(site);
+        InfoMapRules.Building(tower);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            InfoMapRules.Building(site);
+            InfoMapRules.Building(tower);
+        }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, allocated);
+        Assert.Equal(InfoMapRules.Building(tower), InfoMapRules.Building(tower));
+        Assert.NotEqual(InfoMapRules.Building(tower), InfoMapRules.Building(tower with { HitpointRatio = 0.5f }));
+    }
+
     [Fact]
     public void ConstructionShowsHammersAndTheGreenProgress()
     {

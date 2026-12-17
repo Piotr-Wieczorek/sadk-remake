@@ -80,6 +80,20 @@ public enum AddReason : byte
     /// Made by a spawn point or another entity.
     /// </summary>
     Spawned = 4,
+
+    /// <summary>
+    /// The same entity put back after a <see cref="RemoveReason.Detached"/> (the map editor's undo): nothing new was made. The
+    /// presentation draws it as a placed one; a mod's state of it is still there.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    Reattached = 5,
+
+    /// <summary>
+    /// The same entity announced again after a <see cref="RemoveReason.Reannounced"/>, for a look that changed (the map
+    /// editor's player colour or tribe): nothing changed in the simulation.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    Reannounced = 6,
 }
 
 /// <summary>
@@ -128,6 +142,20 @@ public enum RemoveReason : byte
     /// It died (a settler whose death animation ended, state 6, settlers-jobs.md §3.2).
     /// </summary>
     Died = 7,
+
+    /// <summary>
+    /// Taken off the map with its state kept, to come back as <see cref="AddReason.Reattached"/> (the map editor's undo and
+    /// redo): the presentation drops it as a removed one; a mod keeps its state of it.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    Detached = 8,
+
+    /// <summary>
+    /// Announced away only to be announced again at once (<see cref="AddReason.Reannounced"/>), for a look that changed: the
+    /// presentation drops and redraws it; nothing went away in the simulation.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    Reannounced = 9,
 }
 
 /// <summary>
@@ -203,6 +231,21 @@ public readonly record struct MapLayer(string Name)
     /// Ground resources (amount and type per cell).
     /// </summary>
     public static MapLayer GroundResources => new("groundResources");
+
+    /// <summary>
+    /// The cells' grid-state bits (<c>GridBits</c>): announced by no <see cref="MapChanged"/> of their own (the original's
+    /// writers change single bits without a notice); the map tracks the changed cells for the read model's grid patches
+    /// (sim-boundary.md §4.4).
+    /// </summary>
+    public static MapLayer GridStates => new("gridStates");
+
+    static readonly MapLayer[] objectLayers = [new("objects.flag"), new("objects.building"), new("objects.street"), new("objects.deposit"), new("objects.digReservation")];
+
+    /// <summary>
+    /// One of the five object layers (<see cref="CellLayer"/>): announced by no <see cref="MapChanged"/>; the map tracks the
+    /// changed cells for the read model's grid patches (sim-boundary.md §4.4).
+    /// </summary>
+    public static MapLayer Objects(CellLayer layer) => objectLayers[(int)layer];
 
     /// <summary>
     /// The continent partition was computed anew (<c>NMap::Continents::Rebuild</c> S 00679430; announced over the whole map, a

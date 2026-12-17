@@ -1,4 +1,5 @@
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace Sadk.Session;
 
@@ -52,19 +53,34 @@ public sealed class TickRecord
     public ReadOnlyMemory<MotionSample> Motion { get; }
 
     /// <summary>
+    /// The changed values of the published grids (sim-boundary.md §4.4, <see cref="GridPatcher"/>), one patch per
+    /// <see cref="MapChanged"/> of a published grid among <see cref="Events"/>, in their order; empty unless the host makes them
+    /// (<see cref="SimHost.GridPatches"/>). Valid as long as <see cref="Motion"/>.
+    /// </summary>
+    public ReadOnlyMemory<GridPatch> Grids { get; init; }
+
+    /// <summary>
     /// The net tick that was running when the record was made (the new one, when this tick began it).
     /// </summary>
     public int NetTick { get; }
+
+    /// <summary>
+    /// More records of the same advance follow this one (set when the advance hands its records over; false for the last one
+    /// and for a record made outside a host). The presentation does the work it does once per frame, not per tick, with the last
+    /// record (sim-boundary.md §4.2): every record's events still reach it, in order.
+    /// </summary>
+    public bool MoreFollow { get; internal set; }
 
     public override string ToString() =>
         $"{(BetweenTicks ? "after tick" : "tick")} {Tick}: {Events.Length} events{(Checksum is { } c ? $", net tick {NetTick} checksum {c:x8}" : "")}";
 }
 
 /// <summary>
-/// The outcome of one advance: the records published, in order, how many logic ticks ran, and whether the transport
-/// refused a due tick.
+/// The outcome of one advance: the records published, in order, how many logic ticks ran, whether the transport refused a
+/// due tick, and how many due ticks were owed when the records were taken (a drawing ended before them, SimHost.Thread.cs;
+/// they run in the next drawing).
 /// </summary>
-public readonly record struct FrameTicks(IReadOnlyList<TickRecord> Records, int Ticks, bool Stalled)
+public readonly record struct FrameTicks(IReadOnlyList<TickRecord> Records, int Ticks, bool Stalled, int Owed = 0)
 {
     public static FrameTicks Empty => new(Array.Empty<TickRecord>(), 0, false);
 }

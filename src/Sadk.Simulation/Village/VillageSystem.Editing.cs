@@ -75,7 +75,7 @@ public sealed partial class VillageSystem
         byId.Remove(b.Id);
         buildings.Remove(b);
         UnindexBuilding(b);
-        World.Emit(Removal(b));
+        World.Emit(Removal(b, RemoveReason.Detached));
         if (EntranceFlagOf(b) is { } flag && World.TryGetSystem<StreetNetSystem>(out var net)) net.DetachFlag(flag);
         if (map.ObjectAt(b.Cell, CellLayer.Building) == b.Id) map.ClearObject(b.Cell, CellLayer.Building);
         SetBlocking(b.Cell, b.Definition.Size, map, false);
@@ -98,7 +98,7 @@ public sealed partial class VillageSystem
         buildings.Insert(Math.Clamp(index, 0, buildings.Count), b);
         foreach (var list in new[] { depotBuildings, territoryBuildings, catapultBuildings, casernBuildings, sacrificeBuildings }) list.Clear();
         foreach (var each in buildings) IndexBuilding(each);
-        World.Emit(b.Added(AddReason.Placed));
+        World.Emit(b.Added(AddReason.Reattached));
         if (flag is not null && World.TryGetSystem<StreetNetSystem>(out var net)) net.ReattachFlag(flag);
         World.MapBatch.InvalidateConstructionAround(b.Cell, map.Width, map.Height);
     }
@@ -117,13 +117,14 @@ public sealed partial class VillageSystem
         foreach (var b in buildings)
         {
             if (b.Owner != slot) continue;
-            World.Emit(Removal(b));
-            World.Emit(b.Added(AddReason.Placed));
+            World.Emit(Removal(b, RemoveReason.Reannounced));
+            World.Emit(b.Added(AddReason.Reannounced));
             if (EntranceFlagOf(b) is { } flag) net?.AnnounceAgain(flag);
         }
     }
 
-    static BuildingRemoved Removal(Building b) => new(b.Id, b.Type, b.Owner, b.Cell, b.FinePos, RemoveReason.Removed, false, false, b.Tribe);
+    static BuildingRemoved Removal(Building b, RemoveReason reason) =>
+        new(b.Id, b.Type, b.Owner, b.Cell, b.FinePos, reason, LeavesRemains: false, Destroyed: false, b.Tribe);
 
     /// <summary>
     /// The map part's grid bits without the buildings (<see cref="Editing.EditorWorlds.ExportMap"/>): each anchor blocked only when

@@ -59,7 +59,7 @@ namespace Core.Game.Work;
 /// <see cref="WorkBehaviourNames.Check"/>): an unknown step, kind, query or good, a
 /// missing or malformed parameter, a parameter the step does not take, a <c>WalkTo target="found"</c> without a <c>Find</c>
 /// before it, a misplaced <c>Otherwise</c>, each a load error naming the file, the line, the step's number and the step. The
-/// plan (<see cref="Plan"/>) reads the checked list anew for every job and on a load, a function of the definition only.
+/// plan (<see cref="Plan"/>) is the checked list read once per production section, a function of the definition only.
 /// </para>
 /// <para>
 /// The acts scale with the production speed (<see cref="ScalesWithProductionSpeed"/>, as the coded behaviours of the step
@@ -94,11 +94,46 @@ public sealed class StepListWork : StepBehaviour, INamedSlotUseCheck
     /// <summary>
     /// The building's step list as a job. The list was checked when the mod set loaded and when the world started
     /// (<see cref="CheckParameters(SlotUse, Registry, NamedImplementations)"/>), so the plan meets no problem; one would throw.
+    /// <para>
+    /// The plan is a function of the production section, the registry and the mod set's names, and definitions do not change
+    /// after the data stage: it is read once per section and kept (beside the section, for as long as the section lives)
+    /// with the registry and names it was read with, and read again when a world asks with others. Every worker of the type
+    /// runs the same <see cref="Job"/> (his <see cref="JobState"/> holds his progress); it is not to be changed.
+    /// </para>
     /// </summary>
-    protected override Job Plan(in WorkContext job)
+    protected override Job Plan(in WorkContext job) =>
+        PlanOf(job.Building.Definition.Production, job.Village.World.Registry!, job.Village.World.Named);
+
+    /// <summary>
+    /// The kept plan of a production section (see <see cref="Plan"/>): read when there is none, or when the one kept was read
+    /// with another registry or other names, or from a section whose step list, working radius, rest time or product has
+    /// been replaced since.
+    /// </summary>
+    public static Job PlanOf(ProductionSection production, Registry registry, NamedImplementations? named)
     {
-        var production = job.Building.Definition.Production;
-        return Read(production.Behaviour, production, job.Village.World.Registry!, job.Village.World.Named, problems: null);
+        if (Planned.TryGetValue(production, out var kept) && kept.Matches(production, registry, named)) return kept.Job;
+        var plan = ReadFresh(production, registry, named);
+        Planned.AddOrUpdate(production, new KeptPlan(registry, named, production.Behaviour, production.WorkingRadius, production.RestTime,
+            production.Product, plan));
+        return plan;
+    }
+
+    /// <summary>
+    /// The plan read from the step list, not kept (the check of <see cref="PlanOf"/>'s plans).
+    /// </summary>
+    public static Job ReadFresh(ProductionSection production, Registry registry, NamedImplementations? named) =>
+        Read(production.Behaviour, production, registry, named, problems: null);
+
+    // the plans read, by production section (definitions are immutable after the data stage; a new mod set has new sections)
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ProductionSection, KeptPlan> Planned = new();
+
+    // a plan with what it was read from
+    sealed record KeptPlan(Registry Registry, NamedImplementations? Named, SlotUse Steps, int WorkingRadius, int RestTime,
+        GoodAmount Product, Job Job)
+    {
+        public bool Matches(ProductionSection p, Registry registry, NamedImplementations? named) =>
+            ReferenceEquals(Registry, registry) && ReferenceEquals(Named, named) && ReferenceEquals(Steps, p.Behaviour)
+            && WorkingRadius == p.WorkingRadius && RestTime == p.RestTime && Product == p.Product;
     }
 
     /// <summary>

@@ -1,3 +1,4 @@
+using Core.Game.Rendering.Terrain;
 using Godot;
 
 namespace Core.Game.Rendering.Streets;
@@ -8,6 +9,49 @@ namespace Core.Game.Rendering.Streets;
 /// </summary>
 public sealed class StreetMeshData
 {
+    // the data of finished lays, kept for the next ones (Rent, Return): their lists and level arrays keep their capacity
+    static readonly Stack<StreetMeshData> Pool = new();
+    const int PoolLimit = 64;
+    GroundLevelArrays? levelsHeld;
+
+    /// <summary>
+    /// Empty mesh data, taken from the data of finished lays when there is one (<see cref="Return"/>), so a lay grows no
+    /// list it grew before. Thread-safe.
+    /// </summary>
+    public static StreetMeshData Rent()
+    {
+        lock (Pool)
+            if (Pool.TryPop(out var data)) return data;
+        return new StreetMeshData();
+    }
+
+    /// <summary>
+    /// Hands the data back once its mesh is made (<see cref="StreetLayer.MeshOf"/>): it is cleared and kept for a later
+    /// <see cref="Rent"/>, up to a bound. The caller does not touch it afterwards. Thread-safe.
+    /// </summary>
+    public void Return()
+    {
+        Positions.Clear();
+        Normals.Clear();
+        Uvs.Clear();
+        Tangents.Clear();
+        Indices.Clear();
+        Levels = null;
+        lock (Pool)
+            if (Pool.Count < PoolLimit) Pool.Push(this);
+    }
+
+    /// <summary>
+    /// Level arrays for <paramref name="vertices"/> vertices, all zero: the ones this data held before when there are
+    /// (<see cref="GroundLevelArrays.Reset"/>). Set them as <see cref="Levels"/>.
+    /// </summary>
+    public GroundLevelArrays LevelArrays(int vertices)
+    {
+        if (levelsHeld is null) levelsHeld = new GroundLevelArrays(vertices);
+        else levelsHeld.Reset(vertices);
+        return levelsHeld;
+    }
+
     public List<Vector3> Positions { get; } = new();
     public List<Vector3> Normals { get; } = new();
     public List<Vector2> Uvs { get; } = new();
@@ -18,7 +62,7 @@ public sealed class StreetMeshData
     /// Per vertex what it carries to lie on the terrain's drawn level, in the mesh's form (<c>CUSTOM0</c> to <c>CUSTOM3</c>;
     /// <see cref="Terrain.GroundLevels"/>), or null (<see cref="StreetLayer.FollowLevels"/>).
     /// </summary>
-    public Terrain.GroundLevelArrays? Levels { get; set; }
+    public GroundLevelArrays? Levels { get; set; }
 
     public bool IsEmpty => Indices.Count == 0;
 }
@@ -169,7 +213,7 @@ public static class StreetMesher
     public static StreetMeshData Strip(RouteSpline spline, int numSegments, float width, float texStretch, bool trimStart, bool trimEnd,
         Func<float, float, float> heightAt)
     {
-        var mesh = new StreetMeshData();
+        var mesh = StreetMeshData.Rent();
         int n = spline.Count;
         if (n < 2 || numSegments < 1) return mesh;
         float step = 1f / numSegments;
@@ -224,7 +268,7 @@ public static class StreetMesher
     public static StreetMeshData Straight(Vector3 from, Vector3 to, Vector3 fromNormal, Vector3 toNormal, float width, float texStretch,
         Func<float, float, float> heightAt, int pieces = 1)
     {
-        var mesh = new StreetMeshData();
+        var mesh = StreetMeshData.Rent();
         var delta = to - from;
         float length = delta.Length();
         if (length <= 0) return mesh;
@@ -345,7 +389,7 @@ public static class StreetMesher
     public static StreetMeshData Crossing(Vector3 centre, float radius, Func<float, float, float> heightAt, int waterDirections = 0,
         int pieces = 1, Func<float, float, Vector3?>? normalAt = null)
     {
-        var mesh = new StreetMeshData();
+        var mesh = StreetMeshData.Rent();
         void Add(Vector3 p, Vector3 n, Vector2 uv)
         {
             mesh.Positions.Add(p);

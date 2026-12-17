@@ -21,13 +21,19 @@ public sealed partial class NeedsArrangement
         int best = 100000;
         AiCell? bestCell = null;
         var bestPos = GridPos.None;
+        bool collected = false;
         foreach (var cell in player.Cells.All)
         {
             if (!cell.CanAcceptNeed(n)) continue;
             var r = player.ResourceAdds.FindBestOwnedCell(player, player.System.ResourceMap, cell.Pos, good);
             if (r.X < 0) continue;
-            int input = firstInput == -1 ? 0 : MinDistanceToCellWithType(firstInput, cell.Centre);
-            int consumer = MinDistanceToConsumer(n.GoodId, cell.Centre);
+            if (!collected)
+            {
+                CollectHolders(goodDef, true, n.GoodId);
+                collected = true;
+            }
+            int input = firstInput == -1 ? 0 : MinOverHolders(inputSpans[0], cell.Centre);
+            int consumer = MinDistanceToConsumerOf(cell.Centre);
             int score = consumer;
             if (input < 100000)
             {

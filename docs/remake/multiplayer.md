@@ -122,6 +122,34 @@ Known limits: a resynced player's replay begins at the resync (the host's replay
 reached only directly (its address as the old host saw it, or its own network's) [TODO: the rendezvous for a new host needs a new
 lobby game]; the game's room screen does not show a player's way in yet.
 
+**Who may send what** (`NetSession.Senders.cs`). The original trusts the sender net id and slot an event carries
+(`HandleEvent` S 0040e560) and merges a client's package unchecked (S 0040e0d0); every honest peer would apply a forgery alike, so
+the lockstep could not see it. The remake takes the sender from the link: the host's link knows each connection, and a client
+hears every other peer through the host, which stamps the sender. Then:
+
+- **Events on the immediate channel** pass one table, event type to permitted sender (`NetSession.SenderOf`): *the host* (the game
+  information and its start, loading and restart forms, the user list, a leaver's 0x3000b, the net tick length, a kick, the resync
+  hold, the peer list, the rejoin keys), *a slot's holder* (the room choices, ready, loaded, chat, a checksum, the leave, the state
+  hashes, the resync answers, its rejoin key), or *any connection* (the join request, a returning player's 0x3000e). A slot holder's
+  event gets the slot of its connection as its sender slot, whatever it says, and a GUID it gives as its own must be the slot's.
+  What the table refuses is dropped with an error notice.
+- **A client's package** keeps only what that client may send for its own slot: commands written with that sender slot, and its own
+  checksum. A command in another slot's name, a command only the host's session queues (0x2002B, the leaver's castle), any other
+  event, and everything from an event that does not read on are left out; the rest of the package, and every other player's,
+  runs. An honest package is merged as it came, so honest matches run as before.
+- **A returning player proves its slot** with a secret it made for the session (`RejoinEvent.Secret`), not with its GUID, which
+  every game information carries. Once it holds a slot, a player sends the host the key of the secret (the first 16 bytes of its
+  SHA-256, `NetEventIds.RejoinKey`); the host sends every player's key to everyone (`RejoinKeys`), so whoever hosts after a host
+  change checks a returning player too. The secret itself goes only to the host the player comes back to. A join request takes a
+  slot by its GUID only while nobody holds it and before the match loads; in the match the way back is 0x3000e with the secret.
+- **Commands on the player's own things** check the owner in core.game (`VillageCommandChecks.Owned`: the village, barracks,
+  soldier-kind and sacrifice commands; the ship-route commands and navalcombatfix's invasion refuse a player that is not the
+  sender), each named as a fix of the original's executor. A command that names another player's building on purpose (an attack)
+  checks only that it exists. Flag and street removals still check no owner (an open decision, `docs/known-bugs.md`).
+- **Bytes from a peer** are checked before they are allocated: an asset's or a resync's unpacked length (at most 1 GiB and 1024
+  times its packed size, `AssetWire.Unpack`), assetshare's messages (a short one is dropped), and the fetcher takes answers from
+  the host only.
+
 ## 6. What stays as it is
 
 The lockstep rules (the original's, network-session.md §3.7), the join gates, the room, the match setup and identity, saves and

@@ -331,6 +331,7 @@ public sealed class TutorialButtonWidget : IHudWidget
     {
         var f = hud.Frame;
         hud.Press(() => f.Widget<TutorialWidget>(TutorialWidget.ElementName)?.Panel?.Toggle());
+        hud.KeyAction(TutorialPanel.Action);
         // [inferred] over the selection's ring (selectionBorder, a later child of selectionPicture), where the original shows it
         hud.Built?.MoveToFront();
     }

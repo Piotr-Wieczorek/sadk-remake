@@ -149,12 +149,14 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     // ---- the modifier queries (properties-data.md §3.9): every reader indexes the table of the acting unit's or building's owner
 
     /// <summary>
-    /// A player's modifier table; a neutral one for an index that is not a slot.
+    /// A player's modifier table; a neutral, read-only one (<see cref="SacrificeModifiers.ReadOnly"/>) for an index that is
+    /// not a slot.
     /// </summary>
     [ModApi]
     public SacrificeModifiers Modifiers(int player) => PlayerTable.IsSlot(player) ? players[player].Modifiers : Neutral;
 
-    static readonly SacrificeModifiers Neutral = new(-1);
+    // one for every world and thread: read-only, so nothing a world does to it reaches another
+    static readonly SacrificeModifiers Neutral = new(-1, readOnly: true);
 
     /// <summary>
     /// <c>effective[4]</c> (<c>Effect_ProductionSpeed</c>, S 00663390).

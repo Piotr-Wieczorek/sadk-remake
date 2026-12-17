@@ -90,6 +90,20 @@ public interface ILogicCondition
     /// rule sees"). Negation is the rule's.
     /// </summary>
     bool Holds(LogicRun run, LogicPlace place, ILogicMap map);
+
+    /// <summary>
+    /// Whether the condition reads the grid bits and ground resources only through the maps it is given
+    /// (<see cref="LogicRun.Live"/>, <see cref="LogicRun.Before"/>), never through <see cref="LogicRun.Map"/> or
+    /// <see cref="LogicRun.Edit"/> directly. A run whose conditions all say so defers the heights' water and shore bits over the
+    /// whole run; one condition that does not (the default, the safe answer) makes it update them at every step.
+    /// </summary>
+    bool ReadsOnlyThroughRunMaps => false;
+
+    /// <summary>
+    /// The conditions this one runs itself (the child of Neighbours): the run's fast path needs every one of them to say
+    /// <see cref="ReadsOnlyThroughRunMaps"/> too.
+    /// </summary>
+    IReadOnlyList<ILogicCondition> Children => [];
 }
 
 /// <summary>
@@ -102,6 +116,12 @@ public interface ILogicOperation
     /// Changes the place through <see cref="LogicRun.Edit"/> (inside the open edit); returns whether something changed.
     /// </summary>
     bool Run(LogicRun run, LogicPlace place);
+
+    /// <summary>
+    /// Whether the operation writes heights only (<c>MapEditing.SetHeight</c>) and reads only heights: inside a run whose
+    /// water and shore bits are deferred, none are brought up to date before it. The default, false, brings them up to date.
+    /// </summary>
+    bool WritesHeightsOnly => false;
 }
 
 /// <summary>

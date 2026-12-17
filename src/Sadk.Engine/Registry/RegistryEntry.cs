@@ -59,6 +59,7 @@ public sealed class RegistryKind
 /// mod that defined it, and its definition (mods.md §6.4).
 /// </summary>
 [ModApi]
+[Simulation.ReadModel.SharedWithFrames]
 public sealed class RegistryEntry
 {
     internal RegistryEntry(RegistryKind kind, string key, int? originalId, string owner, Def definition)

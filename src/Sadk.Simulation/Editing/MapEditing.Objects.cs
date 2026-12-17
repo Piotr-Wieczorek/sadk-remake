@@ -68,11 +68,11 @@ public sealed partial class MapEditing
     public bool IsWalkable(MapPos cell) => Settle() && Map.InMap(cell) && Map.Grid.IsWalkable(MapGrid.Of(cell));
 
     /// <summary>
-    /// Where a tree or a stone may be put down: with <see cref="DepositsOnAnyLand"/> on any land (<see cref="CanPlaceDepositOnLand"/>),
+    /// Where a tree or a stone may be put down: with <see cref="DepositsOnAnyLand"/> on any land (<see cref="CanPlaceDepositOnLand(MapPos, DepositDef?)"/>),
     /// else by the original editor's rule (<see cref="CanPlaceDepositAsOriginal"/>).
     /// </summary>
     public bool CanPlaceDeposit(MapPos cell, RegistryEntry type) =>
-        DepositsOnAnyLand ? Settle() && type.Definition is DepositDef && CanPlaceDepositOnLand(cell) : CanPlaceDepositAsOriginal(cell, type);
+        DepositsOnAnyLand ? Settle() && type.Definition is DepositDef def && CanPlaceDepositOnLand(cell, def) : CanPlaceDepositAsOriginal(cell, type);
 
     /// <summary>
     /// <c>GameQuery::CanPlaceDepositAt</c> S 0052eb10 (<see cref="ResourceSystem.CanPlaceDepositAt"/>), the rule of the original
@@ -84,30 +84,96 @@ public sealed partial class MapEditing
 
     /// <summary>
     /// Trees and stones on any land (the maintainer's tester, 2026-12-12: on the mountains and the coast too): <see cref="CanPlaceDeposit"/>
-    /// takes <see cref="CanPlaceDepositOnLand"/> in place of the original's rule. Off in a world of its own; the map editor turns it on
-    /// unless its setting says otherwise. A match keeps such a deposit as it keeps every one (<c>NResources::System::Load</c> S 00540fd0
-    /// checks no place).
+    /// takes <see cref="CanPlaceDepositOnLand(MapPos, DepositDef?)"/> in place of the original's rule. Off in a world of its own; the map
+    /// editor turns it on unless its setting says otherwise. A match keeps such a deposit as it keeps every one
+    /// (<c>NResources::System::Load</c> S 00540fd0 checks no place).
     /// </summary>
     public bool DepositsOnAnyLand { get; set; }
 
     /// <summary>
-    /// A cell of land a deposit may stand on: in the map, no flag, none of the bits street, water, deposit, building footprint, logic
-    /// object, harbour, and a pattern neither blocked (the water, the border) nor for ships. The original's rule
-    /// (<see cref="ResourceSystem.CanPlaceDepositAt"/>) without what keeps the shore, the cliffs, the mountains' patterns for mining and
-    /// the patterns without a tree type free.
+    /// A cell of land a deposit of any type may stand on (<see cref="CanPlaceDepositOnLand(MapPos, DepositDef?)"/> for a type that may be
+    /// drawn beside its cell's centre).
     /// </summary>
-    public bool CanPlaceDepositOnLand(MapPos cell)
+    public bool CanPlaceDepositOnLand(MapPos cell) => CanPlaceDepositOnLand(cell, null);
+
+    /// <summary>
+    /// A cell of land a deposit may stand on: in the map, no flag, none of the bits street, water, cliff (0x40: a steep step's mark,
+    /// "blocked heights"), deposit, building footprint, logic object, harbour; a pattern neither blocked (a blocking texture: the
+    /// water, the border) nor for ships; and not under water: no vertex the deposit may be drawn at lies below the water level (its
+    /// cell's sample vertex, and the six beside it for a type of a random offset, <see cref="ResourceSystem.CreateDeposit"/>), so a tree
+    /// on the shore does not stand in the sea (the maintainer's tester, 2026-12-16). The original's rule
+    /// (<see cref="ResourceSystem.CanPlaceDepositAt"/>) without what keeps the shore, the mountains' patterns for mining and the patterns
+    /// without a tree type free.
+    /// </summary>
+    /// <param name="cell">the cell</param>
+    /// <param name="type">the deposit's type, or null for one of any type (every vertex it could be drawn at is tested)</param>
+    public bool CanPlaceDepositOnLand(MapPos cell, DepositDef? type)
     {
         if (!Settle() || !Map.InMap(cell) || Map.ObjectAt(cell, CellLayer.Flag).IsValid) return false;
-        uint forbidden = GridBits.Street | GridBits.Water | GridBits.Deposit | GridBits.Building | GridBits.LogicObject | GridBits.Harbour;
-        if ((Map.GridStateAt(cell) & forbidden) != 0) return false;
+        uint taken = GridBits.Street | GridBits.Deposit | GridBits.Building | GridBits.LogicObject | GridBits.Harbour;
+        return (Map.GridStateAt(cell) & taken) == 0 && WhyNotDeposit(cell, type) is null;
+    }
+
+    /// <summary>
+    /// Why the ground of a cell cannot carry a deposit, by the rule <see cref="CanPlaceDepositOnLand(MapPos, DepositDef?)"/> asks (it
+    /// asks this and what stands on the cell): <c>"water"</c> (the water bit), <c>"underwater"</c> (a vertex the deposit may be drawn
+    /// at lies below the water level, <see cref="DepositUnderWater"/>), <c>"cliff"</c> (the cliff bit 0x40), <c>"blockedtexture"</c>
+    /// (a pattern that is blocked, or for ships only), or null when the ground fits. What stands on the cell (a flag, a street, a
+    /// building footprint, another deposit) is not asked, so the answer holds for the cell of a deposit that already stands there:
+    /// Check map asks it of the saved ones.
+    /// </summary>
+    /// <param name="cell">the cell</param>
+    /// <param name="type">the deposit's type, or null for one of any type</param>
+    /// <param name="stands">the vertex a deposit that already stands there is drawn at: then only that vertex is tested for the
+    /// water level, not every vertex the type could be drawn at; null for a deposit still to place</param>
+    public string? WhyNotDeposit(MapPos cell, DepositDef? type, FinePos? stands = null)
+    {
+        if (!Settle() || !Map.InMap(cell)) return "outside";
+        if (Map.HasBits(cell, GridBits.Water)) return "water";
+        if (stands is { } at ? Map.InVertexGrid(at) && Map.HeightAt(at) < Map.WaterLevel : DepositUnderWater(cell, type)) return "underwater";
+        if (Map.HasBits(cell, GridBits.Cliff)) return "cliff";
         var p = resources.PatternOf(Map.PatternAt(cell));
-        return !p.Blocked && !p.ForShip;
+        return p.Blocked || p.ForShip ? "blockedtexture" : null;
+    }
+
+    /// <summary>
+    /// Why a cell cannot hold an animal, by the rule <see cref="CanPlaceAnimal"/> asks (the walkable cell, <see cref="IsWalkable"/>):
+    /// <c>"water"</c>, <c>"cliff"</c>, <c>"blockedtexture"</c> (a blocked pattern), <c>"blocked"</c> (another of the bits blocked,
+    /// building footprint or logic object), or null when it fits. Another animal on the cell is not asked.
+    /// </summary>
+    public string? WhyNotAnimal(MapPos cell)
+    {
+        if (!Settle() || !Map.InMap(cell)) return "outside";
+        if (Map.HasBits(cell, GridBits.Water)) return "water";
+        if (Map.HasBits(cell, GridBits.Cliff)) return "cliff";
+        if (resources.PatternOf(Map.PatternAt(cell)).Blocked) return "blockedtexture";
+        return Map.HasBits(cell, GridBits.Blocked | GridBits.Building | GridBits.LogicObject) ? "blocked" : null;
+    }
+
+    /// <summary>
+    /// Whether a deposit of the type (null: of any type) on the cell could be drawn under water: a vertex it may stand on (the cell's
+    /// sample vertex; with a random offset, <c>Deposit::ctor_AtCell</c> S 005432d0, also each of the six beside it in the vertex grid)
+    /// lies below the water level.
+    /// </summary>
+    public bool DepositUnderWater(MapPos cell, DepositDef? type)
+    {
+        var sample = cell.SampleVertex;
+        int level = Map.WaterLevel;
+        if (Map.HeightAt(sample) < level) return true;
+        if (type is { RandomFinePosOffsetState: false }) return false;
+        for (int dir = 0; dir < 6; dir++)
+        {
+            var v = HexGrid.Step(sample, dir);
+            if (Map.InVertexGrid(v) && Map.HeightAt(v) < level) return true;
+        }
+        return false;
     }
 
     /// <summary>
     /// The doodad tool's rule (S 00604dd0 mode 8): a vertex in the grid without a doodad (<c>FindDoodadAtFinePos</c> S 00544080),
-    /// and for a blocking type also no doodad of its type on the cell's sample vertex (<c>FindDoodadAtCell</c> S 00543dc0).
+    /// and for a blocking type also no doodad of its type on the cell's sample vertex (<c>FindDoodadAtCell</c> S 00543dc0). It asks
+    /// nothing of the ground: every doodad goes into the water too (the maintainer's tester, 2026-12-16: water plants, ice floes,
+    /// stones on the sea floor).
     /// </summary>
     public bool CanPlaceDoodad(RegistryEntry type, FinePos at)
     {
@@ -118,9 +184,10 @@ public sealed partial class MapEditing
 
     /// <summary>
     /// The animal tool's rule (S 00604dd0 mode 10): a walkable cell (<see cref="IsWalkable"/>) without an animal
-    /// (<c>GetFirstAnimalAt</c> S 0053ef20).
+    /// (<c>GetFirstAnimalAt</c> S 0053ef20). Walkable keeps animals off a blocking texture (its pattern sets bit 0x1), blocked heights
+    /// (the cliff bit 0x40) and the water (0x4), as the maintainer's tester asks (2026-12-16).
     /// </summary>
-    public bool CanPlaceAnimal(MapPos cell) => IsWalkable(cell) && resources.AnimalsAt(cell).Count == 0;
+    public bool CanPlaceAnimal(MapPos cell) => WhyNotAnimal(cell) is null && resources.AnimalsAt(cell).Count == 0;
 
     /// <summary>
     /// <c>Map_IsCellFreeForSpawn</c> S 0052e4e0, the spawn-point tool's rule (S 00604dd0 mode 17): no spawn point on the cell

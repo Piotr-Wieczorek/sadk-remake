@@ -12,7 +12,8 @@ namespace Core.Game.Victory;
 /// stock stay.
 /// <para>
 /// No interface sends it: the session sends it when a player leaves (in the original the NComm manager of the host, with its
-/// own slot as sender). The sender is not checked, as in the original: whichever peer's session sends it, every peer runs it.
+/// own slot as sender). The command checks no sender, as in the original; the host's session takes it only from its own package
+/// (a client's package that carries it loses it, <c>NetSession.AdmitBlock</c>).
 /// </para>
 /// </summary>
 [GameCommand("core.game.playerleft", Original = 0x2002B)]

@@ -43,7 +43,7 @@ public interface IAiTask : ISlotUseCheck
 /// earlier one when its constructor takes <see cref="IAiTask"/> (<see cref="StackedPiece{TSelf, TContract}"/>), else replaces it.
 /// </summary>
 [ModApi]
-public sealed class AiTaskAttribute(string name) : NamedAttribute(name)
+public sealed class AiTaskAttribute(string name) : NamedAttribute(name), IAiTaskOrder
 {
     /// <summary>
     /// The base task (<see cref="AiTaskNames.Base"/>) after which an added task runs; null: after the last.

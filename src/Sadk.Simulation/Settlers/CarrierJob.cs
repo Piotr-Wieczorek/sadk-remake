@@ -129,7 +129,7 @@ public sealed partial class WaitForPackage : MoviePackage
         {
             bool displaced = carrier.WorkingPlaceCell != carrier.Cell;
             if (!displaced && !PhaseSchedule.IsDue(unchecked((uint)transport.World.Tick), carrier.IdLo, LookPeriod)) return false;
-            if (transport.Net.FindStreet(carrier.Street) is { } street && street.Path.Contains(carrier.Cell)
+            if (transport.Net.FindStreet(carrier.Street) is { } street && street.ContainsCell(carrier.Cell)
                 && transport.ChoosePackageOnStreet(carrier) is { } p)
             {
                 transport.Claim(p, carrier);
@@ -190,10 +190,10 @@ public sealed partial class GoToPackageTarget : MoviePackage
         if (transport.PackageById(carrier.Package) is not { } p) return false;
         CurrentStep = MovieSteps.MoveToPosition;
         var pos = transport.GetNextWaypoint(p);
-        if (transport.Net.FindStreet(carrier.Street) is not { } street || !street.Path.Contains(pos)) return false;
+        if (transport.Net.FindStreet(carrier.Street) is not { } street || !street.ContainsCell(pos)) return false;
         bool started = walk.Start(MapGrid.Of(pos));
         var m = carrier.Movement;
-        if (m.Rough.Path.Street.Active && street.Path.Contains(carrier.Cell)) m.CancelRoute();
+        if (m.Rough.Path.Street.Active && street.ContainsCell(carrier.Cell)) m.CancelRoute();
         return started;
     }
 
@@ -218,7 +218,7 @@ public sealed partial class GoToPackageTarget : MoviePackage
             if (!behaviour.IsRetryDue(waiting, tick) || transport.PackageById(carrier.Package) is not { } p) return false;
             var target = transport.GetNextWaypoint(p);
             if (street is null) return false;
-            if (!street.Path.Contains(target)) target = carrier.Cell;
+            if (!street.ContainsCell(target)) target = carrier.Cell;
             var flag = transport.Net.FindFlagAt(carrier.Player, target);
             if (transport.TryPlacePackageOnFlag(carrier, flag))
             {
@@ -237,7 +237,7 @@ public sealed partial class GoToPackageTarget : MoviePackage
             CurrentStep = MovieSteps.WaitingAtTarget;
             return false;
         }
-        if (transport.Net.FindStreet(carrier.Street) is not { } own || !own.Path.Contains(carrier.Cell)) return false;
+        if (transport.Net.FindStreet(carrier.Street) is not { } own || !own.ContainsCell(carrier.Cell)) return false;
         var at = transport.Net.FindFlagAt(carrier.Player, MapGrid.Of(m.Rough.FinalTarget));
         if (at is not null)
         {

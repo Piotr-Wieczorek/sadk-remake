@@ -71,7 +71,7 @@ public sealed partial class AiCell
     /// score = ((E0 - E2) / 100 + (#default - 5 * #military)) / (territory(16 x, 16 y).counters[0] + 1)
     /// ]]></code>
     /// <c>E0</c>, <c>E2</c> = the enemy-minus-allied 3 x 3 sums of <c>value[0]</c> and <c>value[2]</c> at the low-res cell of the
-    /// centre (<see cref="Military.AiMilitarySystem.EnemyMinusAllied"/>), the counter that of the territory element at the low-res cell of the
+    /// centre (<see cref="Military.AiMilitarySystem.EnemyMinusAllied(int, GridPos)"/>), the counter that of the territory element at the low-res cell of the
     /// block's corner (float, <c>counters[0]</c> unsigned). A score above 0 arms an idle trigger (<c>Trigger::Start</c>, then the
     /// value = score; an armed trigger keeps its value); a score of 0 or below disarms it.
     /// </summary>

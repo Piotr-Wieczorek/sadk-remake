@@ -70,7 +70,13 @@ public sealed class RemoveMode : EditorMode
         if (held && at is { } p && p.Vertex != last) Apply(p);
     }
 
+    // one application inside the held stroke: a failure takes the stroke back and lets go of the button
     void Apply(EditorPoint at)
+    {
+        if (!Guarded("!core.mapeditor.mode.remove", () => ApplyAt(at))) held = false;
+    }
+
+    void ApplyAt(EditorPoint at)
     {
         last = at.Vertex;
         ObjectTools.TakeObjects(Context, ObjectTools.Area(Context, at, Context.Tools.Radius));

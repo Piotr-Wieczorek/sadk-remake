@@ -58,8 +58,10 @@ public static partial class LogicBase
     ];
 
     // a height operation writes every vertex of the place (LogicRun.HeightVertices)
-    abstract class HeightOperation : ILogicOperation, IHeightOnlyOperation
+    abstract class HeightOperation : ILogicOperation
     {
+        public bool WritesHeightsOnly => true;
+
         public bool Run(LogicRun run, LogicPlace place)
         {
             bool changed = false;

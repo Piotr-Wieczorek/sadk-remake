@@ -31,6 +31,11 @@ public sealed class ConstructionStepCost : IAStarStepCost
         walk = new FreeWalkStepCost(map.Grid, map.Grid);
     }
 
+    /// <summary>
+    /// The deepest water a water street may cross (<see cref="StreetNetSystem.MaxWaterStreetDepth"/>, read when made).
+    /// </summary>
+    public int MaxDepth => maxDepth;
+
     public static ConstructionStepCost For(AiPlayer player) =>
         new(player.Map, player.World.TryGetSystem<StreetNetSystem>(out var net) ? net.MaxWaterStreetDepth : 0);
 

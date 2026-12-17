@@ -40,10 +40,12 @@ public static class MapEnvironment
     public static EnvValues Blend(EnvData env, float x, float z)
     {
         int n = env.Spheres.Count;
-        var weights = new float[n];
-        var counted = new bool[n];
+        // every frame: on the stack, on the heap only for more zones than any map has
+        Span<float> weights = n <= StackZones ? stackalloc float[n] : new float[n];
+        Span<bool> counted = n <= StackZones ? stackalloc bool[n] : new bool[n];
         int count = Weights(env, x, z, weights, counted);
-        var b = Raw(env);
+        Span<float> b = stackalloc float[ValueCount], v = stackalloc float[ValueCount], group = stackalloc float[ValueCount];
+        Raw(env, b);
         if (count == 0) return From(b);
         foreach (var (field, at, length) in Groups)
         {
@@ -52,14 +54,15 @@ public static class MapEnvironment
                 if (counted[k] && Names(env.Spheres[k], field)) groupCount++;
             if (groupCount == 0) continue;
             float inv = (float)(1.0 / groupCount);
-            var g = new float[length];
+            var g = group[..length];
+            g.Clear();
             float sum = 0;
             bool first = true;
             for (int k = 0; k < n; k++)
             {
                 if (!Names(env.Spheres[k], field)) continue;
                 float w = inv * weights[k];
-                var v = Raw(env.Spheres[k].Env);
+                Raw(env.Spheres[k].Env, v);
                 for (int i = 0; i < length; i++) g[i] = first ? w * v[at + i] : (float)((double)v[at + i] * w + g[i]);
                 first = false;
                 sum = w + sum;
@@ -69,7 +72,7 @@ public static class MapEnvironment
                 float w = 1 - sum;
                 for (int i = 0; i < length; i++) g[i] = (float)((double)b[at + i] * w + g[i]);
             }
-            Array.Copy(g, 0, b, at, length);
+            g.CopyTo(b[at..]);
         }
         return From(b);
     }
@@ -80,7 +83,7 @@ public static class MapEnvironment
     /// zone counts (<paramref name="counted"/>[k]), both as long as the zones; returns how many count. What blends with the
     /// zones beside the original's values (the remake's additions, <see cref="MapExtras"/>) shares by the same weights.
     /// </summary>
-    public static int Weights(EnvData env, float x, float z, float[] weights, bool[] counted)
+    public static int Weights(EnvData env, float x, float z, Span<float> weights, Span<bool> counted)
     {
         int n = env.Spheres.Count;
         int count = 0;
@@ -127,11 +130,24 @@ public static class MapEnvironment
     /// <summary>
     /// The map's own values, without its zones: what a picture of the whole map shows (the minimap, the map editor's preview).
     /// </summary>
-    public static EnvValues Own(EnvData env) => From(Raw(env));
-
-    static float[] Raw(EnvData v)
+    public static EnvValues Own(EnvData env)
     {
-        var r = new float[12];
+        Span<float> r = stackalloc float[ValueCount];
+        Raw(env, r);
+        return From(r);
+    }
+
+    /// <summary>
+    /// Up to this many zones a blend's scratch lies on the stack.
+    /// </summary>
+    internal static int StackZones => 64;
+
+    // the floats Groups shares out
+    const int ValueCount = 12;
+
+    static void Raw(EnvData v, Span<float> r)
+    {
+        r.Clear();
         Put(r, 0, v.Background);
         Put(r, 3, v.Ambient);
         Put(r, 6, v.LightColor);
@@ -141,15 +157,14 @@ public static class MapEnvironment
             r[10] = fog[0];
             r[11] = fog[1];
         }
-        return r;
     }
 
-    static void Put(float[] r, int at, float[]? c)
+    static void Put(Span<float> r, int at, float[]? c)
     {
         if (c is { Length: >= 3 }) { r[at] = c[0]; r[at + 1] = c[1]; r[at + 2] = c[2]; }
     }
 
-    static EnvValues From(float[] b) => new(new Vector3(b[0], b[1], b[2]), new Vector3(b[3], b[4], b[5]), new Vector3(b[6], b[7], b[8]),
+    static EnvValues From(ReadOnlySpan<float> b) => new(new Vector3(b[0], b[1], b[2]), new Vector3(b[3], b[4], b[5]), new Vector3(b[6], b[7], b[8]),
         b[9], b[10], b[11]);
 
     /// <summary>

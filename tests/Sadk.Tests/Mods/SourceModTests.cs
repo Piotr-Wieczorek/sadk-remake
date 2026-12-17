@@ -279,6 +279,29 @@ public sealed class SourceModTests : IDisposable
     }
 
     /// <summary>
+    /// The read model's generator runs over every part of a source mod (sim-boundary.md §4.4): a simulation part's
+    /// <c>[Published]</c> view gets its snapshot and its publisher, as a built mod's does.
+    /// </summary>
+    [Fact]
+    public void ASourceModsPublishedViewGetsItsSnapshot()
+    {
+        var part = new SourcePart("Views", "src/");
+        var sources = new[] { ("src/V.cs", System.Text.Encoding.UTF8.GetBytes(
+            "using Sadk.Engine.Simulation.ReadModel;\nnamespace Views;\n\n[Published] public interface IGaugeView { int Level { get; } }\n")) };
+        var compiler = new SourceCompiler(Path.Combine(Cache, "views"), generators: new[] { typeof(Sadk.ReadModel.Generator.ReadModelGenerator).Assembly.Location });
+        var build = compiler.Build("views", part, sources, compiler.EngineReferences(client: false), client: false);
+        Assert.True(build.Succeeded, string.Join("\n", build.Diagnostics));
+        var context = new System.Runtime.Loader.AssemblyLoadContext("views", isCollectible: true);
+        try
+        {
+            var assembly = context.LoadFromStream(new MemoryStream(build.Image));
+            Assert.NotNull(assembly.GetType("Views.GaugeViewSnapshot"));
+            Assert.NotNull(assembly.GetType("Views.GaugeViewPublisher"));
+        }
+        finally { context.Unload(); }
+    }
+
+    /// <summary>
     /// Godot loads the engine from its bytes when the game runs from the Godot project: the assembly names no file, and a source
     /// mod compiles against the one in the program's folder.
     /// </summary>

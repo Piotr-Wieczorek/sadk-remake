@@ -119,7 +119,13 @@ public sealed class GenerateMapDialog(EditorContext context, Func<EditorView?> v
         if (!newMap)
         {
             var run = new GeneratorRun(Context.Edit, where, values, Context.Registry, VertexFrame.Of(Context.Geometry), GeneratorImages.Load);
-            var said = generator.Generate(run);
+            string? said;
+            try { said = generator.Generate(run); }
+            catch (Exception e)
+            {
+                // the generator is mod code: whatever it throws reaches the dialog's own rollback as one kind of failure
+                throw new InvalidOperationException($"generator '{type.Id}': {e.Message}", e);
+            }
             return Report(said, run.Notes);
         }
         if (Context.Mod.Simulation is not { } catalog) return null;
@@ -143,11 +149,12 @@ public sealed class GenerateMapDialog(EditorContext context, Func<EditorView?> v
                 VertexFrame.For(scaling, edit.Map.VertexWidth, edit.Map.VertexHeight), GeneratorImages.Load);
             string? said;
             try { said = generator.Generate(run); }
-            catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-                                          or UnauthorizedAccessException)
+            catch (Exception e)
             {
+                // the generator is mod code: any exception is reported with its registration id, never thrown into Godot's callback
                 edit.Undo(edit.End());
-                Say(string.Format(Locale.Fetch("!core.mapeditor.dialog.failed"), e.Message));
+                GD.PushError($"core.mapeditor: generator '{type.Id}': {e}");
+                Say(string.Format(Locale.Fetch("!core.mapeditor.dialog.failed"), $"{type.Id}: {e.Message}"));
                 return null;
             }
             var record = edit.End();

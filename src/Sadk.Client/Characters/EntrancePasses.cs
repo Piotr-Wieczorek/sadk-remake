@@ -87,7 +87,10 @@ public sealed class EntrancePasses
     public long TargetOf(long settler) => walkers.TryGetValue(settler, out var w) ? w.Target : -1;
 
     /// <summary>
-    /// One published record: its events, its motion samples, then every figure's update.
+    /// One published record: its events, its motion samples, then every figure's update. A record that more records of the
+    /// frame follow (<see cref="TickRecord.MoreFollow"/>, sim-boundary.md §4.2) updates only the figures it has a sample of
+    /// (a door is passed only by a step that runs, and a running step is sampled every tick); the frame's last record updates
+    /// every figure.
     /// </summary>
     public void Apply(TickRecord record)
     {
@@ -138,20 +141,28 @@ public sealed class EntrancePasses
                     break;
             }
         foreach (var m in record.Motion.Span)
-            if (walkers.TryGetValue(m.Id.Value, out var w)) w.Last = m;
-        foreach (var (id, w) in walkers)
-        {
-            if (w.PathChanged)
+            if (walkers.TryGetValue(m.Id.Value, out var w))
             {
-                // CharacterMovement::SetPath S 006c5160: a street spline only for a rough walk on a street path (the street the
-                // street set draws: StreetSet::AddStreetFromRoute S 0069f570 draws every logic street of two cells or more)
-                w.OnSpline = w.Last.Street.IsValid && (w.Last.Flags & MotionFlags.FineMode) == 0;
-                w.PathChanged = false;
+                w.Last = m;
+                if (record.MoreFollow) Step(m.Id.Value, w);
             }
-            // CCharacter::UpdateLogic S 006909f0 skips a dead settler
-            if (w.State == SettlerStates.Dead) continue;
-            Update(id, w);
+        if (record.MoreFollow) return;
+        foreach (var (id, w) in walkers) Step(id, w);
+    }
+
+    // one figure's update of the tick
+    void Step(long id, Walker w)
+    {
+        if (w.PathChanged)
+        {
+            // CharacterMovement::SetPath S 006c5160: a street spline only for a rough walk on a street path (the street the
+            // street set draws: StreetSet::AddStreetFromRoute S 0069f570 draws every logic street of two cells or more)
+            w.OnSpline = w.Last.Street.IsValid && (w.Last.Flags & MotionFlags.FineMode) == 0;
+            w.PathChanged = false;
         }
+        // CCharacter::UpdateLogic S 006909f0 skips a dead settler
+        if (w.State == SettlerStates.Dead) return;
+        Update(id, w);
     }
 
     /// <summary>

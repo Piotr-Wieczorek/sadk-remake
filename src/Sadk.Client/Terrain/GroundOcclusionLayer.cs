@@ -6,8 +6,8 @@ namespace Core.Game.Rendering.Terrain;
 /// core.game's baked ambient occlusion of the ground (docs/remake/renderer.md §25 item 1; the remake's own, the setting
 /// <c>&lt;Terrain occlusion&gt;</c>, <see cref="GroundOcclusionLevel"/>): a <see cref="GroundOcclusion"/> baked on a worker when a
 /// map is shown, kept as an RG8 texture with mipmaps in the globals <see cref="TextureGlobal"/>, <see cref="MappingGlobal"/>
-/// and <see cref="StrengthGlobal"/> (core.game's, <c>shaders/terrain/occlusion.gdshaderinc</c>). The terrain passes, the
-/// streets and the ground decals darken by its R channel; the trees, rocks and doodads by its G channel at their foot. Off
+/// and <see cref="StrengthGlobal"/> (core.game's, <c>shaders/terrain/occlusion.gdshaderinc</c>). The terrain passes and the
+/// streets darken by its R channel (a ground decal shows over the terrain's darkening); the trees, rocks and doodads by its G channel at their foot. Off
 /// sets the strength to 0, so every shader skips its read and draws the original's light.
 /// <para>
 /// The map objects and the buildings report what they occlude (<see cref="SetOccluder"/>, <see cref="RemoveOccluder"/>,

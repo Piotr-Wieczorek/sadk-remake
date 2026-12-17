@@ -112,6 +112,13 @@ and their addresses. Gaps that run through many elements:
 - **Tooltips**: the tip host (`Sadk.Presentation/Ui/UiTip.cs`) shows every widget's tip as the original's popups (`tipDefault` and the rich
   `tipGood`, `tipBuilding`, `tipInfoboxBuilding`, `tipSoldier`, `tipSacrifice`); a text block in a rich tip is laid out by a
   Godot rich text [inferred].
+- **Key hints in tips**: the original's tip texts end in the key of the element's hotkey (`Statistiken (S)`). The remake's keys are
+  rebindable input actions, so an element of the layout with a `hotkey` attribute has that trailing parenthesis replaced when its
+  tip opens (`UiBuilder.KeyHint`, `Sadk.Engine.Text.KeyHints`): by the keys bound to the action its widget names with
+  `HudWidgetContext.KeyAction` (named as the Options' key page names them), and removed when the action has no key or the
+  element has no action (`btBack`, `btForward`). It follows a rebinding without a restart. At the default keys:
+  `btInfoMap1` (Space), `btInfoMap3` (M), `btSpeed` (V), `btSettings` (L), `btTutorial` (T); `btStatistics`, `btQuests` and
+  `btInfoMap2` show no hint (their actions have no default key: S and Q are the camera's, E turns it).
 - **Text placement** (`Sadk.Presentation/Ui/TextPlacement.cs`, `UiBuilder.Anchor`): every layout text, button caption,
   list and drop-down row, combo box header, info box and build menu headline, build menu tab caption and the pause text
   stands where the original draws it in either interface font: the point in the original's arithmetic from the real

@@ -75,10 +75,13 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
 
     public bool InVertexGrid(FinePos v) => v.X >= 0 && v.Y >= 0 && v.X < VertexWidth && v.Y < VertexHeight;
 
-    int Index(MapPos c) => InMap(c) ? c.Y * Width + c.X : throw new ArgumentOutOfRangeException(nameof(c), c, $"outside the {Width} × {Height} map");
+    int Index(MapPos c) => InMap(c) ? c.Y * Width + c.X : OutsideMap(c);
 
-    public int HeightAt(FinePos v) => InVertexGrid(v) ? heights[v.Y * VertexWidth + v.X]
-        : throw new ArgumentOutOfRangeException(nameof(v), v, $"outside the {VertexWidth} × {VertexHeight} vertex grid");
+    public int HeightAt(FinePos v) => InVertexGrid(v) ? heights[v.Y * VertexWidth + v.X] : OutsideVertexGrid(v);
+
+    // the errors apart from the reads, so that the JIT inlines the reads: their messages' code is larger than it inlines
+    int OutsideMap(MapPos c) => throw new ArgumentOutOfRangeException(nameof(c), c, $"outside the {Width} × {Height} map");
+    int OutsideVertexGrid(FinePos v) => throw new ArgumentOutOfRangeException(nameof(v), v, $"outside the {VertexWidth} × {VertexHeight} vertex grid");
 
     public int PatternAt(MapPos c) => patterns[Index(c)];
     public uint GridStateAt(MapPos c) => gridStates[Index(c)];
@@ -94,26 +97,52 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
     public uint ConstructionFlagsAt(MapPos c, int player) => construction[player][Index(c)];
     public EntityId ObjectAt(MapPos c, CellLayer layer) => layers[(int)layer][Index(c)];
 
+    /// <summary>
+    /// The objects of a layer on the cells of one row, by column.
+    /// </summary>
+    public ReadOnlySpan<EntityId> ObjectsInRow(int y, CellLayer layer) => layers[(int)layer].AsSpan(y * Width, Width);
+
     // ── Writers: the only way other systems change the grids (the original's MapModifier) ──────────────────────────
 
-    public void SetBits(MapPos c, uint mask) => gridStates[Index(c)] |= mask;
-    public void ClearBits(MapPos c, uint mask) => gridStates[Index(c)] &= ~mask;
+    public void SetBits(MapPos c, uint mask)
+    {
+        gridStates[Index(c)] |= mask;
+        statesDirty.Mark(c.X, c.Y);
+    }
+
+    public void ClearBits(MapPos c, uint mask)
+    {
+        gridStates[Index(c)] &= ~mask;
+        statesDirty.Mark(c.X, c.Y);
+    }
 
     /// <summary>
     /// A cell's grid bits written as a whole, unannounced: the map editor's undo puts a cell back as it was
     /// (<see cref="Editing.MapEditing"/>, a remake addition); everything else sets and clears single bits.
     /// </summary>
-    public void SetGridState(MapPos c, uint state) => gridStates[Index(c)] = state;
+    public void SetGridState(MapPos c, uint state)
+    {
+        gridStates[Index(c)] = state;
+        statesDirty.Mark(c.X, c.Y);
+    }
 
     /// <summary>
     /// Puts an entity into a cell's object layer (<c>SetDepositAtCell</c> and its siblings, S 006737d0..00674040).
     /// </summary>
-    public void SetObject(MapPos c, CellLayer layer, EntityId id) => layers[(int)layer][Index(c)] = id;
+    public void SetObject(MapPos c, CellLayer layer, EntityId id)
+    {
+        layers[(int)layer][Index(c)] = id;
+        objectsDirty[(int)layer].Mark(c.X, c.Y);
+    }
 
     /// <summary>
     /// Empties a cell's object layer.
     /// </summary>
-    public void ClearObject(MapPos c, CellLayer layer) => layers[(int)layer][Index(c)] = EntityId.None;
+    public void ClearObject(MapPos c, CellLayer layer)
+    {
+        layers[(int)layer][Index(c)] = EntityId.None;
+        objectsDirty[(int)layer].Mark(c.X, c.Y);
+    }
 
     /// <summary>
     /// A player's construction flags of a cell, for the system that computes them.
@@ -316,6 +345,7 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
         landCells = m.LandCellCount;
         for (int p = 0; p < PlayerTable.SlotCount; p++) construction[p] = new uint[cells];
         for (int l = 0; l < layers.Length; l++) layers[l] = Enumerable.Repeat(EntityId.None, cells).ToArray();
+        ResizeTracking();
     }
 
     // a stored grid of another size than W·H (the loaders do not cross-check, map-format.md §4.4): cut or padded

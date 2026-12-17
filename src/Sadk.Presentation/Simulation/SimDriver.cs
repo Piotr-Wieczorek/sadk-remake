@@ -24,9 +24,10 @@ namespace Sadk.Presentation.Simulation;
 /// <para>
 /// With a host that runs its ticks on a thread of its own (sim-boundary.md §4.3, <see cref="SimHost.StartThread"/>) it hands
 /// the world over at Godot's drawing: when the frame's drawing begins (<c>RenderingServer.FramePreDraw</c>) the host starts
-/// the frame's ticks on that thread (<see cref="ISimHost.BeginDraw"/>), and when it ends (<c>FramePostDraw</c>) the driver
-/// waits for them (<see cref="ISimHost.EndDraw"/>), so input, the interface and every node's update read the world on the
-/// main thread as before. Their records come with the next frame's advance.
+/// the due ticks on that thread (<see cref="ISimHost.BeginDraw"/>), and when it ends (<c>FramePostDraw</c>) the driver takes
+/// the world back at the next tick boundary (<see cref="ISimHost.EndDraw"/>; the ticks that did not run are owed to the next
+/// drawing), so input, the interface and every node's update read the world on the main thread as before. Their records
+/// come with the next frame's advance.
 /// </para>
 /// </summary>
 public sealed partial class SimDriver : Node
@@ -40,10 +41,27 @@ public sealed partial class SimDriver : Node
     double drawWaitMs;
 
     /// <summary>
-    /// The milliseconds the main thread has waited, since the driver was made, for the frames' ticks after their drawing
+    /// The milliseconds the main thread has waited, since the driver was made, for the tick that ran when a drawing ended
     /// (<see cref="ISimHost.EndDraw"/>), for a performance readout.
     /// </summary>
     public double DrawWaitTotalMs { get; private set; }
+
+    /// <summary>
+    /// The logic ticks handed over since the driver was made (<see cref="FrameTicks.Ticks"/>), for a performance readout.
+    /// </summary>
+    public long TicksTotal { get; private set; }
+
+    /// <summary>
+    /// The due ticks owed at the frames' hand-overs, summed since the driver was made (<see cref="FrameTicks.Owed"/>: a
+    /// drawing ended before them), for a performance readout: above 0 the simulation does not keep up with the game speed.
+    /// </summary>
+    public long OwedTotal { get; private set; }
+
+    /// <summary>
+    /// The milliseconds the frames' records took their consumers (every handler of <see cref="Published"/> and
+    /// <see cref="Advanced"/>), since the driver was made, for a performance readout.
+    /// </summary>
+    public double ConsumersTotalMs { get; private set; }
 
     public override void _EnterTree()
     {
@@ -154,8 +172,11 @@ public sealed partial class SimDriver : Node
         FrameTicks frame;
         try
         {
+            bool paused = GetTree().Paused;
+            // the ticks that earlier drawings left do not run on into the pause
+            if (paused && host is SimHost owing) owing.DropOwed();
             using (FrameProfile.Time("advance"))
-                frame = host.Advance(LocalPause.SimSeconds(GetTree().Paused, delta), PresentationClock.Current.RealDelta);
+                frame = host.Advance(LocalPause.SimSeconds(paused, delta), PresentationClock.Current.RealDelta);
         }
         catch (Exception e)
         {
@@ -163,12 +184,16 @@ public sealed partial class SimDriver : Node
             Fail(host, e);
             return;
         }
+        long consumers = Stopwatch.GetTimestamp();
         if (FrameProfile.On) PublishProfiled(frame);
         else
         {
             foreach (var record in frame.Records) Published?.Invoke(record);
             Advanced?.Invoke(frame);
         }
+        ConsumersTotalMs += Stopwatch.GetElapsedTime(consumers).TotalMilliseconds;
+        TicksTotal += frame.Ticks;
+        OwedTotal += frame.Owed;
         if (Profile) Report(frame, start, drawWaitMs);
         drawWaitMs = 0;
         float speed = host.Clock.TimeScale;
@@ -188,7 +213,8 @@ public sealed partial class SimDriver : Node
     }
 
     // a frame whose driver share reaches SlowFrameMs: its parts of 1 ms and more, the longest first (a part holds the parts
-    // timed inside it); with the ticks on their own thread, the wait for them after the last drawing ("drawwait") is a part
+    // timed inside it); with the ticks on their own thread, the wait for the tick that ran when the last drawing ended
+    // ("drawwait") is a part, and the due ticks owed at the hand-over are named ("owed")
     static void Report(FrameTicks frame, long start, double drawWait)
     {
         var parts = FrameProfile.End();
@@ -196,7 +222,7 @@ public sealed partial class SimDriver : Node
         if (parts is null || total < SlowFrameMs) return;
         if (drawWait > 0) parts["drawwait"] = drawWait;
         var slow = parts.Where(p => p.Value >= 1).OrderByDescending(p => p.Value).Select(p => $"{p.Key}={p.Value:0.0}ms");
-        GD.Print($"SLOW FRAME {total:0.0}ms ticks={frame.Records.Count} {string.Join(' ', slow)}");
+        GD.Print($"SLOW FRAME {total:0.0}ms ticks={frame.Ticks} records={frame.Records.Count} owed={frame.Owed} {string.Join(' ', slow)}");
     }
 
     // a handler's class and method; a lambda's class is the one it was written in

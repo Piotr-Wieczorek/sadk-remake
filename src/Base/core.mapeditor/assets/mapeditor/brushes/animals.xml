@@ -1,0 +1,41 @@
+<!-- core.mapeditor's brushes (docs/remake/map-editor.md §4.2): animals. Made by Piotr-Wieczorek after
+     DnG-AdK-Mapedit's brushes and the shipped maps. Each names the converted installation's entries by kind and key; the
+     group is a text of core.mapeditor; biomes, where given, are the object list's (mapeditor/objects.xml), else the
+     editor takes those of the entries. -->
+<Brushes>
+  <Brush id="core.mapeditor.animals_bavaria" name="Animals Bavaria" group="!core.mapeditor.brushes.group.animals" form="spread" size="7">
+    <Entry kind="animal" key="animal_bear" weight="1"/>
+    <Entry kind="animal" key="animal_boar" weight="1"/>
+    <Entry kind="animal" key="animal_deer" weight="1"/>
+    <Entry kind="animal" key="animal_elk" weight="1"/>
+    <Entry kind="animal" key="animal_rabbit" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.animals_dng" name="Animals DnG" group="!core.mapeditor.brushes.group.animals" form="spread" size="7">
+    <Entry kind="animal" key="animal_deer" weight="1"/>
+    <Entry kind="animal" key="animal_elk" weight="1"/>
+    <Entry kind="animal" key="animal_rabbit" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.highland_animals" name="__Highland Animals" group="!core.mapeditor.brushes.group.animals" biomes="highland" form="spread" size="7">
+    <Entry kind="animal" key="animal_deer" weight="1"/>
+    <Entry kind="animal" key="animal_boar" weight="1"/>
+    <Entry kind="animal" key="animal_elk" weight="1"/>
+    <Entry kind="animal" key="animal_highlandcattle" weight="1"/>
+    <Entry kind="animal" key="animal_sheep" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.snow_animals" name="--Snow Animals" group="!core.mapeditor.brushes.group.animals" biomes="snow" form="spread" size="7">
+    <Entry kind="animal" key="animal_polarbear" weight="1"/>
+    <Entry kind="animal" key="animal_mountainhare" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.med_animals" name="!!!MED Animals" group="!core.mapeditor.brushes.group.animals" biomes="desert" form="spread" size="7">
+    <Entry kind="animal" key="animal_deer" weight="1"/>
+    <Entry kind="animal" key="animal_boar" weight="1"/>
+    <Entry kind="animal" key="animal_elk" weight="1"/>
+    <Entry kind="animal" key="animal_rabbit" weight="1"/>
+    <Entry kind="animal" key="animal_ox" weight="1"/>
+    <Entry kind="animal" key="animal_goat" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.desert_animals" name="Desert Animals" group="!core.mapeditor.brushes.group.animals" biomes="desert" form="spread" size="7">
+    <Entry kind="animal" key="animal_goat" weight="1"/>
+    <Entry kind="animal" key="animal_camel" weight="1"/>
+  </Brush>
+</Brushes>

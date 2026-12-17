@@ -139,7 +139,8 @@ public sealed partial class MapEditing
         if (d.Military.TerritoryBuilding)
         {
             if (!Map.Query.HasNoTerritoryBuildingWithinRadius4(cell)) return BuildingCheck.TooClose;
-            return GameQuery.AllOwnedBy(Map, slot).CanPlaceBuildingTypeAt(d, cell, slot, allowBorder: true) ? BuildingCheck.Ok : BuildingCheck.NoRoom;
+            // the ground's rule a new game's map buildings are placed by (VillageSystem.CheckGround)
+            return Village.CheckGround(d, slot, cell);
         }
         if (Map.Query.CanPlaceBuildingTypeAt(d, cell, slot)) return BuildingCheck.Ok;
         return own ? BuildingCheck.NoRoom : BuildingCheck.NotOwnLand;

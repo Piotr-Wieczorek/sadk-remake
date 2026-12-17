@@ -181,6 +181,9 @@ public sealed class ModSettings
                  double min = double.NaN, double max = double.NaN)
     {
         var full = name.Contains('.') ? name : $"{CurrentMod}.{name}";
+        // a mod declares in its own namespace only: a dotted name of another mod's id would take that mod's setting
+        if (CurrentMod.Length > 0 && !full.StartsWith(CurrentMod + ".", StringComparison.Ordinal))
+            throw new ArgumentException($"setting {full}: a setting of mod {CurrentMod} is named {CurrentMod}.<name>");
         var d = new SettingDeclaration(CurrentMod, full, scope, @default, description, choices, min, max);
         if (!d.Accepts(@default)) throw new ArgumentException($"setting {full}: the default is outside its range");
         if (!declarations.TryAdd(full, d)) throw new InvalidOperationException($"setting {full} declared twice");
@@ -199,20 +202,58 @@ public sealed class ModSettings
         }
     }
 
+    /// <summary>
+    /// A <see cref="SettingScope.Startup"/> or <see cref="SettingScope.User"/> setting's current value (its default when none
+    /// was stored). A <see cref="SettingScope.Match"/> setting is refused: a running match reads its own values
+    /// (<c>World.MatchSettings</c>, the same on every machine), and the value the next match starts with is
+    /// <see cref="GetMatchDefault{T}"/>; the profile's value read in the simulation would differ between peers.
+    /// </summary>
+    /// <exception cref="KeyNotFoundException">no setting of that name is declared</exception>
+    /// <exception cref="InvalidOperationException">the setting is a match setting</exception>
     [ModApi]
-    public T Get<T>(string name) where T : notnull =>
-        values.TryGetValue(name, out var v) ? (T)v
-        : declarations.TryGetValue(name, out var d) ? (T)d.Default
-        : throw new KeyNotFoundException($"no setting {name}");
+    public T Get<T>(string name) where T : notnull => (T)Value(name);
 
     /// <summary>
-    /// A setting's current value (its default when none was stored).
+    /// A <see cref="SettingScope.Startup"/> or <see cref="SettingScope.User"/> setting's current value (its default when none
+    /// was stored); a <see cref="SettingScope.Match"/> setting is refused, as by <see cref="Get{T}"/>.
     /// </summary>
+    /// <exception cref="KeyNotFoundException">no setting of that name is declared</exception>
+    /// <exception cref="InvalidOperationException">the setting is a match setting</exception>
     [ModApi]
-    public object Value(string name) =>
-        values.TryGetValue(name, out var v) ? v
-        : declarations.TryGetValue(name, out var d) ? d.Default
-        : throw new KeyNotFoundException($"no setting {name}");
+    public object Value(string name)
+    {
+        var d = Declaration(name);
+        if (d.Scope == SettingScope.Match)
+            throw new InvalidOperationException($"{name} is a match setting: a match reads World.MatchSettings, the next match's value is GetMatchDefault");
+        return Stored(d);
+    }
+
+    /// <summary>
+    /// The value a <see cref="SettingScope.Match"/> setting has for the next match (the profile's, its default when none was
+    /// stored): what the match setup offers and a new match starts with. A running match reads <c>World.MatchSettings</c>.
+    /// </summary>
+    /// <exception cref="KeyNotFoundException">no setting of that name is declared</exception>
+    /// <exception cref="InvalidOperationException">the setting is no match setting</exception>
+    [ModApi(Since = "0.3")]
+    public T GetMatchDefault<T>(string name) where T : notnull => (T)MatchDefault(name);
+
+    /// <summary>
+    /// The value a <see cref="SettingScope.Match"/> setting has for the next match, as <see cref="GetMatchDefault{T}"/>.
+    /// </summary>
+    /// <exception cref="KeyNotFoundException">no setting of that name is declared</exception>
+    /// <exception cref="InvalidOperationException">the setting is no match setting</exception>
+    [ModApi(Since = "0.3")]
+    public object MatchDefault(string name)
+    {
+        var d = Declaration(name);
+        if (d.Scope != SettingScope.Match) throw new InvalidOperationException($"{name} is a {d.Scope.ToString().ToLowerInvariant()} setting, not a match setting");
+        return Stored(d);
+    }
+
+    SettingDeclaration Declaration(string name) =>
+        declarations.TryGetValue(name, out var d) ? d : throw new KeyNotFoundException($"no setting {name}");
+
+    object Stored(SettingDeclaration d) => values.TryGetValue(d.Name, out var v) ? v : d.Default;
 
     /// <summary>
     /// The declarations of one scope, in name order.
@@ -256,10 +297,10 @@ public sealed class ModSettings
     }
 
     /// <summary>
-    /// The value a setting has from the next load on: a startup setting's kept new value (<see cref="SetPending"/>), else its
-    /// current value.
+    /// The value a setting has from the next load on, of any scope: a startup setting's kept new value
+    /// (<see cref="SetPending"/>), else its stored value (a match setting's: the one the next match starts with).
     /// </summary>
-    public object NextValue(string name) => pending.TryGetValue(name, out var v) ? v : Value(name);
+    public object NextValue(string name) => pending.TryGetValue(name, out var v) ? v : Stored(Declaration(name));
 
     /// <summary>
     /// A mod's title (its manifest's), for the options; its id when none was given.

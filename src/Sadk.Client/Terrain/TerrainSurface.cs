@@ -94,7 +94,7 @@ public sealed class TerrainSurface
     /// and readers take no lock (the smooth normals' lock only guards their first computation), so a reader during the
     /// update may see a mix of old and new values inside the returned rectangle and nowhere else. Every such reader is to
     /// be run again over it and its result dropped: the terrain's normal patches are versioned by the changes they overlap
-    /// (<see cref="TerrainNormals"/>), a building's decal is laid again.
+    /// (<see cref="TerrainNormals"/>).
     /// </para>
     /// </summary>
     public (int X0, int Y0, int X1, int Y1) UpdateHeights(int[] mapHeights, int x0, int y0, int x1, int y1)

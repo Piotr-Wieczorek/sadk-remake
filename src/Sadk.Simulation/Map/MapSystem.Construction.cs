@@ -26,8 +26,8 @@ public sealed partial class MapSystem
         RecomputeConstruction(flush.AllConstruction ? All : flush.ConstructionCells.Clamp(Width, Height));
 
     /// <summary>
-    /// Recomputes the construction flags of a rectangle of cells for every active player: players outer, then x, then y (the
-    /// order does not change the result: the predicate does not read the construction map).
+    /// Recomputes the construction flags of a rectangle of cells for every active player, row by row (the original: column by
+    /// column; the order does not change the result: the predicate does not read the construction map).
     /// </summary>
     public void RecomputeConstruction(GridRect rect)
     {
@@ -37,8 +37,8 @@ public sealed partial class MapSystem
         foreach (var p in players.ActivePlayers)
         {
             var grid = construction[p.Index];
-            for (int x = rect.X0; x <= rect.X1; x++)
-                for (int y = rect.Y0; y <= rect.Y1; y++)
+            for (int y = rect.Y0; y <= rect.Y1; y++)
+                for (int x = rect.X0; x <= rect.X1; x++)
                     grid[y * Width + x] = q.ComputeCellFlags(new MapPos(x, y), p.Index);
             World.Emit(new MapChanged(MapLayer.ConstructionFlags, rect, p.Index));
         }

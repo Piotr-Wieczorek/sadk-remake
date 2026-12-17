@@ -286,9 +286,23 @@ public sealed class ObjectChoice
     }
 
     /// <summary>
-    /// The biome the list shows, or null for all.
+    /// The biome the object list and the brush list show, or null for all (<see cref="BiomeChanged"/>).
     /// </summary>
-    public string? Biome { get; set; }
+    public string? Biome
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            BiomeChanged?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// The biome changed (the Objects tab's, the Brushes tab's or the brush editor's choice), so every list shows the new one.
+    /// </summary>
+    public event Action? BiomeChanged;
 
     /// <summary>
     /// Add's option: an object already on the place is replaced (without it the place is skipped).

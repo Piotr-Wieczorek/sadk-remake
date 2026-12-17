@@ -111,9 +111,7 @@ public sealed class RoutesMode : EditorMode
         {
             if (Context.Edit.RouteAtBuoy(p.Cell) is { } r)
             {
-                BeginStroke("!core.mapeditor.routes.remove");
-                Context.Edit.RemoveRoute(r.Id);
-                EndStroke();
+                if (!Stroke("!core.mapeditor.routes.remove", () => Context.Edit.RemoveRoute(r.Id))) return true;
                 Context.Shaping.Waypoints.Remove(r.Id);
                 if (chosen == r.Id) chosen = EntityId.None;
             }
@@ -182,9 +180,9 @@ public sealed class RoutesMode : EditorMode
             Context.Say("!core.mapeditor.routes.noway");
             return;
         }
-        BeginStroke("!core.mapeditor.routes.add");
-        chosen = Context.Edit.AddRoute(path);
-        EndStroke();
+        var added = EntityId.None;
+        if (!Stroke("!core.mapeditor.routes.add", () => added = Context.Edit.AddRoute(path))) return;
+        chosen = added;
         Context.Shaping.Waypoints[chosen] = [];
     }
 
@@ -246,9 +244,8 @@ public sealed class RoutesMode : EditorMode
         var points = dragPoints!;
         if (route is not null && good is not null && !good.SequenceEqual(route.Path))
         {
-            BeginStroke("!core.mapeditor.routes.shape");
-            bool done = Context.Edit.SetRoutePath(route.Id, good);
-            EndStroke();
+            bool done = false;
+            Stroke("!core.mapeditor.routes.shape", () => done = Context.Edit.SetRoutePath(route.Id, good));
             if (done)
             {
                 // the waypoints the kept way passes; a blocked one is dropped

@@ -74,6 +74,9 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
             "looked up from the tribe and the registry at the activation and again by the load"),
         (new(@"^AiPlayer\.(LowResResourceAdds|ResourceAdds)\.width$"), "the map's"),
         (new(@"^AiPlayer\.SacrificeManager\.State\."), "rebuilt at the start of every sacrifice update (S 0059cf60), not saved"),
+        (new(@"^AiPlayer\.Construction\.Streets\.(pathCells\[\]|plan\.)"), "the street construction's kept plan and path buffer: restarted before every use (AiStreetPlan.Restart; the original makes a new plan per call, S 005a9930), not saved"),
+        (new(@"^AiPlayer\.Construction\.Building\.Search\.waterCost\.maxDepth$"), "the kept step cost's search depth, fixed when it is made"),
+        (new(@"^AiPlayer\.NeedsArrangement\.(consumerSpans|holders)\[\]$"), "the need placement's kept buffers, cleared before every placement"),
     };
 
     sealed class Probe(World world)
@@ -90,7 +93,9 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
             typeof(Def).IsAssignableFrom(t) || typeof(RegistryEntry).IsAssignableFrom(t) || typeof(World).IsAssignableFrom(t)
             || typeof(SimSystem).IsAssignableFrom(t) || typeof(Delegate).IsAssignableFrom(t) || typeof(Type).IsAssignableFrom(t)
             || typeof(Sadk.Engine.Registry.Registry).IsAssignableFrom(t) || t.IsInterface || t.IsPointer
-            || t.Name is "WalkWorld" or "AStar";   // the movement's services and the searches' scratch
+            || t.Name is "WalkWorld" or "AStar"    // the movement's services and the searches' scratch
+            || t.Name is "FlagSearchStamps";       // the street net's search stamps: a flag's effective mark is hashed, its
+                                                   // stamp table and change counter are the searches' bookkeeping
 
         /// <summary>
         /// An entity of its own: a field that references one is a link, and the entity's fields are named from its own type.

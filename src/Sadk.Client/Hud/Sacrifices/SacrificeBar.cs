@@ -12,7 +12,8 @@ namespace Core.Game.Rendering.Hud.Sacrifices;
 /// <summary>
 /// The sacrifice bar top right (<c>nMenu::SacrificePanel</c>, <c>menuingame.xml &lt;sacrificePanel&gt;</c>; ingame-ui.md §3.8.9): the
 /// running, prepared, ready and researched sacrifices of the local player in one row, the sacrifices aimed at the local player in
-/// a second, refreshed every frame from the views by <see cref="SacrificeBarModel"/>. Built from the layout:
+/// a second, refreshed every frame from the views by <see cref="SacrificeBarModel"/> into two frames in turn, of which only what
+/// changed reaches the buttons. Built from the layout:
 /// <list type="bullet">
 /// <item><description>the panel: its nine-slice <c>shape</c> (<c>ui_ingame 480 872 40 40</c>, border 16, stretched) at its deployment
 /// (aligned right and top, offset −30 52, 50 × 61 until the bar sizes it), under the HUD root after the goods bar
@@ -45,6 +46,10 @@ public sealed partial class SacrificeBar : Control
     readonly Item[] sacrifices = Array.Empty<Item>();
     readonly Item[] incoming = Array.Empty<Item>();
     readonly Dictionary<RegistryEntry, Texture2D?> pictures = new();
+
+    // the frame being filled while Shown is on screen; the owners' lookup, made once
+    SacrificeBarFrame spare = new();
+    Func<EntityId, int?>? ownerOf;
 
     /// <summary>
     /// The places of the layout.
@@ -179,19 +184,34 @@ public sealed partial class SacrificeBar : Control
     public override void _Process(double delta)
     {
         if (host?.World?.View<ISacrificesView>() is not { } view) return;
-        var world = host.World;
-        int? OwnerOf(EntityId id) => world.TryGet<IBuildingView>(id, out var b) ? b.Owner : null;
-        Apply(SacrificeBarModel.Update(view, OwnerOf, local, Layout, panel.Size.X, panel.Size.Y));
+        ownerOf ??= id => host?.World is { } w && w.TryGet<IBuildingView>(id, out var b) ? b.Owner : null;
+        var next = SacrificeBarModel.Update(view, ownerOf, local, Layout, panel.Size.X, panel.Size.Y, spare);
+        var before = Shown;
+        Apply(next);
+        // the frame just taken off the screen is the next one filled
+        spare = before ?? new SacrificeBarFrame();
     }
 
     /// <summary>
-    /// Shows a frame: the buttons, the panel's size (its right edge stays, as its deployment aligns it right) and visibility.
+    /// Shows a frame: the buttons, the panel's size (its right edge stays, as its deployment aligns it right) and visibility. A
+    /// button whose slot is the one the shown frame has is left as it is.
     /// </summary>
     public void Apply(SacrificeBarFrame frame)
     {
+        var before = Shown;
         Shown = frame;
-        for (int i = 0; i < sacrifices.Length; i++) Show(sacrifices[i], i < frame.Sacrifices.Count ? frame.Sacrifices[i] : null);
-        for (int i = 0; i < incoming.Length; i++) Show(incoming[i], i < frame.Incoming.Count ? frame.Incoming[i] : null);
+        for (int i = 0; i < sacrifices.Length; i++)
+        {
+            var slot = i < frame.Sacrifices.Count ? frame.Sacrifices[i] : null;
+            if (before is null || ReferenceEquals(before, frame) || slot != (i < before.Sacrifices.Count ? before.Sacrifices[i] : null))
+                Show(sacrifices[i], slot);
+        }
+        for (int i = 0; i < incoming.Length; i++)
+        {
+            var slot = i < frame.Incoming.Count ? frame.Incoming[i] : null;
+            if (before is null || ReferenceEquals(before, frame) || slot != (i < before.Incoming.Count ? before.Incoming[i] : null))
+                Show(incoming[i], slot);
+        }
         if (panel.Size.X != frame.Width || panel.Size.Y != frame.Height)
         {
             panel.OffsetLeft = panel.OffsetRight - frame.Width;
@@ -200,9 +220,9 @@ public sealed partial class SacrificeBar : Control
         panel.Visible = frame.Visible;
     }
 
-    void Show(Item b, SacrificeSlot? slot)
+    void Show(Item b, SacrificeSlot? shown)
     {
-        if (slot is null)
+        if (shown is not { } slot)
         {
             b.Root.Visible = false;
             b.Building = EntityId.None;

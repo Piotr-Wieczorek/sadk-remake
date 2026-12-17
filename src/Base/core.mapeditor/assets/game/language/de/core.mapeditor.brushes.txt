@@ -5,6 +5,10 @@
 !core.mapeditor.brusheditor.open.tip	Den gewählten Pinsel ändern: was er malt, die Stärke jeder Kategorie und das Gewicht jedes Eintrags (Strg + B)
 !core.mapeditor.brusheditor.brushes	Pinsel
 !core.mapeditor.brusheditor.objects	Objekte
+!core.mapeditor.brusheditor.group	Gruppe
+!core.mapeditor.brusheditor.group.none	(die Gruppe seiner Herkunft)
+!core.mapeditor.brusheditor.group.tip	Die Gruppe, in der die Pinselliste den Pinsel zeigt: eine aus dem Menü daneben wählen oder eine neue eintippen; leer: die Gruppe seiner Herkunft
+!core.mapeditor.brusheditor.group.pick	Eine der Gruppen der Pinsel wählen
 !core.mapeditor.brusheditor.search	In allen Biomen suchen
 !core.mapeditor.brusheditor.tree.tip	Einen Eintrag auf den Pinsel ziehen, doppelt anklicken oder Hinzufügen drücken
 !core.mapeditor.brusheditor.add	Zum Pinsel hinzufügen

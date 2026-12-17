@@ -315,9 +315,10 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     /// The remake's protocol version (the first join gate), in the remake's <c>0x5adc</c> range of ids: the session's wire
     /// is the remake's (the remake block of the game information, the state hashes, commands without an original form). The
     /// original's build version (<c>NComm_GetBuildVersion</c> S 0041f230, 34688) differs, so an original client is refused
-    /// at the first gate with <c>!VERSION MISMATCH</c>: the remake plays only with remakes.
+    /// at the first gate with <c>!VERSION MISMATCH</c>: the remake plays only with remakes. Revision 3: the rejoin secret
+    /// (<see cref="RejoinEvent.Secret"/>, <see cref="RejoinKeysEvent"/>).
     /// </summary>
-    public const int RemakeProtocolVersion = 0x5adc0002;
+    public const int RemakeProtocolVersion = 0x5adc0003;
 
     readonly object sync = new();
     INetLink link;
@@ -349,6 +350,7 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
             clock = () => watch.Elapsed.TotalSeconds;
         }
         passwordMd5 = PasswordHash(options.Password);
+        rejoinKeys[options.Guid] = RejoinKeysEvent.KeyOf(rejoinSecret);
         StartUpNetwork();
     }
 
@@ -578,9 +580,9 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
                     Notice(SessionNoticeKind.Error, $"an event from {from:x8} does not read: {ex.Message}");
                     return;
                 }
-                // the original trusts the sender id in the body; the remake binds it to the link's peer (§9)
-                e.SenderId = from;
-                HandleEvent(e, null);
+                // the original trusts the sender id and slot in the body; the remake takes both from the link's peer (§9) and
+                // checks the event against who may send it
+                if (Admit(e, from)) HandleEvent(e, null);
                 break;
             case NetChannel.ClientPackage:
                 if (IsHost) AddClientPackage(from, data);
@@ -660,7 +662,9 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
 
     /// <summary>
     /// <c>NComm_Manager::HandleEvent</c> S 0040e560 for the session events; <c>into</c> takes the commands of a package that
-    /// runs at a net tick boundary (null for the immediate queue).
+    /// runs at a net tick boundary (null for the immediate queue). What a peer sends comes here only after its check against who
+    /// may send it (<see cref="SenderOf"/>: <see cref="Admit"/> on the immediate channel, <see cref="AdmitBlock"/> for a client's
+    /// package on the host); the session's own events and the host's merged packages come as they are.
     /// </summary>
     void HandleEvent(NetEvent e, ICollection<ScheduledCommand>? into)
     {
@@ -718,6 +722,9 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
             case PeerAddressesEvent addresses:
                 if (!IsHost && e.SenderId == NetIds.Host)
                     foreach (var a in addresses.Peers) peerAddresses[a.Guid] = a;
+                break;
+            case RejoinKeysEvent keys:
+                HandleRejoinKeys(keys);
                 break;
             default:
                 // 0x3000c: consumed without an action, as the original's

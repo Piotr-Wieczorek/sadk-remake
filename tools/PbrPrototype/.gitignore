@@ -1,0 +1,4 @@
+# downloaded models: their licences (UltraSharp, UltraSharpV2: CC-BY-NC-SA-4.0) forbid redistribution
+models/
+# output: made from the player's game data, never committed
+out/

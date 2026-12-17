@@ -96,15 +96,15 @@ public sealed class GameQuery
     /// buildable bit 0x200 (size 0x10 also passes without the mining bit); a flag already there must be the player's,
     /// else a flag must fit (<see cref="CanPlaceFlagAt"/>).
     /// </summary>
-    public bool CanUseEntranceFlagCell(MapPos cell, int player, int size, bool allowBorder)
-    {
-        if (!map.InMap(cell)) return false;
-        uint s = map.GridStateAt(cell);
-        bool ground = size == 8 ? (s & GridBits.Mining) != 0 : (s & GridBits.Buildable) != 0 || (size == 0x10 && (s & GridBits.Mining) == 0);
-        if (!ground) return false;
-        if (map.ObjectAt(cell, CellLayer.Flag).IsValid) return Net?.FindFlagAt(player, cell) is not null;
-        return CanPlaceFlagAt(cell, player, allowBorder);
-    }
+    public bool CanUseEntranceFlagCell(MapPos cell, int player, int size, bool allowBorder) =>
+        map.InMap(cell) && IsEntranceGround(map.GridStateAt(cell), size) && HasOrTakesFlag(cell, player, allowBorder);
+
+    // the two halves of CanUseEntranceFlagCell, what depends on the size and what does not
+    static bool IsEntranceGround(uint s, int size) =>
+        size == 8 ? (s & GridBits.Mining) != 0 : (s & GridBits.Buildable) != 0 || (size == 0x10 && (s & GridBits.Mining) == 0);
+
+    bool HasOrTakesFlag(MapPos cell, int player, bool allowBorder) =>
+        map.ObjectAt(cell, CellLayer.Flag).IsValid ? Net?.FindFlagAt(player, cell) is not null : CanPlaceFlagAt(cell, player, allowBorder);
 
     /// <summary>
     /// <c>HasNoTerritoryBuildingWithinRadius4</c> S 0052dc30: no in-map cell of the spiral of radius 4 is the anchor of a
@@ -113,8 +113,14 @@ public sealed class GameQuery
     [ModApi]
     public bool HasNoTerritoryBuildingWithinRadius4(MapPos cell)
     {
-        foreach (var c in HexGrid.SpiralWalk(cell, 4))
-            if (map.InMap(c) && BuildingTypeAt(c) is { Military.TerritoryRange: > 0 }) return false;
+        // the spiral's cells row by row: whether there is one does not depend on the order
+        for (int y = Math.Max(0, cell.Y - 4); y <= Math.Min(map.Height - 1, cell.Y + 4); y++)
+        {
+            var row = map.ObjectsInRow(y, CellLayer.Building);
+            var (x0, x1) = HexGrid.RowWithin(cell, 4, y);
+            for (int x = Math.Max(0, x0); x <= x1 && x < row.Length; x++)
+                if (row[x].IsValid && BuildingTypeAt(new MapPos(x, y)) is { Military.TerritoryRange: > 0 }) return false;
+        }
         return true;
     }
 
@@ -255,12 +261,25 @@ public sealed class GameQuery
         if (!CanUseEntranceFlagCell(flagCell, player, size, allowBorder) && (altPlayer < 0 || !CanUseEntranceFlagCell(flagCell, altPlayer, size, allowBorder)))
             return false;
         // 4
-        bool skip = ignoreCentre;
-        foreach (var c in HexGrid.SpiralWalk(cell, 1))
+        return IsOpenAround(cell, ignoreCentre) && FitsGround(size, cell, player, ignoreCentre, altPlayer, allowBorder);
+    }
+
+    // rule 4 of CanPlaceBuildingAt, the same for every size
+    bool IsOpenAround(MapPos cell, bool ignoreCentre)
+    {
+        uint closed = GridBits.Blocked | GridBits.LogicObject;
+        if (!ignoreCentre && map.InMap(cell) && map.HasBits(cell, closed)) return false;
+        for (int dir = 0; dir < 6; dir++)
         {
-            if (skip) { skip = false; continue; }
-            if (map.InMap(c) && map.HasBits(c, GridBits.Blocked | GridBits.LogicObject)) return false;
+            var n = HexGrid.Step(cell, dir);
+            if (map.InMap(n) && map.HasBits(n, closed)) return false;
         }
+        return true;
+    }
+
+    // rules 5 to 10 of CanPlaceBuildingAt
+    bool FitsGround(int size, MapPos cell, int player, bool ignoreCentre, int altPlayer, bool allowBorder)
+    {
         // 5
         if ((size & 1) != 0 || (size & 8) != 0)
         {
@@ -278,29 +297,30 @@ public sealed class GameQuery
             return IsFreeMiningCell(cell, player, false) || (altPlayer >= 0 && IsFreeMiningCell(cell, altPlayer, allowBorder));
         // 7
         if (!IsBuildingFootprintFree(size, cell, player, ignoreCentre, altPlayer, allowBorder)) return false;
+        // the average of rules 8 and 9 (a large type is one of rule 9's)
+        bool level = (size & 6) != 0 && (size & 1) == 0;
+        int averageOf2 = level ? map.AverageHeightInRadius(cell, 2) : 0;
         // 8
         if (IsLarge(size))
         {
-            skip = ignoreCentre;
+            bool skip = ignoreCentre;
             foreach (var c in HexGrid.SpiralWalk(cell, 2))
             {
                 if (skip) { skip = false; continue; }
                 if (!map.InMap(c)) return false;
                 if (BuildingTypeAt(c) is { } other && IsLarge(other.Size)) return false;
             }
-            int average = map.AverageHeightInRadius(cell, 2);
-            if (!RingSlopeWithin(cell, average)) return false;
+            if (!RingSlopeWithin(cell, averageOf2)) return false;
         }
         // 9
-        if ((size & 6) != 0 && (size & 1) == 0)
+        if (level)
         {
-            int average = map.AverageHeightInRadius(cell, 2);
             bool centre = true;
             foreach (var c in HexGrid.SpiralWalk(cell, 2))
             {
                 if (centre) { centre = false; continue; }
                 if (!map.InMap(c)) return false;
-                int slope = map.SlopeClassFrom(average, c);
+                int slope = map.SlopeClassFrom(averageOf2, c);
                 if (slope > 3 || slope < -3) return false;
             }
             return true;
@@ -331,20 +351,26 @@ public sealed class GameQuery
     /// <c>ConstructionMap_ComputeCellFlags(cell, player)</c> S 00675610 (read 2026-10-16): the sizes 4, 2, 1, 8 and 0x10 probed
     /// in that order with <see cref="CanPlaceBuildingAt"/> (no <c>ignoreCentre</c>, no second player, no border allowance); the
     /// first that fits stores 7, 3, 1, 8 or 0x10; +0x20 when a flag fits (<see cref="CanPlaceFlagAt"/>); +0x40 when bit 1 is set
-    /// and <see cref="HasNoTerritoryBuildingWithinRadius4"/> holds.
+    /// and <see cref="HasNoTerritoryBuildingWithinRadius4"/> holds. Every change of the map asks this for a few hundred cells and
+    /// each player, so what the five sizes share (rules 1, 3 without the ground bits, and 4; rule 2 is none of theirs) is asked
+    /// once.
     /// </summary>
     public uint ComputeCellFlags(MapPos cell, int player)
     {
+        if (OwnerAt(cell) != player) return 0;
         uint flags = 0;
-        if (OwnerAt(cell) == player)
+        var flagCell = HexGrid.Step(cell, 1);
+        if (map.InMap(flagCell) && IsOpenAround(cell, false) && HasOrTakesFlag(flagCell, player, false))
         {
-            if (CanPlaceBuildingAt(4, cell, player)) flags = 7;
-            else if (CanPlaceBuildingAt(2, cell, player)) flags = 3;
-            else if (CanPlaceBuildingAt(1, cell, player)) flags = 1;
-            else if (CanPlaceBuildingAt(8, cell, player)) flags = 8;
-            else if (CanPlaceBuildingAt(0x10, cell, player)) flags = 0x10;
-            if (CanPlaceFlagAt(cell, player)) flags += 0x20;
+            uint entrance = map.GridStateAt(flagCell);
+            if (Fits(4)) flags = 7;
+            else if (Fits(2)) flags = 3;
+            else if (Fits(1)) flags = 1;
+            else if (Fits(8)) flags = 8;
+            else if (Fits(0x10)) flags = 0x10;
+            bool Fits(int size) => IsEntranceGround(entrance, size) && FitsGround(size, cell, player, false, -1, false);
         }
+        if (CanPlaceFlagAt(cell, player)) flags += 0x20;
         if ((flags & 1) != 0 && HasNoTerritoryBuildingWithinRadius4(cell)) flags += 0x40;
         return flags;
     }

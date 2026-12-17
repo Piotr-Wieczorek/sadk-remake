@@ -362,10 +362,17 @@ nothing (`GameSystem_CallSub673050` S 006010d0 → `MapModifier_RefreshPatternBi
 changed cells are listed; then the registered checks (`MapChecks.Registry`, a mod adds its own): the start positions (some
 there, each inside the map, on land, not blocked, with room for a building, none twice, the land masses they start on), the
 starting goods and sacrifices of every tribe, the harbours and ship routes (an exit, a route reaching each harbour, each
-route's harbours there), deposits and chest places in the water, animals on the cells the original's save takes them off
-(`NResources::System::RemoveAnimalsOnBlockedCells` S 0053f4a0: bits 0x1, 0x40, 0x100, 0x400; the remake's save keeps them
-and Check map lists them). Each problem is an error, a warning or a note, marked on the map while the window is open; a
-click on it moves the view there. **Statistics** (laid out after DnG's statistics window, the maintainer's tester,
+route's harbours there), the objects of the edited world where the editor does not put them (`MapChecks.Objects`: a deposit
+in the water, drawn under water at the coast, on a cliff or on a blocking texture; an animal in the water, on a cliff, on a
+blocking texture or on another cell the original's save takes animals off, `NResources::System::RemoveAnimalsOnBlockedCells`
+S 0053f4a0: bits 0x1, 0x40, 0x100, 0x400, which the remake's save keeps; doodads are never listed, they go in the water too) and
+chest places in the water. Each problem is an error, a warning or a note, marked on the map while the window is open; a
+click on it moves the view there. **Fix** (the maintainer's tester, 2026-12-16: "first show issues, then allow the user to click
+the fix button, issues selectable by checkboxes"): a problem Check map can fix (`MapProblem.Fix`, a `MapFix`: its action's
+text and the action; a misplaced deposit's or animal's is to remove it) has a box to tick; "Tick all" ticks every one (again:
+none), and Fix (with the number ticked) fixes the ticked ones in one edit, one step of Undo, and checks the map again; a
+problem gone since the check (the object removed by hand) is skipped. Nothing is fixed on its own [implemented:
+`MapChecks.Fix`, `EditorView.FixProblems`, `CheckWindow`]. **Statistics** (laid out after DnG's statistics window, the maintainer's tester,
 2026-12-11) shows one scope at a time, chosen at its top: the whole map, a start area (the cells nearest to a start
 position) or the selection. For it: the heights' distribution as a histogram (below the water level blue, above it orange,
 logarithmic at first, linear on demand; a bar's tooltip names its heights and vertices) with the lowest, highest and mean
@@ -1128,14 +1135,22 @@ sections are an open registry (`ObjectParts.Sections`: a mod registers an `Objec
 places, finds and takes away its objects); core.mapeditor's are the table's, their entries the registry's (the converted
 installation's and the mods'), named by the original's display names. Each placement goes through the open edit
 (`MapEditing`, so undo is exact) and the game's own rule for the object (map-editor-devtools.md §3.10): deposits on any land
-(`MapEditing.CanPlaceDepositOnLand`: not into water, onto a street, a flag, a building, a harbour or another object, nor a blocked
-pattern; the maintainer's tester, 2026-12-12, so trees and stones go on the mountains, the cliffs and the coast too), or, with the
+(`MapEditing.CanPlaceDepositOnLand`: not into water, onto a street, a flag, a building, a harbour or another object, nor a blocking
+texture (a blocked pattern), a cliff cell (bit 0x40, the marks of steps too steep: "blocked heights") or where the deposit would be
+drawn under water, any vertex it may stand on, its cell's sample vertex and for a type with a random offset the six beside it, below
+the water level (`MapEditing.DepositUnderWater`); the maintainer's tester, 2026-12-12 and 2026-12-16, so trees and stones go on the
+mountains and the coast too, never into the sea), or, with the
 Deposits section's option off, through the original editor's `CanPlaceDepositAt` S 0052eb10 (no shore, no mountain pattern for
 mining, a pattern with a tree type for a tree; the generators always take it, as they choose trees by the ground; a match keeps a
 deposit wherever it stands, `NResources::System::Load` S 00540fd0 checks no place); ground resources with the chosen amount, only where the cell may hold the good
 (`CanHoldResourceAtCell` S 00674210; §4.3, Add); doodads where none stands on the vertex (a blocking one
-also none of its type on the cell, S 00543dc0); animals, caves and spawn points on a walkable cell without one
-(S 0052df20, S 0052e4e0); ambient sounds where the cell has none. Caves are the spawn-point types that make animals; Spawn
+also none of its type on the cell, S 00543dc0), on any ground, the water included (water plants, ice floes, stones on the sea
+floor; the maintainer's tester, 2026-12-16); animals, caves and spawn points on a walkable cell without one
+(S 0052df20, S 0052e4e0: walkable is none of the bits blocked, which a blocking texture sets, water, cliff, building footprint,
+logic object); ambient sounds where the cell has none. **Nothing that stands is taken away when it no longer fits** (a texture
+painted, the ground lowered under a tree): Check map lists it, and its Fix removes what the map maker ticks (§3, Tools; the
+maintainer's tester, 2026-12-16). The editor removes only the doodads the game itself removes, under a street, a flag, a
+building or a deposit drawn on their vertex (`Object::ShouldBeRemoved` S 005454f0). Caves are the spawn-point types that make animals; Spawn
 points are the other spawn-point types (the base game has none: every shipped spawn-point type makes animals), so the
 section stays empty until a mod brings one (the maintainer, 2026-12-11). The choice
 goes into `EditorPick.Entry` and `EditorContext.Objects` (`core.mapeditor.objects.choose {section, entry}` chooses as a
@@ -1191,9 +1206,30 @@ click does).
 
 **Brushes** (the right tab, in the same place): the brush list. A brush is made, duplicated and deleted there, and changed in
 the **brush editor**; it says, for each category it paints (the object list's sections: textures, deposits, doodads, blocking
-doodads, animals, caves, ambient sounds, …), which entries and how much of each, and how strongly the category paints. The
-original's scatter presets (`scripts\editor\scatter.lua`) are the first brushes. Brushes are saved in the user folder and can be
-shared; a mod can ship brushes.
+doodads, animals, caves, ambient sounds, …), which entries and how much of each, and how strongly the category paints.
+core.mapeditor ships 68 brushes (the maintainer's tester's, after DnG-AdK-Mapedit's brushes and the shipped maps: forests and
+trees, meadows and plants, rocks and stones, ground, water and coast, animals; `mapeditor/brushes/*.xml` of core.mapeditor). The
+original editor's five scatter presets (`scripts\editor\scatter.lua`: Stones, Trees, Grass, Cactus, Animals, which its Scatter
+mode lists, `RefillElementList` S 00608160) are not brushes: the tester asked for them to go (2026-12-16), the shipped brushes
+cover them. Brushes are saved in the user folder and can be shared; a mod can ship brushes.
+
+**The list** (the maintainer's tester, 2026-12-16: "unsorted, finding anything is a nightmare") shows the brushes in groups, each
+group collapsible, the named groups in the order of their names and then the sources' (below), each group's brushes by name with
+the characters before the first letter left out (the original's landscape prefixes `!!!MED`, `__Highland`, `--Snow` do not decide
+the order), narrowed by a **biome** drop-down (the object list's biome, shared by the Objects tab, the Brushes tab and the brush
+editor) and a **search** by name, id or group [implemented: `BrushListing`]. A brush's group is its own (`group`, a text key or
+plain text; the brush editor sets it), else its source's: the original's presets, the mods' brushes, the user's own. A brush's
+biomes are its own (`biomes`), else those every entry of a section with biomes belongs to (a meadow brush of the common set is in
+every landscape, one with highland ground in the highland), else, when its entries share none, those any of them belongs to; a
+brush without such entries (animals) is in every biome. The group of the chosen brush is open; while searching every group is.
+
+**A brush of the user's own is named by its name** (the maintainer's tester, 2026-12-16: every brush stayed `user.new_brush_3.xml`):
+its id is `user.` and its name in lower case with every run of other characters than letters and digits one `_`
+(`BrushStore.Slug`: "Meadow flowers (red)" is `user.meadow_flowers_red`), with `_2`, `_3`, … when another brush has it, and its
+file in the user folder is that id with `.xml`. A rename moves it to the id and file of its new name when it is saved, and a brush
+of an older list whose id does not fit its name is moved when the list is read (`BrushStore.Load`); the chosen brush and the kept
+choice follow (`BrushStore.Moved`, `BrushStore.Follow`). The user's changed copy of the game's or a mod's brush keeps their id,
+which it covers [implemented].
 
 **The brush editor** (Edit, Brush editor, Ctrl + B; "Brush editor…" in the Brushes tab and the Brushes mode's panel, or a double
 click on a brush; the maintainer's tester, 2026-12-13: DnG's brush editor is much quicker): one window, laid out after
@@ -1201,9 +1237,11 @@ DnG-AdK-Mapedit's ("Edytor pędzli": the brush list on the left with New, Duplic
 elements and its patterns, each list with New, Delete and a strength slider; the elements added from an object tree beside it),
 with the remake's categories in place of DnG's two:
 
-- **left**, the brush list: New, Duplicate, and Delete, which for the user's changed copy of the game's or a mod's brush is
-  **Reset** (theirs comes back); each brush says whose it is (original, mod, yours, changed);
-- **middle**, the chosen brush: its name, how it paints (spread over the circle, or the original's scatter with its distance),
+- **left**, the brush list: the biome, the search and the groups of the list above; New, Duplicate, and Delete, which for the
+  user's changed copy of the game's or a mod's brush is **Reset** (theirs comes back); each brush says whose it is (original, mod,
+  yours, changed);
+- **middle**, the chosen brush: its name, its **group** (one of the groups the brushes have, from the menu beside it, or a new one
+  typed in; empty for its source's group), how it paints (spread over the circle, or the original's scatter with its distance),
   and per category its **strength** (0..100 %: Spread places one of the category's entries on that share of the places in the
   circle, times the tools' probability; DnG's 6 % of elements and 70 % of patterns are such strengths) and its entries, each with
   its **weight** as a slider and a number (how often it is drawn against the category's other entries) and its share of the
@@ -1220,16 +1258,14 @@ never changed in place; the first change of one keeps the user's own copy under 
 "changed") and wins in every later session, and Reset deletes the copy, so theirs comes back as it is. Duplicate makes a brush of
 the user's own under a new id.
 
-[implemented] The tab `core.mapeditor.brushes` (`Core.MapEditor.Objects.BrushesTab`, the list `BrushStore`): the
-original's presets are read from the converted `scatter.lua`, run once in a recording state against the `editor` table's
-scatter functions (`scatter_addElement` S 00609e80, `scatter_addPattern` S 00609f20, `scatter_removeElement` S 00609fd0,
-`scatter_setSize`; names found by display name in the original's table order, `FindIdByNameAnyTable` S 00546100; the
-shipped script's `stone05` .. `stone08` name no entry and are left out, as the original's id −1 is never placed), each a
-brush `original.<name>` that paints as the original's scatter. A mod ships brushes as `mapeditor/brushes/*.xml`; the user's
-are files in `<user data>/mapeditor/brushes/`, one per brush, of the same form a mod ships:
+[implemented] The tab `core.mapeditor.brushes` (`Core.MapEditor.Objects.BrushesTab`, the list `BrushStore`). A mod ships
+brushes as `mapeditor/brushes/*.xml`; the user's are files in `<user data>/mapeditor/brushes/`, one per brush, of the same form a
+mod ships. A brush of the form `scatter` paints as the original's scatter, whose presets' entries weigh 0.2 each (the original's
+`editor` table records them, `scatter_addElement` S 00609e80, `scatter_addPattern` S 00609f20, `scatter_removeElement`
+S 00609fd0, `scatter_setSize`; the shipped script's `stone05` .. `stone08` name no entry, the original's id −1, never placed):
 
 ```xml
-<Brush id="user.birches" name="Birches" form="spread" size="7">
+<Brush id="user.birches" name="Birches" group="Forests" biomes="meadow highland" form="spread" size="7">
   <Entry kind="deposit" key="tree_birch_a" weight="2"/>
   <Entry kind="pattern" key="pattern_meadow" weight="1"/>
   <Category section="core.mapeditor.objects.deposits" strength="6"/>
@@ -1237,8 +1273,9 @@ are files in `<user data>/mapeditor/brushes/`, one per brush, of the same form a
 </Brush>
 ```
 
-A category without a `Category` element paints at 100 % (as every brush did before the strengths). The tab lists the brushes
-with New, Duplicate, Delete and "Brush editor…", and what the chosen brush paints, per category with its strength. The brush
+A category without a `Category` element paints at 100 % (as every brush did before the strengths); `group` and `biomes` may be left
+out (the list then takes the source's group and the entries' biomes). The tab lists the brushes as the list above, with New,
+Duplicate, Delete and "Brush editor…", and what the chosen brush paints: its group, how it paints, per category its strength. The brush
 editor is the dialog `core.mapeditor.brusheditor` (`Core.MapEditor.Brushes.BrushEditor`, `core.mapeditor.dialog
 {id=core.mapeditor.brusheditor}`). The choice goes into `EditorPick.Brush` (`core.mapeditor.brushes.choose {id}`).
 
@@ -1537,12 +1574,12 @@ mode 15).
   selection Delete turns the camera, as the original's Delete does: the maintainer's tester, 2026-12-11); Copy copies it
   ("Copy the selection"); Statistics counts it in a column of its own; Fill stops at its edge [implemented].
 
-**The original's tool modes** (map-editor-devtools.md §2.3, §3.4–§3.8) are all ported, and each has its place: its Add
-categories are the object list's sections and the modes Start positions, Harbours and Routes; its elevation brushes are the
-Heights mode; its ground patterns and scatter presets are textures and brushes; its copy and paste presets are kept
-copies of the Copy mode; its whole-map tools (forest, stones, fill with grass, sea ground, fish) are presets
-of the logical editor (§3.7) [implemented] (Create Mountain has no code in the original, S 00604dd0); Infomap is a generator
-of the Generate menu; Validate map is Tools, Check map.
+**The original's tool modes** (map-editor-devtools.md §2.3, §3.4–§3.8) are all ported, and each has its place: its Add categories
+are the object list's sections and the modes Start positions, Harbours and Routes; its elevation brushes are the Heights mode; its
+ground patterns are textures, its scatter is a brush form (its presets are not offered, §4.2); its copy and paste presets are kept
+copies of the Copy mode; its whole-map tools (forest, stones, fill with grass, sea ground, fish) are presets of the logical editor
+(§3.7) [implemented] (Create Mountain has no code in the original, S 00604dd0); Infomap is a generator of the Generate menu;
+Validate map is Tools, Check map.
 
 The terrain types and materials mods add (renderer.md principle 13) appear in the lists like the base game's.
 
@@ -2052,9 +2089,9 @@ there, what DnG-AdK-Mapedit's "water type" is) and the slots' colour palette: th
   (`core.mapeditor.testplay.start`, which the free game emits in place of `core.game.match` with the same parameters), and its
   Leave goes back into the editor as it was. F5 stays the quick start.
 
-- The original's two editor presets as data: `scatter.lua` as the first brushes (§4.2) and `copypaste.lua` /
-  `copypaste.dat` as kept copies of the Copy mode (§4.3) [implemented: both read by running them against a recording
-  `editor` table; the installation ships no `copypaste.dat`].
+- The original's copy and paste presets as data: `copypaste.lua` / `copypaste.dat` as kept copies of the Copy mode (§4.3)
+  [implemented: read by running them against a recording `editor` table; the installation ships no `copypaste.dat`]. Its
+  scatter presets (`scatter.lua`) are not offered (§4.2).
 
 ## 9. Versions
 
@@ -2097,3 +2134,8 @@ and File, Import DnG map (§6.5: DnG's container and layout read, the map conver
 harbour pavement swapped, a report) [implemented, 2026-12-13; confirmed by DnG's map pack of 200 maps]. The game's look (§2) and the objects' pictures drawn by
 the game's renderer (§4.2) [implemented, 2026-12-13]. The handbook (§3, Help), in English and German with its pictures taken by
 `tools/handbook-shots.sh` [implemented, 2026-12-13].
+
+The tester's list of 2026-12-16 (sadk-remake issue 2) is built [implemented, 2026-12-16]: a user's brush named by its name, the
+brush list in groups with a biome and a search, the tester's 68 brushes shipped with core.mapeditor (§4.2); deposits and animals
+kept off blocking textures, cliffs and the water, doodads anywhere (§4.2); Check map's object checks with a Fix for the ticked
+problems (§3); the original's five scatter presets no longer offered as brushes (§4.2).

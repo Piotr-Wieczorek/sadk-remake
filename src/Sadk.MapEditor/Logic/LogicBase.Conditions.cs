@@ -174,6 +174,8 @@ public static partial class LogicBase
 
     sealed class Always : ILogicCondition
     {
+
+        public bool ReadsOnlyThroughRunMaps => true;
         public bool Holds(LogicRun run, LogicPlace place, ILogicMap map) => true;
     }
 
@@ -184,6 +186,7 @@ public static partial class LogicBase
     // (resources: null none, empty every one, else the goods' ids); a list of resources alone names no object
     sealed class HasObject(ObjectFilter filter, HashSet<int>? resources = null) : ILogicCondition
     {
+        public bool ReadsOnlyThroughRunMaps => true;
         readonly List<LogicObject> found = new();
 
         public bool Holds(LogicRun run, LogicPlace place, ILogicMap map)
@@ -202,16 +205,22 @@ public static partial class LogicBase
 
     sealed class HasFlag(uint bit) : ILogicCondition
     {
+
+        public bool ReadsOnlyThroughRunMaps => true;
         public bool Holds(LogicRun run, LogicPlace place, ILogicMap map) => bit != 0 && (map.GridStateAt(place.Cell) & bit) == bit;
     }
 
     sealed class Parity(string axis, bool odd) : ILogicCondition
     {
+
+        public bool ReadsOnlyThroughRunMaps => true;
         public bool Holds(LogicRun run, LogicPlace place, ILogicMap map) => ((Coordinate(run, map, place, axis) & 1) != 0) == odd;
     }
 
     sealed class InRange(string axis, int min, int max) : ILogicCondition
     {
+
+        public bool ReadsOnlyThroughRunMaps => true;
         public bool Holds(LogicRun run, LogicPlace place, ILogicMap map) => Coordinate(run, map, place, axis) is var v && v >= min && v <= max;
     }
 
@@ -220,11 +229,14 @@ public static partial class LogicBase
     /// </summary>
     sealed class Probability(float percent, int salt) : ILogicCondition
     {
+        public bool ReadsOnlyThroughRunMaps => true;
         public bool Holds(LogicRun run, LogicPlace place, ILogicMap map) => run.Draw01(salt, place) * 100 < percent;
     }
 
     sealed class HasTexture(HashSet<int> patterns) : ILogicCondition
     {
+
+        public bool ReadsOnlyThroughRunMaps => true;
         public bool Holds(LogicRun run, LogicPlace place, ILogicMap map) => patterns.Contains(map.PatternAt(place.Cell));
     }
 
@@ -234,6 +246,7 @@ public static partial class LogicBase
     /// </summary>
     sealed class HasResource(int? good, int min, int max) : ILogicCondition
     {
+        public bool ReadsOnlyThroughRunMaps => true;
         public bool Holds(LogicRun run, LogicPlace place, ILogicMap map)
         {
             var r = map.ResourceAt(place.Cell);
@@ -248,6 +261,7 @@ public static partial class LogicBase
     /// </summary>
     sealed class Slope(int min, int max) : ILogicCondition
     {
+        public bool ReadsOnlyThroughRunMaps => true;
         public bool Holds(LogicRun run, LogicPlace place, ILogicMap map)
         {
             int h = run.HeightOf(map, place), steepest = 0;
@@ -258,6 +272,8 @@ public static partial class LogicBase
 
     sealed class AboveWater(int min, int max) : ILogicCondition
     {
+
+        public bool ReadsOnlyThroughRunMaps => true;
         public bool Holds(LogicRun run, LogicPlace place, ILogicMap map) =>
             run.HeightOf(map, place) - run.Map.WaterLevel is var d && d >= min && d <= max;
     }
@@ -268,6 +284,7 @@ public static partial class LogicBase
     /// </summary>
     sealed class Distance : ILogicCondition
     {
+        public bool ReadsOnlyThroughRunMaps => true;
         readonly string key;
         readonly Func<LogicRun, LogicPlace, bool> target;
         readonly int min, max;
@@ -338,7 +355,11 @@ public static partial class LogicBase
         readonly bool negate;
         readonly LogicStep? child;
         readonly int salt;
-        ILogicCondition? made;
+        readonly ILogicCondition? made;
+
+        public bool ReadsOnlyThroughRunMaps => true;
+
+        public IReadOnlyList<ILogicCondition> Children => made is null ? [] : [made];
 
         public Neighbours(LogicStep s, LogicCompile c)
         {
@@ -349,12 +370,12 @@ public static partial class LogicBase
             child = s.Child;
             negate = s.Child?.Negate ?? false;
             salt = c.Salt * 31 + 7;
+            if (child is not null) made = LogicEngine.Condition(c.Catalog, c.Grid, child, salt, new List<string>()) ?? new Never();
         }
 
         public bool Holds(LogicRun run, LogicPlace place, ILogicMap map)
         {
-            if (child is null) return false;
-            made ??= LogicEngine.Condition(run, child, salt, new List<string>()) ?? new Never();
+            if (child is null || made is null) return false;
             int n = 0;
             foreach (var p in Around(run, place))
                 if (made.Holds(run, p, run.Before) != negate)
@@ -379,6 +400,8 @@ public static partial class LogicBase
 
         sealed class Never : ILogicCondition
         {
+
+            public bool ReadsOnlyThroughRunMaps => true;
             public bool Holds(LogicRun run, LogicPlace place, ILogicMap map) => false;
         }
     }
@@ -389,6 +412,7 @@ public static partial class LogicBase
     /// </summary>
     sealed class NoiseBand(float scale, float min, float max, int salt) : ILogicCondition
     {
+        public bool ReadsOnlyThroughRunMaps => true;
         public bool Holds(LogicRun run, LogicPlace place, ILogicMap map) =>
             LogicNoise.At(run.Seed ^ salt, place, scale) * 100 is var v && v >= min && v <= max;
     }
@@ -400,6 +424,7 @@ public static partial class LogicBase
     /// </summary>
     sealed class Area(string area, int player, int radius) : ILogicCondition
     {
+        public bool ReadsOnlyThroughRunMaps => true;
         public bool Holds(LogicRun run, LogicPlace place, ILogicMap map)
         {
             if (area == "start")
@@ -419,6 +444,7 @@ public static partial class LogicBase
     /// </summary>
     sealed class Room(List<(LogicObjectKind Kind, RegistryEntry Type)> types) : ILogicCondition
     {
+        public bool ReadsOnlyThroughRunMaps => true;
         public bool Holds(LogicRun run, LogicPlace place, ILogicMap map)
         {
             foreach (var (k, t) in types)

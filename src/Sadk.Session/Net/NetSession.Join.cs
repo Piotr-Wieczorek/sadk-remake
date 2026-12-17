@@ -85,6 +85,7 @@ public sealed partial class NetSession
         joined = true;
         description = new SessionDescription();
         state = NetSessionState.SessionStarted;
+        rejoinKeySent = false;
         SendEvent(JoinRequest(), NetIds.Host);
     }
 
@@ -120,6 +121,15 @@ public sealed partial class NetSession
             if (description.Slots[i].Kind != SlotKindNet.Open && description.Slots[i].Kind != SlotKindNet.Closed && description.Slots[i].Owner == join.Guid && join.Guid.IsValid)
                 index = i;
         bool reused = index >= 0;
+        // [original-bug] S 0040bb60: the original gives a joiner the slot its GUID owned, and every game information carries the
+        // GUIDs, so anyone could take a player's slot by its GUID. The remake gives it only while nobody holds the slot, and before
+        // the match loads; a player who lost its connection in the match comes back with its secret (0x3000e, HandleRejoin)
+        if (!local && (state >= NetSessionState.GameStarting
+                       || reused && description.Slots[index].PlayerId != NetIds.None && description.Slots[index].PlayerId != join.SenderId))
+        {
+            Refuse(join, "!GAME FULL");
+            return;
+        }
         if (!reused)
         {
             if (local) index = hostSlot;
@@ -219,6 +229,7 @@ public sealed partial class NetSession
                 description = d;
                 descriptionDirty = true;
                 FindSessionMap();
+                SendRejoinKey();
             }
             return;
         }
@@ -441,8 +452,9 @@ public sealed partial class NetSession
         var copy = WireDescription();
         description.SettingsCrc = copy.SettingsCrc;
         BroadcastEvent(new GameInformationEvent(NetEventIds.StartGame, copy));
-        // the remake's: where the players can be reached, for a host change (§3.9)
+        // the remake's: where the players can be reached and their rejoin keys, for a host change (§3.9)
         SendPeerAddresses();
+        SendRejoinKeys();
     }
 
     /// <summary>

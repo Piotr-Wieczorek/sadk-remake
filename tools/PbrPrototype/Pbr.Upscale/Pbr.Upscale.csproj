@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ABANDONED (2026-12-17, far too slow to ship; README "Abandoned: AI upscaling"). AI upscaling: .pth reading, the ESRGAN ONNX graph, the tiled runner. ONNX Runtime's managed API only; the host
+       brings the native runtime (DirectML on Windows, CPU elsewhere), which must be the same version. -->
+  <PropertyGroup>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Pbr.Core/Pbr.Core.csproj" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.24.4" />
+  </ItemGroup>
+</Project>

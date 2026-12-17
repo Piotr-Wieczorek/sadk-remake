@@ -208,6 +208,26 @@ public sealed class StreetNetTests
         Assert.False(s.Run(new CoreRemoveStreet(second.Id.Value)).Accepted);
     }
 
+    /// <summary>
+    /// Another player's flag or street is not removed: the original's executors check no owner (S 007813d0, S 00781290), so a
+    /// peer could remove another player's flag with its building; the remake refuses the command.
+    /// </summary>
+    [Fact]
+    public void AnotherPlayersFlagOrStreetIsNotRemoved()
+    {
+        if (Open() is not { } s) return;
+        var castle = s.Castle;
+        var to = Targets(s, castle, 6).First();
+        var street = Build(s, castle, to);
+        var end = s.Net.FindFlagAt(0, to)!;
+        Assert.Equal("not-your-flag", s.Run(new CoreRemoveFlag(end.Id.Value), 1).Reason);
+        Assert.Equal("not-your-street", s.Run(new CoreRemoveStreet(street.Id.Value), 1).Reason);
+        Assert.Equal("not-your-street", s.Run(new CoreRemoveStreet(street.Id.Value), -1).Reason);
+        Assert.NotNull(s.Net.FlagById(end.Id));
+        Assert.NotNull(s.Net.FindStreet(street.Id));
+        Assert.True(s.Run(new CoreRemoveStreet(street.Id.Value), 0).Accepted);
+    }
+
     [Fact]
     public void GoodsConnectOnlyThroughMannedStreetsAndACutPartKeepsAnIdTheIndexNoLongerHolds()
     {
@@ -408,7 +428,7 @@ public sealed class StreetNetTests
     }
 
     [Fact]
-    public void OrderScholarDoesNothingAndRemoveFlagChecksNoOwner()
+    public void OrderScholarDoesNothingAndTheOwnerRemovesAFlag()
     {
         if (Open() is not { } s) return;
         var castle = s.Castle;
@@ -419,8 +439,10 @@ public sealed class StreetNetTests
         var to = Targets(s, castle, 6).First();
         Build(s, castle, to);
         var end = s.Net.FindFlagAt(0, to)!;
-        // player 1 removes player 0's flag: the original has no owner check
-        Assert.True(s.Run(new CoreRemoveFlag(end.Id.Value), 1).Accepted);
+        // player 1 may not remove player 0's flag (the original checks no owner, S 007813d0: AnotherPlayersFlagOrStreetIsNotRemoved);
+        // its owner may
+        Assert.False(s.Run(new CoreRemoveFlag(end.Id.Value), 1).Accepted);
+        Assert.True(s.Run(new CoreRemoveFlag(end.Id.Value), 0).Accepted);
         Assert.Null(s.Net.FlagById(end.Id));
     }
 

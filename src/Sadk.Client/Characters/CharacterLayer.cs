@@ -525,12 +525,14 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// sample takes the new heading, the position still moves over the tick (a figure turned without turning: the movement's
     /// <c>+0x108</c> sets both yaws of the interpolated pair, <c>UpdateFacing</c> S 006c48c0); with
     /// <paramref name="snapPosition"/> the position holds at once (<c>CharacterMovement::ResetPositionInterpolation</c>
-    /// S 006c4870: <c>posPrev = posTarget</c>).
+    /// S 006c4870: <c>posPrev = posTarget</c>). <paramref name="previous"/>: the pose of the tick before, when it was never
+    /// sampled (a frame's earlier ticks caught up at once, <see cref="CharacterEvasion.CatchUp"/>), as the pair's start.
     /// </summary>
-    public bool Sample(long id, int tick, CharacterPose pose, bool snap, bool snapPosition = false)
+    public bool Sample(long id, int tick, CharacterPose pose, bool snap, bool snapPosition = false, CharacterPose? previous = null)
     {
         if (!records.TryGetValue(id, out var r)) return false;
-        if (tick != r.SampleTick) r.Previous = r.Current;
+        if (previous is { } before) r.Previous = r.NoSnap ? before : OnGround(r.Spec, before);
+        else if (tick != r.SampleTick) r.Previous = r.Current;
         r.Current = r.NoSnap ? pose : OnGround(r.Spec, pose);
         if (snap) r.Previous = r.Previous with { Heading = r.Current.Heading };
         if (snapPosition) r.Previous = r.Previous with { Position = r.Current.Position };

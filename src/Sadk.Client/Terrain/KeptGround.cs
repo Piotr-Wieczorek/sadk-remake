@@ -5,7 +5,7 @@ namespace Core.Game.Rendering.Terrain;
 /// must not move with the camera. The building plots and the harbour plots claim their decal's x, z box here
 /// (<c>DecalMeshes.Claim</c>); the terrain layer keeps the blocks under every claim (<see cref="TerrainLodScales.Keep"/>): never
 /// coarser than the fine grid, the finest level that keeps every sample, whose vertices there do not blend. The plot's decal
-/// follows the level drawn under it (<see cref="GroundLevels"/>). The faithful look keeps the original's levels and ignores the
+/// is projected onto the level drawn there (<see cref="Buildings.HouseDecalSet{TKey}"/>). The faithful look keeps the original's levels and ignores the
 /// claims. An open registry: any owner may claim ground, by its own key. Main thread only.
 /// </summary>
 public sealed class KeptGround

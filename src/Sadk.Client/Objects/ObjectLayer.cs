@@ -219,9 +219,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         }
         notifiers = new NotifierSet<MapObjectRecord>(RenderLayers.Objects, renderer.Environment.Sun,
             r => (r.Transform * r.Visual!.Bounds, r.Transform.Origin.Y), Apply);
-        // the decals take the buildings' decal shader: the original draws them in the same HouseDecalRenderer
-        decals = new HouseDecalSet<ObjectId>(rc, map, Root, BuildingLooks.Of(rc).DecalShader,
-            renderer.Settings.TerrainDetail, renderer.Settings.DecalClip, decalLog.Add);
+        // the harbour places' decals are drawn as the buildings': the original draws them in the same HouseDecalRenderer
+        decals = new HouseDecalSet<ObjectId>(rc, map, Root, decalLog.Add);
 
         var registry = map.Registry;
         string? Gfx<T>(string kind, int id, Func<T, string> gfx) where T : class =>
@@ -364,8 +363,6 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         foreach (var b in batches.Values) b.ShadowsAllowed = shadows;
         // a new reflection mode swaps the reflecting materials' shaders
         visuals?.ApplyReflections(renderer.Settings.Reflections);
-        // another terrain detail draws another surface, another clip mode cuts them otherwise: the decals are laid again
-        decals?.SetGround(renderer.Settings.TerrainDetail, renderer.Settings.DecalClip);
         // the far pictures: switched on, the elements shown so far are baked; switched off, the made ones stay until the
         // map is shown again (the band is off)
         if (renderer.Settings.Impostors > 0f && impostors is null)
@@ -408,8 +405,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
                 .Select(k => $"{k.Key} ×{k.Value}")));
         if (decals is not null)
         {
-            var (laid, ms) = decals.Laid;
-            lines.Add($"  ground decals: {decals.Count} objects with one, {laid} laid in {ms:0.0} ms");
+            var (baked, ms) = decals.Baked;
+            lines.Add($"  ground decals: {decals.Count} objects with one, {baked} pictures made in {ms:0.0} ms");
         }
         if (impostors is not null)
         {

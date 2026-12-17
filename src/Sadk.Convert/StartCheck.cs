@@ -26,8 +26,8 @@ public sealed record CheckResult(CheckState State, IReadOnlySet<string> JobsToRu
 /// <summary>
 /// The check at every start (docs/remake/assets.md §4.1 step 2): the recorded source list against the disk by
 /// size and modification time; a file that differs is hashed, and only a changed hash makes its jobs stale, so a
-/// copied or moved installation stays valid. Also stale: jobs that are new, whose kind version changed, or whose
-/// outputs are gone.
+/// copied or moved installation stays valid. Also stale: jobs that are new, whose kind version changed, that failed
+/// last time (a transient failure does not leave a lasting hole), or whose outputs are gone.
 /// </summary>
 public static class StartCheck
 {
@@ -61,6 +61,8 @@ public static class StartCheck
             string? why = null;
             if (!recordedJobs.TryGetValue(j.Name, out var r)) why = "new";
             else if (r.Version != JobKinds.Version(j.Kind)) why = $"{j.Kind} converter version {r.Version} → {JobKinds.Version(j.Kind)}";
+            // a job that failed recorded no outputs, so nothing of it is missing: it runs again at every start until it succeeds
+            else if (r.Error is { } error) why = $"failed last time: {error}";
             else if (j.Sources.Concat(j.Dependencies).FirstOrDefault(changed.Contains) is { } src) why = $"source changed: {src}";
             else if (r.Outputs.FirstOrDefault(o => !File.Exists(Path.Combine(outputRoot, o.Path))) is { } gone) why = $"output missing: {gone.Path}";
             if (why is null) continue;

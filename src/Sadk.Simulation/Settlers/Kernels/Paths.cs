@@ -126,17 +126,25 @@ public sealed class FinePath : ReversedPath<FinePoint>
     /// <c>FinePath::SetTarget(from, to)</c> S 00774f10: not valid; if <c>to</c> is inside the fine grid, the list is
     /// <c>to</c>, then from <c>to</c> one fine step at a time in <c>GetHexDirectionTo(pos, from)</c> until <c>from</c>,
     /// stored target first; index <c>count − 1</c>. As in the original the list is appended to, not cleared (a fine walk
-    /// started over a running one keeps the old cells below the new ones).
+    /// started over a running one keeps the old cells below the new ones). [deviation: crash] S 00774f10: the original walks
+    /// until it reaches <c>from</c>, forever for a <c>from</c> the steps never reach (off the fine grid); the remake stops after
+    /// twice the hex distance and more than any walk on the grid takes, leaves the path not valid and takes back the cells it added.
     /// </summary>
     public void SetTarget(IHexGrid grid, FinePoint from, FinePoint to)
     {
         Active = true;
         Valid = false;
         if (!grid.InFineGrid(to)) return;
+        int before = cells.Count, steps = 2 * grid.Distance(to, from) + 2;
         cells.Add(to);
         var walk = to;
         while (walk != from)
         {
+            if (steps-- <= 0)
+            {
+                cells.RemoveRange(before, cells.Count - before);
+                return;
+            }
             walk = grid.Step(walk, grid.DirectionTo(walk, from));
             cells.Add(walk);
         }
@@ -178,6 +186,19 @@ public interface IStreetNetwork
     bool ComputeLeg(GridCell from, GridCell waypoint, long currentStreet, List<GridCell> cells);
 
     /// <summary>
+    /// The cells of <see cref="ComputeLeg"/> <b>appended</b> to <paramref name="cells"/> leg end first (the order a
+    /// <see cref="StreetPath"/> keeps them in); nothing appended when no leg can be planned. A network that can write them in
+    /// that order spares the street walk a copy per leg.
+    /// </summary>
+    bool AppendLegReversed(GridCell from, GridCell waypoint, long currentStreet, List<GridCell> cells)
+    {
+        var leg = new List<GridCell>();
+        if (!ComputeLeg(from, waypoint, currentStreet, leg)) return false;
+        for (int i = leg.Count - 1; i >= 0; i--) cells.Add(leg[i]);
+        return true;
+    }
+
+    /// <summary>
     /// The street bit <c>GridStates &amp; 0x2</c>.
     /// </summary>
     bool HasStreetBit(GridCell c);
@@ -195,7 +216,6 @@ public interface IStreetNetwork
 public sealed partial class StreetPath
 {
     readonly List<GridCell> cells = new();
-    readonly List<GridCell> leg = new();
 
     /// <summary>
     /// The leg's cells, leg end first.
@@ -267,9 +287,7 @@ public sealed partial class StreetPath
     void ComputeRoute(GridCell from, IStreetNetwork net)
     {
         RouteValid = false;
-        leg.Clear();
-        if (!net.ComputeLeg(from, Target, CurrentStreet, leg)) return;
-        for (int i = leg.Count - 1; i >= 0; i--) cells.Add(leg[i]);
+        if (!net.AppendLegReversed(from, Target, CurrentStreet, cells)) return;
         Index = cells.Count - 1;
         RouteValid = true;
     }

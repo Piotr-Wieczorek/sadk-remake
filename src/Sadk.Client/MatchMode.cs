@@ -378,6 +378,9 @@ public sealed partial class MatchView : Node3D
         var running = activeNet?.Resync is { } resume ? SimHost.Resume(world, transport, options, resume.At) : new SimHost(world, transport, options);
         host = running;
         driver = running;
+        // the presentation's grids from the read model (sim-boundary.md §4.4): a copy of the built world's grids that the records'
+        // patches keep current, which the shown world's map reads from now on
+        running.MirrorGrids();
         // the ticks on the simulation thread from the first frame on; it ends after the session's parts are gone
         if (p.Thread) running.StartThread();
         installs.Add(running.StopThread);
@@ -425,7 +428,7 @@ public sealed partial class MatchView : Node3D
         // what the parts installed from here on share
         var c = new MatchContext
         {
-            Render = rc, Intents = intents, Params = p, View = this, Match = match, Handlers = handlers, Host = running, World = shown,
+            Render = rc, Intents = intents, Params = p, View = this, Match = match, Handlers = handlers, Host = running, World = running.Shown,
             Setup = setup, Seat = seat, Registry = world.Registry, Renderer = renderer, Map = shownMap, Ui = ui,
             PanelUi = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture),
             Icons = Panels.IconConfig.Read(rc.Document(UiLayout.IconConfigFile)),

@@ -50,7 +50,8 @@ public sealed class PresentationDocuments
 
     /// <summary>
     /// What is wrong with the patches (unreadable files, unknown operations, targets that are not there), as errors of the mod
-    /// that wrote them; patches that miss their target are added when the document is built.
+    /// that wrote them; patches that miss their target are added when the document is built (<see cref="BuildPatched"/>, at
+    /// the load).
     /// </summary>
     public Diagnostics Problems { get; } = new();
 
@@ -97,6 +98,24 @@ public sealed class PresentationDocuments
     /// </summary>
     public XDocument? Get(string logicalPath) =>
         cache.GetOrAdd(LogicalPath.Key(logicalPath), key => new Lazy<XDocument?>(() => Build(key))).Value;
+
+    /// <summary>
+    /// Builds every patched document now (<see cref="PatchedFiles"/>), so a patch whose xpath is bad or matches nothing, or a
+    /// layer of the file that does not parse, is a problem of the load (<see cref="Problems"/>) rather than of the first
+    /// screen that asks for the document. The documents stay cached for <see cref="Get"/>.
+    /// </summary>
+    public void BuildPatched()
+    {
+        foreach (var file in PatchedFiles.ToList())
+            try { Get(file); }
+            catch (System.Xml.XmlException e)
+            {
+                cache.TryRemove(file, out _);
+                var owners = patchesByFile[file].Select(op => op.ModId).Distinct();
+                lock (Problems)
+                    foreach (var mod in owners) Problems.Error(mod, $"the patched document does not parse: {e.Message}", file);
+            }
+    }
 
     /// <summary>
     /// Every logical path a patch names, for reports.

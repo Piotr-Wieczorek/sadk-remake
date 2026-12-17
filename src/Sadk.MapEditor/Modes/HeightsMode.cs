@@ -113,7 +113,7 @@ public sealed class HeightsMode : EditorMode
         if ((direction == 0 && !smoothing) || at is not { } p) return;
         since += delta;
         if (since < Interval) return;
-        while (since >= Interval)
+        while (since >= Interval && (direction != 0 || smoothing))
         {
             since -= Interval;
             Apply(p);
@@ -125,7 +125,15 @@ public sealed class HeightsMode : EditorMode
     // the speed of the modifiers: Shift and Ctrl each by two, both by four
     static int Speed() => (Godot.Input.IsKeyPressed(Key.Shift) ? 2 : 1) * (Godot.Input.IsKeyPressed(Key.Ctrl) ? 2 : 1);
 
+    // one application inside the held stroke: a failure takes the stroke back and lets go of the button and the key
     void Apply(EditorPoint at)
+    {
+        if (Guarded("!core.mapeditor.mode.heights", () => ApplyAt(at))) return;
+        direction = 0;
+        smoothing = false;
+    }
+
+    void ApplyAt(EditorPoint at)
     {
         int speed = Speed();
         if (smoothing)

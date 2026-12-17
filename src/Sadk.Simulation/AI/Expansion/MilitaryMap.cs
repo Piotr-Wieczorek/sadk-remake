@@ -103,6 +103,9 @@ public sealed class MilitaryMap
         Cursor = new GridPos(x, y);
     }
 
+    // the harbour cells of the cell being updated, copied into its element at the end
+    readonly List<MapPos> harborScratch = new();
+
     /// <summary>
     /// <c>NAI::MilitaryMap::UpdateCell</c> S 00586790 (read 2026-10-16): over the map cells of the 8 x 8 block on the map (x outer,
     /// y inner), the building anchored there (<c>FindBuildingAtOrNearest(cell, 0)</c>) when the slot owns it: <c>aiScore</c> into
@@ -127,7 +130,8 @@ public sealed class MilitaryMap
         ai.World.TryGetSystem<NavySystem>(out var navy);
         ai.World.TryGetSystem<Core.Game.Military.MilitarySystem>(out var military);
         int threat = 0, unfinished = 0, score = 0, scoreCatapult = 0, threatCatapult = 0;
-        var harbors = new List<MapPos>();
+        var harbors = harborScratch;
+        harbors.Clear();
         int x0 = pos.X * 8, y0 = pos.Y * 8;
         for (int x = x0; x < x0 + 8; x++)
             for (int y = y0; y < y0 + 8; y++)

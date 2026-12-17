@@ -35,6 +35,12 @@ public sealed class BuildPlacement
     readonly StreetPreviewNode preview;
     StreetPreview shownPreview = StreetPreview.Empty;
     bool direct;
+    // the placement rules of the types the menu at a cell shows, asked once per opening (sim-boundary.md §4.4): until the answer
+    // is handed over a type with rules is shown disabled, then the menu is shown again
+    readonly AskedAnswer<Core.Game.ReadModel.Queries.PlacementRulesRefuse, HashSet<BuildingDef>> rules = new();
+    readonly List<BuildingDef> ruled = new();
+    uint menuFilter;
+    bool rulesPending;
     MapPos cell = MapPos.None, markerCell = MapPos.None;
     BuildMenuEntry? chosen;
     int lastTab = -1;
@@ -222,6 +228,7 @@ public sealed class BuildPlacement
         selection.BeginBuildPlacement(c);
         direct = true;
         cell = c;
+        menuFilter = filter;
         menu.Open(entries, lastTab = BuildMenuModel.FirstTab(entries, filter, lastTab), BuildMenuModel.HelpKey(filter));
     }
 
@@ -242,7 +249,21 @@ public sealed class BuildPlacement
         Func<Sadk.Engine.Registry.RegistryEntry, bool>? locked =
             script is null ? null : type => script.IsLocked(local, Core.Game.MapScript.PlayerLocks.Buildings, type.Id);
         var skipped = new List<Sadk.Engine.Registry.RegistryEntry>();
+        ruled.Clear();
         var list = BuildMenuModel.For(tribe, filter, locked, skipped, at is { } c ? b => RulesAllow(b, c) : null);
+        rulesPending = false;
+        if (at is { } cellAt && ruled.Count > 0)
+        {
+            var question = new Core.Game.ReadModel.Queries.PlacementRulesRefuse(local, cellAt, ruled.ToArray());
+            bool known = question.Equals(rules.Answered);
+            if (!known && rules.Ask(host, host.World, question))
+            {
+                skipped.Clear();
+                ruled.Clear();
+                list = BuildMenuModel.For(tribe, filter, locked, skipped, b => RulesAllow(b, cellAt));
+            }
+            rulesPending = !known && !rules.Current;
+        }
         foreach (var s in skipped) GD.PrintErr($"core.game.build: {s} has a size mask without a plot class (bits 0..4); left out of the menu");
         return list;
     }
@@ -252,9 +273,25 @@ public sealed class BuildPlacement
     /// (<see cref="IBuildingPlacementQueries.PlacementRulesAllow"/>); the cell's construction flags hold the original's tests.
     /// True for a type without rules, which every type of the original is.
     /// </summary>
-    bool RulesAllow(BuildingDef type, MapPos c) =>
-        type.Placement.Rules.Count == 0 || host.World.Map is not { } m || !m.InMap(c)
-        || host.World.View<IBuildingPlacementQueries>() is not { } q || q.PlacementRulesAllow(local, type, c);
+    bool RulesAllow(BuildingDef type, MapPos c)
+    {
+        if (type.Placement.Rules.Count == 0) return true;
+        ruled.Add(type);
+        return rules.Answered is { } answered && answered.Cell == c && answered.Player == local && Array.IndexOf(answered.Types, type) >= 0
+            && !rules.Last.Contains(type);
+    }
+
+    /// <summary>
+    /// Per frame: the placement rules asked for the menu at a cell (<see cref="Core.Game.ReadModel.Queries.PlacementRulesRefuse"/>)
+    /// handed over → the menu shown again with them.
+    /// </summary>
+    public void TakeAnswers()
+    {
+        if (!rulesPending || !rules.Take()) return;
+        rulesPending = false;
+        if (!direct || !menu.Visible || cell.IsNone || Entries(menuFilter, cell) is not { } entries) return;
+        menu.Open(entries, lastTab, BuildMenuModel.HelpKey(menuFilter));
+    }
 
     void Choose(BuildMenuEntry e)
     {

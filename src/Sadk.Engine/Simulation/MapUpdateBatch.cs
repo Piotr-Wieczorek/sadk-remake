@@ -137,8 +137,12 @@ public sealed class MapUpdateBatch
     public void InvalidateConstruction(MapPos center, int radius, int width, int height)
     {
         var area = GridRect.Empty;
-        foreach (var c in HexGrid.SpiralWalk(center, radius))
-            if (c.X >= 0 && c.Y >= 0 && c.X < width && c.Y < height) area = area.Include(c);
+        for (int y = Math.Max(0, center.Y - radius); y <= Math.Min(height - 1, center.Y + radius); y++)
+        {
+            var (x0, x1) = HexGrid.RowWithin(center, radius, y);
+            var row = new GridRect(Math.Max(0, x0), y, Math.Min(width - 1, x1), y);
+            if (!row.IsEmpty) area = area.Union(row);
+        }
         if (area.IsEmpty) return;
         if (IsOpen)
         {

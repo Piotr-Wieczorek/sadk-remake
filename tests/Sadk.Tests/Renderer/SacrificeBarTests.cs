@@ -48,7 +48,15 @@ public sealed class SacrificeBarTests
         public List<EntityId> Buildings { get; } = new();
         public bool IsPaused { get; set; }
 
-        public IReadOnlyList<RunningSacrificeInfo> RunningOf(int player) => Running.Where(r => r.Owner == player).ToList();
+        // refilled, so that the allocation test measures the bar alone
+        readonly List<RunningSacrificeInfo> ofPlayer = new();
+        public IReadOnlyList<RunningSacrificeInfo> RunningOf(int player)
+        {
+            ofPlayer.Clear();
+            foreach (var r in Running)
+                if (r.Owner == player) ofPlayer.Add(r);
+            return ofPlayer;
+        }
         public IReadOnlyList<RunningSacrificeInfo> IncomingOf(int player) => Incoming;
         public IReadOnlyList<(RegistryEntry Definition, float Progress)> CooldownsOf(int player) => Cooldowns;
         public (RegistryEntry Definition, EntityId Building, float Progress)? ResearchOf(int player) => Research;
@@ -115,7 +123,7 @@ public sealed class SacrificeBarTests
         v.Research = (rain, B(6), 0.5f);
         Assert.Equal(new[] { B(3), B(2), B(5), B(6) }, SacrificeBarModel.SacrificeRow(v, Owner, 0));
         var f = Frame(v);
-        var shown = f.Sacrifices.Where(s => s is not null).Select(s => s!).ToList();
+        var shown = f.Sacrifices.Where(s => s is not null).Select(s => s!.Value).ToList();
         Assert.Equal(new SacrificeSlotState?[] { SacrificeSlotState.Running, SacrificeSlotState.Ordered, SacrificeSlotState.Ready,
             SacrificeSlotState.Researching }, shown.Select(s => s.State));
         // left to right from the first buff's place, 50 apart
@@ -148,7 +156,7 @@ public sealed class SacrificeBarTests
         SacrificeSlot Look(int code)
         {
             v.StartCodes[B(2)] = code;
-            return SacrificeBarModel.Look(v, Owner, 0, B(2))!;
+            return SacrificeBarModel.Look(v, Owner, 0, B(2))!.Value;
         }
         // 3: still gathering, regenerating at the same time: bar and the cool-down's fan
         var ordered = Look(3);
@@ -178,7 +186,7 @@ public sealed class SacrificeBarTests
         v.Running.Add(Running(100, 3, fire, 50));
         v.States[B(3)] = (1, fire, 0f);
         v.Active[B(3)] = v.Running[0];
-        var slot = SacrificeBarModel.Look(v, Owner, 0, B(3))!;
+        var slot = SacrificeBarModel.Look(v, Owner, 0, B(3))!.Value;
         Assert.Equal((SacrificeSlotState.Paused, "!paused"), (slot.State!.Value, slot.Tip));
         Assert.Null(slot.Text);
         // its running sacrifice gone: hidden
@@ -206,8 +214,41 @@ public sealed class SacrificeBarTests
         Assert.Equal(15, f.Sacrifices.Count);
         Assert.Null(f.Sacrifices[1]);
         Assert.Equal(14, f.Sacrifices.Count(s => s is not null));
-        Assert.Equal(55f, f.Sacrifices[2]!.X);
+        Assert.Equal(55f, f.Sacrifices[2]!.Value.X);
         Assert.Equal(40 + 50 * 13 + 10, f.Width);
+    }
+
+    /// <summary>
+    /// The bar asks in every frame: refilling a frame it keeps, with running, ordered and incoming sacrifices, makes no garbage.
+    /// </summary>
+    [Fact]
+    public void RefillingAFrameAllocatesNothing()
+    {
+        var fire = Def("Fire", 1);
+        var curse = Def("Curse", 7, duration: 1000);
+        var v = new FakeView();
+        for (long b = 1; b <= 3; b++)
+        {
+            var r = Running(100 + b, b, fire, 600 + (int)b);
+            v.Running.Add(r);
+            v.States[B(b)] = (1, fire, 0f);
+            v.Active[B(b)] = r;
+        }
+        v.Buildings.Add(B(4));
+        v.States[B(4)] = (3, fire, 0.5f);
+        v.StartCodes[B(4)] = 3;
+        v.Cooldowns.Add((fire, 0.25f));
+        v.Incoming.Add(Running(200, 10, curse, 400, owner: 1));
+        Func<EntityId, int?> owner = Owner;
+        var frame = new SacrificeBarFrame();
+        for (int i = 0; i < 5; i++) SacrificeBarModel.Update(v, owner, 0, Shipped, 50, 61, frame);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++) SacrificeBarModel.Update(v, owner, 0, Shipped, 50, 61, frame);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, allocated);
+        Assert.Equal(4, frame.Sacrifices.Count(s => s is not null));
+        Assert.Equal(SacrificeSlotState.Ordered, frame.Sacrifices[3]!.Value.State);
+        Assert.Single(frame.Incoming, s => s is not null);
     }
 
     [Fact]
@@ -222,7 +263,7 @@ public sealed class SacrificeBarTests
         v.Incoming.Add(Running(202, 11, curse, 999, owner: 1));
         // the bar was 150 wide: the row starts at 150 − 5 − 40 and goes left
         var f = Frame(v, width: 150);
-        var shown = f.Incoming.Where(s => s is not null).Select(s => s!).ToList();
+        var shown = f.Incoming.Where(s => s is not null).Select(s => s!.Value).ToList();
         Assert.Null(f.Incoming[1]);
         Assert.Equal(new[] { 105f, 55f }, shown.Select(s => s.X));
         Assert.All(shown, s => Assert.Equal(90f, s.Y));
@@ -245,7 +286,7 @@ public sealed class SacrificeBarTests
         for (int i = 0; i < 3; i++) v.Incoming.Add(Running(200 + i, 10, curse, 600, owner: 1));
         // the sacrifice row sets the width to 50 first; the incoming row starts at 5 and goes left; then the panel widens to 150
         var f = Frame(v, width: 400);
-        Assert.Equal(new[] { 5f, -45f, -95f }, f.Incoming.Where(s => s is not null).Select(s => s!.X));
+        Assert.Equal(new[] { 5f, -45f, -95f }, f.Incoming.Where(s => s is not null).Select(s => s!.Value.X));
         Assert.Equal((150f, 136f), (f.Width, f.Height));
     }
 
@@ -315,17 +356,17 @@ public sealed class SacrificeBarTests
         var def = view.Offers(0).First(d => ((SacrificeDef)d.Definition).Target == SacrificeTarget.Owner
             && view.CheckCanOrder(site.Id, d) == 0);
         Assert.True(world.Execute(new OrderSacrifice(site.Id.Value, def.OriginalId!.Value), 0).Accepted);
-        var ordered = Assert.Single(Bar().Sacrifices, s => s is not null)!;
+        var ordered = Assert.Single(Bar().Sacrifices, s => s is not null)!.Value;
         Assert.Equal((site.Id, SacrificeSlotState.Ordered, def), (ordered.Building, ordered.State!.Value, ordered.Icon));
         Assert.Equal(SacrificeGauge.Showing(0f), ordered.Bar);
         // the goods there: ready; started: running with the whole duration, and the start concerns player 0
         site.Requests.ClearAll();
         var sd = (SacrificeDef)def.Definition;
         foreach (var cost in sd.Costs) site.InputStock.AddEntry(cost.Good!.Entry!, cost.Amount);
-        Assert.Equal(SacrificeSlotState.Ready, Bar().Sacrifices[0]!.State);
+        Assert.Equal(SacrificeSlotState.Ready, Bar().Sacrifices[0]!.Value.State);
         world.TakeEvents();
         Assert.True(world.Execute(new StartOrderedSacrifice(site.Id.Value, 0), 0).Accepted);
-        var running = Bar().Sacrifices[0]!;
+        var running = Bar().Sacrifices[0]!.Value;
         Assert.Equal((SacrificeSlotState.Running, SacrificeBarModel.Time(sd.Duration)), (running.State!.Value, running.Text));
         Assert.Contains(world.TakeEvents(), e => e is SacrificeState s && SacrificeStartedEffect.Concerns(s, 0));
         Assert.Equal(running.Building, site.Id);

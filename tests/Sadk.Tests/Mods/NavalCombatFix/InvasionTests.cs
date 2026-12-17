@@ -88,6 +88,8 @@ public sealed class InvasionTests(ITestOutputHelper output)
         Assert.Equal("no-ship", Check().Reason);
         var ship = scene.AnchoredShip();
         Assert.True(Check().Accepted);
+        // another player cannot prepare it for player 0 (the original mod takes the payload's player)
+        Assert.Equal("not-the-sender", new PrepareInvasion(route.Value, 0).Validate(new CommandContext(scene.World, 1)).Reason);
         Assert.Equal(CommandResult.Ok, scene.Run(new PrepareInvasion(route.Value, 0)));
         Assert.True(ship.ExpeditionActive);
         Assert.Equal(InvasionStates.SailHome, ship.ExpeditionState);

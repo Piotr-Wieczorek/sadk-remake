@@ -44,11 +44,12 @@ public static class BrushGroups
 }
 
 /// <summary>
-/// The left panel's Brushes tab (docs/remake/map-editor.md §4.2): the brush list (the original's scatter presets, the mods' and the
-/// user's brushes), New, Duplicate and Delete (Reset for the user's changed copy of the game's or a mod's brush), and what the chosen
-/// brush paints, per category its strength and entries. A brush is changed in the brush editor (Edit, Brush editor, Ctrl + B; a
-/// double click on a brush; <see cref="Brushes.BrushEditor"/>), beside the object list. Choosing a brush sets
-/// <see cref="EditorPick.Brush"/> and switches to the Brushes mode.
+/// The left panel's Brushes tab (docs/remake/map-editor.md §4.2): the brush list (the mods' brushes, core.mapeditor's among them,
+/// and the user's) in groups, each group's brushes by name, narrowed by the object list's biome (the drop-down at the top, shared
+/// with the Objects tab) and a search (<see cref="BrushListing"/>); New, Duplicate and Delete (Reset for the user's changed copy
+/// of the game's or a mod's brush), and what the chosen brush paints, per category its strength and entries. A brush is changed
+/// in the brush editor (Edit, Brush editor, Ctrl + B; a double click on a brush; <see cref="Brushes.BrushEditor"/>), beside the
+/// object list. Choosing a brush sets <see cref="EditorPick.Brush"/> and switches to the Brushes mode.
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed partial class BrushesTab : VBoxContainer
@@ -59,8 +60,12 @@ public sealed partial class BrushesTab : VBoxContainer
     public const string TabId = "core.mapeditor.brushes";
 
     readonly EditorContext c = null!;
-    readonly ItemList list = null!;
+    readonly OptionButton biomes = null!;
+    readonly LineEdit search = null!;
+    readonly Tree list = null!;
     readonly Label summary = null!;
+    // the groups opened by hand while the editor runs (the chosen brush's group is open too, every group while searching)
+    readonly HashSet<string> open = new(StringComparer.Ordinal);
     bool dirty, filling;
 
     /// <summary>
@@ -73,14 +78,41 @@ public sealed partial class BrushesTab : VBoxContainer
         this.c = c;
         Name = "Brushes";
         SizeFlagsVertical = SizeFlags.ExpandFill;
-        list = new ItemList { SizeFlagsVertical = SizeFlags.ExpandFill, AutoTranslateMode = AutoTranslateModeEnum.Disabled, CustomMinimumSize = new Vector2(0, 140) };
-        list.ItemSelected += i =>
+
+        var biomeRow = new HBoxContainer();
+        biomeRow.AddChild(new Label { Text = "!core.mapeditor.objects.biome", CustomMinimumSize = new Vector2(70, 0) });
+        biomes = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, FitToLongestItem = false, ClipText = true };
+        biomes.AddItem(Locale.Fetch("!core.mapeditor.biome.all"));
+        foreach (var b in c.ObjectData.Biomes) biomes.AddItem(Locale.Fetch(b.Text));
+        biomes.ItemSelected += i => c.Objects.Biome = i <= 0 ? null : c.ObjectData.Biomes[(int)i - 1].Id;
+        biomeRow.AddChild(biomes);
+        AddChild(biomeRow);
+
+        search = new LineEdit { PlaceholderText = "!core.mapeditor.brushes.search", ClearButtonEnabled = true };
+        search.TextChanged += _ => Refill();
+        AddChild(search);
+
+        list = new Tree
         {
-            if (filling) return;
-            c.Pick.Brush = c.Brushes.All[(int)i].Id;
+            HideRoot = true, SizeFlagsVertical = SizeFlags.ExpandFill, AutoTranslateMode = AutoTranslateModeEnum.Disabled,
+            SelectMode = Tree.SelectModeEnum.Single, CustomMinimumSize = new Vector2(0, 140),
+        };
+        list.ItemSelected += () =>
+        {
+            if (filling || list.GetSelected() is not { } item || IdOf(item) is not { } id) return;
+            c.Pick.Brush = id;
             if (c.ModeId != Modes.BrushesMode.Id) c.SetMode(Modes.BrushesMode.Id);
         };
-        list.ItemActivated += _ => Edit();
+        list.ItemActivated += () =>
+        {
+            if (list.GetSelected() is { } item && IdOf(item) is not null) Edit();
+        };
+        list.ItemCollapsed += item =>
+        {
+            if (filling || GroupMeta(item) is not { } group || search.Text.Trim().Length > 0) return;
+            if (item.Collapsed) open.Remove(group);
+            else open.Add(group);
+        };
         AddChild(list);
         var buttons = new HBoxContainer();
         AddButton(buttons, "!core.mapeditor.brushes.new", () => Choose(c.Brushes.Create(Locale.Fetch("!core.mapeditor.brushes.newname"))));
@@ -106,15 +138,23 @@ public sealed partial class BrushesTab : VBoxContainer
         AddChild(summary);
         c.Brushes.Changed += Refill;
         c.Pick.Changed += Refill;
+        c.Objects.BiomeChanged += BiomeChanged;
         TreeExiting += () =>
         {
             c.Brushes.Changed -= Refill;
             c.Pick.Changed -= Refill;
+            c.Objects.BiomeChanged -= BiomeChanged;
         };
+        BiomeChanged();
         Fill();
     }
 
     Brush? Chosen => c.Brushes.Get(c.Pick.Brush);
+
+    // a brush's row holds its id, a group's row the group behind a line break (ids have none)
+    static string? IdOf(TreeItem item) => item.GetMetadata(0).AsString() is { Length: > 0 } s && !s.StartsWith('\n') ? s : null;
+
+    static string? GroupMeta(TreeItem item) => item.GetMetadata(0).AsString() is { Length: > 1 } s && s.StartsWith('\n') ? s[1..] : null;
 
     // the brush editor, on the chosen brush
     void Edit() => c.OpenDialog(Brushes.BrushEditor.DialogId);
@@ -134,6 +174,14 @@ public sealed partial class BrushesTab : VBoxContainer
 
     void Refill() => dirty = true;
 
+    // the biome chosen here or in the Objects tab: the drop-down shows it, the list follows it
+    void BiomeChanged()
+    {
+        int at = c.Objects.Biome is { } id ? c.ObjectData.Biomes.ToList().FindIndex(b => b.Id == id) + 1 : 0;
+        if (biomes.Selected != at) biomes.Select(at);
+        Refill();
+    }
+
     public override void _Process(double delta)
     {
         if (!dirty || c is null) return;
@@ -147,24 +195,48 @@ public sealed partial class BrushesTab : VBoxContainer
         try
         {
             list.Clear();
-            foreach (var b in c.Brushes.All)
+            var root = list.CreateItem();
+            bool searching = search.Text.Trim().Length > 0;
+            var chosen = Chosen;
+            TreeItem? selected = null;
+            foreach (var (group, text, brushes) in BrushListing.Groups(c, c.Objects.Biome, search.Text))
             {
-                string source = c.Brushes.IsChangedCopy(b) ? "changed" : b.Source.ToString().ToLowerInvariant();
-                int i = list.AddItem($"{b.Name}  ({Locale.Fetch($"!core.mapeditor.brushes.source.{source}")})");
-                list.SetItemTooltip(i, b.Id);
-                if (b.Id == c.Pick.Brush) list.Select(i);
+                var branch = list.CreateItem(root);
+                branch.SetText(0, $"{text} ({brushes.Count})");
+                branch.SetSelectable(0, false);
+                branch.SetMetadata(0, "\n" + group);
+                bool hasChosen = chosen is not null && brushes.Contains(chosen);
+                branch.Collapsed = !searching && !open.Contains(group) && !hasChosen;
+                foreach (var b in brushes)
+                {
+                    string source = c.Brushes.IsChangedCopy(b) ? "changed" : b.Source.ToString().ToLowerInvariant();
+                    var item = list.CreateItem(branch);
+                    item.SetText(0, $"{b.Name}  ({Locale.Fetch($"!core.mapeditor.brushes.source.{source}")})");
+                    item.SetTooltipText(0, b.Id);
+                    item.SetMetadata(0, b.Id);
+                    if (b == chosen) selected = item;
+                }
             }
-            summary.Text = Chosen is { } brush ? Summary(c, brush) : Locale.Fetch("!core.mapeditor.brushes.none");
+            if (selected is not null)
+            {
+                selected.Select(0);
+                list.ScrollToItem(selected);
+            }
+            summary.Text = chosen is { } brush ? Summary(c, brush) : Locale.Fetch("!core.mapeditor.brushes.none");
         }
         finally { filling = false; }
     }
 
     /// <summary>
-    /// What a brush paints, in a few lines: how it paints, then per category its strength (Spread) and its entries.
+    /// What a brush paints, in a few lines: its group, how it paints, then per category its strength (Spread) and its entries.
     /// </summary>
     public static string Summary(EditorContext c, Brush b)
     {
-        var lines = new List<string> { Locale.Fetch($"!core.mapeditor.brushes.form.{b.Form.ToString().ToLowerInvariant()}") };
+        var lines = new List<string>
+        {
+            Locale.Localize(BrushListing.GroupOf(c.Brushes, b)),
+            Locale.Fetch($"!core.mapeditor.brushes.form.{b.Form.ToString().ToLowerInvariant()}"),
+        };
         foreach (var (section, entries) in BrushGroups.Of(c, b))
         {
             string strength = b.Form == BrushForm.Spread

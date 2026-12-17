@@ -1,3 +1,5 @@
+using Core.Game.ReadModel.Queries;
+using Sadk.Engine.Simulation.ReadModel;
 using Godot;
 using Core.Game.Military;
 using Core.Game.Military.Barracks;
@@ -246,7 +248,7 @@ public static class GameActions
         Action(BuildingUpgrade, 5, "!UPGRADE BUILDING", (8, 3), red: false, confirm: false) with
             {
                 // Upgrade::GetBlockReason S 005670c0 through the village's pure query
-                Availability = s => Code(s.World.View<IUpgradeQueries>()?.GetUpgradeBlockReason(s.Target.Id) ?? -1),
+                Availability = s => Code(s.Answer(static s => new UpgradeBlockReason(s.Target.Id))),
                 // SendStartUpgrade S 00781470: no test of its own, the executor tests the block reason
                 Command = s => new StartUpgrade(s.Target.Id.Value),
             },
@@ -256,8 +258,8 @@ public static class GameActions
             { Command = s => new ContinueConstruction(s.Target.Id.Value), Shown = ConstructionShown },
         Action(FlagDestroy, 8, "!REMOVE FLAG", (8, 1), red: true, confirm: true) with
             {
-                Availability = s => Code(s.World.View<IStreetNetQueries>()?.GetRemoveBlockReason(s.Target.Id) ?? -1),
-                Command = s => s.World.View<IStreetNetQueries>()?.GetRemoveBlockReason(s.Target.Id) == 0 ? new RemoveFlag(s.Target.Id.Value) : null,
+                Availability = s => Code(s.Answer(FlagRemoval)),
+                Command = s => s.Answer(FlagRemoval) == 0 ? new RemoveFlag(s.Target.Id.Value) : null,
             },
         Action(FlagBuildStreet, 9, "!BUILD STREET", (2, 2), red: false, confirm: false) with { Run = s => s.BeginStreetBuild() },
         Action(FlagSendGeologist, 10, "!SEND SCHOLAR", (1, 2), red: false, confirm: false) with { Availability = _ => (false, -1), Run = _ => { } },
@@ -313,6 +315,9 @@ public static class GameActions
 
     static (bool Available, int Code) Code(int code) => (code == 0, code);
 
+    // the flag's removal block reason, a standing question of the selection (sim-boundary.md §4.4)
+    static IWorldQuery<int> FlagRemoval(MenuSelection s) => new FlagRemoveBlockReason(s.Target.Id);
+
     /// <summary>
     /// <c>RefreshAvailability</c> S 00623da0, cases 1..3, for the selected sea route and the local player: 1 available when
     /// <c>CanAssignShip</c> S 005baa90, the code <c>GetAssignShipBlockReason</c> S 005ba970; 2 when the player has an active
@@ -323,18 +328,15 @@ public static class GameActions
     static (bool Available, int Code) RouteAvailability(MenuSelection s, int action)
     {
         // the game's selection's route (gameSelection->shipRoute)
-        var route = s.GameTarget;
-        if (route.Kind != GameSelection.ShipRoute || s.World.View<INavyQueries>() is not { } navy) return (false, -1);
-        switch (action)
+        if (s.GameTarget.Kind != GameSelection.ShipRoute) return (false, -1);
+        var codes = s.Answer(static s => new SeaRouteActions(s.GameTarget.Id, s.Local));
+        if (!codes.Known) return (false, -1);
+        return action switch
         {
-            case 1:
-                return Code(navy.AssignShipBlockReason(route.Id, s.Local));
-            case 2:
-                bool active = navy.HasActivePlayerExpedition(route.Id, s.Local);
-                return (active, active ? 0 : 1);
-            default:
-                return Code(navy.FoundColonyBlockReason(route.Id, s.Local));
-        }
+            1 => Code(codes.AssignShip),
+            2 => (codes.ActiveExpedition, codes.ActiveExpedition ? 0 : 1),
+            _ => Code(codes.FoundColony),
+        };
     }
 
     /// <summary>
@@ -371,7 +373,7 @@ public static class GameActions
     /// selection. The barracks toggles (15..20) are never disabled: they swap (<see cref="CasernShown"/>).
     /// </summary>
     static (bool Available, int Code) SoldierKindAvailability(MenuSelection s) =>
-        Code(s.World.View<IMilitaryQueries>()?.ToggleSoldierKindBlockReason(s.Target.Id) ?? -1);
+        Code(s.Answer(static s => new ToggleSoldierKindBlockReason(s.Target.Id)));
 
     /// <summary>
     /// The barracks' swaps of <c>RefreshAvailability</c> S 00623da0: 15 / 16 by the sword slot's switch
@@ -398,7 +400,7 @@ public static class GameActions
     /// <c>Action_Attack_Begin_&lt;code&gt;</c>).
     /// </summary>
     static (bool Available, int Code) AttackAvailability(MenuSelection s) =>
-        s.World.View<IAttackQueries>() is { } attack ? Code(attack.Availability(s.Local, s.Target.Id)) : (false, -1);
+        Code(s.Answer(static s => new Core.Game.ReadModel.Queries.AttackAvailability(s.Local, s.Target.Id)));
 
     /// <summary>
     /// 11: <c>AttackSlider::ExecuteAttack</c> S 00624700: with the target building found and a slider, the fraction
@@ -439,24 +441,21 @@ public static class GameActions
     /// </summary>
     static (bool Available, int Code) SacrificeAvailability(MenuSelection s, int action)
     {
-        var w = s.World;
-        if (w.View<ISacrificesView>() is not { } view || !w.TryGet<IBuildingView>(s.Target.Id, out var b)) return (false, -1);
+        var codes = s.Answer(static s => new SacrificeActions(s.Target.Id));
+        if (!codes.Known) return (false, -1);
         switch (action)
         {
             case 21:
-                return view.ResearchOf(b.Owner) is not null ? (true, 0) : (false, 1);
+                return codes.ResearchRuns ? (true, 0) : (false, 1);
             case 22:
-            {
-                int code = view.CheckCanStart(b.Id);
                 // the target chooser (Hud.SacrificeTargetPanel, ShowTargetChoice S 00627210) handles the request in a match; without
                 // a handler a sacrifice aimed at other players cannot be started from the button
-                if (code == 0 && !s.ChoosesSacrificeTargets
-                    && view.BuildingState(b.Id) is { Definition.Definition: SacrificeDef { Target: not SacrificeTarget.Owner } })
+                if (codes.CanStart == 0 && !s.ChoosesSacrificeTargets
+                    && codes.Definition is { Definition: SacrificeDef { Target: not SacrificeTarget.Owner } })
                     return (false, 0);
-                return Code(code);
-            }
+                return Code(codes.CanStart);
             default:
-                return Code(view.AbortOrCancelBlockReason(b.Id));
+                return Code(codes.AbortOrCancel);
         }
     }
 

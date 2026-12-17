@@ -95,6 +95,12 @@ public sealed partial class BuildingOverlayView : Control
     Label? label, greenText, redText, swordsText, bowsText;
     Vector2 swordsBase, bowsBase;
     Control goodParent = null!;
+    // what the last Apply showed, and the sizes it placed by: an Apply that would show the same again does nothing
+    bool applied;
+    BuildingOverlayState shownState;
+    readonly List<Texture2D?> shownMissing = new();
+    readonly List<float> shownIconWidths = new();
+    float shownParentWidth, shownBarHeight;
     double pulse;
 
     public BuildingOverlayView() { }
@@ -161,10 +167,20 @@ public sealed partial class BuildingOverlayView : Control
     public (string Text, Color Colour) LabelShown => (label?.Text ?? "", label?.SelfModulate ?? Colors.White);
 
     /// <summary>
-    /// Fills the overlay; <paramref name="missing"/> are the missing goods' icons, at most ten.
+    /// Fills the overlay; <paramref name="missing"/> are the missing goods' icons, at most ten. Called in every frame the overlay
+    /// shows: when the state, the icons and the sizes it places by are those of the last call, it changes nothing.
     /// </summary>
-    public void Apply(BuildingOverlayState s, IReadOnlyList<Texture2D?> missing)
+    public void Apply(in BuildingOverlayState s, IReadOnlyList<Texture2D?> missing)
     {
+        float barHeight = (green ?? red)?.Size.Y ?? 0, parentWidth = goodParent.Size.X;
+        if (applied && s == shownState && barHeight == shownBarHeight && parentWidth == shownParentWidth && SameIcons(missing)) return;
+        applied = true;
+        shownState = s;
+        shownBarHeight = barHeight;
+        shownParentWidth = parentWidth;
+        shownMissing.Clear();
+        for (int i = 0; i < missing.Count; i++) shownMissing.Add(missing[i]);
+        shownIconWidths.Clear();
         if (label is not null)
         {
             label.Text = s.Name;
@@ -177,14 +193,8 @@ public sealed partial class BuildingOverlayView : Control
         Show("noWorker", s.NoWorker);
         Show("productionStopped", s.ProductionStopped);
         Show("noCoins", s.NoCoins);
-        foreach (var (b, t, look) in new[] { (green, greenText, OverlayBar.Green), (red, redText, OverlayBar.Red) })
-        {
-            if (b is null) continue;
-            b.Visible = s.Bar == look;
-            if (!b.Visible) continue;
-            b.Value = s.BarValue;
-            if (t is not null) t.Text = s.Text ?? "";
-        }
+        Bar(green, greenText, OverlayBar.Green, s);
+        Bar(red, redText, OverlayBar.Red, s);
         Show("swordsMen", s.Soldiers);
         Show("bowMen", s.Soldiers);
         if (swordsText is not null) swordsText.Text = s.Swordsmen.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -192,7 +202,7 @@ public sealed partial class BuildingOverlayView : Control
         // without the bar the counts move up by its height [known: UpdateFromBuilding S 006403c0 at 00640bca..00640f35 hides
         // the bar for a casern (props +0xf1) and moves swordsMen and bowMen up by the bar deployment's height when it is not
         // visible; every progress-bar template is 129 × 15]
-        float up = s.Bar == OverlayBar.None ? (green ?? red)?.Size.Y ?? 0 : 0;
+        float up = s.Bar == OverlayBar.None ? barHeight : 0;
         if (members.GetValueOrDefault("swordsMen") is { } sw) sw.Position = swordsBase - new Vector2(0, up);
         if (members.GetValueOrDefault("bowMen") is { } bw) bw.Position = bowsBase - new Vector2(0, up);
         // the missing goods [known] (UpdateMissingGoodIcons S 0063fd10): position StartPos, offset StartPos + i · Offset, the
@@ -200,7 +210,6 @@ public sealed partial class BuildingOverlayView : Control
         // offset; 2 centre; 3 right: the values Deployment::LoadFromXml S 004bcb80 stores for the alignx names none, left,
         // center, right; Deployment::ApplyAlignment S 004bc0b0), y the position (goodIcon has no aligny)
         var (start, step, alignX) = layout.Goods[s.GoodsLayout];
-        float parentWidth = goodParent.Size.X;
         for (int i = 0; i < goods.Count; i++)
         {
             var (icon, _) = goods[i];
@@ -218,6 +227,8 @@ public sealed partial class BuildingOverlayView : Control
             };
             icon.Position = new Vector2(x, start.Y);
         }
+        // the widths the icons were placed by: an icon whose size settles after its picture changed is placed again
+        foreach (var (icon, _) in goods) shownIconWidths.Add(icon.Size.X);
     }
 
     public override void _Process(double delta)
@@ -226,6 +237,25 @@ public sealed partial class BuildingOverlayView : Control
         pulse += delta;
         foreach (var (icon, f) in goods)
             if (icon.Visible) icon.Modulate = new Color(1, 1, 1, 0.8f + 0.2f * (0.5f + 0.5f * MathF.Sin(2 * MathF.PI * (float)pulse * f)));
+    }
+
+    static void Bar(UiProgress? bar, Label? text, OverlayBar look, in BuildingOverlayState s)
+    {
+        if (bar is null) return;
+        bar.Visible = s.Bar == look;
+        if (!bar.Visible) return;
+        bar.Value = s.BarValue;
+        if (text is not null) text.Text = s.Text ?? "";
+    }
+
+    bool SameIcons(IReadOnlyList<Texture2D?> missing)
+    {
+        if (missing.Count != shownMissing.Count) return false;
+        for (int i = 0; i < missing.Count; i++)
+            if (!ReferenceEquals(missing[i], shownMissing[i])) return false;
+        for (int i = 0; i < goods.Count && i < shownIconWidths.Count; i++)
+            if (goods[i].Icon.Size.X != shownIconWidths[i]) return false;
+        return true;
     }
 
     void Show(string name, bool on)

@@ -110,7 +110,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     /// <c>MilitaryBuildingCreation::Update</c> S 0059abb0 (every 311 ticks): nothing while its order is set; while the cooldown
     /// runs it counts down. A remembered target is reported as succeeded and forgotten. With a current expansion target and at
     /// least one soldier of any kind and level in the player's stock: the retry index 0, then by kind: 1 the low-res site search
-    /// towards the target (<see cref="FindBuildPosition"/>), order radius 12; 2 the order in the AI cell of the target with the
+    /// towards the target (<see cref="FindBuildPosition(MapPos)"/>), order radius 12; 2 the order in the AI cell of the target with the
     /// type of the site's rank; 3 the site search without a target, radius 20. No site: the expansion failed. The target is
     /// remembered.
     /// </summary>
@@ -327,16 +327,22 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     /// <see cref="CanExpandCell"/> is scored (<see cref="ScoreCell"/>), queued and marked; a refused one stays unmarked. The best
     /// position, or (−1, −1).
     /// </summary>
-    internal MapPos FindBuildPosition(MapPos target)
+    public MapPos FindBuildPosition(MapPos target) => FindBuildPosition(target, out _);
+
+    /// <summary>
+    /// <see cref="FindBuildPosition(MapPos)"/> with the best score.
+    /// </summary>
+    public MapPos FindBuildPosition(MapPos target, out float bestScore)
     {
         var map = player.Map;
         int w = (map.Width + 7) / 8, h = (map.Height + 7) / 8;
-        var visited = new bool[w * h];
-        var query = new SiteQuery { Target = target };
+        if (visited.Length < w * h) visited = new bool[w * h];
+        else Array.Clear(visited, 0, w * h);
+        var query = new SiteQuery(target, player);
         var start = GridPos.LowResOf(player.Start);
-        if (!CanExpandCell(start, start)) return MapPos.None;
-        ScoreCell(query, start);
-        var queue = new Queue<GridPos>();
+        // CanExpandCell(start, start) is true
+        ScoreCell(ref query, start);
+        queue.Clear();
         queue.Enqueue(start);
         if (start.X >= 0 && start.Y >= 0 && start.X < w && start.Y < h) visited[start.Y * w + start.X] = true;
         while (queue.Count > 0)
@@ -345,18 +351,39 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
             for (int dir = 0; dir < 8; dir++)
             {
                 var n = MilitaryMap.Neighbor(cur, dir);
-                if (n.X < 0 || n.Y < 0 || n.X >= w || n.Y >= h || visited[n.Y * w + n.X] || !CanExpandCell(cur, n)) continue;
-                ScoreCell(query, n);
+                if (n.X < 0 || n.Y < 0 || n.X >= w || n.Y >= h || visited[n.Y * w + n.X] || !CanExpandCell(in query, cur, n)) continue;
+                ScoreCell(ref query, n);
                 queue.Enqueue(n);
                 visited[n.Y * w + n.X] = true;
             }
         }
+        bestScore = query.BestScore;
         return query.Best;
     }
 
-    sealed class SiteQuery
+    // the fill's marks and queue, kept between the calls
+    bool[] visited = Array.Empty<bool>();
+    readonly Queue<GridPos> queue = new();
+
+    // one FindBuildPosition: the target, the best so far, and what every cell's tests read the same (the start's continent
+    // and map test, the own military map, the slots' masks of the threat sum)
+    struct SiteQuery
     {
-        public MapPos Target = MapPos.None;
+        public SiteQuery(MapPos target, AiPlayer player)
+        {
+            Target = target;
+            var map = player.Map;
+            StartInMap = map.InMap(player.Start);
+            StartContinent = StartInMap ? map.ContinentAt(player.Start) : -1;
+            Own = player.System.MilitaryMaps[player.GamePlayer.Index];
+            player.Military.SlotMasks(out Active, out Enemy);
+        }
+
+        public readonly MapPos Target;
+        public readonly bool StartInMap;
+        public readonly int StartContinent;
+        public readonly MilitaryMap Own;
+        public readonly int Active, Enemy;
         public float BestScore;
         public MapPos Best = MapPos.None;
     }
@@ -365,14 +392,14 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     /// <c>LowResSiteQuery::CanExpandCell</c> S 005a8bf0: the start cell always; another cell when <c>(8 x, 8 y)</c> is on the map,
     /// on the continent of the player's start position (read now) and inside the player's military map.
     /// </summary>
-    bool CanExpandCell(GridPos from, GridPos to)
+    bool CanExpandCell(in SiteQuery q, GridPos from, GridPos to)
     {
         if (from == to) return true;
         var map = player.Map;
         var full = new MapPos(to.X * 8, to.Y * 8);
-        if (!map.InMap(full) || !map.InMap(player.Start)) return false;
-        if (map.ContinentAt(player.Start) != map.ContinentAt(full)) return false;
-        return player.System.MilitaryMaps[player.GamePlayer.Index].Contains(to);
+        if (!map.InMap(full) || !q.StartInMap) return false;
+        if (q.StartContinent != map.ContinentAt(full)) return false;
+        return q.Own.Contains(to);
     }
 
     /// <summary>
@@ -383,14 +410,15 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     /// ]]></code>
     /// a strictly higher score keeps <c>(8 x, 8 y)</c>. It never stops the fill.
     /// </summary>
-    void ScoreCell(SiteQuery q, GridPos cell)
+    void ScoreCell(ref SiteQuery q, GridPos cell)
     {
-        var own = player.System.MilitaryMaps[player.GamePlayer.Index];
+        var own = q.Own;
         if (!own.Contains(cell)) return;
         var e = own.At(cell);
-        var territory = player.TerritoryMap.At(cell);
-        if (!(player.Military.EnemyMinusAllied(0, cell) < ThreatLimit)) return;
+        // the conjunction is pure: the neighbour tests first, the threat sum over every slot's 3 x 3 last
         if (!own.HasNeighborWithNonzeroThreat(cell) && !(e.Score != 0 && e.ThreatUnfinished == 0 && own.HasNeighborWithZeroScore(cell))) return;
+        if (!(player.Military.EnemyMinusAllied(0, cell, q.Active, q.Enemy) < ThreatLimit)) return;
+        var territory = player.TerritoryMap.At(cell);
         var full = new MapPos(cell.X * 8, cell.Y * 8);
         float distance = q.Target.X != -1 ? HexGrid.Distance(full, q.Target) : 1.0f;
         float threat = e.Threat;
@@ -522,7 +550,7 @@ public sealed class MilitaryBuildingRanking
         if (aggressive && StockedSoldiers() > SoldierStockLimit) r++;
         if (ai.ResourceMap.HasKind1ResourceInRadius(ai, new GridPos(pos.X / 4, pos.Y / 4), 4)) r++;
         if (aggressive && HasOwnStoreWithin4(pos)) r++;
-        if (player.Tribe is { } tribe && AiData.ConstructionInputs(tribe) is { Count: > 0 } inputs && player.Stock(inputs[^1]) > InputStockLimit) r++;
+        if (player.Tribe is { } tribe && player.System.TribeData(tribe).ConstructionInputs is { Count: > 0 } inputs && player.Stock(inputs[^1]) > InputStockLimit) r++;
         if ((uint)player.World.Tick < 18000u && !player.HasSpottedEnemy()) r--;
         return Math.Max(r, 0) - bias;
     }

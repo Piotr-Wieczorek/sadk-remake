@@ -56,6 +56,18 @@ public static class NetEventIds
     public const uint PeerAddresses = 0x3f005;
 
     /// <summary>
+    /// The remake's (docs/remake/multiplayer.md §5 "Who may send what"): a player tells the host the key of its rejoin secret
+    /// (<see cref="RejoinKeysEvent"/>, one entry), once it holds a slot.
+    /// </summary>
+    public const uint RejoinKey = 0x3f006;
+
+    /// <summary>
+    /// The remake's: the host tells everyone every player's rejoin key (<see cref="RejoinKeysEvent"/>), so whoever hosts after
+    /// a host change checks a returning player's secret too.
+    /// </summary>
+    public const uint RejoinKeys = 0x3f007;
+
+    /// <summary>
     /// Whether the id is a session event (handled by the session, <c>HandleEvent</c> S 0040e560), not a game command.
     /// </summary>
     public static bool IsSession(uint type) => type is >= 0x30001 and <= 0x3ffff;
@@ -107,6 +119,11 @@ public static class NetClassTags
     /// The remake's: <see cref="PeerAddressesEvent"/>.
     /// </summary>
     public const uint RemakePeerAddresses = 0x5adc0204;
+
+    /// <summary>
+    /// The remake's: <see cref="RejoinKeysEvent"/>.
+    /// </summary>
+    public const uint RemakeRejoinKeys = 0x5adc0205;
 }
 
 /// <summary>
@@ -332,13 +349,27 @@ public sealed class StateHashesEvent(StateHashKind kind, int tick, IReadOnlyList
 /// to the successor. The original's <c>EventUserReJoinGame</c> carries the GUID and the net tick the player froze at; the remake's adds
 /// the logic tick and the checksum of that net tick, so the host tells a player that froze where it did from one that did not
 /// (that one is resynced, where the original kicks it with <c>!COULD NOT RECONNECT</c>).
+/// <para>
+/// The GUID is public (every game information carries it), so it names the slot but does not prove the player: the remake's event
+/// also carries the player's rejoin secret (<see cref="Secret"/>), which the host checks against the key the player sent when it
+/// took its slot (<see cref="RejoinKeysEvent"/>). The original takes the GUID's word.
+/// </para>
 /// </summary>
-public sealed class RejoinEvent(NetGuid guid, int netTick, int tick, uint checksum) : NetEvent(NetEventIds.ClientReconnect)
+public sealed class RejoinEvent(NetGuid guid, int netTick, int tick, uint checksum, byte[] secret) : NetEvent(NetEventIds.ClientReconnect)
 {
+    /// <summary>The bytes of a rejoin secret.</summary>
+    public const int SecretBytes = 16;
+
     public NetGuid Guid = guid;
     public int NetTick = netTick;
     public int Tick = tick;
     public uint Checksum = checksum;
+
+    /// <summary>
+    /// The secret this player made for the session (<see cref="SecretBytes"/> bytes), sent only to the host it comes back to.
+    /// </summary>
+    public byte[] Secret = secret;
+
     public override uint ClassTag => NetClassTags.RemakeUserReJoinGame;
 
     internal override void WritePayload(SimBinaryWriter w)
@@ -347,6 +378,46 @@ public sealed class RejoinEvent(NetGuid guid, int netTick, int tick, uint checks
         w.Int32(NetTick);
         w.Int32(Tick);
         w.UInt32(Checksum);
+        w.Bytes(Secret.AsSpan(0, SecretBytes));
+    }
+}
+
+/// <summary>
+/// The rejoin keys (<see cref="NetEventIds.RejoinKey"/> from a player to the host, <see cref="NetEventIds.RejoinKeys"/> from the
+/// host to everyone): per player its GUID and the key of its rejoin secret (<see cref="KeyOf"/>), a hash that does not give the
+/// secret away, so the list may go to everyone and a successor host checks a returning player by it.
+/// </summary>
+public sealed class RejoinKeysEvent(uint type, IReadOnlyList<(NetGuid Guid, byte[] Key)> keys) : NetEvent(type)
+{
+    /// <summary>The bytes of a key.</summary>
+    public const int KeyBytes = 16;
+
+    public IReadOnlyList<(NetGuid Guid, byte[] Key)> Keys = keys;
+
+    public override uint ClassTag => NetClassTags.RemakeRejoinKeys;
+
+    /// <summary>
+    /// The key of a secret: the first <see cref="KeyBytes"/> bytes of its SHA-256.
+    /// </summary>
+    public static byte[] KeyOf(ReadOnlySpan<byte> secret) => System.Security.Cryptography.SHA256.HashData(secret)[..KeyBytes];
+
+    internal override void WritePayload(SimBinaryWriter w)
+    {
+        w.VarUInt((ulong)Keys.Count);
+        foreach (var (guid, key) in Keys)
+        {
+            NetWire.Guid(w, guid);
+            w.Bytes(key.AsSpan(0, KeyBytes));
+        }
+    }
+
+    internal static RejoinKeysEvent Read(uint type, SimBinaryReader r)
+    {
+        int count = r.Count(20 + KeyBytes);
+        if (count > SessionDescription.SlotCount) throw r.Fail($"{count} rejoin keys for {SessionDescription.SlotCount} slots");
+        var keys = new List<(NetGuid, byte[])>(count);
+        for (int i = 0; i < count; i++) keys.Add((NetWire.Guid(r), r.Bytes(KeyBytes)));
+        return new RejoinKeysEvent(type, keys);
     }
 }
 
@@ -468,7 +539,7 @@ public sealed class NetCodec(CommandRegistry commands)
     /// </summary>
     public NetEvent Read(SimBinaryReader r)
     {
-        if (r.Remaining < 16) r.Fail("an event header needs 16 bytes");
+        if (r.Remaining < 16) throw r.Fail("an event header needs 16 bytes");
         var head = r.Peek(8);
         uint tag = BitConverter.ToUInt32(head[..4]);
         uint type = BitConverter.ToUInt32(head[4..8]);
@@ -480,7 +551,7 @@ public sealed class NetCodec(CommandRegistry commands)
             int slot = r.Int32();
             var data = r.Block();
             var command = commands.Decode(data.Bytes(data.Remaining));
-            if (commands.Of(command).WireId != wire) r.Fail($"command 0x{wire:x8} decodes as another command");
+            if (commands.Of(command).WireId != wire) throw r.Fail($"command 0x{wire:x8} decodes as another command");
             return new CommandEvent(command) { Type = wire, SenderId = sender, SenderSlot = slot };
         }
         if (!NetEventIds.IsSession(type))
@@ -505,7 +576,8 @@ public sealed class NetCodec(CommandRegistry commands)
             NetClassTags.EventGameInformation => new GameInformationEvent(type, SessionDescription.ReadOriginal(r)),
             NetClassTags.RemakeGameInformation => ReadRemakeGameInformation(type, r),
             NetClassTags.RemakeStateHashes => ReadStateHashes(r),
-            NetClassTags.RemakeUserReJoinGame => new RejoinEvent(NetWire.Guid(r), r.Int32(), r.Int32(), r.UInt32()),
+            NetClassTags.RemakeUserReJoinGame => new RejoinEvent(NetWire.Guid(r), r.Int32(), r.Int32(), r.UInt32(), r.Bytes(RejoinEvent.SecretBytes)),
+            NetClassTags.RemakeRejoinKeys => RejoinKeysEvent.Read(type, r),
             NetClassTags.RemakePeerAddresses => ReadPeerAddresses(r),
             _ => throw new InvalidDataException($"unknown event class 0x{tag:x8} (type 0x{type:x5})"),
         };
@@ -519,7 +591,7 @@ public sealed class NetCodec(CommandRegistry commands)
     {
         var r = new SimBinaryReader(data);
         var e = Read(r);
-        if (!r.AtEnd) r.Fail($"{r.Remaining} bytes after the event");
+        if (!r.AtEnd) throw r.Fail($"{r.Remaining} bytes after the event");
         return e;
     }
 

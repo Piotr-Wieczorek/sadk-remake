@@ -13,9 +13,11 @@ namespace Core.MapEditor.Brushes;
 /// is much quicker"): one window, laid out after DnG-AdK-Mapedit's brush editor, in which a brush is made and changed without
 /// leaving it.
 /// <list type="bullet">
-/// <item><b>Left</b>, the brush list (<see cref="BrushStore"/>): New, Duplicate, Delete (Reset for the user's changed copy of the
-/// game's or a mod's brush, which brings theirs back).</item>
-/// <item><b>Middle</b>, the chosen brush: its name, how it paints (spread over the circle or the original's scatter, with its
+/// <item><b>Left</b>, the brush list (<see cref="BrushStore"/>) in groups, each group's brushes by name, narrowed by the object
+/// list's biome (the drop-down above it, shared with the Objects and Brushes tabs) and a search (<see cref="BrushListing"/>): New,
+/// Duplicate, Delete (Reset for the user's changed copy of the game's or a mod's brush, which brings theirs back).</item>
+/// <item><b>Middle</b>, the chosen brush: its name (a brush of the user's own takes the id and file of its name,
+/// <see cref="BrushStore.Save"/>), its group (a known group from the menu beside it, or a new one typed in; empty: its source's), how it paints (spread over the circle or the original's scatter, with its
 /// distance), and per category it paints (the object list's sections: textures, deposits, doodads, blocking doodads, animals,
 /// caves, ambient sounds, …) the category's <b>strength</b> (Spread: the share of the places that get one of its entries, DnG's
 /// strength of its elements and of its patterns) and its entries, each with its <b>weight</b> (slider and number) and its share of
@@ -49,8 +51,14 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
     static readonly Color HeadingColour = new(1, 0.85f, 0.5f);
 
     ItemList? list;
+    // the brush of each row of the list, null for a group's heading
+    readonly List<Brush?> rows = new();
+    OptionButton? biomes;
+    LineEdit? listSearch;
     VBoxContainer? categories;
     LineEdit? name;
+    LineEdit? group;
+    MenuButton? groupMenu;
     OptionButton? form;
     SpinBox? size;
     Label? sizeLabel;
@@ -90,6 +98,7 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
         root.AddChild(saveTimer);
         Context.Brushes.Changed += StoreChanged;
         Context.Pick.Changed += PickChanged;
+        Context.Objects.BiomeChanged += BiomeChanged;
         FillList();
         ShowBrush();
         FillTree();
@@ -101,6 +110,19 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
         SaveNow();
         Context.Brushes.Changed -= StoreChanged;
         Context.Pick.Changed -= PickChanged;
+        Context.Objects.BiomeChanged -= BiomeChanged;
+    }
+
+    // the biome chosen here or in a tab: the drop-down shows it, the brush list and the object tree follow it
+    void BiomeChanged()
+    {
+        if (biomes is not null)
+        {
+            int at = Context.Objects.Biome is { } id ? Context.ObjectData.Biomes.ToList().FindIndex(b => b.Id == id) + 1 : 0;
+            if (biomes.Selected != at) biomes.Select(at);
+        }
+        FillList();
+        FillTree();
     }
 
     // ── The brush list ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -109,12 +131,23 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
     {
         var box = new VBoxContainer { CustomMinimumSize = new Vector2(270, 0) };
         box.AddChild(Heading("!core.mapeditor.brusheditor.brushes"));
+        biomes = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, FitToLongestItem = false, ClipText = true,
+            TooltipText = Locale.Fetch("!core.mapeditor.objects.biome") };
+        biomes.AddItem(Locale.Fetch("!core.mapeditor.biome.all"));
+        foreach (var b in Context.ObjectData.Biomes) biomes.AddItem(Locale.Fetch(b.Text));
+        int biomeAt = Context.Objects.Biome is { } chosenBiome ? Context.ObjectData.Biomes.ToList().FindIndex(b => b.Id == chosenBiome) + 1 : 0;
+        biomes.Select(biomeAt);
+        biomes.ItemSelected += i => Context.Objects.Biome = i <= 0 ? null : Context.ObjectData.Biomes[(int)i - 1].Id;
+        box.AddChild(biomes);
+        listSearch = new LineEdit { PlaceholderText = Locale.Fetch("!core.mapeditor.brushes.search"), ClearButtonEnabled = true };
+        listSearch.TextChanged += _ => FillList();
+        box.AddChild(listSearch);
         list = new ItemList { SizeFlagsVertical = Control.SizeFlags.ExpandFill, AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
         list.ItemSelected += i =>
         {
-            if (filling || (int)i >= Context.Brushes.All.Count) return;
+            if (filling || (int)i >= rows.Count || rows[(int)i] is not { } chosen) return;
             SaveNow();
-            Context.Pick.Brush = Context.Brushes.All[(int)i].Id;
+            Context.Pick.Brush = chosen.Id;
         };
         box.AddChild(list);
         var buttons = new HBoxContainer();
@@ -171,12 +204,24 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
         try
         {
             list.Clear();
-            foreach (var b in Context.Brushes.All)
+            rows.Clear();
+            foreach (var (_, text, brushes) in BrushListing.Groups(Context, Context.Objects.Biome, listSearch?.Text ?? ""))
             {
-                string source = Context.Brushes.IsChangedCopy(b) ? "changed" : b.Source.ToString().ToLowerInvariant();
-                int i = list.AddItem($"{b.Name}  ({Locale.Fetch($"!core.mapeditor.brushes.source.{source}")})");
-                list.SetItemTooltip(i, b.Id);
-                if (b.Id == Context.Pick.Brush) list.Select(i);
+                int heading = list.AddItem($"{text} ({brushes.Count})", selectable: false);
+                list.SetItemCustomFgColor(heading, HeadingColour);
+                rows.Add(null);
+                foreach (var b in brushes)
+                {
+                    string source = Context.Brushes.IsChangedCopy(b) ? "changed" : b.Source.ToString().ToLowerInvariant();
+                    int i = list.AddItem($"    {b.Name}  ({Locale.Fetch($"!core.mapeditor.brushes.source.{source}")})");
+                    list.SetItemTooltip(i, b.Id);
+                    rows.Add(b);
+                    if (b.Id == Context.Pick.Brush)
+                    {
+                        list.Select(i);
+                        list.EnsureCurrentIsVisible();
+                    }
+                }
             }
         }
         finally { filling = false; }
@@ -209,6 +254,24 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
         name.TextSubmitted += Rename;
         name.FocusExited += () => Rename(name.Text);
         DialogRows.Row(grid, "!core.mapeditor.brushes.name", name);
+        var groupRow = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        group = new LineEdit
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, PlaceholderText = Locale.Fetch("!core.mapeditor.brusheditor.group.none"),
+            TooltipText = Locale.Fetch("!core.mapeditor.brusheditor.group.tip"),
+        };
+        group.TextSubmitted += SetGroup;
+        group.FocusExited += () => SetGroup(group.Text);
+        groupRow.AddChild(group);
+        groupMenu = new MenuButton { Text = "▾", Flat = false, TooltipText = Locale.Fetch("!core.mapeditor.brusheditor.group.pick") };
+        groupMenu.AboutToPopup += FillGroupMenu;
+        groupMenu.GetPopup().IdPressed += id =>
+        {
+            var known = BrushListing.KnownGroups(Context.Brushes);
+            if (id >= 0 && id < known.Count) SetGroup(Locale.Localize(known[(int)id]));
+        };
+        groupRow.AddChild(groupMenu);
+        DialogRows.Row(grid, "!core.mapeditor.brusheditor.group", groupRow);
         form = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         foreach (var f in Enum.GetValues<BrushForm>()) form.AddItem(Locale.Fetch($"!core.mapeditor.brushes.form.{f.ToString().ToLowerInvariant()}"), (int)f);
         form.ItemSelected += i =>
@@ -241,6 +304,32 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
         return box;
     }
 
+    // the groups the brushes name, offered in the menu beside the group's field
+    void FillGroupMenu()
+    {
+        if (groupMenu is null) return;
+        var popup = groupMenu.GetPopup();
+        popup.Clear();
+        var known = BrushListing.KnownGroups(Context.Brushes);
+        for (int i = 0; i < known.Count; i++) popup.AddItem(Locale.Localize(known[i]), i);
+    }
+
+    // the group as typed: the shown name of a known group is that group (a text key keeps its translations), other text a group of
+    // its own, nothing the brush's source's group
+    void SetGroup(string text)
+    {
+        if (Chosen is not { } b || group is null) return;
+        string t = text.Trim();
+        string? value = t.Length == 0 ? null
+            : BrushListing.KnownGroups(Context.Brushes).FirstOrDefault(g => string.Equals(Locale.Localize(g), t, StringComparison.OrdinalIgnoreCase)) ?? t;
+        // the source's group is no group of the brush's own
+        if (value == BrushListing.SourceGroupOf(Context.Brushes, b)) value = null;
+        group.Text = value is null ? "" : Locale.Localize(value);
+        if (value == b.Group) return;
+        Change(b, () => b.Group = value);
+        FillList();
+    }
+
     void Rename(string text)
     {
         if (Chosen is not { } b || text.Trim() is not { Length: > 0 } t || t == b.Name) return;
@@ -259,8 +348,11 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
         try
         {
             name.Editable = b is not null;
+            if (group is not null) group.Editable = b is not null;
+            if (groupMenu is not null) groupMenu.Disabled = b is null;
             form.Disabled = b is null;
             size.Editable = b is not null;
+            if (group is not null) group.Text = b?.Group is { Length: > 0 } g ? Locale.Localize(g) : "";
             if (b is null)
             {
                 name.Text = "";
@@ -453,12 +545,15 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
         if (pending is not { } b) return;
         pending = null;
         saving = true;
+        string id = b.Id;
         try { Context.Brushes.Save(b); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Say(string.Format(Locale.Fetch("!core.mapeditor.brusheditor.savefailed"), e.Message));
         }
         finally { saving = false; }
+        // a brush of the user's own that was renamed now has the id and file of its new name
+        if (b.Id != id) FillList();
     }
 
     // ── Adding entries ───────────────────────────────────────────────────────────────────────────────────────────────

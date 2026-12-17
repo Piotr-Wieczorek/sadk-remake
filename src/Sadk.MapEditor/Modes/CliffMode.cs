@@ -114,11 +114,21 @@ public sealed class CliffMode : EditorMode
         var to = p.Position;
         float length = new Vector2(to.X - last.X, to.Z - last.Z).Length();
         int n = Math.Max(1, (int)MathF.Ceiling(length / step));
-        for (int i = 1; i <= n; i++) Apply(last.Lerp(to, i / (float)n));
+        for (int i = 1; i <= n && button != 0; i++) Apply(last.Lerp(to, i / (float)n));
         last = to;
     }
 
+    // one application inside the held stroke: a failure takes the stroke back and lets go of the button
     void Apply(Vector3 at)
+    {
+        if (!Guarded("!core.mapeditor.mode.cliffs", () => ApplyAt(at)))
+        {
+            button = 0;
+            change = null;
+        }
+    }
+
+    void ApplyAt(Vector3 at)
     {
         var marks = Context.Cliffs;
         int radius = Radius;

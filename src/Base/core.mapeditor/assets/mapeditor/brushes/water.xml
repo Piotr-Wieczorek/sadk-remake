@@ -1,0 +1,67 @@
+<!-- core.mapeditor's brushes (docs/remake/map-editor.md §4.2): water and coast. Made by Piotr-Wieczorek after
+     DnG-AdK-Mapedit's brushes and the shipped maps. Each names the converted installation's entries by kind and key; the
+     group is a text of core.mapeditor; biomes, where given, are the object list's (mapeditor/objects.xml), else the
+     editor takes those of the entries. -->
+<Brushes>
+  <Brush id="core.mapeditor.seaground" name="Seaground" group="!core.mapeditor.brushes.group.water" form="spread" size="7">
+    <Entry kind="pattern" key="pattern_seaground" weight="70"/>
+    <Entry kind="pattern" key="pattern_seaground2" weight="51"/>
+    <Entry kind="pattern" key="pattern_seaground5" weight="38"/>
+  </Brush>
+  <Brush id="core.mapeditor.seaground_w_plants_rocks" name="Seaground w. Plants/Rocks" group="!core.mapeditor.brushes.group.water" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_stones_0" weight="4"/>
+    <Entry kind="doodad" key="doodad_stones_1" weight="4"/>
+    <Entry kind="doodad" key="doodad_stones_2" weight="4"/>
+    <Entry kind="doodad" key="doodad_stones_3" weight="4"/>
+    <Entry kind="pattern" key="pattern_seaground5" weight="20"/>
+    <Entry kind="pattern" key="pattern_seaground3" weight="25"/>
+    <Entry kind="pattern" key="pattern_seaground1" weight="63"/>
+  </Brush>
+  <Brush id="core.mapeditor.highland_seaground" name="__Highland seaground" group="!core.mapeditor.brushes.group.water" form="spread" size="7">
+    <Entry kind="pattern" key="pattern_h_seaground_02" weight="1"/>
+    <Entry kind="pattern" key="pattern_h_seaground_00" weight="1"/>
+    <Entry kind="pattern" key="pattern_h_seaground_01" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.highland_stones_underwater" name="__Highland stones underwater" group="!core.mapeditor.brushes.group.water" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_stoneHighland_03" weight="1"/>
+    <Entry kind="doodad" key="doodad_stoneHighland_04" weight="1"/>
+    <Entry kind="doodad" key="doodad_stoneHighland_05" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.waterplants" name="Waterplants" group="!core.mapeditor.brushes.group.water" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_waterplant_0" weight="1"/>
+    <Entry kind="doodad" key="doodad_waterplant_1" weight="1"/>
+    <Entry kind="doodad" key="doodad_waterplant_2" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.waterplants_lily" name="Waterplants/lily" group="!core.mapeditor.brushes.group.water" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_waterlily_0" weight="1"/>
+    <Entry kind="doodad" key="doodad_waterlily_1" weight="1"/>
+    <Entry kind="doodad" key="doodad_waterplant_0" weight="1"/>
+    <Entry kind="doodad" key="doodad_waterplant_1" weight="1"/>
+    <Entry kind="doodad" key="doodad_waterplant_2" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.coast_beach" name="Coast &amp; Beach" group="!core.mapeditor.brushes.group.water" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_shell_0" weight="29"/>
+    <Entry kind="doodad" key="doodad_shell_1" weight="15"/>
+    <Entry kind="pattern" key="pattern_seaground" weight="22"/>
+    <Entry kind="pattern" key="pattern_sand" weight="50"/>
+    <Entry kind="pattern" key="pattern_seaground2" weight="11"/>
+  </Brush>
+  <Brush id="core.mapeditor.ice" name="Ice" group="!core.mapeditor.brushes.group.water" form="spread" size="7">
+    <Entry kind="pattern" key="pattern_s_ice_02" weight="1"/>
+    <Entry kind="pattern" key="pattern_s_ice_03" weight="1"/>
+    <Entry kind="pattern" key="pattern_s_ice_00" weight="1"/>
+    <Entry kind="pattern" key="pattern_s_ice_01" weight="1"/>
+    <Entry kind="doodad" key="doodad_iceberg_00" weight="1"/>
+    <Entry kind="doodad" key="doodad_iceberg_01" weight="1"/>
+    <Entry kind="doodad" key="doodad_ice_01moving" weight="1"/>
+    <Entry kind="doodad" key="doodad_ice_01static" weight="1"/>
+    <Entry kind="doodad" key="doodad_ice_02static" weight="1"/>
+    <Entry kind="doodad" key="doodad_ice_03static" weight="1"/>
+    <Entry kind="doodad" key="doodad_ice_04static" weight="1"/>
+    <Entry kind="doodad" key="doodad_ice_05static" weight="1"/>
+    <Entry kind="doodad" key="doodad_ice_06moving" weight="1"/>
+    <Entry kind="doodad" key="doodad_ice_07moving" weight="1"/>
+    <Entry kind="doodad" key="doodad_ice_08moving" weight="1"/>
+    <Entry kind="doodad" key="doodad_ice_09moving" weight="1"/>
+  </Brush>
+</Brushes>

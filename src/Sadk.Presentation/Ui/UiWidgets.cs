@@ -1,4 +1,6 @@
 using Godot;
+using Sadk.Engine.Text;
+using Sadk.Presentation.Settings;
 
 namespace Sadk.Presentation.Ui;
 
@@ -141,6 +143,8 @@ public sealed class UiBuilder
         if (e.Tip is { Length: > 0 } tip)
         {
             c.TooltipText = tip;
+            // the original's tip names the key of the element's hotkey: it follows the action the widget binds (SetKeyAction), else goes
+            if (e.Attr("hotkey") is not null) SetKeyAction(c, "");
             c.SetMeta(UiTips.AlignMeta, (int)UiTips.Align(e.Child("tip").Attr("align")));
             if (c.MouseFilter == Control.MouseFilterEnum.Ignore) c.MouseFilter = Control.MouseFilterEnum.Pass;
         }
@@ -287,7 +291,35 @@ public sealed class UiBuilder
     {
         if (UiTips.ProviderOf(owner) is not null) return UiTips.MakeRich(owner);
         if (text.Length == 0) return null;
-        return new UiTipPopup(TranslationServer.Translate(text), Of(owner)) { Theme = UiTheme.Current };
+        return new UiTipPopup(KeyHint(owner, TranslationServer.Translate(text)), Of(owner)) { Theme = UiTheme.Current };
+    }
+
+    /// <summary>
+    /// The meta key under which a control keeps the input action whose keys its tip names (an empty string: the tip has the
+    /// original's key hint but the element has no action, so the hint goes).
+    /// </summary>
+    public const string KeyActionMeta = "ui_key_action";
+
+    /// <summary>
+    /// Links a control's tip to the input action its hotkey triggers: the trailing key hint of the tip text (the original's
+    /// <c>(S)</c>) shows the keys bound to <paramref name="action"/> when the tip opens, so it follows a rebinding; an empty
+    /// <paramref name="action"/>, or one without a key, shows no hint.
+    /// </summary>
+    public static void SetKeyAction(Control c, string action) => c.SetMeta(KeyActionMeta, action);
+
+    /// <summary>
+    /// <paramref name="text"/> with its key hint (<see cref="KeyHints"/>) replaced by the keys now bound to the action the
+    /// <paramref name="owner"/> is linked to (<see cref="SetKeyAction"/>); the text as it is for a control that is not.
+    /// </summary>
+    public static string KeyHint(Control owner, string text)
+    {
+        if (!owner.HasMeta(KeyActionMeta)) return text;
+        var action = owner.GetMeta(KeyActionMeta).AsString();
+        var keys = new List<string>();
+        if (action.Length > 0 && InputMap.HasAction(action))
+            foreach (var ev in InputMap.ActionGetEvents(action))
+                if (InputBinding.From(ev) is { } b) keys.Add(b.Text);
+        return KeyHints.Apply(text, keys);
     }
 
     /// <summary>

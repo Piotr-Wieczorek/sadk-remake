@@ -8,6 +8,7 @@ namespace Sadk.Engine.Simulation;
 /// of its players (<c>GameMusic_Update</c> S 0078c220).
 /// </summary>
 [ModApi]
+[ReadModel.Published]
 public interface IPlayerContactsView
 {
     /// <summary>
@@ -18,15 +19,15 @@ public interface IPlayerContactsView
     /// <summary>
     /// The slot holds a player.
     /// </summary>
-    bool IsActive(int slot);
+    bool IsActive([ReadModel.PublishedOver(nameof(Slots))] int slot);
 
     /// <summary>
     /// The tribe of the slot's player, null for none.
     /// </summary>
-    RegistryEntry? TribeOf(int slot);
+    RegistryEntry? TribeOf([ReadModel.PublishedOver(nameof(Slots))] int slot);
 
     /// <summary>
     /// The slot's player has spotted the other slot's (<c>Player::spotted[other]</c>).
     /// </summary>
-    bool HasSpotted(int slot, int other);
+    bool HasSpotted([ReadModel.PublishedOver(nameof(Slots))] int slot, [ReadModel.PublishedOver(nameof(Slots))] int other);
 }

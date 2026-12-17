@@ -240,13 +240,8 @@ public sealed partial class NetSession
         return output.ToArray();
     }
 
-    static byte[] Unpack(byte[] packed, int length)
-    {
-        using var brotli = new BrotliStream(new MemoryStream(packed), CompressionMode.Decompress);
-        var raw = new byte[length];
-        brotli.ReadExactly(raw);
-        return raw;
-    }
+    // a length the host writes is capped before it is allocated (AssetWire.Unpack)
+    static byte[] Unpack(byte[] packed, int length) => AssetWire.Unpack(packed, length);
 
     // ---- the player's side of a resync ----
 
@@ -406,8 +401,9 @@ public sealed partial class NetSession
     // ---- 0x3000e on a host ----
 
     /// <summary>
-    /// 0x3000e (S 0040e560): a player comes back. No slot of the GUID: kicked with <c>!COULD NOT RECONNECT</c>. Otherwise the slot
-    /// takes the sender's net id; a new host whose own frozen point the player shares lets it go on as the original does, any other
+    /// 0x3000e (S 0040e560): a player comes back. No slot of the GUID, or a secret that is not the slot's
+    /// (<see cref="RejoinProven"/>; [original-bug] S 0040e560: the original takes the GUID, which every game information carries,
+    /// as the proof): kicked with <c>!COULD NOT RECONNECT</c>. Otherwise the slot takes the sender's net id; a new host whose own frozen point the player shares lets it go on as the original does, any other
     /// gets the host's world (the remake's; the original kicks a player of another net tick).
     /// </summary>
     void HandleRejoin(RejoinEvent rejoin)
@@ -415,7 +411,7 @@ public sealed partial class NetSession
         int slot = -1;
         for (int i = 0; i < SessionDescription.SlotCount; i++)
             if (description.Slots[i].Kind == SlotKindNet.Human && description.Slots[i].Owner == rejoin.Guid && rejoin.Guid.IsValid) slot = i;
-        if (slot < 0 || leftPlayers.Contains(rejoin.Guid) || state != NetSessionState.GameRunning)
+        if (slot < 0 || leftPlayers.Contains(rejoin.Guid) || state != NetSessionState.GameRunning || !RejoinProven(rejoin))
         {
             var kick = new KickUserEvent(CouldNotReconnect) { SenderSlot = 0 };
             SendEvent(kick, rejoin.SenderId);
@@ -583,7 +579,7 @@ public sealed partial class NetSession
         int own = LocalSlotIndex;
         int tick = frozenAt?.Tick ?? -1;
         uint sum = ownChecksums.GetValueOrDefault(netTick);
-        SendEvent(new RejoinEvent(options.Guid, netTick, tick, sum), NetIds.Host);
+        SendEvent(new RejoinEvent(options.Guid, netTick, tick, sum, rejoinSecret), NetIds.Host);
         SendEvent(new IntEvent(NetEventIds.GameLoaded, 1), NetIds.Host);
         if (!toOldHost)
         {

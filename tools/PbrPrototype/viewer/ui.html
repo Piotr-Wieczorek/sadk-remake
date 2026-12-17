@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>UI upscale: 4x-UltraSharp</title>
+<style>
+:root{color-scheme:dark;--bg:#16181c;--card:#1f2228;--line:#30343c;--text:#e6e6e6;--mute:#9aa0aa;--acc:#d9b45a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,Segoe UI,sans-serif;display:grid;grid-template-columns:260px 1fr;height:100vh;overflow:hidden}
+aside{border-right:1px solid var(--line);overflow:auto;padding:12px}
+aside h1{font-size:16px;margin:0 0 4px}aside p{color:var(--mute);margin:0 0 10px;font-size:12px}
+aside h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--acc);margin:14px 0 6px}
+.item{display:flex;gap:8px;align-items:center;padding:4px 6px;border-radius:6px;cursor:pointer}
+.item:hover{background:#262a31}.item.on{background:#30353e;outline:1px solid var(--acc)}
+.item img{width:36px;height:36px;object-fit:contain;background:repeating-conic-gradient(#2a2d33 0 25%,#202328 0 50%) 0 0/8px 8px;border-radius:4px;flex:none}
+.item span{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{display:grid;grid-template-rows:auto 1fr auto;min-width:0}
+.bar{display:flex;gap:14px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.bar b{font-size:15px}.bar .mute{color:var(--mute)}
+.bar label{display:flex;gap:6px;align-items:center;color:var(--mute)}
+select,button{background:#111;color:var(--text);border:1px solid var(--line);border-radius:5px;font:inherit;padding:2px 8px}
+#view{position:relative;overflow:hidden;cursor:grab;user-select:none}
+#view.drag{cursor:grabbing}
+#view.checker{background:repeating-conic-gradient(#2a2d33 0 25%,#202328 0 50%) 0 0/24px 24px}
+#view.dark{background:#0c0d0f}#view.light{background:#d9d4c7}#view.game{background:#3b4a2a}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0}
+#stage img{position:absolute;left:0;top:0;display:block}
+#before.pixel{image-rendering:pixelated}
+#divider{position:absolute;top:0;bottom:0;width:2px;background:var(--acc);pointer-events:none;box-shadow:0 0 6px #000}
+.tag{position:absolute;top:10px;padding:2px 8px;border-radius:4px;background:#000a;font-size:12px;pointer-events:none}
+#tl{left:10px}#tr{right:10px}
+.foot{padding:6px 14px;border-top:1px solid var(--line);color:var(--mute);font-size:12px}
+</style></head><body>
+<aside><h1>UI upscale</h1><p>4x-UltraSharp (Kim2091, CC-BY-NC-SA-4.0) through Pbr.Upscale. Left of the line: the original, magnified; right: the 4× result.</p><div id="list"></div></aside>
+<main>
+  <div class="bar"><b id="title"></b><span class="mute" id="dims"></span>
+    <label>Before as <select id="mode"><option value="smooth">smooth (bilinear)</option><option value="pixel">pixels (nearest)</option></select></label>
+    <label>Background <select id="bg"><option value="checker">checker</option><option value="dark">dark</option><option value="game">game green</option><option value="light">light</option></select></label>
+    <label>Zoom <select id="zoomSel"><option value="fit">fit</option><option value="1">1:1 of 4×</option><option value="2">2:1 of 4×</option></select></label>
+    <button id="flip">Toggle all before/after (space)</button></div>
+  <div id="view" class="checker"><div id="stage"><img id="before"><img id="after"></div><div id="divider"></div><span class="tag" id="tl">Before</span><span class="tag" id="tr">After: UltraSharp 4×</span></div>
+  <div class="foot">Move the mouse to move the line (hold Shift to freeze it) · drag to pan · wheel to zoom · ↑/↓ for the previous/next image</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let items=[],cur=-1,scale=1,tx=0,ty=0,split=0.5,frozen=false,flipped=null;
+const view=$('view'),stage=$('stage'),before=$('before'),after=$('after');
+function layout(){
+  const it=items[cur];if(!it)return;
+  const W=it.w*4,H=it.h*4;
+  before.style.width=W+'px';before.style.height=H+'px';after.style.width=W+'px';after.style.height=H+'px';
+  stage.style.width=W+'px';stage.style.height=H+'px';
+  stage.style.transform=`translate(${tx}px,${ty}px) scale(${scale})`;
+  const vw=view.clientWidth;
+  const s=flipped===null?split:(flipped?1:0);
+  const xLine=vw*s, xImg=(xLine-tx)/scale;
+  after.style.clipPath=`inset(0 0 0 ${Math.max(0,xImg)}px)`;
+  $('divider').style.left=(xLine-1)+'px';$('divider').style.display=flipped===null?'block':'none';
+}
+function fit(){
+  const it=items[cur];const W=it.w*4,H=it.h*4;
+  scale=Math.min(view.clientWidth/W,view.clientHeight/H)*0.95;
+  if(it.w<=64)scale=Math.min(scale,Math.floor(Math.min(view.clientWidth/W,view.clientHeight/H)*0.9)||scale);
+  tx=(view.clientWidth-W*scale)/2;ty=(view.clientHeight-H*scale)/2;
+}
+function show(i){
+  cur=(i+items.length)%items.length;const it=items[cur];
+  document.querySelectorAll('.item').forEach((e,k)=>e.classList.toggle('on',k===cur));
+  document.querySelectorAll('.item')[cur]?.scrollIntoView({block:'nearest'});
+  $('title').textContent=it.file;$('dims').textContent=`${it.w}×${it.h} → ${it.w*4}×${it.h*4} · ${it.kind}`;
+  before.src=`ui/${it.name}.png`;after.src=`ui/${it.name}_x4.png`;
+  $('zoomSel').value='fit';fit();layout();
+}
+$('mode').onchange=e=>before.classList.toggle('pixel',e.target.value==='pixel');
+$('bg').onchange=e=>view.className=e.target.value;
+$('zoomSel').onchange=e=>{const v=e.target.value;if(v==='fit')fit();else{const c=[view.clientWidth/2,view.clientHeight/2];const ns=+v;tx=c[0]-(c[0]-tx)*ns/scale;ty=c[1]-(c[1]-ty)*ns/scale;scale=ns}layout()};
+$('flip').onclick=()=>{flipped=flipped===null?true:flipped?false:null;layout()};
+let drag=null;
+view.addEventListener('mousedown',e=>{drag={x:e.clientX,y:e.clientY,tx,ty};view.classList.add('drag')});
+window.addEventListener('mouseup',()=>{drag=null;view.classList.remove('drag')});
+view.addEventListener('mousemove',e=>{
+  const r=view.getBoundingClientRect();
+  if(drag){tx=drag.tx+e.clientX-drag.x;ty=drag.ty+e.clientY-drag.y}
+  else if(!e.shiftKey&&!frozen){split=(e.clientX-r.left)/r.width}
+  layout()});
+view.addEventListener('wheel',e=>{e.preventDefault();const r=view.getBoundingClientRect();const mx=e.clientX-r.left,my=e.clientY-r.top;
+  const f=e.deltaY<0?1.2:1/1.2;tx=mx-(mx-tx)*f;ty=my-(my-ty)*f;scale*=f;layout()},{passive:false});
+window.addEventListener('keydown',e=>{if(e.key==='ArrowDown'){show(cur+1);e.preventDefault()}if(e.key==='ArrowUp'){show(cur-1);e.preventDefault()}
+  if(e.key===' '){$('flip').click();e.preventDefault()}});
+window.addEventListener('resize',()=>{fit();layout()});
+fetch('ui/list.json').then(r=>r.json()).then(list=>{
+  const order=['Cursors','Icons','Atlases and dialogs'];
+  items=list.sort((a,b)=>order.indexOf(a.kind)-order.indexOf(b.kind));
+  let html='',last='';
+  items.forEach((it,i)=>{if(it.kind!==last){html+=`<h2>${it.kind}</h2>`;last=it.kind}
+    html+=`<div class="item" data-i="${i}"><img loading="lazy" src="ui/${it.name}.png"><span>${it.name}</span></div>`});
+  $('list').innerHTML=html;
+  document.querySelectorAll('.item').forEach(e=>e.onclick=()=>show(+e.dataset.i));
+  const start=items.findIndex(i=>i.name==='uiElements0');show(start<0?0:start);
+});
+</script></body></html>

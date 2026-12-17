@@ -89,11 +89,18 @@
     <WriteLinesToFile File="$(MSBuildThisFileDirectory)base/.gdignore" Lines="" Overwrite="true" />
   </Target>
 
-  <!-- Godot's source generators (the Godot SDK's analyzer) into the game folder's sdk/analyzers/, where an exported game
-       has them (tools/export-game.sh) and the game runs them over source mods' client parts (docs/remake/mods.md §7.5) -->
+  <!-- the read model's generator (docs/remake/sim-boundary.md §4.4): an analyzer here only so that its assembly is among
+       @(Analyzer) for the copy below (the game's own project declares no view) -->
+  <ItemGroup>
+    <ProjectReference Include="../Sadk.ReadModel.Generator/Sadk.ReadModel.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <!-- Godot's source generators (the Godot SDK's analyzer) and the read model's into the game folder's sdk/analyzers/, where
+       an exported game has them (tools/export-game.sh) and the game runs them over source mods (Godot's over client parts, the
+       read model's over every part; docs/remake/mods.md §7.5) -->
   <Target Name="CopySourceGenerators" AfterTargets="Build">
     <ItemGroup>
-      <_GodotGenerators Include="@(Analyzer)" Condition="'%(Filename)' == 'Godot.SourceGenerators'" />
+      <_GodotGenerators Include="@(Analyzer)" Condition="'%(Filename)' == 'Godot.SourceGenerators' or '%(Filename)' == 'Sadk.ReadModel.Generator'" />
     </ItemGroup>
     <Copy SourceFiles="@(_GodotGenerators)" DestinationFolder="$(MSBuildThisFileDirectory)sdk/analyzers" SkipUnchangedFiles="true" />
     <WriteLinesToFile File="$(MSBuildThisFileDirectory)sdk/.gdignore" Lines="" Overwrite="true" />

@@ -1,0 +1,97 @@
+<!-- core.mapeditor's brushes (docs/remake/map-editor.md §4.2): rocks and stones. Made by Piotr-Wieczorek after
+     DnG-AdK-Mapedit's brushes and the shipped maps. Each names the converted installation's entries by kind and key; the
+     group is a text of core.mapeditor; biomes, where given, are the object list's (mapeditor/objects.xml), else the
+     editor takes those of the entries. -->
+<Brushes>
+  <Brush id="core.mapeditor.big_stones" name="Big Stones" group="!core.mapeditor.brushes.group.rocks" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_rock_0" weight="2"/>
+    <Entry kind="doodad" key="doodad_rock_1" weight="2"/>
+    <Entry kind="doodad" key="doodad_rock_2" weight="4"/>
+    <Entry kind="doodad" key="doodad_rock_3" weight="2"/>
+  </Brush>
+  <Brush id="core.mapeditor.stoney" name="Stoney" group="!core.mapeditor.brushes.group.rocks" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_stones_4" weight="9"/>
+    <Entry kind="doodad" key="doodad_stones_5" weight="11"/>
+    <Entry kind="doodad" key="doodad_stones_6" weight="11"/>
+    <Entry kind="doodad" key="doodad_stones_7" weight="11"/>
+  </Brush>
+  <Brush id="core.mapeditor.stoney_w_plants" name="Stoney w Plants" group="!core.mapeditor.brushes.group.rocks" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_stones_4" weight="9"/>
+    <Entry kind="doodad" key="doodad_stones_5" weight="11"/>
+    <Entry kind="doodad" key="doodad_stones_6" weight="11"/>
+    <Entry kind="doodad" key="doodad_stones_7" weight="11"/>
+    <Entry kind="doodad" key="doodad_greenery_15" weight="20"/>
+    <Entry kind="doodad" key="doodad_greenery_16" weight="20"/>
+  </Brush>
+  <Brush id="core.mapeditor.stone_resources" name="Stone Resources" group="!core.mapeditor.brushes.group.rocks" form="spread" size="7">
+    <Entry kind="deposit" key="stone_01" weight="27"/>
+    <Entry kind="deposit" key="stone_02" weight="40"/>
+    <Entry kind="deposit" key="stone_03" weight="43"/>
+    <Entry kind="deposit" key="stone_04" weight="36"/>
+    <Entry kind="deposit" key="stone_05" weight="40"/>
+    <Entry kind="deposit" key="stone_06" weight="40"/>
+    <Entry kind="pattern" key="pattern_rock9" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.med_rocks" name="!!!MED Rocks" group="!core.mapeditor.brushes.group.rocks" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_medrock_0" weight="2"/>
+    <Entry kind="doodad" key="doodad_medrock_1" weight="2"/>
+    <Entry kind="doodad" key="doodad_medrock_2" weight="4"/>
+    <Entry kind="doodad" key="doodad_medrock_3" weight="2"/>
+  </Brush>
+  <Brush id="core.mapeditor.med_stoney" name="!!!MED Stoney" group="!core.mapeditor.brushes.group.rocks" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_stones_0" weight="9"/>
+    <Entry kind="doodad" key="doodad_stones_2" weight="11"/>
+    <Entry kind="doodad" key="doodad_stones_3" weight="11"/>
+    <Entry kind="doodad" key="doodad_stones_1" weight="11"/>
+  </Brush>
+  <Brush id="core.mapeditor.med_stoney_w_plants" name="!!!MED Stoney w Plants" group="!core.mapeditor.brushes.group.rocks" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_bush_0" weight="6"/>
+    <Entry kind="doodad" key="doodad_plants_6" weight="4"/>
+    <Entry kind="doodad" key="doodad_plants_7" weight="6"/>
+    <Entry kind="doodad" key="doodad_plants_5" weight="6"/>
+    <Entry kind="doodad" key="doodad_stones_0" weight="9"/>
+    <Entry kind="doodad" key="doodad_stones_1" weight="11"/>
+    <Entry kind="doodad" key="doodad_stones_2" weight="11"/>
+    <Entry kind="doodad" key="doodad_stones_3" weight="11"/>
+  </Brush>
+  <Brush id="core.mapeditor.med_stone_resources" name="!!!MED Stone Resources" group="!core.mapeditor.brushes.group.rocks" form="spread" size="7">
+    <Entry kind="pattern" key="pattern_m_rock_10" weight="1"/>
+    <Entry kind="deposit" key="med_stone_01" weight="27"/>
+    <Entry kind="deposit" key="med_stone_02" weight="40"/>
+    <Entry kind="deposit" key="med_stone_03" weight="43"/>
+    <Entry kind="deposit" key="med_stone_04" weight="36"/>
+    <Entry kind="deposit" key="med_stone_05" weight="40"/>
+    <Entry kind="deposit" key="med_stone_06" weight="40"/>
+  </Brush>
+  <Brush id="core.mapeditor.highland_rocks" name="__Highland Rocks" group="!core.mapeditor.brushes.group.rocks" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_rockHighland_00" weight="2"/>
+    <Entry kind="doodad" key="doodad_rockHighland_01" weight="2"/>
+    <Entry kind="doodad" key="doodad_rockHighland_02" weight="4"/>
+    <Entry kind="doodad" key="doodad_rockHighland_03" weight="2"/>
+  </Brush>
+  <Brush id="core.mapeditor.highland_stones" name="__Highland stones" group="!core.mapeditor.brushes.group.rocks" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_stoneHighland_00" weight="1"/>
+    <Entry kind="doodad" key="doodad_stoneHighland_01" weight="1"/>
+    <Entry kind="doodad" key="doodad_stoneHighland_02" weight="1"/>
+  </Brush>
+  <Brush id="core.mapeditor.highland_stone_ground" name="__Highland stone ground" group="!core.mapeditor.brushes.group.rocks" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_fernHighland_00" weight="3"/>
+    <Entry kind="doodad" key="doodad_fernHighland_01" weight="3"/>
+    <Entry kind="doodad" key="doodad_fernHighland_02" weight="3"/>
+    <Entry kind="doodad" key="doodad_mushroom_3" weight="5"/>
+    <Entry kind="pattern" key="pattern_h_rock_07" weight="1"/>
+    <Entry kind="doodad" key="doodad_swamp_Highland2" weight="2"/>
+  </Brush>
+  <Brush id="core.mapeditor.lava_rocks" name="Lava Rocks" group="!core.mapeditor.brushes.group.rocks" form="spread" size="7">
+    <Entry kind="doodad" key="doodad_lavarock_0" weight="9"/>
+    <Entry kind="doodad" key="doodad_lavarock_1" weight="9"/>
+    <Entry kind="doodad" key="doodad_stones_5" weight="11"/>
+    <Entry kind="doodad" key="doodad_stones_6" weight="4"/>
+    <Entry kind="doodad" key="doodad_stones_4" weight="6"/>
+    <Entry kind="doodad" key="doodad_stones_7" weight="6"/>
+    <Entry kind="pattern" key="pattern_l_ground_00" weight="56"/>
+    <Entry kind="pattern" key="pattern_l_rock_00" weight="11"/>
+    <Entry kind="pattern" key="pattern_l_rock_01" weight="15"/>
+    <Entry kind="pattern" key="pattern_l_rock_02" weight="15"/>
+  </Brush>
+</Brushes>

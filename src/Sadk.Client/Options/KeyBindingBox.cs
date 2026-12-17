@@ -49,9 +49,7 @@ public sealed partial class KeyBindingBox : Control, IUiWidget
     /// </summary>
     public static string Describe(InputBinding? b)
     {
-        if (b is null) return "-";
-        var mods = (b.Ctrl ? "Ctrl+" : "") + (b.Alt ? "Alt+" : "") + (b.Shift ? "Shift+" : "") + (b.Meta ? "Meta+" : "");
-        return mods + b.Code;
+        return b is null ? "-" : b.Text;
     }
 
     public void Refresh()

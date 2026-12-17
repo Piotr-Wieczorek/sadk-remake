@@ -27,8 +27,18 @@ namespace Core.Game.Rendering.Characters;
 /// <item><c>SettlerLookChanged</c> → the figure drawn anew as the settler of its look (<see cref="SpecOf"/>), its clips still its
 /// own profession's;</item>
 /// <item>the poses pass through <see cref="Evasion"/> (the street evasion, <see cref="CharacterEvasion"/>), with
-/// <c>SettlerPathChanged</c> (a figure's street) and <c>EntityRemoved</c> of a street; it runs at the end of each record.</item>
+/// <c>SettlerPathChanged</c> (a figure's street) and <c>EntityRemoved</c> of a street; it runs at the end of a frame's last
+/// record.</item>
 /// </list>
+/// A frame's records reach the feed in order, every record's events with their tick; the figures' per-tick work (the render
+/// logic, the animation choice, the movement's logic update, the street pass, the poses to the layer, the logic state) runs
+/// once per frame, with its last record (<see cref="TickRecord.MoreFollow"/>, sim-boundary.md §4.2): the records before it
+/// hand over their events and keep their motion samples (<see cref="Between"/>), and the movement catches up on their ticks
+/// (<see cref="CharacterEvasion.CatchUp"/>), so the frames interpolate between the frame's last two ticks. The original
+/// runs the render logic and the movement's logic update per tick (<c>Scene::SyncLogicTick</c> S 00680550 →
+/// <c>CCharacterMgr::UpdateLogicAll</c> S 006929e0 → <c>CCharacter::UpdateLogic</c> S 006909f0) but applies the animation
+/// type it queues (<c>+0xa4</c>), the street pass (<c>CCharacterMgr::Update</c> S 00692a30) and the drawn transforms
+/// (<c>CharacterMovement::Update</c> S 006c57b0) once per frame; a frame of one tick does here what it did per tick.
 /// The clip of a type is chosen with the original's selection keys (<c>SetSelectionKeys</c> S 006c60a0, animation-models.md
 /// §3.9): key A the good of the item in the hands, else the profession's tool (<see cref="AttachedItemOf"/>, which the settler
 /// holds from its creation, <see cref="Tools"/>), key B the profession,
@@ -65,6 +75,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         // the logic state (Settler +0x54) and the last motion sample (the logic movement the render logic reads)
         public int State;
         public MotionSample Last;
+        // the walking flag last handed to the layer (CharacterLayer.SetMoving)
+        public bool LayerMoving;
         // CharacterSettler +0x3c bDeathSinkStarted, +0x40 deathSinkOffset
         public bool SinkStarted;
         public float Sink;
@@ -92,6 +104,11 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     readonly Dictionary<long, BuildingDef?> buildings = new();
     // the motion samples of the record being applied
     readonly Dictionary<long, MotionSample> samplesNow = new();
+    // the tick the render logic last ran for (the frame's last record); int.MinValue before the first
+    int renderTick = int.MinValue;
+    // the carriers that leave their boat when its street goes (Boats.StreetRemoved), and the tick of that record: made once
+    Action<long, string?>? boatLeft;
+    int boatLeftTick;
 
     /// <summary>
     /// Whether <c>items.xml</c> has an item type for a good name (<c>ItemTypes_HasTypeForGood</c> S 0069c660: the good's name
@@ -153,13 +170,25 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     public int Count => figures.Count;
 
     /// <summary>
-    /// One published record: every figure's render logic (<see cref="UpdateRenderLogic"/>: what it faces, the work of the
-    /// workers whose work runs on), its events, then its motion samples, then the actions that ran out; the figures' movement
-    /// (their offsets and yaws) last.
+    /// One published record. A record that more records of the frame follow (<see cref="TickRecord.MoreFollow"/>) hands over
+    /// its events and keeps its motion samples (<see cref="Between"/>). The frame's last record: the movement caught up on the
+    /// frame's earlier ticks (<see cref="CharacterEvasion.CatchUp"/>), every figure's render logic
+    /// (<see cref="UpdateRenderLogic"/>: what it faces, the work of the workers whose work runs on), its events, then its
+    /// motion samples, then the actions that ran out; the figures' movement (their offsets and yaws) last.
     /// </summary>
     public void Apply(TickRecord record)
     {
+        if (record.MoreFollow)
+        {
+            Between(record);
+            return;
+        }
         int tick = record.Tick;
+        // the ticks since the render logic last ran: 1 for a frame of one tick, 0 for a record of commands between the same
+        // two ticks (no tick ran: nothing steps), more for a frame of several
+        int steps = renderTick == int.MinValue ? 1 : Math.Max(0, tick - renderTick);
+        renderTick = tick;
+        using (FrameProfile.Time("settlers.catchUp")) Evasion.CatchUp(tick - 1);
         samplesNow.Clear();
         foreach (var m in record.Motion.Span) samplesNow[m.Id.Value] = m;
         // the logic state the render logic reads is the one after the tick (Settler +0x54)
@@ -169,91 +198,12 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         // before the type of the tick is chosen: a work that runs on drives its workplace with the clip the figure plays (a
         // work started in this tick does so from its event below)
         using (FrameProfile.Time("settlers.renderLogic"))
-            foreach (var (id, f) in figures) UpdateRenderLogic(id, f, tick);
-        foreach (var e in record.Events.Span)
-            switch (e)
-            {
-                case PlayerAdded p:
-                    players[p.Index] = (p.Colour, p.Tribe);
-                    break;
-                case BuildingAdded b:
-                    // a new type (an upgrade gives way to the same building, AddReason.TypeChanged) is a new key C
-                    buildings[b.Id.Value] = b.Type?.Definition as BuildingDef;
-                    KeysChanged(w => workplaces.TryGetValue(w, out long at) && at == b.Id.Value, tick);
-                    break;
-                case EntityRemoved r when r.Kind == EntityKind.Building:
-                    if (buildings.Remove(r.Id.Value)) KeysChanged(w => workplaces.TryGetValue(w, out long b) && b == r.Id.Value, tick);
-                    break;
-                case EntityAdded a when a.Kind == EntityKind.Settler:
-                    using (FrameProfile.Time("settlers.add")) Add(a, tick);
-                    break;
-                case SettlerLookChanged l:
-                    using (FrameProfile.Time("settlers.relook")) Relook(l, tick);
-                    break;
-                case StreetAdded sa:
-                    Evasion.StreetAdded(sa);
-                    Boats?.StreetAdded(sa);
-                    break;
-                case EntityRemoved r when r.Kind == EntityKind.Settler:
-                    if (r.Reason != RemoveReason.Entered) workplaces.Remove(r.Id.Value);
-                    Evasion.Remove(r.Id.Value);
-                    Boats?.Remove(r.Id.Value);
-                    if (figures.Remove(r.Id.Value))
-                    {
-                        layer.Remove(r.Id.Value);
-                        Tools?.Detach(r.Id.Value);
-                    }
-                    break;
-                case WorkplaceChanged w:
-                    if (w.Workplace.IsValid) workplaces[w.Settler.Value] = w.Workplace.Value;
-                    else workplaces.Remove(w.Settler.Value);
-                    KeysChanged(id => id == w.Settler.Value, tick);
-                    break;
-                case EntityRemoved r when r.Kind == EntityKind.Street:
-                    Evasion.StreetRemoved(r.Id.Value);
-                    Boats?.StreetRemoved(r.Id.Value, (id, key) =>
-                    {
-                        if (!figures.TryGetValue(id, out var rower)) return;
-                        rower.BoatKeySet = true;
-                        rower.BoatKey = key;
-                        rower.BoatType = -1;
-                        Animate(id, rower, tick);
-                    });
-                    break;
-                case SettlerPathChanged pc:
-                    Evasion.PathChanged(pc.Id.Value);
-                    break;
-                case EntityStateChanged st when figures.TryGetValue(st.Entity.Value, out var stated):
-                    stated.State = st.State;
-                    break;
-                // [TODO] S 0065f030: Animation::Reset (every walk start) clears the kind before it runs out, which the original's
-                //        scene sees in that tick; it is not published, so a timer cut short (a worker sent home while working)
-                //        keeps its type here until its end
-                case ActionTimerStarted t when figures.TryGetValue(t.Entity.Value, out var f):
-                    f.ActionKind = t.Kind;
-                    f.ActionStart = tick;
-                    f.ActionEnd = tick + (int)MathF.Ceiling(t.TotalTicks);
-                    f.ActionTotal = t.TotalTicks;
-                    // the work's first tick: CCharacter::UpdateLogic S 006909f0 runs the render logic before it picks the new
-                    // type, which it only queues (+0xa4, +0xac) for CCharacter::Update S 00690bd0 to apply, so the workplace starts
-                    // and the door test reads the clip and the type the figure played before (an endless stand or walk has a
-                    // negative remaining time, S 0076ad40 / S 00730020, and opens no door; a one-shot idle variation or a work
-                    // clip still running may)
-                    if (t.Kind is ActionKinds.Work or ActionKinds.AlternativeWork && f.Worker) UpdateWorkerWork(t.Entity.Value, f, tick);
-                    if (t.Kind == ActionKinds.Work && f.Constructor) FaceTowards(t.Entity.Value, SiteTarget);
-                    Animate(t.Entity.Value, f, tick);
-                    break;
-            }
+            foreach (var (id, f) in figures) UpdateRenderLogic(id, f, tick, steps);
+        foreach (var e in record.Events.Span) Event(e, tick);
         foreach (var m in record.Motion.Span)
         {
             if (!figures.TryGetValue(m.Id.Value, out var f)) continue;
-            var from = Vertex(m.From);
-            var to = Vertex(m.To);
-            // the yaw is the movement's (the step's hex direction, CharacterEvasion.Motion)
-            f.Pose = new CharacterPose(from.Lerp(to, Mathf.Clamp(m.Progress, 0f, 1f)), f.Pose.Heading);
-            f.Moving = m.Moving;
-            f.Last = m;
-            layer.SetMoving(m.Id.Value, m.Moving);
+            Take(f, m);
             // CharacterMovement::UpdateLogic S 006c4f40: while the step runs on an explored cell, the speed effect flag
             if (m.Moving && SpeedRaised is { } raised && layer.IsExplored(m.Id.Value)) layer.SetSpeedEffect(m.Id.Value, raised(m.Id.Value));
             Evasion.Motion(m.Id.Value, m);
@@ -276,6 +226,119 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         using (FrameProfile.Time("settlers.logicState"))
             foreach (var (id, f) in figures)
                 layer.SetLogicState(id, f.Last.Cell, Doors?.UpdateInside(id, f.Type) ?? false, f.Aboard);
+    }
+
+    /// <summary>
+    /// A record that more records of the frame follow: the logic states its events set, its events in order (as the frame's
+    /// last record handles them), and its motion samples kept as the figures' last (their poses, the movement's inputs,
+    /// <see cref="CharacterEvasion.Motion"/> and <see cref="CharacterEvasion.Sample"/>, whose logic update waits for
+    /// <see cref="CharacterEvasion.CatchUp"/>). The render logic, the animation choice and the logic state wait for the frame's
+    /// last record.
+    /// </summary>
+    void Between(TickRecord record)
+    {
+        int tick = record.Tick;
+        foreach (var e in record.Events.Span)
+            if (e is EntityStateChanged s && figures.TryGetValue(s.Entity.Value, out var changed)) changed.State = s.State;
+        foreach (var e in record.Events.Span) Event(e, tick);
+        foreach (var m in record.Motion.Span)
+        {
+            if (!figures.TryGetValue(m.Id.Value, out var f)) continue;
+            Take(f, m);
+            Evasion.Motion(m.Id.Value, m);
+            Evasion.Sample(m.Id.Value, tick, f.Pose);
+        }
+    }
+
+    // a motion sample becomes the figure's: the point between the step's two vertices at the progress, the yaw the movement's
+    // (the step's hex direction, CharacterEvasion.Motion); the layer's walking flag follows a change
+    void Take(Figure f, MotionSample m)
+    {
+        var from = Vertex(m.From);
+        var to = Vertex(m.To);
+        f.Pose = new CharacterPose(from.Lerp(to, Mathf.Clamp(m.Progress, 0f, 1f)), f.Pose.Heading);
+        if (m.Moving != f.LayerMoving)
+        {
+            f.LayerMoving = m.Moving;
+            layer.SetMoving(m.Id.Value, m.Moving);
+        }
+        f.Moving = m.Moving;
+        f.Last = m;
+    }
+
+    // one event of a record, in the record's order
+    void Event(SimEvent e, int tick)
+    {
+        switch (e)
+        {
+            case PlayerAdded p:
+                players[p.Index] = (p.Colour, p.Tribe);
+                break;
+            case BuildingAdded b:
+                // a new type (an upgrade gives way to the same building, AddReason.TypeChanged) is a new key C
+                buildings[b.Id.Value] = b.Type?.Definition as BuildingDef;
+                WorkplaceKeysChanged(b.Id.Value, tick);
+                break;
+            case EntityRemoved r when r.Kind == EntityKind.Building:
+                if (buildings.Remove(r.Id.Value)) WorkplaceKeysChanged(r.Id.Value, tick);
+                break;
+            case EntityAdded a when a.Kind == EntityKind.Settler:
+                using (FrameProfile.Time("settlers.add")) Add(a, tick);
+                break;
+            case SettlerLookChanged l:
+                using (FrameProfile.Time("settlers.relook")) Relook(l, tick);
+                break;
+            case StreetAdded sa:
+                Evasion.StreetAdded(sa);
+                Boats?.StreetAdded(sa);
+                break;
+            case EntityRemoved r when r.Kind == EntityKind.Settler:
+                if (r.Reason != RemoveReason.Entered) workplaces.Remove(r.Id.Value);
+                Evasion.Remove(r.Id.Value);
+                Boats?.Remove(r.Id.Value);
+                if (figures.Remove(r.Id.Value))
+                {
+                    layer.Remove(r.Id.Value);
+                    Tools?.Detach(r.Id.Value);
+                }
+                break;
+            case WorkplaceChanged w:
+                if (w.Workplace.IsValid) workplaces[w.Settler.Value] = w.Workplace.Value;
+                else workplaces.Remove(w.Settler.Value);
+                if (figures.TryGetValue(w.Settler.Value, out var worker)) Animate(w.Settler.Value, worker, tick);
+                break;
+            case EntityRemoved r when r.Kind == EntityKind.Street:
+                Evasion.StreetRemoved(r.Id.Value);
+                if (Boats is { } boats)
+                {
+                    boatLeftTick = tick;
+                    boats.StreetRemoved(r.Id.Value, boatLeft ??= LeftBoat);
+                }
+                break;
+            case SettlerPathChanged pc:
+                Evasion.PathChanged(pc.Id.Value);
+                break;
+            case EntityStateChanged st when figures.TryGetValue(st.Entity.Value, out var stated):
+                stated.State = st.State;
+                break;
+            // [TODO] S 0065f030: Animation::Reset (every walk start) clears the kind before it runs out, which the original's
+            //        scene sees in that tick; it is not published, so a timer cut short (a worker sent home while working)
+            //        keeps its type here until its end
+            case ActionTimerStarted t when figures.TryGetValue(t.Entity.Value, out var f):
+                f.ActionKind = t.Kind;
+                f.ActionStart = tick;
+                f.ActionEnd = tick + (int)MathF.Ceiling(t.TotalTicks);
+                f.ActionTotal = t.TotalTicks;
+                // the work's first tick: CCharacter::UpdateLogic S 006909f0 runs the render logic before it picks the new
+                // type, which it only queues (+0xa4, +0xac) for CCharacter::Update S 00690bd0 to apply, so the workplace starts
+                // and the door test reads the clip and the type the figure played before (an endless stand or walk has a
+                // negative remaining time, S 0076ad40 / S 00730020, and opens no door; a one-shot idle variation or a work
+                // clip still running may)
+                if (t.Kind is ActionKinds.Work or ActionKinds.AlternativeWork && f.Worker) UpdateWorkerWork(t.Entity.Value, f, tick);
+                if (t.Kind == ActionKinds.Work && f.Constructor) FaceTowards(t.Entity.Value, SiteTarget);
+                Animate(t.Entity.Value, f, tick);
+                break;
+        }
     }
 
     void Add(EntityAdded a, int tick)
@@ -319,6 +382,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             figures.Remove(id);
             return;
         }
+        // the new record does not walk until a sample says so
+        f.LayerMoving = false;
         if (f.Attached is { } tool) Tools?.Attach(id, tool);
         // the new figure plays its clip from the start
         f.Type = -1;
@@ -410,11 +475,21 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         layer.PlayType(id, type, tick, once: boat ? false : null, item: item, building: building);
     }
 
-    // a change of a selection key (a workplace linked or gone, its type changed) chooses the clips of those figures again
-    void KeysChanged(Func<long, bool> which, int tick)
+    // a change of key C (a workplace's type changed, the workplace gone) chooses the clips of its workers again
+    void WorkplaceKeysChanged(long building, int tick)
     {
         foreach (var (id, f) in figures)
-            if (which(id)) Animate(id, f, tick);
+            if (workplaces.TryGetValue(id, out long at) && at == building) Animate(id, f, tick);
+    }
+
+    // a carrier left its boat when the boat's street went (CarrierBoats.StreetRemoved): key A as the boat wrote it, no boat type
+    void LeftBoat(long id, string? key)
+    {
+        if (!figures.TryGetValue(id, out var rower)) return;
+        rower.BoatKeySet = true;
+        rower.BoatKey = key;
+        rower.BoatType = -1;
+        Animate(id, rower, boatLeftTick);
     }
 
     // key C (CharacterWorker::GetWorkplaceTypeId S 006c8620): a worker's workplace while the reference is valid, else none
@@ -584,7 +659,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     /// the figure's (<c>CCharacter +0xa0</c>); leaving the ship collapses the position's interpolation
     /// (<c>CharacterMovement::ResetPositionInterpolation</c> S 006c4870, after the movement's logic update).
     /// </summary>
-    void UpdateRenderLogic(long id, Figure f, int tick)
+    void UpdateRenderLogic(long id, Figure f, int tick, int steps)
     {
         if (f.State == SettlerStates.Dead) return;
         // the logic movement after the tick: this record's sample, else the last one
@@ -599,7 +674,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             aboard = (m.Flags & MotionFlags.Aboard) != 0 && (m.Flags & MotionFlags.Queued) == 0;
             if (f.LookAtRead is { X: not -1 } cell) Evasion.FaceTowards(id, Vertex(HexGrid.SampleVertex(cell)));
         }
-        UpdateDeathSink(id, f);
+        UpdateDeathSink(id, f, steps);
         if (f.Carrier) UpdateCarrier(id, f, m);
         // CharacterSoldier::Update S 006c7f80: standing, toward the opponent's fine position (FaceEntity S 006c7b10,
         // TerrainGrid::VertexToWorldPos, not immediate)
@@ -642,19 +717,22 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     /// (<c>CharacterMovement +0x120</c>), which its logic update hands to the frames (<see cref="CharacterEvasion.SetHeight"/>).
     /// The test runs before the tick's new clip is applied (the type is queued by <c>CCharacter::UpdateLogic</c> and set by
     /// <c>CCharacter::Update</c>), so a figure that dies out of a looping clip (whose remaining time is negative) sinks from
-    /// the first dying tick while its death clip plays [as the original].
+    /// the first dying tick while its death clip plays [as the original]. <paramref name="steps"/> is the ticks since the last
+    /// render logic (a frame of several ticks runs it once, with its last): a running sink goes down by each; a sink that
+    /// starts now by one; none for a record of commands between the same two ticks.
     /// </summary>
-    void UpdateDeathSink(long id, Figure f)
+    void UpdateDeathSink(long id, Figure f, int steps)
     {
-        if (f.State != SettlerStates.Dying) return;
+        if (f.State != SettlerStates.Dying || steps == 0) return;
         if (!f.SinkStarted)
         {
             f.SinkStarted = true;
             if (layer.Get(id) is { ClipIndex: >= 0 } && layer.ClipHasTimeLeft(id)) f.SinkStarted = false;
             if (!f.SinkStarted) return;
+            steps = 1;
         }
         if (layer.Clock?.Invoke() is not { } clock) return;
-        f.Sink = NextDeathSink(f.Sink, (float)clock.TickInterval);
+        for (int i = 0; i < steps; i++) f.Sink = NextDeathSink(f.Sink, (float)clock.TickInterval);
         Evasion.SetHeight(id, f.Sink);
     }
 

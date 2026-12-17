@@ -8,7 +8,7 @@ extends EditorExportPlugin
 ##   files the game compiles when they load, to be read and changed, "for ease of use and for learning", the maintainer,
 ##   2026-10-28), each replacing a built copy of its id; every assembly a mod's mod.xml names must be there (a mod without its
 ##   code does not load: "cannot load its code: bin/<Mod>.dll not found in the mod", the maintainer's tester, 2026-12-11);
-## - sdk/: README.md, definitions.md, Mod.props, the example mod and Godot's source generator, which the game also runs over
+## - sdk/: README.md, definitions.md, Mod.props, the example mod, Godot's source generator and the read model's, which the game also runs over
 ##   source mods' client parts (docs/remake/mods.md §7.1); and the documentation of the packages the SDK references from data_
 ##   (Godot, Harmony), next to their dlls;
 ## - LICENSE.txt, the remake's licence, and licenses/: THIRD-PARTY-NOTICES.md (what the game includes by others, under which
@@ -135,6 +135,10 @@ func fill(project: String, target: String, bundle: bool) -> PackedStringArray:
 	var generator := packages.path_join("godot.sourcegenerators/%s/analyzers/dotnet/cs/Godot.SourceGenerators.dll" % version)
 	if DirAccess.copy_absolute(generator, sdk.path_join("analyzers/Godot.SourceGenerators.dll")) != OK:
 		problems.append("%s is missing: the SDK has no source generator" % generator)
+	# the read model's generator (docs/remake/sim-boundary.md §4.4), which the game's build put into its own sdk/analyzers/
+	var readmodel := repo.path_join("src/Sadk.Game/sdk/analyzers/Sadk.ReadModel.Generator.dll")
+	if DirAccess.copy_absolute(readmodel, sdk.path_join("analyzers/Sadk.ReadModel.Generator.dll")) != OK:
+		problems.append("%s is missing: the SDK has no read model generator (build Sadk.Game first)" % readmodel)
 	print("export: sdk/")
 
 	DirAccess.make_dir_recursive_absolute(target.path_join("licenses"))

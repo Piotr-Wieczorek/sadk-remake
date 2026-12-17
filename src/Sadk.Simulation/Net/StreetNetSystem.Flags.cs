@@ -1,3 +1,4 @@
+using Core.Game.Entities;
 using Core.Game.Map;
 using Core.Game.Navy;
 using Sadk.Engine.Simulation;
@@ -16,8 +17,8 @@ namespace Core.Game.Net;
 public sealed partial class StreetNetSystem : IEntityProvider
 {
     readonly List<Flag>[] flagsByPlayer = Enumerable.Range(0, PlayerTable.SlotCount).Select(_ => new List<Flag>()).ToArray();
-    readonly SortedDictionary<EntityId, Flag>[] flagById = Enumerable.Range(0, PlayerTable.SlotCount).Select(_ => new SortedDictionary<EntityId, Flag>()).ToArray();
-    readonly SortedDictionary<EntityId, Flag> flags = new();
+    readonly IdMap<Flag>[] flagById = Enumerable.Range(0, PlayerTable.SlotCount).Select(_ => new IdMap<Flag>()).ToArray();
+    readonly IdMap<Flag> flags = new();
 
     /// <summary>
     /// +0x88: a player's flags in creation order.
@@ -45,7 +46,7 @@ public sealed partial class StreetNetSystem : IEntityProvider
     [ModApi]
     public Flag? FindFlagAt(int player, MapPos cell)
     {
-        var map = World.System<MapSystem>();
+        var map = Map;
         if (!map.InMap(cell) || !PlayerTable.IsSlot(player)) return null;
         var id = map.ObjectAt(cell, CellLayer.Flag);
         return id.IsValid ? flagById[player].GetValueOrDefault(id) : null;

@@ -8,8 +8,9 @@ namespace Core.Game.Rendering.Buildings;
 /// original's building renderer takes from its code rather than from <c>buildings.xml</c>, as data a mod may replace or
 /// patch:
 /// <list type="bullet">
-/// <item><description><c>&lt;Shaders house cut frame decal flag/&gt;</c>: the remake's shader of each building pass (the
-/// original draws all of them with <c>house_shader.fx</c>, <c>house_decal.fx</c> and <c>house_soldierflag.fx</c>).</description></item>
+/// <item><description><c>&lt;Shaders house cut frame flag/&gt;</c>: the remake's shader of each building pass (the
+/// original draws them with <c>house_shader.fx</c> and <c>house_soldierflag.fx</c>; its <c>house_decal.fx</c> pass is a Godot
+/// decal in the remake, <see cref="HouseDecalSet{TKey}"/>).</description></item>
 /// <item><description><c>&lt;MilitaryFlags&gt;</c> with <c>&lt;Mesh file&gt;</c> children in the order of the mesh index
 /// (<see cref="BuildingRules.FlagMesh"/>) and <c>&lt;Texture file&gt;</c> children in the order of the texture index (the
 /// names <c>CMilitaryFlagRenderer</c> builds in code, S 006d2d80, S 006d2ec0).</description></item>
@@ -22,7 +23,6 @@ public sealed class BuildingLooks
     public string HouseShader { get; private set; } = "";
     public string CutShader { get; private set; } = "";
     public string FrameShader { get; private set; } = "";
-    public string DecalShader { get; private set; } = "";
     public string FlagShader { get; private set; } = "";
 
     /// <summary>
@@ -70,7 +70,6 @@ public sealed class BuildingLooks
         l.HouseShader = Shader("house");
         l.CutShader = Shader("cut");
         l.FrameShader = Shader("frame");
-        l.DecalShader = Shader("decal");
         l.FlagShader = Shader("flag");
         var flags = root.Element("MilitaryFlags");
         l.FlagMeshes = flags?.Elements("Mesh").Select(e => ((string?)e.Attribute("file"))?.Trim() ?? "").ToList() ?? new List<string>();

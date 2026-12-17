@@ -214,7 +214,8 @@ public sealed class DdsFile
             {
                 var (w, h) = MipChain.LevelSize(f.Width, f.Height, level);
                 int n = LevelByteCount(f.PixelFormat, w, h);
-                if (at + n > d.Length) throw new InvalidDataException($"DDS truncated in face {face} level {level}");
+                // each level is checked against the data before it is copied, in 64 bits (a 16384 x 16384 level is 1 GiB)
+                if ((long)at + n > d.Length) throw new InvalidDataException($"DDS truncated in face {face} level {level}");
                 f.Faces[face].Add(d.Slice(at, n).ToArray());
                 at += n;
             }

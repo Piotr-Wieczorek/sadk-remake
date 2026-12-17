@@ -316,26 +316,7 @@ public sealed class AiResourceSystem
         var need = queue[0];
         int good = player.MiningGoodOf(need);
         var ai = player.System;
-        var low = ai.LowResResourceMap;
-        float bestScore = 0f;
-        var best = GridPos.None;
-        for (int x = 0; x < low.Width; x++)
-            for (int y = 0; y < low.Height; y++)
-            {
-                var p = new GridPos(x, y);
-                if (!low.IsValid(p)) continue;
-                foreach (var e in low.At(p).Items)
-                {
-                    if (e.ResourceId != good || !player.Conquered.Contains(e.AreaId) || e.Amount <= 2) continue;
-                    float score = ScoreLowResCandidate(p, good) + e.Amount;
-                    score /= (float)(player.LowResResourceAdds.Failures(p) + 1u);
-                    if (bestScore < score)
-                    {
-                        best = p;
-                        bestScore = score;
-                    }
-                }
-            }
+        var best = BestExpansionCell(good, out _);
         player.DequeueResourceNeed(need);
         if (best.X < 0) return;
         State = player.MiningGoodOf(need);
@@ -353,6 +334,46 @@ public sealed class AiResourceSystem
     }
 
     /// <summary>
+    /// The scan of <see cref="UpdateExpansionTarget"/>: over the low-res resource grid (x outer, y inner) every item of the good
+    /// on a conquered area with more than 2 left scores <c>(ScoreLowResCandidate + amount) / (failures + 1)</c>; a strictly
+    /// higher score than the best (start 0) keeps the cell. The best cell, or (−1, −1).
+    /// </summary>
+    public GridPos BestExpansionCell(int good, out float bestScore)
+    {
+        var low = player.System.LowResResourceMap;
+        bestScore = 0f;
+        var best = GridPos.None;
+        for (int x = 0; x < low.Width; x++)
+            for (int y = 0; y < low.Height; y++)
+            {
+                var p = new GridPos(x, y);
+                if (!low.IsValid(p)) continue;
+                var items = low.At(p).Items;
+                // the candidate score depends on the cell and the good alone (pure): once per cell
+                float candidate = 0f;
+                bool scored = false;
+                for (int i = 0; i < items.Count; i++)
+                {
+                    var e = items[i];
+                    if (e.ResourceId != good || !player.Conquered.Contains(e.AreaId) || e.Amount <= 2) continue;
+                    if (!scored)
+                    {
+                        candidate = ScoreLowResCandidate(p, good);
+                        scored = true;
+                    }
+                    float score = candidate + e.Amount;
+                    score /= (float)(player.LowResResourceAdds.Failures(p) + 1u);
+                    if (bestScore < score)
+                    {
+                        best = p;
+                        bestScore = score;
+                    }
+                }
+            }
+        return best;
+    }
+
+    /// <summary>
     /// <c>ResourceSystem::ScoreLowResCandidate(lowResPos, need)</c> S 00590400: <c>C</c> = the own AI cell whose centre is nearest
     /// to <c>16 · lowResPos</c> (<c>CellSystem::FindNearestCell</c> S 0058abe0, strictly, from 1000000); <c>r</c> = the nearest
     /// unclaimed resource cell of the good in the low-res cell, from <c>C</c>'s centre in resource cells
@@ -363,7 +384,7 @@ public sealed class AiResourceSystem
     /// score = 1200 - cost
     /// ]]></code>
     /// </summary>
-    internal float ScoreLowResCandidate(GridPos lowResPos, int good)
+    public float ScoreLowResCandidate(GridPos lowResPos, int good)
     {
         var origin = new MapPos(lowResPos.X << 4, lowResPos.Y << 4);
         AiCell? nearest = null;

@@ -123,10 +123,16 @@ Wähle den Reiter **Pinsel**, einen Pinsel und den Modus Pinsel; die linke Taste
 und Radius und Wahrscheinlichkeit des Werkzeugs bestimmen, wie viel. Ein Pinsel hat Kategorien (Bäume, Steine, Bodenschätze, ...); jede Kategorie hat eine
 Stärke, den Anteil der Plätze im Kreis, die einen ihrer Einträge bekommen, und jeder Eintrag hat ein Gewicht gegenüber den anderen Einträgen seiner Kategorie.
 
+Die Pinselliste ist in Gruppen geordnet, jede nach Namen sortiert: zuerst die Pinsel, die das Spiel mitbringt (Boden, Felsen und Steine, Tiere,
+Wälder und Bäume, Wasser und Küste, Wiesen und Pflanzen), dann die Pinsel der Mods und deine eigenen. Das **Biom** oben
+zeigt nur die Pinsel dieser Landschaft, dasselbe Biom wie im Reiter Objekte, und das Suchfeld findet einen Pinsel nach Name oder Gruppe.
+
 ![Der Modus Pinsel](pictures/de/mode-brushes.jpg)
 
 Der **Pinseleditor** (**Bearbeiten, Pinseleditor**, Strg + B, oder die Schaltfläche **Pinseleditor...** im Werkzeugfeld) ändert Pinsel und macht neue. Links: die Pinselliste; **Neu** macht einen Pinsel,
-**Duplizieren** kopiert einen, **Löschen** löscht einen eigenen. Mitte: was der gewählte Pinsel malt, mit einer Stärke je Kategorie
+**Duplizieren** kopiert einen, **Löschen** löscht einen eigenen. Dein Pinsel heißt nach seinem Namen: benenne „Neuer Pinsel“ in „Pilze“ um, und seine
+Datei in deinem Benutzerordner wird zu `user.pilze.xml`. Mitte: sein Name, seine **Gruppe** (eine aus dem Menü daneben wählen oder eine neue eintippen;
+leer stellt ihn zu deinen Pinseln) und was der gewählte Pinsel malt, mit einer Stärke je Kategorie
 und einem Gewicht je Eintrag (ein Regler und eine Zahl, dazu der Anteil des Eintrags an seiner Kategorie). Rechts: der Baum der Objekte; zieh einen Eintrag auf den Pinsel,
 klicke ihn doppelt an oder drücke **Zum Pinsel hinzufügen**. Die Änderungen gelten sofort und werden kurz danach in deinem Benutzerordner gespeichert. Ein Pinsel
 des Spiels oder eines Mods wird nicht verändert: deine erste Änderung legt deine eigene Kopie unter seinem Namen an, und **Zurücksetzen** bringt seinen zurück.
@@ -287,6 +293,8 @@ die rechte Taste tut das Gegenteil oder eine zweite Aktion. **Strg + Mausrad** �
 Setzt den gewählten Eintrag der Objektliste. **Links**: setzen; **Umschalt + links**: übernehmen, was dort liegt (der Eintrag wird gewählt, ein Bodenschatz behält seine Menge);
 **rechts**: die gewählte Art entfernen; **Umschalt + Mausrad**: das Objekt unter dem Mauszeiger drehen (Vorkommen, Dekoration, Höhlen und Tiere haben eine eigene Richtung).
 Optionen: der Radius, die Menge eines Bodenschatzes, die Wahrscheinlichkeit und **Ersetzen erlauben** (das neue Objekt darf den Platz eines vorhandenen einnehmen).
+Bäume, Steine und Tiere kommen nicht auf eine gesperrte Textur, eine Klippe oder ins Wasser, ein Baum nicht dorthin, wo er an der Küste im Meer stünde;
+Dekoration kommt überall hin, auch ins Wasser.
 Gebäude, Schiffe und Truhen gehören dem in der Liste gewählten Spieler; der Mauszeiger zeigt die Felder, die ein Gebäude einnimmt, rot dort, wo es nicht stehen darf, und die Statusleiste sagt, warum.
 
 ### Entfernen (R)
@@ -475,10 +483,16 @@ Zuerst frischt es die Bodeneigenschaften (Bauen, Bergbau, Schiffsgrund) der Feld
 * Startpositionen: keine, mehr als das Spiel Spieler gibt, zwei auf einem Feld, auf Wasser, auf einem blockierten Feld, ohne Platz für das Hauptquartier oder auf verschiedenen Landmassen;
 * Völker: keine Startwaren und keine Opferungen für ein Volk;
 * Häfen: ein Hafen ohne Ausgang, ohne Route dorthin oder mit einer Route, die einen Hafen nennt, den die Karte nicht hat;
-* Vorkommen im Wasser, Tiere auf blockierten Feldern, Truhenplätze im Wasser;
+* Vorkommen und Tiere im Wasser, an der Küste unter Wasser, auf einer Klippe oder auf einer gesperrten Textur, Tiere auf anderen blockierten Feldern,
+  Truhenplätze im Wasser (Dekoration darf überall stehen, auch im Wasser);
 * Gebäude, Schiffe und Truhen, die nicht mehr zum Boden passen, nicht auf dem Land ihres Spielers stehen oder zu einem Spieler ohne Startposition gehören;
 * Mods und Skripte und Teile der Karte von Mods, die nicht geladen sind;
 * im Original-Format die eigenen Regeln des Originalspiels (Namen, Kennung, die Vorschaudatei, der Kennungszähler, ...).
+
+Karte prüfen ändert von sich aus nichts. Ein Problem, das es beheben kann (ein falsch stehendes Vorkommen oder Tier: entfernen), hat ein Kästchen davor:
+hake die zu behebenden an oder drücke **Alle anhaken**, dann **Beheben**. Die angehakten Probleme werden in einem Schritt behoben, den Rückgängig
+zurücknimmt, und die Karte wird erneut geprüft. Der Editor selbst entfernt nie einen Baum oder ein Tier, das nach einer gemalten Textur oder
+geänderten Höhen nicht mehr zum Boden passt: dafür ist Karte prüfen da.
 
 ![Karte prüfen](pictures/de/check.jpg)
 

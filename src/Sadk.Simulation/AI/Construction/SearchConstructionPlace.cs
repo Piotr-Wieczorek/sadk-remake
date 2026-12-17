@@ -1,3 +1,4 @@
+using Core.Game.Net;
 using Core.Game.AI.Save;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
@@ -204,9 +205,20 @@ public sealed class SearchConstructionPlace
         var map = player.Map;
         if (!map.InMap(from)) return 1000000;
         search ??= new AStar(map.Grid);
-        IAStarStepCost cost = player.WaterStreets ? ConstructionStepCost.For(player) : new FreeWalkStepCost(map.Grid, map.Grid);
+        IAStarStepCost cost = player.WaterStreets ? WaterCost() : walkCost ??= new FreeWalkStepCost(map.Grid, map.Grid);
         if (search.FindPath(MapGrid.Of(from), MapGrid.Of(to), cost, 0) != AStarState.Found) return 1000000;
         return PathStepCount(search, map.Grid);
+    }
+
+    // the step costs of the place search, kept (both are stateless but for the water depth the street net gives)
+    FreeWalkStepCost? walkCost;
+    ConstructionStepCost? waterCost;
+
+    ConstructionStepCost WaterCost()
+    {
+        int depth = player.World.TryGetSystem<StreetNetSystem>(out var net) ? net.MaxWaterStreetDepth : 0;
+        if (waterCost is null || waterCost.MaxDepth != depth) waterCost = ConstructionStepCost.For(player);
+        return waterCost;
     }
 
     /// <summary>

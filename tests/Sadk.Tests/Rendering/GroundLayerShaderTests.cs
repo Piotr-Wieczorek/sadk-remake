@@ -5,8 +5,9 @@ namespace Sadk.Tests.Rendering;
 /// the streets and the building plots first and without z write (CMapRenderer::Render S 006898f0), the buildings, map
 /// objects and characters after them, so a building site's floor, its frame or a settler's feet are never drawn over by a
 /// street or a plot. Godot draws the opaque objects first; they mark the stencil (<c>sadk/ground_cover.gdshaderinc</c>) and
-/// the blended ground layers skip the marked pixels (<c>sadk/ground_layer.gdshaderinc</c>). The building plot blends as the
-/// original blends, on display values (<c>sadk/gamma_blend.gdshaderinc</c>).
+/// the blended ground layers skip the marked pixels (<c>sadk/ground_layer.gdshaderinc</c>). The engine's blend on display
+/// values, as the original blends (<c>sadk/gamma_blend.gdshaderinc</c>), is tested here for any pass that uses it; the
+/// building plots, which the original blends so, are Godot decals mixed in linear light (renderer.md §13.1).
 /// </summary>
 public sealed class GroundLayerShaderTests
 {
@@ -26,11 +27,11 @@ public sealed class GroundLayerShaderTests
         "shaders/characters/ship_frame.gdshader",
     };
 
-    // StreetSet::Render (streets, door paths, crossings, buoys, sea routes), HouseDecalRenderer::Render
+    // StreetSet::Render (streets, door paths, crossings, buoys, sea routes); HouseDecalRenderer::Render's plots are Godot
+    // decals mixed into the terrain's albedo in the remake (renderer.md §13.1)
     static readonly string[] Layers =
     {
         "shaders/streets/street.gdshader", "shaders/streets/buoy.gdshader",
-        "shaders/buildings/decal.gdshader",
     };
 
     // the terrain's blend layers (CLandscape::Render): every *_blend wrapper
@@ -102,28 +103,6 @@ public sealed class GroundLayerShaderTests
             // Godot reads the stencil only in the transparent pass
             if (s.Contains("read")) Assert.True(Blends(modes), $"{shader} ({renderer}) reads the stencil but is opaque");
         }
-    }
-
-    [Fact]
-    public void ThePlotBlendsLikeTheOriginalInEachRenderer()
-    {
-        // Compatibility shows its picture as stored, so Godot's mix is the original's blend of the shown values
-        var compat = ShaderSources.For("shaders/buildings/decal.gdshader", "compatibility");
-        var cm = ShaderSources.RenderModes(compat);
-        Assert.Contains("blend_mix", cm);
-        Assert.DoesNotContain("blend_premul_alpha", cm);
-        Assert.DoesNotContain("hint_screen_texture", compat);
-        // Forward+: the plot blends itself against the screen copy and hands Godot a premultiplied colour
-        var fp = ShaderSources.For("shaders/buildings/decal.gdshader", "forward_plus");
-        var fm = ShaderSources.RenderModes(fp);
-        Assert.Contains("blend_premul_alpha", fm);
-        Assert.Contains("fog_disabled", fm);
-        Assert.DoesNotContain("blend_mix", fm);
-        Assert.Contains("hint_screen_texture", fp);
-        Assert.Contains("ALPHA = o.a", fp);
-        // z test without z write (STATES_ZENABLE_NOZWRITE_ABLEND_NOATEST)
-        Assert.Contains("depth_draw_never", cm);
-        Assert.Contains("depth_draw_never", fm);
     }
 
     // sadk_blend_light of shaders/sadk/gamma_blend.gdshaderinc (Forward+), per channel in float

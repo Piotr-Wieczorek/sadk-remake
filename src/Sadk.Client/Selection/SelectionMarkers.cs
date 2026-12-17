@@ -169,12 +169,14 @@ public sealed partial class StreetPreviewNode : Node3D
         var data = StreetMesher.Strip(new RouteSpline(points, normals), gfx.NumSegments, gfx.Width, gfx.TexStretch, false, false, g.HeightAt);
         if (data.IsEmpty)
         {
+            data.Return();
             OwnedMeshes.Replace(node, (Mesh?)null);
             return;
         }
         // on the terrain's drawn level, as the built streets (StreetLayer.FollowLevels); the preview is made anew whenever the
         // street being laid changes, the last one freed at once (OwnedMeshes)
         OwnedMeshes.Replace(node, StreetLayer.MeshOf(StreetLayer.FollowLevels(data, g, g.Lod), material));
+        data.Return();
     }
 
     // the street layer's shader with texture set 0, once per map; the tints from graphics.xml (white when it gives none)

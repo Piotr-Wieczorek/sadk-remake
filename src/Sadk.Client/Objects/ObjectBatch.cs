@@ -1,3 +1,4 @@
+using System.Buffers;
 using Godot;
 
 namespace Core.Game.Rendering.Objects;
@@ -266,16 +267,36 @@ public sealed class ObjectBatch
             AddedSinceSort = false;
             return;
         }
-        var order = Enumerable.Range(0, slots.Count)
-            .OrderByDescending(s => buffer[s * Stride + 3] * direction.X + buffer[s * Stride + 11] * direction.Y).ToArray();
-        var ids = order.Select(s => slots[s]).ToArray();
-        var copy = new float[slots.Count * Stride];
-        for (int i = 0; i < order.Length; i++) Array.Copy(buffer, order[i] * Stride, copy, i * Stride, Stride);
-        Array.Copy(copy, buffer, copy.Length);
+        // rented: while the view moves, the batches that got instances back are sorted in every frame
+        int n = slots.Count;
+        var order = ArrayPool<(float Depth, int Slot)>.Shared.Rent(n);
+        var ids = ArrayPool<ObjectId>.Shared.Rent(n);
+        var copy = ArrayPool<float>.Shared.Rent(n * Stride);
+        BackToFront(buffer.AsSpan(0, n * Stride), direction, order.AsSpan(0, n));
+        for (int i = 0; i < n; i++)
+        {
+            ids[i] = slots[order[i].Slot];
+            Array.Copy(buffer, order[i].Slot * Stride, copy, i * Stride, Stride);
+        }
+        Array.Copy(copy, buffer, n * Stride);
         slots.Clear();
-        foreach (var id in ids) slots.Add(id);
+        for (int i = 0; i < n; i++) slots.Add(ids[i]);
+        ArrayPool<float>.Shared.Return(copy);
+        ArrayPool<ObjectId>.Shared.Return(ids);
+        ArrayPool<(float Depth, int Slot)>.Shared.Return(order);
         dirty = true;
         AddedSinceSort = false;
+    }
+
+    /// <summary>
+    /// The slots of <paramref name="instances"/> (the batch's instance layout) back to front along a horizontal view direction
+    /// into <paramref name="order"/>, one entry per instance: the largest depth first, equal depths in slot order.
+    /// </summary>
+    public static void BackToFront(ReadOnlySpan<float> instances, Vector2 direction, Span<(float Depth, int Slot)> order)
+    {
+        for (int s = 0; s < order.Length; s++)
+            order[s] = (instances[s * Stride + 3] * direction.X + instances[s * Stride + 11] * direction.Y, s);
+        order.Sort(static (a, b) => b.Depth.CompareTo(a.Depth) is var c && c != 0 ? c : a.Slot.CompareTo(b.Slot));
     }
 
     /// <summary>

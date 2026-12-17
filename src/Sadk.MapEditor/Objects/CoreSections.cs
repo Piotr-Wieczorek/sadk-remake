@@ -158,7 +158,10 @@ public sealed class ResourceSection() : RegistrySection(SectionId, "!core.mapedi
             if (c.Registry.TryGet(Kind, key, out var e) && EntryOf(c, e) is { } entry) yield return entry;
     }
 
-    protected override bool Lists(RegistryEntry e) => true;
+    // Find and At ask the source of Entries (ObjectData.Resources), so the section accepts only the goods it lists: a brush entry of
+    // any other good does not resolve here but to the section that does list it
+    public override ObjectEntry? Find(EditorContext c, string id) =>
+        c.Registry.TryGet(Kind, id, out var e) && c.ObjectData.Resources.Contains(e.Key) ? EntryOf(c, e) : null;
 
     public override bool Place(EditorContext c, ObjectEntry entry, ObjectPlace at, bool replace)
     {
@@ -181,7 +184,7 @@ public sealed class ResourceSection() : RegistrySection(SectionId, "!core.mapedi
     public override ObjectEntry? At(EditorContext c, ObjectPlace at)
     {
         if (!c.Map.InMap(at.Cell) || c.Map.ResourceAt(at.Cell).Type is var t && t == -1) return null;
-        return c.Registry.TryGetById(Kind, t, out var good) ? EntryOf(c, good) : null;
+        return c.Registry.TryGetById(Kind, t, out var good) && c.ObjectData.Resources.Contains(good.Key) ? EntryOf(c, good) : null;
     }
 }
 

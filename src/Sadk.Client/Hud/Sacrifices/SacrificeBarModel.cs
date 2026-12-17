@@ -102,7 +102,7 @@ public enum SacrificeSlotState
 /// under it and its tooltip (a text key; null: the button keeps its last one), its gauges (null: kept), its place in the panel
 /// in pixels, and for an incoming sacrifice the definition its sacrifice tooltip shows (<c>button +0x450</c>).
 /// </summary>
-public sealed record SacrificeSlot(EntityId Building, RegistryEntry? Icon, SacrificeSlotState? State, string? Text, string? Tip,
+public readonly record struct SacrificeSlot(EntityId Building, RegistryEntry? Icon, SacrificeSlotState? State, string? Text, string? Tip,
     SacrificeGauge? Bar, SacrificeGauge? RegenFan, SacrificeGauge? ResearchFan)
 {
     public float X { get; init; }
@@ -118,8 +118,23 @@ public sealed record SacrificeSlot(EntityId Building, RegistryEntry? Icon, Sacri
 /// <summary>
 /// One frame of the bar: the 15 buttons of each row (null: hidden), the panel's size (null: unchanged) and whether it shows.
 /// </summary>
-public sealed record SacrificeBarFrame(IReadOnlyList<SacrificeSlot?> Sacrifices, IReadOnlyList<SacrificeSlot?> Incoming, float Width,
-    float Height, bool Visible);
+public sealed class SacrificeBarFrame
+{
+    internal readonly SacrificeSlot?[] SacrificeSlots = new SacrificeSlot?[SacrificeBarModel.Capacity];
+    internal readonly SacrificeSlot?[] IncomingSlots = new SacrificeSlot?[SacrificeBarModel.Capacity];
+    // the buildings of the sacrifice row, the update's scratch
+    internal readonly List<EntityId> Row = new(SacrificeBarModel.Capacity);
+
+    public IReadOnlyList<SacrificeSlot?> Sacrifices => SacrificeSlots;
+
+    public IReadOnlyList<SacrificeSlot?> Incoming => IncomingSlots;
+
+    public float Width { get; internal set; }
+
+    public float Height { get; internal set; }
+
+    public bool Visible { get; internal set; }
+}
 
 /// <summary>
 /// The HUD's sacrifice bar top right (<c>nMenu::SacrificePanel</c>, <c>menuingame.xml &lt;sacrificePanel&gt;</c>; ingame-ui.md §3.8.9),
@@ -180,8 +195,13 @@ public static class SacrificeBarModel
         uint ticks = unchecked((uint)remainingTicks);
         uint seconds = ticks / 10;
         uint minutes = seconds / 60;
-        return ticks / 600 < 61 ? $"{minutes}:{seconds - minutes * 60:00}" : "-";
+        if (ticks / 600 >= 61) return "-";
+        // every running sacrifice asks in every frame, and its text changes once a second: each text made once
+        return Times[seconds] ??= $"{minutes}:{seconds - minutes * 60:00}";
     }
+
+    // the texts of 0:00 to 60:59, the longest time with a text
+    static readonly string?[] Times = new string?[61 * 60];
 
     /// <summary>
     /// <c>Sacrifice::IsExpired</c> S 00660050 from a view's record: <c>u32(elapsed) &gt;= u32(duration)</c>, the elapsed ticks being
@@ -196,16 +216,23 @@ public static class SacrificeBarModel
     /// <summary>
     /// The slots of the sacrifice row (step 1): the building of each slot, <see cref="EntityId.None"/> for a sacrifice without one.
     /// </summary>
-    public static IReadOnlyList<EntityId> SacrificeRow(ISacrificesView view, Func<EntityId, int?> ownerOf, int local)
+    public static IReadOnlyList<EntityId> SacrificeRow(ISacrificesView view, Func<EntityId, int?> ownerOf, int local,
+        List<EntityId>? into = null)
     {
-        var slots = new List<EntityId>(Capacity);
-        foreach (var s in view.RunningOf(local))
+        var slots = into ?? new List<EntityId>(Capacity);
+        slots.Clear();
+        // by index: a list's enumerator through its interface is garbage, and the bar asks in every frame
+        var running = view.RunningOf(local);
+        for (int i = 0; i < running.Count; i++)
         {
+            var s = running[i];
             if (slots.Count >= Capacity) return slots;
             if (s.Owner == local) slots.Add(s.Building);
         }
-        foreach (var b in view.SacrificeBuildings)
+        var buildings = view.SacrificeBuildings;
+        for (int i = 0; i < buildings.Count; i++)
         {
+            var b = buildings[i];
             if (slots.Count >= Capacity) return slots;
             if (ownerOf(b) != local || view.BuildingState(b) is not { } st) continue;
             if (view.CheckCanStart(b) == 0 || st.State == 3) slots.Add(b);
@@ -228,8 +255,9 @@ public static class SacrificeBarModel
             var def = st.Definition;
             SacrificeGauge? Cooldown()
             {
-                foreach (var (d, p) in view.CooldownsOf(owner))
-                    if (d == def) return SacrificeGauge.Showing(p);
+                var cooldowns = view.CooldownsOf(owner);
+                for (int i = 0; i < cooldowns.Count; i++)
+                    if (cooldowns[i].Definition == def) return SacrificeGauge.Showing(cooldowns[i].Progress);
                 return null;
             }
             return code switch
@@ -281,14 +309,17 @@ public static class SacrificeBarModel
 
     /// <summary>
     /// One frame of the bar (<c>SacrificePanel::Update</c> S 006264d0) for the panel's current <paramref name="width"/> and
-    /// <paramref name="height"/>.
+    /// <paramref name="height"/>, into <paramref name="into"/> (refilled, so that a bar asking in every frame makes no garbage) or
+    /// a new frame.
     /// </summary>
     public static SacrificeBarFrame Update(ISacrificesView view, Func<EntityId, int?> ownerOf, int local, SacrificeBarLayout layout,
-        float width, float height)
+        float width, float height, SacrificeBarFrame? into = null)
     {
+        var frame = into ?? new SacrificeBarFrame();
         // the sacrifice row, left to right (S 00625c54)
-        var row = new SacrificeSlot?[Capacity];
-        var buildings = SacrificeRow(view, ownerOf, local);
+        var row = frame.SacrificeSlots;
+        Array.Clear(row);
+        var buildings = SacrificeRow(view, ownerOf, local, frame.Row);
         float x = layout.ItemX;
         int shown = 0;
         for (int i = 0; i < buildings.Count; i++)
@@ -304,7 +335,8 @@ public static class SacrificeBarModel
             height = layout.ItemHeight + layout.PadY;
         }
         // the incoming row, right to left from the width just set (S 00625e3b)
-        var incoming = new SacrificeSlot?[Capacity];
+        var incoming = frame.IncomingSlots;
+        Array.Clear(incoming);
         var sacrifices = view.IncomingOf(local);
         x = width - layout.AntibuffX - layout.ItemWidth;
         int shownIncoming = 0;
@@ -321,6 +353,9 @@ public static class SacrificeBarModel
             width = needed <= width ? width : needed;
             height = layout.ItemHeight * 2f + layout.PadY * 2f + layout.PadY / 1.5f;
         }
-        return new SacrificeBarFrame(row, incoming, width, height, shown > 0 || shownIncoming > 0);
+        frame.Width = width;
+        frame.Height = height;
+        frame.Visible = shown > 0 || shownIncoming > 0;
+        return frame;
     }
 }

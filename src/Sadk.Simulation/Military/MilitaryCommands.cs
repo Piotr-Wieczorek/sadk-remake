@@ -12,9 +12,9 @@ namespace Core.Game.Military;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The military's commands (game-commands.md §3.4, military.md §5). Like the original's executors they check no owner: an
-/// attack on an own or allied building is started ([original-bug], a fix candidate; whether the remake refuses non-enemies is
-/// an open decision, spec Q5). Where the original would index outside its tables the command is refused ([deviation: crash], each
+/// The military's commands (game-commands.md §3.4, military.md §5). An attack names another player's building, so it checks no
+/// owner, as the original's executor: an attack on an own or allied building is started ([original-bug], a fix candidate; whether
+/// the remake refuses non-enemies is an open decision, spec Q5). A retreat runs only for a fight the sender leads. Where the original would index outside its tables the command is refused ([deviation: crash], each
 /// command cites its executor).
 /// </para>
 /// </remarks>
@@ -57,13 +57,13 @@ public sealed record Retreat(long Building) : IGameCommand
 
 /// <summary>
 /// <c>0x20012 GE_Military_ToggleSoldierKind</c> (<c>EventInt64</c>; S 00781690): when <see cref="Garrisons.CanToggleSoldierKind"/>
-/// holds, the kind flips (<see cref="Garrisons.ToggleSoldierKind"/>).
+/// holds, the kind flips (<see cref="Garrisons.ToggleSoldierKind"/>). Only the owner's
+/// (<see cref="VillageCommandChecks.Owned(CommandContext, long)"/>; [original-bug] S 00781690: the original checks no owner).
 /// </summary>
 [GameCommand("core.game.togglesoldierkind", Original = 0x20012)]
 public sealed record ToggleSoldierKind(long Building) : IGameCommand
 {
-    public CommandResult Validate(CommandContext ctx) =>
-        ctx.World.System<VillageSystem>().ById(new EntityId(Building)) is null ? CommandResult.Refused("no-such-building") : CommandResult.Ok;
+    public CommandResult Validate(CommandContext ctx) => VillageCommandChecks.Owned(ctx, Building);
 
     public void Execute(CommandContext ctx)
     {

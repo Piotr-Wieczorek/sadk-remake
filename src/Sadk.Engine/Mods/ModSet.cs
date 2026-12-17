@@ -331,8 +331,9 @@ public sealed partial class ModSet : IModObjects
         // simulation assemblies; client code declares none (sim-boundary.md §7)
         BuildSimulation(diagnostics);
         if (diagnostics.HasErrors) return;
-        // step 7: presentation documents (merged and patched on first use)
+        // step 7: presentation documents, every patched one built now so that a patch's errors are the load's
         Documents = new PresentationDocuments(host.Vfs, mods.Select(m => (m.Id, m.Files)), host.Log);
+        Documents.BuildPatched();
         foreach (var m in mods) m.Context.Documents = Documents;
         diagnostics.AddRange(Documents.Problems);
         if (diagnostics.HasErrors) return;
@@ -543,8 +544,7 @@ public sealed partial class ModSet : IModObjects
     /// <summary>
     /// A library the mod ships: an assembly directly in its <c>bin/</c>, where its load context finds it.
     /// </summary>
-    static bool IsLibrary(string key) =>
-        key.StartsWith("bin/", StringComparison.Ordinal) && key.EndsWith(".dll", StringComparison.Ordinal) && key.IndexOf('/', 4) < 0;
+    static bool IsLibrary(string key) => ModContentKinds.IsLibrary(key);
 
     /// <summary>
     /// A mod's loaded assembly as a reference: the image its context read, or a built-in mod's file.
@@ -600,7 +600,8 @@ public sealed partial class ModSet : IModObjects
     }
 
     /// <summary>
-    /// The data-stage scripts in the order the stage runs them, each over every mod (mods.md §6).
+    /// The data-stage scripts in the order the stage runs them, each over every mod (mods.md §6); their kind in the match
+    /// decisions is <see cref="ModContentKinds.DataScripts"/>.
     /// </summary>
     internal static readonly (DataSubStage Stage, string File)[] DataFiles =
     {
@@ -657,12 +658,11 @@ public sealed partial class ModSet : IModObjects
     }
 
     /// <summary>
-    /// A mod's XML definitions (<c>defs/*.xml</c>, <see cref="XmlDefinitions"/>) in ordinal name order.
+    /// A mod's XML definitions (<c>defs/*.xml</c>, <see cref="XmlDefinitions"/>, the kind <see cref="ModContentKinds.Definitions"/>)
+    /// in ordinal name order.
     /// </summary>
     internal static IEnumerable<VfsEntry> DefinitionFiles(VfsLayer files) =>
-        files.Entries.Where(e => e.Key.StartsWith(XmlDefinitions.Folder, StringComparison.Ordinal) && e.Key.EndsWith(".xml", StringComparison.Ordinal)
-                                 && e.Key.IndexOf('/', XmlDefinitions.Folder.Length) < 0)
-            .OrderBy(e => e.Key, StringComparer.Ordinal);
+        files.Entries.Where(e => ModContentKinds.IsDefinition(e.Key)).OrderBy(e => e.Key, StringComparer.Ordinal);
 
     /// <summary>
     /// One sub-stage of a mod's XML definitions (mods.md §14.1), after its C# part and before its Lua file; each error is the

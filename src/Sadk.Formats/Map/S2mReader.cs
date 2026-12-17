@@ -168,19 +168,22 @@ public static partial class S2mReader
         if (m.Width <= 0 || m.Height <= 0 || m.Width > 4096 || m.Height > 4096) throw r.Fail($"map size {m.Width} x {m.Height}");
         r.Section("ElevationMap", 1); r.Bool();
         m.MinHeight = r.Int32(); m.VertexWidth = r.Int32(); m.VertexHeight = r.Int32();
-        m.Heights = r.Int32s(checked(m.VertexWidth * m.VertexHeight));
+        if (m.VertexWidth <= 0 || m.VertexHeight <= 0 || m.VertexWidth > 4 * 4096 + 1 || m.VertexHeight > 4 * 4096 + 1)
+            throw r.Fail($"an elevation map of {m.VertexWidth} x {m.VertexHeight}");
+        m.Heights = r.Int32s(m.VertexWidth * m.VertexHeight);
         r.Section("PatternMap", 0); r.Bool(); m.Patterns = r.Int32s(r.Count(4));
         r.Section("GridStatesMap", 0); r.Bool();
         m.GridStates = Array.ConvertAll(r.Int32s(r.Count(4)), v => unchecked((uint)v));
         r.Section("Map Resources", 0); r.Bool();
-        int w = r.Int32(), h = r.Int32();
-        m.GroundResources = new GroundResource[checked(w * h)];
+        // every layer has the map's size, checked before it is allocated (the original trusts each layer's own width and height)
+        m.GroundResources = new GroundResource[r.Cells(r.Int32(), r.Int32(), 8, m.Width, m.Height)];
         for (int k = 0; k < m.GroundResources.Length; k++) m.GroundResources[k] = new GroundResource(r.Int32(), r.Int32());
-        r.Section("Map Territory", 0); r.Bool(); w = r.Int32(); h = r.Int32(); m.Territory = r.Int32s(checked(w * h));
-        r.Section("Map Exploration", 0, 1); r.Bool(); w = r.Int32(); h = r.Int32();   // a byte flag widened to 4 bytes, per player
-        for (int p = 0; p < 8; p++) m.Exploration[p] = Array.ConvertAll(r.Int32s(checked(w * h)), v => v != 0 ? (byte)1 : (byte)0);
-        r.Section("Map Continents", 1); r.Bool(); w = r.Int32(); h = r.Int32();   // Continents::Load S 006791b0
-        m.Continent = r.Int32s(checked(w * h));
+        r.Section("Map Territory", 0); r.Bool(); m.Territory = r.Int32s(r.Cells(r.Int32(), r.Int32(), 4, m.Width, m.Height));
+        r.Section("Map Exploration", 0, 1); r.Bool();   // a byte flag widened to 4 bytes, per player
+        int cells = r.Cells(r.Int32(), r.Int32(), 4 * 8, m.Width, m.Height);
+        for (int p = 0; p < 8; p++) m.Exploration[p] = Array.ConvertAll(r.Int32s(cells), v => v != 0 ? (byte)1 : (byte)0);
+        r.Section("Map Continents", 1); r.Bool();   // Continents::Load S 006791b0
+        m.Continent = r.Int32s(r.Cells(r.Int32(), r.Int32(), 4, m.Width, m.Height));
         for (int n = r.Count(24); n > 0; n--)
         {
             int v = r.Section("Map Continent", 0, 1, 2, 3, 4);          // Continent::Load S 00677450

@@ -71,6 +71,12 @@ public static class ModUses
             if (r.Amount > 0) Count(BaseKinds.Good, r.Type);
         foreach (var d in map.Doodads.SelectMany(l => l)) Count(BaseKinds.Doodad, d.PropertyId);
         foreach (var a in map.Ambients) Count(BaseKinds.Sound, a.Type);
+        // the entities of the kinds the format survey looks at (RemakeOnly.ObjectKinds: deposits, animals, spawn points, harbours, a
+        // mod's own), so both count the same kinds; the doodads and ambients are counted from the map above
+        foreach (var (kind, entities) in RemakeOnly.ObjectKinds)
+            if (entities is { } ek && kind != BaseKinds.Doodad)
+                foreach (var v in edit.ObjectsIn(ek, edit.Map.All))
+                    if (v.Type is { } t) Count(t.Kind.Name, t.Id);
         foreach (var kind in new[] { BaseKinds.Tribe, BaseKinds.Good, BaseKinds.Sacrifice })
             foreach (int id in RemakeOnly.MapInfoReferences(map, kind)) Count(kind, id);
         var named = map.Sections.SelectMany(s => Values(s.Root)).GroupBy(v => v, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);

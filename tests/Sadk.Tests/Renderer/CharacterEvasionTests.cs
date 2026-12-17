@@ -146,8 +146,9 @@ public sealed class CharacterEvasionTests
     [InlineData(new[] { true }, "")]
     public void PairsFollowTheOriginalsLoopWithItsSkipAfterAnInactiveRun(bool[] active, string expected)
     {
-        var pairs = string.Join(" ", CharacterEvasion.Pairs(active).Select(p => $"{p.First}-{p.Second}"));
-        Assert.Equal(expected, pairs);
+        var pairs = new List<(int First, int Second)> { (7, 7) };       // what an earlier street left goes
+        CharacterEvasion.Pairs(active, pairs);
+        Assert.Equal(expected, string.Join(" ", pairs.Select(p => $"{p.First}-{p.Second}")));
     }
 
     [Fact]

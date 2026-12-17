@@ -125,7 +125,8 @@ public sealed class CatapultConstruction : IOrderOwner
     internal void Update()
     {
         if (player.Profile is not { } profile || !profile.Catapult.Enabled || BuildingType == -1 || !player.CatapultsLocalEnabled) return;
-        if (player.IsGoodStockBelowMargin(ProductGood, 0) || player.Stock(player.ToolGood) < 10 || Order.IsValid) return;
+        // pure tests, the cheap ones first
+        if (player.Stock(player.ToolGood) < 10 || Order.IsValid || player.IsGoodStockBelowMargin(ProductGood, 0)) return;
         var grid = player.TerritoryMap;
         for (uint step = 0; step < CellsPerStep; step++)
         {

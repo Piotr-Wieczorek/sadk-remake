@@ -101,6 +101,13 @@ public sealed partial class Street : MapEntity, INetStreet, IStreetView
         (Carrier.IsValid && !net.IsCarryingPackage(Carrier)) || (SecondCarrier.IsValid && !net.IsCarryingPackage(SecondCarrier));
 
     /// <summary>
+    /// The cell is one of the street's path cells (<c>Path.Contains</c>), searched in the path's memory without an
+    /// enumerator or a comparer object. The street layer of the map does not answer it alone: it leaves out the end cells,
+    /// sea streets and a cell another street wrote.
+    /// </summary>
+    public bool ContainsCell(MapPos cell) => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(path).Contains(cell);
+
+    /// <summary>
     /// <c>Street::GetLastPathCell</c>.
     /// </summary>
     public MapPos LastCell => path[^1];

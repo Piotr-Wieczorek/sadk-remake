@@ -127,7 +127,13 @@ public sealed class AddMode : EditorMode
 
     FinePos PlaceOf(EditorPoint at) => Context.Objects.Section?.OnVertices == true ? at.Vertex : at.Cell.SampleVertex;
 
+    // one application inside the held stroke: a failure takes the stroke back and lets go of the button
     void Apply(EditorPoint at)
+    {
+        if (!Guarded("!core.mapeditor.mode.add", () => ApplyAt(at))) button = 0;
+    }
+
+    void ApplyAt(EditorPoint at)
     {
         last = PlaceOf(at);
         if (Context.Objects.Section is not { } section || Context.Objects.Entry is not { } entry) return;

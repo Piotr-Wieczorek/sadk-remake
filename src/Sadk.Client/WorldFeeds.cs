@@ -189,6 +189,7 @@ public sealed class WorldFeeds : IDisposable
         if (record.Tick < 0 || mapChanges is not { } relay) return;
         foreach (var e in record.Events.Span)
             if (e is MapChanged mc) relay.Note(mc);
+        relay.NotePatches(record.Grids.Span);
     }
 
     /// <summary>

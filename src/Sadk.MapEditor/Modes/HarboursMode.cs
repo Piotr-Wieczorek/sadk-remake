@@ -85,9 +85,7 @@ public sealed class HarboursMode : EditorMode
         {
             if (Context.Edit.HarbourAt(p.Cell) is { } h)
             {
-                BeginStroke("!core.mapeditor.harbours.remove");
-                Context.Edit.RemoveHarbour(h.Id);
-                EndStroke();
+                Stroke("!core.mapeditor.harbours.remove", () => Context.Edit.RemoveHarbour(h.Id));
                 RedrawCursor();
             }
             return true;
@@ -98,9 +96,7 @@ public sealed class HarboursMode : EditorMode
             Context.Say($"!core.mapeditor.harbours.check.{check.ToString().ToLowerInvariant()}");
             return true;
         }
-        BeginStroke("!core.mapeditor.harbours.add");
-        Context.Edit.AddHarbour(type, p.Cell);
-        EndStroke();
+        Stroke("!core.mapeditor.harbours.add", () => Context.Edit.AddHarbour(type, p.Cell));
         RedrawCursor();
         return true;
     }

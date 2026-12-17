@@ -56,12 +56,21 @@ public sealed partial class FightOverlayView : Control
     /// </summary>
     public void Apply(string? target, int? clockSeconds)
     {
+        // called in every frame the overlay shows: what is already shown is not set again (the clock's number is a new text)
+        if (applied && target == shownTarget && clockSeconds == shownClock) return;
+        applied = true;
+        shownTarget = target;
+        shownClock = clockSeconds;
         if (label is not null && target is not null) label.Text = target;
         if (swords is not null) swords.Visible = true;
         if (clock is null) return;
         clock.Visible = clockSeconds is not null;
         if (clockSeconds is { } n) clock.SetNumber(n);
     }
+
+    bool applied;
+    string? shownTarget;
+    int? shownClock;
 
     // FindObjectByName S 004a7530: the object itself or a descendant whose name matches, ignoring case
     static Control? Find(Control root, string name)

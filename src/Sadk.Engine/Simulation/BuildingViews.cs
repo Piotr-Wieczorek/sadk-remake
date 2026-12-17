@@ -9,6 +9,7 @@ namespace Sadk.Engine.Simulation;
 /// (<c>IsUnderConstruction</c> S 00526ed0).
 /// </summary>
 [ModApi]
+[ReadModel.Published("building")]
 public interface IBuildingView : IEntityView
 {
     /// <summary>

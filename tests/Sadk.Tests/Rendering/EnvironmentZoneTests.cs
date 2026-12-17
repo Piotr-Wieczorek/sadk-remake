@@ -114,4 +114,20 @@ public sealed class EnvironmentZoneTests
         }
         return b;
     }
+
+    [Fact]
+    public void BlendingEveryFrameAllocatesNothing()
+    {
+        var env = new EnvData { Background = [0.1f, 0.2f, 0.3f], Ambient = [0.4f, 0.4f, 0.4f], LightColor = [1, 1, 1], ShadowIntensity = 0.5f, Fog = [100, 300] };
+        for (int i = 0; i < 12; i++)
+            env.Spheres.Add(new EnvSphere(i * 30, i * 10, 20, 60, new EnvData { Ambient = [i / 12f, 0, 0], Fog = [50, 200] }, EnvBlend.Linear));
+        for (int i = 0; i < 10; i++) MapEnvironment.Blend(env, i, 5);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            MapEnvironment.Blend(env, i, 5);
+            MapEnvironment.Own(env);
+        }
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
 }

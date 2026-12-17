@@ -28,7 +28,12 @@ public sealed class TgaImage
         int w = d[12] | d[13] << 8, h = d[14] | d[15] << 8, bpp = d[16], desc = d[17];
         if (grey ? bpp != 8 : bpp != 24 && bpp != 32) throw new InvalidDataException($"TGA type {type} with {bpp} bits per pixel not supported");
         int bytes = bpp / 8, at = 18 + idLength;
-        var px = new uint[w * h];
+        bool rle = type is 10 or 11;
+        // the pixels must fit the data before they are allocated: raw, each takes its bytes; run-length, a packet of one byte and
+        // at least one pixel gives at most 128
+        long pixels = (long)w * h, left = d.Length - at;
+        if (pixels > (rle ? left / (1 + bytes) * 128 : left / bytes)) throw new InvalidDataException($"TGA of {w} x {h} truncated");
+        var px = new uint[pixels];
         uint Read()
         {
             if (at + bytes > d.Length) throw new InvalidDataException("TGA truncated");
@@ -42,7 +47,6 @@ public sealed class TgaImage
             at += bytes;
             return v;
         }
-        bool rle = type is 10 or 11;
         for (int i = 0; i < px.Length;)
         {
             if (!rle) { px[i++] = Read(); continue; }
@@ -51,7 +55,7 @@ public sealed class TgaImage
             if ((head & 0x80) != 0) { uint v = Read(); for (int k = 0; k < n && i < px.Length; k++) px[i++] = v; }
             else for (int k = 0; k < n && i < px.Length; k++) px[i++] = Read();
         }
-        var img = new TgaImage { Width = w, Height = h, Argb = new uint[w * h], PixelDepth = bpp, Greyscale = grey };
+        var img = new TgaImage { Width = w, Height = h, Argb = new uint[pixels], PixelDepth = bpp, Greyscale = grey };
         bool topDown = (desc & 0x20) != 0, rightToLeft = (desc & 0x10) != 0;
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)

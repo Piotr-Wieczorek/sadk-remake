@@ -54,12 +54,14 @@ public abstract class GameSystem : SimSystem
     });
 
     /// <summary>
-    /// A building went away (<see cref="BuildingRemoved"/>, every reason but a type change, after which it is still there):
-    /// the handler gets the event, as the building no longer exists when it runs.
+    /// A building went away (<see cref="BuildingRemoved"/>, every reason but a type change, after which it is still there,
+    /// and the map editor's <see cref="RemoveReason.Detached"/> and <see cref="RemoveReason.Reannounced"/>, after which the
+    /// same building comes back): the handler gets the event, as the building no longer exists when it runs. A handler that
+    /// wants those too listens to <see cref="BuildingRemoved"/> itself.
     /// </summary>
     protected void OnBuildingRemoved(Action<BuildingRemoved> handler) => On<BuildingRemoved>(e =>
     {
-        if (e.Reason != RemoveReason.TypeChanged) handler(e);
+        if (e.Reason is not (RemoveReason.TypeChanged or RemoveReason.Detached or RemoveReason.Reannounced)) handler(e);
     });
 
     /// <summary>

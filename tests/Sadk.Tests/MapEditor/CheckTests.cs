@@ -1,6 +1,8 @@
 using Core.Game.Editing;
+using Core.Game.Entities;
 using Core.Game.Map;
 using Core.MapEditor;
+using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 using Sadk.Tests.Simulation;
@@ -64,6 +66,71 @@ public sealed class CheckTests(ITestOutputHelper output)
         Assert.True(problems.Count(p => p.Level == ProblemLevel.Error && p.Cell == water) >= 3);
         m.Info.StartPositions.Clear();
         Assert.Contains(MapChecks.Starts(new MapCheckInput(world, m, MatchKit.Registry)), p => p.Level == ProblemLevel.Error && p.Cell is null);
+    }
+
+    /// <summary>
+    /// Check map lists the deposits and animals where the editor does not put them (the maintainer's tester, 2026-12-16: a blocking
+    /// texture, blocked heights, under water), each with its reason and a fix; nothing is taken away until Fix runs on the ticked
+    /// ones, in one edit that undo takes back whole.
+    /// </summary>
+    [Fact]
+    public void CheckMapListsMisplacedObjectsAndFixesTheTicked()
+    {
+        if (!MatchKit.Available) return;
+        var loaded = MatchKit.Map("MP_2P_steinfjord");
+        var (world, map, _) = Open("MP_2P_steinfjord");
+        var edit = new MapEditing(world);
+        var resources = world.System<ResourceSystem>();
+        var registry = MatchKit.Registry;
+        var tree = registry.Entries(BaseKinds.Deposit).First(e => e.Definition is DepositDef { TreeTypes.Count: > 0 });
+        var deer = registry.Entries(BaseKinds.Animal)[0];
+        bool Free(MapPos c) => !map.HasBits(c, GridBits.Deposit | GridBits.Building | GridBits.LogicObject | GridBits.Street) && resources.AnimalsAt(c).Count == 0;
+        bool Blocking(MapPos c) => registry.TryGetById(BaseKinds.Pattern, map.PatternAt(c), out var p) && p.Definition is PatternDef { Blocked: true };
+        var cells = Enumerable.Range(0, map.Width * map.Height).Select(i => new MapPos(i % map.Width, i / map.Width)).ToList();
+        var water = cells.First(c => map.HasBits(c, GridBits.Water) && Free(c));
+        var cliff = cells.First(c => map.HasBits(c, GridBits.Cliff) && !map.HasBits(c, GridBits.Water) && Free(c) && !Blocking(c));
+        var land = cells.First(c => !map.HasBits(c, GridBits.Water | GridBits.Cliff) && Free(c) && !Blocking(c) && c != cliff && !edit.DepositUnderWater(c, null));
+        var swimmer = cells.First(c => map.HasBits(c, GridBits.Water) && Free(c) && c != water);
+        var blocked = registry.Entries(BaseKinds.Pattern).First(e => e.Definition is PatternDef { Blocked: true });
+        int before = MapChecks.Objects(Input()).Count();
+        // placed as an older map or a later texture leaves them: the rules are not asked
+        edit.Begin("misplaced");
+        edit.AddDeposit(tree, water);
+        edit.AddDeposit(tree, cliff);
+        edit.AddDeposit(tree, land);
+        edit.SetPattern(land, blocked.Id);
+        edit.AddAnimal(deer, swimmer);
+        edit.End();
+
+        MapCheckInput Input() => new(world, EditorWorlds.ExportMap(world, loaded.Map), registry);
+        var problems = MapChecks.Objects(Input()).ToList();
+        foreach (var p in problems) output.WriteLine($"{p.Level}: {p.Text} {p.Cell} fix={p.Fix?.Text}");
+        Assert.Equal(before + 4, problems.Count);
+        MapProblem At(MapPos c) => Assert.Single(problems, p => p.Cell == c);
+        Assert.All(new[] { water, cliff, land, swimmer }, c => Assert.NotNull(At(c).Fix));
+        // each with its reason (the first that holds)
+        string Text(string key, string kind, int type, MapPos c) => string.Format(Sadk.Engine.Text.Locale.Fetch(key),
+            MapDataLayers.Name(registry, kind, type), c.X, c.Y, MapDataLayers.Name(registry, BaseKinds.Pattern, map.PatternAt(c)));
+        Assert.Equal(Text("!core.mapeditor.check.depositwater", BaseKinds.Deposit, tree.Id, water), At(water).Text);
+        Assert.Equal(Text("!core.mapeditor.check.depositcliff", BaseKinds.Deposit, tree.Id, cliff), At(cliff).Text);
+        Assert.Equal(Text("!core.mapeditor.check.depositblockedtexture", BaseKinds.Deposit, tree.Id, land), At(land).Text);
+        Assert.Equal(Text("!core.mapeditor.check.animalwater", BaseKinds.Animal, deer.Id, swimmer), At(swimmer).Text);
+        // still there: nothing was taken away by the check
+        Assert.NotNull(resources.DepositAt(cliff));
+
+        // Fix on two ticked problems: those two go, in one edit; undo brings them back
+        EditRecord? record = null;
+        int n = MapChecks.Fix(edit, [At(cliff), At(swimmer)], () => edit.Begin("fix"), () => record = edit.End());
+        Assert.Equal(2, n);
+        Assert.Null(resources.DepositAt(cliff));
+        Assert.Empty(resources.AnimalsAt(swimmer));
+        Assert.NotNull(resources.DepositAt(water));
+        Assert.Equal(before + 2, MapChecks.Objects(Input()).Count());
+        // a fix of a problem gone since the check changes nothing
+        Assert.Equal(0, MapChecks.Fix(edit, [At(cliff)], () => edit.Begin("again"), () => edit.End()));
+        edit.Undo(record!);
+        Assert.NotNull(resources.DepositAt(cliff));
+        Assert.Single(resources.AnimalsAt(swimmer));
     }
 
     /// <summary>

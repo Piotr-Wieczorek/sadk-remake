@@ -177,8 +177,7 @@ public static class SiteScore
             foreach (var s in spawns.Spawns)
             {
                 if (s.Definition is not { Type: SpawnType.Animal } d || HexGrid.Distance(s.Cell, pos) > r) continue;
-                bool gives = d.UniqueIds.Any(u => u.Entry?.Definition is AnimalDef a && a.StackGoods.Any(kv => kv.Value.Any(g => AiData.IdOf(g) == product)));
-                if (!gives) continue;
+                if (!SpawnGives(d, product)) continue;
                 score = r - HexGrid.Distance(s.Cell, pos) + score;
                 break;
             }
@@ -190,6 +189,19 @@ public static class SiteScore
     /// 2 steps in each of the directions 0..5); a cell counts when the planting deposit fits with clearance
     /// (<c>CanPlaceDepositWithClearance</c> S 0052ef40) or holds a deposit planting the same good.
     /// </summary>
+    // whether one of the spawn's animals stacks the good among its goods
+    static bool SpawnGives(SpawnPointTypeDef spawn, int good)
+    {
+        foreach (var u in spawn.UniqueIds)
+        {
+            if (u.Entry?.Definition is not AnimalDef a) continue;
+            foreach (var kv in a.StackGoods)
+                foreach (var g in kv.Value)
+                    if (AiData.IdOf(g) == good) return true;
+        }
+        return false;
+    }
+
     public static float PlantableRing(ComputerPlayerSystem ai, MapPos pos, BuildingDef bp)
     {
         if (bp.Production.PlantingDeposit?.Entry?.Definition is not DepositDef dep || !ai.World.TryGetSystem<ResourceSystem>(out var res)) return 0f;
@@ -233,8 +245,13 @@ public static class SiteScore
     /// <summary>
     /// <c>ScoreSpacingFromOwnStockBuildings</c> S 00533760: 0 with an own building of the depot list (+0x20) closer than 11, else 1.
     /// </summary>
-    public static float SpacingFromOwnDepots(ComputerPlayerSystem ai, int player, MapPos pos) =>
-        ai.Village.DepotBuildings.Any(b => b.Owner == player && HexGrid.Distance(b.Cell, pos) < 11) ? 0f : 1f;
+    public static float SpacingFromOwnDepots(ComputerPlayerSystem ai, int player, MapPos pos)
+    {
+        var depots = ai.Village.DepotBuildings;
+        for (int i = 0; i < depots.Count; i++)
+            if (depots[i].Owner == player && HexGrid.Distance(depots[i].Cell, pos) < 11) return 0f;
+        return 1f;
+    }
 
     /// <summary>
     /// <c>ScoreEnemyMilitaryDistance</c> S 00534230: 0 with an own building of the casern list (+0x74) whose type is no depot
@@ -242,7 +259,12 @@ public static class SiteScore
     /// </summary>
     public static float EnemyMilitaryDistance(ComputerPlayerSystem ai, int player, MapPos pos)
     {
-        if (ai.Village.CasernBuildings.Any(b => b.Owner == player && !b.Definition.Depot && HexGrid.Distance(b.Cell, pos) < 11)) return 0f;
+        var caserns = ai.Village.CasernBuildings;
+        for (int i = 0; i < caserns.Count; i++)
+        {
+            var b = caserns[i];
+            if (b.Owner == player && !b.Definition.Depot && HexGrid.Distance(b.Cell, pos) < 11) return 0f;
+        }
         return ai.MinDistanceToEnemyMilitary(pos, player);
     }
 
@@ -250,7 +272,7 @@ public static class SiteScore
     /// <c>Player_FindBuildingTypeOfKind2</c> S 00533ab0: the first building type of the tribe with working mode 2.
     /// </summary>
     static BuildingDef? FirstFarmType(ComputerPlayerSystem ai, int player) =>
-        ai.Players[player].TribeDef is { } t ? AiData.BuildingsOf(t).FirstOrDefault(b => b.Production.WorkingMode == BuildingWorkingMode.Farming) : null;
+        ai.Players[player].TribeDef is { } t ? ai.TribeData(t).FirstFarm : null;
 }
 
 /// <summary>

@@ -29,6 +29,10 @@ public sealed class WeatherLayer : IMapLayer
     // below this strength a kind is gone (no particles, no sound)
     const float Gone = 0.005f;
 
+    // the parameters set every frame: a string passed as a StringName makes a new native name with a finalizer per call
+    static readonly StringName CentreName = "centre", BoxName = "box", WindName = "wind", ScaleName = "scale", TimeName = "time",
+        StrengthName = "strength";
+
     MapRenderer? renderer;
     IMapEnvironment? environment;
     Node3D? root;
@@ -133,12 +137,12 @@ public sealed class WeatherLayer : IMapLayer
         var box = new Vector3(d.Kind.Box.X * zoom, d.Kind.Box.Y * zoom, d.Kind.Box.X * zoom);
         var centre = r.Focus + (eye - r.Focus) * d.Kind.Lift;
         var m = d.Material!;
-        m.SetShaderParameter("centre", centre);
-        m.SetShaderParameter("box", box);
-        m.SetShaderParameter("wind", wind);
-        m.SetShaderParameter("scale", MathF.Sqrt(zoom));
-        m.SetShaderParameter("time", (float)(time % 3600.0));
-        m.SetShaderParameter("strength", d.Strength);
+        m.SetShaderParameter(CentreName, centre);
+        m.SetShaderParameter(BoxName, box);
+        m.SetShaderParameter(WindName, wind);
+        m.SetShaderParameter(ScaleName, MathF.Sqrt(zoom));
+        m.SetShaderParameter(TimeName, (float)(time % 3600.0));
+        m.SetShaderParameter(StrengthName, d.Strength);
     }
 
     bool Build(MapRenderer r, Drawn d, int capacity)

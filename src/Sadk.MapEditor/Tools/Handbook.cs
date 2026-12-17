@@ -33,10 +33,18 @@ public static class Handbook
     public const string ContentsMarker = "[TOC]";
 
     /// <summary>
-    /// The language of the pages for the player's language: German for a German game, else English.
+    /// The page languages to try for the player's language, best first: the locale itself (<c>pt-br</c>), its language (<c>pt</c>),
+    /// then English, which the base game always has. A mod's page in any other language is found by the first two.
     /// </summary>
-    public static string PageLanguage(string playerLanguage) =>
-        playerLanguage.StartsWith("de", StringComparison.OrdinalIgnoreCase) ? "de" : "en";
+    public static List<string> PageLanguages(string playerLanguage)
+    {
+        var chain = new List<string>();
+        var locale = playerLanguage.Trim().Replace('_', '-').ToLowerInvariant();
+        if (locale.Length > 0) chain.Add(locale);
+        if (locale.IndexOf('-') is > 0 and var dash) chain.Add(locale[..dash]);
+        if (!chain.Contains("en")) chain.Add("en");
+        return chain;
+    }
 
     /// <summary>
     /// The pages of a language in their order: <c>handbook.&lt;language&gt;.md</c> first (the file the topmost layer has), then the
@@ -177,9 +185,14 @@ public static class Handbook
     /// </summary>
     internal static string? Write(VirtualFileSystem vfs, string playerLanguage)
     {
-        string language = PageLanguage(playerLanguage);
-        var pages = Pages(vfs, language);
-        if (pages.Count == 0 && language != "en") { language = "en"; pages = Pages(vfs, language); }
+        string language = "en";
+        var pages = new List<string>();
+        foreach (var candidate in PageLanguages(playerLanguage))
+            if (Pages(vfs, candidate) is { Count: > 0 } found)
+            {
+                (language, pages) = (candidate, found);
+                break;
+            }
         if (pages.Count == 0) return null;
         string folder = System.IO.Path.Combine(UserData.Root, "cache", "mapeditor");
         System.IO.Directory.CreateDirectory(folder);

@@ -87,7 +87,7 @@ public static class InfoMapRules
     /// <summary>
     /// What a building's overlay shows (<c>OverlayBuilding::UpdateFromBuilding</c> S 006403c0), from its state.
     /// </summary>
-    public static BuildingOverlayState Building(BuildingOverlayInput b)
+    public static BuildingOverlayState Building(in BuildingOverlayInput b)
     {
         var s = new BuildingOverlayState { Name = b.Name };
         bool construction = b.RemainingA > 0 || b.RemainingB > 0;
@@ -149,7 +149,15 @@ public static class InfoMapRules
     /// The percent text of a building overlay's bar (S 006403c0 at S 006406b7 and S 00640c72): the float times the double 100
     /// (exact), truncated to an integer, then <c>%</c>.
     /// </summary>
-    public static string Percent(float ratio) => $"{(int)((double)ratio * 100.0)}%";
+    public static string Percent(float ratio)
+    {
+        int percent = (int)((double)ratio * 100.0);
+        // asked for every shown building in every frame: the texts 0 % to 100 % made once
+        if ((uint)percent < (uint)Percents.Length) return Percents[percent] ??= $"{percent}%";
+        return $"{percent}%";
+    }
+
+    static readonly string?[] Percents = new string?[101];
 
     /// <summary>
     /// A soldier's health ratio as its overlay computes it (<c>OverlaySoldier::UpdateHealthAndColor</c> S 0063dd30): the life
@@ -239,8 +247,10 @@ public enum SoldierBar { Red, Yellow, Green }
 /// <summary>
 /// A building's state as <c>OverlayBuilding::UpdateFromBuilding</c> S 006403c0 reads it.
 /// </summary>
-public sealed record BuildingOverlayInput
+public record struct BuildingOverlayInput
 {
+    public BuildingOverlayInput() { }
+
     /// <summary>The type's name (a text key, <c>prop.name</c>).</summary>
     public string Name { get; init; } = "";
     /// <summary>The construction's two remaining fractions.</summary>
@@ -304,8 +314,10 @@ public enum OverlayGoodsLayout { Construction, Production, Casern }
 /// <summary>
 /// What a building overlay shows.
 /// </summary>
-public sealed class BuildingOverlayState
+public record struct BuildingOverlayState
 {
+    public BuildingOverlayState() { }
+
     public string Name { get; set; } = "";
     public bool Hammers { get; set; }
     public bool NotShooting { get; set; }

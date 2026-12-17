@@ -308,6 +308,35 @@ public sealed partial class World : IWorldView
 
     internal void AddBuildWarning(string message) => warnings.Add(message);
 
+    readonly List<string> runWarnings = new();
+    readonly HashSet<string> runWarningKeys = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// What the running simulation worked around (<see cref="WarnOnce"/>), each kind once per world, in order: a state the
+    /// original would have looped or crashed on, met as "not found". No state of the match: neither saved nor hashed.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public IReadOnlyList<string> RunWarnings
+    {
+        get { lock (runWarnings) return runWarnings.ToArray(); }
+    }
+
+    /// <summary>
+    /// Records <paramref name="message"/> (<see cref="RunWarnings"/>, and the standard error) the first time a warning of
+    /// <paramref name="key"/> comes in this world; whether it was the first.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public bool WarnOnce(string key, string message)
+    {
+        lock (runWarnings)
+        {
+            if (!runWarningKeys.Add(key)) return false;
+            runWarnings.Add(message);
+        }
+        Console.Error.WriteLine($"simulation: {message}");
+        return true;
+    }
+
     /// <summary>
     /// The systems in tick order.
     /// </summary>
@@ -344,10 +373,9 @@ public sealed partial class World : IWorldView
     public bool TryGetSystem<T>(out T system) where T : SimSystem
     {
         CheckThread();
-        foreach (var s in systems)
-            if (s is T t) { system = t; return true; }
-        system = null!;
-        return false;
+        // asked all over a tick: one dictionary lookup after the first question, as for a view
+        system = (T)views.GetOrAdd(typeof(T), static (_, all) => FirstOf<T>(all), systems)!;
+        return system is not null;
     }
 
     /// <summary>

@@ -24,6 +24,9 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
 {
     AiPlayer[] players = Array.Empty<AiPlayer>();
     AiData? data;
+    // ProducerOf's answers by good (the registry is read-only after the data stage) and the tribes' tables
+    readonly Dictionary<int, BuildingDef?> producers = new();
+    readonly List<AiTribeData> tribes = new();
 
     /// <summary>
     /// +0x10: the eight computer players, one per slot, active or not.
@@ -153,10 +156,29 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
     /// </summary>
     public BuildingDef? ProducerOf(int good)
     {
-        if (World.Registry is not { } r || !r.TryGetKind(BaseKinds.Building, out _)) return null;
-        foreach (var e in r.EntriesById(BaseKinds.Building))
-            if (e.Definition is BuildingDef b && (AiData.Product(b, 0).Good == good || AiData.Product(b, 1).Good == good)) return b;
-        return null;
+        if (producers.TryGetValue(good, out var known)) return known;
+        BuildingDef? found = null;
+        if (World.Registry is { } r && r.TryGetKind(BaseKinds.Building, out _))
+            foreach (var e in r.EntriesById(BaseKinds.Building))
+                if (e.Definition is BuildingDef b && (AiData.Product(b, 0).Good == good || AiData.Product(b, 1).Good == good))
+                {
+                    found = b;
+                    break;
+                }
+        producers[good] = found;
+        return found;
+    }
+
+    /// <summary>
+    /// The lists and first-building answers of a tribe (<see cref="AiTribeData"/>), resolved at the first ask.
+    /// </summary>
+    public AiTribeData TribeData(TribeDef tribe)
+    {
+        foreach (var t in tribes)
+            if (t.Tribe == tribe) return t;
+        var made = new AiTribeData(Data, tribe);
+        tribes.Add(made);
+        return made;
     }
 
     /// <summary>

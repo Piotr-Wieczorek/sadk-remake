@@ -26,9 +26,12 @@ public sealed class SimulationCatalog
     SimulationCatalog(CommandRegistry commands, IReadOnlyList<SystemType> systems, Diagnostics diagnostics,
         Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases, RuleSet rules, NamedImplementations named,
         IReadOnlyList<(string Id, string Version)> matchSet, IReadOnlyList<(string Name, string Value)> startupSettings,
-        IReadOnlyList<string> extendedBy, Mods.ModSettings? settings, IReadOnlyList<(string Id, string Hash)> contentHashes)
+        IReadOnlyList<string> extendedBy, Mods.ModSettings? settings, IReadOnlyList<(string Id, string Hash)> contentHashes,
+        IReadOnlyList<Type> publishers, IReadOnlyList<Type> grids)
     {
         this.settings = settings;
+        Publishers = publishers;
+        Grids = grids;
         ContentHashes = contentHashes;
         ExtendedBy = extendedBy;
         Commands = commands;
@@ -47,6 +50,18 @@ public sealed class SimulationCatalog
     public IReadOnlyList<SystemType> PhaseOrder(WorldBuildPhase phase) => phases.GetValueOrDefault(phase) ?? Systems;
 
     public CommandRegistry Commands { get; }
+
+    /// <summary>
+    /// The read model's publishers (<see cref="ReadModel.ViewPublisherAttribute"/>: the generated ones of every
+    /// <see cref="ReadModel.PublishedAttribute"/> view and the hand-written ones) of the engine and every source, in load order
+    /// (within a source by full name); a world makes one instance of each (<see cref="ReadModel.PublisherSet.Of"/>).
+    /// </summary>
+    public IReadOnlyList<Type> Publishers { get; }
+
+    /// <summary>
+    /// The grids the read model sends as patches (<see cref="ReadModel.PublishedGridAttribute"/>), in the same order.
+    /// </summary>
+    public IReadOnlyList<Type> Grids { get; }
 
     readonly Dictionary<Type, ICommandHandler> handlers = new();
 
@@ -167,6 +182,8 @@ public sealed class SimulationCatalog
         var diagnostics = new Diagnostics();
         var commands = new CommandRegistry();
         var declared = new List<SystemType>();
+        var publishers = new List<Type>();
+        var grids = new List<Type>();
         var ruleSources = new List<(string, IReadOnlyList<Type>)>();
         var sourceList = mods.ToList();
         foreach (var source in new[] { Engine }.Concat(sourceList))
@@ -177,6 +194,18 @@ public sealed class SimulationCatalog
             commands.Add(source.Owner, types, diagnostics);
             foreach (var t in types)
             {
+                if (t.IsDefined(typeof(ReadModel.ViewPublisherAttribute), false))
+                {
+                    if (!typeof(ReadModel.ViewPublisher).IsAssignableFrom(t) || t.IsAbstract || t.GetConstructor(Type.EmptyTypes) is null)
+                        diagnostics.Error(source.Owner, $"{t.FullName}: a [ViewPublisher] must be a concrete ViewPublisher with a public constructor without parameters");
+                    else publishers.Add(t);
+                }
+                if (t.IsDefined(typeof(ReadModel.PublishedGridAttribute), false))
+                {
+                    if (!typeof(ReadModel.PublishedGrid).IsAssignableFrom(t) || t.IsAbstract || t.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes) is null)
+                        diagnostics.Error(source.Owner, $"{t.FullName}: a [PublishedGrid] must be a concrete PublishedGrid with a constructor without parameters");
+                    else grids.Add(t);
+                }
                 if (t.GetCustomAttribute<SimSystemAttribute>() is not { } s) continue;
                 var where = t.FullName ?? t.Name;
                 string? matchSwitch = null;
@@ -213,7 +242,7 @@ public sealed class SimulationCatalog
         var extendedBy = (matchSet ?? Array.Empty<(string, string)>()).Select(m => m.Id).Where(id => !builtIn.Contains(id)).ToList();
         return new SimulationCatalog(commands, ordered, diagnostics, PhaseOrders(ordered, diagnostics), rules, named,
             matchSet ?? Array.Empty<(string, string)>(), settings?.Startup().ToList() ?? new List<(string, string)>(), extendedBy, settings,
-            contentHashes ?? Array.Empty<(string, string)>());
+            contentHashes ?? Array.Empty<(string, string)>(), publishers, grids);
     }
 
     /// <summary>

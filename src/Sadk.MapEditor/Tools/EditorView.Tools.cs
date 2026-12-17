@@ -156,7 +156,13 @@ public sealed partial class EditorView
             c.Say("!core.mapeditor.file.editopen");
             return;
         }
-        var refreshed = ValidateMap(c);
+        ShowChecks(c, ValidateMap(c));
+    }
+
+    // the registered checks over the map, shown in the window with the cells Validate Map refreshed
+    void ShowChecks(EditorContext c, List<MapPos> refreshed)
+    {
+        if (Ui is null) return;
         var problems = MapChecks.Run(CheckInput(c));
         if (checkWindow is null || !IsInstanceValid(checkWindow))
         {
@@ -168,9 +174,42 @@ public sealed partial class EditorView
         c.Say(string.Format(Locale.Fetch("!core.mapeditor.check.said"), problems.Count));
     }
 
+    /// <summary>
+    /// Check map's Fix (<see cref="MapProblem.Fix"/>): the ticked problems fixed in one undoable edit, in their order (a problem gone
+    /// since the check, such as an object removed by hand, is skipped), with Validate Map's refresh of the pattern bits in the same
+    /// edit (a blocking stone taken off a blocking texture clears the cell's bit 0x1, which the texture sets again), so one Undo takes
+    /// the whole fix back; then the map checked again.
+    /// </summary>
+    public void FixProblems(IReadOnlyList<MapProblem> problems)
+    {
+        if (Context is not { } c) return;
+        if (c.Session.Edit.Open is not null)
+        {
+            c.Say("!core.mapeditor.file.editopen");
+            return;
+        }
+        List<MapPos> refreshed = [];
+        int fixedCount = MapChecks.Fix(c.Edit, problems, () => c.BeginEdit("!core.mapeditor.check.fix.edit"), () =>
+        {
+            refreshed = RefreshPatternBits(c);
+            c.EndEdit();
+        });
+        ShowChecks(c, refreshed);
+        c.Say(string.Format(Locale.Fetch("!core.mapeditor.check.fixed"), fixedCount));
+    }
+
     // Validate Map (tool 7): the pattern bits of the whole map refreshed in an undoable edit; the cells whose bits or resource
     // changed (a change of 0x200, 0x10 or 0x20000 empties the ground resource)
     static List<MapPos> ValidateMap(EditorContext c)
+    {
+        c.BeginEdit("!core.mapeditor.check.validate");
+        var changed = RefreshPatternBits(c);
+        c.EndEdit();
+        return changed;
+    }
+
+    // Validate Map's refresh in the open edit: the cells whose bits or resource changed
+    static List<MapPos> RefreshPatternBits(EditorContext c)
     {
         var map = c.Map;
         const uint bits = 0x200 | 0x10 | 0x1 | 0x20000;
@@ -178,7 +217,6 @@ public sealed partial class EditorView
         for (int y = 0; y < map.Height; y++)
             for (int x = 0; x < map.Width; x++)
                 before[y * map.Width + x] = (map.GridStateAt(new MapPos(x, y)) & bits, map.ResourceAt(new MapPos(x, y)));
-        c.BeginEdit("!core.mapeditor.check.validate");
         var changed = new List<MapPos>();
         c.Edit.Track(map.All, () =>
         {
@@ -194,7 +232,6 @@ public sealed partial class EditorView
             if (!rect.IsEmpty) map.RecomputeConstruction(rect.Inflate(4).Clamp(map.Width, map.Height));
             return changed.Count;
         });
-        c.EndEdit();
         return changed;
     }
 

@@ -1,3 +1,4 @@
+using Core.Game.ReadModel.Queries;
 using Core.Game.Map.Kernels;
 using Core.Game.Rendering.Selection;
 using Godot;
@@ -85,11 +86,22 @@ public static class StreetCursorRules
                                IStreetNetQueries? queries, List<StreetCursorMarker> into)
     {
         if (street is not { Placing: true } s || cursor.IsNone || !inMap(cursor)) return;
-        int player = s.Player;
+        Markers(s, cursor, inMap, height,
+            queries is null ? null : StreetCursor.Compute(queries, s.Player, s.Anchor, cursor, s.PlacementKind, s.CursorPath), into);
+    }
+
+    /// <summary>
+    /// The markers for a frame from the answer of the street cursor's question (<see cref="StreetCursor"/>, a standing query the
+    /// thread that holds the world answers: docs/remake/sim-boundary.md §4.4); without an answer only the anchor, the path's
+    /// neighbours and the cursor's refused marker.
+    /// </summary>
+    public static void Markers(StreetBuildMode? street, MapPos cursor, Func<MapPos, bool> inMap, Func<MapPos, int> height,
+                               StreetCursorAnswer? answer, List<StreetCursorMarker> into)
+    {
+        if (street is not { Placing: true } s || cursor.IsNone || !inMap(cursor)) return;
         var anchor = s.Anchor;
         var path = s.CursorPath;
         if (inMap(anchor)) into.Add(new StreetCursorMarker(anchor, AnchorRegion, true));
-        int kind = s.PlacementKind;
         for (int dir = 0; dir < 6; dir++)
         {
             var n = HexGrid.Step(anchor, dir);
@@ -98,15 +110,13 @@ public static class StreetCursorRules
                 into.Add(new StreetCursorMarker(n, OnPathRegion, true));
                 continue;
             }
-            if (queries is null) continue;
-            if (kind is 1 or 2 && queries.CanStreetPassCell(n, player, StreetType.Land, EntityId.None)
-                && SlopeRegion(SlopeRules.SlopeClass(height(n) - height(anchor))) is { } slope)
+            if (answer is not { Known: true } a) continue;
+            if (a.Passes(dir) && SlopeRegion(SlopeRules.SlopeClass(height(n) - height(anchor))) is { } slope)
                 into.Add(new StreetCursorMarker(n, slope, true));
-            if (kind is 2 or 0 && queries.CanStreetStepTo(anchor, n, player, path, EntityId.None))
-                into.Add(new StreetCursorMarker(n, SlopeRegion(0)!.Value, true));
+            if (a.Steps(dir)) into.Add(new StreetCursorMarker(n, SlopeRegion(0)!.Value, true));
         }
-        bool passes = queries?.CanStreetPassCell(cursor, player, StreetType.Land, EntityId.None) ?? false;
-        bool flag = passes && queries!.CanPlaceFlagAt(player, cursor);
+        bool passes = answer is { Known: true, CursorPasses: true };
+        bool flag = passes && answer!.Value.CursorFlag;
         into.Add(new StreetCursorMarker(cursor, CursorRegion(passes, flag), false));
     }
 
@@ -153,14 +163,14 @@ public sealed partial class StreetCursorMarkers : Control
     /// The frame's markers for <paramref name="street"/> and the cursor's cell, placed on the drawn terrain as
     /// <paramref name="camera"/> sees it. Returns whether any is drawn.
     /// </summary>
-    public bool Show(Camera3D? camera, MapGeometry? geometry, IMapView? map, StreetBuildMode? street, MapPos cursor, IStreetNetQueries? queries)
+    public bool Show(Camera3D? camera, MapGeometry? geometry, IMapView? map, StreetBuildMode? street, MapPos cursor, StreetCursorAnswer? answer)
     {
         bool had = sprites.Count > 0;
         markers.Clear();
         sprites.Clear();
         if (atlas is not null && camera is not null && geometry is not null && map is not null)
         {
-            StreetCursorRules.Markers(street, cursor, map.InMap, c => map.HeightAt(HexGrid.SampleVertex(c)), queries, markers);
+            StreetCursorRules.Markers(street, cursor, map.InMap, c => map.HeightAt(HexGrid.SampleVertex(c)), answer, markers);
             var right = camera.GlobalBasis.X * (ConstructionIcons.CursorWorldSize * 0.5f);
             var up = camera.GlobalBasis.Y * ConstructionIcons.CursorWorldSize;
             var screen = camera.GetViewport().GetVisibleRect().Size;
