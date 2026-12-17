@@ -690,7 +690,7 @@ dotnet run --project src/Sadk.Headless -- world --map=MP_2P_steinfjord --game-fo
     # --ticks more; its milestones (settlers, packages, completions) and the end summary cover both; the match
     # mode shows a logged session with "--emit=core.game.match?map=MP_2P_steinfjord&replay=<file.sadkreplay>"
 dotnet test tests/Sadk.Tests --no-build --filter "Category!=Heavy"   # the light suite (~30 s)
-dotnet test tests/Sadk.Tests --no-build                              # the full suite (~12 min)
+dotnet test tests/Sadk.Tests --no-build                              # the full suite; tools/test.sh runs it by segment ("Tests")
 ```
 
 ### A network match without Godot (`host`, `join`)
@@ -809,14 +809,26 @@ whole matches on the shipped maps or convert the whole installation (every free-
 campaign maps' scripts, save round trips over every map, fights to their end, the texture conversion); they take seconds
 to minutes each and carry `[Heavy]` (`tests/Sadk.Tests/HeavyAttribute.cs`, trait `Category=Heavy`).
 
-- **The light suite** (`--filter "Category!=Heavy"`, about 30 s) is what a change runs while it is worked on, together
-  with the focused tests of the area (`--filter "FullyQualifiedName~Navy"`).
-- **The full suite** (no filter) runs once, when a task is complete and before it merges.
+- **The light suite** (`--filter "Category!=Heavy"`, about 30 s) is what a change runs while it is worked on.
+- **The segments** (`tests/segments.txt`, run by `tools/test.sh`) cut the suite by component, so a change also runs the
+  heavy tests of what it touched and not the others'. A line of the map is `name | tests | sources`: the parts of test
+  names that belong to the segment (a test belongs to the first segment that fits, so the narrow ones stand first) and
+  the starts of the source paths that name it. `tools/test.sh` without arguments takes the changed files (the working
+  tree against the merge base with `master`, untracked files included) and runs the light suite of everything plus the
+  heavy tests of the segments those files name; `tools/test.sh sim.navy renderer` runs segments whole, `--light` and
+  `--heavy` narrow a run, `--all` is the full suite, `--list` shows the map, `--dry-run` the `dotnet test` command
+  (`--build` builds first, `-c Release`, arguments after `--` go to `dotnet test`). A changed file no segment names
+  runs everything. `Repository/TestSegmentsTests` keeps the map whole: every test class in a segment, every folder with
+  code named by one, no dead entry. A new test folder or source project gets its entry there.
+- **The full suite** (no filter, `tools/test.sh --all`) runs once, when a task is complete and before it merges: a
+  segment run is a selection by the files touched, and a change can break a test of a segment it did not name (a save
+  test after a change to a system's fields).
 - A new test that takes more than about two seconds gets `[Heavy]`; the light suite stays under a minute.
 - xunit runs the test classes in parallel and one class's tests one after another, and `HeavyFirstOrderer` starts the
   classes with the most `[Heavy]` tests first. Long heavy tests that would line up in one class go in classes of their
-  own (nested classes keep the file and the filter, as `SaveLoadTests`); the full suite in Release takes about 3 minutes
-  on 6 cores.
+  own (nested classes keep the file and the filter, as `SaveLoadTests`); the full suite in Release takes about a
+  quarter of an hour on 6 cores, and the tests over two seconds are 85 % of its time (2026-12-17: 4,184 tests; the
+  saves 875 s of test time in sum, the map editor 510 s, the campaign and map scripts 451 s, the terrain 391 s).
 
 The integration tests (light and heavy) read `~/sadk_game` (or `SADK_INSTALL`, `TestPaths`) and pass without checking anything when it is missing.
 

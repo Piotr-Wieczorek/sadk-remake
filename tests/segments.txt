@@ -1,0 +1,33 @@
+# The test suite's segments (docs/development.md "Tests"; run by tools/test.sh, kept by Repository/TestSegmentsTests).
+#
+#   name | tests | sources
+#
+# tests:   parts of a test's full name (namespace.class.method), separated by spaces. A test belongs to the FIRST
+#          segment one of whose parts its name contains, so the narrow segments stand above the wide ones.
+# sources: the starts of paths from the repository's root, separated by spaces; `*` stands for any run of characters, `/`
+#          included. A changed file names every segment one of whose sources its path starts with; a changed test
+#          file names the segment its tests belong to.
+#
+# Every test class belongs to a segment and every source folder to at least one: the test names what is left out.
+
+# --- the simulation (core.game), narrow parts first ---
+
+sim.saves | Simulation.Save Simulation.OriginalLayout Simulation.OriginalSave Simulation.RemakeSaveFile Simulation.AiSave Simulation.PlayerSave Simulation.SettlerSave Simulation.BuildingRemakeSave Simulation.MilitarySacrificeSave Simulation.ChecksumRecord Simulation.SystemChecksumRecord Simulation.StateHashCoverage Simulation.ComponentSection Simulation.MapPartSection Simulation.FaithfulCapture Simulation.Replay | src/Sadk.Simulation/*.Store.cs src/Sadk.Simulation/*Save*.cs src/Sadk.Engine/Simulation/Save/ src/Sadk.Engine/Simulation/World.Save.cs src/Sadk.Engine/Simulation/*Checksum*.cs
+sim.ai | Simulation.Ai | src/Sadk.Simulation/AI/ src/Sadk.Simulation/AiRemakeStateSystem.cs
+sim.navy | Simulation.Navy Simulation.Sea Simulation.Ship Simulation.Expedition Mods.NavalCombatFix | src/Sadk.Simulation/Navy/ src/Mods/NavalCombatFix/
+sim.military | Simulation.Military Simulation.Soldier Simulation.Catapult Simulation.FightEnd Simulation.Territory Simulation.PromotionOrder | src/Sadk.Simulation/Military/ src/Sadk.Simulation/MilitarySettings src/Mods/HighestFirst/
+sim.scripts | Simulation.MapScript Simulation.NpcBinding Simulation.CinematicSpeed Simulation.ContinentRebuild Sadk.Tests.Campaign. | src/Sadk.Simulation/MapScript/ src/Sadk.Presentation/Campaign/
+sim.kernel | Simulation.Kernels. Simulation.ReadModel. Simulation.Slot Simulation.Rule Simulation.Command Simulation.EntityTable Simulation.IdMap Simulation.SimRandom Simulation.SimHostClock Simulation.SimThread Simulation.System Simulation.SimulationCatalog Simulation.StackedPiece Simulation.StepList Simulation.MatchPiece Simulation.MatchIdentity Simulation.MatchSettings Simulation.MatchSeed Simulation.SettingSwitch Simulation.GameRules Simulation.SimMod | src/Sadk.Engine/Simulation/ src/Sadk.Simulation/Rules/ src/Sadk.Simulation/ReadModel/ src/Sadk.ReadModel.Generator/ src/Sadk.Slots.Generator/ tests/SimTestTypes/
+sim | Sadk.Tests.Simulation. | src/Sadk.Simulation/ src/Mods/BuilderProfession/ src/Mods/Salzfeld/ src/Mods/WarehouseBan/ src/Mods/ScotsRoads/ src/Mods/AntiStall/ src/Mods/Guild/
+
+# --- the rest of the game ---
+
+editor | Sadk.Tests.MapEditor. | src/Sadk.MapEditor/ src/Sadk.Simulation/Editing/
+terrain | Rendering.TerrainDeterminism Rendering.KeptGround Rendering.TerrainLod Rendering.TerrainMesher Rendering.GroundLevels Rendering.GroundLayerShader Renderer.GroundOcclusion | src/Sadk.Client/*Terrain* src/Sadk.Client/*Ground*
+renderer | Sadk.Tests.Renderer. Sadk.Tests.Rendering. Sadk.Tests.Ui. Sadk.Tests.Audio. Sadk.Tests.MainMenu. Sadk.Tests.Lobby. | src/Sadk.Client/ src/Sadk.Presentation/ src/Sadk.MainMenu/ src/Sadk.Game/ src/Mods/FirstPerson/ src/Mods/Tools.AssetBrowser/ src/Base/
+net | Sadk.Tests.Net. Sadk.Tests.Session. | src/Sadk.Net/ src/Sadk.Session/ src/Sadk.Simulation/Net/
+mods | Sadk.Tests.Mods. | src/Sadk.Engine/Mods/ src/Sadk.Engine/Assets/ src/Sadk.Engine/Intents/ src/Mods/ src/Sdk/ tests/TestMods/ tests/Sadk.TestTargets/ tools/check-sdk.sh tools/SdkCheck/ tools/source-mod.sh tools/compile-mods.sh
+convert | Sadk.Tests.Convert. Images.TextureInstall | src/Sadk.Convert/ src/Sadk.Headless/
+formats | Sadk.Tests.Formats. Sadk.Tests.Images. Sadk.Tests.Gltf. Sadk.Tests.Lua. | src/Sadk.Formats/ src/Sadk.Lua/ src/Sadk.Viewer/
+engine | Sadk.Tests.Assets. Sadk.Tests.Base. Sadk.Tests.Registry. Sadk.Tests.LuaHost. Sadk.Tests.Settings. Sadk.Tests.Text. Sadk.Tests.Updates. Sadk.Tests.Diagnostic | src/Sadk.Engine/ src/Base/
+repo | Sadk.Tests.Repository. | docs/ .github/ .gitignore LICENSE src/Sadk.Audit/ src/Sadk.Analyzers/ src/Sdk/api/ AGENTS.md README.md tests/segments.txt tools/
