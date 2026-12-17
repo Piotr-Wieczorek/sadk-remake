@@ -743,7 +743,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         var batch = laying = lays.ToArray();
         var results = laid = new StreetMeshData?[batch.Length];
         var errors = layErrors = new string?[batch.Length];
-        layWork = Task.Run(() => Parallel.For(0, batch.Length, i =>
+        layWork = Task.Run(() => Parallel.For(0, batch.Length, ParallelWork.Options, i =>
         {
             try { results[i] = batch[i].Build(); }
             catch (Exception x) { errors[i] = x.Message; }

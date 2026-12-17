@@ -1,5 +1,6 @@
 using System.Numerics;
 using Sadk.Formats.Map;
+using Sadk.Presentation.Rendering;
 
 namespace Core.Game.Rendering.Terrain;
 
@@ -117,7 +118,7 @@ public sealed class TerrainSurface
         ComputeNormals(Math.Max(0, cx0 - 1), Math.Max(0, cy0 - 1), Math.Min(VertexWidth - 1, cx1 + 1), Math.Min(VertexHeight - 1, cy1 + 1));
         lock (smoothLock)
             if (smoothNormals is { } sn)
-                Parallel.For(gy0, gy1 + 1, vy =>
+                Parallel.For(gy0, gy1 + 1, ParallelWork.Options, vy =>
                 {
                     for (int vx = gx0; vx <= gx1; vx++) sn[vy * VertexWidth + vx] = SmoothNormalOf(vx, vy);
                 });
@@ -398,7 +399,7 @@ public sealed class TerrainSurface
         {
             if (smoothNormals is { } d2) return d2;
             var result = new Vector3[heights.Length];
-            Parallel.For(0, VertexHeight, vy =>
+            Parallel.For(0, VertexHeight, ParallelWork.Options, vy =>
             {
                 for (int vx = 0; vx < VertexWidth; vx++) result[vy * VertexWidth + vx] = SmoothNormalOf(vx, vy);
             });
@@ -509,7 +510,7 @@ public sealed class TerrainSurface
         if (texels.Length != w * h * 2) throw new ArgumentException($"{texels.Length} bytes for a {w} × {h} RG8 texture", nameof(texels));
         var (min, max) = Extent;
         SmoothNormals();
-        Parallel.For(Math.Max(0, j0), Math.Min(h - 1, j1) + 1, j =>
+        Parallel.For(Math.Max(0, j0), Math.Min(h - 1, j1) + 1, ParallelWork.Options, j =>
         {
             float z = min.Y + (j + 0.5f) / h * (max.Y - min.Y);
             for (int i = Math.Max(0, i0); i <= Math.Min(w - 1, i1); i++)

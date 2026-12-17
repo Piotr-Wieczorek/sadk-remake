@@ -44,7 +44,7 @@ public sealed partial class GodotSoundOutput : Node, ISoundOutput
     sealed class Channel
     {
         public required Node Player { get; init; }
-        public int Entry { get; init; } = -1;
+        public int Entry { get; set; } = -1;
         public bool Positional { get; init; }
         public float MinDistance { get; init; } = 1f;
         public float MaxDistance { get; init; } = 1e9f;
@@ -286,13 +286,30 @@ public sealed partial class GodotSoundOutput : Node, ISoundOutput
     public float Duration(int entry) => entry >= 0 && entry < Library.Entries.Count && Stream(entry) is { } s ? (float)s.GetLength() : 0f;
 
     /// <summary>
-    /// Every channel stops and the loaded streams are forgotten (the mod set changes: its files may go).
+    /// The mod set changes: every channel stops but the music channels named in <paramref name="keep"/>, and the loaded streams
+    /// are forgotten (the set's files may go). A kept channel plays on to the end of its fade with the stream its player holds:
+    /// a stream is the file's bytes copied into Godot (<c>LoadFromBuffer</c> of
+    /// <see cref="Sadk.Presentation.Assets.GodotLoaders"/>), which the set's unloading does not dispose (it drops the asset
+    /// cache's references), so the channel holds nothing else of the old set. Its entry is forgotten (−1: the number names
+    /// another file in the next set's table). Not kept: a channel on another bus, and one whose stream is a type of a mod's
+    /// code (a collectible assembly), which would keep that code loaded.
     /// </summary>
-    public void Reset()
+    /// <returns>the channels kept</returns>
+    public IReadOnlySet<int> Reset(IEnumerable<int> keep)
     {
-        foreach (var (id, _) in channels.All.ToList()) Stop(id);
+        var kept = new HashSet<int>();
+        foreach (int id in keep)
+            if (channels.IsPlaying(id) && channels.TryGet(id, out var c) && c.Player is AudioStreamPlayer { Bus: var bus } p
+                && bus == AudioBuses.Music && p.Stream is { } s && !s.GetType().Assembly.IsCollectible)
+            {
+                c.Entry = -1;
+                kept.Add(id);
+            }
+        foreach (var (id, _) in channels.All.ToList())
+            if (!kept.Contains(id)) Stop(id);
         streams.Clear();
         oneShots.Clear();
+        return kept;
     }
 
     public override void _Process(double delta)

@@ -271,6 +271,13 @@ How the presentation uses these facilities [draft; suggestions forwarded by the 
     every frame and before it refuses a new one; without that, about 31 clicks hold every channel and the music
     rotation and all effects stop. The only mute is the original's focus mute (`SetMuted` S 005c6730 from
     `WM_ACTIVATE` in S 00401f30).
+  - **A change of mod set** [implemented, issue #3]: `AudioService.Use` / `Release` give the new set's sound system the
+    old one's music channels (`SoundSystem.StopAllButMusic`, `GodotSoundOutput.Reset(keep)`, `MusicPlayer.FadeOut`):
+    effects, emitters, loops, interface sounds and voice stop at once, the old track ends in its usual fade (256 steps
+    a second) and its channel is freed, the new set's music comes in through the usual cross-fade. A kept channel holds
+    only its player's stream, the file's bytes copied into Godot by `LoadFromBuffer`, which the set's unloading does not
+    dispose; a stream whose type comes from a mod's code is not kept, so the mod's code can unload. A remake
+    deviation: the original never changes its sound table while it runs.
   - **The match's audio is engine code** [implemented, sadk-remake bed9379]: `MatchAudio` (listener, game speed,
     pause, the menu/match hand-over) and `GameMusicState` (the tribe and battle music) live in
     `Sadk.Presentation/Audio` and read players through the engine view `IPlayerContactsView`; `MatchAudio.Close`

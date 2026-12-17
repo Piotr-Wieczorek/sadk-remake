@@ -1,5 +1,6 @@
 using System.Numerics;
 using Sadk.Formats.Map;
+using Sadk.Presentation.Rendering;
 
 namespace Core.Game.Rendering.Terrain;
 
@@ -352,7 +353,7 @@ public sealed class TerrainLodScales
         Array.Fill(selection, 1f);
         if (!shape) return;
         var all = Enumerable.Range(0, mesher.Grid.Count).ToArray();
-        Parallel.For(0, all.Length, b => Measure(b));
+        Parallel.For(0, all.Length, ParallelWork.Options, b => Measure(b));
         for (int b = 0; b < all.Length; b++) Select(b);
     }
 

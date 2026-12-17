@@ -127,7 +127,8 @@ public sealed partial class AudioService : Node, IEffectSounds
     }
 
     /// <summary>
-    /// The sounds of a loaded mod set: its registry's records, its files, its music tables. What played before stops.
+    /// The sounds of a loaded mod set: its registry's records, its files, its music tables. What played before stops, but the
+    /// music, which fades out (<see cref="Replace"/>).
     /// </summary>
     public void Use(VirtualFileSystem vfs, AssetCache assets, Sadk.Engine.Registry.Registry registry, PresentationDocuments? documents)
     {
@@ -142,7 +143,8 @@ public sealed partial class AudioService : Node, IEffectSounds
     }
 
     /// <summary>
-    /// No sounds (the mod set unloads): everything stops, the files are let go.
+    /// No sounds (the mod set unloads): everything stops but the music, which fades out (<see cref="Replace"/>); the files are
+    /// let go.
     /// </summary>
     public void Release()
     {
@@ -150,16 +152,20 @@ public sealed partial class AudioService : Node, IEffectSounds
         Replace(new SoundLibrary(), null);
     }
 
+    // the mod set changes: effects, emitters, loops, interface sounds and voice stop at once; the music's channels play on and
+    // fade out in the new system as any track that is not the current one, and the new set's music comes in through the usual
+    // cross-fade (issue #3: a mode change that loads another set cut the music without its fade)
     void Replace(SoundLibrary library, AssetCache? assets)
     {
         var speed = System.GameSpeed;
-        System.StopAll();
-        output.Reset();
+        var leaving = System.StopAllButMusic();
+        var kept = output.Reset(leaving.Select(c => c.Channel));
         output.Library = library;
         output.Assets = assets;
         names.Clear();
         unknown.Clear();
         System = new SoundSystem(library, output) { GameSpeed = speed };
+        System.Music.FadeOut(leaving.Where(c => kept.Contains(c.Channel)));
         System.Started += (player, id, entry) =>
         {
             if (!Trace) return;
