@@ -49,7 +49,8 @@ public interface INetFlag<TFlag, TStreet> where TFlag : class, INetFlag<TFlag, T
     ulong NetContinent(int netKind);
 
     /// <summary>
-    /// The search scratch (+0x60): -1 = not visited, else the tentative distance.
+    /// The search scratch (+0x60): -1 = not visited, else the tentative distance. A reset of the owner's marks (the finder's,
+    /// <see cref="FlagPathFinder{TFlag, TStreet}(Action{int})"/>) makes every flag of the owner read −1.
     /// </summary>
     int SearchMark { get; set; }
 
@@ -68,10 +69,20 @@ public readonly record struct FlagLink<TFlag, TStreet>(TFlag Other, TStreet Stre
 
 /// <summary>
 /// <c>ai::nnet::StreetPathFinder</c> (0x40 bytes, S 0066cd20; streets-transport.md §2.7, §3.6): Dijkstra over the flag
-/// graph of one player with an exit at the target, the open list sorted ascending by search mark with equal marks served
+/// graph of one player with an exit at the target, the open list served ascending by search mark with equal marks served
 /// first in, first out, and the route read back through the predecessor rule. One finder serves every search; searches
 /// never nest. It keeps the parameters and the start and target of the last search for <see cref="PathCost"/> and
 /// <see cref="CollectPath"/>.
+/// <para>
+/// The original's open list is a sorted vector (<c>OpenListInsert</c> S 0066c9a0, <c>OpenListReprioritize</c> S 0066ca70);
+/// the remake's is a bucket queue over the marks, which are small whole numbers: a ring of buckets for a window of marks,
+/// a first-in first-out list per mark, and an overflow for the marks beyond the window (a link costs up to its length times
+/// <see cref="BusyFactor"/>, so marks have no bound), taken into the ring in their order when the window gets there. A flag
+/// whose mark falls is not moved: its older entry is passed over when it comes up (its mark is no longer the bucket's), so
+/// every flag comes up once, at its final mark, in the original's order. The marks of the start flag's owner are reset by
+/// the reset the net gives the finder (<see cref="FlagPathFinder{TFlag, TStreet}(Action{int})"/>, a new stamp for the
+/// owner), not flag by flag.
+/// </para>
 /// </summary>
 public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag<TFlag, TStreet> where TStreet : class, INetStreet
 {
@@ -90,19 +101,25 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
     /// </summary>
     public static int WalkingNet => 1;
 
-    readonly Func<int, IEnumerable<TFlag>> flagsOfPlayer;
-    // the open list, ascending by search mark from `head` on; the popped flags stay before it until the search ends
-    readonly List<TFlag> open = new();
-    int head;
+    readonly Func<int, IEnumerable<TFlag>>? flagsOfPlayer;
+    readonly Action<int>? resetMarks;
+    readonly OpenList open = new();
+    readonly List<TFlag> route = new();
     int netKind;
     bool carrierPenalty;
     ulong? preferredStreet;
 
     /// <summary>
     /// A finder over the flags <c>flagsOfPlayer(player)</c> returns (every flag of the player; their search marks are
-    /// reset before each search).
+    /// set to −1 one by one before each search).
     /// </summary>
     public FlagPathFinder(Func<int, IEnumerable<TFlag>> flagsOfPlayer) => this.flagsOfPlayer = flagsOfPlayer;
+
+    /// <summary>
+    /// A finder whose search resets the marks of the start flag's owner with <paramref name="resetMarks"/>: afterwards every
+    /// flag of that player reads −1 (the street net's stamps, <see cref="FlagSearchStamps"/>).
+    /// </summary>
+    public FlagPathFinder(Action<int> resetMarks) => this.resetMarks = resetMarks;
 
     /// <summary>
     /// The start flag of the last search.
@@ -118,6 +135,11 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
     /// The last search reached its target (<c>bFound</c>, +0x05).
     /// </summary>
     public bool Found { get; private set; }
+
+    /// <summary>
+    /// The searches this finder has begun (the remake's: a plan that repeats the last search can tell that none ran since).
+    /// </summary>
+    public long SearchCount { get; private set; }
 
     /// <summary>
     /// <c>GetLinkCost</c> S 0066b9e0: 1 for the preferred street; else the street's length, times 3 for the goods net
@@ -145,31 +167,25 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
     /// </summary>
     public bool Search(TFlag start, TFlag target, int netKind, bool carrierPenalty, ulong? preferredStreet = null)
     {
+        SearchCount++;
         this.carrierPenalty = carrierPenalty;
         Found = false;
         Start = start;
         Target = target;
         open.Clear();
-        head = 0;
         if (start.NetContinent(netKind) != target.NetContinent(netKind)) return false;
         this.netKind = netKind;
         this.preferredStreet = preferredStreet;
-        var flags = flagsOfPlayer(start.Owner);
-        if (flags is IReadOnlyList<TFlag> list)
-            for (int i = 0; i < list.Count; i++) list[i].SearchMark = -1;
-        else
-            foreach (var f in flags) f.SearchMark = -1;
+        ResetMarks(start.Owner);
         start.SearchMark = 0;
-        Insert(start);
-        while (head < open.Count)
+        open.Push(start, 0);
+        while (open.TryPop(out var current, out int mark))
         {
-            var current = open[head++];
             if (ReferenceEquals(current, target))
             {
                 Found = true;
                 break;
             }
-            int mark = current.SearchMark;
             var links = current.Links;                      // by index: an interface's enumerator is an allocation
             for (int i = 0; i < links.Count; i++)
             {
@@ -178,39 +194,26 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
                 var next = link.Other;
                 int d = mark + Cost(link), before = next.SearchMark;
                 if (before != -1 && d >= before) continue;
-                if (before != -1) Remove(next, before);
                 next.SearchMark = d;
-                Insert(next);
+                open.Push(next, d);
             }
         }
         open.Clear();
         return Found;
     }
 
-    void Insert(TFlag flag) => open.Insert(Behind(flag.SearchMark), flag);
-
-    // a flag that is open out of the list, found among those of its mark
-    void Remove(TFlag flag, int mark)
+    void ResetMarks(int owner)
     {
-        for (int i = Behind(mark) - 1; i >= head && open[i].SearchMark == mark; i--)
-            if (ReferenceEquals(open[i], flag))
-            {
-                open.RemoveAt(i);
-                return;
-            }
-    }
-
-    // the place behind every open flag with at most this mark
-    int Behind(int mark)
-    {
-        int low = head, high = open.Count;
-        while (low < high)
+        if (resetMarks is not null)
         {
-            int middle = (low + high) / 2;
-            if (open[middle].SearchMark <= mark) low = middle + 1;
-            else high = middle;
+            resetMarks(owner);
+            return;
         }
-        return low;
+        var flags = flagsOfPlayer!(owner);
+        if (flags is IReadOnlyList<TFlag> list)
+            for (int i = 0; i < list.Count; i++) list[i].SearchMark = -1;
+        else
+            foreach (var f in flags) f.SearchMark = -1;
     }
 
     TFlag? Predecessor(TFlag current, out int best)
@@ -238,6 +241,10 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
     /// (usable for the kind), a neighbour with <c>0 &lt;= mark &lt; best</c> and <c>LinkCost == best - mark</c> becomes it and
     /// <c>best = mark</c> (the running <c>best</c>, so a later link could replace an earlier one; on a shortest-path tree it
     /// never does). The link costs are evaluated again, with the carrier state of now.
+    /// <para>
+    /// The rule is kept as a walk back rather than a predecessor recorded while relaxing: among several neighbours with
+    /// equal distance it takes the first in the flag's link order, the relaxation the first popped.
+    /// </para>
     /// </summary>
     public int PathCost()
     {
@@ -255,20 +262,26 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
 
     /// <summary>
     /// <c>CollectPathCells</c> S 0066cb40 after a successful search: the flags of the route, <b>target first</b> and the
-    /// start last, by the predecessor rule of <see cref="PathCost"/>.
+    /// start last, by the predecessor rule of <see cref="PathCost"/>, in a new list.
     /// </summary>
-    public List<TFlag> CollectPath()
+    public List<TFlag> CollectPath() => new(CollectPathShared());
+
+    /// <summary>
+    /// <see cref="CollectPath"/> into a list the finder keeps: valid until its next search or collection, not to be kept or
+    /// changed by the caller (the street walk's plan, the next hop: no list per route).
+    /// </summary>
+    public IReadOnlyList<TFlag> CollectPathShared()
     {
         if (!Found || Start is null || Target is null) throw new InvalidOperationException("no route was found");
-        var path = new List<TFlag>();
+        route.Clear();
         var current = Target;
         while (!ReferenceEquals(current, Start))
         {
-            path.Add(current);
+            route.Add(current);
             current = Predecessor(current, out _) ?? throw new InvalidOperationException("the route has no predecessor");
         }
-        path.Add(Start);
-        return path;
+        route.Add(Start);
+        return route;
     }
 
     /// <summary>
@@ -290,14 +303,187 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
     /// <summary>
     /// <c>NNet::System::GetNextHopFlagCell</c> S 006666d0, as a flag: a search without preferred street and without the
     /// cache; when found, the flag after <c>start</c> on the route (the start itself when it is the target); null when
-    /// not connected.
+    /// not connected. The route is walked back from the target by the predecessor rule, as the original collects it, but
+    /// without a list: the flag walked from last before the start is the next hop.
     /// </summary>
     public TFlag? GetNextHopFlag(TFlag start, TFlag target, int netKind, bool carrierPenalty)
     {
         if (!Search(start, target, netKind, carrierPenalty)) return null;
-        var path = CollectPath();
-        return path.Count < 2 ? path[0] : path[^2];
+        var current = Target!;
+        TFlag? after = null;
+        while (!ReferenceEquals(current, Start))
+        {
+            after = current;
+            current = Predecessor(current, out _) ?? throw new InvalidOperationException("the route has no predecessor");
+        }
+        return after ?? Start;
     }
+
+    // The open list: buckets per mark for the window [low, low + RingSize), the overflow beyond it. Entries are pooled per
+    // search (flag, mark, next in the bucket); a bucket is a first-in first-out chain. Link costs are never negative
+    // (StreetLength, the preferred street's 1), so a pushed mark is never below the bucket being served.
+    sealed class OpenList
+    {
+        // the window's width: any power of two works, the overflow takes the marks beyond it
+        const int RingSize = 1024;
+        readonly int[] head = NewEmpty(RingSize), tail = NewEmpty(RingSize);
+        readonly List<int> overflow = new();
+        TFlag?[] items = new TFlag?[64];
+        int[] marks = new int[64], next = new int[64];
+        int count, low, cursor, inRing;
+        bool fresh = true;
+
+        static int[] NewEmpty(int n)
+        {
+            var a = new int[n];
+            Array.Fill(a, -1);
+            return a;
+        }
+
+        public void Push(TFlag flag, int mark)
+        {
+            if (count == items.Length)
+            {
+                Array.Resize(ref items, count * 2);
+                Array.Resize(ref marks, count * 2);
+                Array.Resize(ref next, count * 2);
+            }
+            int e = count++;
+            items[e] = flag;
+            marks[e] = mark;
+            next[e] = -1;
+            if (fresh)
+            {
+                low = cursor = mark;
+                fresh = false;
+            }
+            if (mark - low < RingSize) Append(e);
+            else overflow.Add(e);
+        }
+
+        void Append(int e)
+        {
+            int b = marks[e] & (RingSize - 1);
+            if (head[b] < 0) head[b] = e;
+            else next[tail[b]] = e;
+            tail[b] = e;
+            inRing++;
+        }
+
+        public bool TryPop(out TFlag flag, out int mark)
+        {
+            while (true)
+            {
+                if (inRing == 0)
+                {
+                    if (!Rewindow())
+                    {
+                        flag = null!;
+                        mark = 0;
+                        return false;
+                    }
+                    continue;
+                }
+                int b = cursor & (RingSize - 1);
+                int e = head[b];
+                if (e < 0)
+                {
+                    cursor++;
+                    continue;
+                }
+                head[b] = next[e];
+                if (head[b] < 0) tail[b] = -1;
+                inRing--;
+                var f = items[e]!;
+                if (f.SearchMark != cursor) continue;       // its mark fell after this entry: it came up at the smaller one
+                flag = f;
+                mark = cursor;
+                return true;
+            }
+        }
+
+        // the ring is empty: the window moves to the smallest live mark of the overflow, whose entries in it go to their
+        // buckets in their order; false when nothing live is left
+        bool Rewindow()
+        {
+            int min = int.MaxValue;
+            foreach (int e in overflow)
+                if (items[e]!.SearchMark == marks[e] && marks[e] < min) min = marks[e];
+            if (min == int.MaxValue)
+            {
+                overflow.Clear();
+                return false;
+            }
+            low = cursor = min;
+            int kept = 0;
+            for (int i = 0; i < overflow.Count; i++)
+            {
+                int e = overflow[i];
+                if (items[e]!.SearchMark != marks[e]) continue;
+                if (marks[e] - low < RingSize) Append(e);
+                else overflow[kept++] = e;
+            }
+            overflow.RemoveRange(kept, overflow.Count - kept);
+            return true;
+        }
+
+        public void Clear()
+        {
+            for (int e = 0; e < count; e++)
+            {
+                int b = marks[e] & (RingSize - 1);
+                head[b] = -1;
+                tail[b] = -1;
+            }
+            Array.Clear(items, 0, count);
+            count = 0;
+            overflow.Clear();
+            inRing = 0;
+            fresh = true;
+        }
+    }
+}
+
+/// <summary>
+/// The stamps of the flags' search marks (<c>NNet::Flag+0x60</c>), one per owner: a flag's mark counts while the stamp it was
+/// written with is its owner's current one, and reads −1 after the owner's next reset. So a search or flood fill resets the
+/// marks of one player at once instead of flag by flag, and every other player's flags keep theirs, as in the original. A
+/// flag's mark is written with its owner's stamp when it is set, made or attached, so a new flag keeps its constructor's 0
+/// until its owner's next reset.
+/// <para>
+/// <see cref="Version"/> counts every reset, mark written and net continent set: a plan that repeats the last search can tell
+/// that no mark changed since.
+/// </para>
+/// </summary>
+public sealed class FlagSearchStamps
+{
+    long[] stamps = new long[8];
+
+    /// <summary>
+    /// The current stamp of an owner (0 before its first reset).
+    /// </summary>
+    public long Of(int owner) => (uint)owner < (uint)stamps.Length ? stamps[owner] : 0;
+
+    /// <summary>
+    /// Every flag of <paramref name="owner"/> reads −1 from now on, until its mark is written again.
+    /// </summary>
+    public void Reset(int owner)
+    {
+        if (owner < 0) throw new ArgumentOutOfRangeException(nameof(owner));
+        if (owner >= stamps.Length) Array.Resize(ref stamps, Math.Max(owner + 1, stamps.Length * 2));
+        stamps[owner]++;
+        Version++;
+    }
+
+    /// <summary>
+    /// Counts resets, written marks and net continents set.
+    /// </summary>
+    public long Version { get; private set; }
+
+    /// <summary>
+    /// A mark or a net continent was written.
+    /// </summary>
+    public void Changed() => Version++;
 }
 
 /// <summary>

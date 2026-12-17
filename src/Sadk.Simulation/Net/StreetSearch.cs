@@ -62,6 +62,7 @@ public sealed class StreetSearch : IAStarStepCost
         Mode = mode;
         PathSoFar = pathSoFar;
         AllowedStreet = allowedStreet;
+        ForgetPathCells();
     }
 
     /// <summary>
@@ -71,12 +72,14 @@ public sealed class StreetSearch : IAStarStepCost
     {
         PathSoFar = null;
         AllowedStreet = EntityId.None;
+        ForgetPathCells();
     }
 
     MapSystem Map => net.Map;
 
     public bool CanSearch(AStarQuery query, int arg)
     {
+        ForgetPathCells();
         var from = MapGrid.Of(query.From);
         var to = MapGrid.Of(query.To);
         return Mode switch
@@ -117,12 +120,47 @@ public sealed class StreetSearch : IAStarStepCost
         return cost;
     }
 
+    // the path's cells as stamps per map cell, made at the first question of a search (CanSearch begins every search, and
+    // the path does not change during one) and for another list or length; a cell off the map is looked for in the path
+    uint[] inPath = Array.Empty<uint>();
+    uint inPathStamp;
+    IReadOnlyList<MapPos>? inPathOf;
+    int inPathCount = -1;
+
+    void ForgetPathCells() => inPathOf = null;
+
     bool InPath(MapPos cell)
     {
-        if (PathSoFar is null) return false;
-        for (int i = 0; i < PathSoFar.Count; i++)
-            if (PathSoFar[i] == cell) return true;
-        return false;
+        var path = PathSoFar;
+        if (path is null) return false;
+        if (!Map.InMap(cell))
+        {
+            for (int i = 0; i < path.Count; i++)
+                if (path[i] == cell) return true;
+            return false;
+        }
+        int width = Map.Width;
+        if (!ReferenceEquals(inPathOf, path) || inPathCount != path.Count) StampPathCells(path, width);
+        return inPath[cell.Y * width + cell.X] == inPathStamp;
+    }
+
+    void StampPathCells(IReadOnlyList<MapPos> path, int width)
+    {
+        int size = width * Map.Height;
+        if (inPath.Length != size)
+        {
+            inPath = new uint[size];
+            inPathStamp = 0;
+        }
+        if (++inPathStamp == 0)
+        {
+            Array.Clear(inPath);
+            inPathStamp = 1;
+        }
+        for (int i = 0; i < path.Count; i++)
+            if (Map.InMap(path[i])) inPath[path[i].Y * width + path[i].X] = inPathStamp;
+        inPathOf = path;
+        inPathCount = path.Count;
     }
 
     // GetStepCostMode2 S 00776330

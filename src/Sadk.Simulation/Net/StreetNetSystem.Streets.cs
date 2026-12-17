@@ -14,7 +14,9 @@ namespace Core.Game.Net;
 public sealed partial class StreetNetSystem
 {
     readonly List<Street>[] streetsByPlayer = Enumerable.Range(0, PlayerTable.SlotCount).Select(_ => new List<Street>()).ToArray();
-    readonly IdMap<Street>[] streetById = Enumerable.Range(0, PlayerTable.SlotCount).Select(_ => new IdMap<Street>()).ToArray();
+    readonly IdMap<Street> allStreets = new();
+    readonly PlayerStreetIds[] streetById;
+    long topologyVersion;
     IStreetNetHooks[] hooks = Array.Empty<IStreetNetHooks>();
     MapSystem? map;
 
@@ -50,10 +52,24 @@ public sealed partial class StreetNetSystem
     public bool IsWaterStreetCell(MapPos cell, int player) =>
         WaterStreet.AllowsCell(new WaterStreetCellQuery(player, cell, Map.WaterLevel - Map.HeightAt(cell.SampleVertex), MaxWaterStreetDepth));
 
+    /// <summary>
+    /// The street net (<c>NNet::System</c>) of a world.
+    /// </summary>
+    public StreetNetSystem() => streetById = Enumerable.Range(0, PlayerTable.SlotCount).Select(_ => new PlayerStreetIds(allStreets)).ToArray();
+
+    /// <summary>
+    /// The stamps of the flags' search marks (<see cref="Flag.SearchMark"/>): the path search and the continent flood fill
+    /// reset a player's marks through them.
+    /// </summary>
+    public FlagSearchStamps SearchStamps { get; } = new();
+
+    // the flag graph changed (a link, a street's length, a continent re-flood): a repeated plan is planned anew
+    void TopologyChanged() => topologyVersion++;
+
     public override void Start(MatchSetup setup)
     {
         hooks = World.Systems.OfType<IStreetNetHooks>().ToArray();
-        finder = new FlagPathFinder<Flag, Street>(p => flagsByPlayer[p]);
+        finder = new FlagPathFinder<Flag, Street>(SearchStamps.Reset);
         // NNet::System::InitPathFinder S 00663d10 creates the finder, sets the initialised byte (+0x04 = 1), clears +0x1cc and
         // marks the continent index in use (NetContinentIds +4 = 1)
         Initialised = true;
@@ -76,12 +92,38 @@ public sealed partial class StreetNetSystem
     /// A street of any player by id (<c>FindStreetById</c>), or null.
     /// </summary>
     [ModApi]
-    public Street? FindStreet(EntityId id)
+    public Street? FindStreet(EntityId id) => id.IsValid ? allStreets.GetValueOrDefault(id) : null;
+
+    // a player's streets by id, each entry mirrored into the map of every street (ids are unique over the players), so the
+    // load and the removal keep writing the player's map and FindStreet asks one map instead of eight
+    sealed class PlayerStreetIds(IdMap<Street> all)
     {
-        if (!id.IsValid) return null;
-        foreach (var byId in streetById)
-            if (byId.TryGetValue(id, out var s)) return s;
-        return null;
+        readonly IdMap<Street> own = new();
+
+        public Street this[EntityId id]
+        {
+            set
+            {
+                own[id] = value;
+                all[id] = value;
+            }
+        }
+
+        public bool TryGetValue(EntityId id, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out Street street) =>
+            own.TryGetValue(id, out street);
+
+        public bool Remove(EntityId id)
+        {
+            if (!own.Remove(id)) return false;
+            all.Remove(id);
+            return true;
+        }
+
+        public void Clear()
+        {
+            foreach (var id in own.Keys) all.Remove(id);
+            own.Clear();
+        }
     }
 
     [ModApi]
@@ -145,6 +187,7 @@ public sealed partial class StreetNetSystem
     /// </summary>
     void UpdateLength(Street street)
     {
+        TopologyChanged();
         var grid = Map.Grid;
         var path = street.Path;
         float total = 0f;

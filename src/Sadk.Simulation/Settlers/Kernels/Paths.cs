@@ -186,6 +186,19 @@ public interface IStreetNetwork
     bool ComputeLeg(GridCell from, GridCell waypoint, long currentStreet, List<GridCell> cells);
 
     /// <summary>
+    /// The cells of <see cref="ComputeLeg"/> <b>appended</b> to <paramref name="cells"/> leg end first (the order a
+    /// <see cref="StreetPath"/> keeps them in); nothing appended when no leg can be planned. A network that can write them in
+    /// that order spares the street walk a copy per leg.
+    /// </summary>
+    bool AppendLegReversed(GridCell from, GridCell waypoint, long currentStreet, List<GridCell> cells)
+    {
+        var leg = new List<GridCell>();
+        if (!ComputeLeg(from, waypoint, currentStreet, leg)) return false;
+        for (int i = leg.Count - 1; i >= 0; i--) cells.Add(leg[i]);
+        return true;
+    }
+
+    /// <summary>
     /// The street bit <c>GridStates &amp; 0x2</c>.
     /// </summary>
     bool HasStreetBit(GridCell c);
@@ -203,7 +216,6 @@ public interface IStreetNetwork
 public sealed partial class StreetPath
 {
     readonly List<GridCell> cells = new();
-    readonly List<GridCell> leg = new();
 
     /// <summary>
     /// The leg's cells, leg end first.
@@ -275,9 +287,7 @@ public sealed partial class StreetPath
     void ComputeRoute(GridCell from, IStreetNetwork net)
     {
         RouteValid = false;
-        leg.Clear();
-        if (!net.ComputeLeg(from, Target, CurrentStreet, leg)) return;
-        for (int i = leg.Count - 1; i >= 0; i--) cells.Add(leg[i]);
+        if (!net.AppendLegReversed(from, Target, CurrentStreet, cells)) return;
         Index = cells.Count - 1;
         RouteValid = true;
     }

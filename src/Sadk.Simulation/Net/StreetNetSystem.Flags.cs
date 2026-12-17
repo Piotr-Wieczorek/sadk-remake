@@ -46,7 +46,7 @@ public sealed partial class StreetNetSystem : IEntityProvider
     [ModApi]
     public Flag? FindFlagAt(int player, MapPos cell)
     {
-        var map = World.System<MapSystem>();
+        var map = Map;
         if (!map.InMap(cell) || !PlayerTable.IsSlot(player)) return null;
         var id = map.ObjectAt(cell, CellLayer.Flag);
         return id.IsValid ? flagById[player].GetValueOrDefault(id) : null;

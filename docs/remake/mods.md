@@ -1205,7 +1205,8 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
   guide with the loaded mods' types, and every XML document merged and patched, under the path a patch names.
 - **The step list** [implemented, sadk-remake r4-steps]: core.game's built-in behaviour `work.steps` (`StepListWork`,
   `src/Sadk.Simulation/Work/StepListWork.cs`), a `StepBehaviour` whose `Plan` reads the definition's
-  `Production.Behaviour` children in order, one `Job` builder call each, so a linear job without decisions needs no code:
+  `Production.Behaviour` children in order, one `Job` builder call each (once per production section, the plan kept beside
+  it and shared by every worker of the type: `StepListWork.PlanOf`), so a linear job without decisions needs no code:
   `<Find shore="n|radius"/>` (a query of the step library named by the step's one parameter, its value the argument;
   `shore`: `TargetQueries.NearestShore`, `radius` the building's `WorkingRadius`; the queries are a list over the step
   library's own, and a job that needs another query is a coded `StepBehaviour`, whose `Find` takes any `ITargetQuery`),

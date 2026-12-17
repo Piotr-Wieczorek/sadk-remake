@@ -90,7 +90,9 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
             typeof(Def).IsAssignableFrom(t) || typeof(RegistryEntry).IsAssignableFrom(t) || typeof(World).IsAssignableFrom(t)
             || typeof(SimSystem).IsAssignableFrom(t) || typeof(Delegate).IsAssignableFrom(t) || typeof(Type).IsAssignableFrom(t)
             || typeof(Sadk.Engine.Registry.Registry).IsAssignableFrom(t) || t.IsInterface || t.IsPointer
-            || t.Name is "WalkWorld" or "AStar";   // the movement's services and the searches' scratch
+            || t.Name is "WalkWorld" or "AStar"    // the movement's services and the searches' scratch
+            || t.Name is "FlagSearchStamps";       // the street net's search stamps: a flag's effective mark is hashed, its
+                                                   // stamp table and change counter are the searches' bookkeeping
 
         /// <summary>
         /// An entity of its own: a field that references one is a link, and the entity's fields are named from its own type.

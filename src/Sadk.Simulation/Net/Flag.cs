@@ -1,6 +1,7 @@
 using Sadk.Engine;
 using Core.Game.Entities;
 using Sadk.Engine.Simulation;
+using Core.Game.Net.Kernels;
 
 namespace Core.Game.Net;
 
@@ -27,10 +28,26 @@ public sealed partial class Flag : MapEntity, IFlagView
     /// </summary>
     public EntityId Harbour { get; internal set; } = EntityId.None;
 
+    int searchMark;
+    long searchStamp;
+    FlagSearchStamps? stamps;
+
     /// <summary>
     /// +0x60: the scratch mark of the flood fill and the path search: 0 from the constructor, −1 not visited, else a distance.
+    /// Kept with its owner's stamp (<see cref="FlagSearchStamps"/>): after a reset of the owner's marks it reads −1 until it is
+    /// written again; a flag outside a net keeps the plain value.
     /// </summary>
-    public int SearchMark { get; set; }
+    public int SearchMark
+    {
+        get => stamps is null || searchStamp == stamps.Of(Owner) ? searchMark : -1;
+        set
+        {
+            searchMark = value;
+            if (stamps is null) return;
+            searchStamp = stamps.Of(Owner);
+            stamps.Changed();
+        }
+    }
 
     /// <summary>
     /// +0x164: the admission ticket of the hand-over protocol last served, −1 none (streets-transport.md §3.9); kept by the
@@ -51,7 +68,17 @@ public sealed partial class Flag : MapEntity, IFlagView
     /// <summary>
     /// Sets a net continent id (<c>RecomputeFlagContinent</c> S 00667a30).
     /// </summary>
-    public void SetNetContinent(int kind, EntityId id) => netContinents[kind] = id;
+    public void SetNetContinent(int kind, EntityId id)
+    {
+        netContinents[kind] = id;
+        stamps?.Changed();
+    }
 
-    internal void Created(StreetNetSystem net) => InitNetParts(net);
+    internal void Created(StreetNetSystem net)
+    {
+        InitNetParts(net);
+        // the mark the flag has (the constructor's 0) counts under its owner's current stamp
+        stamps = net.SearchStamps;
+        searchStamp = stamps.Of(Owner);
+    }
 }

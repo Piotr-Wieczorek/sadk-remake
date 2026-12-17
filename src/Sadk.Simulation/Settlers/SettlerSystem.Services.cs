@@ -155,6 +155,8 @@ public sealed partial class SettlerSystem
         var type = (s.Profession.Definition as GoodDef)?.SettlerType ?? SettlerType.None;
         return (fine, factor, speed) =>
         {
+            // core.game's rule unlayered answers the two it is given (OriginalStepSpeed): no query to build, no street to find
+            if (StepSpeedRule is OriginalStepSpeed) return (factor, speed);
             var tribe = PlayerTable.IsSlot(s.Player) ? World.System<PlayerTable>()[s.Player].TribeDef : null;
             var answer = StepSpeedRule.Step(new StepSpeedQuery(s.Player, tribe, type, s.Profession, fine, factor, speed, OwnStreetOf(s)));
             return (answer.SlopeFactor, answer.Speed);
@@ -164,7 +166,7 @@ public sealed partial class SettlerSystem
     // the type of a street carrier's own street while he stands on one of its cells
     StreetType? OwnStreetOf(Settler s) =>
         s is Carrier { Street.IsValid: true } c && World.TryGetSystem<Net.StreetNetSystem>(out var net) && net.FindStreet(c.Street) is { } street
-        && street.Path.Contains(c.Cell) ? street.Traffic.Type : null;
+        && street.ContainsCell(c.Cell) ? street.Traffic.Type : null;
 
     internal void Emit(SimEvent e) => World.Emit(e);
 
