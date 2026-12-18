@@ -1,5 +1,6 @@
 using Core.Game;
 using Core.Game.Logic;
+using Core.Game.Map;
 using Core.Game.Village;
 using Core.Game.Village.Kernels;
 using Core.Game.Village.Orders;
@@ -16,8 +17,9 @@ namespace Sadk.Tests.Simulation;
 /// <summary>
 /// Building upgrades (village-buildings.md §3.13, §3.19; commands 0x2000F and 0x20010) on a flat fixture map owned by a start
 /// castle, with a Bavarian guard house and tower as the shipped <c>buildings.lua</c> defines them (sizes 0x47 and 0x46, frame
-/// plank 1 / 3, cost plank 2 / stoneBav 5, health 60 / 80, stock limit 2 / 4, territory range 9 / 10). The builder's and the
-/// transport's parts are driven directly, as in <see cref="VillageTests"/>.
+/// plank 1 / 3, cost plank 2 / stoneBav 5, health 60 / 80, stock limit 2 / 4, territory range 9 / 10), and on request a fortress
+/// of the fixture's own (size 0x44, the tower's upgrade). The builder's and the transport's parts are driven directly, as in
+/// <see cref="VillageTests"/>.
 /// </summary>
 public sealed class UpgradeTests
 {
@@ -25,7 +27,7 @@ public sealed class UpgradeTests
     static readonly MapPos Start = new(8, 10), Guard = new(11, 12);
     static int FlagPackageLimit = 8;
 
-    static PropertiesHarness Types()
+    static PropertiesHarness Types(bool fortress)
     {
         var h = new PropertiesHarness();
         h.Create("plank", "gp_create", "c5c945a3");
@@ -57,6 +59,14 @@ public sealed class UpgradeTests
         h.Call("bp_setName", G("guardHouseBav"), "GuardHouse");
         h.Call("bp_setName", G("towerBav"), "Tower");
         h.Call("bp_setUpgrade", G("guardHouseBav"), G("towerBav"));
+        if (fortress)
+        {
+            // the fixture's own values: only the size 0x44 matters, whose footprint adds three cells to the tower's
+            h.Create("fortressTest", "bp_create", "00000601");
+            Military(h, "fortressTest", 0x44, ("plank", 1), ("stoneBav", 1), 11, 100, 2);
+            h.Call("bp_setName", G("fortressTest"), "Fortress");
+            h.Call("bp_setUpgrade", G("towerBav"), G("fortressTest"));
+        }
         h.Registry.Freeze();
         return h;
     }
@@ -135,14 +145,14 @@ public sealed class UpgradeTests
         }
     }
 
-    static Run Make(int flagPackageLimit = 8)
+    static Run Make(int flagPackageLimit = 8, bool fortress = false)
     {
         FlagPackageLimit = flagPackageLimit;
         var world = new World(MatchKit.Catalog(), new MatchSetup
         {
             Map = new MapRef("maps/fixture.sadkmap", ""),
             Slots = Enumerable.Range(0, 8).Select(i => i == 0 ? new MatchSlot(SlotKind.LocalHuman, 0x101, Name: "p0") : new MatchSlot(Colour: i)).ToArray(),
-        }, new WorldInputs(Types().Registry, Fixture()));
+        }, new WorldInputs(Types(fortress).Registry, Fixture()));
         world.TakeEvents();
         return new Run(world);
     }
@@ -325,10 +335,51 @@ public sealed class UpgradeTests
         Assert.Same(b.Construction, b.EffectiveConstruction);
         Assert.Empty(b.NeedGoods);
         Assert.Equal("guardHouseBav", b.Type!.Key);
-        Assert.Equal(0x46, b.BlockingSize);                                          // Cancel leaves the blocking alone
+        Assert.Equal(0x47, b.BlockingSize);                                          // the guard house's again ([original-bug] S 00567320)
         Assert.Equal(new[] { ("plank", 3), ("stoneBav", 5) }, Entries(b.InputStock)); // the double credit stays
         Assert.Equal("not-upgrading", run.World.Execute(new CancelUpgrade(b.Id.Value), 0).Reason);
         Assert.Equal(0, run.Village.UpgradeBlockReason(b));
+    }
+
+    /// <summary>
+    /// [original-bug] S 00567320: the original's cancel leaves the footprint blocked with the target's size mask, so a cancelled
+    /// tower → fortress upgrade keeps the building bit on the three cells the fortress adds and the tower can never be upgraded
+    /// again (block reason 2). The remake's cancel blocks the footprint with the tower's size again.
+    /// </summary>
+    [Fact]
+    public void ACancelledFortressUpgradeFreesTheThreeCellsTheFortressAddsAndCanBeStartedAgain()
+    {
+        var run = Make(fortress: true);
+        var b = run.FinishedGuardHouse();
+        run.World.Execute(new StartUpgrade(b.Id.Value), 0);
+        run.Tick();
+        run.DeliverTowerCost(b);
+        for (int unit = 0; unit < 8; unit++) BuildOneUnit(run, b);
+        run.Tick(2);
+        Assert.Equal("towerBav", b.Type!.Key);
+        Assert.Equal(0x46, b.BlockingSize);
+
+        var map = run.World.System<MapSystem>();
+        var added = Footprint.Cells(Guard, 0x44).Skip(1).ToArray();
+        Assert.Equal(3, added.Length);
+        Assert.Single(Footprint.Cells(Guard, 0x46));
+        Assert.All(added, c => Assert.False(map.HasBits(c, GridBits.Building)));
+        Assert.Equal(0, run.Village.UpgradeBlockReason(b));
+
+        Assert.True(run.World.Execute(new StartUpgrade(b.Id.Value), 0).Accepted);
+        Assert.Equal(0x44, b.BlockingSize);
+        Assert.All(added, c => Assert.True(map.HasBits(c, GridBits.Building)));
+
+        Assert.True(run.World.Execute(new CancelUpgrade(b.Id.Value), 0).Accepted);
+        Assert.Equal("towerBav", b.Type!.Key);
+        Assert.Equal(0x46, b.BlockingSize);
+        Assert.All(added, c => Assert.False(map.HasBits(c, GridBits.Building)));
+        Assert.True(map.HasBits(Guard, GridBits.Building));
+        Assert.True(map.HasBits(Guard, GridBits.Blocked));
+        Assert.All(added, c => Assert.True(map.Query.IsOwnedCellFree(c, 0, false)));
+        Assert.Equal(0, run.Village.UpgradeBlockReason(b));
+        Assert.True(run.World.Execute(new StartUpgrade(b.Id.Value), 0).Accepted);
+        Assert.All(added, c => Assert.True(map.HasBits(c, GridBits.Building)));
     }
 
     [Fact]

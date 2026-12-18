@@ -1034,6 +1034,10 @@ views [known, sources as cited]: the deposit display position (`Deposit::ctor_At
 - **Seams**: the `UpgradeChanged` event carries the upgrade's progress; `IUpgradeQueries` answers the block reason.
   The transport's site test uses the effective construction (S 00652b70, VB §3.13); with the building's own
   construction no upgrade material was ever sent.
+- **Cancel**: the footprint is blocked with the building's own type's size again ([original-bug] S 00567320: the
+  original's cancel keeps the target's size mask, so a cancelled tower → fortress upgrade left the three cells the
+  fortress adds blocked for streets, flags and buildings and the tower could never be upgraded again, issue #7;
+  `VillageUpgrades.Cancel`, `UpgradeTests.ACancelledFortressUpgradeFreesTheThreeCellsTheFortressAddsAndCanBeStartedAgain`).
 - **Open**: the other readers of the effective construction (S 0055bf90): the AI's `MilitaryMap::UpdateCell`
   S 00586790, `StreetRouteOptimizer::ProcessEntry` S 005a52c0, the missing-goods overlay (S 00640418, S 0063ff9f) and
   `RefreshAvailability` (S 006240e6).
