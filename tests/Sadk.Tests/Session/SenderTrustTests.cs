@@ -169,7 +169,7 @@ public sealed class SenderTrustTests
         uint holder = host.Session.Description.Slots[slot].PlayerId;
         var thief = hub.Join();
         Pump(peers);
-        thief.Send(NetIds.Host, NetChannel.Immediate, Codec.Encode(new RejoinEvent(guid, 0, 0, 0, new byte[RejoinEvent.SecretBytes])));
+        thief.Send(NetIds.Host, NetChannel.Immediate, Codec.Encode(new RejoinEvent(guid, 0, 0, default, new byte[RejoinEvent.SecretBytes])));
         Pump(peers);
         Assert.Equal(holder, host.Session.Description.Slots[slot].PlayerId);
         var kicks = new List<string>();

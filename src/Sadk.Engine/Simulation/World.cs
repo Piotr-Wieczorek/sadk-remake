@@ -655,45 +655,117 @@ public sealed partial class World : IWorldView
     }
 
     /// <summary>
-    /// The lockstep checksum the session transmits (sim-boundary.md §4.1, a hook of the tick driver), as a CRC-32
-    /// (<see cref="ChecksumWriter"/>). It is pluggable (the maintainer, 2026-11-20): first the original's checksum,
-    /// <c>nGame::System::ComputeChecksum</c> S 00784080 (logic-core.md §3.6): the random generator, the systems of the original's
-    /// list in its order (<see cref="SimSystem.ChecksumOrder"/>) and the unique id counter; then what the simulation mods
-    /// register: the rule set when a mod layered a rule or a layer reads a match setting (<see cref="RuleSet.WriteChecksum"/>),
-    /// the match settings no rule, piece or system switch reads (<see cref="MatchSettings"/>), the named implementations when a
-    /// mod added or replaced one or one reads a match setting (<see cref="NamedImplementations.WriteChecksum"/>), the ids of the
-    /// systems a match setting switched on, the patches on simulation code when there are any (<see cref="SimulationPatches"/>),
-    /// every other system's <see cref="SimSystem.WriteChecksum"/> in tick
-    /// order and the systems' <c>[Saved]</c> members. Without a simulation mod the second part is empty and the checksum is
-    /// the original's. What only the remake keeps (the tick, the session's speed and net tick length, core.game's own
-    /// bookkeeping) is in <see cref="ComputeStateHash"/> only.
+    /// The parts of the lockstep's check (<see cref="ComputeNetTickCheck"/>, docs/remake/multiplayer.md §6), in the order of their
+    /// turns: first <c>world</c>, the world's own values (<see cref="WriteHead"/>), then every system of the match by its id in
+    /// ordinal order, a mod's as any other; a system whose state comes in pieces (<see cref="SimSystem.StatePieces"/>) has a part per
+    /// piece, <c>&lt;id&gt;/0</c>, <c>&lt;id&gt;/1</c>, .. The order is the ids', not the tick's or the catalog's, so it is the same
+    /// on every peer whatever order the mods were registered in; it is fixed for the match (the systems and their pieces are).
     /// </summary>
-    public uint ComputeChecksum()
+    public IReadOnlyList<string> CheckParts => checkParts ??= BuildCheckParts();
+
+    // the parts in their turns; per part its system (null for the world's own values), its piece (-1: the system's whole state)
+    // and the system's number of pieces
+    string[]? checkParts;
+    (SimSystem? System, int Piece, int Pieces)[]? checkOwners;
+
+    string[] BuildCheckParts()
     {
-        var w = Interlocked.Exchange(ref checksumWriter, null) ?? new ChecksumWriter();
-        w.Reset();
-        Random.WriteChecksum(w);
-        checksumOrder ??= systems.Where(s => s.ChecksumOrder != int.MaxValue).OrderBy(s => s.ChecksumOrder).ToArray();
-        foreach (var s in checksumOrder) s.WriteChecksum(w);
-        Ids.WriteChecksum(w);
-        WriteMatchChecksum(w);
-        foreach (var s in systems)
+        var parts = new List<string> { HeadPart };
+        var owners = new List<(SimSystem?, int, int)> { (null, -1, 1) };
+        foreach (var s in systems.OrderBy(s => s.Id, StringComparer.Ordinal))
         {
-            if (s.ChecksumOrder == int.MaxValue) s.WriteChecksum(w);
-            if (SavedFields.Has(s.GetType())) SavedFields.WriteChecksum(s, w);
+            int pieces = s.StatePieces;
+            if (pieces < 1) throw new InvalidOperationException($"system {s.Id} gives its state in {pieces} pieces; at least one");
+            if (pieces == 1)
+            {
+                parts.Add(s.Id);
+                owners.Add((s, -1, 1));
+                continue;
+            }
+            for (int k = 0; k < pieces; k++)
+            {
+                parts.Add($"{s.Id}/{k}");
+                owners.Add((s, k, pieces));
+            }
+        }
+        checkOwners = owners.ToArray();
+        return parts.ToArray();
+    }
+
+    /// <summary>
+    /// The name of the world's own part of the check and of <see cref="ComputeStateHashes"/>.
+    /// </summary>
+    public const string HeadPart = "world";
+
+    /// <summary>
+    /// The check of a net tick (docs/remake/multiplayer.md §6), taken by the tick driver when net tick <paramref name="netTick"/>
+    /// begins (after the boundary's commands, before the tick's systems, sim-boundary.md §4.1): the random generator's state, the
+    /// unique id counter and the state hash of the part whose turn it is, <c>netTick mod N</c> of the <c>N</c>
+    /// <see cref="CheckParts"/>. The original transmits its checksum of nine systems' records every net tick
+    /// (<c>nGame::System::ComputeChecksum</c> S 00784080, logic-core.md §3.6); the remake hashes one part a net tick, so what a net
+    /// tick costs is the generator, the counter and one part (the slowest a fraction of a millisecond on a late six-player save),
+    /// and a difference in a part is seen within <c>N</c> net ticks, in the generator or the counter mostly at once.
+    /// </summary>
+    public NetTickCheck ComputeNetTickCheck(int netTick)
+    {
+        int part = (int)((uint)netTick % (uint)CheckParts.Count);
+        return new NetTickCheck(Random.State, Ids.Next, part, ComputePartHash(part));
+    }
+
+    /// <summary>
+    /// The state hash of one part of the check (<see cref="CheckParts"/>): the world's own values (<see cref="WriteHead"/>), a
+    /// system's <see cref="SimSystem.WriteState"/> with its <c>[Saved]</c> members (the value <see cref="ComputeStateHashes"/> gives
+    /// the system), or one piece of a system's state (<see cref="SimSystem.WriteStatePiece"/>, the <c>[Saved]</c> members with
+    /// piece 0).
+    /// </summary>
+    public uint ComputePartHash(int part)
+    {
+        if ((uint)part >= (uint)CheckParts.Count) throw new ArgumentOutOfRangeException(nameof(part), part, $"the check has {CheckParts.Count} parts");
+        var w = Interlocked.Exchange(ref partWriter, null) ?? new ChecksumWriter();
+        w.Reset();
+        switch (checkOwners![part])
+        {
+            case (null, _, _):
+                WriteHead(w);
+                break;
+            case ({ } system, < 0, _):
+                WriteSystemState(system, w);
+                break;
+            case ({ } system, var piece, var pieces):
+                system.WriteStatePiece(piece, pieces, w);
+                if (piece == 0 && SavedFields.Has(system.GetType())) SavedFields.WriteChecksum(system, w);
+                break;
         }
         uint value = w.Value;
-        checksumWriter = w;
+        partWriter = w;
         return value;
     }
 
-    // the checksum's writer, reused between checksums: its record buffer grows once, not on every checksum (taken out
-    // while in use, so a checksum computed meanwhile makes its own)
-    ChecksumWriter? checksumWriter;
+    // the writer of the parts' hashes, reused from one net tick to the next (taken out while in use, so a hash computed meanwhile
+    // makes its own)
+    ChecksumWriter? partWriter;
 
-    // the systems of the original's checksum in its order (SimSystem.ChecksumOrder, a system's fixed place), sorted at the
-    // first checksum
-    SimSystem[]? checksumOrder;
+    /// <summary>
+    /// The world's own part: the tick, the random generator (state and seed), the session's speed and net tick length, the unique id
+    /// counter, and what the match's mods and settings add (<see cref="WriteMatchChecksum"/>).
+    /// </summary>
+    void WriteHead(ChecksumWriter w)
+    {
+        w.Int32(Tick);
+        Random.WriteChecksum(w);
+        Session.WriteChecksum(w);
+        Ids.WriteChecksum(w);
+        WriteMatchChecksum(w);
+    }
+
+    /// <summary>
+    /// A system's state: its <see cref="SimSystem.WriteState"/>, then its <c>[Saved]</c> members.
+    /// </summary>
+    static void WriteSystemState(SimSystem s, ChecksumWriter w)
+    {
+        s.WriteState(w);
+        if (SavedFields.Has(s.GetType())) SavedFields.WriteChecksum(s, w);
+    }
 
     /// <summary>
     /// What the match's mods and settings add to the checksum and the state hash: the rule set's fingerprint
@@ -714,9 +786,10 @@ public sealed partial class World : IWorldView
     }
 
     /// <summary>
-    /// The hash of the whole state (sim-boundary.md §10, the state fence; the tests' determinism checks): as
-    /// <see cref="ComputeChecksum"/>, with every system's <see cref="SimSystem.WriteState"/>, the map's grids and entities
-    /// included.
+    /// The hash of the whole state in one value (sim-boundary.md §10, the state fence; a replay's end, the tests' determinism
+    /// checks): the tick, the random generator, the session's values, what the match's mods and settings add, every system's
+    /// <see cref="SimSystem.WriteState"/> with its <c>[Saved]</c> members in tick order (the map's grids and entities included), then
+    /// the unique id counter. <see cref="ComputeStateHashes"/> gives the same state per part.
     /// </summary>
     public uint ComputeStateHash()
     {
@@ -725,11 +798,7 @@ public sealed partial class World : IWorldView
         Random.WriteChecksum(w);
         Session.WriteChecksum(w);
         WriteMatchChecksum(w);
-        foreach (var s in systems)
-        {
-            s.WriteState(w);
-            if (SavedFields.Has(s.GetType())) SavedFields.WriteChecksum(s, w);
-        }
+        foreach (var s in systems) WriteSystemState(s, w);
         Ids.WriteChecksum(w);
         return w.Value;
     }

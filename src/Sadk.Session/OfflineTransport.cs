@@ -26,7 +26,7 @@ public sealed class OfflineTransport : ICommandTransport
     /// </summary>
     public int Pending => pending.Count;
 
-    public void Start(NetTickState state, uint checksum) { }
+    public void Start(NetTickState state, NetTickCheck check) { }
 
     public void Pump(NetTickState state) { }
 
@@ -48,7 +48,7 @@ public sealed class OfflineTransport : ICommandTransport
 
     // offline the package of a net tick holds no commands and nobody compares the checksum (the original's is 0 in
     // role 0, logic-core.md §3.6); the driver's log keeps it for replays
-    public void EndNetTick(NetTickState state, uint checksum) { }
+    public void EndNetTick(NetTickState state, NetTickCheck check) { }
 
     public bool Local => true;
 

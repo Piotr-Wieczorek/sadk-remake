@@ -9,9 +9,10 @@ namespace Sadk.Tests.Simulation;
 
 /// <summary>
 /// The systems whose part of the original's checksum (<c>nGame::System::ComputeChecksum</c> S 00784080) is their own
-/// <c>Store</c> on <c>NCore::CRCStream</c> hash their save record in the untagged form (logic-core.md §3.6): on MP_6P_ship_ahoi
-/// after 600 ticks with its computer players, each system's checksum is the CRC of its save written untagged (the transport's
-/// a prefix of it: the remake's open-need index follows the original's record).
+/// <c>Store</c> on <c>NCore::CRCStream</c> hash their save record in the untagged form (logic-core.md §3.6), the first part of
+/// their state hash (<see cref="SimSystem.WriteChecksum"/>, which their <see cref="SimSystem.WriteState"/> begins with): on
+/// MP_6P_ship_ahoi after 600 ticks with its computer players, each system's record is the CRC of its save written untagged (the
+/// transport's a prefix of it: the remake's open-need index follows the original's record).
 /// </summary>
 public sealed class SystemChecksumRecordTests
 {
@@ -104,30 +105,5 @@ public sealed class SystemChecksumRecordTests
         var (value, count) = Checksum(military);
         Assert.Equal(bytes.Length, count);
         Assert.Equal(Crc(bytes), value);
-    }
-
-    /// <summary>
-    /// The transmitted checksum is pluggable (the maintainer, 2026-11-20): without a simulation mod it is exactly the original's
-    /// stream (<c>nGame::System::ComputeChecksum</c> S 00784080): the random generator, the nine systems of its list in its order,
-    /// the unique id counter, nothing before and nothing after (no tick, no session, no remake bookkeeping).
-    /// </summary>
-    [Fact]
-    public void WithoutSimulationModsTheChecksumIsTheOriginalsStream()
-    {
-        if (Shared.Value is not { } world) return;
-        var expected = new ChecksumWriter();
-        world.Random.WriteChecksum(expected);
-        var original = world.Systems.Where(s => s.ChecksumOrder != int.MaxValue).OrderBy(s => s.ChecksumOrder).ToList();
-        Assert.Equal(new[] { 2, 3, 4, 5, 6, 7, 8, 9 }, original.Select(s => s.ChecksumOrder));
-        foreach (var s in original) s.WriteChecksum(expected);
-        world.Ids.WriteChecksum(expected);
-        Assert.Equal(expected.Value, world.ComputeChecksum());
-        // the other systems of the base game add nothing to it
-        foreach (var s in world.Systems.Where(s => s.ChecksumOrder == int.MaxValue))
-        {
-            var part = new ChecksumWriter();
-            s.WriteChecksum(part);
-            Assert.True(part.Count == 0, $"{s.GetType().Name} writes {part.Count} bytes into the transmitted checksum");
-        }
     }
 }

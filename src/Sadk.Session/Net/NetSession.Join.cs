@@ -485,6 +485,7 @@ public sealed partial class NetSession
         connectedHumans = description.CountConnectedHumans();
         state = NetSessionState.GameRunning;
         checksums.Clear();
+        parted.Clear();
         lastPing = clock();
         return true;
     }

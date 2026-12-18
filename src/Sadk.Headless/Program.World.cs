@@ -116,7 +116,7 @@ static partial class Program
         var scriptSource = set.MatchScripts is { } support ? map.ScriptSource(vfs, support, scriptLog.Add, AllowsMapCode(opts)) : null;
         var world = new Sadk.Engine.Simulation.World(set.Simulation!, setup, new Sadk.Engine.Simulation.WorldInputs(set.Registry, map.Map, scriptSource));
         long buildMs = clock.ElapsedMilliseconds;
-        var options = Sadk.Session.SimHostOptions.For(set) with { Fences = true };
+        var options = Sadk.Session.SimHostOptions.For(set) with { Fences = true, Check = NoCheck(opts) };
         var host = new Sadk.Session.SimHost(world, new Sadk.Session.OfflineTransport(set.Simulation!.Commands), options);
         var messages = new MessageTally { TickSeconds = host.Clock.TickInterval };
         // the build's events are published with the first advance: run none and read them
@@ -168,7 +168,7 @@ static partial class Program
                 Console.WriteLine($"  player {p}: territory {owned} cells; construction flags {string.Join(", ", sizes.Select(kv => $"{kv.Key}: {kv.Value}"))}; " +
                                   $"flag {flagCells}, military {military}");
             }
-        Console.WriteLine($"net tick 0 checksum: {host.Log.Checksums[0].Value:x8}");
+        Console.WriteLine($"net tick 0 check: {host.Log.Checksums[0].Value}");
         Console.WriteLine($"state hash: {world.ComputeStateHash():x8}");
         int ticks = IntOption(opts, "ticks", 0);
         var script = opts.GetValueOrDefault("commands");
@@ -182,7 +182,7 @@ static partial class Program
             int cinematics = RunScriptTicks(set, host, ticks);
             long ms = clock.ElapsedMilliseconds;
             var log = host.FinishLog();
-            Console.WriteLine($"{ticks} ticks in {ms} ms: tick {world.Tick}, net tick {host.Net.NetTick}, checksum {log.EndChecksum:x8}, state hash {world.ComputeStateHash():x8}");
+            Console.WriteLine($"{ticks} ticks in {ms} ms: tick {world.Tick}, net tick {host.Net.NetTick}, state hash {log.EndStateHash:x8}");
             PrintScriptSummary(world, cinematics, scriptLog);
         }
         else if (ticks > 0)
@@ -197,21 +197,28 @@ static partial class Program
             {
                 var running = new HashSet<Sadk.Engine.Simulation.EntityId>();
                 var records = new List<Sadk.Session.TickRecord>();
+                var tickTimes = new List<(double Ms, int Tick, string Part)>(ticks);
                 for (int t = 0; t < ticks; t++)
                 {
-                    records.AddRange(host.Step(1).Records);
+                    long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    var stepped = host.Step(1).Records;
+                    double tickMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+                    records.AddRange(stepped);
+                    var check = stepped.Select(r => r.Checksum).FirstOrDefault(c => c is not null);
+                    tickTimes.Add((tickMs, world.Tick, check is { } c ? Sadk.Engine.Simulation.NetTickCheck.PartName(c.Part, world.CheckParts) : "-"));
                     foreach (var b in countdownVillage.Buildings)
                         if (b.DestroyCountdown >= 0 && running.Add(b.Id))
                             countdowns.Add($"  tick {world.Tick}: building {b.Id} ({b.Type?.Key} of player {b.Owner} at {b.Cell}): destroy countdown {b.DestroyCountdown} started");
                 }
                 frame = new Sadk.Session.FrameTicks(records, ticks, false);
+                PrintTickTimes(tickTimes);
             }
             long ms = clock.ElapsedMilliseconds;
             // a script's milestones and its end summary cover the ticks run after it
             if (scripted) PrintMilestones(frame, messages);
             var log = host.FinishLog();
             if (scripted) PrintScriptSummary(world, messages);
-            Console.WriteLine($"{ticks} ticks in {ms} ms: tick {world.Tick}, net tick {host.Net.NetTick}, checksum {log.EndChecksum:x8}, state hash {world.ComputeStateHash():x8}");
+            Console.WriteLine($"{ticks} ticks in {ms} ms: tick {world.Tick}, net tick {host.Net.NetTick}, state hash {log.EndStateHash:x8}");
             if (!scripted)
             {
                 // without a script: the buildings placed and completed (a computer player's build order) and per player the
@@ -236,6 +243,7 @@ static partial class Program
         }
         else if (scripted) PrintScriptSummary(world, messages);
         if (opts.ContainsKey("navy")) PrintNavy(world);
+        if (opts.ContainsKey("hash-cost")) PrintHashCost(world, IntOption(opts, "hash-cost", 20));
         if (opts.GetValueOrDefault("log") is { Length: > 0 } path)
         {
             host.FinishLog().Write(path, set.Simulation!.Commands);
@@ -247,5 +255,22 @@ static partial class Program
             Console.WriteLine($"saved to {savePath} after tick {world.Tick}");
         }
         return 0;
+    }
+
+    /// <summary>
+    /// The time of each tick of a run tick by tick (the systems and the net tick's check together): the mean, the 99th percentile and
+    /// the slowest ticks, each with the part of the check in turn at it (<see cref="Sadk.Engine.Simulation.World.CheckParts"/>), and
+    /// the mean per part in turn, slowest first: where a part's hash makes its tick slow.
+    /// </summary>
+    static void PrintTickTimes(List<(double Ms, int Tick, string Part)> times)
+    {
+        if (times.Count == 0) return;
+        var sorted = times.Select(t => t.Ms).Order().ToArray();
+        Console.WriteLine($"tick times (ms): mean {sorted.Average():F2}, median {sorted[sorted.Length / 2]:F2}, " +
+                          $"p99 {sorted[Math.Min(sorted.Length - 1, (int)(sorted.Length * 0.99))]:F2}, slowest {sorted[^1]:F2}");
+        foreach (var (ms, tick, part) in times.OrderByDescending(t => t.Ms).Take(5))
+            Console.WriteLine($"  tick {tick}: {ms:F2} ms, part in turn {part}");
+        var byPart = times.GroupBy(t => t.Part).Select(g => (Part: g.Key, Mean: g.Average(t => t.Ms), Max: g.Max(t => t.Ms))).OrderByDescending(p => p.Mean).Take(8);
+        Console.WriteLine("  by part in turn (mean / slowest ms): " + string.Join(", ", byPart.Select(p => $"{p.Part} {p.Mean:F2}/{p.Max:F2}")));
     }
 }

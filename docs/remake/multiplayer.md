@@ -11,7 +11,7 @@ the maintainer confirms or changes them.
 
 | Part | Where | What it does |
 |---|---|---|
-| The session layer: the original's `NComm_Manager` (network-session.md §2–§4) | `Sadk.Session/Net/NetSession*.cs` | the join with its gates (protocol, content hash with the lockstep build id, password), the room, the match start, the lockstep of §3.7 as the tick driver's `ICommandTransport`, the per-net-tick checksum and the per-system state hashes that name the systems that differ; resync, reconnect and the host change (§5) |
+| The session layer: the original's `NComm_Manager` (network-session.md §2–§4) | `Sadk.Session/Net/NetSession*.cs` | the join with its gates (protocol, content hash with the lockstep build id, password), the room, the match start, the lockstep of §3.7 as the tick driver's `ICommandTransport`, the per-net-tick check (§6) and the per-system state hashes that name the systems that differ; resync, reconnect and the host change (§5) |
 | The transport | `INetLink` (`NetLink.cs`) | a star (the host relays); the session's channels in the order they were sent; `UdpLink` for matches, `TcpLink` and `LoopbackHub` for tests |
 | The UDP link | `UdpNode.cs`, `UdpLink.cs` | LiteNetLib on one socket per game (§2) |
 | LAN games | `LanGame.cs` | the remake's own announcement and list (§2); Join with IP |
@@ -28,7 +28,7 @@ loopback of the tests, TCP (headless `--transport=tcp`) and UDP.
 **Who pumps the session** [implemented]. In a match the tick driver does, as the lockstep's transport: with the ticks on
 their own thread (sim-boundary.md §4.3) that is the simulation thread, every turn of its loop and at least every 2 ms
 while the gate holds a tick or none is due, so a package is taken and answered without waiting for a frame; the gate,
-the net tick, the checksum exchange and the boundary's commands run on that thread as they ran in the frame. The match's
+the net tick, the exchange of the checks and the boundary's commands run on that thread as they ran in the frame. The match's
 frame on the main thread reads the session's state under the session's lock (the notices, the description, the waiting
 and hang texts, what a resync asks) and the driver's net tick from its last clock stamp. The session's events for the
 interface (`DescriptionChanged`, `ChatReceived`) are raised on the main thread alone: the match names it
@@ -99,20 +99,20 @@ A player who lacks the room's map or a mod of its match set gets it from the hos
 ## 5. Keeping a match alive
 
 One move carries the remake's additions: **the host sends its world as a save** at a tick where it holds, with its tick counters,
-its checksum of the net tick and the merged packages still to run there, on the file channel (packed with Brotli; about 0.4 MB
+its check of the net tick and the merged packages still to run there, on the file channel (packed with Brotli; about 0.4 MB
 for a two-player map at the start). The player loads it (`World.Load` with its own seats, `SaveGame.Seats`, so its view and the
 per-machine values are its own) and drives it on from the host's tick (`SimHost.Resume`); it sends its packages from the first one
-the host lacks, and for one the host lacks below the host's net tick the host puts in one with its own checksum, so no package
+the host lacks, and for one the host lacks below the host's net tick the host puts in one with its own check, so no package
 arrives twice and none is missing. The drivers (the game's match view, headless) hand the save when
 `NetSession.ResyncSaveWanted` asks and load one when `NetSession.ResyncWanted` brings it; the game builds the match view again from
 it, the session carried on. The game's host takes that save as a request to its simulation thread (`SimHost.RequestSave` without a
 file, sim-boundary.md §9), once the driver stands at the net tick asked for, and hands the session the capture when it is told; a
 capture of another net tick is not handed over, and the save is asked for again.
 
-- **Resync after a desync** [decision 4]: the host finds the players whose checksum differs from its own at the compared net tick,
+- **Resync after a desync** [decision 4]: the host finds the players whose check differs from its own at the compared net tick,
   holds, asks them to stop (`ResyncHold`; their answer comes after every package they sent), and sends its world; the host's world
   wins, the match waits for everyone while they load, the report of the systems that differed goes to the log. The original's
-  letters stay: `!DESYNC DETECTED`, then `!RESYNC DETECTED` when the checksums agree again. After three resyncs in one match
+  letters stay: `!DESYNC DETECTED` (naming what differed, §6), then `!RESYNC DETECTED` when the checks agree again. After three resyncs in one match
   (`NetSessionOptions.Resyncs`) the match goes on as the original's does, with the letter and without a resync.
 - **Reconnect** [decision 3]: a player whose connection ends in a running match keeps its slot (found again by its `NetGuid`) for
   60 s (`ReconnectSeconds`); the match waits for everyone with a letter. The player's game runs the packages it has, then comes
@@ -130,7 +130,11 @@ capture of another net tick is not handed over, and the save is asked for again.
   not reached either hosts alone (`Reconnector_DropRemotePlayers`). The remake keeps the net tick length and the driver's sub-tick
   across the change (the original resets them to 4 and 0): every peer froze at the same point, so they agree without it.
 
-Known limits: a resynced player's replay begins at the resync (the host's replay is whole); the next host of a lobby game is
+A resynced player's command log begins at the resync and says so (`CommandLog.StartTick`, as every log of a world loaded from a
+save): its replay runs from the host's save of that tick (`WorldInputs.Save`) and is refused without it, never run from the map; the
+host's log is whole.
+
+Known limits: the next host of a lobby game is
 reached only directly (its address as the old host saw it, or its own network's) [TODO: the rendezvous for a new host needs a new
 lobby game]; the game's room screen does not show a player's way in yet.
 
@@ -141,12 +145,12 @@ hears every other peer through the host, which stamps the sender. Then:
 
 - **Events on the immediate channel** pass one table, event type to permitted sender (`NetSession.SenderOf`): *the host* (the game
   information and its start, loading and restart forms, the user list, a leaver's 0x3000b, the net tick length, a kick, the resync
-  hold, the peer list, the rejoin keys), *a slot's holder* (the room choices, ready, loaded, chat, a checksum, the leave, the state
+  hold, the peer list, the rejoin keys), *a slot's holder* (the room choices, ready, loaded, chat, a net tick's check, the leave, the state
   hashes, the resync answers, its rejoin key), or *any connection* (the join request, a returning player's 0x3000e). A slot holder's
   event gets the slot of its connection as its sender slot, whatever it says, and a GUID it gives as its own must be the slot's.
   What the table refuses is dropped with an error notice.
 - **A client's package** keeps only what that client may send for its own slot: commands written with that sender slot, and its own
-  checksum. A command in another slot's name, a command only the host's session queues (0x2002B, the leaver's castle), any other
+  check. A command in another slot's name, a command only the host's session queues (0x2002B, the leaver's castle), any other
   event, and everything from an event that does not read on are left out; the rest of the package, and every other player's,
   runs. An honest package is merged as it came, so honest matches run as before.
 - **A returning player proves its slot** with a secret it made for the session (`RejoinEvent.Secret`), not with its GUID, which
@@ -162,23 +166,64 @@ hears every other peer through the host, which stamps the sender. Then:
   times its packed size, `AssetWire.Unpack`), assetshare's messages (a short one is dropped), and the fetcher takes answers from
   the host only.
 
-## 6. What stays as it is
+## 6. The lockstep check
 
 The lockstep rules (the original's, network-session.md §3.7), the join gates, the room, the match setup and identity, the save
-format and replays, the lobby's login and game list, the chat. A desync is found the same way (the per-net-tick checksum, then the
-per-system state hashes).
+format, the lobby's login and game list and the chat stay the original's. What a net tick carries to show that the peers' worlds
+agree is the remake's own [the maintainer's design, 2026-12-17; implemented]:
+
+- **The check of a net tick** (`NetTickCheck`, `World.ComputeNetTickCheck`), taken by the tick driver when the net tick begins
+  (after the boundary's commands, before the tick's systems, sim-boundary.md §4.1): the random generator's state, the unique id
+  counter, and the state hash of one **part** of the world, the parts in turn: part `n mod N` at net tick `n`, so a whole table of
+  the parts' hashes passes every `N` net ticks. The parts (`World.CheckParts`) are `world` (the tick, the generator's state and
+  seed, the session's speed and net tick length, the id counter and what the match's mods and settings add) and every system of
+  the match, by its id in ordinal order: a mod's system as any other, and the order does not depend on the order the mods
+  registered in. A system's part hash is its `WriteState` with its `[Saved]` members (`World.ComputePartHash`), the value
+  `World.ComputeStateHashes` reports for it (whose `world` entry leaves out what the match's mods and settings add).
+- **Pieces.** A system whose state is too large to hash in one net tick gives it in pieces (`SimSystem.StatePieces`,
+  `WriteStatePiece`), each a part of its own named `<id>/<piece>`; together the pieces hold what `WriteState` holds, the
+  `[Saved]` members with piece 0. The base game splits five: the computer players a piece per slot and one for their shared
+  maps (`core.game.ai/0` .. `/8`), the map's grids a piece per 65,536 cells, the doodads, the resources and the directions a
+  piece per 262,144 cells (`SimSystem.PiecesByMapArea`; each piece a share of every grid or list, `SimSystem.PieceRange`). On
+  MP_6P_ship_ahoi the base game has 35 parts, on a 1024 x 1024 map 59.
+- **What it replaces.** The original's checksum, `nGame::System::ComputeChecksum` S 00784080 (logic-core.md §3.6: the generator,
+  nine systems' records and the id counter, written whole every net tick, also offline), whose records were the largest cost of
+  a tick on a late save. The remake plays only with remakes (§8), so neither its coverage nor its form is kept; its records stay
+  the first part of those systems' state hashes (`SimSystem.WriteChecksum`).
+- **How soon a difference shows.** A difference in the generator or the counter at the net tick it is taken (nearly every
+  divergence moves one of them within a tick or two); a difference that stays in a part's state at the part's next turn, at most
+  `N − 1` net ticks later. The check goes with the outgoing package and is compared where the original compares its checksum,
+  two net ticks after it was taken (§3.7). A part whose hash differed keeps the match out of sync until its next turn agrees
+  or a resync brings the host's world. Measured over the loopback (`LockstepTests.EveryPartsDifferenceIsSeenWithinOneRoundOfTheParts`,
+  every part, the generator and the counter played as parted from net tick 30) and between two processes (headless
+  `--desync-at=<tick>:<part>`).
+- **A difference** holds the match and resyncs it (§5). The notice in the log names what differs (`NetTickCheck.Difference`: the
+  random generator, the unique id counter, or the part by its name, with both values); the player's letter keeps the original's
+  text and names it after it (`!DESYNC DETECTED (core.game.village)`). The peers then exchange the state hashes of every part at
+  that net tick, and the report of the systems that differ goes to the log and, when it names others, to a second letter.
+- **The cost** (Release, the processor capped, `silent`; headless `world ... --hash-cost` prints each part's, and a run tick by
+  tick its tick times with the part in turn, `--no-check` the same run without the checks). The late Ship Ahoi save (six
+  players, tick 12,000, 1,000 ticks): 2.1 ms a tick with the checks, 1.7 ms without; the original's checksum took 2.9 ms every
+  net tick. A 1024 x 1024 map with six computer players (3,000 ticks from the start): the slowest part 1.6 ms (a computer
+  player's piece), 0.7 ms on the mean; the run 1.9 ms a tick where the original's checksum made it 13.7 ms. The whole state
+  hash, which the check no longer takes, costs 5.5 ms on the late save and 50 ms on the large map.
+- **The command log and replays** keep each net tick's check (format 11), the tick the log's world began at and the end's state
+  hash; a replay compares the checks net tick
+  by net tick and names what differs. A log of format 1 to 10 is read for its header and its commands, not for its checksums (the
+  original's form): a replay of it runs unproven (`ReplayResult.Proven`, headless `replay` says so).
+- **Protocol** `0x5adc0005`: a peer of another version is refused at the join's first gate (`!VERSION MISMATCH`).
 
 ## 7. Tests
 
 - The session over `LoopbackHub`; the UDP link on 127.0.0.1 with the node's simulated loss (`UdpLockstepTests`): a match with 15 %
-  loss ends with the checksums of one without; a real map over 10 % loss stays in sync.
+  loss ends with the checks of one without; a real map over 10 % loss stays in sync.
 - The ladder against a rendezvous of the lobby's protocol (`LadderTests`); the lobby's own tests run its Python server
   (`lobby/tests/test_rendezvous.py`).
 - Assetshare (`AssetShareTests`): over a lossy link, a broken transfer resumed, a mod that arrives as the same mod, a forbidden one.
 - Resync, reconnect and the host change on real maps (`RejoinTests`).
 - Two peers whose ticks run on threads of their own, each by its own clock, with commands posted from both main threads at their own
   moments (`LockstepTests.TwoPeersOnThreadsOfTheirOwnStayEqual`, over the loopback): the same commands at the same ticks, the same
-  checksum at every net tick, the session's events on the main thread only. [TODO: the game's own network match on the free-running
+  check at every net tick, the session's events on the main thread only. [TODO: the game's own network match on the free-running
   thread between two machines, with a resync, a reconnect and a host change; `RejoinTests` drive the synchronous driver.]
 - Saving and loading network matches (§9, `NetSaveTests` on a real map over UDP with three peers, `RoomSaveTests` over the
   loopback): every machine saves after the same tick and the saves hold one world; a room starts from a save, its humans take their
@@ -209,8 +254,8 @@ takes Save and Load out of the match's menu outside network role 0, `OnMenuCombo
 network match cannot save"). The remake takes the rules of the maintainer's mpsave mod for the original (sadk-resurrected
 `docs/multiplayer-save.md`, `mods/mpsave/`), on the remake's own pieces where they are better.
 
-**Saving.** The match's menu keeps Save in a network match and drops Load (a running network match loads no save; the resync of §5
-does the mechanics when it is needed); the quick save key saves too, the quick load key is offline only. Each player's game writes
+**Saving.** The match's menu keeps Save in a network match and drops Load (the session's load into a running match, below, has no
+entry in the game yet); the quick save key saves too, the quick load key is offline only. Each player's game writes
 its own copy at a tick boundary (`CurrentMatch.SaveNow`: the simulation thread captures the world between two ticks and a worker
 writes the file, sim-boundary.md §9); nobody else stops and the world is not changed. Two players' saves of one tick hold one world and differ only in the saving player's view (its own human local, the
 others remote), as the mod found for the original.
@@ -260,16 +305,29 @@ which opens the match's load panel (`menuLoadSave.xml`) over the player's saves.
    loaded world's start setup carries those seats (`SaveGame.SeatedSetup`), so the continued match's saves hold each machine's own
    view and the names of who plays now, and the next room assigns them by name again. Nothing ran before, so no package state needs carrying,
    and the resync's resume is not needed. The mod loads into a running match instead (the original cannot start a network match
-   from a save); loading into a running remake match is not built.
+   from a save); the remake does both (below).
+
+**A save loaded into the running match** (`NetSession.LoadIntoMatch`). The host takes a save of the match's map whose humans are the
+match's humans (by player index); anything else is refused. Every player is held as for a resync (§5, one round of it that the
+resync limit does not count); at the boundary where the match holds, the host's driver loads the save with its own seats
+(`MatchLoadWanted`), drives the loaded world from the same net tick (`SimHost.Resume` with the save's tick) and gives it as a save
+to `ProvideMatchLoad`, which sends it to every player as a resync's world; each loads it with its own seats between the same two net
+ticks and the lockstep goes on from the save's tick. The packages already merged for the next net ticks run on the loaded world on
+every machine alike. Tested over the UDP link with three machines
+(`NetSaveTests.TheHostLoadsASaveIntoTheRunningMatchAndEveryMachineGoesOnFromIt`); the game's match menu does not offer it yet, and
+the host's match is not yet rebuilt from the loaded world in the game (a resynced player's is).
 
 **A network save loaded offline** (the load menu, Continue): the saving player stays the local human, every other human becomes a
 computer player (`SaveGame.TakeOffline`, activated at the first tick as above), and the world runs offline (`MatchSetup.Network`
 false, as the original's network mode is 0 then). The mod does this with `FormerHumans = ai` [live in the original 2026-10-12]; it
 tells such a save by `MapInfo +0x1ec`, the remake by the setup's network flag, so a campaign map's kind-3 party is never touched.
 
-The protocol is `0x5adc0004` (the room's save and the autosave interval in the game information's remake part).
+The game information's remake part carries the room's save and the autosave interval (protocol `0x5adc0004` on).
 
-Known limits: a save whose map needs another mod set than the host's loaded one re-enters the room screen for the map and loses the
-choice (pick it again); a player's statistics and messages are those of the machine that saved; the save a room started from is not
-offered for a match already running.
+A save whose map needs another mod set than the host's loaded one opens the room screen again in that set, and the host's choice of
+the save goes with it (`LobbySetupGameDialog.PendingSaveFor`, the overlays' `save` parameter): the save is chosen again once the
+room is open there.
+
+Known limits: a player's statistics and messages are those of the machine that saved; the save a room started from is not offered
+for a match already running.
 

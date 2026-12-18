@@ -313,17 +313,17 @@ public sealed class PlacedBuildingTests : IDisposable
 
         var b2 = Match(SlotKind.Computer);
         var (ha, hb) = (MatchKit.GameSpeedHost(a), MatchKit.GameSpeedHost(b2));
-        Assert.Equal(a.ComputeChecksum(), b2.ComputeChecksum());
+        Assert.Equal(a.ComputeStateHash(), b2.ComputeStateHash());
         for (int t = 0; t < 300; t++)
         {
             ha.Step();
             hb.Step();
         }
-        Assert.Equal(a.ComputeChecksum(), b2.ComputeChecksum());
+        Assert.Equal(a.ComputeStateHash(), b2.ComputeStateHash());
         Assert.Equal(edit.Buildings.Count, village.Buildings.Count(b => b.Owner == 0 && edit.Buildings.Any(e => e.Cell == b.Cell)));
 
         var loadedWorld = World.Load(a.Catalog, a.Registry!, SaveGame.Parse(a.Save(a.CurrentClock), a.Registry!));
-        Assert.Equal(a.ComputeChecksum(), loadedWorld.ComputeChecksum());
+        Assert.Equal(a.ComputeStateHash(), loadedWorld.ComputeStateHash());
         Assert.Equal(village.Buildings.Select(b => b.Id), loadedWorld.System<VillageSystem>().Buildings.Select(b => b.Id));
         var hl = MatchKit.GameSpeedHost(loadedWorld);
         for (int t = 0; t < 50; t++)
@@ -331,7 +331,7 @@ public sealed class PlacedBuildingTests : IDisposable
             ha.Step();
             hl.Step();
         }
-        Assert.Equal(a.ComputeChecksum(), loadedWorld.ComputeChecksum());
+        Assert.Equal(a.ComputeStateHash(), loadedWorld.ComputeStateHash());
 
         // a slot nobody plays has none
         var closed = Match(SlotKind.Closed);

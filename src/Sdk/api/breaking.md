@@ -186,3 +186,37 @@ marked function, in the match's set-up); the main thread of a match uses the for
 
 Release note: `AvatarNames.ForPlayer` over the world's views is for the thread that holds the world; the interface uses the
 form over a `PlayerRow` of the match's roster.
+
+**The lockstep checks one part of the world a net tick** (docs/remake/multiplayer.md §6; the original's checksum and its order
+go: the remake plays only with remakes).
+
+- `virtual System.Int32 Sadk.Engine.Simulation.SimSystem.ChecksumOrder { get; }`
+  Removed. A system has no place in a transmitted checksum any more: every system's state hash (`WriteState`, which writes
+  `WriteChecksum` by default, then its `[Saved]` members) goes with the net ticks in turn, the systems by their ids in ordinal
+  order (`World.CheckParts`). A mod's system that overrode it drops the override.
+- `override System.Int32 Core.Game.Military.MilitarySystem.ChecksumOrder { get; }`
+  Removed with the base member.
+- `override System.Int32 Core.Game.Navy.NavySystem.ChecksumOrder { get; }`
+  Removed with the base member.
+- `override System.Int32 Core.Game.Net.StreetNetSystem.ChecksumOrder { get; }`
+  Removed with the base member.
+- `override System.Int32 Core.Game.PlayerTable.ChecksumOrder { get; }`
+  Removed with the base member.
+- `override System.Int32 Core.Game.Settlers.SettlerSystem.ChecksumOrder { get; }`
+  Removed with the base member.
+- `override System.Int32 Core.Game.Transport.TransportSystem.ChecksumOrder { get; }`
+  Removed with the base member.
+- `override System.Int32 Core.Game.Village.VillageSystem.ChecksumOrder { get; }`
+  Removed with the base member.
+- `System.UInt32 Sadk.Engine.Simulation.World.ComputeChecksum()`
+  Removed. The net tick's check is `World.ComputeNetTickCheck(netTick)` (the random generator, the unique id counter and one
+  part's state hash, a `NetTickCheck`); the whole state in one value is `World.ComputeStateHash()`, per part
+  `World.ComputeStateHashes()`.
+
+Release note: the lockstep no longer transmits the original's checksum; each net tick carries the random generator, the id
+counter and the state hash of one system in turn. A mod's system keeps registering its state through `WriteState` (or
+`WriteChecksum`, which `WriteState` writes by default) and its `[Saved]` members; `ChecksumOrder` is gone. A system with a
+large state (a grid over the map per player) may give it in pieces the check takes in turn (`StatePieces`,
+`WriteStatePiece`, `PiecesByMapArea`, `PieceRange`). A tool that read
+`World.ComputeChecksum()` reads `ComputeStateHash()` or `ComputeNetTickCheck(n)`. Command logs and replays of 0.3 are read
+without their checksums and replay unproven.

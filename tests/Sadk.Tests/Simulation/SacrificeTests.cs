@@ -35,7 +35,7 @@ public sealed class SacrificeTests(ITestOutputHelper output)
                 World.BeginTick();
                 World.UpdateSystems();
                 Take();
-                Checksums.Add(World.ComputeChecksum());
+                Checksums.Add(World.ComputeStateHash());
                 if (until?.Invoke() == true) return;
             }
         }

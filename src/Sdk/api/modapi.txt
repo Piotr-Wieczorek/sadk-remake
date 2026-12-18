@@ -33,6 +33,7 @@ override System.Void Core.Game.AI.ComputerPlayerSystem.Build(Sadk.Engine.Simulat
 override System.Void Core.Game.AI.ComputerPlayerSystem.Start(Sadk.Engine.Simulation.MatchSetup setup)
 override System.Void Core.Game.AI.ComputerPlayerSystem.Update()
 override System.Void Core.Game.AI.ComputerPlayerSystem.WriteChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
+override System.Void Core.Game.AI.ComputerPlayerSystem.WriteStatePiece(System.Int32 piece, System.Int32 pieces, Sadk.Engine.Simulation.ChecksumWriter w)
 override System.Void Core.Game.AI.ConqueredTask.Run(in Core.Game.AI.AiTaskContext c)
 override System.Void Core.Game.AI.ConstructionTask.Run(in Core.Game.AI.AiTaskContext c)
 override System.Void Core.Game.AI.DestructionTask.Run(in Core.Game.AI.AiTaskContext c)
@@ -482,6 +483,7 @@ System.Void Core.Game.Entities.DoodadSystem.Remove(Core.Game.Entities.Doodad d, 
 override System.Void Core.Game.Entities.DoodadSystem.Build(Sadk.Engine.Simulation.WorldBuildPhase phase, Sadk.Engine.Simulation.WorldBuild build)
 override System.Void Core.Game.Entities.DoodadSystem.Update()
 override System.Void Core.Game.Entities.DoodadSystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
+override System.Void Core.Game.Entities.DoodadSystem.WriteStatePiece(System.Int32 piece, System.Int32 pieces, Sadk.Engine.Simulation.ChecksumWriter w)
 static Sadk.Engine.Simulation.MapPos Core.Game.Entities.GroundResources.FindNearestResourceCell(Core.Game.Map.MapSystem map, Sadk.Engine.Simulation.MapPos start, System.Int32 type, System.Int32 radius)
 static System.Boolean Core.Game.Entities.GroundResources.CanHoldResourceAt(Core.Game.Map.MapSystem map, Sadk.Engine.Simulation.MapPos cell, System.Int32 type)
 static System.Boolean Core.Game.Entities.GroundResources.ConsumeAnyResourceAt(Core.Game.Map.MapSystem map, Sadk.Engine.Simulation.MapPos cell)
@@ -544,6 +546,7 @@ System.Void Core.Game.Entities.ResourceSystem.Save(Sadk.Engine.Simulation.SaveWr
 override System.Void Core.Game.Entities.ResourceSystem.Build(Sadk.Engine.Simulation.WorldBuildPhase phase, Sadk.Engine.Simulation.WorldBuild build)
 override System.Void Core.Game.Entities.ResourceSystem.Update()
 override System.Void Core.Game.Entities.ResourceSystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
+override System.Void Core.Game.Entities.ResourceSystem.WriteStatePiece(System.Int32 piece, System.Int32 pieces, Sadk.Engine.Simulation.ChecksumWriter w)
 Core.Game.Entities.SpawnPoint? Core.Game.Entities.SpawnPointSystem.AddSpawn(Sadk.Engine.Registry.RegistryEntry type, Sadk.Engine.Simulation.MapPos cell)
 Core.Game.Entities.SpawnPoint? Core.Game.Entities.SpawnPointSystem.FindSpawnAt(Sadk.Engine.Simulation.MapPos cell)
 System.Int32 Core.Game.Entities.SpawnPointSystem.DetachSpawn(Core.Game.Entities.SpawnPoint s)
@@ -589,8 +592,10 @@ System.Collections.Generic.IEnumerable<Core.Game.Entities.MapEntity> Core.Game.M
 System.Void Core.Game.Map.MapDirections.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.Map.MapDirections.Save(Sadk.Engine.Simulation.SaveWriter w)
 const System.String Core.Game.Map.MapDirections.SectionId = "core.game.directions"
+override System.Int32 Core.Game.Map.MapDirections.StatePieces { get; }
 override System.Void Core.Game.Map.MapDirections.Build(Sadk.Engine.Simulation.WorldBuildPhase phase, Sadk.Engine.Simulation.WorldBuild build)
 override System.Void Core.Game.Map.MapDirections.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
+override System.Void Core.Game.Map.MapDirections.WriteStatePiece(System.Int32 piece, System.Int32 pieces, Sadk.Engine.Simulation.ChecksumWriter w)
 static Core.Game.Map.GivenDirections Core.Game.Map.MapDirections.Of(Sadk.Formats.Map.S2mMap map)
 static System.Boolean Core.Game.Map.MapDirections.Holds(Sadk.Engine.Simulation.EntityKind kind)
 static System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.EntityKind> Core.Game.Map.MapDirections.Kinds { get; }
@@ -679,8 +684,10 @@ System.Void Core.Game.Map.MapSystem.SetObject(Sadk.Engine.Simulation.MapPos c, S
 System.Void Core.Game.Map.MapSystem.SetPattern(Sadk.Engine.Simulation.MapPos c, System.Int32 pattern)
 System.Void Core.Game.Map.MapSystem.SetResource(Sadk.Engine.Simulation.MapPos c, Sadk.Engine.Simulation.CellResource r)
 System.Void Core.Game.Map.MapSystem.SetTerritory(Sadk.Engine.Simulation.MapPos c, System.Int32 owner)
+override System.Int32 Core.Game.Map.MapSystem.StatePieces { get; }
 override System.Void Core.Game.Map.MapSystem.Build(Sadk.Engine.Simulation.WorldBuildPhase phase, Sadk.Engine.Simulation.WorldBuild build)
 override System.Void Core.Game.Map.MapSystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
+override System.Void Core.Game.Map.MapSystem.WriteStatePiece(System.Int32 piece, System.Int32 pieces, Sadk.Engine.Simulation.ChecksumWriter w)
 static System.Int32 Core.Game.Map.MapSystem.ComputeCellOwner(Sadk.Engine.Simulation.MapPos cell, System.Collections.Generic.IReadOnlyList<Core.Game.Map.TerritorySource> sources)
 static System.Int32 Core.Game.Map.MapSystem.LostTerritoryMessageType { get; }
 static System.String Core.Game.Map.MapSystem.LostTerritoryMessage { get; }
@@ -1189,7 +1196,6 @@ System.Void Core.Game.Military.MilitarySystem.PostLoad(Sadk.Engine.Simulation.Sa
 System.Void Core.Game.Military.MilitarySystem.Query(Sadk.Engine.Simulation.EntityKind kind, Sadk.Engine.Simulation.GridRect cells, System.Collections.Generic.ICollection<Sadk.Engine.Simulation.EntityId> into)
 System.Void Core.Game.Military.MilitarySystem.Relink(Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.Military.MilitarySystem.Save(Sadk.Engine.Simulation.SaveWriter w)
-override System.Int32 Core.Game.Military.MilitarySystem.ChecksumOrder { get; }
 override System.Void Core.Game.Military.MilitarySystem.Start(Sadk.Engine.Simulation.MatchSetup setup)
 override System.Void Core.Game.Military.MilitarySystem.Update()
 override System.Void Core.Game.Military.MilitarySystem.WriteChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
@@ -1555,7 +1561,6 @@ System.Void Core.Game.Navy.NavySystem.TransferShipsOfPlayer(System.Int32 from, S
 System.Void Core.Game.Navy.NavySystem.UnlinkMilitarySoldier(Core.Game.Settlers.Soldier soldier)
 System.Void Core.Game.Navy.NavySystem.UpdateShipConstruction(Core.Game.Settlers.Constructor builder, Core.Game.Village.Building site, Core.Game.Settlers.GoToConstructionPlace walk)
 const System.Int32 Core.Game.Navy.NavySystem.ConnectedHarbourRange = 25
-override System.Int32 Core.Game.Navy.NavySystem.ChecksumOrder { get; }
 override System.Void Core.Game.Navy.NavySystem.Build(Sadk.Engine.Simulation.WorldBuildPhase phase, Sadk.Engine.Simulation.WorldBuild build)
 override System.Void Core.Game.Navy.NavySystem.Start(Sadk.Engine.Simulation.MatchSetup setup)
 override System.Void Core.Game.Navy.NavySystem.Update()
@@ -1911,7 +1916,6 @@ System.Void Core.Game.Net.StreetNetSystem.RemoveForeignStreetsInRadius(Sadk.Engi
 System.Void Core.Game.Net.StreetNetSystem.RemoveStreetsOutsideTerritory()
 System.Void Core.Game.Net.StreetNetSystem.Save(Sadk.Engine.Simulation.SaveWriter w)
 System.Void Core.Game.Net.StreetNetSystem.UnlinkCarrier(Core.Game.Net.Street street, System.Int32 slot, System.Boolean discardPackage)
-override System.Int32 Core.Game.Net.StreetNetSystem.ChecksumOrder { get; }
 override System.Void Core.Game.Net.StreetNetSystem.Start(Sadk.Engine.Simulation.MatchSetup setup)
 override System.Void Core.Game.Net.StreetNetSystem.Update()
 override System.Void Core.Game.Net.StreetNetSystem.WriteChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
@@ -2017,7 +2021,6 @@ System.Void Core.Game.PlayerTable.Load(Sadk.Engine.Simulation.SaveReader r, Sadk
 System.Void Core.Game.PlayerTable.PostLoad(Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.PlayerTable.Rename(System.Int32 player, System.String name, System.Boolean isKey = false)
 System.Void Core.Game.PlayerTable.Save(Sadk.Engine.Simulation.SaveWriter w)
-override System.Int32 Core.Game.PlayerTable.ChecksumOrder { get; }
 override System.Void Core.Game.PlayerTable.Build(Sadk.Engine.Simulation.WorldBuildPhase phase, Sadk.Engine.Simulation.WorldBuild build)
 override System.Void Core.Game.PlayerTable.Start(Sadk.Engine.Simulation.MatchSetup setup)
 override System.Void Core.Game.PlayerTable.Update()
@@ -4283,7 +4286,6 @@ System.Void Core.Game.Settlers.SettlerSystem.PostLoad(Sadk.Engine.Simulation.Sav
 System.Void Core.Game.Settlers.SettlerSystem.Query(Sadk.Engine.Simulation.EntityKind kind, Sadk.Engine.Simulation.GridRect cells, System.Collections.Generic.ICollection<Sadk.Engine.Simulation.EntityId> into)
 System.Void Core.Game.Settlers.SettlerSystem.Relink(Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.Settlers.SettlerSystem.Save(Sadk.Engine.Simulation.SaveWriter w)
-override System.Int32 Core.Game.Settlers.SettlerSystem.ChecksumOrder { get; }
 override System.Void Core.Game.Settlers.SettlerSystem.Start(Sadk.Engine.Simulation.MatchSetup setup)
 override System.Void Core.Game.Settlers.SettlerSystem.Update()
 override System.Void Core.Game.Settlers.SettlerSystem.WriteChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
@@ -4636,7 +4638,6 @@ System.Void Core.Game.Transport.TransportSystem.UnlinkCarried(Core.Game.Transpor
 System.Void Core.Game.Transport.TransportSystem.UnlinkReserved(Core.Game.Settlers.Carrier c)
 System.Void Core.Game.Transport.TransportSystem.UnloadPackageFromCargo(Core.Game.Navy.Ship ship, Core.Game.Transport.Package p, Core.Game.Net.Flag harbourFlag)
 const System.String Core.Game.Transport.TransportSystem.TailKind = "transport"
-override System.Int32 Core.Game.Transport.TransportSystem.ChecksumOrder { get; }
 override System.Void Core.Game.Transport.TransportSystem.Start(Sadk.Engine.Simulation.MatchSetup setup)
 override System.Void Core.Game.Transport.TransportSystem.Update()
 override System.Void Core.Game.Transport.TransportSystem.WriteChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
@@ -5201,7 +5202,6 @@ System.Void Core.Game.Village.VillageSystem.TransferAllBuildingsOfPlayer(System.
 System.Void Core.Game.Village.VillageSystem.UnlinkBuilder(Core.Game.Village.Building b, Sadk.Engine.Simulation.EntityId builder)
 System.Void Core.Game.Village.VillageSystem.UnlinkWorker(Core.Game.Village.Building b, Sadk.Engine.Simulation.EntityId settler)
 TView? Core.Game.Village.VillageSystem.StateOf<TView>(Sadk.Engine.Simulation.EntityId entity, System.String? component = null)
-override System.Int32 Core.Game.Village.VillageSystem.ChecksumOrder { get; }
 override System.Void Core.Game.Village.VillageSystem.Build(Sadk.Engine.Simulation.WorldBuildPhase phase, Sadk.Engine.Simulation.WorldBuild build)
 override System.Void Core.Game.Village.VillageSystem.Start(Sadk.Engine.Simulation.MatchSetup setup)
 override System.Void Core.Game.Village.VillageSystem.Update()
@@ -10049,6 +10049,18 @@ System.String Sadk.Engine.Simulation.NamedImplementations.Fingerprint { get; }
 System.Void Sadk.Engine.Simulation.NamedImplementations.WriteChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
 static Sadk.Engine.Simulation.NamedImplementations Sadk.Engine.Simulation.NamedImplementations.Empty { get; }
 static Sadk.Engine.Simulation.NamedImplementations Sadk.Engine.Simulation.NamedImplementations.Resolve(System.Collections.Generic.IEnumerable<System.ValueTuple<System.String, System.Collections.Generic.IReadOnlyList<System.Type>>> sources, Sadk.Engine.Diagnostics diagnostics, Sadk.Engine.Mods.ModSettings? settings = null, System.Func<System.String, System.String, System.Object?>? baseOf = null)
+type record struct Sadk.Engine.Simulation.NetTickCheck : System.IEquatable<Sadk.Engine.Simulation.NetTickCheck>
+Sadk.Engine.Simulation.NetTickCheck.ctor(System.UInt32 Random, System.UInt64 Ids, System.Int32 Part, System.UInt32 Hash)
+System.Int32 Sadk.Engine.Simulation.NetTickCheck.Part { get; init; }
+System.String? Sadk.Engine.Simulation.NetTickCheck.Difference(Sadk.Engine.Simulation.NetTickCheck other, System.Collections.Generic.IReadOnlyList<System.String>? parts = null)
+System.String? Sadk.Engine.Simulation.NetTickCheck.FirstDifference(Sadk.Engine.Simulation.NetTickCheck other, System.Collections.Generic.IReadOnlyList<System.String>? parts = null)
+System.UInt32 Sadk.Engine.Simulation.NetTickCheck.Hash { get; init; }
+System.UInt32 Sadk.Engine.Simulation.NetTickCheck.Random { get; init; }
+System.UInt64 Sadk.Engine.Simulation.NetTickCheck.Ids { get; init; }
+System.Void Sadk.Engine.Simulation.NetTickCheck.Write(Sadk.Engine.Simulation.SimBinaryWriter w)
+override System.String Sadk.Engine.Simulation.NetTickCheck.ToString()
+static Sadk.Engine.Simulation.NetTickCheck Sadk.Engine.Simulation.NetTickCheck.Read(Sadk.Engine.Simulation.SimBinaryReader r)
+static System.String Sadk.Engine.Simulation.NetTickCheck.PartName(System.Int32 part, System.Collections.Generic.IReadOnlyList<System.String>? parts)
 type sealed record Sadk.Engine.Simulation.NetTickLengthChanged : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.NetTickLengthChanged>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
 Sadk.Engine.Simulation.NetTickLengthChanged.ctor(System.Int32 Length)
 System.Int32 Sadk.Engine.Simulation.NetTickLengthChanged.Length { get; init; }
@@ -10596,13 +10608,16 @@ type abstract class Sadk.Engine.Simulation.SimSystem
 Sadk.Engine.Simulation.World Sadk.Engine.Simulation.SimSystem.World { get; }
 System.String Sadk.Engine.Simulation.SimSystem.Id { get; }
 protected Sadk.Engine.Simulation.SimSystem.ctor()
+protected System.Int32 Sadk.Engine.Simulation.SimSystem.PiecesByMapArea(System.Int32 cellsPerPiece)
 protected System.Void Sadk.Engine.Simulation.SimSystem.On<T>(System.Action<T> handler)
-virtual System.Int32 Sadk.Engine.Simulation.SimSystem.ChecksumOrder { get; }
+static System.Range Sadk.Engine.Simulation.SimSystem.PieceRange(System.Int32 count, System.Int32 piece, System.Int32 pieces)
+virtual System.Int32 Sadk.Engine.Simulation.SimSystem.StatePieces { get; }
 virtual System.Void Sadk.Engine.Simulation.SimSystem.Build(Sadk.Engine.Simulation.WorldBuildPhase phase, Sadk.Engine.Simulation.WorldBuild build)
 virtual System.Void Sadk.Engine.Simulation.SimSystem.Start(Sadk.Engine.Simulation.MatchSetup setup)
 virtual System.Void Sadk.Engine.Simulation.SimSystem.Update()
 virtual System.Void Sadk.Engine.Simulation.SimSystem.WriteChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
 virtual System.Void Sadk.Engine.Simulation.SimSystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
+virtual System.Void Sadk.Engine.Simulation.SimSystem.WriteStatePiece(System.Int32 piece, System.Int32 pieces, Sadk.Engine.Simulation.ChecksumWriter w)
 type sealed class Sadk.Engine.Simulation.SimSystemAttribute : System.Attribute
 Sadk.Engine.Simulation.SimSystemAttribute.ctor(System.String id)
 System.Int32 Sadk.Engine.Simulation.SimSystemAttribute.Every { get; set; }
@@ -10769,6 +10784,7 @@ Sadk.Engine.Simulation.MatchSettings Sadk.Engine.Simulation.World.MatchSettings 
 Sadk.Engine.Simulation.MatchSetup Sadk.Engine.Simulation.World.Setup { get; }
 Sadk.Engine.Simulation.MatchSetup Sadk.Engine.Simulation.World.StartSetup { get; }
 Sadk.Engine.Simulation.NamedImplementations Sadk.Engine.Simulation.World.Named { get; }
+Sadk.Engine.Simulation.NetTickCheck Sadk.Engine.Simulation.World.ComputeNetTickCheck(System.Int32 netTick)
 Sadk.Engine.Simulation.RuleSet Sadk.Engine.Simulation.World.Rules { get; }
 Sadk.Engine.Simulation.SessionState Sadk.Engine.Simulation.World.Session { get; }
 Sadk.Engine.Simulation.SimEvent[] Sadk.Engine.Simulation.World.TakeEvents()
@@ -10793,6 +10809,7 @@ System.Collections.Generic.IReadOnlyList<Sadk.Formats.Map.MapSection> Sadk.Engin
 System.Collections.Generic.IReadOnlyList<Sadk.Formats.Map.MapSection> Sadk.Engine.Simulation.World.MoveSections(System.Collections.Generic.IEnumerable<Sadk.Formats.Map.MapSection> sections, Sadk.Engine.Simulation.IMapMove move)
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.BuildWarnings { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.ChangedMods { get; }
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.CheckParts { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.MissingMods { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.RunWarnings { get; }
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<Sadk.Engine.Simulation.SimSystem, Sadk.Engine.Simulation.SaveSectionAttribute>> Sadk.Engine.Simulation.World.SaveOrder { get; }
@@ -10802,7 +10819,7 @@ System.Int32 Sadk.Engine.Simulation.World.BuiltTick { get; }
 System.Int32 Sadk.Engine.Simulation.World.GuardedThread { get; }
 System.Int32 Sadk.Engine.Simulation.World.Tick { get; }
 System.String? Sadk.Engine.Simulation.World.SectionOwner(System.String id)
-System.UInt32 Sadk.Engine.Simulation.World.ComputeChecksum()
+System.UInt32 Sadk.Engine.Simulation.World.ComputePartHash(System.Int32 part)
 System.UInt32 Sadk.Engine.Simulation.World.ComputeStateHash()
 System.Void Sadk.Engine.Simulation.World.AnnounceRenderInputs()
 System.Void Sadk.Engine.Simulation.World.BeginTick()
@@ -10817,6 +10834,7 @@ System.Void Sadk.Engine.Simulation.World.UpdateSystems()
 T Sadk.Engine.Simulation.World.System<T>()
 T? Sadk.Engine.Simulation.World.Config<T>(System.String key)
 TView? Sadk.Engine.Simulation.World.View<TView>()
+const System.String Sadk.Engine.Simulation.World.HeadPart = "world"
 static Sadk.Engine.Simulation.World Sadk.Engine.Simulation.World.Load(Sadk.Engine.Simulation.SimulationCatalog catalog, Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.SaveGame save)
 static Sadk.Engine.Simulation.World Sadk.Engine.Simulation.World.Load(Sadk.Engine.Simulation.SimulationCatalog catalog, Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.SaveGame save, Sadk.Engine.Simulation.MapScriptSource? script)
 type sealed class Sadk.Engine.Simulation.WorldBuild

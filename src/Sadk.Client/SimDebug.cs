@@ -92,7 +92,7 @@ public sealed partial class SimDebugView : PanelContainer
     readonly Label hang = new() { ThemeTypeVariation = ThemeVariations.Note, Visible = false };
     readonly Label saved = new() { ThemeTypeVariation = ThemeVariations.Note, Visible = false };
     bool done, pausedOnce;
-    uint? lastChecksum;
+    NetTickCheck? lastChecksum;
 
     public SimDebugView() { }
 
@@ -166,7 +166,7 @@ public sealed partial class SimDebugView : PanelContainer
             if (e is CommandResolved r) last.Text = Locale.Format("!core.game.simdebug.last", $"{r.Command} ({r.Result})");
         var clock = Host.Clock;
         status.Text = Locale.Format("!core.game.simdebug.status", clock.Tick, Host.Net.NetTick, clock.TimeScale,
-                                    lastChecksum is { } sum ? sum.ToString("x8") : "–");
+                                    lastChecksum is { } sum ? $"{sum.Random:x8} {sum.Hash:x8}" : "–");
     }
 
     public override void _Process(double delta)

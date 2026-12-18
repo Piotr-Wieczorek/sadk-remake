@@ -81,7 +81,7 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
                 s.Events.Add(e);
                 s.EventTicks.Add(s.World.Tick);
             }
-            s.Checksums.Add(s.World.ComputeChecksum());
+            s.Checksums.Add(s.World.ComputeStateHash());
             if (done is not null ? done(s) : !s.Site.UnderConstruction && s.Site.Builder == EntityId.None && s.Events.OfType<MessagePosted>().Any())
                 break;
         }

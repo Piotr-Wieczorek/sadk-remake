@@ -90,7 +90,7 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
             s.World.BeginTick();
             s.World.UpdateSystems();
             Take(s);
-            s.Checksums.Add(s.World.ComputeChecksum());
+            s.Checksums.Add(s.World.ComputeStateHash());
             if (done(s)) break;
         }
     }

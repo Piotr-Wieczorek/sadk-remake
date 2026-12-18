@@ -119,6 +119,6 @@ public sealed class PauseTests
         var catalog = SimKit.Catalog(SimKit.CoreGame, SimKit.Test);
         var result = Replay.Run(catalog, CommandLog.Read(stream.ToArray(), catalog.Commands), SimKit.Options());
         Assert.True(result.Matches, string.Join("; ", result.Mismatches));
-        Assert.Equal(log.EndChecksum, result.EndChecksum);
+        Assert.Equal(log.EndStateHash, result.EndStateHash);
     }
 }

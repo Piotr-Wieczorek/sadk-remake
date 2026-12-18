@@ -354,7 +354,7 @@ public sealed class TransportTests(ITestOutputHelper output)
             {
                 s.Tick();
                 s.World.TakeEvents();
-                sums.Add(s.World.ComputeChecksum());
+                sums.Add(s.World.ComputeStateHash());
             }
             return sums;
         }

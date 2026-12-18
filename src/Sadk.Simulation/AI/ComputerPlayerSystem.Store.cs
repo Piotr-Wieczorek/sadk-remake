@@ -56,14 +56,40 @@ public sealed partial class ComputerPlayerSystem : ISaveSection
         w.Bool(Enabled);
     }
 
-    /// <inheritdoc/>
-    public override int ChecksumOrder => 9;
-
     /// <summary>
     /// Item 9 of <c>nGame::System::ComputeChecksum</c> S 00784080: <c>NAI::System::StoreBody</c> S 00581b90 on the checksum
     /// stream, so the record of <see cref="WriteBody"/> hashed in the untagged form (<see cref="ChecksumWriter.Record{T}"/>).
     /// </summary>
     public override void WriteChecksum(ChecksumWriter w) => w.Record(this, static (s, ai) => ai.WriteBody(s));
+
+    /// <summary>
+    /// The lockstep checks the computer players in a piece per slot and one for the shared state (docs/remake/multiplayer.md §6): a
+    /// computer player's maps cover the whole map (six on a 1024 x 1024 map: 17 ms to hash whole on a capped processor).
+    /// </summary>
+    public override int StatePieces => PlayerTable.SlotCount + 1;
+
+    /// <summary>
+    /// Piece <c>i</c> below <see cref="PlayerTable.SlotCount"/>: slot <c>i</c>'s computer player and, when the slot's player is
+    /// active, its military map; the last piece: <c>initialized</c>, the AI tick, the two resource maps and <c>enabled</c>. Together
+    /// the record of <see cref="WriteBody"/> in the same form.
+    /// </summary>
+    public override void WriteStatePiece(int piece, int pieces, ChecksumWriter w) =>
+        w.Record((System: this, Piece: piece), static (s, p) => p.System.WritePiece(s, p.Piece));
+
+    void WritePiece(SaveWriter w, int piece)
+    {
+        if (piece < PlayerTable.SlotCount)
+        {
+            players[piece].Save(w);
+            if (World.TryGetSystem<PlayerTable>(out var table) && table.IsActive(piece)) militaryMaps[piece].Save(w);
+            return;
+        }
+        w.Bool(Initialized);
+        w.UInt32(AiTick);
+        ResourceMap.Save(w);
+        LowResResourceMap.Save(w);
+        w.Bool(Enabled);
+    }
 
     /// <summary>
     /// <c>NAI::System::Load</c> S 005821f0: the players (made anew by <see cref="SimSystem.Start"/>) loaded; the military maps by

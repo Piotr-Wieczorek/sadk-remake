@@ -365,6 +365,7 @@ public sealed partial class MatchView : Node3D
         {
             netSession = activeNet.Session;
             activeNet.Session.StateHashes = world.ComputeStateHashes;
+            activeNet.Session.CheckParts = world.CheckParts;
             transport = activeNet.Session;
             var chat = new NetChat(activeNet.Session);
             installs.Add(chat);
@@ -1010,7 +1011,7 @@ public sealed partial class MatchView : Node3D
     void Summarise(LoadedMap loaded, World world)
     {
         summary.Add($"match on {loaded.Ref.Path} ({loaded.Map.Width} × {loaded.Map.Height}), unique id counter {world.Ids.Next}, " +
-                    $"checksum {world.ComputeChecksum():x8}, local player {seat.Slot}{(seat.Plays ? "" : " (watched: no local human)")}");
+                    $"check {world.ComputeNetTickCheck(0)}, local player {seat.Slot}{(seat.Plays ? "" : " (watched: no local human)")}");
         // the game rules a mod changed (docs/remake/mods.md §14): the base game's alone are not listed
         if (world.Rules.Layered) summary.Add($"rules {world.Rules.Fingerprint}");
         if (world.View<IMapScriptView>() is { HasScript: true } script)

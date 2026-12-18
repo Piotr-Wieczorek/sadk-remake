@@ -57,7 +57,7 @@ public sealed class CommandTicket : HostRequest
 
 /// <summary>
 /// The log's end asked of the thread that holds the world (<see cref="SimHost.RequestLog"/>): a copy of the command log as it
-/// stood between two ticks, with its end (the last tick and the world's checksum then).
+/// stood between two ticks, with its end (the last tick and the world's state hash then).
 /// </summary>
 public sealed class LogTicket : HostRequest
 {
@@ -219,7 +219,7 @@ public sealed partial class SimHost
     {
         var end = EndLog();
         if (!threaded) return end;
-        var copy = new CommandLog(end.Setup) { Identity = end.Identity, EndTick = end.EndTick, EndChecksum = end.EndChecksum };
+        var copy = new CommandLog(end.Setup) { Identity = end.Identity, StartTick = end.StartTick, EndTick = end.EndTick, EndStateHash = end.EndStateHash };
         copy.Commands.AddRange(end.Commands);
         copy.Checksums.AddRange(end.Checksums);
         return copy;

@@ -532,11 +532,14 @@ load on and never change in a match, so a mod made for a map names its places in
 
 **Turning an object.** A tree, stone, doodad, animal or cave is turned by chance, as in the original. `World.System<MapDirections>().Turn(entity, 180)`
 gives it a direction of its own (degrees, clockwise seen from above, 0 towards the map's far side) and null takes it away; the
-renderer shows it, no rule reads it and no checksum holds it. A map's author gives directions in the map editor.
+renderer shows it and no rule reads it; the state hash holds it (the part `core.game.directions`). A map's author gives
+directions in the map editor.
 
-**Only simulation state in the checksum.** The lockstep checksum every machine sends is pluggable: the base game's part
-is the original's checksum (its order and field rules), and each simulation mod adds its own after it, through its
-systems' `WriteChecksum` and their `[Saved]` members. So put only what the simulation reads and changes there. A mod
+**Only simulation state in the state hash.** Every machine sends a check of each net tick: the random generator's state,
+the unique id counter and the state hash of one part of the world, the parts in turn (`World.CheckParts`: the world's own
+values, then every system by its id, a mod's as any other; `World.ComputeNetTickCheck`). A system's part is what its
+`WriteState` writes (by default its `WriteChecksum`) and its `[Saved]` members. So put only what the simulation reads and
+changes there. A mod
 with a client side keeps that side's state in its client code: nodes, its HUD, `User` settings, presentation documents.
 Never keep it in a simulation system or a `[Saved]` member: a camera position, a UI choice or anything a player sets for
 themselves differs between machines and would make every match with your mod look desynchronised. The client changes the
@@ -2827,23 +2830,24 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `MapContentRow` (since 0.3), `MapLayer`, `MapPos`, `MapRef` (since 0.3), `MapSectionType` (since 0.3), `MatchDecided`,
   `MatchSettingAttribute`, `MatchSettings`, `MatchSetup` (since 0.3), `MatchSlot` (since 0.3), `MessagePosted`,
   `MissingTribeException` (since 0.3), `MotionSample.PathCount`, `MotionSample.PathIndex`, `MotionSample.PathStart`,
-  `MotionSample.PathTarget`, `NamedAttribute`, `NamedContractAttribute`, `NamedImplementations`, `NetTickLengthChanged`,
-  `PackageHolderChanged` (since 0.3), `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`,
-  `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `ProductAmountLayer`, `ProductAmountQuery`,
-  `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`,
-  `RuleAttribute`, `RuleSet`, `RuleSlot<T>` (since 0.3), `RunningSacrificeInfo`, `SacrificeEffectApplied`,
-  `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SavePart` (since 0.3), `SaveReader`,
-  `SaveSectionAttribute` (since 0.3), `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`,
-  `ScriptReport`, `ScriptUi`, `SettlerLookChanged`, `SettlerPathChanged`, `SettlerProfessionChanged`,
-  `SettlerRenderInputs`, `SettlerRenderInputsChanged`, `SettlerRoute`, `ShipRenderInputs` (since 0.3),
-  `ShipRenderInputsChanged` (since 0.3), `ShipRouteServedChanged` (since 0.3), `SimBinaryReader` (since 0.3),
-  `SimBinaryWriter` (since 0.3), `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`,
-  `SiteStockChanged` (since 0.3), `SlotKind` (since 0.3), `SlotKinds` (since 0.3), `SoldierFightLinkChanged`,
-  `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`, `SpawnTriggered`, `SpeedChanged`,
-  `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`, `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`,
-  `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`, `TrainingChanged`, `UniqueIds`,
-  `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`,
-  `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`, `WorldBuildPhase`
+  `MotionSample.PathTarget`, `NamedAttribute`, `NamedContractAttribute`, `NamedImplementations`,
+  `NetTickCheck` (since 0.3), `NetTickLengthChanged`, `PackageHolderChanged` (since 0.3), `PackagePile`,
+  `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`,
+  `PlayerRenamed`, `ProductAmountLayer`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`,
+  `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`,
+  `RuleSlot<T>` (since 0.3), `RunningSacrificeInfo`, `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`,
+  `SacrificeStateKind`, `SaveLoad`, `SavePart` (since 0.3), `SaveReader`, `SaveSectionAttribute` (since 0.3),
+  `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`,
+  `SettlerLookChanged`, `SettlerPathChanged`, `SettlerProfessionChanged`, `SettlerRenderInputs`,
+  `SettlerRenderInputsChanged`, `SettlerRoute`, `ShipRenderInputs` (since 0.3), `ShipRenderInputsChanged` (since 0.3),
+  `ShipRouteServedChanged` (since 0.3), `SimBinaryReader` (since 0.3), `SimBinaryWriter` (since 0.3), `SimEvent`,
+  `SimRandom`, `SimSystem`, `SimSystemAttribute`, `SiteStockChanged` (since 0.3), `SlotKind` (since 0.3),
+  `SlotKinds` (since 0.3), `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`,
+  `SpawnTriggered`, `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`, `StartupSettingAttribute`,
+  `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`,
+  `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`,
+  `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`,
+  `WorldBuildPhase`
 - `Sadk.Engine.Simulation.ReadModel`: `FramePublication`, `FrameSnapshot`, `GridChange`, `GridMirror`, `GridPatch`,
   `GridPatcher`, `IWorldFrame`, `IWorldQuery<TResult>`, `IWorldRefill` (since 0.3), `IWorldRefill<TResult>` (since 0.3),
   `MapSpanGrid<T>`, `PublishedAttribute`, `PublishedGrid`, `PublishedGridAttribute`, `PublishedOverAttribute`,

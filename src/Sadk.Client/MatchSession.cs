@@ -103,7 +103,7 @@ public sealed partial class MatchSession : Node
         if (Done || ticks <= 0 || Host.Clock.Tick < ticks - 1) return;
         driver.Host = null;
         var finished = Host.FinishLog();
-        GD.Print($"core.game.simdebug: {finished.EndTick + 1} ticks, net tick {Host.Net.NetTick}, {finished.Commands.Count} commands, checksum {finished.EndChecksum:x8}");
+        GD.Print($"core.game.simdebug: {finished.EndTick + 1} ticks, net tick {Host.Net.NetTick}, {finished.Commands.Count} commands, state hash {finished.EndStateHash:x8}");
         Finish(log is null || WriteLog(log));
     }
 

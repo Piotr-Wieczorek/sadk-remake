@@ -35,6 +35,38 @@ public sealed class ReplayTests
         return (host, stream.ToArray());
     }
 
+    /// <summary>
+    /// A session on a world loaded from a save (a continued match, a resynced player) logs from the save's tick and says so
+    /// (<see cref="CommandLog.StartTick"/>): its replay runs from that save and reaches the live end; without the save it is refused
+    /// with a clear message rather than run from the map.
+    /// </summary>
+    [Fact]
+    public void ALogFromALoadedWorldSaysWhereItBeginsAndReplaysFromItsSave()
+    {
+        if (!MatchKit.Available) return;
+        var map = MatchKit.Map("MP_2P_steinfjord");
+        var first = MatchKit.Build(map);
+        var firstHost = MatchKit.Host(first);
+        firstHost.Step(60);
+        var bytes = firstHost.Save();
+        var loaded = World.Load(first.Catalog, MatchKit.Registry, SaveGame.Parse(bytes, MatchKit.Registry));
+        var host = MatchKit.Host(loaded);
+        host.Step(50);
+        host.FinishLog();
+        Assert.Equal(loaded.BuiltTick, host.Log.StartTick);
+        Assert.True(host.Log.StartTick > 0);
+        var stream = new MemoryStream();
+        host.Log.Write(stream, loaded.Catalog.Commands);
+        var log = CommandLog.Read(stream.ToArray(), loaded.Catalog.Commands);
+        Assert.Equal(host.Log.StartTick, log.StartTick);
+        var refused = Assert.Throws<InvalidOperationException>(() => Replay.Run(loaded.Catalog, log, SimKit.Options()));
+        Assert.Contains($"tick {log.StartTick}", refused.Message);
+        var result = Replay.Run(loaded.Catalog, log, SimKit.Options(),
+            inputs: new WorldInputs(MatchKit.Registry) { Save = SaveGame.Parse(bytes, MatchKit.Registry) });
+        Assert.True(result.Matches && result.Proven, string.Join("; ", result.Mismatches));
+        Assert.Equal(host.Log.EndStateHash, result.EndStateHash);
+    }
+
     [Fact]
     public void AReplayReachesTheLiveRunsChecksumsAndEnd()
     {
@@ -47,7 +79,7 @@ public sealed class ReplayTests
         var result = Replay.Run(catalog, log, SimKit.Options());
         Assert.True(result.Matches, string.Join("; ", result.Mismatches));
         Assert.Equal(live.World.Tick, result.EndTick);
-        Assert.Equal(live.Log.EndChecksum, result.EndChecksum);
+        Assert.Equal(live.Log.EndStateHash, result.EndStateHash);
         Assert.Equal(log.Checksums.Count, result.Compared);
         Assert.True(log.Commands.Count >= 7);
         Assert.Contains(log.Commands, c => c.Command is Note { Value: -4 });
@@ -64,7 +96,7 @@ public sealed class ReplayTests
         var host = new SimHost(world, new ReplayTransport(log), SimKit.Options(0.1f));
         for (int t = 0; t <= log.EndTick; t++) host.Step();
         host.Flush();
-        Assert.Equal(live.Log.EndChecksum, world.ComputeChecksum());
+        Assert.Equal(live.Log.EndStateHash, world.ComputeStateHash());
         Assert.Equal(live.World.System<Recorder>().Journal, world.System<Recorder>().Journal);
     }
 
@@ -79,9 +111,15 @@ public sealed class ReplayTests
         log.Commands[i] = original with { Command = new SetDefenseFactor(0.31f) };
         var result = Replay.Run(catalog, log, SimKit.Options());
         Assert.False(result.Matches);
-        // offline the command ran between ticks: the first net tick boundary after it is the first to differ
-        Assert.Equal(log.Checksums.First(c => c.Tick > original.Tick).Tick, result.Mismatches[0].Tick);
-        Assert.NotEqual(live.Log.EndChecksum, result.EndChecksum);
+        // offline the command ran between ticks: from the first net tick boundary after it the state differs, and the first check to
+        // show it is that of the part holding the defence factor, at its next turn: at most a round of the parts later
+        var first = log.Checksums.First(c => c.Tick > original.Tick);
+        var mismatch = result.Mismatches[0];
+        var parts = new World(catalog, log.Setup).CheckParts;
+        Assert.InRange(mismatch.NetTick - first.NetTick, 0, parts.Count - 1);
+        Assert.Equal("core.game.players", NetTickCheck.PartName(mismatch.Logged.Part, parts));
+        Assert.Contains("core.game.players", mismatch.Difference);
+        Assert.NotEqual(live.Log.EndStateHash, result.EndStateHash);
     }
 
     [Fact]
@@ -92,7 +130,7 @@ public sealed class ReplayTests
         var log = CommandLog.Read(bytes, catalog.Commands);
         var result = Replay.Run(catalog, log, SimKit.Options(), ticks: 50);
         Assert.Equal(49, result.EndTick);
-        Assert.Null(result.LoggedEndChecksum);
+        Assert.Null(result.LoggedEndStateHash);
         Assert.Empty(result.Mismatches);
         Assert.True(result.Matches);
     }

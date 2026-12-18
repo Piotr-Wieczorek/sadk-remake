@@ -464,7 +464,7 @@ public sealed class SalzfeldTests
         var bytes = c.Host.Save();
         var loaded = World.Load(set.Simulation!, set.Registry, SaveGame.Parse(bytes, set.Registry));
         Assert.DoesNotContain(loaded.BuildWarnings, w => w.Contains("work job"));
-        Assert.Equal(c.World.ComputeChecksum(), loaded.ComputeChecksum());
+        Assert.Equal(c.World.ComputeStateHash(), loaded.ComputeStateHash());
         Assert.Equal(c.World.ComputeStateHash(), loaded.ComputeStateHash());
         var lw = (Worker)loaded.System<SettlerSystem>().ById(c.Worker.Id)!;
         var lj = lw.StepJob!;
@@ -482,7 +482,7 @@ public sealed class SalzfeldTests
         {
             c.Step();
             var events = Tick(loadedHost);
-            Assert.Equal(c.World.ComputeChecksum(), loaded.ComputeChecksum());
+            Assert.Equal(c.World.ComputeStateHash(), loaded.ComputeStateHash());
             if (events.OfType<BuildingStockChanged>().Any(e => e.Id == lb.Id)) produced = (int)loaded.Tick;
         }
         Assert.Equal(c.Produced, produced);
@@ -554,7 +554,7 @@ public sealed class SalzfeldTests
             remake.Save(save);
             Assert.DoesNotContain("Remake Work Jobs", System.Text.Encoding.ASCII.GetString(save.ToArray()));
             var loaded = World.Load(MatchKit.Catalog(), MatchKit.Registry, SaveGame.Parse(host.Save(), MatchKit.Registry));
-            Assert.Equal(world.ComputeChecksum(), loaded.ComputeChecksum());
+            Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
         }
         finally { set.Unload(); }
     }

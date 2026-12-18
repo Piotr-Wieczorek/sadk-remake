@@ -34,7 +34,7 @@ public sealed class SimThreadTests
     /// </summary>
     sealed class SlowTransport(ICommandTransport inner, int milliseconds) : ICommandTransport
     {
-        public void Start(NetTickState state, uint checksum) => inner.Start(state, checksum);
+        public void Start(NetTickState state, NetTickCheck checksum) => inner.Start(state, checksum);
         public void Pump(NetTickState state) => inner.Pump(state);
         public SubmitResult Submit(int sender, IGameCommand command) => inner.Submit(sender, command);
         public void TakeGapCommands(NetTickState state, ICollection<ScheduledCommand> into) => inner.TakeGapCommands(state, into);
@@ -44,7 +44,7 @@ public sealed class SimThreadTests
             return inner.CanAdvance(state);
         }
         public void TakeBoundaryCommands(NetTickState state, ICollection<ScheduledCommand> into) => inner.TakeBoundaryCommands(state, into);
-        public void EndNetTick(NetTickState state, uint checksum) => inner.EndNetTick(state, checksum);
+        public void EndNetTick(NetTickState state, NetTickCheck checksum) => inner.EndNetTick(state, checksum);
         public bool Local => inner.Local;
         public string? Waiting => inner.Waiting;
         public string? Hang => inner.Hang;
@@ -204,7 +204,7 @@ public sealed class SimThreadTests
         var result = Replay.Run(world.Catalog, log, SimKit.Options());
         Assert.Equal(log.EndTick, result.EndTick);
         Assert.Empty(result.Mismatches);
-        Assert.Equal(log.EndChecksum, result.EndChecksum);
+        Assert.Equal(log.EndStateHash, result.EndStateHash);
     }
 
     /// <summary>
@@ -498,13 +498,15 @@ public sealed class SimThreadTests
             Timestamp = () => Stopwatch.GetTimestamp() * 400, RecordQueueLimit = queue, LongestSleepMilliseconds = 1,
         });
 
-    // the synchronous driver fed a session's log: its checksums at every net tick, its world at the log's end
+    // the synchronous driver fed a session's log: its checks at every net tick, its world at the log's end (with the commands that
+    // ran between ticks after the last one, as Replay.Run: the log's end state hash was taken after them)
     static (World World, SimHost Host) Replayed(string map, bool scripted, CommandLog log, int? until = null)
     {
         var world = Build(map, scripted);
         var host = new SimHost(world, new ReplayTransport(log), SimKit.Options(world.System<VillageSystem>().GameConfig.GameSpeed));
         int end = until ?? log.EndTick;
         while (world.Tick < end) Assert.Equal(1, host.Step().Ticks);
+        if (until is null) host.Flush();
         return (world, host);
     }
 
@@ -549,7 +551,7 @@ public sealed class SimThreadTests
         Assert.True(log.EndTick >= ticks);
         var (again, sync) = Replayed(map, scripted, log);
         Assert.Equal(log.Checksums, sync.Log.Checksums);
-        Assert.Equal(log.EndChecksum, again.ComputeChecksum());
+        Assert.Equal(log.EndStateHash, again.ComputeStateHash());
         // the world the thread left, a few ticks on, is the replay's at that tick
         while (again.Tick < world.Tick) sync.Step();
         Assert.Equal(world.ComputeStateHash(), again.ComputeStateHash());
@@ -570,7 +572,7 @@ public sealed class SimThreadTests
         var host = Fast(world, queue: 32);
         var mirror = host.MirrorGrids();
         host.StartThread();
-        var taken = new List<(int Tick, bool Between, int Events, uint? Checksum)>();
+        var taken = new List<(int Tick, bool Between, int Events, NetTickCheck? Checksum)>();
         var last = new Dictionary<long, MotionSample>();
         void Take()
         {
@@ -602,7 +604,7 @@ public sealed class SimThreadTests
         // the synchronous driver over the same session: the same records, and each entity's newest sample
         var again = Build(map, false);
         var sync = new SimHost(again, new ReplayTransport(log), SimKit.Options(again.System<VillageSystem>().GameConfig.GameSpeed));
-        var expected = new List<(int Tick, bool Between, int Events, uint? Checksum)>();
+        var expected = new List<(int Tick, bool Between, int Events, NetTickCheck? Checksum)>();
         var expectedLast = new Dictionary<long, MotionSample>();
         int end = taken[^1].Tick;
         while (again.Tick < end)
@@ -664,6 +666,6 @@ public sealed class SimThreadTests
         var theirs = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(sync.Save(), MatchKit.Registry));
         Assert.Equal(ticket.Tick, mine.Tick);
         Assert.Equal(theirs.ComputeStateHash(), mine.ComputeStateHash());
-        Assert.Equal(theirs.ComputeChecksum(), mine.ComputeChecksum());
+        Assert.Equal(theirs.ComputeStateHash(), mine.ComputeStateHash());
     }
 }

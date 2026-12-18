@@ -453,16 +453,18 @@ public sealed class UpgradeTests
         for (int unit = 0; unit < 8; unit++) BuildOneUnit(run, b);
         run.Tick(2);
         Assert.Equal(("towerBav", "guardHouseBav"), (b.Type!.Key, b.BulldozingType!.Key));
-        var checksum = run.World.ComputeChecksum();
+        // the records the original's checksum takes (the whole state hash differs after the load: the input stock's running total,
+        // docs/known-bugs.md "A load does not keep two values the state hash holds")
+        var checksum = SimKit.Records(run.World);
         var registry = run.World.Registry!;
         var save = SaveGame.Parse(run.World.Save(run.World.CurrentClock), registry);
         var loaded = World.Load(run.World.Catalog, registry, save);
         var again = loaded.System<VillageSystem>().ById(b.Id)!;
         Assert.Equal(("towerBav", "guardHouseBav"), (again.Type!.Key, again.BulldozingType!.Key));
-        Assert.Equal(checksum, loaded.ComputeChecksum());
+        Assert.Equal(checksum, SimKit.Records(loaded));
         // the checksum takes the bulldozing type (Building::StoreForChecksum S 0055c690)
         Set(again, nameof(Building.BulldozingType), again.Type!);
-        Assert.NotEqual(checksum, loaded.ComputeChecksum());
+        Assert.NotEqual(checksum, SimKit.Records(loaded));
     }
 
     [Fact]
@@ -479,7 +481,7 @@ public sealed class UpgradeTests
                 if (t == 2) run.DeliverTowerCost(b);
                 if (t is >= 3 and < 11) BuildOneUnit(run, b);
                 run.Tick();
-                sums.Add(run.World.ComputeChecksum());
+                sums.Add(run.World.ComputeStateHash());
             }
             Assert.Equal("towerBav", b.Type!.Key);
             return sums.ToArray();

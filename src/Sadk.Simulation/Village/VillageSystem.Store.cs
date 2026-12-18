@@ -251,9 +251,6 @@ public sealed partial class VillageSystem : ISaveSection
 
     // ── checksum and state ──────────────────────────────────────────────────────────────────────────────────────────
 
-    /// <inheritdoc/>
-    public override int ChecksumOrder => 3;
-
     /// <summary>
     /// <c>NVillage::System::StoreChecksum</c> S 00557d10, item 3 of <c>nGame::System::ComputeChecksum</c> S 00784080, as a
     /// record hashed untagged (<see cref="ChecksumWriter.Record{T}"/>, <see cref="WriteChecksumRecord"/>).

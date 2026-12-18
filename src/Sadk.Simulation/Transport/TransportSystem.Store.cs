@@ -276,9 +276,6 @@ public sealed partial class TransportSystem : ISaveSection
 
     // ── checksum and state ──────────────────────────────────────────────────────────────────────────────────────────
 
-    /// <inheritdoc/>
-    public override int ChecksumOrder => 5;
-
     /// <summary>
     /// The checksum as the original's: <c>nGame::System::ComputeChecksum</c> S 00784080 calls the transport's own
     /// <c>NTransport::System::Store</c> S 0064cdd0 on the checksum stream, so the record (<see cref="WriteRecord"/>) is hashed in

@@ -46,7 +46,7 @@ public sealed class SaveChainTests
 
             for (int t = world.Tick; t <= endTick; t++)
             {
-                reference[t] = (world.ComputeChecksum(), world.ComputeStateHash(), world.ComputeStateHashes());
+                reference[t] = (world.ComputeStateHash(), world.ComputeStateHash(), world.ComputeStateHashes());
                 if (Array.IndexOf(saveTicks, t) >= 0) saves.Add((t, host.Save()));
                 if (t < endTick) host.Step(1);
             }
@@ -63,7 +63,7 @@ public sealed class SaveChainTests
                 for (int t = tick; t <= endTick; t++)
                 {
                     var r = reference[t];
-                    Assert.Equal(r.Checksum, loaded.ComputeChecksum());
+                    Assert.Equal(r.Checksum, loaded.ComputeStateHash());
                     Assert.Equal(r.State, loaded.ComputeStateHash());
                     if (t < endTick) loadedHost.Step(1);
                 }
@@ -132,25 +132,25 @@ public sealed class SaveChainTests
         var h1 = MatchKit.GameSpeedHost(w1);
         h1.Flush();
         h1.Step(300);
-        uint ck1 = w1.ComputeChecksum();
+        uint ck1 = w1.ComputeStateHash();
         var bytes1 = h1.Save();
 
         var w2 = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(bytes1, MatchKit.Registry));
         Assert.Empty(w2.BuildWarnings);
         var h2 = MatchKit.GameSpeedHost(w2);
         h2.Flush();
-        Assert.Equal(ck1, w2.ComputeChecksum());
+        Assert.Equal(ck1, w2.ComputeStateHash());
         Assert.Equal(bytes1, h2.Save());
 
         h2.Step(300);
-        uint ck2 = w2.ComputeChecksum();
+        uint ck2 = w2.ComputeStateHash();
         var bytes2 = h2.Save();
 
         var w3 = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(bytes2, MatchKit.Registry));
         Assert.Empty(w3.BuildWarnings);
         var h3 = MatchKit.GameSpeedHost(w3);
         h3.Flush();
-        Assert.Equal(ck2, w3.ComputeChecksum());
+        Assert.Equal(ck2, w3.ComputeStateHash());
         Assert.Equal(bytes2, h3.Save());
         h3.Step(100);
         Assert.Equal(w2.Tick + 100, w3.Tick);

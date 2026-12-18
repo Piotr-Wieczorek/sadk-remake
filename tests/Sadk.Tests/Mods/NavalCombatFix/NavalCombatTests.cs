@@ -372,7 +372,7 @@ public sealed class NavalCombatTests(ITestOutputHelper output)
         {
             Step(d.World);
             Step(loaded);
-            Assert.True(d.World.ComputeChecksum() == loaded.ComputeChecksum(), $"tick {d.World.Tick}: the checksums differ");
+            Assert.True(d.World.ComputeStateHash() == loaded.ComputeStateHash(), $"tick {d.World.Tick}: the checksums differ");
         }
         Assert.Equal(d.World.ComputeStateHash(), loaded.ComputeStateHash());
     }
@@ -551,7 +551,7 @@ public sealed class NavalCombatTests(ITestOutputHelper output)
         {
             Step(a.World);
             Step(loaded);
-            if (a.World.ComputeChecksum() != loaded.ComputeChecksum())
+            if (a.World.ComputeStateHash() != loaded.ComputeStateHash())
             {
                 var before = loaded.ComputeStateHashes().ToDictionary(h => h.Id, h => h.Hash);
                 var differ = a.World.ComputeStateHashes().Where(h => before.GetValueOrDefault(h.Id) != h.Hash).Select(h => h.Id);

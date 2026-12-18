@@ -118,10 +118,10 @@ public sealed class ResolvedRule
 /// <para>
 /// The rule set is part of what a match records: a save and a command log name every rule's layers, a replay or load warns
 /// when its own differ, and when any rule has more than one layer, or a layer of the match reads a match setting (a rule's
-/// only layer too), the fingerprint of the layers with their values enters the world's checksum
-/// (<see cref="World.ComputeChecksum"/>), so peers of different rules or values part at the first net tick. A set whose
-/// every rule runs a single implementation that reads no match setting (the base game with its match settings off) adds
-/// nothing to the checksum.
+/// only layer too), the fingerprint of the layers with their values enters the world's own part of the state hash, which the
+/// check of net tick 0 carries (<see cref="World.ComputeNetTickCheck"/>), so peers of different rules or values part at the first
+/// net tick. A set whose every rule runs a single implementation that reads no match setting (the base game with its match
+/// settings off) adds nothing to it.
 /// </para>
 /// </summary>
 [ModApi]

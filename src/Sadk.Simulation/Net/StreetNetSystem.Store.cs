@@ -147,9 +147,6 @@ public sealed partial class StreetNetSystem : ISaveSection
 
     // ── checksum and state ──────────────────────────────────────────────────────────────────────────────────────────
 
-    /// <inheritdoc/>
-    public override int ChecksumOrder => 8;
-
     /// <summary>
     /// <c>NNet::System::StoreForChecksum</c> S 00664550, item 8 of <c>nGame::System::ComputeChecksum</c> S 00784080: the body of
     /// <c>NNet::System::Store</c> S 006640d0 without its tag (the byte <c>initialised</c>, the flags and streets each after

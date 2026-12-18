@@ -102,15 +102,16 @@ compiled its shader there (40 to 85 ms). The `SLOW FRAME` line's parts (`--stats
 A simulation type's serialisation lives in one place, next to the type: its Store file (`Building.Store.cs`,
 `Ship.Store.cs`, `VillageSystem.Store.cs`), or the type's own file for a small type without one (a movie, a training
 slot). It holds all four forms, each in the field order its format has: `Save` and `Load` (the original's save layout,
-or the remake's extension record), `WriteChecksum` (the original's lockstep checksum order; a part inside a system's record is
-`WriteChecksumRecord` on the save writer, as `Building.WriteChecksumRecord`) and `WriteState` (the remake's state hash: what the
-checksum leaves out). The three formats stay distinct; a system's methods loop over its entities and call theirs. Where
+or the remake's extension record), `WriteChecksum` (the record in the original's checksum form; a part inside a system's record
+is `WriteChecksumRecord` on the save writer, as `Building.WriteChecksumRecord`) and `WriteState` (the remake's state hash: the
+record, then what it leaves out; the lockstep checks it a system at a time, docs/remake/multiplayer.md §6). The three formats
+stay distinct; a system's methods loop over its entities and call theirs. Where
 the original's checksum writer is its `Store` without the tag (its `StoreUntagged` calls the members' own `Store` on the
 checksum stream), the remake's does the same: the record goes through the save writer in the checksum's form
 (`ChecksumWriter.Record`: no section tags, a bool one byte), so the two cannot drift apart; every system of the original's
 checksum is written so (`Worker.Store.cs`, `Soldier.Store.cs`, `Building.Store.cs`, `TransportSystem.Store.cs`, ...), the
 ones with a checksum function of their own through their save record with a `checksum` switch or the global id counter,
-each leaving out what its original leaves out, and `SimSystem.ChecksumOrder` puts them in the original's order. A
+each leaving out what its original leaves out. A
 new field: `Save` + `Load` + (if the original checksums it) `WriteChecksum` + `WriteState`, all in the type's Store
 file. `Simulation/StateHashCoverageTests` changes every mutable field of the main entities in a running match and
 catches a field the state hash misses.
@@ -731,8 +732,11 @@ dotnet run --project src/Sadk.Headless -- join --game-folder=src/Sadk.Game --com
   not). Received maps go to `<SADK_USER_DATA>/maps-received/`, mods to `<game folder>/mods/received/`; a mod with code needs
   `--map-code=allow`. The host prints what it sends (`[host] assetshare: ...`).
 - `--desync-at=<tick>` is the test switch: one side adds a unit to its own stock at that tick, the session reports
-  `!DESYNC DETECTED` two net ticks later, names the differing systems, and the host resyncs the side (its world as a save,
-  docs/remake/multiplayer.md §5; `!RESYNC DETECTED` follows). `--cut-at=<tick>:<s>` makes this side's socket deaf both ways
+  `!DESYNC DETECTED` when the village's part of the check comes round (docs/remake/multiplayer.md §6) and two net ticks
+  later, names the differing systems, and the host resyncs the side (its world as a save, docs/remake/multiplayer.md §5;
+  `!RESYNC DETECTED` follows). `--desync-at=<tick>:<part>` plays a difference in one part of the check instead (a name of
+  `World.CheckParts`, or `random`, `ids`): this side's check and state hashes differ there from the tick on, until a resync,
+  so how soon each part's difference is seen can be measured. `--cut-at=<tick>:<s>` makes this side's socket deaf both ways
   for that long, so the connection ends and the player comes back; `--die-at=<tick>` ends this side's process without a word,
   so its players change host (three processes: `--slots=human,remote,remote` on `MP_4P_icicles`). `--reconnect=<s>` is how long
   a host keeps a dropped player's slot (60; `0`: the original's rules), `--reconnector=<host wait>,<client waits>,<retries>,
@@ -884,7 +888,7 @@ after: every difference must be a change the round names (a fixed bug of the ori
 simulation, a renamed rule class); one it cannot name is a bug to find. `Simulation/FaithfulCapture` (eight `[Heavy]`
 sessions of core.game alone: a god building every type of its tribe on sp04_hayfield, six computer players on
 MP_6P_middle_of_nowhere and on MP_6P_ship_ahoi, fights with bows and sacrifices on MP_2P_steinfjord, an expedition and an
-attack by sea, the campaign map C01 with its script) writes per session the lockstep checksum after every tick, the state
+attack by sea, the campaign map C01 with its script) writes per session the lockstep's check of every net tick, the state
 hash every 25 ticks, every save section's hash every 500 and a save, reload and resave every 2000 (continued from the
 loaded world) into the folder `SADK_FAITHFUL_CAPTURE` names; without it the tests do nothing. The resave is `same`, or
 `same-without-N-open-streets` where the saved world held a street a player was still laying: a load removes those

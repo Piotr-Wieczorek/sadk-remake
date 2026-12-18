@@ -118,15 +118,40 @@ public sealed class NetSaveTests
         return all;
     }
 
-    // one driver step: the save the gate waits for, then a tick
+    // one driver step: the host's load of a save into the running match and a player's load of the host's world when they are
+    // wanted, the save the gate waits for, then a tick
     static void Step(Peer p)
     {
+        if (p.Session.MatchLoadWanted is { } load && p.Host!.Net == load.At)
+        {
+            p.World = Loaded(p, load.Save);
+            p.Host = SimHost.Resume(p.World, p.Session, HostOptions(p), load.At with { Tick = p.World.Tick });
+            p.Session.StateHashes = p.World.ComputeStateHashes;
+            p.Host.Flush();
+            p.Session.ProvideMatchLoad(load.At, p.World.Tick, p.Host.Save());
+        }
+        if (p.Session.ResyncWanted is { } resync)
+        {
+            p.World = Loaded(p, resync.Save);
+            p.Host = SimHost.Resume(p.World, p.Session, HostOptions(p), resync.At);
+            p.Session.StateHashes = p.World.ComputeStateHashes;
+            p.Host.Flush();
+            p.Session.ResyncDone(resync.Round);
+        }
         if (p.Host!.SaveDue is int due)
         {
             p.Saves[due] = p.Host.Save();
             p.Host.SaveTaken(due);
         }
         p.Host.Step(1);
+    }
+
+    // a save loaded with this machine's seats, as its world as built had them
+    static World Loaded(Peer p, byte[] bytes)
+    {
+        var save = SaveGame.Parse(bytes, MatchKit.Registry);
+        save.Seats = p.Session.LocalSetup.Slots.Select(s => s.Kind).ToArray();
+        return World.Load(p.World!.Catalog, MatchKit.Registry, save);
     }
 
     static void Run(Peer[] peers, int target, int timeoutMs = 180_000)
@@ -150,7 +175,7 @@ public sealed class NetSaveTests
         foreach (var p in peers.Skip(1))
         {
             Assert.Equal(peers[0].World!.Tick, p.World!.Tick);
-            Assert.Equal(peers[0].World!.ComputeChecksum(), p.World.ComputeChecksum());
+            Assert.Equal(peers[0].World!.ComputeStateHash(), p.World.ComputeStateHash());
             Assert.Equal(peers[0].World!.ComputeStateHash(), p.World.ComputeStateHash());
         }
         Assert.All(peers, p => Assert.True(p.Session.InSync, $"{p.Name}: {p.Session.ChecksumReport}"));
@@ -183,7 +208,7 @@ public sealed class NetSaveTests
                 var worlds = loaded.Select(x => World.Load(catalog, MatchKit.Registry, x.Save)).ToList();
                 // one world in all of them: the checksums and state hashes agree
                 Assert.All(worlds, w => Assert.Equal(tick, w.Tick));
-                Assert.All(worlds, w => Assert.Equal(worlds[0].ComputeChecksum(), w.ComputeChecksum()));
+                Assert.All(worlds, w => Assert.Equal(worlds[0].ComputeStateHash(), w.ComputeStateHash()));
                 Assert.All(worlds, w => Assert.Equal(worlds[0].ComputeStateHash(), w.ComputeStateHash()));
                 // what differs is the saving player's view: its own human local, the others remote
                 foreach (var (p, save) in loaded)
@@ -195,6 +220,43 @@ public sealed class NetSaveTests
                     Assert.Equal(new[] { "host", "p1", "p2" }, slots.Take(3).Select(s => s.Name).ToArray());
                 }
             }
+        }
+        finally { foreach (var p in peers) p.Dispose(); }
+    }
+
+    /// <summary>
+    /// The host loads a save into the running match (docs/remake/multiplayer.md §9): every machine holds at one net tick boundary,
+    /// loads the save there with its own seats (the host its file, the players the host's loaded world), and the match runs on
+    /// from the save's tick in lockstep. A player cannot load one, nor the host a second while the first waits.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void TheHostLoadsASaveIntoTheRunningMatchAndEveryMachineGoesOnFromIt()
+    {
+        if (!MatchKit.Available) return;
+        var (peers, _, _) = SavedMatch();
+        try
+        {
+            var host = peers[0];
+            Assert.False(peers[1].Session.LoadIntoMatch(host.Saves[100]));
+            Assert.True(host.Session.LoadIntoMatch(host.Saves[100]));
+            Assert.False(host.Session.LoadIntoMatch(host.Saves[200]));
+            // the load takes the match back to tick 100; run on to tick 400
+            var deadline = DateTime.UtcNow.AddMinutes(3);
+            while (peers.Any(p => p.World!.Tick < 400) && DateTime.UtcNow < deadline)
+            {
+                foreach (var p in peers)
+                {
+                    if (p.World!.Tick < 400) Step(p);
+                    else p.Session.Pump();
+                }
+                Thread.Sleep(1);
+            }
+            // every machine loaded the save of tick 100 at the same boundary, then ran on in lockstep
+            Assert.All(peers, p => Assert.Equal(100, p.World!.BuiltTick));
+            Assert.All(peers, p => Assert.Equal(1, p.Session.Resyncs));
+            Assert.All(peers, p => Assert.Equal(SlotKind.LocalHuman, p.World!.System<PlayerTable>()[p.Session.LocalPlayer].Kind));
+            AssertEqual(peers);
         }
         finally { foreach (var p in peers) p.Dispose(); }
     }

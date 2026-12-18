@@ -357,7 +357,7 @@ public sealed class InvasionTests(ITestOutputHelper output)
         {
             scene.Step();
             other.Step();
-            Assert.Equal(world.ComputeChecksum(), loaded.ComputeChecksum());
+            Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
         }
         Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
         output.WriteLine($"tick {world.Tick}: loaded and ran {ticks} ticks in step");

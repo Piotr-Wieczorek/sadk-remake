@@ -3,7 +3,7 @@ namespace Sadk.Engine.Simulation;
 /// <summary>
 /// One step of the logic tick (docs/remake/sim-boundary.md §5.2; logic-core.md §4.2): the world makes one object of each
 /// declared system and calls <see cref="Update"/> once per tick, in the fixed order of the declarations
-/// (<see cref="SimSystemAttribute"/>). A system holds its own state, writes it into the checksum and offers read-only views
+/// (<see cref="SimSystemAttribute"/>). A system holds its own state, writes it into its state hash and offers read-only views
 /// by implementing view interfaces (<see cref="World.View{TView}"/>).
 /// </summary>
 [ModApi]
@@ -41,9 +41,10 @@ public abstract class SimSystem
     public virtual void Build(WorldBuildPhase phase, WorldBuild build) { }
 
     /// <summary>
-    /// The system's whole state in canonical form, for the state fence and the tests (sim-boundary.md §10: "hash the whole
-    /// save stream"); by default what <see cref="WriteChecksum"/> writes. A system whose state the net tick checksum leaves
-    /// out, as the original's leaves out the map, resources and doodads (logic-core.md §3.6), writes it here.
+    /// The system's whole state in canonical form (<see cref="ChecksumWriter"/>): its part of the lockstep's check
+    /// (<see cref="World.ComputeNetTickCheck"/>, the system's turn) and of the state hash (sim-boundary.md §10: "hash the whole
+    /// save stream"), with its <c>[Saved]</c> members after it. By default what <see cref="WriteChecksum"/> writes. Only what the
+    /// simulation decides goes here, never what one machine alone keeps (a view, a local player's choice): the peers compare it.
     /// </summary>
     public virtual void WriteState(ChecksumWriter w) => WriteChecksum(w);
 
@@ -53,22 +54,48 @@ public abstract class SimSystem
     public virtual void Update() { }
 
     /// <summary>
-    /// The system's part of the transmitted lockstep checksum (<see cref="World.ComputeChecksum"/>) in canonical form
-    /// (<see cref="ChecksumWriter"/>); nothing by default. A simulation mod registers its state here (and through its
-    /// <c>[Saved]</c> members): the checksum is pluggable, the original's part first, the mods' after it. core.game writes here
-    /// only what the original's checksum hashes, so a match without simulation mods transmits the original's checksum; its own
-    /// bookkeeping goes to <see cref="WriteState"/>.
+    /// The system's state for its hash (<see cref="WriteState"/>, which writes this by default): a simulation mod's system
+    /// registers its state here or in <see cref="WriteState"/>, and through its <c>[Saved]</c> members. Nothing by default. The
+    /// lockstep checks each system's whole state in turn (<see cref="World.ComputeNetTickCheck"/>), so a system that overrides
+    /// <see cref="WriteState"/> as well writes this as part of it.
     /// </summary>
     public virtual void WriteChecksum(ChecksumWriter w) { }
 
     /// <summary>
-    /// The system's place in the lockstep checksum (<see cref="World.ComputeChecksum"/>): a system of the original's checksum
-    /// takes its item's number in <c>nGame::System::ComputeChecksum</c> S 00784080 (logic-core.md §3.6: 2 the player table,
-    /// 3 the village, 4 the settlers, 5 the transport, 6 the military, 7 the navy, 8 the street net, 9 the computer players);
-    /// every other system (<see cref="int.MaxValue"/>, the default) writes its part after the original's, in tick order. The
-    /// place is fixed: the world reads it once, at its first checksum.
+    /// In how many pieces the lockstep checks the system's state (<see cref="World.ComputeNetTickCheck"/>,
+    /// docs/remake/multiplayer.md §6): 1, the default, hashes <see cref="WriteState"/> whole at the system's turn. A system whose state
+    /// is too large to hash in one net tick (a grid over the whole map per player) gives more, each a part of the check of its own
+    /// written by <see cref="WriteStatePiece"/>, so its hash is spread over as many net ticks. Read once, when the world first lists
+    /// its check's parts (<see cref="World.CheckParts"/>); the same on every peer and for the whole match.
     /// </summary>
-    public virtual int ChecksumOrder => int.MaxValue;
+    public virtual int StatePieces => 1;
+
+    /// <summary>
+    /// Piece <paramref name="piece"/> of the system's state for the lockstep's check, of the <paramref name="pieces"/> its
+    /// <see cref="StatePieces"/> gave when the world listed the parts. Together the pieces hold what <see cref="WriteState"/> holds,
+    /// so the check covers it all (the world adds the <c>[Saved]</c> members to piece 0); the whole state hash
+    /// (<see cref="World.ComputeStateHash"/>) still writes <see cref="WriteState"/>. By default the whole state.
+    /// </summary>
+    public virtual void WriteStatePiece(int piece, int pieces, ChecksumWriter w) => WriteState(w);
+
+    /// <summary>
+    /// A number of pieces for state that grows with the map's area (<see cref="StatePieces"/>): one per
+    /// <paramref name="cellsPerPiece"/> cells of the map, at least one (one without a map).
+    /// </summary>
+    protected int PiecesByMapArea(int cellsPerPiece)
+    {
+        if (World.Map is not { } m || cellsPerPiece <= 0) return 1;
+        long cells = (long)m.Width * m.Height;
+        return (int)Math.Clamp((cells + cellsPerPiece - 1) / cellsPerPiece, 1, int.MaxValue);
+    }
+
+    /// <summary>
+    /// The indices of <paramref name="count"/> items that piece <paramref name="piece"/> of <paramref name="pieces"/> holds
+    /// (<see cref="WriteStatePiece"/>): a share of the count, so the pieces together hold every item once whatever the count is
+    /// when each is hashed.
+    /// </summary>
+    public static Range PieceRange(int count, int piece, int pieces) =>
+        new((int)((long)count * piece / pieces), (int)((long)count * (piece + 1) / pieces));
 }
 
 /// <summary>
@@ -92,7 +119,7 @@ public sealed class SimSystemAttribute : Attribute
     /// <summary>
     /// The id of a system whose slot in the tick this one takes (docs/remake/mods.md §14.4): it runs where that one ran,
     /// and that one's <see cref="SimSystem.Update"/> no longer runs. The replaced system stays in the world with its state,
-    /// its operations, its save section and its checksum (the other systems and the replacement call it as before); only
+    /// its operations, its save section and its state hash (the other systems and the replacement call it as before); only
     /// its tick is this one's now. A base system or one of a mod loaded earlier, replaced once (a later mod replaces the
     /// replacement instead); not with <see cref="After"/> or <see cref="Before"/>.
     /// <code><![CDATA[
@@ -119,7 +146,8 @@ public sealed class SimSystemAttribute : Attribute
     /// tick, no state, no save section, not in the match's record of systems; <see cref="World.TryGetSystem{T}"/> finds none),
     /// while the other systems keep their order. A system it replaces ticks again in such a match. A system switched by a
     /// match setting cannot be replaced (<see cref="Replaces"/>). The ids of the switched systems a match runs enter its
-    /// checksum, the setting's value does not (a match with every such system off checksums as one without the mod's systems).
+    /// state hash (the world's own part of the lockstep's check), the setting's value does not (a match with every such system off
+    /// hashes as one without the mod's systems).
     /// </para>
     /// </summary>
     public string? Setting { get; set; }

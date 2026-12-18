@@ -113,7 +113,7 @@ public sealed class TickRecord             // immutable once published
     public ReadOnlyMemory<SimEvent> Events { get; }   // emission order (§5)
     public MotionFrame Motion { get; }                // samples at the end of the tick (§6.2); the host reuses
                                                       // their arrays: read in the frame that receives the record
-    public uint? Checksum { get; }                    // on net tick boundaries
+    public NetTickCheck? Checksum { get; }            // on net tick boundaries: the net tick's check (multiplayer.md §6)
 }
 ```
 
@@ -142,16 +142,17 @@ public sealed class TickRecord             // immutable once published
   Hang reasons: the transport's, `NotStarted` (no tick
   yet: the original drops commands before tick 0) and `NoTick` (2 s of real time without a tick); `Submit` drops
   commands while hanging unless forced (`QueueGameCommand`). Net ticks: `S = NetTickLength × GameSpeed`, also offline
-  (length 1); on the tick that closes a net tick: the transport's boundary commands, net tick + 1, the checksum hook,
-  the transport exchange (`EndNetTick`), then the systems; net tick 0 is the world as built. Random and id fences are
+  (length 1); on the tick that closes a net tick: the transport's boundary commands, net tick + 1, the net tick's check
+  (`World.ComputeNetTickCheck`, [multiplayer.md](multiplayer.md) §6), the transport exchange (`EndNetTick`), then the systems;
+  net tick 0 is the world as built. Random and id fences are
   checked before each tick and before gap commands. `ICommandTransport` (`Start`, `Pump`, `Submit`,
   `TakeGapCommands`, `CanAdvance`, `TakeBoundaryCommands`, `EndNetTick`, `Waiting`, `Hang`) is the seam:
   `OfflineTransport` is the original's DummyNetwork (commands run in the gap before the next tick with the previous
   tick's counter, logged as tick, gap and order, their events published as a record of their own); a lockstep
   transport implements `CanAdvance` as the original's `CanAdvanceTick` and exchanges packages in `EndNetTick`
   without touching `SimHost`'s callers. `CommandLog` (`.sadkreplay`, versioned: registry checksum, mod set, setup,
-  the commands with tick, phase and sender, per-net-tick checksums) replays through `ReplayTransport`; the headless
-  runner's `replay --log=` compares the checksums.
+  the commands with tick, phase and sender, every net tick's check, the end's state hash) replays through `ReplayTransport`;
+  the headless runner's `replay --log=` compares the checks and names what differs.
 - **Offline pause** [the maintainer's decision 2026-10-16: as the original; implemented, sadk-remake 57cca2a; known:
   `TogglePause` S 005da400, `SetPaused` S 005ea9b0]: `SceneTree.Paused` stops the world's Godot animations; the driver's node
   keeps processing and tells the host the pause (`ISimHost.SetPaused`, a request, §4.3): the clock takes 0 simulation
@@ -255,7 +256,7 @@ served at once, inside the call. The kinds:
 | the pause, the hold (`SetPaused`, `SetHeld`) | the driver's node every frame (`SceneTree.Paused`, a minimised window, `SimDriver.Hold`) | the clock takes no simulation seconds (pause), or none at all (hold: no hang either); the due ticks that had not run are dropped | the stamp's rate is 0; `ClockStamp.Control` names the last request served |
 | the local time scale (`SetLocalTimeScale`, `ClearLocalTimeScale`) | the cinematic screen, a debug speed | the thread's time scale; a speed command drops it | `Clock.TimeScale` shows the asked scale at once, the ticks follow from the next turn |
 | a save (`SaveTicket`, `RequestSave`) | F5, the save panel, the autosave, a network match's common save, a resync's save | §9: captured between two ticks, written by a worker | the request's continuation, on the main thread, by a later `Advance` |
-| the log's end (`LogTicket`, `RequestLog`; `FinishLog` waits for it) | the match's end, the desync report | a copy of the command log with the last tick and its checksum | `LogTicket.Log` |
+| the log's end (`LogTicket`, `RequestLog`; `FinishLog` waits for it) | the match's end, the desync report | a copy of the command log with the last tick and the state hash | `LogTicket.Log` |
 
 `Submit` on a host whose thread runs answers with the main thread's own check (the watcher's rule and the hang as the
 last stamp tells it) and posts the command; the authoritative result is the ticket's. `FinishLog` and `Save` wait for the
@@ -265,7 +266,7 @@ through `RequestSave`. A question (`Ask`, `Watch`) is no request: it reads and c
 **The command log replays.** The order of work inside the simulation is the synchronous driver's, and every command is
 logged with the tick, phase and order it ran at; when a command arrives relative to a tick is the only thing the threads'
 timing decides, and the log holds it. A threaded session's log therefore replays on the synchronous driver to the same
-checksum at every net tick, whatever the main thread did meanwhile.
+check at every net tick, whatever the main thread did meanwhile.
 
 **The record queue** (`SimHostOptions.RecordQueueLimit`, 256 records) [the remake's own rule]. Neither side waits on it.
 A main thread that takes nothing must neither block the simulation nor let what waits for it grow with the stall's
@@ -273,7 +274,7 @@ length, and no event may be lost. So: up to the limit the records wait with ever
 hand-overs are kept back on the simulation's side, and there a **motion sample is dropped as soon as a newer kept-back
 record holds one of the same entity**: a position at a tick the main thread will never draw. Each entity keeps its newest
 sample, in the record of its tick, so what is kept back holds one sample per entity at most, and its events. **No record,
-event, grid patch or checksum is ever dropped or merged** (what is dropped is never an event). When the main thread takes
+event, grid patch or net tick check is ever dropped or merged** (what is dropped is never an event). When the main thread takes
 again, everything kept back follows at once, in order. The limit is a rule, not a capacity: 256 records are 25 s of ticks
 at speed 1 and about 1.3 s at speed 20, so only a stall is thinned, and nothing the game can hold is bounded by it. What
 the thinning costs: a consumer that steps per record with the record's samples (a figure's door pass, the evasion's
@@ -282,7 +283,7 @@ ticks were never drawn.
 
 **The lockstep** keeps its rules. The tick stays the unit; the gate is asked before each due tick on the simulation
 thread, a refusal rolls the accumulator back and owes nothing, and the thread then pumps the transport every 2 ms until
-the gate opens (a request wakes it at once). The net tick, the checksum exchange, the common save's gate, resync,
+the gate opens (a request wakes it at once). The net tick, the exchange of the checks, the common save's gate, resync,
 reconnect and host change run where they ran: inside the transport's calls, now made by the simulation thread, and in the
 match's frame on the main thread, which reads `SimHost.Net` and `Hang` from the last stamp. The session's own lock guards
 its state between the two; its events for the interface (`DescriptionChanged`, `ChatReceived`) are raised on the main
@@ -315,11 +316,11 @@ lags holds the others at the gate as before.
 Proof (sadk-remake `SimThreadTests`; `[Heavy]` the whole matches): paced by the same time, the thread runs the
 synchronous driver's ticks; **a free game with its computer players (MP_2P_steinfjord, 2,500 ticks) and C01 with its map
 script (1,500 ticks) on the free-running thread, against a main thread that takes the records and posts speed commands at
-random moments, replay from their command logs on the synchronous driver to the same checksum at every net tick and the
+random moments, replay from their command logs on the synchronous driver to the same check at every net tick and the
 same state hash**, and the main thread got every tick's record in order; a main thread stalled for three seconds does not
 stall the ticks, what waits for it stays within the queue's rule, and afterwards it has every record, event count,
-checksum and grid patch of the synchronous run and each entity's newest sample; a save asked for mid-run loads to the
-state hash and checksum of the synchronous run's save at that tick; two peers on threads of their own over the loopback
+check and grid patch of the synchronous run and each entity's newest sample; a save asked for mid-run loads to the
+state hash of the synchronous run's save at that tick; two peers on threads of their own over the loopback
 stay equal (`LockstepTests.TwoPeersOnThreadsOfTheirOwnStayEqual`).
 
 **The frame-time hazards of §1** (audited 2026-11-03): the cinematic screen's switches come from the map script and end
@@ -1399,7 +1400,7 @@ Run-time guards, on in debug builds and in the test harness [draft]:
 - **id fence**: the same for the unique id counter;
 - **state fence** (test harness): hash the whole save stream at the end of tick *k* and at the start of tick *k + 1*
   with a presentation attached;
-- **headless equality**: a replay run headless and with the presentation gives the same per-tick checksums;
+- **headless equality**: a replay run headless and with the presentation gives the same per-net-tick checks;
 - **thread guard** [implemented]: with the random and id fences (`SimHostOptions.Fences`) the world's entry points throw
   on any thread but the simulation thread for as long as that runs (`World.GuardThread`), so a main-thread use of the live
   world during a threaded match throws (`SimThreadTests.TheWorldIsTheSimulationThreadsWhileItsThreadRuns`). Nothing is
@@ -1434,14 +1435,12 @@ These matter more in the remake than in the original, because Harmony patches ca
      command validated at execution ([original-bug]: the original does not check lock, tribe or construction time there); no chests offline (as the original); map scripts deferred to campaign maps (the 20 shipped
      free-game maps have none); user maps whose stored ids collide with the counter behave as the original (a
      duplicate within a class replaces the earlier object) with a warning; no start-position shuffle.
-   - **The match from a map**: the per-net-tick checksum keeps the original's coverage (map, resources, doodads and
-     spawns stay out) and the whole state goes into a separate state hash. **The transmitted checksum is pluggable**
-     [decided by the maintainer 2026-11-20]: core.game contributes nine records in the order of
-     `ComputeChecksum` S 00784080 (each system's record in its checksum form, sadk-remake 4b2d0a3), and every simulation
-     mod registers its own state as a contributor after them; the order of the original's parts is the remake's own canonical form, and the checksum no longer has to equal the original's since the remake does not play with the original client (2026-12-10) [implemented, sadk-remake 879c444: the random generator, the nine systems, the id counter,
-     then the mods' parts]. The remake's own head (tick, session speed, net tick length) and core.game's own bookkeeping
-     (the street planners) are in the state hash only; core.game's parts that exist only with a mod or a cheat (mods'
-     components and step jobs, the god flags) write nothing without them; a unit type the registry lacks leaves the
+   - **The match from a map**: the whole state goes into the state hash, part by part (the world's own values, then every
+     system with its `[Saved]` members), and the lockstep checks one part a net tick with the random generator and the id
+     counter ([multiplayer.md](multiplayer.md) §6; the maintainer's design 2026-12-17, replacing the original's checksum
+     `ComputeChecksum` S 00784080, whose nine records stay the first part of those systems' state hashes, each in its checksum
+     form, sadk-remake 4b2d0a3); a mod's system is a part as any other. core.game's parts that exist only with a mod or a
+     cheat (mods' components and step jobs, the god flags) write nothing without them; a unit type the registry lacks leaves the
      object out with a warning (the original inserts default properties); the whole-map exploration notice goes to
      every player (the original sends it for its local player); a map reference's hash covers the world part's bytes
      including mod overlays.

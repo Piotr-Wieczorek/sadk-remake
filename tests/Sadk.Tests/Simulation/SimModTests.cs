@@ -58,7 +58,7 @@ public sealed class SimModTests : IDisposable
         var bytes = new MemoryStream();
         log.Write(bytes, catalog.Commands);
         var replay = Replay.Run(catalog, CommandLog.Read(bytes.ToArray(), catalog.Commands), SimHostOptions.For(set) with { Fences = true });
-        return ($"{add.WireId:x8}", catalog.Systems.Select(s => s.Id).ToArray(), log.EndChecksum!.Value, replay,
+        return ($"{add.WireId:x8}", catalog.Systems.Select(s => s.Id).ToArray(), log.EndStateHash!.Value, replay,
                 events.Where(e => e.Contains("simmod") || e.StartsWith("Added", StringComparison.Ordinal)).ToArray());
     }
 
@@ -72,7 +72,7 @@ public sealed class SimModTests : IDisposable
         Assert.Equal($"{CommandType.HashWireId("simmod.add"):x8}", wire);
         Assert.Equal(new[] { "simmod.counter", "simmod.watcher" }, systems);
         Assert.True(replay.Matches, string.Join("; ", replay.Mismatches));
-        Assert.Equal(liveEnd, replay.EndChecksum);
+        Assert.Equal(liveEnd, replay.EndStateHash);
         Assert.Equal(new[]
         {
             "Added { Total = 5, Tick = 0 }",

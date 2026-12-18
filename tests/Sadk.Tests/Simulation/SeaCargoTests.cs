@@ -38,7 +38,7 @@ public sealed class SeaCargoTests(ITestOutputHelper output)
                 World.BeginTick();
                 World.UpdateSystems();
                 foreach (var e in World.TakeEvents()) Events.Add((World.Tick, e));
-                Checksums.Add(World.ComputeChecksum());
+                Checksums.Add(World.ComputeStateHash());
             }
         }
     }

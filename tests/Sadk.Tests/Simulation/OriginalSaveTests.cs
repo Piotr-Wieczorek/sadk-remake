@@ -48,9 +48,10 @@ public class OriginalSaveTests
         // saved by the remake it is a save of the remake's, which loads and saves to itself
         var bytes = host.Save();
         var again = World.Load(world.Catalog, MatchKit.Registry, SaveGame.Parse(bytes, MatchKit.Registry));
-        // the lockstep checksum, and the save again byte for byte; not the state hash: it counts a stock's running total,
-        // which no save carries and a load rebuilds from the entries (Stock.TotalUnits; a clamp may have left it above them)
-        Assert.Equal(world.ComputeChecksum(), again.ComputeChecksum());
+        // the original's checksum records, and the save again byte for byte; not the state hash: it counts a stock's running total,
+        // which no save carries and a load rebuilds from the entries (Stock.TotalUnits; a clamp may have left it above them;
+        // docs/known-bugs.md "A load does not keep two values the state hash holds")
+        Assert.Equal(SimKit.Records(world), SimKit.Records(again));
         Assert.Equal(bytes, MatchKit.Host(again).Save());
     }
 }

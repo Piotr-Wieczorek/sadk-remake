@@ -3,8 +3,8 @@ using Sadk.Engine.Simulation;
 namespace Sadk.Session.Net;
 
 /// <remarks>
-/// The match: the lockstep of network-session.md §3.7 as the tick driver's transport, the checksum comparison
-/// (logic-core.md §3.6), the net tick length (0x3000d) and the stall.
+/// The match: the lockstep of network-session.md §3.7 as the tick driver's transport, the comparison of the net ticks' checks
+/// (docs/remake/multiplayer.md §6), the net tick length (0x3000d) and the stall.
 /// </remarks>
 public sealed partial class NetSession
 {
@@ -16,22 +16,41 @@ public sealed partial class NetSession
     readonly TickPackageList collected = new();
     readonly TickPackageList toExecute = new();
     readonly ChecksumLog checksums = new();
+    // the parts of the check (by index) whose hash differed at their last turn: a part's hash goes with one net tick of each round
+    // of the parts, so the match stays out of sync until the part's next turn agrees (or a resync)
+    readonly SortedSet<int> parted = new();
     readonly Dictionary<(StateHashKind Kind, int Tick), IReadOnlyList<(string Id, uint Hash)>> localHashes = new();
     readonly Dictionary<(StateHashKind Kind, int Tick), Dictionary<uint, IReadOnlyList<(string Id, uint Hash)>>> remoteHashes = new();
     readonly List<DesyncReport> desyncReports = new();
     TickPackage outgoing = new(0);
     int netTick = -1, baseTick = -1, netTickLength, connectedHumans;
     bool inSync, worldReady;
-    uint startChecksum;
+    NetTickCheck startChecksum;
     double lastPing, stallSince = -1;
     StallInfo? stall;
     string lastReport = "";
 
     /// <summary>
     /// The world's per-system state hashes (<see cref="World.ComputeStateHashes"/>), taken on the simulation thread at a net
-    /// tick boundary when the checksums stop agreeing. Set by whoever builds the world; null: no system report.
+    /// tick boundary when the checks stop agreeing. Set by whoever builds the world; null: no system report.
     /// </summary>
     public Func<IReadOnlyList<(string Id, uint Hash)>>? StateHashes { get; set; }
+
+    /// <summary>
+    /// The names of the parts of the net ticks' checks (<see cref="World.CheckParts"/>), so a difference in a part's hash is reported
+    /// by the part's name. Set by whoever builds the world, with <see cref="StateHashes"/>; null: parts by their numbers.
+    /// </summary>
+    public IReadOnlyList<string>? CheckParts { get { lock (sync) return checkParts; } set { lock (sync) checkParts = value; } }
+
+    IReadOnlyList<string>? checkParts;
+
+    /// <summary>
+    /// What differed in the checks of the last desync, short: the random generator, the unique id counter, or the name of the part
+    /// whose hash differed (<see cref="NetTickCheck.FirstDifference"/>); null while none was seen. The message the player sees names it.
+    /// </summary>
+    public string? DesyncPart { get { lock (sync) return desyncPart; } }
+
+    string? desyncPart;
 
     /// <summary>
     /// The systems found differing from another peer's, one report per peer and desync.
@@ -67,9 +86,9 @@ public sealed partial class NetSession
 
     /// <summary>
     /// The world is built (<c>nMenu::Game::OnEnter</c> S 005eed00): <c>BeginGameStarting</c>, and the loaded notice
-    /// (0x30004 with 1) to the host. The checksum of the world as built opens net tick 0 when the match starts.
+    /// (0x30004 with 1) to the host. The check of the world as built opens net tick 0 when the match starts.
     /// </summary>
-    public void Start(NetTickState tick, uint checksum)
+    public void Start(NetTickState tick, NetTickCheck checksum)
     {
         lock (sync)
         {
@@ -214,10 +233,10 @@ public sealed partial class NetSession
     /// <summary>
     /// The rest of the boundary (<c>AdvanceNetTick</c> S 00411990): the host sends its collected package of <c>N−1</c> to
     /// everyone (1002) and takes it to execute; a client sends its outgoing package of <c>N</c> to the host (1001), the
-    /// host adds its own to its collected one; the next outgoing package starts with the checksum; packages and checksums
-    /// older than five net ticks go; the latest checksums are compared (<c>ChecksumLog::VerifyLatest</c> S 00415a60).
+    /// host adds its own to its collected one; the next outgoing package starts with the check; packages and checks
+    /// older than five net ticks go; the latest checks are compared (<c>ChecksumLog::VerifyLatest</c> S 00415a60).
     /// </summary>
-    public void EndNetTick(NetTickState tick, uint checksum)
+    public void EndNetTick(NetTickState tick, NetTickCheck checksum)
     {
         lock (sync)
         {
@@ -247,17 +266,23 @@ public sealed partial class NetSession
                 checksums.PruneBefore(netTick - 5);
             }
             bool was = inSync;
-            inSync = checksums.VerifyLatest(connectedHumans, out lastReport);
+            bool agree = checksums.VerifyLatest(connectedHumans, out lastReport, checkParts);
+            TrackParted();
+            inSync = agree && parted.Count == 0;
+            if (agree && !inSync)
+                lastReport = $"!NetworkBasics/ErrorChecksumSumDiffers ({string.Join(", ", parted.Select(p => NetTickCheck.PartName(p, checkParts)))} differed at its last turn)";
             bool share = false;
             if (was && !inSync)
             {
-                Notice(SessionNoticeKind.Desync, $"!DESYNC DETECTED at net tick {netTick}: {lastReport}", message: SessionMessage.SyncStatus("!DESYNC DETECTED"));
+                desyncPart = FirstDifference();
+                Notice(SessionNoticeKind.Desync, $"!DESYNC DETECTED at net tick {netTick}: {lastReport}", message: SessionMessage.SyncStatus("!DESYNC DETECTED", desyncPart));
                 share = true;
             }
             else if (!was && inSync && netTick > 4) Notice(SessionNoticeKind.Resync, $"!RESYNC DETECTED at net tick {netTick}", message: SessionMessage.SyncStatus("!RESYNC DETECTED"));
             if (netTick - baseTick == 5 && !inSync)
             {
-                Notice(SessionNoticeKind.NoSyncStart, $"!NO SYNC START: {lastReport}", message: SessionMessage.SyncStatus("!NO SYNC START"));
+                desyncPart = FirstDifference() ?? desyncPart;
+                Notice(SessionNoticeKind.NoSyncStart, $"!NO SYNC START: {lastReport}", message: SessionMessage.SyncStatus("!NO SYNC START", desyncPart));
                 share = true;
             }
             // the remake's addition (§9): the peers detect at the same boundary, so their state hashes compare here
@@ -266,6 +291,36 @@ public sealed partial class NetSession
             // the remake's (docs/remake/multiplayer.md §5): the host's world goes to the players whose checksum differs
             if (IsHost && !inSync) StartDesyncResync();
         }
+    }
+
+    /// <summary>
+    /// The part in turn at the last compared net tick: parted when the peers' hashes of it differ, no longer parted when they agree.
+    /// Only a net tick every expected peer's check arrived for, of one part, counts; one before the last resync's leftovers does not.
+    /// </summary>
+    void TrackParted()
+    {
+        var latest = checksums.Latest;
+        if (latest.Count == 0 || latest.Count != connectedHumans) return;
+        var first = latest[0];
+        if (first.Tick < resyncCleanFrom) return;
+        foreach (var e in latest)
+            if (e.Tick != first.Tick || e.Checksum.Part != first.Checksum.Part) return;
+        if (latest.All(e => e.Checksum.Hash == first.Checksum.Hash)) parted.Remove(first.Checksum.Part);
+        else parted.Add(first.Checksum.Part);
+    }
+
+    // what differs first between this peer's check of the last compared net tick and another peer's, short; null when none differs
+    string? FirstDifference()
+    {
+        var latest = checksums.Latest;
+        if (latest.Count == 0) return null;
+        // this peer's own check where it is in the list, else the first
+        var reference = latest[0];
+        foreach (var e in latest)
+            if (e.Guid == options.Guid) reference = e;
+        foreach (var e in latest)
+            if (e.Tick == reference.Tick && e.Checksum.FirstDifference(reference.Checksum, checkParts) is { } what) return what;
+        return null;
     }
 
     public bool Local => false;
@@ -297,11 +352,11 @@ public sealed partial class NetSession
 
     /// <summary>
     /// <c>SendEventUserChecksum(tick)</c> S 004089c0: a fresh outgoing package for the net tick; its first event is the
-    /// local player's checksum when the session runs and the player owns a slot with an index.
+    /// local player's check when the session runs and the player owns a slot with an index.
     /// </summary>
-    void SendEventUserChecksum(int tick, uint? checksum) => StartOutgoing(tick, checksum);
+    void SendEventUserChecksum(int tick, NetTickCheck? checksum) => StartOutgoing(tick, checksum);
 
-    void StartOutgoing(int tick, uint? checksum)
+    void StartOutgoing(int tick, NetTickCheck? checksum)
     {
         outgoing = new TickPackage(tick);
         int slot = LocalSlotIndex;
@@ -460,7 +515,10 @@ public sealed partial class NetSession
             {
                 var report = new DesyncReport(tick, peer, PeerName(peer), lastReport, Differences(local, remote, peer));
                 desyncReports.Add(report);
-                Notice(SessionNoticeKind.DesyncSystems, report.ToString(), description.FindSlotByNetId(peer));
+                // the player's letter names the systems that diverged, unless the check's own letter named that one already
+                var systems = string.Join(", ", report.Diverged.Select(d => d.System));
+                var message = systems.Length > 0 && systems != desyncPart ? SessionMessage.SyncStatus("!DESYNC DETECTED", systems) : null;
+                Notice(SessionNoticeKind.DesyncSystems, report.ToString(), description.FindSlotByNetId(peer), message);
                 peers.Remove(peer);
             }
         }

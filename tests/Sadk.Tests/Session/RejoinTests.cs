@@ -124,7 +124,7 @@ public sealed class RejoinTests
         foreach (var p in live.Skip(1))
         {
             Assert.Equal(live[0].World!.Tick, p.World!.Tick);
-            Assert.Equal(live[0].World!.ComputeChecksum(), p.World.ComputeChecksum());
+            Assert.Equal(live[0].World!.ComputeStateHash(), p.World.ComputeStateHash());
             Assert.Equal(live[0].World!.ComputeStateHash(), p.World.ComputeStateHash());
         }
         Assert.All(live, p => Assert.True(p.Session.InSync, $"{p.Name}: {p.Session.ChecksumReport}"));

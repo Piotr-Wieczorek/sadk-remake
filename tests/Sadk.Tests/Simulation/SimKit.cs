@@ -63,6 +63,33 @@ static class SimKit
     public static SimHostOptions Options(double interval = 0.125) => new() { TickInterval = interval, Fences = true };
 
     /// <summary>
+    /// A log's bytes without its checks and its end's state hash (<see cref="CommandLog.Checksums"/>, <see cref="CommandLog.EndStateHash"/>):
+    /// what follows its header then reads the same in the formats before 11, so a test can put an older header before it.
+    /// </summary>
+    public static byte[] WithoutChecks(CommandLog log, CommandRegistry registry)
+    {
+        var bare = new CommandLog(log.Setup) { Identity = log.Identity, EndTick = log.EndTick };
+        bare.Commands.AddRange(log.Commands);
+        using var stream = new MemoryStream();
+        bare.Write(stream, registry);
+        return stream.ToArray();
+    }
+
+    /// <summary>
+    /// The systems' records in the original's checksum form (each system's <see cref="SimSystem.WriteChecksum"/>, in tick order)
+    /// between the random generator and the unique id counter: the state a load keeps where the whole state hash does not yet
+    /// (docs/known-bugs.md, "A load does not keep two values the state hash holds"), for the tests of a load that runs on.
+    /// </summary>
+    public static uint Records(World world)
+    {
+        var w = new ChecksumWriter();
+        world.Random.WriteChecksum(w);
+        foreach (var s in world.Systems) s.WriteChecksum(w);
+        world.Ids.WriteChecksum(w);
+        return w.Value;
+    }
+
+    /// <summary>
     /// The options of a host whose simulation thread runs by a clock the test moves (<see cref="ManualClock"/>).
     /// </summary>
     public static SimHostOptions Options(ManualClock clock, double interval = 0.125) => Options(interval) with { Timestamp = clock.Now };
@@ -148,10 +175,10 @@ sealed class ScriptedTransport : ICommandTransport
 {
     public Dictionary<int, List<ScheduledCommand>> AtNetTick { get; } = new();
     public Func<NetTickState, bool> Gate { get; set; } = _ => true;
-    public List<(int NetTick, int Tick, uint Checksum)> Ended { get; } = new();
-    public uint? Started { get; private set; }
+    public List<(int NetTick, int Tick, NetTickCheck Checksum)> Ended { get; } = new();
+    public NetTickCheck? Started { get; private set; }
 
-    public void Start(NetTickState state, uint checksum) => Started = checksum;
+    public void Start(NetTickState state, NetTickCheck checksum) => Started = checksum;
     public void Pump(NetTickState state) { }
     public SubmitResult Submit(int sender, IGameCommand command) => SubmitResult.Dropped("scripted");
     public void TakeGapCommands(NetTickState state, ICollection<ScheduledCommand> into) { }
@@ -162,7 +189,7 @@ sealed class ScriptedTransport : ICommandTransport
         if (AtNetTick.TryGetValue(state.NetTick, out var list)) foreach (var c in list) into.Add(c);
     }
 
-    public void EndNetTick(NetTickState state, uint checksum) => Ended.Add((state.NetTick, state.Tick, checksum));
+    public void EndNetTick(NetTickState state, NetTickCheck checksum) => Ended.Add((state.NetTick, state.Tick, checksum));
     public bool Local { get; set; }
     public string? Waiting => "the script";
     public string? Hang => null;

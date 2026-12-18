@@ -5,14 +5,14 @@ namespace Sadk.Session;
 
 /// <summary>
 /// What one tick published (docs/remake/sim-boundary.md §4.1, §5.2): its events in emission order and, on a net tick
-/// boundary, the state checksum. Immutable once published (the motion samples for a limited time, <see cref="Motion"/>); the presentation applies the records of a frame in order
+/// boundary, the world's check of the net tick (<see cref="NetTickCheck"/>). Immutable once published (the motion samples for a limited time, <see cref="Motion"/>); the presentation applies the records of a frame in order
 /// (sim-boundary.md §4.2 step 3). The commands executed between two ticks (offline, as the original executes them inside
 /// the interface call) publish a record of their own with <see cref="BetweenTicks"/> set, so their feedback shows even when
 /// no tick runs in that frame.
 /// </summary>
 public sealed class TickRecord
 {
-    public TickRecord(int tick, bool betweenTicks, ReadOnlyMemory<SimEvent> events, uint? checksum, int netTick,
+    public TickRecord(int tick, bool betweenTicks, ReadOnlyMemory<SimEvent> events, NetTickCheck? checksum, int netTick,
         ReadOnlyMemory<MotionSample> motion = default)
     {
         Motion = motion;
@@ -40,9 +40,10 @@ public sealed class TickRecord
     public ReadOnlyMemory<SimEvent> Events { get; }
 
     /// <summary>
-    /// The state checksum taken at this tick's net tick boundary (after its commands, before its systems), else null.
+    /// The world's check taken at this tick's net tick boundary (after its commands, before its systems,
+    /// <see cref="World.ComputeNetTickCheck"/>), else null.
     /// </summary>
-    public uint? Checksum { get; }
+    public NetTickCheck? Checksum { get; }
 
     /// <summary>
     /// The motion samples at the end of the tick (sim-boundary.md §6.2): the entities that moved or changed, from the
@@ -72,7 +73,7 @@ public sealed class TickRecord
     public bool MoreFollow { get; internal set; }
 
     public override string ToString() =>
-        $"{(BetweenTicks ? "after tick" : "tick")} {Tick}: {Events.Length} events{(Checksum is { } c ? $", net tick {NetTick} checksum {c:x8}" : "")}";
+        $"{(BetweenTicks ? "after tick" : "tick")} {Tick}: {Events.Length} events{(Checksum is { } c ? $", net tick {NetTick} check {c}" : "")}";
 }
 
 /// <summary>

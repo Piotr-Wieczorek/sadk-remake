@@ -469,7 +469,7 @@ public sealed class StreetNetTests
         var inner = street.Path[street.Path.Count / 2];
         Submit(new CreateFlag(inner.X, inner.Y));
         host.Step(20);
-        return host.FinishLog().EndChecksum ?? 0;
+        return host.FinishLog().EndStateHash ?? 0;
     }
 
     [Fact]

@@ -104,18 +104,18 @@ public sealed class SavedFieldsTests
         }
         counter.PerBuilding[new EntityId(77)] = 3;
         counter.Last = world.Registry!.Get("good", "plank");
-        uint before = world.ComputeChecksum();
+        uint before = world.ComputeStateHash();
         counter.PerBuilding[new EntityId(77)] = 4;
-        Assert.NotEqual(before, world.ComputeChecksum());
+        Assert.NotEqual(before, world.ComputeStateHash());
         counter.PerBuilding[new EntityId(77)] = 3;
-        Assert.Equal(before, world.ComputeChecksum());
+        Assert.Equal(before, world.ComputeStateHash());
 
         var loaded = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(world.Save(world.CurrentClock), MatchKit.Registry));
         var back = loaded.System<SimTestTypes.SavedCounter>();
         Assert.Equal(counter.Ticks, back.Ticks);
         Assert.Equal(3, back.PerBuilding[new EntityId(77)]);
         Assert.Same(counter.Last, back.Last);
-        Assert.Equal(world.ComputeChecksum(), loaded.ComputeChecksum());
+        Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
         Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
         Assert.DoesNotContain(loaded.BuildWarnings, w => w.Contains("savedCounter"));
     }

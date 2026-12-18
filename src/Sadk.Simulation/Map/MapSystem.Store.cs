@@ -55,4 +55,34 @@ public sealed partial class MapSystem : IMapPartSource
         w.UInt32(landCells);
         Info.WriteState(w);
     }
+
+    /// <summary>
+    /// The lockstep checks the map in a piece per 65,536 cells (docs/remake/multiplayer.md §6): its grids are the largest state of
+    /// a match (on a 1024 x 1024 map 26 ms to hash whole on a capped processor, too much for one net tick).
+    /// </summary>
+    public override int StatePieces => PiecesByMapArea(CellsPerPiece);
+
+    const int CellsPerPiece = 1 << 16;
+
+    /// <summary>
+    /// A share of every grid (<see cref="SimSystem.PieceRange"/>) after the map's size; piece 0 with the continents' count, the
+    /// land cells and the map info: together what <see cref="WriteState"/> writes.
+    /// </summary>
+    public override void WriteStatePiece(int piece, int pieces, ChecksumWriter w)
+    {
+        w.Int32(Width);
+        w.Int32(Height);
+        w.Int32(WaterLevel);
+        w.Int32s(heights.AsSpan()[PieceRange(heights.Length, piece, pieces)]);
+        w.Int32s(patterns.AsSpan()[PieceRange(patterns.Length, piece, pieces)]);
+        w.UInt32s(gridStates.AsSpan()[PieceRange(gridStates.Length, piece, pieces)]);
+        foreach (var r in resources.AsSpan()[PieceRange(resources.Length, piece, pieces)]) { w.Int32(r.Amount); w.Int32(r.Type); }
+        w.Int32s(territory.AsSpan()[PieceRange(territory.Length, piece, pieces)]);
+        foreach (var e in exploration) w.Bytes(e.AsSpan()[PieceRange(e.Length, piece, pieces)]);
+        w.Int32s(continents.AsSpan()[PieceRange(continents.Length, piece, pieces)]);
+        if (piece != 0) return;
+        w.Int32(continentList.Count);
+        w.UInt32(landCells);
+        Info.WriteState(w);
+    }
 }

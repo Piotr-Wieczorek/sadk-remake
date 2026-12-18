@@ -610,14 +610,15 @@ of it (a command, the pause, a save) it posts as a request, served between two t
   | Form | Holds |
   |---|---|
   | `Save`, `Load` | the original's save layout (so the original's saves load), or the remake's extension record |
-  | `WriteChecksum` | the lockstep checksum, in the order of the original's (S 00784080) |
-  | `WriteState` | the remake's state hash: what the checksum leaves out |
+  | `WriteChecksum` | the record in the original's checksum form (S 00784080), where the original hashes one |
+  | `WriteState` | the remake's state hash: the record, then what it leaves out |
 
 - **A new field touches all four:** `Save` + `Load` + `WriteChecksum` (if the checksum covers it) + `WriteState`,
   all in that file. `Simulation/StateHashCoverageTests` catches a mutable field the state hash misses.
-- **The transmitted checksum is pluggable.** core.game contributes its records in the order of the original's
-  `ComputeChecksum` S 00784080 (`SimSystem.ChecksumOrder`), and simulation mods register theirs after it. The remake's
-  own bookkeeping goes to `WriteState` only.
+- **The lockstep checks the state hash, a part at a time.** Every net tick carries the random generator, the unique id
+  counter and one part's state hash, the world's own values and every system (core.game's and the mods' alike) in turn by
+  their ids (`World.ComputeNetTickCheck`, docs/remake/multiplayer.md §6). Everything `WriteState` writes is compared between
+  peers.
 - **Client state stays in client code.** A mod's simulation assembly holds only what the simulation touches, because
   everything it saves is checked between peers.
 - **Saves run at a tick boundary.** A load that draws a random number or takes a unique id fails.

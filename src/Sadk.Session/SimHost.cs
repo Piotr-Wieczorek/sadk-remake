@@ -141,10 +141,11 @@ public sealed record SimHostOptions
     public bool Watching { get; init; }
 
     /// <summary>
-    /// The checksum taken at every net tick boundary (sim-boundary.md §4.1); null: <see cref="World.ComputeChecksum"/>.
-    /// A compatibility checksum in the original's order and field rules (logic-core.md §3.6) plugs in here.
+    /// The check taken at every net tick boundary, from the world and the net tick (sim-boundary.md §4.1); null:
+    /// <see cref="World.ComputeNetTickCheck"/>. A tool or test that plays a divergence in one part wraps it (the headless runner's
+    /// <c>--desync-at=&lt;tick&gt;:&lt;part&gt;</c>).
     /// </summary>
-    public Func<World, uint>? Checksum { get; init; }
+    public Func<World, int, NetTickCheck>? Check { get; init; }
 
     /// <summary>
     /// The random and id fences (sim-boundary.md §10): between two ticks, nothing but a command may draw from the
@@ -162,7 +163,7 @@ public sealed record SimHostOptions
     /// With the ticks on a thread of their own: how many tick records may wait for the main thread with all their motion
     /// samples (sim-boundary.md §4.3). It is a rule about memory, not a limit of the game: a main thread that takes nothing
     /// for longer (a stall of seconds, a dragged window) lets the further records wait on the simulation's side, where a
-    /// motion sample is dropped as soon as a newer record holds one of the same entity; no event, grid change or checksum
+    /// motion sample is dropped as soon as a newer record holds one of the same entity; no event, grid change or net tick check
     /// is ever dropped, and the simulation never waits. The default holds 25 s of ticks at speed 1 and above a second at
     /// speed 20, which a frame that is merely slow never reaches.
     /// </summary>
@@ -208,11 +209,11 @@ public sealed record SimHostOptions
 /// what it computes depends on the world and its commands alone.
 /// <para>
 /// Every tick: the counter; on the tick that closes a net tick (<c>S = netTickLength × gameSpeed</c> logic ticks, the
-/// original's model also offline, where the length is 1) the transport's commands for that boundary, then the checksum and
+/// original's model also offline, where the length is 1) the transport's commands for that boundary, then the net tick's check and
 /// the transport's exchange; then the systems in their order. Commands the transport hands over between ticks (offline)
 /// run between two ticks with the previous tick's counter: as soon as they are submitted (the original's
 /// <c>QueueGameCommand</c> S 00408b10 dispatches them inside the interface call), else before the next tick. Every command
-/// that runs goes into <see cref="Log"/> with its tick and phase, every checksum with its net tick, so a replay
+/// that runs goes into <see cref="Log"/> with its tick and phase, every net tick's check with it, so a replay
 /// (<see cref="ReplayTransport"/>) runs the same session again.
 /// </para>
 /// <para>
@@ -231,7 +232,7 @@ public sealed partial class SimHost : ISimHost
     readonly World world;
     readonly ICommandTransport transport;
     readonly SimHostOptions options;
-    readonly Func<World, uint> checksum;
+    readonly Func<World, int, NetTickCheck> check;
     readonly List<TickRecord> published = new();
     readonly List<MotionSample> motion = new();
     readonly List<ScheduledCommand> due = new();
@@ -256,10 +257,10 @@ public sealed partial class SimHost : ISimHost
     public SimHost(World world, ICommandTransport transport, SimHostOptions options) : this(world, transport, options, null) { }
 
     /// <summary>
-    /// A driver for a world loaded from the host's save in a running network match (a resync, docs/remake/multiplayer.md §5): it goes
-    /// on from the host's net tick and sub-tick (<paramref name="at"/>, where the host's world stood when it saved), the transport is
-    /// running and is not started again, and the log begins at the loaded tick (a resynced player's replay is not whole; the host's
-    /// is).
+    /// A driver for a world loaded from the host's save in a running network match (a resync, docs/remake/multiplayer.md §5, or a save
+    /// the host loads into the match, §9): it goes on from the host's net tick and sub-tick (<paramref name="at"/>, where the host's
+    /// world stood when it saved, with the loaded world's tick), the transport is running and is not started again, and the log
+    /// begins at the loaded tick and says so (<see cref="CommandLog.StartTick"/>): its replay runs from the host's save of that tick.
     /// </summary>
     public static SimHost Resume(World world, ICommandTransport transport, SimHostOptions options, NetTickState at)
     {
@@ -278,8 +279,9 @@ public sealed partial class SimHost : ISimHost
         this.transport = transport;
         this.options = options;
         timestamp = options.Timestamp ?? System.Diagnostics.Stopwatch.GetTimestamp;
-        checksum = options.Checksum ?? (w => w.ComputeChecksum());
-        Log = new CommandLog(world.Setup) { Identity = world.Identity };
+        check = options.Check ?? ((w, n) => w.ComputeNetTickCheck(n));
+        // a world loaded from a save: its log begins there and says so (its replay needs the save)
+        Log = new CommandLog(world.Setup) { Identity = world.Identity, StartTick = world.LoadedFromSave ? world.BuiltTick : 0 };
         shown = new ShownWorld(world);
         publication = new FramePublication(world, PublisherSet.Of(world.Catalog), options.Fences);
         patcher = new GridPatcher(world.Catalog.Grids.Select(t => (PublishedGrid)Activator.CreateInstance(t, nonPublic: true)!));
@@ -293,9 +295,9 @@ public sealed partial class SimHost : ISimHost
             Fence();
             return;
         }
-        // the match start: the checksum of the world as built opens net tick 0 (StartGame 0x30005,
+        // the match start: the check of the world as built opens net tick 0 (StartGame 0x30005,
         // SendEventUserChecksum(0), logic-core.md §3.2)
-        uint start = checksum(world);
+        var start = check(world, 0);
         Log.Checksums.Add(new LoggedChecksum(0, world.Tick, start));
         transport.Start(State, start);
         Fence();
@@ -307,7 +309,7 @@ public sealed partial class SimHost : ISimHost
     public SimHostOptions Options => options;
 
     /// <summary>
-    /// The session so far: the commands that ran and the checksums (<see cref="FinishLog"/> adds the end).
+    /// The session so far: the commands that ran and the net ticks' checks (<see cref="FinishLog"/> adds the end).
     /// </summary>
     public CommandLog Log { get; }
 
@@ -486,7 +488,7 @@ public sealed partial class SimHost : ISimHost
     }
 
     /// <summary>
-    /// The log with its end: the last tick and the world's checksum now. With the ticks on a thread of their own it is a
+    /// The log with its end: the last tick and the world's state hash now. With the ticks on a thread of their own it is a
     /// request (<see cref="RequestLog"/>) this call waits for: the thread serves it between two ticks, so the wait is at most
     /// the tick that runs, and what comes back is a copy of the log as it stood then (the thread goes on writing its own).
     /// </summary>
@@ -502,7 +504,7 @@ public sealed partial class SimHost : ISimHost
     CommandLog EndLog()
     {
         Log.EndTick = world.Tick;
-        Log.EndChecksum = checksum(world);
+        Log.EndStateHash = world.ComputeStateHash();
         return Log;
     }
 
@@ -582,7 +584,7 @@ public sealed partial class SimHost : ISimHost
         CheckFences();
         world.BeginTick();
         lastTickReal = realNow;
-        uint? sum = null;
+        NetTickCheck? sum = null;
         // the original's AdvanceNetTick, right after the counter and before the systems (logic-core.md §3.2, §4.2)
         int s = world.Session.TicksPerNetTick;
         if (++subTick >= s)
@@ -593,7 +595,7 @@ public sealed partial class SimHost : ISimHost
             foreach (var c in due) Execute(c, CommandPhase.NetTickBoundary);
             netTick++;
             // after the boundary's commands, before the tick's systems (logic-core.md §3.6)
-            sum = checksum(world);
+            sum = check(world, netTick);
             Log.Checksums.Add(new LoggedChecksum(netTick, world.Tick, sum.Value));
             transport.EndNetTick(State, sum.Value);
         }

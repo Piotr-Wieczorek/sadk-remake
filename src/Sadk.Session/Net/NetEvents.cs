@@ -257,19 +257,21 @@ public sealed class KickUserEvent(string reason) : NetEvent(NetEventIds.KickUser
 }
 
 /// <summary>
-/// <c>EventUserChecksum</c> (tag 0x55555050, 0x30009): the net tick, the checksum, the sender's GUID.
+/// <c>EventUserChecksum</c> (tag 0x55555050, 0x30009): the net tick, the sender's check of it and the sender's GUID. The original
+/// carries its checksum (a u32) where the remake carries its check (<see cref="NetTickCheck.Write"/>: the random generator, the id
+/// counter, the part in turn and its hash; docs/remake/multiplayer.md §6), since protocol <c>0x5adc0005</c>.
 /// </summary>
-public sealed class UserChecksumEvent(int tick, uint checksum, NetGuid guid) : NetEvent(NetEventIds.SendChecksum)
+public sealed class UserChecksumEvent(int tick, NetTickCheck checksum, NetGuid guid) : NetEvent(NetEventIds.SendChecksum)
 {
     public int Tick = tick;
-    public uint Checksum = checksum;
+    public NetTickCheck Checksum = checksum;
     public NetGuid Guid = guid;
     public override uint ClassTag => NetClassTags.EventUserChecksum;
 
     internal override void WritePayload(SimBinaryWriter w)
     {
         w.Int32(Tick);
-        w.UInt32(Checksum);
+        Checksum.Write(w);
         NetWire.Guid(w, Guid);
     }
 }
@@ -348,7 +350,7 @@ public sealed class StateHashesEvent(StateHashKind kind, int tick, IReadOnlyList
 /// <summary>
 /// 0x3000e (<c>NE_InGame_ClientReconnect</c>, network-session.md §3.9): a player whose host was lost comes back, to the old host or
 /// to the successor. The original's <c>EventUserReJoinGame</c> carries the GUID and the net tick the player froze at; the remake's adds
-/// the logic tick and the checksum of that net tick, so the host tells a player that froze where it did from one that did not
+/// the logic tick and its check of that net tick (<see cref="NetTickCheck"/>), so the host tells a player that froze where it did from one that did not
 /// (that one is resynced, where the original kicks it with <c>!COULD NOT RECONNECT</c>).
 /// <para>
 /// The GUID is public (every game information carries it), so it names the slot but does not prove the player: the remake's event
@@ -356,7 +358,7 @@ public sealed class StateHashesEvent(StateHashKind kind, int tick, IReadOnlyList
 /// took its slot (<see cref="RejoinKeysEvent"/>). The original takes the GUID's word.
 /// </para>
 /// </summary>
-public sealed class RejoinEvent(NetGuid guid, int netTick, int tick, uint checksum, byte[] secret) : NetEvent(NetEventIds.ClientReconnect)
+public sealed class RejoinEvent(NetGuid guid, int netTick, int tick, NetTickCheck checksum, byte[] secret) : NetEvent(NetEventIds.ClientReconnect)
 {
     /// <summary>The bytes of a rejoin secret.</summary>
     public const int SecretBytes = 16;
@@ -364,7 +366,7 @@ public sealed class RejoinEvent(NetGuid guid, int netTick, int tick, uint checks
     public NetGuid Guid = guid;
     public int NetTick = netTick;
     public int Tick = tick;
-    public uint Checksum = checksum;
+    public NetTickCheck Checksum = checksum;
 
     /// <summary>
     /// The secret this player made for the session (<see cref="SecretBytes"/> bytes), sent only to the host it comes back to.
@@ -378,7 +380,7 @@ public sealed class RejoinEvent(NetGuid guid, int netTick, int tick, uint checks
         NetWire.Guid(w, Guid);
         w.Int32(NetTick);
         w.Int32(Tick);
-        w.UInt32(Checksum);
+        Checksum.Write(w);
         w.Bytes(Secret.AsSpan(0, SecretBytes));
     }
 }
@@ -571,13 +573,13 @@ public sealed class NetCodec(CommandRegistry commands)
             NetClassTags.RemakeKickUser => KickUserEvent.ReadRemake(r),
             NetClassTags.EventUserLeave => new UserLeaveEvent(NetWire.Guid(r)),
             NetClassTags.EventPlayerInformation => new PlayerInformationEvent(NetWire.Guid(r), r.Int32(), r.Int32(), r.Int32(), r.Int32()),
-            NetClassTags.EventUserChecksum => new UserChecksumEvent(r.Int32(), r.UInt32(), NetWire.Guid(r)),
+            NetClassTags.EventUserChecksum => new UserChecksumEvent(r.Int32(), NetTickCheck.Read(r), NetWire.Guid(r)),
             NetClassTags.EventUserLeft => new UserLeftEvent(r.Int32(), r.UInt32(), NetWire.Guid(r)),
             NetClassTags.EventUserInformation => ReadUserInformation(r),
             NetClassTags.EventGameInformation => new GameInformationEvent(type, SessionDescription.ReadOriginal(r)),
             NetClassTags.RemakeGameInformation => ReadRemakeGameInformation(type, r),
             NetClassTags.RemakeStateHashes => ReadStateHashes(r),
-            NetClassTags.RemakeUserReJoinGame => new RejoinEvent(NetWire.Guid(r), r.Int32(), r.Int32(), r.UInt32(), r.Bytes(RejoinEvent.SecretBytes)),
+            NetClassTags.RemakeUserReJoinGame => new RejoinEvent(NetWire.Guid(r), r.Int32(), r.Int32(), NetTickCheck.Read(r), r.Bytes(RejoinEvent.SecretBytes)),
             NetClassTags.RemakeRejoinKeys => RejoinKeysEvent.Read(type, r),
             NetClassTags.RemakePeerAddresses => ReadPeerAddresses(r),
             _ => throw new InvalidDataException($"unknown event class 0x{tag:x8} (type 0x{type:x5})"),

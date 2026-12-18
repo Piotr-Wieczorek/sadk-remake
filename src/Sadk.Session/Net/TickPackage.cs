@@ -1,3 +1,5 @@
+using Sadk.Engine.Simulation;
+
 namespace Sadk.Session.Net;
 
 /// <summary>
@@ -138,9 +140,9 @@ public sealed class TickPackageList
 }
 
 /// <summary>
-/// One checksum that arrived: a player's (by GUID) checksum of a net tick.
+/// One check that arrived: a player's (by GUID) check of a net tick (<see cref="NetTickCheck"/>).
 /// </summary>
-public readonly record struct ChecksumEntry(int Tick, NetGuid Guid, uint NetId, uint Checksum);
+public readonly record struct ChecksumEntry(int Tick, NetGuid Guid, uint NetId, NetTickCheck Checksum);
 
 /// <summary>
 /// The received checksums (the original's <c>ChecksumLog</c>, manager +0xc4, network-session.md §3.7; logic-core.md §3.6):
@@ -188,10 +190,11 @@ public sealed class ChecksumLog
 
     /// <summary>
     /// <c>ChecksumLog::VerifyLatest</c> S 00415a60: with nobody expected in sync; else the latest entries must be exactly the
-    /// expected number, all of the first one's tick and checksum. The findings are the original's text keys joined with
-    /// <c>" - "</c>.
+    /// expected number, all of the first one's tick and check. The findings are the original's text keys joined with
+    /// <c>" - "</c>; a check that differs names what differs (<see cref="NetTickCheck.Difference"/>, the part by its name in
+    /// <paramref name="parts"/>), where the original's names only the two checksums.
     /// </summary>
-    public bool VerifyLatest(int expected, out string report)
+    public bool VerifyLatest(int expected, out string report, IReadOnlyList<string>? parts = null)
     {
         report = "";
         if (expected == 0) return true;
@@ -203,7 +206,8 @@ public sealed class ChecksumLog
         foreach (var e in latest.Skip(1))
         {
             if (e.Tick != first.Tick) findings.Add($"!NetworkBasics/ErrorChecksumTimeDiffers ({e.Guid} net tick {e.Tick}, {first.Guid} net tick {first.Tick})");
-            if (e.Checksum != first.Checksum) findings.Add($"!NetworkBasics/ErrorChecksumSumDiffers ({e.Guid} {e.Checksum:x8}, {first.Guid} {first.Checksum:x8} at net tick {first.Tick})");
+            if (e.Checksum != first.Checksum)
+                findings.Add($"!NetworkBasics/ErrorChecksumSumDiffers ({e.Guid}, {first.Guid} at net tick {first.Tick}: {e.Checksum.Difference(first.Checksum, parts)})");
         }
         report = string.Join(" - ", findings);
         return findings.Count == 0;

@@ -156,12 +156,12 @@ public sealed class BuildingComponentTests
             s.Host.Step(1);
             host.Step(1);
             Assert.Equal(s.World.ComputeStateHash(), loaded.ComputeStateHash());
-            Assert.Equal(s.World.ComputeChecksum(), loaded.ComputeChecksum());
+            Assert.Equal(s.World.ComputeStateHash(), loaded.ComputeStateHash());
         }
         // the state enters the checksum
-        uint before = s.World.ComputeChecksum();
+        uint before = s.World.ComputeStateHash();
         s.Building.Component<CounterState>(CounterType.Name)!.Count++;
-        Assert.NotEqual(before, s.World.ComputeChecksum());
+        Assert.NotEqual(before, s.World.ComputeStateHash());
     }
 
     [Fact]

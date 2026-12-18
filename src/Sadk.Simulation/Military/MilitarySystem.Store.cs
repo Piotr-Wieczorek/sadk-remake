@@ -179,9 +179,6 @@ public sealed partial class MilitarySystem : ISaveSection
 
     // ── checksum and state ──────────────────────────────────────────────────────────────────────────────────────────
 
-    /// <inheritdoc/>
-    public override int ChecksumOrder => 6;
-
     /// <summary>
     /// <c>NMilitary::System::StoreUntagged</c> S 00570120 (military.md §7), item 6 of <c>nGame::System::ComputeChecksum</c>
     /// S 00784080: the system's Store (S 0056ffe0) without its tags, each projectile, fight and group with the global next-id

@@ -50,7 +50,9 @@ public sealed class MapScriptTests
                 {
                     var events = r.Events.ToArray();
                     Events.AddRange(events.Select(e => (r.Tick, e)));
-                    Checksums.Add(World.ComputeChecksum());
+                    // the records of the original's checksum: a loaded campaign's sacrifices differ in what their save leaves out
+                    // (docs/known-bugs.md, "A load does not keep two values the state hash holds")
+                    Checksums.Add(SimKit.Records(World));
                     if (FinishCinematics && events.Any(e => e is ScriptUi { Function: "menu.startCinematic" }))
                     {
                         Assert.True(Host.Submit(new CinematicFinished(), force: true).Queued);

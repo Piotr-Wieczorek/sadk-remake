@@ -40,21 +40,26 @@ namespace Sadk.Headless;
 ///     buildings placed complete, depots full, the map seen), --god=0,2 the named slots; --navy prints the sea routes and the
 ///     ships at the end; without --commands the --ticks run lists the buildings placed and completed, the attacks
 ///     ("!You are under attack!"), the territory buildings removed and every destroy countdown started (a computer player
-///     burning a building it expects to lose), then each player's buildings and stock
-/// world --load=<file.aav> [--commands=<file>] [--ticks=<n>] [--save=<file.aav>] [--navy]
+///     burning a building it expects to lose), then each player's buildings and stock, and the time of the ticks (mean, p99,
+///     the slowest with the part of the lockstep's check in turn); --hash-cost[=<repeats>] prints at the end what the state
+///     hash and each part of the net tick's check cost; --no-check leaves the checks out (each empty), to measure the
+///     simulation alone
+/// world --load=<file.aav> [--commands=<file>] [--ticks=<n>] [--save=<file.aav>] [--navy] [--hash-cost[=<repeats>]] [--no-check]
 ///     builds the world from a save instead of a map and runs on as above (a script's commands from the save's tick on)
 /// world --map=<name> --roundtrip=<tick>,<tick> [--ticks=<end>] [--commands=<file>] [--save=<folder>]
 ///     the save and load check: saves at each tick, loads, saves again (bytes equal?) and runs to the end tick, comparing the
 ///     checksum and the state hash after every tick with the uninterrupted run; --save keeps the saves in a folder
-/// host --map=<name> --slots=<list> [--port=<n>] [--password=<text>] [--name=<text>] [--seed=<n>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>]
+/// host --map=<name> --slots=<list> [--port=<n>] [--password=<text>] [--name=<text>] [--seed=<n>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>[:<part>]]
 ///      [--ping=<s>] [--stall-timeout=<s>] [--wait=<s>] [--install=...] [--out=...] [--game-folder=...] [--mod-dir=...] [--enable=...] [--setting=...]
-/// join [--port=<n>] [--password=<text>] [--name=<text>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>] [--stall-timeout=<s>] [--wait=<s>] [...]
+/// join [--port=<n>] [--password=<text>] [--name=<text>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>[:<part>]] [--stall-timeout=<s>] [--wait=<s>] [...]
 ///     a network match in lockstep between two or more processes over TCP on 127.0.0.1 (network-session.md §3): host opens the
 ///     session on a map (port 5479 by default; the --slots entries "remote" are the joiners' slots, the computers play as
 ///     usual) and starts it when every human slot is filled; join connects and is refused by the gates (protocol version,
 ///     content hash of the mod set and rules, password) with the original's kick reasons; each side runs --ticks ticks with
 ///     its own --commands script as its player, then the sides exchange their per-system state hashes and print a summary;
-///     --desync-at changes one unit of this side's stock at a tick (a test switch) and the desync report names the system;
+///     --desync-at changes one unit of this side's stock at a tick (a test switch) and the desync report names the system; with
+///     :<part> (a part of the net tick's check, World.CheckParts, or random, ids) this side's check and state hashes differ in that
+///     part from the tick on, until a resync (how soon a part's difference is seen);
 ///     --ping sets the host's ping and net tick length period (0: none), --stall-timeout the seconds before a silent peer is
 ///     dropped (0: wait); exit code 0 in sync and equal, 3 a desync, 1 an error or a refusal
 ///     every command on a map (world, replay, host, join --map=<name>, verify --map=<name>) loads the mods the map brings and needs
@@ -127,8 +132,8 @@ static partial class Program
         Console.Error.WriteLine("       Sadk.Headless world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--victory=<name>] [--seed=<n>] [--god[=<slots>]] [--commands=<file>] [--enable=<id>,<id>] [--setting=<name>=<value>;...] [--ticks=<n>] [--log=<file>] [--save=<file.aav>] [--navy]");
         Console.Error.WriteLine("       Sadk.Headless world --load=<file.aav> [--commands=<file>] [--ticks=<n>] [--save=<file.aav>] [--navy]");
         Console.Error.WriteLine("       Sadk.Headless world --map=<name> --roundtrip=<tick>,<tick> [--ticks=<end>] [--commands=<file>] [--save=<folder>]");
-        Console.Error.WriteLine("       Sadk.Headless host --map=<name> --slots=<list with remote slots> [--port=<n>] [--password=<text>] [--name=<text>] [--seed=<n>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>] [--ping=<s>] [--stall-timeout=<s>] [--wait=<s>]");
-        Console.Error.WriteLine("       Sadk.Headless join [--port=<n>] [--password=<text>] [--name=<text>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>] [--stall-timeout=<s>] [--wait=<s>]");
+        Console.Error.WriteLine("       Sadk.Headless host --map=<name> --slots=<list with remote slots> [--port=<n>] [--password=<text>] [--name=<text>] [--seed=<n>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>[:<part>]] [--ping=<s>] [--stall-timeout=<s>] [--wait=<s>]");
+        Console.Error.WriteLine("       Sadk.Headless join [--port=<n>] [--password=<text>] [--name=<text>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>[:<part>]] [--stall-timeout=<s>] [--wait=<s>]");
         Console.Error.WriteLine("       a map's own mods are loaded with it (world, replay, host, join); --map-code=allow|without says whether its code runs");
         Console.Error.WriteLine("       Sadk.Headless audit [--repo=<folder>] [--out=<file>] [--format=md|json]");
         Console.Error.WriteLine("       Sadk.Headless defs [--to=<folder>] [--install=<game folder>] [--out=<conversion>] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]");

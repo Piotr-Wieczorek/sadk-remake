@@ -581,15 +581,15 @@ public sealed class WorldBuildTests
         var loaded = MatchKit.Map("MP_2P_steinfjord");
         var a = MatchKit.Build(loaded);
         var b = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
-        Assert.Equal(a.ComputeChecksum(), b.ComputeChecksum());
+        Assert.Equal(a.ComputeStateHash(), b.ComputeStateHash());
         Assert.Equal(a.ComputeStateHash(), b.ComputeStateHash());
         Assert.Equal(a.TakeEvents().Select(Describe), b.TakeEvents().Select(Describe));
         var richer = MatchKit.Build(loaded, MatchKit.Setup(loaded) with { StartResources = 0 });
-        Assert.NotEqual(a.ComputeChecksum(), richer.ComputeChecksum());
+        Assert.NotEqual(a.ComputeStateHash(), richer.ComputeStateHash());
         var revealed = MatchKit.Build(loaded, MatchKit.Setup(loaded) with { RevealMap = true });
         // exploration is not in the checksum, but the reveal lets each player spot the castles on cells it explored
         // (ExploreArea's second step, S 00674800), and the spotted flags are
-        Assert.NotEqual(a.ComputeChecksum(), revealed.ComputeChecksum());
+        Assert.NotEqual(a.ComputeStateHash(), revealed.ComputeStateHash());
         Assert.NotEqual(a.ComputeStateHash(), revealed.ComputeStateHash());
     }
 

@@ -31,7 +31,7 @@ static partial class Program
         var map = MatchMaps.ForSave(vfs, save);
         var world = World.Load(set.Simulation!, set.Registry, save, set.MatchScripts is { } support ? map.ScriptSource(vfs, support, runCode: AllowsMapCode(opts)) : null);
         long ms = clock.ElapsedMilliseconds;
-        var host = new SimHost(world, new OfflineTransport(set.Simulation!.Commands), SimHostOptions.For(set) with { Fences = true });
+        var host = new SimHost(world, new OfflineTransport(set.Simulation!.Commands), SimHostOptions.For(set) with { Fences = true, Check = NoCheck(opts) });
         var built = host.Flush().Records.SelectMany(r => r.Events.ToArray()).ToList();
         Console.WriteLine($"{save}; loaded in {ms} ms: tick {world.Tick}, unique id counter {world.Ids.Next}");
         foreach (var g in built.OfType<EntityAdded>().GroupBy(e => e.Kind.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
@@ -41,7 +41,7 @@ static partial class Program
         foreach (var m in world.MissingMods) Console.WriteLine($"  warning: the save ran with the mod {m}, which is not loaded");
         foreach (var m in world.ChangedMods) Console.WriteLine($"  warning: the save ran with another {m}");
         foreach (var w in world.BuildWarnings) Console.WriteLine($"  warning: {w}");
-        Console.WriteLine($"checksum {world.ComputeChecksum():x8}, state hash {world.ComputeStateHash():x8}");
+        Console.WriteLine($"state hash {world.ComputeStateHash():x8}");
         if (opts.GetValueOrDefault("commands") is { Length: > 0 } script)
         {
             var commands = ReadScript(script, set);
@@ -54,8 +54,23 @@ static partial class Program
             PrintScriptEvents(-1, built);
             if (ticks > 0) PrintScriptSummary(world, RunScriptTicks(set, host, ticks), Array.Empty<string>());
         }
-        else if (ticks > 0) host.Step(ticks);
-        Console.WriteLine($"tick {world.Tick}: checksum {world.ComputeChecksum():x8}, state hash {world.ComputeStateHash():x8}");
+        else if (ticks > 0)
+        {
+            var stepping = Stopwatch.StartNew();
+            var tickTimes = new List<(double Ms, int Tick, string Part)>(ticks);
+            for (int t = 0; t < ticks; t++)
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                var stepped = host.Step(1).Records;
+                double tickMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+                var check = stepped.Select(r => r.Checksum).FirstOrDefault(c => c is not null);
+                tickTimes.Add((tickMs, world.Tick, check is { } c ? NetTickCheck.PartName(c.Part, world.CheckParts) : "-"));
+            }
+            Console.WriteLine($"{ticks} ticks in {stepping.ElapsedMilliseconds} ms");
+            PrintTickTimes(tickTimes);
+        }
+        Console.WriteLine($"tick {world.Tick}: state hash {world.ComputeStateHash():x8}");
+        if (opts.ContainsKey("hash-cost")) PrintHashCost(world, IntOption(opts, "hash-cost", 20));
         if (opts.ContainsKey("navy")) PrintNavy(world);
         if (opts.GetValueOrDefault("save") is { Length: > 0 } output)
         {
@@ -67,7 +82,7 @@ static partial class Program
 
     /// <summary>
     /// <c>world --map=&lt;name&gt; --roundtrip=&lt;tick&gt;,&lt;tick&gt; --ticks=&lt;end&gt; [--commands=&lt;file&gt;]</c>: the save and
-    /// load check. One run from the map to the end tick records the checksum and the state hash after every tick (and every
+    /// load check. One run from the map to the end tick records the state hash after every tick (and every
     /// system's state hash) and saves the world at each named tick, before that tick's commands; then each save is loaded into
     /// a new world, saved again (the bytes must be equal), and run to the end with the commands from its tick on, compared tick
     /// by tick. Prints the first difference with the systems whose state differs.
@@ -85,11 +100,11 @@ static partial class Program
         var clock = Stopwatch.StartNew();
         var world = new World(set.Simulation!, setup, new WorldInputs(set.Registry, map.Map));
         var host = new SimHost(world, new OfflineTransport(set.Simulation!.Commands), options);
-        var reference = new Dictionary<int, (uint Checksum, uint State, IReadOnlyList<(string Id, uint Hash)> Systems)>();
+        var reference = new Dictionary<int, (uint State, IReadOnlyList<(string Id, uint Hash)> Systems)>();
         var saves = new List<(int Tick, byte[] Bytes)>();
         Drive(host, world, commands, end, t =>
         {
-            reference[t] = (world.ComputeChecksum(), world.ComputeStateHash(), world.ComputeStateHashes());
+            reference[t] = (world.ComputeStateHash(), world.ComputeStateHashes());
             if (Array.IndexOf(saveTicks, t) >= 0)
             {
                 var bytes = host.Save();
@@ -123,11 +138,12 @@ static partial class Program
             {
                 if (diverged is not null) return;
                 var r = reference[t];
-                if (loaded.ComputeChecksum() == r.Checksum && loaded.ComputeStateHash() == r.State) return;
+                uint state = loaded.ComputeStateHash();
+                if (state == r.State) return;
                 diverged = t;
                 var mine = loaded.ComputeStateHashes();
                 var differ = mine.Zip(r.Systems).Where(p => p.First.Hash != p.Second.Hash).Select(p => p.First.Id);
-                Console.WriteLine($"  tick {tick}: diverged at tick {t} (checksum {loaded.ComputeChecksum():x8} vs {r.Checksum:x8}): {string.Join(", ", differ)}");
+                Console.WriteLine($"  tick {tick}: diverged at tick {t} (state hash {state:x8} vs {r.State:x8}): {string.Join(", ", differ)}");
             }, stop: () => diverged is not null);
             Console.WriteLine($"  save at tick {tick}: {bytes.Length} bytes, loaded and run to {loaded.Tick} in {clock.ElapsedMilliseconds} ms; " +
                               $"saved again: {resave}; {(diverged is null ? "every tick equal" : $"DIVERGED at {diverged}")}");
@@ -162,6 +178,47 @@ static partial class Program
                                   $"expedition {(s.ExpeditionActive ? $"state {s.ExpeditionState}" : "off")}, military {s.MilitaryActive}, " +
                                   $"{s.Packages.Count} packages, {s.CargoSettlers.Count} settlers, units [{string.Join(", ", s.ExpeditionUnits)}], " +
                                   $"orders {s.ExpeditionOrders.Count}");
+    }
+
+    /// <summary>
+    /// <c>--no-check</c>, a measurement: the net ticks' checks left out (each an empty one), so a run's tick times show what the
+    /// simulation alone costs beside a run with them. Null without it: the world's own check.
+    /// </summary>
+    static Func<World, int, NetTickCheck>? NoCheck(Dictionary<string, string> opts) =>
+        opts.ContainsKey("no-check") ? static (_, _) => default : null;
+
+    /// <summary>
+    /// <c>--hash-cost[=&lt;repeats&gt;]</c>: what the lockstep's hashes cost on this world, each the median of the repeats in
+    /// microseconds: the whole state hash, a net tick's check over every part in turn (<see cref="World.ComputeNetTickCheck"/>: the
+    /// mean and the slowest), and each part's hash (<see cref="World.ComputePartHash"/>), largest first.
+    /// </summary>
+    static void PrintHashCost(World world, int repeats)
+    {
+        repeats = Math.Max(1, repeats);
+        static double Median(List<double> v) { v.Sort(); return v[v.Count / 2]; }
+        double Time(Action a)
+        {
+            var samples = new List<double>(repeats);
+            for (int i = 0; i < repeats; i++)
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                a();
+                samples.Add(Stopwatch.GetElapsedTime(t0).TotalMicroseconds);
+            }
+            return Median(samples);
+        }
+        Console.WriteLine($"hash cost at tick {world.Tick} (median of {repeats}, µs):");
+        Console.WriteLine($"  state hash {Time(() => world.ComputeStateHash()),10:F1}");
+        var parts = world.CheckParts;
+        var rows = new List<(string Id, double Us)>();
+        for (int part = 0; part < parts.Count; part++)
+        {
+            int p = part;
+            rows.Add((parts[p], Time(() => world.ComputeNetTickCheck(p))));
+        }
+        Console.WriteLine($"  net tick check: mean {rows.Average(r => r.Us):F1}, slowest {rows.Max(r => r.Us):F1} ({rows.MaxBy(r => r.Us).Id}), {parts.Count} parts");
+        foreach (var (id, us) in rows.OrderByDescending(r => r.Us))
+            Console.WriteLine($"  {id,-40} {us,10:F1}");
     }
 
     static int FirstDifference(byte[] a, byte[] b)

@@ -327,24 +327,25 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// The state hash of each system (<see cref="SimSystem.WriteState"/>), in tick order: where two worlds that should be
-    /// equal differ.
+    /// The state hash of the world's own values (<see cref="HeadPart"/>: the tick, the random generator, the session's values and the
+    /// unique id counter; not what the match's mods and settings add, which the first part of the lockstep's check holds besides), then
+    /// of each system's whole state (<see cref="SimSystem.WriteState"/> with its <c>[Saved]</c> members) in tick order: where two worlds
+    /// that should be equal differ, also two of different rule layers that walk alike.
     /// </summary>
     public IReadOnlyList<(string Id, uint Hash)> ComputeStateHashes()
     {
-        var result = new List<(string, uint)>();
-        var head = new ChecksumWriter();
-        head.Int32(Tick);
-        Random.WriteChecksum(head);
-        Session.WriteChecksum(head);
-        Ids.WriteChecksum(head);
-        result.Add(("world", head.Value));
-        foreach (var s in systems)
+        var result = new (string, uint)[systems.Length + 1];
+        var w = new ChecksumWriter();
+        w.Int32(Tick);
+        Random.WriteChecksum(w);
+        Session.WriteChecksum(w);
+        Ids.WriteChecksum(w);
+        result[0] = (HeadPart, w.Value);
+        for (int i = 0; i < systems.Length; i++)
         {
-            var w = new ChecksumWriter();
-            s.WriteState(w);
-            if (SavedFields.Has(s.GetType())) SavedFields.WriteChecksum(s, w);
-            result.Add((s.Id, w.Value));
+            w.Reset();
+            WriteSystemState(systems[i], w);
+            result[i + 1] = (systems[i].Id, w.Value);
         }
         return result;
     }

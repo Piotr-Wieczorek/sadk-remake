@@ -17,8 +17,8 @@ namespace Sadk.Tests.Simulation;
 
 /// <summary>
 /// The regression capture of a round (docs/development.md "The regression capture"): eight sessions of core.game alone, each
-/// writing a capture of its run to <c>&lt;SADK_FAITHFUL_CAPTURE&gt;/&lt;session&gt;.txt</c>: the lockstep checksum after every
-/// tick, the state hash every 25 ticks, every save section's bytes hashed every 500 ticks, and every 2000 ticks a save that is
+/// writing a capture of its run to <c>&lt;SADK_FAITHFUL_CAPTURE&gt;/&lt;session&gt;.txt</c>: the lockstep's check of every net
+/// tick (<see cref="NetTickCheck"/>), the state hash every 25 ticks, every save section's bytes hashed every 500 ticks, and every 2000 ticks a save that is
 /// loaded, saved again and continued from the loaded world (a campaign session is not reloaded: a loaded campaign world needs
 /// its map script's source, which a save does not carry). A round captures on <c>origin/master</c> and on its branch and
 /// compares the folders; every difference is a change of the simulation that a named change of the round explains. Without the
@@ -71,10 +71,15 @@ public static partial class FaithfulCapture
         while (s.World.Tick < ticks)
         {
             plan(s);
+            NetTickCheck? check = null;
             foreach (var r in s.Host.Step(1).Records)
+            {
+                check ??= r.Checksum;
                 if (r.Events.ToArray().Any(e => e is ScriptUi { Function: "menu.startCinematic" })) s.Submit(new CinematicFinished());
+            }
             int t = s.World.Tick;
-            s.Lines.Add($"{t} c {s.World.ComputeChecksum():x8}");
+            // the net tick's check (offline every tick closes a net tick at speed 1; a faster session's ticks between write none)
+            if (check is { } c) s.Lines.Add($"{t} c {c}");
             if (t % StateEvery == 0) s.Lines.Add($"{t} s {s.World.ComputeStateHash():x8}");
             if (t % SectionsEvery == 0)
             {

@@ -109,7 +109,7 @@ public sealed class SettlerMatchTests(ITestOutputHelper output)
     public void TheSameSessionTwiceGivesTheSameNetTickChecksums()
     {
         if (!MatchKit.Available) return;
-        List<uint> Once()
+        List<NetTickCheck> Once()
         {
             var (_, host, _) = Start();
             host.Step(700);

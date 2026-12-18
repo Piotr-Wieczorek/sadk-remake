@@ -199,6 +199,8 @@ public sealed partial class LobbyOverlayView : Control
     string? joinPassword;
     // a room to open once the lobby has taken the last one off its list
     FreeGameMap? hostNext;
+    // the save the host chose for the room hostNext opens (LobbySetupGameDialog.PendingSaveFor), chosen again once it is open
+    string? saveNext;
     (LobbyGameInfo Game, string? Password)? joinedAt;
     string seenNeeds = "";
 
@@ -359,6 +361,12 @@ public sealed partial class LobbyOverlayView : Control
         {
             if (maps.FirstOrDefault(m => string.Equals(m.Path, path, StringComparison.OrdinalIgnoreCase) || string.Equals(m.Name, path, StringComparison.OrdinalIgnoreCase)) is not { } map) return;
             OpenRoomOn(map);
+            // the save the host chose before the mod set changed (LobbySetupGameDialog.PendingSaveFor): now, or once the room is open
+            if (p.Save is { Length: > 0 } save)
+            {
+                if (activeSession is { IsHost: true }) SetupDialog.ChooseSave(save);
+                else saveNext = save;
+            }
         }
         else if (p.Room == "join")
         {
@@ -377,7 +385,12 @@ public sealed partial class LobbyOverlayView : Control
     {
         var verdict = entry.Host(map.Path);
         if (verdict.Step == RoomStep.Go) OpenRoomOn(map);
-        else if (verdict.Step == RoomStep.Enter) Again(("room", "host"), ("map", map.Path));
+        else if (verdict.Step == RoomStep.Enter)
+        {
+            // a save the host chose on this map is chosen again once the room is open in the map's mod set
+            if (SetupDialog.PendingSaveFor(map.Path) is { } save) Again(("room", "host"), ("map", map.Path), ("save", save));
+            else Again(("room", "host"), ("map", map.Path));
+        }
         else if (SetupDialog.Visible) SetupDialog.SetStatus(verdict.Text, isError: true);
         else Refuse(verdict.Text);
     }
@@ -534,6 +547,8 @@ public sealed partial class LobbyOverlayView : Control
         {
             hostNext = null;
             HostRoom(map);
+            if (saveNext is { } save && activeSession is { IsHost: true }) SetupDialog.ChooseSave(save);
+            saveNext = null;
         }
 
         if (activeSession is not null)
@@ -1016,6 +1031,7 @@ public sealed partial class LobbyOverlayView : Control
         hostLink = null;
         matchLaunchPending = false;
         hostNext = null;
+        saveNext = null;
         joinedAt = null;
         seenNeeds = "";
         checkRoom = false;
@@ -1062,7 +1078,8 @@ public sealed record LobbyParams(
     string? Room = null,
     string? Map = null,
     int Game = 0,
-    string? Needs = null);
+    string? Needs = null,
+    string? Save = null);
 
 /// <summary>Holds the active <see cref="LobbyOverlayView"/> for unattended intent handlers.</summary>
 public sealed class LobbyScreen

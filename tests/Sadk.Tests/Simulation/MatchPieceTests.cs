@@ -156,7 +156,7 @@ public sealed class MatchPieceTests
         Assert.Contains(on.Identity.Systems!, s => s.Id == "m.quiet");
         Assert.DoesNotContain(off.Identity.Systems!, s => s.Id == "m.quiet");
         Assert.DoesNotContain(MatchIdentity.Of(catalog, null, Match(PieceSettings(), ("m.on", "false"))).Systems!, s => s.Id == "m.quiet");
-        Assert.NotEqual(on.ComputeChecksum(), off.ComputeChecksum());
+        Assert.NotEqual(on.ComputeStateHash(), off.ComputeStateHash());
     }
 
     // ── the test mod ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -184,11 +184,11 @@ public sealed class MatchPieceTests
 
         // switched off, the match checksums as the base game's: the toll's settings are not hashed by their values
         var original = new World(SimKit.Catalog(SimKit.CoreGame), new MatchSetup { Players = new[] { 0 } });
-        Assert.Equal(original.ComputeChecksum(), off.ComputeChecksum());
         Assert.Equal(original.ComputeStateHash(), off.ComputeStateHash());
-        Assert.Equal(original.ComputeChecksum(), Mapless(catalog, Values(false, 9)).ComputeChecksum());
-        Assert.NotEqual(original.ComputeChecksum(), on.ComputeChecksum());
-        Assert.NotEqual(on.ComputeChecksum(), Mapless(catalog, Values(true, 5)).ComputeChecksum());
+        Assert.Equal(original.ComputeStateHash(), off.ComputeStateHash());
+        Assert.Equal(original.ComputeStateHash(), Mapless(catalog, Values(false, 9)).ComputeStateHash());
+        Assert.NotEqual(original.ComputeStateHash(), on.ComputeStateHash());
+        Assert.NotEqual(on.ComputeStateHash(), Mapless(catalog, Values(true, 5)).ComputeStateHash());
 
         // the base game alone: the match runs the catalog's pieces and systems and records no named implementation
         Assert.Same(original.Catalog.Named, original.Named);
@@ -297,7 +297,7 @@ public sealed class MatchPieceTests
         var loaded = World.Load(defaults, MatchKit.Registry, save);
         Assert.Equal(4, Assert.IsType<TollRouter>(Router(loaded)).Coins);
         Assert.Equal(treasury.Collected, loaded.System<Treasury>().Collected);
-        Assert.Equal(world.ComputeChecksum(), loaded.ComputeChecksum());
+        Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
         Assert.DoesNotContain(loaded.BuildWarnings, w => w.Contains("named implementations") || w.Contains("systems") || w.Contains("match settings"));
         var loadedHost = MatchKit.GameSpeedHost(loaded);
         host.Step(Ticks / 2);
@@ -337,8 +337,8 @@ public sealed class MatchPieceTests
         {
             one.Step(50);
             nine.Step(50);
-            oneChecksums.Add(one.World.ComputeChecksum());
-            nineChecksums.Add(nine.World.ComputeChecksum());
+            oneChecksums.Add(one.World.ComputeStateHash());
+            nineChecksums.Add(nine.World.ComputeStateHash());
         }
         Assert.NotSame(Router(one.World), Router(nine.World));
         int routes = one.World.System<Treasury>().Collected;
@@ -361,7 +361,7 @@ public sealed class MatchPieceTests
             for (int i = 0; i < Ticks / 50; i++)
             {
                 host.Step(50);
-                checksums.Add(host.World.ComputeChecksum());
+                checksums.Add(host.World.ComputeStateHash());
             }
             return (checksums, host.World.System<Treasury>().Collected);
         }

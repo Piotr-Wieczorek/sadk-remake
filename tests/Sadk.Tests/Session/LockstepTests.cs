@@ -61,7 +61,7 @@ public sealed class LockstepTests
     /// A host and its clients through the join and the match start, each with its world and driver.
     /// </summary>
     static (LoopbackHub Hub, Peer Host, Peer[] Clients) Start(int clients, NetSessionOptions? hostOptions = null, Func<int, NetSessionOptions>? clientOptions = null,
-        Func<long>? timestamp = null)
+        Func<long>? timestamp = null, Func<World, int, NetTickCheck>? clientCheck = null)
     {
         var hub = new LoopbackHub();
         var host = new Peer("host", NetSession.Host(hub.Host(), Catalog.Commands, hostOptions ?? Options("host"), Setup(clients + 1), Array.Empty<(string, string)>()));
@@ -72,16 +72,17 @@ public sealed class LockstepTests
         PumpUntil(all, () => joined.All(c => c.Session.LocalSlot >= 0) && host.Session.Description.Slots.Count(s => s.IsFilled && s.Kind == SlotKindNet.Human) == clients + 1);
         Assert.True(host.Session.StartLoading());
         PumpUntil(all, () => all.All(p => p.Session.LoadingRequested));
-        foreach (var p in all) Build(p, timestamp);
+        foreach (var p in all) Build(p, timestamp, p == host ? null : clientCheck);
         PumpUntil(all, () => all.All(p => p.Session.State == NetSessionState.GameRunning));
         return (hub, host, joined);
     }
 
-    static void Build(Peer p, Func<long>? timestamp = null)
+    static void Build(Peer p, Func<long>? timestamp = null, Func<World, int, NetTickCheck>? check = null)
     {
         p.World = new World(Catalog, p.Session.LocalSetup, new WorldInputs { MatchSettings = p.Session.MatchSettings });
-        p.Host = new SimHost(p.World, p.Session, SimKit.Options() with { LocalPlayer = p.Session.LocalPlayer, Timestamp = timestamp, LongestSleepMilliseconds = timestamp is null ? 50 : 1 });
+        p.Host = new SimHost(p.World, p.Session, SimKit.Options() with { LocalPlayer = p.Session.LocalPlayer, Timestamp = timestamp, LongestSleepMilliseconds = timestamp is null ? 50 : 1, Check = check });
         p.Session.StateHashes = p.World.ComputeStateHashes;
+        p.Session.CheckParts = p.World.CheckParts;
     }
 
     /// <summary>
@@ -315,7 +316,8 @@ public sealed class LockstepTests
         var (_, host, clients) = Start(1);
         var client = clients[0];
         var peers = new[] { host, client };
-        Run(peers, 150, (p, tick) =>
+        // a round of the check's parts after the perturbation, and the packages' delay (four ticks a net tick)
+        Run(peers, 50 + (host.World!.CheckParts.Count + 4) * 4, (p, tick) =>
         {
             if (p == client && tick == 50) p.World!.System<Recorder>().Journal.Add("perturbed");
         });
@@ -326,10 +328,54 @@ public sealed class LockstepTests
             var system = Assert.Single(report.Systems);
             Assert.Equal("test.recorder", system.System);
             Assert.False(p.Session.InSync);
+            // the check of the recorder's turn named it, and the player's letter with it
+            Assert.Equal("test.recorder", p.Session.DesyncPart);
+            Assert.Contains(p.Session.Notices, n => n.Kind == SessionNoticeKind.Desync && n.Message!.Args.SequenceEqual(new[] { "test.recorder" }));
         }
-        // detected at the boundary whose package carries the first differing checksum: two net ticks after it was taken
-        int detected = host.Session.DesyncReports[0].NetTick;
-        Assert.Equal(50 / 4 + 1 + 2 + 1, detected);
+        // the recorder's state differs from net tick 13 on (the first to begin after tick 50, four ticks a net tick); its hash goes
+        // with the net ticks whose turn is its part, so the first differing check is taken at the first such net tick from 13 on,
+        // at most N - 1 later for N parts, and seen at the boundary whose package carries it: two net ticks after it was taken
+        var parts = host.World!.CheckParts;
+        int part = parts.ToList().IndexOf("test.recorder"), first = 50 / 4 + 1;
+        int taken = first + (part - first % parts.Count + parts.Count) % parts.Count;
+        Assert.InRange(taken - first, 0, parts.Count - 1);
+        Assert.Equal(taken + 2 + 1, host.Session.DesyncReports[0].NetTick);
+    }
+
+    /// <summary>
+    /// Every part of the check (docs/remake/multiplayer.md §6) is seen within one round of the parts when it alone parts: the random
+    /// generator and the id counter at the net tick they part, a part of the world at its next turn. The part is played as parted
+    /// by the check alone (<see cref="SimHostOptions.Check"/>), so each part is tried without knowing how to change its state.
+    /// </summary>
+    [Fact]
+    public void EveryPartsDifferenceIsSeenWithinOneRoundOfTheParts()
+    {
+        var parts = new World(Catalog, Setup(2), new WorldInputs()).CheckParts;
+        Assert.True(parts.Count > 10, $"{parts.Count} parts");
+        foreach (var name in parts.Prepend("ids").Prepend("random"))
+        {
+            const int From = 30;
+            var (_, host, clients) = Start(1, clientCheck: (w, n) =>
+            {
+                var c = w.ComputeNetTickCheck(n);
+                if (n < From) return c;
+                return name switch
+                {
+                    "random" => c with { Random = ~c.Random },
+                    "ids" => c with { Ids = c.Ids + 1 },
+                    _ => parts[c.Part] == name ? c with { Hash = ~c.Hash } : c,
+                };
+            });
+            var peers = new[] { host, clients[0] };
+            int ticksPerNetTick = host.World!.Session.TicksPerNetTick;
+            Run(peers, (From + parts.Count + 4) * ticksPerNetTick);
+            // the first: a part that parts only on its turn agrees again at the next net tick and parts again a round later
+            var desync = host.Session.Notices.First(n => n.Kind == SessionNoticeKind.Desync);
+            int part = parts.ToList().IndexOf(name);
+            int taken = part < 0 ? From : From + (part - From % parts.Count + parts.Count) % parts.Count;
+            Assert.Contains($"!DESYNC DETECTED at net tick {taken + 3}:", desync.Text);
+            Assert.Equal(name switch { "random" => "random generator", "ids" => "unique id counter", _ => name }, host.Session.DesyncPart);
+        }
     }
 
     [Fact]
@@ -337,12 +383,15 @@ public sealed class LockstepTests
     {
         var codec = new NetCodec(Catalog.Commands);
         var guid = NetGuid.New();
-        var sum = codec.Encode(new UserChecksumEvent(7, 0xdeadbeef, guid) { SenderId = NetIds.Host, SenderSlot = 0 });
-        // class tag, type id, sender net id, sender slot, net tick, checksum, raw NetGUID (vftable pointer b4 42 7d 00)
-        Assert.Equal(new byte[] { 0x50, 0x50, 0x55, 0x55, 0x09, 0x00, 0x03, 0x00, 0xcc, 0xff, 0xff, 0xef, 0, 0, 0, 0, 7, 0, 0, 0, 0xef, 0xbe, 0xad, 0xde, 0xb4, 0x42, 0x7d, 0x00 }, sum[..28]);
-        Assert.Equal(16 + 8 + 20, sum.Length);
+        var check = new NetTickCheck(0xdeadbeef, 5, 3, 0x12345678);
+        var sum = codec.Encode(new UserChecksumEvent(7, check, guid) { SenderId = NetIds.Host, SenderSlot = 0 });
+        // class tag, type id, sender net id, sender slot, net tick, then the remake's check where the original's checksum stands (the
+        // generator's state, the id counter and the part as variable-length numbers, the part's hash), raw NetGUID (vftable pointer
+        // b4 42 7d 00)
+        Assert.Equal(new byte[] { 0x50, 0x50, 0x55, 0x55, 0x09, 0x00, 0x03, 0x00, 0xcc, 0xff, 0xff, 0xef, 0, 0, 0, 0, 7, 0, 0, 0, 0xef, 0xbe, 0xad, 0xde, 0x05, 0x03, 0x78, 0x56, 0x34, 0x12, 0xb4, 0x42, 0x7d, 0x00 }, sum[..34]);
+        Assert.Equal(16 + 4 + 10 + 20, sum.Length);
         var back = Assert.IsType<UserChecksumEvent>(codec.Decode(sum));
-        Assert.Equal((7, 0xdeadbeefu, guid), (back.Tick, back.Checksum, back.Guid));
+        Assert.Equal((7, check, guid), (back.Tick, back.Checksum, back.Guid));
         // a game command with an original id travels in its original class (0x20023 GE_Logic_SpeedUp, Event1Integer)
         Assert.True(Catalog.Commands.TryGetByOriginal(0x20023, out var speedType));
         var speed = (IGameCommand)Activator.CreateInstance(speedType.Type, 2)!;

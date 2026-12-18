@@ -4,17 +4,22 @@ using System.Text;
 namespace Sadk.Engine.Simulation;
 
 /// <summary>
-/// The stream a world's state is hashed into for the desync checksum (docs/remake/sim-boundary.md §4.1; logic-core.md
-/// §3.6): values in little-endian memory order into a zlib CRC-32, as the original's <c>NCore::CRCStream</c> (S 007e9ccc)
-/// does with its save writers. What is hashed and in which order is the writers' business; a remake that talks only to
-/// itself may hash any canonical form (logic-core.md §9). Unlike the original's stream, a string is hashed whole
-/// (UTF-8 bytes after their length), not its first four bytes.
+/// The stream a world's state is hashed into: the state hash and its parts, which the lockstep's check of a net tick carries
+/// (<see cref="World.ComputeNetTickCheck"/>, docs/remake/multiplayer.md §6; logic-core.md §3.6): values in little-endian memory
+/// order into a zlib CRC-32, as the original's <c>NCore::CRCStream</c> (S 007e9ccc) does with its save writers. What is hashed
+/// and in which order is the writers' business; a remake that talks only to itself may hash any canonical form (logic-core.md
+/// §9). Unlike the original's stream, a string is hashed whole (UTF-8 bytes after their length), not its first four bytes.
 /// </summary>
 [ModApi]
 public sealed class ChecksumWriter
 {
-    // zlib's CRC-32 (IEEE 802.3), incremental
+    // zlib's CRC-32 (IEEE 802.3), incremental; the small values are gathered in a buffer and hashed a block at a time (a call of
+    // the CRC per value of four bytes cost more than the hash itself: the settlers' state hash took 1.6 ms on a late save)
     readonly System.IO.Hashing.Crc32 crc = new();
+    readonly byte[] buffer = new byte[BufferBytes];
+    int used;
+
+    const int BufferBytes = 1024;
 
     /// <summary>
     /// Bytes hashed so far.
@@ -24,57 +29,72 @@ public sealed class ChecksumWriter
     /// <summary>
     /// The CRC-32 of everything written.
     /// </summary>
-    public uint Value => crc.GetCurrentHashAsUInt32();
+    public uint Value
+    {
+        get
+        {
+            Flush();
+            return crc.GetCurrentHashAsUInt32();
+        }
+    }
 
-    internal void Reset() { crc.Reset(); Count = 0; }
+    internal void Reset()
+    {
+        crc.Reset();
+        used = 0;
+        Count = 0;
+    }
+
+    void Flush()
+    {
+        if (used == 0) return;
+        crc.Append(buffer.AsSpan(0, used));
+        used = 0;
+    }
+
+    // room for n more bytes in the buffer, the next free span of it
+    Span<byte> Take(int n)
+    {
+        if (BufferBytes - used < n) Flush();
+        var span = buffer.AsSpan(used, n);
+        used += n;
+        Count += n;
+        return span;
+    }
 
     public void Bytes(ReadOnlySpan<byte> data)
     {
-        crc.Append(data);
+        if (data.Length > BufferBytes - used)
+        {
+            Flush();
+            if (data.Length >= BufferBytes)
+            {
+                crc.Append(data);
+                Count += data.Length;
+                return;
+            }
+        }
+        data.CopyTo(buffer.AsSpan(used));
+        used += data.Length;
         Count += data.Length;
     }
 
-    public void Byte(byte v) => Bytes(stackalloc byte[] { v });
+    public void Byte(byte v) => Take(1)[0] = v;
 
     /// <summary>
     /// A bool as one byte, as the original's checksum stream feeds it (S 0057d300).
     /// </summary>
     public void Bool(bool v) => Byte(v ? (byte)1 : (byte)0);
 
-    public void Int16(short v)
-    {
-        Span<byte> b = stackalloc byte[2];
-        BinaryPrimitives.WriteInt16LittleEndian(b, v);
-        Bytes(b);
-    }
+    public void Int16(short v) => BinaryPrimitives.WriteInt16LittleEndian(Take(2), v);
 
-    public void Int32(int v)
-    {
-        Span<byte> b = stackalloc byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(b, v);
-        Bytes(b);
-    }
+    public void Int32(int v) => BinaryPrimitives.WriteInt32LittleEndian(Take(4), v);
 
-    public void UInt32(uint v)
-    {
-        Span<byte> b = stackalloc byte[4];
-        BinaryPrimitives.WriteUInt32LittleEndian(b, v);
-        Bytes(b);
-    }
+    public void UInt32(uint v) => BinaryPrimitives.WriteUInt32LittleEndian(Take(4), v);
 
-    public void Int64(long v)
-    {
-        Span<byte> b = stackalloc byte[8];
-        BinaryPrimitives.WriteInt64LittleEndian(b, v);
-        Bytes(b);
-    }
+    public void Int64(long v) => BinaryPrimitives.WriteInt64LittleEndian(Take(8), v);
 
-    public void UInt64(ulong v)
-    {
-        Span<byte> b = stackalloc byte[8];
-        BinaryPrimitives.WriteUInt64LittleEndian(b, v);
-        Bytes(b);
-    }
+    public void UInt64(ulong v) => BinaryPrimitives.WriteUInt64LittleEndian(Take(8), v);
 
     /// <summary>
     /// A float as its raw 4 bytes (the original hashes float state that way, logic-core.md §8).

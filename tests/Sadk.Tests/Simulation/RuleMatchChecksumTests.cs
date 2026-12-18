@@ -52,9 +52,9 @@ public sealed class RuleMatchChecksumTests
         Assert.Contains("test.toll=t:SimTestTypes.TollPerMatch[coins=5]", five.Rules.Fingerprint.Split(';'));
 
         Assert.NotEqual(Bytes(three.Identity), Bytes(five.Identity));
-        Assert.NotEqual(three.ComputeChecksum(), five.ComputeChecksum());
+        Assert.NotEqual(three.ComputeStateHash(), five.ComputeStateHash());
         Assert.True(RulesPart(three) > 0);
-        Assert.Equal(three.ComputeChecksum(), Mapless(catalog, 3).ComputeChecksum());
+        Assert.Equal(three.ComputeStateHash(), Mapless(catalog, 3).ComputeStateHash());
 
         // the base game: no layer reads a match setting, no rule is layered, the rules add nothing
         var original = new World(SimKit.Catalog(SimKit.CoreGame), new MatchSetup { Players = new[] { 0 } });
