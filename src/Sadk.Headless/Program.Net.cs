@@ -436,6 +436,13 @@ static partial class Program
             ? (Tick: int.Parse(ct, System.Globalization.CultureInfo.InvariantCulture), Seconds: double.Parse(cs, System.Globalization.CultureInfo.InvariantCulture))
             : ((int Tick, double Seconds)?)null;
         int? dieAt = opts.ContainsKey("die-at") ? IntOption(opts, "die-at", 0) : null;
+        // --save-at=<tick>:<file>: this side's world saved to the file after the tick (a save of the running match);
+        // --load-at=<tick>:<file>: the host loads the save file into the running match at the tick (docs/remake/multiplayer.md §9)
+        static (int Tick, string Path)? TickFile(string? text) =>
+            text is { Length: > 0 } && text.IndexOf(':') is var colon and > 0
+                ? (int.Parse(text[..colon], System.Globalization.CultureInfo.InvariantCulture), text[(colon + 1)..]) : null;
+        var saveAt = TickFile(opts.GetValueOrDefault("save-at"));
+        var loadAt = TickFile(opts.GetValueOrDefault("load-at"));
         Stopwatch? cutClock = null;
         // a resync (docs/remake/multiplayer.md §5): the host's world as a save, loaded here, driven on from the host's tick
         void Resynced(ResyncLoad load)
@@ -451,13 +458,52 @@ static partial class Program
             session.ResyncDone(load.Round);
             Console.WriteLine($"[{tag}] resync {load.Round}: the host's world loaded at tick {world.Tick} (net tick {load.At.NetTick}), state hash {world.ComputeStateHash():x8}");
         }
+        // the host's load into the running match: the save loaded with this side's seats, driven on from the held net tick at the
+        // save's tick, and handed to the players as a resync's world
+        void LoadedIntoMatch(NetTickState at, byte[] bytes)
+        {
+            var save = SaveGame.Parse(bytes, set.Registry);
+            save.Seats = localSetup.Slots.Select(s => s.Kind).ToArray();
+            world = World.Load(catalog, set.Registry, save, scriptSource);
+            tainted = false;
+            host = SimHost.Resume(world, session, HostOptions(), at with { Tick = world.Tick });
+            Attach(world);
+            host.Flush();
+            session.ProvideMatchLoad(at, world.Tick, host.Save());
+            Console.WriteLine($"[{tag}] the save loaded into the match at net tick {at.NetTick}: tick {world.Tick}, state hash {world.ComputeStateHash():x8}");
+            // a save made while a cinematic played: the host ends it as a skipped one, as the game's host does
+            if (world.View<Sadk.Engine.Simulation.ISacrificesView>() is { Paused: true }
+                && set.Simulation!.Commands.TryGet("core.game.cinematicfinished", out var finished))
+                Console.WriteLine($"[{tag}] the loaded cinematic ended as a skipped one: {host.Submit((IGameCommand)Activator.CreateInstance(finished.Type)!, force: true)}");
+        }
         int next = 0;
         double lastReport = 0;
         var run = Stopwatch.StartNew();
+        // the cinematic's pause (the sacrifices'), printed when it begins or ends: a map's cinematic and its end on every side
+        bool? cinematicPause = null;
         while (world.Tick < end)
         {
+            if (world.View<ISacrificesView>()?.Paused is { } pausedNow && pausedNow != cinematicPause)
+            {
+                if (cinematicPause is not null || pausedNow)
+                    Console.WriteLine($"[{tag}] tick {world.Tick}: the cinematic's pause {(pausedNow ? "begins" : "ends")}");
+                cinematicPause = pausedNow;
+            }
             if (session.ResyncSaveWanted is { } held && host.Net == held) session.ProvideResyncSave(held, host.Save());
             if (session.ResyncWanted is { } load) Resynced(load);
+            if (session.MatchLoadWanted is { } wanted && host.Net == wanted.At) LoadedIntoMatch(wanted.At, wanted.Save);
+            if (saveAt is { } sa && world.Tick >= sa.Tick)
+            {
+                saveAt = null;
+                host.SaveFile(sa.Path);
+                Console.WriteLine($"[{tag}] saved to {sa.Path} after tick {world.Tick} (--save-at)");
+            }
+            if (loadAt is { } la && world.Tick >= la.Tick)
+            {
+                loadAt = null;
+                bool taken = session.LoadIntoMatch(SaveGame.ReadPlain(la.Path), world.Setup);
+                Console.WriteLine($"[{tag}] tick {world.Tick}: {la.Path} {(taken ? "loads into the match" : "refused by the session")} (--load-at)");
+            }
             if (dieAt is { } die && world.Tick >= die)
             {
                 Console.WriteLine($"[{tag}] the process ends at tick {world.Tick} without a word (--die-at)");

@@ -166,6 +166,9 @@ public sealed partial class NetSession
         leftPlayers.Remove(join.Guid);
         slot.ConnectionType = (sbyte)join.ConnectionType;
         // [TODO] S 0040b5a0 RefreshSlots: the room's slot refresh is not needed while slots come from the setup
+        // the remake's: how each player came in, so every row of the room can say it (WayInOf); before the room's description, whose
+        // arrival redraws the rows
+        SendPeerAddresses();
         BroadcastGameInfo();
         Notice(SessionNoticeKind.Joined, $"{join.Name} <!Player joined game>", index, SessionMessage.PlayerNotice(join.Name, SessionMessage.PlayerJoinedKey));
     }

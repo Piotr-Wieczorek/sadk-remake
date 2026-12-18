@@ -110,7 +110,10 @@ public sealed partial class NetSession
     /// nothing held, when this peer is not the host of a running match, the save does not fit, or a resync, a reconnect or another
     /// load is under way. A load is not one of the resyncs <see cref="NetSessionOptions.Resyncs"/> counts.
     /// </summary>
-    public bool LoadIntoMatch(byte[] save)
+    /// <param name="save">the save file's bytes (plain, <see cref="SaveGame.ReadPlain"/>)</param>
+    /// <param name="running">the setup the host's running world was built on (<c>World.Setup</c>): a room's match has its setup from
+    /// <see cref="BuildRoomSetup"/>, not from the description, so the caller names it</param>
+    public bool LoadIntoMatch(byte[] save, MatchSetup running)
     {
         var (setup, _) = SaveGame.ReadStartOf(save);
         lock (sync)
@@ -118,10 +121,10 @@ public sealed partial class NetSession
             if (!IsHost || state != NetSessionState.GameRunning || matchLoad is not null || resyncHold || resyncing.Count > 0
                 || reconnectState != ReconnectState.None)
                 return false;
-            if (setup?.Map is not { } map || map.ContentHash != LocalSetup.Map?.ContentHash) return false;
+            if (setup?.Map is not { } map || map.ContentHash != running.Map?.ContentHash) return false;
             static IEnumerable<int> Humans(MatchSetup s) =>
                 s.Slots.Select((slot, i) => (slot.Kind, i)).Where(x => x.Kind is SlotKind.LocalHuman or SlotKind.RemoteHuman).Select(x => x.i);
-            if (!Humans(setup).SequenceEqual(Humans(LocalSetup))) return false;
+            if (!Humans(setup).SequenceEqual(Humans(running))) return false;
             int round = ++resyncRounds;
             matchLoads++;
             for (int slot = 0; slot < description.Slots.Length; slot++)

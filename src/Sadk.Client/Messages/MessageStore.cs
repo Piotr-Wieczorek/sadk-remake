@@ -188,12 +188,15 @@ public sealed class MessageStore
     /// No <see cref="Added"/>: the original's load pushes the messages into the vector without its listener (no sound, no
     /// minimap symbol).
     /// </summary>
-    public void Restore(IEnumerable<SavedMessage> saved)
+    /// <param name="saved">the messages, oldest first</param>
+    /// <param name="letters">the letters too: the remake's, for a network match's list carried over its own resync (the view built
+    /// again from the host's world, docs/remake/multiplayer.md §5), where nothing was loaded and the letters of the desync belong</param>
+    public void Restore(IEnumerable<SavedMessage> saved, bool letters = false)
     {
         messages.Clear();
         foreach (var m in saved)
         {
-            if (m.Type == SavedMessage.LetterType) continue;
+            if (m.Type == SavedMessage.LetterType && !letters) continue;
             var msg = new PlayerMessage
             {
                 Id = m.Id, Key = m.Key, Key2 = m.Key2, Arg = m.Arg, Type = m.Type, Cell = m.Cell, TimeRemaining = m.TimeRemaining,

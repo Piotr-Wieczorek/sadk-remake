@@ -146,11 +146,11 @@ public sealed class NetSaveTests
         p.Host.Step(1);
     }
 
-    // a save loaded with this machine's seats, as its world as built had them
+    // a save loaded with this machine's seats, as its running world has them (a room's match has no setup in its description)
     static World Loaded(Peer p, byte[] bytes)
     {
         var save = SaveGame.Parse(bytes, MatchKit.Registry);
-        save.Seats = p.Session.LocalSetup.Slots.Select(s => s.Kind).ToArray();
+        save.Seats = p.World!.Setup.Slots.Select(s => s.Kind).ToArray();
         return World.Load(p.World!.Catalog, MatchKit.Registry, save);
     }
 
@@ -238,9 +238,9 @@ public sealed class NetSaveTests
         try
         {
             var host = peers[0];
-            Assert.False(peers[1].Session.LoadIntoMatch(host.Saves[100]));
-            Assert.True(host.Session.LoadIntoMatch(host.Saves[100]));
-            Assert.False(host.Session.LoadIntoMatch(host.Saves[200]));
+            Assert.False(peers[1].Session.LoadIntoMatch(host.Saves[100], host.World!.Setup));
+            Assert.True(host.Session.LoadIntoMatch(host.Saves[100], host.World!.Setup));
+            Assert.False(host.Session.LoadIntoMatch(host.Saves[200], host.World!.Setup));
             // the load takes the match back to tick 100; run on to tick 400
             var deadline = DateTime.UtcNow.AddMinutes(3);
             while (peers.Any(p => p.World!.Tick < 400) && DateTime.UtcNow < deadline)
@@ -278,7 +278,13 @@ public sealed class NetSaveTests
             Assert.All(peers, p => Assert.Equal(200, p.World!.Tick));
             Assert.All(peers, p => Assert.Equal(peers[0].World!.ComputeStateHash(), p.World!.ComputeStateHash()));
             Assert.All(peers, p => Assert.Equal(SlotKind.LocalHuman, p.World!.System<PlayerTable>()[p.Session.LocalPlayer].Kind));
+            Run(peers, 500);
+            // a room's match has no setup in its description (each machine built its own, BuildRoomSetup): the host's load into
+            // it is measured against the setup its running world was built on, and every machine goes on from the save's tick
+            Assert.Null(peers[0].Session.Description.Setup);
+            Assert.True(peers[0].Session.LoadIntoMatch(plain, peers[0].World!.Setup));
             Run(peers, 760);
+            Assert.All(peers, p => Assert.Equal(200, p.World!.BuiltTick));
             AssertEqual(peers);
         }
         finally { foreach (var p in peers) p.Dispose(); }

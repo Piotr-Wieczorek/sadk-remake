@@ -86,7 +86,7 @@ public sealed partial class MatchSession : Node
     public override void _UnhandledInput(InputEvent e)
     {
         foreach (var (action, intent) in new[] { (CurrentMatch.PauseAction, "core.game.pause"), (CurrentMatch.SpeedAction, "core.game.cyclespeed"),
-                     (CurrentMatch.HudAction, CurrentMatch.HudAction) })
+                     (CurrentMatch.HudAction, CurrentMatch.HudAction), (CurrentMatch.NetInfoAction, CurrentMatch.NetInfoAction) })
         {
             if (!e.IsActionPressed(action)) continue;
             GetViewport().SetInputAsHandled();

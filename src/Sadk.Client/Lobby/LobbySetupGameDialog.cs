@@ -463,6 +463,12 @@ public sealed partial class LobbySetupGameDialog : Control
         if (!isHost && privateButton?.Label is { } pl) pl.Text = Locale.Localize("!DUMMY_PASSWORD_STARS");
     }
 
+    // the remake's: after the ready state, how a joined player came in to the host (its own network, direct, punched, relayed;
+    // NetSession.WayInOf, docs/remake/multiplayer.md §3); nothing for the host's row, a computer's and while it is not known
+    string WayIn(SessionSlot slot) =>
+        slot.Kind == SlotKindNet.Human && session?.WayInOf(slot.Owner) is { } way and not LinkPath.Unknown
+            ? " · " + Locale.Localize(Core.Game.Rendering.Hud.NetInfoLines.WayKey(way)) : "";
+
     void RefreshRow(int i, SessionDescription desc, bool isHost, int ownSlot)
     {
         var row = rows[i];
@@ -478,7 +484,7 @@ public sealed partial class LobbySetupGameDialog : Control
         if (inRange && row.Status is not null)
         {
             bool ok = slot.IsReady(allowDropped: false) && desc.ArePlayerIndicesUnique() && desc.AreColorsUnique();
-            row.Status.Text = Locale.Localize(ok ? "!LOBBY_PLAYER_READY" : "!LOBBY_PLAYER_NOT_READY");
+            row.Status.Text = Locale.Localize(ok ? "!LOBBY_PLAYER_READY" : "!LOBBY_PLAYER_NOT_READY") + WayIn(slot);
             row.Status.SelfModulate = ok ? new Color(0f, 1f, 0f, 1f) : new Color(1f, 0f, 0f, 1f);
         }
 

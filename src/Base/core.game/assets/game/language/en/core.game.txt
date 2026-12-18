@@ -68,6 +68,7 @@
 !core.game.pause	Pause
 !core.game.cyclespeed	Game speed
 !core.game.hud.toggle	Hide the interface and the mouse pointer
+!core.game.netinfo	Network info (players and their connections)
 !core.game.save	Quick save
 !core.game.quickload	Quick load
 !core.game.quicksave.saved	Game saved (quick save)
@@ -137,6 +138,10 @@
 !core.game.net.newhost	now hosts the match.
 !core.game.net.load	Load
 !core.game.net.loadrefused	The save does not fit this match: it needs the same map and the same human players in the same places.
+!core.game.net.way.lan	own network
+!core.game.net.way.direct	direct
+!core.game.net.way.punched	punched through
+!core.game.net.way.relayed	relayed
 !core.game.share.notroom	the host does not send {0}
 !core.game.share.forbidden	the author of {0} does not want it passed on
 !core.game.multiplayer.callsign	Callsign

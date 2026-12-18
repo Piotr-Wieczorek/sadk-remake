@@ -70,6 +70,45 @@ public sealed class GameMenuWidget : IHudWidget
     public const string ElementName = "cbMenu";
 
     IntentEmitter? intents;
+    // the entries' user values in the drop-down's order (0 save, 1 load, 2 options, 3 main menu, 4 quit), the load entry's text key,
+    // and whether the drop-down holds it
+    readonly List<int> actions = [0, 1, 2, 3, 4];
+    string loadEntry = "!Load";
+    bool offersLoad = true;
+
+    /// <summary>
+    /// Whether the menu offers <c>!Load</c>: always offline; in a network match on the machine that hosts it (it follows a host
+    /// change).
+    /// </summary>
+    public bool OffersLoad => offersLoad;
+
+    /// <summary>
+    /// <c>!Load</c> put into the drop-down (after <c>!Save</c>) or taken out of it.
+    /// </summary>
+    public void OfferLoad(bool offer)
+    {
+        if (DropDown is null || offer == offersLoad) return;
+        Godot.GD.Print($"core.game.match: the match menu {(offer ? "offers" : "no longer offers")} !Load");
+        SetLoad(offer);
+    }
+
+    // the entry put in or taken out, without a word (the menu's build)
+    void SetLoad(bool offer)
+    {
+        if (DropDown is not { } d || offer == offersLoad) return;
+        offersLoad = offer;
+        if (offer)
+        {
+            d.Insert(1, loadEntry);
+            actions.Insert(1, 1);
+        }
+        else
+        {
+            if (LoadPanel is { Visible: true }) LoadPanel.HideNow();
+            d.RemoveAt(1);
+            actions.RemoveAt(1);
+        }
+    }
 
     /// <summary>
     /// The drop-down.
@@ -101,11 +140,13 @@ public sealed class GameMenuWidget : IHudWidget
         DropDown = GoodsBarWidget.DropDown(hud, checks: false);
         // outside the offline role Game::LoadFromXml S 005ecaf0 removes !Save and !Load (the entries keep their action numbers); the
         // remake keeps !Save, each player's game writes its own copy (docs/remake/multiplayer.md §9), and keeps !Load for the host of a
-        // network match, who loads the save into the running match (MatchView.LoadIntoMatch); the other players' menus have none
-        bool loads = c.Host.Local || c.View.HostsNetworkMatch;
-        int[] actions = loads ? [0, 1, 2, 3, 4] : [0, 2, 3, 4];
-        if (!loads) DropDown.RemoveAt(1);
-        DropDown.Chosen += (i, _) => { if (i >= 0 && i < actions.Length) Choose(actions[i]); };
+        // network match, who loads the save into the running match (MatchView.LoadIntoMatch); the other players' menus have none, and
+        // the entry follows a host change (MatchView.HostingChanged)
+        loadEntry = DropDown.Entries.Count > 1 ? DropDown.Entries[1] : "!Load";
+        offersLoad = true;
+        if (!c.Host.Local) SetLoad(c.View.HostsNetworkMatch);
+        if (!c.Host.Local) c.View.HostingChanged += OfferLoad;
+        DropDown.Chosen += (i, _) => { if (i >= 0 && i < actions.Count) Choose(actions[i]); };
         // the panels: the load panel (menuLoadSave.xml), the save panel, the requester of Main Menu and Quit (menurequester.xml)
         var loadSaveLayout = rc.Document(LoadSavePanel.LayoutFile);
         var load = LoadPanel = new LoadSavePanel(ui, loadSaveLayout, () => CurrentMatch.SaveFolder);

@@ -68,6 +68,7 @@
 !core.game.pause	Pause
 !core.game.cyclespeed	Spielgeschwindigkeit
 !core.game.hud.toggle	Oberfläche und Mauszeiger ausblenden
+!core.game.netinfo	Netzwerkinfo (Spieler und ihre Verbindungen)
 !core.game.save	Schnellspeichern
 !core.game.quickload	Schnellladen
 !core.game.quicksave.saved	Spiel gespeichert (Schnellspeichern)
@@ -137,6 +138,10 @@
 !core.game.net.newhost	ist jetzt der Gastgeber des Spiels.
 !core.game.net.load	Laden
 !core.game.net.loadrefused	Der Spielstand passt nicht zu diesem Spiel: Er braucht dieselbe Karte und dieselben menschlichen Spieler an denselben Plätzen.
+!core.game.net.way.lan	eigenes Netz
+!core.game.net.way.direct	direkt
+!core.game.net.way.punched	durchgestoßen
+!core.game.net.way.relayed	weitergeleitet
 !core.game.share.notroom	der Gastgeber schickt {0} nicht
 !core.game.share.forbidden	der Autor von {0} möchte nicht, dass sie weitergegeben wird
 !core.game.multiplayer.callsign	Spielername

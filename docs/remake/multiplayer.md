@@ -74,8 +74,13 @@ A host tries to be reachable, and a joiner tries each way in turn; the first tha
 
 `LadderLink` is a joiner's link that climbs: what fails on a rung stays inside, and the session hears once that the host was
 reached by no way, with each rung's reason. The meeting at the rendezvous starts beside the direct try, so the punch is ready when
-the direct try gives up (four seconds a rung). The host logs which way each player came in (`UdpPeerInfo.Path`) [TODO: the room's
-screen does not show it yet].
+the direct try gives up (four seconds a rung). The host knows which way each player came in (`UdpPeerInfo.Path`: own network,
+direct, punched through, relayed) and logs it; the other players learn it from the host's peer list (`PeerAddressesEvent`, sent
+again at every join; `NetSession.WayInOf`). The room screen shows it beside each human player's ready state
+(`LobbySetupGameDialog`'s `PlayerStatus`, the remake's texts `!core.game.net.way.*`), and the match's network info (key `x`,
+`menunetinfo.xml`, `nMenu::NetInfo` S 005fd080, refreshed every second by `RefreshInfo` S 005fd5a0) shows it where the original
+shows the slot's line type (`!MODEM` .. `!LAN`, a line type the remake does not have): `!Host` or `!Client`, the way in (the
+host's own line `!NONE`) and `(+)`/`(-)` for a filled slot.
 
 **The lobby server** [decision 5] has the echo, the address exchange and the relay (`sadk-resurrected/lobby`,
 `sadk_lobby/rendezvous.py`, its `docs/rendezvous-protocol.md`); the relay can be turned off (`SADK_RELAY`).
@@ -115,7 +120,13 @@ capture of another net tick is not handed over, and the save is asked for again.
   holds, asks them to stop (`ResyncHold`; their answer comes after every package they sent), and sends its world; the host's world
   wins, the match waits for everyone while they load, the report of the systems that differed goes to the log. The original's
   letters stay: `!DESYNC DETECTED` (naming what differed, §6), then `!RESYNC DETECTED` when the checks agree again. After three resyncs in one match
-  (`NetSessionOptions.Resyncs`) the match goes on as the original's does, with the letter and without a resync.
+  (`NetSessionOptions.Resyncs`) the match goes on as the original's does, with the letter and without a resync. A resynced
+  player's view is built again from the host's world, which holds only the host's message list (a save keeps the saving machine's):
+  the player keeps its own list, letters included (`ActiveNetworkMatch.Messages`, the loaded world's record of it set aside). A
+  player the host holds before its own check of that net tick gets the resync's letters only (`ResyncHold` carries the round, not
+  the part); the host, and a player whose check came first, get the desync's letter with the part. Seen in the game on 127.0.0.1:
+  the letter naming the part (`!DESYNC DETECTED (core.game.settlers)`) on the game as the host, one resync, the match in sync at
+  speed 2 afterwards, with the game as the host and as the resynced player.
 - **Reconnect** [decision 3]: a player whose connection ends in a running match keeps its slot (found again by its `NetGuid`) for
   60 s (`ReconnectSeconds`); the match waits for everyone with a letter. The player's game runs the packages it has, then comes
   back by itself on its own socket (a greeting that comes back to a slot, `RejoinEvent` 0x3000e), gets the host's world, and the
@@ -137,8 +148,9 @@ save): its replay runs from the host's save of that tick (`WorldInputs.Save`) an
 host's log is whole.
 
 Known limits: the next host of a lobby game is
-reached only directly (its address as the old host saw it, or its own network's) [TODO: the rendezvous for a new host needs a new
-lobby game]; the game's room screen does not show a player's way in yet.
+reached only directly (its address as the old host saw it, or its own network's) [TODO: the lobby passes the running match's game
+to the next host, which registers at the rendezvous (`HOST`), and the players climb the ladder to it; designed in
+docs/known-bugs.md "Multiplayer: what milestone 4 leaves open"].
 
 **Who may send what** (`NetSession.Senders.cs`). The original trusts the sender net id and slot an event carries
 (`HandleEvent` S 0040e560) and merges a client's package unchecked (S 0040e0d0); every honest peer would apply a forgery alike, so
@@ -256,8 +268,8 @@ takes Save and Load out of the match's menu outside network role 0, `OnMenuCombo
 network match cannot save"). The remake takes the rules of the maintainer's mpsave mod for the original (sadk-resurrected
 `docs/multiplayer-save.md`, `mods/mpsave/`), on the remake's own pieces where they are better.
 
-**Saving.** The match's menu keeps Save in a network match and drops Load (the session's load into a running match, below, has no
-entry in the game yet); the quick save key saves too, the quick load key is offline only. Each player's game writes
+**Saving.** The match's menu keeps Save in a network match, and Load for the machine that hosts it (the load into the running
+match, below); the quick save key saves too, the quick load key is offline only. Each player's game writes
 its own copy at a tick boundary (`CurrentMatch.SaveNow`: the simulation thread captures the world between two ticks and a worker
 writes the file, sim-boundary.md §9); nobody else stops and the world is not changed. Two players' saves of one tick hold one world and differ only in the saving player's view (its own human local, the
 others remote), as the mod found for the original.
@@ -310,7 +322,8 @@ which opens the match's load panel (`menuLoadSave.xml`) over the player's saves.
    from a save); the remake does both (below).
 
 **A save loaded into the running match** (`NetSession.LoadIntoMatch`). The host takes a save of the match's map whose humans are the
-match's humans (by player index); anything else is refused. Every player is held as for a resync (§5, one round of it that the
+match's humans (by player index), measured against the setup its running world was built on (a room's match has no setup in the
+session's description: each machine built its own, `BuildRoomSetup`); anything else is refused. Every player is held as for a resync (§5, one round of it that the
 resync limit does not count); at the boundary where the match holds, the host's driver loads the save with its own seats
 (`MatchLoadWanted`), drives the loaded world from the same net tick at the match's speed (`SimHost.Resume` with the save's tick) and gives it as a save
 to `ProvideMatchLoad`, which sends it to every player as a resync's world; each loads it with its own seats between the same two net
@@ -320,7 +333,12 @@ every machine alike. Tested over the UDP link with three machines
 (the other players' menus have none, as the original's in a network match): the load panel's save goes to `core.game.net.load`
 (`MatchView.LoadIntoMatch`; a save the session refuses is named in a message), and once every player is held the host's match is
 built again from the save as a resynced player's is (`MatchView.MatchLoadRequested`, `ActiveNetworkMatch.LoadsIntoMatch`), which then
-hands its loaded world to `ProvideMatchLoad`.
+hands its loaded world to `ProvideMatchLoad`. The entry follows the host: a player who becomes the host (§5) gets `!Load` in its
+menu, a host who stops being one loses it (`MatchView.HostingChanged`, `GameMenuWidget.OfferLoad`). A save made while a cinematic
+played comes back with the cinematic's pause; the host ends it as a skipped cinematic, a command every machine runs. Run in the game
+on 127.0.0.1 both ways: the game as the host with a headless player, and a headless host that loads (`--load-at`) with the game as
+the player, which then becomes the host when the headless host ends (`--die-at`) and loads a save from its own menu; both sides go
+on in sync.
 
 **A network save loaded offline** (the load menu, Continue): the saving player stays the local human, every other human becomes a
 computer player (`SaveGame.TakeOffline`, activated at the first tick as above), and the world runs offline (`MatchSetup.Network`
@@ -331,8 +349,11 @@ The game information's remake part carries the room's save and the autosave inte
 
 A save whose map needs another mod set than the host's loaded one opens the room screen again in that set, and the host's choice of
 the save goes with it (`LobbySetupGameDialog.PendingSaveFor`, the overlays' `save` parameter): the save is chosen again once the
-room is open there.
+room is open there (seen in the game: a LAN room on Steinfjord, a save of a map that requires the mod alchemy, the room open again
+with the mod loaded and the save chosen).
 
 Known limits: a player's statistics and messages are those of the machine that saved; the save a room started from is not offered
-for a match already running.
+for a match already running. The lobby's referee sees a lobby match continued from a save as a new game (a new GameID: its chests
+claimed anew, a new wager, a new match clock) [TODO: the save keeps the referee's GameID and the room sends it as the continued
+one; the lobby server's part is designed in docs/known-bugs.md "Network saves"].
 

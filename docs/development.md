@@ -751,6 +751,11 @@ dotnet run --project src/Sadk.Headless -- join --game-folder=src/Sadk.Game --com
   length period (2.5 s; `0`: off; on 127.0.0.1 the length goes to 1), `--stall-timeout=<s>` the seconds before a silent
   peer is dropped (30; `0`: wait for ever, as the original). `--seed=<n>` gives the host's session that game seed
   (decimal or `0x` hex; without it a random one), so a run's chests can be placed again.
+- `--save-at=<tick>:<file>` saves this side's world to the file after the tick; `--load-at=<tick>:<file>` has the host load
+  the save file into the running match at the tick (`NetSession.LoadIntoMatch`, docs/remake/multiplayer.md §9): every side
+  is held, the host loads it, the players get the loaded world as a resync's, and the match goes on from the save's tick.
+  With the game as the joined player (`core.game.lan?address=127.0.0.1:<port>&join=true`) this runs the host's load against
+  the game.
 - `--transport=tcp` carries the session over the plain TCP link of the tests instead of UDP; `--host=<ip>` is the address
   the host binds and the joiner connects to (127.0.0.1). `--loss=<percent>` (`--loss-seed=<n>`) drops that share of the
   datagrams that arrive at this side's socket.

@@ -121,7 +121,7 @@ public sealed class MatchMode : Mode<MatchParams>, IMapMode
             GD.Print(loadsIntoMatch
                 ? $"core.game.match: the host loads the save into the match at net tick {load.At.NetTick}: the match again from it"
                 : $"core.game.match: the host's world arrived (round {load.Round}, tick {load.At.Tick}): the match again from it");
-            networkMatch.Stage(net.Carry(load, loadsIntoMatch));
+            networkMatch.Stage(net.Carry(load, loadsIntoMatch, made.KeptMessages));
             Intents.Emit(Hud.LoadSavePanel.LoadIntent(file, p.Back));
         }
         made.ResyncRequested += (net, load) => Again(net, load, false);
@@ -361,7 +361,7 @@ public sealed partial class MatchView : Node3D
 #pragma warning disable CA1859 // the boundary is the type: the presentation reads the views, never the concrete world (ClientBoundaryTests)
         IWorldView shown = world;
 #pragma warning restore CA1859
-        var setup = world.Setup;
+        var setup = runningSetup = world.Setup;
         seat = MatchSeat.Of(setup, p.Watch);
         int local = seat.Slot;
         ICommandTransport transport;
@@ -409,11 +409,24 @@ public sealed partial class MatchView : Node3D
         var mapInfo = MapFacts.Of(world, PlayerTable.SlotCount);
         questions = new Questions(() => host, () => running.Shown);
         scriptUi = new ScriptUiPresenter(messages, c => running.Submit(c).Queued, local);
+        // the local player's list of the view before a resync or a load into the match, its letters included (the host's world
+        // brings only the host's list; a load's own list for the host replaces this one once its first record comes)
+        if (activeNet?.Messages is { } kept)
+        {
+            messages.Restore(kept, letters: true);
+            // the loaded world announces a list for every active player (MessagesLoaded): this machine's record of its own player is
+            // not in the host's world, so it keeps the carried one; the host's own load into the match keeps the save's
+            keepsMessages = !(activeNet.LoadsIntoMatch && activeNet.Session.IsHost);
+        }
         // a save made while a map's cinematic played keeps its pause (the sacrifices' record tail): nothing plays it after the load, so
-        // the match ends it at once, as a skipped one; offline and on a network host, not on a resynced player (the host's ends it)
+        // the match ends it at once, as a skipped one; offline and on a network host, not on a resynced player (the host's ends it).
+        // Forced: the host has run no tick yet, and a command the player gives while the match hangs is dropped
         if (world.LoadedFromSave && (activeNet?.Resync is null || activeNet.LoadsIntoMatch) && (activeNet is null || activeNet.Session.IsHost)
             && world.View<ISacrificesView>() is { Paused: true })
-            running.Submit(new global::Core.Game.MapScript.CinematicFinished());
+        {
+            var ended = running.Submit(new global::Core.Game.MapScript.CinematicFinished(), force: true);
+            GD.Print($"core.game.match: the save was made while a cinematic played: ended as a skipped one ({(ended.Queued ? "queued" : ended.Reason)})");
+        }
         tickSeconds = (float)running.Clock.TickInterval;
         // the game screen opens with the world (its end, undone late, comes after the parts installed below are gone)
         match.Begin(running, mapInfo);
@@ -507,6 +520,13 @@ public sealed partial class MatchView : Node3D
         else if (loaded.Content.LeftOut(world) is { Count: > 0 } left) loadNotes.Add((LeftOutKey, string.Join(", ", left.Select(r => r.Text))));
         // cbMenu takes the back button's place
         if (frame.Frame.Menu is not null) back.Visible = false;
+        // the network info dialog (key x) in a network match
+        if (netSession is not null)
+        {
+            var info = netInfo = new Hud.NetInfoDialog(c.PanelUi, rc.Document(Hud.NetInfoDialog.LayoutFile), netSession, players, colours);
+            ui.AddChild(info);
+            installs.Add(() => { netInfo = null; if (IsInstanceValid(info)) info.QueueFree(); });
+        }
         installs.Add(InstallGameEnd(c, frame.Frame.Statistics));
         // the mods' parts that need the running match but no layout element (MatchParts), after the base game's
         installs.Add(MatchParts.InstallAll(c));
@@ -817,6 +837,15 @@ public sealed partial class MatchView : Node3D
     public bool HostsNetworkMatch => network?.Session.IsHost == true;
 
     /// <summary>
+    /// This machine came to host the network match, or stopped hosting it (a host change, docs/remake/multiplayer.md §5): the match
+    /// menu's <c>!Load</c> follows (<see cref="Hud.GameMenuWidget.OfferLoad"/>). Told on the main thread, in the frame that sees it.
+    /// </summary>
+    public event Action<bool>? HostingChanged;
+
+    // whether this machine hosted the network match at the last frame
+    bool? hosting;
+
+    /// <summary>
     /// The host loads the save file at <paramref name="path"/> into the running network match (<see cref="NetSession.LoadIntoMatch"/>,
     /// docs/remake/multiplayer.md §9): true when the session took it; the match then holds every player and the view is built again from
     /// the save (<see cref="MatchLoadRequested"/>). A save the session refuses (another map, other humans, a resync or a reconnect under
@@ -832,7 +861,7 @@ public sealed partial class MatchView : Node3D
             GD.PrintErr($"core.game.net.load: {path}: {e.Message}");
             return false;
         }
-        if (session.LoadIntoMatch(save))
+        if (runningSetup is not null && session.LoadIntoMatch(save, runningSetup))
         {
             GD.Print($"core.game.net.load: {Path.GetFileName(path)} loads into the match");
             return true;
@@ -844,6 +873,32 @@ public sealed partial class MatchView : Node3D
 
     // the intents the view emits (the host's refused load's message); none for Godot's own instance
     readonly IntentEmitter? intents;
+
+    // the setup the running world was built on (a record the simulation never changes): what a save loaded into a network match
+    // must fit
+    MatchSetup? runningSetup;
+
+    /// <summary>
+    /// The local player's message list with its letters, for the next view of the match after a resync or a load into it
+    /// (<see cref="Lobby.ActiveNetworkMatch.Messages"/>).
+    /// </summary>
+    internal IReadOnlyList<SavedMessage> KeptMessages => messages.Archive();
+
+    // the view keeps the list it carried from the view before (a resync), not the loaded world's record of it
+    bool keepsMessages;
+
+    // the network info dialog (key x), in a network match
+    Hud.NetInfoDialog? netInfo;
+
+    /// <summary>
+    /// The network info dialog of a network match (<see cref="Hud.NetInfoDialog"/>), null offline.
+    /// </summary>
+    public Hud.NetInfoDialog? NetInfo => netInfo;
+
+    /// <summary>
+    /// The key <c>x</c>: the network info dialog opened or closed (network roles only, <c>nMenu::Game::OnChar</c> S 005eb180).
+    /// </summary>
+    public void ToggleNetInfo() => netInfo?.Toggle();
 
     // the network match this view drives, its simulation's driver
     ActiveNetworkMatch? network;
@@ -860,6 +915,17 @@ public sealed partial class MatchView : Node3D
     void PumpResync()
     {
         if (netSession is null || driver is null) return;
+        bool hosts = netSession.IsHost;
+        if (hosting != hosts)
+        {
+            bool told = hosting is not null;
+            hosting = hosts;
+            if (told)
+            {
+                GD.Print($"core.game.match: this machine {(hosts ? "hosts the match now" : "no longer hosts the match")}");
+                HostingChanged?.Invoke(hosts);
+            }
+        }
         if (netSession.ResyncSaveWanted is { } at && !resyncSaveAsked && driver.Net == at)
         {
             resyncSaveAsked = true;
@@ -907,7 +973,7 @@ public sealed partial class MatchView : Node3D
             if (e is MessagePosted m && m.Player == seat.Slot) messages.Post(m);
             if (e is MessagesLoaded ml && ml.Player == seat.Slot)
             {
-                messages.Restore(ml.Messages);
+                if (!keepsMessages) messages.Restore(ml.Messages);
                 PostLoadNotes();
             }
             if (e is QuestChanged q) quests.Note(q, record.Tick);

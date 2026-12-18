@@ -119,6 +119,30 @@ public sealed partial class NetSession
     /// </summary>
     public IReadOnlyCollection<PeerAddress> PeerAddresses { get { lock (sync) return peerAddresses.Values.ToArray(); } }
 
+    /// <summary>
+    /// How the player of <paramref name="owner"/> came in to the host (docs/remake/multiplayer.md §3: the rung of the connection
+    /// ladder): the host knows it of every player from its link, a player from the host's peer list (<see cref="PeerAddressesEvent"/>,
+    /// sent in the room when a player joins and at the match's start). <see cref="LinkPath.Unknown"/> for the host itself, for a
+    /// slot without a player, before the peer list came and on a link without rungs (the in-process loopback). The room's rows and
+    /// the match's network info show it.
+    /// </summary>
+    public LinkPath WayInOf(NetGuid owner)
+    {
+        lock (sync)
+        {
+            if (!owner.IsValid) return LinkPath.Unknown;
+            if (IsHost)
+            {
+                if (link is not UdpLink udp) return LinkPath.Unknown;
+                foreach (var s in description.Slots)
+                    if (s.Owner == owner && s.Kind == SlotKindNet.Human && s.PlayerId != NetIds.Host && s.PlayerId != NetIds.None)
+                        return udp.PeerOf(s.PlayerId)?.Path ?? LinkPath.Unknown;
+                return LinkPath.Unknown;
+            }
+            return peerAddresses.TryGetValue(owner, out var a) ? a.Path : LinkPath.Unknown;
+        }
+    }
+
     // ---- the host's resync ----
 
     /// <summary>
