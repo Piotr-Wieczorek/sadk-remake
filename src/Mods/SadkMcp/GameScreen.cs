@@ -58,6 +58,12 @@ public sealed class GameScreen
     /// <summary>
     /// The match's tick driver node, whose host runs the match; null outside a match or while it loads.
     /// </summary>
+    /// <summary>
+    /// The running match's context, as core.game hands it to the match's parts (<c>MatchParts.Register</c>): its roster, its
+    /// map's facts and its questions of the world. Null without a match.
+    /// </summary>
+    public MatchContext? Context { get; set; }
+
     public SimDriver? Driver => Find<SimDriver>();
 
     public ISimHost? Host => Driver?.Host;
@@ -82,5 +88,5 @@ public sealed class GameScreen
     /// <summary>
     /// A match is on the screen and its world runs: the host, the build controller and the HUD exist.
     /// </summary>
-    public bool InMatch => Host is not null && Build is not null && Hud is not null;
+    public bool InMatch => Context is not null && Host is not null && Build is not null && Hud is not null;
 }

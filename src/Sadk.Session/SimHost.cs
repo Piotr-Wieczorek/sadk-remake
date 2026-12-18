@@ -6,8 +6,9 @@ using Sadk.Engine.Simulation.ReadModel;
 namespace Sadk.Session;
 
 /// <summary>
-/// What the presentation sees of the tick driver (docs/remake/sim-boundary.md §4.1): the clock, the world's read-only
-/// views (valid between two advances), the way in for the local player's commands, and the advance per frame.
+/// What the presentation sees of the tick driver (docs/remake/sim-boundary.md §4.1): the clock, the world as it is shown
+/// (the published frame, the grid mirror and the answers to its questions), the way in for the local player's commands and
+/// requests, and the advance per frame.
 /// </summary>
 public interface ISimHost
 {
@@ -16,8 +17,8 @@ public interface ISimHost
     /// <summary>
     /// The world's views as the presentation reads them (<see cref="ShownWorld"/>, sim-boundary.md §4.4): the published frame
     /// for the views switched over while one is shown, else the live world, which is valid between two calls of
-    /// <see cref="Advance"/> only, and, when the ticks run on a thread of their own, only on the main thread between
-    /// <see cref="EndDraw"/> and <see cref="BeginDraw"/> (sim-boundary.md §4.3).
+    /// <see cref="Advance"/> only; when the ticks run on a thread of their own it refuses every read of the live world
+    /// (sim-boundary.md §4.3).
     /// </summary>
     IWorldView World { get; }
 
@@ -28,9 +29,21 @@ public interface ISimHost
     StandingQuery<TResult> Watch<TResult>(IWorldQuery<TResult> query);
 
     /// <summary>
+    /// A standing query's answer for the frame shown now (<see cref="ShownWorld.TryAnswer{TResult}"/>): false while the
+    /// simulation's thread has not answered it yet; at once where no simulation thread runs.
+    /// </summary>
+    bool TryAnswer<TResult>(StandingQuery<TResult> query, out TResult answer);
+
+    /// <summary>
     /// A query answered once between two ticks and handed over with a later frame (at once where no simulation thread runs).
     /// </summary>
     QueryTicket<TResult> Ask<TResult>(IWorldQuery<TResult> query);
+
+    /// <summary>
+    /// Whether the ticks run on a thread of their own: the questions are then answered with the frame after they were asked
+    /// (docs/remake/sim-boundary.md §4.4), at once otherwise.
+    /// </summary>
+    bool Threaded => false;
 
     /// <summary>
     /// The milliseconds the read model's publications took, summed (the <c>stats=true</c> line's <c>publish</c>).
@@ -61,30 +74,33 @@ public interface ISimHost
     /// A command of the local player. While the session hangs it is dropped (game-commands.md §3.1) unless <c>force</c> is
     /// set (the session's own commands). A command the transport hands back for the gap between ticks (offline) runs at
     /// once, inside this call, as the original runs it inside the interface call; its events are published with the next
-    /// advance.
+    /// advance. With the ticks on a thread of their own the command is posted to that thread, which submits it between two
+    /// ticks (sim-boundary.md §4.3): the result then tells what the main thread knows (the watcher's rule, the hang as last
+    /// shown), and a command the transport itself refuses is told only by <see cref="SimHost.Post"/>'s ticket.
     /// </summary>
     SubmitResult Submit(IGameCommand command, bool force = false);
 
     /// <summary>
     /// One frame: <c>simSeconds</c> is the presentation's scaled step (Godot's process delta, which the game speed scales),
-    /// <c>realSeconds</c> the unscaled one. Runs 0..n ticks, or, with the ticks on a thread of their own, hands over the
-    /// ticks that ran while the last frame was drawn and keeps the frame's time for <see cref="BeginDraw"/>.
+    /// <c>realSeconds</c> the unscaled one. Runs 0..n ticks. With the ticks on a thread of their own, which paces them by
+    /// its own clock, it runs none and waits for none: it takes the records that have arrived since the last frame, and of
+    /// the two times only the real one is kept, for the clock's <see cref="SimClock.RealDelta"/>.
     /// </summary>
     FrameTicks Advance(double simSeconds, double realSeconds);
 
     /// <summary>
-    /// The frame's drawing begins (Godot's <c>RenderingServer.FramePreDraw</c>): a host that runs its ticks on a thread of its
-    /// own adds the frame's time and lets that thread run the due ticks while the frame is drawn; the world is that
-    /// thread's until <see cref="EndDraw"/>. A host that runs them in <see cref="Advance"/> does nothing.
+    /// The pause (<see cref="LocalPause"/>): while set no simulation time passes, so no tick becomes due, while real time
+    /// goes on (the session hangs after <see cref="SimHostOptions.HangSeconds"/>, as the original's does). Local, never a
+    /// command.
     /// </summary>
-    void BeginDraw();
+    void SetPaused(bool paused);
 
     /// <summary>
-    /// The frame's drawing ended (<c>RenderingServer.FramePostDraw</c>): the simulation thread stops at the next tick boundary
-    /// and the world is the main thread's again; the due ticks that did not run are owed to the next drawing
-    /// (<see cref="FrameTicks.Owed"/>). Returns the milliseconds it waited for the tick that ran.
+    /// The hold: while set neither simulation nor real time passes (no tick becomes due and the session does not hang), while
+    /// commands, requests and questions are still served and what they changed is published: for a tool that lets the match
+    /// stand between its steps. Local, never a command.
     /// </summary>
-    double EndDraw();
+    void SetHeld(bool held);
 }
 
 /// <summary>
@@ -100,8 +116,9 @@ public sealed record SimHostOptions
 
     /// <summary>
     /// A frame whose scaled time exceeds this counts as one tick interval (<c>NLogic::System::Update</c> S 00527070:
-    /// 5.0 s, compared after the speed is applied, logic-core.md §3.1). With the ticks on a thread of their own it also bounds
-    /// the time owed by ticks that did not run in their drawing (<see cref="SimHost.EndDraw"/>): the remake's own rule.
+    /// 5.0 s, compared after the speed is applied, logic-core.md §3.1). With the ticks on a thread of their own, a "frame"
+    /// is one turn of that thread's loop, and the value also bounds the simulation time owed by due ticks that have not run
+    /// (a simulation that does not keep up with the speed): the remake's own rule.
     /// </summary>
     public double MaxFrameSeconds { get; init; } = 5.0;
 
@@ -131,13 +148,39 @@ public sealed record SimHostOptions
 
     /// <summary>
     /// The random and id fences (sim-boundary.md §10): between two ticks, nothing but a command may draw from the
-    /// simulation generator or take an id. On in debug builds and tests.
+    /// simulation generator or take an id. With them the world's thread guard is pinned to the simulation thread for as long
+    /// as that runs, so a read of the live world on the main thread throws (sim-boundary.md §4.4). On in debug builds and
+    /// tests.
     /// </summary>
 #if DEBUG
     public bool Fences { get; init; } = true;
 #else
     public bool Fences { get; init; }
 #endif
+
+    /// <summary>
+    /// With the ticks on a thread of their own: how many tick records may wait for the main thread with all their motion
+    /// samples (sim-boundary.md §4.3). It is a rule about memory, not a limit of the game: a main thread that takes nothing
+    /// for longer (a stall of seconds, a dragged window) lets the further records wait on the simulation's side, where a
+    /// motion sample is dropped as soon as a newer record holds one of the same entity; no event, grid change or checksum
+    /// is ever dropped, and the simulation never waits. The default holds 25 s of ticks at speed 1 and above a second at
+    /// speed 20, which a frame that is merely slow never reaches.
+    /// </summary>
+    public int RecordQueueLimit { get; init; } = 256;
+
+    /// <summary>
+    /// The monotonic time source of the simulation thread's pacing and of the main thread's shown clock, in
+    /// <see cref="System.Diagnostics.Stopwatch"/> ticks; null: <see cref="System.Diagnostics.Stopwatch.GetTimestamp"/>. Tests
+    /// set a clock they move themselves (<see cref="SimHost.AwaitIdle"/>).
+    /// </summary>
+    public Func<long>? Timestamp { get; init; }
+
+    /// <summary>
+    /// The longest the simulation thread sleeps between two turns of its loop, in milliseconds (sim-boundary.md §4.3): while
+    /// the game stands, and between two ticks that are further apart. A request, a question or a frame taken wakes it
+    /// earlier. A test whose time source runs faster than real time sets it low, since the thread sleeps in real time.
+    /// </summary>
+    public int LongestSleepMilliseconds { get; init; } = 50;
 
     /// <summary>
     /// The options of a loaded mod set: the tick interval from its registry.
@@ -178,8 +221,9 @@ public sealed record SimHostOptions
 /// of real time the session hangs and drops them (logic-core.md §3.1, §3.2).
 /// </para>
 /// <para>
-/// In a match the ticks run on a thread of their own while the frame is drawn (<see cref="StartThread"/>, SimHost.Thread.cs;
-/// sim-boundary.md §4.3); headless runs, replays and tests run them in the caller's frame, with the same results.
+/// In a match the ticks run on a thread of their own, paced by that thread's own clock with these rules
+/// (<see cref="StartThread"/>, SimHost.Thread.cs; sim-boundary.md §4.3); headless runs, replays and tests run them in the
+/// caller's frame, with the same results.
 /// </para>
 /// </summary>
 public sealed partial class SimHost : ISimHost
@@ -233,6 +277,7 @@ public sealed partial class SimHost : ISimHost
         nextTickTime = world.StartClock.NextTickTime;
         this.transport = transport;
         this.options = options;
+        timestamp = options.Timestamp ?? System.Diagnostics.Stopwatch.GetTimestamp;
         checksum = options.Checksum ?? (w => w.ComputeChecksum());
         Log = new CommandLog(world.Setup) { Identity = world.Identity };
         shown = new ShownWorld(world);
@@ -266,7 +311,10 @@ public sealed partial class SimHost : ISimHost
     /// </summary>
     public CommandLog Log { get; }
 
-    public NetTickState Net => State;
+    /// <summary>
+    /// The net tick state after the last tick; with the ticks on a thread of their own, as that thread last reported it.
+    /// </summary>
+    public NetTickState Net => threaded ? stamp.Net : State;
 
     public bool Local => transport.Local;
     public CommandRegistry Commands => world.Catalog.Commands;
@@ -275,19 +323,23 @@ public sealed partial class SimHost : ISimHost
 
     /// <summary>
     /// The clock of the ticks the presentation shows: the driver's own while it runs the ticks in the caller's frame; with the
-    /// ticks on a thread of their own (<see cref="StartThread"/>) the one taken when the frame took its records, before the
-    /// frame's time was added, so the shown ticks and the interpolation factor stay a pair; its hang state is the current one.
+    /// ticks on a thread of their own (<see cref="StartThread"/>) the tick of the newest records the frame took, with the
+    /// simulation time carried on to the frame's own moment (SimHost.Thread.cs), so the interpolation factor moves with
+    /// simulation time between two ticks; its time scale is the one last asked for (<see cref="SetLocalTimeScale"/>).
     /// </summary>
-    public SimClock Clock => threaded ? shownClock with { Hang = Hang, TimeScale = TimeScaleOver(shownClock.GameSpeed) } : LiveClock;
+    public SimClock Clock => threaded ? shownClock with { TimeScale = ShownTimeScale } : LiveClock;
 
     SimClock LiveClock => new(world.Tick, options.TickInterval, nextTickTime, now, simDelta, realDelta,
-        TimeScaleOver(world.Session.GameSpeed), world.Session.GameSpeed, stalled, Hang);
+        TimeScaleOver(world.Session.GameSpeed), world.Session.GameSpeed, stalled, LiveHang);
 
     /// <summary>
     /// The original's hang test (<c>IsGameHanging</c> S 00408860): a reason of the transport's, no tick yet, or no tick for
-    /// longer than the threshold in real time.
+    /// longer than the threshold in real time. With the ticks on a thread of their own, as that thread last reported it.
     /// </summary>
-    public HangState Hang
+    public HangState Hang => threaded ? stamp.Hang : LiveHang;
+
+    // the hang test, by the thread that holds the world
+    HangState LiveHang
     {
         get
         {
@@ -300,16 +352,26 @@ public sealed partial class SimHost : ISimHost
 
     public SubmitResult Submit(IGameCommand command, bool force = false)
     {
-        TakeWorld();
-        return SubmitHere(command, force);
+        if (!threaded) return SubmitHere(command, force);
+        // what the main thread knows; the thread that holds the world checks again when it submits the command
+        if (Refusal(command, force, stamp.Hang) is { } refused) return refused;
+        Post(command, force);
+        return SubmitResult.Ok;
     }
 
-    // a command of the local player, by the thread that holds the world
-    SubmitResult SubmitHere(IGameCommand command, bool force)
+    // why the driver itself drops a command of the local player, null when it does not
+    SubmitResult? Refusal(IGameCommand command, bool force, HangState hang)
     {
         var type = world.Catalog.Commands.Of(command);
         if (options.Watching && !type.Watcher) return SubmitResult.Dropped($"{type.Id}: this machine watches player {options.LocalPlayer}, it does not play it");
-        if (!force && Hang is { IsHanging: true } hang) return SubmitResult.Dropped(hang.ToString());
+        if (!force && hang.IsHanging) return SubmitResult.Dropped(hang.ToString());
+        return null;
+    }
+
+    // a command of the local player, by the thread that holds the world
+    internal SubmitResult SubmitHere(IGameCommand command, bool force)
+    {
+        if (Refusal(command, force, LiveHang) is { } refused) return refused;
         var result = transport.Submit(options.LocalPlayer, command);
         // offline: at once, between two ticks (not while a tick or gap runs: then it waits for the next gap)
         if (result.Queued && !advancing) RunGap(publish: false);
@@ -322,7 +384,10 @@ public sealed partial class SimHost : ISimHost
     /// </summary>
     public FrameTicks Advance(double simSeconds, double realSeconds)
     {
-        if (threaded) return AdvanceThreaded(simSeconds, realSeconds);
+        if (threaded) return AdvanceThreaded(realSeconds);
+        // the hold feeds no time at all, the pause no simulation time (LocalPause)
+        if (held) simSeconds = realSeconds = 0;
+        else if (paused) simSeconds = 0;
         BeginBatch(simSeconds, realSeconds);
         RunDue();
         return Publish(batchTicks);
@@ -346,8 +411,9 @@ public sealed partial class SimHost : ISimHost
         frameDelta = simSeconds > options.MaxFrameSeconds ? options.TickInterval : simSeconds;
         frameStart = now;
         now += frameDelta;
-        // the time owed by ticks a drawing left (SimHost.Thread.cs) is kept up to the clamp; beyond it the game slows (the
-        // remake's own rule; the synchronous driver never owes, its frame is clamped below it)
+        // the time owed by due ticks that have not run (the simulation thread does not keep up, SimHost.Thread.cs) is kept up
+        // to the clamp; beyond it the game slows (the remake's own rule; the synchronous driver never owes, its frame is
+        // clamped below it)
         double over = now - nextTickTime - options.MaxFrameSeconds;
         if (over > 0)
         {
@@ -358,14 +424,14 @@ public sealed partial class SimHost : ISimHost
     }
 
     /// <summary>
-    /// The second half: every tick that is due, the gap's commands between two, until the transport's gate refuses one.
+    /// The second half: every tick that is due (at most <paramref name="most"/>: the simulation thread runs one per turn of
+    /// its loop, with its service point between two), the gap's commands between two, until the transport's gate refuses
+    /// one.
     /// </summary>
-    void RunDue()
+    void RunDue(int most = int.MaxValue)
     {
-        while (nextTickTime <= now)
+        while (nextTickTime <= now && batchTicks < most)
         {
-            // the main thread wants the world: the due ticks are owed to the next drawing (SimHost.Thread.cs)
-            if (Yields) break;
             if (batchTicks > 0) RunGap(publish: true);
             if (HoldsForSave() || !transport.CanAdvance(State))
             {
@@ -420,11 +486,21 @@ public sealed partial class SimHost : ISimHost
     }
 
     /// <summary>
-    /// The log with its end: the last tick and the world's checksum now.
+    /// The log with its end: the last tick and the world's checksum now. With the ticks on a thread of their own it is a
+    /// request (<see cref="RequestLog"/>) this call waits for: the thread serves it between two ticks, so the wait is at most
+    /// the tick that runs, and what comes back is a copy of the log as it stood then (the thread goes on writing its own).
     /// </summary>
     public CommandLog FinishLog()
     {
-        TakeWorld();
+        if (!threaded) return EndLog();
+        var ticket = RequestLog();
+        AwaitService(() => ticket.IsDone);
+        return ticket.Log!;
+    }
+
+    // the log's end, by the thread that holds the world
+    CommandLog EndLog()
+    {
         Log.EndTick = world.Tick;
         Log.EndChecksum = checksum(world);
         return Log;
@@ -434,14 +510,19 @@ public sealed partial class SimHost : ISimHost
     {
         advancing = true;
         published.Clear();
-        RecycleMotion();
         stalled = false;
         if (built is not null)
         {
             published.Add(built);
             built = null;
         }
-        patcher.Recycle();
+        // the buffers of the records before the last advance's; the simulation thread's go with their hand-over instead
+        // (SimHost.Thread.cs)
+        if (!threaded)
+        {
+            RecycleMotion();
+            patcher.Recycle();
+        }
         transport.Pump(State);
     }
 
@@ -451,14 +532,16 @@ public sealed partial class SimHost : ISimHost
         DropLocalTimeScaleOnSpeedChange(published);
         for (int i = 0; i < published.Count - 1; i++) published[i].MoreFollow = true;
         MirrorRecords(published);
-        return new(published.Count == 0 ? Array.Empty<TickRecord>() : published.ToArray(), ticks, stalled, Owed);
+        return new(published.Count == 0 ? Array.Empty<TickRecord>() : published.ToArray(), ticks, stalled, LiveOwed);
     }
 
     /// <summary>
-    /// The ticks due but not run: owed by a drawing that ended before them (SimHost.Thread.cs); 0 for the synchronous driver,
-    /// which runs every due tick.
+    /// The ticks due but not run: the simulation thread does not keep up with the speed (as that thread last reported it,
+    /// SimHost.Thread.cs); 0 for the synchronous driver, which runs every due tick.
     /// </summary>
-    public int Owed => nextTickTime <= now ? (int)Math.Min(int.MaxValue, Math.Floor((now - nextTickTime) / options.TickInterval) + 1) : 0;
+    public int Owed => threaded ? stamp.Owed : LiveOwed;
+
+    int LiveOwed => nextTickTime <= now ? (int)Math.Min(int.MaxValue, Math.Floor((now - nextTickTime) / options.TickInterval) + 1) : 0;
 
     /// <summary>
     /// The commands due between two ticks. Their events stay with the world until the gap is published (by an advance),

@@ -101,9 +101,10 @@ public readonly record struct SimClock(
 public interface ISimHost
 {
     SimClock Clock { get; }
-    IWorldView World { get; }              // valid between Advance calls only
+    IWorldView World { get; }              // what is published to the main thread (§4.4)
     void Submit(GameCommand command);      // the local player's commands
-    FrameTicks Advance(double realSeconds);// runs 0..n ticks: 5 s clamp, catch-up without cap, lockstep gate
+    FrameTicks Advance(double realSeconds);// the records since the last frame; without the simulation thread it runs
+                                           // the due ticks itself: 5 s clamp, catch-up without cap, lockstep gate
 }
 
 public sealed class TickRecord             // immutable once published
@@ -119,19 +120,20 @@ public sealed class TickRecord             // immutable once published
 - The accumulator semantics are the original's (they decide the feel of speed changes). The simulation does not
   run in Godot's physics step: a lockstep stall or a pause must not produce physics frames that Godot would
   interpolate across ([godot-capabilities.md](godot-capabilities.md) §6).
-- **Speed and pause in Godot** [draft; the maintainer's direction 2026-10-15]: the driver is a pausable node that
-  calls `Advance` from `_Process` with Godot's scaled delta, so the game speed is `Engine.TimeScale` (set only from
-  simulation state: the speed command's tick and cinematic blends; `SimClock.TimeScale` mirrors it) and an offline
-  pause is `SceneTree.Paused` rather than a time scale of 0. Animation players, particles, tweens and the presentation
-  time then follow speed and pause without code of their own; `RealDelta` comes from `Time.GetTicksUsec`, since Godot
-  exposes no unscaled step ([godot-capabilities.md](godot-capabilities.md) §6). The fixed-tick accumulator stays the
-  remake's, so frame timing decides only when a tick runs. The 5 s clamp applies after the speed
-  (`dt = frameSeconds × speed; if dt > 5`, logic-core §3.1, game-commands §4): at speed 3 a real frame over about
+- **Speed and pause in Godot** [implemented; the maintainer's direction 2026-10-15]: the driver's node sets
+  `Engine.TimeScale` from the shown clock's time scale (only from simulation state: the speed command's tick and cinematic
+  blends; `SimClock.TimeScale` mirrors it), and an offline pause is `SceneTree.Paused` rather than a time scale of 0.
+  Animation players, particles, tweens and the presentation time then follow speed and pause without code of their own;
+  `RealDelta` comes from `Time.GetTicksUsec`, since Godot exposes no unscaled step
+  ([godot-capabilities.md](godot-capabilities.md) §6). The fixed-tick accumulator stays the remake's: with the ticks on
+  their own thread (§4.3) that thread feeds it from its own clock, and no frame's timing decides when a tick runs;
+  without the thread the node feeds it Godot's scaled delta from `_Process`. The 5 s clamp applies after the speed
+  (`dt = seconds × speed; if dt > 5`, logic-core §3.1, game-commands §4): at speed 3 a turn of the clock over about
   1.67 s counts as one tick.
 - **Built** [implemented, sadk-remake a7a220c]: `Sadk.Session.SimHost.Advance(simSeconds, realSeconds)`,
   fed by the pausable `SimDriver` node (`Sadk.Presentation/Simulation`), which also sets `Engine.TimeScale` from the
-  world's speed and back to 1 when it leaves the tree; `Step(n)` and `Flush()` for headless runs. Tick 0 runs in the
-  first frame; all due ticks run in one frame without a cap; the tick interval comes from the registry
+  world's speed and back to 1 when it leaves the tree; `Step(n)` and `Flush()` for headless runs. Tick 0 runs at once
+  (the first frame, or the simulation thread's first turn); all due ticks run without a cap; the tick interval comes from the registry
   (`GameConfig.GameSpeed`). A refused gate puts the accumulator back to one interval before the due time
   (`Alpha(faithful)` follows the saw-tooth in the faithful look, the better look holds 1). The next tick time is the
   original's float32 sum of the interval (`NLogic::System` +0x78, S 00527070), the time the save stores and the simulation
@@ -151,9 +153,11 @@ public sealed class TickRecord             // immutable once published
   the commands with tick, phase and sender, per-net-tick checksums) replays through `ReplayTransport`; the headless
   runner's `replay --log=` compares the checksums.
 - **Offline pause** [the maintainer's decision 2026-10-16: as the original; implemented, sadk-remake 57cca2a; known:
-  `TogglePause` S 005da400, `SetPaused` S 005ea9b0]: `SceneTree.Paused` stops the world's Godot animations; the tick
-  driver keeps processing and gets 0 simulation seconds plus the real delta, so no tick is due. Commands run at once
-  inside `Submit`, between ticks, as the original's `QueueGameCommand` runs them inside the UI call. After 2.0 s of real
+  `TogglePause` S 005da400, `SetPaused` S 005ea9b0]: `SceneTree.Paused` stops the world's Godot animations; the driver's node
+  keeps processing and tells the host the pause (`ISimHost.SetPaused`, a request, §4.3): the clock takes 0 simulation
+  seconds while real time goes on, so no tick is due, and the due ticks that had not run are dropped (the game stands at
+  once). Commands run between two ticks (at the simulation thread's next service point; without the thread inside
+  `Submit`), as the original's `QueueGameCommand` runs them inside the UI call. After 2.0 s of real
   time without a tick the session hangs: commands without `force` are dropped, and the game screen swallows character
   keys and left clicks on the world except the pause key (`OnChar` S 005eb180, `OnMouseButton0Down`), while the camera
   (key-down events, wheel, right and middle buttons) stays usable. Pause is allowed only in a local session with the
@@ -172,12 +176,12 @@ public sealed class TickRecord             // immutable once published
 - **Stall picture.** The original rolls the accumulator back when the gate refuses, which (inferred, not observed)
   replays the last tick as a 10 Hz saw-tooth. The faithful look keeps that; the better look holds `Alpha` at 1 and `SimDelta` at 0 while stalled. A look switch ([renderer.md](renderer.md) §19).
 
-### 4.2 One presentation frame [draft; step 3 implemented 2026-12-16]
+### 4.2 One presentation frame [implemented]
 
 1. Input → UI → `Submit`; camera and UI advance with `RealDelta`.
-2. `Advance(simSeconds, realSeconds)`: with the ticks on the simulation thread (§4.3), the records of the ticks that ran
-   while the last frame was drawn; the time scale changes only through the speed command, pause (offline) and the
-   cinematic screen, as in the original.
+2. `Advance(simSeconds, realSeconds)`: with the ticks on the simulation thread (§4.3), the records that have arrived since
+   the last frame (none, one or many: the frame waits for none) and the shown clock; the time scale changes only through
+   the speed command, pause (offline) and the cinematic screen, as in the original.
 3. For each `TickRecord` in order: its events reach every consumer, once and in order (render objects, sounds, messages,
    the HUD, the map script's screens, the build mode, the mods' `MatchContext.Events`). The figures' per-tick work runs
    once per frame, with the frame's last record (`TickRecord.MoreFollow` false on it): the records before it hand over
@@ -200,65 +204,123 @@ public sealed class TickRecord             // immutable once published
 4. `Alpha`, interpolation, animation with `SimDelta`, particles with simulation time, audio with `RealDelta`.
 5. Render; picking for the next frame's input.
 
-### 4.3 Threading [the maintainer's decisions 2026-10-18, 2026-11-03 and 2026-12-10; implemented, sadk-remake 3cc8402 and 2026-12-16]
+### 4.3 Threading [the maintainer's decisions 2026-10-18, 2026-11-03, 2026-12-10 and 2026-12-17; implemented]
 
-**The simulation runs on a thread of its own.** The original runs it on the main thread
-between UI and render, so every tick is paid for inside a frame. Determinism does not depend on that: it rests on
-the order of work *within* the simulation (the fixed system order, the single random stream, single-precision
-floats, commands at fixed ticks and gaps), and one simulation thread keeps that order exactly. Which frame a tick
-falls into is presentation. The simulation thread is the only thread that runs ticks; inside a tick it stays
-sequential.
+**The simulation runs on a thread of its own, on its own clock** [implemented, P3-2]. The original runs it on the main
+thread between UI and render, so every tick is paid for inside a frame. Determinism does not depend on that: it rests on
+the order of work *within* the simulation (the fixed system order, the single random stream, single-precision floats,
+commands at fixed ticks and gaps), and one simulation thread keeps that order exactly. Which frame a tick falls into, and
+at which real moment it runs, is presentation. The simulation thread is the only thread that runs ticks; inside a tick it
+stays sequential. From `SimHost.StartThread` to `StopThread` the world is that thread's alone: the main thread never holds
+it, and neither thread ever waits for the other.
 
-**The handoff** (decided 2026-11-03 over snapshots of the views). The world belongs to one thread at a time and changes
-hands only between two ticks:
-- The **main thread** holds it from the end of one frame's drawing (`RenderingServer.FramePostDraw`) to the start of
-  the next one's (`FramePreDraw`): input, the interface's signals, every node's process and physics step, the deferred
-  calls and the tick records' consumers read the world's views live, as they did when the ticks ran in the frame.
-- The **simulation thread** holds it while Godot draws: at `FramePreDraw` the host adds the frame's time on the main
-  thread (the accumulator, the 5 s clamp, the gap's commands) and lets the thread run the due ticks (catch-up without a
-  cap, the lockstep gate). The drawing holds the rendering server's work and its waits for the graphics processor and
-  the swap chain, so the simulation runs in the part of the frame the main thread spends waiting.
-- **The frame does not wait for the ticks** (the maintainer, 2026-12-10). At `FramePostDraw` the main thread asks the
-  simulation thread to stop at the next tick boundary and waits only for the tick that runs (and for the drawing's first
-  due tick, should the thread not have begun it, so every drawing moves the game on); a tick is never cut. The due ticks
-  that did not run are owed to the next drawing (`FrameTicks.Owed`). The owed time is kept up to the clamp
-  (`SimHostOptions.MaxFrameSeconds`, 5 s of game time) and the rest is dropped, so a simulation that cannot keep up
-  slows the game, never the frames [the remake's own rule]. Lockstep is untouched: the tick stays the unit, a refused gate
-  rolls the accumulator back as before and owes nothing, and a machine whose simulation lags holds the others at the gate
-  as a slow frame did. A frame that is not drawn (a minimised window) runs its due ticks in the next frame's advance.
-  `SimHost.AwaitTicks` takes the world back after every due tick instead (the tests' drawing as long as its ticks).
-- **Shown one frame later.** The ticks that ran while a frame was drawn are handed over (`TickRecord`s) with the next
-  frame's advance, together with the `SimClock` taken then, before that frame's time is added, so the shown tick and
-  `Alpha` stay a pair (with ticks owed, `Alpha` holds at 1: the last tick that ran is shown whole).
-- **The presentation's work per frame** does not grow with the ticks a frame hands over, but for their events: §4.2
-  step 3.
-- **Commands** submitted while the main thread holds the world run at once in the gap, as before; a save is written then
-  too. The command log records tick, gap and order as before: a threaded session replays on the synchronous driver to the
-  same checksums, however its drawings cut its ticks, and fed the same frames with drawings as long as their ticks both
-  drivers run the same ticks (sadk-remake `SimThreadTests`: a free game with its computer players at speed 1 and 20 with
-  drawings of random length gives the synchronous host's checksums at every net tick, C01 with its map script among
-  them).
-- **The thread guard** (§10): with the fences on (debug builds, tests; `core.game.match?guard=true` in a release build)
-  the world's entry points (systems, views, entities, queries, commands, ticks, events, the save) throw on any thread but
-  the one that holds the world; the host refuses calls from a third thread.
-- **Godot state.** `Engine.TimeScale` and `SceneTree.Paused` are set on the main thread from published records; the
-  simulation thread touches no Godot API. The simulation's in-tick handlers (`World.On`, mods.md §14) run on the
-  simulation thread and must not touch Godot objects; the presentation's twin is the match's events
-  (`MatchContext.Events`: every event of the published records on the main thread after the ticks, after the base
-  game's consumers). A mod that reacts in the tick and shows something emits an event of its own and handles it there.
-- **Headless runs, replays and tests** run the ticks in the caller's frame (`SimHost.Step`, `Advance` without the
-  thread); `core.game.match?thread=false` does so in the game.
-- **The profile** (`stats=true`): `drawwait` in a `SLOW FRAME` line is the wait for the tick that ran when the drawing
-  ended, `ticks=` the ticks handed over, `owed=` the due ticks left for the next drawing; the `STATS` line has
-  `simwait`, `ticks/frame`, `owed/frame` (above 0 the simulation does not keep up with the game speed) and `consumers`
-  (the records' consumers per frame).
+**The pacing loop** (`SimHost.Thread.cs`, `Loop` and `Turn`). The thread reads a monotonic clock
+(`Stopwatch.GetTimestamp`; `SimHostOptions.Timestamp` gives a test its own) and turns:
 
-What the handoff costs: the simulation runs only while a frame is drawn, so a frame whose main-thread part is long leaves it
-less of the frame; the game then slows (ticks owed), the frames do not. **The simulation on its own clock** (the
-maintainer, 2026-12-17: option D of the design survey) replaces the handoff in steps: the read model of §4.4 first, under
-the handoff, its groups switched over one by one, then the clock moves to the simulation thread in one switch [TODO, step 2:
-the thread's own loop, requests instead of `TakeWorld`, the two-phase save, `BeginDraw`/`EndDraw` gone, the guard pinned to
-the simulation thread for the match] (docs/known-bugs.md, "The simulation runs only while a frame is drawn").
+1. it serves the **requests** the main thread posted, in the order posted (below);
+2. it feeds the accumulator the real time since its last turn times the time scale (the session's speed, or the local
+   time scale over it), under the driver's rules of §4.1: the 5 s clamp after the speed, the owed time kept up to
+   `SimHostOptions.MaxFrameSeconds` (5 s of game time) and the rest dropped, so a simulation that cannot keep up slows
+   the game [the remake's own rule]; it pumps the transport and runs the gap's commands;
+3. it runs **one** due tick, if one is due and the gate lets it (the lockstep gate of the transport, the save gate of a
+   network match): a refused gate rolls the accumulator back as before;
+4. it hands the turn's records to the main thread's queue with the clock after them (`ClockStamp`), answers the
+   questions asked (§4.4) and publishes a frame of the read model if one is wanted;
+5. it goes on at once while a tick is due or a request waits; else it sleeps until the millisecond in which the next
+   tick becomes due, at most 50 ms (`SimHostOptions.LongestSleepMilliseconds`; 2 ms in a session with other machines,
+   whose transport it pumps), and a request, a question or a frame taken wakes it. It never spins: a tick starts up to
+   a millisecond late, and the accumulator keeps the rate exact. The clock stamp is renewed only when the last one no
+   longer tells the moment (a tick ran, the rate changed), so an idle turn allocates nothing.
+
+No value from the main thread paces it: not the frame's delta, not `Engine.TimeScale`, not whether a frame is drawn. A
+frame of any length, or none (a dragged or minimised window, a stalled main thread), changes nothing of when a tick
+runs. One tick per turn keeps the service points close: a request waits for at most the tick that runs.
+
+**The main thread's frame** (`SimHost.Advance` → `AdvanceThreaded`). It waits for nothing. It takes the records that have
+arrived, in order (`TickRecord.MoreFollow` false on the last), applies their grid patches to the mirror, takes the newest
+published frame and the answers, tells the saves that are complete, and works out the **shown clock**: the tick of the
+newest records it took, with the accumulated time carried on from the simulation thread's newest stamp of that tick to
+the frame's own moment (`Now + elapsed × rate`, by the same time source), never past the time the next tick is due. So
+`SimClock.Alpha` moves with simulation time between two ticks whatever the frame rate, holds at 1 while the next tick is
+late (it runs, the gate refuses it, or its record has not arrived), and stands while the game is paused or held (rate 0).
+The motion is interpolated between the samples of the shown tick and the one before (§6.2), by that factor.
+
+**Requests** (`SimHost.Requests.cs`, `HostRequest`). What the main thread wants of the world it posts; the simulation
+thread serves the requests between two ticks, first of all in its turn, in the order posted. Without the thread each is
+served at once, inside the call. The kinds:
+
+| Request | Posted by | Served as | The main thread learns |
+|---|---|---|---|
+| a command (`CommandTicket`) | `Submit`, `Post` | `Submit`'s checks (the watcher's rule, the hang), then the transport: offline it runs in the gap before the next tick and is logged with tick, gap and order | `CommandTicket.Result`; the command's effect with a later frame's records (`CommandResolved`) |
+| the pause, the hold (`SetPaused`, `SetHeld`) | the driver's node every frame (`SceneTree.Paused`, a minimised window, `SimDriver.Hold`) | the clock takes no simulation seconds (pause), or none at all (hold: no hang either); the due ticks that had not run are dropped | the stamp's rate is 0; `ClockStamp.Control` names the last request served |
+| the local time scale (`SetLocalTimeScale`, `ClearLocalTimeScale`) | the cinematic screen, a debug speed | the thread's time scale; a speed command drops it | `Clock.TimeScale` shows the asked scale at once, the ticks follow from the next turn |
+| a save (`SaveTicket`, `RequestSave`) | F5, the save panel, the autosave, a network match's common save, a resync's save | §9: captured between two ticks, written by a worker | the request's continuation, on the main thread, by a later `Advance` |
+| the log's end (`LogTicket`, `RequestLog`; `FinishLog` waits for it) | the match's end, the desync report | a copy of the command log with the last tick and its checksum | `LogTicket.Log` |
+
+`Submit` on a host whose thread runs answers with the main thread's own check (the watcher's rule and the hang as the
+last stamp tells it) and posts the command; the authoritative result is the ticket's. `FinishLog` and `Save` wait for the
+next service point (at most the tick that runs); they are for a match's end, tools and tests, and the game's saves go
+through `RequestSave`. A question (`Ask`, `Watch`) is no request: it reads and changes nothing (§4.4).
+
+**The command log replays.** The order of work inside the simulation is the synchronous driver's, and every command is
+logged with the tick, phase and order it ran at; when a command arrives relative to a tick is the only thing the threads'
+timing decides, and the log holds it. A threaded session's log therefore replays on the synchronous driver to the same
+checksum at every net tick, whatever the main thread did meanwhile.
+
+**The record queue** (`SimHostOptions.RecordQueueLimit`, 256 records) [the remake's own rule]. Neither side waits on it.
+A main thread that takes nothing must neither block the simulation nor let what waits for it grow with the stall's
+length, and no event may be lost. So: up to the limit the records wait with everything they carry. Beyond it the newer
+hand-overs are kept back on the simulation's side, and there a **motion sample is dropped as soon as a newer kept-back
+record holds one of the same entity**: a position at a tick the main thread will never draw. Each entity keeps its newest
+sample, in the record of its tick, so what is kept back holds one sample per entity at most, and its events. **No record,
+event, grid patch or checksum is ever dropped or merged** (what is dropped is never an event). When the main thread takes
+again, everything kept back follows at once, in order. The limit is a rule, not a capacity: 256 records are 25 s of ticks
+at speed 1 and about 1.3 s at speed 20, so only a stall is thinned, and nothing the game can hold is bounded by it. What
+the thinning costs: a consumer that steps per record with the record's samples (a figure's door pass, the evasion's
+catch-up, an animal's heading) sees, for the ticks of a stall beyond the limit, only each entity's newest sample; those
+ticks were never drawn.
+
+**The lockstep** keeps its rules. The tick stays the unit; the gate is asked before each due tick on the simulation
+thread, a refusal rolls the accumulator back and owes nothing, and the thread then pumps the transport every 2 ms until
+the gate opens (a request wakes it at once). The net tick, the checksum exchange, the common save's gate, resync,
+reconnect and host change run where they ran: inside the transport's calls, now made by the simulation thread, and in the
+match's frame on the main thread, which reads `SimHost.Net` and `Hang` from the last stamp. The session's own lock guards
+its state between the two; its events for the interface (`DescriptionChanged`, `ChatReceived`) are raised on the main
+thread alone (`NetSession.EventThread`, `RaiseEvents`; [multiplayer.md](multiplayer.md) §3). A machine whose simulation
+lags holds the others at the gate as before.
+
+- **The presentation's work per frame** does not grow with the ticks a frame takes, but for their events: §4.2 step 3.
+- **The thread guard** (§10) [implemented]: with the fences on (debug builds, tests; `core.game.match?guard=true` in a
+  release build) the world's entry points (systems, views, entities, queries, commands, ticks, events, the save) throw on
+  any thread but the simulation thread, from the thread's start to its stop, with no exception for the host's own
+  main-thread code: it has none that touches the world. The host refuses calls from a third thread.
+- **Godot state.** `Engine.TimeScale` and `SceneTree.Paused` are set on the main thread from the shown clock and the
+  records; the simulation thread touches no Godot API. The simulation's in-tick handlers (`World.On`, mods.md §14) run on
+  the simulation thread and must not touch Godot objects; the presentation's twin is the match's events
+  (`MatchContext.Events`: every event of the taken records on the main thread, after the base game's consumers). A mod
+  that reacts in the tick and shows something emits an event of its own and handles it there.
+- **A minimised window** [the maintainer's decision 2026-12-17: on by default]: the ticks would run on unseen, so a match
+  without other machines pauses while its window is minimised (`core.game.pauseMinimised`, the host's pause; the player's
+  own pause is untouched) and goes on when the window is back. A network match runs on.
+- **Headless runs, replays, tests and the map editor** have no simulation thread: the ticks run in the caller's call
+  (`SimHost.Step`, `Advance`), every request and question is served at once, and the reads are live.
+  `core.game.match?thread=false` does so in the game.
+- **A failure.** An exception on the simulation thread ends its loop and is thrown again by the main thread's next
+  `Advance`; the driver's node stops the match and names the mods whose patches may have caused it.
+- **The profile** (`stats=true`): a `SLOW FRAME` line has `ticks=` (the ticks whose records the frame took) and `owed=`
+  (the due ticks that had not run at the frame); the `STATS` line has `sim` (the share of the time the simulation thread
+  spent in ticks), `ticks/frame`, `owed/frame` (above 0 the simulation does not keep up with the game speed), `publish`
+  and `consumers` (the records' consumers per frame). No part of a frame is a wait for a tick.
+
+Proof (sadk-remake `SimThreadTests`; `[Heavy]` the whole matches): paced by the same time, the thread runs the
+synchronous driver's ticks; **a free game with its computer players (MP_2P_steinfjord, 2,500 ticks) and C01 with its map
+script (1,500 ticks) on the free-running thread, against a main thread that takes the records and posts speed commands at
+random moments, replay from their command logs on the synchronous driver to the same checksum at every net tick and the
+same state hash**, and the main thread got every tick's record in order; a main thread stalled for three seconds does not
+stall the ticks, what waits for it stays within the queue's rule, and afterwards it has every record, event count,
+checksum and grid patch of the synchronous run and each entity's newest sample; a save asked for mid-run loads to the
+state hash and checksum of the synchronous run's save at that tick; two peers on threads of their own over the loopback
+stay equal (`LockstepTests.TwoPeersOnThreadsOfTheirOwnStayEqual`).
 
 **The frame-time hazards of §1** (audited 2026-11-03): the cinematic screen's switches come from the map script and end
 through a command (`core.game.cinematicfinished`); the interface's map-script callbacks are commands; `pl_getUser` reads
@@ -273,14 +335,13 @@ and is applied on the main thread. Measured at a god-mode building placement: th
 thread per height change; the simulation's tick 2 to 4 ms (Release, its systems, the command and the events timed one by
 one on MP_2P_steinfjord, sadk-remake 1cb6bec), against 1.4 to 1.8 ms for an ordinary tick. The frames of 35 to 74 ms
 seen at a placement were the building type's visuals being read and built on first use, which the load now prepares
-([renderer.md](renderer.md) §10.5). The thread takes the ticks off the frame; `stats=true` logs the wait for the tick
-that ran when a drawing ended as `drawwait`.
+([renderer.md](renderer.md) §10.5). The thread takes the ticks off the frame.
 
 **Parallel work inside a tick** [TODO, later]: *inside* a tick (path searches, AI evaluation, territory and
 visibility maps computed against a read-only view, applied in a fixed order; deadline jobs started at tick N and
 applied at N + k). Not designed yet; it may not draw random numbers or combine floats out of order.
 
-### 4.4 The read model [the maintainer's decisions 2026-12-17: option D, then pattern 3; steps 0, 1B, P3-1a and P3-1b implemented; from the change stream: the grids and the whole drawing of the world; switched over: the queries]
+### 4.4 The read model [the maintainer's decisions 2026-12-17: option D, then pattern 3; implemented: from the change stream the grids and the whole drawing of the world, the interface's reads as questions]
 
 **The presentation reads a published world** [implemented]. At a tick boundary the thread that holds the world copies what
 the presentation reads into a **frame** (`Sadk.Engine.Simulation.ReadModel.WorldFrame`): the views of the catalog's
@@ -289,7 +350,12 @@ the answers of the standing queries; the match's fixed values (setup, rules, mat
 Three frames rotate (`FramePublication`): the main thread reads the one it took (*front*), the newest complete one waits
 (*ready*), the filling thread fills the third (*back*); the swaps are lock-free, a frame is refilled only after the main
 thread has moved past it, and a publication is made only when the main thread has taken the last one and a tick or a
-command changed the world since. The frame answers `View<T>` from the system views, `TryGet<T>` and `Query` from the
+command changed the world since (or a question was asked): at most one per frame of the main thread, in the first turn
+after that frame in which the world had changed, so while several ticks run per frame (a high speed) a frame's values
+are up to one frame's ticks older than the newest records. The simulation thread publishes at the end of a turn of its
+loop (§4.3), after it handed that turn's records over, and the main thread takes the frame and the answers before the
+records: so what a frame or an answer knows of, the records taken with it or before have told, and the records may be a
+tick or more newer (the frame of delay; only records kept back behind a full queue, §4.3, come after). A frame's values and the records' events are each exact for their own tick (`IWorldFrame.Tick`). The frame answers `View<T>` from the system views, `TryGet<T>` and `Query` from the
 entities of the published kinds (ordered by id); it holds no grids (`Map` is null).
 
 **Pattern 3: changes, not snapshots** [the maintainer's decision 2026-12-17]. The simulation runs as fast as it can on its
@@ -301,21 +367,26 @@ is proven complete by a differential test: the state rebuilt from the records al
 every tick. The frame below stays for the system views published so far and the standing queries; entities are not published
 whole, they come from the change stream group by group (the grids, "Grid patches"; the settlers, "The settlers from the change
 stream"; the goods, buildings, flags, streets, ships, animals, deposits and effects, "The world's drawing from the change
-stream"). The interface (info boxes, tooltips, bars, panels, the build mode) still reads the views, "The interface's reads"
-[TODO P3-2: as requests to the simulation's thread].
+stream"). The interface (info boxes, tooltips, bars, panels, the build mode) asks the simulation's thread, "The interface's reads".
 
 **The facade** [implemented]. `ISimHost.World`, `MatchContext.World` and the feeds' `FeedTarget.World` return the host's
 `ShownWorld`, which forwards each read per view: to the shown frame when one is shown and the view's group is switched over
-(`SwitchOver(Type)`, `SwitchOver(EntityKind)`; `Tick` and `Session` follow `ISessionView`), else to the live world, which the
-main thread may read at the handoff (§4.3). `Map` reads the grid mirror once the host mirrors
-the grids (the game does at the match's start, "Grids and queries" below); the match's fixed values are always live. Where no simulation thread runs (headless runs, replays, tests, `thread=false`, the map editor's still
-world) no frame is shown and every read is live; `SimHost.PublishNow` publishes and shows one on demand (tests).
+(`SwitchOver(Type)`, `SwitchOver(EntityKind)`; `Tick` and `Session` follow `ISessionView`). `Map` reads the grid mirror once
+the host mirrors the grids (the game does at the match's start, "Grids and queries" below); the match's fixed values
+(`Setup`, `Rules`, `MatchSettings`, `Registry`, `Config<T>`) are the world's own and never change. **While a simulation
+thread runs the facade is sealed** (`ShownWorld.Sealed`, from `SimHost.StartThread` to `StopThread`) [implemented]: `Tick` and the session values are the shown ones, and any read that is not routed to the frame (`View<T>`,
+`TryGet<T>`, `Query` of a group not switched over, `Map` before the grids are mirrored) throws an
+`InvalidOperationException` that names what was read and the replacements (the events, the grid mirror, a question); it is
+never answered from the live world and never stale. This holds in every build; the world's own thread guard below it needs
+the fences (§10). Where no simulation thread runs (headless runs, replays, tests, `thread=false`, the map editor's still
+world, a match's set-up before its thread starts and its teardown after it stopped) no frame is shown and every read is
+live; `SimHost.PublishNow` publishes and shows one on demand (tests; refused while the thread runs). The grid mirror is
+made before the thread starts (`SimHost.MirrorGrids`).
 
-**At the handoff** [implemented]. The simulation thread publishes at the end of a drawing's ticks, before it gives the world
-back; the main thread takes the frame with the world (`EndDraw`), so the frame and the live world are of the same tick until
-the main thread runs a command. Groups are switched over one by one, each with the differential test proving the frame equal
-to the world; the grids and the interface's questions are ("Grids and queries"); the entities take the change stream instead
-(pattern 3, above).
+**What is routed to the frame.** Groups are switched over one by one, each with the differential test proving the frame
+equal to the world (`ReadModelDifferentialTests`, `ReadModelTests`: the frame the simulation thread publishes equals the
+world of its tick, read on that thread); the interface's questions are ("Grids and queries"); the entities take the
+change stream instead (pattern 3, above).
 
 **Snapshots come from a source generator** [implemented] (the maintainer, 2026-12-17: a surface covered whole, generated where
 it is large and regular, design-principles.md §3.3). A view interface marked `[Published]` (an entity view with its kinds,
@@ -343,10 +414,9 @@ and good flags are still `IEnumerable`, and the live `Requests` builds an array 
 action availability, block reasons, a statistics series) are queries: `IWorldQuery<T>`, a record with a pure
 `Answer(IWorldView live)` under the rules of §6.1. A **standing** query (`ISimHost.Watch`) is answered at every publication
 and belongs to the frame's tick (`ShownWorld.Answer`, `IWorldFrame.TryAnswer`); a **one-shot** query (`ISimHost.Ask`) is
-answered at the next service point between two ticks and handed over with the next frame, with its tick (at once where no
-simulation thread runs). **Requests**: a command posted with `SimHost.Post` is submitted by the thread that holds the world at
-its next service point, with `Submit`'s checks [TODO step 2: the pause, the local time scale, the save and the log's end as
-requests].
+answered at the simulation thread's next service point between two ticks and handed over with a later frame, with its tick
+(at once where no simulation thread runs). What changes the world or the clock is a **request** (§4.3): a command, the
+pause, the local time scale, a save, the log's end.
 
 **Grid patches** [implemented]. A grid published as patches (`PublishedGrid`, `[PublishedGrid]`, an open registry the catalog
 fills) travels in the records: for each `MapChanged` of its layer, and for each rectangle its own dirty tracking reports
@@ -388,12 +458,10 @@ buffer (`TickRecord.Grids`, `GridPatch`), returned to the pool two advances late
   until the new one is answered); the build menu's placement rules at a cell (`PlacementRulesRefuse`: a type
   with rules shows disabled until the answer, then the menu is shown again); a sacrifice button's click (`SacrificeOrderCheck`, the clicks sent in their order);
   the statistics panel's nearest building (`NearestBuilding`).
-- *Still live* [TODO P3-2, read at the handoff]: the ship box's name and requests and the sacrifice box (`InfoBoxShip`,
-  `InfoBoxSacrifice`, step 1A's), the sacrifice bar's `CheckCanStart` (`SacrificeBarModel`), Fleet's ship name, the debug
-  command's `CanPlaceBuildingTypeAt` and SadkMcp's rule questions; with them every view read of the interface ("The
-  interface's reads").
-- *A frame of delay*: at the handoff a standing query not yet answered in the shown frame is answered live
-  (`ShownWorld.Answer`); a one-shot query is answered at the end of the next drawing's ticks and handed over with its frame.
+- *A frame of delay*: a standing query is answered with the first publication after it was watched and read from the
+  shown frame from then on; a one-shot query is answered at the simulation thread's next service point and its
+  continuation runs with the frame that takes the answer. Until an answer is there the interface shows what it showed
+  ("The interface's reads" names each).
 
 **The settlers from the change stream** [implemented, P3-1a]. The settlers' drawing (`SettlerFeed` and what it drives:
 `CharacterEvasion`, `EntrancePasses`, `CarrierBoats`, `CharacterLayer`) reads nothing of the world; each figure keeps what the
@@ -550,31 +618,88 @@ test machine's processor capped at 15 W) a tick with its collection takes 2.33 m
 0.19 ms the settlers' collection. The inputs are found by asking every entity after each tick, so this part grows with the
 world [TODO: mark an entity where an input's source is written; `docs/known-bugs.md`].
 
-**The interface's reads** [as built; TODO P3-2: each a request to the simulation's thread]. The interface reads the world
-through the host's `ShownWorld` (`ISimHost.World`, `MatchContext.World`): view interfaces only, never a concrete simulation
-class (`ClientBoundaryTests.ThePresentationReadsNoConcreteSimulationClass`); the concrete `World` is touched only where a match
-is set up, saved or debugged (`MatchMode`'s set-up, `CurrentMatch.Save`, `SimDebug`). By how often they read:
+**The interface's reads** [implemented]. The interface of a match (the base game's client, the main menu and
+the presentation library: `Sadk.Client`, `Sadk.MainMenu`, `Sadk.Presentation`) reads no live world on the main thread. What
+it shows of the world comes one of four ways, and each answer is plain data with no reference into the world, sized by what
+is shown:
 
-- *Queries already* (answered by the thread that holds the world, "Grids and queries"): the action panel's block reasons, the
-  street cursor and planner, the attack slider, the placement rules, the sacrifice button's check, the nearest building; and
-  the goods bar's figures, one standing question per entry (`PlayerGoodBalance`; before, four walks of the orders, the needs
-  and the buildings per frame) [implemented, P3-1b].
-- *Read when shown or on a click* (a one-shot query each in P3-2): the build menu and the placement (`BuildPlacement`,
-  `BuildController`'s clicks), the street mode's clicks (`StreetBuildMode`), the good buttons' rules (`GoodButtonRules`), the
-  rich tooltips (`RichTips`), the statistics panel's building list, the panels' widgets at their set-up (`PanelWidgets`,
-  `MatchHud`), the match's outcome (`MatchOutcome`), the debug commands, the save.
-- *Read every frame while shown* (a standing query each in P3-2): the selection's info box (`BuildController._Process` →
-  `SelectionUi.RefreshBox` → `InfoBoxView.Show` → every `InfoBox*.Update`: buildings, content, military, fight, catapult,
-  ship, sacrifice), the action panel's availability (`ActionPanelView._Process` → `GameActions`), the tooltip under the
-  pointer (`WorldTooltip._Process` → `WorldPointer.Probe`) and the cursor's marker (`WorldPointer.UpdateCursorMarker`), a
-  selected ship's ring (`SelectionRing._Process`), the statistics panel's pages (`StatisticsPanel`), the diplomacy page
-  (`IngameSettingsPanel.UpdateDiplomacy`).
-- *Read every frame, shown or not* (a standing query, or the records, in P3-2): the sacrifice bar (`SacrificeBar._Process`:
-  the sacrifices view and each building's owner), the info overlays (`InfoOverlayPanel._Process`), the music's state
-  (`MatchAudio._Process`: the tick, the contacts, the fight list), the minimap (`MinimapView._Process`: all ships and fights
-  once per simulation tick, the buildings when its picture is made again), the UI automation's step. Each needs an answer type
-  of its own (the bar's frame, a box's content), which is the interface's redesign P3-2 makes.
+- *The tick records*, where an event already says it (the drawing, the pick list of what stands where, the overlays that
+  exist, the minimap's dirty marks).
+- *Values fixed for the match or taken at its set-up* (`Setup`, `Registry`, `Config<T>`, the map's name, type and start
+  cells in `MapFacts`), and the *grid mirror* (`Map`).
+- *A standing question* (`ISimHost.Watch`, held through `WatchedAnswer<TQuery, TResult>`): answered by the thread that holds
+  the world with every publication and read from the shown frame, for what is shown every frame. It is watched only while
+  its panel shows, unless noted. The first answer comes with the frame after the question was asked; from then on the answer
+  is the last published tick's.
+- *A one-shot question* (`ISimHost.Ask`, through `Questions`, `MenuSelection.Ask` or `MatchContext.Ask`): answered between
+  two ticks, its continuation runs on the main thread with a later frame, in the order asked. For what is read when
+  something opens or on a click.
 
+Where no simulation thread runs (`thread=false`, the tests' synchronous driver, the map editor's still world, the match's
+set-up before its thread starts) a question is answered at once, so the interface behaves as one that reads directly. A
+function of the interface that takes a view of the live world is marked `[ReadsWorld]` and is called only from a question's
+`Answer`, from another marked function or from the set-up; `ClientBoundaryTests.TheInterfaceReadsNoLiveWorld` compiles the
+three projects and fails on a read anywhere else (a `View`, `TryGet` or `Query` of the world, a member of a live view, a
+question answered by hand, a call of a marked function). At run time the sealed facade and, with the fences, the pinned
+thread guard refuse the same reads (§4.3, §10).
+
+*Mods* [implemented]. A mod's code on the main thread keeps the same rule, and `MatchContext.World` /
+`ISimHost.World` are the same sealed facade: the fixed values, the grid mirror, the roster (`MatchContext.Players`), the
+map's facts and the events are read at once; anything else is a question (`MatchContext.Ask` with a function of the world or
+a query type, `MenuSelection.Ask` from a selection action, a standing `ISimHost.Watch`), and an info box's content is read
+by its `BoxContent.Read` on the simulation's thread. A read that is not routed throws and
+names the replacement (`src/Sdk/api/breaking.md`, 0.4.0). `ClientBoundaryTests.TheModsInterfaceCodeReadsNoLiveWorld` holds
+the shipped mods and the test mods to it, outside their types of the simulation's side (systems, rule layers, pieces,
+commands, component states), which run on the simulation's thread. Of the shipped mods, sadk-mcp's tools ask one question
+per tool and wait for its answer (`PlayerTools.Seen`), the first person's wall test reads the grid mirror, and the
+readers of Fleet, GarrisonSlots and WarehouseBan already ran on the simulation's thread and carry `[ReadsWorld]`.
+
+*The selection and its info box* [implemented; `QueryTests.AClickSelectsAndItsBoxIsReadOnTheSimulationThread`]. The
+menu selection (`MenuSelection`) reads nothing of the live world on the main thread. What it needs of the world is worked out
+by the thread that holds the world with a copy of the selection (`MenuSelection.Reader`, loaded with the question's
+`SelectionState`), whose `World` is the live world: there the boxes' and the actions' reading functions run, the base game's
+and a mod's alike (`IInfoBox.Actions`, `IInfoBox.Keeps`, `SelectionAction.Availability`, `SelectionAction.Shown`,
+`InfoBoxes.RegisterChoice`'s rule; all marked `[ReadsWorld]`). The answers are plain data:
+
+| Question | Kind | Answer | When the main thread has it |
+|---|---|---|---|
+| a world click (`SelectionPickQuery`) | one-shot | `SelectionPick`: the selection the click makes with and without the building on the cell being drawn (the main thread knows what is drawn), each a `SelectionChoice` (target, kind, buttons) | the frame after the click; the click's continuation then selects or begins a placement (`BuildController.Click`) |
+| a selection from outside, a kind set (`SelectionRefreshQuery`, `SelectionKindQuery`) | one-shot | `SelectionChoice` | the frame after; a set kind stands at once, its buttons follow |
+| the selection's test every frame (`SelectionFactsQuery`) | standing, while something is selected | `SelectionFacts`: the object exists, the box keeps it, the buttons' shown actions and availability, what the selection becomes when the box lets go or chooses again | every frame; the first a frame after the selection changed |
+| the shown box's content (`BoxContentQuery`) | standing, while the box is shown | the box's `BoxContent` (a class per box: `FlagBoxContent`, `ProductionBoxContent`, `DepotBoxContent`, `MilitaryShown`, `ShipShown`, …), filled again into the frame slot's object | every frame; a box opens, and follows another object, a frame after the selection |
+| an action's step that needs the world (`MenuSelection.Ask`: destroy, remove flag, retreat, start sacrifice, begin a street) | one-shot | the tested value | the frame after the press; the command goes out with the answer |
+
+A selection waiting for an answer is not tested (the facts would be of a selection about to be replaced), and an answer asked
+before the selection moved on (another click, a reset) is dropped. An info box is two classes: its content, read on the
+simulation's thread (`BoxContent.Read`, then the mods' content readers, `InfoBoxes.ExtendContent`), and its shown part on the
+main thread (`InfoBoxPart`, which builds and writes its members from `Shown`); a mod's own data travels in the content
+(`BoxContent.Extra<T>()`). Without a simulation thread (`thread=false`, the tests' synchronous driver, the map editor's still
+world) every one of these is answered at once, so a click has selected when its call returns. The street mode's test of its
+start flag is a standing question (`FlagOwnerAt`).
+
+*The rest of the interface* [implemented]. What each read of the world became:
+
+| Shown | Was | Is | When the main thread has it |
+|---|---|---|---|
+| the players of the match (names, colours, tribes, teams, victory states: the statistics' rows, the diplomacy page, the sacrifice targets, the goods bar's tribe, the quest log's difficulty, the avatars, the match's outcome, the build menu's tribe) | the players view, read where shown | `PlayerRoster`, one standing question for the whole match (`MatchContext.Players`), and `MapFacts` | the last published tick's |
+| the tooltip under the pointer | `HoverTipRules.For` over the views, every frame | standing `HoverQuestion` (the cell, the hits made from what is drawn) while the pointer is on an explored cell and nothing is paused; `HoverAnswer` holds the tip with and without the candidate building being drawn, the main thread picks by what it draws | a frame after the pointer reached the cell; until then the shown tip stays |
+| what the pointer hits (the click's and the tip's `WorldHits`) | the views of the hit entities (owner, cell, fog) | the pick list from the records (`MapObjectPickList.TryBuilding`) and the grid mirror; the question tests on the simulation's thread that a hit entity still exists | at once |
+| a selection's ring and a ship's path marks | the views, every frame | standing `SelectionMarksQuery` while something that has marks is selected (`SelectionMarks`) | a frame after the selection; the marks of the selection before stay until then |
+| the statistics panel's pages | the statistics view, the players, the buildings, every refresh | one standing `StatisticsQuestion` while the panel is visible, for the shown page only (`StatisticsShown`: the curves of the shown category, the goods' balances, the chosen goods' histories, the building rows); asked anew when the page or a curve's switch changes | a frame after the panel opened or the page changed (the page shows its last values until then) |
+| a click on a statistics building row | the nearest building, read at once | one-shot `NearestBuildingPlace` | the camera moves a frame later |
+| the settings panel (distribution, priorities, arrangement) | the player's settings, read when opened and after each change | one-shot `PlayerSettingsQuestion` when the panel opens; the panel keeps a plain copy and writes the player's own changes into it as it sends the commands | the panel opens a frame after the press |
+| the sacrifice bar | the sacrifices view and each building's owner, every frame | standing `SacrificeBarQuestion` for the whole match (the bar always shows); the bar draws from its own copy (`SacrificeBarFrame`) | the last published tick's |
+| the info overlays | every shown overlay's building, soldier or fight, every frame | the overlays are made and removed by the records (`BuildingAdded`, `SoldierFightLinkChanged`, `EntityAdded`, `EntityRemoved`); one standing `OverlayQuestion` for the whole match whose wanted set is the overlays on the screen and every fight (`OverlayWanted`, swapped when it changes), answered with `OverlayContent` | an overlay's content a frame after it began to show (it fades in from nothing); a fight's overlay is placed with its first answer |
+| the overlays of a loaded world | a walk of the world at set-up | one-shot `OverlaySeedQuery` at set-up | at once (the set-up) |
+| the music's state | the contacts and the fight list, every frame | standing `MusicQuestion` for the whole match (`MusicFacts`) | the last published tick's |
+| the minimap's ships and fights | all ships and fights, once per tick | standing `MinimapSymbolsQuestion` for as long as the minimap stands | the last published tick's |
+| the minimap's object overlay | all buildings and their chests at a capture | one-shot `MinimapObjectsQuery` per capture, one at a time | the overlay is painted a frame after the capture's mask and territory |
+| the build menu's locked types (`menu.lockBuilding`) | the map script's view when the menu is built | standing `LockedBuildingsQuestion` for the whole match: the menu opens with a click, at once, so the locks are kept ready | the last published tick's |
+| the build overlay's "no active player" test | the players view per cell | the roster | at once |
+| a click on a good button (focus its unit) | `GoodButtonRules.TryResolveCell`, at once | one-shot `GoodButtonCellQuery` | the camera jumps a frame later |
+| the soldier's rich tip | the soldier's view when the tip opens | one-shot `SoldierTipQuery`; the tip is made at once and shows nothing until the answer | a frame after the tip opened |
+| the UI automation's pointers at a settler or ship (`--script`) | the first matching entity, at once | one-shot through `MenuSelection.Ask`; the step's click follows the answer | a frame later |
+| the save's file name | the world's map name | `MapFacts.Name` (`CurrentMatch.MapInfo`) | at once |
 
 **Nothing flows back**. Publishing and queries run on the thread that holds the world between two ticks; with the fences on
 (`SimHostOptions.Fences`) a publication or query that draws a random number or takes an id throws, and a snapshot read after
@@ -1200,6 +1325,18 @@ since program start); the better look gives every peer, every load and every ses
 - The save holds simulation state only; the presentation rebuilds from the load events (§5.2). An optional
   presentation section (camera, selection, open panels, message timers) is skipped by the simulation.
 - Saves and the autosave run at a tick boundary, never mid-tick.
+- **Two phases** [implemented, P3-2] (`SimHost.RequestSave`, `SaveTicket`). A save is a request (§4.3). Before it is
+  posted, the main thread copies what the save takes of the presentation (the message lists, §7). *Phase one, the
+  capture*: the thread that holds the world writes the world into memory between two ticks, with the driver's timing, the
+  tick and the net tick state (`World.Save`; the only part a tick waits for, growing with the world [not measured]). *Phase two, the file*: a worker thread encrypts and writes it (`SaveGame.WriteFile`, a temporary file moved
+  into place); neither a tick nor a frame waits for the disk. Then the main thread is told, by its next `Advance`
+  (`SaveTicket.Error` on a failure): the save panel's list, the last save's name, the autosave's pruning. F5, the save
+  panel, the autosave, a network match's common save and the save a resync sends ([multiplayer.md](multiplayer.md) §9)
+  all take this path; a common save's request carries its tick as the gate, and the capture lets the ticks go on
+  (`SimHost.SaveTaken`), so the machines stand for the capture only. A save that is only captured (a resync's) has no
+  phase two. `StopThread` waits for the files still being written. Without the simulation thread both phases run inside
+  the call. A save asked for in a free-running match loads to the state the synchronous run's save at that tick loads to
+  (`SimThreadTests.ASaveAskedForMidRunIsTheSynchronousRunsSave`).
 - Saves in the original's format carry the original's presentation-flavoured fields (messages with
   remaining time, the victory quest's text for the local player) through the save adapter (§7).
 
@@ -1263,8 +1400,18 @@ Run-time guards, on in debug builds and in the test harness [draft]:
 - **state fence** (test harness): hash the whole save stream at the end of tick *k* and at the start of tick *k + 1*
   with a presentation attached;
 - **headless equality**: a replay run headless and with the presentation gives the same per-tick checksums;
-- **thread guard** [implemented, sadk-remake 3cc8402]: the world's entry points throw on any thread but the one that holds
-  it at the handoff of §4.3 (`World.GuardThread`), with the random and id fences (`SimHostOptions.Fences`);
+- **thread guard** [implemented]: with the random and id fences (`SimHostOptions.Fences`) the world's entry points throw
+  on any thread but the simulation thread for as long as that runs (`World.GuardThread`), so a main-thread use of the live
+  world during a threaded match throws (`SimThreadTests.TheWorldIsTheSimulationThreadsWhileItsThreadRuns`). Nothing is
+  admitted past it: the host's main-thread code posts requests and touches no world. Outside it: a match's set-up before
+  its thread starts and its teardown after it stopped, the match's fixed values (never guarded: they do not change), the
+  map editor's still world and `thread=false` (no simulation thread, so no guard). The fenced tests (`SimKit.Options`) and
+  the game's Debug build run with it; a release build with `core.game.match?guard=true`;
+- **sealed facade** [implemented]: in every build the facade the main thread is given refuses a read that is
+  not published to it while a simulation thread runs (§4.4, "The facade");
+- **the interface's boundary test** [implemented]: `ClientBoundaryTests.TheInterfaceReadsNoLiveWorld` and
+  `TheModsInterfaceCodeReadsNoLiveWorld` fail the build's tests on a live read in the interface's or a mod's interface
+  code (§4.4, "The interface's reads");
 - **read model fences** [implemented]: a publication or a query that draws a random number or takes an id throws, and a
   snapshot read outside the frame it was filled for throws (§4.4).
 

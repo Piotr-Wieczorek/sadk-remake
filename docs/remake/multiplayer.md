@@ -25,6 +25,16 @@ the maintainer confirms or changes them.
 star (the host relays), the session's channels and their order, so the lockstep, the room and the join run unchanged over the
 loopback of the tests, TCP (headless `--transport=tcp`) and UDP.
 
+**Who pumps the session** [implemented]. In a match the tick driver does, as the lockstep's transport: with the ticks on
+their own thread (sim-boundary.md §4.3) that is the simulation thread, every turn of its loop and at least every 2 ms
+while the gate holds a tick or none is due, so a package is taken and answered without waiting for a frame; the gate,
+the net tick, the checksum exchange and the boundary's commands run on that thread as they ran in the frame. The match's
+frame on the main thread reads the session's state under the session's lock (the notices, the description, the waiting
+and hang texts, what a resync asks) and the driver's net tick from its last clock stamp. The session's events for the
+interface (`DescriptionChanged`, `ChatReceived`) are raised on the main thread alone: the match names it
+(`NetSession.EventThread`) before the simulation thread starts and raises what arrived once a frame
+(`NetSession.RaiseEvents`). In the room, before a match, the main thread pumps the session itself.
+
 - **Library** [decision 1]: **LiteNetLib** 2.1 (MIT, pure C#), in `Sadk.Session`, which has no Godot, so headless `host`/`join`
   and the net tests run it. One socket per game (`UdpNode`, IPv4); the library's reliable-ordered delivery, fragmentation of large
   messages, keep-alive and loss detection (8 s without a datagram ends a connection).
@@ -95,7 +105,9 @@ per-machine values are its own) and drives it on from the host's tick (`SimHost.
 the host lacks, and for one the host lacks below the host's net tick the host puts in one with its own checksum, so no package
 arrives twice and none is missing. The drivers (the game's match view, headless) hand the save when
 `NetSession.ResyncSaveWanted` asks and load one when `NetSession.ResyncWanted` brings it; the game builds the match view again from
-it, the session carried on.
+it, the session carried on. The game's host takes that save as a request to its simulation thread (`SimHost.RequestSave` without a
+file, sim-boundary.md §9), once the driver stands at the net tick asked for, and hands the session the capture when it is told; a
+capture of another net tick is not handed over, and the save is asked for again.
 
 - **Resync after a desync** [decision 4]: the host finds the players whose checksum differs from its own at the compared net tick,
   holds, asks them to stop (`ResyncHold`; their answer comes after every package they sent), and sends its world; the host's world
@@ -164,6 +176,10 @@ per-system state hashes).
   (`lobby/tests/test_rendezvous.py`).
 - Assetshare (`AssetShareTests`): over a lossy link, a broken transfer resumed, a mod that arrives as the same mod, a forbidden one.
 - Resync, reconnect and the host change on real maps (`RejoinTests`).
+- Two peers whose ticks run on threads of their own, each by its own clock, with commands posted from both main threads at their own
+  moments (`LockstepTests.TwoPeersOnThreadsOfTheirOwnStayEqual`, over the loopback): the same commands at the same ticks, the same
+  checksum at every net tick, the session's events on the main thread only. [TODO: the game's own network match on the free-running
+  thread between two machines, with a resync, a reconnect and a host change; `RejoinTests` drive the synchronous driver.]
 - Saving and loading network matches (§9, `NetSaveTests` on a real map over UDP with three peers, `RoomSaveTests` over the
   loopback): every machine saves after the same tick and the saves hold one world; a room starts from a save, its humans take their
   players by name, the host swaps two, a human nobody takes becomes a computer player, and the match runs 560 ticks in lockstep; a
@@ -195,8 +211,8 @@ network match cannot save"). The remake takes the rules of the maintainer's mpsa
 
 **Saving.** The match's menu keeps Save in a network match and drops Load (a running network match loads no save; the resync of §5
 does the mechanics when it is needed); the quick save key saves too, the quick load key is offline only. Each player's game writes
-its own copy at a tick boundary (`CurrentMatch.SaveNow`: the world is taken between two ticks); nobody else stops and the world is
-not changed. Two players' saves of one tick hold one world and differ only in the saving player's view (its own human local, the
+its own copy at a tick boundary (`CurrentMatch.SaveNow`: the simulation thread captures the world between two ticks and a worker
+writes the file, sim-boundary.md §9); nobody else stops and the world is not changed. Two players' saves of one tick hold one world and differ only in the saving player's view (its own human local, the
 others remote), as the mod found for the original.
 
 **What a save carries for the session.** The remake's save part already holds what a continuation needs, so no section is added:
@@ -209,8 +225,10 @@ pending packages) is not in a save, as in the original.
 again has the file (the mod's rule). The interval is the host's autosave setting in seconds of game time, carried in the room's
 description (`SessionDescription.AutosaveSeconds`, the remake part of the game information); each game turns it into ticks with its
 own tick interval (the same data on every game: the content hash guarantees it). After each tick that is a multiple of it the
-driver stops before the next tick, as the lockstep's gate stops it (`SimHost.SaveEvery`, `SaveDue`, `SaveTaken`), the game writes
-`Autosave <map> <h>h<mm>` (the game time of the state) and the ticks go on; the newest six such files stay. Not at tick 0 and not at
+driver stops before the next tick, as the lockstep's gate stops it (`SimHost.SaveEvery`, `SaveDue`), the game asks for the save
+`Autosave <map> <h>h<mm>` (the game time of the state) with that tick as its gate, and the ticks go on as soon as the world is
+captured (`SimHost.SaveTaken`), while the file is still being written; the newest six such files stay (pruned when a save is
+reported written). Not at tick 0 and not at
 the tick a match was loaded at. The offline autosave stays the original's (real time, the one file `Autosave`).
 
 **A save in the room.** The original's room has no such control (`SetupGameDialog::SetupSession` S 004562d0 always writes map type

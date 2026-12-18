@@ -2,6 +2,7 @@ using Core.Game.Rendering.Selection;
 using Godot;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 using Sadk.Engine.Text;
 using Sadk.Presentation.Ui;
 
@@ -45,13 +46,22 @@ public static class FleetClient
         {
             Tooltip = "!" + name, Icon = icon,
             Availability = s => ShipOf(s, chosen) is { } ship ? (true, 0) : (false, 1),
-            Command = s => ShipOf(s, chosen) is { } ship ? new Dock(ship.Value) : null,
+            // the ship asked of the thread that holds the world when the button is pressed
+            Run = s =>
+            {
+                var (target, scene, local) = (s.Target, s.SceneTarget, s.Local);
+                s.Ask(w => ShipOf(w, target, scene, local, chosen), ship =>
+                {
+                    if (ship is { } id) s.Send(new Dock(id.Value));
+                });
+            },
             Shown = s => ShipOf(s, chosen) is { } ship && s.World.TryGet<IShipView>(ship, out var v) && v.State == FleetFerry.Docked
                 ? UndockAction : DockAction,
         };
         return new All(
             SelectionActions.Add(Button(DockAction, DockIcon), SelectionKind.Ship, SelectionKind.ShipRoute),
             SelectionActions.Register(Button(UndockAction, UndockIcon)),
+            InfoBoxes.ExtendContent(SelectionKind.ShipRoute, (world, target, local, content) => RouteShips.Read(world, target, local, content, chosen)),
             InfoBoxes.Extend(SelectionKind.ShipRoute, part => part is ShipBoxPart ? new RouteShips(chosen) : null));
     }
 
@@ -59,6 +69,7 @@ public static class FleetClient
     /// The local player's ships on the selected sea route, in the route's order (core.game's route box,
     /// <see cref="ShipBoxContent.Ships"/>).
     /// </summary>
+    [ReadsWorld]
     public static List<EntityId> OwnShipsOn(IWorldView world, EntityId route, int local)
     {
         var own = new List<EntityId>();
@@ -73,20 +84,29 @@ public static class FleetClient
     /// the box, else the one clicked in the world (<see cref="MenuSelection.SceneTarget"/>), else the first; null when it is no
     /// finished ship of the local player.
     /// </summary>
-    public static EntityId? ShipOf(MenuSelection s, ChosenShip chosen)
+    [ReadsWorld]
+    public static EntityId? ShipOf(MenuSelection s, ChosenShip chosen) => ShipOf(s.World, s.Target, s.SceneTarget, s.Local, chosen);
+
+    /// <summary>
+    /// <see cref="ShipOf(MenuSelection, ChosenShip)"/> for a selection given by its values: the selected object, the object
+    /// clicked in the world and the local player. It reads the world: for the thread that holds it (a button's availability,
+    /// a question).
+    /// </summary>
+    [ReadsWorld]
+    public static EntityId? ShipOf(IWorldView w, SelectionTarget target, SelectionTarget scene, int local, ChosenShip chosen)
     {
-        var w = s.World;
         EntityId id;
-        if (s.Target.Kind == GameSelection.Ship) id = s.Target.Id;
-        else if (s.Target.Kind == GameSelection.ShipRoute)
+        if (target.Kind == GameSelection.Ship) id = target.Id;
+        else if (target.Kind == GameSelection.ShipRoute)
         {
-            var own = OwnShipsOn(w, s.Target.Id, s.Local);
+            var own = OwnShipsOn(w, target.Id, local);
             if (own.Count == 0) return null;
-            id = own.Contains(chosen.Ship) && chosen.Route == s.Target.Id ? chosen.Ship
-                : s.SceneTarget.Kind == GameSelection.Ship && own.Contains(s.SceneTarget.Id) ? s.SceneTarget.Id : own[0];
+            var (ship, route) = chosen.Both;
+            id = own.Contains(ship) && route == target.Id ? ship
+                : scene.Kind == GameSelection.Ship && own.Contains(scene.Id) ? scene.Id : own[0];
         }
         else return null;
-        return w.TryGet<IShipView>(id, out var ship) && ship.Owner == s.Local && ship.Finished ? id : null;
+        return w.TryGet<IShipView>(id, out var v) && v.Owner == local && v.Finished ? id : null;
     }
 
     // disposes its handles once, the last first
@@ -103,21 +123,47 @@ public static class FleetClient
 }
 
 /// <summary>
-/// The ship chosen in a sea route's box, and its route (one per registration: the buttons and the box share it).
+/// The ship chosen in a sea route's box, and its route (one per registration: the buttons and the box share it). The main
+/// thread sets it (a click in the box) and the thread that holds the world reads it (the buttons' availability, the box's
+/// content): both values change together.
 /// </summary>
 public sealed class ChosenShip
 {
-    public EntityId Ship { get; set; } = EntityId.None;
+    sealed record Pair(EntityId Ship, EntityId Route);
 
-    public EntityId Route { get; set; } = EntityId.None;
+    volatile Pair pair = new(EntityId.None, EntityId.None);
+
+    public EntityId Ship => pair.Ship;
+
+    public EntityId Route => pair.Route;
+
+    /// <summary>
+    /// The ship and its route as they were set together.
+    /// </summary>
+    public (EntityId Ship, EntityId Route) Both => pair is var p ? (p.Ship, p.Route) : default;
+
+    /// <summary>
+    /// Chooses <paramref name="ship"/> on <paramref name="route"/>.
+    /// </summary>
+    public void Set(EntityId ship, EntityId route) => pair = new Pair(ship, route);
 }
 
 /// <summary>
-/// The sea route's box of every ship (an extension of core.game's box, <see cref="InfoBoxes.Extend"/>): with two or more of the
-/// local player's ships on the route a row of numbered buttons over the ship's picture, one per ship in the route's order,
-/// its tooltip the ship's name and its state; a click shows that ship in the box (<see cref="ShipBoxPart.ShowShip"/>): its
-/// picture, its cargo or expedition, and the dock button acts on it. The box first shows the ship clicked in the world.
-/// With one ship the box is the original's.
+/// What the sea route's box knows of the route's ships, read with the box's content on the thread that holds the world
+/// (<see cref="RouteShips.Read"/>): the local player's ships on the route in the route's order, each with the text keys of
+/// its name and its state.
+/// </summary>
+public sealed class RouteShipsShown
+{
+    public List<(EntityId Ship, string? NameKey, string StateKey)> Ships { get; } = new();
+}
+
+/// <summary>
+/// The sea route's box of every ship (an extension of core.game's box, <see cref="InfoBoxes.Extend"/>, with a reader of its
+/// content, <see cref="InfoBoxes.ExtendContent"/>): with two or more of the local player's ships on the route a row of
+/// numbered buttons over the ship's picture, one per ship in the route's order, its tooltip the ship's name and its state; a
+/// click shows that ship in the box (<see cref="ShipShown.ShowShip"/>): its picture, its cargo or expedition, and the dock
+/// button acts on it. The box first shows the ship clicked in the world. With one ship the box is the original's.
 /// </summary>
 public sealed class RouteShips(ChosenShip chosen) : InfoBoxExtension
 {
@@ -128,40 +174,48 @@ public sealed class RouteShips(ChosenShip chosen) : InfoBoxExtension
     /// </summary>
     public const float ButtonSize = 22, Gap = 3;
 
-    readonly List<(EntityId Ship, string Tip)> ships = new();
     List<EntityId> drawn = new();
     EntityId drawnShown = EntityId.None;
     bool opened;
 
+    List<(EntityId Ship, string? NameKey, string StateKey)> ShipsShown => Part.Shown.Extra<RouteShipsShown>().Ships;
+
     /// <summary>
     /// The local player's ships on the route, in the route's order.
     /// </summary>
-    public IReadOnlyList<EntityId> Ships => ships.Select(s => s.Ship).ToList();
+    public IReadOnlyList<EntityId> Ships => ShipsShown.Select(s => s.Ship).ToList();
 
     /// <summary>
     /// The ship the box shows.
     /// </summary>
     public EntityId Shown => (Part as ShipBoxPart)?.Content?.Ship ?? EntityId.None;
 
-    public override void Update(IWorldView world, SelectionTarget target, int local)
+    /// <summary>
+    /// The content's reader, on the thread that holds the world: the chosen ship shown in the box when it is on the route, and
+    /// the route's ships with their names and states.
+    /// </summary>
+    [ReadsWorld]
+    public static void Read(IWorldView world, SelectionTarget target, int local, BoxContent content, ChosenShip chosen)
     {
+        var ships = content.Extra<RouteShipsShown>().Ships;
         ships.Clear();
-        if (Part is not ShipBoxPart { Content: { } content } part || target.Kind != GameSelection.ShipRoute) return;
-        if (!opened || chosen.Route != target.Id)
-        {
-            // a box opened (or a new route): the ship clicked in the world first (the route box opens for a clicked ship's route)
-            opened = true;
-            chosen.Route = target.Id;
-            chosen.Ship = Part.Selection?.SceneTarget is { Kind: GameSelection.Ship } scene ? scene.Id : EntityId.None;
-        }
-        if (content.Ships.Contains(chosen.Ship) && content.Ship != chosen.Ship) part.ShowShip(world, target, local, chosen.Ship);
+        if (content is not ShipShown { Content: { } shown } part || target.Kind != GameSelection.ShipRoute) return;
+        var (ship, route) = chosen.Both;
+        if (route == target.Id && shown.Ships.Contains(ship) && shown.Ship != ship) part.ShowShip(world, target, local, ship);
         var navy = world.View<INavyQueries>();
         foreach (var id in part.Content!.Ships)
-        {
-            string name = navy?.ShipNameKey(id) is { } key ? Locale.Fetch(key) : $"{id.Value}";
-            string state = world.TryGet<IShipView>(id, out var s) ? InfoBoxShips.StateKey(s) : "";
-            ships.Add((id, state.Length > 0 ? $"{name}\n{Locale.Fetch(state)}" : name));
-        }
+            ships.Add((id, navy?.ShipNameKey(id), world.TryGet<IShipView>(id, out var s) ? InfoBoxShips.StateKey(s) : ""));
+    }
+
+    public override void Opened() => Follow();
+
+    // a box opened (or a new route): the ship clicked in the world first (the route box opens for a clicked ship's route)
+    void Follow()
+    {
+        var target = Part.Selection?.Target ?? Part.Shown.Target;
+        if (target.Kind != GameSelection.ShipRoute || opened && chosen.Route == target.Id) return;
+        opened = true;
+        chosen.Set(Part.Selection?.SceneTarget is { Kind: GameSelection.Ship } scene ? scene.Id : EntityId.None, target.Id);
     }
 
     /// <summary>
@@ -169,12 +223,15 @@ public sealed class RouteShips(ChosenShip chosen) : InfoBoxExtension
     /// </summary>
     public void Choose(int index)
     {
+        var ships = ShipsShown;
         if (index < 0 || index >= ships.Count) return;
-        chosen.Ship = ships[index].Ship;
+        chosen.Set(ships[index].Ship, chosen.Route);
     }
 
     public override void Refresh()
     {
+        Follow();
+        var ships = ShipsShown;
         if (Part.View is not { } view || view.Member("picShip") is not { } picture) return;
         var row = picture.GetNodeOrNull<HBoxContainer>(Row);
         var ids = ships.Select(s => s.Ship).ToList();
@@ -192,10 +249,12 @@ public sealed class RouteShips(ChosenShip chosen) : InfoBoxExtension
         for (int i = 0; i < ships.Count && ships.Count > 1; i++)
         {
             int index = i;
+            string name = ships[i].NameKey is { } key ? Locale.Fetch(key) : $"{ships[i].Ship.Value}";
+            string state = ships[i].StateKey;
             var button = new Button
             {
                 Text = $"{i + 1}", ToggleMode = true, ButtonPressed = ships[i].Ship == drawnShown, FocusMode = Control.FocusModeEnum.None,
-                CustomMinimumSize = new Vector2(ButtonSize, ButtonSize), TooltipText = ships[i].Tip,
+                CustomMinimumSize = new Vector2(ButtonSize, ButtonSize), TooltipText = state.Length > 0 ? $"{name}\n{Locale.Fetch(state)}" : name,
                 ThemeTypeVariation = ThemeVariations.RadialMenuButton,
             };
             button.Pressed += () => Choose(index);

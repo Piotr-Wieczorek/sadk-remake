@@ -36,9 +36,10 @@ public sealed class SelectionController
     /// <param name="frame">the layout's <c>infoboxes</c> element (the fade and move times)</param>
     /// <param name="fadeIn">the boxes' <c>fadeInTime</c></param>
     /// <param name="probe">the world hover tooltip's probe (<see cref="WorldPointer.Probe"/>)</param>
+    /// <param name="tribe">the local player's tribe (the match's roster)</param>
     public SelectionController(Node owner, Control ui, MenuSelection selection, SelectionLayout layout, MapRenderer renderer, ISimHost host,
                                IntentEmitter intents, int local, Panels.IconConfig iconConfig, UiBuilder boxUi, System.Xml.Linq.XElement? frame,
-                               float fadeIn, Func<HoverTip?> probe)
+                               float fadeIn, Func<HoverTip?> probe, Func<TribeDef?> tribe)
     {
         this.owner = owner;
         this.selection = selection;
@@ -50,8 +51,7 @@ public sealed class SelectionController
         box = new InfoBoxView(layout, iconConfig.Buildings, goodIcons, rc.Texture, fadeIn, boxUi);
         // the rich tips (TooltipCache S 0062bfd0): for the local player's tribe, with the goods' icons of iconconfig.xml
         var tipUi = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture);
-        RichTips.Use(owner, new RichTipSource(tipUi, () => host.World,
-            () => host.World.View<IPlayersView>()?.PlayerOf(local).Tribe?.Definition as TribeDef, good => tipUi.Picture(goodIcons.Of(good.Name))));
+        RichTips.Use(owner, new RichTipSource(tipUi, selection, tribe, good => tipUi.Picture(goodIcons.Of(good.Name))));
         box.Selection = selection;
         box.Renderer = renderer;
         // the frame's out times (InfoBox::LoadFromXml S 00631310; the shipped 0.2 / 0.3, the constructor's too)
@@ -111,7 +111,7 @@ public sealed class SelectionController
     /// <summary>
     /// <c>GoodButton::OnClicked</c> S 0062fe50: the action panel closes (<c>ActionButtonPanel::CloseUnlessConfirming</c>
     /// S 005f0510, before the unique is looked at), then a usable unique has the camera jump to its cell
-    /// (<c>nMenu_FocusCameraOnUnique</c> S 00648de0, <see cref="GoodButtonRules.TryResolveCell"/>). The selection stays. The click
+    /// (<c>nMenu_FocusCameraOnUnique</c> S 00648de0, <see cref="GoodButtonCellQuery"/>). The selection stays. The click
     /// sound and the parent's <c>OnChildClicked</c> are the button's own (<see cref="UiButton"/>, the store's toggle).
     /// <para>
     /// [TODO] S 00648de0: the map object's render instance of the unique (<c>GetInstanceByUnique</c> S 0068e0f0) pre-sets the
@@ -123,7 +123,12 @@ public sealed class SelectionController
     void FocusUnit(EntityId? unit)
     {
         panel?.CloseUnlessConfirming();
-        if (GoodButtonRules.TryResolveCell(host.World, unit, out var cell)) FocusCell?.Invoke(cell);
+        // the unique's cell is the world's to say: the camera jumps with the answer, a frame later
+        if (unit is { IsValid: true })
+            selection.Ask(new GoodButtonCellQuery(unit), cell =>
+            {
+                if (!cell.IsNone) FocusCell?.Invoke(cell);
+            });
     }
 
     /// <summary>
@@ -168,7 +173,7 @@ public sealed class SelectionController
             if (box.Visible) box.Hide();
             return;
         }
-        box.Show(info, layout.Box(info.Element), host.World, selection.Target, local);
+        box.Show(info, layout.Box(info.Element), host, host.World, selection.Target, local);
     }
 
     /// <summary>

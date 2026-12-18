@@ -160,41 +160,53 @@ public sealed partial class StatisticsPanel
 
     List<List<RegistryEntry?>> SoldierLines()
     {
-        if (!PlayerTable.IsSlot(local) || World.View<IPlayersView>()?.PlayerOf(local).Tribe is not { } tribe) return new List<List<RegistryEntry?>>();
+        if (!PlayerTable.IsSlot(local) || players.Of(local).Tribe is not { } tribe) return new List<List<RegistryEntry?>>();
         // the registry's military configuration, its constructor defaults without one (as the village reads it)
         var config = World.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey) ?? new MilitaryConfigDef();
         return StatisticsRules.SoldierRowGoods(config, tribe);
     }
 
-    /// <summary>
-    /// <c>StatsGoodList::Update</c> S 00644840 for both lists (every frame): <c>FillFromGoodVectors</c> S 00644430 (goods) or
-    /// <c>FillFromGoodTable</c> S 006446c0 (soldiers) fill the rows in order (<see cref="StatisticsRules.GoodRowGoods"/>,
-    /// <see cref="StatisticsRules.SoldierRowGoods"/>) and hide the rest.
-    /// </summary>
-    void RefreshGoodLists(IWorldView w)
+    // the good lists' rows as the panel's question names them: each list's goods in its rows' order, a row without a good
+    // null (GoodsOf), the lists one after the other
+    RegistryEntry?[] RowGoods() => goodLists.SelectMany(GoodsOf).ToArray();
+
+    // a list's goods for its rows: the tribe's wares and jobs (fill mode 0) or its soldiers by kind and level (fill mode 1),
+    // null for the rows past them
+    IEnumerable<RegistryEntry?> GoodsOf(GoodListView list)
     {
-        if (!PlayerTable.IsSlot(local) || w.View<IPlayersView>() is not { } table || w.View<IPlayerStockView>() is not { } stock) return;
-        var tribeDef = table.PlayerOf(local).Tribe?.Definition as TribeDef;
-        foreach (var list in goodLists)
+        IEnumerable<RegistryEntry?> goods = list.FillMode == 0
+            ? LocalTribe is { } tribe ? StatisticsRules.GoodRowGoods(tribe, list.Rows.Count) : Enumerable.Empty<RegistryEntry?>()
+            : SoldierLines().SelectMany(l => l);
+        int k = 0;
+        foreach (var good in goods)
         {
-            IEnumerable<RegistryEntry?> goods = list.FillMode == 0
-                ? tribeDef is { } tribe ? StatisticsRules.GoodRowGoods(tribe, list.Rows.Count) : Enumerable.Empty<RegistryEntry?>()
-                : SoldierLines().SelectMany(l => l);
-            int k = 0;
-            foreach (var good in goods)
+            if (k++ >= list.Rows.Count) yield break;
+            yield return good;
+        }
+        for (; k < list.Rows.Count; k++) yield return null;
+    }
+
+    /// <summary>
+    /// The good lists' rows from the answer of the panel's question (<c>StatsGoodList::Update</c>, hud-panels.md §4): each row
+    /// its good with the count in the depots and the pending count, a row without a good hidden.
+    /// </summary>
+    void RefreshGoodLists(StatisticsShown shown)
+    {
+        if (!PlayerTable.IsSlot(local) || question is not { } q || shown.Goods.Length != q.Goods.Count) return;
+        int k = 0;
+        foreach (var list in goodLists)
+            foreach (var row in list.Rows)
             {
-                if (k >= list.Rows.Count) break;
-                var row = list.Rows[k++];
+                var good = q.Goods[k];
+                var balance = shown.Goods[k++];
                 if (good is null)
                 {
                     row.Button.Visible = false;
                     continue;
                 }
-                SetGoodData(row, StatisticsRules.GoodRow(stock, local, good));
+                SetGoodData(row, new StatsGoodRow(good, balance.Amount, balance.Delta));
                 row.Button.Visible = true;
             }
-            for (; k < list.Rows.Count; k++) list.Rows[k].Button.Visible = false;
-        }
     }
 
     /// <summary>
@@ -272,7 +284,8 @@ public sealed partial class StatisticsPanel
             if (!inventoryCurves.Remove(id, out var gone)) return;
             gone.Curve.QueueFree();
         }
-        RefreshInventoryGraph(World);
+        AskAnew();
+        inventoryDirty = true;
     }
 
     /// <summary>
@@ -283,54 +296,49 @@ public sealed partial class StatisticsPanel
         if (minutes == inventoryRange) return;
         inventoryRange = minutes;
         RefreshTimeLabels(inventoryTimeLabels, inventoryRange);
-        RefreshInventoryGraph(World);
+        inventoryDirty = true;
     }
 
     /// <summary>
-    /// The listener's refresh of the inventory graph: the original redraws it whenever a history grows (<c>AddGoodAmount</c>,
-    /// <c>CommitSamplePeriod</c>, <c>AddSample</c> notify it, S 00642930); the remake looks every frame whether a shown history's
-    /// length or last element changed. The time labels are rewritten every frame (S 0064be30).
+    /// The inventory graph follows its histories: drawn anew when a shown history changed, a curve was switched or the range
+    /// was set (the original refreshes on its statistics listener; here when the answer's histories differ from those drawn).
     /// </summary>
-    void RefreshInventoryGraphIfChanged(IWorldView w)
+    void RefreshInventoryGraphIfChanged(StatisticsShown shown)
     {
         RefreshTimeLabels(inventoryTimeLabels, inventoryRange);
-        var stats = w.View<IStatisticsView>();
-        var seen = inventoryCurves.Values.Select(v => stats?.History(local, v.Good) is { Count: > 0 } h ? (h.Count, h[^1]) : (0, 0)).ToArray();
-        if (!inventoryDirty && seen.SequenceEqual(seenHistories)) return;
-        RefreshInventoryGraph(w);
+        if (shown.Histories.Length != inventoryCurves.Count) return;
+        if (!inventoryDirty && Seen(shown).SequenceEqual(seenHistories)) return;
+        RefreshInventoryGraph(shown);
     }
 
+    // each shown history's length and last value: what tells a changed history from the one drawn
+    static (int Count, int Last)[] Seen(StatisticsShown shown) => shown.Histories.Select(h => h.Length > 0 ? (h.Length, h[^1]) : (0, 0)).ToArray();
+
     /// <summary>
-    /// <c>StatsGraphInventory::RefreshGraphs</c> S 00642590 for the viewing player's histories (hud-panels.md §3.1.5): per curve,
-    /// a history of one or more elements resizes the point list and raises the maximum to its largest element from index 1
-    /// (<see cref="StatisticsRules.InventoryMax"/>), then the curve's place from its point list's size; one maximum for all (1
-    /// when 0); the points (<see cref="StatisticsCurves.Points"/>, element 0 included); the value labels.
+    /// <c>StatsGraphInventory::Refresh</c> S 00642ca0: every curve gets its good's history from the answer of the panel's
+    /// question (the curves in the order of their goods' ids, as the question names them), scaled by the highest value of all
+    /// shown histories from index 1 on (<see cref="StatisticsRules.InventoryMax"/>).
     /// </summary>
-    void RefreshInventoryGraph(IWorldView w)
+    void RefreshInventoryGraph(StatisticsShown shown)
     {
         inventoryDirty = false;
-        var stats = w.View<IStatisticsView>();
         int max = int.MinValue;
-        var histories = new List<IReadOnlyList<int>>();
-        foreach (var (good, curve) in inventoryCurves.Values)
+        int i = 0;
+        foreach (var (_, curve) in inventoryCurves.Values)
         {
-            var h = stats?.History(local, good) ?? Array.Empty<int>();
-            histories.Add(h);
-            if (h.Count != 0)
+            var h = shown.Histories[i++];
+            if (h.Length != 0)
             {
-                curve.Resize(h.Count);
+                curve.Resize(h.Length);
                 max = Math.Max(max, StatisticsRules.InventoryMax(new[] { h }));
             }
             var (scale, offset) = StatisticsCurves.Horizontal(curve.Points.Count, inventoryRange, curve.Size.X);
             curve.SetHorizontal(scale, offset);
         }
-        int i = 0;
+        i = 0;
         foreach (var (_, curve) in inventoryCurves.Values)
-        {
-            var h = histories[i++];
-            curve.SetPoints(StatisticsCurves.Points(h, max, curve.Points.Count));
-        }
+            curve.SetPoints(StatisticsCurves.Points(shown.Histories[i++], max, curve.Points.Count));
         SetValueLabels(inventoryValueLabels, max);
-        seenHistories = histories.Select(h => h.Count > 0 ? (h.Count, h[^1]) : (0, 0)).ToArray();
+        seenHistories = Seen(shown);
     }
 }

@@ -6,6 +6,7 @@ using Core.Game.Rendering.Panels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace SadkMcp;
 
@@ -48,85 +49,101 @@ public sealed partial class PlayerTools
             Schema.Object(), _ => Quests());
     }
 
-    JsonObject Stock()
+    Task<ToolResult> Stock()
     {
         var w = Match();
         int local = screen.Local;
         var tribe = MyTribe();
-        var goods = new JsonArray();
-        foreach (var good in StatisticsRules.GoodRowGoods(tribe, int.MaxValue))
-            goods.Add(StockRow(w, local, good));
-        var soldiers = new JsonArray();
+        var tribeEntry = Me().Tribe;
         var config = w.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey) ?? new MilitaryConfigDef();
-        if (Me().Tribe is { } tribeEntry)
-            foreach (var line in StatisticsRules.SoldierRowGoods(config, tribeEntry))
-                foreach (var good in line)
-                    if (good is not null) soldiers.Add(StockRow(w, local, good));
-        return new JsonObject { ["goods"] = goods, ["soldiers"] = soldiers };
+        return SeenJson(live =>
+        {
+            var goods = new JsonArray();
+            foreach (var good in StatisticsRules.GoodRowGoods(tribe, int.MaxValue))
+                goods.Add(StockRow(live, local, good));
+            var soldiers = new JsonArray();
+            if (tribeEntry is not null)
+                foreach (var line in StatisticsRules.SoldierRowGoods(config, tribeEntry))
+                    foreach (var good in line)
+                        if (good is not null) soldiers.Add(StockRow(live, local, good));
+            return new JsonObject { ["goods"] = goods, ["soldiers"] = soldiers };
+        });
     }
 
+    [ReadsWorld]
     static JsonObject StockRow(IWorldView w, int local, RegistryEntry good)
     {
         var balance = w.View<IPlayerStockView>()?.StockAndPending(local, good) ?? default;
         return new JsonObject { ["good"] = good.Key, ["amount"] = balance.Amount, ["trend"] = balance.Delta };
     }
 
-    JsonNode Statistics(JsonObject a)
+    Task<ToolResult> Statistics(JsonObject a)
     {
-        var w = Match();
+        var c = Context();
         int local = screen.Local;
         int samples = Math.Clamp(a.OptInt("samples") ?? 15, 1, 960);
-        var stats = w.View<IStatisticsView>() ?? throw new ToolException("the match keeps no statistics");
         switch (a.String("tab"))
         {
             case "players":
             {
-                var players = w.View<IPlayersView>()!;
-                var me = players.PlayerOf(local);
-                var rows = new JsonArray();
-                for (int i = 0; i < PlayerTable.SlotCount; i++)
+                // the panel's rows: active, listed and spotted (StatisticsRules.Shows), from the match's roster
+                var me = c.Players.Of(local);
+                int mapType = c.MapInfo.MapType;
+                bool network = c.World.Setup.Network;
+                var shown = new List<Core.Game.ReadModel.Queries.PlayerRow>();
+                for (int i = 0; i < c.Players.Slots; i++)
+                    if (c.Players.Of(i) is { Active: true } p && StatisticsRules.Shows(p, me, mapType)) shown.Add(p);
+                return SeenJson(w =>
                 {
-                    if (!players.IsActive(i)) continue;
-                    var p = players.PlayerOf(i);
-                    // the panel's rows and curves: active, listed and spotted (StatisticsRules.Shows)
-                    if (!StatisticsRules.Shows(p, me, w.Setup.MapType)) continue;
-                    var (name, isKey) = DiplomacyRules.DisplayName(p, local, w.Setup.MapType, w.Setup.Network);
-                    var series = new JsonObject();
-                    for (int s = 0; s < seriesNames.Length; s++)
-                        series[seriesNames[s]] = Tail(stats.Series(i, s), samples);
-                    rows.Add(new JsonObject
+                    var stats = w.View<IStatisticsView>() ?? throw new ToolException("the match keeps no statistics");
+                    var rows = new JsonArray();
+                    foreach (var p in shown)
                     {
-                        ["slot"] = i,
-                        ["name"] = isKey ? ModelJson.Text(name) : name,
-                        ["you"] = i == local,
-                        ["relation"] = i == local ? "self" : DiplomacyRules.IsEnemy(p, me) ? "enemy" : "friend",
-                        ["series"] = series,
-                    });
-                }
-                return new JsonObject { ["sample_period"] = "1 game minute (600 ticks)", ["players"] = rows };
+                        var (name, isKey) = DiplomacyRules.DisplayName(p, local, mapType, network);
+                        var series = new JsonObject();
+                        for (int s = 0; s < seriesNames.Length; s++)
+                            series[seriesNames[s]] = Tail(stats.Series(p.Index, s), samples);
+                        rows.Add(new JsonObject
+                        {
+                            ["slot"] = p.Index,
+                            ["name"] = isKey ? ModelJson.Text(name) : name,
+                            ["you"] = p.Index == local,
+                            ["relation"] = p.Index == local ? "self" : DiplomacyRules.IsEnemy(p, me) ? "enemy" : "friend",
+                            ["series"] = series,
+                        });
+                    }
+                    return new JsonObject { ["sample_period"] = "1 game minute (600 ticks)", ["players"] = rows };
+                });
             }
             case "buildings":
             {
-                var rows = new JsonArray();
-                foreach (var type in StatisticsRules.BuildingTypes(MyTribe()))
+                var types = StatisticsRules.BuildingTypes(MyTribe()).ToList();
+                return SeenJson(w =>
                 {
-                    var r = StatisticsRules.BuildingRow(w.View<IPlayerBuildingsView>() ?? throw new ToolException("the match keeps no building counts"), local, type);
-                    var o = new JsonObject { ["type"] = type.Key, ["finished"] = r.Finished, ["unfinished"] = r.Unfinished };
-                    if (r.Bar >= 0) o[r.Bar == 1 ? "average_health" : "average_productivity"] = r.Text;
-                    rows.Add(o);
-                }
-                return rows;
+                    var counts = w.View<IPlayerBuildingsView>() ?? throw new ToolException("the match keeps no building counts");
+                    var rows = new JsonArray();
+                    foreach (var type in types)
+                    {
+                        var r = StatisticsRules.BuildingRow(counts, local, type);
+                        var o = new JsonObject { ["type"] = type.Key, ["finished"] = r.Finished, ["unfinished"] = r.Unfinished };
+                        if (r.Bar >= 0) o[r.Bar == 1 ? "average_health" : "average_productivity"] = r.Text;
+                        rows.Add(o);
+                    }
+                    return rows;
+                });
             }
             case "inventory":
             {
                 var only = (a["goods"] as JsonArray)?.Select(g => g?.GetValue<string>()).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var curves = new JsonObject();
-                foreach (var good in StatisticsRules.GoodRowGoods(MyTribe(), int.MaxValue))
+                var goods = StatisticsRules.GoodRowGoods(MyTribe(), int.MaxValue).Where(g => only is null || only.Contains(g.Key)).ToList();
+                return SeenJson(w =>
                 {
-                    if (only is not null && !only.Contains(good.Key)) continue;
-                    if (stats.History(local, good) is { Count: > 0 } history) curves[good.Key] = Tail(history, samples);
-                }
-                return new JsonObject { ["sample_period"] = "1 game minute (600 ticks); the last value is the running total", ["produced"] = curves };
+                    var stats = w.View<IStatisticsView>() ?? throw new ToolException("the match keeps no statistics");
+                    var curves = new JsonObject();
+                    foreach (var good in goods)
+                        if (stats.History(local, good) is { Count: > 0 } history) curves[good.Key] = Tail(history, samples);
+                    return new JsonObject { ["sample_period"] = "1 game minute (600 ticks); the last value is the running total", ["produced"] = curves };
+                });
             }
             default:
                 throw new ToolException("tab is players, buildings or inventory");

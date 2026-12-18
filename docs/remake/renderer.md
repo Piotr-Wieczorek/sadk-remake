@@ -2406,9 +2406,9 @@ sets its values. Choosing *Custom* changes nothing.
   maintainer.
 - **Measuring.** The match's `stats=true` line splits a frame's time on the main thread: `between` (from the end of the
   last drawing to the start of this one: input, the nodes' updates, the simulation's records), `drawing` (the rendering
-  server's setup, the views' submission, the wait for the graphics processor and the presentation), `simwait` (the wait
-  for the tick that ran when the drawing ended), `ticks/frame` and `owed/frame` (the ticks handed over and the due ticks
-  left to the next drawing, sim-boundary.md §4.3), `consumers` (the records' consumers) and `setup`
+  server's setup, the views' submission, the wait for the graphics processor and the presentation), `sim` (the share of
+  the time the simulation thread spent in ticks; it runs beside the frame and no frame waits for it), `ticks/frame` and
+  `owed/frame` (the ticks whose records a frame took and the due ticks that had not run then, sim-boundary.md §4.3), `consumers` (the records' consumers) and `setup`
   (`GetFrameSetupTimeCpu`); with the GPU times of the main view and the
   mirror it shows which side limits the frame. `hide=terrain,objects,…` leaves render layers out of the main view and
   the mirror, so the GPU time a kind of content costs is the difference to a run without it; `hide=mapobjects` leaves

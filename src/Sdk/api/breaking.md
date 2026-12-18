@@ -49,3 +49,140 @@ each tick sends, so a flag provider is asked when a building's render inputs cha
 
 Release note: a military flag provider (`IMilitaryFlagProvider`) answers from the building's type and its
 `BuildingRenderInputs` in place of the world and the building's id.
+
+**The main thread of a match reads no live world** (pattern 3 step 2, docs/remake/sim-boundary.md §4.4 "The interface's
+reads" and "The facade"; a change of behaviour, no signature changed).
+
+- `Sadk.Engine.Simulation.IWorldView Core.Game.Rendering.MatchContext.World { get; init; }`
+  While the match's simulation thread runs, the world a part is given answers the match's fixed values (`Setup`, `Rules`,
+  `MatchSettings`, `Registry`, `Config<T>`), the grid mirror (`Map`), the shown tick and session values. `View<T>()`,
+  `TryGet<T>` and `Query` for anything that is not published throw an `InvalidOperationException` naming the replacement;
+  at the handoff of 0.3 they read the live world. Use `MatchContext.Players` (the roster), `MatchContext.MapInfo`,
+  `MatchContext.Events`, or ask: `MatchContext.Ask(world => …, answer => …)`, `MatchContext.Ask(query, answer => …)`,
+  `MenuSelection.Ask` in a selection action, a standing `ISimHost.Watch` / `WatchedAnswer<TQuery, TResult>`. Without a
+  simulation thread (`thread=false`, the map editor, a test's host) the reads are live as before and a question is
+  answered at once.
+  `ISimHost.World` (off the marked surface; a mod reaches it through `SimDriver.Host`) is the same facade, with the same
+  rule.
+
+Release note: a match part, a HUD widget or a tool of a mod that read the world's views on the main thread asks a question
+instead (the SDK guide, "What a part reads of the world"); a read that is left throws and names what to use. Code of a mod
+that runs in the simulation (systems, rule layers, commands, component states, an info box's `BoxContent.Read`) is not
+affected.
+
+**The simulation runs on its own clock** (pattern 3 step 2, docs/remake/sim-boundary.md §4.3; a change of behaviour, no
+line of the marked surface changed).
+
+- `System.Boolean Sadk.Presentation.Simulation.SimDriver.Hold { get; set; }`
+  Unchanged in form. The hold is a request to the simulation thread now: the ticks stop at that thread's next service
+  point, so a tick that runs when the hold is set still ends, and one that became due meanwhile may run.
+
+A command submitted from the main thread (`ISimHost.Submit`, off the marked surface) no longer runs inside the call while
+the simulation thread runs: it is posted and runs between two ticks; its result comes as `CommandResolved` with a later
+frame, or from `SimHost.Post`'s ticket. `ISimHost.BeginDraw` and `EndDraw` (off the marked surface) are gone, with the
+handoff they marked; `ISimHost.SetPaused` and `SetHeld` are the pause and the hold.
+
+Release note: a mod's command does not take effect inside `Submit` any more; a part that read the result right after
+submitting waits for the command's `CommandResolved` event instead.
+
+**The info boxes read on the simulation's thread** (pattern 3 step 2, docs/remake/sim-boundary.md §4.4 "The interface's
+reads": the main thread of a match reads no live world, so a box's content is a standing question that the thread holding
+the world answers with every frame). A box is two classes now: its content (`BoxContent`, read from the world) and its shown
+part (`InfoBoxPart`, which builds and writes the members from `Shown`).
+
+- `virtual System.Void Core.Game.Rendering.Selection.InfoBoxPart.Update(Sadk.Engine.Simulation.IWorldView world, Core.Game.Rendering.Selection.SelectionTarget target, System.Int32 local)`
+  Now `BoxContent.Read(IWorldView world, SelectionTarget target, int local)` on the box's content class: move the
+  override and the values it sets there, derive the part from `InfoBoxPart<TContent>` and read them from `Shown`
+  (`public int Requests => Shown.Requests;`). `InfoBoxPart.Read(world, target, local)` reads the content at once where no
+  simulation thread runs (tests, a still world).
+- `override System.Void Core.Game.Rendering.Selection.BuildingDefaultBoxPart.Update(Sadk.Engine.Simulation.IWorldView world, Core.Game.Rendering.Selection.SelectionTarget target, System.Int32 local)`
+  Now `BuildingDefaultBoxContent.Read`; the part's properties still give the values (from `Shown`).
+- `override System.Void Core.Game.Rendering.Selection.CatapultBoxPart.Update(Sadk.Engine.Simulation.IWorldView world, Core.Game.Rendering.Selection.SelectionTarget target, System.Int32 local)`
+  Now `CatapultShown.Read`; the part's properties still give the values (from `Shown`).
+- `override System.Void Core.Game.Rendering.Selection.ConstructionBoxPart.Update(Sadk.Engine.Simulation.IWorldView world, Core.Game.Rendering.Selection.SelectionTarget target, System.Int32 local)`
+  Now `ConstructionBoxContent.Read`; the part's properties still give the values (from `Shown`).
+- `override System.Void Core.Game.Rendering.Selection.DepotBoxPart.Update(Sadk.Engine.Simulation.IWorldView world, Core.Game.Rendering.Selection.SelectionTarget target, System.Int32 local)`
+  Now `DepotBoxContent.Read`; the part's properties still give the values (from `Shown`).
+- `override System.Void Core.Game.Rendering.Selection.FightBoxPart.Update(Sadk.Engine.Simulation.IWorldView world, Core.Game.Rendering.Selection.SelectionTarget target, System.Int32 local)`
+  Now `FightShown.Read`; the part's properties still give the values (from `Shown`).
+- `override System.Void Core.Game.Rendering.Selection.FlagBoxPart.Update(Sadk.Engine.Simulation.IWorldView world, Core.Game.Rendering.Selection.SelectionTarget target, System.Int32 local)`
+  Now `FlagBoxContent.Read`; the part's properties still give the values (from `Shown`).
+- `override System.Void Core.Game.Rendering.Selection.MilitaryBoxPart.Update(Sadk.Engine.Simulation.IWorldView world, Core.Game.Rendering.Selection.SelectionTarget target, System.Int32 local)`
+  Now `MilitaryShown.Read`; the part's properties still give the values (from `Shown`).
+- `override System.Void Core.Game.Rendering.Selection.ProductionBoxPart.Update(Sadk.Engine.Simulation.IWorldView world, Core.Game.Rendering.Selection.SelectionTarget target, System.Int32 local)`
+  Now `ProductionBoxContent.Read`; the part's properties still give the values (from `Shown`).
+- `override System.Void Core.Game.Rendering.Selection.SacrificeBoxPart.Update(Sadk.Engine.Simulation.IWorldView world, Core.Game.Rendering.Selection.SelectionTarget target, System.Int32 local)`
+  Now `SacrificeShown.Read`; the part's properties still give the values (from `Shown`).
+- `override System.Void Core.Game.Rendering.Selection.ShipBoxPart.Update(Sadk.Engine.Simulation.IWorldView world, Core.Game.Rendering.Selection.SelectionTarget target, System.Int32 local)`
+  Now `ShipShown.Read`; the part's properties still give the values (from `Shown`).
+- `Sadk.Engine.Content.BuildingDef? Core.Game.Rendering.Selection.InfoBoxPart.Building { get; protected set; }`
+  Read-only on the part (`Shown.Building`); a content class sets `BoxContent.Building` in its `Read`.
+- `System.String Core.Game.Rendering.Selection.InfoBoxPart.Headline { get; protected set; }`
+  Read-only on the part (`Shown.Headline`); a content class sets `BoxContent.Headline` in its `Read`.
+- `System.String? Core.Game.Rendering.Selection.InfoBoxPart.Help { get; protected set; }`
+  Read-only on the part (`Shown.Help`); a content class sets `BoxContent.Help` in its `Read`.
+- `virtual System.Boolean Core.Game.Rendering.Selection.InfoBoxPart.HeadlineFromBuilding { get; }`
+  Now `virtual bool BoxContent.HeadlineFromBuilding`: override it on the content class.
+- `virtual System.Void Core.Game.Rendering.Selection.InfoBoxExtension.Update(Sadk.Engine.Simulation.IWorldView world, Core.Game.Rendering.Selection.SelectionTarget target, System.Int32 local)`
+  Now a content reader, registered with `InfoBoxes.ExtendContent(box, (world, target, local, content) => …)` (or together
+  with the extension, `InfoBoxes.ExtendWithContent`): it runs on the thread that holds the world after the box's own `Read`,
+  changes the content there and fills the mod's own data (`content.Extra<T>()`), which the extension reads on the main thread
+  from `Part.Shown.Extra<T>()`. What the reader needs from the main thread is set in `InfoBoxExtension.Opened()` or by a
+  click, in a value both threads may read.
+- `System.Void Core.Game.Rendering.Selection.DepotBoxPart.SetSlot(System.Int32 index, Sadk.Presentation.Ui.GoodSlot slot)`
+  Now `DepotBoxContent.SetSlot(int index, GoodSlot slot)`, called by a content reader (`(DepotBoxContent)content`).
+- `Core.Game.Rendering.Selection.MilitaryBoxContent? Core.Game.Rendering.Selection.MilitaryBoxPart.Content { get; set; }`
+  Read-only on the part; a content reader sets `MilitaryShown.Content` (`(MilitaryShown)content`).
+- `System.Void Core.Game.Rendering.Selection.ShipBoxPart.ShowShip(Sadk.Engine.Simulation.IWorldView world, Core.Game.Rendering.Selection.SelectionTarget target, System.Int32 local, Sadk.Engine.Simulation.EntityId ship)`
+  Now `ShipShown.ShowShip(world, target, local, ship)`, called by a content reader in every reading that wants another ship
+  than the box's own (a reading starts with the route's first ship).
+
+Release note: an info box's content is read on the simulation's thread: a mod's box moves its `Update` into a content class
+(`BoxContent.Read`), a mod's extension moves its `Update` into a content reader (`InfoBoxes.ExtendContent`). The parts'
+value properties are unchanged.
+
+**The selection's reading functions run on the simulation's thread** (the same step): the functions below are called with a
+copy of the selection (`MenuSelection.IsReader`) whose `World` is the live world, on the thread that holds the world; their
+answers reach the main thread as plain data with the next frame (`SelectionFacts`, `SelectionChoice`). Their signatures are
+unchanged and they are marked `[ReadsWorld]`. Nothing to change in a mod's source that only reads `s.World` and the
+selection's values there; a function that touched the main thread's state (a Godot node, a mod's unguarded field) no longer
+may. `SelectionAction.Command` and `SelectionAction.Run` stay on the main thread: there `s.World` is no live world while the
+simulation runs on its own thread, so a step that needs the world asks (`s.Ask(world => …, answer => …)`).
+
+- `System.Boolean Core.Game.Rendering.Selection.IInfoBox.Keeps(Core.Game.Rendering.Selection.MenuSelection selection)`
+  Now marked `[ReadsWorld]`: called on the thread that holds the world.
+- `System.Collections.Generic.IReadOnlyList<System.String?> Core.Game.Rendering.Selection.IInfoBox.Actions(Core.Game.Rendering.Selection.MenuSelection selection)`
+  Now marked `[ReadsWorld]`: called on the thread that holds the world.
+- `System.Func<Core.Game.Rendering.Selection.MenuSelection, System.Boolean>? Core.Game.Rendering.Selection.InfoBox.KeepsWhen { get; init; }`
+  Now marked `[ReadsWorld]`: called on the thread that holds the world.
+- `System.Func<Core.Game.Rendering.Selection.MenuSelection, System.Collections.Generic.IReadOnlyList<System.String?>>? Core.Game.Rendering.Selection.InfoBox.ActionsOf { get; init; }`
+  Now marked `[ReadsWorld]`: called on the thread that holds the world.
+- `virtual System.Boolean Core.Game.Rendering.Selection.InfoBox.Keeps(Core.Game.Rendering.Selection.MenuSelection selection)`
+  Now marked `[ReadsWorld]`: called on the thread that holds the world.
+- `virtual System.Collections.Generic.IReadOnlyList<System.String?> Core.Game.Rendering.Selection.InfoBox.Actions(Core.Game.Rendering.Selection.MenuSelection selection)`
+  Now marked `[ReadsWorld]`: called on the thread that holds the world.
+- `static Sadk.Presentation.Ui.GoodSlot Core.Game.Rendering.Selection.InfoBoxMilitary.SoldierEntry(Sadk.Engine.Simulation.EntityId id, Sadk.Engine.Simulation.ISoldierView s)`
+  Now marked `[ReadsWorld]`: called on the thread that holds the world.
+- `System.Func<Core.Game.Rendering.Selection.MenuSelection, System.String>? Core.Game.Rendering.Selection.SelectionAction.Shown { get; init; }`
+  Now marked `[ReadsWorld]`: called on the thread that holds the world.
+- `System.Func<Core.Game.Rendering.Selection.MenuSelection, System.ValueTuple<System.Boolean, System.Int32>>? Core.Game.Rendering.Selection.SelectionAction.Availability { get; init; }`
+  Now marked `[ReadsWorld]`: called on the thread that holds the world.
+- `System.String Core.Game.Rendering.Selection.SelectionAction.ShownFor(Core.Game.Rendering.Selection.MenuSelection selection)`
+  Now marked `[ReadsWorld]`: called on the thread that holds the world.
+- `System.ValueTuple<System.Boolean, System.Int32> Core.Game.Rendering.Selection.SelectionAction.AvailableFor(Core.Game.Rendering.Selection.MenuSelection selection)`
+  Now marked `[ReadsWorld]`: called on the thread that holds the world.
+
+Release note: an action's `Availability` and `Shown` and a box's `Actions` and `Keeps` run on the simulation's thread; an
+action's `Command` or `Run` that read the world asks it with `MenuSelection.Ask`.
+
+**The interface's rule functions over the world's views** (the same step): a function of the interface that takes a view of
+the live world is marked `[ReadsWorld]` and is called only where the world may be read (in a question's `Answer`, in another
+marked function, in the match's set-up); the main thread of a match uses the form over plain data beside it.
+
+- `static System.String Core.Game.Rendering.Avatars.AvatarNames.ForPlayer(Sadk.Engine.Simulation.IWorldView w, System.Int32 slot, Core.Game.IPlayerView p, out System.Boolean slotAvatar)`
+  Now marked `[ReadsWorld]`. On the main thread use
+  `AvatarNames.ForPlayer(int mapType, MatchSetup setup, in PlayerRow p, out bool slotAvatar)` with the match's roster
+  (`MatchContext.Players.Of(slot)`) and `MatchContext.MapInfo.MapType`.
+
+Release note: `AvatarNames.ForPlayer` over the world's views is for the thread that holds the world; the interface uses the
+form over a `PlayerRow` of the match's roster.

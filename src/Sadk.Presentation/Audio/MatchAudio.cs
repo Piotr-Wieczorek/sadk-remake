@@ -50,7 +50,7 @@ public sealed partial class MatchAudio : Node
     /// <param name="ground">the terrain height at a world x and z</param>
     /// <param name="local">the local player's slot</param>
     public MatchAudio(AudioService? audio, ISimHost host, Camera3D camera, Func<float, float, float> ground, int local)
-        : this(audio, host.World, () => host.Clock, camera, ground, local) { }
+        : this(audio, host.World, () => host.Clock, camera, ground, local, host) { }
 
     /// <summary>
     /// A match's audio over a world that no tick driver runs (the map editor's, which stands still): the same music, listener
@@ -63,7 +63,19 @@ public sealed partial class MatchAudio : Node
     /// <param name="ground">the terrain height at a world x and z</param>
     /// <param name="local">the player slot whose tribe's music plays</param>
     public MatchAudio(AudioService? audio, IWorldView world, Func<SimClock> clock, Camera3D camera, Func<float, float, float> ground, int local)
+        : this(audio, world, clock, camera, ground, local, null) { }
+
+    // the music's question of the world (whom the local player has spotted, the tribes, a fight): watched on the host, or
+    // answered at once from a world no tick driver runs
+    readonly ISimHost? host;
+    readonly WatchedAnswer<MusicQuestion, MusicFacts> musicFacts = new();
+    readonly MusicQuestion musicQuestion = new(-1);
+
+    MatchAudio(AudioService? audio, IWorldView world, Func<SimClock> clock, Camera3D camera, Func<float, float, float> ground, int local,
+               ISimHost? host)
     {
+        this.host = host;
+        musicQuestion = new MusicQuestion(local);
         Name = "MatchAudio";
         ProcessMode = ProcessModeEnum.Always;
         this.audio = audio;
@@ -85,8 +97,8 @@ public sealed partial class MatchAudio : Node
         float hold = float.TryParse(battle?.Attribute("hold")?.Value, System.Globalization.NumberStyles.Float,
             System.Globalization.CultureInfo.InvariantCulture, out float h) ? h : 0f;
         music = new GameMusicState(audio.System, battleSound, hold);
-        if (world.View<IPlayerContactsView>() is { } players)
-            music.Init(players, local, world.View<IFightListView>(), (float)clock().NextTickTime);
+        if (musicFacts.TryAnswer(host, world, musicQuestion, out var facts) && facts.Known)
+            music.Init(facts, local, (float)clock().NextTickTime);
     }
 
     /// <summary>
@@ -98,7 +110,7 @@ public sealed partial class MatchAudio : Node
     /// No music while the world is shown (the map editor, which plays only its world's ambient sounds): the music playing stops
     /// (the menu's theme, which a match's first track would fade out) and the playlist is left empty, as
     /// <c>nMenu::System::StopMusic</c> S 005d9850 does with no game screen open. A world whose local slot has a tribe adds its
-    /// tracks again as it updates (<see cref="GameMusicState.Update"/>); the editor's world has none.
+    /// tracks again as it updates (<see cref="GameMusicState.Update(MusicFacts, int, float)"/>); the editor's world has none.
     /// </summary>
     public void StopMusic()
     {
@@ -178,14 +190,15 @@ public sealed partial class MatchAudio : Node
             audio!.SetListener(position, forward, up);
         }
         // GameMusic_Update S 0078c220: while the tick counter is not −1
-        if (music is not null && world.Tick != -1 && world.View<IPlayerContactsView>() is { } players)
-            music.Update(players, local, world.View<IFightListView>(), (float)clock().NextTickTime);
+        if (music is not null && world.Tick != -1 && musicFacts.TryAnswer(host, world, musicQuestion, out var facts) && facts.Known)
+            music.Update(facts, local, (float)clock().NextTickTime);
     }
 
     public override void _ExitTree()
     {
         // a match taken away without its mode's Close (its node freed) leaves the sound as the original's OnLeave does
         Close();
+        musicFacts.Dispose();
     }
 
     /// <summary>

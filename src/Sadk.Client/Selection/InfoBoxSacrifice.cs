@@ -4,7 +4,9 @@ using Core.Game.Rendering.Panels;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace Core.Game.Rendering.Selection;
 
@@ -28,6 +30,7 @@ namespace Core.Game.Rendering.Selection;
 /// with its own hierarchy (<see cref="UiSacrificeButton.Set"/>).</description></item>
 /// </list>
 /// </summary>
+[ModApi(Since = "0.3")]
 public sealed record SacrificeButtonLook(RegistryEntry Definition, string Name, bool Enabled, bool QuestionMark, float? ResearchFan, float? Fan,
     bool FanReverse)
 {
@@ -59,6 +62,7 @@ public sealed record SacrificeButtonLook(RegistryEntry Definition, string Name, 
 /// S 00637340), the running box's sacrifice, its cost goods, the headline, the time and the progress
 /// (<c>InfoBoxSacrificeRunning::Update</c> S 00636d80).
 /// </summary>
+[ModApi(Since = "0.3")]
 public sealed record SacrificeBoxContent
 {
     /// <summary>
@@ -129,6 +133,7 @@ public static class InfoBoxSacrifice
     /// The content of the select box (<paramref name="select"/>) or the running box for the selected sacrifice building; null
     /// without the sacrifices' view or the building's state.
     /// </summary>
+    [ReadsWorld]
     public static SacrificeBoxContent? Content(IWorldView world, IBuildingView b, bool select)
     {
         if (world.View<ISacrificesView>() is not { } view || view.BuildingState(b.Id) is not { } state) return null;
@@ -182,6 +187,7 @@ public static class InfoBoxSacrifice
     /// <summary>
     /// <c>SacrificeButton::SetSacrifice</c> S 0062f4e0 for a definition at the building (<see cref="SacrificeButtonLook"/>).
     /// </summary>
+    [ReadsWorld]
     public static SacrificeButtonLook Look(ISacrificesView view, IBuildingView b, RegistryEntry def, int siteState)
     {
         var d = (SacrificeDef)def.Definition;
@@ -210,10 +216,33 @@ public static class InfoBoxSacrifice
 }
 
 /// <summary>
+/// The sacrifice boxes' content (<see cref="SacrificeBoxPart"/>): the site's values (<see cref="SacrificeBoxContent"/>).
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed class SacrificeShown : BoxContent
+{
+    /// <summary>
+    /// The select box (<c>InfoBoxSacrificeSelect</c>), else the running box.
+    /// </summary>
+    public bool Select { get; init; }
+
+    /// <summary>
+    /// The content shown; null when the selection is no sacrifice site.
+    /// </summary>
+    public SacrificeBoxContent? Content { get; set; }
+
+    public override void Read(IWorldView world, SelectionTarget target, int local)
+    {
+        base.Read(world, target, local);
+        Content = target.Kind == GameSelection.Building && world.TryGet<IBuildingView>(target.Id, out var b) ? InfoBoxSacrifice.Content(world, b, Select) : null;
+    }
+}
+
+/// <summary>
 /// The sacrifice boxes (<c>InfoBoxSacrificeSelect</c>, kind 8, <c>Update</c> S 00637340; <c>InfoBoxSacrificeRunning</c>, kind 9,
 /// <c>Update</c> S 00636d80): <see cref="Content"/>.
 /// </summary>
-public sealed class SacrificeBoxPart : InfoBoxPart
+public sealed class SacrificeBoxPart : InfoBoxPart<SacrificeShown>
 {
     readonly bool select;
 
@@ -248,13 +277,9 @@ public sealed class SacrificeBoxPart : InfoBoxPart
     /// <summary>
     /// The box's content (<see cref="InfoBoxSacrifice.Content"/>), null without a selected sacrifice building.
     /// </summary>
-    public SacrificeBoxContent? Content { get; private set; }
+    public SacrificeBoxContent? Content => Shown.Content;
 
-    public override void Update(IWorldView world, SelectionTarget target, int local)
-    {
-        base.Update(world, target, local);
-        Content = target.Kind == GameSelection.Building && world.TryGet<IBuildingView>(target.Id, out var b) ? InfoBoxSacrifice.Content(world, b, select) : null;
-    }
+    public override BoxContent NewContent() => new SacrificeShown { Select = select };
 
     // the running box's headline written last (null: the layout's text still stands)
     sealed class RunningHeadline

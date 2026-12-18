@@ -100,9 +100,8 @@ public sealed partial class MatchView
         var dialog = gameEnd = new Hud.GameEndDialog(c.PanelUi, c.Render.Document(Hud.GameEndDialog.LayoutFile), statistics);
         dialog.Leave += () => c.Intents.Emit(c.Back);
         c.Ui.AddChild(dialog);
-        profileMap = c.World.View<IMapInfoView>()?.Name is { Length: > 0 } name ? name : null;
-        localDifficulty = () => c.World.View<IPlayersView>() is { } players && players.IsActive(c.Local)
-            ? players.PlayerOf(c.Local).State : UserProfile.DefaultDifficulty;
+        profileMap = c.MapInfo.Name is { Length: > 0 } name ? name : null;
+        localDifficulty = () => c.Players.IsActive(c.Local) ? c.Players.Of(c.Local).State : UserProfile.DefaultDifficulty;
         winCondition = c.Setup.WinCondition;
         if (profileMap is { } map) UserProfile.Current.MapStates.MarkStarted(map);
         return c.Handlers.BindGameEnd(dialog);

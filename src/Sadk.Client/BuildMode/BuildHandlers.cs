@@ -58,8 +58,8 @@ public sealed class BuildHandlers
         if (Build.Target is not { } b) return;
         if (p.X >= 0 && p.Y >= 0)
         {
-            b.Click(new MapPos(p.X, p.Y));
-            GD.Print($"core.game.buildmenu: click at ({p.X}, {p.Y}): mode {b.Mode}, menu {(b.Menu.Visible ? "open" : "closed")}");
+            b.Click(new MapPos(p.X, p.Y), () =>
+                GD.Print($"core.game.buildmenu: click at ({p.X}, {p.Y}): mode {b.Mode}, menu {(b.Menu.Visible ? "open" : "closed")}"));
         }
         else b.OpenTypeFirst();
     }

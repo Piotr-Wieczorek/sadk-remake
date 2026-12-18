@@ -245,6 +245,250 @@ public class ClientBoundaryTests
         Assert.True(found.Count == 0, "the world's drawing reads the world (take it from the tick records):\n" + string.Join("\n", found));
     }
 
+    /// <summary>
+    /// The projects whose code runs on the main thread of a match: the base game's client and main menu and the presentation
+    /// library they build on.
+    /// </summary>
+    static readonly string[] Interface = ["Sadk.Client", "Sadk.MainMenu", "Sadk.Presentation"];
+
+    /// <summary>
+    /// Where the interface may read the live world outside a query, by containing type and member: the match's set-up, before
+    /// its simulation thread starts, and its teardown after the thread stopped (docs/remake/sim-boundary.md §10).
+    /// </summary>
+    static readonly (string Type, string Member)[] SetUp =
+    [
+        ("MatchView", "Load"),
+    ];
+
+    // a view of the live world besides the facade: an interface of the simulation's assemblies named ...View or ...Queries.
+    // The grid mirror's IMapView is what the main thread reads the grids through; IWorldView is the facade itself.
+    static bool IsLiveView(ITypeSymbol? type)
+    {
+        if (type is not INamedTypeSymbol { TypeKind: TypeKind.Interface } named) return false;
+        string assembly = named.ContainingAssembly?.Name ?? "";
+        if (assembly is not ("Sadk.Engine" or "Sadk.Simulation" or "Sadk.Session")) return false;
+        if (named.Name is "IMapView" or "IWorldView") return false;
+        return named.Name.EndsWith("View", StringComparison.Ordinal) || named.Name.EndsWith("Queries", StringComparison.Ordinal);
+    }
+
+    // the world as a whole: the facade's interface and class, the concrete world, a published frame
+    static bool IsWorldAsAWhole(ITypeSymbol? type) =>
+        type is INamedTypeSymbol named && named.Name is "IWorldView" or "ShownWorld" or "World" or "IWorldFrame" or "WorldFrame"
+        && (type.ContainingAssembly?.Name ?? "") is "Sadk.Engine";
+
+    static bool IsMarkedReadsWorld(ISymbol symbol) => symbol.GetAttributes().Any(a => a.AttributeClass?.Name == "ReadsWorldAttribute");
+
+    // the symbol is marked [ReadsWorld], lies in marked code, or overrides or implements a marked member (a content class's
+    // Read, a box's Actions): the thread that holds the world calls it
+    static bool HasReadsWorld(ISymbol? symbol)
+    {
+        for (var s = symbol; s is not null; s = s.ContainingSymbol)
+        {
+            if (IsMarkedReadsWorld(s)) return true;
+            switch (s)
+            {
+                case IMethodSymbol method:
+                    for (var o = method.OverriddenMethod; o is not null; o = o.OverriddenMethod)
+                        if (IsMarkedReadsWorld(o)) return true;
+                    if (ImplementsMarked(method)) return true;
+                    break;
+                case IPropertySymbol property:
+                    for (var o = property.OverriddenProperty; o is not null; o = o.OverriddenProperty)
+                        if (IsMarkedReadsWorld(o)) return true;
+                    if (ImplementsMarked(property)) return true;
+                    break;
+            }
+        }
+        return false;
+    }
+
+    static bool ImplementsMarked(ISymbol member)
+    {
+        if (member.ContainingType is not { } type) return false;
+        foreach (var iface in type.AllInterfaces)
+            foreach (var declared in iface.GetMembers(member.Name))
+                if (IsMarkedReadsWorld(declared) && SymbolEqualityComparer.Default.Equals(type.FindImplementationForInterfaceMember(declared), member))
+                    return true;
+        return false;
+    }
+
+    // the function written at the node is given to marked code: assigned to a marked member, or passed for a marked parameter
+    // (through a conditional, a cast or parentheses)
+    static bool GivenToMarked(SyntaxNode function, SemanticModel model)
+    {
+        var node = function;
+        while (node.Parent is ParenthesizedExpressionSyntax or ConditionalExpressionSyntax or CastExpressionSyntax
+               || node.Parent is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression })
+            node = node.Parent!;
+        switch (node.Parent)
+        {
+            case AssignmentExpressionSyntax assignment when assignment.Right == node:
+                return model.GetSymbolInfo(assignment.Left).Symbol is { } target && IsMarkedReadsWorld(target);
+            case ArgumentSyntax argument:
+                return model.GetOperation(argument) is Microsoft.CodeAnalysis.Operations.IArgumentOperation { Parameter: { } parameter }
+                       && IsMarkedReadsWorld(parameter);
+            case EqualsValueClauseSyntax { Parent: { } declaration }:
+                return model.GetDeclaredSymbol(declaration) is { } declared && IsMarkedReadsWorld(declared);
+        }
+        return false;
+    }
+
+    static bool IsQueryType(INamedTypeSymbol? type) =>
+        type is not null && (type.Name == "IWorldQuery" || type.AllInterfaces.Any(i => i.Name == "IWorldQuery"));
+
+    static bool TakesTheWorld(IMethodSymbol method) =>
+        method.Parameters.Any(p => IsWorldAsAWhole(p.Type) || IsLiveView(p.Type))
+        || method.ReducedFrom is { } unreduced && unreduced.Parameters.Any(p => IsWorldAsAWhole(p.Type) || IsLiveView(p.Type));
+
+    // the code at the node may read the live world: it lies in a query, in marked code, in a function that is handed the
+    // world as its parameter (a question written as a lambda), or in the match's set-up
+    static bool MayReadTheWorld(SyntaxNode node, SemanticModel model)
+    {
+        foreach (var ancestor in node.AncestorsAndSelf())
+        {
+            switch (ancestor)
+            {
+                case AnonymousFunctionExpressionSyntax lambda:
+                    if (model.GetSymbolInfo(lambda).Symbol is IMethodSymbol asked && asked.Parameters.Any(p => IsWorldAsAWhole(p.Type) || IsLiveView(p.Type)))
+                        return true;
+                    if (GivenToMarked(lambda, model)) return true;
+                    break;
+                case BaseTypeDeclarationSyntax type:
+                    if (model.GetDeclaredSymbol(type) is INamedTypeSymbol declared && (IsQueryType(declared) || HasReadsWorld(declared))) return true;
+                    break;
+                case MemberDeclarationSyntax member when member is BaseMethodDeclarationSyntax or BasePropertyDeclarationSyntax:
+                    if (model.GetDeclaredSymbol(member) is { } symbol)
+                    {
+                        if (HasReadsWorld(symbol)) return true;
+                        if (SetUp.Any(a => a.Type == symbol.ContainingType?.Name && a.Member == symbol.Name)) return true;
+                    }
+                    break;
+                case LocalFunctionStatementSyntax local:
+                    if (model.GetDeclaredSymbol(local) is { } function && HasReadsWorld(function)) return true;
+                    break;
+            }
+        }
+        return false;
+    }
+
+    // what the node reads of the live world, null when nothing
+    static string? LiveRead(SyntaxNode node, SemanticModel model)
+    {
+        switch (node)
+        {
+            // a parameter that only passes the world or a view along is no read; what reads it is found where it is read
+            case TypeSyntax t when t.Parent is ParameterSyntax:
+                return null;
+            case InvocationExpressionSyntax call when model.GetSymbolInfo(call).Symbol is IMethodSymbol method:
+                if (method.MethodKind == MethodKind.DelegateInvoke && TakesTheWorld(method)) return "a question is asked on the main thread";
+                if (HasReadsWorld(method)) return $"{method.ContainingType?.Name}.{method.Name} reads the world";
+                if (method.Name == "Answer" && IsQueryType(method.ContainingType) && TakesTheWorld(method)) return "a query is answered on the main thread";
+                if (method.Name is "View" or "TryGet" or "Query" && IsWorldAsAWhole(method.ContainingType)) return $"the world's {method.Name}";
+                if (TakesTheWorld(method) && (method.ContainingAssembly?.Name ?? "") == "Sadk.Simulation" && !IsQueryType(method.ContainingType))
+                    return $"{method.ContainingType?.Name}.{method.Name} reads the world";
+                break;
+            case ObjectCreationExpressionSyntax or ImplicitObjectCreationExpressionSyntax when model.GetSymbolInfo(node).Symbol is IMethodSymbol made:
+                if (HasReadsWorld(made)) return $"{made.ContainingType?.Name} reads the world";
+                break;
+            case MemberAccessExpressionSyntax access when model.GetSymbolInfo(access).Symbol is IPropertySymbol or IFieldSymbol:
+                // a constant of marked code is no read
+                if (model.GetSymbolInfo(access).Symbol is IFieldSymbol { IsConst: true } or IFieldSymbol { IsStatic: true, IsReadOnly: true }) break;
+                if (HasReadsWorld(model.GetSymbolInfo(access).Symbol)) return $"{access.Name.Identifier.Text} reads the world";
+                break;
+        }
+        bool view = node switch
+        {
+            ExpressionSyntax e => model.GetTypeInfo(e) is var t && (IsLiveView(t.Type) || IsLiveView(t.ConvertedType)),
+            SingleVariableDesignationSyntax d => model.GetDeclaredSymbol(d) is ILocalSymbol l && IsLiveView(l.Type),
+            _ => false,
+        };
+        return view ? "a view of the live world" : null;
+    }
+
+    /// <summary>
+    /// The interface reads nothing of the live world (pattern 3, docs/remake/sim-boundary.md §4.4 "The interface's reads"): on
+    /// the main thread of a match it has the tick records, the grid mirror, the match's fixed values and the answers of its
+    /// queries. In the base game's presentation a view interface of the simulation is named, a query answered, the world's
+    /// <c>View</c>, <c>TryGet</c> or <c>Query</c> called, a function asked that takes the world, and code marked
+    /// <c>[ReadsWorld]</c> used only where the thread that holds the world runs it: in a type that implements
+    /// <c>IWorldQuery</c>, in marked code (and what overrides or implements a marked member), in a lambda that takes the world
+    /// or is given to a marked member or parameter, and in the match's set-up (<see cref="SetUp"/>).
+    /// </summary>
+    [Fact]
+    public void TheInterfaceReadsNoLiveWorld()
+    {
+        var found = LiveReads(Interface, simulationTypes: false);
+        Assert.True(found.Count == 0, "the interface reads the live world (ask a query, sim-boundary.md §4.4):\n" + string.Join("\n", found));
+    }
+
+    // the reads of the live world in the projects' code that lie outside every place that may read it (MayReadTheWorld), as
+    // "file:line: [what] the line". With simulationTypes the code of a type of the simulation's side may read too
+    // (IsSimulationType).
+    static SortedSet<string> LiveReads(IEnumerable<string> projects, bool simulationTypes)
+    {
+        var ws = Workspace.Value;
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var name in projects)
+        {
+            var project = ws.Find(name) ?? throw new InvalidOperationException($"project {name} is not in the workspace");
+            foreach (var tree in project.Compilation.SyntaxTrees.Where(t => !IsGenerated(t)))
+            {
+                var model = project.Compilation.GetSemanticModel(tree);
+                var lines = tree.GetText().Lines;
+                var rel = Path.GetRelativePath(ws.Root, tree.FilePath).Replace('\\', '/');
+                foreach (var node in tree.GetRoot().DescendantNodes())
+                {
+                    if (LiveRead(node, model) is not { } what || MayReadTheWorld(node, model)) continue;
+                    if (simulationTypes && InSimulationType(node, model)) continue;
+                    var line = lines.GetLineFromPosition(node.SpanStart);
+                    found.Add($"{rel}:{line.LineNumber + 1}: [{what}] {line.ToString().Trim()}");
+                }
+            }
+        }
+        return found;
+    }
+
+    // a type of the simulation's side: it derives from a class, or implements an interface, of the simulation, that is of the assembly
+    // Sadk.Simulation, or the engine's namespace Sadk.Engine.Simulation outside its read model: a system, a rule's layer, a
+    // piece, a command, a component's state, a victory condition; or it is marked a rule's layer, [Rule]. Its code runs on the
+    // thread that holds the world.
+    static bool IsSimulationType(INamedTypeSymbol type)
+    {
+        static bool OfTheSimulation(INamedTypeSymbol t)
+        {
+            string assembly = t.ContainingAssembly?.Name ?? "", ns = t.ContainingNamespace?.ToDisplayString() ?? "";
+            return assembly == "Sadk.Simulation"
+                   || assembly == "Sadk.Engine" && ns.StartsWith("Sadk.Engine.Simulation", StringComparison.Ordinal)
+                                                && !ns.StartsWith("Sadk.Engine.Simulation.ReadModel", StringComparison.Ordinal);
+        }
+        // a rule's layer by its mark: the layers' base classes are generated, and the audit's compilations hold no generated code
+        if (type.GetAttributes().Any(a => a.AttributeClass is { Name: "RuleAttribute" } rule && OfTheSimulation(rule))) return true;
+        for (var b = type.BaseType; b is not null; b = b.BaseType)
+            if (OfTheSimulation(b)) return true;
+        return type.AllInterfaces.Any(OfTheSimulation);
+    }
+
+    static bool InSimulationType(SyntaxNode node, SemanticModel model) =>
+        node.AncestorsAndSelf().OfType<BaseTypeDeclarationSyntax>().Any(t => model.GetDeclaredSymbol(t) is INamedTypeSymbol declared && IsSimulationType(declared));
+
+    /// <summary>
+    /// The shipped mods and the test mods keep the rule of <see cref="TheInterfaceReadsNoLiveWorld"/> in their interface code:
+    /// outside the types of the simulation's side (systems, rule layers, pieces, commands, component states: they run on the
+    /// thread that holds the world) a mod reads the live world only in a question, in marked code or in a function that is
+    /// handed the world.
+    /// </summary>
+    [Fact]
+    public void TheModsInterfaceCodeReadsNoLiveWorld()
+    {
+        var ws = Workspace.Value;
+        var mods = ws.Projects.Where(p => p.RelativeDirectory.StartsWith("src/Mods/", StringComparison.Ordinal)
+                                          || p.RelativeDirectory.StartsWith("tests/TestMods/", StringComparison.Ordinal)).ToList();
+        foreach (var folder in new[] { "src/Mods/SadkMcp", "src/Mods/Fleet/Client", "src/Mods/FirstPerson/Client", "tests/TestMods/SelectionMod" })
+            Assert.Contains(mods, p => p.RelativeDirectory.TrimEnd('/') == folder);
+        var found = LiveReads(mods.Select(p => p.Name), simulationTypes: true);
+        Assert.True(found.Count == 0, "a mod's interface code reads the live world (ask a query, sim-boundary.md §4.4):\n" + string.Join("\n", found));
+    }
+
     // every read of the world (IsWorldRead, but its Map) in the client's files that inFiles takes, in the types they declare,
     // in the handed types (DrawingTypes) and in the lambdas assigned to a member of a type declared there; expected names the
     // types that must be among the declared ones (the test looks at the files it means to)

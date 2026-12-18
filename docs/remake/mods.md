@@ -1249,8 +1249,12 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
   0 and remove it). The SDK guide's section "Reacting to the game". Those handlers run on the simulation thread
   (sim-boundary.md §4.3) and touch no Godot object; the main thread's twin [implemented, sadk-remake 3cc8402] is the match's
   events, `MatchContext.Events.On<T>` (`MatchEvents`): every event of the published tick records after the ticks, in order,
-  after the base game's consumers, where a match part reads the views and changes nodes. A mod shows what it did in the
-  tick by emitting an event of its own there and handling it here.
+  after the base game's consumers, where a match part changes nodes from what the events say. A mod shows what it did in the
+  tick by emitting an event of its own there and handling it here. What a part needs of the world beyond its events it
+  asks (`MatchContext.Ask`, a standing `ISimHost.Watch`) or takes from what the main thread has (the fixed values, the
+  grid mirror, the roster `MatchContext.Players`): the main thread of a match reads no live world (sim-boundary.md §4.4;
+  the SDK guide's "What a part reads of the world"; `ClientBoundaryTests.TheModsInterfaceCodeReadsNoLiveWorld` keeps the
+  shipped mods to it) [implemented, P3-2 phase A].
 - **Per-building recipes and `Take`** [implemented, sadk-remake 1cb6bec]: `ProductionSection.Recipe` (`<Recipe><Item
   Good="water" Amount="1"/></Recipe>`) in place of the product's costs, resolved by `ProductionSection.Inputs()` for
   every reader (`RecipeOf`, the goods arrangement, production on/off, the computer players' needs, the info box's input

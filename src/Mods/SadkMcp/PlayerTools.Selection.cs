@@ -25,7 +25,7 @@ public sealed partial class PlayerTools
         yield return Tool("get_selection",
             "The current selection without clicking: its info box (refreshed: stock, workers, progress, soldiers ...), the action " +
             "buttons with their availability, a pending confirmation, the attack slider, the open build menu or the street being placed.",
-            Schema.Object(), _ => Selection());
+            Schema.Object(), async _ => ToolResult.Json(await Selection()));
 
         yield return Tool("press_action",
             "Presses action button 1..4 of the action panel (see the selection's actions). An action that asks for a confirmation " +
@@ -40,7 +40,7 @@ public sealed partial class PlayerTools
 
         yield return Tool("cancel",
             "A right click on the world: closes the build menu, ends the selection or cancels a street being placed.",
-            Schema.Object(), _ => Cancel());
+            Schema.Object(), async _ => ToolResult.Json(await Cancel()));
 
         yield return Tool("build",
             "Places a building: clicks the cell (the build menu opens there when a building fits) and presses the menu's button of the " +
@@ -75,54 +75,69 @@ public sealed partial class PlayerTools
         return screen.Build ?? throw new ToolException("the game screen has no build controller");
     }
 
+    // a click on the world as the player's: what it selects is asked of the thread that holds the world, so the click is taken
+    // with a later frame; a click in street mode waits for its plan the same way
+    async Task Click(BuildController b, MapPos c)
+    {
+        bool taken = false;
+        b.Click(c, () => taken = true);
+        await Until(() => taken, maxWait());
+        if (b.Selection.StreetClickPending) await Until(() => !b.Selection.StreetClickPending, maxWait());
+    }
+
     async Task<ToolResult> ClickCell(JsonObject a)
     {
         var b = Controller();
         var c = Cell(a);
         if (!Explored(c)) throw new ToolException($"({c.X}, {c.Y}) is not explored: you cannot see it");
-        b.Click(c);
-        // a street click waits for its plan, which the simulation's thread answers with a later frame
-        if (b.Selection.StreetClickPending) await Until(() => !b.Selection.StreetClickPending, maxWait());
-        return ToolResult.Json(Selection());
+        await Click(b, c);
+        return ToolResult.Json(await Selection());
     }
 
-    JsonObject Cancel()
+    async Task<JsonObject> Cancel()
     {
         var b = Controller();
         b.RightClick();
-        return Selection();
+        return await Selection();
     }
 
-    /// <summary>
-    /// What the game screen shows of the selection: the mode, the box and its content, the four action buttons, the confirmation,
-    /// the attack slider, the build menu, the street placement.
-    /// </summary>
-    JsonObject Selection()
+    async Task<JsonObject> Selection()
     {
         var w = Match();
         var b = Controller();
         var s = b.Selection;
         int local = screen.Local;
+        // the buttons' actions and availability are the screen's own answers about the selection: there a frame after it
+        await Settled();
         var o = new JsonObject
         {
             ["mode"] = s.Mode switch { 2 => "build_menu", 3 => "street_placement", _ => "select" },
             ["cell"] = s.Cell == MapPos.None ? null : Xy(s.Cell),
             ["kind"] = KindName(s.Kind),
         };
-        if (!s.Target.IsNone)
+        // the selected object and its info box's content, read as the box reads it (InfoBoxes.Read)
+        string? kind = s.Kind;
+        var selected = s.Target;
+        string headline = b.Box.Headline;
+        var (seenTarget, seenBox) = await Seen(live =>
         {
-            var target = new JsonObject { ["kind"] = s.Target.Kind.ToString(), ["id"] = s.Target.Id.Value };
-            if (w.TryGet<IEntityView>(s.Target.Id, out var e))
+            JsonObject? target = null;
+            if (!selected.IsNone)
             {
-                target["type"] = e.Type?.Key;
-                target["owner"] = e.Owner;
-                target["cell"] = Xy(e.Cell);
+                target = new JsonObject { ["kind"] = selected.Kind.ToString(), ["id"] = selected.Id.Value };
+                if (live.TryGet<IEntityView>(selected.Id, out var e))
+                {
+                    target["type"] = e.Type?.Key;
+                    target["owner"] = e.Owner;
+                    target["cell"] = Xy(e.Cell);
+                }
             }
-            o["target"] = target;
-        }
-        if (s.Kind != SelectionKind.None && s.Kind != SelectionKind.CreateBuilding
-            && InfoBoxes.Read(w, s.Kind, s.Target, b.Box?.Headline ?? "", local, s) is { } content)
-            o["info_box"] = ModelJson.Of(content);
+            JsonNode? box = kind != SelectionKind.None && kind != SelectionKind.CreateBuilding
+                && InfoBoxes.Read(live, kind, selected, headline, local) is { } content ? ModelJson.Of(content) : null;
+            return (target, box);
+        });
+        if (seenTarget is not null) o["target"] = seenTarget;
+        if (seenBox is not null) o["info_box"] = seenBox;
         var actions = new JsonArray();
         for (int button = 0; button < 4; button++)
         {
@@ -162,7 +177,6 @@ public sealed partial class PlayerTools
                 ["planned"] = new JsonArray(street.Plan.Select(p => (JsonNode?)Xy(p)).ToArray()),
                 ["complete"] = street.PlanCanComplete,
             };
-        if (Undrawn) o["note"] = UndrawnNote;
         return o;
     }
 
@@ -180,11 +194,13 @@ public sealed partial class PlayerTools
         return failureTexts = layout.Panel?.FailureTexts ?? new Dictionary<string, string>();
     }
 
-    JsonNode PressAction(JsonObject a)
+    async Task<ToolResult> PressAction(JsonObject a)
     {
         var s = Controller().Selection;
         int button = a.Int("button");
         if (button is < 1 or > 4) throw new ToolException("the buttons are 1..4");
+        // the buttons as the screen shows them for the selection (their facts come a frame after it)
+        await Settled();
         string? shown = s.ShownAction(button - 1);
         if (SelectionActions.Find(shown) is not { } known) throw new ToolException($"button {button} shows no action now");
         var (available, code) = s.Availability(shown);
@@ -194,7 +210,6 @@ public sealed partial class PlayerTools
             throw new ToolException($"{known.Name} is not available now{(why is null ? "" : $": {ModelJson.Text(why)}")}");
         }
         string? pressed = s.Press(button - 1);
-        Acted();
         if (pressed is not null && s.PendingConfirmation is not null)
         {
             if (!a.OptBool("confirm"))
@@ -205,11 +220,11 @@ public sealed partial class PlayerTools
             s.Confirm(true);
         }
         var o = new JsonObject { ["pressed"] = ActionName(known.Name) };
-        o["selection"] = Selection();
-        return o;
+        o["selection"] = await Selection();
+        return ToolResult.Json(o);
     }
 
-    JsonNode SetAttackStrength(JsonObject a)
+    async Task<ToolResult> SetAttackStrength(JsonObject a)
     {
         var s = Controller().Selection;
         if (s.Kind != SelectionKind.Attack || !s.AttackSlider.Visible) throw new ToolException("no enemy building to attack is selected (click one first)");
@@ -217,13 +232,13 @@ public sealed partial class PlayerTools
         // the panel's slider loads once with the layout's value; a move then goes through OnSliderChanged
         if (s.AttackSlider.Value is null) s.AttackSlider.Load(fraction);
         else s.AttackSlider.SetValue(fraction);
-        return Selection();
+        return ToolResult.Json(await Selection());
     }
 
     async Task<ToolResult> Build(JsonObject a)
     {
         var b = Controller();
-        var w = Match();
+        var m = Map();
         var type = BuildingType(a.String("type"));
         var c = Cell(a);
         int local = screen.Local;
@@ -231,21 +246,22 @@ public sealed partial class PlayerTools
         // from a fresh selection, as a click on the world in mode 1 opens the menu
         if (b.Selection.Mode != 1) b.RightClick();
         if (b.Selection.Mode != 1) b.RightClick();
-        b.Click(c);
+        await Click(b, c);
         if (b.Selection.Mode != 2)
         {
-            var sel = Selection();
+            var sel = await Selection();
+            string found = b.Selection.Kind == SelectionKind.None ? "found no place for a building" : $"selected {KindName(b.Selection.Kind)}";
             // what the click opened instead (a flag box, an object's box) is closed again, as the player right-clicks it away
             b.RightClick();
-            throw new ToolException($"no build menu opened at ({c.X}, {c.Y}): the click {(b.Selection.Kind == SelectionKind.None ? "found no place for a building" : $"selected {KindName(b.Selection.Kind)}")}; " +
-                $"the cell's build icons: {IconsOf(w.Map!.ConstructionFlagsAt(c, local))}. Selection: {sel.ToJsonString()}");
+            throw new ToolException($"no build menu opened at ({c.X}, {c.Y}): the click {found}; " +
+                $"the cell's build icons: {IconsOf(m.ConstructionFlagsAt(c, local))}. Selection: {sel.ToJsonString()}");
         }
-        var entries = BuildMenuModel.For(MyTribe(), w.Map!.ConstructionFlagsAt(c, local));
+        var entries = BuildMenuModel.For(MyTribe(), m.ConstructionFlagsAt(c, local));
         var entry = entries.FirstOrDefault(e => e.Entry == type);
         if (entry is not { Enabled: true })
         {
             b.RightClick();
-            throw new ToolException($"{type.Key} does not fit at ({c.X}, {c.Y}) (icons: {IconsOf(w.Map.ConstructionFlagsAt(c, local))}); " +
+            throw new ToolException($"{type.Key} does not fit at ({c.X}, {c.Y}) (icons: {IconsOf(m.ConstructionFlagsAt(c, local))}); " +
                 $"the menu offers {string.Join(", ", entries.Where(e => e.Enabled).Select(e => e.Entry.Key))}");
         }
         // the menu button's send (BuildController.Choose → core.game.build) and the menu closed
@@ -255,16 +271,21 @@ public sealed partial class PlayerTools
             throw new ToolException($"{type.Key} has no command id; the menu cannot place it");
         }
         ctx.Intents.Emit("core.game.build", ("type", p.Type), ("x", p.X), ("y", p.Y));
-        Acted();
         if (b.Selection.Mode == 2) b.RightClick();
-        // the bus hands the intent to core.game's handler with the next frame; the command runs at once there
-        IBuildingView? site = null;
-        await Until(() => w.Map.ObjectAt(c, CellLayer.Building) is { IsValid: true } id && w.TryGet<IBuildingView>(id, out var placed)
-                          && placed.Owner == local && (site = placed) is not null, 2);
+        // the bus hands the intent to core.game's handler with the next frame, the command runs between two ticks: the site is
+        // asked for until it stands
+        JsonObject? site = null;
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        while (site is null && time.Elapsed.TotalSeconds < 2)
+        {
+            await nextFrame();
+            site = await Seen(live => live.Map?.ObjectAt(c, CellLayer.Building) is { IsValid: true } id && live.TryGet<IBuildingView>(id, out var placed)
+                                      && placed.Owner == local ? BuildingJson(live, placed, local) : null);
+        }
         if (site is null) throw new ToolException($"the game did not place {type.Key} at ({c.X}, {c.Y})");
-        var o = new JsonObject { ["placed"] = BuildingJson(w, site, local) };
-        if (Undrawn) o["note"] = UndrawnNote;
-        return ToolResult.Json(o);
+        // the site and its flag drawn, so that a click finds them
+        await Settled();
+        return ToolResult.Json(new JsonObject { ["placed"] = site });
     }
 
     static string IconsOf(uint f)
@@ -294,7 +315,8 @@ public sealed partial class PlayerTools
     async Task<ToolResult> BuildStreet(JsonObject a)
     {
         var b = Controller();
-        var w = Match();
+        Match();
+        int local = screen.Local;
         var from = a["from"] as JsonArray ?? throw new ToolException("from is [x, y]");
         var start = new MapPos(from[0]!.GetValue<int>(), from[1]!.GetValue<int>());
         var points = (a["waypoints"] as JsonArray ?? throw new ToolException("waypoints is a list of [x, y]"))
@@ -304,11 +326,15 @@ public sealed partial class PlayerTools
         // the core.game.street path: out of any other mode, the flag clicked, its build-street action run
         if (s.Mode != 1) b.RightClick();
         if (s.Mode != 1) b.RightClick();
-        b.Click(start);
-        if (s.Kind != SelectionKind.Flag || !w.TryGet<IFlagView>(s.Target.Id, out var flag) || flag.Owner != screen.Local)
+        await Click(b, start);
+        var clicked = s.Target.Id;
+        int owner = s.Kind == SelectionKind.Flag ? await Seen(live => live.TryGet<IFlagView>(clicked, out var flag) ? flag.Owner : -1) : -1;
+        if (s.Kind != SelectionKind.Flag || owner != local)
             throw new ToolException($"({start.X}, {start.Y}) holds none of your flags (the click selected {KindName(s.Kind)})");
+        // the flag's buttons, a frame after the selection; the street mode begins with the answer the press asks for
+        await Settled();
         int button = Enumerable.Range(0, 4).FirstOrDefault(i => s.ShownAction(i) == GameActions.FlagBuildStreet, -1);
-        if (button < 0 || s.Press(button) != GameActions.FlagBuildStreet || s.Mode != 3)
+        if (button < 0 || s.Press(button) != GameActions.FlagBuildStreet || !await Until(() => s.Mode == 3, 2))
             throw new ToolException("the flag offers no build-street action now");
         var clicks = new JsonArray();
         foreach (var p in points)
@@ -324,13 +350,14 @@ public sealed partial class PlayerTools
             var last = open.Waypoints[^1];
             var r = await ClickStreet(s, last);
             clicks.Add(new JsonObject { ["cell"] = Xy(last), ["result"] = r?.ToString() ?? "no street mode" });
+            await Settled();
             int flagButton = Enumerable.Range(0, 4).FirstOrDefault(i => s.ShownAction(i) == GameActions.FlagCreate, -1);
             if (flagButton >= 0 && s.Availability(GameActions.FlagCreate).Available) s.Press(flagButton);
             else clicks.Add(new JsonObject { ["cell"] = Xy(last), ["result"] = "no flag fits there" });
         }
-        Acted();
+        // the street and its flags drawn, so that a click finds them
+        await Settled();
         var o = new JsonObject { ["clicks"] = clicks };
-        if (Undrawn) o["note"] = UndrawnNote;
         if (s.Street is { Ended: false } street)
         {
             o["complete"] = street.PlanCanComplete;

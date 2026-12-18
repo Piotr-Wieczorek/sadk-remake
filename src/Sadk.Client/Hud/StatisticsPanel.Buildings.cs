@@ -1,3 +1,4 @@
+using Core.Game.ReadModel.Queries;
 using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Content;
@@ -111,12 +112,13 @@ public sealed partial class StatisticsPanel
     /// <c>StatsBuilding::Refresh</c> S 00643f60 for every row (every frame, S 00643780): the counts, the row's opacity and the bar
     /// (<see cref="StatisticsRules.BuildingRow"/>).
     /// </summary>
-    void RefreshBuildingRows(IWorldView w)
+    void RefreshBuildingRows(StatisticsShown shown)
     {
-        if (!PlayerTable.IsSlot(local) || w.View<IPlayerBuildingsView>() is not { } buildings) return;
-        foreach (var row in buildingRows)
+        if (!PlayerTable.IsSlot(local) || shown.Buildings.Length != buildingRows.Count) return;
+        for (int k = 0; k < buildingRows.Count; k++)
         {
-            var v = StatisticsRules.BuildingRow(buildings, local, row.Type);
+            var row = buildingRows[k];
+            var v = shown.Buildings[k];
             if (row.TextHouse1?.Label is { } h1) h1.Text = v.Finished.ToString();
             if (row.TextHouse2?.Label is { } h2) h2.Text = v.Unfinished.ToString();
             // the opacity of the row and its children (vtbl+0x40 with the recursive flag)
@@ -143,20 +145,20 @@ public sealed partial class StatisticsPanel
         // a search, asked on the click of the thread that holds the world (sim-boundary.md §4.4): at once without the thread, else
         // with a later frame (TakeNearest)
         nearest.Clear();
-        nearest.Ask(host, World, new Core.Game.ReadModel.Queries.NearestBuilding(local, new MapPos(0, 0), row.Type, 9999999, CompletedOnly: false));
+        nearest.Ask(host, World, new NearestBuildingPlace(local, new MapPos(0, 0), row.Type, 9999999, CompletedOnly: false));
         TakeNearest();
     }
 
-    readonly Sadk.Session.AskedAnswer<Core.Game.ReadModel.Queries.NearestBuilding, EntityId> nearest = new();
+    readonly Sadk.Session.AskedAnswer<NearestBuildingPlace, (EntityId Id, MapPos Cell)> nearest = new();
 
     // the search's answer once handed over: the building chosen, the panel toggled
     void TakeNearest()
     {
         if (nearest.Question is null || !nearest.Take()) return;
-        var id = nearest.Last;
+        var (id, cell) = nearest.Last;
         nearest.Clear();
-        if (!World.TryGet<IBuildingView>(id, out var b)) return;
-        BuildingChosen?.Invoke(b.Id, b.Cell);
+        if (!id.IsValid) return;
+        BuildingChosen?.Invoke(id, cell);
         Toggle();
     }
 

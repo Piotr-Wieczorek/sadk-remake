@@ -109,7 +109,7 @@ public sealed partial class MatchCamera : Node
     static readonly string[] HoldActions = { Up, Down, Left, Right, Drag, Look };
 
     readonly WorldRenderer renderer = null!;
-    readonly Func<Vector3?> home = null!;
+    readonly Action<Action<Vector3?>> home = null!;
     readonly HashSet<string> held = new();
     Vector2 anchor, lastMouse;
     bool anchored, mouseKnown, shift, lastMouseKnown;
@@ -129,9 +129,9 @@ public sealed partial class MatchCamera : Node
 
     /// <param name="renderer">the renderer whose camera this drives</param>
     /// <param name="terrain">the map's ground</param>
-    /// <param name="home">the Godot position of the local player's first finished storage building, or null
-    /// (<c>FocusOnLocalPlayerBuilding</c> S 007860e0)</param>
-    public MatchCamera(WorldRenderer renderer, ICameraTerrain terrain, Func<Vector3?> home)
+    /// <param name="home">asks for the Godot position of the local player's first finished storage building and hands it, or
+    /// null, to the continuation (<c>FocusOnLocalPlayerBuilding</c> S 007860e0)</param>
+    public MatchCamera(WorldRenderer renderer, ICameraTerrain terrain, Action<Action<Vector3?>> home)
     {
         this.renderer = renderer;
         this.home = home;
@@ -238,12 +238,15 @@ public sealed partial class MatchCamera : Node
         if (cutscene is { Position: { } eye, LookDirection: { } look }) Rules.SetCutscenePose(eye, look);
     }
 
-    void GoHome()
+    // asked of the match (a question to the simulation's thread, answered at once at the match's set-up, else with the next
+    // frame): the view jumps when the answer names a building
+    void GoHome() => home(at =>
     {
-        if (home() is not { } at) return;
-        Rules.FocusOn(FromGodot(at));
+        if (at is not { } point || !IsInstanceValid(this)) return;
+        Rules.FocusOn(FromGodot(point));
         renderer.JumpView();
-    }
+        Apply();
+    });
 
     /// <summary>
     /// <c>FocusOnCell</c> S 00785fe0 / <c>FocusOnVertex</c> S 00786060 for a cell's or vertex's Godot position: a jump of the

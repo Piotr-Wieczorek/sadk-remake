@@ -11,10 +11,15 @@ namespace Sadk.Session;
 /// them in time; whoever keeps samples longer copies them.
 /// </para>
 /// <para>
-/// Only the thread that holds the world touches the arrays (sim-boundary.md §4.3): a tick takes one (<see cref="MotionOfTick"/>,
-/// on the simulation thread while the ticks run there), and the start of an advance (<see cref="RecycleMotion"/>, on the
-/// main thread, before the simulation thread is released for the frame's ticks) hands back those of the advance before the
-/// last. An array is as large as the largest tick it served: a tick with more samples than any free array takes a new one.
+/// Only the thread that holds the world touches the free list (sim-boundary.md §4.3): a tick takes an array
+/// (<see cref="MotionOfTick"/>), and the start of an advance (<see cref="RecycleMotion"/>) hands back those of the advance
+/// before the last. An array is as large as the largest tick it served: a tick with more samples than any free array takes a
+/// new one.
+/// </para>
+/// <para>
+/// With the ticks on a thread of their own the arrays travel with their records (<see cref="TakeMotion"/>, the hand-over of
+/// SimHost.Thread.cs): the main thread sends them back through a queue when the frame after the one that took the records
+/// begins, and the simulation thread puts them on the free list at the start of its next turn (<see cref="FreeMotion"/>).
 /// </para>
 /// </remarks>
 public sealed partial class SimHost
@@ -77,5 +82,21 @@ public sealed partial class SimHost
             motionFree.Sort(static (a, b) => a.Length.CompareTo(b.Length));
             motionFree.RemoveRange(0, motionFree.Count - keep);
         }
+    }
+
+    // the arrays of the records made since the last call: they go with the records' hand-over (the simulation thread)
+    MotionSample[][] TakeMotion()
+    {
+        if (motionNow.Count == 0) return Array.Empty<MotionSample[]>();
+        var taken = motionNow.ToArray();
+        motionNow.Clear();
+        return taken;
+    }
+
+    // an array is free again (the simulation thread): the free list keeps as many as records may wait with their samples,
+    // which is as many as can be out at once but for the main thread's two frames; the rest go to the garbage collector
+    void FreeMotion(MotionSample[] array)
+    {
+        if (motionFree.Count < options.RecordQueueLimit) motionFree.Add(array);
     }
 }

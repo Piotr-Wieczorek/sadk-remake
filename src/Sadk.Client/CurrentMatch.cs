@@ -86,7 +86,17 @@ public sealed partial class CurrentMatch
     /// <summary>
     /// A match's simulation begins (its game screen is open).
     /// </summary>
-    public void Begin(ISimHost host) => Host = host;
+    public void Begin(ISimHost host, MapFacts? map = null)
+    {
+        Host = host;
+        MapInfo = map;
+    }
+
+    /// <summary>
+    /// The running match's map facts (its name for a save's default name), as the match read them when it was set up; null
+    /// outside a match.
+    /// </summary>
+    public MapFacts? MapInfo { get; private set; }
 
     /// <summary>
     /// The match's game screen closes: a pause ends with it and its sounds resume (<c>nMenu::Game::OnLeave</c> S 005eb030).
@@ -102,6 +112,7 @@ public sealed partial class CurrentMatch
             ((SceneTree)Godot.Engine.GetMainLoop()).Paused = false;
         }
         Host = null;
+        MapInfo = null;
     }
 
     /// <summary>

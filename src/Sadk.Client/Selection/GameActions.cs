@@ -69,6 +69,7 @@ public sealed record SelectionAction(string Name)
     /// <summary>
     /// Whether the button can be pressed for the selection, and the failure code otherwise; always available when null.
     /// </summary>
+    [ReadsWorld]
     public Func<MenuSelection, (bool Available, int Code)>? Availability { get; init; }
 
     /// <summary>
@@ -84,11 +85,13 @@ public sealed record SelectionAction(string Name)
     /// <summary>
     /// The action the button shows instead, by name (a toggle swaps by its object's state); itself when null.
     /// </summary>
+    [ReadsWorld]
     public Func<MenuSelection, string>? Shown { get; init; }
 
     /// <summary>
     /// <see cref="Availability"/> for the selection.
     /// </summary>
+    [ReadsWorld]
     public (bool Available, int Code) AvailableFor(MenuSelection selection) => Availability?.Invoke(selection) ?? (true, 0);
 
     /// <summary>
@@ -103,6 +106,7 @@ public sealed record SelectionAction(string Name)
     /// <summary>
     /// The action a button of this action shows now (<see cref="Shown"/>).
     /// </summary>
+    [ReadsWorld]
     public string ShownFor(MenuSelection selection) => Shown?.Invoke(selection) ?? Name;
 
     /// <summary>
@@ -244,7 +248,7 @@ public static class GameActions
         Action(ShipRouteFinishExpedition, 3, "!FINISH EXPEDITION", (7, 2), red: false, confirm: false) with
             { Availability = s => RouteAvailability(s, 3), Command = s => RouteCommand(s, route => new FoundColony(route, s.Local)) },
         Action(BuildingDestroy, 4, "!DESTROY BUILDING", (8, 2), red: true, confirm: true) with
-            { Availability = DestroyAvailability, Command = DestroyCommand },
+            { Availability = DestroyAvailability, Run = DestroyBuilding },
         Action(BuildingUpgrade, 5, "!UPGRADE BUILDING", (8, 3), red: false, confirm: false) with
             {
                 // Upgrade::GetBlockReason S 005670c0 through the village's pure query
@@ -259,7 +263,15 @@ public static class GameActions
         Action(FlagDestroy, 8, "!REMOVE FLAG", (8, 1), red: true, confirm: true) with
             {
                 Availability = s => Code(s.Answer(FlagRemoval)),
-                Command = s => s.Answer(FlagRemoval) == 0 ? new RemoveFlag(s.Target.Id.Value) : null,
+                // the block reason tested again when the action runs, asked of the thread that holds the world
+                Run = s =>
+                {
+                    var flag = s.Target.Id;
+                    s.Ask(new FlagRemoveBlockReason(flag), code =>
+                    {
+                        if (code == 0) s.Send(new RemoveFlag(flag.Value));
+                    });
+                },
             },
         Action(FlagBuildStreet, 9, "!BUILD STREET", (2, 2), red: false, confirm: false) with { Run = s => s.BeginStreetBuild() },
         Action(FlagSendGeologist, 10, "!SEND SCHOLAR", (1, 2), red: false, confirm: false) with { Availability = _ => (false, -1), Run = _ => { } },
@@ -267,7 +279,7 @@ public static class GameActions
         Action(FightRetreat, 12, "!RETREAT", (2, 3), red: true, confirm: true) with
             {
                 Availability = RetreatAvailability,
-                Command = s => FightOf(s) is { Phase: FightPhase.Fighting } ? new Retreat(s.Target.Id.Value) : null,
+                Run = RetreatFromFight,
             },
         Action(MilitarySetToSwordsMen, 13, "!SET TO SWORDSMEN", (5, -1), red: false, confirm: false) with
             { Availability = SoldierKindAvailability, Command = s => new ToggleSoldierKind(s.Target.Id.Value) },
@@ -352,17 +364,26 @@ public static class GameActions
     /// 4: <c>Building::GetDestroyBlockReason</c> S 0055cd40 as far as the views hold it (<see cref="SelectionRules.DestroyBlockReason"/>),
     /// −1 without a selected building.
     /// </summary>
+    [ReadsWorld]
     static (bool Available, int Code) DestroyAvailability(MenuSelection s) =>
         Code(s.World.TryGet<IBuildingView>(s.Target.Id, out var site) ? SelectionRules.DestroyBlockReason(site) : -1);
 
-    // 4: 0x20003, only for the local player's own destroyable building (the owner test of the original)
-    static DestroyBuilding? DestroyCommand(MenuSelection s) =>
-        s.World.TryGet<IBuildingView>(s.Target.Id, out var b) && b.Owner == s.Local && SelectionRules.DestroyBlockReason(b) == 0
-            ? new DestroyBuilding(s.Target.Id.Value) : null;
+    // 4: 0x20003, only for the local player's own destroyable building (the owner test of the original), asked of the thread
+    // that holds the world when the action runs
+    static void DestroyBuilding(MenuSelection s)
+    {
+        var building = s.Target.Id;
+        int local = s.Local;
+        s.Ask(w => w.TryGet<IBuildingView>(building, out var b) && b.Owner == local && SelectionRules.DestroyBlockReason(b) == 0, destroyable =>
+        {
+            if (destroyable) s.Send(new DestroyBuilding(building.Value));
+        });
+    }
 
     /// <summary>
     /// 6 / 7 swap by the selected site (resume when it is paused, S 00622f10).
     /// </summary>
+    [ReadsWorld]
     static string ConstructionShown(MenuSelection s) =>
         s.Target.Kind == GameSelection.Building && s.World.TryGet<IBuildingView>(s.Target.Id, out var b) && b.Paused
             ? ConstructionResume : ConstructionPause;
@@ -381,6 +402,7 @@ public static class GameActions
     /// promotion's (<c>+0x124 → +0x14</c>); without a selected barracks the button keeps its action. <c>ExecuteAction</c>
     /// S 00623730: 15 / 16 send <c>0x20018</c> with slot 0, 17 / 18 with slot 1, 19 / 20 <c>0x20019</c>; none tests anything first.
     /// </summary>
+    [ReadsWorld]
     static string CasernShown(MenuSelection s, int part, string self)
     {
         var (enable, disable) = part switch
@@ -423,15 +445,25 @@ public static class GameActions
     /// remake gives −1 there (no such fight exists while the box of kind 7 is open: its update closes it first). It sends
     /// <c>0x2000E</c> for the selected building when its fight is in phase 0, else nothing.
     /// </summary>
+    [ReadsWorld]
     static (bool Available, int Code) RetreatAvailability(MenuSelection s) =>
-        FightOf(s) is { } f ? (f.Active && f.Phase == FightPhase.Fighting, (int)f.Phase) : (false, -1);
+        FightOf(s.World, s.Target) is { } f ? (f.Active && f.Phase == FightPhase.Fighting, (int)f.Phase) : (false, -1);
 
     // the selected building's fight (Military+0x70), whatever its state
-    static IFightView? FightOf(MenuSelection s)
+    [ReadsWorld]
+    static IFightView? FightOf(IWorldView w, SelectionTarget target) =>
+        target.Kind == GameSelection.Building && w.TryGet<IMilitaryBuildingView>(target.Id, out var m) && m.UnderAttackBy.IsValid
+        && w.TryGet<IFightView>(m.UnderAttackBy, out var f) ? f : null;
+
+    // 12: 0x2000E only while the fight is in its fighting phase (ExecuteAction tests it again), asked of the thread that holds
+    // the world when the action runs
+    static void RetreatFromFight(MenuSelection s)
     {
-        var w = s.World;
-        return s.Target.Kind == GameSelection.Building && w.TryGet<IMilitaryBuildingView>(s.Target.Id, out var m) && m.UnderAttackBy.IsValid
-            && w.TryGet<IFightView>(m.UnderAttackBy, out var f) ? f : null;
+        var target = s.Target;
+        s.Ask(w => FightOf(w, target) is { Phase: FightPhase.Fighting }, fighting =>
+        {
+            if (fighting) s.Send(new Retreat(target.Id.Value));
+        });
     }
 
     /// <summary>
@@ -465,10 +497,15 @@ public static class GameActions
     /// </summary>
     static void StartSacrifice(MenuSelection s)
     {
-        var w = s.World;
-        if (!w.TryGet<IBuildingView>(s.Target.Id, out var b) || w.View<ISacrificesView>()?.BuildingState(s.Target.Id) is not { Definition: { } def }) return;
-        if (def.Definition is SacrificeDef { Target: not SacrificeTarget.Owner }) s.RequestSacrificeTarget(s.Target.Id, def);
-        else s.Send(new StartOrderedSacrifice(s.Target.Id.Value, b.Owner));
+        var site = s.Target.Id;
+        // the site's owner and its sacrifice, asked of the thread that holds the world when the action runs
+        s.Ask(w => w.TryGet<IBuildingView>(site, out var b) && w.View<ISacrificesView>()?.BuildingState(site) is { Definition: { } def }
+            ? (Owner: b.Owner, Definition: def) : (Owner: -1, Definition: null), ordered =>
+        {
+            if (ordered.Definition is not { } def) return;
+            if (def.Definition is SacrificeDef { Target: not SacrificeTarget.Owner }) s.RequestSacrificeTarget(site, def);
+            else s.Send(new StartOrderedSacrifice(site.Value, ordered.Owner));
+        });
     }
 
     // 28: in street placement the placement cancelled, else 0x20009 for the selected street

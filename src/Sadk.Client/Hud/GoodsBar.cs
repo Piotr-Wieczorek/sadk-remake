@@ -131,6 +131,8 @@ public sealed partial class GoodsBar : Control
 
     public GoodsBar() { }
 
+    readonly PlayerRoster players = null!;
+
     /// <param name="ui">builds the members</param>
     /// <param name="panel">the built <c>goodInfoPanel</c> (its picture and place come from the frame)</param>
     /// <param name="e">its element</param>
@@ -138,8 +140,11 @@ public sealed partial class GoodsBar : Control
     /// <param name="icons">the goods' small icons of <c>iconconfig.xml &lt;SmallGoods&gt;</c></param>
     /// <param name="host">the tick driver whose world's views give the numbers (<see cref="IPlayerStockView"/>)</param>
     /// <param name="local">the local player</param>
-    public GoodsBar(UiBuilder ui, Control panel, UiElement e, IReadOnlyList<GoodSet> sets, SmallGoodIcons icons, ISimHost host, int local)
+    /// <param name="players">the match's player roster (the local player's tribe)</param>
+    public GoodsBar(UiBuilder ui, Control panel, UiElement e, IReadOnlyList<GoodSet> sets, SmallGoodIcons icons, ISimHost host, int local,
+                    PlayerRoster players)
     {
+        this.players = players;
         Name = "goodsBar";
         this.ui = ui;
         this.sets = sets;
@@ -197,8 +202,8 @@ public sealed partial class GoodsBar : Control
     /// </summary>
     public void ApplySet()
     {
-        if (!PlayerTable.IsSlot(local) || host.World.View<IPlayersView>() is not { } players) return;
-        tribe = players.PlayerOf(local).Tribe?.Definition as TribeDef;
+        if (!PlayerTable.IsSlot(local) || players.Slots == 0) return;
+        tribe = players.TribeOf(local);
         if (GoodSets.NthForTribe(sets, SetIndex, tribe?.Name ?? "") is not { } set) return;
         // ApplyGoodSet S 00628720: the first four goods; the original indexes the set without a bound
         for (int k = 0; k < entries.Length && k < set.Goods.Count; k++)

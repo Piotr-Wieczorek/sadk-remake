@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Core.Game;
 using Core.Game.Village;
 using Sadk.Engine.Simulation;
@@ -7,13 +8,17 @@ using SimTestTypes;
 namespace Sadk.Tests.Simulation;
 
 /// <summary>
-/// The ticks on a thread of their own (sim-boundary.md §4.3, <see cref="SimHost.StartThread"/>): the test's thread plays the
-/// main thread's frame (<see cref="SimHost.Advance"/>, then the drawing between <see cref="SimHost.BeginDraw"/> and
-/// <see cref="SimHost.EndDraw"/>, while which the simulation thread runs the due ticks). Fed the same frames and drawings as
-/// long as their ticks (<see cref="SimHost.AwaitTicks"/>), the threaded host runs the same ticks as the synchronous one, one
-/// frame later; a drawing that ends first leaves the rest owed to the next, and the ticks that ran are the synchronous host's
-/// whatever the drawings' lengths; its session replays to the same checksums; the world refuses the main thread while the
-/// simulation thread holds it.
+/// The ticks on a thread of their own, on that thread's own clock (sim-boundary.md §4.3, <see cref="SimHost.StartThread"/>):
+/// the test's thread plays the main thread, which takes what has arrived (<see cref="SimHost.Advance"/>) and posts its
+/// requests, and never waits for a tick. Where a test needs to know when a tick is due it moves the host's time source
+/// itself (<see cref="ManualClock"/>) and waits for the thread to have run what is due (<see cref="SimHost.AwaitIdle"/>);
+/// the proofs with whole matches let the thread run flat out against a main thread that comes and goes at random.
+/// <para>
+/// Paced by the same time, the thread runs the ticks the synchronous driver runs; its session replays on the synchronous
+/// driver to the same checksums at every net tick, whatever the main thread did meanwhile; a main thread that stalls does
+/// not stall the ticks, and loses no record of them; a save asked for mid-run is the synchronous run's world at that tick;
+/// the world refuses the main thread for as long as the simulation thread runs.
+/// </para>
 /// </summary>
 public sealed class SimThreadTests
 {
@@ -22,14 +27,6 @@ public sealed class SimThreadTests
     {
         var r = new Random(7);
         for (int i = 0; i < count; i++) yield return 1 / 60.0 * (0.8 + 0.4 * r.NextDouble());
-    }
-
-    // a frame whose drawing lasts as long as its ticks
-    static void Frame(SimHost host, double seconds)
-    {
-        host.Advance(seconds, seconds);
-        host.BeginDraw();
-        host.AwaitTicks();
     }
 
     /// <summary>
@@ -53,94 +50,117 @@ public sealed class SimThreadTests
         public string? Hang => inner.Hang;
     }
 
-    static (World World, SimHost Host) Slow(int milliseconds)
+    static (World World, SimHost Host, ManualClock Clock) Slow(int milliseconds)
     {
         var catalog = SimKit.Catalog(SimKit.CoreGame, SimKit.Test);
         var world = new World(catalog, new MatchSetup { Players = new[] { 0, 1 } });
-        return (world, new SimHost(world, new SlowTransport(new OfflineTransport(catalog.Commands), milliseconds), SimKit.Options()));
+        var clock = new ManualClock();
+        return (world, new SimHost(world, new SlowTransport(new OfflineTransport(catalog.Commands), milliseconds), SimKit.Options(clock)), clock);
+    }
+
+    // waits, by the real clock, until the condition holds
+    static void Until(Func<bool> done, string what, int seconds = 60)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!done())
+        {
+            Assert.True(watch.Elapsed.TotalSeconds < seconds, $"waited {seconds} s for {what}");
+            Thread.Sleep(1);
+        }
     }
 
     [Fact]
-    public void FedTheSameFramesTheThreadRunsTheSameTicks()
+    public void PacedByTheSameTimeTheThreadRunsTheSynchronousTicks()
     {
         var (syncWorld, sync, _) = SimKit.Offline();
-        var (world, threaded, _) = SimKit.Offline();
+        var (world, threaded, clock) = SimKit.Clocked();
         threaded.StartThread();
+        int ticks = 0, syncTicks = 0;
         foreach (double dt in Frames(600))
         {
-            sync.Advance(dt, dt);
-            Frame(threaded, dt);
+            syncTicks += sync.Advance(dt, dt).Ticks;
+            ticks += SimKit.Frame(threaded, clock, dt).Ticks;
         }
-        // the threaded host has run its last frame's ticks while that frame was drawn
-        Assert.Equal(syncWorld.Tick, world.Tick);
-        Assert.Equal(sync.Log.Checksums, threaded.Log.Checksums);
-        Assert.Equal(sync.Save(), threaded.Save());
         threaded.StopThread();
+        // the thread's clock counts in the time source's ticks: a tick may fall on the other side of the last frame
+        Assert.InRange(world.Tick - syncWorld.Tick, -1, 1);
+        Assert.Equal(syncTicks + (world.Tick - syncWorld.Tick), ticks);
+        int common = Math.Min(sync.Log.Checksums.Count, threaded.Log.Checksums.Count);
+        Assert.True(common > 70);
+        Assert.Equal(sync.Log.Checksums.Take(common), threaded.Log.Checksums.Take(common));
+        while (syncWorld.Tick < world.Tick) sync.Step();
+        if (syncWorld.Tick == world.Tick) Assert.Equal(syncWorld.ComputeStateHash(), world.ComputeStateHash());
     }
 
     /// <summary>
-    /// A frame's ticks are handed over with the next frame, with the clock as they left it: the shown tick and its interpolation
-    /// factor stay a pair.
+    /// The thread runs the due ticks without a frame; the main thread takes them when it comes, with the clock of the newest
+    /// of them carried on to its own moment: the shown tick and the interpolation factor move with simulation time.
     /// </summary>
     [Fact]
-    public void TheTicksOfAFrameAreShownWithTheNext()
+    public void TheTicksRunWithoutAFrameAndAreShownByTheirOwnTime()
     {
-        var (world, host, _) = SimKit.Offline();
+        var (world, host, clock) = SimKit.Clocked();
         host.StartThread();
-        var first = host.Advance(0, 0);
-        Assert.Equal(1, first.Ticks);   // tick 0, in the first frame
-        host.BeginDraw();
-        host.AwaitTicks();
-        var second = host.Advance(SimKit.Interval * 2.5, 0.1);
-        Assert.Equal(0, second.Ticks);   // the first frame was fed no time
-        host.BeginDraw();
-        host.AwaitTicks();
+        Assert.Equal(-1, host.Clock.Tick);
+        // 2.5 tick intervals pass, and no frame: ticks 0, 1 and 2 run
+        clock.Advance(SimKit.Interval * 2.5);
+        host.AwaitIdle();
         Assert.Equal(2, world.Tick);
-        var third = host.Advance(0, 0.1);
-        Assert.Equal(2, third.Ticks);
+        Assert.Equal(-1, host.Clock.Tick);   // nothing taken yet
+        var frame = host.Advance(0, 0);
+        Assert.Equal(3, frame.Ticks);
+        Assert.Equal(new[] { 0, 1, 2 }, frame.Records.Where(r => !r.BetweenTicks).Select(r => r.Tick));
+        Assert.True(frame.Records.Take(frame.Records.Count - 1).All(r => r.MoreFollow));
+        Assert.False(frame.Records[^1].MoreFollow);
         Assert.Equal(2, host.Clock.Tick);
         Assert.Equal(0.5f, host.Clock.Alpha(true), 3);
-        host.StopThread();
-    }
-
-    [Fact]
-    public void AFrameThatIsNotDrawnRunsItsTicksInTheNextAdvance()
-    {
-        var (world, host, _) = SimKit.Offline();
-        host.StartThread();
-        host.Advance(0, 0);
-        host.BeginDraw();
-        host.AwaitTicks();
-        host.Advance(SimKit.Interval * 4, 0.5);
-        // no drawing: the next frame runs the time itself
-        var frame = host.Advance(0, 0);
-        Assert.Equal(4, frame.Ticks);
-        Assert.Equal(4, world.Tick);
+        // a quarter interval later the main thread's own clock has carried the time on, whether the thread turned or not
+        clock.Advance(SimKit.Interval * 0.25);
+        Assert.Equal(0, host.Advance(0, 0).Ticks);
+        Assert.Equal(2, host.Clock.Tick);
+        Assert.Equal(0.75f, host.Clock.Alpha(true), 3);
+        // the next tick is due and runs; until its record is taken the shown tick holds at its end
+        clock.Advance(SimKit.Interval * 0.5);
+        host.AwaitIdle();
+        Assert.Equal(3, world.Tick);
+        Assert.Equal(2, host.Clock.Tick);
+        var next = host.Advance(0, 0);
+        Assert.Equal(1, next.Ticks);
+        Assert.Equal(3, host.Clock.Tick);
+        Assert.Equal(0.25f, host.Clock.Alpha(true), 3);
         host.StopThread();
     }
 
     /// <summary>
-    /// The thread guard follows the handoff: while the frame is drawn the world is the simulation thread's, and every entry
-    /// point refuses the main thread; a command submitted then waits for the ticks and runs in the gap after them.
+    /// The thread guard is pinned to the simulation thread for as long as it runs (sim-boundary.md §4.4, §10): every entry
+    /// point of the world refuses the main thread, and the facade refuses a live read. What the main thread wants of the
+    /// world it posts: a command runs between two ticks on the simulation thread.
     /// </summary>
     [Fact]
-    public void TheWorldIsTheSimulationThreadsWhileTheFrameIsDrawn()
+    public void TheWorldIsTheSimulationThreadsWhileItsThreadRuns()
     {
-        var (world, host, _) = SimKit.Offline();
+        var (world, host, clock) = SimKit.Clocked();
         host.StartThread();
-        host.Advance(0, 0);
-        host.BeginDraw();
-        host.AwaitTicks();
-        host.Advance(SimKit.Interval * 3, 0.1);
-        host.BeginDraw();
+        Assert.True(host.Shown.Sealed);
+        Assert.Throws<InvalidOperationException>(() => world.View<IMapView>());
+        Assert.Throws<InvalidOperationException>(() => ((ISimHost)host).World.View<IMapView>());
+        SimKit.Frame(host, clock, SimKit.Interval * 3);
         Assert.Throws<InvalidOperationException>(() => world.View<IMapView>());
         Assert.Throws<InvalidOperationException>(() => world.TryGetSystem<SimSystem>(out _));
         Assert.Throws<InvalidOperationException>(() => world.Emit(new WorldBuildEnd()));
-        // the host takes the world back at the next tick boundary, then runs the command at once
+        // a command is posted and runs on the simulation thread, between two ticks
         Assert.True(host.Submit(new SetGameSpeed(2)).Queued);
-        Assert.InRange(world.Tick, 1, 3);
-        Assert.Equal(2, world.Session.GameSpeed);
-        Assert.NotNull(world.View<IMapView>());   // the main thread's again
+        var ticket = host.Post(new SetGameSpeed(2));
+        host.AwaitIdle();
+        Assert.True(ticket.IsDone && ticket.Result.Queued);
+        Assert.Equal(2, SimKit.OnSimulation(host, w => w.Session.GameSpeed));
+        Assert.Equal(2, host.Clock.GameSpeed);
+        // the synchronous driver's calls are refused while the thread runs
+        Assert.Throws<InvalidOperationException>(() => host.Step());
+        Assert.Throws<InvalidOperationException>(() => host.PublishNow());
+        // what the main thread may read is the facade's: the fixed values, the shown tick
+        Assert.Same(world.Setup, ((ISimHost)host).World.Setup);
+        Assert.Equal(host.Clock.Tick, ((ISimHost)host).World.Tick);
         // another thread may not call the host
         Exception? refused = null;
         var other = new Thread(() =>
@@ -153,31 +173,34 @@ public sealed class SimThreadTests
         Assert.IsType<InvalidOperationException>(refused);
         host.StopThread();
         Assert.Equal(0, world.GuardedThread);
+        Assert.False(host.Shown.Sealed);
+        Assert.NotNull(world.View<IMapView>());   // every thread's again
+        Assert.NotNull(((ISimHost)host).World.View<IMapView>());
     }
 
     /// <summary>
-    /// A threaded session with commands at whatever frame they came: its log replays on the synchronous host to the same
-    /// checksums.
+    /// A threaded session with commands posted at whatever moment the main thread came, which sometimes waited for the due
+    /// ticks and sometimes did not: its log replays on the synchronous host to the same checksums.
     /// </summary>
     [Fact]
     public void AThreadedSessionReplaysToTheSameChecksums()
     {
-        var (world, host, _) = SimKit.Offline();
+        var (world, host, clock) = SimKit.Clocked();
         host.StartThread();
         int frame = 0;
         foreach (double dt in Frames(900))
         {
+            clock.Advance(dt);
+            if (++frame % 5 == 0) host.AwaitIdle();
             host.Advance(dt, dt);
-            if (++frame % 97 == 0) host.Submit(new SetGameSpeed(frame % 3 + 1));
-            host.BeginDraw();
-            // drawings of every length: some end before their ticks, which run in the next
-            if (frame % 5 == 0) host.AwaitTicks();
-            else host.EndDraw();
+            if (frame % 97 == 0) host.Submit(new SetGameSpeed(frame % 3 + 1));
         }
-        host.Advance(0, 0);
+        host.AwaitIdle();
         var log = host.FinishLog();
         host.StopThread();
         Assert.NotEmpty(log.Commands);
+        Assert.True(log.EndTick > 100, $"tick {log.EndTick}");
+        Assert.Equal(world.Tick, log.EndTick);
         var result = Replay.Run(world.Catalog, log, SimKit.Options());
         Assert.Equal(log.EndTick, result.EndTick);
         Assert.Empty(result.Mismatches);
@@ -185,60 +208,115 @@ public sealed class SimThreadTests
     }
 
     /// <summary>
-    /// A drawing that ends before its ticks: the main thread takes the world back at the next tick boundary (after at least
-    /// the drawing's first tick), the rest is owed and runs in the next drawing; the frame waits for one tick, not for all.
+    /// Ticks that last: the main thread's frame returns at once with what has arrived, and the due ticks that have not run are
+    /// told as owed.
     /// </summary>
     [Fact]
-    public void ADrawingThatEndsFirstOwesItsTicksToTheNext()
+    public void AFrameNeverWaitsForTheDueTicks()
     {
-        var (world, host) = Slow(20);
+        var (world, host, clock) = Slow(20);
         host.StartThread();
-        host.Advance(0, 0);
-        host.BeginDraw();
-        host.AwaitTicks();
-        host.Advance(SimKit.Interval * 10, 0.1);
-        host.BeginDraw();
-        Thread.Sleep(30);
-        double waited = host.EndDraw();
+        host.AwaitIdle();
+        Assert.Equal(1, host.Advance(0, 0).Ticks);   // tick 0
+        clock.Advance(SimKit.Interval * 10);
+        host.Advance(0, 0);   // the thread wakes and finds ten ticks due
+        Until(() => host.RecordsWaiting > 0, "the first of the ten ticks");
+        var watch = Stopwatch.StartNew();
         var frame = host.Advance(0, 0);
+        double took = watch.Elapsed.TotalMilliseconds;
         Assert.InRange(frame.Ticks, 1, 9);
-        Assert.Equal(10, frame.Ticks + frame.Owed);
-        Assert.True(waited < 10 * 20, $"waited {waited} ms");
-        // the owed ticks run in the next drawing; the clock holds at the last tick that ran
+        Assert.InRange(frame.Owed, 1, 9);
+        Assert.True(took < 10 * 20, $"the frame took {took} ms");
+        // the shown tick holds at its end while the next ones are late
         Assert.Equal(1f, host.Clock.Alpha(true));
-        host.BeginDraw();
-        host.AwaitTicks();
+        host.AwaitIdle();
         var next = host.Advance(0, 0);
-        Assert.Equal(frame.Owed, next.Ticks);
+        Assert.Equal(10, frame.Ticks + next.Ticks);
         Assert.Equal(0, next.Owed);
         Assert.Equal(10, world.Tick);
         host.StopThread();
     }
 
     /// <summary>
-    /// An offline pause drops the owed ticks: the game stands at once.
+    /// By the real clock the thread runs the ticks at their rate without a frame, and sleeps between them: its loop turns a
+    /// few times per tick, never in a spin.
     /// </summary>
     [Fact]
-    public void APauseDropsTheOwedTicks()
+    public void BetweenTwoTicksTheThreadSleeps()
     {
-        var (world, host) = Slow(20);
+        var catalog = SimKit.Catalog(SimKit.CoreGame, SimKit.Test);
+        var world = new World(catalog, new MatchSetup { Players = new[] { 0, 1 } });
+        // the real clock, a tick every 50 ms
+        var host = new SimHost(world, new OfflineTransport(catalog.Commands), SimKit.Options(0.05));
         host.StartThread();
+        var watch = Stopwatch.StartNew();
+        Thread.Sleep(600);
+        double seconds = watch.Elapsed.TotalSeconds;
+        long turns = host.Turns;
+        var frame = host.Advance(0, 0);
+        host.StopThread();
+        // tick 0 at once, then one per interval; a loaded machine may run late, never early
+        Assert.InRange(frame.Ticks, 3, (int)(seconds / 0.05) + 2);
+        Assert.True(turns <= frame.Ticks * 4 + 8, $"{turns} turns for {frame.Ticks} ticks");
+        // the records reach the tick the world stands at, but for a tick that ran between the take and the stop
+        Assert.InRange(world.Tick - frame.Records[^1].Tick, 0, 1);
+    }
+
+    /// <summary>
+    /// The pause is a request: the game stands at once (the due ticks that have not run are dropped), no simulation time
+    /// passes while real time does, so the session hangs and drops commands as the original's does; the hold lets no time
+    /// pass at all.
+    /// </summary>
+    [Fact]
+    public void ThePauseAndTheHoldAreRequests()
+    {
+        var (world, host, clock) = Slow(20);
+        host.StartThread();
+        host.AwaitIdle();
         host.Advance(0, 0);
-        host.BeginDraw();
-        host.AwaitTicks();
-        host.Advance(SimKit.Interval * 10, 0.1);
-        host.BeginDraw();
-        host.EndDraw();
-        var frame = host.Advance(0, 0.1);
-        Assert.True(frame.Owed > 0);
+        clock.Advance(SimKit.Interval * 10);
+        host.Advance(0, 0);
+        Until(() => host.RecordsWaiting > 0, "the first of the ten ticks");
+        host.SetPaused(true);
+        Assert.True(host.Paused);
+        host.AwaitIdle();
+        var frame = host.Advance(0, 0);
+        Assert.Equal(0, frame.Owed);
         int stood = world.Tick;
-        host.DropOwed();
-        host.BeginDraw();
-        host.AwaitTicks();
-        var paused = host.Advance(0, 0.1);
-        Assert.Equal(0, paused.Ticks);
-        Assert.Equal(0, paused.Owed);
+        Assert.InRange(stood, 1, 9);
+        // half a second of pause: no tick
+        Assert.Equal(0, SimKit.Frame(host, clock, 0.5).Ticks);
         Assert.Equal(stood, world.Tick);
+        Assert.False(host.Clock.Hang.IsHanging);
+        // commands still run between two ticks
+        Assert.True(host.Submit(new SetGameSpeed(2)).Queued);
+        host.AwaitIdle();
+        host.Advance(0, 0);
+        Assert.Equal(2, host.Clock.GameSpeed);
+        // past the hang's threshold the session hangs and a command is dropped
+        SimKit.Frame(host, clock, host.Options.HangSeconds);
+        Assert.Equal(HangReason.NoTick, host.Clock.Hang.Reason);
+        Assert.False(host.Submit(new SetGameSpeed(1)).Queued);
+        Assert.Equal(stood, world.Tick);
+        // the game goes on where it stood
+        host.SetPaused(false);
+        // an interval of real time at speed 2, and the tick that was due when the pause came
+        var on = SimKit.Frame(host, clock, SimKit.Interval);
+        Assert.InRange(on.Ticks, 2, 3);
+        Assert.False(host.Clock.Hang.IsHanging);
+        // the hold: neither simulation nor real time, so no hang however long it lasts; requests are served
+        host.SetHeld(true);
+        host.AwaitIdle();
+        stood = world.Tick;
+        Assert.Equal(0, SimKit.Frame(host, clock, host.Options.HangSeconds * 2).Ticks);
+        Assert.Equal(stood, world.Tick);
+        Assert.False(host.Clock.Hang.IsHanging);
+        Assert.True(host.Submit(new SetGameSpeed(1)).Queued);
+        host.AwaitIdle();
+        host.Advance(0, 0);
+        Assert.Equal(1, host.Clock.GameSpeed);
+        host.SetHeld(false);
+        Assert.InRange(SimKit.Frame(host, clock, SimKit.Interval).Ticks, 1, 2);
         host.StopThread();
     }
 
@@ -249,122 +327,343 @@ public sealed class SimThreadTests
     [Fact]
     public void TheOwedTimeIsKeptUpToTheClamp()
     {
-        var (world, host) = Slow(5);
+        var (world, host, clock) = Slow(5);
         host.StartThread();
+        host.AwaitIdle();
         host.Advance(0, 0);
-        host.BeginDraw();
-        host.AwaitTicks();
         int fed = 0;
         for (int i = 0; i < 12; i++)
         {
-            // 2 s of game time a frame, drawings far shorter than its 16 ticks
-            host.Advance(2.0, 0.05);
+            // 2 s of game time at once, of which the thread runs a few ticks before the next 2 s come
+            clock.Advance(2.0);
             fed += 16;
-            host.BeginDraw();
-            host.EndDraw();
+            host.Advance(0, 0);
+            Thread.Sleep(12);
         }
         var frame = host.Advance(0, 0);
         Assert.InRange(frame.Owed, 1, (int)(host.Options.MaxFrameSeconds / SimKit.Interval) + 1);
-        host.BeginDraw();
-        host.AwaitTicks();
+        host.AwaitIdle();
         host.Advance(0, 0);
         Assert.True(world.Tick < fed, $"tick {world.Tick} of {fed} fed");
         host.StopThread();
     }
 
     /// <summary>
-    /// However the drawings cut the ticks (the main thread taking the world back at any boundary), the ticks that ran are the
-    /// synchronous host's: the same checksums at the same net ticks, the same save at the same tick.
+    /// The local time scale is a request to the thread that paces the ticks: the ticks run at that rate, the shown clock
+    /// reports the asked scale at once, and a speed command drops it.
     /// </summary>
     [Fact]
-    public void DrawingsOfAnyLengthRunTheSynchronousTicks()
+    public void TheLocalTimeScaleIsARequest()
     {
-        var (world, host) = Slow(1);
+        var (world, host, clock) = SimKit.Clocked();
         host.StartThread();
-        var r = new Random(11);
-        int frame = 0;
-        foreach (double dt in Frames(400))
-        {
-            host.Advance(dt * 20, dt);
-            if (++frame % 53 == 0) host.Submit(new SetGameSpeed(frame % 3 + 1));
-            host.BeginDraw();
-            Thread.Sleep(r.Next(0, 4));
-            host.EndDraw();
-        }
+        SimKit.Frame(host, clock, 0);
+        host.SetLocalTimeScale(4f);
+        Assert.Equal(4f, host.Clock.TimeScale);
+        host.AwaitIdle();
         host.Advance(0, 0);
-        var log = host.FinishLog();
+        Assert.Equal(4f, host.LocalTimeScale);
+        Assert.Equal(1, host.Clock.GameSpeed);
+        // one interval of real time is four of the game's
+        Assert.Equal(4, SimKit.Frame(host, clock, SimKit.Interval).Ticks);
+        Assert.Equal(4, world.Tick);
+        host.Submit(new SetGameSpeed(2));
+        host.AwaitIdle();
+        host.Advance(0, 0);
+        Assert.Null(host.LocalTimeScale);
+        Assert.Equal(2f, host.Clock.TimeScale);
         host.StopThread();
-        Assert.True(world.Tick > 100, $"tick {world.Tick}");
-        // the synchronous host, fed the session's commands at their ticks and gaps, gives every checksum and the end
-        var result = Replay.Run(world.Catalog, log, SimKit.Options());
-        Assert.Equal(log.EndTick, result.EndTick);
-        Assert.Empty(result.Mismatches);
-        Assert.Equal(log.EndChecksum, result.EndChecksum);
     }
 
     /// <summary>
-    /// Matches with their computer players and a campaign map with its map script, the ticks on the simulation thread: the same
-    /// checksums as the synchronous host fed the same frames.
+    /// A main thread that takes nothing does not hold the ticks up, and no record is lost: once the queue is full the further
+    /// records wait on the simulation's side, and all of them follow in order when the main thread takes again.
+    /// </summary>
+    [Fact]
+    public void AMainThreadThatTakesNothingLosesNoRecord()
+    {
+        var catalog = SimKit.Catalog(SimKit.CoreGame, SimKit.Test);
+        var world = new World(catalog, new MatchSetup { Players = new[] { 0, 1 } });
+        var clock = new ManualClock();
+        var host = new SimHost(world, new OfflineTransport(catalog.Commands), SimKit.Options(clock) with { RecordQueueLimit = 8 });
+        host.StartThread();
+        // tick 0, then 40 more become due one by one, and no frame takes them
+        for (int i = 0; i < 40; i++)
+        {
+            clock.Advance(SimKit.Interval);
+            host.AwaitIdle();
+        }
+        Assert.Equal(40, world.Tick);
+        Assert.InRange(host.RecordsWaiting, 8, 9);   // the build's record may ride with the first tick's
+        Assert.True(host.KeptBack.Records >= 30, $"{host.KeptBack.Records} kept back");
+        var taken = new List<TickRecord>();
+        taken.AddRange(host.Advance(0, 0).Records);
+        Assert.InRange(taken.Count, 8, 9);
+        // what was kept back follows at once
+        host.AwaitIdle();
+        Assert.Equal(0, host.KeptBack.Records);
+        taken.AddRange(host.Advance(0, 0).Records);
+        var ticks = taken.Where(r => !r.BetweenTicks).ToList();
+        Assert.Equal(Enumerable.Range(0, 41), ticks.Select(r => r.Tick));
+        Assert.Equal(host.FinishLog().Checksums.Skip(1).Select(c => c.Value), ticks.Where(r => r.Checksum is not null).Select(r => r.Checksum!.Value));
+        host.StopThread();
+    }
+
+    /// <summary>
+    /// A save asked for: the simulation thread captures the world between two ticks, a worker writes the file, and the main
+    /// thread is told by a later frame; the capture is the synchronous driver's world at that tick.
+    /// </summary>
+    [Fact]
+    public void ASaveIsCapturedBetweenTwoTicksAndWrittenOffTheThreads()
+    {
+        var (syncWorld, sync, _) = SimKit.Offline();
+        var (world, host, clock) = SimKit.Clocked();
+        string folder = Path.Combine(Path.GetTempPath(), "sadk-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            host.StartThread();
+            SimKit.Frame(host, clock, SimKit.Interval * 12);
+            SaveTicket? told = null;
+            string path = Path.Combine(folder, "threaded.aav");
+            var ticket = host.RequestSave(path, null, t => told = t);
+            // the thread may have captured it already; the main thread is told by a frame only
+            Assert.Null(told);
+            host.AwaitIdle();
+            Assert.True(ticket.IsCaptured);
+            Assert.Null(ticket.Error);
+            Assert.Equal(12, ticket.Tick);
+            Assert.Equal(12, ticket.Net.Tick);
+            // the ticks go on while the file is written; the main thread is told by a frame after it stands
+            SimKit.Frame(host, clock, SimKit.Interval * 3);
+            Until(() => ticket.IsDone, "the save's file");
+            if (told is null) host.Advance(0, 0);
+            Assert.Same(ticket, told);
+            Assert.Null(ticket.Error);
+            Assert.Equal(15, world.Tick);
+            Assert.Equal(ticket.Bytes, SaveGame.ReadPlain(path));
+            // the synchronous driver's save at that tick is the same world: the bytes differ in the logic record's three
+            // floats of the driver's timing at most (the last frame's delta, the accumulated time)
+            sync.Step(13);
+            Assert.Equal(12, syncWorld.Tick);
+            var theirs = sync.Save();
+            Assert.Equal(theirs.Length, ticket.Bytes!.Length);
+            int differing = 0;
+            for (int i = 0; i < theirs.Length; i++)
+                if (theirs[i] != ticket.Bytes[i]) differing++;
+            Assert.InRange(differing, 0, 12);
+            Assert.Equal(syncWorld.ComputeStateHash(), SimKit.OnSimulation(sync, w => w.ComputeStateHash()));
+            // the waiting form, for tools and tests: the world three ticks on
+            Assert.Equal(theirs.Length, host.Save().Length);
+            host.StopThread();
+        }
+        finally
+        {
+            host.StopThread();
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// An exception on the simulation thread ends its loop and is thrown again by the main thread's next frame.
+    /// </summary>
+    [Fact]
+    public void WhatTheSimulationThreadThrowsTheNextFrameThrows()
+    {
+        var (_, host, clock) = SimKit.Clocked();
+        host.StartThread();
+        SimKit.Frame(host, clock, SimKit.Interval);
+        host.Ask(Sadk.Engine.Simulation.ReadModel.WorldQuery.Of<int>(_ => throw new FormatException("a question that throws")));
+        var thrown = Assert.ThrowsAny<Exception>(() =>
+        {
+            for (int i = 0; i < 1000; i++)
+            {
+                host.Advance(0, 0);
+                Thread.Sleep(1);
+            }
+        });
+        Assert.IsType<FormatException>(thrown);
+        host.StopThread();
+    }
+
+    // ── whole matches on the free-running thread ─────────────────────────
+
+    static World Build(string map, bool scripted) => scripted ? MatchKit.BuildScripted(MatchKit.Map(map)) : MatchKit.Build(MatchKit.Map(map));
+
+    // a host whose simulation thread runs by a clock 400 times faster than the real one, and sleeps a millisecond at most
+    // (2.5 ticks of that clock): the ticks run flat out
+    static SimHost Fast(World w, int queue = 256) =>
+        new(w, new OfflineTransport(w.Catalog.Commands), SimKit.Options(w.System<VillageSystem>().GameConfig.GameSpeed) with
+        {
+            Timestamp = () => Stopwatch.GetTimestamp() * 400, RecordQueueLimit = queue, LongestSleepMilliseconds = 1,
+        });
+
+    // the synchronous driver fed a session's log: its checksums at every net tick, its world at the log's end
+    static (World World, SimHost Host) Replayed(string map, bool scripted, CommandLog log, int? until = null)
+    {
+        var world = Build(map, scripted);
+        var host = new SimHost(world, new ReplayTransport(log), SimKit.Options(world.System<VillageSystem>().GameConfig.GameSpeed));
+        int end = until ?? log.EndTick;
+        while (world.Tick < end) Assert.Equal(1, host.Step().Ticks);
+        return (world, host);
+    }
+
+    /// <summary>
+    /// The round's proof (sim-boundary.md §4.3): a free game with its computer players, and a campaign map with its map
+    /// script, on the free-running simulation thread, against a main thread that takes the records and posts commands at
+    /// random times. Replayed from its command log, the synchronous driver gives the same checksum at every net tick and the
+    /// same world at the end; and the main thread got every tick's record, in order.
+    /// </summary>
+    [Heavy]
+    [Theory]
+    [InlineData("MP_2P_steinfjord", false, 2500)]
+    [InlineData("C01", true, 1500)]
+    public void AFreeRunningMatchReplaysToTheSynchronousChecksums(string map, bool scripted, int ticks)
+    {
+        if (!MatchKit.Available) return;
+        var world = Build(map, scripted);
+        var host = Fast(world);
+        host.MirrorGrids();
+        host.StartThread();
+        var r = new Random(3);
+        var seen = new List<int>();
+        int posted = 0;
+        var watch = Stopwatch.StartNew();
+        while (host.Clock.Tick < ticks)
+        {
+            Assert.True(watch.Elapsed.TotalMinutes < 10, $"tick {host.Clock.Tick} after ten minutes");
+            if (r.Next(4) == 0) Thread.Sleep(r.Next(0, 6));
+            foreach (var record in host.Advance(0, 0).Records)
+                if (!record.BetweenTicks) seen.Add(record.Tick);
+            if (r.Next(40) == 0)
+            {
+                host.Post(new SetGameSpeed(r.Next(1, 4)), force: true);
+                posted++;
+            }
+        }
+        var log = host.FinishLog();
+        host.StopThread();
+        Assert.True(posted > 3, $"{posted} commands posted");
+        Assert.True(log.Commands.Count(c => c.Command is SetGameSpeed) >= posted - 1);
+        Assert.Equal(Enumerable.Range(0, seen.Count), seen);
+        Assert.True(log.EndTick >= ticks);
+        var (again, sync) = Replayed(map, scripted, log);
+        Assert.Equal(log.Checksums, sync.Log.Checksums);
+        Assert.Equal(log.EndChecksum, again.ComputeChecksum());
+        // the world the thread left, a few ticks on, is the replay's at that tick
+        while (again.Tick < world.Tick) sync.Step();
+        Assert.Equal(world.ComputeStateHash(), again.ComputeStateHash());
+    }
+
+    /// <summary>
+    /// A main thread that stalls for seconds does not stall the ticks, and what waits for it stays small: beyond the queue's
+    /// bound the records are kept back with one motion sample per entity at most. When it comes back it gets every record,
+    /// every event and every grid change, and each figure's newest position.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void AStalledMainThreadDoesNotStallTheMatch()
+    {
+        if (!MatchKit.Available) return;
+        const string map = "MP_2P_steinfjord";
+        var world = Build(map, false);
+        var host = Fast(world, queue: 32);
+        var mirror = host.MirrorGrids();
+        host.StartThread();
+        var taken = new List<(int Tick, bool Between, int Events, uint? Checksum)>();
+        var last = new Dictionary<long, MotionSample>();
+        void Take()
+        {
+            foreach (var record in host.Advance(0, 0).Records)
+            {
+                taken.Add((record.Tick, record.BetweenTicks, record.Events.Length, record.Checksum));
+                foreach (var m in record.Motion.Span) last[m.Id.Value] = m;
+            }
+        }
+        while (host.Clock.Tick < 300)
+        {
+            Take();
+            Thread.Sleep(1);
+        }
+        // the stall: three seconds without a frame
+        int before = host.Clock.Tick;
+        Thread.Sleep(3000);
+        Assert.InRange(host.RecordsWaiting, 1, 34);
+        var kept = host.KeptBack;
+        Assert.True(kept.Records > 200, $"{kept.Records} records kept back in three seconds");
+        Assert.True(kept.MotionSamples < 400, $"{kept.MotionSamples} motion samples kept back");
+        // back again: everything follows within a few frames
+        Take();
+        Until(() => { Take(); return host.KeptBack.Records == 0 && host.RecordsWaiting == 0; }, "the kept-back records");
+        Assert.True(host.Clock.Tick > before + 200, $"tick {before} before the stall, {host.Clock.Tick} after");
+        var log = host.FinishLog();
+        Take();
+        host.StopThread();
+        // the synchronous driver over the same session: the same records, and each entity's newest sample
+        var again = Build(map, false);
+        var sync = new SimHost(again, new ReplayTransport(log), SimKit.Options(again.System<VillageSystem>().GameConfig.GameSpeed));
+        var expected = new List<(int Tick, bool Between, int Events, uint? Checksum)>();
+        var expectedLast = new Dictionary<long, MotionSample>();
+        int end = taken[^1].Tick;
+        while (again.Tick < end)
+            foreach (var record in sync.Step().Records)
+            {
+                expected.Add((record.Tick, record.BetweenTicks, record.Events.Length, record.Checksum));
+                foreach (var m in record.Motion.Span) expectedLast[m.Id.Value] = m;
+            }
+        Assert.Equal(expected, taken.Take(expected.Count));
+        Assert.Equal(expected.Count, taken.Count);
+        Assert.Equal(expectedLast.Count, last.Count);
+        foreach (var (id, sample) in expectedLast) Assert.Equal(sample, last[id]);
+        // the grid mirror, fed the taken records' patches, is the stopped world's grids
+        while (again.Tick < world.Tick) sync.Step();
+        var grids = world.Catalog.Grids.Select(t => (Sadk.Engine.Simulation.ReadModel.PublishedGrid)Activator.CreateInstance(t, nonPublic: true)!).ToList();
+        foreach (var grid in grids)
+        {
+            var (w, h) = grid.Size(world);
+            var live = new byte[w * h * grid.ElementBytes];
+            for (int p = 0; p < (grid.PerPlayer ? MatchSetup.SlotCount : 1); p++)
+            {
+                grid.Copy(world, new GridRect(0, 0, w - 1, h - 1), grid.PerPlayer ? p : -1, live);
+                Assert.True(live.AsSpan().SequenceEqual(mirror.Values<byte>(grid.Layer, grid.PerPlayer ? p : -1)), $"{grid.Layer} of player {p}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// A save asked for in the middle of a free-running match loads to the state the synchronous run's save at that tick loads
+    /// to.
     /// </summary>
     [Heavy]
     [Theory]
     [InlineData("MP_2P_steinfjord", false)]
     [InlineData("C01", true)]
-    public void AMatchGivesTheSameChecksumsOnTheThread(string map, bool scripted)
+    public void ASaveAskedForMidRunIsTheSynchronousRunsSave(string map, bool scripted)
     {
         if (!MatchKit.Available) return;
-        World Build() => scripted ? MatchKit.BuildScripted(MatchKit.Map(map)) : MatchKit.Build(MatchKit.Map(map));
-        SimHost Host(World w) =>
-            new(w, new OfflineTransport(w.Catalog.Commands), SimKit.Options(w.System<VillageSystem>().GameConfig.GameSpeed));
-        var sync = Host(Build());
-        var threaded = Host(Build());
-        threaded.StartThread();
-        foreach (double dt in Frames(6000))
+        var world = Build(map, scripted);
+        var host = Fast(world);
+        host.StartThread();
+        SaveTicket? ticket = null;
+        var watch = Stopwatch.StartNew();
+        while (ticket is not { IsCaptured: true } || host.Clock.Tick < ticket.Tick + 50)
         {
-            sync.Advance(dt, dt);
-            Frame(threaded, dt);
+            Assert.True(watch.Elapsed.TotalMinutes < 10, $"tick {host.Clock.Tick} after ten minutes");
+            host.Advance(0, 0);
+            if (ticket is null && host.Clock.Tick > 700) ticket = host.RequestSave(null);
+            Thread.Sleep(1);
         }
-        Assert.True(sync.World.Tick > 400);
-        Assert.Equal(sync.World.Tick, threaded.World.Tick);
-        Assert.Equal(sync.Log.Checksums, threaded.Log.Checksums);
-        threaded.StopThread();
-    }
-
-    /// <summary>
-    /// A match with its computer players at speed 1 and 20, the ticks on the simulation thread cut by drawings of random
-    /// length (the main thread taking the world back at any tick boundary, the rest owed): the ticks that ran give the
-    /// checksums the synchronous host gives at the same net ticks, and the same world at the same tick.
-    /// </summary>
-    [Heavy]
-    [Theory]
-    [InlineData("MP_2P_steinfjord", 1)]
-    [InlineData("MP_2P_steinfjord", 20)]
-    public void DrawingsOfAnyLengthGiveAMatchTheSynchronousChecksums(string map, int speed)
-    {
-        if (!MatchKit.Available) return;
-        SimHost Host(World w) =>
-            new(w, new OfflineTransport(w.Catalog.Commands), SimKit.Options(w.System<VillageSystem>().GameConfig.GameSpeed));
-        var sync = Host(MatchKit.Build(MatchKit.Map(map)));
-        var threaded = Host(MatchKit.Build(MatchKit.Map(map)));
-        Assert.True(sync.Submit(new SetGameSpeed(speed), force: true).Queued);
-        Assert.True(threaded.Submit(new SetGameSpeed(speed), force: true).Queued);
-        threaded.StartThread();
-        var r = new Random(5);
-        int owed = 0;
-        foreach (double dt in Frames(speed == 1 ? 3000 : 600))
-        {
-            owed += threaded.Advance(dt * speed, dt).Owed;
-            threaded.BeginDraw();
-            if (r.Next(3) == 0) Thread.Sleep(r.Next(0, 3));
-            threaded.EndDraw();
-        }
-        owed += threaded.Advance(0, 0).Owed;
-        int end = threaded.World.Tick;
-        threaded.StopThread();
-        while (sync.World.Tick < end) Assert.Equal(1, sync.Step().Ticks);
-        Assert.True(end > 400, $"tick {end}");
-        Assert.Equal(sync.Log.Checksums, threaded.Log.Checksums);
-        Assert.Equal(sync.World.ComputeChecksum(), threaded.World.ComputeChecksum());
-        if (speed == 20) Assert.True(owed > 0, "no drawing ended before its ticks");
+        var log = host.FinishLog();
+        host.StopThread();
+        Assert.Null(ticket.Error);
+        Assert.True(ticket.Tick > 700);
+        var (_, sync) = Replayed(map, scripted, log, until: ticket.Tick);
+        Assert.Equal(ticket.Net, sync.Net);
+        var catalog = MatchKit.Catalog();
+        var mine = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(ticket.Bytes!, MatchKit.Registry));
+        var theirs = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(sync.Save(), MatchKit.Registry));
+        Assert.Equal(ticket.Tick, mine.Tick);
+        Assert.Equal(theirs.ComputeStateHash(), mine.ComputeStateHash());
+        Assert.Equal(theirs.ComputeChecksum(), mine.ComputeChecksum());
     }
 }

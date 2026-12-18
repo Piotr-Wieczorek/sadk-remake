@@ -219,8 +219,12 @@ public sealed partial class FirstPersonView : Node
         return (feet, radius, height) =>
         {
             if (c.Renderer.Services.Get<IBuildingPlaces>() is not { } places || g.CellAt(feet.X, feet.Z) is not { } cell) return false;
+            // the buildings whose anchor cells lie near, from the grid mirror (the main thread reads no live world)
             near.Clear();
-            c.World.Query(EntityKind.Building, new GridRect(cell.X - 3, cell.Y - 3, cell.X + 3, cell.Y + 3), near);
+            if (c.World.Map is { } map)
+                for (int y = cell.Y - 3; y <= cell.Y + 3; y++)
+                    for (int x = cell.X - 3; x <= cell.X + 3; x++)
+                        if (new MapPos(x, y) is var at && map.InMap(at) && map.ObjectAt(at, CellLayer.Building) is { IsValid: true } id) near.Add(id);
             foreach (var id in near)
             {
                 if (places.TurnedBounds(id.Value) is not var (world, box)) continue;

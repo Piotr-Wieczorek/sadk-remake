@@ -586,16 +586,19 @@ exercises it, before it merges or ships.
 ### 5.5 One thread holds the world
 
 The simulation runs on a thread of its own. Determinism rests on the order of work *within* the
-simulation, not on which frame a tick falls into. The world belongs to one thread at a time and changes hands only
-between ticks: the main thread holds it from `FramePostDraw` to `FramePreDraw`, and the simulation thread holds it
-while Godot draws (sim-boundary.md §4.3). Therefore:
+simulation, not on which frame a tick falls into. The world is the simulation thread's alone for as long as that thread runs:
+it paces the ticks by its own clock and never waits for a frame, and the main thread never holds the world; what it wants
+of it (a command, the pause, a save) it posts as a request, served between two ticks (sim-boundary.md §4.3). Therefore:
 
 - **Simulation code touches no Godot API.** This covers systems, commands, `World.On` handlers and rules. To show
   something, emit an event and handle it on the main thread.
-- **The presentation reads views live while it holds the world**, and never keeps a reference into the world across
-  an advance.
-- **Guards catch violations.** The thread guard (`World.GuardThread`) and the random and id fences catch them in debug
-  builds and tests.
+- **The presentation reads no live world in a match.** It has the tick records, the grid mirror, the match's fixed
+  values and the answers to its questions (a standing question for what is shown every frame, a one-shot question for a
+  click or a panel that opens; sim-boundary.md §4.4 "The interface's reads"). An answer is plain data without a reference
+  into the world. A function that reads the world for a question is marked `[ReadsWorld]`.
+- **Guards catch violations.** The sealed facade refuses an unpublished read in every build; the thread guard
+  (`World.GuardThread`, pinned to the simulation thread) and the random and id fences catch them in debug builds and
+  tests; `ClientBoundaryTests` fails on a live read written in the interface's code.
 - **Headless runs, replays and tests** run the ticks in the caller's frame (`SimHost.Step`).
 
 ### 5.6 State, save and checksum live together

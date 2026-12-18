@@ -60,7 +60,8 @@ public sealed class LockstepTests
     /// <summary>
     /// A host and its clients through the join and the match start, each with its world and driver.
     /// </summary>
-    static (LoopbackHub Hub, Peer Host, Peer[] Clients) Start(int clients, NetSessionOptions? hostOptions = null, Func<int, NetSessionOptions>? clientOptions = null)
+    static (LoopbackHub Hub, Peer Host, Peer[] Clients) Start(int clients, NetSessionOptions? hostOptions = null, Func<int, NetSessionOptions>? clientOptions = null,
+        Func<long>? timestamp = null)
     {
         var hub = new LoopbackHub();
         var host = new Peer("host", NetSession.Host(hub.Host(), Catalog.Commands, hostOptions ?? Options("host"), Setup(clients + 1), Array.Empty<(string, string)>()));
@@ -71,15 +72,15 @@ public sealed class LockstepTests
         PumpUntil(all, () => joined.All(c => c.Session.LocalSlot >= 0) && host.Session.Description.Slots.Count(s => s.IsFilled && s.Kind == SlotKindNet.Human) == clients + 1);
         Assert.True(host.Session.StartLoading());
         PumpUntil(all, () => all.All(p => p.Session.LoadingRequested));
-        foreach (var p in all) Build(p);
+        foreach (var p in all) Build(p, timestamp);
         PumpUntil(all, () => all.All(p => p.Session.State == NetSessionState.GameRunning));
         return (hub, host, joined);
     }
 
-    static void Build(Peer p)
+    static void Build(Peer p, Func<long>? timestamp = null)
     {
         p.World = new World(Catalog, p.Session.LocalSetup, new WorldInputs { MatchSettings = p.Session.MatchSettings });
-        p.Host = new SimHost(p.World, p.Session, SimKit.Options() with { LocalPlayer = p.Session.LocalPlayer });
+        p.Host = new SimHost(p.World, p.Session, SimKit.Options() with { LocalPlayer = p.Session.LocalPlayer, Timestamp = timestamp, LongestSleepMilliseconds = timestamp is null ? 50 : 1 });
         p.Session.StateHashes = p.World.ComputeStateHashes;
     }
 
@@ -133,6 +134,62 @@ public sealed class LockstepTests
         // the two-net-tick delay: queued in net tick T, executed at the logic tick that closes net tick T + 2
         foreach (var c in commands.Where(c => c.Command.StartsWith("Note")))
             Assert.Equal(host.Host.Log.Checksums.First(s => s.NetTick == submitted[c.Command] + 3).Tick, c.Tick);
+        Assert.True(host.Session.InSync && client.Session.InSync, host.Session.ChecksumReport);
+        Assert.DoesNotContain(host.Session.Notices.Concat(client.Session.Notices), n => n.Kind is SessionNoticeKind.Desync or SessionNoticeKind.Error);
+    }
+
+    /// <summary>
+    /// Two peers whose ticks run on threads of their own, each by its own clock (<see cref="SimHost.StartThread"/>;
+    /// docs/remake/sim-boundary.md §4.3), with a main thread each that takes the records and posts commands at its own
+    /// moments: the gate holds each thread at a net tick until the other's data is there, and both run the same commands at
+    /// the same ticks to the same checksums. The session's events are raised on the main thread alone.
+    /// </summary>
+    [Fact]
+    public void TwoPeersOnThreadsOfTheirOwnStayEqual()
+    {
+        // each simulation thread by a clock 50 times the real one: 400 ticks a second
+        var (_, host, clients) = Start(1, timestamp: () => System.Diagnostics.Stopwatch.GetTimestamp() * 50);
+        var client = clients[0];
+        var peers = new[] { host, client };
+        int main = Environment.CurrentManagedThreadId, elsewhere = 0;
+        foreach (var p in peers)
+        {
+            p.Session.EventThread = main;
+            p.Session.DescriptionChanged += _ => { if (Environment.CurrentManagedThreadId != main) elsewhere++; };
+            p.Host!.StartThread();
+        }
+        var r = new Random(11);
+        var tickets = new List<CommandTicket>();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            while (peers.Any(p => p.Host!.Clock.Tick < 320))
+            {
+                Assert.True(watch.Elapsed.TotalSeconds < 120, $"the peers stand at {host.Host!.Clock.Tick} ({host.Host.Clock.Stalled}) and {client.Host!.Clock.Tick} ({client.Host.Clock.Stalled})");
+                foreach (var p in peers)
+                {
+                    p.Host!.Advance(0, 0);
+                    p.Session.RaiseEvents();
+                    if (p.Host.Clock.Tick is > 5 and < 220 && r.Next(6) == 0)
+                        tickets.Add(p.Host.Post(new Note((p == host ? 0 : 1000) + tickets.Count)));
+                }
+                Thread.Sleep(r.Next(0, 3));
+            }
+        }
+        finally
+        {
+            foreach (var p in peers) p.Host!.StopThread();
+        }
+        Assert.Equal(0, elsewhere);
+        Assert.True(tickets.Count > 5, $"{tickets.Count} commands posted");
+        Assert.All(tickets, t => Assert.True(t.IsDone && t.Result.Queued, $"{t.Command}: {t.Result}"));
+        // the threads stopped where each stood: on the synchronous driver both go on to the same tick
+        Run(peers, Math.Max(host.World!.Tick, client.World!.Tick) + 1);
+        Assert.Equal(host.Host!.Log.Checksums, client.Host!.Log.Checksums);
+        Assert.Equal(host.World.ComputeStateHash(), client.World.ComputeStateHash());
+        var commands = Commands(host).ToList();
+        Assert.Equal(commands, Commands(client));
+        Assert.Equal(tickets.Count, commands.Count(c => c.Command.StartsWith("Note")));
         Assert.True(host.Session.InSync && client.Session.InSync, host.Session.ChecksumReport);
         Assert.DoesNotContain(host.Session.Notices.Concat(client.Session.Notices), n => n.Kind is SessionNoticeKind.Desync or SessionNoticeKind.Error);
     }

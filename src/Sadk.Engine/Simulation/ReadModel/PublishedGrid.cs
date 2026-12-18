@@ -235,6 +235,19 @@ public sealed class GridPatcher
     }
 
     /// <summary>
+    /// The buffers rented since the last call or the last <see cref="Recycle"/>, handed to the caller, who returns them to
+    /// <see cref="ArrayPool{T}.Shared"/> when the patches made in them have been read: for a driver whose records travel to
+    /// another thread, where "two collections later" is not the readers' time.
+    /// </summary>
+    public byte[][] TakeRented()
+    {
+        if (rentedNow.Count == 0) return Array.Empty<byte[]>();
+        var taken = rentedNow.ToArray();
+        rentedNow.Clear();
+        return taken;
+    }
+
+    /// <summary>
     /// A new advance begins: the buffers of the records two advances back go back to the pool.
     /// </summary>
     public void Recycle()

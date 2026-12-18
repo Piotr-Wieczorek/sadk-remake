@@ -4,6 +4,7 @@ using Godot;
 using Sadk.Engine.Content;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 using Sadk.Session;
 
 namespace Core.Game.Rendering.BuildMode;
@@ -22,6 +23,7 @@ public sealed class UiAutomation
     readonly ISimHost host;
     readonly IntentEmitter intents;
     readonly int local;
+    readonly Selection.MenuSelection questions;
     readonly Queue<(int Tick, string Intent)> script = new();
 
     /// <param name="owner">the node whose viewport the mouse moves in (the build mode)</param>
@@ -29,8 +31,11 @@ public sealed class UiAutomation
     /// <param name="host">the tick driver whose world's tick and views are read</param>
     /// <param name="intents">where the script's intents go</param>
     /// <param name="local">the local player</param>
-    public UiAutomation(Node owner, MapRenderer renderer, ISimHost host, IntentEmitter intents, int local)
+    /// <param name="questions">the selection, through which the world is asked once (<see cref="Selection.MenuSelection.Ask{TResult}(Func{IWorldView, TResult}, Action{TResult})"/>:
+    /// whose settler or ship a drawn one is)</param>
+    public UiAutomation(Node owner, MapRenderer renderer, ISimHost host, IntentEmitter intents, int local, Selection.MenuSelection questions)
     {
+        this.questions = questions;
         this.owner = owner;
         this.renderer = renderer;
         this.host = host;
@@ -73,49 +78,81 @@ public sealed class UiAutomation
     /// <summary>
     /// Moves the mouse onto a point of the world (<c>core.game.pointer {x, y, up, settler}</c>): a cell's point raised by
     /// <paramref name="up"/>, or, with <paramref name="settler"/>, the bounding sphere's centre of the first drawn settler of
-    /// the local player of that type. The point on the screen, or null when there is none.
+    /// the local player of that type. Which drawn settler that is, is asked of the thread that holds the world, so
+    /// <paramref name="then"/> gets the point on the screen (null when there is none) with the answer: at once for a cell.
     /// </summary>
-    public Vector2? PointAt(MapPos c, float up, SettlerType? settler)
+    public void PointAt(MapPos c, float up, SettlerType? settler, Action<Vector2?> then)
     {
-        if (renderer.Map is not { } map || owner.GetViewport().GetCamera3D() is not { } camera) return null;
-        Vector3? at = null;
+        if (renderer.Map is not { } map || owner.GetViewport().GetCamera3D() is null)
+        {
+            then(null);
+            return;
+        }
         if (settler is { } type && renderer.Services.Get<Characters.ICharacterPlaces>() is { } characters)
         {
+            var drawn = new List<long>();
             foreach (var r in characters.Records)
-                if (r.Drawn && r.Visual is { } v && v.Look.Levels.Length > 0 && host.World.TryGet<ISettlerView>(new EntityId(r.Id), out var s)
-                    && s.Owner == local && s.SettlerType == type)
-                {
-                    at = r.Transform.Origin + HoverPicks.Sphere(v.Look.Levels[0].Positions).Centre;
-                    break;
-                }
+                if (r.Drawn && r.Visual is { } v && v.Look.Levels.Length > 0) drawn.Add(r.Id);
+            int player = local;
+            questions.Ask(world => FirstSettler(world, drawn, player, type), id =>
+                then(characters.Get(id) is { Visual: { } v } r && owner.GetViewport().GetCamera3D() is { } camera
+                    ? WarpTo(camera, r.Transform.Origin + HoverPicks.Sphere(v.Look.Levels[0].Positions).Centre) : null));
+            return;
         }
-        else if (!c.IsNone)
+        if (c.IsNone || owner.GetViewport().GetCamera3D() is not { } now)
         {
-            var p = map.Geometry.CellCenter(c);
-            p.Y = map.Geometry.HeightAt(p.X, p.Z) + up;
-            at = p;
+            then(null);
+            return;
         }
-        return at is { } point ? WarpTo(camera, point) : null;
+        var p = map.Geometry.CellCenter(c);
+        p.Y = map.Geometry.HeightAt(p.X, p.Z) + up;
+        then(WarpTo(now, p));
+    }
+
+    // the first of the drawn characters that is a settler of the player and the type; −1 for none
+    [ReadsWorld]
+    static long FirstSettler(IWorldView world, List<long> drawn, int player, SettlerType type)
+    {
+        foreach (long id in drawn)
+            if (world.TryGet<ISettlerView>(new EntityId(id), out var s) && s.Owner == player && s.SettlerType == type) return id;
+        return -1;
     }
 
     /// <summary>
     /// Moves the mouse onto a ship (<c>core.game.pointer {ship}</c>): its id, or <c>own</c> for the local player's first ship; the
-    /// point is the centre of its hull's box (<see cref="WorldPicks.ShipBounds"/>). The point on the screen, or null.
+    /// point is the centre of its hull's box (<see cref="WorldPicks.ShipBounds"/>). Whose a drawn ship is, is asked of the
+    /// thread that holds the world: <paramref name="then"/> gets the point on the screen, or null, with the answer.
     /// </summary>
-    public Vector2? PointAtShip(string ship)
+    public void PointAtShip(string ship, Action<Vector2?> then)
     {
-        if (renderer.Services.Get<Characters.ICharacterPlaces>() is not { } characters || owner.GetViewport().GetCamera3D() is not { } camera) return null;
-        foreach (var r in characters.Records)
+        if (renderer.Services.Get<Characters.ICharacterPlaces>() is not { } characters)
         {
-            if (r.Spec.Family != Characters.CharacterFamily.Ship || r.Visual is not { } v || v.Look.Levels.Length == 0) continue;
-            bool wanted = long.TryParse(ship, out var id) ? r.Id == id
-                : ship == "own" && host.World.TryGet<IShipView>(new EntityId(r.Id), out var view) && view.Owner == local;
-            if (!wanted) continue;
-            // the hull's box centre in the world (the ship's drawn place)
-            if (WorldPicks.ShipBounds(characters, r.Id, renderer.Clock.Game) is not { } box) return null;
-            return WarpTo(camera, box.GetCenter());
+            then(null);
+            return;
         }
-        return null;
+        var drawn = new List<long>();
+        foreach (var r in characters.Records)
+            if (r.Spec.Family == Characters.CharacterFamily.Ship && r.Visual is { } v && v.Look.Levels.Length > 0) drawn.Add(r.Id);
+        // the hull's box centre in the world (the ship's drawn place)
+        void Point(long id) =>
+            then(id >= 0 && owner.GetViewport().GetCamera3D() is { } camera && WorldPicks.ShipBounds(characters, id, renderer.Clock.Game) is { } box
+                ? WarpTo(camera, box.GetCenter()) : null);
+        if (long.TryParse(ship, out long named)) Point(drawn.Contains(named) ? named : -1);
+        else if (ship == "own")
+        {
+            int player = local;
+            questions.Ask(world => FirstShip(world, drawn, player), Point);
+        }
+        else then(null);
+    }
+
+    // the first of the drawn ships that is the player's; −1 for none
+    [ReadsWorld]
+    static long FirstShip(IWorldView world, List<long> drawn, int player)
+    {
+        foreach (long id in drawn)
+            if (world.TryGet<IShipView>(new EntityId(id), out var view) && view.Owner == player) return id;
+        return -1;
     }
 
     /// <summary>

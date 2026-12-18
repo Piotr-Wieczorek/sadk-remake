@@ -52,6 +52,8 @@
 !core.game.pauseBar	Pausenband
 !core.game.pauseBar.FullWidth	Ganze Bildschirmbreite
 !core.game.pauseBar.Original	Größe des Originals
+!core.game.pauseMinimised	Pausieren, wenn minimiert
+!core.game.pauseMinimised.tip	Ein Spiel ohne Mitspieler steht still, solange sein Fenster minimiert ist, und läuft weiter, sobald das Fenster wieder da ist. Netzwerkspiele laufen immer weiter.
 !core.game.camera.up	Nach oben scrollen
 !core.game.camera.down	Nach unten scrollen
 !core.game.camera.left	Nach links scrollen

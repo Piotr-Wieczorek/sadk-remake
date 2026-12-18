@@ -225,7 +225,8 @@ public sealed partial class NetSession
     // ---- chat ----
 
     /// <summary>
-    /// A chat line arrived (the local player's own included); raised on the thread that pumps the session.
+    /// A chat line arrived (the local player's own included); raised on the thread that pumps the session, or on
+    /// <see cref="EventThread"/> alone.
     /// </summary>
     public event Action<ChatMessage>? ChatReceived;
 

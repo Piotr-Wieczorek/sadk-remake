@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Rendering.Minimap;
@@ -312,6 +313,7 @@ public sealed class MinimapPixels
 /// What overlay 1 needs of a building on its anchor cell: the cell and the type's flags (<c>territoryBuilding</c>,
 /// <c>depot</c>, working mode 9), and whether a chest lies on the cell (<c>LogicChestSystem::FindChestAt</c>).
 /// </summary>
+[ModApi(Since = "0.3")]
 public readonly record struct MinimapBuilding(int X, int Y, bool TerritoryBuilding, bool Depot, bool Sacrifice, bool Chest);
 
 /// <summary>

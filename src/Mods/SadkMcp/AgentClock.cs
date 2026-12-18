@@ -6,21 +6,21 @@ namespace SadkMcp;
 
 /// <summary>
 /// The agent's clock: with the setting <c>clock=agent</c> the match holds between the agent's calls and runs only while a call
-/// waits, so the agent's thinking costs no game time. Holding switches the tick driver's node off (<c>ProcessMode</c>
-/// <c>Disabled</c>): the host then gets neither simulation nor real seconds, so no tick becomes due and the session does not hang
-/// (its hang counts real seconds without a tick), and the agent's commands still run at once between two ticks, as a player's
-/// clicks run offline. Nothing in the simulation knows of it; to the world no time passes. With <c>clock=realtime</c> the driver
-/// is left alone.
+/// waits, so the agent's thinking costs no game time. Holding is the tick driver's (<see cref="SimDriver.Hold"/>, the host's
+/// <see cref="ISimHost.SetHeld"/>): for the host neither simulation nor real time passes then, so no tick becomes due and the
+/// session does not hang (its hang counts real seconds without a tick), while the agent's commands run between two ticks, as
+/// a player's clicks run offline, the questions the game screen and the tools ask of the world are answered, and what a
+/// command changed is published and drawn. Nothing in the simulation knows of it; to the world no time passes. With
+/// <c>clock=realtime</c> the driver is left alone.
 /// <para>
 /// A wait releases the driver until the world's tick reaches the target; it is checked after each of the driver's frames
-/// (<see cref="SimDriver.Advanced"/>), so a frame that runs several ticks (a slow frame at speed 3) may overshoot by those.
-/// The first tick always runs, since the session drops commands before it.
+/// (<see cref="SimDriver.Advanced"/>), and the simulation runs on its own thread until it has the hold again, so the ticks of
+/// that frame and the one that runs may come on top (none or one at speed 1, more at a higher speed). The first tick always
+/// runs, since the session drops commands before it.
 /// </para>
 /// <para>
-/// While the match holds, the driver publishes nothing either: what the agent's own commands changed (a new site, a finished
-/// street) is in the world but not yet on the game screen, which draws from the published events. A click on such an object
-/// finds nothing until the next advance, as a player's click in the frame of their own command would. The tools say so
-/// (<see cref="Advances"/>).
+/// What the agent's own commands changed (a new site, a finished street) is on the game screen a few frames later; the
+/// tools wait for it with a question to the simulation's thread (<c>PlayerTools.Settled</c>) before they look.
 /// </para>
 /// </summary>
 public sealed class AgentClock
@@ -41,7 +41,7 @@ public sealed class AgentClock
     /// <summary>
     /// The match holds now (agent clock, the first tick done, no wait running).
     /// </summary>
-    public bool Holding => driver is not null && driver.ProcessMode == Node.ProcessModeEnum.Disabled;
+    public bool Holding => driver is not null && GodotObject.IsInstanceValid(driver) && driver.Hold;
 
     public bool AgentMode => agentMode();
 
@@ -108,15 +108,8 @@ public sealed class AgentClock
         Detach();
     }
 
-    /// <summary>
-    /// The driver's advances so far: each publishes what happened since the one before (the ticks' events and those of the
-    /// commands sent between them), so the game screen draws it.
-    /// </summary>
-    public long Advances { get; private set; }
-
     void OnAdvanced(FrameTicks frame)
     {
-        Advances++;
         if (host is null || !agentMode() || target < 0) return;
         if (host.Clock.Tick >= target) Finish();
     }
@@ -124,8 +117,7 @@ public sealed class AgentClock
     void Run(bool on)
     {
         if (driver is null) return;
-        var mode = on ? Node.ProcessModeEnum.Always : Node.ProcessModeEnum.Disabled;
-        if (driver.ProcessMode != mode) driver.ProcessMode = mode;
+        if (driver.Hold == on) driver.Hold = !on;
     }
 
     void Detach()
@@ -133,7 +125,7 @@ public sealed class AgentClock
         if (driver is not null)
         {
             driver.Advanced -= OnAdvanced;
-            if (GodotObject.IsInstanceValid(driver)) driver.ProcessMode = Node.ProcessModeEnum.Always;
+            if (GodotObject.IsInstanceValid(driver)) driver.Hold = false;
         }
         reached?.TrySetResult(-1);
         reached = null;

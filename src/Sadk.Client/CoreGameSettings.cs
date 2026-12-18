@@ -142,6 +142,14 @@ public sealed class CoreGameSettings : ISettingsStage
     public const string PauseBarName = "core.game.pauseBar";
 
     /// <summary>
+    /// A match without other machines pauses while the window is minimised (the remake's own, on: the simulation runs on its
+    /// own clock and would go on unseen; docs/remake/sim-boundary.md §4.3). The pause is the driver's
+    /// (<see cref="Sadk.Presentation.Simulation.SimDriver.PauseWhenMinimised"/>), not the player's: the match goes on when the
+    /// window is back.
+    /// </summary>
+    public const string PauseMinimisedName = "core.game.pauseMinimised";
+
+    /// <summary>
     /// <c>cAutosave</c> (<c>UserProfile +0x04</c>): the autosave interval in seconds, 0 off; 600 (S 00579c00). The autosave writes
     /// when more than this many seconds of real time have passed (<c>nGame::Autosave::Update</c> S 0078b040).
     /// </summary>
@@ -265,6 +273,7 @@ public sealed class CoreGameSettings : ISettingsStage
         s.Section("game", "!GAME", tab: GameTab);
         s.Choice(PauseBarName, nameof(PauseBar.FullWidth), Enum.GetNames<PauseBar>(), user, "Pause band");
         s.Int(AutosaveName, 600, user, "Autosave interval in seconds, 0 off");
+        s.Bool(PauseMinimisedName, true, user, "Pause while minimised");
         // the maps' weather and day (the remake's own additions of a map's environment)
         s.Choice(WeatherName, nameof(MapWeather.Full), Enum.GetNames<MapWeather>(), user, "The maps' weather");
         s.Bool(DayName, true, user, "The maps' time of day runs");
@@ -311,6 +320,7 @@ public sealed class CoreGameSettings : ISettingsStage
     public static bool SmartCursor => Values.Get<bool>(SmartCursorName);
     public static PauseBar PauseBand => Enum.Parse<PauseBar>(Values.Get<string>(PauseBarName));
     public static int AutosaveSeconds => Values.Get<int>(AutosaveName);
+    public static bool PauseMinimised => Values.Get<bool>(PauseMinimisedName);
     public static MapWeather Weather => Enum.Parse<MapWeather>(Values.Get<string>(WeatherName));
     public static bool DayRuns => Values.Get<bool>(DayName);
 }

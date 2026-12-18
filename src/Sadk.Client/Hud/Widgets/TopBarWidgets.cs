@@ -19,7 +19,7 @@ public sealed class GoodsBarWidget : IHudWidget
     {
         var c = hud.Match;
         var panel = hud.Top("picture");
-        Bar = new GoodsBar(hud.Ui, panel, hud.Element, GoodSets.Read(c.Render.Document(GoodSets.File)), c.Icons.SmallGoods, c.Host, c.Local);
+        Bar = new GoodsBar(hud.Ui, panel, hud.Element, GoodSets.Read(c.Render.Document(GoodSets.File)), c.Icons.SmallGoods, c.Host, c.Local, c.Players);
     }
 
     // a drop-down of the top bar at its layout place

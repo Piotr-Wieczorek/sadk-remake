@@ -7,6 +7,7 @@ using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 using Sadk.Presentation.Ui;
 
 namespace Core.Game.Rendering.Selection;
@@ -19,21 +20,11 @@ public sealed class FrameBoxPart : InfoBoxPart
 }
 
 /// <summary>
-/// The flag box (<c>InfoBoxFlag</c>, kind 5): the goods lying at the flag (<c>InfoBoxFlag::Update</c> S 00638b10), one entry
-/// per package (<see cref="List"/>) and per stack in <see cref="Goods"/>; the help text of a harbour flag or of a flag.
+/// The flag box's content (<see cref="FlagBoxPart"/>): the goods lying at the flag.
 /// </summary>
-public sealed class FlagBoxPart : InfoBoxPart
+[ModApi(Since = "0.3")]
+public sealed class FlagBoxContent : BoxContent
 {
-    /// <summary>
-    /// The members (<c>InfoBoxFlag::ctor</c> S 00638850: <c>contGoods</c> on the box, <c>textGoods</c> and <c>listGoods</c> on
-    /// <c>contGoods</c>, the list made with 12 buttons by <c>GoodList::InitWithItemCount</c> S 0064ab20 and its counts switched
-    /// off).
-    /// </summary>
-    public static readonly BoxMember[] Members =
-    {
-        new("contGoods", "picture", null), new("textGoods", "label", "contGoods"), new("listGoods", InfoBoxView.GoodListKind, "contGoods", Items: 12),
-    };
-
     readonly List<FlagStackView> stacks = new();
     readonly List<(RegistryEntry Good, int Count)> goods = new();
     readonly List<GoodSlot> list = new();
@@ -48,9 +39,9 @@ public sealed class FlagBoxPart : InfoBoxPart
     /// </summary>
     public IReadOnlyList<GoodSlot> List => list;
 
-    public override void Update(IWorldView world, SelectionTarget target, int local)
+    public override void Read(IWorldView world, SelectionTarget target, int local)
     {
-        base.Update(world, target, local);
+        base.Read(world, target, local);
         goods.Clear();
         list.Clear();
         if (target.Kind != GameSelection.Flag || !world.TryGet<IFlagView>(target.Id, out var flag)) return;
@@ -61,12 +52,80 @@ public sealed class FlagBoxPart : InfoBoxPart
         foreach (var s in stacks)
             if (s.Good is { } g && s.Count > 0) goods.Add((g, s.Count));
     }
+}
+
+/// <summary>
+/// The flag box (<c>InfoBoxFlag</c>, kind 5): the goods lying at the flag (<c>InfoBoxFlag::Update</c> S 00638b10), one entry
+/// per package (<see cref="List"/>) and per stack in <see cref="Goods"/>; the help text of a harbour flag or of a flag.
+/// </summary>
+public sealed class FlagBoxPart : InfoBoxPart<FlagBoxContent>
+{
+    /// <summary>
+    /// The members (<c>InfoBoxFlag::ctor</c> S 00638850: <c>contGoods</c> on the box, <c>textGoods</c> and <c>listGoods</c> on
+    /// <c>contGoods</c>, the list made with 12 buttons by <c>GoodList::InitWithItemCount</c> S 0064ab20 and its counts switched
+    /// off).
+    /// </summary>
+    public static readonly BoxMember[] Members =
+    {
+        new("contGoods", "picture", null), new("textGoods", "label", "contGoods"), new("listGoods", InfoBoxView.GoodListKind, "contGoods", Items: 12),
+    };
+
+    /// <inheritdoc cref="FlagBoxContent.Goods"/>
+    public IReadOnlyList<(RegistryEntry Good, int Count)> Goods => Shown.Goods;
+
+    /// <inheritdoc cref="FlagBoxContent.List"/>
+    public IReadOnlyList<GoodSlot> List => Shown.List;
 
     // InfoBoxFlag::Update S 00638b10: a package per button while the 12 buttons last, no counts
     public override void Refresh()
     {
         base.Refresh();
-        View?.SetEntries("listGoods", list);
+        View?.SetEntries("listGoods", Shown.List);
+    }
+}
+
+/// <summary>
+/// The construction box's content (<see cref="ConstructionBoxPart"/>): the progress, the material on the site and the builder.
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed class ConstructionBoxContent : BoxContent
+{
+    readonly List<GoodSlot> list = new();
+
+    /// <summary>
+    /// The construction's progress (<see cref="InfoBoxContent.ConstructionProgress"/>), null without a selected building.
+    /// </summary>
+    public float? Progress { get; private set; }
+
+    /// <summary>
+    /// The material list: one entry per unit in the site's stock, in good order, amount 1; then one per open request of the
+    /// building, in filing order: on its way (a package serves it) amount 1 with the arrow, else amount 0 marked "not
+    /// available" (<c>GoodList::SetFromBuildingConstruction</c> S 0064b240 into <c>SetFromCountMapAndPendingGoods</c>
+    /// S 0064a3b0).
+    /// </summary>
+    public IReadOnlyList<GoodSlot> List => list;
+
+    /// <summary>
+    /// The worker button: the tribe's builder (<c>TribeProperty+0xc0</c>, <c>tp_setConstructor</c>), maximum 1: with the
+    /// effective construction's builder (<c>builderRef</c>, <c>+0x30</c>) amount 1, the builder as the unit, its slot 9 as
+    /// "moving" and slot 10 as "working" (disassembly 00639a0f..00639ac7); without one amount 0 and "not available".
+    /// </summary>
+    public GoodSlot? Worker { get; private set; }
+
+    public override void Read(IWorldView world, SelectionTarget target, int local)
+    {
+        base.Read(world, target, local);
+        list.Clear();
+        Progress = null;
+        Worker = null;
+        if (target.Kind != GameSelection.Building || !world.TryGet<IBuildingView>(target.Id, out var b)) return;
+        Progress = InfoBoxContent.ConstructionProgress(world, b);
+        foreach (var (good, n) in b.SiteStock)
+            for (int i = 0; i < n; i++) list.Add(new GoodSlot(good, Amount: 1));
+        InfoBoxContent.AddRequests(b, list, null);
+        if (InfoBoxContent.TribeOf(world, b)?.Constructor?.Entry is { } c)
+            Worker = b.Builder.IsValid ? InfoBoxContent.SettlerSlot(world, c, b.Builder)
+                : new GoodSlot(c, Amount: 0, Max: 1, NotAvailable: true);
     }
 }
 
@@ -74,7 +133,7 @@ public sealed class FlagBoxPart : InfoBoxPart
 /// The construction box (<c>InfoBoxConstruction</c>, kind 4; <c>InfoBoxConstruction::Update</c> S 006397e0): the building, the
 /// progress, the material list and the builder.
 /// </summary>
-public sealed class ConstructionBoxPart : InfoBoxPart
+public sealed class ConstructionBoxPart : InfoBoxPart<ConstructionBoxContent>
 {
     /// <summary>
     /// The construction box's material buttons (<c>InitWithItemCount(12, contMaterial)</c>, S 00639210 at 0063974b): 6 × 2 with
@@ -97,44 +156,16 @@ public sealed class ConstructionBoxPart : InfoBoxPart
         new("listMaterial", InfoBoxView.GoodListKind, "contMaterial", Items: MaterialButtons), new("textMaterial", "label", "contMaterial"),
     };
 
-    readonly List<GoodSlot> list = new();
     BuildingDef? pictured;
 
-    /// <summary>
-    /// The construction's progress (<see cref="InfoBoxContent.ConstructionProgress"/>), null without a selected building.
-    /// </summary>
-    public float? Progress { get; private set; }
+    /// <inheritdoc cref="ConstructionBoxContent.Progress"/>
+    public float? Progress => Shown.Progress;
 
-    /// <summary>
-    /// The material list: one entry per unit in the site's stock, in good order, amount 1; then one per open request of the
-    /// building, in filing order: on its way (a package serves it) amount 1 with the arrow, else amount 0 marked "not
-    /// available" (<c>GoodList::SetFromBuildingConstruction</c> S 0064b240 into <c>SetFromCountMapAndPendingGoods</c>
-    /// S 0064a3b0).
-    /// </summary>
-    public IReadOnlyList<GoodSlot> List => list;
+    /// <inheritdoc cref="ConstructionBoxContent.List"/>
+    public IReadOnlyList<GoodSlot> List => Shown.List;
 
-    /// <summary>
-    /// The worker button: the tribe's builder (<c>TribeProperty+0xc0</c>, <c>tp_setConstructor</c>), maximum 1: with the
-    /// effective construction's builder (<c>builderRef</c>, <c>+0x30</c>) amount 1, the builder as the unit, its slot 9 as
-    /// "moving" and slot 10 as "working" (disassembly 00639a0f..00639ac7); without one amount 0 and "not available".
-    /// </summary>
-    public GoodSlot? Worker { get; private set; }
-
-    public override void Update(IWorldView world, SelectionTarget target, int local)
-    {
-        base.Update(world, target, local);
-        list.Clear();
-        Progress = null;
-        Worker = null;
-        if (target.Kind != GameSelection.Building || !world.TryGet<IBuildingView>(target.Id, out var b)) return;
-        Progress = InfoBoxContent.ConstructionProgress(world, b);
-        foreach (var (good, n) in b.SiteStock)
-            for (int i = 0; i < n; i++) list.Add(new GoodSlot(good, Amount: 1));
-        InfoBoxContent.AddRequests(b, list, null);
-        if (InfoBoxContent.TribeOf(world, b)?.Constructor?.Entry is { } c)
-            Worker = b.Builder.IsValid ? InfoBoxContent.SettlerSlot(world, c, b.Builder)
-                : new GoodSlot(c, Amount: 0, Max: 1, NotAvailable: true);
-    }
+    /// <inheritdoc cref="ConstructionBoxContent.Worker"/>
+    public GoodSlot? Worker => Shown.Worker;
 
     public override void Build(UiElement own, Vector2 size)
     {
@@ -161,39 +192,18 @@ public sealed class ConstructionBoxPart : InfoBoxPart
             if (view.Member("progress") is UiProgress bar) bar.Value = progress;
             if (view.Member("textProgress") is UiNode { Label: { } text }) text.Text = InfoBoxContent.Percent(progress);
         }
-        view.SetEntries("listMaterial", list);
+        view.SetEntries("listMaterial", List);
         view.SetWorker("picWorker", Worker);
     }
 }
 
 /// <summary>
-/// The production box (<c>InfoBoxProduction</c>, kinds 0xa, 0xb and the mine's 0xf; <c>InfoBoxProduction::Update</c>
-/// S 00635c50): the input list with its visible slots, the worker, the products, the productivity and whether the input column
-/// is left out.
+/// The production box's content (<see cref="ProductionBoxPart"/>): the inputs in stock and requested, the worker, the products
+/// with their progress and the productivity.
 /// </summary>
-public sealed class ProductionBoxPart : InfoBoxPart
+[ModApi(Since = "0.3")]
+public sealed class ProductionBoxContent : BoxContent
 {
-    /// <summary>
-    /// The production box's input buttons (<c>InitWithItemCount(12, contEntry)</c>, S 00635710).
-    /// </summary>
-    public const int InputButtons = 12;
-
-    /// <summary>
-    /// The members, read from the disassembly of <c>InfoBoxProduction::ctor</c> S 00635710 (the argument of each <c>Create</c>
-    /// and virtual create): <c>entryGoods</c> with 12 buttons, counts off and sorting on under <c>contEntry</c>, <c>worker</c>
-    /// under <c>contWorker</c>, <c>product0/1</c> (<c>AlphaFanPicture</c>s, their fans inverted) under <c>contProduct</c>,
-    /// <c>productivity</c> under <c>percent</c>, <c>miniIcon</c> under it.
-    /// </summary>
-    public static readonly BoxMember[] Members =
-    {
-        new("contEntry", "picture", null), new("textEntry", "label", "contEntry"),
-        new("entryGoods", InfoBoxView.GoodListKind, "contEntry", Items: InputButtons),
-        new("contWorker", "picture", null), new("textWorker", "label", "contWorker"), new("worker", "goodbutton", "contWorker"),
-        new("contProduct", "picture", null), new("textProduct", "label", "contProduct"), new("product0", "picture", "contProduct"),
-        new("product1", "picture", "contProduct"), new("percent", "label", null), new("productivity", "progressbar", "percent"),
-        new("miniIcon", "picture", "productivity"),
-    };
-
     readonly List<GoodSlot> list = new();
     readonly Dictionary<RegistryEntry, int> stock = new();
     readonly List<RegistryEntry> stocked = new();
@@ -242,14 +252,9 @@ public sealed class ProductionBoxPart : InfoBoxPart
     /// </summary>
     public bool NoEntry { get; private set; }
 
-    public override int Variant => NoEntry ? 1 : 0;
-
-    // the box without its input column is narrower (S 00635312: width − contWorker.x + contEntry.x)
-    public override Vector2 SizeOf(UiElement own, Vector2 size) => NoEntry ? new Vector2(InfoBoxView.NoEntryWidth(own, size.X), size.Y) : size;
-
-    public override void Update(IWorldView world, SelectionTarget target, int local)
+    public override void Read(IWorldView world, SelectionTarget target, int local)
     {
-        base.Update(world, target, local);
+        base.Read(world, target, local);
         list.Clear();
         ListSlots = 0;
         Worker = null;
@@ -308,6 +313,61 @@ public sealed class ProductionBoxPart : InfoBoxPart
         if (!inputsOf.TryGetValue(type, out var inputs)) inputsOf[type] = inputs = InfoBoxContent.ProductInputs(type.Production.Inputs());
         return inputs;
     }
+}
+
+/// <summary>
+/// The production box (<c>InfoBoxProduction</c>, kinds 0xa, 0xb and the mine's 0xf; <c>InfoBoxProduction::Update</c>
+/// S 00635c50): the input list with its visible slots, the worker, the products, the productivity and whether the input column
+/// is left out.
+/// </summary>
+public sealed class ProductionBoxPart : InfoBoxPart<ProductionBoxContent>
+{
+    /// <summary>
+    /// The production box's input buttons (<c>InitWithItemCount(12, contEntry)</c>, S 00635710).
+    /// </summary>
+    public const int InputButtons = 12;
+
+    /// <summary>
+    /// The members, read from the disassembly of <c>InfoBoxProduction::ctor</c> S 00635710 (the argument of each <c>Create</c>
+    /// and virtual create): <c>entryGoods</c> with 12 buttons, counts off and sorting on under <c>contEntry</c>, <c>worker</c>
+    /// under <c>contWorker</c>, <c>product0/1</c> (<c>AlphaFanPicture</c>s, their fans inverted) under <c>contProduct</c>,
+    /// <c>productivity</c> under <c>percent</c>, <c>miniIcon</c> under it.
+    /// </summary>
+    public static readonly BoxMember[] Members =
+    {
+        new("contEntry", "picture", null), new("textEntry", "label", "contEntry"),
+        new("entryGoods", InfoBoxView.GoodListKind, "contEntry", Items: InputButtons),
+        new("contWorker", "picture", null), new("textWorker", "label", "contWorker"), new("worker", "goodbutton", "contWorker"),
+        new("contProduct", "picture", null), new("textProduct", "label", "contProduct"), new("product0", "picture", "contProduct"),
+        new("product1", "picture", "contProduct"), new("percent", "label", null), new("productivity", "progressbar", "percent"),
+        new("miniIcon", "picture", "productivity"),
+    };
+
+    /// <inheritdoc cref="ProductionBoxContent.List"/>
+    public IReadOnlyList<GoodSlot> List => Shown.List;
+
+    /// <inheritdoc cref="ProductionBoxContent.ListSlots"/>
+    public int ListSlots => Shown.ListSlots;
+
+    /// <inheritdoc cref="ProductionBoxContent.Worker"/>
+    public GoodSlot? Worker => Shown.Worker;
+
+    /// <inheritdoc cref="ProductionBoxContent.Product0"/>
+    public ProductSlot? Product0 => Shown.Product0;
+
+    /// <inheritdoc cref="ProductionBoxContent.Product1"/>
+    public ProductSlot? Product1 => Shown.Product1;
+
+    /// <inheritdoc cref="ProductionBoxContent.Productivity"/>
+    public float? Productivity => Shown.Productivity;
+
+    /// <inheritdoc cref="ProductionBoxContent.NoEntry"/>
+    public bool NoEntry => Shown.NoEntry;
+
+    public override int Variant => NoEntry ? 1 : 0;
+
+    // the box without its input column is narrower (S 00635312: width − contWorker.x + contEntry.x)
+    public override Vector2 SizeOf(UiElement own, Vector2 size) => NoEntry ? new Vector2(InfoBoxView.NoEntryWidth(own, size.X), size.Y) : size;
 
     public override void Build(UiElement own, Vector2 size)
     {
@@ -334,7 +394,7 @@ public sealed class ProductionBoxPart : InfoBoxPart
             if (view.Member("percent") is UiNode { Label: { } text }) text.Text = InfoBoxContent.ProductivityPercent(p);
             if (view.Member("productivity") is UiProgress bar) bar.Value = p * 100f * 0.01f;
         }
-        view.SetSlots("entryGoods", list, ListSlots);
+        view.SetSlots("entryGoods", List, ListSlots);
         view.SetProduct("product0", Product0);
         view.SetProduct("product1", Product1);
         // a lone product sits in the middle (its offset reset to 0); with a second one it keeps its layout offset
@@ -350,38 +410,11 @@ public sealed class ProductionBoxPart : InfoBoxPart
 }
 
 /// <summary>
-/// The store box (<c>InfoBoxDepot</c>, kind 0xd; <c>InfoBoxDepot::Update</c> S 00633b60): the tribe's wares with their stock,
-/// the collection flags, and the castle's soldier tab. A mod changes what it shows and what a click does with an extension
-/// (<see cref="InfoBoxes.Extend"/>): its update marks entries (<see cref="SetSlot"/>, e.g. <see cref="GoodSlot.NotAvailable"/>),
-/// its <see cref="InfoBoxExtension.GoodClicked"/> takes a good's click before the collection flag's toggle.
+/// The store box's content (<see cref="DepotBoxPart"/>): the wares with their stock and switches, and a castle's soldiers.
 /// </summary>
-public sealed class DepotBoxPart : InfoBoxPart
+[ModApi(Since = "0.3")]
+public sealed class DepotBoxContent : BoxContent
 {
-    /// <summary>
-    /// The store's ware buttons (<c>InitWithItemCount(0x16, page 0)</c>, S 00633460): 11 × 2 with the layout's
-    /// <c>itemsPerLine="11"</c>; the update clears them (<c>GoodList::ClearItems</c> S 00648f90) and writes the wares from the first
-    /// free one (<c>append="true"</c>), so the buttons beyond the tribe's wares show empty.
-    /// </summary>
-    public const int GoodButtons = 0x16;
-
-    /// <summary>
-    /// The buttons of each castle soldier list (<c>InitWithItemCount(3, page 1)</c>, S 00633460).
-    /// </summary>
-    public const int CastleSoldierButtons = 3;
-
-    /// <summary>
-    /// The members (<c>InfoBoxDepot::ctor</c> S 00633460): <c>goods</c> on tab page 0, <c>soldiers0/1</c> with 3 buttons each and
-    /// their counts on page 1 (each loads the shared <c>soldiers</c> first, <c>LoadFromXml</c> S 00632d50), <c>textSoldiers0/1</c>
-    /// under their lists, <c>goods</c> with 22 buttons.
-    /// </summary>
-    public static readonly BoxMember[] Members =
-    {
-        new("tab", "tabcontrol", null), new("goods", InfoBoxView.GoodListKind, "tab:0", Items: GoodButtons),
-        new("soldiers0", InfoBoxView.GoodListKind, "tab:1", Items: CastleSoldierButtons) { Style = "soldiers", Counts = true },
-        new("soldiers1", InfoBoxView.GoodListKind, "tab:1", Items: CastleSoldierButtons) { Style = "soldiers", Counts = true },
-        new("textSoldiers0", "label", "soldiers0"), new("textSoldiers1", "label", "soldiers1"),
-    };
-
     readonly List<GoodSlot> list = new();
     readonly Dictionary<RegistryEntry, int> stock = new();
     readonly Dictionary<RegistryEntry, bool> flags = new();
@@ -403,8 +436,8 @@ public sealed class DepotBoxPart : InfoBoxPart
     public IReadOnlyList<GoodSlot> List => list;
 
     /// <summary>
-    /// Replaces the ware entry <paramref name="index"/> of <see cref="List"/> until the next update (an extension's
-    /// <see cref="InfoBoxExtension.Update"/>, before the box writes its buttons).
+    /// Replaces the ware entry <paramref name="index"/> of <see cref="List"/> until the next reading (a content reader's,
+    /// <see cref="InfoBoxes.ExtendContent"/>, before the box writes its buttons).
     /// </summary>
     [ModApi]
     public void SetSlot(int index, GoodSlot slot) => list[index] = slot;
@@ -430,9 +463,9 @@ public sealed class DepotBoxPart : InfoBoxPart
     /// </summary>
     public IReadOnlyList<IReadOnlyList<GoodSlot>> DepotSoldiers => SoldiersTab ? soldiers : Array.Empty<IReadOnlyList<GoodSlot>>();
 
-    public override void Update(IWorldView world, SelectionTarget target, int local)
+    public override void Read(IWorldView world, SelectionTarget target, int local)
     {
-        base.Update(world, target, local);
+        base.Read(world, target, local);
         list.Clear();
         flags.Clear();
         SoldiersTab = false;
@@ -470,6 +503,7 @@ public sealed class DepotBoxPart : InfoBoxPart
     /// <c>SoldierLevelRange(tribe, kind, ascending)</c> the soldier good of <c>MilitaryConfig::GetSoldierId</c>. A presentation read
     /// of the garrison's soldiers (<see cref="ISoldierView.PresentInBuilding"/>, <see cref="ISoldierView.Level"/>).
     /// </summary>
+    [ReadsWorld]
     void CastleSoldiers(IWorldView world, IBuildingView b)
     {
         var config = world.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey);
@@ -496,12 +530,62 @@ public sealed class DepotBoxPart : InfoBoxPart
             }
         }
     }
+}
+
+/// <summary>
+/// The store box (<c>InfoBoxDepot</c>, kind 0xd; <c>InfoBoxDepot::Update</c> S 00633b60): the tribe's wares with their stock,
+/// the collection flags, and the castle's soldier tab. A mod changes what it shows and what a click does with an extension
+/// (<see cref="InfoBoxes.Extend"/>) and a reader of its content (<see cref="InfoBoxes.ExtendContent"/>): the reader marks entries
+/// (<see cref="DepotBoxContent.SetSlot"/>, e.g. <see cref="GoodSlot.NotAvailable"/>), the extension's
+/// <see cref="InfoBoxExtension.GoodClicked"/> takes a good's click before the collection flag's toggle.
+/// </summary>
+public sealed class DepotBoxPart : InfoBoxPart<DepotBoxContent>
+{
+    /// <summary>
+    /// The store's ware buttons (<c>InitWithItemCount(0x16, page 0)</c>, S 00633460): 11 × 2 with the layout's
+    /// <c>itemsPerLine="11"</c>; the update clears them (<c>GoodList::ClearItems</c> S 00648f90) and writes the wares from the first
+    /// free one (<c>append="true"</c>), so the buttons beyond the tribe's wares show empty.
+    /// </summary>
+    public const int GoodButtons = 0x16;
+
+    /// <summary>
+    /// The buttons of each castle soldier list (<c>InitWithItemCount(3, page 1)</c>, S 00633460).
+    /// </summary>
+    public const int CastleSoldierButtons = 3;
+
+    /// <summary>
+    /// The members (<c>InfoBoxDepot::ctor</c> S 00633460): <c>goods</c> on tab page 0, <c>soldiers0/1</c> with 3 buttons each and
+    /// their counts on page 1 (each loads the shared <c>soldiers</c> first, <c>LoadFromXml</c> S 00632d50), <c>textSoldiers0/1</c>
+    /// under their lists, <c>goods</c> with 22 buttons.
+    /// </summary>
+    public static readonly BoxMember[] Members =
+    {
+        new("tab", "tabcontrol", null), new("goods", InfoBoxView.GoodListKind, "tab:0", Items: GoodButtons),
+        new("soldiers0", InfoBoxView.GoodListKind, "tab:1", Items: CastleSoldierButtons) { Style = "soldiers", Counts = true },
+        new("soldiers1", InfoBoxView.GoodListKind, "tab:1", Items: CastleSoldierButtons) { Style = "soldiers", Counts = true },
+        new("textSoldiers0", "label", "soldiers0"), new("textSoldiers1", "label", "soldiers1"),
+    };
+
+    /// <inheritdoc cref="DepotBoxContent.List"/>
+    [ModApi]
+    public IReadOnlyList<GoodSlot> List => Shown.List;
+
+    /// <inheritdoc cref="DepotBoxContent.Flags"/>
+    [ModApi]
+    public IReadOnlyDictionary<RegistryEntry, bool> Flags => Shown.Flags;
+
+    /// <inheritdoc cref="DepotBoxContent.SoldiersTab"/>
+    public bool SoldiersTab => Shown.SoldiersTab;
+
+    /// <inheritdoc cref="DepotBoxContent.DepotSoldiers"/>
+    public IReadOnlyList<IReadOnlyList<GoodSlot>> DepotSoldiers => Shown.DepotSoldiers;
 
     public override void Refresh()
     {
         base.Refresh();
         if (View is not { } view) return;
-        view.SetEntries("goods", list);
+        var flags = Shown.Flags;
+        view.SetEntries("goods", List);
         if (view.Member("goods") is UiGoodList goods)
             foreach (var b in goods.Items)
                 if (b.Entry?.Good is { } g) b.SetArrow(flags.TryGetValue(g, out var on) && on);
@@ -521,6 +605,8 @@ public sealed class DepotBoxPart : InfoBoxPart
             return;
         }
         tabs.Buttons[1].Visible = true;
+        var flags = Shown.Flags;
+        var soldiers = Shown.DepotSoldiers;
         for (int kind = 0; kind < 2; kind++)
         {
             view.SetEntries($"soldiers{kind}", soldiers[kind]);
@@ -553,10 +639,30 @@ public sealed class DepotBoxPart : InfoBoxPart
 }
 
 /// <summary>
+/// The default building box's content (<see cref="BuildingDefaultBoxPart"/>): the worker.
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed class BuildingDefaultBoxContent : BoxContent
+{
+    public override bool HeadlineFromBuilding => true;
+
+    /// <summary>
+    /// The worker button (<see cref="InfoBoxContent.WorkerOf"/>).
+    /// </summary>
+    public GoodSlot? Worker { get; private set; }
+
+    public override void Read(IWorldView world, SelectionTarget target, int local)
+    {
+        base.Read(world, target, local);
+        Worker = target.Kind == GameSelection.Building && world.TryGet<IBuildingView>(target.Id, out var b) ? InfoBoxContent.WorkerOf(world, b) : null;
+    }
+}
+
+/// <summary>
 /// The other buildings' box (<c>InfoBoxBuildingDefault</c>, kinds 0x10, 0x11; <c>InfoBoxBuildingDefault::Update</c> S 00631d80):
 /// the worker.
 /// </summary>
-public sealed class BuildingDefaultBoxPart : InfoBoxPart
+public sealed class BuildingDefaultBoxPart : InfoBoxPart<BuildingDefaultBoxContent>
 {
     /// <summary>
     /// The members (disassembly of <c>InfoBoxBuildingDefault::ctor</c> S 00631ed0) [known]: <c>contWorker</c> on the box
@@ -568,18 +674,8 @@ public sealed class BuildingDefaultBoxPart : InfoBoxPart
         new("contWorker", "picture", null), new("worker", "goodbutton", "contWorker"), new("textWorker", "label", "contWorker"),
     };
 
-    public override bool HeadlineFromBuilding => true;
-
-    /// <summary>
-    /// The worker button (<see cref="InfoBoxContent.WorkerOf"/>).
-    /// </summary>
-    public GoodSlot? Worker { get; private set; }
-
-    public override void Update(IWorldView world, SelectionTarget target, int local)
-    {
-        base.Update(world, target, local);
-        Worker = target.Kind == GameSelection.Building && world.TryGet<IBuildingView>(target.Id, out var b) ? InfoBoxContent.WorkerOf(world, b) : null;
-    }
+    /// <inheritdoc cref="BuildingDefaultBoxContent.Worker"/>
+    public GoodSlot? Worker => Shown.Worker;
 
     public override void Refresh()
     {

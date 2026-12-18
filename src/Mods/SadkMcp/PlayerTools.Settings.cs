@@ -43,22 +43,29 @@ public sealed partial class PlayerTools
             SetDistribution);
     }
 
-    JsonObject Settings()
+    // what the settings panel loads when it opens, asked as the panel asks it
+    Task<PlayerSettingsShown> Loaded()
     {
-        var w = Match();
-        var me = Me().Military;
-        var registry = w.Registry!;
+        int local = screen.Local;
+        return Seen(w => new PlayerSettingsQuestion(local).Answer(w) is { Known: true } loaded ? loaded : throw new ToolException("the match has no player settings"));
+    }
+
+    async Task<ToolResult> Settings() => ToolResult.Json(SettingsJson(await Loaded()));
+
+    JsonObject SettingsJson(PlayerSettingsShown me)
+    {
+        var registry = Match().Registry!;
         var military = new JsonObject
         {
-            ["near"] = Math.Round(me.NearFactor, 3),
-            ["medium"] = Math.Round(me.MediumFactor, 3),
-            ["far"] = Math.Round(me.FarFactor, 3),
-            ["defense"] = Math.Round(me.DefenseFactor, 3),
+            ["near"] = Math.Round(me.Near, 3),
+            ["medium"] = Math.Round(me.Medium, 3),
+            ["far"] = Math.Round(me.Far, 3),
+            ["defense"] = Math.Round(me.Defense, 3),
         };
-        var priorities = new JsonArray(Priorities(w).Entries.OrderBy(e => e.Rank)
+        var priorities = new JsonArray(PriorityCopy.Of(me.Priorities).Entries.OrderBy(e => e.Rank)
             .Select(e => (JsonNode?)(registry.TryGetById(BaseKinds.Good, e.Good, out var g) ? g.Key : e.Good.ToString())).ToArray());
         var distribution = new JsonArray();
-        foreach (var group in SettingsRules.Groups(Arrangement(w), registry))
+        foreach (var group in SettingsRules.Groups(me.Arrangement, registry))
         {
             var good = registry.TryGetById(BaseKinds.Good, group.GroupId, out var g) ? g.Key : group.GroupId.ToString();
             var entries = new JsonArray();
@@ -73,68 +80,68 @@ public sealed partial class PlayerTools
         return new JsonObject { ["military"] = military, ["transport_priorities"] = priorities, ["distribution"] = distribution };
     }
 
-    JsonNode SetMilitary(JsonObject a)
+    // the settings as they stand once the commands just sent have run
+    async Task<ToolResult> SettingsAfter()
     {
-        var w = Match();
-        var me = Me().Military;
-        float Value(string name, float current) => a.OptNumber(name) is { } v ? (float)Math.Clamp(v, 0, 1) : current;
-        Confirm(Value("near", me.NearFactor), Value("medium", me.MediumFactor), Value("far", me.FarFactor),
-            Priorities(w), Value("defense", me.DefenseFactor));
-        return Settings();
+        await Settled();
+        return await Settings();
     }
 
-    JsonNode SetPriority(JsonObject a)
+    async Task<ToolResult> SetMilitary(JsonObject a)
+    {
+        var me = await Loaded();
+        float Value(string name, float current) => a.OptNumber(name) is { } v ? (float)Math.Clamp(v, 0, 1) : current;
+        Confirm(Value("near", me.Near), Value("medium", me.Medium), Value("far", me.Far), PriorityCopy.Of(me.Priorities), Value("defense", me.Defense));
+        return await SettingsAfter();
+    }
+
+    async Task<ToolResult> SetPriority(JsonObject a)
     {
         var w = Match();
-        var me = Me().Military;
         var key = a.String("good");
         if (!w.Registry!.TryGet(BaseKinds.Good, key, out var good))
             throw new ToolException($"no good {key}");
-        var copy = Priorities(w);
+        var me = await Loaded();
+        var copy = PriorityCopy.Of(me.Priorities);
         int id = good.Id;
         var rank = copy.Entries.FirstOrDefault(e => e.Good == id, new GoodRank(-1, -1)).Rank;
         if (rank < 0) throw new ToolException($"{key} is not in the transport priority list");
         // the ranks run from 0 in the list; a drag moves the good there and the ones between one place
         int to = Math.Clamp(a.Int("place") - 1, 0, copy.Entries.Max(e => e.Rank));
         copy.MoveRank(rank, to);
-        Confirm(me.NearFactor, me.MediumFactor, me.FarFactor, copy, me.DefenseFactor);
-        return Settings();
+        Confirm(me.Near, me.Medium, me.Far, copy, me.Defense);
+        return await SettingsAfter();
     }
 
-    JsonNode SetDistribution(JsonObject a)
+    async Task<ToolResult> SetDistribution(JsonObject a)
     {
-        var w = Match();
-        var registry = w.Registry!;
+        var registry = Match().Registry!;
         var goodKey = a.String("good");
         var buildingKey = a.String("building");
-        var group = SettingsRules.Groups(Arrangement(w), registry)
+        var me = await Loaded();
+        var group = SettingsRules.Groups(me.Arrangement, registry)
             .FirstOrDefault(g => registry.TryGetById(BaseKinds.Good, g.GroupId, out var e) && string.Equals(e.Key, goodKey, StringComparison.OrdinalIgnoreCase))
             ?? throw new ToolException($"the distribution panel has no group {goodKey}");
-        var (index, _, _) = SettingsRules.Unlocked(group, registry)
-            .FirstOrDefault(u => registry.TryGetById(BaseKinds.Building, u.Entry.BuildingType, out var b) && string.Equals(b.Key, buildingKey, StringComparison.OrdinalIgnoreCase),
-                (-1, null!, null));
+        int index = -1;
+        foreach (var u in SettingsRules.Unlocked(group, registry))
+            if (registry.TryGetById(BaseKinds.Building, u.Entry.BuildingType, out var b) && string.Equals(b.Key, buildingKey, StringComparison.OrdinalIgnoreCase))
+            {
+                index = u.Index;
+                break;
+            }
         if (index < 0) throw new ToolException($"the group {goodKey} has no slider for {buildingKey}");
         Submit(SettingsRules.Weight(group, index, (float)Math.Clamp(a.OptNumber("weight") ?? 0.5, 0, 1)));
-        return Settings();
+        return await SettingsAfter();
     }
 
-    /// <summary>
-    /// The settings panel's confirm button: its five commands in its order (<see cref="SettingsRules.Confirm"/>).
-    /// </summary>
     void Confirm(float near, float medium, float far, PriorityCopy priorities, float defense)
     {
         foreach (var c in SettingsRules.Confirm(near, medium, far, priorities, defense)) Submit(c);
     }
 
-    PriorityCopy Priorities(IWorldView w) => PriorityCopy.Of(w.View<IPlayerSettingsView>()?.PrioritiesOf(screen.Local) ?? Array.Empty<(int, int)>());
-
-    IReadOnlyList<IArrangementGroupView> Arrangement(IWorldView w) =>
-        w.View<IPlayerSettingsView>()?.ArrangementOf(screen.Local) ?? Array.Empty<IArrangementGroupView>();
-
     void Submit(IGameCommand command)
     {
         var result = screen.Host!.Submit(command);
         if (!result.Queued) throw new ToolException($"the game dropped the command: {result.Reason}");
-        Acted();
     }
 }

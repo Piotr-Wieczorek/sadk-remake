@@ -1,3 +1,4 @@
+using Core.Game.ReadModel.Queries;
 using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Simulation;
@@ -108,7 +109,7 @@ public sealed partial class StatisticsPanel
     void PlayerSwitched(int id, bool marked)
     {
         graphEnabled[id] = marked;
-        RefreshPlayerGraph(World);
+        RefreshPlayerGraph(Shown());
     }
 
     /// <summary>
@@ -126,30 +127,31 @@ public sealed partial class StatisticsPanel
 
     /// <summary>
     /// <c>StatsPlayerInfo::Refresh</c> S 00645400 for the six rows (every frame): a row whose player is listed
-    /// (<see cref="StatisticsRules.Shows"/>) shows the display name (<c>Player_GetDisplayName</c> S 00645da0,
-    /// <see cref="DiplomacyRules.DisplayName"/>) in the player's interface colour (S 0060ee20), the state <c>textInWar</c> in
+    /// (<c>StatisticsRules.Shows</c>) shows the display name (<c>Player_GetDisplayName</c> S 00645da0,
+    /// <c>DiplomacyRules.DisplayName</c>) in the player's interface colour (S 0060ee20), the state <c>textInWar</c> in
     /// <c>colRed</c> when the viewer is an enemy of the player (<c>Player::IsEnemyOf</c> S 005be280), else <c>textFriendly</c> in
     /// <c>colGreen</c>, the switch and the avatar, with <c>textEmpty</c> hidden; any other row only <c>textEmpty</c>.
     /// </summary>
-    void RefreshPlayerRows(IWorldView w)
+    void RefreshPlayerRows()
     {
-        if (!PlayerTable.IsSlot(local) || w.View<IPlayersView>() is not { } table) return;
-        var me = table.PlayerOf(local);
+        if (!PlayerTable.IsSlot(local)) return;
+        var me = players.Of(local);
+        var setup = World.Setup;
         for (int i = 0; i < playerRows.Count; i++)
         {
             var row = playerRows[i];
-            var p = table.PlayerOf(i);
-            bool shows = StatisticsRules.Shows(p, me, DiplomacyRules.MapType(w));
+            var p = players.Of(i);
+            bool shows = StatisticsRules.Shows(p, me, map.MapType);
             Show(row.Empty, !shows);
             Show(row.Name, shows);
             Show(row.State, shows);
             Show(row.Button, shows);
             Show(row.Avatar, shows);
             if (!shows) continue;
-            if (row.Avatar is Avatars.AvatarView avatar) avatar.AvatarName = Avatars.AvatarNames.ForPlayer(w, i, p, out _);
+            if (row.Avatar is Avatars.AvatarView avatar) avatar.AvatarName = Avatars.AvatarNames.ForPlayer(map.MapType, setup, p, out _);
             if (row.Name?.Label is { } name)
             {
-                var (text, isKey) = DiplomacyRules.DisplayName(p, local, DiplomacyRules.MapType(w), w.Setup.Network);
+                var (text, isKey) = DiplomacyRules.DisplayName(p, local, map.MapType, setup.Network);
                 name.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
                 name.Text = isKey ? TranslationServer.Translate(text).ToString() : text;
                 var c = CurveColour(uiColours, colours.IndexOf(i));
@@ -210,7 +212,7 @@ public sealed partial class StatisticsPanel
         if (minutes == range) return;
         range = minutes;
         RefreshTimeLabels(playerTimeLabels, range);
-        RefreshPlayerGraph(World);
+        RefreshPlayerGraph(Shown());
     }
 
     /// <summary>
@@ -222,14 +224,15 @@ public sealed partial class StatisticsPanel
         if (series < 0 || series >= StatisticsCurves.Series) return;
         foreach (var c in curves) c.ClearPoints();
         category = series;
+        AskAnew();
         if (filter is not null && filter.Selected != series) filter.Selected = series;
-        RefreshPlayerGraph(World);
+        RefreshPlayerGraph(Shown());
     }
 
     /// <summary>
     /// <c>StatsGraphPlayers::RefreshGraphs</c> S 00642fe0 (hud-panels.md §3.1.4):
     /// <list type="number">
-    /// <item><description>a curve shows when its switch is on and the player is listed (<see cref="StatisticsRules.Shows"/>);</description></item>
+    /// <item><description>a curve shows when its switch is on and the player is listed (<c>StatisticsRules.Shows</c>);</description></item>
     /// <item><description>for each shown player with <c>n</c> samples of the category: with <c>n &gt; 1</c> the point list is resized
     /// to <c>n</c> and the maximum raised to the largest sample of the whole series; then the curve's place from its point
     /// list's size (<see cref="StatisticsCurves.Horizontal"/>) and its colour, the interface colour at the player's colour
@@ -241,28 +244,29 @@ public sealed partial class StatisticsPanel
     /// Nothing more when no player is shown. With no series of two or more samples the maximum stays the smallest integer: the
     /// labels show 0 and the curves keep their points.
     /// </summary>
-    void RefreshPlayerGraph(IWorldView w)
+    void RefreshPlayerGraph(StatisticsShown? answer)
     {
         RefreshTimeLabels(playerTimeLabels, range);
-        if (w.View<IStatisticsView>() is not { } stats || !PlayerTable.IsSlot(local) || w.View<IPlayersView>() is not { } table) return;
-        var me = table.PlayerOf(local);
+        if (!PlayerTable.IsSlot(local)) return;
+        var me = players.Of(local);
         var shown = new List<int>();
         for (int i = 0; i < curves.Count; i++)
         {
-            bool show = graphEnabled[i] && StatisticsRules.Shows(table.PlayerOf(i), me, DiplomacyRules.MapType(w));
+            bool show = graphEnabled[i] && StatisticsRules.Shows(players.Of(i), me, map.MapType);
             curves[i].Visible = show;
             if (show) shown.Add(i);
         }
         ShownPlayers = shown;
-        if (shown.Count == 0) return;
+        // the series are the answer's: none before the first answer of a question (the curves keep their points)
+        if (shown.Count == 0 || answer is null || answer.Series.Length < curves.Count) return;
         int max = int.MinValue;
         foreach (int i in shown)
         {
-            var series = stats.Series(i, category);
+            var series = answer.Series[i];
             var curve = curves[i];
-            if (series.Count > 1)
+            if (series.Length > 1)
             {
-                curve.Resize(series.Count);
+                curve.Resize(series.Length);
                 max = Math.Max(max, series.Max());
             }
             var (scale, offset) = StatisticsCurves.Horizontal(curve.Points.Count, range, curve.Size.X);
@@ -270,10 +274,7 @@ public sealed partial class StatisticsPanel
             curve.Colour = CurveColour(uiColours, colours.IndexOf(i));
         }
         foreach (int i in shown)
-        {
-            var series = stats.Series(i, category);
-            curves[i].SetPoints(StatisticsCurves.Points(series, max, curves[i].Points.Count));
-        }
+            curves[i].SetPoints(StatisticsCurves.Points(answer.Series[i], max, curves[i].Points.Count));
         SetValueLabels(playerValueLabels, max);
     }
 }

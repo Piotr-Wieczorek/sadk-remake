@@ -303,10 +303,12 @@ public sealed record NetSessionOptions
 /// every net tick goes with the package and is compared as the original compares it, and where it differs the peers
 /// exchange their per-system state hashes so the report names the systems.
 /// <para>
-/// Threads: the main thread calls <see cref="Pump()"/>, <see cref="Submit"/> and the room calls; the simulation thread
-/// <see cref="CanAdvance"/>, <see cref="TakeBoundaryCommands"/> and <see cref="EndNetTick"/>. One lock guards the state;
-/// the link's own threads only queue what arrives, and <see cref="Pump()"/> takes it, as the original's
-/// <c>Process_MainLoop</c> S 00410f70 does once per frame.
+/// Threads: the main thread calls <see cref="Pump()"/> and the room calls; the thread that runs the ticks (the simulation
+/// thread of a match, docs/remake/sim-boundary.md §4.3) the transport's calls: <see cref="Pump(NetTickState)"/> at every
+/// turn of its loop, <see cref="Submit"/>, <see cref="CanAdvance"/>, <see cref="TakeBoundaryCommands"/> and
+/// <see cref="EndNetTick"/>. One lock guards the state; the link's own threads only queue what arrives, and a pump takes
+/// it, as the original's <c>Process_MainLoop</c> S 00410f70 does once per frame. The events are raised outside the lock, on
+/// the thread that pumps or on <see cref="EventThread"/> alone.
 /// </para>
 /// </summary>
 public sealed partial class NetSession : ICommandTransport, IDisposable
@@ -541,8 +543,35 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
         FlushDescription();
     }
 
+    int eventThread;
+
+    /// <summary>
+    /// The thread the session's events are raised on (<see cref="DescriptionChanged"/>, <see cref="ChatReceived"/>), by its
+    /// managed id; null (the default): whichever thread pumps the session. A match whose simulation thread pumps the session
+    /// (<see cref="SimHost.StartThread"/>; docs/remake/sim-boundary.md §4.3) names the main thread here, and what arrived
+    /// waits for that thread's next <see cref="Pump()"/> or <see cref="RaiseEvents"/>.
+    /// </summary>
+    public int? EventThread
+    {
+        get => Volatile.Read(ref eventThread) is not 0 and var id ? id : null;
+        set => Volatile.Write(ref eventThread, value ?? 0);
+    }
+
+    bool OnEventThread => Volatile.Read(ref eventThread) is var id && (id == 0 || id == Environment.CurrentManagedThreadId);
+
+    /// <summary>
+    /// Raises the events of what arrived since they were raised last (<see cref="EventThread"/>): for the main thread's frame
+    /// while another thread pumps the session.
+    /// </summary>
+    public void RaiseEvents()
+    {
+        FlushChat();
+        FlushDescription();
+    }
+
     void FlushDescription()
     {
+        if (!OnEventThread) return;
         SessionDescription? snapshot = null;
         lock (sync)
         {
@@ -558,6 +587,7 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     /// </summary>
     void FlushChat()
     {
+        if (!OnEventThread) return;
         ChatMessage[] lines;
         lock (sync)
         {

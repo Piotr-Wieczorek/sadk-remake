@@ -16,6 +16,66 @@ public interface IWorldQuery<out TResult>
 }
 
 /// <summary>
+/// A query whose answer is an object it fills again (the content of a panel with its lists): a standing query hands it the
+/// answer it gave for the frame it now fills anew, which no reader holds any more, so a question watched every frame makes
+/// nothing new once its buffers have grown. An answer is valid for the frame it was read in: whoever keeps one longer copies it.
+/// </summary>
+[ModApi(Since = "0.3")]
+public interface IWorldRefill<TResult> : IWorldQuery<TResult>, IWorldRefill where TResult : class
+{
+    /// <summary>
+    /// The answer against the live world, filled into <paramref name="into"/> (an earlier answer of this query, free to be
+    /// written) or, when that is null or of another shape, into a new one.
+    /// </summary>
+    TResult Answer(IWorldView live, TResult? into);
+
+    TResult IWorldQuery<TResult>.Answer(IWorldView live) => Answer(live, null);
+
+    object IWorldRefill.AnswerInto(IWorldView live, object? into) => Answer(live, into as TResult);
+}
+
+/// <summary>
+/// <see cref="IWorldRefill{TResult}"/> without its result type, as the read model calls it.
+/// </summary>
+[ModApi(Since = "0.3")]
+public interface IWorldRefill
+{
+    /// <summary>
+    /// <see cref="IWorldRefill{TResult}.Answer(IWorldView, TResult)"/>; an <paramref name="into"/> of another type counts as none.
+    /// </summary>
+    object AnswerInto(IWorldView live, object? into);
+}
+
+/// <summary>
+/// A question written as a function of the world (<see cref="WorldQuery.Of{TResult}"/>): for a read made once, where a record of
+/// its own would say no more. The function runs on the thread that holds the world, under a query's rules
+/// (<see cref="IWorldQuery{TResult}"/>): it returns plain data, no view and nothing that refers into the world, and touches
+/// nothing of the interface. Two such questions are never equal, so it suits a one-shot question or one kept by its owner, not a
+/// question compared every frame.
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed class WorldRead<TResult> : IWorldQuery<TResult>
+{
+    readonly Func<IWorldView, TResult> read;
+
+    public WorldRead(Func<IWorldView, TResult> read) => this.read = read ?? throw new ArgumentNullException(nameof(read));
+
+    public TResult Answer(IWorldView live) => read(live);
+}
+
+/// <summary>
+/// Makes questions (<see cref="WorldRead{TResult}"/>).
+/// </summary>
+[ModApi(Since = "0.3")]
+public static class WorldQuery
+{
+    /// <summary>
+    /// The question <paramref name="read"/> answers: <c>host.Ask(WorldQuery.Of(w => w.View&lt;IMyView&gt;()?.Count ?? 0))</c>.
+    /// </summary>
+    public static WorldRead<TResult> Of<TResult>(Func<IWorldView, TResult> read) => new(read);
+}
+
+/// <summary>
 /// A query answered at every publication (<see cref="FramePublication.Watch{TResult}"/>): its answer belongs to the frame and is of
 /// the frame's tick (<see cref="IWorldFrame.TryAnswer{TResult}"/>, <see cref="ShownWorld.Answer{TResult}"/>). Dispose it to stop.
 /// </summary>
@@ -48,6 +108,8 @@ public sealed class StandingQuery<TResult> : StandingQuery
 {
     readonly TResult[] answers = new TResult[FramePublication.FrameCount];
     readonly long[] generations = new long[FramePublication.FrameCount];
+    // the answer made at once where no simulation thread runs (ShownWorld.TryAnswer), refilled in place by a refilling query
+    TResult atOnce = default!;
 
     internal StandingQuery(IWorldQuery<TResult> query, FramePublication? owner)
     {
@@ -62,9 +124,18 @@ public sealed class StandingQuery<TResult> : StandingQuery
 
     internal override void AnswerInto(IWorldView live, WorldFrame frame)
     {
-        answers[frame.Index] = Query.Answer(live);
+        // the frame is filled anew: the main thread has moved past the answer it held, so a refilling query may write it again
+        answers[frame.Index] = Refill(live, answers[frame.Index]);
         generations[frame.Index] = frame.Generation;
     }
+
+    TResult Refill(IWorldView live, TResult old) =>
+        Query is IWorldRefill refill ? (TResult)refill.AnswerInto(live, old) : Query.Answer(live);
+
+    /// <summary>
+    /// The answer against the live world now, for a reader on the thread that holds it (no simulation thread runs).
+    /// </summary>
+    internal TResult AnswerAtOnce(IWorldView live) => atOnce = Refill(live, atOnce);
 
     internal bool TryAnswerOf(WorldFrame frame, out TResult answer)
     {

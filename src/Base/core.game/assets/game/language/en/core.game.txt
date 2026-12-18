@@ -52,6 +52,8 @@
 !core.game.pauseBar	Pause band
 !core.game.pauseBar.FullWidth	Whole screen width
 !core.game.pauseBar.Original	The original's size
+!core.game.pauseMinimised	Pause while minimised
+!core.game.pauseMinimised.tip	A game without other players stands still while its window is minimised and goes on when the window is back. Network games always run on.
 !core.game.camera.up	Scroll up
 !core.game.camera.down	Scroll down
 !core.game.camera.left	Scroll left

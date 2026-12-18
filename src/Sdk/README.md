@@ -467,7 +467,10 @@ public sealed record Raid(int TargetPlayer) : IGameCommand
 ```
 
 The interface never calls the simulation: a button emits an intent, and a handler submits the command to the running
-match (`host.Submit(new Raid(2))`); the result comes back as a `CommandResolved` event.
+match (`host.Submit(new Raid(2))`); the result comes back as a `CommandResolved` event. The simulation runs on a thread
+of its own (below, "Which thread"), so the command does not run inside `Submit`: it is posted, runs between two ticks a
+moment later, and what it changed shows with a later frame. `Submit` tells at once only whether the session would drop it
+(a hang, a watcher).
 
 **Changing another command.** What a command does is looked up by its id: a class with `[CommandHandler("<command id>")]`
 (`ICommandHandler`) handles the base game's or another mod's command while the record stays as it is (its fields, its
@@ -739,11 +742,13 @@ plain records, as the screen reads them; `World.Building(e.Id)` finds the buildi
   `Build` instead. A loaded save runs your `Start` again, so the subscription is there in a loaded match too.
 - **State:** keep what a handler remembers in its system (and save it, as any system's state), not in variables the
   handler captured.
-- **Which thread:** the ticks run on the simulation's own thread while Godot draws the frame, so a handler (like every
-  system's `Update` and command) runs there. It may change the world, but it must not touch a Godot object: no node,
+- **Which thread:** the ticks run on the simulation's own thread, by its own clock, whatever the frames do (a frame
+  never waits for a tick, and a tick never for a frame), so a handler (like every system's `Update` and command) runs
+  there. It may change the world, but it must not touch a Godot object: no node,
   control, sound or resource (`GD.Print` is fine). To show what happened, emit an event
   of your own (a `SimEvent` record) and react to it on the main thread with the match's `c.Events.On<T>` (the next
-  section): that handler runs after the ticks, where nodes and the world's views are safe to use.
+  section): that handler runs with the frame that takes the tick's record, where nodes are safe to use; what it needs of
+  the world it takes from the event or asks ("What a part reads of the world").
 
 What a handler may do is what core.game's systems offer as their API. The ones marked `[ModApi]` (listed under "The
 supported surface") are meant for it, each with a friendly form on the object it acts on (below), for example
@@ -2108,7 +2113,7 @@ ctx.Own(MatchParts.Register("firstperson", c =>
 
 A part reacts to what the simulation did with the match's **events** (`c.Events`, `MatchEvents`): every event of the
 tick records, in their order, on the main thread after the ticks ran (at most a frame later), after the base game's own
-consumers. There a handler may read the world's views (`c.World`) and change nodes, the HUD and sounds; it is the main
+consumers. There a handler changes nodes, the HUD and sounds from what the event says; it is the main
 thread's twin of the simulation's `On<T>` above, matching the event's exact type as that does. Dispose what it returns to
 stop; a handler that throws is reported and removed.
 
@@ -2160,6 +2165,41 @@ every tick's systems, so it may only read. A world that is ticked without it end
 What the interface shows all the time is asked as a standing question instead of read per frame: `PlayerGoodBalance`
 (a player's stock of a good and its trend, the goods bar's figures) is answered with each publication
 (`WatchedAnswer<TQuery, TResult>`, `ISimHost.Watch`).
+
+#### What a part reads of the world
+
+The main thread of a match reads no live world (docs/remake/sim-boundary.md §4.4): the simulation runs on its own thread, and
+a read beside it would see half a tick. `c.World` (and `ISimHost.World`) on the main thread is what that thread has:
+
+| You need | Take it from |
+|---|---|
+| the match's fixed values | `c.World.Setup`, `.Registry`, `.Config<T>()`, the rules and match settings |
+| a cell's ground, owner, objects, build icons, fog | `c.World.Map` (`c.Grids`): the grid mirror, current with the frame shown |
+| the players (tribe, team, name, colour, state) | `c.Players` (`PlayerRoster`, `PlayerRow`) |
+| the map's name, type and starts | `c.MapInfo` |
+| what happened | `c.Events` (the tick records' events, with what each carries) |
+| anything else, once (a click, a panel that opens) | `c.Ask(world => …, answer => …)`, or a query type `c.Ask(new MyQuery(…), answer => …)`; from a selection action `selection.Ask` |
+| anything else, while it is shown | a standing question: `WatchedAnswer<TQuery, TResult>` / `ISimHost.Watch` |
+| an info box's content | the box's `BoxContent.Read`, which already runs on the simulation's thread |
+
+Any other read of `c.World` there (`View<T>()`, `TryGet`, `Query`) throws and names this table. The function you hand to
+`Ask` runs on the simulation's thread between two ticks: it reads what it likes of the world, changes nothing, touches no
+Godot object and returns plain data (numbers, keys, records of them), never a view or an entity; `answer` runs on the main
+thread with a later frame (at once where no simulation thread runs: `thread=false`, the map editor, a test's host). A
+function of yours that reads the world for such a question carries `[ReadsWorld]`, so the reader and the repository's test
+see where it may be called:
+
+```csharp
+// a match part, on the main thread: the walls near the walker from the grid mirror, a building's owner by a question
+if (c.World.Map is { } map && map.ObjectAt(cell, CellLayer.Building) is { IsValid: true } id)
+    c.Ask(world => world.TryGet<IBuildingView>(id, out var b) ? b.Owner : -1, owner => label.Text = OwnerName(owner));
+```
+
+The shipped mods keep this rule under a test (`ClientBoundaryTests.TheModsInterfaceCodeReadsNoLiveWorld`): outside the
+types of the simulation's side (a system, a rule's layer, a piece, a command, a component's state), which run on the
+simulation's thread anyway, a mod's code reads the live world only in a question, in a `[ReadsWorld]` function or in a
+function that is handed the world. `src/Mods/SadkMcp` shows the pattern for a tool that waits for its answer
+(`PlayerTools.Seen`), `src/Mods/Fleet` a box content and a selection action.
 
 ### The UI's look
 
@@ -2543,19 +2583,23 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLayer`, `WaterStreetLengthQuery`
 - `Core.Game.Net.Kernels`: `StreetOrder`, `StreetTraffic`
 - `Core.Game.ReadModel.Queries`: `AttackAvailability`, `AttackerCounts`, `AttackerCountsAnswer`,
-  `FlagRemoveBlockReason`, `NearestBuilding`, `PlacementRulesRefuse`, `PlannerState`, `PlayerGoodBalance` (since 0.3),
-  `PointsPlanner`, `SacrificeActionCodes`, `SacrificeActions`, `SacrificeOrderCheck`, `SeaRouteActionCodes`,
-  `SeaRouteActions`, `StreetCursor`, `StreetCursorAnswer`, `StreetPlan`, `StreetPlanAnswer`, `StreetPlanStep`,
-  `StreetPlanning`, `ToggleSoldierKindBlockReason`, `UpgradeBlockReason`
-- `Core.Game.Rendering`: `ExtraValues` (since 0.3), `IMapEnvironment` (since 0.3), `IMapLayer`, `MapGeometry.CellAt`,
-  `MapGeometry.CellCenter`, `MapGeometry.Extent`, `MapGeometry.HeightAt`, `MapGeometry.WaterY`, `MapLayers.Register`,
-  `MapServices.Register`, `MatchContext.Geometry`, `MatchContext.Grids` (since 0.3), `MatchContext.Intents`,
-  `MatchContext.Local`, `MatchContext.Renderer`, `MatchContext.View`, `MatchContext.World`, `MatchEvents`, `MatchParts`,
-  `MatchView.CameraOwner`, `MatchView.CutscenePlaying`, `MatchView.HideHud`, `MatchView.HudChanged`,
-  `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.PlayCutscene`,
-  `MatchView.StopCutscene`, `MatchView.TakeCamera`, `PlayerPalette` (since 0.3), `WeatherMix` (since 0.3)
+  `FlagOwnerAt` (since 0.3), `FlagRemoveBlockReason`, `HomeBuildingCell` (since 0.3), `NearestBuilding`,
+  `NearestBuildingPlace` (since 0.3), `NearestPlaceableCell` (since 0.3), `PlacementRulesRefuse`, `PlannerState`,
+  `PlayerGoodBalance` (since 0.3), `PlayerRow` (since 0.3), `PlayerRows` (since 0.3), `PointsPlanner`,
+  `SacrificeActionCodes`, `SacrificeActions`, `SacrificeOrderCheck`, `SeaRouteActionCodes`, `SeaRouteActions`,
+  `StreetCursor`, `StreetCursorAnswer`, `StreetPlan`, `StreetPlanAnswer`, `StreetPlanStep`, `StreetPlanning`,
+  `ToggleSoldierKindBlockReason`, `UpgradeBlockReason`
+- `Core.Game.Rendering`: `ExtraValues` (since 0.3), `IMapEnvironment` (since 0.3), `IMapLayer`, `MapFacts` (since 0.3),
+  `MapGeometry.CellAt`, `MapGeometry.CellCenter`, `MapGeometry.Extent`, `MapGeometry.HeightAt`, `MapGeometry.WaterY`,
+  `MapLayers.Register`, `MapServices.Register`, `MatchContext.Ask` (since 0.3), `MatchContext.Geometry`,
+  `MatchContext.Grids` (since 0.3), `MatchContext.Intents`, `MatchContext.Local`, `MatchContext.MapInfo` (since 0.3),
+  `MatchContext.Players` (since 0.3), `MatchContext.Questions` (since 0.3), `MatchContext.Renderer`,
+  `MatchContext.View`, `MatchContext.World`, `MatchEvents`, `MatchParts`, `MatchView.CameraOwner`,
+  `MatchView.CutscenePlaying`, `MatchView.HideHud`, `MatchView.HudChanged`, `MatchView.HudHiddenBy`,
+  `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.PlayCutscene`, `MatchView.StopCutscene`,
+  `MatchView.TakeCamera`, `PlayerPalette` (since 0.3), `PlayerRoster` (since 0.3), `WeatherMix` (since 0.3)
 - `Core.Game.Rendering.Avatars`: `AvatarModels`, `AvatarNames`, `AvatarView`
-- `Core.Game.Rendering.BuildMode`: `IBuildOverlay`
+- `Core.Game.Rendering.BuildMode`: `IBuildOverlay`, `LockedBuildings` (since 0.3), `LockedBuildingsQuestion` (since 0.3)
 - `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`
 - `Core.Game.Rendering.Characters`: `CharacterFamilies.Register`, `CharacterRecord`, `ICharacterPlaces`
 - `Core.Game.Rendering.Cinematics`: `Cinematic`, `CinematicPage`, `CinematicScreen`, `CinematicSpeakerSlot`,
@@ -2564,22 +2608,45 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.Rendering.Hud`: `BookDialog`, `HudWidgetContext.Built`, `HudWidgetContext.Disable`,
   `HudWidgetContext.Element`, `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.KeyAction`,
   `HudWidgetContext.Match`, `HudWidgetContext.Name`, `HudWidgetContext.Press`, `HudWidgetContext.Top`,
-  `HudWidgetContext.Ui`, `HudWidgetContext.Under`, `HudWidgets.Register`, `IHudWidget`, `TutorialPages`, `TutorialPanel`
+  `HudWidgetContext.Ui`, `HudWidgetContext.Under`, `HudWidgets.Register`, `IHudWidget`,
+  `StatisticsQuestion` (since 0.3), `StatisticsShown` (since 0.3), `StatsBuildingRow` (since 0.3), `TutorialPages`,
+  `TutorialPanel`
+- `Core.Game.Rendering.Hud.Sacrifices`: `SacrificeBarFrame` (since 0.3), `SacrificeBarLayout` (since 0.3),
+  `SacrificeBarQuestion` (since 0.3), `SacrificeGauge` (since 0.3), `SacrificeSlot` (since 0.3),
+  `SacrificeSlotState` (since 0.3)
+- `Core.Game.Rendering.InfoMaps`: `BuildingOverlayContent` (since 0.3), `BuildingOverlayInput` (since 0.3),
+  `FightOverlayContent` (since 0.3), `OverlayContent` (since 0.3), `OverlayQuestion` (since 0.3),
+  `OverlaySeed` (since 0.3), `OverlaySeedQuery` (since 0.3), `OverlayWanted` (since 0.3),
+  `SoldierOverlayContent` (since 0.3)
+- `Core.Game.Rendering.Minimap`: `MinimapBuilding` (since 0.3), `MinimapObjectsQuery` (since 0.3),
+  `MinimapSymbolsQuestion` (since 0.3), `MinimapSymbolsShown` (since 0.3), `MinimapWorldSymbol` (since 0.3)
 - `Core.Game.Rendering.Objects`: `IObjectPlaces`, `MapObjectRecord`, `ObjectLayer.Hide` (since 0.3),
   `ObjectLayer.NearFade`, `ObjectLayer.Records`, `ObjectVisual.Bounds`
+- `Core.Game.Rendering.Panels`: `ArrangementEntry` (since 0.3), `ArrangementGroup` (since 0.3),
+  `PlayerSettingsQuestion` (since 0.3), `PlayerSettingsShown` (since 0.3)
 - `Core.Game.Rendering.Particles`: `IEffectHandle`, `IMovieHandle`, `IParticles`
-- `Core.Game.Rendering.Selection`: `BoxMember`, `DepotBoxPart.ClickGood`, `DepotBoxPart.Flags`, `DepotBoxPart.List`,
-  `DepotBoxPart.SetSlot`, `GameActions`, `GameSelection`, `IInfoBox`, `InfoBox`, `InfoBoxExtension`,
-  `InfoBoxMilitary.OrderEntry`, `InfoBoxMilitary.SoldierEntry`, `InfoBoxPart`, `InfoBoxView.AddMember`,
-  `InfoBoxView.BuildMembers`, `InfoBoxView.Keep`, `InfoBoxView.Look`, `InfoBoxView.Member`, `InfoBoxView.Picture`,
-  `InfoBoxView.SetEntries`, `InfoBoxView.SetHeadline`, `InfoBoxView.SetWorker`, `InfoBoxes.Extend`,
-  `InfoBoxes.Register`, `InfoBoxes.RegisterChoice`, `MenuSelection.Actions`, `MenuSelection.Answer`,
-  `MenuSelection.Box`, `MenuSelection.Cell`, `MenuSelection.GameTarget`, `MenuSelection.Kind`,
+- `Core.Game.Rendering.Selection`: `ActionFact` (since 0.3), `BoxContent` (since 0.3), `BoxContentQuery` (since 0.3),
+  `BoxContentReader` (since 0.3), `BoxMember`, `BuildingDefaultBoxContent` (since 0.3),
+  `CatapultBoxContent` (since 0.3), `CatapultShown` (since 0.3), `ConstructionBoxContent` (since 0.3),
+  `DepotBoxContent` (since 0.3), `DepotBoxPart.ClickGood`, `DepotBoxPart.Flags`, `DepotBoxPart.List`,
+  `FightBoxContent` (since 0.3), `FightShown` (since 0.3), `FlagBoxContent` (since 0.3), `GameActions`, `GameSelection`,
+  `GoodButtonCellQuery` (since 0.3), `HoverAnswer` (since 0.3), `HoverQuestion` (since 0.3), `HoverTip` (since 0.3),
+  `IInfoBox`, `InfoBox`, `InfoBoxExtension`, `InfoBoxMilitary.OrderEntry`, `InfoBoxMilitary.SoldierEntry`,
+  `InfoBoxPart`, `InfoBoxPart<TContent>` (since 0.3), `InfoBoxView.AddMember`, `InfoBoxView.BuildMembers`,
+  `InfoBoxView.Keep`, `InfoBoxView.Look`, `InfoBoxView.Member`, `InfoBoxView.Picture`, `InfoBoxView.SetEntries`,
+  `InfoBoxView.SetHeadline`, `InfoBoxView.SetWorker`, `InfoBoxes.Extend`, `InfoBoxes.ExtendContent` (since 0.3),
+  `InfoBoxes.ExtendWithContent` (since 0.3), `InfoBoxes.Register`, `InfoBoxes.RegisterChoice`, `MenuSelection.Actions`,
+  `MenuSelection.Answer`, `MenuSelection.Ask` (since 0.3), `MenuSelection.Box`, `MenuSelection.Cell`,
+  `MenuSelection.GameTarget`, `MenuSelection.IsReader` (since 0.3), `MenuSelection.Kind`,
   `MenuSelection.LastStreetClick`, `MenuSelection.Local`, `MenuSelection.Mode`, `MenuSelection.Send`,
   `MenuSelection.StreetClickPending`, `MenuSelection.Target`, `MenuSelection.World`, `MilitaryBoxContent`,
-  `MilitaryBoxPart.Content`, `SelectionAction`, `SelectionActions.Add`, `SelectionActions.AddToBox`,
-  `SelectionActions.Register`, `SelectionKind`, `SelectionTarget`, `ShipBoxContent`, `ShipBoxPart.Content`,
-  `ShipBoxPart.ShowShip`, `ShipBoxPart.ShownShip`
+  `MilitaryBoxPart.Content`, `MilitaryShown` (since 0.3), `ProductSlot` (since 0.3), `ProductionBoxContent` (since 0.3),
+  `SacrificeBoxContent` (since 0.3), `SacrificeButtonLook` (since 0.3), `SacrificeShown` (since 0.3), `SelectionAction`,
+  `SelectionActions.Add`, `SelectionActions.AddToBox`, `SelectionActions.Register`, `SelectionChoice` (since 0.3),
+  `SelectionFacts` (since 0.3), `SelectionKind`, `SelectionMarks` (since 0.3), `SelectionMarksQuery` (since 0.3),
+  `SelectionPick` (since 0.3), `SelectionState` (since 0.3), `SelectionTarget`, `ShipBoxContent`, `ShipBoxPart.Content`,
+  `ShipBoxPart.ShownShip`, `ShipShown` (since 0.3), `SoldierTipFacts` (since 0.3), `SoldierTipQuery` (since 0.3),
+  `WorldHits` (since 0.3)
 - `Core.Game.Rendering.Streets`: `IStreetBuoys`
 - `Core.Game.Rendering.Terrain`: `IGroundOcclusion`, `OccluderKey`, `TerrainPatternMaterial` (since 0.3)
 - `Core.Game.Sacrifices`: `ArcherAttackSpeedEffect`, `ArcherHitChanceEffect`, `BuildingArmorEffect`,
@@ -2778,13 +2845,16 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`,
   `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`, `WorldBuildPhase`
 - `Sadk.Engine.Simulation.ReadModel`: `FramePublication`, `FrameSnapshot`, `GridChange`, `GridMirror`, `GridPatch`,
-  `GridPatcher`, `IWorldFrame`, `IWorldQuery<TResult>`, `MapSpanGrid<T>`, `PublishedAttribute`, `PublishedGrid`,
-  `PublishedGridAttribute`, `PublishedOverAttribute`, `PublisherSet`, `QueryTicket`, `QueryTicket<TResult>`,
-  `SharedWithFramesAttribute`, `ShownWorld`, `StandingQuery`, `StandingQuery<TResult>`, `ViewList<T>`, `ViewPublisher`,
-  `ViewPublisher<TView, TSnapshot>`, `ViewPublisherAttribute`, `WorldFrame`
+  `GridPatcher`, `IWorldFrame`, `IWorldQuery<TResult>`, `IWorldRefill` (since 0.3), `IWorldRefill<TResult>` (since 0.3),
+  `MapSpanGrid<T>`, `PublishedAttribute`, `PublishedGrid`, `PublishedGridAttribute`, `PublishedOverAttribute`,
+  `PublisherSet`, `QueryTicket`, `QueryTicket<TResult>`, `ReadsWorldAttribute` (since 0.3), `SharedWithFramesAttribute`,
+  `ShownWorld`, `StandingQuery`, `StandingQuery<TResult>`, `ViewList<T>`, `ViewPublisher`,
+  `ViewPublisher<TView, TSnapshot>`, `ViewPublisherAttribute`, `WorldFrame`, `WorldQuery` (since 0.3),
+  `WorldRead<TResult>` (since 0.3)
 - `Sadk.Formats.Binary`: `LittleEndianReader` (since 0.3), `LittleEndianWriter` (since 0.3), `TaggedReader` (since 0.3),
   `TaggedWriter` (since 0.3)
 - `Sadk.Formats.Map`: `Cell` (since 0.3)
+- `Sadk.Presentation.Audio`: `MusicFacts` (since 0.3), `MusicQuestion` (since 0.3)
 - `Sadk.Presentation.Campaign`: `CampaignData`, `CampaignMap`, `CampaignRules`, `CampaignTable`, `CampaignTile`,
   `MapStateKind`, `UserMapState`, `UserMapStates`, `UserProfile`
 - `Sadk.Presentation.Diagnostics`: `MemorySweep`
@@ -2797,9 +2867,11 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `WorldRenderer.Preparing`, `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`,
   `WorldServices.Register`
 - `Sadk.Presentation.Settings`: `InputActions.Declare`, `InputActions.Remove`
+- `Sadk.Presentation.Simulation`: `SimDriver.Hold` (since 0.3)
 - `Sadk.Presentation.Ui`: `CursorMode`, `CursorState`, `GoodSlot`, `UiCursor`, `UiCursorDef`, `UiCursors`,
   `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`, `UiRadialMenu`, `UiTextBlock`, `UiTips.RegisterProvider`
-- `Sadk.Session`: `AskedAnswer<TQuery, TResult>`, `StandingAnswers`, `WatchedAnswer<TQuery, TResult>`
+- `Sadk.Session`: `AskedAnswer<TQuery, TResult>`, `Questions` (since 0.3), `StandingAnswers`,
+  `WatchedAnswer<TQuery, TResult>`
 
 ## Rules that keep the game stable
 

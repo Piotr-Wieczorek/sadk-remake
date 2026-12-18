@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Logic;
 using Core.Game.Military;
 using Core.Game.Rendering.Panels;
@@ -6,6 +7,7 @@ using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace Core.Game.Rendering.Selection;
 
@@ -13,6 +15,7 @@ namespace Core.Game.Rendering.Selection;
 /// A product picture of the production box (<c>product0</c>, <c>product1</c>, <c>AlphaFanPicture</c>): the good its tooltip
 /// names, the icon's name in <c>iconconfig.xml &lt;Goods&gt;</c> and the fan's progress (1 full).
 /// </summary>
+[ModApi(Since = "0.3")]
 public readonly record struct ProductSlot(RegistryEntry Good, string IconName, float Progress);
 
 /// <summary>
@@ -30,6 +33,7 @@ public static class InfoBoxContent
     /// with <c>GoodList+0x1ac</c> set, which the constructor clears (00649543) and the flag box's <c>listGoods</c> (template
     /// <c>goodList</c>) does not set, so the order is stacks 0..5, then push order [known] S 0064a9b0.
     /// </summary>
+    [ReadsWorld]
     public static List<GoodSlot> FlagGoods(IWorldView world, EntityId flag)
     {
         var list = new List<GoodSlot>();
@@ -41,6 +45,7 @@ public static class InfoBoxContent
     /// <see cref="FlagGoods(IWorldView, EntityId)"/> into <paramref name="list"/> (cleared first), with <paramref name="stacks"/>
     /// as the stacks' buffer.
     /// </summary>
+    [ReadsWorld]
     public static void FlagGoods(IWorldView world, EntityId flag, List<FlagStackView> stacks, List<GoodSlot> list)
     {
         list.Clear();
@@ -57,6 +62,7 @@ public static class InfoBoxContent
     /// S 00565740: <c>Worker::IsInWorkCycle</c> S 0065c7d0) that worker's <see cref="ISettlerView.WorkProgress"/>
     /// (<c>Production::GetWorkProgress</c> S 00565770).
     /// </summary>
+    [ReadsWorld]
     public static float ProductProgress(IWorldView world, IBuildingView b, BuildingDef def)
     {
         if (def.Production.Product.Good?.Entry is null || def.Military.Catapult) return 1f;
@@ -172,6 +178,7 @@ public static class InfoBoxContent
     public static readonly Comparison<GoodSlot> Compare = CompareEntries;
 
     // the building's open requests (the depot's NeedGoods +0x44), in filing order, kept to the filter's goods
+    [ReadsWorld]
     internal static void AddRequests(IBuildingView b, List<GoodSlot> list, HashSet<RegistryEntry>? filter)
     {
         var requests = b.Requests;
@@ -189,6 +196,7 @@ public static class InfoBoxContent
     /// from its slot 10 (<see cref="ISettlerView.IsInWorkCycle"/>); without one amount 0 and marked "not available". The button shows
     /// no count (<c>SetEntry(…, false)</c>).
     /// </summary>
+    [ReadsWorld]
     internal static GoodSlot? WorkerOf(IWorldView world, IBuildingView b)
     {
         if ((b.Type?.Definition as BuildingDef)?.Production.Worker?.Entry is not { } worker) return null;
@@ -198,12 +206,14 @@ public static class InfoBoxContent
 
     // a present settler on a worker button: amount 1 of 1, its unit, moving (slot 9) and working (slot 10) as the original's
     // virtual calls give them (the settler's view)
+    [ReadsWorld]
     internal static GoodSlot SettlerSlot(IWorldView world, Sadk.Engine.Registry.RegistryEntry good, EntityId id)
     {
         world.TryGet<ISettlerView>(id, out var s);
         return new GoodSlot(good, Amount: 1, Max: 1, Moving: s?.HasNotArrived ?? false, Working: s?.IsInWorkCycle ?? false, Unit: id);
     }
 
+    [ReadsWorld]
     internal static TribeDef? TribeOf(IWorldView world, IBuildingView b) => world.View<IPlayersView>()?.PlayerOf(b.Owner).Tribe?.Definition as TribeDef;
 
     /// <summary>
@@ -218,6 +228,7 @@ public static class InfoBoxContent
     /// (<c>MenuSelection_MakeUniqueFromState</c> S 00615a10, <see cref="SelectionRules.Resolve"/>) and a ship's selection kind is 1
     /// or −1 (S 006156a0), never this box's 4.</para>
     /// </summary>
+    [ReadsWorld]
     public static float ConstructionProgress(IWorldView world, IBuildingView b)
     {
         if (b.Upgrading) return ProgressOf(b.UpgradeRemainingB, b.UpgradeRemainingA);

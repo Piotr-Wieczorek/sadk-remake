@@ -50,7 +50,7 @@ public sealed class TickRecord
     /// that receives the record and the next one: the host then reuses the samples' array for a later tick (SimHost.Motion.cs),
     /// so a consumer that keeps samples longer copies them.
     /// </summary>
-    public ReadOnlyMemory<MotionSample> Motion { get; }
+    public ReadOnlyMemory<MotionSample> Motion { get; internal set; }
 
     /// <summary>
     /// The changed values of the published grids (sim-boundary.md §4.4, <see cref="GridPatcher"/>), one patch per

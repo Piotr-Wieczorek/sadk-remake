@@ -44,9 +44,10 @@ public sealed class SelectionHandlers
     void Select(CellParams p)
     {
         if (Build.Target is not { } b) return;
-        b.Click(new MapPos(p.X, p.Y));
         var s = b.Selection;
-        GD.Print($"core.game.select: ({p.X}, {p.Y}): mode {s.Mode}, kind {s.Kind ?? "none"}, target {s.Target.Kind} {s.Target.Id}, actions [{string.Join(", ", s.Actions.Select(x => x ?? "-"))}]");
+        // the click is taken with the frame after it (the pick is asked of the simulation's thread)
+        b.Click(new MapPos(p.X, p.Y), () =>
+            GD.Print($"core.game.select: ({p.X}, {p.Y}): mode {s.Mode}, kind {s.Kind ?? "none"}, target {s.Target.Kind} {s.Target.Id}, actions [{string.Join(", ", s.Actions.Select(x => x ?? "-"))}]"));
     }
 
     [Handler("core.game.action")]
@@ -66,9 +67,11 @@ public sealed class SelectionHandlers
         if (Build.Target is not { } b) return;
         var s = b.Selection;
         if (s.Mode != 1) b.RightClick();
-        b.Click(new MapPos(p.X, p.Y));
-        if (s.Kind == SelectionKind.Flag) s.Execute(GameActions.FlagBuildStreet);
-        GD.Print($"core.game.street: ({p.X}, {p.Y}): mode {s.Mode}, waypoints {s.Street?.Waypoints.Count ?? 0}");
+        b.Click(new MapPos(p.X, p.Y), () =>
+        {
+            if (s.Kind == SelectionKind.Flag) s.Execute(GameActions.FlagBuildStreet);
+            GD.Print($"core.game.street: ({p.X}, {p.Y}): mode {s.Mode}, waypoints {s.Street?.Waypoints.Count ?? 0}");
+        });
     }
 
     [Handler("core.game.cancel")]
@@ -103,6 +106,11 @@ public sealed class SelectionHandlers
     {
         if (Build.Target?.Automation is not { } b) return;
         Vector2? at;
+        // the click follows the pointer: at once, or with the answer of the question a settler's or a ship's point asks
+        void Click(Vector2? where)
+        {
+            if (p.Click && where is { } point) b.MouseClick(point);
+        }
         if (p.Widget.Length > 0)
         {
             // the first shown widget of the name (a layout member's name, or a build menu button's building key)
@@ -124,8 +132,12 @@ public sealed class SelectionHandlers
         }
         else if (p.Ship.Length > 0)
         {
-            at = b.PointAtShip(p.Ship);
-            GD.Print($"core.game.pointer: ship {p.Ship}: {(at is { } s ? s.ToString() : "nothing on the screen")}");
+            b.PointAtShip(p.Ship, found =>
+            {
+                GD.Print($"core.game.pointer: ship {p.Ship}: {(found is { } s ? s.ToString() : "nothing on the screen")}");
+                Click(found);
+            });
+            return;
         }
         else if (p.Route >= 0)
         {
@@ -135,10 +147,14 @@ public sealed class SelectionHandlers
         else
         {
             SettlerType? type = Enum.TryParse<SettlerType>(p.Settler, true, out var t) ? t : null;
-            at = b.PointAt(p.X >= 0 && p.Y >= 0 ? new MapPos(p.X, p.Y) : MapPos.None, p.Up, type);
-            GD.Print($"core.game.pointer: ({p.X}, {p.Y}) up {p.Up} settler {p.Settler}: {(at is { } s ? s.ToString() : "nothing on the screen")}");
+            b.PointAt(p.X >= 0 && p.Y >= 0 ? new MapPos(p.X, p.Y) : MapPos.None, p.Up, type, found =>
+            {
+                GD.Print($"core.game.pointer: ({p.X}, {p.Y}) up {p.Up} settler {p.Settler}: {(found is { } s ? s.ToString() : "nothing on the screen")}");
+                Click(found);
+            });
+            return;
         }
-        if (p.Click && at is { } point) b.MouseClick(point);
+        Click(at);
     }
 }
 

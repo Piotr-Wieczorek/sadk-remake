@@ -3,6 +3,7 @@ using Core.Game.Map.Kernels;
 using Core.Game.Rendering.Selection;
 using Godot;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace Core.Game.Rendering.BuildMode;
 
@@ -82,6 +83,7 @@ public static class StreetCursorRules
     /// <param name="height">the height of a cell's sample vertex (<see cref="HexGrid.SampleVertex"/>)</param>
     /// <param name="queries">the street queries; null draws only the anchor and the path's neighbours</param>
     /// <param name="into">the list the markers are appended to</param>
+    [ReadsWorld]
     public static void Markers(StreetBuildMode? street, MapPos cursor, Func<MapPos, bool> inMap, Func<MapPos, int> height,
                                IStreetNetQueries? queries, List<StreetCursorMarker> into)
     {

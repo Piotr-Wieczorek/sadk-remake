@@ -1,3 +1,4 @@
+using Core.Game.ReadModel.Queries;
 using System.Xml.Linq;
 using Godot;
 using Core.Game.Rendering.BuildMode;
@@ -74,7 +75,16 @@ public sealed partial class IngameSettingsPanel : Control
     UiButton? drag;
     Texture2D? notUsed;
     PriorityCopy? copy;
-    IReadOnlyList<IArrangementGroupView> groups = Array.Empty<IArrangementGroupView>();
+    // the goods distribution as the panel was answered it when it opened, and its groups that get a button
+    IReadOnlyList<ArrangementGroup> arrangement = Array.Empty<ArrangementGroup>();
+    IReadOnlyList<ArrangementGroup> groups = Array.Empty<ArrangementGroup>();
+    // the panel asked what it loads and has not been answered yet
+    bool opening;
+
+    /// <summary>
+    /// The panel was asked to open and waits for the world's answer (<see cref="Open"/>).
+    /// </summary>
+    public bool Opening => opening;
     int picked = -1, selectedGroup = -1;
 
     UiFader Fader => UiFader.Of(this);
@@ -108,11 +118,18 @@ public sealed partial class IngameSettingsPanel : Control
     /// <param name="hotkeyClick">clicks a HUD button of the frame for its hotkey while it is shown (<c>btSettings</c>)</param>
     /// <param name="palette">the players' colours, whose interface colours name the players (null: the original's eight of
     /// <c>iconconfig.xml</c>)</param>
+    /// <param name="players">the match's player roster (the diplomacy rows)</param>
+    /// <param name="map">the match's map facts (the map type the rows' names go by)</param>
+    /// <param name="questions">the match's one-shot questions: what the panel loads when it opens is asked through them</param>
     public IngameSettingsPanel(UiBuilder ui, XDocument? layout, ISimHost host, int local, Func<IGameCommand, bool> submit, IconConfig icons,
-                               CurrentMatch match, IntentEmitter intents, Action<string> hotkeyClick, PlayerPalette? palette = null)
+                               CurrentMatch match, IntentEmitter intents, Action<string> hotkeyClick, PlayerPalette? palette,
+                               PlayerRoster players, MapFacts map, Questions questions)
     {
         this.ui = ui;
         this.host = host;
+        this.players = players;
+        this.map = map;
+        this.questions = questions;
         this.local = local;
         this.submit = submit;
         goods = icons.Goods;
@@ -228,11 +245,9 @@ public sealed partial class IngameSettingsPanel : Control
 
     IEnumerable<T> FindAll<T>(string name) where T : class => FindChildren(name, "", true, false).OfType<T>();
 
-    // the local player's view, null while the player table has none for it
-    IPlayerView? Me => PlayerTable.IsSlot(local) ? host.World.View<IPlayersView>()?.PlayerOf(local) : null;
-
-    // the local player's transport priorities and goods distribution
-    IPlayerSettingsView? Settings => host.World.View<IPlayerSettingsView>();
+    readonly PlayerRoster players = null!;
+    readonly MapFacts map = null!;
+    readonly Questions questions = null!;
 
     /// <summary>
     /// Opens the panel as a new one (fade in): the sliders take the local player's values, a fresh priority copy is taken, the
@@ -241,7 +256,7 @@ public sealed partial class IngameSettingsPanel : Control
     /// </summary>
     public void Open(int tab = -1)
     {
-        if (Me is not { } me) return;
+        if (!PlayerTable.IsSlot(local)) return;
         // a panel the player works in: the HUD shown again when it was hidden (MatchView.HideHud)
         match.RevealHud();
         if (IsOpen)
@@ -249,15 +264,32 @@ public sealed partial class IngameSettingsPanel : Control
             if (tabs is not null && tab >= 0 && tab < tabs.Pages.Count) tabs.Select(tab, notify: false);
             return;
         }
+        // what the panel loads is the world's (the factors, the priorities, the distribution): asked of the thread that holds
+        // it, the panel opens with the answer (at once where no simulation thread runs, else a frame later)
+        if (opening) return;
+        opening = true;
+        questions.Ask(new PlayerSettingsQuestion(local), loaded =>
+        {
+            opening = false;
+            if (!loaded.Known || IsOpen) return;
+            Load(loaded, tab);
+        });
+    }
+
+    void Load(PlayerSettingsShown loaded, int tab)
+    {
         // OnXmlLoaded S 00621480: SetValue of the four sliders (notifying; nothing observes them), RefreshGoodSlots, the drag
         // slot hidden
-        near?.SetValue(me.Military.NearFactor, notify: true);
-        medium?.SetValue(me.Military.MediumFactor, notify: true);
-        far?.SetValue(me.Military.FarFactor, notify: true);
-        defense?.SetValue(me.Military.DefenseFactor, notify: true);
+        near?.SetValue(loaded.Near, notify: true);
+        medium?.SetValue(loaded.Medium, notify: true);
+        far?.SetValue(loaded.Far, notify: true);
+        defense?.SetValue(loaded.Defense, notify: true);
         CancelDrag(silent: true);
-        LoadCopy();
+        copy = PriorityCopy.Of(loaded.Priorities);
+        picked = -1;
+        RedrawSlots();
         selectedGroup = -1;
+        arrangement = loaded.Arrangement;
         LoadGroups();
         // a new panel's tab control shows its page at once (TabControl::LoadFromXml S 004bad00 with the fade time 0)
         tabs?.Select(tab >= 0 && tab < tabs.Pages.Count ? tab : tabs.DefaultTab, notify: false, fade: false);
@@ -283,13 +315,6 @@ public sealed partial class IngameSettingsPanel : Control
     {
         if (Visible && tab < 0) Close();
         else Open(tab);
-    }
-
-    void LoadCopy()
-    {
-        copy = PriorityCopy.Of(Settings?.PrioritiesOf(local) ?? Array.Empty<(int, int)>());
-        picked = -1;
-        RedrawSlots();
     }
 
     // the slots (S 00620460): slot r shows the good at rank r of the copy, a rank without one is disabled and shows the
@@ -372,8 +397,8 @@ public sealed partial class IngameSettingsPanel : Control
     /// </summary>
     void LoadGroups()
     {
-        if (host.World.Registry is not { } registry || Settings is not { } settings) return;
-        groups = SettingsRules.Groups(settings.ArrangementOf(local), registry);
+        if (host.World.Registry is not { } registry) return;
+        groups = SettingsRules.Groups(arrangement, registry);
         for (int i = 0; i < groupButtons.Length; i++)
         {
             if (groupButtons[i] is not { } b) continue;
@@ -412,7 +437,7 @@ public sealed partial class IngameSettingsPanel : Control
 
     int? SelectedGood => SettingsRules.SelectedGood(groups, selectedGroup);
 
-    IArrangementGroupView? GroupOf(int? good) => Settings is { } settings ? SettingsRules.GroupOf(settings.ArrangementOf(local), good) : null;
+    ArrangementGroup? GroupOf(int? good) => SettingsRules.GroupOf(arrangement, good);
 
     /// <summary>
     /// <c>ShowGoodDistribution</c> S 006413c0: the player's first group of the good (none: the pairs stay as they are), up to six
@@ -441,25 +466,29 @@ public sealed partial class IngameSettingsPanel : Control
     void WeightChanged(int pair, float value)
     {
         if (GroupOf(SelectedGood) is not { } group) return;
-        submit(SettingsRules.Weight(group, pairEntry[pair], value));
+        // the panel's copy follows what the player sets, so the group shown again shows it
+        int entry = pairEntry[pair];
+        if (entry >= 0 && entry < group.Entries.Length) group.Entries[entry] = group.Entries[entry] with { Weight = value };
+        submit(SettingsRules.Weight(group, entry, value));
     }
 
     /// <summary>
     /// <c>MilitaryPanel::UpdatePlayerRow</c> S 00641ab0 for the six rows (<c>MilitaryPanel::Update</c> S 00641a60, every frame):
-    /// a row whose player <see cref="DiplomacyRules.Shows"/> shows the ally or the enemy shape, the name in the player's UI
+    /// a row whose player <see cref="DiplomacyRules.Shows(in PlayerRow, in PlayerRow, int)"/> shows the ally or the enemy shape, the name in the player's UI
     /// colour, the relation text in its colour and the avatar, with <c>lbEmpty</c> hidden; any other row shows only
     /// <c>lbEmpty</c>.
     /// </summary>
     void UpdateDiplomacy()
     {
-        var w = host.World;
-        if (!PlayerTable.IsSlot(local) || w.View<IPlayersView>() is not { } table) return;
-        var me = table.PlayerOf(local);
+        if (!PlayerTable.IsSlot(local) || players.Slots == 0) return;
+        var setup = host.World.Setup;
+        var me = players.Of(local);
         for (int i = 0; i < rows.Length; i++)
         {
             var row = rows[i];
-            var p = table.PlayerOf(i);
-            if (!DiplomacyRules.Shows(p, me, DiplomacyRules.MapType(w)))
+            var p = players.Of(i);
+            if (!DiplomacyRules.Shows(p, me, map.MapType))
+
             {
                 Show(row.Empty, true);
                 Show(row.ShapeAlly, false);
@@ -474,7 +503,7 @@ public sealed partial class IngameSettingsPanel : Control
             Show(row.ShapeAlly, !enemy);
             if (row.Name?.Label is { } name)
             {
-                var (text, isKey) = DiplomacyRules.DisplayName(p, local, DiplomacyRules.MapType(w), w.Setup.Network);
+                var (text, isKey) = DiplomacyRules.DisplayName(p, local, map.MapType, setup.Network);
                 // the name is set untranslated (Text::SetText(…, false)); a key is translated first (Player_GetDisplayName)
                 name.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
                 name.Text = isKey ? TranslationServer.Translate(text).ToString() : text;
@@ -490,7 +519,7 @@ public sealed partial class IngameSettingsPanel : Control
             // the row's 3D in-game avatar (t_avatar: dist 18, offset 0 50, elevation 5, clipping), chosen by
             // Avatar::SetupForPlayer S 0060eac0 (a computer's or an offline game's: its tribe's name and level + 1,
             // SetNameFromTribe S 0060e9a0; a campaign's: the player's name; a network player's: slot_<n>)
-            if (row.Avatar is Avatars.AvatarView avatar) avatar.AvatarName = Avatars.AvatarNames.ForPlayer(w, i, p, out _);
+            if (row.Avatar is Avatars.AvatarView avatar) avatar.AvatarName = Avatars.AvatarNames.ForPlayer(map.MapType, setup, p, out _);
             Show(row.Avatar, true);
             Show(row.Empty, false);
             Show(row.Name, true);
@@ -618,7 +647,7 @@ public sealed class SettingsHandlers
     {
         if (Panel.Target is not { } s) return;
         s.Toggle(p.Tab);
-        GD.Print($"core.game.settings: {(s.IsOpen ? $"open, tab {s.Tab}" : "closed")}");
+        GD.Print($"core.game.settings: {(s.IsOpen ? $"open, tab {s.Tab}" : s.Opening ? "opening" : "closed")}");
     }
 
     [Handler("core.game.settings.move")]

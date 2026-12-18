@@ -301,9 +301,9 @@ public sealed class InfoBoxTests
         foreach (var (box, target) in new[] { (SelectionKind.Flag, flag), (SelectionKind.BuildingDefault, castle) })
         {
             var part = BaseSelection.Read<InfoBoxPart>(world, box, target);
-            for (int i = 0; i < 10; i++) part.Update(world, target, 0);
+            for (int i = 0; i < 10; i++) part.Read(world, target, 0);
             long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++) part.Update(world, target, 0);
+            for (int i = 0; i < 100; i++) part.Read(world, target, 0);
             // what is left is the views' own reads (a flag's or a building's lookup and the flag's stacks): [TODO] those of the
             // building and street net views allocate per call
             Assert.True((GC.GetAllocatedBytesForCurrentThread() - before) / 100 <= 128, $"{box}: {(GC.GetAllocatedBytesForCurrentThread() - before) / 100} bytes per frame");

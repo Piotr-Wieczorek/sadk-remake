@@ -359,8 +359,9 @@ public sealed partial class World : IWorldView
     /// <summary>
     /// The thread guard (docs/remake/sim-boundary.md §4.3, §10): with a managed thread id set, the world's entry points
     /// (its systems, views, entities, queries, commands, ticks and events) throw on every other thread. The tick driver
-    /// that runs the ticks on a thread of its own sets it to the thread that holds the world at each handoff (in debug builds
-    /// and tests, with its fences); 0 lets every thread in.
+    /// that runs the ticks on a thread of its own pins it to that thread for as long as the thread runs (in debug builds and
+    /// tests, with its fences), so a use of the live world from any other thread throws, the driver's own main-thread code
+    /// included: what the main thread wants of the world it asks of that thread. 0 lets every thread in.
     /// </summary>
     public void GuardThread(int managedThreadId) => guardThread = managedThreadId;
 
@@ -372,8 +373,10 @@ public sealed partial class World : IWorldView
     void CheckThread()
     {
         int owner = guardThread;
-        if (owner != 0 && owner != Environment.CurrentManagedThreadId)
-            throw new InvalidOperationException($"thread guard: the world was used on thread {Environment.CurrentManagedThreadId} while thread {owner} holds it (tick {Tick}; sim-boundary.md §4.3)");
+        if (owner == 0) return;
+        int current = Environment.CurrentManagedThreadId;
+        if (owner != current)
+            throw new InvalidOperationException($"thread guard: the world was used on thread {current} while the simulation's thread {owner} runs it (tick {Tick}); the presentation reads the tick records and asks queries (sim-boundary.md §4.3, §4.4)");
     }
 
     public bool TryGetSystem<T>(out T system) where T : SimSystem
