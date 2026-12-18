@@ -49,8 +49,11 @@ public enum SurfaceMode
 public sealed class TerrainSurface
 {
     readonly float[] heights;       // world heights per grid vertex
-    readonly Vector3[] normals;     // the stored vertex normals (the original's, S 006c0410)
-    Vector3[]? smoothNormals;       // the smooth surface's vertex normals, made on first use
+    // the smooth surface's vertex normals, made on first use: x and z as signed 16-bit fractions in one int (y follows, the
+    // normals point up), a third of three floats on a large map (a 1024 x 1024 map: 64 MB instead of 192) and closer than
+    // anything that reads them keeps (the textures take 8 bits). The stored normals (the original's) are worked out where
+    // they are read: four samples each
+    int[]? smoothNormals;
     readonly object smoothLock = new();
 
     public int VertexWidth { get; }
@@ -72,8 +75,6 @@ public sealed class TerrainSurface
         OriginZ = -(VertexHeight - 1) * StepZ / 2;
         heights = new float[VertexWidth * VertexHeight];
         for (int i = 0; i < heights.Length; i++) heights[i] = map.Heights[i] * HeightScale;
-        normals = new Vector3[heights.Length];
-        ComputeNormals(0, 0, VertexWidth - 1, VertexHeight - 1);
     }
 
     /// <summary>
@@ -86,12 +87,12 @@ public sealed class TerrainSurface
     /// <summary>
     /// Takes new heights over an inclusive rectangle of grid vertices (<c>MapChanged(Heights, rect)</c>, docs/remake/renderer.md
     /// §10.2): the samples inside it from the map's heights; then, around the samples that really changed (the original's
-    /// rectangle carries a margin of 16 vertices, S 00672df0), the stored normals and, once made, the smooth normals as far as
-    /// the samples reach (<see cref="Reach"/>), on workers. Returns the rectangle of grid vertices around which the surface may
+    /// rectangle carries a margin of 16 vertices, S 00672df0), the smooth normals, once made, as far as the samples reach
+    /// (<see cref="Reach"/>), on workers (the stored normals are worked out where they are read). Returns the rectangle of grid vertices around which the surface may
     /// have changed: the changed samples' rectangle grown by <see cref="Reach"/> and one more vertex (a point depends on its
     /// fine triangle's corners), clamped to the grid; empty (<c>X0 &gt; X1</c>) when no sample changed.
     /// <para>
-    /// Runs on the main thread while workers may read the surface: the samples and both normal arrays are written in place,
+    /// Runs on the main thread while workers may read the surface: the samples and the smooth normals are written in place,
     /// and readers take no lock (the smooth normals' lock only guards their first computation), so a reader during the
     /// update may see a mix of old and new values inside the returned rectangle and nowhere else. Every such reader is to
     /// be run again over it and its result dropped: the terrain's normal patches are versioned by the changes they overlap
@@ -115,12 +116,11 @@ public sealed class TerrainSurface
         if (cx0 > cx1) return (0, 0, -1, -1);
         int gx0 = Math.Max(0, cx0 - Reach), gy0 = Math.Max(0, cy0 - Reach);
         int gx1 = Math.Min(VertexWidth - 1, cx1 + Reach), gy1 = Math.Min(VertexHeight - 1, cy1 + Reach);
-        ComputeNormals(Math.Max(0, cx0 - 1), Math.Max(0, cy0 - 1), Math.Min(VertexWidth - 1, cx1 + 1), Math.Min(VertexHeight - 1, cy1 + 1));
         lock (smoothLock)
             if (smoothNormals is { } sn)
                 Parallel.For(gy0, gy1 + 1, ParallelWork.Options, vy =>
                 {
-                    for (int vx = gx0; vx <= gx1; vx++) sn[vy * VertexWidth + vx] = SmoothNormalOf(vx, vy);
+                    for (int vx = gx0; vx <= gx1; vx++) sn[vy * VertexWidth + vx] = Pack(SmoothNormalOf(vx, vy));
                 });
         return (Math.Max(0, gx0 - 1), Math.Max(0, gy0 - 1), Math.Min(VertexWidth - 1, gx1 + 1), Math.Min(VertexHeight - 1, gy1 + 1));
     }
@@ -133,12 +133,34 @@ public sealed class TerrainSurface
     /// <summary>
     /// A grid vertex's stored normal (unit length).
     /// </summary>
-    public Vector3 StoredNormal(int vx, int vy) => normals[vy * VertexWidth + vx];
+    public Vector3 StoredNormal(int vx, int vy)
+    {
+        // the original's (S 006c0410): the slope along the row from the two row neighbours, across the rows from the
+        // neighbouring rows' heights at the vertex's x
+        int vw = VertexWidth, vh = VertexHeight;
+        float x = X(vx + 0.5f * (vy & 1)), y = Sample(vx, vy);
+        int l = Math.Max(vx - 1, 0), r = Math.Min(vx + 1, vw - 1);
+        float xl = X(l + 0.5f * (vy & 1)), xr = X(r + 0.5f * (vy & 1));
+        float zUp = vy > 0 ? RowHeight(vy - 1, x) : y, zDn = vy < vh - 1 ? RowHeight(vy + 1, x) : y;
+        float dx = (Sample(r, vy) - Sample(l, vy)) / Math.Max(xr - xl, 1e-6f);
+        float dzD3d = (zDn - zUp) / (2 * StepZ);                     // along the original's +z
+        return Vector3.Normalize(new Vector3(-dx, 1, dzD3d));       // Godot z = -D3D z
+    }
 
     /// <summary>
     /// A grid vertex's normal on the smooth surface: the average of the surrounding patches' normals there.
     /// </summary>
-    public Vector3 SmoothNormal(int vx, int vy) => SmoothNormals()[vy * VertexWidth + vx];
+    public Vector3 SmoothNormal(int vx, int vy) => Unpack(SmoothNormals()[vy * VertexWidth + vx]);
+
+    // a unit normal that points up as x and z in 16 bits each, and back
+    static int Pack(Vector3 n) =>
+        (ushort)(short)MathF.Round(Math.Clamp(n.X, -1, 1) * short.MaxValue) | (int)(ushort)(short)MathF.Round(Math.Clamp(n.Z, -1, 1) * short.MaxValue) << 16;
+
+    static Vector3 Unpack(int packed)
+    {
+        float x = (short)(packed & 0xffff) / (float)short.MaxValue, z = (short)(packed >> 16) / (float)short.MaxValue;
+        return new Vector3(x, MathF.Sqrt(MathF.Max(0, 1 - x * x - z * z)), z);
+    }
 
     /// <summary>
     /// A grid vertex's place in grid space.
@@ -368,7 +390,7 @@ public sealed class TerrainSurface
     Vector3 NormalField((int X, int Y) a, (int X, int Y) b, (int X, int Y) c, float u, float v, float w)
     {
         var sn = SmoothNormals();
-        Vector3 na = sn[a.Y * VertexWidth + a.X], nb = sn[b.Y * VertexWidth + b.X], nc = sn[c.Y * VertexWidth + c.X];
+        Vector3 na = Unpack(sn[a.Y * VertexWidth + a.X]), nb = Unpack(sn[b.Y * VertexWidth + b.X]), nc = Unpack(sn[c.Y * VertexWidth + c.X]);
         Vector3 pa = Position(a), pb = Position(b), pc = Position(c);
         static Vector3 Mid(Vector3 p0, Vector3 n0, Vector3 p1, Vector3 n1)
         {
@@ -391,17 +413,17 @@ public sealed class TerrainSurface
 
     // asked per sample point (a street's vertices, the normal texture's texels): the made array without an allocation. The
     // making is a method of its own, since a method with a lambda allocates the lambda's closure where it begins, made or not
-    Vector3[] SmoothNormals() => smoothNormals ?? MakeSmoothNormals();
+    int[] SmoothNormals() => smoothNormals ?? MakeSmoothNormals();
 
-    Vector3[] MakeSmoothNormals()
+    int[] MakeSmoothNormals()
     {
         lock (smoothLock)
         {
             if (smoothNormals is { } d2) return d2;
-            var result = new Vector3[heights.Length];
+            var result = new int[heights.Length];
             Parallel.For(0, VertexHeight, ParallelWork.Options, vy =>
             {
-                for (int vx = 0; vx < VertexWidth; vx++) result[vy * VertexWidth + vx] = SmoothNormalOf(vx, vy);
+                for (int vx = 0; vx < VertexWidth; vx++) result[vy * VertexWidth + vx] = Pack(SmoothNormalOf(vx, vy));
             });
             smoothNormals = result;
             return result;
@@ -422,28 +444,6 @@ public sealed class TerrainSurface
             sum += new Patch(this, (vx, vy), p, q).Normal(1, 0, 0);
         }
         return sum == Vector3.Zero ? Vector3.UnitY : Vector3.Normalize(sum);
-    }
-
-    // ── The original's stored normals ───────────────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// The stored vertex normals as the original computes them (S 006c0410): the slope along the row from the two row
-    /// neighbours, across the rows from the neighbouring rows' heights at the vertex's x.
-    /// </summary>
-    void ComputeNormals(int x0, int y0, int x1, int y1)
-    {
-        int vw = VertexWidth, vh = VertexHeight;
-        for (int vy = y0; vy <= y1; vy++)
-            for (int vx = x0; vx <= x1; vx++)
-            {
-                float x = X(vx + 0.5f * (vy & 1)), y = Sample(vx, vy);
-                int l = Math.Max(vx - 1, 0), r = Math.Min(vx + 1, vw - 1);
-                float xl = X(l + 0.5f * (vy & 1)), xr = X(r + 0.5f * (vy & 1));
-                float zUp = vy > 0 ? RowHeight(vy - 1, x) : y, zDn = vy < vh - 1 ? RowHeight(vy + 1, x) : y;
-                float dx = (Sample(r, vy) - Sample(l, vy)) / Math.Max(xr - xl, 1e-6f);
-                float dzD3d = (zDn - zUp) / (2 * StepZ);                     // along the original's +z
-                normals[vy * vw + vx] = Vector3.Normalize(new Vector3(-dx, 1, dzD3d));   // Godot z = -D3D z
-            }
     }
 
     // The height along a vertex row at a Godot x, linear between the row's vertices (clamped to the row).

@@ -36,6 +36,18 @@ calls changed, a mod built against 0.3 is built again).
 - `type sealed class Core.Game.Navy.NavySystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Military.IMilitaryNavy, Core.Game.Navy.IVillageNavy, Core.Game.Net.IStreetNetHooks, Core.Game.Sacrifices.ISacrificeNavy, Core.Game.Settlers.ISettlerShips, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapPartSource, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.IMotionSource, Sadk.Engine.Simulation.INavyQueries, Sadk.Engine.Simulation.ISaveSection [BuildOrder(2, Before = "core.game.settlers"), SaveSection(1), SimSystem("core.game.navy", After = "core.game.military")]`
   Now also `IRenderInputSource` (the ships' render inputs, `ShipRenderInputsChanged`, and whether a route is served, `ShipRouteServedChanged`). Nothing to change in a mod's source.
 
+**Map-sized shader globals are texture arrays** (shader source: a mod's shader that calls the functions of the base
+game's includes compiles unchanged; one that samples these globals itself is changed).
+
+- `global uniform sampler2DArray sadk_tg_heights`, `sadk_tg_normals`, `sadk_tg_layers`, `sadk_tg_scales`,
+  `sadk_terrain_levels`, `sadk_terrain_normals`, `sadk_plot_cover`, `sadk_fow_tex`, `sadk_fow_blocks`,
+  `sadk_ground_occlusion`, and the water material's `overlay` and `shore_field`
+  Each was one `sampler2D` of the map's size and is now a `sampler2DArray` with one layer per tile along the terrain's
+  chunks, so a change sends only the tiles it touches (renderer.md §10.6 "Tiles"). Read a texel through
+  `sadk_tile_texel` or `sadk_tile_uv` of `shaders/tiles.gdshaderinc` with the shape global that stands beside each
+  texture, or through the include that owns the texture (`fow.gdshaderinc`, `terrain/occlusion.gdshaderinc`,
+  `buildings/plot_cover.gdshaderinc`, the terrain's own includes).
+
 **A sacrifices view counts its changes** (pattern 3, docs/remake/sim-boundary.md §4.4; a mod's system that implements
 `ISacrificesView` adds one member, nothing else changes).
 

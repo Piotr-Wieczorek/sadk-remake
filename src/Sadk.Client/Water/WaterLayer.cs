@@ -27,7 +27,8 @@ namespace Core.Game.Rendering;
 /// </para>
 /// <para>
 /// Height changes (<see cref="MapChanged"/>): the shore fade's overlay is made again, the water regions whose blocks came
-/// or went are rebuilt, the mirror request follows, and the skirt is built again when its edge height changed (the original
+/// or went are rebuilt, the mirror request follows, the refined look's shore field is patched on a worker (one job at a
+/// time; the patches are put in by <see cref="Frame"/>), and the skirt is built again when its edge height changed (the original
 /// recomputes its edge height when a height change reaches an edge cell, S 006882e0 → S 006a79c0, and draws the segments
 /// it built when the map was shown with it, S 006a7400).
 /// </para>
@@ -63,6 +64,11 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
     readonly Dictionary<string, WaterLook> looks = new();
     ShoreField? shore;
     TiledTexture? shoreTexture;
+    // the shore field's patches: the Godot x, z boxes of the height changes not yet worked in (overlapping ones merged), and
+    // the job working the last ones out on a worker for the field it was started for
+    readonly List<(float X0, float Z0, float X1, float Z1)> shorePending = new();
+    WorkerJob<ShoreField.ShorePatch?[]>? shoreJob;
+    ShoreField? shoreJobField;
 
     public string Name => "water";
 
@@ -222,12 +228,8 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         overlay?.Upload();
         if (shore is not null)
         {
-            foreach (var c in heights)
-            {
-                var (bx0, bz0, bx1, bz1) = g.VertexBox(c.Rect);
-                if (shore.Update(g, bx0, bz0, bx1, bz1) is { } window) shoreTexture?.Mark(window.X0, window.Y0, window.X1, window.Y1);
-            }
-            shoreTexture?.Upload();
+            foreach (var c in heights) AddShore(g.VertexBox(c.Rect));
+            StartShore(g);
         }
         // the regions where blocks came or went: their quads in block order, as Blocks lists them; only their own blocks are read
         int side = Math.Max(1, regionBlocks), regionsX = (m.Width + MapGeometry.BlockCells * side - 1) / (MapGeometry.BlockCells * side);
@@ -299,6 +301,10 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         looks.Clear();
         shore = null;
         shoreTexture = null;
+        shoreJob?.Abandon();
+        shoreJob = null;
+        shoreJobField = null;
+        shorePending.Clear();
         mirrorBoxes = new List<Aabb>();
         renderer = null;
     }
@@ -333,6 +339,8 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
             float reach = look.ShoreCells * g.StepX;
             if (shore is null || shore.MaxDistance != reach)
             {
+                // a new field holds every change so far: the patches for the old one go
+                shorePending.Clear();
                 shore = ShoreField.Build(g, reach);
                 shoreTexture = new TiledTexture(shore.Bytes, TileLayout.Fit(shore.Width, shore.Height, Image.Format.R8, 1,
                     ShoreField.TexelsPerCell * ChunkCells, ShoreField.TexelsPerCell * ChunkCells, 1, false, TileLayout.MostLayers()));
@@ -341,6 +349,69 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
             material.SetShaderParameter("shore_tiles", shoreTexture.Layout.Shape);
             material.SetShaderParameter("shore_map", shore.Mapping);
         }
+    }
+
+    /// <summary>
+    /// Every frame: a finished shore patch job's patches put in and their tiles sent, and the next job started with the
+    /// height changes gathered since.
+    /// </summary>
+    public void Frame(double delta)
+    {
+        if (shoreJob is { IsCompleted: true } done)
+        {
+            shoreJob = null;
+            if (done.Error is { } e) GD.PrintErr($"water: patching the shore field failed: {e}");
+            else if (shore is not null && shoreJobField == shore && shoreTexture is not null)
+            {
+                foreach (var patch in done.Result)
+                    if (patch is not null)
+                    {
+                        var (x0, y0, x1, y1) = shore.Put(patch);
+                        shoreTexture.Mark(x0, y0, x1, y1);
+                    }
+                shoreTexture.Upload();
+            }
+        }
+        if (shownMap is { } map) StartShore(map.Geometry);
+    }
+
+    // a height change's box joins the shore field's pending ones, merged with every one it overlaps
+    void AddShore((float X0, float Z0, float X1, float Z1) box)
+    {
+        for (int i = shorePending.Count - 1; i >= 0; i--)
+        {
+            var o = shorePending[i];
+            if (o.X0 > box.X1 || box.X0 > o.X1 || o.Z0 > box.Z1 || box.Z0 > o.Z1) continue;
+            box = (MathF.Min(o.X0, box.X0), MathF.Min(o.Z0, box.Z0), MathF.Max(o.X1, box.X1), MathF.Max(o.Z1, box.Z1));
+            shorePending.RemoveAt(i);
+            i = shorePending.Count;
+        }
+        shorePending.Add(box);
+    }
+
+    // the pending boxes' patches worked out on a worker, unless a job runs: it reads the surface only, and a height change
+    // while it runs waits for the next job, whose windows cover every texel that change can reach
+    void StartShore(MapGeometry g)
+    {
+        if (shoreJob is not null || shore is null || shorePending.Count == 0) return;
+        var boxes = shorePending.ToArray();
+        shorePending.Clear();
+        var field = shoreJobField = shore;
+        shoreJob = WorkerJob<ShoreField.ShorePatch?[]>.Start(GodotTerrainWorkers.Shared, "shore field", () =>
+        {
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            var patches = new ShoreField.ShorePatch?[boxes.Length];
+            long texels = 0;
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                var (x0, z0, x1, z1) = boxes[i];
+                patches[i] = field.Patch(g, x0, z0, x1, z1);
+                texels += patches[i]?.Texels.Length ?? 0;
+            }
+            GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"water: shore field patched over {boxes.Length} windows ({texels} texels) in {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:0.00} ms on a worker"));
+            return patches;
+        });
     }
 
     public void Report(List<string> lines)

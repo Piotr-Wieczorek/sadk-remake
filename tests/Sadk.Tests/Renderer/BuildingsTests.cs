@@ -185,6 +185,20 @@ public sealed class BuildingsTests
         Assert.Equal(BuildingState.Finished, BuildingState.FromRemaining(-0.01f, 0));      // the last stroke overshoots
     }
 
+    [Fact]
+    public void AConstructionStepsStateKeepsTheHealthFlagAndShotOfTheOneBefore()
+    {
+        var before = BuildingState.Placed with { Health = 0.4f, CatapultFiring = true, Selected = true };
+        foreach (var (a, b) in new[] { (1f, 1f), (0.25f, 0f), (1e-8f, 0f), (0f, 0f), (-0.01f, 0f) })
+        {
+            var expected = BuildingState.FromRemaining(a, b) with
+            {
+                Health = before.Health, Flag = before.Flag, CatapultFiring = before.CatapultFiring,
+            };
+            Assert.Equal(expected, BuildingState.FromRemaining(a, b, before));
+        }
+    }
+
     [Theory]
     [InlineData(true, 0, false, false, 0, 1, 0)]
     [InlineData(true, 3, false, true, 2, 4, 2)]

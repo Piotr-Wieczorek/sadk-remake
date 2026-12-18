@@ -294,15 +294,16 @@ steps: whole batches on the CPU, each object in the shaders:
 **As built** [implemented, sadk-remake b00b759]:
 
 - **Layer**: `FogOfWarLayer` (the map layer `core.game.fogofwar`, order 50) keeps the local player's exploration as
-  R8 `ImageTexture`s, published as the global shader parameters `sadk_fow_*`; the shaders read them through
-  `fow.gdshaderinc`. The setting is `<Graphics><FogOfWar enabled>` (§19).
+  R8 texture arrays of tiles (§10.6 "Tiles": the overlay with a border of one texel, the block mask without), published
+  as the global shader parameters `sadk_fow_*`; the shaders read them through `fow.gdshaderinc`; an exploration change
+  sends the tiles its texels and blocks touch. The setting is `<Graphics><FogOfWar enabled>` (§19).
 - **Darkening in Godot's fog**: `sadk_fog_fow` folds the original's factor `f` (`a · lerp(noise, 1, a)`, RE §3.7)
   into Godot's `FOG` output. With `d` the fog amount and `bg` the fog colour Godot would apply and `k = f^2.2`
   (the factor taken into linear colour), the shader writes the fog alpha `t = 1 − k(1 − d)` and the colour
   `bg · d / t`, so the pixel becomes `k(1 − d) · c + d · bg`: darkened first, then fogged, the original's order.
   Water as the original's: `rgb *= a`, `alpha += 1 − a` (RE §3.5).
 - **Measured**: showing the whole map costs 8.65 ms (Steinfjord); an exploration change 13 to 101 µs (radius 2 to
-  20); at most one R8 upload per frame (26.5 KB); no CPU work per frame.
+  20); the touched tiles sent once per frame; no CPU work per frame.
 - **Whole batches hidden** [implemented, sadk-remake 2026-12-16]: the map objects' batches (`ObjectBatch`, mesh and far
   picture), the goods' (`ItemBatch`) and the figures' (`CharacterBatch`) each keep the blocks their members stood on
   (`FogBlockSpan`: the block of the cell the shaders' `fow_cell` finds for each place an object joins, is added or moves to,
@@ -1276,9 +1277,8 @@ products for the baked normal (§10.6 has the measured times).
   faithful look, where the former patch meshes' rebuilds made 55 to 117 MB/s with collector pauses up to 14 ms).
   `MapViewStats` (`stats=true`) reports the longest collector pause per frame, collections per generation and MB
   allocated per second.
-- **Gaps**: the simulation never emits `MapChanged` for `GroundResources`; the ground occlusion's picture, the plot cover
-  and the fog of war's overlay are still uploaded whole (§10.6 "Tiles"); a standing character is placed
-  on the new ground only with its next motion sample.
+- **Gaps**: the simulation never emits `MapChanged` for `GroundResources`; a standing character is placed on the new
+  ground only with its next motion sample.
 
 ### 10.6 The terrain on the graphics processor [implemented, sadk-remake]
 
@@ -1311,9 +1311,16 @@ chunk, pattern, pass and level), which the merged pass removes.
   in tiles of a chunk's blocks (`sadk_tg_scale_tiles`).
 - **Tiles** (`TiledTexture`, `TileLayout`, `shaders/tiles.gdshaderinc`; the maintainer's design): every map-sized texture
   a change writes is a texture array whose layers are tiles along the terrain's chunks (8 × 8 blocks, 32 × 32 cells), the
-  tiles in rows, tile (column, row) in layer row · columns + column. The CPU copy stays one array written in place; a
-  change marks the tiles its rectangle touches and the frame's marked tiles are sent once each
-  (`Texture2DArray.UpdateLayer`), so the bytes moved follow the change's size, not the map's. A texture read texel by
+  tiles in rows, tile (column, row) in layer row · columns + column. A change marks the tiles its rectangle touches and
+  the frame's marked tiles are made and sent once each (`Texture2DArray.UpdateLayer`), so the bytes moved follow the
+  change's size, not the map's. A tile's layer is made, when it is sent, from what the texture is made of (`TileFill`):
+  the heights, normals and cell layers from the surface (`TerrainSurface`) and the cells' patterns, so the graphics
+  device holds the only copy of the texture; the refined heights, whose slopes cost the most to make, keep the layers of
+  the tiles that changed once and make only their changed texels again. A grid kept on the CPU anyway (the fog of war's
+  overlay and block mask, the water's overlay and shore field, the blend scales, the blocks' levels) has its layers
+  copied from it. Textures worked out on a worker have their changed tiles' layers made there and only put in on the
+  main thread: the baked normals, the plot cover (rastered per tile from the plots, no texels kept; the texture starts
+  blank), the ground occlusion (with mipmaps and a border of 8 texels, as the baked normals). A texture read texel by
   texel (`texelFetch`: the heights, normals, layers, scales, the blocks' levels) needs no border: a lookup at a seam
   reads its own tile. A filtered one (the baked normals, the water's overlay and shore field) keeps a border of its
   neighbours' texels in each layer (the map's edge texels repeated past its sides), which makes the filter's reads at a
@@ -1323,7 +1330,9 @@ chunk, pattern, pass and level), which the merged pass removes.
   which has no device to ask) a tile spans 2 × 2, 4 × 4, ... chunks, so no map is too large. On a 1024 × 1024 map at
   the refined details: heights 1,089 tiles of 128 × 128 vertices (256 KB each, 268 MB in all), normals 64 KB a tile,
   layers 1,024 tiles of 64 KB, baked normals 1,089 tiles of 55 KB with their mipmaps; a building site's levelling
-  touches one to four tiles of each.
+  touches one to four tiles of each. The plot cover there is about 12,290 × 10,640 texels, 525 tiles of 512 × 512 (a
+  device of 2,048 layers doubles the 256 × 256 tile), a plot's change one to four of them; the fog of war's overlay
+  2,049 × 1,024 texels in tiles of a chunk's cells (64 × 32 texels), an exploration change one to four.
 - **Patterns** (`sadk_tg_patterns`): five texels per dense pattern: where its diffuse, normal, depth and transition-mask
   pictures lie (array and layer, −1 for none: a depth map only with a parallax depth above 0), `tex_scale`,
   `nrm_scale`, specular intensity and power, parallax depth, terrain type (−1: not drawn), rank, record order and the
@@ -1514,9 +1523,13 @@ of 16.6 (the main view's GPU time unchanged, 48 ms).
   opacity follow the water's depth, the reflection's weight follows a Schlick fresnel term, and foam lies along the
   shore. The shore comes from `ShoreField`, baked on the CPU: an exact Euclidean distance transform of the land mask at
   4 texels per cell step, reaching 3 cell steps from the shore, stored as R8 in tiles of a chunk (§10.6 "Tiles", a border
-  of one texel); a height edit computes only the window it touches, and only that window's tiles are sent. [TODO] that
-  computation runs on the main thread: 20 to 435 ms a frame of height changes on the late MP_6P_ship_ahoi save (Debug
-  build, capped processor), the water layer's largest cost with this look. Foam around objects in the water (from the screen depth) is a later option.
+  of one texel); a height edit computes only the window it can reach (the changed rectangle and the field's reach around
+  it), on a worker: the frame's changes are gathered (overlapping boxes merged), one job at a time works their windows out
+  on its one thread from the surface (`ShoreField.Patch`), and the next frame puts the patches in (`Put`) and sends their
+  tiles; a change while a job runs waits for the next job, whose windows cover every texel it can reach. On the late
+  MP_6P_ship_ahoi save at speed 20 (release export, capped processor) a job takes 2.7 ms on average (at most 31), where
+  the same work on the main thread made the water layer up to 189 ms a frame. Foam around objects in the water (from the
+  screen depth) is a later option.
 
 ### 11.1 Fog that follows the zoom
 
@@ -2603,7 +2616,8 @@ picture, by effect per cost, all as refined-look switches beside the faithful lo
      object is darkened at its foot as the ground around it and never by itself. Buildings, characters, carried goods,
      flags, buoys and water plants receive nothing (their light maps and their own light stay the original's).
    - **Updates**: the layer `core.game.occlusion` gathers changes on the main thread and runs one job at a time on a worker
-     that owns the bake's arrays; its image is uploaded whole. A height change samples its texels at once (where the surface
+     that owns the bake's arrays and makes the layers of the tiles whose texels it changed (§10.6 "Tiles"); the main
+     thread puts them in. A height change samples its texels at once (where the surface
      is current) and recomputes the terrain within 24 units plus the smoothing. The objects are baked in with the load: the
      occluders the shown map reports first are composed as they come, and once a job has composed them with none arriving
      meanwhile, an object that comes, goes, grows or moves only gathers its reach; the gathered reaches are composed

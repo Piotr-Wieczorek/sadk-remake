@@ -128,7 +128,8 @@ public sealed class DecalAlpha
 /// <summary>
 /// The plots' cover as texels over the map's x, z (one byte per texel, 255 fully covered): each texel the most a plot covers
 /// of it, the mean over 4 × 4 points of that plot's decal alpha there. Its readers cut a ground layer off where it is covered
-/// (<c>shaders/buildings/plot_cover.gdshaderinc</c>).
+/// (<c>shaders/buildings/plot_cover.gdshaderinc</c>). The texels are not kept: a rectangle of them is rastered from the plots
+/// that reach it when it is wanted (<see cref="Raster"/>), the texture's tiles one at a time (<see cref="Layer"/>).
 /// </summary>
 public sealed class PlotCoverTexels
 {
@@ -138,8 +139,9 @@ public sealed class PlotCoverTexels
     public const int Samples = 4;
 
     readonly float x0, z0;
-    // a plot's sample points while it is rastered (Raster), kept for the next plot: one raster runs at a time
+    // a plot's sample points while it is rastered, and a tile's texels (Layer), kept for the next: one raster runs at a time
     float[] best = [];
+    byte[] area = [];
 
     /// <summary>
     /// A texel's side in world units.
@@ -148,11 +150,6 @@ public sealed class PlotCoverTexels
     public int Width { get; }
     public int Height { get; }
 
-    /// <summary>
-    /// The texels, row by row from the smallest z.
-    /// </summary>
-    public byte[] Texels { get; }
-
     public PlotCoverTexels(float x0, float z0, float x1, float z1, float texel)
     {
         this.x0 = x0;
@@ -160,7 +157,6 @@ public sealed class PlotCoverTexels
         Texel = texel;
         Width = Math.Max(1, (int)MathF.Ceiling((x1 - x0) / texel));
         Height = Math.Max(1, (int)MathF.Ceiling((z1 - z0) / texel));
-        Texels = new byte[Width * Height];
     }
 
     /// <summary>
@@ -186,28 +182,50 @@ public sealed class PlotCoverTexels
             (int)MathF.Floor((box.End.X - x0) / Texel), (int)MathF.Floor((box.End.Y - z0) / Texel)).Grow(1).Clamp(Width, Height);
 
     /// <summary>
-    /// The texels of a rectangle computed again from the plots: cleared, then each plot that reaches it rastered over its own
-    /// texels there, a texel taking the most a plot covers of it. One raster at a time: the plots' sample points are kept
-    /// between calls.
+    /// The texels of a rectangle (clamped to the map) rastered from the plots into <paramref name="into"/>, row by row from
+    /// the smallest z, the rectangle's width a row: each plot that reaches it over its own texels there, a texel taking the
+    /// most a plot covers of it, 0 where none does. A texel's value does not depend on the rectangle it is rastered in. One
+    /// raster at a time: the plots' sample points are kept between calls.
     /// </summary>
-    public void Raster(IEnumerable<PlotCover.Shape> shapes, TexelRect rect)
+    public void Raster(IEnumerable<PlotCover.Shape> shapes, TexelRect rect, Span<byte> into)
     {
         rect = rect.Clamp(Width, Height);
         if (rect.IsEmpty) return;
-        for (int j = rect.J0; j <= rect.J1; j++) Array.Clear(Texels, j * Width + rect.I0, rect.I1 - rect.I0 + 1);
+        into[..rect.Count].Clear();
         foreach (var s in shapes)
         {
             var own = TexelsOf(s.Box);
             var r = new TexelRect(Math.Max(rect.I0, own.I0), Math.Max(rect.J0, own.J0), Math.Min(rect.I1, own.I1), Math.Min(rect.J1, own.J1));
-            if (!r.IsEmpty) Raster(s, r);
+            if (!r.IsEmpty) RasterPlot(s, r, into, rect);
+        }
+    }
+
+    /// <summary>
+    /// Tile <paramref name="tile"/>'s layer of a texture of the cover (<paramref name="layout"/>: R8 over <see cref="Width"/> ×
+    /// <see cref="Height"/>) rastered from the plots that reach it into <paramref name="layer"/> (<see cref="TileLayout.LayerBytes"/>),
+    /// its border included, the map's edge texels repeated past its sides as <see cref="TileLayout.Fill"/> does.
+    /// </summary>
+    public void Layer(IEnumerable<PlotCover.Shape> shapes, TileLayout layout, int tile, Span<byte> layer)
+    {
+        int gx0 = tile % layout.Columns * layout.TileWidth - layout.Border, gy0 = tile / layout.Columns * layout.TileHeight - layout.Border;
+        int lw = layout.LayerWidth, lh = layout.LayerHeight;
+        var rect = new TexelRect(gx0, gy0, gx0 + lw - 1, gy0 + lh - 1).Clamp(Width, Height);
+        if (rect.IsEmpty) { layer[..(lw * lh)].Clear(); return; }
+        if (area.Length < rect.Count) area = new byte[Math.Max(rect.Count, lw * lh)];
+        Raster(shapes, rect, area);
+        int rw = rect.I1 - rect.I0 + 1;
+        for (int y = 0; y < lh; y++)
+        {
+            int sy = Math.Clamp(gy0 + y, rect.J0, rect.J1) - rect.J0;
+            for (int x = 0; x < lw; x++) layer[y * lw + x] = area[sy * rw + Math.Clamp(gx0 + x, rect.I0, rect.I1) - rect.I0];
         }
     }
 
     // one plot over a rectangle of texels: the largest alpha of its triangles at every sample point, a texel the mean of its
-    // points, kept where it covers more than what the texel holds
-    void Raster(PlotCover.Shape s, TexelRect rect)
+    // points, kept where it covers more than what the texel holds (into: the texels of the raster's rectangle whole)
+    void RasterPlot(PlotCover.Shape s, TexelRect rect, Span<byte> into, TexelRect whole)
     {
-        int w = rect.I1 - rect.I0 + 1, h = rect.J1 - rect.J0 + 1;
+        int w = rect.I1 - rect.I0 + 1, h = rect.J1 - rect.J0 + 1, stride = whole.I1 - whole.I0 + 1;
         int points = w * Samples * h * Samples;
         if (best.Length < points) best = new float[Math.Max(points, 2 * best.Length)];
         else Array.Clear(best, 0, points);
@@ -242,8 +260,8 @@ public sealed class PlotCoverTexels
                 float sum = 0;
                 for (int q = 0; q < Samples; q++)
                     for (int p = 0; p < Samples; p++) sum += best[(j * Samples + q) * w * Samples + i * Samples + p];
-                int o = (rect.J0 + j) * Width + rect.I0 + i;
-                Texels[o] = Math.Max(Texels[o], (byte)MathF.Round(255 * sum / (Samples * Samples)));
+                int o = (rect.J0 + j - whole.J0) * stride + rect.I0 + i - whole.I0;
+                into[o] = Math.Max(into[o], (byte)MathF.Round(255 * sum / (Samples * Samples)));
             }
     }
 }

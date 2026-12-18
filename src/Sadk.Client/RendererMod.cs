@@ -35,7 +35,8 @@ public sealed class RendererMod : IClientMod
         Global(ctx, Terrain.TerrainLayer.LevelTilesGlobal, RenderingServer.GlobalShaderParameterType.Ivec4, new Vector4I(1, 1, 1, 1));
         Global(ctx, Terrain.TerrainLayer.LevelsOnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
         // the ground's baked ambient occlusion (renderer.md §25 item 1), read by the ground's and the map objects' shaders
-        Global(ctx, Terrain.GroundOcclusionLayer.TextureGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
+        Global(ctx, Terrain.GroundOcclusionLayer.TextureGlobal, RenderingServer.GlobalShaderParameterType.Sampler2Darray, default(Variant));
+        Global(ctx, Terrain.GroundOcclusionLayer.TilesGlobal, RenderingServer.GlobalShaderParameterType.Ivec4, new Vector4I(1, 1, 1, 1));
         Global(ctx, Terrain.GroundOcclusionLayer.MappingGlobal, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, 0, 0));
         Global(ctx, Terrain.GroundOcclusionLayer.StrengthGlobal, RenderingServer.GlobalShaderParameterType.Float, 0f);
         // the map objects' fade near the camera (ObjectLayer.NearFade), read by every map object shader
@@ -43,7 +44,8 @@ public sealed class RendererMod : IClientMod
         // the band over which the map objects give way to their far pictures (renderer.md §12 "Impostors")
         foreach (var (name, type, value) in Objects.ObjectImpostors.Globals) Global(ctx, name, type, value);
         // the ground the house decals cover (renderer.md §8.2), read by the streets' shader
-        Global(ctx, Buildings.PlotCoverLayer.TextureGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
+        Global(ctx, Buildings.PlotCoverLayer.TextureGlobal, RenderingServer.GlobalShaderParameterType.Sampler2Darray, default(Variant));
+        Global(ctx, Buildings.PlotCoverLayer.TilesGlobal, RenderingServer.GlobalShaderParameterType.Ivec4, new Vector4I(1, 1, 1, 1));
         Global(ctx, Buildings.PlotCoverLayer.MappingGlobal, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, 0, 0));
         Global(ctx, Buildings.PlotCoverLayer.OnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
         // the player colour table of the characters' shaders (renderer.md §7.3, §9)

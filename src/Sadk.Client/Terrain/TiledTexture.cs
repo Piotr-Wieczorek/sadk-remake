@@ -138,19 +138,34 @@ public readonly record struct TileLayout(int Width, int Height, Image.Format For
 }
 
 /// <summary>
+/// Writes the texels of tile <c>tile</c>'s layer (<see cref="TileLayout.LayerBytes"/>, its border included) in the
+/// inclusive rectangle <c>x0 .. x1</c>, <c>y0 .. y1</c> of the layer (the whole layer but where the texture keeps its
+/// changed layers, <see cref="TiledTexture(TileLayout, TileFill, bool)"/>), from wherever its texels come from: a kept copy of
+/// the grid (<see cref="TileLayout.Fill"/>) or the values the texels are made of. A layer texel past the grid's sides takes the
+/// grid's edge texel there, as <see cref="TileLayout.Fill"/> repeats it.
+/// </summary>
+public delegate void TileFill(int tile, Span<byte> layer, int x0, int y0, int x1, int y1);
+
+/// <summary>
 /// A map-sized grid of texels on the graphics device as a texture array of tiles (<see cref="TileLayout"/>, docs/remake/renderer.md
-/// §10.6): the grid itself stays one row-major array its owner writes in place; a change marks the tiles its rectangle
-/// touches (<see cref="Mark(int, int, int, int)"/>), and <see cref="Upload"/> sends only those layers, each once however many
-/// changes of the frame touched it, so the bytes moved follow the changes' size and not the map's. A grid written on a worker
-/// has its layers made there (<see cref="TileLayout.Layer"/>) and put here (<see cref="Put"/>).
+/// §10.6): a change marks the tiles its rectangle touches (<see cref="Mark(int, int, int, int)"/>), and <see cref="Upload"/>
+/// makes and sends only those layers, each once however many changes of the frame touched it, so the bytes moved follow the
+/// changes' size and not the map's. A layer is made by the texture's <see cref="TileFill"/> from what the grid is made of, so
+/// the grid needs no copy of its own on the CPU; where making a layer costs more than keeping it, the texture keeps the layers
+/// of the tiles that changed once and makes only their changed texels again. A grid written on a worker has its layers made
+/// there (<see cref="TileLayout.Layer"/>) and put here (<see cref="Put"/>).
 /// </summary>
 public sealed class TiledTexture : IDisposable
 {
-    readonly byte[] data;
+    readonly TileFill? fill;
     readonly byte[] scratch;
     readonly Image layerImage;
     readonly bool[] dirty;
     readonly List<int> marked = new();
+    // the layers of the tiles that changed once (kept: the texture made with keepChanged), and per marked tile the layer
+    // texels to make again
+    readonly byte[]?[]? kept;
+    readonly (int X0, int Y0, int X1, int Y1)[]? regions;
 
     /// <summary>
     /// How the grid lies in the layers.
@@ -163,22 +178,38 @@ public sealed class TiledTexture : IDisposable
     public Texture2DArray Texture { get; }
 
     /// <summary>
-    /// The grid's layers made from <paramref name="data"/> here.
+    /// The layers of a grid kept as <paramref name="data"/> (row-major; kept, and read at every upload).
     /// </summary>
-    /// <param name="data">the grid's texels, row-major; kept, and read at every upload</param>
-    /// <param name="layout">how the grid lies in the layers</param>
-    public TiledTexture(byte[] data, TileLayout layout) : this(data, layout, layout.Layers(data)) { }
+    public TiledTexture(byte[] data, TileLayout layout) : this(layout, Checked(data, layout)) { }
+
+    /// <summary>
+    /// A grid whose layers start blank (every texel zero) and are made by the owner, a tile at a time (<see cref="Put"/>).
+    /// </summary>
+    public TiledTexture(TileLayout layout) : this(layout, Blank(layout)) { }
+
+    /// <summary>
+    /// The grid's layers made by <paramref name="fill"/> here, one at a time, so no copy of the whole grid is made on the way.
+    /// With <paramref name="keepChanged"/> the layer of a tile that changes is kept from its first change on, and later
+    /// changes make only their own texels of it again (for a fill that costs much per texel).
+    /// </summary>
+    public TiledTexture(TileLayout layout, TileFill fill, bool keepChanged = false) : this(layout, Blank(layout), fill)
+    {
+        for (int t = 0; t < layout.Count; t++) Mark(t);
+        Upload();
+        if (!keepChanged) return;
+        kept = new byte[]?[layout.Count];
+        regions = new (int, int, int, int)[layout.Count];
+    }
 
     /// <summary>
     /// The grid's layers made elsewhere (<see cref="TileLayout.Layers"/> on a worker); they are let go once the texture
-    /// holds them.
+    /// holds them. Without <paramref name="fill"/> the owner makes every later layer itself (<see cref="Put"/>).
     /// </summary>
-    public TiledTexture(byte[] data, TileLayout layout, Godot.Collections.Array<Image> layers)
+    public TiledTexture(TileLayout layout, Godot.Collections.Array<Image> layers, TileFill? fill = null)
     {
-        if (data.Length < (long)layout.Width * layout.Height * layout.TexelBytes) throw new ArgumentException("the texels do not fill the grid", nameof(data));
-        this.data = data;
+        this.fill = fill;
         Layout = layout;
-        scratch = new byte[layout.LayerBytes];
+        scratch = fill is null ? [] : new byte[layout.LayerBytes];
         dirty = new bool[layout.Count];
         Texture = new Texture2DArray();
         var made = Texture.CreateFromImages(layers);
@@ -186,6 +217,35 @@ public sealed class TiledTexture : IDisposable
         if (made != Error.Ok)
             throw new InvalidOperationException($"a texture array of {layout.Count} layers of {layout.LayerWidth} x {layout.LayerHeight} could not be made: {made}");
         layerImage = Image.CreateEmpty(layout.LayerWidth, layout.LayerHeight, false, layout.Format);
+    }
+
+    static TileFill Checked(byte[] data, TileLayout layout)
+    {
+        if (data.Length < (long)layout.Width * layout.Height * layout.TexelBytes) throw new ArgumentException("the texels do not fill the grid", nameof(data));
+        return (t, layer, _, _, _, _) => layout.Fill(data, t, layer);
+    }
+
+    // every layer one blank picture (one image, the same object in every slot of the array)
+    static Godot.Collections.Array<Image> Blank(TileLayout layout)
+    {
+        var blank = Image.CreateEmpty(layout.LayerWidth, layout.LayerHeight, layout.Mipmaps, layout.Format);
+        var layers = new Godot.Collections.Array<Image>();
+        for (int t = 0; t < layout.Count; t++) layers.Add(blank);
+        return layers;
+    }
+
+    /// <summary>
+    /// The CPU bytes the texture keeps: the layers of the tiles that changed (<see cref="TiledTexture(TileLayout, TileFill, bool)"/>).
+    /// </summary>
+    public long KeptBytes
+    {
+        get
+        {
+            if (kept is null) return 0;
+            long n = 0;
+            foreach (var k in kept) n += k?.Length ?? 0;
+            return n;
+        }
     }
 
     /// <summary>
@@ -196,29 +256,65 @@ public sealed class TiledTexture : IDisposable
     {
         var (tx0, ty0, tx1, ty1) = Layout.TilesOf(x0, y0, x1, y1);
         for (int ty = ty0; ty <= ty1; ty++)
-            for (int tx = tx0; tx <= tx1; tx++) Mark(ty * Layout.Columns + tx);
+            for (int tx = tx0; tx <= tx1; tx++)
+            {
+                int t = ty * Layout.Columns + tx;
+                MarkTile(t, regions is null ? default : LayerRect(t, x0, y0, x1, y1));
+            }
     }
 
     /// <summary>
-    /// Tile <paramref name="t"/> is sent at the next <see cref="Upload"/>.
+    /// Tile <paramref name="t"/> is sent at the next <see cref="Upload"/>, its whole layer made again.
     /// </summary>
-    public void Mark(int t)
+    public void Mark(int t) => MarkTile(t, (0, 0, Layout.LayerWidth - 1, Layout.LayerHeight - 1));
+
+    void MarkTile(int t, (int X0, int Y0, int X1, int Y1) r)
     {
+        if (regions is not null)
+        {
+            var o = regions[t];
+            regions[t] = dirty[t] ? (Math.Min(o.X0, r.X0), Math.Min(o.Y0, r.Y0), Math.Max(o.X1, r.X1), Math.Max(o.Y1, r.Y1)) : r;
+        }
         if (dirty[t]) return;
         dirty[t] = true;
         marked.Add(t);
     }
 
+    // a grid rectangle in tile t's layer: its texels there, those past the grid's sides with the edge texels they repeat
+    (int, int, int, int) LayerRect(int t, int x0, int y0, int x1, int y1)
+    {
+        var l = Layout;
+        int gx0 = t % l.Columns * l.TileWidth - l.Border, gy0 = t / l.Columns * l.TileHeight - l.Border;
+        int lx0 = x0 <= 0 ? 0 : x0 - gx0, ly0 = y0 <= 0 ? 0 : y0 - gy0;
+        int lx1 = x1 >= l.Width - 1 ? l.LayerWidth - 1 : x1 - gx0, ly1 = y1 >= l.Height - 1 ? l.LayerHeight - 1 : y1 - gy0;
+        return (Math.Max(0, lx0), Math.Max(0, ly0), Math.Min(l.LayerWidth - 1, lx1), Math.Min(l.LayerHeight - 1, ly1));
+    }
+
     /// <summary>
-    /// The marked tiles sent, each from the grid as it is now; returns how many.
+    /// The marked tiles made and sent, each from what the grid is now; returns how many.
     /// </summary>
     public int Upload()
     {
-        int sent = marked.Count;
+        if (marked.Count == 0) return 0;
+        if (fill is null) throw new InvalidOperationException("this texture's layers are made by its owner (Put)");
+        int sent = marked.Count, lw = Layout.LayerWidth - 1, lh = Layout.LayerHeight - 1;
         foreach (int t in marked)
         {
-            Layout.Fill(data, t, scratch);
-            layerImage.SetData(Layout.LayerWidth, Layout.LayerHeight, false, Layout.Format, scratch);
+            byte[] bytes = scratch;
+            if (kept is null) fill(t, bytes, 0, 0, lw, lh);
+            else if (kept[t] is { } layer)
+            {
+                // a tile that changed before: only the texels marked since
+                var (x0, y0, x1, y1) = regions![t];
+                if (x0 <= x1 && y0 <= y1) fill(t, bytes = layer, x0, y0, x1, y1);
+                else bytes = layer;
+            }
+            else
+            {
+                // its first change: the whole layer, kept from now on
+                fill(t, bytes = kept[t] = new byte[Layout.LayerBytes], 0, 0, lw, lh);
+            }
+            layerImage.SetData(Layout.LayerWidth, Layout.LayerHeight, false, Layout.Format, bytes);
             if (Layout.Mipmaps) layerImage.GenerateMipmaps();
             Texture.UpdateLayer(layerImage, t);
             dirty[t] = false;

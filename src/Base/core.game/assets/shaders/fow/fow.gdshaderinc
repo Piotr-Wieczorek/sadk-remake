@@ -4,9 +4,11 @@
 //                    texels, cell (x, y) owning texels 2x and 2x + 1 of row y, shifted right by one on odd rows; 1 = explored.
 //                    Bilinear (shared.inc FILTER_MODE_3 Linear; one level, no mipmaps), clamped: the original wraps for the
 //                    objects and clamps for the water, and both give the same since the map's edge cells are never explored
-//                    (Exploration::RevealHexArea S 00677570).
+//                    (Exploration::RevealHexArea S 00677570). Kept in tiles (vfs://shaders/tiles.gdshaderinc, a texel's
+//                    border; sadk_fow_tiles their shape), so an exploration change sends only the tiles it touches.
 //   sadk_fow_noise   [data]/map/textures/fow_noise.tga (S 006c0ec0), grey; point sampled and wrapped (FILTER_MODE_6 Point)
-//   sadk_fow_blocks  the terrain blocks' reveal flags (ceil(W / 4) x ceil(H / 4)); 1 = revealed
+//   sadk_fow_blocks  the terrain blocks' reveal flags (ceil(W / 4) x ceil(H / 4)); 1 = revealed; in tiles without a border
+//                    (sadk_fow_block_tiles their shape)
 //   sadk_fow_map     the overlay's coordinate from the original's world x, z: u = x * .x + .y, v = z * .z + .w (texGen,
 //                    S 006c0ca0: 1 / (4 W stepX), 0.5 / (2 W + 1) + 0.5, 1 / (4 H stepZ), 0.5 / H + 0.5)
 //   sadk_fow_grid    the cells' grid in the original's axes: origin x, origin z, step x, step z (a cell is 4 steps square)
@@ -23,9 +25,12 @@
 #include "vfs://shaders/sadk/globals.gdshaderinc"
 #include "vfs://shaders/sadk/axes.gdshaderinc"
 #include "vfs://shaders/sadk/fog.gdshaderinc"
-global uniform sampler2D sadk_fow_tex : filter_linear, repeat_disable;
+#include "vfs://shaders/tiles.gdshaderinc"
+global uniform sampler2DArray sadk_fow_tex : filter_linear, repeat_disable;
+global uniform ivec4 sadk_fow_tiles;
 global uniform sampler2D sadk_fow_noise : filter_nearest_mipmap, repeat_enable;
-global uniform sampler2D sadk_fow_blocks : filter_nearest, repeat_disable;
+global uniform sampler2DArray sadk_fow_blocks : filter_nearest, repeat_disable;
+global uniform ivec4 sadk_fow_block_tiles;
 global uniform vec4 sadk_fow_map;
 global uniform vec4 sadk_fow_grid;
 global uniform bool sadk_fow_on;
@@ -33,15 +38,18 @@ global uniform bool sadk_fow_on;
 // The overlay's coordinate of a point in the original's axes (WorldTexMatrix, shared.inc CalcVSWorldCoord_1_1).
 vec2 fow_uv(vec3 p) { return vec2(p.x * sadk_fow_map.x + sadk_fow_map.y, p.z * sadk_fow_map.z + sadk_fow_map.w); }
 
+// The overlay's bilinear alpha at an overlay coordinate (fow_uv).
+float fow_overlay(vec2 uv) { return texture(sadk_fow_tex, sadk_tile_uv(uv * vec2(sadk_fow_tiles.xy), sadk_fow_tiles, 1)).r; }
+
 // The overlay's bilinear alpha at a point in the original's axes: 1 explored, 0 not, the ramp between.
-float fow_alpha(vec3 p) { return sadk_fow_on ? texture(sadk_fow_tex, fow_uv(p)).r : 1.0; }
+float fow_alpha(vec3 p) { return sadk_fow_on ? fow_overlay(fow_uv(p)) : 1.0; }
 
 // CalcFOW (shared.inc, USE_NOISE_FOW): c.rgb *= a; c.rgb = lerp(noise(uv * 16).rgb * c.rgb, c.rgb, a). The noise is grey,
 // so the colour is multiplied by a * lerp(noise, 1, a) (FogOfWarGrid.Factor); in the original's gamma space.
 float fow_factor(vec3 p) {
 	if (!sadk_fow_on) return 1.0;
 	vec2 uv = fow_uv(p);
-	float a = texture(sadk_fow_tex, uv).r;
+	float a = fow_overlay(uv);
 	float n = texture(sadk_fow_noise, uv * 16.0).r;
 	return a * mix(n, 1.0, a);
 }
@@ -66,8 +74,7 @@ float sadk_fow_linear(vec3 world, uint layers) {
 
 // The cell whose sample vertex (4x + 2 (y & 1), 4y) is nearest to a point in the original's axes, clamped to the map.
 ivec2 fow_cell(vec3 p) {
-	ivec2 size = textureSize(sadk_fow_tex, 0);
-	int h = size.y, w = (size.x - 1) / 2;
+	int h = sadk_fow_tiles.y, w = (sadk_fow_tiles.x - 1) / 2;
 	int cy = clamp(int(round((p.z - sadk_fow_grid.y) / (4.0 * sadk_fow_grid.w))), 0, h - 1);
 	float shift = float(cy & 1) * 2.0 * sadk_fow_grid.z;
 	int cx = clamp(int(round((p.x - sadk_fow_grid.x - shift) / (4.0 * sadk_fow_grid.z))), 0, w - 1);
@@ -80,7 +87,7 @@ ivec2 fow_cell(vec3 p) {
 bool fow_cell_shown(vec3 world) {
 	if (!sadk_fow_on) return true;
 	ivec2 c = fow_cell(sadk_to_d3d(world));
-	return texelFetch(sadk_fow_tex, ivec2(2 * c.x + (c.y & 1), c.y), 0).r > 0.5;
+	return texelFetch(sadk_fow_tex, sadk_tile_texel(ivec2(2 * c.x + (c.y & 1), c.y), sadk_fow_tiles, 1), 0).r > 0.5;
 }
 
 // Whether what belongs to the block of a Godot world point's cell (x / 4, y / 4; CTerrainCellMgr::AddObject S 006b7070) is
@@ -89,7 +96,7 @@ bool fow_cell_shown(vec3 world) {
 bool fow_block_shown(vec3 world, uint layers) {
 	if (!sadk_fow_on || sadk_is_overview_pass(layers)) return true;
 	ivec2 c = fow_cell(sadk_to_d3d(world));
-	return texelFetch(sadk_fow_blocks, c / 4, 0).r > 0.5;
+	return texelFetch(sadk_fow_blocks, sadk_tile_texel(c / 4, sadk_fow_block_tiles, 0), 0).r > 0.5;
 }
 
 // A vertex of an instance that is not drawn: every vertex at the model's origin, so it rasterises nothing and casts no

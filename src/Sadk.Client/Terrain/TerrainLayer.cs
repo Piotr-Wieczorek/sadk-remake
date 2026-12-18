@@ -388,6 +388,11 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     /// </summary>
     public long NormalTextureBytes => normals?.TextureBytes ?? 0;
 
+    /// <summary>
+    /// The bytes the terrain keeps on the CPU of its textures' changed tiles (<see cref="TerrainGpu.KeptBytes"/>), 0 without a map.
+    /// </summary>
+    public long KeptBytes => gpu?.KeptBytes ?? 0;
+
     // ── Height changes ──────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>

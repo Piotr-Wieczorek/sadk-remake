@@ -94,10 +94,7 @@ public sealed class SimulationBuildings : IBuildingSource
                 break;
             case ConstructionChanged c when current.TryGetValue(c.Id.Value, out var b):
             {
-                var state = BuildingState.FromRemaining(c.RemainingA, c.RemainingB) with
-                {
-                    Health = b.State.Health, Flag = b.State.Flag, CatapultFiring = b.State.CatapultFiring,
-                };
+                var state = BuildingState.FromRemaining(c.RemainingA, c.RemainingB, b.State);
                 current[c.Id.Value] = (b.Spawn, state);
                 sink?.Update(c.Id.Value, state);
                 break;

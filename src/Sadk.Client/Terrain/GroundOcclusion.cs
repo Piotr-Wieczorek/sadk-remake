@@ -473,14 +473,4 @@ public sealed class GroundOcclusion
     /// The shader's lookup: u = x · a + b, v = z · c + d in Godot's axes (texel centres at half texels).
     /// </summary>
     public Vector4 Mapping => new(1f / (Width * Texel), -x0 / (Width * Texel), 1f / (Height * Texel), -z0 / (Height * Texel));
-
-    /// <summary>
-    /// The texels as an RG8 image with mipmaps (a copy: a later compose does not change it).
-    /// </summary>
-    public Image ToImage()
-    {
-        var image = Image.CreateFromData(Width, Height, false, Image.Format.Rg8, (byte[])Texels.Clone());
-        image.GenerateMipmaps();
-        return image;
-    }
 }

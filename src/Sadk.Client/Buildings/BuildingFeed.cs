@@ -159,7 +159,7 @@ public sealed record BuildingState
     /// <summary>
     /// Whether either construction phase still has work (village-buildings.md §2: under construction;
     /// <c>Building::Update</c> S 006abcf0: <c>remainingA &gt; 0 || remainingB &gt; 0</c>). Without an explicit value it is
-    /// <c>Frame &lt; 1 || Build &lt; 1</c>; <see cref="FromRemaining"/> sets it where <c>1 − r</c> rounds to 1 although
+    /// <c>Frame &lt; 1 || Build &lt; 1</c>; <see cref="FromRemaining(float, float)"/> sets it where <c>1 − r</c> rounds to 1 although
     /// <c>r &gt; 0</c>.
     /// </summary>
     public bool UnderConstruction
@@ -188,11 +188,25 @@ public sealed record BuildingState
     /// S 006ac810), and in float32 <c>1 − r</c> is exactly 1 for <c>0 &lt; r &lt; 2⁻²⁵</c>: such a site is still under
     /// construction (its frame stands, its building is drawn cut at <c>p = 1</c>), so the flag is kept explicitly then.
     /// </remarks>
-    public static BuildingState FromRemaining(float remainingA, float remainingB)
+    public static BuildingState FromRemaining(float remainingA, float remainingB) => FromRemaining(remainingA, remainingB, Finished);
+
+    /// <summary>
+    /// The construction phases from the simulation's remaining fractions (<see cref="FromRemaining(float, float)"/>) with the
+    /// health, the flag and the catapult's shot of <paramref name="from"/>: a construction step's new state, made as one
+    /// object (a construction step changes it at every tick of every site).
+    /// </summary>
+    public static BuildingState FromRemaining(float remainingA, float remainingB, BuildingState from)
     {
-        var state = new BuildingState { Frame = 1 - Math.Clamp(remainingB, 0, 1), Build = 1 - Math.Clamp(remainingA, 0, 1) };
+        float frame = 1 - Math.Clamp(remainingB, 0, 1), build = 1 - Math.Clamp(remainingA, 0, 1);
         bool constructing = remainingA > 0 || remainingB > 0;
-        return state.UnderConstruction == constructing ? state : state with { UnderConstruction = constructing };
+        // the flag is kept explicitly only where it differs from what the phases say
+        return (frame < 1 || build < 1) == constructing
+            ? new BuildingState { Frame = frame, Build = build, Health = from.Health, Flag = from.Flag, CatapultFiring = from.CatapultFiring }
+            : new BuildingState
+            {
+                Frame = frame, Build = build, Health = from.Health, Flag = from.Flag, CatapultFiring = from.CatapultFiring,
+                UnderConstruction = constructing,
+            };
     }
 }
 

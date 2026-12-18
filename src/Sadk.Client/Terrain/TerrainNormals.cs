@@ -166,7 +166,7 @@ internal sealed class TerrainNormals
         bake = null;
         if (done.Error is { } e) { GD.PrintErr($"terrain: baking the normals failed: {e}"); return; }
         texels = done.Result.Texels;
-        texture = new TiledTexture(texels, layout, done.Result.Layers);
+        texture = new TiledTexture(layout, done.Result.Layers);
         var (min, max) = surface.Extent;
         RenderGlobals.Set(TerrainLayer.NormalsGlobal, texture.Texture);
         RenderGlobals.Set(TerrainLayer.NormalRectGlobal, new Vector4(min.X, min.Y, max.X - min.X, max.Y - min.Y));

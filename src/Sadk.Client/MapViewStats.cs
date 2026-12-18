@@ -259,7 +259,7 @@ public sealed partial class MapViewStats : Node
         var c = System.Globalization.CultureInfo.InvariantCulture;
         string levels = string.Join("/", st.BlocksPerLevel);
         return string.Create(c, $" | terrain {chain.Detail} levels {string.Join("/", chain.Resolutions)} blocks {levels}")
-               + string.Create(c, $" quads={string.Join("/", st.QuadsPerLevel)} triangles={st.Triangles} lists={st.Nodes} data={st.DataBytes / 1048576.0:0.0}MB normals={terrain.NormalTextureBytes / 1048576.0:0.0}MB")
+               + string.Create(c, $" quads={string.Join("/", st.QuadsPerLevel)} triangles={st.Triangles} lists={st.Nodes} data={st.DataBytes / 1048576.0:0.0}MB normals={terrain.NormalTextureBytes / 1048576.0:0.0}MB kept={terrain.KeptBytes / 1048576.0:0.0}MB")
                + string.Create(c, $" ms/frame={terrainMs / n:0.000}");
     }
 }

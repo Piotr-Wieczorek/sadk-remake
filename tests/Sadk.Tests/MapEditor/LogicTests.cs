@@ -76,13 +76,13 @@ public sealed class LogicTests(ITestOutputHelper output) : IDisposable
     /// a copy built so, from the map as Save would write it, is the copy built on the calling thread, and collects the same places.
     /// </summary>
     [Fact]
-    public void ACopyBuiltOnAWorkerCollectsWhatOneBuiltHereDoes()
+    public async Task ACopyBuiltOnAWorkerCollectsWhatOneBuiltHereDoes()
     {
         if (!MatchKit.Available) return;
         var loaded = MatchKit.Map("MP_2P_steinfjord");
         var map = new LoadedMap(loaded.Ref, EditorWorlds.ExportMap(Open("MP_2P_steinfjord"), loaded.Map), false);
         var here = new MapEditing(EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, map));
-        var there = Task.Run(() => new MapEditing(EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, map))).GetAwaiter().GetResult();
+        var there = await Task.Run(() => new MapEditing(EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, map)));
         Assert.Equal(Export(here.World), Export(there.World));
         var list = LogicRuleList.FromXml(Preset("logic", "core.mapeditor.logic.preset.forest"));
         var (a, _) = Apply(here, list);

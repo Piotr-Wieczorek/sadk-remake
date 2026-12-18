@@ -18,8 +18,9 @@ namespace Core.Game.Rendering.Terrain;
 /// composed as they come, and once a job has composed all of them (<see cref="Settled"/>) every later change (an occluder
 /// that comes, goes, grows or moves, a height change) only gathers the texels it reaches, and those are worked in together at
 /// most every <see cref="RefreshSeconds"/> (the moving and growing things have their real-time shadows; the bake is the
-/// ground's lasting light, the maintainer's rule of 2026-11-06). The job owns the bake's arrays while it runs; its image is uploaded whole on the main thread (Godot updates a
-/// texture only whole).
+/// ground's lasting light, the maintainer's rule of 2026-11-06). The job owns the bake's arrays while it runs. The texture is
+/// an array of tiles with a border of <see cref="Border"/> texels and their mipmaps (<see cref="TileLayout"/>, renderer.md
+/// §10.6): the job makes the layers of the tiles its texels changed on the worker, and the main thread only puts them in.
 /// </para>
 /// </summary>
 public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroundOcclusion
@@ -27,13 +28,29 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroun
     /// <summary>
     /// The globals the occlusion's readers use (declared by core.game when it loads).
     /// </summary>
-    public const string TextureGlobal = "sadk_ground_occlusion", MappingGlobal = "sadk_ground_occlusion_map",
-        StrengthGlobal = "sadk_ground_occlusion_strength";
+    public const string TextureGlobal = "sadk_ground_occlusion", TilesGlobal = "sadk_ground_occlusion_tiles",
+        MappingGlobal = "sadk_ground_occlusion_map", StrengthGlobal = "sadk_ground_occlusion_strength";
+
+    /// <summary>
+    /// A tile's side in texels before the device's layer limit makes it larger: a chunk of the terrain's
+    /// (<see cref="TerrainGpu.ChunkBlocks"/> blocks of 4 cells of 4 fine steps, <see cref="GroundOcclusion.TexelsPerStep"/>
+    /// texels a step across) [the remake's own].
+    /// </summary>
+    public const int TileSide = TerrainGpu.ChunkBlocks * MapGeometry.BlockCells * 4 * GroundOcclusion.TexelsPerStep;
+
+    /// <summary>
+    /// A tile's border in texels, as the baked normals' (<see cref="TerrainNormals.Border"/>; <c>SADK_OCCLUSION_BORDER</c> in
+    /// <c>terrain/occlusion.gdshaderinc</c>).
+    /// </summary>
+    public const int Border = TerrainNormals.Border;
 
     MapRenderer? renderer;
     MapData? map;
     GroundOcclusion? bake;
-    ImageTexture? texture;
+    TileLayout layout;
+    TiledTexture? texture;
+    // a partial job's layer buffer (one job runs at a time)
+    byte[]? scratch;
     GroundOcclusionLevel level;
     float strength;
     SurfaceMode heightMode;
@@ -68,7 +85,9 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroun
     bool pendingAll;
     WorkerJob<Result>? job;
 
-    sealed record Result(int Generation, Image Image, double Milliseconds, bool Whole, int Texels, int Objects);
+    // a job's result: every tile's layer (a whole bake) or the layers of the tiles its texels changed
+    sealed record Result(int Generation, Godot.Collections.Array<Image>? All, int[] Tiles, Image[] Layers, double Milliseconds, bool Whole,
+        int Texels, int Objects);
 
     public string Name => "core.game.occlusion";
 
@@ -121,6 +140,7 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroun
         RenderGlobals.Set(StrengthGlobal, 0f);
         if (level == GroundOcclusionLevel.Off) return;
         bake = GroundOcclusion.For(map.Geometry);
+        layout = TileLayout.Fit(bake.Width, bake.Height, Image.Format.Rg8, 2, TileSide, TileSide, Border, true, TileLayout.MostLayers());
         Rebake();
     }
 
@@ -324,17 +344,24 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroun
             return;
         }
         var r = done.Result;
-        if (r.Generation != generation || bake is null) return;
+        if (r.Generation != generation || bake is null)
+        {
+            if (r.All is { } dropped) foreach (var image in dropped) image.Dispose();
+            foreach (var image in r.Layers) image.Dispose();
+            return;
+        }
         // the load's objects are in once a job had objects and none came or went while it ran
         if (r.Objects > 0 && r.Objects == occluders.Count && !pendingAll) Settled = true;
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        if (texture is null || texture.GetWidth() != r.Image.GetWidth() || texture.GetHeight() != r.Image.GetHeight())
+        if (r.All is { } all)
         {
-            texture = ImageTexture.CreateFromImage(r.Image);
-            RenderGlobals.Set(TextureGlobal, texture);
+            texture = new TiledTexture(layout, all);
+            RenderGlobals.Set(TextureGlobal, texture.Texture);
+            RenderGlobals.Set(TilesGlobal, layout.Shape);
             RenderGlobals.Set(MappingGlobal, bake.Mapping);
         }
-        else texture.Update(r.Image);
+        else if (texture is not null)
+            for (int i = 0; i < r.Tiles.Length; i++) texture.Put(r.Tiles[i], r.Layers[i]);
         RenderGlobals.Set(StrengthGlobal, strength);
         double upload = sw.Elapsed.TotalMilliseconds;
         counters = r.Whole
@@ -371,12 +398,13 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroun
             laterTerrain = TexelRect.Empty;
             // the whole surface is sampled on the worker: a height change while it runs samples its texels on the main thread
             // and the next job puts them in and computes their reach again
+            var tiling = layout;
             job = WorkerJob<Result>.Start(GodotTerrainWorkers.Shared, "ground occlusion", () =>
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 b.Bake(objects);
-                var image = b.ToImage();
-                return new Result(gen, image, sw.Elapsed.TotalMilliseconds, true, b.Width * b.Height, objects.Length);
+                var all = tiling.Layers(b.Texels);
+                return new Result(gen, all, [], [], sw.Elapsed.TotalMilliseconds, true, b.Width * b.Height, objects.Length);
             });
             return;
         }
@@ -386,14 +414,26 @@ public sealed class GroundOcclusionLayer : IMapLayer, IMapChangeListener, IGroun
         pendingHeights.Clear();
         pendingTerrain = TexelRect.Empty;
         pendingCompose.Clear();
+        var l = layout;
+        var buffer = scratch ??= new byte[l.LayerBytes];
         job = WorkerJob<Result>.Start(GodotTerrainWorkers.Shared, "ground occlusion", () =>
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             foreach (var (rect, values) in heights) b.SetHeights(rect, values);
             b.ComputeTerrain(terrainRect);
             foreach (var rect in composeRects) b.Compose(rect, objects);
-            var image = b.ToImage();
-            return new Result(gen, image, sw.Elapsed.TotalMilliseconds, false, composeRects.Sum(r => r.Count), objects.Length);
+            // the tiles of the composed texels (the only ones a partial job writes), each made once
+            var tiles = new SortedSet<int>();
+            foreach (var rect in composeRects)
+            {
+                var (tx0, ty0, tx1, ty1) = l.TilesOf(rect.I0, rect.J0, rect.I1, rect.J1);
+                for (int ty = ty0; ty <= ty1; ty++)
+                    for (int tx = tx0; tx <= tx1; tx++) tiles.Add(ty * l.Columns + tx);
+            }
+            var list = tiles.ToArray();
+            var layers = new Image[list.Length];
+            for (int i = 0; i < list.Length; i++) layers[i] = l.Layer(b.Texels, list[i], buffer);
+            return new Result(gen, null, list, layers, sw.Elapsed.TotalMilliseconds, false, composeRects.Sum(r => r.Count), objects.Length);
         });
     }
 

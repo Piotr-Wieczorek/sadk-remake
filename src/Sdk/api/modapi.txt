@@ -3578,6 +3578,7 @@ type static class Core.Game.Rendering.Terrain.TerrainPatternMaterial
 static System.Void Core.Game.Rendering.Terrain.TerrainPatternMaterial.Set(Godot.ShaderMaterial material, Sadk.Formats.Settings.TerrainPattern pattern, Godot.Texture2D? diffuse, Godot.Texture2D? normal, Godot.Texture2D? depth)
 System.Void Core.Game.Rendering.WaterLayer.ApplySettings()
 System.Void Core.Game.Rendering.WaterLayer.Clear()
+System.Void Core.Game.Rendering.WaterLayer.Frame(System.Double delta)
 System.Void Core.Game.Rendering.WaterLayer.Report(System.Collections.Generic.List<System.String> lines)
 System.Void Core.Game.Rendering.WaterLayer.Show(Core.Game.Rendering.MapRenderer r, Core.Game.Rendering.MapData map)
 System.Void Core.Game.Rendering.Weather.WeatherLayer.Clear()
