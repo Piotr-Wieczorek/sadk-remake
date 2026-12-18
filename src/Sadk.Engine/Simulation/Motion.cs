@@ -97,11 +97,12 @@ public interface IMotionSource
 
 /// <summary>
 /// A system that announces what the presentation draws of its entities besides their motion (docs/remake/sim-boundary.md
-/// §4.4, pattern 3): after every tick, with the motion samples, and once at the end of the world's build, the world asks every
-/// such system in tick order to emit a change event for each entity whose render inputs differ from those it announced last.
-/// The presentation keeps the values with its own objects and reads nothing of the world. Announcing only reads the world: what a
-/// system remembers of the last announcement is the presentation's bookkeeping (neither saved nor in the state hash), and a
-/// world ticked without any announcement ends in the same state. The events reach the tick record's consumers, not the in-tick
+/// §4.4, pattern 3): after every tick, with the motion samples (<see cref="AnnounceMarkedRenderInputs"/>), and once at the end
+/// of the world's build and after the commands of a gap between two ticks (<see cref="AnnounceRenderInputs"/>), the world asks
+/// every such system in tick order to emit a change event for each entity whose render inputs differ from those it announced
+/// last. The presentation keeps the values with its own objects and reads nothing of the world. Announcing only reads the world:
+/// what a system remembers of the last announcement is the presentation's bookkeeping (neither saved nor in the state hash), and
+/// a world ticked without any announcement ends in the same state. The events reach the tick record's consumers, not the in-tick
 /// handlers (<see cref="World.On{T}"/>): they state what the tick left, they are no moment of the game.
 /// </summary>
 [ModApi(Since = "0.3")]
@@ -109,7 +110,18 @@ public interface IRenderInputSource
 {
     /// <summary>
     /// Emits the change event of every entity whose render inputs changed since they were announced last; an entity that never
-    /// announced any announces what differs from its event's documented start values.
+    /// announced any announces what differs from its event's documented start values. Compares every entity: the world's build,
+    /// a gap's commands and the map editor's edits call it.
     /// </summary>
     void AnnounceRenderInputs();
+
+    /// <summary>
+    /// The announcement after a tick: the same events as <see cref="AnnounceRenderInputs"/>, found by comparing only the entities
+    /// that may have changed, so the work follows what the tick changed and not the size of the world. core.game's systems mark an
+    /// entity where a source of its inputs is written and compare the marked ones, and every tick the few whose inputs follow
+    /// something that moves on its own (a soldier's opponent, a ship a settler waits for). Without an implementation of its own a
+    /// system compares every entity. With <see cref="World.CheckRenderInputMarks"/> on, a system that marks also compares the
+    /// entities it did not walk and throws when one of them differs: a source written without its mark.
+    /// </summary>
+    void AnnounceMarkedRenderInputs() => AnnounceRenderInputs();
 }

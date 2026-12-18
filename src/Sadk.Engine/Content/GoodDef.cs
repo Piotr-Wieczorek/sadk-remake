@@ -102,6 +102,16 @@ public class GoodDef : Def
     public SoldierSection Soldier { get; } = new();
 
     /// <summary>
+    /// A soldier's hit damage is 0 or more: the strike multiplier divides by it (<c>GetStrikeMultiplier</c> S 005735b0), and a
+    /// negative one would heal. A mod's value out of range is refused when the data loads; 0 is a soldier that deals no damage.
+    /// </summary>
+    public override void Validate(ValidationContext ctx)
+    {
+        base.Validate(ctx);
+        if (Soldier.HitDamage < 0) ctx.Error($"Soldier.HitDamage (gp_setHitDamage) is {Soldier.HitDamage}: it must be 0 or more");
+    }
+
+    /// <summary>
     /// The computer player's fields.
     /// </summary>
     public GoodAiSection Ai { get; } = new();

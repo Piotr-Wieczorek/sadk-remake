@@ -80,6 +80,8 @@ public sealed partial class ResourceSystem : IMapPartSource, ISaveSection
     /// </summary>
     public void Load(SaveReader r, SaveLoad load)
     {
+        // the first collection after the load compares every animal
+        collectAllAnimals = true;
         r.Section("Remake ActiveDeposits", 0);
         int n = r.Count(20);
         var order = new List<Deposit>(n);

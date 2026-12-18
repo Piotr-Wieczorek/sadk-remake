@@ -167,6 +167,11 @@ public static class AnimalStates
 [ModApi]
 public sealed class Animal : MapEntity, IMotionView
 {
+    /// <summary>
+    /// An animal; its movement's start and end mark it for the motion collection (<see cref="ResourceSystem.CollectMotion"/>).
+    /// </summary>
+    public Animal() => Interpolator.MovingChanged = MarkMotion;
+
     public override EntityKind Kind => EntityKind.Animal;
     public AnimalDef? Definition => Type?.Definition as AnimalDef;
 
@@ -186,9 +191,21 @@ public sealed class Animal : MapEntity, IMotionView
     public MapPos Target { get; set; }
 
     /// <summary>
-    /// +0x40 (<c>NMovement::Base +0x14</c>): the cell the current step goes to; (−1, −1) before the first step.
+    /// +0x40 (<c>NMovement::Base +0x14</c>): the cell the current step goes to; (−1, −1) before the first step. A change marks the
+    /// animal for the motion collection.
     /// </summary>
-    public MapPos Next { get; set; } = MapPos.None;
+    public MapPos Next
+    {
+        get => next;
+        set
+        {
+            if (next == value) return;
+            next = value;
+            MarkMotion();
+        }
+    }
+
+    MapPos next = MapPos.None;
 
     /// <summary>
     /// +0x80 (<c>NResources::Movement +0x54</c>): the cell it is registered on in the animals-by-cell index.
@@ -231,9 +248,21 @@ public sealed class Animal : MapEntity, IMotionView
     public float Progress => Interpolator.Progress;
 
     /// <summary>
-    /// The direction of the last step begun, for the presentation's heading (0 until the first step).
+    /// The direction of the last step begun, for the presentation's heading (0 until the first step). A change marks the animal
+    /// for the motion collection.
     /// </summary>
-    public int Heading { get; set; }
+    public int Heading
+    {
+        get => heading;
+        set
+        {
+            if (heading == value) return;
+            heading = value;
+            MarkMotion();
+        }
+    }
+
+    int heading;
 
     /// <summary>
     /// The direction the map gives it, while it stands where it stood at the start: its first step turns it the way it goes, and
@@ -242,9 +271,20 @@ public sealed class Animal : MapEntity, IMotionView
     public override int? Direction => Next.IsNone ? base.Direction : null;
 
     /// <summary>
-    /// +0x88: one of <see cref="AnimalStates"/>.
+    /// +0x88: one of <see cref="AnimalStates"/>. A change marks the animal for the motion collection (its dying flag).
     /// </summary>
-    public int State { get; set; }
+    public int State
+    {
+        get => state;
+        set
+        {
+            if (state == value) return;
+            state = value;
+            MarkMotion();
+        }
+    }
+
+    int state;
 
     /// <summary>
     /// +0x8c: the counter of the state (idle ticks, dying or disappearing ticks, the roam turn).
@@ -278,10 +318,31 @@ public sealed class Animal : MapEntity, IMotionView
     /// </summary>
     internal MotionSample? LastSample { get; set; }
 
+    /// <summary>
+    /// The system that holds the animal, which its marks go to (<see cref="MarkMotion"/>); null before it is put on the map.
+    /// </summary>
+    internal ResourceSystem? Resources { get; set; }
+
+    /// <summary>
+    /// The animal waits in its system's marked list for the next collection, and it is compared after every tick while its step
+    /// runs; the number of the collection that compared it last: bookkeeping as <see cref="LastSample"/>.
+    /// </summary>
+    internal bool MotionMarked { get; set; }
+
+    /// <inheritdoc cref="MotionMarked"/>
+    internal bool MotionWatched { get; set; }
+
+    /// <inheritdoc cref="MotionMarked"/>
+    internal int CollectedIn { get; set; }
+
+    // a source of the motion sample changed: compare the animal after the tick (only bookkeeping)
+    void MarkMotion() => Resources?.MarkMotion(this);
+
     public override EntityAdded Added(AddReason reason)
     {
         // the presentation makes the animal again with its added event: its motion sample is handed out anew
         LastSample = null;
+        MarkMotion();
         return base.Added(reason);
     }
 

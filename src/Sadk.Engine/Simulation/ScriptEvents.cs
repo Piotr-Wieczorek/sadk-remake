@@ -46,13 +46,14 @@ public sealed record ScriptUi(int Player, string Function, IReadOnlyList<object?
     } : "";
 
     /// <summary>
-    /// An argument as an integer (truncated), <paramref name="fallback"/> for a missing or non-numeric one.
+    /// An argument as an integer (truncated), <paramref name="fallback"/> for a missing or non-numeric one, NaN included (a
+    /// script's <c>0/0</c>); an infinity or a number out of range saturates (design-principles.md §5.4).
     /// </summary>
     public int Int(int i, int fallback = 0) => i < Args.Count ? Args[i] switch
     {
-        double d => (int)Math.Truncate(d),
+        double d => double.IsNaN(d) ? fallback : (int)Math.Truncate(d),
         int n => n,
-        float f => (int)MathF.Truncate(f),
+        float f => float.IsNaN(f) ? fallback : (int)MathF.Truncate(f),
         _ => fallback,
     } : fallback;
 }

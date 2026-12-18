@@ -102,6 +102,7 @@ public sealed partial class SettlerSystem : SimSystem
         Emit(new EntityAdded(id, EntityKind.Settler, good, player, cell, s.FinePos, AddReason.Spawned));
         // the state it is made in (1), which no change announces: the original's scene polls it from the first tick
         Emit(new EntityStateChanged(id, s.State));
+        s.DrawnStateChanged();
         if (leaveBuilding || c.AlwaysLeavesBuilding) s.BeginLeavingBuilding();
         return s;
     }
@@ -174,6 +175,7 @@ public sealed partial class SettlerSystem : SimSystem
         Emit(new EntityRemoved(settler.Id, EntityKind.Settler, from, settler.Player, cell, fine, RemoveReason.TypeChanged) { Look = settler.Look });
         Emit(new EntityAdded(made.Id, EntityKind.Settler, profession, made.Player, made.Cell, made.FinePos, AddReason.TypeChanged));
         Emit(new EntityStateChanged(made.Id, made.State));
+        made.DrawnStateChanged();
         Emit(new SettlerProfessionChanged(made.Id, made.Player, from, profession));
         return made;
     }

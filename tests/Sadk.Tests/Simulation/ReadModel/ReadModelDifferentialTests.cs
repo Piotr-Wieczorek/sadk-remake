@@ -38,7 +38,7 @@ public sealed class ReadModelDifferentialTests(ITestOutputHelper output)
         };
         var map = world.Map!;
         int[] heights = map.Heights.ToArray(), territory = map.Territory.ToArray();
-        int patches = 0, buildings = 0;
+        int patches = 0;
         long bytes = 0;
         void Apply(FrameTicks frame)
         {
@@ -63,9 +63,6 @@ public sealed class ReadModelDifferentialTests(ITestOutputHelper output)
             Assert.Empty(FrameDiff.Compare(world, frame, host.Publication.Publishers));
             Assert.True(heights.AsSpan().SequenceEqual(map.Heights), $"heights after tick {world.Tick}");
             Assert.True(territory.AsSpan().SequenceEqual(map.Territory), $"territory after tick {world.Tick}");
-            var ids = new List<EntityId>();
-            frame.Query(EntityKind.Building, new GridRect(0, 0, map.Width, map.Height), ids);
-            buildings = ids.Count;
         }
         // and on the simulation thread: the frame it published between two ticks, of the live world's tick while its clock
         // stands (a frame holds what is switched over: here every publisher's view; the comparison reads the live world on
@@ -91,9 +88,9 @@ public sealed class ReadModelDifferentialTests(ITestOutputHelper output)
             Assert.Empty(SimKit.OnSimulation(host, w => FrameDiff.Compare(w, frame, host.Publication.Publishers)));
         }
         host.StopThread();
-        Assert.True(buildings > 0);
+        Assert.True(patches > 0);
         var p = host.Publication;
-        output.WriteLine($"tick {world.Tick}: {buildings} buildings, {patches} grid patches applied, {p.Count} publications, "
+        output.WriteLine($"tick {world.Tick}: {patches} grid patches applied, {p.Count} publications, "
             + $"{p.PublishTotalMs / p.Count:0.000} ms each, {bytes / 12} bytes allocated per publication (synchronous rounds)");
     }
 }

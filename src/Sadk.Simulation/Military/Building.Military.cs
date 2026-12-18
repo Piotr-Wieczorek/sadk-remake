@@ -21,7 +21,18 @@ public sealed partial class Building : IMilitaryBuildingView, ISoldierTrainingVi
     [ModApi]
     public int ViewZone { get; internal set; } = -1;
 
-    internal int ViewFlagSoldiers { get; set; }
+    internal int ViewFlagSoldiers
+    {
+        get => viewFlagSoldiers;
+        set
+        {
+            if (viewFlagSoldiers == value) return;
+            viewFlagSoldiers = value;
+            MarkRenderInputs();
+        }
+    }
+
+    int viewFlagSoldiers;
 
     // the zone live (GetProximityZoneA S 0055fbb0): the copy changes only with the garrison and the distance pass, so it misses
     // the territory's activation

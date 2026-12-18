@@ -159,6 +159,21 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     static readonly SacrificeModifiers Neutral = new(-1, readOnly: true);
 
     /// <summary>
+    /// The sum of the modifier tables' write counts (<see cref="SacrificeModifiers.Version"/>): it changes whenever a table is
+    /// written, so the announcements after a tick compare what the tables feed (the settlers' speed effect, the buildings' buffs,
+    /// a worker's animation speed) again. Presentation bookkeeping: neither saved nor hashed.
+    /// </summary>
+    internal int ModifiersVersion
+    {
+        get
+        {
+            int v = 0;
+            foreach (var p in players) v += p.Modifiers.Version;
+            return v;
+        }
+    }
+
+    /// <summary>
     /// <c>effective[4]</c> (<c>Effect_ProductionSpeed</c>, S 00663390).
     /// </summary>
     public float ProductionSpeedFactor(int player) => Modifiers(player).Effective(SacrificeEffectType.ProductionSpeed);

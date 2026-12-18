@@ -52,7 +52,7 @@ public sealed class ProductionControl
     /// </summary>
     internal void Activate()
     {
-        Cursor = player.Tribe is { } t ? player.Data.GoodsOf(t).DefaultIfEmpty(-1).First() : -1;
+        Cursor = player.Tribe is { } t && player.Data.GoodsOf(t) is [var first, ..] ? first : -1;
         Active = true;
         RefreshTribeGoods();
     }
@@ -86,18 +86,18 @@ public sealed class ProductionControl
     internal void Update()
     {
         if (player.Tribe is not { } tribe) return;
-        var goods = player.Data.GoodsOf(tribe).ToList();
-        if (goods.Count == 0) return;
-        for (int guard = 0; guard <= goods.Count; guard++)
+        var goods = player.Data.GoodsOf(tribe);
+        if (goods.Length == 0) return;
+        for (int guard = 0; guard <= goods.Length; guard++)
         {
-            int index = goods.IndexOf(Cursor);
+            int index = Array.IndexOf(goods, Cursor);
             bool handled = false;
             if (player.Data.Good(Cursor) is { } g && IsControllable(g))
             {
                 UpdateProducersOfGood(Cursor);
                 handled = true;
             }
-            Cursor = index < 0 || index + 1 == goods.Count ? goods[0] : goods[index + 1];
+            Cursor = index < 0 || index + 1 == goods.Length ? goods[0] : goods[index + 1];
             if (handled) return;
         }
     }
@@ -117,7 +117,10 @@ public sealed class ProductionControl
             if (id != firstInput && id != plantedGood && id != fishingProduct) return false;
         }
         if (player.Tribe is { } t && id == AiData.IdOf(t.SoldierUpgradeGood)) return false;
-        return !constructionInputs.Any(e => e.Good == id && e.Amount > 0);
+        // a loop, not a lambda over the list: asked for every good every few ticks
+        foreach (var e in constructionInputs)
+            if (e.Good == id && e.Amount > 0) return false;
+        return true;
     }
 
     /// <summary>
@@ -127,10 +130,18 @@ public sealed class ProductionControl
     /// </summary>
     public bool IsStockBelowLimit(int good)
     {
-        int count = secondCarrier is not null && secondCarrier.Costs.Any(c => AiData.IdOf(c.Good) == good && c.Amount > 0)
+        int count = secondCarrier is not null && HasPositiveCost(secondCarrier, good)
             ? player.Stock(secondCarrierId)
             : player.Stock(good) + player.MobileStock(good);
         return count < Limit(player.Territory);
+    }
+
+    // the good has a positive amount in the cost list (a loop over the list's struct enumerator: no lambda, no object)
+    static bool HasPositiveCost(GoodDef owner, int good)
+    {
+        foreach (var c in owner.Costs)
+            if (AiData.IdOf(c.Good) == good && c.Amount > 0) return true;
+        return false;
     }
 
     /// <summary>

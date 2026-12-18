@@ -170,7 +170,12 @@ public sealed class Catapults : MilitaryPart
     /// <summary>
     /// <c>Catapult::ClearLastFireStamp</c> (<c>ShootCatapult::Update</c> S 0077eb00, the shot's animation run out): the fire stamp 0.
     /// </summary>
-    internal static void ClearCatapultFireStamp(Building catapult) => catapult.Military.Catapult.LastFireStamp = 0f;
+    internal static void ClearCatapultFireStamp(Building catapult)
+    {
+        catapult.Military.Catapult.LastFireStamp = 0f;
+        // the running shot the presentation draws (BuildingRenderInputs.CatapultFiring)
+        catapult.MarkRenderInputs();
+    }
 
     /// <summary>
     /// <c>Catapult::Fire</c> S 005678b0 (<c>ShootCatapult::Start</c> S 0077eb30): unless the cinematic flag is set, one unit of the
@@ -191,6 +196,7 @@ public sealed class Catapults : MilitaryPart
             World.Emit(new BuildingStockChanged(catapult.Id));
         }
         c.LastFireStamp = Village.NextTickTime;
+        catapult.MarkRenderInputs();
         var p = new Projectile(World.Ids.NewId())
         {
             Type = (int)Sadk.Engine.Content.ProjectileType.CatapultStone,
@@ -220,6 +226,15 @@ public sealed class Catapults : MilitaryPart
     }
 
     /// <summary>
+    /// The damage a catapult's hit does to a building, <c>trunc(damage / buildingArmorFactor)</c> (<c>Building::OnCatapultHit</c>
+    /// S 0055e080). A factor that is not above 0 (a mod's sacrifices answering 0, a negative value or NaN; core.game's is above 0
+    /// always) divides nothing: the hit does its plain damage, where the original's division would destroy the building with
+    /// any hit or heal it.
+    /// </summary>
+    public static int DamageAfterArmor(int damage, float armorFactor) =>
+        armorFactor > 0f ? (int)(damage / (double)armorFactor) : damage;
+
+    /// <summary>
     /// <c>Building::OnCatapultHit</c> S 0055e080 (read 2026-10-16): <c>!Building hit by Catapult</c> (type 1, the hit building's
     /// type name) to the owner at the projectile's source cell (<c>MilitaryProjectile +0xc0</c>, the catapult's anchor), posted or
     /// refreshed (<c>PlayerMessages_FindNearWithArgForPlayer</c> + <c>Timer_ResetTo600AndRegister</c> S 005c0230: one row per
@@ -232,7 +247,7 @@ public sealed class Catapults : MilitaryPart
     {
         Village.PostMilitaryMessage(b.Owner, "!Building hit by Catapult", b, p.Source.Cell, refresh: true);
         float armor = Sacrifices?.BuildingArmorFactor(b.Owner) ?? 1f;
-        int damage = (int)(p.Damage / (double)armor);
+        int damage = DamageAfterArmor(p.Damage, armor);
         if (damage >= b.Hitpoints)
         {
             Village.PostMilitaryMessage(b.Owner, "!Building destroyed by Catapult", b, p.Source.Cell);

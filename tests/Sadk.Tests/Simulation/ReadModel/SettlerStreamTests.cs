@@ -268,6 +268,8 @@ public sealed class SettlerStreamTests(ITestOutputHelper output)
             this.output = output;
             this.probes = probes ?? [];
             this.compareSettlers = compareSettlers;
+            // every collection also compares what it did not walk: a source written without its mark throws
+            world.CheckRenderInputMarks = true;
             Host = new SimHost(world, new OfflineTransport(world.Catalog.Commands), SimKit.Options(world.System<VillageSystem>().GameConfig.GameSpeed));
         }
 

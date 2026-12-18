@@ -178,8 +178,11 @@ public sealed partial class NavySystem : IMilitaryNavy
     bool HasRouteToEnemyHarbour(Harbour h, int player, bool filterDiplomacy)
     {
         var me = Players[player];
-        foreach (var e in h.Exits)
+        // by index: the exits are an interface list, whose enumerator would be an object per question
+        var exits = h.Exits;
+        for (int i = 0; i < exits.Count; i++)
         {
+            var e = exits[i];
             if (RouteById(e.Route) is not { } r || HarbourById(r.Opposite(h.Id)) is not { } other) continue;
             if (!PlayerTable.IsSlot(other.Owner)) continue;
             if (me.IsEnemyOf(Players[other.Owner]) && (!filterDiplomacy || !me.Military.IgnoresDistanceTo(other.Owner))) return true;

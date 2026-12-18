@@ -327,9 +327,11 @@ public class GarrisonPolicy : StackedPiece<GarrisonPolicy, IGarrisonPolicy>, IGa
 
     /// <summary>
     /// <c>AI::MilitaryMap</c>'s sector pass: <c>garrison × (threat / soldierLimit)</c> in integers, the garrison's entries
-    /// whether present or not.
+    /// whether present or not. A type without places (<c>soldierLimit</c> 0, a castle's) has no threat per place: 0 (the
+    /// original's pass, S 00586790, skips such a type before it divides; asked here for any building, the rule answers 0
+    /// where an integer division would throw).
     /// </summary>
     public virtual int Threat(in GarrisonContext g, int typeThreat) =>
         Below?.Threat(g, typeThreat) ??
-        g.Building.Military.Garrison.Count * (typeThreat / g.Building.Definition.Military.SoldierLimit);
+        (g.Building.Definition.Military.SoldierLimit is > 0 and var limit ? g.Building.Military.Garrison.Count * (typeThreat / limit) : 0);
 }

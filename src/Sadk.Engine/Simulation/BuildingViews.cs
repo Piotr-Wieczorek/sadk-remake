@@ -6,10 +6,11 @@ namespace Sadk.Engine.Simulation;
 /// What the presentation reads of a building (<c>NVillage::Building</c>, village-buildings.md §2.3, §2.4): its type, owner
 /// and anchor cell (<see cref="IEntityView"/>), the tribe whose variant it is, its entrance and entrance flag, and its
 /// construction. A building has no state enum: it is under construction while either remaining fraction is above 0
-/// (<c>IsUnderConstruction</c> S 00526ed0).
+/// (<c>IsUnderConstruction</c> S 00526ed0). Read on the thread that holds the world (a question's answer, a system); the
+/// presentation takes what it draws of a building from the tick records (docs/remake/sim-boundary.md §4.4), so no frame holds
+/// a copy.
 /// </summary>
 [ModApi]
-[ReadModel.Published("building")]
 public interface IBuildingView : IEntityView
 {
     /// <summary>

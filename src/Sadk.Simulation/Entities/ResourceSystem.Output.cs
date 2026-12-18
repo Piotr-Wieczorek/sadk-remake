@@ -16,19 +16,76 @@ public sealed partial class ResourceSystem : IMotionSource, IRenderInputSource
     readonly List<Deposit> watched = new();
     int announcedTick = int.MinValue;
 
+    // the animals marked since the last collection (their sample's sources written: the step's start and end, the next cell, the
+    // heading, the state), in the order they were marked, and those whose step runs; the collection's number; whether the next
+    // collection compares every animal (a built or loaded world): the presentation's bookkeeping, neither saved nor hashed
+    readonly List<Animal> markedAnimals = new();
+    readonly List<Animal> walkingAnimals = new();
+    int animalCollections;
+    bool collectAllAnimals = true;
+
     /// <summary>
-    /// The animals' motion samples (sim-boundary.md §6.2), by ascending id: an animal whose step runs gives its sample
-    /// (<see cref="Animal.Motion"/>) every tick, one that stands only when it changed.
+    /// Marks an animal for the next motion collection: a source of its sample was written. Only bookkeeping.
+    /// </summary>
+    internal void MarkMotion(Animal a)
+    {
+        if (a.MotionMarked) return;
+        a.MotionMarked = true;
+        markedAnimals.Add(a);
+    }
+
+    /// <summary>
+    /// The animals' motion samples (sim-boundary.md §6.2): an animal whose step runs gives its sample (<see cref="Animal.Motion"/>)
+    /// every tick, one that stands only when it changed. Compared are the animals marked since the last collection and those whose
+    /// step runs (after a world's build or load every animal, by ascending id); with <see cref="World.CheckRenderInputMarks"/>
+    /// every other animal too, and one whose sample changed throws.
     /// </summary>
     public void CollectMotion(List<MotionSample> into)
     {
+        int n = ++animalCollections;
+        if (collectAllAnimals)
+        {
+            collectAllAnimals = false;
+            foreach (var a in animals.Values) Collect(a, n, into);
+        }
+        for (int i = 0; i < markedAnimals.Count; i++)
+        {
+            var a = markedAnimals[i];
+            a.MotionMarked = false;
+            if (a.CollectedIn != n && animals.TryGetValue(a.Id, out var held) && held == a) Collect(a, n, into);
+        }
+        markedAnimals.Clear();
+        int kept = 0;
+        for (int i = 0; i < walkingAnimals.Count; i++)
+        {
+            var a = walkingAnimals[i];
+            if (!animals.TryGetValue(a.Id, out var held) || held != a) a.MotionWatched = false;
+            else if (a.CollectedIn != n) Collect(a, n, into);
+            if (a.MotionWatched) walkingAnimals[kept++] = a;
+        }
+        walkingAnimals.RemoveRange(kept, walkingAnimals.Count - kept);
+        if (!World.CheckRenderInputMarks) return;
         foreach (var a in animals.Values)
         {
+            if (a.CollectedIn == n) continue;
             var sample = a.Motion;
-            if (!sample.Moving && a.LastSample == sample) continue;
+            if (sample.Moving || a.LastSample != sample)
+                throw new InvalidOperationException($"after tick {World.Tick}: {a} has the sample {sample}, handed out {a.LastSample}, unmarked");
+        }
+    }
+
+    // one animal of a collection: its sample when it walks or changed, and whether it is compared after the next tick
+    void Collect(Animal a, int n, List<MotionSample> into)
+    {
+        a.CollectedIn = n;
+        var sample = a.Motion;
+        if (sample.Moving || a.LastSample != sample)
+        {
             a.LastSample = sample;
             into.Add(sample);
         }
+        if (sample.Moving && !a.MotionWatched) walkingAnimals.Add(a);
+        a.MotionWatched = sample.Moving;
     }
 
     /// <summary>

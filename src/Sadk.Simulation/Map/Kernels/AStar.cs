@@ -53,6 +53,16 @@ public interface IAStarStepCost
 /// </summary>
 public sealed class FreeWalkStepCost(IHexGrid grid, IWalkTerrain terrain) : IAStarStepCost
 {
+    /// <summary>
+    /// The cheapest step: 3, on level ground without the deposit bit.
+    /// </summary>
+    public const int MinStepCost = 3;
+
+    /// <summary>
+    /// The dearest step: 9, slope class −3 (7) onto a cell with the deposit bit (+2).
+    /// </summary>
+    public const int MaxStepCost = 9;
+
     public bool CanSearch(AStarQuery query, int arg) => true;
 
     public void PrepareSearch(AStarQuery query) { }
@@ -107,6 +117,8 @@ public sealed class AStar
     readonly int width, height;
     readonly Node[] nodes;
     int search = 1;
+    // the f from which the search gives up (FindPath's bound), int.MaxValue for none
+    int fLimit = int.MaxValue;
     // the open list: per f a queue of entries (first and last, as entry + 1, 0 for none), between the lowest and the highest f.
     // An improved node gets a new entry; its old one is passed over when its turn comes
     int[] first = new int[256], last = new int[256];
@@ -135,7 +147,7 @@ public sealed class AStar
     }
 
     /// <summary>
-    /// The state after the last <see cref="FindPath"/>.
+    /// The state after the last <see cref="FindPath(GridCell, GridCell, IAStarStepCost, int, int)"/>.
     /// </summary>
     public AStarState State { get; private set; }
 
@@ -164,7 +176,18 @@ public sealed class AStar
     /// <summary>
     /// <c>NMap::AStar::FindPath(from, to, arg)</c> S 00676900.
     /// </summary>
-    public AStarState FindPath(GridCell from, GridCell to, IAStarStepCost stepCost, int searchArg)
+    public AStarState FindPath(GridCell from, GridCell to, IAStarStepCost stepCost, int searchArg) =>
+        FindPath(from, to, stepCost, searchArg, int.MaxValue);
+
+    /// <summary>
+    /// <see cref="FindPath(GridCell, GridCell, IAStarStepCost, int)"/> that gives up with <see cref="AStarState.NoPath"/> when the
+    /// node to expand next has <c>f = g + h</c> of <paramref name="limit"/> or more. The original's search has no such bound
+    /// (its third argument is the step cost's); a caller that sets one shows that every path found beyond it would be refused
+    /// anyway (the construction place search, <c>SearchConstructionPlace.SearchLimit</c>). Up to the bound the search is the
+    /// same, node for node: with step costs of 1 or more the expanded <c>f</c> never decreases (the hex distance changes by
+    /// at most 1 a step), so the nodes left when it gives up are those a search to the end would expand after it.
+    /// </summary>
+    public AStarState FindPath(GridCell from, GridCell to, IAStarStepCost stepCost, int searchArg, int limit)
     {
         var query = new AStarQuery(from, to);
         if (!stepCost.CanSearch(query, searchArg)) return State = AStarState.NoPath;
@@ -175,6 +198,7 @@ public sealed class AStar
         stepCost.PrepareSearch(query);
         cost = stepCost;
         arg = searchArg;
+        fLimit = limit;
         Reset();
         Insert(Index(to), 0, grid.Distance(to, from));
         while (Step()) { }
@@ -273,11 +297,17 @@ public sealed class AStar
             return false;
         }
         int ci = Pop();
-        Expanded++;
         var query = Query;
         var (from, to) = query;
         var cur = new GridCell(ci % width, ci / width);
         int curG = nodes[ci].BestG, start = Index(to), odd = (cur.Y & 1) * 6;
+        // the caller's bound (FindPath's limit): the node's f is its entry's, g + the distance to From
+        if (fLimit != int.MaxValue && curG + HexGrid.Distance(MapGrid.Of(cur), MapGrid.Of(from)) >= fLimit)
+        {
+            State = AStarState.NoPath;
+            return false;
+        }
+        Expanded++;
         for (int dir = 0; dir < 6; dir++)
         {
             int x = cur.X + StepX[odd + dir], y = cur.Y + StepY[dir];

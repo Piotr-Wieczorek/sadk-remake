@@ -49,9 +49,21 @@ public sealed partial class Package : MapEntity, IFlagPackage, IPackageView, IPa
     public bool HasNextWaypoint { get; internal set; }
 
     /// <summary>
-    /// +0x28: the settler that carries the package or has claimed it on a flag (also an exchange reservation).
+    /// +0x28: the settler that carries the package or has claimed it on a flag (also an exchange reservation). A source of the
+    /// holder the presentation draws: a change marks the package (<see cref="TransportSystem.MarkRenderInputs"/>).
     /// </summary>
-    public EntityId Carrier { get; internal set; } = EntityId.None;
+    public EntityId Carrier
+    {
+        get => carrier;
+        internal set
+        {
+            if (carrier == value) return;
+            carrier = value;
+            transport.MarkRenderInputs(this);
+        }
+    }
+
+    EntityId carrier = EntityId.None;
 
     /// <summary>
     /// +0x48: the flag the package is registered on; its id stays after the flag is gone (a stack-less package, §3.9).
@@ -69,9 +81,20 @@ public sealed partial class Package : MapEntity, IFlagPackage, IPackageView, IPa
     public MapPos NextWaypoint { get; internal set; } = MapPos.None;
 
     /// <summary>
-    /// +0x70: lying on a flag; false in a hand or in cargo.
+    /// +0x70: lying on a flag; false in a hand or in cargo. A change marks the package as <see cref="Carrier"/> does.
     /// </summary>
-    public bool PlacedOnFlag { get; internal set; }
+    public bool PlacedOnFlag
+    {
+        get => placedOnFlag;
+        internal set
+        {
+            if (placedOnFlag == value) return;
+            placedOnFlag = value;
+            transport.MarkRenderInputs(this);
+        }
+    }
+
+    bool placedOnFlag;
 
     /// <summary>
     /// +0x74: successful revalidations in a row (§3.6); the route is searched again at 200.
@@ -91,9 +114,21 @@ public sealed partial class Package : MapEntity, IFlagPackage, IPackageView, IPa
     public EntityId CachedFromNet { get; internal set; } = EntityId.None;
 
     /// <summary>
-    /// +0x98: the ship whose cargo holds the package (<see cref="ShipCargo"/>); none otherwise.
+    /// +0x98: the ship whose cargo holds the package (<see cref="ShipCargo"/>); none otherwise. A change marks the package as
+    /// <see cref="Carrier"/> does.
     /// </summary>
-    public EntityId CargoShip { get; internal set; } = EntityId.None;
+    public EntityId CargoShip
+    {
+        get => cargoShip;
+        internal set
+        {
+            if (cargoShip == value) return;
+            cargoShip = value;
+            transport.MarkRenderInputs(this);
+        }
+    }
+
+    EntityId cargoShip = EntityId.None;
 
     // ── TransportTarget (+0xb8) ────────────────────────────────────────────────────────────────────────────────────
 
@@ -130,10 +165,17 @@ public sealed partial class Package : MapEntity, IFlagPackage, IPackageView, IPa
     /// </summary>
     internal PackageHolder AnnouncedHolder { get; set; } = PackageHolder.None;
 
+    /// <summary>
+    /// The package waits in the transport's marked list for the next announcement (<see cref="TransportSystem.MarkRenderInputs"/>):
+    /// bookkeeping as <see cref="AnnouncedHolder"/>.
+    /// </summary>
+    internal bool RenderMarked { get; set; }
+
     public override EntityAdded Added(AddReason reason)
     {
         // the presentation makes the package's item again with its added event: its holder is announced anew
         AnnouncedHolder = PackageHolder.None;
+        transport.MarkRenderInputs(this);
         return base.Added(reason);
     }
 

@@ -85,29 +85,180 @@ public sealed partial class SettlerSystem : IEntityProvider, IMotionSource
         };
     }
 
+    // the settlers marked since the last collection, in the order they were marked, and those compared after every tick (they
+    // move, or an input follows something that moves on its own), in the order they came; the collection's number, so a
+    // collection compares a settler once; the sacrifice tables' version at the last collection: the presentation's
+    // bookkeeping, neither saved nor hashed
+    readonly List<Settler> marked = new();
+    readonly List<Settler> watched = new();
+    int collections;
+    int sacrificeVersion;
+
     /// <summary>
-    /// The samples of every settler that is moving or whose sample changed since it gave the last one, list by list; and the
-    /// render inputs of every settler whose inputs changed since it announced them last (<see cref="SettlerRenderInputsChanged"/>,
-    /// emitted here, after the tick's systems: the presentation keeps them with the figure and reads nothing of the world).
-    /// Both only read the world; what they remember is the presentation's (<see cref="Settler.LastSample"/>,
-    /// <see cref="Settler.LastInputs"/>: neither saved nor hashed).
+    /// Marks a settler and its render inputs for the next collection (<see cref="CollectMotion"/>): a source its inputs read was
+    /// written (<see cref="Settler.DrawnStateChanged"/>). Only bookkeeping.
+    /// </summary>
+    internal void MarkRenderInputs(Settler s)
+    {
+        s.InputsMarked = true;
+        MarkMotion(s);
+    }
+
+    /// <summary>
+    /// Marks a settler for the next collection without its render inputs: only a source of its motion sample was written (its
+    /// fine position, fine mode, the path mode, its path). Only bookkeeping.
+    /// </summary>
+    internal void MarkMotion(Settler s)
+    {
+        if (s.RenderMarked) return;
+        s.RenderMarked = true;
+        marked.Add(s);
+    }
+
+    /// <summary>
+    /// Marks the building <paramref name="building"/> for the village's announcement after the tick
+    /// (<see cref="Core.Game.Village.VillageSystem.MarkRenderInputs"/>): what it draws reads one of its settlers. Nothing for none.
+    /// </summary>
+    internal void MarkBuildingRenderInputs(EntityId building)
+    {
+        if (!building.IsValid) return;
+        FindWorkSystems();
+        if (workVillage?.ById(building) is { } b) workVillage.MarkRenderInputs(b);
+    }
+
+    /// <summary>
+    /// The samples and render inputs (<see cref="SettlerRenderInputsChanged"/>, emitted here, after the tick's systems: the
+    /// presentation keeps them with the figure and reads nothing of the world) of the settlers that may have changed since the
+    /// last collection: the samples of those marked where a source of their sample was written (<see cref="MarkMotion"/>: the
+    /// fine position, fine mode, the path) and of those that move, every tick; the inputs of those marked where a source of
+    /// their inputs was written (<see cref="MarkRenderInputs"/>: the state, the look-at cell, the cell, the start and end of a
+    /// walk, the flag queue and the ship, the references their class holds, the sacrifice tables, their workplace's links), and
+    /// every tick of those whose inputs follow something that moves on its own (<see cref="FollowsMovingInputs"/>). A compared
+    /// settler hands out its sample when it moves or the sample changed, and announces its inputs when they changed. Both only
+    /// read the world; what they remember is the presentation's (<see cref="Settler.LastSample"/>,
+    /// <see cref="Settler.LastInputs"/>: neither saved nor hashed). With <see cref="World.CheckRenderInputMarks"/> every other
+    /// sample and every other settler's inputs are compared too, and one that changed throws.
     /// </summary>
     public void CollectMotion(List<MotionSample> into)
     {
-        // All's order, walked by index (no iterator object per tick)
+        int n = ++collections;
+        // a sacrifice table changed: the speed effect of every settler, and the production time a worker's animation follows
+        if (SacrificeSys?.ModifiersVersion is { } version && version != sacrificeVersion)
+        {
+            sacrificeVersion = version;
+            MarkAll();
+        }
+        for (int i = 0; i < marked.Count; i++)
+        {
+            var s = marked[i];
+            s.RenderMarked = false;
+            if (ReferenceEquals(ById(s.Id), s)) Collect(s, n, into);
+            s.InputsMarked = false;
+        }
+        marked.Clear();
+        int kept = 0;
+        for (int i = 0; i < watched.Count; i++)
+        {
+            var s = watched[i];
+            if (!ReferenceEquals(ById(s.Id), s)) s.RenderWatched = false;
+            else Collect(s, n, into);
+            if (s.RenderWatched) watched[kept++] = s;
+        }
+        watched.RemoveRange(kept, watched.Count - kept);
+        if (World.CheckRenderInputMarks) CheckUnmarked(n);
+    }
+
+    void MarkAll()
+    {
+        // All's order, walked by index (no iterator object)
+        for (int t = 0; t < SettlerTypes.Count; t++)
+        {
+            var list = lists[t];
+            for (int i = 0; i < list.Count; i++) MarkRenderInputs(list[i]);
+        }
+    }
+
+    // one settler of a collection, once: its sample when it moves or changed, its inputs (when marked or followed) when they
+    // changed, and whether it is compared again after the next tick
+    void Collect(Settler s, int n, List<MotionSample> into)
+    {
+        if (s.CollectedIn != n)
+        {
+            s.CollectedIn = n;
+            var sample = SampleOf(s);
+            s.Heading = sample.Heading;
+            ResendChangedPath(s);
+            if (sample.Moving || s.LastSample != sample)
+            {
+                s.LastSample = sample;
+                into.Add(sample);
+            }
+            s.RenderWatched = sample.Moving;
+        }
+        if (s.InputsCollectedIn != n && (s.InputsMarked || s.InputsWatched))
+        {
+            s.InputsCollectedIn = n;
+            AnnounceRenderInputs(s);
+            s.InputsWatched = FollowsMovingInputs(s);
+        }
+        bool watch = s.RenderWatched || s.InputsWatched;
+        // the watched list holds a settler once: it is added when it starts being watched and dropped when it stops
+        if (watch && !s.WatchListed)
+        {
+            s.WatchListed = true;
+            watched.Add(s);
+        }
+        s.RenderWatched = watch;
+        if (!watch) s.WatchListed = false;
+    }
+
+    /// <summary>
+    /// Whether one of the settler's render inputs follows something no write to the settler announces, so they are compared
+    /// after every tick: the ship it waits for or builds (the ship sails), a soldier's opponent (it walks), a worker's work target
+    /// when its workplace's behaviour says it moves (<see cref="Work.IWorkBehaviour.WorkTargetMoves"/>: a hunted animal), and a
+    /// worker's animation speed while it works at its workplace (the production cycle's duration, which a mod's cycle may compute
+    /// from anything).
+    /// </summary>
+    bool FollowsMovingInputs(Settler s)
+    {
+        if (s.Movement.Ship >= 0) return true;
+        switch (s)
+        {
+            case Worker w:
+                if (w.IsInWorkCycle && !w.IsAwayFromWorkplace) return true;
+                FindWorkSystems();
+                return workVillage?.ById(w.WorkplaceBuilding) is { } b && workVillage.WorkOf(b).WorkTargetMoves(new Work.WorkContext(workVillage, w, b));
+            case Constructor c:
+                return c.ConstructionShip.IsValid;
+            case ISoldierView soldier:
+                return soldier.Opponent.IsValid;
+            default:
+                return false;
+        }
+    }
+
+    // CheckRenderInputMarks: the settlers this collection did not compare have the sample they handed out last, and those whose
+    // inputs it did not compare the inputs they announced last
+    void CheckUnmarked(int n)
+    {
         for (int t = 0; t < SettlerTypes.Count; t++)
         {
             var list = lists[t];
             for (int i = 0; i < list.Count; i++)
             {
                 var s = list[i];
-                var sample = SampleOf(s);
-                s.Heading = sample.Heading;
-                ResendChangedPath(s);
-                AnnounceRenderInputs(s);
-                if (!sample.Moving && s.LastSample == sample) continue;
-                s.LastSample = sample;
-                into.Add(sample);
+                if (s.CollectedIn != n)
+                {
+                    var sample = SampleOf(s);
+                    if (sample.Moving || s.LastSample != sample)
+                        throw new InvalidOperationException($"after tick {World.Tick}: {s} has the sample {sample}, handed out {s.LastSample}, unmarked");
+                    if (s.PathChangedSinceCollect)
+                        throw new InvalidOperationException($"after tick {World.Tick}: {s} changed its path, unmarked");
+                }
+                if (s.InputsCollectedIn == n) continue;
+                var inputs = RenderInputsOf(s);
+                if (inputs != s.LastInputs)
+                    throw new InvalidOperationException($"after tick {World.Tick}: {s} has the render inputs {inputs}, announced {s.LastInputs}, unmarked");
             }
         }
     }
@@ -140,6 +291,7 @@ public sealed partial class SettlerSystem : IEntityProvider, IMotionSource
         }
         s.PathCells = copy;
         s.PathChangedSinceCollect = true;
+        s.System.MarkMotion(s);
         return new SettlerPathChanged(s.Id) { Cells = copy };
     }
 

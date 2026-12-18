@@ -116,7 +116,8 @@ public static class BuildingBuffRules
                 return at.Flag((int)SacrificeEffectType.MinerNeedNoFood) == 1;
             case BuildingBuff.Armor:
                 if (!at.ActiveMilitary) return null;
-                return (int)(100f / at.Effective((int)SacrificeEffectType.BuildingArmor)) < 100;
+                // an armor factor not above 0 (a mod's sacrifices view; core.game's is above 0) is no armor: no buff
+                return at.Effective((int)SacrificeEffectType.BuildingArmor) is var armor && armor > 0f && (int)(100f / armor) < 100;
             case BuildingBuff.Territory:
                 if (!def.Military.TerritoryBuilding) return null;
                 int range = def.Military.TerritoryRange;

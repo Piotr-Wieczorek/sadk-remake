@@ -336,8 +336,11 @@ public sealed partial class TransportSystem
     {
         Building? best = null;
         int bestCost = -1;
-        foreach (var b in Village.Depots)
+        // by index: the list is an interface, whose enumerator would be an object per search
+        var depots = Village.Depots;
+        for (int i = 0; i < depots.Count; i++)
         {
+            var b = depots[i];
             if (b.Construction.IsUnderConstruction || EntranceFlagOf(b) is not { } e || e.NetContinent(0) != from.NetContinent(0)) continue;
             if (!b.OutputStock.HasGood(good) || (!ignoreGoodFlags && Village.IsGoodFlagEnabled(b, good))) continue;
             int cost = Net.GetFlagPathCost(from, e, 0);
@@ -368,8 +371,10 @@ public sealed partial class TransportSystem
     {
         Building? best = null, bestAccepted = null;
         int bestCost = -1, bestAcceptedCost = -1;
-        foreach (var b in Village.Depots)
+        var depots = Village.Depots;
+        for (int i = 0; i < depots.Count; i++)
         {
+            var b = depots[i];
             if (b.Construction.IsUnderConstruction || EntranceFlagOf(b) is not { } e || e.NetContinent(netKind) != from.NetContinent(netKind)) continue;
             int cost = Net.GetFlagPathCost(from, e, netKind);
             if (cost < bestCost || bestCost == -1)
@@ -480,8 +485,11 @@ public sealed partial class TransportSystem
     {
         NeedGood? best = null;
         int bestScore = int.MinValue;
-        foreach (var n in bucket.Needs)
+        // the needs by index: the list is an interface, whose enumerator would be an object per walk
+        var needs = bucket.Needs;
+        for (int i = 0; i < needs.Count; i++)
         {
+            var n = needs[i];
             if (n.Building is not { } b || !AtNode(n, node)) continue;
             int score = unchecked(World.Tick - n.Stamp + b.OutputStock.GetCount(n.Good) * -StockScoreFactor);
             if (bestScore < score)
@@ -497,8 +505,12 @@ public sealed partial class TransportSystem
     NeedGood? SelectOldest(NeedBucket<NeedGood> bucket, Flag node)
     {
         NeedGood? best = null;
-        foreach (var n in bucket.Needs)
+        var needs = bucket.Needs;
+        for (int i = 0; i < needs.Count; i++)
+        {
+            var n = needs[i];
             if (AtNode(n, node) && (best is null || unchecked((uint)n.Stamp) < unchecked((uint)best.Stamp))) best = n;
+        }
         return best;
     }
 
@@ -548,8 +560,10 @@ public sealed partial class TransportSystem
     NeedGood? SelectByArrangement(int player, NeedBucket<NeedGood> bucket, ArrangementGroup group, Flag node)
     {
         int defaultType = DefaultBuildingType(player);
-        foreach (var n in bucket.Needs)
+        var needs = bucket.Needs;
+        for (int i = 0; i < needs.Count; i++)
         {
+            var n = needs[i];
             if (n.Building is not { } b || !AtNode(n, node)) continue;
             int id = IsSite(b) ? defaultType : b.TypeId;
             bool entry = false;
@@ -571,8 +585,9 @@ public sealed partial class TransportSystem
             if (group.Entries.Count <= round) return null;
             int picked = group.PickNext();
             noneAtNode = true;
-            foreach (var n in bucket.Needs)
+            for (int i = 0; i < needs.Count; i++)
             {
+                var n = needs[i];
                 if (best is not null && unchecked((uint)n.Stamp) >= bestStamp) continue;
                 if (n.Building is not { } b || !AtNode(n, node)) continue;
                 noneAtNode = false;

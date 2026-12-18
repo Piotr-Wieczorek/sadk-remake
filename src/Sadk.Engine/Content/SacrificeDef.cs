@@ -123,7 +123,15 @@ public class SacrificeDef : Def
     {
         base.Validate(ctx);
         foreach (var e in Effects)
+        {
             if (e.Type == SacrificeEffectType.FunctionGoodExchange && e.Good is null)
                 ctx.Error("a good exchange effect names no good");
+            // a percentage the modifier divides by or takes as a time factor (ApplyOwnEffect's minimum for the speeds, S 00663070;
+            // ApplyHostileEffect's 1 / (a / 100) for the worker pause, S 006631e0): at 0 or below a production or an attack takes
+            // no time, or a pause runs backwards
+            if (e.Type is SacrificeEffectType.ProductionSpeed or SacrificeEffectType.ArcherAttackSpeed or SacrificeEffectType.WorkerPause
+                && e.Arg1 <= 0)
+                ctx.Error($"the {e.Type} effect's value (sf_addEffect's third argument) is {e.Arg1}: it must be above 0");
+        }
     }
 }

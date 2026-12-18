@@ -440,9 +440,20 @@ public sealed partial class World : IWorldView
         foreach (var s in systems)
         {
             if (s is IMotionSource m) m.CollectMotion(into);
-            if (s is IRenderInputSource r) r.AnnounceRenderInputs();
+            if (s is IRenderInputSource r) r.AnnounceMarkedRenderInputs();
         }
     }
+
+    /// <summary>
+    /// A check for tests and debugging (sim-boundary.md §4.4, "The world's drawing from the change stream"): after each tick's
+    /// collection (<see cref="CollectMotion"/>), every system that compares only its marked entities
+    /// (<see cref="IRenderInputSource.AnnounceMarkedRenderInputs"/>, <see cref="IMotionSource"/>) compares the others as well and
+    /// throws an <see cref="InvalidOperationException"/> naming the entity and the value when one differs from what it announced
+    /// last: a source of its inputs written without a mark. Off by default; it doubles the collection's work. Presentation
+    /// bookkeeping: neither saved nor in the state hash.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public bool CheckRenderInputMarks { get; set; }
 
     /// <summary>
     /// What the presentation draws besides the motion, announced where it changed (sim-boundary.md §4.4): every

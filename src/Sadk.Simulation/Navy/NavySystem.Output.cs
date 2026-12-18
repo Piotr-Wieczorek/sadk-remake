@@ -7,11 +7,28 @@ namespace Core.Game.Navy;
 /// <para>
 /// What the presentation draws of the ships and routes besides the ships' motion (docs/remake/sim-boundary.md §4.4): each
 /// ship's render inputs (<see cref="ShipRenderInputsChanged"/>) and whether a route is served
-/// (<see cref="ShipRouteServedChanged"/>), announced where they changed.
+/// (<see cref="ShipRouteServedChanged"/>), announced where they changed. A ship is marked where its inputs are written (the
+/// setters of <see cref="Ship.State"/>, <see cref="Ship.RemainingMain"/> and <see cref="Ship.RemainingFrame"/>, and its added
+/// event); the routes are compared every time: a route's ship list is an open list a mod may write directly, and there are as
+/// many routes as the harbours allow, not as the match grows.
 /// </para>
 /// </remarks>
 public sealed partial class NavySystem : IRenderInputSource
 {
+    // the ships marked since the last announcement, in the order they were marked: the presentation's bookkeeping, neither saved
+    // nor hashed
+    readonly List<Ship> marked = new();
+
+    /// <summary>
+    /// Marks a ship for the next announcement: a source of its render inputs was written. Only bookkeeping.
+    /// </summary>
+    internal void MarkRenderInputs(Ship s)
+    {
+        if (s.RenderMarked) return;
+        s.RenderMarked = true;
+        marked.Add(s);
+    }
+
     /// <summary>
     /// A ship's render inputs now, each as <see cref="IShipView"/> answers it. Only reads.
     /// </summary>
@@ -39,14 +56,46 @@ public sealed partial class NavySystem : IRenderInputSource
     /// </summary>
     public void AnnounceRenderInputs()
     {
+        for (int i = 0; i < marked.Count; i++) marked[i].RenderMarked = false;
+        marked.Clear();
+        for (int i = 0; i < ships.Count; i++) Announce(ships[i]);
+        AnnounceRoutes();
+    }
+
+    /// <summary>
+    /// <see cref="AnnounceRenderInputs"/> for the ships marked since the last announcement, in the order they were marked, those
+    /// still afloat in the navy; then every route. With <see cref="World.CheckRenderInputMarks"/> the other ships are compared as
+    /// well.
+    /// </summary>
+    public void AnnounceMarkedRenderInputs()
+    {
+        for (int i = 0; i < marked.Count; i++)
+        {
+            var s = marked[i];
+            s.RenderMarked = false;
+            if (shipById.TryGetValue(s.Id, out var live) && live == s) Announce(s);
+        }
+        marked.Clear();
+        AnnounceRoutes();
+        if (!World.CheckRenderInputMarks) return;
         for (int i = 0; i < ships.Count; i++)
         {
             var s = ships[i];
-            var inputs = RenderInputsOf(s);
-            if (s.AnnouncedInputs == inputs) continue;
-            s.AnnouncedInputs = inputs;
-            World.Emit(new ShipRenderInputsChanged(s.Id, inputs));
+            if (s.AnnouncedInputs != RenderInputsOf(s))
+                throw new InvalidOperationException($"after tick {World.Tick}: {s} has the render inputs {RenderInputsOf(s)}, announced {s.AnnouncedInputs}, unmarked");
         }
+    }
+
+    void Announce(Ship s)
+    {
+        var inputs = RenderInputsOf(s);
+        if (s.AnnouncedInputs == inputs) return;
+        s.AnnouncedInputs = inputs;
+        World.Emit(new ShipRenderInputsChanged(s.Id, inputs));
+    }
+
+    void AnnounceRoutes()
+    {
         for (int i = 0; i < routes.Count; i++)
         {
             var r = routes[i];

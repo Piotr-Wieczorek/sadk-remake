@@ -88,6 +88,8 @@ public sealed partial class SettlerSystem : ISaveSection
         {
             s.AnnounceLoaded();
             AnnounceRenderInputs(s);
+            // the first collection compares every loaded settler (and so finds those that move)
+            s.DrawnStateChanged();
         }
     }
 

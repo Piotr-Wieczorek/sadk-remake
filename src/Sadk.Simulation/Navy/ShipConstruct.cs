@@ -32,9 +32,18 @@ public sealed class ShipConstruct(Constructor owner, NavySystem navy) : Movie(ow
         if (navy.ShipById(owner.ConstructionShip) is not { } ship || navy.Village?.ById(owner.Site) is not { } site) return true;
         var type = site.Definition.Construction;
         int n = 1f - ship.RemainingFrame < 1f ? GoodLists.TotalUnits(type.FrameCost) : GoodLists.TotalUnits(type.Cost);
-        WorkPerStroke = 1f / (n * constructTime);
+        WorkPerStroke = ComputeWorkPerStroke(n, constructTime);
         return true;
     }
+
+    /// <summary>
+    /// <c>ShipConstruct::Start</c> S 0077fa30: <c>workPerStroke = 1 / (units × constructTime)</c> in float32. A list without
+    /// units or a construction time of 0 (a mod's data; a negative time is refused when the data loads) is built by one
+    /// stroke: an infinite share, the original's quotient made explicit (<see cref="Shipyards.AddWork"/> clamps the
+    /// remaining to 0).
+    /// </summary>
+    public static float ComputeWorkPerStroke(int units, float constructTime) =>
+        units > 0 && constructTime > 0f ? 1f / (units * constructTime) : float.PositiveInfinity;
 
     /// <inheritdoc/>
     public override bool Update()

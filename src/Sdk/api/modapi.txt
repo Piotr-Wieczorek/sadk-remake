@@ -1526,6 +1526,7 @@ System.Int32 Core.Game.Navy.NavySystem.NearestHarbourWithEnemyRoute(Sadk.Engine.
 System.String Core.Game.Navy.NavySystem.ShipNameKey(Core.Game.Navy.Ship s)
 System.ValueTuple<Sadk.Engine.Simulation.MapPos, Sadk.Engine.Simulation.MapPos> Core.Game.Navy.NavySystem.FindShipPlacement(Sadk.Engine.Simulation.MapPos origin, System.Int32 radius, System.Int32 player)
 System.Void Core.Game.Navy.NavySystem.ActivateMilitary(Core.Game.Navy.Ship s)
+System.Void Core.Game.Navy.NavySystem.AnnounceMarkedRenderInputs()
 System.Void Core.Game.Navy.NavySystem.AnnounceRenderInputs()
 System.Void Core.Game.Navy.NavySystem.AttachFlag(Core.Game.Navy.Harbour h, Core.Game.Net.Flag flag)
 System.Void Core.Game.Navy.NavySystem.BoardMission(Core.Game.Settlers.Soldier soldier, Core.Game.Navy.Ship ship)
@@ -4604,6 +4605,7 @@ System.Collections.Generic.IReadOnlyList<Core.Game.Transport.NeedGood> Core.Game
 System.Collections.Generic.IReadOnlyList<Core.Game.Transport.Package> Core.Game.Transport.TransportSystem.Packages { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Transport.Package> Core.Game.Transport.TransportSystem.PackagesOf(System.Int32 player)
 System.Int32 Core.Game.Transport.TransportSystem.RankOf(System.Int32 player, Sadk.Engine.Registry.RegistryEntry good)
+System.Void Core.Game.Transport.TransportSystem.AnnounceMarkedRenderInputs()
 System.Void Core.Game.Transport.TransportSystem.AnnounceRenderInputs()
 System.Void Core.Game.Transport.TransportSystem.AttachToFlag(Core.Game.Transport.Package p, Core.Game.Net.Flag flag)
 System.Void Core.Game.Transport.TransportSystem.BeginDropAtFlag(Core.Game.Settlers.Settler s)
@@ -5150,6 +5152,7 @@ System.ValueTuple<System.Single, System.Single>? Core.Game.Village.VillageSystem
 System.Void Core.Game.Village.VillageSystem.ActivateTerritory(Core.Game.Village.Building b, Core.Game.Map.MapSystem map)
 System.Void Core.Game.Village.VillageSystem.ActivateTerritoryFromScript(Core.Game.Village.Building b)
 System.Void Core.Game.Village.VillageSystem.AddToStock(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good, System.Int32 amount, System.Boolean input = false)
+System.Void Core.Game.Village.VillageSystem.AnnounceMarkedRenderInputs()
 System.Void Core.Game.Village.VillageSystem.AnnounceRenderInputs()
 System.Void Core.Game.Village.VillageSystem.AnnounceSiteStock(Core.Game.Village.Building b)
 System.Void Core.Game.Village.VillageSystem.ApplyBuildingDamage(Core.Game.Village.Building b, System.Int32 damage)
@@ -5233,21 +5236,27 @@ System.Void Core.Game.Village.WareRequests.ClearAll()
 System.Void Core.Game.Village.WareRequests.Destroy()
 System.Void Core.Game.Village.WareRequests.LinkPackage(Core.Game.Transport.Package p)
 System.Void Core.Game.Village.WareRequests.UnlinkPackage(Sadk.Engine.Simulation.EntityId package)
+override System.Boolean Core.Game.Work.AnimalBreedingWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.AnimalBreedingWork.Release(in Core.Game.Work.WorkContext job)
 override System.Boolean Core.Game.Work.CatapultWork.Start(in Core.Game.Work.WorkContext job)
+override System.Boolean Core.Game.Work.CatapultWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.CatapultWork.UpdateSecondWork(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.CatapultWork.UpdateWork(in Core.Game.Work.WorkContext job)
 override Sadk.Engine.Simulation.FinePos? Core.Game.Work.FarmingWork.WorkTarget(in Core.Game.Work.WorkContext job)
+override System.Boolean Core.Game.Work.FarmingWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Int32 Core.Game.Work.FarmingWork.WorkActionKind(in Core.Game.Work.WorkContext job, System.Boolean grown)
 override System.Void Core.Game.Work.FarmingWork.FinishWorking(in Core.Game.Work.WorkContext job)
 override Sadk.Engine.Simulation.FinePos? Core.Game.Work.FishingWork.WorkTarget(in Core.Game.Work.WorkContext job)
+override System.Boolean Core.Game.Work.FishingWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.FishingWork.FinishWorking(in Core.Game.Work.WorkContext job)
 override Sadk.Engine.Simulation.FinePos? Core.Game.Work.ForestingWork.WorkTarget(in Core.Game.Work.WorkContext job)
+override System.Boolean Core.Game.Work.ForestingWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.ForestingWork.FinishWorking(in Core.Game.Work.WorkContext job)
 override System.Boolean Core.Game.Work.GatheringWork.Start(in Core.Game.Work.WorkContext job)
 override System.Boolean Core.Game.Work.GatheringWork.UpdateJob(in Core.Game.Work.WorkContext job)
 override System.Single Core.Game.Work.GatheringWork.Progress(in Core.Game.Work.WorkContext job)
 override Sadk.Engine.Simulation.FinePos? Core.Game.Work.HuntingWork.WorkTarget(in Core.Game.Work.WorkContext job)
+override System.Boolean Core.Game.Work.HuntingWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Int32 Core.Game.Work.HuntingWork.ProductGood(in Core.Game.Work.WorkContext job, System.Int32 product)
 type interface Core.Game.Work.IJobStepKind : Sadk.Engine.Simulation.ISlotUseCheck [NamedContract("jobStep")]
 Core.Game.Work.StepOutcome Core.Game.Work.IJobStepKind.Begin(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState state, Core.Game.Work.JobStep step)
@@ -5277,7 +5286,9 @@ System.Void Core.Game.Work.IWorkBehaviour.FinishWorking(in Core.Game.Work.WorkCo
 System.Void Core.Game.Work.IWorkBehaviour.Release(in Core.Game.Work.WorkContext job)
 System.Void Core.Game.Work.IWorkBehaviour.UpdateSecondWork(in Core.Game.Work.WorkContext job)
 System.Void Core.Game.Work.IWorkBehaviour.UpdateWork(in Core.Game.Work.WorkContext job)
+default System.Boolean Core.Game.Work.IWorkBehaviour.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Boolean Core.Game.Work.IdlingWork.Start(in Core.Game.Work.WorkContext job)
+override System.Boolean Core.Game.Work.IdlingWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.IdlingWork.BringOutFinished(in Core.Game.Work.WorkContext job)
 type sealed class Core.Game.Work.Job
 Core.Game.Work.Job Core.Game.Work.Job.Act(System.Int32 kind, System.Int32 ticks)
@@ -5342,15 +5353,20 @@ System.Boolean Core.Game.Work.JobTarget.IsDoor { get; }
 System.Int32 Core.Game.Work.JobTarget.Index { get; init; }
 static Core.Game.Work.JobTarget Core.Game.Work.JobTarget.Door { get; }
 override Sadk.Engine.Simulation.FinePos? Core.Game.Work.MiningWork.WorkTarget(in Core.Game.Work.WorkContext job)
+override System.Boolean Core.Game.Work.MiningWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.MiningWork.FinishWorking(in Core.Game.Work.WorkContext job)
 override System.Boolean Core.Game.Work.ProducingWork.IsMine(Sadk.Engine.Content.BuildingDef type)
+override System.Boolean Core.Game.Work.ProducingWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Boolean Core.Game.Work.ProductionWork.Start(in Core.Game.Work.WorkContext job)
 override System.Single Core.Game.Work.ProductionWork.Progress(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.ProductionWork.UpdateWork(in Core.Game.Work.WorkContext job)
 override System.Boolean Core.Game.Work.SacrificeWork.Start(in Core.Game.Work.WorkContext job)
+override System.Boolean Core.Game.Work.SacrificeWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.SacrificeWork.BringOutFinished(in Core.Game.Work.WorkContext job)
 override System.Boolean Core.Game.Work.ScholarWork.Start(in Core.Game.Work.WorkContext job)
 override System.Boolean Core.Game.Work.ScholarWork.UpdateJob(in Core.Game.Work.WorkContext job)
+override System.Boolean Core.Game.Work.ScholarWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
+override System.Boolean Core.Game.Work.SettlerBreedingWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.SettlerBreedingWork.Release(in Core.Game.Work.WorkContext job)
 type abstract class Core.Game.Work.StepBehaviour : Core.Game.Work.WorkBehaviour, Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck
 Core.Game.Work.Job Core.Game.Work.StepBehaviour.PlanFor(in Core.Game.Work.WorkContext job)
@@ -5360,6 +5376,7 @@ override System.Single Core.Game.Work.StepBehaviour.Progress(in Core.Game.Work.W
 protected Core.Game.Work.StepBehaviour.ctor()
 protected abstract Core.Game.Work.Job Core.Game.Work.StepBehaviour.Plan(in Core.Game.Work.WorkContext job)
 System.Collections.Generic.IEnumerable<System.String> Core.Game.Work.StepListWork.CheckParameters(Sadk.Engine.Content.SlotUse use, Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.NamedImplementations? named)
+override System.Boolean Core.Game.Work.StepListWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Collections.Generic.IEnumerable<System.String> Core.Game.Work.StepListWork.CheckParameters(Sadk.Engine.Content.SlotUse use, Sadk.Engine.Registry.Registry registry)
 protected override Core.Game.Work.Job Core.Game.Work.StepListWork.Plan(in Core.Game.Work.WorkContext job)
 type enum Core.Game.Work.StepOutcome : System.Int32
@@ -5382,6 +5399,7 @@ virtual System.Boolean Core.Game.Work.WorkBehaviour.ScalesWithProductionSpeed { 
 virtual System.Boolean Core.Game.Work.WorkBehaviour.Start(in Core.Game.Work.WorkContext job)
 virtual System.Boolean Core.Game.Work.WorkBehaviour.StartsInWork { get; }
 virtual System.Boolean Core.Game.Work.WorkBehaviour.UpdateJob(in Core.Game.Work.WorkContext job)
+virtual System.Boolean Core.Game.Work.WorkBehaviour.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 virtual System.Boolean Core.Game.Work.WorkBehaviour.WorksAtDeposit { get; }
 virtual System.Collections.Generic.IEnumerable<System.String> Core.Game.Work.WorkBehaviour.CheckParameters(Sadk.Engine.Content.SlotUse use, Sadk.Engine.Registry.Registry registry)
 virtual System.Int32 Core.Game.Work.WorkBehaviour.ProductGood(in Core.Game.Work.WorkContext job, System.Int32 product)
@@ -8135,6 +8153,7 @@ System.Single Sadk.Engine.Content.AnimalDef.IdleTimeFactor { get; set; }
 System.Single Sadk.Engine.Content.AnimalDef.MovementSpeed { get; set; }
 System.String Sadk.Engine.Content.AnimalDef.GfxName { get; set; } [Presentation()]
 System.String Sadk.Engine.Content.AnimalDef.Name { get; set; }
+override System.Void Sadk.Engine.Content.AnimalDef.Validate(Sadk.Engine.Registry.ValidationContext ctx)
 type static class Sadk.Engine.Content.BaseKinds
 const System.String Sadk.Engine.Content.BaseKinds.AiProfile = "aiProfile"
 const System.String Sadk.Engine.Content.BaseKinds.Animal = "animal"
@@ -8255,6 +8274,7 @@ System.Single Sadk.Engine.Content.GameConfigDef.PickupTime { get; set; }
 System.Single Sadk.Engine.Content.GameConfigDef.SettlerDyingTime { get; set; }
 System.Single Sadk.Engine.Content.GameConfigDef.SettlerSpeed { get; set; }
 System.UInt32 Sadk.Engine.Content.GameConfigDef.IdleOutsideDelay { get; set; }
+override System.Void Sadk.Engine.Content.GameConfigDef.Validate(Sadk.Engine.Registry.ValidationContext ctx)
 type class Sadk.Engine.Content.GoodAiSection : Sadk.Engine.Registry.DefSection
 Sadk.Engine.Content.GoodAiSection.ctor()
 Sadk.Engine.Registry.RefMap<Sadk.Engine.Content.TribeDef, System.Int32> Sadk.Engine.Content.GoodAiSection.Priority { get; }
@@ -8268,7 +8288,7 @@ type class Sadk.Engine.Content.GoodAmountList : Sadk.Engine.Registry.Freezable, 
 Sadk.Engine.Content.GoodAmount Sadk.Engine.Content.GoodAmountList.Item[System.Int32 index] { get; }
 Sadk.Engine.Content.GoodAmountList.ctor()
 System.Boolean Sadk.Engine.Content.GoodAmountList.Remove(Sadk.Engine.Registry.Ref<Sadk.Engine.Content.GoodDef> good)
-System.Collections.Generic.IEnumerator<Sadk.Engine.Content.GoodAmount> Sadk.Engine.Content.GoodAmountList.GetEnumerator()
+System.Collections.Generic.List<Sadk.Engine.Content.GoodAmount> Sadk.Engine.Content.GoodAmountList.GetEnumerator()
 System.Int32 Sadk.Engine.Content.GoodAmountList.AmountOf(Sadk.Engine.Content.GoodDef good)
 System.Int32 Sadk.Engine.Content.GoodAmountList.AmountOf(Sadk.Engine.Registry.Ref<Sadk.Engine.Content.GoodDef> good)
 System.Int32 Sadk.Engine.Content.GoodAmountList.Count { get; }
@@ -8293,6 +8313,7 @@ System.Single Sadk.Engine.Content.GoodDef.Value { get; set; }
 System.String Sadk.Engine.Content.GoodDef.Name { get; set; }
 System.String Sadk.Engine.Content.GoodDef.SettlerClass { get; set; } [OmitWhenEmpty()]
 System.String Sadk.Engine.Content.GoodDef.ShortName { get; set; }
+override System.Void Sadk.Engine.Content.GoodDef.Validate(Sadk.Engine.Registry.ValidationContext ctx)
 type enum Sadk.Engine.Content.GoodType : System.Int32
 enum Sadk.Engine.Content.GoodType.EitherGroup = 3
 enum Sadk.Engine.Content.GoodType.Invalid = -1
@@ -9168,7 +9189,6 @@ type sealed record Sadk.Engine.Simulation.BuildingStockChanged : Sadk.Engine.Sim
 Sadk.Engine.Simulation.BuildingStockChanged.ctor(Sadk.Engine.Simulation.EntityId Id)
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.BuildingStockChanged.Id { get; init; }
 override System.Type Sadk.Engine.Simulation.BuildingStockChanged.EqualityContract { protected get; }
-override System.Void Sadk.Engine.Simulation.BuildingViewPublisher.Copy(Sadk.Engine.Simulation.IBuildingView live, Sadk.Engine.Simulation.BuildingViewSnapshot into)
 type sealed class Sadk.Engine.Simulation.CapabilityAttribute : System.Attribute
 Sadk.Engine.Simulation.CapabilityAttribute.ctor()
 type sealed record Sadk.Engine.Simulation.CarriedPackageChanged : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.CarriedPackageChanged>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
@@ -9568,7 +9588,7 @@ Sadk.Engine.Simulation.BuildingBuffState Sadk.Engine.Simulation.IBuildingBuffsVi
 type interface Sadk.Engine.Simulation.IBuildingPlacementQueries
 System.Boolean Sadk.Engine.Simulation.IBuildingPlacementQueries.CanPlaceBuildingTypeAt(System.Int32 player, Sadk.Engine.Content.BuildingDef type, Sadk.Engine.Simulation.MapPos cell)
 System.Boolean Sadk.Engine.Simulation.IBuildingPlacementQueries.PlacementRulesAllow(System.Int32 player, Sadk.Engine.Content.BuildingDef type, Sadk.Engine.Simulation.MapPos cell)
-type interface Sadk.Engine.Simulation.IBuildingView : Sadk.Engine.Simulation.IEntityView [Published(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument])]
+type interface Sadk.Engine.Simulation.IBuildingView : Sadk.Engine.Simulation.IEntityView
 Sadk.Engine.Registry.RegistryEntry? Sadk.Engine.Simulation.IBuildingView.Tribe { get; }
 Sadk.Engine.Registry.RegistryEntry? Sadk.Engine.Simulation.IBuildingView.UpgradeTarget { get; }
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.IBuildingView.EntranceFlag { get; }
@@ -9738,6 +9758,7 @@ type interface Sadk.Engine.Simulation.IProductAmountRule [GameRule("production.p
 System.Int32 Sadk.Engine.Simulation.IProductAmountRule.Amount(in Sadk.Engine.Simulation.ProductAmountQuery query)
 type interface Sadk.Engine.Simulation.IRenderInputSource
 System.Void Sadk.Engine.Simulation.IRenderInputSource.AnnounceRenderInputs()
+default System.Void Sadk.Engine.Simulation.IRenderInputSource.AnnounceMarkedRenderInputs()
 type interface Sadk.Engine.Simulation.ISacrificesView
 System.Boolean Sadk.Engine.Simulation.ISacrificesView.IsResearched(System.Int32 player, Sadk.Engine.Registry.RegistryEntry definition)
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Registry.RegistryEntry> Sadk.Engine.Simulation.ISacrificesView.Offers(System.Int32 player)
@@ -10795,6 +10816,7 @@ Sadk.Engine.Simulation.UniqueIds Sadk.Engine.Simulation.World.Ids { get; }
 Sadk.Engine.Simulation.World.ctor(Sadk.Engine.Simulation.SimulationCatalog catalog, Sadk.Engine.Simulation.MatchSetup setup)
 Sadk.Engine.Simulation.World.ctor(Sadk.Engine.Simulation.SimulationCatalog catalog, Sadk.Engine.Simulation.MatchSetup setup, Sadk.Engine.Simulation.WorldInputs? inputs)
 Sadk.Formats.Map.S2mMap Sadk.Engine.Simulation.World.ExportMapPart(Sadk.Engine.Simulation.LogicClock clock)
+System.Boolean Sadk.Engine.Simulation.World.CheckRenderInputMarks { get; set; }
 System.Boolean Sadk.Engine.Simulation.World.KeepSection(System.String id, Sadk.Formats.Map.MapSection? section)
 System.Boolean Sadk.Engine.Simulation.World.LoadedFromSave { get; }
 System.Boolean Sadk.Engine.Simulation.World.Running { get; }

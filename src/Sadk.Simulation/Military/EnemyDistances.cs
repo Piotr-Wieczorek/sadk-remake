@@ -66,7 +66,10 @@ public sealed class EnemyDistances : MilitaryPart
     public void UpdateBuildingDistances(Building b)
     {
         int zoneBefore = Garrisons.ProximityZoneA(b);
-        b.Military.EnemyDistanceA = MinDistanceToEnemyMilitaryBuilding(b.Cell, b.Owner, true);
+        int distance = MinDistanceToEnemyMilitaryBuilding(b.Cell, b.Owner, true);
+        // the zone the presentation draws follows it (BuildingRenderInputs.Zone)
+        if (distance != b.Military.EnemyDistanceA) b.MarkRenderInputs();
+        b.Military.EnemyDistanceA = distance;
         b.Military.EnemyDistanceB = MinDistanceToEnemyMilitaryBuilding(b.Cell, b.Owner, false);
         if (Garrisons.ProximityZoneA(b) != zoneBefore) Garrisons.GarrisonChangedOf(b);
     }

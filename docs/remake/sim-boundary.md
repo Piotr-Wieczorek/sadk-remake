@@ -391,9 +391,9 @@ change stream instead (pattern 3, above).
 
 **Snapshots come from a source generator** [implemented] (the maintainer, 2026-12-17: a surface covered whole, generated where
 it is large and regular, design-principles.md §3.3). A view interface marked `[Published]` (an entity view with its kinds,
-`[Published("building")]`, else a system view) gets, from `Sadk.ReadModel.Generator` in the assembly that declares it, a
-snapshot class (`BuildingViewSnapshot`: a `FrameSnapshot` that implements the interface, `CopyFrom(live)` reusing its lists)
-and a publisher (`BuildingViewPublisher`, `[ViewPublisher]`). The catalog finds the publishers in every simulation assembly as
+`[Published("thing")]`, else a system view) gets, from `Sadk.ReadModel.Generator` in the assembly that declares it, a
+snapshot class (`IThingView` gives `ThingViewSnapshot`: a `FrameSnapshot` that implements the interface, `CopyFrom(live)`
+reusing its lists) and a publisher (`ThingViewPublisher`, `[ViewPublisher]`). The catalog finds the publishers in every simulation assembly as
 it finds systems, and drops them with the mod set (`SimulationCatalog.Publishers`); a world makes one of each
 (`PublisherSet`). Every property of the interface and its base interfaces is copied: values and structs of plain data,
 strings and `[SharedWithFrames]` types (registry entries, definitions) as they are; lists (`ViewList<T>`, `IReadOnlyList<T>`,
@@ -403,8 +403,12 @@ strings and `[SharedWithFrames]` types (registry entries, definitions) as they a
 interface, `SADKRM005` a count that is no int property), unless the snapshot's own partial class implements the member and
 copies what it needs in `partial void CopyMore(TView live)`; `SADKRM101` (information) names an `IEnumerable` member, which
 the publication and its callers walk with an enumerator object. The generator ships in the SDK (`sdk/analyzers/`) and the
-game runs it over every part of a source mod. Published so far: `IBuildingView` (buildings), `IPlayerContactsView`
-(a table over the slots) and `ISessionView` (the frame's own copy).
+game runs it over every part of a source mod. Published so far: `IPlayerContactsView` (a table over the slots) and
+`ISessionView` (the frame's own copy); a publication walks only the views and kinds switched over (`ShownWorld.RoutedViews`),
+and the game switches none over, so in a match it copies nothing but the standing questions' answers. The buildings are not
+published: what the presentation draws of them comes with the tick records ("The world's drawing from the change stream")
+and what the interface reads of them is asked through questions ("The interface's reads"), so no reader of a frame's copy
+was left; the generator's tests (`ReadModelGeneratorTests`) keep the entity publication.
 
 **`ViewList<T>`** [implemented] is the list a view hands out: walked by index, by `foreach` over its struct enumerator or as
 a span; walked through `IEnumerable<T>` it hands out one kept enumerator while no other walk holds it. Its owner refills it in
@@ -472,11 +476,11 @@ records last said of its settler:
   and `SettlerRenderInputsChanged`: the values the original's render logic reads of the logic settler every tick besides its
   motion (`SettlerRenderInputs`: the look-at cell, the ship a standing settler faces, a soldier's opponent at its fine position
   and its presence in its building, a builder's site, a worker's work target, deposit, behaviour trait and work animation speed,
-  a carrier's street, the speed effect). They change rarely, so they are an event: core.game's settler system computes them for
-  every settler after the tick's systems, with the motion samples (`SettlerSystem.CollectMotion`, `RenderInputsOf`), each as the
-  view it was read through answers it, and announces those that differ from the last announced (`Settler.LastInputs`,
-  presentation bookkeeping: neither saved nor in the state hash); a loaded settler announces its own in the post-load
-  announcement. Being emitted after the systems, they reach the records' consumers (`MatchContext.Events`) and no in-tick
+  a carrier's street, the speed effect). They change rarely, so they are an event: core.game's settler system computes them
+  after the tick's systems, with the motion samples (`SettlerSystem.CollectMotion`, `RenderInputsOf`), each as the view it was
+  read through answers it, for the settlers marked where a source of them was written and those whose inputs follow something
+  that moves ("The marks" below), and announces those that differ from the last announced (`Settler.LastInputs`, presentation
+  bookkeeping: neither saved nor in the state hash); a loaded settler announces its own in the post-load announcement. Being emitted after the systems, they reach the records' consumers (`MatchContext.Events`) and no in-tick
   handler.
 - *Motion samples*: while a step runs, the rough path's cell count, index and two ends (`MotionSample.PathCount`, `PathIndex`,
   `PathStart`, `PathTarget`), which the route spline's step and segment range read (§6.2); standing, none, so a standing
@@ -496,7 +500,8 @@ Proof: `ReadModel/SettlerStreamTests` rebuilds the settlers from the records alo
 settlers there are, profession, owner, state, workplace, carried good, the motion sample, the rough path, the cells of a
 changed walk along no street and the render inputs with the world's views, read as the drawing read them (`ISettlerView`,
 `ISettlerWorkView`, `ISoldierView`, `IWorkBehaviourView`), with the host's fences on (the announcement draws no random number
-and takes no id); a match ticked without any collection ends in the same state hash. The long runs (`[Heavy]`) cover work,
+and takes no id) and the marks checked (`World.CheckRenderInputMarks`, "The marks" below); a match ticked without any
+collection ends in the same state hash. The long runs (`[Heavy]`) cover work,
 carrying, fights and deaths [known, the test machine, Debug]: steinfjord 5,000 ticks (96,093 settler comparisons, 34 deaths,
 275 strikes), Ship Ahoi with a sea attack 12,934 ticks (3,055,186 comparisons, one path change sent again), C01 6,563 ticks
 (611,587 comparisons, 33 deaths). Not exercised by them: a settler waiting for a ship and facing it (`ShipRide` stayed none).
@@ -507,11 +512,10 @@ to a member of a type declared there touch no view interface and no world but it
 Timing [the remake's own]: a work start in an earlier record of a frame reads that record's tick's inputs (before: the world
 at the end of the frame); the catch-up of a frame's earlier ticks steps the spline with the index of the sample whose progress
 it uses (before: the live index of the frame's last tick); what a command in the gap changes reaches a figure with the next
-tick's record, as the motion does (before: with the next frame's live read). Cost [known, the test machine, Debug]: on Ship
-Ahoi at tick 2,500 with 158 settlers a collection takes 0.12 to 0.14 ms of the simulation thread, the render inputs about
-0.05 ms of it; a tick that changes nothing announces nothing and its collection allocates nothing
-(`CollectingAnUnchangedTick...`); an event object per change (0.03 to 0.34 a tick in the long runs) and the cells of a walk
-along no street, which the presentation copied before.
+tick's record, as the motion does (before: with the next frame's live read). Cost: measured with the world's collection
+below; a tick that changes nothing announces nothing and its collection allocates nothing (`CollectingAnUnchangedTick...`);
+an event object per change (0.03 to 0.34 a tick in the long runs) and the cells of a walk along no street, which the
+presentation copied before.
 
 **The world's drawing from the change stream** [implemented, P3-1b]. What the scene shows of the world besides the settlers
 comes from the records as well: the feeds take a record and nothing else (`WorldFeeds.Apply(TickRecord)`), no drawing code
@@ -524,7 +528,10 @@ world's build (a new game and a loaded one alike, `World.Build`) and after the c
 (`World.AnnounceRenderInputs`, called by the tick driver, and by the map editor after an edit), so the build's record and a
 gap's record carry the state they leave. Each system compares what it would announce with what it announced last (bookkeeping
 on the entity: neither saved nor in the state hash, named in `StateHashCoverageTests`) and emits an event per difference; an
-entity announced again under its id (`EntityAdded`: a type change, a transfer, a load) starts from nothing announced. The
+entity announced again under its id (`EntityAdded`: a type change, a transfer, a load) starts from nothing announced. After a
+tick a system compares only the entities marked since the last announcement and those it watches
+(`IRenderInputSource.AnnounceMarkedRenderInputs`, "The marks" below); the build's and a gap's announcement compare every
+entity (`AnnounceRenderInputs`). The
 announcements are emitted after the systems, so they reach the records' consumers and no in-tick handler, draw no random number
 and take no id. A value that changes rarely is an event; one that changes with every step is a motion sample; one that changes
 every tick by a fixed step is a course, announced where it starts, turns or ends and stepped by both sides in between.
@@ -572,6 +579,39 @@ every tick by a fixed step is a course, announced where it starts, turns or ends
   remaining ticks, which back-date its movie after a load, come with `SacrificeState.RemainingTicks`, and an applied effect's
   definition with `SacrificeEffectApplied.Definition`.
 
+**The marks** [implemented]. An entity is marked where a source of its inputs is written, so the announcement after a tick
+walks the marked entities and those it watches, not the world. A mark is bookkeeping (a flag and a list per system: neither
+saved nor hashed) and changes no result of the simulation.
+
+- *Settlers* (`SettlerSystem.MarkMotion`, `MarkRenderInputs`). The motion sample is marked by the writes of the fine
+  position, fine mode, the path mode and the path (`Movement.Moved`, `PathChangedOf`); the sample and the render inputs by the
+  writes of the cell, the start and end of a walk, the flag queue and the ship (`Movement.Changed`), the state and the look-at
+  cell, the references a class holds (a worker's workplace, a carrier's street, a builder's site and ship, a soldier's
+  building, opponent and fight), the creation, a profession change and a load, and every settler when a sacrifice table is
+  written (`SacrificeModifiers.Version`: the speed effect, the production time). A worker's or a soldier's mark marks its
+  building too (the building's occupation and flag read them), and a change of a building's links (its deposit, field, animal
+  or type) marks its workers. Watched every tick: the sample of a settler that moves; the inputs of a settler whose inputs
+  follow something that moves without a write to it (`FollowsMovingInputs`): the ship it waits for or builds, a soldier's
+  opponent, a worker's work target when its workplace's behaviour says the target moves (`IWorkBehaviour.WorkTargetMoves`,
+  true unless a behaviour declares otherwise; core.game's hunter while an animal is linked), and a worker's animation speed
+  while it works at its workplace (the production cycle, a named piece a mod may replace, computes it).
+- *Buildings* (`VillageSystem.MarkRenderInputs`). Marked by the writes of the entrance flag, the territory updater, the soldier
+  kind, the flag's count, the workers, the enemy distance (the zone), the catapult's fire stamp, the added event (a type change,
+  a transfer), a mark of one of its workers or soldiers, and every building when a sacrifice table is written (the buffs).
+  Watched every tick: a site under construction and a headquarters, whose stocks (the pile, the stored soldiers the flag
+  counts) change with every delivery. The buffs ask the rule `production.productAmount`, a function of its query, whose inputs
+  are marked; while a sacrifices view other than core.game's tables answers (a mod's system offers `ISacrificesView` first),
+  no write of its values is seen, and every building is compared after every tick.
+- *Packages* (`TransportSystem`): the writes of the carrier, the flag and the cargo ship, and the added event. *Ships*
+  (`NavySystem`): the writes of the state and the two remaining-work values, and the added event; the routes are compared
+  every tick (few, and their ship lists are a public list). *Animals* (`ResourceSystem`): the writes of the next cell, the
+  heading and the state, the start and end of a step, the added event; watched while a step runs; every animal after a build
+  or a load. *Deposits*: the update list and the courses, as before.
+
+`World.CheckRenderInputMarks` (for tests and debugging; it doubles the collection's work) makes every announcement compare the
+entities it did not walk as well and throw at a difference: a source written without its mark, named with its tick and entity.
+The stream proofs run with it on.
+
 A world that stands still (the map editor's, `FeedTarget.Standing`) is drawn from its events alone: what the scene took after
 a frame's ticks before (the military flags, the catapults, the goods' holders and sites' piles, the deposits' courses and
 objects, the buoys' fires) is left out there, and the editor announces after each edit, so a placed building's door path and
@@ -584,7 +624,12 @@ building's render inputs, its buffs (`IBuildingBuffsView`) and the military flag
 (`IBuildingView`, `IMilitaryBuildingView`, `IMilitaryQueries.IsOccupied`, `IFlagView`), every ship's inputs (`IShipView`) and
 every route's fire (`IShipRouteView.Ships`), every animal's motion (`IMotionView`, the position the samples leave) and every
 shown deposit's growth and removal counter (`IGrowthView`, bit for bit); a match ticked without any collection ends in the
-same state hash. Light runs: steinfjord 600 ticks for the goods, the buildings, the animals and deposits; sown, harvested and
+same state hash. Every run checks the marks (`World.CheckRenderInputMarks`), and `ReadModel/RenderInputMarkTests` follows
+the cases where a mark is easy to miss record by record: a match loaded from a save, a sacrifice of the carriers' and of the
+production speed started and aborted, the buffs from a sacrifices view a mod's system offers (a finished guard house of a god
+player, buffed while the view says so), a buff through a product rule a mod layers over core.game's, a territory taken from a
+player in a tick, and the editor's edits (an animal and a building added, undone and done again). Light runs: steinfjord 600
+ticks for the goods, the buildings, the animals and deposits; sown, harvested and
 killed deposits over 1,300 ticks (9 course events for 3,099 steps of growth and removal); a sacrifice that buffs the start
 castle, from its start to its end 6,000 ticks later; a ferry with a ship on the slipway over 400 ticks. The long ones
 (`[Heavy]`) [known, the test machine, Debug], comparisons of packages / buildings / animals / deposits: steinfjord 9,000 ticks
@@ -612,12 +657,15 @@ a heading still turning or a sink are walked per record; the growing and disappe
 objects and the buoys' fires are set with the frame's last record (before: after the frame's ticks), the buff emitters
 likewise, from the inputs the records left; a sacrifice's movie is back-dated by the remaining ticks at its event's tick;
 what a command in a gap changes comes with the gap's record. Cost [known, the test machine, Debug]: on Ship Ahoi at tick
-2,500 an announcement takes about 97 µs for 64 buildings (six buff tests each), 6 µs for 68 packages, under 1 µs for 1,120
-deposits and 149 animals and for the routes; the whole collection after a tick, the settlers' included, 0.37 ms; an event
-object per change. In Release on a save of the same map at tick 11,999 (464 settlers, 145 buildings, 200 packages; the
-test machine's processor capped at 15 W) a tick with its collection takes 2.33 ms, 0.09 ms of it these announcements and
-0.19 ms the settlers' collection. The inputs are found by asking every entity after each tick, so this part grows with the
-world [TODO: mark an entity where an input's source is written; `docs/known-bugs.md`].
+2,500 a full announcement (the build's, a gap's) takes about 97 µs for 64 buildings (six buff tests each), 6 µs for 68
+packages, under 1 µs for 1,120 deposits and 149 animals and for the routes; an event object per change. After a tick only the
+marked and watched entities are compared ("The marks"). In Release on a save of the same map at tick 11,999, run for 3,000
+ticks to 499 settlers and 151 buildings (164 walking settlers' samples a tick; the test machine's processor capped at 15 W
+under other jobs' load; three runs each, back to back with the comparison of every entity they replaced, in parentheses), the
+collection after a tick takes 0.34 to 0.58 ms (1.14 to 1.25 ms): the settlers' 0.25 to 0.42 ms (0.77 to 0.84), the
+buildings' 0.05 to 0.08 ms (0.22 to 0.32), the packages' 4 to 11 µs (38 to 42), the animals' 15 to 28 µs (55 to 59); the
+processor time of the whole run is 19.1 to 19.6 s (19.5 to 20.2), the checksum and state hash after it equal. What is left
+grows with what moves and what follows a moving thing, not with the world.
 
 **The interface's reads** [implemented]. The interface of a match (the base game's client, the main menu and
 the presentation library: `Sadk.Client`, `Sadk.MainMenu`, `Sadk.Presentation`) reads no live world on the main thread. What

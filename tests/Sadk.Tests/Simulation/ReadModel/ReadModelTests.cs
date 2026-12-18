@@ -31,7 +31,8 @@ public sealed class ReadModelTests
         Assert.Equal(world.Tick, frame.Tick);
         Assert.Equal(1, frame.Generation);
         Assert.True(frame.Publishes(typeof(IPlayerContactsView)));
-        Assert.True(frame.Publishes(typeof(IBuildingView)));
+        // the buildings come with the tick records and are asked through questions: no frame holds a copy
+        Assert.False(frame.Publishes(typeof(IBuildingView)));
         Assert.Empty(FrameDiff.Compare(world, frame, host.Publication.Publishers));
     }
 
@@ -81,16 +82,10 @@ public sealed class ReadModelTests
             host.Step();
             host.PublishNow();
         }
-        // the live world's own walk of its buildings (the village's sorted map makes an enumerator) is not the publication's
-        var ids = new List<EntityId>();
-        long bytes = 0, live = 0;
+        long bytes = 0;
         for (int i = 0; i < 50; i++)
         {
             host.Step();
-            long query = GC.GetAllocatedBytesForCurrentThread();
-            ids.Clear();
-            host.World.Query(EntityKind.Building, new GridRect(int.MinValue, int.MinValue, int.MaxValue, int.MaxValue), ids);
-            live += GC.GetAllocatedBytesForCurrentThread() - query;
             long before = GC.GetAllocatedBytesForCurrentThread();
             var frame = host.PublishNow();
             var contacts = frame.View<IPlayerContactsView>()!;
@@ -100,7 +95,7 @@ public sealed class ReadModelTests
             Assert.True(active);
             Assert.Equal(frame.Tick, tick);
         }
-        Assert.Equal(live, bytes);
+        Assert.Equal(0, bytes);
     }
 
     [Fact]
@@ -167,7 +162,7 @@ public sealed class ReadModelTests
         for (int i = 0; i < 20; i++) SimKit.Frame(host, clock, 1 / 30.0);
         Assert.Equal(0, host.Publication.Count);
         Assert.Null(host.Shown.Frame);
-        host.Shown.SwitchOver(typeof(IBuildingView));
+        host.Shown.SwitchOver(typeof(IPlayerContactsView));
         for (int i = 0; i < 20; i++) SimKit.Frame(host, clock, 1 / 30.0);
         Assert.True(host.Publication.Count > 0);
         Assert.NotNull(host.Shown.Frame);

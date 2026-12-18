@@ -15,7 +15,6 @@ namespace Core.Game.AI.Construction;
 public sealed class SearchConstructionPlace
 {
     readonly AiPlayer player;
-    AStar? search;
 
     internal SearchConstructionPlace(AiPlayer player) => this.player = player;
 
@@ -196,18 +195,60 @@ public sealed class SearchConstructionPlace
     }
 
     /// <summary>
-    /// <c>NMap::AStar::FindPath(origin, cell, 0)</c> and <c>GetPathStepCount</c> (<see cref="PathStepCount"/>). With <c>waterStreets</c> the original uses the
-    /// AI's construction path analyzer (S 005893a0: water costs 1 when shallow, a deposit cell is blocked); its step cost is
-    /// the expansion's (<see cref="ConstructionStepCost"/>).
+    /// <c>NMap::AStar::FindPath(origin, cell, 0)</c> S 00676900 and <c>GetPathStepCount</c> (<see cref="PathStepCount"/>), as
+    /// <c>EvaluateCell</c> S 005a9080 calls them: the map's search, or with <c>waterStreets</c> the AI's construction path
+    /// analyzer (S 005893a0: water costs 1 when shallow, a deposit cell is blocked; <see cref="ConstructionStepCost"/>). The
+    /// search gives up at <see cref="SearchLimit"/>, where no path it could still find has fewer than <c>2D</c> steps, the
+    /// length <c>EvaluateCell</c> refuses: a candidate that cannot be reached, or only by a long way round, no longer floods
+    /// the whole land (the original searches to the end: on a 1024 × 1024 map about 600,000 cells a candidate). The decisions
+    /// are the original's. The search is the system's (<see cref="ComputerPlayerSystem.MapSearch"/>, as the original uses the
+    /// map's one A*), not one of its own: a construction makes a new place search, and a map-sized node grid each was garbage.
     /// </summary>
     int PathLength(MapPos from, MapPos to)
     {
         var map = player.Map;
         if (!map.InMap(from)) return 1000000;
-        search ??= new AStar(map.Grid);
-        IAStarStepCost cost = player.WaterStreets ? WaterCost() : walkCost ??= new FreeWalkStepCost(map.Grid, map.Grid);
-        if (search.FindPath(MapGrid.Of(from), MapGrid.Of(to), cost, 0) != AStarState.Found) return 1000000;
+        var search = player.System.MapSearch;
+        int limit;
+        IAStarStepCost cost;
+        if (player.WaterStreets)
+        {
+            cost = WaterCost();
+            limit = SearchLimit(MaxDistance, ConstructionStepCost.MinStepCost, ConstructionStepCost.MaxStepCost);
+        }
+        else
+        {
+            cost = walkCost ??= new FreeWalkStepCost(map.Grid, map.Grid);
+            limit = SearchLimit(MaxDistance, FreeWalkStepCost.MinStepCost, FreeWalkStepCost.MaxStepCost);
+        }
+        if (search.FindPath(MapGrid.Of(from), MapGrid.Of(to), cost, 0, limit) != AStarState.Found) return 1000000;
         return PathStepCount(search, map.Grid);
+    }
+
+    /// <summary>
+    /// The <c>f</c> from which the place search's A* gives up (<see cref="AStar.FindPath(GridCell, GridCell, IAStarStepCost, int, int)"/>):
+    /// <c>B = cMax × (2D − 1) + 2 − cMin</c> for the maximum distance <c>D</c> and step costs between <c>cMin</c> (1 or more)
+    /// and <c>cMax</c>, 0 for <c>D</c> of 0 or less. Whatever the search would still find has a step count of <c>2D</c> or more,
+    /// so <c>EvaluateCell</c> (S 005a9080) refuses it as it refuses no path.
+    /// <para>
+    /// Why, for a step cost whose answer "allowed" depends on the cell entered alone (the free walk's and the construction
+    /// analyzer's): the search runs from the candidate <c>to</c> and ends when it first offers <c>from</c>, while it expands
+    /// <c>P</c>, a neighbour of <c>from</c> (h = 1); so <c>G = g(from) = f(P) − 1 + c</c> with <c>cMin ≤ c ≤ cMax</c>. With costs of
+    /// 1 or more the hex distance is a consistent estimate and the expanded <c>f</c> never decreases, and every node still open
+    /// has <c>f ≥ f(P)</c>. The step count walks from <c>from</c> to <c>to</c>, at every cell to the neighbour <c>q</c> with the
+    /// least best cost below its own; at the walk's <c>i</c>-th cell <c>c</c>, <c>g(c) ≤ G − i</c> and <c>q</c> lies within
+    /// <c>i + 1</c> cells of <c>from</c>. If <c>q</c> is open or is <c>P</c>, <c>g(q) ≥ f(P) − (i + 1)</c>, so
+    /// <c>g(c) − g(q) ≤ G − f(P) + 1 ≤ cMax</c>. Else <c>q</c> was expanded with its last cost, and offered <c>c</c> (the step
+    /// into a reached cell is allowed from anywhere; <c>from</c> itself is offered first by <c>P</c>), so again
+    /// <c>g(c) ≤ g(q) + cMax</c>. The walk thus loses at most <c>cMax</c> a step on its way from <c>G</c> to 0: it takes at least
+    /// <c>G / cMax</c> steps. A search past the bound ends, if at all, with <c>f(P) ≥ B</c>, so
+    /// <c>G ≥ B − 1 + cMin = cMax × (2D − 1) + 1</c> and the count is <c>2D</c> or more.
+    /// </para>
+    /// </summary>
+    public static int SearchLimit(int maxDistance, int minStepCost, int maxStepCost)
+    {
+        long bound = (long)maxStepCost * (2L * maxDistance - 1) + 2 - minStepCost;
+        return (int)Math.Clamp(bound, 0, int.MaxValue);
     }
 
     // the step costs of the place search, kept (both are stateless but for the water depth the street net gives)
@@ -341,6 +382,5 @@ public sealed class SearchConstructionPlace
         LastFullEvalRing = r.UInt32();
         BestScore = r.Single();
         MaxDistance = r.Int32();
-        search = null;
     }
 }

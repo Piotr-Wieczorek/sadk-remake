@@ -217,7 +217,10 @@ public sealed class StrikeRules : MilitaryPart
         if (kind == 1) return 1f;
         double r = Math.Max(standing, 1);
         float f = (float)((Math.Max((r - 1) * superiority, 0) + 1) / r);
-        if (!targetValid) return f;
+        // a striker without hit damage (a mod's soldier) has no armor term: the original divides by D = 0 and gets an
+        // infinity or NaN, which its float-to-int truncation makes 0x80000000; here the strike keeps the superiority factor,
+        // so its value, 0 × f, is 0
+        if (!targetValid || hitDamage <= 0) return f;
         double d = hitDamage, a = targetArmor ?? 0;
         return (float)((a + (d - a) * f) / d);
     }

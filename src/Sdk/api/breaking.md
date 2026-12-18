@@ -36,6 +36,28 @@ calls changed, a mod built against 0.3 is built again).
 - `type sealed class Core.Game.Navy.NavySystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Military.IMilitaryNavy, Core.Game.Navy.IVillageNavy, Core.Game.Net.IStreetNetHooks, Core.Game.Sacrifices.ISacrificeNavy, Core.Game.Settlers.ISettlerShips, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapPartSource, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.IMotionSource, Sadk.Engine.Simulation.INavyQueries, Sadk.Engine.Simulation.ISaveSection [BuildOrder(2, Before = "core.game.settlers"), SaveSection(1), SimSystem("core.game.navy", After = "core.game.military")]`
   Now also `IRenderInputSource` (the ships' render inputs, `ShipRenderInputsChanged`, and whether a route is served, `ShipRouteServedChanged`). Nothing to change in a mod's source.
 
+**A good list walks without garbage** (source compatible: `foreach` over a `GoodAmountList` compiles unchanged, a mod built
+against 0.3 is built again).
+
+- `System.Collections.Generic.IEnumerator<Sadk.Engine.Content.GoodAmount> Sadk.Engine.Content.GoodAmountList.GetEnumerator()`
+  Now returns the list's struct enumerator, `List<GoodAmount>.Enumerator`; `IEnumerable<GoodAmount>.GetEnumerator()` is
+  implemented explicitly. Nothing to change in a mod's source.
+
+Release note: `foreach` over a `GoodAmountList` (a definition's costs) allocates nothing.
+
+**The buildings are not published to the read model's frames** (docs/remake/sim-boundary.md §4.3 "Snapshots come from a
+source generator": the presentation draws the buildings from the tick records and the interface asks them through
+questions; the game switched the view over to no frame, so its copy had no reader).
+
+- `type interface Sadk.Engine.Simulation.IBuildingView : Sadk.Engine.Simulation.IEntityView [Published(System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument])]`
+  Now without `[Published("building")]`. Read a building on the thread that holds the world (a question's `Answer`, a
+  system), or keep what the records say of it (`BuildingAdded`, `BuildingRenderInputsChanged`, `MatchContext.Events`).
+- `override System.Void Sadk.Engine.Simulation.BuildingViewPublisher.Copy(Sadk.Engine.Simulation.IBuildingView live, Sadk.Engine.Simulation.BuildingViewSnapshot into)`
+  Removed with the generated `BuildingViewPublisher` and `BuildingViewSnapshot`; a frame holds no building.
+
+Release note: a frame of the read model no longer holds the buildings; `ShownWorld.SwitchOver(typeof(IBuildingView))` finds
+no publisher. A mod reads them through a question or keeps them from the tick records.
+
 **The military flag from the tick records** (pattern 3, docs/remake/sim-boundary.md §4.4: the buildings are drawn from what
 each tick sends, so a flag provider is asked when a building's render inputs change, not per frame with the live world).
 

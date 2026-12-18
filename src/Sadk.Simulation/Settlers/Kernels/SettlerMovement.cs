@@ -117,9 +117,20 @@ public sealed partial class SettlerMovement : Movement
     public int StreetMode { get; set; }
 
     /// <summary>
-    /// <c>+0x158</c>: the flag the walker is queued at (its id), −1 = not queued.
+    /// <c>+0x158</c>: the flag the walker is queued at (its id), −1 = not queued. A change calls <see cref="Movement.Changed"/>.
     /// </summary>
-    public long WaitFlag { get; set; } = -1;
+    public long WaitFlag
+    {
+        get => waitFlag;
+        set
+        {
+            if (waitFlag == value) return;
+            waitFlag = value;
+            Changed?.Invoke();
+        }
+    }
+
+    long waitFlag = -1;
 
     /// <summary>
     /// The cell of <see cref="WaitFlag"/> (<c>flag +0x28</c>), from which a queued walker plans.
@@ -127,9 +138,20 @@ public sealed partial class SettlerMovement : Movement
     public GridCell WaitFlagCell { get; set; } = GridCell.None;
 
     /// <summary>
-    /// <c>+0x178</c>: the ship the walker rides (its id), −1 = none.
+    /// <c>+0x178</c>: the ship the walker rides (its id), −1 = none. A change calls <see cref="Movement.Changed"/>.
     /// </summary>
-    public long Ship { get; set; } = -1;
+    public long Ship
+    {
+        get => ship;
+        set
+        {
+            if (ship == value) return;
+            ship = value;
+            Changed?.Invoke();
+        }
+    }
+
+    long ship = -1;
 
     /// <summary>
     /// <c>+0x1bc</c>: the cell of the parking place at the flag (<c>FlagParking::FindFreeSpot</c>), (−1, −1) none.
@@ -148,9 +170,21 @@ public sealed partial class SettlerMovement : Movement
     public int WaitForShipStep { get; set; }
 
     /// <summary>
-    /// <c>+0x1cc</c>: 0 none, 2 queued, 3 parked, 4 aboard a ship, 5/6 leaving the queue, 7 done.
+    /// <c>+0x1cc</c>: 0 none, 2 queued, 3 parked, 4 aboard a ship, 5/6 leaving the queue, 7 done. A change calls
+    /// <see cref="Movement.Changed"/>.
     /// </summary>
-    public int FlagWaitState { get; set; }
+    public int FlagWaitState
+    {
+        get => flagWaitState;
+        set
+        {
+            if (flagWaitState == value) return;
+            flagWaitState = value;
+            Changed?.Invoke();
+        }
+    }
+
+    int flagWaitState;
 
     /// <summary>
     /// <c>+0x1d0</c>.
