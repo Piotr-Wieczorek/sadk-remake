@@ -3742,6 +3742,7 @@ System.Int32 Core.Game.Sacrifices.SacrificeSystem.CheckCanOrder(Core.Game.Villag
 System.Int32 Core.Game.Sacrifices.SacrificeSystem.CheckCanStart(Core.Game.Village.Building b)
 System.Int32 Core.Game.Sacrifices.SacrificeSystem.CornDoublingFlag(System.Int32 player)
 System.Int32 Core.Game.Sacrifices.SacrificeSystem.MinerNeedNoFoodFlag(System.Int32 player)
+System.Int32 Core.Game.Sacrifices.SacrificeSystem.ModifiersVersion { get; }
 System.Int32 Core.Game.Sacrifices.SacrificeSystem.PauseStartTick { get; }
 System.Int32 Core.Game.Sacrifices.SacrificeSystem.ResearchState(Core.Game.Village.Building b, System.Int32 defId)
 System.Int32 Core.Game.Sacrifices.SacrificeSystem.TerritoryBonus(System.Int32 player)
@@ -9776,6 +9777,7 @@ System.Int32 Sadk.Engine.Simulation.ISacrificesView.AbortOrCancelBlockReason(Sad
 System.Int32 Sadk.Engine.Simulation.ISacrificesView.CheckCanOrder(Sadk.Engine.Simulation.EntityId building, Sadk.Engine.Registry.RegistryEntry definition)
 System.Int32 Sadk.Engine.Simulation.ISacrificesView.CheckCanStart(Sadk.Engine.Simulation.EntityId building)
 System.Int32 Sadk.Engine.Simulation.ISacrificesView.Flag(System.Int32 player, System.Int32 type)
+System.Int32 Sadk.Engine.Simulation.ISacrificesView.ModifiersVersion { get; }
 System.Int32 Sadk.Engine.Simulation.ISacrificesView.ResearchState(Sadk.Engine.Simulation.EntityId building, Sadk.Engine.Registry.RegistryEntry definition)
 System.Single Sadk.Engine.Simulation.ISacrificesView.Effective(System.Int32 player, System.Int32 type)
 System.ValueTuple<Sadk.Engine.Registry.RegistryEntry, Sadk.Engine.Simulation.EntityId, System.Single>? Sadk.Engine.Simulation.ISacrificesView.ResearchOf(System.Int32 player)

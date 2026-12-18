@@ -133,6 +133,15 @@ public sealed record RunningSacrificeInfo(EntityId Id, EntityId Building, int Ow
 public interface ISacrificesView
 {
     /// <summary>
+    /// A number that changes whenever an answer of <see cref="Effective"/> or <see cref="Flag"/> changes, for any player: the
+    /// modifier tables' write count. What is drawn from those answers (a building's buffs) is compared again after a tick only when
+    /// this number differs from the last one, so a view counts every change of what it answers; a view that answers from core.game's
+    /// tables and adds its own passes their number on and adds its own count. Presentation bookkeeping: neither saved nor hashed.
+    /// With <see cref="World.CheckRenderInputMarks"/> a changed buff without a changed number throws.
+    /// </summary>
+    int ModifiersVersion { get; }
+
+    /// <summary>
     /// The running sacrifices a player owns, in start order (<c>SacrificePlayerData +0x00</c>).
     /// </summary>
     IReadOnlyList<RunningSacrificeInfo> RunningOf(int player);

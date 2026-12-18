@@ -597,11 +597,14 @@ saved nor hashed) and changes no result of the simulation.
   while it works at its workplace (the production cycle, a named piece a mod may replace, computes it).
 - *Buildings* (`VillageSystem.MarkRenderInputs`). Marked by the writes of the entrance flag, the territory updater, the soldier
   kind, the flag's count, the workers, the enemy distance (the zone), the catapult's fire stamp, the added event (a type change,
-  a transfer), a mark of one of its workers or soldiers, and every building when a sacrifice table is written (the buffs).
+  a transfer), a mark of one of its workers or soldiers, and every building when the sacrifices view's modifiers change (the
+  buffs; `ISacrificesView.ModifiersVersion`).
   Watched every tick: a site under construction and a headquarters, whose stocks (the pile, the stored soldiers the flag
   counts) change with every delivery. The buffs ask the rule `production.productAmount`, a function of its query, whose inputs
-  are marked; while a sacrifices view other than core.game's tables answers (a mod's system offers `ISacrificesView` first),
-  no write of its values is seen, and every building is compared after every tick.
+  are marked. The view counts its own changes: `ModifiersVersion` changes whenever an answer of `Effective` or `Flag` does
+  (core.game's tables count their writes), and a mod's system that offers `ISacrificesView` first counts its own on top, so no
+  view makes every building be compared after every tick; the check (`World.CheckRenderInputMarks`) throws on a buff that
+  changed without the number.
 - *Packages* (`TransportSystem`): the writes of the carrier, the flag and the cargo ship, and the added event. *Ships*
   (`NavySystem`): the writes of the state and the two remaining-work values, and the added event; the routes are compared
   every tick (few, and their ship lists are a public list). *Animals* (`ResourceSystem`): the writes of the next cell, the

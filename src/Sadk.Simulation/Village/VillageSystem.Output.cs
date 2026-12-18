@@ -13,19 +13,18 @@ namespace Core.Game.Village;
 /// changed. A building is marked where a source of them is written (<see cref="MarkRenderInputs"/>): its own fields (the
 /// entrance flag, the territory updater, the soldier kind, the flag's count, the workers, the enemy distance, the catapult's
 /// shot, the upgrade), its added event, a change of one of its workers or soldiers (their arrival and presence), and every
-/// building when a sacrifice table changes (the buffs). A site under construction and a headquarters are compared after every
+/// building when the sacrifices view's modifiers change (<see cref="ISacrificesView.ModifiersVersion"/>: the buffs, whoever
+/// offers the view). A site under construction and a headquarters are compared after every
 /// tick: their stocks (the pile, the stored soldiers the flag counts) change with every delivery.
 /// </para>
 /// </remarks>
 public sealed partial class VillageSystem : IRenderInputSource
 {
     // the buildings marked since the last announcement, in the order they were marked, and those compared after every tick; the
-    // sacrifice tables' version at the last announcement: the presentation's bookkeeping, neither saved nor hashed
+    // sacrifices view's modifier version at the last announcement: the presentation's bookkeeping, neither saved nor hashed
     readonly List<Building> marked = new();
     readonly List<Building> watched = new();
     int sacrificeVersion;
-    SacrificeSystem? sacrificeTables;
-    bool sacrificeTablesFound;
 
     /// <summary>
     /// Marks a building for the next announcement: a source of its render inputs or its site stock was written. Only
@@ -73,29 +72,29 @@ public sealed partial class VillageSystem : IRenderInputSource
     {
         for (int i = 0; i < marked.Count; i++) marked[i].RenderMarked = false;
         marked.Clear();
-        sacrificeVersion = SacrificeTables()?.ModifiersVersion ?? 0;
         // the two lookups the buffs need, once for the whole row
         var sacrifices = World.View<ISacrificesView>();
+        sacrificeVersion = sacrifices?.ModifiersVersion ?? 0;
         var productAmount = World.Rules.TryGet<IProductAmountRule>(out var rule) ? rule : null;
         for (int i = 0; i < buildings.Count; i++) Announce(buildings[i], sacrifices, productAmount);
     }
 
     /// <summary>
     /// <see cref="AnnounceRenderInputs"/> for the buildings marked since the last announcement, in the order they were marked,
-    /// those still standing, then for the sites under construction and the headquarters; every building when a sacrifice table
-    /// changed, and after every tick while the buffs read a sacrifices view other than core.game's tables (a mod's system offers
-    /// <see cref="ISacrificesView"/> first: no write of its values is seen). The rule <c>production.productAmount</c> the buffs
+    /// those still standing, then for the sites under construction and the headquarters; every building when the sacrifices
+    /// view's modifiers changed (<see cref="ISacrificesView.ModifiersVersion"/>, core.game's tables or a mod's system that offers
+    /// the view first: each counts its changes, so no view makes every building be compared after every tick). The rule
+    /// <c>production.productAmount</c> the buffs
     /// ask is a function of its query alone, whose inputs are marked. With <see cref="World.CheckRenderInputMarks"/> the others
     /// are compared as well.
     /// </summary>
     public void AnnounceMarkedRenderInputs()
     {
-        var tables = SacrificeTables();
         var sacrifices = World.View<ISacrificesView>();
-        // a sacrifice table changed, or the buffs come from elsewhere: every building's buffs
-        if (tables?.ModifiersVersion is { } version && version != sacrificeVersion || sacrifices is not null && !ReferenceEquals(sacrifices, tables))
+        // the view's modifiers changed: every building's buffs
+        if (sacrifices?.ModifiersVersion is { } version && version != sacrificeVersion)
         {
-            sacrificeVersion = tables?.ModifiersVersion ?? 0;
+            sacrificeVersion = version;
             for (int i = 0; i < buildings.Count; i++) MarkRenderInputs(buildings[i]);
         }
         var productAmount = World.Rules.TryGet<IProductAmountRule>(out var rule) ? rule : null;
@@ -127,13 +126,6 @@ public sealed partial class VillageSystem : IRenderInputSource
         }
     }
 
-    // the sacrifices' tables, looked up once: their version tells when the buffs may have changed
-    SacrificeSystem? SacrificeTables()
-    {
-        if (sacrificeTablesFound) return sacrificeTables;
-        sacrificeTablesFound = true;
-        return sacrificeTables = World.TryGetSystem<SacrificeSystem>(out var s) ? s : null;
-    }
 
     // one building of an announcement: its inputs and site stock when they changed, and whether it is compared after every
     // tick (its stocks change with every delivery)

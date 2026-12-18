@@ -36,6 +36,14 @@ calls changed, a mod built against 0.3 is built again).
 - `type sealed class Core.Game.Navy.NavySystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Military.IMilitaryNavy, Core.Game.Navy.IVillageNavy, Core.Game.Net.IStreetNetHooks, Core.Game.Sacrifices.ISacrificeNavy, Core.Game.Settlers.ISettlerShips, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapPartSource, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.IMotionSource, Sadk.Engine.Simulation.INavyQueries, Sadk.Engine.Simulation.ISaveSection [BuildOrder(2, Before = "core.game.settlers"), SaveSection(1), SimSystem("core.game.navy", After = "core.game.military")]`
   Now also `IRenderInputSource` (the ships' render inputs, `ShipRenderInputsChanged`, and whether a route is served, `ShipRouteServedChanged`). Nothing to change in a mod's source.
 
+**A sacrifices view counts its changes** (pattern 3, docs/remake/sim-boundary.md §4.4; a mod's system that implements
+`ISacrificesView` adds one member, nothing else changes).
+
+- `System.Int32 Sadk.Engine.Simulation.ISacrificesView.ModifiersVersion { get; }`
+  New and required: a number that changes whenever an answer of `Effective` or `Flag` changes. The buildings' buffs are compared
+  again after a tick only when it differs, so no view is asked for every building after every tick. A view over core.game's
+  tables returns `World.System<SacrificeSystem>().ModifiersVersion` plus a count of its own changes.
+
 **A good list walks without garbage** (source compatible: `foreach` over a `GoodAmountList` compiles unchanged, a mod built
 against 0.3 is built again).
 

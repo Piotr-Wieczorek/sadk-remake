@@ -68,8 +68,9 @@ public sealed class RenderInputMarkTests(ITestOutputHelper output)
 
     /// <summary>
     /// The buffs from a sacrifices view a mod's system offers ahead of core.game's (<see cref="TickedSacrifices"/>): its territory
-    /// flag follows the tick, a value no write announces, so every building is compared after every tick while such a view
-    /// answers. A finished guard house of a god player shows it (a headquarters and a site are compared every tick anyway).
+    /// flag follows the tick, a value of the view alone, and the view counts each change in its
+    /// <see cref="ISacrificesView.ModifiersVersion"/>, so the buildings are compared when it changes, not after every tick. A
+    /// finished guard house of a god player shows it (a headquarters and a site are compared every tick anyway).
     /// </summary>
     [Fact]
     public void BuffsFromAModsSacrificesViewFollowRecordByRecord()
@@ -95,6 +96,29 @@ public sealed class RenderInputMarkTests(ITestOutputHelper output)
         }
         output.WriteLine($"MP_2P_steinfjord: tick {world.Tick}: {tower.Type?.Key} buffed before {before}, during {during}, after {after}; {buildings}");
         Assert.True(!before && during && !after, $"buffed before {before}, during {during}, after {after}");
+    }
+
+    /// <summary>
+    /// A mod's sacrifices view that changes an answer without counting it (<see cref="SilentSacrifices"/>) is found by the check:
+    /// the tick its territory flag rises throws, naming the building whose buff changed unmarked.
+    /// </summary>
+    [Fact]
+    public void AModsSacrificesViewThatDoesNotCountAChangeIsFoundByTheCheck()
+    {
+        if (!MatchKit.Available) return;
+        var loaded = MatchKit.Map("MP_2P_steinfjord");
+        var world = MatchKit.Build(loaded, MatchKit.WithoutComputers(loaded) with { GodPlayers = new[] { 0 } },
+            MatchKit.Catalog(SimulationSource.Of("test", typeof(SilentSacrifices))));
+        Assert.IsType<SilentSacrifices>(world.View<ISacrificesView>());
+        Place(world, d => d.Military.TerritoryBuilding && d.Military.TerritoryRange > 0 && !VillageSystem.IsHeadquartersType(d));
+        var run = new SettlerStreamTests.Run(world, output, [new WorldStreamTests.BuildingsProbe()], compareSettlers: false);
+        InvalidOperationException? thrown = null;
+        for (int t = 0; t < TickedSacrifices.From + 20 && thrown is null; t++)
+            try { run.Step(); }
+            catch (InvalidOperationException x) { thrown = x; }
+        Assert.NotNull(thrown);
+        Assert.Contains("unmarked", thrown!.Message);
+        Assert.InRange(world.Tick, TickedSacrifices.From - 1, TickedSacrifices.From + 1);
     }
 
     /// <summary>
@@ -269,14 +293,17 @@ public sealed class RenderInputMarkTests(ITestOutputHelper output)
 
     /// <summary>
     /// A mod's sacrifices view, first in tick order: core.game's answers, with every player's territory flag raised by one from
-    /// tick <see cref="From"/> to <see cref="To"/> (a value of the view alone, which no write announces).
+    /// tick <see cref="From"/> to <see cref="To"/> (a value of the view alone), each change counted in its
+    /// <see cref="ModifiersVersion"/> on top of core.game's.
     /// </summary>
     [SimSystem("test.tickedSacrifices", Before = "core.game.sacrifices")]
-    public sealed class TickedSacrifices : SimSystem, ISacrificesView
+    public class TickedSacrifices : SimSystem, ISacrificesView
     {
         public const int From = 100, To = 200;
 
-        ISacrificesView Core => World.System<SacrificeSystem>();
+        protected ISacrificesView Core => World.System<SacrificeSystem>();
+
+        public virtual int ModifiersVersion => Core.ModifiersVersion + (World.Tick >= To ? 2 : World.Tick >= From ? 1 : 0);
 
         public IReadOnlyList<RunningSacrificeInfo> RunningOf(int player) => Core.RunningOf(player);
         public IReadOnlyList<RunningSacrificeInfo> IncomingOf(int player) => Core.IncomingOf(player);
@@ -295,6 +322,15 @@ public sealed class RenderInputMarkTests(ITestOutputHelper output)
         public bool Paused => Core.Paused;
         public IReadOnlyList<EntityId> SacrificeBuildings => Core.SacrificeBuildings;
         public RunningSacrificeInfo? ActiveAt(EntityId building) => Core.ActiveAt(building);
+    }
+
+    /// <summary>
+    /// <see cref="TickedSacrifices"/> without the count of its own changes: what a mod's view must not do.
+    /// </summary>
+    [SimSystem("test.silentSacrifices", Before = "core.game.sacrifices")]
+    public sealed class SilentSacrifices : TickedSacrifices
+    {
+        public override int ModifiersVersion => Core.ModifiersVersion;
     }
 
     /// <summary>

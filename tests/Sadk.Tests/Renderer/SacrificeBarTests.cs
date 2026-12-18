@@ -38,6 +38,7 @@ public sealed class SacrificeBarTests
     /// </summary>
     sealed class FakeView : ISacrificesView
     {
+        public int ModifiersVersion => 0;
         public List<RunningSacrificeInfo> Running { get; } = new();
         public List<RunningSacrificeInfo> Incoming { get; } = new();
         public List<(RegistryEntry, float)> Cooldowns { get; } = new();
