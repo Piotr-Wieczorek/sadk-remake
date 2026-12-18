@@ -57,23 +57,23 @@ public sealed class ShoreField
 
     /// <summary>
     /// The field again where heights changed inside a Godot x, z rectangle: the texels within the reach of
-    /// <see cref="MaxDistance"/> are recomputed from a window that reaches that far beyond them, so they stay exact.
+    /// <see cref="MaxDistance"/> are recomputed from a window that reaches that far beyond them, so they stay exact. Returns
+    /// the window (inclusive texels; the changed texels lie in it), null when the rectangle misses the field.
     /// </summary>
-    public void Update(MapGeometry g, float rx0, float rz0, float rx1, float rz1)
+    public (int X0, int Y0, int X1, int Y1)? Update(MapGeometry g, float rx0, float rz0, float rx1, float rz1)
     {
         int reach = (int)MathF.Ceiling(MaxDistance / texel) + 1;
         int tx0 = Math.Max(0, (int)MathF.Floor((rx0 - x0) / texel) - reach), tx1 = Math.Min(Width - 1, (int)MathF.Ceiling((rx1 - x0) / texel) + reach);
         int tz0 = Math.Max(0, (int)MathF.Floor((rz0 - z0) / texel) - reach), tz1 = Math.Min(Height - 1, (int)MathF.Ceiling((rz1 - z0) / texel) + reach);
-        if (tx0 > tx1 || tz0 > tz1) return;
+        if (tx0 > tx1 || tz0 > tz1) return null;
         Compute(g, tx0, tz0, tx1, tz1, reach);
+        return (tx0, tz0, tx1, tz1);
     }
 
     /// <summary>
     /// The shader's lookup: u = x · a + b, v = z · c + d in Godot's axes, sampling texel centres.
     /// </summary>
     public Vector4 Mapping => new(1f / (Width * texel), -x0 / (Width * texel), 1f / (Height * texel), -z0 / (Height * texel));
-
-    public Image ToImage() => Image.CreateFromData(Width, Height, false, Image.Format.R8, Bytes);
 
     // the window tx0..tx1, tz0..tz1 with its land mask, its distance transform, and the texels at least `margin` inside the
     // window's sides that are not the map's sides written (the rest of the window only lends its land)

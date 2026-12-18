@@ -138,6 +138,8 @@ public sealed class PlotCoverTexels
     public const int Samples = 4;
 
     readonly float x0, z0;
+    // a plot's sample points while it is rastered (Raster), kept for the next plot: one raster runs at a time
+    float[] best = [];
 
     /// <summary>
     /// A texel's side in world units.
@@ -185,7 +187,8 @@ public sealed class PlotCoverTexels
 
     /// <summary>
     /// The texels of a rectangle computed again from the plots: cleared, then each plot that reaches it rastered over its own
-    /// texels there, a texel taking the most a plot covers of it.
+    /// texels there, a texel taking the most a plot covers of it. One raster at a time: the plots' sample points are kept
+    /// between calls.
     /// </summary>
     public void Raster(IEnumerable<PlotCover.Shape> shapes, TexelRect rect)
     {
@@ -205,7 +208,9 @@ public sealed class PlotCoverTexels
     void Raster(PlotCover.Shape s, TexelRect rect)
     {
         int w = rect.I1 - rect.I0 + 1, h = rect.J1 - rect.J0 + 1;
-        var best = new float[w * Samples * h * Samples];
+        int points = w * Samples * h * Samples;
+        if (best.Length < points) best = new float[Math.Max(points, 2 * best.Length)];
+        else Array.Clear(best, 0, points);
         float sx0 = x0 + rect.I0 * Texel, sz0 = z0 + rect.J0 * Texel, step = Texel / Samples;
         for (int t = 0; t + 2 < s.Corners.Length; t += 3)
         {

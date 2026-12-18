@@ -23,7 +23,7 @@ sim | Sadk.Tests.Simulation. | src/Sadk.Simulation/ src/Mods/BuilderProfession/ 
 # --- the rest of the game ---
 
 editor | Sadk.Tests.MapEditor. | src/Sadk.MapEditor/ src/Sadk.Simulation/Editing/
-terrain | Rendering.TerrainDeterminism Rendering.KeptGround Rendering.TerrainLod Rendering.TerrainMesher Rendering.GroundLevels Rendering.GroundLayerShader Renderer.GroundOcclusion | src/Sadk.Client/*Terrain* src/Sadk.Client/*Ground*
+terrain | Rendering.TerrainDeterminism Rendering.TileLayout Rendering.KeptGround Rendering.TerrainLod Rendering.TerrainMesher Rendering.GroundLevels Rendering.GroundLayerShader Renderer.GroundOcclusion | src/Sadk.Client/*Terrain* src/Sadk.Client/*Ground*
 renderer | Sadk.Tests.Renderer. Sadk.Tests.Rendering. Sadk.Tests.Ui. Sadk.Tests.Audio. Sadk.Tests.MainMenu. Sadk.Tests.Lobby. | src/Sadk.Client/ src/Sadk.Presentation/ src/Sadk.MainMenu/ src/Sadk.Game/ src/Mods/FirstPerson/ src/Mods/Tools.AssetBrowser/ src/Base/
 net | Sadk.Tests.Net. Sadk.Tests.Session. | src/Sadk.Net/ src/Sadk.Session/ src/Sadk.Simulation/Net/
 mods | Sadk.Tests.Mods. | src/Sadk.Engine/Mods/ src/Sadk.Engine/Assets/ src/Sadk.Engine/Intents/ src/Mods/ src/Sdk/ tests/TestMods/ tests/Sadk.TestTargets/ tools/check-sdk.sh tools/SdkCheck/ tools/source-mod.sh tools/compile-mods.sh

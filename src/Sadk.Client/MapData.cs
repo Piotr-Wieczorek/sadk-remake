@@ -224,7 +224,9 @@ public sealed class MapData : IDisposable
         return (4 * x0 + 2 * (y0 & 1), 4 * y0, Math.Min(4 * x1 + 2 * (y1 & 1), m.VertexWidth - 1), Math.Min(4 * y1, m.VertexHeight - 1));
     }
 
-    TerrainBlock ComputeBlock(int bx, int by)
+    // a block's bounds, heights and the pattern ids of its cells, these refilled into the block's set before when it is given
+    // (a height change makes no new set)
+    TerrainBlock ComputeBlock(int bx, int by, IReadOnlySet<int>? patternIds = null)
     {
         var m = Map;
         var g = Geometry;
@@ -233,7 +235,8 @@ public sealed class MapData : IDisposable
         int lo = int.MaxValue, hi = int.MinValue;
         for (int vy = vy0; vy <= vy1; vy++)
             for (int vx = vx0; vx <= vx1; vx++) { int h = m.HeightAt(vx, vy); lo = Math.Min(lo, h); hi = Math.Max(hi, h); }
-        var ids = new HashSet<int>();
+        var ids = patternIds as HashSet<int> ?? new HashSet<int>();
+        ids.Clear();
         for (int y = y0; y <= y1; y++)
             for (int x = x0; x <= x1; x++) ids.Add(m.Patterns[m.CellIndex(x, y)]);
         var a = g.Vertex(vx0, vy0);
@@ -257,7 +260,7 @@ public sealed class MapData : IDisposable
         {
             var (vx0, vy0, vx1, vy1) = BlockVertices(blocks[i].X, blocks[i].Y);
             if (vx1 < x0 || vx0 > x1 || vy1 < y0 || vy0 > y1) continue;
-            blocks[i] = ComputeBlock(blocks[i].X, blocks[i].Y);
+            blocks[i] = ComputeBlock(blocks[i].X, blocks[i].Y, blocks[i].PatternIds);
         }
         return changed;
     }

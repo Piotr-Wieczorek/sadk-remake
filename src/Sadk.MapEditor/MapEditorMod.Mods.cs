@@ -5,7 +5,7 @@ namespace Core.MapEditor;
 
 /// <summary>
 /// The mods of a map (docs/remake/map-editor.md §6.1): Edit, Mods of this map (<see cref="ModsDialog"/>), Check map's rule of them
-/// (<see cref="ModChecks"/>) and the intent that sets one without the dialog.
+/// (<see cref="ModChecks"/>) and the intents that set one and add one from a file without the dialog.
 /// </summary>
 public sealed partial class MapEditorMod
 {
@@ -33,7 +33,27 @@ public sealed partial class MapEditorMod
             catch (FormatException e) { c.Say(e.Message); return; }
         c.Say(view.ApplyMods(plan, ask: false));
     }
+
+    /// <summary>
+    /// <c>core.mapeditor.mods.addfile {file}</c>: Add from file… without the dialog: the mod in a zip on this computer comes with the
+    /// open map (<see cref="ModsPlan.AddFile"/>), applied at once, the map saved and opened again without asking where it needs
+    /// other mods loaded. For script flows and mods.
+    /// </summary>
+    [Handler("core.mapeditor.mods.addfile")]
+    void AddModFile(ModFileParams p)
+    {
+        if (View is not { Context: { } c } view) return;
+        if (c.Session.Format == MapFormat.Original) { c.Say("!core.mapeditor.remakeonly"); return; }
+        var plan = ModsDialog.PlanOf(c);
+        c.Say(ModsDialog.AddFile(plan, p.File));
+        if (!plan.Result.Same(c.Session.Mods)) c.Say(view.ApplyMods(plan, ask: false));
+    }
 }
+
+/// <summary>
+/// The parameters of <c>core.mapeditor.mods.addfile</c>: the zip on this computer.
+/// </summary>
+public sealed record ModFileParams(string File);
 
 /// <summary>
 /// The parameters of <c>core.mapeditor.mods.set</c>: the mod's id, the use, the accepted versions.

@@ -358,8 +358,9 @@ the terrain's main-thread share, the collector, the render times; the memory: `r
 Godot's own allocations, `objects`, `nodes` and `orphans` Godot's object and node counts, `resources` the resources
 loaded by path, `vram` the video memory, so a growth shows whose it is; `MapViewStats`) and profiles the tick driver
 (`SimDriver.Profile`): a frame in which the simulation's advance and the consumers of its records take 10 ms or more is
-logged as `SLOW FRAME <ms> ticks=<n> records=<n> owed=<n>` (the ticks whose records the frame took, their records, the due
-ticks that had not run then) with its parts of 1 ms and more, the longest first: `advance` (taking the records: no tick runs
+logged as `SLOW FRAME <ms> ticks=<n> records=<n> owed=<n> jit=<ms>/<n>` (the ticks whose records the frame took, their
+records, the due ticks that had not run then, the time the main thread spent in it compiling methods that ran for the first
+time and how many: a long frame of first runs, not of work) with its parts of 1 ms and more, the longest first: `advance` (taking the records: no tick runs
 in it and it waits for none), each handler of the
 driver, each feed of `WorldFeeds.Apply` (`feeds.streets`, `feeds.settlers`, ...) and each layer's map-change handler
 (`TerrainLayer.MapChanged`, ...); a part holds the parts timed inside it. A step anywhere on the main thread is timed by
@@ -367,6 +368,12 @@ driver, each feed of `WorldFeeds.Apply` (`feeds.streets`, `feeds.settlers`, ...)
 runs outside the driver's frame (the selection, the info box, the cursor's pick and marker, the hover tooltip, the selection
 ring following a ship), is timed by `UiFrameProfile` the same way and logged as `SLOW UI <ms>` when its parts reach 4 ms.
 A left click on the world logs `core.game.select: click at (x, y), ray building <id>: <what it selected>`.
+
+A quit that has not ended 10 s after it began (`SADK_QUIT_WATCH=<seconds>` sets the time) writes a report to the standard
+error and to `<user data>/logs/quit-hang-<time>.txt` (`Sadk.Game.QuitWatch`): the quit's last step, every thread of the process
+with its state and the system call it waits in, and, where `dotnet-stack` is found (`SADK_DOTNET_STACK=<path>`, the `PATH` or
+`~/.dotnet/tools`; `dotnet tool install dotnet-stack --tool-path <folder>`), the managed stack of every thread that has one. A
+quit that ends in time writes nothing.
 
 `--map-code=allow|without` answers the question before a map's code runs (`docs/remake/map-editor.md` §6.3) for a run nobody
 watches; the answer is not remembered.
@@ -997,6 +1004,7 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 | `core.mapeditor.starts.tribe {player, tribe}` | a player's tribe on the open map, one undo step; refused while the player has buildings on it |
 | `core.mapeditor.resize.set {width?, height?, stretch?, place?, x?, y?, odd?, heights?, total?, density?, seed?, ground?, elevation?, blend?}` | the open Resize map dialog's values (map-editor.md §3.5): the size, Stretch to fit with its rules (`heights` scaled, `total` per field, `density`, `seed`), or placed freely at one of the nine places (`topleft` … `centre` … `bottomright`, the top the map's far side) or with the old centre on the cell `x`, `y`, odd row moves, the added land's `ground` (a pattern key), `elevation` and `blend` |
 | `core.mapeditor.mods.set {mod, use, accepts?}` | Edit, Mods of this map without the window (map-editor.md §6.1): `use` is `none`, `carried` or `required`, `accepts` the version range; saves and opens the map again without asking when it then needs another mod set |
+| `core.mapeditor.mods.addfile {file}` | Edit, Mods of this map, Add from file… without the dialog: the mod in a ZIP of the disk comes with the map, applied at once (the map saved and opened again where it needs other mods loaded) |
 | `core.mapeditor.scripts.new {name?}` | Edit, Scripts…, New script without the dialog: the template under `script/` (`Start` without a name), one undo step (map-editor.md §6.2); the dialog is `core.mapeditor.dialog?id=core.mapeditor.scripts` |
 | `core.mapeditor.scripts.add {file, name?}`, `.remove {name}` | a `.cs` file of the disk into the map's scripts (in place of one of that name), or one out of them; one undo step |
 | `core.mapeditor.content.texture {name?, picture?, normal?, depth?, strength?, tile?, depthunits?, type?, edge?, blocked?, building?, mining?, ship?, planting?, colour?, key?}` | New texture without the dialog (map-editor.md §4.4): a texture of the map's own from a picture file, `normal` and `depth` each `none`, `generated` (the default) or a file, `tile` the world units one picture covers, `depthunits` the parallax depth, `edge` the transition from 1, the ground flags `true`/`false`, `colour` `#rrggbb`; with `key` the own texture of that key changed (what is not given kept); saves and opens the map again without asking |

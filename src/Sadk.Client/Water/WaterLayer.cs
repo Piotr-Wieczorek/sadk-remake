@@ -1,3 +1,4 @@
+using Core.Game.Rendering.Terrain;
 using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Formats.Settings;
@@ -52,7 +53,8 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
     // every block's water quad (null: dry), kept so a height change looks only at the blocks it touches
     WaterRect?[] blockRects = Array.Empty<WaterRect?>();
     int regionBlocks;
-    ImageTexture? overlay;
+    // the overlay in tiles along the terrain's chunks (TiledTexture: a height change sends the tiles whose texels changed)
+    TiledTexture? overlay;
     // the overlay's values and bytes, kept so a height change computes only the rows it touches
     float[] overlayBlue = Array.Empty<float>();
     byte[] overlayBytes = Array.Empty<byte>();
@@ -60,7 +62,7 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
     // the table's looks by name (RenderSettings.WaterLook), and the shore field a look asks for, made when it is first shown
     readonly Dictionary<string, WaterLook> looks = new();
     ShoreField? shore;
-    ImageTexture? shoreTexture;
+    TiledTexture? shoreTexture;
 
     public string Name => "water";
 
@@ -198,7 +200,13 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
             // the overlay's rows: the cells whose sample vertices lie in the rectangle
             int ry0 = Math.Max(0, c.Rect.Y0 / 4), ry1 = Math.Min(m.Height - 1, (c.Rect.Y1 + 3) / 4);
             WaterMesher.ElevationOverlay(g, overlayBlue, ry0, ry1);
-            for (int i = ry0 * tw; i < (ry1 + 1) * tw; i++) overlayBytes[4 * i + 2] = (byte)Math.Clamp((int)MathF.Round(overlayBlue[i] * 255), 0, 255);
+            for (int i = ry0 * tw; i < (ry1 + 1) * tw; i++)
+            {
+                byte blue = (byte)Math.Clamp((int)MathF.Round(overlayBlue[i] * 255), 0, 255);
+                if (overlayBytes[4 * i + 2] == blue) continue;
+                overlayBytes[4 * i + 2] = blue;
+                overlay?.Mark(i % tw, i / tw, i % tw, i / tw);
+            }
             // the blocks whose vertices the rectangle touches
             for (int by = Math.Max(0, c.Rect.Y0 / MapGeometry.BlockVertexSteps - 1); by <= Math.Min(rows - 1, c.Rect.Y1 / MapGeometry.BlockVertexSteps + 1); by++)
                 for (int bx = Math.Max(0, c.Rect.X0 / MapGeometry.BlockVertexSteps - 1); bx <= Math.Min(columns - 1, c.Rect.X1 / MapGeometry.BlockVertexSteps + 1); bx++)
@@ -211,25 +219,25 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
                     touched.Add(WaterMesher.RegionOf(g, bx, by, regionBlocks));
                 }
         }
-        overlay?.Update(Image.CreateFromData(tw, m.Height, false, Image.Format.Rgba8, overlayBytes));
+        overlay?.Upload();
         if (shore is not null)
         {
             foreach (var c in heights)
             {
                 var (bx0, bz0, bx1, bz1) = g.VertexBox(c.Rect);
-                shore.Update(g, bx0, bz0, bx1, bz1);
+                if (shore.Update(g, bx0, bz0, bx1, bz1) is { } window) shoreTexture?.Mark(window.X0, window.Y0, window.X1, window.Y1);
             }
-            shoreTexture?.Update(shore.ToImage());
+            shoreTexture?.Upload();
         }
-        // the regions where blocks came or went: their quads in block order, as Blocks lists them
-        var lists = new Dictionary<int, List<WaterRect>>();
-        foreach (int region in touched) lists[region] = new List<WaterRect>();
-        for (int by = 0; by < rows; by++)
-            for (int bx = 0; bx < columns; bx++)
-                if (blockRects[by * columns + bx] is { } rect && lists.TryGetValue(WaterMesher.RegionOf(g, bx, by, regionBlocks), out var list))
-                    list.Add(rect);
-        foreach (var (region, want) in lists)
+        // the regions where blocks came or went: their quads in block order, as Blocks lists them; only their own blocks are read
+        int side = Math.Max(1, regionBlocks), regionsX = (m.Width + MapGeometry.BlockCells * side - 1) / (MapGeometry.BlockCells * side);
+        foreach (int region in touched)
         {
+            var want = new List<WaterRect>();
+            int rx = region % regionsX, ry = region / regionsX;
+            for (int by = ry * side; by < Math.Min(rows, (ry + 1) * side); by++)
+                for (int bx = rx * side; bx < Math.Min(columns, (rx + 1) * side); bx++)
+                    if (blockRects[by * columns + bx] is { } rect) want.Add(rect);
             if (regions.Remove(region, out var have)) have.Node.QueueFree();
             if (want.Count == 0) continue;
             var node = Mesh($"Region{region}", want, g.WaterY, material);
@@ -267,8 +275,11 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         Set("tex_rot", new Vector4(MathF.Cos(r0), MathF.Sin(r0), MathF.Cos(r1), MathF.Sin(r1)), "");
         Set("phase", new Vector4(At(w.PhaseSpeed0, 0), At(w.PhaseSpeed0, 1), At(w.PhaseSpeed1, 0), At(w.PhaseSpeed1, 1)), "");
         overlayBlue = WaterMesher.ElevationOverlay(g);
-        overlay = ImageTexture.CreateFromImage(OverlayImage(g, overlayBlue, out overlayBytes));
-        Set("overlay", overlay, "");
+        overlayBytes = OverlayBytes(g, overlayBlue);
+        overlay = new TiledTexture(overlayBytes, TileLayout.Fit(2 * g.Map.Width + 1, g.Map.Height, Image.Format.Rgba8, 4,
+            2 * ChunkCells, ChunkCells, 1, false, TileLayout.MostLayers()));
+        Set("overlay", overlay.Texture, "");
+        Set("overlay_tiles", overlay.Layout.Shape, "");
         Set("overlay_map", WaterMesher.OverlayMapping(g), "");
     }
 
@@ -323,9 +334,11 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
             if (shore is null || shore.MaxDistance != reach)
             {
                 shore = ShoreField.Build(g, reach);
-                shoreTexture = ImageTexture.CreateFromImage(shore.ToImage());
+                shoreTexture = new TiledTexture(shore.Bytes, TileLayout.Fit(shore.Width, shore.Height, Image.Format.R8, 1,
+                    ShoreField.TexelsPerCell * ChunkCells, ShoreField.TexelsPerCell * ChunkCells, 1, false, TileLayout.MostLayers()));
             }
-            material.SetShaderParameter("shore_field", shoreTexture!);
+            material.SetShaderParameter("shore_field", shoreTexture!.Texture);
+            material.SetShaderParameter("shore_tiles", shoreTexture.Layout.Shape);
             material.SetShaderParameter("shore_map", shore.Mapping);
         }
     }
@@ -387,14 +400,16 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         };
     }
 
+    // the cells a tile of the overlay and the shore field spans: a terrain chunk's
+    const int ChunkCells = TerrainGpu.ChunkBlocks * MapGeometry.BlockCells;
+
     /// <summary>
-    /// The "WorldElevationMap" overlay as an image (blue = 1 − relative depth; <see cref="WaterMesher.ElevationOverlay(MapGeometry)"/>)
-    /// and its bytes.
+    /// The "WorldElevationMap" overlay's RGBA8 bytes (blue = 1 − relative depth; <see cref="WaterMesher.ElevationOverlay(MapGeometry)"/>).
     /// </summary>
-    static Image OverlayImage(MapGeometry g, float[] blue, out byte[] bytes)
+    static byte[] OverlayBytes(MapGeometry g, float[] blue)
     {
         int tw = 2 * g.Map.Width + 1, h = g.Map.Height;
-        bytes = new byte[tw * h * 4];
+        var bytes = new byte[tw * h * 4];
         for (int i = 0; i < blue.Length; i++)
         {
             bytes[4 * i] = 255;
@@ -402,7 +417,7 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
             bytes[4 * i + 2] = (byte)Math.Clamp((int)MathF.Round(blue[i] * 255), 0, 255);
             bytes[4 * i + 3] = 255;
         }
-        return Image.CreateFromData(tw, h, false, Image.Format.Rgba8, bytes);
+        return bytes;
     }
 
     static float At(float[]? c, int i) => c is not null && i < c.Length ? c[i] : 0;

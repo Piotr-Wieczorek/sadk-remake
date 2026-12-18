@@ -23,6 +23,8 @@ public sealed class LogicPresetDialog(EditorContext c) : EditDialog(c, "!core.ma
     OptionButton? choice;
     Label? about;
     EditorPreset? preset;
+    // the copy Collect runs on, built after every edit while the dialog is open
+    IDisposable? copy;
 
     protected override Vector2I Size => new(480, 300);
 
@@ -31,8 +33,11 @@ public sealed class LogicPresetDialog(EditorContext c) : EditDialog(c, "!core.ma
     /// </summary>
     public LogicRuleList? Rules => preset is null ? null : LogicRuleList.FromXml(preset.Body);
 
+    protected override void OnClosing() => copy?.Dispose();
+
     protected override Control BuildContent()
     {
+        copy = LogicEditor.Follow(Context);
         var store = Context.Presets(LogicDialog.Kind);
         var all = store.All.ToList();
         choice = DialogRows.Choice(all.Select(p => p.Source == PresetSource.User ? p.DisplayName + " *" : p.DisplayName), -1, i => Take(all[i]));

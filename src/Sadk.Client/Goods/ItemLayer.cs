@@ -381,7 +381,7 @@ public sealed partial class ItemLayer : IMapLayer
     // the transforms the pile wrote (shifted items, the removed one)
     void TakeWritten(ItemPile pile)
     {
-        foreach (var (id, t) in pile.Written)
+        foreach (var (id, t) in pile.WrittenMap)
             if (records.TryGetValue(id, out var r)) SetWorld(r, t);
         pile.ClearWritten();
     }

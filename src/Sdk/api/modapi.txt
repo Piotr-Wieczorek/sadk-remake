@@ -6499,6 +6499,7 @@ protected override Core.MapEditor.Dialogs.EditPreview? Core.MapEditor.Logic.Logi
 protected override Godot.Control Core.MapEditor.Logic.LogicDialog.BuildContent()
 protected override System.String? Core.MapEditor.Logic.LogicDialog.Apply(Core.MapEditor.Dialogs.EditScope where)
 protected override System.Void Core.MapEditor.Logic.LogicDialog.LoadPreset(System.Xml.Linq.XElement body)
+protected override System.Void Core.MapEditor.Logic.LogicDialog.OnClosing()
 protected override System.Xml.Linq.XElement? Core.MapEditor.Logic.LogicDialog.SavePreset()
 static Core.MapEditor.Dialogs.EditPreview Core.MapEditor.Logic.LogicDialog.Preview(Core.MapEditor.Logic.LogicRuleList list, Core.MapEditor.Logic.LogicResult result)
 type static class Core.MapEditor.Logic.LogicEditor
@@ -6592,6 +6593,7 @@ override System.Boolean Core.MapEditor.Logic.LogicPresetDialog.ChoosePreset(Syst
 protected override Core.MapEditor.Dialogs.EditPreview? Core.MapEditor.Logic.LogicPresetDialog.Collect(Core.MapEditor.Dialogs.EditScope where)
 protected override Godot.Control Core.MapEditor.Logic.LogicPresetDialog.BuildContent()
 protected override System.String? Core.MapEditor.Logic.LogicPresetDialog.Apply(Core.MapEditor.Dialogs.EditScope where)
+protected override System.Void Core.MapEditor.Logic.LogicPresetDialog.OnClosing()
 type sealed class Core.MapEditor.Logic.LogicResult
 Core.MapEditor.Logic.LogicResult.ctor()
 System.Collections.Generic.List<System.Collections.Generic.List<Core.MapEditor.Logic.LogicPlace>> Core.MapEditor.Logic.LogicResult.Changed { get; }
@@ -7072,6 +7074,7 @@ protected override Godot.Control Core.MapEditor.ModsDialog.BuildContent()
 protected override System.String? Core.MapEditor.ModsDialog.Apply(Core.MapEditor.Dialogs.EditScope where)
 protected override System.Void Core.MapEditor.ModsDialog.OnClosing()
 static Core.MapEditor.ModsPlan Core.MapEditor.ModsDialog.PlanOf(Core.MapEditor.EditorContext c)
+static System.String Core.MapEditor.ModsDialog.AddFile(Core.MapEditor.ModsPlan plan, System.String file)
 type sealed class Core.MapEditor.ModsPlan
 Core.MapEditor.MapMods Core.MapEditor.ModsPlan.Result { get; }
 Core.MapEditor.ModRow Core.MapEditor.ModsPlan.Row(System.String id)
@@ -7079,9 +7082,11 @@ Core.MapEditor.ModsPlan.ctor(Core.MapEditor.MapMods mods, Sadk.Engine.Mods.Insta
 System.Boolean Core.MapEditor.ModsPlan.OtherInstalled(System.String id)
 System.Collections.Generic.IReadOnlyCollection<System.String> Core.MapEditor.ModsPlan.Packed { get; }
 System.Collections.Generic.IReadOnlyList<Core.MapEditor.ModRow> Core.MapEditor.ModsPlan.Rows { get; }
+System.Collections.Generic.IReadOnlyList<System.String> Core.MapEditor.ModsPlan.AddFile(Sadk.Engine.Mods.ModSource mod)
 System.Collections.Generic.IReadOnlyList<System.String> Core.MapEditor.ModsPlan.Choose(System.String id, Core.MapEditor.MapModUse use)
 System.Void Core.MapEditor.ModsPlan.Accept(System.String id, Sadk.Engine.Mods.VersionRange range, System.Boolean exact = false)
 System.Void Core.MapEditor.ModsPlan.TakeInstalled(System.String id)
+static Sadk.Engine.Mods.ModSource Core.MapEditor.ModsPlan.ReadFile(System.String name, System.Byte[] zip)
 static Sadk.Engine.Mods.VersionRange Core.MapEditor.ModsPlan.FirstRange(Sadk.Engine.Mods.SemVer version)
 static System.Collections.Generic.IReadOnlyList<Sadk.Engine.Mods.VersionRange> Core.MapEditor.ModsPlan.RangesOf(Sadk.Engine.Mods.SemVer version)
 type static class Core.MapEditor.NewMaps

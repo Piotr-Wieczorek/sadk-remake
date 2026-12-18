@@ -37,6 +37,8 @@ public sealed class LogicDialog : EditDialog
     VBoxContainer? editor;
     OptionButton? gridChoice;
     SpinBox? seedBox;
+    // the copy Collect runs on, built after every edit while the dialog is open
+    IDisposable? copy;
 
     public LogicDialog(EditorContext c) : base(c, "!core.mapeditor.logic.title")
     {
@@ -54,6 +56,7 @@ public sealed class LogicDialog : EditDialog
 
     protected override Control BuildContent()
     {
+        copy = LogicEditor.Follow(Context);
         var box = new VBoxContainer();
         gridChoice = DialogRows.Choice(["!core.mapeditor.logic.grid.cells", "!core.mapeditor.logic.grid.vertices"], (int)list.Grid, i =>
         {
@@ -269,6 +272,8 @@ public sealed class LogicDialog : EditDialog
     }
 
     protected override XElement? SavePreset() => new("Body", list.ToXml());
+
+    protected override void OnClosing() => copy?.Dispose();
 
     protected override void LoadPreset(XElement body)
     {

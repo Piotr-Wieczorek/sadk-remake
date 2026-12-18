@@ -384,23 +384,31 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
         node.GlobalTransform = transform;
     }
 
-    // the picture of an entry's mesh, its bake started the first time on a worker
-    Picture PictureOf(Entry e)
+    /// <summary>
+    /// Starts the picture of a decal mesh on a worker before an owner places it (the match's load,
+    /// <see cref="BuildingLayer.Prepare"/>), so the first building of a type mid-match neither waits for its picture nor makes it
+    /// then. <paramref name="name"/> names the mesh in reports.
+    /// </summary>
+    public void Prepare(HouseDecalMesh mesh, string name) => PictureOf(mesh, name);
+
+    Picture PictureOf(Entry e) => PictureOf(e.Mesh, e.Name);
+
+    // the picture of a decal mesh, its bake started the first time on a worker
+    Picture PictureOf(HouseDecalMesh mesh, string name)
     {
-        if (pictures.TryGetValue(e.Mesh, out var pic))
+        if (pictures.TryGetValue(mesh, out var pic))
         {
-            if (!pic.Done && pic.Job is { IsCompleted: true } job) Made(e.Name, pic, job);
+            if (!pic.Done && pic.Job is { IsCompleted: true } job) Made(name, pic, job);
             return pic;
         }
-        pictures[e.Mesh] = pic = new Picture();
-        if (!sources.TryGetValue(e.Mesh.Texture, out var read)) sources[e.Mesh.Texture] = read = Pixels(e.Mesh.Texture);
+        pictures[mesh] = pic = new Picture();
+        if (!sources.TryGetValue(mesh.Texture, out var read)) sources[mesh.Texture] = read = Pixels(mesh.Texture);
         if (read is not { } src)
         {
-            Report($"{e.Name}: decal texture {e.Mesh.Texture.ResourceName} not readable: no ground decal");
+            Report($"{name}: decal texture {mesh.Texture.ResourceName} not readable: no ground decal");
             pic.Done = true;
             return pic;
         }
-        var mesh = e.Mesh;
         pic.Job = WorkerJob<DecalPicture?>.Start(GodotTerrainWorkers.Shared, "decal picture", () =>
         {
             long start = System.Diagnostics.Stopwatch.GetTimestamp();

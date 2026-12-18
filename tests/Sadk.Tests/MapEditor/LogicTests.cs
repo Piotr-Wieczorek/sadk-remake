@@ -71,6 +71,27 @@ public sealed class LogicTests(ITestOutputHelper output) : IDisposable
 
     static int PatternId(string key) => MatchKit.Registry.TryGet(BaseKinds.Pattern, key, out var e) ? e.Id : throw new InvalidOperationException(key);
 
+    /// <summary>
+    /// Collect's copy of the edited world is built on a worker while a dialog that collects is open (<c>LogicEditor.Follow</c>):
+    /// a copy built so, from the map as Save would write it, is the copy built on the calling thread, and collects the same places.
+    /// </summary>
+    [Fact]
+    public void ACopyBuiltOnAWorkerCollectsWhatOneBuiltHereDoes()
+    {
+        if (!MatchKit.Available) return;
+        var loaded = MatchKit.Map("MP_2P_steinfjord");
+        var map = new LoadedMap(loaded.Ref, EditorWorlds.ExportMap(Open("MP_2P_steinfjord"), loaded.Map), false);
+        var here = new MapEditing(EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, map));
+        var there = Task.Run(() => new MapEditing(EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, map))).GetAwaiter().GetResult();
+        Assert.Equal(Export(here.World), Export(there.World));
+        var list = LogicRuleList.FromXml(Preset("logic", "core.mapeditor.logic.preset.forest"));
+        var (a, _) = Apply(here, list);
+        var (b, _) = Apply(there, list);
+        Assert.NotEmpty(a.Changed[0]);
+        Assert.Equal(a.Changed[0], b.Changed[0]);
+        Assert.Equal(Export(here.World), Export(there.World));
+    }
+
     [Fact]
     public void ARuleListRoundTripsThroughXml()
     {

@@ -937,7 +937,11 @@ conditions and operations below and the rules made clear:
 - **Collect** goes through the list without changing anything: it marks the places each rule changes, counts them
   per rule ("rule 1: 1,204 places; rule 2: 310"), and shows them on the map in the rule's colour. It runs the list on a
   copy of the world (the map as Save writes it, built once per edit of the map, each Collect undone on it), so it shows
-  exactly what Apply changes, the game's placement rules included.
+  exactly what Apply changes, the game's placement rules included. While a dialog that collects is open (the logical
+  editor, its presets, Swap objects) the copy is built on a worker when the dialog opens and after every edit
+  (`LogicEditor.Follow`); the main thread only exports the map, and Collect waits only for a copy still being built. On
+  MP_2P_steinfjord in a Debug build a copy takes 50 to 90 ms on the worker, and Collect after an edit waited 0 to 1 ms for
+  it.
 - **Apply** changes them, as Collect showed. One undoable step (§5).
 - **Repeatable**: Probability, Noise and the drawn operations (Set object, Set ground texture, Replace object with several
   entries) draw from a seed shown in the dialog, for each place from the seed, the step and the place, whatever the order
@@ -1797,6 +1801,11 @@ required, with the versions that do in plain words (`^` the version at hand at f
   `ModUses`) is marked with the count; one that is neither carried nor required comes first, since the map lacks it elsewhere.
 - A mod whose `Transfer` is `forbidden` can only be required. A carried mod brings the mods it requires (carried too, or
   required where they may not be passed on), and the window names them.
+- **Add from file…** (`ModsPlan.ReadFile`, `ModsPlan.AddFile`): a mod the author has only as a ZIP (`mod.xml` at its top, as
+  an installed ZIP mod has it) comes with the map, packed as below; on Apply the map is opened again and loads it for itself
+  alone, as every copy a map carries, without installing it or changing the player's mods. An installed mod of its id is used
+  instead only in the ZIP's own version (`=` it, as a copy without a row). The mods it requires that the author has come along
+  as with a carried mod; its code is the author's own (below). A file that is no mod's ZIP is refused with the reason.
 - **Packing** (`ModPack`): `mods/<id>.zip` holds what a release of the mod has: nothing of `obj/`, no built parts of a source mod;
   entries stored in name order with a fixed time, so the same mod is the same bytes. A copy the map has stays as it is, also when
   the player has no such mod installed, until "Take the installed version" replaces it.
@@ -1804,7 +1813,8 @@ required, with the versions that do in plain words (`^` the version at hand at f
   and opened again and that the undo history goes with it, and does both on the player's yes.
 - **Check map** (`ModChecks`) names content of a mod the map neither carries nor requires, a required mod that is not installed, and
   a carried mod that does not load on this version of the engine.
-- **The author is not asked about their own code**: the mods added in the window and the script files written here (§6.2) are noted
+- **The author is not asked about their own code**: the mods added in the window (from the installed ones or from a file) and the
+  script files written here (§6.2) are noted
   (`MapCodeTrust`), and Save and test play allow the package's code hash (`MapConsents`) when every mod with code and every script in
   it is one of those or was allowed when the map was opened. Code somebody else put into the map is asked about as usual.
 

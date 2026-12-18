@@ -293,6 +293,18 @@ public sealed class CharacterTests
     }
 
     [Fact]
+    public void ANameFoundInTwoPartsIsTheJoinedName()
+    {
+        string longKey = new('x', 300);
+        var set = Set(("WorkLoop0Smithy", 0), ("Walk" + longKey, 0));
+        Assert.Equal("WorkLoop0Smithy", set.Find("WorkLoop0", "Smithy")!.Name);
+        Assert.Null(set.Find("WorkLoop0", "Smith"));
+        Assert.Null(set.Find("WorkLoop", "0smithy"));
+        // a name longer than the stack's room
+        Assert.Equal("Walk" + longKey, set.Find("Walk", longKey)!.Name);
+    }
+
+    [Fact]
     public void TimerKindsAndMovementGiveTheSlotTypes()
     {
         Assert.Equal(new[] { -1, -1, 8, 7, 4, 5, 6, 9, -1 }, Enumerable.Range(0, 9).Select(AnimationChoice.TypeOfActionTimer));

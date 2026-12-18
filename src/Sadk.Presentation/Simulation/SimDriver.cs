@@ -155,9 +155,13 @@ public sealed partial class SimDriver : Node
     {
         if (Host is not { } host || Failure is not null) return;
         long start = 0;
+        TimeSpan jitTime = default;
+        long jitMethods = 0;
         if (Profile)
         {
             start = Stopwatch.GetTimestamp();
+            jitTime = System.Runtime.JitInfo.GetCompilationTime(currentThread: true);
+            jitMethods = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true);
             FrameProfile.Begin();
         }
         FrameTicks frame;
@@ -187,7 +191,7 @@ public sealed partial class SimDriver : Node
         ConsumersTotalMs += Stopwatch.GetElapsedTime(consumers).TotalMilliseconds;
         TicksTotal += frame.Ticks;
         OwedTotal += frame.Owed;
-        if (Profile) Report(frame, start);
+        if (Profile) Report(frame, start, jitTime, jitMethods);
         float speed = host.Clock.TimeScale;
         if (speed > 0 && Math.Abs(Godot.Engine.TimeScale - speed) > 1e-6) PresentationClock.SetGameSpeed(speed);
     }
@@ -197,22 +201,38 @@ public sealed partial class SimDriver : Node
     {
         foreach (var record in frame.Records)
             if (Published is { } published)
-                foreach (Action<TickRecord> h in published.GetInvocationList())
-                    using (FrameProfile.Time(HandlerName(h))) h(record);
+                foreach (var (d, name) in Handlers(published, ref publishedHandlers))
+                    using (FrameProfile.Time(name)) ((Action<TickRecord>)d)(record);
         if (Advanced is { } advanced)
-            foreach (Action<FrameTicks> h in advanced.GetInvocationList())
-                using (FrameProfile.Time(HandlerName(h))) h(frame);
+            foreach (var (d, name) in Handlers(advanced, ref advancedHandlers))
+                using (FrameProfile.Time(name)) ((Action<FrameTicks>)d)(frame);
+    }
+
+    // the profile's handlers with their names, made again only when the event's delegate changed (a delegate never changes
+    // in place), so a profiled frame makes neither an invocation list nor a name per record
+    (Delegate Of, (Delegate Handler, string Name)[] Handlers) publishedHandlers, advancedHandlers;
+
+    static (Delegate Handler, string Name)[] Handlers(Delegate current, ref (Delegate Of, (Delegate, string)[] Handlers) cache)
+    {
+        if (!ReferenceEquals(cache.Of, current))
+            cache = (current, current.GetInvocationList().Select(h => (h, HandlerName(h))).ToArray());
+        return cache.Handlers;
     }
 
     // a frame whose driver share reaches SlowFrameMs: its parts of 1 ms and more, the longest first (a part holds the parts
-    // timed inside it); "owed" names the due ticks that had not run (the simulation does not keep up with the speed)
-    static void Report(FrameTicks frame, long start)
+    // timed inside it); "owed" names the due ticks that had not run (the simulation does not keep up with the speed); "jit"
+    // the time the main thread spent in it compiling methods that ran for the first time, and how many (a long frame of
+    // first runs, not of work)
+    static void Report(FrameTicks frame, long start, TimeSpan jitTimeAtStart, long jitMethodsAtStart)
     {
         var parts = FrameProfile.End();
         double total = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         if (parts is null || total < SlowFrameMs) return;
+        double jitMs = (System.Runtime.JitInfo.GetCompilationTime(currentThread: true) - jitTimeAtStart).TotalMilliseconds;
+        long jitMethods = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true) - jitMethodsAtStart;
         var slow = parts.Where(p => p.Value >= 1).OrderByDescending(p => p.Value).Select(p => $"{p.Key}={p.Value:0.0}ms");
-        GD.Print($"SLOW FRAME {total:0.0}ms ticks={frame.Ticks} records={frame.Records.Count} owed={frame.Owed} {string.Join(' ', slow)}");
+        GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"SLOW FRAME {total:0.0}ms ticks={frame.Ticks} records={frame.Records.Count} owed={frame.Owed} jit={jitMs:0.0}ms/{jitMethods} {string.Join(' ', slow)}"));
     }
 
     // a handler's class and method; a lambda's class is the one it was written in

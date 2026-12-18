@@ -3,6 +3,11 @@
 !core.mapeditor.mods.title	Mods of this map
 !core.mapeditor.mods.about	A mod can come with the map: its copy lies in the map's file, and whoever plays the map has it. Or the map needs it: the player must install it. Other mods of yours are not part of the map.
 !core.mapeditor.mods.none	You have no mods switched on, and the map has none.
+!core.mapeditor.mods.addfile	Add from file…
+!core.mapeditor.mods.addfile.tip	A mod you have only as a ZIP: it comes with the map, and while you edit the map it is loaded for this map alone. It is not installed, and your own mods stay as they are.
+!core.mapeditor.mods.addfile.pick	A mod's ZIP
+!core.mapeditor.mods.addfile.added	{0} {1} comes with the map. Apply loads it for this map.
+!core.mapeditor.mods.addfile.bad	{0} is no mod's ZIP: {1}
 !core.mapeditor.mods.use.none	not used
 !core.mapeditor.mods.use.carried	comes with the map
 !core.mapeditor.mods.use.required	players need it installed

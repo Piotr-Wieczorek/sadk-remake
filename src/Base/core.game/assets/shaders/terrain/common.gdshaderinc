@@ -49,13 +49,18 @@ varying float spec_mask;
 // and CUSTOM1, by their x, z distance from the point the levels are chosen from (CUSTOM0.w where the blend starts,
 // CUSTOM1.w where it is complete). Everything else (the surface, the stitching) is in the vertex buffers already.
 #include "lod_globals.gdshaderinc"
+#include "vfs://shaders/tiles.gdshaderinc"
 global uniform bool sadk_terrain_debug;   // colour the levels (UV.x: the level)
 // The smooth surface's normals baked on the CPU (renderer.md §10.2), two bytes per texel (x and z; y follows), over the
 // map's x, z rectangle (x0, z0, width, depth): the light of every terrain detail but the faithful one reads them, so it
-// follows the surface's curvature without more triangles.
-global uniform sampler2D sadk_terrain_normals : filter_linear_mipmap, repeat_disable;
+// follows the surface's curvature without more triangles. Kept in tiles along the terrain's chunks (tiles.gdshaderinc: a
+// height change sends only the tiles it touches) with a border of TERRAIN_NORMAL_BORDER texels, which keeps the filtered
+// reads at the seams those of one texture down to the mipmap level whose texel spans the border (the fourth, 8 texels).
+global uniform sampler2DArray sadk_terrain_normals : filter_linear_mipmap, repeat_disable;
 global uniform vec4 sadk_terrain_normal_rect;
+global uniform ivec4 sadk_terrain_normal_tiles;   // the tiles' shape (TileLayout.Shape)
 global uniform bool sadk_terrain_normal_on;
+const int TERRAIN_NORMAL_BORDER = 8;              // TerrainNormals.Border
 // How many of the finest levels keep every height sample (TerrainLayer.FineLevelsGlobal). The original lights every level
 // with the stored normals of the height samples it keeps, interpolated over its triangles (rendering.md §3.3), so a level
 // that drops a sample (a rock needle) drops its light too. The baked normals light the levels that keep every sample; the
@@ -63,10 +68,27 @@ global uniform bool sadk_terrain_normal_on;
 global uniform int sadk_terrain_fine_levels;
 varying float baked_weight;
 
-// The baked normal at a world point (world axes).
+// A world x, z on the baked normal texture, in its texels.
+vec2 terrain_normal_texel(vec2 xz) {
+	return (xz - sadk_terrain_normal_rect.xy) / sadk_terrain_normal_rect.zw * vec2(sadk_terrain_normal_tiles.xy);
+}
+
+// A baked normal's x, z as read (-1 .. 1) to the unit normal.
+vec3 terrain_normal_of_xz(vec2 nxz) { return vec3(nxz.x, sqrt(max(0.0, 1.0 - dot(nxz, nxz))), nxz.y); }
+
+// The baked normal at a world point (world axes), filtered and mipmapped as one texture is: the tile's layer is read with the
+// gradients of the whole texture's coordinates, so the seam between two tiles picks the level its neighbours do.
 vec3 terrain_baked_normal(vec3 world) {
-	vec2 nxz = texture(sadk_terrain_normals, (world.xz - sadk_terrain_normal_rect.xy) / sadk_terrain_normal_rect.zw).rg * 2.0 - 1.0;
-	return vec3(nxz.x, sqrt(max(0.0, 1.0 - dot(nxz, nxz))), nxz.y);
+	vec2 t = terrain_normal_texel(world.xz);
+	vec2 side = sadk_tile_layer_size(sadk_terrain_normal_tiles, TERRAIN_NORMAL_BORDER);
+	vec3 uv = sadk_tile_uv(t, sadk_terrain_normal_tiles, TERRAIN_NORMAL_BORDER);
+	return terrain_normal_of_xz(textureGrad(sadk_terrain_normals, uv, dFdx(t) / side, dFdy(t) / side).rg * 2.0 - 1.0);
+}
+
+// The baked normal at a world x, z from the texture's finest level (for the vertex stage).
+vec3 terrain_baked_normal_lod0(vec2 xz) {
+	vec3 uv = sadk_tile_uv(terrain_normal_texel(xz), sadk_terrain_normal_tiles, TERRAIN_NORMAL_BORDER);
+	return terrain_normal_of_xz(textureLod(sadk_terrain_normals, uv, 0.0).rg * 2.0 - 1.0);
 }
 
 #ifdef TERRAIN_GPU

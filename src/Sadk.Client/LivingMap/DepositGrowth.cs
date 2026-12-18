@@ -46,6 +46,7 @@ public sealed class DepositGrowth
 
     readonly MapObjectVisuals visuals;
     readonly Dictionary<EntityId, Transform3D?> followed = new();
+    readonly List<EntityId> followedIds = new();
     readonly Dictionary<EntityId, Course> courses = new();
     readonly List<EntityId> stepping = new();
     readonly Dictionary<EntityId, Fall> falls = new();
@@ -205,8 +206,12 @@ public sealed class DepositGrowth
     {
         if (followed.Count == 0 && falls.Count == 0) return;
         done.Clear();
-        foreach (var (id, placed) in followed.ToArray())
+        // the keys copied into a kept list: the loop writes the dictionary
+        followedIds.Clear();
+        followedIds.AddRange(followed.Keys);
+        foreach (var id in followedIds)
         {
+            var placed = followed[id];
             var oid = new ObjectId(id.Value);
             if (layer.Get(oid) is not { } record || !courses.TryGetValue(id, out var growth))
             {

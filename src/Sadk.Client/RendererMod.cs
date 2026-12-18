@@ -24,13 +24,15 @@ public sealed class RendererMod : IClientMod
         Global(ctx, Terrain.TerrainLayer.EyeGlobal, RenderingServer.GlobalShaderParameterType.Vec2, Vector2.Zero);
         Global(ctx, Terrain.TerrainLayer.MorphGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
         Global(ctx, Terrain.TerrainLayer.DebugGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
-        Global(ctx, Terrain.TerrainLayer.NormalsGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
+        Global(ctx, Terrain.TerrainLayer.NormalsGlobal, RenderingServer.GlobalShaderParameterType.Sampler2Darray, default(Variant));
         Global(ctx, Terrain.TerrainLayer.NormalRectGlobal, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, 1, 1));
+        Global(ctx, Terrain.TerrainLayer.NormalTilesGlobal, RenderingServer.GlobalShaderParameterType.Ivec4, new Vector4I(1, 1, 1, 1));
         Global(ctx, Terrain.TerrainLayer.NormalOnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
         Global(ctx, Terrain.TerrainLayer.FineLevelsGlobal, RenderingServer.GlobalShaderParameterType.Int, 0);
         Global(ctx, Terrain.TerrainLayer.ParallaxGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
         // the blocks' drawn levels, which the layers laid on the ground follow (Terrain.GroundLevels)
-        Global(ctx, Terrain.TerrainLayer.LevelsGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
+        Global(ctx, Terrain.TerrainLayer.LevelsGlobal, RenderingServer.GlobalShaderParameterType.Sampler2Darray, default(Variant));
+        Global(ctx, Terrain.TerrainLayer.LevelTilesGlobal, RenderingServer.GlobalShaderParameterType.Ivec4, new Vector4I(1, 1, 1, 1));
         Global(ctx, Terrain.TerrainLayer.LevelsOnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
         // the ground's baked ambient occlusion (renderer.md §25 item 1), read by the ground's and the map objects' shaders
         Global(ctx, Terrain.GroundOcclusionLayer.TextureGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));

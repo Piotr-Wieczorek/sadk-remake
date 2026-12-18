@@ -24,8 +24,9 @@ namespace Core.Game.Rendering.Terrain;
 /// mirror sees) holds the quads the main view draws finer, at the fine grid's level (<see cref="TerrainLodChain.InMirror"/>,
 /// renderer.md §10.6 "The mirror's terrain").
 /// <para>
-/// A map change writes the touched texels: a height change the heights, slopes and normals (and the boxes of the blocks on
-/// them), a pattern change the cells'
+/// A map change writes the touched texels (the map-sized textures lie in tiles along the chunks, <see cref="TiledTexture"/>,
+/// and only the tiles a change touched are sent): a height change the heights, slopes and normals (and the boxes of the
+/// blocks on them), a pattern change the cells'
 /// triangles, and the blocks whose runs changed move to the instance lists of their new runs; a pattern new to the map gets
 /// its table row and its pictures (the array of their size and format made again with them). The blocks' blend scales
 /// (<see cref="TerrainLodScales"/>: kept ground, <c>Terrain lod="Shape"</c>) are written again when they change
@@ -53,8 +54,9 @@ internal sealed class TerrainGpu : IDisposable
     /// <summary>
     /// The globals of <c>shaders/terrain/gpu.gdshaderinc</c>, declared by core.game when it loads.
     /// </summary>
-    public const string HeightsGlobal = "sadk_tg_heights", NormalsGlobal = "sadk_tg_normals",
-        LayersGlobal = "sadk_tg_layers", PatternsGlobal = "sadk_tg_patterns", ScalesGlobal = "sadk_tg_scales",
+    public const string HeightsGlobal = "sadk_tg_heights", NormalsGlobal = "sadk_tg_normals", TilesGlobal = "sadk_tg_tiles",
+        LayersGlobal = "sadk_tg_layers", LayerTilesGlobal = "sadk_tg_layer_tiles", PatternsGlobal = "sadk_tg_patterns", ScalesGlobal = "sadk_tg_scales",
+        ScaleTilesGlobal = "sadk_tg_scale_tiles",
         GridGlobal = "sadk_tg_grid", SmoothGlobal = "sadk_tg_smooth", ScaledGlobal = "sadk_tg_scaled",
         TintShallowGlobal = "sadk_tg_tint_shallow", TintDeepGlobal = "sadk_tg_tint_deep";
 
@@ -70,11 +72,14 @@ internal sealed class TerrainGpu : IDisposable
     {
         get
         {
-            yield return (HeightsGlobal, GlobalType.Sampler2D, default);
-            yield return (NormalsGlobal, GlobalType.Sampler2D, default);
-            yield return (LayersGlobal, GlobalType.Sampler2D, default);
+            yield return (HeightsGlobal, GlobalType.Sampler2Darray, default);
+            yield return (NormalsGlobal, GlobalType.Sampler2Darray, default);
+            yield return (TilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1));
+            yield return (LayersGlobal, GlobalType.Sampler2Darray, default);
+            yield return (LayerTilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1));
             yield return (PatternsGlobal, GlobalType.Sampler2D, default);
-            yield return (ScalesGlobal, GlobalType.Sampler2D, default);
+            yield return (ScalesGlobal, GlobalType.Sampler2Darray, default);
+            yield return (ScaleTilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1));
             yield return (GridGlobal, GlobalType.Vec4, new Vector4(1, 1, 0, 0));
             yield return (SmoothGlobal, GlobalType.Bool, false);
             yield return (ScaledGlobal, GlobalType.Bool, false);
@@ -176,16 +181,17 @@ internal sealed class TerrainGpu : IDisposable
     readonly List<PictureArray> arrays = new();
     readonly Dictionary<string, (int Array, int Layer)> pictureOf = new(StringComparer.OrdinalIgnoreCase);
 
-    // the map's data on the CPU as the textures hold it, written in place by changes and uploaded whole (no garbage: the
-    // images are kept and take the bytes as they are). A height texel is the height alone at the faithful look (Rf), the
-    // height and its three slopes at the refined details (Rgbaf)
+    // the map's data on the CPU as the textures hold it, written in place by changes. The heights, normals and layers are
+    // texture arrays whose layers are tiles along the chunks (TiledTexture): a change sends only the tiles it touches. A height
+    // texel is the height alone at the faithful look (Rf), the height and its three slopes at the refined details (Rgbaf)
     readonly int vw, vh, w, h;
     readonly Image.Format heightFormat;
     readonly int heightTexel;
     readonly byte[] heightBytes, normalBytes, layerBytes, scaleBytes;
     readonly int[] cellPattern;
-    readonly Image heightImage, normalImage, layerImage, scaleImage;
-    readonly ImageTexture heights, normals, layers, scaleTexture;
+    readonly TiledTexture heights, normals, layers, scaleTexture;
+    // the scale texels that differ from 1 (the shader skips the scales while there are none)
+    int scaledTexels;
     // per block the lowest and highest height its vertices reach (the surface and every level stay within its samples' range:
     // the patches do not overshoot), for the batches' boxes
     readonly float[] blockLow, blockHigh;
@@ -277,10 +283,11 @@ internal sealed class TerrainGpu : IDisposable
         heightBytes = new byte[vw * vh * 4 * heightTexel];
         normalBytes = new byte[vw * vh * 4];
         WriteVertices(0, 0, vw - 1, vh - 1);
-        heightImage = Image.CreateFromData(vw, vh, false, heightFormat, heightBytes);
-        normalImage = Image.CreateFromData(vw, vh, false, Image.Format.Rgba8, normalBytes);
-        heights = ImageTexture.CreateFromImage(heightImage);
-        normals = ImageTexture.CreateFromImage(normalImage);
+        // one tile per chunk (a texture array layer each), more chunks a tile where the device takes fewer layers
+        int mostLayers = TileLayout.MostLayers(), chunkCells = chunk * MapGeometry.BlockCells, stepsPerCell = Math.Max(1, (vw - 1) / Math.Max(1, w));
+        var vertexTiles = TileLayout.Fit(vw, vh, heightFormat, 4 * heightTexel, chunkCells * stepsPerCell, chunkCells * stepsPerCell, 0, false, mostLayers);
+        heights = new TiledTexture(heightBytes, vertexTiles);
+        normals = new TiledTexture(normalBytes, vertexTiles with { Format = Image.Format.Rgba8, TexelBytes = 4 });
         blockLow = new float[grid.Count];
         blockHigh = new float[grid.Count];
         for (int b = 0; b < grid.Count; b++) MeasureBlock(b);
@@ -289,7 +296,8 @@ internal sealed class TerrainGpu : IDisposable
         int lw = Math.Max(1, QuadTexels * (w - 1)), lh = Math.Max(1, h - 1);
         layerBytes = new byte[lw * lh * 16];
         scaleBytes = new byte[grid.Columns * chain.Count * grid.Rows * 4];
-        bool scaled = WriteScales();
+        MemoryMarshal.Cast<byte, float>(scaleBytes.AsSpan()).Fill(1);
+        for (int b = 0; b < grid.Count; b++) WriteScales(b);
 
         templates = new ArrayMesh[chain.Count];
         for (int l = 0; l < chain.Count; l++) templates[l] = Template(chain.Resolutions[l]);
@@ -304,17 +312,19 @@ internal sealed class TerrainGpu : IDisposable
             Classify(b, runsOf[b]);
             foreach (var run in runsOf[b]) Join(b, run);
         }
-        layerImage = Image.CreateFromData(lw, lh, false, Image.Format.Rgbaf, layerBytes);
-        layers = ImageTexture.CreateFromImage(layerImage);
-        scaleImage = Image.CreateFromData(grid.Columns * chain.Count, grid.Rows, false, Image.Format.Rf, scaleBytes);
-        scaleTexture = ImageTexture.CreateFromImage(scaleImage);
+        layers = new TiledTexture(layerBytes, TileLayout.Fit(lw, lh, Image.Format.Rgbaf, 16, QuadTexels * chunkCells, chunkCells, 0, false, mostLayers));
+        scaleTexture = new TiledTexture(scaleBytes, TileLayout.Fit(grid.Columns * chain.Count, grid.Rows, Image.Format.Rf, 4,
+            chunk * chain.Count, chunk, 0, false, mostLayers));
 
-        RenderGlobals.Set(HeightsGlobal, heights);
-        RenderGlobals.Set(NormalsGlobal, normals);
-        RenderGlobals.Set(LayersGlobal, layers);
-        RenderGlobals.Set(ScalesGlobal, scaleTexture);
+        RenderGlobals.Set(HeightsGlobal, heights.Texture);
+        RenderGlobals.Set(NormalsGlobal, normals.Texture);
+        RenderGlobals.Set(TilesGlobal, heights.Layout.Shape);
+        RenderGlobals.Set(LayersGlobal, layers.Texture);
+        RenderGlobals.Set(LayerTilesGlobal, layers.Layout.Shape);
+        RenderGlobals.Set(ScalesGlobal, scaleTexture.Texture);
+        RenderGlobals.Set(ScaleTilesGlobal, scaleTexture.Layout.Shape);
         RenderGlobals.Set(SmoothGlobal, smooth);
-        RenderGlobals.Set(ScaledGlobal, scaled);
+        RenderGlobals.Set(ScaledGlobal, scaledTexels > 0);
         RenderGlobals.Set(GridGlobal, new Vector4(surface.StepX, surface.StepZ, surface.OriginX, surface.OriginZ));
         SetTint();
 
@@ -545,34 +555,31 @@ internal sealed class TerrainGpu : IDisposable
         blockLow[b] = lo; blockHigh[b] = hi;
     }
 
-    // every block's scale per level (TerrainLodScales.Scale; 1 without scales) into the CPU copy; returns whether one differs
-    // from 1
-    bool WriteScales()
+    // a block's scale per level (TerrainLodScales.Scale; 1 without scales) into the CPU copy, the count of scales other than
+    // 1 kept
+    void WriteScales(int b)
     {
         var f = MemoryMarshal.Cast<byte, float>(scaleBytes.AsSpan());
         int levels = chain.Count;
-        bool any = false;
-        for (int b = 0; b < grid.Count; b++)
-            for (int l = 0; l < levels; l++)
-            {
-                float s = scales?.Scale(b, l) ?? 1;
-                f[(b / grid.Columns * grid.Columns + b % grid.Columns) * levels + l] = s;
-                any |= s != 1;
-            }
-        return any;
+        for (int l = 0; l < levels; l++)
+        {
+            float s = scales?.Scale(b, l) ?? 1;
+            ref float texel = ref f[b * levels + l];
+            scaledTexels += (s != 1 ? 1 : 0) - (texel != 1 ? 1 : 0);
+            texel = s;
+        }
     }
 
     /// <summary>
     /// The heights of an inclusive rectangle of fine vertices changed (the surface already holds them, with its normals around
-    /// them): their texels and their neighbours' are written and the textures uploaded; the levelled ground shows in this frame.
+    /// them): their texels and their neighbours' are written; <see cref="UploadHeights"/> then uploads the textures once for
+    /// every rectangle of the frame, and the levelled ground shows in this frame.
     /// </summary>
     public void HeightsChanged(int vx0, int vy0, int vx1, int vy1)
     {
         WriteVertices(vx0 - 1, vy0 - 1, vx1 + 1, vy1 + 1);
-        heightImage.SetData(vw, vh, false, heightFormat, heightBytes);
-        normalImage.SetData(vw, vh, false, Image.Format.Rgba8, normalBytes);
-        heights.Update(heightImage);
-        normals.Update(normalImage);
+        heights.Mark(vx0 - 1, vy0 - 1, vx1 + 1, vy1 + 1);
+        normals.Mark(vx0 - 1, vy0 - 1, vx1 + 1, vy1 + 1);
         // the boxes of the batches holding a block whose height range changed
         foreach (int b in mesher.BlocksTouching(vx0 - 1, vy0 - 1, vx1 + 1, vy1 + 1))
         {
@@ -585,15 +592,25 @@ internal sealed class TerrainGpu : IDisposable
     }
 
     /// <summary>
-    /// The blocks' blend scales changed (<see cref="TerrainLodScales.Keep"/>, <see cref="TerrainLodScales.Update"/>): written
-    /// and uploaded again; the selection reads them itself.
+    /// The height and normal tiles the frame's <see cref="HeightsChanged"/> touched, each sent once (Godot updates a texture
+    /// array a layer at a time, so the bytes moved follow the changes' size, not the map's); returns how many tiles.
     /// </summary>
-    public void ScalesChanged()
+    public int UploadHeights() => heights.Upload() + normals.Upload();
+
+    /// <summary>
+    /// Blocks' blend scales changed (<see cref="TerrainLodScales.Keep"/>, <see cref="TerrainLodScales.Update"/>): written,
+    /// and the tiles holding them uploaded again; the selection reads them itself.
+    /// </summary>
+    public void ScalesChanged(IEnumerable<int> blocks)
     {
-        bool scaled = WriteScales();
-        scaleImage.SetData(grid.Columns * chain.Count, grid.Rows, false, Image.Format.Rf, scaleBytes);
-        scaleTexture.Update(scaleImage);
-        RenderGlobals.Set(ScaledGlobal, scaled);
+        foreach (int b in blocks)
+        {
+            WriteScales(b);
+            int x = b % grid.Columns * chain.Count, y = b / grid.Columns;
+            scaleTexture.Mark(x, y, x + chain.Count - 1, y);
+        }
+        scaleTexture.Upload();
+        RenderGlobals.Set(ScaledGlobal, scaledTexels > 0);
     }
 
     /// <summary>
@@ -631,8 +648,9 @@ internal sealed class TerrainGpu : IDisposable
                 runsOf[b].Clear();
                 runsOf[b].AddRange(runs);
             }
-        layerImage.SetData(layerImage.GetWidth(), layerImage.GetHeight(), false, Image.Format.Rgbaf, layerBytes);
-        layers.Update(layerImage);
+        // the reclassified blocks' quads: texel columns QuadTexels · 4 · bx onward, rows 4 · by onward
+        layers.Mark(QuadTexels * 4 * bx0, 4 * by0, QuadTexels * 4 * (bx1 + 1) - 1, 4 * (by1 + 1) - 1);
+        layers.Upload();
         foreach (var batch in batches.Values) MakeNodes(batch);
         return added.Count > 0;
     }
@@ -1051,7 +1069,6 @@ internal sealed class TerrainGpu : IDisposable
         mirrorNodes.Clear();
         foreach (var (name, _, value) in Globals) RenderGlobals.Set(name, value);
         heights.Dispose(); normals.Dispose(); layers.Dispose(); scaleTexture.Dispose(); patterns?.Dispose();
-        heightImage.Dispose(); normalImage.Dispose(); layerImage.Dispose(); scaleImage.Dispose();
         foreach (var a in arrays) a.Texture?.Dispose();
         foreach (var t in templates) t.Dispose();
         foreach (var m in materials.Values) m.Dispose();

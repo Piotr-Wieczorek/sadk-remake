@@ -171,10 +171,11 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     readonly HashSet<long> dirtyStreets = new();
     readonly HashSet<MapPos> dirtyCrossings = new();
     readonly HashSet<DoorRecord> dirtyDoors = new();
-    // one lay: its geometry built on a worker, then put in place on the main thread if its record is still the shown one
-    sealed record Lay(Func<StreetMeshData> Build, Action<StreetMeshData> Apply);
+    // one lay: its geometry built on a worker and copied into Godot's form there, then put in place on the main thread if its
+    // record is still the shown one
+    sealed record Lay(Func<StreetMeshData> Build, Action<StreetArrays> Apply);
     Lay[]? laying;
-    StreetMeshData?[]? laid;
+    StreetArrays?[]? laid;
     string?[]? layErrors;
     // the batch running on .NET's pool (Godot's pool wants every group task waited for, also at exit)
     Task? layWork;
@@ -717,10 +718,10 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
             for (int i = 0; i < laying!.Length; i++)
             {
                 if (layErrors![i] is { } why) GD.PrintErr($"core.game.streets: a lay failed: {why}");
-                else if (laid![i] is { } data)
+                else if (laid![i] is { } arrays)
                 {
-                    laying[i].Apply(data);
-                    data.Return();
+                    laying[i].Apply(arrays);
+                    arrays.Dispose();
                 }
             }
             layWork = null;
@@ -741,23 +742,28 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         dirtyDoors.Clear();
         if (lays.Count == 0) return;
         var batch = laying = lays.ToArray();
-        var results = laid = new StreetMeshData?[batch.Length];
+        var results = laid = new StreetArrays?[batch.Length];
         var errors = layErrors = new string?[batch.Length];
         layWork = Task.Run(() => Parallel.For(0, batch.Length, ParallelWork.Options, i =>
         {
-            try { results[i] = batch[i].Build(); }
+            try
+            {
+                var data = batch[i].Build();
+                results[i] = StreetArrays.Of(data);
+                data.Return();
+            }
             catch (Exception x) { errors[i] = x.Message; }
         }));
     }
 
-    MeshInstance3D? Place(MeshInstance3D? node, string name, StreetMeshData data, Material? material)
+    MeshInstance3D? Place(MeshInstance3D? node, string name, StreetArrays arrays, Material? material)
     {
-        if (material is null || data.IsEmpty)
+        if (material is null || arrays.IsEmpty)
         {
             if (node is not null) OwnedMeshes.Free(node);
             return null;
         }
-        var mesh = MeshOf(data, material);
+        var mesh = arrays.ToMesh(material);
         if (node is null)
         {
             node = new MeshInstance3D { Name = name, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
@@ -795,7 +801,40 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     /// </summary>
     public static ArrayMesh MeshOf(StreetMeshData data, Material material)
     {
-        using var arrays = new Godot.Collections.Array();
+        using var arrays = StreetArrays.Of(data);
+        return arrays.ToMesh(material);
+    }
+}
+
+/// <summary>
+/// A laid street mesh in Godot's form: the surface's arrays copied straight from a <see cref="StreetMeshData"/>'s spans into
+/// Godot's packed arrays (its levels in <c>CUSTOM0</c> to <c>CUSTOM3</c>), their formats and how far the shader moves a vertex.
+/// Made where the lay ran, a worker (copying needs no rendering server), so the data goes back to its pool at once and a
+/// batch of lays holds no more data than ran at once; made into a mesh on the main thread (<see cref="ToMesh"/>) and disposed
+/// there.
+/// </summary>
+public sealed class StreetArrays : IDisposable
+{
+    readonly Godot.Collections.Array? arrays;
+    readonly Mesh.ArrayFormat flags;
+    readonly float below, above;
+
+    StreetArrays(Godot.Collections.Array? arrays, Mesh.ArrayFormat flags, float below, float above)
+    {
+        this.arrays = arrays;
+        this.flags = flags;
+        this.below = below;
+        this.above = above;
+    }
+
+    /// <summary>
+    /// The arrays of <paramref name="data"/>, which can be returned (<see cref="StreetMeshData.Return"/>) after; none for
+    /// empty data (<see cref="IsEmpty"/>). Thread-safe.
+    /// </summary>
+    public static StreetArrays Of(StreetMeshData data)
+    {
+        if (data.IsEmpty) return new StreetArrays(null, 0, 0, 0);
+        var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = CollectionsMarshal.AsSpan(data.Positions);
         arrays[(int)Mesh.ArrayType.Normal] = CollectionsMarshal.AsSpan(data.Normals);
@@ -805,11 +844,31 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         var flags = (Mesh.ArrayFormat)0;
         var (below, above) = data.Levels is { } levels && levels.Vertices == data.Positions.Count
             ? Terrain.GroundLevelMeshes.Add(arrays, levels, ref flags) : (0f, 0f);
+        return new StreetArrays(arrays, flags, below, above);
+    }
+
+    /// <summary>
+    /// Whether the lay made no triangles.
+    /// </summary>
+    public bool IsEmpty => arrays is null;
+
+    /// <summary>
+    /// The mesh, its one surface drawn with <paramref name="material"/>, its culling box grown by how far the vertex shader moves
+    /// the vertices. Main thread; not for empty arrays.
+    /// </summary>
+    public ArrayMesh ToMesh(Material material)
+    {
         var mesh = new ArrayMesh();
+        if (arrays is null) return mesh;
         MeshSurfaces.Add(mesh, Mesh.PrimitiveType.Triangles, arrays, flags);
         mesh.SurfaceSetMaterial(0, material);
         // the vertex shader moves the vertices up and down by their offsets: the culling box holds every place they can take
         Terrain.GroundLevelMeshes.Grow(mesh, below, above);
         return mesh;
     }
+
+    /// <summary>
+    /// Frees Godot's copy of the arrays.
+    /// </summary>
+    public void Dispose() => arrays?.Dispose();
 }

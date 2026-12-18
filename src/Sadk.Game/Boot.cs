@@ -89,7 +89,7 @@ public partial class Boot : Node
             Args[kv[0]] = kv.Length > 1 ? kv[1] : "";
         }
         // a release unpacked by the old game to install itself over its game folder, then end (GameUpdater)
-        if (GameUpdater.ApplyIfAsked(Args)) { GetTree().Quit(); return; }
+        if (GameUpdater.ApplyIfAsked(Args)) { Quit(); return; }
         UserData.RootOverride = OS.GetUserDataDir();
         settings = LoadSettings();
         GD.Print($"game {Sadk.Engine.Mods.EngineInfo.Version}, lockstep build {Sadk.Session.LockstepBuild.Short}");
@@ -179,7 +179,7 @@ public partial class Boot : Node
         bus.HostMode(EngineIds.Shell, () => new ShellMode());
         bus.HostMode(EngineIds.Mods, () => new ModsMode());
         bus.HostOverlay(EngineIds.Options, () => new OptionsOverlay());
-        bus.HostHandler(EngineIds.Quit, i => GetTree().Quit(i.Int("code")));
+        bus.HostHandler(EngineIds.Quit, i => Quit(i.Int("code")));
         // the player's language: every translated control follows at once; the choice is kept in settings.xml
         bus.HostHandler(EngineIds.Language, i =>
         {
@@ -231,14 +231,14 @@ public partial class Boot : Node
                     GetViewport().GetTexture().GetImage().SavePng(path);
                     GD.Print($"saved {path}");
                 }
-                GetTree().Quit(0);
+                Quit(0);
             };
         if (MissingFolders(engineThere) is { } missing)
         {
             // the game folder lacks what the build puts beside the program (an export made without tools/export-game.sh, a
             // copy without its folders): said in plain English, since the engine's texts are in engine/ themselves
             GD.PrintErr($"game folder incomplete: {missing}");
-            if (Unattended) { GetTree().Quit(3); return; }
+            if (Unattended) { Quit(3); return; }
             Show(new MessageScreen($"The game's own files are missing: {missing}\n\nThe folders \"engine\" and \"base\" belong next to the "
                 + "program. Build the game with tools/export-game.sh, or start it from the Godot editor once the solution is built."));
             return;
@@ -277,10 +277,29 @@ public partial class Boot : Node
 
     public override void _ExitTree()
     {
+        QuitWatch.Begin("the scene tree is taken down");
         if (!double.IsNaN(saveAt)) SaveSettings();
+        QuitWatch.Step("the settings are saved");
         mapEntry?.Settle();
+        QuitWatch.Step("the map entry is settled");
         // a release downloaded without asking installs itself once this game has ended
         GameUpdater.BeforeQuit();
+        QuitWatch.Step("the start's node has left the tree; Godot frees the rest and ends the .NET side");
+    }
+
+    public override void _Notification(int what)
+    {
+        // the window's close button quits without a call of Quit (Godot accepts it itself)
+        if (what == NotificationWMCloseRequest) QuitWatch.Begin("the window was closed");
+    }
+
+    /// <summary>
+    /// Ends the game after this frame with an exit code; the quit's watch starts (<see cref="QuitWatch"/>).
+    /// </summary>
+    void Quit(int code = 0)
+    {
+        QuitWatch.Begin(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Quit({code}) was called"));
+        GetTree().Quit(code);
     }
 
     /// <summary>
@@ -345,7 +364,7 @@ public partial class Boot : Node
         catch (Exception e)
         {
             GD.PrintErr($"start failed: {e}");
-            if (Unattended) { GetTree().Quit(5); return; }
+            if (Unattended) { Quit(5); return; }
             string log = ProjectSettings.GlobalizePath((string)ProjectSettings.GetSetting("debug/file_logging/log_path"));
             Show(new MessageScreen(Locale.Format("!engine.startfailed", e.Message, log)));
         }
@@ -366,7 +385,7 @@ public partial class Boot : Node
             // assets.md §4.1 step 3: no start without the installation; say which folder was expected
             var expected = !string.IsNullOrEmpty(given) ? given : recorded;
             GD.PrintErr(expected is null ? "no installation found" : $"installation missing: {expected}");
-            if (Unattended) { GetTree().Quit(2); return; }
+            if (Unattended) { Quit(2); return; }
             Show(new InstallScreen(expected, path => _ = Guarded(() => Start(path))));
             return;
         }
@@ -382,7 +401,7 @@ public partial class Boot : Node
                 var ask = new ConversionFolderScreen(UserData.DefaultConversionFolder);
                 Show(ask);
                 folder = await ask.Choice;
-                if (folder is null) { GetTree().Quit(); return; }
+                if (folder is null) { Quit(); return; }
             }
         }
         settings.ConversionFolder = folder;
@@ -419,7 +438,7 @@ public partial class Boot : Node
                 {
                     var differences = new DifferencesScreen(v);
                     Show(differences);
-                    if (!await differences.Choice) { GetTree().Quit(); return; }
+                    if (!await differences.Choice) { Quit(); return; }
                     Converter.AcceptDifferences(ConversionFolder);
                 }
             }
@@ -437,7 +456,7 @@ public partial class Boot : Node
         if (modErrors.Count > 0)
         {
             foreach (var e in modErrors) GD.PrintErr($"mods: {e}");
-            if (Unattended) { GetTree().Quit(3); return; }
+            if (Unattended) { Quit(3); return; }
             // the start goes on with the built-in base game alone; the mods screen changes the enabled set
             Show(new MessageScreen(Locale.Format("!engine.modsfailed", string.Join("\n", modErrors))));
             await ToSignal(GetTree().CreateTimer(3.0, processAlways: true, processInPhysics: false, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
@@ -469,7 +488,7 @@ public partial class Boot : Node
             foreach (var text in presses.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 var button = FindButton(GetTree().Root, text, exact: true) ?? FindButton(GetTree().Root, text, exact: false);
-                if (button is null) { GD.PrintErr($"--press: no visible button \"{text}\""); if (Unattended) { GetTree().Quit(4); return; } break; }
+                if (button is null) { GD.PrintErr($"--press: no visible button \"{text}\""); if (Unattended) { Quit(4); return; } break; }
                 GD.Print($"--press: {(button is Button pressed ? Shown(pressed) : "")}");
                 if (button.ToggleMode) button.ButtonPressed = !button.ButtonPressed;   // a check box: ticked or unticked
                 else button.EmitSignal(BaseButton.SignalName.Pressed);
@@ -482,10 +501,10 @@ public partial class Boot : Node
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             GetViewport().GetTexture().GetImage().SavePng(shot);
             GD.Print($"saved {shot}");
-            if (Unattended) GetTree().Quit(0);
+            if (Unattended) Quit(0);
             return;
         }
-        if (Unattended && !Args.ContainsKey("emit") && !Args.ContainsKey("shot-after") && !Args.ContainsKey("script")) GetTree().Quit(0);
+        if (Unattended && !Args.ContainsKey("emit") && !Args.ContainsKey("shot-after") && !Args.ContainsKey("script")) Quit(0);
     }
 
     /// <summary>
@@ -513,7 +532,7 @@ public partial class Boot : Node
     {
         string[] lines;
         try { lines = File.ReadAllLines(file); }
-        catch (IOException e) { GD.PrintErr($"--script: {e.Message}"); if (Unattended) GetTree().Quit(4); return; }
+        catch (IOException e) { GD.PrintErr($"--script: {e.Message}"); if (Unattended) Quit(4); return; }
         double start = PresentationClock.Current.Real;
         foreach (var raw in lines)
         {
@@ -535,7 +554,7 @@ public partial class Boot : Node
             switch (words[0])
             {
                 case "quit":
-                    GetTree().Quit(words.Length > 1 && int.TryParse(words[1], out int code) ? code : 0);
+                    Quit(words.Length > 1 && int.TryParse(words[1], out int code) ? code : 0);
                     return;
                 case "shot" when words.Length >= 2:
                     await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);

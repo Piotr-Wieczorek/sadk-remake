@@ -41,6 +41,32 @@ public class KeptGroundTests(ITestOutputHelper output)
         return m;
     }
 
+    [Fact]
+    public void ThePlaneNormalIsTheFirstTriangleOfTheTerrainsThatHoldsThePoint()
+    {
+        var g = new MapGeometry(Hills(), Scaling);
+        var rng = new Random(7);
+        var (x0, x1, z0, z1) = g.Extent;
+        for (int k = 0; k < 500; k++)
+        {
+            float x = x0 + (float)rng.NextDouble() * (x1 - x0), z = z0 + (float)rng.NextDouble() * (z1 - z0);
+            Godot.Vector3? expected = null;
+            foreach (var (a, b, c) in g.TerrainTriangles(x, z, x, z))
+            {
+                // the same test the normal makes: inside, with an area
+                var n = (b - a).Cross(c - a);
+                float side(Godot.Vector3 p, Godot.Vector3 q) => (q.X - p.X) * (z - p.Z) - (q.Z - p.Z) * (x - p.X);
+                float d1 = side(a, b), d2 = side(b, c), d3 = side(c, a);
+                bool inside = !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+                if (!inside || n.Length() <= 0) continue;
+                n /= n.Length();
+                expected = n.Y < 0 ? -n : n;
+                break;
+            }
+            Assert.Equal(expected, g.PlaneNormalAt(x, z));
+        }
+    }
+
     static (MapGeometry Geometry, TerrainMesher Mesher) Build(S2mMap map)
     {
         var g = new MapGeometry(map, Scaling);

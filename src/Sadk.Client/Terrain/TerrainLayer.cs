@@ -38,10 +38,12 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     /// The globals the terrain's vertex shader reads (declared by core.game when it loads).
     /// </summary>
     public const string EyeGlobal = "sadk_terrain_eye", MorphGlobal = "sadk_terrain_morph", DebugGlobal = "sadk_terrain_debug",
-        NormalsGlobal = "sadk_terrain_normals", NormalRectGlobal = "sadk_terrain_normal_rect", NormalOnGlobal = "sadk_terrain_normal_on",
+        NormalsGlobal = "sadk_terrain_normals", NormalRectGlobal = "sadk_terrain_normal_rect", NormalTilesGlobal = "sadk_terrain_normal_tiles",
+        NormalOnGlobal = "sadk_terrain_normal_on",
         // whether a pattern's depth map is drawn with parallax (common.gdshaderinc terrain_parallax): with every terrain detail but Faithful
         ParallaxGlobal = "sadk_terrain_parallax",
-        FineLevelsGlobal = "sadk_terrain_fine_levels", LevelsGlobal = "sadk_terrain_levels", LevelsOnGlobal = "sadk_terrain_levels_on";
+        FineLevelsGlobal = "sadk_terrain_fine_levels", LevelsGlobal = "sadk_terrain_levels",
+        LevelTilesGlobal = "sadk_terrain_level_tiles", LevelsOnGlobal = "sadk_terrain_levels_on";
 
     /// <summary>
     /// A cell triangle edge's subdivision at the fine grid (one vertex per height sample, rendering.md §3.3): the levels
@@ -107,9 +109,9 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     // the drawn level and blend of every block for the layers laid on the ground (GroundLevels.Texel, global LevelsGlobal): the
     // levels the texture holds, its texels, and whether the blends changed since (a claim, a height change)
     int[]? levelsUploaded, stitchUploaded;
-    float[]? levelTexels;
-    Image? levelImage;
-    ImageTexture? levelTexture;
+    // the levels' texels (four floats a block, in rows) and their texture in tiles along the chunks
+    byte[]? levelBytes;
+    TiledTexture? levelTexture;
     bool levelBlendsChanged;
     Counters counters;
     HeightCounters heightCounters;
@@ -271,11 +273,9 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         RenderGlobals.Set(LevelsOnGlobal, false);
         levelTexture?.Dispose();
         levelTexture = null;
-        levelImage?.Dispose();
-        levelImage = null;
         levelsUploaded = null;
         stitchUploaded = null;
-        levelTexels = null;
+        levelBytes = null;
         Records = new Dictionary<int, TerrainRecord>();
         mesher = null;
         chain = null;
@@ -325,8 +325,9 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
 
     /// <summary>
     /// The texture of the blocks' drawn levels (<see cref="GroundLevels.Texel"/>, global <see cref="LevelsGlobal"/>, one RGBA
-    /// float texel per block in rows), filled again in the frame a block's level changes, so the layers laid on the ground
-    /// (the streets, the plots) move with the terrain in that frame, and after the blends changed.
+    /// float texel per block in rows, in tiles of a chunk's blocks, <see cref="TiledTexture"/>), written again in the frame a
+    /// block's level changes, so the layers laid on the ground (the streets, the plots) move with the terrain in that frame,
+    /// and after the blends changed; only the tiles of blocks whose texel changed are sent.
     /// </summary>
     void UploadLevels()
     {
@@ -340,27 +341,31 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         levelBlendsChanged = false;
         levelsUploaded ??= new int[shown.Count];
         stitchUploaded ??= new int[shown.Count];
-        var texels = levelTexels ??= new float[4 * shown.Count];
+        var bytes = levelBytes ??= new byte[16 * shown.Count];
+        var texels = MemoryMarshal.Cast<byte, Vector4>(bytes.AsSpan());
+        var grid = mesher.Grid;
+        bool made = levelTexture is null;
         for (int b = 0; b < shown.Count; b++)
         {
             levelsUploaded[b] = shown[b];
             stitchUploaded[b] = stitch[b];
             // a block not drawn yet (before the first batch) holds the last level
             var t = GroundLevels.Texel(chain, mesher.Scales, b, shown[b] < 0 ? chain.Count - 1 : shown[b], stitch[b]);
-            texels[4 * b] = t.X; texels[4 * b + 1] = t.Y; texels[4 * b + 2] = t.Z; texels[4 * b + 3] = t.W;
+            var texel = new Vector4(t.X, t.Y, t.Z, t.W);
+            if (!made && texels[b] == texel) continue;
+            texels[b] = texel;
+            if (!made) levelTexture!.Mark(b % grid.Columns, b / grid.Columns, b % grid.Columns, b / grid.Columns);
         }
-        // the texels handed over as they lie, into one kept picture: 16 bytes a block, which a copy would put on the large
-        // object heap from about 290 x 290 cells on, in every frame a block changes its level
-        var bytes = MemoryMarshal.AsBytes(texels.AsSpan());
-        if (levelImage is null) levelImage = Image.CreateFromData(mesher.Grid.Columns, mesher.Grid.Rows, false, Image.Format.Rgbaf, bytes);
-        else levelImage.SetData(mesher.Grid.Columns, mesher.Grid.Rows, false, Image.Format.Rgbaf, bytes);
+        // the tiles of the blocks whose texel changed sent (a chunk's blocks a tile)
         if (levelTexture is null)
         {
-            levelTexture = ImageTexture.CreateFromImage(levelImage);
-            RenderGlobals.Set(LevelsGlobal, levelTexture);
+            levelTexture = new TiledTexture(bytes, TileLayout.Fit(grid.Columns, grid.Rows, Image.Format.Rgbaf, 16,
+                TerrainGpu.ChunkBlocks, TerrainGpu.ChunkBlocks, 0, false, TileLayout.MostLayers()));
+            RenderGlobals.Set(LevelsGlobal, levelTexture.Texture);
+            RenderGlobals.Set(LevelTilesGlobal, levelTexture.Layout.Shape);
             RenderGlobals.Set(LevelsOnGlobal, true);
         }
-        else levelTexture.Update(levelImage);
+        else levelTexture.Upload();
     }
 
     /// <summary>
@@ -374,7 +379,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         if (now is { } n) touched.UnionWith(scales.Keep(mesher.BlocksUnder(n), true));
         if (before is { } b) touched.UnionWith(scales.Keep(mesher.BlocksUnder(b), false));
         if (touched.Count == 0) return;
-        gpu?.ScalesChanged();
+        gpu?.ScalesChanged(touched);
         levelBlendsChanged = true;
     }
 
@@ -410,6 +415,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         if (gpu is null || mesher is null) return;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         bool added = false;
+        HashSet<int>? rescaled = null;
         int heights = 0, patterns = 0;
         foreach (var c in changes)
             if (c.Layer == Sadk.Engine.Simulation.MapLayer.Patterns)
@@ -422,12 +428,16 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
                 heights++;
                 gpu.HeightsChanged(c.Rect.X0, c.Rect.Y0, c.Rect.X1, c.Rect.Y1);
                 normals?.Changed(c.Rect.X0, c.Rect.Y0, c.Rect.X1, c.Rect.Y1);
-                if (mesher.Scales is { } scales && scales.Update(mesher.BlocksTouching(c.Rect.X0, c.Rect.Y0, c.Rect.X1, c.Rect.Y1)).Count > 0)
-                {
-                    gpu.ScalesChanged();
-                    levelBlendsChanged = true;
-                }
+                if (mesher.Scales is { } scales && scales.Update(mesher.BlocksTouching(c.Rect.X0, c.Rect.Y0, c.Rect.X1, c.Rect.Y1)) is { Count: > 0 } changed)
+                    (rescaled ??= new HashSet<int>()).UnionWith(changed);
             }
+        // the tiles the frame's height changes touched uploaded once
+        if (heights > 0) gpu.UploadHeights();
+        if (rescaled is not null)
+        {
+            gpu.ScalesChanged(rescaled);
+            levelBlendsChanged = true;
+        }
         if (patterns > 0)
         {
             Records = mesher.Records;

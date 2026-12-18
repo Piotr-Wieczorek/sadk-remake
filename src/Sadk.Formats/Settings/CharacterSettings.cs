@@ -45,6 +45,23 @@ public sealed class AnimationList
     public CharacterAnimation? Find(string name) => first.GetValueOrDefault(name);
 
     /// <summary>
+    /// The first record of the name <paramref name="prefix"/> followed by <paramref name="suffix"/> (a slot's name and a key,
+    /// <c>FindAnimIdByName</c> S 006ca790 with a key), or null: <see cref="Find(string)"/> of the joined name without making it.
+    /// </summary>
+    public CharacterAnimation? Find(string prefix, string suffix)
+    {
+        int length = prefix.Length + suffix.Length;
+        char[]? rented = null;
+        Span<char> name = length <= 256 ? stackalloc char[length] : rented = System.Buffers.ArrayPool<char>.Shared.Rent(length);
+        name = name[..length];
+        prefix.CopyTo(name);
+        suffix.CopyTo(name[prefix.Length..]);
+        var found = first.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(name, out var a) ? a : null;
+        if (rented is not null) System.Buffers.ArrayPool<char>.Shared.Return(rented);
+        return found;
+    }
+
+    /// <summary>
     /// Every animation file the list names (its records and its idle variations), each once, in order.
     /// </summary>
     public IEnumerable<string> Files =>

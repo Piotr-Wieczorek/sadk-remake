@@ -5,7 +5,9 @@
 #ifndef SADK_TERRAIN_LOD
 #define SADK_TERRAIN_LOD
 #include "lod_globals.gdshaderinc"
-global uniform sampler2D sadk_terrain_levels : filter_nearest, repeat_disable;
+#include "vfs://shaders/tiles.gdshaderinc"
+global uniform sampler2DArray sadk_terrain_levels : filter_nearest, repeat_disable;   // tiled along the chunks
+global uniform ivec4 sadk_terrain_level_tiles;     // its tiles' shape (TileLayout.Shape)
 global uniform bool sadk_terrain_levels_on;
 
 // How far a vertex laid on the drawn surface moves up or down to lie on the level the terrain draws under it
@@ -16,7 +18,7 @@ global uniform bool sadk_terrain_levels_on;
 // the next level's as the terrain's vertices blend.
 float sadk_ground_level_offset(vec3 world, vec4 offsets, vec4 extra, vec4 stitch0, vec4 stitch1) {
 	if (!sadk_terrain_levels_on || extra.w < 1.5) return 0.0;
-	vec4 lod = texelFetch(sadk_terrain_levels, ivec2(extra.yz + 0.5), 0);
+	vec4 lod = texelFetch(sadk_terrain_levels, sadk_tile_texel(ivec2(extra.yz + 0.5), sadk_terrain_level_tiles, 0), 0);
 	float o[5] = float[5](offsets.x, offsets.y, offsets.z, offsets.w, extra.x);
 	int l = clamp(int(lod.x + 0.5), 0, 4);
 	int mask = int(lod.w + 0.5);

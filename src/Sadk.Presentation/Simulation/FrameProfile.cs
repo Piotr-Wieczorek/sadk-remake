@@ -44,8 +44,18 @@ public static class FrameProfile
         return name;
     }
 
-    internal static void Begin() => parts = new();
+    // the profiled frame's parts, one dictionary for every frame: what End returns is read before the next Begin
+    static readonly Dictionary<string, double> frameParts = new();
 
+    internal static void Begin()
+    {
+        frameParts.Clear();
+        parts = frameParts;
+    }
+
+    /// <summary>
+    /// The profiled frame's parts, valid until the next <see cref="Begin"/>; null when no frame was begun.
+    /// </summary>
     internal static Dictionary<string, double>? End()
     {
         var p = parts;

@@ -103,6 +103,11 @@ public sealed class MapObjectRecord
 public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
 {
     readonly Dictionary<ObjectId, MapObjectRecord> records = new();
+    // the records by the region their origin lies in (Place, Leave): a height change visits the regions its box touches, not
+    // every object of the map
+    readonly Dictionary<(int X, int Y), HashSet<MapObjectRecord>> byRegion = new();
+    // the regions a frame's height changes touch (MoveToGround), kept for the next
+    readonly HashSet<(int X, int Y)> touchedRegions = new();
     readonly Dictionary<(ObjectVisual Visual, (int, int) Region, bool Shadow), ObjectBatch> batches = new();
     readonly Dictionary<(int, int), MapObjectRegion> regions = new();
     readonly Dictionary<ObjectId, MapObjectNode> inspected = new();
@@ -316,6 +321,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         visuals?.Free();
         visuals = null;
         records.Clear();
+        byRegion.Clear();
         inspected.Clear();
         regions.Clear();
         Missing.Clear();
@@ -481,8 +487,16 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     {
         if (map is null) return;
         var g = map.Geometry;
-        var heights = changes.Where(c => c.Layer == Sadk.Engine.Simulation.MapLayer.Heights).ToList();
-        var boxes = heights.Select(c => g.VertexBox(c.Rect)).ToList();
+        var heights = heightChanges;
+        var boxes = heightBoxes;
+        heights.Clear();
+        boxes.Clear();
+        foreach (var c in changes)
+            if (c.Layer == Sadk.Engine.Simulation.MapLayer.Heights)
+            {
+                heights.Add(c);
+                boxes.Add(g.VertexBox(c.Rect));
+            }
         if (boxes.Count == 0) return;
         try
         {
@@ -493,26 +507,49 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         using (Sadk.Presentation.Simulation.FrameProfile.Time("objects.decals")) RelayDecals(heights);
     }
 
+    // a frame's height changes and their boxes (MapChanged), kept for the next
+    readonly List<MapChange> heightChanges = new();
+    readonly List<(float X0, float Z0, float X1, float Z1)> heightBoxes = new();
+
     // with the decals laid again by MapChanged for whole blocks, a move there does not lay them again
     bool relayDecals = true;
 
+    // the objects whose origin lies in a box take the ground's height again; only the regions the boxes touch are visited (a
+    // region is a pure function of the origin, MapGeometry.RegionOf, monotonic in x and in z, so the boxes' corners bound them)
     void MoveToGround(List<(float X0, float Z0, float X1, float Z1)> boxes, MapGeometry g)
     {
-        List<(ObjectId, Transform3D)>? moved = null;
-        foreach (var r in records.Values)
+        touchedRegions.Clear();
+        foreach (var b in boxes)
         {
-            var o = r.Transform.Origin;
-            if (!InAny(boxes, o)) continue;
-            float y = g.HeightAt(o.X, o.Z);
-            if (map!.Settings.Elements.TryGetValue(r.Element, out var e) && e.AlignOnWater && y <= g.WaterY) y = g.WaterY;
-            if (MathF.Abs(y - o.Y) < 1e-6f) continue;
-            (moved ??= new()).Add((r.Id, new Transform3D(r.Transform.Basis, new Vector3(o.X, y, o.Z))));
+            var (x0, y0) = RegionOf(new Vector3(b.X0, 0, b.Z1));
+            var (x1, y1) = RegionOf(new Vector3(b.X1, 0, b.Z0));
+            for (int y = Math.Min(y0, y1); y <= Math.Max(y0, y1); y++)
+                for (int x = Math.Min(x0, x1); x <= Math.Max(x0, x1); x++)
+                    touchedRegions.Add((x, y));
         }
-        if (moved is null) return;
+        moving.Clear();
+        foreach (var key in touchedRegions)
+        {
+            if (!byRegion.TryGetValue(key, out var members)) continue;
+            foreach (var r in members)
+            {
+                var o = r.Transform.Origin;
+                if (!InAny(boxes, o)) continue;
+                float y = g.HeightAt(o.X, o.Z);
+                if (map!.Settings.Elements.TryGetValue(r.Element, out var e) && e.AlignOnWater && y <= g.WaterY) y = g.WaterY;
+                if (MathF.Abs(y - o.Y) < 1e-6f) continue;
+                moving.Add((r.Id, new Transform3D(r.Transform.Basis, new Vector3(o.X, y, o.Z))));
+            }
+        }
+        if (moving.Count == 0) return;
         using var _ = Sadk.Presentation.Simulation.FrameProfile.Time("objects.moved");
-        foreach (var (id, t) in moved) UpdateObject(id, t);
-        Regrounded += moved.Count;
+        // moved after the walk: a move can take an object into another region's set
+        foreach (var (id, t) in moving) UpdateObject(id, t);
+        Regrounded += moving.Count;
     }
+
+    // the objects a height change moves (MoveToGround), kept for the next
+    readonly List<(ObjectId Id, Transform3D To)> moving = new();
 
     // whether a point lies in one of the changed boxes (a loop per object: no closure)
     static bool InAny(List<(float X0, float Z0, float X1, float Z1)> boxes, Vector3 o)
@@ -705,6 +742,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     {
         r.Transform = transform;
         r.Region = RegionOf(transform.Origin);
+        if (!byRegion.TryGetValue(r.Region, out var members)) byRegion[r.Region] = members = new HashSet<MapObjectRecord>();
+        members.Add(r);
         if (r.Visual is { } v)
         {
             r.Batch = BatchOf(v, r.Region, false);
@@ -727,6 +766,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     // the object leaves its batches (a batch without members goes)
     void Leave(MapObjectRecord r)
     {
+        if (byRegion.TryGetValue(r.Region, out var members)) members.Remove(r);
         if (Slotted(r)) Unslot(r);
         Drop(r.Batch);
         Drop(r.ShadowBatch);

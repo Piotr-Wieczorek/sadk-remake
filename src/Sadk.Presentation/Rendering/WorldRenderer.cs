@@ -367,7 +367,13 @@ public partial class WorldRenderer : Node3D
     /// The first layer of a type, or null: for the code that made the renderer and drives its layers (a match, a gallery).
     /// A layer finds what it needs of another through <see cref="Services"/>.
     /// </summary>
-    public T? Layer<T>() where T : class, IWorldLayer => layers.OfType<T>().FirstOrDefault();
+    public T? Layer<T>() where T : class, IWorldLayer
+    {
+        // a loop over the list itself: the feeds ask for their layers per tick record, and OfType would allocate each time
+        foreach (var layer in layers)
+            if (layer is T found) return found;
+        return null;
+    }
 
     /// <summary>
     /// Shows the world: the layers' services offered (theirs, then the world kind's registrations, <see cref="WorldServices"/>),

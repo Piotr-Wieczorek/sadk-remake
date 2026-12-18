@@ -11,10 +11,12 @@
 #include "../sadk/shadow.gdshaderinc"
 #include "../sadk/fog.gdshaderinc"
 #include "../fow/fow.gdshaderinc"
+#include "../tiles.gdshaderinc"
 
 uniform sampler2D normal0 : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal1 : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D overlay : filter_linear, repeat_disable;     // "WorldElevationMap": blue = 1 - relative depth
+uniform sampler2DArray overlay : filter_linear, repeat_disable; // "WorldElevationMap": blue = 1 - relative depth; in tiles
+uniform ivec4 overlay_tiles;              // the overlay's tiles (TileLayout.Shape; a texel's border: water_overlay)
 uniform vec3 water_color;
 uniform vec3 wave_color;
 uniform vec2 opacity;
@@ -71,10 +73,16 @@ WaterSample water_sample(vec3 world, vec3 camera_world, uint layers) {
 	return s;
 }
 
+// The overlay at a point (original axes), filtered as one texture is: its tile's layer, whose border of one texel holds the
+// neighbours' texels the filter reaches (tiles.gdshaderinc).
+vec4 water_overlay(vec3 p) {
+	vec2 uv = vec2(p.x * overlay_map.x + overlay_map.y, p.z * overlay_map.z + overlay_map.w);
+	return texture(overlay, sadk_tile_uv(uv * vec2(overlay_tiles.xy), overlay_tiles, 1));
+}
+
 // The shore fade: the overlay's blue channel, 1 - relative depth below the water level.
 float water_shore(vec3 p) {
-	vec4 hm = texture(overlay, vec2(p.x * overlay_map.x + overlay_map.y, p.z * overlay_map.z + overlay_map.w));
-	return clamp(1.2 - hm.b, 0.0, 1.0);
+	return clamp(1.2 - water_overlay(p).b, 0.0, 1.0);
 }
 
 // The water's colour (linear) and alpha from a sample, the mirror M (gamma space), whether a mirror was mixed in at

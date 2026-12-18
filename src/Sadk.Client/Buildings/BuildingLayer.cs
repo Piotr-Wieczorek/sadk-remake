@@ -589,8 +589,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     /// <summary>
     /// The visuals of every building type <paramref name="tribes"/> can build (their tribe lists, with the types their
     /// upgrades lead to) and of those types' ruins, built now: models, LOD parts, construction frames, animation clips,
-    /// shaders and ground decals. Without it a type is built the first time one is placed, reading and decoding its files in
-    /// the middle of a frame. The original has every type in memory before the match: <c>Scene_LoadBuildingsXml</c>
+    /// shaders and ground decals (their pictures started on the workers), then the military flag meshes. Without it a type is
+    /// built the first time one is placed, reading and decoding its files in the middle of a frame. The original has every type in memory before the match: <c>Scene_LoadBuildingsXml</c>
     /// S 006821b0 registers each <c>&lt;Building&gt;</c> of <c>buildings.xml</c> under "Loading building configs"
     /// (<c>RegisterBuildingType</c> S 006a2860 → <c>BuildingDesc::LoadFromXml</c> S 006d3880, which loads its animation files
     /// through <c>LoadAnimation</c> S 004de400) [known]. The remake prepares the match's tribes' types only, the ones a match
@@ -611,18 +611,25 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
                 if (d.Military.Upgrade?.Entry is { } up) queue.Enqueue(up);
                 if (DescriptorName(BaseKinds.Building, e.Key, t.Key) is { } name && names.Add(name))
                 {
-                    visuals.Get(name);
+                    PrepareDecal(visuals.Get(name), name);
                     yield return name;
                 }
                 if (d.Remains?.Entry is { } remains && DescriptorName(BaseKinds.Remains, remains.Key, t.Key) is { } ruin
                     && names.Add("ruin " + ruin))
                 {
-                    visuals.GetRuin(ruin);
+                    PrepareDecal(visuals.GetRuin(ruin), ruin);
                     yield return ruin;
                 }
             }
             seen.Clear();
         }
+        visuals.PrepareFlags();
+    }
+
+    // a prepared type's ground decal picture, started on a worker now (HouseDecalSet.Prepare)
+    void PrepareDecal(BuildingVisual? visual, string name)
+    {
+        if (visual?.Decal is { } decal) decals?.Prepare(decal, name);
     }
 
     // the type's descriptor name [known]: the placement tribe's TribeProperty name (ResourceDb_GetNameCStr S 00687340 on
@@ -840,7 +847,10 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         if (map is null) return;
         ExplorationChanged(changes);
         var g = map.Geometry;
-        var boxes = changes.Where(c => c.Layer == Sadk.Engine.Simulation.MapLayer.Heights).Select(c => g.VertexBox(c.Rect)).ToList();
+        var boxes = heightBoxes;
+        boxes.Clear();
+        foreach (var c in changes)
+            if (c.Layer == Sadk.Engine.Simulation.MapLayer.Heights) boxes.Add(g.VertexBox(c.Rect));
         if (boxes.Count == 0) return;
         // a building and a ruin alike: vftable slot 5, Building::RefreshGroundPlacement S 006ab420 and
         // Ruin::RefreshGroundPlacement S 006d4f90 (the cell's position again, the GROUND decal removed and laid again)
@@ -848,7 +858,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         {
             if (r.Gone) continue;
             var box = r.Node.Transform * r.Visual.Bounds;
-            if (!boxes.Any(b => box.Position.X <= b.X1 && box.End.X >= b.X0 && box.Position.Z <= b.Z1 && box.End.Z >= b.Z0)) continue;
+            if (!Touches(boxes, box)) continue;
             var basePos = g.CellCenter(new Sadk.Formats.Map.Cell(r.Node.Cell.X, r.Node.Cell.Y));
             // a building lays its decal again at its world matrix as last built (Building::RefreshGroundPlacement S 006ab420
             // writes worldPos.y, +0xa0, and hands the matrix at +0x54 to AddDecal; Building::UpdateTransform S 006aaab0 rebuilds
@@ -863,6 +873,17 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             if (r.Demolition < 0) decals?.Relay(r, r.Visual.Ruin ? r.Node.Transform : lastBuilt);
             Relaid++;
         }
+    }
+
+    // the boxes of a frame's height changes (MapChanged), kept for the next
+    readonly List<(float X0, float Z0, float X1, float Z1)> heightBoxes = new();
+
+    // whether a building's world box overlaps one of the changed boxes in x and z (a loop: no closure per building)
+    static bool Touches(List<(float X0, float Z0, float X1, float Z1)> boxes, Aabb box)
+    {
+        foreach (var b in boxes)
+            if (box.Position.X <= b.X1 && box.End.X >= b.X0 && box.Position.Z <= b.Z1 && box.End.Z >= b.Z0) return true;
+        return false;
     }
 
     // ── hidden ───────────────────────────────────────────────────────────────────────────────────────────────────

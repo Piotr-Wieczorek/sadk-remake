@@ -95,6 +95,9 @@ public sealed class ItemPile
     /// </summary>
     public IReadOnlyDictionary<long, Transform3D> Written => transforms;
 
+    // the same, as the dictionary: enumerated without boxing its enumerator (the item layer after every pile change)
+    internal Dictionary<long, Transform3D> WrittenMap => transforms;
+
     /// <summary>
     /// Forgets the written transforms.
     /// </summary>

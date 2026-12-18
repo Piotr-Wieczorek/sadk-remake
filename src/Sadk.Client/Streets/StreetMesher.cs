@@ -9,9 +9,10 @@ namespace Core.Game.Rendering.Streets;
 /// </summary>
 public sealed class StreetMeshData
 {
-    // the data of finished lays, kept for the next ones (Rent, Return): their lists and level arrays keep their capacity
+    // the data of finished lays, kept for the next ones (Rent, Return): their lists and level arrays keep their capacity. A
+    // lay holds its data only while it builds and copies it into Godot's form (StreetArrays.Of), so the pool holds as many
+    // as ran at once
     static readonly Stack<StreetMeshData> Pool = new();
-    const int PoolLimit = 64;
     GroundLevelArrays? levelsHeld;
 
     /// <summary>
@@ -26,8 +27,9 @@ public sealed class StreetMeshData
     }
 
     /// <summary>
-    /// Hands the data back once its mesh is made (<see cref="StreetLayer.MeshOf"/>): it is cleared and kept for a later
-    /// <see cref="Rent"/>, up to a bound. The caller does not touch it afterwards. Thread-safe.
+    /// Hands the data back once its mesh or its arrays are made (<see cref="StreetLayer.MeshOf"/>,
+    /// <see cref="StreetArrays.Of"/>): it is cleared and kept for a later <see cref="Rent"/>. The caller does not touch it
+    /// afterwards. Thread-safe.
     /// </summary>
     public void Return()
     {
@@ -37,8 +39,20 @@ public sealed class StreetMeshData
         Tangents.Clear();
         Indices.Clear();
         Levels = null;
-        lock (Pool)
-            if (Pool.Count < PoolLimit) Pool.Push(this);
+        lock (Pool) Pool.Push(this);
+    }
+
+    /// <summary>
+    /// Makes room for <paramref name="vertices"/> more vertices and <paramref name="indices"/> more indices at once, so a lay
+    /// that knows its size grows each list at most once.
+    /// </summary>
+    public void Reserve(int vertices, int indices)
+    {
+        Positions.EnsureCapacity(Positions.Count + vertices);
+        Normals.EnsureCapacity(Normals.Count + vertices);
+        Uvs.EnsureCapacity(Uvs.Count + vertices);
+        Tangents.EnsureCapacity(Tangents.Count + 4 * vertices);
+        Indices.EnsureCapacity(Indices.Count + indices);
     }
 
     /// <summary>
@@ -216,6 +230,9 @@ public static class StreetMesher
         var mesh = StreetMeshData.Rent();
         int n = spline.Count;
         if (n < 2 || numSegments < 1) return mesh;
+        // the slices the loop below lays: numSegments per segment, one fewer in a trimmed first or last segment
+        int slices = (n - 1) * numSegments - (trimStart ? 1 : 0) - (trimEnd && !(n == 2 && trimStart) ? 1 : 0);
+        mesh.Reserve(slices * SliceVertices, slices * SliceIndices);
         float step = 1f / numSegments;
         var (pos, tan, nrm) = spline.Frame(0, trimStart ? step : 0);
         var side = Side(tan, nrm);
@@ -280,6 +297,7 @@ public static class StreetMesher
         Vector3 toLeft = to - width * sideTo, toRight = to + width * sideTo;
         var tangent = (sideFrom + sideTo) * 0.5f;
         int n = Math.Max(1, pieces);
+        mesh.Reserve(n * SliceVertices, n * SliceIndices);
         float v = texStretch * length;
         for (int k = 0; k < n; k++)
         {
@@ -289,6 +307,10 @@ public static class StreetMesher
         }
         return mesh;
     }
+
+    // a slice's vertices and indices (Slice): (Along + 1) x (Across + 1) points, Along x Across quads of two triangles
+    static int SliceVertices => (Along + 1) * (Across + 1);
+    static int SliceIndices => Along * Across * 6;
 
     // side(frame) = normal x tangent in the original's left-handed axes, which is tangent x normal in Godot's (z negated)
     static Vector3 Side(Vector3 tangent, Vector3 normal)
@@ -356,6 +378,9 @@ public static class StreetMesher
     /// </summary>
     public static int CrossingPieces => 6;
 
+    // the fan's triangles (S 006de590)
+    static readonly int[] FanTriangles = [0, 2, 1, 0, 3, 2, 0, 4, 3, 0, 5, 4, 0, 6, 5, 0, 1, 6];
+
     /// <summary>
     /// <c>StreetDecal::BuildJunctionFan</c> S 006de590: a hexagon fan of 7 vertices around the flag node's position; corner
     /// <c>k</c> at <c>position + radius · (sin a, 0, cos a)</c> in the original's axes, <c>a</c> = 60°..360°, laid on the
@@ -400,10 +425,13 @@ public static class StreetMesher
             mesh.Tangents.Add(0);
             mesh.Tangents.Add(1);
         }
+        int n = Math.Max(1, pieces);
+        if (n == 1) mesh.Reserve(7, FanTriangles.Length);
+        else mesh.Reserve(6 * (n + 1) * (n + 2) / 2, 6 * n * n * 3);
         // the fan's seven vertices: the centre, then corners k = 1..6
-        var fanP = new Vector3[7];
-        var fanN = new Vector3[7];
-        var fanUv = new Vector2[7];
+        Span<Vector3> fanP = stackalloc Vector3[7];
+        Span<Vector3> fanN = stackalloc Vector3[7];
+        Span<Vector2> fanUv = stackalloc Vector2[7];
         fanP[0] = centre;
         fanN[0] = Vector3.Up;
         fanUv[0] = new Vector2(0.5f, 0.5f);
@@ -420,8 +448,7 @@ public static class StreetMesher
             // uv from the offset in the original's axes (its z is Godot's -z)
             fanUv[k] = new Vector2((p.X - centre.X) / radius * 0.5f + 0.5f, (-p.Z + centre.Z) / radius * 0.5f + 0.5f);
         }
-        int[] tris = { 0, 2, 1, 0, 3, 2, 0, 4, 3, 0, 5, 4, 0, 6, 5, 0, 1, 6 };
-        int n = Math.Max(1, pieces);
+        var tris = FanTriangles;
         if (n == 1)
         {
             for (int k = 0; k < 7; k++) Add(fanP[k], fanN[k], fanUv[k]);

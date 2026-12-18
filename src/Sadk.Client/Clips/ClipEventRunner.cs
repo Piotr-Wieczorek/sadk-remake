@@ -172,6 +172,9 @@ public sealed class ClipEventRunner
     /// </summary>
     public ClipEventRunner(IEnumerable<ClipEvent> events) => this.events = events.ToArray();
 
+    // a runner over an array made for it alone (Of): no copy
+    ClipEventRunner(ClipEvent[] events) => this.events = events;
+
     /// <summary>
     /// The events in descriptor order.
     /// </summary>
@@ -185,18 +188,28 @@ public sealed class ClipEventRunner
     public static ClipEventRunner? Of(IEnumerable<AnimationEvent> list, WorldSounds? sounds, IParticles? particles,
         Func<string?, Func<ClipPlace?>> placeOf)
     {
-        List<ClipEvent>? made = null;
-        foreach (var e in list)
+        // counted first, then made into an array of that length: a runner is made per play of a clip with events
+        var events = list as IReadOnlyList<AnimationEvent> ?? list.ToArray();
+        int count = 0;
+        for (int k = 0; k < events.Count; k++)
+            if (Makes(events[k], sounds, particles)) count++;
+        if (count == 0) return null;
+        var made = new ClipEvent[count];
+        int i = 0;
+        for (int k = 0; k < events.Count; k++)
         {
-            ClipEvent? ev = e.Kind switch
-            {
-                "Sound" when sounds is not null => SoundOf(sounds, e, placeOf(e.Slot)),
-                "Particle" when particles is not null && e.Name.Length > 0 => new ClipParticleEvent(particles, e, placeOf(e.Slot)),
-                _ => null,
-            };
-            if (ev is not null) (made ??= new()).Add(ev);
+            var e = events[k];
+            if (Makes(e, sounds, particles))
+                made[i++] = e.Kind == "Sound" ? SoundOf(sounds!, e, placeOf(e.Slot)) : new ClipParticleEvent(particles!, e, placeOf(e.Slot));
         }
-        return made is null ? null : new ClipEventRunner(made);
+        return new ClipEventRunner(made);
+
+        static bool Makes(AnimationEvent e, WorldSounds? sounds, IParticles? particles) => e.Kind switch
+        {
+            "Sound" => sounds is not null,
+            "Particle" => particles is not null && e.Name.Length > 0,
+            _ => false,
+        };
 
         static ClipSoundEvent SoundOf(WorldSounds sounds, AnimationEvent e, Func<ClipPlace?> place) =>
             new(sounds, e.Start, e.Duration, sounds.IdOf(e.Name), () => place() is { } p ? p.WorldPosition : null);
