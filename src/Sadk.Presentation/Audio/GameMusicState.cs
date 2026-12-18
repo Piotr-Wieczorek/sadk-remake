@@ -26,7 +26,8 @@ public sealed class GameMusicState
     /// <param name="sound">the sound system whose playlist it fills</param>
     /// <param name="battleSound">the record forced while fighting (the music document's <c>&lt;Battle sound&gt;</c>; 0x41ed5533 in
     /// S 0078c0e0), −1 for none</param>
-    /// <param name="hold">the seconds of simulation time the battle loop holds after the last involvement (20.0, S 0078c0e0)</param>
+    /// <param name="hold">the seconds the battle loop holds after the last involvement (20.0, S 0078c0e0), on the clock the caller
+    /// gives as <c>now</c>: real time in the game (<see cref="MatchAudio"/>; the original counts simulation seconds)</param>
     public GameMusicState(SoundSystem sound, int battleSound, float hold)
     {
         this.sound = sound;
@@ -40,7 +41,7 @@ public sealed class GameMusicState
     public int BattleSound { get; }
 
     /// <summary>
-    /// The battle loop's hold in simulation seconds.
+    /// The battle loop's hold in seconds of the clock given as <c>now</c> (real time in the game).
     /// </summary>
     public float Hold { get; }
 
@@ -72,7 +73,8 @@ public sealed class GameMusicState
     /// </summary>
     /// <param name="facts">what the music needs of the world (<see cref="MusicFacts"/>)</param>
     /// <param name="local">the local player's slot, −1 for none</param>
-    /// <param name="now">the simulation time (<c>g_pGameSystem.nextTickTime</c>)</param>
+    /// <param name="now">the time of the battle loop's hold in seconds: real time in the game (<see cref="MatchAudio"/>); the original
+    /// gives the simulation time (<c>g_pGameSystem.nextTickTime</c>)</param>
     public void Init(MusicFacts facts, int local, float now)
     {
         if (TribeTracksAdded.Length < facts.Slots) TribeTracksAdded = new bool[facts.Slots];
@@ -93,7 +95,8 @@ public sealed class GameMusicState
     /// <param name="players">the player table's view</param>
     /// <param name="local">the local player's slot, −1 for none</param>
     /// <param name="fights">the fight list's view (null: no fights)</param>
-    /// <param name="now">the simulation time (<c>g_pGameSystem.nextTickTime</c>)</param>
+    /// <param name="now">the time of the battle loop's hold in seconds: real time in the game (<see cref="MatchAudio"/>); the original
+    /// gives the simulation time (<c>g_pGameSystem.nextTickTime</c>)</param>
     [ReadsWorld]
     public void Init(IPlayerContactsView players, int local, IFightListView? fights, float now) =>
         Init(MusicFacts.Read(players, local, fights, null), local, now);

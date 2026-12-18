@@ -264,7 +264,8 @@ How the presentation uses these facilities [draft; suggestions forwarded by the 
   sounds) and voice; ambience and voice are the remake's own splits of the original's `effectVol` and
   `interfaceVol`, so turning the notifications down never silences the campaign speech. The sound table is the
   registry's `sound` records, file references resolve through the virtual file system, and the menu tracks and the
-  battle record are data (`audio/music.xml`).
+  battle record are data (`audio/music.xml`). The battle loop's hold after the last fight (20 s) counts real seconds, as the
+  playlist and the fades do; the original counts simulation seconds (S 0078c0e0), which at game speed 20 is one second.
   - **Channels** [implemented, sadk-remake bed9379]: the original's interface player never stops its channels
     (`UiSoundPlayer::PruneChannels` S 0056f550 only drops ended ones from its list); FMOD frees a channel when its
     sound ends. Godot does not, so the output keeps its own channel table (`MixerChannels`) and frees ended channels

@@ -58,7 +58,7 @@ public sealed partial class MatchAudio : Node
     /// </summary>
     /// <param name="audio">the engine's audio; null: silent</param>
     /// <param name="world">the shown world</param>
-    /// <param name="clock">the presentation's clock (its next tick time and time scale)</param>
+    /// <param name="clock">the presentation's clock (its time scale: the game speed the sounds follow)</param>
     /// <param name="camera">the camera</param>
     /// <param name="ground">the terrain height at a world x and z</param>
     /// <param name="local">the player slot whose tribe's music plays</param>
@@ -98,7 +98,7 @@ public sealed partial class MatchAudio : Node
             System.Globalization.CultureInfo.InvariantCulture, out float h) ? h : 0f;
         music = new GameMusicState(audio.System, battleSound, hold);
         if (musicFacts.TryAnswer(host, world, musicQuestion, out var facts) && facts.Known)
-            music.Init(facts, local, (float)clock().NextTickTime);
+            music.Init(facts, local, MusicNow);
     }
 
     /// <summary>
@@ -177,6 +177,17 @@ public sealed partial class MatchAudio : Node
         else audio!.ResumeAll();
     }
 
+    /// <summary>
+    /// The clock of the battle loop's hold (<see cref="GameMusicState.UpdateBattleMusic(bool, float)"/>): real seconds, whatever the
+    /// game speed and also while paused, as the playlist and the fades run (<see cref="AudioService"/>).
+    /// <para>
+    /// [original-bug] S 0078c0e0: the original counts the hold in simulation seconds (<c>g_pGameSystem.nextTickTime</c>), so at a
+    /// high game speed the 20 seconds are over in one (speed 20): in a stretch of fighting the battle loop lets go after every
+    /// skirmish, the playlist starts a new track, and the next skirmish cuts it off again. Fixed here: the hold is real time.
+    /// </para>
+    /// </summary>
+    static float MusicNow => (float)Sadk.Presentation.Rendering.PresentationClock.Current.Real;
+
     public override void _Process(double delta)
     {
         using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
@@ -191,7 +202,7 @@ public sealed partial class MatchAudio : Node
         }
         // GameMusic_Update S 0078c220: while the tick counter is not −1
         if (music is not null && world.Tick != -1 && musicFacts.TryAnswer(host, world, musicQuestion, out var facts) && facts.Known)
-            music.Update(facts, local, (float)clock().NextTickTime);
+            music.Update(facts, local, MusicNow);
     }
 
     public override void _ExitTree()
