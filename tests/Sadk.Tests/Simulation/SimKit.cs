@@ -76,20 +76,6 @@ static class SimKit
     }
 
     /// <summary>
-    /// The systems' records in the original's checksum form (each system's <see cref="SimSystem.WriteChecksum"/>, in tick order)
-    /// between the random generator and the unique id counter: the state a load keeps where the whole state hash does not yet
-    /// (docs/known-bugs.md, "A load does not keep two values the state hash holds"), for the tests of a load that runs on.
-    /// </summary>
-    public static uint Records(World world)
-    {
-        var w = new ChecksumWriter();
-        world.Random.WriteChecksum(w);
-        foreach (var s in world.Systems) s.WriteChecksum(w);
-        world.Ids.WriteChecksum(w);
-        return w.Value;
-    }
-
-    /// <summary>
     /// The options of a host whose simulation thread runs by a clock the test moves (<see cref="ManualClock"/>).
     /// </summary>
     public static SimHostOptions Options(ManualClock clock, double interval = 0.125) => Options(interval) with { Timestamp = clock.Now };

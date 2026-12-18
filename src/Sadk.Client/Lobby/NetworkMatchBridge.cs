@@ -65,12 +65,13 @@ public sealed class ActiveNetworkMatch : IDisposable
     readonly Action? onEnded;
     bool disposed, carried;
 
-    public ActiveNetworkMatch(NetSession session, TinCatRefereeClient? referee, Action? onEnded, ResyncLoad? resync = null)
+    public ActiveNetworkMatch(NetSession session, TinCatRefereeClient? referee, Action? onEnded, ResyncLoad? resync = null, bool loadsIntoMatch = false)
     {
         Session = session;
         Referee = referee;
         this.onEnded = onEnded;
         Resync = resync;
+        LoadsIntoMatch = loadsIntoMatch;
     }
 
     public NetSession Session { get; }
@@ -82,13 +83,20 @@ public sealed class ActiveNetworkMatch : IDisposable
     public ResyncLoad? Resync { get; }
 
     /// <summary>
-    /// The session goes on in the next view of the match, which loads the host's world <paramref name="load"/>: this one's end
-    /// leaves nothing and ends nothing.
+    /// The host's own load of a save into the running match (docs/remake/multiplayer.md §9, <see cref="NetSession.LoadIntoMatch"/>):
+    /// <see cref="Resync"/> is the save and the net tick boundary the match holds at; the view drives the loaded world from there and
+    /// hands it to <see cref="NetSession.ProvideMatchLoad"/> for the players.
     /// </summary>
-    public ActiveNetworkMatch Carry(ResyncLoad load)
+    public bool LoadsIntoMatch { get; }
+
+    /// <summary>
+    /// The session goes on in the next view of the match, which loads the host's world <paramref name="load"/> (or, with
+    /// <paramref name="loadsIntoMatch"/>, the save the host loads into the match): this one's end leaves nothing and ends nothing.
+    /// </summary>
+    public ActiveNetworkMatch Carry(ResyncLoad load, bool loadsIntoMatch = false)
     {
         carried = true;
-        return new ActiveNetworkMatch(Session, Referee, onEnded, load);
+        return new ActiveNetworkMatch(Session, Referee, onEnded, load, loadsIntoMatch);
     }
 
     public void Dispose()

@@ -3777,6 +3777,7 @@ System.Void Core.Game.Sacrifices.SacrificeSystem.StartOrdered(Core.Game.Village.
 System.Void Core.Game.Sacrifices.SacrificeSystem.StartResearch(Core.Game.Village.Building b, System.Int32 defId)
 System.Void Core.Game.Sacrifices.SacrificeSystem.UnlockSacrifice(System.Int32 player, System.Int32 defId)
 System.Void Core.Game.Sacrifices.SacrificeSystem.UpdateBuilding(Core.Game.Village.Building b)
+const System.String Core.Game.Sacrifices.SacrificeSystem.TailKind = "sacrifices"
 override System.Void Core.Game.Sacrifices.SacrificeSystem.Start(Sadk.Engine.Simulation.MatchSetup setup)
 override System.Void Core.Game.Sacrifices.SacrificeSystem.Update()
 override System.Void Core.Game.Sacrifices.SacrificeSystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
@@ -5205,6 +5206,7 @@ System.Void Core.Game.Village.VillageSystem.TransferAllBuildingsOfPlayer(System.
 System.Void Core.Game.Village.VillageSystem.UnlinkBuilder(Core.Game.Village.Building b, Sadk.Engine.Simulation.EntityId builder)
 System.Void Core.Game.Village.VillageSystem.UnlinkWorker(Core.Game.Village.Building b, Sadk.Engine.Simulation.EntityId settler)
 TView? Core.Game.Village.VillageSystem.StateOf<TView>(Sadk.Engine.Simulation.EntityId entity, System.String? component = null)
+const System.String Core.Game.Village.VillageSystem.OrderIndexTail = "village.orderindex"
 override System.Void Core.Game.Village.VillageSystem.Build(Sadk.Engine.Simulation.WorldBuildPhase phase, Sadk.Engine.Simulation.WorldBuild build)
 override System.Void Core.Game.Village.VillageSystem.Start(Sadk.Engine.Simulation.MatchSetup setup)
 override System.Void Core.Game.Village.VillageSystem.Update()

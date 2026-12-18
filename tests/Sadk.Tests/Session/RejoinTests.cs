@@ -1,5 +1,9 @@
 using System.Net;
+using Core.Game;
+using Core.Game.Map;
 using Core.Game.Village;
+using Core.Game.Village.Kernels;
+using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Sadk.Session;
 using Sadk.Session.Net;
@@ -22,6 +26,8 @@ public sealed class RejoinTests
         public World? World;
         public SimHost? Host;
         public bool Gone;
+        // the driver's fences (sim-boundary.md §10); off where a test changes every side's world alike between ticks
+        public bool Fences = true;
 
         public void Dispose() => Session.Shutdown();
     }
@@ -36,7 +42,7 @@ public sealed class RejoinTests
         Reconnector = new ReconnectorTimes { ClientWaits = 0.1, ClientWaitsFailed = 0.2, ClientRetries = 5, HostWaitForClients = 5 },
     };
 
-    static Peer[] Start(int humans, SimulationCatalog catalog, LoadedMap map)
+    static Peer[] Start(int humans, SimulationCatalog catalog, LoadedMap map, bool fences = true)
     {
         var setup = MatchKit.Setup(map, (i, s) => i > 0 && i < humans ? s with { Kind = SlotKind.RemoteHuman } : s);
         var options = Options(catalog);
@@ -51,6 +57,7 @@ public sealed class RejoinTests
             PumpUntil(peers, () => peer.Session.LocalSlot >= 0);
         }
         var all = peers.ToArray();
+        foreach (var p in all) p.Fences = fences;
         Assert.True(all[0].Session.StartLoading());
         PumpUntil(all, () => all.All(p => p.Session.LoadingRequested));
         foreach (var p in all)
@@ -65,7 +72,7 @@ public sealed class RejoinTests
     }
 
     static SimHostOptions HostOptions(Peer p) =>
-        SimKit.Options(p.World!.System<VillageSystem>().GameConfig.GameSpeed) with { LocalPlayer = p.Session.LocalPlayer, Fences = true };
+        SimKit.Options(p.World!.System<VillageSystem>().GameConfig.GameSpeed) with { LocalPlayer = p.Session.LocalPlayer, Fences = p.Fences };
 
     static void PumpUntil(IReadOnlyList<Peer> peers, Func<bool> done, int timeoutMs = 10_000)
     {
@@ -157,6 +164,88 @@ public sealed class RejoinTests
             AssertEqual(peers);
         }
         finally { foreach (var p in peers) p.Dispose(); }
+    }
+
+    /// <summary>
+    /// A player resynced from the host's world after an upgrade, and at a game speed above 1, goes on in sync: the upgraded building's
+    /// stock clamp (whose total the original kept above its entries until a load) and the session's speed (which a load starts at 1)
+    /// are the host's in the loaded world, so the player is not parted again (one resync, the state hashes equal at the end).
+    /// </summary>
+    [Heavy]
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void APlayerResyncedAfterAnUpgradeGoesOnInSync(int speed)
+    {
+        if (!MatchKit.Available) return;
+        var catalog = MatchKit.Catalog();
+        var peers = Start(2, catalog, MatchKit.Map("MP_2P_steinfjord"), fences: false);
+        try
+        {
+            var upgraded = new Dictionary<Peer, Building>();
+            bool sped = false, parted = false;
+            Run(peers, catalog, 700, (p, tick) =>
+            {
+                if (speed > 1 && p == peers[0] && !sped && tick >= 20)
+                {
+                    sped = true;
+                    Assert.True(p.Host!.Submit(new SetGameSpeed(speed)).Queued);
+                }
+                // the same upgrade on every side at the same tick, as the lockstep would make it
+                if (tick >= 100 && !upgraded.ContainsKey(p)) upgraded[p] = Upgrade(p.World!, 0);
+                if (p == peers[1] && tick >= 400 && !parted)
+                {
+                    parted = true;
+                    var depot = p.World!.System<VillageSystem>().DepotBuildings.First(b => b.Owner == p.Session.LocalPlayer);
+                    depot.OutputStock.AddEntry(depot.OutputStock.Entries.First().Key, 1);
+                }
+            });
+            var tower = peers[0].World!.System<VillageSystem>().ById(upgraded[peers[0]].Id)!;
+            Assert.NotEqual(tower.ConstructionType, tower.Type);                      // the upgrade completed before the resync
+            Assert.All(peers, p => Assert.Equal(speed, p.World!.Session.GameSpeed));
+            Assert.Equal(1, peers[0].Session.Resyncs);
+            Assert.Equal(1, peers[1].Session.Resyncs);
+            AssertEqual(peers);
+        }
+        finally { foreach (var p in peers) p.Dispose(); }
+    }
+
+    // an upgradeable building of the player's tribe placed by its castle, built with the materials delivered as transport delivers them
+    // and a builder's work, then upgraded the same way (UpgradeTests); the type changes in the village's next update
+    static Building Upgrade(World world, int player)
+    {
+        var village = world.System<VillageSystem>();
+        var owner = world.System<PlayerTable>()[player];
+        var type = owner.TribeDef!.Buildings.Select(r => r.Entry!).First(e => e.Definition is BuildingDef { Military.Upgrade: not null });
+        var castle = village.Buildings.First(b => b.Owner == player);
+        var query = world.System<MapSystem>().Query;
+        var target = ((BuildingDef)type.Definition).Military.Upgrade!.Definition;
+        // a place where the upgrade's larger type fits as well (block reason 2)
+        var cell = HexGrid.Spiral(castle.Cell, 16).First(c => HexGrid.Distance(c, castle.Cell) >= 4
+            && query.CanPlaceBuildingTypeAt((BuildingDef)type.Definition, c, player) && query.CanPlaceBuildingTypeAt(target, c, player));
+        var b = village.PlaceBuilding(owner, type, cell);
+        Deliver(village, b, (BuildingDef)type.Definition);
+        while (b.UnderConstruction) BuildOneUnit(village, b);
+        Assert.True(village.FinishConstructAction(b));
+        var started = world.Execute(new StartUpgrade(b.Id.Value), player);
+        Assert.True(started.Accepted, $"{type.Key} at {cell}: {started.Reason}");
+        Deliver(village, b, target);
+        while (b.Upgrade.Site.IsUnderConstruction) BuildOneUnit(village, b);
+        Assert.True(village.FinishConstructAction(b));
+        return b;
+
+        static void Deliver(VillageSystem village, Building b, BuildingDef def)
+        {
+            foreach (var cost in def.Construction.FrameCost.Concat(def.Construction.Cost))
+                for (int i = 0; i < cost.Amount; i++) village.CollectGoods(b, cost.Good!.Entry!);
+        }
+
+        static void BuildOneUnit(VillageSystem village, Building site)
+        {
+            Assert.True(village.BuilderCanWork(site));
+            var work = village.StartConstructWork(site);
+            while (village.UpdateConstructWork(site, work, true).Kind != ConstructStepKind.Finished) { }
+        }
     }
 
     [Heavy]

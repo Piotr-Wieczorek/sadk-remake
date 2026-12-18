@@ -337,7 +337,7 @@ public sealed partial class LogicLibrary
 
     /// <summary>
     /// <c>logic.pl_halfResources(p)</c> S 005b0d90: every count of that depot's store stock written as <c>count / 2</c> in the tree
-    /// (an entry stays at 0; the unit total is not changed, <see cref="Stock.HalveEntries"/>).
+    /// (the original keeps an entry at 0 and the unit total; core.game drops the one and lowers the other, <see cref="Stock.HalveEntries"/>).
     /// </summary>
     [LuaFunction("pl_halfResources", Class = BindingClass.Sim)]
     public LuaResult HalfResources(LuaArgs a)

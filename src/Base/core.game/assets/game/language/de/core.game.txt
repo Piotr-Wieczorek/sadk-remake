@@ -135,6 +135,8 @@
 !core.game.net.dropped	hat die Verbindung verloren. Das Spiel wartet auf den Spieler.
 !core.game.net.back	ist zurück im Spiel.
 !core.game.net.newhost	ist jetzt der Gastgeber des Spiels.
+!core.game.net.load	Laden
+!core.game.net.loadrefused	Der Spielstand passt nicht zu diesem Spiel: Er braucht dieselbe Karte und dieselben menschlichen Spieler an denselben Plätzen.
 !core.game.share.notroom	der Gastgeber schickt {0} nicht
 !core.game.share.forbidden	der Autor von {0} möchte nicht, dass sie weitergegeben wird
 !core.game.multiplayer.callsign	Spielername

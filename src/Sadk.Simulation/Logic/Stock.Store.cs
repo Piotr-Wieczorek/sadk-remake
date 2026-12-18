@@ -32,8 +32,9 @@ public sealed partial class Stock
 
     /// <summary>
     /// <c>Stock::Load</c> S 00539fa0: the entries re-added unit by unit through <see cref="Load(bool, IEnumerable{KeyValuePair{RegistryEntry, int}})"/>,
-    /// which rebuilds <see cref="TotalUnits"/> from them, as the original does (a total that a clamp had left above the
-    /// sum comes back as the sum, save-format.md §8). Version 0 carried one more u32, read and discarded.
+    /// which rebuilds <see cref="TotalUnits"/> from them, as the original does: the total the stock had, since core.game keeps it
+    /// equal to the entries (the original's clamp could leave it above them, <see cref="Stock"/>'s remarks, save-format.md §8).
+    /// Version 0 carried one more u32, read and discarded.
     /// </summary>
     public void LoadFrom(SaveReader r)
     {

@@ -135,6 +135,8 @@
 !core.game.net.dropped	lost the connection. The match waits for the player.
 !core.game.net.back	is back in the match.
 !core.game.net.newhost	now hosts the match.
+!core.game.net.load	Load
+!core.game.net.loadrefused	The save does not fit this match: it needs the same map and the same human players in the same places.
 !core.game.share.notroom	the host does not send {0}
 !core.game.share.forbidden	the author of {0} does not want it passed on
 !core.game.multiplayer.callsign	Callsign

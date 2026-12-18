@@ -179,7 +179,7 @@ static partial class Program
             // a map script: tick by tick, its events printed, and every cinematic it starts finished at once, as a
             // presentation that skips it would (lua.md §4.3: the command core.game.cinematicfinished)
             clock.Restart();
-            int cinematics = RunScriptTicks(set, host, ticks);
+            int cinematics = RunScriptTicks(set, host, world, ticks);
             long ms = clock.ElapsedMilliseconds;
             var log = host.FinishLog();
             Console.WriteLine($"{ticks} ticks in {ms} ms: tick {world.Tick}, net tick {host.Net.NetTick}, state hash {log.EndStateHash:x8}");

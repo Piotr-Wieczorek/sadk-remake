@@ -261,10 +261,21 @@ public sealed partial class SimHost : ISimHost
     /// the host loads into the match, §9): it goes on from the host's net tick and sub-tick (<paramref name="at"/>, where the host's
     /// world stood when it saved, with the loaded world's tick), the transport is running and is not started again, and the log
     /// begins at the loaded tick and says so (<see cref="CommandLog.StartTick"/>): its replay runs from the host's save of that tick.
+    /// <para>
+    /// The world goes on at the match's speed: the game speed is set so that its ticks per net tick are the host's
+    /// (<see cref="NetTickState.TicksPerNetTick"/> of <paramref name="at"/>). A load starts at speed 1 (the original's, the session's
+    /// values in <see cref="World.Load(SimulationCatalog, Sadk.Engine.Registry.Registry, SaveGame, MapScriptSource)"/>),
+    /// which would leave a player resynced from a host at speed 2 a net tick of half the host's and part it again at once
+    /// (docs/remake/multiplayer.md §5).
+    /// </para>
     /// </summary>
     public static SimHost Resume(World world, ICommandTransport transport, SimHostOptions options, NetTickState at)
     {
         if (world.Tick != at.Tick) throw new ArgumentException($"the world stands at tick {world.Tick}, the host's at {at.Tick}", nameof(at));
+        int length = world.Session.NetTickLength;
+        if (at.TicksPerNetTick < length || at.TicksPerNetTick % length != 0)
+            throw new ArgumentException($"the host's {at.TicksPerNetTick} ticks per net tick are no game speed of the net tick length {length}", nameof(at));
+        if (at.TicksPerNetTick / length != world.Session.GameSpeed) world.Session.SetGameSpeed(at.TicksPerNetTick / length);
         return new SimHost(world, transport, options, at);
     }
 

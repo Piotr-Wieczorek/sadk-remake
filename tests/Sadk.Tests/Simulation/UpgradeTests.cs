@@ -204,7 +204,7 @@ public sealed class UpgradeTests
     }
 
     [Fact]
-    public void EveryDeliveryIsCreditedTwiceAndTheClampCutsStoneBav5To4WhileTotalUnitsStays8()
+    public void EveryDeliveryIsCreditedTwiceAndTheClampCutsStoneBav5To4AndTheTotalTo7()
     {
         var run = Make();
         var b = run.FinishedGuardHouse();
@@ -238,10 +238,10 @@ public sealed class UpgradeTests
         Assert.Equal((RemoveReason.TypeChanged, true, false, "towerBav"), (r.Reason, r.Destroyed, r.LeavesRemains, r.Type!.Key));
         Assert.Equal(AddReason.TypeChanged, ((BuildingAdded)events[added]).Reason);
         Assert.Equal((80, 80), (b.Hitpoints, b.MaxHitpoints));
-        // ClampStockToLimit S 0055b090: max(1, trunc(80 / 80 × 4)) = 4 written into the entries, the total left at 8
+        // ClampStockToLimit S 0055b090: max(1, trunc(80 / 80 × 4)) = 4 written into the entries; the total goes to 7 with them (the
+        // original keeps 8 until a load, Stock.cs), and a load rebuilds the same 7 (Stock::Load S 00539fa0)
         Assert.Equal(new[] { ("plank", 3), ("stoneBav", 4) }, Entries(b.InputStock));
-        Assert.Equal(8, b.InputStock.TotalUnits);
-        // a load rebuilds the total from the entries (Stock::Load S 00539fa0): 7
+        Assert.Equal(7, b.InputStock.TotalUnits);
         var loaded = new Stock();
         loaded.Load(false, b.InputStock.Entries);
         Assert.Equal(7, loaded.TotalUnits);
@@ -263,7 +263,7 @@ public sealed class UpgradeTests
         // trunc(float(45 / 60) × 80) = 60; the stock limit max(1, trunc(60 / 80 × 4)) = 3
         Assert.Equal((60, 80), (b.Hitpoints, b.MaxHitpoints));
         Assert.Equal(new[] { ("plank", 3), ("stoneBav", 3) }, Entries(b.InputStock));
-        Assert.Equal(8, b.InputStock.TotalUnits);
+        Assert.Equal(6, b.InputStock.TotalUnits);
     }
 
     [Fact]
@@ -453,18 +453,16 @@ public sealed class UpgradeTests
         for (int unit = 0; unit < 8; unit++) BuildOneUnit(run, b);
         run.Tick(2);
         Assert.Equal(("towerBav", "guardHouseBav"), (b.Type!.Key, b.BulldozingType!.Key));
-        // the records the original's checksum takes (the whole state hash differs after the load: the input stock's running total,
-        // docs/known-bugs.md "A load does not keep two values the state hash holds")
-        var checksum = SimKit.Records(run.World);
+        var checksum = run.World.ComputeStateHash();
         var registry = run.World.Registry!;
         var save = SaveGame.Parse(run.World.Save(run.World.CurrentClock), registry);
         var loaded = World.Load(run.World.Catalog, registry, save);
         var again = loaded.System<VillageSystem>().ById(b.Id)!;
         Assert.Equal(("towerBav", "guardHouseBav"), (again.Type!.Key, again.BulldozingType!.Key));
-        Assert.Equal(checksum, SimKit.Records(loaded));
+        Assert.Equal(checksum, loaded.ComputeStateHash());
         // the checksum takes the bulldozing type (Building::StoreForChecksum S 0055c690)
         Set(again, nameof(Building.BulldozingType), again.Type!);
-        Assert.NotEqual(checksum, SimKit.Records(loaded));
+        Assert.NotEqual(checksum, loaded.ComputeStateHash());
     }
 
     [Fact]

@@ -85,6 +85,23 @@ public sealed partial class CurrentMatch
     void SaveMatch(SaveParams p) => SaveNow(p.Name);
 
     /// <summary>
+    /// The intent with which the host of a network match loads a save into the running match (the match menu's <c>!Load</c> there,
+    /// docs/remake/multiplayer.md §9).
+    /// </summary>
+    public const string LoadIntoMatchAction = "core.game.net.load";
+
+    /// <summary>
+    /// <c>core.game.net.load {path}</c>: the save file at the path loaded into the running network match by its host
+    /// (<see cref="MatchView.LoadIntoMatch"/>): every player is held, the host's match is built again from the save and every player's
+    /// from the host's loaded world. Nothing happens outside a network match or on a player who does not host it but a message.
+    /// </summary>
+    [Handler("core.game.net.load")]
+    void LoadIntoMatch(LoadIntoMatchParams p)
+    {
+        if (p.Path is { Length: > 0 } path) View.Target?.LoadIntoMatch(path);
+    }
+
+    /// <summary>
     /// <see cref="SaveMatch"/>, asked for from the caller's frame: the name the save is written under, or null when none could be
     /// asked for. The simulation's thread captures the world between two ticks and a worker writes the file
     /// (<see cref="SimHost.RequestSave"/>, docs/remake/sim-boundary.md §9), so neither the frame nor a tick waits for the disk;
@@ -137,3 +154,8 @@ public sealed partial class CurrentMatch
 /// The save's name (null: the default name; an empty name is written as it is, as the original's save panel does).
 /// </summary>
 public sealed record SaveParams(string? Name = null);
+
+/// <summary>
+/// The save file the host loads into the running network match.
+/// </summary>
+public sealed record LoadIntoMatchParams(string? Path = null);

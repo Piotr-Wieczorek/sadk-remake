@@ -876,6 +876,16 @@ part that differs from the running mod set's (of the match settings only names d
 counts as none). An older save (v3 and before) or log (format 7 and before) records no match settings: its match starts
 with each one's default.
 
+**A loaded world is the saved one.** Every part of the state hash (`World.ComputeStateHashes`) of a world loaded from a save
+equals the uninterrupted world's at the save's tick and after both ran on, since the lockstep's check compares the whole state
+between machines and a resynced player loads the host's save (docs/remake/multiplayer.md §5, §6). Where the original's load
+loses state its game then decides by, core.game keeps it (docs/known-bugs.md, "Bugs of the original that core.game fixes"): a
+stock's unit total equals its entries (`Stock`), and the record tails hold the sacrifices' cinematic pause and lock maps
+(`SacrificeSystem.TailKind`), the players' building counts (`Player.TailKind`) and the order index
+(`VillageSystem.OrderIndexTail`). A match loaded while a map's cinematic played ends it at once, as a skipped one.
+`SaveLoadStateHashTests` saves free games with their computer players and campaign maps with their scripts at several ticks,
+loads them and names the part that differs.
+
 **A save's map script.** A load runs the map script again, as `GameFile_LoadMap` S 005aa7b0 does: `MatchMaps.ForSave` finds
 the package the save was started from (the setup's map, or `maps/<name>.sadkmap` for an original's save) and gives its script,
 script files and texts, with the save's own world part; `World.Load` with that script runs the top-level chunk before the

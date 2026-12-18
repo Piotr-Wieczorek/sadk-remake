@@ -171,12 +171,15 @@ public class OriginalLayoutTests(ITestOutputHelper output)
         Assert.True(differ.Count == 0, "state hashes differ: " + string.Join(", ", differ));
         Assert.Equal(bytes, MatchKit.Host(loaded).Save());
 
-        // a save of the layout before the tails (remake part v4: the remake's fields inline behind the records) loads as whole
-        var inline = SaveGame.Parse(world.SaveInlineForm(host.CurrentLogicClock), MatchKit.Registry);
+        // a save of the layout before the tails (remake part v4: the remake's fields inline behind the records) loads as whole: the
+        // same state, and it saves back to its own form. What only a tail carries (the players' building counts, the order index, the
+        // sacrifices' pause and lock maps) it has not: its load leaves those as the original's load does
+        var inlineBytes = world.SaveInlineForm(host.CurrentLogicClock);
+        var inline = SaveGame.Parse(inlineBytes, MatchKit.Registry);
         Assert.Null(inline.Tails);
         var fromInline = World.Load(world.Catalog, MatchKit.Registry, inline);
         differ = fromInline.ComputeStateHashes().Zip(hashes).Where(p => p.First.Hash != p.Second.Hash).Select(p => p.First.Id).ToList();
         Assert.True(differ.Count == 0, "state hashes differ after the inline form's load: " + string.Join(", ", differ));
-        Assert.Equal(bytes, MatchKit.Host(fromInline).Save());
+        Assert.Equal(inlineBytes, fromInline.SaveInlineForm(MatchKit.Host(fromInline).CurrentLogicClock));
     }
 }

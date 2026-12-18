@@ -52,7 +52,7 @@ static partial class Program
         if (world.View<IMapScriptView>() is { HasScript: true })
         {
             PrintScriptEvents(-1, built);
-            if (ticks > 0) PrintScriptSummary(world, RunScriptTicks(set, host, ticks), Array.Empty<string>());
+            if (ticks > 0) PrintScriptSummary(world, RunScriptTicks(set, host, world, ticks), Array.Empty<string>());
         }
         else if (ticks > 0)
         {

@@ -101,7 +101,9 @@ A player who lacks the room's map or a mod of its match set gets it from the hos
 One move carries the remake's additions: **the host sends its world as a save** at a tick where it holds, with its tick counters,
 its check of the net tick and the merged packages still to run there, on the file channel (packed with Brotli; about 0.4 MB
 for a two-player map at the start). The player loads it (`World.Load` with its own seats, `SaveGame.Seats`, so its view and the
-per-machine values are its own) and drives it on from the host's tick (`SimHost.Resume`); it sends its packages from the first one
+per-machine values are its own) and drives it on from the host's tick at the host's game speed (`SimHost.Resume` sets the speed
+from the host's ticks per net tick: a load starts at speed 1, the original's, which would part a player resynced from a host
+at speed 2 again at once; `RejoinTests.APlayerResyncedAfterAnUpgradeGoesOnInSync`); it sends its packages from the first one
 the host lacks, and for one the host lacks below the host's net tick the host puts in one with its own check, so no package
 arrives twice and none is missing. The drivers (the game's match view, headless) hand the save when
 `NetSession.ResyncSaveWanted` asks and load one when `NetSession.ResyncWanted` brings it; the game builds the match view again from
@@ -310,12 +312,15 @@ which opens the match's load panel (`menuLoadSave.xml`) over the player's saves.
 **A save loaded into the running match** (`NetSession.LoadIntoMatch`). The host takes a save of the match's map whose humans are the
 match's humans (by player index); anything else is refused. Every player is held as for a resync (§5, one round of it that the
 resync limit does not count); at the boundary where the match holds, the host's driver loads the save with its own seats
-(`MatchLoadWanted`), drives the loaded world from the same net tick (`SimHost.Resume` with the save's tick) and gives it as a save
+(`MatchLoadWanted`), drives the loaded world from the same net tick at the match's speed (`SimHost.Resume` with the save's tick) and gives it as a save
 to `ProvideMatchLoad`, which sends it to every player as a resync's world; each loads it with its own seats between the same two net
 ticks and the lockstep goes on from the save's tick. The packages already merged for the next net ticks run on the loaded world on
 every machine alike. Tested over the UDP link with three machines
-(`NetSaveTests.TheHostLoadsASaveIntoTheRunningMatchAndEveryMachineGoesOnFromIt`); the game's match menu does not offer it yet, and
-the host's match is not yet rebuilt from the loaded world in the game (a resynced player's is).
+(`NetSaveTests.TheHostLoadsASaveIntoTheRunningMatchAndEveryMachineGoesOnFromIt`). In the game the host's match menu keeps `!Load`
+(the other players' menus have none, as the original's in a network match): the load panel's save goes to `core.game.net.load`
+(`MatchView.LoadIntoMatch`; a save the session refuses is named in a message), and once every player is held the host's match is
+built again from the save as a resynced player's is (`MatchView.MatchLoadRequested`, `ActiveNetworkMatch.LoadsIntoMatch`), which then
+hands its loaded world to `ProvideMatchLoad`.
 
 **A network save loaded offline** (the load menu, Continue): the saving player stays the local human, every other human becomes a
 computer player (`SaveGame.TakeOffline`, activated at the first tick as above), and the world runs offline (`MatchSetup.Network`

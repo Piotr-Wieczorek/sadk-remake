@@ -110,18 +110,22 @@ public sealed class MatchMode : Mode<MatchParams>, IMapMode
         {
             if (p.Quit) Intents.Emit("engine.quit", ("code", ok ? 0 : 1));
         };
-        // the host's world for this player (a resync, docs/remake/multiplayer.md §5): the match again from it, the session carried on
-        made.ResyncRequested += (net, load) =>
+        // the host's world for this player (a resync, docs/remake/multiplayer.md §5), or the save the host loads into the running match
+        // (§9): the match again from it, the session carried on
+        void Again(ActiveNetworkMatch net, ResyncLoad load, bool loadsIntoMatch)
         {
             var folder = Path.Combine(Sadk.Engine.UserData.Root, "resync");
             Directory.CreateDirectory(folder);
             var file = Path.Combine(folder, "resync" + SaveGame.ExtendedFileExtension);
             SaveGame.WriteFile(file, load.Save);
-            GD.Print($"core.game.match: the host's world arrived (round {load.Round}, tick {load.At.Tick}): the match again from it");
-            networkMatch.Stage(net.Carry(load));
-            var again = Hud.LoadSavePanel.LoadIntent(file, p.Back);
-            Intents.Emit(again);
-        };
+            GD.Print(loadsIntoMatch
+                ? $"core.game.match: the host loads the save into the match at net tick {load.At.NetTick}: the match again from it"
+                : $"core.game.match: the host's world arrived (round {load.Round}, tick {load.At.Tick}): the match again from it");
+            networkMatch.Stage(net.Carry(load, loadsIntoMatch));
+            Intents.Emit(Hud.LoadSavePanel.LoadIntent(file, p.Back));
+        }
+        made.ResyncRequested += (net, load) => Again(net, load, false);
+        made.MatchLoadRequested += (net, load) => Again(net, load, true);
         made.Refused += reason =>
         {
             if (p.Quit) { Intents.Emit("engine.quit", ("code", 1)); return; }
@@ -293,6 +297,7 @@ public sealed partial class MatchView : Node3D
         Name = "MatchView";
         this.match = match;
         this.handlers = handlers;
+        this.intents = intents;
         Loading = new MatchLoad(Load(rc, ctx, intents, mapPath, p, activeNet), OS.IsStdOutVerbose() ? line => GD.Print(line) : null);
     }
 
@@ -385,7 +390,10 @@ public sealed partial class MatchView : Node3D
         // guard=true: the fences, and the main thread reads nothing of the live world while the match runs (sim-boundary.md §10)
         if (p.Guard) options = options with { Fences = true };
         // a resync's view goes on from the host's tick (docs/remake/multiplayer.md §5)
-        var running = activeNet?.Resync is { } resume ? SimHost.Resume(world, transport, options, resume.At) : new SimHost(world, transport, options);
+        // the host's own load into the running match goes on from the held net tick at the save's tick (§9)
+        var running = activeNet?.Resync is { } resume
+            ? SimHost.Resume(world, transport, options, activeNet.LoadsIntoMatch ? resume.At with { Tick = world.Tick } : resume.At)
+            : new SimHost(world, transport, options);
         // a network match's autosave after the same ticks on every game: the host's interval in game seconds as ticks (§9)
         if (activeNet is not null && activeNet.Session.AutosaveSeconds is > 0 and var autosave)
             running.SaveEvery = Math.Max(1, (int)Math.Round(autosave / options.TickInterval));
@@ -401,6 +409,11 @@ public sealed partial class MatchView : Node3D
         var mapInfo = MapFacts.Of(world, PlayerTable.SlotCount);
         questions = new Questions(() => host, () => running.Shown);
         scriptUi = new ScriptUiPresenter(messages, c => running.Submit(c).Queued, local);
+        // a save made while a map's cinematic played keeps its pause (the sacrifices' record tail): nothing plays it after the load, so
+        // the match ends it at once, as a skipped one; offline and on a network host, not on a resynced player (the host's ends it)
+        if (world.LoadedFromSave && (activeNet?.Resync is null || activeNet.LoadsIntoMatch) && (activeNet is null || activeNet.Session.IsHost)
+            && world.View<ISacrificesView>() is { Paused: true })
+            running.Submit(new global::Core.Game.MapScript.CinematicFinished());
         tickSeconds = (float)running.Clock.TickInterval;
         // the game screen opens with the world (its end, undone late, comes after the parts installed below are gone)
         match.Begin(running, mapInfo);
@@ -523,8 +536,13 @@ public sealed partial class MatchView : Node3D
         }
         ShowReport();
         GD.Print(string.Join("\n", summary));
-        // a resync's world stands and is shown: the session goes on from the host's tick
-        if (activeNet?.Resync is { } resynced) activeNet.Session.ResyncDone(resynced.Round);
+        // a resync's world stands and is shown: the session goes on from the host's tick; the host's own load hands the loaded world to
+        // the players as a resync's world (§9), saved here before the simulation's thread runs
+        if (activeNet?.Resync is { } resynced)
+        {
+            if (activeNet.LoadsIntoMatch) activeNet.Session.ProvideMatchLoad(resynced.At, world.Tick, running.Save());
+            else activeNet.Session.ResyncDone(resynced.Round);
+        }
         // the match is set up: from here on the ticks run on the simulation thread and the main thread reads nothing of the
         // live world (sim-boundary.md §4.4). The thread is the first thing a close ends, so the parts are taken down, as they
         // were set up, with the world on the main thread.
@@ -785,10 +803,52 @@ public sealed partial class MatchView : Node3D
     /// </summary>
     public event Action<ActiveNetworkMatch, ResyncLoad>? ResyncRequested;
 
+    /// <summary>
+    /// The save the host loads into the running network match is due (docs/remake/multiplayer.md §9, <see cref="LoadIntoMatch"/>): every
+    /// player is held and this host's driver stands at the boundary; the match is to be built again from the save, the session carried
+    /// on (<see cref="ActiveNetworkMatch.Carry"/> with <c>loadsIntoMatch</c>). The <see cref="ResyncLoad.Round"/> is 0.
+    /// </summary>
+    public event Action<ActiveNetworkMatch, ResyncLoad>? MatchLoadRequested;
+
+    /// <summary>
+    /// Whether this machine hosts the network match the view drives: its match menu loads a save into the running match
+    /// (<see cref="LoadIntoMatch"/>).
+    /// </summary>
+    public bool HostsNetworkMatch => network?.Session.IsHost == true;
+
+    /// <summary>
+    /// The host loads the save file at <paramref name="path"/> into the running network match (<see cref="NetSession.LoadIntoMatch"/>,
+    /// docs/remake/multiplayer.md §9): true when the session took it; the match then holds every player and the view is built again from
+    /// the save (<see cref="MatchLoadRequested"/>). A save the session refuses (another map, other humans, a resync or a reconnect under
+    /// way, not the host) is named to the player in a message.
+    /// </summary>
+    public bool LoadIntoMatch(string path)
+    {
+        if (netSession is not { IsHost: true } session) return false;
+        byte[] save;
+        try { save = SaveGame.ReadPlain(path); }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            GD.PrintErr($"core.game.net.load: {path}: {e.Message}");
+            return false;
+        }
+        if (session.LoadIntoMatch(save))
+        {
+            GD.Print($"core.game.net.load: {Path.GetFileName(path)} loads into the match");
+            return true;
+        }
+        GD.Print($"core.game.net.load: {Path.GetFileName(path)} refused");
+        intents?.Emit(EngineIds.Message, ("title", "!core.game.net.load"), ("text", "!core.game.net.loadrefused"));
+        return false;
+    }
+
+    // the intents the view emits (the host's refused load's message); none for Godot's own instance
+    readonly IntentEmitter? intents;
+
     // the network match this view drives, its simulation's driver
     ActiveNetworkMatch? network;
     SimHost? driver;
-    bool resyncAsked, resyncSaveAsked;
+    bool resyncAsked, resyncSaveAsked, matchLoadAsked;
     // the tick driver's node (the pause of a minimised window is told to it every frame, from the setting)
     Sadk.Presentation.Simulation.SimDriver? simDriver;
 
@@ -815,6 +875,12 @@ public sealed partial class MatchView : Node3D
         {
             resyncAsked = true;
             ResyncRequested?.Invoke(network, load);
+        }
+        // the host's load into the match, once every player is held and this driver stands at the boundary
+        if (netSession.MatchLoadWanted is { } wanted && !matchLoadAsked && network is not null && driver.Net == wanted.At)
+        {
+            matchLoadAsked = true;
+            MatchLoadRequested?.Invoke(network, new ResyncLoad(0, wanted.Save, wanted.At));
         }
     }
 

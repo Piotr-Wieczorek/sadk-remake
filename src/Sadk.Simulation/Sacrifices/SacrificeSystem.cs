@@ -48,7 +48,7 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     /// <c>NLogic::System +0xec</c> <c>cinematicActive</c> (logic-core.md §2.1): set by <c>nGame::System::BeginCinematic</c>
     /// S 00782b60, cleared by <c>EndCinematic</c> S 00782bb0, together with the sacrifice pause. <c>NVillage::Military::Update</c>,
     /// <c>NMilitary::Fight::Update</c> and <c>NSettlers::Livepoints::UpdateRegeneration</c> hold back part of their work while it
-    /// is set. Not saved and not hashed.
+    /// is set. Saved in the sacrifices' record tail (the original does not save it, <see cref="SacrificeSystem"/>'s remarks).
     /// </summary>
     public bool CinematicActive { get; private set; }
 

@@ -100,7 +100,14 @@ public sealed partial class Player : IPlayerView
 
     /// <summary>
     /// +0x38: per building type id (ascending), the player's finished and unfinished buildings counted under it; a cache, recounted
-    /// by the player's update in phase 1 (players-victory.md §3.9 step 4).
+    /// by the player's update in phase 1 (players-victory.md §3.9 step 4). The map script reads it (<c>logic.pl_getBuildingCount</c>,
+    /// <c>logic.pl_getConstructionCount</c>), and its quests decide by it.
+    /// <para>
+    /// [original-bug] S 005be3c0: the original does not save the counts, so a loaded game's script sees no building until the next
+    /// phase 1, up to 22 ticks after the load (players-victory.md §7): a quest's progress text and a quest that would finish in those
+    /// ticks differ from the uninterrupted game. core.game saves them in the player's tail; the state hash leaves them out, as the
+    /// original's checksum does (players-victory.md §8).
+    /// </para>
     /// </summary>
     public SortedDictionary<int, (int Finished, int Unfinished)> BuildingCounts { get; } = new();
 
