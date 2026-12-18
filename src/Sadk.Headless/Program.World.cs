@@ -198,11 +198,13 @@ static partial class Program
                 var running = new HashSet<Sadk.Engine.Simulation.EntityId>();
                 var records = new List<Sadk.Session.TickRecord>();
                 var tickTimes = new List<(double Ms, int Tick, string Part)>(ticks);
+                double slowMs = SlowTickOption(world, opts);
                 for (int t = 0; t < ticks; t++)
                 {
                     long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                     var stepped = host.Step(1).Records;
                     double tickMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+                    PrintSlowTick(world, tickMs, slowMs);
                     records.AddRange(stepped);
                     var check = stepped.Select(r => r.Checksum).FirstOrDefault(c => c is not null);
                     tickTimes.Add((tickMs, world.Tick, check is { } c ? Sadk.Engine.Simulation.NetTickCheck.PartName(c.Part, world.CheckParts) : "-"));
@@ -262,6 +264,30 @@ static partial class Program
     /// the slowest ticks, each with the part of the check in turn at it (<see cref="Sadk.Engine.Simulation.World.CheckParts"/>), and
     /// the mean per part in turn, slowest first: where a part's hash makes its tick slow.
     /// </summary>
+    /// <summary>
+    /// <c>--slow=&lt;ms&gt;</c>: the threshold (−1 without the option), and the world measuring its systems
+    /// (<see cref="Sadk.Engine.Simulation.World.MeasureSystems"/>) when it is given.
+    /// </summary>
+    static double SlowTickOption(Sadk.Engine.Simulation.World world, Dictionary<string, string> opts)
+    {
+        double slowMs = opts.TryGetValue("slow", out var text) && double.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : -1;
+        world.MeasureSystems = slowMs >= 0;
+        return slowMs;
+    }
+
+    /// <summary>
+    /// A tick slower than the <c>--slow</c> threshold: its systems of 1 ms or more, slowest first.
+    /// </summary>
+    static void PrintSlowTick(Sadk.Engine.Simulation.World world, double tickMs, double slowMs)
+    {
+        if (slowMs < 0 || tickMs <= slowMs) return;
+        var times = world.SystemTimes;
+        double perMs = System.Diagnostics.Stopwatch.Frequency / 1000.0;
+        var parts = Enumerable.Range(0, times.Count).Where(i => times[i] / perMs >= 1.0).OrderByDescending(i => times[i])
+            .Select(i => $"{world.Systems[i].GetType().Name} {times[i] / perMs:F1}");
+        Console.WriteLine($"  slow tick {world.Tick}: {tickMs:F1} ms: {string.Join(", ", parts)}");
+    }
+
     static void PrintTickTimes(List<(double Ms, int Tick, string Part)> times)
     {
         if (times.Count == 0) return;

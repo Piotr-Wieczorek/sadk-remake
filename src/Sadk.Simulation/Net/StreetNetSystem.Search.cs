@@ -31,6 +31,17 @@ public sealed partial class StreetNetSystem
     public int GetFlagPathCost(Flag from, Flag to, int netKind) => finder.GetFlagPathCost(cache, from, to, netKind);
 
     /// <summary>
+    /// <see cref="GetFlagPathCost"/> from one flag to each of <paramref name="targets"/> in order, with what those calls leave
+    /// (the costs, the cache, the search marks), in one search for all the targets the cache does not answer
+    /// (<see cref="FlagPathFinder{TFlag, TStreet}.GetFlagPathCosts"/>): a building list's nearest building
+    /// (<c>BuildingList_FindNearestConnected</c> S 00557ef0 and its kin) asks it for its candidates. Simulation code only, as
+    /// <see cref="GetFlagPathCost"/>.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public void GetFlagPathCosts(Flag from, IReadOnlyList<Flag> targets, int netKind, Span<int> costs) =>
+        finder.GetFlagPathCosts(cache, from, targets, netKind, costs);
+
+    /// <summary>
     /// <c>NNet::System::GetNextHopFlagCell(start, target, kind, penalty)</c> S 006666d0: the cell of the flag after
     /// <paramref name="start"/> on the route (the start's own cell when it is the target), <see cref="MapPos.None"/> when
     /// not connected; never reads or fills the cache.

@@ -58,11 +58,13 @@ static partial class Program
         {
             var stepping = Stopwatch.StartNew();
             var tickTimes = new List<(double Ms, int Tick, string Part)>(ticks);
+            double slowMs = SlowTickOption(world, opts);
             for (int t = 0; t < ticks; t++)
             {
                 long t0 = Stopwatch.GetTimestamp();
                 var stepped = host.Step(1).Records;
                 double tickMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+                PrintSlowTick(world, tickMs, slowMs);
                 var check = stepped.Select(r => r.Checksum).FirstOrDefault(c => c is not null);
                 tickTimes.Add((tickMs, world.Tick, check is { } c ? NetTickCheck.PartName(c.Part, world.CheckParts) : "-"));
             }
@@ -72,6 +74,7 @@ static partial class Program
         Console.WriteLine($"tick {world.Tick}: state hash {world.ComputeStateHash():x8}");
         if (opts.ContainsKey("hash-cost")) PrintHashCost(world, IntOption(opts, "hash-cost", 20));
         if (opts.ContainsKey("navy")) PrintNavy(world);
+        if (opts.ContainsKey("census")) PrintCensus(world);
         if (opts.GetValueOrDefault("save") is { Length: > 0 } output)
         {
             host.SaveFile(output);
@@ -151,6 +154,22 @@ static partial class Program
         }
         Console.WriteLine(failures == 0 ? "round trip: equal" : $"round trip: {failures} of {saves.Count} saves differ");
         return failures == 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// <c>--census</c>: how full the map is at the end, per player: the settlers (by owner), then the buildings, flags and
+    /// streets with the buildings by type and the depots' stock (<see cref="PrintPlayerSummary"/>).
+    /// </summary>
+    static void PrintCensus(World world)
+    {
+        if (world.Map is not { } map) return;
+        var ids = new List<EntityId>();
+        world.Query(EntityKind.Settler, GridRect.All(map.Width, map.Height), ids);
+        var settlers = new SortedDictionary<int, int>();
+        foreach (var id in ids)
+            if (world.TryGet<ISettlerView>(id, out var s)) settlers[s.Owner] = settlers.GetValueOrDefault(s.Owner) + 1;
+        Console.WriteLine($"settlers by owner: {string.Join(", ", settlers.Select(kv => $"{kv.Key}: {kv.Value}"))}");
+        PrintPlayerSummary(world);
     }
 
     /// <summary>

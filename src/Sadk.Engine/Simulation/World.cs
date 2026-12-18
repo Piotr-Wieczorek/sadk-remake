@@ -607,13 +607,38 @@ public sealed partial class World : IWorldView
     {
         CheckThread();
         DeliverEvents();   // anything emitted outside a system or command since the last delivery
+        bool measure = MeasureSystems;
+        if (measure)
+        {
+            if (systemTimes.Length != systems.Length) systemTimes = new long[systems.Length];
+            Array.Clear(systemTimes);
+        }
         for (int i = 0; i < systems.Length; i++)
         {
             if (!ticks[i] || periods[i] > 1 && Tick % periods[i] != 0) continue;
+            long start = measure ? global::System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             systems[i].Update();
             DeliverEvents();
+            if (measure) systemTimes[i] = global::System.Diagnostics.Stopwatch.GetTimestamp() - start;
         }
     }
+
+    long[] systemTimes = Array.Empty<long>();
+
+    /// <summary>
+    /// A diagnostic: while on, <see cref="UpdateSystems"/> keeps the time of each system's update with the delivery of its
+    /// events in <see cref="SystemTimes"/> (where a slow tick's time went; headless <c>world --slow=&lt;ms&gt;</c>). Off, it
+    /// costs a flag test a tick.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public bool MeasureSystems { get; set; }
+
+    /// <summary>
+    /// The time of each system's update in the last tick, in <see cref="T:System.Diagnostics.Stopwatch"/> ticks, by the order of
+    /// <see cref="Systems"/> (0 for a system that did not run); filled while <see cref="MeasureSystems"/> is on.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public IReadOnlyList<long> SystemTimes => systemTimes;
 
     /// <summary>
     /// Validates and executes a command from <c>sender</c> (a player index, -1 for the session) through its handler

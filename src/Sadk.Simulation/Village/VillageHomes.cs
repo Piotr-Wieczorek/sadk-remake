@@ -68,16 +68,29 @@ public sealed class VillageHomes(VillageSystem village, SettlerSystem? settlers)
     /// </summary>
     public Building? FindNearestConnected(IReadOnlyList<Building> list, Flag from, int netKind)
     {
-        Building? best = null;
-        int bestCost = -1;
+        candidates.Clear();
+        candidateFlags.Clear();
         foreach (var b in list)
         {
             if (!b.Finished || village.EntranceFlagOf(b) is not { } to || to.NetContinent(netKind) != from.NetContinent(netKind)) continue;
-            int cost = village.FlagPathCost(from, to, netKind);
-            if (best is null || cost < bestCost) (best, bestCost) = (b, cost);
+            candidates.Add(b);
+            candidateFlags.Add(to);
         }
+        // the candidates' costs in one call, with what the original's calls one by one leave (StreetNetSystem.GetFlagPathCosts)
+        Span<int> costs = candidates.Count <= 256 ? stackalloc int[candidates.Count] : new int[candidates.Count];
+        World.System<StreetNetSystem>().GetFlagPathCosts(from, candidateFlags, netKind, costs);
+        Building? best = null;
+        int bestCost = -1;
+        for (int i = 0; i < candidates.Count; i++)
+            if (best is null || costs[i] < bestCost) (best, bestCost) = (candidates[i], costs[i]);
+        candidates.Clear();
+        candidateFlags.Clear();
         return best;
     }
+
+    // the scratch of FindNearestConnected (no search nests in it); it grows with the longest building list
+    readonly List<Building> candidates = new();
+    readonly List<Flag> candidateFlags = new();
 
     /// <summary>
     /// A settler's home reference resolved (<c>ReferenceBuilding::GetBuilding</c>).

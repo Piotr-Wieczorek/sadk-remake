@@ -689,7 +689,10 @@ dotnet run --project src/Sadk.Headless -- world --map=MP_6P_ship_ahoi --game-fol
 dotnet run --project src/Sadk.Headless -- world --load=<file.aav> --ticks=3000 --navy --game-folder=src/Sadk.Game
     # a world from a save, run on; --navy prints the sea routes (harbours, owners, ends, ships) and the ships at the end;
     # a save of a map with a script runs it again (MatchMaps.ForSave: the package the save was started from) and prints
-    # its quests, onLoaded's calls and the script's events tick by tick, every cinematic finished at once, as --map does
+    # its quests, onLoaded's calls and the script's events tick by tick, every cinematic finished at once, as --map does;
+    # --slow=<ms> prints, for every tick slower than that, its systems' times of 1 ms or more (World.MeasureSystems: where a
+    # slow tick's time went; a tick far above the sum of its systems lost the time outside them, to the collector or to
+    # another process); --census prints at the end the settlers per owner and each player's buildings, flags and streets
 dotnet run --project src/Sadk.Headless -- world --map=C01 --ticks=5000 --game-folder=src/Sadk.Game
     # a campaign map (map type 1, its own slots) with its map script: the quests, messages and script requests per tick,
     # every cinematic finished at once (core.game.cinematicfinished), the sd_ store and the script's reports at the end

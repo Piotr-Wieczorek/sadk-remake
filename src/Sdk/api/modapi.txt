@@ -1907,6 +1907,7 @@ System.Int32 Core.Game.Net.StreetNetSystem.MaxWaterStreetDepth { get; }
 System.Int32 Core.Game.Net.StreetNetSystem.RemoveBlockReason(Core.Game.Net.Flag flag)
 System.Int32 Core.Game.Net.StreetNetSystem.RemoveFlag(Sadk.Engine.Simulation.EntityId id)
 System.Void Core.Game.Net.StreetNetSystem.AddHooks(Core.Game.Net.IStreetNetHooks extra)
+System.Void Core.Game.Net.StreetNetSystem.GetFlagPathCosts(Core.Game.Net.Flag from, System.Collections.Generic.IReadOnlyList<Core.Game.Net.Flag> targets, System.Int32 netKind, System.Span<System.Int32> costs)
 System.Void Core.Game.Net.StreetNetSystem.LinkCarrier(Core.Game.Net.Street street, Sadk.Engine.Simulation.EntityId carrier, System.Int32 slot)
 System.Void Core.Game.Net.StreetNetSystem.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.Net.StreetNetSystem.PostLoad(Sadk.Engine.Simulation.SaveLoad load)
@@ -10829,6 +10830,7 @@ Sadk.Formats.Map.S2mMap Sadk.Engine.Simulation.World.ExportMapPart(Sadk.Engine.S
 System.Boolean Sadk.Engine.Simulation.World.CheckRenderInputMarks { get; set; }
 System.Boolean Sadk.Engine.Simulation.World.KeepSection(System.String id, Sadk.Formats.Map.MapSection? section)
 System.Boolean Sadk.Engine.Simulation.World.LoadedFromSave { get; }
+System.Boolean Sadk.Engine.Simulation.World.MeasureSystems { get; set; }
 System.Boolean Sadk.Engine.Simulation.World.Running { get; }
 System.Boolean Sadk.Engine.Simulation.World.TryGet<TView>(Sadk.Engine.Simulation.EntityId id, out TView view)
 System.Boolean Sadk.Engine.Simulation.World.TryGetSystem<T>(out T system)
@@ -10839,6 +10841,7 @@ System.Collections.Generic.IReadOnlyList<Sadk.Engine.Mods.ModPatch> Sadk.Engine.
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.SimSystem> Sadk.Engine.Simulation.World.Systems { get; }
 System.Collections.Generic.IReadOnlyList<Sadk.Formats.Map.MapSection> Sadk.Engine.Simulation.World.KeptSections { get; }
 System.Collections.Generic.IReadOnlyList<Sadk.Formats.Map.MapSection> Sadk.Engine.Simulation.World.MoveSections(System.Collections.Generic.IEnumerable<Sadk.Formats.Map.MapSection> sections, Sadk.Engine.Simulation.IMapMove move)
+System.Collections.Generic.IReadOnlyList<System.Int64> Sadk.Engine.Simulation.World.SystemTimes { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.BuildWarnings { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.ChangedMods { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.CheckParts { get; }
