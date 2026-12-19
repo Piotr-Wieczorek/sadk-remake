@@ -79,7 +79,7 @@
 !core.mapeditor.logic.param.player	Spieler:
 !core.mapeditor.logic.param.op	Operation:
 !core.mapeditor.logic.param.value	Wert:
-!core.mapeditor.logic.param.aroundwater	Spiegeln: am Wasserspiegel (aus: am Wert):
+!core.mapeditor.logic.param.aroundwater	Um die Wasseroberfläche (Spiegeln, Multiplizieren, Teilen; aus: Spiegeln am Wert):
 !core.mapeditor.logic.param.relative	Relativ zum Wasserspiegel:
 !core.mapeditor.logic.param.strength	Stärke:
 !core.mapeditor.logic.param.amount	Stärke:
@@ -134,23 +134,30 @@
 !core.mapeditor.logic.preset.fillgrass	Mit Gras füllen (Original)
 !core.mapeditor.logic.preset.seaground	Meeresgrund erzeugen (Original)
 !core.mapeditor.logic.preset.fish	Fische erzeugen (Original)
-!core.mapeditor.logic.preset.dng.createfish	CreateFish (DnG)
-!core.mapeditor.logic.preset.dng.createseaground	CreateSeaground (DnG)
-!core.mapeditor.logic.preset.dng.deepenwater	DeepenWaterDepth (DnG)
-!core.mapeditor.logic.preset.dng.fillwithgras	FillWithGras (DnG)
-!core.mapeditor.logic.preset.dng.fixborder1standardrock	FixBorder1StandardRock (DnG)
-!core.mapeditor.logic.preset.dng.fixborder2standardrock	FixBorder2StandardRock (DnG)
-!core.mapeditor.logic.preset.dng.fixborder3standardrock	FixBorder3StandardRock (DnG)
-!core.mapeditor.logic.preset.dng.fixborder1lowlandrock	FixBorder1LowlandRock (DnG)
-!core.mapeditor.logic.preset.dng.fixborder1mountainrock	FixBorder1MountainRock (DnG)
-!core.mapeditor.logic.preset.dng.fixborder1highlandrock	FixBorder1HighlandRock (DnG)
-!core.mapeditor.logic.preset.dng.invertheights	InvertHeights (DnG)
-!core.mapeditor.logic.preset.dng.raiseheights	RaiseHeights (DnG)
-!core.mapeditor.logic.preset.dng.lowerheights	LowerHeights (DnG)
-!core.mapeditor.logic.preset.dng.truncate7500	-7500 truncate (DnG)
-!core.mapeditor.logic.preset.dng.removeanimals	RemoveAnimals (DnG)
-!core.mapeditor.logic.preset.dng.removedoodads	RemoveDoodads (DnG)
-!core.mapeditor.logic.preset.dng.removefish	RemoveFish (DnG)
+!core.mapeditor.logic.preset.dng.createseaground	Meeresgrund unter Wasser (DnG)
+!core.mapeditor.logic.preset.dng.fillwithgras	Wiese auf allem Land (DnG)
+!core.mapeditor.logic.preset.dng.landseagroundtosand	Meeresgrund an Land zu Sandsteinen (DnG)
+!core.mapeditor.logic.preset.dng.truncate5000	Keine Höhe unter -5000 (DnG)
+!core.mapeditor.logic.preset.dng.truncate7500	Keine Höhe unter -7500 (DnG)
+!core.mapeditor.logic.preset.dng.truncate10000	Keine Höhe unter -10000 (DnG)
+!core.mapeditor.logic.preset.dng.invertheights	Höhen umkehren (Land und Wasser tauschen) (DnG)
+!core.mapeditor.logic.preset.dng.deepenwater	Wasser vertiefen (Tiefe x 1,13) (DnG)
+!core.mapeditor.logic.preset.dng.shallowwater	Wasser abflachen (Tiefe / 1,13) (DnG)
+!core.mapeditor.logic.preset.dng.raiseland	Land anheben (Höhe x 1,13) (DnG)
+!core.mapeditor.logic.preset.dng.lowerland	Land absenken (Höhe / 1,13) (DnG)
+!core.mapeditor.logic.preset.dng.setheightzero	Höhe auf 0 setzen (DnG)
+!core.mapeditor.logic.preset.dng.removeanimals	Tiere entfernen (DnG)
+!core.mapeditor.logic.preset.dng.removedoodads	Dekoobjekte entfernen (DnG)
+!core.mapeditor.logic.preset.dng.removeblockingdoodads	Blockierende Dekoobjekte entfernen (DnG)
+!core.mapeditor.logic.preset.dng.removecaves	Tierhöhlen entfernen (DnG)
+!core.mapeditor.logic.preset.dng.removefish	Fische entfernen (DnG)
+!core.mapeditor.logic.preset.dng.removeinaccessibleresources	Für Geologen unerreichbare Rohstoffe entfernen (DnG)
+!core.mapeditor.logic.preset.dng.removeresources	Rohstoffe entfernen (ohne Fische) (DnG)
+!core.mapeditor.logic.preset.dng.removetreesandstones	Bäume und Steine entfernen (DnG)
+!core.mapeditor.logic.preset.dng.removedeposits	Rohstoffvorkommen entfernen (Bäume, Steine, Getreide) (DnG)
+!core.mapeditor.logic.preset.dng.removestones	Steine entfernen (DnG)
+!core.mapeditor.logic.preset.dng.removetrees	Bäume entfernen (DnG)
+!core.mapeditor.logic.preset.dng.removewheat	Getreide entfernen (DnG)
 !core.mapeditor.logicpreset.title	Fertige Vorlage des logischen Editors anwenden
 !core.mapeditor.logicpreset.preset	Vorlage:
 !core.mapeditor.logicpreset.aboutcells	Auf dem logischen Raster: {0}

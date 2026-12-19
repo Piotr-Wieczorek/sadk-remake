@@ -475,4 +475,78 @@ public sealed class ObjectsTests(ITestOutputHelper output)
         Assert.Equal([deposits, doodads, animals, textures],
             ObjectTools.PickOrder([deposits, resources, textures, doodads, animals]).ToList());
     }
+
+    /// <summary>
+    /// With <see cref="MapEditing.EndlessLifetimes"/> (the map editor's) a deposit or doodad whose type has a lifetime (a field,
+    /// a sign) is put down with <see cref="int.MaxValue"/> ticks to live (the maintainer's tester, issue #8); without it, with its
+    /// type's lifetime; a type without a lifetime keeps none either way. Undo gives the map back to the byte.
+    /// </summary>
+    [Fact]
+    public void ObjectsPlacedInTheEditorLiveForever()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open("MP_2P_steinfjord");
+        var edit = new MapEditing(world) { DepositsOnAnyLand = true };
+        var map = edit.Map;
+        var before = LogicTests.Export(world);
+        var field = MatchKit.Registry.Entries(BaseKinds.Deposit).First(e => e.Definition is DepositDef { LifeTime: > 0 });
+        var tree = MatchKit.Registry.Entries(BaseKinds.Deposit).First(e => e.Definition is DepositDef { LifeTime: < 0, TreeTypes.Count: > 0 });
+        var sign = MatchKit.Registry.Entries(BaseKinds.Doodad).First(e => e.Definition is DoodadDef { LifeTime: > 0 });
+        var resources = world.System<ResourceSystem>();
+        var doodads = world.System<DoodadSystem>();
+        var cells = Cells(map).Where(c => edit.CanPlaceDepositOnLand(c) && edit.CanPlaceDeposit(c, field) && edit.CanPlaceDeposit(c, tree)).Take(6).ToList();
+        Assert.Equal(6, cells.Count);
+
+        foreach (bool endless in new[] { false, true })
+        {
+            edit.EndlessLifetimes = endless;
+            edit.Begin("place");
+            var f = edit.AddDeposit(field, cells[endless ? 0 : 1]);
+            var t = edit.AddDeposit(tree, cells[endless ? 2 : 3]);
+            var d = edit.AddDoodad(sign, cells[endless ? 4 : 5].SampleVertex);
+            var record = edit.End();
+            Assert.Equal(endless ? int.MaxValue : ((DepositDef)field.Definition!).LifeTime, resources.Deposits.Single(x => x.Id == f).TtlWithoutOwner);
+            Assert.Equal(((DepositDef)tree.Definition!).LifeTime, resources.Deposits.Single(x => x.Id == t).TtlWithoutOwner);
+            Assert.Equal(endless ? int.MaxValue : ((DoodadDef)sign.Definition!).LifeTime, doodads.ById(d)!.Lifetime);
+            edit.Undo(record);
+            Assert.Equal(before, LogicTests.Export(world));
+        }
+    }
+
+    /// <summary>
+    /// <see cref="MapEditing.PaintKeepsResources"/> (the map editor's; the maintainer's tester, issue #8): a texture painted over a
+    /// cell of fish keeps the fish, whatever texture it is, though the change of pattern bits empties the cell in the original's
+    /// rule (S 00674360), which holds without the flag. Undo gives the map back to the byte.
+    /// </summary>
+    [Fact]
+    public void PaintingATextureKeepsTheFish()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open("MP_2P_steinfjord");
+        var edit = new MapEditing(world);
+        var map = edit.Map;
+        var reg = MatchKit.Registry;
+        Assert.True(reg.TryGet(BaseKinds.Good, "fish", out var fish));
+        var patterns = reg.Entries(BaseKinds.Pattern).Where(e => e.Definition is PatternDef).ToList();
+        var fishCells = Cells(map).Where(c => map.ResourceAt(c).Type == fish.Id).ToList();
+        // a cell of fish and a pattern that differs from its own in the mining bit, so the original's rule empties the cell
+        var (cell, other) = fishCells
+            .SelectMany(c => patterns.Where(p => Mining(p.Id) != Mining(map.PatternAt(c))).Select(p => (c, p.Id)))
+            .First();
+        var before = LogicTests.Export(world);
+
+        foreach (bool keeps in new[] { false, true })
+        {
+            edit.PaintKeepsResources = keeps;
+            edit.Begin("paint");
+            var held = map.ResourceAt(cell);
+            edit.SetPattern(cell, other);
+            if (keeps) Assert.Equal(held, map.ResourceAt(cell));
+            else Assert.Equal(-1, map.ResourceAt(cell).Type);
+            edit.Undo(edit.End());
+            Assert.Equal(before, LogicTests.Export(world));
+        }
+
+        bool Mining(int pattern) => reg.TryGetById(BaseKinds.Pattern, pattern, out var e) && e.Definition is PatternDef { ForMining: true };
+    }
 }

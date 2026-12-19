@@ -146,6 +146,19 @@ public abstract class EditDialog : IDisposable
     protected virtual void LoadPreset(XElement body) { }
 
     /// <summary>
+    /// Whether the dialog opens with the preset last loaded or saved in it (of its <see cref="PresetKind"/>) loaded again, kept
+    /// between runs in the user's choices (<see cref="ToolMemory"/>, under <see cref="PresetMemoryKey"/>); false at first. The
+    /// logical editor remembers its preset (the maintainer's tester, issue #8).
+    /// </summary>
+    protected virtual bool RemembersPreset => false;
+
+    /// <summary>
+    /// The key of the user's choices (<see cref="ToolMemory"/>) under which the last preset of a kind is kept
+    /// (<see cref="RemembersPreset"/>).
+    /// </summary>
+    public static string PresetMemoryKey(string kind) => "dialog.preset." + kind;
+
+    /// <summary>
     /// The window's size when it opens.
     /// </summary>
     protected virtual Vector2I Size => new(540, 600);
@@ -305,6 +318,11 @@ public abstract class EditDialog : IDisposable
         row.AddChild(deletePreset);
         WatchPresets();
         FillPresets(null);
+        if (RemembersPreset && Context.Memory[PresetMemoryKey(PresetKind!)] is { } last && Presets?.Get(last) is { } kept)
+        {
+            TakePreset(kept);
+            FillPresets(kept.Id);
+        }
         return row;
     }
 
@@ -355,8 +373,14 @@ public abstract class EditDialog : IDisposable
     {
         ClearPreview();
         LoadPreset(p.Body);
+        Remember(p);
         if (deletePreset is not null) deletePreset.Disabled = p.Source != PresetSource.User;
         Say(string.Format(Locale.Fetch("!core.mapeditor.dialog.preset.loaded"), p.DisplayName));
+    }
+
+    void Remember(EditorPreset p)
+    {
+        if (RemembersPreset && PresetKind is { } kind) Context.Memory.Put(PresetMemoryKey(kind), p.Id);
     }
 
     void AskPresetName()
@@ -371,6 +395,7 @@ public abstract class EditDialog : IDisposable
                 // the chosen preset under its own name is kept as the user's (copy); another name is a new preset
                 var id = chosen is not null && name == chosen.DisplayName ? chosen.Id : null;
                 var p = store.Save(name, body, id);
+                Remember(p);
                 FillPresets(p.Id);
                 Say(string.Format(Locale.Fetch("!core.mapeditor.dialog.preset.saved"), p.DisplayName));
             });

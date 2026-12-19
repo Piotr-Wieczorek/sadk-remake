@@ -417,10 +417,153 @@ public sealed class LogicTests(ITestOutputHelper output) : IDisposable
         var edit = new MapEditing(world);
         Apply(edit, LogicRuleList.FromXml(Preset("logic", "core.mapeditor.logic.preset.dng.removeanimals")));
         Assert.Empty(resources.Animals);
-        Apply(edit, LogicRuleList.FromXml(Preset("logic", "core.mapeditor.logic.preset.dng.fixborder1standardrock")));
+        Apply(edit, LogicRuleList.FromXml(XElement.Parse("""
+            <Logic grid="cells" seed="1">
+              <Rule name="edge">
+                <If type="core.mapeditor.logic.distance" to="edge" min="0" max="0"/>
+                <Do type="core.mapeditor.logic.settexture" textures="pattern_rock"/>
+              </Rule>
+            </Logic>
+            """)));
         int rock = PatternId("pattern_rock");
         foreach (var c in Cells(map))
             if (c.X == 0 || c.Y == 0 || c.X == map.Width - 1 || c.Y == map.Height - 1) Assert.Equal(rock, map.PatternAt(c));
+    }
+
+    /// <summary>
+    /// The height presets work around the water surface, half a unit below the water level W (a vertex is water where its height
+    /// is below W, S 0067b390): Invert heights is <c>2W − 1 − h</c>, so land and water swap exactly and inverting twice gives the
+    /// map back; Deepen water, Shallower water, Raise land and Lower land scale the distance from the surface on their side only,
+    /// and a vertex stays on its side.
+    /// </summary>
+    [Fact]
+    public void TheHeightPresetsWorkAroundTheWaterSurface()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var edit = new MapEditing(world);
+        var before = Export(world);
+        var heights = map.Heights.ToArray();
+        int w = map.WaterLevel;
+
+        var (_, invert) = Apply(edit, LogicRuleList.FromXml(Preset("logic", "core.mapeditor.logic.preset.dng.invertheights")));
+        for (int i = 0; i < heights.Length; i++) Assert.Equal(2 * w - 1 - heights[i], map.Heights[i]);
+        var (_, back) = Apply(edit, LogicRuleList.FromXml(Preset("logic", "core.mapeditor.logic.preset.dng.invertheights")));
+        Assert.True(map.Heights.SequenceEqual(heights));
+        edit.Undo(back);
+        edit.Undo(invert);
+        Assert.Equal(before, Export(world));
+
+        foreach (var (id, water, deeper) in new[]
+                 {
+                     ("deepenwater", true, true), ("shallowwater", true, false), ("raiseland", false, true), ("lowerland", false, false),
+                 })
+        {
+            var (result, record) = Apply(edit, LogicRuleList.FromXml(Preset("logic", "core.mapeditor.logic.preset.dng." + id)));
+            Assert.Empty(result.Problems);
+            int changed = 0;
+            for (int i = 0; i < heights.Length; i++)
+            {
+                int h = heights[i], now = map.Heights[i];
+                bool wasWater = h < w;
+                Assert.Equal(wasWater, now < w);
+                if (wasWater != water)
+                {
+                    Assert.Equal(h, now);
+                    continue;
+                }
+                // the distance from the surface: times 1.13 or by 1.13, rounded to the nearest height on the same side
+                double d = wasWater ? w - 0.5 - h : h - w + 0.5, d2 = wasWater ? w - 0.5 - now : now - w + 0.5;
+                double want = deeper ? d * 1.13f : d / 1.13f;
+                Assert.True(Math.Abs(d2 - want) <= 0.5 + 1e-9 || d2 == 0.5, $"{id}: {h} -> {now}");
+                if (now != h) changed++;
+            }
+            Assert.True(changed > 0, id);
+            edit.Undo(record);
+            Assert.Equal(before, Export(world));
+        }
+    }
+
+    /// <summary>
+    /// Remove resources takes every ground resource but fish (the maintainer's tester, issue #8); Remove trees, Remove stones and
+    /// Remove wheat take the deposits of their good (wood, stone, the fields <c>field_01</c> and <c>field_egypt</c>), Remove deposits
+    /// all three, and none of them the others (the tent).
+    /// </summary>
+    [Fact]
+    public void TheRemovePresetsTakeWhatTheyName()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var resources = world.System<ResourceSystem>();
+        var edit = new MapEditing(world);
+        var before = Export(world);
+        Assert.True(MatchKit.Registry.TryGet(BaseKinds.Good, "fish", out var fish));
+
+        var held = Cells(map).ToDictionary(c => c, map.ResourceAt);
+        Assert.Contains(held.Values, r => r.Type == fish.Id);
+        Assert.Contains(held.Values, r => r.Type != -1 && r.Type != fish.Id);
+        var (_, record) = Apply(edit, LogicRuleList.FromXml(Preset("logic", "core.mapeditor.logic.preset.dng.removeresources")));
+        foreach (var c in Cells(map))
+            Assert.Equal(held[c].Type == fish.Id ? held[c] : CellResource.None, map.ResourceAt(c));
+        edit.Undo(record);
+        Assert.Equal(before, Export(world));
+
+        // one deposit of every type on free land, so every group has some
+        string GoodOf(Core.Game.Entities.Deposit d) => d.Definition?.Good?.Key ?? "";
+        edit.Begin("place");
+        foreach (var type in MatchKit.Registry.Entries(BaseKinds.Deposit))
+            if (Cells(map).Where(c => edit.CanPlaceDepositOnLand(c, type.Definition as DepositDef)).Skip(1).FirstOrDefault() is var c && c != default)
+                edit.AddDeposit(type, c);
+        var placed = edit.End();
+        var start = Export(world);
+        string[] fields = ["field_01", "field_egypt"];
+        bool IsField(Core.Game.Entities.Deposit d) => fields.Contains(d.Type?.Key);
+        foreach (var (id, gone) in new (string, Func<Core.Game.Entities.Deposit, bool>)[]
+                 {
+                     ("removetrees", d => GoodOf(d) == "wood"), ("removestones", d => GoodOf(d) == "stone"), ("removewheat", IsField),
+                     ("removedeposits", d => GoodOf(d) is "wood" or "stone" || IsField(d)),
+                 })
+        {
+            var all = resources.Deposits.ToList();
+            Assert.Contains(all, d => gone(d));
+            Assert.Contains(all, d => !gone(d));
+            var (result, r) = Apply(edit, LogicRuleList.FromXml(Preset("logic", "core.mapeditor.logic.preset.dng." + id)));
+            Assert.Empty(result.Problems);
+            Assert.Equal(all.Where(d => !gone(d)).Select(d => d.Id), resources.Deposits.Select(d => d.Id));
+            edit.Undo(r);
+            Assert.Equal(start, Export(world));
+        }
+        edit.Undo(placed);
+        Assert.Equal(before, Export(world));
+    }
+
+    /// <summary>
+    /// Remove resources inaccessible to geologists: a mining cell a geologist never digs (<c>IsCellDiggableByScholar</c> S 0052dfa0:
+    /// grid bit 0x1, 0x80 or 0x400; or a cliff, 0x40, which the search does not reach) holds no resource afterwards; every other
+    /// cell keeps its own.
+    /// </summary>
+    [Fact]
+    public void RemoveInaccessibleResourcesLeavesTheDiggableCells()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var edit = new MapEditing(world);
+        var before = Export(world);
+        var resources = Cells(map).ToDictionary(c => c, map.ResourceAt);
+        var (result, record) = Apply(edit, LogicRuleList.FromXml(Preset("logic", "core.mapeditor.logic.preset.dng.removeinaccessibleresources")));
+        Assert.Empty(result.Problems);
+        foreach (var c in Cells(map))
+        {
+            bool inaccessible = map.HasBits(c, GridBits.Mining) && (map.HasBits(c, GridBits.Blocked) || map.HasBits(c, GridBits.Deposit)
+                || map.HasBits(c, GridBits.LogicObject) || map.HasBits(c, GridBits.Cliff));
+            if (inaccessible) Assert.Equal(-1, map.ResourceAt(c).Type);
+            else Assert.Equal(resources[c], map.ResourceAt(c));
+        }
+        edit.Undo(record);
+        Assert.Equal(before, Export(world));
     }
 
     /// <summary>
