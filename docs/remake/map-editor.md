@@ -270,6 +270,8 @@ defaults, hills, fault lines, rough ground); tests `GenerateTests`]
 | Mirror map | chooses the Mirror mode (§3.4): a fair multiplayer map from one part of it, or a part turned over [implemented: `core.mapeditor.mirror`] |
 | Resize map | a new size, the map stretched to it or placed freely on it (§3.5) [implemented: `core.mapeditor.resize`] |
 | Water shader | the map's water look: one of `graphics.xml`'s water presets, the index the map info keeps (below) [implemented: `core.mapeditor.water`] |
+| Mods of this map, Scripts | the mods the map carries or requires (§6.1) and its C# script (§6.2), Remake format only [implemented: `core.mapeditor.mods`, `core.mapeditor.scripts`] |
+| Ground looks | a look of the map's own, started from a look of the game, its type part written and tried on the ground at once (§4.5), Remake format only [implemented: `core.mapeditor.groundlooks`] |
 | Sacrifices and starting goods | per tribe, the sacrifices its temples offer on this map and the goods its headquarters starts with (§3.8); also an icon of the icon bar [implemented: `core.mapeditor.tribes`] |
 | Swap objects | one ground texture or object kind replaced by another, as a list of swaps (§3.6) [implemented: `core.mapeditor.swap`] |
 | Logical editor | finds the cells that meet conditions and changes them by operations (§3.7) [implemented: `core.mapeditor.logic`] |
@@ -1618,7 +1620,7 @@ always to the same bytes (`OwnContent.Files`, `ModPack`):
 |---|---|
 | `mod.xml` | id, version 1.0.0, and `<Content sha256>`: the digest of the other files, since a mod's content hash counts its manifest and definitions but not its assets (mods.md §9.1), and a changed picture or sound must give the map another mod set |
 | `defs/content.xml` | a `<Pattern>` per texture (its flags, `<MiniMapColor>`, `GfxName` = its key) and a `<Sound Type="Ambient">` per sound (range, volume, priority, looping, its file) |
-| `assets/game/settings/terrain_static_data.xml` | a `<Pattern name>` per texture: its pictures, `texScale`/`nrmScale`, `parallaxHeight`, `transition`, `type`, merged with the base game's (the open path any mod draws a texture through, [renderer.md](renderer.md) §10.4) |
+| `assets/game/settings/terrain_static_data.xml` | a `<Pattern name>` per texture: its pictures, `texScale`/`nrmScale`, `parallaxHeight`, `transition`, `type` (a number, or a named look's name), merged with the base game's (the open path any mod draws a texture through, [renderer.md](renderer.md) §10.4) |
 | `assets/game/map/textures/map.<id>/<key>.dds` | the picture (BC7), `<key>_n.dds` the normal map (BC5), `<key>_d.dds` the depth map (BC4), each with its whole mip chain ([assets.md](assets.md) §6.2) |
 | `assets/game/sound/ambients/map.<id>/<key>.<ogg\|wav>` | a sound's file |
 | `assets/game/language/<lang>/map.<id>.txt` | the names, `!map.<id>.<key>` TAB name; the entries' `Name` is that key |
@@ -1637,7 +1639,7 @@ time in a run the editor says so in plain words and waits for the yes; afterward
 | Relief strength | how steep a generated normal map makes the relief (the remake's design value 8 [inferred]) |
 | Picture size on the ground | how many world units one picture covers (`texScale` = its inverse, the normal and depth maps tiled alike); at first the middle one of the base game's patterns of the look |
 | Depth | how deep the depth map reaches below the ground, in world units (`parallaxHeight`; 0 at first, the original's default, `TerrainPatternDef::ctor` S 006ba3f0) |
-| Look, Edge | the pattern type (`shaders/terrain/types.xml`) and the transition mask (`graphics.xml`) |
+| Look, Edge | the pattern type (`shaders/terrain/types.xml`: the base game's seven by number, a mod's or the map's own looks, §4.5, by name) and the transition mask (`graphics.xml`) |
 | Ground | blocked, buildings, mines, ship ground, planting (`PatternDef`); a new texture is ground to build and plant on |
 | Minimap colour | the cell's colour on the minimap; at first the picture's mean colour |
 | Name | its name in the list, in each of the game's languages |
@@ -1662,7 +1664,53 @@ time in a run the editor says so in plain words and waits for the yes; afterward
   the content is not saved, and the content mod goes with the other mods. Check map names cells whose texture and places
   whose sound no loaded mod has (the map's own content missing), and own entries not loaded yet (`ContentChecks`).
 - **Intents** for script flows and mods: `core.mapeditor.content.texture`, `.preview`, `.sound`, `.remove`
-  ([development.md](../development.md)).
+  ([development.md](../development.md)); `look` names a ground look of the map's own (by its key) or a mod's (by its type's name).
+
+### 4.5 Ground looks of the map's own (Remake format)
+
+A ground look is how a texture is drawn: a type of `shaders/terrain/types.xml` ([renderer.md](renderer.md) §10.6), whose shaders
+are a type part (`terrain_uv`, `terrain_surface`), a light part and a pass around `terrain/common.gdshaderinc`. A map in the Remake
+format brings looks of its own (the maintainer, 2026-12-15): **Edit, Ground looks…** (beside Mods of this map and Scripts; greyed
+out in the Original format) makes one, and the content mod (§4.4) carries it. [implemented: `src/Sadk.MapEditor/Looks/`]
+
+| Part | |
+|---|---|
+| Look | the map's own look to change, or New look |
+| Start from | a look of the table (the base game's seven, a mod's, the map's own): its type part, light part and flags replace the rows' |
+| Name | the look's name in the lists (New texture's Look) |
+| Light | a light part of `shaders/terrain/light/` (`diffuse`, `specular`, or a mod's) |
+| It reads | the sky's cube map (`environmentCube`, as the swamp) and the mirror (`mirror`, as the ice: the planar reflection and the screen-space pair) |
+| Try it on | the texture the look is tried on, at first the one under the view's centre |
+| The type part | the text field (Godot's `CodeEdit`: line numbers, the shading language's words in colour, error lines marked) |
+
+- **Tried on the ground at once**: a pause of 0.6 s in the typing (or Try on the ground) compiles the look, every pass for the
+  patch meshes and for the terrain on the graphics processor (`TERRAIN_GPU`), and draws the texture tried on through it around
+  the view's centre (the test patch of §4.4; the map is not changed). The dialog opens at the editor's right edge so that place
+  stays in sight. Godot reports a shader's errors only to its log: a logger of the engine's (`OS.AddLogger`) catches them while a
+  material made for the purpose takes the shader, which is when Godot 4.7.2 compiles it (setting the text compiles nothing,
+  measured). The errors are listed in the dialog by the type part's own lines (an error in an included file by its file and line),
+  each once with the passes it is found in when not all, and their lines are marked in the text; while the text does not compile
+  the ground keeps the last look that did. The four passes compile in 20 to 90 ms (Debug, the processor capped at 15 W).
+- **Started from a look**: the type part its solid wrapper includes (not its light part, its pass or a reflection), with its
+  relative includes made `vfs://` paths, so it compiles wherever it is written; the light part the wrapper names; the table's
+  flags. The base looks' type parts already follow the terrain on the graphics processor: their functions take the layer drawn
+  (`TerrainLayer`) and read its pictures through `terrain_layer_normal_tex`, never the material's uniforms.
+- **Keep** checks that every pass compiles and writes the look into the content mod (§4.4) as its texture is written: the map saved
+  and opened again with it. The look's key comes from its name (unique among the map's textures, looks and sounds):
+
+| File of the content mod | |
+|---|---|
+| `patches/looks.xml` | adds a `<Type name="map.<id>.<key>" title solid blend [environmentCube] [mirror]>` per look to `shaders/terrain/types.xml` (a mirroring look with its `<Reflection mode="ScreenSpace">`) |
+| `assets/shaders/terrain/map.<id>/<key>.gdshaderinc` | the type part as written |
+| `assets/shaders/terrain/map.<id>/<key>.gdshader`, `<key>_blend.gdshader` | the wrappers (`GroundLooks.Wrapper`): `shader_type` first, the blend pass's render mode and define, the reflection, the part, the light, the pass, every include a `vfs://` path; a mirroring look's `<key>_ssr.gdshader`, `<key>_ssr_blend.gdshader` |
+
+- **Named, not numbered**: the look's type has a name (`map.<id>.<key>`) and no `id`; the table gives it its number when it is read
+  (renderer.md §10.6), so the looks of two maps or mods never meet. New texture lists it by its name and writes the name into the
+  texture's `<Pattern type>`; a test play and every match on the map draw it from the package.
+- **Remove this look** takes it out of the content, unless a texture of the map's own has it (the dialog names them).
+- **Intents** for script flows and mods: `core.mapeditor.looks.preview {look?, from?, title?, part?, light?, cube?, mirror?, on?}`
+  (the dialog with these values, tried) and `core.mapeditor.looks.keep` (kept without the question; `part` is a file).
+- The remake's own: the original's editor has no looks of a map's own.
 
 ## 5. Undo [draft]
 
@@ -2157,6 +2205,10 @@ and File, Import DnG map (§6.5: DnG's container and layout read, the map conver
 harbour pavement swapped, a report) [implemented, 2026-12-13; confirmed by DnG's map pack of 200 maps]. The game's look (§2) and the objects' pictures drawn by
 the game's renderer (§4.2) [implemented, 2026-12-13]. The handbook (§3, Help), in English and German with its pictures taken by
 `tools/handbook-shots.sh` [implemented, 2026-12-13].
+
+Ground looks of the map's own (§4.5) are built [implemented, 2026-12-19]: Edit, Ground looks, a look started from a look of the
+game, written in the dialog and tried on the ground while it is typed, kept in the content mod; the looks of mods and maps named,
+their numbers given at the load (renderer.md §10.6).
 
 The tester's list of 2026-12-16 (sadk-remake issue 2) is built [implemented, 2026-12-16]: a user's brush named by its name, the
 brush list in groups with a biome and a search, the tester's 68 brushes shipped with core.mapeditor (§4.2); deposits and animals

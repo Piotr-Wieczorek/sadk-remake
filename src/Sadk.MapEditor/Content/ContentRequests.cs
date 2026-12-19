@@ -75,6 +75,12 @@ public sealed record TextureRequest
     public int Transition { get; init; }
 
     /// <summary>
+    /// The look by name (a look of the map's own or a mod's, <see cref="OwnTexture.Look"/>), or null for the numbered look of
+    /// <see cref="Type"/>.
+    /// </summary>
+    public string? Look { get; init; }
+
+    /// <summary>
     /// The ground flags (<see cref="OwnTexture"/>); a new texture is ground to build and plant on, as the base game's meadows.
     /// </summary>
     public bool Blocked { get; init; }
@@ -103,7 +109,7 @@ public sealed record TextureRequest
     {
         Key = t.Key, Names = t.Names, Normal = t.Normal is null ? ReliefSource.None : ReliefSource.Given,
         Depth = t.DepthMap is null ? ReliefSource.None : ReliefSource.Given, TileSize = t.TexScale > 0 ? 1 / t.TexScale : 10,
-        ParallaxDepth = t.Depth, Type = t.Type, Transition = t.Transition, Blocked = t.Blocked, ForBuilding = t.ForBuilding,
+        ParallaxDepth = t.Depth, Type = t.Type, Look = t.Look, Transition = t.Transition, Blocked = t.Blocked, ForBuilding = t.ForBuilding,
         ForMining = t.ForMining, ForShip = t.ForShip, ForPlanting = t.ForPlanting, MiniMapColor = t.MiniMapColor,
     };
 
@@ -155,7 +161,7 @@ public sealed record TextureRequest
         {
             Key = key, Names = Names, Blocked = Blocked, ForBuilding = ForBuilding, ForMining = ForMining, ForShip = ForShip,
             ForPlanting = ForPlanting, MiniMapColor = MiniMapColor ?? TextureMaking.MeanColour(images.Picture), TexScale = scale,
-            NrmScale = scale, Depth = Math.Max(0, ParallaxDepth), Type = Type, Transition = Transition, Picture = [],
+            NrmScale = scale, Depth = Math.Max(0, ParallaxDepth), Type = Type, Look = Look, Transition = Transition, Picture = [],
         }, images);
         if (old is null) return made;
         // what is kept stays as it was stored

@@ -10,8 +10,9 @@ namespace Core.Game.Rendering.Buildings;
 /// globals <see cref="TextureGlobal"/>, <see cref="TilesGlobal"/>, <see cref="MappingGlobal"/> and <see cref="OnGlobal"/>
 /// (core.game's, <c>shaders/buildings/plot_cover.gdshaderinc</c>), which the streets are cut off by. The texture starts blank;
 /// the tiles a plot that comes, goes or moves reaches are rastered again from the plots on the shown map's
-/// <see cref="MapData.PlotCover"/>, by one job at a time on a worker, which makes each tile's layer there, and the layers
-/// are put in on the main thread. No texels are kept on the CPU, and a change sends only its tiles.
+/// <see cref="MapData.PlotCover"/>, by one job at a time on a worker, which makes each tile's layer there (in one working
+/// layer kept for the shown map), and the layers are put in on the main thread. No texels are kept on the CPU, and a change
+/// sends only its tiles.
 /// </summary>
 public sealed class PlotCoverLayer : IMapLayer
 {
@@ -39,6 +40,9 @@ public sealed class PlotCoverLayer : IMapLayer
     // the tiles to raster again, each once
     readonly List<int> pending = new();
     bool[] marked = [];
+    // the working layer every job of the shown map rasters its tiles in, one job at a time (Godot copies it into each tile's
+    // image); a job abandoned with its map keeps the array it was given
+    byte[] layerBytes = [];
     Terrain.WorkerJob<(int[] Tiles, Image[] Layers)>? job;
 
     public string Name => "core.game.plotcover";
@@ -65,6 +69,7 @@ public sealed class PlotCoverLayer : IMapLayer
         var layout = TileLayout.Fit(texels.Width, texels.Height, Image.Format.R8, 1, TileSide, TileSide, Border, false, TileLayout.MostLayers());
         texture = new TiledTexture(layout);
         marked = new bool[layout.Count];
+        layerBytes = new byte[layout.LayerBytes];
         // a blank texture is no cover: only the tiles the plots already claimed reach are rastered
         foreach (var s in map.PlotCover.Shapes) OnChanged(s.Box);
         map.PlotCover.Changed += OnChanged;
@@ -86,6 +91,7 @@ public sealed class PlotCoverLayer : IMapLayer
         job = null;
         pending.Clear();
         marked = [];
+        layerBytes = [];
     }
 
     public void Frame(double delta)
@@ -104,6 +110,7 @@ public sealed class PlotCoverLayer : IMapLayer
         foreach (int t in tiles) marked[t] = false;
         var layout = texture.Layout;
         var cover = texels;
+        var bytes = layerBytes;
         // the plots that reach each tile's layer, taken on the main thread (the plot list is the main thread's)
         var shapes = new List<PlotCover.Shape>[tiles.Length];
         var slot = new Dictionary<int, int>(tiles.Length);
@@ -119,7 +126,6 @@ public sealed class PlotCoverLayer : IMapLayer
         job = Terrain.WorkerJob<(int[], Image[])>.Start(Terrain.GodotTerrainWorkers.Shared, "plot cover", () =>
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            var bytes = new byte[layout.LayerBytes];
             var layers = new Image[tiles.Length];
             int plots = 0;
             for (int i = 0; i < tiles.Length; i++)

@@ -48,6 +48,16 @@ game's includes compiles unchanged; one that samples these globals itself is cha
   texture, or through the include that owns the texture (`fow.gdshaderinc`, `terrain/occlusion.gdshaderinc`,
   `buildings/plot_cover.gdshaderinc`, the terrain's own includes).
 
+**Ground looks by name** (data, an addition: every file that loaded before loads unchanged; no marked line changed).
+
+- `shaders/terrain/types.xml <Type>` may leave out `id` and have only a `name` (`<mod id>.<name>`): a look of a mod or a map,
+  numbered when the table is read, after every numbered one (renderer.md §10.6 "Looks by name"). `terrain_static_data.xml
+  <Pattern type>` may name a look instead of numbering it. A map whose content mod has a look of its own (the map editor's
+  Edit, Ground looks) names it so: such a map needs 0.4.
+
+Release note: a mod's or a map's ground look has a name, and the game numbers it when it loads, so the looks of two mods or
+maps never meet; the base game's seven keep their numbers 0 to 6.
+
 **A sacrifices view counts its changes** (pattern 3, docs/remake/sim-boundary.md §4.4; a mod's system that implements
 `ISacrificesView` adds one member, nothing else changes).
 

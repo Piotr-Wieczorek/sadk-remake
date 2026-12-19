@@ -33,6 +33,7 @@ public sealed class TextureDialog : ContentDialog
     ColorPickerButton? colour;
     HBoxContainer? previews;
     bool colourChosen, busy;
+    TerrainTypes types = new();
 
     public TextureDialog(EditorContext context) : base(context, "!core.mapeditor.content.texture.title")
     {
@@ -45,6 +46,7 @@ public sealed class TextureDialog : ContentDialog
     protected override bool CanCollect => false;
     protected override string ApplyText => "!core.mapeditor.content.keep";
     protected override Vector2I Size => new(640, 760);
+    protected override bool BesideTheView => true;
 
     /// <summary>
     /// The request as the dialog's rows give it.
@@ -98,11 +100,12 @@ public sealed class TextureDialog : ContentDialog
         depth = DialogRows.Number(0, 10, 0.05, request.ParallaxDepth, _ => { });
         depth.TooltipText = Locale.Fetch("!core.mapeditor.content.depth.about");
         DialogRows.Row(grid, "!core.mapeditor.content.depth", depth);
-        var types = TerrainTypes.Read(Context.Render.Document(TerrainTypes.Path));
+        types = TerrainTypes.Read(Context.Render.Document(TerrainTypes.Path));
         look = new OptionButton { AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
+        // the numbered looks with their numbers, the named ones (a mod's, the map's own) by their titles: their numbers are this run's
         foreach (var t in types.ById.Values.OrderBy(t => t.Id))
         {
-            look.AddItem($"{t.Name} ({t.Id})", t.Id);
+            look.AddItem(t.Named ? LookTitle(t) : $"{t.Name} ({t.Id})", t.Id);
         }
         DialogRows.Row(grid, "!core.mapeditor.content.look", look);
         edge = DialogRows.Choice(Enumerable.Range(1, Math.Max(1, Context.Shown.Settings.Transitions.Count))
@@ -176,7 +179,7 @@ public sealed class TextureDialog : ContentDialog
         strength!.Value = request.Strength;
         tile!.Value = request.TileSize;
         depth!.Value = request.ParallaxDepth;
-        int at = look!.GetItemIndex(request.Type);
+        int at = look!.GetItemIndex(request.Look is { } named ? types.Named(named)?.Id ?? -1 : request.Type);
         look.Select(at >= 0 ? at : 0);
         edge!.Select(Math.Clamp(request.Transition, 0, edge.ItemCount - 1));
         blocked!.ButtonPressed = request.Blocked;
@@ -205,7 +208,8 @@ public sealed class TextureDialog : ContentDialog
             Names = names.Where(kv => kv.Value.Text.Trim().Length > 0).ToDictionary(kv => kv.Key, kv => kv.Value.Text.Trim()),
             Picture = picture.Text.Trim(), Normal = (ReliefSource)normalSource!.Selected, NormalFile = normalFile!.Text.Trim(),
             Depth = (ReliefSource)depthSource!.Selected, DepthFile = depthFile!.Text.Trim(), Strength = strength!.Value,
-            TileSize = (float)tile!.Value, ParallaxDepth = (float)depth!.Value, Type = look!.GetSelectedId(), Transition = edge!.Selected,
+            TileSize = (float)tile!.Value, ParallaxDepth = (float)depth!.Value, Type = look!.GetSelectedId(),
+            Look = types.Get(look.GetSelectedId()) is { Named: true } n ? n.Name : null, Transition = edge!.Selected,
             Blocked = blocked!.ButtonPressed, ForBuilding = building!.ButtonPressed, ForMining = mining!.ButtonPressed,
             ForShip = ship!.ButtonPressed, ForPlanting = planting!.ButtonPressed,
             MiniMapColor = colourChosen ? new Rgba((byte)c.R8, (byte)c.G8, (byte)c.B8, 255) : null,
@@ -312,6 +316,10 @@ public sealed class TextureDialog : ContentDialog
     }
 
     protected override void OnClosing() => patch.Dispose();
+
+    // a named look's title: the map's own by the title its author gave it
+    string LookTitle(TerrainType t) =>
+        Context.Session.OwnContent?.LookNamed(t.Name) is { } own ? (own.Title.Length > 0 ? own.Title : own.Key) : t.Shown;
 
     static string NameOf(IReadOnlyDictionary<string, string> names, string key) =>
         names.TryGetValue(Locale.Language, out var n) ? n : names.Values.FirstOrDefault() ?? key;

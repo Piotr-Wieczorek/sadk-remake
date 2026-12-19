@@ -151,6 +151,12 @@ public abstract class EditDialog : IDisposable
     protected virtual Vector2I Size => new(540, 600);
 
     /// <summary>
+    /// Whether the window opens at the right edge of the editor instead of over its centre: a dialog that shows something around the
+    /// view's centre (a texture or a look tried on the ground) keeps that place in sight.
+    /// </summary>
+    protected virtual bool BesideTheView => false;
+
+    /// <summary>
     /// Called when the dialog closes, before its window goes.
     /// </summary>
     protected virtual void OnClosing() { }
@@ -241,6 +247,11 @@ public abstract class EditDialog : IDisposable
         Context.Session.Selection.Changed += SelectionChanged;
         parent.AddChild(window);
         window.PopupCentered(Size);
+        if (BesideTheView && parent.GetViewport() is { } view)
+        {
+            var area = view.GetVisibleRect().Size;
+            window.Position = new Vector2I(Math.Max(0, (int)area.X - window.Size.X - 16), Math.Max(0, ((int)area.Y - window.Size.Y) / 2));
+        }
     }
 
     HBoxContainer WhereRow()

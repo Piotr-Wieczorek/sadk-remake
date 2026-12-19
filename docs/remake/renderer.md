@@ -1315,12 +1315,15 @@ chunk, pattern, pass and level), which the merged pass removes.
   the frame's marked tiles are made and sent once each (`Texture2DArray.UpdateLayer`), so the bytes moved follow the
   change's size, not the map's. A tile's layer is made, when it is sent, from what the texture is made of (`TileFill`):
   the heights, normals and cell layers from the surface (`TerrainSurface`) and the cells' patterns, so the graphics
-  device holds the only copy of the texture; the refined heights, whose slopes cost the most to make, keep the layers of
-  the tiles that changed once and make only their changed texels again. A grid kept on the CPU anyway (the fog of war's
+  device holds the only copy of the texture; the refined heights, whose slopes cost the most to make, the normals and the
+  cell layers keep the layers of the tiles that changed once and make only their changed texels again. They are never
+  dropped: on `MP_6P_megagrid` with six computer players at speed 20 (release export, Low detail) the kept layers grow to
+  23.6 MB over 22 minutes (5.9 hours of game time) and level off, 6 % of the 384 MB the whole copies held
+  (`TerrainGpu.KeptBytes`, the STATS line's `kept=`). A grid kept on the CPU anyway (the fog of war's
   overlay and block mask, the water's overlay and shore field, the blend scales, the blocks' levels) has its layers
   copied from it. Textures worked out on a worker have their changed tiles' layers made there and only put in on the
-  main thread: the baked normals, the plot cover (rastered per tile from the plots, no texels kept; the texture starts
-  blank), the ground occlusion (with mipmaps and a border of 8 texels, as the baked normals). A texture read texel by
+  main thread: the baked normals, the plot cover (rastered per tile from the plots in one working layer kept per shown
+  map, no texels kept; the texture starts blank), the ground occlusion (with mipmaps and a border of 8 texels, as the baked normals). A texture read texel by
   texel (`texelFetch`: the heights, normals, layers, scales, the blocks' levels) needs no border: a lookup at a seam
   reads its own tile. A filtered one (the baked normals, the water's overlay and shore field) keeps a border of its
   neighbours' texels in each layer (the map's edge texels repeated past its sides), which makes the filter's reads at a
@@ -1384,7 +1387,7 @@ position present, where the patch meshes had one per pattern and pass.
   run mixes its layers' colours, normal maps and specular values by coverage and lights the mix once: in a transition
   the two patterns' bumps blend instead of being lit apart. The screenshot comparison against the separate passes
   measures the difference.
-- **Looks stay data** (map editor backlog, "no way to make a terrain look"): a look is still a type part, a light part and
+- **Looks stay data**: a look is a type part, a light part and
   a solid and a blend wrapper of `terrain/common.gdshaderinc`; the run's mixing lives in the shared pass files, so every
   look, a mod's or a map's included, merges its own runs. One material per terrain type and run position, made from the
   type's own wrapper text with `TERRAIN_GPU` defined after its `shader_type` line (its relative includes written against
@@ -1393,9 +1396,19 @@ position present, where the patch meshes had one per pattern and pass.
   and parallax values) as its first argument and reads a layer's own pictures through `terrain_layer_normal_tex`, never
   the material's uniforms. Compiled without `TERRAIN_GPU` a type's wrapper draws one pattern on its own from its
   material's uniforms (`TerrainPatternMaterial`, a layer standing for the material, `terrain_material_layer`): the map
-  editor's test patch of a new texture (map-editor.md §4.4). The
+  editor's test patch of a new texture and of a ground look being written (map-editor.md §4.4, §4.5). The
   specular light part reads the run's mixed specular values (`terrain_spec`, a varying the fragment shader sets) in
   place of the material's `spec`.
+- **Looks by name** (`TerrainTypes`): a type is numbered (`id`: the original's 0 to 6, and a mod's that replaces one of
+  them or still numbers its own) or named (no `id`, only `name`: a mod's or a map's look, `<mod id>.<name>`). The table
+  gives the named ones their numbers when it is read, after the highest numbered one and in the ordinal order of their
+  names, so the looks of two mods or maps never meet however the mods load, and the same table gives the same numbers on
+  every machine; the numbers are the drawing's own (the materials, the pattern table's row) and are never stored. A
+  pattern's `type` is a number or a look's name (`Pattern.TypeName`), which the terrain layer resolves when it loads
+  (`TerrainTypes.Resolve`; an unknown name is reported and not drawn). Two entries of one number or one name replace each
+  other, the later kept; a named entry that takes a numbered one's name is left out with a problem. A mod adds a look by
+  a patch of the table (mods.md §6.6) or by its own `types.xml`, which merges by `name` when it has no `id`: the map
+  editor's content mod adds its looks by `patches/looks.xml` (map-editor.md §4.5).
 
 **Kept from the patch meshes**: the faithful look's levels, selection, stitching and hard switch; the refined looks'
 geomorph and kept ground; the ground layers on the drawn level (they read the same per-block texture); picking, placement

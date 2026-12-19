@@ -235,7 +235,7 @@ internal sealed class TerrainGpu : IDisposable
     /// <summary>
     /// The bytes kept on the CPU of the textures' tiles that changed (<see cref="TiledTexture.KeptBytes"/>).
     /// </summary>
-    public long KeptBytes => heights.KeptBytes + normals.KeptBytes;
+    public long KeptBytes => heights.KeptBytes + normals.KeptBytes + layers.KeptBytes;
 
     /// <summary>
     /// The textures' size on the graphics device in bytes (heights, slopes, normals, layers, scales, the pattern table; the

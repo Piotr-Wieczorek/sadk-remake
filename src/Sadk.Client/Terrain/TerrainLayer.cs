@@ -197,6 +197,8 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         var rc = renderer.Context;
         types = TerrainTypes.Read(rc.Document(TerrainTypes.Path));
         foreach (var p in types.Problems) Note(p);
+        // a pattern that names its look (a mod's or a map's) gets the number the table gave it (an unknown name: -1, not drawn)
+        types.Resolve(map.Settings.Patterns);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var g = map.Geometry;
         // the records from every pattern property, in the original's order (CTerrainPatternManager::Init S 006bb3a0); a
@@ -206,7 +208,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         bool Drawable(TerrainPattern p)
         {
             if (types.Get(p.Type) is not null) return true;
-            Note($"pattern {p.Name}: type {p.Type} has no entry in {TerrainTypes.Path}: not drawn");
+            Note($"pattern {p.Name}: type {p.TypeName ?? p.Type.ToString(System.Globalization.CultureInfo.InvariantCulture)} has no entry in {TerrainTypes.Path}: not drawn");
             return false;
         }
         var records = TerrainMesher.BuildRecords(properties, map.Settings.Patterns, Drawable);

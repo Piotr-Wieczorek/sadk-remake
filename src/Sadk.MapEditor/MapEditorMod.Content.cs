@@ -111,11 +111,13 @@ public sealed partial class MapEditorMod
     /// file), <c>normal</c> and <c>depth</c> (<c>none</c>, <c>generated</c> or a file), <c>strength</c>, <c>tile</c> (world units a picture
     /// covers), <c>depthunits</c> (parallax depth), <c>type</c>, <c>edge</c> (from 1), the flags <c>blocked</c>, <c>building</c>,
     /// <c>mining</c>, <c>ship</c>, <c>planting</c> (<c>true</c> or <c>false</c>), <c>colour</c> (<c>#rrggbb</c>), <c>key</c> (the texture
-    /// changed); what is not given keeps the changed texture's value or a new one's default.
+    /// changed), <c>look</c> (a named look in place of <c>type</c>: a look of the map's own by its key, or a mod's by its type's name);
+    /// what is not given keeps the changed texture's value or a new one's default.
     /// </summary>
     public sealed record TextureParams(string? Name = null, string? Picture = null, string? Normal = null, string? Depth = null,
         float Strength = float.NaN, float Tile = float.NaN, float DepthUnits = float.NaN, int Type = -1, int Edge = 0, string? Blocked = null,
-        string? Building = null, string? Mining = null, string? Ship = null, string? Planting = null, string? Colour = null, string? Key = null)
+        string? Building = null, string? Mining = null, string? Ship = null, string? Planting = null, string? Colour = null, string? Key = null,
+        string? Look = null)
     {
         /// <summary>
         /// The request: a changed texture's values, else a new texture's defaults, with what the parameters give.
@@ -146,11 +148,15 @@ public sealed partial class MapEditorMod
                 Key = own?.Key, Names = Name is null ? r.Names : Names(Name), Picture = Picture ?? "", Normal = normal, NormalFile = normalFile,
                 Depth = depth, DepthFile = depthFile, Strength = float.IsNaN(Strength) ? r.Strength : Strength,
                 TileSize = float.IsNaN(Tile) ? r.TileSize : Tile, ParallaxDepth = float.IsNaN(DepthUnits) ? r.ParallaxDepth : DepthUnits,
-                Type = Type >= 0 ? Type : r.Type, Transition = Edge > 0 ? Edge - 1 : r.Transition,
+                Type = Type >= 0 ? Type : r.Type, Look = Look is { Length: > 0 } l ? LookName(c, l) : Type >= 0 ? null : r.Look,
+                Transition = Edge > 0 ? Edge - 1 : r.Transition,
                 Blocked = Flag(Blocked, r.Blocked), ForBuilding = Flag(Building, r.ForBuilding), ForMining = Flag(Mining, r.ForMining),
                 ForShip = Flag(Ship, r.ForShip), ForPlanting = Flag(Planting, r.ForPlanting), MiniMapColor = colour,
             };
         }
+
+        // a look of the map's own by its key, else a type's name as given
+        static string LookName(EditorContext c, string look) => c.Session.OwnContent?.Look(look) is { } own ? c.Session.OwnContent.KeyOf(own.Key) : look;
 
         static bool Flag(string? text, bool now) => text is { Length: > 0 } ? bool.TryParse(text, out var b) ? b : throw new FormatException(text) : now;
     }

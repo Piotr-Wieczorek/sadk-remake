@@ -2258,6 +2258,82 @@ chosen it reads slightly differently at mid distance. Additive effects (glows, s
 are not fogged in the original: give them `render_mode fog_disabled;`. The shared includes under `shaders/sadk/`
 (light, shadow, gamma, reflection) are the engine's and may be replaced by a mod like any other file.
 
+### Ground looks
+
+A ground look is how a texture is drawn: an entry of `shaders/terrain/types.xml` with the shader of its opaque pass and of
+its blend pass. A texture (`terrain_static_data.xml <Pattern>`) names its look in `type`. The base game's seven looks are
+numbered 0 to 6 (plain, under water, swamp, specular, lava, flowing lava, ice); yours has a name that begins with your mod's
+id, and the game gives it a number when it loads, after every numbered one, so your looks and another mod's or a map's never
+meet. Add it with a patch (or with a `types.xml` of your own, which is merged into the base game's):
+
+```xml
+<!-- patches/looks.xml -->
+<Patches>
+  <Patch file="shaders/terrain/types.xml">
+    <Add xpath="/TerrainTypes">
+      <Type name="mymod.glow" title="Glowing moss"
+            solid="shaders/terrain/mymod/glow.gdshader" blend="shaders/terrain/mymod/glow_blend.gdshader"/>
+    </Add>
+  </Patch>
+</Patches>
+```
+
+```xml
+<!-- assets/game/settings/terrain_static_data.xml: a texture with the look -->
+<terrain_static_data><Patterns>
+  <Pattern name="mymod.moss" texture="game/map/textures/mymod/moss.dds" texScale="0.1 0.1" type="mymod.glow"/>
+</Patterns></terrain_static_data>
+```
+
+`mirror="true"` makes the look read the planar mirror (as the ice; add `<Reflection mode="ScreenSpace" solid="…" blend="…"/>`
+for the screen-space reflection), `environmentCube="true"` gives it the sky's cube map as `env_cube` with `has_env_cube` (as
+the swamp). A `<Type id="2" …>` replaces a base look for every texture that has it.
+
+A look's shader is a wrapper around four parts: the terrain's shared part, your **type part**, a light part and a pass.
+Keep `shader_type` on the first line (the terrain on the graphics processor defines `TERRAIN_GPU` after it); the blend wrapper
+adds its render mode and `TERRAIN_BLEND_PASS`:
+
+```glsl
+// assets/shaders/terrain/mymod/glow.gdshader            (glow_blend.gdshader: the same with the two blend lines)
+shader_type spatial;
+// render_mode blend_mix, depth_draw_never;               the blend wrapper's two lines
+// #define TERRAIN_BLEND_PASS
+#include "vfs://shaders/terrain/mymod/glow.gdshaderinc"
+#include "vfs://shaders/terrain/light/diffuse.gdshaderinc"   // or light/specular
+#include "vfs://shaders/terrain/passes/solid.gdshaderinc"    // passes/blend in the blend wrapper
+```
+
+The type part defines two functions; start from a base look's (`shaders/terrain/types/*.gdshaderinc`):
+
+```glsl
+// assets/shaders/terrain/mymod/glow.gdshaderinc
+#include "vfs://shaders/terrain/common.gdshaderinc"
+
+// the picture's texture coordinate; uv = the world x, z through the texture's texScale, p = the point (the original's axes)
+vec2 terrain_uv(vec2 uv, vec3 p) { return uv; }
+
+// the lit colour (returned) and what replaces it after the light (emission); rgb, alpha = the picture's sample,
+// nm = the normal map's sample, color = the vertex colour (the under-water tint), cam = the eye
+vec3 terrain_surface(TerrainLayer layer, SadkView view, vec3 rgb, float alpha, vec3 p, vec3 cam, vec2 uv, vec4 nm, vec4 color, out vec3 emission) {
+	float wave = 0.5 + 0.5 * sin(sadk_time * 1.5 + (p.x + p.z) * 0.35);
+	emission = sadk_lin(vec3(0.15, 0.75, 0.55) * (0.25 + 0.35 * wave));
+	return sadk_lin(rgb * vec3(0.55, 0.95, 0.85));
+}
+```
+
+- **Read the layer, not the material.** The terrain is drawn on the graphics processor with one material for many textures:
+  a texture's values come in `layer` (its scales, specular and parallax values) and its pictures through
+  `terrain_layer_normal_tex(layer, uv)`. The material's own `diffuse_tex`, `normal_tex` and `tex_scale` are there only when a
+  single texture is drawn on its own (the map editor's test patch), so a look that reads them looks right there and wrong on
+  the map.
+- Colours are computed in gamma space and handed over through `sadk_lin`, as the original's shader computed them.
+- A mirroring look calls `sadk_reflect(view, sadk_from_d3d(p), vec3(0.0, 1.0, 0.0), offset)` and draws its own colour where the
+  result's `a` is 0 (no mirror drawn); its wrappers include `vfs://shaders/sadk/reflection_planar.gdshaderinc` (and
+  `reflection_ssr` in the screen-space pair) before the type part.
+- **Try it in the map editor**: Edit, Ground looks starts a look from any look of the table, compiles it while you type (for the
+  terrain on the graphics processor too), lists the errors by your lines and draws a texture through it on the ground. A look
+  made there belongs to the map; for a mod, copy its type part into your files.
+
 ### Player colours (since 0.3.1)
 
 A player's colour index picks a colour in the world (flags, borders, clothes) and one in the interface (names, curves). The
@@ -2727,10 +2803,11 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `WaterDialog` (since 0.3), `WholeDisc` (since 0.3), `ZoneSpace` (since 0.3)
 - `Core.MapEditor.Brushes`: `BrushEditor` (since 0.3)
 - `Core.MapEditor.Content`: `ContentChecks` (since 0.3), `ContentDialog` (since 0.3), `ContentFiles` (since 0.3),
-  `OwnContent` (since 0.3), `OwnContentEdits` (since 0.3), `OwnEntries` (since 0.3), `OwnSound` (since 0.3),
-  `OwnTexture` (since 0.3), `ReliefSource` (since 0.3), `RemoveContentDialog` (since 0.3), `SoundDialog` (since 0.3),
-  `SoundRequest` (since 0.3), `TextureDialog` (since 0.3), `TextureImages` (since 0.3), `TextureMaking` (since 0.3),
-  `TextureRequest` (since 0.3)
+  `GroundLooks` (since 0.3), `GroundLooksDialog` (since 0.3), `LookWrapper` (since 0.3), `OwnContent` (since 0.3),
+  `OwnContentEdits` (since 0.3), `OwnEntries` (since 0.3), `OwnLook` (since 0.3), `OwnLookEdits` (since 0.3),
+  `OwnSound` (since 0.3), `OwnTexture` (since 0.3), `ReliefSource` (since 0.3), `RemoveContentDialog` (since 0.3),
+  `SoundDialog` (since 0.3), `SoundRequest` (since 0.3), `TestShader` (since 0.3), `TextureDialog` (since 0.3),
+  `TextureImages` (since 0.3), `TextureMaking` (since 0.3), `TextureRequest` (since 0.3)
 - `Core.MapEditor.Dialogs`: `DialogRows` (since 0.3), `EditDialog` (since 0.3), `EditPreview` (since 0.3),
   `EditScope` (since 0.3), `EditorPreset` (since 0.3), `EditorPresets` (since 0.3), `PresetSource` (since 0.3),
   `PreviewMarks` (since 0.3)

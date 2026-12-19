@@ -5512,26 +5512,69 @@ static Sadk.Formats.Images.RgbaImage Core.MapEditor.Content.ContentFiles.Picture
 static System.ValueTuple<System.Byte[], System.String> Core.MapEditor.Content.ContentFiles.Audio(System.Byte[] bytes, System.String name)
 static readonly System.String[] Core.MapEditor.Content.ContentFiles.AudioFilters
 static readonly System.String[] Core.MapEditor.Content.ContentFiles.PictureFilters
+type static class Core.MapEditor.Content.GroundLooks
+const System.String Core.MapEditor.Content.GroundLooks.Common = "vfs://shaders/terrain/common.gdshaderinc"
+const System.String Core.MapEditor.Content.GroundLooks.LightFolder = "shaders/terrain/light"
+static Core.MapEditor.Content.OwnLook? Core.MapEditor.Content.GroundLooks.From(System.String solidWrapper, System.String title, System.Boolean mirror, System.Boolean environmentCube, System.Func<System.String, System.String?> read, out System.String? problem)
+static Core.MapEditor.Content.TestShader Core.MapEditor.Content.GroundLooks.Test(Core.MapEditor.Content.OwnLook look, Core.MapEditor.Content.LookWrapper wrapper, System.String folder, System.Boolean gpu)
+static System.Collections.Generic.IEnumerable<Core.MapEditor.Content.LookWrapper> Core.MapEditor.Content.GroundLooks.WrappersOf(Core.MapEditor.Content.OwnLook look)
+static System.Collections.Generic.List<System.String> Core.MapEditor.Content.GroundLooks.Lights(System.Collections.Generic.IEnumerable<System.String> files)
+static System.String Core.MapEditor.Content.GroundLooks.Wrapper(Core.MapEditor.Content.OwnLook look, Core.MapEditor.Content.LookWrapper wrapper, System.String part)
+static System.String? Core.MapEditor.Content.GroundLooks.LightOf(System.String wrapper)
+type sealed class Core.MapEditor.Content.GroundLooksDialog : Core.MapEditor.Dialogs.EditDialog, System.IDisposable
+Core.MapEditor.Content.GroundLooksDialog.ctor(Core.MapEditor.EditorContext context)
+Core.MapEditor.Content.OwnLook Core.MapEditor.Content.GroundLooksDialog.Look { get; }
+System.Boolean Core.MapEditor.Content.GroundLooksDialog.StartFrom(System.Int32 type)
+System.Boolean Core.MapEditor.Content.GroundLooksDialog.Try()
+System.Boolean Core.MapEditor.Content.GroundLooksDialog.TryOn(System.String pattern)
+System.Collections.Generic.IReadOnlyList<System.String> Core.MapEditor.Content.GroundLooksDialog.Errors { get; }
+System.Void Core.MapEditor.Content.GroundLooksDialog.Choose(System.String? key)
+System.Void Core.MapEditor.Content.GroundLooksDialog.Take(Core.MapEditor.Content.OwnLook look)
+const System.Double Core.MapEditor.Content.GroundLooksDialog.TryAfter = 0.6
+const System.String Core.MapEditor.Content.GroundLooksDialog.DialogId = "core.mapeditor.groundlooks"
+override Godot.Vector2I Core.MapEditor.Content.GroundLooksDialog.Size { protected get; }
+override System.Boolean Core.MapEditor.Content.GroundLooksDialog.AppliesAsEdit { protected get; }
+override System.Boolean Core.MapEditor.Content.GroundLooksDialog.BesideTheView { protected get; }
+override System.Boolean Core.MapEditor.Content.GroundLooksDialog.CanCollect { protected get; }
+override System.Boolean Core.MapEditor.Content.GroundLooksDialog.HasWhere { protected get; }
+override System.String Core.MapEditor.Content.GroundLooksDialog.ApplyText { protected get; }
+protected override Godot.Control Core.MapEditor.Content.GroundLooksDialog.BuildContent()
+protected override System.String? Core.MapEditor.Content.GroundLooksDialog.Apply(Core.MapEditor.Dialogs.EditScope where)
+protected override System.Void Core.MapEditor.Content.GroundLooksDialog.OnClosing()
+type enum Core.MapEditor.Content.LookWrapper : System.Int32
+enum Core.MapEditor.Content.LookWrapper.Blend = 1
+enum Core.MapEditor.Content.LookWrapper.ScreenSpaceBlend = 3
+enum Core.MapEditor.Content.LookWrapper.ScreenSpaceSolid = 2
+enum Core.MapEditor.Content.LookWrapper.Solid = 0
 type sealed class Core.MapEditor.Content.OwnContent
+Core.MapEditor.Content.OwnContent Core.MapEditor.Content.OwnContent.With(Core.MapEditor.Content.OwnLook look)
 Core.MapEditor.Content.OwnContent Core.MapEditor.Content.OwnContent.With(Core.MapEditor.Content.OwnSound sound)
 Core.MapEditor.Content.OwnContent Core.MapEditor.Content.OwnContent.With(Core.MapEditor.Content.OwnTexture texture)
 Core.MapEditor.Content.OwnContent Core.MapEditor.Content.OwnContent.Without(System.String key)
 Core.MapEditor.Content.OwnContent.ctor(System.String modId, System.Collections.Generic.IEnumerable<Core.MapEditor.Content.OwnTexture> textures, System.Collections.Generic.IEnumerable<Core.MapEditor.Content.OwnSound> sounds)
+Core.MapEditor.Content.OwnContent.ctor(System.String modId, System.Collections.Generic.IEnumerable<Core.MapEditor.Content.OwnTexture> textures, System.Collections.Generic.IEnumerable<Core.MapEditor.Content.OwnSound> sounds, System.Collections.Generic.IEnumerable<Core.MapEditor.Content.OwnLook> looks)
+Core.MapEditor.Content.OwnLook? Core.MapEditor.Content.OwnContent.Look(System.String key)
+Core.MapEditor.Content.OwnLook? Core.MapEditor.Content.OwnContent.LookNamed(System.String? typeName)
 Core.MapEditor.Content.OwnSound? Core.MapEditor.Content.OwnContent.Sound(System.String key)
 Core.MapEditor.Content.OwnTexture? Core.MapEditor.Content.OwnContent.Texture(System.String key)
 Core.MapEditor.MapMods Core.MapEditor.Content.OwnContent.ApplyTo(Core.MapEditor.MapMods mods)
 Sadk.Engine.Mods.ModSource Core.MapEditor.Content.OwnContent.Source()
 System.Boolean Core.MapEditor.Content.OwnContent.IsEmpty { get; }
 System.Collections.Generic.IReadOnlyDictionary<System.String, System.Byte[]> Core.MapEditor.Content.OwnContent.Files()
+System.Collections.Generic.IReadOnlyList<Core.MapEditor.Content.OwnLook> Core.MapEditor.Content.OwnContent.Looks { get; }
 System.Collections.Generic.IReadOnlyList<Core.MapEditor.Content.OwnSound> Core.MapEditor.Content.OwnContent.Sounds { get; }
 System.Collections.Generic.IReadOnlyList<Core.MapEditor.Content.OwnTexture> Core.MapEditor.Content.OwnContent.Textures { get; }
 System.String Core.MapEditor.Content.OwnContent.FreeKey(System.String name, System.String fallback)
 System.String Core.MapEditor.Content.OwnContent.KeyOf(System.String key)
+System.String Core.MapEditor.Content.OwnContent.LookFolder { get; }
+System.String Core.MapEditor.Content.OwnContent.LookPart(System.String key)
+System.String Core.MapEditor.Content.OwnContent.LookShader(System.String key, Core.MapEditor.Content.LookWrapper wrapper)
 System.String Core.MapEditor.Content.OwnContent.ModId { get; }
 System.String Core.MapEditor.Content.OwnContent.NameKeyOf(System.String key)
 System.String Core.MapEditor.Content.OwnContent.NamesPath(System.String language)
 System.String Core.MapEditor.Content.OwnContent.SoundPath(Core.MapEditor.Content.OwnSound sound)
 System.String Core.MapEditor.Content.OwnContent.TexturePath(System.String key, System.String suffix = "")
+const System.String Core.MapEditor.Content.OwnContent.LooksPatch = "patches/looks.xml"
 const System.String Core.MapEditor.Content.OwnContent.Version = "1.0.0"
 static Core.MapEditor.Content.OwnContent Core.MapEditor.Content.OwnContent.Read(System.String modId, Sadk.Engine.Assets.VfsLayer files)
 static Core.MapEditor.Content.OwnContent? Core.MapEditor.Content.OwnContent.Of(Core.MapEditor.MapMods mods)
@@ -5552,6 +5595,18 @@ static Core.MapEditor.Objects.ObjectEntry Core.MapEditor.Content.OwnEntries.New(
 static Godot.Control Core.MapEditor.Content.OwnEntries.Options(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectSection section)
 static System.String? Core.MapEditor.Content.OwnEntries.OwnKey(Core.MapEditor.EditorContext c, Sadk.Engine.Registry.RegistryEntry? entry)
 static System.Void Core.MapEditor.Content.OwnEntries.Preview(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectSection section, Core.MapEditor.Objects.ObjectEntry entry)
+type sealed record Core.MapEditor.Content.OwnLook : System.IEquatable<Core.MapEditor.Content.OwnLook>
+Core.MapEditor.Content.OwnLook.ctor() [obsolete ]
+System.Boolean Core.MapEditor.Content.OwnLook.EnvironmentCube { get; init; }
+System.Boolean Core.MapEditor.Content.OwnLook.Mirror { get; init; }
+System.String Core.MapEditor.Content.OwnLook.Key { get; init; }
+System.String Core.MapEditor.Content.OwnLook.Light { get; init; }
+System.String Core.MapEditor.Content.OwnLook.Part { get; init; }
+System.String Core.MapEditor.Content.OwnLook.Title { get; init; }
+type static class Core.MapEditor.Content.OwnLookEdits
+static System.Collections.Generic.IEnumerable<Core.MapEditor.Content.OwnTexture> Core.MapEditor.Content.OwnLookEdits.TexturesOf(Core.MapEditor.Content.OwnContent content, System.String key)
+static System.String Core.MapEditor.Content.OwnLookEdits.Keep(Core.MapEditor.EditorContext c, Core.MapEditor.Content.OwnLook look, System.Boolean ask = true)
+static System.String Core.MapEditor.Content.OwnLookEdits.Remove(Core.MapEditor.EditorContext c, System.String key, System.Boolean ask = true)
 type sealed record Core.MapEditor.Content.OwnSound : System.IEquatable<Core.MapEditor.Content.OwnSound>
 Core.MapEditor.Content.OwnSound.ctor() [obsolete ]
 System.Boolean Core.MapEditor.Content.OwnSound.Is3D { get; init; }
@@ -5581,6 +5636,7 @@ System.Single Core.MapEditor.Content.OwnTexture.Depth { get; init; }
 System.Single Core.MapEditor.Content.OwnTexture.NrmScale { get; init; }
 System.Single Core.MapEditor.Content.OwnTexture.TexScale { get; init; }
 System.String Core.MapEditor.Content.OwnTexture.Key { get; init; }
+System.String? Core.MapEditor.Content.OwnTexture.Look { get; init; }
 type enum Core.MapEditor.Content.ReliefSource : System.Int32
 enum Core.MapEditor.Content.ReliefSource.Generated = 2
 enum Core.MapEditor.Content.ReliefSource.Given = 1
@@ -5618,6 +5674,14 @@ System.Single Core.MapEditor.Content.SoundRequest.Range { get; init; }
 System.String Core.MapEditor.Content.SoundRequest.File { get; init; }
 System.String? Core.MapEditor.Content.SoundRequest.Key { get; init; }
 static Core.MapEditor.Content.SoundRequest Core.MapEditor.Content.SoundRequest.Defaults(System.Collections.Generic.IEnumerable<Sadk.Engine.Content.SoundDef> ambients)
+type sealed record Core.MapEditor.Content.TestShader : System.IEquatable<Core.MapEditor.Content.TestShader>
+Core.MapEditor.Content.LookWrapper Core.MapEditor.Content.TestShader.Wrapper { get; init; }
+Core.MapEditor.Content.TestShader.ctor(System.String Code, System.Int32 PartLine, System.Int32 PartLines, Core.MapEditor.Content.LookWrapper Wrapper, System.Boolean Gpu)
+System.Boolean Core.MapEditor.Content.TestShader.Gpu { get; init; }
+System.Int32 Core.MapEditor.Content.TestShader.PartLine { get; init; }
+System.Int32 Core.MapEditor.Content.TestShader.PartLines { get; init; }
+System.Int32? Core.MapEditor.Content.TestShader.PartLineOf(System.Int32 line)
+System.String Core.MapEditor.Content.TestShader.Code { get; init; }
 type sealed class Core.MapEditor.Content.TextureDialog : Core.MapEditor.Content.ContentDialog, System.IDisposable
 Core.MapEditor.Content.TextureDialog.ctor(Core.MapEditor.EditorContext context)
 Core.MapEditor.Content.TextureRequest Core.MapEditor.Content.TextureDialog.Request { get; }
@@ -5626,6 +5690,7 @@ System.Void Core.MapEditor.Content.TextureDialog.Take(Core.MapEditor.Content.Tex
 const System.String Core.MapEditor.Content.TextureDialog.DialogId = "core.mapeditor.content.texture"
 override Godot.Vector2I Core.MapEditor.Content.TextureDialog.Size { protected get; }
 override System.Boolean Core.MapEditor.Content.TextureDialog.AppliesAsEdit { protected get; }
+override System.Boolean Core.MapEditor.Content.TextureDialog.BesideTheView { protected get; }
 override System.Boolean Core.MapEditor.Content.TextureDialog.CanCollect { protected get; }
 override System.Boolean Core.MapEditor.Content.TextureDialog.HasWhere { protected get; }
 override System.String Core.MapEditor.Content.TextureDialog.ApplyText { protected get; }
@@ -5672,6 +5737,7 @@ System.String Core.MapEditor.Content.TextureRequest.DepthFile { get; init; }
 System.String Core.MapEditor.Content.TextureRequest.NormalFile { get; init; }
 System.String Core.MapEditor.Content.TextureRequest.Picture { get; init; }
 System.String? Core.MapEditor.Content.TextureRequest.Key { get; init; }
+System.String? Core.MapEditor.Content.TextureRequest.Look { get; init; }
 static Core.MapEditor.Content.TextureRequest Core.MapEditor.Content.TextureRequest.Defaults(System.Collections.Generic.IReadOnlyList<Sadk.Formats.Settings.TerrainPattern> patterns, System.Int32 type = 0)
 static Core.MapEditor.Content.TextureRequest Core.MapEditor.Content.TextureRequest.Of(Core.MapEditor.Content.OwnTexture t)
 type static class Core.MapEditor.Dialogs.DialogRows
@@ -5706,6 +5772,7 @@ protected virtual System.Void Core.MapEditor.Dialogs.EditDialog.OnClosing()
 protected virtual System.Xml.Linq.XElement? Core.MapEditor.Dialogs.EditDialog.SavePreset()
 virtual Godot.Vector2I Core.MapEditor.Dialogs.EditDialog.Size { protected get; }
 virtual System.Boolean Core.MapEditor.Dialogs.EditDialog.AppliesAsEdit { protected get; }
+virtual System.Boolean Core.MapEditor.Dialogs.EditDialog.BesideTheView { protected get; }
 virtual System.Boolean Core.MapEditor.Dialogs.EditDialog.CanCollect { protected get; }
 virtual System.Boolean Core.MapEditor.Dialogs.EditDialog.ChoosePreset(System.String id)
 virtual System.Boolean Core.MapEditor.Dialogs.EditDialog.HasApply { protected get; }

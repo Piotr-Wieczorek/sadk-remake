@@ -28,12 +28,19 @@ public sealed partial class GameSettings
                 Rank = Patterns.Count, Name = name,
                 Alias = p.Attribute("alias")?.Value, Texture = p.Attribute("texture")?.Value, Normal = p.Attribute("normal")?.Value,
                 TexScale = Vec(p, "texScale", 1, 1), NrmScale = Vec(p, "nrmScale", 1, 1),
-                Transition = (int)Num(p, "transition", 0), Type = (int)Num(p, "type", 0),
+                Transition = (int)Num(p, "transition", 0), Type = TypeNumber(p), TypeName = TypeNameOf(p),
                 SpecularIntensity = Num(p, "specularIntensity", 0), SpecularPower = Num(p, "specularPower", 1),
                 ParallaxHeight = Num(p, "parallaxHeight", 0), Depth = p.Attribute("depth")?.Value,
             });
         }
     }
+
+    // a pattern's type: a number (the original's, Num), or the name of a look of a mod or a map, whose number the terrain's type table
+    // gives it (-1 until then)
+    static int TypeNumber(XElement p) => TypeNameOf(p) is null ? (int)Num(p, "type", 0) : -1;
+
+    static string? TypeNameOf(XElement p) =>
+        p.Attribute("type")?.Value is { } v && TryFloats(v) is null && v.Trim().Length > 0 ? v.Trim() : null;
 }
 
 /// <summary>
@@ -62,9 +69,17 @@ public sealed class TerrainPattern
     public float[] TexScale = { 1, 1 }, NrmScale = { 1, 1 };
 
     /// <summary>
-    /// The transition mask index and the shading type; 0 when absent (TerrainPatternDef::ctor S 006ba3f0).
+    /// The transition mask index and the shading type; 0 when absent (TerrainPatternDef::ctor S 006ba3f0). A type given by name
+    /// (<see cref="TypeName"/>) is -1 here until the terrain's type table gives it its number.
     /// </summary>
     public int Transition, Type;
+
+    /// <summary>
+    /// The <c>type</c> when it names a look instead of numbering it (<c>type="map.&lt;id&gt;.glow"</c>, the remake's own: the looks of mods
+    /// and maps have names, their numbers are given at the load, docs/remake/renderer.md §10.6); null for a number. The original's
+    /// <c>type</c> is always a number.
+    /// </summary>
+    public string? TypeName;
 
     /// <summary>
     /// <c>specularIntensity</c> and <c>specularPower</c>; 0 and 1 when absent (TerrainPatternDef::ctor S 006ba3f0).

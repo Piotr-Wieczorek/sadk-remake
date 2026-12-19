@@ -18,6 +18,11 @@
                                when the file names none)
      A pattern whose type has no entry here is reported and not drawn.
 
+     A type is numbered (id) or named (no id, only name): a mod's or a map's look, named "<mod id>.<name>", gets its number
+     when the table is read, after the highest numbered one, in the order of the names, so the looks of two mods or maps never
+     meet; a pattern names it in its type (type="mymod.glow"). title is what the lists show (its name without one). A pattern's
+     type may name a numbered type by its name too (type="swamp").
+
      The seven types are those of the original's terrain_shader.fx (sadk-resurrected docs/sim/rendering.md §3.3). -->
 <TerrainTypes>
   <Type id="0" name="plain" solid="shaders/terrain/plain.gdshader" blend="shaders/terrain/plain_blend.gdshader"/>
