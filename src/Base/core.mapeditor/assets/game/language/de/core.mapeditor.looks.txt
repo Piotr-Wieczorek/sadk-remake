@@ -1,0 +1,40 @@
+// core.mapeditor's texts of Edit, Ground looks (key TAB text)
+!core.mapeditor.item.edit.looks	Bodenoptiken…
+!core.mapeditor.looks.title	Bodenoptiken
+!core.mapeditor.looks.about	Eine Bodenoptik bestimmt, wie eine Textur gezeichnet wird: ihr Shader. Beginne mit einer Optik des Spiels, ändere unten ihren Typteil und sieh sie beim Tippen auf dem Boden um die Mitte der Ansicht. Behalten macht sie zum Teil der Karte; Neue Textur gibt sie dann einer Textur.
+!core.mapeditor.looks.which	Optik
+!core.mapeditor.looks.new	Neue Optik
+!core.mapeditor.looks.from	Beginnen mit
+!core.mapeditor.looks.start	Damit beginnen
+!core.mapeditor.looks.copyof	{0} (eigene)
+!core.mapeditor.looks.name	Name
+!core.mapeditor.looks.name.hint	Der Name der Optik in den Listen
+!core.mapeditor.looks.light	Licht
+!core.mapeditor.looks.needs	Sie liest
+!core.mapeditor.looks.cube	die Würfelkarte des Himmels
+!core.mapeditor.looks.cube.about	Die Umgebungs-Würfelkarte der Karte als env_cube (has_env_cube falsch ohne eine), wie der Sumpf sie liest.
+!core.mapeditor.looks.mirror	den Spiegel
+!core.mapeditor.looks.mirror.about	Die Optik spiegelt wie das Eis: Der Typteil darf sadk_reflect aufrufen, mit dem ebenen Spiegel und mit der Bildschirmspiegelung.
+!core.mapeditor.looks.on	Ausprobieren auf
+!core.mapeditor.looks.part	Der Typteil: terrain_uv (die Texturkoordinate) und terrain_surface (die Farbe und das Leuchten). Lies die Werte der Schicht über ihr Argument, nicht über die Uniforms des Materials: Das Gelände auf dem Grafikprozessor zeichnet viele Texturen mit einem Material.
+!core.mapeditor.looks.try	Auf dem Boden ausprobieren
+!core.mapeditor.looks.remove	Diese Optik entfernen
+!core.mapeditor.looks.keep	Behalten
+!core.mapeditor.looks.tried	Die Optik liegt auf dem Boden um die Mitte der Ansicht.
+!core.mapeditor.looks.keptlast	Sie lässt sich nicht übersetzen: Der Boden zeigt die letzte Optik, die es tat.
+!core.mapeditor.looks.noneyet	Sie lässt sich noch nicht übersetzen.
+!core.mapeditor.looks.nopattern	Die Karte hat keine Textur zum Ausprobieren.
+!core.mapeditor.looks.fixfirst	Die Optik lässt sich nicht übersetzen: Die Fehler stehen oben.
+!core.mapeditor.looks.nopart	Eine Optik braucht ihren Typteil.
+!core.mapeditor.looks.made	Die Optik gehört jetzt zur Karte.
+!core.mapeditor.looks.used	Texturen der Karte haben diese Optik: {0}. Gib ihnen zuerst eine andere.
+!core.mapeditor.looks.line	Zeile {0}
+!core.mapeditor.looks.wrapperline	Zeile {0} der Hülle
+!core.mapeditor.looks.pass.solid	deckend
+!core.mapeditor.looks.pass.solid.gpu	deckend auf dem Grafikprozessor
+!core.mapeditor.looks.pass.blend	Überblendung
+!core.mapeditor.looks.pass.blend.gpu	Überblendung auf dem Grafikprozessor
+!core.mapeditor.looks.pass.screenspacesolid	deckend, Bildschirmspiegel
+!core.mapeditor.looks.pass.screenspacesolid.gpu	deckend, Bildschirmspiegel, auf dem Grafikprozessor
+!core.mapeditor.looks.pass.screenspaceblend	Überblendung, Bildschirmspiegel
+!core.mapeditor.looks.pass.screenspaceblend.gpu	Überblendung, Bildschirmspiegel, auf dem Grafikprozessor

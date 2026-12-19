@@ -91,7 +91,7 @@ public sealed class AttackDispatch : MilitaryPart
     {
         if (!Map.InMap(from) || !Map.InMap(to)) return int.MaxValue;
         if (from == to) return 0;
-        pathSearch ??= new AStar(Map.Grid);
+        pathSearch ??= new AStar(Map.Grid, Map.SearchNodes);
         if (pathSearch.FindPath(MapGrid.Of(from), MapGrid.Of(to), new FreeWalkStepCost(Map.Grid, Map.Grid), 0) != AStarState.Found) return int.MaxValue;
         var path = new List<GridCell>();
         pathSearch.BuildPath(path, false, World.Random);

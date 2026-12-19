@@ -1,50 +1,45 @@
 using Godot;
+using Sadk.Convert;
 using Sadk.Engine.Text;
 using Sadk.Presentation.Ui;
 
 namespace Sadk.Game.Screens;
 
 /// <summary>
-/// First start: where the converted game files are kept (docs/remake/assets.md §3). The choice goes into the game
-/// folder's <c>settings.xml</c>; each installation gets a subfolder of its own.
+/// First start: where the converted game files are kept (docs/remake/assets.md §3), in the start's look
+/// (<see cref="StartPage"/>, over the installation's loading picture). The choice goes into the game folder's
+/// <c>settings.xml</c>; each installation gets a subfolder of its own.
 /// </summary>
-public partial class ConversionFolderScreen : PanelContainer
+public partial class ConversionFolderScreen : StartPage
 {
     readonly TaskCompletionSource<string?> choice = new();
-    readonly LineEdit path = new() { CustomMinimumSize = new Vector2(760, 0) };
-    readonly Label info = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    readonly LineEdit path = new() { ThemeTypeVariation = ThemeVariations.StartField, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+    readonly Label info = null!;
 
-    public ConversionFolderScreen(string suggested)
+    public ConversionFolderScreen() { }
+
+    /// <param name="suggested">the folder offered first</param>
+    /// <param name="install">the installation to convert (its loading picture lies under the card)</param>
+    public ConversionFolderScreen(string suggested, Installation? install = null) : base(install)
     {
-        var box = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, ThemeTypeVariation = ThemeVariations.ScreenColumn };
-        box.AddChild(new Label
-        {
-            Text = "!engine.conversion.where",
-            HorizontalAlignment = HorizontalAlignment.Center,
-        });
-        var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        Text("!engine.conversion.where");
+        var row = new HBoxContainer { ThemeTypeVariation = ThemeVariations.ButtonRow };
         path.Text = suggested;
         path.TextChanged += _ => UpdateInfo();
-        var browse = new Button { Text = "!engine.conversion.choose" };
+        var browse = Button("!engine.conversion.choose");
         row.AddChild(path);
         row.AddChild(browse);
-        box.AddChild(row);
-        box.AddChild(info);
-        var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, ThemeTypeVariation = ThemeVariations.ButtonRow };
-        var ok = new Button { Text = "!engine.continue" };
-        var quit = new Button { Text = "!engine.quit" };
-        buttons.AddChild(ok);
-        buttons.AddChild(quit);
-        box.AddChild(buttons);
+        Body.AddChild(row);
+        info = Text("", ThemeVariations.StartNote);
+        var ok = Button("!engine.continue");
+        var quit = Button("!engine.quit");
+        Buttons(ok, quit);
         var dialog = new FileDialog { FileMode = FileDialog.FileModeEnum.OpenDir, Access = FileDialog.AccessEnum.Filesystem, UseNativeDialog = true };
         dialog.DirSelected += dir => { path.Text = dir; UpdateInfo(); };
         AddChild(dialog);
         browse.Pressed += () => dialog.PopupCentered(new Vector2I(900, 600));
         ok.Pressed += Accept;
         quit.Pressed += () => choice.TrySetResult(null);
-        var center = new CenterContainer();
-        center.AddChild(box);
-        AddChild(center);
         UpdateInfo();
     }
 

@@ -24,8 +24,9 @@ namespace Core.Game.Rendering.Terrain;
 /// mirror sees) holds the quads the main view draws finer, at the fine grid's level (<see cref="TerrainLodChain.InMirror"/>,
 /// renderer.md §10.6 "The mirror's terrain").
 /// <para>
-/// A map change writes the touched texels: a height change the heights, slopes and normals (and the boxes of the blocks on
-/// them), a pattern change the cells'
+/// A map change writes the touched texels (the map-sized textures lie in tiles along the chunks, <see cref="TiledTexture"/>,
+/// and only the tiles a change touched are sent): a height change the heights, slopes and normals (and the boxes of the
+/// blocks on them), a pattern change the cells'
 /// triangles, and the blocks whose runs changed move to the instance lists of their new runs; a pattern new to the map gets
 /// its table row and its pictures (the array of their size and format made again with them). The blocks' blend scales
 /// (<see cref="TerrainLodScales"/>: kept ground, <c>Terrain lod="Shape"</c>) are written again when they change
@@ -53,8 +54,9 @@ internal sealed class TerrainGpu : IDisposable
     /// <summary>
     /// The globals of <c>shaders/terrain/gpu.gdshaderinc</c>, declared by core.game when it loads.
     /// </summary>
-    public const string HeightsGlobal = "sadk_tg_heights", NormalsGlobal = "sadk_tg_normals",
-        LayersGlobal = "sadk_tg_layers", PatternsGlobal = "sadk_tg_patterns", ScalesGlobal = "sadk_tg_scales",
+    public const string HeightsGlobal = "sadk_tg_heights", NormalsGlobal = "sadk_tg_normals", TilesGlobal = "sadk_tg_tiles",
+        LayersGlobal = "sadk_tg_layers", LayerTilesGlobal = "sadk_tg_layer_tiles", PatternsGlobal = "sadk_tg_patterns", ScalesGlobal = "sadk_tg_scales",
+        ScaleTilesGlobal = "sadk_tg_scale_tiles",
         GridGlobal = "sadk_tg_grid", SmoothGlobal = "sadk_tg_smooth", ScaledGlobal = "sadk_tg_scaled",
         TintShallowGlobal = "sadk_tg_tint_shallow", TintDeepGlobal = "sadk_tg_tint_deep";
 
@@ -70,11 +72,14 @@ internal sealed class TerrainGpu : IDisposable
     {
         get
         {
-            yield return (HeightsGlobal, GlobalType.Sampler2D, default);
-            yield return (NormalsGlobal, GlobalType.Sampler2D, default);
-            yield return (LayersGlobal, GlobalType.Sampler2D, default);
+            yield return (HeightsGlobal, GlobalType.Sampler2Darray, default);
+            yield return (NormalsGlobal, GlobalType.Sampler2Darray, default);
+            yield return (TilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1));
+            yield return (LayersGlobal, GlobalType.Sampler2Darray, default);
+            yield return (LayerTilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1));
             yield return (PatternsGlobal, GlobalType.Sampler2D, default);
-            yield return (ScalesGlobal, GlobalType.Sampler2D, default);
+            yield return (ScalesGlobal, GlobalType.Sampler2Darray, default);
+            yield return (ScaleTilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1));
             yield return (GridGlobal, GlobalType.Vec4, new Vector4(1, 1, 0, 0));
             yield return (SmoothGlobal, GlobalType.Bool, false);
             yield return (ScaledGlobal, GlobalType.Bool, false);
@@ -128,7 +133,15 @@ internal sealed class TerrainGpu : IDisposable
         public required (int W, int H, Image.Format F) Key;
         public readonly List<string> References = new();
         public Texture2DArray? Texture;
+        // the texture's layers (the pictures and the free layers after them), the free layers it is made with, a layer's bytes
+        public int Capacity, Spare;
+        public long LayerBytes;
     }
+
+    /// <summary>
+    /// How many patterns the map does not hold were loaded with it (<see cref="MapData.LaterPatterns()"/>).
+    /// </summary>
+    public int PatternsAhead { get; }
 
     // one layer of a cell triangle: its dense pattern, kind (0 the solid layer, 1 a blend layer held at one corner, 2 at two)
     // and blend corner (0 to 2, the corner the transition mask is centred on)
@@ -176,16 +189,20 @@ internal sealed class TerrainGpu : IDisposable
     readonly List<PictureArray> arrays = new();
     readonly Dictionary<string, (int Array, int Layer)> pictureOf = new(StringComparer.OrdinalIgnoreCase);
 
-    // the map's data on the CPU as the textures hold it, written in place by changes and uploaded whole (no garbage: the
-    // images are kept and take the bytes as they are). A height texel is the height alone at the faithful look (Rf), the
-    // height and its three slopes at the refined details (Rgbaf)
+    // the map's data in texture arrays whose layers are tiles along the chunks (TiledTexture): a change sends only the tiles
+    // it touches. The heights, normals and cell layers have no copy on the CPU: a tile's layer is made from the surface and
+    // the cells' patterns when it is sent (FillHeights, FillNormals, FillLayers). A height texel is the height alone at the
+    // faithful look (Rf), the height and its three slopes at the refined details (Rgbaf)
     readonly int vw, vh, w, h;
     readonly Image.Format heightFormat;
     readonly int heightTexel;
-    readonly byte[] heightBytes, normalBytes, layerBytes, scaleBytes;
+    readonly byte[] scaleBytes;
     readonly int[] cellPattern;
-    readonly Image heightImage, normalImage, layerImage, scaleImage;
-    readonly ImageTexture heights, normals, layers, scaleTexture;
+    // per block the lowest rank of its cells' patterns (Classify), which its triangles' layers are worked out against
+    readonly int[] lowRank;
+    readonly TiledTexture heights, normals, layers, scaleTexture;
+    // the scale texels that differ from 1 (the shader skips the scales while there are none)
+    int scaledTexels;
     // per block the lowest and highest height its vertices reach (the surface and every level stay within its samples' range:
     // the patches do not overshoot), for the batches' boxes
     readonly float[] blockLow, blockHigh;
@@ -224,9 +241,16 @@ internal sealed class TerrainGpu : IDisposable
     public (int Arrays, int Pictures) PictureCount => (arrays.Count, arrays.Sum(a => a.References.Count));
 
     /// <summary>
-    /// The textures' size in bytes (heights, slopes, normals, layers, scales, the pattern table; the pictures not counted).
+    /// The bytes kept on the CPU of the textures' tiles that changed (<see cref="TiledTexture.KeptBytes"/>).
     /// </summary>
-    public long DataBytes => heightBytes.Length + normalBytes.Length + layerBytes.Length + scaleBytes.Length + table.Length * 4L;
+    public long KeptBytes => heights.KeptBytes + normals.KeptBytes + layers.KeptBytes;
+
+    /// <summary>
+    /// The textures' size on the graphics device in bytes (heights, slopes, normals, layers, scales, the pattern table; the
+    /// pictures not counted).
+    /// </summary>
+    public long DataBytes => heights.Layout.TextureBytes + normals.Layout.TextureBytes + layers.Layout.TextureBytes
+        + scaleTexture.Layout.TextureBytes + table.Length * 4L;
 
     public TerrainGpu(TerrainMesher mesher, MapData data, TerrainSurface surface, RenderContext rc, TerrainTypes types,
         ReflectionMode reflections, TerrainLodChain chain, Node3D root, GeometryInstance3D.ShadowCastingSetting cast, Action<string> note)
@@ -262,34 +286,41 @@ internal sealed class TerrainGpu : IDisposable
         dirty = new bool[byChunk.Length];
         counts = new int[chain.Count];
 
-        // the patterns the cells use, their pictures and table rows
+        // the patterns the cells use, their pictures and table rows; after them those the content can put on the map later
+        // (MapData.LaterPatterns: a sown field's), so that their pictures are in the arrays before play
         w = map.Width; h = map.Height;
         var used = new List<int>();
         var seen = new HashSet<int>();
         foreach (int id in map.Patterns)
             if (seen.Add(id)) used.Add(id);
+        int onMap = used.Count;
+        foreach (int id in data.LaterPatterns())
+            if (seen.Add(id)) used.Add(id);
+        PatternsAhead = used.Count - onMap;
         AddPatterns(used);
 
         // the map's data: heights, normals and (refined) slopes per fine vertex; every cell triangle's layers; the blocks' scales
         vw = surface.VertexWidth; vh = surface.VertexHeight;
         heightFormat = smooth ? Image.Format.Rgbaf : Image.Format.Rf;
         heightTexel = smooth ? 4 : 1;
-        heightBytes = new byte[vw * vh * 4 * heightTexel];
-        normalBytes = new byte[vw * vh * 4];
-        WriteVertices(0, 0, vw - 1, vh - 1);
-        heightImage = Image.CreateFromData(vw, vh, false, heightFormat, heightBytes);
-        normalImage = Image.CreateFromData(vw, vh, false, Image.Format.Rgba8, normalBytes);
-        heights = ImageTexture.CreateFromImage(heightImage);
-        normals = ImageTexture.CreateFromImage(normalImage);
+        // one tile per chunk (a texture array layer each), more chunks a tile where the device takes fewer layers
+        int mostLayers = TileLayout.MostLayers(), chunkCells = chunk * MapGeometry.BlockCells, stepsPerCell = Math.Max(1, (vw - 1) / Math.Max(1, w));
+        var vertexTiles = TileLayout.Fit(vw, vh, heightFormat, 4 * heightTexel, chunkCells * stepsPerCell, chunkCells * stepsPerCell, 0, false, mostLayers);
+        var normalTiles = vertexTiles with { Format = Image.Format.Rgba8, TexelBytes = 4 };
+        // a changed tile's layer is kept from its first change on, so a later change makes only its own texels again (the
+        // refined heights' slopes cost the most per texel; the faithful heights are a copy of the surface's samples)
+        heights = new TiledTexture(vertexTiles, (t, layer, x0, y0, x1, y1) => FillHeights(vertexTiles, t, layer, x0, y0, x1, y1), keepChanged: smooth);
+        normals = new TiledTexture(normalTiles, (t, layer, x0, y0, x1, y1) => FillNormals(normalTiles, t, layer, x0, y0, x1, y1), keepChanged: true);
         blockLow = new float[grid.Count];
         blockHigh = new float[grid.Count];
         for (int b = 0; b < grid.Count; b++) MeasureBlock(b);
         cellPattern = new int[w * h];
         for (int i = 0; i < w * h; i++) cellPattern[i] = dense[map.Patterns[i]];
         int lw = Math.Max(1, QuadTexels * (w - 1)), lh = Math.Max(1, h - 1);
-        layerBytes = new byte[lw * lh * 16];
+        lowRank = new int[grid.Count];
         scaleBytes = new byte[grid.Columns * chain.Count * grid.Rows * 4];
-        bool scaled = WriteScales();
+        MemoryMarshal.Cast<byte, float>(scaleBytes.AsSpan()).Fill(1);
+        for (int b = 0; b < grid.Count; b++) WriteScales(b);
 
         templates = new ArrayMesh[chain.Count];
         for (int l = 0; l < chain.Count; l++) templates[l] = Template(chain.Resolutions[l]);
@@ -304,17 +335,20 @@ internal sealed class TerrainGpu : IDisposable
             Classify(b, runsOf[b]);
             foreach (var run in runsOf[b]) Join(b, run);
         }
-        layerImage = Image.CreateFromData(lw, lh, false, Image.Format.Rgbaf, layerBytes);
-        layers = ImageTexture.CreateFromImage(layerImage);
-        scaleImage = Image.CreateFromData(grid.Columns * chain.Count, grid.Rows, false, Image.Format.Rf, scaleBytes);
-        scaleTexture = ImageTexture.CreateFromImage(scaleImage);
+        var layerTiles = TileLayout.Fit(lw, lh, Image.Format.Rgbaf, 16, QuadTexels * chunkCells, chunkCells, 0, false, mostLayers);
+        layers = new TiledTexture(layerTiles, (t, layer, x0, y0, x1, y1) => FillLayers(layerTiles, t, layer, x0, y0, x1, y1), keepChanged: true);
+        scaleTexture = new TiledTexture(scaleBytes, TileLayout.Fit(grid.Columns * chain.Count, grid.Rows, Image.Format.Rf, 4,
+            chunk * chain.Count, chunk, 0, false, mostLayers));
 
-        RenderGlobals.Set(HeightsGlobal, heights);
-        RenderGlobals.Set(NormalsGlobal, normals);
-        RenderGlobals.Set(LayersGlobal, layers);
-        RenderGlobals.Set(ScalesGlobal, scaleTexture);
+        RenderGlobals.Set(HeightsGlobal, heights.Texture);
+        RenderGlobals.Set(NormalsGlobal, normals.Texture);
+        RenderGlobals.Set(TilesGlobal, heights.Layout.Shape);
+        RenderGlobals.Set(LayersGlobal, layers.Texture);
+        RenderGlobals.Set(LayerTilesGlobal, layers.Layout.Shape);
+        RenderGlobals.Set(ScalesGlobal, scaleTexture.Texture);
+        RenderGlobals.Set(ScaleTilesGlobal, scaleTexture.Layout.Shape);
         RenderGlobals.Set(SmoothGlobal, smooth);
-        RenderGlobals.Set(ScaledGlobal, scaled);
+        RenderGlobals.Set(ScaledGlobal, scaledTexels > 0);
         RenderGlobals.Set(GridGlobal, new Vector4(surface.StepX, surface.StepZ, surface.OriginX, surface.OriginZ));
         SetTint();
 
@@ -326,7 +360,9 @@ internal sealed class TerrainGpu : IDisposable
         }
         GD.Print($"terrain on the graphics processor: {batches.Count} batches, {nodes.Count} nodes, {instances} quad instances over {grid.Count} blocks, "
                  + $"chunks of {chunk} x {chunk} blocks, {arrays.Count} picture arrays, {materials.Count} materials, "
-                 + string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{DataBytes / 1048576.0:0.0} MB of map data ({chain.Detail})"));
+                 + string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{DataBytes / 1048576.0:0.0} MB of map data ({chain.Detail}), ")
+                 + string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                     $"{PictureBytes.Bytes / 1048576.0:0.0} MB of pictures ({PictureCount.Pictures} and {arrays.Sum(a => a.Capacity - a.References.Count)} free layers, {PictureBytes.Spare / 1048576.0:0.0} MB; {PatternsAhead} patterns loaded ahead)"));
     }
 
     int ChunkOf(int b) => (b / grid.Columns / chunk) * chunkColumns + b % grid.Columns / chunk;
@@ -343,8 +379,7 @@ internal sealed class TerrainGpu : IDisposable
     }
 
     // a block's runs (terrain type, position) over its 32 cell triangles, in the order they are met, with the quads holding
-    // each, and its triangles' layers written into the layer texels: per triangle its layers' dense patterns (-1: none or not
-    // drawn) and per layer kind + 4 corner + 16 run + 64 terrain type, exact in a float up to 2^24
+    // each, and the lowest rank of its cells' patterns, which its triangles' layers are worked out against (FillLayers)
     void Classify(int b, List<(int Type, int Slot, int Quads)> runs)
     {
         var (x0, y0, x1, y1) = mesher.CellRect(b);
@@ -352,37 +387,54 @@ internal sealed class TerrainGpu : IDisposable
         for (int y = y0; y <= y1; y++)
             for (int x = x0; x <= x1; x++)
                 low = Math.Min(low, rank[cellPattern[y * w + x]]);
+        lowRank[b] = low;
         runs.Clear();
         Span<Layer> found = stackalloc Layer[MaxLayers];
-        var texels = MemoryMarshal.Cast<byte, float>(layerBytes.AsSpan());
+        Span<float> texels = stackalloc float[2 * QuadTexels * 4];
         for (int y = y0; y < y1; y++)
             for (int x = x0; x < x1; x++)
             {
-                int c00 = cellPattern[y * w + x], c10 = cellPattern[y * w + x + 1];
-                int c01 = cellPattern[(y + 1) * w + x], c11 = cellPattern[(y + 1) * w + x + 1];
-                // the quad's two triangles as TerrainMesher.Triangle orders their corners (tables S 007fad68 / S 007fad80)
+                QuadLayers(x, y, low, found, texels);
                 int quad = 1 << ((y - y0) * 4 + x - x0);
-                if ((y & 1) == 1)
-                {
-                    Bake(x, y, 0, c00, c10, c11, low, quad, runs, found, texels);
-                    Bake(x, y, 1, c11, c01, c00, low, quad, runs, found, texels);
-                }
-                else
-                {
-                    Bake(x, y, 0, c00, c10, c01, low, quad, runs, found, texels);
-                    Bake(x, y, 1, c01, c10, c11, low, quad, runs, found, texels);
-                }
+                for (int t = 0; t < 2; t++)
+                    for (int i = 0; i < MaxLayers; i++)
+                    {
+                        // a drawn layer: its run (terrain type, position) holds the quad
+                        if (texels[t * 8 + i] < 0) continue;
+                        int bits = (int)texels[t * 8 + 4 + i];
+                        int ty = bits >> 6, run = (bits >> 4) & 3, at = -1;
+                        for (int r = 0; r < runs.Count; r++)
+                            if (runs[r].Type == ty && runs[r].Slot == run) { at = r; break; }
+                        if (at < 0) runs.Add((ty, run, quad));
+                        else runs[at] = (ty, run, runs[at].Quads | quad);
+                    }
             }
     }
 
-    // one cell triangle's layers into its two texels (column x · 4 + t · 2, row y), and its runs added to the block's with its
-    // quad's bit
-    void Bake(int x, int y, int t, int a, int b, int c, int low, int quad, List<(int Type, int Slot, int Quads)> runs, Span<Layer> found,
-        Span<float> texels)
+    // a cell quad's two triangles' layer texels (four: per triangle its layers' dense patterns, -1 for none or not drawn, then
+    // per layer kind + 4 corner + 16 run + 64 terrain type, exact in a float up to 2^24), the triangles' corners as
+    // TerrainMesher.Triangle orders them (tables S 007fad68 / S 007fad80)
+    void QuadLayers(int x, int y, int low, Span<Layer> found, Span<float> texels)
+    {
+        int c00 = cellPattern[y * w + x], c10 = cellPattern[y * w + x + 1];
+        int c01 = cellPattern[(y + 1) * w + x], c11 = cellPattern[(y + 1) * w + x + 1];
+        if ((y & 1) == 1)
+        {
+            TriangleLayers(c00, c10, c11, low, found, texels[..8]);
+            TriangleLayers(c11, c01, c00, low, found, texels[8..]);
+        }
+        else
+        {
+            TriangleLayers(c00, c10, c01, low, found, texels[..8]);
+            TriangleLayers(c01, c10, c11, low, found, texels[8..]);
+        }
+    }
+
+    // one cell triangle's two texels
+    void TriangleLayers(int a, int b, int c, int low, Span<Layer> found, Span<float> texels)
     {
         int count = LayersOf(a, b, c, low, found);
-        int pi = ((y * (w - 1) + x) * QuadTexels + 2 * t) * 4, ki = pi + 4;
-        for (int i = 0; i < MaxLayers; i++) { texels[pi + i] = -1; texels[ki + i] = 0; }
+        for (int i = 0; i < MaxLayers; i++) { texels[i] = -1; texels[4 + i] = 0; }
         int run = 0;
         for (int i = 0; i < count; i++)
         {
@@ -390,11 +442,28 @@ internal sealed class TerrainGpu : IDisposable
             if (i > 0 && type[layer.Pattern] != type[found[i - 1].Pattern]) run++;
             int ty = type[layer.Pattern];
             if (ty < 0) continue;
-            texels[pi + i] = layer.Pattern;
-            texels[ki + i] = layer.Kind + 4 * layer.Corner + 16 * run + 64 * ty;
-            int at = runs.FindIndex(r => r.Type == ty && r.Slot == run);
-            if (at < 0) runs.Add((ty, run, quad));
-            else runs[at] = (ty, run, runs[at].Quads | quad);
+            texels[i] = layer.Pattern;
+            texels[4 + i] = layer.Kind + 4 * layer.Corner + 16 * run + 64 * ty;
+        }
+    }
+
+    // the quads of the texels lx0 .. lx1, ly0 .. ly1 of tile t of the cell layers (TileLayout l: four texels per cell quad
+    // across, one quad row down), made from the cells' patterns; the part past the map repeats its last quad (no shader
+    // reads it)
+    void FillLayers(TileLayout l, int t, Span<byte> layer, int lx0, int ly0, int lx1, int ly1)
+    {
+        var f = MemoryMarshal.Cast<byte, float>(layer);
+        Span<Layer> found = stackalloc Layer[MaxLayers];
+        int quads = l.TileWidth / QuadTexels, qx0 = t % l.Columns * quads, qy0 = t / l.Columns * l.TileHeight;
+        for (int ly = ly0; ly <= ly1; ly++)
+        {
+            int y = Math.Min(qy0 + ly, h - 2);
+            for (int lq = lx0 / QuadTexels; lq <= lx1 / QuadTexels; lq++)
+            {
+                int x = Math.Min(qx0 + lq, w - 2);
+                int b = y / MapGeometry.BlockCells * grid.Columns + x / MapGeometry.BlockCells;
+                QuadLayers(x, y, lowRank[b], found, f.Slice((ly * l.LayerWidth + lq * QuadTexels) * 4, QuadTexels * 4));
+            }
         }
     }
 
@@ -511,22 +580,41 @@ internal sealed class TerrainGpu : IDisposable
         return data;
     }
 
-    // the heights, normals (the stored ones at the faithful look, the smooth surface's at the refined details) and slopes of
-    // the fine vertices in an inclusive rectangle into the CPU copies
-    void WriteVertices(int x0, int y0, int x1, int y1)
+    // the texels lx0 .. lx1, ly0 .. ly1 of tile t of the fine vertices' heights (TileLayout l) from the surface: at the refined
+    // details each with its slopes; the part past the map repeats its edge vertices
+    void FillHeights(TileLayout l, int t, Span<byte> layer, int lx0, int ly0, int lx1, int ly1)
     {
-        var hf = MemoryMarshal.Cast<byte, float>(heightBytes.AsSpan());
-        for (int y = Math.Max(0, y0); y <= Math.Min(vh - 1, y1); y++)
-            for (int x = Math.Max(0, x0); x <= Math.Min(vw - 1, x1); x++)
+        var f = MemoryMarshal.Cast<byte, float>(layer);
+        int gx0 = t % l.Columns * l.TileWidth, gy0 = t / l.Columns * l.TileHeight;
+        for (int ly = ly0; ly <= ly1; ly++)
+        {
+            int y = Math.Min(gy0 + ly, vh - 1);
+            for (int lx = lx0; lx <= lx1; lx++)
             {
-                int i = y * vw + x;
-                hf[heightTexel * i] = surface.Sample(x, y);
-                var n = smooth ? surface.SmoothNormal(x, y) : surface.StoredNormal(x, y);
-                normalBytes[4 * i] = Byte(n.X); normalBytes[4 * i + 1] = Byte(n.Y); normalBytes[4 * i + 2] = Byte(n.Z); normalBytes[4 * i + 3] = 255;
+                int x = Math.Min(gx0 + lx, vw - 1), i = (ly * l.LayerWidth + lx) * heightTexel;
+                f[i] = surface.Sample(x, y);
                 if (!smooth) continue;
                 var s = surface.LatticeSlopes(x, y);
-                hf[4 * i + 1] = s.X; hf[4 * i + 2] = s.Y; hf[4 * i + 3] = s.Z;
+                f[i + 1] = s.X; f[i + 2] = s.Y; f[i + 3] = s.Z;
             }
+        }
+    }
+
+    // the texels lx0 .. lx1, ly0 .. ly1 of tile t of the fine vertices' normals (the stored ones at the faithful look, the
+    // smooth surface's at the refined details)
+    void FillNormals(TileLayout l, int t, Span<byte> layer, int lx0, int ly0, int lx1, int ly1)
+    {
+        int gx0 = t % l.Columns * l.TileWidth, gy0 = t / l.Columns * l.TileHeight;
+        for (int ly = ly0; ly <= ly1; ly++)
+        {
+            int y = Math.Min(gy0 + ly, vh - 1);
+            for (int lx = lx0; lx <= lx1; lx++)
+            {
+                int x = Math.Min(gx0 + lx, vw - 1), i = (ly * l.LayerWidth + lx) * 4;
+                var n = smooth ? surface.SmoothNormal(x, y) : surface.StoredNormal(x, y);
+                layer[i] = Byte(n.X); layer[i + 1] = Byte(n.Y); layer[i + 2] = Byte(n.Z); layer[i + 3] = 255;
+            }
+        }
         static byte Byte(float v) => (byte)Math.Clamp(MathF.Round((v * 0.5f + 0.5f) * 255), 0, 255);
     }
 
@@ -545,34 +633,30 @@ internal sealed class TerrainGpu : IDisposable
         blockLow[b] = lo; blockHigh[b] = hi;
     }
 
-    // every block's scale per level (TerrainLodScales.Scale; 1 without scales) into the CPU copy; returns whether one differs
-    // from 1
-    bool WriteScales()
+    // a block's scale per level (TerrainLodScales.Scale; 1 without scales) into the CPU copy, the count of scales other than
+    // 1 kept
+    void WriteScales(int b)
     {
         var f = MemoryMarshal.Cast<byte, float>(scaleBytes.AsSpan());
         int levels = chain.Count;
-        bool any = false;
-        for (int b = 0; b < grid.Count; b++)
-            for (int l = 0; l < levels; l++)
-            {
-                float s = scales?.Scale(b, l) ?? 1;
-                f[(b / grid.Columns * grid.Columns + b % grid.Columns) * levels + l] = s;
-                any |= s != 1;
-            }
-        return any;
+        for (int l = 0; l < levels; l++)
+        {
+            float s = scales?.Scale(b, l) ?? 1;
+            ref float texel = ref f[b * levels + l];
+            scaledTexels += (s != 1 ? 1 : 0) - (texel != 1 ? 1 : 0);
+            texel = s;
+        }
     }
 
     /// <summary>
     /// The heights of an inclusive rectangle of fine vertices changed (the surface already holds them, with its normals around
-    /// them): their texels and their neighbours' are written and the textures uploaded; the levelled ground shows in this frame.
+    /// them): the tiles of their texels and their neighbours' are marked; <see cref="UploadHeights"/> then makes and sends them
+    /// once for every rectangle of the frame, and the levelled ground shows in this frame.
     /// </summary>
     public void HeightsChanged(int vx0, int vy0, int vx1, int vy1)
     {
-        WriteVertices(vx0 - 1, vy0 - 1, vx1 + 1, vy1 + 1);
-        heightImage.SetData(vw, vh, false, heightFormat, heightBytes);
-        normalImage.SetData(vw, vh, false, Image.Format.Rgba8, normalBytes);
-        heights.Update(heightImage);
-        normals.Update(normalImage);
+        heights.Mark(vx0 - 1, vy0 - 1, vx1 + 1, vy1 + 1);
+        normals.Mark(vx0 - 1, vy0 - 1, vx1 + 1, vy1 + 1);
         // the boxes of the batches holding a block whose height range changed
         foreach (int b in mesher.BlocksTouching(vx0 - 1, vy0 - 1, vx1 + 1, vy1 + 1))
         {
@@ -585,15 +669,25 @@ internal sealed class TerrainGpu : IDisposable
     }
 
     /// <summary>
-    /// The blocks' blend scales changed (<see cref="TerrainLodScales.Keep"/>, <see cref="TerrainLodScales.Update"/>): written
-    /// and uploaded again; the selection reads them itself.
+    /// The height and normal tiles the frame's <see cref="HeightsChanged"/> touched, each sent once (Godot updates a texture
+    /// array a layer at a time, so the bytes moved follow the changes' size, not the map's); returns how many tiles.
     /// </summary>
-    public void ScalesChanged()
+    public int UploadHeights() => heights.Upload() + normals.Upload();
+
+    /// <summary>
+    /// Blocks' blend scales changed (<see cref="TerrainLodScales.Keep"/>, <see cref="TerrainLodScales.Update"/>): written,
+    /// and the tiles holding them uploaded again; the selection reads them itself.
+    /// </summary>
+    public void ScalesChanged(IEnumerable<int> blocks)
     {
-        bool scaled = WriteScales();
-        scaleImage.SetData(grid.Columns * chain.Count, grid.Rows, false, Image.Format.Rf, scaleBytes);
-        scaleTexture.Update(scaleImage);
-        RenderGlobals.Set(ScaledGlobal, scaled);
+        foreach (int b in blocks)
+        {
+            WriteScales(b);
+            int x = b % grid.Columns * chain.Count, y = b / grid.Columns;
+            scaleTexture.Mark(x, y, x + chain.Count - 1, y);
+        }
+        scaleTexture.Upload();
+        RenderGlobals.Set(ScaledGlobal, scaledTexels > 0);
     }
 
     /// <summary>
@@ -631,8 +725,9 @@ internal sealed class TerrainGpu : IDisposable
                 runsOf[b].Clear();
                 runsOf[b].AddRange(runs);
             }
-        layerImage.SetData(layerImage.GetWidth(), layerImage.GetHeight(), false, Image.Format.Rgbaf, layerBytes);
-        layers.Update(layerImage);
+        // the reclassified blocks' quads: texel columns QuadTexels · 4 · bx onward, rows 4 · by onward
+        layers.Mark(QuadTexels * 4 * bx0, 4 * by0, QuadTexels * 4 * (bx1 + 1) - 1, 4 * (by1 + 1) - 1);
+        layers.Upload();
         foreach (var batch in batches.Values) MakeNodes(batch);
         return added.Count > 0;
     }
@@ -707,8 +802,9 @@ internal sealed class TerrainGpu : IDisposable
     }
 
     // pictures new to the arrays, each read into an image and put into the array of its size and format (a compressed
-    // picture under CompressedMinTexels and every uncompressed one as RGBA8); an array that gains pictures is made again from
-    // its files. Past PictureSlots arrays a picture is scaled into the RGBA8 array nearest its size (reported)
+    // picture under CompressedMinTexels and every uncompressed one as RGBA8): into a free layer of the array's texture when
+    // it has one, else the array is made again from its files with free layers after them (SpareLayers). Past PictureSlots
+    // arrays a picture is scaled into the RGBA8 array nearest its size (reported)
     void PlacePictures(List<string> references)
     {
         var grown = new Dictionary<int, List<(string Reference, Image Image)>>();
@@ -743,6 +839,14 @@ internal sealed class TerrainGpu : IDisposable
         foreach (var (a, fresh) in grown)
         {
             var arr = arrays[a];
+            // room in the texture: each new picture into its layer, nothing else changes
+            if (arr.Texture is not null && arr.References.Count <= arr.Capacity)
+            {
+                foreach (var (reference, img) in fresh) arr.Texture.UpdateLayer(img, arr.References.IndexOf(reference));
+                PicturesPlaced += fresh.Count;
+                continue;
+            }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             var images = new Godot.Collections.Array<Image>();
             foreach (var reference in arr.References)
             {
@@ -750,15 +854,42 @@ internal sealed class TerrainGpu : IDisposable
                 var img = f >= 0 ? fresh[f].Image : Read(reference) is { } again ? Fit(again, arr.Key) : null;
                 images.Add(img ?? Image.CreateEmpty(arr.Key.W, arr.Key.H, true, Image.Format.Rgba8));
             }
+            // the free layers after them, in the pictures' own size, format and mipmaps (their content is never sampled); an
+            // array that ran out of them during play gets twice as many
+            arr.LayerBytes = images[0].GetDataSize();
+            arr.Spare = arr.Texture is null ? TerrainLayer.PictureSpareLayers(arr.LayerBytes) : Math.Max(TerrainLayer.PictureSpareLayers(arr.LayerBytes), arr.Spare * 2);
+            for (int i = 0; i < arr.Spare; i++) images.Add((Image)images[0].Duplicate());
             var texture = new Texture2DArray();
             var err = texture.CreateFromImages(images);
             if (err != Error.Ok) note($"terrain picture array {a} ({arr.Key.W} x {arr.Key.H} {arr.Key.F}): {err}");
             var old = arr.Texture;
             arr.Texture = texture;
+            arr.Capacity = images.Count;
             RenderGlobals.Set(PicturesGlobal(a), texture);
-            old?.Dispose();
+            if (old is not null)
+            {
+                old.Dispose();
+                ArraysRemade++;
+                GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"terrain: picture array {a} ({arr.Key.W} x {arr.Key.H} {arr.Key.F}) made again in {sw.Elapsed.TotalMilliseconds:0.0} ms: {arr.References.Count} pictures, {arr.Spare} free layers, {arr.Capacity * arr.LayerBytes / 1048576.0:0.0} MB"));
+            }
         }
     }
+
+    /// <summary>
+    /// How many pictures went into a free layer of their array after the arrays were made, and how many times an array
+    /// without one was made again (<see cref="TerrainLayer.PictureSpareLayers"/>).
+    /// </summary>
+    public int PicturesPlaced { get; private set; }
+
+    /// <inheritdoc cref="PicturesPlaced"/>
+    public int ArraysRemade { get; private set; }
+
+    /// <summary>
+    /// The video memory of the picture arrays, and the part of it their free layers take.
+    /// </summary>
+    public (long Bytes, long Spare) PictureBytes =>
+        (arrays.Sum(a => a.Capacity * a.LayerBytes), arrays.Sum(a => (a.Capacity - a.References.Count) * a.LayerBytes));
 
     // a picture in an array's size and format: as it is when it already has them, else as RGBA8 scaled to the size
     static Image Fit(Image img, (int W, int H, Image.Format F) key)
@@ -1051,7 +1182,6 @@ internal sealed class TerrainGpu : IDisposable
         mirrorNodes.Clear();
         foreach (var (name, _, value) in Globals) RenderGlobals.Set(name, value);
         heights.Dispose(); normals.Dispose(); layers.Dispose(); scaleTexture.Dispose(); patterns?.Dispose();
-        heightImage.Dispose(); normalImage.Dispose(); layerImage.Dispose(); scaleImage.Dispose();
         foreach (var a in arrays) a.Texture?.Dispose();
         foreach (var t in templates) t.Dispose();
         foreach (var m in materials.Values) m.Dispose();

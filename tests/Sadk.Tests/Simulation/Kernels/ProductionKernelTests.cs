@@ -171,17 +171,18 @@ public class ProductionKernelTests
     }
 
     [Fact]
-    public void TheMineTestReadsTheTotalNotTheEntries()
+    public void TheMineTestReadsTheTotalWhichAClampLowersWithTheEntries()
     {
-        // after ClampEntriesTo the total is above the counts: a mine whose food entries are gone still starts on the
-        // unit the total remembers (village-buildings.md §3.7, §3.8)
+        // the mine's food test reads the stock's total (village-buildings.md §3.8); ClampEntriesTo lowers it with the counts (the
+        // original's kept the unit it cut off, so a mine whose food was gone still started on it: Stock's remarks)
         var input = new Stock();
         input.AddEntry(c.Bread, 2);
         input.ClampEntriesTo(1);
-        input.RemoveOne(c.Bread);
-        Assert.Equal(0, input.EntryCount);
         Assert.Equal(1, input.TotalUnits);
         Assert.True(ProductionRules.CanStart(c.CoalMine, SimKit.WorkOf(c.CoalMine), new ProductionState(), 1, input, Human(1), true, 0));
+        input.RemoveOne(c.Bread);
+        Assert.Equal((0, 0), (input.EntryCount, input.TotalUnits));
+        Assert.False(ProductionRules.CanStart(c.CoalMine, SimKit.WorkOf(c.CoalMine), new ProductionState(), 1, input, Human(1), true, 0));
         Assert.False(MineRules.CanStart(true, 0, 1, mustEat: true));
     }
 

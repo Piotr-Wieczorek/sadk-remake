@@ -104,7 +104,13 @@ public class GoodAmountList : Freezable, IReadOnlyList<GoodAmount>, IDefCollecti
         return items.RemoveAll(i => match(i));
     }
 
-    public IEnumerator<GoodAmount> GetEnumerator() => items.GetEnumerator();
+    /// <summary>
+    /// The entries in list order, as the list's own struct enumerator: <c>foreach</c> over a <see cref="GoodAmountList"/> makes
+    /// no object (through <see cref="IEnumerable{T}"/> it does).
+    /// </summary>
+    public List<GoodAmount>.Enumerator GetEnumerator() => items.GetEnumerator();
+
+    IEnumerator<GoodAmount> IEnumerable<GoodAmount>.GetEnumerator() => items.GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => items.GetEnumerator();
 }

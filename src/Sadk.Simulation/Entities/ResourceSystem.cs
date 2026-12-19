@@ -271,7 +271,7 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
                 Cell = StoredIds.Of(s.CurrentCell), Target = StoredIds.Of(s.TargetCell), Next = StoredIds.Of(s.NextCell),
                 Registered = s.RegisteredCell is { } r ? StoredIds.Of(r) : StoredIds.Of(s.CurrentCell),
                 PathActive = s.PathActive, PathValid = s.PathValid, PathIndex = s.PathIndex, PathNew = s.PathNew,
-                State = s.State, Counter = s.Counter, Hunter = StoredIds.Of(s.Hunter), StackIndex = s.StackIndex,
+                State = s.State, Counter = s.Counter, Hunter = StoredIds.Of(s.Hunter), StackIndex = s.StackIndex, Resources = this,
             };
             a.Interpolator.Restore(s.InterpolatorProgress, s.InterpolatorA, s.InterpolatorB);
             a.FinePos = a.Cell.SampleVertex;

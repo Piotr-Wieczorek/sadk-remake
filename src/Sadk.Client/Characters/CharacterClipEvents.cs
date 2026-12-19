@@ -30,10 +30,13 @@ internal sealed class CharacterClipEvents
     public void Begin(CharacterLayer layer, WorldSounds? sounds, IParticles? particles, CharacterRecord r, CharacterAnimation? clip)
     {
         End(r.Id);
-        if (clip is null) return;
-        long id = r.Id;
-        if (ClipEventRunner.Of(clip.Events, sounds, particles, slot => PlaceOf(layer, id, slot)) is { } events) clips[id] = events;
+        // most clips have no events: the places' closure is made only for a clip that has some
+        if (clip is null || clip.Events.Count == 0) return;
+        if (RunnerOf(layer, sounds, particles, r.Id, clip) is { } events) clips[r.Id] = events;
     }
+
+    static ClipEventRunner? RunnerOf(CharacterLayer layer, WorldSounds? sounds, IParticles? particles, long id, CharacterAnimation clip) =>
+        ClipEventRunner.Of(clip.Events, sounds, particles, slot => PlaceOf(layer, id, slot));
 
     /// <summary>
     /// The character goes, or its clip changes: its events go.

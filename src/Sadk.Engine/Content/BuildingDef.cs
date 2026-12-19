@@ -77,11 +77,14 @@ public class BuildingDef : Def
     public PlacementSection Placement { get; } = new();
 
     /// <summary>
-    /// The produced settler is a good for working mode 4 and an animal for mode 10 (properties-data.md §9).
+    /// The produced settler is a good for working mode 4 and an animal for mode 10 (properties-data.md §9); the soldier limit
+    /// is 0 or more (the garrison's threat is spread over its places, <c>AI::MilitaryMap</c> S 00586790; 0 is a building
+    /// without places).
     /// </summary>
     public override void Validate(ValidationContext ctx)
     {
         base.Validate(ctx);
+        if (Military.SoldierLimit < 0) ctx.Error($"Military.SoldierLimit (bp_setSoldierLimit) is {Military.SoldierLimit}: it must be 0 or more");
         if (Production.ProducedSettler is { IsResolved: true } s)
         {
             if (Production.WorkingMode == BuildingWorkingMode.AnimalBreeding && s.Definition is not AnimalDef)

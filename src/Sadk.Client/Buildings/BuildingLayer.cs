@@ -349,7 +349,6 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         // when a hidden flag is first asked for
         frustumRead = false;
         notifiers?.Frame(renderer.GetWorld3D().Scenario);
-        decals?.Finish();
         foreach (var r in records.Values) Step(r, now, delta);
         for (int i = leaving.Count - 1; i >= 0; i--)
         {
@@ -402,12 +401,12 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         lines.Add($"buildings: {records.Count - ruins} buildings, {ruins} ruins shown ({added} added, {refused} refused), "
                   + $"{visuals?.Resolved.Count() ?? 0} types resolved, colour slots in use {slots.InUse}, LOD {lodMode}");
         var all = records.Values.ToList();
-        var (baked, decalMs) = decals?.Baked ?? (0, 0);
+        var (decalMeshes, decalTriangles) = decals?.Split ?? (0, 0);
         lines.Add($"  in view {all.Count(r => r.Node.InView)}; clips: {all.Count(r => r.Clips?.DoorPlayer is not null)} door players "
                   + $"({all.Count(r => r.Clips?.DoorPlayer?.IsPlaying() == true)} playing), {all.Count(r => r.Clips?.WorkPlayer is not null)} work players "
                   + $"({all.Count(r => r.Clips?.WorkPlayer?.IsPlaying() == true)} playing); under construction {all.Count(r => r.State.UnderConstruction)}, "
                   + $"upgrading {all.Count(r => r.Construction.Target is not null)}, demolishing {leaving.Count}, burning fire points {all.Sum(r => r.Node.BurningFires)}, "
-                  + $"flags {all.Count(r => r.Node.FlagMesh >= 0)}; {decals?.Count ?? 0} ground decals, {baked} pictures made in {decalMs:0.0} ms");
+                  + $"flags {all.Count(r => r.Node.FlagMesh >= 0)}; {decals?.Count ?? 0} ground decals, {decalMeshes} meshes of {decalTriangles} triangles");
         if (visuals is { UnitScales.Count: > 0 } v)
             lines.Add("  model unit scales (normal lengths): " + string.Join(", ", v.UnitScales.Order()));
         foreach (var l in Log) lines.Add("  " + l);
@@ -589,8 +588,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     /// <summary>
     /// The visuals of every building type <paramref name="tribes"/> can build (their tribe lists, with the types their
     /// upgrades lead to) and of those types' ruins, built now: models, LOD parts, construction frames, animation clips,
-    /// shaders and ground decals. Without it a type is built the first time one is placed, reading and decoding its files in
-    /// the middle of a frame. The original has every type in memory before the match: <c>Scene_LoadBuildingsXml</c>
+    /// shaders and ground decals (their meshes split), then the military flag meshes. Without it a type is
+    /// built the first time one is placed, reading and decoding its files in the middle of a frame. The original has every type in memory before the match: <c>Scene_LoadBuildingsXml</c>
     /// S 006821b0 registers each <c>&lt;Building&gt;</c> of <c>buildings.xml</c> under "Loading building configs"
     /// (<c>RegisterBuildingType</c> S 006a2860 → <c>BuildingDesc::LoadFromXml</c> S 006d3880, which loads its animation files
     /// through <c>LoadAnimation</c> S 004de400) [known]. The remake prepares the match's tribes' types only, the ones a match
@@ -611,18 +610,25 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
                 if (d.Military.Upgrade?.Entry is { } up) queue.Enqueue(up);
                 if (DescriptorName(BaseKinds.Building, e.Key, t.Key) is { } name && names.Add(name))
                 {
-                    visuals.Get(name);
+                    PrepareDecal(visuals.Get(name), name);
                     yield return name;
                 }
                 if (d.Remains?.Entry is { } remains && DescriptorName(BaseKinds.Remains, remains.Key, t.Key) is { } ruin
                     && names.Add("ruin " + ruin))
                 {
-                    visuals.GetRuin(ruin);
+                    PrepareDecal(visuals.GetRuin(ruin), ruin);
                     yield return ruin;
                 }
             }
             seen.Clear();
         }
+        visuals.PrepareFlags();
+    }
+
+    // a prepared type's ground decal mesh, split now (HouseDecalSet.Prepare)
+    void PrepareDecal(BuildingVisual? visual, string name)
+    {
+        if (visual?.Decal is { } decal) decals?.Prepare(decal, name);
     }
 
     // the type's descriptor name [known]: the placement tribe's TribeProperty name (ResourceDb_GetNameCStr S 00687340 on
@@ -833,14 +839,18 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
 
     /// <summary>
     /// Heights changed (renderer.md §10.1, §13): a building over a changed rectangle stands on its cell's vertex at the new
-    /// height and its ground decal's box follows it (<see cref="HouseDecalSet{TKey}.Relay"/>).
+    /// height; its ground decal reads the new heights as it is drawn, and its claims and cull box follow
+    /// (<see cref="HouseDecalSet{TKey}.Relay"/>).
     /// </summary>
     public void MapChanged(IReadOnlyList<MapChange> changes)
     {
         if (map is null) return;
         ExplorationChanged(changes);
         var g = map.Geometry;
-        var boxes = changes.Where(c => c.Layer == Sadk.Engine.Simulation.MapLayer.Heights).Select(c => g.VertexBox(c.Rect)).ToList();
+        var boxes = heightBoxes;
+        boxes.Clear();
+        foreach (var c in changes)
+            if (c.Layer == Sadk.Engine.Simulation.MapLayer.Heights) boxes.Add(g.VertexBox(c.Rect));
         if (boxes.Count == 0) return;
         // a building and a ruin alike: vftable slot 5, Building::RefreshGroundPlacement S 006ab420 and
         // Ruin::RefreshGroundPlacement S 006d4f90 (the cell's position again, the GROUND decal removed and laid again)
@@ -848,7 +858,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         {
             if (r.Gone) continue;
             var box = r.Node.Transform * r.Visual.Bounds;
-            if (!boxes.Any(b => box.Position.X <= b.X1 && box.End.X >= b.X0 && box.Position.Z <= b.Z1 && box.End.Z >= b.Z0)) continue;
+            if (!Touches(boxes, box)) continue;
             var basePos = g.CellCenter(new Sadk.Formats.Map.Cell(r.Node.Cell.X, r.Node.Cell.Y));
             // a building lays its decal again at its world matrix as last built (Building::RefreshGroundPlacement S 006ab420
             // writes worldPos.y, +0xa0, and hands the matrix at +0x54 to AddDecal; Building::UpdateTransform S 006aaab0 rebuilds
@@ -863,6 +873,17 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             if (r.Demolition < 0) decals?.Relay(r, r.Visual.Ruin ? r.Node.Transform : lastBuilt);
             Relaid++;
         }
+    }
+
+    // the boxes of a frame's height changes (MapChanged), kept for the next
+    readonly List<(float X0, float Z0, float X1, float Z1)> heightBoxes = new();
+
+    // whether a building's world box overlaps one of the changed boxes in x and z (a loop: no closure per building)
+    static bool Touches(List<(float X0, float Z0, float X1, float Z1)> boxes, Aabb box)
+    {
+        foreach (var b in boxes)
+            if (box.Position.X <= b.X1 && box.End.X >= b.X0 && box.Position.Z <= b.Z1 && box.End.Z >= b.Z0) return true;
+        return false;
     }
 
     // ── hidden ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -966,9 +987,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     public int Relaid { get; private set; }
 
     /// <summary>
-    /// Lays the decal of a type under the building on the drawn terrain surface at <paramref name="toWorld"/>, on a worker
-    /// thread (renderer.md §13, <see cref="HouseDecalSet{TKey}"/>); the mesh joins the building's node in a later frame, so it
-    /// is hidden with the building. The plot of a building site cuts the streets off at its edge (<see cref="PlotCover"/>,
+    /// Lays the decal of a type under the building at <paramref name="toWorld"/> (renderer.md §13,
+    /// <see cref="HouseDecalSet{TKey}"/>); its node joins the building's, so it is hidden with the building. The plot of a building site cuts the streets off at its edge (<see cref="PlotCover"/>,
     /// renderer.md §8.2; the maintainer's choice); a finished building's lets them show through its rim, as the original draws
     /// every plot over the streets.
     /// </summary>

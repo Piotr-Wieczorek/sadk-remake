@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Godot;
 using Sadk.Engine.Content;
 
@@ -247,6 +248,7 @@ public enum SoldierBar { Red, Yellow, Green }
 /// <summary>
 /// A building's state as <c>OverlayBuilding::UpdateFromBuilding</c> S 006403c0 reads it.
 /// </summary>
+[ModApi(Since = "0.3")]
 public record struct BuildingOverlayInput
 {
     public BuildingOverlayInput() { }

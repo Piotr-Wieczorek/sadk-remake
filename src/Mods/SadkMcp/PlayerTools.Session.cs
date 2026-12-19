@@ -69,39 +69,42 @@ public sealed partial class PlayerTools
             if (screen.FreeGame is { } panel) o["free_game"] = FreeGameState(panel);
             return o;
         }
-        var w = Match();
+        var c = Context();
         var host = screen.Host!;
         int local = screen.Local;
         var me = Me();
+        var map = Map();
         o["screen"] = "match";
-        o["map"] = w.View<IMapInfoView>() is { } info ? ModelJson.Text(info.Name) : "";
-        o["map_size"] = new JsonArray(w.Map!.Width, w.Map.Height);
+        o["map"] = ModelJson.Text(c.MapInfo.Name);
+        o["map_size"] = new JsonArray(map.Width, map.Height);
         o["tick"] = host.Clock.Tick;
         o["game_time"] = GameTime(host.Clock.Tick, host.Clock.TickInterval);
         o["speed"] = host.Clock.TimeScale;
         o["holding"] = clock.Holding;
         o["paused_by_player"] = ((SceneTree)Godot.Engine.GetMainLoop()).Paused;
         o["you"] = new JsonObject { ["slot"] = local, ["tribe"] = me.Tribe?.Key, ["team"] = me.Team };
-        o["players"] = Players(w, local);
+        o["players"] = Players(c, local);
         if (screen.GameEnd is { Visible: true } end) o["game_end"] = new JsonObject { ["won"] = end.Won };
         return o;
     }
 
     /// <summary>
-    /// The players the settings panel's diplomacy rows list (<see cref="DiplomacyRules.Shows"/>), with the name and relation they
+    /// The players the settings panel's diplomacy rows list (<see cref="DiplomacyRules.Shows(IPlayerView, IPlayerView, int)"/>), with the name and relation they
     /// show; the local player first.
     /// </summary>
-    JsonArray Players(IWorldView w, int local)
+    // the players the game lists, from the match's roster (the rows the diplomacy page shows)
+    static JsonArray Players(Core.Game.Rendering.MatchContext c, int local)
     {
         var a = new JsonArray();
-        if (w.View<IPlayersView>() is not { } players) return a;
-        var me = players.PlayerOf(local);
-        for (int i = 0; i < PlayerTable.SlotCount; i++)
+        var me = c.Players.Of(local);
+        int mapType = c.MapInfo.MapType;
+        bool network = c.World.Setup.Network;
+        for (int i = 0; i < c.Players.Slots; i++)
         {
-            if (!players.IsActive(i)) continue;
-            var p = players.PlayerOf(i);
-            if (i != local && !DiplomacyRules.Shows(p, me, w.Setup.MapType)) continue;
-            var (name, isKey) = DiplomacyRules.DisplayName(p, local, w.Setup.MapType, w.Setup.Network);
+            var p = c.Players.Of(i);
+            if (!p.Active) continue;
+            if (i != local && !DiplomacyRules.Shows(p, me, mapType)) continue;
+            var (name, isKey) = DiplomacyRules.DisplayName(p, local, mapType, network);
             a.Add(new JsonObject
             {
                 ["slot"] = i,
@@ -231,7 +234,7 @@ public sealed partial class PlayerTools
 
     async Task<ToolResult> Wait(JsonObject a)
     {
-        var w = Match();
+        Match();
         var host = screen.Host!;
         int ticks = a.OptInt("ticks") ?? (a.OptNumber("seconds") is { } s ? (int)Math.Ceiling(s / host.Clock.TickInterval) : 100);
         ticks = Math.Clamp(ticks, 1, 36000);

@@ -417,7 +417,7 @@ public sealed class OutcomeTests
         // the winner's machine finishes the quest, the loser's fails it
         Assert.Equal((true, false), (qa.Finished, qa.Failed));
         Assert.Equal((false, true), (qb.Finished, qb.Failed));
-        Assert.Equal(a.World.ComputeChecksum(), b.World.ComputeChecksum());
+        Assert.Equal(a.World.ComputeStateHash(), b.World.ComputeStateHash());
         Assert.Equal(a.World.ComputeStateHash(), b.World.ComputeStateHash());
     }
 
@@ -431,7 +431,7 @@ public sealed class OutcomeTests
         b.Tick();
         Assert.Equal((true, false), (a.Victory.Conditions.Won[0], a.Victory.Conditions.Won[1]));
         Assert.Equal((false, true), (b.Victory.Conditions.Won[0], b.Victory.Conditions.Won[1]));
-        Assert.Equal(a.World.ComputeChecksum(), b.World.ComputeChecksum());
+        Assert.Equal(a.World.ComputeStateHash(), b.World.ComputeStateHash());
         Assert.Equal(a.World.ComputeStateHash(), b.World.ComputeStateHash());
     }
 
@@ -607,7 +607,7 @@ public sealed class OutcomeTests
                 else if (t == 900) run.Tick((new PlayerLeft(3), -1));
                 else run.Tick();
                 if (t % 50 == 0) run.Statistics.AddGoodAmount(t % 4, run.Good("coinBav"), 1);
-                hashes.Add(run.World.ComputeStateHash() ^ run.World.ComputeChecksum());
+                hashes.Add(run.World.ComputeStateHash() ^ run.World.ComputeStateHash());
             }
             Assert.Single(run.Events.Select(e => e.Event).OfType<MatchDecided>());
             return hashes;

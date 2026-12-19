@@ -10,7 +10,8 @@
 // The wrapper includes one sadk/reflection_*.gdshaderinc before this file, as for water/reflective.gdshaderinc.
 #include "common.gdshaderinc"
 
-uniform sampler2D shore_field : filter_linear, repeat_disable;  // R: distance to the shore over the field's reach
+uniform sampler2DArray shore_field : filter_linear, repeat_disable;  // R: distance to the shore over the field's reach; in tiles
+uniform ivec4 shore_tiles;                                      // its tiles (TileLayout.Shape), a texel's border
 uniform vec4 shore_map;                                         // u = x * .x + .y, v = z * .z + .w (Godot axes)
 uniform vec3 depth_absorption = vec3(0.4, 0.18, 0.08);
 uniform float depth_opacity = 0.15;
@@ -21,12 +22,12 @@ uniform vec3 foam_color = vec3(0.9, 0.95, 1.0);
 
 // relative depth below the water level, 0 at the shore, 1 at the deep-water level
 float water_depth(vec3 p) {
-	vec4 hm = texture(overlay, vec2(p.x * overlay_map.x + overlay_map.y, p.z * overlay_map.z + overlay_map.w));
-	return clamp(1.0 - hm.b, 0.0, 1.0);
+	return clamp(1.0 - water_overlay(p).b, 0.0, 1.0);
 }
 
 float water_foam(vec3 world, WaterSample s) {
-	float d = texture(shore_field, vec2(world.x * shore_map.x + shore_map.y, world.z * shore_map.z + shore_map.w)).r;
+	vec2 uv = vec2(world.x * shore_map.x + shore_map.y, world.z * shore_map.z + shore_map.w);
+	float d = texture(shore_field, sadk_tile_uv(uv * vec2(shore_tiles.xy), shore_tiles, 1)).r;
 	float band = 1.0 - smoothstep(0.0, foam_width, d);
 	float breakup = smoothstep(0.4, 0.6, 0.5 + 4.0 * (s.N.x * s.N.z) + 0.35 * band);
 	return clamp(band * breakup * foam_strength, 0.0, 1.0);

@@ -49,6 +49,8 @@ public sealed class CharacterEvasion
         public bool Moving, Fine;
         public long SampleStreet = -1;
         public MotionSample Last;
+        // the cells of a walk along no street, as the last path change handed them over (SettlerPathChanged.Cells)
+        public IReadOnlyList<MapPos>? RouteCells;
         // the step's hex direction of this tick (StepTileToTile: none when the step has no direction)
         public byte StepHeading;
         // CharacterMovement +0x10 spline (with its cells), +0x18 splineStartSeg, +0x1c splineEndSeg
@@ -130,13 +132,6 @@ public sealed class CharacterEvasion
     /// sample's walk is taken.
     /// </summary>
     public Func<MapPos, long>? StreetAt { get; set; }
-
-    /// <summary>
-    /// The rough path a figure's settler walks (<see cref="WalkPath"/>), as the original's render movement reads it from the
-    /// logic movement; the match mode reads the world. Null: no route spline of a free walk is built, and a street walk's
-    /// spline has no segment range (its steps are straight).
-    /// </summary>
-    public Func<long, WalkPath?>? Paths { get; set; }
 
     /// <summary>
     /// How many pairs set offsets (the original's statistic, <c>g 0088d510</c>).
@@ -337,10 +332,15 @@ public sealed class CharacterEvasion
     /// <summary>
     /// The simulation notified a new path (the scene's callback slot +0x5c, <c>Scene::OnSettlerPathChanged</c> S 00681690 →
     /// <c>CCharacter::SetPath(true)</c> S 006905e0); handled in the record's <see cref="Tick"/>, after its motion samples.
+    /// <paramref name="cells"/> are the cells of a walk along no street (<see cref="SettlerPathChanged.Cells"/>), which a
+    /// spline of the walk's own runs through; the rough path's count, index and ends come with the motion samples
+    /// (<see cref="MotionSample.PathCount"/>).
     /// </summary>
-    public void PathChanged(long id)
+    public void PathChanged(long id, IReadOnlyList<MapPos>? cells = null)
     {
-        if (walkers.TryGetValue(id, out var w) && !pathChanged.Contains(w)) pathChanged.Add(w);
+        if (!walkers.TryGetValue(id, out var w)) return;
+        w.RouteCells = cells;
+        if (!pathChanged.Contains(w)) pathChanged.Add(w);
     }
 
     /// <summary>
@@ -403,7 +403,7 @@ public sealed class CharacterEvasion
         float seconds = (float)(layer.Clock?.Invoke().TickInterval ?? 0.0);
         foreach (var w in walkers.Values)
         {
-            UpdateLogic(w, seconds, Paths, steps);
+            UpdateLogic(w, seconds, steps);
             w.PairFrom = Drawn(w);
             w.PairTick = tick;
             if (w.PairFrom != w.Sent) w.Dirty = true;
@@ -427,7 +427,7 @@ public sealed class CharacterEvasion
         int steps = lastTick == int.MinValue ? 1 : Math.Max(0, tick - lastTick);
         using (FrameProfile.Time("evasion.logic"))
             if (steps > 0)
-                foreach (var w in walkers.Values) UpdateLogic(w, seconds, Paths, steps);
+                foreach (var w in walkers.Values) UpdateLogic(w, seconds, steps);
         // the pass runs when a model cache animated something (S 00692a30: the sum of CModelCache::Update S 006ad380 > 0);
         // without a drawn figure no entry is active, so no pair would be resolved anyway
         bool culled = streets.Count > 0 && Frustum is not null;
@@ -466,12 +466,12 @@ public sealed class CharacterEvasion
     /// the yaw of the tick before. <paramref name="steps"/> ticks at once (<see cref="CatchUp"/>): the step's position and yaw
     /// target once, from the last sample; the height, lateral and yaw parts once per tick until they settle.
     /// </summary>
-    static void UpdateLogic(Walker w, float seconds, Func<long, WalkPath?>? paths, int steps = 1)
+    static void UpdateLogic(Walker w, float seconds, int steps = 1)
     {
         bool turned = false;
         if (w.Moving)
         {
-            if (w.Spline is { } spline && paths?.Invoke(w.Id) is { } path && StepAlongSpline(w, spline, path)) turned = true;
+            if (w.Spline is { } spline && StepAlongSpline(w, spline, new WalkPath(w.Last.PathCount, w.Last.PathIndex))) turned = true;
             else if (w.StepTurned)
             {
                 // StepTileToTile S 006c4bf0: a step with a hex direction sets the target
@@ -557,7 +557,7 @@ public sealed class CharacterEvasion
     /// </summary>
     public static (uint Segment, float T, float Sign) SplineSegment(uint startSeg, uint endSeg, WalkPath path, float progress) =>
         startSeg < endSeg
-            ? (unchecked(startSeg - (uint)path.Index - 2 + (uint)path.Cells.Count), progress, 1f)
+            ? (unchecked(startSeg - (uint)path.Index - 2 + (uint)path.Count), progress, 1f)
             : (unchecked(endSeg + (uint)path.Index), 1f - progress, -1f);
 
     /// <summary>
@@ -566,10 +566,16 @@ public sealed class CharacterEvasion
     /// sets the start, else one equal to its last cell (its front, the target) sets the end, a later hit replacing an earlier
     /// one.
     /// </summary>
-    public static (uint Start, uint End) SegmentRange(IReadOnlyList<MapPos> splineCells, IReadOnlyList<MapPos> pathCells)
+    public static (uint Start, uint End) SegmentRange(IReadOnlyList<MapPos> splineCells, IReadOnlyList<MapPos> pathCells) =>
+        SegmentRange(splineCells, pathCells[^1], pathCells[0]);
+
+    /// <summary>
+    /// <see cref="SegmentRange(IReadOnlyList{MapPos}, IReadOnlyList{MapPos})"/> from the walked path's two ends: its first cell
+    /// <paramref name="first"/> (its back, the start: <see cref="MotionSample.PathStart"/>) and its last <paramref name="last"/>
+    /// (its front, the target: <see cref="MotionSample.PathTarget"/>).
+    /// </summary>
+    public static (uint Start, uint End) SegmentRange(IReadOnlyList<MapPos> splineCells, MapPos first, MapPos last)
     {
-        var first = pathCells[^1];
-        var last = pathCells[0];
         uint start = (uint)splineCells.Count, end = start;
         for (int seg = 0; seg < splineCells.Count; seg++)
         {
@@ -643,7 +649,6 @@ public sealed class CharacterEvasion
         if (!w.Fine)
         {
             IReadOnlyList<MapPos>? vector = null;
-            WalkPath? path = null;
             if (w.SampleStreet >= 0)
             {
                 // every logic street of two cells or more is drawn (AddStreetFromRoute S 0069f570), so the route is the street;
@@ -657,16 +662,16 @@ public sealed class CharacterEvasion
                     w.SplineCells = drawn.Cells;
                 }
             }
-            // the free path's cells are copied (the logic's list changes with the next advance) only for a spline to be built
-            else if (m.Moving && (path = Paths?.Invoke(w.Id)) is { } free && w.Spline is null) vector = free.Cells.ToArray();
+            // a walk along no street: the path's cells as its change handed them over
+            else if (m.Moving && w.RouteCells is { } free) vector = free;
             if (w.Spline is null && vector is { Count: > 2 } && Geometry is { } g)
             {
                 var points = vector.Select(c => g.CellCenter(c)).ToArray();
                 w.Spline = new RouteSpline(points, points.Select(_ => Vector3.Up).ToArray());
                 w.SplineCells = vector;
             }
-            if (w.Spline is not null && w.SplineCells is { } cells && m.Moving && (path ?? Paths?.Invoke(w.Id)) is { Cells.Count: > 0 } walked)
-                (w.StartSeg, w.EndSeg) = SegmentRange(cells, walked.Cells);
+            if (w.Spline is not null && w.SplineCells is { } cells && m.Moving && m.PathCount > 0)
+                (w.StartSeg, w.EndSeg) = SegmentRange(cells, m.PathStart, m.PathTarget);
         }
         if (route != w.Street) Assign(w, route);
     }
@@ -909,9 +914,9 @@ public sealed class CharacterEvasion
 }
 
 /// <summary>
-/// The rough path a settler walks, as the original's render movement reads it (<c>CharacterMovement::SetPath</c> S 006c5160,
-/// <c>StepAlongSpline</c> S 006c4d90): the cells of the path its mode selects (<c>SettlerMovement +0x44</c>: the street path's
-/// <c>+0x90</c> in street mode, else the free path's <c>+0x58</c>), in the order the logic keeps them (reversed: the target
-/// first, the start last), and the index of the step's target cell in them (<c>+0x84</c>, <c>+0x68</c>).
+/// The rough path a settler walks, as the original's render movement steps along it (<c>StepAlongSpline</c> S 006c4d90): the
+/// number of cells of the path its mode selects (<c>SettlerMovement +0x44</c>: the street path's <c>+0x90</c> in street mode,
+/// else the free path's <c>+0x58</c>; kept target first) and the index of the step's target cell in them (<c>+0x84</c>,
+/// <c>+0x68</c>), as the motion sample carries them (<see cref="MotionSample.PathCount"/>, <see cref="MotionSample.PathIndex"/>).
 /// </summary>
-public readonly record struct WalkPath(IReadOnlyList<MapPos> Cells, int Index);
+public readonly record struct WalkPath(int Count, int Index);

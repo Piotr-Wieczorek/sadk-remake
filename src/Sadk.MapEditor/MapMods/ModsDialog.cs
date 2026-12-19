@@ -42,6 +42,13 @@ public sealed class ModsDialog : EditDialog
     {
         var box = new VBoxContainer();
         box.AddChild(Text(Locale.Fetch("!core.mapeditor.mods.about")));
+        var add = new Button
+        {
+            Text = Locale.Fetch("!core.mapeditor.mods.addfile"), TooltipText = Locale.Fetch("!core.mapeditor.mods.addfile.tip"),
+            AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled, SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin,
+        };
+        add.Pressed += AskFile;
+        box.AddChild(add);
         box.AddChild(new HSeparator());
         box.AddChild(rows);
         Context.Session.History.Changed += Again;
@@ -50,6 +57,45 @@ public sealed class ModsDialog : EditDialog
     }
 
     protected override void OnClosing() => Context.Session.History.Changed -= Again;
+
+    // Add from file…: a mod's zip picked on the disk comes with the map (ModsPlan.AddFile)
+    void AskFile()
+    {
+        if (Window is not { } w) return;
+        var d = new FileDialog
+        {
+            Title = Locale.Fetch("!core.mapeditor.mods.addfile.pick"), Access = FileDialog.AccessEnum.Filesystem,
+            FileMode = FileDialog.FileModeEnum.OpenFile, Filters = ["*.zip"], UseNativeDialog = false,
+        };
+        d.FileSelected += file =>
+        {
+            var said = AddFile(Plan, file);
+            if (Window is not null) Fill();
+            Say(said);
+        };
+        EditorDialogs.Show(w, d, new Vector2I(720, 480));
+    }
+
+    /// <summary>
+    /// Add from file… with a file chosen: the mod in the zip comes with the map in <paramref name="plan"/>
+    /// (<see cref="ModsPlan.AddFile"/>), which Apply gives to the map. Returns what to say: the mod taken and the mods that came
+    /// along, or why the file is no mod's zip.
+    /// </summary>
+    public static string AddFile(ModsPlan plan, string file)
+    {
+        try
+        {
+            var mod = ModsPlan.ReadFile(file, File.ReadAllBytes(file));
+            var along = plan.AddFile(mod);
+            var said = string.Format(Locale.Fetch("!core.mapeditor.mods.addfile.added"), mod.Manifest.Title, mod.Manifest.Version);
+            return along.Count == 0 ? said
+                : said + " " + string.Format(Locale.Fetch("!core.mapeditor.mods.along"), mod.Manifest.Title, string.Join(", ", along.Select(id => plan.Row(id).Title)));
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or FormatException or UnauthorizedAccessException)
+        {
+            return string.Format(Locale.Fetch("!core.mapeditor.mods.addfile.bad"), Path.GetFileName(file), e.Message);
+        }
+    }
 
     // the map changed under the window (an undo, an object of a mod placed): the choices start again from it
     void Again()

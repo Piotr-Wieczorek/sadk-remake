@@ -8,9 +8,15 @@ namespace Core.Game.Sacrifices;
 /// The sacrifices' section of the logic part (save-format.md §3.3 item 12, quests-sacrifices-stats.md §7):
 /// <c>NSacrifice::System::Store</c> S 0065f500, <c>Load</c> S 0065f650, <c>PostLoad</c> S 0065f540 (step 14 of
 /// <c>NLogic::System::PostLoad</c> S 005273d0). The building's part (<c>VillageSacrifice</c>, the research reference) is saved with
-/// the building. Not saved, as in the original: the pause and its start tick, the cinematic flag, the modifier tables (rebuilt
-/// by the load, <c>LoadSacrifices</c> S 00662390 → <c>RecomputeModifiers</c> S 00662fb0) and the lock maps (kept in the
-/// original's player entry and set again by the map script's <c>onLoaded</c>, players-victory.md §3.10).
+/// the building. The modifier tables are not saved, as in the original: the load rebuilds them (<c>LoadSacrifices</c> S 00662390 →
+/// <c>RecomputeModifiers</c> S 00662fb0).
+/// <para>
+/// [original-bug] S 0065f500: the original does not save the pause and its start tick, the cinematic flag and the lock maps (kept in its player entry and set
+/// again by the map script's <c>onLoaded</c>, players-victory.md §3.10), so a game saved during a cinematic loads without its pause and
+/// never shifts its running sacrifices by it (<c>ResumeAfterCinematic</c> S 0065f610). core.game saves them in the record's tail
+/// (<see cref="TailKind"/>; docs/known-bugs.md, "Bugs of the original that core.game fixes"), so a loaded or resynced world is the
+/// saved one; a save without the tail (the original's, one from before it) loads them as the original does.
+/// </para>
 /// </summary>
 [SaveSection(SavePart.Logic, After = "core.game.mapscript")]
 public sealed partial class SacrificeSystem : ISaveSection
@@ -24,6 +30,49 @@ public sealed partial class SacrificeSystem : ISaveSection
         w.Section("Sacrifice System", 4);
         w.Bool(Initialized);
         foreach (var p in players) SavePlayer(w, p);
+        if (w.Tails is not null) SaveTail(w.Tail(TailKind, 0));
+    }
+
+    /// <summary>
+    /// The kind of the record's tail (<see cref="RecordTails"/>): the pause, its start tick, the cinematic flag, and per player
+    /// the lock map (definition id, locked) and the offers (definition ids), each in ascending id.
+    /// </summary>
+    public const string TailKind = "sacrifices";
+
+    void SaveTail(SaveWriter t)
+    {
+        t.Bool(Paused);
+        t.Int32(PauseStartTick);
+        t.Bool(CinematicActive);
+        foreach (var p in players)
+        {
+            t.Count(p.Locks.Count);
+            foreach (var (id, locked) in p.Locks)
+            {
+                t.Int32(id);
+                t.Bool(locked);
+            }
+            t.Count(p.AddedOffers.Count);
+            foreach (int id in p.AddedOffers.Keys) t.Int32(id);
+        }
+    }
+
+    void LoadTail(SaveReader t)
+    {
+        Paused = t.Bool();
+        PauseStartTick = t.Int32();
+        CinematicActive = t.Bool();
+        foreach (var p in players)
+        {
+            p.Locks.Clear();
+            for (int n = t.Count(5); n > 0; n--)
+            {
+                int id = t.Int32();
+                p.Locks[id] = t.Bool();
+            }
+            p.AddedOffers.Clear();
+            for (int n = t.Count(4); n > 0; n--) p.AddedOffers[t.Int32()] = true;
+        }
     }
 
     /// <summary>
@@ -115,6 +164,7 @@ public sealed partial class SacrificeSystem : ISaveSection
         }
         else
             foreach (var p in players) LoadPlayer(r, p, load);
+        if (r.Tails is not null && r.Tail(TailKind, 0) is { } tail) LoadTail(tail);
         RecomputeModifiers();
     }
 
@@ -267,7 +317,10 @@ public sealed partial class SacrificeSystem : ISaveSection
         {
             foreach (var s in p.Sacrifices)
                 World.Emit(new SacrificeState(s.Building, SacrificeStateKind.Started)
-                    { Sacrifice = s.Id, Definition = s.Definition, Owner = s.Owner, Target = s.Target });
+                {
+                    Sacrifice = s.Id, Definition = s.Definition, Owner = s.Owner, Target = s.Target,
+                    RemainingTicks = s.RemainingTicks(World.Tick),
+                });
             var research = p.Research;
             if (research.Running)
                 World.Emit(new SacrificeState(research.Building, SacrificeStateKind.ResearchStarted)
@@ -280,8 +333,8 @@ public sealed partial class SacrificeSystem : ISaveSection
     /// <c>Sacrifice::Store</c> S 00661050, <c>SacrificeResearch::Store</c> S 0065fc10; §7): <c>initialized</c>; per player the running
     /// sacrifices <c>{owner, definition id, id, start tick, building, fired bits, target}</c>, the cool-downs, the research
     /// (<c>running</c>, then start tick, building and definition when running; the researched ids; the player index), the
-    /// dependencies, the free tickets. Then what the save leaves out: the pause, its start tick, the cinematic flag, the
-    /// rebuilt modifier tables and the lock maps. The original's net checksum takes none of it (logic-core.md §3.6): the
+    /// dependencies, the free tickets. Then the record's tail (the pause, its start tick, the cinematic flag), the modifier tables
+    /// the load rebuilds, and the tail's lock maps. The original's net checksum takes none of it (logic-core.md §3.6): the
     /// building's part is in the village's checksum (<see cref="Village.Building.WriteChecksumRecord"/>).
     /// </summary>
     public override void WriteState(ChecksumWriter w)

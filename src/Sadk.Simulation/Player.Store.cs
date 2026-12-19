@@ -21,7 +21,8 @@ public sealed partial class Player
     /// The messages are the presentation's (sim-boundary.md §7): <paramref name="messages"/>, the list the save adapter hands
     /// over (<see cref="IMessageArchive"/>), else the list the player was loaded with (<see cref="LoadedMessages"/>, empty for a
     /// new game), written as <c>NPlayer::Messages::Store</c> S 005c1900 writes them (<see cref="SaveMessages"/>). The remake's own
-    /// <see cref="NameIsKey"/> (bool) goes into the player's tail (<see cref="TailKind"/>, keyed by the index).
+    /// <see cref="NameIsKey"/> (bool) goes into the player's tail (<see cref="TailKind"/>, keyed by the index), then the building
+    /// counts (<see cref="BuildingCounts"/>: count, per type in ascending id the type id, the finished and the unfinished count).
     /// </para>
     /// </summary>
     public void Save(SaveWriter w, IReadOnlyList<SavedMessage>? messages = null) => WriteRecord(w, messages, checksum: false);
@@ -69,7 +70,18 @@ public sealed partial class Player
         }
         if (!checksum) MobileStock.Save(w);
         w.Int32(State);
-        if (!checksum) w.Tail(TailKind, Index).Bool(NameIsKey);   // the remake's own field, in the player's tail
+        if (checksum) return;
+        // the remake's own fields, in the player's tail
+        var tail = w.Tail(TailKind, Index);
+        tail.Bool(NameIsKey);
+        if (w.Tails is null) return;
+        tail.Count(BuildingCounts.Count);
+        foreach (var (type, (finished, unfinished)) in BuildingCounts)
+        {
+            tail.Int32(type);
+            tail.Int32(finished);
+            tail.Int32(unfinished);
+        }
     }
 
     /// <summary>
@@ -114,7 +126,15 @@ public sealed partial class Player
         if (Active) MobileStock.Load(r, load);
         State = v >= 1 ? r.Int32() : 2;
         // the remake's own field, in the player's tail; the original's record ends with state
-        if (r.Tail(TailKind, Index) is { } tail) NameIsKey = tail.Bool();
+        if (r.Tail(TailKind, Index) is not { } tail) return;
+        NameIsKey = tail.Bool();
+        // the building counts, in a tail since they were saved (a tail before them ends here)
+        if (r.Tails is null || tail.AtEnd) return;
+        for (int n = tail.Count(12); n > 0; n--)
+        {
+            int type = tail.Int32();
+            BuildingCounts[type] = (tail.Int32(), tail.Int32());
+        }
     }
 
     /// <summary>
@@ -184,10 +204,8 @@ public sealed partial class Player
     /// <summary>
     /// Every field back to <c>Player::ctor</c> S 005bfed0's values (index −1, colour 0, kind 0, name "?", state 2, inactive, no
     /// tribe, no team, the military defaults, empty stocks and lists, no relations): the original's load reads into a table
-    /// whose players were constructed for the match and reset (<c>RemoveAllPlayers</c>). The building counts stay empty: the
-    /// original does not save them, and the player's update refills them in its next phase 1, at most 22 ticks after the load
-    /// (players-victory.md §7); until then a reader sees none, as in the original (the simulation has no reader and the state
-    /// hash leaves them out).
+    /// whose players were constructed for the match and reset (<c>RemoveAllPlayers</c>). The building counts are emptied too: the
+    /// load reads them from the player's tail (<see cref="BuildingCounts"/>).
     /// </summary>
     internal void ResetForLoad()
     {

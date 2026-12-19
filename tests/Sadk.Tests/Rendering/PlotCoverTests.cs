@@ -1,5 +1,6 @@
 using Godot;
 using Core.Game.Rendering.Buildings;
+using Core.Game.Rendering.Terrain;
 
 namespace Sadk.Tests.Rendering;
 
@@ -23,31 +24,54 @@ public class PlotCoverTests
     {
         var texels = new PlotCoverTexels(0, 0, 20, 20, 1);
         // a plot over x 4 .. 12, z 4 .. 8: opaque over x 4 .. 8, alpha 0.4 over x 8 .. 12
-        texels.Raster(new[] { Square(4, 4, 12, 8, HalfAlpha(102)) }, new(0, 0, 19, 19));
-        byte At(float x, float z) => texels.Texels[(int)z * texels.Width + (int)x];
+        var all = new byte[texels.Width * texels.Height];
+        texels.Raster(new[] { Square(4, 4, 12, 8, HalfAlpha(102)) }, new(0, 0, 19, 19), all);
+        byte At(float x, float z) => all[(int)z * texels.Width + (int)x];
         Assert.Equal(255, At(5.5f, 5.5f));
         Assert.Equal(102, At(10.5f, 6.5f));
         Assert.Equal(0, At(2.5f, 6.5f));
         Assert.Equal(0, At(10.5f, 10.5f));
         // a texel half covered: half the alpha
         var half = new PlotCoverTexels(0, 0, 20, 20, 1);
-        half.Raster(new[] { Square(4, 4.5f, 8, 8, HalfAlpha(255)) }, new(0, 0, 19, 19));
-        Assert.InRange(half.Texels[4 * half.Width + 5], 120, 135);
+        Array.Clear(all);
+        half.Raster(new[] { Square(4, 4.5f, 8, 8, HalfAlpha(255)) }, new(0, 0, 19, 19), all);
+        Assert.InRange(all[4 * half.Width + 5], 120, 135);
     }
 
     [Fact]
-    public void OverlappingPlotsCoverAsTheMostOpaqueOfThemAndARasterLeavesTheTexelsOutsideItsRectangle()
+    public void OverlappingPlotsCoverAsTheMostOpaqueOfThemAndARectangleTakesTheTexelsTheWholeMapHasThere()
     {
         var texels = new PlotCoverTexels(0, 0, 20, 20, 1);
         var faint = Square(0, 0, 10, 10, new DecalAlpha(1, 1, new byte[] { 50 }));
         var strong = Square(5, 5, 15, 15, new DecalAlpha(1, 1, new byte[] { 200 }));
-        texels.Raster(new[] { faint, strong }, new(0, 0, 19, 19));
-        Assert.Equal(200, texels.Texels[7 * texels.Width + 7]);
-        Assert.Equal(50, texels.Texels[2 * texels.Width + 2]);
-        // the faint plot alone, rastered again over a rectangle: the rest keeps what it had
-        texels.Raster(new[] { faint }, new(0, 0, 7, 7));
-        Assert.Equal(50, texels.Texels[7 * texels.Width + 7]);
-        Assert.Equal(200, texels.Texels[9 * texels.Width + 9]);
+        var all = new byte[texels.Width * texels.Height];
+        texels.Raster(new[] { faint, strong }, new(0, 0, 19, 19), all);
+        Assert.Equal(200, all[7 * texels.Width + 7]);
+        Assert.Equal(50, all[2 * texels.Width + 2]);
+        // a rectangle rastered alone, its own width a row: the same texels
+        var part = new byte[6 * 4];
+        texels.Raster(new[] { faint, strong }, new(4, 6, 9, 9), part);
+        for (int j = 6; j <= 9; j++)
+            for (int i = 4; i <= 9; i++) Assert.Equal(all[j * texels.Width + i], part[(j - 6) * 6 + i - 4]);
+    }
+
+    [Fact]
+    public void ATilesLayerHoldsTheMapsTexelsWithItsBorderAndTheEdgeTexelsRepeatedPastTheMap()
+    {
+        // 20 x 20 texels in tiles of 8 with a border of one: three columns and rows, the last tiles reaching past the map
+        var texels = new PlotCoverTexels(0, 0, 20, 20, 1);
+        var plots = new[] { Square(2, 3, 19.5f, 12, HalfAlpha(140)), Square(6, 7, 11, 19.6f, new DecalAlpha(1, 1, new byte[] { 90 })) };
+        var all = new byte[texels.Width * texels.Height];
+        texels.Raster(plots, new(0, 0, 19, 19), all);
+        var layout = new TileLayout(texels.Width, texels.Height, Image.Format.R8, 1, 8, 8, 1, false);
+        var layer = new byte[layout.LayerBytes];
+        var expected = new byte[layout.LayerBytes];
+        for (int t = 0; t < layout.Count; t++)
+        {
+            texels.Layer(plots, layout, t, layer);
+            layout.Fill(all, t, expected);
+            Assert.Equal(expected, layer);
+        }
     }
 
     [Fact]
@@ -84,7 +108,7 @@ public class PlotCoverTests
             Assert.Contains("ALPHA = t.a * uncovered", street);
             // the cut's derivative is taken before the mirror view's discard
             Assert.True(street.IndexOf("sadk_plot_uncovered(v_world)", StringComparison.Ordinal) < street.IndexOf("discard", StringComparison.Ordinal));
-            Assert.Contains("global uniform sampler2D sadk_plot_cover", street);
+            Assert.Contains("global uniform sampler2DArray sadk_plot_cover", street);
         }
     }
 }

@@ -1,6 +1,7 @@
 using Sadk.Engine;
 using Core.Game.Settlers;
 using Core.Game.Village;
+using Core.Game.ReadModel.Queries;
 using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Intents;
@@ -44,7 +45,7 @@ namespace Core.Game.Rendering;
 /// nearest to the start position, or <c>place=&lt;key&gt;@x,y</c>, a type the local player's build menu offers (the command's
 /// <c>village.placeBuilding</c> refuses others); its levelled ground, flag and territory reach the renderer
 /// as the world's map changes (<see cref="MapChangeRelay"/>).
-/// <c>loading=true</c> shows the original's loading panel (<see cref="FreeGame.LoadingPanel"/>) while the match is built, a frame at a
+/// <c>loading=true</c> shows the original's loading panel (<see cref="Sadk.Presentation.Ui.LoadingPanel"/>) while the match is built, a frame at a
 /// time with the original's stages (<see cref="LoadStages"/>), as the free-game panel's start does; without it the same load runs to
 /// its end at once (unattended runs that emit intents right after).
 /// <c>hud=false</c> hides the panels for pictures of the world. The game screen's frame of the original (<see cref="Hud.HudFrame"/>:
@@ -58,7 +59,7 @@ namespace Core.Game.Rendering;
 /// <c>god=true</c> the local player, <c>god=0,2</c> the named slots.
 /// <c>replay</c> (a <c>.sadkreplay</c>, the headless <c>world --commands=... --log=...</c>
 /// writes one) feeds the logged commands in at their ticks instead of taking the player's.
-/// The ticks run on a thread of their own while the frames are drawn (<see cref="SimHost.StartThread"/>, sim-boundary.md §4.3);
+/// The ticks run on a thread of their own, on its own clock (<see cref="SimHost.StartThread"/>, sim-boundary.md §4.3);
 /// <c>thread=false</c> runs them in the frame instead. <c>guard=true</c> turns the host's fences and the world's thread guard on
 /// in a release build too (a debug build has them), so a read of the world from the wrong thread throws. <c>seed=N</c> gives the
 /// setup a lobby game seed (<see cref="MatchSetup.GameSeed"/>), as a network match has, so the map's chests are distributed
@@ -109,18 +110,22 @@ public sealed class MatchMode : Mode<MatchParams>, IMapMode
         {
             if (p.Quit) Intents.Emit("engine.quit", ("code", ok ? 0 : 1));
         };
-        // the host's world for this player (a resync, docs/remake/multiplayer.md §5): the match again from it, the session carried on
-        made.ResyncRequested += (net, load) =>
+        // the host's world for this player (a resync, docs/remake/multiplayer.md §5), or the save the host loads into the running match
+        // (§9): the match again from it, the session carried on
+        void Again(ActiveNetworkMatch net, ResyncLoad load, bool loadsIntoMatch)
         {
             var folder = Path.Combine(Sadk.Engine.UserData.Root, "resync");
             Directory.CreateDirectory(folder);
             var file = Path.Combine(folder, "resync" + SaveGame.ExtendedFileExtension);
             SaveGame.WriteFile(file, load.Save);
-            GD.Print($"core.game.match: the host's world arrived (round {load.Round}, tick {load.At.Tick}): the match again from it");
-            networkMatch.Stage(net.Carry(load));
-            var again = Hud.LoadSavePanel.LoadIntent(file, p.Back);
-            Intents.Emit(again);
-        };
+            GD.Print(loadsIntoMatch
+                ? $"core.game.match: the host loads the save into the match at net tick {load.At.NetTick}: the match again from it"
+                : $"core.game.match: the host's world arrived (round {load.Round}, tick {load.At.Tick}): the match again from it");
+            networkMatch.Stage(net.Carry(load, loadsIntoMatch, made.KeptMessages));
+            Intents.Emit(Hud.LoadSavePanel.LoadIntent(file, p.Back));
+        }
+        made.ResyncRequested += (net, load) => Again(net, load, false);
+        made.MatchLoadRequested += (net, load) => Again(net, load, true);
         made.Refused += reason =>
         {
             if (p.Quit) { Intents.Emit("engine.quit", ("code", 1)); return; }
@@ -188,7 +193,7 @@ public sealed record MatchParams(string? Map = null, string? Slots = null, int R
 /// and the build mode before the HUD shows its selection.
 /// </para>
 /// </summary>
-public sealed partial class MatchView : Node3D
+public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingView
 {
     MapRenderer renderer = null!;
 
@@ -292,6 +297,7 @@ public sealed partial class MatchView : Node3D
         Name = "MatchView";
         this.match = match;
         this.handlers = handlers;
+        this.intents = intents;
         Loading = new MatchLoad(Load(rc, ctx, intents, mapPath, p, activeNet), OS.IsStdOutVerbose() ? line => GD.Print(line) : null);
     }
 
@@ -343,9 +349,10 @@ public sealed partial class MatchView : Node3D
         CharacterLibrary.Of(rc);
         yield return LoadStages.BuildingConfigs;
         // BuildWorld S 00784d40 under "Loading rest": the map script and the world, built on a worker thread while the panel
-        // is drawn (Close waits for it when the match is left meanwhile)
+        // is drawn (Close waits for it when the match is left meanwhile); it takes one of the threads the presentation's loops
+        // share, so the loading work leaves two cores to the frame and the music's mixer (ParallelWork, issue #3)
         yield return LoadStages.Rest;
-        var building = Task.Run(create);
+        var building = Sadk.Presentation.Rendering.ParallelWork.Run(create);
         worldBuild = building;
         yield return LoadStep.Await(building);
         if (TakeWorld(building, mapPath) is not { } built) yield break;
@@ -354,7 +361,7 @@ public sealed partial class MatchView : Node3D
 #pragma warning disable CA1859 // the boundary is the type: the presentation reads the views, never the concrete world (ClientBoundaryTests)
         IWorldView shown = world;
 #pragma warning restore CA1859
-        var setup = world.Setup;
+        var setup = runningSetup = world.Setup;
         seat = MatchSeat.Of(setup, p.Watch);
         int local = seat.Slot;
         ICommandTransport transport;
@@ -363,6 +370,7 @@ public sealed partial class MatchView : Node3D
         {
             netSession = activeNet.Session;
             activeNet.Session.StateHashes = world.ComputeStateHashes;
+            activeNet.Session.CheckParts = world.CheckParts;
             transport = activeNet.Session;
             var chat = new NetChat(activeNet.Session);
             installs.Add(chat);
@@ -379,9 +387,13 @@ public sealed partial class MatchView : Node3D
                 }
         }
         var options = SimHostOptions.For(ctx, local) with { Watching = !seat.Plays };
+        // guard=true: the fences, and the main thread reads nothing of the live world while the match runs (sim-boundary.md §10)
         if (p.Guard) options = options with { Fences = true };
         // a resync's view goes on from the host's tick (docs/remake/multiplayer.md §5)
-        var running = activeNet?.Resync is { } resume ? SimHost.Resume(world, transport, options, resume.At) : new SimHost(world, transport, options);
+        // the host's own load into the running match goes on from the held net tick at the save's tick (§9)
+        var running = activeNet?.Resync is { } resume
+            ? SimHost.Resume(world, transport, options, activeNet.LoadsIntoMatch ? resume.At with { Tick = world.Tick } : resume.At)
+            : new SimHost(world, transport, options);
         // a network match's autosave after the same ticks on every game: the host's interval in game seconds as ticks (§9)
         if (activeNet is not null && activeNet.Session.AutosaveSeconds is > 0 and var autosave)
             running.SaveEvery = Math.Max(1, (int)Math.Round(autosave / options.TickInterval));
@@ -390,22 +402,42 @@ public sealed partial class MatchView : Node3D
         // the presentation's grids from the read model (sim-boundary.md §4.4): a copy of the built world's grids that the records'
         // patches keep current, which the shown world's map reads from now on
         running.MirrorGrids();
-        // the ticks on the simulation thread from the first frame on; it ends after the session's parts are gone
-        if (p.Thread) running.StartThread();
-        installs.Add(running.StopThread);
+        // the players and the map's info as the main thread reads them from here on (sim-boundary.md §4.4): read now, at the
+        // set-up, and the players kept by a standing question once the simulation runs on its own thread
+        players = new PlayerRoster(world);
+        installs.Add(players);
+        var mapInfo = MapFacts.Of(world, PlayerTable.SlotCount);
+        questions = new Questions(() => host, () => running.Shown);
         scriptUi = new ScriptUiPresenter(messages, c => running.Submit(c).Queued, local);
+        // the local player's list of the view before a resync or a load into the match, its letters included (the host's world
+        // brings only the host's list; a load's own list for the host replaces this one once its first record comes)
+        if (activeNet?.Messages is { } kept)
+        {
+            messages.Restore(kept, letters: true);
+            // the loaded world announces a list for every active player (MessagesLoaded): this machine's record of its own player is
+            // not in the host's world, so it keeps the carried one; the host's own load into the match keeps the save's
+            keepsMessages = !(activeNet.LoadsIntoMatch && activeNet.Session.IsHost);
+        }
+        // a save made while a map's cinematic played keeps its pause (the sacrifices' record tail): nothing plays it after the load, so
+        // the match ends it at once, as a skipped one; offline and on a network host, not on a resynced player (the host's ends it).
+        // Forced: the host has run no tick yet, and a command the player gives while the match hangs is dropped
+        if (world.LoadedFromSave && (activeNet?.Resync is null || activeNet.LoadsIntoMatch) && (activeNet is null || activeNet.Session.IsHost)
+            && world.View<ISacrificesView>() is { Paused: true })
+        {
+            var ended = running.Submit(new global::Core.Game.MapScript.CinematicFinished(), force: true);
+            GD.Print($"core.game.match: the save was made while a cinematic played: ended as a skipped one ({(ended.Queued ? "queued" : ended.Reason)})");
+        }
         tickSeconds = (float)running.Clock.TickInterval;
         // the game screen opens with the world (its end, undone late, comes after the parts installed below are gone)
-        match.Begin(running);
+        match.Begin(running, mapInfo);
         installs.Add(() => match.End(running));
         installs.Add(match.MessageArchive.Bind(new Messages.LocalMessageArchive(messages, local)));
         installs.Add(match.View.Bind(this));
         Summarise(loaded, world);
         // the players' colours for flags and borders, known before their events reach the renderer
         var colours = new PlayerColours(global::Core.Game.Rendering.PlayerPalette.Of(rc));
-        foreach (var pl in ActivePlayers(world)) colours.Set(pl.Index, pl.ColorIndex);
+        foreach (var pl in players.Active) colours.Set(pl.Index, pl.ColorIndex);
         feeds.Objects.Colours = colours;
-        feeds.Objects.ServesHarbour = id => shown.TryGet<IFlagView>(id, out var f) && f.Harbour.IsValid;
 
         TakeGrids(loaded.Map, world.Map!, local);
         if (ReadMapData(rc, loaded, mapPath, colours) is not { } shownMap) yield break;
@@ -418,10 +450,9 @@ public sealed partial class MatchView : Node3D
             yield return new LoadStep(LoadStages.ElevationKey, layerWeight);
         // every building type the match's tribes can build, in memory before the first tick (Scene_LoadBuildingsXml S 006821b0
         // has every type loaded under "Loading building configs"), a frame drawn after every few
-        if (renderer.Layer<Buildings.BuildingLayer>() is { } buildingLayer && shown.View<IPlayerContactsView>() is { } contacts)
+        if (renderer.Layer<Buildings.BuildingLayer>() is { } buildingLayer)
         {
-            var tribes = Enumerable.Range(0, contacts.Slots).Where(contacts.IsActive).Select(contacts.TribeOf)
-                .OfType<RegistryEntry>().Distinct().ToList();
+            var tribes = players.Active.Select(r => r.Tribe).OfType<RegistryEntry>().Distinct().ToList();
             int prepared = 0;
             foreach (var _ in buildingLayer.Prepare(tribes))
                 if (++prepared % PreparedPerFrame == 0) yield return new LoadStep(LoadStages.BuildingConfigs.Key, 0f);
@@ -442,6 +473,7 @@ public sealed partial class MatchView : Node3D
             PanelUi = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture),
             Icons = Panels.IconConfig.Read(rc.Document(UiLayout.IconConfigFile)),
             Colours = colours, Messages = messages, TickSeconds = tickSeconds, Chat = netChat,
+            Players = players, MapInfo = mapInfo, Questions = questions,
         };
         // the layouts' in-game avatars (controltype="avatar": the statistics' and the diplomacy's player rows)
         Avatars.AvatarView.Register(c.PanelUi, rc);
@@ -456,15 +488,16 @@ public sealed partial class MatchView : Node3D
         // the map script's screens: the cinematic with the map's camera paths
         if (scriptUi is not null) installs.Add(scriptUi.Install(c, loaded));
         yield return LoadStages.Finalizing;
-        debugCommands = new MatchDebugCommands(c.Registry, local, p);
-        startCell = StartOf(world, local) ?? MapPos.None;
+        debugCommands = new MatchDebugCommands(c.Registry, local, p, mapInfo.StartOf(local), questions);
+        startCell = mapInfo.StartOf(local) ?? MapPos.None;
         PoseCamera(p);
         yield return LoadStages.Finalizing;
         // the match's tick driver; its records feed the map objects (the build's record comes first)
-        installs.Add(MatchInstallers.Session(c, Apply, new Action<FrameTicks>[] { FlushMapChanges, Sample }, showDebug, out var session));
+        installs.Add(MatchInstallers.Session(c, Apply, new Action<FrameTicks>[] { TakeAnswers, FlushMapChanges }, showDebug, out var session));
         session.Finished += ok => Finished?.Invoke(ok);
         // a simulation that throws names the mods whose patches may have caused it, in the log and on the screen (P10)
         session.Driver.Patchers = ctx.PatchersOf;
+        simDriver = session.Driver;
         session.Driver.Failed += e => ShowFailure(session.Host.Clock.Tick, e, session.Driver.FailureBlame);
         yield return LoadStages.Finalizing;
         // the build menu, the placement clicks and the info-map overlay
@@ -476,6 +509,10 @@ public sealed partial class MatchView : Node3D
         var frame = hud = installs.Add(new MatchHud(c, build));
         if (scriptUi is not null) scriptUi.MinimapSymbols = () => hud?.Frame.Minimap?.Symbols;
         yield return LoadStages.Finalizing;
+        // the quest log's slots as the world has them now (the victory code's slot 0 is filled before the first record); later
+        // changes come with the records (QuestChanged)
+        if (world.View<IMapScriptView>() is { } questScript)
+            foreach (var quest in questScript.Quests) quests.Note(quest, world.Tick);
         frame.AttachPanels(build, quests);
         // a loaded save made with mods that are off now: the message list says which (the match runs on without them), after
         // the save's own list has come back (MessagesLoaded, which replaces the list)
@@ -483,6 +520,13 @@ public sealed partial class MatchView : Node3D
         else if (loaded.Content.LeftOut(world) is { Count: > 0 } left) loadNotes.Add((LeftOutKey, string.Join(", ", left.Select(r => r.Text))));
         // cbMenu takes the back button's place
         if (frame.Frame.Menu is not null) back.Visible = false;
+        // the network info dialog (key x) in a network match
+        if (netSession is not null)
+        {
+            var info = netInfo = new Hud.NetInfoDialog(c.PanelUi, rc.Document(Hud.NetInfoDialog.LayoutFile), netSession, players, colours);
+            ui.AddChild(info);
+            installs.Add(() => { netInfo = null; if (IsInstanceValid(info)) info.QueueFree(); });
+        }
         installs.Add(InstallGameEnd(c, frame.Frame.Statistics));
         // the mods' parts that need the running match but no layout element (MatchParts), after the base game's
         installs.Add(MatchParts.InstallAll(c));
@@ -512,8 +556,23 @@ public sealed partial class MatchView : Node3D
         }
         ShowReport();
         GD.Print(string.Join("\n", summary));
-        // a resync's world stands and is shown: the session goes on from the host's tick
-        if (activeNet?.Resync is { } resynced) activeNet.Session.ResyncDone(resynced.Round);
+        // a resync's world stands and is shown: the session goes on from the host's tick; the host's own load hands the loaded world to
+        // the players as a resync's world (§9), saved here before the simulation's thread runs
+        if (activeNet?.Resync is { } resynced)
+        {
+            if (activeNet.LoadsIntoMatch) activeNet.Session.ProvideMatchLoad(resynced.At, world.Tick, running.Save());
+            else activeNet.Session.ResyncDone(resynced.Round);
+        }
+        // the match is set up: from here on the ticks run on the simulation thread and the main thread reads nothing of the
+        // live world (sim-boundary.md §4.4). The thread is the first thing a close ends, so the parts are taken down, as they
+        // were set up, with the world on the main thread.
+        if (p.Thread)
+        {
+            // the simulation's thread pumps the session from here on: its events stay the main thread's
+            if (activeNet is not null) activeNet.Session.EventThread = System.Environment.CurrentManagedThreadId;
+            running.StartThread();
+            installs.Add(running.StopThread);
+        }
         // the last of the ten reports stands before the view enters the tree: the renderer's first picture (the terrain's blocks
         // at their levels, TerrainMesh::UpdateVertexPositions S 006bec70 in the remake) is built then
         yield return LoadStages.Finalizing;
@@ -764,28 +823,130 @@ public sealed partial class MatchView : Node3D
     /// </summary>
     public event Action<ActiveNetworkMatch, ResyncLoad>? ResyncRequested;
 
+    /// <summary>
+    /// The save the host loads into the running network match is due (docs/remake/multiplayer.md §9, <see cref="LoadIntoMatch"/>): every
+    /// player is held and this host's driver stands at the boundary; the match is to be built again from the save, the session carried
+    /// on (<see cref="ActiveNetworkMatch.Carry"/> with <c>loadsIntoMatch</c>). The <see cref="ResyncLoad.Round"/> is 0.
+    /// </summary>
+    public event Action<ActiveNetworkMatch, ResyncLoad>? MatchLoadRequested;
+
+    /// <summary>
+    /// Whether this machine hosts the network match the view drives: its match menu loads a save into the running match
+    /// (<see cref="LoadIntoMatch"/>).
+    /// </summary>
+    public bool HostsNetworkMatch => network?.Session.IsHost == true;
+
+    /// <summary>
+    /// This machine came to host the network match, or stopped hosting it (a host change, docs/remake/multiplayer.md §5): the match
+    /// menu's <c>!Load</c> follows (<see cref="Hud.GameMenuWidget.OfferLoad"/>). Told on the main thread, in the frame that sees it.
+    /// </summary>
+    public event Action<bool>? HostingChanged;
+
+    // whether this machine hosted the network match at the last frame
+    bool? hosting;
+
+    /// <summary>
+    /// The host loads the save file at <paramref name="path"/> into the running network match (<see cref="NetSession.LoadIntoMatch"/>,
+    /// docs/remake/multiplayer.md §9): true when the session took it; the match then holds every player and the view is built again from
+    /// the save (<see cref="MatchLoadRequested"/>). A save the session refuses (another map, other humans, a resync or a reconnect under
+    /// way, not the host) is named to the player in a message.
+    /// </summary>
+    public bool LoadIntoMatch(string path)
+    {
+        if (netSession is not { IsHost: true } session) return false;
+        byte[] save;
+        try { save = SaveGame.ReadPlain(path); }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            GD.PrintErr($"core.game.net.load: {path}: {e.Message}");
+            return false;
+        }
+        if (runningSetup is not null && session.LoadIntoMatch(save, runningSetup))
+        {
+            GD.Print($"core.game.net.load: {Path.GetFileName(path)} loads into the match");
+            return true;
+        }
+        GD.Print($"core.game.net.load: {Path.GetFileName(path)} refused");
+        intents?.Emit(EngineIds.Message, ("title", "!core.game.net.load"), ("text", "!core.game.net.loadrefused"));
+        return false;
+    }
+
+    // the intents the view emits (the host's refused load's message); none for Godot's own instance
+    readonly IntentEmitter? intents;
+
+    // the setup the running world was built on (a record the simulation never changes): what a save loaded into a network match
+    // must fit
+    MatchSetup? runningSetup;
+
+    /// <summary>
+    /// The local player's message list with its letters, for the next view of the match after a resync or a load into it
+    /// (<see cref="Lobby.ActiveNetworkMatch.Messages"/>).
+    /// </summary>
+    internal IReadOnlyList<SavedMessage> KeptMessages => messages.Archive();
+
+    // the view keeps the list it carried from the view before (a resync), not the loaded world's record of it
+    bool keepsMessages;
+
+    // the network info dialog (key x), in a network match
+    Hud.NetInfoDialog? netInfo;
+
+    /// <summary>
+    /// The network info dialog of a network match (<see cref="Hud.NetInfoDialog"/>), null offline.
+    /// </summary>
+    public Hud.NetInfoDialog? NetInfo => netInfo;
+
+    /// <summary>
+    /// The key <c>x</c>: the network info dialog opened or closed (network roles only, <c>nMenu::Game::OnChar</c> S 005eb180).
+    /// </summary>
+    public void ToggleNetInfo() => netInfo?.Toggle();
+
     // the network match this view drives, its simulation's driver
     ActiveNetworkMatch? network;
     SimHost? driver;
-    bool resyncAsked;
+    bool resyncAsked, resyncSaveAsked, matchLoadAsked;
+    // the tick driver's node (the pause of a minimised window is told to it every frame, from the setting)
+    Sadk.Presentation.Simulation.SimDriver? simDriver;
 
     /// <summary>
-    /// A network match's resync in the frame (docs/remake/multiplayer.md §5): the host saves its world between two ticks when a
-    /// resync wants it; a player whose host's world came has the match built again from it.
+    /// A network match's resync in the frame (docs/remake/multiplayer.md §5): the host asks for a save of its world when a
+    /// resync wants it (the session holds the ticks at the wanted net tick; the simulation's thread captures the world there,
+    /// between two ticks); a player whose host's world came has the match built again from it.
     /// </summary>
     void PumpResync()
     {
         if (netSession is null || driver is null) return;
-        if (netSession.ResyncSaveWanted is { } at)
+        bool hosts = netSession.IsHost;
+        if (hosting != hosts)
         {
-            // the simulation thread is between two ticks while the session holds it
-            var save = driver.Save();
-            if (driver.Net == at) netSession.ProvideResyncSave(at, save);
+            bool told = hosting is not null;
+            hosting = hosts;
+            if (told)
+            {
+                GD.Print($"core.game.match: this machine {(hosts ? "hosts the match now" : "no longer hosts the match")}");
+                HostingChanged?.Invoke(hosts);
+            }
+        }
+        if (netSession.ResyncSaveWanted is { } at && !resyncSaveAsked && driver.Net == at)
+        {
+            resyncSaveAsked = true;
+            var session = netSession;
+            driver.RequestSave(null, null, ticket =>
+            {
+                resyncSaveAsked = false;
+                if (ticket.Error is { } error) GD.PrintErr($"core.game.match: the resync's save failed: {error.Message}");
+                else if (ticket.Net == at) session.ProvideResyncSave(at, ticket.Bytes!);
+            });
         }
         if (netSession.ResyncWanted is { } load && !resyncAsked && network is not null && network.Resync?.Round != load.Round)
         {
             resyncAsked = true;
             ResyncRequested?.Invoke(network, load);
+        }
+        // the host's load into the match, once every player is held and this driver stands at the boundary
+        if (netSession.MatchLoadWanted is { } wanted && !matchLoadAsked && network is not null && driver.Net == wanted.At)
+        {
+            matchLoadAsked = true;
+            MatchLoadRequested?.Invoke(network, new ResyncLoad(0, wanted.Save, wanted.At));
         }
     }
 
@@ -812,7 +973,7 @@ public sealed partial class MatchView : Node3D
             if (e is MessagePosted m && m.Player == seat.Slot) messages.Post(m);
             if (e is MessagesLoaded ml && ml.Player == seat.Slot)
             {
-                messages.Restore(ml.Messages);
+                if (!keepsMessages) messages.Restore(ml.Messages);
                 PostLoadNotes();
             }
             if (e is QuestChanged q) quests.Note(q, record.Tick);
@@ -825,9 +986,21 @@ public sealed partial class MatchView : Node3D
         if (record.Tick >= 0) PostLoadNotes();
         scriptUi?.Apply(record.Events.Span, record.Tick);
         if (host is null) return;
-        feeds.Apply(record, host.World);
+        feeds.Apply(record);
         foreach (var e in record.Events.Span) ApplyOutcome(e);
         debugCommands?.Apply(record, host);
+    }
+
+    PlayerRoster? players;
+    Questions? questions;
+
+    // after a frame's ticks, before every other consumer: the players' rows of the frame shown now, and the continuations of
+    // the one-shot questions answered since (sim-boundary.md §4.4)
+    void TakeAnswers(FrameTicks frame)
+    {
+        if (host is null) return;
+        players?.Take(host, host.World);
+        questions?.Take();
     }
 
     // after a frame's ticks: the world's map changes to the shown map's layers, then the minimap's
@@ -835,13 +1008,6 @@ public sealed partial class MatchView : Node3D
     {
         feeds.Flush();
         hud?.Flush();
-    }
-
-    // after a frame's ticks: the state the scene samples per tick (sim-boundary.md §6.2)
-    void Sample(FrameTicks frame)
-    {
-        if (host is null || map is null || frame.Records.Count == 0) return;
-        feeds.Sample(host.World);
     }
 
     /// <summary>
@@ -906,7 +1072,7 @@ public sealed partial class MatchView : Node3D
         match.CameraStyle = style;
         if (style == MatchCameraStyle.Original)
         {
-            original = new Camera.MatchCamera(renderer, new Camera.MapCameraTerrain(map.Geometry), HomeBuilding);
+            var made = original = new Camera.MatchCamera(renderer, new Camera.MapCameraTerrain(map.Geometry), HomeBuilding);
             AddChild(original);
             // from the free camera: the point it looked at stays in the middle (not focused as a minimap point, 18 units before it)
             if (keep is { } k) original.TakeOver(k);
@@ -915,7 +1081,11 @@ public sealed partial class MatchView : Node3D
                 original.Activate();
                 // [inferred] no finished storage building of the local player: the original's view stays at its reset point near
                 // the map's corner; the remake starts on the start position instead
-                if (HomeBuilding() is null && !startCell.IsNone) original.FocusOn(map.Geometry.CellCenter(startCell));
+                var shownMap = map;
+                HomeBuilding(home =>
+                {
+                    if (home is null && !startCell.IsNone && original == made) made.FocusOn(shownMap.Geometry.CellCenter(startCell));
+                });
             }
             return;
         }
@@ -932,17 +1102,14 @@ public sealed partial class MatchView : Node3D
     /// construction fractions are both at most 0, as a Godot position; null without one. The list's order is the order the
     /// buildings were added in, the remake's ids' order [inferred].
     /// </summary>
-    Vector3? HomeBuilding()
+    void HomeBuilding(Action<Vector3?> then)
     {
-        if (host?.World is not { Map: { } m } w || map is null) return null;
-        var ids = new List<EntityId>();
-        w.Query(EntityKind.Building, new GridRect(0, 0, m.Width - 1, m.Height - 1), ids);
-        int local = seat.Slot;
-        foreach (var id in ids.OrderBy(i => i))
-            if (w.TryGet<IBuildingView>(id, out var b) && b.Owner == local && b.Type?.Definition is Sadk.Engine.Content.BuildingDef { Depot: true }
-                && b.RemainingA <= 0 && b.RemainingB <= 0)
-                return map.Geometry.CellCenter(b.Cell);
-        return null;
+        if (questions is null || map is not { } shownMap)
+        {
+            then(null);
+            return;
+        }
+        questions.Ask(new HomeBuildingCell(seat.Slot), cell => then(cell is { } c ? shownMap.Geometry.CellCenter(c) : null));
     }
 
     /// <summary>
@@ -965,18 +1132,6 @@ public sealed partial class MatchView : Node3D
         if (CameraOwner is null) original?.ToggleFreeFlight();
     }
 
-    // the active players in slot order (the player table, ai::player::PlayerTable)
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1859", Justification = "the presentation reads the world through its views (sim-boundary.md §6.1, ClientBoundaryTests)")]
-    static IEnumerable<IPlayerView> ActivePlayers(IWorldView world)
-    {
-        if (world.View<IPlayersView>() is not { } players) yield break;
-        for (int i = 0; i < PlayerTable.SlotCount; i++)
-            if (players.IsActive(i)) yield return players.PlayerOf(i);
-    }
-
-    // where a slot's player starts (IMapInfoView.StartOf); null for none
-    internal static MapPos? StartOf(IWorldView world, int slot) => world.View<IMapInfoView>()?.StartOf(slot);
-
     /// <summary>
     /// The players' colours in the world by colour index (<see cref="global::Core.Game.Rendering.PlayerPalette"/>: <c>g_PlayerColors</c>
     /// S 0087ead8 as <c>menu.cfg</c> sets it, then core.game's; the military flags' cloth).
@@ -984,16 +1139,17 @@ public sealed partial class MatchView : Node3D
     public static Func<int, Color> PlayerPalette(RenderContext rc) => global::Core.Game.Rendering.PlayerPalette.Of(rc).Of;
 
     // the world as built: the map, the counter, the players, the entities by kind, the build's warnings
+    [Sadk.Engine.Simulation.ReadModel.ReadsWorld]
     void Summarise(LoadedMap loaded, World world)
     {
         summary.Add($"match on {loaded.Ref.Path} ({loaded.Map.Width} × {loaded.Map.Height}), unique id counter {world.Ids.Next}, " +
-                    $"checksum {world.ComputeChecksum():x8}, local player {seat.Slot}{(seat.Plays ? "" : " (watched: no local human)")}");
+                    $"check {world.ComputeNetTickCheck(0)}, local player {seat.Slot}{(seat.Plays ? "" : " (watched: no local human)")}");
         // the game rules a mod changed (docs/remake/mods.md §14): the base game's alone are not listed
         if (world.Rules.Layered) summary.Add($"rules {world.Rules.Fingerprint}");
         if (world.View<IMapScriptView>() is { HasScript: true } script)
             summary.Add($"map script {(world.Setup.RunsMapScript ? "in C#" : loaded.Script?.Name)}: {script.ErrorCount} script errors in the build" +
                         (script.Reports.Count > 0 ? $"; {string.Join("; ", script.Reports.Take(3))}" : ""));
-        foreach (var pl in ActivePlayers(world))
+        foreach (var pl in players?.Active ?? [])
             summary.Add($"  player {pl.Index}: {pl.Kind} {pl.Name}{(pl.NameIsKey ? " (text key)" : "")}, {pl.Tribe?.Key ?? "no tribe"}, colour {pl.ColorIndex}, team {pl.Team}");
         foreach (var w in world.BuildWarnings.Take(10)) summary.Add($"  warning: {w}");
     }
@@ -1061,6 +1217,8 @@ public sealed partial class MatchView : Node3D
     void TakeSessionNotices()
     {
         if (netSession is null) return;
+        // the simulation's thread pumps the session; its events (the chat, the room's description) are raised here
+        netSession.RaiseEvents();
         while (netSession.TryTakeNotice(out var notice))
         {
             GD.Print($"core.game.match: session {notice.Kind}: {notice.Text}");
@@ -1090,6 +1248,9 @@ public sealed partial class MatchView : Node3D
         using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         TakeSessionNotices();
         PumpResync();
+        // a match without other machines stands while its window is minimised, when the setting says so
+        if (simDriver is not null && GodotObject.IsInstanceValid(simDriver))
+            simDriver.PauseWhenMinimised = host is { Local: true } && CoreGameSettings.PauseMinimised;
         if (debugBox is not null) debugBox.Visible = showDebug;
         if (map is null) return;
         // the camera setting changed in the options: the other camera at once (not for a posed run)

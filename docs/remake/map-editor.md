@@ -270,6 +270,8 @@ defaults, hills, fault lines, rough ground); tests `GenerateTests`]
 | Mirror map | chooses the Mirror mode (§3.4): a fair multiplayer map from one part of it, or a part turned over [implemented: `core.mapeditor.mirror`] |
 | Resize map | a new size, the map stretched to it or placed freely on it (§3.5) [implemented: `core.mapeditor.resize`] |
 | Water shader | the map's water look: one of `graphics.xml`'s water presets, the index the map info keeps (below) [implemented: `core.mapeditor.water`] |
+| Mods of this map, Scripts | the mods the map carries or requires (§6.1) and its C# script (§6.2), Remake format only [implemented: `core.mapeditor.mods`, `core.mapeditor.scripts`] |
+| Ground looks | a look of the map's own, started from a look of the game, its type part written and tried on the ground at once (§4.5), Remake format only [implemented: `core.mapeditor.groundlooks`] |
 | Sacrifices and starting goods | per tribe, the sacrifices its temples offer on this map and the goods its headquarters starts with (§3.8); also an icon of the icon bar [implemented: `core.mapeditor.tribes`] |
 | Swap objects | one ground texture or object kind replaced by another, as a list of swaps (§3.6) [implemented: `core.mapeditor.swap`] |
 | Logical editor | finds the cells that meet conditions and changes them by operations (§3.7) [implemented: `core.mapeditor.logic`] |
@@ -915,8 +917,7 @@ appears in the lists and swaps like the base game's. The shipped swap presets ar
 A rule changes every place of the map that meets its conditions (the maintainer, 2026-12-10, after DnG's editor): the
 **conditions** pick the places, the **operations** change each of them, **Collect** counts and shows them, **Apply**
 changes them. The rules are saved as presets: DnG's own list does jobs like "CreateFish", "CreateSeaground",
-"DeepenWaterDepth", "FillWithGras", "FixBorder1StandardRock" (the map's edge in a rock texture), "InvertHeights",
-"RaiseHeights", "RemoveAnimals", "-7500 truncate" (no height below −7500). The remake's dialog is DnG's, with the
+"DeepenWaterDepth", "FillWithGras", "InvertHeights", "RemoveAnimals", "-7500 truncate" (no height below −7500). The remake's dialog is DnG's, with the
 conditions and operations below and the rules made clear:
 
 - **The grid** a rule runs on: the logical grid (cells: textures, objects, resources) or the detailed grid (vertices:
@@ -937,7 +938,11 @@ conditions and operations below and the rules made clear:
 - **Collect** goes through the list without changing anything: it marks the places each rule changes, counts them
   per rule ("rule 1: 1,204 places; rule 2: 310"), and shows them on the map in the rule's colour. It runs the list on a
   copy of the world (the map as Save writes it, built once per edit of the map, each Collect undone on it), so it shows
-  exactly what Apply changes, the game's placement rules included.
+  exactly what Apply changes, the game's placement rules included. While a dialog that collects is open (the logical
+  editor, its presets, Swap objects) the copy is built on a worker when the dialog opens and after every edit
+  (`LogicEditor.Follow`); the main thread only exports the map, and Collect waits only for a copy still being built. On
+  MP_2P_steinfjord in a Debug build a copy takes 50 to 90 ms on the worker, and Collect after an edit waited 0 to 1 ms for
+  it.
 - **Apply** changes them, as Collect showed. One undoable step (§5).
 - **Repeatable**: Probability, Noise and the drawn operations (Set object, Set ground texture, Replace object with several
   entries) draw from a seed shown in the dialog, for each place from the seed, the step and the place, whatever the order
@@ -968,7 +973,7 @@ where any one may hold come in a later version [TODO]):
 
 | Operation | Does | |
 |---|---|---|
-| Modify height | add, subtract, multiply, divide by a value; flip (mirrored around a height, the water level by default) | DnG |
+| Modify height | add, subtract, multiply, divide by a value; flip. Around the water surface (the default; below) multiply and divide scale the distance from the surface and keep a place on its side, and flip swaps land and water; off, they work on the height itself and flip mirrors around the value | DnG |
 | Remove object | removes the objects of the chosen kinds (all when none is chosen) | DnG |
 | Set object | places an object of a kind where the game's rule lets it stand; with several kinds, one drawn by the seed; a non-blocking doodad set on a cell may be moved a few steps (spread), as the original's Forest tool puts its small doodads | DnG |
 | Set height | to a value, absolute or relative to the water level | new |
@@ -999,11 +1004,20 @@ S 006ce2c0). A map in the Remake format may give such an object a direction of i
   shows it.
 - **In the Original format** there is none: Set format says how many objects lose theirs, and nothing turns an object.
 
+**The water surface** lies half a unit below the map's water level `W`: a place is water where its height is below `W`
+(grid bit 0x4, `RefreshBit2FromElevation` S 0067b390, map-resources.md §3.3 [known]), so the lowest land is `W` and the
+highest water `W − 1`. Modify height around it (`LogicBase.ModifyHeight`):
+
+- **flip**: `2W − 1 − h`; `W` and `W − 1` swap, `W + 1` and `W − 2`, and so on, so land becomes water and water land, and
+  flipping twice gives the map back.
+- **multiply, divide**: the distance from the surface (`h − W + ½` on land, `W − ½ − h` under water) times or by the value,
+  rounded to the nearest height on the same side (half away from the surface): land stays land, water stays water, the factor
+  1 changes nothing, and a value of 0 or below changes nothing.
+
 **Presets**: a list of rules (one or more, with their order and End processing), saved under a name; Save and
-Delete as in DnG. The editor ships the useful ones of DnG's list rebuilt as rules (fish in deep water,
-sea ground under water, grass on bare land, the map's edge in rock in DnG's six variants, raise, lower, invert,
-truncate, remove animals, doodads, fish, …), and the original's whole-map tools as rules too (forest, stones, fill with
-grass, sea ground, fish: map-editor-devtools.md §2.3, tool 11). A preset is a small file in the user folder
+Delete as in DnG; the dialog opens on the preset last loaded or saved in it, and Use pre-made logical editor preset on the
+one last chosen there or in the dialog (the user's choices, `dialog.preset.logic`; the maintainer's tester, issue #8). The editor ships DnG's list as the maintainer's tester described it (below), and the original's whole-map
+tools as rules too (forest, stones, fill with grass, sea ground, fish: map-editor-devtools.md §2.3, tool 11). A preset is a small file in the user folder
 that can be shared; a mod can ship presets. Edit, Use pre-made logical editor preset runs one without opening the
 dialog. A rule is data, not code: it runs without the question of §6.3.
 
@@ -1029,9 +1043,18 @@ The shipped presets (`mapeditor/presets/logic/`):
   cursor; a rule has no cursor, so the presets place on 10 % and 5 % of the cells of Where (a selection limits them). Create
   Mountain has no case in the original's code (S 00604dd0) and so no preset. [original-bug] S 006020e0: the original's
   Create Fish never ends on a water cell with an unlimited resource; the remake's Set resource empties it at once.
-- `dng.xml`, DnG's list rebuilt from the names alone [inferred]: DnG's own definitions are not at hand, so the values
-  (fish below 1000 under the water level, 1000 for raise, lower and deepen, the six edge variants as widths 1 to 3 in the
-  standard rock and width 1 in the lowland, mountain and highland rocks) are the remake's choice.
+- `dng.xml`, DnG's list as the maintainer's tester described each preset (issue #8, 2026-12-19); the values are the
+  tester's: sea ground on every water cell; meadow on every cell that is not water; plain sea ground (`pattern_seaground`)
+  left on land to sand stones (`pattern_sand1`; the other sea ground textures stay); no height below −5000, −7500 or −10000;
+  invert heights (flip around the water surface); deepen and shallower water (the depth times or by 1.13, under water only);
+  raise and lower land (the height above the surface times or by 1.13, on land only); set the height to 0 (absolute, whatever
+  the water level); remove animals, doodads (all), blocking doodads, animal caves, fish; remove the deposits settlers harvest
+  (trees, stones and the wheat fields `field_01` and `field_egypt`, not the tent, `good_helper`), and each group alone (trees
+  and stones, trees, stones, wheat); remove every ground resource but fish; and remove the resources a geologist cannot reach: those of mining cells
+  with grid bit 0x1 (blocked), 0x80 (deposit) or 0x400 (logic object: blocking doodads, spawn points, chests), which
+  `IsCellDiggableByScholar` S 0052dfa0 refuses [known], or 0x40 (cliff), which the geologist's search S 007794b0 does not
+  walk through [inferred: that it never offers a cliff cell to the test]. DnG's Create fish is the original's (above) and
+  is not listed twice; DnG's FixBorder presets are not shipped (obsolete, the tester).
 
 ### 3.8 Sacrifices and starting goods
 
@@ -1147,7 +1170,16 @@ deposit wherever it stands, `NResources::System::Load` S 00540fd0 checks no plac
 also none of its type on the cell, S 00543dc0), on any ground, the water included (water plants, ice floes, stones on the sea
 floor; the maintainer's tester, 2026-12-16); animals, caves and spawn points on a walkable cell without one
 (S 0052df20, S 0052e4e0: walkable is none of the bits blocked, which a blocking texture sets, water, cliff, building footprint,
-logic object); ambient sounds where the cell has none. **Nothing that stands is taken away when it no longer fits** (a texture
+logic object), and caves and spawn points not on a deposit's cell either (a tree does not block its cell, so the original puts a
+cave into a tree): "allow replacements" takes the deposit away first (the maintainer's tester, issue #8); ambient sounds where the
+cell has none. A deposit or doodad whose type has a lifetime (`dp_setLifeTime`: the wheat fields; `dd_setLifeTime`: the
+geologist's signs) is put down with the largest one, 2,147,483,647 ticks (`MapEditing.EndlessLifetimes`; the maintainer's tester,
+issue #8): what the map maker places stays. The count is the one the map file carries for each (the deposit's `ttlWithoutOwner`,
+the temporary doodad's `lifetime`), so the original reads such a map too. Painting a texture keeps the ground resource of the
+cell wherever the cell can still hold it (`MapEditing.PaintKeepsResources`, `CanHoldResourceAtCell` S 00674210): fish stays
+whatever texture goes over it, since water and shore come from the heights; a mining resource goes where the new texture is not
+for mining. [original-bug] S 00674360: the original's `SetCellPattern` empties a cell's resource whenever a pattern bit changes,
+so its editor takes fish away where another texture is painted over sea ground (the maintainer's tester, issue #8). **Nothing that stands is taken away when it no longer fits** (a texture
 painted, the ground lowered under a tree): Check map lists it, and its Fix removes what the map maker ticks (§3, Tools; the
 maintainer's tester, 2026-12-16). The editor removes only the doodads the game itself removes, under a street, a flag, a
 building or a deposit drawn on their vertex (`Object::ShouldBeRemoved` S 005454f0). Caves are the spawn-point types that make animals; Spawn
@@ -1614,7 +1646,7 @@ always to the same bytes (`OwnContent.Files`, `ModPack`):
 |---|---|
 | `mod.xml` | id, version 1.0.0, and `<Content sha256>`: the digest of the other files, since a mod's content hash counts its manifest and definitions but not its assets (mods.md §9.1), and a changed picture or sound must give the map another mod set |
 | `defs/content.xml` | a `<Pattern>` per texture (its flags, `<MiniMapColor>`, `GfxName` = its key) and a `<Sound Type="Ambient">` per sound (range, volume, priority, looping, its file) |
-| `assets/game/settings/terrain_static_data.xml` | a `<Pattern name>` per texture: its pictures, `texScale`/`nrmScale`, `parallaxHeight`, `transition`, `type`, merged with the base game's (the open path any mod draws a texture through, [renderer.md](renderer.md) §10.4) |
+| `assets/game/settings/terrain_static_data.xml` | a `<Pattern name>` per texture: its pictures, `texScale`/`nrmScale`, `parallaxHeight`, `transition`, `type` (a number, or a named look's name), merged with the base game's (the open path any mod draws a texture through, [renderer.md](renderer.md) §10.4) |
 | `assets/game/map/textures/map.<id>/<key>.dds` | the picture (BC7), `<key>_n.dds` the normal map (BC5), `<key>_d.dds` the depth map (BC4), each with its whole mip chain ([assets.md](assets.md) §6.2) |
 | `assets/game/sound/ambients/map.<id>/<key>.<ogg\|wav>` | a sound's file |
 | `assets/game/language/<lang>/map.<id>.txt` | the names, `!map.<id>.<key>` TAB name; the entries' `Name` is that key |
@@ -1633,7 +1665,7 @@ time in a run the editor says so in plain words and waits for the yes; afterward
 | Relief strength | how steep a generated normal map makes the relief (the remake's design value 8 [inferred]) |
 | Picture size on the ground | how many world units one picture covers (`texScale` = its inverse, the normal and depth maps tiled alike); at first the middle one of the base game's patterns of the look |
 | Depth | how deep the depth map reaches below the ground, in world units (`parallaxHeight`; 0 at first, the original's default, `TerrainPatternDef::ctor` S 006ba3f0) |
-| Look, Edge | the pattern type (`shaders/terrain/types.xml`) and the transition mask (`graphics.xml`) |
+| Look, Edge | the pattern type (`shaders/terrain/types.xml`: the base game's seven by number, a mod's or the map's own looks, §4.5, by name) and the transition mask (`graphics.xml`) |
 | Ground | blocked, buildings, mines, ship ground, planting (`PatternDef`); a new texture is ground to build and plant on |
 | Minimap colour | the cell's colour on the minimap; at first the picture's mean colour |
 | Name | its name in the list, in each of the game's languages |
@@ -1658,7 +1690,53 @@ time in a run the editor says so in plain words and waits for the yes; afterward
   the content is not saved, and the content mod goes with the other mods. Check map names cells whose texture and places
   whose sound no loaded mod has (the map's own content missing), and own entries not loaded yet (`ContentChecks`).
 - **Intents** for script flows and mods: `core.mapeditor.content.texture`, `.preview`, `.sound`, `.remove`
-  ([development.md](../development.md)).
+  ([development.md](../development.md)); `look` names a ground look of the map's own (by its key) or a mod's (by its type's name).
+
+### 4.5 Ground looks of the map's own (Remake format)
+
+A ground look is how a texture is drawn: a type of `shaders/terrain/types.xml` ([renderer.md](renderer.md) §10.6), whose shaders
+are a type part (`terrain_uv`, `terrain_surface`), a light part and a pass around `terrain/common.gdshaderinc`. A map in the Remake
+format brings looks of its own (the maintainer, 2026-12-15): **Edit, Ground looks…** (beside Mods of this map and Scripts; greyed
+out in the Original format) makes one, and the content mod (§4.4) carries it. [implemented: `src/Sadk.MapEditor/Looks/`]
+
+| Part | |
+|---|---|
+| Look | the map's own look to change, or New look |
+| Start from | a look of the table (the base game's seven, a mod's, the map's own): its type part, light part and flags replace the rows' |
+| Name | the look's name in the lists (New texture's Look) |
+| Light | a light part of `shaders/terrain/light/` (`diffuse`, `specular`, or a mod's) |
+| It reads | the sky's cube map (`environmentCube`, as the swamp) and the mirror (`mirror`, as the ice: the planar reflection and the screen-space pair) |
+| Try it on | the texture the look is tried on, at first the one under the view's centre |
+| The type part | the text field (Godot's `CodeEdit`: line numbers, the shading language's words in colour, error lines marked) |
+
+- **Tried on the ground at once**: a pause of 0.6 s in the typing (or Try on the ground) compiles the look, every pass for the
+  patch meshes and for the terrain on the graphics processor (`TERRAIN_GPU`), and draws the texture tried on through it around
+  the view's centre (the test patch of §4.4; the map is not changed). The dialog opens at the editor's right edge so that place
+  stays in sight. Godot reports a shader's errors only to its log: a logger of the engine's (`OS.AddLogger`) catches them while a
+  material made for the purpose takes the shader, which is when Godot 4.7.2 compiles it (setting the text compiles nothing,
+  measured). The errors are listed in the dialog by the type part's own lines (an error in an included file by its file and line),
+  each once with the passes it is found in when not all, and their lines are marked in the text; while the text does not compile
+  the ground keeps the last look that did. The four passes compile in 20 to 90 ms (Debug, the processor capped at 15 W).
+- **Started from a look**: the type part its solid wrapper includes (not its light part, its pass or a reflection), with its
+  relative includes made `vfs://` paths, so it compiles wherever it is written; the light part the wrapper names; the table's
+  flags. The base looks' type parts already follow the terrain on the graphics processor: their functions take the layer drawn
+  (`TerrainLayer`) and read its pictures through `terrain_layer_normal_tex`, never the material's uniforms.
+- **Keep** checks that every pass compiles and writes the look into the content mod (§4.4) as its texture is written: the map saved
+  and opened again with it. The look's key comes from its name (unique among the map's textures, looks and sounds):
+
+| File of the content mod | |
+|---|---|
+| `patches/looks.xml` | adds a `<Type name="map.<id>.<key>" title solid blend [environmentCube] [mirror]>` per look to `shaders/terrain/types.xml` (a mirroring look with its `<Reflection mode="ScreenSpace">`) |
+| `assets/shaders/terrain/map.<id>/<key>.gdshaderinc` | the type part as written |
+| `assets/shaders/terrain/map.<id>/<key>.gdshader`, `<key>_blend.gdshader` | the wrappers (`GroundLooks.Wrapper`): `shader_type` first, the blend pass's render mode and define, the reflection, the part, the light, the pass, every include a `vfs://` path; a mirroring look's `<key>_ssr.gdshader`, `<key>_ssr_blend.gdshader` |
+
+- **Named, not numbered**: the look's type has a name (`map.<id>.<key>`) and no `id`; the table gives it its number when it is read
+  (renderer.md §10.6), so the looks of two maps or mods never meet. New texture lists it by its name and writes the name into the
+  texture's `<Pattern type>`; a test play and every match on the map draw it from the package.
+- **Remove this look** takes it out of the content, unless a texture of the map's own has it (the dialog names them).
+- **Intents** for script flows and mods: `core.mapeditor.looks.preview {look?, from?, title?, part?, light?, cube?, mirror?, on?}`
+  (the dialog with these values, tried) and `core.mapeditor.looks.keep` (kept without the question; `part` is a file).
+- The remake's own: the original's editor has no looks of a map's own.
 
 ## 5. Undo [draft]
 
@@ -1797,6 +1875,11 @@ required, with the versions that do in plain words (`^` the version at hand at f
   `ModUses`) is marked with the count; one that is neither carried nor required comes first, since the map lacks it elsewhere.
 - A mod whose `Transfer` is `forbidden` can only be required. A carried mod brings the mods it requires (carried too, or
   required where they may not be passed on), and the window names them.
+- **Add from file…** (`ModsPlan.ReadFile`, `ModsPlan.AddFile`): a mod the author has only as a ZIP (`mod.xml` at its top, as
+  an installed ZIP mod has it) comes with the map, packed as below; on Apply the map is opened again and loads it for itself
+  alone, as every copy a map carries, without installing it or changing the player's mods. An installed mod of its id is used
+  instead only in the ZIP's own version (`=` it, as a copy without a row). The mods it requires that the author has come along
+  as with a carried mod; its code is the author's own (below). A file that is no mod's ZIP is refused with the reason.
 - **Packing** (`ModPack`): `mods/<id>.zip` holds what a release of the mod has: nothing of `obj/`, no built parts of a source mod;
   entries stored in name order with a fixed time, so the same mod is the same bytes. A copy the map has stays as it is, also when
   the player has no such mod installed, until "Take the installed version" replaces it.
@@ -1804,7 +1887,8 @@ required, with the versions that do in plain words (`^` the version at hand at f
   and opened again and that the undo history goes with it, and does both on the player's yes.
 - **Check map** (`ModChecks`) names content of a mod the map neither carries nor requires, a required mod that is not installed, and
   a carried mod that does not load on this version of the engine.
-- **The author is not asked about their own code**: the mods added in the window and the script files written here (§6.2) are noted
+- **The author is not asked about their own code**: the mods added in the window (from the installed ones or from a file) and the
+  script files written here (§6.2) are noted
   (`MapCodeTrust`), and Save and test play allow the package's code hash (`MapConsents`) when every mod with code and every script in
   it is one of those or was allowed when the map was opened. Code somebody else put into the map is asked about as usual.
 
@@ -2147,6 +2231,10 @@ and File, Import DnG map (§6.5: DnG's container and layout read, the map conver
 harbour pavement swapped, a report) [implemented, 2026-12-13; confirmed by DnG's map pack of 200 maps]. The game's look (§2) and the objects' pictures drawn by
 the game's renderer (§4.2) [implemented, 2026-12-13]. The handbook (§3, Help), in English and German with its pictures taken by
 `tools/handbook-shots.sh` [implemented, 2026-12-13].
+
+Ground looks of the map's own (§4.5) are built [implemented, 2026-12-19]: Edit, Ground looks, a look started from a look of the
+game, written in the dialog and tried on the ground while it is typed, kept in the content mod; the looks of mods and maps named,
+their numbers given at the load (renderer.md §10.6).
 
 The tester's list of 2026-12-16 (sadk-remake issue 2) is built [implemented, 2026-12-16]: a user's brush named by its name, the
 brush list in groups with a biome and a search, the tester's 68 brushes shipped with core.mapeditor (§4.2); deposits and animals

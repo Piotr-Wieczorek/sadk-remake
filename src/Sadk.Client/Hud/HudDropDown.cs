@@ -107,6 +107,18 @@ public sealed partial class HudDropDown : Control
     }
 
     /// <summary>
+    /// Puts an entry (its text key) back at the index, enabled and unmarked (a menu that follows the match's state: <c>cbMenu</c>'s
+    /// <c>!Load</c> for the machine that comes to host a network match).
+    /// </summary>
+    public void Insert(int index, string text)
+    {
+        index = Math.Clamp(index, 0, entries.Count);
+        entries.Insert(index, text);
+        marks.Insert(index, Checks);
+        enabled.Insert(index, true);
+    }
+
+    /// <summary>
     /// Draws an entry greyed and ignores its clicks (the remake's entries whose panel is not built yet).
     /// </summary>
     public void Disable(int index)

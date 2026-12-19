@@ -117,7 +117,12 @@ public sealed partial class StatisticsPanel : Control
     public const float FadeSeconds = 0.2f;
 
     readonly ISimHost host = null!;
+    readonly PlayerRoster players = null!;
+    readonly MapFacts map = null!;
     readonly int local;
+    // the panel's question of the world, watched while the panel is shown; made anew when what the panel shows changes
+    readonly WatchedAnswer<StatisticsQuestion, StatisticsShown> watched = new();
+    StatisticsQuestion? question;
     readonly PlayerColours colours = null!;
     readonly IReadOnlyList<Color> uiColours = UiPlayerColours.ImageDefaults;
     readonly UiBuilder ui = null!;
@@ -132,11 +137,16 @@ public sealed partial class StatisticsPanel : Control
     /// <param name="colours">the players' colour indices</param>
     /// <param name="icons">the match's <c>iconconfig.xml</c>: <c>PlayerColors</c> colour the curves and names, <c>GoodColors</c>
     /// the goods' curves, <c>Goods</c> and <c>Buildings</c> give the icons</param>
-    public StatisticsPanel(UiBuilder ui, XDocument? layout, ISimHost host, int local, PlayerColours colours, Panels.IconConfig icons)
+    /// <param name="players">the match's player roster (the player rows and which curves show)</param>
+    /// <param name="map">the match's map facts (the map type the rows go by)</param>
+    public StatisticsPanel(UiBuilder ui, XDocument? layout, ISimHost host, int local, PlayerColours colours, Panels.IconConfig icons,
+                           PlayerRoster players, MapFacts map)
     {
         Name = "Statistics";
         this.ui = ui;
         this.host = host;
+        this.players = players;
+        this.map = map;
         this.local = local;
         this.colours = colours;
         // the interface colours by colour index: the palette's, the original's eight of iconconfig.xml without one
@@ -157,7 +167,19 @@ public sealed partial class StatisticsPanel : Control
     IWorldView World => host.World;
 
     // the local player's tribe, null while the player table has none for it
-    TribeDef? LocalTribe => PlayerTable.IsSlot(local) ? World.View<IPlayersView>()?.PlayerOf(local).Tribe?.Definition as TribeDef : null;
+    TribeDef? LocalTribe => PlayerTable.IsSlot(local) ? players.TribeOf(local) : null;
+
+    // what the panel shows of the world: the answer of its question for this frame, null until the first answer is there
+    // (the widgets keep what they showed)
+    StatisticsShown? Shown()
+    {
+        question ??= new StatisticsQuestion(local, category, curves.Count, RowGoods(), inventoryCurves.Values.Select(v => v.Good).ToArray(),
+            buildingRows.Select(r => r.Type).ToArray());
+        return watched.TryAnswer(host, World, question, out var shown) ? shown : null;
+    }
+
+    // what the panel shows changed (the series, a curve): the question is made anew
+    void AskAnew() => question = null;
 
     /// <summary>
     /// The page shown (0 statistics, 1 inventory, 2 buildings, 3 tech tree).
@@ -285,29 +307,42 @@ public sealed partial class StatisticsPanel : Control
     void RefreshAll()
     {
         inventoryDirty = true;
-        var w = World;
-        RefreshPlayerRows(w);
-        RefreshPlayerGraph(w);
-        RefreshGoodLists(w);
-        RefreshInventoryGraphIfChanged(w);
-        RefreshBuildingRows(w);
+        Refresh();
+    }
+
+    // the widgets from the roster and from the answer of the panel's question; the lists and graphs that need the answer stay
+    // as they are until it is there (a frame after the panel opens, or after what it shows changed)
+    void Refresh()
+    {
+        RefreshPlayerRows();
+        var shown = Shown();
+        RefreshPlayerGraph(shown);
+        if (shown is null)
+        {
+            RefreshTimeLabels(inventoryTimeLabels, inventoryRange);
+            return;
+        }
+        RefreshGoodLists(shown);
+        RefreshInventoryGraphIfChanged(shown);
+        RefreshBuildingRows(shown);
     }
 
     public override void _Process(double delta)
     {
         using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         TakeNearest();
-        if (!Visible) return;
-        var w = World;
+        if (!Visible)
+        {
+            watched.Dispose();
+            return;
+        }
         // the widgets update while visible, every frame (hud-panels.md §4): the player rows, the player graph (its update thunk
         // S 00643570 refreshes it every frame), the good lists, the inventory graph (on the listener: here when a shown history
         // changed), the building rows and both graphs' time labels
-        RefreshPlayerRows(w);
-        RefreshPlayerGraph(w);
-        RefreshGoodLists(w);
-        RefreshInventoryGraphIfChanged(w);
-        RefreshBuildingRows(w);
+        Refresh();
     }
+
+    public override void _ExitTree() => watched.Dispose();
 
     public override void _GuiInput(InputEvent e)
     {

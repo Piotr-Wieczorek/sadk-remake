@@ -51,10 +51,12 @@ public sealed class ConstructionSite
     /// <summary>
     /// The units of a list already built in, as <c>RequestMaterials</c> S 0055eb50 computes them (disassembly
     /// 0055ebd3..0055ec3b): <c>done = float(1 - remaining)</c>, <c>perUnit = float(1 / totalUnits)</c>,
-    /// <c>trunc(done / perUnit)</c>. A unit the builder has taken from the site stock but not finished is not counted.
+    /// <c>trunc(done / perUnit)</c>. A unit the builder has taken from the site stock but not finished is not counted. A list
+    /// without units has none built in: 0 (the original's <c>perUnit</c> is an infinity and the quotient 0 as well).
     /// </summary>
     public static int SkipCount(float remaining, int totalUnits)
     {
+        if (totalUnits <= 0) return 0;
         float done = 1f - remaining;
         float perUnit = 1f / totalUnits;
         return (int)(done / perUnit);

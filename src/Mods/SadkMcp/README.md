@@ -23,12 +23,15 @@ or any MCP client) plays a free game as the local player against the computer pl
   cell opens), street placement click by click, the settings panel's confirm and sliders (`SettingsRules`), the speed
   button (`core.game.cyclespeed`), the free-game panel's controls (`core.game.freegame.*`).
 
-The mod reaches the match through core.game's public node types in the scene tree (`SimDriver`, whose host gives the world's
-views, `BuildController`, `HudFrame`, `GameEndDialog`, `FreeGamePanel`) and its public UI models. It reads the world only
-through the views (`IWorldView`, on the main thread between two frames, which is where the simulation thread hands the world
-over: a tool runs in `SceneTree.ProcessFrame`, before the frame's advance). Info box kinds and actions are names
-(`core.game.production`, `Action_Building_Destroy`); the tools answer without the `core.game.` and `Action_` prefixes. It
-needs no change of the engine and no Harmony patch.
+The mod reaches the match through core.game's public node types in the scene tree (`SimDriver`, `BuildController`,
+`HudFrame`, `GameEndDialog`, `FreeGamePanel`), the match's context (a match part, `MatchParts.Register`) and its public UI
+models. A tool runs on the main thread (`SceneTree.ProcessFrame`), which reads no live world while a match runs
+(docs/remake/sim-boundary.md §4.4): what a tool shows it takes from what the main thread already has (the match's roster
+`MatchContext.Players`, the map's facts, the grid mirror for the explored cells and the build icons, the selection's shown
+buttons) or asks of the thread that holds the world as one question (`MatchContext.Ask`, the tools' `Seen`), whose answer
+is plain data and comes with a later frame. A click selects with the frame after it, as a player's does, and the tools wait
+for the screen to settle before they report it. Info box kinds and actions are names (`core.game.production`,
+`Action_Building_Destroy`); the tools answer without the `core.game.` and `Action_` prefixes. It needs no Harmony patch.
 
 ## Setup
 
@@ -52,20 +55,19 @@ Settings (Options → Mods, user settings):
 
 ## The clock
 
-With the agent clock the match holds between the agent's calls: the mod switches the tick driver's node off, so neither
-simulation nor real time reaches the session (it does not hang, and the agent's commands run at once between two ticks, as
-a player's clicks do offline). `wait` lets exactly the asked ticks run at the game speed (`set_speed` 1..3) and returns the
-messages that came meanwhile. The computer players run inside the ticks, so holding costs them nothing either.
+With the agent clock the match holds between the agent's calls: the mod sets the tick driver's `SimDriver.Hold`, so for
+the session neither simulation nor real time passes (no tick becomes due, and it does not hang). The agent's commands
+run between two ticks, as a player's clicks do offline, the questions the screen and the tools ask are answered, and what
+a command changed (a new site, a finished street) is published and drawn while the match holds, so a click finds it
+without a `wait`. `wait` lets the asked ticks run at the game speed (`set_speed` 1..3) and returns the messages that came
+meanwhile; the simulation runs on its own thread until it has the hold again, so the tick that runs then may come on top
+(the result names the tick reached). The computer players run inside the ticks,
+so holding costs them nothing either.
 
 With the simulation on its own thread (the default in a match) the driver hands the ticks of a frame over one frame later: the
 frame whose time was taken before the hold may still run its ticks while that frame is drawn, so after a `wait` the world can
 stand at most one frame's ticks (a tick at speed 1) ahead of the tick the tools report. Nothing runs after that until the next
 `wait`; with the match setting `thread=false` the world and the reported tick agree.
-
-While the match holds nothing is published to the game screen: what the agent's own commands changed (a new site, a
-finished street) is in the world but not yet drawn, and a click does not find it until the next `wait` (1 tick is enough).
-The tools say so in a `note`. A hold that publishes without passing time would need the tick driver to take its frame time
-from a mod (an engine seam) or a Harmony patch; neither is used.
 
 ## Not covered yet
 
@@ -84,7 +86,7 @@ from a mod (an engine seam) or a Harmony patch; neither is used.
 | `McpMod.cs` | entry point, settings, the main-thread dispatch on `SceneTree.ProcessFrame` |
 | `McpServer.cs` | the protocol: JSON-RPC 2.0 over Streamable HTTP (revision 2025-06-18), plain JSON answers |
 | `GameScreen.cs` | finds the match's parts in the scene tree |
-| `AgentClock.cs` | holds and releases the tick driver |
+| `AgentClock.cs` | holds and releases the tick driver (`SimDriver.Hold`) |
 | `PlayerTools*.cs` | the tools, by panel |
 | `Json.cs` | argument and schema helpers; the model records as JSON |
 

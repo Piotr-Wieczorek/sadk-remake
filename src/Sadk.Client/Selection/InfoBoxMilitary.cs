@@ -6,6 +6,7 @@ using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace Core.Game.Rendering.Selection;
 
@@ -105,6 +106,7 @@ public static class InfoBoxMilitary
     /// <summary>
     /// <c>InfoBoxTerritoryBuilding::Update</c> S 0063a4b0.
     /// </summary>
+    [ReadsWorld]
     public static MilitaryBoxContent Territory(IWorldView world, IBuildingView b)
     {
         if (!world.TryGet<IMilitaryBuildingView>(b.Id, out var m)) return new MilitaryBoxContent { Health = b.HitpointRatio };
@@ -124,6 +126,7 @@ public static class InfoBoxMilitary
     /// while it has not arrived, fighting, upgrading while paired, its life as the health bar, the soldier tip with the soldier.
     /// </summary>
     [ModApi]
+    [ReadsWorld]
     public static GoodSlot SoldierEntry(EntityId id, ISoldierView s) =>
         new(s.Type, Amount: 1, Max: 1, Moving: s.NotArrived, Unit: id)
         {
@@ -142,11 +145,12 @@ public static class InfoBoxMilitary
     /// player's own barracks, so it is the owner's). The lock state of a soldier good (<c>Player::IsLocked(3, good)</c>) is asked
     /// and its answer dropped [known: no store follows the call], so it is left out.
     /// </summary>
+    [ReadsWorld]
     public static MilitaryBoxContent Casern(IWorldView world, IBuildingView b, BuildingDef? def)
     {
         var company = new GoodSlot?[2 * CompanyLevels];
         var arrows = new bool[2 * CompanyLevels];
-        var config = world.View<MilitarySystem>()?.Config;
+        var config = world.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey);
         var tribe = world.View<IPlayersView>()?.PlayerOf(b.Owner).Tribe;
         var store = b.OutputStock.ToDictionary(kv => kv.Key, kv => kv.Value);
         var input = b.InputStock.ToDictionary(kv => kv.Key, kv => kv.Value);
@@ -216,12 +220,41 @@ public static class InfoBoxMilitary
 }
 
 /// <summary>
+/// The content of the territory building's and the barracks' box (<see cref="MilitaryBoxPart"/>): the box's values
+/// (<see cref="MilitaryBoxContent"/>), which a mod's content reader may replace (<see cref="InfoBoxes.ExtendContent"/>).
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed class MilitaryShown : BoxContent
+{
+    /// <summary>
+    /// The barracks' box (<c>InfoBoxCasern</c>), else the territory building's.
+    /// </summary>
+    public bool Casern { get; init; }
+
+    public override bool HeadlineFromBuilding => true;
+
+    /// <summary>
+    /// The content shown; null without a selected building. A content reader may replace it after the box's own read (the
+    /// garrison slots mod's groups).
+    /// </summary>
+    public MilitaryBoxContent? Content { get; set; }
+
+    public override void Read(IWorldView world, SelectionTarget target, int local)
+    {
+        base.Read(world, target, local);
+        Content = null;
+        if (target.Kind != GameSelection.Building || !world.TryGet<IBuildingView>(target.Id, out var b)) return;
+        Content = Casern ? InfoBoxMilitary.Casern(world, b, Building) : InfoBoxMilitary.Territory(world, b);
+    }
+}
+
+/// <summary>
 /// The military box (<c>InfoBoxTerritoryBuilding</c>, kind 3; <c>InfoBoxTerritoryBuilding::Update</c> S 0063a4b0) and the
 /// barracks box (<c>InfoBoxCasern</c>, kind 2; <c>InfoBoxCasern::Update</c> S 0063b590): <see cref="Content"/>. A mod changes
 /// what they show with an extension (<see cref="InfoBoxes.Extend"/>) that replaces <see cref="Content"/> in its update and draws
 /// over the members in its refresh; a click on the soldier list reaches it first (<see cref="InfoBoxExtension.ListClicked"/>).
 /// </summary>
-public sealed class MilitaryBoxPart : InfoBoxPart
+public sealed class MilitaryBoxPart : InfoBoxPart<MilitaryShown>
 {
     static readonly string[] CompanyNames = { "compStd0", "compStd1", "compStd2", "compBow0", "compBow1", "compBow2" };
     readonly bool casern;
@@ -267,22 +300,13 @@ public sealed class MilitaryBoxPart : InfoBoxPart
         new("upgrade", "goodbutton", "contUpgrade") { Style = "buttons" },
     };
 
-    public override bool HeadlineFromBuilding => true;
+    public override BoxContent NewContent() => new MilitaryShown { Casern = casern };
 
     /// <summary>
-    /// The box's content (<see cref="InfoBoxMilitary.Territory"/>, <see cref="InfoBoxMilitary.Casern"/>), null without a
-    /// selected building; an extension's update may replace it until the next update (the box writes its members from it).
+    /// The content shown (<see cref="MilitaryShown.Content"/>); null without a selected building.
     /// </summary>
     [ModApi]
-    public MilitaryBoxContent? Content { get; set; }
-
-    public override void Update(IWorldView world, SelectionTarget target, int local)
-    {
-        base.Update(world, target, local);
-        Content = null;
-        if (target.Kind != GameSelection.Building || !world.TryGet<IBuildingView>(target.Id, out var b)) return;
-        Content = casern ? InfoBoxMilitary.Casern(world, b, Building) : InfoBoxMilitary.Territory(world, b);
-    }
+    public MilitaryBoxContent? Content => Shown.Content;
 
     public override void Refresh()
     {

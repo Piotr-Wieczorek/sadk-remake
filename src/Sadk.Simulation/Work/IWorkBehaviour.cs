@@ -98,6 +98,14 @@ public interface IWorkBehaviour : ISlotUseCheck
     FinePos? WorkTarget(in WorkContext job);
 
     /// <summary>
+    /// Whether <see cref="WorkTarget"/> can change without a write to the worker or to its workplace's links (its deposit, field
+    /// or animal): a hunted animal walks. The presentation's announcement then compares the worker's render inputs after every
+    /// tick (docs/remake/sim-boundary.md §4.4); false lets it compare them only when the worker or its workplace changed. True
+    /// unless the behaviour says otherwise, so a target that follows anything is announced where it changed.
+    /// </summary>
+    bool WorkTargetMoves(in WorkContext job) => true;
+
+    /// <summary>
     /// The type's production time is multiplied by the owner's production-speed factor (<c>GetProductionDuration</c>
     /// S 00565ed0: working modes 6 and 10).
     /// </summary>
@@ -217,6 +225,9 @@ public abstract class WorkBehaviour : IWorkBehaviour
 
     /// <inheritdoc/>
     public virtual FinePos? WorkTarget(in WorkContext job) => null;
+
+    /// <inheritdoc/>
+    public virtual bool WorkTargetMoves(in WorkContext job) => true;
 
     /// <inheritdoc/>
     public virtual bool ScalesWithProductionSpeed => false;

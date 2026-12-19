@@ -1,6 +1,8 @@
 using Godot;
 using Core.Game.Rendering.Panels;
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace Core.Game.Rendering.Selection;
 
@@ -11,6 +13,7 @@ namespace Core.Game.Rendering.Selection;
 /// <c>+0x7c</c>); the defenders' only once the fight started (<c>Military_IsField24Zero</c> S 00570700: the start countdown is
 /// 0), else <c>?</c>.
 /// </summary>
+[ModApi(Since = "0.3")]
 public sealed record FightBoxContent
 {
     /// <summary>
@@ -43,6 +46,7 @@ public static class InfoBoxFight
     /// <c>InfoBoxFight::Update</c> S 006382e0 for the selected building's active fight (the box closes without one,
     /// <see cref="MenuSelection"/>), with <c>Show</c> S 00637cc0's local name.
     /// </summary>
+    [ReadsWorld]
     public static FightBoxContent? Content(IWorldView world, IBuildingView b, int local)
     {
         if (SelectionRules.ActiveFightOf(world, b.Id) is not { } f) return null;
@@ -56,6 +60,7 @@ public static class InfoBoxFight
     }
 
     // Player_GetDisplayName S 00645da0 (DiplomacyRules.DisplayName); a player outside the table has no name
+    [ReadsWorld]
     static (string, bool) DisplayName(IWorldView world, int player, int local)
     {
         if (!PlayerTable.IsSlot(player) || world.View<IPlayersView>() is not { } players) return ("", false);
@@ -76,9 +81,27 @@ public static class InfoBoxFight
 }
 
 /// <summary>
+/// The fight box's content (<see cref="FightBoxPart"/>): the fight's values (<see cref="FightBoxContent"/>).
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed class FightShown : BoxContent
+{
+    /// <summary>
+    /// The content shown; null when the selected building has no active fight.
+    /// </summary>
+    public FightBoxContent? Content { get; set; }
+
+    public override void Read(IWorldView world, SelectionTarget target, int local)
+    {
+        base.Read(world, target, local);
+        Content = target.Kind == GameSelection.Building && world.TryGet<IBuildingView>(target.Id, out var b) ? InfoBoxFight.Content(world, b, local) : null;
+    }
+}
+
+/// <summary>
 /// The fight box (<c>InfoBoxFight</c>, kind 7): <see cref="Content"/>, its members made by its own constructor and binder.
 /// </summary>
-public sealed class FightBoxPart : InfoBoxPart
+public sealed class FightBoxPart : InfoBoxPart<FightShown>
 {
     /// <summary>
     /// <c>InfoBoxFight+0x44a8..+0x44b4</c>: the counts last shown (sword and bow of side 0, then of side 1), −1 from the
@@ -93,13 +116,8 @@ public sealed class FightBoxPart : InfoBoxPart
     /// <summary>
     /// The box's content, null without the selected building's active fight.
     /// </summary>
-    public FightBoxContent? Content { get; private set; }
+    public FightBoxContent? Content => Shown.Content;
 
-    public override void Update(IWorldView world, SelectionTarget target, int local)
-    {
-        base.Update(world, target, local);
-        Content = target.Kind == GameSelection.Building && world.TryGet<IBuildingView>(target.Id, out var b) ? InfoBoxFight.Content(world, b, local) : null;
-    }
 
     // InfoBoxFight::ctor S 00637d60 and BindChildControls S 00637a10: textVS on the box; per side the picture invisibleL / R on the
     // box, the tactic button (btTactic), the picture container under the side's picture, the soldier buttons soldier0 / soldier1

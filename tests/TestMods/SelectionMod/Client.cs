@@ -40,17 +40,25 @@ public sealed class ClientEntry : IClientMod
 }
 
 /// <summary>
-/// The cutter box's content: the building's headline and its open requests.
+/// The cutter box's content, read on the thread that holds the world: the building's headline and its open requests.
 /// </summary>
-public sealed class CutterPart : InfoBoxPart
+public sealed class CutterShown : BoxContent
 {
     public int Requests { get; private set; }
 
     public override bool HeadlineFromBuilding => true;
 
-    public override void Update(IWorldView world, SelectionTarget target, int local)
+    public override void Read(IWorldView world, SelectionTarget target, int local)
     {
-        base.Update(world, target, local);
+        base.Read(world, target, local);
         Requests = world.TryGet<IBuildingView>(target.Id, out var b) ? b.Requests.Count : 0;
     }
+}
+
+/// <summary>
+/// The cutter box's shown part: it shows its content (<see cref="CutterShown"/>).
+/// </summary>
+public sealed class CutterPart : InfoBoxPart<CutterShown>
+{
+    public int Requests => Shown.Requests;
 }

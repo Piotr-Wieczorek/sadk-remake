@@ -193,7 +193,7 @@ public sealed class FleetModTests : IDisposable
         Assert.Equal(ships[1].Id, part.Content.Ship);
         // the other chosen in the box: shown in the same frame, and the dock button acts on it
         extension.GetType().GetMethod("Choose")!.Invoke(extension, new object[] { onRoute.ToList().IndexOf(ships[0].Id) });
-        extension.Update(world, s.Target, 0);
+        part.Read(world, s.Target, 0);
         Assert.Equal(ships[0].Id, part.Content!.Ship);
         Assert.Equal("fleet.dock", s.Press(3));
         Assert.Equal("Dock", s.Sent[^1].GetType().Name);

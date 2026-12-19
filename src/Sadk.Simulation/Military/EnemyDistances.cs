@@ -43,6 +43,14 @@ public sealed class EnemyDistances : MilitaryPart
     /// <c>NMilitary::Distances::UpdateBuildingEnemyDistances</c> S 00574e40: when the countdown is 0, every territory building that
     /// is not a depot gets its distances A (with the owner's ignore flags) and B (without), and the countdown is 10 again;
     /// otherwise the countdown goes down.
+    /// <para>
+    /// The original asks <see cref="MinDistanceToEnemyMilitaryBuilding"/> twice a building, each a walk over every territory
+    /// building: work that grows with the square of their number (a filled 1024 × 1024 map: several hundred thousand distances
+    /// every 11th tick). The pass takes the same minimum over the same buildings from an index made once at its start (the
+    /// occupied territory buildings of the slots by row, the players' enmity and ignore flags as tables), which stops a
+    /// search where the rows alone are farther than the nearest enemy found: a hex step changes the row by at most 1. Nothing
+    /// the pass does changes a building's owner, occupation or place, so the index holds for the whole pass.
+    /// </para>
     /// </summary>
     internal void Update()
     {
@@ -51,13 +59,107 @@ public sealed class EnemyDistances : MilitaryPart
             Countdown--;
             return;
         }
+        BuildIndex();
         foreach (var b in Village.TerritoryBuildings)
         {
             if (b.Definition.Depot) continue;
-            UpdateBuildingDistances(b);
+            UpdateBuildingDistancesIndexed(b);
         }
         Countdown = Period;
     }
+
+    // the pass's index: the occupied territory buildings of the slots, sorted by row; enmity [player × slots + owner] without
+    // and with the player's ignore flags. Kept between passes (no garbage), rebuilt at each
+    readonly record struct Candidate(int Row, MapPos Cell, int Owner);
+
+    sealed class ByRow : IComparer<Candidate>
+    {
+        public static readonly ByRow Instance = new();
+        public int Compare(Candidate x, Candidate y) => x.Row.CompareTo(y.Row);
+    }
+
+    Candidate[] candidates = new Candidate[64];
+    int candidateCount;
+    bool[] enemy = Array.Empty<bool>(), enemyNotIgnored = Array.Empty<bool>();
+
+    void BuildIndex()
+    {
+        candidateCount = 0;
+        foreach (var other in Village.TerritoryBuildings)
+        {
+            if (!PlayerTable.IsSlot(other.Owner) || !other.TerritoryActive) continue;
+            if (candidateCount == candidates.Length) Array.Resize(ref candidates, candidateCount * 2);
+            candidates[candidateCount++] = new Candidate(other.Cell.Y, other.Cell, other.Owner);
+        }
+        Array.Sort(candidates, 0, candidateCount, ByRow.Instance);
+        int slots = PlayerTable.SlotCount;
+        if (enemy.Length != slots * slots)
+        {
+            enemy = new bool[slots * slots];
+            enemyNotIgnored = new bool[slots * slots];
+        }
+        for (int p = 0; p < slots; p++)
+        {
+            var me = Players[p];
+            for (int q = 0; q < slots; q++)
+            {
+                bool e = me.IsEnemyOf(Players[q]);
+                enemy[p * slots + q] = e;
+                enemyNotIgnored[p * slots + q] = e && !me.Military.IgnoresDistanceTo(q);
+            }
+        }
+    }
+
+    // the two minima of MinDistanceToEnemyMilitaryBuilding before its sea term, from the index: A with the ignore flags, B
+    // without (A's buildings are a part of B's, so A is never below B and the search stops at A)
+    (int A, int B) NearestEnemies(MapPos cell, int player)
+    {
+        int bestA = NoEnemyDistance, bestB = NoEnemyDistance, row = cell.Y, slots = PlayerTable.SlotCount, at = player * slots;
+        int lo = 0, hi = candidateCount;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) >>> 1;
+            if (candidates[mid].Row < row) lo = mid + 1;
+            else hi = mid;
+        }
+        for (int i = lo; i < candidateCount; i++)
+        {
+            ref readonly var c = ref candidates[i];
+            if (c.Row - row >= bestA) break;
+            Consider(c);
+        }
+        for (int i = lo - 1; i >= 0; i--)
+        {
+            ref readonly var c = ref candidates[i];
+            if (row - c.Row >= bestA) break;
+            Consider(c);
+        }
+        return (bestA, bestB);
+
+        void Consider(in Candidate c)
+        {
+            if (!enemy[at + c.Owner]) return;
+            int d = HexGrid.Distance(cell, c.Cell);
+            if (d < bestB) bestB = d;
+            if (d < bestA && enemyNotIgnored[at + c.Owner]) bestA = d;
+        }
+    }
+
+    // UpdateBuildingDistances with the pass's index: the same values, the sea terms asked in the same order
+    void UpdateBuildingDistancesIndexed(Building b)
+    {
+        int zoneBefore = Garrisons.ProximityZoneA(b);
+        bool slot = PlayerTable.IsSlot(b.Owner);
+        var (nearA, nearB) = slot ? NearestEnemies(b.Cell, b.Owner) : (NoEnemyDistance, NoEnemyDistance);
+        int distance = slot ? SeaTerm(b.Cell, b.Owner, true, nearA) : NoEnemyDistance;
+        if (distance != b.Military.EnemyDistanceA) b.MarkRenderInputs();
+        b.Military.EnemyDistanceA = distance;
+        b.Military.EnemyDistanceB = slot ? SeaTerm(b.Cell, b.Owner, false, nearB) : NoEnemyDistance;
+        if (Garrisons.ProximityZoneA(b) != zoneBefore) Garrisons.GarrisonChangedOf(b);
+    }
+
+    int SeaTerm(MapPos cell, int player, bool useIgnoreFlags, int best) =>
+        Military.SeaLink.SeaDistanceToEnemy(Military.AttackDispatch.SeaContext(false), cell, player, useIgnoreFlags, best);
 
     /// <summary>
     /// <c>Distances::UpdateBuilding</c> S 00574d60.
@@ -66,7 +168,10 @@ public sealed class EnemyDistances : MilitaryPart
     public void UpdateBuildingDistances(Building b)
     {
         int zoneBefore = Garrisons.ProximityZoneA(b);
-        b.Military.EnemyDistanceA = MinDistanceToEnemyMilitaryBuilding(b.Cell, b.Owner, true);
+        int distance = MinDistanceToEnemyMilitaryBuilding(b.Cell, b.Owner, true);
+        // the zone the presentation draws follows it (BuildingRenderInputs.Zone)
+        if (distance != b.Military.EnemyDistanceA) b.MarkRenderInputs();
+        b.Military.EnemyDistanceA = distance;
         b.Military.EnemyDistanceB = MinDistanceToEnemyMilitaryBuilding(b.Cell, b.Owner, false);
         if (Garrisons.ProximityZoneA(b) != zoneBefore) Garrisons.GarrisonChangedOf(b);
     }
@@ -89,7 +194,19 @@ public sealed class EnemyDistances : MilitaryPart
             int d = HexGrid.Distance(cell, other.Cell);
             if (d < best) best = d;
         }
-        return Military.SeaLink.SeaDistanceToEnemy(Military.AttackDispatch.SeaContext(false), cell, player, useIgnoreFlags, best);
+        return SeaTerm(cell, player, useIgnoreFlags, best);
+    }
+
+    /// <summary>
+    /// The pass's index answers as <see cref="MinDistanceToEnemyMilitaryBuilding"/> for both flags (for the tests; the index is
+    /// made for the call).
+    /// </summary>
+    public (int A, int B) IndexedDistances(MapPos cell, int player)
+    {
+        BuildIndex();
+        if (!PlayerTable.IsSlot(player)) return (NoEnemyDistance, NoEnemyDistance);
+        var (a, b) = NearestEnemies(cell, player);
+        return (SeaTerm(cell, player, true, a), SeaTerm(cell, player, false, b));
     }
 
 }

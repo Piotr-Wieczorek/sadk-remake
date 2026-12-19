@@ -68,4 +68,24 @@ public sealed class SessionLetterTests
         Assert.Null(SessionLetters.For(new SessionNotice(SessionNoticeKind.StallTimeout, "the host sent nothing for 30 s"), 0));
         Assert.Null(SessionLetters.For(new SessionNotice(SessionNoticeKind.Refused, "Ada: !GAME FULL"), 0));
     }
+
+    /// <summary>
+    /// A network match's list carried over its own resync keeps its letters (the desync's included); a save's list loses them, as
+    /// the original's load does (<c>NPlayer::Messages::Load</c> S 005c2520).
+    /// </summary>
+    [Fact]
+    public void AListCarriedOverAResyncKeepsItsLettersALoadedOneDropsThem()
+    {
+        var store = new MessageStore();
+        var desync = new SessionNotice(SessionNoticeKind.Desync, "!DESYNC DETECTED at net tick 9: report") { Message = SessionMessage.SyncStatus("!DESYNC DETECTED") };
+        Letter(store, desync, 1);
+        store.Post(new MessagePosted(1, "!some message", 2, MapPos.None));
+        var kept = store.Archive();
+        var carried = new MessageStore();
+        carried.Restore(kept, letters: true);
+        Assert.Equal(store.Messages.Select(m => (m.Key, m.Type)), carried.Messages.Select(m => (m.Key, m.Type)));
+        var loaded = new MessageStore();
+        loaded.Restore(kept);
+        Assert.Equal(new[] { "!some message" }, loaded.Messages.Select(m => m.Key));
+    }
 }

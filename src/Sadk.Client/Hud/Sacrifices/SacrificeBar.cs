@@ -47,9 +47,10 @@ public sealed partial class SacrificeBar : Control
     readonly Item[] incoming = Array.Empty<Item>();
     readonly Dictionary<RegistryEntry, Texture2D?> pictures = new();
 
-    // the frame being filled while Shown is on screen; the owners' lookup, made once
-    SacrificeBarFrame spare = new();
-    Func<EntityId, int?>? ownerOf;
+    // the bar's question of the world and what the bar draws now: its own copy of the answer it applied last (an answer is
+    // the read model's to fill again once the frame has passed)
+    readonly WatchedAnswer<SacrificeBarQuestion, SacrificeBarFrame> watched = new();
+    readonly SacrificeBarFrame drawn = new();
 
     /// <summary>
     /// The places of the layout.
@@ -184,35 +185,39 @@ public sealed partial class SacrificeBar : Control
     public override void _Process(double delta)
     {
         using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
-        if (host?.World?.View<ISacrificesView>() is not { } view) return;
-        ownerOf ??= id => host?.World is { } w && w.TryGet<IBuildingView>(id, out var b) ? b.Owner : null;
-        var next = SacrificeBarModel.Update(view, ownerOf, local, Layout, panel.Size.X, panel.Size.Y, spare);
-        var before = Shown;
-        Apply(next);
-        // the frame just taken off the screen is the next one filled
-        spare = before ?? new SacrificeBarFrame();
+        if (host is null) return;
+        // a standing question of the bar's frame, made anew only when the panel's size changed; the bar keeps what it shows
+        // until the answer is there
+        var q = watched.Question;
+        if (q is null || q.Width != panel.Size.X || q.Height != panel.Size.Y) q = new SacrificeBarQuestion(local, Layout, panel.Size.X, panel.Size.Y);
+        if (watched.TryAnswer(host, host.World, q, out var next)) Apply(next);
     }
 
+    public override void _ExitTree() => watched.Dispose();
+
     /// <summary>
-    /// Shows a frame: the buttons, the panel's size (its right edge stays, as its deployment aligns it right) and visibility. A
-    /// button whose slot is the one the shown frame has is left as it is.
+    /// Shows a frame: each button whose slot differs from the one drawn is set, the panel sized and shown or hidden. The frame
+    /// is copied into the bar's own (<see cref="Shown"/>), so it may be filled again afterwards.
     /// </summary>
     public void Apply(SacrificeBarFrame frame)
     {
-        var before = Shown;
-        Shown = frame;
+        bool first = Shown is null;
         for (int i = 0; i < sacrifices.Length; i++)
         {
             var slot = i < frame.Sacrifices.Count ? frame.Sacrifices[i] : null;
-            if (before is null || ReferenceEquals(before, frame) || slot != (i < before.Sacrifices.Count ? before.Sacrifices[i] : null))
-                Show(sacrifices[i], slot);
+            if (first || slot != drawn.SacrificeSlots[i]) Show(sacrifices[i], slot);
+            drawn.SacrificeSlots[i] = slot;
         }
         for (int i = 0; i < incoming.Length; i++)
         {
             var slot = i < frame.Incoming.Count ? frame.Incoming[i] : null;
-            if (before is null || ReferenceEquals(before, frame) || slot != (i < before.Incoming.Count ? before.Incoming[i] : null))
-                Show(incoming[i], slot);
+            if (first || slot != drawn.IncomingSlots[i]) Show(incoming[i], slot);
+            drawn.IncomingSlots[i] = slot;
         }
+        drawn.Width = frame.Width;
+        drawn.Height = frame.Height;
+        drawn.Visible = frame.Visible;
+        Shown = drawn;
         if (panel.Size.X != frame.Width || panel.Size.Y != frame.Height)
         {
             panel.OffsetLeft = panel.OffsetRight - frame.Width;
@@ -268,13 +273,14 @@ public sealed partial class SacrificeBar : Control
     /// button's id (<c>FindBuildingByUnique</c>, any owner); else the building becomes the selection
     /// (<see cref="BuildController.SelectBuilding"/>: <c>Selection::ResetHandles</c>, <c>SelectBuilding</c>,
     /// <c>MenuSelection::ResetAndRefresh(1)</c> S 00617db0, then the menu selection's cell set to the building's). The camera does not
-    /// move (<c>RefreshFromGameSelection</c> S 00617800 is called with <c>focusCell</c> 0).
+    /// move (<c>RefreshFromGameSelection</c> S 00617800 is called with <c>focusCell</c> 0). The building and its cell are those
+    /// of the records the match was sent (<see cref="MapObjectPickList.TryBuilding"/>).
     /// </summary>
-    public static void SelectBuilding(BuildController build, IWorldView world, EntityId building, Vector2 cursor)
+    public static void SelectBuilding(BuildController build, EntityId building, Vector2 cursor)
     {
-        if (!world.TryGet<IBuildingView>(building, out var b)) return;
-        build.SelectBuilding(building, b.Cell, cursor);
-        GD.Print($"core.game.sacrificebar: building {building} at ({b.Cell.X}, {b.Cell.Y}): mode {build.Selection.Mode}, kind {build.Selection.Kind}");
+        if (!build.Pointer.Picks.TryBuilding(building, out var cell, out _)) return;
+        build.SelectBuilding(building, cell, cursor);
+        GD.Print($"core.game.sacrificebar: building {building} at ({cell.X}, {cell.Y}): mode {build.Selection.Mode}, kind {build.Selection.Kind}");
     }
 }
 

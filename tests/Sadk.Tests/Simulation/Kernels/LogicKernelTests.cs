@@ -68,22 +68,33 @@ public class LogicKernelTests
     }
 
     [Fact]
-    public void ClampWritesTheCountsButNotTheTotalUntilALoadRebuildsIt()
+    public void ClampAndHalvingKeepTheTotalEqualToTheEntriesAsALoadRebuildsIt()
     {
-        // village-buildings.md §3.19: the upgraded tower holds plank 3 and stoneBav 5 (8 units, every delivery credited
-        // twice); the clamp to 4 leaves plank 3 / stoneBav 4 while totalUnits stays 8; a load rebuilds it to 7
+        // village-buildings.md §3.19: the upgraded tower holds plank 3 and stoneBav 5 (8 units, every delivery credited twice); the
+        // clamp to 4 leaves plank 3 / stoneBav 4 and the total 7, which a load rebuilds too (the original keeps 8 until a load)
         var input = new Stock();
         input.AddEntry(c.Plank, 3);
         input.AddEntry(c.StoneBav, 5);
         input.ClampEntriesTo(4);
         Assert.Equal(3, input.GetCount(c.Plank));
         Assert.Equal(4, input.GetCount(c.StoneBav));
-        Assert.Equal(8, input.TotalUnits);
+        Assert.Equal(7, input.TotalUnits);
+        AssertLoadsTheSame(input);
 
-        var loaded = new Stock();
-        loaded.Load(false, input.Entries.ToArray());
-        Assert.Equal(7, loaded.TotalUnits);
-        Assert.Equal(input.Entries, loaded.Entries);
+        // logic.pl_halfResources S 005b0d90: 3 → 1, 4 → 2, and an entry of 1 goes (the original keeps it at 0 until a load)
+        input.AddEntry(c.Corn, 1);
+        input.HalveEntries();
+        Assert.Equal(new[] { (c.Plank, 1), (c.StoneBav, 2) }, input.Entries.Select(e => (e.Key, e.Value)));
+        Assert.Equal(3, input.TotalUnits);
+        AssertLoadsTheSame(input);
+
+        static void AssertLoadsTheSame(Stock s)
+        {
+            var loaded = new Stock();
+            loaded.Load(false, s.Entries.ToArray());
+            Assert.Equal(s.TotalUnits, loaded.TotalUnits);
+            Assert.Equal(s.Entries, loaded.Entries);
+        }
     }
 
     [Fact]

@@ -174,7 +174,7 @@ public sealed partial class SacrificeSystem
         foreach (var settler in settlers.Of(SettlerType.Soldier).ToArray())
         {
             if (settler is not Soldier soldier || soldier.Player != s.Owner) continue;
-            World.Emit(new SacrificeEffectApplied(SacrificeEffectKind.HealUnit, soldier.Id) { Sacrifice = s.Id, Owner = s.Owner, Cell = soldier.Cell });
+            World.Emit(new SacrificeEffectApplied(SacrificeEffectKind.HealUnit, soldier.Id) { Sacrifice = s.Id, Definition = s.Definition, Owner = s.Owner, Cell = soldier.Cell });
             soldier.HitPoints = (soldier.Profession.Definition as GoodDef)?.Soldier.Health ?? soldier.HitPoints;
         }
     }
@@ -191,7 +191,7 @@ public sealed partial class SacrificeSystem
         {
             int radius = b.Definition.Military.ExploreRadius;
             if (b.Owner != s.Target || radius <= 0 || !b.TerritoryActive) continue;
-            World.Emit(new SacrificeEffectApplied(SacrificeEffectKind.RevealBuilding, b.Id) { Sacrifice = s.Id, Owner = s.Owner, Cell = b.Cell });
+            World.Emit(new SacrificeEffectApplied(SacrificeEffectKind.RevealBuilding, b.Id) { Sacrifice = s.Id, Definition = s.Definition, Owner = s.Owner, Cell = b.Cell });
             map.ExploreArea(b.Cell, radius, s.Owner);
         }
     }
@@ -205,7 +205,7 @@ public sealed partial class SacrificeSystem
         if (navySide is not { } navy || !World.TryGetSystem<MapSystem>(out var map)) return;
         foreach (var (id, cell) in navy.Harbours())
         {
-            World.Emit(new SacrificeEffectApplied(SacrificeEffectKind.RevealNavyObject, id) { Sacrifice = s.Id, Owner = s.Owner, Cell = cell });
+            World.Emit(new SacrificeEffectApplied(SacrificeEffectKind.RevealNavyObject, id) { Sacrifice = s.Id, Definition = s.Definition, Owner = s.Owner, Cell = cell });
             map.ExploreArea(cell, radius, s.Owner);
         }
     }

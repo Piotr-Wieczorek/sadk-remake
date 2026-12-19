@@ -22,14 +22,14 @@ public sealed class PlayerViewsTests
         Assert.Same(world.System<VillageSystem>(), stock);
         var p = world.System<PlayerTable>()[0];
         var tribe = p.TribeDef!;
-        uint before = world.ComputeChecksum();
+        uint before = world.ComputeStateHash();
         foreach (var good in tribe.Goods.Select(r => r.Entry!))
             Assert.Equal(p.Stock.CountOf(good.Id) + p.MobileStock.CountOf(good.Id), stock!.StockAndPending(0, good).Amount);
         var wood = tribe.Goods.Select(r => r.Entry!).First(e => p.Stock.CountOf(e.Id) > 0);
         Assert.True(stock!.StockAndPending(0, wood).Amount > 0);
         Assert.Equal(default, stock.StockAndPending(-1, wood));
         Assert.Equal(default, stock.StockAndPending(PlayerTable.SlotCount, wood));
-        Assert.Equal(before, world.ComputeChecksum());
+        Assert.Equal(before, world.ComputeStateHash());
     }
 
     [Fact]
@@ -42,7 +42,7 @@ public sealed class PlayerViewsTests
         var p = world.System<PlayerTable>()[0];
         var castle = world.System<VillageSystem>().Buildings.First(b => b.Owner == 0);
         var castleType = p.TribeDef!.Buildings.Select(r => r.Entry!).First(e => ReferenceEquals(e.Definition, castle.Definition));
-        uint before = world.ComputeChecksum();
+        uint before = world.ComputeStateHash();
         Assert.Equal(p.BuildingCounts[castleType.Id], buildings.CountOf(0, castleType));
         Assert.Equal(castle.Id, buildings.NearestOfType(0, castle.Cell, castleType, 0, completedOnly: false));
         Assert.Equal(EntityId.None, buildings.NearestOfType(1, castle.Cell, castleType, 0, completedOnly: false));
@@ -50,7 +50,7 @@ public sealed class PlayerViewsTests
         Assert.Equal(0f, buildings.AverageHealth(-1, castleType));
         // no productivity entry for a building the statistics never counted
         Assert.Equal(0f, buildings.AverageProductivity(1, castleType));
-        Assert.Equal(before, world.ComputeChecksum());
+        Assert.Equal(before, world.ComputeStateHash());
     }
 
     [Fact]

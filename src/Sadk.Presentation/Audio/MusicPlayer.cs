@@ -19,7 +19,8 @@ public sealed class MusicPlayer
     }
 
     /// <summary>
-    /// <c>MusicChannel</c> (S 0056f480).
+    /// <c>MusicChannel</c> (S 0056f480). A channel handed over from the sound system of the mod set before (<see cref="FadeOut"/>)
+    /// has no sound id (−1): it names no entry of this set's table, so it is never the current track and falls to silence.
     /// </summary>
     public sealed class MusicChannel
     {
@@ -61,13 +62,16 @@ public sealed class MusicPlayer
 
     /// <summary>
     /// <c>MusicPlayer::Update</c> S 0056f1f0: each channel's fade; a channel whose target and volume are both 0, or that ended,
-    /// stops.
+    /// stops. A fade advances by the frame's real time, at most <see cref="AudioMath.MaxFadeStep"/>
+    /// (<see cref="AudioMath.FadeStep"/>): a long frame holds it instead of making a step (the original's step is the frame's
+    /// whole time).
     /// </summary>
     internal void Update(float dt)
     {
+        float step = AudioMath.FadeStep(dt);
         foreach (var c in channels.Values.ToList())
         {
-            UpdateChannelVolume(c, dt);
+            UpdateChannelVolume(c, step);
             if ((AudioMath.Trunc(c.Current) == 0 && AudioMath.Trunc(c.Target) == 0) || !output.IsPlaying(c.Channel))
             {
                 output.Stop(c.Channel);
@@ -93,6 +97,30 @@ public sealed class MusicPlayer
     internal void ApplyVolumeAll()
     {
         foreach (var c in channels.Values) UpdateChannelVolume(c, 0f);
+    }
+
+    /// <summary>
+    /// The mod set changes (<see cref="SoundSystem.StopAllButMusic"/>): the channels leave this player as they are, playing at
+    /// their volume, for the next set's player to fade out; none is stopped, no track is current any more.
+    /// </summary>
+    internal IReadOnlyList<MusicChannel> Leave()
+    {
+        var leaving = channels.Values.Select(c => new MusicChannel { Channel = c.Channel, SoundId = -1, Target = 0f, Current = c.Current }).ToList();
+        channels.Clear();
+        CurrentSoundId = -1;
+        return leaving;
+    }
+
+    /// <summary>
+    /// The music channels of the mod set before (<see cref="Leave"/>) play on here and fade out as any track that is not the
+    /// current one (256 steps per second, <see cref="Update"/>): the old track ends in its usual fade, and this set's music
+    /// comes in through the usual cross-fade, instead of everything stopping at once at the change (issue #3). A remake
+    /// deviation of the presentation: the original never changes its sound table while it runs.
+    /// </summary>
+    public void FadeOut(IEnumerable<MusicChannel> leaving)
+    {
+        foreach (var c in leaving)
+            channels[c.Channel] = new MusicChannel { Channel = c.Channel, SoundId = -1, Target = 0f, Current = c.Current };
     }
 
     internal void StopAll()

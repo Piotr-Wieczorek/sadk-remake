@@ -49,18 +49,28 @@ public sealed class FreePathFinder
     /// The finder of a world: its grid, the base step cost on its terrain, its object layers and its generator.
     /// </summary>
     public FreePathFinder(IHexGrid grid, IWalkTerrain terrain, IBuildingFlagLookup objects, SimRandom random)
-        : this(grid, new FreeWalkStepCost(grid, terrain), objects, random) { }
+        : this(grid, new FreeWalkStepCost(grid, terrain), objects, random, new AStarNodes(grid)) { }
+
+    /// <summary>
+    /// The finder of a world whose search runs on the per-cell grid the map's other searches share
+    /// (<see cref="AStarNodes"/>, <c>MapSystem.SearchNodes</c>): it reads its path right after each search.
+    /// </summary>
+    public FreePathFinder(IHexGrid grid, IWalkTerrain terrain, IBuildingFlagLookup objects, SimRandom random, AStarNodes nodes)
+        : this(grid, new FreeWalkStepCost(grid, terrain), objects, random, nodes) { }
 
     /// <summary>
     /// A finder with another step cost (tests, or a mod that changes the walking costs).
     /// </summary>
     public FreePathFinder(IHexGrid grid, IAStarStepCost stepCost, IBuildingFlagLookup objects, SimRandom random)
+        : this(grid, stepCost, objects, random, new AStarNodes(grid)) { }
+
+    FreePathFinder(IHexGrid grid, IAStarStepCost stepCost, IBuildingFlagLookup objects, SimRandom random, AStarNodes nodes)
     {
         this.grid = grid;
         this.stepCost = stepCost;
         this.objects = objects;
         Random = random;
-        Search = new AStar(grid);
+        Search = new AStar(grid, nodes);
     }
 
     /// <summary>

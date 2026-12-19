@@ -5,6 +5,7 @@ using Core.Game.Rendering.Panels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Session;
 
 namespace Core.Game.Rendering.InfoMaps;
 
@@ -66,6 +67,13 @@ public sealed partial class InfoOverlayPanel : Control
     readonly (float Small, float Medium, float Large) fightLift;
     readonly IReadOnlyList<Color> playerColours = InfoMapRules.ImagePlayerColours;
     readonly Func<IWorldView> world = null!;
+    readonly Func<ISimHost?> host = static () => null;
+    // the overlays' question of the world, one for the whole match, and the overlays it names now
+    readonly OverlayQuestion question = new(-1);
+    readonly WatchedAnswer<OverlayQuestion, OverlayContent> watched = new();
+    readonly List<EntityId> wantBuildings = new(), wantSoldiers = new(), wantFights = new();
+    // the question a Sync asks (answered at once while the match is set up)
+    readonly Questions questions = null!;
     readonly MapGeometry geometry = null!;
     readonly Func<EntityId, Vector3?>? characterTop;
     readonly int local;
@@ -87,13 +95,13 @@ public sealed partial class InfoOverlayPanel : Control
         public Vector3 Anchor;
         public float Lift;
         public float Alpha;
+        // a fight's place is the world's to say: false until its first answer (the overlay stays hidden)
+        public bool Placed;
         // the running fade's target opacity (1 in, 0 out), null when idle (the overlay's owned animations)
         public float? Fade;
     }
 
-    // a building's stocked and missing goods, kept for the next building
-    readonly HashSet<RegistryEntry> inStock = new();
-    readonly List<RegistryEntry> wanted = new();
+    // a building's missing goods' pictures, kept for the next building
     readonly List<Texture2D?> missing = new();
 
     public InfoOverlayPanel() { }
@@ -108,11 +116,16 @@ public sealed partial class InfoOverlayPanel : Control
     /// (<see cref="Characters.CharacterLayer.TryTop"/>); without it soldier overlays never show</param>
     /// <param name="palette">the players' colours, whose interface colours tint the soldiers' overlays (null: the original's eight of
     /// <c>iconconfig.xml</c>)</param>
+    /// <param name="host">the host the overlays' question is asked of (<see cref="OverlayQuestion"/>); null or a null host
+    /// answers it at once from <paramref name="world"/></param>
     public InfoOverlayPanel(UiBuilder ui, XDocument? templates, Panels.IconConfig icons, Func<IWorldView> world, MapGeometry geometry, int local,
-                            Func<EntityId, Vector3?>? characterTop = null, PlayerPalette? palette = null)
+                            Func<EntityId, Vector3?>? characterTop = null, PlayerPalette? palette = null, Func<ISimHost?>? host = null)
     {
         this.ui = ui;
         this.world = world;
+        if (host is not null) this.host = host;
+        question = new OverlayQuestion(local);
+        questions = new Questions(this.host, world);
         this.geometry = geometry;
         this.local = local;
         this.characterTop = characterTop;
@@ -178,7 +191,7 @@ public sealed partial class InfoOverlayPanel : Control
         switch (e)
         {
             case BuildingAdded a when a.Owner == local:
-                AddBuilding(a.Id);
+                AddBuilding(a.Id, a.Type?.Definition as BuildingDef, a.Cell);
                 break;
             case SoldierFightLinkChanged l:
                 if (l.Entered) AddSoldier(l.Soldier);
@@ -199,54 +212,44 @@ public sealed partial class InfoOverlayPanel : Control
     /// </summary>
     public void Sync()
     {
-        var w = world();
-        if (w.Map is not { } map) return;
-        var all = new GridRect(0, 0, map.Width - 1, map.Height - 1);
-        var ids = new List<EntityId>();
-        w.Query(EntityKind.Building, all, ids);
-        foreach (var id in ids)
-            if (w.TryGet<IBuildingView>(id, out var b) && b.Owner == local) AddBuilding(id);
-        ids.Clear();
-        w.Query(EntityKind.Fight, all, ids);
-        foreach (var id in ids) AddFight(id);
-        ids.Clear();
-        w.Query(EntityKind.Settler, all, ids);
-        foreach (var id in ids)
-            if (w.TryGet<ISoldierView>(id, out var s) && s.InFight) AddSoldier(id);
+        questions.Ask(new OverlaySeedQuery(local), seed =>
+        {
+            foreach (var (id, type, cell) in seed.Buildings) AddBuilding(id, type.Definition as BuildingDef, cell);
+            foreach (var id in seed.Fights) AddFight(id);
+            foreach (var id in seed.Soldiers) AddSoldier(id);
+        });
     }
 
-    void AddBuilding(EntityId id)
+    // CreateBuildingOverlay S 0061f980: made at the building's cell; the original fills it once at creation
+    // (UpdateFromBuilding), here its content comes with the first answer after it shows (it fades in from nothing)
+    void AddBuilding(EntityId id, BuildingDef? def, MapPos cell)
     {
-        if (overlays.ContainsKey(id) || !world().TryGet<IBuildingView>(id, out var b) || b.Type?.Definition is not BuildingDef def) return;
+        if (overlays.ContainsKey(id) || def is null) return;
         var view = new BuildingOverlayView(ui, layout) { Visible = false };
         AddChild(view);
         overlays[id] = new Entry
         {
-            View = view, Kind = OverlayKind.Building, Category = InfoMapRules.BuildingCategory(def), Anchor = CellPoint(b.Cell),
+            View = view, Kind = OverlayKind.Building, Category = InfoMapRules.BuildingCategory(def), Anchor = CellPoint(cell),
             Lift = InfoMapRules.Lift(def.Size, layout.Lift.Small, layout.Lift.Medium, layout.Lift.Large),
         };
-        // CreateBuildingOverlay S 0061f980: filled once at creation (UpdateFromBuilding)
-        Refresh(world(), id, view);
     }
 
-    // CreateSoldierOverlay S 0061f770: made, filled once (UpdateHealthAndColor), category 1
+    // CreateSoldierOverlay S 0061f770: made, category 1 (its health and colour come with the first answer after it shows)
     void AddSoldier(EntityId id)
     {
-        if (overlays.ContainsKey(id) || !world().TryGet<ISoldierView>(id, out _)) return;
+        if (overlays.ContainsKey(id)) return;
         var view = new SoldierOverlayView(ui, soldierTemplate) { Visible = false };
         AddChild(view);
         overlays[id] = new Entry { View = view, Kind = OverlayKind.Soldier, Category = InfoMapRules.Military };
-        RefreshSoldier(world(), id, view);
     }
 
-    // CreateFightOverlay S 0061f830: made, filled once (UpdateDisplay), category 4
+    // CreateFightOverlay S 0061f830: made, category 4 (its place and display come with the first answer)
     void AddFight(EntityId id)
     {
-        if (overlays.ContainsKey(id) || !world().TryGet<IFightView>(id, out _)) return;
+        if (overlays.ContainsKey(id)) return;
         var view = new FightOverlayView(ui, fightTemplate) { Visible = false };
         AddChild(view);
         overlays[id] = new Entry { View = view, Kind = OverlayKind.Fight, Category = InfoMapRules.Fights };
-        RefreshFight(world(), id, view);
     }
 
     void Remove(EntityId id)
@@ -266,9 +269,14 @@ public sealed partial class InfoOverlayPanel : Control
     public override void _Process(double delta)
     {
         using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
+        questions.Take();
         if (overlays.Count == 0 || GetViewport().GetCamera3D() is not { } camera) return;
         var viewport = GetViewportRect().Size;
-        var w = world();
+        // the overlays' content as their question answers it for this frame (null until the first answer)
+        var content = watched.TryAnswer(host(), world(), question, out var answered) ? answered : null;
+        wantBuildings.Clear();
+        wantSoldiers.Clear();
+        wantFights.Clear();
         foreach (var (id, e) in overlays)
         {
             switch (e.Kind)
@@ -285,16 +293,24 @@ public sealed partial class InfoOverlayPanel : Control
                     e.Anchor = top;
                     break;
                 case OverlayKind.Fight:
+                    // every fight's place is asked for; a fight the answer does not know yet keeps its place
+                    wantFights.Add(id);
+                    if (content is not null && content.Fights.TryGetValue(id, out var f))
+                    {
+                        e.Placed = f.Shown;
+                        if (f.Shown)
+                        {
+                            e.Anchor = CellPoint(f.Cell);
+                            e.Lift = f.TargetSize >= 0 ? InfoMapRules.Lift(f.TargetSize, fightLift.Small, fightLift.Medium, fightLift.Large) : 0f;
+                        }
+                    }
                     // UpdateWorldPosition S 0063e310: no cell or no target hides it at once
-                    if (!w.TryGet<IFightView>(id, out var f) || f.Cell == MapPos.None || !f.Target.IsValid)
+                    if (!e.Placed)
                     {
                         Hide(e);
                         Advance(e, delta);
                         continue;
                     }
-                    e.Anchor = CellPoint(f.Cell);
-                    e.Lift = w.TryGet<IBuildingView>(f.Target, out var t) && t.Type?.Definition is BuildingDef td
-                        ? InfoMapRules.Lift(td.Size, fightLift.Small, fightLift.Medium, fightLift.Large) : 0f;
                     break;
             }
             var p = camera.UnprojectPosition(e.Anchor);
@@ -316,16 +332,48 @@ public sealed partial class InfoOverlayPanel : Control
                 else if (!show && e.View.Visible) e.Fade = 0;
             }
             Advance(e, delta);
-            // the content is refreshed in every frame while the overlay shows (S 00641030, S 0063de50, S 0063e2d0); the views apply
-            // only what changed, so an overlay whose building did not change costs a few reads and makes no garbage
+            // the content is refreshed in every frame while the overlay shows (S 00641030, S 0063de50, S 0063e2d0), from the
+            // answer of the overlays' question; the views apply only what changed. An overlay that shows is asked for, so its
+            // content comes with the next answer
             if (!e.View.Visible) continue;
             switch (e.View)
             {
-                case BuildingOverlayView b: Refresh(w, id, b); break;
-                case SoldierOverlayView s: RefreshSoldier(w, id, s); break;
-                case FightOverlayView fv: RefreshFight(w, id, fv); break;
+                case BuildingOverlayView b:
+                    wantBuildings.Add(id);
+                    if (content is not null && content.Buildings.TryGetValue(id, out var shown)) Refresh(content, shown, b);
+                    break;
+                case SoldierOverlayView sv:
+                    wantSoldiers.Add(id);
+                    // OverlaySoldier::UpdateHealthAndColor S 0063dd30: the original indexes its colour table without a check; an
+                    // index outside it keeps the dot's colour [the remake's own guard]
+                    if (content is not null && content.Soldiers.TryGetValue(id, out var soldier))
+                        sv.Apply(soldier.Health, soldier.Colour >= 0 && soldier.Colour < playerColours.Count ? playerColours[soldier.Colour] : null);
+                    break;
+                case FightOverlayView fv:
+                    // OverlayFight::UpdateDisplay S 0063e190: the target's name, the swords, the clock
+                    if (content is not null && content.Fights.TryGetValue(id, out var fight)) fv.Apply(fight.TargetName, fight.Clock);
+                    break;
             }
         }
+        Want();
+    }
+
+    public override void _ExitTree() => watched.Dispose();
+
+    // the overlays asked for from now on: a new object only when they are not the ones asked for already
+    void Want()
+    {
+        var now = question.Wanted;
+        if (Same(now.Buildings, wantBuildings) && Same(now.Soldiers, wantSoldiers) && Same(now.Fights, wantFights)) return;
+        question.Wanted = new OverlayWanted(wantBuildings.ToArray(), wantSoldiers.ToArray(), wantFights.ToArray());
+    }
+
+    static bool Same(EntityId[] asked, List<EntityId> wanted)
+    {
+        if (asked.Length != wanted.Count) return false;
+        for (int i = 0; i < asked.Length; i++)
+            if (asked[i] != wanted[i]) return false;
+        return true;
     }
 
     // the overlay's Hide [known] (vtbl +0x28 of the overlay vtables 007f68bc, 007f6a1c, 007f6b44, 007f6cc4 =
@@ -352,109 +400,18 @@ public sealed partial class InfoOverlayPanel : Control
         e.View.Modulate = new Color(1, 1, 1, e.Alpha);
     }
 
-    // OverlaySoldier::UpdateHealthAndColor S 0063dd30: the life points over the soldier good's health, the owner's colour
-    void RefreshSoldier(IWorldView w, EntityId id, SoldierOverlayView view)
+    // UpdateFromBuilding S 006403c0: the building's state from its content, the missing goods' pictures
+    // (UpdateMissingGoodIcons S 0063fd10)
+    void Refresh(OverlayContent content, in BuildingOverlayContent shown, BuildingOverlayView view)
     {
-        if (!w.TryGet<ISoldierView>(id, out var s)) return;
-        int health = (s.Type?.Definition as GoodDef)?.Soldier?.Health ?? 0;
-        int colour = w.View<IPlayersView>()?.PlayerOf(s.Owner).ColorIndex ?? s.Owner;
-        // the original indexes its table without a check; an index outside it keeps the dot's colour [the remake's own guard]
-        view.Apply(InfoMapRules.HealthRatio(s.LifePoints, health), colour >= 0 && colour < playerColours.Count ? playerColours[colour] : null);
-    }
-
-    // OverlayFight::UpdateDisplay S 0063e190: the target's name, the swords, the clock
-    void RefreshFight(IWorldView w, EntityId id, FightOverlayView view)
-    {
-        if (!w.TryGet<IFightView>(id, out var f)) return;
-        IBuildingView? target = f.Target.IsValid && w.TryGet<IBuildingView>(f.Target, out var t) ? t : null;
-        int destroy = target is not null && w.TryGet<IMilitaryBuildingView>(f.Target, out var m) ? m.DestroyCountdown : -1;
-        var clock = InfoMapRules.FightClock(f.AttackerPlayer == local, f.Ending, f.EndCountdown, target is not null,
-            target?.Owner == local, destroy);
-        view.Apply((target?.Type?.Definition as BuildingDef)?.Name, clock);
-    }
-
-    // UpdateFromBuilding S 006403c0: the building's state from the views
-    void Refresh(IWorldView w, EntityId id, BuildingOverlayView view)
-    {
-        if (!w.TryGet<IBuildingView>(id, out var b) || b.Type?.Definition is not BuildingDef def) return;
-        var input = Input(w, id, b, def);
-        var state = InfoMapRules.Building(input);
+        var state = InfoMapRules.Building(shown.Input);
         missing.Clear();
-        if (state.MissingGoods)
+        for (int i = 0; i < shown.GoodsCount; i++)
         {
-            // UpdateMissingGoodIcons S 0063fd10: the requested goods with no delivery on its way that are not in the stock,
-            // once each, in the goods' order, at most ten
-            inStock.Clear();
-            foreach (var (good, amount) in b.InputStock)
-                if (amount > 0) inStock.Add(good);
-            wanted.Clear();
-            var requests = b.Requests;
-            for (int i = 0; i < requests.Count; i++)                // by index: a list's enumerator through its interface is garbage
-            {
-                var r = requests[i];
-                if (!r.OnTheWay && !inStock.Contains(r.Good) && !wanted.Contains(r.Good)) wanted.Add(r.Good);
-            }
-            wanted.Sort(static (x, y) => x.Id.CompareTo(y.Id));
-            for (int i = 0; i < wanted.Count && i < BuildingOverlayView.GoodIconCount; i++)
-            {
-                var good = wanted[i];
-                missing.Add(GoodIcon(good.Definition is GoodDef gd ? gd.Name : good.Key) ?? (emptyGoodTexture ??= ui.Picture(emptyGood)));
-            }
+            var good = content.Goods[shown.GoodsStart + i];
+            missing.Add(GoodIcon(good.Definition is GoodDef gd ? gd.Name : good.Key) ?? (emptyGoodTexture ??= ui.Picture(emptyGood)));
         }
         view.Apply(state, missing);
-    }
-
-    BuildingOverlayInput Input(IWorldView w, EntityId id, IBuildingView b, BuildingDef def)
-    {
-        int swords = 0, bows = 0;
-        bool attacked = false;
-        if (def.Military.Casern || def.Military.TerritoryBuilding)
-        {
-            // the garrison's soldiers by kind, plus the soldiers the store holds as goods: per kind every level's soldier good
-            // of the building's tribe (MilitaryConfig::GetSoldierId over SoldierLevelRange) counted in Depot+0x28
-            if (w.TryGet<IMilitaryBuildingView>(id, out var m))
-            {
-                var garrison = m.Garrison;
-                for (int i = 0; i < garrison.Count; i++)
-                    if (w.TryGet<ISoldierView>(garrison[i], out var sv)) { if (sv.SoldierKind == 0) swords++; else if (sv.SoldierKind == 1) bows++; }
-                attacked = m.UnderAttackBy.IsValid;
-            }
-            var kinds = SoldierGoods(w, b.Tribe);
-            foreach (var (good, amount) in b.OutputStock)
-                if (kinds.TryGetValue(good, out int kind)) { if (kind == 0) swords += amount; else if (kind == 1) bows += amount; }
-        }
-        float? productivity = w.View<IStatisticsView>() is { } stats && stats.TryGetProductivity(id, out var pr) ? pr : null;
-        // the effective construction (Building::GetEffectiveConstruction S 0055bf90): the upgrade's while one runs
-        bool upgrading = b.Upgrading;
-        // a barracks' coin icon: its soldier training's promotion (SoldierTraining+0x10 SoldierUpgrade, +4 enabled) is off
-        bool coinsOff = def.Military.Casern && w.TryGet<ISoldierTrainingView>(id, out var training) && !training.UpgradeEnabled;
-        return new BuildingOverlayInput
-        {
-            Name = def.Name,
-            RemainingA = upgrading ? b.UpgradeRemainingA : b.RemainingA, RemainingB = upgrading ? b.UpgradeRemainingB : b.RemainingB,
-            Paused = b.Paused, BuilderMissing = !b.Builder.IsValid,
-            Catapult = def.Military.Catapult, WorkerLimit = def.Production.WorkerLimit, HasProductivity = def.Production.Productivity,
-            Casern = def.Military.Casern, Depot = def.Depot, TerritoryBuilding = def.Military.TerritoryBuilding,
-            Plants = def.Production.PlantingDeposit?.Entry is not null, Produces = def.Production.Product.Good?.Entry is not null,
-            Workers = b.WorkerCount, ProductionEnabled = b.ProductionEnabled, CoinUpgradeOff = coinsOff,
-            Swordsmen = swords, Bowmen = bows, UnderAttack = attacked, HitpointRatio = b.HitpointRatio, Productivity = productivity,
-        };
-    }
-
-    readonly Dictionary<RegistryEntry, Dictionary<RegistryEntry, int>> soldierGoods = new();
-    static readonly Dictionary<RegistryEntry, int> NoSoldierGoods = new();
-
-    // the soldier goods of a tribe and their kinds (the military config's tables, mi_setSoldierId)
-    Dictionary<RegistryEntry, int> SoldierGoods(IWorldView w, RegistryEntry? tribe)
-    {
-        if (tribe is null) return NoSoldierGoods;
-        if (soldierGoods.TryGetValue(tribe, out var map)) return map;
-        map = new Dictionary<RegistryEntry, int>();
-        if (w.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey) is { } config && tribe.Definition is TribeDef t)
-            for (int kind = 0; kind < config.SoldierKinds.Count; kind++)
-                foreach (var level in config.SoldierKinds[kind].Levels)
-                    if (level.Soldier.TryGetValue(t, out var good) && good.Entry is { } g) map.TryAdd(g, kind);
-        return soldierGoods[tribe] = map;
     }
 
     // by the good's name as asked, so that a name with spaces is not replaced again in every frame

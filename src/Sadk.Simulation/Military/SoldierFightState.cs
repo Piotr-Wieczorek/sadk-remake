@@ -32,7 +32,25 @@ public sealed class SoldierFightState
     /// <summary>
     /// <c>+0x48</c>: the enemy soldier this one fights.
     /// </summary>
-    public EntityId Opponent { get; set; } = EntityId.None;
+    public EntityId Opponent
+    {
+        get => opponent;
+        set
+        {
+            if (opponent == value) return;
+            opponent = value;
+            Changed?.Invoke();
+        }
+    }
+
+    EntityId opponent = EntityId.None;
+
+    /// <summary>
+    /// Called when <see cref="Opponent"/>, <see cref="Fight"/> or <see cref="InFight"/> changes, what the presentation draws of
+    /// the soldier and its building reads (docs/remake/sim-boundary.md §4.4): the soldier marks them for the announcement after
+    /// the tick. Presentation bookkeeping: the simulation's results do not depend on it.
+    /// </summary>
+    internal Action? Changed { get; set; }
 
     /// <summary>
     /// <c>+0x68</c>: the building this soldier is linked to as an attacker ("list 30").
@@ -62,7 +80,18 @@ public sealed class SoldierFightState
     /// <summary>
     /// <c>+0xa8</c>: the fight.
     /// </summary>
-    public Fight? Fight { get; set; }
+    public Fight? Fight
+    {
+        get => fight;
+        set
+        {
+            if (fight == value) return;
+            fight = value;
+            Changed?.Invoke();
+        }
+    }
+
+    Fight? fight;
 
     /// <summary>
     /// <c>+0xc8</c>: the enemy groups targeting this soldier.
@@ -82,7 +111,18 @@ public sealed class SoldierFightState
     /// <summary>
     /// <c>+0x101</c>: inside a fight (entered after leaving the building).
     /// </summary>
-    public bool InFight { get; set; }
+    public bool InFight
+    {
+        get => inFight;
+        set
+        {
+            if (inFight == value) return;
+            inFight = value;
+            Changed?.Invoke();
+        }
+    }
+
+    bool inFight;
 
     /// <summary>
     /// <c>SoldierFightState::IsInFight</c> S 00566110: the fight reference is valid or <see cref="InFight"/> is set.

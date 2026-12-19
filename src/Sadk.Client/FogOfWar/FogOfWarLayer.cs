@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Godot;
+using Core.Game.Rendering.Terrain;
 using Sadk.Engine.Simulation;
 using GlobalType = Godot.RenderingServer.GlobalShaderParameterType;
 
@@ -15,21 +16,30 @@ namespace Core.Game.Rendering.FogOfWar;
 /// <para>
 /// The textures are filled once when the map is shown and updated only for the exploration changes of the viewing player
 /// (<see cref="MapChangeRelay"/>, the original's <c>CMapRenderer::OnVisibilityRegionChanged</c> S 00688d40): the cells of
-/// the rectangle are read, the overlay is uploaded again when a texel changed (one byte per texel), the block mask when a
-/// block was revealed. Without a viewing player (the map view) or with <see cref="RenderSettings.FogOfWar"/> off, the
+/// the rectangle are read, and the overlay's tiles whose texels changed (one byte per texel) and the block mask's tiles
+/// around a revealed block are sent again: both are texture arrays of tiles (<see cref="TiledTexture"/>, renderer.md §10.6),
+/// the overlay's with a border of one texel for its bilinear read. Without a viewing player (the map view) or with <see cref="RenderSettings.FogOfWar"/> off, the
 /// shaders show the whole map.
 /// </para>
 /// </summary>
 public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
 {
     /// <summary>
-    /// The globals the layer sets and <c>fow.gdshaderinc</c> reads: the overlay (R8, bilinear, the original's sampler 3),
-    /// the noise (the original's sampler 6), the block mask (R8), the overlay's mapping from the original's world x, z
-    /// (<c>u = x · .x + .y</c>, <c>v = z · .z + .w</c>), the cells' grid (origin x, origin z, step x, step z, the original's
-    /// axes) and the switch.
+    /// The globals the layer sets and <c>fow.gdshaderinc</c> reads: the overlay (R8, bilinear, the original's sampler 3) and
+    /// its tiles' shape (<see cref="TileLayout.Shape"/>), the noise (the original's sampler 6), the block mask (R8) and its
+    /// tiles' shape, the overlay's mapping from the original's world x, z (<c>u = x · .x + .y</c>, <c>v = z · .z + .w</c>), the
+    /// cells' grid (origin x, origin z, step x, step z, the original's axes) and the switch.
     /// </summary>
-    public const string OverlayGlobal = "sadk_fow_tex", NoiseGlobal = "sadk_fow_noise", BlocksGlobal = "sadk_fow_blocks",
-        MappingGlobal = "sadk_fow_map", GridGlobal = "sadk_fow_grid", OnGlobal = "sadk_fow_on";
+    public const string OverlayGlobal = "sadk_fow_tex", OverlayTilesGlobal = "sadk_fow_tiles", NoiseGlobal = "sadk_fow_noise",
+        BlocksGlobal = "sadk_fow_blocks", BlockTilesGlobal = "sadk_fow_block_tiles", MappingGlobal = "sadk_fow_map",
+        GridGlobal = "sadk_fow_grid", OnGlobal = "sadk_fow_on";
+
+    /// <summary>
+    /// A tile of the overlay: a chunk of the terrain's (<see cref="TerrainGpu.ChunkBlocks"/> blocks of 4 cells, two texels a
+    /// cell across), and of the block mask: the blocks of 16 chunks across and down [the remake's own].
+    /// </summary>
+    const int OverlayTileWidth = 2 * TerrainGpu.ChunkBlocks * MapGeometry.BlockCells, OverlayTileHeight = TerrainGpu.ChunkBlocks * MapGeometry.BlockCells,
+        BlockTile = 16 * TerrainGpu.ChunkBlocks;
 
     /// <summary>
     /// The noise texture of the edge: <c>TerrainMesh::Create</c> S 006c0ec0 loads it into its second texture, bound to stage 6
@@ -42,9 +52,11 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
     /// </summary>
     public static IReadOnlyList<(string Name, GlobalType Type, Variant Value)> Globals { get; } = new (string, GlobalType, Variant)[]
     {
-        (OverlayGlobal, GlobalType.Sampler2D, default(Variant)),
+        (OverlayGlobal, GlobalType.Sampler2Darray, default(Variant)),
+        (OverlayTilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1)),
         (NoiseGlobal, GlobalType.Sampler2D, default(Variant)),
-        (BlocksGlobal, GlobalType.Sampler2D, default(Variant)),
+        (BlocksGlobal, GlobalType.Sampler2Darray, default(Variant)),
+        (BlockTilesGlobal, GlobalType.Ivec4, new Vector4I(1, 1, 1, 1)),
         (MappingGlobal, GlobalType.Vec4, new Vector4(0, 0.5f, 0, 0.5f)),
         (GridGlobal, GlobalType.Vec4, new Vector4(0, 0, 1, 1)),
         (OnGlobal, GlobalType.Bool, false),
@@ -53,8 +65,7 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
     MapRenderer? renderer;
     MapData? map;
     FogOfWarGrid? grid;
-    Image? overlayImage, blockImage;
-    ImageTexture? overlay, blocks;
+    TiledTexture? overlay, blocks;
     readonly List<string> report = new();
 
     public string Name => "core.game.fogofwar";
@@ -117,8 +128,8 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
     bool wasActive;
 
     /// <summary>
-    /// The exploration changes taken and the time spent on them (reading the cells and uploading the textures), for the
-    /// statistics.
+    /// The exploration changes taken, the tiles sent and the time spent on them (reading the cells and uploading the tiles),
+    /// for the statistics.
     /// </summary>
     public (int Changes, int Uploads, double Milliseconds) Counters => (changes, uploads, ticks * 1000.0 / Stopwatch.Frequency);
     int changes, uploads;
@@ -142,15 +153,16 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
         long start = Stopwatch.GetTimestamp();
         grid = new FogOfWarGrid(w, h);
         grid.Rebuild(Reader(player));
-        overlayImage = Image.CreateFromData(grid.TexelWidth, h, false, Image.Format.R8, grid.Overlay);
-        overlay = ImageTexture.CreateFromImage(overlayImage);
-        blockImage = Image.CreateFromData(grid.BlocksX, grid.BlocksY, false, Image.Format.R8, grid.Blocks);
-        blocks = ImageTexture.CreateFromImage(blockImage);
+        int most = TileLayout.MostLayers();
+        overlay = new TiledTexture(grid.Overlay, TileLayout.Fit(grid.TexelWidth, h, Image.Format.R8, 1, OverlayTileWidth, OverlayTileHeight, 1, false, most));
+        blocks = new TiledTexture(grid.Blocks, TileLayout.Fit(grid.BlocksX, grid.BlocksY, Image.Format.R8, 1, BlockTile, BlockTile, 0, false, most));
         ticks += Stopwatch.GetTimestamp() - start;
         var noise = renderer.Context.Texture(NoiseTexture);
         if (noise is null) report.Add($"fog of war: {NoiseTexture} not found; the edge is drawn without its noise");
-        RenderGlobals.Set(OverlayGlobal, overlay);
-        RenderGlobals.Set(BlocksGlobal, blocks);
+        RenderGlobals.Set(OverlayGlobal, overlay.Texture);
+        RenderGlobals.Set(OverlayTilesGlobal, overlay.Layout.Shape);
+        RenderGlobals.Set(BlocksGlobal, blocks.Texture);
+        RenderGlobals.Set(BlockTilesGlobal, blocks.Layout.Shape);
         RenderGlobals.Set(NoiseGlobal, noise ?? (Variant)default);
         RenderGlobals.Set(MappingGlobal, WaterMesher.OverlayMapping(g));
         RenderGlobals.Set(GridGlobal, new Vector4(g.OriginX, g.OriginZ, g.StepX, g.StepZ));
@@ -171,32 +183,30 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
 
     public void MapChanged(IReadOnlyList<MapChange> list)
     {
-        if (grid is null || map is null) return;
+        if (grid is null || map is null || overlay is null || blocks is null) return;
         int player = map.ViewingPlayer;
         long start = Stopwatch.GetTimestamp();
-        bool texels = false, revealed = false;
+        bool revealed = false;
         foreach (var c in list)
         {
             if (c.Layer != MapLayer.Exploration && c.Layer != MapLayer.Reinitialised) continue;
             if (c.Player != player && c.Player != -1) continue;
             int before = grid.RevealedBlocks;
             var (y0, y1) = grid.Update(Reader(player), c.Rect);
-            texels |= y1 >= y0;
-            revealed |= grid.RevealedBlocks != before;
+            // the changed rows' texels of the rectangle's cells: 2x and 2x + 1 shifted by one on odd rows, and a row's
+            // left-over texel past its last cell
+            var r = c.Rect.Clamp(grid.Width, grid.Height);
+            if (y1 >= y0) overlay.Mark(2 * r.X0, y0, 2 * r.X1 + 2, y1);
+            if (grid.RevealedBlocks != before)
+            {
+                // the blocks tested again: one beyond the rectangle's (FogOfWarGrid.Update)
+                const int b = MapGeometry.BlockCells;
+                blocks.Mark(r.X0 / b - 1, r.Y0 / b - 1, r.X1 / b + 1, r.Y1 / b + 1);
+                revealed = true;
+            }
             changes++;
         }
-        if (texels)
-        {
-            overlayImage!.SetData(grid.TexelWidth, grid.Height, false, Image.Format.R8, grid.Overlay);
-            overlay!.Update(overlayImage);
-            uploads++;
-        }
-        if (revealed)
-        {
-            blockImage!.SetData(grid.BlocksX, grid.BlocksY, false, Image.Format.R8, grid.Blocks);
-            blocks!.Update(blockImage);
-            uploads++;
-        }
+        uploads += overlay.Upload() + blocks.Upload();
         ticks += Stopwatch.GetTimestamp() - start;
         if (revealed) Changed?.Invoke();
     }
@@ -215,7 +225,6 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
         RenderGlobals.Set(OverlayGlobal, default(Variant));
         RenderGlobals.Set(BlocksGlobal, default(Variant));
         grid = null;
-        overlayImage = blockImage = null;
         overlay = blocks = null;
         map = null;
         changes = uploads = 0;
@@ -233,7 +242,7 @@ public sealed class FogOfWarLayer : IMapLayer, IMapChangeListener, IFogOfWar
         }
         var (n, u, ms) = Counters;
         lines.Add($"fog of war: player {map!.ViewingPlayer}, {(Active ? "on" : "off")}; overlay {grid.TexelWidth} × {grid.Height}, "
-                  + $"{grid.RevealedBlocks} of {grid.BlocksX * grid.BlocksY} blocks revealed; {n} changes, {u} uploads, {ms:F2} ms");
+                  + $"{grid.RevealedBlocks} of {grid.BlocksX * grid.BlocksY} blocks revealed; {n} changes, {u} tiles sent, {ms:F2} ms");
         lines.AddRange(report);
     }
 }

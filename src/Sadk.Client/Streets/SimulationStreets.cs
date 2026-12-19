@@ -6,7 +6,8 @@ namespace Core.Game.Rendering.Streets;
 /// The street layer's source in a match: the world's street events of the published tick records, in order
 /// (<see cref="StreetAdded"/>, <see cref="EntityRemoved"/> of a street, <see cref="StreetUpgraded"/>, <see cref="MapChanged"/>
 /// of the heights), and the buildings' door paths (<see cref="BuildingAdded"/>, <see cref="EntityRemoved"/> of a building,
-/// and the building's entrance flag read from the world once it has one, <see cref="Settle"/>). It keeps the streets and door paths it has seen, so a layer that connects later gets them all.
+/// and the cell of the building's entrance flag once the records give one, <see cref="BuildingRenderInputsChanged"/>). It
+/// keeps the streets and door paths it has seen, so a layer that connects later gets them all.
 /// </summary>
 public sealed class SimulationStreets : IStreetSource
 {
@@ -62,6 +63,17 @@ public sealed class SimulationStreets : IStreetSource
                 }
                 pendingDoors[b.Id.Value] = (b.Owner, b.Cell);
                 break;
+            // a building without its door path gets it once it has its entrance flag (Building::CreateEntranceStreet
+            // S 006aa7b0: entranceFlagRef +0xa0 valid, the path from that flag's cell to the building's anchor; the original
+            // tests on every render update, the simulation announces the flag's cell when it changes)
+            case BuildingRenderInputsChanged i when !i.Inputs.EntranceFlag.IsNone && pendingDoors.Remove(i.Building.Value, out var waiting):
+            {
+                var spawn = new DoorPathSpawn(i.Building.Value, waiting.Owner, i.Inputs.EntranceFlag, waiting.Anchor);
+                doors[i.Building.Value] = spawn;
+                doorOrder.Add(i.Building.Value);
+                sink?.AddDoorPath(spawn);
+                break;
+            }
             case EntityRemoved r when r.Kind == EntityKind.Building:
                 pendingDoors.Remove(r.Id.Value);
                 if (doors.Remove(r.Id.Value))
@@ -73,29 +85,6 @@ public sealed class SimulationStreets : IStreetSource
                 }
                 break;
         }
-    }
-
-    /// <summary>
-    /// After a record's events: a building without its door path gets it once the world shows its entrance flag
-    /// (<c>Building::CreateEntranceStreet</c> S 006aa7b0: <c>entranceFlagRef</c> +0xa0 valid, the path from that flag's cell to
-    /// the building's anchor). The original tests on every render update; the world here is the latest tick's.
-    /// </summary>
-    public void Settle(IWorldView? world)
-    {
-        if (world is null || pendingDoors.Count == 0) return;
-        List<long>? made = null;
-        foreach (var (id, (owner, anchor)) in pendingDoors)
-        {
-            if (!world.TryGet<IBuildingView>(new EntityId(id), out var b) || !b.EntranceFlag.IsValid
-                || !world.TryGet<IFlagView>(b.EntranceFlag, out var flag)) continue;
-            var spawn = new DoorPathSpawn(id, owner, flag.Cell, anchor);
-            doors[id] = spawn;
-            doorOrder.Add(id);
-            (made ??= new()).Add(id);
-            sink?.AddDoorPath(spawn);
-        }
-        if (made is not null)
-            foreach (var id in made) pendingDoors.Remove(id);
     }
 
     public IDisposable Connect(IStreetSink sink)

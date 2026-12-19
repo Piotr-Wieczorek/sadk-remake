@@ -97,20 +97,24 @@ while the match loads. `RenderingServer.FreeRid` of a drawing instance waited ab
 character batch is kept for reuse instead, `CharacterLayer.LeaveBatch`). And nothing a match can show is loaded when it
 first shows: the match's load prepares the buildings, characters, settler colours, goods and tools
 (`BuildingLayer.Prepare`, `CharacterLayer.Prepare`, `ItemLayer.Prepare`); a type built mid-frame read its files and
-compiled its shader there (40 to 85 ms). The `SLOW FRAME` line's parts (`--stats`) name such a hitch.
+compiled its shader there (40 to 85 ms). The map objects' part: one object of every object shader the map does not use
+is built and drawn once under the loading panel (`ObjectLayer`, `WorldRenderer.Warmup`, renderer.md §8.7), and the
+ground patterns a match can sow are loaded with the map's (renderer.md §10.6 "Pictures"). The `SLOW FRAME` line's parts
+(`--stats`) name such a hitch in the driver's share of a frame; the `LONG FRAME` line names the engine's.
 
 A simulation type's serialisation lives in one place, next to the type: its Store file (`Building.Store.cs`,
 `Ship.Store.cs`, `VillageSystem.Store.cs`), or the type's own file for a small type without one (a movie, a training
 slot). It holds all four forms, each in the field order its format has: `Save` and `Load` (the original's save layout,
-or the remake's extension record), `WriteChecksum` (the original's lockstep checksum order; a part inside a system's record is
-`WriteChecksumRecord` on the save writer, as `Building.WriteChecksumRecord`) and `WriteState` (the remake's state hash: what the
-checksum leaves out). The three formats stay distinct; a system's methods loop over its entities and call theirs. Where
+or the remake's extension record), `WriteChecksum` (the record in the original's checksum form; a part inside a system's record
+is `WriteChecksumRecord` on the save writer, as `Building.WriteChecksumRecord`) and `WriteState` (the remake's state hash: the
+record, then what it leaves out; the lockstep checks it a system at a time, docs/remake/multiplayer.md §6). The three formats
+stay distinct; a system's methods loop over its entities and call theirs. Where
 the original's checksum writer is its `Store` without the tag (its `StoreUntagged` calls the members' own `Store` on the
 checksum stream), the remake's does the same: the record goes through the save writer in the checksum's form
 (`ChecksumWriter.Record`: no section tags, a bool one byte), so the two cannot drift apart; every system of the original's
 checksum is written so (`Worker.Store.cs`, `Soldier.Store.cs`, `Building.Store.cs`, `TransportSystem.Store.cs`, ...), the
 ones with a checksum function of their own through their save record with a `checksum` switch or the global id counter,
-each leaving out what its original leaves out, and `SimSystem.ChecksumOrder` puts them in the original's order. A
+each leaving out what its original leaves out. A
 new field: `Save` + `Load` + (if the original checksums it) `WriteChecksum` + `WriteState`, all in the type's Store
 file. `Simulation/StateHashCoverageTests` changes every mutable field of the main entities in a running match and
 catches a field the state hash misses.
@@ -282,10 +286,11 @@ WAYLAND_DISPLAY=wayland-sadk godot --display-driver wayland --path src/Sadk.Game
 The exit code of `--check-assets` is 0 when every asset loaded. The mode `core.game.match` builds a free game's world from a map in the tick
 driver (the map's own slots, or `slots=human:bavarians,computer:egyptians::2`; `resources`, `reveal`, `win`; `seed=N` a network
 match's game seed, which distributes the map's chests) and shows it,
-the map objects coming from the world's events. Its ticks run on a thread of their own while Godot draws the frame
-(sim-boundary.md §4.3); `thread=false` runs them inside the frame, and `guard=true` makes a release build throw when code
-reads the world from the wrong thread (a debug build always does; `stats=true` logs the wait for the tick that ran when a
-drawing ended as `drawwait`, and the due ticks left to the next drawing as `owed`). The launch option `--no-border-scroll` keeps the cursor at the window's edge from scrolling the view (for unattended
+the map objects coming from the world's events. Its ticks run on a thread of their own, paced by that thread's own clock and
+never waiting for a frame (sim-boundary.md §4.3), and the main thread reads no live world while that thread runs: the world it is given refuses any
+read that is not published to it, in every build (sim-boundary.md §4.4). `thread=false` runs the ticks inside the frame (no
+simulation thread, every read live), and `guard=true` gives a release build the fences of a debug build: the world itself
+then throws on any use from another thread than the simulation's, a main-thread read that went around the facade included (a debug build always does; `stats=true` logs the share of its time the simulation thread spends in ticks as `sim`, and the due ticks that had not run at a frame as `owed`). The launch option `--no-border-scroll` keeps the cursor at the window's edge from scrolling the view (for unattended
 runs: the machine's real cursor may rest at a screen edge and scroll the view off the map before a screenshot). The launch option `--stats` (after Godot's `--`) gives every match the statistics of `stats=true`, a free
 game started from the menu too: slow frames, slow interface frames and the pictures drawn through viewports of their own
 (`PREVIEW` lines), into the log (`%APPDATA%\sadk-remake\logs\godot.log` on Windows). A campaign map (`map=C01` .. `C11`) starts as the original starts it (map type 1, the map's own slots) and runs its map script: the quest messages and letters go to the message list, the tutorial pages to the tutorial panel (key T), the minimap symbols to the minimap, the book to the briefing book, and a cinematic plays on the cinematic screen with its camera paths and voices (Escape skips it, Space the page) and ends with `core.game.cinematicfinished`; the log has a `core.game: cinematic page` line per page. A cinematic slows the game to speed 1 and back as the original's screen does (`nMenu::Cinematic::Update` S 005fb3e0): the presentation's local time scale (`SimHost.SetLocalTimeScale`, reported as `SimClock.TimeScale` over the session's `SimClock.GameSpeed`), never a command; `logic.getSpeed` answers 1.0 while the simulation's cinematic runs. A blocking doodad a map script creates or removes rebuilds the continents (`MapSystem.RebuildContinents`, announced as `MapChanged` on `MapLayer.Continents`) and refreshes the computer players (`ComputerPlayerSystem.RefreshPlayersAndResourceMap`); the NPC bindings `logic.se_*` drive the map's NPC settlers. The headless world runner ends every cinematic at once. The goods are drawn as the original draws them (sadk-resurrected
@@ -322,8 +327,15 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
 `--shot-after` counts from the program's start, not from the match's: a shot 4 to 6 s in lands at the match start, before
 the map objects and the info overlays (which fade in over 0.2 s) are there, so a match from a loaded save needs 15 to 20 s.
 `--trace-audio` logs every sound and music track started (a track with its length), a channel the mixer refuses, the mute
-on focus loss and each door that opens or closes (its building, cell and position); Godot's own `--audio-driver Dummy`
-(before the `--`) runs the audio without a sound device, as on the build machine.
+on focus loss, each door that opens or closes (its building, cell and position), each change of mod set with the music
+channels it hands over, and the music's channels and volumes while they fade (every 200 ms, each line ending in
+`(at <ms> ms)`, the engine's clock); Godot's own `--audio-driver Dummy` (before the `--`) runs the audio without a sound
+device, as on the build machine. `--record-audio=<wav file>` records the Master bus (`--record-bus=Music` another) into a
+16-bit WAV until the game ends, its first line `audio: recording the <bus> bus … from <ms> ms` on the same clock: what the
+mixer made, not the device's underruns. `tools/audio-probe/music-levels.py <wav> <log>` reads such a recording beside the
+run's log (each line led by its seconds, as a wrapper stamps it) and prints the music's level around every change of mod
+set, change of mode (with `--trace-intents`) and track start: the level before, the lowest after, the largest fall within
+50 ms (a cut falls by tens of dB, a fade by a few), and the trace's fade lines.
 **The performance display** (F3, or Options > Game > Interface > Performance display; `InterfaceSettings.Performance`,
 `Sadk.Presentation.Diagnostics.PerformanceHud`) is a panel over every screen: the main menu, a loading screen, a match, the
 map editor. Its graph holds the last 300 frames, one column each, to the scale of its 60 and 30 fps lines: the main thread's
@@ -356,14 +368,29 @@ the terrain's main-thread share, the collector, the render times; the memory: `r
 Godot's own allocations, `objects`, `nodes` and `orphans` Godot's object and node counts, `resources` the resources
 loaded by path, `vram` the video memory, so a growth shows whose it is; `MapViewStats`) and profiles the tick driver
 (`SimDriver.Profile`): a frame in which the simulation's advance and the consumers of its records take 10 ms or more is
-logged as `SLOW FRAME <ms> ticks=<n> records=<n> owed=<n>` (the ticks handed over, their records, the due ticks left to the
-next drawing) with its parts of 1 ms and more, the longest first: `drawwait`, `advance`, each handler of the
+logged as `SLOW FRAME <ms> ticks=<n> records=<n> owed=<n> jit=<ms>/<n>` (the ticks whose records the frame took, their
+records, the due ticks that had not run then, the time the main thread spent in it compiling methods that ran for the first
+time and how many: a long frame of first runs, not of work) with its parts of 1 ms and more, the longest first: `advance` (taking the records: no tick runs
+in it and it waits for none), each handler of the
 driver, each feed of `WorldFeeds.Apply` (`feeds.streets`, `feeds.settlers`, ...) and each layer's map-change handler
 (`TerrainLayer.MapChanged`, ...); a part holds the parts timed inside it. A step anywhere on the main thread is timed by
 `using (FrameProfile.Time("name")) ...`, which costs a test when no profile runs. The match UI's own per-frame work, which
 runs outside the driver's frame (the selection, the info box, the cursor's pick and marker, the hover tooltip, the selection
 ring following a ship), is timed by `UiFrameProfile` the same way and logged as `SLOW UI <ms>` when its parts reach 4 ms.
 A left click on the world logs `core.game.select: click at (x, y), ray building <id>: <what it selected>`.
+
+The engine's share of a frame, which no section of ours times, has a line of its own with `--stats`: a frame of 50 ms or
+more, or one in which the graphics driver built pipelines while drawing or for the surface cache (the two causes that hold
+a frame: a look drawn for the first time), is logged as `LONG FRAME t=<s> frame=<ms> setup=<ms> main cpu=<ms> mirror
+cpu=<ms> pipelines draw/surface/mesh/background=<n>/<n>/<n>/<n>` (`MapViewStats`; Godot's
+`RenderingServer.RenderingInfo.PipelineCompilations*`, also in the `STATS` line per window). A look that builds pipelines
+in the middle of play belongs into the warm-up (renderer.md §8.7).
+
+A quit that has not ended 10 s after it began (`SADK_QUIT_WATCH=<seconds>` sets the time) writes a report to the standard
+error and to `<user data>/logs/quit-hang-<time>.txt` (`Sadk.Game.QuitWatch`): the quit's last step, every thread of the process
+with its state and the system call it waits in, and, where `dotnet-stack` is found (`SADK_DOTNET_STACK=<path>`, the `PATH` or
+`~/.dotnet/tools`; `dotnet tool install dotnet-stack --tool-path <folder>`), the managed stack of every thread that has one. A
+quit that ends in time writes nothing.
 
 `--map-code=allow|without` answers the question before a map's code runs (`docs/remake/map-editor.md` §6.3) for a run nobody
 watches; the answer is not remembered.
@@ -422,7 +449,9 @@ tribe, team, colour, start position) with the original's rules. Start emits `cor
 `loading=true`, which shows the original's loading panel (`menuLoading.xml`) while the match is built, its bar moving by
 the original's stages and staying until the match's first picture stands (the log's `core.game.match: loaded in N ms, F
 frames`, `memory: swept after the match's load in N ms, the heap A to B MB` and `core.game.match: the loading panel fades
-N s after the load` lines; `--verbose` logs every report as `loading: <fraction> <key> at <ms> ms`); the back button and the end-of-game dialogs (`menuGameEnd.xml`, whose "Quit"
+N s after the load` lines; the start on a converted installation shows the same panel from its first frame to the finished
+main menu: `start: the loading panel made in N ms`, `memory: swept after the start …` and `start: the loading panel fades N s
+after the load`; `--verbose` logs every report as `loading: <fraction> <key> at <ms> ms`); the back button and the end-of-game dialogs (`menuGameEnd.xml`, whose "Quit"
 leaves once the statistics close) return to the main menu. The first row's type offers, after the player, the computer
 levels too (the remake's own): a computer plays the row and the match is **watched** (`core.game.match?watch=<slot>`, the
 row's start position): the fog of war off, the view and HUD the watched player's, and only the commands a watcher may send
@@ -508,7 +537,8 @@ V-Sync, frame limit; `RenderSettings`: the original's eight graphics values and 
 `InputSettings`: key bindings; `InterfaceSettings`: language and font; `NetworkSettings`: connection type, all in
 `settings.xml`); what belongs to core.game's screens and rules is core.game's user settings (`CoreGameSettings`, kept in the
 mod profile: `core.game.camera.style`, `.camera.scrollSpeed`, `.camera.invertScrolling`, `.camera.borderScrolling`,
-`.camera.invertLook`, `core.game.smartCursor`, `core.game.pauseBar`, `core.game.autosave` and the six stored-only
+`.camera.invertLook`, `core.game.smartCursor`, `core.game.pauseBar`, `core.game.pauseMinimised` (a match without other
+machines stands while its window is minimised, on by default), `core.game.autosave` and the six stored-only
 `core.game.lobby.*` options); core.game declares no match settings (a change of taste to the original's rules would be
 one, off by default). The old `<Interface smartCursor pauseBar>`
 values of a `settings.xml` are not carried over. A slider of a setting with a range (an engine setting's or a mod's)
@@ -678,7 +708,12 @@ dotnet run --project src/Sadk.Headless -- world --map=MP_6P_ship_ahoi --game-fol
 dotnet run --project src/Sadk.Headless -- world --load=<file.aav> --ticks=3000 --navy --game-folder=src/Sadk.Game
     # a world from a save, run on; --navy prints the sea routes (harbours, owners, ends, ships) and the ships at the end;
     # a save of a map with a script runs it again (MatchMaps.ForSave: the package the save was started from) and prints
-    # its quests, onLoaded's calls and the script's events tick by tick, every cinematic finished at once, as --map does
+    # its quests, onLoaded's calls and the script's events tick by tick, every cinematic finished at once, as --map does;
+    # --slow=<ms> prints, for every tick slower than that, its systems' times of 1 ms or more (World.MeasureSystems: where a
+    # slow tick's time went; a tick far above the sum of its systems lost the time outside them, to the collector or to
+    # another process); --census prints at the end the settlers per owner and each player's buildings, flags and streets;
+    # with --ticks it prints the tick times and the bytes the ticks allocated on the tick thread ("allocated a tick": the
+    # systems, the net tick check, the records; the first ticks after a load include the searches' map-sized arrays)
 dotnet run --project src/Sadk.Headless -- world --map=C01 --ticks=5000 --game-folder=src/Sadk.Game
     # a campaign map (map type 1, its own slots) with its map script: the quests, messages and script requests per tick,
     # every cinematic finished at once (core.game.cinematicfinished), the sd_ store and the script's reports at the end
@@ -690,7 +725,7 @@ dotnet run --project src/Sadk.Headless -- world --map=MP_2P_steinfjord --game-fo
     # --ticks more; its milestones (settlers, packages, completions) and the end summary cover both; the match
     # mode shows a logged session with "--emit=core.game.match?map=MP_2P_steinfjord&replay=<file.sadkreplay>"
 dotnet test tests/Sadk.Tests --no-build --filter "Category!=Heavy"   # the light suite (~30 s)
-dotnet test tests/Sadk.Tests --no-build                              # the full suite (~12 min)
+dotnet test tests/Sadk.Tests --no-build                              # the full suite; tools/test.sh runs it by segment ("Tests")
 ```
 
 ### A network match without Godot (`host`, `join`)
@@ -728,8 +763,11 @@ dotnet run --project src/Sadk.Headless -- join --game-folder=src/Sadk.Game --com
   not). Received maps go to `<SADK_USER_DATA>/maps-received/`, mods to `<game folder>/mods/received/`; a mod with code needs
   `--map-code=allow`. The host prints what it sends (`[host] assetshare: ...`).
 - `--desync-at=<tick>` is the test switch: one side adds a unit to its own stock at that tick, the session reports
-  `!DESYNC DETECTED` two net ticks later, names the differing systems, and the host resyncs the side (its world as a save,
-  docs/remake/multiplayer.md §5; `!RESYNC DETECTED` follows). `--cut-at=<tick>:<s>` makes this side's socket deaf both ways
+  `!DESYNC DETECTED` when the village's part of the check comes round (docs/remake/multiplayer.md §6) and two net ticks
+  later, names the differing systems, and the host resyncs the side (its world as a save, docs/remake/multiplayer.md §5;
+  `!RESYNC DETECTED` follows). `--desync-at=<tick>:<part>` plays a difference in one part of the check instead (a name of
+  `World.CheckParts`, or `random`, `ids`): this side's check and state hashes differ there from the tick on, until a resync,
+  so how soon each part's difference is seen can be measured. `--cut-at=<tick>:<s>` makes this side's socket deaf both ways
   for that long, so the connection ends and the player comes back; `--die-at=<tick>` ends this side's process without a word,
   so its players change host (three processes: `--slots=human,remote,remote` on `MP_4P_icicles`). `--reconnect=<s>` is how long
   a host keeps a dropped player's slot (60; `0`: the original's rules), `--reconnector=<host wait>,<client waits>,<retries>,
@@ -737,6 +775,11 @@ dotnet run --project src/Sadk.Headless -- join --game-folder=src/Sadk.Game --com
   length period (2.5 s; `0`: off; on 127.0.0.1 the length goes to 1), `--stall-timeout=<s>` the seconds before a silent
   peer is dropped (30; `0`: wait for ever, as the original). `--seed=<n>` gives the host's session that game seed
   (decimal or `0x` hex; without it a random one), so a run's chests can be placed again.
+- `--save-at=<tick>:<file>` saves this side's world to the file after the tick; `--load-at=<tick>:<file>` has the host load
+  the save file into the running match at the tick (`NetSession.LoadIntoMatch`, docs/remake/multiplayer.md §9): every side
+  is held, the host loads it, the players get the loaded world as a resync's, and the match goes on from the save's tick.
+  With the game as the joined player (`core.game.lan?address=127.0.0.1:<port>&join=true`) this runs the host's load against
+  the game.
 - `--transport=tcp` carries the session over the plain TCP link of the tests instead of UDP; `--host=<ip>` is the address
   the host binds and the joiner connects to (127.0.0.1). `--loss=<percent>` (`--loss-seed=<n>`) drops that share of the
   datagrams that arrive at this side's socket.
@@ -809,14 +852,26 @@ whole matches on the shipped maps or convert the whole installation (every free-
 campaign maps' scripts, save round trips over every map, fights to their end, the texture conversion); they take seconds
 to minutes each and carry `[Heavy]` (`tests/Sadk.Tests/HeavyAttribute.cs`, trait `Category=Heavy`).
 
-- **The light suite** (`--filter "Category!=Heavy"`, about 30 s) is what a change runs while it is worked on, together
-  with the focused tests of the area (`--filter "FullyQualifiedName~Navy"`).
-- **The full suite** (no filter) runs once, when a task is complete and before it merges.
+- **The light suite** (`--filter "Category!=Heavy"`, about 30 s) is what a change runs while it is worked on.
+- **The segments** (`tests/segments.txt`, run by `tools/test.sh`) cut the suite by component, so a change also runs the
+  heavy tests of what it touched and not the others'. A line of the map is `name | tests | sources`: the parts of test
+  names that belong to the segment (a test belongs to the first segment that fits, so the narrow ones stand first) and
+  the starts of the source paths that name it. `tools/test.sh` without arguments takes the changed files (the working
+  tree against the merge base with `master`, untracked files included) and runs the light suite of everything plus the
+  heavy tests of the segments those files name; `tools/test.sh sim.navy renderer` runs segments whole, `--light` and
+  `--heavy` narrow a run, `--all` is the full suite, `--list` shows the map, `--dry-run` the `dotnet test` command
+  (`--build` builds first, `-c Release`, arguments after `--` go to `dotnet test`). A changed file no segment names
+  runs everything. `Repository/TestSegmentsTests` keeps the map whole: every test class in a segment, every folder with
+  code named by one, no dead entry. A new test folder or source project gets its entry there.
+- **The full suite** (no filter, `tools/test.sh --all`) runs once, when a task is complete and before it merges: a
+  segment run is a selection by the files touched, and a change can break a test of a segment it did not name (a save
+  test after a change to a system's fields).
 - A new test that takes more than about two seconds gets `[Heavy]`; the light suite stays under a minute.
 - xunit runs the test classes in parallel and one class's tests one after another, and `HeavyFirstOrderer` starts the
   classes with the most `[Heavy]` tests first. Long heavy tests that would line up in one class go in classes of their
-  own (nested classes keep the file and the filter, as `SaveLoadTests`); the full suite in Release takes about 3 minutes
-  on 6 cores.
+  own (nested classes keep the file and the filter, as `SaveLoadTests`); the full suite in Release takes about a
+  quarter of an hour on 6 cores, and the tests over two seconds are 85 % of its time (2026-12-17: 4,184 tests; the
+  saves 875 s of test time in sum, the map editor 510 s, the campaign and map scripts 451 s, the terrain 391 s).
 
 The integration tests (light and heavy) read `~/sadk_game` (or `SADK_INSTALL`, `TestPaths`) and pass without checking anything when it is missing.
 
@@ -850,6 +905,16 @@ part that differs from the running mod set's (of the match settings only names d
 counts as none). An older save (v3 and before) or log (format 7 and before) records no match settings: its match starts
 with each one's default.
 
+**A loaded world is the saved one.** Every part of the state hash (`World.ComputeStateHashes`) of a world loaded from a save
+equals the uninterrupted world's at the save's tick and after both ran on, since the lockstep's check compares the whole state
+between machines and a resynced player loads the host's save (docs/remake/multiplayer.md §5, §6). Where the original's load
+loses state its game then decides by, core.game keeps it (docs/known-bugs.md, "Bugs of the original that core.game fixes"): a
+stock's unit total equals its entries (`Stock`), and the record tails hold the sacrifices' cinematic pause and lock maps
+(`SacrificeSystem.TailKind`), the players' building counts (`Player.TailKind`) and the order index
+(`VillageSystem.OrderIndexTail`). A match loaded while a map's cinematic played ends it at once, as a skipped one.
+`SaveLoadStateHashTests` saves free games with their computer players and campaign maps with their scripts at several ticks,
+loads them and names the part that differs.
+
 **A save's map script.** A load runs the map script again, as `GameFile_LoadMap` S 005aa7b0 does: `MatchMaps.ForSave` finds
 the package the save was started from (the setup's map, or `maps/<name>.sadkmap` for an original's save) and gives its script,
 script files and texts, with the save's own world part; `World.Load` with that script runs the top-level chunk before the
@@ -869,7 +934,7 @@ after: every difference must be a change the round names (a fixed bug of the ori
 simulation, a renamed rule class); one it cannot name is a bug to find. `Simulation/FaithfulCapture` (eight `[Heavy]`
 sessions of core.game alone: a god building every type of its tribe on sp04_hayfield, six computer players on
 MP_6P_middle_of_nowhere and on MP_6P_ship_ahoi, fights with bows and sacrifices on MP_2P_steinfjord, an expedition and an
-attack by sea, the campaign map C01 with its script) writes per session the lockstep checksum after every tick, the state
+attack by sea, the campaign map C01 with its script) writes per session the lockstep's check of every net tick, the state
 hash every 25 ticks, every save section's hash every 500 and a save, reload and resave every 2000 (continued from the
 loaded world) into the folder `SADK_FAITHFUL_CAPTURE` names; without it the tests do nothing. The resave is `same`, or
 `same-without-N-open-streets` where the saved world held a street a player was still laying: a load removes those
@@ -978,12 +1043,14 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 | `core.mapeditor.starts.tribe {player, tribe}` | a player's tribe on the open map, one undo step; refused while the player has buildings on it |
 | `core.mapeditor.resize.set {width?, height?, stretch?, place?, x?, y?, odd?, heights?, total?, density?, seed?, ground?, elevation?, blend?}` | the open Resize map dialog's values (map-editor.md §3.5): the size, Stretch to fit with its rules (`heights` scaled, `total` per field, `density`, `seed`), or placed freely at one of the nine places (`topleft` … `centre` … `bottomright`, the top the map's far side) or with the old centre on the cell `x`, `y`, odd row moves, the added land's `ground` (a pattern key), `elevation` and `blend` |
 | `core.mapeditor.mods.set {mod, use, accepts?}` | Edit, Mods of this map without the window (map-editor.md §6.1): `use` is `none`, `carried` or `required`, `accepts` the version range; saves and opens the map again without asking when it then needs another mod set |
+| `core.mapeditor.mods.addfile {file}` | Edit, Mods of this map, Add from file… without the dialog: the mod in a ZIP of the disk comes with the map, applied at once (the map saved and opened again where it needs other mods loaded) |
 | `core.mapeditor.scripts.new {name?}` | Edit, Scripts…, New script without the dialog: the template under `script/` (`Start` without a name), one undo step (map-editor.md §6.2); the dialog is `core.mapeditor.dialog?id=core.mapeditor.scripts` |
 | `core.mapeditor.scripts.add {file, name?}`, `.remove {name}` | a `.cs` file of the disk into the map's scripts (in place of one of that name), or one out of them; one undo step |
-| `core.mapeditor.content.texture {name?, picture?, normal?, depth?, strength?, tile?, depthunits?, type?, edge?, blocked?, building?, mining?, ship?, planting?, colour?, key?}` | New texture without the dialog (map-editor.md §4.4): a texture of the map's own from a picture file, `normal` and `depth` each `none`, `generated` (the default) or a file, `tile` the world units one picture covers, `depthunits` the parallax depth, `edge` the transition from 1, the ground flags `true`/`false`, `colour` `#rrggbb`; with `key` the own texture of that key changed (what is not given kept); saves and opens the map again without asking |
+| `core.mapeditor.content.texture {name?, picture?, normal?, depth?, strength?, tile?, depthunits?, type?, look?, edge?, blocked?, building?, mining?, ship?, planting?, colour?, key?}` | New texture without the dialog (map-editor.md §4.4): a texture of the map's own from a picture file, `normal` and `depth` each `none`, `generated` (the default) or a file, `tile` the world units one picture covers, `depthunits` the parallax depth, `edge` the transition from 1, the ground flags `true`/`false`, `colour` `#rrggbb`; with `key` the own texture of that key changed (what is not given kept); saves and opens the map again without asking |
 | `core.mapeditor.content.preview {…}` | the New texture dialog opened with the same values and the texture shown on the ground around the view's centre (the test patch); nothing kept |
 | `core.mapeditor.content.sound {name?, file?, range?, volume?, key?}` | New sound without the dialog (map-editor.md §4.2): an ambient sound of the map's own from an Ogg Vorbis or WAVE file, or with `key` the own sound of that key changed; saves and opens the map again without asking |
 | `core.mapeditor.content.remove {key, replacement?}` | an own texture or sound removed, its places given the base entry of the registry key `replacement` (a texture that the map uses needs one; a sound's places go without one); saves and opens the map again without asking |
+| `core.mapeditor.looks.preview {look?, from?, title?, part?, light?, cube?, mirror?, on?}`, `.keep {…}` | Edit, Ground looks (map-editor.md §4.5) with the map's own look of the key `look` or a new one started from the types table's look `from` (a number or a name), `part` a file whose text is the type part, `light` a light part's name, `cube`/`mirror` `true`/`false`, `on` the texture it is tried on (a pattern's name): tried on the ground (`preview`), or kept once it compiles, the map saved and opened again without asking (`keep`); a texture gets the look with `core.mapeditor.content.texture`'s `look` (the own look's key) |
 | `core.mapeditor.environment.water {r, g, b, strength?, zone?}` | the water colour of the map (`zone` −1, the default) or of a zone (its index from 0), `strength` 0 takes it away; one undo step, Remake format only (map-editor.md §3.3) |
 | `core.mapeditor.environment.weather {kind, strength?, wind?, windSpeed?, zone?}` | the standing weather of the map or a zone (a kind of core.game's `shaders/weather/weather.xml`; empty: none) |
 | `core.mapeditor.environment.spell {kind, from, length, strength?, wind?, windSpeed?}` | a weather spell added to the map's (minutes of the match's clock) |

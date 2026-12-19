@@ -2,6 +2,7 @@ using Core.Game.ReadModel.Queries;
 using Sadk.Session;
 using Core.Game.Net;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace Core.Game.Rendering.Selection;
 
@@ -51,8 +52,8 @@ public readonly record struct StreetPreview(IReadOnlyList<MapPos> Street, IReadO
 public sealed class StreetBuildMode
 {
     readonly IWorldView world;
-    // the street queries the planning runs over at once (the tests, a world without a host), or null: the host's thread answers
-    readonly IStreetNetQueries? queries;
+    // the planning run at once over street queries given (the tests), or null: the host's thread answers
+    readonly Func<StreetPlan, StreetPlanAnswer>? planAtOnce;
     readonly ISimHost? host;
     readonly AskedAnswer<StreetPlan, StreetPlanAnswer> clickPlan = new(), hoverPlan = new(), rebuildPlan = new();
     bool planCanComplete, rebuildPending;
@@ -66,10 +67,11 @@ public sealed class StreetBuildMode
     /// into street placement of kind 2 (<c>SetPlacementMode(true, 2)</c> S 00787c80) with the start as its anchor
     /// (<c>SetStreetAnchorCell</c> S 00787c60).
     /// </summary>
+    [ReadsWorld]
     public StreetBuildMode(IWorldView world, IStreetNetQueries queries, int player, MapPos start)
     {
         this.world = world;
-        this.queries = queries;
+        planAtOnce = question => question.Run(queries);
         Player = player;
         waypoints.Add(start);
         Anchor = start;
@@ -79,9 +81,9 @@ public sealed class StreetBuildMode
     /// The placement of a match: its planning steps are one-shot queries (<see cref="StreetPlan"/>) that the host's thread answers
     /// between two ticks (docs/remake/sim-boundary.md §4.4); a click waits for its answer (<see cref="StreetClick.Pending"/>), the
     /// hovered cell's preview stands until the new one is answered, a re-plan after a street command follows a frame later
-    /// (<see cref="TakeAnswers"/>).
+    /// (<see cref="TakeAnswers"/>). Without a host every step is answered at once from <paramref name="world"/>.
     /// </summary>
-    public StreetBuildMode(IWorldView world, ISimHost host, int player, MapPos start)
+    public StreetBuildMode(IWorldView world, ISimHost? host, int player, MapPos start)
     {
         this.world = world;
         this.host = host;
@@ -93,7 +95,7 @@ public sealed class StreetBuildMode
     // a planning step: over the queries at once, or the host's answer once handed over (null until then)
     StreetPlanAnswer? Ask(AskedAnswer<StreetPlan, StreetPlanAnswer> slot, StreetPlan question)
     {
-        if (queries is not null) return question.Run(queries);
+        if (planAtOnce is not null) return planAtOnce(question);
         return slot.Ask(host, world, question) ? slot.Last : null;
     }
 
@@ -178,9 +180,11 @@ public sealed class StreetBuildMode
     /// ended). The original also asks the player's planner whether its path is valid; the simulation cancels an invalid one
     /// each tick and reports it (<see cref="StreetPlannerChanged"/> with command 0).
     /// </summary>
-    public bool IsValid =>
-        !Ended && world.Map is { } map && map.InMap(waypoints[0]) && map.ObjectAt(waypoints[0], CellLayer.Flag) is { IsValid: true } f
-        && world.TryGet<IFlagView>(f, out var flag) && flag.Owner == Player;
+    public bool IsValid => !Ended && (!startFlag.TryAnswer(host, world, new FlagOwnerAt(waypoints[0]), out int owner) || owner == Player);
+
+    // the owner of the flag on the start waypoint, a standing question while the mode runs (valid until its first answer: the
+    // mode began on a flag of the player)
+    readonly WatchedAnswer<FlagOwnerAt, int> startFlag = new();
 
     /// <summary>
     /// The preview as last computed (<see cref="UpdatePreview"/>).
@@ -296,6 +300,7 @@ public sealed class StreetBuildMode
         Ended = true;
         Done = true;
         preview = StreetPreview.Empty;
+        startFlag.Dispose();
     }
 
     /// <summary>

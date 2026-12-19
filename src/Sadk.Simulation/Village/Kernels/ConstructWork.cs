@@ -40,9 +40,13 @@ public sealed partial class ConstructWork
 
     /// <summary>
     /// <c>workPerStroke = (1 / total) / (constructTime × 4)</c> in float32 (S 0077fe70; the 4.0 is a float constant of the
-    /// code, one share per builder position, <see cref="PositionCount"/>).
+    /// code, one share per builder position, <see cref="PositionCount"/>). A list without units or a construction time of 0
+    /// (a mod's data; a negative time is refused when the data loads) is built by one stroke: an infinite share, the
+    /// original's x87 quotient made explicit. <see cref="ConstructionSite.AdvanceWork"/> clamps the remaining to 0 and
+    /// reports the completion as the crossing below 0 (a share of exactly 1 would stop on 0 and report nothing).
     /// </summary>
-    public static float ComputeWorkPerStroke(int totalUnits, float constructTime) => 1f / totalUnits / (constructTime * PositionCount);
+    public static float ComputeWorkPerStroke(int totalUnits, float constructTime) =>
+        totalUnits > 0 && constructTime > 0f ? 1f / totalUnits / (constructTime * PositionCount) : float.PositiveInfinity;
 
     /// <summary>
     /// <c>Construct::Start</c> S 0077fe70 on the effective construction: phase and strokes to 0; <c>total</c> = the total

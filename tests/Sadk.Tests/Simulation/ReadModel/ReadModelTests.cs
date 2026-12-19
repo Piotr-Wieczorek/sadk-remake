@@ -31,7 +31,8 @@ public sealed class ReadModelTests
         Assert.Equal(world.Tick, frame.Tick);
         Assert.Equal(1, frame.Generation);
         Assert.True(frame.Publishes(typeof(IPlayerContactsView)));
-        Assert.True(frame.Publishes(typeof(IBuildingView)));
+        // the buildings come with the tick records and are asked through questions: no frame holds a copy
+        Assert.False(frame.Publishes(typeof(IBuildingView)));
         Assert.Empty(FrameDiff.Compare(world, frame, host.Publication.Publishers));
     }
 
@@ -81,26 +82,23 @@ public sealed class ReadModelTests
             host.Step();
             host.PublishNow();
         }
-        // the live world's own walk of its buildings (the village's sorted map makes an enumerator) is not the publication's
-        var ids = new List<EntityId>();
-        long bytes = 0, live = 0;
+        // a publication that allocates does so each time (or every few times, a list that grows): at most one of 50 may, the
+        // test thread's one-off work inside the full suite (a first use of a static, tiered compilation)
+        var allocating = new List<long>();
         for (int i = 0; i < 50; i++)
         {
             host.Step();
-            long query = GC.GetAllocatedBytesForCurrentThread();
-            ids.Clear();
-            host.World.Query(EntityKind.Building, new GridRect(int.MinValue, int.MinValue, int.MaxValue, int.MaxValue), ids);
-            live += GC.GetAllocatedBytesForCurrentThread() - query;
             long before = GC.GetAllocatedBytesForCurrentThread();
             var frame = host.PublishNow();
             var contacts = frame.View<IPlayerContactsView>()!;
             bool active = contacts.IsActive(0) && contacts.HasSpotted(0, 0) | true;
             frame.TryAnswer(standing, out int tick);
-            bytes += GC.GetAllocatedBytesForCurrentThread() - before;
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (bytes != 0) allocating.Add(bytes);
             Assert.True(active);
             Assert.Equal(frame.Tick, tick);
         }
-        Assert.Equal(live, bytes);
+        Assert.True(allocating.Count <= 1, $"{allocating.Count} of 50 publications allocated: {string.Join(", ", allocating)} bytes");
     }
 
     [Fact]
@@ -116,12 +114,11 @@ public sealed class ReadModelTests
         host.Step(2);
         var frame = host.PublishNow();
         Assert.IsType<PlayerContactsViewSnapshot>(shown.View<IPlayerContactsView>());
-        // the session is not switched over: the live tick
+        // no simulation thread: the tick and the session are the live world's; the frame keeps its own
         host.Step(3);
         Assert.Equal(world.Tick, shown.Tick);
-        shown.SwitchOver(typeof(ISessionView));
-        Assert.Equal(frame.Tick, shown.Tick);
-        Assert.NotEqual(world.Tick, shown.Tick);
+        Assert.NotEqual(world.Tick, frame.Tick);
+        Assert.Same(world.Session, shown.Session);
         shown.SwitchBack(typeof(IPlayerContactsView));
         Assert.Same(world.View<IPlayerContactsView>(), shown.View<IPlayerContactsView>());
     }
@@ -158,64 +155,54 @@ public sealed class ReadModelTests
 
     /// <summary>
     /// Until a view or kind is switched over or a standing query is watched, nothing reads a frame, so the simulation thread
-    /// publishes none at the handoff: a publication walks every published view of the live world.
+    /// publishes none: a publication walks every published view of the live world.
     /// </summary>
     [Fact]
     public void NothingIsPublishedUntilSomethingReadsAFrame()
     {
-        var (_, host, _) = SimKit.Offline();
+        var (_, host, clock) = SimKit.Clocked();
         host.StartThread();
-        for (int i = 0; i < 20; i++)
-        {
-            double dt = 1 / 30.0;
-            host.Advance(dt, dt);
-            host.BeginDraw();
-            host.AwaitTicks();
-        }
+        for (int i = 0; i < 20; i++) SimKit.Frame(host, clock, 1 / 30.0);
         Assert.Equal(0, host.Publication.Count);
         Assert.Null(host.Shown.Frame);
-        host.Shown.SwitchOver(typeof(IBuildingView));
-        for (int i = 0; i < 20; i++)
-        {
-            double dt = 1 / 30.0;
-            host.Advance(dt, dt);
-            host.BeginDraw();
-            host.AwaitTicks();
-        }
+        host.Shown.SwitchOver(typeof(IPlayerContactsView));
+        for (int i = 0; i < 20; i++) SimKit.Frame(host, clock, 1 / 30.0);
         Assert.True(host.Publication.Count > 0);
         Assert.NotNull(host.Shown.Frame);
         host.StopThread();
     }
 
     [Fact]
-    public void AtTheHandoffTheFrameIsOfTheLiveWorldsTick()
+    public void TheFrameTheSimulationThreadPublishesIsOfTheWorldsTick()
     {
-        var (world, host, _) = SimKit.Offline();
-        host.Shown.SwitchOver(typeof(IBuildingView));
+        var (world, host, clock) = SimKit.Clocked();
+        // a frame holds the views that are switched over: here every publisher's
+        foreach (var publisher in host.Publication.Publishers.Systems.Concat(host.Publication.Publishers.Entities))
+            host.Shown.SwitchOver(publisher.View);
         host.StartThread();
         QueryTicket<int>? ticket = null;
         CommandTicket? posted = null;
         for (int i = 0; i < 60; i++)
         {
-            double dt = 1 / 30.0;
-            host.Advance(dt, dt);
-            host.BeginDraw();
-            host.AwaitTicks();
-            // the main thread holds the world and the frame the drawing's ticks ended with
+            // the clock moves on; the main thread takes the last frame, the simulation thread runs what is due, serves what
+            // was asked and publishes; the main thread takes that
+            clock.Advance(1 / 30.0);
+            SimKit.Settle(host);
+            // the world stands (its clock does) and the frame shown is of its tick
             var frame = host.Shown.Frame;
             Assert.NotNull(frame);
             Assert.Equal(world.Tick, frame.Tick);
-            if (i % 10 == 0) Assert.Empty(FrameDiff.Compare(world, frame, host.Publication.Publishers));
+            if (i % 10 == 0) Assert.Empty(SimKit.OnSimulation(host, w => FrameDiff.Compare(w, frame, host.Publication.Publishers)));
             if (i == 20)
             {
                 ticket = host.Ask(new TickQuery());
                 posted = host.Post(new Note(5));
+                // an answer is handed over by a frame; the command the thread may have run already
                 Assert.False(ticket.IsAnswered);
-                Assert.False(posted.IsDone);
             }
             if (i == 21)
             {
-                // served at the end of the next drawing's ticks, handed over with its frame
+                // served at the simulation thread's next service point, handed over with a frame
                 Assert.True(ticket!.IsAnswered);
                 Assert.Equal(frame.Tick, ticket.Result);
                 Assert.True(posted!.IsDone);

@@ -72,7 +72,7 @@ The world renderer base is the engine's (`Sadk.Presentation.Rendering`); the map
 `core.game`'s client assembly `Sadk.Client` (namespace `Core.Game.Rendering`; [mods.md](mods.md) §11a). Per
 frame it runs in steps 3 and 4 of the presentation frame
 ([sim-boundary.md](sim-boundary.md) §4.2): apply each tick record's events and motion samples, then interpolate,
-animate and draw. It runs on the main thread; CPU-heavy preparation (the terrain's baked normals, ground decals, street
+animate and draw. It runs on the main thread; CPU-heavy preparation (the terrain's baked normals, street
 meshes, the ground occlusion) runs on worker threads, with the results handed to the main thread, and the particles are
 computed on the GPU (§16).
 
@@ -294,15 +294,16 @@ steps: whole batches on the CPU, each object in the shaders:
 **As built** [implemented, sadk-remake b00b759]:
 
 - **Layer**: `FogOfWarLayer` (the map layer `core.game.fogofwar`, order 50) keeps the local player's exploration as
-  R8 `ImageTexture`s, published as the global shader parameters `sadk_fow_*`; the shaders read them through
-  `fow.gdshaderinc`. The setting is `<Graphics><FogOfWar enabled>` (§19).
+  R8 texture arrays of tiles (§10.6 "Tiles": the overlay with a border of one texel, the block mask without), published
+  as the global shader parameters `sadk_fow_*`; the shaders read them through `fow.gdshaderinc`; an exploration change
+  sends the tiles its texels and blocks touch. The setting is `<Graphics><FogOfWar enabled>` (§19).
 - **Darkening in Godot's fog**: `sadk_fog_fow` folds the original's factor `f` (`a · lerp(noise, 1, a)`, RE §3.7)
   into Godot's `FOG` output. With `d` the fog amount and `bg` the fog colour Godot would apply and `k = f^2.2`
   (the factor taken into linear colour), the shader writes the fog alpha `t = 1 − k(1 − d)` and the colour
   `bg · d / t`, so the pixel becomes `k(1 − d) · c + d · bg`: darkened first, then fogged, the original's order.
   Water as the original's: `rgb *= a`, `alpha += 1 − a` (RE §3.5).
 - **Measured**: showing the whole map costs 8.65 ms (Steinfjord); an exploration change 13 to 101 µs (radius 2 to
-  20); at most one R8 upload per frame (26.5 KB); no CPU work per frame.
+  20); the touched tiles sent once per frame; no CPU work per frame.
 - **Whole batches hidden** [implemented, sadk-remake 2026-12-16]: the map objects' batches (`ObjectBatch`, mesh and far
   picture), the goods' (`ItemBatch`) and the figures' (`CharacterBatch`) each keep the blocks their members stood on
   (`FogBlockSpan`: the block of the cell the shaders' `fow_cell` finds for each place an object joins, is added or moves to,
@@ -707,8 +708,8 @@ the pass boundaries where the original's order matters. As built (sadk-remake d5
 map passes stay at priority 125 at most, the build overlay is at 126 and the particles at 127 (pass 0x100,
 the original's last); the remake's optional depth of field still blurs the overlay. Inside the map the terrain's solid
 patches take −128, its blend layers −127 to −8 (`DrawOrder.BlendLayer`: one priority per blend layer the map draws, in
-record order, for up to 120; more share them in rank order) and the street passes −7 to −2, all below the default 0 of
-the buildings' decals and the map objects: the streets write no depth, so a blend layer drawn after them would paint
+record order, for up to 120; more share them in rank order) and the street passes −7 to −2, the buildings' ground decals −1 (`DrawOrder.Plots`, blended over the streets as the
+original's), all below the default 0 of the map objects: the streets write no depth, so a blend layer drawn after them would paint
 over them (C01 uses 70 patterns).
 
 ### 8.3 The mirror view [draft]
@@ -731,6 +732,12 @@ As in the viewer, with one change:
   pattern whose terrain type is marked `mirror="true"` in its type table, a mod's glass its own boxes. The view is
   drawn while any requested box is in view, as the original draws its reflection scene only while water or ice is
   visible (Scene::Render S 006836b0).
+- **the first pictures under the loading panel** [implemented, the remake's own]: when a shown world asks for the
+  mirror (planar mode, a request anywhere), the view draws its first two pictures at once, whether or not a requested
+  box is in view (`MirrorSchedule`), and the renderer counts as preparing meanwhile (`WorldRenderer.Preparing`). The
+  first picture makes the driver build the mirror view's pipelines; drawn when water first came into view, it froze a
+  match for 0.7 s on a map whose start shows no water (the maintainer's rig, a 1024 x 1024 map: frames of 409 and
+  313 ms; none with reflections off).
 - **new**: the mirror camera's cull mask contains a marker layer; `is_mirror_pass()` in `sadk/mirror.gdshaderinc`
   tests it through `CAMERA_VISIBLE_LAYERS` and discards geometry below the water. The viewer's test "camera below the
   water" breaks for a camera that dips under the surface.
@@ -802,6 +809,24 @@ was not traced.
 
 Faithful: depth of field only, off by default (RR §2.3); the original's bloom never reaches the screen. Refined
 switches: SSAO, anti-aliasing, upscaling, a gentler depth of field (Forward+).
+
+### 8.7 Looks drawn ahead of their use [implemented, the remake's own]
+
+Godot builds a surface's pipelines when the surface first joins the scene, and the first surface of a shader pays for
+the shader; a look that first appears in the middle of play holds that frame (the maintainer's rig, a 1024 × 1024 map,
+2026-12-19: the first crop of a match, the first use of the wheat shader, 90 ms with 3 pipelines built for the surface
+cache). `WorldRenderer.Warmup` (`PipelineWarmup`) takes such looks in a layer's `Show`: a mesh with its materials is put
+before the camera at a size below a pixel for three frames, as a multimesh when its real instances are batches, and the
+renderer counts as preparing meanwhile, so the cost lies under the loading panel. Any layer and any mod may add to it.
+
+- **Map objects**: after placing a match's objects the object layer builds, for every shader file the settings' elements
+  can be drawn with and no placed object uses, one element drawn with it (`ObjectVisuals.BuildUnused`; up to three tries
+  per file, since an element's render state follows from its textures) and hands it over: 17 looks in about 0.4 s on the
+  megagrid and on Steinfjord. The built visuals are the real ones, kept for the match.
+- **The mirror** has its own warm-up (§8.3), **the terrain's pictures** theirs (§10.6 "Pictures").
+- **To see what is left**: a frame of 50 ms or more, or one in which pipelines were built while drawing or for the
+  surface cache, is logged with `--stats` as `LONG FRAME` with the engine's own times and the pipelines built by cause
+  (docs/development.md "Performance").
 
 ## 9. Characters: GPU skinning [draft]
 
@@ -1025,8 +1050,8 @@ show the 1.5-unit facets.
 - **Everything on the ground uses the same surface**:
   - `TerrainSurface.HeightAt(x, z, mode)` in C#, float32, the same formula as the shader: object placement, settler
     and animal height snapping, picking;
-  - ground decals are Godot decals projected onto whatever level is drawn (§13.1), the ground under them kept (§10.3
-    "Kept ground");
+  - ground decals are meshes whose vertex shader puts them on whatever level is drawn (§13.1), the ground under them
+    kept (§10.3 "Kept ground");
     streets and crossings are laid on the surface at their own vertices (streets keep a reduced form of the original's
     depth bias, §15); the selection markers are drawn by the ground's own shaders (§15.3);
   - the water's shore fade reads the smooth height; the border skirt keeps the original's one map-wide edge height
@@ -1107,14 +1132,16 @@ show the 1.5-unit facets.
   without a shown terrain the model stays as it is; the construction cut goes by the model's own height. Seen in first
   person below the mines on MP_6P_ship_ahoi and MP_6P_middle_of_nowhere.
 - **Layers laid on the ground follow the drawn level** [implemented, sadk-remake]. The streets, their crossings and door
-  paths, the street previews and the ground decals (§13.1) are laid once on the drawn surface, while every block is drawn at its level, stitched
+  paths and the street previews are laid once on the drawn surface (the ground decals find the drawn level in their
+  vertex shader instead, §13.1), while every block is drawn at its level, stitched
   and (refined) blended into the next level: a coarser level lies above the surface over concave ground (on
   MP_2P_steinfjord by up to 7.5 units) and would cover them away from the eye, below it over convex ground. So each of
   their vertices carries its offset from the surface on every level of the chain, its block, and for the faithful
   levels 0 and 1 how far the original's stitch (an odd edge vertex takes the next level's edge, `FaithfulStitch`) moves
   that level there per block side (`GroundLevels`, `CUSTOM0` to `CUSTOM3`); the terrain layer keeps a texture of one
   texel per block with the level it is drawn at, that level's blend distances (the block's inner vertices') and its
-  faithful stitch bits (global `sadk_terrain_levels`, filled again in the frame a batch changes a block's level), and
+  faithful stitch bits (global `sadk_terrain_levels`, in tiles of a chunk's blocks as §10.6's data, the tiles of the blocks
+  whose texel changed sent again in the frame a batch changes a block's level), and
   the layer's vertex shader moves the vertex onto that level, stitched and blended as the terrain's vertices are
   (`terrain/lod.gdshaderinc`). Against the terrain as drawn: exact on the faithful levels; within 0.016 units inside a
   block and 0.08 along its edges on the refined ones (the blend factor taken at the vertex instead of interpolated
@@ -1149,7 +1176,10 @@ default distance (MP_6P_ship_ahoi, the terrain alone): Low 213 k, Very high 914 
   1 (4097 × 4096, 42 MB with mipmaps; at 4 it passed Godot's image limit, was not made, and the ground near the camera
   was lit dark) [implemented]. The terrain passes read it once per pixel
   in place of the interpolated vertex normal (tangent made from it as the vertices' is); globals sadk_terrain_normals,
-  _normal_rect, _normal_on (core.game's). **Per level** [implemented, sadk-remake e94cc01]: the original lights each
+  _normal_rect, _normal_tiles, _normal_on (core.game's). The texels lie in tiles of a chunk's size (§10.6 "Tiles"), each a
+  layer of a texture array with its own mipmaps and a border of 8 texels (`TerrainNormals.Border`); the passes read the
+  layer with the gradients of the whole texture's coordinates, so the filtering and the mipmap level are those of one
+  texture down to the fourth level (texels 8 wide), past which a read within a texel of a seam takes its own tile's edge. **Per level** [implemented, sadk-remake e94cc01]: the original lights each
   level with the stored normals of the height samples that level keeps, interpolated over its triangles (RE §3.3), so
   the texture lights only the levels that keep every height sample (global `sadk_terrain_fine_levels` gives their
   count; the vertex's level goes in `UV.x`); the last such level fades over to its vertex normals while it blends
@@ -1216,10 +1246,12 @@ products for the baked normal (§10.6 has the measured times).
   carries a 16-vertex margin (castle placement: 40 dirty blocks with it, 16 without). `TerrainSurface.UpdateHeights`
   recomputes the normals only around the changed samples, in parallel.
 - **In place**: the terrain writes the changed texels and shows the new ground in the frame of the change (§10.6 "Map
-  changes"); a block keeps its level (no pop). The baked normal texture (§10.4) is patched on a worker and uploaded whole
-  (8.6 MB on Steinfjord); a patch that read half-changed ground is not uploaded but made again.
+  changes"); a block keeps its level (no pop). The baked normal texture (§10.4) is patched on a worker, which also makes the
+  layers of the tiles the change touches (§10.6 "Tiles"); the main thread puts only those in (one tile of 144 × 144 texels
+  with mipmaps, 55 KB, for most changes on a 1024 × 1024 map, against the whole 42 MB before); a patch that read
+  half-changed ground is not put in, and its tiles are made again by the next.
 - **What follows a height change**: the water (shore fade, regions, mirror request, the skirt at the map's edges); map
-  objects are placed on the ground again; a building's base is placed again and its ground decal's box follows; streets follow through
+  objects are placed on the ground again; a building's base is placed again and its ground decal reads the new heights as it is drawn; streets follow through
   their raw event, after the relay; border posts are laid again (§15.2).
 - **Measured**: three woodcutter sites beside the headquarters of MP_6P_ship_ahoi cost the terrain 0.4 to 2.5 ms per
   change on the main thread (§10.6); the normal patch of a placement takes about 10 ms on a worker and 2 ms to upload,
@@ -1247,7 +1279,7 @@ products for the baked normal (§10.6 has the measured times).
   pattern's values from its pattern table (§10.6); a pattern drawn on its own (the editor's test patch) gets them through
   `TerrainPatternMaterial` (`diffuse_tex`, `normal_tex`, `has_normal`, `tex_scale`, `nrm_scale`, `spec`, and the remake's
   `depth_tex`, `has_depth`, `parallax_depth` from `<Pattern depth parallaxHeight>`).
-- **Off the main thread** [implemented, sadk-remake 8f4adb3]: the baked normals, the ground decals and the plots' cover run
+- **Off the main thread** [implemented, sadk-remake 8f4adb3]: the baked normals and the plots' cover run
   on Godot's `WorkerThreadPool` at low priority. Readers of the smooth normals take no lock: every result that overlaps a
   height change is versioned and discarded (the normal patch and the first bake, which the pending patch follows). The water is recomputed only where heights change (a test checks it equals a
   full recomputation), under 0.5 ms per height change. The rest of the placement hitch (frames of 35–74 ms) was the building
@@ -1270,9 +1302,8 @@ products for the baked normal (§10.6 has the measured times).
   faithful look, where the former patch meshes' rebuilds made 55 to 117 MB/s with collector pauses up to 14 ms).
   `MapViewStats` (`stats=true`) reports the longest collector pause per frame, collections per generation and MB
   allocated per second.
-- **Gaps**: the simulation never emits `MapChanged` for `GroundResources`; the textures of a change are uploaded whole
-  (§10.6); the normal texture's mipmaps are regenerated whole; a standing character is placed
-  on the new ground only with its next motion sample.
+- **Gaps**: the simulation never emits `MapChanged` for `GroundResources`; a standing character is placed on the new
+  ground only with its next motion sample.
 
 ### 10.6 The terrain on the graphics processor [implemented, sadk-remake]
 
@@ -1291,17 +1322,45 @@ layering by its gain in draw calls, which is not the limit; the relighting is. A
 (2026-12-15) cut the garbage to 2.5 MB/s and the longest pause to 3 ms, at 70 % more draw calls zoomed out (one draw per
 chunk, pattern, pass and level), which the merged pass removes.
 
-**Data, per map** (textures, updated in place by map changes):
+**Data, per map** (textures, updated in place by map changes; each map-sized one in tiles, below):
 - **Heights** (`sadk_tg_heights`): one texel per fine vertex, the height alone at the faithful look (R32F); at the refined
   details the height and the vertex's three Hermite slopes along the lattice's lines (RGBA32F,
   `TerrainSurface.LatticeSlopes`: the slope toward the next vertex on a line is the negative of the one toward the
   previous, exactly in floats, so three per vertex hold all six). **Normals** (`sadk_tg_normals`, RGBA8): the original's
-  stored vertex normals at the faithful look, the smooth surface's vertex normals at the refined details. The baked normal
-  texture (§10.2) stays as it is.
+  stored vertex normals at the faithful look, the smooth surface's vertex normals at the refined details. Both in tiles
+  of a chunk's vertices (`sadk_tg_tiles`).
 - **Layers** (`sadk_tg_layers`, RGBA32F): four texels per cell quad, two per cell triangle: its layers' dense patterns and
   per layer its kind, blend corner, run position and terrain type, worked out on the CPU by the original's rule
-  (`TerrainGpu.LayersOf`, below) when the cells change. **Scales** (`sadk_tg_scales`, R32F): per block and level its blend
-  scale (`TerrainLodScales`: kept ground, `Terrain lod="Shape"`).
+  (`TerrainGpu.LayersOf`, below) when the cells change; in tiles of a chunk's cells (`sadk_tg_layer_tiles`). **Scales**
+  (`sadk_tg_scales`, R32F): per block and level its blend scale (`TerrainLodScales`: kept ground, `Terrain lod="Shape"`),
+  in tiles of a chunk's blocks (`sadk_tg_scale_tiles`).
+- **Tiles** (`TiledTexture`, `TileLayout`, `shaders/tiles.gdshaderinc`; the maintainer's design): every map-sized texture
+  a change writes is a texture array whose layers are tiles along the terrain's chunks (8 × 8 blocks, 32 × 32 cells), the
+  tiles in rows, tile (column, row) in layer row · columns + column. A change marks the tiles its rectangle touches and
+  the frame's marked tiles are made and sent once each (`Texture2DArray.UpdateLayer`), so the bytes moved follow the
+  change's size, not the map's. A tile's layer is made, when it is sent, from what the texture is made of (`TileFill`):
+  the heights, normals and cell layers from the surface (`TerrainSurface`) and the cells' patterns, so the graphics
+  device holds the only copy of the texture; the refined heights, whose slopes cost the most to make, the normals and the
+  cell layers keep the layers of the tiles that changed once and make only their changed texels again. They are never
+  dropped: on `MP_6P_megagrid` with six computer players at speed 20 (release export, Low detail) the kept layers grow to
+  23.6 MB over 22 minutes (5.9 hours of game time) and level off, 6 % of the 384 MB the whole copies held
+  (`TerrainGpu.KeptBytes`, the STATS line's `kept=`). A grid kept on the CPU anyway (the fog of war's
+  overlay and block mask, the water's overlay and shore field, the blend scales, the blocks' levels) has its layers
+  copied from it. Textures worked out on a worker have their changed tiles' layers made there and only put in on the
+  main thread: the baked normals, the plot cover (rastered per tile from the plots in one working layer kept per shown
+  map, no texels kept; the texture starts blank), the ground occlusion (with mipmaps and a border of 8 texels, as the baked normals). A texture read texel by
+  texel (`texelFetch`: the heights, normals, layers, scales, the blocks' levels) needs no border: a lookup at a seam
+  reads its own tile. A filtered one (the baked normals, the water's overlay and shore field) keeps a border of its
+  neighbours' texels in each layer (the map's edge texels repeated past its sides), which makes the filter's reads at a
+  seam those of one texture. A shader reads a tiled texture through `sadk_tile_texel` / `sadk_tile_uv` with the
+  texture's shape global (the grid's width and height, a tile's width and height). Where the device takes fewer layers
+  than a map has chunks (`MaxTextureArrayLayers`, 2048 on desktop GPUs; 256 assumed on the compatibility renderer,
+  which has no device to ask) a tile spans 2 × 2, 4 × 4, ... chunks, so no map is too large. On a 1024 × 1024 map at
+  the refined details: heights 1,089 tiles of 128 × 128 vertices (256 KB each, 268 MB in all), normals 64 KB a tile,
+  layers 1,024 tiles of 64 KB, baked normals 1,089 tiles of 55 KB with their mipmaps; a building site's levelling
+  touches one to four tiles of each. The plot cover there is about 12,290 × 10,640 texels, 525 tiles of 512 × 512 (a
+  device of 2,048 layers doubles the 256 × 256 tile), a plot's change one to four of them; the fog of war's overlay
+  2,049 × 1,024 texels in tiles of a chunk's cells (64 × 32 texels), an exploration change one to four.
 - **Patterns** (`sadk_tg_patterns`): five texels per dense pattern: where its diffuse, normal, depth and transition-mask
   pictures lie (array and layer, −1 for none: a depth map only with a parallax depth above 0), `tex_scale`,
   `nrm_scale`, specular intensity and power, parallax depth, terrain type (−1: not drawn), rank, record order and the
@@ -1312,7 +1371,14 @@ chunk, pattern, pass and level), which the merged pass removes.
   decompressed or converted to RGBA8, which is exact, so no picture is resampled or recompressed. The shipped terrain's
   125 pictures (8 to 1024 pixels in five file formats) need 14 arrays this way, 20 as the files are; a map uses fewer
   (MP_6P_ship_ahoi: 10). Beyond 16 arrays (a mod's pictures) the smallest array's pictures are scaled into the RGBA8 array
-  nearest their size, which is reported.
+  nearest their size, which is reported. **A pattern new to the map during play** costs no array: the patterns the
+  content can sow (every deposit type's underground patterns, `MapData.LaterPatterns`: the field and the meadow under a
+  grown stone) are loaded with the map's, and every array is made with free layers after its pictures (as many as 1 MB
+  holds, one to four: `TerrainLayer.PictureSpareLayers`), into which the picture of any other new pattern (a script's, a mod's,
+  the map editor's brush) is uploaded alone. Only an array without a free layer is made again, with twice as many
+  (reported). Making an array again in the middle of play held a frame for 85 ms and the next for 59 ms on the
+  maintainer's rig (a sown field on a 1024 × 1024 map, 2026-12-19); with the patterns loaded ahead the same change is
+  written in 1.5 ms. The free layers cost 5.3 MB of 18.1 MB of pictures on that map and 12.7 of 56.1 MB on Steinfjord.
 - **Instances**: one per drawn cell quad of a block (16 at most), carrying the block's column and row, its level plus 8 ×
   its stitch bits and the quad (`INSTANCE_CUSTOM`). The per-block texture the ground layers read (`sadk_terrain_levels`,
   §10.3 "Layers laid on the ground") is filled from the same levels.
@@ -1353,7 +1419,7 @@ position present, where the patch meshes had one per pattern and pass.
   run mixes its layers' colours, normal maps and specular values by coverage and lights the mix once: in a transition
   the two patterns' bumps blend instead of being lit apart. The screenshot comparison against the separate passes
   measures the difference.
-- **Looks stay data** (map editor backlog, "no way to make a terrain look"): a look is still a type part, a light part and
+- **Looks stay data**: a look is a type part, a light part and
   a solid and a blend wrapper of `terrain/common.gdshaderinc`; the run's mixing lives in the shared pass files, so every
   look, a mod's or a map's included, merges its own runs. One material per terrain type and run position, made from the
   type's own wrapper text with `TERRAIN_GPU` defined after its `shader_type` line (its relative includes written against
@@ -1362,9 +1428,19 @@ position present, where the patch meshes had one per pattern and pass.
   and parallax values) as its first argument and reads a layer's own pictures through `terrain_layer_normal_tex`, never
   the material's uniforms. Compiled without `TERRAIN_GPU` a type's wrapper draws one pattern on its own from its
   material's uniforms (`TerrainPatternMaterial`, a layer standing for the material, `terrain_material_layer`): the map
-  editor's test patch of a new texture (map-editor.md §4.4). The
+  editor's test patch of a new texture and of a ground look being written (map-editor.md §4.4, §4.5). The
   specular light part reads the run's mixed specular values (`terrain_spec`, a varying the fragment shader sets) in
   place of the material's `spec`.
+- **Looks by name** (`TerrainTypes`): a type is numbered (`id`: the original's 0 to 6, and a mod's that replaces one of
+  them or still numbers its own) or named (no `id`, only `name`: a mod's or a map's look, `<mod id>.<name>`). The table
+  gives the named ones their numbers when it is read, after the highest numbered one and in the ordinal order of their
+  names, so the looks of two mods or maps never meet however the mods load, and the same table gives the same numbers on
+  every machine; the numbers are the drawing's own (the materials, the pattern table's row) and are never stored. A
+  pattern's `type` is a number or a look's name (`Pattern.TypeName`), which the terrain layer resolves when it loads
+  (`TerrainTypes.Resolve`; an unknown name is reported and not drawn). Two entries of one number or one name replace each
+  other, the later kept; a named entry that takes a numbered one's name is left out with a problem. A mod adds a look by
+  a patch of the table (mods.md §6.6) or by its own `types.xml`, which merges by `name` when it has no `id`: the map
+  editor's content mod adds its looks by `patches/looks.xml` (map-editor.md §4.5).
 
 **Kept from the patch meshes**: the faithful look's levels, selection, stitching and hard switch; the refined looks'
 geomorph and kept ground; the ground layers on the drawn level (they read the same per-block texture); picking, placement
@@ -1373,14 +1449,18 @@ clip; its levels below), the minimap's overview pass, the shadows (the opaque ru
 
 **Map changes** (`TerrainGpu.HeightsChanged`, `PatternsChanged`): the textures' data stays on the CPU as the textures
 hold it. A height change writes the changed vertices' heights, slopes and normals (one vertex beyond, whose normals and
-slopes the surface recomputed), measures the touched blocks' height ranges again for their chunks' boxes and uploads the
-textures whole from kept images, so no garbage is made; the levelled ground shows
-in the frame of the change. Three woodcutter sites placed beside the headquarters of MP_6P_ship_ahoi: 0.4 to 1.5 ms per
+slopes the surface recomputed), marks their tiles and measures the touched blocks' height ranges again for their chunks'
+boxes; after the frame's last change the marked tiles are sent once each through one kept picture
+(`TerrainGpu.UploadHeights`), so no garbage is made and the levelled ground shows in the frame of the change. Measured
+back to back on the release export (refined details Low, Forward+, the processor capped at 15 W, 2026-12-18): on the
+late MP_6P_ship_ahoi save a frame of height changes cost the terrain layer 3.1 ms of the main thread with the whole
+textures and costs 0.68 (median 2.61 → 0.49); on a 1024 × 1024 map with six computer players at speed 20 it cost 666 ms
+(median 611) and costs 5.1 (median 2.6; one change 2.6). Three woodcutter sites placed beside the headquarters of MP_6P_ship_ahoi: 0.4 to 1.5 ms per
 change on the main thread, where the patch meshes showed it 67 to 70 ms later, after their workers rebuilt the region;
 the pictures of both are the same. A pattern change writes the cells, works out the runs of every block holding a changed
 cell again and moves the block between its chunk's instance lists; a pattern new to the map gets its table row, and the
-arrays its pictures join are made again from their files. [TODO] a pattern change not yet seen in a run (the map editor's
-paint tool); a whole-texture upload grows with the map, so a large map may need the textures split into tiles.
+arrays its pictures join are made again from their files; the blocks' layer texels go out by tile as the heights do.
+[TODO] a pattern change not yet seen in a run (the map editor's paint tool).
 
 **Measured** (2026-12-15, this machine's UHD 630, Forward+, the §20 flow on MP_6P_ship_ahoi at Faithful, optimized build;
 near: the pans at the default distance, far: zoomed out; against the former patch meshes):
@@ -1487,8 +1567,14 @@ of 16.6 (the main view's GPU time unchanged, 48 ms).
   (`depth_absorption`, `depth_opacity`, `fresnel_f0`, `foam_width`, `foam_strength`, `foam_color`): the colour and
   opacity follow the water's depth, the reflection's weight follows a Schlick fresnel term, and foam lies along the
   shore. The shore comes from `ShoreField`, baked on the CPU: an exact Euclidean distance transform of the land mask at
-  4 texels per cell step, reaching 3 cell steps from the shore, stored as R8; a height edit updates only the window it
-  touches. Foam around objects in the water (from the screen depth) is a later option.
+  4 texels per cell step, reaching 3 cell steps from the shore, stored as R8 in tiles of a chunk (§10.6 "Tiles", a border
+  of one texel); a height edit computes only the window it can reach (the changed rectangle and the field's reach around
+  it), on a worker: the frame's changes are gathered (overlapping boxes merged), one job at a time works their windows out
+  on its one thread from the surface (`ShoreField.Patch`), and the next frame puts the patches in (`Put`) and sends their
+  tiles; a change while a job runs waits for the next job, whose windows cover every texel it can reach. On the late
+  MP_6P_ship_ahoi save at speed 20 (release export, capped processor) a job takes 2.7 ms on average (at most 31), where
+  the same work on the main thread made the water layer up to 189 ms a frame. Foam around objects in the water (from the
+  screen depth) is a later option.
 
 ### 11.1 Fog that follows the zoom
 
@@ -1631,8 +1717,8 @@ original's spheres with two additions, stored in `world/environment.xml` and ble
   min(1, 3g))`, sway while being felled, fall, fallen; changes faded at 10 per second), `mapobject.stone` (a new
   stage is a removal plus an addition with new draws, RE §3.11), `mapobject.wheat` (growth on Y), `mapobject.gate`
   (a fire emitter at the box centre on its first visible frame), `mapobject.routebuoy` (bobbing in the vertex shader;
-  `Buoy_Fire` while one of the route's assigned ships is a live ship, `RouteBuoy::Tick` S 006dbd10, from the route's state on
-  every sampled frame, a loaded save's included; `RouteBuoyFires` [implemented]), `mapobject.flag` (owner colour, wave),
+  `Buoy_Fire` while one of the route's assigned ships is a live ship, `RouteBuoy::Tick` S 006dbd10, from the tick records'
+  `ShipRouteServedChanged`, a loaded save's build record included; `RouteBuoyFires` [implemented]), `mapobject.flag` (owner colour, wave),
   `mapobject.plain`.
 - **Level fade**: `DepositDepleted` starts the 20-tick fade (the pile sinks by `level × extentY`); removal follows.
 - **Foliage as opaque cutouts** (maintainer, 2026-10-15): the elements the original blends (blend mode 1 and the
@@ -1761,7 +1847,7 @@ the GPU skinning of §9. [draft; suggestion forwarded by the maintainer 2026-10-
   shows where it would be by now (`VisibleOnScreenEnabler3D` would resume where it stopped instead). Notifiers ignore
   shadow passes, so the shadow of a building just outside the view may show a held pose
   ([godot-capabilities.md](godot-capabilities.md) §6).
-- **Ground decal**: the `GROUND` mesh's picture from above, projected onto the terrain by a Godot decal (§13.1).
+- **Ground decal**: the `GROUND` mesh, drawn on the terrain level under it (§13.1).
 - **Fires**: `toInt((1 − hpRatio) × firePoints + 0.5)` emitters `BuildingFire` at the fire-point nodes `FIRE_03`,
   `FIRE_06`, ... (every third from 3; `FIRE_00` is never one, RE §3.9), else at five points drawn from the
   fallback-fire stream.
@@ -1794,38 +1880,48 @@ the GPU skinning of §9. [draft; suggestion forwarded by the maintainer 2026-10-
 - **Construction and upgrade**: frame stages from a per-vertex stage index; the cut in model space, interpolated within
   the tick; during an upgrade the old building keeps the part above the plane and the target the part below (one
   plane serves both: they share the model space); the target's frame and decal replace the old ones.
-- **Ground decal** [implemented, sadk-remake; a Godot decal since 2026-12-16, the maintainer's decision]: the original cuts
-  the `GROUND` mesh of a model file against the terrain triangles under it with planes through their edges that lean along
-  the terrain's packed vertex normals and lays every piece 0.01 above the ground (`GroundDecalMesh::Build` S 006da2a0,
-  RE §3.9), which leaves notches and holes on slopes (on the Ship Ahoi harbour plot 6.8 % of the plot under the terrain);
-  that cut is not reproduced. The remake draws the mesh's picture from above, projected straight down onto the terrain:
-  each `GROUND` mesh (18 to 40 triangles, its own texture coordinates) is rasterised once on a worker into a picture of the
-  box of its model-space x and z (`DecalPicture`: its texture's density, at most 512 texels a side, 2 × 2 samples a texel,
-  alpha by coverage, the uncovered texels coloured from their covered neighbours so filtering draws no dark rim), and each
-  owner gets a Godot `Decal` (`HouseDecalSet`, under the owner's node, whose visibility it shares) over that box turned and
-  scaled as the owner, as high as the drawn terrain under it (`DecalMeshes.Box`: `MapGeometry.HeightAt` every half vertex
-  step, 1.5 units above and below). It projects onto the terrain's layers only (`DecalMeshes.ProjectedOnto`: the terrain,
-  its finer levels and the water mirror's), never onto the streets (cut off under a plot by `PlotCover`, §8.2) nor anything
-  standing on it, with a flat normal picture (the original lights its decal with the mesh's normals, which point up). So the
-  plot lies on whatever level of the terrain is drawn, in every view and in the water mirror, and is lit, fogged and darkened
-  by the fog of war as the ground (the terrain shaders' `ALBEDO`, which Godot's decals change before `light()`); a height
-  change only moves its box (`Relay`), with no worker and no garbage. Not carried over: the ground's occlusion factor on the
-  plot (Godot mixes the decal over the albedo after the terrain multiplied it), and the original's blend on display values
-  (Godot mixes in linear light: a plot's half-transparent border over brighter ground shows lighter, at alpha 0.45 a dark
-  texel over bright ground by about 15 of 255; not seen in the comparisons below). Compared with the cut mesh (2026-12-16,
-  Forward+ on the Linux box): the same picture at the start view, at the closest zoom and on hillside mines at Very high (the
-  cut's hole at a mine's entrance gone); the same GPU time; while six computer players build at High 0.9 MB/s of garbage
-  after the first pictures (1.0 to 1.1 with the cut mesh, whose lays at Very high were 8,171 vertices and 99 ms each). A
-  picture is made once per mesh (about 1 MB with its mip levels in Godot's decal atlas), one bake at a time from the
-  texture's texels read once per match, and only its bounds are kept after the upload. Forward+ and Mobile only (Godot's
-  decals; Mobile applies a few decals per drawn mesh, so its terrain batches would drop plots [TODO] measure on Mobile). The
-  terrain keeps the ground under the decal's box from coarsening past the fine grid (§10.3 "Kept ground"); the harbour
-  places' plots are claimed the same way.
+- **Ground decal** [implemented, sadk-remake; its own mesh on the drawn terrain since 2026-12-19, the maintainer's go]: the
+  original cuts the `GROUND` mesh of a model file against the terrain triangles under it with planes through their edges
+  that lean along the terrain's packed vertex normals and lays every piece 0.01 above the ground
+  (`GroundDecalMesh::Build` S 006da2a0, RE §3.9), which leaves notches and holes on slopes (on the Ship Ahoi harbour plot
+  6.8 % of the plot under the terrain); that cut is not reproduced. The remake draws the mesh itself, with its own texture
+  coordinates and texture: each `GROUND` mesh (18 to 40 triangles) is split once, on the main thread, into triangles whose
+  edges are at most half a fine vertex step long (`DecalMeshes.Subdivide`, `EdgeSteps`: an edge too long is cut at its
+  middle from whichever triangle it is seen, so the mesh stays closed; the 102 meshes of the three tribes come to 256 to 2,560 triangles, the median 964, drawn
+  indexed with 145 to 1,520 vertices, 67,568 in all),
+  and each owner gets a mesh instance of it (`HouseDecalSet`, under the owner's node, whose visibility it shares; the
+  owners of one mesh share the mesh, and every mesh of one texture one material). The decal shader
+  (`visuals/buildings.xml <Shaders decal>`, `shaders/buildings/decal.gdshader`) puts every vertex on the level of detail
+  the terrain draws under it (`shaders/terrain/drawn.gdshaderinc`, `sadk_drawn_ground`: the block's level from the levels'
+  texture of §10.3, that level's surface from the heights' texture of §10.6 as `TerrainSurface.LevelHeight` has it, blended
+  toward the next coarser level as the block's vertices blend; in the water mirror the level the mirror draws; the chain of
+  levels in the global `sadk_terrain_chain`, `TerrainLodChain.GlobalValue`) and draws it 0.1 units toward the eye
+  (`depth_bias`), more than the mesh leaves the terrain's triangles by between its vertices (at most 0.077 units on steep
+  test hills at every level of every detail, `DecalMeshTests`). It is the original's pass otherwise: drawn after the streets
+  (`DrawOrder.Plots`), depth test without depth write, lit by the mesh's normals with the sun's shadow, fogged and
+  darkened by the fog of war and by the ground's occlusion factor, blended on display values as the original blends
+  (`sadk/gamma_blend.gdshaderinc`), and covered by what stands on the ground (§8.2). So the plot lies on whatever level of
+  the terrain is drawn, in every view and in the water mirror, with no limit on how many are in view and on every
+  renderer. A height change lays nothing again: the vertices read the new heights as they are drawn, and `Relay` moves
+  only the owner's claims and the box the instance is culled by (`DecalMeshes.Bounds`: `MapGeometry.HeightAt` every half
+  vertex step, 1.5 units above and below). Nothing is baked and no texture is made per mesh. Compared with the Godot
+  decals it replaces (2026-12-19, Forward+ on the Linux box, Very high with shadows, pictures side by side): a hillside
+  mine at three zooms, and a village of two computer players after 12,000 ticks at the default zoom, the closest and far
+  out, show the same picture; the frames take the same time to draw (75.2 against 76.6 ms in the debug build, the mean of
+  41 windows); at Faithful and Low the mine's plot is whole at three zooms. [TODO] measure on the rig's Forward+ and on
+  integrated graphics (the blend on display values reads Godot's screen copy, as the additive map objects do). [TODO] the faithful stitch is not followed
+  (`TerrainMesher.FaithfulStitch`; the streets carry it per vertex, `GroundLevels.FaithfulStitches`): a vertex beside a
+  stitched block side follows its block's level unstitched; [inferred] as for the streets, a vertex on a block's edge
+  follows its block's level where the refined stitch or the neighbours' larger blend scale changes the terrain's
+  triangles there. The terrain keeps the ground under the decal's box from coarsening past the fine grid (§10.3 "Kept
+  ground"); the harbour places' plots are claimed the same way.
 - **Harbour plot** [implemented, sadk-remake c8f44a0]: every harbour place gets the `GROUND` decal of
   `Harbour_decal.KEX` through the `groundDecal` attribute of its type (§5.2), owned or not, flag or not (RE §3.11);
   `ObjectLayer` lays it, relays it by the 4 × 4 block rule and on detail changes, and removes it with the object.
   `ObjectLayer.MapChanged` still re-grounds objects by "origin inside the changed box" and raises `alignOnWater`
-  objects only when they lie below the water, where the original sets them to the water level always (S 006db520).
+  objects only when they lie below the water, where the original sets them to the water level always (S 006db520). It
+  visits only the objects of the regions the changed boxes touch (the layer keeps its records by region), not every
+  object of the map.
 - **Ruins** [implemented, sadk-remake d8f9737]: the engine event `RemainsAdded(BuildingType, Tribe)` (`Remains`
   keeps its tribe, also through a load) feeds `BuildingLayer.AddRemains` as `AddRuin` S 006a19b0 / `Ruin::ctor`
   S 006d4e00 do: the descriptor `<tribe>_<remains gfx>` turned by its heading, LOD part 0, the dead building's
@@ -1881,9 +1977,10 @@ the GPU skinning of §9. [draft; suggestion forwarded by the maintainer 2026-10-
   stacks of the same key; `MergeStacks` keeps the moved item's old stack transform, with the refined switch
   `ItemPile.PlaceMergedItems` (off).
 - **In hands**: carried goods keep their own size; the character scale 1.2 is in the skeleton and is taken out of the
-  attachment rotation. The holder rule runs once per frame (the original's per tick); a new held-good key changes the
-  animation at once (the original's a tick later).
-- **Differences**: no notifier per item; items cast shadows. `IPackageCargoView` is declared, not implemented.
+  attachment rotation. The holder rule runs once per tick record for the items a record touched, from the holders the
+  records carry (`PackageHolderChanged`, sim-boundary.md §4.4; the original's per tick for every item); a new held-good key
+  changes the animation at once (the original's a tick later).
+- **Differences**: no notifier per item; items cast shadows.
   Decisions to review: [sim-boundary.md](sim-boundary.md) §11 item 4.
 - **Open**: the carrier turning to the stack; default tool items; animated items; the water-street boats
   (`CharacterCarrier::UpdateAttachedItem` S 006c8ee0); hiding under the fog of war.
@@ -1914,8 +2011,11 @@ deliberate omission, not a `[TODO]`; a mod that wants the ribbon draws its own.
   street id or crossing cell; texture sets 0 and 1; draw order through render priority. A street is rebuilt on its
   add, remove and upgrade and on `MapChanged(Heights)` under it, and all streets, crossings and door paths are
   rebuilt when the terrain detail changes the surface or the chain of levels. The rebuilds a frame's ticks ask
-  for are gathered (each street, crossing and door path once) and laid as one batch on the workers; the main thread
-  swaps the finished meshes in, so a change shows a frame or a few later. `street.gdshader` applies a depth
+  for are gathered (each street, crossing and door path once) and laid as one batch on the workers; each lay copies its
+  mesh into Godot's packed arrays where it ran (`StreetArrays`) and hands its working lists back at once
+  (`StreetMeshData.Rent` / `Return`, sized for the lay before it starts), so the lists in use are as many as lays run at
+  once, not as many as the batch holds; the main thread makes the meshes from the arrays and swaps them in, so a change
+  shows a frame or a few later. `street.gdshader` applies a depth
   offset of 0.1 world units and the normal map; the parameters come from `graphics.xml` `<Street>`.
 - **The near-plane pull** (§8.2) is not reproduced as a depth shift: Godot draws opaque objects before transparent
   ones, so a pull of several units would draw streets over settlers' feet, goods and buildings. What the pull hides in
@@ -2405,9 +2505,9 @@ sets its values. Choosing *Custom* changes nothing.
   maintainer.
 - **Measuring.** The match's `stats=true` line splits a frame's time on the main thread: `between` (from the end of the
   last drawing to the start of this one: input, the nodes' updates, the simulation's records), `drawing` (the rendering
-  server's setup, the views' submission, the wait for the graphics processor and the presentation), `simwait` (the wait
-  for the tick that ran when the drawing ended), `ticks/frame` and `owed/frame` (the ticks handed over and the due ticks
-  left to the next drawing, sim-boundary.md §4.3), `consumers` (the records' consumers) and `setup`
+  server's setup, the views' submission, the wait for the graphics processor and the presentation), `sim` (the share of
+  the time the simulation thread spent in ticks; it runs beside the frame and no frame waits for it), `ticks/frame` and
+  `owed/frame` (the ticks whose records a frame took and the due ticks that had not run then, sim-boundary.md §4.3), `consumers` (the records' consumers) and `setup`
   (`GetFrameSetupTimeCpu`); with the GPU times of the main view and the
   mirror it shows which side limits the frame. `hide=terrain,objects,…` leaves render layers out of the main view and
   the mirror, so the GPU time a kind of content costs is the difference to a run without it; `hide=mapobjects` leaves
@@ -2531,8 +2631,8 @@ sets its values. Choosing *Custom* changes nothing.
    - whether `lod="Shape"` becomes the default of the refined details (it roughly doubles the triangles at Low, §10.4);
    - settled: the terrain is drawn on the graphics processor and builds nothing when the view moves (§10.6), which
      replaced the cache of built levels (`<Terrain cache>`, sadk-remake 63b8e945, 2026-10-19);
-   - settled: the ground decals are Godot decals projected onto the terrain, at every detail, the original's cut not
-     reproduced (§13.1; the maintainer, 2026-12-16);
+   - settled: the ground decals are their own meshes, put on the drawn terrain by their vertex shader, at every detail
+     and on every renderer, the original's cut not reproduced (§13.1; the maintainer, 2026-12-19);
    - whether water past the map's edge (the remake's old look) or a lighter seam over the skirt should return as
      switches (§11).
 
@@ -2560,13 +2660,14 @@ picture, by effect per cost, all as refined-look switches beside the faithful lo
      through), multiplied over all occluders. A building site occludes by its progress in quarters. Objects report at
      every level, so a switch needs nothing from them.
    - **Receivers**: the terrain (both passes) and the streets multiply their albedo by R (in the original's gamma space:
-     `R^(2.2·strength)` on the linear albedo; not the emission of lava and ice; a ground decal, mixed into the terrain's
-     albedo after it, is not darkened, §13.1). Trees, rocks,
+     `R^(2.2·strength)` on the linear albedo; not the emission of lava and ice; a ground decal is darkened by the same
+     factor, §13.1). Trees, rocks,
      stones, doodads and crops read G per vertex (one float varying) and fade it out over their lowest 3 units, so an
      object is darkened at its foot as the ground around it and never by itself. Buildings, characters, carried goods,
      flags, buoys and water plants receive nothing (their light maps and their own light stay the original's).
    - **Updates**: the layer `core.game.occlusion` gathers changes on the main thread and runs one job at a time on a worker
-     that owns the bake's arrays; its image is uploaded whole. A height change samples its texels at once (where the surface
+     that owns the bake's arrays and makes the layers of the tiles whose texels it changed (§10.6 "Tiles"); the main
+     thread puts them in. A height change samples its texels at once (where the surface
      is current) and recomputes the terrain within 24 units plus the smoothing. The objects are baked in with the load: the
      occluders the shown map reports first are composed as they come, and once a job has composed them with none arriving
      meanwhile, an object that comes, goes, grows or moves only gathers its reach; the gathered reaches are composed

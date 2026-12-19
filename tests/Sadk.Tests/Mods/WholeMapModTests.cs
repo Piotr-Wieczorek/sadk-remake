@@ -171,7 +171,7 @@ public sealed class WholeMapModTests : IDisposable
         {
             a.Step(50);
             b.Step(50);
-            Assert.Equal(a.World.ComputeChecksum(), b.World.ComputeChecksum());
+            Assert.Equal(a.World.ComputeStateHash(), b.World.ComputeStateHash());
             Assert.Equal(a.World.ComputeStateHashes(), b.World.ComputeStateHashes());
             if (t == 150) save = SaveGame.Parse(a.Save(), set.Registry);
         }

@@ -45,7 +45,9 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
             ? new LeaveBuilding(this, system.Flags, jobs.CreateLeaveFromIdle(worker), () => jobs.IsAtIdlePosition(worker))
             : new LeaveBuilding(this, system.Flags);
         Timer.Started = t => system.Emit(new ActionTimerStarted(Id, t.Kind, t.Total));
-        Movement.PathChanged = _ => system.Emit(new SettlerPathChanged(Id));
+        Movement.PathChanged = _ => system.Emit(SettlerSystem.PathChangedOf(this));
+        Movement.Changed = DrawnStateChanged;
+        Movement.Moved = MotionChanged;
         Movement.Streets = system.StreetsOf(player);
         Movement.StepSpeed = system.StepSpeedOf(this);
         Movement.FlagQueue = system.FlagQueue;
@@ -108,6 +110,7 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
             if (state == value) return;
             state = value;
             System.Emit(new EntityStateChanged(Id, value));
+            DrawnStateChanged();
         }
     }
 
@@ -136,7 +139,18 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     /// <c>+0x70</c>: the cell the settler looks at, <see cref="MapPos.None"/> for none; a presentation hint the original saves
     /// and hashes (settlers-jobs.md §8).
     /// </summary>
-    public MapPos LookAt { get; set; } = MapPos.None;
+    public MapPos LookAt
+    {
+        get => lookAt;
+        set
+        {
+            if (lookAt == value) return;
+            lookAt = value;
+            DrawnStateChanged();
+        }
+    }
+
+    MapPos lookAt = MapPos.None;
 
     /// <summary>
     /// The building, street or flag the settler works for; none for the base.
@@ -181,6 +195,61 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     /// The sample published last, to publish only what changed.
     /// </summary>
     internal MotionSample? LastSample { get; set; }
+
+    /// <summary>
+    /// The render inputs announced last (<see cref="SettlerSystem.AnnounceRenderInputs"/>), to announce only what changed.
+    /// </summary>
+    internal SettlerRenderInputs LastInputs { get; set; } = SettlerRenderInputs.None;
+
+    /// <summary>
+    /// The settler waits in its system's marked list for the next collection (<see cref="SettlerSystem.MarkMotion"/>); its render
+    /// inputs are compared there too (<see cref="SettlerSystem.MarkRenderInputs"/>); it is compared after every tick
+    /// (<see cref="SettlerSystem.CollectMotion"/>: it moves), its inputs too (one of them follows something that moves on its
+    /// own): bookkeeping as <see cref="LastInputs"/>.
+    /// </summary>
+    internal bool RenderMarked { get; set; }
+
+    /// <inheritdoc cref="RenderMarked"/>
+    internal bool InputsMarked { get; set; }
+
+    /// <inheritdoc cref="RenderMarked"/>
+    internal bool RenderWatched { get; set; }
+
+    /// <inheritdoc cref="RenderMarked"/>
+    internal bool InputsWatched { get; set; }
+
+    /// <inheritdoc cref="RenderMarked"/>
+    internal bool WatchListed { get; set; }
+
+    /// <summary>
+    /// The numbers of the collections that compared the settler's sample and its render inputs last, so one collection compares
+    /// each once: bookkeeping as <see cref="LastInputs"/>.
+    /// </summary>
+    internal int CollectedIn { get; set; }
+
+    /// <inheritdoc cref="CollectedIn"/>
+    internal int InputsCollectedIn { get; set; }
+
+    /// <summary>
+    /// A source of what the presentation draws of the settler changed (docs/remake/sim-boundary.md §4.4): its state, its
+    /// look-at cell, its movement (<see cref="Movement.Changed"/>), a reference its class holds. The settler marks itself for
+    /// the collection after the tick (<see cref="SettlerSystem.MarkRenderInputs"/>); a class whose building draws something of
+    /// it (a worker's arrival, a soldier's presence in its building) marks that building too. Only bookkeeping.
+    /// </summary>
+    internal virtual void DrawnStateChanged() => System.MarkRenderInputs(this);
+
+    // only the motion sample's sources changed (Movement.Moved): the settler is compared, its inputs are not
+    void MotionChanged() => System.MarkMotion(this);
+
+    /// <summary>
+    /// The cells the last <see cref="SettlerPathChanged"/> carried, and whether one was sent since the last collection
+    /// (<see cref="SettlerSystem.CollectMotion"/> sends the change again when the tick changed the cells once more): the
+    /// presentation's bookkeeping, neither saved nor hashed.
+    /// </summary>
+    internal IReadOnlyList<MapPos>? PathCells { get; set; }
+
+    /// <inheritdoc cref="PathCells"/>
+    internal bool PathChangedSinceCollect { get; set; }
 
     /// <summary>
     /// Sets the carried package and announces the change (<see cref="CarriedPackageChanged"/>); the transport's writes go
@@ -360,6 +429,8 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     /// Slot 9: "has not arrived yet" (<c>NVillage::Workers::HasArrivedWorker</c> S 0055b4d0).
     /// </summary>
     public abstract bool HasNotArrived { get; }
+
+    float ISettlerView.WorkProgress => this is Worker worker ? worker.WorkProgress : 0f;
 
     /// <summary>
     /// Slot 10: in a work cycle.

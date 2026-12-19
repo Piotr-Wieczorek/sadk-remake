@@ -140,7 +140,8 @@ public sealed class TransportSettingsCommandTests
         Assert.Equal(commands, back.Commands.Select(c => c.Command));
 
         var older = CommandLog.Read(global::System.Convert.FromHexString(OlderLog), Commands);
-        Assert.Equal((3, 0x01020304u), (older.EndTick, older.EndChecksum!.Value));
+        // its end is the original's checksum, which this build does not read (CommandLog.Checked)
+        Assert.Equal((3, (uint?)null, false), (older.EndTick, older.EndStateHash, older.Checked));
         Assert.Equal(new SetDefenseFactor(0.75f), older.Commands[0].Command);
         var wide = (Wide)older.Commands[1].Command;
         Assert.Equal(new[] { new Cell(1, 2), new Cell(3, 4) }, wide.Path);
@@ -188,12 +189,12 @@ public sealed class TransportSettingsCommandTests
         s.Stacks.AddPackage(bread, new Routing());
         var choice = new PackageChoice<Node, Pkg>(n => n.Stacks, (p, n) => p.Waypoint == n.Name, (_, g) => transport.RankOf(0, g));
         int breadId = content.Bread.OriginalId!.Value, cornId = content.Corn.OriginalId!.Value;
-        uint before = world.ComputeChecksum();
+        uint before = world.ComputeStateHash();
 
         Assert.True(world.Execute(List((breadId, 5), (cornId, 6)), 0).Accepted);
         Assert.Equal(new[] { (breadId, 5), (cornId, 6) }, player.Priorities.Entries);
         Assert.True(player.Priorities.Initialized);
-        Assert.NotEqual(before, world.ComputeChecksum());
+        Assert.NotEqual(before, world.ComputeStateHash());
         Assert.Same(bread, choice.FindBestPackageToCarry(s, e));
 
         // unchecked: a duplicate and an unknown good stay, the first entry of a good gives its rank
@@ -204,17 +205,17 @@ public sealed class TransportSettingsCommandTests
         Assert.Empty(world.System<PlayerTable>()[1].Priorities.Entries);
 
         // the original does not survive an empty list (S 007844b0) or a sender outside the table: refused, nothing changes
-        uint set = world.ComputeChecksum();
+        uint set = world.ComputeStateHash();
         Assert.Equal(CommandResult.Refused("empty-priorities"), world.Execute(List(), 0));
         Assert.Equal(CommandResult.Refused("no-such-player"), world.Execute(List((breadId, 1)), 8));
         Assert.Equal(CommandResult.Refused("no-such-player"), world.Execute(new ResetTransportPriorities(), -1));
-        Assert.Equal(set, world.ComputeChecksum());
+        Assert.Equal(set, world.ComputeStateHash());
 
         // the reset: a player without a tribe gets an empty, initialised list; every rank is 0, the first package found wins
         Assert.True(world.Execute(new ResetTransportPriorities(), 0).Accepted);
         Assert.Empty(player.Priorities.Entries);
         Assert.True(player.Priorities.Initialized);
-        Assert.Equal(before, world.ComputeChecksum());
+        Assert.Equal(before, world.ComputeStateHash());
         Assert.Same(corn, choice.FindBestPackageToCarry(s, e));
     }
 
@@ -227,12 +228,12 @@ public sealed class TransportSettingsCommandTests
         var player = world.System<PlayerTable>()[0];
         var defaults = player.Priorities.Entries.ToArray();
         Assert.NotEmpty(defaults);
-        uint before = world.ComputeChecksum();
+        uint before = world.ComputeStateHash();
         Assert.True(world.Execute(List(defaults.Reverse().Select(d => (d.Good, 18 - d.Rank)).ToArray()), 0).Accepted);
-        Assert.NotEqual(before, world.ComputeChecksum());
+        Assert.NotEqual(before, world.ComputeStateHash());
         Assert.True(world.Execute(new ResetTransportPriorities(), 0).Accepted);
         Assert.Equal(defaults, player.Priorities.Entries);
-        Assert.Equal(before, world.ComputeChecksum());
+        Assert.Equal(before, world.ComputeStateHash());
     }
 
     // ── the goods distribution ──────────────────────────────────────────────────────────────────────────────────────
@@ -264,11 +265,11 @@ public sealed class TransportSettingsCommandTests
         int index = group.Entries.FindIndex(e => e.BuildingType != first);
         int type = group.Entries[index].BuildingType;
         group.Entries[0].Accumulator = 0.125f;
-        uint before = world.ComputeChecksum();
+        uint before = world.ComputeStateHash();
         Assert.True(world.Execute(new SetDistributionWeight(good, index, 1000f), 0).Accepted);
         Assert.Equal(1000f, group.Entries[index].Weight);
         Assert.Equal(0.125f, group.Entries[0].Accumulator);
-        Assert.NotEqual(before, world.ComputeChecksum());
+        Assert.NotEqual(before, world.ComputeStateHash());
         Assert.Equal(new[] { type, type, type }, new[] { group.PickNext(), group.PickNext(), group.PickNext() });
 
         // at least 0.001; a NaN passes the original's compare and is kept
@@ -289,7 +290,7 @@ public sealed class TransportSettingsCommandTests
         Assert.Equal(first, fresh.PickNext());
 
         // where the original would not survive: refused, nothing changes
-        uint set = world.ComputeChecksum();
+        uint set = world.ComputeStateHash();
         int noGroup = goods.First(e => e.Definition is GoodDef d && arrangement.FindGroupForGood(d) is null).OriginalId!.Value;
         int unknown = Enumerable.Range(1, 100).First(i => !registry.TryGetById(BaseKinds.Good, i, out _));
         Assert.Equal(CommandResult.Refused("no-such-entry"), world.Execute(new SetDistributionWeight(good, group.Entries.Count, 1f), 0));
@@ -298,6 +299,6 @@ public sealed class TransportSettingsCommandTests
         Assert.Equal(CommandResult.Refused("no-such-group"), world.Execute(new ResetDistribution(noGroup), 0));
         Assert.Equal(CommandResult.Refused("no-such-good"), world.Execute(new ResetDistribution(unknown), 0));
         Assert.Equal(CommandResult.Refused("no-such-player"), world.Execute(new ResetDistribution(good), 8));
-        Assert.Equal(set, world.ComputeChecksum());
+        Assert.Equal(set, world.ComputeStateHash());
     }
 }

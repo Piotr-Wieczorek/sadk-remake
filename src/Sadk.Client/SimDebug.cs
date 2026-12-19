@@ -92,7 +92,7 @@ public sealed partial class SimDebugView : PanelContainer
     readonly Label hang = new() { ThemeTypeVariation = ThemeVariations.Note, Visible = false };
     readonly Label saved = new() { ThemeTypeVariation = ThemeVariations.Note, Visible = false };
     bool done, pausedOnce;
-    uint? lastChecksum;
+    NetTickCheck? lastChecksum;
 
     public SimDebugView() { }
 
@@ -159,14 +159,30 @@ public sealed partial class SimDebugView : PanelContainer
         return b;
     }
 
+    // a tick record's checksum and last resolved command noted; the texts made only while the panel shows (a match keeps it
+    // hidden unless debug=true), and again when it is shown
     void Show(TickRecord? record)
     {
         if (record?.Checksum is { } c) lastChecksum = c;
-        foreach (var e in record?.Events.ToArray() ?? Array.Empty<SimEvent>())
-            if (e is CommandResolved r) last.Text = Locale.Format("!core.game.simdebug.last", $"{r.Command} ({r.Result})");
+        if (record is not null)
+            foreach (var e in record.Events.Span)
+                if (e is CommandResolved r) lastResolved = r;
+        if (IsVisibleInTree()) Refresh();
+    }
+
+    CommandResolved? lastResolved;
+
+    void Refresh()
+    {
+        if (lastResolved is { } r) last.Text = Locale.Format("!core.game.simdebug.last", $"{r.Command} ({r.Result})");
         var clock = Host.Clock;
         status.Text = Locale.Format("!core.game.simdebug.status", clock.Tick, Host.Net.NetTick, clock.TimeScale,
-                                    lastChecksum is { } sum ? sum.ToString("x8") : "–");
+                                    lastChecksum is { } sum ? $"{sum.Random:x8} {sum.Hash:x8}" : "–");
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationVisibilityChanged && IsVisibleInTree()) Refresh();
     }
 
     public override void _Process(double delta)

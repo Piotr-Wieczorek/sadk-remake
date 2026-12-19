@@ -80,6 +80,8 @@ public sealed partial class ResourceSystem : IMapPartSource, ISaveSection
     /// </summary>
     public void Load(SaveReader r, SaveLoad load)
     {
+        // the first collection after the load compares every animal
+        collectAllAnimals = true;
         r.Section("Remake ActiveDeposits", 0);
         int n = r.Count(20);
         var order = new List<Deposit>(n);
@@ -123,12 +125,26 @@ public sealed partial class ResourceSystem : IMapPartSource, ISaveSection
     /// tree set. The active list and the density grid are derived (rebuilt at load) and follow at the end, so the hash also
     /// checks their consistency.
     /// </summary>
-    public override void WriteState(ChecksumWriter w)
+    public override void WriteState(ChecksumWriter w) => WriteStatePiece(0, 1, w);
+
+    /// <summary>
+    /// The lockstep checks the resources in a piece per 262,144 cells of the map (docs/remake/multiplayer.md §6; a 1024 x 1024 map
+    /// holds some 98,000 deposits, 8 ms to hash whole on a capped processor).
+    /// </summary>
+    public override int StatePieces => PiecesByMapArea(1 << 18);
+
+    /// <summary>
+    /// A share of the deposits in vector order and of the animals by ascending id (<see cref="SimSystem.PieceRange"/>), each list
+    /// after its count; piece 0 with the roam values, the tree set and the active list; a share of the density grid.
+    /// </summary>
+    public override void WriteStatePiece(int piece, int pieces, ChecksumWriter w)
     {
         w.Bool(Initialized);
         w.Int32(deposits.Count);
-        foreach (var d in deposits)
+        var share = PieceRange(deposits.Count, piece, pieces);
+        for (int i = share.Start.Value; i < share.End.Value; i++)
         {
+            var d = deposits[i];
             w.Int32(d.TypeId);
             w.Int64(d.Id.Value);
             w.Int32(d.Cell.X); w.Int32(d.Cell.Y);
@@ -138,9 +154,12 @@ public sealed partial class ResourceSystem : IMapPartSource, ISaveSection
             w.Int32(d.DepletedTicks);
             w.Int32(d.TtlWithoutOwner);
         }
-        w.Int32(animals.Count);
-        foreach (var a in animals.Values)
+        var values = animals.Values;
+        w.Int32(values.Count);
+        share = PieceRange(values.Count, piece, pieces);
+        for (int i = share.Start.Value; i < share.End.Value; i++)
         {
+            var a = values[i];
             w.Int32(a.TypeId);
             w.Int64(a.Id.Value);
             w.Single(a.TimeStamp);
@@ -154,7 +173,10 @@ public sealed partial class ResourceSystem : IMapPartSource, ISaveSection
                 w.UInt32(a.PathIndex);
                 w.Bool(a.PathNew);
             }
-            foreach (var c in new[] { a.Registered, a.Cell, a.Target, a.Next }) { w.Int32(c.X); w.Int32(c.Y); }
+            w.Int32(a.Registered.X); w.Int32(a.Registered.Y);
+            w.Int32(a.Cell.X); w.Int32(a.Cell.Y);
+            w.Int32(a.Target.X); w.Int32(a.Target.Y);
+            w.Int32(a.Next.X); w.Int32(a.Next.Y);
             w.Single(a.Interpolator.Progress);
             w.Single(a.Interpolator.CarryOver);
             w.Single(a.Interpolator.StepRate);
@@ -163,11 +185,14 @@ public sealed partial class ResourceSystem : IMapPartSource, ISaveSection
             w.Int64(a.Hunter.Value);
             w.UInt32(a.StackIndex);
         }
-        w.Int32(RoamTurn);
-        w.Int32(RoamSearchesThisTick);
-        w.Int32(MapTreeType);
-        w.Int32(active.Count);
-        foreach (var d in active) w.Int64(d.Id.Value);
-        w.Int32s(animalAreas);
+        if (piece == 0)
+        {
+            w.Int32(RoamTurn);
+            w.Int32(RoamSearchesThisTick);
+            w.Int32(MapTreeType);
+            w.Int32(active.Count);
+            foreach (var d in active) w.Int64(d.Id.Value);
+        }
+        w.Int32s(animalAreas.AsSpan()[PieceRange(animalAreas.Length, piece, pieces)]);
     }
 }

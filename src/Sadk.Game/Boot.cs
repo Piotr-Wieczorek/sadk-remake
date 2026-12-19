@@ -34,7 +34,8 @@ namespace Sadk.Game;
 /// checks every asset and ends the game with the result); <c>--press=&lt;button text&gt;[;...]</c> then presses those buttons one
 /// after the other, as the player would (each must be visible; the text or its start; a check box is ticked or
 /// unticked); <c>--trace-intents</c> logs every intent and the mods' intent
-/// table; <c>--trace-audio</c> logs every sound started; <c>--quit</c> ends right after the start unless <c>--emit</c> or a picture is asked for; <c>--shot=&lt;png file&gt;</c> saves a
+/// table; <c>--trace-audio</c> logs every sound started and the music's fades; <c>--record-audio=&lt;wav file&gt;</c> records the
+/// mixer's Master bus (or <c>--record-bus=&lt;name&gt;</c>) into that file when the game ends; <c>--quit</c> ends right after the start unless <c>--emit</c> or a picture is asked for; <c>--shot=&lt;png file&gt;</c> saves a
 /// picture of the window once the intents have settled (then quits with <c>--quit</c>); with <c>--shot-after=&lt;seconds&gt;</c> the
 /// picture is taken after that time whatever shows (the next frame drawn after it), and the game ends;
 /// <c>--shot-count=&lt;n&gt;</c> with <c>--shot-every=&lt;seconds&gt;</c> takes a sequence of <c>n</c> pictures from then on, numbered
@@ -89,7 +90,7 @@ public partial class Boot : Node
             Args[kv[0]] = kv.Length > 1 ? kv[1] : "";
         }
         // a release unpacked by the old game to install itself over its game folder, then end (GameUpdater)
-        if (GameUpdater.ApplyIfAsked(Args)) { GetTree().Quit(); return; }
+        if (GameUpdater.ApplyIfAsked(Args)) { Quit(); return; }
         UserData.RootOverride = OS.GetUserDataDir();
         settings = LoadSettings();
         GD.Print($"game {Sadk.Engine.Mods.EngineInfo.Version}, lockstep build {Sadk.Session.LockstepBuild.Short}");
@@ -152,6 +153,8 @@ public partial class Boot : Node
         AddChild(world);
         // the audio of the whole run (docs/sim/audio.md): its buses, the volumes, the mod set's sounds once it is loaded
         Sadk.Presentation.Audio.AudioService.Trace = Args.ContainsKey("trace-audio");
+        Sadk.Presentation.Audio.AudioService.RecordTo = Args.GetValueOrDefault("record-audio") is { Length: > 0 } recordTo ? recordTo : null;
+        if (Args.GetValueOrDefault("record-bus") is { Length: > 0 } recordBus) Sadk.Presentation.Audio.AudioService.RecordBus = recordBus;
         AddChild(new Sadk.Presentation.Audio.AudioService());
         // the mouse cursor of the whole run (nUi::Cursor, cursors.xml): its pictures once the mod set is loaded
         AddChild(new Sadk.Presentation.Ui.UiCursor());
@@ -179,7 +182,7 @@ public partial class Boot : Node
         bus.HostMode(EngineIds.Shell, () => new ShellMode());
         bus.HostMode(EngineIds.Mods, () => new ModsMode());
         bus.HostOverlay(EngineIds.Options, () => new OptionsOverlay());
-        bus.HostHandler(EngineIds.Quit, i => GetTree().Quit(i.Int("code")));
+        bus.HostHandler(EngineIds.Quit, i => Quit(i.Int("code")));
         // the player's language: every translated control follows at once; the choice is kept in settings.xml
         bus.HostHandler(EngineIds.Language, i =>
         {
@@ -231,15 +234,15 @@ public partial class Boot : Node
                     GetViewport().GetTexture().GetImage().SavePng(path);
                     GD.Print($"saved {path}");
                 }
-                GetTree().Quit(0);
+                Quit(0);
             };
         if (MissingFolders(engineThere) is { } missing)
         {
             // the game folder lacks what the build puts beside the program (an export made without tools/export-game.sh, a
             // copy without its folders): said in plain English, since the engine's texts are in engine/ themselves
             GD.PrintErr($"game folder incomplete: {missing}");
-            if (Unattended) { GetTree().Quit(3); return; }
-            Show(new MessageScreen($"The game's own files are missing: {missing}\n\nThe folders \"engine\" and \"base\" belong next to the "
+            if (Unattended) { Quit(3); return; }
+            Show(new StartMessage($"The game's own files are missing: {missing}\n\nThe folders \"engine\" and \"base\" belong next to the "
                 + "program. Build the game with tools/export-game.sh, or start it from the Godot editor once the solution is built."));
             return;
         }
@@ -277,10 +280,29 @@ public partial class Boot : Node
 
     public override void _ExitTree()
     {
+        QuitWatch.Begin("the scene tree is taken down");
         if (!double.IsNaN(saveAt)) SaveSettings();
+        QuitWatch.Step("the settings are saved");
         mapEntry?.Settle();
+        QuitWatch.Step("the map entry is settled");
         // a release downloaded without asking installs itself once this game has ended
         GameUpdater.BeforeQuit();
+        QuitWatch.Step("the start's node has left the tree; Godot frees the rest and ends the .NET side");
+    }
+
+    public override void _Notification(int what)
+    {
+        // the window's close button quits without a call of Quit (Godot accepts it itself)
+        if (what == NotificationWMCloseRequest) QuitWatch.Begin("the window was closed");
+    }
+
+    /// <summary>
+    /// Ends the game after this frame with an exit code; the quit's watch starts (<see cref="QuitWatch"/>).
+    /// </summary>
+    void Quit(int code = 0)
+    {
+        QuitWatch.Begin(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Quit({code}) was called"));
+        GetTree().Quit(code);
     }
 
     /// <summary>
@@ -345,9 +367,10 @@ public partial class Boot : Node
         catch (Exception e)
         {
             GD.PrintErr($"start failed: {e}");
-            if (Unattended) { GetTree().Quit(5); return; }
+            if (Unattended) { Quit(5); return; }
+            if (StartScreen is { } shown) shown.QueueFree();
             string log = ProjectSettings.GlobalizePath((string)ProjectSettings.GetSetting("debug/file_logging/log_path"));
-            Show(new MessageScreen(Locale.Format("!engine.startfailed", e.Message, log)));
+            Show(new StartMessage(Locale.Format("!engine.startfailed", e.Message, log)));
         }
     }
 
@@ -366,7 +389,7 @@ public partial class Boot : Node
             // assets.md §4.1 step 3: no start without the installation; say which folder was expected
             var expected = !string.IsNullOrEmpty(given) ? given : recorded;
             GD.PrintErr(expected is null ? "no installation found" : $"installation missing: {expected}");
-            if (Unattended) { GetTree().Quit(2); return; }
+            if (Unattended) { Quit(2); return; }
             Show(new InstallScreen(expected, path => _ = Guarded(() => Start(path))));
             return;
         }
@@ -379,10 +402,10 @@ public partial class Boot : Node
             if (Unattended) folder = UserData.DefaultConversionFolder;
             else
             {
-                var ask = new ConversionFolderScreen(UserData.DefaultConversionFolder);
+                var ask = new ConversionFolderScreen(UserData.DefaultConversionFolder, install);
                 Show(ask);
                 folder = await ask.Choice;
-                if (folder is null) { GetTree().Quit(); return; }
+                if (folder is null) { Quit(); return; }
             }
         }
         settings.ConversionFolder = folder;
@@ -396,18 +419,37 @@ public partial class Boot : Node
         GD.Print($"installation {install.Root}: {id}{(id.IsKnown ? "" : " (not the known build)")}");
         ConversionFolder = conversionFolder;
         GD.Print($"conversion: {ConversionFolder}");
-        Show(new MessageScreen("!engine.check"));
-        var check = await Task.Run(() => StartCheck.Run(install, ConversionFolder));
+        string? language = Args.GetValueOrDefault("language") is { Length: > 0 } lang ? lang : settings.Language;
+        // the converted installation mounted and its texts started (assets.md §8: the player's language, else the
+        // installation's); its loading panel then stands from the first frame to the finished main menu
+        bool mounted = false;
+        void Mount()
+        {
+            GameAssets.MountConversion(ConversionFolder);
+            GameText.Start(id.Language, language);
+            mounted = true;
+        }
+        if (Converted(ConversionFolder)) Mount();
+        // the check runs on a worker while the panel is made and drawn
+        var checking = Task.Run(() => StartCheck.Run(install, ConversionFolder));
+        await StartStage(StartStages.Stage.Check, draw: false, install);
+        var check = await checking;
         GD.Print($"start check: {check.State}, {check.JobsToRun.Count} jobs");
         if (check.NeedsConversion)
         {
-            var conversion = new ConversionScreen();
+            HideStartScreen();
+            var conversion = new ConversionScreen(install);
             Show(conversion);
             var result = await conversion.Run(install, ConversionFolder, check, autoContinue: Unattended);
             GD.Print($"conversion: {result.Ran} jobs in {result.Elapsed.TotalSeconds:F1} s, {result.Failed} failed");
+            // the converted files changed under the mounted layer
+            Mount();
         }
+        else if (!mounted) Mount();
         // the comparison with the original (assets.md §4.1); differences the player has not accepted are shown once
-        var record = await Task.Run(() => Converter.Reverify(install, ConversionFolder));
+        var comparing = Task.Run(() => Converter.Reverify(install, ConversionFolder));
+        await StartStage(StartStages.Stage.Compare, draw: false, install);
+        var record = await comparing;
         if (record?.Verification is { } v)
         {
             GD.Print(v.Edition is null ? "original: no reference edition for this installation"
@@ -417,18 +459,17 @@ public partial class Boot : Node
                 foreach (var d in v.Differences.Take(20)) GD.Print("  " + d);
                 if (!Unattended)
                 {
-                    var differences = new DifferencesScreen(v);
+                    HideStartScreen();
+                    var differences = new DifferencesScreen(v, install);
                     Show(differences);
-                    if (!await differences.Choice) { GetTree().Quit(); return; }
+                    if (!await differences.Choice) { Quit(); return; }
                     Converter.AcceptDifferences(ConversionFolder);
                 }
             }
         }
-        GameAssets.MountConversion(ConversionFolder);
-        // the texts (assets.md §8): the player's language, else the installation's
-        GameText.Start(id.Language, Args.GetValueOrDefault("language") is { Length: > 0 } lang ? lang : settings.Language);
 
         // the mods (mods.md §6.1 steps 1-8): the profile's set; on errors the player may go on with the base game
+        await StartStage(StartStages.Stage.Mods, draw: true, install);
         GameMods.Scan(Args.TryGetValue("mod-dir", out var dev) ? dev.Split(';', StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>());
         // the profile's mods, plus the ones --enable switches on for this run only (a mod under development, started
         // from its project with `dotnet run`)
@@ -437,9 +478,10 @@ public partial class Boot : Node
         if (modErrors.Count > 0)
         {
             foreach (var e in modErrors) GD.PrintErr($"mods: {e}");
-            if (Unattended) { GetTree().Quit(3); return; }
+            if (Unattended) { Quit(3); return; }
             // the start goes on with the built-in base game alone; the mods screen changes the enabled set
-            Show(new MessageScreen(Locale.Format("!engine.modsfailed", string.Join("\n", modErrors))));
+            HideStartScreen();
+            Show(new StartMessage(Locale.Format("!engine.modsfailed", string.Join("\n", modErrors)), install));
             await ToSignal(GetTree().CreateTimer(3.0, processAlways: true, processInPhysics: false, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
             GameMods.Load(Array.Empty<string>());
         }
@@ -448,15 +490,24 @@ public partial class Boot : Node
             // an enabled mod that is not installed (removed from the mods folder, or retired as refined was) is left out and
             // logged by the load: the player learns why it is gone; the mods screen lists it too, and its "Apply" writes the
             // profile without it
-            Show(new MessageScreen(Locale.Format("!engine.modsleftout", string.Join("\n", GameMods.Warnings))));
+            HideStartScreen();
+            Show(new StartMessage(Locale.Format("!engine.modsleftout", string.Join("\n", GameMods.Warnings)), install));
             await ToSignal(GetTree().CreateTimer(3.0, processAlways: true, processInPhysics: false, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
         }
         GD.Print($"file system: {string.Join(", ", GameAssets.Vfs.Layers.Select(l => $"{l.Name} ({l.Count} files)"))}");
 
         // the mods take over: engine.start, then the intents of the command line once the start has settled
         var bus = GameMods.Intents;
+        await StartStage(StartStages.Stage.Menu, draw: true, install);
         bus.Emit(new Intent(EngineIds.Start, null, IntentTable.Engine));
         await Settle(bus);
+        // the first mode stands under the panel: its first frames, the sweep of the start's garbage, the wait while it makes its
+        // first picture (the main menu's 3D village), then the fade over it
+        if (StartScreen is { } shown)
+        {
+            shown.SetProgress(StartStages.Status(StartStages.Stage.Hold), StartStages.Fraction(StartStages.Stage.Hold));
+            shown.Finish(() => modeView is IPreparingView { Preparing: true });
+        }
         // a release looks for a newer one once the main menu is there; a run nobody watches never does
         if (!Unattended && !Args.ContainsKey("emit") && !Args.ContainsKey("shot")) GameUpdater.Start(bus);
         if (Args.TryGetValue("emit", out var emits))
@@ -469,7 +520,7 @@ public partial class Boot : Node
             foreach (var text in presses.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 var button = FindButton(GetTree().Root, text, exact: true) ?? FindButton(GetTree().Root, text, exact: false);
-                if (button is null) { GD.PrintErr($"--press: no visible button \"{text}\""); if (Unattended) { GetTree().Quit(4); return; } break; }
+                if (button is null) { GD.PrintErr($"--press: no visible button \"{text}\""); if (Unattended) { Quit(4); return; } break; }
                 GD.Print($"--press: {(button is Button pressed ? Shown(pressed) : "")}");
                 if (button.ToggleMode) button.ButtonPressed = !button.ButtonPressed;   // a check box: ticked or unticked
                 else button.EmitSignal(BaseButton.SignalName.Pressed);
@@ -478,14 +529,83 @@ public partial class Boot : Node
         if (Args.TryGetValue("script", out var script)) _ = RunScript(bus, script);
         if (Args.TryGetValue("shot", out var shot) && !Args.ContainsKey("shot-after"))
         {
+            // the picture of the intents' screen, not of the start's panel over it
+            if (StartScreen is { } covering) await ToSignal(covering, Node.SignalName.TreeExiting);
             for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             GetViewport().GetTexture().GetImage().SavePng(shot);
             GD.Print($"saved {shot}");
-            if (Unattended) GetTree().Quit(0);
+            if (Unattended) Quit(0);
             return;
         }
-        if (Unattended && !Args.ContainsKey("emit") && !Args.ContainsKey("shot-after") && !Args.ContainsKey("script")) GetTree().Quit(0);
+        if (Unattended && !Args.ContainsKey("emit") && !Args.ContainsKey("shot-after") && !Args.ContainsKey("script")) Quit(0);
+    }
+
+    /// <summary>
+    /// The loading panel of the start (<see cref="LoadingScreen"/>, <see cref="StartStages"/>): from the first frame of a start
+    /// on a converted installation over every step of the start, hidden while a screen of the start asks the player
+    /// something, and over the first mode until its first picture stands; null when none is shown (before a conversion) or
+    /// after its fade.
+    /// </summary>
+    public LoadingScreen? StartScreen => startScreen is not null && IsInstanceValid(startScreen) && !startScreen.IsQueuedForDeletion() ? startScreen : null;
+
+    LoadingScreen? startScreen;
+
+    // the view of the mode shown (ModeHost), which the start's panel waits for while it prepares its first picture
+    object? modeView;
+
+    /// <summary>
+    /// A mode's view is shown (<see cref="ModeHost.ShowMode"/>); null when it went.
+    /// </summary>
+    public void ModeShown(object? view) => modeView = view;
+
+    /// <summary>
+    /// A mode's or an overlay's view goes (<see cref="ModeHost.Remove"/>).
+    /// </summary>
+    public void Forgotten(object? view)
+    {
+        if (ReferenceEquals(view, modeView)) modeView = null;
+    }
+
+    /// <summary>
+    /// Whether the conversion folder holds a converted installation (its files may still be stale: the start check says).
+    /// </summary>
+    static bool Converted(string conversionFolder) => Directory.Exists(Path.Combine(conversionFolder, "data", "game"));
+
+    /// <summary>
+    /// A stage of the start begins: its status text and the bar's place on the start's panel, made when the converted
+    /// installation is mounted and shown again after a screen that asked. A stage whose work runs on the main thread waits for
+    /// a frame drawn with them first (<paramref name="draw"/>); one whose work runs on a worker thread is drawn while it works.
+    /// Without the conversion (the first start) the start's own look says that the installation is checked.
+    /// </summary>
+    async Task StartStage(StartStages.Stage stage, bool draw, Installation install)
+    {
+        string status = StartStages.Status(stage);
+        if (StartScreen is null && startScreen is null && Converted(ConversionFolder) && GameAssets.Vfs.Layers.Any(l => l.Name == "install"))
+        {
+            var made = System.Diagnostics.Stopwatch.StartNew();
+            var rc = new Sadk.Presentation.Rendering.RenderContext(GameAssets.Vfs, GameAssets.Cache, new Sadk.Engine.Registry.Registry(), null);
+            startScreen = LoadingScreen.Of(rc, "start", "the start");
+            AddChild(startScreen);
+            foreach (var line in rc.Log) GD.PrintErr($"start: {line}");
+            GD.Print($"start: the loading panel made in {made.ElapsedMilliseconds} ms");
+        }
+        if (StartScreen is { } shown)
+        {
+            shown.Visible = true;
+            shown.SetProgress(status, StartStages.Fraction(stage));
+        }
+        else if (stage == StartStages.Stage.Check) Show(new StartMessage(status, install));
+        if (draw) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+    }
+
+    /// <summary>
+    /// A screen of the start asks the player (the conversion, the differences, a mod problem): the start's panel steps aside
+    /// until the next stage.
+    /// </summary>
+    void HideStartScreen()
+    {
+        if (StartScreen is { } shown) shown.Visible = false;
     }
 
     /// <summary>
@@ -513,7 +633,7 @@ public partial class Boot : Node
     {
         string[] lines;
         try { lines = File.ReadAllLines(file); }
-        catch (IOException e) { GD.PrintErr($"--script: {e.Message}"); if (Unattended) GetTree().Quit(4); return; }
+        catch (IOException e) { GD.PrintErr($"--script: {e.Message}"); if (Unattended) Quit(4); return; }
         double start = PresentationClock.Current.Real;
         foreach (var raw in lines)
         {
@@ -535,7 +655,7 @@ public partial class Boot : Node
             switch (words[0])
             {
                 case "quit":
-                    GetTree().Quit(words.Length > 1 && int.TryParse(words[1], out int code) ? code : 0);
+                    Quit(words.Length > 1 && int.TryParse(words[1], out int code) ? code : 0);
                     return;
                 case "shot" when words.Length >= 2:
                     await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);

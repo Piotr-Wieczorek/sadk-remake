@@ -3,7 +3,9 @@ using Godot;
 using Core.Game.Rendering.Buildings;
 using Core.Game.Rendering.Hud;
 using Core.Game.Rendering.Panels;
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace Core.Game.Rendering.Selection;
 
@@ -11,6 +13,7 @@ namespace Core.Game.Rendering.Selection;
 /// What the catapult box (<c>InfoBoxCatapult</c>, kind 0xe, <c>menuingame.xml &lt;infoboxCatapult&gt;</c>) shows
 /// (<c>InfoBoxCatapult::Update</c> S 006329f0).
 /// </summary>
+[ModApi(Since = "0.3")]
 public sealed record CatapultBoxContent
 {
     /// <summary>
@@ -60,6 +63,7 @@ public static class InfoBoxCatapult
     /// selection otherwise, which <see cref="SelectionRules"/> never gives this kind): the health, the stones and the target (the
     /// headline and the worker are the part's, <see cref="CatapultBoxPart"/>).
     /// </summary>
+    [ReadsWorld]
     public static CatapultBoxContent Content(IWorldView world, IBuildingView b)
     {
         var stones = new List<GoodSlot>();
@@ -69,9 +73,10 @@ public static class InfoBoxCatapult
             for (int i = 0; i < n; i++) stones.Add(new GoodSlot(good, Amount: 1));
         foreach (var r in b.Requests)
             stones.Add(r.OnTheWay ? new GoodSlot(r.Good, Amount: 1, Arrow: true, Unit: r.Package) : new GoodSlot(r.Good, NotAvailable: true));
-        var target = world.TryGet<Building>(b.Id, out var building) ? building.Military.Catapult.Target : MapPos.None;
+        world.TryGet<IMilitaryBuildingView>(b.Id, out var catapult);
+        var target = catapult?.CatapultTarget ?? MapPos.None;
         bool inMap = world.Map is { } map && map.InMap(target);
-        var at = inMap ? world.View<VillageSystem>()?.BuildingAt(target)?.Id ?? EntityId.None : EntityId.None;
+        var at = inMap ? catapult!.CatapultTargetBuilding : EntityId.None;
         return new CatapultBoxContent { Health = b.HitpointRatio, Stones = stones, TargetInMap = inMap, TargetBuilding = at };
     }
 
@@ -83,10 +88,40 @@ public static class InfoBoxCatapult
 }
 
 /// <summary>
+/// The catapult box's content (<see cref="CatapultBoxPart"/>): the catapult's values (<see cref="CatapultBoxContent"/>) and its
+/// worker.
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed class CatapultShown : BoxContent
+{
+    public override bool HeadlineFromBuilding => true;
+
+    /// <summary>
+    /// The content shown; null without a selected building.
+    /// </summary>
+    public CatapultBoxContent? Content { get; set; }
+
+    /// <summary>
+    /// The worker's button (<c>worker</c>); null for a type without a worker.
+    /// </summary>
+    public GoodSlot? Worker { get; set; }
+
+    public override void Read(IWorldView world, SelectionTarget target, int local)
+    {
+        base.Read(world, target, local);
+        Content = null;
+        Worker = null;
+        if (target.Kind != GameSelection.Building || !world.TryGet<IBuildingView>(target.Id, out var b)) return;
+        Content = InfoBoxCatapult.Content(world, b);
+        Worker = InfoBoxContent.WorkerOf(world, b);
+    }
+}
+
+/// <summary>
 /// The catapult box (<c>InfoBoxCatapult</c>, kind 0xe; <c>InfoBoxCatapult::Update</c> S 006329f0): <see cref="Content"/> and the
 /// worker (<c>GoodButton::SetFromBuildingWorker</c> S 006308b0).
 /// </summary>
-public sealed class CatapultBoxPart : InfoBoxPart
+public sealed class CatapultBoxPart : InfoBoxPart<CatapultShown>
 {
     /// <summary>
     /// The members (<c>InfoBoxCatapult::ctor</c> S 00632500, the parents read from the disassembly: each member's <c>Create</c>
@@ -106,32 +141,16 @@ public sealed class CatapultBoxPart : InfoBoxPart
     Texture2D? targetPicture;
     EntityId previewTarget = EntityId.None;
 
-    public override bool HeadlineFromBuilding => true;
+    /// <inheritdoc cref="CatapultShown.Content"/>
+    public CatapultBoxContent? Content => Shown.Content;
+
+    /// <inheritdoc cref="CatapultShown.Worker"/>
+    public GoodSlot? Worker => Shown.Worker;
 
     /// <summary>
-    /// The box's content, null without a selected building.
-    /// </summary>
-    public CatapultBoxContent? Content { get; private set; }
-
-    /// <summary>
-    /// The worker button (<see cref="InfoBoxContent.WorkerOf"/>).
-    /// </summary>
-    public GoodSlot? Worker { get; private set; }
-
-    /// <summary>
-    /// The building whose picture the box shows (<c>InfoBoxCatapult+0x4a20</c>), none when it shows the layout's.
+    /// The building whose picture the target shows, none while the layout's picture shows.
     /// </summary>
     public EntityId PreviewTarget => previewTarget;
-
-    public override void Update(IWorldView world, SelectionTarget target, int local)
-    {
-        base.Update(world, target, local);
-        Content = null;
-        Worker = null;
-        if (target.Kind != GameSelection.Building || !world.TryGet<IBuildingView>(target.Id, out var b)) return;
-        Content = InfoBoxCatapult.Content(world, b);
-        Worker = InfoBoxContent.WorkerOf(world, b);
-    }
 
     // InfoBoxCatapult::Update S 006329f0
     public override void Refresh()

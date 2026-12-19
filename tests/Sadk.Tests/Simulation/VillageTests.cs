@@ -620,7 +620,7 @@ public sealed class VillageTests
             Assert.Equal(b.WorkerCount, lb.WorkerCount);
             Assert.Equal(run.Village.IsOccupied(b), loaded.Village.IsOccupied(lb));
             Assert.Equal(settlers.ById(b.WorkerSlots[0])?.State, loaded.World.System<SettlerSystem>().ById(lb.WorkerSlots[0])?.State);
-            Assert.Equal(run.World.ComputeChecksum(), loaded.World.ComputeChecksum());
+            Assert.Equal(run.World.ComputeStateHash(), loaded.World.ComputeStateHash());
         }
 
         for (int step = 0; step < 400; step++)
@@ -646,7 +646,7 @@ public sealed class VillageTests
         {
             run.Tick();
             loaded!.Tick();
-            Assert.Equal(run.World.ComputeChecksum(), loaded.World.ComputeChecksum());
+            Assert.Equal(run.World.ComputeStateHash(), loaded.World.ComputeStateHash());
             Assert.Equal(b.WorkerSlots.ToArray(), lb!.WorkerSlots.ToArray());
         }
     }

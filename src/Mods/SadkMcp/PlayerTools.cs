@@ -20,7 +20,10 @@ namespace SadkMcp;
 /// of the menu the cell opens), the settings panel's confirm and sliders, the speed button, the free-game panel's controls. So
 /// the screen's own rules decide what is possible, and every command is the one the screen sends.</description></item>
 /// </list>
-/// Each tool runs on the main thread between two frames.
+/// Each tool runs on the main thread between two frames. What a tool reads of the world it asks of the thread that holds it
+/// (<see cref="Seen{T}"/>, a question of the match's context) or takes from what the game screen already shows (the match's
+/// roster, the selection's facts, the shown info box's content), and it waits for the screen to settle after a click or a
+/// command (<see cref="Settled"/>), since the screen's own answers come a frame later.
 /// </summary>
 public sealed partial class PlayerTools
 {
@@ -31,21 +34,63 @@ public sealed partial class PlayerTools
     readonly Func<int> maxWait;
     // the newest message id the agent has been shown (get_messages, wait)
     long seenMessage = -1;
-    // the driver's advance count when the agent last sent a command (AgentClock.Advances)
-    long actedAt = -1;
 
     /// <summary>
-    /// The agent sent a command: until the driver advances again its effects are not on the game screen.
+    /// Waits until the game screen shows what the agent's last click or command changed. The simulation runs on its own
+    /// thread, so no count of frames tells that; a question does: the simulation's thread serves commands before questions
+    /// and hands a tick's records over before its answers, so when a question asked now is answered, the command has run
+    /// and its events are on the screen. The screen then asks what it shows of them (the selection's facts, a box's
+    /// content), and a second question, asked a frame later, is answered after those. Without a match: two frames.
     /// </summary>
-    void Acted() => actedAt = clock.Advances;
+    async Task Settled()
+    {
+        if (!screen.InMatch || screen.Driver is null)
+        {
+            await nextFrame();
+            await nextFrame();
+            return;
+        }
+        await Seen(_ => 0);
+        await nextFrame();
+        await Seen(_ => 0);
+        await nextFrame();
+    }
 
     /// <summary>
-    /// What the agent's commands changed since the last advance is not drawn yet (the match holds).
+    /// Asks the match's world once: <paramref name="read"/> runs on the thread that holds the world, between two ticks, and
+    /// returns plain data (JSON, numbers, keys); the answer comes with a later frame, also while the match holds. A refusal
+    /// thrown in the read (<see cref="ToolException"/>) is the tool's.
     /// </summary>
-    bool Undrawn => actedAt == clock.Advances && clock.Holding;
+    async Task<T> Seen<T>(Func<IWorldView, T> read)
+    {
+        var c = Context();
+        (T Value, Exception? Error)? answer = null;
+        c.Ask(world =>
+        {
+            try
+            {
+                return (read(world), (Exception?)null);
+            }
+            catch (Exception e)
+            {
+                return (default(T)!, e);
+            }
+        }, r => answer = r);
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        while (answer is null)
+        {
+            if (!screen.InMatch || !ReferenceEquals(screen.Context, c)) throw new ToolException("the match ended");
+            if (time.Elapsed.TotalSeconds > maxWait()) throw new ToolException("the game did not answer in time");
+            await nextFrame();
+            // the answers are handed over once per frame by the match; here too, for a frame in which the match's own turn
+            // does not come (a paused tree)
+            c.Questions.Take();
+        }
+        if (answer.Value.Error is { } error) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        return answer.Value.Value;
+    }
 
-    const string UndrawnNote = "the match holds: what your commands changed since your last wait (new sites, flags, streets) is in the " +
-                               "game but not yet drawn on the screen, so a click does not find it yet; wait (1 tick is enough) to see it";
+    async Task<ToolResult> SeenJson(Func<IWorldView, JsonNode?> read) => ToolResult.Json(await Seen(read));
 
     public PlayerTools(ModContext ctx, GameScreen screen, AgentClock clock, Func<Task> nextFrame, Func<int> maxWait)
     {
@@ -87,23 +132,30 @@ public sealed partial class PlayerTools
         """;
 
     /// <summary>
-    /// The match's world, or a refusal the agent reads when no match runs.
+    /// The running match's context, or a refusal the agent reads when no match runs.
     /// </summary>
-    IWorldView Match()
+    Core.Game.Rendering.MatchContext Context()
     {
-        if (!screen.InMatch || screen.World is not { } world) throw new ToolException("no match is running: start one with start_free_game (from the main menu)");
-        return world;
+        if (!screen.InMatch || screen.Context is not { } c) throw new ToolException("no match is running: start one with start_free_game (from the main menu)");
+        return c;
     }
+
+    /// <summary>
+    /// What the main thread has of the match's world: its fixed values (the setup, the registry, the configs) and the grid
+    /// mirror. Everything else is asked (<see cref="Seen{T}"/>).
+    /// </summary>
+    IWorldView Match() => Context().World;
 
     IMapView Map() => Match().Map ?? throw new ToolException("the match has no map");
 
-    IPlayerView Me()
-    {
-        var w = Match();
-        return w.View<IPlayersView>()?.PlayerOf(screen.Local) ?? throw new ToolException("the match has no player table");
-    }
+    /// <summary>
+    /// The local player's row of the match's roster (tribe, team, name).
+    /// </summary>
+    Core.Game.ReadModel.Queries.PlayerRow Me() => Context().Players.Of(screen.Local);
 
-    TribeDef MyTribe() => Me().Tribe?.Definition as TribeDef ?? throw new ToolException("the local player has no tribe");
+    TribeDef MyTribe() => Context().Players.TribeOf(screen.Local) ?? throw new ToolException("the local player has no tribe");
+
+    static bool Explored(IMapView? m, MapPos c, int local) => m is not null && m.InMap(c) && m.IsExplored(c, local);
 
     bool Explored(MapPos c) => screen.World?.Map is { } m && m.InMap(c) && m.IsExplored(c, screen.Local);
 

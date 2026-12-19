@@ -65,11 +65,11 @@ public sealed partial class CurrentMatch
     /// The map's name of the running match, translated (a text key in the original's maps), which the default save name ends
     /// in (S 0060dd90).
     /// </summary>
-    public string MapName => Host?.World.View<IMapInfoView>() is { } info ? TranslationServer.Translate(info.Name).ToString() : "match";
+    public string MapName => MapInfo is { Name: { Length: > 0 } name } ? TranslationServer.Translate(name).ToString() : "match";
 
     /// <summary>
-    /// Writes the running match into the save folder, between two ticks (the handler runs from the input, outside the tick
-    /// driver's advance; docs/remake/sim-boundary.md §9), also while paused: under <see cref="SaveParams.Name"/> made safe
+    /// Writes the running match into the save folder, as it stands between two ticks (docs/remake/sim-boundary.md §9), also
+    /// while paused: under <see cref="SaveParams.Name"/> made safe
     /// (<see cref="SafeSaveName"/>; the save panel's, <c>GameFile_Save(0x6e, name)</c> S 005aa260; the autosave's and the quick
     /// save's), or under the default name without one; with the local player's message list (<see cref="MessageArchive"/>, §7).
     /// The file is <c>.aav</c>, or <c>.aavx</c> when a mod of the match changes the simulation (<see cref="SaveGame.FileExtensionFor(Sadk.Engine.Simulation.World)"/>);
@@ -85,35 +85,68 @@ public sealed partial class CurrentMatch
     void SaveMatch(SaveParams p) => SaveNow(p.Name);
 
     /// <summary>
-    /// <see cref="SaveMatch"/> at once, from the caller's frame (the autosave of a network match writes the tick its driver stands
-    /// at before it lets the ticks go on, docs/remake/multiplayer.md §9): the name as written, or null when nothing was written. In a
-    /// network match each player's game writes its own copy; nobody else stops (the world is taken between two ticks).
+    /// The intent with which the host of a network match loads a save into the running match (the match menu's <c>!Load</c> there,
+    /// docs/remake/multiplayer.md §9).
     /// </summary>
-    public string? SaveNow(string? saveName)
+    public const string LoadIntoMatchAction = "core.game.net.load";
+
+    /// <summary>
+    /// <c>core.game.net.load {path}</c>: the save file at the path loaded into the running network match by its host
+    /// (<see cref="MatchView.LoadIntoMatch"/>): every player is held, the host's match is built again from the save and every player's
+    /// from the host's loaded world. Nothing happens outside a network match or on a player who does not host it but a message.
+    /// </summary>
+    [Handler("core.game.net.load")]
+    void LoadIntoMatch(LoadIntoMatchParams p)
+    {
+        if (p.Path is { Length: > 0 } path) View.Target?.LoadIntoMatch(path);
+    }
+
+    /// <summary>
+    /// <see cref="SaveMatch"/>, asked for from the caller's frame: the name the save is written under, or null when none could be
+    /// asked for. The simulation's thread captures the world between two ticks and a worker writes the file
+    /// (<see cref="SimHost.RequestSave"/>, docs/remake/sim-boundary.md §9), so neither the frame nor a tick waits for the disk;
+    /// when the file stands, the name's file under the other extension goes, the save becomes the profile's last and
+    /// <see cref="Saved"/> tells it. In a network match each player's game writes its own copy; the autosave every game takes
+    /// after the same tick names that tick as <paramref name="gate"/>, and the ticks go on once the world is captured
+    /// (docs/remake/multiplayer.md §9).
+    /// </summary>
+    public string? SaveNow(string? saveName, int? gate = null)
     {
         if (Host is not SimHost host) return null;
-        // the busy cursor while the file is written (GameFile_Save S 005aa260 selects 1, then 0)
-        using var busy = Sadk.Presentation.Ui.UiCursors.BusyWhile();
+        // the busy cursor until the file is written (GameFile_Save S 005aa260 selects 1, then 0)
+        var busy = Sadk.Presentation.Ui.UiCursors.BusyWhile();
+        var name = saveName is null ? DefaultSaveName(MapName, DateTime.Now) : SafeSaveName(saveName);
+        // .aavx when a mod of the match changes the simulation (SimulationCatalog.ExtendedBy, World.SimulationPatches), .aav
+        // otherwise; the name's file under the other extension goes, so a name stands for one save
+        var extension = SaveGame.FileExtensionFor(host.World);
+        var path = Path.Combine(SaveFolder, name + extension);
+        host.RequestSave(path, MessageArchive.Target, ticket =>
+        {
+            using (busy) Written(ticket, name, extension);
+        }, gate);
+        return name;
+    }
+
+    // a save asked for is complete, or failed
+    void Written(SaveTicket ticket, string name, string extension)
+    {
+        if (ticket.Error is { } error)
+        {
+            GD.PrintErr($"core.game.save: {error.Message}");
+            return;
+        }
         try
         {
-            var name = saveName is null ? DefaultSaveName(MapName, DateTime.Now) : SafeSaveName(saveName);
-            // .aavx when a mod of the match changes the simulation (SimulationCatalog.ExtendedBy, World.SimulationPatches), .aav
-            // otherwise; the name's file under the other extension goes, so a name stands for one save
-            var extension = SaveGame.FileExtensionFor(host.World);
-            var path = Path.Combine(SaveFolder, name + extension);
-            host.SaveFile(path, MessageArchive.Target);
             foreach (var other in SaveGame.FileExtensions)
                 if (other != extension && Path.Combine(SaveFolder, name + other) is var stale && File.Exists(stale)) File.Delete(stale);
-            GD.Print($"core.game.save: tick {host.Clock.Tick} saved to {path}");
-            Sadk.Presentation.Campaign.UserProfile.Current.LastSaveName = name;
-            Saved?.Invoke(name);
-            return name;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             GD.PrintErr($"core.game.save: {e.Message}");
-            return null;
         }
+        GD.Print($"core.game.save: tick {ticket.Tick} saved to {ticket.Path}");
+        Sadk.Presentation.Campaign.UserProfile.Current.LastSaveName = name;
+        Saved?.Invoke(name);
     }
 }
 
@@ -121,3 +154,8 @@ public sealed partial class CurrentMatch
 /// The save's name (null: the default name; an empty name is written as it is, as the original's save panel does).
 /// </summary>
 public sealed record SaveParams(string? Name = null);
+
+/// <summary>
+/// The save file the host loads into the running network match.
+/// </summary>
+public sealed record LoadIntoMatchParams(string? Path = null);

@@ -76,7 +76,7 @@ public sealed partial class NetSession
     // connection ended and since when; the players who said they leave
     readonly Dictionary<uint, ResyncPeer> resyncing = new();
     readonly Dictionary<int, int> lastBlock = new();
-    readonly Dictionary<int, uint> ownChecksums = new();
+    readonly Dictionary<int, NetTickCheck> ownChecksums = new();
     readonly SortedDictionary<int, double> droppedSince = new();
     readonly HashSet<NetGuid> leaving = new();
     int resyncRounds, resyncCleanFrom = int.MinValue, resyncsLoaded;
@@ -101,7 +101,7 @@ public sealed partial class NetSession
     int targetIndex;
     readonly Dictionary<NetGuid, PeerAddress> peerAddresses = new();
 
-    sealed record ResyncState(int Round, NetTickState At, int BaseTick, int NetTickLength, int SendFrom, uint Checksum, IReadOnlyList<byte[]> Packages);
+    sealed record ResyncState(int Round, NetTickState At, int BaseTick, int NetTickLength, int SendFrom, NetTickCheck Checksum, IReadOnlyList<byte[]> Packages);
 
     /// <summary>
     /// Resyncs in this match: those this peer started as the host and those it loaded as a player (a player that became the host
@@ -119,6 +119,30 @@ public sealed partial class NetSession
     /// </summary>
     public IReadOnlyCollection<PeerAddress> PeerAddresses { get { lock (sync) return peerAddresses.Values.ToArray(); } }
 
+    /// <summary>
+    /// How the player of <paramref name="owner"/> came in to the host (docs/remake/multiplayer.md §3: the rung of the connection
+    /// ladder): the host knows it of every player from its link, a player from the host's peer list (<see cref="PeerAddressesEvent"/>,
+    /// sent in the room when a player joins and at the match's start). <see cref="LinkPath.Unknown"/> for the host itself, for a
+    /// slot without a player, before the peer list came and on a link without rungs (the in-process loopback). The room's rows and
+    /// the match's network info show it.
+    /// </summary>
+    public LinkPath WayInOf(NetGuid owner)
+    {
+        lock (sync)
+        {
+            if (!owner.IsValid) return LinkPath.Unknown;
+            if (IsHost)
+            {
+                if (link is not UdpLink udp) return LinkPath.Unknown;
+                foreach (var s in description.Slots)
+                    if (s.Owner == owner && s.Kind == SlotKindNet.Human && s.PlayerId != NetIds.Host && s.PlayerId != NetIds.None)
+                        return udp.PeerOf(s.PlayerId)?.Path ?? LinkPath.Unknown;
+                return LinkPath.Unknown;
+            }
+            return peerAddresses.TryGetValue(owner, out var a) ? a.Path : LinkPath.Unknown;
+        }
+    }
+
     // ---- the host's resync ----
 
     /// <summary>
@@ -130,7 +154,7 @@ public sealed partial class NetSession
         get
         {
             lock (sync)
-                return resyncHold && resyncHeldAt is { } at && resyncing.Values.Any(p => p.Ready && !p.Sent) ? at : null;
+                return resyncHold && matchLoad is null && resyncHeldAt is { } at && resyncing.Values.Any(p => p.Ready && !p.Sent) ? at : null;
         }
     }
 
@@ -144,51 +168,57 @@ public sealed partial class NetSession
     {
         lock (sync)
         {
-            if (!resyncHold || resyncHeldAt != at) return;
-            byte[] packed = Pack(save);
-            int h = at.NetTick;
-            var packages = new List<byte[]>();
-            for (int t = h - 2; t <= h + 1; t++)
-                if (toExecute.Find(t) is { BlockCount: >= 1 } p) packages.Add(p.ToBytes());
-            foreach (var peer in resyncing.Values.Where(p => p.Ready && !p.Sent).ToList())
+            if (!resyncHold || matchLoad is not null || resyncHeldAt != at) return;
+            SendResync(at, at.Tick, save);
+        }
+    }
+
+    // the host's world (standing at tick worldTick) to every player of the resync that waits for it, the match held at net tick at
+    void SendResync(NetTickState at, int worldTick, byte[] save)
+    {
+        byte[] packed = Pack(save);
+        int h = at.NetTick;
+        var packages = new List<byte[]>();
+        for (int t = h - 2; t <= h + 1; t++)
+            if (toExecute.Find(t) is { BlockCount: >= 1 } p) packages.Add(p.ToBytes());
+        foreach (var peer in resyncing.Values.Where(p => p.Ready && !p.Sent).ToList())
+        {
+            var slot = description.Slots[peer.Slot];
+            int k = lastBlock.TryGetValue(peer.Slot, out int last) ? last + 1 : h;
+            for (int t = k; t < h; t++)
             {
-                var slot = description.Slots[peer.Slot];
-                int k = lastBlock.TryGetValue(peer.Slot, out int last) ? last + 1 : h;
-                for (int t = k; t < h; t++)
-                {
-                    if (!ownChecksums.TryGetValue(t, out uint sum)) continue;
-                    var block = new TickPackage(t);
-                    block.AddEvent(codec.Encode(new UserChecksumEvent(t, sum, slot.Owner) { SenderId = peer.Id, SenderSlot = peer.Slot }));
-                    collected.FindOrCreate(t).AppendBlock(block.ToBytes(), peer.Id);
-                    lastBlock[peer.Slot] = t;
-                }
-                int from = Math.Max(k, h);
-                // the player's packages below its first one came from its own world: their checksums say nothing
-                resyncCleanFrom = Math.Max(resyncCleanFrom, k);
-                var w = new SimBinaryWriter();
-                w.Byte(ResyncFrame);
-                w.Int32(peer.Round);
-                w.Int32(at.Tick);
-                w.Int32(at.NetTick);
-                w.Int32(at.SubTick);
-                w.Int32(at.TicksPerNetTick);
-                w.Int32(baseTick);
-                w.Int32(netTickLength);
-                w.Int32(from);
-                w.UInt32(ownChecksums.GetValueOrDefault(h));
-                w.VarUInt((ulong)packages.Count);
-                foreach (var p in packages) w.Block(p);
-                w.Int32(save.Length);
-                w.Block(packed);
-                link.Send(peer.Id, NetChannel.File, w.ToArray());
-                peer.Sent = true;
-                Notice(SessionNoticeKind.ResyncStarted, $"{slot.Name}: the host's world at tick {at.Tick} sent ({packed.Length} bytes packed of {save.Length}), its packages from net tick {from} on", peer.Slot);
+                if (!ownChecksums.TryGetValue(t, out var sum)) continue;
+                var block = new TickPackage(t);
+                block.AddEvent(codec.Encode(new UserChecksumEvent(t, sum, slot.Owner) { SenderId = peer.Id, SenderSlot = peer.Slot }));
+                collected.FindOrCreate(t).AppendBlock(block.ToBytes(), peer.Id);
+                lastBlock[peer.Slot] = t;
             }
-            if (resyncing.Values.All(p => p.Sent))
-            {
-                resyncHold = false;
-                resyncHeldAt = null;
-            }
+            int from = Math.Max(k, h);
+            // the player's packages below its first one came from its own world: their checksums say nothing
+            resyncCleanFrom = Math.Max(resyncCleanFrom, k);
+            var w = new SimBinaryWriter();
+            w.Byte(ResyncFrame);
+            w.Int32(peer.Round);
+            w.Int32(worldTick);
+            w.Int32(at.NetTick);
+            w.Int32(at.SubTick);
+            w.Int32(at.TicksPerNetTick);
+            w.Int32(baseTick);
+            w.Int32(netTickLength);
+            w.Int32(from);
+            ownChecksums.GetValueOrDefault(h).Write(w);
+            w.VarUInt((ulong)packages.Count);
+            foreach (var p in packages) w.Block(p);
+            w.Int32(save.Length);
+            w.Block(packed);
+            link.Send(peer.Id, NetChannel.File, w.ToArray());
+            peer.Sent = true;
+            Notice(SessionNoticeKind.ResyncStarted, $"{slot.Name}: the host's world at tick {worldTick} sent ({packed.Length} bytes packed of {save.Length}), its packages from net tick {from} on", peer.Slot);
+        }
+        if (resyncing.Values.All(p => p.Sent))
+        {
+            resyncHold = false;
+            resyncHeldAt = null;
         }
     }
 
@@ -207,7 +237,7 @@ public sealed partial class NetSession
         var mine = latest[own];
         var differ = latest.Where(e => e.Guid != options.Guid && e.Tick == mine.Tick && e.Checksum != mine.Checksum).ToList();
         if (differ.Count == 0) return;
-        if (resyncRounds >= options.Resyncs)
+        if (resyncRounds - matchLoads >= options.Resyncs)
         {
             if (!resyncsSpent && options.Resyncs > 0) Notice(SessionNoticeKind.Error, $"the match keeps diverging after {options.Resyncs} resyncs: it goes on without one, as the original's does");
             resyncsSpent = true;
@@ -227,6 +257,8 @@ public sealed partial class NetSession
         }
         if (names.Count == 0) return;
         resyncRounds = round;
+        // the players that parted get the host's world: what parted is the host's again
+        parted.Clear();
         resyncHold = true;
         resyncHeldAt = null;
         Notice(SessionNoticeKind.ResyncStarted, $"resync {round} of {options.Resyncs}: {string.Join(", ", names)} differ from the host at net tick {mine.Tick}; the match waits while they load the host's world",
@@ -270,6 +302,7 @@ public sealed partial class NetSession
             sendFrom = s.SendFrom;
             StartOutgoing(h, s.Checksum);
             checksums.Clear();
+            parted.Clear();
             inSync = false;
             resyncWait = -1;
             pendingLoad = null;
@@ -291,7 +324,7 @@ public sealed partial class NetSession
             int round = r.Int32();
             var at = new NetTickState(r.Int32(), r.Int32(), r.Int32(), r.Int32());
             int baseAt = r.Int32(), length = r.Int32(), from = r.Int32();
-            uint checksum = r.UInt32();
+            var checksum = NetTickCheck.Read(r);
             int count = r.Count(8);
             var packages = new List<byte[]>(count);
             for (int i = 0; i < count; i++)
@@ -427,7 +460,7 @@ public sealed partial class NetSession
         // the slot's newest package stays: the host's packages still hold the player's blocks up to it
         droppedSince.Remove(slot);
         bool same = reconnectState == ReconnectState.HostWaitingOnClients && frozenAt is { } f && f.NetTick == rejoin.NetTick && f.Tick == rejoin.Tick
-                    && ownChecksums.TryGetValue(rejoin.NetTick, out uint sum) && sum == rejoin.Checksum;
+                    && ownChecksums.TryGetValue(rejoin.NetTick, out var sum) && sum == rejoin.Checksum;
         if (!same)
         {
             resyncing[rejoin.SenderId] = new ResyncPeer(0, rejoin.SenderId, slot) { Ready = true };
@@ -578,7 +611,7 @@ public sealed partial class NetSession
         connecting = false;
         int own = LocalSlotIndex;
         int tick = frozenAt?.Tick ?? -1;
-        uint sum = ownChecksums.GetValueOrDefault(netTick);
+        var sum = ownChecksums.GetValueOrDefault(netTick);
         SendEvent(new RejoinEvent(options.Guid, netTick, tick, sum, rejoinSecret), NetIds.Host);
         SendEvent(new IntEvent(NetEventIds.GameLoaded, 1), NetIds.Host);
         if (!toOldHost)
@@ -738,9 +771,10 @@ public sealed partial class NetSession
         collected.FindOrCreate(netTick - 1);
         baseTick = netTick;
         sendFrom = int.MinValue;
-        StartOutgoing(netTick, ownChecksums.TryGetValue(netTick, out uint sum) ? sum : null);
+        StartOutgoing(netTick, ownChecksums.TryGetValue(netTick, out var sum) ? sum : null);
         inSync = false;
         checksums.Clear();
+        parted.Clear();
         lastPing = clock();
     }
 

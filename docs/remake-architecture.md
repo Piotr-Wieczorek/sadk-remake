@@ -138,6 +138,9 @@ registry.Building("brauhaus").Get<ProductionDef>().Output["yeast"] = 1;
   `System.Math` / `MathF` trigonometry or powers (own implementations; `Sqrt` is exact and allowed).
 - Integers: 32-bit `uint` where the original uses 32-bit arithmetic (random generator).
 - No iteration over `Dictionary<,>` or hash sets; ordered containers where the original iterates a `std::map`.
+- Entities are looked up by id through `IdIndex` (a paged array by the id's value: ids come from one counter, `UniqueIds`
+  S 005386c0; the map editor's set-up ids, from 2^62, in a dictionary beside it). Like a dictionary it answers lookups;
+  its walk is sorted before it reaches a result.
 - One simulation random generator, drawn only by simulation code, in the original's order.
 - A fixed system order per tick, registered by position: the engine's and the base game's systems in the one order
   their constraints give; a mod's system is slotted in beside the one system it names (right after its `After`, right

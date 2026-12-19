@@ -56,15 +56,23 @@ public sealed class VillageWorkerJobs(VillageSystem village, TransportSystem? tr
     /// <c>Worker::ShouldSpeedUpWorkAnim</c> S 0065cdc0 holds (in a work cycle, not away from the workplace, and the production
     /// duration, <c>GetProductionDuration</c> S 00565ed0, shorter than the property's <c>productionTime</c>), then
     /// <c>Worker::GetWorkAnimSpeedFactor</c> S 0065ce30: <c>productionTime / duration</c> (float32), so the animation fits a
-    /// production sped up by a sacrifice. Read only by the presentation.
+    /// production sped up by a sacrifice. Read only by the presentation. A duration of 0 or below (a production cycle a mod
+    /// supplies; the data stage refuses a production-speed effect of 0 or below, <c>SacrificeDef.Validate</c>) speeds nothing
+    /// up (<see cref="WorkAnimSpeedFactor(float, float)"/>).
     /// </summary>
     public float WorkAnimSpeedFactor(Worker worker)
     {
         if (!worker.IsInWorkCycle || worker.IsAwayFromWorkplace || WorkplaceOf(worker) is not { } b) return 1f;
-        float time = b.Definition.Production.ProductionTime;
-        float duration = village.ProductionDuration(b);
-        return duration < time ? time / duration : 1f;
+        return WorkAnimSpeedFactor(b.Definition.Production.ProductionTime, village.ProductionDuration(b));
     }
+
+    /// <summary>
+    /// <c>Worker::GetWorkAnimSpeedFactor</c> S 0065ce30 on its two values: <c>productionTime / duration</c> (float32) when the
+    /// duration is shorter than the property's time (<c>ShouldSpeedUpWorkAnim</c> S 0065cdc0), else 1. A duration of 0 or
+    /// below speeds nothing up: 1, where the original's division gives an infinite or negative speed.
+    /// </summary>
+    public static float WorkAnimSpeedFactor(float productionTime, float duration) =>
+        duration > 0f && duration < productionTime ? productionTime / duration : 1f;
 
     /// <summary>
     /// <c>Building_GetIdleFinePosition(workplace, i)</c> S 0052ddb0: the fine centre of the cell one step in direction 1 from

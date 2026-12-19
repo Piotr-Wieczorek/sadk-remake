@@ -203,16 +203,31 @@ public sealed class MapGeometry
     /// </summary>
     public Vector3? PlaneNormalAt(float x, float z)
     {
-        foreach (var (a, b, c) in TerrainTriangles(x, z, x, z))
-        {
-            if (!Contains(a, b, c, x, z)) continue;
-            var n = (b - a).Cross(c - a);
-            float l = n.Length();
-            if (l <= 0) continue;
-            n /= l;
-            return n.Y < 0 ? -n : n;
-        }
+        // the triangles of TerrainTriangles(x, z, x, z) in its order, without its iterator (a street crossing asks per corner)
+        float d = -z;
+        int r0 = Math.Clamp((int)MathF.Floor((d - OriginZ) / StepZ) - 1, 0, Map.VertexHeight - 2);
+        int r1 = Math.Clamp((int)MathF.Floor((d - OriginZ) / StepZ) + 1, 0, Map.VertexHeight - 2);
+        int c0 = Math.Clamp((int)MathF.Floor((x - OriginX) / StepX) - 2, 0, Map.VertexWidth - 2);
+        int c1 = Math.Clamp((int)MathF.Floor((x - OriginX) / StepX) + 2, 0, Map.VertexWidth - 2);
+        for (int r = r0; r <= r1; r++)
+            for (int i = c0; i <= c1; i++)
+            {
+                bool even = (r & 1) == 0;
+                if (PlaneNormal(Vertex(i, r), Vertex(i + 1, r), even ? Vertex(i, r + 1) : Vertex(i + 1, r + 1), x, z) is { } n1) return n1;
+                if (PlaneNormal(even ? Vertex(i + 1, r) : Vertex(i, r), Vertex(i + 1, r + 1), Vertex(i, r + 1), x, z) is { } n2) return n2;
+            }
         return null;
+    }
+
+    // a triangle's plane normal turned up when it contains (x, z) and has an area, else null
+    static Vector3? PlaneNormal(Vector3 a, Vector3 b, Vector3 c, float x, float z)
+    {
+        if (!Contains(a, b, c, x, z)) return null;
+        var n = (b - a).Cross(c - a);
+        float l = n.Length();
+        if (l <= 0) return null;
+        n /= l;
+        return n.Y < 0 ? -n : n;
     }
 
     static bool Contains(Vector3 a, Vector3 b, Vector3 c, float x, float z)

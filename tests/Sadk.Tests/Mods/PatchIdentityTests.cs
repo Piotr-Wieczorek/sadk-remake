@@ -70,9 +70,9 @@ public sealed class PatchIdentityTests : IDisposable
 
         // the checksum: the patches' fingerprint when there are any, nothing without them (a world of the engine alone sums the same)
         var engineOnly = new World(SimulationCatalog.Build(Array.Empty<SimulationSource>()), Setup);
-        Assert.NotEqual(unpatched.ComputeChecksum(), patched.ComputeChecksum());
         Assert.NotEqual(unpatched.ComputeStateHash(), patched.ComputeStateHash());
-        Assert.Equal(engineOnly.ComputeChecksum(), unpatched.ComputeChecksum());
+        Assert.NotEqual(unpatched.ComputeStateHash(), patched.ComputeStateHash());
+        Assert.Equal(engineOnly.ComputeStateHash(), unpatched.ComputeStateHash());
 
         // a match recorded with the patch and continued without it warns; the join hash differs
         Assert.Contains($"the save ran with the simulation patches patcher: postfix {Target}; this mod set's are none",

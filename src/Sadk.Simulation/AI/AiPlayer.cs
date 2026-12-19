@@ -204,14 +204,77 @@ public sealed partial class AiPlayer
 
     /// <summary>
     /// <c>PropertyGroupIter</c> (<c>Init</c> S 007767c0, <c>Next</c> S 00776690): the goods of the player's tribe list, in
-    /// script order, of which the group good's cost list holds a positive amount.
+    /// script order, of which the group good's cost list holds a positive amount. A struct walked by <c>foreach</c>, as the AI
+    /// asks it for every group need it counts or places: no iterator object a question.
     /// </summary>
-    public IEnumerable<int> GroupMembers(int group)
+    public GroupMemberList GroupMembers(int group)
     {
         var g = Data.Good(group);
-        if (g is null || Tribe is not { } t) yield break;
-        foreach (int m in Data.GoodsOf(t))
-            if (IsCostOf(g, m)) yield return m;
+        return g is null || Tribe is not { } t ? default : new GroupMemberList(g, Data.GoodsOf(t));
+    }
+
+    /// <summary>
+    /// The members of a group good (<see cref="GroupMembers"/>): the tribe's goods in script order of which the group's cost
+    /// list holds a positive amount; empty when the good or the tribe is unknown.
+    /// </summary>
+    public readonly struct GroupMemberList
+    {
+        readonly GoodDef? group;
+        readonly int[]? goods;
+
+        internal GroupMemberList(GoodDef group, int[] goods)
+        {
+            this.group = group;
+            this.goods = goods;
+        }
+
+        /// <summary>
+        /// The members in the tribe's script order.
+        /// </summary>
+        public Enumerator GetEnumerator() => new(group, goods);
+
+        /// <summary>
+        /// Whether the good is a member.
+        /// </summary>
+        public bool Contains(int good)
+        {
+            foreach (int m in this)
+                if (m == good) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// The walk over the tribe's goods that yields the members.
+        /// </summary>
+        public struct Enumerator
+        {
+            readonly GoodDef? group;
+            readonly int[]? goods;
+            int index;
+
+            internal Enumerator(GoodDef? group, int[]? goods)
+            {
+                this.group = group;
+                this.goods = goods;
+                index = -1;
+            }
+
+            /// <summary>
+            /// The member at the walk's place.
+            /// </summary>
+            public readonly int Current => goods![index];
+
+            /// <summary>
+            /// Steps to the next member; false at the end.
+            /// </summary>
+            public bool MoveNext()
+            {
+                if (goods is null) return false;
+                while (++index < goods.Length)
+                    if (IsCostOf(group!, goods[index])) return true;
+                return false;
+            }
+        }
     }
 
     // whether a good is in a group good's cost list with an amount (a member of the group); by index, as the AI asks often

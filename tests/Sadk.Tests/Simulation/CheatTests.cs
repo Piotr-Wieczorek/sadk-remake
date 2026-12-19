@@ -96,6 +96,6 @@ public sealed class CheatTests
         Assert.Equal(log.Commands, read.Commands);
         var result = Replay.Run(world.Catalog, read, SimKit.Options(), inputs: new WorldInputs(MatchKit.Registry, MatchKit.Map("MP_2P_steinfjord").Map));
         Assert.True(result.Matches, string.Join("; ", result.Mismatches));
-        Assert.Equal(log.EndChecksum, result.EndChecksum);
+        Assert.Equal(log.EndStateHash, result.EndStateHash);
     }
 }

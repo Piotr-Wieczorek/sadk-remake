@@ -281,7 +281,7 @@ public sealed class MatchIdentityTests
         Assert.Empty(log.Identity.Compare(world.Identity, "the log"));
         Assert.Equal(Mods, log.Identity.Mods);
         Assert.NotEmpty(log.Identity.Compare(MatchIdentity.Of(newer, MatchKit.Registry), "the log"));
-        var five = CommandLog.Read(AsFormat5(stream.ToArray(), host.Log), catalog.Commands);
+        var five = CommandLog.Read(AsFormat5(SimKit.WithoutChecks(host.Log, catalog.Commands), host.Log), catalog.Commands);
         Assert.Equal(Mods, five.Identity.Mods);
         Assert.Null(five.Identity.Systems);
         Assert.Equal(RuleSet.FingerprintOf(log.Identity.Rules!), RuleSet.FingerprintOf(five.Identity.Rules!));

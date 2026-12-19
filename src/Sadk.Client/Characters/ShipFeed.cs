@@ -152,8 +152,9 @@ public sealed class ShipSwell
 /// <see cref="IShipFrameTarget"/>; both go when the ship is finished (<c>!Ship constructed</c>);</item>
 /// <item><c>EntityRemoved</c> of a ship → <see cref="ICharacterTarget.Remove"/> (and its frame's removal).</item>
 /// </list>
-/// The ship's state and construction come from its view (<see cref="IShipView"/>) when the world is given. The simulation
-/// never waits for the presentation; nothing here goes back.
+/// The ship's state and construction come with the records (<see cref="ShipRenderInputsChanged"/>, docs/remake/sim-boundary.md
+/// §4.4); a ship the records said nothing of is finished and afloat. The feed reads nothing of the world; the simulation never
+/// waits for the presentation, and nothing here goes back.
 /// </summary>
 public sealed class ShipFeed
 {
@@ -186,6 +187,8 @@ public sealed class ShipFeed
         // the swell's phase taken at the start (ShipSwell) and whether its advance has started (finished)
         public float Phase;
         public bool Swelling;
+        // what the records last said of the logic ship (ShipRenderInputsChanged), null before the first
+        public ShipRenderInputs? Inputs;
     }
 
     readonly ICharacterTarget layer;
@@ -290,10 +293,10 @@ public sealed class ShipFeed
     }
 
     /// <summary>
-    /// One published record: its events, then its motion samples; the ships' clips and swell from their views when
-    /// <paramref name="world"/> is given.
+    /// One published record: its events, then its motion samples, then every ship's clip, swell and slipway from what the
+    /// records last said of it.
     /// </summary>
-    public void Apply(TickRecord record, IWorldView? world = null)
+    public void Apply(TickRecord record)
     {
         int tick = record.Tick;
         foreach (var e in record.Events.Span)
@@ -303,7 +306,10 @@ public sealed class ShipFeed
                     players[p.Index] = (p.Colour, p.Tribe);
                     break;
                 case EntityAdded a when a.Kind == EntityKind.Ship:
-                    Add(a, tick, world);
+                    Add(a, tick);
+                    break;
+                case ShipRenderInputsChanged i when hulls.TryGetValue(i.Ship.Value, out var known):
+                    known.Inputs = i.Inputs;
                     break;
                 case EntityRemoved r when r.Kind == EntityKind.Ship:
                     if (hulls.Remove(r.Id.Value, out var gone))
@@ -340,11 +346,11 @@ public sealed class ShipFeed
                 layer.Sample(id, tick, h.Pose);
                 h.Placed = false;
             }
-            Animate(id, h, tick, world);
+            Animate(id, h, tick);
         }
     }
 
-    void Add(EntityAdded a, int tick, IWorldView? world)
+    void Add(EntityAdded a, int tick)
     {
         var (colour, tribe) = players.GetValueOrDefault(a.Owner, (-1, null));
         string type = (tribe?.Definition as TribeDef)?.Name ?? "";
@@ -353,23 +359,22 @@ public sealed class ShipFeed
         // the constructor takes the global's phase (S 006a547b) for every S2CG::Ship, in the order the ships come
         h.Phase = swell.Take();
         hulls[a.Id.Value] = h;
-        Animate(a.Id.Value, h, tick, world);
+        // its clip, swell and slipway follow at the record's end, with the render inputs the record carries for it
     }
 
     // Ship::Update S 006a54c0: under way → move (state 1), else sink (2, played once and held) in the ship states 6 and 7, else
     // idle (0); the same function latches +0xd4 (unfinished: either remaining-work value above 0) and the fade value
     // 1 − remainingMain each tick; UpdateVisuals S 006a5cc0: no swell while the ship is unfinished
-    void Animate(long id, Hull h, int tick, IWorldView? world)
+    void Animate(long id, Hull h, int tick)
     {
-        IShipView? view = null;
-        if (world is not null && world.TryGet<IShipView>(new EntityId(id), out var v)) view = v;
+        var view = h.Inputs;
         string clip = h.Moving ? "move" : view?.State is 6 or 7 ? "sink" : "idle";
         if (clip != h.Clip)
         {
             h.Clip = clip;
             layer.Play(id, new ClipRequest(clip, tick, clip == "sink"));
         }
-        if (view is { Finished: false }) Slipway(id, h, tick, view);
+        if (view is { Finished: false } unfinished) Slipway(id, h, tick, unfinished);
         else
         {
             if (h.Unfinished) Launch(id, h);
@@ -396,7 +401,7 @@ public sealed class ShipFeed
     }
 
     // a tick of a ship on the slipway: its fade value (eased by Frame), its frame and the frame's stage
-    void Slipway(long id, Hull h, int tick, IShipView view)
+    void Slipway(long id, Hull h, int tick, ShipRenderInputs view)
     {
         float clip = ShipConstruction.Clip(view.RemainingMain);
         if (!h.Unfinished)

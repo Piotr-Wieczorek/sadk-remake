@@ -1,3 +1,5 @@
+using Sadk.Engine;
+using Core.Game.ReadModel.Queries;
 using System.Xml.Linq;
 using Core.Game.Military;
 using Godot;
@@ -5,6 +7,7 @@ using Core.Game.Rendering.Panels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace Core.Game.Rendering.Hud;
 
@@ -62,6 +65,7 @@ public readonly record struct StatsGoodRow(RegistryEntry Good, int Count, int De
 /// (<c>m_progress0</c>), 1 the red health bar (<c>m_progress1</c>), −1 none; <see cref="Fill"/> its fill and <see cref="Text"/>
 /// <c>m_textProducing</c>.
 /// </summary>
+[ModApi(Since = "0.3")]
 public readonly record struct StatsBuildingRow(int Finished, int Unfinished, float Opacity, int Bar, float Fill, string Text);
 
 /// <summary>
@@ -80,7 +84,14 @@ public static class StatisticsRules
     /// listed when active (<c>+0x50</c>), shown in player lists (<c>Player::IsShownInPlayerLists</c> S 005be7a0) and spotted by
     /// the viewer (<c>viewer.spotted[i]</c>, Player <c>+0x98</c>; a player has spotted itself from the start).
     /// </summary>
+    [ReadsWorld]
     public static bool Shows(IPlayerView p, IPlayerView viewer, int mapType) =>
+        p.Active && DiplomacyRules.IsShownInPlayerLists(p, mapType) && viewer.HasSpotted(p.Index);
+
+    /// <summary>
+    /// <see cref="Shows(IPlayerView, IPlayerView, int)"/> of two players' rows in the roster.
+    /// </summary>
+    public static bool Shows(in PlayerRow p, in PlayerRow viewer, int mapType) =>
         p.Active && DiplomacyRules.IsShownInPlayerLists(p, mapType) && viewer.HasSpotted(p.Index);
 
     /// <summary>
@@ -146,6 +157,7 @@ public static class StatisticsRules
     /// value of <c>GameQuery_GetPlayerGoodStockAndPending</c> S 00533c40 for the screen's local player
     /// (<see cref="IPlayerStockView"/>). Both players are the local one.
     /// </summary>
+    [ReadsWorld]
     public static StatsGoodRow GoodRow(IPlayerStockView stock, int player, RegistryEntry good)
     {
         var (amount, delta) = stock.StockAndPending(player, good);
@@ -184,6 +196,7 @@ public static class StatisticsRules
     /// </list>
     /// The counts and the means come from <see cref="IPlayerBuildingsView"/>.
     /// </summary>
+    [ReadsWorld]
     public static StatsBuildingRow BuildingRow(IPlayerBuildingsView buildings, int player, RegistryEntry type)
     {
         var def = (BuildingDef)type.Definition!;

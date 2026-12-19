@@ -38,6 +38,12 @@ public sealed partial class CurrentMatch
     public const string HudAction = "core.game.hud.toggle";
 
     /// <summary>
+    /// The input action of the network info dialog's key (the original's <c>x</c>, <c>nMenu::Game::OnChar</c> S 005eb180, network
+    /// roles only): it emits <c>core.game.netinfo</c>, which opens or closes <see cref="Hud.NetInfoDialog"/> in a network match.
+    /// </summary>
+    public const string NetInfoAction = "core.game.netinfo";
+
+    /// <summary>
     /// The game screen's keys with their default keys, declared by core.game's client entry point (rebindable in
     /// <c>settings.xml &lt;Input&gt;</c>).
     /// </summary>
@@ -46,6 +52,7 @@ public sealed partial class CurrentMatch
         (PauseAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.P } }),
         (SpeedAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.V } }),
         (HudAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.F10 } }),
+        (NetInfoAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.X } }),
     };
 
     readonly IntentEmitter intents;
@@ -86,7 +93,17 @@ public sealed partial class CurrentMatch
     /// <summary>
     /// A match's simulation begins (its game screen is open).
     /// </summary>
-    public void Begin(ISimHost host) => Host = host;
+    public void Begin(ISimHost host, MapFacts? map = null)
+    {
+        Host = host;
+        MapInfo = map;
+    }
+
+    /// <summary>
+    /// The running match's map facts (its name for a save's default name), as the match read them when it was set up; null
+    /// outside a match.
+    /// </summary>
+    public MapFacts? MapInfo { get; private set; }
 
     /// <summary>
     /// The match's game screen closes: a pause ends with it and its sounds resume (<c>nMenu::Game::OnLeave</c> S 005eb030).
@@ -102,6 +119,7 @@ public sealed partial class CurrentMatch
             ((SceneTree)Godot.Engine.GetMainLoop()).Paused = false;
         }
         Host = null;
+        MapInfo = null;
     }
 
     /// <summary>
@@ -130,6 +148,12 @@ public sealed partial class CurrentMatch
     /// </summary>
     [Handler(HudAction)]
     void ToggleHud() => View.Target?.ToggleHud();
+
+    /// <summary>
+    /// The network info dialog's key (<see cref="NetInfoAction"/>): the dialog opened or closed; nothing outside a network match.
+    /// </summary>
+    [Handler(NetInfoAction)]
+    void ToggleNetInfo() => View.Target?.ToggleNetInfo();
 
     /// <summary>
     /// The game screen's panels are shown (<see cref="MatchView.HudShown"/>); true outside a match.

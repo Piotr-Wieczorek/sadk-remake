@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Navy;
 using Godot;
 using Core.Game.Rendering.Buildings;
@@ -13,6 +14,7 @@ namespace Core.Game.Rendering.Selection;
 /// (<c>PickShipAtMouse</c> S 00787a30) and the sea route whose buoy is hit (<c>PickShipRouteAtMouse</c> S 00787b00); none for
 /// each that is not hit.
 /// </summary>
+[ModApi(Since = "0.3")]
 public readonly record struct WorldHits(EntityId Building, EntityId Ship, EntityId Route)
 {
     public static WorldHits None => new(EntityId.None, EntityId.None, EntityId.None);
@@ -56,6 +58,18 @@ public sealed class MapObjectPickList
     public readonly record struct Entry(int Kind, EntityId Id, int End);
 
     readonly List<Entry> entries = new();
+    // a building's anchor cell and owner, fixed for its life (a conquest makes another building)
+    readonly Dictionary<EntityId, (MapPos Cell, int Owner)> buildings = new();
+
+    /// <summary>
+    /// The anchor cell and the owner of a building in the list, as its record gave them.
+    /// </summary>
+    public bool TryBuilding(EntityId id, out MapPos cell, out int owner)
+    {
+        bool found = buildings.TryGetValue(id, out var b);
+        (cell, owner) = found ? b : (MapPos.None, -1);
+        return found;
+    }
 
     /// <summary>
     /// The objects in the list's order.
@@ -71,6 +85,7 @@ public sealed class MapObjectPickList
         {
             case BuildingAdded b:
                 entries.Add(new Entry(BuildingKind, b.Id, 0));
+                buildings[b.Id] = (b.Cell, b.Owner);
                 break;
             case ShipRouteAdded r when r.Path.Count > 0:
                 entries.Add(new Entry(BuoyKind, r.Id, 0));
@@ -78,6 +93,7 @@ public sealed class MapObjectPickList
                 break;
             case EntityRemoved x when x.Kind == EntityKind.Building:
                 Remove(new Entry(BuildingKind, x.Id, 0));
+                buildings.Remove(x.Id);
                 break;
             case EntityRemoved x when x.Kind == EntityKind.ShipRoute:
                 Remove(new Entry(BuoyKind, x.Id, 0));
@@ -177,24 +193,27 @@ public static class WorldPicks
     /// <summary>
     /// <c>PickVisibleEntityAtMouse</c> S 00787cc0: the map-object pick's first hit counts only when it is a building (kind 6);
     /// the building is dropped when its owner has not explored its anchor cell (<c>NMap::Exploration::IsExplored</c> with the
-    /// building's own owner, not the local player). None otherwise.
+    /// building's own owner, not the local player). None otherwise. The building's cell and owner are those of its record
+    /// (<see cref="MapObjectPickList.TryBuilding"/>), the exploration the map's as the interface is shown it: no read of the
+    /// live world.
     /// <para>[TODO] S 00787cc0: the hit also has to report 0 from its slot 1 (<c>S2CG::Building +0xc0</c>, hidden); the remake's
     /// building layer has no such flag, so it is not tested.</para>
     /// </summary>
-    public static EntityId Building(MapObjectPickList.Entry? hit, IWorldView world)
+    public static EntityId Building(MapObjectPickList.Entry? hit, MapObjectPickList list, IMapView? map)
     {
         if (hit is not { Kind: MapObjectPickList.BuildingKind } h) return EntityId.None;
-        if (world.TryGet<IBuildingView>(h.Id, out var b) && world.Map is { } map && map.InMap(b.Cell) && b.Owner >= 0 && !map.IsExplored(b.Cell, b.Owner))
+        if (list.TryBuilding(h.Id, out var cell, out int owner) && map is not null && map.InMap(cell) && owner >= 0 && !map.IsExplored(cell, owner))
             return EntityId.None;
         return h.Id;
     }
 
     /// <summary>
     /// <c>PickShipRouteAtMouse</c> S 00787b00: the map-object pick's first hit counts only when it is a route buoy (kind 8); its
-    /// unique names the route (<c>ShipRouteList::FindByUnique</c> S 005b75a0). None otherwise.
+    /// unique names the route (<c>ShipRouteList::FindByUnique</c> S 005b75a0: a buoy stands in the list while its route does,
+    /// and the selection's question tests the route again where the world is, <see cref="SelectionRules"/>). None
+    /// otherwise.
     /// </summary>
-    public static EntityId Route(MapObjectPickList.Entry? hit, IWorldView world) =>
-        hit is { Kind: MapObjectPickList.BuoyKind } h && world.TryGet<IShipRouteView>(h.Id, out _) ? h.Id : EntityId.None;
+    public static EntityId Route(MapObjectPickList.Entry? hit) => hit is { Kind: MapObjectPickList.BuoyKind } h ? h.Id : EntityId.None;
 
     /// <summary>
     /// <c>ShipMgr::PickShip</c> S 00697db0 through <c>ScreenPickHelper::PickLogicShip</c> S 0068ca90: of every ship the manager

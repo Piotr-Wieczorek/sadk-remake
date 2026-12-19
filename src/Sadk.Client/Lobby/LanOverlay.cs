@@ -76,7 +76,12 @@ public sealed class LanOverlay : Overlay<LanParams>, IMapMode
     void Enter(LanParams p)
     {
         if (view is null) return;
-        if (p.Host && p.Map is { Length: > 0 } map) view.OpenRoomOn(map);
+        if (p.Host && p.Map is { Length: > 0 } map)
+        {
+            view.OpenRoomOn(map);
+            // the save the host chose before the mod set changed (LobbySetupGameDialog.PendingSaveFor)
+            if (p.Save is { Length: > 0 } save) view.SetupDialog.ChooseSave(save);
+        }
         else if (p.Host) view.BrowseDialog.TriggerCreate();
         else if (p.Join && p.Address is { } address) view.JoinAddress(address);
     }
@@ -310,7 +315,9 @@ public sealed partial class LanOverlayView : Control
         if (verdict.Step == RoomStep.Go) { OpenRoomOn(map.Path); return; }
         if (verdict.Step == RoomStep.Enter)
         {
-            Again(("host", true), ("map", map.Path));
+            // a save the host chose on this map is chosen again once the room is open in the map's mod set
+            if (SetupDialog.PendingSaveFor(map.Path) is { } save) Again(("host", true), ("map", map.Path), ("save", save));
+            else Again(("host", true), ("map", map.Path));
             return;
         }
         if (SetupDialog.Visible) SetupDialog.SetStatus(verdict.Text, isError: true);
@@ -831,7 +838,8 @@ public sealed partial class LanOverlayView : Control
 /// (a package's path or name): its mods are loaded and its code allowed first; with <c>join</c>, <c>needs</c> is what the room needs
 /// (<see cref="RoomNeeds.ToText"/>), whose host's mods the set takes (docs/remake/mods.md §9.2).
 /// </summary>
-public sealed record LanParams(string? Name = null, string? Address = null, bool Host = false, bool Join = false, string? Map = null, string? Needs = null);
+public sealed record LanParams(string? Name = null, string? Address = null, bool Host = false, bool Join = false, string? Map = null, string? Needs = null,
+    string? Save = null);
 
 /// <summary>
 /// The open <see cref="LanOverlayView"/>, for the unattended handlers.

@@ -91,7 +91,7 @@ public sealed class MatchViewTests
         var zones = new Dictionary<EntityId, int>();
         foreach (var e in world.TakeEvents())
             if (e is GarrisonChanged g) zones[g.Building] = g.Zone;
-        uint before = world.ComputeChecksum();
+        uint before = world.ComputeStateHash();
         int applied = 0;
         foreach (var id in Buildings(world))
         {
@@ -109,7 +109,7 @@ public sealed class MatchViewTests
         }
         Assert.True(applied > 0);
         Assert.Equal(default, view.BuffsOf(new EntityId(0x7fff_ffff)));
-        Assert.Equal(before, world.ComputeChecksum());
+        Assert.Equal(before, world.ComputeStateHash());
     }
 
     // the settlers' work, paths and the soldiers' presence as the systems hold them, tick after tick of a free game whose
@@ -127,7 +127,7 @@ public sealed class MatchViewTests
         for (int round = 0; round < 12; round++)
         {
             Run(world, 150);
-            uint before = world.ComputeChecksum();
+            uint before = world.ComputeStateHash();
             foreach (var s in settlers.All)
             {
                 var route = work.RouteOf(s.Id);
@@ -160,7 +160,7 @@ public sealed class MatchViewTests
                     soldiers++;
                 }
             }
-            Assert.Equal(before, world.ComputeChecksum());
+            Assert.Equal(before, world.ComputeStateHash());
         }
         Assert.Null(work.RouteOf(new EntityId(0x7fff_ffff)));
         Assert.True(animated > 0 && routes > 0 && soldiers > 0, $"animated {animated}, routes {routes}, deposits {deposits}, soldiers {soldiers}");

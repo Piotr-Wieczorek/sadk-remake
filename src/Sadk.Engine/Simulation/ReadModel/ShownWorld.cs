@@ -2,16 +2,20 @@ namespace Sadk.Engine.Simulation.ReadModel;
 
 /// <summary>
 /// The world as the presentation reads it (docs/remake/sim-boundary.md §4.4): what <c>ISimHost.World</c>, the match context's
-/// <c>World</c> and the feeds' target return. It forwards each read, per view, to the main thread's published frame
-/// (<see cref="Frame"/>) when a frame is shown and the view's group has been switched over (<see cref="SwitchOver(Type)"/>,
-/// <see cref="SwitchOver(EntityKind)"/>), else to the live world, which the main thread may read while it holds the world at the
-/// handoff (§4.3). Where no simulation thread runs (headless runs, tests, <c>thread=false</c>, the map editor's still world) no
-/// frame is shown and every read is live.
+/// <c>World</c> and the feeds' target return.
 /// <para>
-/// Routed: <see cref="View{TView}"/> and <see cref="TryGet{TView}"/> by the view type, <see cref="Query"/> by the entity kind,
-/// <see cref="Tick"/> and <see cref="Session"/> with <see cref="ISessionView"/>; <see cref="Map"/> to the grid mirror once the
-/// host mirrors the grids (<see cref="ShowGrids"/>: the copy the records' grid patches keep current), else live. Always live: the
-/// match's fixed values (setup, rules, match settings, registry).
+/// While a match's simulation runs on its own thread the main thread reads nothing of the live world
+/// (<see cref="Sealed"/>): this facade then answers the match's fixed values (setup, rules, match settings, registry), the
+/// grids from the grid mirror (<see cref="Map"/>, <see cref="ShowGrids"/>: the copy the records' grid patches keep), the
+/// shown tick and session values (<see cref="Tick"/>, <see cref="Session"/>), the views and entity kinds that are published
+/// and switched over (<see cref="SwitchOver(Type)"/>, <see cref="SwitchOver(EntityKind)"/>) from the shown frame
+/// (<see cref="Frame"/>), and the standing queries' answers (<see cref="TryAnswer{TResult}"/>). Every other read
+/// (<see cref="View{TView}"/>, <see cref="TryGet{TView}"/>, <see cref="Query"/>) throws and names what to do: ask a query
+/// (<c>ISimHost.Ask</c>, <c>ISimHost.Watch</c>), which the simulation's thread answers between two ticks.
+/// </para>
+/// <para>
+/// Where no simulation thread runs (headless runs, tests, <c>thread=false</c>, the map editor's still world, a match's set-up
+/// and teardown) the facade is not sealed and every read that no frame answers is live.
 /// </para>
 /// </summary>
 [ModApi]
@@ -24,8 +28,64 @@ public sealed class ShownWorld : IWorldView
     volatile int routes;
     WorldFrame? frame;
     GridMirror? grids;
+    Type[] routedViews = Array.Empty<Type>();
+    EntityKind[] routedKinds = Array.Empty<EntityKind>();
+    readonly ShownSession session = new();
+    int shownTick;
+    volatile bool isSealed;
 
     public ShownWorld(IWorldView live) => this.live = live;
+
+    /// <summary>
+    /// Whether the live world is closed to this facade's readers: a simulation thread runs the world, so the main thread
+    /// reads only what is published to it. Set by the tick driver when its thread starts and cleared when it has stopped.
+    /// </summary>
+    public bool Sealed => isSealed;
+
+    /// <summary>
+    /// The tick driver closes the live world to the facade's readers (its simulation thread starts) or opens it again (the
+    /// thread has stopped); <paramref name="tick"/> and <paramref name="session"/> are what <see cref="Tick"/> and
+    /// <see cref="Session"/> answer while it is closed, until the driver shows newer ones (<see cref="ShowTick(int, ISessionView)"/>).
+    /// </summary>
+    public void Seal(bool closed, int tick, ISessionView session)
+    {
+        ShowTick(tick, session);
+        isSealed = closed;
+    }
+
+    /// <summary>
+    /// The tick and the session values the main thread shows now (the newest tick record it took), which a sealed facade
+    /// answers. Set by the tick driver on the main thread.
+    /// </summary>
+    public void ShowTick(int tick, ISessionView values)
+    {
+        shownTick = tick;
+        session.GameSpeed = values.GameSpeed;
+        session.NetTickLength = values.NetTickLength;
+    }
+
+    /// <summary>
+    /// <see cref="ShowTick(int, ISessionView)"/> with the session values given one by one.
+    /// </summary>
+    public void ShowTick(int tick, int gameSpeed, int netTickLength)
+    {
+        shownTick = tick;
+        session.GameSpeed = gameSpeed;
+        session.NetTickLength = netTickLength;
+    }
+
+    sealed class ShownSession : ISessionView
+    {
+        public int GameSpeed { get; set; } = 1;
+        public int NetTickLength { get; set; } = 1;
+        public int TicksPerNetTick => NetTickLength * GameSpeed;
+    }
+
+    InvalidOperationException LiveRead(string what) => new(
+        $"the main thread read the live world ({what}) while the match's simulation runs on its own thread. Ask a query instead: " +
+        "ISimHost.Ask or MatchContext.Ask for a read made once, ISimHost.Watch for one shown every frame; the grids are in Map, " +
+        "the match's fixed values in Setup, Rules, MatchSettings and Registry, what happened in the match's events " +
+        "(docs/remake/sim-boundary.md §4.4, src/Sdk/api/breaking.md 0.4.0)");
 
     /// <summary>
     /// The published frame the reads may go to; null: every read is live. Set by the tick driver when the main thread takes a
@@ -54,7 +114,9 @@ public sealed class ShownWorld : IWorldView
     /// </summary>
     public void SwitchOver(Type view)
     {
-        if (views.Add(view)) routes++;
+        if (!views.Add(view)) return;
+        routedViews = views.ToArray();
+        routes++;
     }
 
     /// <summary>
@@ -62,7 +124,9 @@ public sealed class ShownWorld : IWorldView
     /// </summary>
     public void SwitchOver(EntityKind kind)
     {
-        if (kinds.Add(kind)) routes++;
+        if (!kinds.Add(kind)) return;
+        routedKinds = kinds.ToArray();
+        routes++;
     }
 
     /// <summary>
@@ -70,8 +134,21 @@ public sealed class ShownWorld : IWorldView
     /// </summary>
     public void SwitchBack(Type view)
     {
-        if (views.Remove(view)) routes--;
+        if (!views.Remove(view)) return;
+        routedViews = views.ToArray();
+        routes--;
     }
+
+    /// <summary>
+    /// The views switched over, as the thread that publishes reads them (a list replaced whole on every change): a publication
+    /// fills only these and the kinds of <see cref="RoutedKinds"/>, so what nothing reads costs nothing.
+    /// </summary>
+    public IReadOnlyList<Type> RoutedViews => Volatile.Read(ref routedViews);
+
+    /// <summary>
+    /// The entity kinds switched over (<see cref="RoutedViews"/>).
+    /// </summary>
+    public IReadOnlyList<EntityKind> RoutedKinds => Volatile.Read(ref routedKinds);
 
     /// <summary>
     /// Whether any view or entity kind is switched over: until one is, nothing reads a frame, so the game publishes none (a
@@ -86,15 +163,15 @@ public sealed class ShownWorld : IWorldView
 
     bool RoutesKind(EntityKind kind) => frame is { } f && kinds.Contains(kind) && f.PublishesKind(kind);
 
-    public int Tick => Routes(typeof(ISessionView)) ? frame!.Tick : live.Tick;
+    public int Tick => isSealed ? shownTick : live.Tick;
 
-    public ISessionView Session => Routes(typeof(ISessionView)) ? frame!.Session : live.Session;
+    public ISessionView Session => isSealed ? session : live.Session;
 
     public RuleSet Rules => live.Rules;
 
     public MatchSettings MatchSettings => live.MatchSettings;
 
-    public IMapView? Map => grids ?? live.Map;
+    public IMapView? Map => grids ?? (isSealed ? throw LiveRead("Map, before the grids are mirrored") : live.Map);
 
     public MatchSetup Setup => live.Setup;
 
@@ -102,21 +179,38 @@ public sealed class ShownWorld : IWorldView
 
     public T? Config<T>(string key) where T : Registry.Def => live.Config<T>(key);
 
-    public TView? View<TView>() where TView : class => Routes(typeof(TView)) ? frame!.View<TView>() : live.View<TView>();
+    public TView? View<TView>() where TView : class =>
+        Routes(typeof(TView)) ? frame!.View<TView>() : isSealed ? throw LiveRead($"View<{typeof(TView).Name}>") : live.View<TView>();
 
     public bool TryGet<TView>(EntityId id, out TView view) where TView : class =>
-        Routes(typeof(TView)) ? frame!.TryGet(id, out view) : live.TryGet(id, out view);
+        Routes(typeof(TView)) ? frame!.TryGet(id, out view) : isSealed ? throw LiveRead($"TryGet<{typeof(TView).Name}>") : live.TryGet(id, out view);
 
     public void Query(EntityKind kind, GridRect cells, List<EntityId> into)
     {
         if (RoutesKind(kind)) frame!.Query(kind, cells, into);
+        else if (isSealed) throw LiveRead($"Query of {kind}");
         else live.Query(kind, cells, into);
     }
 
     /// <summary>
-    /// A standing query's answer: the shown frame's (of its tick), or, without a frame or before the query's first publication,
-    /// answered against the live world now (the caller holds it at the handoff).
+    /// A standing query's answer for the frame shown now: the shown frame's (of its tick); where no simulation thread runs
+    /// and no frame holds it, the answer against the live world at once. False while the simulation's thread has not answered
+    /// the query yet (it was watched after the shown frame was made: its first answer comes with the next frame).
     /// </summary>
-    public TResult Answer<TResult>(StandingQuery<TResult> query) =>
-        frame is { } f && f.TryAnswer(query, out var answer) ? answer : query.Query.Answer(live);
+    public bool TryAnswer<TResult>(StandingQuery<TResult> query, out TResult answer)
+    {
+        if (frame is { } f && f.TryAnswer(query, out answer)) return true;
+        if (isSealed)
+        {
+            answer = default!;
+            return false;
+        }
+        answer = query.AnswerAtOnce(live);
+        return true;
+    }
+
+    /// <summary>
+    /// <see cref="TryAnswer{TResult}"/>, with the default of <typeparamref name="TResult"/> for a query not answered yet.
+    /// </summary>
+    public TResult Answer<TResult>(StandingQuery<TResult> query) => TryAnswer(query, out var answer) ? answer : default!;
 }

@@ -109,7 +109,14 @@ public sealed class WorldFrame : IWorldFrame
 
     IWorldView Fixed => fixedValues ?? throw new InvalidOperationException("the frame has not been filled yet");
 
-    public bool Publishes(Type view) => view == typeof(ISessionView) || systemViews.ContainsKey(view) || publishers.EntityIndexesOf(view).Length > 0;
+    public bool Publishes(Type view)
+    {
+        if (view == typeof(ISessionView) || filledViews.Contains(view)) return true;
+        // an entity view some filled publisher's snapshots offer (a base interface among them)
+        foreach (int i in publishers.EntityIndexesOf(view))
+            if (filledEntities[i]) return true;
+        return false;
+    }
 
     public TView? View<TView>() where TView : class =>
         systemViews.TryGetValue(typeof(TView), out var s) ? (TView?)(object?)s : null;
@@ -136,7 +143,7 @@ public sealed class WorldFrame : IWorldFrame
     /// <summary>
     /// Whether the frame publishes the entities of <paramref name="kind"/> (some entity publisher names it).
     /// </summary>
-    public bool PublishesKind(EntityKind kind) => kinds.ContainsKey(kind);
+    public bool PublishesKind(EntityKind kind) => filledKinds.Contains(kind);
 
     public bool TryAnswer<TResult>(StandingQuery<TResult> query, out TResult answer) => query.TryAnswerOf(this, out answer);
 
@@ -144,17 +151,33 @@ public sealed class WorldFrame : IWorldFrame
     /// Refills the frame from the live world: on the thread that holds it, at a tick boundary, while the main thread does not
     /// hold this frame. Allocates only for entities and list elements beyond what the frame held before.
     /// </summary>
-    internal void Fill(IWorldView live, List<EntityId> scratch)
+    // what this generation holds: the views and kinds the fill was asked for (all of the publishers', or those switched over)
+    readonly HashSet<Type> filledViews = new();
+    readonly HashSet<EntityKind> filledKinds = new();
+    bool[] filledEntities = Array.Empty<bool>();
+
+    /// <summary>
+    /// Fills the frame from the live world: the tick, the session values and, of the publishers' views and entity kinds, those
+    /// in <paramref name="views"/> and <paramref name="kindsWanted"/> (the ones switched over, <see cref="ShownWorld.RoutedViews"/>;
+    /// null: all of them). What is not asked for is not walked, so a publication costs what its readers read, not the world.
+    /// </summary>
+    internal void Fill(IWorldView live, List<EntityId> scratch, IReadOnlyList<Type>? views = null, IReadOnlyList<EntityKind>? kindsWanted = null)
     {
         Generation++;
         Tick = live.Tick;
         fixedValues ??= live;
         session.CopyFrom(live.Session);
         session.Stamp(this);
+        filledViews.Clear();
+        filledKinds.Clear();
+        if (filledEntities.Length != entities.Length) filledEntities = new bool[entities.Length];
+        for (int i = 0; i < filledEntities.Length; i++) filledEntities[i] = WantedEntity(views, publishers.Entities[i]);
         // walked by index: a foreach over the lists' interfaces would make an enumerator per fill
         for (int i = 0; i < publishers.Systems.Count; i++)
         {
             var p = publishers.Systems[i];
+            if (!Wanted(views, p.View)) continue;
+            filledViews.Add(p.View);
             var view = p.LiveView(live);
             if (view is null)
             {
@@ -166,9 +189,26 @@ public sealed class WorldFrame : IWorldFrame
             s.Stamp(this);
             systemViews[p.View] = s;
         }
-        var all = AllCells(live);
-        foreach (var (kind, table) in kinds)
+        // the kinds asked for, and those of the entity views asked for
+        if (kindsWanted is null && views is null)
+            foreach (var kind in kinds.Keys) filledKinds.Add(kind);
+        else
         {
+            if (kindsWanted is not null)
+                for (int i = 0; i < kindsWanted.Count; i++)
+                    if (kinds.ContainsKey(kindsWanted[i])) filledKinds.Add(kindsWanted[i]);
+            for (int i = 0; i < publishers.Entities.Count; i++)
+            {
+                if (!filledEntities[i]) continue;
+                var p = publishers.Entities[i];
+                for (int k = 0; k < p.Kinds.Count; k++) filledKinds.Add(p.Kinds[k]);
+            }
+        }
+        if (filledKinds.Count == 0) return;
+        var all = AllCells(live);
+        foreach (var kind in filledKinds)
+        {
+            var table = kinds[kind];
             table.Ids.Clear();
             table.Cells.Clear();
             scratch.Clear();
@@ -180,7 +220,25 @@ public sealed class WorldFrame : IWorldFrame
                 table.Cells.Add(e.Cell);
             }
         }
-        for (int i = 0; i < entities.Length; i++) FillEntities(i, live);
+        for (int i = 0; i < entities.Length; i++)
+            if (filledEntities[i]) FillEntities(i, live);
+    }
+
+    // an entity publisher is wanted when a view asked for is one its snapshots offer (its own view or a base interface)
+    static bool WantedEntity(IReadOnlyList<Type>? views, ViewPublisher publisher)
+    {
+        if (views is null) return true;
+        for (int i = 0; i < views.Count; i++)
+            if (views[i].IsAssignableFrom(publisher.Snapshot)) return true;
+        return false;
+    }
+
+    static bool Wanted(IReadOnlyList<Type>? views, Type view)
+    {
+        if (views is null) return true;
+        for (int i = 0; i < views.Count; i++)
+            if (views[i] == view) return true;
+        return false;
     }
 
     void FillEntities(int index, IWorldView live)

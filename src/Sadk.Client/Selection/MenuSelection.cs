@@ -16,6 +16,16 @@ namespace Core.Game.Rendering.Selection;
 /// cell, the actions on the buttons (the original's four, more when mods add them) with their availability, the pending confirmation and the street placement mode
 /// (<see cref="StreetBuildMode"/>). Everything here is presentation state (sim-boundary.md §7); it reaches the simulation only
 /// through the commands it hands to <c>submit</c>. The build menu's part of mode 2 is the build controller's.
+/// <para>
+/// It reads nothing of the live world on the main thread (sim-boundary.md §4.4). What a click selects, the kind and the buttons
+/// of a selection are questions asked once (<see cref="SelectionPick"/>, <see cref="SelectionChoice"/>), whose answers change
+/// the selection with the frame they come with; what it tests every frame is a standing question
+/// (<see cref="SelectionFacts"/>). Both are worked out by the thread that holds the world with a copy of the selection
+/// (<see cref="Reader"/>), whose <see cref="World"/> is the live world: there the boxes' and the actions' reading functions run
+/// (<see cref="IInfoBox.Actions"/>, <see cref="IInfoBox.Keeps"/>, <see cref="SelectionAction.Availability"/>,
+/// <see cref="SelectionAction.Shown"/>). Without a simulation thread every answer comes at once, so a click has selected when
+/// its call returns.
+/// </para>
 /// </summary>
 public sealed class MenuSelection
 {
@@ -23,7 +33,48 @@ public sealed class MenuSelection
     readonly Func<MapPos, uint> flags;
     readonly Func<IGameCommand, bool> submit;
     readonly List<string?> actions = new(new string?[MinButtons]);
+    readonly List<ActionFact> buttons = new(new ActionFact[MinButtons]);
     readonly List<IGameCommand> outbox = new();
+    readonly Questions questions;
+    // counts the selection's changes: an answer asked before the last one is dropped (the selection moved on)
+    int epoch;
+    // the changes asked and not answered yet: while one is under way, Update tests nothing (the facts are of a selection that
+    // is about to be replaced)
+    int changing;
+    // a copy on the thread that holds the world: how it reads the live world, and its state as the question gave them
+    Reading? reading;
+    SelectionState? readerState;
+
+    // what a copy on the thread that holds the world does where the main thread's selection shows a frame's answers
+    abstract class Reading
+    {
+        public abstract IWorldView World { get; }
+
+        public abstract TResult Answer<TResult>(IWorldQuery<TResult> query);
+
+        public abstract (bool Available, int Code) Availability(MenuSelection reader, string action);
+
+        public abstract string? Shown(MenuSelection reader, string? action);
+
+        public abstract uint FlagsAt(MapPos c, int local);
+    }
+
+    [ReadsWorld]
+    sealed class LiveReading : Reading
+    {
+        public IWorldView Live = null!;
+
+        public override IWorldView World => Live;
+
+        public override TResult Answer<TResult>(IWorldQuery<TResult> query) => query.Answer(Live);
+
+        public override (bool Available, int Code) Availability(MenuSelection reader, string action) =>
+            SelectionActions.Find(action) is { } a ? a.AvailableFor(reader) : (false, -1);
+
+        public override string? Shown(MenuSelection reader, string? action) => SelectionReads.Button(reader, action).Shown;
+
+        public override uint FlagsAt(MapPos c, int local) => Live.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, local) : 0;
+    }
 
     /// <param name="world">the world's views (valid between two advances)</param>
     /// <param name="local">the local player</param>
@@ -39,7 +90,71 @@ public sealed class MenuSelection
         this.flags = flags;
         this.submit = submit;
         answers = new StandingAnswers(host ?? (static () => null), world);
+        questions = new Questions(host ?? (static () => null), world);
     }
+
+    /// <summary>
+    /// A copy of a selection for the thread that holds the world (<see cref="Load"/> gives it a question's state): what the
+    /// boxes' and the actions' reading functions are called with. It sends nothing and raises no event.
+    /// </summary>
+    internal static MenuSelection Reader() => new(static () => throw new InvalidOperationException("a reader has no world before Load"),
+        0, static _ => 0, static _ => false);
+
+    /// <summary>
+    /// The copy takes the question's state and the live world it reads.
+    /// </summary>
+    [ReadsWorld]
+    internal void Load(IWorldView live, SelectionState state)
+    {
+        if (reading is LiveReading had) had.Live = live;
+        else reading = new LiveReading { Live = live };
+        readerState = state;
+        Local = state.Local;
+        Mode = state.Mode;
+        Target = state.Target;
+        GameTarget = state.GameTarget;
+        SceneTarget = state.SceneTarget;
+        Cell = state.Cell;
+        Kind = state.Kind;
+        PendingConfirmation = null;
+        actions.Clear();
+        actions.AddRange(state.Actions);
+    }
+
+    // the copy's selection as RefreshFromGameSelection leaves it, before its kind is set
+    internal void Assume(SelectionTarget scene, SelectionTarget game, SelectionTarget target)
+    {
+        SceneTarget = scene;
+        GameTarget = game;
+        Target = target;
+    }
+
+    // the copy's kind (SetSelectionKind), before its box's actions are asked
+    internal void AssumeKind(string? kind)
+    {
+        Kind = kind;
+        actions.Clear();
+    }
+
+    // the copy's selection as ResetSelection leaves it
+    internal void AssumeReset()
+    {
+        Target = SelectionTarget.None;
+        SceneTarget = SelectionTarget.None;
+        Kind = SelectionKind.None;
+        Cell = MapPos.None;
+        actions.Clear();
+    }
+
+    /// <summary>
+    /// Whether this is a copy on the thread that holds the world (<see cref="Reader"/>): its <see cref="World"/> is the live
+    /// world, it sends nothing.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public bool IsReader => readerState is not null;
+
+    // the selection's state as a question carries it
+    SelectionState State() => new(Local, Mode, Target, GameTarget, SceneTarget, Cell, flags(Cell), Kind, actions.ToArray(), ChoosesSacrificeTargets);
 
     readonly StandingAnswers answers;
     (SelectionTarget Target, SelectionTarget Game) answersFor = (SelectionTarget.None, SelectionTarget.None);
@@ -54,6 +169,8 @@ public sealed class MenuSelection
     [ModApi]
     public TResult Answer<TResult>(Func<MenuSelection, IWorldQuery<TResult>> ask)
     {
+        // a copy on the thread that holds the world answers from the live world
+        if (reading is { } live) return live.Answer(ask(this));
         if (answersFor != (Target, GameTarget))
         {
             answers.Reset();
@@ -63,16 +180,35 @@ public sealed class MenuSelection
     }
 
     /// <summary>
+    /// Asks the thread that holds the world <paramref name="query"/> once; <paramref name="then"/> runs with the answer on the
+    /// main thread, with the frame the answer comes with (at once without a simulation thread). For what an action's step
+    /// (<see cref="SelectionAction.Run"/>) needs of the world.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public void Ask<TResult>(IWorldQuery<TResult> query, Action<TResult> then) => questions.Ask(query, then);
+
+    /// <summary>
+    /// <see cref="Ask{TResult}(IWorldQuery{TResult}, Action{TResult})"/> for a question written as a function of the world; it
+    /// runs on the thread that holds the world and returns plain data.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public void Ask<TResult>(Func<IWorldView, TResult> read, Action<TResult> then) => questions.Ask(read, then);
+
+    /// <summary>
     /// The local player.
     /// </summary>
     [ModApi]
-    public int Local { get; }
+    public int Local { get; private set; }
 
     /// <summary>
-    /// The world's views the selection reads (valid between two advances).
+    /// The world. For a copy on the thread that holds the world (<see cref="IsReader"/>: an action's availability, a box's
+    /// actions and keep test) it is the live world with all its views. On the main thread it is the world as the main thread
+    /// may read it (the match's fixed values and the grids, <see cref="Sadk.Engine.Simulation.ReadModel.ShownWorld"/>): a
+    /// view read there throws while the simulation runs on its own thread; ask instead
+    /// (<see cref="Answer{TResult}"/>, <see cref="Ask{TResult}(IWorldQuery{TResult}, Action{TResult})"/>).
     /// </summary>
     [ModApi]
-    public IWorldView World => world();
+    public IWorldView World => reading?.World ?? world();
 
     /// <summary>
     /// +0x88: 1 normal, 2 build placement, 3 street placement.
@@ -179,13 +315,32 @@ public sealed class MenuSelection
     /// </summary>
     public bool SelectAt(MapPos c, WorldHits hits, Func<EntityId, bool>? drawn = null)
     {
+        bool? selected = null;
+        SelectAt(c, hits, drawn, r => selected = r);
+        return selected ?? throw new InvalidOperationException("the click's answer comes with the next frame while the simulation runs on its "
+            + "own thread: use MenuSelection.SelectAt with a continuation (docs/remake/sim-boundary.md §4.4)");
+    }
+
+    /// <summary>
+    /// <see cref="SelectAt(MapPos, WorldHits, Func{EntityId, bool})"/> for a match whose simulation runs on its own thread: the
+    /// pick is asked of it (<see cref="SelectionPick"/>), and <paramref name="then"/> runs when the selection has changed, with
+    /// whether an info box or an object is selected now. It does not run when the selection moved on before the answer came
+    /// (a reset, another click).
+    /// </summary>
+    public void SelectAt(MapPos c, WorldHits hits, Func<EntityId, bool>? drawn, Action<bool> then)
+    {
         Cell = c;
-        var w = world();
-        // Cursor::SelectAtCursor S 00788370: the game's selection reset (Selection::ResetHandles S 00535040) and given the object
-        // picked, then RefreshFromGameSelection takes it as the target
-        GameTarget = SelectionRules.Pick(w, Local, c, hits, drawn);
-        RefreshFromGame(refreshPanel: true);
-        return !Target.IsNone || Kind != SelectionKind.None;
+        int asked = ++epoch;
+        changing++;
+        questions.Ask(new SelectionPickQuery(State(), c, hits), pick =>
+        {
+            changing--;
+            if (asked != epoch) return;
+            // Cursor::SelectAtCursor S 00788370: the game's selection reset (Selection::ResetHandles S 00535040) and given the
+            // object picked, then RefreshFromGameSelection takes it as the target
+            Apply(pick.Candidate.IsValid && !(drawn?.Invoke(pick.Candidate) ?? true) ? pick.IfNot : pick.IfDrawn, refreshPanel: true);
+            then(!Target.IsNone || Kind != SelectionKind.None);
+        });
     }
 
     /// <summary>
@@ -229,15 +384,25 @@ public sealed class MenuSelection
     /// </summary>
     public void RefreshFromGame(bool refreshPanel)
     {
-        // PushSelectionToScene S 00615bb0 marks the game's selection before MenuSelection_MakeUniqueFromState S 00615a10 resolves
-        // a ship on a route to the route, one on its slipway to its site, and makes that the game's selection
-        SceneTarget = GameTarget;
-        GameTarget = SelectionRules.Resolve(world(), GameTarget);
-        var target = GameTarget;
-        if (target.IsNone || !Exists(target)) target = SelectionTarget.None;
-        Target = target;
+        int asked = ++epoch;
+        changing++;
+        questions.Ask(new SelectionRefreshQuery(State()), choice =>
+        {
+            changing--;
+            if (asked == epoch) Apply(choice, refreshPanel);
+        });
+    }
+
+    // RefreshFromGameSelection S 00617800 with its answer: PushSelectionToScene S 00615bb0 marks the game's selection before
+    // MenuSelection_MakeUniqueFromState S 00615a10 resolves a ship on a route to the route, one on its slipway to its site, and
+    // makes that the game's selection; an object that no longer exists gives no target
+    void Apply(SelectionChoice choice, bool refreshPanel)
+    {
+        SceneTarget = choice.Scene;
+        GameTarget = choice.Game;
+        Target = choice.Target;
         PreviewRequested?.Invoke(Target);
-        SetKind(Target.IsNone ? SelectionKind.None : InfoBoxes.Choose(world(), Local, Target), refreshPanel);
+        ApplyKind(choice, refreshPanel);
     }
 
     /// <summary>
@@ -276,20 +441,37 @@ public sealed class MenuSelection
     /// </summary>
     public void SetKind(string? kind, bool refreshPanel)
     {
+        int asked = ++epoch;
+        // the kind stands at once; its buttons come with the answer (at once without a simulation thread)
         AttackSlider.Hide();
         Kind = kind;
-        actions.Clear();
-        if (InfoBoxes.Find(kind) is { } box)
+        ClearActions();
+        bool answered = false;
+        changing++;
+        questions.Ask(new SelectionKindQuery(State(), kind), choice =>
         {
-            box.Selected(this);
-            foreach (var own in box.Actions(this))
-                if (own is not null) actions.Add(own);
-            foreach (var added in SelectionActions.AddedTo(box.Name))
-                if (!actions.Contains(added)) actions.Add(added);
+            changing--;
+            answered = true;
+            if (asked == epoch) ApplyKind(choice, refreshPanel);
+        });
+        if (!answered) Changed?.Invoke();
+    }
+
+    // SetSelectionKind S 00616f40 with the kind's buttons as the thread that holds the world worked them out
+    void ApplyKind(SelectionChoice choice, bool refreshPanel)
+    {
+        AttackSlider.Hide();
+        Kind = choice.Kind;
+        actions.Clear();
+        buttons.Clear();
+        foreach (var b in choice.Buttons)
+        {
+            actions.Add(b.Action);
+            buttons.Add(b);
         }
-        while (actions.Count < MinButtons) actions.Add(null);
+        InfoBoxes.Find(Kind)?.Selected(this);
         Changed?.Invoke();
-        if (refreshPanel && kind != SelectionKind.None) PanelRequested?.Invoke();
+        if (refreshPanel && Kind != SelectionKind.None) PanelRequested?.Invoke();
     }
 
     /// <summary>
@@ -298,6 +480,7 @@ public sealed class MenuSelection
     /// </summary>
     public void Reset()
     {
+        epoch++;
         Target = SelectionTarget.None;
         SceneTarget = SelectionTarget.None;
         Kind = SelectionKind.None;
@@ -445,10 +628,50 @@ public sealed class MenuSelection
             if (Street is not { Ended: false, Cancelled: false } s || s.Waypoints.Count == 0 || !s.IsValid || s.PlanCanComplete)
                 Cancel(false);
         }
-        if (!Target.IsNone && !Exists(Target)) Reset();
-        else if (Mode == 1 && Box is { } box && !box.Keeps(this)) ResetAndRefresh(refreshPanel: false);
+        // the facts of the selection as it stands (none in the frame after it changed, with a simulation thread); a selection
+        // whose change is asked and not answered yet is not tested
+        if (changing == 0 && Facts() is { } facts)
+        {
+            TakeButtons(facts);
+            if (!Target.IsNone && !facts.Exists) Reset();
+            else if (Mode == 1 && Box is not null && !facts.Keeps)
+            {
+                // ResetAndRefresh(0) S 00617db0
+                Reset();
+                Apply(facts.Refreshed, refreshPanel: false);
+            }
+        }
         Rechoose();
         if (Street is { Ended: true }) Street = null;
+    }
+
+    readonly WatchedAnswer<SelectionFactsQuery, SelectionFacts> watchedFacts = new();
+    SelectionFactsQuery? factsQuestion;
+
+    // the standing question's answer for the selection as it is now; null when there is nothing to ask (no selection, no box)
+    // or the answer is not there yet
+    SelectionFacts? Facts()
+    {
+        if (Target.IsNone && Kind == SelectionKind.None)
+        {
+            watchedFacts.Dispose();
+            factsQuestion = null;
+            return null;
+        }
+        uint cellFlags = flags(Cell);
+        bool chooses = ChoosesSacrificeTargets;
+        if (factsQuestion?.State is not { } asked || asked.Mode != Mode || asked.Target != Target || asked.GameTarget != GameTarget
+            || asked.SceneTarget != SceneTarget || asked.Cell != Cell || asked.CellFlags != cellFlags || asked.Kind != Kind
+            || asked.ChoosesTargets != chooses || !asked.Actions.SequenceEqual(actions))
+            factsQuestion = new SelectionFactsQuery(State());
+        return watchedFacts.TryAnswer(answers.Host, world(), factsQuestion, out var facts) ? facts : null;
+    }
+
+    // the buttons as the frame's facts give them
+    void TakeButtons(SelectionFacts facts)
+    {
+        buttons.Clear();
+        buttons.AddRange(facts.Buttons);
     }
 
     /// <summary>
@@ -473,33 +696,22 @@ public sealed class MenuSelection
     /// </summary>
     void Rechoose()
     {
-        if (Box is not { Rechooses: true } || Target.Kind != GameSelection.Building) return;
-        var kind = InfoBoxes.Choose(world(), Local, Target);
-        if (kind == Kind) return;
+        if (changing != 0 || Box is not { Rechooses: true } || Target.Kind != GameSelection.Building) return;
+        if (Facts() is not { Rechosen: true } facts) return;
         PendingConfirmation = null;
         PanelClosed?.Invoke();
-        SetKind(kind, refreshPanel: false);
+        ApplyKind(facts.Rechoice, refreshPanel: false);
     }
 
     void ClearActions()
     {
         actions.Clear();
-        while (actions.Count < MinButtons) actions.Add(null);
-    }
-
-    bool Exists(SelectionTarget t)
-    {
-        var w = world();
-        return t.Kind switch
+        buttons.Clear();
+        while (actions.Count < MinButtons)
         {
-            GameSelection.Flag => w.TryGet<IFlagView>(t.Id, out _),
-            GameSelection.Building => w.TryGet<IBuildingView>(t.Id, out _),
-            GameSelection.Street => w.View<IStreetNetView>()?.Street(t.Id) is not null,
-            // InfoBoxShip::Update S 0063c100 and InfoBoxShipRoute::Update S 0063cb70 close their box once the reference is invalid
-            GameSelection.Ship => w.TryGet<IShipView>(t.Id, out _),
-            GameSelection.ShipRoute => w.TryGet<IShipRouteView>(t.Id, out _),
-            _ => true,
-        };
+            actions.Add(null);
+            buttons.Add(default);
+        }
     }
 
     /// <summary>
@@ -518,10 +730,24 @@ public sealed class MenuSelection
 
     /// <summary>
     /// Whether an action can be pressed and the failure code otherwise (<c>RefreshAvailability</c> S 00623da0, game-commands.md
-    /// §5.1, <see cref="SelectionAction.Availability"/>); an action that is not registered is unavailable with code −1.
+    /// §5.1, <see cref="SelectionAction.Availability"/>), as the thread that holds the world found it for the frame shown: the
+    /// action a button shows (<see cref="ShownAction"/>). An action on no button is asked at once where no simulation thread
+    /// runs, and is unavailable with code −1 otherwise; so is an action that is not registered.
     /// </summary>
-    public (bool Available, int Code) Availability(string? action) =>
-        SelectionActions.Find(action) is { } a ? a.AvailableFor(this) : (false, -1);
+    public (bool Available, int Code) Availability(string? action)
+    {
+        if (action is null) return (false, -1);
+        if (reading is { } live) return live.Availability(this, action);
+        if (answers.Host is { Threaded: true })
+        {
+            foreach (var b in buttons)
+                if (b.Shown == action) return (b.Available, b.Code);
+            return (false, -1);
+        }
+        ActionFact now = default;
+        questions.Ask(new SelectionAvailabilityQuery(State(), action), fact => now = fact);
+        return (now.Available, now.Code);
+    }
 
     /// <summary>
     /// The action a button shows now (<see cref="SelectionAction.Shown"/>: 6 / 7 by the selected site, S 00622f10; the barracks'
@@ -530,8 +756,11 @@ public sealed class MenuSelection
     public string? ShownAction(int button)
     {
         if (button < 0 || button >= actions.Count) return null;
-        var a = actions[button];
-        return SelectionActions.Find(a) is { } action ? action.ShownFor(this) : a;
+        if (reading is { } live) return live.Shown(this, actions[button]);
+        if (answers.Host is { Threaded: true }) return button < buttons.Count ? buttons[button].Shown : actions[button];
+        ActionFact now = default;
+        questions.Ask(new SelectionButtonQuery(State(), actions[button]), fact => now = fact);
+        return now.Shown;
     }
 
     /// <summary>
@@ -588,12 +817,16 @@ public sealed class MenuSelection
     /// </summary>
     public void BeginStreetBuild()
     {
-        var w = world();
-        if (!w.TryGet<IFlagView>(Target.Id, out var flag) || w.View<IStreetNetQueries>() is not { } queries) return;
-        Mode = 3;
-        Street = answers.Host is { } h ? new StreetBuildMode(w, h, Local, flag.Cell) : new StreetBuildMode(w, queries, Local, flag.Cell);
-        streetClicks.Clear();
-        Reset();
+        var flag = Target.Id;
+        int asked = epoch;
+        Ask(w => w.TryGet<IFlagView>(flag, out var f) && w.View<IStreetNetQueries>() is not null ? f.Cell : (MapPos?)null, cell =>
+        {
+            if (cell is not { } start || asked != epoch) return;
+            Mode = 3;
+            Street = new StreetBuildMode(world(), answers.Host, Local, start);
+            streetClicks.Clear();
+            Reset();
+        });
     }
 
     /// <summary>
@@ -602,6 +835,9 @@ public sealed class MenuSelection
     [ModApi]
     public void Send(IGameCommand c)
     {
+        if (reading is not null)
+            throw new InvalidOperationException("a selection's reading function (an action's availability, a box's actions) runs on the "
+                + "simulation's thread and sends nothing: send from SelectionAction.Command or SelectionAction.Run");
         outbox.Add(c);
         Flush();
     }
@@ -620,19 +856,25 @@ public sealed class MenuSelection
     /// <summary>
     /// Whether a cell lies in the map.
     /// </summary>
-    public bool CellInMap(MapPos c) => world().Map is { } m && m.InMap(c);
+    public bool CellInMap(MapPos c) => World.Map is { } m && m.InMap(c);
 
     /// <summary>
     /// The local player's construction flags of a cell (<see cref="ConstructionBits"/>).
     /// </summary>
-    public uint ConstructionFlags(MapPos c) => flags(c);
+    public uint ConstructionFlags(MapPos c)
+    {
+        // a copy on the thread that holds the world: the question's flags for its cell, the live grid for another
+        if (readerState is { } state)
+            return c == state.Cell ? state.CellFlags : reading?.FlagsAt(c, Local) ?? 0;
+        return flags(c);
+    }
 
     AttackSlider? attackSlider;
 
     /// <summary>
     /// The action panel's attack slider (<c>ActionButtonPanel+0x2b30</c>).
     /// </summary>
-    public AttackSlider AttackSlider => attackSlider ??= new AttackSlider(world, Local, () => answers.Host);
+    public AttackSlider AttackSlider => attackSlider ??= new AttackSlider(() => World, Local, () => answers.Host);
 
     // ── the sacrifice boxes' buttons and target chooser ───────────────────────────────────────────────────────────────
 
@@ -645,7 +887,7 @@ public sealed class MenuSelection
     /// <summary>
     /// A target chooser handles <see cref="SacrificeTargetRequested"/>.
     /// </summary>
-    public bool ChoosesSacrificeTargets => SacrificeTargetRequested is not null;
+    public bool ChoosesSacrificeTargets => readerState?.ChoosesTargets ?? SacrificeTargetRequested is not null;
 
     /// <summary>
     /// Opens the target chooser for the building and the ordered definition (<see cref="SacrificeTargetRequested"/>).
@@ -681,6 +923,7 @@ public sealed class MenuSelection
     /// </summary>
     public void TakeAnswers()
     {
+        questions.Take();
         if (Street is { Ended: false } street) street.TakeAnswers();
         HandleStreetClicks();
         // the sacrifice clicks in their order, each once its answer is there

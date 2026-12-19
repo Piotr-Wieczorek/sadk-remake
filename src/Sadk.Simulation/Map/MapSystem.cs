@@ -51,6 +51,17 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
     /// The geometry and grids as the kernels read them (<see cref="MapGrid"/>).
     /// </summary>
     public MapGrid Grid => grid ??= new MapGrid(this);
+
+    /// <summary>
+    /// The per-cell grid the map's A* searches share (<see cref="Kernels.AStarNodes"/>): the free walks, the animals, the ships, the
+    /// attacks and fights, the street planner and its preview, each of which reads its path before the next search, instead of
+    /// one each (12 bytes a cell, 12 MB on a 1024 × 1024 map); the computer players' searches, whose paths are read again
+    /// later, keep their own. A store of the map's current size: after a resize the next searcher made gets a new one.
+    /// </summary>
+    internal Kernels.AStarNodes SearchNodes =>
+        searchNodes is { } s && s.Cells == Width * Height ? s : searchNodes = new Kernels.AStarNodes(Grid);
+
+    Kernels.AStarNodes? searchNodes;
     MapGrid? grid;
 
     public ReadOnlySpan<int> Heights => heights;

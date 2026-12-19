@@ -5,6 +5,7 @@ using Core.Game.Rendering.Panels;
 using Sadk.Engine;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace Core.Game.Rendering.Selection;
 
@@ -132,6 +133,7 @@ public static class InfoBoxShips
     /// the local player's first ship in the route's list (S 0063cb70), or <paramref name="shown"/> when that is one of them [the
     /// remake's own seam for a mod that gives a player several ships on a route; the original's rules give one].
     /// </summary>
+    [ReadsWorld]
     public static (ShipBoxContent? Content, string Headline) Content(IWorldView world, bool route, SelectionTarget target, string headline, int local,
         EntityId? shown = null)
     {
@@ -173,6 +175,7 @@ public static class InfoBoxShips
     /// <c>!LOADING</c> in the ship state 2, <c>!UNLOADING</c> in 3, else nothing; moving <c>!EXPEDITION</c> while its expedition is
     /// active, else <c>!TRANSPORT</c>.
     /// </summary>
+    [ReadsWorld]
     public static string StateKey(IShipView s) => s.LyingStill
         ? s.State switch { 2 => "!LOADING", 3 => "!UNLOADING", _ => "" }
         : s.ExpeditionActive ? "!EXPEDITION" : "!TRANSPORT";
@@ -182,6 +185,7 @@ public static class InfoBoxShips
     /// good's id (<c>std::map&lt;int, int&gt;</c>, so in signed-id order), then one entry per good with its number
     /// (<c>SetFromGoodCountMap</c> S 00649e80 with no type filter).
     /// </summary>
+    [ReadsWorld]
     public static List<GoodSlot> CountGoods(IWorldView world, IReadOnlyList<EntityId> packages)
     {
         var counts = new SortedDictionary<RegistryEntry, int>(GoodOrder.Instance);
@@ -195,6 +199,7 @@ public static class InfoBoxShips
     /// (<c>SettlerMovement::IsAboardShip</c> S 005b9d00) counted by their type (<c>Settler::GetPropertyId</c>) in signed-id order,
     /// one entry per type with its number.
     /// </summary>
+    [ReadsWorld]
     public static List<GoodSlot> CountSettlers(IWorldView world, IReadOnlyList<EntityId> settlers)
     {
         var counts = new SortedDictionary<RegistryEntry, int>(GoodOrder.Instance);
@@ -209,6 +214,7 @@ public static class InfoBoxShips
     /// aboard its good and the package (amount 0), then per request its good with maximum 1: served, amount 1, the package on
     /// its way and the arrow; open, amount 0 and "not available".
     /// </summary>
+    [ReadsWorld]
     public static List<GoodSlot> ExpeditionGoods(IWorldView world, IShipView ship, IReadOnlyList<BuildingRequest>? requests)
     {
         var list = new List<GoodSlot>();
@@ -224,6 +230,7 @@ public static class InfoBoxShips
     /// settler type (<c>SettlerOrder +0x48</c>), amount 0, "not available"; else with a unit (<c>+0x38</c>) the first unit
     /// (<c>GoodListEntry::Init</c> S 0062fdc0, amount 1, moving while it is not aboard, its type and id); else none.
     /// </summary>
+    [ReadsWorld]
     public static GoodSlot? ExpeditionSettler(IWorldView world, IShipView ship)
     {
         if (ship.ExpeditionOrders.Count > 0) return new GoodSlot(ship.ExpeditionOrders[0], NotAvailable: true);
@@ -248,10 +255,54 @@ public static class InfoBoxShips
 }
 
 /// <summary>
+/// The content of the ship box and the sea route box (<see cref="ShipBoxPart"/>): the shown ship's values
+/// (<see cref="ShipBoxContent"/>).
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed class ShipShown : BoxContent
+{
+    /// <summary>
+    /// The sea route's box (<c>InfoBoxShipRoute</c>), else the ship's.
+    /// </summary>
+    public bool Route { get; init; }
+
+    /// <summary>
+    /// The content shown; null when the selection is no ship or route of the box.
+    /// </summary>
+    public ShipBoxContent? Content { get; private set; }
+
+    /// <summary>
+    /// The ship of the route the box was told to show in this reading (<see cref="ShowShip"/>), none: the route's first ship
+    /// of the local player, as the original shows it.
+    /// </summary>
+    public EntityId ShownShip { get; private set; } = EntityId.None;
+
+    /// <summary>
+    /// Shows another of the local player's ships on the route (a remake addition for mods: the original's route box shows the
+    /// first one only): the content is read again for it. A content reader calls it (<see cref="InfoBoxes.ExtendContent"/>)
+    /// in every reading it wants another ship than the box's own: a reading starts with the box's own ship.
+    /// </summary>
+    [ReadsWorld]
+    public void ShowShip(IWorldView world, SelectionTarget target, int local, EntityId ship)
+    {
+        ShownShip = ship;
+        if (Route) (Content, Headline) = InfoBoxShips.Content(world, Route, target, LayoutHeadline, local, ShownShip);
+    }
+
+    public override void Read(IWorldView world, SelectionTarget target, int local)
+    {
+        base.Read(world, target, local);
+        Help = Route ? InfoBoxShips.RouteHelp : InfoBoxShips.ShipHelp;
+        ShownShip = EntityId.None;
+        (Content, Headline) = InfoBoxShips.Content(world, Route, target, LayoutHeadline, local, ShownShip);
+    }
+}
+
+/// <summary>
 /// The ship box (<c>InfoBoxShip</c>, kind 1; <c>InfoBoxShip::Update</c> S 0063c100) and the ship-route box
 /// (<c>InfoBoxShipRoute</c>, kind 0; <c>InfoBoxShipRoute::Update</c> S 0063cb70): <see cref="Content"/>.
 /// </summary>
-public sealed class ShipBoxPart : InfoBoxPart
+public sealed class ShipBoxPart : InfoBoxPart<ShipShown>
 {
     readonly bool route;
 
@@ -289,44 +340,23 @@ public sealed class ShipBoxPart : InfoBoxPart
         new("militarySoldiers", InfoBoxView.GoodListKind, "militaryCont", Items: InfoBoxShips.SoldierButtons) { Counts = true },
     };
 
-    /// <summary>
-    /// The box's content (<see cref="InfoBoxShips.Content"/>), null without a selected ship or route.
-    /// </summary>
+    public override BoxContent NewContent() => new ShipShown { Route = route };
+
+    /// <inheritdoc cref="ShipShown.Content"/>
     [ModApi]
-    public ShipBoxContent? Content { get; private set; }
+    public ShipBoxContent? Content => Shown.Content;
 
     // InfoBoxShipRoute::ClearField1b08 S 0063c570 (UpdateDescription, when the box opens): the ship picture is drawn again
     EntityId previewShip = EntityId.None;
 
     /// <summary>
-    /// The ship the route box's picture shows (<c>InfoBoxShipRoute +0x1b08</c>), none before the first.
+    /// The ship whose picture the route box shows, none before the first.
     /// </summary>
     public EntityId PreviewShip => previewShip;
 
-    /// <summary>
-    /// The ship the route box shows when it is one of the local player's on the route (<see cref="ShipBoxContent.Ships"/>), else
-    /// the first of them, the original's (none: the first) [the remake's own seam for a mod's several ships per route].
-    /// </summary>
+    /// <inheritdoc cref="ShipShown.ShownShip"/>
     [ModApi]
-    public EntityId ShownShip { get; private set; } = EntityId.None;
-
-    /// <summary>
-    /// The route box shows <paramref name="ship"/> from now on (<see cref="ShownShip"/>), its content read again at once, so an
-    /// extension's <see cref="InfoBoxExtension.Update"/> can switch the ship in the frame it decides; the ship box ignores it.
-    /// </summary>
-    [ModApi]
-    public void ShowShip(IWorldView world, SelectionTarget target, int local, EntityId ship)
-    {
-        ShownShip = ship;
-        if (route) (Content, Headline) = InfoBoxShips.Content(world, route, target, LayoutHeadline, local, ShownShip);
-    }
-
-    public override void Update(IWorldView world, SelectionTarget target, int local)
-    {
-        base.Update(world, target, local);
-        Help = route ? InfoBoxShips.RouteHelp : InfoBoxShips.ShipHelp;
-        (Content, Headline) = InfoBoxShips.Content(world, route, target, LayoutHeadline, local, ShownShip);
-    }
+    public EntityId ShownShip => Shown.ShownShip;
 
     // InfoBoxShip::Update S 0063c100 / InfoBoxShipRoute::Update S 0063cb70
     public override void Refresh()

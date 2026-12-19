@@ -1,3 +1,5 @@
+using Core.Game.ReadModel.Queries;
+using Sadk.Engine.Simulation.ReadModel;
 using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Simulation;
@@ -69,6 +71,7 @@ public sealed partial class SacrificeTargetPanel : Control
     /// <param name="slotUsed">a slot of the map's setup is used (<c>MapInfo</c>'s player kind is not 0)</param>
     /// <param name="campaign">the map is a campaign map (map type 1)</param>
     /// <param name="local">the local player</param>
+    [ReadsWorld]
     public static IReadOnlyList<int> Eligible(IPlayersView players, IVictoryView? victory, Func<int, bool> slotUsed, bool campaign, int local)
     {
         var result = new List<int>();
@@ -82,6 +85,28 @@ public sealed partial class SacrificeTargetPanel : Control
             // Player::IsEnemyOf S 005be280: another index and another team, or no team
             if (p.Index == me.Index || p.Team == me.Team && p.Team != -1) continue;
             if ((victory?.StateOf(i) ?? 0) != 0) continue;
+            result.Add(i);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// <see cref="Eligible(IPlayersView, IVictoryView, Func{int, bool}, bool, int)"/> from the match's player roster (the rows
+    /// carry each slot's victory state).
+    /// </summary>
+    public static IReadOnlyList<int> Eligible(PlayerRoster players, Func<int, bool> slotUsed, bool campaign, int local)
+    {
+        var result = new List<int>();
+        if (!players.IsActive(local)) return result;
+        var me = players.Of(local);
+        for (int i = 0; i < 8; i++)
+        {
+            if (!slotUsed(i) || !players.IsActive(i)) continue;
+            var p = players.Of(i);
+            if (campaign && p.Name.Length == 0) continue;
+            // Player::IsEnemyOf S 005be280: another index and another team, or no team
+            if (p.Index == me.Index || p.Team == me.Team && p.Team != -1) continue;
+            if (p.VictoryState != 0) continue;
             result.Add(i);
         }
         return result;
@@ -149,5 +174,11 @@ public sealed partial class SacrificeTargetPanel : Control
     /// <summary>
     /// <c>Player_GetDisplayName</c>: the name, a computer's localised.
     /// </summary>
+    [ReadsWorld]
     public static string DisplayName(IPlayerView p) => p.NameIsKey ? Locale.Fetch(p.Name) : p.Name;
+
+    /// <summary>
+    /// <see cref="DisplayName(IPlayerView)"/> of a player's row in the roster.
+    /// </summary>
+    public static string DisplayName(in PlayerRow p) => p.NameIsKey ? Locale.Fetch(p.Name) : p.Name;
 }

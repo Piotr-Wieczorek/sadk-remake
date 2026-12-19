@@ -307,16 +307,23 @@ public sealed partial class VillageSystem
     /// depot buildings in list order whose entrance flag is in the walking net of <paramref name="from"/>, those holding the good
     /// in the output stock (any building for a null good; a building whose flag for the good is enabled is skipped unless the
     /// flags are ignored), the lowest path cost; the first on a tie (<c>cost &lt; best || best == −1</c>).
+    /// <para>
+    /// The list holds every player's depots. Another owner's depot is passed over before its flag is looked up: its entrance
+    /// flag is never in the walking net of <paramref name="from"/> (a net continent's id is drawn new for each flag and each
+    /// re-flood, <see cref="StreetNetSystem.CreateFlag"/>, and a link joins two flags of the street's owner, S 006662f0), so
+    /// the original's test rejects it as well.
+    /// </para>
     /// </summary>
     public Building? FindNearestConnectedWithGood(Flag from, RegistryEntry? good, bool ignoreGoodFlags)
     {
         if (!World.TryGetSystem<StreetNetSystem>(out var net)) return null;
         var continent = from.NetContinent(1);
+        int owner = from.Owner;
         Building? best = null;
         int bestCost = -1;
         foreach (var b in depotBuildings)
         {
-            if (!b.Finished || net.FlagById(b.EntranceFlag) is not { } to || to.NetContinent(1) != continent) continue;
+            if (b.Owner != owner || !b.Finished || net.FlagById(b.EntranceFlag) is not { } to || to.NetContinent(1) != continent) continue;
             if (good is not null)
             {
                 if (!ignoreGoodFlags && b.GoodFlags.GetValueOrDefault(GoodFlagKey(b, good))) continue;
@@ -331,17 +338,18 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>System::FindNearestSupplierWithAllGoods</c> S 00558510: as <see cref="FindNearestConnectedWithGood"/>, the building
     /// holding at least one unit of every listed good (a listed good whose flag is enabled disqualifies it unless the flags are
-    /// ignored).
+    /// ignored); another owner's depot is passed over first, as there.
     /// </summary>
     public Building? FindNearestSupplierWithAllGoods(Flag from, IReadOnlyList<GoodAmount> goods, bool ignoreGoodFlags)
     {
         if (!World.TryGetSystem<StreetNetSystem>(out var net)) return null;
         var continent = from.NetContinent(1);
+        int owner = from.Owner;
         Building? best = null;
         int bestCost = -1;
         foreach (var b in depotBuildings)
         {
-            if (!b.Finished || net.FlagById(b.EntranceFlag) is not { } to || to.NetContinent(1) != continent) continue;
+            if (b.Owner != owner || !b.Finished || net.FlagById(b.EntranceFlag) is not { } to || to.NetContinent(1) != continent) continue;
             bool all = true;
             for (int i = 0; i < goods.Count; i++)                   // by index: an interface's enumerator is an allocation
             {

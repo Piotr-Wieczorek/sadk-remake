@@ -323,4 +323,9 @@ public sealed class StepListWork : StepBehaviour, INamedSlotUseCheck
         fail($"good=\"{key}\" is no good");
         return null;
     }
+
+    /// <summary>
+    /// The work target follows the workplace's links only (<see cref="IWorkBehaviour.WorkTargetMoves"/>).
+    /// </summary>
+    public override bool WorkTargetMoves(in WorkContext job) => false;
 }

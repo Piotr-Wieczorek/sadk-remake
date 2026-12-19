@@ -21,10 +21,12 @@
 // its stitch bits (bit s: side s takes the coarser neighbour's edge), the quad in the block (row · 4 + column).
 
 #include "vfs://shaders/terrain/surface.gdshaderinc"
-global uniform sampler2D sadk_tg_normals : filter_nearest, repeat_disable;
-global uniform sampler2D sadk_tg_layers : filter_nearest, repeat_disable;
+global uniform sampler2DArray sadk_tg_normals : filter_nearest, repeat_disable;   // tiled as sadk_tg_heights
+global uniform sampler2DArray sadk_tg_layers : filter_nearest, repeat_disable;    // tiled along the chunks (tg_layer_texel)
+global uniform ivec4 sadk_tg_layer_tiles;  // its tiles' shape (TileLayout.Shape)
 global uniform sampler2D sadk_tg_patterns : filter_nearest, repeat_disable;
-global uniform sampler2D sadk_tg_scales : filter_nearest, repeat_disable;
+global uniform sampler2DArray sadk_tg_scales : filter_nearest, repeat_disable;    // tiled along the chunks
+global uniform ivec4 sadk_tg_scale_tiles;  // its tiles' shape (TileLayout.Shape)
 global uniform bool sadk_tg_scaled;        // some block's bands reach further than the chain's (TerrainLodScales)
 global uniform vec4 sadk_tg_tint_shallow;  // the under-water tint (TerrainMesher.Tint): shallow colour, w 1 when tinted
 global uniform vec4 sadk_tg_tint_deep;     // deep colour
@@ -134,7 +136,10 @@ float terrain_depth_at(TerrainLayer layer, vec2 uv, vec2 gx, vec2 gy) { return t
 vec2 tg_fine(ivec2 cell) { return vec2(4.0 * float(cell.x) + 2.0 * float(cell.y & 1), 4.0 * float(cell.y)); }
 
 // A fine vertex's stored normal (the original's at the faithful look, the smooth surface's at the refined details).
-vec3 tg_normal_of(ivec2 v) { return normalize(texelFetch(sadk_tg_normals, v, 0).rgb * 2.0 - 1.0); }
+vec3 tg_normal_of(ivec2 v) { return normalize(texelFetch(sadk_tg_normals, sadk_tile_texel(v, sadk_tg_tiles, 0), 0).rgb * 2.0 - 1.0); }
+
+// A layer texel (column quad · 4 + texel, row quad row), from its tile.
+vec4 tg_layer_texel(ivec2 t) { return texelFetch(sadk_tg_layers, sadk_tile_texel(t, sadk_tg_layer_tiles, 0), 0); }
 
 // The PN-triangle mid-edge normal (TerrainSurface.NormalField).
 vec3 tg_pn_mid(vec3 p0, vec3 n0, vec3 p1, vec3 n1) {
@@ -153,19 +158,18 @@ vec3 tg_pn_mid(vec3 p0, vec3 n0, vec3 p1, vec3 n1) {
 void tg_surface(vec2 g, out float h, out vec3 n) {
 	if (!sadk_tg_smooth || tg_on_vertex(g)) {
 		ivec2 v = tg_vertex(g);
-		h = texelFetch(sadk_tg_heights, v, 0).r;
+		h = tg_height_texel(v).r;
 		n = tg_normal_of(v);
 		return;
 	}
 	ivec2 a, b, c;
 	vec3 w;
 	h = tg_patch(g, a, b, c, w);
-	float ha = texelFetch(sadk_tg_heights, a, 0).r, hb = texelFetch(sadk_tg_heights, b, 0).r, hc = texelFetch(sadk_tg_heights, c, 0).r;
+	float ha = tg_height_texel(a).r, hb = tg_height_texel(b).r, hc = tg_height_texel(c).r;
 	float u = w.x, vv = w.y, ww = w.z;
 	vec2 xz = tg_world_xz(g);
 	if (sadk_terrain_normal_on) {
-		vec2 nxz = textureLod(sadk_terrain_normals, (xz - sadk_terrain_normal_rect.xy) / sadk_terrain_normal_rect.zw, 0.0).rg * 2.0 - 1.0;
-		n = vec3(nxz.x, sqrt(max(0.0, 1.0 - dot(nxz, nxz))), nxz.y);
+		n = terrain_baked_normal_lod0(xz);
 		return;
 	}
 	vec3 na = tg_normal_of(a), nb = tg_normal_of(b), nc = tg_normal_of(c);
@@ -184,10 +188,10 @@ float tg_vertex_scale(ivec2 cells[3], vec3 w, int level) {
 	if (!sadk_tg_scaled) return 1.0;
 	int first = w.x > 1e-5 ? 0 : w.y > 1e-5 ? 1 : w.z > 1e-5 ? 2 : -1;
 	if (first < 0) return 1.0;
-	ivec2 ssize = textureSize(sadk_tg_scales, 0);
+	ivec2 ssize = sadk_tg_scale_tiles.xy;
 	int columns = ssize.x / tg_levels, rows = ssize.y;
 	// the map's last cell column and row: a block holds cells x0 .. min(x0 + 4, W − 1)
-	ivec2 lsize = textureSize(sadk_tg_layers, 0);
+	ivec2 lsize = sadk_tg_layer_tiles.xy;
 	ivec2 last = ivec2(lsize.x / 4, lsize.y);
 	ivec2 c = cells[first];
 	float best = 1.0;
@@ -197,7 +201,7 @@ float tg_vertex_scale(ivec2 cells[3], vec3 w, int level) {
 			bool all = true;
 			for (int q = 0; q < 3; q++)
 				if (w[q] > 1e-5 && (any(lessThan(cells[q], lo)) || any(greaterThan(cells[q], hi)))) all = false;
-			if (all) best = max(best, texelFetch(sadk_tg_scales, ivec2(bx * tg_levels + level, by), 0).r);
+			if (all) best = max(best, texelFetch(sadk_tg_scales, sadk_tile_texel(ivec2(bx * tg_levels + level, by), sadk_tg_scale_tiles, 0), 0).r);
 		}
 	return best;
 }
@@ -317,8 +321,8 @@ void vertex() {
 	int taken = 0;
 	{
 		int x = quad.x * 4 + t * 2;
-		vec4 patterns = texelFetch(sadk_tg_layers, ivec2(x, quad.y), 0);
-		vec4 kinds = texelFetch(sadk_tg_layers, ivec2(x + 1, quad.y), 0);
+		vec4 patterns = tg_layer_texel(ivec2(x, quad.y));
+		vec4 kinds = tg_layer_texel(ivec2(x + 1, quad.y));
 		for (int l = 0; l < TG_LAYERS; l++) {
 			if (patterns[l] < -0.5) continue;
 			int bits = int(kinds[l] + 0.5);

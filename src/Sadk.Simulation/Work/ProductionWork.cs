@@ -80,6 +80,11 @@ public sealed class ProducingWork : ProductionWork
     /// <c>size == 8</c> (<see cref="MineRules.MineSize"/>) with working mode 6.
     /// </summary>
     public override bool IsMine(BuildingDef type) => type.Size == MineRules.MineSize;
+
+    /// <summary>
+    /// The work target follows the workplace's links only (<see cref="IWorkBehaviour.WorkTargetMoves"/>).
+    /// </summary>
+    public override bool WorkTargetMoves(in WorkContext job) => false;
 }
 
 /// <summary>
@@ -108,6 +113,11 @@ public sealed class SettlerBreedingWork : ProductionWork
             if (village.World.TryGetSystem<StatisticsSystem>(out var statistics)) statistics.AddGoodAmount(worker.Owner, produced, 1);
         }
     }
+
+    /// <summary>
+    /// The work target follows the workplace's links only (<see cref="IWorkBehaviour.WorkTargetMoves"/>).
+    /// </summary>
+    public override bool WorkTargetMoves(in WorkContext job) => false;
 }
 
 /// <summary>
@@ -138,4 +148,9 @@ public sealed class AnimalBreedingWork : ProductionWork
 
     /// <inheritdoc/>
     public override bool LimitsAnimalsInBlock => true;
+
+    /// <summary>
+    /// The work target follows the workplace's links only (<see cref="IWorkBehaviour.WorkTargetMoves"/>).
+    /// </summary>
+    public override bool WorkTargetMoves(in WorkContext job) => false;
 }

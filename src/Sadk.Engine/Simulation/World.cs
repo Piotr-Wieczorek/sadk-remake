@@ -359,8 +359,9 @@ public sealed partial class World : IWorldView
     /// <summary>
     /// The thread guard (docs/remake/sim-boundary.md §4.3, §10): with a managed thread id set, the world's entry points
     /// (its systems, views, entities, queries, commands, ticks and events) throw on every other thread. The tick driver
-    /// that runs the ticks on a thread of its own sets it to the thread that holds the world at each handoff (in debug builds
-    /// and tests, with its fences); 0 lets every thread in.
+    /// that runs the ticks on a thread of its own pins it to that thread for as long as the thread runs (in debug builds and
+    /// tests, with its fences), so a use of the live world from any other thread throws, the driver's own main-thread code
+    /// included: what the main thread wants of the world it asks of that thread. 0 lets every thread in.
     /// </summary>
     public void GuardThread(int managedThreadId) => guardThread = managedThreadId;
 
@@ -372,8 +373,10 @@ public sealed partial class World : IWorldView
     void CheckThread()
     {
         int owner = guardThread;
-        if (owner != 0 && owner != Environment.CurrentManagedThreadId)
-            throw new InvalidOperationException($"thread guard: the world was used on thread {Environment.CurrentManagedThreadId} while thread {owner} holds it (tick {Tick}; sim-boundary.md §4.3)");
+        if (owner == 0) return;
+        int current = Environment.CurrentManagedThreadId;
+        if (owner != current)
+            throw new InvalidOperationException($"thread guard: the world was used on thread {current} while the simulation's thread {owner} runs it (tick {Tick}); the presentation reads the tick records and asks queries (sim-boundary.md §4.3, §4.4)");
     }
 
     public bool TryGetSystem<T>(out T system) where T : SimSystem
@@ -435,7 +438,32 @@ public sealed partial class World : IWorldView
     public void CollectMotion(List<MotionSample> into)
     {
         foreach (var s in systems)
+        {
             if (s is IMotionSource m) m.CollectMotion(into);
+            if (s is IRenderInputSource r) r.AnnounceMarkedRenderInputs();
+        }
+    }
+
+    /// <summary>
+    /// A check for tests and debugging (sim-boundary.md §4.4, "The world's drawing from the change stream"): after each tick's
+    /// collection (<see cref="CollectMotion"/>), every system that compares only its marked entities
+    /// (<see cref="IRenderInputSource.AnnounceMarkedRenderInputs"/>, <see cref="IMotionSource"/>) compares the others as well and
+    /// throws an <see cref="InvalidOperationException"/> naming the entity and the value when one differs from what it announced
+    /// last: a source of its inputs written without a mark. Off by default; it doubles the collection's work. Presentation
+    /// bookkeeping: neither saved nor in the state hash.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public bool CheckRenderInputMarks { get; set; }
+
+    /// <summary>
+    /// What the presentation draws besides the motion, announced where it changed (sim-boundary.md §4.4): every
+    /// <see cref="IRenderInputSource"/> system in tick order. <see cref="CollectMotion"/> does it after each tick; the build does
+    /// it once at its end, so the build's record carries the state the first frame draws (a new game's and a loaded save's).
+    /// </summary>
+    public void AnnounceRenderInputs()
+    {
+        foreach (var s in systems)
+            if (s is IRenderInputSource r) r.AnnounceRenderInputs();
     }
 
     /// <summary>
@@ -532,6 +560,8 @@ public sealed partial class World : IWorldView
         MapBatch.End();
         if (newGame || Setup.MapType == MapTypes.CampaignA2m) Run(WorldBuildPhase.Started, build);
         Run(WorldBuildPhase.Loaded, build);
+        // what the first frame draws besides the entities themselves (the goods' holders, the buildings' flags, ...)
+        AnnounceRenderInputs();
     }
 
     void Run(WorldBuildPhase phase, WorldBuild build)
@@ -577,13 +607,38 @@ public sealed partial class World : IWorldView
     {
         CheckThread();
         DeliverEvents();   // anything emitted outside a system or command since the last delivery
+        bool measure = MeasureSystems;
+        if (measure)
+        {
+            if (systemTimes.Length != systems.Length) systemTimes = new long[systems.Length];
+            Array.Clear(systemTimes);
+        }
         for (int i = 0; i < systems.Length; i++)
         {
             if (!ticks[i] || periods[i] > 1 && Tick % periods[i] != 0) continue;
+            long start = measure ? global::System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             systems[i].Update();
             DeliverEvents();
+            if (measure) systemTimes[i] = global::System.Diagnostics.Stopwatch.GetTimestamp() - start;
         }
     }
+
+    long[] systemTimes = Array.Empty<long>();
+
+    /// <summary>
+    /// A diagnostic: while on, <see cref="UpdateSystems"/> keeps the time of each system's update with the delivery of its
+    /// events in <see cref="SystemTimes"/> (where a slow tick's time went; headless <c>world --slow=&lt;ms&gt;</c>). Off, it
+    /// costs a flag test a tick.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public bool MeasureSystems { get; set; }
+
+    /// <summary>
+    /// The time of each system's update in the last tick, in <see cref="T:System.Diagnostics.Stopwatch"/> ticks, by the order of
+    /// <see cref="Systems"/> (0 for a system that did not run); filled while <see cref="MeasureSystems"/> is on.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public IReadOnlyList<long> SystemTimes => systemTimes;
 
     /// <summary>
     /// Validates and executes a command from <c>sender</c> (a player index, -1 for the session) through its handler
@@ -636,45 +691,117 @@ public sealed partial class World : IWorldView
     }
 
     /// <summary>
-    /// The lockstep checksum the session transmits (sim-boundary.md §4.1, a hook of the tick driver), as a CRC-32
-    /// (<see cref="ChecksumWriter"/>). It is pluggable (the maintainer, 2026-11-20): first the original's checksum,
-    /// <c>nGame::System::ComputeChecksum</c> S 00784080 (logic-core.md §3.6): the random generator, the systems of the original's
-    /// list in its order (<see cref="SimSystem.ChecksumOrder"/>) and the unique id counter; then what the simulation mods
-    /// register: the rule set when a mod layered a rule or a layer reads a match setting (<see cref="RuleSet.WriteChecksum"/>),
-    /// the match settings no rule, piece or system switch reads (<see cref="MatchSettings"/>), the named implementations when a
-    /// mod added or replaced one or one reads a match setting (<see cref="NamedImplementations.WriteChecksum"/>), the ids of the
-    /// systems a match setting switched on, the patches on simulation code when there are any (<see cref="SimulationPatches"/>),
-    /// every other system's <see cref="SimSystem.WriteChecksum"/> in tick
-    /// order and the systems' <c>[Saved]</c> members. Without a simulation mod the second part is empty and the checksum is
-    /// the original's. What only the remake keeps (the tick, the session's speed and net tick length, core.game's own
-    /// bookkeeping) is in <see cref="ComputeStateHash"/> only.
+    /// The parts of the lockstep's check (<see cref="ComputeNetTickCheck"/>, docs/remake/multiplayer.md §6), in the order of their
+    /// turns: first <c>world</c>, the world's own values (<see cref="WriteHead"/>), then every system of the match by its id in
+    /// ordinal order, a mod's as any other; a system whose state comes in pieces (<see cref="SimSystem.StatePieces"/>) has a part per
+    /// piece, <c>&lt;id&gt;/0</c>, <c>&lt;id&gt;/1</c>, .. The order is the ids', not the tick's or the catalog's, so it is the same
+    /// on every peer whatever order the mods were registered in; it is fixed for the match (the systems and their pieces are).
     /// </summary>
-    public uint ComputeChecksum()
+    public IReadOnlyList<string> CheckParts => checkParts ??= BuildCheckParts();
+
+    // the parts in their turns; per part its system (null for the world's own values), its piece (-1: the system's whole state)
+    // and the system's number of pieces
+    string[]? checkParts;
+    (SimSystem? System, int Piece, int Pieces)[]? checkOwners;
+
+    string[] BuildCheckParts()
     {
-        var w = Interlocked.Exchange(ref checksumWriter, null) ?? new ChecksumWriter();
-        w.Reset();
-        Random.WriteChecksum(w);
-        checksumOrder ??= systems.Where(s => s.ChecksumOrder != int.MaxValue).OrderBy(s => s.ChecksumOrder).ToArray();
-        foreach (var s in checksumOrder) s.WriteChecksum(w);
-        Ids.WriteChecksum(w);
-        WriteMatchChecksum(w);
-        foreach (var s in systems)
+        var parts = new List<string> { HeadPart };
+        var owners = new List<(SimSystem?, int, int)> { (null, -1, 1) };
+        foreach (var s in systems.OrderBy(s => s.Id, StringComparer.Ordinal))
         {
-            if (s.ChecksumOrder == int.MaxValue) s.WriteChecksum(w);
-            if (SavedFields.Has(s.GetType())) SavedFields.WriteChecksum(s, w);
+            int pieces = s.StatePieces;
+            if (pieces < 1) throw new InvalidOperationException($"system {s.Id} gives its state in {pieces} pieces; at least one");
+            if (pieces == 1)
+            {
+                parts.Add(s.Id);
+                owners.Add((s, -1, 1));
+                continue;
+            }
+            for (int k = 0; k < pieces; k++)
+            {
+                parts.Add($"{s.Id}/{k}");
+                owners.Add((s, k, pieces));
+            }
+        }
+        checkOwners = owners.ToArray();
+        return parts.ToArray();
+    }
+
+    /// <summary>
+    /// The name of the world's own part of the check and of <see cref="ComputeStateHashes"/>.
+    /// </summary>
+    public const string HeadPart = "world";
+
+    /// <summary>
+    /// The check of a net tick (docs/remake/multiplayer.md §6), taken by the tick driver when net tick <paramref name="netTick"/>
+    /// begins (after the boundary's commands, before the tick's systems, sim-boundary.md §4.1): the random generator's state, the
+    /// unique id counter and the state hash of the part whose turn it is, <c>netTick mod N</c> of the <c>N</c>
+    /// <see cref="CheckParts"/>. The original transmits its checksum of nine systems' records every net tick
+    /// (<c>nGame::System::ComputeChecksum</c> S 00784080, logic-core.md §3.6); the remake hashes one part a net tick, so what a net
+    /// tick costs is the generator, the counter and one part (the slowest a fraction of a millisecond on a late six-player save),
+    /// and a difference in a part is seen within <c>N</c> net ticks, in the generator or the counter mostly at once.
+    /// </summary>
+    public NetTickCheck ComputeNetTickCheck(int netTick)
+    {
+        int part = (int)((uint)netTick % (uint)CheckParts.Count);
+        return new NetTickCheck(Random.State, Ids.Next, part, ComputePartHash(part));
+    }
+
+    /// <summary>
+    /// The state hash of one part of the check (<see cref="CheckParts"/>): the world's own values (<see cref="WriteHead"/>), a
+    /// system's <see cref="SimSystem.WriteState"/> with its <c>[Saved]</c> members (the value <see cref="ComputeStateHashes"/> gives
+    /// the system), or one piece of a system's state (<see cref="SimSystem.WriteStatePiece"/>, the <c>[Saved]</c> members with
+    /// piece 0).
+    /// </summary>
+    public uint ComputePartHash(int part)
+    {
+        if ((uint)part >= (uint)CheckParts.Count) throw new ArgumentOutOfRangeException(nameof(part), part, $"the check has {CheckParts.Count} parts");
+        var w = Interlocked.Exchange(ref partWriter, null) ?? new ChecksumWriter();
+        w.Reset();
+        switch (checkOwners![part])
+        {
+            case (null, _, _):
+                WriteHead(w);
+                break;
+            case ({ } system, < 0, _):
+                WriteSystemState(system, w);
+                break;
+            case ({ } system, var piece, var pieces):
+                system.WriteStatePiece(piece, pieces, w);
+                if (piece == 0 && SavedFields.Has(system.GetType())) SavedFields.WriteChecksum(system, w);
+                break;
         }
         uint value = w.Value;
-        checksumWriter = w;
+        partWriter = w;
         return value;
     }
 
-    // the checksum's writer, reused between checksums: its record buffer grows once, not on every checksum (taken out
-    // while in use, so a checksum computed meanwhile makes its own)
-    ChecksumWriter? checksumWriter;
+    // the writer of the parts' hashes, reused from one net tick to the next (taken out while in use, so a hash computed meanwhile
+    // makes its own)
+    ChecksumWriter? partWriter;
 
-    // the systems of the original's checksum in its order (SimSystem.ChecksumOrder, a system's fixed place), sorted at the
-    // first checksum
-    SimSystem[]? checksumOrder;
+    /// <summary>
+    /// The world's own part: the tick, the random generator (state and seed), the session's speed and net tick length, the unique id
+    /// counter, and what the match's mods and settings add (<see cref="WriteMatchChecksum"/>).
+    /// </summary>
+    void WriteHead(ChecksumWriter w)
+    {
+        w.Int32(Tick);
+        Random.WriteChecksum(w);
+        Session.WriteChecksum(w);
+        Ids.WriteChecksum(w);
+        WriteMatchChecksum(w);
+    }
+
+    /// <summary>
+    /// A system's state: its <see cref="SimSystem.WriteState"/>, then its <c>[Saved]</c> members.
+    /// </summary>
+    static void WriteSystemState(SimSystem s, ChecksumWriter w)
+    {
+        s.WriteState(w);
+        if (SavedFields.Has(s.GetType())) SavedFields.WriteChecksum(s, w);
+    }
 
     /// <summary>
     /// What the match's mods and settings add to the checksum and the state hash: the rule set's fingerprint
@@ -695,9 +822,10 @@ public sealed partial class World : IWorldView
     }
 
     /// <summary>
-    /// The hash of the whole state (sim-boundary.md §10, the state fence; the tests' determinism checks): as
-    /// <see cref="ComputeChecksum"/>, with every system's <see cref="SimSystem.WriteState"/>, the map's grids and entities
-    /// included.
+    /// The hash of the whole state in one value (sim-boundary.md §10, the state fence; a replay's end, the tests' determinism
+    /// checks): the tick, the random generator, the session's values, what the match's mods and settings add, every system's
+    /// <see cref="SimSystem.WriteState"/> with its <c>[Saved]</c> members in tick order (the map's grids and entities included), then
+    /// the unique id counter. <see cref="ComputeStateHashes"/> gives the same state per part.
     /// </summary>
     public uint ComputeStateHash()
     {
@@ -706,11 +834,7 @@ public sealed partial class World : IWorldView
         Random.WriteChecksum(w);
         Session.WriteChecksum(w);
         WriteMatchChecksum(w);
-        foreach (var s in systems)
-        {
-            s.WriteState(w);
-            if (SavedFields.Has(s.GetType())) SavedFields.WriteChecksum(s, w);
-        }
+        foreach (var s in systems) WriteSystemState(s, w);
         Ids.WriteChecksum(w);
         return w.Value;
     }

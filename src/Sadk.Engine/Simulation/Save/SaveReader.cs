@@ -31,6 +31,12 @@ public sealed class SaveReader : TaggedReader
     public bool OriginalSave { get; init; }
 
     /// <summary>
+    /// The version of the save's remake part (<see cref="SaveGame.RemakeVersion"/>; 0 for one of the original's saves and a
+    /// reader of no save's logic part): a record whose remake fields changed tells an older save's form by it.
+    /// </summary>
+    public int RemakeVersion { get; init; }
+
+    /// <summary>
     /// The tails of the save's records (<see cref="RecordTails"/>, remake part v5); null where they are inline (a remake save
     /// before v5, a reader of an extension section).
     /// </summary>

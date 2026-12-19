@@ -95,6 +95,87 @@ public sealed partial class NetSession
     // the first byte of the room's save on the file channel (a resync's is 0x52, assetshare's 0x41..0x45)
     const byte StartSaveFrame = 0x53;
 
+    // ---- a save loaded into the running match ----
+
+    // the host's save that waits to be loaded at the held boundary; how many loads took a resync's round
+    byte[]? matchLoad;
+    int matchLoads;
+
+    /// <summary>
+    /// The host loads a save into the running match (docs/remake/multiplayer.md §9): every player is held at the next net tick boundary
+    /// as for a resync (§5); there the host's driver loads the save into its own world (<see cref="MatchLoadWanted"/>) and gives the
+    /// loaded world to <see cref="ProvideMatchLoad"/>, which sends it to every player as a resync's world; the players load it between
+    /// the same two net ticks (<see cref="ResyncWanted"/>) and the lockstep goes on from the save's tick. Only a save of this match's
+    /// map whose humans are this match's humans (by player index) is taken: each machine loads it with its own seats. False, and
+    /// nothing held, when this peer is not the host of a running match, the save does not fit, or a resync, a reconnect or another
+    /// load is under way. A load is not one of the resyncs <see cref="NetSessionOptions.Resyncs"/> counts.
+    /// </summary>
+    /// <param name="save">the save file's bytes (plain, <see cref="SaveGame.ReadPlain"/>)</param>
+    /// <param name="running">the setup the host's running world was built on (<c>World.Setup</c>): a room's match has its setup from
+    /// <see cref="BuildRoomSetup"/>, not from the description, so the caller names it</param>
+    public bool LoadIntoMatch(byte[] save, MatchSetup running)
+    {
+        var (setup, _) = SaveGame.ReadStartOf(save);
+        lock (sync)
+        {
+            if (!IsHost || state != NetSessionState.GameRunning || matchLoad is not null || resyncHold || resyncing.Count > 0
+                || reconnectState != ReconnectState.None)
+                return false;
+            if (setup?.Map is not { } map || map.ContentHash != running.Map?.ContentHash) return false;
+            static IEnumerable<int> Humans(MatchSetup s) =>
+                s.Slots.Select((slot, i) => (slot.Kind, i)).Where(x => x.Kind is SlotKind.LocalHuman or SlotKind.RemoteHuman).Select(x => x.i);
+            if (!Humans(setup).SequenceEqual(Humans(running))) return false;
+            int round = ++resyncRounds;
+            matchLoads++;
+            for (int slot = 0; slot < description.Slots.Length; slot++)
+            {
+                uint id = description.Slots[slot].PlayerId;
+                if (id == NetIds.None || id == NetIds.Host) continue;
+                resyncing[id] = new ResyncPeer(round, id, slot);
+                SendEvent(new IntEvent(NetEventIds.ResyncHold, round), id);
+            }
+            matchLoad = save;
+            resyncHold = true;
+            resyncHeldAt = null;
+            Notice(SessionNoticeKind.ResyncStarted, $"the host loads a save into the match (round {round}): the match waits while every player loads it",
+                message: SessionMessage.SyncStatus(ResyncHangKey));
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// The host's save to load into the running match (<see cref="LoadIntoMatch"/>) and the net tick boundary the match holds at, once
+    /// every player is held: the host's driver loads the save with its own seats, drives the loaded world from there
+    /// (<see cref="SimHost.Resume"/> with the boundary's net tick and the loaded tick), and gives the loaded world as a save to
+    /// <see cref="ProvideMatchLoad"/>. Null while none waits.
+    /// </summary>
+    public (NetTickState At, byte[] Save)? MatchLoadWanted
+    {
+        get
+        {
+            lock (sync)
+                return matchLoad is { } save && resyncHold && resyncHeldAt is { } at && resyncing.Values.All(p => p.Ready) ? (at, save) : null;
+        }
+    }
+
+    /// <summary>
+    /// The host's world loaded from the save at the held boundary <paramref name="at"/> (<see cref="MatchLoadWanted"/>), standing at
+    /// <paramref name="loadedTick"/>, as a save: it goes to every player as a resync's world with the host's net tick, and the match goes
+    /// on once each has it.
+    /// </summary>
+    public void ProvideMatchLoad(NetTickState at, int loadedTick, byte[] loadedWorld)
+    {
+        lock (sync)
+        {
+            if (matchLoad is null || !resyncHold || resyncHeldAt != at) return;
+            matchLoad = null;
+            // what parted belonged to the world before the load
+            parted.Clear();
+            SendResync(at, loadedTick, loadedWorld);
+            Notice(SessionNoticeKind.ResyncDone, $"the host loaded the save: the match goes on from tick {loadedTick} at net tick {at.NetTick}");
+        }
+    }
+
     /// <summary>
     /// The computer level a human of a save nobody takes plays at: the room's default for a slot made a computer
     /// (<c>NComm_Manager::SetSlotSetup</c> S 0040bcd0 → <c>PlayerInfo::SetupAi</c> with level 1).

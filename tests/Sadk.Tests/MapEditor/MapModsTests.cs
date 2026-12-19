@@ -109,6 +109,42 @@ public sealed class MapModsTests : IDisposable
         Assert.True(brings.Mods[1].Accepts.Contains(SemVer.Parse("1.9.0")));
     }
 
+    /// <summary>
+    /// Add from file…: a mod the author has only as a zip comes with the map as the zip holds it, its code the author's own, an
+    /// installed one of its id used instead only in its own version, the mods it requires that the author has come along; the map
+    /// then loads it without installing it or changing the player's mods; a zip without <c>mod.xml</c> at its top is refused.
+    /// </summary>
+    [Fact]
+    public void AModFromAZipComesWithTheMapWithoutBeingInstalled()
+    {
+        var dir = Well(extra: "<Dependencies><Requires id=\"herbs\"/></Dependencies>");
+        var zip = ModPack.Pack(kit.Catalog().Find("well")!);
+        Directory.Delete(dir, true);
+        kit.Mod("herbs");
+        var installed = Installed("herbs");
+        var plan = Plan(installed);
+        var mod = ModsPlan.ReadFile("well-1.2.0.zip", zip);
+        Assert.Equal(("well", "1.2.0"), (mod.Id, mod.Manifest.Version.ToString()));
+        Assert.Equal(new[] { "herbs" }, plan.AddFile(mod));
+        var row = plan.Row("well");
+        Assert.Equal((MapModUse.Carried, true, "=1.2.0"), (row.Use, row.Installed is null, row.Accepts.Text));
+        Assert.Equal(zip, plan.Result.Files["mods/well.zip"]);
+        Assert.Equal(new[] { "well", "herbs" }, plan.Packed.OrderDescending());
+        // the map's set has it as the map's copy, the player's own mods as they were
+        var set = MapModSet.For(plan.Result.Brings, installed.Catalog, installed.Enabled, withCode: true);
+        Assert.Empty(set.Missing);
+        Assert.Contains(set.Enabled, id => id == "well");
+        Assert.Equal(ModOrigin.Map, set.Catalog.Find("well")!.Origin);
+        Assert.Null(installed.Catalog.Find("well"));
+        Assert.Equal(new[] { "herbs" }, installed.Enabled);
+
+        using var ms = new MemoryStream();
+        using (var bad = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        using (var s = bad.CreateEntry("well/mod.xml").Open()) s.Write(Encoding.UTF8.GetBytes("<Mod id=\"well\" version=\"1.0.0\"/>"));
+        Assert.Throws<InvalidDataException>(() => ModsPlan.ReadFile("nested.zip", ms.ToArray()));
+        Assert.Throws<InvalidDataException>(() => ModsPlan.ReadFile("text.zip", Encoding.UTF8.GetBytes("not a zip")));
+    }
+
     [Fact]
     public void ACopyOfAModNobodyHasStaysAndAnInstalledOneReplacesItOnlyWhenAsked()
     {

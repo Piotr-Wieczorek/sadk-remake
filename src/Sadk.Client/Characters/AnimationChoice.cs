@@ -52,9 +52,9 @@ public static class AnimationChoice
     {
         if (type < 0 || type >= slots.Count) return null;
         var slot = slots[type];
-        if (building is not null && PerTribe(set.Find(slot + building), tribeId) is { } c) return c;
-        if (profession is not null && PerTribe(set.Find(slot + profession), tribeId) is { } b) return b;
-        if (item is not null && set.Find(slot + item) is { } a) return a;
+        if (building is not null && PerTribe(set.Find(slot, building), tribeId) is { } c) return c;
+        if (profession is not null && PerTribe(set.Find(slot, profession), tribeId) is { } b) return b;
+        if (item is not null && set.Find(slot, item) is { } a) return a;
         return set.Find(slot);
     }
 
@@ -69,8 +69,8 @@ public static class AnimationChoice
     {
         if (type < 0 || type >= slots.Count) return false;
         var slot = slots[type];
-        return building is not null && PerTribe(set.Find(slot + building), tribeId) is not null
-               || profession is not null && PerTribe(set.Find(slot + profession), tribeId) is not null;
+        return building is not null && PerTribe(set.Find(slot, building), tribeId) is not null
+               || profession is not null && PerTribe(set.Find(slot, profession), tribeId) is not null;
     }
 
     // the tribe test of FindAnimIdByName S 006ca790 with a tribe: a non-zero mask must have the tribe's bit

@@ -102,8 +102,9 @@ public sealed partial class SettlerSystem
         get
         {
             if (walk is not null) return walk;
-            var grid = World.System<MapSystem>().Grid;
-            return walk = new WalkWorld(grid, grid, new FreePathFinder(grid, grid, Kernels, World.Random));
+            var map = World.System<MapSystem>();
+            var grid = map.Grid;
+            return walk = new WalkWorld(grid, grid, new FreePathFinder(grid, grid, Kernels, World.Random, map.SearchNodes));
         }
     }
 

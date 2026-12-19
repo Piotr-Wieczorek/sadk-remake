@@ -219,7 +219,6 @@ Sadk.Engine.Mods.SettingDeclaration
 Sadk.Engine.Mods.VersionRange
 
 # not reviewed: named by marked members in Sadk.Engine.Simulation; the API round of that area marks each or closes it with a reason
-Sadk.Engine.Simulation.BuildingViewSnapshot
 Sadk.Engine.Simulation.CommandType
 Sadk.Engine.Simulation.IEntityProvider
 Sadk.Engine.Simulation.IMapBatchHandler

@@ -22,7 +22,7 @@ public sealed class MinimapWidget : IHudWidget
         var c = hud.Match;
         var rc = c.Render;
         var minimap = View = new MinimapView(hud.Ui, hud.Element, rc, c.Map, c.World, c.Local, c.Colours, c.View.FocusVertex, c.Renderer,
-            MinimapSymbols.Read(rc.Document(MinimapSymbols.File)));
+            MinimapSymbols.Read(rc.Document(MinimapSymbols.File)), c.Host);
         hud.Frame.AddChild(minimap);
         hud.Frame.AnchorAt(minimap, hud.Element);
         hud.Frame.Keep(ElementName, minimap);

@@ -75,12 +75,18 @@ static partial class Program
     /// <summary>
     /// A map script's ticks one at a time, its events printed, and every cinematic it starts finished at once, as a
     /// presentation that skips it would (lua.md §4.3: the command <c>core.game.cinematicfinished</c>). Returns the cinematics
-    /// finished.
+    /// finished. A world loaded while a cinematic played (its pause is saved) has it finished before the first tick, as the game's
+    /// match does.
     /// </summary>
-    static int RunScriptTicks(Sadk.Engine.Mods.ModSet set, Sadk.Session.SimHost host, int ticks)
+    static int RunScriptTicks(Sadk.Engine.Mods.ModSet set, Sadk.Session.SimHost host, Sadk.Engine.Simulation.World world, int ticks)
     {
         set.Simulation!.Commands.TryGet("core.game.cinematicfinished", out var finished);
         int cinematics = 0;
+        if (finished is not null && world.LoadedFromSave && world.View<Sadk.Engine.Simulation.ISacrificesView>() is { Paused: true })
+        {
+            host.Submit((Sadk.Engine.Simulation.IGameCommand)Activator.CreateInstance(finished.Type)!, force: true);
+            cinematics++;
+        }
         for (int i = 0; i < ticks; i++)
             foreach (var r in host.Step(1).Records)
             {

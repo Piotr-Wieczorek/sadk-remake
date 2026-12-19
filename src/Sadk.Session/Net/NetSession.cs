@@ -42,7 +42,7 @@ public enum SessionNoticeKind : byte
     Refused,
     StartLoading,
     Started,
-    /// <summary><c>!DESYNC DETECTED</c>: the checksums stopped agreeing (the text is the checksum log's report).</summary>
+    /// <summary><c>!DESYNC DETECTED</c>: the net ticks' checks stopped agreeing (the text is the checksum log's report, naming what differs).</summary>
     Desync,
     /// <summary><c>!RESYNC DETECTED</c>.</summary>
     Resync,
@@ -118,10 +118,14 @@ public sealed record SessionMessage(SessionMessageChannel Channel, string Key, s
     public static SessionMessage PlayerNotice(string name, string key) => new(SessionMessageChannel.Notification, key, "{1} {0}", new[] { name });
 
     /// <summary>
-    /// <c>tr(key)</c> alone, slot 1: <c>!DESYNC DETECTED</c>, <c>!RESYNC DETECTED</c>, <c>!NO SYNC START</c> (the checksum log's
-    /// report goes only to the original's log).
+    /// <c>tr(key)</c>, slot 1: <c>!DESYNC DETECTED</c>, <c>!RESYNC DETECTED</c>, <c>!NO SYNC START</c>. The original's letter is the key
+    /// alone (its checksum log's report goes only to its log); the remake's names what differed after it when it is known
+    /// (<paramref name="part"/>: the random generator, the unique id counter or a part of the world, <see cref="NetSession.DesyncPart"/>),
+    /// as a diagnostic in plain words: <c>tr(key) (part)</c>.
     /// </summary>
-    public static SessionMessage SyncStatus(string key) => new(SessionMessageChannel.SyncStatus, key, "{0}", Array.Empty<string>());
+    public static SessionMessage SyncStatus(string key, string? part = null) => part is null
+        ? new(SessionMessageChannel.SyncStatus, key, "{0}", Array.Empty<string>())
+        : new(SessionMessageChannel.SyncStatus, key, "{0} ({1})", new[] { part });
 
     /// <summary>
     /// <c>tr(!You were kicked!) - tr(reason)</c>, slot 2.
@@ -132,15 +136,16 @@ public sealed record SessionMessage(SessionMessageChannel Channel, string Key, s
 /// <summary>
 /// One system whose state hash differs between this peer and another.
 /// </summary>
-/// <param name="System">the system's id (<c>world</c> for the tick, the random generator, the session values and the ids)</param>
+/// <param name="System">the system's id (<c>world</c> for the world's own values: the tick, the random generator, the session values,
+/// the ids and what the match's mods and settings add; <see cref="World.HeadPart"/>)</param>
 /// <param name="Local">this peer's hash, null when it has no such system</param>
 /// <param name="Remote">the other peer's</param>
 /// <param name="SinceBuild">the system differed already in the worlds as built (per-machine values)</param>
 public readonly record struct SystemDifference(string System, uint? Local, uint? Remote, bool SinceBuild = false);
 
 /// <summary>
-/// What the remake adds to the original's desync detection (§9): the systems whose state hashes
-/// (<see cref="World.ComputeStateHashes"/>) differ from another peer's at the net tick where the checksums stopped agreeing.
+/// What the remake adds to the original's desync detection (docs/remake/multiplayer.md §6): the systems whose state hashes
+/// (<see cref="World.ComputeStateHashes"/>) differ from another peer's at the net tick where the checks stopped agreeing.
 /// </summary>
 public sealed record DesyncReport(int NetTick, uint Peer, string PeerName, string Checksums, IReadOnlyList<SystemDifference> Systems)
 {
@@ -286,7 +291,7 @@ public sealed record NetSessionOptions
     public double ConnectSeconds { get; init; } = 5;
 
     /// <summary>
-    /// The remake's (docs/remake/multiplayer.md §5, decision 4): how often in one match the host resyncs the players whose checksum
+    /// The remake's (docs/remake/multiplayer.md §5, decision 4): how often in one match the host resyncs the players whose check
     /// differs from its own (<see cref="NetSession.MaxResyncs"/>); its driver hands its world as a save
     /// (<see cref="NetSession.ResyncSaveWanted"/>), the players' drivers load it (<see cref="NetSession.ResyncWanted"/>). 0: the
     /// original's rule, the letter alone.
@@ -299,14 +304,17 @@ public sealed record NetSessionOptions
 /// <see cref="INetLink"/>. It holds the session description the host owns and replicates whole, runs the join with its
 /// three gates (protocol version, content hash, password), the match start, and in the match the lockstep of §3.7 as the
 /// tick driver's <see cref="ICommandTransport"/>: commands travel in tick packages, run two net ticks after they were
-/// queued at the closing logic tick of a net tick before the systems, in the order the host merged them; the checksum of
-/// every net tick goes with the package and is compared as the original compares it, and where it differs the peers
-/// exchange their per-system state hashes so the report names the systems.
+/// queued at the closing logic tick of a net tick before the systems, in the order the host merged them; the check of
+/// every net tick (<see cref="NetTickCheck"/>, docs/remake/multiplayer.md §6) goes with the package and is compared where the
+/// original compares its checksum, and where it differs the peers exchange their per-system state hashes so the report names
+/// the systems.
 /// <para>
-/// Threads: the main thread calls <see cref="Pump()"/>, <see cref="Submit"/> and the room calls; the simulation thread
-/// <see cref="CanAdvance"/>, <see cref="TakeBoundaryCommands"/> and <see cref="EndNetTick"/>. One lock guards the state;
-/// the link's own threads only queue what arrives, and <see cref="Pump()"/> takes it, as the original's
-/// <c>Process_MainLoop</c> S 00410f70 does once per frame.
+/// Threads: the main thread calls <see cref="Pump()"/> and the room calls; the thread that runs the ticks (the simulation
+/// thread of a match, docs/remake/sim-boundary.md §4.3) the transport's calls: <see cref="Pump(NetTickState)"/> at every
+/// turn of its loop, <see cref="Submit"/>, <see cref="CanAdvance"/>, <see cref="TakeBoundaryCommands"/> and
+/// <see cref="EndNetTick"/>. One lock guards the state; the link's own threads only queue what arrives, and a pump takes
+/// it, as the original's <c>Process_MainLoop</c> S 00410f70 does once per frame. The events are raised outside the lock, on
+/// the thread that pumps or on <see cref="EventThread"/> alone.
 /// </para>
 /// </summary>
 public sealed partial class NetSession : ICommandTransport, IDisposable
@@ -316,9 +324,10 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     /// is the remake's (the remake block of the game information, the state hashes, commands without an original form). The
     /// original's build version (<c>NComm_GetBuildVersion</c> S 0041f230, 34688) differs, so an original client is refused
     /// at the first gate with <c>!VERSION MISMATCH</c>: the remake plays only with remakes. Revision 3: the rejoin secret
-    /// (<see cref="RejoinEvent.Secret"/>, <see cref="RejoinKeysEvent"/>).
+    /// (<see cref="RejoinEvent.Secret"/>, <see cref="RejoinKeysEvent"/>); 4: the room's save and the autosave interval; 5: the
+    /// net tick's check in place of the original's checksum (<see cref="NetTickCheck"/>, docs/remake/multiplayer.md §6).
     /// </summary>
-    public const int RemakeProtocolVersion = 0x5adc0004;
+    public const int RemakeProtocolVersion = 0x5adc0005;
 
     readonly object sync = new();
     INetLink link;
@@ -541,8 +550,35 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
         FlushDescription();
     }
 
+    int eventThread;
+
+    /// <summary>
+    /// The thread the session's events are raised on (<see cref="DescriptionChanged"/>, <see cref="ChatReceived"/>), by its
+    /// managed id; null (the default): whichever thread pumps the session. A match whose simulation thread pumps the session
+    /// (<see cref="SimHost.StartThread"/>; docs/remake/sim-boundary.md §4.3) names the main thread here, and what arrived
+    /// waits for that thread's next <see cref="Pump()"/> or <see cref="RaiseEvents"/>.
+    /// </summary>
+    public int? EventThread
+    {
+        get => Volatile.Read(ref eventThread) is not 0 and var id ? id : null;
+        set => Volatile.Write(ref eventThread, value ?? 0);
+    }
+
+    bool OnEventThread => Volatile.Read(ref eventThread) is var id && (id == 0 || id == Environment.CurrentManagedThreadId);
+
+    /// <summary>
+    /// Raises the events of what arrived since they were raised last (<see cref="EventThread"/>): for the main thread's frame
+    /// while another thread pumps the session.
+    /// </summary>
+    public void RaiseEvents()
+    {
+        FlushChat();
+        FlushDescription();
+    }
+
     void FlushDescription()
     {
+        if (!OnEventThread) return;
         SessionDescription? snapshot = null;
         lock (sync)
         {
@@ -558,6 +594,7 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     /// </summary>
     void FlushChat()
     {
+        if (!OnEventThread) return;
         ChatMessage[] lines;
         lock (sync)
         {

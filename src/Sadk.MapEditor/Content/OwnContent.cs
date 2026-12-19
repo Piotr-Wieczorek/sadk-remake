@@ -66,9 +66,16 @@ public sealed record OwnTexture
     public float Depth { get; init; }
 
     /// <summary>
-    /// The pattern's look: its type in <c>shaders/terrain/types.xml</c> (<c>type</c>).
+    /// The pattern's look: its type in <c>shaders/terrain/types.xml</c> (<c>type</c>), by number; a named look (<see cref="Look"/>) is
+    /// drawn in its place.
     /// </summary>
     public int Type { get; init; }
+
+    /// <summary>
+    /// The pattern's look by name (<c>type="map.&lt;id&gt;.&lt;key&gt;"</c>: a look of the map's own, <see cref="OwnLook"/>, or a mod's), or
+    /// null for the numbered look of <see cref="Type"/>. A named look's number is given when the table is read, so it is never stored.
+    /// </summary>
+    public string? Look { get; init; }
 
     /// <summary>
     /// The mask its edges blend through (<c>transition</c>: an index into <c>graphics.xml</c>'s transitions).
@@ -143,8 +150,8 @@ public sealed record OwnSound
 }
 
 /// <summary>
-/// The map's own content (docs/remake/map-editor.md §4.4, §4.2): its textures and ambient sounds, kept as a data-only mod the package
-/// carries (<c>mods/map.&lt;id&gt;.zip</c>, §6.1), so the map's loading, saving, test play, saves, replays and rooms carry it as any mod, and
+/// The map's own content (docs/remake/map-editor.md §4.4, §4.5, §4.2): its textures, ground looks and ambient sounds, kept as a data-only
+/// mod the package carries (<c>mods/map.&lt;id&gt;.zip</c>, §6.1), so the map's loading, saving, test play, saves, replays and rooms carry it as any mod, and
 /// nobody is asked about it (§6.3: definitions and assets, no code). Its id is <c>map.</c> and the map's identity when its first texture
 /// or sound was made (32 hexadecimal digits), and its entries' keys begin with it, so the patterns and sounds of two maps never share an
 /// id (the hash of the key, mods.md §6.4). The id stays with the content when the map is saved under another name. The mod's files are
@@ -156,6 +163,9 @@ public sealed record OwnSound
 /// assets/game/map/textures/map.<id>/<key>.dds        the picture (BC7), <key>_n.dds the normal map (BC5), <key>_d.dds the depth (BC4)
 /// assets/game/sound/ambients/map.<id>/<key>.<ogg|wav>
 /// assets/game/language/<lang>/map.<id>.txt           the names, !map.<id>.<key> TAB name
+/// patches/looks.xml                                  a <Type name="map.<id>.<key>"> per look, added to shaders/terrain/types.xml
+/// assets/shaders/terrain/map.<id>/<key>.gdshaderinc  a look's type part; <key>.gdshader, <key>_blend.gdshader its wrappers
+///                                                    (a mirroring look's screen-space pair <key>_ssr.gdshader, <key>_ssr_blend.gdshader)
 /// ]]></code>
 /// <c>mod.xml</c> names the digest of the other files (<c>&lt;Content sha256&gt;</c>): a mod's content hash counts its manifest and
 /// definitions but not its assets (mods.md §9.1), and a changed picture or sound must give the map another mod set, loaded again. The
@@ -175,12 +185,19 @@ public sealed class OwnContent
     /// <param name="modId">the content mod's id (<see cref="IdOf"/>)</param>
     /// <param name="textures">the textures</param>
     /// <param name="sounds">the sounds</param>
-    public OwnContent(string modId, IEnumerable<OwnTexture> textures, IEnumerable<OwnSound> sounds)
+    public OwnContent(string modId, IEnumerable<OwnTexture> textures, IEnumerable<OwnSound> sounds) : this(modId, textures, sounds, []) { }
+
+    /// <param name="modId">the content mod's id (<see cref="IdOf"/>)</param>
+    /// <param name="textures">the textures</param>
+    /// <param name="sounds">the sounds</param>
+    /// <param name="looks">the ground looks</param>
+    public OwnContent(string modId, IEnumerable<OwnTexture> textures, IEnumerable<OwnSound> sounds, IEnumerable<OwnLook> looks)
     {
         if (!IsOwnId(modId)) throw new ArgumentException($"\"{modId}\" is no id of a map's own content", nameof(modId));
         ModId = modId;
         Textures = textures.OrderBy(t => t.Key, StringComparer.Ordinal).ToList();
         Sounds = sounds.OrderBy(s => s.Key, StringComparer.Ordinal).ToList();
+        Looks = looks.OrderBy(l => l.Key, StringComparer.Ordinal).ToList();
     }
 
     /// <summary>
@@ -198,7 +215,12 @@ public sealed class OwnContent
     /// </summary>
     public IReadOnlyList<OwnSound> Sounds { get; }
 
-    public bool IsEmpty => Textures.Count == 0 && Sounds.Count == 0;
+    /// <summary>
+    /// The ground looks, by key.
+    /// </summary>
+    public IReadOnlyList<OwnLook> Looks { get; }
+
+    public bool IsEmpty => Textures.Count == 0 && Sounds.Count == 0 && Looks.Count == 0;
 
     /// <summary>
     /// The content mod's id of a map's identity: <c>map.</c> and its 32 hexadecimal digits.
@@ -212,7 +234,7 @@ public sealed class OwnContent
         id.Length == Prefix.Length + 32 && id.StartsWith(Prefix, StringComparison.Ordinal) && id[Prefix.Length..].All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 
     /// <summary>
-    /// The registry key of a texture's pattern or of a sound.
+    /// The registry key of a texture's pattern or of a sound, and the name of a look's type.
     /// </summary>
     public string KeyOf(string key) => $"{ModId}.{key}";
 
@@ -232,19 +254,35 @@ public sealed class OwnContent
     public OwnSound? Sound(string key) => Sounds.FirstOrDefault(s => s.Key == key);
 
     /// <summary>
+    /// The look of a key, or null.
+    /// </summary>
+    public OwnLook? Look(string key) => Looks.FirstOrDefault(l => l.Key == key);
+
+    /// <summary>
+    /// The look a type's name names (<see cref="KeyOf"/>), or null.
+    /// </summary>
+    public OwnLook? LookNamed(string? typeName) =>
+        typeName is not null && typeName.StartsWith(ModId + ".", StringComparison.Ordinal) ? Look(typeName[(ModId.Length + 1)..]) : null;
+
+    /// <summary>
     /// The content with the texture, in place of one of its key.
     /// </summary>
-    public OwnContent With(OwnTexture texture) => new(ModId, Textures.Where(t => t.Key != texture.Key).Append(texture), Sounds);
+    public OwnContent With(OwnTexture texture) => new(ModId, Textures.Where(t => t.Key != texture.Key).Append(texture), Sounds, Looks);
 
     /// <summary>
     /// The content with the sound, in place of one of its key.
     /// </summary>
-    public OwnContent With(OwnSound sound) => new(ModId, Textures, Sounds.Where(s => s.Key != sound.Key).Append(sound));
+    public OwnContent With(OwnSound sound) => new(ModId, Textures, Sounds.Where(s => s.Key != sound.Key).Append(sound), Looks);
 
     /// <summary>
-    /// The content without the texture or sound of a key.
+    /// The content with the look, in place of one of its key.
     /// </summary>
-    public OwnContent Without(string key) => new(ModId, Textures.Where(t => t.Key != key), Sounds.Where(s => s.Key != key));
+    public OwnContent With(OwnLook look) => new(ModId, Textures, Sounds, Looks.Where(l => l.Key != look.Key).Append(look));
+
+    /// <summary>
+    /// The content without the texture, sound or look of a key.
+    /// </summary>
+    public OwnContent Without(string key) => new(ModId, Textures.Where(t => t.Key != key), Sounds.Where(s => s.Key != key), Looks.Where(l => l.Key != key));
 
     /// <summary>
     /// A key no texture or sound has yet, made from a name (its letters and digits, lower case; <c>texture</c> or <c>sound</c> without
@@ -262,7 +300,7 @@ public sealed class OwnContent
         var stem = b.ToString().Trim('_');
         if (stem.Length == 0 || char.IsDigit(stem[0])) stem = fallback + stem;
         string key = stem;
-        for (int n = 2; Texture(key) is not null || Sound(key) is not null; n++) key = $"{stem}_{n}";
+        for (int n = 2; Texture(key) is not null || Sound(key) is not null || Look(key) is not null; n++) key = $"{stem}_{n}";
         return key;
     }
 
@@ -282,6 +320,32 @@ public sealed class OwnContent
     /// The logical path of a language's table of the names.
     /// </summary>
     public string NamesPath(string language) => $"game/language/{language}/{ModId}.txt";
+
+    /// <summary>
+    /// The folder of the looks' shaders (a logical path).
+    /// </summary>
+    public string LookFolder => $"shaders/terrain/{ModId}";
+
+    /// <summary>
+    /// The logical path of a look's type part.
+    /// </summary>
+    public string LookPart(string key) => $"{LookFolder}/{key}.gdshaderinc";
+
+    /// <summary>
+    /// The logical path of a look's wrapper of a pass.
+    /// </summary>
+    public string LookShader(string key, LookWrapper wrapper) => $"{LookFolder}/{key}{wrapper switch
+    {
+        LookWrapper.Blend => "_blend",
+        LookWrapper.ScreenSpaceSolid => "_ssr",
+        LookWrapper.ScreenSpaceBlend => "_ssr_blend",
+        _ => "",
+    }}.gdshader";
+
+    /// <summary>
+    /// The path of the patch that adds the looks to <c>shaders/terrain/types.xml</c> (a mod's <c>patches/</c>, mods.md §6.6).
+    /// </summary>
+    public const string LooksPatch = "patches/looks.xml";
 
     const string Assets = "assets/", Defs = "defs/content.xml", Settings = "game/settings/terrain_static_data.xml";
 
@@ -303,6 +367,17 @@ public sealed class OwnContent
             if (t.DepthMap is not null) files[Assets + TexturePath(t.Key, "_d")] = t.DepthMap;
         }
         foreach (var s in Sounds) files[Assets + SoundPath(s)] = s.Audio;
+        if (Looks.Count > 0)
+        {
+            files[LooksPatch] = Xml(new XElement("Patches", new XElement("Patch", new XAttribute("file", Core.Game.Rendering.Terrain.TerrainTypes.Path),
+                new XElement("Add", new XAttribute("xpath", "/TerrainTypes"), Looks.Select(LookXml)))));
+            foreach (var l in Looks)
+            {
+                files[Assets + LookPart(l.Key)] = new UTF8Encoding(false).GetBytes(l.Part.Replace("\r\n", "\n"));
+                foreach (var w in GroundLooks.WrappersOf(l))
+                    files[Assets + LookShader(l.Key, w)] = new UTF8Encoding(false).GetBytes(GroundLooks.Wrapper(l, w, $"#include \"vfs://{LookPart(l.Key)}\""));
+            }
+        }
         var languages = Textures.SelectMany(t => t.Names.Keys).Concat(Sounds.SelectMany(s => s.Names.Keys)).Distinct().Order(StringComparer.Ordinal);
         foreach (var lang in languages)
         {
@@ -321,8 +396,8 @@ public sealed class OwnContent
                 hash.AppendData(bytes);
             }
             files["mod.xml"] = Xml(new XElement("Mod", new XAttribute("id", ModId), new XAttribute("version", Version),
-                new XElement("Title", "The map's own textures and sounds"),
-                new XElement("Description", "Made in the map editor: the ground textures and ambient sounds this map brings."),
+                new XElement("Title", "The map's own textures, looks and sounds"),
+                new XElement("Description", "Made in the map editor: the ground textures, ground looks and ambient sounds this map brings."),
                 new XElement("Content", new XAttribute("sha256", Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant()))));
         }
         return files;
@@ -392,6 +467,7 @@ public sealed class OwnContent
 
         var textures = new List<OwnTexture>();
         var sounds = new List<OwnSound>();
+        var looks = new List<OwnLook>();
         var prefixKey = modId + ".";
         foreach (var e in Doc(Defs)?.Elements() ?? [])
         {
@@ -412,7 +488,8 @@ public sealed class OwnContent
                     MiniMapColor = colour is null ? new PatternDef().MiniMapColor
                         : new Rgba(Byte(colour, "R"), Byte(colour, "G"), Byte(colour, "B"), Byte(colour, "A")),
                     TexScale = scale ?? 1, NrmScale = nscale ?? scale ?? 1,
-                    Depth = Float(r, "parallaxHeight") ?? 0, Type = (int)(Float(r, "type") ?? 0), Transition = (int)(Float(r, "transition") ?? 0),
+                    Depth = Float(r, "parallaxHeight") ?? 0, Type = (int)(Float(r, "type") ?? 0), Look = LookOf(r),
+                    Transition = (int)(Float(r, "transition") ?? 0),
                     Picture = picture, Normal = Bytes(Assets + content.TexturePath(key, "_n")), DepthMap = Bytes(Assets + content.TexturePath(key, "_d")),
                 });
             }
@@ -428,7 +505,19 @@ public sealed class OwnContent
                 });
             }
         }
-        return new OwnContent(modId, textures, sounds);
+        foreach (var t in Doc(LooksPatch)?.Descendants("Type") ?? [])
+        {
+            if ((string?)t.Attribute("name") is not { } full || !full.StartsWith(prefixKey, StringComparison.Ordinal)) continue;
+            var key = full[prefixKey.Length..];
+            if (Bytes(Assets + content.LookPart(key)) is not { } part) continue;
+            var solid = Bytes(Assets + content.LookShader(key, LookWrapper.Solid)) is { } w ? Encoding.UTF8.GetString(w) : "";
+            looks.Add(new OwnLook
+            {
+                Key = key, Title = (string?)t.Attribute("title") ?? "", Light = GroundLooks.LightOf(solid) ?? "diffuse",
+                EnvironmentCube = Bool(t, "environmentCube"), Mirror = Bool(t, "mirror"), Part = Encoding.UTF8.GetString(part),
+            });
+        }
+        return new OwnContent(modId, textures, sounds, looks);
     }
 
     // ── Writing ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -447,9 +536,29 @@ public sealed class OwnContent
         if (t.Normal is not null) e.Add(new XAttribute("normal", TexturePath(t.Key, "_n")));
         e.Add(new XAttribute("nrmScale", $"{F(t.NrmScale)} {F(t.NrmScale)}"));
         if (t.DepthMap is not null) e.Add(new XAttribute("depth", TexturePath(t.Key, "_d")));
-        e.Add(new XAttribute("parallaxHeight", F(t.Depth)), new XAttribute("transition", t.Transition), new XAttribute("type", t.Type));
+        e.Add(new XAttribute("parallaxHeight", F(t.Depth)), new XAttribute("transition", t.Transition),
+            new XAttribute("type", t.Look ?? t.Type.ToString(CultureInfo.InvariantCulture)));
         return e;
     }
+
+    // a look's entry of the types table: named, so its number is given when the table is read (TerrainTypes)
+    XElement LookXml(OwnLook l)
+    {
+        var e = new XElement("Type", new XAttribute("name", KeyOf(l.Key)));
+        if (l.Title.Length > 0) e.Add(new XAttribute("title", OneLine(l.Title)));
+        e.Add(new XAttribute("solid", LookShader(l.Key, LookWrapper.Solid)), new XAttribute("blend", LookShader(l.Key, LookWrapper.Blend)));
+        if (l.EnvironmentCube) e.Add(new XAttribute("environmentCube", "true"));
+        if (l.Mirror)
+        {
+            e.Add(new XAttribute("mirror", "true"), new XElement("Reflection", new XAttribute("mode", "ScreenSpace"),
+                new XAttribute("solid", LookShader(l.Key, LookWrapper.ScreenSpaceSolid)), new XAttribute("blend", LookShader(l.Key, LookWrapper.ScreenSpaceBlend))));
+        }
+        return e;
+    }
+
+    // a texture's look by name: a type that is not a number
+    static string? LookOf(XElement? r) =>
+        (string?)r?.Attribute("type") is { } v && !float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out _) && v.Trim().Length > 0 ? v.Trim() : null;
 
     XElement SoundXml(OwnSound s) => new("Sound",
         new XAttribute("key", KeyOf(s.Key)), new XAttribute("Name", NameKeyOf(s.Key)), new XAttribute("Type", nameof(SoundType.Ambient)),

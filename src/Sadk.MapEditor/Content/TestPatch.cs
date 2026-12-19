@@ -9,9 +9,11 @@ using Sadk.Presentation.Rendering;
 namespace Core.MapEditor.Content;
 
 /// <summary>
-/// The New texture dialog's test patch (docs/remake/map-editor.md §4.4): the texture drawn on the ground around the view's centre
-/// before it is kept, through its look's own terrain shader with the pattern's uniforms (<see cref="TerrainPatternMaterial"/>), so it
-/// looks as it will on the map. Only a picture over the ground: the map is not changed. Gone when the dialog closes.
+/// The test patch of New texture and of Ground looks (docs/remake/map-editor.md §4.4, §4.5): a texture drawn on the ground around the
+/// view's centre before it is kept, through a look's terrain shader with the pattern's uniforms (<see cref="TerrainPatternMaterial"/>),
+/// so it looks as it will on the map: a new texture through its look's shader, a texture of the map through a look being written
+/// (<see cref="ShowPattern"/>, whose shader <see cref="SetShader"/> swaps). Only a picture over the ground: the map is not changed. Gone
+/// when the dialog closes.
 /// </summary>
 internal sealed class TestPatch : IDisposable
 {
@@ -27,6 +29,7 @@ internal sealed class TestPatch : IDisposable
 
     readonly EditorContext c;
     MeshInstance3D? node;
+    ShaderMaterial? material;
 
     public TestPatch(EditorContext c) => this.c = c;
 
@@ -56,18 +59,49 @@ internal sealed class TestPatch : IDisposable
             Name = "test", Type = values.Type, Transition = values.Transition, ParallaxHeight = values.Depth,
             TexScale = [values.TexScale, values.TexScale], NrmScale = [values.NrmScale, values.NrmScale],
         };
-        var material = new ShaderMaterial { Shader = shader, RenderPriority = DrawOrder.TerrainSolid };
-        TerrainPatternMaterial.Set(material, pattern, Texture(images.Picture, false), images.Normal is { } n ? Texture(n, true) : null,
-            images.Depth is { } d ? Texture(d, false) : null);
-        if (type.EnvironmentCube)
+        return Place(shader, pattern, Texture(images.Picture, false), images.Normal is { } n ? Texture(n, true) : null,
+            images.Depth is { } d ? Texture(d, false) : null, type.EnvironmentCube);
+    }
+
+    /// <summary>
+    /// Shows a pattern of the map's terrain (its own pictures, an alias's base's) around the view's centre through a shader, the one of a
+    /// look being written; false when its picture is missing or the view's centre is off the map.
+    /// </summary>
+    public bool ShowPattern(TerrainPattern pattern, Shader shader, bool environmentCube)
+    {
+        Hide();
+        var source = pattern.Alias is not null && c.Shown.Settings.Patterns.Find(x => x.Name == pattern.Alias) is { } a ? a : pattern;
+        if (c.Render.Texture(source.Texture) is not { } diffuse) return false;
+        return Place(shader, pattern, diffuse, c.Render.Texture(source.Normal), c.Render.Texture(source.Depth), environmentCube);
+    }
+
+    /// <summary>
+    /// Draws the patch shown through another shader (nothing without one shown).
+    /// </summary>
+    public void SetShader(Shader shader)
+    {
+        if (material is not null && node is not null && GodotObject.IsInstanceValid(node)) material.Shader = shader;
+    }
+
+    /// <summary>
+    /// Whether a patch is shown.
+    /// </summary>
+    public bool Shown => node is not null && GodotObject.IsInstanceValid(node);
+
+    bool Place(Shader shader, TerrainPattern pattern, Texture2D diffuse, Texture2D? normal, Texture2D? depth, bool environmentCube)
+    {
+        var m = new ShaderMaterial { Shader = shader, RenderPriority = DrawOrder.TerrainSolid };
+        TerrainPatternMaterial.Set(m, pattern, diffuse, normal, depth);
+        if (environmentCube)
         {
             var cube = c.Render.Cubemap(c.Shown.Settings.EnvironmentCube);
-            material.SetShaderParameter("has_env_cube", cube is not null);
-            if (cube is not null) material.SetShaderParameter("env_cube", cube);
+            m.SetShaderParameter("has_env_cube", cube is not null);
+            if (cube is not null) m.SetShaderParameter("env_cube", cube);
         }
         var mesh = Mesh(c.Geometry, c.Camera.Focus);
         if (mesh is null) return false;
-        mesh.SurfaceSetMaterial(0, material);
+        mesh.SurfaceSetMaterial(0, m);
+        material = m;
         node = new MeshInstance3D { Name = "ContentTestPatch", Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         c.Marks.AddChild(node);
         return true;
@@ -80,6 +114,7 @@ internal sealed class TestPatch : IDisposable
     {
         if (node is not null && GodotObject.IsInstanceValid(node)) node.QueueFree();
         node = null;
+        material = null;
     }
 
     public void Dispose() => Hide();

@@ -30,22 +30,19 @@ public sealed class MatchHud : IDisposable
         bound = Undo.All(c.Handlers.BindHud(Frame), c.Frame.Bind(Frame));
         // the selection's marker on the ground turns with the simulation's accumulated seconds (SelectionMarker::UpdateDecal S 006b0d00)
         var host = c.Host;
-        renderer.AddChild(new Selection.SelectionRing(renderer, build.Selection, c.Local) { SimTime = () => host.Clock.Now });
+        renderer.AddChild(new Selection.SelectionRing(renderer, build.Selection, c.Local, host) { SimTime = () => host.Clock.Now });
     }
 
     public Hud.HudFrame Frame { get; }
 
     /// <summary>
-    /// The frame's widgets from its layout (<c>game</c> of <c>menuingame.xml</c>); nothing without one.
+    /// The frame's widgets from its layout (<c>game</c> of <c>menuingame.xml</c>); nothing without one. Called at the match's
+    /// set-up, before its simulation thread starts.
     /// </summary>
     /// <param name="build">the build mode (a statistics row's and a sacrifice bar button's building becomes its selection)</param>
-    /// <param name="quests">the quest slots the quest log lists</param>
+    /// <param name="quests">the quest slots the quest log lists (filled at the match's set-up, then by the records)</param>
     public void AttachPanels(BuildMode.BuildController build, Hud.QuestBook quests)
     {
-        var world = c.World;
-        // the quest log's slots (the victory code's slot 0 is filled before the first record)
-        if (world.View<IMapScriptView>() is { } script)
-            foreach (var quest in script.Quests) quests.Note(quest, world.Tick);
         var match = c.Match;
         Frame.Paused = () => match.Paused;
         Frame.Shown = () => match.HudShown;

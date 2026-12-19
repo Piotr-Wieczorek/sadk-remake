@@ -49,7 +49,7 @@ public static class MatchInstallers
                                       out MatchSession session)
     {
         var intents = c.Intents;
-        c.View.AddChild(new Autosave(c.Host, c.Match, c.Messages, c.Local, name => c.Match.SaveNow(name)));
+        c.View.AddChild(new Autosave(c.Host, c.Match, c.Messages, c.Local, (name, gate) => c.Match.SaveNow(name, gate)));
         c.Ui.AddChild(new QuickSave(c.Host, c.Match, c.Messages, intents, c.Local, c.Params.Back));
         var running = session = new MatchSession(c.Host, c.Match, intents, c.Params.Ticks, c.Params.Log, c.HotkeyClick);
         running.Driver.Published += published;
@@ -74,7 +74,7 @@ public static class MatchInstallers
     /// </summary>
     public static IDisposable Build(MatchContext c, MatchSession session, WorldFeeds feeds, out BuildMode.BuildController build)
     {
-        var made = build = BuildMode.BuildController.ForMatch(c.Renderer, c.Ui, c.Match, c.Intents, c.Host, c.Local, c.Icons, c.HotkeyClick);
+        var made = build = BuildMode.BuildController.ForMatch(c.Renderer, c.Ui, c.Match, c.Intents, c.Host, c.Local, c.Icons, c.HotkeyClick, c.Players, c.MapInfo);
         made.Ships = feeds.Ships;
         made.FocusCell = c.View.FocusCell;
         session.Driver.Published += made.Apply;
@@ -96,7 +96,7 @@ public static class MatchInstallers
     {
         var host = c.Host;
         var panel = new Panels.IngameSettingsPanel(c.PanelUi, c.Render.Document(Panels.IngameSettingsPanel.LayoutFile), host, c.Local,
-            cmd => host.Submit(cmd).Queued, c.Icons, c.Match, c.Intents, c.HotkeyClick, c.Colours.Palette);
+            cmd => host.Submit(cmd).Queued, c.Icons, c.Match, c.Intents, c.HotkeyClick, c.Colours.Palette, c.Players, c.MapInfo, c.Questions);
         c.Ui.AddChild(panel);
         return c.Handlers.BindSettings(panel);
     }

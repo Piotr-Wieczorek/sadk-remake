@@ -136,6 +136,21 @@ public sealed record NearestBuilding(int Player, MapPos From, RegistryEntry Type
 }
 
 /// <summary>
+/// <see cref="NearestBuilding"/> with the building's cell (<see cref="IEntityView.Cell"/>), for an interface that moves to the
+/// building: none and no cell without one.
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed record NearestBuildingPlace(int Player, MapPos From, RegistryEntry Type, int MaxDistance, bool CompletedOnly)
+    : IWorldQuery<(EntityId Id, MapPos Cell)>
+{
+    public (EntityId Id, MapPos Cell) Answer(IWorldView live)
+    {
+        var id = live.View<IPlayerBuildingsView>()?.NearestOfType(Player, From, Type, MaxDistance, CompletedOnly) ?? EntityId.None;
+        return id.IsValid && live.TryGet<IBuildingView>(id, out var b) ? (id, b.Cell) : (EntityId.None, MapPos.None);
+    }
+}
+
+/// <summary>
 /// The types whose placement rules (mods.md §14.1) refuse a cell for a player (<see cref="IBuildingPlacementQueries.PlacementRulesAllow"/>,
 /// the site check the place command asks): the build menu opened at the cell disables them. Only types with rules are asked.
 /// </summary>

@@ -187,7 +187,10 @@ public sealed class SoundEmitterManager
     {
         float dx = at.X - listener.X, dz = at.Z - listener.Z;
         float distSq = dz * dz + dx * dx + 0f;
-        int existing = list.FindIndex(e => e.SoundId == soundId);
+        // a loop, not FindIndex: its predicate would capture soundId, a closure per offer
+        int existing = -1;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].SoundId == soundId) { existing = i; break; }
         if (existing >= 0)
         {
             if (!(distSq < list[existing].DistSq)) return;

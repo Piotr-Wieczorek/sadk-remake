@@ -1,9 +1,11 @@
+using Sadk.Engine;
 using Core.Game.Rendering.Selection;
 using Core.Game.Village;
 using Godot;
 using Sadk.Engine.Content;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 using Sadk.Session;
 
 namespace Core.Game.Rendering.BuildMode;
@@ -24,6 +26,11 @@ public sealed class BuildPlacement
     readonly Func<MapPos, uint> flags;
     readonly int local;
     readonly BuildMenuView menu;
+    readonly PlayerRoster? players;
+    // the building types a map script locked for the local player (menu.lockBuilding), watched for the whole match: the menu
+    // opens with a click, at once, with the locks of the last tick
+    readonly WatchedAnswer<LockedBuildingsQuestion, LockedBuildings> locks = new();
+    LockedBuildingsQuestion? locksQuestion;
     readonly IBuildOverlay? overlay;
     readonly InfoMaps.InfoOverlayPanel? infoOverlays;
     readonly MeshInstance3D marker = new() { Name = "BuildMarker", Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
@@ -58,9 +65,12 @@ public sealed class BuildPlacement
     /// <param name="menu">the build menu (in the HUD already)</param>
     /// <param name="worldUi">the HUD's control of world pictures the info maps' overlays join (after the cursor marker)</param>
     /// <param name="iconConfig">the match's <c>iconconfig.xml</c></param>
+    /// <param name="players">the match's roster (the local player's tribe and whether he plays); without one there is no
+    /// build menu</param>
     public BuildPlacement(MapRenderer renderer, ISimHost host, IntentEmitter intents, MenuSelection selection, Func<MapPos, uint> flags,
-                          int local, BuildMenuView menu, Control worldUi, Panels.IconConfig iconConfig)
+                          int local, BuildMenuView menu, Control worldUi, Panels.IconConfig iconConfig, PlayerRoster? players = null)
     {
+        this.players = players;
         this.renderer = renderer;
         this.host = host;
         this.intents = intents;
@@ -78,7 +88,7 @@ public sealed class BuildPlacement
             var characters = renderer.Services.Get<Characters.ICharacterPlaces>();
             infoOverlays = new InfoMaps.InfoOverlayPanel(new UiBuilder(templates, rc.Texture), templates, iconConfig,
                 () => host.World, shown.Geometry, local, id => characters is not null && characters.TryTop(id.Value, out var top) ? (Vector3?)top : null,
-                PlayerPalette.Of(rc));
+                PlayerPalette.Of(rc), () => host);
             worldUi.AddChild(infoOverlays);
             infoOverlays.Sync();
         }
@@ -87,7 +97,7 @@ public sealed class BuildPlacement
         // AddCellsInRect S 006b36d0 draws nothing for a player whose active byte (+0x50) is clear. The byte changes only in
         // Player::Reset S 005bea50, before the map is shown, so no change of it needs to mark the overlay's blocks.
         if (overlay is not null)
-            overlay.Flags = c => host.World.View<IPlayersView>() is { } players && !players.IsActive(local) ? 0 : flags(c);
+            overlay.Flags = c => players is not null && !players.IsActive(local) ? 0 : flags(c);
         else GD.PrintErr("core.game.build: the renderer has no build overlay layer; the info map shows nothing");
         markerMaterial.RenderPriority = 1;
         marker.Layers = RenderLayers.Overlays;
@@ -238,16 +248,16 @@ public sealed class BuildPlacement
     /// </summary>
     List<BuildMenuEntry>? Entries(uint filter, MapPos? at = null)
     {
-        var tribe = host.World.View<IPlayersView>()?.PlayerOf(local).Tribe?.Definition as TribeDef;
+        var tribe = players?.TribeOf(local);
         if (tribe is null)
         {
             GD.PrintErr($"core.game.build: player {local} has no tribe; no build menu");
             return null;
         }
         // RebuildBuildingButtons S 00634db0: a type the map script locked for the local player (menu.lockBuilding) is disabled
-        var script = host.World.View<IMapScriptView>();
+        if (locksQuestion is null || locksQuestion.Tribe != tribe) locksQuestion = new LockedBuildingsQuestion(local, tribe);
         Func<Sadk.Engine.Registry.RegistryEntry, bool>? locked =
-            script is null ? null : type => script.IsLocked(local, Core.Game.MapScript.PlayerLocks.Buildings, type.Id);
+            locks.TryAnswer(host, host.World, locksQuestion, out var lockedNow) && lockedNow.Ids.Count > 0 ? type => lockedNow.Ids.Contains(type.Id) : null;
         var skipped = new List<Sadk.Engine.Registry.RegistryEntry>();
         ruled.Clear();
         var list = BuildMenuModel.For(tribe, filter, locked, skipped, at is { } c ? b => RulesAllow(b, c) : null);
@@ -287,6 +297,9 @@ public sealed class BuildPlacement
     /// </summary>
     public void TakeAnswers()
     {
+        // the locks are watched from the match's first frame on, so that the first opening of the menu has them
+        if (locksQuestion is null && players?.TribeOf(local) is { } tribe)
+            locks.TryAnswer(host, host.World, locksQuestion = new LockedBuildingsQuestion(local, tribe), out _);
         if (!rulesPending || !rules.Take()) return;
         rulesPending = false;
         if (!direct || !menu.Visible || cell.IsNone || Entries(menuFilter, cell) is not { } entries) return;
@@ -429,7 +442,38 @@ public sealed class BuildPlacement
     public void Close()
     {
         if (overlay is not null) { overlay.Flags = null; overlay.Alpha = 0; }
+        locks.Dispose();
         marker.QueueFree();
         preview.QueueFree();
+    }
+}
+
+/// <summary>
+/// The answer of <see cref="LockedBuildingsQuestion"/>: the ids of the locked building types, filled again with every answer.
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed class LockedBuildings
+{
+    /// <summary>The locked types' registry ids.</summary>
+    public readonly HashSet<int> Ids = new();
+}
+
+/// <summary>
+/// The building types of a tribe that the map script locked for a player (<c>Player::IsLocked(0, type)</c>, set with
+/// <c>menu.lockBuilding</c>; <c>RebuildBuildingButtons</c> S 00634db0 disables their buttons), watched by the build menu
+/// (sim-boundary.md §4.4).
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed record LockedBuildingsQuestion(int Local, TribeDef Tribe) : IWorldRefill<LockedBuildings>
+{
+    /// <inheritdoc/>
+    public LockedBuildings Answer(IWorldView live, LockedBuildings? into)
+    {
+        var answer = into ?? new LockedBuildings();
+        answer.Ids.Clear();
+        if (live.View<IMapScriptView>() is not { } script) return answer;
+        foreach (var r in Tribe.Buildings)
+            if (r.Entry is { } type && script.IsLocked(Local, Core.Game.MapScript.PlayerLocks.Buildings, type.Id)) answer.Ids.Add(type.Id);
+        return answer;
     }
 }

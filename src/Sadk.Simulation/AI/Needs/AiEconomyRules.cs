@@ -44,8 +44,8 @@ public sealed class OriginalAiGoodPriority : IAiGoodPriorityRule
 
     public int Priority(in AiGoodPriorityQuery query)
     {
-        var tribe = query.Tribe;
-        return query.Good.Ai.Priority.FirstOrDefault(kv => ReferenceEquals(kv.Key.Entry?.Definition, tribe)).Value;
+        // the first entry whose key is the tribe's definition (RefMap's own lookup, no closure), 0 without one
+        return query.Tribe is { } tribe && query.Good.Ai.Priority.TryGetValue(tribe, out int priority) ? priority : 0;
     }
 }
 

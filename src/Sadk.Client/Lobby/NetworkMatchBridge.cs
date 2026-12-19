@@ -65,12 +65,15 @@ public sealed class ActiveNetworkMatch : IDisposable
     readonly Action? onEnded;
     bool disposed, carried;
 
-    public ActiveNetworkMatch(NetSession session, TinCatRefereeClient? referee, Action? onEnded, ResyncLoad? resync = null)
+    public ActiveNetworkMatch(NetSession session, TinCatRefereeClient? referee, Action? onEnded, ResyncLoad? resync = null, bool loadsIntoMatch = false,
+                              IReadOnlyList<Sadk.Engine.Simulation.SavedMessage>? messages = null)
     {
         Session = session;
         Referee = referee;
         this.onEnded = onEnded;
         Resync = resync;
+        LoadsIntoMatch = loadsIntoMatch;
+        Messages = messages;
     }
 
     public NetSession Session { get; }
@@ -82,13 +85,30 @@ public sealed class ActiveNetworkMatch : IDisposable
     public ResyncLoad? Resync { get; }
 
     /// <summary>
-    /// The session goes on in the next view of the match, which loads the host's world <paramref name="load"/>: this one's end
-    /// leaves nothing and ends nothing.
+    /// The host's own load of a save into the running match (docs/remake/multiplayer.md §9, <see cref="NetSession.LoadIntoMatch"/>):
+    /// <see cref="Resync"/> is the save and the net tick boundary the match holds at; the view drives the loaded world from there and
+    /// hands it to <see cref="NetSession.ProvideMatchLoad"/> for the players.
     /// </summary>
-    public ActiveNetworkMatch Carry(ResyncLoad load)
+    public bool LoadsIntoMatch { get; }
+
+    /// <summary>
+    /// The local player's message list of the view before (its letters included), which the next view keeps: the host's world brings
+    /// only the host's list (a save keeps the saving machine's), so a resynced player would lose its own. A save the host loads into the
+    /// match brings the host's own list for the host, which replaces this one there.
+    /// </summary>
+    public IReadOnlyList<Sadk.Engine.Simulation.SavedMessage>? Messages { get; }
+
+    /// <summary>
+    /// The session goes on in the next view of the match, which loads the host's world <paramref name="load"/> (or, with
+    /// <paramref name="loadsIntoMatch"/>, the save the host loads into the match): this one's end leaves nothing and ends nothing.
+    /// </summary>
+    /// <param name="load">the world the next view loads</param>
+    /// <param name="loadsIntoMatch">the host's load of a save into the match</param>
+    /// <param name="messages">the local player's message list, kept by the next view (<see cref="Messages"/>)</param>
+    public ActiveNetworkMatch Carry(ResyncLoad load, bool loadsIntoMatch = false, IReadOnlyList<Sadk.Engine.Simulation.SavedMessage>? messages = null)
     {
         carried = true;
-        return new ActiveNetworkMatch(Session, Referee, onEnded, load);
+        return new ActiveNetworkMatch(Session, Referee, onEnded, load, loadsIntoMatch, messages);
     }
 
     public void Dispose()

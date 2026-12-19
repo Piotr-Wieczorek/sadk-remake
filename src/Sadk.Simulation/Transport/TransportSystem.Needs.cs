@@ -17,7 +17,7 @@ public sealed partial class TransportSystem
 {
     readonly List<NeedGood> needs = new();
     readonly NeedIndex<NeedGood> openNeeds = new();
-    readonly Dictionary<EntityId, List<NeedGood>> needsOf = new();
+    readonly Entities.IdIndex<List<NeedGood>> needsOf = new();
     readonly Dictionary<Package, NeedGood> servedBy = new();
     RegistryEntry? carrierGood;
     bool carrierGoodLooked;
@@ -334,20 +334,54 @@ public sealed partial class TransportSystem
     [ModApi]
     public Building? NearestConnectedSupplier(Flag from, RegistryEntry good, bool ignoreGoodFlags)
     {
-        Building? best = null;
-        int bestCost = -1;
-        foreach (var b in Village.Depots)
+        var scratch = RentDepotScratch();
+        // by index: the list is an interface, whose enumerator would be an object per search
+        var depots = Village.Depots;
+        for (int i = 0; i < depots.Count; i++)
         {
+            var b = depots[i];
             if (b.Construction.IsUnderConstruction || EntranceFlagOf(b) is not { } e || e.NetContinent(0) != from.NetContinent(0)) continue;
             if (!b.OutputStock.HasGood(good) || (!ignoreGoodFlags && Village.IsGoodFlagEnabled(b, good))) continue;
-            int cost = Net.GetFlagPathCost(from, e, 0);
-            if (cost < bestCost || bestCost == -1)
-            {
-                best = b;
-                bestCost = cost;
-            }
+            scratch.Add(b, e);
         }
+        Span<int> costs = scratch.Count <= 256 ? stackalloc int[scratch.Count] : new int[scratch.Count];
+        Net.GetFlagPathCosts(from, scratch.Flags, 0, costs);
+        Building? best = null;
+        int bestCost = -1;
+        for (int i = 0; i < scratch.Count; i++)
+            if (costs[i] < bestCost || bestCost == -1)
+            {
+                best = scratch.Depots[i];
+                bestCost = costs[i];
+            }
+        ReturnDepotScratch(scratch);
         return best;
+    }
+
+    // the candidates of a depot search and their entrance flags, whose path costs are asked in one call
+    // (StreetNetSystem.GetFlagPathCosts); pooled, as a mod's test inside a search may search again
+    sealed class DepotScratch
+    {
+        public readonly List<Building> Depots = new();
+        public readonly List<Flag> Flags = new();
+        public int Count => Depots.Count;
+
+        public void Add(Building depot, Flag flag)
+        {
+            Depots.Add(depot);
+            Flags.Add(flag);
+        }
+    }
+
+    readonly Stack<DepotScratch> depotScratch = new();
+
+    DepotScratch RentDepotScratch() => depotScratch.Count > 0 ? depotScratch.Pop() : new DepotScratch();
+
+    void ReturnDepotScratch(DepotScratch scratch)
+    {
+        scratch.Depots.Clear();
+        scratch.Flags.Clear();
+        depotScratch.Push(scratch);
     }
 
     /// <summary>
@@ -360,18 +394,29 @@ public sealed partial class TransportSystem
 
     /// <summary>
     /// <see cref="NearestConnectedDepot(Flag, int)"/> among the depots <paramref name="accepts"/> passes (null: every one);
-    /// when it passes none of the candidates, the nearest of all, as the original chooses it. One pass: every candidate's path
-    /// cost is asked as the original asks it (the path cost cache is saved state), the test only picks among them.
+    /// when it passes none of the candidates, the nearest of all, as the original chooses it. Every candidate's path cost is
+    /// asked first, in the original's order and with what its calls leave (<see cref="StreetNetSystem.GetFlagPathCosts"/>: the
+    /// path cost cache is saved state), then the test picks among them in the same order.
     /// </summary>
     [ModApi]
     public Building? NearestConnectedDepot(Flag from, int netKind, Func<Building, bool>? accepts)
     {
+        var scratch = RentDepotScratch();
+        var depots = Village.Depots;
+        for (int i = 0; i < depots.Count; i++)
+        {
+            var b = depots[i];
+            if (b.Construction.IsUnderConstruction || EntranceFlagOf(b) is not { } e || e.NetContinent(netKind) != from.NetContinent(netKind)) continue;
+            scratch.Add(b, e);
+        }
+        Span<int> costs = scratch.Count <= 256 ? stackalloc int[scratch.Count] : new int[scratch.Count];
+        Net.GetFlagPathCosts(from, scratch.Flags, netKind, costs);
         Building? best = null, bestAccepted = null;
         int bestCost = -1, bestAcceptedCost = -1;
-        foreach (var b in Village.Depots)
+        for (int i = 0; i < scratch.Count; i++)
         {
-            if (b.Construction.IsUnderConstruction || EntranceFlagOf(b) is not { } e || e.NetContinent(netKind) != from.NetContinent(netKind)) continue;
-            int cost = Net.GetFlagPathCost(from, e, netKind);
+            var b = scratch.Depots[i];
+            int cost = costs[i];
             if (cost < bestCost || bestCost == -1)
             {
                 best = b;
@@ -383,6 +428,7 @@ public sealed partial class TransportSystem
                 bestAcceptedCost = cost;
             }
         }
+        ReturnDepotScratch(scratch);
         return accepts is null ? best : bestAccepted ?? best;
     }
 
@@ -480,8 +526,11 @@ public sealed partial class TransportSystem
     {
         NeedGood? best = null;
         int bestScore = int.MinValue;
-        foreach (var n in bucket.Needs)
+        // the needs by index: the list is an interface, whose enumerator would be an object per walk
+        var needs = bucket.Needs;
+        for (int i = 0; i < needs.Count; i++)
         {
+            var n = needs[i];
             if (n.Building is not { } b || !AtNode(n, node)) continue;
             int score = unchecked(World.Tick - n.Stamp + b.OutputStock.GetCount(n.Good) * -StockScoreFactor);
             if (bestScore < score)
@@ -497,8 +546,12 @@ public sealed partial class TransportSystem
     NeedGood? SelectOldest(NeedBucket<NeedGood> bucket, Flag node)
     {
         NeedGood? best = null;
-        foreach (var n in bucket.Needs)
+        var needs = bucket.Needs;
+        for (int i = 0; i < needs.Count; i++)
+        {
+            var n = needs[i];
             if (AtNode(n, node) && (best is null || unchecked((uint)n.Stamp) < unchecked((uint)best.Stamp))) best = n;
+        }
         return best;
     }
 
@@ -548,8 +601,10 @@ public sealed partial class TransportSystem
     NeedGood? SelectByArrangement(int player, NeedBucket<NeedGood> bucket, ArrangementGroup group, Flag node)
     {
         int defaultType = DefaultBuildingType(player);
-        foreach (var n in bucket.Needs)
+        var needs = bucket.Needs;
+        for (int i = 0; i < needs.Count; i++)
         {
+            var n = needs[i];
             if (n.Building is not { } b || !AtNode(n, node)) continue;
             int id = IsSite(b) ? defaultType : b.TypeId;
             bool entry = false;
@@ -571,8 +626,9 @@ public sealed partial class TransportSystem
             if (group.Entries.Count <= round) return null;
             int picked = group.PickNext();
             noneAtNode = true;
-            foreach (var n in bucket.Needs)
+            for (int i = 0; i < needs.Count; i++)
             {
+                var n = needs[i];
                 if (best is not null && unchecked((uint)n.Stamp) >= bestStamp) continue;
                 if (n.Building is not { } b || !AtNode(n, node)) continue;
                 noneAtNode = false;

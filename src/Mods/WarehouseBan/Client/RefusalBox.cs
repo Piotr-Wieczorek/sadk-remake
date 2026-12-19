@@ -2,6 +2,7 @@ using Core.Game.Rendering.Selection;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 using Sadk.Presentation.Ui;
 
 namespace WarehouseBanMod;
@@ -17,10 +18,27 @@ public sealed class ClientEntry : IClientMod
 }
 
 /// <summary>
-/// The store box with refusals (an extension of core.game's box, <see cref="InfoBoxes.Extend"/>): a ware's button cycles off →
-/// pulled in (the original's collection flag, <c>ToggleGoodFlag</c>) → refused (<see cref="Forbid"/>) → off, and a refused ware
-/// shows the original's <c>goodNotAvailable</c> icon (<see cref="GoodSlot.NotAvailable"/>). The castle's soldier lists keep the
-/// original's click.
+/// What the store box knows of the refusals, read with the box's content on the thread that holds the world
+/// (<see cref="RefusalBox.Read"/>): the selected store and its refused wares.
+/// </summary>
+public sealed class RefusalsShown
+{
+    /// <summary>
+    /// The selected store, none when the selection is no building or the world has no refusals.
+    /// </summary>
+    public EntityId Depot { get; set; } = EntityId.None;
+
+    /// <summary>
+    /// The wares of the box's list the store refuses.
+    /// </summary>
+    public HashSet<RegistryEntry> Refused { get; } = new();
+}
+
+/// <summary>
+/// The store box with refusals (an extension of core.game's box, <see cref="InfoBoxes.Extend"/>, with a reader of its content,
+/// <see cref="InfoBoxes.ExtendContent"/>): a ware's button cycles off → pulled in (the original's collection flag,
+/// <c>ToggleGoodFlag</c>) → refused (<see cref="Forbid"/>) → off, and a refused ware shows the original's
+/// <c>goodNotAvailable</c> icon (<see cref="GoodSlot.NotAvailable"/>). The castle's soldier lists keep the original's click.
 /// </summary>
 public sealed class RefusalBox : InfoBoxExtension
 {
@@ -29,21 +47,29 @@ public sealed class RefusalBox : InfoBoxExtension
     /// </summary>
     public const string Wares = "goods";
 
-    IBansView? bans;
-    EntityId depot = EntityId.None;
+    /// <summary>
+    /// Registers the extension of the store box and the reader of its content.
+    /// </summary>
+    public static IDisposable Register() => InfoBoxes.ExtendWithContent(SelectionKind.Depot, Read, _ => new RefusalBox());
 
     /// <summary>
-    /// Registers the extension of the store box.
+    /// The content's reader, on the thread that holds the world: the refused wares of the selected store, each marked not
+    /// available in the box's list.
     /// </summary>
-    public static IDisposable Register() => InfoBoxes.Extend(SelectionKind.Depot, _ => new RefusalBox());
-
-    public override void Update(IWorldView world, SelectionTarget target, int local)
+    [ReadsWorld]
+    public static void Read(IWorldView world, SelectionTarget target, int local, BoxContent content)
     {
-        bans = world.View<IBansView>();
-        depot = target.Kind == GameSelection.Building ? target.Id : EntityId.None;
-        if (bans is null || !depot.IsValid || Part is not DepotBoxPart store) return;
+        var shown = content.Extra<RefusalsShown>();
+        shown.Refused.Clear();
+        shown.Depot = EntityId.None;
+        if (world.View<IBansView>() is not { } bans || target.Kind != GameSelection.Building || content is not DepotBoxContent store) return;
+        shown.Depot = target.Id;
         for (int i = 0; i < store.List.Count; i++)
-            if (store.List[i].Good is { } good && bans.Forbids(depot, good)) store.SetSlot(i, store.List[i] with { NotAvailable = true });
+            if (store.List[i].Good is { } good && bans.Forbids(target.Id, good))
+            {
+                shown.Refused.Add(good);
+                store.SetSlot(i, store.List[i] with { NotAvailable = true });
+            }
     }
 
     /// <summary>
@@ -52,8 +78,10 @@ public sealed class RefusalBox : InfoBoxExtension
     /// </summary>
     public override bool GoodClicked(string list, RegistryEntry good)
     {
-        if (list != Wares || bans is null || !depot.IsValid || Part is not DepotBoxPart store) return false;
-        if (bans.Forbids(depot, good)) Part.Selection?.Send(new Forbid(depot.Value, good.Id, false));
+        var shown = Part.Shown.Extra<RefusalsShown>();
+        var depot = shown.Depot;
+        if (list != Wares || !depot.IsValid || Part is not DepotBoxPart store) return false;
+        if (shown.Refused.Contains(good)) Part.Selection?.Send(new Forbid(depot.Value, good.Id, false));
         else if (store.Flags.TryGetValue(good, out bool on) && on) Part.Selection?.Send(new Forbid(depot.Value, good.Id, true));
         else return false;
         return true;

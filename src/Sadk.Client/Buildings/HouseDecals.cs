@@ -9,9 +9,9 @@ namespace Core.Game.Rendering.Buildings;
 
 /// <summary>
 /// The scene side of the ground decals the original's <c>HouseDecalRenderer</c> draws (sadk-resurrected
-/// docs/sim/rendering.md §3.9 "Ground decal"): reading a decal mesh from its model file, the box its picture is projected
-/// in (<see cref="Box"/>), and the ground it claims. Shared by the buildings' decals and the decal sets of other owners
-/// (<see cref="HouseDecalSet{TKey}"/>).
+/// docs/sim/rendering.md §3.9 "Ground decal"): reading a decal mesh from its model file, splitting it into triangles small
+/// enough to lie on the terrain (<see cref="Subdivide"/>), the box it is culled by (<see cref="Bounds"/>), and the ground it
+/// claims. Shared by the buildings' decals and the decal sets of other owners (<see cref="HouseDecalSet{TKey}"/>).
 /// </summary>
 public static class DecalMeshes
 {
@@ -59,20 +59,90 @@ public static class DecalMeshes
     }
 
     /// <summary>
-    /// Where a decal's picture is projected (renderer.md §13.1 "Ground decal"): a box turned and scaled as its owner, over the
-    /// picture's model-space (x, z) box, as high as the drawn terrain under that box reaches (<see cref="MapGeometry.HeightAt"/>
-    /// sampled every half vertex step) plus <see cref="BoxMargin"/> above and below, which the refined levels' geomorph stays
-    /// within. The Godot <c>Decal</c> projects along its local −y over its <c>size</c> centred on its origin.
+    /// A decal mesh split until no triangle edge is longer than <paramref name="maxEdge"/> in model-space x, z (the mesh is
+    /// laid on the ground, its own heights do not count): every vertex is then put on the drawn terrain by the vertex shader
+    /// (<c>shaders/buildings/decal.gdshader</c>), and between its vertices a triangle leaves the terrain's only by what the
+    /// ground bends over <paramref name="maxEdge"/>. An edge is split at its middle whenever it is too long, whichever
+    /// triangle it belongs to, so two triangles sharing an edge split it alike and the mesh stays closed; texture
+    /// coordinates and normals are the ends' means. Three entries per triangle in and out.
     /// </summary>
-    public static (Transform3D Transform, Vector3 Size) Box(MapGeometry g, DecalPicture picture, Transform3D toWorld)
+    public static (Vector3[] Positions, Vector2[] Uvs, Vector3[] Normals) Subdivide(IReadOnlyList<Vector3> positions,
+        IReadOnlyList<Vector2> uvs, IReadOnlyList<Vector3> normals, float maxEdge)
     {
-        var centre = new Vector3((picture.Min.X + picture.Max.X) / 2, 0, (picture.Min.Y + picture.Max.Y) / 2);
-        float sx = picture.Max.X - picture.Min.X, sz = picture.Max.Y - picture.Min.Y;
+        if (!(maxEdge > 0)) throw new ArgumentOutOfRangeException(nameof(maxEdge), "the longest edge must be above 0");
+        var pos = new List<Vector3>(positions.Count * 4);
+        var uv = new List<Vector2>(positions.Count * 4);
+        var nrm = new List<Vector3>(positions.Count * 4);
+        var work = new Stack<(Corner A, Corner B, Corner C)>();
+        for (int i = positions.Count - 3; i >= 0; i -= 3)
+            work.Push((new Corner(positions[i], uvs[i], normals[i]), new Corner(positions[i + 1], uvs[i + 1], normals[i + 1]),
+                new Corner(positions[i + 2], uvs[i + 2], normals[i + 2])));
+        float limit = maxEdge * maxEdge;
+        while (work.Count > 0)
+        {
+            var (a, b, c) = work.Pop();
+            bool ab = Long(a, b, limit), bc = Long(b, c, limit), ca = Long(c, a, limit);
+            int marked = (ab ? 1 : 0) + (bc ? 1 : 0) + (ca ? 1 : 0);
+            if (marked == 0)
+            {
+                pos.Add(a.Position); pos.Add(b.Position); pos.Add(c.Position);
+                uv.Add(a.Uv); uv.Add(b.Uv); uv.Add(c.Uv);
+                nrm.Add(a.Normal); nrm.Add(b.Normal); nrm.Add(c.Normal);
+                continue;
+            }
+            // turned so that the edges split are A-B alone, A-B and B-C, or all three
+            if (marked == 1 && !ab) (a, b, c) = bc ? (b, c, a) : (c, a, b);
+            else if (marked == 2 && !bc) (a, b, c) = (c, a, b);
+            else if (marked == 2 && !ab) (a, b, c) = (b, c, a);
+            var mab = Corner.Middle(a, b);
+            if (marked == 1)
+            {
+                work.Push((a, mab, c));
+                work.Push((mab, b, c));
+                continue;
+            }
+            var mbc = Corner.Middle(b, c);
+            work.Push((mab, b, mbc));
+            if (marked == 2)
+            {
+                work.Push((a, mab, mbc));
+                work.Push((a, mbc, c));
+                continue;
+            }
+            var mca = Corner.Middle(c, a);
+            work.Push((a, mab, mca));
+            work.Push((mca, mbc, c));
+            work.Push((mab, mbc, mca));
+        }
+        return (pos.ToArray(), uv.ToArray(), nrm.ToArray());
+    }
+
+    readonly record struct Corner(Vector3 Position, Vector2 Uv, Vector3 Normal)
+    {
+        // the same point from either end, so both triangles of an edge get one vertex
+        public static Corner Middle(Corner p, Corner q) =>
+            new((p.Position + q.Position) * 0.5f, (p.Uv + q.Uv) * 0.5f, (p.Normal + q.Normal) * 0.5f);
+    }
+
+    static bool Long(Corner p, Corner q, float limit)
+    {
+        float dx = p.Position.X - q.Position.X, dz = p.Position.Z - q.Position.Z;
+        return dx * dx + dz * dz > limit;
+    }
+
+    /// <summary>
+    /// The box a laid decal is culled by, in its owner's space (renderer.md §13.1 "Ground decal"): the mesh's model-space
+    /// x, z box, as high as the drawn terrain under it reaches (<see cref="MapGeometry.HeightAt"/> sampled every half vertex
+    /// step) plus <see cref="BoxMargin"/> above and below, which the terrain's coarser levels and the refined levels' blend
+    /// stay within. The vertex shader puts the mesh's vertices on the ground, so the mesh's own box does not hold them.
+    /// </summary>
+    public static Aabb Bounds(MapGeometry g, Aabb mesh, Transform3D toWorld)
+    {
         Span<Vector3> corners = stackalloc Vector3[4];
-        corners[0] = toWorld * new Vector3(picture.Min.X, 0, picture.Min.Y);
-        corners[1] = toWorld * new Vector3(picture.Max.X, 0, picture.Min.Y);
-        corners[2] = toWorld * new Vector3(picture.Min.X, 0, picture.Max.Y);
-        corners[3] = toWorld * new Vector3(picture.Max.X, 0, picture.Max.Y);
+        corners[0] = toWorld * new Vector3(mesh.Position.X, 0, mesh.Position.Z);
+        corners[1] = toWorld * new Vector3(mesh.End.X, 0, mesh.Position.Z);
+        corners[2] = toWorld * new Vector3(mesh.Position.X, 0, mesh.End.Z);
+        corners[3] = toWorld * new Vector3(mesh.End.X, 0, mesh.End.Z);
         float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
         foreach (var c in corners)
         {
@@ -88,17 +158,23 @@ public static class DecalMeshes
                 low = MathF.Min(low, h);
                 high = MathF.Max(high, h);
             }
-        var origin = toWorld * centre;
-        origin.Y = (low + high) / 2;
         float scaleY = toWorld.Basis.Y.Length();
-        float sy = (high - low + 2 * BoxMargin) / (scaleY > 1e-6f ? scaleY : 1f);
-        return (new Transform3D(toWorld.Basis, origin), new Vector3(sx, sy, sz));
+        if (!(scaleY > 1e-6f)) scaleY = 1;
+        float y0 = (low - BoxMargin - toWorld.Origin.Y) / scaleY, y1 = (high + BoxMargin - toWorld.Origin.Y) / scaleY;
+        return new Aabb(new Vector3(mesh.Position.X, y0, mesh.Position.Z), new Vector3(mesh.Size.X, y1 - y0, mesh.Size.Z));
     }
 
     /// <summary>
-    /// How far a decal's box reaches above and below the drawn terrain under it, in world units.
+    /// How far a laid decal's box reaches above and below the drawn terrain under it, in world units.
     /// </summary>
     public const float BoxMargin = 1.5f;
+
+    /// <summary>
+    /// The longest edge of a laid decal's triangles in fine vertex steps (<see cref="MapGeometry.StepX"/>): half a step, so
+    /// every fine triangle of the terrain holds some of the decal's vertices and the decal bends where the ground does
+    /// (the remake's own; a building's plot of 9 by 9 units comes to about a thousand triangles).
+    /// </summary>
+    public const float EdgeSteps = 0.5f;
 
     /// <summary>
     /// Claims the ground under a decal as ground the refined terrain keeps (<see cref="KeptGround"/>): the box of its mesh
@@ -133,16 +209,16 @@ public static class DecalMeshes
     }
 
     /// <summary>
-    /// The render layers a ground decal is projected onto: the terrain's, the water mirror's included (never the streets, which
-    /// <see cref="PlotCover"/> cuts off under a plot, nor the objects, buildings and characters standing on it).
+    /// The render layers a ground decal is drawn on: the ground's, as the streets, which the main view and the water mirror
+    /// draw.
     /// </summary>
-    public const uint ProjectedOnto = RenderLayers.Terrain | RenderLayers.TerrainFiner | RenderLayers.MirrorTerrain;
+    public const uint Layers = RenderLayers.Terrain;
 }
 
 /// <summary>
 /// A ground decal's mesh: the <c>GROUND</c> triangles of a model file in model space (positions, texture coordinates and
 /// normals, three per triangle) and its texture, whose alpha also says how much of the ground the plot covers
-/// (<see cref="PlotCover"/>). It is drawn as its picture from above (<see cref="DecalPicture"/>), made once per mesh.
+/// (<see cref="PlotCover"/>).
 /// </summary>
 public sealed record HouseDecalMesh(Vector3[] Positions, Vector2[] Uvs, Vector3[] Normals, Texture2D Texture);
 
@@ -156,13 +232,15 @@ public sealed record HouseDecalMesh(Vector3[] Positions, Vector2[] Uvs, Vector3[
 /// (<see cref="DecalMeshes.CoverStreets"/>). Used for the buildings' plots (<see cref="BuildingLayer"/>) and the harbour
 /// places' (<see cref="Objects.ObjectLayer"/>; <c>Harborplace</c> S 006db7a0).
 /// <para>
-/// The remake draws a decal as a Godot <c>Decal</c> (renderer.md §13.1 "Ground decal"; the maintainer's decision
-/// 2026-12-16): the mesh's picture from above (<see cref="DecalPicture"/>, made on a worker once per mesh) projected straight
-/// down onto the terrain's layers (<see cref="DecalMeshes.ProjectedOnto"/>), so it lies on whatever level of the terrain is
-/// drawn, in every view and the water mirror, lit, fogged and darkened by the fog of war as the ground, with a flat normal (the
-/// original lights its decal with the mesh's normals, which point up). A height change moves only the box
-/// (<see cref="Relay"/>). The original instead cuts the mesh against the terrain triangles under it with planes through
-/// their edges that lean along the terrain's vertex normals and lays every piece 0.01 above the ground
+/// The remake draws a decal as its own mesh (renderer.md §13.1 "Ground decal"; the maintainer's go 2026-12-19): the
+/// <c>GROUND</c> triangles with their texture, split once per mesh into triangles of at most
+/// <see cref="DecalMeshes.EdgeSteps"/> fine vertex steps (<see cref="DecalMeshes.Subdivide"/>), one mesh instance per owner;
+/// the decal shader (<c>visuals/buildings.xml &lt;Shaders decal&gt;</c>) puts every vertex on the level of detail the terrain
+/// draws under it, read from the terrain's heights on the graphics processor, so the plot lies on the drawn ground in every
+/// view and the water mirror and follows a height change with nothing laid again (<see cref="Relay"/> moves only the box it is
+/// culled by). It is drawn after the streets without depth write, lit by the mesh's normals, blended as the original blends,
+/// and what stands on the ground covers it. The original instead cuts the mesh against the terrain triangles under it with
+/// planes through their edges that lean along the terrain's vertex normals and lays every piece 0.01 above the ground
 /// (<c>GroundDecalMesh::Build</c> S 006da2a0), which leaves notches and holes on slopes; that cut is not reproduced. The
 /// decal's node goes under the set's root or under a node of its owner's (whose visibility it then shares).
 /// </para>
@@ -176,32 +254,25 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
         public Node3D? Parent { get; init; }
         public bool CoversStreets;
         public Transform3D ToWorld;
-        public Decal? Node;
+        public MeshInstance3D? Node;
     }
 
-    // a mesh's picture: baked on a worker, its texture made on the main thread
-    sealed class Picture
-    {
-        public WorkerJob<DecalPicture?>? Job;
-        public DecalPicture? Data;
-        public Texture2D? Texture;
-        public bool Done;
-    }
+    // a decal mesh as it is drawn: split, with its material (null: nothing to draw, reported)
+    sealed record Laid(ArrayMesh Mesh, Aabb Box, int Triangles);
 
     readonly RenderContext rc;
     readonly MapData map;
     readonly Node3D root;
     readonly Action<string> report;
     readonly Dictionary<string, HouseDecalMesh?> meshes = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<HouseDecalMesh, Picture> pictures = new(ReferenceEqualityComparer.Instance);
-    // the textures' texels, read once for every picture made from them, as PlotCover keeps its alpha per texture: GROUND meshes
-    // share their texture (on MP_6P_ship_ahoi the Bavarian buildings' and the harbour place's are one 1024 x 1024 texture, 4 MB)
-    readonly Dictionary<Texture2D, (int Width, int Height, byte[] Rgba)?> sources = new(ReferenceEqualityComparer.Instance);
+    readonly Dictionary<HouseDecalMesh, Laid?> laid = new(ReferenceEqualityComparer.Instance);
+    // GROUND meshes share their texture (on MP_6P_ship_ahoi the Bavarian buildings' and the harbour place's are one
+    // 1024 x 1024 texture), so they share one material and Godot draws the owners of one mesh in one call
+    readonly Dictionary<Texture2D, ShaderMaterial> materials = new(ReferenceEqualityComparer.Instance);
     readonly Dictionary<TKey, Entry> entries = new();
-    readonly List<(TKey Key, Entry Entry)> pending = new();
-    ImageTexture? flatNormal;
-    long ticks;
-    int baked;
+    Shader? shader;
+    bool shaderLoaded;
+    int triangles;
 
     /// <summary>
     /// A set whose decals go under <paramref name="root"/> unless an owner gives its own node, reporting what does not load
@@ -221,14 +292,14 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
     public int Count => entries.Count;
 
     /// <summary>
-    /// How many decal pictures were made, and the time making them took on the workers in milliseconds.
+    /// How many decal meshes were split for drawing, and the triangles they came to.
     /// </summary>
-    public (int Baked, double Milliseconds) Baked => (baked, Interlocked.Read(ref ticks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+    public (int Meshes, int Triangles) Split => (laid.Count(l => l.Value is not null), triangles);
 
     /// <summary>
-    /// The decal node of an owner once its picture is made, else null.
+    /// The decal's node of an owner, else null.
     /// </summary>
-    public Decal? NodeOf(TKey key) => entries.GetValueOrDefault(key)?.Node;
+    public MeshInstance3D? NodeOf(TKey key) => entries.GetValueOrDefault(key)?.Node;
 
     /// <summary>
     /// The world matrix an owner's decal is placed at, or null when it holds none.
@@ -251,8 +322,8 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
 
     /// <summary>
     /// <c>AddDecal</c> S 006b4400 with a mesh the owner has resolved: the owner's decal is this one at its world matrix, its
-    /// node under <paramref name="parent"/> (the set's root when null); a decal it held goes at once, or, with
-    /// <paramref name="keepOld"/>, once the new one's picture is made. A null mesh takes the owner's decal away.
+    /// node under <paramref name="parent"/> (the set's root when null); a decal it held goes. A null mesh takes the owner's
+    /// decal away.
     /// </summary>
     /// <param name="key">the owner</param>
     /// <param name="mesh">the decal mesh, or null for none</param>
@@ -260,9 +331,7 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
     /// <param name="toWorld">the owner's world matrix</param>
     /// <param name="parent">the node the decal's node goes under</param>
     /// <param name="coversStreets">whether the plot cuts the streets off (<see cref="CoverStreets"/>)</param>
-    /// <param name="keepOld">the old decal is drawn until the new one's picture is made</param>
-    public void Put(TKey key, HouseDecalMesh? mesh, string name, Transform3D toWorld, Node3D? parent = null, bool coversStreets = false,
-        bool keepOld = false)
+    public void Put(TKey key, HouseDecalMesh? mesh, string name, Transform3D toWorld, Node3D? parent = null, bool coversStreets = false)
     {
         if (mesh is null)
         {
@@ -270,11 +339,12 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
             return;
         }
         var old = entries.GetValueOrDefault(key);
-        if (old is not null && (!keepOld || old.Parent != parent)) Free(old);
+        bool keeps = old is not null && old.Parent == parent && ReferenceEquals(old.Mesh, mesh);
+        if (old is not null && !keeps) Free(old);
         var e = new Entry
         {
             Mesh = mesh, Name = name, Parent = parent, ToWorld = toWorld, CoversStreets = coversStreets,
-            Node = keepOld && old?.Parent == parent ? old?.Node : null,
+            Node = keeps ? old!.Node : null,
         };
         entries[key] = e;
         Place(key, e);
@@ -294,7 +364,8 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
     /// <summary>
     /// The owner's decal placed again at a new world matrix (<c>Harborplace::UpdateGroundHeight</c> S 006db8d0 removes it and
     /// adds it again after the owner took the ground's new height; a building after a height change near it,
-    /// <c>Building::RefreshGroundPlacement</c> S 006ab420): its box follows the ground at once.
+    /// <c>Building::RefreshGroundPlacement</c> S 006ab420): its claims and the box it is culled by follow; the mesh itself
+    /// reads the ground's height as it is drawn.
     /// </summary>
     public bool Relay(TKey key, Transform3D toWorld)
     {
@@ -316,22 +387,6 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
     }
 
     /// <summary>
-    /// The pictures made since the last frame get their textures, and the decals waiting for them are placed.
-    /// </summary>
-    public void Finish()
-    {
-        for (int i = pending.Count - 1; i >= 0; i--)
-        {
-            var (key, e) = pending[i];
-            if (!entries.TryGetValue(key, out var current) || current != e) { pending.RemoveAt(i); continue; }
-            var pic = PictureOf(e);
-            if (!pic.Done) continue;
-            pending.RemoveAt(i);
-            Show(e, pic);
-        }
-    }
-
-    /// <summary>
     /// Every decal goes.
     /// </summary>
     public void Clear()
@@ -342,106 +397,109 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
             DecalMeshes.Release(map, (this, key));
         }
         entries.Clear();
-        pending.Clear();
-        foreach (var pic in pictures.Values) pic.Job?.Abandon();
-        pictures.Clear();
-        sources.Clear();
+        laid.Clear();
+        materials.Clear();
+        triangles = 0;
     }
 
+    // the decal's claims and its node at the owner's matrix, made the first time
     void Place(TKey key, Entry e)
     {
         DecalMeshes.Claim(map, (this, key), e.Mesh.Positions, e.ToWorld);
         ClaimStreets(key, e);
-        var pic = PictureOf(e);
-        if (pic.Done) Show(e, pic);
-        else if (!pending.Contains((key, e))) pending.Add((key, e));
-    }
-
-    // the decal's node at its box, made the first time
-    void Show(Entry e, Picture pic)
-    {
-        if (pic.Data is not { } data || pic.Texture is not { } texture)
+        if (LaidOf(e.Mesh, e.Name) is not { } mesh)
         {
             Free(e);
             return;
         }
-        var (transform, size) = DecalMeshes.Box(map.Geometry, data, e.ToWorld);
         if (e.Node is not { } node || !GodotObject.IsInstanceValid(node))
         {
             var parent = e.Parent ?? root;
             if (!GodotObject.IsInstanceValid(parent)) return;
-            node = new Decal
+            node = new MeshInstance3D
             {
-                Name = "Decal", TopLevel = true, Layers = RenderLayers.Objects, CullMask = DecalMeshes.ProjectedOnto,
-                UpperFade = 0, LowerFade = 0, NormalFade = 0, AlbedoMix = 1,
+                Name = "Decal", TopLevel = true, Layers = DecalMeshes.Layers, Mesh = mesh.Mesh,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             };
             parent.AddChild(node);
             e.Node = node;
         }
-        node.TextureAlbedo = texture;
-        node.TextureNormal = FlatNormal();
-        node.Size = size;
-        node.GlobalTransform = transform;
+        node.CustomAabb = DecalMeshes.Bounds(map.Geometry, mesh.Box, e.ToWorld);
+        node.GlobalTransform = e.ToWorld;
     }
 
-    // the picture of an entry's mesh, its bake started the first time on a worker
-    Picture PictureOf(Entry e)
+    /// <summary>
+    /// Splits a decal mesh for drawing before an owner places it (the match's load, <see cref="BuildingLayer.Prepare"/>), so
+    /// the first building of a type mid-match does not make it then. <paramref name="name"/> names the mesh in reports.
+    /// </summary>
+    public void Prepare(HouseDecalMesh mesh, string name) => LaidOf(mesh, name);
+
+    // a decal mesh split and with its material, made the first time; null when it cannot be drawn
+    Laid? LaidOf(HouseDecalMesh mesh, string name)
     {
-        if (pictures.TryGetValue(e.Mesh, out var pic))
+        if (laid.TryGetValue(mesh, out var l)) return l;
+        return laid[mesh] = Lay(mesh, name);
+    }
+
+    Laid? Lay(HouseDecalMesh mesh, string name)
+    {
+        if (mesh.Positions.Length < 3) return null;
+        if (MaterialOf(mesh.Texture) is not { } material)
         {
-            if (!pic.Done && pic.Job is { IsCompleted: true } job) Made(e.Name, pic, job);
-            return pic;
+            Report($"{name}: no ground decal shader (visuals/buildings.xml <Shaders decal>): no ground decal");
+            return null;
         }
-        pictures[e.Mesh] = pic = new Picture();
-        if (!sources.TryGetValue(e.Mesh.Texture, out var read)) sources[e.Mesh.Texture] = read = Pixels(e.Mesh.Texture);
-        if (read is not { } src)
+        var (positions, uvs, normals) = DecalMeshes.Subdivide(mesh.Positions, mesh.Uvs, mesh.Normals,
+            DecalMeshes.EdgeSteps * map.Geometry.StepX);
+        // drawn indexed: the corners the split triangles share are one vertex, so the vertex shader places each once
+        var index = new Dictionary<(Vector3, Vector2, Vector3), int>(positions.Length / 4);
+        var vertices = new List<Vector3>(positions.Length / 4);
+        var vertexNormals = new List<Vector3>(positions.Length / 4);
+        var vertexUvs = new List<Vector2>(positions.Length / 4);
+        var indices = new int[positions.Length];
+        for (int i = 0; i < positions.Length; i++)
         {
-            Report($"{e.Name}: decal texture {e.Mesh.Texture.ResourceName} not readable: no ground decal");
-            pic.Done = true;
-            return pic;
+            var key = (positions[i], uvs[i], normals[i]);
+            if (!index.TryGetValue(key, out int at))
+            {
+                index[key] = at = vertices.Count;
+                vertices.Add(positions[i]);
+                vertexNormals.Add(normals[i]);
+                vertexUvs.Add(uvs[i]);
+            }
+            indices[i] = at;
         }
-        var mesh = e.Mesh;
-        pic.Job = WorkerJob<DecalPicture?>.Start(GodotTerrainWorkers.Shared, "decal picture", () =>
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Godot.Mesh.ArrayType.Max);
+        arrays[(int)Godot.Mesh.ArrayType.Vertex] = vertices.ToArray();
+        arrays[(int)Godot.Mesh.ArrayType.Normal] = vertexNormals.ToArray();
+        arrays[(int)Godot.Mesh.ArrayType.TexUV] = vertexUvs.ToArray();
+        arrays[(int)Godot.Mesh.ArrayType.Index] = indices;
+        var made = new ArrayMesh { ResourceName = name };
+        made.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays);
+        made.SurfaceSetMaterial(0, material);
+        var box = new Aabb(positions[0], Vector3.Zero);
+        foreach (var p in positions) box = box.Expand(p);
+        triangles += positions.Length / 3;
+        return new Laid(made, box, positions.Length / 3);
+    }
+
+    // the decal material of a texture, drawn after the streets (DrawOrder.Plots)
+    ShaderMaterial? MaterialOf(Texture2D texture)
+    {
+        if (materials.TryGetValue(texture, out var m)) return m;
+        if (!shaderLoaded)
         {
-            long start = System.Diagnostics.Stopwatch.GetTimestamp();
-            var made = DecalPicture.Bake(mesh.Positions, mesh.Uvs, src.Width, src.Height, src.Rgba);
-            Interlocked.Add(ref ticks, System.Diagnostics.Stopwatch.GetTimestamp() - start);
-            return made;
-        });
-        return pic;
-    }
-
-    void Made(string name, Picture pic, WorkerJob<DecalPicture?> job)
-    {
-        pic.Done = true;
-        pic.Job = null;
-        if (job.Error is { } error) { Report($"{name}: ground decal picture: {error.Message}"); return; }
-        if (job.Result is not { } data) { Report($"{name}: ground decal covers nothing from above: no ground decal"); return; }
-        var image = Image.CreateFromData(data.Width, data.Height, false, Image.Format.Rgba8, data.Rgba);
-        image.GenerateMipmaps();
-        // the picture's texels live in the texture now; the box needs only its bounds
-        pic.Data = data with { Rgba = [] };
-        pic.Texture = ImageTexture.CreateFromImage(image);
-        baked++;
-    }
-
-    // a texture's texels as RGBA8, read on the main thread (as PlotCover reads its alpha) once for the meshes that use it
-    static (int Width, int Height, byte[] Rgba)? Pixels(Texture2D texture)
-    {
-        if (texture.GetImage() is not { } image) return null;
-        if (image.IsCompressed()) image.Decompress();
-        if (image.HasMipmaps()) image.ClearMipmaps();
-        if (image.GetFormat() != Image.Format.Rgba8) image.Convert(Image.Format.Rgba8);
-        return (image.GetWidth(), image.GetHeight(), image.GetData());
-    }
-
-    // the normal every decal lays on the ground under it: straight up (the original's decal meshes carry upward normals)
-    ImageTexture FlatNormal()
-    {
-        if (flatNormal is not null) return flatNormal;
-        var image = Image.CreateEmpty(4, 4, false, Image.Format.Rgba8);
-        image.Fill(new Color(0.5f, 0.5f, 1f, 1f));
-        return flatNormal = ImageTexture.CreateFromImage(image);
+            shaderLoaded = true;
+            string path = BuildingLooks.Of(rc).DecalShader;
+            if (path.Length > 0)
+                try { shader = rc.Assets.Load<Shader>(path, AssetKinds.Shader); }
+                catch (AssetLoadException x) { Report($"{path}: {x.Message}"); }
+        }
+        if (shader is null) return null;
+        m = new ShaderMaterial { Shader = shader, RenderPriority = DrawOrder.Plots };
+        m.SetShaderParameter("albedo_tex", texture);
+        return materials[texture] = m;
     }
 
     void ClaimStreets(TKey key, Entry e)

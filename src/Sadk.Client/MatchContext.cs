@@ -2,6 +2,7 @@ using Sadk.Engine;
 using Godot;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 using Sadk.Presentation.Ui;
 using Sadk.Session;
 
@@ -36,12 +37,69 @@ public sealed record MatchContext
     public MatchEvents Events { get; init; } = new();
 
     /// <summary>
-    /// The world through its read-only views (sim-boundary.md §6.1) as the presentation reads them: the host's
-    /// <see cref="Sadk.Engine.Simulation.ReadModel.ShownWorld"/>, which reads the published frame for the views switched over and
-    /// the live world otherwise (sim-boundary.md §4.4).
+    /// The world as the main thread may read it (sim-boundary.md §4.4): the host's
+    /// <see cref="Sadk.Engine.Simulation.ReadModel.ShownWorld"/>. While the match's simulation runs on its own thread it
+    /// answers the match's fixed values (<c>Setup</c>, <c>Rules</c>, <c>MatchSettings</c>, <c>Registry</c>), the grids
+    /// (<c>Map</c>, the grid mirror), the shown tick and session values and the views that are published and switched over;
+    /// any other read (<c>View</c>, <c>TryGet</c>, <c>Query</c>) throws. Ask a question instead
+    /// (<see cref="Ask{TResult}(IWorldQuery{TResult}, Action{TResult})"/>, <see cref="ISimHost.Watch"/>).
     /// </summary>
     [ModApi]
     public required IWorldView World { get; init; }
+
+    /// <summary>
+    /// The match's players as the main thread reads them (<see cref="PlayerRoster"/>): a copy the simulation's thread keeps
+    /// current with every frame.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public required PlayerRoster Players { get; init; }
+
+    /// <summary>
+    /// What the map's info record says (its name, its type, the slots' starts), fixed for the match.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public required MapFacts MapInfo { get; init; }
+
+    /// <summary>
+    /// The match's one-shot questions (docs/remake/sim-boundary.md §4.4): <see cref="Ask{TResult}(IWorldQuery{TResult}, Action{TResult})"/>
+    /// asks through it, and the match runs the continuations of the answered ones once per frame.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public Questions Questions
+    {
+        get => questions ??= new Questions(() => Host, () => World);
+        init => questions = value;
+    }
+
+    Questions? questions;
+
+    /// <summary>
+    /// Asks the simulation's thread <paramref name="query"/> once; <paramref name="then"/> runs with the answer on the main
+    /// thread, with the frame the answer comes with (at once where no simulation thread runs). This is how a part of the
+    /// interface reads the world when something is clicked or shown: the main thread itself reads nothing of the live world
+    /// while the match runs. What is shown every frame is a standing question instead (<see cref="ISimHost.Watch"/>).
+    /// <code><![CDATA[
+    /// ctx.Ask(new NearestBuilding(type, ctx.Local, cell), id => { if (id.IsValid) Focus(id); });
+    /// ctx.Ask(world => world.View<IMyView>()?.CountOf(ctx.Local) ?? 0, count => label.Text = count.ToString());
+    /// ]]></code>
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public void Ask<TResult>(IWorldQuery<TResult> query, Action<TResult> then) => Questions.Ask(query, then);
+
+    /// <summary>
+    /// <see cref="Ask{TResult}(IWorldQuery{TResult}, Action{TResult})"/> for a question written as a function of the world, which
+    /// runs on the simulation's thread and returns plain data (no view, nothing of the interface).
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public void Ask<TResult>(Func<IWorldView, TResult> read, Action<TResult> then) => Questions.Ask(read, then);
+
+    /// <summary>
+    /// The world's grids as the main thread may read them at any time: the grid mirror, which the tick records' patches keep
+    /// (sim-boundary.md §4.4, "Grids and queries"); null while the world has no map. It is what the world's drawing reads
+    /// beside the records, and all it reads of the world.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public IMapView? Grids => World.Map;
 
     public required MatchSetup Setup { get; init; }
     public required MatchSeat Seat { get; init; }

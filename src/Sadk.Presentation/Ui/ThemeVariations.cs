@@ -125,4 +125,55 @@ public static class ThemeVariations
     /// after <c>small_no_alias_white.fnt</c>.
     /// </summary>
     public const string SmallNoAliasWhite = "SmallNoAliasWhite";
+
+    /// <summary>
+    /// <c>Panel</c>: the background of the start's own screens before the conversion (the first start), a gradient of
+    /// Godot's own; the installation's loading picture lies over it once its folder is known.
+    /// </summary>
+    public const string StartBackdrop = "StartBackdrop";
+
+    /// <summary>
+    /// <c>PanelContainer</c>: the card that holds a screen of the start.
+    /// </summary>
+    public const string StartCard = "StartCard";
+
+    /// <summary>
+    /// <c>Label</c>: the title over the start's card.
+    /// </summary>
+    public const string StartTitle = "StartTitle";
+
+    /// <summary>
+    /// <c>Label</c>: the line under the start's title.
+    /// </summary>
+    public const string StartSubtitle = "StartSubtitle";
+
+    /// <summary>
+    /// <c>Label</c>: the text of a screen of the start.
+    /// </summary>
+    public const string StartText = "StartText";
+
+    /// <summary>
+    /// <c>Label</c>: a quieter line of a screen of the start (the file being converted, the time).
+    /// </summary>
+    public const string StartNote = "StartNote";
+
+    /// <summary>
+    /// <c>Button</c>: a button of a screen of the start.
+    /// </summary>
+    public const string StartButton = "StartButton";
+
+    /// <summary>
+    /// <c>LineEdit</c>: an edit field of a screen of the start (the conversion folder).
+    /// </summary>
+    public const string StartField = "StartField";
+
+    /// <summary>
+    /// <c>ProgressBar</c>: the conversion's bar.
+    /// </summary>
+    public const string StartBar = "StartBar";
+
+    /// <summary>
+    /// <c>ItemList</c>: a list of a screen of the start (the differences, the failed files).
+    /// </summary>
+    public const string StartList = "StartList";
 }

@@ -22,7 +22,7 @@ public sealed class SacrificeBarWidget : IHudWidget
         ISimHost host = c.Host;
         var build = hud.Build;
         var bar = Bar = new SacrificeBar(hud.Ui, hud.Top("picture"), hud.Element, c.Icons.Goods, host, c.Local);
-        bar.BuildingClicked += (id, cursor) => SacrificeBar.SelectBuilding(build, host.World, id, cursor);
+        bar.BuildingClicked += (id, cursor) => SacrificeBar.SelectBuilding(build, id, cursor);
     }
 }
 

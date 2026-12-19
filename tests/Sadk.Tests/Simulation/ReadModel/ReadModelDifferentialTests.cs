@@ -31,13 +31,14 @@ public sealed class ReadModelDifferentialTests(ITestOutputHelper output)
     {
         if (!MatchKit.Available) return;
         var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
-        var host = new SimHost(world, new OfflineTransport(world.Catalog.Commands), SimKit.Options(world.System<VillageSystem>().GameConfig.GameSpeed))
+        var clock = new ManualClock();
+        var host = new SimHost(world, new OfflineTransport(world.Catalog.Commands), SimKit.Options(clock, world.System<VillageSystem>().GameConfig.GameSpeed))
         {
             GridPatches = true,
         };
         var map = world.Map!;
         int[] heights = map.Heights.ToArray(), territory = map.Territory.ToArray();
-        int patches = 0, buildings = 0;
+        int patches = 0;
         long bytes = 0;
         void Apply(FrameTicks frame)
         {
@@ -62,29 +63,34 @@ public sealed class ReadModelDifferentialTests(ITestOutputHelper output)
             Assert.Empty(FrameDiff.Compare(world, frame, host.Publication.Publishers));
             Assert.True(heights.AsSpan().SequenceEqual(map.Heights), $"heights after tick {world.Tick}");
             Assert.True(territory.AsSpan().SequenceEqual(map.Territory), $"territory after tick {world.Tick}");
-            var ids = new List<EntityId>();
-            frame.Query(EntityKind.Building, new GridRect(0, 0, map.Width, map.Height), ids);
-            buildings = ids.Count;
         }
-        // and at the handoff: the frame the simulation thread published at the end of a drawing, of the live world's tick (a
-        // frame is published in the game once something reads it)
-        host.Shown.SwitchOver(typeof(IBuildingView));
+        // and on the simulation thread: the frame it published between two ticks, of the live world's tick while its clock
+        // stands (a frame holds what is switched over: here every publisher's view; the comparison reads the live world on
+        // the simulation thread, as a question)
+        foreach (var publisher in host.Publication.Publishers.Systems.Concat(host.Publication.Publishers.Entities))
+            host.Shown.SwitchOver(publisher.View);
         host.StartThread();
         for (int i = 0; i < 120; i++)
         {
             double dt = 1 / 30.0;
+            clock.Advance(dt);
             Apply(host.Advance(dt, dt));
-            host.BeginDraw();
-            host.AwaitTicks();
             if (i % 20 != 0) continue;
+            // the thread ran the ticks that were due, one after the other, and published once, after the first of them (a
+            // frame is made when the main thread has taken the last one): the main thread takes that frame, and the thread,
+            // idle now, publishes the world as it stands
+            host.AwaitIdle();
+            Apply(host.Advance(0, 0));
+            host.AwaitIdle();
+            Apply(host.Advance(0, 0));
             var frame = host.Shown.Frame!;
             Assert.Equal(world.Tick, frame.Tick);
-            Assert.Empty(FrameDiff.Compare(world, frame, host.Publication.Publishers));
+            Assert.Empty(SimKit.OnSimulation(host, w => FrameDiff.Compare(w, frame, host.Publication.Publishers)));
         }
         host.StopThread();
-        Assert.True(buildings > 0);
+        Assert.True(patches > 0);
         var p = host.Publication;
-        output.WriteLine($"tick {world.Tick}: {buildings} buildings, {patches} grid patches applied, {p.Count} publications, "
+        output.WriteLine($"tick {world.Tick}: {patches} grid patches applied, {p.Count} publications, "
             + $"{p.PublishTotalMs / p.Count:0.000} ms each, {bytes / 12} bytes allocated per publication (synchronous rounds)");
     }
 }

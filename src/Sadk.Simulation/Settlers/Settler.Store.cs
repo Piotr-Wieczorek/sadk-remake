@@ -121,7 +121,7 @@ public abstract partial class Settler
         System.Emit(new EntityStateChanged(Id, State));
         if (Timer.Kind != ActionKinds.None) System.Emit(new ActionTimerStarted(Id, Timer.Kind, Timer.Total));
         if (Package.IsValid) System.Emit(new CarriedPackageChanged(Id, CarriedGood, Package));
-        if (Movement.Interpolator.IsMoving) System.Emit(new SettlerPathChanged(Id));
+        if (Movement.Interpolator.IsMoving) System.Emit(SettlerSystem.PathChangedOf(this));
     }
 
     // ── checksum and state ──────────────────────────────────────────────────────────────────────────────────────────
@@ -208,7 +208,7 @@ public abstract partial class Settler
         var fine = m.Fine.Path;
         w.Bool(fine.Active); w.Bool(fine.Valid);
         w.Int32(fine.Cells.Count);
-        foreach (var p in fine.Cells) { w.Int32(p.X); w.Int32(p.Y); }
+        for (int i = 0; i < fine.Cells.Count; i++) { w.Int32(fine.Cells[i].X); w.Int32(fine.Cells[i].Y); }
         var path = m.Rough.Path;
         w.Int32(path.Target.X); w.Int32(path.Target.Y);
         w.Bool(path.Free.Active); w.Bool(path.Free.Valid); w.Bool(path.Free.NewPath);
@@ -216,7 +216,7 @@ public abstract partial class Settler
         w.Bool(street.Active); w.Bool(street.RouteValid); w.Bool(street.Finished); w.Int32(street.Index);
         w.Int32(street.Target.X); w.Int32(street.Target.Y);
         w.Int32(street.Cells.Count);
-        foreach (var c in street.Cells) { w.Int32(c.X); w.Int32(c.Y); }
+        for (int i = 0; i < street.Cells.Count; i++) { w.Int32(street.Cells[i].X); w.Int32(street.Cells[i].Y); }
         w.Int64(street.CurrentStreet); w.Bool(street.ReplanPending); w.Bool(street.NoReplanAtFlags);
         w.Int32(m.NextFlag.X); w.Int32(m.NextFlag.Y);
         w.Int32(m.NextWaypoint.X); w.Int32(m.NextWaypoint.Y);

@@ -26,9 +26,32 @@ public sealed partial class Worker : Settler
     public override SettlerType SettlerType => SettlerType.Worker;
 
     /// <summary>
-    /// <c>+0x120</c>: the workplace (<c>ReferenceBuilding</c>), set by the order system's link; none = no job.
+    /// <c>+0x120</c>: the workplace (<c>ReferenceBuilding</c>), set by the order system's link; none = no job. A change marks
+    /// the worker and both workplaces for the presentation (<see cref="Settler.DrawnStateChanged"/>).
     /// </summary>
-    public EntityId WorkplaceBuilding { get; set; } = EntityId.None;
+    public EntityId WorkplaceBuilding
+    {
+        get => workplaceBuilding;
+        set
+        {
+            if (workplaceBuilding == value) return;
+            System.MarkBuildingRenderInputs(workplaceBuilding);
+            workplaceBuilding = value;
+            DrawnStateChanged();
+        }
+    }
+
+    EntityId workplaceBuilding = EntityId.None;
+
+    /// <summary>
+    /// The worker's workplace draws its arrival (its occupation, <see cref="Core.Game.Village.VillageSystem.IsOccupied"/>, reads
+    /// <see cref="HasNotArrived"/>): a change of the worker marks it too.
+    /// </summary>
+    internal override void DrawnStateChanged()
+    {
+        base.DrawnStateChanged();
+        System.MarkBuildingRenderInputs(workplaceBuilding);
+    }
 
     public override EntityId Workplace => WorkplaceBuilding;
 
@@ -131,7 +154,12 @@ public sealed partial class Carrier : Settler
     public EntityId Street
     {
         get => new(Movement.Rough.Path.Street.CurrentStreet);
-        set => Movement.Rough.Path.Street.CurrentStreet = value.Value;
+        set
+        {
+            if (Movement.Rough.Path.Street.CurrentStreet == value.Value) return;
+            Movement.Rough.Path.Street.CurrentStreet = value.Value;
+            DrawnStateChanged();
+        }
     }
 
     public override EntityId Workplace => Street;
@@ -213,14 +241,36 @@ public sealed partial class Constructor : Settler
     public override SettlerType SettlerType => SettlerType.Constructor;
 
     /// <summary>
-    /// <c>+0x188</c>: the construction site.
+    /// <c>+0x188</c>: the construction site. A change marks the builder for the presentation (<see cref="Settler.DrawnStateChanged"/>).
     /// </summary>
-    public EntityId Site { get; set; } = EntityId.None;
+    public EntityId Site
+    {
+        get => site;
+        set
+        {
+            if (site == value) return;
+            site = value;
+            DrawnStateChanged();
+        }
+    }
+
+    EntityId site = EntityId.None;
 
     /// <summary>
-    /// <c>+0x120</c>: the ship being built.
+    /// <c>+0x120</c>: the ship being built. A change marks the builder as <see cref="Site"/> does.
     /// </summary>
-    public EntityId ConstructionShip { get; set; } = EntityId.None;
+    public EntityId ConstructionShip
+    {
+        get => constructionShip;
+        set
+        {
+            if (constructionShip == value) return;
+            constructionShip = value;
+            DrawnStateChanged();
+        }
+    }
+
+    EntityId constructionShip = EntityId.None;
 
     /// <summary>
     /// <c>+0x140</c> <c>GoToConstructionPlace</c> and <c>+0x15c</c> <c>ConstructBuilding</c> (S 0065e470), made by the
@@ -470,6 +520,7 @@ public sealed partial class Soldier : Settler
     {
         OwnLeaveBuilding = new LeaveBuilding(this, system.Flags);
         HitPoints = (profession.Definition as GoodDef)?.Soldier.Health ?? 0;
+        FightState.Changed = DrawnStateChanged;
     }
 
     public override SettlerType SettlerType => SettlerType.Soldier;
@@ -481,9 +532,33 @@ public sealed partial class Soldier : Settler
     public int HitPoints { get; set; }
 
     /// <summary>
-    /// <c>+0x1c0</c>: the military building it belongs to.
+    /// <c>+0x1c0</c>: the military building it belongs to. A change marks the soldier and both buildings for the presentation
+    /// (<see cref="Settler.DrawnStateChanged"/>).
     /// </summary>
-    public EntityId Building { get; set; } = EntityId.None;
+    public EntityId Building
+    {
+        get => building;
+        set
+        {
+            if (building == value) return;
+            System.MarkBuildingRenderInputs(building);
+            building = value;
+            DrawnStateChanged();
+        }
+    }
+
+    EntityId building = EntityId.None;
+
+    /// <summary>
+    /// The soldier's building draws its presence (its occupation, <see cref="Core.Game.Village.VillageSystem.IsOccupied"/>, and the
+    /// military flag's count read whether it stands at the entrance, idle and outside a fight): a change of the soldier, its
+    /// movement or its fight state marks the building too.
+    /// </summary>
+    internal override void DrawnStateChanged()
+    {
+        base.DrawnStateChanged();
+        System.MarkBuildingRenderInputs(building);
+    }
 
     public override EntityId Workplace => Building;
 

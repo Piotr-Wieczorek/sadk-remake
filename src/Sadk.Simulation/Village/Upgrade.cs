@@ -68,9 +68,9 @@ public sealed partial class Building
 
     /// <summary>
     /// <c>Blocking+0x0c</c> <c>patternId</c>: the size mask the footprint is blocked with (bit 0x1 on the anchor, 0x100 on the
-    /// footprint, <c>Blocking::ApplyToMap</c> S 00566e10): the type's size from placement, the target's from an upgrade's start
-    /// on (<c>Upgrade::Start</c> S 005671a0), also after a cancel, which leaves the blocking alone (§3.13). The destructor
-    /// clears this footprint.
+    /// footprint, <c>Blocking::ApplyToMap</c> S 00566e10): the type's size from placement, the target's while an upgrade runs
+    /// (<c>Upgrade::Start</c> S 005671a0), the type's again after a cancel (<see cref="VillageUpgrades.Cancel"/>; the
+    /// original's cancel leaves the target's, [original-bug] S 00567320). The destructor clears this footprint.
     /// </summary>
     public int BlockingSize
     {

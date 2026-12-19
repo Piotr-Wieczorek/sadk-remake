@@ -140,14 +140,38 @@ public sealed partial class Ship : MapEntity, IShipView
     // ── Construction (+0x20, NNavy::Construction 0x58) ─────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// <c>Construction +0x48</c>: the planking phase, 1 → 0.
+    /// <c>Construction +0x48</c>: the planking phase, 1 → 0. A source of the ship's render inputs: a change marks the ship
+    /// (<see cref="NavySystem.MarkRenderInputs"/>).
     /// </summary>
-    public float RemainingMain { get; internal set; } = 1f;
+    public float RemainingMain
+    {
+        get => remainingMain;
+        internal set
+        {
+            if (remainingMain == value) return;
+            remainingMain = value;
+            Navy?.MarkRenderInputs(this);
+        }
+    }
+
+    float remainingMain = 1f;
 
     /// <summary>
-    /// <c>Construction +0x4c</c>: the frame phase, 1 → 0, consumed first.
+    /// <c>Construction +0x4c</c>: the frame phase, 1 → 0, consumed first. A change marks the ship as
+    /// <see cref="RemainingMain"/> does.
     /// </summary>
-    public float RemainingFrame { get; internal set; } = 1f;
+    public float RemainingFrame
+    {
+        get => remainingFrame;
+        internal set
+        {
+            if (remainingFrame == value) return;
+            remainingFrame = value;
+            Navy?.MarkRenderInputs(this);
+        }
+    }
+
+    float remainingFrame = 1f;
 
     /// <summary>
     /// <c>Construction +0x08</c>: the constructor working on the ship.
@@ -177,9 +201,20 @@ public sealed partial class Ship : MapEntity, IShipView
     public ShipMovement Movement { get; } = new();
 
     /// <summary>
-    /// +0x28: <see cref="ShipStates"/>.
+    /// +0x28: <see cref="ShipStates"/>. A change marks the ship as <see cref="RemainingMain"/> does.
     /// </summary>
-    public int State { get; internal set; }
+    public int State
+    {
+        get => state;
+        internal set
+        {
+            if (state == value) return;
+            state = value;
+            Navy?.MarkRenderInputs(this);
+        }
+    }
+
+    int state;
 
     /// <summary>
     /// +0x2c: the state machine's counter (counts up in states 0..2, down in 8).
@@ -296,6 +331,26 @@ public sealed partial class Ship : MapEntity, IShipView
     /// The last motion sample handed out (<see cref="NavySystem.CollectMotion"/>).
     /// </summary>
     internal MotionSample? LastSample { get; set; }
+
+    /// <summary>
+    /// The render inputs announced last (<see cref="NavySystem.AnnounceRenderInputs"/>), null before the first: the
+    /// presentation's bookkeeping, neither saved nor hashed.
+    /// </summary>
+    internal ShipRenderInputs? AnnouncedInputs { get; set; }
+
+    /// <summary>
+    /// The ship waits in the navy's marked list for the next announcement (<see cref="NavySystem.MarkRenderInputs"/>): bookkeeping
+    /// as <see cref="AnnouncedInputs"/>.
+    /// </summary>
+    internal bool RenderMarked { get; set; }
+
+    public override EntityAdded Added(AddReason reason)
+    {
+        // the presentation makes the ship again with its added event: its render inputs are announced anew
+        AnnouncedInputs = null;
+        Navy?.MarkRenderInputs(this);
+        return base.Added(reason);
+    }
 
     internal void SyncCell()
     {

@@ -11,6 +11,7 @@
 [ext_resource type="FontFile" path="vfs://fonts/instrument-serif/InstrumentSerif-Regular.ttf" id="9_serif"]
 [ext_resource type="FontFile" path="vfs://fonts/liberation/LiberationSans-Regular.ttf" id="10_sans"]
 [ext_resource type="FontFile" path="vfs://fonts/liberation/LiberationMono-Bold.ttf" id="11_mono"]
+[ext_resource type="FontFile" path="vfs://fonts/instrument-serif/InstrumentSerif-Italic.ttf" id="12_serif_italic"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dialog"]
 content_margin_left = 12.0
@@ -131,6 +132,110 @@ spacing_glyph = 1
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_text"]
 
+[sub_resource type="Gradient" id="Gradient_start"]
+offsets = PackedFloat32Array(0, 0.55, 1)
+colors = PackedColorArray(0.23, 0.17, 0.1, 1, 0.1, 0.08, 0.06, 1, 0.03, 0.025, 0.02, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_start"]
+gradient = SubResource("Gradient_start")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.4)
+fill_to = Vector2(1.05, 1.15)
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_start"]
+texture = SubResource("GradientTexture2D_start")
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_start_card"]
+content_margin_left = 40.0
+content_margin_top = 30.0
+content_margin_right = 40.0
+content_margin_bottom = 30.0
+bg_color = Color(0.09, 0.075, 0.06, 0.9)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.72, 0.56, 0.3, 0.65)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 24
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_start_button"]
+content_margin_left = 22.0
+content_margin_top = 8.0
+content_margin_right = 22.0
+content_margin_bottom = 8.0
+bg_color = Color(0.24, 0.18, 0.11, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.72, 0.56, 0.3, 0.8)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_start_button_hover"]
+content_margin_left = 22.0
+content_margin_top = 8.0
+content_margin_right = 22.0
+content_margin_bottom = 8.0
+bg_color = Color(0.34, 0.26, 0.15, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.94, 0.8, 0.5, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_start_button_pressed"]
+content_margin_left = 22.0
+content_margin_top = 8.0
+content_margin_right = 22.0
+content_margin_bottom = 8.0
+bg_color = Color(0.16, 0.12, 0.07, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.94, 0.8, 0.5, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_start_field"]
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+bg_color = Color(0.04, 0.035, 0.03, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.72, 0.56, 0.3, 0.5)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_start_bar_fill"]
+bg_color = Color(0.78, 0.55, 0.22, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
 [resource]
 CheckBox/icons/checked = ExtResource("1_checked")
 CheckBox/icons/checked_disabled = ExtResource("2_checked_disabled")
@@ -190,6 +295,58 @@ ScreenMargin/constants/margin_bottom = 16
 ScreenMargin/constants/margin_left = 16
 ScreenMargin/constants/margin_right = 16
 ScreenMargin/constants/margin_top = 16
+StartBackdrop/base_type = &"Panel"
+StartBackdrop/styles/panel = SubResource("StyleBoxTexture_start")
+StartBar/base_type = &"ProgressBar"
+StartBar/colors/font_color = Color(0.96, 0.93, 0.86, 1)
+StartBar/colors/font_outline_color = Color(0.05, 0.04, 0.03, 1)
+StartBar/constants/outline_size = 4
+StartBar/font_sizes/font_size = 15
+StartBar/fonts/font = ExtResource("10_sans")
+StartBar/styles/background = SubResource("StyleBoxFlat_start_field")
+StartBar/styles/fill = SubResource("StyleBoxFlat_start_bar_fill")
+StartButton/base_type = &"Button"
+StartButton/colors/font_color = Color(0.96, 0.93, 0.86, 1)
+StartButton/colors/font_hover_color = Color(1, 0.92, 0.7, 1)
+StartButton/colors/font_pressed_color = Color(1, 0.92, 0.7, 1)
+StartButton/font_sizes/font_size = 18
+StartButton/fonts/font = ExtResource("10_sans")
+StartButton/styles/focus = SubResource("StyleBoxFlat_start_button_hover")
+StartButton/styles/hover = SubResource("StyleBoxFlat_start_button_hover")
+StartButton/styles/normal = SubResource("StyleBoxFlat_start_button")
+StartButton/styles/pressed = SubResource("StyleBoxFlat_start_button_pressed")
+StartCard/base_type = &"PanelContainer"
+StartCard/styles/panel = SubResource("StyleBoxFlat_start_card")
+StartField/base_type = &"LineEdit"
+StartField/colors/font_color = Color(0.96, 0.93, 0.86, 1)
+StartField/font_sizes/font_size = 17
+StartField/fonts/font = ExtResource("10_sans")
+StartField/styles/focus = SubResource("StyleBoxFlat_start_field")
+StartField/styles/normal = SubResource("StyleBoxFlat_start_field")
+StartList/base_type = &"ItemList"
+StartList/colors/font_color = Color(0.92, 0.89, 0.83, 1)
+StartList/font_sizes/font_size = 15
+StartList/fonts/font = ExtResource("10_sans")
+StartList/styles/panel = SubResource("StyleBoxFlat_start_field")
+StartNote/base_type = &"Label"
+StartNote/colors/font_color = Color(0.92, 0.89, 0.83, 0.65)
+StartNote/font_sizes/font_size = 15
+StartNote/fonts/font = ExtResource("10_sans")
+StartSubtitle/base_type = &"Label"
+StartSubtitle/colors/font_color = Color(0.86, 0.78, 0.62, 1)
+StartSubtitle/font_sizes/font_size = 24
+StartSubtitle/fonts/font = ExtResource("12_serif_italic")
+StartText/base_type = &"Label"
+StartText/colors/font_color = Color(0.94, 0.91, 0.85, 1)
+StartText/font_sizes/font_size = 18
+StartText/fonts/font = ExtResource("10_sans")
+StartTitle/base_type = &"Label"
+StartTitle/colors/font_color = Color(0.94, 0.8, 0.5, 1)
+StartTitle/colors/font_shadow_color = Color(0, 0, 0, 0.6)
+StartTitle/constants/shadow_offset_x = 2
+StartTitle/constants/shadow_offset_y = 3
+StartTitle/font_sizes/font_size = 64
+StartTitle/fonts/font = ExtResource("9_serif")
 SmallNoAliasWhite/base_type = &"Label"
 SmallNoAliasWhite/colors/font_color = Color(1, 1, 1, 1)
 SmallNoAliasWhite/colors/font_outline_color = Color(0.592, 0.592, 0.592, 1)

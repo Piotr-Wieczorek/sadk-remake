@@ -17,7 +17,7 @@ sealed class MatchPerformance : IPerformanceSource
     readonly SimDriver driver;
     readonly Rid mirror;
     long ticksAt;
-    double tickMsAt, waitAt, consumersAt;
+    double tickMsAt, consumersAt;
 
     /// <param name="driver">the match's tick driver</param>
     /// <param name="renderer">the match's renderer (its mirror view is timed while the match runs)</param>
@@ -37,7 +37,6 @@ sealed class MatchPerformance : IPerformanceSource
     {
         ticksAt = driver.TicksTotal;
         tickMsAt = driver.Host?.TickTotalMs ?? 0;
-        waitAt = driver.DrawWaitTotalMs;
         consumersAt = driver.ConsumersTotalMs;
     }
 
@@ -50,7 +49,7 @@ sealed class MatchPerformance : IPerformanceSource
         rows.Add(new("One tick", ticks > 0 ? string.Create(c, $"{tickMs / ticks:0.00} ms") : "-"));
         float busy = (float)Math.Clamp(tickMs / (seconds * 1000), 0, 1);
         rows.Add(new("Simulation thread busy", string.Create(c, $"{busy * 100:0} %"), busy));
-        rows.Add(new("Frame waits for a tick", string.Create(c, $"{(driver.DrawWaitTotalMs - waitAt) / seconds:0.0} ms/s")));
+        rows.Add(new("Due ticks not run", string.Create(c, $"{(driver.Host as Sadk.Session.SimHost)?.Owed ?? 0}")));
         rows.Add(new("Taking over tick changes", string.Create(c, $"{(driver.ConsumersTotalMs - consumersAt) / seconds:0.0} ms/s")));
         rows.Add(new("Mirror view (GPU)", string.Create(c, $"{ExtraGpuMs:0.0} ms")));
         Mark();

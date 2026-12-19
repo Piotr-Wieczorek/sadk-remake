@@ -234,8 +234,10 @@ mods (src/Mods): built against the assemblies they need
 - **Simulation assemblies never reference Godot.** This covers `Sadk.Engine`, `Sadk.Session`, `Sadk.Simulation` and
   every mod's simulation assembly. `ModSet` refuses a mod's simulation assembly that references Godot.
 - **The presentation reads views and sends commands.** It reads the simulation only through the world's views between
-  two advances and changes it only through commands. It never holds the concrete `World` or looks up a system
-  (`Repository/ClientBoundaryTests`). The map editor is the one exception: its world stands still, no tick driver runs it,
+  two advances and changes it only through commands. It never holds the concrete `World`, looks up a system or reads an
+  entity's class (`Repository/ClientBoundaryTests`). What it draws of the world it takes from the tick records' changes
+  (sim-boundary.md §4.4, pattern 3): no drawing code reads the world, only the interface does (info boxes, tooltips, bars,
+  panels), through views and queries. The map editor is the one exception: its world stands still, no tick driver runs it,
   and it changes it on the main thread through `Core.Game.Editing` (`docs/remake/map-editor.md` §1).
 - **`Sadk.Game` is a host only.** It finds and checks the installation, converts it, mounts the file system, loads the
   mods and shows their modes. Game code does not go there.
@@ -584,16 +586,19 @@ exercises it, before it merges or ships.
 ### 5.5 One thread holds the world
 
 The simulation runs on a thread of its own. Determinism rests on the order of work *within* the
-simulation, not on which frame a tick falls into. The world belongs to one thread at a time and changes hands only
-between ticks: the main thread holds it from `FramePostDraw` to `FramePreDraw`, and the simulation thread holds it
-while Godot draws (sim-boundary.md §4.3). Therefore:
+simulation, not on which frame a tick falls into. The world is the simulation thread's alone for as long as that thread runs:
+it paces the ticks by its own clock and never waits for a frame, and the main thread never holds the world; what it wants
+of it (a command, the pause, a save) it posts as a request, served between two ticks (sim-boundary.md §4.3). Therefore:
 
 - **Simulation code touches no Godot API.** This covers systems, commands, `World.On` handlers and rules. To show
   something, emit an event and handle it on the main thread.
-- **The presentation reads views live while it holds the world**, and never keeps a reference into the world across
-  an advance.
-- **Guards catch violations.** The thread guard (`World.GuardThread`) and the random and id fences catch them in debug
-  builds and tests.
+- **The presentation reads no live world in a match.** It has the tick records, the grid mirror, the match's fixed
+  values and the answers to its questions (a standing question for what is shown every frame, a one-shot question for a
+  click or a panel that opens; sim-boundary.md §4.4 "The interface's reads"). An answer is plain data without a reference
+  into the world. A function that reads the world for a question is marked `[ReadsWorld]`.
+- **Guards catch violations.** The sealed facade refuses an unpublished read in every build; the thread guard
+  (`World.GuardThread`, pinned to the simulation thread) and the random and id fences catch them in debug builds and
+  tests; `ClientBoundaryTests` fails on a live read written in the interface's code.
 - **Headless runs, replays and tests** run the ticks in the caller's frame (`SimHost.Step`).
 
 ### 5.6 State, save and checksum live together
@@ -605,14 +610,15 @@ while Godot draws (sim-boundary.md §4.3). Therefore:
   | Form | Holds |
   |---|---|
   | `Save`, `Load` | the original's save layout (so the original's saves load), or the remake's extension record |
-  | `WriteChecksum` | the lockstep checksum, in the order of the original's (S 00784080) |
-  | `WriteState` | the remake's state hash: what the checksum leaves out |
+  | `WriteChecksum` | the record in the original's checksum form (S 00784080), where the original hashes one |
+  | `WriteState` | the remake's state hash: the record, then what it leaves out |
 
 - **A new field touches all four:** `Save` + `Load` + `WriteChecksum` (if the checksum covers it) + `WriteState`,
   all in that file. `Simulation/StateHashCoverageTests` catches a mutable field the state hash misses.
-- **The transmitted checksum is pluggable.** core.game contributes its records in the order of the original's
-  `ComputeChecksum` S 00784080 (`SimSystem.ChecksumOrder`), and simulation mods register theirs after it. The remake's
-  own bookkeeping goes to `WriteState` only.
+- **The lockstep checks the state hash, a part at a time.** Every net tick carries the random generator, the unique id
+  counter and one part's state hash, the world's own values and every system (core.game's and the mods' alike) in turn by
+  their ids (`World.ComputeNetTickCheck`, docs/remake/multiplayer.md §6). Everything `WriteState` writes is compared between
+  peers.
 - **Client state stays in client code.** A mod's simulation assembly holds only what the simulation touches, because
   everything it saves is checked between peers.
 - **Saves run at a tick boundary.** A load that draws a random number or takes a unique id fails.
@@ -788,7 +794,7 @@ comments in their editors through the SDK, and malformed XML (CS1570) breaks the
   | Test | Keeps |
   |---|---|
   | `Repository/StatusTagTests` | the deviation vocabulary (§2.4) |
-  | `Repository/ClientBoundaryTests` | the presentation off the concrete world (§3.4) |
+  | `Repository/ClientBoundaryTests` | the presentation off the concrete world and the simulation's concrete classes (systems, entities); the settlers' drawing off the world but its grid mirror (§3.4; sim-boundary.md §4.4) |
   | `Repository/ModApiSurfaceTests` | the `[ModApi]` marks and the SDK guide's list equal; every type a marked signature names marked or a written exception (§4.7) |
   | `Repository/ModApiBaselineTests` | every change of the marked surface seen against `src/Sdk/api/modapi.txt`, breaks named in `breaking.md` (§4.7) |
   | `Repository/ModReferenceTests` | the shipped mods on the marked surface, today's exceptions on a list that only shrinks (§4.7) |

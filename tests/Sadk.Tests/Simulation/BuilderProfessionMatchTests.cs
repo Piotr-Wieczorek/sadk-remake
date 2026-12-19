@@ -569,7 +569,7 @@ public sealed class BuilderProfessionMatchTests(ITestOutputHelper output)
         {
             s.Host.Step(1);
             midHost.Step(1);
-            Assert.Equal(s.World.ComputeChecksum(), midLoaded.ComputeChecksum());
+            Assert.Equal(s.World.ComputeStateHash(), midLoaded.ComputeStateHash());
             Assert.Equal(s.World.ComputeStateHash(), midLoaded.ComputeStateHash());
         }
         Assert.Equal(1, s.Site.WorkerCount);
@@ -586,7 +586,7 @@ public sealed class BuilderProfessionMatchTests(ITestOutputHelper output)
             s.Host.Step(1);
             postHost.Step(1);
             AssertTickInvariants(postLoaded, Array.Empty<SimEvent>());
-            Assert.Equal(s.World.ComputeChecksum(), postLoaded.ComputeChecksum());
+            Assert.Equal(s.World.ComputeStateHash(), postLoaded.ComputeStateHash());
             Assert.Equal(s.World.ComputeStateHash(), postLoaded.ComputeStateHash());
         }
     }

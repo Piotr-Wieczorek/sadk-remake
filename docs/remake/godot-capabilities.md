@@ -50,7 +50,7 @@ Godot has three renderers. The maintainer runs **Forward+** on Windows; unattend
 | FXAA, SMAA, TAA, FSR 1, FSR 2.2 | yes | some | FXAA only [check] | [viewer] Quality tab; FSR 2.2 and TAA Forward+ [godot] |
 | `RenderingDevice`: compute shaders and GLSL (`RDShaderFile`, `RDShaderSource`, SPIR-V from source) | yes | yes | **no** | [api]; [godot] |
 | `CompositorEffect` (custom post passes in GLSL) | yes | yes | **no** | [api]; [godot] |
-| `Decal` nodes (projected textures) | yes | yes | no | [api]; renderer comparison table [godot] |
+| `Decal` nodes (projected textures) | yes | yes | no | [api]; renderer comparison table [godot]. Forward+ counts them among its clustered elements (512 by default with lights and probes), Mobile applies at most 8 per mesh; the remake draws its building plots as meshes on the terrain instead (renderer.md §13.1) |
 | `GPUParticles3D` | yes | yes | yes [check] | [api]; [godot] |
 | Occlusion culling (`OccluderInstance3D`, `Viewport.UseOcclusionCulling`) | yes | yes | yes | [source]: a CPU ray cast in the shared cull code (renderer_scene_cull.cpp:2927), not a renderer feature |
 
@@ -264,13 +264,35 @@ How the presentation uses these facilities [draft; suggestions forwarded by the 
   sounds) and voice; ambience and voice are the remake's own splits of the original's `effectVol` and
   `interfaceVol`, so turning the notifications down never silences the campaign speech. The sound table is the
   registry's `sound` records, file references resolve through the virtual file system, and the menu tracks and the
-  battle record are data (`audio/music.xml`).
+  battle record are data (`audio/music.xml`). The battle loop's hold after the last fight (20 s) counts real seconds, as the
+  playlist and the fades do; the original counts simulation seconds (S 0078c0e0), which at game speed 20 is one second.
   - **Channels** [implemented, sadk-remake bed9379]: the original's interface player never stops its channels
     (`UiSoundPlayer::PruneChannels` S 0056f550 only drops ended ones from its list); FMOD frees a channel when its
     sound ends. Godot does not, so the output keeps its own channel table (`MixerChannels`) and frees ended channels
     every frame and before it refuses a new one; without that, about 31 clicks hold every channel and the music
     rotation and all effects stop. The only mute is the original's focus mute (`SetMuted` S 005c6730 from
     `WM_ACTIVATE` in S 00401f30).
+  - **A change of mod set** [implemented, issue #3]: `AudioService.Use` / `Release` give the new set's sound system the
+    old one's music channels (`SoundSystem.StopAllButMusic`, `GodotSoundOutput.Reset(keep)`, `MusicPlayer.FadeOut`):
+    effects, emitters, loops, interface sounds and voice stop at once, the old track ends in its usual fade (256 steps
+    a second) and its channel is freed, the new set's music comes in through the usual cross-fade. A kept channel holds
+    only its player's stream, the file's bytes copied into Godot by `LoadFromBuffer`, which the set's unloading does not
+    dispose; a stream whose type comes from a mod's code is not kept, so the mod's code can unload. A remake
+    deviation: the original never changes its sound table while it runs.
+  - **The music's fades** [implemented, 2026-12-18]: they run on the main thread by the frame's real time
+    (`PresentationClock.RealDelta`; Godot's own `delta` is at most `max_physics_steps_per_frame` physics ticks: the probe
+    measured 149 ms for a frame of 300 ms), and one update advances a fade by at most 1/30 s (`AudioMath.FadeStep`), 8.5
+    of a channel's 255 volume steps. The original advances it by the frame's whole time (`MusicPlayer::UpdateChannelVolume`
+    S 0056ec40), so a long frame (a collection, a load's step) makes one step of up to the whole volume, and a load whose
+    frames take a second each turns a cross-fade into a cut: the cross-fade into a match's music begins in the first frames
+    after its load. Here a long frame holds the fade, and under 30 frames a second a fade takes longer than the original's.
+    Godot 4.7 has no volume ramp of a player off the main thread [source]: `AudioStreamPlayer.volume_db`, a bus's volume and
+    `AudioEffectAmplify` are set from the main thread and ramped by the mixer over one mix block; `AudioStreamInteractive`
+    fades on the mixing thread, but only between its own clips, between full volume and none, and it starts the
+    destination clip again at its transition; the fade of `AudioStreamPlaylist` is between its own entries; the volumes of
+    `AudioStreamSynchronized` are set from the main thread. An `AudioEffect` or an `AudioStreamGenerator` written in C#
+    would run managed code on the mixing thread, which a collection of the .NET heap stops: a gap instead of a step
+    [inferred]. Measured numbers: `tools/audio-probe/README.md` and docs/known-bugs.md.
   - **The match's audio is engine code** [implemented, sadk-remake bed9379]: `MatchAudio` (listener, game speed,
     pause, the menu/match hand-over) and `GameMusicState` (the tribe and battle music) live in
     `Sadk.Presentation/Audio` and read players through the engine view `IPlayerContactsView`; `MatchAudio.Close`

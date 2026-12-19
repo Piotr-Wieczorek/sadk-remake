@@ -42,14 +42,14 @@ public sealed class SaveFidelityTests
         var inactive = Enumerable.Range(0, PlayerTable.SlotCount).Select(i => players[i]).First(p => !p.Active);
         Assert.False(inactive.Stock.LoadFlag || inactive.MobileStock.LoadFlag);
 
-        uint checksum = world.ComputeChecksum();
+        uint checksum = world.ComputeStateHash();
         var loaded = SavedAndLoaded(world);
         var p0 = loaded.System<PlayerTable>()[0];
         Assert.True(p0.Stock.LoadFlag && p0.MobileStock.LoadFlag);
-        Assert.Equal(checksum, loaded.ComputeChecksum());
+        Assert.Equal(checksum, loaded.ComputeStateHash());
 
         SetLoadFlag(p0.Stock, false);
-        Assert.NotEqual(checksum, loaded.ComputeChecksum());
+        Assert.NotEqual(checksum, loaded.ComputeStateHash());
         Assert.False(SavedAndLoaded(loaded).System<PlayerTable>()[0].Stock.LoadFlag);
     }
 
@@ -64,19 +64,19 @@ public sealed class SaveFidelityTests
         if (!MatchKit.Available) return;
         var world = Steinfjord();
         var castle = world.System<VillageSystem>().Buildings.First(b => b.Owner == 1);
-        uint checksum = world.ComputeChecksum();
+        uint checksum = world.ComputeStateHash();
         castle.IncomingProjectiles.AddRange(new[] { new EntityId(9001), new EntityId(9002), new EntityId(9003) });
-        Assert.NotEqual(checksum, world.ComputeChecksum());
+        Assert.NotEqual(checksum, world.ComputeStateHash());
         ProjectileList.RemoveReference(castle.IncomingProjectiles, new EntityId(9001));
         Assert.Equal(new[] { new EntityId(9003), new EntityId(9002) }, castle.IncomingProjectiles);
         ProjectileList.RemoveReference(castle.IncomingProjectiles, new EntityId(4711));
         Assert.Equal(2, castle.IncomingProjectiles.Count);
 
-        uint withRefs = world.ComputeChecksum();
+        uint withRefs = world.ComputeStateHash();
         var loaded = SavedAndLoaded(world);
         var again = loaded.System<VillageSystem>().ById(castle.Id)!;
         Assert.Equal(new[] { new EntityId(9003), new EntityId(9002) }, again.IncomingProjectiles);
-        Assert.Equal(withRefs, loaded.ComputeChecksum());
+        Assert.Equal(withRefs, loaded.ComputeStateHash());
     }
 
     /// <summary>

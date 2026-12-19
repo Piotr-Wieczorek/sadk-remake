@@ -6,7 +6,7 @@ namespace Sadk.Engine.Simulation.ReadModel;
 /// The read model of one world (docs/remake/sim-boundary.md §4.4): three <see cref="WorldFrame"/>s in rotation, the standing
 /// queries answered with each, and the one-shot queries waiting for the thread that holds the world.
 /// <para>
-/// The thread that holds the world fills the <i>back</i> frame at a tick boundary (<see cref="Publish"/>) and swaps it with the
+/// The thread that holds the world fills the <i>back</i> frame at a tick boundary (<see cref="Publish()"/>) and swaps it with the
 /// <i>ready</i> one; the main thread takes the ready frame as its <i>front</i> when a newer one is there (<see cref="TakeFrame"/>)
 /// and reads only that. A frame is refilled only after the main thread has moved past it, so what it read stays valid for its
 /// frame; the swaps are lock-free, so neither side waits for the other. Nothing of a publication flows back: with the fences on, a
@@ -27,7 +27,8 @@ public sealed class FramePublication
     readonly bool fenced;
     readonly List<EntityId> scratch = new();
     readonly object inbox = new();
-    readonly List<QueryTicket> asked = new(), answered = new();
+    readonly List<QueryTicket> asked = new(), answered = new(), serving = new();
+    volatile int askedCount;
     StandingQuery[] standing = Array.Empty<StandingQuery>();
     int back, front = 1;
     // the ready frame's index, with Fresh while the main thread has not taken it
@@ -66,7 +67,7 @@ public sealed class FramePublication
     public bool Watched => Volatile.Read(ref standing).Length > 0;
 
     /// <summary>
-    /// Whether the main thread has taken a frame since the last publication (a publication is wanted).
+    /// Whether the main thread has taken a frame since the last publication began (a publication is wanted).
     /// </summary>
     public bool Wanted => wanted;
 
@@ -75,21 +76,39 @@ public sealed class FramePublication
     /// </summary>
     public WorldFrame? Front => hasFront ? frames[front] : null;
 
+    // the set of standing queries the last publication answered: another set now means a query waits for its first answer
+    StandingQuery[]? answeredSet;
+
+    /// <summary>
+    /// Whether the standing queries changed since the last publication: a query watched since then waits for its first answer,
+    /// which is a reason to publish even while the world stands (a pause).
+    /// </summary>
+    public bool WatchedChanged => !ReferenceEquals(Volatile.Read(ref standing), answeredSet);
+
     /// <summary>
     /// Fills the back frame from the world, answers the standing queries into it and makes it the ready frame. On the thread that
-    /// holds the world, at a tick boundary.
+    /// holds the world, at a tick boundary. The frame holds every publisher's views (tests, a frame asked for whole).
     /// </summary>
-    public void Publish()
+    public void Publish() => Publish(null);
+
+    /// <summary>
+    /// <see cref="Publish()"/> with what the frame holds: of the publishers' views and entity kinds only those switched over in
+    /// <paramref name="readers"/> (<see cref="ShownWorld.RoutedViews"/>), so what nothing reads is not walked; null: all of them.
+    /// </summary>
+    public void Publish(ShownWorld? readers)
     {
         long start = Stopwatch.GetTimestamp();
+        // before the frame is filled: a frame the main thread takes while this one is made asks for the next one
+        wanted = false;
         long draws = world.Random.Draws;
         ulong ids = world.Ids.Next;
         var frame = frames[back];
-        frame.Fill(world, scratch);
-        foreach (var q in Volatile.Read(ref standing)) q.AnswerInto(world, frame);
+        frame.Fill(world, scratch, readers?.RoutedViews, readers?.RoutedKinds);
+        var watched = Volatile.Read(ref standing);
+        answeredSet = watched;
+        foreach (var q in watched) q.AnswerInto(world, frame);
         CheckFences(draws, ids, "a publication");
         back = Interlocked.Exchange(ref ready, back | Fresh) & 3;
-        wanted = false;
         Count++;
         Interlocked.Add(ref publishTicks, Stopwatch.GetTimestamp() - start);
     }
@@ -100,17 +119,32 @@ public sealed class FramePublication
     /// </summary>
     public void ServeAsked()
     {
+        if (askedCount == 0) return;
+        // answered outside the lock: whoever asks meanwhile never waits for an answer being worked out
         lock (inbox)
         {
-            if (asked.Count == 0) return;
-            long draws = world.Random.Draws;
-            ulong ids = world.Ids.Next;
-            foreach (var t in asked) t.AnswerNow(world);
-            CheckFences(draws, ids, "a query");
-            answered.AddRange(asked);
+            serving.AddRange(asked);
             asked.Clear();
+            askedCount = 0;
+        }
+        long draws = world.Random.Draws;
+        ulong ids = world.Ids.Next;
+        try
+        {
+            foreach (var t in serving) t.AnswerNow(world);
+            CheckFences(draws, ids, "a query");
+        }
+        finally
+        {
+            lock (inbox) answered.AddRange(serving);
+            serving.Clear();
         }
     }
+
+    /// <summary>
+    /// Whether a one-shot query waits for the thread that holds the world (<see cref="ServeAsked"/>); from any thread.
+    /// </summary>
+    public bool AskedWaiting => askedCount > 0;
 
     /// <summary>
     /// The main thread's frame: the ready one when it is newer than the front one, else the front one (null before the first
@@ -174,7 +208,11 @@ public sealed class FramePublication
             t.HandOver();
             return t;
         }
-        lock (inbox) asked.Add(t);
+        lock (inbox)
+        {
+            asked.Add(t);
+            askedCount = asked.Count;
+        }
         return t;
     }
 

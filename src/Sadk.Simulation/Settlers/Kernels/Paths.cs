@@ -423,9 +423,26 @@ public enum PathMode
 public sealed partial class RoughPath
 {
     /// <summary>
-    /// <c>+0x04</c>: which path the mover follows.
+    /// <c>+0x04</c>: which path the mover follows. A change calls the walker's <see cref="Movement.Moved"/>.
     /// </summary>
-    public PathMode Mode { get; set; }
+    public PathMode Mode
+    {
+        get => mode;
+        set
+        {
+            if (mode == value) return;
+            mode = value;
+            Owner?.Moved?.Invoke();
+        }
+    }
+
+    PathMode mode;
+
+    /// <summary>
+    /// The movement the path belongs to (set by its <see cref="RoughMover"/>), whose <see cref="Movement.Changed"/> a change of
+    /// <see cref="Mode"/> calls.
+    /// </summary>
+    internal Movement? Owner { get; set; }
 
     /// <summary>
     /// <c>+0x08</c>: the target of the current walk or leg, (−1, −1) after a reset.

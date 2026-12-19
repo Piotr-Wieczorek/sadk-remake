@@ -323,6 +323,14 @@ public sealed class SpawnSection(bool animals) : RegistrySection(animals ? Caves
             if (!replace || Same(old, entry)) return false;
             c.Edit.Remove(old.Id);
         }
+        // A deposit on the cell (a tree, which does not block the cell, as much as a stone) is overwritten only with "allow
+        // replacements" (the maintainer's tester, issue #8); the original's rule (Map_IsCellFreeForSpawn S 0052e4e0) asks only that
+        // the cell be walkable, so its editor puts a cave into a tree.
+        if (c.Edit.DepositAt(at.Cell) is { } deposit)
+        {
+            if (!replace) return false;
+            c.Edit.Remove(deposit.Id);
+        }
         return c.Edit.CanPlaceSpawn(at.Cell) && c.Edit.AddSpawn(type, at.Cell).IsValid;
     }
 

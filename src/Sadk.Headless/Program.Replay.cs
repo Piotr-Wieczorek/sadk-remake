@@ -54,14 +54,26 @@ static partial class Program
         }
         var options = Sadk.Session.SimHostOptions.For(set) with { Fences = true };
         var clock = Stopwatch.StartNew();
-        var result = Sadk.Session.Replay.Run(set.Simulation!, log, options, ticks >= 0 ? ticks : null, inputs);
-        Console.WriteLine($"replay: {result.EndTick + 1} ticks, {log.Commands.Count} commands in the log, {result.Compared} net tick checksums compared, " +
+        Sadk.Session.ReplayResult result;
+        try { result = Sadk.Session.Replay.Run(set.Simulation!, log, options, ticks >= 0 ? ticks : null, inputs); }
+        catch (InvalidOperationException e)
+        {
+            Console.WriteLine($"error: {e.Message}");
+            return 1;
+        }
+        Console.WriteLine($"replay: {result.EndTick + 1} ticks, {log.Commands.Count} commands in the log, {result.Compared} net tick checks compared, " +
                           $"{result.Mismatches.Count} differ ({clock.ElapsedMilliseconds} ms)");
         foreach (var m in result.Mismatches.Take(10))
-            Console.WriteLine($"  net tick {m.NetTick} (tick {m.Tick}): log {m.Logged:x8}, replay {m.Replayed:x8}");
+            Console.WriteLine($"  {m}");
         if (result.CommandsLeft > 0) Console.WriteLine($"  {result.CommandsLeft} commands of the log did not run");
-        Console.WriteLine($"checksum at tick {result.EndTick}: {result.EndChecksum:x8}" +
-                          (result.LoggedEndChecksum is { } end ? (end == result.EndChecksum ? " (as logged)" : $" (the log has {end:x8})") : ""));
+        Console.WriteLine($"state hash at tick {result.EndTick}: {result.EndStateHash:x8}" +
+                          (result.LoggedEndStateHash is { } end ? (end == result.EndStateHash ? " (as logged)" : $" (the log has {end:x8})") : ""));
+        if (!log.Checked)
+        {
+            // a log of a format before the net tick checks: its checksums are the original's, which this build does not compute
+            Console.WriteLine("unproven: the log is of a format before 11; its checksums are of the original's form, so the commands ran and nothing was compared");
+            return result.CommandsLeft == 0 ? 0 : 1;
+        }
         return result.Matches ? 0 : 1;
     }
 }

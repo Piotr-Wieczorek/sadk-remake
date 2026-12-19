@@ -48,6 +48,34 @@ public readonly record struct MotionSample(EntityId Id, FinePos From, FinePos To
     public MapPos Cell { get; init; } = MapPos.None;
 
     /// <summary>
+    /// While the step runs, the number of cells of the rough path the walker follows (a settler's street path in street mode,
+    /// else its free path: <c>SettlerMovement +0x44</c> picks <c>+0x90</c> or <c>+0x58</c>); 0 standing and where the source
+    /// gives none. The original's render movement reads it with <see cref="PathIndex"/> to place a step on the route spline
+    /// (<c>CharacterMovement::StepAlongSpline</c> S 006c4d90).
+    /// </summary>
+    [ModApi]
+    public int PathCount { get; init; }
+
+    /// <summary>
+    /// While the step runs, the index of the rough path's cell the walker goes to (the street path's <c>+0x84</c>, the free
+    /// path's <c>+0x68</c>; the cells are kept target first, so it counts down); 0 standing.
+    /// </summary>
+    [ModApi]
+    public int PathIndex { get; init; }
+
+    /// <summary>
+    /// While the step runs, the rough path's last cell (where it began: the original's back of the path), and
+    /// <see cref="PathTarget"/> its first (where it ends, its front); <see cref="MapPos.None"/> standing or for an empty path.
+    /// <c>CharacterMovement::SetPath</c> S 006c5160 looks both up among the route spline's cells for the segment range.
+    /// </summary>
+    [ModApi]
+    public MapPos PathStart { get; init; } = MapPos.None;
+
+    /// <inheritdoc cref="PathStart"/>
+    [ModApi]
+    public MapPos PathTarget { get; init; } = MapPos.None;
+
+    /// <summary>
     /// The step is running: <c>progress &gt;= 0</c>.
     /// </summary>
     public bool Moving => Progress >= 0f;
@@ -65,4 +93,35 @@ public interface IMotionSource
     /// gave last.
     /// </summary>
     void CollectMotion(List<MotionSample> into);
+}
+
+/// <summary>
+/// A system that announces what the presentation draws of its entities besides their motion (docs/remake/sim-boundary.md
+/// §4.4, pattern 3): after every tick, with the motion samples (<see cref="AnnounceMarkedRenderInputs"/>), and once at the end
+/// of the world's build and after the commands of a gap between two ticks (<see cref="AnnounceRenderInputs"/>), the world asks
+/// every such system in tick order to emit a change event for each entity whose render inputs differ from those it announced
+/// last. The presentation keeps the values with its own objects and reads nothing of the world. Announcing only reads the world:
+/// what a system remembers of the last announcement is the presentation's bookkeeping (neither saved nor in the state hash), and
+/// a world ticked without any announcement ends in the same state. The events reach the tick record's consumers, not the in-tick
+/// handlers (<see cref="World.On{T}"/>): they state what the tick left, they are no moment of the game.
+/// </summary>
+[ModApi(Since = "0.3")]
+public interface IRenderInputSource
+{
+    /// <summary>
+    /// Emits the change event of every entity whose render inputs changed since they were announced last; an entity that never
+    /// announced any announces what differs from its event's documented start values. Compares every entity: the world's build,
+    /// a gap's commands and the map editor's edits call it.
+    /// </summary>
+    void AnnounceRenderInputs();
+
+    /// <summary>
+    /// The announcement after a tick: the same events as <see cref="AnnounceRenderInputs"/>, found by comparing only the entities
+    /// that may have changed, so the work follows what the tick changed and not the size of the world. core.game's systems mark an
+    /// entity where a source of its inputs is written and compare the marked ones, and every tick the few whose inputs follow
+    /// something that moves on its own (a soldier's opponent, a ship a settler waits for). Without an implementation of its own a
+    /// system compares every entity. With <see cref="World.CheckRenderInputMarks"/> on, a system that marks also compares the
+    /// entities it did not walk and throws when one of them differs: a source written without its mark.
+    /// </summary>
+    void AnnounceMarkedRenderInputs() => AnnounceRenderInputs();
 }

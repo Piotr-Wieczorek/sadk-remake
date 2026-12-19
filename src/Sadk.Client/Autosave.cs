@@ -75,7 +75,9 @@ public sealed partial class Autosave : Node
     readonly CurrentMatch match = null!;
     readonly Messages.MessageStore messages = null!;
     readonly int local;
-    readonly Action<string> save = null!;
+    readonly Action<string, int?> save = null!;
+    // the tick of the network save asked for last (the ticks go on when the world is captured)
+    int asked = -1;
     readonly AutosaveTimer timer = new();
 
     public Autosave() { }
@@ -84,8 +86,9 @@ public sealed partial class Autosave : Node
     /// <param name="match">the match (whether a cinematic runs)</param>
     /// <param name="messages">the local player's message list</param>
     /// <param name="local">the local player</param>
-    /// <param name="save">writes the save of the name at once</param>
-    public Autosave(SimHost? host, CurrentMatch match, Messages.MessageStore messages, int local, Action<string> save)
+    /// <param name="save">asks for the save of the name; with a tick, the save every game of a network match takes after that
+    /// tick (<see cref="SimHost.SaveDue"/>)</param>
+    public Autosave(SimHost? host, CurrentMatch match, Messages.MessageStore messages, int local, Action<string, int?> save)
     {
         this.host = host;
         this.match = match;
@@ -102,19 +105,36 @@ public sealed partial class Autosave : Node
         if (host is null) return;
         if (!host.Local)
         {
-            if (host.SaveDue is not int due) return;
+            // the world stands after the tick until its save is captured (the save's gate lets the ticks go on)
+            if (host.SaveDue is not int due || due == asked) return;
+            asked = due;
             messages.Post(new MessagePosted(local, MessageKey, MessageType, MapPos.None));
-            save(NetworkName(match.MapName, due, host.Options.TickInterval));
-            try { Prune(CurrentMatch.SaveFolder, NetworkKeep); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PrintErr($"core.game.autosave: {e.Message}"); }
-            host.SaveTaken(due);
+            save(NetworkName(match.MapName, due, host.Options.TickInterval), due);
             return;
         }
         if (match.CinematicOpen) return;
         float now = (float)(Time.GetTicksMsec() / 1000.0);
         if (!timer.Due(CoreGameSettings.AutosaveSeconds, host.Local, now)) return;
         messages.Post(new MessagePosted(local, MessageKey, MessageType, MapPos.None));
-        save(SaveName);
+        save(SaveName, null);
+    }
+
+    public override void _EnterTree()
+    {
+        if (match is not null) match.Saved += Written;
+    }
+
+    public override void _ExitTree()
+    {
+        if (match is not null) match.Saved -= Written;
+    }
+
+    // a network autosave stands: the older ones beyond the newest few go
+    void Written(string name)
+    {
+        if (!name.StartsWith(NetworkPrefix, StringComparison.Ordinal)) return;
+        try { Prune(CurrentMatch.SaveFolder, NetworkKeep); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PrintErr($"core.game.autosave: {e.Message}"); }
     }
 }
 

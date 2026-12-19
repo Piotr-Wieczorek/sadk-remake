@@ -385,7 +385,7 @@ public class DestroyShipsEffect : NamedSacrificeEffect
         {
             if (!top.Sinks(c, id)) continue;
             navy.ScheduleSinking(id);
-            c.World.Emit(new SacrificeEffectApplied(SacrificeEffectKind.SinkShip, id) { Sacrifice = c.Sacrifice.Id, Owner = c.Owner, Cell = cell });
+            c.World.Emit(new SacrificeEffectApplied(SacrificeEffectKind.SinkShip, id) { Sacrifice = c.Sacrifice.Id, Definition = c.Sacrifice.Definition, Owner = c.Owner, Cell = cell });
         }
     }
 

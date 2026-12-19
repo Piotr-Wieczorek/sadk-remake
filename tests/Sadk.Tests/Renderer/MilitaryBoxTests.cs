@@ -38,8 +38,9 @@ public sealed class MilitaryBoxTests(ITestOutputHelper output)
             {
                 World.BeginTick();
                 World.UpdateSystems();
+                // the buildings' render inputs (the flags) come with the tick's events, as the tick driver collects them
+                World.AnnounceRenderInputs();
                 foreach (var e in World.TakeEvents()) Feed.Apply(e);
-                Feed.Sample(World);
             }
         }
     }

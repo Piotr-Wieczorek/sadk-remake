@@ -180,10 +180,18 @@ public sealed class UdpLockstepTests
         return all;
     }
 
-    static void Run(Peer[] peers, int targetTick, Action<Peer, int>? beforeStep = null, int timeoutMs = 20_000)
+    /// <summary>
+    /// Steps the peers until each reached <paramref name="targetTick"/>; fails when no peer ran a tick for
+    /// <paramref name="stallMs"/>.
+    /// </summary>
+    static void Run(Peer[] peers, int targetTick, Action<Peer, int>? beforeStep = null, int stallMs = 20_000)
     {
-        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
-        while (DateTime.UtcNow < deadline)
+        // the limit follows the machine: the run counts as stuck only when no peer ran a tick for stallMs, so a slow (capped)
+        // processor runs the match to its end; a run that keeps going without end stops at the ceiling
+        var ceiling = DateTime.UtcNow.AddMilliseconds(Math.Max(stallMs, RunCeilingMs));
+        var lastTick = DateTime.UtcNow;
+        long ticks = peers.Sum(p => (long)p.World!.Tick);
+        while (DateTime.UtcNow < ceiling && (DateTime.UtcNow - lastTick).TotalMilliseconds < stallMs)
         {
             bool allDone = true;
             foreach (var p in peers)
@@ -194,11 +202,17 @@ public sealed class UdpLockstepTests
                 p.Host!.Step(1);
             }
             if (allDone) return;
+            long now = peers.Sum(p => (long)p.World!.Tick);
+            if (now != ticks) (ticks, lastTick) = (now, DateTime.UtcNow);
             if (peers.All(p => p.Stopped || p.World!.Tick >= targetTick || !string.IsNullOrEmpty(p.Session.Waiting)))
                 Thread.Sleep(1);
         }
-        Assert.Fail($"UDP peers did not reach tick {targetTick}: {string.Join(", ", peers.Select(p => $"{p.Name}@{p.World?.Tick} ({p.Session.Waiting})"))}");
+        Assert.Fail($"UDP peers did not reach tick {targetTick} ({((DateTime.UtcNow - lastTick).TotalMilliseconds >= stallMs ? $"no tick for {stallMs / 1000} s" : "the ceiling")}): " +
+                    $"{string.Join(", ", peers.Select(p => $"{p.Name}@{p.World?.Tick} ({p.Session.Waiting})"))}");
     }
+
+    // the longest a run may take while its peers keep ticking
+    const int RunCeilingMs = 15 * 60_000;
 
     static void AssertInSync(Peer[] peers)
     {
@@ -241,7 +255,7 @@ public sealed class UdpLockstepTests
             Run(peers, 600, (p, tick) =>
             {
                 if (tick % 37 == 0 && sent.Add((p.Name, tick))) Assert.True(p.Host!.Submit(new Note(Array.IndexOf(peers, p) * 10_000 + tick)).Queued);
-            }, timeoutMs: 60_000);
+            }, stallMs: 30_000);
             AssertInSync(peers);
             var (seen, dropped) = peers[0].Link.Node.Loss!.Counts;
             Assert.True(dropped > 0 && seen > dropped, $"{dropped} of {seen} dropped");
@@ -321,9 +335,9 @@ public sealed class UdpLockstepTests
         var peers = StartTestMatch(2, options, new UdpNodeOptions { LossPercent = 10, LossSeed = 99 }, map, catalog, setup);
         try
         {
-            Run(peers, 3000, timeoutMs: 120_000);
+            Run(peers, 3000, stallMs: 30_000);
             AssertInSync(peers);
-            Assert.Equal(peers[0].World!.ComputeChecksum(), peers[1].World!.ComputeChecksum());
+            Assert.Equal(peers[0].World!.ComputeStateHash(), peers[1].World!.ComputeStateHash());
         }
         finally { foreach (var p in peers) p.Dispose(); }
     }

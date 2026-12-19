@@ -53,7 +53,7 @@ public sealed partial class StreetPlannerSystem : ISaveSection
 
     /// <summary>
     /// The planners in the remake's canonical form (state, street under construction): the remake's own bookkeeping, in the
-    /// state hash only, not in the transmitted checksum, which is the original's for the base game (<c>World.ComputeChecksum</c>).
+    /// state hash (the original's checksum holds none of it).
     /// </summary>
     public override void WriteState(ChecksumWriter w)
     {

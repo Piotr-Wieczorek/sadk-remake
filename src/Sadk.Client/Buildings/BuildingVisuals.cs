@@ -287,6 +287,15 @@ public sealed class BuildingVisuals
     }
 
     /// <summary>
+    /// Every military flag mesh of <c>visuals/buildings.xml</c> read now (<see cref="FlagMesh"/>), so a type's first flag
+    /// mid-match does not read its file then (<see cref="BuildingLayer.Prepare"/>).
+    /// </summary>
+    public void PrepareFlags()
+    {
+        for (int i = 0; i < looks.FlagMeshes.Count; i++) FlagMesh(i, out _);
+    }
+
+    /// <summary>
     /// The military flag material of a texture index, or null.
     /// </summary>
     public Material? FlagMaterial(int texture, float unitScale)

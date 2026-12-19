@@ -68,7 +68,7 @@ public sealed partial class StreetNetSystem
 
     public override void Start(MatchSetup setup)
     {
-        hooks = World.Systems.OfType<IStreetNetHooks>().ToArray();
+        SetHooks(World.Systems.OfType<IStreetNetHooks>().ToArray());
         finder = new FlagPathFinder<Flag, Street>(SearchStamps.Reset);
         // NNet::System::InitPathFinder S 00663d10 creates the finder, sets the initialised byte (+0x04 = 1), clears +0x1cc and
         // marks the continent index in use (NetContinentIds +4 = 1)
@@ -80,7 +80,27 @@ public sealed partial class StreetNetSystem
     /// Adds hooks besides the systems of the world that implement <see cref="IStreetNetHooks"/> (a mod's service object, a
     /// test); asked after them, in the order added.
     /// </summary>
-    public void AddHooks(IStreetNetHooks extra) => hooks = hooks.Append(extra).ToArray();
+    public void AddHooks(IStreetNetHooks extra) => SetHooks(hooks.Append(extra).ToArray());
+
+    // the hooks, and those of them that answer IsCarryingPackage themselves: the others keep the interface's answer (false,
+    // asking nothing), so the carrier test of every link of the goods net's search asks only the ones that can say yes
+    void SetHooks(IStreetNetHooks[] all)
+    {
+        hooks = all;
+        carryingHooks = all.Where(AnswersCarrying).ToArray();
+    }
+
+    IStreetNetHooks[] carryingHooks = Array.Empty<IStreetNetHooks>();
+
+    // the hook's class (or a base of it) implements IsCarryingPackage, not the interface's default
+    static bool AnswersCarrying(IStreetNetHooks hook)
+    {
+        var map = hook.GetType().GetInterfaceMap(typeof(IStreetNetHooks));
+        for (int i = 0; i < map.InterfaceMethods.Length; i++)
+            if (map.InterfaceMethods[i].Name == nameof(IStreetNetHooks.IsCarryingPackage))
+                return map.TargetMethods[i].DeclaringType != typeof(IStreetNetHooks);
+        return true;
+    }
 
     /// <summary>
     /// A player's streets in creation order (<c>streetsByPlayer</c>, +0x08), a street under construction included.
@@ -126,11 +146,16 @@ public sealed partial class StreetNetSystem
         }
     }
 
+    /// <summary>
+    /// <c>Carrier::IsCarryingPackage</c> S 0065a770 through the hooks (<see cref="IStreetNetHooks.IsCarryingPackage"/>): true
+    /// when one of them says so, asked in their order; a hook that keeps the interface's answer is not asked (it would say no).
+    /// </summary>
     [ModApi]
     public bool IsCarryingPackage(EntityId carrier)
     {
-        foreach (var h in hooks)
-            if (h.IsCarryingPackage(carrier)) return true;
+        var asked = carryingHooks;
+        for (int i = 0; i < asked.Length; i++)
+            if (asked[i].IsCarryingPackage(carrier)) return true;
         return false;
     }
 

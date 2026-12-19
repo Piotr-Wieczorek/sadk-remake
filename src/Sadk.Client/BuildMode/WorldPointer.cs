@@ -19,6 +19,7 @@ public sealed class WorldPointer
     readonly MapRenderer renderer;
     readonly ISimHost host;
     readonly WatchedAnswer<StreetCursor, StreetCursorAnswer> streetCursor = new();
+    readonly WatchedAnswer<HoverQuestion, HoverAnswer> hover = new();
     readonly CurrentMatch match;
     readonly int local;
     readonly Func<MapPos, uint> flags;
@@ -114,16 +115,15 @@ public sealed class WorldPointer
         var origin = camera.ProjectRayOrigin(screen);
         var dir = camera.ProjectRayNormal(screen);
         var hit = WorldPicks.MapObject(picks, e => WorldPicks.Bounds(renderer, e), e => WorldPicks.OwnTest(renderer, e, origin, dir), origin, dir);
-        return WorldPicks.Building(hit, host.World);
+        return WorldPicks.Building(hit, picks, host.World.Map);
     }
 
     WorldHits Hits(Vector3 origin, Vector3 dir)
     {
-        var w = host.World;
         var hit = WorldPicks.MapObject(picks, e => WorldPicks.Bounds(renderer, e), e => WorldPicks.OwnTest(renderer, e, origin, dir), origin, dir);
         var ship = renderer.Services.Get<Characters.ICharacterPlaces>() is { } characters
             ? WorldPicks.Ship(characters, Ships, origin, dir, Sadk.Presentation.Rendering.PresentationClock.Current.Game) : EntityId.None;
-        return new WorldHits(WorldPicks.Building(hit, w), ship, WorldPicks.Route(hit, w));
+        return new WorldHits(WorldPicks.Building(hit, picks, host.World.Map), ship, WorldPicks.Route(hit));
     }
 
     /// <summary>
@@ -148,7 +148,11 @@ public sealed class WorldPointer
         // nMenu::Game::Update S 005efea0 returns before the tooltip while the game is paused: the tip stays as it was
         // [TODO] S 005efd60 / S 005efea0: the cursor's visibility, the local player's active flag, the system state 3, a focus
         // dialog updated this frame and menu screen slot 1 are not tested
-        if (match.Paused || match.CinematicOpen || hovered.IsNone || w.Map is not { } map || !map.InMap(hovered) || !map.IsExplored(hovered, local)) return null;
+        if (match.Paused || match.CinematicOpen || hovered.IsNone || w.Map is not { } map || !map.InMap(hovered) || !map.IsExplored(hovered, local))
+        {
+            hover.Dispose();
+            return null;
+        }
         var camera = renderer.Camera;
         var mouse = owner.GetViewport().GetMousePosition();
         var origin = camera.ProjectRayOrigin(mouse);
@@ -156,8 +160,10 @@ public sealed class WorldPointer
         var settler = renderer.Services.Get<Characters.ICharacterPlaces>() is { } characters ? HoverPicks.Character(characters, origin, dir) : EntityId.None;
         var buildings = renderer.Services.Get<Buildings.IBuildingPlaces>();
         var hits = Hits(origin, dir);
-        return HoverTipRules.For(w, local, hovered, settler, hits.Building, id => buildings?.Node(id.Value) is not null, Sadk.Engine.Text.Locale.Fetch,
-            hits.Ship);
+        // a standing question of what the mouse is over, made anew only when that changes
+        var q = hover.Question;
+        if (q is null || q.Local != local || q.Cell != hovered || q.Settler != settler || q.Hits != hits) q = new HoverQuestion(local, hovered, settler, hits);
+        return hover.TryAnswer(host, w, q, out var answer) ? answer.Pick(id => buildings?.Node(id.Value) is not null) : null;
     }
 
     /// <summary>

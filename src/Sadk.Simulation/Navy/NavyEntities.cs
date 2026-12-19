@@ -55,8 +55,18 @@ public sealed class ShipRoute : MapEntity, IShipRouteView
     /// </summary>
     public EntityId Opposite(EntityId harbour) => harbour == HarbourA ? HarbourB : HarbourA;
 
-    public override EntityAdded Added(AddReason reason) =>
-        new ShipRouteAdded(Id, Type, Owner, Cell, FinePos, reason, Path.ToArray(), Linked);
+    /// <summary>
+    /// Whether the route was last announced as served (<see cref="NavySystem.AnnounceRenderInputs"/>): the presentation's
+    /// bookkeeping, neither saved nor hashed.
+    /// </summary>
+    internal bool AnnouncedServed { get; set; }
+
+    public override EntityAdded Added(AddReason reason)
+    {
+        // the presentation makes the route's buoys again with its added event, unlit
+        AnnouncedServed = false;
+        return new ShipRouteAdded(Id, Type, Owner, Cell, FinePos, reason, Path.ToArray(), Linked);
+    }
 }
 
 /// <summary>

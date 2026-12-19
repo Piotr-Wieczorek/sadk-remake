@@ -213,7 +213,7 @@ public sealed partial class ResourceSystem
         a.PathActive = true;
         a.PathValid = false;
         var map = Map;
-        animalSearch ??= new AStar(map.Grid);
+        animalSearch ??= new AStar(map.Grid, map.SearchNodes);
         animalCost ??= new AnimalStepCost(map, this);
         animalCost.Animal = DefOf(a);
         if (animalSearch.FindPath(MapGrid.Of(from), MapGrid.Of(to), animalCost, 0) != AStarState.Found) return;
@@ -285,15 +285,16 @@ public sealed partial class ResourceSystem
     [ModApi]
     public Animal SpawnAnimal(RegistryEntry type, MapPos cell, AddReason reason = AddReason.Spawned)
     {
-        var a = new Animal { Type = type, TypeId = type.Id, Home = cell, Cell = cell, Target = cell, Next = MapPos.None, Registered = cell };
+        var a = new Animal { Type = type, TypeId = type.Id, Home = cell, Cell = cell, Target = cell, Next = MapPos.None, Registered = cell, Resources = this };
         a.FinePos = cell.SampleVertex;
         var def = DefOf(a);
         if (Map.InMap(cell)) Register(a, cell);
         a.State = AnimalStates.Idle;
         int rnd = (int)World.Random.Next();
         int n = (int)((float)def.MoveDistance / def.MovementSpeed * def.IdleTimeFactor);
-        // the original divides by n with no test (IDIV); the remake takes 0 for a type whose quotient truncates to 0
-        a.Counter = n != 0 ? rnd % n : 0;
+        // the original divides by n with no test (IDIV); the remake takes 0 for a type whose quotient truncates to 0 or below
+        // (a mod's idle factor or distance of 0; the data stage refuses negative ones, AnimalDef.Validate)
+        a.Counter = n > 0 ? rnd % n : 0;
         a.StackIndex = 0;
         a.Id = World.Ids.NewId();
         World.Emit(a.Added(reason));

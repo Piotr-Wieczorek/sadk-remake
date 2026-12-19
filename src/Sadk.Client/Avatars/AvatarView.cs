@@ -1,6 +1,8 @@
+using Core.Game.ReadModel.Queries;
 using Godot;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 using Sadk.Engine;
 using Sadk.Presentation.Rendering;
 using Sadk.Presentation.Ui;
@@ -350,11 +352,23 @@ public static class AvatarNames
     /// tribe (<c>TribeProperty +4</c>, <see cref="TribeDef.Name"/>), the slot's raw computer level
     /// (<c>MapInfo::GetPlayerAiLevelPtr</c>) and the player's name.
     /// </summary>
+    [ReadsWorld]
     public static string ForPlayer(IWorldView w, int slot, IPlayerView p, out bool slotAvatar)
     {
         string tribe = p.Tribe?.Definition is TribeDef t ? t.Name : "";
         int level = slot >= 0 && slot < w.Setup.Slots.Count ? w.Setup.Slots[slot].AiLevel : 0;
         return ForPlayer(Panels.DiplomacyRules.MapType(w), w.Setup.Network, p.Kind == SlotKind.Computer, tribe, level, p.Name, slot, out slotAvatar);
+    }
+
+    /// <summary>
+    /// <see cref="ForPlayer(IWorldView, int, IPlayerView, out bool)"/> from what the interface keeps of the match: the map's
+    /// type, the set-up and the player's row in the roster.
+    /// </summary>
+    public static string ForPlayer(int mapType, MatchSetup setup, in PlayerRow p, out bool slotAvatar)
+    {
+        string tribe = p.Tribe?.Definition is TribeDef t ? t.Name : "";
+        int level = p.Index >= 0 && p.Index < setup.Slots.Count ? setup.Slots[p.Index].AiLevel : 0;
+        return ForPlayer(mapType, setup.Network, p.Kind == SlotKind.Computer, tribe, level, p.Name, p.Index, out slotAvatar);
     }
 
     /// <summary>

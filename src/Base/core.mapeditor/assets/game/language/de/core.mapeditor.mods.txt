@@ -3,6 +3,11 @@
 !core.mapeditor.mods.title	Mods dieser Karte
 !core.mapeditor.mods.about	Eine Mod kann mit der Karte kommen: Ihre Kopie liegt in der Kartendatei, und wer die Karte spielt, hat sie. Oder die Karte braucht sie: Dann müssen die Spieler sie installieren. Deine anderen Mods gehören nicht zur Karte.
 !core.mapeditor.mods.none	Du hast keine Mods eingeschaltet, und die Karte hat keine.
+!core.mapeditor.mods.addfile	Aus Datei hinzufügen…
+!core.mapeditor.mods.addfile.tip	Eine Mod, die du nur als ZIP hast: Sie kommt mit der Karte, und während du die Karte bearbeitest, wird sie nur für diese Karte geladen. Sie wird nicht installiert, und deine eigenen Mods bleiben, wie sie sind.
+!core.mapeditor.mods.addfile.pick	ZIP einer Mod
+!core.mapeditor.mods.addfile.added	{0} {1} kommt mit der Karte. Anwenden lädt sie für diese Karte.
+!core.mapeditor.mods.addfile.bad	{0} ist kein ZIP einer Mod: {1}
 !core.mapeditor.mods.use.none	nicht benutzt
 !core.mapeditor.mods.use.carried	kommt mit der Karte
 !core.mapeditor.mods.use.required	Spieler müssen sie installieren

@@ -160,9 +160,6 @@ public sealed partial class NavySystem : IMapPartSource, ISaveSection
 
     // ── checksum and state ──────────────────────────────────────────────────────────────────────────────────────────
 
-    /// <inheritdoc/>
-    public override int ChecksumOrder => 7;
-
     /// <summary>
     /// <c>NNavy::System::StoreUntagged</c> S 005b36a0 (navy.md §7), item 7 of <c>nGame::System::ComputeChecksum</c> S 00784080,
     /// as a record hashed untagged (<see cref="ChecksumWriter.Record{T}"/>, <see cref="WriteChecksumRecord"/>).

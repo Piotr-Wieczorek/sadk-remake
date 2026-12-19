@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -59,15 +60,25 @@ public sealed class AiData
         registry is { } r && r.TryGetKind(BaseKinds.AiProfile, out _) && r.TryGetById(BaseKinds.AiProfile, id, out var e)
             ? e.Definition as AiProfileDef : null;
 
+    // the ids of a definition's goods, made at the first question and kept with the definition: a definition does not change
+    // once the data stage froze it, and the AI asks these lists every few ticks (the walk allocates nothing)
+    static readonly ConditionalWeakTable<GoodDef, int[]> goodInputs = new();
+    static readonly ConditionalWeakTable<BuildingDef, int[]> buildingInputs = new();
+    static readonly ConditionalWeakTable<TribeDef, int[]> tribeGoods = new();
+
     /// <summary>
-    /// The input goods of a good (<c>gp_addCost</c>, GoodProperty +0x04) as ids, in list order.
+    /// The input goods of a good (<c>gp_addCost</c>, GoodProperty +0x04) as ids, in list order. The array is kept: read it,
+    /// never write it.
     /// </summary>
-    public static IEnumerable<int> InputsOf(GoodDef? good) => good is null ? Enumerable.Empty<int>() : good.Costs.Select(c => IdOf(c.Good));
+    public static int[] InputsOf(GoodDef? good) =>
+        good is null ? [] : goodInputs.GetValue(good, static g => g.Costs.Select(c => IdOf(c.Good)).ToArray());
 
     /// <summary>
     /// The goods of a building type's recipe (its slot-0 product's costs, or the type's own: <see cref="ProductionSection.Inputs"/>).
+    /// The array is kept: read it, never write it.
     /// </summary>
-    public static IEnumerable<int> InputsOf(BuildingDef b) => b.Production.Inputs().Select(c => IdOf(c.Good));
+    public static int[] InputsOf(BuildingDef b) =>
+        buildingInputs.GetValue(b, static d => d.Production.Inputs().Select(c => IdOf(c.Good)).ToArray());
 
     /// <summary>
     /// The slot-0 product of a building type (<c>BuildingProperty::GetGoods(0)</c>), <c>-1</c> when it has none.
@@ -101,9 +112,9 @@ public sealed class AiData
         tribe.Buildings.Select(r => r.Entry?.Definition as BuildingDef).Where(b => b is not null)!;
 
     /// <summary>
-    /// The tribe's goods in script order (<c>tp_addGood</c>, TribeProperty +0x20).
+    /// The tribe's goods in script order (<c>tp_addGood</c>, TribeProperty +0x20). The array is kept: read it, never write it.
     /// </summary>
-    public IEnumerable<int> GoodsOf(TribeDef tribe) => tribe.Goods.Select(IdOf);
+    public int[] GoodsOf(TribeDef tribe) => tribeGoods.GetValue(tribe, static t => t.Goods.Select(IdOf).ToArray());
 
     /// <summary>
     /// <c>NAI_FindProducerBuilding</c> S 00592c40: the first building of the tribe that produces the good in slot 0 or 1.
@@ -115,7 +126,7 @@ public sealed class AiData
     /// The inputs of the tribe's construction good (<c>tp_setConstructionGoodId</c>, +0xb4) as ids: <c>C</c> of §3.3.
     /// </summary>
     public static IReadOnlyList<int> ConstructionInputs(TribeDef tribe) =>
-        tribe.ConstructionGood?.Entry?.Definition is GoodDef g ? InputsOf(g).ToArray() : Array.Empty<int>();
+        tribe.ConstructionGood?.Entry?.Definition is GoodDef g ? InputsOf(g) : Array.Empty<int>();
 
     /// <summary>
     /// Every good in both cost lists of a building type (<c>bp_addFrameCost</c> +0x58, <c>bp_addCost</c> +0x68), each

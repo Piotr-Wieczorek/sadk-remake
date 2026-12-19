@@ -18,7 +18,25 @@ public sealed class Interpolator
     /// <summary>
     /// <c>+0x04</c>: the progress of the current step; −1 when not moving.
     /// </summary>
-    public float Progress { get; private set; } = -1f;
+    public float Progress
+    {
+        get => progress;
+        private set
+        {
+            bool was = progress >= 0f;
+            progress = value;
+            if (was != value >= 0f) MovingChanged?.Invoke();
+        }
+    }
+
+    float progress = -1f;
+
+    /// <summary>
+    /// Called when <see cref="IsMoving"/> changes (a walk or step starts, the movement ends): the owner marks what the
+    /// presentation draws of it (docs/remake/sim-boundary.md §4.4). Presentation bookkeeping: the simulation's results do not
+    /// depend on it.
+    /// </summary>
+    internal Action? MovingChanged { get; set; }
 
     /// <summary>
     /// <c>+0x08</c>: the overshoot of the last advance that reached 1; not cleared when a step does not complete.

@@ -7,40 +7,33 @@ namespace Sadk.Game.Screens;
 
 /// <summary>
 /// The installation differs from the original (docs/remake/assets.md §4.1): the list of changed, missing and added
-/// files, and the choice to ignore it. Ignoring is remembered for exactly these differences.
+/// files, and the choice to ignore it, in the start's look (<see cref="StartPage"/>). Ignoring is remembered for exactly
+/// these differences.
 /// </summary>
-public partial class DifferencesScreen : PanelContainer
+public partial class DifferencesScreen : StartPage
 {
     readonly TaskCompletionSource<bool> choice = new();
 
-    public DifferencesScreen(VerificationResult v)
+    public DifferencesScreen() { }
+
+    /// <param name="v">the comparison with the original</param>
+    /// <param name="install">the installation (its loading picture lies under the card)</param>
+    public DifferencesScreen(VerificationResult v, Installation? install = null) : base(install)
     {
-        var box = new VBoxContainer { CustomMinimumSize = new Vector2(1100, 0), ThemeTypeVariation = ThemeVariations.ScreenColumn };
-        box.AddChild(new Label
+        Text(v.Edition is null ? "!engine.differences.unknown" : Locale.Format("!engine.differences.count", v.Differences.Count));
+        Text(Locale.Fetch("!engine.differences.used") + " "
+             + Locale.Fetch(v.SimulationIsOriginal ? "!engine.differences.presentation" : "!engine.differences.rules"));
+        if (v.Differences.Count > 0)
         {
-            Text = v.Edition is null ? "!engine.differences.unknown" : Locale.Format("!engine.differences.count", v.Differences.Count),
-            AutowrapMode = TextServer.AutowrapMode.WordSmart,
-        });
-        box.AddChild(new Label
-        {
-            Text = Locale.Fetch("!engine.differences.used") + " "
-                   + Locale.Fetch(v.SimulationIsOriginal ? "!engine.differences.presentation" : "!engine.differences.rules"),
-            AutowrapMode = TextServer.AutowrapMode.WordSmart,
-        });
-        var list = new ItemList { CustomMinimumSize = new Vector2(1100, 420) };
-        foreach (var d in v.Differences) list.AddItem(d.ToString());
-        if (v.Differences.Count > 0) box.AddChild(list);
-        var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, ThemeTypeVariation = ThemeVariations.ButtonRow };
-        var ignore = new Button { Text = "!engine.differences.ignore" };
-        var quit = new Button { Text = "!engine.quit" };
+            var list = new ItemList { ThemeTypeVariation = ThemeVariations.StartList, CustomMinimumSize = new Vector2(1000, 360) };
+            foreach (var d in v.Differences) list.AddItem(d.ToString());
+            Body.AddChild(list);
+        }
+        var ignore = Button("!engine.differences.ignore");
+        var quit = Button("!engine.quit");
         ignore.Pressed += () => choice.TrySetResult(true);
         quit.Pressed += () => choice.TrySetResult(false);
-        buttons.AddChild(ignore);
-        buttons.AddChild(quit);
-        box.AddChild(buttons);
-        var center = new CenterContainer();
-        center.AddChild(box);
-        AddChild(center);
+        Buttons(ignore, quit);
     }
 
     /// <summary>

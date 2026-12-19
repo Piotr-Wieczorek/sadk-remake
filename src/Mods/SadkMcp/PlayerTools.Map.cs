@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Core.Game;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace SadkMcp;
 
@@ -44,12 +45,19 @@ public sealed partial class PlayerTools
             Schema.Object(), _ => BuildingTypes());
     }
 
-    JsonNode Overview(JsonObject a)
+    Task<ToolResult> Overview(JsonObject a)
     {
-        var w = Match();
-        var m = w.Map!;
+        Match();
         int local = screen.Local;
         int columns = Math.Clamp(a.OptInt("columns") ?? 64, 16, 128);
+        return SeenJson(w => Overview(w, local, columns));
+    }
+
+    // on the thread that holds the world
+    [ReadsWorld]
+    static JsonObject Overview(IWorldView w, int local, int columns)
+    {
+        var m = w.Map ?? throw new ToolException("the match has no map");
         int block = Math.Max(1, (int)Math.Ceiling(m.Width / (double)columns));
         var territory = m.Territory;
         var grid = m.GridStates;
@@ -112,13 +120,20 @@ public sealed partial class PlayerTools
         };
     }
 
-    JsonNode ViewMap(JsonObject a)
+    Task<ToolResult> ViewMap(JsonObject a)
     {
-        var w = Match();
-        var m = w.Map!;
+        Match();
         int local = screen.Local;
-        int x0 = a.Int("x"), y0 = a.Int("y");
+        int x = a.Int("x"), y = a.Int("y");
         int width = Math.Clamp(a.OptInt("width") ?? 32, 1, MaxView), height = Math.Clamp(a.OptInt("height") ?? 24, 1, MaxView);
+        return SeenJson(w => ViewMap(w, local, x, y, width, height));
+    }
+
+    // on the thread that holds the world
+    [ReadsWorld]
+    static JsonObject ViewMap(IWorldView w, int local, int x0, int y0, int width, int height)
+    {
+        var m = w.Map ?? throw new ToolException("the match has no map");
         x0 = Math.Clamp(x0, 0, m.Width - 1);
         y0 = Math.Clamp(y0, 0, m.Height - 1);
         int x1 = Math.Min(m.Width - 1, x0 + width - 1), y1 = Math.Min(m.Height - 1, y0 + height - 1);
@@ -164,7 +179,8 @@ public sealed partial class PlayerTools
     /// <summary>
     /// The first character of a cell (see <c>view_map</c>'s description).
     /// </summary>
-    char CellChar(IWorldView w, IMapView m, MapPos c, uint grid, int local, SortedDictionary<string, int> deposits)
+    [ReadsWorld]
+    static char CellChar(IWorldView w, IMapView m, MapPos c, uint grid, int local, SortedDictionary<string, int> deposits)
     {
         if (m.ObjectAt(c, CellLayer.Building) is { IsValid: true } bid && w.TryGet<IBuildingView>(bid, out var b))
             return b.UnderConstruction ? 'h' : 'H';
@@ -190,18 +206,20 @@ public sealed partial class PlayerTools
         return '.';
     }
 
-    JsonArray BuildingsIn(IWorldView w, GridRect rect, int local, bool all)
+    [ReadsWorld]
+    static JsonArray BuildingsIn(IWorldView w, GridRect rect, int local, bool all)
     {
         var ids = new List<EntityId>();
         w.Query(EntityKind.Building, rect, ids);
         var a = new JsonArray();
         foreach (var id in ids)
-            if (w.TryGet<IBuildingView>(id, out var b) && (b.Owner == local || all && Explored(b.Cell)))
+            if (w.TryGet<IBuildingView>(id, out var b) && (b.Owner == local || all && Explored(w.Map, b.Cell, local)))
                 a.Add(BuildingJson(w, b, local));
         return a;
     }
 
-    JsonObject BuildingJson(IWorldView w, IBuildingView b, int local)
+    [ReadsWorld]
+    static JsonObject BuildingJson(IWorldView w, IBuildingView b, int local)
     {
         var o = new JsonObject
         {
@@ -218,13 +236,14 @@ public sealed partial class PlayerTools
         return o;
     }
 
-    JsonArray FlagsIn(IWorldView w, GridRect rect, int local)
+    [ReadsWorld]
+    static JsonArray FlagsIn(IWorldView w, GridRect rect, int local)
     {
         var ids = new List<EntityId>();
         w.Query(EntityKind.Flag, rect, ids);
         var a = new JsonArray();
         foreach (var id in ids)
-            if (w.TryGet<IFlagView>(id, out var f) && Explored(f.Cell))
+            if (w.TryGet<IFlagView>(id, out var f) && Explored(w.Map, f.Cell, local))
             {
                 var o = new JsonObject { ["cell"] = Xy(f.Cell), ["owner"] = f.Owner };
                 if (f.Building.IsValid) o["building"] = f.Building.Value;
@@ -236,14 +255,15 @@ public sealed partial class PlayerTools
     /// <summary>
     /// The settlers on explored cells of the rectangle (outside buildings, as they are drawn), counted per owner and kind.
     /// </summary>
-    JsonObject UnitsIn(IWorldView w, GridRect rect, int local)
+    [ReadsWorld]
+    static JsonObject UnitsIn(IWorldView w, GridRect rect, int local)
     {
         var ids = new List<EntityId>();
         w.Query(EntityKind.Settler, rect, ids);
         var byOwner = new SortedDictionary<int, SortedDictionary<string, int>>();
         foreach (var id in ids)
         {
-            if (!w.TryGet<ISettlerView>(id, out var s) || !Explored(s.Cell) || s.AboardShip) continue;
+            if (!w.TryGet<ISettlerView>(id, out var s) || !Explored(w.Map, s.Cell, local) || s.AboardShip) continue;
             var kind = s.SettlerType == SettlerType.Soldier ? "soldier" : s.SettlerType.ToString().ToLowerInvariant();
             var counts = byOwner.TryGetValue(s.Owner, out var c) ? c : byOwner[s.Owner] = new SortedDictionary<string, int>();
             counts[kind] = counts.GetValueOrDefault(kind) + 1;
@@ -252,11 +272,13 @@ public sealed partial class PlayerTools
             (JsonNode?)new JsonObject(o.Value.Select(k => KeyValuePair.Create(k.Key, (JsonNode?)k.Value))))));
     }
 
-    JsonNode ListBuildings(JsonObject a)
+    Task<ToolResult> ListBuildings(JsonObject a)
     {
-        var w = Match();
+        var m = Map();
         bool all = a.OptBool("all");
-        return BuildingsIn(w, GridRect.All(w.Map!.Width, w.Map.Height), screen.Local, all);
+        int local = screen.Local;
+        var whole = GridRect.All(m.Width, m.Height);
+        return SeenJson(w => BuildingsIn(w, whole, local, all));
     }
 
     JsonArray BuildingTypes()

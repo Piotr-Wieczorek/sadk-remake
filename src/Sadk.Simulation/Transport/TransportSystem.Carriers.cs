@@ -20,7 +20,7 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
     [ModApi]
     public static int GiveUpLimit => 360;
 
-    readonly Dictionary<EntityId, CarrierMovies> movies = new();
+    readonly Entities.IdIndex<CarrierMovies> movies = new();
 
     /// <summary>
     /// The job movies of a carrier, made at first use.
@@ -213,7 +213,7 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
         if (!street.ContainsCell(MapGrid.Of(m.Cell)) || m.Streets is not { } net) return;
         m.Rough.Path.Street.TruncateAtNextFlag(net);
         m.Rough.Path.Street.TrimBehindPreviousFlag(net);
-        World.Emit(new SettlerPathChanged(c.Id));
+        World.Emit(Core.Game.Settlers.SettlerSystem.PathChangedOf(c));
     }
 
     /// <summary>

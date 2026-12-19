@@ -1,7 +1,10 @@
+using Sadk.Engine;
 using Godot;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 using Core.Game.Rendering.Buildings;
 using Sadk.Presentation.Rendering;
+using Sadk.Session;
 
 namespace Core.Game.Rendering.Selection;
 
@@ -93,34 +96,46 @@ public static class SelectionRingRules
     public readonly record struct Marker(Vector3 Centre, float Size, int Style, EntityId Ship);
 
     /// <summary>
-    /// The markers of a ship (<c>UpdateSelectionMarkers</c> S 00689500, kind 2): the ship, then, while it is on a route, the
-    /// route's first and last path cells; of a sea route (kind 3) its first and last path cells and the local player's last ship
-    /// in its list. <paramref name="shipAt"/> gives a ship's drawn place, null for one not drawn (no marker then: the original's
-    /// <c>FindShipByUniqueId</c> finds no ship and clears the markers); <paramref name="cellAt"/> a cell's point.
+    /// The markers of a selected ship or sea route (<c>UpdateSelectionMarkers</c> S 00689500), from what the world says of the
+    /// selection (<see cref="SelectionMarks"/>): a ship's own marker and the two ends of its route; a route's two ends and, for
+    /// the local player, the marker of the last of his ships on it that is drawn. Null when the selection is neither, the
+    /// ship is not drawn or the route has no path.
     /// </summary>
-    public static List<Marker>? NavyMarkers(IWorldView world, SelectionTarget scene, int local, Func<EntityId, Vector3?> shipAt, Func<MapPos, Vector3> cellAt)
+    /// <param name="marks">the world's facts about the selection</param>
+    /// <param name="scene">the selection as the scene marks it</param>
+    /// <param name="shipAt">a ship's drawn place, or null when it is not drawn</param>
+    /// <param name="cellAt">a cell's centre in the world</param>
+    public static List<Marker>? NavyMarkers(SelectionMarks marks, SelectionTarget scene, Func<EntityId, Vector3?> shipAt, Func<MapPos, Vector3> cellAt)
     {
         var markers = new List<Marker>();
         if (scene.Kind == GameSelection.Ship)
         {
-            if (shipAt(scene.Id) is not { } at || !world.TryGet<IShipView>(scene.Id, out var ship)) return null;
+            if (shipAt(scene.Id) is not { } at || !marks.Exists) return null;
             markers.Add(new Marker(at, ShipSize, 1, scene.Id));
-            if (world.TryGet<IShipRouteView>(ship.Route, out var r) && r.Path.Count > 0)
+            if (marks.HasPath)
             {
-                markers.Add(new Marker(cellAt(r.Path[0]), CellSize, 1, EntityId.None));
-                markers.Add(new Marker(cellAt(r.Path[^1]), CellSize, 1, EntityId.None));
+                markers.Add(new Marker(cellAt(marks.First), CellSize, 1, EntityId.None));
+                markers.Add(new Marker(cellAt(marks.Last), CellSize, 1, EntityId.None));
             }
             return markers;
         }
-        if (scene.Kind != GameSelection.ShipRoute || !world.TryGet<IShipRouteView>(scene.Id, out var route) || route.Path.Count == 0) return null;
-        markers.Add(new Marker(cellAt(route.Path[0]), CellSize, 1, EntityId.None));
-        markers.Add(new Marker(cellAt(route.Path[^1]), CellSize, 1, EntityId.None));
+        if (scene.Kind != GameSelection.ShipRoute || !marks.Exists || !marks.HasPath) return null;
+        markers.Add(new Marker(cellAt(marks.First), CellSize, 1, EntityId.None));
+        markers.Add(new Marker(cellAt(marks.Last), CellSize, 1, EntityId.None));
         Marker? own = null;
-        foreach (var id in route.Ships)
-            if (world.TryGet<IShipView>(id, out var s) && s.Owner == local && shipAt(id) is { } at) own = new Marker(at, ShipSize, 1, id);
+        foreach (var id in marks.OwnShips)
+            if (shipAt(id) is { } at) own = new Marker(at, ShipSize, 1, id);
         if (own is { } m) markers.Add(m);
         return markers;
     }
+
+    /// <summary>
+    /// <see cref="NavyMarkers(SelectionMarks, SelectionTarget, Func{EntityId, Vector3?}, Func{MapPos, Vector3})"/> with the facts
+    /// read at once from a world the caller holds.
+    /// </summary>
+    [ReadsWorld]
+    public static List<Marker>? NavyMarkers(IWorldView world, SelectionTarget scene, int local, Func<EntityId, Vector3?> shipAt, Func<MapPos, Vector3> cellAt) =>
+        NavyMarkers(new SelectionMarksQuery(SelectionTarget.None, scene, local).Answer(world), scene, shipAt, cellAt);
 
     /// <summary>
     /// The marker of a building: the centre of its box and the larger of its x and z sizes.
@@ -131,6 +146,64 @@ public static class SelectionRingRules
     /// The style (texture index in <c>decals.xml</c>) of a building's marker: 2 for an enemy's, else 1.
     /// </summary>
     public static int Style(bool enemy) => enemy ? 2 : 1;
+}
+
+/// <summary>
+/// What the selection's markers need of the world (<see cref="SelectionMarksQuery"/>): whether the selected object is there,
+/// a building's owner, a flag's cell, and of a ship or sea route the two ends of the route's path and the local player's ships
+/// on it. Plain values, no reference into the world.
+/// </summary>
+/// <param name="Exists">the selected object is in the world</param>
+/// <param name="Owner">a selected building's owner, −1 otherwise</param>
+/// <param name="Cell">a selected flag's cell, none otherwise</param>
+/// <param name="HasPath">a selected ship's route, or the selected route, has a path</param>
+/// <param name="First">the path's first cell</param>
+/// <param name="Last">the path's last cell</param>
+/// <param name="OwnShips">the local player's ships on the selected route, in the route's order</param>
+[ModApi(Since = "0.3")]
+public sealed record SelectionMarks(bool Exists, int Owner, MapPos Cell, bool HasPath, MapPos First, MapPos Last, IReadOnlyList<EntityId> OwnShips)
+{
+    /// <summary>
+    /// The facts of nothing selected.
+    /// </summary>
+    public static readonly SelectionMarks None = new(false, -1, MapPos.None, false, MapPos.None, MapPos.None, Array.Empty<EntityId>());
+}
+
+/// <summary>
+/// The question of the selection's markers, asked of the thread that holds the world while an object is selected
+/// (sim-boundary.md §4.4): a standing question, so a ship that changes its route and a route whose ships change move the
+/// markers with the next tick's answer.
+/// </summary>
+/// <param name="Target">the selected object (<see cref="MenuSelection.Target"/>)</param>
+/// <param name="Scene">the selection as the scene marks it (<see cref="MenuSelection.SceneTarget"/>)</param>
+/// <param name="Local">the local player</param>
+[ModApi(Since = "0.3")]
+public sealed record SelectionMarksQuery(SelectionTarget Target, SelectionTarget Scene, int Local) : IWorldQuery<SelectionMarks>
+{
+    /// <inheritdoc/>
+    public SelectionMarks Answer(IWorldView live)
+    {
+        if (Scene.Kind == GameSelection.Ship)
+        {
+            if (!live.TryGet<IShipView>(Scene.Id, out var ship)) return SelectionMarks.None;
+            return live.TryGet<IShipRouteView>(ship.Route, out var r) && r.Path.Count > 0
+                ? new SelectionMarks(true, -1, MapPos.None, true, r.Path[0], r.Path[^1], Array.Empty<EntityId>())
+                : SelectionMarks.None with { Exists = true };
+        }
+        if (Scene.Kind == GameSelection.ShipRoute)
+        {
+            if (!live.TryGet<IShipRouteView>(Scene.Id, out var route) || route.Path.Count == 0) return SelectionMarks.None;
+            var own = new List<EntityId>();
+            foreach (var id in route.Ships)
+                if (live.TryGet<IShipView>(id, out var s) && s.Owner == Local) own.Add(id);
+            return new SelectionMarks(true, -1, MapPos.None, true, route.Path[0], route.Path[^1], own);
+        }
+        if (Target.Kind == GameSelection.Building)
+            return live.TryGet<IBuildingView>(Target.Id, out var b) ? SelectionMarks.None with { Exists = true, Owner = b.Owner } : SelectionMarks.None;
+        if (Target.Kind == GameSelection.Flag)
+            return live.TryGet<IFlagView>(Target.Id, out var f) ? SelectionMarks.None with { Exists = true, Cell = f.Cell } : SelectionMarks.None;
+        return SelectionMarks.None;
+    }
 }
 
 /// <summary>
@@ -180,7 +253,11 @@ public sealed partial class SelectionRing : Node
 
     readonly MapRenderer renderer = null!;
     readonly MenuSelection selection = null!;
+    readonly ISimHost? host;
+    readonly WatchedAnswer<SelectionMarksQuery, SelectionMarks> marks = new();
     readonly int local;
+    // the markers' question is asked and not answered yet; a ship or route is selected (its markers follow every frame)
+    bool pending, navy;
     // the styles that have a texture layer
     readonly HashSet<int> styles = new();
     List<SelectionRingRules.Marker> shown = new();
@@ -197,11 +274,13 @@ public sealed partial class SelectionRing : Node
     /// <param name="renderer">the map renderer (the buildings' boxes, the ships' places, the decal textures)</param>
     /// <param name="selection">the selection marked</param>
     /// <param name="local">the local player (an enemy's building gets style 2)</param>
-    public SelectionRing(MapRenderer renderer, MenuSelection selection, int local)
+    /// <param name="host">the host the markers' question is asked of; null answers it at once from the selection's world</param>
+    public SelectionRing(MapRenderer renderer, MenuSelection selection, int local, ISimHost? host = null)
     {
         Name = "SelectionRing";
         this.renderer = renderer;
         this.selection = selection;
+        this.host = host;
         this.local = local;
         var names = (renderer.Context.Document(DecalsFile)?.Root?.Elements("Texture") ?? Enumerable.Empty<System.Xml.Linq.XElement>())
             .Select(t => (string?)t.Attribute("name") ?? "").ToList();
@@ -251,24 +330,37 @@ public sealed partial class SelectionRing : Node
     public IReadOnlyList<SelectionRingRules.Marker> Markers => shown;
 
     // the selection's markers (UpdateSelectionMarkers S 00689500): the object selected, a ship or route as the scene marks it
-    // (PushSelectionToScene's object), else the chosen cell of the cell boxes
+    // (PushSelectionToScene's object), else the chosen cell of the cell boxes. What they need of the world (a building's
+    // owner, a flag's cell, a route's ends and ships) is a standing question while an object is selected; until its first
+    // answer the markers stay as they were
     void Follow()
     {
         if (renderer.Map is not { } map) return;
         var w = selection;
         var t = w.Target;
+        navy = w.SceneTarget.Kind is GameSelection.Ship or GameSelection.ShipRoute;
+        if (!navy && t.Kind is not (GameSelection.Building or GameSelection.Flag))
+        {
+            marks.Dispose();
+            pending = false;
+            var cell = new List<SelectionRingRules.Marker>();
+            if (w.Kind is SelectionKind.Street or SelectionKind.CreateFlag or SelectionKind.CreateBuilding && !w.Cell.IsNone)
+                cell.Add(new(map.Geometry.CellCenter(w.Cell), SelectionRingRules.CellSize, 1, EntityId.None));
+            Show(cell);
+            return;
+        }
+        var q = marks.Question;
+        if (q is null || q.Target != t || q.Scene != w.SceneTarget || q.Local != local) q = new SelectionMarksQuery(t, w.SceneTarget, local);
+        pending = !marks.TryAnswer(host, w.World, q, out var m);
+        if (pending) return;
         var want = new List<SelectionRingRules.Marker>();
-        var world = renderer.Services.Get<IBuildingPlaces>();
-        if (w.SceneTarget.Kind is GameSelection.Ship or GameSelection.ShipRoute)
-            want = SelectionRingRules.NavyMarkers(w.World, w.SceneTarget, local, ShipAt, c => map.Geometry.CellCenter(c)) ?? new();
-        else if (t.Kind == GameSelection.Building && world?.WorldBounds(t.Id.Value) is { } box)
+        if (navy) want = SelectionRingRules.NavyMarkers(m, w.SceneTarget, ShipAt, c => map.Geometry.CellCenter(c)) ?? new();
+        else if (t.Kind == GameSelection.Building && renderer.Services.Get<IBuildingPlaces>()?.WorldBounds(t.Id.Value) is { } box)
         {
             var (c, size) = SelectionRingRules.OfBox(box);
-            want.Add(new(c, size, SelectionRingRules.Style(BuildingOwner(t.Id) is int owner && owner >= 0 && owner != local), EntityId.None));
+            want.Add(new(c, size, SelectionRingRules.Style(m.Exists && m.Owner >= 0 && m.Owner != local), EntityId.None));
         }
-        else if (t.Kind == GameSelection.Flag && FlagCell(t.Id) is { } fc) want.Add(new(map.Geometry.CellCenter(fc), SelectionRingRules.CellSize, 1, EntityId.None));
-        else if (w.Kind is SelectionKind.Street or SelectionKind.CreateFlag or SelectionKind.CreateBuilding && !w.Cell.IsNone)
-            want.Add(new(map.Geometry.CellCenter(w.Cell), SelectionRingRules.CellSize, 1, EntityId.None));
+        else if (t.Kind == GameSelection.Flag && m.Exists) want.Add(new(map.Geometry.CellCenter(m.Cell), SelectionRingRules.CellSize, 1, EntityId.None));
         Show(want);
     }
 
@@ -289,26 +381,24 @@ public sealed partial class SelectionRing : Node
         shown = want;
     }
 
-    int? BuildingOwner(EntityId id) => selection.World.TryGet<IBuildingView>(id, out var b) ? b.Owner : null;
-
-    MapPos? FlagCell(EntityId id) => selection.World.TryGet<IFlagView>(id, out var f) ? f.Cell : null;
-
     public override void _Process(double delta)
     {
         using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
+        // a ship's marker follows the ship every frame (UpdateDecal S 006b0d00), a ship gone clears the markers; and the markers
+        // follow the answers of their question while one is asked
+        if (pending || navy)
+            using (BuildMode.UiFrameProfile.Time("selectionRing.Follow")) Follow();
         if (shown.Count == 0) return;
         // the float product of S 006b0d00, taken modulo 2π only for the global
         float angle = SimTime is { } now ? SelectionRingRules.Angle(now()) : 0f;
         RenderGlobals.Set(AngleGlobal, (float)(angle % (2 * Math.PI)));
-        // a ship's marker follows the ship every frame (UpdateDecal S 006b0d00); a ship gone clears the markers
-        if (shown.Any(m => m.Ship.IsValid))
-            using (BuildMode.UiFrameProfile.Time("selectionRing.Follow")) Follow();
     }
 
     // the match closes: no marker stays in the globals
     public override void _ExitTree()
     {
         selection.Changed -= Follow;
+        marks.Dispose();
         shown = new();
         foreach (var name in MarkerGlobals) RenderGlobals.Set(name, Vector4.Zero);
     }

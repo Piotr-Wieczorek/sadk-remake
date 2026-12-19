@@ -1,4 +1,6 @@
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace Core.Game.Rendering.Selection;
 
@@ -26,6 +28,7 @@ public static class GoodButtonRules
     /// <param name="world">the world views</param>
     /// <param name="unit">the unique stored in the button, null for an entry without one</param>
     /// <param name="cell">the cell to focus</param>
+    [ReadsWorld]
     public static bool TryResolveCell(IWorldView world, EntityId? unit, out MapPos cell)
     {
         cell = MapPos.None;
@@ -47,5 +50,17 @@ public static class GoodButtonRules
         return !cell.IsNone && (world.Map is not { } map || map.InMap(cell));
     }
 
+    [ReadsWorld]
     static MapPos CellOf(IWorldView world, EntityId id) => world.TryGet<IEntityView>(id, out var view) ? view.Cell : MapPos.None;
+}
+
+/// <summary>
+/// The cell a click on a good button focuses (<see cref="GoodButtonRules.TryResolveCell"/>), asked once per click
+/// (sim-boundary.md §4.4): <see cref="MapPos.None"/> when the click focuses nothing.
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed record GoodButtonCellQuery(EntityId? Unit) : IWorldQuery<MapPos>
+{
+    /// <inheritdoc/>
+    public MapPos Answer(IWorldView live) => GoodButtonRules.TryResolveCell(live, Unit, out var cell) ? cell : MapPos.None;
 }

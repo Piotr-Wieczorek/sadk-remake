@@ -84,11 +84,19 @@ public sealed partial class AiPlayer
     /// </summary>
     internal void AddNeedsForInputsOf(AiBuilding b, IEnumerable<int> inputs)
     {
-        foreach (int input in inputs)
+        // the kept arrays of AiData.InputsOf by index (through the interface their enumerator would be an object per call)
+        if (inputs is int[] array)
         {
-            var n = FindNeedOfTypeWithoutBuilding(input) ?? AddNeed(input);
-            LinkBuildingNeed(b, n);
+            for (int i = 0; i < array.Length; i++) AddNeedForInput(b, array[i]);
+            return;
         }
+        foreach (int input in inputs) AddNeedForInput(b, input);
+    }
+
+    void AddNeedForInput(AiBuilding b, int input)
+    {
+        var n = FindNeedOfTypeWithoutBuilding(input) ?? AddNeed(input);
+        LinkBuildingNeed(b, n);
     }
 
     /// <summary>

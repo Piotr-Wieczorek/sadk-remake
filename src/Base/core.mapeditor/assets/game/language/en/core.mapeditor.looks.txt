@@ -1,0 +1,40 @@
+// core.mapeditor's texts of Edit, Ground looks (key TAB text)
+!core.mapeditor.item.edit.looks	Ground looks…
+!core.mapeditor.looks.title	Ground looks
+!core.mapeditor.looks.about	A ground look is how a texture is drawn: its shader. Start one from a look of the game, change its type part below and see it on the ground around the view's centre while you type. Keep makes it part of the map; New texture then gives a texture the look.
+!core.mapeditor.looks.which	Look
+!core.mapeditor.looks.new	New look
+!core.mapeditor.looks.from	Start from
+!core.mapeditor.looks.start	Start from it
+!core.mapeditor.looks.copyof	{0} (own)
+!core.mapeditor.looks.name	Name
+!core.mapeditor.looks.name.hint	The look's name in the lists
+!core.mapeditor.looks.light	Light
+!core.mapeditor.looks.needs	It reads
+!core.mapeditor.looks.cube	the sky's cube map
+!core.mapeditor.looks.cube.about	The map's environment cube map as env_cube (has_env_cube false without one), as the swamp reads it.
+!core.mapeditor.looks.mirror	the mirror
+!core.mapeditor.looks.mirror.about	The look mirrors, as the ice: the type part may call sadk_reflect, with the planar mirror and with the screen-space reflection.
+!core.mapeditor.looks.on	Try it on
+!core.mapeditor.looks.part	The type part: terrain_uv (the texture coordinate) and terrain_surface (the colour and the glow). Read the layer's values through its argument, not through the material's uniforms: the terrain on the graphics processor draws many textures with one material.
+!core.mapeditor.looks.try	Try on the ground
+!core.mapeditor.looks.remove	Remove this look
+!core.mapeditor.looks.keep	Keep
+!core.mapeditor.looks.tried	The look is on the ground around the view's centre.
+!core.mapeditor.looks.keptlast	It does not compile: the ground shows the last look that did.
+!core.mapeditor.looks.noneyet	It does not compile yet.
+!core.mapeditor.looks.nopattern	The map has no texture to try it on.
+!core.mapeditor.looks.fixfirst	The look does not compile: the errors are listed above.
+!core.mapeditor.looks.nopart	A look needs its type part.
+!core.mapeditor.looks.made	The look is the map's own now.
+!core.mapeditor.looks.used	Textures of the map have this look: {0}. Give them another look first.
+!core.mapeditor.looks.line	line {0}
+!core.mapeditor.looks.wrapperline	the wrapper's line {0}
+!core.mapeditor.looks.pass.solid	opaque
+!core.mapeditor.looks.pass.solid.gpu	opaque on the graphics processor
+!core.mapeditor.looks.pass.blend	blend
+!core.mapeditor.looks.pass.blend.gpu	blend on the graphics processor
+!core.mapeditor.looks.pass.screenspacesolid	opaque, screen-space mirror
+!core.mapeditor.looks.pass.screenspacesolid.gpu	opaque, screen-space mirror, on the graphics processor
+!core.mapeditor.looks.pass.screenspaceblend	blend, screen-space mirror
+!core.mapeditor.looks.pass.screenspaceblend.gpu	blend, screen-space mirror, on the graphics processor

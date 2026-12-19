@@ -1,7 +1,9 @@
+using Sadk.Engine;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace Core.Game.Rendering.Hud.Sacrifices;
 
@@ -11,6 +13,7 @@ namespace Core.Game.Rendering.Hud.Sacrifices;
 /// first <c>antibuff</c>'s position (the incoming row) and <c>itemsSpreadX</c> (pixels, converted with <c>nUi_PixelsToRelativeX</c>).
 /// The shipped layout gives item (5, 5) 40 × 40, padding (10, 21), antibuff (5, 90), spread 50.
 /// </summary>
+[ModApi(Since = "0.3")]
 public sealed record SacrificeBarLayout(float ItemX, float ItemY, float ItemWidth, float ItemHeight, float PadX, float PadY,
     float AntibuffX, float AntibuffY, float SpreadX)
 {
@@ -36,6 +39,7 @@ public sealed record SacrificeBarLayout(float ItemX, float ItemY, float ItemWidt
 /// A gauge of a bar button: the progress bar (<c>progress</c>), the regeneration fan (<c>alphafanRegen</c>) or the research fan
 /// (<c>alphafanResearch</c>); shown with its value, or hidden.
 /// </summary>
+[ModApi(Since = "0.3")]
 public readonly record struct SacrificeGauge(bool Visible, float Value = 0f)
 {
     public static SacrificeGauge Hidden => new(false);
@@ -46,6 +50,7 @@ public readonly record struct SacrificeGauge(bool Visible, float Value = 0f)
 /// <summary>
 /// The state a sacrifice-row button shows (<c>SacrificePanel::UpdateSacrificeButtons</c> S 00625300, its branches in order).
 /// </summary>
+[ModApi(Since = "0.3")]
 public enum SacrificeSlotState
 {
     /// <summary>
@@ -102,6 +107,7 @@ public enum SacrificeSlotState
 /// under it and its tooltip (a text key; null: the button keeps its last one), its gauges (null: kept), its place in the panel
 /// in pixels, and for an incoming sacrifice the definition its sacrifice tooltip shows (<c>button +0x450</c>).
 /// </summary>
+[ModApi(Since = "0.3")]
 public readonly record struct SacrificeSlot(EntityId Building, RegistryEntry? Icon, SacrificeSlotState? State, string? Text, string? Tip,
     SacrificeGauge? Bar, SacrificeGauge? RegenFan, SacrificeGauge? ResearchFan)
 {
@@ -118,6 +124,7 @@ public readonly record struct SacrificeSlot(EntityId Building, RegistryEntry? Ic
 /// <summary>
 /// One frame of the bar: the 15 buttons of each row (null: hidden), the panel's size (null: unchanged) and whether it shows.
 /// </summary>
+[ModApi(Since = "0.3")]
 public sealed class SacrificeBarFrame
 {
     internal readonly SacrificeSlot?[] SacrificeSlots = new SacrificeSlot?[SacrificeBarModel.Capacity];
@@ -216,6 +223,7 @@ public static class SacrificeBarModel
     /// <summary>
     /// The slots of the sacrifice row (step 1): the building of each slot, <see cref="EntityId.None"/> for a sacrifice without one.
     /// </summary>
+    [ReadsWorld]
     public static IReadOnlyList<EntityId> SacrificeRow(ISacrificesView view, Func<EntityId, int?> ownerOf, int local,
         List<EntityId>? into = null)
     {
@@ -245,6 +253,7 @@ public static class SacrificeBarModel
     /// <summary>
     /// What a sacrifice-row slot shows (step 2), without its place; null when it is hidden.
     /// </summary>
+    [ReadsWorld]
     public static SacrificeSlot? Look(ISacrificesView view, Func<EntityId, int?> ownerOf, int local, EntityId building)
     {
         if (!building.IsValid || ownerOf(building) is not { } owner || view.BuildingState(building) is not { } st) return null;
@@ -312,6 +321,7 @@ public static class SacrificeBarModel
     /// <paramref name="height"/>, into <paramref name="into"/> (refilled, so that a bar asking in every frame makes no garbage) or
     /// a new frame.
     /// </summary>
+    [ReadsWorld]
     public static SacrificeBarFrame Update(ISacrificesView view, Func<EntityId, int?> ownerOf, int local, SacrificeBarLayout layout,
         float width, float height, SacrificeBarFrame? into = null)
     {
@@ -356,6 +366,34 @@ public static class SacrificeBarModel
         frame.Width = width;
         frame.Height = height;
         frame.Visible = shown > 0 || shownIncoming > 0;
+        return frame;
+    }
+}
+
+/// <summary>
+/// The sacrifice bar's question, watched for as long as the bar stands (sim-boundary.md §4.4): its frame for the local player
+/// (<see cref="SacrificeBarModel.Update"/>), filled again with every answer. The panel's size is part of the question: an
+/// empty row keeps it (<c>SacrificePanel::Update</c> S 006264d0 writes the size only for a shown row).
+/// </summary>
+/// <param name="Local">the local player</param>
+/// <param name="Layout">the panel's layout values</param>
+/// <param name="Width">the panel's width now</param>
+/// <param name="Height">the panel's height now</param>
+[ModApi(Since = "0.3")]
+public sealed record SacrificeBarQuestion(int Local, SacrificeBarLayout Layout, float Width, float Height) : IWorldRefill<SacrificeBarFrame>
+{
+    /// <inheritdoc/>
+    public SacrificeBarFrame Answer(IWorldView live, SacrificeBarFrame? into)
+    {
+        var frame = into ?? new SacrificeBarFrame();
+        if (live.View<ISacrificesView>() is { } view)
+            return SacrificeBarModel.Update(view, id => live.TryGet<IBuildingView>(id, out var b) ? b.Owner : null, Local, Layout, Width, Height, frame);
+        // a match without sacrifices: nothing shown
+        Array.Clear(frame.SacrificeSlots);
+        Array.Clear(frame.IncomingSlots);
+        frame.Width = Width;
+        frame.Height = Height;
+        frame.Visible = false;
         return frame;
     }
 }

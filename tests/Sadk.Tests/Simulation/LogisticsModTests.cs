@@ -188,7 +188,7 @@ public sealed class LogisticsModTests(ITestOutputHelper output)
         var loaded = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(world.Save(world.CurrentClock), MatchKit.Registry));
         var loadedFlag = loaded.System<StreetNetSystem>().FlagById(flag.Id)!;
         Assert.Equal(new[] { extra.Id }, loadedFlag.Stacks.Overflow.Select(p => p.Id));
-        Assert.Equal(world.ComputeChecksum(), loaded.ComputeChecksum());
+        Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
 
         // the router is charged for a route, not for a probe
         var routes = world.System<AntiStallMod.Routes>();

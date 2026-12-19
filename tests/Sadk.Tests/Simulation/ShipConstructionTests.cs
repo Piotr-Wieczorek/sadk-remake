@@ -96,10 +96,11 @@ public sealed class ShipConstructionTests
     {
         world.BeginTick();
         world.UpdateSystems();
-        var events = world.TakeEvents().ToArray();
+        // as the tick driver: the motion samples and the render inputs' announcements, then the tick's events
         var motion = new List<MotionSample>();
         world.CollectMotion(motion);
-        feed.Apply(new TickRecord(world.Tick, false, events, null, world.Tick, motion.ToArray()), world);
+        var events = world.TakeEvents().ToArray();
+        feed.Apply(new TickRecord(world.Tick, false, events, null, world.Tick, motion.ToArray()));
     }
 
     [Fact]
@@ -110,7 +111,7 @@ public sealed class ShipConstructionTests
         var hulls = new Hulls();
         var frames = new Frames();
         var feed = new ShipFeed(hulls, p => new Godot.Vector3(p.X, 0, p.Y), -12.5f, frames);
-        feed.Apply(new TickRecord(-1, false, world.TakeEvents().ToArray(), null, -1), world);
+        feed.Apply(new TickRecord(-1, false, world.TakeEvents().ToArray(), null, -1));
         Step(world, feed);
         var navy = world.System<NavySystem>();
         var harbour = navy.HarbourById(new EntityId(155019))!;

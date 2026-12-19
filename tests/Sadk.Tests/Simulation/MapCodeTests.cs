@@ -126,12 +126,12 @@ public sealed class MapCodeTests
             last.AddRange(a.Step(100));
             b.Step(100);
             loaded.Step(100);
-            Assert.Equal((i, a.World.ComputeChecksum()), (i, b.World.ComputeChecksum()));
-            Assert.Equal((i, a.World.ComputeChecksum()), (i, loaded.World.ComputeChecksum()));
+            Assert.Equal((i, a.World.ComputeStateHash()), (i, b.World.ComputeStateHash()));
+            Assert.Equal((i, a.World.ComputeStateHash()), (i, loaded.World.ComputeStateHash()));
         }
         foreach (var other in new[] { b, loaded })
         {
-            Assert.Equal(a.World.ComputeChecksum(), other.World.ComputeChecksum());
+            Assert.Equal(a.World.ComputeStateHash(), other.World.ComputeStateHash());
             Assert.Equal(a.World.ComputeStateHash(), other.World.ComputeStateHash());
             Assert.Equal("5/5", other.Script.Code!.GetQuest("Hold the bridge").Progress);
             Assert.Empty(other.Script.Reports);

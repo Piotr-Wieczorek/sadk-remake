@@ -21,9 +21,10 @@ public sealed partial class Flag
     /// reference; the waiting settlers (a settler container); the parking (<c>FlagParking::Store</c> S 0066d0a0: tag
     /// <c>Net Parking</c> v0, u32 count, the fine positions, S 0066d030).
     /// <para>
-    /// The remake's own field, in the flag's tail (<see cref="TailKind"/>, keyed by its id): <see cref="SearchMark"/> (the
-    /// original saves none and its load constructor leaves 0; every flood fill and search sets the marks it reads first, but
-    /// the state hash covers them).
+    /// The search mark is not saved from the remake part's v6 on, as in the original: it is scratch that every reader resets
+    /// first (<see cref="SearchMark"/>), so a loaded flag keeps its load constructor's 0. An older form (the inline form of v4,
+    /// <see cref="SaveWriter.RemakeVersion"/>) has the mark where those builds wrote it, in the flag's tail (<see cref="TailKind"/>),
+    /// and writes the reset mark −1 there: as the load drops it, a save of that form and its resave agree.
     /// </para>
     /// </summary>
     internal void Save(SaveWriter w)
@@ -51,23 +52,28 @@ public sealed partial class Flag
         w.Section("Net Parking", 0);
         w.Count(Parking.Count);
         foreach (var p in Parking) w.Fine(p);
-        w.Tail(TailKind, Id.Value).Int32(SearchMark);
+        if (w.RemakeVersion is > 0 and < UnsavedMarksVersion) w.Tail(TailKind, Id.Value).Int32(-1);   // scratch: the reset mark
     }
 
     /// <summary>
-    /// The kind of a flag's record tail (<see cref="RecordTails"/>), keyed by its unique id.
+    /// The remake part's version from which a flag's search mark is not saved (<see cref="SaveGame.RemakeVersion"/>).
+    /// </summary>
+    public const int UnsavedMarksVersion = 6;
+
+    /// <summary>
+    /// The kind of the record tail a remake save before <see cref="UnsavedMarksVersion"/> keeps a flag's search mark in
+    /// (<see cref="RecordTails"/>, keyed by its unique id; inline before the remake part's v5); the load reads it and drops it.
     /// </summary>
     public const string TailKind = "flag";
 
     /// <summary>
-    /// The flag's part of the state hash beyond the checksum (the street net writes it per flag in id order):
-    /// <see cref="SearchMark"/>, <c>lastServedTicket</c>, the harbour.
+    /// The flag's part of the state hash beyond the checksum (the street net writes it per flag in id order): the overflow
+    /// place's capacity, <c>lastServedTicket</c>, the harbour. Not the search mark: scratch (<see cref="SearchMark"/>).
     /// </summary>
     internal void WriteState(ChecksumWriter w)
     {
         // the overflow place's capacity is the remake's (the rule transport.flagOverflow, 0 in the original): state, not checksum
         w.Int32(Stacks.OverflowCapacity);
-        w.Int32(SearchMark);
         w.Int32(LastServedTicket);
         w.Int64(Harbour.Value);
     }
@@ -75,8 +81,9 @@ public sealed partial class Flag
     /// <summary>
     /// <c>NNet::Flag::Load</c> S 0066b470 into a flag made with the owner and the stacks' capacity (the load constructor): the
     /// fields of <see cref="Save"/>; with the <c>Flag</c> version <c>fv</c>, the harbour and the waiting settlers only when
-    /// <c>fv ≥ 2</c>, the parking only when <c>fv ≥ 3</c>; the remake's field from the flag's tail, which one of the
-    /// original's saves has not. The links and the
+    /// <c>fv ≥ 2</c>, the parking only when <c>fv ≥ 3</c>. A remake save before <see cref="UnsavedMarksVersion"/> holds the
+    /// search mark (in the flag's tail <see cref="TailKind"/>, inline before the remake part's v5): it is read and dropped; a
+    /// newer save and one of the original's hold none. The links and the
     /// stacks' packages come back as ids (<see cref="LoadedLinks"/>, <see cref="LoadedStackPackages"/>) for the street net's
     /// load and relink.
     /// </summary>
@@ -115,7 +122,7 @@ public sealed partial class Flag
             int k = r.Count(20);
             for (int i = 0; i < k; i++) Parking.Add(r.Fine());
         }
-        if (r.Tail(TailKind, Id.Value) is { } tail) SearchMark = tail.Int32();
+        if (r.RemakeVersion is > 0 and < UnsavedMarksVersion && r.Tail(TailKind, Id.Value) is { } tail) tail.Int32();   // scratch
     }
 
     /// <summary>

@@ -70,3 +70,15 @@ public readonly record struct StreetCursorAnswer(bool Known, byte Pass, byte Ste
 
     public bool Steps(int dir) => (Step & (1 << dir)) != 0;
 }
+
+/// <summary>
+/// The owner of the flag on <paramref name="Cell"/>, −1 without a flag there (<c>StreetBuildMode::IsValid</c> S 0078b4a0 asks
+/// it of the street's start).
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed record FlagOwnerAt(MapPos Cell) : IWorldQuery<int>
+{
+    public int Answer(IWorldView live) =>
+        live.Map is { } map && map.InMap(Cell) && map.ObjectAt(Cell, CellLayer.Flag) is { IsValid: true } f
+        && live.TryGet<IFlagView>(f, out var flag) ? flag.Owner : -1;
+}

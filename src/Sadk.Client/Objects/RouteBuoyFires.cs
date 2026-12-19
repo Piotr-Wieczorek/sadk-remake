@@ -12,8 +12,10 @@ namespace Core.Game.Rendering.Objects;
 /// route (the first path cell's, and the last's when both ends are linked, <see cref="SimulationObjects"/>) burns
 /// <see cref="Effect"/> while one of the ships assigned to the route (<see cref="IShipRouteView.Ships"/>, the original's
 /// references at route +0x58) is a live ship, and stops at once (<c>Particles::Stop(true)</c>) when none is. The original
-/// tests it on every logic tick for every buoy; the remake on every sampled frame, from the route's state, so a loaded save's
-/// buoys burn from its first frame. A burning emitter is started once and kept (<c>StartByName</c> while none is attached),
+/// tests it on every logic tick for every buoy; the simulation announces when it changes
+/// (<see cref="ShipRouteServedChanged"/>, docs/remake/sim-boundary.md §4.4), also for a loaded save's routes with the build's
+/// record, and the fires follow what the records said last (<see cref="Update"/>, once per frame with records); nothing here
+/// reads the world. A burning emitter is started once and kept (<c>StartByName</c> while none is attached),
 /// looping, at the buoy-space point (0, <see cref="Height"/>, 0) moved with the buoy's bob every frame.
 /// <para>
 /// Hidden: the original freezes the emitter of a buoy whose terrain block is not both in view and revealed
@@ -36,6 +38,8 @@ public sealed class RouteBuoyFires(IParticles? particles, ObjectLayer objects, M
 
     // each route's buoys: their cells and fires (one or two)
     readonly Dictionary<EntityId, (MapPos[] Cells, IEffectHandle?[] Fires)> routes = new();
+    // the routes the records last said are served (ShipRouteServedChanged)
+    readonly HashSet<EntityId> served = new();
 
     /// <summary>
     /// The routes shown: a route's buoys come with its <see cref="ShipRouteAdded"/> and go with its removal.
@@ -49,18 +53,29 @@ public sealed class RouteBuoyFires(IParticles? particles, ObjectLayer objects, M
             MapPos[] cells = r.Linked ? [r.Path[0], r.Path[^1]] : [r.Path[0]];
             routes[r.Id] = (cells, new IEffectHandle?[cells.Length]);
         }
+        else if (e is ShipRouteServedChanged s)
+        {
+            if (s.Served) served.Add(s.Route);
+            else served.Remove(s.Route);
+        }
         else if (e is EntityRemoved removed) Forget(removed.Id);
     }
 
     /// <summary>
-    /// Every buoy's fire after the world's state (<c>RouteBuoy::Tick</c> S 006dbd10).
+    /// Whether the records last said a route is served (its buoys burn where they are shown).
     /// </summary>
-    public void Sample(IWorldView world)
+    public bool Burns(EntityId route) => served.Contains(route);
+
+    /// <summary>
+    /// Every buoy's fire after what the records said last (<c>RouteBuoy::Tick</c> S 006dbd10), and after what the fog of war
+    /// shows now.
+    /// </summary>
+    public void Update()
     {
         if (particles is null) return;
         foreach (var (id, (cells, fires)) in routes)
         {
-            bool burns = Burns(world, id);
+            bool burns = served.Contains(id);
             for (int end = 0; end < fires.Length; end++)
             {
                 bool shown = fog is null || fog.ShowsBlockOf(cells[end].X, cells[end].Y);
@@ -83,18 +98,6 @@ public sealed class RouteBuoyFires(IParticles? particles, ObjectLayer objects, M
     }
 
     /// <summary>
-    /// Whether a route's buoys burn: one of its assigned ships is a live ship (<c>RouteBuoy::Tick</c> S 006dbd10: a reference
-    /// at +0x58 bound to a live <c>NNavy::Movement</c>).
-    /// </summary>
-    public static bool Burns(IWorldView world, EntityId route)
-    {
-        if (!world.TryGet<IShipRouteView>(route, out var r)) return false;
-        foreach (var ship in r.Ships)
-            if (world.TryGet<IShipView>(ship, out _)) return true;
-        return false;
-    }
-
-    /// <summary>
     /// The emitter's place at a time: the buoy-space point (0, <see cref="Height"/>, 0) of the buoy as it bobs, the
     /// buoy's vertex shader's rule (<c>routebuoy.gdshaderinc</c>, <c>UpdateAnimation</c> S 006dba70): its height the water
     /// level + 0.15 sin(0.45π t + x + 143.5 z) in the original's axes (z negated), t the renderer's game time as the shader
@@ -111,6 +114,7 @@ public sealed class RouteBuoyFires(IParticles? particles, ObjectLayer objects, M
 
     void Forget(EntityId id)
     {
+        served.Remove(id);
         if (!routes.Remove(id, out var r)) return;
         foreach (var f in r.Fires)
             if (f is not null) particles?.Stop(f, immediate: true);

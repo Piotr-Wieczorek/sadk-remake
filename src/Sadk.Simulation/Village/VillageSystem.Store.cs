@@ -59,7 +59,8 @@ public sealed partial class VillageSystem : ISaveSection
 
     /// <summary>
     /// <c>OrderSystem::Store</c> S 00561f90 (<c>Order System</c> v1): the enabled flag (the remake has none: always set), the
-    /// count, each order's record (<see cref="SettlerOrder.Save"/>).
+    /// count, each order's record (<see cref="SettlerOrder.Save"/>). The order index follows in the order system's tail
+    /// (<see cref="OrderIndexTail"/>).
     /// </summary>
     void SaveOrders(SaveWriter w)
     {
@@ -67,6 +68,92 @@ public sealed partial class VillageSystem : ISaveSection
         w.Bool(true);
         w.Count(orders.Count);
         foreach (var o in orders) o.Save(w);
+        if (w.Tails is not null) SaveOrderIndex(w.Tail(OrderIndexTail, 0));
+    }
+
+    /// <summary>
+    /// The kind of the order system's record tail (<see cref="RecordTails"/>): the order index as it stands, per player 0..7 and
+    /// category 0..6 the bucket's entries in their order, each its good and the ids of its orders in their order, emptied entries
+    /// included.
+    /// <para>
+    /// [original-bug] S 005625c0: the original does not save the index and rebuilds it at a load from the order vector, so an
+    /// emptied entry loses its place and the entries come in the order of the oldest open order of each good. The order update
+    /// serves the entries in their order (<see cref="UpdateOrders"/>), so a continued game served a supplier's settlers to other
+    /// orders than the uninterrupted one. core.game saves the index and a load restores it; a save without the tail (the
+    /// original's, or one from before it) rebuilds it as the original does.
+    /// </para>
+    /// </summary>
+    public const string OrderIndexTail = "village.orderindex";
+
+    void SaveOrderIndex(SaveWriter t)
+    {
+        foreach (var entries in orderIndex)
+        {
+            t.Count(entries.Count);
+            foreach (var e in entries)
+            {
+                t.Entry(e.Good);
+                t.Count(e.Orders.Count);
+                foreach (var o in e.Orders) t.Int64(o.Id.Value);
+            }
+        }
+    }
+
+    // the index a save's tail holds, by bucket in the array's order (player-major): each entry's good and order ids
+    List<(RegistryEntry Good, long[] Orders)>[]? savedIndex;
+
+    static List<(RegistryEntry Good, long[] Orders)>[] LoadOrderIndex(SaveReader t)
+    {
+        var buckets = new List<(RegistryEntry, long[])>[8 * OrderCategories];
+        for (int i = 0; i < buckets.Length; i++)
+        {
+            var list = buckets[i] = new();
+            for (int n = t.Count(8); n > 0; n--)
+            {
+                var good = t.Entry(BaseKinds.Good) ?? throw t.Fail("an entry of the order index without a good");
+                var ids = new long[t.Count(8)];
+                for (int k = 0; k < ids.Length; k++) ids[k] = t.Int64();
+                list.Add((good, ids));
+            }
+        }
+        return buckets;
+    }
+
+    // the order index as the save's tail holds it, after the original's rebuild (which resolved the street orders' flags): every
+    // bucket emptied and filled again in the saved order; an order is registered under the first bucket it is in (category 1
+    // before its copy in category 2)
+    void RestoreOrderIndex(List<(RegistryEntry Good, long[] Orders)>[] saved, SaveLoad load)
+    {
+        var byId = new Dictionary<long, SettlerOrder>(orders.Count);
+        foreach (var o in orders)
+        {
+            byId[o.Id.Value] = o;
+            o.IndexPlayer = -1;
+            o.IndexCategory = -1;
+        }
+        for (int player = 0; player < 8; player++)
+            for (int category = 0; category < OrderCategories; category++)
+            {
+                var entries = orderIndex[player, category];
+                entries.Clear();
+                foreach (var (good, ids) in saved[player * OrderCategories + category])
+                {
+                    var entry = new OrderEntry(good);
+                    entries.Add(entry);
+                    foreach (long id in ids)
+                    {
+                        if (!byId.TryGetValue(id, out var o))
+                        {
+                            load.Warn($"the order index names the order {id}, which the order system does not have");
+                            continue;
+                        }
+                        entry.Orders.Add(o);
+                        if (o.IndexPlayer >= 0) continue;
+                        o.IndexPlayer = player;
+                        o.IndexCategory = category;
+                    }
+                }
+            }
     }
 
     /// <summary>
@@ -154,6 +241,7 @@ public sealed partial class VillageSystem : ISaveSection
         int n = r.Count(40);
         for (int i = 0; i < n; i++) orders.Add(SettlerOrder.Load(r, ById, load));
         if (version == 0) r.UInt32();
+        savedIndex = r.Tails is not null && r.Tail(OrderIndexTail, 0) is { } tail ? LoadOrderIndex(tail) : null;
     }
 
     /// <summary>
@@ -174,7 +262,8 @@ public sealed partial class VillageSystem : ISaveSection
     /// <c>NVillage::System::PostLoad</c> S 00559cd0: per building in vector order its post-load (the anchor marked in object layer
     /// 1 and "building added", S 0055c260; the ware requests checked against the transport's needs of the building, which hold the
     /// serving packages) and its category lists (<c>IndexBuilding</c>); every remains object; the order system (the street
-    /// orders' target flags, the index rebuilt from the order vector, S 005625c0). Then the presentation's state events: a
+    /// orders' target flags, the index rebuilt from the order vector, S 005625c0, then put back as the save's tail holds it,
+    /// <see cref="OrderIndexTail"/>). Then the presentation's state events: a
     /// paused site, a running upgrade, the production and the training of a finished building.
     /// </summary>
     public void PostLoad(SaveLoad load)
@@ -209,6 +298,8 @@ public sealed partial class VillageSystem : ISaveSection
             }
             IndexOrder(o, player);
         }
+        if (savedIndex is { } index) RestoreOrderIndex(index, load);
+        savedIndex = null;
         foreach (var b in buildings)
         {
             World.Emit(b.Added(AddReason.Loaded));
@@ -250,9 +341,6 @@ public sealed partial class VillageSystem : ISaveSection
     }
 
     // ── checksum and state ──────────────────────────────────────────────────────────────────────────────────────────
-
-    /// <inheritdoc/>
-    public override int ChecksumOrder => 3;
 
     /// <summary>
     /// <c>NVillage::System::StoreChecksum</c> S 00557d10, item 3 of <c>nGame::System::ComputeChecksum</c> S 00784080, as a

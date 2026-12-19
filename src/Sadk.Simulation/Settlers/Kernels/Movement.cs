@@ -30,7 +30,11 @@ public sealed partial class RoughMover
 {
     readonly Movement m;
 
-    internal RoughMover(Movement movement) => m = movement;
+    internal RoughMover(Movement movement)
+    {
+        m = movement;
+        Path.Owner = movement;
+    }
 
     /// <summary>
     /// <c>+0x0c</c>: set when placed on a cell by a walk start, cleared when a walk is stopped for another one.
@@ -164,9 +168,21 @@ public sealed partial class FineMover
     internal FineMover(Movement movement) => m = movement;
 
     /// <summary>
-    /// <c>+0x0c</c> (<c>movement +0xd4</c>): fine mode.
+    /// <c>+0x0c</c> (<c>movement +0xd4</c>): fine mode. A change is a change of the walker's motion sample
+    /// (<see cref="Movement.Moved"/>).
     /// </summary>
-    public bool Moving { get; private set; }
+    public bool Moving
+    {
+        get => moving;
+        private set
+        {
+            if (moving == value) return;
+            moving = value;
+            m.Moved?.Invoke();
+        }
+    }
+
+    bool moving;
 
     /// <summary>
     /// <c>+0x10</c>: the fine position the current step starts from.
@@ -303,8 +319,27 @@ public partial class Movement
         Speed = speed;
         Rough = new RoughMover(this);
         Fine = new FineMover(this);
+        Interpolator.MovingChanged = OnInterpolatorMovingChanged;
         SetCellPosition(cell);
     }
+
+    void OnInterpolatorMovingChanged() => Changed?.Invoke();
+
+    /// <summary>
+    /// Called where the walker's state that the presentation draws and reads besides the motion changes
+    /// (docs/remake/sim-boundary.md §4.4): its cell, the start and the end of the movement, and in a
+    /// <see cref="SettlerMovement"/> the flag queue and the ship. The settler marks itself and its render inputs for the
+    /// announcement after the tick (<c>SettlerSystem.MarkRenderInputs</c>). Presentation bookkeeping: the simulation's results
+    /// do not depend on it.
+    /// </summary>
+    internal Action? Changed { get; set; }
+
+    /// <summary>
+    /// Called where only the walker's motion sample changes (its fine position, fine mode, the path mode): the settler marks
+    /// itself for the next collection without its render inputs (<c>SettlerSystem.MarkMotion</c>). Bookkeeping as
+    /// <see cref="Changed"/>.
+    /// </summary>
+    internal Action? Moved { get; set; }
 
     /// <summary>
     /// The world's shared walking services.
@@ -354,9 +389,20 @@ public partial class Movement
     public int StopDistance { get; set; }
 
     /// <summary>
-    /// <c>+0x11c</c>: the position in fine units.
+    /// <c>+0x11c</c>: the position in fine units. A change calls <see cref="Moved"/>.
     /// </summary>
-    public FinePoint FinePos { get; set; }
+    public FinePoint FinePos
+    {
+        get => finePos;
+        set
+        {
+            if (finePos == value) return;
+            finePos = value;
+            Moved?.Invoke();
+        }
+    }
+
+    FinePoint finePos;
 
     /// <summary>
     /// <c>+0x124</c>: finish the current step, then stop.
@@ -364,9 +410,20 @@ public partial class Movement
     public bool HoldStep { get; set; }
 
     /// <summary>
-    /// <c>+0x128</c>: the logic cell.
+    /// <c>+0x128</c>: the logic cell. A change calls <see cref="Changed"/>.
     /// </summary>
-    public GridCell Cell { get; set; }
+    public GridCell Cell
+    {
+        get => logicCell;
+        set
+        {
+            if (logicCell == value) return;
+            logicCell = value;
+            Changed?.Invoke();
+        }
+    }
+
+    GridCell logicCell;
 
     /// <summary>
     /// Fine mode (<c>+0xd4</c>), the latch of <see cref="FineMover"/>.

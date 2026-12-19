@@ -72,7 +72,15 @@ public sealed partial class LobbySetupGameDialog : Control
     LobbySelectMapDialog? selectMapDialog;
     Hud.LoadSavePanel? savePicker;
     // the save the host chose, until its map is the room's (SetMap)
-    (string Name, byte[] Plain, Sadk.Engine.Simulation.MatchSetup Setup, int Tick, string MapPath)? pendingSave;
+    (string Name, byte[] Plain, Sadk.Engine.Simulation.MatchSetup Setup, int Tick, string MapPath, string Path)? pendingSave;
+
+    /// <summary>
+    /// The file of the save the host chose for a room on <paramref name="mapPath"/> that is not open yet (<see cref="ChooseSave"/>): when
+    /// the map needs another mod set the overlay opens again in it and chooses the save there once the room is open, so the choice
+    /// is kept. Null when no save waits for that map.
+    /// </summary>
+    public string? PendingSaveFor(string mapPath) =>
+        pendingSave is { } s && string.Equals(s.MapPath, mapPath, StringComparison.OrdinalIgnoreCase) ? s.Path : null;
     LobbySetPasswordDialog? setPasswordDialog;
 
     NetSession? session;
@@ -280,7 +288,7 @@ public sealed partial class LobbySetupGameDialog : Control
                 return;
             }
             int tick = Registry is { } registry ? Sadk.Engine.Simulation.SaveGame.Parse(plain, registry).Tick : 0;
-            pendingSave = (Path.GetFileNameWithoutExtension(path), plain, setup, tick, map.Path);
+            pendingSave = (Path.GetFileNameWithoutExtension(path), plain, setup, tick, map.Path, path);
             MapRequested?.Invoke(map);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or Sadk.Engine.Simulation.SaveFormatException)
@@ -455,6 +463,12 @@ public sealed partial class LobbySetupGameDialog : Control
         if (!isHost && privateButton?.Label is { } pl) pl.Text = Locale.Localize("!DUMMY_PASSWORD_STARS");
     }
 
+    // the remake's: after the ready state, how a joined player came in to the host (its own network, direct, punched, relayed;
+    // NetSession.WayInOf, docs/remake/multiplayer.md §3); nothing for the host's row, a computer's and while it is not known
+    string WayIn(SessionSlot slot) =>
+        slot.Kind == SlotKindNet.Human && session?.WayInOf(slot.Owner) is { } way and not LinkPath.Unknown
+            ? " · " + Locale.Localize(Core.Game.Rendering.Hud.NetInfoLines.WayKey(way)) : "";
+
     void RefreshRow(int i, SessionDescription desc, bool isHost, int ownSlot)
     {
         var row = rows[i];
@@ -470,7 +484,7 @@ public sealed partial class LobbySetupGameDialog : Control
         if (inRange && row.Status is not null)
         {
             bool ok = slot.IsReady(allowDropped: false) && desc.ArePlayerIndicesUnique() && desc.AreColorsUnique();
-            row.Status.Text = Locale.Localize(ok ? "!LOBBY_PLAYER_READY" : "!LOBBY_PLAYER_NOT_READY");
+            row.Status.Text = Locale.Localize(ok ? "!LOBBY_PLAYER_READY" : "!LOBBY_PLAYER_NOT_READY") + WayIn(slot);
             row.Status.SelfModulate = ok ? new Color(0f, 1f, 0f, 1f) : new Color(1f, 0f, 0f, 1f);
         }
 

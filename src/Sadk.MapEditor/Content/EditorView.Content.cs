@@ -42,7 +42,7 @@ public sealed partial class EditorView
         var mods = content.ApplyTo(s.Mods);
         if (mods.Same(s.Mods)) return Locale.Fetch("!core.mapeditor.dialog.nothing");
         GD.Print($"core.mapeditor: the map's own content {content.ModId}: textures [{string.Join(", ", content.Textures.Select(t => t.Key))}], " +
-            $"sounds [{string.Join(", ", content.Sounds.Select(x => x.Key))}]");
+            $"looks [{string.Join(", ", content.Looks.Select(l => l.Key))}], sounds [{string.Join(", ", content.Sounds.Select(x => x.Key))}]");
         bool again = false;
         if (c.Mod.Maps is { } maps)
         {

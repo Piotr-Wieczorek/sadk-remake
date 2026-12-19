@@ -11,17 +11,19 @@ namespace Core.MapEditor.Logic;
 /// What the logical editor's and Swap objects' dialogs share of an open editor (docs/remake/map-editor.md §3.6, §3.7): the
 /// registered parts as a catalog, and the copy of the world Collect runs on, so Collect shows exactly what Apply would change
 /// without touching the edited map (no id taken, nothing announced): the map as Save would write it (<see cref="EditorContext.Snapshot"/>)
-/// built into a world of its own, kept until the map is edited, each Collect undone on it.
+/// built into a world of its own, kept until the map is edited, each Collect undone on it. While a dialog that collects is open
+/// the copy is built again on a worker after every edit (<see cref="Follow"/>), so Collect finds it ready.
 /// </summary>
 [ModApi(Since = "0.3")]
 public static class LogicEditor
 {
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<EditorContext, Scratch> scratch = new();
 
-    sealed class Scratch(int version, MapEditing edit)
+    // the copy of one version of the map, built or being built on a worker
+    sealed class Scratch(int version, Task<MapEditing> edit)
     {
         public int Version { get; } = version;
-        public MapEditing Edit { get; } = edit;
+        public Task<MapEditing> Edit { get; } = edit;
     }
 
     /// <summary>
@@ -30,27 +32,72 @@ public static class LogicEditor
     public static LogicCatalog Catalog(EditorContext c) => LogicCatalog.Registered(c.Registry, c.ObjectData.Resources);
 
     /// <summary>
-    /// Runs <paramref name="collect"/> on a copy of the edited world inside an edit that is undone afterwards; its result.
+    /// Runs <paramref name="collect"/> on a copy of the edited world inside an edit that is undone afterwards; its result. A copy
+    /// still being built for this version of the map is waited for; without one it is built now.
     /// </summary>
     public static T OnCopy<T>(EditorContext c, Func<MapEditing, T> collect)
     {
-        if (!scratch.TryGetValue(c, out var s) || s.Version != c.SnapshotVersion)
-        {
-            if (c.Mod.Simulation is not { } catalog) throw new InvalidOperationException("the mod set has no simulation");
-            var loaded = new LoadedMap(c.Session.Loaded.Ref, c.Snapshot, false);
-            var world = EditorWorlds.Build(catalog, c.Registry, loaded);
-            s = new Scratch(c.SnapshotVersion, new MapEditing(world) { CanTurn = c.Edit.CanTurn });
-            scratch.AddOrUpdate(c, s);
-        }
-        s.Edit.Begin("collect");
-        try { return collect(s.Edit); }
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        var edit = Prepare(c).Edit.GetAwaiter().GetResult();
+        var waited = System.Diagnostics.Stopwatch.GetElapsedTime(start);
+        edit.Begin("collect");
+        try { return collect(edit); }
         finally
         {
-            var record = s.Edit.End();
-            s.Edit.Undo(record);
-            s.Edit.World.TakeEvents();
+            var record = edit.End();
+            edit.Undo(record);
+            edit.World.TakeEvents();
+            GD.Print(string.Create(CultureInfo.InvariantCulture,
+                $"core.mapeditor.logic: Collect waited {waited.TotalMilliseconds:0.#} ms for its copy and ran in {(System.Diagnostics.Stopwatch.GetElapsedTime(start) - waited).TotalMilliseconds:0.#} ms"));
         }
     }
+
+    /// <summary>
+    /// Keeps the copy of the edited world for Collect ready while a dialog that collects is open: its build is started now and
+    /// after every edit, on a worker; the main thread only exports the map (<see cref="EditorContext.Snapshot"/>, which the
+    /// overlays read too). A build overtaken by a later edit runs to its end and is dropped. Disposing stops following.
+    /// </summary>
+    internal static IDisposable Follow(EditorContext c)
+    {
+        if (c.Mod.Simulation is null) return new Following(c, null);
+        void Edited(Sadk.Engine.Simulation.GridRect _) => Prepare(c);
+        Prepare(c);
+        c.MapEdited += Edited;
+        return new Following(c, Edited);
+    }
+
+    sealed class Following(EditorContext c, Action<Sadk.Engine.Simulation.GridRect>? edited) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (edited is not null) c.MapEdited -= edited;
+        }
+    }
+
+    // the copy of the map's current version: the kept one, or one started on a worker from the map as Save would write it
+    static Scratch Prepare(EditorContext c)
+    {
+        if (scratch.TryGetValue(c, out var s) && s.Version == c.SnapshotVersion) return s;
+        if (c.Mod.Simulation is not { } catalog) throw new InvalidOperationException("the mod set has no simulation");
+        var loaded = new LoadedMap(c.Session.Loaded.Ref, c.Snapshot, false);
+        s = new Scratch(c.SnapshotVersion, BuildCopy(catalog, c.Registry, loaded, c.Edit.CanTurn));
+        scratch.AddOrUpdate(c, s);
+        return s;
+    }
+
+    /// <summary>
+    /// A world of an edited map's export (<see cref="EditorWorlds.Build"/>) with its edit tracker, built on a worker: the build
+    /// reads only the export, the mod set's simulation and its registry, which no one writes while the editor is open.
+    /// </summary>
+    internal static Task<MapEditing> BuildCopy(SimulationCatalog catalog, Sadk.Engine.Registry.Registry registry, LoadedMap map, bool canTurn) =>
+        Task.Run(() =>
+        {
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            var edit = new MapEditing(EditorWorlds.Build(catalog, registry, map)) { CanTurn = canTurn };
+            GD.Print(string.Create(CultureInfo.InvariantCulture,
+                $"core.mapeditor.logic: Collect's copy of the map built in {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:0.#} ms on a worker"));
+            return edit;
+        });
 
     /// <summary>
     /// A colour of <c>#rrggbb</c> (orange when it is none), drawn half transparent.

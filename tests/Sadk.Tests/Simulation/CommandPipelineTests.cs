@@ -95,7 +95,7 @@ public sealed class CommandPipelineTests
         // this machine's player is 2, who does not take part
         var host = new SimHost(world, new OfflineTransport(catalog.Commands), SimKit.Options() with { LocalPlayer = 2 });
         host.Advance(0, 0);
-        uint before = world.ComputeChecksum();
+        uint before = world.ComputeStateHash();
         host.Submit(new SetDefenseFactor(0.9f));
         host.Submit(new Note(-1));
         var gap = host.Advance(0, 0).Records.Single();
@@ -105,7 +105,7 @@ public sealed class CommandPipelineTests
             new CommandResolved(2, "test.note", CommandResult.Refused("negative")),
         }, gap.Events.ToArray());
         Assert.Equal(0.5f, world.System<PlayerTable>()[2].Military.DefenseFactor);
-        Assert.Equal(before, world.ComputeChecksum());
+        Assert.Equal(before, world.ComputeStateHash());
         Assert.Equal(2, host.Log.Commands.Count);            // refused commands ran their validation: they are logged
         // the allocation factors have no active check in the original; a player index outside the table is refused
         host.Submit(new SetNearAllocationFactor(0.25f));
@@ -122,16 +122,16 @@ public sealed class CommandPipelineTests
     {
         var (world, host, _) = SimKit.Offline();
         host.Advance(0, 0);
-        uint before = world.ComputeChecksum();
+        uint before = world.ComputeStateHash();
         host.Submit(new SetDefenseFactor(0.8f));
         host.Submit(new SetFarAllocationFactor(0.2f));
         host.Advance(0, 0);
         var military = world.View<IPlayersView>()!.MilitaryOf(0);
         Assert.Equal((0.8f, 0.2f), (military.DefenseFactor, military.FarFactor));
-        Assert.NotEqual(before, world.ComputeChecksum());
+        Assert.NotEqual(before, world.ComputeStateHash());
         host.Submit(new ResetMilitarySettings());
         host.Advance(0, 0);
-        Assert.Equal(before, world.ComputeChecksum());
+        Assert.Equal(before, world.ComputeStateHash());
     }
 
     [Fact]

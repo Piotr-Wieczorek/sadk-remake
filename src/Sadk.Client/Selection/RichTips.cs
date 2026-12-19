@@ -1,8 +1,10 @@
+using Sadk.Engine;
 using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 using Sadk.Engine.Text;
 
 namespace Core.Game.Rendering.Selection;
@@ -275,7 +277,7 @@ public sealed partial class InfoboxBuildingTip : UiRichTip
 
 /// <summary>
 /// The soldier tip (<c>nMenu::TooltipSoldier::ShowFor</c> S 00648070; template <c>tipSoldier</c>, 246 × 60): only for a settler
-/// that exists and is a soldier (<see cref="TryMake"/> gives null otherwise, and no tip opens): its good's name in
+/// that exists and is a soldier (<see cref="Make"/>: otherwise nothing of the tip is seen): its good's name in
 /// <c>lbName</c>, its life points and its good's health in <c>lbHealth</c>, its armour and hit damage with the sacrifice bonus
 /// (<see cref="RichTipRules.WithBonus"/>) in <c>lbArmor</c> and <c>lbDamage</c>, and <c>!RANK</c> with its level + 1 in
 /// <c>lbRank</c>.
@@ -284,31 +286,83 @@ public sealed partial class SoldierTip : UiRichTip
 {
     public SoldierTip() { }
 
-    SoldierTip(UiBuilder ui, GoodDef good, ISoldierView s) : base(ui, RichTipKinds.Soldier)
+    // the tip stays empty and unseen until the world has answered for its soldier
+    SoldierTip(UiBuilder ui) : base(ui, RichTipKinds.Soldier)
     {
-        if (Root is null) return;
+        if (Root is not null) Root.Visible = false;
+    }
+
+    /// <summary>
+    /// Whether the world has answered for the tip's settler, and whether it is a soldier (the tip shows).
+    /// </summary>
+    public bool Answered { get; private set; }
+
+    void Fill(in SoldierTipFacts s)
+    {
+        Answered = true;
+        if (Root is null || s.Good is not { } good || good.Soldier is null) return;
         SetText("lbName", Text(good.Name));
         SetText("lbHealth", RichTipRules.Health(s.LifePoints, good.Soldier.Health));
         SetText("lbArmor", RichTipRules.WithBonus(good.Soldier.Armor, s.Armor));
         SetText("lbDamage", RichTipRules.WithBonus(good.Soldier.HitDamage, s.HitDamage));
         // MilitaryConfig::FindSoldierLevel with the local player's tribe (the active screen's player)
         SetText("lbRank", RichTipRules.RankText(Text(RichTipRules.Rank), s.Level));
+        Root.Visible = true;
     }
 
     /// <summary>
-    /// The tip for the settler <paramref name="id"/>, null when it is gone or no soldier.
+    /// The tip for the settler <paramref name="id"/>: its values are asked of the world once (<see cref="SoldierTipQuery"/>)
+    /// and the tip shows with the answer, a frame later while the match runs; for a settler that is gone or no soldier it
+    /// stays unseen (null when that is known at once, or without a valid id).
     /// </summary>
-    public static SoldierTip? TryMake(UiBuilder ui, IWorldView world, EntityId id) =>
-        id.IsValid && world.TryGet<ISoldierView>(id, out var s) && world.TryGet<ISettlerView>(id, out var settler)
-            && settler.SettlerType == SettlerType.Soldier && s.Type?.Definition is GoodDef good
-            ? new SoldierTip(ui, good, s) : null;
+    /// <param name="ui">the builder with <c>templates.xml</c></param>
+    /// <param name="questions">asks the world (the match's menu selection)</param>
+    /// <param name="id">the settler</param>
+    public static SoldierTip? Make(UiBuilder ui, MenuSelection questions, EntityId id)
+    {
+        if (!id.IsValid) return null;
+        var tip = new SoldierTip(ui);
+        bool soldier = false;
+        questions.Ask(new SoldierTipQuery(id), facts =>
+        {
+            soldier = facts.Good is not null;
+            if (IsInstanceValid(tip)) tip.Fill(facts);
+        });
+        if (tip.Answered && !soldier)
+        {
+            tip.Free();
+            return null;
+        }
+        return tip;
+    }
 }
 
 /// <summary>
-/// What the base game's rich tips read in a match: the builder with <c>templates.xml</c>, the world shown, the local player's
-/// tribe and a good's icon (<c>iconconfig.xml</c>). The world and the tribe are read when a tip opens.
+/// What the soldier tip shows of its soldier (<see cref="SoldierTipQuery"/>): its good (null: the settler is gone or no
+/// soldier), its life points, its armour and hit damage with the sacrifice bonus, and its level.
 /// </summary>
-public sealed record RichTipSource(UiBuilder Ui, Func<IWorldView> World, Func<TribeDef?> Tribe, Func<GoodDef, Texture2D?> Icon);
+[ModApi(Since = "0.3")]
+public readonly record struct SoldierTipFacts(GoodDef? Good, int LifePoints, int Armor, int HitDamage, int Level);
+
+/// <summary>
+/// The soldier tip's question, asked once when the tip opens (sim-boundary.md §4.4).
+/// </summary>
+[ModApi(Since = "0.3")]
+public sealed record SoldierTipQuery(EntityId Id) : IWorldQuery<SoldierTipFacts>
+{
+    /// <inheritdoc/>
+    public SoldierTipFacts Answer(IWorldView live) =>
+        Id.IsValid && live.TryGet<ISoldierView>(Id, out var s) && live.TryGet<ISettlerView>(Id, out var settler)
+            && settler.SettlerType == SettlerType.Soldier && s.Type?.Definition is GoodDef { Soldier: not null } good
+            ? new SoldierTipFacts(good, s.LifePoints, s.Armor, s.HitDamage, s.Level) : default;
+}
+
+/// <summary>
+/// What the base game's rich tips read in a match: the builder with <c>templates.xml</c>, the match's menu selection (through
+/// which a tip asks the world, <see cref="MenuSelection.Ask{TResult}(IWorldQuery{TResult}, Action{TResult})"/>), the local
+/// player's tribe and a good's icon (<c>iconconfig.xml</c>). The tribe is read when a tip opens.
+/// </summary>
+public sealed record RichTipSource(UiBuilder Ui, MenuSelection Questions, Func<TribeDef?> Tribe, Func<GoodDef, Texture2D?> Icon);
 
 /// <summary>
 /// The base game's rich tips (<c>TooltipCache</c>, S 0062bfd0) in the tip host's registry (<see cref="UiTips"/>): registered
@@ -352,7 +406,7 @@ public static class RichTips
         UiTips.RegisterProvider(RichTipKinds.InfoboxBuilding, (_, data) =>
             Current is { } m && Def<BuildingDef>(data) is { } b ? new InfoboxBuildingTip(m.Ui, b, m.Tribe()) : null),
         UiTips.RegisterProvider(RichTipKinds.Soldier, (_, data) =>
-            Current is { } m && data is EntityId id ? SoldierTip.TryMake(m.Ui, m.World(), id) : null),
+            Current is { } m && data is EntityId id ? SoldierTip.Make(m.Ui, m.Questions, id) : null),
         UiTips.RegisterProvider(RichTipKinds.Sacrifice, (_, data) =>
             Current is { } m && Def<SacrificeDef>(data) is { } s ? new SacrificeTip(m.Ui, s, m.Icon) : null),
     };

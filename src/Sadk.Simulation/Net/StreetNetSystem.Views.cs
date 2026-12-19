@@ -27,7 +27,9 @@ public sealed partial class StreetNetSystem : IStreetNetView, IStreetNetQueries
     bool IStreetNetView.LinksOf(EntityId flag, List<FlagLinkView> into)
     {
         if (FlagById(flag) is not { } f) return false;
-        foreach (var l in f.Links) into.Add(new FlagLinkView(l.Other.Id, l.Street.Id));
+        // walked by index: a foreach over the interface makes an enumerator object per flag and read
+        var links = f.Links;
+        for (int i = 0; i < links.Count; i++) into.Add(new FlagLinkView(links[i].Other.Id, links[i].Street.Id));
         return true;
     }
 
@@ -43,7 +45,11 @@ public sealed partial class StreetNetSystem : IStreetNetView, IStreetNetQueries
         }
         // the overflow place (remake addition, IFlagOverflowRule) as one more stack without a filter while it holds a package
         if (f.Stacks.Overflow is { Count: > 0 } overflow)
-            into.Add(new FlagStackView(null, overflow.Count, f.Stacks.OverflowCapacity) { Packages = overflow.Select(p => p.Id).ToArray() });
+        {
+            var ids = new EntityId[overflow.Count];
+            for (int k = 0; k < ids.Length; k++) ids[k] = overflow[k].Id;
+            into.Add(new FlagStackView(null, overflow.Count, f.Stacks.OverflowCapacity) { Packages = ids });
+        }
         return true;
     }
 
@@ -71,7 +77,7 @@ public sealed partial class StreetNetSystem : IStreetNetView, IStreetNetQueries
     {
         cells.Clear();
         if (path.Count == 0 || !Map.InMap(to) || !Map.InMap(path[^1])) return false;
-        previewSearch ??= new AStar(Map.Grid);
+        previewSearch ??= new AStar(Map.Grid, Map.SearchNodes);
         previewCosts ??= new StreetSearch(this);
         previewPath.Clear();
         previewPath.AddRange(path);

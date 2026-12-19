@@ -28,6 +28,13 @@ public sealed class McpMod : IClientMod
         context = ctx;
         tree = (SceneTree)Godot.Engine.GetMainLoop();
         screen = new GameScreen(tree);
+        // the match's context comes and goes with each match
+        var seen = screen;
+        matchPart = Core.Game.Rendering.MatchParts.Register("tools.sadkmcp", c =>
+        {
+            seen.Context = c;
+            return new Left(() => { if (ReferenceEquals(seen.Context, c)) seen.Context = null; });
+        });
         clock = new AgentClock(screen, () => Setting<string>(McpSettings.Clock) == McpSettings.AgentClock);
         // the settings are declared by the settings stage, which runs after the entry points: the server starts with the first
         // frame of the loaded set
@@ -36,6 +43,12 @@ public sealed class McpMod : IClientMod
 
     ModContext? context;
     bool started;
+    IDisposable? matchPart;
+
+    sealed class Left(Action left) : IDisposable
+    {
+        public void Dispose() => left();
+    }
 
     void StartServer(ModContext ctx)
     {
@@ -58,6 +71,8 @@ public sealed class McpMod : IClientMod
     public void OnUnload(ModContext ctx)
     {
         if (tree is not null) tree.ProcessFrame -= OnFrame;
+        matchPart?.Dispose();
+        matchPart = null;
         server?.Dispose();
         server = null;
         clock?.Release();

@@ -240,7 +240,7 @@ public sealed partial class CinematicScreen : CanvasLayer, ICinematicView
         var c = match;
         // focus canReceiveFocus="false": the cinematic's minimap takes no clicks
         minimap = new MinimapView(ui, e, rc, c.Map, c.World, c.Local, c.Colours, (_, _, _) => { }, c.Renderer,
-            MinimapSymbols.Read(rc.Document(MinimapSymbols.File))) { MouseFilter = Control.MouseFilterEnum.Ignore };
+            MinimapSymbols.Read(rc.Document(MinimapSymbols.File)), c.Host) { MouseFilter = Control.MouseFilterEnum.Ignore };
         holder.AddChild(minimap);
         holder.MoveChild(minimap, 0);
         minimapFeed = c.Events.OnRecord(r =>

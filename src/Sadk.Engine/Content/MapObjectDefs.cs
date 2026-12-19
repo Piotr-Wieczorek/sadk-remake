@@ -282,6 +282,20 @@ public class AnimalDef : Def
     public float IdleTimeFactor { get => idleTimeFactor; set => Set(ref idleTimeFactor, value); }
 
     /// <summary>
+    /// The values the animal's movement divides by or spreads with: the speed above 0 (a step lasts
+    /// <c>distance / speed</c> ticks, <c>Animal::BeginStep</c> S 007728d0: at 0 the animal never ends a step), the move
+    /// distance and the idle factor 0 or more (the idle counter's spread, <c>SpawnAnimal</c> S 00540f40). A mod's value out of
+    /// range is refused when the data loads.
+    /// </summary>
+    public override void Validate(ValidationContext ctx)
+    {
+        base.Validate(ctx);
+        if (!(MovementSpeed > 0f)) ctx.Error($"MovementSpeed (an_setMovementSpeed) is {MovementSpeed}: it must be above 0");
+        if (MoveDistance < 0) ctx.Error($"MoveDistance (an_setMoveDistance) is {MoveDistance}: it must be 0 or more");
+        if (!(IdleTimeFactor >= 0f)) ctx.Error($"IdleTimeFactor (an_setIdleTimeFactor) is {IdleTimeFactor}: it must be 0 or more");
+    }
+
+    /// <summary>
     /// <c>an_addStackGood(a, tribe, good)</c>: what a hunter of that tribe gets (readers S 00554f50, S 00554fe0,
     /// S 00555070); appended per tribe.
     /// </summary>

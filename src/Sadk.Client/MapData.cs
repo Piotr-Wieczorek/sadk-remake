@@ -169,6 +169,27 @@ public sealed class MapData : IDisposable
     }
 
     /// <summary>
+    /// The patterns the content can put on the map during a match and the map may not hold yet: every deposit type's
+    /// underground patterns (<see cref="DepositDef.UndergroundPatterns"/>, sown under a field or a growing stone:
+    /// <c>NMovie::Working::Update</c> S 0077ebf0), as map pattern ids in definition order, each once. The terrain loads their
+    /// pictures with the map's, so the first sown field uploads nothing in the middle of play; a pattern a script or a mod
+    /// sets beyond these goes into a free layer of its picture array (<see cref="Terrain.TerrainLayer.PictureSpareLayers"/>).
+    /// </summary>
+    public IReadOnlyList<int> LaterPatterns() => LaterPatterns(Registry);
+
+    /// <inheritdoc cref="LaterPatterns()"/>
+    public static IReadOnlyList<int> LaterPatterns(Sadk.Engine.Registry.Registry registry)
+    {
+        var ids = new List<int>();
+        if (!registry.TryGetKind(BaseKinds.Deposit, out _)) return ids;
+        foreach (var e in registry.Entries(BaseKinds.Deposit))
+            if (e.Definition is DepositDef d)
+                foreach (var r in d.UndergroundPatterns)
+                    if (r.Entry?.Id is { } id && !ids.Contains(id)) ids.Add(id);
+        return ids;
+    }
+
+    /// <summary>
     /// The registry's pattern for a map pattern id (<c>pa_*</c>, <c>PatternDef</c>), or null.
     /// </summary>
     public PatternDef? PatternDefOf(int mapPatternId) =>
@@ -224,7 +245,9 @@ public sealed class MapData : IDisposable
         return (4 * x0 + 2 * (y0 & 1), 4 * y0, Math.Min(4 * x1 + 2 * (y1 & 1), m.VertexWidth - 1), Math.Min(4 * y1, m.VertexHeight - 1));
     }
 
-    TerrainBlock ComputeBlock(int bx, int by)
+    // a block's bounds, heights and the pattern ids of its cells, these refilled into the block's set before when it is given
+    // (a height change makes no new set)
+    TerrainBlock ComputeBlock(int bx, int by, IReadOnlySet<int>? patternIds = null)
     {
         var m = Map;
         var g = Geometry;
@@ -233,7 +256,8 @@ public sealed class MapData : IDisposable
         int lo = int.MaxValue, hi = int.MinValue;
         for (int vy = vy0; vy <= vy1; vy++)
             for (int vx = vx0; vx <= vx1; vx++) { int h = m.HeightAt(vx, vy); lo = Math.Min(lo, h); hi = Math.Max(hi, h); }
-        var ids = new HashSet<int>();
+        var ids = patternIds as HashSet<int> ?? new HashSet<int>();
+        ids.Clear();
         for (int y = y0; y <= y1; y++)
             for (int x = x0; x <= x1; x++) ids.Add(m.Patterns[m.CellIndex(x, y)]);
         var a = g.Vertex(vx0, vy0);
@@ -257,7 +281,7 @@ public sealed class MapData : IDisposable
         {
             var (vx0, vy0, vx1, vy1) = BlockVertices(blocks[i].X, blocks[i].Y);
             if (vx1 < x0 || vx0 > x1 || vy1 < y0 || vy0 > y1) continue;
-            blocks[i] = ComputeBlock(blocks[i].X, blocks[i].Y);
+            blocks[i] = ComputeBlock(blocks[i].X, blocks[i].Y, blocks[i].PatternIds);
         }
         return changed;
     }

@@ -225,7 +225,7 @@ public sealed class ChestMatchTests
 
         RunTcp(new[] { host, client }, 100);
         Assert.True(host.Session.InSync && client.Session.InSync, host.Session.ChecksumReport);
-        Assert.Equal(host.World.ComputeChecksum(), client.World.ComputeChecksum());
+        Assert.Equal(host.World.ComputeStateHash(), client.World.ComputeStateHash());
         Assert.Equal(host.World.ComputeStateHash(), client.World.ComputeStateHash());
     }
 
@@ -256,7 +256,7 @@ public sealed class ChestMatchTests
         RunTcp(new[] { host, client }, owningTime + 2, timeoutMs: 30_000);
 
         Assert.True(host.Session.InSync && client.Session.InSync, host.Session.ChecksumReport);
-        Assert.Equal(host.World.ComputeChecksum(), client.World.ComputeChecksum());
+        Assert.Equal(host.World.ComputeStateHash(), client.World.ComputeStateHash());
         Assert.Equal(host.World.ComputeStateHash(), client.World.ComputeStateHash());
         Assert.True(hostChest.IsOpen(owningTime));
         Assert.True(clientChest.IsOpen(owningTime));
@@ -388,7 +388,7 @@ public sealed class ChestMatchTests
             var e2 = StepEvents(loadedHost, 1);
             if (e1.OfType<ChestOpened>().Any()) openedTickUninterrupted = world.Tick;
             if (e2.OfType<ChestOpened>().Any()) openedTickLoaded = loaded.Tick;
-            Assert.Equal(world.ComputeChecksum(), loaded.ComputeChecksum());
+            Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
             Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
         }
 

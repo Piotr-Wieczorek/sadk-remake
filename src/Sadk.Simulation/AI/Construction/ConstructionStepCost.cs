@@ -36,6 +36,17 @@ public sealed class ConstructionStepCost : IAStarStepCost
     /// </summary>
     public int MaxDepth => maxDepth;
 
+    /// <summary>
+    /// The cheapest step: 1, into shallow water.
+    /// </summary>
+    public const int MinStepCost = 1;
+
+    /// <summary>
+    /// The dearest step: at most the free walk's (<see cref="FreeWalkStepCost.MaxStepCost"/>; its deposit cells are blocked
+    /// here, so 7 is reached at most).
+    /// </summary>
+    public const int MaxStepCost = FreeWalkStepCost.MaxStepCost;
+
     public static ConstructionStepCost For(AiPlayer player) =>
         new(player.Map, player.World.TryGetSystem<StreetNetSystem>(out var net) ? net.MaxWaterStreetDepth : 0);
 

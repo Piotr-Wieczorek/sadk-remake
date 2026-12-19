@@ -371,7 +371,11 @@ public sealed partial class EnvironmentRig : Node3D
             depthOfField.DofBlurFarDistance = focal;
             depthOfField.DofBlurNearDistance = MathF.Max(focal, 0.1f);
         }
-        if (!renderer.IsInsideTree() || !renderer.IsShowing) return;
+        if (!renderer.IsInsideTree() || !renderer.IsShowing)
+        {
+            Mirror.Rest();
+            return;
+        }
         if (!mirrorTextureSet && Mirror.IsInsideTree())
         {
             RenderGlobals.Set("sadk_mirror_tex", Mirror.GetTexture());

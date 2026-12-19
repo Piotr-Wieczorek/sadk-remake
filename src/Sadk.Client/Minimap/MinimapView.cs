@@ -3,6 +3,8 @@ using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
+using Sadk.Session;
 using Sadk.Presentation.Rendering;
 
 namespace Core.Game.Rendering.Minimap;
@@ -69,15 +71,19 @@ public sealed partial class MinimapView : Control
     readonly bool[] changed = new bool[3];
     readonly List<ShaderMaterial> pictureMaterials = new();
     readonly SymbolLayer[] layers = new SymbolLayer[3];
-    readonly List<EntityId> queried = new();
-    readonly List<IFightView> fights = new();
+    // the host the minimap's questions are asked of (null: answered at once from the world given)
+    readonly ISimHost? host;
+    readonly MinimapSymbolsQuestion symbolsQuestion = new(-1);
+    readonly WatchedAnswer<MinimapSymbolsQuestion, MinimapSymbolsShown> symbolsWatched = new();
+    // the object overlay's buildings: asked for at a capture, painted when the answer is handed over
+    readonly Questions questions = null!;
+    bool objectsAsked, objectsDirty;
     // the rectangles of the mask and of overlay 0 changed since the last capture, and the original's dirty flag (+0x9a8)
     GridRect? dirtyMask, dirtyTerritory;
     bool dirty;
     Vector2[] frame = Array.Empty<Vector2>();
-    // the symbols drawn and the ones being collected, swapped when they differ; collected once per simulation tick
-    List<WorldSymbol> worldSymbols = new(), nextSymbols = new();
-    int symbolsTick = int.MinValue;
+    // the symbols drawn: a copy of the last answer of the symbols' question, replaced when the answer differs
+    readonly List<MinimapWorldSymbol> worldSymbols = new();
     bool hadListSymbols;
     bool dragging, panning;
     Vector2 lastPress;
@@ -105,10 +111,15 @@ public sealed partial class MinimapView : Control
     /// a jump of the view (the press), false for the moves of a left drag</param>
     /// <param name="renderer">the match's map renderer: the scene the map picture is drawn from, its camera the view frame's</param>
     /// <param name="symbols">the symbol definitions</param>
+    /// <param name="host">the host the minimap's questions are asked of (<see cref="MinimapObjectsQuery"/>,
+    /// <see cref="MinimapSymbolsQuestion"/>); null answers them at once from <paramref name="world"/></param>
     public MinimapView(UiBuilder ui, UiElement e, RenderContext rc, MapData shown, IWorldView world, int local, PlayerColours colours,
-                       Action<int, int, bool> focus, MapRenderer renderer, MinimapSymbols symbols)
+                       Action<int, int, bool> focus, MapRenderer renderer, MinimapSymbols symbols, ISimHost? host = null)
     {
         Name = "miniMap";
+        this.host = host;
+        symbolsQuestion = new MinimapSymbolsQuestion(local);
+        questions = new Questions(() => host, () => world);
         this.rc = rc;
         this.shown = shown;
         this.world = world;
@@ -213,24 +224,6 @@ public sealed partial class MinimapView : Control
         return MinimapPixels.Argb(c.R, c.G, c.B);
     }
 
-    IEnumerable<MinimapBuilding> Buildings()
-    {
-        var ids = new List<EntityId>();
-        world.Query(EntityKind.Building, GridRect.All(map.Width, map.Height), ids);
-        var chests = new List<EntityId>();
-        var work = world.View<IWorkBehaviourView>();
-        foreach (var id in ids)
-        {
-            if (!world.TryGet<IEntityView>(id, out var b) || b.Type?.Definition is not BuildingDef def) continue;
-            // only a building on its anchor cell's object layer 1 (S 005f4390 walks that layer)
-            if (map.ObjectAt(b.Cell, CellLayer.Building) != id) continue;
-            chests.Clear();
-            world.Query(EntityKind.Chest, new GridRect(b.Cell.X, b.Cell.Y, b.Cell.X, b.Cell.Y), chests);
-            yield return new MinimapBuilding(b.Cell.X, b.Cell.Y, def.Military.TerritoryBuilding, def.Depot,
-                work?.TraitsOf(def).Sacrifice == true, chests.Count > 0);
-        }
-    }
-
     /// <summary>
     /// Takes one event of a published tick record: the events that set the original's dirty flag set it (any player's
     /// exploration, a building that comes or goes, a sacrifice that starts or ends; see the class), and the rectangles whose
@@ -283,6 +276,7 @@ public sealed partial class MinimapView : Control
     public void Flush()
     {
         if (dirty && overview.Drawn) Capture();
+        PaintObjects();
         for (int i = 0; i < 3; i++)
         {
             if (!changed[i] || images[i] is not { } img || textures[i] is not { } tex) continue;
@@ -299,9 +293,25 @@ public sealed partial class MinimapView : Control
     {
         if (dirtyMask is { } m) { pixels.PaintMask(m, Explored); changed[0] = true; dirtyMask = null; }
         if (dirtyTerritory is { } t) { pixels.PaintTerritory(t, map, local, PlayerArgb); changed[1] = true; dirtyTerritory = null; }
-        pixels.PaintObjects(Buildings(), Explored, objectColours);
-        changed[2] = true;
+        objectsDirty = true;
+        PaintObjects();
         dirty = false;
+    }
+
+    // UpdateObjectOverlay S 005f4390: the buildings are asked of the world (one question at a time; a capture while one is
+    // out asks again after it) and painted when the answer is handed over, with the exploration as it is then
+    void PaintObjects()
+    {
+        questions.Take();
+        if (objectsAsked || !objectsDirty) return;
+        objectsDirty = false;
+        objectsAsked = true;
+        questions.Ask(new MinimapObjectsQuery(), found =>
+        {
+            objectsAsked = false;
+            pixels.PaintObjects(found, Explored, objectColours);
+            changed[2] = true;
+        });
     }
 
     /// <summary>
@@ -413,49 +423,20 @@ public sealed partial class MinimapView : Control
         var corners = ViewFrame();
         if (!corners.AsSpan().SequenceEqual(frame)) layers[(int)SymbolLayer.Kind.Frame].QueueRedraw();
         frame = corners;
-        if (world.Tick != symbolsTick)
+        // the ships' and fights' symbols as their question answers them for this frame (the answer changes with a tick)
+        if (symbolsWatched.TryAnswer(host, world, symbolsQuestion, out var answered)
+            && !CollectionsMarshal.AsSpan(answered.Symbols).SequenceEqual(CollectionsMarshal.AsSpan(worldSymbols)))
         {
-            symbolsTick = world.Tick;
-            CollectWorldSymbols(nextSymbols);
-            if (!CollectionsMarshal.AsSpan(nextSymbols).SequenceEqual(CollectionsMarshal.AsSpan(worldSymbols)))
-            {
-                (worldSymbols, nextSymbols) = (nextSymbols, worldSymbols);
-                layers[(int)SymbolLayer.Kind.World].QueueRedraw();
-            }
+            worldSymbols.Clear();
+            worldSymbols.AddRange(answered.Symbols);
+            layers[(int)SymbolLayer.Kind.World].QueueRedraw();
         }
         bool list = Symbols.Symbols.Count > 0;
         if (list || hadListSymbols) layers[(int)SymbolLayer.Kind.List].QueueRedraw();
         hadListSymbols = list;
     }
 
-    // MiniMap::RenderSymbols S 005f5bb0 items 1 to 3, in its order: the local player's finished ships (symbol 3: the
-    // construction's remaining work 1 and 2 are both <= 0), at the ship's cell; the fights the local player is a side of
-    // (symbol 4), at the target building's anchor cell; then the other fights at half alpha, unless both sides are enemies
-    // of the local player (Player::IsEnemyOf S 005be280); a fight counts once its target reference is bound. There is no fog
-    // test, no blinking and no age
-    void CollectWorldSymbols(List<WorldSymbol> list)
-    {
-        var all = GridRect.All(map.Width, map.Height);
-        list.Clear();
-        queried.Clear();
-        world.Query(EntityKind.Ship, all, queried);
-        foreach (var id in queried)
-            if (world.TryGet<IShipView>(id, out var s) && s.Owner == local && s.Finished && !s.Cell.IsNone)
-                list.Add(new WorldSymbol(3, s.Cell.X, s.Cell.Y, 1f));
-        queried.Clear();
-        world.Query(EntityKind.Fight, all, queried);
-        fights.Clear();
-        foreach (var id in queried)
-            if (world.TryGet<IFightView>(id, out var f) && f.Target.IsValid && !f.Cell.IsNone) fights.Add(f);
-        queried.Clear();
-        foreach (var f in fights)
-            if (f.AttackerPlayer == local || f.DefenderPlayer == local) list.Add(new WorldSymbol(4, f.Cell.X, f.Cell.Y, 1f));
-        foreach (var f in fights)
-            if (f.AttackerPlayer != local && f.DefenderPlayer != local
-                && !(Selection.SelectionRules.IsEnemy(world, local, f.AttackerPlayer) && Selection.SelectionRules.IsEnemy(world, local, f.DefenderPlayer)))
-                list.Add(new WorldSymbol(4, f.Cell.X, f.Cell.Y, 0.5f));
-        fights.Clear();
-    }
+    public override void _ExitTree() => symbolsWatched.Dispose();
 
     /// <summary>
     /// The camera's near and far planes the original's frustum has (<c>nGame::Camera::ResetView</c> S 007867c0: 1 and 500;
@@ -541,8 +522,6 @@ public sealed partial class MinimapView : Control
         var b = endOut ? start + d * t1 : end;
         return (a, b);
     }
-
-    readonly record struct WorldSymbol(int Type, int X, int Y, float Alpha);
 
     /// <summary>
     /// One of the three layers over the pictures, in the order <c>MiniMap::RenderSymbols</c> S 005f5bb0 draws them: the ships

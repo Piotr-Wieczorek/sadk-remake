@@ -41,6 +41,8 @@ public sealed class SwapDialog : EditDialog
     ItemList? fromList, toList, lineList;
     List<(string Kind, string Key)> fromEntries = new(), toEntries = new();
     List<string> toKinds = new();
+    // the copy Collect runs on, built after every edit while the dialog is open
+    IDisposable? copy;
 
     public SwapDialog(EditorContext c) : base(c, "!core.mapeditor.swap.title")
     {
@@ -60,6 +62,7 @@ public sealed class SwapDialog : EditDialog
 
     protected override Control BuildContent()
     {
+        copy = LogicEditor.Follow(Context);
         var box = new VBoxContainer();
         var pick = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
         var from = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -115,7 +118,11 @@ public sealed class SwapDialog : EditDialog
         into.AddChild(b);
     }
 
-    protected override void OnClosing() => Context.MapEdited -= Recount;
+    protected override void OnClosing()
+    {
+        Context.MapEdited -= Recount;
+        copy?.Dispose();
+    }
 
     // the counts follow the map and Where (map-editor.md §3.6: "how often the map has it")
     void Recount(Sadk.Engine.Simulation.GridRect _)

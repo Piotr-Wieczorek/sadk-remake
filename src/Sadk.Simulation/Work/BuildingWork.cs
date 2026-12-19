@@ -39,6 +39,11 @@ public sealed class CatapultWork : WorkBehaviour
     {
         if (job.Village.WorkerJobs.MoviesOf(job.Worker).Rest.Update()) job.Village.WorkerJobs.ChooseNextWork(job.Worker);
     }
+
+    /// <summary>
+    /// The work target follows the workplace's links only (<see cref="IWorkBehaviour.WorkTargetMoves"/>).
+    /// </summary>
+    public override bool WorkTargetMoves(in WorkContext job) => false;
 }
 
 /// <summary>
@@ -60,6 +65,11 @@ public sealed class ScholarWork : WorkBehaviour
 
     /// <inheritdoc/>
     public override bool IsScholar => true;
+
+    /// <summary>
+    /// The work target follows the workplace's links only (<see cref="IWorkBehaviour.WorkTargetMoves"/>).
+    /// </summary>
+    public override bool WorkTargetMoves(in WorkContext job) => false;
 }
 
 /// <summary>
@@ -88,6 +98,11 @@ public sealed class IdlingWork : WorkBehaviour
 
     /// <inheritdoc/>
     public override bool StartsInWork => true;
+
+    /// <summary>
+    /// The work target follows the workplace's links only (<see cref="IWorkBehaviour.WorkTargetMoves"/>).
+    /// </summary>
+    public override bool WorkTargetMoves(in WorkContext job) => false;
 }
 
 /// <summary>
@@ -112,4 +127,9 @@ public sealed class SacrificeWork : WorkBehaviour
 
     /// <inheritdoc/>
     public override bool IsSacrifice => true;
+
+    /// <summary>
+    /// The work target follows the workplace's links only (<see cref="IWorkBehaviour.WorkTargetMoves"/>).
+    /// </summary>
+    public override bool WorkTargetMoves(in WorkContext job) => false;
 }

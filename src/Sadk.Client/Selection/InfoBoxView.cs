@@ -3,6 +3,7 @@ using Core.Game.Rendering.BuildMode;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine;
 using Sadk.Engine.Simulation;
+using Sadk.Session;
 using Sadk.Presentation.Ui;
 
 namespace Core.Game.Rendering.Selection;
@@ -84,11 +85,16 @@ public sealed partial class InfoBoxView : Control
     /// </summary>
     public InfoBoxPart? Part => Visible ? part : null;
 
+    readonly WatchedAnswer<BoxContentQuery, BoxContent> content = new();
+
     /// <summary>
-    /// Shows the box <paramref name="info"/> with its layout for the selected object, its content read from the world's views
-    /// now; hides it when there is no box, no layout of it or no shown instance (<see cref="IInfoBox.Open"/>).
+    /// Shows the box <paramref name="info"/> with its layout for the selected object; hides it when there is no box, no layout
+    /// of it or no shown instance (<see cref="IInfoBox.Open"/>). Its content is a standing question
+    /// (<see cref="BoxContentQuery"/>, docs/remake/sim-boundary.md §4.4) that the thread holding the world answers with every
+    /// frame: a box opens, and follows another selected object, with the frame after the selection; without a simulation
+    /// thread (<paramref name="host"/> null or not threaded) it is read at once.
     /// </summary>
-    public void Show(IInfoBox? info, InfoBoxLayout? box, IWorldView world, SelectionTarget target, int local)
+    public void Show(IInfoBox? info, InfoBoxLayout? box, ISimHost? host, IWorldView world, SelectionTarget target, int local)
     {
         if (info is null || box is null)
         {
@@ -97,7 +103,7 @@ public sealed partial class InfoBoxView : Control
         }
         // SetSelectionKind S 00616f40: another kind's box hides the active one (its animation, InfoBox::Hide S 00631bc0) and opens
         if (Visible && shown != box.Element) Hide();
-        if (!Visible || part is null || part.Box != info)
+        if (part is null || part.Box != info)
         {
             part = info.Open();
             if (part is null)
@@ -107,7 +113,9 @@ public sealed partial class InfoBoxView : Control
             }
             part.Init(info, box.Headline, this);
         }
-        part.UpdateWithExtensions(world, target, local);
+        // the content of the frame shown now; none yet for a new question: the box stays as it is until the next frame
+        if (!content.TryAnswer(host, world, new BoxContentQuery(info.Name, target, local, box.Headline, part.NewContent), out var read)) return;
+        part.Show(read);
         shownTarget = target;
         // a new box or another shape of its members builds it again; it fades in unless it showed already with that shape (another
         // box of the same element keeps its place, as the original's one box object of the element does); another shape of the
@@ -119,6 +127,13 @@ public sealed partial class InfoBoxView : Control
         if (!fade) return;
         UiFader.Of(this).In(fadeIn, from: 0f);
     }
+
+    /// <summary>
+    /// <see cref="Show(IInfoBox?, InfoBoxLayout?, ISimHost?, IWorldView, SelectionTarget, int)"/> without a simulation thread:
+    /// the content is read from <paramref name="world"/> at once (the tests, a still world).
+    /// </summary>
+    public void Show(IInfoBox? info, InfoBoxLayout? box, IWorldView world, SelectionTarget target, int local) =>
+        Show(info, box, null, world, target, local);
 
     /// <summary>
     /// The frame's <c>fadeOutTime</c> (<c>InfoBox +0x4d4</c>, 0.2 s by the constructor S 00631820).
@@ -186,6 +201,7 @@ public sealed partial class InfoBoxView : Control
         shown = "";
         part = null;
         builtBox = null;
+        content.Dispose();
     }
 
     static void IgnoreMouse(Control c)

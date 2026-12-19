@@ -54,6 +54,17 @@ public class GameConfigDef : Def
     public float ConstructTime { get => constructTime; set => Set(ref constructTime, value); }
 
     /// <summary>
+    /// The construction time is 0 or more: a builder's stroke takes <c>1 / (units × constructTime × 4)</c> of a list
+    /// (<c>Construct::Start</c> S 0077fe70), so a negative one would take the building down. 0 builds a list in one stroke. A
+    /// mod's value out of range is refused when the data loads.
+    /// </summary>
+    public override void Validate(ValidationContext ctx)
+    {
+        base.Validate(ctx);
+        if (!(ConstructTime >= 0f)) ctx.Error($"ConstructTime (cfg_setConstructTime) is {ConstructTime}: it must be 0 or more");
+    }
+
+    /// <summary>
     /// <c>cfg_setFishingDistance</c>: cells; default 3.
     /// </summary>
     public int FishingDistance { get => fishingDistance; set => Set(ref fishingDistance, value); }
@@ -283,6 +294,9 @@ public class ShipConfigDef : Def
     public override void Validate(ValidationContext ctx)
     {
         base.Validate(ctx);
+        // a shipwright's stroke takes 1 / (units × constructTime) of the ship (ShipConstruct::Start S 0077fa30): a negative
+        // time would take it apart; 0 builds it in one stroke
+        if (!(ConstructTime >= 0f)) ctx.Error($"ConstructTime (sh_setConstructTime) is {ConstructTime}: it must be 0 or more");
         foreach (var t in ctx.Registry.Entries(BaseKinds.Tribe))
         {
             if (!Speed.ContainsKey(Ref<TribeDef>.To(t))) ctx.Warning($"tribe '{t.Key}' has no ship speed");

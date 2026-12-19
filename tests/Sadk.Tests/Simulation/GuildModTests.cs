@@ -111,7 +111,7 @@ public sealed class GuildModTests(ITestOutputHelper output)
         var again = loaded.System<GuildLedger>();
         Assert.Equal(ledger.CornBakes, again.CornBakes);
         Assert.Equal(ledger.Planks, again.Planks);
-        Assert.Equal(world.ComputeChecksum(), loaded.ComputeChecksum());
+        Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
     }
 
     /// <summary>

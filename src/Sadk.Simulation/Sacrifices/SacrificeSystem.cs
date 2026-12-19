@@ -48,7 +48,7 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     /// <c>NLogic::System +0xec</c> <c>cinematicActive</c> (logic-core.md §2.1): set by <c>nGame::System::BeginCinematic</c>
     /// S 00782b60, cleared by <c>EndCinematic</c> S 00782bb0, together with the sacrifice pause. <c>NVillage::Military::Update</c>,
     /// <c>NMilitary::Fight::Update</c> and <c>NSettlers::Livepoints::UpdateRegeneration</c> hold back part of their work while it
-    /// is set. Not saved and not hashed.
+    /// is set. Saved in the sacrifices' record tail (the original does not save it, <see cref="SacrificeSystem"/>'s remarks).
     /// </summary>
     public bool CinematicActive { get; private set; }
 
@@ -157,6 +157,23 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
 
     // one for every world and thread: read-only, so nothing a world does to it reaches another
     static readonly SacrificeModifiers Neutral = new(-1, readOnly: true);
+
+    /// <summary>
+    /// <see cref="ISacrificesView.ModifiersVersion"/>: the sum of the modifier tables' write counts
+    /// (<see cref="SacrificeModifiers.Version"/>). It changes whenever a table is written, so the announcements after a tick
+    /// compare what the tables feed (the settlers' speed effect, the buildings' buffs, a worker's animation speed) again.
+    /// Presentation bookkeeping: neither saved nor hashed.
+    /// </summary>
+    [ModApi]
+    public int ModifiersVersion
+    {
+        get
+        {
+            int v = 0;
+            foreach (var p in players) v += p.Modifiers.Version;
+            return v;
+        }
+    }
 
     /// <summary>
     /// <c>effective[4]</c> (<c>Effect_ProductionSpeed</c>, S 00663390).

@@ -344,6 +344,65 @@ public sealed class AudioTests
 
     // ── music ──
 
+    /// <summary>
+    /// <paramref name="seconds"/> of frames at 64 a second, a frame rate whose fade steps are whole volume steps (4 a frame);
+    /// a fade's step is at most a thirtieth of a second (<see cref="AudioMath.FadeStep"/>), so a test that means a time of
+    /// running steps it in frames.
+    /// </summary>
+    static void Run(SoundSystem sys, float seconds)
+    {
+        for (int i = 0, n = (int)MathF.Ceiling(seconds * 64); i < n; i++) sys.Update(1f / 64);
+    }
+
+    [Fact]
+    public void AFadeStepIsTheFramesTimeUpToAThirtiethOfASecond()
+    {
+        Assert.Equal(1f / 60, AudioMath.FadeStep(1f / 60));
+        Assert.Equal(AudioMath.MaxFadeStep, AudioMath.FadeStep(1f / 30));
+        // a long frame, and every frame of a load at 3 or 4 a second: a thirtieth of a second, not its whole length
+        Assert.Equal(AudioMath.MaxFadeStep, AudioMath.FadeStep(0.3f));
+        Assert.Equal(AudioMath.MaxFadeStep, AudioMath.FadeStep(1.5f));
+        Assert.Equal(0f, AudioMath.FadeStep(-0.1f));
+    }
+
+    [Fact]
+    public void ACrossFadeAtTheStartOfALoadedMatchIsNoCut()
+    {
+        // the match's first frames come after a load of long frames (2026-12-18: a frame of 1.5 s): the original turns the
+        // cross-fade into one step; here every frame moves it by at most 8 of 255
+        var (sys, output) = System(Rec(1, "menu", SoundType.Music, 255), Rec(2, "match", SoundType.Music, 255));
+        sys.PlayMusicGroup(1);
+        Run(sys, 1f);
+        var menu = output.Channels.Keys.Single();
+        for (int i = 0; i < 3; i++) sys.Update(1f);
+        sys.PlayMusicGroup(2);
+        var match = output.Channels.Keys.Single(k => k != menu);
+        sys.Update(1.5f);
+        Assert.Equal((246 / 255f, 8 / 255f), (output.Channels[menu].Gain, output.Channels[match].Gain));
+        for (int i = 0; i < 29; i++) sys.Update(1.5f);
+        Assert.Equal(255 / 255f, output.Channels[match].Gain, 5);
+        Assert.False(output.Channels.ContainsKey(menu));
+    }
+
+    [Fact]
+    public void AStallOfTheMainThreadDuringACrossFadeMakesNoStep()
+    {
+        var (sys, output) = System(Rec(1, "a", SoundType.Music, 255), Rec(2, "b", SoundType.Music, 255));
+        sys.PlayMusicGroup(1);
+        Run(sys, 1f);
+        var a = output.Channels.Keys.Single();
+        sys.PlayMusicGroup(2);
+        var b = output.Channels.Keys.Single(k => k != a);
+        Run(sys, 0.25f);
+        Assert.Equal((191 / 255f, 64 / 255f), (output.Channels[a].Gain, output.Channels[b].Gain));
+        // a frame of 300 ms: the original's step would be 76 of 255 at once (256 a second); here 8, as at 30 frames a second
+        sys.Update(0.3f);
+        Assert.Equal((182 / 255f, 72 / 255f), (output.Channels[a].Gain, output.Channels[b].Gain));
+        // and the fade goes on from there at the frame rate
+        sys.Update(1f / 64);
+        Assert.Equal((178 / 255f, 76 / 255f), (output.Channels[a].Gain, output.Channels[b].Gain));
+    }
+
     [Fact]
     public void AChangeOfTrackCrossFadesInAboutASecond()
     {
@@ -351,28 +410,75 @@ public sealed class AudioTests
         sys.PlayMusicGroup(1);
         var a = output.Channels.Keys.Single();
         Assert.Equal(0f, output.Channels[a].Gain);
-        sys.Update(0.5f);
+        Run(sys, 0.5f);
         // 256 per second: 128 after half a second (MusicPlayer::UpdateChannelVolume S 0056ec40)
         Assert.Equal(128 / 255f, output.Channels[a].Gain, 5);
         sys.PlayMusicGroup(2);
         var b = output.Channels.Keys.Single(k => k != a);
-        sys.Update(0.25f);
+        Run(sys, 0.25f);
         Assert.Equal((64 / 255f, 64 / 255f), (output.Channels[a].Gain, output.Channels[b].Gain));
-        sys.Update(0.3f);
+        Run(sys, 0.3f);
         // a silent channel stops (S 0056f1f0)
         Assert.False(output.Channels.ContainsKey(a));
-        sys.Update(1f);
+        Run(sys, 1f);
         Assert.Equal(200 / 255f, output.Channels[b].Gain, 5);
         // the same track again: no restart
         sys.PlayMusicGroup(2);
         Assert.Single(output.Channels);
         // ducked: a quarter of the volume, integer-divided (S 0056ec40)
         sys.SetDucking(true);
-        sys.Update(1f);
+        Run(sys, 1f);
         Assert.Equal(50 / 255f, output.Channels[b].Gain, 5);
         // StopMusic: every channel fades out
         sys.StopMusic();
-        sys.Update(1f);
+        Run(sys, 1f);
+        Assert.Empty(output.Channels);
+    }
+
+    [Fact]
+    public void TheMusicFadesOutAcrossAChangeOfModSet()
+    {
+        // issue #3: a mode change that loads another mod set (AudioService.Replace) stopped every channel at once; now the
+        // effects stop and the music's channels play on, fading out in the next set's system, while its music cross-fades in
+        var (old, output) = System(Rec(1, "theme", SoundType.Music, 255), Rec(2, "steps", audibleSq: 1e6f));
+        old.PlayMusicGroup(1);
+        old.Play3D(2, Vector3.Zero);
+        Run(old, 1f);
+        int music = output.Channels.Single(c => c.Value.Bus == AudioBuses.Music).Key;
+        int effect = output.Channels.Single(c => c.Value.Bus != AudioBuses.Music).Key;
+        Assert.Equal(1f, output.Channels[music].Gain, 5);
+
+        var leaving = old.StopAllButMusic();
+        Assert.Equal(new[] { effect }, output.Stopped);
+        Assert.True(output.IsPlaying(music));
+        Assert.Empty(old.Music.Channels);
+        Assert.Equal(-1, old.Music.CurrentSoundId);
+
+        // the next set: another table on the same mixer, whose entry 0 is a different file
+        var next = new SoundSystem(new SoundLibrary(new[] { Rec(5, "menu", SoundType.Music, 200) }, reference => reference), output, new Random(1));
+        next.Music.FadeOut(leaving);
+        next.PlayMusicGroup(5);
+        int fresh = output.Channels.Keys.Single(k => k != music);
+        Run(next, 0.25f);
+        // the old track falls from where it was, the new one rises: the usual cross-fade, 256 steps per second
+        Assert.Equal((191 / 255f, 64 / 255f), (output.Channels[music].Gain, output.Channels[fresh].Gain));
+        Assert.Equal(2, next.Music.Channels.Count);
+        // the handed-over channel names no entry of this set's table, so it never becomes the current track
+        Assert.Equal(-1, next.Music.Channels.Single(c => c.Channel == music).SoundId);
+        Run(next, 0.8f);
+        // silent: the old channel is stopped and freed, the new one plays on
+        Assert.False(output.Channels.ContainsKey(music));
+        Assert.Contains(music, output.Stopped);
+        Run(next, 1f);
+        Assert.Equal(200 / 255f, output.Channels[fresh].Gain, 5);
+    }
+
+    [Fact]
+    public void AnUnloadWithoutMusicHandsNothingOver()
+    {
+        var (sys, output) = System(Rec(2, "steps", audibleSq: 1e6f));
+        sys.Play3D(2, Vector3.Zero);
+        Assert.Empty(sys.StopAllButMusic());
         Assert.Empty(output.Channels);
     }
 
@@ -414,15 +520,15 @@ public sealed class AudioTests
         p.AddTrack(10);
         p.SetForcedGroup(30);
         Assert.Equal(30, p.ForcedGroup);
-        for (int i = 0; i < 10; i++) sys.Update(0.5f);
+        for (int i = 0; i < 10; i++) Run(sys, 0.5f);
         Assert.Single(output.Channels);
         Assert.Equal(1, output.Channels.Values.Single().Entry);
         p.ClearForcedGroup();
         Assert.Equal(p.Elapsed, p.NextStartTime);
-        sys.Update(0.1f);
+        Run(sys, 0.1f);
         // the melody comes in, the forced loop fades out
         Assert.Equal(2, output.Channels.Count);
-        sys.Update(1.5f);
+        Run(sys, 1.5f);
         Assert.Equal(0, output.Channels.Values.Single().Entry);
     }
 

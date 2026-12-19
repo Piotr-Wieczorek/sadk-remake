@@ -113,7 +113,7 @@ public sealed class StatisticsButtonWidget : IHudWidget
         hud.Press(() => intents.Emit(HudFrame.StatisticsAction));
         hud.KeyAction(HudFrame.StatisticsAction);
         key = () => intents.Emit(HudFrame.StatisticsAction);
-        var statistics = Panel = new StatisticsPanel(hud.Ui, c.Render.Document(StatisticsPanel.LayoutFile), c.Host, c.Local, c.Colours, c.Icons);
+        var statistics = Panel = new StatisticsPanel(hud.Ui, c.Render.Document(StatisticsPanel.LayoutFile), c.Host, c.Local, c.Colours, c.Icons, c.Players, c.MapInfo);
         hud.Frame.AddChild(statistics);
         // a building row's click (StatsBuilding::OnButtonClick S 00643a90): Selection::ResetHandles and SelectBuilding, the
         // building's cell into the menu selection, RefreshFromGameSelection(0, 1): no panel, the camera to the cell

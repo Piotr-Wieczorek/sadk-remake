@@ -3,6 +3,7 @@ using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 using Sadk.Presentation.Ui;
 
 namespace Core.Game.Rendering.Selection;
@@ -36,7 +37,10 @@ public interface IInfoBox
     /// <summary>
     /// The four action buttons' actions by name for the selection (<c>SetSelectionKind</c> S 00616f40), null for a hidden button;
     /// the actions mods add to the box by name (<see cref="SelectionActions.AddToBox"/>) take the hidden buttons after these.
+    /// It runs on the thread that holds the world, with a copy of the selection whose <see cref="MenuSelection.World"/> is the
+    /// live world (docs/remake/sim-boundary.md §4.4): it reads the selection and the world and returns names, nothing else.
     /// </summary>
+    [ReadsWorld]
     IReadOnlyList<string?> Actions(MenuSelection selection);
 
     /// <summary>
@@ -46,8 +50,9 @@ public interface IInfoBox
 
     /// <summary>
     /// The box's per-frame update keeps its object (in mode 1): false closes it with <c>ResetAndRefresh(0)</c> S 00617db0, so
-    /// the box of the object's new kind opens.
+    /// the box of the object's new kind opens. It runs on the thread that holds the world, as <see cref="Actions"/> does.
     /// </summary>
+    [ReadsWorld]
     bool Keeps(MenuSelection selection);
 
     /// <summary>
@@ -57,8 +62,8 @@ public interface IInfoBox
     bool Rechooses { get; }
 
     /// <summary>
-    /// A new shown instance of the box: its content from the world's views and how it writes its members; null when the info
-    /// box view does not show it (the build menu shows the create-building box).
+    /// A new shown instance of the box: how it builds and writes its members from its content (<see cref="BoxContent"/>); null
+    /// when the info box view does not show it (the build menu shows the create-building box).
     /// </summary>
     InfoBoxPart? Open();
 }
@@ -97,6 +102,7 @@ public class InfoBox : IInfoBox
     /// <summary>
     /// The four buttons' actions (<see cref="IInfoBox.Actions"/>); none when null.
     /// </summary>
+    [ReadsWorld]
     public Func<MenuSelection, IReadOnlyList<string?>>? ActionsOf { get; init; }
 
     /// <summary>
@@ -107,14 +113,17 @@ public class InfoBox : IInfoBox
     /// <summary>
     /// The per-frame keep test (<see cref="IInfoBox.Keeps"/>); the box stays when null.
     /// </summary>
+    [ReadsWorld]
     public Func<MenuSelection, bool>? KeepsWhen { get; init; }
 
     public bool Rechooses { get; init; }
 
+    [ReadsWorld]
     public virtual IReadOnlyList<string?> Actions(MenuSelection selection) => ActionsOf?.Invoke(selection) ?? NoActions;
 
     public virtual void Selected(MenuSelection selection) => OnSelected?.Invoke(selection);
 
+    [ReadsWorld]
     public virtual bool Keeps(MenuSelection selection) => KeepsWhen?.Invoke(selection) ?? true;
 
     public virtual InfoBoxPart? Open() => open();
@@ -126,10 +135,165 @@ public class InfoBox : IInfoBox
 }
 
 /// <summary>
-/// A shown info box (one per opening, <see cref="IInfoBox.Open"/>): its content read from the world's views every frame
-/// (<see cref="Update"/>) into its own fields and buffers, and the members it writes from them (<see cref="Refresh"/>). The
-/// common content is the headline, the help button's text and the building whose tip the help button shows; each box adds its
-/// own. Without a view (<see cref="InfoBoxes.Read"/>) only the content is read.
+/// What an info box shows of the selected object (docs/remake/sim-boundary.md §4.4): plain data, read from the world's views by
+/// the thread that holds the world (<see cref="Read"/>) and handed to the main thread with a frame, where the box's shown
+/// instance writes its members from it (<see cref="InfoBoxPart.Refresh"/>). The common content is the headline, the help
+/// button's text, the building whose tip the help button shows and its components' sections; a box derives its own
+/// (<see cref="InfoBoxPart{TContent}"/>). A content object is filled again every frame and keeps its buffers; it holds values
+/// and registry entries, never a view of the world.
+/// <code><![CDATA[
+/// sealed class WellContent : BoxContent
+/// {
+///     public int Water { get; private set; }
+///
+///     public override void Read(IWorldView world, SelectionTarget target, int local)
+///     {
+///         base.Read(world, target, local);
+///         Water = world.View<IWellView>()?.WaterOf(target.Id) ?? 0;
+///     }
+/// }
+///
+/// sealed class WellPart : InfoBoxPart<WellContent>
+/// {
+///     public override void Refresh()
+///     {
+///         base.Refresh();
+///         if (View?.Member("water") is UiNode { Label: { } label }) label.Text = Shown.Water.ToString();
+///     }
+/// }
+/// ]]></code>
+/// </summary>
+[ModApi(Since = "0.3")]
+public class BoxContent
+{
+    Dictionary<Type, object>? extras;
+
+    /// <summary>
+    /// The layout's headline of the box (a text key, empty when the layout gives none).
+    /// </summary>
+    public string LayoutHeadline { get; internal set; } = "";
+
+    /// <summary>
+    /// The headline (a text key): the layout's, a building's name, or what the box writes.
+    /// </summary>
+    public string Headline { get; set; } = "";
+
+    /// <summary>
+    /// The help button's tooltip (a text key), null for none.
+    /// </summary>
+    public string? Help { get; set; }
+
+    /// <summary>
+    /// The selected building's type, whose tip the help button shows (<c>InfoBox::UpdateHelpText</c> S 006316e0); null when the
+    /// selection is no building.
+    /// </summary>
+    public BuildingDef? Building { get; protected set; }
+
+    /// <summary>
+    /// The panel sections of the selected building's components (mods.md §14.2, <see cref="IComponentView.SectionsOf"/>); empty
+    /// for a building without inspectable components (every building of the original's data) and for any other selection. A box
+    /// whose element has the slot <c>&lt;ComponentSections/&gt;</c> shows them below its own members.
+    /// </summary>
+    public IReadOnlyList<ComponentSection> Sections { get; private set; } = Array.Empty<ComponentSection>();
+
+    /// <summary>
+    /// The selected object the content was read for.
+    /// </summary>
+    public SelectionTarget Target { get; private set; } = SelectionTarget.None;
+
+    /// <summary>
+    /// The local player the content was read for.
+    /// </summary>
+    public int Local { get; private set; } = -1;
+
+    /// <summary>
+    /// Whether the selected building's type name is the headline whatever the layout gives
+    /// (<c>InfoBox::SetHeadlineFromBuilding</c> S 006312f0): it follows the selection when another building of the same box is
+    /// selected, since the box stays (<c>SetSelectionKind</c> S 00616f40 initialises a box only when the kind's box changes). The
+    /// other boxes keep the layout's headline, a building's name when the layout gives none.
+    /// </summary>
+    public virtual bool HeadlineFromBuilding => false;
+
+    /// <summary>
+    /// Reads the content for the selected object now, on the thread that holds the world: the layout's headline, no help text,
+    /// and for a selected building its type, whose name is the headline when the layout gives none (or always,
+    /// <see cref="HeadlineFromBuilding"/>), and its components' sections. A box adds its own content after this; it is called
+    /// for every frame and reuses its buffers.
+    /// </summary>
+    [ReadsWorld]
+    public virtual void Read(IWorldView world, SelectionTarget target, int local)
+    {
+        Target = target;
+        Local = local;
+        Headline = LayoutHeadline;
+        Help = null;
+        Building = null;
+        Sections = Array.Empty<ComponentSection>();
+        if (target.Kind != GameSelection.Building || !world.TryGet<IBuildingView>(target.Id, out var b)) return;
+        Building = b.Type?.Definition as BuildingDef;
+        Sections = world.View<IComponentView>()?.SectionsOf(target.Id) ?? Array.Empty<ComponentSection>();
+        if (Building is not null && (HeadlineFromBuilding || Headline.Length == 0)) Headline = Building.Name;
+    }
+
+    /// <summary>
+    /// A mod's own data beside the box's content, one object per type: an extension's reader
+    /// (<see cref="InfoBoxes.ExtendContent"/>) fills it on the thread that holds the world, and its shown part
+    /// (<see cref="InfoBoxExtension"/>) reads it on the main thread. The object stays with the content and is filled again every
+    /// frame, so it keeps its buffers.
+    /// </summary>
+    public T Extra<T>() where T : class, new()
+    {
+        extras ??= new Dictionary<Type, object>();
+        if (!extras.TryGetValue(typeof(T), out var extra)) extras[typeof(T)] = extra = new T();
+        return (T)extra;
+    }
+
+    /// <summary>
+    /// <see cref="Read"/> for the box of a name with its layout's headline, then every content reader of the box
+    /// (<see cref="InfoBoxes.ExtendContent"/>) in the order they were registered.
+    /// </summary>
+    [ReadsWorld]
+    public void ReadFor(IWorldView world, string box, string layoutHeadline, SelectionTarget target, int local)
+    {
+        LayoutHeadline = layoutHeadline;
+        Read(world, target, local);
+        foreach (var read in InfoBoxes.ContentReadersOf(box)) read(world, target, local, this);
+    }
+}
+
+/// <summary>
+/// A mod's reader of a box's content (<see cref="InfoBoxes.ExtendContent"/>): after the box's own <see cref="BoxContent.Read"/>,
+/// on the thread that holds the world, it may change the content (the store box's <see cref="DepotBoxContent.SetSlot"/>, the
+/// military box's <see cref="MilitaryShown.Content"/>) and fill data of its own (<see cref="BoxContent.Extra{T}"/>).
+/// </summary>
+[ModApi(Since = "0.3")]
+public delegate void BoxContentReader(IWorldView world, SelectionTarget target, int local, BoxContent content);
+
+/// <summary>
+/// The standing question of a shown info box (docs/remake/sim-boundary.md §4.4): its content for the selected object, read by
+/// the thread that holds the world with every frame and filled into the content object the frame's slot had before.
+/// </summary>
+/// <param name="Box">the box's name</param>
+/// <param name="Target">the selected object</param>
+/// <param name="Local">the local player</param>
+/// <param name="LayoutHeadline">the layout's headline of the box</param>
+/// <param name="Make">makes an empty content object of the box (<see cref="InfoBoxPart.NewContent"/>)</param>
+[ModApi(Since = "0.3")]
+public sealed record BoxContentQuery(string Box, SelectionTarget Target, int Local, string LayoutHeadline, Func<BoxContent> Make) : IWorldRefill<BoxContent>
+{
+    public BoxContent Answer(IWorldView live, BoxContent? into)
+    {
+        var content = into ?? Make();
+        content.ReadFor(live, Box, LayoutHeadline, Target, Local);
+        return content;
+    }
+}
+
+/// <summary>
+/// A shown info box (one per opening, <see cref="IInfoBox.Open"/>) on the main thread: the members it builds
+/// (<see cref="Build"/>) and writes every frame (<see cref="Refresh"/>) from its content (<see cref="Shown"/>), which the
+/// thread that holds the world read (<see cref="BoxContent"/>). A box with content of its own derives from
+/// <see cref="InfoBoxPart{TContent}"/>. Without a view (<see cref="InfoBoxes.Read"/>) only the content is read.
 /// </summary>
 [ModApi]
 public abstract class InfoBoxPart
@@ -145,32 +309,48 @@ public abstract class InfoBoxPart
     public InfoBoxView? View { get; private set; }
 
     /// <summary>
+    /// The content shown now: the one read for the frame that is drawn (it changes with every frame, so nothing keeps it past
+    /// the frame); an empty one before the first was read.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public BoxContent Shown { get; private set; } = new();
+
+    /// <summary>
+    /// An empty content object of this box (<see cref="BoxContent"/> for a box without content of its own). It only makes the
+    /// object: it is also called by the thread that holds the world.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public virtual BoxContent NewContent() => new();
+
+    /// <summary>
     /// The layout's headline of the box (a text key, empty when the layout gives none).
     /// </summary>
     public string LayoutHeadline { get; private set; } = "";
 
     /// <summary>
-    /// The headline (a text key): the layout's, a building's name, or what the box writes.
+    /// The headline (a text key): the content's (<see cref="BoxContent.Headline"/>).
     /// </summary>
-    public string Headline { get; protected set; } = "";
+    public string Headline => Shown.Headline;
 
     /// <summary>
-    /// The help button's tooltip (a text key), null for none.
+    /// The help button's tooltip (a text key), null for none: the content's.
     /// </summary>
-    public string? Help { get; protected set; }
+    public string? Help => Shown.Help;
 
     /// <summary>
-    /// The selected building's type, whose tip the help button shows (<c>InfoBox::UpdateHelpText</c> S 006316e0); null when the
-    /// selection is no building.
+    /// The selected building's type (<see cref="BoxContent.Building"/>); null when the selection is no building.
     /// </summary>
-    public BuildingDef? Building { get; protected set; }
+    public BuildingDef? Building => Shown.Building;
 
     /// <summary>
-    /// The panel sections of the selected building's components (mods.md §14.2, <see cref="IComponentView.SectionsOf"/>), read
-    /// every frame; empty for a building without inspectable components (every building of the original's data) and for any
-    /// other selection. A box whose element has the slot <c>&lt;ComponentSections/&gt;</c> shows them below its own members.
+    /// The panel sections of the selected building's components (<see cref="BoxContent.Sections"/>).
     /// </summary>
-    public IReadOnlyList<ComponentSection> Sections { get; private set; } = Array.Empty<ComponentSection>();
+    public IReadOnlyList<ComponentSection> Sections => Shown.Sections;
+
+    /// <summary>
+    /// Whether the headline is the selected building's type name (<see cref="BoxContent.HeadlineFromBuilding"/>).
+    /// </summary>
+    public bool HeadlineFromBuilding => Shown.HeadlineFromBuilding;
 
     /// <summary>
     /// The shape of the box's members: a change builds the box again (the production box without its input column).
@@ -200,26 +380,31 @@ public abstract class InfoBoxPart
     {
         Box = box;
         LayoutHeadline = layoutHeadline;
-        Headline = layoutHeadline;
+        Shown = NewContent();
+        Shown.LayoutHeadline = layoutHeadline;
+        Shown.Headline = layoutHeadline;
         View = view;
         readSelection = selection;
         extensions = InfoBoxes.ExtensionsOf(this);
     }
+
+    /// <summary>
+    /// The content the part shows from now on (the frame's answer of <see cref="BoxContentQuery"/>).
+    /// </summary>
+    internal void Show(BoxContent content) => Shown = content;
+
+    /// <summary>
+    /// Reads the part's own content for the selected object now, with the box's content readers; on the thread that holds the
+    /// world (the tests and the tools, <see cref="InfoBoxes.Read"/>).
+    /// </summary>
+    [ReadsWorld]
+    public void Read(IWorldView world, SelectionTarget target, int local) => Shown.ReadFor(world, Box.Name, LayoutHeadline, target, local);
 
     // the extensions whose registration still stands (a mod taken away leaves its instances behind until the box opens again)
     List<(InfoBoxes.Extender From, InfoBoxExtension Extension)> Live()
     {
         extensions.RemoveAll(e => e.From.Removed);
         return extensions;
-    }
-
-    /// <summary>
-    /// <see cref="Update"/>, then every extension's.
-    /// </summary>
-    internal void UpdateWithExtensions(IWorldView world, SelectionTarget target, int local)
-    {
-        Update(world, target, local);
-        foreach (var (_, e) in Live()) e.Update(world, target, local);
     }
 
     /// <summary>
@@ -265,40 +450,12 @@ public abstract class InfoBoxPart
     }
 
     /// <summary>
-    /// The box's content for the selected object now: the layout's headline, no help text, and for a selected building its type,
-    /// whose name is the headline when the layout gives none (or always, <see cref="HeadlineFromBuilding"/>), and its components'
-    /// sections (<see cref="Sections"/>). A box adds its own
-    /// content after this; it is called every frame and reuses its buffers.
-    /// </summary>
-    public virtual void Update(IWorldView world, SelectionTarget target, int local)
-    {
-        Headline = LayoutHeadline;
-        Help = null;
-        Building = null;
-        Sections = Array.Empty<ComponentSection>();
-        if (target.Kind != GameSelection.Building || !world.TryGet<IBuildingView>(target.Id, out var b)) return;
-        Building = b.Type?.Definition as BuildingDef;
-        Sections = world.View<IComponentView>()?.SectionsOf(target.Id) ?? Array.Empty<ComponentSection>();
-        if (Building is not null && (HeadlineFromBuilding || Headline.Length == 0)) Headline = Building.Name;
-    }
-
-    /// <summary>
-    /// Whether the box's per-frame update writes the selected building's type name into the headline
-    /// (<c>InfoBox::SetHeadlineFromBuilding</c> S 006312f0): its headline is the building's name whatever the layout gives, and
-    /// it follows the selection when another building of the same box is selected, since the box stays (<c>SetSelectionKind</c>
-    /// S 00616f40 initialises a box only when the kind's box changes). The other boxes keep the layout's headline, a building's
-    /// name when the layout gives none.
-    /// </summary>
-    public virtual bool HeadlineFromBuilding => false;
-
-    /// <summary>
     /// Builds the box's members from its element (<see cref="IInfoBox.Members"/> by default).
     /// </summary>
     public virtual void Build(UiElement own, Vector2 size) => View?.BuildMembers(own, Box.Members, size);
 
     /// <summary>
-    /// Writes the members from the content (every frame, after <see cref="Update"/>): the headline follows the content by
-    /// default.
+    /// Writes the members from the content (every frame, <see cref="Shown"/>): the headline follows the content by default.
     /// </summary>
     public virtual void Refresh() => View?.SetHeadline(Headline);
 
@@ -309,24 +466,44 @@ public abstract class InfoBoxPart
 }
 
 /// <summary>
+/// A shown info box with content of its own: <see cref="Shown"/> is the box's content type, of which
+/// <see cref="NewContent"/> makes an empty one.
+/// </summary>
+[ModApi(Since = "0.3")]
+public abstract class InfoBoxPart<TContent> : InfoBoxPart where TContent : BoxContent, new()
+{
+    /// <summary>
+    /// The content shown now (<see cref="InfoBoxPart.Shown"/>).
+    /// </summary>
+    public new TContent Shown => (TContent)base.Shown;
+
+    public override BoxContent NewContent() => new TContent();
+}
+
+/// <summary>
 /// A mod's extension of a box by name (<see cref="InfoBoxes.Extend"/>): one instance per shown instance of the box
-/// (<see cref="Part"/>), called after the box's own steps, so it changes what the box shows and what a click does without copying
-/// the box. Its <see cref="Update"/> may change the part's content before the part writes its members (the store box's
-/// <see cref="DepotBoxPart.SetSlot"/>, the military box's <see cref="MilitaryBoxPart.Content"/>); its <see cref="Refresh"/>
-/// draws over the members the part wrote; a click reaches the extensions first.
+/// (<see cref="Part"/>), on the main thread, called after the box's own steps, so it changes what the box shows and what a
+/// click does without copying the box. Its <see cref="Refresh"/> draws over the members the part wrote; a click reaches the
+/// extensions first. What it shows of the world comes with the box's content: a content reader of the mod
+/// (<see cref="InfoBoxes.ExtendContent"/>) runs on the thread that holds the world after the box's own
+/// <see cref="BoxContent.Read"/>, changes the content there (the store box's <see cref="DepotBoxContent.SetSlot"/>, the
+/// military box's <see cref="MilitaryShown.Content"/>) and fills the mod's own data (<see cref="BoxContent.Extra{T}"/>), which
+/// the extension reads from <c>Part.Shown</c>. An extension never reads the world itself.
 /// <code><![CDATA[
+/// ctx.Own(InfoBoxes.ExtendContent(SelectionKind.Depot, (world, target, local, content) =>
+/// {
+///     var store = (DepotBoxContent)content;
+///     var marks = content.Extra<MyMarks>();
+///     marks.Depot = target.Id;
+///     for (int i = 0; i < store.List.Count; i++)
+///         if (Marked(world, target, store.List[i].Good)) store.SetSlot(i, store.List[i] with { NotAvailable = true });
+/// }));
 /// ctx.Own(InfoBoxes.Extend(SelectionKind.Depot, part => new MyStoreMarks()));
 ///
 /// sealed class MyStoreMarks : InfoBoxExtension
 /// {
-///     public override void Update(IWorldView world, SelectionTarget target, int local)
-///     {
-///         var store = (DepotBoxPart)Part;
-///         for (int i = 0; i < store.List.Count; i++)
-///             if (Marked(world, target, store.List[i].Good)) store.SetSlot(i, store.List[i] with { NotAvailable = true });
-///     }
-///
-///     public override bool GoodClicked(string list, RegistryEntry good) => false; // true: the click is the mod's
+///     // true: the click is the mod's
+///     public override bool GoodClicked(string list, RegistryEntry good) => Part.Shown.Extra<MyMarks>().Depot.IsValid && false;
 /// }
 /// ]]></code>
 /// </summary>
@@ -339,10 +516,12 @@ public abstract class InfoBoxExtension
     public InfoBoxPart Part { get; internal set; } = null!;
 
     /// <summary>
-    /// After the part's <see cref="InfoBoxPart.Update"/>, every frame: reads the world's views and may change the part's
-    /// content before it is written.
+    /// The box opened and the extension has its <see cref="Part"/> (with the selection, <see cref="InfoBoxPart.Selection"/>),
+    /// before the box's content is asked for the first time: what the mod's content reader needs from the main thread is set
+    /// here.
     /// </summary>
-    public virtual void Update(IWorldView world, SelectionTarget target, int local) { }
+    [ModApi(Since = "0.3")]
+    public virtual void Opened() { }
 
     /// <summary>
     /// After the part built its members (<see cref="InfoBoxPart.Build"/>): adds members of the extension's own.
@@ -377,6 +556,10 @@ public static class InfoBoxes
     static readonly NamedRegistry<IInfoBox> boxes = new();
     static readonly List<(object Handle, Func<IWorldView, int, SelectionTarget, string?> Choose)> choices = new();
     static readonly List<Extender> extenders = new();
+    static readonly object readersLock = new();
+    // per box its content readers in registration order; replaced whole on a change, so the thread that holds the world reads it
+    // without a lock
+    static volatile Dictionary<string, BoxContentReader[]> contentReaders = new();
 
     /// <summary>
     /// A registered extension of a box (<see cref="Extend"/>).
@@ -406,6 +589,48 @@ public static class InfoBoxes
         });
     }
 
+    /// <summary>
+    /// Registers a reader of the content of the box <paramref name="box"/> (any box by name): it runs after the box's own
+    /// <see cref="BoxContent.Read"/> on the thread that holds the world, every frame the box is shown, and may change the content
+    /// and fill the mod's own data (<see cref="BoxContentReader"/>). Several readers of a box run in the order they were
+    /// registered. Dispose the result to take it away.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public static IDisposable ExtendContent(string box, [ReadsWorld] BoxContentReader read)
+    {
+        void Change(Func<BoxContentReader[], BoxContentReader[]> change)
+        {
+            lock (readersLock)
+            {
+                var next = new Dictionary<string, BoxContentReader[]>(contentReaders);
+                next[box] = change(next.GetValueOrDefault(box) ?? Array.Empty<BoxContentReader>());
+                contentReaders = next;
+            }
+        }
+        Change(had => had.Append(read).ToArray());
+        return new Unregister(() => Change(had => had.Where(r => r != read).ToArray()));
+    }
+
+    /// <summary>
+    /// Registers an extension of the box <paramref name="box"/> together with the reader of its content
+    /// (<see cref="Extend"/>, <see cref="ExtendContent"/>): the reader fills on the thread that holds the world what the
+    /// extension shows on the main thread. Dispose the result to take both away.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public static IDisposable ExtendWithContent(string box, [ReadsWorld] BoxContentReader read, Func<InfoBoxPart, InfoBoxExtension?> make)
+    {
+        var reader = ExtendContent(box, read);
+        var extension = Extend(box, make);
+        return new Unregister(() =>
+        {
+            extension.Dispose();
+            reader.Dispose();
+        });
+    }
+
+    // the content readers of a box, in registration order
+    internal static BoxContentReader[] ContentReadersOf(string box) => contentReaders.GetValueOrDefault(box) ?? Array.Empty<BoxContentReader>();
+
     // the extensions of a new shown instance of its box
     internal static List<(Extender From, InfoBoxExtension Extension)> ExtensionsOf(InfoBoxPart part)
     {
@@ -416,6 +641,7 @@ public static class InfoBoxes
             if (e.Make(part) is { } extension)
             {
                 extension.Part = part;
+                extension.Opened();
                 made.Add((e, extension));
             }
         return made;
@@ -432,7 +658,7 @@ public static class InfoBoxes
     /// object, or null to leave the choice to the next rule (at last the original's, <see cref="SelectionRules.Compute"/>).
     /// </summary>
     [ModApi]
-    public static IDisposable RegisterChoice(Func<IWorldView, int, SelectionTarget, string?> choose)
+    public static IDisposable RegisterChoice([ReadsWorld] Func<IWorldView, int, SelectionTarget, string?> choose)
     {
         var handle = new object();
         lock (choices) choices.Insert(0, (handle, choose));
@@ -459,8 +685,9 @@ public static class InfoBoxes
 
     /// <summary>
     /// The box for the local player's selected object (<c>MenuSelection_ComputeSelectionKind</c> S 006156a0): the first choice
-    /// rule that gives one, else the original's rule; null for none.
+    /// rule that gives one, else the original's rule; null for none. On the thread that holds the world.
     /// </summary>
+    [ReadsWorld]
     public static string? Choose(IWorldView world, int local, SelectionTarget target)
     {
         lock (choices)
@@ -471,17 +698,19 @@ public static class InfoBoxes
     }
 
     /// <summary>
-    /// The content of the box of <paramref name="name"/> for the selected object, read without a view (for the tests and the
-    /// tools), with the extensions of the box (<see cref="Extend"/>);
+    /// The content of the box of <paramref name="name"/> for the selected object, read without a view on the thread that holds
+    /// the world (for the tests and the tools), with the content readers and the extensions of the box
+    /// (<see cref="ExtendContent"/>, <see cref="Extend"/>);
     /// <paramref name="layoutHeadline"/> is the layout's headline of the box, <paramref name="selection"/> the one its clicks
     /// send through (<see cref="InfoBoxPart.Selection"/>). Null when the box is unknown or has no shown instance.
     /// </summary>
+    [ReadsWorld]
     public static InfoBoxPart? Read(IWorldView world, string? name, SelectionTarget target, string layoutHeadline = "", int local = -1,
                                     MenuSelection? selection = null)
     {
         if (Find(name) is not { } box || box.Open() is not { } part) return null;
         part.Init(box, layoutHeadline, null, selection);
-        part.UpdateWithExtensions(world, target, local);
+        part.Read(world, target, local);
         return part;
     }
 

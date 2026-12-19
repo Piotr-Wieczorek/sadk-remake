@@ -153,8 +153,10 @@ public sealed partial class BuildController : Node
     /// <param name="iconConfig">the match's <c>iconconfig.xml</c></param>
     /// <param name="hotkeyClick">clicks a HUD button of the frame for its hotkey (<c>HandleHotkey</c> S 0049ffc0) while it is shown</param>
     /// <param name="flagsOverride">a flags source instead of the world's grid (the debug rule), or null</param>
+    /// <param name="players">the match's roster (the local player's tribe for the rich tips), or null</param>
     public BuildController(MapRenderer renderer, Control ui, CurrentMatch match, IntentEmitter intents, ISimHost host, int local,
-                           Panels.IconConfig iconConfig, Action<string> hotkeyClick, Func<MapPos, uint>? flagsOverride = null)
+                           Panels.IconConfig iconConfig, Action<string> hotkeyClick, Func<MapPos, uint>? flagsOverride = null,
+                           PlayerRoster? players = null)
     {
         Name = "BuildMode";
         ProcessMode = ProcessModeEnum.Always;
@@ -166,7 +168,7 @@ public sealed partial class BuildController : Node
         this.hotkeyClick = hotkeyClick;
         flags = flagsOverride ?? (c => host.World.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, local) : 0);
         selection = new MenuSelection(() => host.World, local, flags, Submit, () => host);
-        Automation = new UiAutomation(this, renderer, host, intents, local);
+        Automation = new UiAutomation(this, renderer, host, intents, local, selection);
         Pointer = new WorldPointer(this, renderer, host, match, local, flags);
         var rc = renderer.Context;
         var layoutDoc = rc.Document(UiLayout.IngameFile);
@@ -184,7 +186,7 @@ public sealed partial class BuildController : Node
         var selectionLayout = SelectionLayout.Read(layoutDoc, rc.Document(UiLayout.TemplatesFile));
         foreach (var p in selectionLayout.Problems) GD.PrintErr($"core.game.select: {p}");
         SelectionUi = new SelectionController(this, ui, selection, selectionLayout, renderer, host, intents, local, iconConfig, boxUi, frame,
-            fadeIn, Pointer.Probe);
+            fadeIn, Pointer.Probe, () => players?.TribeOf(local));
         SelectionUi.RightClickPassed += () => RightClick();
         // the pictures that stand on the world, under every HUD widget: the game cursor's cell marker (drawn while the world
         // renders, S 007885e0), then the info maps' overlays [known: SetupHud S 005ed700 attaches the overlay panel to the HUD
@@ -199,7 +201,7 @@ public sealed partial class BuildController : Node
         // the street placement's pictures are the same cursor's (S 0078a2b0 draws them before its cell marker; only one of the
         // two shows at a time)
         worldUi.AddChild(Pointer.StreetMarkers);
-        Placement = new BuildPlacement(renderer, host, intents, selection, flags, local, menu, worldUi, iconConfig);
+        Placement = new BuildPlacement(renderer, host, intents, selection, flags, local, menu, worldUi, iconConfig, players);
         selection.Changed += SyncSelection;
     }
 
@@ -208,17 +210,16 @@ public sealed partial class BuildController : Node
     /// started with <see cref="DebugBuildFlags.Option"/>.
     /// </summary>
     public static BuildController ForMatch(MapRenderer renderer, Control ui, CurrentMatch match, IntentEmitter intents, ISimHost host, int local,
-                                           Panels.IconConfig iconConfig, Action<string> hotkeyClick)
+                                           Panels.IconConfig iconConfig, Action<string> hotkeyClick, PlayerRoster? players = null, MapFacts? map = null)
     {
         Func<MapPos, uint>? debug = null;
         if (DebugBuildFlags.Requested)
         {
-            var starts = host.World.View<MapSystem>()?.Info.StartPositions;
-            var start = starts is not null && local < starts.Count ? starts[local] : MapPos.None;
+            var start = map?.StartOf(local) ?? MapPos.None;
             GD.Print($"core.game.build: DEBUG construction flags from {DebugBuildFlags.Option}, not the simulation's (start {start})");
             debug = c => host.World.Map is { } m ? DebugBuildFlags.Rule(m, c, local, start) : 0;
         }
-        return new BuildController(renderer, ui, match, intents, host, local, iconConfig, hotkeyClick, debug);
+        return new BuildController(renderer, ui, match, intents, host, local, iconConfig, hotkeyClick, debug, players);
     }
 
     /// <summary>
@@ -342,34 +343,54 @@ public sealed partial class BuildController : Node
     public void Click(MapPos c) => Click(c, Pointer.ScreenOf(c));
 
     /// <summary>
-    /// A left click on a cell at a screen position (where the action panel opens).
+    /// <see cref="Click(MapPos)"/> with a continuation: <paramref name="then"/> runs once the click is taken. A click that
+    /// selects is asked of the thread that holds the world (sim-boundary.md §4.4), so in a match it is taken with the frame
+    /// after it, and never when another click took its place before; without a simulation thread at once.
     /// </summary>
-    public void Click(MapPos c, Vector2? screen)
+    public void Click(MapPos c, Action then) => Click(c, Pointer.ScreenOf(c), then);
+
+    /// <summary>
+    /// A left click on a cell at a screen position (where the action panel opens); <paramref name="then"/> as in
+    /// <see cref="Click(MapPos, Action)"/>.
+    /// </summary>
+    public void Click(MapPos c, Vector2? screen, Action? then = null)
     {
         SelectionUi.ClickScreen = screen;
-        if (selection.Mode == 2 && Placement.Click(c)) return;
+        if (selection.Mode == 2 && Placement.Click(c))
+        {
+            then?.Invoke();
+            return;
+        }
         if (selection.Mode == 3)
         {
             // street placement: StreetBuildMode::HandleClick and its result (always consumed)
             var r = selection.ClickInStreetMode(c);
             GD.Print($"core.game.select: street click at ({c.X}, {c.Y}): {(r?.ToString() ?? "no street mode")}, waypoints {selection.Street?.Waypoints.Count ?? 0}");
+            then?.Invoke();
             return;
         }
         // mode 1: the object on the cell first (Cursor::SelectAtCursor, RefreshFromGameSelection), with what the ray through the
         // clicked point hits (the mouse's, or the cell's point for a click given as a cell)
         var hits = screen is { } at && renderer.IsInsideTree() ? Pointer.HitsAt(at) : WorldHits.None;
         var drawnBuildings = renderer.Services.Get<Buildings.IBuildingPlaces>();
-        bool selected = selection.SelectAt(c, hits, id => drawnBuildings?.Node(id.Value) is not null);
-        uint f = flags(c);
-        GD.Print($"core.game.select: click at ({c.X}, {c.Y}), ray building {hits.Building.Value}: "
-            + (selected ? $"{selection.GameTarget.Kind} {selection.GameTarget.Id.Value}, kind {selection.Kind}" : $"nothing, flags 0x{f:x2}"));
-        if (selected) return;
-        if ((f & 0x1f) != 0) Placement.Begin(c, f);
-        else if (f == 0x20)
+        // the pick is asked of the thread that holds the world (sim-boundary.md §4.4): the click selects, or begins a placement,
+        // with the frame its answer comes with; another click before that takes its place
+        selection.SelectAt(c, hits, id => drawnBuildings?.Node(id.Value) is not null, selected =>
         {
-            // SelectCell S 00617770: the create-flag box (0x13); the cell's marker is the selection ring's (SelectionRing)
-            selection.SelectCell(c);
-        }
+            uint f = flags(c);
+            GD.Print($"core.game.select: click at ({c.X}, {c.Y}), ray building {hits.Building.Value}: "
+                + (selected ? $"{selection.GameTarget.Kind} {selection.GameTarget.Id.Value}, kind {selection.Kind}" : $"nothing, flags 0x{f:x2}"));
+            if (!selected)
+            {
+                if ((f & 0x1f) != 0) Placement.Begin(c, f);
+                else if (f == 0x20)
+                {
+                    // SelectCell S 00617770: the create-flag box (0x13); the cell's marker is the selection ring's (SelectionRing)
+                    selection.SelectCell(c);
+                }
+            }
+            then?.Invoke();
+        });
     }
 
     /// <summary>

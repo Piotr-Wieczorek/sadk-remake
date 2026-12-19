@@ -44,9 +44,20 @@ public sealed partial class Building : MapEntity, IBuildingView
     public MapPos Entrance { get; internal set; } = MapPos.None;
 
     /// <summary>
-    /// +0xa0: the entrance flag.
+    /// +0xa0: the entrance flag. A change marks the building for the presentation (<see cref="VillageSystem.MarkRenderInputs"/>).
     /// </summary>
-    public EntityId EntranceFlag { get; internal set; } = EntityId.None;
+    public EntityId EntranceFlag
+    {
+        get => entranceFlag;
+        internal set
+        {
+            if (entranceFlag == value) return;
+            entranceFlag = value;
+            MarkRenderInputs();
+        }
+    }
+
+    EntityId entranceFlag = EntityId.None;
 
     /// <summary>
     /// +0x44: the construction (<c>NVillage::Construction</c>): both fractions 1.0 for a new site, the site stock.
@@ -91,14 +102,38 @@ public sealed partial class Building : MapEntity, IBuildingView
     /// <summary>
     /// <c>TerritoryUpdater+0x08</c> <c>bActive</c>: the territory source and the sight are live.
     /// </summary>
+    /// A change marks the building as <see cref="EntranceFlag"/> does.
     [ModApi]
-    public bool TerritoryActive { get; internal set; }
+    public bool TerritoryActive
+    {
+        get => territoryActive;
+        internal set
+        {
+            if (territoryActive == value) return;
+            territoryActive = value;
+            MarkRenderInputs();
+        }
+    }
+
+    bool territoryActive;
 
     /// <summary>
     /// <c>Military+0x68</c> <c>soldierKind</c>: chosen when a territory building completes before its territory is active
-    /// (<c>Military::SelectInitialSoldierKind</c> S 0055fce0); 0 from the constructor.
+    /// (<c>Military::SelectInitialSoldierKind</c> S 0055fce0); 0 from the constructor. A change marks the building as
+    /// <see cref="EntranceFlag"/> does.
     /// </summary>
-    public int SoldierKind { get; internal set; }
+    public int SoldierKind
+    {
+        get => soldierKind;
+        internal set
+        {
+            if (soldierKind == value) return;
+            soldierKind = value;
+            MarkRenderInputs();
+        }
+    }
+
+    int soldierKind;
 
     /// <summary>
     /// +0x28: the worker-request ticker (period 100).
@@ -129,18 +164,67 @@ public sealed partial class Building : MapEntity, IBuildingView
     IEnumerable<KeyValuePair<RegistryEntry, int>> IBuildingView.OutputStock => OutputStock.Entries;
     IEnumerable<KeyValuePair<RegistryEntry, int>> IBuildingView.SiteStock => EffectiveConstruction.Stock.Entries;
     IEnumerable<KeyValuePair<RegistryEntry, bool>> IBuildingView.GoodFlags => GoodFlags;
+    (float RemainingMain, float RemainingFrame)? IBuildingView.SiteShip => Village.SiteShip(this);
     int IBuildingView.WorkerCount => WorkerCount;
     bool IBuildingView.Upgrading => Upgrade.Active;
+
+    /// <summary>
+    /// The render inputs announced last (<see cref="VillageSystem.AnnounceRenderInputs"/>), to announce only what changed:
+    /// presentation bookkeeping, neither saved nor hashed, so a loaded building announces its own again.
+    /// </summary>
+    internal BuildingRenderInputs AnnouncedInputs { get; set; } = BuildingRenderInputs.None;
+
+    /// <summary>
+    /// The site stock announced last (<see cref="SiteStockChanged"/>), bookkeeping as <see cref="AnnouncedInputs"/>.
+    /// </summary>
+    internal (RegistryEntry Good, int Count)[] AnnouncedSiteStock { get; set; } = [];
+
+    /// <summary>
+    /// The building waits in the village's marked list for the next announcement (<see cref="VillageSystem.MarkRenderInputs"/>),
+    /// and it is compared after every tick (a site under construction, a headquarters): bookkeeping as
+    /// <see cref="AnnouncedInputs"/>.
+    /// </summary>
+    internal bool RenderMarked { get; set; }
+
+    /// <inheritdoc cref="RenderMarked"/>
+    internal bool RenderWatched { get; set; }
+
+    /// <summary>
+    /// Marks the building for the village's announcement after the tick: a source of what the presentation draws of it changed
+    /// (docs/remake/sim-boundary.md §4.4). Only bookkeeping.
+    /// </summary>
+    internal void MarkRenderInputs() => Village?.MarkRenderInputs(this);
     RegistryEntry? IBuildingView.UpgradeTarget => Upgrade.Active ? Upgrade.Target : null;
     float IBuildingView.UpgradeRemainingA => Upgrade.Active ? Upgrade.Site.RemainingA : 0f;
     float IBuildingView.UpgradeRemainingB => Upgrade.Active ? Upgrade.Site.RemainingB : 0f;
-    IReadOnlyList<BuildingRequest> IBuildingView.Requests => Requests.All.Select(r => new BuildingRequest(r.Good, r.Package)).ToArray();
+    // the view's list, refilled at each read (valid until the next): a view cache, never saved, hashed or walked by the simulation
+    readonly List<BuildingRequest> requestsView = new();
+
+    IReadOnlyList<BuildingRequest> IBuildingView.Requests
+    {
+        get
+        {
+            requestsView.Clear();
+            var all = Requests.All;
+            for (int i = 0; i < all.Count; i++) requestsView.Add(new BuildingRequest(all[i].Good, all[i].Package));
+            return requestsView;
+        }
+    }
     IReadOnlyList<EntityId> IBuildingView.Workers => WorkerSlots;
     IReadOnlyList<EntityId> IBuildingView.DepotSettlers => DepotSettlers;
     IReadOnlyList<EntityId> IBuildingView.HomeSettlers => HomeSettlers;
 
-    public override EntityAdded Added(AddReason reason) =>
-        new BuildingAdded(Id, Type, Owner, Cell, FinePos, reason, Tribe, Entrance, Construction.RemainingA, Construction.RemainingB);
+    public override EntityAdded Added(AddReason reason)
+    {
+        // the presentation makes the building again with its added event (a type change, a transfer, a load): its render
+        // inputs and site stock are announced anew
+        AnnouncedInputs = BuildingRenderInputs.None;
+        AnnouncedSiteStock = [];
+        MarkRenderInputs();
+        // a type change gives the workers another behaviour and production time
+        Village?.MarkWorkersRenderInputs(this);
+        return new BuildingAdded(Id, Type, Owner, Cell, FinePos, reason, Tribe, Entrance, Construction.RemainingA, Construction.RemainingB);
+    }
 
     /// <summary>
     /// The footprint cells (<see cref="Footprint"/>).

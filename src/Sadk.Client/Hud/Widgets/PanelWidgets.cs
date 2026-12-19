@@ -61,11 +61,12 @@ public sealed class SacrificeTargetsWidget : IHudWidget
         panel.Chosen += selection.StartSacrificeAgainst;
         open = site =>
         {
-            var w = host.World;
-            if (w.View<IPlayersView>() is not { } players) return;
-            var targets = SacrificeTargetPanel.Eligible(players, w.View<IVictoryView>(), SlotUsed, campaign, local);
+            // the players as the roster holds them (each tick's answer; a slot's victory state among its values)
+            var players = c.Players;
+            if (players.Slots == 0) return;
+            var targets = SacrificeTargetPanel.Eligible(players, SlotUsed, campaign, local);
             var cursor = frame.GetLocalMousePosition();
-            panel.Show(site, targets, i => SacrificeTargetPanel.DisplayName(players.PlayerOf(i)), colours.Of, cursor);
+            panel.Show(site, targets, i => SacrificeTargetPanel.DisplayName(players.Of(i)), colours.Of, cursor);
         };
         selection.SacrificeTargetRequested += (site, _) => Open(site);
     }
@@ -94,7 +95,7 @@ public sealed class QuestLogWidget : IHudWidget
         var c = hud.Match;
         var panel = hud.Top("picture");
         panel.Visible = false;
-        int difficulty = c.World.View<IPlayersView>() is { } players && players.IsActive(c.Local) ? players.PlayerOf(c.Local).State : 2;
+        int difficulty = c.Players.IsActive(c.Local) ? c.Players.Of(c.Local).State : 2;
         Panel = new QuestLogPanel(hud.Ui, panel, hud.Element, hud.Quests, difficulty);
     }
 

@@ -1,6 +1,7 @@
 using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 
 namespace Core.Game.Rendering.Selection;
 
@@ -86,8 +87,10 @@ public static class SelectionKind
 
 /// <summary>
 /// The rules of the world click (ingame-ui.md §3.5, §3.6; camera-input-cutscenes.md §3.10): which object a click selects, the
-/// selection kind it makes and the actions the kind puts on the buttons. Pure functions of the world's views.
+/// selection kind it makes and the actions the kind puts on the buttons. Pure functions of the world's views, for the thread
+/// that holds the world.
 /// </summary>
+[ReadsWorld]
 public static class SelectionRules
 {
     /// <summary>
@@ -136,6 +139,21 @@ public static class SelectionRules
         if (ship.Shipyard.IsValid) return new(GameSelection.Building, ship.Shipyard);
         return target;
     }
+
+    /// <summary>
+    /// Whether the selected object exists: <c>MenuSelection::Update</c> S 006163f0 closes the box of one that is gone
+    /// (<c>InfoBoxShip::Update</c> S 0063c100 and <c>InfoBoxShipRoute::Update</c> S 0063cb70 close theirs once the reference is
+    /// invalid).
+    /// </summary>
+    public static bool Exists(IWorldView world, SelectionTarget t) => t.Kind switch
+    {
+        GameSelection.Flag => world.TryGet<IFlagView>(t.Id, out _),
+        GameSelection.Building => world.TryGet<IBuildingView>(t.Id, out _),
+        GameSelection.Street => world.View<IStreetNetView>()?.Street(t.Id) is not null,
+        GameSelection.Ship => world.TryGet<IShipView>(t.Id, out _),
+        GameSelection.ShipRoute => world.TryGet<IShipRouteView>(t.Id, out _),
+        _ => true,
+    };
 
     /// <summary>
     /// <c>NVillage::System::FindBuildingAtOrAdjacentCell</c> S 00558990: a cell with the grid bit <c>0x1</c> gives the building

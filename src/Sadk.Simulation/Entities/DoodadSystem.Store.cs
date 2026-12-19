@@ -28,14 +28,28 @@ public sealed partial class DoodadSystem : IMapPartSource
         }
     }
 
-    public override void WriteState(ChecksumWriter w)
+    public override void WriteState(ChecksumWriter w) => WriteStatePiece(0, 1, w);
+
+    /// <summary>
+    /// The lockstep checks the doodads in a piece per 262,144 cells of the map (docs/remake/multiplayer.md §6; a 1024 x 1024 map
+    /// holds some 115,000 doodads, 6 ms to hash whole on a capped processor).
+    /// </summary>
+    public override int StatePieces => PiecesByMapArea(1 << 18);
+
+    /// <summary>
+    /// A share of each class's doodads by ascending id (<see cref="SimSystem.PieceRange"/>), each class after its count.
+    /// </summary>
+    public override void WriteStatePiece(int piece, int pieces, ChecksumWriter w)
     {
         w.Bool(Initialized);
         foreach (var c in classes)
         {
-            w.Int32(c.Count);
-            foreach (var d in c.Values)
+            var values = c.Values;
+            w.Int32(values.Count);
+            var range = PieceRange(values.Count, piece, pieces);
+            for (int i = range.Start.Value; i < range.End.Value; i++)
             {
+                var d = values[i];
                 w.Int64(d.Id.Value);
                 w.Int32(d.TypeId);
                 w.Int32(d.FinePos.X); w.Int32(d.FinePos.Y);

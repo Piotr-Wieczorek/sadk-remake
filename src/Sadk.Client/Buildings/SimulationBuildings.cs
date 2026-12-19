@@ -9,9 +9,9 @@ namespace Core.Game.Rendering.Buildings;
 /// tick records, in order (<see cref="BuildingAdded"/>, <see cref="EntityRemoved"/> of a building,
 /// <see cref="ConstructionChanged"/>, <see cref="BuildingCompleted"/>, <see cref="HitpointsChanged"/> (the fires), the ruins'
 /// <see cref="RemainsAdded"/> and <see cref="EntityRemoved"/>, and an
-/// upgrade's <see cref="UpgradeStarted"/>, <see cref="UpgradeChanged"/>, <see cref="UpgradeCancelled"/>), with the owners'
-/// colour indices from
-/// <see cref="PlayerAdded"/>. It keeps the buildings it has seen, so a layer that connects later gets them all. An upgrade's
+/// upgrade's <see cref="UpgradeStarted"/>, <see cref="UpgradeChanged"/>, <see cref="UpgradeCancelled"/>, and the military flag
+/// and a catapult's running shot from <see cref="BuildingRenderInputsChanged"/>), with the owners' colour indices from
+/// <see cref="PlayerAdded"/>. It reads nothing of the world (docs/remake/sim-boundary.md §4.4). It keeps the buildings it has seen, so a layer that connects later gets them all. An upgrade's
 /// completion is the building's removal (<see cref="BuildingExit.Vanish"/>) and its addition as the target type in the same
 /// tick.
 /// </summary>
@@ -20,7 +20,8 @@ public sealed class SimulationBuildings : IBuildingSource
     readonly Dictionary<long, (BuildingSpawn Spawn, BuildingState State)> current = new();
     // the ruins (from their RemainsAdded until their EntityRemoved)
     readonly Dictionary<long, RemainsSpawn> ruins = new();
-    readonly HashSet<long> flagged = new();
+    // the buildings whose type carries a military flag (BuildingFlags.HasFlag: a mod's provider or the original's rule)
+    readonly Dictionary<long, Sadk.Engine.Content.BuildingDef> flagged = new();
     // the catapults (bp_setCatapult: the renderer makes them CatapultBuildings, BuildingRenderer::AddBuilding S 006a2bf0)
     readonly HashSet<long> catapults = new();
     readonly List<long> order = new();
@@ -37,6 +38,11 @@ public sealed class SimulationBuildings : IBuildingSource
     public int Count => current.Count;
 
     /// <summary>
+    /// The world stands still (<see cref="FeedTarget.Standing"/>): no military flag and no catapult shot is shown.
+    /// </summary>
+    public bool Standing { get; set; }
+
+    /// <summary>
     /// Applies one event of a published tick record; other events are left alone.
     /// </summary>
     public void Apply(SimEvent e)
@@ -50,11 +56,17 @@ public sealed class SimulationBuildings : IBuildingSource
             {
                 var colour = a.Owner is >= 0 and < 8 ? palette(colourIndex[a.Owner]) : Colors.White;
                 var state = BuildingState.FromRemaining(a.RemainingA, a.RemainingB);
+                // a flagged type's flag before the building's first render inputs: the flag of a building that has none yet
+                // (the bare pole of the original's rule); the inputs follow in the same record
+                if (a.Type?.Definition is Sadk.Engine.Content.BuildingDef def && BuildingFlags.HasFlag(def) && !Standing)
+                {
+                    flagged[a.Id.Value] = def;
+                    state = state with { Flag = BuildingFlags.FlagOf(def, BuildingRenderInputs.None) };
+                }
+                else flagged.Remove(a.Id.Value);
                 var spawn = new BuildingSpawn(a.Id.Value, a.Type?.Key ?? "", a.Tribe?.Key ?? "", a.Owner, colour, new Cell(a.Cell.X, a.Cell.Y), state);
                 if (!current.ContainsKey(a.Id.Value)) order.Add(a.Id.Value);
                 current[a.Id.Value] = (spawn, state);
-                if (a.Type?.Definition is Sadk.Engine.Content.BuildingDef def && BuildingFlags.HasFlag(def)) flagged.Add(a.Id.Value);
-                else flagged.Remove(a.Id.Value);
                 if (a.Type?.Definition is Sadk.Engine.Content.BuildingDef { Military.Catapult: true }) catapults.Add(a.Id.Value);
                 else catapults.Remove(a.Id.Value);
                 sink?.Add(spawn);
@@ -82,10 +94,7 @@ public sealed class SimulationBuildings : IBuildingSource
                 break;
             case ConstructionChanged c when current.TryGetValue(c.Id.Value, out var b):
             {
-                var state = BuildingState.FromRemaining(c.RemainingA, c.RemainingB) with
-                {
-                    Health = b.State.Health, Flag = b.State.Flag, CatapultFiring = b.State.CatapultFiring,
-                };
+                var state = BuildingState.FromRemaining(c.RemainingA, c.RemainingB, b.State);
                 current[c.Id.Value] = (b.Spawn, state);
                 sink?.Update(c.Id.Value, state);
                 break;
@@ -109,6 +118,20 @@ public sealed class SimulationBuildings : IBuildingSource
                 sink?.Update(h.Id.Value, state);
                 break;
             }
+            case BuildingRenderInputsChanged i when !Standing && current.TryGetValue(i.Building.Value, out var b):
+            {
+                // the military flag as the original's flag renderer reads the logic each frame (DrawFlags S 006d2820), and a
+                // catapult's running shot (CatapultBuilding::Update S 006d6000 reads the logic catapult's fire stamp every
+                // tick): both as the tick left them
+                long id = i.Building.Value;
+                var flag = flagged.TryGetValue(id, out var type) ? BuildingFlags.FlagOf(type, i.Inputs) : b.State.Flag;
+                bool firing = catapults.Contains(id) ? i.Inputs.CatapultFiring : b.State.CatapultFiring;
+                if (flag == b.State.Flag && firing == b.State.CatapultFiring) break;
+                var state = b.State with { Flag = flag, CatapultFiring = firing };
+                current[id] = (b.Spawn, state);
+                sink?.Update(id, state);
+                break;
+            }
             case UpgradeStarted u when current.TryGetValue(u.Id.Value, out var b):
                 SetUpgrade(u.Id.Value, b, new BuildingUpgrade(u.Target?.Key ?? "", 0, 0));
                 break;
@@ -118,35 +141,6 @@ public sealed class SimulationBuildings : IBuildingSource
             case UpgradeCancelled u when current.TryGetValue(u.Id.Value, out var b):
                 SetUpgrade(u.Id.Value, b, null);
                 break;
-        }
-    }
-
-    /// <summary>
-    /// After a frame's ticks: the military flags of the buildings that have one (<see cref="BuildingFlags.HasFlag"/>: a mod's provider or the original's rule), read
-    /// from the world's views as the original's flag renderer reads the logic each frame (<c>DrawFlags</c> S 006d2820), and the
-    /// catapults' running shots (<see cref="BuildingState.CatapultFiring"/>); a changed state goes to the layer.
-    /// </summary>
-    public void Sample(IWorldView world)
-    {
-        foreach (long id in flagged)
-        {
-            if (!current.TryGetValue(id, out var b)) continue;
-            var flag = BuildingFlags.FlagOf(world, new EntityId(id));
-            if (flag == b.State.Flag) continue;
-            var state = b.State with { Flag = flag };
-            current[id] = (b.Spawn, state);
-            sink?.Update(id, state);
-        }
-        // the catapults' shots: CatapultBuilding::Update S 006d6000 reads the logic catapult's fire stamp every tick
-        // [inferred: sampled once per frame after its ticks; a shot lasts the shoot movie's ticks, so none is missed]
-        foreach (long id in catapults)
-        {
-            if (!current.TryGetValue(id, out var b)) continue;
-            bool firing = world.TryGet<IMilitaryBuildingView>(new EntityId(id), out var m) && m.CatapultFireStamp > 0f;
-            if (firing == b.State.CatapultFiring) continue;
-            var state = b.State with { CatapultFiring = firing };
-            current[id] = (b.Spawn, state);
-            sink?.Update(id, state);
         }
     }
 

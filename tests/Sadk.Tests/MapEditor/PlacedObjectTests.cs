@@ -166,16 +166,16 @@ public sealed class PlacedObjectTests : IDisposable
         var chest = Assert.Single(a.System<ChestSystem>().Chests);
         Assert.Equal((Chest.GoodsContent, Ware(0).Id, 7, s.Edit.Chests[0].Cell), (chest.ContentKind, chest.GoodId, chest.GoodCount, chest.Cell));
         var (ha, hb) = (MatchKit.GameSpeedHost(a), MatchKit.GameSpeedHost(b));
-        Assert.Equal(a.ComputeChecksum(), b.ComputeChecksum());
+        Assert.Equal(a.ComputeStateHash(), b.ComputeStateHash());
         for (int t = 0; t < 300; t++)
         {
             ha.Step();
             hb.Step();
         }
-        Assert.Equal(a.ComputeChecksum(), b.ComputeChecksum());
+        Assert.Equal(a.ComputeStateHash(), b.ComputeStateHash());
         Assert.Equal(0, chest.Owner);
         var again = World.Load(a.Catalog, a.Registry!, SaveGame.Parse(a.Save(a.CurrentClock), a.Registry!));
-        Assert.Equal(a.ComputeChecksum(), again.ComputeChecksum());
+        Assert.Equal(a.ComputeStateHash(), again.ComputeStateHash());
         Assert.Single(again.System<ChestSystem>().Chests);
         Assert.Equal(a.System<NavySystem>().Ships.Select(x => (x.Id, x.Cell)), again.System<NavySystem>().Ships.Select(x => (x.Id, x.Cell)));
         Assert.Single(a.System<NavySystem>().Ships);

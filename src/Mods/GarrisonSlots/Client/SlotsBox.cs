@@ -5,6 +5,7 @@ using Sadk.Engine.Content;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 using Sadk.Presentation.Ui;
 
 namespace GarrisonSlotsMod;
@@ -39,12 +40,39 @@ public sealed record SlotGroup(int Slot, int Level, IReadOnlyList<GoodSlot> Plac
 }
 
 /// <summary>
-/// The military box by slot (an extension of core.game's box, <see cref="InfoBoxes.Extend"/>): the settler list's buttons are
-/// the building's slots (<see cref="SlotsView"/>), a one-soldier slot its soldier's button as the original draws it, a slot of
-/// several its soldiers' icons small in the button with one line around them, an empty place the empty icon; a slot set by
-/// hand glows green. A click on a slot of the local player's building opens a ring of the levels (the default and the tribe's
-/// levels of the building's kind); a choice sends the slot's <c>ComponentAction</c> (<see cref="SlotsType.Action"/>).
-/// A building without the slots keeps the original's box.
+/// What the military box knows of the slots, read with the box's content on the thread that holds the world
+/// (<see cref="SlotsBox.Read"/>).
+/// </summary>
+public sealed class SlotsShown
+{
+    /// <summary>
+    /// The slots shown, empty for a building without them (the box is the original's then).
+    /// </summary>
+    public List<SlotGroup> Groups { get; } = new();
+
+    /// <summary>
+    /// The levels a slot can be set to, with their soldier goods (<see cref="SlotsView.Levels"/>).
+    /// </summary>
+    public IReadOnlyList<(int Level, RegistryEntry Good)> Levels { get; set; } = Array.Empty<(int, RegistryEntry)>();
+
+    /// <summary>
+    /// The selected building, when it is the local player's (only he sets its slots).
+    /// </summary>
+    public EntityId Own { get; set; } = EntityId.None;
+
+    /// <summary>
+    /// The selected object the slots were read for.
+    /// </summary>
+    public EntityId Target { get; set; } = EntityId.None;
+}
+
+/// <summary>
+/// The military box by slot (an extension of core.game's box, <see cref="InfoBoxes.Extend"/>, with a reader of its content,
+/// <see cref="InfoBoxes.ExtendContent"/>): the settler list's buttons are the building's slots (<see cref="SlotsView"/>), a
+/// one-soldier slot its soldier's button as the original draws it, a slot of several its soldiers' icons small in the button
+/// with one line around them, an empty place the empty icon; a slot set by hand glows green. A click on a slot of the local
+/// player's building opens a ring of the levels (the default and the tribe's levels of the building's kind); a choice sends the
+/// slot's <c>ComponentAction</c> (<see cref="SlotsType.Action"/>). A building without the slots keeps the original's box.
 /// </summary>
 public sealed class SlotsBox : InfoBoxExtension
 {
@@ -60,46 +88,47 @@ public sealed class SlotsBox : InfoBoxExtension
 
     const string Overlay = "garrisonslots";
 
-    readonly List<SlotGroup> groups = new();
-    readonly List<GoodSlot> summaries = new();
     List<SlotGroup> drawn = new();
     UiGoodList? drawnOn;
     UiRadialMenu? ring;
     EntityId ringTarget = EntityId.None;
 
     /// <summary>
-    /// Registers the extension of the military box.
+    /// Registers the extension of the military box and the reader of its content.
     /// </summary>
-    public static IDisposable Register() => InfoBoxes.Extend(SelectionKind.TerritoryBuilding, _ => new SlotsBox());
+    public static IDisposable Register() => InfoBoxes.ExtendWithContent(SelectionKind.TerritoryBuilding, Read, _ => new SlotsBox());
+
+    SlotsShown Slots => Part.Shown.Extra<SlotsShown>();
+
+    /// <inheritdoc cref="SlotsShown.Groups"/>
+    public IReadOnlyList<SlotGroup> Groups => Slots.Groups;
+
+    /// <inheritdoc cref="SlotsShown.Levels"/>
+    public IReadOnlyList<(int Level, RegistryEntry Good)> Levels => Slots.Levels;
+
+    /// <inheritdoc cref="SlotsShown.Own"/>
+    public EntityId Own => Slots.Own;
 
     /// <summary>
-    /// The slots shown, empty for a building without them (the box is the original's then).
+    /// The content's reader, on the thread that holds the world: the building's slots with their soldiers, and the box's
+    /// soldier list replaced by one entry per slot.
     /// </summary>
-    public IReadOnlyList<SlotGroup> Groups => groups;
-
-    /// <summary>
-    /// The levels a slot can be set to, with their soldier goods (<see cref="SlotsView.Levels"/>).
-    /// </summary>
-    public IReadOnlyList<(int Level, RegistryEntry Good)> Levels { get; private set; } = Array.Empty<(int, RegistryEntry)>();
-
-    /// <summary>
-    /// The selected building, when it is the local player's (only he sets its slots).
-    /// </summary>
-    public EntityId Own { get; private set; } = EntityId.None;
-
-    public override void Update(IWorldView world, SelectionTarget target, int local)
+    [ReadsWorld]
+    public static void Read(IWorldView world, SelectionTarget target, int local, BoxContent content)
     {
+        var shown = content.Extra<SlotsShown>();
+        var groups = shown.Groups;
         groups.Clear();
-        Own = EntityId.None;
-        Levels = Array.Empty<(int, RegistryEntry)>();
-        if (ring is not null && ringTarget != target.Id) CloseRing();
-        if (Part is not MilitaryBoxPart { Content: { } content } part || target.Kind != GameSelection.Building
+        shown.Own = EntityId.None;
+        shown.Target = target.Id;
+        shown.Levels = Array.Empty<(int, RegistryEntry)>();
+        if (content is not MilitaryShown { Content: { } military } part || target.Kind != GameSelection.Building
             || !world.TryGet<IBuildingView>(target.Id, out var b)
             || world.View<IComponentView>()?.StateOf<SlotsView>(target.Id, SlotsType.Name) is not { Slots.Count: > 0 } view)
             return;
-        if (b.Owner == local) Own = target.Id;
-        Levels = view.Levels;
-        summaries.Clear();
+        if (b.Owner == local) shown.Own = target.Id;
+        var levels = shown.Levels = view.Levels;
+        var summaries = new List<GoodSlot>();
         for (int i = 0; i < view.Slots.Count && i < InfoBoxMilitary.SoldierButtons; i++)
         {
             var slot = view.Slots[i];
@@ -113,9 +142,9 @@ public sealed class SlotsBox : InfoBoxExtension
             // the button's own entry: a one-soldier slot's soldier (its click is the ring, so no unit to focus); a slot of several
             // the soldier good of its level (a default slot of several: the kind's only level), whose icons the extension draws small
             summaries.Add(slot.Places == 1 ? places[0] with { Unit = null }
-                : new GoodSlot((slot.Level < 0 ? (Levels.Count > 0 ? Levels[0] : default) : Levels.FirstOrDefault(l => l.Level == slot.Level)).Good));
+                : new GoodSlot((slot.Level < 0 ? (levels.Count > 0 ? levels[0] : default) : levels.FirstOrDefault(l => l.Level == slot.Level)).Good));
         }
-        part.Content = content with { Capacity = groups.Count, Soldiers = summaries.ToArray() };
+        part.Content = military with { Capacity = groups.Count, Soldiers = summaries.ToArray() };
     }
 
     /// <summary>
@@ -144,6 +173,7 @@ public sealed class SlotsBox : InfoBoxExtension
 
     public override bool ListClicked(UiGoodList list, int index)
     {
+        var groups = Slots.Groups;
         if (list.Name != List || index >= groups.Count) return false;
         if (!Own.IsValid || Part.View is not { } view || index >= list.Items.Count) return true;
         CloseRing();
@@ -164,6 +194,9 @@ public sealed class SlotsBox : InfoBoxExtension
 
     public override void Refresh()
     {
+        var groups = Slots.Groups;
+        // the ring belongs to the building it was opened on
+        if (ring is not null && ringTarget != Slots.Target) CloseRing();
         if (Part.View is not { } view || view.Member(List) is not UiGoodList list) return;
         if (ReferenceEquals(list, drawnOn) && drawn.SequenceEqual(groups)) return;
         drawnOn = list;

@@ -45,6 +45,15 @@ namespace Core.Game.Rendering.Characters;
 /// key C a worker's workplace (<see cref="WorkplaceChanged"/>); a change of a key plays the type's clip again. A worker's
 /// work drives its workplace's animation (<see cref="Workplaces"/>, <c>CharacterWorker::UpdateWorkplaceWork</c> S 006c88c0).
 /// The simulation never waits for an animation; nothing here goes back.
+/// <para>
+/// The feed and what it drives read nothing of the world (sim-boundary.md §4.4, "The settlers from the change stream"): what
+/// the original's render logic reads of the logic settler every tick comes with the records, as the figure's render inputs
+/// (<see cref="SettlerRenderInputsChanged"/>: the look-at cell, the ship, the opponent, the site, the work and its deposit,
+/// the work animation's speed, the carrier's street, the speed effect, the soldier's presence in its building), the rough
+/// path's count, index and ends in the motion samples and the cells of a walk along no street in
+/// <see cref="SettlerPathChanged.Cells"/>; a figure keeps them until the next change (<c>ReadModel/SettlerStreamTests</c> proves them complete,
+/// <c>Repository/ClientBoundaryTests</c> keeps the drawing off the world).
+/// </para>
 /// </summary>
 public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
 {
@@ -90,10 +99,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         public string? BoatKey;
         // the selection key A: CharacterSettler +0x24
         public string? KeyAOf => BoatKeySet ? BoatKey : Item ?? Attached;
-        // what the render logic read of the world in the world's tick ReadTick (ReadWorld)
-        public int ReadTick = int.MinValue;
-        public FinePos? ShipRead, FightRead, SiteRead;
-        public MapPos? LookAtRead;
+        // what the render logic reads of the logic settler besides its motion, as the records last handed it over
+        public SettlerRenderInputs Inputs = SettlerRenderInputs.None;
     }
 
     readonly Dictionary<int, (int Colour, RegistryEntry? Tribe)> players = new();
@@ -102,8 +109,9 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     readonly Dictionary<long, long> workplaces = new();
     // the buildings' types, for key C and the workplace's flags (BuildingAdded, BuildingRemoved)
     readonly Dictionary<long, BuildingDef?> buildings = new();
-    // the motion samples of the record being applied
+    // the motion samples and the render inputs of the record being applied
     readonly Dictionary<long, MotionSample> samplesNow = new();
+    readonly Dictionary<long, SettlerRenderInputs> inputsNow = new();
     // the tick the render logic last ran for (the frame's last record); int.MinValue before the first
     int renderTick = int.MinValue;
     // the carriers that leave their boat when its street goes (Boats.StreetRemoved), and the tick of that record: made once
@@ -123,14 +131,6 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     public IAttachedItems? Tools { get; set; }
 
     /// <summary>
-    /// For a worker whose work timer runs: null when it is away from its workplace (<c>Worker::IsAwayFromWorkplace</c>
-    /// S 0065cd70), else the speed of the workplace's work animation (<c>ShouldSpeedUpWorkAnim</c> S 0065cdc0,
-    /// <c>GetWorkAnimSpeedFactor</c> S 0065ce30). The original reads the logic worker; the match mode answers from the world.
-    /// Null: the workplaces' animations are not driven.
-    /// </summary>
-    public Func<long, float?>? WorkplaceAnimSpeed { get; set; }
-
-    /// <summary>
     /// The buildings' work and door animations (the building layer); null: not driven.
     /// </summary>
     public IWorkplaceAnimations? Workplaces { get; set; }
@@ -142,22 +142,10 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     public EntrancePasses? Doors { get; set; }
 
     /// <summary>
-    /// The fine position of the enemy a soldier fights (<c>Soldier +0x278</c>, the fight state's opponent; its movement's
-    /// <c>+0x11c</c>), as the match mode reads it from the logic soldier; null: none.
-    /// </summary>
-    public Func<long, FinePos?>? FightTarget { get; set; }
-
-    /// <summary>
     /// The water streets' boats and the carriers rowing them (<see cref="CarrierBoats"/>, <c>CharacterCarrier::Update</c>
     /// S 006c9250); null: the carriers walk the water streets like land.
     /// </summary>
     public CarrierBoats? Boats { get; set; }
-
-    /// <summary>
-    /// Whether a settler walks faster than the base speed (<see cref="ISettlerWorkView.SpeedRaised"/>), for the
-    /// <c>SettlerSpeed</c> effect; null: never.
-    /// </summary>
-    public Func<long, bool>? SpeedRaised { get; set; }
 
     /// <summary>
     /// The street evasion of the figures (the poses go to the layer through it).
@@ -191,9 +179,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         using (FrameProfile.Time("settlers.catchUp")) Evasion.CatchUp(tick - 1);
         samplesNow.Clear();
         foreach (var m in record.Motion.Span) samplesNow[m.Id.Value] = m;
-        // the logic state the render logic reads is the one after the tick (Settler +0x54)
-        foreach (var e in record.Events.Span)
-            if (e is EntityStateChanged s && figures.TryGetValue(s.Entity.Value, out var changed)) changed.State = s.State;
+        // the logic state and the render inputs the render logic reads are those after the tick (Settler +0x54)
+        AfterTheTick(record);
         // the render logic (the logic object's virtual +0x08, CCharacter::UpdateLogic S 006909f0) runs in the logic tick
         // before the type of the tick is chosen: a work that runs on drives its workplace with the clip the figure plays (a
         // work started in this tick does so from its event below)
@@ -205,7 +192,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             if (!figures.TryGetValue(m.Id.Value, out var f)) continue;
             Take(f, m);
             // CharacterMovement::UpdateLogic S 006c4f40: while the step runs on an explored cell, the speed effect flag
-            if (m.Moving && SpeedRaised is { } raised && layer.IsExplored(m.Id.Value)) layer.SetSpeedEffect(m.Id.Value, raised(m.Id.Value));
+            if (m.Moving && layer.IsExplored(m.Id.Value)) layer.SetSpeedEffect(m.Id.Value, f.Inputs.SpeedRaised);
             Evasion.Motion(m.Id.Value, m);
             Evasion.Sample(m.Id.Value, tick, f.Pose);
             Animate(m.Id.Value, f, tick);
@@ -225,12 +212,30 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         // (UpdateAttachedItem from CCharacter::Update S 00690bd0, with the type the figure plays) and the aboard copy
         using (FrameProfile.Time("settlers.logicState"))
             foreach (var (id, f) in figures)
-                layer.SetLogicState(id, f.Last.Cell, Doors?.UpdateInside(id, f.Type) ?? false, f.Aboard);
+                layer.SetLogicState(id, f.Last.Cell, Doors?.UpdateInside(id, f.Type, f.Inputs.PresentInBuilding) ?? false, f.Aboard);
+    }
+
+    // the record's logic states and render inputs to the figures before its events are handled in order, so the render logic
+    // and an event's handling read the state after the tick (a figure the record adds takes its inputs in Add)
+    void AfterTheTick(TickRecord record)
+    {
+        inputsNow.Clear();
+        foreach (var e in record.Events.Span)
+            switch (e)
+            {
+                case EntityStateChanged s when figures.TryGetValue(s.Entity.Value, out var changed):
+                    changed.State = s.State;
+                    break;
+                case SettlerRenderInputsChanged r:
+                    inputsNow[r.Settler.Value] = r.Inputs;
+                    if (figures.TryGetValue(r.Settler.Value, out var read)) read.Inputs = r.Inputs;
+                    break;
+            }
     }
 
     /// <summary>
-    /// A record that more records of the frame follow: the logic states its events set, its events in order (as the frame's
-    /// last record handles them), and its motion samples kept as the figures' last (their poses, the movement's inputs,
+    /// A record that more records of the frame follow: the logic states and render inputs its events set, its events in order
+    /// (as the frame's last record handles them), and its motion samples kept as the figures' last (their poses, the movement's inputs,
     /// <see cref="CharacterEvasion.Motion"/> and <see cref="CharacterEvasion.Sample"/>, whose logic update waits for
     /// <see cref="CharacterEvasion.CatchUp"/>). The render logic, the animation choice and the logic state wait for the frame's
     /// last record.
@@ -238,8 +243,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     void Between(TickRecord record)
     {
         int tick = record.Tick;
-        foreach (var e in record.Events.Span)
-            if (e is EntityStateChanged s && figures.TryGetValue(s.Entity.Value, out var changed)) changed.State = s.State;
+        AfterTheTick(record);
         foreach (var e in record.Events.Span) Event(e, tick);
         foreach (var m in record.Motion.Span)
         {
@@ -316,7 +320,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
                 }
                 break;
             case SettlerPathChanged pc:
-                Evasion.PathChanged(pc.Id.Value);
+                Evasion.PathChanged(pc.Id.Value, pc.Cells);
                 break;
             case EntityStateChanged st when figures.TryGetValue(st.Entity.Value, out var stated):
                 stated.State = st.State;
@@ -335,7 +339,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
                 // negative remaining time, S 0076ad40 / S 00730020, and opens no door; a one-shot idle variation or a work
                 // clip still running may)
                 if (t.Kind is ActionKinds.Work or ActionKinds.AlternativeWork && f.Worker) UpdateWorkerWork(t.Entity.Value, f, tick);
-                if (t.Kind == ActionKinds.Work && f.Constructor) FaceTowards(t.Entity.Value, SiteTarget);
+                if (t.Kind == ActionKinds.Work && f.Constructor) FaceTowards(t.Entity.Value, f.Inputs.Site);
                 Animate(t.Entity.Value, f, tick);
                 break;
         }
@@ -353,6 +357,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             Soldier = good?.SettlerType == SettlerType.Soldier,
             Attached = AttachedItemOf(good, DrawsItem),
             Last = new MotionSample(a.Id, a.FinePos, a.FinePos, -1f, EntityId.None, 0, MotionFlags.None) { Cell = a.Cell },
+            Inputs = inputsNow.GetValueOrDefault(a.Id.Value, SettlerRenderInputs.None),
         };
         if (!layer.Add(a.Id.Value, SpecOf(good, tribe, colour), tick, f.Pose)) return;
         figures[a.Id.Value] = f;
@@ -520,21 +525,23 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     /// <list type="bullet">
     /// <item><description>a workplace of working mode 1 (mining, the work behaviour's
     /// <see cref="WorkBehaviourTraits.WorksAtDeposit"/>; no workplace counts as 8): the figure faces the work object
-    /// (<c>UpdateFellingObject</c> S 006c87d0 for a tree, <c>FaceWorkObject</c> S 006c86d0 otherwise; <see cref="WorkTarget"/>);</description></item>
+    /// (<c>UpdateFellingObject</c> S 006c87d0 for a tree, <c>FaceWorkObject</c> S 006c86d0 otherwise; <see cref="SettlerRenderInputs.Work"/>);</description></item>
     /// <item><description>any other: <c>UpdateWorkplaceWork</c> S 006c88c0: when the worker is not away from its workplace, the
     /// building's work animation is started (<c>Building::PlayOneShotAnimation</c> S 006aa6f0) unless it runs, or again at the
     /// work's first tick of a catapult (<c>+0xb0</c>), for the work's duration from its elapsed part at the worker's speed
     /// factor, and the figure turns to the building's yaw at once; while the figure's own clip has time left and is chosen by
     /// key B or C (<c>HasSlotOverrideForCurrent</c> S 006c61a0), the door (<c>Building::TriggerWorkCycle</c> S 006aa640); then,
-    /// for working modes 0, 2, 3 and 7, the figure faces the work's cell (<see cref="WorkTarget"/>).</description></item>
+    /// for working modes 0, 2, 3 and 7, the figure faces the work's cell (<see cref="SettlerRenderInputs.Work"/>).</description></item>
     /// </list>
-    /// Times are the timer's ticks times the tick length (<c>timeInfo[2]</c>).
+    /// Times are the timer's ticks times the tick length (<c>timeInfo[2]</c>). What the original reads of the logic worker (the
+    /// work target and deposit, whether it is away from its workplace and the animation's speed factor) are the figure's render
+    /// inputs (<see cref="SettlerRenderInputs"/>).
     /// </summary>
     void UpdateWorkerWork(long id, Figure f, int tick)
     {
         // [TODO] S 006c8ab0: bWorking (+0x2b) and bBuildingCycleTriggered are not kept (their readers are not ported)
         var workplace = Workplace(id, f);
-        if (workplace?.Def is { } workplaceType && WorksAtDeposit?.Invoke(workplaceType) == true)
+        if (workplace?.Def is not null && f.Inputs.WorksAtDeposit)
         {
             UpdateWorkObject(id, f, tick);
             return;
@@ -543,7 +550,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         // workplace, EntrancePasses); without the door passes, the workplace
         long building = Doors is { } doors ? doors.TargetOf(id) : workplace?.Id ?? -1;
         if (building != -1 && buildings.TryGetValue(building, out var def) && def is not null && Workplaces is { } anims
-            && WorkplaceAnimSpeed?.Invoke(id) is { } speed && layer.Clock?.Invoke() is { } clock)
+            && f.Inputs.WorkAnimSpeed is { } speed && layer.Clock?.Invoke() is { } clock)
         {
             float seconds = (float)clock.TickInterval;
             float elapsed = WorkElapsed(f, tick, seconds), duration = f.ActionTotal * seconds;
@@ -560,7 +567,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
                 && AnimationChoice.HasOverride(v.Animations, v.Slots, f.Type, f.KeyC, r.Spec.Profession, r.Spec.TribeId))
                 anims.Door(building);
         }
-        FaceTowards(id, WorkTarget);
+        FaceTowards(id, f.Inputs.Work);
     }
 
     // workElapsed of CharacterWorker::Update S 006c8ab0: (total - remaining) of the action timer times the tick length, float
@@ -575,16 +582,17 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     /// the figure's drawn position, movement <c>+0x58</c>); any other is faced however it stands (<c>FaceWorkObject</c>
     /// S 006c86d0). The original chooses the felling branch by the job's mining good (wood, 0xCD6EC133), here by the object's
     /// type [deviation: the same objects in the shipped data, open to mods]. Without <see cref="WorkObjects"/> the figure faces
-    /// the deposit's vertex (<see cref="WorkTarget"/>).
+    /// the deposit's vertex (<see cref="SettlerRenderInputs.Work"/>).
     /// </summary>
     void UpdateWorkObject(long id, Figure f, int tick)
     {
         if (WorkObjects is not { } objects)
         {
-            FaceTowards(id, WorkTarget);
+            FaceTowards(id, f.Inputs.Work);
             return;
         }
-        if (f.WorkObject is null && WorkObjectOf?.Invoke(id) is { } deposit && objects.Find(deposit) is { } found
+        long deposit = f.Inputs.WorkDeposit.IsValid ? f.Inputs.WorkDeposit.Value : -1;
+        if (f.WorkObject is null && deposit != -1 && objects.Find(deposit) is { } found
             && (!found.Fells || found.State == WorkObjectState.Standing))
             f.WorkObject = deposit;
         if (f.WorkObject is not { } kept) return;
@@ -608,43 +616,10 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     }
 
     /// <summary>
-    /// The cell or work object a working worker faces (<see cref="ISettlerWorkView.WorkTarget"/>), as the match mode reads it from the
-    /// simulation; null: none.
-    /// </summary>
-    public Func<long, FinePos?>? WorkTarget { get; set; }
-
-    /// <summary>
-    /// Whether the worker of a workplace type works at the drawn object of the linked deposit (job kind 1, mining;
-    /// <see cref="WorkBehaviourTraits.WorksAtDeposit"/>), as the match mode reads it from the simulation; null: none does.
-    /// </summary>
-    public Func<BuildingDef, bool>? WorksAtDeposit { get; set; }
-
-    /// <summary>
-    /// The deposit a worker of a mining workplace works at (<see cref="ISettlerWorkView.WorkDeposit"/>); null: none.
-    /// </summary>
-    public Func<long, long?>? WorkObjectOf { get; set; }
-
-    /// <summary>
     /// The map objects the workers work at, which may fall (core.game's deposits); null: the figures face the deposits'
     /// vertices and nothing falls.
     /// </summary>
     public IWorkObjects? WorkObjects { get; set; }
-
-    /// <summary>
-    /// What a builder faces while it hammers (<see cref="ISettlerWorkView.SiteTarget"/>); null: none.
-    /// </summary>
-    public Func<long, FinePos?>? SiteTarget { get; set; }
-
-    /// <summary>
-    /// The ship a settler waits for and faces (<see cref="ISettlerWorkView.ShipRideTarget"/>); null: none.
-    /// </summary>
-    public Func<long, FinePos?>? ShipTarget { get; set; }
-
-    /// <summary>
-    /// The settler's look-at cell (<see cref="ISettlerView.LookAt"/>, <c>Settler +0x70</c>); null or
-    /// <see cref="MapPos.None"/>: none.
-    /// </summary>
-    public Func<long, MapPos?>? LookAt { get; set; }
 
     /// <summary>
     /// The render logic of one figure in a tick (the logic object's virtual <c>+0x08</c>, skipped for a dead settler, state 6,
@@ -668,11 +643,10 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         bool aboard = false;
         if (!m.Moving)
         {
-            ReadWorld(id, f);
-            if (f.ShipRead is { } ship) Evasion.FaceTowards(id, Vertex(ship));
+            if (f.Inputs.ShipRide is { } ship) Evasion.FaceTowards(id, Vertex(ship));
             // UpdateShipRideFacing S 006c7140: a valid ship reference, no wait flag reference, flag wait state 4
             aboard = (m.Flags & MotionFlags.Aboard) != 0 && (m.Flags & MotionFlags.Queued) == 0;
-            if (f.LookAtRead is { X: not -1 } cell) Evasion.FaceTowards(id, Vertex(HexGrid.SampleVertex(cell)));
+            if (f.Inputs.LookAt is { X: not -1 } cell) Evasion.FaceTowards(id, Vertex(HexGrid.SampleVertex(cell)));
         }
         UpdateDeathSink(id, f, steps);
         if (f.Carrier) UpdateCarrier(id, f, m);
@@ -680,13 +654,12 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         // TerrainGrid::VertexToWorldPos, not immediate)
         // [TODO] S 006c7f80: the buff emitters SoldierDamage, SoldierDefense, BlindSoldier and ArcherSpeed (shown while the
         //        sacrifices raise the soldier's values above its property's) are not built
-        if (f.Soldier && !m.Moving && f.FightRead is { } opponent) Evasion.FaceTowards(id, Vertex(opponent));
+        if (f.Soldier && !m.Moving && f.Inputs.Opponent is { } opponent) Evasion.FaceTowards(id, Vertex(opponent));
         bool running = tick < f.ActionEnd;
         if (f.Worker && running && f.ActionKind is ActionKinds.Work or ActionKinds.AlternativeWork) UpdateWorkerWork(id, f, tick);
         else if (f.Constructor && running && f.ActionKind == ActionKinds.Work)
         {
-            ReadWorld(id, f);
-            if (f.SiteRead is { } site) Evasion.FaceTowards(id, Vertex(site));
+            if (f.Inputs.Site is { } site) Evasion.FaceTowards(id, Vertex(site));
         }
         // CharacterWorker::Update S 006c8ab0 not working: the work object is let go
         // [TODO] S 006c8ab0: the animated tool is stopped and destroyed, the attached item shown again (no animated items)
@@ -701,7 +674,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     void UpdateCarrier(long id, Figure f, MotionSample m)
     {
         if (Boats is not { } boats || layer.Clock?.Invoke() is not { } clock) return;
-        var result = boats.Update(id, m.Moving, f.Item, f.State == SettlerStates.Dying, m.Cell, (float)clock.TickInterval);
+        long street = f.Inputs.CarrierStreet.IsValid ? f.Inputs.CarrierStreet.Value : -1;
+        var result = boats.Update(id, m.Moving, f.Item, f.State == SettlerStates.Dying, m.Cell, street, (float)clock.TickInterval);
         f.BoatType = result.Type;
         if (!result.KeyChanged) return;
         f.BoatKeySet = true;
@@ -744,30 +718,9 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
 
     // CharacterMovement::FaceTowards S 006c4b50 with bImmediate false toward a target's world position (TerrainGrid::
     // CellToWorldPos of a cell is its sample vertex)
-    void FaceTowards(long id, Func<long, FinePos?>? target)
+    void FaceTowards(long id, FinePos? target)
     {
-        if (target?.Invoke(id) is { } at) Evasion.FaceTowards(id, Vertex(at));
-    }
-
-    /// <summary>
-    /// The world's tick (<see cref="IWorldView.Tick"/>): what the render logic reads of the world is read once per world tick.
-    /// </summary>
-    public Func<int>? WorldTick { get; set; }
-
-    // what the render logic reads of the world (the ship, the look-at cell, the opponent, the site), once per world tick: a
-    // frame applies the records of all its ticks after the world ran them (SimDriver), so every record of the frame reads the
-    // same world, and a figure's reads are made at its first need and kept for the frame's other records
-    void ReadWorld(long id, Figure f)
-    {
-        if (WorldTick?.Invoke() is { } now)
-        {
-            if (f.ReadTick == now) return;
-            f.ReadTick = now;
-        }
-        f.ShipRead = ShipTarget?.Invoke(id);
-        f.LookAtRead = LookAt?.Invoke(id);
-        f.FightRead = f.Soldier ? FightTarget?.Invoke(id) : null;
-        f.SiteRead = f.Constructor ? SiteTarget?.Invoke(id) : null;
+        if (target is { } at) Evasion.FaceTowards(id, Vertex(at));
     }
 
     Vector3 Vertex(FinePos p) => geometry.Vertex(p.X, p.Y);

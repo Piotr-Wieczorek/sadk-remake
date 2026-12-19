@@ -17,10 +17,11 @@ public interface IMilitaryFlagProvider
     bool HasFlag(BuildingDef type);
 
     /// <summary>
-    /// The flag's state of a building of such a type now, read from the world's views each frame; null leaves it to the next
-    /// provider and the original.
+    /// The flag's state of a building of such a type from its render inputs, as the tick records gave them last
+    /// (<see cref="BuildingRenderInputsChanged"/>; docs/remake/sim-boundary.md §4.4): asked when they change, never per frame,
+    /// so the answer is a function of the type and the inputs alone. Null leaves it to the next provider and the original.
     /// </summary>
-    MilitaryFlagState? FlagOf(IWorldView world, EntityId building);
+    MilitaryFlagState? FlagOf(BuildingDef type, BuildingRenderInputs inputs);
 }
 
 /// <summary>
@@ -60,15 +61,15 @@ public static class BuildingFlags
     }
 
     /// <summary>
-    /// A building's flag now: the first provider that draws its type and gives a state, else the original's.
+    /// The flag of a building of a type with the given render inputs: the first provider that draws the type and gives a
+    /// state, else the original's (<see cref="BuildingRules.FlagOf"/>).
     /// </summary>
-    public static MilitaryFlagState? FlagOf(IWorldView world, EntityId building)
+    public static MilitaryFlagState? FlagOf(BuildingDef type, BuildingRenderInputs inputs)
     {
-        if (world.TryGet<IBuildingView>(building, out var b) && b.Type?.Definition is BuildingDef type)
-            lock (providers)
-                foreach (var p in providers)
-                    if (p.HasFlag(type) && p.FlagOf(world, building) is { } flag) return flag;
-        return BuildingRules.FlagOf(world, building);
+        lock (providers)
+            foreach (var p in providers)
+                if (p.HasFlag(type) && p.FlagOf(type, inputs) is { } flag) return flag;
+        return BuildingRules.FlagOf(type, inputs);
     }
 
     sealed class Unregister(Action undo) : IDisposable

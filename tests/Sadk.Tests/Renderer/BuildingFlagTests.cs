@@ -18,7 +18,7 @@ public sealed class BuildingFlagTests
     {
         public bool HasFlag(BuildingDef type) => type.Entry?.Key == "watchTowerBav";
 
-        public MilitaryFlagState? FlagOf(IWorldView world, EntityId building) => new(true, 0, true, false, 0);
+        public MilitaryFlagState? FlagOf(BuildingDef type, BuildingRenderInputs inputs) => new(true, 0, true, false, 0);
     }
 
     [Fact]
@@ -33,17 +33,21 @@ public sealed class BuildingFlagTests
         var castle = village.Buildings.First(b => b.Owner == 0);
         var cell = HexGrid.Spiral(castle.Cell, 12).First(c => HexGrid.Distance(c, castle.Cell) >= 3 && watchtower.CanPlaceAt(world, c, 0));
         var tower = village.PlaceBuilding(world.System<PlayerTable>()[0], watchtower.Entry!, cell);
-        Assert.Null(BuildingFlags.FlagOf(world, tower.Id));
+        // the flag is a function of the type and the building's render inputs, as the tick records carry them
+        var towerInputs = village.RenderInputsOf(tower);
+        var castleInputs = village.RenderInputsOf(castle);
+        Assert.Null(BuildingFlags.FlagOf(watchtower, towerInputs));
 
         using (BuildingFlags.Register(new EveryWatchtower()))
         {
             Assert.True(BuildingFlags.HasFlag(watchtower));
-            var flag = BuildingFlags.FlagOf(world, tower.Id)!;
+            var flag = BuildingFlags.FlagOf(watchtower, towerInputs)!;
             Assert.Equal(12, BuildingRules.FlagMesh(flag));
             // the original's flags stay its own
-            Assert.Equal(BuildingRules.FlagOf(world, castle.Id), BuildingFlags.FlagOf(world, castle.Id));
+            Assert.NotNull(BuildingRules.FlagOf(castle.Definition, castleInputs));
+            Assert.Equal(BuildingRules.FlagOf(castle.Definition, castleInputs), BuildingFlags.FlagOf(castle.Definition, castleInputs));
         }
         Assert.False(BuildingFlags.HasFlag(watchtower));
-        Assert.Null(BuildingFlags.FlagOf(world, tower.Id));
+        Assert.Null(BuildingFlags.FlagOf(watchtower, towerInputs));
     }
 }

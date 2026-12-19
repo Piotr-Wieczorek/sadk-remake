@@ -109,10 +109,18 @@ public sealed class TcpLockstepTests
         return (host, client);
     }
 
-    static void RunTcp(Peer[] peers, int targetTick, Action<Peer, int>? beforeStep = null, int timeoutMs = 15_000)
+    /// <summary>
+    /// Steps the peers until each reached <paramref name="targetTick"/>; fails when no peer ran a tick for
+    /// <paramref name="stallMs"/>.
+    /// </summary>
+    static void RunTcp(Peer[] peers, int targetTick, Action<Peer, int>? beforeStep = null, int stallMs = 15_000)
     {
-        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
-        while (DateTime.UtcNow < deadline)
+        // the limit follows the machine: the run counts as stuck only when no peer ran a tick for stallMs, so a slow (capped)
+        // processor runs the match to its end; a run that keeps going without end stops at the ceiling
+        var ceiling = DateTime.UtcNow.AddMilliseconds(Math.Max(stallMs, RunCeilingMs));
+        var lastTick = DateTime.UtcNow;
+        long ticks = peers.Sum(p => (long)p.World!.Tick);
+        while (DateTime.UtcNow < ceiling && (DateTime.UtcNow - lastTick).TotalMilliseconds < stallMs)
         {
             bool allDone = true;
             foreach (var p in peers)
@@ -123,11 +131,17 @@ public sealed class TcpLockstepTests
                 p.Host!.Step(1);
             }
             if (allDone) return;
+            long now = peers.Sum(p => (long)p.World!.Tick);
+            if (now != ticks) (ticks, lastTick) = (now, DateTime.UtcNow);
             if (peers.All(p => p.Stopped || p.World!.Tick >= targetTick || !string.IsNullOrEmpty(p.Session.Waiting)))
                 Thread.Sleep(1);
         }
-        Assert.Fail($"TCP peers did not reach tick {targetTick}: {string.Join(", ", peers.Select(p => $"{p.Name}@{p.World?.Tick} ({p.Session.Waiting})"))}");
+        Assert.Fail($"TCP peers did not reach tick {targetTick} ({((DateTime.UtcNow - lastTick).TotalMilliseconds >= stallMs ? $"no tick for {stallMs / 1000} s" : "the ceiling")}): " +
+                    $"{string.Join(", ", peers.Select(p => $"{p.Name}@{p.World?.Tick} ({p.Session.Waiting})"))}");
     }
+
+    // the longest a run may take while its peers keep ticking
+    const int RunCeilingMs = 15 * 60_000;
 
     [Fact]
     public void TcpLinkRelaysBidirectionalCommandsAndAdaptsNetTickLength()
@@ -274,7 +288,9 @@ public sealed class TcpLockstepTests
             using var _h = host;
             using var _c = client;
             var peers = new[] { host, client };
-            RunTcp(peers, 120, (p, tick) =>
+            // the recorder's hash goes with one net tick of each round of the check's parts: run a round and the packages' delay on
+            int round = host.World!.CheckParts.Count * host.World.Session.TicksPerNetTick;
+            RunTcp(peers, 40 + round + 4 * host.World.Session.TicksPerNetTick, (p, tick) =>
             {
                 if (p == host && tick == 40) p.World!.System<Recorder>().Journal.Add("perturbed-tcp");
             });
@@ -340,10 +356,10 @@ public sealed class TcpLockstepTests
                 if (tick == 1500) p.Host!.Submit(new StartAttack(69623, 1.0f), force: true);
                 if (tick == 1800) p.Host!.Submit(new SetGameSpeed(1), force: true);
             }
-        }, timeoutMs: 30_000);
+        }, stallMs: 30_000);
 
         Assert.True(host.Session.InSync && client.Session.InSync, host.Session.ChecksumReport);
-        Assert.Equal(host.World.ComputeChecksum(), client.World!.ComputeChecksum());
+        Assert.Equal(host.World.ComputeStateHash(), client.World!.ComputeStateHash());
         Assert.Equal(host.World.ComputeStateHash(), client.World.ComputeStateHash());
         Assert.True(host.World.System<VillageSystem>().Buildings.Count >= initialBuildings + 4,
             "both players should have placed two buildings each");
@@ -364,10 +380,10 @@ public sealed class TcpLockstepTests
         using var _c = client;
         var peers = new[] { host, client };
 
-        RunTcp(peers, 4000, timeoutMs: 60_000);
+        RunTcp(peers, 4000, stallMs: 30_000);
 
         Assert.True(host.Session.InSync && client.Session.InSync, host.Session.ChecksumReport);
-        Assert.Equal(host.World!.ComputeChecksum(), client.World!.ComputeChecksum());
+        Assert.Equal(host.World!.ComputeStateHash(), client.World!.ComputeStateHash());
         Assert.Equal(host.World.ComputeStateHash(), client.World.ComputeStateHash());
         Assert.Equal(1, host.World.Session.NetTickLength);
         Assert.Equal(1, client.World.Session.NetTickLength);

@@ -45,10 +45,11 @@ public sealed class ShipFeedTests
         {
             world.BeginTick();
             world.UpdateSystems();
-            var events = world.TakeEvents().ToArray();
+            // as the tick driver: the motion samples and the render inputs' announcements, then the tick's events
             motion.Clear();
             world.CollectMotion(motion);
-            feed.Apply(new TickRecord(world.Tick, false, events, null, world.Tick, motion.ToArray()), world);
+            var events = world.TakeEvents().ToArray();
+            feed.Apply(new TickRecord(world.Tick, false, events, null, world.Tick, motion.ToArray()));
         }
     }
 
@@ -61,7 +62,7 @@ public sealed class ShipFeedTests
         var target = new Recorder();
         var feed = new ShipFeed(target, Vertex, WaterY);
         var start = world.TakeEvents().ToArray();
-        feed.Apply(new TickRecord(-1, false, start, null, -1), world);
+        feed.Apply(new TickRecord(-1, false, start, null, -1));
         var owner = start.OfType<PlayerAdded>().First(p => p.Index == 0);
         var navy = world.System<NavySystem>();
         Step(world, feed);
@@ -70,7 +71,9 @@ public sealed class ShipFeedTests
         Step(world, feed);
         var ship = navy.CreateShip(0, home.Exits[0].Cell);
         long id = ship.Id.Value;
-        Step(world, feed);
+        // made between two ticks: as the host after a gap's commands, the announcements and then the gap's record
+        world.AnnounceRenderInputs();
+        feed.Apply(new TickRecord(world.Tick, true, world.TakeEvents().ToArray(), null, world.Tick));
         // added in the ship family with the owner's tribe name (ships.xml <Ship tribe>) and colour, idle, at rest
         Assert.Equal(1, feed.Count);
         var spec = target.Added[id];
@@ -146,7 +149,7 @@ public sealed class ShipFeedTests
         var seeds = new ShipSwell();
         seeds.Take();
         var feed = new ShipFeed(target, Vertex, WaterY, swell: seeds);
-        feed.Apply(new TickRecord(-1, false, world.TakeEvents().ToArray(), null, -1), world);
+        feed.Apply(new TickRecord(-1, false, world.TakeEvents().ToArray(), null, -1));
         var navy = world.System<NavySystem>();
         var home = navy.HarbourById(HomeHarbour)!;
         var a = navy.CreateShip(0, home.Exits[0].Cell);

@@ -22,6 +22,8 @@ public sealed partial class EditorSession
         scripts = before.scripts;
         CodeTrust = before.CodeTrust;
         Edit.DepositsOnAnyLand = before.Edit.DepositsOnAnyLand;
+        Edit.EndlessLifetimes = before.Edit.EndlessLifetimes;
+        Edit.PaintKeepsResources = before.Edit.PaintKeepsResources;
     }
 
     /// <summary>

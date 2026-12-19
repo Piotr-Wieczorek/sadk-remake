@@ -44,7 +44,7 @@ public sealed class MatchSettingsTests
         Assert.False(off.Rules.Layered);
         Assert.Equal("test.answer=base:SimTestTypes.AnswerIdentity", off.Rules.Fingerprint);
         Assert.Single(off.Rules.Find("test.answer")!.Layers);
-        Assert.NotEqual(world.ComputeChecksum(), off.ComputeChecksum());
+        Assert.NotEqual(world.ComputeStateHash(), off.ComputeStateHash());
         // the replacement comes first in the mod's load order (by full name), the wrapper over it when on
         Assert.Equal(42, With(catalog, ("m.replace", "true"), ("m.times", "false")).Rules.Get<IAnswerRule>().Answer(5));
         Assert.Equal(84, With(catalog, ("m.replace", "true")).Rules.Get<IAnswerRule>().Answer(5));
@@ -59,7 +59,7 @@ public sealed class MatchSettingsTests
         var world = new World(catalog, new MatchSetup { Players = new[] { 0 } });
         Assert.Equal(new[] { "m.factor", "m.replace", "m.times" }, world.Rules.MatchBound.Order(StringComparer.Ordinal));
         Assert.Equal(4, world.MatchSettings.Get<int>("m.unread"));
-        Assert.NotEqual(world.ComputeChecksum(), With(catalog, ("m.unread", "5")).ComputeChecksum());
+        Assert.NotEqual(world.ComputeStateHash(), With(catalog, ("m.unread", "5")).ComputeStateHash());
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public sealed class MatchSettingsTests
             off.Step(40);
             on.Step(40);
             Assert.Equal(original.World.ComputeStateHash(), off.World.ComputeStateHash());
-            Assert.NotEqual(original.World.ComputeChecksum(), on.World.ComputeChecksum());
+            Assert.NotEqual(original.World.ComputeStateHash(), on.World.ComputeStateHash());
         }
         // switched off, the match's rule is core.game's
         Assert.IsType<CoreGameProductAmount>(original.World.Rules.Get<IProductAmountRule>());
@@ -171,12 +171,14 @@ public sealed class MatchSettingsTests
         host.FinishLog();
         using var stream = new MemoryStream();
         host.Log.Write(stream, profileOff.Commands);
-        var seven = CommandLog.Read(AsFormat7(stream.ToArray(), host.Log), profileOff.Commands);
+        var seven = CommandLog.Read(AsFormat7(SimKit.WithoutChecks(host.Log, profileOff.Commands), host.Log), profileOff.Commands);
         Assert.Null(seven.Identity.MatchSettings);
         Assert.Equal(host.Log.Commands, seven.Commands);
         var onByDefault = Replay.Run(profileOff, seven, SimKit.Options(), inputs: new WorldInputs(MatchKit.Registry, map.Map));
-        Assert.Equal(host.Log.Checksums.Count, onByDefault.Compared);
-        Assert.False(onByDefault.Matches);                                    // it ran with the layer off, the replay with it on
+        // a log of format 7 has the original's checksums, which this build does not compare; its end state shows the layer: it ran
+        // with the layer off, the replay with it on
+        Assert.False(onByDefault.Proven);
+        Assert.NotEqual(host.Log.EndStateHash, onByDefault.EndStateHash);
     }
 
     static MatchIdentity Older(MatchIdentity identity) => identity with { EngineVersion = "", MatchSettings = null };

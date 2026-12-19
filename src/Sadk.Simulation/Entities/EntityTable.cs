@@ -20,12 +20,12 @@ sealed class EntityTable<T> where T : MapEntity
     /// <summary>
     /// The ids, ascending.
     /// </summary>
-    public SortedDictionary<EntityId, T>.KeyCollection Keys => byId.Keys;
+    public IdMap<T>.Ordered<EntityId> Keys => byId.Keys;
 
     /// <summary>
     /// The entities by ascending id.
     /// </summary>
-    public SortedDictionary<EntityId, T>.ValueCollection Values => byId.Values;
+    public IdMap<T>.Ordered<T> Values => byId.Values;
 
     public bool ContainsKey(EntityId id) => byId.ContainsKey(id);
 
@@ -67,7 +67,11 @@ sealed class EntityTable<T> where T : MapEntity
     /// </summary>
     public void Query(GridRect cells, ICollection<EntityId> into)
     {
-        if ((long)cells.Width * cells.Height >= byId.Count)
+        // the rectangle's size in 64 bits: GridRect.Width overflows for a rectangle over every cell (the read model's and the tests'
+        // whole-world queries), which walked 2^64 cells
+        if (cells.IsEmpty) return;
+        long width = (long)cells.X1 - cells.X0 + 1, height = (long)cells.Y1 - cells.Y0 + 1;
+        if (width >= byId.Count || height >= byId.Count || width * height >= byId.Count)
         {
             foreach (var e in byId.Values)
                 if (cells.Contains(e.Cell)) into.Add(e.Id);

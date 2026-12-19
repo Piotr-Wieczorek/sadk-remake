@@ -50,7 +50,7 @@ public sealed class MapScriptTests
                 {
                     var events = r.Events.ToArray();
                     Events.AddRange(events.Select(e => (r.Tick, e)));
-                    Checksums.Add(World.ComputeChecksum());
+                    Checksums.Add(World.ComputeStateHash());
                     if (FinishCinematics && events.Any(e => e is ScriptUi { Function: "menu.startCinematic" }))
                     {
                         Assert.True(Host.Submit(new CinematicFinished(), force: true).Queued);

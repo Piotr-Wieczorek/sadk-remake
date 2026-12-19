@@ -1,4 +1,5 @@
 using Sadk.Engine;
+using Sadk.Engine.Assets;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Simulation;
 
@@ -137,12 +138,53 @@ public sealed class ModsPlan
         if (row.Installed is not { } mod) return;
         Result = Result.Carry(mod, range);
         packed.Add(id);
+        CarryAlong(mod, along);
+    }
+
+    // the mods a carried one requires that the player has and the map does not use yet come with it
+    void CarryAlong(ModSource mod, List<string> along)
+    {
         foreach (var d in mod.Manifest.Dependencies.Where(d => d.Kind == DependencyKind.Requires))
             if (Own(d.Id) is not null && Result.UseOf(d.Id) == MapModUse.None)
             {
                 along.Add(d.Id);
                 Set(d.Id, MapModUse.Carried, along);
             }
+    }
+
+    /// <summary>
+    /// A mod's zip read for "Add from file…": its manifest from <c>mod.xml</c> at the top of the zip, as an installed zip mod has
+    /// it, and its files kept in memory. An <c>InvalidDataException</c>, <c>IOException</c> or <c>FormatException</c> when it
+    /// is no mod's zip.
+    /// </summary>
+    /// <param name="name">the file, for messages</param>
+    /// <param name="zip">its bytes</param>
+    public static ModSource ReadFile(string name, byte[] zip)
+    {
+        string label = $"file:{Path.GetFileName(name)}";
+        using (var layer = new ZipLayer(label, zip))
+        {
+            if (!layer.TryGet("mod.xml", out var xml)) throw new InvalidDataException("no mod.xml at the top of the zip");
+            var manifest = ModManifest.Parse(System.Text.Encoding.UTF8.GetString(layer.ReadAllBytes(xml)).TrimStart('\uFEFF'), $"{name}/mod.xml");
+            return new ModSource { Manifest = manifest, Origin = ModOrigin.Map, Location = name, Files = () => new ZipLayer(label, zip) };
+        }
+    }
+
+    /// <summary>
+    /// "Add from file…" (docs/remake/map-editor.md §6.1): a mod the author has only as a zip (<see cref="ReadFile"/>) comes with
+    /// the map, and while the map is edited it is loaded for the map alone, as every copy a map carries, without being installed
+    /// and without a change to the player's mods. An installed mod of its id is used instead only in the zip's own version
+    /// (<c>=</c> its version, as a copy without a row of its own). Its code counts as the author's own (<see cref="Packed"/>): the
+    /// author chose the file. The mods it requires that the author has installed and may pass on come with it, as with an
+    /// installed mod chosen to come with the map. Returns those.
+    /// </summary>
+    public IReadOnlyList<string> AddFile(ModSource mod)
+    {
+        var along = new List<string>();
+        Result = Result.Carry(mod, VersionRange.Parse("=" + mod.Manifest.Version));
+        packed.Add(mod.Id);
+        CarryAlong(mod, along);
+        return along;
     }
 
     /// <summary>

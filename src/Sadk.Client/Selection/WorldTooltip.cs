@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Entities;
 using Godot;
 using Core.Game.Rendering.Buildings;
@@ -5,6 +6,7 @@ using Core.Game.Rendering.Characters;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Simulation.ReadModel;
 using Sadk.Engine.Text;
 
 namespace Core.Game.Rendering.Selection;
@@ -14,6 +16,7 @@ namespace Core.Game.Rendering.Selection;
 /// object (the original then selects mouse cursor 2, the same picture as cursor 0 in the shipped <c>cursors.xml</c>), and an
 /// own soldier, for which the original shows the rich soldier tooltip instead.
 /// </summary>
+[ModApi(Since = "0.3")]
 public readonly record struct HoverTip(string Text, bool OwnObject, EntityId Soldier)
 {
     public static HoverTip None => new("", false, EntityId.None);
@@ -43,6 +46,25 @@ public readonly record struct HoverTip(string Text, bool OwnObject, EntityId Sol
 /// </summary>
 public static class HoverTipRules
 {
+    [ThreadStatic] static List<EntityId>? doodads;
+
+    /// <summary>
+    /// The sign doodad on a cell (<c>DoodadSystem::FindAtCell</c> with the sign type): a doodad of the sign type whose position is
+    /// the cell's sampled vertex, read through the doodads' entity views.
+    /// </summary>
+    [ReadsWorld]
+    static DoodadDef? SignAt(IWorldView world, MapPos cell)
+    {
+        var at = cell.SampleVertex;
+        var ids = doodads ??= new List<EntityId>();
+        ids.Clear();
+        world.Query(EntityKind.Doodad, new GridRect(cell.X - 1, cell.Y - 1, cell.X + 1, cell.Y + 1), ids);
+        foreach (var id in ids)
+            if (world.TryGet<IEntityView>(id, out var e) && e.FinePos == at && e.Type?.Definition is DoodadDef { Type: DoodadType.Sign } sign)
+                return sign;
+        return null;
+    }
+
     public const string Carrier = "!Carrier";
     public const string Flag = "!Flag";
     public const string UnderConstruction = "!(Under construction)";
@@ -54,6 +76,7 @@ public static class HoverTipRules
     /// none); <paramref name="drawn"/> says whether a building has a render instance; <paramref name="text"/> looks a key up in
     /// the text tables.
     /// </summary>
+    [ReadsWorld]
     public static HoverTip For(IWorldView world, int local, MapPos cell, EntityId settler, EntityId building, Func<EntityId, bool> drawn,
                                Func<string, string> text, EntityId? ship = null)
     {
@@ -83,7 +106,7 @@ public static class HoverTipRules
         if (ship is { IsValid: true } s2 && world.TryGet<IShipView>(s2, out var hitShip))
             return hitShip.Owner == local && world.View<INavyQueries>() is { } navy
                 ? new HoverTip(text(navy.ShipNameKey(s2)), true, EntityId.None) : HoverTip.None;
-        if (world.View<DoodadSystem>()?.FindAtCell(cell, DoodadType.Sign)?.Definition is { } sign)
+        if (SignAt(world, cell) is { } sign)
             return new HoverTip(text(sign.Name), false, EntityId.None);
         return HoverTip.None;
     }
@@ -91,6 +114,7 @@ public static class HoverTipRules
     /// <summary>
     /// A building's text: <c>"Ziegelei 100%"</c>, <c>"Ziegelei (Im Bau)"</c>, or the name alone (S 005ef740).
     /// </summary>
+    [ReadsWorld]
     public static string BuildingText(IWorldView world, IBuildingView b, BuildingDef def, Func<string, string> text)
     {
         string name = text(def.Name);
@@ -108,6 +132,42 @@ public static class HoverTipRules
     /// </summary>
     public static bool HasProductivity(BuildingDef def) =>
         def.Production.Productivity && (def.Production.PlantingDeposit?.Entry is not null || def.Production.Product.Good?.Entry is not null);
+}
+
+/// <summary>
+/// What the mouse is over, as the interface asks it of the thread that holds the world (sim-boundary.md §4.4): the tooltip of
+/// <see cref="HoverTipRules.For"/> for a cell, the settler under the mouse and what the mouse ray hit. Whether the building at
+/// or beside the cell is drawn is the main thread's to know, so the answer carries both tips and the building they differ by.
+/// </summary>
+/// <param name="Local">the local player</param>
+/// <param name="Cell">the cell under the mouse</param>
+/// <param name="Settler">the settler whose sphere the mouse ray hits, none without one</param>
+/// <param name="Hits">what the mouse ray hit (<see cref="WorldHits"/>)</param>
+[ModApi(Since = "0.3")]
+public sealed record HoverQuestion(int Local, MapPos Cell, EntityId Settler, WorldHits Hits) : IWorldQuery<HoverAnswer>
+{
+    /// <inheritdoc/>
+    public HoverAnswer Answer(IWorldView live)
+    {
+        var drawn = HoverTipRules.For(live, Local, Cell, Settler, Hits.Building, static _ => true, Locale.Fetch, Hits.Ship);
+        if (Hits.Building.IsValid) return new HoverAnswer(drawn, drawn, EntityId.None);
+        var candidate = SelectionRules.BuildingAtOrAdjacent(live, Cell);
+        if (!candidate.IsValid) return new HoverAnswer(drawn, drawn, EntityId.None);
+        return new HoverAnswer(drawn, HoverTipRules.For(live, Local, Cell, Settler, Hits.Building, static _ => false, Locale.Fetch, Hits.Ship), candidate);
+    }
+}
+
+/// <summary>
+/// A <see cref="HoverQuestion"/>'s answer: the tip when the building at or beside the cell is drawn, the tip when it is not,
+/// and that building (none when the two are the same tip).
+/// </summary>
+[ModApi(Since = "0.3")]
+public readonly record struct HoverAnswer(HoverTip IfDrawn, HoverTip IfNot, EntityId Candidate)
+{
+    /// <summary>
+    /// The tip, by whether the candidate building is drawn.
+    /// </summary>
+    public HoverTip Pick(Func<EntityId, bool> drawn) => !Candidate.IsValid || drawn(Candidate) ? IfDrawn : IfNot;
 }
 
 /// <summary>

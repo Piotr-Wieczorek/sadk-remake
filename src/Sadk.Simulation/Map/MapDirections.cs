@@ -116,14 +116,37 @@ public sealed class MapDirections : SimSystem, IMapSectionSource, ISaveSection
     }
 
     /// <summary>
-    /// No checksum holds the directions; the state hash does when there are any.
+    /// The turned objects' ids and directions, in the order of <see cref="Turned"/>, for the state hash when there are any.
     /// </summary>
-    public override void WriteState(ChecksumWriter w)
+    public override void WriteState(ChecksumWriter w) => WriteStatePiece(0, 1, w);
+
+    /// <summary>
+    /// The lockstep checks the directions in a piece per 262,144 cells of the map (docs/remake/multiplayer.md §6): finding the
+    /// turned objects walks every object of the map (a 1024 x 1024 map holds some 220,000: 13 ms on a capped processor).
+    /// </summary>
+    public override int StatePieces => PiecesByMapArea(1 << 18);
+
+    /// <summary>
+    /// The turned objects of a share of each list of <see cref="Objects"/> (<see cref="SimSystem.PieceRange"/>).
+    /// </summary>
+    public override void WriteStatePiece(int piece, int pieces, ChecksumWriter w)
     {
-        foreach (var e in Turned)
+        var resources = World.System<ResourceSystem>();
+        var doodads = World.System<DoodadSystem>();
+        Write(resources.Deposits);
+        foreach (var c in Enum.GetValues<DoodadClass>()) Write((IReadOnlyList<MapEntity>)doodads.Of(c));
+        Write(World.System<SpawnPointSystem>().Spawns);
+        Write((IReadOnlyList<MapEntity>)resources.Animals);
+
+        void Write(IReadOnlyList<MapEntity> list)
         {
-            w.Int64(e.Id.Value);
-            w.Int32(e.Direction!.Value);
+            var share = PieceRange(list.Count, piece, pieces);
+            for (int i = share.Start.Value; i < share.End.Value; i++)
+                if (list[i] is { Direction: { } direction } e)
+                {
+                    w.Int64(e.Id.Value);
+                    w.Int32(direction);
+                }
         }
     }
 

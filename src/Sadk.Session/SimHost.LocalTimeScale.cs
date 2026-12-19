@@ -27,23 +27,47 @@ public sealed partial class SimHost
     /// The scale holds until the speed command runs (its <see cref="SpeedChanged"/> handed over to the presentation), as the
     /// command overwrites the profile's float: the session's speed rules again. A scale equal to the session's speed clears it.
     /// </para>
+    /// <para>
+    /// With the ticks on a thread of their own it is a request to that thread, which paces the ticks (sim-boundary.md §4.3):
+    /// served at its next service point; <see cref="Clock"/>'s time scale shows the asked value at once.
+    /// </para>
     /// </summary>
     /// <param name="scale">the time scale, above 0</param>
     public void SetLocalTimeScale(float scale)
     {
         if (!(scale > 0)) throw new ArgumentOutOfRangeException(nameof(scale), scale, "a time scale is above 0 (the pause is the presentation's)");
-        localTimeScale = scale == Clock.GameSpeed ? null : scale;
+        askedScale = scale;
+        scaleAsked = Control(h => h.localTimeScale = scale == h.world.Session.GameSpeed ? null : scale);
     }
 
     /// <summary>
     /// The local time scale is dropped: the session's game speed rules (<see cref="SetLocalTimeScale"/>).
     /// </summary>
-    public void ClearLocalTimeScale() => localTimeScale = null;
+    public void ClearLocalTimeScale()
+    {
+        askedScale = null;
+        scaleAsked = Control(h => h.localTimeScale = null);
+    }
 
     /// <summary>
-    /// The local time scale while it holds (<see cref="SetLocalTimeScale"/>), else null.
+    /// The local time scale while it holds (<see cref="SetLocalTimeScale"/>), else null; with the ticks on a thread of their
+    /// own, as that thread last reported it.
     /// </summary>
-    public float? LocalTimeScale => localTimeScale;
+    public float? LocalTimeScale => threaded ? stamp.LocalTimeScale : localTimeScale;
+
+    // the main thread's: the scale it asked for last and the number of that request (the shown clock reports the asked scale
+    // until the simulation thread has served it)
+    float? askedScale;
+    long scaleAsked;
+
+    float ShownTimeScale
+    {
+        get
+        {
+            var live = stamp;
+            return live.Control < scaleAsked ? askedScale ?? live.GameSpeed : live.TimeScale;
+        }
+    }
 
     // the time scale over the session's speed: the local one while it holds
     float TimeScaleOver(int speed) => localTimeScale ?? speed;

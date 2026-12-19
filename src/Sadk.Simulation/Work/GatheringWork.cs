@@ -140,6 +140,11 @@ public sealed class ForestingWork : GatheringWork
 
     /// <inheritdoc/>
     public override FinePos? WorkTarget(in WorkContext job) => DepositCell(job);
+
+    /// <summary>
+    /// The work target follows the workplace's links only (<see cref="IWorkBehaviour.WorkTargetMoves"/>).
+    /// </summary>
+    public override bool WorkTargetMoves(in WorkContext job) => false;
 }
 
 /// <summary>
@@ -189,6 +194,11 @@ public sealed class MiningWork : GatheringWork
 
     /// <inheritdoc/>
     public override bool WorksAtDeposit => true;
+
+    /// <summary>
+    /// The work target follows the workplace's links only (<see cref="IWorkBehaviour.WorkTargetMoves"/>).
+    /// </summary>
+    public override bool WorkTargetMoves(in WorkContext job) => false;
 }
 
 /// <summary>
@@ -251,6 +261,11 @@ public sealed class FarmingWork : GatheringWork
 
     /// <inheritdoc/>
     public override bool PutsDownExtraUnits => true;
+
+    /// <summary>
+    /// The work target follows the workplace's links only (<see cref="IWorkBehaviour.WorkTargetMoves"/>).
+    /// </summary>
+    public override bool WorkTargetMoves(in WorkContext job) => false;
 }
 
 /// <summary>
@@ -301,6 +316,11 @@ public sealed class FishingWork : GatheringWork
 
     /// <inheritdoc/>
     public override bool PutsDownExtraUnits => true;
+
+    /// <summary>
+    /// The work target follows the workplace's links only (<see cref="IWorkBehaviour.WorkTargetMoves"/>).
+    /// </summary>
+    public override bool WorkTargetMoves(in WorkContext job) => false;
 }
 
 /// <summary>
@@ -355,6 +375,11 @@ public sealed class HuntingWork : GatheringWork
     /// </summary>
     public override FinePos? WorkTarget(in WorkContext job) =>
         job.Building.Animal.IsValid && job.Village.ResourceSys?.AnimalById(job.Building.Animal) is { } a ? HexGrid.SampleVertex(a.Cell) : null;
+
+    /// <summary>
+    /// While an animal is linked: it walks (<see cref="IWorkBehaviour.WorkTargetMoves"/>).
+    /// </summary>
+    public override bool WorkTargetMoves(in WorkContext job) => job.Building.Animal.IsValid;
 
     /// <inheritdoc/>
     public override bool HuntsAnimal => true;

@@ -49,7 +49,9 @@ public enum SacrificeStateKind : byte
 /// the running sacrifice's id for <see cref="SacrificeStateKind.Started"/> and <see cref="SacrificeStateKind.Removed"/>,
 /// else <see cref="EntityId.None"/>; <c>Definition</c> the sacrifice definition concerned (the one being researched for the
 /// research states); <c>Owner</c> and <c>Target</c> the players (the target only for a started or removed sacrifice, else
-/// −1).
+/// −1); <c>RemainingTicks</c> the ticks a started sacrifice has left when it is announced (<c>Sacrifice::GetRemainingTicks</c>
+/// S 00660070: its duration at its start, less for one announced again after a load, which its effect's start is back-dated
+/// by), −1 for the other states and when the sender gives none (then: the definition's duration).
 /// </summary>
 [ModApi]
 public sealed record SacrificeState(EntityId Building, SacrificeStateKind State) : SimEvent
@@ -58,6 +60,7 @@ public sealed record SacrificeState(EntityId Building, SacrificeStateKind State)
     public RegistryEntry? Definition { get; init; }
     public int Owner { get; init; } = -1;
     public int Target { get; init; } = -1;
+    public int RemainingTicks { get; init; } = -1;
 }
 
 /// <summary>
@@ -93,7 +96,8 @@ public enum SacrificeEffectKind : byte
 /// A one-shot sacrifice effect acted on a subject (sim-boundary.md §5.1: <c>SacrificeEffect(kind, subject)</c>; named apart from the definition's
 /// <see cref="Sadk.Engine.Content.SacrificeEffect"/>), emitted
 /// before the effect itself, as the original raises its callback first. <c>Sacrifice</c> is the running sacrifice, <c>Owner</c>
-/// its owner, <c>Cell</c> where the scene plays the effect.
+/// its owner, <c>Cell</c> where the scene plays the effect, <c>Definition</c> the running sacrifice's definition (whose
+/// <c>buffGfxName</c> names the effect), null when the sender gives none.
 /// </summary>
 [ModApi]
 public sealed record SacrificeEffectApplied(SacrificeEffectKind Kind, EntityId Subject) : SimEvent
@@ -101,6 +105,7 @@ public sealed record SacrificeEffectApplied(SacrificeEffectKind Kind, EntityId S
     public EntityId Sacrifice { get; init; } = EntityId.None;
     public int Owner { get; init; } = -1;
     public MapPos Cell { get; init; } = MapPos.None;
+    public RegistryEntry? Definition { get; init; }
 }
 
 /// <summary>
@@ -127,6 +132,15 @@ public sealed record RunningSacrificeInfo(EntityId Id, EntityId Building, int Ow
 [ModApi]
 public interface ISacrificesView
 {
+    /// <summary>
+    /// A number that changes whenever an answer of <see cref="Effective"/> or <see cref="Flag"/> changes, for any player: the
+    /// modifier tables' write count. What is drawn from those answers (a building's buffs) is compared again after a tick only when
+    /// this number differs from the last one, so a view counts every change of what it answers; a view that answers from core.game's
+    /// tables and adds its own passes their number on and adds its own count. Presentation bookkeeping: neither saved nor hashed.
+    /// With <see cref="World.CheckRenderInputMarks"/> a changed buff without a changed number throws.
+    /// </summary>
+    int ModifiersVersion { get; }
+
     /// <summary>
     /// The running sacrifices a player owns, in start order (<c>SacrificePlayerData +0x00</c>).
     /// </summary>

@@ -64,6 +64,7 @@ public sealed partial class ResourceSystem
     public void ReattachAnimal(Animal a, int state)
     {
         if (animals.ContainsKey(a.Id)) throw new ArgumentException($"{a} is on the map already", nameof(a));
+        a.Resources = this;
         a.State = state;
         if (Map.InMap(a.Cell)) Register(a, a.Cell);
         World.Emit(a.Added(AddReason.Placed));

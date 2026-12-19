@@ -243,7 +243,14 @@
 !engine.conversion.done	Done in {0:F0} s: {1} files
 !engine.conversion.done.failed	Done in {0:F0} s: {1} files, {2} failed (see the report)
 !engine.conversion.report	Show report
+!engine.conversion.elapsed	Running for {0}
+!engine.conversion.current	Converted: {0}
+!engine.conversion.finishing	Comparing the converted files with the original game …
+!engine.conversion.failures	Files that could not be converted (the report has the details):
 !engine.check	Checking the installation …
+!engine.start.menu	Loading the main menu …
+!engine.start.title	SAdK Remake
+!engine.start.subtitle	The Settlers: Rise of Cultures, remade
 !engine.differences.unknown	The remake does not know an original installation of this language and patch level, so its files could not be checked.
 !engine.differences.count	This installation differs from the original game ({0} files).
 !engine.differences.used	Files that still read correctly were converted and will be used.

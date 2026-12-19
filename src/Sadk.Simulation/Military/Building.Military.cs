@@ -21,7 +21,18 @@ public sealed partial class Building : IMilitaryBuildingView, ISoldierTrainingVi
     [ModApi]
     public int ViewZone { get; internal set; } = -1;
 
-    internal int ViewFlagSoldiers { get; set; }
+    internal int ViewFlagSoldiers
+    {
+        get => viewFlagSoldiers;
+        set
+        {
+            if (viewFlagSoldiers == value) return;
+            viewFlagSoldiers = value;
+            MarkRenderInputs();
+        }
+    }
+
+    int viewFlagSoldiers;
 
     // the zone live (GetProximityZoneA S 0055fbb0): the copy changes only with the garrison and the distance pass, so it misses
     // the territory's activation
@@ -29,13 +40,36 @@ public sealed partial class Building : IMilitaryBuildingView, ISoldierTrainingVi
     bool IMilitaryBuildingView.TerritoryActive => TerritoryActive;
     int IMilitaryBuildingView.Capacity =>
         Village.World.TryGetSystem<MilitarySystem>(out var military) ? military.Garrisons.CapacityOf(this) : Garrisons.Capacity(this);
-    IReadOnlyList<RegistryEntry> IMilitaryBuildingView.OpenOrders => Orders.Select(o => o.Good).ToArray();
+    IReadOnlyList<RegistryEntry> IMilitaryBuildingView.OpenOrders
+    {
+        get
+        {
+            var view = openOrdersView ??= new();
+            view.Clear();
+            for (int i = 0; i < Orders.Count; i++) view.Add(Orders[i].Good);
+            return view;
+        }
+    }
     bool ISoldierTrainingView.TrainingEnabled(int slot) => Training is { } t && slot is 0 or 1 && t.Slots[slot].Enabled;
     RegistryEntry? ISoldierTrainingView.TrainingGood(int slot) => Training is { } t && slot is 0 or 1 ? t.Slots[slot].Good : null;
     bool ISoldierTrainingView.UpgradeEnabled => Training?.Upgrade.Enabled ?? false;
-    IReadOnlyList<(RegistryEntry Good, int Amount)> ISoldierTrainingView.UpgradeCost =>
-        Training is { } t ? t.Upgrade.Cost.Where(c => c.Good?.Entry is not null).Select(c => (c.Good!.Entry!, c.Amount)).ToArray()
-            : Array.Empty<(RegistryEntry, int)>();
+    IReadOnlyList<(RegistryEntry Good, int Amount)> ISoldierTrainingView.UpgradeCost
+    {
+        get
+        {
+            var view = upgradeCostView ??= new();
+            view.Clear();
+            if (Training is { } t)
+                for (int i = 0; i < t.Upgrade.Cost.Count; i++)
+                    if (t.Upgrade.Cost[i] is { Good.Entry: { } entry } c) view.Add((entry, c.Amount));
+            return view;
+        }
+    }
+
+    // the lists the views above hand out, refilled at each read: view caches (never saved, hashed or read by the simulation), so
+    // a read allocates nothing; valid until the next read
+    List<RegistryEntry>? openOrdersView;
+    List<(RegistryEntry Good, int Amount)>? upgradeCostView;
     // a headquarters counts its store live (S 0055fd40): its stock changes without a garrison change
     int IMilitaryBuildingView.FlagSoldierCount =>
         VillageSystem.IsHeadquartersType(Definition) ? Math.Min(Garrisons.FlagSoldierCap, Garrisons.StoredSoldiers(this)) : ViewFlagSoldiers;
@@ -44,6 +78,10 @@ public sealed partial class Building : IMilitaryBuildingView, ISoldierTrainingVi
     int IMilitaryBuildingView.CatapultDirection => Military.Catapult.Direction;
     MapPos IMilitaryBuildingView.CatapultAim => Military.Catapult.Aim;
     float IMilitaryBuildingView.CatapultFireStamp => Military.Catapult.LastFireStamp;
+    MapPos IMilitaryBuildingView.CatapultTarget => Military.Catapult.Target;
+
+    EntityId IMilitaryBuildingView.CatapultTargetBuilding =>
+        Military.Catapult.Target is var target && Village.World.Map is { } map && map.InMap(target) ? Village.BuildingAt(target)?.Id ?? EntityId.None : EntityId.None;
 }
 
 public sealed partial class Building

@@ -30,7 +30,7 @@ namespace Core.Game.Settlers;
 public sealed partial class SettlerSystem : SimSystem
 {
     readonly SettlerLists<Settler> lists = new();
-    readonly Dictionary<EntityId, Settler> byId = new();
+    readonly Entities.IdIndex<Settler> byId = new();
     EntityId entered = EntityId.None;
 
     /// <summary>
@@ -86,8 +86,8 @@ public sealed partial class SettlerSystem : SimSystem
     /// the good names, else the base class of its type, the original's). With <paramref name="leaveBuilding"/> (always for a
     /// constructor or specialist, whose constructors pass it: <see cref="ISettlerClass.AlwaysLeavesBuilding"/>) the settler is
     /// in state 0 and its <c>LeaveBuilding</c> walk has started. A good of no settler type creates nothing and draws no id. The
-    /// settler is announced (<see cref="EntityAdded"/>, <see cref="AddReason.Spawned"/>) before its walk starts; nothing of the
-    /// simulation lies between the two.
+    /// settler is announced (<see cref="EntityAdded"/>, <see cref="AddReason.Spawned"/>, then its state,
+    /// <see cref="EntityStateChanged"/>) before its walk starts; nothing of the simulation lies between the two.
     /// </summary>
     public Settler? CreateSettler(int player, MapPos cell, RegistryEntry good, bool leaveBuilding)
     {
@@ -100,6 +100,9 @@ public sealed partial class SettlerSystem : SimSystem
         lists.Add((int)type, s);
         byId[id] = s;
         Emit(new EntityAdded(id, EntityKind.Settler, good, player, cell, s.FinePos, AddReason.Spawned));
+        // the state it is made in (1), which no change announces: the original's scene polls it from the first tick
+        Emit(new EntityStateChanged(id, s.State));
+        s.DrawnStateChanged();
         if (leaveBuilding || c.AlwaysLeavesBuilding) s.BeginLeavingBuilding();
         return s;
     }
@@ -171,6 +174,8 @@ public sealed partial class SettlerSystem : SimSystem
         byId[settler.Id] = made;
         Emit(new EntityRemoved(settler.Id, EntityKind.Settler, from, settler.Player, cell, fine, RemoveReason.TypeChanged) { Look = settler.Look });
         Emit(new EntityAdded(made.Id, EntityKind.Settler, profession, made.Player, made.Cell, made.FinePos, AddReason.TypeChanged));
+        Emit(new EntityStateChanged(made.Id, made.State));
+        made.DrawnStateChanged();
         Emit(new SettlerProfessionChanged(made.Id, made.Player, from, profession));
         return made;
     }

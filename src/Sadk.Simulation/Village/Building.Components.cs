@@ -90,6 +90,7 @@ public sealed partial class Building
         if (i < 0) return false;
         workerSlots[i] = settler;
         WorkerCount++;
+        MarkRenderInputs();
         return true;
     }
 
@@ -111,6 +112,7 @@ public sealed partial class Building
         Array.Copy(workerSlots, i + 1, workerSlots, i, workerSlots.Length - i - 1);
         workerSlots[^1] = EntityId.None;
         WorkerCount--;
+        MarkRenderInputs();
         return true;
     }
 
@@ -180,19 +182,54 @@ public sealed partial class Building
     public int ResourceSearchCounter { get; internal set; }
 
     /// <summary>
-    /// +0x90 <c>fieldConnection</c>: the linked map-resource cell of a mine; <see cref="MapPos.None"/> when none.
+    /// +0x90 <c>fieldConnection</c>: the linked map-resource cell of a mine; <see cref="MapPos.None"/> when none. A change marks
+    /// the workers for the presentation (their work target, <see cref="VillageSystem.MarkWorkersRenderInputs"/>).
     /// </summary>
-    public MapPos FieldConnection { get; internal set; } = MapPos.None;
+    public MapPos FieldConnection
+    {
+        get => fieldConnection;
+        internal set
+        {
+            if (fieldConnection == value) return;
+            fieldConnection = value;
+            Village?.MarkWorkersRenderInputs(this);
+        }
+    }
+
+    MapPos fieldConnection = MapPos.None;
 
     /// <summary>
-    /// +0x50 <c>depositRef</c>: the linked deposit (modes 1 and 2).
+    /// +0x50 <c>depositRef</c>: the linked deposit (modes 1 and 2). A change marks the workers as <see cref="FieldConnection"/>
+    /// does.
     /// </summary>
-    public EntityId Deposit { get; internal set; } = EntityId.None;
+    public EntityId Deposit
+    {
+        get => deposit;
+        internal set
+        {
+            if (deposit == value) return;
+            deposit = value;
+            Village?.MarkWorkersRenderInputs(this);
+        }
+    }
+
+    EntityId deposit = EntityId.None;
 
     /// <summary>
-    /// +0x70 <c>animalRef</c>: the linked animal (mode 7).
+    /// +0x70 <c>animalRef</c>: the linked animal (mode 7). A change marks the workers as <see cref="FieldConnection"/> does.
     /// </summary>
-    public EntityId Animal { get; internal set; } = EntityId.None;
+    public EntityId Animal
+    {
+        get => animal;
+        internal set
+        {
+            if (animal == value) return;
+            animal = value;
+            Village?.MarkWorkersRenderInputs(this);
+        }
+    }
+
+    EntityId animal = EntityId.None;
 
     /// <summary>
     /// <c>Depot+0x74</c> <c>settlerRefs</c>: the carriers the building sent out with a ware (detached on teardown).

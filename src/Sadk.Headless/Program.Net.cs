@@ -383,21 +383,66 @@ static partial class Program
         }
         var scriptSource = set.MatchScripts is { } support ? map.ScriptSource(vfs, support, _ => { }, AllowsMapCode(opts)) : null;
         var world = new World(catalog, localSetup, new WorldInputs(set.Registry, map.Map, scriptSource) { MatchSettings = session.MatchSettings });
-        var host = new SimHost(world, session, SimHostOptions.For(set, session.LocalPlayer) with { Fences = true });
-        session.StateHashes = world.ComputeStateHashes;
+        // --desync-at=<tick>: one unit of this side's castle stock changes at the tick, outside the lockstep (a real divergence);
+        // --desync-at=<tick>:<part>: from the tick on this side's check and state hashes differ in that part (a part of
+        // World.CheckParts, "random" or "ids"), as if its state had parted, until a resync brings the host's world: how soon each
+        // part's difference is seen (docs/remake/multiplayer.md §6)
+        var desyncText = opts.GetValueOrDefault("desync-at") ?? "";
+        int? desyncAt = opts.ContainsKey("desync-at") ? int.Parse(desyncText.Split(':')[0] is { Length: > 0 } dt ? dt : "0", System.Globalization.CultureInfo.InvariantCulture) : null;
+        string? desyncPart = desyncText.Split(':') is [_, var dp] && dp.Length > 0 ? dp : null;
+        bool tainted = false;
+        NetTickCheck Check(World w, int netTick)
+        {
+            var c = w.ComputeNetTickCheck(netTick);
+            if (!tainted) return c;
+            return desyncPart switch
+            {
+                "random" => c with { Random = c.Random ^ 1 },
+                "ids" => c with { Ids = c.Ids ^ 1 },
+                _ => w.CheckParts[c.Part] == desyncPart ? c with { Hash = ~c.Hash } : c,
+            };
+        }
+        IReadOnlyList<(string Id, uint Hash)> StateHashes(World w)
+        {
+            var hashes = w.ComputeStateHashes();
+            if (!tainted) return hashes;
+            // a piece of a system (<id>/<piece>) taints the system's state hash
+            string id = desyncPart is "random" or "ids" ? World.HeadPart : desyncPart!.Split('/')[0];
+            return hashes.Select(h => h.Id == id ? (h.Id, ~h.Hash) : h).ToArray();
+        }
+        SimHostOptions HostOptions() => SimHostOptions.For(set, session.LocalPlayer) with { Fences = true, Check = desyncPart is null ? null : Check };
+        void Attach(World w)
+        {
+            session.StateHashes = () => StateHashes(w);
+            session.CheckParts = w.CheckParts;
+        }
+        if (desyncPart is not null && desyncPart is not ("random" or "ids") && !world.CheckParts.Contains(desyncPart))
+        {
+            Console.WriteLine($"[{tag}] error: --desync-at names the part {desyncPart}, which the match does not have (parts: random, ids, {string.Join(", ", world.CheckParts)})");
+            session.Dispose();
+            return 1;
+        }
+        var host = new SimHost(world, session, HostOptions());
+        Attach(world);
         host.Flush();
-        Console.WriteLine($"[{tag}] player {session.LocalPlayer} on {map.Ref.Path}, game seed {localSetup.GameSeed:x8}; net tick 0 checksum {host.Log.Checksums[0].Value:x8}, state hash {world.ComputeStateHash():x8}");
+        Console.WriteLine($"[{tag}] player {session.LocalPlayer} on {map.Ref.Path}, game seed {localSetup.GameSeed:x8}; net tick 0 check {host.Log.Checksums[0].Value}, state hash {world.ComputeStateHash():x8}, {world.CheckParts.Count} parts in turn");
         foreach (var (name, value) in session.MatchSettings) Console.WriteLine($"[{tag}]   match setting {name} = {value}");
 
         var script = opts.GetValueOrDefault("commands") is { Length: > 0 } path ? ReadScript(path, set) : new List<(int Tick, IGameCommand Command)>();
         int end = IntOption(opts, "ticks", 1000);
-        int? desyncAt = opts.ContainsKey("desync-at") ? IntOption(opts, "desync-at", 0) : null;
         // --cut-at=<tick>:<seconds>: this side's socket hears nothing for that long (the link ends, the player comes back);
         // --die-at=<tick>: this side's process ends without a word (its players change host)
         var cut = opts.GetValueOrDefault("cut-at") is { Length: > 0 } cutText && cutText.Split(':') is [var ct, var cs]
             ? (Tick: int.Parse(ct, System.Globalization.CultureInfo.InvariantCulture), Seconds: double.Parse(cs, System.Globalization.CultureInfo.InvariantCulture))
             : ((int Tick, double Seconds)?)null;
         int? dieAt = opts.ContainsKey("die-at") ? IntOption(opts, "die-at", 0) : null;
+        // --save-at=<tick>:<file>: this side's world saved to the file after the tick (a save of the running match);
+        // --load-at=<tick>:<file>: the host loads the save file into the running match at the tick (docs/remake/multiplayer.md §9)
+        static (int Tick, string Path)? TickFile(string? text) =>
+            text is { Length: > 0 } && text.IndexOf(':') is var colon and > 0
+                ? (int.Parse(text[..colon], System.Globalization.CultureInfo.InvariantCulture), text[(colon + 1)..]) : null;
+        var saveAt = TickFile(opts.GetValueOrDefault("save-at"));
+        var loadAt = TickFile(opts.GetValueOrDefault("load-at"));
         Stopwatch? cutClock = null;
         // a resync (docs/remake/multiplayer.md §5): the host's world as a save, loaded here, driven on from the host's tick
         void Resynced(ResyncLoad load)
@@ -405,19 +450,60 @@ static partial class Program
             var save = SaveGame.Parse(load.Save, set.Registry);
             save.Seats = localSetup.Slots.Select(s => s.Kind).ToArray();
             world = World.Load(catalog, set.Registry, save, scriptSource);
-            host = SimHost.Resume(world, session, SimHostOptions.For(set, session.LocalPlayer) with { Fences = true }, load.At);
-            session.StateHashes = world.ComputeStateHashes;
+            // the host's world is the host's: what this side played as parted is gone with its own
+            tainted = false;
+            host = SimHost.Resume(world, session, HostOptions(), load.At);
+            Attach(world);
             host.Flush();
             session.ResyncDone(load.Round);
-            Console.WriteLine($"[{tag}] resync {load.Round}: the host's world loaded at tick {world.Tick} (net tick {load.At.NetTick}), checksum {world.ComputeChecksum():x8}");
+            Console.WriteLine($"[{tag}] resync {load.Round}: the host's world loaded at tick {world.Tick} (net tick {load.At.NetTick}), state hash {world.ComputeStateHash():x8}");
+        }
+        // the host's load into the running match: the save loaded with this side's seats, driven on from the held net tick at the
+        // save's tick, and handed to the players as a resync's world
+        void LoadedIntoMatch(NetTickState at, byte[] bytes)
+        {
+            var save = SaveGame.Parse(bytes, set.Registry);
+            save.Seats = localSetup.Slots.Select(s => s.Kind).ToArray();
+            world = World.Load(catalog, set.Registry, save, scriptSource);
+            tainted = false;
+            host = SimHost.Resume(world, session, HostOptions(), at with { Tick = world.Tick });
+            Attach(world);
+            host.Flush();
+            session.ProvideMatchLoad(at, world.Tick, host.Save());
+            Console.WriteLine($"[{tag}] the save loaded into the match at net tick {at.NetTick}: tick {world.Tick}, state hash {world.ComputeStateHash():x8}");
+            // a save made while a cinematic played: the host ends it as a skipped one, as the game's host does
+            if (world.View<Sadk.Engine.Simulation.ISacrificesView>() is { Paused: true }
+                && set.Simulation!.Commands.TryGet("core.game.cinematicfinished", out var finished))
+                Console.WriteLine($"[{tag}] the loaded cinematic ended as a skipped one: {host.Submit((IGameCommand)Activator.CreateInstance(finished.Type)!, force: true)}");
         }
         int next = 0;
         double lastReport = 0;
         var run = Stopwatch.StartNew();
+        // the cinematic's pause (the sacrifices'), printed when it begins or ends: a map's cinematic and its end on every side
+        bool? cinematicPause = null;
         while (world.Tick < end)
         {
+            if (world.View<ISacrificesView>()?.Paused is { } pausedNow && pausedNow != cinematicPause)
+            {
+                if (cinematicPause is not null || pausedNow)
+                    Console.WriteLine($"[{tag}] tick {world.Tick}: the cinematic's pause {(pausedNow ? "begins" : "ends")}");
+                cinematicPause = pausedNow;
+            }
             if (session.ResyncSaveWanted is { } held && host.Net == held) session.ProvideResyncSave(held, host.Save());
             if (session.ResyncWanted is { } load) Resynced(load);
+            if (session.MatchLoadWanted is { } wanted && host.Net == wanted.At) LoadedIntoMatch(wanted.At, wanted.Save);
+            if (saveAt is { } sa && world.Tick >= sa.Tick)
+            {
+                saveAt = null;
+                host.SaveFile(sa.Path);
+                Console.WriteLine($"[{tag}] saved to {sa.Path} after tick {world.Tick} (--save-at)");
+            }
+            if (loadAt is { } la && world.Tick >= la.Tick)
+            {
+                loadAt = null;
+                bool taken = session.LoadIntoMatch(SaveGame.ReadPlain(la.Path), world.Setup);
+                Console.WriteLine($"[{tag}] tick {world.Tick}: {la.Path} {(taken ? "loads into the match" : "refused by the session")} (--load-at)");
+            }
             if (dieAt is { } die && world.Tick >= die)
             {
                 Console.WriteLine($"[{tag}] the process ends at tick {world.Tick} without a word (--die-at)");
@@ -437,12 +523,20 @@ static partial class Program
             }
             if (desyncAt is { } at0 && world.Tick >= at0)
             {
-                // the test switch: a change only this side makes, outside the lockstep
                 desyncAt = null;
-                var depot = world.System<Core.Game.Village.VillageSystem>().DepotBuildings.First(b => b.Owner == session.LocalPlayer);
-                var good = depot.OutputStock.Entries.First().Key;
-                depot.OutputStock.AddEntry(good, 1);
-                Console.WriteLine($"[{tag}] desync induced at tick {world.Tick}: one {good.Key} added to player {session.LocalPlayer}'s castle stock here only");
+                if (desyncPart is not null)
+                {
+                    tainted = true;
+                    Console.WriteLine($"[{tag}] desync played at tick {world.Tick} (net tick {host.Net.NetTick}): this side's {desyncPart} differs from here on");
+                }
+                else
+                {
+                    // the test switch: a change only this side makes, outside the lockstep
+                    var depot = world.System<Core.Game.Village.VillageSystem>().DepotBuildings.First(b => b.Owner == session.LocalPlayer);
+                    var good = depot.OutputStock.Entries.First().Key;
+                    depot.OutputStock.AddEntry(good, 1);
+                    Console.WriteLine($"[{tag}] desync induced at tick {world.Tick}: one {good.Key} added to player {session.LocalPlayer}'s castle stock here only");
+                }
             }
             while (next < script.Count && script[next].Tick <= world.Tick)
             {
@@ -471,7 +565,7 @@ static partial class Program
         }
         long ms = run.ElapsedMilliseconds;
         var log = host.FinishLog();
-        Console.WriteLine($"[{tag}] {end} ticks in {ms} ms: net tick {host.Net.NetTick}, net tick length {world.Session.NetTickLength}, checksum {log.EndChecksum:x8}, state hash {world.ComputeStateHash():x8}");
+        Console.WriteLine($"[{tag}] {end} ticks in {ms} ms: net tick {host.Net.NetTick}, net tick length {world.Session.NetTickLength}, state hash {log.EndStateHash:x8}");
 
         // the end: the sides compare their state hashes at the same tick
         session.ShareStateHashes(world.Tick, world.ComputeStateHashes());
@@ -498,7 +592,7 @@ static partial class Program
         if (session.Resyncs > 0) Console.WriteLine($"[{tag}] resyncs: {session.Resyncs}");
 
         int checksumsCompared = host.Log.Checksums.Count;
-        Console.WriteLine($"[{tag}] summary: {checksumsCompared} net tick checksums taken, in sync {session.InSync}" +
+        Console.WriteLine($"[{tag}] summary: {checksumsCompared} net tick checks taken, in sync {session.InSync}" +
                           (session.ChecksumReport.Length > 0 ? $" ({session.ChecksumReport})" : ""));
         foreach (var report in session.DesyncReports) Console.WriteLine($"[{tag}] desync report: {report}");
         bool equal = compared.Count >= peers;

@@ -54,7 +54,7 @@ test with its path.
 | `menuLoadSave.xml` | 4 | 4 | 0 | 0 | 0 |
 | `menurequester.xml` | 4 | 3 | 2 | 0 | 0 |
 | `menucinematic.xml` | 12 | 0 | 0 | 0 | 0 |
-| `menunetinfo.xml` | 0 | 0 | 48 | 0 | 0 |
+| `menunetinfo.xml` | 45 | 0 | 2 | 0 | 1 |
 | `menumain.xml` | 66 | 4 | 0 | 0 | 1 |
 | `menufreegame.xml` | 42 | 16 | 0 | 0 | 0 |
 | `menuselectmapdialog.xml` | 4 | 4 | 0 | 0 | 0 |
@@ -69,7 +69,7 @@ test with its path.
 | `cursors.xml` | 4 | 0 | 0 | 0 | 0 |
 | `campaigns.xml` | 1 | 0 | 0 | 0 | 0 |
 | the 32 lobby files | 7 | 7 | 110 | 0 | 3 |
-| **all** | **559** | **189** | **290** | **1** | **146** |
+| **all** | **604** | **189** | **244** | **1** | **147** |
 
 ### Missing, in the order a player meets them
 
@@ -80,7 +80,7 @@ Most visible first: what every player sees in every session, then every match, t
 2. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial).
 3. **Campaign screens**: the book's story / quest toggle (scope: campaign).
 4. **The logo sequence** (`menusplash_dev.xml`, 16).
-5. **Multiplayer**: the network info dialog (`menunetinfo.xml`, 48), a network human's own avatar in the player rows
+5. **Multiplayer**: a network human's own avatar in the player rows
     (`slot_<n>`, the lobby's `.avo` files, `InGameAvatar::LoadAvatar` S 0068bf30) (scope: multiplayer).
 6. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
     atlas cells), `templates.xml` `overlaySettler` (no settler overlay is ever made), `menugameend.xml` `close` (hidden by
@@ -149,7 +149,7 @@ and their addresses. Gaps that run through many elements:
 - `btOptions`: Game::Update reads its click (not while paused) and shows the options panel (SetOptionsPanelVisible S 005eac90: engine.options, routed to the ported OptionsPanel); key O; drawn under btQuests at the same place
 - `questInfo/*`: the seven lines bound in start order (quests filled more than 10 ticks ago), right-aligned Body_Arial, the progress coloured around its slash, the fade-in on binding and the fade to inactiveOpacity after inactiveDelay s, all while not paused; [inferred] the fades linear, the XML numbers read by their numeric prefix ("0.4f"); an eighth quest is left out (the original's checked line index ends the program); each line's text top-aligned in its 380 × 16 block (RichTextLayout::Render S 004e3d20)
 - `cbMessages`: nUi::DropDownMenu: the seven filters (user data 1..7, all marked), rows at the box's x 0, a row click notifies and closes, a key-down closes, a click beside closes; missing: the "opened" observers (S 004b38b0); [inferred] the click beside the list is taken
-- `cbMenu`: OnMenuComboSelected S 005eb310: Save and Load toggle the save and the load panel (each made at its first opening, the other one hidden at once), Options hides both panels and toggles the options panel (core.game.options.toggle), Save, Load, Main Menu and Quit fade a shown options panel out, Main Menu and Quit hide both panels and open the requester (types 2 / 1); a DropDownMenu as cbMessages
+- `cbMenu`: OnMenuComboSelected S 005eb310: Save and Load toggle the save and the load panel (each made at its first opening, the other one hidden at once), Options hides both panels and toggles the options panel (core.game.options.toggle), Save, Load, Main Menu and Quit fade a shown options panel out, Main Menu and Quit hide both panels and open the requester (types 2 / 1); a DropDownMenu as cbMessages; in a network match Save stays (each game writes its own copy) and Load only on the host, which loads the save into the running match (core.game.net.load, docs/remake/multiplayer.md §9)
 - `selection`: noSelectionTexture/Mapping and the box elements read; the boxes' ResetAndRefresh S 00617db0 (construction finished, territory upgrade begun, catapult and production type checks) ported in MenuSelection; missing: S 006164f0 renderMarker not read (ring always drawn); S 00616f40 the menu.allowActions override (HasActionOverride / GetActionOverride) not built, kind 0xe action 27 when the catapult target is outside the map not built (always 26); kind 6 binds the attack slider (Selection/AttackSlider.cs); a remake addition for mods: an own building whose type has an upgrade gets action 5 on the first free button of its menu when the original's menu has none (SelectionRules.OffersUpgrade; the archery mod's watchtower)
 - `selection/actionbuttonpanel`: PositionAtCursor S 005f0880, LayoutVisibleButtons S 005f0df0, Open S 005f04e0 (0.2 s linear fade-in), CloseUnlessConfirming S 005f0510 (0.2 s linear fade-out), OnKeyDown S 005f0770 (every key), OnMouseButton2Down S 005f0720 (a middle click on it), OnMouseButton1Down S 005f06f0 (a right click on it: the confirmation's fade-out and ResetSelection S 00615d10) ported; missing: OnChildClicked S 005f0550 (a click on a button fades the panel before the button acts) not compared with the remake's order; [inferred] the right click does not reach the world behind the panel (the original returns 0); the remake's own past btAction4 (a mod's actions, SelectionActions.Add): the half circle grows by the arc rule of ActionPanelRules.Geometry (the layout's arc reproduced for four), drawn by ActionPanelArcBackground [inferred] look, hotkeys 5..0 (core.game.action5..10)
 - `selection/actionbuttonpanel/messagebox`: the confirmation built from the element and its template messagebox (UiMessageBox: title, text, Yes / No by mode 1, centred under the HUD root, ShowExecuteConfirmation S 005f0c80); [inferred] the frame's border 128 on a 200 px high box
@@ -445,7 +445,7 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `btOptions` | partial | Hud/Widgets/MinimapWidgets.cs | S 005efea0, S 005eac90 | Game::Update reads its click (not while paused) and shows the options panel (SetOptionsPanelVisible S 005eac90: engine.options, routed to the ported OptionsPanel); key O; drawn under btQuests at the same place |
 | `questInfo/*` | partial | Hud/QuestInfo.cs, Hud/Widgets/PanelWidgets.cs, MatchMode.cs | S 00627c30, S 00627650, S 00627ee0, S 00627510, S 00627400, S 00627e30, S 004c3d50 | the seven lines bound in start order (quests filled more than 10 ticks ago), right-aligned Body_Arial, the progress coloured around its slash, the fade-in on binding and the fade to inactiveOpacity after inactiveDelay s, all while not paused; [inferred] the fades linear, the XML numbers read by their numeric prefix ("0.4f"); an eighth quest is left out (the original's checked line index ends the program); each line's text top-aligned in its 380 × 16 block (RichTextLayout::Render S 004e3d20) |
 | `cbMessages` | partial | Hud/HudDropDown.cs, Hud/Widgets/TopBarWidgets.cs | S 004b3160, S 004b36e0, S 004b29c0, S 004b32a0, S 004b38b0, S 004b2690, S 004b2700, S 004b2770, S 004b2790, S 005f8e80 | nUi::DropDownMenu: the seven filters (user data 1..7, all marked), rows at the box's x 0, a row click notifies and closes, a key-down closes, a click beside closes; missing: the "opened" observers (S 004b38b0); [inferred] the click beside the list is taken |
-| `cbMenu` | partial | Hud/HudDropDown.cs, Hud/Widgets/TopBarWidgets.cs, MatchMode.cs | S 005ecaf0, S 005eb310 | OnMenuComboSelected S 005eb310: Save and Load toggle the save and the load panel (each made at its first opening, the other one hidden at once), Options hides both panels and toggles the options panel (core.game.options.toggle), Save, Load, Main Menu and Quit fade a shown options panel out, Main Menu and Quit hide both panels and open the requester (types 2 / 1); a DropDownMenu as cbMessages |
+| `cbMenu` | partial | Hud/HudDropDown.cs, Hud/Widgets/TopBarWidgets.cs, MatchMode.cs | S 005ecaf0, S 005eb310 | OnMenuComboSelected S 005eb310: Save and Load toggle the save and the load panel (each made at its first opening, the other one hidden at once), Options hides both panels and toggles the options panel (core.game.options.toggle), Save, Load, Main Menu and Quit fade a shown options panel out, Main Menu and Quit hide both panels and open the requester (types 2 / 1); a DropDownMenu as cbMessages; in a network match Save stays (each game writes its own copy) and Load only on the host, which loads the save into the running match (core.game.net.load, docs/remake/multiplayer.md §9) |
 | `goodInfoPanel` | built | `Hud/Widgets/TopBarWidgets.cs`, `Hud/GoodsBar.cs` | S 006287b0, S 00628720, S 00628780 |  |
 | `goodInfoPanel/selector` | built | `Hud/GoodsBar.cs` | S 006287b0 | next good set of the tribe; the click sound uiClick0 (Button::OnClicked S 004b12d0) |
 | `goodInfoPanel/goodInfo` | built | `Hud/GoodsBar.cs` | S 006460d0, S 00645e90 | shared entry look; stock / trend text and colours; the good tip (kind 2, tipGood) through the tip host on picGood |
@@ -857,21 +857,21 @@ The end-of-game dialogs `Victory`, `Report`, `Defeat` (base `nMenu::GameEnded` S
 
 ### menuLoading.xml
 
-The loading panel `nMenu::LoadingPanel` S 0062ae40, created by `Game::OnEnter` S 005eed00 (frontend-screens.md §2.6, §3.9). 9 built, 2 partial.
+The loading panel `nMenu::LoadingPanel` S 0062ae40, created by `Game::OnEnter` S 005eed00 (frontend-screens.md §2.6, §3.9); the remake shows it over a match's load (core.game's `MatchLoadingView`) and over the start on a converted installation (the remake's own: the check, the mods' load and the main menu's entry, `StartStages`), both through the engine's `LoadingScreen`. 9 built, 2 partial.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `contBar` | built | `FreeGame/LoadingPanel.cs` | S 0062ab00, S 0062b4a0 |  |
-| `blackBar0` | built | `FreeGame/LoadingPanel.cs` | S 0062b4a0 | negative mapping width drawn mirrored (the original reading is [inferred] in the docs) |
-| `blackBar1` | built | `FreeGame/LoadingPanel.cs` | S 0062b4a0 |  |
-| `redBar` | partial | `FreeGame/LoadingPanel.cs` | S 0062aa00, S 0062b2e0, S 00683b50 | width = full width x fraction as Update S 0062aa00, no smoothing; the fraction is the original's accumulated weight / 600 (`LoadStages`, EmitTick S 00683b50), reported by `MatchView.Load` before the work of each stage; a frame is drawn whenever the status text changes, so reports of the same text move the bar without a frame of their own (the original draws one per report); the remake's stages stand at the counterparts of the original's ([inferred]); [TODO] S 00694c00, S 006821b0: one report per child element, S 006bec70: one per 16 vertex rows (the remake reports per layer) |
-| `goldBar0` | built | `FreeGame/LoadingPanel.cs` | S 0062b4a0 | negative mapping width drawn mirrored (the original reading is [inferred] in the docs) |
-| `goldBar1` | built | `FreeGame/LoadingPanel.cs` | S 0062b4a0 |  |
-| `lightBar` | built | `FreeGame/LoadingPanel.cs` | S 0062b4a0 |  |
-| `glow` | partial | `FreeGame/LoadingPanel.cs` | S 0062ab00, S 0062aa00 | Update S 0062aa00 sets x = (laid-out glow x - redBar x) + bar width; the remake adds the bar x and subtracts half the glow width (3 px to the right); the pulse is a linear 0.8..1.0 triangle, AlphaPulse S 00763510 is 0.8 + 0.2 (0.5 + 0.5 sin(2 pi t)) at 1 Hz |
-| `progressText` | built | `FreeGame/LoadingPanel.cs` | S 0062b2e0 | the status key of the stage under way (!Loading scene... to !Finalizing world, then !completed), S 00683b50 |
-| `tipHeadline` | built | `FreeGame/LoadingPanel.cs` | S 0062b4a0 |  |
-| `tipText` | built | `FreeGame/LoadingPanel.cs` | S 0062b4a0 | tip key formula with the frame time in place of GetTickCount |
+| `contBar` | built | `src/Sadk.Presentation/Ui/LoadingPanel.cs` | S 0062ab00, S 0062b4a0 |  |
+| `blackBar0` | built | `src/Sadk.Presentation/Ui/LoadingPanel.cs` | S 0062b4a0 | negative mapping width drawn mirrored (the original reading is [inferred] in the docs) |
+| `blackBar1` | built | `src/Sadk.Presentation/Ui/LoadingPanel.cs` | S 0062b4a0 |  |
+| `redBar` | partial | `src/Sadk.Presentation/Ui/LoadingPanel.cs` | S 0062aa00, S 0062b2e0, S 00683b50 | width = full width x fraction as Update S 0062aa00, no smoothing; the fraction is the original's accumulated weight / 600 (`LoadStages`, EmitTick S 00683b50), reported by `MatchView.Load` before the work of each stage; a frame is drawn whenever the status text changes, so reports of the same text move the bar without a frame of their own (the original draws one per report); the remake's stages stand at the counterparts of the original's ([inferred]); [TODO] S 00694c00, S 006821b0: one report per child element, S 006bec70: one per 16 vertex rows (the remake reports per layer) |
+| `goldBar0` | built | `src/Sadk.Presentation/Ui/LoadingPanel.cs` | S 0062b4a0 | negative mapping width drawn mirrored (the original reading is [inferred] in the docs) |
+| `goldBar1` | built | `src/Sadk.Presentation/Ui/LoadingPanel.cs` | S 0062b4a0 |  |
+| `lightBar` | built | `src/Sadk.Presentation/Ui/LoadingPanel.cs` | S 0062b4a0 |  |
+| `glow` | partial | `src/Sadk.Presentation/Ui/LoadingPanel.cs` | S 0062ab00, S 0062aa00 | Update S 0062aa00 sets x = (laid-out glow x - redBar x) + bar width; the remake adds the bar x and subtracts half the glow width (3 px to the right); the pulse is a linear 0.8..1.0 triangle, AlphaPulse S 00763510 is 0.8 + 0.2 (0.5 + 0.5 sin(2 pi t)) at 1 Hz |
+| `progressText` | built | `src/Sadk.Presentation/Ui/LoadingPanel.cs` | S 0062b2e0 | the status key of the stage under way (!Loading scene... to !Finalizing world, then !completed), S 00683b50 |
+| `tipHeadline` | built | `src/Sadk.Presentation/Ui/LoadingPanel.cs` | S 0062b4a0 |  |
+| `tipText` | built | `src/Sadk.Presentation/Ui/LoadingPanel.cs` | S 0062b4a0 | tip key formula with the frame time in place of GetTickCount |
 
 ### menuLoadSave.xml
 
@@ -929,58 +929,58 @@ screen size.
 
 ### menunetinfo.xml
 
-The network info dialog `nMenu::NetInfo` S 005fd080 (scope: multiplayer; frontend-screens.md §2.9, §3.11). 48 missing.
+The network info dialog `nMenu::NetInfo` S 005fd080 (scope: multiplayer; frontend-screens.md §2.9, §3.11). 45 built, 2 missing, 1 unused.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `t_button` | missing |  | S 005fd350 | local template of exit; scope: multiplayer |
-| `dialog` | missing |  | S 0062e110, S 005fd350 | Overlapped member, title !Game info; scope: multiplayer |
-| `title` | missing |  | S 0062e110, S 005fd350 | Overlapped member, title !Game info; scope: multiplayer |
-| `text` | missing |  |  | scope: multiplayer |
-| `exit` | missing |  | S 005fd350 | button created in code and configured by this element; scope: multiplayer |
-| `close` | missing |  | S 0062e110 | hidden by the layout; scope: multiplayer |
-| `close/symbol` | missing |  | S 0062e110 | hidden by the layout; scope: multiplayer |
-| `id0` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `name0` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `team0` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `controller0` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `net0` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `id1` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `name1` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `team1` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `controller1` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `net1` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `id2` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `name2` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `team2` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `controller2` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `net2` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `id3` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `name3` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `team3` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `controller3` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `net3` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `id4` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `name4` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `team4` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `controller4` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `net4` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `id5` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `name5` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `team5` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `controller5` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `net5` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `id6` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `name6` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `team6` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `controller6` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `net6` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `id7` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `name7` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `team7` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `controller7` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `net7` | missing |  | S 005fdf80, S 005fd5a0 | player table row, refreshed every 1.0 s; scope: multiplayer |
-| `sync` | missing |  | S 005fd5a0 | version and in-sync line; scope: multiplayer |
+| `t_button` | built | Hud/NetInfoDialog.cs | S 005fd350 | NormalDialog_BigButton, the template of exit |
+| `dialog` | built | Hud/NetInfoDialog.cs, MatchMode.cs | S 0062e110, S 005fd350 | 580 x 334, centred, its nine-slice background; opened and closed by the key x in a network match (OnChar S 005eb180, `core.game.netinfo`); opening sounds uiDialog0 |
+| `title` | built | Hud/NetInfoDialog.cs | S 0062e110, S 005fd350 | !Game info |
+| `text` | unused |  | S 0062e110 | the Overlapped text label, which NetInfo never fills; the remake makes none |
+| `exit` | built | Hud/NetInfoDialog.cs | S 005fd350 | made with !Cancel, then the layout's member (!OK); closes the dialog, as Esc does |
+| `close` | missing |  | S 0062e110 | hidden by the layout; not created |
+| `close/symbol` | missing |  | S 0062e110 | hidden by the layout; not created |
+| `id0` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | Player #1: ; player table row, refreshed in the first update after opening and then every 1.0 s of real time (Update S 005fdf00); a row of an inactive entry keeps its texts |
+| `name0` | built | Hud/NetInfoDialog.cs | S 005fdf80, S 005fd5a0 | the player's name in the player's colour |
+| `team0` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | !Team <team + 1>; empty for a player without a team (the original shows the missing key `!Team 0`) |
+| `controller0` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | the session slot's kind: !OPEN, !USER, !AI, !CLOSED |
+| `net0` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | !Host or !Client, the way the player came in to the host (the remake's in place of the line chosen in the options: own network, direct, punched, relayed; !NONE for the host and a computer; NetSession.WayInOf), (+) for a filled slot (IsFilled S 00414ed0), else (-) |
+| `id1` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | Player #2: ; player table row, refreshed in the first update after opening and then every 1.0 s of real time (Update S 005fdf00); a row of an inactive entry keeps its texts |
+| `name1` | built | Hud/NetInfoDialog.cs | S 005fdf80, S 005fd5a0 | the player's name in the player's colour |
+| `team1` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | !Team <team + 1>; empty for a player without a team (the original shows the missing key `!Team 0`) |
+| `controller1` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | the session slot's kind: !OPEN, !USER, !AI, !CLOSED |
+| `net1` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | !Host or !Client, the way the player came in to the host (the remake's in place of the line chosen in the options: own network, direct, punched, relayed; !NONE for the host and a computer; NetSession.WayInOf), (+) for a filled slot (IsFilled S 00414ed0), else (-) |
+| `id2` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | Player #3: ; player table row, refreshed in the first update after opening and then every 1.0 s of real time (Update S 005fdf00); a row of an inactive entry keeps its texts |
+| `name2` | built | Hud/NetInfoDialog.cs | S 005fdf80, S 005fd5a0 | the player's name in the player's colour |
+| `team2` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | !Team <team + 1>; empty for a player without a team (the original shows the missing key `!Team 0`) |
+| `controller2` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | the session slot's kind: !OPEN, !USER, !AI, !CLOSED |
+| `net2` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | !Host or !Client, the way the player came in to the host (the remake's in place of the line chosen in the options: own network, direct, punched, relayed; !NONE for the host and a computer; NetSession.WayInOf), (+) for a filled slot (IsFilled S 00414ed0), else (-) |
+| `id3` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | Player #4: ; player table row, refreshed in the first update after opening and then every 1.0 s of real time (Update S 005fdf00); a row of an inactive entry keeps its texts |
+| `name3` | built | Hud/NetInfoDialog.cs | S 005fdf80, S 005fd5a0 | the player's name in the player's colour |
+| `team3` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | !Team <team + 1>; empty for a player without a team (the original shows the missing key `!Team 0`) |
+| `controller3` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | the session slot's kind: !OPEN, !USER, !AI, !CLOSED |
+| `net3` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | !Host or !Client, the way the player came in to the host (the remake's in place of the line chosen in the options: own network, direct, punched, relayed; !NONE for the host and a computer; NetSession.WayInOf), (+) for a filled slot (IsFilled S 00414ed0), else (-) |
+| `id4` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | Player #5: ; player table row, refreshed in the first update after opening and then every 1.0 s of real time (Update S 005fdf00); a row of an inactive entry keeps its texts |
+| `name4` | built | Hud/NetInfoDialog.cs | S 005fdf80, S 005fd5a0 | the player's name in the player's colour |
+| `team4` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | !Team <team + 1>; empty for a player without a team (the original shows the missing key `!Team 0`) |
+| `controller4` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | the session slot's kind: !OPEN, !USER, !AI, !CLOSED |
+| `net4` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | !Host or !Client, the way the player came in to the host (the remake's in place of the line chosen in the options: own network, direct, punched, relayed; !NONE for the host and a computer; NetSession.WayInOf), (+) for a filled slot (IsFilled S 00414ed0), else (-) |
+| `id5` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | Player #6: ; player table row, refreshed in the first update after opening and then every 1.0 s of real time (Update S 005fdf00); a row of an inactive entry keeps its texts |
+| `name5` | built | Hud/NetInfoDialog.cs | S 005fdf80, S 005fd5a0 | the player's name in the player's colour |
+| `team5` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | !Team <team + 1>; empty for a player without a team (the original shows the missing key `!Team 0`) |
+| `controller5` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | the session slot's kind: !OPEN, !USER, !AI, !CLOSED |
+| `net5` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | !Host or !Client, the way the player came in to the host (the remake's in place of the line chosen in the options: own network, direct, punched, relayed; !NONE for the host and a computer; NetSession.WayInOf), (+) for a filled slot (IsFilled S 00414ed0), else (-) |
+| `id6` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | Player #7: ; player table row, refreshed in the first update after opening and then every 1.0 s of real time (Update S 005fdf00); a row of an inactive entry keeps its texts |
+| `name6` | built | Hud/NetInfoDialog.cs | S 005fdf80, S 005fd5a0 | the player's name in the player's colour |
+| `team6` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | !Team <team + 1>; empty for a player without a team (the original shows the missing key `!Team 0`) |
+| `controller6` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | the session slot's kind: !OPEN, !USER, !AI, !CLOSED |
+| `net6` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | !Host or !Client, the way the player came in to the host (the remake's in place of the line chosen in the options: own network, direct, punched, relayed; !NONE for the host and a computer; NetSession.WayInOf), (+) for a filled slot (IsFilled S 00414ed0), else (-) |
+| `id7` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | Player #8: ; player table row, refreshed in the first update after opening and then every 1.0 s of real time (Update S 005fdf00); a row of an inactive entry keeps its texts |
+| `name7` | built | Hud/NetInfoDialog.cs | S 005fdf80, S 005fd5a0 | the player's name in the player's colour |
+| `team7` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | !Team <team + 1>; empty for a player without a team (the original shows the missing key `!Team 0`) |
+| `controller7` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | the session slot's kind: !OPEN, !USER, !AI, !CLOSED |
+| `net7` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fdf80, S 005fd5a0 | !Host or !Client, the way the player came in to the host (the remake's in place of the line chosen in the options: own network, direct, punched, relayed; !NONE for the host and a computer; NetSession.WayInOf), (+) for a filled slot (IsFilled S 00414ed0), else (-) |
+| `sync` | built | Hud/NetInfoDialog.cs, Hud/NetInfoLines.cs | S 005fd5a0 | V<version>, Synchron: !Yes or !No, the net tick length; the separator `, ` (the original's ` - ` needs a global that only ever holds 0 [inferred]) |
 
 ## Front end
 
@@ -1959,7 +1959,7 @@ Scope: lobby. 2 built, 2 partial, 2 missing.
 |---|---|---|---|---|
 | `MatchmakingCombobox/*` | built | Lobby/LobbySetupGameDialog.cs |  | the room's combo boxes (start resources, win condition, fog of war, the rows' kind, tribe, team, start position) |
 | `PlayerPreviewTemplate/*` | missing |  |  | scope: lobby; the remake has no lobby |
-| `PlayerSetupTemplate/*` | partial | Lobby/LobbySetupGameDialog.cs |  | the six player rows; missing: the row's avatar preview |
+| `PlayerSetupTemplate/*` | partial | Lobby/LobbySetupGameDialog.cs |  | the six player rows; `PlayerStatus` says ready or not and, the remake's, how a joined player came in to the host (own network, direct, punched, relayed; NetSession.WayInOf); missing: the row's avatar preview |
 | `Dialog/*` | partial | Lobby/LobbySetupGameDialog.cs, Lobby/LobbyDialogHelper.cs |  | the pre-game room (match-setup-room.md): the settings, the map preview, the six player rows, ready, leave; the remake's addition `MapPreviewFrame/LoadSaveButton` (core.game's patch `patches/lobby-save.xml`, which also moves `SelectMapButton` up 12 pixels and makes both 18 high): the match's load panel (`menuLoadSave.xml`) over the player's saves, the host's choice starts the room from that save (docs/remake/multiplayer.md §9; in a save room the settings' combos are locked and the start position button swaps the save's humans); missing: the wager (bet) dialog's effect, the avatar previews |
 | `Grabber/*` | missing |  |  | scope: lobby; the remake has no lobby |
 | `Title/*` | built | Lobby/LobbyDialogHelper.cs |  | the dialog's title (NormalDialog_Title) |

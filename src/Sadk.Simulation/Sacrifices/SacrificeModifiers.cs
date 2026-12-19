@@ -34,7 +34,15 @@ public sealed class SacrificeModifiers
     void Writing()
     {
         if (ReadOnly) throw new InvalidOperationException("the neutral sacrifice modifiers of a player index that is no slot cannot change");
+        Version++;
     }
+
+    /// <summary>
+    /// Counts the table's writes, so what the presentation draws of the table's player (a settler's speed effect, a building's
+    /// buffs) is compared again after one (<see cref="SacrificeSystem.ModifiersVersion"/>). Presentation bookkeeping: neither
+    /// saved nor hashed.
+    /// </summary>
+    internal int Version { get; private set; }
 
     /// <summary>
     /// The effect types below which an effect is a modifier (<c>type &lt; 0xf</c>, <c>ApplyEffectList</c> S 00663560).
@@ -72,6 +80,7 @@ public sealed class SacrificeModifiers
     /// </summary>
     internal void Reset()
     {
+        Version++;
         Array.Clear(flags);
         Array.Fill(ownBonus, 1f);
         Array.Fill(hostileDivisor, 1f);
@@ -133,6 +142,7 @@ public sealed class SacrificeModifiers
     /// </summary>
     internal void ApplyOwn(SacrificeEffectType type, int arg1)
     {
+        Version++;
         int t = (int)type;
         float a = arg1;
         switch (type)
@@ -169,6 +179,7 @@ public sealed class SacrificeModifiers
     /// </summary>
     internal void ApplyHostile(SacrificeEffectType type, int arg1)
     {
+        Version++;
         int t = (int)type;
         float a = arg1;
         switch (type)

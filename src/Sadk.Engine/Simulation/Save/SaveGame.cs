@@ -20,7 +20,8 @@ namespace Sadk.Engine.Simulation;
 /// the session values, the extension sections (<see cref="SavePart.Extension"/>), each under its system's id and with its
 /// length, and from v5 on the record tails (<see cref="RecordTails"/>: the remake's own fields of records in the original's
 /// layout, so that the map and logic parts are the original's byte for byte; before v5 those fields followed their records
-/// inline); then a 16-byte footer, <c>SADKSAVE</c>,
+/// inline); from v6 on the flags' search marks are not saved (scratch, <c>Core.Game.Net.Flag.SearchMark</c>; v1 to v5 hold
+/// them, and their loads read and drop them); then a 16-byte footer, <c>SADKSAVE</c>,
 /// the offset of the remake part and the footer's version, so the remake part is found without reading the logic part.
 /// A save without the footer is one of the original's.
 /// </para>
@@ -35,7 +36,7 @@ public sealed class SaveGame
     /// <summary>
     /// The version of the remake part (<c>Remake Save</c>).
     /// </summary>
-    public const int RemakeVersion = 5;
+    public const int RemakeVersion = 6;
 
     /// <summary>
     /// The extension of the original's saves (its map type 110, <c>.aav</c>; save-format.md §2.6), and of the remake's when
@@ -140,6 +141,11 @@ public sealed class SaveGame
     /// The version of the <c>Game File Logic</c> tag.
     /// </summary>
     public int LogicVersion { get; private set; }
+
+    /// <summary>
+    /// The version of the remake part (<c>Remake Save</c>) the save was read with; 0 for one of the original's saves.
+    /// </summary>
+    public int RemakePartVersion { get; private set; }
 
     /// <summary>
     /// The offset of the remake part (where the logic part must end); -1 for one of the original's saves.
@@ -394,7 +400,7 @@ public sealed class SaveGame
     // the remake part's beginning: its version, the identity, the setup
     static (int Version, MatchIdentity Identity, MatchSetup Setup) ReadHead(SaveReader r)
     {
-        int version = r.Section("Remake Save", 1, 2, 3, 4, RemakeVersion);
+        int version = r.Section("Remake Save", 1, 2, 3, 4, 5, RemakeVersion);
         var identity = version >= 3 ? ReadIdentity(r.Block()) : ReadIdentityV2(r, version);
         var setup = r.Block();
         int setupVersion = setup.Int32();
@@ -409,6 +415,7 @@ public sealed class SaveGame
         RemakeOffset = offset;
         var r = new SaveReader(d, offset, d.Length - 16 - offset, registry);
         (int version, Identity, Setup) = ReadHead(r);
+        RemakePartVersion = version;
         GameSpeed = r.Int32();
         NetTickLength = r.Int32();
         var extensions = new Dictionary<string, (int, int)>(StringComparer.Ordinal);

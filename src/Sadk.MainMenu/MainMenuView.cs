@@ -40,7 +40,7 @@ namespace Core.MainMenu;
 /// panel is an overlay on the menu, so the flag stays as "free game" left it.
 /// </para>
 /// </summary>
-public partial class MainMenuView : Control
+public partial class MainMenuView : Control, IPreparingView
 {
     /// <summary>
     /// The layout.
@@ -171,6 +171,12 @@ public partial class MainMenuView : Control
     /// The 3D village behind the menu, or null while the setting is off.
     /// </summary>
     public MainMenuBackdrop? Backdrop => backdrop;
+
+    /// <summary>
+    /// Whether the 3D village is wanted and not built yet (it is built after the menu's first frames): a loading screen over the
+    /// menu (the start's) waits for it.
+    /// </summary>
+    public bool Preparing => backdrop is { Built: false };
 
     /// <summary>
     /// A write of <c>nMenu::System.worldActive</c> (<see cref="MainMenuRules.WorldWrite"/>); the picture follows it

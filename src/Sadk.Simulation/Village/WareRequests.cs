@@ -171,7 +171,9 @@ public sealed class WareRequests : IWareRequests
     /// </summary>
     public bool CancelUnassigned(RegistryEntry good)
     {
-        int index = requests.FindIndex(r => ReferenceEquals(r.Good, good) && !r.Assigned);
+        int index = -1;                                     // a loop: a predicate capturing the good is an allocation a call
+        for (int i = 0; i < requests.Count; i++)
+            if (ReferenceEquals(requests[i].Good, good) && !requests[i].Assigned) { index = i; break; }
         if (index < 0) return false;
         Transport?.RemoveUnassignedNeed(owner, good);
         requests.RemoveAt(index);

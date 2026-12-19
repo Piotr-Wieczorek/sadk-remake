@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Rendering.Minimap;
@@ -220,6 +221,9 @@ public sealed class MinimapPixels
         return c;
     }
 
+    // the overlay's building dots of a paint (PaintObjects), kept for the next
+    readonly List<(int Pixel, int Order, uint Colour)> dots = new();
+
     /// <summary>
     /// <c>MiniMap::UpdateObjectOverlay</c> S 005f4390, the whole overlay, row by row from the top (the largest y) and left to
     /// right: a pixel whose cell holds a building (object layer 1: the building's anchor cell) gets the building's colour
@@ -236,7 +240,10 @@ public sealed class MinimapPixels
     public void PaintObjects(IEnumerable<MinimapBuilding> buildings, Func<int, int, bool> explored, MinimapColours colours)
     {
         int n = OverlaySize;
-        var dots = new List<(int Pixel, uint Colour)>();
+        // the dots in pixel order, a pixel's dots in the buildings' order (a stable sort: the order breaks the ties), in a list
+        // kept for the next paint
+        var dots = this.dots;
+        dots.Clear();
         foreach (var b in buildings)
         {
             if (b.X < 0 || b.Y < 0 || b.X >= MapWidth || b.Y >= MapHeight) continue;
@@ -244,10 +251,11 @@ public sealed class MinimapPixels
             if (c1 < c0 || r1 < r0) continue;
             uint c = ObjectPixel(b, explored(b.X, b.Y), colours);
             for (int row = r0; row <= r1; row++)
-                for (int col = c0; col <= c1; col++) dots.Add((row * n + col, c));
+                for (int col = c0; col <= c1; col++) dots.Add((row * n + col, dots.Count, c));
         }
+        dots.Sort(static (x, y) => x.Pixel != y.Pixel ? x.Pixel.CompareTo(y.Pixel) : x.Order.CompareTo(y.Order));
         Array.Clear(Objects);
-        foreach (var (i, c) in dots.OrderBy(d => d.Pixel))
+        foreach (var (i, _, c) in dots)
         {
             Put(Objects, i * 4, c);
             Put(Objects, (i - 1) * 4, c);
@@ -312,6 +320,7 @@ public sealed class MinimapPixels
 /// What overlay 1 needs of a building on its anchor cell: the cell and the type's flags (<c>territoryBuilding</c>,
 /// <c>depot</c>, working mode 9), and whether a chest lies on the cell (<c>LogicChestSystem::FindChestAt</c>).
 /// </summary>
+[ModApi(Since = "0.3")]
 public readonly record struct MinimapBuilding(int X, int Y, bool TerritoryBuilding, bool Depot, bool Sacrifice, bool Chest);
 
 /// <summary>

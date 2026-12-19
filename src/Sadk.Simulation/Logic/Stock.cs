@@ -12,10 +12,14 @@ namespace Core.Game.Logic;
 /// count of 0 never stays in the map by the unit operations; that matters because the entry count is hashed.
 /// </para>
 /// <para>
-/// <see cref="TotalUnits"/> is not the sum of the counts in every case: it changes only through the unit operations,
-/// while <see cref="ClampEntriesTo"/> (<c>Depot::ClampStockToLimit</c> S 0055b090) writes the counts in the tree and
-/// leaves it alone (village-buildings.md §3.7, §3.19). It is neither saved nor hashed; a load rebuilds it from the
-/// entries (<see cref="Load"/>). The mine food test and the sacrifice progress read it.
+/// <see cref="TotalUnits"/> is the sum of the counts. [original-bug] S 0055b090, S 005b0d90: the original's is not in every case:
+/// its <c>Depot::ClampStockToLimit</c> and <c>logic.pl_halfResources</c> write the counts in the tree and leave the total alone
+/// (village-buildings.md §3.7, §3.19: an upgraded tower keeps a total of 8 over entries of 7), and its load rebuilds the total
+/// from the entries (<c>Stock::Load</c> S 00539fa0), so a game continued from a save differs from the uninterrupted one in
+/// the mine food test and the sacrifice progress, which read the total. core.game fixes it (docs/known-bugs.md, "Bugs of the
+/// original that core.game fixes"): <see cref="ClampEntriesTo"/> and <see cref="HalveEntries"/> take what they cut off the
+/// total too, and an entry they leave at 0 goes, as the original's load leaves it. The total is not saved; a load rebuilds it
+/// (<see cref="Load"/>) to the same value.
 /// </para>
 /// <para>
 /// The original's <c>changeStamp</c> (+0x18) has no reader (logic-core.md §10 Q8) and is left out.
@@ -53,6 +57,23 @@ public sealed partial class Stock
     /// The entries in ascending signed good-id order.
     /// </summary>
     public IEnumerable<KeyValuePair<RegistryEntry, int>> Entries => counts;
+
+    /// <summary>
+    /// The entry at an index of the map's order (0 .. <see cref="EntryCount"/> − 1), for a walk without an enumerator object.
+    /// </summary>
+    public KeyValuePair<RegistryEntry, int> EntryAt(int index) => new(counts.GetKeyAtIndex(index), counts.GetValueAtIndex(index));
+
+    /// <summary>
+    /// The sum of the counts of the goods <paramref name="which"/> takes, walked by index (no enumerator object: the views read
+    /// it per frame).
+    /// </summary>
+    public int SumOf(Func<RegistryEntry, bool> which)
+    {
+        int sum = 0;
+        for (int i = 0; i < counts.Count; i++)
+            if (which(counts.GetKeyAtIndex(i))) sum += counts.GetValueAtIndex(i);
+        return sum;
+    }
 
     /// <summary>
     /// <c>GetCount</c> S 005399b0: the count of a good, 0 when absent; does not insert.
@@ -224,23 +245,33 @@ public sealed partial class Stock
     }
 
     /// <summary>
-    /// <c>Depot::ClampStockToLimit</c> S 0055b090: every count above <c>limit</c> is overwritten with it in the tree, and
-    /// <see cref="TotalUnits"/> is <b>not</b> changed (village-buildings.md §3.7, §3.19: the upgraded tower keeps
-    /// <c>totalUnits</c> 8 with entries summing to 7).
+    /// <c>Depot::ClampStockToLimit</c> S 0055b090: every count above <c>limit</c> becomes <c>limit</c> (an entry at 0 goes), and
+    /// <see cref="TotalUnits"/> loses what was cut off. The original writes the counts in the tree only and keeps its total
+    /// (village-buildings.md §3.7, §3.19: the upgraded tower keeps <c>totalUnits</c> 8 with entries summing to 7) until a load
+    /// rebuilds it; core.game keeps the total equal to the entries (the class remarks).
     /// </summary>
     public void ClampEntriesTo(int limit)
     {
         foreach (var (good, n) in counts.ToArray())
-            if (n > limit) counts[good] = limit;
+            if (n > limit) Cut(good, n, limit);
     }
 
     /// <summary>
-    /// <c>logic.pl_halfResources</c> S 005b0d90: every count in the tree overwritten with <c>count / 2</c> (integer division); an
-    /// entry that reaches 0 stays, and <see cref="TotalUnits"/> is <b>not</b> changed (the binding writes the tree's nodes).
+    /// <c>logic.pl_halfResources</c> S 005b0d90: every count becomes <c>count / 2</c> (integer division; an entry at 0 goes), and
+    /// <see cref="TotalUnits"/> loses what was cut off. The original's binding writes the tree's nodes only: its entries at 0 stay
+    /// and its total is kept until a load (the class remarks).
     /// </summary>
     public void HalveEntries()
     {
-        foreach (var (good, n) in counts.ToArray()) counts[good] = n / 2;
+        foreach (var (good, n) in counts.ToArray()) Cut(good, n, n / 2);
+    }
+
+    // a count lowered from n to to, the total with it; an entry at 0 erased, as a unit removal and the original's load leave it
+    void Cut(RegistryEntry good, int n, int to)
+    {
+        if (to > 0) counts[good] = to;
+        else counts.Remove(good);
+        TotalUnits -= n - Math.Max(to, 0);
     }
 
     /// <summary>

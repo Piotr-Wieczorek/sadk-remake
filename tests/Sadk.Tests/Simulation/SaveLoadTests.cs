@@ -163,7 +163,7 @@ public sealed class SaveLoadTests
         var saves = new List<(int Tick, byte[] Bytes)>();
         Drive(host, world, commands, end, t =>
         {
-            reference[t] = (world.ComputeChecksum(), world.ComputeStateHash(), world.ComputeStateHashes());
+            reference[t] = (world.ComputeStateHash(), world.ComputeStateHash(), world.ComputeStateHashes());
             if (Array.IndexOf(saveTicks, t) >= 0) saves.Add((t, host.Save()));
         });
         var failures = new List<string>();

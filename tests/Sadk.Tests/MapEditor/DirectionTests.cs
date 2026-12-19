@@ -196,7 +196,8 @@ public sealed class DirectionTests : IDisposable
         Assert.Contains(added, e => e is DepositShown { Direction: 75 });
         Assert.All(Turned(world), t => Assert.Contains(added, e => e.Kind == t.Kind && e.FinePos == t.At && e.Direction == t.Direction));
 
-        // the same map without the section: nothing but the state hash of the directions differs
+        // the same map without the section: nothing but the state hash of the directions differs, so the net ticks' checks differ only
+        // at the directions' turn
         var plain = MatchMaps.Load(vfs, MatchKit.Registry, EditorMaps.LogicalPath("turned"));
         plain.Map.Sections.Clear();
         var other = MatchKit.Build(plain);
@@ -204,8 +205,10 @@ public sealed class DirectionTests : IDisposable
         var otherHost = MatchKit.Host(other);
         host.Step(200);
         otherHost.Step(200);
-        Assert.Equal(other.ComputeChecksum(), world.ComputeChecksum());
         Assert.Equal("core.game.directions", Assert.Single(world.ComputeStateHashes().Except(other.ComputeStateHashes())).Item1);
+        var parts = world.CheckParts;
+        for (int n = 0; n < parts.Count; n++)
+            Assert.Equal(parts[n] == "core.game.directions", world.ComputeNetTickCheck(n) != other.ComputeNetTickCheck(n));
 
         // a building has none: nothing would keep it
         Assert.False(world.System<MapDirections>().Turn(world.System<Core.Game.Village.VillageSystem>().Buildings[0], 90));
