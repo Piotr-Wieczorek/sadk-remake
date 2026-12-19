@@ -1,6 +1,7 @@
 using Core.Game;
 using Core.Game.Transport;
 using Core.Game.Village;
+using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
@@ -18,24 +19,84 @@ public interface IBansView
 }
 
 /// <summary>
-/// The forbidden goods of the depots, saved and checksummed: a forbidden good's stock goes out, one unit at a time, to the
-/// nearest depot that takes it; a depot whose flag for the good is switched on again (it pulls the good in) no longer forbids it.
+/// The goods one depot forbids (the component <c>warehouseban.bans</c>, attached to the depot with its first ban and
+/// detached with its last): saved, loaded and hashed by the world's component store, gone with the depot.
+/// </summary>
+[SlotImplementation(Name)]
+public sealed class DepotBansType : IComponentType
+{
+    public const string Name = "warehouseban.bans";
+
+    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) => Array.Empty<string>();
+
+    public ComponentState Create(in ComponentContext component) => new DepotBans();
+}
+
+/// <summary>
+/// One depot's forbidden goods, by their ids.
+/// </summary>
+public sealed class DepotBans : SavedComponentState
+{
+    /// <summary>
+    /// The ids of the forbidden goods, ascending (the order the depot sends them out in, the same after a load).
+    /// </summary>
+    [Saved] public List<int> Goods { get; set; } = new();
+
+    /// <summary>
+    /// Whether the depot forbids the good of an id.
+    /// </summary>
+    public bool Contains(int good) => Goods.BinarySearch(good) >= 0;
+
+    /// <summary>
+    /// Forbids the good of an id; nothing when it is forbidden already.
+    /// </summary>
+    public void Add(int good)
+    {
+        int at = Goods.BinarySearch(good);
+        if (at < 0) Goods.Insert(~at, good);
+    }
+
+    /// <summary>
+    /// Allows the good of an id again.
+    /// </summary>
+    public void Remove(int good)
+    {
+        int at = Goods.BinarySearch(good);
+        if (at >= 0) Goods.RemoveAt(at);
+    }
+}
+
+/// <summary>
+/// The forbidden goods of the depots (each depot's own in its component, <see cref="DepotBans"/>): a forbidden good's stock
+/// goes out, one unit at a time, to the nearest depot that takes it; a depot whose flag for the good is switched on again (it
+/// pulls the good in) no longer forbids it.
 /// </summary>
 [SimSystem("warehouseban.bans", After = "core.game.transport")]
-public sealed class Bans : GameSystem, ISaveSection, IBansView
+public sealed class Bans : GameSystem, IBansView
 {
     /// <summary>
     /// How often a depot sends a unit of a forbidden good out.
     /// </summary>
     public const int SendPeriod = 20;
 
-    readonly SortedSet<(long Depot, int Good)> bans = new();
-
-    public IReadOnlyCollection<(long Depot, int Good)> All => bans;
+    /// <summary>
+    /// Every ban, by depot id and good id.
+    /// </summary>
+    public IReadOnlyCollection<(long Depot, int Good)> All
+    {
+        get
+        {
+            var all = new List<(long, int)>();
+            foreach (var c in World.Components.All(DepotBansType.Name))
+                foreach (int good in ((DepotBans)c.State).Goods) all.Add((c.Holder.Id, good));
+            return all;
+        }
+    }
 
     public bool Forbids(Building depot, RegistryEntry good) => Forbids(depot.Id, good);
 
-    public bool Forbids(EntityId depot, RegistryEntry good) => bans.Contains((depot.Value, good.Id));
+    public bool Forbids(EntityId depot, RegistryEntry good) =>
+        World.Components.Get<DepotBans>(depot, DepotBansType.Name) is { } bans && bans.Contains(good.Id);
 
     /// <summary>
     /// The depot forbids the good (its pull flag switched off), or allows it again.
@@ -44,57 +105,39 @@ public sealed class Bans : GameSystem, ISaveSection, IBansView
     {
         if (!on)
         {
-            bans.Remove((depot.Id.Value, good.Id));
+            Allow(depot.Id, good.Id);
             return;
         }
         if (depot.PullsIn(good)) Village.ToggleGoodFlag(depot, good);
-        bans.Add((depot.Id.Value, good.Id));
+        World.Components.Ensure<DepotBans>(depot.Id, DepotBansType.Name)?.Add(good.Id);
+    }
+
+    // the ban goes; a depot without bans has no component
+    void Allow(EntityId depot, int good)
+    {
+        if (World.Components.Get<DepotBans>(depot, DepotBansType.Name) is not { } bans) return;
+        bans.Remove(good);
+        if (bans.Goods.Count == 0) World.Components.Detach(depot, DepotBansType.Name);
     }
 
     public override void Start(MatchSetup setup)
     {
-        OnBuildingRemoved(e => bans.RemoveWhere(b => b.Depot == e.Id.Value));
-        On<GoodFlagChanged>(e => { if (e.Enabled) bans.Remove((e.Id.Value, e.Good.Id)); });
+        On<GoodFlagChanged>(e => { if (e.Enabled) Allow(e.Id, e.Good.Id); });
+        // a depot that changes hands takes its components along (the store's rule); its bans were the old owner's choice
+        On<BuildingAdded>(e => { if (e.Reason == AddReason.Transferred) World.Components.Detach(e.Id, DepotBansType.Name); });
     }
 
     public override void Update()
     {
         if (World.Tick % SendPeriod != 0) return;
         var transport = World.System<TransportSystem>();
-        foreach (var (id, goodId) in bans.ToList())
+        foreach (var (id, goodId) in All)
         {
             if (World.Building(new EntityId(id)) is not { } depot || depot.Flag() is not { } flag) continue;
             var good = World.Registry!.GetById("good", goodId);
             // only toward another depot that takes it: the base choice would bring the unit straight back
             if (transport.NearestConnectedDepot(flag, 0, d => !Forbids(d, good)) is { } other && other != depot) depot.SendOut(good);
         }
-    }
-
-    public override void WriteChecksum(ChecksumWriter w)
-    {
-        w.Int32(bans.Count);
-        foreach (var (d, g) in bans)
-        {
-            w.Int64(d);
-            w.Int32(g);
-        }
-    }
-
-    public void Save(SaveWriter w)
-    {
-        w.Int32(bans.Count);
-        foreach (var (d, g) in bans)
-        {
-            w.Int64(d);
-            w.Int32(g);
-        }
-    }
-
-    public void Load(SaveReader r, SaveLoad load)
-    {
-        bans.Clear();
-        int n = r.Int32();
-        for (int i = 0; i < n; i++) bans.Add((r.Int64(), r.Int32()));
     }
 }
 

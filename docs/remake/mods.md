@@ -1249,7 +1249,9 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
   counted state) stays C#, as RimWorld's job drivers do.
 - **Reacting to the game** [implemented, sadk-remake 1cb6bec]: a mod's system subscribes to the world's events in its
   `Start` (`SimSystem.On<T>`, sim-boundary.md §5.2: delivered right after the command or system that emitted them, inside
-  the tick) and acts through core.game's `[ModApi]` operations. The first one: `VillageSystem.ChangeType(building,
+  the tick; a handler gets its type and every type derived from it, one event's handlers in subscription order, by the
+  engine's one `EventDispatcher`, which the match's `MatchContext.Events` uses too; `On<T>` returns the subscription,
+  disposed to stop) and acts through core.game's `[ModApi]` operations. The first one: `VillageSystem.ChangeType(building,
   type)`, `Building::SetType` S 0055c110 with the hit-point rescale as an upgrade finishes (a type without hit points,
   health 0 as the original's non-military types, takes the new type's health: the original's rescale would divide by
   0 and remove it). The SDK guide's section "Reacting to the game". Those handlers run on the simulation thread
@@ -1318,10 +1320,11 @@ named implementations, the base game's code moves into its base implementation u
   `TryGet<T>`), written under their old canonical name `Components` (`[CanonicalName]`), so the checksum keeps them as
   before. A component type is the engine contract `IComponentType` (`[Slot("component", Pieces = true)]`, `[ModApi]`),
   registered with `[SlotImplementation("name")]`; it checks a use's parameters at load (`ISlotUseCheck`; `ComponentTypes.Check`
-  also refuses an unknown name, a name listed twice and components on a definition that is no building) and creates one
+  also refuses an unknown name and a name listed twice, on any kind of definition) and creates one
   `ComponentState` (`[ModApi]`: `Tick`, `Save`, `Load`, `WriteChecksum`, `WriteState`) per instance from a
-  `ComponentContext` (the world, the entity, the use); integers and the simulation's random generator only. Building
-  types first (later settlers and map objects). The village of core.game makes the states when a building's construction
+  `ComponentContext` (the world, the entity, the use, the holder); integers and the simulation's random generator only.
+  The states are kept by the engine's **component store** (`World.Components`, `ComponentStore`; below), for every kind
+  of holder. The village of core.game owns the buildings' (`ComponentStore.Claim`) and makes the states when a building's construction
   completes (`IComponentType.OnConstructionSite` makes them at placement), brings them in line with the type when it
   changes (an upgrade: kept by name, the new type's made, the ones it lacks dropped) and after a load, removes them with
   the building and hands them to the new building on a change of owner (`TransferBuildingOwnership`). They live on the
@@ -1334,7 +1337,59 @@ named implementations, the base game's code moves into its base implementation u
   The same content without the counts of buildings enters the checksum (`WriteChecksum`) and the state hash
   (`WriteState`) only while one exists. With no component anywhere every match's checksums, state hashes and saves are
   byte-identical to before (sp04_hayfield with a god player and 69 buildings, MP_2P_steinfjord with a god player,
-  MP_6P_middle_of_nowhere with computer players: per-tick checksums, state hashes every 25 ticks, saves every 500).
+  MP_6P_middle_of_nowhere with computer players: per-tick checksums, state hashes every 25 ticks, saves every 500; the
+  regression capture holds the three).
+- **The component store: state on everything that exists** [implemented, 0.4]. `ComponentStore` (engine,
+  `World.Components`) holds the components of every holder (`ComponentHolder`): an entity of any kind, a player, the
+  world. A component comes to a holder by its type's definition (`Def.Components` on any definition: every entity of that
+  type), by its kind (`IComponentType.AttachTo`: an entity kind's name, `player` or `world`; every holder of the kind) or
+  by operation (`Attach(id, name)`, `Detach`; `ComponentAttached`, `ComponentDetached`). A holder's set
+  (`ComponentSet`) lists the definition's components in the definition's order, then the others by name.
+  - *Life.* The store follows the world's events at their delivery: `EntityAdded` (and `PlayerAdded`) makes the holder's
+    components before the event's handlers run; `EntityRemoved` (and `PlayerRemoved`) drops them after the handlers ran, so
+    a handler still reads them; a removal with `RemoveReason.TypeChanged` keeps them, and the `EntityAdded` that follows
+    brings them in line with the new type; so do the map editor's `Detached` (put back as `Reattached`) and a
+    `Reannounced`. At the end of the world's build it follows the build's events the same way
+    (a map's entities, a save's entities that the save holds no state for) and gives the world its own. A kind a system
+    claims (`Claim`, `IComponentKindOwner`: core.game's buildings) follows that system instead: `Sync`, `Remove`, `Take` and
+    `Give` (a building that changes hands is a new entity), `Restore` for its load.
+  - *Tick.* After the last system of a tick the world ticks the states whose class overrides `ComponentState.Tick`, in
+    the holders' order: the world, the players by index, the entities by kind name (ordinal) and id; a holder's in its
+    set's order. The order follows from names and ids, so it needs no record in the save. A claimed kind's sets are
+    ticked by their system (`ComponentSet.Tick`; the buildings' in the village's vector order, as before the store).
+  - *Save and lockstep.* The sets no system claims are saved in the extension section `world.components` (`Components` v0:
+    per holder its kind, id and count, per component its name and the state's own length-prefixed block), written only
+    while one exists, and enter the world's own part of the lockstep check (`World.CheckParts[0]`), the state hash and
+    `ComputeStateHashes`' `world` entry in the same form, only while one exists. A load reads each block into a state its
+    type makes (`Restore`: listed, by kind, else attached); a component no mod of the set registers and the components of
+    an entity that is not in the world are skipped with a warning.
+  - *Cost.* A mod set without a component type leaves the store inactive: no work per event or tick. Otherwise an entity
+    costs one dictionary read when it appears and when it goes; the tick walks an array of the ticking states that is
+    rebuilt only when one comes or goes; a lookup and a tick allocate nothing (`ComponentStoreTests`).
+  - *Read.* `IComponentView` answers for any entity id and any holder (the store implements it; core.game's village
+    offers it as the world's view). `ComponentAction` reaches any entity's component.
+  - *The shipped mods on it:* Archery's wounds (`archery.wounds` on a settler), Guild's planks (`guild.planks` on a
+    sawmill), WarehouseBan's bans (`warehouseban.bans` on a depot), NavalCombatFix's lent ships, defence holds and waits
+    (`navalcombatfix.lent`, `.hold`, `.pickup`, `.invasionWait` on a ship), BuilderProfession's promise
+    (`builderprofession.promise` on a builder; his look only draws it) and Hill's victory condition (`hill.held` on a
+    player: the ticks it held the hill). A victory condition keeps what it remembers of a player as a component of the
+    player (`ComponentHolder.Player`), of the match as one of the world (`ComponentHolder.World`).
+  - [TODO] the info box's rows are four closed records drawn by a closed switch (`ComponentSectionsView`): a row-kind
+    registry belongs to the presentation registries; a button's command for a player's or the world's component;
+    `IComponentStateView<TView>` snapshots published by the read model without a question (sim-boundary.md §4.4). Rows in
+    `docs/known-bugs.md`.
+- **Mod states by name** [implemented, 0.4]. A state machine of the base game that a mod's piece extends (the ship's
+  ferry `navy.ferry`, mission `navy.militaryMission` and expedition `navy.expedition`, the street carrier `carrier.street`,
+  a mod's own settler class `NamedSettler`) takes states of the mod's own as `ModState`s: declared once by name, the mod's
+  id first (`new ModState("fleet.docked")`), numbered by the name alone (`ModStates.IdOf`: 0x100 plus the low 30 bits of the
+  name's FNV-1a hash), so a state's number is the same in every load order and every mod set, two mods extending one piece
+  never share one, and the ship's or settler's own state field saves it in the original's four bytes with no record of
+  names. The base game's states keep the original's numbers, all below 0x100. The catalog's load (`SimulationCatalog`)
+  reads every static `ModState` field of a mod's simulation types and refuses a name two mods declare and two names with
+  one number (`ModStateTests`); a save holding a mod state loads in it under the other load order (`NavyPieceTests`). The
+  shipped mods' states: Fleet's `fleet.docked`, NavalCombatFix's `navalcombatfix.pickup` and its invasion's eight
+  `navalcombatfix.invasion.*`, Heralds' `heralds.walking` and `heralds.calling`. [TODO] the soldiers' state machine has no
+  mod states yet (with its kinds, the review's api-30).
 - **Panel sections** [implemented, sadk-remake s2-components]. A component state that implements `IInspectable`
   (`[ModApi]`) has a title (a text key) and describes rows: `ComponentText` (a text key), `ComponentBar` (a label, a value
   and its maximum, drawn as `value/maximum` and a bar), `ComponentGood` (a good and a count) and `ComponentButton` (a text

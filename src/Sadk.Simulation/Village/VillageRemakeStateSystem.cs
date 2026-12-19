@@ -203,9 +203,9 @@ public sealed class VillageRemakeStateSystem : SimSystem, ISaveSection
 
     /// <summary>
     /// The record <c>Remake Components</c>: each saved state read into a state its type makes for the building
-    /// (<see cref="IComponentType.Create"/>, then <see cref="ComponentState.Load"/> on its block, which it must read to the end).
-    /// A building, or a component its type does not list in this mod set, is skipped with a warning; so is a component the
-    /// building's construction state does not have yet. The components a save does not hold are made after the load
+    /// (<see cref="ComponentStore.Restore"/>, then <see cref="ComponentState.Load"/> on its block, which it must read to the
+    /// end). A building that is not there, or a component no mod of this set registers, is skipped with a warning. The
+    /// components a save does not hold are made after the load, and the ones the building's type no longer lists go
     /// (<see cref="PostLoad"/>).
     /// </summary>
     void LoadComponents(SaveReader r, SaveLoad load, VillageSystem? village)
@@ -217,26 +217,20 @@ public sealed class VillageRemakeStateSystem : SimSystem, ISaveSection
             var id = r.Unique();
             var b = village?.ById(id);
             if (b is null) load.Warn($"the building {id} of the saved components is not in the village");
-            var loaded = new List<BuildingComponent>();
             // the name (4), the block's length (4)
             for (int k = r.Count(8); k > 0; k--)
             {
                 string name = r.String();
                 var block = r.Block();
                 if (b is null) continue;
-                var use = b.Definition.Components.FirstOrDefault(u => u.Use == name);
-                if (use is null || ComponentTypes.Of(World, use) is not { } type)
+                if (World.Components.Restore(ComponentHolder.Entity(EntityKind.Building, b.Id), b.Definition, name) is not { } c)
                 {
-                    load.Warn($"the building {b.Definition.Name} {id} had the component {name}, which its type does not list here");
+                    load.Warn($"the building {b.Definition.Name} {id} had the component {name}, which no mod of this set registers");
                     continue;
                 }
-                var context = new ComponentContext(World, b.Id, use);
-                var state = type.Create(context);
-                state.Load(block, load);
+                c.State.Load(block, load);
                 block.ExpectEnd($"the component {name} of the building {id}");
-                loaded.Add(new BuildingComponent(use, type, state));
             }
-            b?.SetComponents(loaded);
         }
     }
 

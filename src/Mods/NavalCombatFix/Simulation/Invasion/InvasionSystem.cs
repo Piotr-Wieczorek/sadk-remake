@@ -31,21 +31,17 @@ public sealed class InvasionSystem : SimSystem, IInvasionQueries
     public const int ScoutRadius = 3;
 
     /// <summary>
-    /// The tick each ship began to wait for its soldiers (<c>invasion.cpp</c> <c>Wait</c>), by ship.
+    /// The tick each ship began to wait for its soldiers (<c>invasion.cpp</c> <c>Wait</c>), by ship: read from the ships'
+    /// components (<see cref="InvasionWait"/>), which the world's component store saves, hashes and drops with the ship.
     /// </summary>
-    [Saved] public Dictionary<EntityId, int> WaitStarts { get; set; } = new();
+    public IReadOnlyDictionary<EntityId, int> WaitStarts =>
+        World.Components.All(InvasionWait.Name).ToDictionary(c => c.Holder.EntityId, c => ((InvasionWait)c.State).Since);
 
     /// <summary>
     /// The takeover being founded (<c>takeover.cpp</c> <c>g_plan</c>): set only while the expedition's founding step runs for a
     /// takeover, so the building position and the placed building follow it; null between ticks, never saved.
     /// </summary>
     internal TakeoverPlan? Plan { get; set; }
-
-    public override void Start(MatchSetup setup) =>
-        On<EntityRemoved>(e =>
-        {
-            if (e.Kind == EntityKind.Ship) WaitStarts.Remove(e.Id);
-        });
 
     /// <summary>
     /// <c>invasion.cpp</c> <c>waited_too_long</c>: the first call for a ship starts its wait (false); afterwards true once
@@ -54,15 +50,15 @@ public sealed class InvasionSystem : SimSystem, IInvasionQueries
     public bool WaitedTooLong(Ship ship, int timeout)
     {
         int now = World.Tick;
-        if (WaitStarts.TryGetValue(ship.Id, out int since)) return now - since >= timeout;
-        WaitStarts[ship.Id] = now;
+        if (World.Components.Get<InvasionWait>(ship.Id, InvasionWait.Name) is { } wait) return now - wait.Since >= timeout;
+        if (World.Components.Ensure<InvasionWait>(ship.Id, InvasionWait.Name) is { } begun) begun.Since = now;
         return false;
     }
 
     /// <summary>
     /// <c>invasion.cpp</c> <c>stop_waiting</c>: the ship's wait forgotten.
     /// </summary>
-    public void StopWaiting(Ship ship) => WaitStarts.Remove(ship.Id);
+    public void StopWaiting(Ship ship) => World.Components.Detach(ship.Id, InvasionWait.Name);
 
     /// <inheritdoc/>
     public int InvasionBlockReason(EntityId route, int player)
@@ -125,4 +121,25 @@ public sealed class InvasionSystem : SimSystem, IInvasionQueries
     /// </summary>
     public static bool ColonyFits(NavySystem navy, Harbour harbour, BuildingDef type, int player) =>
         navy.Expeditions.FindBuildingPosition(harbour, type, player).X != -1;
+}
+
+/// <summary>
+/// A ship of an invasion waiting for its soldiers (<c>invasion.cpp</c> <c>Wait</c>): the tick its wait began. The ship's
+/// component <c>navalcombatfix.invasionWait</c>.
+/// </summary>
+public sealed class InvasionWait : SavedComponentState
+{
+    /// <summary>
+    /// The component's name.
+    /// </summary>
+    public const string Name = "navalcombatfix.invasionWait";
+
+    [Saved] public int Since { get; set; }
+}
+
+[SlotImplementation(InvasionWait.Name)]
+public sealed class InvasionWaitType : IComponentType
+{
+    public IEnumerable<string> CheckParameters(SlotUse use, Sadk.Engine.Registry.Registry registry) => Array.Empty<string>();
+    public ComponentState Create(in ComponentContext component) => new InvasionWait();
 }

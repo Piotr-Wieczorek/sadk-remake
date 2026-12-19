@@ -53,7 +53,7 @@ public sealed class FleetFerry(IShipFerry below) : ShipFerry(below)
     /// Docked: anchored off the routes, which the ferry service leaves alone. It lies still without a route, as an idle ship
     /// does, so an expedition may take it: then it leaves the dock and sails as the original's ship.
     /// </summary>
-    public const int Docked = FirstModState;
+    public static readonly ModState Docked = new("fleet.docked");
 
     protected override bool NeedsRoute(in FerryContext c, int state) => state != Docked && base.NeedsRoute(c, state);
 

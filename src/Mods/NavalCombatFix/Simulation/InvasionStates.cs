@@ -1,44 +1,47 @@
 using Core.Game.Navy;
+using Sadk.Engine.Simulation;
 
 namespace NavalCombatFix;
 
 /// <summary>
-/// The naval invasion's states: an expedition (<c>navy.expedition</c>) in states of the mod's own, from
-/// <see cref="ShipExpedition.FirstModState"/>, saved as the ship's <see cref="Ship.ExpeditionState"/> like the game's (the
-/// original mod's <c>invasion.cpp</c> enum from 100). The invasion half drives them (its <c>navy.expedition</c> layer); the
+/// The naval invasion's states: an expedition (<c>navy.expedition</c>) in states of the mod's own (<see cref="ModState"/>,
+/// numbered by their names), saved as the ship's <see cref="Ship.ExpeditionState"/> like the game's (the original mod's
+/// <c>invasion.cpp</c> enum from 100). The invasion half drives them (its <c>navy.expedition</c> layer); the
 /// combat half reads <see cref="IsReady"/>: a sea attack on the invasion's target landmass takes the waiting ship
 /// (<c>combat.cpp</c> <c>route_ship</c>).
 /// </summary>
 public static class InvasionStates
 {
     /// <summary>To the route's own end.</summary>
-    public const int SailHome = ShipExpedition.FirstModState;
+    public static readonly ModState SailHome = new("navalcombatfix.invasion.sailHome");
 
     /// <summary>Unload whatever is aboard.</summary>
-    public const int Unload = SailHome + 1;
+    public static readonly ModState Unload = new("navalcombatfix.invasion.unload");
 
     /// <summary>The game's cargo gathering: the soldier and the colony building's goods.</summary>
-    public const int Load = SailHome + 2;
+    public static readonly ModState Load = new("navalcombatfix.invasion.load");
 
     /// <summary>Loaded, waiting at home for an attack.</summary>
-    public const int Ready = SailHome + 3;
+    public static readonly ModState Ready = new("navalcombatfix.invasion.ready");
 
     /// <summary>An attack chose this ship: its attackers board.</summary>
-    public const int Board = SailHome + 4;
+    public static readonly ModState Board = new("navalcombatfix.invasion.board");
 
     /// <summary>Sailing; on arrival the attackers land.</summary>
-    public const int Land = SailHome + 5;
+    public static readonly ModState Land = new("navalcombatfix.invasion.land");
 
     /// <summary>Waiting for the fight to end.</summary>
-    public const int Battle = SailHome + 6;
+    public static readonly ModState Battle = new("navalcombatfix.invasion.battle");
 
     /// <summary>Won: the survivors board again, then the game's colony founding.</summary>
-    public const int Reboard = SailHome + 7;
+    public static readonly ModState Reboard = new("navalcombatfix.invasion.reboard");
+
+    static readonly int[] All = [SailHome, Unload, Load, Ready, Board, Land, Battle, Reboard];
 
     /// <summary>
     /// Whether <paramref name="state"/> is one of the invasion's.
     /// </summary>
-    public static bool IsInvasion(int state) => state >= SailHome && state <= Reboard;
+    public static bool IsInvasion(int state) => Array.IndexOf(All, state) >= 0;
 
     /// <summary>
     /// Whether <paramref name="ship"/> is an invasion ship loaded and waiting at home for an attack (<see cref="Ready"/>).

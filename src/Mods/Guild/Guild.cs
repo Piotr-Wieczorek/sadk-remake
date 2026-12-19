@@ -45,8 +45,30 @@ public static class Guilds
 }
 
 /// <summary>
-/// What the guilds remember, saved, loaded and checksummed by the engine: the planks each sawmill made since its last offcut,
-/// the bakes on corn, and the guild workshops' orders served.
+/// The planks a sawmill made since its last offcut (the component <c>guild.planks</c>, attached to the sawmill at its first
+/// plank): saved, loaded and hashed by the world's component store, gone with the sawmill.
+/// </summary>
+[SlotImplementation(Name)]
+public sealed class PlanksType : IComponentType
+{
+    public const string Name = "guild.planks";
+
+    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) => Array.Empty<string>();
+
+    public ComponentState Create(in ComponentContext component) => new Planks();
+}
+
+/// <summary>
+/// One sawmill's planks since its last offcut.
+/// </summary>
+public sealed class Planks : SavedComponentState
+{
+    [Saved] public int Count { get; set; }
+}
+
+/// <summary>
+/// What the guilds remember, saved, loaded and checksummed by the engine: the bakes on corn and the guild workshops' orders
+/// served; the planks each sawmill made since its last offcut are the sawmill's component (<see cref="Planks"/>).
 /// </summary>
 [SimSystem("guild.ledger", After = "core.game.village")]
 public sealed class GuildLedger : GameSystem
@@ -55,11 +77,6 @@ public sealed class GuildLedger : GameSystem
     /// Every how many planks a sawmill's offcuts make one wood.
     /// </summary>
     public const int OffcutEvery = 3;
-
-    /// <summary>
-    /// The planks per sawmill since its last offcut.
-    /// </summary>
-    [Saved] public Dictionary<long, int> Planks = new();
 
     /// <summary>
     /// The pretzel bakes on corn instead of flour.
@@ -73,7 +90,6 @@ public sealed class GuildLedger : GameSystem
 
     public override void Start(MatchSetup setup)
     {
-        OnBuildingRemoved(e => Planks.Remove(e.Id.Value));
         On<SettlerOrderServed>(e =>
         {
             if (World.Building(e.Building) is { } b && Guilds.IsWorkshop(b)) WorkshopOrdersServed++;
@@ -85,8 +101,9 @@ public sealed class GuildLedger : GameSystem
     /// </summary>
     public bool CountPlank(Building sawmill)
     {
-        int n = Planks.GetValueOrDefault(sawmill.Id.Value) + 1;
-        Planks[sawmill.Id.Value] = n == OffcutEvery ? 0 : n;
+        if (World.Components.Ensure<Planks>(sawmill.Id, PlanksType.Name) is not { } planks) return false;
+        int n = planks.Count + 1;
+        planks.Count = n == OffcutEvery ? 0 : n;
         return n == OffcutEvery;
     }
 }

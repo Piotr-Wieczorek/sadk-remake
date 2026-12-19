@@ -155,7 +155,7 @@ public sealed partial class VillageSystem
         // territory updater, the military and the upgrade
         Homes.ReleaseHomeSettlers(b);
         Sacrifices?.OnBuildingDestroyed(b);
-        b.SetComponents(null);
+        DropComponents(b);
     }
 
     /// <summary>

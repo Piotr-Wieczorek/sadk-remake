@@ -216,64 +216,70 @@ public sealed class InvasionExpedition(IShipExpedition below) : ShipExpedition(b
         var s = c.Ship;
         var navy = c.Navy;
         var system = SystemOf(c);
-        switch (state)
+        // the states are numbered by their names (ModState), not constants: one test after the other
+        if (state == InvasionStates.SailHome)
         {
-            case InvasionStates.SailHome:
-                if (navy.Expeditions.ChooseStartHarbour(s) is { } start) s.SailTo(start);
-                c.Enter(InvasionStates.Unload);
-                break;
-            case InvasionStates.Unload:
-                if (!s.UnloadStep()) c.Enter(InvasionStates.Load);
-                break;
-            case InvasionStates.Load:
-                if (navy.Expeditions.GatherCargo(s))
+            if (navy.Expeditions.ChooseStartHarbour(s) is { } start) s.SailTo(start);
+            c.Enter(InvasionStates.Unload);
+        }
+        else if (state == InvasionStates.Unload)
+        {
+            if (!s.UnloadStep()) c.Enter(InvasionStates.Load);
+        }
+        else if (state == InvasionStates.Load)
+        {
+            if (navy.Expeditions.GatherCargo(s))
+            {
+                c.Enter(InvasionStates.Ready);
+                navy.Expeditions.ExpeditionMessage(s, InvasionMessages.Ready);
+            }
+        }
+        else if (state == InvasionStates.Ready)
+        {
+            // combat.cpp linked an attack
+            if (s.MilitaryActive && s.MilitaryFight.IsValid) c.Enter(InvasionStates.Board);
+        }
+        else if (state == InvasionStates.Board)
+        {
+            if (s.BoardMissionSoldiers(false) || system.WaitedTooLong(s, PickupTimeout))
+            {
+                system.StopWaiting(s);
+                if (s.MilitarySoldiers.Count == 0)
                 {
+                    // nobody came: wait for the next attack, at home
+                    EndMission(c);
+                    if (navy.Expeditions.ChooseStartHarbour(s) is { } home) s.SailTo(home);
                     c.Enter(InvasionStates.Ready);
-                    navy.Expeditions.ExpeditionMessage(s, InvasionMessages.Ready);
+                    return false;
                 }
-                break;
-            case InvasionStates.Ready:
-                // combat.cpp linked an attack
-                if (s.MilitaryActive && s.MilitaryFight.IsValid) c.Enter(InvasionStates.Board);
-                break;
-            case InvasionStates.Board:
-                if (s.BoardMissionSoldiers(false) || system.WaitedTooLong(s, PickupTimeout))
-                {
-                    system.StopWaiting(s);
-                    if (s.MilitarySoldiers.Count == 0)
-                    {
-                        // nobody came: wait for the next attack, at home
-                        EndMission(c);
-                        if (navy.Expeditions.ChooseStartHarbour(s) is { } home) s.SailTo(home);
-                        c.Enter(InvasionStates.Ready);
-                        break;
-                    }
-                    s.SailToOppositeRouteEnd();
-                    c.Enter(InvasionStates.Land);
-                }
-                break;
-            case InvasionStates.Land:
-                LandAttackers(c);
-                c.Enter(InvasionStates.Battle);
-                break;
-            case InvasionStates.Battle:
-                if (!s.AllMissionSoldiersLeftFight()) break;
-                // a target that is gone counts as taken
-                var outcome = BattleOutcome(c);
-                if (outcome != FightOutcome.Won)
-                {
-                    Lose(c, outcome == FightOutcome.Cancelled);
-                    break;
-                }
-                c.Enter(InvasionStates.Reboard);
-                break;
-            case InvasionStates.Reboard:
-                if (s.BoardMissionSoldiers(true) || system.WaitedTooLong(s, PickupTimeout))
-                {
-                    system.StopWaiting(s);
-                    c.Enter(ExpeditionStates.FoundColony);
-                }
-                break;
+                s.SailToOppositeRouteEnd();
+                c.Enter(InvasionStates.Land);
+            }
+        }
+        else if (state == InvasionStates.Land)
+        {
+            LandAttackers(c);
+            c.Enter(InvasionStates.Battle);
+        }
+        else if (state == InvasionStates.Battle)
+        {
+            if (!s.AllMissionSoldiersLeftFight()) return false;
+            // a target that is gone counts as taken
+            var outcome = BattleOutcome(c);
+            if (outcome != FightOutcome.Won)
+            {
+                Lose(c, outcome == FightOutcome.Cancelled);
+                return false;
+            }
+            c.Enter(InvasionStates.Reboard);
+        }
+        else if (state == InvasionStates.Reboard)
+        {
+            if (s.BoardMissionSoldiers(true) || system.WaitedTooLong(s, PickupTimeout))
+            {
+                system.StopWaiting(s);
+                c.Enter(ExpeditionStates.FoundColony);
+            }
         }
         return false;
     }

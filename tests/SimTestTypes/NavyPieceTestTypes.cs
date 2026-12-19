@@ -35,7 +35,7 @@ public sealed class NavyPieceLog : SimSystem
 [SlotImplementation(NavyNames.MilitaryMission)]
 public sealed class RestingMission(IMilitaryMission below) : MilitaryMission(below)
 {
-    public const int Rest = FirstModState;
+    public static readonly ModState Rest = new("test.mission.rest");
     public const int RestPeriod = 40;
 
     static NavyPieceLog Log(in MissionContext c) => c.Navy.World.System<NavyPieceLog>();
@@ -67,6 +67,18 @@ public sealed class RestingMission(IMilitaryMission below) : MilitaryMission(bel
 }
 
 /// <summary>
+/// A mod's mission with a state of its own that it never enters, for the load-order test of the mod states
+/// (<c>NavyPieceTests.AModsStateLoadsInItUnderEitherLoadOrder</c>): every other state goes to the mission below.
+/// </summary>
+[SlotImplementation(NavyNames.MilitaryMission)]
+public sealed class MarkingMission(IMilitaryMission below) : MilitaryMission(below)
+{
+    public static readonly ModState Mark = new("test.mission.mark");
+
+    protected override bool UpdateState(in MissionContext c, int state) => state != Mark && base.UpdateState(c, state);
+}
+
+/// <summary>
 /// A mod's mission that lands the attackers where they boarded: its landing end is the loading end.
 /// </summary>
 [SlotImplementation(NavyNames.MilitaryMission)]
@@ -83,7 +95,7 @@ public sealed class HomeLandingMission(IMilitaryMission below) : MilitaryMission
 [SlotImplementation(NavyNames.Expedition)]
 public sealed class HoldingExpedition(IShipExpedition below) : ShipExpedition(below)
 {
-    public const int Hold = FirstModState;
+    public static readonly ModState Hold = new("test.expedition.hold");
     public const int HoldPeriod = 40;
 
     static NavyPieceLog Log(NavySystem navy) => navy.World.System<NavyPieceLog>();

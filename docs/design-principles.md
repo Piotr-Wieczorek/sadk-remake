@@ -370,11 +370,22 @@ or it stays and the reason is written beside it.
 - **Events are open, plain records.** `SimEvent` is an open base record, and a mod emits event types of its own. An
   event carries ids and the values its consumer needs at emission time, because the object may be gone by the time the
   consumer runs.
+- **Events are named subject first, past tense:** `BuildingCompleted`, `SoldierTrained`, `GoodFlagChanged`. A name
+  says what happened to what; a noun (`PackagePile`) says neither and is renamed before it is marked `[ModApi]`.
+- **One dispatcher, one delivery rule** (`EventDispatcher`, used by the world and by the match): a handler of a type
+  receives that type and every type derived from it, so `On<EntityRemoved>` also gets every `BuildingRemoved` and
+  `On<SimEvent>` gets everything. One event's handlers run in the order they subscribed, whatever type each asked for.
+  A handler that means one kind of a base event tests the event (`e.Kind == EntityKind.Settler`). `On<T>` returns the
+  subscription; disposing it stops the handler. A delivery allocates nothing, and a type nobody listens to costs one
+  dictionary read.
+- **A derived event is for a kind that needs more at emission** (`BuildingAdded : EntityAdded`): derive from the base
+  event so that a consumer of the common part needs no list of kinds, and never emit the base and the derived record
+  for the same moment.
 - **In the simulation:** subscribe with `World.On<T>` (or `SimSystem.On<T>`) in `Start`. Delivery happens inside the
   tick, right after the emitting command or system and between systems, in an order that is the same on every machine.
   A world without handlers ticks byte-identically.
 - **In the presentation:** subscribe through the match's `MatchContext.Events`, which runs on the main thread after the
-  ticks.
+  ticks, by the same dispatcher and rule.
 - **Emission never depends on listeners.** Whether anyone listens never changes what is emitted, and events enter
   neither the checksum nor the save.
 - **Ask which event announces each new state change.** A change nobody can observe is a hole.
@@ -627,6 +638,10 @@ of it (a command, the pause, a save) it posts as a request, served between two t
   counter and one part's state hash, the world's own values and every system (core.game's and the mods' alike) in turn by
   their ids (`World.ComputeNetTickCheck`, docs/remake/multiplayer.md §6). Everything `WriteState` writes is compared between
   peers.
+- **State on a thing is a component.** What a mod (or a remake addition of core.game) remembers about one entity, one
+  player or the match lives in the world's component store (`World.Components`, mods.md §14.2): the store saves it,
+  hashes it and drops it with its holder. A dictionary keyed by entity id in a system, with a removal handler beside it,
+  is that store written again.
 - **Client state stays in client code.** A mod's simulation assembly holds only what the simulation touches, because
   everything it saves is checked between peers.
 - **Saves run at a tick boundary.** A load that draws a random number or takes a unique id fails.

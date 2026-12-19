@@ -228,8 +228,8 @@ public sealed class PackageChooserAttribute(string name) : NamedAttribute(name);
 /// What a carrier does each tick in his state (<see cref="Settler.State"/>), registered by name
 /// (<see cref="CarrierBehaviourAttribute"/>); a carrier assigned to a street runs <see cref="TransportNames.StreetCarrier"/>
 /// (<c>Carrier::UpdateStreetTransport</c> S 0065b200, <see cref="StreetCarrier"/>). Extend it through
-/// <see cref="StreetCarrier"/>, whose states are virtual handlers and whose state id space leaves room for a mod's own
-/// states (<see cref="StreetCarrier.FirstModState"/>).
+/// <see cref="StreetCarrier"/>, whose states are virtual handlers and whose state numbers leave room for a mod's own
+/// states (<see cref="ModState"/>).
 /// </summary>
 [ModApi]
 [Slot(TransportNames.CarrierBehaviourRegistry, Pieces = true)]

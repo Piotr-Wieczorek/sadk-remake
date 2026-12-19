@@ -23,11 +23,12 @@ public abstract class SimSystem
     }
 
     /// <summary>
-    /// Subscribes this system to the world's events of type <typeparamref name="T"/> (<see cref="World.On{T}"/>: inside the
-    /// tick, right after the system that emitted one). Call it in <see cref="Start"/>.
+    /// Subscribes this system to the world's events of type <typeparamref name="T"/> and of the types derived from it
+    /// (<see cref="World.On{T}"/>: inside the tick, right after the system that emitted one). Call it in <see cref="Start"/>.
+    /// The subscription lives as long as the world; dispose the result to stop earlier.
     /// </summary>
     [ModApi]
-    protected void On<T>(Action<T> handler) where T : SimEvent => World.On(this, handler);
+    protected IEventSubscription On<T>(Action<T> handler) where T : SimEvent => World.On(this, handler);
 
     /// <summary>
     /// The set-up (the original's <c>InitSubsystems</c> S 00527f70, called by <c>NLogic::System::SetUp</c> S 005280a0): after

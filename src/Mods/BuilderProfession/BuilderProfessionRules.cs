@@ -20,18 +20,19 @@ namespace BuilderProfession;
 /// <list type="bullet">
 /// <item>the worker good's cost list less the builder's own (<see cref="BuilderCosts.Missing"/>: a tool for a tool, normally
 /// nothing) is taken from the supplier's output stock, the depot he leaves; a supplier that cannot pay sends a plain builder;</item>
-/// <item>he is drawn as that worker (<see cref="SettlerSystem.SetLook"/>, <c>Settler.Look</c>): the worker's model with the
-/// builder's work and tool, on his way and on the site. The look is the promise: at the end of the construction
-/// <see cref="BuilderBecomesWorker"/> takes the job for him.</item>
+/// <item>the promise is his component (<see cref="Promise"/>, <c>builderprofession.promise</c>: the worker good he is to
+/// become), and he is drawn as that worker (<see cref="SettlerSystem.SetLook"/>, <c>Settler.Look</c>): the worker's model with
+/// the builder's work and tool, on his way and on the site. At the end of the construction <see cref="BuilderBecomesWorker"/>
+/// takes the job for him.</item>
 /// </list>
 /// A promised builder who goes home instead (the site removed, the slot taken at the end) gives back what was paid for him when
 /// he enters a depot, as the original's <c>OnSettlerEntered</c> S 00564eb0 gives back a settler's cost list: the base game
-/// returns the builder's own, this system the rest (<see cref="GameSystem.OnSettlerRemoved"/>, the look in
-/// <see cref="EntityRemoved.Look"/>). One who dies loses it, as any settler's tool is lost with him. An upgrade's builder and a
+/// returns the builder's own, this system the rest (<see cref="GameSystem.OnSettlerRemoved"/>, whose handlers still read the
+/// settler's components). One who dies loses it, as any settler's tool is lost with him. An upgrade's builder and a
 /// ship's are never promised: the building keeps its workers through an upgrade, a shipyard's site builds a ship.
 /// <para>
-/// No state of its own: the promise is the builder's look, which the settler saves and hashes. With the mod's switch off it
-/// subscribes nothing, so the match is core.game's.
+/// No state of its own: the promise is the builder's component, which the world's component store saves and hashes and
+/// drops with him. With the mod's switch off it subscribes nothing, so the match is core.game's.
 /// </para>
 /// </summary>
 [SimSystem("builderprofession.dispatch", After = "core.game.village", Before = "core.game.village.remakestate")]
@@ -42,11 +43,12 @@ public sealed class BuilderSentAsWorker : GameSystem
         if (!BuilderProfessionSettings.IsOn(World)) return;
         OnSettlerSpawned(s =>
         {
-            if (s is Constructor builder) Promise(builder);
+            if (s is Constructor builder) PromiseAsWorker(builder);
         });
         OnSettlerRemoved(e =>
         {
-            if (e.Reason == RemoveReason.Entered && e.Look is { } look && e.Type is { } profession && e.Into.IsValid) Refund(e.Into, look, profession);
+            if (e.Reason == RemoveReason.Entered && Promise.Of(World, e.Id) is { } worker && e.Type is { } profession && e.Into.IsValid)
+                Refund(e.Into, worker, profession);
         });
     }
 
@@ -54,7 +56,7 @@ public sealed class BuilderSentAsWorker : GameSystem
     /// Promises <paramref name="builder"/>, just made for his site, as its building's worker when a slot is free and the depot
     /// he leaves pays the difference; nothing when not.
     /// </summary>
-    void Promise(Constructor builder)
+    void PromiseAsWorker(Constructor builder)
     {
         var village = World.System<VillageSystem>();
         if (village.ById(builder.Site) is not { } site || !site.UnderConstruction || site.Upgrade.Active) return;
@@ -62,7 +64,7 @@ public sealed class BuilderSentAsWorker : GameSystem
         if (BuilderCosts.WorkerOf(site) is not { } worker) return;
         var settlers = World.System<SettlerSystem>();
         int promised = settlers.Of(SettlerType.Constructor)
-            .Count(c => c != builder && c is Constructor other && other.Site == site.Id && ReferenceEquals(other.Look, worker));
+            .Count(c => c != builder && c is Constructor other && other.Site == site.Id && ReferenceEquals(Promise.Of(World, other.Id), worker));
         if (site.WorkerCount + promised >= site.Definition.Production.WorkerLimit) return;
         // the depot he was made at (SpawnSettlerOfGood S 00564e00: at the supplier's entrance)
         if (Supplier(village, builder) is not { } supplier) return;
@@ -73,6 +75,8 @@ public sealed class BuilderSentAsWorker : GameSystem
             supplier.OutputStock.RemoveList(missing);
             World.Emit(new BuildingStockChanged(supplier.Id));
         }
+        if (World.Components.Ensure<Promise>(builder.Id, Promise.Name) is not { } promise) return;
+        promise.Worker = worker;
         settlers.SetLook(builder, worker);
     }
 
@@ -121,7 +125,8 @@ public sealed class BuilderBecomesWorker(IBuilderFinishedRule below) : BuilderFi
     /// </summary>
     public static bool Convert(Building b, Constructor builder, VillageSystem village)
     {
-        if (BuilderCosts.WorkerOf(b) is not { } worker || !ReferenceEquals(builder.Look, worker)) return false;
+        var world = village.World;
+        if (BuilderCosts.WorkerOf(b) is not { } worker || !ReferenceEquals(Promise.Of(world, builder.Id), worker)) return false;
         if (!village.CanTakeAsWorker(b, builder)) return false;
         var spare = BuilderCosts.Spare(worker, builder.Profession);
         Flag? flag = null;
@@ -135,9 +140,39 @@ public sealed class BuilderBecomesWorker(IBuilderFinishedRule below) : BuilderFi
             flag = f;
         }
         if (village.TakeAsWorker(b, builder) is null) return false;
+        world.Components.Detach(builder.Id, Promise.Name);   // fulfilled: a change of type keeps the id and its components, so the promise is taken here
         if (flag is not null) RemovalSpill.Spill(spare, g => flag.Stacks.IsFullForGood(g), g => transport!.PutPackageOnFlag(flag, g));
         return true;
     }
+}
+
+/// <summary>
+/// A builder's promise (the component <c>builderprofession.promise</c>, attached when he leaves the depot as a worker to be):
+/// the worker good he was paid for and is to become at the end of his construction.
+/// </summary>
+public sealed class Promise : SavedComponentState
+{
+    /// <summary>
+    /// The component's name.
+    /// </summary>
+    public const string Name = "builderprofession.promise";
+
+    /// <summary>
+    /// The worker good the builder is promised as.
+    /// </summary>
+    [Saved] public RegistryEntry? Worker { get; set; }
+
+    /// <summary>
+    /// The worker good the settler is promised as; null for one without a promise.
+    /// </summary>
+    public static RegistryEntry? Of(World world, EntityId settler) => world.Components.Get<Promise>(settler, Name)?.Worker;
+}
+
+[SlotImplementation(Promise.Name)]
+public sealed class PromiseType : IComponentType
+{
+    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) => Array.Empty<string>();
+    public ComponentState Create(in ComponentContext component) => new Promise();
 }
 
 /// <summary>

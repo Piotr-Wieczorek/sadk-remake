@@ -236,6 +236,8 @@ public sealed class BuilderProfessionTests(ITestOutputHelper output)
         var worker = Assert.IsType<Worker>(settlers.ById(s.Builder));
         Assert.Null(worker.Look);
         Assert.Single(s.Events.OfType<SettlerLookChanged>());
+        Assert.Null(global::BuilderProfession.Promise.Of(s.World, s.Builder));
+        Assert.Empty(s.World.Components.All(global::BuilderProfession.Promise.Name));
     }
 
     [Fact]
@@ -267,13 +269,17 @@ public sealed class BuilderProfessionTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void ThePromiseIsSavedWithTheBuildersLook()
+    public void ThePromiseIsSavedAsTheBuildersComponentWithHisLook()
     {
         if (Open("woodCutter", on: true) is not { } s) return;
+        Assert.Same(WorkerGood(s.Site), global::BuilderProfession.Promise.Of(s.World, s.Builder));
         var bytes = s.World.Save(s.World.CurrentClock);
         var loaded = World.Load(s.World.Catalog, MatchKit.Registry, Sadk.Engine.Simulation.SaveGame.Parse(bytes, MatchKit.Registry));
+        Assert.Empty(loaded.BuildWarnings);
         var builder = loaded.System<SettlerSystem>().ById(s.Builder)!;
         Assert.Equal(WorkerGood(s.Site).Key, builder.Look?.Key);
+        Assert.Equal(WorkerGood(s.Site).Key, global::BuilderProfession.Promise.Of(loaded, s.Builder)?.Key);
+        Assert.Equal(bytes, loaded.Save(loaded.CurrentClock));
         Assert.Equal(s.World.ComputeStateHash(), loaded.ComputeStateHash());
         // the loaded settler announces its look after it is added
         var events = loaded.TakeEvents().ToList();
@@ -292,7 +298,9 @@ public sealed class BuilderProfessionTests(ITestOutputHelper output)
         Assert.Empty(s.Events.OfType<SettlerProfessionChanged>());
     }
 
-    // core.game alone and {core.game, builderprofession} switched off: the same state hashes while the computer builds
+    // core.game alone and {core.game, builderprofession} switched off: the same state while the computer builds, part by part
+    // (the world's and every system's state hash). The whole state hash differs by the mod set's fingerprint alone: the mod's
+    // component type (its promise) is a named implementation of the set whether the switch is on or off.
     [Heavy]
     [Fact]
     public void SwitchedOffTheModRunsTheOriginalsStateHashes()
@@ -310,7 +318,8 @@ public sealed class BuilderProfessionTests(ITestOutputHelper output)
             original.Step(200);
             off.Step(200);
             foreach (var r in on.Step(200).Records) converted += r.Events.ToArray().OfType<SettlerProfessionChanged>().Count();
-            Assert.Equal(original.World.ComputeStateHash(), off.World.ComputeStateHash());
+            Assert.Equal(original.World.ComputeStateHashes(), off.World.ComputeStateHashes().Where(p => p.Id != "builderprofession.dispatch"));
+            Assert.Equal(0, off.World.Components.Count);
         }
         output.WriteLine($"tick {off.World.Tick}; builders converted with the mod on: {converted}");
         Assert.True(converted > 0, "with the mod on the computer's builders became workers");

@@ -187,7 +187,7 @@ public sealed class NpcClass : ISettlerClass
 /// (the village orders workers, constructors, carriers and soldiers of a tribe's jobs as their base classes).</item>
 /// <item><see cref="UpdateState"/> runs every tick the settler is active (not leaving a building, going home, dying or
 /// dead), after the base update; it gets the state number. A new settler is in <see cref="SettlerStates.Ready"/> (1) once it
-/// has left its building; number your own states from <see cref="FirstModState"/>.</item>
+/// has left its building; your own states are <see cref="ModState"/>s, numbered by their names.</item>
 /// <item>Its steps: <see cref="WalkTo"/> (a walk over the map to a cell, <see cref="IsWalking"/> while it lasts),
 /// <see cref="Act"/> (the action timer, <see cref="IsActing"/> while it runs), <see cref="GoHome"/> (to the nearest depot,
 /// where it enters and is gone), <see cref="Settler.Kill"/>.</item>
@@ -198,7 +198,7 @@ public sealed class NpcClass : ISettlerClass
 /// <code><![CDATA[
 /// public sealed class Herald(SettlerInit init) : NamedSettler(init)
 /// {
-///     const int Walking = FirstModState, Calling = FirstModState + 1;
+///     static readonly ModState Walking = new("heralds.walking"), Calling = new("heralds.calling");
 ///     [Saved] public int Calls;
 ///
 ///     protected override void UpdateState(int state)
@@ -213,11 +213,6 @@ public sealed class NpcClass : ISettlerClass
 [ModApi]
 public abstract class NamedSettler : Settler
 {
-    /// <summary>
-    /// The first state number of a mod's own (the original's settler states end at 0x35).
-    /// </summary>
-    public const int FirstModState = 0x100;
-
     readonly MoveToPosition walk;
 
     /// <summary>

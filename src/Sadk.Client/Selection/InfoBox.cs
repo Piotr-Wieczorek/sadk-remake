@@ -190,7 +190,7 @@ public class BoxContent
     public BuildingDef? Building { get; protected set; }
 
     /// <summary>
-    /// The panel sections of the selected building's components (mods.md §14.2, <see cref="IComponentView.SectionsOf"/>); empty
+    /// The panel sections of the selected building's components (mods.md §14.2, <see cref="IComponentView.SectionsOf(EntityId)"/>); empty
     /// for a building without inspectable components (every building of the original's data) and for any other selection. A box
     /// whose element has the slot <c>&lt;ComponentSections/&gt;</c> shows them below its own members.
     /// </summary>

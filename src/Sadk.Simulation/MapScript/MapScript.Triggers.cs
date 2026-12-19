@@ -63,7 +63,8 @@ public abstract partial class MapScript
     public void When(Func<bool> condition, Action then) => Start(TriggerKind.Condition, then, 1, condition: NameOf(condition, "When"));
 
     /// <summary>
-    /// Calls <paramref name="then"/> for every event of the type, until <see cref="Cancel(Action)"/>: the events of the simulation
+    /// Calls <paramref name="then"/> for every event of the type and of the types derived from it (<c>EntityRemoved</c> also
+    /// brings every <c>BuildingRemoved</c>), until <see cref="Cancel(Action)"/>: the events of the simulation
     /// (<see cref="SimEvent"/>), such as <c>BuildingCompleted</c>, <c>BuildingRemoved</c>, <c>PlayerDefeated</c>. The event is
     /// what happened, not a request: it has already been done when the method runs. What the map's own build raises before the
     /// first tick reaches no script.
@@ -149,10 +150,12 @@ public abstract partial class MapScript
     /// <summary>
     /// An event to the triggers that wait for its type.
     /// </summary>
-    internal void RunEvent(SimEvent e)
+    internal void RunEvent(SimEvent e, Type asked)
     {
+        // the world hands an event to the subscription of its own type and to those of its base types (EventDispatcher):
+        // each subscription runs the triggers that asked for its type, so a trigger runs once per event
         foreach (var t in triggers.ToArray())
-            if (!t.Ended && t.Kind == TriggerKind.Event && Find(t) && t.EventType == e.GetType()) Script.Guard(t.Method, () => t.Call!(e));
+            if (!t.Ended && t.Kind == TriggerKind.Event && Find(t) && t.EventType == asked) Script.Guard(t.Method, () => t.Call!(e));
     }
 
     /// <summary>

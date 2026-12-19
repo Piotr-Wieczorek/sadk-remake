@@ -155,8 +155,10 @@ public readonly record struct VictoryContext(VictorySystem Victory, int Mode)
 /// <see cref="IsReached"/> declared the winner, the progress events (<see cref="ShowsProgress"/>, <see cref="Progress"/>), then
 /// <see cref="UpdateLocalQuest"/>. Derive from <see cref="VictoryCondition"/> or one of core.game's conditions.
 /// <para>
-/// One object serves every match of the mod set: a condition keeps no state of a match. What it remembers (how long a player
-/// held a place) lives in a system of the mod with <c>[Saved]</c> members.
+/// One object serves every match of the mod set: a condition keeps no state of a match. What it remembers of a player (how
+/// long it held a place) is a component of that player (<c>c.World.Components.Ensure&lt;T&gt;(ComponentHolder.Player(player),
+/// name)</c>, docs/remake/mods.md §14.2), saved, loaded and hashed by the world's store; what it remembers of the match is a
+/// component of the world (<see cref="ComponentHolder.World"/>).
 /// </para>
 /// </summary>
 [ModApi]

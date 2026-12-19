@@ -105,12 +105,16 @@ public sealed class GuildModTests(ITestOutputHelper output)
         int planks = delivered.GetValueOrDefault((sawmill.Id.Value, "plank"));
         Assert.True(planks >= 3);
         Assert.Equal(planks / GuildLedger.OffcutEvery, delivered.GetValueOrDefault((sawmill.Id.Value, "wood")));
-        Assert.Equal(planks % GuildLedger.OffcutEvery, ledger.Planks[sawmill.Id.Value]);
+        // the planks since the last offcut are the sawmill's component, in the village's record of the save
+        Assert.Equal(planks % GuildLedger.OffcutEvery, sawmill.Component<Planks>(PlanksType.Name)!.Count);
+        Assert.Equal(ComponentOrigin.Attached, sawmill.Component(PlanksType.Name)!.Origin);
 
         var loaded = World.Load(Guild(), MatchKit.Registry, SaveGame.Parse(world.Save(world.CurrentClock), MatchKit.Registry));
         var again = loaded.System<GuildLedger>();
         Assert.Equal(ledger.CornBakes, again.CornBakes);
-        Assert.Equal(ledger.Planks, again.Planks);
+        Assert.Empty(loaded.BuildWarnings);
+        Assert.Equal(sawmill.Component<Planks>(PlanksType.Name)!.Count, loaded.Components.Get<Planks>(sawmill.Id, PlanksType.Name)!.Count);
+        Assert.Equal(world.Save(world.CurrentClock), loaded.Save(loaded.CurrentClock));
         Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
     }
 

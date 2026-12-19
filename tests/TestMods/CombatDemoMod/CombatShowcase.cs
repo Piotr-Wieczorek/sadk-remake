@@ -37,7 +37,7 @@ public sealed class CombatShowcase : GameSystem
         // the enemy's settlers the archery tower's arrows kill (any settler of the enemy dying near it)
         On<EntityRemoved>(e =>
         {
-            if (e.Reason != RemoveReason.Died) return;
+            if (e.Reason != RemoveReason.Died || e is BuildingRemoved) return;   // a handler of the base type gets buildings too
             if (archer is { } a && HexGrid.Distance(e.Cell, a.Cell) <= 10 && e.Owner == Enemy) killed++;
             if (attacking && e.Kind == EntityKind.Settler) { if (e.Owner == Me) lost++; else if (e.Owner == Enemy) felled++; }
         });

@@ -25,7 +25,7 @@ public sealed class NoPlanksOnStreetFlags : FlagAdmission
 [SlotImplementation(TransportNames.StreetCarrier)]
 public sealed class RestingCarrier : StreetCarrier
 {
-    public const int Rest = FirstModState;
+    public static readonly ModState Rest = new("test.carrier.rest");
     public const int RestTicks = 20;
 
     protected override void OnPutDown(in CarrierContext c)

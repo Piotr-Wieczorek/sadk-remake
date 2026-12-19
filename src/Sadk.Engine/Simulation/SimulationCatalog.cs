@@ -185,6 +185,7 @@ public sealed class SimulationCatalog
         var publishers = new List<Type>();
         var grids = new List<Type>();
         var ruleSources = new List<(string, IReadOnlyList<Type>)>();
+        var modStates = new ModStates.Check();
         var sourceList = mods.ToList();
         foreach (var source in new[] { Engine }.Concat(sourceList))
         {
@@ -194,6 +195,7 @@ public sealed class SimulationCatalog
             commands.Add(source.Owner, types, diagnostics);
             foreach (var t in types)
             {
+                modStates.Add(source.Owner, t, diagnostics);
                 if (t.IsDefined(typeof(ReadModel.ViewPublisherAttribute), false))
                 {
                     if (!typeof(ReadModel.ViewPublisher).IsAssignableFrom(t) || t.IsAbstract || t.GetConstructor(Type.EmptyTypes) is null)

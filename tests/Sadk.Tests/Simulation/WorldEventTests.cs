@@ -45,4 +45,36 @@ public sealed class WorldEventTests
         Tick(w);
         Assert.DoesNotContain("ping -100", log);
     }
+
+    /// <summary>
+    /// Handlers are output only (design-principles §4.5): a world whose events are listened to, by handlers of the exact
+    /// type, of a base type and of every event, has the same state hash, the same lockstep check and the same save, tick
+    /// for tick, as one nobody listens to.
+    /// </summary>
+    [Fact]
+    public void HandlersEnterNeitherTheChecksumNorTheSave()
+    {
+        var plain = World();
+        var heard = World();
+        int n = 0;
+        var owner = heard.System<MiddleSystem>();
+        heard.On<Ping>(owner, _ => n++);
+        heard.On<SimEvent>(owner, _ => n++);
+        var ended = heard.On<Ping>(owner, _ => n += 100);
+        ended.Dispose();
+        Assert.Equal(plain.EventSubscriptions.Count + 2, heard.EventSubscriptions.Count);
+        for (int tick = 0; tick < 5; tick++)
+        {
+            foreach (var w in new[] { plain, heard })
+            {
+                w.BeginTick();
+                w.UpdateSystems();
+            }
+            Assert.Equal(plain.ComputeStateHash(), heard.ComputeStateHash());
+            Assert.Equal(plain.ComputeNetTickCheck(tick), heard.ComputeNetTickCheck(tick));
+            Assert.Equal(plain.Save(default), heard.Save(default));
+            Assert.Equal(plain.TakeEvents(), heard.TakeEvents());
+        }
+        Assert.Equal(15, n);   // per tick: the Ping twice, the listener's Pong once
+    }
 }

@@ -537,7 +537,9 @@ A member may hold numbers, `bool`, `string`, enums, `EntityId`, `MapPos`, a `Reg
 `[Saved]` members, and lists, arrays, sets and dictionaries of them (sets and dictionaries are written in key order, so
 every machine writes the same bytes). Each member is saved under its name (`[Saved(Name = "raids")]` keeps it when you
 rename the field), so a save of an older version of your mod still loads: a member it lacks keeps its starting value, one
-you removed is skipped with a warning. A component's state does the same by deriving from `SavedComponentState`. Write
+you removed is skipped with a warning. A component's state does the same by deriving from `SavedComponentState`; state
+that belongs to one entity or player is a component, not a dictionary by id in your system ("Components and panel
+sections"). Write
 your own `ISaveSection` (`Save`, `Load`, `Relink`) and `WriteChecksum` only when you need the bytes in your hand; both
 may be combined, the marked members follow your own section.
 
@@ -764,9 +766,20 @@ plain records, as the screen reads them; `World.Building(e.Id)` finds the buildi
   `Update`, before the next system runs. So a handler sees the world as the event left it, may change it (it runs between
   systems, never inside one), and every later system in the tick sees the change. The events a handler emits are
   delivered in the same pass.
-- **In which order:** the events in the order they were emitted; one event's handlers in the order of their systems
-  (`Start` runs in the system order). That order is the same on every machine, so lockstep holds.
-- **What it costs:** nothing for a match without handlers; the base game subscribes none.
+- **Which events a handler gets:** those of its type and of every type derived from it. `On<EntityRemoved>` gets every
+  removal, a building's `BuildingRemoved` included, and `On<SimEvent>` gets every event; `On<BuildingRemoved>` gets
+  buildings only. A handler of a base event that means one kind tests it: `if (e.Kind != EntityKind.Settler) return;`
+  (`OnSettlerRemoved` and `OnSettlerSpawned` of a `GameSystem` do that for settlers). The events that have derived types:
+  `EntityAdded` (`BuildingAdded`, `StreetAdded`, `RemainsAdded`, `ProjectileAdded`, `ShipRouteAdded`, `DepositShown`) and
+  `EntityRemoved` (`BuildingRemoved`).
+- **In which order:** the events in the order they were emitted; one event's handlers in the order they subscribed,
+  whatever type each asked for, which is the order of their systems (`Start` runs in the system order). That order is
+  the same on every machine, so lockstep holds.
+- **Stopping:** `On<T>` returns the subscription (`IEventSubscription`); dispose it to stop before the match ends. A
+  subscription is not saved: `Start` makes it again after a load, so one that is ended by a rule of your mod must follow
+  saved state (the same handlers, in the same order, on every machine and after a load).
+- **What it costs:** nothing for a match without handlers, and no allocation per event with them
+  (`EventDispatcher`, the one dispatcher of the world and of the match's `c.Events`); the base game subscribes none.
 - **What it does not get:** the events of the world's build (a map's or a save's buildings arriving); react to those in
   `Build` instead. A loaded save runs your `Start` again, so the subscription is there in a loaded match too.
 - **State:** keep what a handler remembers in its system (and save it, as any system's state), not in variables the
@@ -1108,8 +1121,8 @@ The ships' state machine is the named piece `navy.ferry` (`ShipFerry`, `[SlotImp
 with one virtual handler per state (`OnSearchShipRoute`, `OnWaitForPassengers`, `OnLoading`, `OnUnloading`,
 `OnExpedition`, `OnMilitaryMission`), `NeedsRoute` (whether a ship without a route in a state leaves its service) and
 `FindDock` (which docking position of a harbour exit a ship reserves; the original gives a second ship of the same
-player none). States of your own are numbered from `ShipFerry.FirstModState`: enter one with `FerryContext.Enter`, handle
-it in an override of `UpdateState` and pass every other state to the base. The mod `src/Mods/Fleet` docks
+player none). A state of your own is a `ModState` (below): enter one with `FerryContext.Enter`, handle it in an override
+of `UpdateState` and pass every other state to the base. The mod `src/Mods/Fleet` docks
 ships off the routes and lets several ferries of a player serve one route (its startup setting `fleet.ferriesPerRoute`):
 
 ```csharp
@@ -1123,7 +1136,7 @@ ships off the routes and lets several ferries of a player serve one route (its s
 [SlotImplementation(NavyNames.Ferry)]
 public sealed class FleetFerry(IShipFerry below) : ShipFerry(below)   // over the ferry before it
 {
-    public const int Docked = FirstModState;
+    public static readonly ModState Docked = new("fleet.docked");
     protected override bool NeedsRoute(in FerryContext c, int state) => state != Docked && base.NeedsRoute(c, state);
     protected override void UpdateState(in FerryContext c, int state) { if (state != Docked) base.UpdateState(c, state); }
 }
@@ -1173,17 +1186,22 @@ handler per state (`ExpeditionStates`), `ArrivalAt` (state 4: wait for orders, c
 `navy.Expeditions.FindBuildingPosition(harbour, type, player)` asks the same piece, so "is there room for a colony here"
 answers as the expedition does.
 
-States of your own are numbered from `MilitaryMission.FirstModState` and `ShipExpedition.FirstModState` (0x100): enter one
+**A state of your own is a `ModState`**, declared once by its name, your mod's id first:
+`public static readonly ModState Pickup = new("mymod.pickup");`. Its number is a function of the name alone
+(`ModStates.IdOf`, at or above `ModStates.First`, 0x100; the original's states are below), so it is the same in every load
+order and every mod set, and two mods extending one piece never collide; the load refuses two mods that declare the same
+name (and, should it ever happen, two names with one number). It converts to its number: compare it with a state, enter it
 with `MissionContext.Enter` or `ExpeditionContext.Enter` (from a step, or from your command with `new MissionContext(navy,
-ship)`), handle it in an override of `UpdateState` and pass every other state to the base. The state is the ship's own
-number and is saved with it (four bytes, as the original's), so a ship in your state loads in it; what the state needs to
-remember (a wait's start, a lent ship's street) lives in a system of your mod.
+ship)`), handle it in an override of `UpdateState` and pass every other state to the base. As it is no constant, a
+`switch` tests it with `when` or you test with `if`. The state is the ship's own number and is saved with it (four bytes,
+as the original's), so a ship in your state loads in it under any load order; what the state needs to remember (a wait's
+start, a lent ship's street) is a component of the ship ("Components and panel sections").
 
 ```csharp
 [SlotImplementation(NavyNames.MilitaryMission)]
 public sealed class PickupMission(IMilitaryMission below) : MilitaryMission(below)
 {
-    public const int Pickup = FirstModState;
+    public static readonly ModState Pickup = new("mymod.pickup");
 
     protected override bool UpdateState(in MissionContext c, int state)
     {
@@ -1377,9 +1395,13 @@ public sealed class HillMatches(IVictoryConditionRule below) : VictoryConditionL
 public sealed class HoldTheHill : VictoryCondition
 {
     [StartupSetting("hillTicks")] public int Ticks { get; set; } = 3000;
-    public override void UpdateProgress(in VictoryContext c, int player) { /* count the held ticks into HillState */ }
-    public override bool IsReached(in VictoryContext c, int player) => c.World.System<HillState>().HeldTicks[player] >= Ticks;
-    public override (int Current, int Goal) Progress(in VictoryContext c, int player) => (c.World.System<HillState>().HeldTicks[player], Ticks);
+    public override void UpdateProgress(in VictoryContext c, int player)
+    {
+        var held = c.World.Components.Ensure<Held>(ComponentHolder.Player(player), "hill.held")!;   // the player's component
+        held.Ticks = HoldsTheHill(c, player) ? held.Ticks + 1 : 0;
+    }
+    public override bool IsReached(in VictoryContext c, int player) => Held.Of(c.World, player) >= Ticks;
+    public override (int Current, int Goal) Progress(in VictoryContext c, int player) => (Held.Of(c.World, player), Ticks);
     public override bool ShowsProgress(in VictoryContext c) => true;
 }
 ```
@@ -1495,7 +1517,7 @@ public sealed class HillFunctions : MapScriptLibrary
 {
     [LuaFunction("hill_getHeldTicks", Class = BindingClass.Query)]
     public LuaResult HeldTicks(LuaArgs a) =>
-        IsSlot(a.Int(0)) && Sys<HillState>() is { } s ? LuaResult.Of(s.HeldTicks[a.Int(0)]) : LuaResult.None;
+        IsSlot(a.Int(0)) ? LuaResult.Of(Held.Of(World, a.Int(0))) : LuaResult.None;
 }
 ```
 
@@ -1693,8 +1715,8 @@ that takes the contract to wrap the piece before it (see "Named pieces stack"):
   them stays the village's: per player, category, good and goods network one order a tick, the supplier's `SpawnCooldown`
   between two.
 
-The mod `src/Mods/Guild` changes two production chains and the order rules, its state in `[Saved]` members of
-its system:
+The mod `src/Mods/Guild` changes two production chains and the order rules, its counters in `[Saved]` members of
+its system and each sawmill's planks in a component of the sawmill ("Components and panel sections"):
 
 ```csharp
 [SlotImplementation(VillageNames.Production)]
@@ -1758,7 +1780,7 @@ a match records the stack:
 - `transport.choosePackage` (`PackageChooser`, `[SlotImplementation]`): which package a waiting carrier takes from his street's
   two flags, and which one he takes in exchange for his own;
 - `carrier.street` (`StreetCarrier`, `[SlotImplementation]`): the street carrier's state machine, one virtual handler per
-  state (`OnWaitForPackage`, `OnCarry`, `OnPutDown`, ...). States of your own are numbered from `StreetCarrier.FirstModState`:
+  state (`OnWaitForPackage`, `OnCarry`, `OnPutDown`, ...). A state of your own is a `ModState` (as the navy's pieces'):
   enter one from an overridden handler, handle it in an override of `UpdateState` and pass every other state to the base.
   Waiting before a flag that refused him, `IsRetryDue` says when he asks again (every 10th tick) and `OnRefusedAtFlag`
   what a refusal leads to (the street swap every 200 ticks in the original).
@@ -1804,19 +1826,16 @@ public sealed class HeraldClass : ISettlerClass
 
 public sealed class Herald(SettlerInit init) : NamedSettler(init)
 {
-    public const int Walking = FirstModState, Calling = FirstModState + 1;   // your states from FirstModState
+    static readonly ModState Walking = new("heralds.walking"), Calling = new("heralds.calling");   // by name
 
     [Saved] public EntityId Target = EntityId.None;                          // saved with him, loaded, checksummed
     [Saved] public int Calls;
 
     protected override void UpdateState(int state)
     {
-        switch (state)
-        {
-            case SettlerStates.Ready: WalkOn(); return;                      // he has left the building he was hired at
-            case Walking when !IsWalking: Act(ActionKinds.Work, 30, Calling); return;
-            case Calling when !IsActing: Calls++; WalkOn(); return;
-        }
+        if (state == SettlerStates.Ready) WalkOn();                          // he has left the building he was hired at
+        else if (state == Walking && !IsWalking) Act(ActionKinds.Work, 30, Calling);
+        else if (state == Calling && !IsActing) { Calls++; WalkOn(); }
     }
 
     void WalkOn() { /* the next building's flag: Target = b.Id; if (!WalkTo(b.Flag()!.Cell, Walking)) GoHome(); */ }
@@ -1882,6 +1901,62 @@ world's random generator, its `[Saved]` members (or your own `Save`, `Load` and 
 `ComponentState`); the base game saves it in its own block of the save, so a load without your mod skips it with a warning. A work behaviour reaches its building's components with
 `job.Building.Component<YeastState>("brewery.yeast")`.
 
+**State on anything that exists.** Components are not for buildings only. The world keeps them in one store,
+`World.Components` (`ComponentStore`), for every entity (a settler, a ship, a flag, a street, a package, a deposit, an
+animal, a building, an entity kind of your mod), for the players and for the world itself. A component comes to its
+holder in one of three ways:
+
+| How | You write | Who gets it |
+|---|---|---|
+| by definition | `<Components><Component use="…"/></Components>` on any definition | every entity whose type is that definition |
+| by kind | `public string? AttachTo => "settler";` on the component type (an entity kind's name, `"player"` or `"world"`) | every holder of the kind, from the map's and a save's on |
+| by operation | `World.Components.Attach(id, "mymod.mark")`, `Detach(id, "mymod.mark")` | that one holder, until it is detached or the holder goes |
+
+```csharp
+[SlotImplementation("mymod.wounds")]                  // attached when a settler is first hit
+public sealed class WoundsType : IComponentType
+{
+    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) => Array.Empty<string>();
+    public ComponentState Create(in ComponentContext c) => new Wounds();
+}
+
+public sealed class Wounds : SavedComponentState
+{
+    [Saved] public int Taken { get; set; }            // saved, loaded and in the lockstep check, with no code of yours
+}
+
+// in a system, a rule or a piece of your mod:
+if (World.Components.Ensure<Wounds>(settler.Id, "mymod.wounds") is { } wounds) wounds.Taken += damage;   // attached at need
+int taken = World.Components.Get<Wounds>(settler.Id, "mymod.wounds")?.Taken ?? 0;
+foreach (var c in World.Components.All("mymod.wounds")) …                 // every holder's, in a fixed order
+World.Components.Attach(ComponentHolder.Player(2), "mymod.score");        // a player's; ComponentHolder.World: the match's
+```
+
+- **You keep no table and no removal handler.** The store drops an entity's components when its `EntityRemoved` has been
+  delivered, after the event's handlers, so a handler still reads them (`OnSettlerRemoved(e => … World.Components.Get<…>(e.Id, …))`).
+  They are made when the entity's `EntityAdded` is delivered, before its handlers. A change of type that keeps the id (a
+  settler's new profession) keeps the components; a component the new type's definition does not list goes. So do the map
+  editor's taking off and putting back (`RemoveReason.Detached`) and an announcement again (`RemoveReason.Reannounced`). A
+  building that changes hands is a new entity: its components go over to it with their states (detach what was the old
+  owner's on its `BuildingAdded` with `AddReason.Transferred`, as WarehouseBan does with a depot's bans).
+- **When they tick.** A state ticks only if its class overrides `Tick`: a building's after the village's update, every
+  other holder's after the tick's last system, in one order on every machine (the world, the players by index, the
+  entities by kind name and id; a holder's listed components in its definition's order, then the others by name).
+- **Saving and lockstep.** The store saves each state in its own block by the component's name, loads it into a state your
+  type makes, and writes it into the state hash and the lockstep check. A save loaded without your mod skips the blocks
+  with a warning; a save made without it gets the states of your kind when it loads. While no holder has a component
+  nothing is written, so the base game's saves and checks are unchanged. Use a component for state *on a thing*; keep
+  what belongs to the match as a whole in `[Saved]` members of your system (or on `ComponentHolder.World`).
+- **What `Attach` needs.** `Attach(EntityId, name)` finds the entity's kind and returns null when the world has no such
+  entity; `Detach` takes only a component an operation attached (one from a definition or a kind stays). `ComponentAttached`
+  and `ComponentDetached` announce both. A component's button (`ComponentButton`) sends `ComponentAction` for any entity.
+- **A kind with a system of its own** may own its components (`ComponentStore.Claim`), as core.game's village owns the
+  buildings': it then ticks and saves them itself, and you still reach them through the store.
+
+A mod's victory condition, a per-player score or a per-ship timer is such a component; the shipped mods use them
+(`src/Mods/Archery` the settlers' wounds, `Guild` a sawmill's planks, `WarehouseBan` a depot's forbidden goods,
+`NavalCombatFix` a ship's waits, `BuilderProfession` a builder's promise, `Hill` the ticks each player held the hill).
+
 A state that implements `IInspectable` shows a **section** in the building's info box, below the original's members:
 its title, then rows of text (`ComponentText`), a value with its maximum as a bar (`ComponentBar`), a good with a count
 (`ComponentGood`) and buttons (`ComponentButton`), whose action the base game sends as the command `ComponentAction` and
@@ -1917,7 +1992,8 @@ The screen sees a state only through views. When your own presentation code (an 
 needs more than the section's rows, give the state a **snapshot**: a record of values (numbers, text, ids, registry
 entries, never the state or another simulation object) that it makes when asked, by implementing
 `IComponentStateView<TView>`; the presentation reads it with `world.View<IComponentView>()?.StateOf<TView>(building,
-"brewery.yeast")` (or without the name, the first of the building's components that offers one):
+"brewery.yeast")` (or without the name, the first of the building's components that offers one; any entity's id, and
+`StateOf<TView>(ComponentHolder.Player(2), …)` for a player's or the world's):
 
 ```csharp
 public sealed record YeastView(int Yeast, int Limit);
@@ -2188,7 +2264,8 @@ ctx.Register(MatchParts.Registry, "firstperson", c =>
 A part reacts to what the simulation did with the match's **events** (`c.Events`, `MatchEvents`): every event of the
 tick records, in their order, on the main thread after the ticks ran (at most a frame later), after the base game's own
 consumers. There a handler changes nodes, the HUD and sounds from what the event says; it is the main
-thread's twin of the simulation's `On<T>` above, matching the event's exact type as that does. Dispose what it returns to
+thread's twin of the simulation's `On<T>` above, with the same rule (a handler gets its type and the types derived from
+it, in subscription order). Dispose what it returns to
 stop; a handler that throws is reported and removed.
 
 ```csharp
@@ -2574,7 +2651,7 @@ second; `OnCinematicDone`, `OnSacrifice` and `OnInterface` when those things hap
 | `After(60, SendHelp)` | once, in 60 seconds of the match's time |
 | `Every(60, SendHelp)` | every 60 seconds, until `Cancel(SendHelp)` |
 | `When(BridgeIsOurs, OpenTheGate)` | once, as soon as `bool BridgeIsOurs()` is true |
-| `On<BuildingCompleted>(SomethingWasBuilt)` | each time it happens, until `Cancel`; every event of the simulation (the types derived from `SimEvent`) |
+| `On<BuildingCompleted>(SomethingWasBuilt)` | each time it happens, until `Cancel`; every event of the simulation (the types derived from `SimEvent`); a method for a base event (`EntityRemoved`) also gets the events derived from it (`BuildingRemoved`) |
 | `After(60, SendHelp, 3)`, `Every(…)` | with a number for the method: `void SendHelp(int player)` |
 
 They take a **method of the script by its name**, not a piece of code in place (`() => …`): a saved game writes the name down and
@@ -2841,13 +2918,12 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `VictoryConditionQuery`, `VictoryConditionTitleAttribute` (since 0.4), `VictoryContext`, `VictorySystem.Condition`,
   `VictorySystem.ConditionName`, `VictorySystem.Context`, `VictorySystem.DeclareLoser` (since 0.3),
   `VictorySystem.DeclareWinner`, `WinConditions`
-- `Core.Game.Village`: `Building`, `BuildingComponent`, `BuildingExtensions`, `ComponentAction`,
-  `CoreGameLevelPlot` (since 0.3), `CoreGamePlaceBuilding` (since 0.3), `ILevelPlotRule`, `IPlaceBuildingRule`,
-  `IProductionCycle`, `ISettlerOrders`, `LevelPlotLayer`, `LevelPlotQuery`, `MapBuilding` (since 0.3),
-  `MapBuildings` (since 0.3), `OrderContext`, `PlaceBuildingLayer`, `PlaceBuildingQuery`, `ProductionContext`,
-  `ProductionCycle`, `ProductionCycleAttribute`, `ProductsDelivered`, `SettlerOrderCreated`, `SettlerOrderRemoved`,
-  `SettlerOrderServed`, `SettlerOrderService`, `SettlerOrdersAttribute`, `VillageCommandChecks`, `VillageNames`,
-  `VillageSystem`, `WareRequests`
+- `Core.Game.Village`: `Building`, `BuildingExtensions`, `ComponentAction`, `CoreGameLevelPlot` (since 0.3),
+  `CoreGamePlaceBuilding` (since 0.3), `ILevelPlotRule`, `IPlaceBuildingRule`, `IProductionCycle`, `ISettlerOrders`,
+  `LevelPlotLayer`, `LevelPlotQuery`, `MapBuilding` (since 0.3), `MapBuildings` (since 0.3), `OrderContext`,
+  `PlaceBuildingLayer`, `PlaceBuildingQuery`, `ProductionContext`, `ProductionCycle`, `ProductionCycleAttribute`,
+  `ProductsDelivered`, `SettlerOrderCreated`, `SettlerOrderRemoved`, `SettlerOrderServed`, `SettlerOrderService`,
+  `SettlerOrdersAttribute`, `VillageCommandChecks`, `VillageNames`, `VillageSystem`, `WareRequests`
 - `Core.Game.Village.Kernels`: `IWareRequests`, `ProductionRules.GroupMembers`, `ProductionRules.HpScaledStockLimit`,
   `ProductionRules.RecipeOf`, `ProductionRules.RequestMissingInput`
 - `Core.Game.Village.Orders`: `SettlerOrder`
@@ -2974,42 +3050,46 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `BuildingRenderInputsChanged` (since 0.3), `BuildingRequest`, `BuildingStockChanged`,
   `CapabilityAttribute` (since 0.3), `CarriedPackageChanged`, `CatapultChanged`, `CellLayer`, `CellResource`,
   `ChecksumWriter`, `CommandContext`, `CommandHandler<T>`, `CommandHandlerAttribute`, `CommandHandlers`,
-  `CommandRecordHandler`, `CommandResolved`, `CommandResult`, `ComponentBar`, `ComponentButton`, `ComponentContext`,
-  `ComponentGood`, `ComponentRow`, `ComponentSection`, `ComponentSectionDef`, `ComponentSections`, `ComponentState`,
-  `ComponentText`, `ComponentTypeAttribute`, `ComponentTypes`, `ConstructionBits`, `ConstructionChanged`,
-  `DepositDepleted`, `DepositGrowthChanged` (since 0.3), `DepositShown`, `EntityAdded`, `EntityId`, `EntityKind`,
-  `EntityRemoved`, `EntityStateChanged`, `FightChanged`, `FightEnded`, `FightOutcome`, `FightPhase`, `FinePos`,
-  `FlagLinkView`, `FlagStackView`, `GameCommandAttribute`, `GameRuleAttribute`, `GarrisonChanged`, `GoodBalance`,
-  `GoodFlagChanged`, `GridBits`, `GridRect`, `GroupMembershipLayer`, `GroupMembershipQuery`, `HarbourLinked`, `HexGrid`,
-  `HitpointsChanged`, `IActionTimerView`, `IArrangementEntryView`, `IArrangementGroupView`, `IAttackQueries`,
-  `IBuildingBuffsView`, `IBuildingPlacementQueries`, `IBuildingView`, `ICommandHandler`, `IComponentStateView<TView>`,
-  `IComponentType`, `IComponentView`, `IEntityView`, `IFightListView`, `IFightView`, `IFlagView`, `IGameCommand`,
-  `IGroupMembershipRule`, `IGrowthView`, `IInspectable`, `IMapInfoView`, `IMapMove` (since 0.3), `IMapScriptView`,
-  `IMapSectionSource` (since 0.3), `IMapView`, `IMilitaryBuildingView`, `IMilitaryQueries`, `IMotionView`,
-  `INamedSlotUseCheck`, `INavyQueries`, `IPackageCargoView`, `IPackageView`, `IPlacementRule`, `IPlayerBuildingsView`,
-  `IPlayerContactsView`, `IPlayerSettingsView`, `IPlayerStockView`, `IProductAmountRule`,
+  `CommandRecordHandler`, `CommandResolved`, `CommandResult`, `ComponentAttached` (since 0.4), `ComponentBar`,
+  `ComponentButton`, `ComponentContext`, `ComponentDetached` (since 0.4), `ComponentGood`,
+  `ComponentHolder` (since 0.4), `ComponentInstance` (since 0.4), `ComponentOrigin` (since 0.4), `ComponentRow`,
+  `ComponentSection`, `ComponentSectionDef`, `ComponentSections`, `ComponentSet` (since 0.4), `ComponentState`,
+  `ComponentStore` (since 0.4), `ComponentText`, `ComponentTypeAttribute`, `ComponentTypes`, `ConstructionBits`,
+  `ConstructionChanged`, `DepositDepleted`, `DepositGrowthChanged` (since 0.3), `DepositShown`, `EntityAdded`,
+  `EntityId`, `EntityKind`, `EntityRemoved`, `EntityStateChanged`, `EventDispatcher` (since 0.4), `FightChanged`,
+  `FightEnded`, `FightOutcome`, `FightPhase`, `FinePos`, `FlagLinkView`, `FlagStackView`, `GameCommandAttribute`,
+  `GameRuleAttribute`, `GarrisonChanged`, `GoodBalance`, `GoodFlagChanged`, `GridBits`, `GridRect`,
+  `GroupMembershipLayer`, `GroupMembershipQuery`, `HarbourLinked`, `HexGrid`, `HitpointsChanged`, `IActionTimerView`,
+  `IArrangementEntryView`, `IArrangementGroupView`, `IAttackQueries`, `IBuildingBuffsView`, `IBuildingPlacementQueries`,
+  `IBuildingView`, `ICommandHandler`, `IComponentKindOwner` (since 0.4), `IComponentStateView<TView>`, `IComponentType`,
+  `IComponentView`, `IEntityView`, `IEventSubscription` (since 0.4), `IFightListView`, `IFightView`, `IFlagView`,
+  `IGameCommand`, `IGroupMembershipRule`, `IGrowthView`, `IInspectable`, `IMapInfoView`, `IMapMove` (since 0.3),
+  `IMapScriptView`, `IMapSectionSource` (since 0.3), `IMapView`, `IMilitaryBuildingView`, `IMilitaryQueries`,
+  `IMotionView`, `INamedSlotUseCheck`, `INavyQueries`, `IPackageCargoView`, `IPackageView`, `IPlacementRule`,
+  `IPlayerBuildingsView`, `IPlayerContactsView`, `IPlayerSettingsView`, `IPlayerStockView`, `IProductAmountRule`,
   `IRenderInputSource` (since 0.3), `ISacrificesView`, `ISaveSection`, `ISessionView` (since 0.3), `ISettlerView`,
   `ISettlerWorkView`, `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`,
   `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`,
   `IWorkBehaviourView`, `IWorldView`, `Layer<TContract>` (since 0.3), `MapChanged`, `MapContent` (since 0.3),
   `MapContentRow` (since 0.3), `MapLayer`, `MapPos`, `MapRef` (since 0.3), `MapSectionType` (since 0.3), `MatchDecided`,
   `MatchSettingAttribute`, `MatchSettings`, `MatchSetup` (since 0.3), `MatchSlot` (since 0.3), `MessagePosted`,
-  `MissingTribeException` (since 0.3), `MotionSample.PathCount`, `MotionSample.PathIndex`, `MotionSample.PathStart`,
-  `MotionSample.PathTarget`, `NamedAttribute`, `NamedContractAttribute`, `NamedImplementations`,
-  `NetTickCheck` (since 0.3), `NetTickLengthChanged`, `PackageHolderChanged` (since 0.3), `PackagePile`,
-  `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`,
-  `PlayerRenamed`, `ProductAmountLayer`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`,
-  `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`,
-  `RuleSlot<T>` (since 0.3), `RunningSacrificeInfo`, `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`,
-  `SacrificeStateKind`, `SaveLoad`, `SavePart` (since 0.3), `SaveReader`, `SaveSectionAttribute` (since 0.3),
-  `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`,
-  `SettlerLookChanged`, `SettlerPathChanged`, `SettlerProfessionChanged`, `SettlerRenderInputs`,
-  `SettlerRenderInputsChanged`, `SettlerRoute`, `ShipRenderInputs` (since 0.3), `ShipRenderInputsChanged` (since 0.3),
-  `ShipRouteServedChanged` (since 0.3), `SimBinaryReader` (since 0.3), `SimBinaryWriter` (since 0.3), `SimEvent`,
-  `SimRandom`, `SimSystem`, `SimSystemAttribute`, `SiteStockChanged` (since 0.3), `SlotAttribute` (since 0.4),
-  `SlotImplementationAttribute` (since 0.4), `SlotKind` (since 0.3), `SlotKinds` (since 0.3), `SlotUseSite` (since 0.4),
-  `SlotUses` (since 0.4), `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`,
-  `SpawnTriggered`, `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`, `StartupSettingAttribute`,
+  `MissingTribeException` (since 0.3), `ModState` (since 0.4), `ModStates` (since 0.4), `MotionSample.PathCount`,
+  `MotionSample.PathIndex`, `MotionSample.PathStart`, `MotionSample.PathTarget`, `NamedAttribute`,
+  `NamedContractAttribute`, `NamedImplementations`, `NetTickCheck` (since 0.3), `NetTickLengthChanged`,
+  `PackageHolderChanged` (since 0.3), `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`,
+  `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `ProductAmountLayer`, `ProductAmountQuery`,
+  `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`,
+  `RuleAttribute`, `RuleSet`, `RuleSlot<T>` (since 0.3), `RunningSacrificeInfo`, `SacrificeEffectApplied`,
+  `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SavePart` (since 0.3), `SaveReader`,
+  `SaveSectionAttribute` (since 0.3), `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`,
+  `ScriptReport`, `ScriptUi`, `SettlerLookChanged`, `SettlerPathChanged`, `SettlerProfessionChanged`,
+  `SettlerRenderInputs`, `SettlerRenderInputsChanged`, `SettlerRoute`, `ShipRenderInputs` (since 0.3),
+  `ShipRenderInputsChanged` (since 0.3), `ShipRouteServedChanged` (since 0.3), `SimBinaryReader` (since 0.3),
+  `SimBinaryWriter` (since 0.3), `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`,
+  `SiteStockChanged` (since 0.3), `SlotAttribute` (since 0.4), `SlotImplementationAttribute` (since 0.4),
+  `SlotKind` (since 0.3), `SlotKinds` (since 0.3), `SlotUseSite` (since 0.4), `SlotUses` (since 0.4),
+  `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`, `SpawnTriggered`,
+  `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`, `StartupSettingAttribute`,
   `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`,
   `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`,
   `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`,

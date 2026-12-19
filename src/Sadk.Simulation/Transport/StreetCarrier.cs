@@ -13,8 +13,8 @@ namespace Core.Game.Transport;
 /// <para>
 /// A mod extends it by deriving from it and registering its class under the same name; a class that wraps the carrier
 /// before it (a constructor taking <see cref="ICarrierBehaviour"/>, <see cref="StackedPiece{TSelf, TContract}"/>) keeps every
-/// step of the mods below it that it does not override (<c>base.Step</c> goes one mod down). Its own states are numbered from
-/// <see cref="FirstModState"/>: it enters one from an overridden handler (the base handler run, then the state set) and
+/// step of the mods below it that it does not override (<c>base.Step</c> goes one mod down). Its own states are
+/// <see cref="ModState"/>s, numbered by their names (<see cref="ModStates"/>): it enters one from an overridden handler (the base handler run, then the state set) and
 /// handles it in an override of <see cref="UpdateState"/>, passing every other state to the base. A state the base does not
 /// know does nothing, as in the original's switch. The presentation sees a mod's state as a state change
 /// (<see cref="EntityStateChanged"/>) it has no animation for. What a state needs to remember (a timer) lives in the mod's
@@ -39,12 +39,6 @@ public class StreetCarrier : StackedPiece<StreetCarrier, ICarrierBehaviour>, ICa
     /// A street carrier over the one registered before it.
     /// </summary>
     protected StreetCarrier(ICarrierBehaviour below) : base(below) { }
-
-    /// <summary>
-    /// The first state number a mod's carrier behaviour may use; the original's settler states are below 0x40
-    /// (<see cref="SettlerStates"/>).
-    /// </summary>
-    public const int FirstModState = 0x100;
 
     /// <inheritdoc/>
     public virtual void Update(in CarrierContext c)

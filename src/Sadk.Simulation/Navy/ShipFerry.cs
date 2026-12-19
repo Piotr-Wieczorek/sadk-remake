@@ -71,7 +71,7 @@ public interface IShipFerry
 public readonly record struct FerryContext(NavySystem Navy, Ship Ship)
 {
     /// <summary>
-    /// The ship enters a state: one of <see cref="ShipStates"/>, or a mod's own from <see cref="ShipFerry.FirstModState"/>.
+    /// The ship enters a state: one of <see cref="ShipStates"/>, or a mod's own (<see cref="ModState"/>).
     /// Its countdown is left as it is, as the original's state changes leave it.
     /// </summary>
     public void Enter(int state) => Ship.State = state;
@@ -91,8 +91,8 @@ public sealed class FerryAttribute(string name) : NamedAttribute(name);
 /// <para>
 /// A mod extends it by deriving from it and registering its class under the same name; a class that wraps the ferry before
 /// it (a constructor taking <see cref="IShipFerry"/>, <see cref="StackedPiece{TSelf, TContract}"/>) keeps every step of the
-/// mods below it that it does not override (<c>base.Step</c> goes one mod down). Its own states are numbered from
-/// <see cref="FirstModState"/>: it enters one (<see cref="FerryContext.Enter"/>) and handles it in an override of
+/// mods below it that it does not override (<c>base.Step</c> goes one mod down). Its own states are
+/// <see cref="ModState"/>s, numbered by their names (<see cref="ModStates"/>): it enters one (<see cref="FerryContext.Enter"/>) and handles it in an override of
 /// <see cref="UpdateState"/>, passing every other state to the base. A ship without a route in a state that
 /// <see cref="NeedsRoute"/> leaves its service (the original's every state but 0 and 8); a mod's state that keeps a ship off
 /// the routes (docked) answers false there. What a state needs to remember lives in the mod's own system.
@@ -115,11 +115,6 @@ public class ShipFerry : StackedPiece<ShipFerry, IShipFerry>, IShipFerry
     /// A ferry over the one registered before it.
     /// </summary>
     protected ShipFerry(IShipFerry below) : base(below) { }
-
-    /// <summary>
-    /// The first state number a mod's ship may use; the original's are 0..8 (<see cref="ShipStates"/>).
-    /// </summary>
-    public const int FirstModState = 0x100;
 
     /// <inheritdoc/>
     public virtual void Update(in FerryContext c)

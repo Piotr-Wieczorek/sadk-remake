@@ -17,12 +17,16 @@ namespace Core.Game.Rendering;
 /// ]]></code>
 /// An event arrives one frame after its tick at the latest (the ticks run while the frame before is drawn). A handler that
 /// throws is reported and removed; the match goes on.
+/// <para>
+/// The handlers are kept by the engine's <see cref="EventDispatcher"/>, the same as the world's: a handler of a type also
+/// receives the types derived from it, in subscription order, and a publication allocates nothing.
+/// </para>
 /// </summary>
 [ModApi]
 public sealed class MatchEvents
 {
-    readonly Dictionary<Type, List<Action<SimEvent>>> handlers = new();
-    readonly List<Action<TickRecord>> recordHandlers = new();
+    readonly EventDispatcher handlers = new() { HandlerFailed = static (_, ex) => Report(ex) };
+    Action<TickRecord>[] recordHandlers = [];   // replaced whole on a change, so a publication walks a fixed array
 
     /// <summary>
     /// The tick of the record being handed out (-1 for the events of the world's build and of a gap before the first tick).
@@ -30,16 +34,12 @@ public sealed class MatchEvents
     public int Tick { get; private set; } = -1;
 
     /// <summary>
-    /// <paramref name="handler"/> receives every event of exactly the type <typeparamref name="T"/> (as <see cref="World.On{T}"/>
-    /// matches them), in the records' order; dispose the result to stop.
+    /// <paramref name="handler"/> receives every event of the type <typeparamref name="T"/> and of every type derived from it
+    /// (as <see cref="World.On{T}"/> matches them: a handler of <see cref="EntityAdded"/> also gets a
+    /// <see cref="BuildingAdded"/>), in the records' order; one event's handlers in the order they subscribed. Dispose the
+    /// result to stop.
     /// </summary>
-    public IDisposable On<T>(Action<T> handler) where T : SimEvent
-    {
-        void wrapper(SimEvent e) => handler((T)e);
-        if (!handlers.TryGetValue(typeof(T), out var list)) handlers[typeof(T)] = list = new();
-        list.Add(wrapper);
-        return new Undo(() => list.Remove(wrapper));
-    }
+    public IDisposable On<T>(Action<T> handler) where T : SimEvent => handlers.On(handler);
 
     /// <summary>
     /// <paramref name="handler"/> receives every published tick record whole (its events, motion samples, checksum), before
@@ -49,8 +49,9 @@ public sealed class MatchEvents
     /// </summary>
     public IDisposable OnRecord(Action<TickRecord> handler)
     {
-        recordHandlers.Add(handler);
-        return new Undo(() => recordHandlers.Remove(handler));
+        ArgumentNullException.ThrowIfNull(handler);
+        recordHandlers = [.. recordHandlers, handler];
+        return new RecordSubscription(this, handler);
     }
 
     /// <summary>
@@ -59,32 +60,32 @@ public sealed class MatchEvents
     public void Publish(TickRecord record)
     {
         Tick = record.Tick;
-        foreach (var h in recordHandlers.ToArray())
-            if (!Guard(() => h(record))) recordHandlers.Remove(h);
-        if (handlers.Count == 0) return;
-        foreach (var e in record.Events.Span)
+        foreach (var h in recordHandlers)
         {
-            if (!handlers.TryGetValue(e.GetType(), out var list)) continue;
-            foreach (var h in list.ToArray())
-                if (!Guard(() => h(e))) list.Remove(h);
+            try
+            {
+                h(record);
+            }
+            catch (Exception ex)
+            {
+                RemoveRecordHandler(h);
+                Report(ex);
+            }
         }
+        if (handlers.IsEmpty) return;
+        foreach (var e in record.Events.Span) handlers.Dispatch(e);
     }
 
-    static bool Guard(Action call)
+    void RemoveRecordHandler(Action<TickRecord> handler)
     {
-        try
-        {
-            call();
-            return true;
-        }
-        catch (Exception ex)
-        {
-            GD.PrintErr($"core.game.match: a match event handler failed and was removed: {ex.GetType().Name}: {ex.Message}");
-            return false;
-        }
+        int at = Array.IndexOf(recordHandlers, handler);
+        if (at >= 0) recordHandlers = [.. recordHandlers[..at], .. recordHandlers[(at + 1)..]];
     }
 
-    sealed class Undo(Action undo) : IDisposable
+    static void Report(Exception ex) =>
+        GD.PrintErr($"core.game.match: a match event handler failed and was removed: {ex.GetType().Name}: {ex.Message}");
+
+    sealed class RecordSubscription(MatchEvents events, Action<TickRecord> handler) : IDisposable
     {
         bool done;
 
@@ -92,7 +93,7 @@ public sealed class MatchEvents
         {
             if (done) return;
             done = true;
-            undo();
+            events.RemoveRecordHandler(handler);
         }
     }
 }

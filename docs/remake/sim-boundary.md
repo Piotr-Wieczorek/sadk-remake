@@ -838,7 +838,9 @@ types to handlers, so a mod brings render and audio behaviour for its own events
   (`SimSystem.On<T>` in a system's `Start`, which runs in the system order for a new and a loaded world alike). A
   command's events reach the handlers right after the command (`World.Execute`, in a tick or in the gap before one), a
   system's right after its `Update` and before the next system (`World.UpdateSystems`); in emission order, one event's
-  handlers in their systems' order; the events a handler emits in the same pass. The build's events reach no handler.
+  handlers in subscription order (their systems' order), a handler of a type receiving the types derived from it too
+  (`EventDispatcher`, which also serves the main thread's `MatchContext.Events`); the events a handler emits in the same
+  pass. The build's events reach no handler.
   A handler runs between systems, never inside one, so it may change the world; the order is the same on every machine.
   Nothing is held across a tick, so saves carry nothing new, and a world without handlers ticks byte-identically (the
   base game registers none). This is how mods react to the game (mods.md §14.1).

@@ -28,12 +28,12 @@ public sealed class Herald(SettlerInit init) : NamedSettler(init)
     /// <summary>
     /// Walking to a building's flag.
     /// </summary>
-    public const int Walking = FirstModState;
+    public static readonly ModState Walking = new("heralds.walking");
 
     /// <summary>
     /// Calling at a building.
     /// </summary>
-    public const int Calling = FirstModState + 1;
+    public static readonly ModState Calling = new("heralds.calling");
 
     /// <summary>
     /// How long a call lasts.
@@ -57,20 +57,18 @@ public sealed class Herald(SettlerInit init) : NamedSettler(init)
 
     protected override void UpdateState(int state)
     {
-        switch (state)
+        // the own states are numbered by their names (ModState), not constants: tested one after the other
+        if (state == Walking && !IsWalking)
         {
-            case Walking when !IsWalking:
-                if (System.World.Building(Target)?.Flag() is { } flag && flag.Cell == Cell) Act(ActionKinds.Work, CallTicks, Calling);
-                else WalkOn();
-                return;
-            case Calling when !IsActing:
-                Calls++;
-                WalkOn();
-                return;
-            case SettlerStates.Ready:
-                WalkOn();
-                return;
+            if (System.World.Building(Target)?.Flag() is { } flag && flag.Cell == Cell) Act(ActionKinds.Work, CallTicks, Calling);
+            else WalkOn();
         }
+        else if (state == Calling && !IsActing)
+        {
+            Calls++;
+            WalkOn();
+        }
+        else if (state == SettlerStates.Ready) WalkOn();
     }
 
     // to the flag of the next of the owner's finished buildings after the target (by id), from the first one again after the

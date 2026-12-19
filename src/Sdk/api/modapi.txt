@@ -1445,7 +1445,6 @@ const System.String Core.Game.Navy.MapShips.SectionId = "core.game.ships"
 static System.Collections.Generic.IReadOnlyList<Core.Game.Navy.MapShip> Core.Game.Navy.MapShips.Of(Sadk.Formats.Map.S2mMap map)
 type class Core.Game.Navy.MilitaryMission : Sadk.Engine.Simulation.StackedPiece<Core.Game.Navy.MilitaryMission, Core.Game.Navy.IMilitaryMission>, Core.Game.Navy.IMilitaryMission [SlotImplementation("navy.militaryMission")]
 Core.Game.Navy.MilitaryMission.ctor()
-const System.Int32 Core.Game.Navy.MilitaryMission.FirstModState = 256
 protected Core.Game.Navy.MilitaryMission.ctor(Core.Game.Navy.IMilitaryMission below)
 protected virtual Core.Game.Navy.Harbour? Core.Game.Navy.MilitaryMission.LandingEnd(in Core.Game.Navy.MissionContext c)
 protected virtual Core.Game.Navy.Harbour? Core.Game.Navy.MilitaryMission.LoadingEnd(in Core.Game.Navy.MissionContext c)
@@ -1712,7 +1711,6 @@ override System.Void Core.Game.Navy.ShipConstruct.Load(Sadk.Engine.Simulation.Sa
 override System.Void Core.Game.Navy.ShipConstruct.Save(Sadk.Engine.Simulation.SaveWriter w)
 type class Core.Game.Navy.ShipExpedition : Sadk.Engine.Simulation.StackedPiece<Core.Game.Navy.ShipExpedition, Core.Game.Navy.IShipExpedition>, Core.Game.Navy.IShipExpedition [SlotImplementation("navy.expedition")]
 Core.Game.Navy.ShipExpedition.ctor()
-const System.Int32 Core.Game.Navy.ShipExpedition.FirstModState = 256
 protected Core.Game.Navy.ShipExpedition.ctor(Core.Game.Navy.IShipExpedition below)
 protected virtual Core.Game.Navy.ExpeditionArrival Core.Game.Navy.ShipExpedition.ArrivalAt(in Core.Game.Navy.ExpeditionContext c, Core.Game.Navy.Harbour harbour)
 protected virtual Core.Game.Village.Building? Core.Game.Navy.ShipExpedition.PlaceColonyBuilding(in Core.Game.Navy.ExpeditionContext c, Sadk.Engine.Simulation.MapPos pos, Sadk.Engine.Registry.RegistryEntry type)
@@ -1732,7 +1730,6 @@ virtual Sadk.Engine.Simulation.MapPos Core.Game.Navy.ShipExpedition.FindBuilding
 virtual System.Boolean Core.Game.Navy.ShipExpedition.Update(in Core.Game.Navy.ExpeditionContext c)
 type class Core.Game.Navy.ShipFerry : Sadk.Engine.Simulation.StackedPiece<Core.Game.Navy.ShipFerry, Core.Game.Navy.IShipFerry>, Core.Game.Navy.IShipFerry [SlotImplementation("navy.ferry")]
 Core.Game.Navy.ShipFerry.ctor()
-const System.Int32 Core.Game.Navy.ShipFerry.FirstModState = 256
 protected Core.Game.Navy.ShipFerry.ctor(Core.Game.Navy.IShipFerry below)
 protected virtual Core.Game.Navy.HarbourExit? Core.Game.Navy.ShipFerry.FindOwnRoute(in Core.Game.Navy.FerryContext c, Core.Game.Navy.Harbour h)
 protected virtual System.Boolean Core.Game.Navy.ShipFerry.NeedsRoute(in Core.Game.Navy.FerryContext c, System.Int32 state)
@@ -4143,7 +4140,6 @@ override System.Boolean Core.Game.Settlers.MoveToHome.Update()
 type abstract class Core.Game.Settlers.NamedSettler : Core.Game.Settlers.Settler, Core.Game.Settlers.Kernels.IListedSettler, Sadk.Engine.Simulation.IActionTimerView, Sadk.Engine.Simulation.IEntityView, Sadk.Engine.Simulation.ISettlerView
 System.Boolean Core.Game.Settlers.NamedSettler.IsActing { protected get; }
 System.Boolean Core.Game.Settlers.NamedSettler.IsWalking { protected get; }
-const System.Int32 Core.Game.Settlers.NamedSettler.FirstModState = 256
 override Sadk.Engine.Content.SettlerType Core.Game.Settlers.NamedSettler.SettlerType { get; }
 override System.Boolean Core.Game.Settlers.NamedSettler.HasNotArrived { get; }
 override System.Void Core.Game.Settlers.NamedSettler.WriteUntagged(Sadk.Engine.Simulation.ChecksumWriter w)
@@ -4590,7 +4586,6 @@ Core.Game.Transport.TransportSystem Core.Game.Transport.ReturnDepotContext.Trans
 System.Int32 Core.Game.Transport.ReturnDepotContext.NetKind { get; init; }
 type class Core.Game.Transport.StreetCarrier : Sadk.Engine.Simulation.StackedPiece<Core.Game.Transport.StreetCarrier, Core.Game.Transport.ICarrierBehaviour>, Core.Game.Transport.ICarrierBehaviour [SlotImplementation("carrier.street")]
 Core.Game.Transport.StreetCarrier.ctor()
-const System.Int32 Core.Game.Transport.StreetCarrier.FirstModState = 256
 protected Core.Game.Transport.StreetCarrier.ctor(Core.Game.Transport.ICarrierBehaviour below)
 protected static System.Boolean Core.Game.Transport.StreetCarrier.IsAtDestinationFlag(in Core.Game.Transport.CarrierContext c, Core.Game.Transport.Package p)
 protected static System.Boolean Core.Game.Transport.StreetCarrier.IsNextHopOnStreet(in Core.Game.Transport.CarrierContext c, Core.Game.Transport.Package p)
@@ -4855,7 +4850,6 @@ Core.Game.Sacrifices.VillageSacrifice Core.Game.Village.Building.Sacrifice { get
 Core.Game.Settlers.Settler? Core.Game.Village.Building.SpawnWorker()
 Core.Game.Village.Building.ctor()
 Core.Game.Village.Building? Core.Game.Village.Building.HandOver(System.Int32 newOwner, System.Boolean notify = true)
-Core.Game.Village.BuildingComponent? Core.Game.Village.Building.Component(System.String name)
 Core.Game.Village.Kernels.ConstructionSite Core.Game.Village.Building.Construction { get; }
 Core.Game.Village.Kernels.ConstructionSite Core.Game.Village.Building.EffectiveConstruction { get; }
 Core.Game.Village.Kernels.ProductionState Core.Game.Village.Building.Production { get; }
@@ -4867,6 +4861,7 @@ Sadk.Engine.Content.BuildingDef Core.Game.Village.Building.Definition { get; }
 Sadk.Engine.Registry.RegistryEntry? Core.Game.Village.Building.BulldozingType { get; }
 Sadk.Engine.Registry.RegistryEntry? Core.Game.Village.Building.ConstructionType { get; }
 Sadk.Engine.Registry.RegistryEntry? Core.Game.Village.Building.Tribe { get; }
+Sadk.Engine.Simulation.ComponentInstance? Core.Game.Village.Building.Component(System.String name)
 Sadk.Engine.Simulation.EntityId Core.Game.Village.Building.Animal { get; }
 Sadk.Engine.Simulation.EntityId Core.Game.Village.Building.Builder { get; }
 Sadk.Engine.Simulation.EntityId Core.Game.Village.Building.Deposit { get; }
@@ -4892,7 +4887,7 @@ System.Boolean Core.Game.Village.Building.TerritoryActive { get; }
 System.Boolean Core.Game.Village.Building.UnderConstruction { get; }
 System.Collections.Generic.IEnumerable<Sadk.Engine.Registry.RegistryEntry> Core.Game.Village.Building.NeedGoods { get; }
 System.Collections.Generic.IEnumerable<Sadk.Engine.Simulation.MapPos> Core.Game.Village.Building.FootprintCells { get; }
-System.Collections.Generic.IReadOnlyList<Core.Game.Village.BuildingComponent> Core.Game.Village.Building.ComponentStates { get; }
+System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ComponentInstance> Core.Game.Village.Building.ComponentStates { get; }
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.EntityId> Core.Game.Village.Building.WorkerSlots { get; }
 System.Collections.Generic.List<Core.Game.Village.Orders.SettlerOrder> Core.Game.Village.Building.Orders { get; }
 System.Collections.Generic.List<Sadk.Engine.Simulation.EntityId> Core.Game.Village.Building.DepotSettlers { get; }
@@ -4936,12 +4931,6 @@ System.Void Core.Game.Village.Building.SetTrainingUpgrade(System.Boolean enabled
 T? Core.Game.Village.Building.Component<T>(System.String name)
 override Sadk.Engine.Simulation.EntityAdded Core.Game.Village.Building.Added(Sadk.Engine.Simulation.AddReason reason)
 override Sadk.Engine.Simulation.EntityKind Core.Game.Village.Building.Kind { get; }
-type sealed record Core.Game.Village.BuildingComponent : System.IEquatable<Core.Game.Village.BuildingComponent>
-Core.Game.Village.BuildingComponent.ctor(Sadk.Engine.Content.SlotUse Use, Sadk.Engine.Simulation.IComponentType Type, Sadk.Engine.Simulation.ComponentState State)
-Sadk.Engine.Content.SlotUse Core.Game.Village.BuildingComponent.Use { get; init; }
-Sadk.Engine.Simulation.ComponentState Core.Game.Village.BuildingComponent.State { get; init; }
-Sadk.Engine.Simulation.IComponentType Core.Game.Village.BuildingComponent.Type { get; init; }
-System.String Core.Game.Village.BuildingComponent.Name { get; }
 type static class Core.Game.Village.BuildingExtensions
 static Core.Game.Net.Flag? Core.Game.Village.BuildingExtensions.Flag(Core.Game.Village.Building building)
 static Core.Game.Transport.Package? Core.Game.Village.BuildingExtensions.SendOut(Core.Game.Village.Building depot, Sadk.Engine.Registry.RegistryEntry good)
@@ -5214,6 +5203,7 @@ System.Collections.Generic.IReadOnlyList<Core.Game.Village.Building> Core.Game.V
 System.Collections.Generic.IReadOnlyList<Core.Game.Village.Building> Core.Game.Village.VillageSystem.TerritoryBuildings { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Village.MapBuilding> Core.Game.Village.VillageSystem.UnknownMapBuildings { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Village.Orders.SettlerOrder> Core.Game.Village.VillageSystem.Orders { get; }
+System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ComponentSection> Core.Game.Village.VillageSystem.SectionsOf(Sadk.Engine.Simulation.ComponentHolder holder)
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ComponentSection> Core.Game.Village.VillageSystem.SectionsOf(Sadk.Engine.Simulation.EntityId entity)
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<Sadk.Engine.Registry.RegistryEntry, System.Int32>> Core.Game.Village.VillageSystem.OnProductionFinished(Core.Game.Village.Building b)
 System.Int32 Core.Game.Village.VillageSystem.FlagPathCost(Core.Game.Net.Flag from, Core.Game.Net.Flag to, System.Int32 kind)
@@ -5282,6 +5272,7 @@ System.Void Core.Game.Village.VillageSystem.ToggleTrainingUpgrade(Core.Game.Vill
 System.Void Core.Game.Village.VillageSystem.TransferAllBuildingsOfPlayer(System.Int32 from, System.Int32 to)
 System.Void Core.Game.Village.VillageSystem.UnlinkBuilder(Core.Game.Village.Building b, Sadk.Engine.Simulation.EntityId builder)
 System.Void Core.Game.Village.VillageSystem.UnlinkWorker(Core.Game.Village.Building b, Sadk.Engine.Simulation.EntityId settler)
+TView? Core.Game.Village.VillageSystem.StateOf<TView>(Sadk.Engine.Simulation.ComponentHolder holder, System.String? component = null)
 TView? Core.Game.Village.VillageSystem.StateOf<TView>(Sadk.Engine.Simulation.EntityId entity, System.String? component = null)
 const System.String Core.Game.Village.VillageSystem.OrderIndexTail = "village.orderindex"
 override System.Void Core.Game.Village.VillageSystem.Build(Sadk.Engine.Simulation.WorldBuildPhase phase, Sadk.Engine.Simulation.WorldBuild build)
@@ -9525,6 +9516,11 @@ System.String? Sadk.Engine.Simulation.CommandResult.Reason { get; init; }
 override System.String Sadk.Engine.Simulation.CommandResult.ToString()
 static Sadk.Engine.Simulation.CommandResult Sadk.Engine.Simulation.CommandResult.Ok { get; }
 static Sadk.Engine.Simulation.CommandResult Sadk.Engine.Simulation.CommandResult.Refused(System.String reason)
+type sealed record Sadk.Engine.Simulation.ComponentAttached : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.ComponentAttached>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
+Sadk.Engine.Simulation.ComponentAttached.ctor(Sadk.Engine.Simulation.ComponentHolder Holder, System.String Component)
+Sadk.Engine.Simulation.ComponentHolder Sadk.Engine.Simulation.ComponentAttached.Holder { get; init; }
+System.String Sadk.Engine.Simulation.ComponentAttached.Component { get; init; }
+override System.Type Sadk.Engine.Simulation.ComponentAttached.EqualityContract { protected get; }
 type sealed record Sadk.Engine.Simulation.ComponentBar : Sadk.Engine.Simulation.ComponentRow, System.IEquatable<Sadk.Engine.Simulation.ComponentBar>, System.IEquatable<Sadk.Engine.Simulation.ComponentRow>
 Sadk.Engine.Simulation.ComponentBar.ctor(System.String Label, System.Int32 Value, System.Int32 Maximum)
 System.Int32 Sadk.Engine.Simulation.ComponentBar.Maximum { get; init; }
@@ -9539,13 +9535,45 @@ override System.Type Sadk.Engine.Simulation.ComponentButton.EqualityContract { p
 type record struct Sadk.Engine.Simulation.ComponentContext : System.IEquatable<Sadk.Engine.Simulation.ComponentContext>
 Sadk.Engine.Content.SlotUse Sadk.Engine.Simulation.ComponentContext.Use { get; init; }
 Sadk.Engine.Simulation.ComponentContext.ctor(Sadk.Engine.Simulation.World World, Sadk.Engine.Simulation.EntityId Entity, Sadk.Engine.Content.SlotUse Use)
+Sadk.Engine.Simulation.ComponentHolder Sadk.Engine.Simulation.ComponentContext.Holder { get; init; }
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.ComponentContext.Entity { get; init; }
 Sadk.Engine.Simulation.World Sadk.Engine.Simulation.ComponentContext.World { get; init; }
+type sealed record Sadk.Engine.Simulation.ComponentDetached : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.ComponentDetached>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
+Sadk.Engine.Simulation.ComponentDetached.ctor(Sadk.Engine.Simulation.ComponentHolder Holder, System.String Component)
+Sadk.Engine.Simulation.ComponentHolder Sadk.Engine.Simulation.ComponentDetached.Holder { get; init; }
+System.String Sadk.Engine.Simulation.ComponentDetached.Component { get; init; }
+override System.Type Sadk.Engine.Simulation.ComponentDetached.EqualityContract { protected get; }
 type sealed record Sadk.Engine.Simulation.ComponentGood : Sadk.Engine.Simulation.ComponentRow, System.IEquatable<Sadk.Engine.Simulation.ComponentGood>, System.IEquatable<Sadk.Engine.Simulation.ComponentRow>
 Sadk.Engine.Registry.RegistryEntry Sadk.Engine.Simulation.ComponentGood.Good { get; init; }
 Sadk.Engine.Simulation.ComponentGood.ctor(Sadk.Engine.Registry.RegistryEntry Good, System.Int32 Count)
 System.Int32 Sadk.Engine.Simulation.ComponentGood.Count { get; init; }
 override System.Type Sadk.Engine.Simulation.ComponentGood.EqualityContract { protected get; }
+type record struct Sadk.Engine.Simulation.ComponentHolder : System.IComparable<Sadk.Engine.Simulation.ComponentHolder>, System.IEquatable<Sadk.Engine.Simulation.ComponentHolder>
+Sadk.Engine.Simulation.ComponentHolder.ctor(System.String Kind, System.Int64 Id)
+Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.ComponentHolder.EntityId { get; }
+System.Boolean Sadk.Engine.Simulation.ComponentHolder.IsEntity { get; }
+System.Int32 Sadk.Engine.Simulation.ComponentHolder.CompareTo(Sadk.Engine.Simulation.ComponentHolder other)
+System.Int64 Sadk.Engine.Simulation.ComponentHolder.Id { get; init; }
+System.String Sadk.Engine.Simulation.ComponentHolder.Kind { get; init; }
+const System.String Sadk.Engine.Simulation.ComponentHolder.PlayerKind = "player"
+const System.String Sadk.Engine.Simulation.ComponentHolder.WorldKind = "world"
+override System.String Sadk.Engine.Simulation.ComponentHolder.ToString()
+static Sadk.Engine.Simulation.ComponentHolder Sadk.Engine.Simulation.ComponentHolder.Entity(Sadk.Engine.Simulation.EntityKind kind, Sadk.Engine.Simulation.EntityId id)
+static Sadk.Engine.Simulation.ComponentHolder Sadk.Engine.Simulation.ComponentHolder.Player(System.Int32 index)
+static Sadk.Engine.Simulation.ComponentHolder Sadk.Engine.Simulation.ComponentHolder.World { get; }
+type sealed class Sadk.Engine.Simulation.ComponentInstance
+Sadk.Engine.Content.SlotUse Sadk.Engine.Simulation.ComponentInstance.Use { get; }
+Sadk.Engine.Simulation.ComponentContext Sadk.Engine.Simulation.ComponentInstance.Context(Sadk.Engine.Simulation.World world)
+Sadk.Engine.Simulation.ComponentHolder Sadk.Engine.Simulation.ComponentInstance.Holder { get; }
+Sadk.Engine.Simulation.ComponentOrigin Sadk.Engine.Simulation.ComponentInstance.Origin { get; }
+Sadk.Engine.Simulation.ComponentState Sadk.Engine.Simulation.ComponentInstance.State { get; }
+Sadk.Engine.Simulation.IComponentType Sadk.Engine.Simulation.ComponentInstance.Type { get; }
+System.Boolean Sadk.Engine.Simulation.ComponentInstance.Live { get; }
+System.String Sadk.Engine.Simulation.ComponentInstance.Name { get; }
+type enum Sadk.Engine.Simulation.ComponentOrigin : System.Byte
+enum Sadk.Engine.Simulation.ComponentOrigin.Attached = 2
+enum Sadk.Engine.Simulation.ComponentOrigin.Definition = 0
+enum Sadk.Engine.Simulation.ComponentOrigin.Kind = 1
 type abstract record Sadk.Engine.Simulation.ComponentRow : System.IEquatable<Sadk.Engine.Simulation.ComponentRow>
 protected Sadk.Engine.Simulation.ComponentRow.ctor()
 protected Sadk.Engine.Simulation.ComponentRow.ctor(Sadk.Engine.Simulation.ComponentRow original)
@@ -9565,6 +9593,14 @@ static Sadk.Engine.Simulation.ComponentSectionDef? Sadk.Engine.Simulation.Compon
 static System.String Sadk.Engine.Simulation.ComponentSections.TitleOf(Sadk.Engine.Simulation.ComponentSectionDef section, Sadk.Engine.Simulation.ComponentState state, in Sadk.Engine.Simulation.ComponentContext component)
 static System.Void Sadk.Engine.Simulation.ComponentSections.Check(Sadk.Engine.Simulation.SimulationCatalog catalog, Sadk.Engine.Registry.Registry registry, Sadk.Engine.Diagnostics diagnostics)
 static System.Void Sadk.Engine.Simulation.ComponentSections.Describe(Sadk.Engine.Simulation.ComponentSectionDef section, Sadk.Engine.Simulation.ComponentState state, in Sadk.Engine.Simulation.ComponentContext component, System.Collections.Generic.List<Sadk.Engine.Simulation.ComponentRow> rows)
+type sealed class Sadk.Engine.Simulation.ComponentSet : System.Collections.Generic.IEnumerable<Sadk.Engine.Simulation.ComponentInstance>, System.Collections.Generic.IReadOnlyCollection<Sadk.Engine.Simulation.ComponentInstance>, System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ComponentInstance>, System.Collections.IEnumerable
+Sadk.Engine.Simulation.ComponentHolder Sadk.Engine.Simulation.ComponentSet.Holder { get; }
+Sadk.Engine.Simulation.ComponentInstance Sadk.Engine.Simulation.ComponentSet.Item[System.Int32 index] { get; }
+Sadk.Engine.Simulation.ComponentInstance? Sadk.Engine.Simulation.ComponentSet.Get(System.String name)
+System.Collections.Generic.List<Sadk.Engine.Simulation.ComponentInstance> Sadk.Engine.Simulation.ComponentSet.GetEnumerator()
+System.Int32 Sadk.Engine.Simulation.ComponentSet.Count { get; }
+System.Void Sadk.Engine.Simulation.ComponentSet.Tick(Sadk.Engine.Simulation.World world)
+T? Sadk.Engine.Simulation.ComponentSet.State<T>(System.String name)
 type abstract class Sadk.Engine.Simulation.ComponentState
 abstract System.Void Sadk.Engine.Simulation.ComponentState.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
 abstract System.Void Sadk.Engine.Simulation.ComponentState.Save(Sadk.Engine.Simulation.SaveWriter w)
@@ -9572,6 +9608,33 @@ abstract System.Void Sadk.Engine.Simulation.ComponentState.WriteChecksum(Sadk.En
 protected Sadk.Engine.Simulation.ComponentState.ctor()
 virtual System.Void Sadk.Engine.Simulation.ComponentState.Tick(in Sadk.Engine.Simulation.ComponentContext component)
 virtual System.Void Sadk.Engine.Simulation.ComponentState.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
+type sealed class Sadk.Engine.Simulation.ComponentStore : Sadk.Engine.Simulation.IComponentView
+Sadk.Engine.Simulation.ComponentInstance Sadk.Engine.Simulation.ComponentStore.Attach(Sadk.Engine.Simulation.ComponentHolder holder, System.String name)
+Sadk.Engine.Simulation.ComponentInstance? Sadk.Engine.Simulation.ComponentStore.Attach(Sadk.Engine.Simulation.EntityId entity, System.String name)
+Sadk.Engine.Simulation.ComponentInstance? Sadk.Engine.Simulation.ComponentStore.Restore(Sadk.Engine.Simulation.ComponentHolder holder, Sadk.Engine.Registry.Def? definition, System.String name, System.Boolean site = false)
+Sadk.Engine.Simulation.ComponentSet? Sadk.Engine.Simulation.ComponentStore.Of(Sadk.Engine.Simulation.ComponentHolder holder)
+Sadk.Engine.Simulation.ComponentSet? Sadk.Engine.Simulation.ComponentStore.Of(Sadk.Engine.Simulation.EntityId entity)
+Sadk.Engine.Simulation.ComponentSet? Sadk.Engine.Simulation.ComponentStore.OfPlayer(System.Int32 player)
+Sadk.Engine.Simulation.ComponentSet? Sadk.Engine.Simulation.ComponentStore.OfWorld { get; }
+Sadk.Engine.Simulation.ComponentSet? Sadk.Engine.Simulation.ComponentStore.Sync(Sadk.Engine.Simulation.ComponentHolder holder, Sadk.Engine.Registry.Def? definition, System.Boolean site = false)
+Sadk.Engine.Simulation.ComponentSet? Sadk.Engine.Simulation.ComponentStore.Take(Sadk.Engine.Simulation.ComponentHolder holder)
+System.Boolean Sadk.Engine.Simulation.ComponentStore.Active { get; }
+System.Boolean Sadk.Engine.Simulation.ComponentStore.Detach(Sadk.Engine.Simulation.ComponentHolder holder, System.String name)
+System.Boolean Sadk.Engine.Simulation.ComponentStore.Detach(Sadk.Engine.Simulation.EntityId entity, System.String name)
+System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ComponentInstance> Sadk.Engine.Simulation.ComponentStore.All(System.String name)
+System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ComponentSection> Sadk.Engine.Simulation.ComponentStore.SectionsOf(Sadk.Engine.Simulation.ComponentHolder holder)
+System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ComponentSection> Sadk.Engine.Simulation.ComponentStore.SectionsOf(Sadk.Engine.Simulation.EntityId entity)
+System.Int32 Sadk.Engine.Simulation.ComponentStore.Count { get; }
+System.Void Sadk.Engine.Simulation.ComponentStore.Claim(Sadk.Engine.Simulation.EntityKind kind, Sadk.Engine.Simulation.IComponentKindOwner owner)
+System.Void Sadk.Engine.Simulation.ComponentStore.Give(Sadk.Engine.Simulation.ComponentHolder holder, Sadk.Engine.Simulation.ComponentSet? set)
+System.Void Sadk.Engine.Simulation.ComponentStore.Remove(Sadk.Engine.Simulation.ComponentHolder holder)
+T? Sadk.Engine.Simulation.ComponentStore.Ensure<T>(Sadk.Engine.Simulation.ComponentHolder holder, System.String name)
+T? Sadk.Engine.Simulation.ComponentStore.Ensure<T>(Sadk.Engine.Simulation.EntityId entity, System.String name)
+T? Sadk.Engine.Simulation.ComponentStore.Get<T>(Sadk.Engine.Simulation.ComponentHolder holder, System.String name)
+T? Sadk.Engine.Simulation.ComponentStore.Get<T>(Sadk.Engine.Simulation.EntityId entity, System.String name)
+TView? Sadk.Engine.Simulation.ComponentStore.StateOf<TView>(Sadk.Engine.Simulation.ComponentHolder holder, System.String? component = null)
+TView? Sadk.Engine.Simulation.ComponentStore.StateOf<TView>(Sadk.Engine.Simulation.EntityId entity, System.String? component = null)
+const System.String Sadk.Engine.Simulation.ComponentStore.SectionId = "world.components"
 type sealed record Sadk.Engine.Simulation.ComponentText : Sadk.Engine.Simulation.ComponentRow, System.IEquatable<Sadk.Engine.Simulation.ComponentRow>, System.IEquatable<Sadk.Engine.Simulation.ComponentText>
 Sadk.Engine.Simulation.ComponentText.ctor(System.String Text)
 System.String Sadk.Engine.Simulation.ComponentText.Text { get; init; }
@@ -9678,6 +9741,14 @@ Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.EntityStateChanged.Entity
 Sadk.Engine.Simulation.EntityStateChanged.ctor(Sadk.Engine.Simulation.EntityId Entity, System.Int32 State)
 System.Int32 Sadk.Engine.Simulation.EntityStateChanged.State { get; init; }
 override System.Type Sadk.Engine.Simulation.EntityStateChanged.EqualityContract { protected get; }
+type sealed class Sadk.Engine.Simulation.EventDispatcher
+Sadk.Engine.Simulation.EventDispatcher.ctor()
+Sadk.Engine.Simulation.IEventSubscription Sadk.Engine.Simulation.EventDispatcher.On<T>(System.Action<T> handler, System.Object? owner = null)
+System.Action<Sadk.Engine.Simulation.IEventSubscription, System.Exception>? Sadk.Engine.Simulation.EventDispatcher.HandlerFailed { get; init; }
+System.Boolean Sadk.Engine.Simulation.EventDispatcher.HasHandlers(System.Type type)
+System.Boolean Sadk.Engine.Simulation.EventDispatcher.IsEmpty { get; }
+System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.IEventSubscription> Sadk.Engine.Simulation.EventDispatcher.Subscriptions { get; }
+System.Void Sadk.Engine.Simulation.EventDispatcher.Dispatch(Sadk.Engine.Simulation.SimEvent e)
 type sealed record Sadk.Engine.Simulation.FightChanged : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.FightChanged>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.FightChanged.Fight { get; init; }
 Sadk.Engine.Simulation.FightChanged.ctor(Sadk.Engine.Simulation.EntityId Fight)
@@ -9879,16 +9950,21 @@ default System.ValueTuple<System.Single, System.Single>? Sadk.Engine.Simulation.
 type interface Sadk.Engine.Simulation.ICommandHandler [Slot("commandHandler", Pieces = true)]
 Sadk.Engine.Simulation.CommandResult Sadk.Engine.Simulation.ICommandHandler.Validate(Sadk.Engine.Simulation.IGameCommand command, Sadk.Engine.Simulation.CommandContext ctx)
 System.Void Sadk.Engine.Simulation.ICommandHandler.Execute(Sadk.Engine.Simulation.IGameCommand command, Sadk.Engine.Simulation.CommandContext ctx)
+type interface Sadk.Engine.Simulation.IComponentKindOwner
+System.Void Sadk.Engine.Simulation.IComponentKindOwner.ComponentsChanged(Sadk.Engine.Simulation.ComponentHolder holder, Sadk.Engine.Simulation.ComponentSet? set)
 type interface Sadk.Engine.Simulation.IComponentStateView<TView>
 TView Sadk.Engine.Simulation.IComponentStateView<TView>.View(in Sadk.Engine.Simulation.ComponentContext component)
 type interface Sadk.Engine.Simulation.IComponentType : Sadk.Engine.Simulation.ISlotUseCheck [Slot("component", Pieces = true)]
 Sadk.Engine.Simulation.ComponentState Sadk.Engine.Simulation.IComponentType.Create(in Sadk.Engine.Simulation.ComponentContext component)
 default Sadk.Engine.Simulation.CommandResult Sadk.Engine.Simulation.IComponentType.Validate(Sadk.Engine.Simulation.ComponentState state, System.Int32 action, in Sadk.Engine.Simulation.ComponentContext component, Sadk.Engine.Simulation.CommandContext command)
 default System.Boolean Sadk.Engine.Simulation.IComponentType.OnConstructionSite { get; }
+default System.String? Sadk.Engine.Simulation.IComponentType.AttachTo { get; }
 default System.Void Sadk.Engine.Simulation.IComponentType.Execute(Sadk.Engine.Simulation.ComponentState state, System.Int32 action, in Sadk.Engine.Simulation.ComponentContext component, Sadk.Engine.Simulation.CommandContext command)
 type interface Sadk.Engine.Simulation.IComponentView
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ComponentSection> Sadk.Engine.Simulation.IComponentView.SectionsOf(Sadk.Engine.Simulation.EntityId entity)
 TView? Sadk.Engine.Simulation.IComponentView.StateOf<TView>(Sadk.Engine.Simulation.EntityId entity, System.String? component = null)
+default System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ComponentSection> Sadk.Engine.Simulation.IComponentView.SectionsOf(Sadk.Engine.Simulation.ComponentHolder holder)
+default TView? Sadk.Engine.Simulation.IComponentView.StateOf<TView>(Sadk.Engine.Simulation.ComponentHolder holder, System.String? component = null)
 type interface Sadk.Engine.Simulation.IEntityView
 Sadk.Engine.Registry.RegistryEntry? Sadk.Engine.Simulation.IEntityView.Type { get; }
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.IEntityView.Id { get; }
@@ -9896,6 +9972,10 @@ Sadk.Engine.Simulation.EntityKind Sadk.Engine.Simulation.IEntityView.Kind { get;
 Sadk.Engine.Simulation.FinePos Sadk.Engine.Simulation.IEntityView.FinePos { get; }
 Sadk.Engine.Simulation.MapPos Sadk.Engine.Simulation.IEntityView.Cell { get; }
 System.Int32 Sadk.Engine.Simulation.IEntityView.Owner { get; }
+type interface Sadk.Engine.Simulation.IEventSubscription : System.IDisposable
+System.Boolean Sadk.Engine.Simulation.IEventSubscription.Active { get; }
+System.Object? Sadk.Engine.Simulation.IEventSubscription.Owner { get; }
+System.Type Sadk.Engine.Simulation.IEventSubscription.EventType { get; }
 type interface Sadk.Engine.Simulation.IFightListView
 System.Boolean Sadk.Engine.Simulation.IFightListView.IsPlayerInvolved(System.Int32 player)
 type interface Sadk.Engine.Simulation.IFightView : Sadk.Engine.Simulation.IEntityView
@@ -10311,6 +10391,16 @@ type sealed class Sadk.Engine.Simulation.MissingTribeException : System.Exceptio
 Sadk.Engine.Simulation.MissingTribeException.ctor(System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Int32, System.Int32>> players)
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Int32, System.Int32>> Sadk.Engine.Simulation.MissingTribeException.Players { get; }
 System.String Sadk.Engine.Simulation.MissingTribeException.Text(Sadk.Engine.Simulation.MapContent content)
+type record struct Sadk.Engine.Simulation.ModState : System.IEquatable<Sadk.Engine.Simulation.ModState>
+Sadk.Engine.Simulation.ModState.ctor(System.String Name)
+System.Int32 Sadk.Engine.Simulation.ModState.Id { get; }
+System.String Sadk.Engine.Simulation.ModState.Name { get; init; }
+override System.String Sadk.Engine.Simulation.ModState.ToString()
+static System.Int32 Sadk.Engine.Simulation.ModState.op_Implicit(Sadk.Engine.Simulation.ModState state)
+type static class Sadk.Engine.Simulation.ModStates
+const System.Int32 Sadk.Engine.Simulation.ModStates.First = 256
+static System.Boolean Sadk.Engine.Simulation.ModStates.IsModState(System.Int32 state)
+static System.Int32 Sadk.Engine.Simulation.ModStates.IdOf(System.String name)
 Sadk.Engine.Simulation.MapPos Sadk.Engine.Simulation.MotionSample.PathStart { get; init; }
 Sadk.Engine.Simulation.MapPos Sadk.Engine.Simulation.MotionSample.PathTarget { get; init; }
 System.Int32 Sadk.Engine.Simulation.MotionSample.PathCount { get; init; }
@@ -10893,9 +10983,9 @@ static System.UInt32 Sadk.Engine.Simulation.SimRandom.DefaultSeed { get; }
 type abstract class Sadk.Engine.Simulation.SimSystem
 Sadk.Engine.Simulation.World Sadk.Engine.Simulation.SimSystem.World { get; }
 System.String Sadk.Engine.Simulation.SimSystem.Id { get; }
+protected Sadk.Engine.Simulation.IEventSubscription Sadk.Engine.Simulation.SimSystem.On<T>(System.Action<T> handler)
 protected Sadk.Engine.Simulation.SimSystem.ctor()
 protected System.Int32 Sadk.Engine.Simulation.SimSystem.PiecesByMapArea(System.Int32 cellsPerPiece)
-protected System.Void Sadk.Engine.Simulation.SimSystem.On<T>(System.Action<T> handler)
 static System.Range Sadk.Engine.Simulation.SimSystem.PieceRange(System.Int32 count, System.Int32 piece, System.Int32 pieces)
 virtual System.Int32 Sadk.Engine.Simulation.SimSystem.StatePieces { get; }
 virtual System.Void Sadk.Engine.Simulation.SimSystem.Build(Sadk.Engine.Simulation.WorldBuildPhase phase, Sadk.Engine.Simulation.WorldBuild build)
@@ -11075,7 +11165,9 @@ override System.Type Sadk.Engine.Simulation.WorkplaceChanged.EqualityContract { 
 type sealed class Sadk.Engine.Simulation.World : Sadk.Engine.Simulation.IWorldView
 Sadk.Engine.Registry.Registry? Sadk.Engine.Simulation.World.Registry { get; }
 Sadk.Engine.Simulation.CommandResult Sadk.Engine.Simulation.World.Execute(Sadk.Engine.Simulation.IGameCommand command, System.Int32 sender)
+Sadk.Engine.Simulation.ComponentStore Sadk.Engine.Simulation.World.Components { get; }
 Sadk.Engine.Simulation.ICommandHandler Sadk.Engine.Simulation.World.HandlerOf(Sadk.Engine.Simulation.CommandType type)
+Sadk.Engine.Simulation.IEventSubscription Sadk.Engine.Simulation.World.On<T>(Sadk.Engine.Simulation.SimSystem owner, System.Action<T> handler)
 Sadk.Engine.Simulation.IMapView? Sadk.Engine.Simulation.World.Map { get; }
 Sadk.Engine.Simulation.IMessageArchive? Sadk.Engine.Simulation.World.SavingMessages { get; }
 Sadk.Engine.Simulation.LogicClock Sadk.Engine.Simulation.World.CurrentClock { get; }
@@ -11108,6 +11200,7 @@ System.Boolean Sadk.Engine.Simulation.World.WarnOnce(System.String key, System.S
 System.Byte[] Sadk.Engine.Simulation.World.Save(Sadk.Engine.Simulation.LogicClock clock, Sadk.Engine.Simulation.IMessageArchive? messages = null)
 System.Byte[] Sadk.Engine.Simulation.World.SaveInlineForm(Sadk.Engine.Simulation.LogicClock clock, Sadk.Engine.Simulation.IMessageArchive? messages = null)
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Mods.ModPatch> Sadk.Engine.Simulation.World.SimulationPatches { get; }
+System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.IEventSubscription> Sadk.Engine.Simulation.World.EventSubscriptions { get; }
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.SimSystem> Sadk.Engine.Simulation.World.Systems { get; }
 System.Collections.Generic.IReadOnlyList<Sadk.Formats.Map.MapSection> Sadk.Engine.Simulation.World.KeptSections { get; }
 System.Collections.Generic.IReadOnlyList<Sadk.Formats.Map.MapSection> Sadk.Engine.Simulation.World.MoveSections(System.Collections.Generic.IEnumerable<Sadk.Formats.Map.MapSection> sections, Sadk.Engine.Simulation.IMapMove move)
@@ -11132,7 +11225,6 @@ System.Void Sadk.Engine.Simulation.World.CollectMotion(System.Collections.Generi
 System.Void Sadk.Engine.Simulation.World.Emit(Sadk.Engine.Simulation.SimEvent e)
 System.Void Sadk.Engine.Simulation.World.ExportSections(Sadk.Formats.Map.S2mMap into)
 System.Void Sadk.Engine.Simulation.World.GuardThread(System.Int32 managedThreadId)
-System.Void Sadk.Engine.Simulation.World.On<T>(Sadk.Engine.Simulation.SimSystem owner, System.Action<T> handler)
 System.Void Sadk.Engine.Simulation.World.Query(Sadk.Engine.Simulation.EntityKind kind, Sadk.Engine.Simulation.GridRect cells, System.Collections.Generic.List<Sadk.Engine.Simulation.EntityId> into)
 System.Void Sadk.Engine.Simulation.World.Save(System.IO.Stream stream, Sadk.Engine.Simulation.LogicClock clock, Sadk.Engine.Simulation.IMessageArchive? messages = null)
 System.Void Sadk.Engine.Simulation.World.UpdateSystems()

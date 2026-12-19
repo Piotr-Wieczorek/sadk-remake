@@ -82,51 +82,36 @@ public sealed class ArcherySettings : ISettingsStage
 }
 
 /// <summary>
-/// The wounds of the settlers without life points the archery towers hit: the damage each has taken, saved and hashed with
-/// the match; a settler's entry goes with it.
+/// The wounds of a settler without life points the archery towers hit (the component <c>archery.wounds</c>): attached to the
+/// settler at its first wound, saved and hashed with the match by the world's component store, and gone with the settler.
 /// </summary>
-[SimSystem("archery.wounds", After = "core.game.military")]
-public sealed class Wounds : GameSystem, ISaveSection
+[SlotImplementation(Name)]
+public sealed class WoundsType : IComponentType
 {
-    readonly SortedDictionary<long, int> taken = new();
+    public const string Name = "archery.wounds";
 
-    public override void Start(MatchSetup setup) => On<EntityRemoved>(e => taken.Remove(e.Id.Value));
+    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) => Array.Empty<string>();
+
+    public ComponentState Create(in ComponentContext component) => new Wounds();
+}
+
+/// <summary>
+/// The damage one settler has taken.
+/// </summary>
+public sealed class Wounds : SavedComponentState
+{
+    [Saved] public int Taken { get; set; }
 
     /// <summary>
     /// The damage the settler has taken with this hit added.
     /// </summary>
-    public int Add(Settler settler, int damage) => taken[settler.Id.Value] = taken.GetValueOrDefault(settler.Id.Value) + damage;
+    public static int Add(World world, Settler settler, int damage) =>
+        world.Components.Ensure<Wounds>(settler.Id, WoundsType.Name) is { } wounds ? wounds.Taken += damage : damage;
 
     /// <summary>
     /// The damage the settler has taken.
     /// </summary>
-    public int Of(Settler settler) => taken.GetValueOrDefault(settler.Id.Value);
-
-    public void Save(SaveWriter w)
-    {
-        w.Int32(taken.Count);
-        foreach (var (id, damage) in taken)
-        {
-            w.Int64(id);
-            w.Int32(damage);
-        }
-    }
-
-    public void Load(SaveReader r, SaveLoad load)
-    {
-        taken.Clear();
-        int n = r.Int32();
-        for (int i = 0; i < n; i++) taken[r.Int64()] = r.Int32();
-    }
-
-    public override void WriteState(ChecksumWriter w)
-    {
-        foreach (var (id, damage) in taken)
-        {
-            w.Int64(id);
-            w.Int32(damage);
-        }
-    }
+    public static int Of(World world, Settler settler) => world.Components.Get<Wounds>(settler.Id, WoundsType.Name)?.Taken ?? 0;
 }
 
 /// <summary>
@@ -188,7 +173,7 @@ public sealed class ShooterState(int level, ShooterType type) : ComponentState
         else
         {
             // a settler without life points: the wound is counted at the shot, the arrow that reaches the life kills
-            bool lethal = hit && world.System<Wounds>().Add(target, damage) >= type.SettlerLife;
+            bool lethal = hit && Wounds.Add(world, target, damage) >= type.SettlerLife;
             tower.ShootAt(target, lethal ? damage : 0, bow.ProjectileType);
             if (lethal)
             {

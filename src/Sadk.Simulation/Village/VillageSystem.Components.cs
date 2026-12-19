@@ -7,21 +7,41 @@ namespace Core.Game.Village;
 /// <remarks>
 /// <para>
 /// The remake's components with their own state (docs/remake/mods.md §14.2), a remake addition without a counterpart in the
-/// original: a building type lists components by name (BuildingDef.Components, each a use of an IComponentType of the mod set);
-/// the village makes their states when the building is finished (at placement for a type that asks for its construction site),
-/// ticks them after its own update (VillageRemakeStateSystem.Update), keeps them on an upgrade (by name) and a change of owner,
-/// and removes them with the building. VillageRemakeStateSystem saves and checksums them. A building of the original's data has
-/// none: nothing here changes its state.
+/// original: a building type lists components by name (BuildingDef.Components, each a use of an IComponentType of the mod set),
+/// a type may attach itself to every building, and an operation attaches one to a single building. The states are in the
+/// world's store (ComponentStore), whose building kind the village owns: it makes their states when the building is finished
+/// (at placement for a type that asks for its construction site), ticks them after its own update
+/// (VillageRemakeStateSystem.Update), keeps them on an upgrade (by name) and a change of owner, and removes them with the
+/// building. VillageRemakeStateSystem saves and checksums them. A building of the original's data has none: nothing here
+/// changes its state.
 /// </para>
 /// </remarks>
 public sealed partial class VillageSystem : IComponentView
 {
+    static ComponentHolder HolderOf(Building b) => ComponentHolder.Entity(EntityKind.Building, b.Id);
+
+    /// <summary>
+    /// The village as the owner of the buildings' components in the world's store (<see cref="ComponentStore.Claim"/>).
+    /// </summary>
+    sealed class BuildingComponents(VillageSystem village) : IComponentKindOwner
+    {
+        /// <summary>
+        /// The store gave a building its first component or took its last (an operation's attach or detach): the building's
+        /// own reference follows.
+        /// </summary>
+        public void ComponentsChanged(ComponentHolder holder, ComponentSet? set)
+        {
+            if (village.ById(holder.EntityId) is { } b) b.ComponentSet = set;
+        }
+    }
+
     /// <summary>
     /// At the world's start: every definition's components named by a type of the world's catalog, their parameters as the
     /// type wants them; a problem is the load error of a world built outside a mod set (<see cref="ComponentTypes.Check"/>).
     /// </summary>
     void ResolveComponentTypes()
     {
+        World.Components.Claim(EntityKind.Building, new BuildingComponents(this));
         if (World.Registry is not { } registry) return;
         var diagnostics = new Diagnostics();
         ComponentTypes.Check(World.Catalog, registry, diagnostics);
@@ -38,19 +58,40 @@ public sealed partial class VillageSystem : IComponentView
     /// </summary>
     internal void SyncComponents(Building b)
     {
-        var uses = b.Definition.Components;
-        if (uses.Count == 0 && b.ComponentStates.Count == 0) return;
-        List<BuildingComponent>? next = null;
-        foreach (var use in uses)
-        {
-            var type = ComponentTypes.Of(World, use)
-                ?? throw new InvalidOperationException($"{b.Definition.Name}: no component type '{use.Use}' is registered");
-            if (!b.Finished && !type.OnConstructionSite) continue;
-            var c = b.Component(use.Use);
-            if (c is null || !ReferenceEquals(c.Type, type)) c = new BuildingComponent(use, type, type.Create(new ComponentContext(World, b.Id, use)));
-            (next ??= new()).Add(c);
-        }
-        b.SetComponents(next);
+        var store = World.Components;
+        if (!store.Active) return;
+        b.ComponentSet = store.Sync(HolderOf(b), b.Definition, site: !b.Finished);
+    }
+
+    /// <summary>
+    /// The building's components leave with it (its removal).
+    /// </summary>
+    internal void DropComponents(Building b)
+    {
+        if (b.ComponentSet is null) return;
+        World.Components.Remove(HolderOf(b));
+        b.ComponentSet = null;
+    }
+
+    /// <summary>
+    /// Takes the building's components out of the store, for the building that follows it (a change of owner).
+    /// </summary>
+    internal ComponentSet? TakeComponents(Building b)
+    {
+        if (b.ComponentSet is null) return null;
+        var taken = World.Components.Take(HolderOf(b));
+        b.ComponentSet = null;
+        return taken;
+    }
+
+    /// <summary>
+    /// Gives the components taken from the building before it (<see cref="TakeComponents"/>) to <paramref name="b"/>.
+    /// </summary>
+    internal void GiveComponents(Building b, ComponentSet? taken)
+    {
+        if (taken is null) return;
+        World.Components.Give(HolderOf(b), taken);
+        b.ComponentSet = taken;
     }
 
     /// <summary>
@@ -60,16 +101,8 @@ public sealed partial class VillageSystem : IComponentView
     /// </summary>
     internal void UpdateComponents()
     {
-        for (int i = 0; i < buildings.Count; i++)
-        {
-            var b = buildings[i];
-            var components = b.ComponentStates;
-            for (int k = 0; k < components.Count; k++)
-            {
-                var c = components[k];
-                c.State.Tick(new ComponentContext(World, b.Id, c.Use));
-            }
-        }
+        if (World.Components.Count == 0) return;
+        for (int i = 0; i < buildings.Count; i++) buildings[i].ComponentSet?.Tick(World);
     }
 
     /// <summary>
@@ -83,56 +116,23 @@ public sealed partial class VillageSystem : IComponentView
         return false;
     }
 
-    /// <summary>
-    /// The building and component an action of <see cref="ComponentAction"/> names, with the context its type sees; null when
-    /// the building or the component is not there.
-    /// </summary>
-    internal (BuildingComponent Component, ComponentContext Context)? ComponentOf(long building, string name) =>
-        ById(new EntityId(building)) is { } b && b.Component(name) is { } c ? (c, new ComponentContext(World, b.Id, c.Use)) : null;
+    /// <inheritdoc/>
+    public IReadOnlyList<ComponentSection> SectionsOf(EntityId entity) => World.Components.SectionsOf(entity);
 
     /// <inheritdoc/>
-    public IReadOnlyList<ComponentSection> SectionsOf(EntityId entity)
-    {
-        if (ById(entity) is not { } b || b.ComponentStates.Count == 0) return Array.Empty<ComponentSection>();
-        List<ComponentSection>? sections = null;
-        foreach (var c in b.ComponentStates)
-        {
-            var context = new ComponentContext(World, b.Id, c.Use);
-            var rows = new List<ComponentRow>();
-            string title;
-            // a section written as data takes the place of the one the state describes
-            if (World.Registry is { } registry && ComponentSections.Of(registry, c.Name) is { } written)
-            {
-                ComponentSections.Describe(written, c.State, context, rows);
-                title = ComponentSections.TitleOf(written, c.State, context);
-            }
-            else if (c.State is IInspectable inspectable)
-            {
-                inspectable.Describe(context, rows);
-                title = inspectable.Title;
-            }
-            else continue;
-            (sections ??= new()).Add(new ComponentSection(c.Name, title, rows));
-        }
-        return (IReadOnlyList<ComponentSection>?)sections ?? Array.Empty<ComponentSection>();
-    }
+    public TView? StateOf<TView>(EntityId entity, string? component = null) where TView : class => World.Components.StateOf<TView>(entity, component);
 
     /// <inheritdoc/>
-    public TView? StateOf<TView>(EntityId entity, string? component = null) where TView : class
-    {
-        if (typeof(ComponentState).IsAssignableFrom(typeof(TView)))
-            throw new ArgumentException($"{typeof(TView).Name} is a component state; ask for a snapshot type of its own");
-        if (ById(entity) is not { } b) return null;
-        foreach (var c in b.ComponentStates)
-            if ((component is null || c.Name == component) && c.State is IComponentStateView<TView> view)
-                return view.View(new ComponentContext(World, b.Id, c.Use));
-        return null;
-    }
+    public IReadOnlyList<ComponentSection> SectionsOf(ComponentHolder holder) => World.Components.SectionsOf(holder);
+
+    /// <inheritdoc/>
+    public TView? StateOf<TView>(ComponentHolder holder, string? component = null) where TView : class => World.Components.StateOf<TView>(holder, component);
 }
 
 /// <summary>
 /// A button of a component's panel section (mods.md §14.2, <see cref="ComponentButton"/>): the action <c>Action</c> of the
-/// component named <c>Component</c> of the building <c>Entity</c>, validated and executed by the component's type
+/// component named <c>Component</c> of the entity <c>Entity</c> (a building, or any other entity with components), validated
+/// and executed by the component's type
 /// (<see cref="IComponentType.Validate"/>, <see cref="IComponentType.Execute"/>). A remake command without an original id.
 /// </summary>
 [ModApi]
@@ -140,13 +140,13 @@ public sealed partial class VillageSystem : IComponentView
 public sealed record ComponentAction(long Entity, string Component, int Action) : IGameCommand
 {
     public CommandResult Validate(CommandContext ctx) =>
-        ctx.World.System<VillageSystem>().ComponentOf(Entity, Component) is not { } found
+        ctx.World.Components.Of(new EntityId(Entity))?.Get(Component) is not { } found
             ? CommandResult.Refused("no-such-component")
-            : found.Component.Type.Validate(found.Component.State, Action, found.Context, ctx);
+            : found.Type.Validate(found.State, Action, found.Context(ctx.World), ctx);
 
     public void Execute(CommandContext ctx)
     {
-        if (ctx.World.System<VillageSystem>().ComponentOf(Entity, Component) is { } found)
-            found.Component.Type.Execute(found.Component.State, Action, found.Context, ctx);
+        if (ctx.World.Components.Of(new EntityId(Entity))?.Get(Component) is { } found)
+            found.Type.Execute(found.State, Action, found.Context(ctx.World), ctx);
     }
 }

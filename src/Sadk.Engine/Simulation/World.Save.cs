@@ -120,6 +120,13 @@ public sealed partial class World
             if (SavedFields.Has(s.GetType())) SavedFields.Save(s, ext);
             extensions.Add((s.Id, ext.ToArray()));
         }
+        // the components no system owns, only while there is one (ComponentStore)
+        if (Components.HasOwn)
+        {
+            var ext = new SaveWriter(0x400);
+            Components.Save(ext);
+            extensions.Add((ComponentStore.SectionId, ext.ToArray()));
+        }
         SaveGame.WriteRemakePart(w, this, extensions, tails);
         return w.ToArray();
     }
@@ -276,8 +283,13 @@ public sealed partial class World
             }
             else load.Warn($"the save has no section of {s.Id}: its state is the one the map part gave it");
         }
+        if (save.Extension(ComponentStore.SectionId, Registry) is { } components)
+        {
+            Components.Load(components, load);
+            components.ExpectEnd($"the extension section {ComponentStore.SectionId}");
+        }
         foreach (var id in save.Extensions.Keys)
-            if (SystemById(id) is not { } owner || !IsSection(owner, SavePart.Extension))
+            if (id != ComponentStore.SectionId && (SystemById(id) is not { } owner || !IsSection(owner, SavePart.Extension)))
                 load.Warn($"the save's section of {id} has no system in this mod set: skipped");
         // what the save ran with (its mods, systems, rules, startup settings): a mod set that differs plays on by its own,
         // which differs from the saved match from here on (docs/remake/mods.md §10, §14 item 7)
@@ -341,6 +353,7 @@ public sealed partial class World
         Random.WriteChecksum(w);
         Session.WriteChecksum(w);
         Ids.WriteChecksum(w);
+        Components.Write(w, state: true);
         result[0] = (HeadPart, w.Value);
         for (int i = 0; i < systems.Length; i++)
         {

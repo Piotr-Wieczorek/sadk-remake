@@ -116,6 +116,23 @@ public sealed class MilitaryModTests : IDisposable
         Assert.NotNull(carrier);
         var host = MatchKit.Host(world);
         var events = new List<SimEvent>();
+        // the first wound is the carrier's component: a save holds it, and the loaded match runs on in step
+        for (int i = 0; i < 3000 && WoundsOf(world, carrier.Id) == 0; i++) events.AddRange(host.Step(1).Records.SelectMany(r => r.Events.ToArray()));
+        int wounded = WoundsOf(world, carrier.Id);
+        Assert.True(wounded > 0 && !carrier.IsDying, $"wounded {wounded}");
+        var bytes = host.Save();
+        var loaded = World.Load(set.Simulation!, set.Registry, SaveGame.Parse(bytes, set.Registry));
+        Assert.Empty(loaded.BuildWarnings);
+        Assert.Equal(wounded, WoundsOf(loaded, carrier.Id));
+        var loadedHost = MatchKit.Host(loaded);
+        loadedHost.Flush();
+        Assert.Equal(bytes, loadedHost.Save());
+        for (int i = 0; i < 20; i++)
+        {
+            events.AddRange(host.Step(1).Records.SelectMany(r => r.Events.ToArray()));
+            loadedHost.Step(1);
+            Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
+        }
         for (int i = 0; i < 3000 && !carrier.IsDying; i++) events.AddRange(host.Step(1).Records.SelectMany(r => r.Events.ToArray()));
         Assert.True(carrier.IsDying, "the carrier was not killed");
         // 30 life points and the bow's damage: several arrows, some of them misses by the bow roll and the distance
@@ -131,6 +148,7 @@ public sealed class MilitaryModTests : IDisposable
         for (int i = 0; i < 200 && world.System<SettlerSystem>().ById(carrier.Id) is not null; i++)
             dying.AddRange(host.Step(1).Records.SelectMany(r => r.Events.ToArray()));
         Assert.Contains(dying.OfType<EntityRemoved>(), e => e.Id == carrier.Id && e.Reason == RemoveReason.Died);
+        Assert.Empty(world.Components.All("archery.wounds"));   // the wounds went with the carrier
         if (world.System<SettlerSystem>().SkeletonDoodad is not null)
             Assert.Contains(dying.OfType<EntityAdded>(), e => e.Kind == EntityKind.Doodad && e.Reason == AddReason.Spawned);
     }
@@ -215,6 +233,10 @@ public sealed class MilitaryModTests : IDisposable
     }
 
     // the mod's state type is the mod's; the test reads it through reflection, as the mod is loaded in its own context
+    // the mod is loaded from its folder, so its state is read by name
+    static int WoundsOf(World world, EntityId settler) =>
+        world.Components.Get<ComponentState>(settler, "archery.wounds") is { } w ? (int)w.GetType().GetProperty("Taken")!.GetValue(w)! : 0;
+
     static int ShotsOf(Building b) => (int)b.Component("archery.shooter")!.State.GetType().GetProperty("Shots")!.GetValue(b.Component("archery.shooter")!.State)!;
 
     static int CooldownOf(Building b) => (int)b.Component("archery.shooter")!.State.GetType().GetProperty("Cooldown")!.GetValue(b.Component("archery.shooter")!.State)!;

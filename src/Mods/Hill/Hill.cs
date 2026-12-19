@@ -7,6 +7,7 @@ using Core.Game.MapScript;
 using Core.Game.Statistics;
 using Core.Game.Victory;
 using Core.Game.Village;
+using Sadk.Engine.Content;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Simulation;
@@ -54,12 +55,31 @@ public sealed class HillMatches(IVictoryConditionRule below) : VictoryConditionL
 }
 
 /// <summary>
-/// What the hill remembers, saved with the match: per player the ticks it has held the hill without a break.
+/// What the hill remembers of a player: the ticks it has held the hill without a break (the player's component
+/// <c>hill.held</c>, attached at the condition's first count), saved, loaded and hashed with the match by the world's
+/// component store.
 /// </summary>
-[SimSystem("hill.state", Before = "core.game.victory")]
-public sealed class HillState : SimSystem
+[SlotImplementation(Name)]
+public sealed class HeldType : IComponentType
 {
-    [Saved] public int[] HeldTicks = new int[PlayerTable.SlotCount];
+    public const string Name = "hill.held";
+
+    public IEnumerable<string> CheckParameters(SlotUse use, Sadk.Engine.Registry.Registry registry) => Array.Empty<string>();
+
+    public ComponentState Create(in ComponentContext component) => new Held();
+}
+
+/// <summary>
+/// The ticks one player has held the hill without a break.
+/// </summary>
+public sealed class Held : SavedComponentState
+{
+    [Saved] public int Ticks { get; set; }
+
+    /// <summary>
+    /// The ticks the player has held the hill; 0 before the condition counted for it.
+    /// </summary>
+    public static int Of(World world, int player) => world.Components.Get<Held>(ComponentHolder.Player(player), HeldType.Name)?.Ticks ?? 0;
 }
 
 /// <summary>
@@ -95,14 +115,14 @@ public sealed class HoldTheHill : VictoryCondition
             cells++;
             if (map.TerritoryAt(cell) == player) owned++;
         }
-        var held = c.World.System<HillState>().HeldTicks;
-        held[player] = cells > 0 && owned * 2 > cells ? held[player] + 1 : 0;
+        var held = c.World.Components.Ensure<Held>(ComponentHolder.Player(player), HeldType.Name)!;
+        held.Ticks = cells > 0 && owned * 2 > cells ? held.Ticks + 1 : 0;
     }
 
-    public override bool IsReached(in VictoryContext c, int player) => c.World.System<HillState>().HeldTicks[player] >= Ticks;
+    public override bool IsReached(in VictoryContext c, int player) => Held.Of(c.World, player) >= Ticks;
 
     public override (int Current, int Goal) Progress(in VictoryContext c, int player) =>
-        (Math.Min(c.World.System<HillState>().HeldTicks[player], Ticks), Ticks);
+        (Math.Min(Held.Of(c.World, player), Ticks), Ticks);
 
     public override bool ShowsProgress(in VictoryContext c) => true;
 }
@@ -115,7 +135,7 @@ public sealed class HeldTicksStatistic : StatisticCategory
 {
     public override int Phase => 4;
 
-    protected override int Sample(int player) => World.System<HillState>().HeldTicks[player];
+    protected override int Sample(int player) => Held.Of(World, player);
 }
 
 /// <summary>
@@ -129,8 +149,7 @@ public sealed class HillFunctions : MapScriptLibrary
     public LuaResult HeldTicks(LuaArgs a)
     {
         int player = a.Int(0);
-        if (!IsSlot(player) || Sys<HillState>() is not { } state) return LuaResult.None;
-        return LuaResult.Of(state.HeldTicks[player]);
+        return IsSlot(player) ? LuaResult.Of(Held.Of(World, player)) : LuaResult.None;
     }
 }
 

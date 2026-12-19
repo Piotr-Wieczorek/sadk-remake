@@ -20,7 +20,7 @@ namespace Sadk.Tests.Mods;
 /// The acceptance mod of round 2's computer players, map scripts, statistics and victory (<c>src/Mods/Hill</c>), loaded
 /// as a player's mod after core.game on the converted installation and played on MP_2P_ladybird_isle with its computer player
 /// in slot 1 (a Bavarian): the victory condition <c>hill.hold</c> chosen by the rule <c>victory.condition</c>, its progress in
-/// <c>[Saved]</c> state through a save and a load, a statistics category, a map-script function in core.game's <c>logic</c>
+/// a component of each player through a save and a load, a statistics category, a map-script function in core.game's <c>logic</c>
 /// table, and a computer player that builds the mod's banner weaver because the mod wants and weighs its banners. Only
 /// <c>[ModApi]</c> members, no Harmony. Skipped without a conversion.
 /// </summary>
@@ -50,8 +50,9 @@ public sealed class HillModTests : IDisposable
         var (decided, _) = Run(world, 150);
         Assert.Null(decided);
         Assert.Equal("!HILL_QUEST", world.System<MapScriptSystem>().Quests[0].Id);
-        var state = world.Systems.Single(s => s.Id == "hill.state");
-        int held = (int)((int[])state.GetType().GetField("HeldTicks")!.GetValue(state)!)[1];
+        // the held ticks are the player's component (the mod is loaded in its own context: read by name)
+        var state = world.Components.Get<ComponentState>(ComponentHolder.Player(1), "hill.held")!;
+        int held = (int)state.GetType().GetProperty("Ticks")!.GetValue(state)!;
         Assert.InRange(held, 140, 151);
         Assert.Equal((held, 300), victory.ProgressOf(1));
 
@@ -64,6 +65,7 @@ public sealed class HillModTests : IDisposable
         var save = world.Save(world.CurrentClock);
         var loaded = World.Load(set.Simulation!, set.Registry, SaveGame.Parse(save, set.Registry));
         Assert.Empty(loaded.BuildWarnings);
+        Assert.Equal(save, loaded.Save(loaded.CurrentClock));
         Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
         var (a, aEvents) = Run(world, 200);
         var (b, _) = Run(loaded, 200);

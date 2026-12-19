@@ -9,6 +9,79 @@ minor while the game is 0.x (`docs/development.md` "Versions"); a member to be r
 
 ## 0.4.0
 
+**One event dispatcher, delivery to base types** (`EventDispatcher`, design-principles §4.5; source compatible unless a
+handler of a base event relied on not seeing the derived ones; a mod built against 0.3 is built again).
+
+- `System.Void Sadk.Engine.Simulation.World.On<T>(Sadk.Engine.Simulation.SimSystem owner, System.Action<T> handler)`
+  Now returns `IEventSubscription` (dispose it to stop). Nothing to change in a mod's source.
+- `protected System.Void Sadk.Engine.Simulation.SimSystem.On<T>(System.Action<T> handler)`
+  Now returns `IEventSubscription`. Nothing to change in a mod's source.
+- Behaviour, no line changed: `World.On<T>`, `SimSystem.On<T>`, `MatchEvents.On<T>` and a C# map script's `On<T>` hand a
+  handler the events of `T` **and of every type derived from it**; before, only events of exactly `T`. The base events with
+  derived types are `EntityAdded` (`BuildingAdded`, `StreetAdded`, `RemainsAdded`, `ProjectileAdded`, `ShipRouteAdded`,
+  `DepositShown`) and `EntityRemoved` (`BuildingRemoved`). A handler of `EntityAdded` or `EntityRemoved` that means one
+  kind tests `e.Kind` (a `GameSystem`'s `OnSettlerSpawned` and `OnSettlerRemoved` do); one that kept state per entity id
+  and assumed it saw no buildings checks the kind before it acts.
+
+Release note: events reach the handlers of their base types too (`On<EntityRemoved>` now also gets `BuildingRemoved`);
+`On<T>` returns a subscription that can be disposed.
+
+**Components on everything: the engine's store** (`ComponentStore`, `World.Components`; a mod that only lists components
+on building types and reads them with `building.Component<T>(name)` compiles unchanged).
+
+- `type sealed record Core.Game.Village.BuildingComponent : System.IEquatable<Core.Game.Village.BuildingComponent>`
+  and its members:
+  `Core.Game.Village.BuildingComponent.ctor(Sadk.Engine.Content.SlotUse Use, Sadk.Engine.Simulation.IComponentType Type, Sadk.Engine.Simulation.ComponentState State)`,
+  `Sadk.Engine.Content.SlotUse Core.Game.Village.BuildingComponent.Use { get; init; }`,
+  `Sadk.Engine.Simulation.IComponentType Core.Game.Village.BuildingComponent.Type { get; init; }`,
+  `Sadk.Engine.Simulation.ComponentState Core.Game.Village.BuildingComponent.State { get; init; }`,
+  `System.String Core.Game.Village.BuildingComponent.Name { get; }`.
+  Replaced by the engine's `ComponentInstance` (`Sadk.Engine.Simulation`), with the same `Use`, `Type`, `State` and
+  `Name`, and `Holder`, `Origin`, `Live`, `Context`; the store makes it, so it has no public constructor.
+- `System.Collections.Generic.IReadOnlyList<Core.Game.Village.BuildingComponent> Core.Game.Village.Building.ComponentStates { get; }`
+  Now `IReadOnlyList<ComponentInstance>`: the listed components in the type's order, then those of the building's kind
+  and of operations, by name.
+- `Core.Game.Village.BuildingComponent? Core.Game.Village.Building.Component(System.String name)`
+  Now returns `ComponentInstance?`.
+- Behaviour, no line changed: `ComponentTypes.Check` accepts components on any definition (before: an error outside
+  building types); `ComponentAction` reaches the component of any entity; a saved building component whose name the
+  building's type does not list is kept as attached by an operation when its type is registered (before: skipped with a
+  warning).
+- The shipped mods' saves: their per-entity and per-player tables are components now, so a save of 0.3 made with one of
+  them loads with a warning and without that state: Archery's wounds (the system `archery.wounds` is gone), Guild's planks
+  per sawmill (`GuildLedger.Planks`), WarehouseBan's bans (the section of `warehouseban.bans`), NavalCombatFix's lent
+  ships, defence holds and waits (`CombatBook.LentShips`, `Holds`, `WaitSince`, `InvasionSystem.WaitStarts`: read-only
+  views now), Hill's held ticks (the system `hill.state` is gone; `Held.Of(world, player)`); a builder promised by
+  BuilderProfession before the save walks home as a plain builder (his promise was his look). The base game's saves are
+  unchanged.
+- The shipped mods' behaviour: Archery's wounds stay with a settler through a change of profession (before: a settler's
+  type change healed them). The others behave as before.
+
+Release note: mods keep state on any entity, a player or the match as components (`World.Components`); a save made with
+Archery, Guild, WarehouseBan, NavalCombatFix, BuilderProfession or Hill under 0.3 loads without those mods' per-entity and
+per-player state.
+
+**Mod states by name** (`ModState`, `ModStates`; mods.md §14.2): a state of a mod's own in a base game's state machine is
+declared by name and numbered by it, the same in every load order; the numbered constants go (a clean break).
+
+- `const System.Int32 Core.Game.Navy.MilitaryMission.FirstModState = 256`
+- `const System.Int32 Core.Game.Navy.ShipExpedition.FirstModState = 256`
+- `const System.Int32 Core.Game.Navy.ShipFerry.FirstModState = 256`
+- `const System.Int32 Core.Game.Settlers.NamedSettler.FirstModState = 256`
+- `const System.Int32 Core.Game.Transport.StreetCarrier.FirstModState = 256`
+
+  Declare each state as `public static readonly ModState Docked = new("mymod.docked");` (the mod's id first). It converts
+  to its number, so a comparison with a state and `Enter(Docked)` compile as before; a `case Docked:` becomes an `if` or a
+  `when` (a `ModState` is no constant). `ModStates.First` (0x100) is the lowest number of a mod state,
+  `ModStates.IsModState(state)` tells one. The load refuses one state name in two mods.
+- The shipped mods' saves: a save of 0.3 with a ship or settler in a mod's state (Fleet's docked ship, NavalCombatFix's
+  pickup and invasion, a herald walking or calling) holds the old number, which no handler knows in 0.4: that ship or
+  settler stands in an unknown state. The base game's saves are unchanged.
+
+Release note: a mod's own states are named (`ModState`) and keep their meaning whatever the load order; a save made under
+0.3 with a ship docked by Fleet, a NavalCombatFix pickup or invasion under way, or a herald loads with those in a state
+nothing drives.
+
 The breaks below are in the game since the release 0.3.3, which came out ahead of 0.4.0 (the maintainer's decision: 0.4.0
 is the reworked mod API) and named them in its notes. A mod that asks for `^0.3` loads in 0.3.3 and is changed where it
 uses one of them.

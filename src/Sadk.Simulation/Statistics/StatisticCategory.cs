@@ -16,7 +16,7 @@ namespace Core.Game.Statistics;
 /// public sealed class HeldTicks : StatisticCategory
 /// {
 ///     public override int Phase => 4;                                   // with the productivity
-///     protected override int Sample(int player) => World.System<Hill>().HeldTicks[player];
+///     protected override int Sample(int player) => Held.Of(World, player);         // the player's component
 /// }
 /// ]]></code>
 /// <see cref="StatisticsSystem.Categories"/> lists a match's categories in the systems' order.

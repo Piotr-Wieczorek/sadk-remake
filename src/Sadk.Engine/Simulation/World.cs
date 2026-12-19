@@ -118,7 +118,7 @@ public sealed partial class World : IWorldView
     readonly ConcurrentDictionary<Type, object?> views = new();
     readonly Dictionary<string, SimSystem> byId = new(StringComparer.Ordinal);
     readonly List<SimEvent> events = new();
-    readonly Dictionary<Type, List<(SimSystem Owner, Action<SimEvent> Handler)>> eventHandlers = new();
+    readonly EventDispatcher eventHandlers = new();
     int deliveredEvents;   // events[..deliveredEvents] have gone to the handlers (On)
 
     readonly List<string> warnings = new();
@@ -176,9 +176,11 @@ public sealed partial class World : IWorldView
             byId[systemTypes[i].Id] = systems[i];
         }
         providers = CapabilityArray<IEntityProvider>();
+        Components = new ComponentStore(this);
         inputMap = map;
         loading = inputs?.Save;
         Build(map, inputs?.Script);
+        Components.AfterBuild(events, warnings);
         deliveredEvents = events.Count;   // the build's events go to the presentation only (On)
         BuiltTick = Tick;
     }
@@ -476,54 +478,72 @@ public sealed partial class World : IWorldView
     }
 
     /// <summary>
-    /// <paramref name="handler"/> receives every event of exactly the type <typeparamref name="T"/> the world emits from its
-    /// first tick on: a command's events right after the command (<see cref="Execute"/>, in a tick or in the gap before one),
-    /// a system's events right after its <see cref="SimSystem.Update"/> returns and before the next system runs
-    /// (<see cref="UpdateSystems"/>), in the order they were emitted; one event's handlers in the order they subscribed. A handler may change the world:
-    /// it runs between systems, never inside one. The events it emits are delivered in the same pass. Subscribe in
+    /// <paramref name="handler"/> receives every event of the type <typeparamref name="T"/>, and of every type derived from it
+    /// (a handler of <see cref="EntityRemoved"/> also gets a <see cref="BuildingRemoved"/>; <see cref="EventDispatcher"/> has
+    /// the rule), that the world emits from its first tick on: a command's events right after the command
+    /// (<see cref="Execute"/>, in a tick or in the gap before one), a system's events right after its
+    /// <see cref="SimSystem.Update"/> returns and before the next system runs (<see cref="UpdateSystems"/>), in the order they
+    /// were emitted; one event's handlers in the order they subscribed, whatever type each asked for. A handler may change the
+    /// world: it runs between systems, never inside one. The events it emits are delivered in the same pass. Subscribe in
     /// <see cref="SimSystem.Start"/> (<see cref="SimSystem.On{T}"/>), which runs in the system order for a new world and a
     /// loaded one alike, so the order of the handlers is the order of their systems; the subscription lives as long as the
-    /// world. The events the build emits (a map's or a save's buildings) reach no handler. A world without handlers
-    /// updates exactly as before.
+    /// world, or until the result is disposed. The events the build emits (a map's or a save's buildings) reach no handler.
+    /// A world without handlers updates exactly as before, and a delivery allocates nothing.
     /// <para>
     /// A handler runs where the ticks run: in a match, on the simulation's own thread while the frame is drawn
     /// (sim-boundary.md §4.3). It may change the world but no Godot object; what it wants shown it emits as an event, which
     /// the match hands to its main-thread handlers after the tick (core.game's <c>MatchContext.Events</c>).
     /// </para>
+    /// <para>
+    /// A subscription is not saved: it is made again in <see cref="SimSystem.Start"/> after a load. A handler that is
+    /// disposed and subscribed by a rule of the match must follow saved state, so every peer and a loaded world have the same
+    /// handlers in the same order.
+    /// </para>
     /// </summary>
     /// <param name="owner">the subscribing system</param>
     /// <param name="handler">the reaction</param>
+    /// <returns>the subscription; dispose it to stop</returns>
     [ModApi]
-    public void On<T>(SimSystem owner, Action<T> handler) where T : SimEvent
-    {
-        void wrapper(SimEvent e) { if (e is T t) handler(t); }
-        if (eventHandlers.TryGetValue(typeof(T), out var list))
-        {
-            list.Add((owner, wrapper));
-        }
-        else
-        {
-            eventHandlers[typeof(T)] = [(owner, wrapper)];
-        }
-    }
+    public IEventSubscription On<T>(SimSystem owner, Action<T> handler) where T : SimEvent
+        => eventHandlers.On(handler, owner);
+
+    /// <summary>
+    /// The world's event handlers (<see cref="On{T}"/>), for diagnostics and tools: who listens to what, in which order.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IReadOnlyList<IEventSubscription> EventSubscriptions => eventHandlers.Subscriptions;
 
     /// <summary>
     /// The events emitted since the last delivery to their handlers (<see cref="On{T}"/>), in emission order.
     /// </summary>
     void DeliverEvents()
     {
-        for (; deliveredEvents < events.Count; deliveredEvents++)
+        if (Components.Active)
         {
-            var e = events[deliveredEvents];
-            if (eventHandlers.TryGetValue(e.GetType(), out var list))
+            // the components follow the entities: made before an event's handlers run, dropped after them
+            for (; deliveredEvents < events.Count; deliveredEvents++)
             {
-                foreach(var (_, handler) in list)
-                {
-                    handler(e);
-                }
+                var e = events[deliveredEvents];
+                Components.BeforeHandlers(e);
+                eventHandlers.Dispatch(e);
+                Components.AfterHandlers(e);
             }
+            return;
         }
+        if (eventHandlers.IsEmpty)
+        {
+            deliveredEvents = events.Count;
+            return;
+        }
+        for (; deliveredEvents < events.Count; deliveredEvents++) eventHandlers.Dispatch(events[deliveredEvents]);
     }
+
+    /// <summary>
+    /// The state mods keep on the world's entities, its players and the world itself (docs/remake/mods.md §14.2): made,
+    /// ticked, saved, hashed and dropped with their holder by the store.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ComponentStore Components { get; }
 
     /// <summary>
     /// Builds the world: <c>NLogic::System::SetUp</c> S 005280a0, then, with a map, <c>Game_LoadWorldFromDescriptor</c>
@@ -621,6 +641,8 @@ public sealed partial class World : IWorldView
             DeliverEvents();
             if (measure) systemTimes[i] = global::System.Diagnostics.Stopwatch.GetTimestamp() - start;
         }
+        // the components no system owns, after the last system (ComponentStore); nothing while none ticks
+        if (Components.Tick()) DeliverEvents();
     }
 
     long[] systemTimes = Array.Empty<long>();
@@ -783,7 +805,8 @@ public sealed partial class World : IWorldView
 
     /// <summary>
     /// The world's own part: the tick, the random generator (state and seed), the session's speed and net tick length, the unique id
-    /// counter, and what the match's mods and settings add (<see cref="WriteMatchChecksum"/>).
+    /// counter, what the match's mods and settings add (<see cref="WriteMatchChecksum"/>), and the components no system owns
+    /// (<see cref="ComponentStore"/>; nothing while there is none).
     /// </summary>
     void WriteHead(ChecksumWriter w)
     {
@@ -792,6 +815,7 @@ public sealed partial class World : IWorldView
         Session.WriteChecksum(w);
         Ids.WriteChecksum(w);
         WriteMatchChecksum(w);
+        Components.Write(w, state: true);
     }
 
     /// <summary>
@@ -836,6 +860,7 @@ public sealed partial class World : IWorldView
         WriteMatchChecksum(w);
         foreach (var s in systems) WriteSystemState(s, w);
         Ids.WriteChecksum(w);
+        Components.Write(w, state: true);
         return w.Value;
     }
 }

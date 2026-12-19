@@ -32,7 +32,7 @@ public sealed class NavalMission(IMilitaryMission below) : MilitaryMission(below
     /// The pickup's wait at its harbour for the soldiers it fetches (<c>retreat.cpp</c>, which used the game's state 2): boards
     /// the soldiers standing on the harbour until all are aboard or <see cref="PickupTimeout"/> ticks have passed.
     /// </summary>
-    public const int Pickup = FirstModState;
+    public static readonly ModState Pickup = new("navalcombatfix.pickup");
 
     /// <summary>
     /// The longest a defenders' ship waits after the attacked building is taken, for its harbour to change hands

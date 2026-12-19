@@ -13,7 +13,7 @@ namespace Core.Game.Navy;
 
 /// <summary>
 /// <c>EExpeditionState</c> (<c>Expedition +0x4c</c>; value 1 is not used): the states of <c>NNavy::Expedition::Update</c>
-/// S 005b8ac0 (<see cref="ShipExpedition"/>). A mod's states start at <see cref="ShipExpedition.FirstModState"/>.
+/// S 005b8ac0 (<see cref="ShipExpedition"/>). A mod's states are <see cref="ModState"/>s.
 /// </summary>
 [ModApi]
 public static class ExpeditionStates

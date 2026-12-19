@@ -55,8 +55,8 @@ public readonly record struct ExpeditionContext(NavySystem Navy, Ship Ship)
     public Harbour? Target => Navy.HarbourById(Ship.Movement.TargetHarbour);
 
     /// <summary>
-    /// The expedition enters a state: one of <see cref="ExpeditionStates"/>, or a mod's own from
-    /// <see cref="ShipExpedition.FirstModState"/>. Only the state changes, as the original's transitions change only it; the
+    /// The expedition enters a state: one of <see cref="ExpeditionStates"/>, or a mod's own
+    /// (<see cref="ModState"/>, numbered by its name). Only the state changes, as the original's transitions change only it; the
     /// expedition's activity is <see cref="Expeditions.AssignNearestIdleShip"/>'s and <see cref="Expeditions.ReleaseAndDeactivate"/>'s.
     /// </summary>
     public void Enter(int state) => Ship.ExpeditionState = state;
@@ -101,8 +101,8 @@ public sealed class ExpeditionAttribute(string name) : NamedAttribute(name);
 /// <para>
 /// A mod extends it by deriving from it and registering its class under the same name; a class that wraps the expedition
 /// before it (a constructor taking <see cref="IShipExpedition"/>, <see cref="StackedPiece{TSelf, TContract}"/>) keeps every
-/// step of the mods below it that it does not override (<c>base.Step</c> goes one mod down). Its own states are numbered from
-/// <see cref="FirstModState"/>: it enters one (<see cref="ExpeditionContext.Enter"/>), handles it in an override of
+/// step of the mods below it that it does not override (<c>base.Step</c> goes one mod down). Its own states are
+/// <see cref="ModState"/>s, numbered by their names (<see cref="ModStates"/>): it enters one (<see cref="ExpeditionContext.Enter"/>), handles it in an override of
 /// <see cref="UpdateState"/>, passing every other state to the base, and answers false in <see cref="ReturnsOnOwnRoute"/> for
 /// a state that goes on when both route ends are the player's. What a state needs to remember lives in the mod's own system;
 /// the state number is the ship's and saved with it.
@@ -124,11 +124,6 @@ public class ShipExpedition : StackedPiece<ShipExpedition, IShipExpedition>, ISh
     /// An expedition over the one registered before it.
     /// </summary>
     protected ShipExpedition(IShipExpedition below) : base(below) { }
-
-    /// <summary>
-    /// The first state number a mod's expedition may use; the original's are 0 and 2..8 (<see cref="ExpeditionStates"/>).
-    /// </summary>
-    public const int FirstModState = 0x100;
 
     /// <summary>
     /// <c>NNavy::Expedition::Update</c> S 005b8ac0 (navy.md §3.10), on still ticks in ship state 4; true when the expedition is
