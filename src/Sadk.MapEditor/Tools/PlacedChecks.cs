@@ -24,7 +24,7 @@ public static class PlacedChecks
 {
     public const string Id = "core.mapeditor.check.placed";
 
-    internal static IDisposable Register() => MapChecks.Registry.Register(new MapCheck(Id, 450, Run));
+    internal static void Register(Sadk.Engine.Mods.Registrar to) => to.Register(MapChecks.Registry, new MapCheck(Id, 450, Run));
 
     public static IEnumerable<MapProblem> Run(MapCheckInput input)
     {

@@ -52,6 +52,105 @@ game's includes compiles unchanged; one that samples these globals itself is cha
   texture, or through the include that owns the texture (`fow.gdshaderinc`, `terrain/occlusion.gdshaderinc`,
   `buildings/plot_cover.gdshaderinc`, the terrain's own includes).
 
+**The open registries** (docs/remake/mods.md §14.5; a clean break: the static `Register` methods are gone without a
+forwarding member, a mod that registers is changed and built again). Every registry is a `Registry<T>` behind a
+`RegistryKey<T>`; a mod registers with `ctx.Register(key, name, value, order)`, wraps with `ctx.Wrap(key, name, …)`, and
+its entries go with it by its id: no handle, no `ctx.Own`, no `OnUnload` for them.
+
+- `static System.IDisposable Sadk.Presentation.Rendering.WorldLayers.Register(System.String world, System.String name, System.Int32 order, System.Func<Sadk.Presentation.Rendering.IWorldLayer> create)`
+  `ctx.Register(WorldLayers.Of(world), name, create, order)` or `[WorldLayer(world, name, Order = …)]` on the layer class.
+- `static System.IDisposable Core.Game.Rendering.MapLayers.Register(System.String name, System.Int32 order, System.Func<Core.Game.Rendering.IMapLayer> create)`
+  `ctx.Register(MapLayers.Registry, name, create, order)` or `[MapLayer(name, Order = …)]`.
+- `static System.IDisposable Sadk.Presentation.Rendering.WorldServices.Register<T>(System.String world, System.Func<Sadk.Presentation.Rendering.WorldRenderer, T?, T?> create)`
+  `ctx.Register(WorldServices.Of(world), name, ScopeService<WorldRenderer>.Of<T>(create))`.
+- `static System.IDisposable Core.Game.Rendering.MapServices.Register<T>(System.Func<Core.Game.Rendering.MapRenderer, T?, T?> create)`
+  `ctx.Register(MapServices.Registry, name, MapServices.Of<T>(create))`.
+- `type sealed class Sadk.Presentation.Rendering.RenderServices`
+- `System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Type, System.Type>> Sadk.Presentation.Rendering.RenderServices.Offered { get; }`
+- `System.IDisposable Sadk.Presentation.Rendering.RenderServices.Provide<T>(T service)`
+- `System.Void Sadk.Presentation.Rendering.RenderServices.Clear()`
+- `T? Sadk.Presentation.Rendering.RenderServices.Get<T>()`
+  Now `RenderServices : ServiceContainer`; the members are inherited (`Get`, `Provide`, `Wrap`, `Offered`, `Clear`). Nothing to change in a mod's source.
+- `static System.IDisposable Core.Game.Rendering.Hud.HudWidgets.Register(System.String element, System.Int32 order, System.Func<Core.Game.Rendering.Hud.IHudWidget> create)`
+  `ctx.Register(HudWidgets.Registry, element, create, order)` or `[HudWidget(element, Order = …)]`.
+- `static System.IDisposable Core.Game.Rendering.MatchParts.Register(System.String name, System.Func<Core.Game.Rendering.MatchContext, System.IDisposable?> install)`
+- `static System.IDisposable Core.Game.Rendering.MatchParts.Register(System.String name, System.Int32 order, System.Func<Core.Game.Rendering.MatchContext, System.IDisposable?> install)`
+  `ctx.Register(MatchParts.Registry, name, install)` (order 1000, after the base game's, when none is given) or `ctx.Register(MatchParts.Registry, name, install, order)`.
+- `static System.IDisposable Core.Game.Rendering.Selection.InfoBoxes.Register(Core.Game.Rendering.Selection.IInfoBox box)`
+  `ctx.Register<IInfoBox>(InfoBoxes.Registry, box.Name, box)`.
+- `static System.IDisposable Core.Game.Rendering.Selection.InfoBoxes.RegisterChoice(System.Func<Sadk.Engine.Simulation.IWorldView, System.Int32, Core.Game.Rendering.Selection.SelectionTarget, System.String?> choose)`
+  `ctx.Register(InfoBoxes.Choices, name, rule)` (the last registered is asked first).
+- `static System.IDisposable Core.Game.Rendering.Selection.InfoBoxes.Extend(System.String box, System.Func<Core.Game.Rendering.Selection.InfoBoxPart, Core.Game.Rendering.Selection.InfoBoxExtension?> make)`
+- `static System.IDisposable Core.Game.Rendering.Selection.InfoBoxes.ExtendContent(System.String box, Core.Game.Rendering.Selection.BoxContentReader read)`
+- `static System.IDisposable Core.Game.Rendering.Selection.InfoBoxes.ExtendWithContent(System.String box, Core.Game.Rendering.Selection.BoxContentReader read, System.Func<Core.Game.Rendering.Selection.InfoBoxPart, Core.Game.Rendering.Selection.InfoBoxExtension?> make)`
+  `ctx.Register(InfoBoxes.Extensions, name, new BoxExtension(box, make, read))`, `make` or `read` left out as needed.
+- `static System.IDisposable Core.Game.Rendering.Selection.SelectionActions.Register(Core.Game.Rendering.Selection.SelectionAction action)`
+  `ctx.Register(SelectionActions.Registry, action.Name, action)`.
+- `static System.IDisposable Core.Game.Rendering.Selection.SelectionActions.Add(Core.Game.Rendering.Selection.SelectionAction action, params System.String[] boxes)`
+  `SelectionActions.Add(ctx.Registrar, action, boxes…)`, which registers the action and its places.
+- `static System.IDisposable Core.Game.Rendering.Selection.SelectionActions.AddToBox(System.String box, System.String action)`
+  `ctx.Register(SelectionActions.BoxActions, SelectionActions.BoxActionName(box, action), new BoxAction(box, action))`.
+- `static System.IDisposable[] Core.Game.Rendering.Selection.GameActions.Register()`
+  `GameActions.Register(registrar)`; `RendererMod.RegisterEntries(registrar)` registers all of core.game's entries for a tool or a test without a client mod set.
+- `static System.IDisposable Core.Game.Rendering.Characters.CharacterFamilies.Register(System.String family, System.Func<Core.Game.Rendering.Characters.CharacterLibrary, System.String, Core.Game.Rendering.Characters.CharacterVisual?> resolve)`
+  `ctx.Register(CharacterFamilies.Registry, family, resolve)`.
+- `static System.IDisposable Core.Game.Rendering.Buildings.BuildingFlags.Register(Core.Game.Rendering.Buildings.IMilitaryFlagProvider provider)`
+  `ctx.Register(BuildingFlags.Providers, name, provider)` (the last registered is asked first).
+- `static System.IDisposable Sadk.Presentation.Ui.UiTips.RegisterProvider(System.String kind, System.Func<Godot.Control, System.Object?, Godot.Control?> make)`
+  `ctx.Register(UiTips.Providers, kind, make)`.
+- `static System.IDisposable Sadk.Presentation.Lobby.LobbyMaterialProviders.Register(Sadk.Presentation.Lobby.ILobbyMaterials provider)`
+  `ctx.Register(LobbyMaterialProviders.Registry, name, provider)` (the last registered is used).
+- `static System.IDisposable Core.MainMenu.MainMenuConditions.Register(System.String name, System.Func<System.Boolean> holds)`
+  `ctx.Register(MainMenuConditions.Registry, name, holds)`.
+- `System.Void Core.MainMenu.MainMenuMod.OnUnload(Sadk.Engine.Mods.ModContext ctx)`
+  core.mainmenu's entry point has nothing to undo: its condition goes with it. Nothing to change in a mod's source.
+- `static System.IDisposable Core.Game.Editing.EditObjectKinds.Register(Core.Game.Editing.IEditObjectKind kind)`
+  `EditObjectKinds.Register(ctx.Registrar, kind)` (an entry of `EditObjectKinds.Registry`).
+- `type sealed class Core.MapEditor.EditorRegistry<T>`
+- `Core.MapEditor.EditorRegistry<T>.ctor()`
+- `System.Collections.Generic.IReadOnlyList<T> Core.MapEditor.EditorRegistry<T>.All { get; }`
+- `System.IDisposable Core.MapEditor.EditorRegistry<T>.Register(T entry)`
+- `T? Core.MapEditor.EditorRegistry<T>.Get(System.String id)`
+- `event System.Action? Core.MapEditor.EditorRegistry<T>.Changed`
+  Each editor registry is a `RegistryKey<T>`: `ctx.Register(key, entry)` (`EditorEntries`: under the entry's `Id` with its `Order`), `key.All()`, `key.Get(id)`, `key.Current.Changed`.
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.EditorDialogType> Core.MapEditor.MapEditorParts.Dialogs { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.EditorModeType> Core.MapEditor.MapEditorParts.Modes { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.EditorOverlay> Core.MapEditor.MapEditorParts.Overlays { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.EditorRegion> Core.MapEditor.MapEditorParts.Regions { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.EditorTab> Core.MapEditor.MapEditorParts.Tabs { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.SidecarPart> Core.MapEditor.MapEditorParts.Sidecar { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.StatusField> Core.MapEditor.MapEditorParts.StatusFields { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.Logic.LogicConditionType> Core.MapEditor.Logic.LogicParts.Conditions { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.Logic.LogicObjectKind> Core.MapEditor.Logic.LogicParts.ObjectKinds { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.Logic.LogicOperationType> Core.MapEditor.Logic.LogicParts.Operations { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.MapCheck> Core.MapEditor.MapChecks.Registry { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.Generate.MapGeneratorType> Core.MapEditor.Generate.MapGenerators.Registry { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.MapSectionPart> Core.MapEditor.MapSectionParts.Registry { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.Objects.ObjectSection> Core.MapEditor.Objects.ObjectParts.Sections { get; }`
+  The same members as `RegistryKey<T>` fields of the same names (`core.mapeditor.modes`, `.tabs`, … in mods.md §14.5): `ctx.Register(MapEditorParts.Modes, entry)`.
+- `static event System.Action<Core.MapEditor.EditorContext>? Core.MapEditor.MapEditorParts.Closing`
+- `static event System.Action<Core.MapEditor.EditorContext>? Core.MapEditor.MapEditorParts.Opened`
+  `ctx.Register(MapEditorParts.Hooks, name, new EditorHook(Opened: …, Closing: …))`.
+- `static System.IDisposable Core.MapEditor.EditorOverlays.RegisterKind(System.String id, System.String text, System.Int32 order, System.Func<Core.MapEditor.EditorContext, System.Func<Core.Game.Rendering.Objects.MapObjectRecord, System.Boolean>> which)`
+  `EditorOverlays.RegisterKind(ctx.Registrar, id, text, order, which)`.
+- `static System.IDisposable Core.MapEditor.Dialogs.EditorPresets.RegisterReader(System.String kind, System.String extension, System.Func<System.Byte[], System.Xml.Linq.XElement?> read)`
+  `ctx.Register(EditorPresets.Readers, EditorPresets.ReaderName(kind, extension), read)`.
+- `static System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.String, Core.MapEditor.MapDataDraw>> Core.MapEditor.MapDataLayers.All { get; }`
+  `MapDataLayers.All` lists `MapDataLayer` records, the entries of `MapDataLayers.Registry`; a mod's layer: `MapDataLayers.Register(ctx.Registrar, layer, order)`, which adds its overlay too.
+- `static System.Collections.Generic.List<Core.MapEditor.Logic.GridFlag> Core.MapEditor.Logic.LogicBase.GridFlags { get; }`
+  Now an `IReadOnlyList<GridFlag>`; a mod's flag: `ctx.Register(LogicBase.GridFlagEntries, flag.Name, flag)`.
+
+Not marked before, changed the same way: `AssetKinds.Register(kind)` (`ctx.Register(AssetKinds.Registry, kind.Name, kind)`),
+`PerformanceHud.Register(source)` (`ctx.Register(PerformanceHud.Sources, name, source)`; for one match
+`c.Registries.Register(PerformanceHud.Sources, name, source, owner)`), `RemakeOnly.ObjectKinds.Add(…)`
+(`ctx.Register(RemakeOnly.Kinds, kind, new RemakeOnlyKind(kind, entities))`), and the helpers that returned handles
+(`OriginalInfoBoxes.Register()`, `BaseHudWidgets.Register()`, `RichTips.Register()`,
+`CharacterLibrary.RegisterOriginalFamilies()`), which take a `Registrar` now.
+
+Release note: every registry of the presentation is one shape with entries by name, owner and order; mods register
+with `ctx.Register` and keep no handle. The static `Register` methods are gone; the SDK guide's "The open registries"
+shows the new calls.
+
 **Ground looks by name** (data, an addition: every file that loaded before loads unchanged; no marked line changed).
 
 - `shaders/terrain/types.xml <Type>` may leave out `id` and have only a `name` (`<mod id>.<name>`): a look of a mod or a map,

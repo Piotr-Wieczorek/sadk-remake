@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Sadk.Engine.Intents;
 
 namespace Core.MapEditor;
@@ -8,10 +9,10 @@ namespace Core.MapEditor;
 /// </summary>
 public sealed partial class MapEditorMod
 {
-    partial void LoadScripts(List<IDisposable> registrations)
+    partial void LoadScripts(Registrar to, List<IDisposable> registrations)
     {
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(ScriptsDialog.DialogId, "!core.mapeditor.scripts.title", 120, c => new ScriptsDialog(c)) { RemakeOnly = true }));
-        registrations.Add(ScriptChecks.Register());
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(ScriptsDialog.DialogId, "!core.mapeditor.scripts.title", 120, c => new ScriptsDialog(c)) { RemakeOnly = true });
+        ScriptChecks.Register(to);
     }
 
     /// <summary>

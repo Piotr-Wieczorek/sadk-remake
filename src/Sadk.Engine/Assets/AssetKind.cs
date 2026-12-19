@@ -23,7 +23,7 @@ public sealed class AssetKind
 }
 
 /// <summary>
-/// The kinds of the engine. Mods add kinds of their own through <c>AssetKinds.Register</c>.
+/// The kinds of the engine. Mods add kinds of their own through <see cref="Registry"/>.
 /// </summary>
 public static class AssetKinds
 {
@@ -40,23 +40,47 @@ public static class AssetKinds
     public static readonly AssetKind Lua = new("lua", ".lua");
     public static readonly AssetKind Map = new("map", ".sadkmap");
 
-    static readonly List<AssetKind> all = new()
-    {
+    // the engine's own, before every registered one
+    static readonly AssetKind[] own =
+    [
         Model, Texture, Sound, Shader, ShaderInclude, Glsl, Effect, Font, TextTable, Xml, Lua, Map,
-    };
+    ];
 
-    public static IReadOnlyList<AssetKind> All => all;
+    /// <summary>
+    /// The kinds mods add (docs/remake/mods.md §14.5), by their name, in the order registered; one under the name of a kind
+    /// of the engine is ignored (the engine's kinds are fixed). They go with the mod.
+    /// <code><![CDATA[
+    /// ctx.Register(AssetKinds.Registry, "mymod.track", new AssetKind("mymod.track", ".trk"));
+    /// ]]></code>
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static readonly Mods.RegistryKey<AssetKind> Registry = new("engine.assetKinds", Mods.RegistryTie.Registration);
 
-    public static AssetKind? ByName(string name) => all.Find(k => k.Name == name);
+    /// <summary>
+    /// The engine's kinds, then the registered ones.
+    /// </summary>
+    public static IReadOnlyList<AssetKind> All
+    {
+        get
+        {
+            var registered = Registry.Current.Entries;
+            if (registered.Count == 0) return own;
+            var all = new List<AssetKind>(own);
+            foreach (var e in registered)
+                if (!all.Exists(k => k.Name == e.Value.Name)) all.Add(e.Value);
+            return all;
+        }
+    }
+
+    public static AssetKind? ByName(string name)
+    {
+        foreach (var k in All)
+            if (k.Name == name) return k;
+        return null;
+    }
 
     /// <summary>
     /// The kinds that accept a file with this extension.
     /// </summary>
-    public static IEnumerable<AssetKind> ForExtension(string extension) => all.Where(k => k.Accepts(extension));
-
-    public static void Register(AssetKind kind)
-    {
-        if (ByName(kind.Name) is not null) throw new ArgumentException($"asset kind {kind.Name} exists");
-        all.Add(kind);
-    }
+    public static IEnumerable<AssetKind> ForExtension(string extension) => All.Where(k => k.Accepts(extension));
 }

@@ -267,7 +267,7 @@ public sealed class FormatTests(ITestOutputHelper output) : IDisposable
     {
         if (!MatchKit.Available) return;
         var catalog = MatchKit.Catalog();
-        using var own = MapChecks.Registry.Register(new MapCheck("test.original", 500, OriginalChecks.Run) { Format = MapFormat.Original });
+        using var own = TestRegistrar.To.Register(MapChecks.Registry, new MapCheck("test.original", 500, OriginalChecks.Run) { Format = MapFormat.Original });
         foreach (var name in MatchKit.FreeGameMaps)
         {
             var s = EditorSession.Open(catalog, MatchKit.Registry, MatchKit.Map(name));

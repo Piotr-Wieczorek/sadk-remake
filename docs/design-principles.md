@@ -406,10 +406,17 @@ An operation opened to mods comes whole (`docs/development.md` "Code"):
 
 ### 4.8 The presentation's extension points are open registries
 
-- **Composition points are registries with disposable registrations:** `MapLayers.Register`,
-  `WorldLayers.Register`, `HudWidgets.Register`, `InfoBoxes.Register` and `InfoBoxes.Extend`, `MatchParts.Register`,
-  `SelectionActions.Register`, `UiTips.RegisterProvider`. Each returns an `IDisposable`, which a mod hands to its context
-  (`ctx.Own(…)`) so it is undone when the mod unloads.
+- **Composition points are registries of one shape** (`Registry<T>` behind a `RegistryKey<T>`, docs/remake/mods.md
+  §14.5): `MapLayers.Registry`, `WorldLayers.Of(world)`, `HudWidgets.Registry`, `InfoBoxes.Registry` and
+  `InfoBoxes.Extensions`, `MatchParts.Registry`, `SelectionActions.Registry`, `UiTips.Providers`, the map editor's
+  `MapEditorParts.*`. An entry has a name, an owner (the mod) and an order; a mod registers with
+  `ctx.Register(key, name, value)` or wraps the entry below with `ctx.Wrap`, and its entries go with it by its id.
+- **The base game registers through the same door.** core.game, core.mainmenu and core.mapeditor call `ctx.Register`
+  in their entry points; no facade has a static `Register` method, a static list or a singleton a mod could not reach.
+- **A new extension point is a key, not a class of its own:** declare a `RegistryKey<T>` on the facade, read
+  `key.Current` (or the scope at hand: `MatchContext.Registries`, `EditorContext.Registries`), document it with a
+  `ctx.Register` example and add it to the table of mods.md §14.5. What parts of one scope offer each other is a
+  `ServiceContainer` with a `ScopeService` registry (`MapServices`, `HudServices`, `MatchServices`).
 - **Not partial methods, closed switches or type checks in the renderer.**
 - **Before writing a presentation API, ask:** could a mod add another one of these without touching this code?
 
@@ -440,18 +447,20 @@ cause this.
 - the mod's Harmony patches made through `ctx.Harmony`, unpatched at unload;
 - `World.On` subscriptions, which live as long as the world and so end with the match;
 - the match's `MatchContext.Events` subscriptions, which belong to the match's context and end when the match closes;
-- every registration handed to `ctx.Own(…)`, disposed after `OnUnload`, the last one first.
+- the entries of the open registries (`ctx.Register`, `ctx.Wrap`, the registry attributes), taken away by the mod's
+  id after `OnUnload` (§4.8);
+- everything handed to `ctx.Own(…)`, disposed after `OnUnload`, the last one first.
 
 **What stays the mod's job:**
 
-- **Own every registration in the same expression that makes it.** This covers every static registry's `Register`
-  and `Extend` (`MapLayers`, `WorldLayers`, `HudWidgets`, `InfoBoxes`, `MatchParts`, `SelectionActions`, `UiTips`, …):
+- **Own what is not a registry entry in the same expression that makes it:** a shader global, an input action, a
+  resource of the mod's own.
 
   ```csharp
-  ctx.Own(MatchParts.Register("mymod.view", c => new MyView(c)));
+  ctx.Own(RenderGlobals.Declare("mymod_tint", RenderingServer.GlobalShaderParameterType.Color, Colors.White));
   ```
 
-  A registration whose `IDisposable` is dropped stays in the static registry for good and keeps the mod alive.
+  A handle that is dropped keeps what it stands for, and with it the mod, alive.
 - **Undo every C# event subscription** (`+=`) to the engine or another mod in `OnUnload` (`-=`), or wrap it in a
   disposable and own it.
 - **Leave nothing in other code:** no Godot signal connected to a node the mod does not own, no object or delegate of
@@ -461,10 +470,9 @@ cause this.
 
 **For engine code that offers an extension point:** make the lifetime automatic wherever a scope exists. Scope a
 subscription to the world (`World.On`) or the match (`MatchContext`; a `MatchParts` install returns its own undo), or
-discover the extension by attribute, so the mod set's lifetime covers it. Where no scope exists, return an `IDisposable`
-and show `ctx.Own(…)` in the doc comment's example. A registration that returns nothing but keeps a delegate is a leak
-waiting for its first mod. [TODO]: nothing ties a static registration to its mod automatically. One not handed to
-`ctx.Own` is found only by the leak check, which names the mod, not the registration.
+discover the extension by attribute, or make it a registry (§4.8), whose entries are tied to their mod by its id. Only
+where none of these fits (a resource of a Godot server), return an `IDisposable` and show `ctx.Own(…)` in the doc
+comment's example. A registration that returns nothing but keeps a delegate is a leak waiting for its first mod.
 
 ### 4.11 Lua's place
 
@@ -848,8 +856,8 @@ comments in their editors through the SDK, and malformed XML (CS1570) breaks the
 - new simulation code (a system, component, handler or command, a mod's included) has none of §5.4's footguns, keeps
   everything it remembers in `[Saved]` members, and stays in sync through a save–reload round trip and a two-process
   run;
-- every registration of a mod is owned (`ctx.Own(…)`) or scoped to the world or match, and `OnUnload` undoes its
-  event subscriptions (§4.10);
+- every registration of a mod is a registry entry (`ctx.Register`, §4.8), is owned (`ctx.Own(…)`) or is scoped to the
+  world or match, and `OnUnload` undoes its event subscriptions (§4.10);
 - no game data, special case or closed switch was added;
 - opened operations have `[ModApi]`, an XML doc comment, a test, an SDK guide entry and a friendly form;
 - the build is free of XML doc warnings;

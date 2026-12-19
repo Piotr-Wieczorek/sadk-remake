@@ -32,7 +32,7 @@ public sealed class DirectionTests : IDisposable
 {
     const string Map = "MP_2P_steinfjord";
 
-    readonly IDisposable spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+    readonly IDisposable spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
     readonly string folder = Path.Combine(Path.GetTempPath(), "sadk-mapeditor-directions-" + Guid.NewGuid().ToString("N"));
 
     public void Dispose()

@@ -9,12 +9,22 @@ namespace Sadk.Tests.Renderer;
 /// </summary>
 static class BaseSelection
 {
-    static readonly IDisposable[] handles = OriginalInfoBoxes.Register().Concat(GameActions.Register()).ToArray();
+    static readonly bool registered = Register();
+
+    static bool Register()
+    {
+        // into the process's scope whichever test asks first, and not as core.game: a mod set a test loads into the same scope
+        // takes its mods' entries away by their ids when it is unloaded, core.game's among them
+        var to = Sadk.Engine.Mods.RegistrySet.Default.For("test.base");
+        OriginalInfoBoxes.Register(to);
+        GameActions.Register(to);
+        return true;
+    }
 
     /// <summary>
     /// Makes sure the base boxes and actions are registered.
     /// </summary>
-    public static void Ensure() => _ = handles.Length;
+    public static void Ensure() => _ = registered;
 
     /// <summary>
     /// A menu selection of the local player over the world, with the base boxes and actions registered.

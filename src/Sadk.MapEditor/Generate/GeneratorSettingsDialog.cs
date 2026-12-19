@@ -82,14 +82,14 @@ public sealed class GeneratorSettingsDialog(EditorContext context) : EditDialog(
         side.AddChild(previewNote);
         FillChoice();
         Show(GeneratorMemory.ChosenType());
-        MapGenerators.Registry.Changed += RegistryChanged;
+        MapGenerators.Registry.Current.Changed += RegistryChanged;
         return box;
     }
 
     void FillChoice()
     {
         if (choice is null) return;
-        types = MapGenerators.Registry.All;
+        types = MapGenerators.Registry.All();
         choice.Clear();
         foreach (var t in types) choice.AddItem(Locale.Fetch(t.Text));
     }
@@ -179,7 +179,7 @@ public sealed class GeneratorSettingsDialog(EditorContext context) : EditDialog(
 
     protected override void OnClosing()
     {
-        MapGenerators.Registry.Changed -= RegistryChanged;
+        MapGenerators.Registry.Current.Changed -= RegistryChanged;
         if (values is not null) values.Changed -= Refresh;
     }
 }

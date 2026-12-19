@@ -20,14 +20,14 @@ public sealed class WorldRendererTests
     {
         var kind = "test.world." + Guid.NewGuid().ToString("N");
         var other = "test.other." + Guid.NewGuid().ToString("N");
-        using var late = WorldLayers.Register(kind, "late", 300, () => new Probe { Name = "late" });
-        var early = WorldLayers.Register(kind, "early", 100, () => new Probe { Name = "early" });
-        using var elsewhere = WorldLayers.Register(other, "elsewhere", 100, () => new Probe { Name = "elsewhere" });
+        using var late = TestRegistrar.To.Register(WorldLayers.Of(kind), "late", () => new Probe { Name = "late" }, 300);
+        var early = TestRegistrar.To.Register(WorldLayers.Of(kind), "early", () => new Probe { Name = "early" }, 100);
+        using var elsewhere = TestRegistrar.To.Register(WorldLayers.Of(other), "elsewhere", () => new Probe { Name = "elsewhere" }, 100);
         Assert.Equal(new[] { "early", "late" }, WorldLayers.CreateAll(kind).Select(l => l.Name));
         Assert.Equal(new[] { "elsewhere" }, WorldLayers.CreateAll(other).Select(l => l.Name));
         early.Dispose();
         Assert.Equal(new[] { "late" }, WorldLayers.CreateAll(kind).Select(l => l.Name));
-        Assert.DoesNotContain(WorldLayers.Registered, r => r.Name == "early");
+        Assert.DoesNotContain(WorldLayers.Registered(kind), r => r.Name == "early");
     }
 
     [Fact]

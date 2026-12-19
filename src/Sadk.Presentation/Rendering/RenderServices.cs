@@ -1,4 +1,5 @@
 using Sadk.Engine;
+using Sadk.Engine.Mods;
 
 namespace Sadk.Presentation.Rendering;
 
@@ -17,107 +18,37 @@ namespace Sadk.Presentation.Rendering;
 /// world is taken away, so it keeps no layer of a world no longer shown, nor any mod's object, alive.
 /// </summary>
 [ModApi]
-public sealed class RenderServices
+public sealed class RenderServices : ServiceContainer
 {
-    // per interface, the services offered in order: the last one still offered is the interface's service
-    readonly Dictionary<Type, List<Offer>> offered = new();
-
-    sealed class Offer(RenderServices owner, Type type, object service) : IDisposable
-    {
-        public readonly Type Type = type;
-        public readonly object Service = service;
-
-        public void Dispose() => owner.Withdraw(this);
-    }
-
-    /// <summary>
-    /// The service of an interface: the latest offer still standing, or null when nothing offers it (a renderer without the
-    /// layer that does: a gallery, a mod's world).
-    /// </summary>
-    public T? Get<T>() where T : class =>
-        offered.TryGetValue(typeof(T), out var offers) ? (T)offers[^1].Service : null;
-
-    /// <summary>
-    /// Offers <paramref name="service"/> as the renderer's <typeparamref name="T"/>, over any earlier offer. Disposing the
-    /// result withdraws exactly this offer, so the one it covered is the service again; the renderer withdraws every offer
-    /// when its world goes.
-    /// </summary>
-    public IDisposable Provide<T>(T service) where T : class
-    {
-        ArgumentNullException.ThrowIfNull(service);
-        var offer = new Offer(this, typeof(T), service);
-        if (!offered.TryGetValue(typeof(T), out var offers)) offered[typeof(T)] = offers = new List<Offer>();
-        offers.Add(offer);
-        return offer;
-    }
-
-    void Withdraw(Offer offer)
-    {
-        if (offered.TryGetValue(offer.Type, out var offers) && offers.Remove(offer) && offers.Count == 0) offered.Remove(offer.Type);
-    }
-
-    /// <summary>
-    /// The interfaces offered, with the type of the object that serves each, by interface name (for the load report).
-    /// </summary>
-    public IReadOnlyList<(Type Service, Type By)> Offered =>
-        offered.OrderBy(p => p.Key.FullName, StringComparer.Ordinal).Select(p => (p.Key, p.Value[^1].Service.GetType())).ToList();
-
-    /// <summary>
-    /// Withdraws every offer (the world is taken away).
-    /// </summary>
-    public void Clear() => offered.Clear();
 }
 
 /// <summary>
-/// The services a mod puts over a world kind's layers (<see cref="RenderServices"/>): each registration is asked, every time
-/// a renderer of that kind shows a world and after its layers offered theirs, for its service, and is handed the one in
-/// place (a layer's, or an earlier registration's) to wrap or replace. Registrations are asked in the order they were made.
-/// A mod hands the registration to its context, which disposes it with the mod; a renderer that shows a world after that
-/// has the service it covered again:
+/// The services a mod puts over a world kind's layers (<see cref="RenderServices"/>, docs/remake/mods.md §14.5): each world
+/// kind has a registry of its own (<see cref="Of"/>) whose entries are asked, every time a renderer of that kind shows a world
+/// and after its layers offered theirs, for their service, and are handed the one in place (a layer's, or an earlier entry's)
+/// to wrap or replace. Entries are asked in the order they were registered. The entry goes with the mod that registered it;
+/// a renderer that shows a world after that has the service it covered again:
 /// <code><![CDATA[
-/// ctx.Own(WorldServices.Register<IFogOfWar>("core.game.map", (renderer, fog) => new RevealAll(fog)));
+/// ctx.Register(WorldServices.Of("core.game.map"), "mymod.revealAll",
+///     ScopeService<WorldRenderer>.Of<IFogOfWar>((renderer, fog) => new RevealAll(fog)));
 /// ]]></code>
-/// A renderer showing its world when a registration comes or goes keeps the services it resolved until it shows a world
+/// A renderer showing its world when an entry comes or goes keeps the services it resolved until it shows a world
 /// again, as it keeps its layers (<see cref="WorldLayers"/>).
 /// </summary>
+[ModApi(Since = "0.4")]
 public static class WorldServices
 {
-    sealed class Entry(string world, Action<WorldRenderer, RenderServices> apply) : IDisposable
-    {
-        public readonly string World = world;
-        public readonly Action<WorldRenderer, RenderServices> Apply = apply;
-
-        public void Dispose()
-        {
-            lock (entries) entries.Remove(this);
-        }
-    }
-
-    static readonly List<Entry> entries = new();
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, RegistryKey<ScopeService<WorldRenderer>>> keys = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Registers a service of <typeparamref name="T"/> for renderers of one world kind (<see cref="WorldRenderer.WorldKind"/>):
-    /// <paramref name="create"/> gets the renderer and the service in place (null when none is) and returns the renderer's
-    /// service, or null to leave the one in place. Dispose the result to take it away again.
+    /// The registry of a world kind's services (<see cref="WorldRenderer.WorldKind"/>): <c>engine.worldServices.&lt;kind&gt;</c>.
     /// </summary>
-    [ModApi]
-    public static IDisposable Register<T>(string world, Func<WorldRenderer, T?, T?> create) where T : class
-    {
-        var entry = new Entry(world, (renderer, services) =>
-        {
-            if (create(renderer, services.Get<T>()) is { } service) services.Provide(service);
-        });
-        lock (entries) entries.Add(entry);
-        return entry;
-    }
+    public static RegistryKey<ScopeService<WorldRenderer>> Of(string world) =>
+        keys.GetOrAdd(world, w => new RegistryKey<ScopeService<WorldRenderer>>("engine.worldServices." + w, RegistryTie.Registration));
 
     /// <summary>
-    /// Puts the registrations of a world kind over the services its layers offered, in the order they were made.
+    /// Puts the entries of a world kind over the services its layers offered, in the order they were registered.
     /// </summary>
-    public static void ApplyAll(string world, WorldRenderer renderer, RenderServices services)
-    {
-        List<Entry> of;
-        lock (entries) of = entries.Where(e => e.World == world).ToList();
-        foreach (var e in of) e.Apply(renderer, services);
-    }
+    public static void ApplyAll(string world, WorldRenderer renderer, RenderServices services) =>
+        ScopeService<WorldRenderer>.ApplyAll(RegistrySet.Current.Get(Of(world)), renderer, services);
 }

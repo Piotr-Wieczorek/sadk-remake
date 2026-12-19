@@ -50,6 +50,17 @@ public sealed partial class EditorContext
     }
 
     public ModContext Mod { get; }
+
+    /// <summary>
+    /// The open editor's scope of registries (docs/remake/mods.md §14.5): everything the mod set registered, and over it what
+    /// is registered for this editor alone, which goes when it closes. The editor's lists read it while the editor is open.
+    /// <code><![CDATA[
+    /// c.Registries.Register(MapEditorParts.StatusFields, field.Id, field, owner: "mymod", order: field.Order);
+    /// ]]></code>
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public Sadk.Engine.Mods.RegistrySet Registries { get; init; } = Sadk.Engine.Mods.RegistrySet.Current;
+
     public RenderContext Render { get; }
     public IntentEmitter Intents { get; }
     public EditorSession Session { get; }
@@ -103,7 +114,7 @@ public sealed partial class EditorContext
 
     /// <summary>
     /// Which part of a tool's disc the tools reach (map-editor.md §4.3, Cliff mode): the whole disc unless a part replaced it
-    /// (<see cref="MapEditorParts.Opened"/>). Every mode with a radius walks its disc through it.
+    /// (<see cref="MapEditorParts.Hooks"/>). Every mode with a radius walks its disc through it.
     /// </summary>
     public IEditorReach Reach { get; set; } = WholeDisc.Instance;
 

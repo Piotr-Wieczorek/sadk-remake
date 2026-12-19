@@ -176,7 +176,7 @@ public sealed class ShapingCopyTests
     public void ReplacingReachesTheMapsEdge()
     {
         if (!MatchKit.Available) return;
-        using var kind = EditObjectKinds.Register(new SpawnPointEditKind());
+        using var kind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);
@@ -267,7 +267,7 @@ public sealed class ShapingCopyTests
     public void ACopyCarriesAmbientSoundsAndCaves()
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);

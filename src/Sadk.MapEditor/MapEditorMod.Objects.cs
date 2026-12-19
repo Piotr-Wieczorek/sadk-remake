@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Core.Game.Editing;
 using Core.MapEditor.Modes;
 using Core.MapEditor.Objects;
@@ -16,41 +17,38 @@ public sealed partial class MapEditorMod
     /// spawn points, the named points of an Original-format map kept beside it, and the marks every open editor draws (the selection, the named
     /// points).
     /// </summary>
-    partial void LoadObjects(List<IDisposable> registrations)
+    partial void LoadObjects(Registrar to, List<IDisposable> registrations)
     {
-        foreach (var s in CoreSections()) registrations.Add(ObjectParts.Sections.Register(s));
-        registrations.Add(MapEditorParts.Tabs.Register(new EditorTab(ObjectsTab.TabId, "!core.mapeditor.tab.objects", 100, c => new ObjectsTab(c))));
-        registrations.Add(MapEditorParts.Tabs.Register(new EditorTab(BrushesTab.TabId, "!core.mapeditor.tab.brushes", 200, c => new BrushesTab(c))));
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(Brushes.BrushEditor.DialogId, "!core.mapeditor.brusheditor", 350,
-            c => new Brushes.BrushEditor(c))));
-        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(AddMode.Id, "!core.mapeditor.mode.add", 100, c => new AddMode(c))
+        foreach (var s in CoreSections()) to.Register(ObjectParts.Sections, s);
+        to.Register(MapEditorParts.Tabs, new EditorTab(ObjectsTab.TabId, "!core.mapeditor.tab.objects", 100, c => new ObjectsTab(c)));
+        to.Register(MapEditorParts.Tabs, new EditorTab(BrushesTab.TabId, "!core.mapeditor.tab.brushes", 200, c => new BrushesTab(c)));
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(Brushes.BrushEditor.DialogId, "!core.mapeditor.brusheditor", 350,
+            c => new Brushes.BrushEditor(c)));
+        to.Register(MapEditorParts.Modes, new EditorModeType(AddMode.Id, "!core.mapeditor.mode.add", 100, c => new AddMode(c))
         {
             Key = Key.A, Icon = "mapeditor/icons/add.svg",
-        }));
-        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(RemoveMode.Id, "!core.mapeditor.mode.remove", 200, c => new RemoveMode(c))
+        });
+        to.Register(MapEditorParts.Modes, new EditorModeType(RemoveMode.Id, "!core.mapeditor.mode.remove", 200, c => new RemoveMode(c))
         {
             Key = Key.R, Icon = "mapeditor/icons/remove.svg",
-        }));
-        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(BrushesMode.Id, "!core.mapeditor.mode.brushes", 500, c => new BrushesMode(c))
+        });
+        to.Register(MapEditorParts.Modes, new EditorModeType(BrushesMode.Id, "!core.mapeditor.mode.brushes", 500, c => new BrushesMode(c))
         {
             Key = Key.B, Icon = "mapeditor/icons/brushes.svg",
-        }));
-        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(FillMode.Id, "!core.mapeditor.mode.fill", 700, c => new FillMode(c))
+        });
+        to.Register(MapEditorParts.Modes, new EditorModeType(FillMode.Id, "!core.mapeditor.mode.fill", 700, c => new FillMode(c))
         {
             Key = Key.F, Icon = "mapeditor/icons/fill.svg",
-        }));
-        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(SelectMode.Id, "!core.mapeditor.mode.select", 800, c => new SelectMode(c))
+        });
+        to.Register(MapEditorParts.Modes, new EditorModeType(SelectMode.Id, "!core.mapeditor.mode.select", 800, c => new SelectMode(c))
         {
             Key = Key.M, Icon = "mapeditor/icons/select.svg",
-        }));
-        registrations.Add(EditObjectKinds.Register(new SpawnPointEditKind()));
-        registrations.Add(MapEditorParts.Sidecar.Register(NamedPointSidecar.Part()));
-        MapEditorParts.Opened += OpenObjects;
-        MapEditorParts.Closing += CloseObjects;
+        });
+        EditObjectKinds.Register(to, new SpawnPointEditKind());
+        to.Register(MapEditorParts.Sidecar, NamedPointSidecar.Part());
+        to.Register(MapEditorParts.Hooks, "core.mapeditor.objects", new EditorHook(OpenObjects, CloseObjects));
         registrations.Add(new Unsubscribe(() =>
         {
-            MapEditorParts.Opened -= OpenObjects;
-            MapEditorParts.Closing -= CloseObjects;
             foreach (var marks in objectMarks.Values)
                 foreach (var m in marks) m.Dispose();
             objectMarks.Clear();

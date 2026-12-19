@@ -96,7 +96,7 @@ public sealed class EnvironmentFormatTests : IDisposable
         Assert.Equal(25, bins.Length);
         using var vfs = new VirtualFileSystem();
         vfs.Mount(new DirectoryLayer("core.mapeditor", source));
-        using (EditorPresets.RegisterReader(EnvironmentPresets.Kind, ".bin", EnvironmentPresets.FromBin))
+        using (TestRegistrar.To.Register(EditorPresets.Readers, EditorPresets.ReaderName(EnvironmentPresets.Kind, ".bin"), EnvironmentPresets.FromBin))
         {
             var store = EditorPresets.Load(vfs, EnvironmentPresets.Kind, Path.Combine(folder, "user"), Assert.Fail);
             foreach (var bin in bins)

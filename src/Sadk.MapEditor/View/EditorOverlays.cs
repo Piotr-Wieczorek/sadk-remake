@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Core.Game.Map;
 using Core.Game.Net;
 using Core.Game.Rendering;
@@ -53,27 +54,23 @@ public static class EditorOverlays
     /// </summary>
     public static readonly Color WaterwayColour = new(0.15f, 0.45f, 1f, 0.95f);
 
-    internal static IDisposable Register()
+    internal static void Register(Registrar to)
     {
-        var parts = new[]
-        {
-            Overlay(StartsId, "!core.mapeditor.item.view.starts", 500, true, c => new StartsOverlay(c)),
-            Overlay(AmbientsId, "!core.mapeditor.item.view.ambients", 600, false, c => new SnapshotOverlay(c, "ambients", MapDataLayers.Ambients)),
-            Overlay(BlockedHeightsId, "!core.mapeditor.item.view.blockedheights", 700, false, c => new BlockedHeightsOverlay(c)),
-            Overlay(ResourcesId, "!core.mapeditor.item.view.resources", 800, false, c => new ResourcesOverlay(c)),
-            Overlay(BuildingSpotsId, "!core.mapeditor.item.view.buildingspots", 900, false, c => new BuildingSpotsOverlay(c)),
-            Overlay(LogicalGridId, "!core.mapeditor.item.view.logicalgrid", 1000, false, c => new LogicalGridOverlay(c)),
-            Overlay(DetailedGridId, "!core.mapeditor.item.view.detailedgrid", 1100, false, c => new DetailedGridOverlay(c)),
-            Overlay(AnimalsId, "!core.mapeditor.item.view.animals", 1400, true, c => new CullOverlay(c, RenderLayers.Characters)),
-            Overlay(GhostId, "!core.mapeditor.item.view.ghost", 1500, true, _ => new FlagOverlay()),
-            Overlay(FogId, "!core.mapeditor.item.view.fog", 1600, true, c => new FogOverlay(c)),
-            Overlay(OnTopId, "!core.mapeditor.item.view.ontop", 1700, false, _ => new OnTopOverlay()),
-            RegisterKind(DepositsId, "!core.mapeditor.item.view.deposits", 1200, _ => r => r.List == MapObjectList.Deposit),
-            RegisterKind(DoodadsId, "!core.mapeditor.item.view.doodads", 1300, c => r => r.List == MapObjectList.Doodad && !Blocks(c, r.TypeId)),
-            RegisterKind(BlockingDoodadsId, "!core.mapeditor.item.view.blockingdoodads", 1320, c => r => r.List == MapObjectList.Doodad && Blocks(c, r.TypeId)),
-            RegisterKind(CavesId, "!core.mapeditor.item.view.caves", 1340, _ => r => r.List == MapObjectList.Spawn),
-        };
-        return new Owned(parts);
+        Overlay(to, StartsId, "!core.mapeditor.item.view.starts", 500, true, c => new StartsOverlay(c));
+        Overlay(to, AmbientsId, "!core.mapeditor.item.view.ambients", 600, false, c => new SnapshotOverlay(c, "ambients", MapDataLayers.Ambients));
+        Overlay(to, BlockedHeightsId, "!core.mapeditor.item.view.blockedheights", 700, false, c => new BlockedHeightsOverlay(c));
+        Overlay(to, ResourcesId, "!core.mapeditor.item.view.resources", 800, false, c => new ResourcesOverlay(c));
+        Overlay(to, BuildingSpotsId, "!core.mapeditor.item.view.buildingspots", 900, false, c => new BuildingSpotsOverlay(c));
+        Overlay(to, LogicalGridId, "!core.mapeditor.item.view.logicalgrid", 1000, false, c => new LogicalGridOverlay(c));
+        Overlay(to, DetailedGridId, "!core.mapeditor.item.view.detailedgrid", 1100, false, c => new DetailedGridOverlay(c));
+        Overlay(to, AnimalsId, "!core.mapeditor.item.view.animals", 1400, true, c => new CullOverlay(c, RenderLayers.Characters));
+        Overlay(to, GhostId, "!core.mapeditor.item.view.ghost", 1500, true, _ => new FlagOverlay());
+        Overlay(to, FogId, "!core.mapeditor.item.view.fog", 1600, true, c => new FogOverlay(c));
+        Overlay(to, OnTopId, "!core.mapeditor.item.view.ontop", 1700, false, _ => new OnTopOverlay());
+        RegisterKind(to, DepositsId, "!core.mapeditor.item.view.deposits", 1200, _ => r => r.List == MapObjectList.Deposit);
+        RegisterKind(to, DoodadsId, "!core.mapeditor.item.view.doodads", 1300, c => r => r.List == MapObjectList.Doodad && !Blocks(c, r.TypeId));
+        RegisterKind(to, BlockingDoodadsId, "!core.mapeditor.item.view.blockingdoodads", 1320, c => r => r.List == MapObjectList.Doodad && Blocks(c, r.TypeId));
+        RegisterKind(to, CavesId, "!core.mapeditor.item.view.caves", 1340, _ => r => r.List == MapObjectList.Spawn);
     }
 
     // whether a doodad type blocks its cell (the object list's split of Doodads and Blocking Doodads)
@@ -87,30 +84,26 @@ public static class EditorOverlays
     /// by <paramref name="which"/>; nothing is drawn differently, the objects only leave their batches. Its menu entry checks
     /// <c>overlay:&lt;id&gt;</c> and emits <c>core.mapeditor.overlay</c> with the id, as every overlay's.
     /// <code><![CDATA[
-    /// ctx.Own(EditorOverlays.RegisterKind("mymod.overlay.beacons", "!mymod.view.beacons", 1390,
-    ///     c => r => r.Element.StartsWith("beacon", StringComparison.Ordinal)));
+    /// EditorOverlays.RegisterKind(ctx.Registrar, "mymod.overlay.beacons", "!mymod.view.beacons", 1390,
+    ///     c => r => r.Element.StartsWith("beacon", StringComparison.Ordinal));
     /// ]]></code>
+    /// The entry is the registrar's owner's: an overlay (<see cref="MapEditorParts.Overlays"/>) and what sets it up when an
+    /// editor opens (<see cref="MapEditorParts.Hooks"/>), both under <paramref name="id"/>.
     /// </summary>
-    public static IDisposable RegisterKind(string id, string text, int order, Func<EditorContext, Func<MapObjectRecord, bool>> which)
+    public static void RegisterKind(Registrar to, string id, string text, int order, Func<EditorContext, Func<MapObjectRecord, bool>> which)
     {
-        var overlay = Overlay(id, text, order, true, c => new KindOverlay(c, id));
+        Overlay(to, id, text, order, true, c => new KindOverlay(c, id));
         // hidden from the start, until the overlay is shown (on at first, or as the user left it)
         void Opened(EditorContext c)
         {
             c.KindTests[id] = which(c);
             KindOverlay.Hide(c, id);
         }
-        MapEditorParts.Opened += Opened;
-        return new Owned([overlay, new Unsubscribe(() => MapEditorParts.Opened -= Opened)]);
+        to.Register(MapEditorParts.Hooks, id, new EditorHook(Opened));
     }
 
-    sealed class Unsubscribe(Action undo) : IDisposable
-    {
-        public void Dispose() => undo();
-    }
-
-    static IDisposable Overlay(string id, string text, int order, bool atFirst, Func<EditorContext, IEditorOverlay> create) =>
-        MapEditorParts.Overlays.Register(new EditorOverlay(id, text, order, atFirst, create));
+    static void Overlay(Registrar to, string id, string text, int order, bool atFirst, Func<EditorContext, IEditorOverlay> create) =>
+        to.Register(MapEditorParts.Overlays, new EditorOverlay(id, text, order, atFirst, create));
 
     /// <summary>
     /// The building spots' flags of a cell as the editor asks them: the construction flags the game computes for a player's
@@ -126,14 +119,6 @@ public static class EditorOverlays
     /// config's <c>cfg_setMaxWaterStreetWaterDepth</c>), so a mod that changes the rule changes the marks.
     /// </summary>
     public static bool IsWaterway(StreetNetSystem net, MapPos cell) => net.IsWaterStreetCell(cell, AskedPlayer);
-
-    sealed class Owned(IDisposable[] parts) : IDisposable
-    {
-        public void Dispose()
-        {
-            foreach (var p in parts) p.Dispose();
-        }
-    }
 }
 
 /// <summary>

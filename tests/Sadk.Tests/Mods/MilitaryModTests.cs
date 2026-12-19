@@ -408,9 +408,9 @@ public sealed class MilitaryModTests : IDisposable
     public void TheMilitaryBoxShowsTheSlotsAndTheRingSetsOne()
     {
         if (Load("GarrisonSlotsMod", "garrisonslots") is not { } set) return;
-        var registration = RegisterSlotsBox(set);
+        RegisterSlotsBox(set);
         PlaySlotsBox(set);
-        registration.Dispose();
+        // the extension is the mod's entry: unloading takes it away, no handle kept
         Assert.True(set.Unload().Clean);
         // no selected building: the box reads nothing of the world
         Renderer.BaseSelection.Ensure();
@@ -420,12 +420,12 @@ public sealed class MilitaryModTests : IDisposable
     // the client part into the mod's context, its extension registered as its client entry does (core.game's client entry
     // needs a running Godot, so the test loads no client code through the mod set)
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static IDisposable RegisterSlotsBox(ModSet set)
+    static void RegisterSlotsBox(ModSet set)
     {
         var sim = set.Mods.Single(m => m.Id == "garrisonslots").Code.Single(a => a.GetName().Name == "GarrisonSlotsMod");
         var client = System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(sim)!
             .LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, "testmods", "GarrisonSlotsMod.Client", "bin", "GarrisonSlotsMod.Client.dll"));
-        return (IDisposable)client.GetType("GarrisonSlotsMod.SlotsBox")!.GetMethod("Register")!.Invoke(null, null)!;
+        client.GetType("GarrisonSlotsMod.SlotsBox")!.GetMethod("Register")!.Invoke(null, new object[] { set.Registries.For("garrisonslots") });
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

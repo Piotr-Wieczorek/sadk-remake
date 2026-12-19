@@ -30,7 +30,7 @@ public sealed class McpMod : IClientMod
         screen = new GameScreen(tree);
         // the match's context comes and goes with each match
         var seen = screen;
-        matchPart = Core.Game.Rendering.MatchParts.Register("tools.sadkmcp", c =>
+        ctx.Register(Core.Game.Rendering.MatchParts.Registry, "tools.sadkmcp", c =>
         {
             seen.Context = c;
             return new Left(() => { if (ReferenceEquals(seen.Context, c)) seen.Context = null; });
@@ -43,7 +43,6 @@ public sealed class McpMod : IClientMod
 
     ModContext? context;
     bool started;
-    IDisposable? matchPart;
 
     sealed class Left(Action left) : IDisposable
     {
@@ -71,8 +70,6 @@ public sealed class McpMod : IClientMod
     public void OnUnload(ModContext ctx)
     {
         if (tree is not null) tree.ProcessFrame -= OnFrame;
-        matchPart?.Dispose();
-        matchPart = null;
         server?.Dispose();
         server = null;
         clock?.Release();

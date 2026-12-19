@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Core.MapEditor.Modes;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Text;
@@ -18,23 +19,17 @@ public sealed partial class MapEditorMod
     /// </summary>
     public const string ZoneFieldId = "core.mapeditor.status.zone";
 
-    partial void LoadEnvironment(List<IDisposable> registrations)
+    partial void LoadEnvironment(Registrar to, List<IDisposable> registrations)
     {
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(EnvironmentDialog.DialogId, "!core.mapeditor.environment.title", 400,
-            c => new EnvironmentDialog(c))));
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(WaterDialog.DialogId, "!core.mapeditor.water.title", 500,
-            c => new WaterDialog(c))));
-        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(ZonesMode.Id, "!core.mapeditor.mode.zones", 1900, c => new ZonesMode(c))));
-        registrations.Add(MapEditorParts.StatusFields.Register(new StatusField(ZoneFieldId, "!" + ZoneFieldId, 900, false, ZoneAt)));
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(EnvironmentDialog.DialogId, "!core.mapeditor.environment.title", 400,
+            c => new EnvironmentDialog(c)));
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(WaterDialog.DialogId, "!core.mapeditor.water.title", 500,
+            c => new WaterDialog(c)));
+        to.Register(MapEditorParts.Modes, new EditorModeType(ZonesMode.Id, "!core.mapeditor.mode.zones", 1900, c => new ZonesMode(c)));
+        to.Register(MapEditorParts.StatusFields, new StatusField(ZoneFieldId, "!" + ZoneFieldId, 900, false, ZoneAt));
         // the environment's presets in the original's .bin form (DnG-AdK-Mapedit's among them)
-        registrations.Add(Dialogs.EditorPresets.RegisterReader(EnvironmentPresets.Kind, ".bin", EnvironmentPresets.FromBin));
-        MapEditorParts.Opened += ShowEnvironment;
-        MapEditorParts.Closing += EnvironmentView.Close;
-        registrations.Add(new Unsubscribe(() =>
-        {
-            MapEditorParts.Opened -= ShowEnvironment;
-            MapEditorParts.Closing -= EnvironmentView.Close;
-        }));
+        to.Register(Dialogs.EditorPresets.Readers, Dialogs.EditorPresets.ReaderName(EnvironmentPresets.Kind, ".bin"), EnvironmentPresets.FromBin);
+        to.Register(MapEditorParts.Hooks, "core.mapeditor.environment", new EditorHook(ShowEnvironment, EnvironmentView.Close));
     }
 
     static void ShowEnvironment(EditorContext c) => EnvironmentView.Of(c);

@@ -31,7 +31,6 @@ public sealed class MainMenuMod : IClientMod
     readonly List<MenuItem> added = new();
     readonly List<MenuPanel> panels = new();
     ModContext? ctx;
-    IDisposable? lastSave;
 
     /// <summary>
     /// The entries in the order they were added (a replaced entry counts as added anew).
@@ -68,13 +67,7 @@ public sealed class MainMenuMod : IClientMod
         this.ctx = ctx;
         ctx.AddSettingsStage(new MainMenuSettings());
         // BtContinue is enabled only with a last save (S 005e1dfd)
-        lastSave = MainMenuConditions.Register(MainMenuConditions.LastSave, () => UserProfile.Current.LastSaveName.Length > 0);
-    }
-
-    public void OnUnload(ModContext ctx)
-    {
-        lastSave?.Dispose();
-        lastSave = null;
+        ctx.Register(MainMenuConditions.Registry, MainMenuConditions.LastSave, () => UserProfile.Current.LastSaveName.Length > 0);
     }
 
     /// <summary>
@@ -228,6 +221,7 @@ public sealed class MainMenuMode : Mode<MainMenuParams>
     readonly MainMenuMod mod;
     readonly ModContext ctx;
     MainMenuView? view;
+    Sadk.Presentation.PresentationScope? scope;
 
     public MainMenuMode(MainMenuMod mod, ModContext ctx)
     {
@@ -237,6 +231,8 @@ public sealed class MainMenuMode : Mode<MainMenuParams>
 
     protected override object? Enter(MainMenuParams p)
     {
+        // the menu screen's scope of registries: what is registered for this screen goes when it leaves (mods.md §14.5)
+        scope = Sadk.Presentation.PresentationCatalog.OpenScope(Sadk.Presentation.PresentationCatalog.Screen);
         view = new MainMenuView(mod, ctx, Intents, MainMenuRules.PanelId(p.Panel));
         mod.View = view;
         // nMenu::Main::Activate S 005deee0: the main theme (menu track 0 of the music document)
@@ -249,6 +245,8 @@ public sealed class MainMenuMode : Mode<MainMenuParams>
         if (mod.View == view) mod.View = null;
         view?.Detach();
         view = null;
+        scope?.Dispose();
+        scope = null;
     }
 }
 

@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Core.MapEditor.Mirror;
 using Godot;
 using Sadk.Engine.Intents;
@@ -11,12 +12,12 @@ public sealed partial class MapEditorMod
     /// The Mirror mode (docs/remake/map-editor.md §3.4; <see cref="MirrorMode"/>), after Rotate on the icon bar; the Edit menu's
     /// "Mirror map" chooses it.
     /// </summary>
-    partial void LoadMirror(List<IDisposable> registrations)
+    partial void LoadMirror(Registrar to, List<IDisposable> registrations)
     {
-        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(MirrorMode.Id, "!core.mapeditor.mode.mirror", 950, c => new MirrorMode(c))
+        to.Register(MapEditorParts.Modes, new EditorModeType(MirrorMode.Id, "!core.mapeditor.mode.mirror", 950, c => new MirrorMode(c))
         {
             Key = Key.I, Icon = "mapeditor/icons/mirror.svg",
-        }));
+        });
     }
 
     // the Mirror mode, chosen when it is not

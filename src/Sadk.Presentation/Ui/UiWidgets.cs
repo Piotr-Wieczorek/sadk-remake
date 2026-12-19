@@ -106,7 +106,7 @@ public sealed class UiBuilder
         // the widgets' tips are shown by the tip host (in place of Godot's tooltips)
         UiTipHost.Ensure();
         kind ??= e.ControlType;
-        Control c = made ?? (kind is not null && Kinds.TryGetValue(kind, out var make) ? make() : kind switch
+        Control c = made ?? (kind is not null && (Kinds.TryGetValue(kind, out var make) || UiWidgetKinds.Registry.Current.TryGet(kind, out make)) ? make() : kind switch
         {
             "button" or "picturebutton" or "roundingamebutton" => new UiButton(),
             "goodbutton" => new UiGoodButton(),
@@ -169,8 +169,9 @@ public sealed class UiBuilder
 
     /// <summary>
     /// Widget kinds a screen builds itself (a lower-case <c>controltype</c> → a new control implementing
-    /// <see cref="IUiWidget"/>), looked up before the kinds above; the front end's combo boxes and list boxes
-    /// (<see cref="UiCombo"/>, <see cref="UiList"/>) come so, which the in-match panels draw in their own way.
+    /// <see cref="IUiWidget"/>), looked up before the kinds above and before the mods' (<see cref="UiWidgetKinds"/>); the
+    /// front end's combo boxes and list boxes (<see cref="UiCombo"/>, <see cref="UiList"/>) come so, which the in-match
+    /// panels draw in their own way.
     /// </summary>
     public Dictionary<string, Func<Control>> Kinds { get; } = new(StringComparer.Ordinal);
 
@@ -1414,4 +1415,24 @@ public sealed partial class UiProgress : Control
             if (tip is not null) tip.Position = new Vector2(tipX + barWidth * fill, tip.Position.Y);
         }
     }
+}
+
+/// <summary>
+/// The widget kinds mods add to every layout (docs/remake/mods.md §14.5): a lower-case <c>controltype</c> → a new control
+/// implementing <see cref="IUiWidget"/>, which every <see cref="UiBuilder"/> makes for an element of that type, after the
+/// kinds its screen builds itself (<see cref="UiBuilder.Kinds"/>) and before the engine's own. A layout a mod patches or
+/// ships can so name a control of the mod's; an entry under an engine kind's name replaces that kind in every screen that
+/// does not build it itself. They go with the mod.
+/// <code><![CDATA[
+/// ctx.Register(UiWidgetKinds.Registry, "mymod.dial", () => new DialWidget());
+/// // in a layout: <element name="speed" controltype="mymod.dial" … />
+/// ]]></code>
+/// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
+public static class UiWidgetKinds
+{
+    /// <summary>
+    /// The kinds by their lower-case <c>controltype</c>.
+    /// </summary>
+    public static readonly Sadk.Engine.Mods.RegistryKey<Func<Control>> Registry = new("engine.widgetKinds");
 }

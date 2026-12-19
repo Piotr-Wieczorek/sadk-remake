@@ -17,7 +17,7 @@ public static class SectionChecks
     /// </summary>
     public const string CheckId = "core.mapeditor.check.sections";
 
-    internal static IDisposable Register() => MapChecks.Registry.Register(new MapCheck(CheckId, 500, Sections));
+    internal static void Register(Sadk.Engine.Mods.Registrar to) => to.Register(MapChecks.Registry, new MapCheck(CheckId, 500, Sections));
 
     /// <summary>
     /// A warning for each section the map will not be whole without: kept unread, or left out of the saved map.

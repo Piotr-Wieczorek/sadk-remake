@@ -7,12 +7,13 @@ namespace Sadk.Presentation.Diagnostics;
 /// <param name="Label">the row's label, plain text (the display is not translated)</param>
 /// <param name="Value">the value as shown</param>
 /// <param name="Fraction">the bar's fill, 0 to 1; negative for a row without a bar</param>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public readonly record struct PerformanceRow(string Label, string Value, float Fraction = -1f);
 
 /// <summary>
 /// A part of the game that has numbers of its own for the performance display: a match its simulation's, an editor its
 /// tools', a mod whatever it runs. The display shows the engine's own numbers on every screen and, under them, the rows of
-/// every source registered at the moment (<see cref="PerformanceHud.Register"/>).
+/// every source registered at the moment (<see cref="PerformanceHud.Sources"/>).
 /// <code><![CDATA[
 /// sealed class PathfinderLoad(MyPathfinder finder) : IPerformanceSource
 /// {
@@ -25,9 +26,10 @@ public readonly record struct PerformanceRow(string Label, string Value, float F
 ///     }
 /// }
 /// // while the mod's match runs:
-/// IDisposable row = PerformanceHud.Register(new PathfinderLoad(finder));
+/// c.Registries.Register(PerformanceHud.Sources, "mymod.pathfinder", new PathfinderLoad(finder), owner: "mymod");
 /// ]]></code>
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public interface IPerformanceSource
 {
     /// <summary>

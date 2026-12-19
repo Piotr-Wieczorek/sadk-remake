@@ -38,7 +38,7 @@ public sealed class BuildingFlagTests
         var castleInputs = village.RenderInputsOf(castle);
         Assert.Null(BuildingFlags.FlagOf(watchtower, towerInputs));
 
-        using (BuildingFlags.Register(new EveryWatchtower()))
+        using (TestRegistrar.To.Register(BuildingFlags.Providers, "test.everyWatchtower", new EveryWatchtower()))
         {
             Assert.True(BuildingFlags.HasFlag(watchtower));
             var flag = BuildingFlags.FlagOf(watchtower, towerInputs)!;

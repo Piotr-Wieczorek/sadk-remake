@@ -9,9 +9,11 @@ namespace Sadk.Engine.Mods;
 /// <summary>
 /// What a mod's entry point gets (mods.md §7.2): its id, log, Harmony instance (id = mod id) and the registration
 /// APIs. Every registration is recorded with the mod as owner, so the engine can take it back when the mod set is
-/// unloaded (in-process, decision 2026-10-15). A registration of an open registry that hands back an <see cref="IDisposable"/>
-/// (a map layer, a character family, a rich tip, a render global, a <see cref="NamedRegistry{T}"/> entry) is given to
-/// <see cref="Own{T}"/> and taken back with the set, also when the mod's load failed.
+/// unloaded (in-process, decision 2026-10-15). An entry of an open registry (a map layer, a HUD widget, an info box, a
+/// character family, a rich tip) is registered with <see cref="Register{T}"/> and is the mod's by construction: it goes with
+/// the mod, with no handle to keep. Only what the mod makes itself and must undo (a render global, an input action, an event
+/// subscription wrapped in a disposable) is given to <see cref="Own{T}"/> and taken back with the set, also when the mod's
+/// load failed.
 /// </summary>
 [ModApi]
 public sealed class ModContext
@@ -173,10 +175,50 @@ public sealed class ModContext
     public void AddAssetLoader(IAssetLoader loader) => AssetLoaders.Add(loader);
 
     /// <summary>
+    /// The mod set's registries (docs/remake/mods.md §14.5): every open registry of the presentation, the engine's, core.game's
+    /// and the mods' alike, by its key. A mod registers with <see cref="Register{T}"/>; it reads here what the set holds.
+    /// </summary>
+    public RegistrySet Registries { get; init; } = RegistrySet.Current;
+
+    /// <summary>
+    /// The mod set's registries with this mod as the owner of what is registered: what a helper that registers several
+    /// entries takes (<c>BaseHudWidgets.Register(ctx.Registrar)</c>).
+    /// </summary>
+    public Registrar Registrar => new(Registries, Id);
+
+    /// <summary>
+    /// Registers an entry of an open registry for this mod, over any earlier entry of the name (mods.md §14.5). The entry is
+    /// the mod's: it is taken away when the mod set is unloaded, and the entry it covered is back. The result takes it away
+    /// earlier; nobody needs to keep it.
+    /// <code><![CDATA[
+    /// ctx.Register(HudWidgets.Registry, "mymod.btHello", () => new HelloButton(), order: 1000);
+    /// ctx.Register(MapLayers.Registry, "mymod.grid", () => new GridLayer(), order: 500);
+    /// ctx.Register(InfoBoxes.Registry, box.Name, box);
+    /// ]]></code>
+    /// </summary>
+    /// <param name="key">the registry (a static field of the type that owns it)</param>
+    /// <param name="name">the entry's name: the mod's id and a word for its own, a registered name to replace that entry</param>
+    /// <param name="value">the entry</param>
+    /// <param name="order">the entry's order in its registry (lower first)</param>
+    /// <param name="after">the name of an entry to be listed right after, or null</param>
+    /// <param name="before">the name of an entry to be listed right before, or null</param>
+    public IDisposable Register<T>(RegistryKey<T> key, string name, T value, int? order = null, string? after = null, string? before = null) =>
+        Registries.Register(key, name, value, Id, order, after, before);
+
+    /// <summary>
+    /// Registers a wrapper of the entry of a name for this mod (mods.md §14.5): <paramref name="wrap"/> gets the entry in place
+    /// and returns the entry in effect, so the mod changes another's entry without replacing it. It goes with the mod.
+    /// <code><![CDATA[
+    /// ctx.Wrap(HudWidgets.Registry, "btSpeed", below => () => new Framed(below()));
+    /// ]]></code>
+    /// </summary>
+    public IDisposable Wrap<T>(RegistryKey<T> key, string name, Func<T, T> wrap) => Registries.Wrap(key, name, wrap, Id);
+
+    /// <summary>
     /// Hands a registration to the engine: it is disposed when the mod set is unloaded, after the mod's <c>OnUnload</c>, the
     /// last one handed over first; also when the set's load failed and no <c>OnUnload</c> runs.
     /// <code><![CDATA[
-    /// ctx.Own(WorldLayers.Register("core.game.map", "mymod.grid", 500, () => new GridLayer()));
+    /// ctx.Own(RenderGlobals.Declare("mymod_tint", RenderingServer.GlobalShaderParameterType.Color, Colors.White));
     /// ]]></code>
     /// </summary>
     public T Own<T>(T registration) where T : IDisposable

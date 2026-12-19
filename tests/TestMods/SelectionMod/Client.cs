@@ -18,22 +18,21 @@ public sealed class ClientEntry : IClientMod
 
     public void OnLoad(ModContext ctx)
     {
-        ctx.Own(InfoBoxes.Register(new InfoBox(Box, "infoboxBuildingDefault", () => new CutterPart())
+        ctx.Register<IInfoBox>(InfoBoxes.Registry, Box, new InfoBox(Box, "infoboxBuildingDefault", () => new CutterPart())
         {
             Members = new BoxMember[] { new("contWorker", "picture", null), new("worker", "goodbutton", "contWorker") },
             ActionsOf = _ => new[] { GameActions.BuildingDestroy, Toggle, null, null },
-        }));
-        ctx.Own(InfoBoxes.RegisterChoice((world, local, target) =>
+        });
+        ctx.Register(InfoBoxes.Choices, "selectionmod.cutter", (world, local, target) =>
             target.Kind == GameSelection.Building && world.TryGet<IBuildingView>(target.Id, out var b) && b.Owner == local
-            && b.Type?.Key == "woodCutter" ? Box : null));
-        ctx.Own(SelectionActions.Register(new SelectionAction(Toggle)
+            && b.Type?.Key == "woodCutter" ? Box : null);
+        SelectionActions.Add(ctx.Registrar, new SelectionAction(Toggle)
         {
             Tooltip = "!PRODUCTION PAUSE",
             Icon = (6, 1),
             Availability = s => s.World.TryGet<IBuildingView>(s.Target.Id, out _) ? (true, 0) : (false, 1),
             Command = s => new ToggleProduction(s.Target.Id.Value),
-        }));
-        ctx.Own(SelectionActions.AddToBox(SelectionKind.Depot, Toggle));
+        }, SelectionKind.Depot);
     }
 
     public void OnUnload(ModContext ctx) { }

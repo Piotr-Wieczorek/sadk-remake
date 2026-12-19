@@ -3,7 +3,7 @@
   <Description>Soldiers cross the water through their own harbours: attackers and defenders go by sea from harbours their player owns on both sides and land at own or neutral harbours; ships pick stranded soldiers up; an expedition ship scouts, invades and takes unguarded harbours over. Each rule is switched by its own setting on the Options screen's Game tab. It changes the simulation: every player of a match needs it.</Description>
   <Dependencies>
     <!-- it stacks on the pieces and rules of core.game, the base game built into the engine, which always loads first -->
-    <Requires id="core.game" version="^0.3"/>
+    <Requires id="core.game" version="^0.4"/>
   </Dependencies>
   <Assemblies>
     <Simulation>bin/NavalCombatFix.dll</Simulation>

@@ -661,7 +661,7 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
             var root = tree.CreateItem();
             string q = search?.Text.Trim() ?? "";
             string? biome = Context.Objects.Biome;
-            foreach (var section in ObjectParts.Sections.All.Where(Paints))
+            foreach (var section in ObjectParts.Sections.All().Where(Paints))
             {
                 var entries = section.Entries(Context).Where(e => e.Entry is not null)
                     .Where(e => q.Length > 0

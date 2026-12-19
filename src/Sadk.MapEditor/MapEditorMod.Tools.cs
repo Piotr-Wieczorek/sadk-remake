@@ -16,12 +16,12 @@ public sealed partial class MapEditorMod
 {
     EditorStash? stash;
 
-    partial void LoadTools(List<IDisposable> registrations)
+    partial void LoadTools(Registrar to, List<IDisposable> registrations)
     {
-        registrations.Add(EditorOverlays.Register());
-        registrations.Add(MapDataLayers.Register());
-        registrations.Add(MapChecks.RegisterOwn());
-        registrations.Add(MapEditorParts.Regions.Register(new EditorRegion(MinimapId, EditorMinimap.Create)));
+        EditorOverlays.Register(to);
+        MapDataLayers.Register(to);
+        MapChecks.RegisterOwn(to);
+        to.Register(MapEditorParts.Regions, new EditorRegion(MinimapId, EditorMinimap.Create));
     }
 
     /// <summary>

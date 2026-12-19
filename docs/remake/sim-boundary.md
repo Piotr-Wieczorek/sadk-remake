@@ -717,7 +717,7 @@ menu selection (`MenuSelection`) reads nothing of the live world on the main thr
 by the thread that holds the world with a copy of the selection (`MenuSelection.Reader`, loaded with the question's
 `SelectionState`), whose `World` is the live world: there the boxes' and the actions' reading functions run, the base game's
 and a mod's alike (`IInfoBox.Actions`, `IInfoBox.Keeps`, `SelectionAction.Availability`, `SelectionAction.Shown`,
-`InfoBoxes.RegisterChoice`'s rule; all marked `[ReadsWorld]`). The answers are plain data:
+the rules of `InfoBoxes.Choices`; all marked `[ReadsWorld]`). The answers are plain data:
 
 | Question | Kind | Answer | When the main thread has it |
 |---|---|---|---|
@@ -729,7 +729,7 @@ and a mod's alike (`IInfoBox.Actions`, `IInfoBox.Keeps`, `SelectionAction.Availa
 
 A selection waiting for an answer is not tested (the facts would be of a selection about to be replaced), and an answer asked
 before the selection moved on (another click, a reset) is dropped. An info box is two classes: its content, read on the
-simulation's thread (`BoxContent.Read`, then the mods' content readers, `InfoBoxes.ExtendContent`), and its shown part on the
+simulation's thread (`BoxContent.Read`, then the mods' content readers, `BoxExtension.Read` of `InfoBoxes.Extensions`), and its shown part on the
 main thread (`InfoBoxPart`, which builds and writes its members from `Shown`); a mod's own data travels in the content
 (`BoxContent.Extra<T>()`). Without a simulation thread (`thread=false`, the tests' synchronous driver, the map editor's still
 world) every one of these is answered at once, so a click has selected when its call returns. The street mode's test of its

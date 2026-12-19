@@ -136,7 +136,7 @@ public sealed record LogicCompile(LogicCatalog Catalog, LogicGrid Grid, int Salt
 /// in the dialog's list, its parameters, the grids it works on (null: both) and what makes it for a run. Registered in
 /// <see cref="LogicParts.Conditions"/>; a mod adds its own:
 /// <code><![CDATA[
-/// ctx.Own(LogicParts.Conditions.Register(new LogicConditionType("mymod.odd", "!mymod.odd", 900,
+/// ctx.Own(to.Register(LogicParts.Conditions, new LogicConditionType("mymod.odd", "!mymod.odd", 900,
 ///     [LogicParam.Number("min", "!mymod.min", 0, 10, 1)],
 ///     (step, compile) => new MyCondition(step.Int("min")))));
 /// ]]></code>
@@ -177,9 +177,9 @@ public sealed record LogicOperationType(string Id, string Text, int Order, IRead
 [ModApi(Since = "0.3")]
 public static class LogicParts
 {
-    public static EditorRegistry<LogicConditionType> Conditions { get; } = new();
-    public static EditorRegistry<LogicOperationType> Operations { get; } = new();
-    public static EditorRegistry<LogicObjectKind> ObjectKinds { get; } = new();
+    public static readonly Sadk.Engine.Mods.RegistryKey<LogicConditionType> Conditions = EditorEntries.Key<LogicConditionType>("core.mapeditor.logicConditions");
+    public static readonly Sadk.Engine.Mods.RegistryKey<LogicOperationType> Operations = EditorEntries.Key<LogicOperationType>("core.mapeditor.logicOperations");
+    public static readonly Sadk.Engine.Mods.RegistryKey<LogicObjectKind> ObjectKinds = EditorEntries.Key<LogicObjectKind>("core.mapeditor.logicObjectKinds");
 }
 
 /// <summary>
@@ -203,7 +203,7 @@ public sealed class LogicCatalog
     /// The registered parts (<see cref="LogicParts"/>).
     /// </summary>
     public static LogicCatalog Registered(Registry registry, IReadOnlyList<string> resources) =>
-        new(LogicParts.Conditions.All, LogicParts.Operations.All, LogicParts.ObjectKinds.All, registry, resources);
+        new(LogicParts.Conditions.All(), LogicParts.Operations.All(), LogicParts.ObjectKinds.All(), registry, resources);
 
     /// <summary>
     /// The base game's parts alone (<see cref="LogicBase"/>), without a registration (for tests and tools).

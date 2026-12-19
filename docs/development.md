@@ -356,7 +356,7 @@ deferred calls and the interface's redraws run, and "not timed" is what lies in 
 (every thread: the simulation's and the workers' too); the managed garbage a second, the collections per generation and the longest pause; the methods the runtime compiled
 in the window and the time that took (code that runs for the first time waits for its compilation: a single long frame); the
 managed heap, the process's memory and the video memory; draw calls, triangles and nodes. A part of the game adds rows of
-its own with `PerformanceHud.Register(IPerformanceSource)` until it disposes the registration; a match adds its
+its own with an entry of `PerformanceHud.Sources` (an `IPerformanceSource`; mods.md §14.5); a match adds, in its scope, its
 simulation's (`MatchPerformance`: ticks a second, the time of one tick on the simulation's thread from
 `ISimHost.TickTotalMs`, how busy that thread is, what the main thread waits for a tick and spends taking over the ticks'
 changes, the mirror view's time). The display's own texts are plain English in the code, not text keys: a diagnostic is
@@ -406,7 +406,8 @@ focused edit field, e.g. the chat's), `hold <name> <seconds>` holds a key that l
 left|right|middle [frames]` presses a button at the first point and moves the mouse by the way to the second in even steps
 from wherever the pointer is each frame (10 by default; the original camera's drag and look-around put the pointer back, as
 under a hand), then releases it; with a display the mouse moves are the system pointer's (the viewport's mouse position
-follows only that), `focus out|in` sends the window's focus loss or gain, `quit [code]` ends the game; empty lines and `#`
+follows only that), `focus out|in` sends the window's focus loss or gain, `shot <file>` saves the window's picture, `tree <file>` writes the interface's node tree (every `Control`, as `name: class`
+indented by depth; the proof that a change of the HUD's registries leaves its nodes as they were), `quit [code]` ends the game; empty lines and `#`
 lines are skipped:
 
 ```

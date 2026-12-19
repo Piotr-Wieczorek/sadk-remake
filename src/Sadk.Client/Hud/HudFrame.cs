@@ -3,7 +3,9 @@ using Godot;
 using Core.Game.Rendering.Hud.Sacrifices;
 using Core.Game.Rendering.Messages;
 using Core.Game.Rendering.Minimap;
+using Sadk.Engine;
 using Sadk.Engine.Assets;
+using Sadk.Engine.Mods;
 using Sadk.Engine.Simulation;
 using Sadk.Presentation.Rendering;
 
@@ -131,12 +133,32 @@ public sealed partial class HudFrame : Control
             parts.Add(widget);
             partsByName[name] = widget;
         }
+        ScopeService<HudFrame>.ApplyAll(match.Registries.Get(HudServices.Registry), this, Services);
     }
+
+    /// <summary>
+    /// The frame's services by interface (mods.md §14.5): what its widgets offer one another (a widget's <c>Build</c> offers
+    /// through <c>c.Frame.Services.Provide</c>) and a mod wraps or replaces (<see cref="HudServices"/>). A part that needs
+    /// another's asks for the interface here, so a widget replaced by name still serves it.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ServiceContainer Services { get; } = new();
+
+    // the elements whose widget was asked for as a class it is not, each reported once
+    readonly HashSet<string> otherWidgets = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The widget built for an element, when it is of type <typeparamref name="T"/>.
     /// </summary>
-    public T? Widget<T>(string element) where T : class, IHudWidget => partsByName.GetValueOrDefault(element) as T;
+    public T? Widget<T>(string element) where T : class, IHudWidget
+    {
+        if (!partsByName.TryGetValue(element, out var widget)) return null;
+        if (widget is T typed) return typed;
+        // a widget replaced by name with another class: what the base game shows through the original's is left out, and says so
+        if (otherWidgets.Add(element))
+            GD.PrintErr($"core.game.hud: the widget of {element} is a {widget.GetType().Name}, not a {typeof(T).Name}: what other parts show through it is left out");
+        return null;
+    }
 
     /// <summary>
     /// A built node of the frame by its element's name.

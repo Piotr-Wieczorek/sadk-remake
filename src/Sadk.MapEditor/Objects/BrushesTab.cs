@@ -37,7 +37,7 @@ public static class BrushGroups
     /// </summary>
     public static (ObjectSection Section, ObjectEntry Entry)? SectionOf(EditorContext c, RegistryEntry e)
     {
-        foreach (var s in ObjectParts.Sections.All)
+        foreach (var s in ObjectParts.Sections.All())
             if (s.Find(c, e.Key) is { } oe && oe.Entry == e) return (s, oe);
         return null;
     }

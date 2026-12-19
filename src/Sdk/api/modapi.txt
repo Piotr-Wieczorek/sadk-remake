@@ -232,7 +232,8 @@ static Core.Game.Editing.IEditObjectKind Core.Game.Editing.EditObjectKinds.Harbo
 static Core.Game.Editing.IEditObjectKind Core.Game.Editing.EditObjectKinds.ShipRoutes { get; }
 static Core.Game.Editing.IEditObjectKind? Core.Game.Editing.EditObjectKinds.Of(Sadk.Engine.Simulation.EntityKind kind)
 static System.Collections.Generic.IReadOnlyList<Core.Game.Editing.IEditObjectKind> Core.Game.Editing.EditObjectKinds.All { get; }
-static System.IDisposable Core.Game.Editing.EditObjectKinds.Register(Core.Game.Editing.IEditObjectKind kind)
+static System.IDisposable Core.Game.Editing.EditObjectKinds.Register(Sadk.Engine.Mods.Registrar to, Core.Game.Editing.IEditObjectKind kind)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Editing.IEditObjectKind> Core.Game.Editing.EditObjectKinds.Registry
 type sealed class Core.Game.Editing.EditRecord
 Sadk.Engine.Simulation.GridRect Core.Game.Editing.EditRecord.Cells { get; }
 Sadk.Engine.Simulation.GridRect Core.Game.Editing.EditRecord.Vertices { get; }
@@ -2317,7 +2318,7 @@ System.Int32 Core.Game.Rendering.BuildMode.LockedBuildingsQuestion.Local { get; 
 type static class Core.Game.Rendering.Buildings.BuildingFlags
 static Core.Game.Rendering.Buildings.MilitaryFlagState? Core.Game.Rendering.Buildings.BuildingFlags.FlagOf(Sadk.Engine.Content.BuildingDef type, Sadk.Engine.Simulation.BuildingRenderInputs inputs)
 static System.Boolean Core.Game.Rendering.Buildings.BuildingFlags.HasFlag(Sadk.Engine.Content.BuildingDef type)
-static System.IDisposable Core.Game.Rendering.Buildings.BuildingFlags.Register(Core.Game.Rendering.Buildings.IMilitaryFlagProvider provider)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Rendering.Buildings.IMilitaryFlagProvider> Core.Game.Rendering.Buildings.BuildingFlags.Providers
 override System.Void Core.Game.Rendering.Buildings.BuildingGalleryMode.Exit()
 protected override System.Object? Core.Game.Rendering.Buildings.BuildingGalleryMode.Enter(Core.Game.Rendering.Buildings.BuildingGalleryParams p)
 Godot.Aabb? Core.Game.Rendering.Buildings.BuildingLayer.PickBounds(System.Int64 id)
@@ -2356,7 +2357,9 @@ System.Void Core.Game.Rendering.Buildings.PlotCoverLayer.Clear()
 System.Void Core.Game.Rendering.Buildings.PlotCoverLayer.Frame(System.Double delta)
 System.Void Core.Game.Rendering.Buildings.PlotCoverLayer.Report(System.Collections.Generic.List<System.String> lines)
 System.Void Core.Game.Rendering.Buildings.PlotCoverLayer.Show(Core.Game.Rendering.MapRenderer renderer, Core.Game.Rendering.MapData map)
-static System.IDisposable Core.Game.Rendering.Characters.CharacterFamilies.Register(System.String family, System.Func<Core.Game.Rendering.Characters.CharacterLibrary, System.String, Core.Game.Rendering.Characters.CharacterVisual?> resolve)
+type static class Core.Game.Rendering.Characters.CharacterFamilies
+static System.Collections.Generic.IReadOnlyList<System.String> Core.Game.Rendering.Characters.CharacterFamilies.Names { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<System.Func<Core.Game.Rendering.Characters.CharacterLibrary, System.String, Core.Game.Rendering.Characters.CharacterVisual?>> Core.Game.Rendering.Characters.CharacterFamilies.Registry
 override System.Void Core.Game.Rendering.Characters.CharacterGalleryMode.Exit()
 protected override System.Object? Core.Game.Rendering.Characters.CharacterGalleryMode.Enter(Core.Game.Rendering.Characters.CharacterGalleryParams p)
 Core.Game.Rendering.Characters.CharacterRecord? Core.Game.Rendering.Characters.CharacterLayer.Get(System.Int64 id)
@@ -2634,6 +2637,13 @@ System.Void Core.Game.Rendering.Hud.ChatWidget.Build(Core.Game.Rendering.Hud.Hud
 System.Void Core.Game.Rendering.Hud.GameMenuWidget.Build(Core.Game.Rendering.Hud.HudWidgetContext hud)
 System.Void Core.Game.Rendering.Hud.GoodsBarWidget.Build(Core.Game.Rendering.Hud.HudWidgetContext hud)
 System.Void Core.Game.Rendering.Hud.HudButtonWidget.Build(Core.Game.Rendering.Hud.HudWidgetContext hud)
+Sadk.Engine.Mods.ServiceContainer Core.Game.Rendering.Hud.HudFrame.Services { get; }
+type static class Core.Game.Rendering.Hud.HudServices
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Engine.Mods.ScopeService<Core.Game.Rendering.Hud.HudFrame>> Core.Game.Rendering.Hud.HudServices.Registry
+type sealed class Core.Game.Rendering.Hud.HudWidgetAttribute : Sadk.Engine.Mods.RegistryEntryAttribute
+Core.Game.Rendering.Hud.HudWidgetAttribute.ctor(System.String element)
+System.String Core.Game.Rendering.Hud.HudWidgetAttribute.Element { get; }
+override System.Void Core.Game.Rendering.Hud.HudWidgetAttribute.Register(Sadk.Engine.Mods.RegistrySet scope, System.Type type, System.String owner, System.Func<System.Object> create)
 Core.Game.Rendering.Hud.HudFrame Core.Game.Rendering.Hud.HudWidgetContext.Frame { get; }
 Core.Game.Rendering.MatchContext Core.Game.Rendering.Hud.HudWidgetContext.Match { get; }
 Godot.Control Core.Game.Rendering.Hud.HudWidgetContext.Top(System.String kind)
@@ -2646,7 +2656,10 @@ System.String Core.Game.Rendering.Hud.HudWidgetContext.Name { get; }
 System.Void Core.Game.Rendering.Hud.HudWidgetContext.Disable()
 System.Void Core.Game.Rendering.Hud.HudWidgetContext.KeyAction(System.String action)
 System.Void Core.Game.Rendering.Hud.HudWidgetContext.Press(System.Action pressed)
-static System.IDisposable Core.Game.Rendering.Hud.HudWidgets.Register(System.String element, System.Int32 order, System.Func<Core.Game.Rendering.Hud.IHudWidget> create)
+type static class Core.Game.Rendering.Hud.HudWidgets
+static System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, Core.Game.Rendering.Hud.IHudWidget>> Core.Game.Rendering.Hud.HudWidgets.CreateAll()
+static System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.Int32>> Core.Game.Rendering.Hud.HudWidgets.Registered { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<System.Func<Core.Game.Rendering.Hud.IHudWidget>> Core.Game.Rendering.Hud.HudWidgets.Registry
 type interface Core.Game.Rendering.Hud.IHudWidget
 System.Void Core.Game.Rendering.Hud.IHudWidget.Build(Core.Game.Rendering.Hud.HudWidgetContext hud)
 default System.Boolean Core.Game.Rendering.Hud.IHudWidget.Key(Godot.InputEvent e)
@@ -2913,8 +2926,13 @@ Sadk.Formats.Map.Cell? Core.Game.Rendering.MapGeometry.CellAt(System.Single x, S
 System.Single Core.Game.Rendering.MapGeometry.HeightAt(System.Single x, System.Single z)
 System.Single Core.Game.Rendering.MapGeometry.WaterY { get; }
 System.ValueTuple<System.Single, System.Single, System.Single, System.Single> Core.Game.Rendering.MapGeometry.Extent { get; }
-static System.IDisposable Core.Game.Rendering.MapLayers.Register(System.String name, System.Int32 order, System.Func<Core.Game.Rendering.IMapLayer> create)
-static System.IDisposable Core.Game.Rendering.MapServices.Register<T>(System.Func<Core.Game.Rendering.MapRenderer, T?, T?> create)
+type sealed class Core.Game.Rendering.MapLayerAttribute : Sadk.Presentation.Rendering.WorldLayerAttribute
+Core.Game.Rendering.MapLayerAttribute.ctor(System.String name)
+type static class Core.Game.Rendering.MapLayers
+static Sadk.Engine.Mods.RegistryKey<System.Func<Sadk.Presentation.Rendering.IWorldLayer>> Core.Game.Rendering.MapLayers.Registry { get; }
+type static class Core.Game.Rendering.MapServices
+static Sadk.Engine.Mods.RegistryKey<Sadk.Engine.Mods.ScopeService<Sadk.Presentation.Rendering.WorldRenderer>> Core.Game.Rendering.MapServices.Registry { get; }
+static Sadk.Engine.Mods.ScopeService<Sadk.Presentation.Rendering.WorldRenderer> Core.Game.Rendering.MapServices.Of<T>(System.Func<Core.Game.Rendering.MapRenderer, T?, T?> create)
 Sadk.Engine.Intents.MapUse? Core.Game.Rendering.MapViewMode.MapOf(Sadk.Engine.Intents.Intent args)
 override System.Void Core.Game.Rendering.MapViewMode.Exit()
 protected override System.Object? Core.Game.Rendering.MapViewMode.Enter(Core.Game.Rendering.MapViewParams p)
@@ -2924,6 +2942,8 @@ Core.Game.Rendering.MapRenderer Core.Game.Rendering.MatchContext.Renderer { get;
 Core.Game.Rendering.MatchView Core.Game.Rendering.MatchContext.View { get; init; }
 Core.Game.Rendering.PlayerRoster Core.Game.Rendering.MatchContext.Players { get; init; }
 Sadk.Engine.Intents.IntentEmitter Core.Game.Rendering.MatchContext.Intents { get; init; }
+Sadk.Engine.Mods.RegistrySet Core.Game.Rendering.MatchContext.Registries { get; init; }
+Sadk.Engine.Mods.ServiceContainer Core.Game.Rendering.MatchContext.Services { get; }
 Sadk.Engine.Simulation.IMapView? Core.Game.Rendering.MatchContext.Grids { get; }
 Sadk.Engine.Simulation.IWorldView Core.Game.Rendering.MatchContext.World { get; init; }
 Sadk.Session.Questions Core.Game.Rendering.MatchContext.Questions { get; init; }
@@ -2941,8 +2961,10 @@ override System.Void Core.Game.Rendering.MatchMode.Exit()
 protected override System.Object? Core.Game.Rendering.MatchMode.Enter(Core.Game.Rendering.MatchParams p)
 type static class Core.Game.Rendering.MatchParts
 static System.Collections.Generic.IReadOnlyList<System.String> Core.Game.Rendering.MatchParts.Registered { get; }
-static System.IDisposable Core.Game.Rendering.MatchParts.Register(System.String name, System.Func<Core.Game.Rendering.MatchContext, System.IDisposable?> install)
-static System.IDisposable Core.Game.Rendering.MatchParts.Register(System.String name, System.Int32 order, System.Func<Core.Game.Rendering.MatchContext, System.IDisposable?> install)
+static System.Int32 Core.Game.Rendering.MatchParts.DefaultOrder { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<System.Func<Core.Game.Rendering.MatchContext, System.IDisposable?>> Core.Game.Rendering.MatchParts.Registry
+type static class Core.Game.Rendering.MatchServices
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Engine.Mods.ScopeService<Core.Game.Rendering.MatchContext>> Core.Game.Rendering.MatchServices.Registry
 System.Boolean Core.Game.Rendering.MatchView.CutscenePlaying { get; }
 System.Boolean Core.Game.Rendering.MatchView.HudShown { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Core.Game.Rendering.MatchView.HudHiddenBy { get; }
@@ -3087,12 +3109,17 @@ System.Void Core.Game.Rendering.PlayerRoster.Dispose()
 System.Void Core.Game.Rendering.PlayerRoster.Take(Sadk.Session.ISimHost? host, Sadk.Engine.Simulation.IWorldView world)
 System.Void Core.Game.Rendering.RendererMod.OnLoad(Sadk.Engine.Mods.ModContext ctx)
 System.Void Core.Game.Rendering.RendererMod.OnUnload(Sadk.Engine.Mods.ModContext ctx)
+static System.Void Core.Game.Rendering.RendererMod.RegisterEntries(Sadk.Engine.Mods.Registrar to)
 type record struct Core.Game.Rendering.Selection.ActionFact : System.IEquatable<Core.Game.Rendering.Selection.ActionFact>
 Core.Game.Rendering.Selection.ActionFact.ctor(System.String? Action, System.String? Shown, System.Boolean Available, System.Int32 Code)
 System.Boolean Core.Game.Rendering.Selection.ActionFact.Available { get; init; }
 System.Int32 Core.Game.Rendering.Selection.ActionFact.Code { get; init; }
 System.String? Core.Game.Rendering.Selection.ActionFact.Action { get; init; }
 System.String? Core.Game.Rendering.Selection.ActionFact.Shown { get; init; }
+type sealed record Core.Game.Rendering.Selection.BoxAction : System.IEquatable<Core.Game.Rendering.Selection.BoxAction>
+Core.Game.Rendering.Selection.BoxAction.ctor(System.String Box, System.String Action)
+System.String Core.Game.Rendering.Selection.BoxAction.Action { get; init; }
+System.String Core.Game.Rendering.Selection.BoxAction.Box { get; init; }
 type class Core.Game.Rendering.Selection.BoxContent
 Core.Game.Rendering.Selection.BoxContent.ctor()
 Core.Game.Rendering.Selection.SelectionTarget Core.Game.Rendering.Selection.BoxContent.Target { get; }
@@ -3119,6 +3146,11 @@ Core.Game.Rendering.Selection.BoxContentReader.ctor(System.Object object, System
 virtual System.IAsyncResult Core.Game.Rendering.Selection.BoxContentReader.BeginInvoke(Sadk.Engine.Simulation.IWorldView world, Core.Game.Rendering.Selection.SelectionTarget target, System.Int32 local, Core.Game.Rendering.Selection.BoxContent content, System.AsyncCallback callback, System.Object object)
 virtual System.Void Core.Game.Rendering.Selection.BoxContentReader.EndInvoke(System.IAsyncResult result)
 virtual System.Void Core.Game.Rendering.Selection.BoxContentReader.Invoke(Sadk.Engine.Simulation.IWorldView world, Core.Game.Rendering.Selection.SelectionTarget target, System.Int32 local, Core.Game.Rendering.Selection.BoxContent content)
+type sealed record Core.Game.Rendering.Selection.BoxExtension : System.IEquatable<Core.Game.Rendering.Selection.BoxExtension>
+Core.Game.Rendering.Selection.BoxContentReader? Core.Game.Rendering.Selection.BoxExtension.Read { get; init; }
+Core.Game.Rendering.Selection.BoxExtension.ctor(System.String Box, System.Func<Core.Game.Rendering.Selection.InfoBoxPart, Core.Game.Rendering.Selection.InfoBoxExtension?>? Make = null, Core.Game.Rendering.Selection.BoxContentReader? Read = null)
+System.Func<Core.Game.Rendering.Selection.InfoBoxPart, Core.Game.Rendering.Selection.InfoBoxExtension?>? Core.Game.Rendering.Selection.BoxExtension.Make { get; init; }
+System.String Core.Game.Rendering.Selection.BoxExtension.Box { get; init; }
 type record struct Core.Game.Rendering.Selection.BoxMember : System.IEquatable<Core.Game.Rendering.Selection.BoxMember>
 Core.Game.Rendering.Selection.BoxMember.ctor(System.String Name, System.String Kind, System.String? Parent, System.Int32 Items = 0)
 System.Boolean Core.Game.Rendering.Selection.BoxMember.Counts { get; init; }
@@ -3218,7 +3250,7 @@ const System.String Core.Game.Rendering.Selection.GameActions.ShipRouteStopExped
 const System.String Core.Game.Rendering.Selection.GameActions.StreetDestroy = "Action_Street_Destroy"
 const System.String Core.Game.Rendering.Selection.GameActions.UpgradeCancel = "Action_Upgrade_Cancel"
 static System.Collections.Generic.IReadOnlyList<Core.Game.Rendering.Selection.SelectionAction> Core.Game.Rendering.Selection.GameActions.Original { get; }
-static System.IDisposable[] Core.Game.Rendering.Selection.GameActions.Register()
+static System.Void Core.Game.Rendering.Selection.GameActions.Register(Sadk.Engine.Mods.Registrar to)
 type enum Core.Game.Rendering.Selection.GameSelection : System.Int32
 enum Core.Game.Rendering.Selection.GameSelection.Building = 1
 enum Core.Game.Rendering.Selection.GameSelection.Flag = 2
@@ -3317,11 +3349,15 @@ System.Void Core.Game.Rendering.Selection.InfoBoxView.BuildMembers(Sadk.Presenta
 System.Void Core.Game.Rendering.Selection.InfoBoxView.SetHeadline(System.String headline)
 System.Void Core.Game.Rendering.Selection.InfoBoxView.SetWorker(System.String name, Sadk.Presentation.Ui.GoodSlot? worker)
 T Core.Game.Rendering.Selection.InfoBoxView.Keep<T>(System.String key)
-static System.IDisposable Core.Game.Rendering.Selection.InfoBoxes.Extend(System.String box, System.Func<Core.Game.Rendering.Selection.InfoBoxPart, Core.Game.Rendering.Selection.InfoBoxExtension?> make)
-static System.IDisposable Core.Game.Rendering.Selection.InfoBoxes.ExtendContent(System.String box, Core.Game.Rendering.Selection.BoxContentReader read)
-static System.IDisposable Core.Game.Rendering.Selection.InfoBoxes.ExtendWithContent(System.String box, Core.Game.Rendering.Selection.BoxContentReader read, System.Func<Core.Game.Rendering.Selection.InfoBoxPart, Core.Game.Rendering.Selection.InfoBoxExtension?> make)
-static System.IDisposable Core.Game.Rendering.Selection.InfoBoxes.Register(Core.Game.Rendering.Selection.IInfoBox box)
-static System.IDisposable Core.Game.Rendering.Selection.InfoBoxes.RegisterChoice(System.Func<Sadk.Engine.Simulation.IWorldView, System.Int32, Core.Game.Rendering.Selection.SelectionTarget, System.String?> choose)
+type static class Core.Game.Rendering.Selection.InfoBoxes
+static Core.Game.Rendering.Selection.IInfoBox? Core.Game.Rendering.Selection.InfoBoxes.Find(System.String? name)
+static Core.Game.Rendering.Selection.InfoBoxPart? Core.Game.Rendering.Selection.InfoBoxes.Read(Sadk.Engine.Simulation.IWorldView world, System.String? name, Core.Game.Rendering.Selection.SelectionTarget target, System.String layoutHeadline = "", System.Int32 local = -1, Core.Game.Rendering.Selection.MenuSelection? selection = null) [ReadsWorld()]
+static System.Collections.Generic.IReadOnlyList<System.String> Core.Game.Rendering.Selection.InfoBoxes.Names { get; }
+static System.String? Core.Game.Rendering.Selection.InfoBoxes.Choose(Sadk.Engine.Simulation.IWorldView world, System.Int32 local, Core.Game.Rendering.Selection.SelectionTarget target) [ReadsWorld()]
+static System.String? Core.Game.Rendering.Selection.InfoBoxes.ElementOf(System.String? name)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Rendering.Selection.BoxExtension> Core.Game.Rendering.Selection.InfoBoxes.Extensions
+static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Rendering.Selection.IInfoBox> Core.Game.Rendering.Selection.InfoBoxes.Registry
+static readonly Sadk.Engine.Mods.RegistryKey<System.Func<Sadk.Engine.Simulation.IWorldView, System.Int32, Core.Game.Rendering.Selection.SelectionTarget, System.String?>> Core.Game.Rendering.Selection.InfoBoxes.Choices
 Core.Game.Rendering.Selection.IInfoBox? Core.Game.Rendering.Selection.MenuSelection.Box { get; }
 Core.Game.Rendering.Selection.SelectionTarget Core.Game.Rendering.Selection.MenuSelection.GameTarget { get; }
 Core.Game.Rendering.Selection.SelectionTarget Core.Game.Rendering.Selection.MenuSelection.Target { get; }
@@ -3425,9 +3461,14 @@ System.String? Core.Game.Rendering.Selection.SelectionAction.FailureText(System.
 System.ValueTuple<System.Boolean, System.Int32> Core.Game.Rendering.Selection.SelectionAction.AvailableFor(Core.Game.Rendering.Selection.MenuSelection selection) [ReadsWorld()]
 System.ValueTuple<System.Int32, System.Int32> Core.Game.Rendering.Selection.SelectionAction.Icon { get; init; }
 System.Void Core.Game.Rendering.Selection.SelectionAction.Execute(Core.Game.Rendering.Selection.MenuSelection selection)
-static System.IDisposable Core.Game.Rendering.Selection.SelectionActions.Add(Core.Game.Rendering.Selection.SelectionAction action, params System.String[] boxes)
-static System.IDisposable Core.Game.Rendering.Selection.SelectionActions.AddToBox(System.String box, System.String action)
-static System.IDisposable Core.Game.Rendering.Selection.SelectionActions.Register(Core.Game.Rendering.Selection.SelectionAction action)
+type static class Core.Game.Rendering.Selection.SelectionActions
+static Core.Game.Rendering.Selection.SelectionAction? Core.Game.Rendering.Selection.SelectionActions.Find(System.String? name)
+static System.Collections.Generic.IEnumerable<System.String> Core.Game.Rendering.Selection.SelectionActions.AddedTo(System.String box)
+static System.Collections.Generic.IReadOnlyList<System.String> Core.Game.Rendering.Selection.SelectionActions.Names { get; }
+static System.String Core.Game.Rendering.Selection.SelectionActions.BoxActionName(System.String box, System.String action)
+static System.Void Core.Game.Rendering.Selection.SelectionActions.Add(Sadk.Engine.Mods.Registrar to, Core.Game.Rendering.Selection.SelectionAction action, params System.String[] boxes)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Rendering.Selection.BoxAction> Core.Game.Rendering.Selection.SelectionActions.BoxActions
+static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Rendering.Selection.SelectionAction> Core.Game.Rendering.Selection.SelectionActions.Registry
 type sealed class Core.Game.Rendering.Selection.SelectionChoice
 Core.Game.Rendering.Selection.SelectionChoice.ctor()
 Core.Game.Rendering.Selection.SelectionTarget Core.Game.Rendering.Selection.SelectionChoice.Game { get; }
@@ -5437,9 +5478,8 @@ type static class Core.MainMenu.MainMenuConditions
 const System.String Core.MainMenu.MainMenuConditions.LastSave = "core.mainmenu.lastsave"
 static System.Boolean Core.MainMenu.MainMenuConditions.Enables(System.String? name)
 static System.Boolean? Core.MainMenu.MainMenuConditions.Holds(System.String name)
-static System.IDisposable Core.MainMenu.MainMenuConditions.Register(System.String name, System.Func<System.Boolean> holds)
+static readonly Sadk.Engine.Mods.RegistryKey<System.Func<System.Boolean>> Core.MainMenu.MainMenuConditions.Registry
 System.Void Core.MainMenu.MainMenuMod.OnLoad(Sadk.Engine.Mods.ModContext ctx)
-System.Void Core.MainMenu.MainMenuMod.OnUnload(Sadk.Engine.Mods.ModContext ctx)
 override System.Void Core.MainMenu.MainMenuMode.Exit()
 protected override System.Object? Core.MainMenu.MainMenuMode.Enter(Core.MainMenu.MainMenuParams p)
 System.Void Core.MainMenu.MainMenuSettings.Declare(Sadk.Engine.Mods.ModSettings s)
@@ -5823,8 +5863,9 @@ System.String Core.MapEditor.Dialogs.EditorPresets.Kind { get; }
 const System.String Core.MapEditor.Dialogs.EditorPresets.ModFolder = "mapeditor/presets/"
 event System.Action? Core.MapEditor.Dialogs.EditorPresets.Changed
 static Core.MapEditor.Dialogs.EditorPresets Core.MapEditor.Dialogs.EditorPresets.Load(Sadk.Engine.Assets.VirtualFileSystem vfs, System.String kind, System.String folder, System.Action<System.String> log)
-static System.IDisposable Core.MapEditor.Dialogs.EditorPresets.RegisterReader(System.String kind, System.String extension, System.Func<System.Byte[], System.Xml.Linq.XElement?> read)
+static System.String Core.MapEditor.Dialogs.EditorPresets.ReaderName(System.String kind, System.String extension)
 static System.String Core.MapEditor.Dialogs.EditorPresets.UserFolder(System.String kind)
+static readonly Sadk.Engine.Mods.RegistryKey<System.Func<System.Byte[], System.Xml.Linq.XElement?>> Core.MapEditor.Dialogs.EditorPresets.Readers
 type enum Core.MapEditor.Dialogs.PresetSource : System.Int32
 enum Core.MapEditor.Dialogs.PresetSource.Mod = 0
 enum Core.MapEditor.Dialogs.PresetSource.User = 1
@@ -5883,6 +5924,7 @@ Core.MapEditor.TribeSetup Core.MapEditor.EditorContext.TribeSetup { get; }
 Godot.Node3D Core.MapEditor.EditorContext.Marks { get; }
 Sadk.Engine.Intents.IntentEmitter Core.MapEditor.EditorContext.Intents { get; }
 Sadk.Engine.Mods.ModContext Core.MapEditor.EditorContext.Mod { get; }
+Sadk.Engine.Mods.RegistrySet Core.MapEditor.EditorContext.Registries { get; init; }
 Sadk.Engine.Registry.Registry Core.MapEditor.EditorContext.Registry { get; }
 Sadk.Formats.Map.S2mMap Core.MapEditor.EditorContext.Snapshot { get; }
 Sadk.Presentation.Rendering.OrbitCamera Core.MapEditor.EditorContext.Camera { get; }
@@ -5910,6 +5952,16 @@ System.Func<Core.MapEditor.EditorContext, Core.MapEditor.Dialogs.EditDialog> Cor
 System.Int32 Core.MapEditor.EditorDialogType.Order { get; init; }
 System.String Core.MapEditor.EditorDialogType.Id { get; init; }
 System.String Core.MapEditor.EditorDialogType.Text { get; init; }
+type static class Core.MapEditor.EditorEntries
+static Sadk.Engine.Mods.RegistryKey<T> Core.MapEditor.EditorEntries.Key<T>(System.String name)
+static System.Collections.Generic.IReadOnlyList<T> Core.MapEditor.EditorEntries.All<T>(Sadk.Engine.Mods.RegistryKey<T> key)
+static System.IDisposable Core.MapEditor.EditorEntries.Register<T>(Sadk.Engine.Mods.ModContext ctx, Sadk.Engine.Mods.RegistryKey<T> key, T entry)
+static System.IDisposable Core.MapEditor.EditorEntries.Register<T>(Sadk.Engine.Mods.Registrar to, Sadk.Engine.Mods.RegistryKey<T> key, T entry)
+static T? Core.MapEditor.EditorEntries.Get<T>(Sadk.Engine.Mods.RegistryKey<T> key, System.String id)
+type sealed record Core.MapEditor.EditorHook : System.IEquatable<Core.MapEditor.EditorHook>
+Core.MapEditor.EditorHook.ctor(System.Action<Core.MapEditor.EditorContext>? Opened = null, System.Action<Core.MapEditor.EditorContext>? Closing = null)
+System.Action<Core.MapEditor.EditorContext>? Core.MapEditor.EditorHook.Closing { get; init; }
+System.Action<Core.MapEditor.EditorContext>? Core.MapEditor.EditorHook.Opened { get; init; }
 type static class Core.MapEditor.EditorIcons
 static Godot.Texture2D? Core.MapEditor.EditorIcons.Load(Core.MapEditor.EditorContext c, System.String? path)
 type sealed class Core.MapEditor.EditorKeyboard : System.IDisposable
@@ -5993,8 +6045,8 @@ const System.String Core.MapEditor.EditorOverlays.OnTopId = "core.mapeditor.over
 const System.String Core.MapEditor.EditorOverlays.ResourcesId = "core.mapeditor.overlay.resources"
 const System.String Core.MapEditor.EditorOverlays.StartsId = "core.mapeditor.overlay.starts"
 static System.Boolean Core.MapEditor.EditorOverlays.IsWaterway(Core.Game.Net.StreetNetSystem net, Sadk.Engine.Simulation.MapPos cell)
-static System.IDisposable Core.MapEditor.EditorOverlays.RegisterKind(System.String id, System.String text, System.Int32 order, System.Func<Core.MapEditor.EditorContext, System.Func<Core.Game.Rendering.Objects.MapObjectRecord, System.Boolean>> which)
 static System.UInt32 Core.MapEditor.EditorOverlays.SpotFlags(Core.Game.Map.GameQuery query, Sadk.Engine.Simulation.MapPos cell)
+static System.Void Core.MapEditor.EditorOverlays.RegisterKind(Sadk.Engine.Mods.Registrar to, System.String id, System.String text, System.Int32 order, System.Func<Core.MapEditor.EditorContext, System.Func<Core.Game.Rendering.Objects.MapObjectRecord, System.Boolean>> which)
 static readonly Godot.Color Core.MapEditor.EditorOverlays.WaterwayColour
 type sealed class Core.MapEditor.EditorPick
 Core.MapEditor.EditorPick.ctor()
@@ -6011,12 +6063,6 @@ Core.MapEditor.EditorRegion.ctor(System.String Id, System.Func<Core.MapEditor.Ed
 System.Func<Core.MapEditor.EditorContext, Godot.Control> Core.MapEditor.EditorRegion.Create { get; init; }
 System.Int32 Core.MapEditor.EditorRegion.Order { get; }
 System.String Core.MapEditor.EditorRegion.Id { get; init; }
-type sealed class Core.MapEditor.EditorRegistry<T>
-Core.MapEditor.EditorRegistry<T>.ctor()
-System.Collections.Generic.IReadOnlyList<T> Core.MapEditor.EditorRegistry<T>.All { get; }
-System.IDisposable Core.MapEditor.EditorRegistry<T>.Register(T entry)
-T? Core.MapEditor.EditorRegistry<T>.Get(System.String id)
-event System.Action? Core.MapEditor.EditorRegistry<T>.Changed
 type sealed class Core.MapEditor.EditorScreen : System.IDisposable
 Core.MapEditor.EditorLook Core.MapEditor.EditorScreen.Look { get; }
 Godot.Control? Core.MapEditor.EditorScreen.Region(System.String id)
@@ -6290,8 +6336,8 @@ System.String Core.MapEditor.Generate.MapGeneratorType.Id { get; init; }
 System.String Core.MapEditor.Generate.MapGeneratorType.PresetKind { get; }
 System.String Core.MapEditor.Generate.MapGeneratorType.Text { get; init; }
 type static class Core.MapEditor.Generate.MapGenerators
-static Core.MapEditor.EditorRegistry<Core.MapEditor.Generate.MapGeneratorType> Core.MapEditor.Generate.MapGenerators.Registry { get; }
 static System.String Core.MapEditor.Generate.MapGenerators.PresetKind(System.String generator)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.Generate.MapGeneratorType> Core.MapEditor.Generate.MapGenerators.Registry
 type sealed class Core.MapEditor.Generate.NoiseGenerator : Core.MapEditor.Generate.MapGenerator
 Core.MapEditor.Generate.NoiseGenerator.ctor()
 const System.String Core.MapEditor.Generate.NoiseGenerator.Id = "core.mapeditor.noise"
@@ -6536,7 +6582,8 @@ static System.Collections.Generic.IEnumerable<Core.MapEditor.Logic.LogicOperatio
 static System.Collections.Generic.IEnumerable<Core.MapEditor.Logic.LogicOption> Core.MapEditor.Logic.LogicBase.ResourceOptions(Core.MapEditor.Logic.LogicCatalog c)
 static System.Collections.Generic.IEnumerable<Core.MapEditor.Logic.LogicOption> Core.MapEditor.Logic.LogicBase.Resources(Core.MapEditor.Logic.LogicCatalog c)
 static System.Collections.Generic.IEnumerable<Core.MapEditor.Logic.LogicOption> Core.MapEditor.Logic.LogicBase.Textures(Core.MapEditor.Logic.LogicCatalog c)
-static System.Collections.Generic.List<Core.MapEditor.Logic.GridFlag> Core.MapEditor.Logic.LogicBase.GridFlags { get; }
+static System.Collections.Generic.IReadOnlyList<Core.MapEditor.Logic.GridFlag> Core.MapEditor.Logic.LogicBase.GridFlags { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.Logic.GridFlag> Core.MapEditor.Logic.LogicBase.GridFlagEntries
 type sealed class Core.MapEditor.Logic.LogicCatalog
 Core.MapEditor.Logic.LogicCatalog.ctor(System.Collections.Generic.IEnumerable<Core.MapEditor.Logic.LogicConditionType> conditions, System.Collections.Generic.IEnumerable<Core.MapEditor.Logic.LogicOperationType> operations, System.Collections.Generic.IEnumerable<Core.MapEditor.Logic.LogicObjectKind> kinds, Sadk.Engine.Registry.Registry registry, System.Collections.Generic.IReadOnlyList<System.String> resources)
 Core.MapEditor.Logic.LogicConditionType? Core.MapEditor.Logic.LogicCatalog.Condition(System.String id)
@@ -6651,9 +6698,9 @@ enum Core.MapEditor.Logic.LogicParamKind.Entries = 2
 enum Core.MapEditor.Logic.LogicParamKind.Flag = 3
 enum Core.MapEditor.Logic.LogicParamKind.Number = 0
 type static class Core.MapEditor.Logic.LogicParts
-static Core.MapEditor.EditorRegistry<Core.MapEditor.Logic.LogicConditionType> Core.MapEditor.Logic.LogicParts.Conditions { get; }
-static Core.MapEditor.EditorRegistry<Core.MapEditor.Logic.LogicObjectKind> Core.MapEditor.Logic.LogicParts.ObjectKinds { get; }
-static Core.MapEditor.EditorRegistry<Core.MapEditor.Logic.LogicOperationType> Core.MapEditor.Logic.LogicParts.Operations { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.Logic.LogicConditionType> Core.MapEditor.Logic.LogicParts.Conditions
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.Logic.LogicObjectKind> Core.MapEditor.Logic.LogicParts.ObjectKinds
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.Logic.LogicOperationType> Core.MapEditor.Logic.LogicParts.Operations
 type record struct Core.MapEditor.Logic.LogicPlace : System.IEquatable<Core.MapEditor.Logic.LogicPlace>
 Core.MapEditor.Logic.LogicGrid Core.MapEditor.Logic.LogicPlace.Grid { get; init; }
 Core.MapEditor.Logic.LogicPlace.ctor(Sadk.Engine.Simulation.MapPos Cell, Sadk.Engine.Simulation.FinePos Vertex, Core.MapEditor.Logic.LogicGrid Grid)
@@ -6817,40 +6864,47 @@ const System.String Core.MapEditor.MapChecks.HarboursId = "core.mapeditor.check.
 const System.String Core.MapEditor.MapChecks.MapInfoId = "core.mapeditor.check.mapinfo"
 const System.String Core.MapEditor.MapChecks.ObjectsId = "core.mapeditor.check.objects"
 const System.String Core.MapEditor.MapChecks.StartsId = "core.mapeditor.check.starts"
-static Core.MapEditor.EditorRegistry<Core.MapEditor.MapCheck> Core.MapEditor.MapChecks.Registry { get; }
 static System.Collections.Generic.IEnumerable<Core.MapEditor.MapProblem> Core.MapEditor.MapChecks.Harbours(Core.MapEditor.MapCheckInput input)
 static System.Collections.Generic.IEnumerable<Core.MapEditor.MapProblem> Core.MapEditor.MapChecks.MapInfo(Core.MapEditor.MapCheckInput input)
 static System.Collections.Generic.IEnumerable<Core.MapEditor.MapProblem> Core.MapEditor.MapChecks.Objects(Core.MapEditor.MapCheckInput input)
 static System.Collections.Generic.IEnumerable<Core.MapEditor.MapProblem> Core.MapEditor.MapChecks.Starts(Core.MapEditor.MapCheckInput input)
 static System.Collections.Generic.List<Core.MapEditor.MapProblem> Core.MapEditor.MapChecks.Run(Core.MapEditor.MapCheckInput input)
 static System.Int32 Core.MapEditor.MapChecks.Fix(Core.Game.Editing.MapEditing edit, System.Collections.Generic.IEnumerable<Core.MapEditor.MapProblem> problems, System.Action begin, System.Action end)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.MapCheck> Core.MapEditor.MapChecks.Registry
 static readonly System.UInt32 Core.MapEditor.MapChecks.AnimalBlockingBits
+type sealed record Core.MapEditor.MapDataLayer : System.IEquatable<Core.MapEditor.MapDataLayer>
+Core.MapEditor.MapDataDraw Core.MapEditor.MapDataLayer.Draw { get; init; }
+Core.MapEditor.MapDataLayer.ctor(System.String Key, System.String Group, Core.MapEditor.MapDataDraw Draw)
+System.String Core.MapEditor.MapDataLayer.Group { get; init; }
+System.String Core.MapEditor.MapDataLayer.Key { get; init; }
 type static class Core.MapEditor.MapDataLayers
 const System.Int32 Core.MapEditor.MapDataLayers.AmbientLabelReach = 8
 const System.String Core.MapEditor.MapDataLayers.Prefix = "core.mapeditor.overlay.data."
 static Godot.Color Core.MapEditor.MapDataLayers.ResourceColour(Core.MapEditor.EditorContext c, System.Int32 type)
-static System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.String, Core.MapEditor.MapDataDraw>> Core.MapEditor.MapDataLayers.All { get; }
+static System.Collections.Generic.IReadOnlyList<Core.MapEditor.MapDataLayer> Core.MapEditor.MapDataLayers.All { get; }
 static System.Collections.Generic.List<System.ValueTuple<System.Int32, Godot.Vector3, System.Int32>> Core.MapEditor.MapDataLayers.LabelGroups(System.Collections.Generic.IEnumerable<System.ValueTuple<System.Int32, Godot.Vector3>> emitters, System.Single reach)
 static System.String Core.MapEditor.MapDataLayers.GoodName(Sadk.Engine.Registry.Registry registry, System.Int32 id)
 static System.String Core.MapEditor.MapDataLayers.Name(Sadk.Engine.Registry.Registry registry, System.String kind, System.Int32 id)
 static System.Void Core.MapEditor.MapDataLayers.Ambients(Core.MapEditor.EditorContext c, Sadk.Formats.Map.S2mMap m, Core.MapEditor.OverlayMesh mesh, Godot.Node3D labels, System.Collections.Generic.List<System.ValueTuple<Godot.Color, System.String>> legend)
+static System.Void Core.MapEditor.MapDataLayers.Register(Sadk.Engine.Mods.Registrar to, Core.MapEditor.MapDataLayer layer, System.Int32 order)
 static System.Void Core.MapEditor.MapDataLayers.Resources(Core.MapEditor.EditorContext c, Sadk.Formats.Map.S2mMap m, Core.MapEditor.OverlayMesh mesh, Godot.Node3D labels, System.Collections.Generic.List<System.ValueTuple<Godot.Color, System.String>> legend)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.MapDataLayer> Core.MapEditor.MapDataLayers.Registry
 static readonly System.ValueTuple<System.UInt32, System.String, Godot.Color>[] Core.MapEditor.MapDataLayers.GridBits
 System.Void Core.MapEditor.MapEditorMod.OnLoad(Sadk.Engine.Mods.ModContext ctx)
 System.Void Core.MapEditor.MapEditorMod.OnUnload(Sadk.Engine.Mods.ModContext ctx)
+System.Void Core.MapEditor.MapEditorMod.RegisterEntries(Sadk.Engine.Mods.Registrar to)
 Sadk.Engine.Intents.MapUse? Core.MapEditor.MapEditorMode.MapOf(Sadk.Engine.Intents.Intent args)
 override System.Void Core.MapEditor.MapEditorMode.Exit()
 protected override System.Object? Core.MapEditor.MapEditorMode.Enter(Core.MapEditor.MapEditorParams p)
 type static class Core.MapEditor.MapEditorParts
-static Core.MapEditor.EditorRegistry<Core.MapEditor.EditorDialogType> Core.MapEditor.MapEditorParts.Dialogs { get; }
-static Core.MapEditor.EditorRegistry<Core.MapEditor.EditorModeType> Core.MapEditor.MapEditorParts.Modes { get; }
-static Core.MapEditor.EditorRegistry<Core.MapEditor.EditorOverlay> Core.MapEditor.MapEditorParts.Overlays { get; }
-static Core.MapEditor.EditorRegistry<Core.MapEditor.EditorRegion> Core.MapEditor.MapEditorParts.Regions { get; }
-static Core.MapEditor.EditorRegistry<Core.MapEditor.EditorTab> Core.MapEditor.MapEditorParts.Tabs { get; }
-static Core.MapEditor.EditorRegistry<Core.MapEditor.SidecarPart> Core.MapEditor.MapEditorParts.Sidecar { get; }
-static Core.MapEditor.EditorRegistry<Core.MapEditor.StatusField> Core.MapEditor.MapEditorParts.StatusFields { get; }
-static event System.Action<Core.MapEditor.EditorContext>? Core.MapEditor.MapEditorParts.Closing
-static event System.Action<Core.MapEditor.EditorContext>? Core.MapEditor.MapEditorParts.Opened
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.EditorDialogType> Core.MapEditor.MapEditorParts.Dialogs
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.EditorHook> Core.MapEditor.MapEditorParts.Hooks
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.EditorModeType> Core.MapEditor.MapEditorParts.Modes
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.EditorOverlay> Core.MapEditor.MapEditorParts.Overlays
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.EditorRegion> Core.MapEditor.MapEditorParts.Regions
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.EditorTab> Core.MapEditor.MapEditorParts.Tabs
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.SidecarPart> Core.MapEditor.MapEditorParts.Sidecar
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.StatusField> Core.MapEditor.MapEditorParts.StatusFields
 type sealed record Core.MapEditor.MapFix : System.IEquatable<Core.MapEditor.MapFix>
 Core.MapEditor.MapFix.ctor(System.String Text, System.Func<Core.Game.Editing.MapEditing, System.Boolean> Apply)
 System.Func<Core.Game.Editing.MapEditing, System.Boolean> Core.MapEditor.MapFix.Apply { get; init; }
@@ -6914,10 +6968,10 @@ const System.String Core.MapEditor.MapSectionParts.KeptText = "!core.mapeditor.s
 const System.String Core.MapEditor.MapSectionParts.NewerText = "!core.mapeditor.sections.newer"
 const System.String Core.MapEditor.MapSectionParts.ObjectsText = "!core.mapeditor.sections.objects"
 const System.String Core.MapEditor.MapSectionParts.OtherText = "!core.mapeditor.sections.other"
-static Core.MapEditor.EditorRegistry<Core.MapEditor.MapSectionPart> Core.MapEditor.MapSectionParts.Registry { get; }
 static System.Collections.Generic.IReadOnlyList<Core.MapEditor.MapSectionPart> Core.MapEditor.MapSectionParts.Own { get; }
 static System.Collections.Generic.IReadOnlyList<Core.MapEditor.SectionUse> Core.MapEditor.MapSectionParts.Survey(Core.MapEditor.EditorContext c)
 static System.Int32 Core.MapEditor.MapSectionParts.Drop(Core.MapEditor.EditorContext c)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.MapSectionPart> Core.MapEditor.MapSectionParts.Registry
 type static class Core.MapEditor.MapStatistics
 static Core.MapEditor.HeightStatistics Core.MapEditor.MapStatistics.Heights(Sadk.Formats.Map.S2mMap m, Core.Game.Map.MapSystem map, System.Int32 bins, System.Func<Sadk.Engine.Simulation.MapPos, System.Boolean>? selected = null)
 static System.Collections.Generic.List<Core.MapEditor.StatisticsRow> Core.MapEditor.MapStatistics.Compute(Sadk.Formats.Map.S2mMap m, Core.Game.Map.MapSystem map, Sadk.Engine.Registry.Registry registry, System.Func<Sadk.Engine.Simulation.MapPos, System.Boolean>? selected = null)
@@ -7398,7 +7452,7 @@ System.String Core.MapEditor.Objects.ObjectEntry.Id { get; init; }
 System.String Core.MapEditor.Objects.ObjectEntry.Name { get; init; }
 System.String Core.MapEditor.Objects.ObjectEntry.Section { get; init; }
 type static class Core.MapEditor.Objects.ObjectParts
-static Core.MapEditor.EditorRegistry<Core.MapEditor.Objects.ObjectSection> Core.MapEditor.Objects.ObjectParts.Sections { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.Objects.ObjectSection> Core.MapEditor.Objects.ObjectParts.Sections
 type sealed class Core.MapEditor.Objects.ObjectPictures
 Core.MapEditor.Objects.ObjectPictures.ctor(Core.MapEditor.EditorContext c)
 Godot.Texture2D? Core.MapEditor.Objects.ObjectPictures.ConstructionIcon(System.Int32 index)
@@ -7645,6 +7699,11 @@ static System.Collections.Generic.IEnumerable<Sadk.Engine.Registry.RegistryEntry
 static System.Collections.Generic.IEnumerable<System.Int32> Core.MapEditor.RemakeOnly.MapInfoReferences(Sadk.Formats.Map.S2mMap map, System.String kind)
 static System.Collections.Generic.List<System.ValueTuple<System.String, Sadk.Engine.Simulation.EntityKind?>> Core.MapEditor.RemakeOnly.ObjectKinds { get; }
 static System.Int32 Core.MapEditor.RemakeOnly.Replace(Core.Game.Editing.MapEditing edit, System.Collections.Generic.IReadOnlyDictionary<Sadk.Engine.Registry.RegistryEntry, Sadk.Engine.Registry.RegistryEntry?> swaps)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.RemakeOnlyKind> Core.MapEditor.RemakeOnly.Kinds
+type sealed record Core.MapEditor.RemakeOnlyKind : System.IEquatable<Core.MapEditor.RemakeOnlyKind>
+Core.MapEditor.RemakeOnlyKind.ctor(System.String Kind, Sadk.Engine.Simulation.EntityKind? Entities)
+Sadk.Engine.Simulation.EntityKind? Core.MapEditor.RemakeOnlyKind.Entities { get; init; }
+System.String Core.MapEditor.RemakeOnlyKind.Kind { get; init; }
 type sealed record Core.MapEditor.RemakeOnlyUse : System.IEquatable<Core.MapEditor.RemakeOnlyUse>
 Core.MapEditor.RemakeOnlyUse.ctor(System.String Kind, Sadk.Engine.Registry.RegistryEntry Entry, System.Int32 Count)
 Sadk.Engine.Registry.RegistryEntry Core.MapEditor.RemakeOnlyUse.Entry { get; init; }
@@ -8112,6 +8171,7 @@ System.Boolean Sadk.Engine.Assets.AssetKind.Accepts(System.String extension)
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Assets.AssetKind.Extensions { get; }
 System.String Sadk.Engine.Assets.AssetKind.Name { get; }
 override System.String Sadk.Engine.Assets.AssetKind.ToString()
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Engine.Assets.AssetKind> Sadk.Engine.Assets.AssetKinds.Registry
 type sealed class Sadk.Engine.Assets.AssetLoader<TDecoded> : Sadk.Engine.Assets.IAssetLoader
 Sadk.Engine.Assets.AssetKind Sadk.Engine.Assets.AssetLoader<TDecoded>.Kind { get; }
 Sadk.Engine.Assets.AssetLoader<TDecoded>.ctor(Sadk.Engine.Assets.AssetKind kind, System.String extension, System.Func<Sadk.Engine.Assets.AssetSource, TDecoded> decode, System.Func<TDecoded, System.Object>? finish = null)
@@ -8993,11 +9053,15 @@ Sadk.Engine.Mods.ModManifest Sadk.Engine.Mods.ModContext.Manifest { get; init; }
 Sadk.Engine.Mods.ModSettings Sadk.Engine.Mods.ModContext.Settings { get; init; }
 Sadk.Engine.Mods.PatchBlame Sadk.Engine.Mods.ModContext.PatchersOf(System.Exception failure)
 Sadk.Engine.Mods.PresentationDocuments? Sadk.Engine.Mods.ModContext.Documents { get; }
+Sadk.Engine.Mods.Registrar Sadk.Engine.Mods.ModContext.Registrar { get; }
+Sadk.Engine.Mods.RegistrySet Sadk.Engine.Mods.ModContext.Registries { get; init; }
 Sadk.Engine.Registry.Registry Sadk.Engine.Mods.ModContext.Registry { get; }
 Sadk.Engine.Simulation.MatchScriptSupport? Sadk.Engine.Mods.ModContext.MatchScripts { get; }
 Sadk.Engine.Simulation.SimulationCatalog? Sadk.Engine.Mods.ModContext.Simulation { get; }
 Sadk.Engine.Text.TextService? Sadk.Engine.Mods.ModContext.Text { get; init; }
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.String>> Sadk.Engine.Mods.ModContext.MatchSet { get; }
+System.IDisposable Sadk.Engine.Mods.ModContext.Register<T>(Sadk.Engine.Mods.RegistryKey<T?> key, System.String name, T? value, System.Int32? order = null, System.String? after = null, System.String? before = null)
+System.IDisposable Sadk.Engine.Mods.ModContext.Wrap<T>(Sadk.Engine.Mods.RegistryKey<T?> key, System.String name, System.Func<T?, T?> wrap)
 System.String Sadk.Engine.Mods.ModContext.Folder { get; }
 System.String Sadk.Engine.Mods.ModContext.Id { get; }
 System.UInt32 Sadk.Engine.Mods.ModContext.OriginalBuildChecksum { get; init; } [obsolete SADK0001]
@@ -9039,6 +9103,80 @@ System.Boolean Sadk.Engine.Mods.NamedRegistry<T>.TryGet(System.String name, out 
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Mods.NamedRegistry<T>.Names { get; }
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, T?>> Sadk.Engine.Mods.NamedRegistry<T>.Entries { get; }
 System.IDisposable Sadk.Engine.Mods.NamedRegistry<T>.Register(System.String name, T? value)
+type record struct Sadk.Engine.Mods.Registrar : System.IEquatable<Sadk.Engine.Mods.Registrar>
+Sadk.Engine.Mods.Registrar.ctor(Sadk.Engine.Mods.RegistrySet Scope, System.String Owner)
+Sadk.Engine.Mods.RegistrySet Sadk.Engine.Mods.Registrar.Scope { get; init; }
+System.IDisposable Sadk.Engine.Mods.Registrar.Register<T>(Sadk.Engine.Mods.RegistryKey<T?> key, System.String name, T? value, System.Int32? order = null, System.String? after = null, System.String? before = null)
+System.IDisposable Sadk.Engine.Mods.Registrar.Wrap<T>(Sadk.Engine.Mods.RegistryKey<T?> key, System.String name, System.Func<T?, T?> wrap)
+System.String Sadk.Engine.Mods.Registrar.Owner { get; init; }
+type abstract class Sadk.Engine.Mods.RegistryEntryAttribute : System.Attribute
+System.Int32 Sadk.Engine.Mods.RegistryEntryAttribute.Order { get; set; }
+abstract System.Void Sadk.Engine.Mods.RegistryEntryAttribute.Register(Sadk.Engine.Mods.RegistrySet scope, System.Type type, System.String owner, System.Func<System.Object> create)
+protected Sadk.Engine.Mods.RegistryEntryAttribute.ctor()
+static System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Mods.RegistryEntryAttribute.RegisterAll(Sadk.Engine.Mods.RegistrySet scope, System.Collections.Generic.IEnumerable<System.Reflection.Assembly> assemblies, System.String owner, System.Func<System.Type, System.Object> create)
+type sealed record Sadk.Engine.Mods.RegistryEntry<T> : System.IEquatable<Sadk.Engine.Mods.RegistryEntry<T>>
+Sadk.Engine.Mods.RegistryEntry<T>.ctor(System.String Name, T? Value, System.String Owner, System.Int32 Order, System.Int64 Sequence)
+System.Int32 Sadk.Engine.Mods.RegistryEntry<T>.Order { get; init; }
+System.Int64 Sadk.Engine.Mods.RegistryEntry<T>.Sequence { get; init; }
+System.String Sadk.Engine.Mods.RegistryEntry<T>.Name { get; init; }
+System.String Sadk.Engine.Mods.RegistryEntry<T>.Owner { get; init; }
+System.String? Sadk.Engine.Mods.RegistryEntry<T>.After { get; init; }
+System.String? Sadk.Engine.Mods.RegistryEntry<T>.Before { get; init; }
+T? Sadk.Engine.Mods.RegistryEntry<T>.Value { get; init; }
+type sealed class Sadk.Engine.Mods.RegistryKey<T>
+Sadk.Engine.Mods.Registry<T?> Sadk.Engine.Mods.RegistryKey<T>.Current { get; }
+Sadk.Engine.Mods.RegistryKey<T>.ctor(System.String name, Sadk.Engine.Mods.RegistryTie tie = 0, System.StringComparer? comparer = null)
+Sadk.Engine.Mods.RegistryTie Sadk.Engine.Mods.RegistryKey<T>.Tie { get; }
+System.Int32 Sadk.Engine.Mods.RegistryKey<T>.DefaultOrder { get; init; }
+System.String Sadk.Engine.Mods.RegistryKey<T>.Name { get; }
+System.StringComparer Sadk.Engine.Mods.RegistryKey<T>.Comparer { get; }
+override System.String Sadk.Engine.Mods.RegistryKey<T>.ToString()
+type sealed class Sadk.Engine.Mods.RegistrySet : System.IDisposable
+Sadk.Engine.Mods.Registrar Sadk.Engine.Mods.RegistrySet.For(System.String owner)
+Sadk.Engine.Mods.Registry<T?> Sadk.Engine.Mods.RegistrySet.Get<T>(Sadk.Engine.Mods.RegistryKey<T?> key)
+Sadk.Engine.Mods.RegistrySet Sadk.Engine.Mods.RegistrySet.OpenScope(System.String name)
+Sadk.Engine.Mods.RegistrySet.ctor(System.String name = "set")
+Sadk.Engine.Mods.RegistrySet? Sadk.Engine.Mods.RegistrySet.Parent { get; }
+Sadk.Engine.Mods.ServiceContainer Sadk.Engine.Mods.RegistrySet.Services { get; }
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Mods.RegistrySet.Dump()
+System.IDisposable Sadk.Engine.Mods.RegistrySet.Register<T>(Sadk.Engine.Mods.RegistryKey<T?> key, System.String name, T? value, System.String owner, System.Int32? order = null, System.String? after = null, System.String? before = null)
+System.IDisposable Sadk.Engine.Mods.RegistrySet.Wrap<T>(Sadk.Engine.Mods.RegistryKey<T?> key, System.String name, System.Func<T?, T?> wrap, System.String owner)
+System.String Sadk.Engine.Mods.RegistrySet.Name { get; }
+System.Void Sadk.Engine.Mods.RegistrySet.Dispose()
+System.Void Sadk.Engine.Mods.RegistrySet.RemoveOwner(System.String owner)
+static Sadk.Engine.Mods.RegistrySet Sadk.Engine.Mods.RegistrySet.Current { get; }
+static Sadk.Engine.Mods.RegistrySet Sadk.Engine.Mods.RegistrySet.Default { get; }
+static System.IDisposable Sadk.Engine.Mods.RegistrySet.Activate(Sadk.Engine.Mods.RegistrySet scope)
+static System.IDisposable Sadk.Engine.Mods.RegistrySet.Use(Sadk.Engine.Mods.RegistrySet scope)
+type enum Sadk.Engine.Mods.RegistryTie : System.Int32
+enum Sadk.Engine.Mods.RegistryTie.Name = 0
+enum Sadk.Engine.Mods.RegistryTie.Registration = 1
+type sealed class Sadk.Engine.Mods.Registry<T>
+Sadk.Engine.Mods.Registry<T>.ctor(Sadk.Engine.Mods.RegistryKey<T?> key, Sadk.Engine.Mods.Registry<T>? parent = null)
+Sadk.Engine.Mods.RegistryEntry<T?>? Sadk.Engine.Mods.Registry<T>.Find(System.String? name)
+Sadk.Engine.Mods.RegistryKey<T?> Sadk.Engine.Mods.Registry<T>.Key { get; }
+System.Boolean Sadk.Engine.Mods.Registry<T>.Contains(System.String name)
+System.Boolean Sadk.Engine.Mods.Registry<T>.TryGet(System.String name, out T? value)
+System.Collections.Generic.IReadOnlyList<Sadk.Engine.Mods.RegistryEntry<T?>> Sadk.Engine.Mods.Registry<T>.Entries { get; }
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Mods.Registry<T>.Dump()
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Mods.Registry<T>.Names { get; }
+System.IDisposable Sadk.Engine.Mods.Registry<T>.Register(System.String name, T? value, System.String owner, System.Int32? order = null, System.String? after = null, System.String? before = null)
+System.IDisposable Sadk.Engine.Mods.Registry<T>.Wrap(System.String name, System.Func<T?, T?> wrap, System.String owner)
+System.Int32 Sadk.Engine.Mods.Registry<T>.RemoveOwner(System.String owner)
+System.Void Sadk.Engine.Mods.Registry<T>.Close()
+event System.Action? Sadk.Engine.Mods.Registry<T>.Changed
+type sealed class Sadk.Engine.Mods.ScopeService<TScope>
+System.Type Sadk.Engine.Mods.ScopeService<TScope>.Service { get; }
+System.Void Sadk.Engine.Mods.ScopeService<TScope>.Apply(TScope? scope, Sadk.Engine.Mods.ServiceContainer services)
+static Sadk.Engine.Mods.ScopeService<TScope> Sadk.Engine.Mods.ScopeService<TScope>.Of<T>(System.Func<TScope?, T?, T?> create)
+static System.Void Sadk.Engine.Mods.ScopeService<TScope>.ApplyAll(Sadk.Engine.Mods.Registry<Sadk.Engine.Mods.ScopeService<TScope>> registry, TScope? scope, Sadk.Engine.Mods.ServiceContainer services)
+type class Sadk.Engine.Mods.ServiceContainer
+Sadk.Engine.Mods.ServiceContainer.ctor()
+System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Type, System.Type>> Sadk.Engine.Mods.ServiceContainer.Offered { get; }
+System.IDisposable Sadk.Engine.Mods.ServiceContainer.Provide<T>(T service)
+System.IDisposable? Sadk.Engine.Mods.ServiceContainer.Wrap<T>(System.Func<T?, T?> create)
+System.Void Sadk.Engine.Mods.ServiceContainer.Clear()
+T? Sadk.Engine.Mods.ServiceContainer.Get<T>()
 type sealed class Sadk.Engine.Mods.SetHandover
 Sadk.Engine.Mods.SetHandover.ctor()
 System.Void Sadk.Engine.Mods.SetHandover.Clear()
@@ -11126,12 +11264,22 @@ static Sadk.Presentation.Campaign.UserProfile Sadk.Presentation.Campaign.UserPro
 static Sadk.Presentation.Campaign.UserProfile Sadk.Presentation.Campaign.UserProfile.Load(System.String path)
 static Sadk.Presentation.Campaign.UserProfile Sadk.Presentation.Campaign.UserProfile.Parse(System.String xml)
 static System.Void Sadk.Presentation.Campaign.UserProfile.SetCurrent(Sadk.Presentation.Campaign.UserProfile? profile)
+type interface Sadk.Presentation.Diagnostics.IPerformanceSource
+System.String Sadk.Presentation.Diagnostics.IPerformanceSource.Title { get; }
+System.Void Sadk.Presentation.Diagnostics.IPerformanceSource.Sample(System.Double seconds, System.Collections.Generic.List<Sadk.Presentation.Diagnostics.PerformanceRow> rows)
+default System.Double Sadk.Presentation.Diagnostics.IPerformanceSource.ExtraGpuMs { get; }
 type static class Sadk.Presentation.Diagnostics.MemorySweep
 const System.Int32 Sadk.Presentation.Diagnostics.MemorySweep.FramesAfter = 2
 static System.Boolean Sadk.Presentation.Diagnostics.MemorySweep.Cancel()
 static System.Void Sadk.Presentation.Diagnostics.MemorySweep.After(System.String what)
 static System.Void Sadk.Presentation.Diagnostics.MemorySweep.Frame()
 static System.Void Sadk.Presentation.Diagnostics.MemorySweep.Now(System.String what)
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Presentation.Diagnostics.IPerformanceSource> Sadk.Presentation.Diagnostics.PerformanceHud.Sources
+type record struct Sadk.Presentation.Diagnostics.PerformanceRow : System.IEquatable<Sadk.Presentation.Diagnostics.PerformanceRow>
+Sadk.Presentation.Diagnostics.PerformanceRow.ctor(System.String Label, System.String Value, System.Single Fraction = -1)
+System.Single Sadk.Presentation.Diagnostics.PerformanceRow.Fraction { get; init; }
+System.String Sadk.Presentation.Diagnostics.PerformanceRow.Label { get; init; }
+System.String Sadk.Presentation.Diagnostics.PerformanceRow.Value { get; init; }
 Godot.Material Sadk.Presentation.Lobby.DefaultLobbyMaterials.For(Sadk.Presentation.Lobby.LobbyMaterialRequest request)
 type interface Sadk.Presentation.Lobby.ILobbyMaterials
 Godot.Material Sadk.Presentation.Lobby.ILobbyMaterials.For(Sadk.Presentation.Lobby.LobbyMaterialRequest request)
@@ -11172,7 +11320,7 @@ static System.Collections.Generic.IReadOnlyList<Sadk.Presentation.Lobby.LobbyPla
 static System.String Sadk.Presentation.Lobby.LobbyMaterialPlan.ShaderPath(Sadk.Presentation.Lobby.LobbyTechnique technique, System.Int32 pass = 0)
 type static class Sadk.Presentation.Lobby.LobbyMaterialProviders
 static Sadk.Presentation.Lobby.ILobbyMaterials Sadk.Presentation.Lobby.LobbyMaterialProviders.Current { get; }
-static System.IDisposable Sadk.Presentation.Lobby.LobbyMaterialProviders.Register(Sadk.Presentation.Lobby.ILobbyMaterials provider)
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Presentation.Lobby.ILobbyMaterials> Sadk.Presentation.Lobby.LobbyMaterialProviders.Registry
 type sealed class Sadk.Presentation.Lobby.LobbyMaterialVariants
 Sadk.Formats.Lobby.LobbyMaterial Sadk.Presentation.Lobby.LobbyMaterialVariants.Material { get; }
 Sadk.Presentation.Lobby.LobbyMaterialPassSlot? Sadk.Presentation.Lobby.LobbyMaterialVariants.Slot(System.Int32 variant, Sadk.Presentation.Lobby.LobbyPassSlot slot)
@@ -11233,6 +11381,18 @@ System.Void Sadk.Presentation.Lobby.OriginalLobbyMaterials.ZoneShown(Sadk.Presen
 const System.String Sadk.Presentation.Lobby.OriginalLobbyMaterials.NotDrawnShader = "shaders/lobby/not_drawn.gdshader"
 const System.String Sadk.Presentation.Lobby.OriginalLobbyMaterials.StaticReflectionTexture = "skyWaterReflection.dds"
 static Sadk.Presentation.Lobby.OriginalLobbyMaterials Sadk.Presentation.Lobby.OriginalLobbyMaterials.Shared { get; }
+type sealed class Sadk.Presentation.PresentationCatalog : System.IDisposable
+Sadk.Engine.Mods.RegistrySet Sadk.Presentation.PresentationCatalog.Registries { get; }
+Sadk.Presentation.PresentationCatalog.ctor()
+System.Void Sadk.Presentation.PresentationCatalog.Dispose()
+const System.String Sadk.Presentation.PresentationCatalog.Editor = "editor"
+const System.String Sadk.Presentation.PresentationCatalog.Match = "match"
+const System.String Sadk.Presentation.PresentationCatalog.Screen = "screen"
+static Sadk.Presentation.PresentationScope Sadk.Presentation.PresentationCatalog.OpenScope(System.String kind)
+static System.Collections.Generic.IReadOnlyList<System.String> Sadk.Presentation.PresentationCatalog.Dump()
+type sealed class Sadk.Presentation.PresentationScope : System.IDisposable
+Sadk.Engine.Mods.RegistrySet Sadk.Presentation.PresentationScope.Registries { get; }
+System.Void Sadk.Presentation.PresentationScope.Dispose()
 type interface Sadk.Presentation.Rendering.IWorldLayer
 System.String Sadk.Presentation.Rendering.IWorldLayer.Name { get; }
 System.Void Sadk.Presentation.Rendering.IWorldLayer.Clear()
@@ -11256,13 +11416,17 @@ const System.Int32 Sadk.Presentation.Rendering.PipelineWarmup.Frames = 3
 const System.Single Sadk.Presentation.Rendering.PipelineWarmup.Distance = 8
 const System.Single Sadk.Presentation.Rendering.PipelineWarmup.Scale = 0.0001
 static System.IDisposable Sadk.Presentation.Rendering.RenderGlobals.Declare(System.String name, Godot.RenderingServer+GlobalShaderParameterType type, Godot.Variant value)
-type sealed class Sadk.Presentation.Rendering.RenderServices
+type sealed class Sadk.Presentation.Rendering.RenderServices : Sadk.Engine.Mods.ServiceContainer
 Sadk.Presentation.Rendering.RenderServices.ctor()
-System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Type, System.Type>> Sadk.Presentation.Rendering.RenderServices.Offered { get; }
-System.IDisposable Sadk.Presentation.Rendering.RenderServices.Provide<T>(T service)
-System.Void Sadk.Presentation.Rendering.RenderServices.Clear()
-T? Sadk.Presentation.Rendering.RenderServices.Get<T>()
-static System.IDisposable Sadk.Presentation.Rendering.WorldLayers.Register(System.String world, System.String name, System.Int32 order, System.Func<Sadk.Presentation.Rendering.IWorldLayer> create)
+type class Sadk.Presentation.Rendering.WorldLayerAttribute : Sadk.Engine.Mods.RegistryEntryAttribute
+Sadk.Presentation.Rendering.WorldLayerAttribute.ctor(System.String world, System.String name)
+System.String Sadk.Presentation.Rendering.WorldLayerAttribute.Name { get; }
+System.String Sadk.Presentation.Rendering.WorldLayerAttribute.World { get; }
+override System.Void Sadk.Presentation.Rendering.WorldLayerAttribute.Register(Sadk.Engine.Mods.RegistrySet scope, System.Type type, System.String owner, System.Func<System.Object> create)
+type static class Sadk.Presentation.Rendering.WorldLayers
+static Sadk.Engine.Mods.RegistryKey<System.Func<Sadk.Presentation.Rendering.IWorldLayer>> Sadk.Presentation.Rendering.WorldLayers.Of(System.String world)
+static System.Collections.Generic.IReadOnlyList<Sadk.Presentation.Rendering.IWorldLayer> Sadk.Presentation.Rendering.WorldLayers.CreateAll(System.String world)
+static System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.Int32>> Sadk.Presentation.Rendering.WorldLayers.Registered(System.String world)
 Godot.Camera3D Sadk.Presentation.Rendering.WorldRenderer.Camera { get; }
 Godot.Vector3 Sadk.Presentation.Rendering.WorldRenderer.Focus { get; }
 Sadk.Presentation.Rendering.PipelineWarmup Sadk.Presentation.Rendering.WorldRenderer.Warmup { get; }
@@ -11271,7 +11435,9 @@ System.Boolean Sadk.Presentation.Rendering.WorldRenderer.Preparing { get; }
 System.Single Sadk.Presentation.Rendering.WorldRenderer.ReferenceEyeDistance { get; }
 System.Void Sadk.Presentation.Rendering.WorldRenderer.SetView(Godot.Vector3 focus, System.Single eyeDistance)
 const System.Int32 Sadk.Presentation.Rendering.WorldRenderer.CameraProcessPriority = -1000
-static System.IDisposable Sadk.Presentation.Rendering.WorldServices.Register<T>(System.String world, System.Func<Sadk.Presentation.Rendering.WorldRenderer, T?, T?> create)
+type static class Sadk.Presentation.Rendering.WorldServices
+static Sadk.Engine.Mods.RegistryKey<Sadk.Engine.Mods.ScopeService<Sadk.Presentation.Rendering.WorldRenderer>> Sadk.Presentation.Rendering.WorldServices.Of(System.String world)
+static System.Void Sadk.Presentation.Rendering.WorldServices.ApplyAll(System.String world, Sadk.Presentation.Rendering.WorldRenderer renderer, Sadk.Presentation.Rendering.RenderServices services)
 static System.Boolean Sadk.Presentation.Settings.InputActions.Declare(System.String action, System.Collections.Generic.IEnumerable<Godot.InputEvent> defaultEvents)
 static System.Void Sadk.Presentation.Settings.InputActions.Remove(System.String action)
 System.Boolean Sadk.Presentation.Simulation.SimDriver.Hold { get; set; }
@@ -11434,7 +11600,9 @@ System.String Sadk.Presentation.Ui.UiTextBlock+Segment.Font { get; init; }
 System.String Sadk.Presentation.Ui.UiTextBlock+Segment.Text { get; init; }
 type class Sadk.Presentation.Ui.UiTextBlock+SignalName : Godot.Control+SignalName
 Sadk.Presentation.Ui.UiTextBlock+SignalName.ctor()
-static System.IDisposable Sadk.Presentation.Ui.UiTips.RegisterProvider(System.String kind, System.Func<Godot.Control, System.Object?, Godot.Control?> make)
+static readonly Sadk.Engine.Mods.RegistryKey<System.Func<Godot.Control, System.Object?, Godot.Control?>> Sadk.Presentation.Ui.UiTips.Providers
+type static class Sadk.Presentation.Ui.UiWidgetKinds
+static readonly Sadk.Engine.Mods.RegistryKey<System.Func<Godot.Control>> Sadk.Presentation.Ui.UiWidgetKinds.Registry
 type sealed class Sadk.Session.AskedAnswer<TQuery, TResult>
 Sadk.Session.AskedAnswer<TQuery, TResult>.ctor()
 System.Boolean Sadk.Session.AskedAnswer<TQuery, TResult>.Ask(Sadk.Session.ISimHost? host, Sadk.Engine.Simulation.IWorldView world, TQuery question)

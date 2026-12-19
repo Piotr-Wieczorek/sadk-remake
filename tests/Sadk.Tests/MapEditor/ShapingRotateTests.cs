@@ -16,7 +16,7 @@ namespace Sadk.Tests.MapEditor;
 public sealed class ShapingRotateTests : IDisposable
 {
     // caves are copied, added and removed here: their undo needs the spawn points' kind, which the editor registers when it loads
-    readonly IDisposable spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+    readonly IDisposable spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
 
     public void Dispose() => spawnKind.Dispose();
     /// <summary>

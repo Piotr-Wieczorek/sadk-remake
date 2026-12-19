@@ -64,6 +64,13 @@ public sealed class ModHost
     public MapGate? Maps { get; init; }
 
     /// <summary>
+    /// The scope the set's open registries are in (mods.md §14.5); null for the current one (<see cref="RegistrySet.Current"/>:
+    /// a tool's or a test's process-wide scope). The game gives the scope it made for the set and made active, which ends
+    /// with the set.
+    /// </summary>
+    public RegistrySet? Registries { get; init; }
+
+    /// <summary>
     /// The compiler of source mods (mods.md §7.5) and its cache: by default <c>&lt;user data&gt;/cache/mods/</c>, without
     /// Godot's source generators (the game passes them, <c>GameMods</c>).
     /// </summary>
@@ -242,7 +249,17 @@ public sealed partial class ModSet : IModObjects
     /// </summary>
     public Diagnostics Diagnostics { get; } = new();
 
-    ModSet(ModHost host) => this.host = host;
+    ModSet(ModHost host)
+    {
+        this.host = host;
+        Registries = host.Registries ?? RegistrySet.Current;
+    }
+
+    /// <summary>
+    /// The set's open registries (mods.md §14.5): what its mods registered by <c>ModContext.Register</c> and by attribute
+    /// (<see cref="RegistryEntryAttribute"/>), each entry with its mod as the owner. Unloading takes every mod's entries away.
+    /// </summary>
+    public RegistrySet Registries { get; }
 
     /// <summary>
     /// Loads the mods in the given order (from <c>LoadOrder.Resolve</c>). On any error everything loaded so far is taken
@@ -290,6 +307,7 @@ public sealed partial class ModSet : IModObjects
                 EnteredMap = host.EnteredMap,
                 Maps = host.Maps,
                 Registry = Registry,
+                Registries = Registries,
             };
             var loaded = new LoadedMod { Source = source, Files = files, Context = ctx, AssetsLayer = host.AssetsLayerOf(source, files) };
             mods.Add(loaded);
@@ -301,6 +319,11 @@ public sealed partial class ModSet : IModObjects
         foreach (var m in mods) Call(m, diagnostics, () => { foreach (var e in m.Entries) e.OnLoad(m.Context); }, "OnLoad");
         if (diagnostics.HasErrors) return;
         foreach (var m in mods) Call(m, diagnostics, () => { foreach (var e in m.ClientEntries) e.OnLoad(m.Context); }, "client OnLoad");
+        if (diagnostics.HasErrors) return;
+        // the registry entries the client code declares by attribute (mods.md §14.5), each its mod's
+        foreach (var m in mods)
+            foreach (var problem in RegistryEntryAttribute.RegisterAll(Registries, m.Code.Except(m.SimulationCode).ToList(), m.Id, m.Objects.Create))
+                diagnostics.Error(m.Id, problem);
         if (diagnostics.HasErrors) return;
         SurveyPatches(first: true);
         foreach (var m in mods)
@@ -732,6 +755,7 @@ public sealed partial class ModSet : IModObjects
                 TryLog(m, owned.Dispose, "dispose a registration");
             }
             m.Context.Owned.Clear();
+            TryLog(m, () => Registries.RemoveOwner(m.Id), "take its registry entries away");
             m.Objects.Clear();
             TryLog(m, () => UnpatchOwnCode(m), "unpatch its own Harmony instances");
             // a survey (a world made on another thread, a failure's blame) reads the lists under the same lock

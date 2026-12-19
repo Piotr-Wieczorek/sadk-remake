@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Core.MapEditor.Objects;
 using Sadk.Engine.Content;
 using Sadk.Engine.Intents;
@@ -11,12 +12,12 @@ namespace Core.MapEditor;
 /// </summary>
 public sealed partial class MapEditorMod
 {
-    partial void LoadPlaced(List<IDisposable> registrations)
+    partial void LoadPlaced(Registrar to, List<IDisposable> registrations)
     {
-        registrations.Add(ObjectParts.Sections.Register(new BuildingSection()));
-        registrations.Add(ObjectParts.Sections.Register(new ShipSection()));
-        registrations.Add(ObjectParts.Sections.Register(new ChestSection()));
-        registrations.Add(PlacedChecks.Register());
+        to.Register(ObjectParts.Sections, new BuildingSection());
+        to.Register(ObjectParts.Sections, new ShipSection());
+        to.Register(ObjectParts.Sections, new ChestSection());
+        PlacedChecks.Register(to);
     }
 
     /// <summary>

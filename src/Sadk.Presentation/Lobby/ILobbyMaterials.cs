@@ -114,50 +114,26 @@ public interface ILobbyMaterials
 }
 
 /// <summary>
-/// The materials the lobby world uses: the latest registered <see cref="ILobbyMaterials"/>, else the original's shaders. A mod (or the
-/// shader port) registers its own when it loads and hands the registration to its context, which disposes it with the mod:
+/// The materials the lobby world uses (docs/remake/mods.md §14.5): the entry registered last, else the original's shaders. A
+/// mod (or the shader port) registers its own when it loads; it goes with the mod:
 /// <code><![CDATA[
-/// ctx.Own(LobbyMaterialProviders.Register(new MyLobbyMaterials()));
+/// ctx.Register(LobbyMaterialProviders.Registry, "mymod.lobby", new MyLobbyMaterials());
 /// ]]></code>
 /// A view keeps the materials it built; it builds them again when it is shown again.
 /// </summary>
 [ModApi]
 public static class LobbyMaterialProviders
 {
-    sealed class Registration(ILobbyMaterials provider) : IDisposable
-    {
-        public readonly ILobbyMaterials Provider = provider;
-
-        public void Dispose()
-        {
-            lock (registered) registered.Remove(this);
-        }
-    }
-
-    static readonly List<Registration> registered = new();
+    /// <summary>
+    /// The registered providers by name, in the order registered; the last one is the lobby world's.
+    /// </summary>
+    public static readonly Sadk.Engine.Mods.RegistryKey<ILobbyMaterials> Registry = new("engine.lobbyMaterials", Sadk.Engine.Mods.RegistryTie.Registration);
 
     /// <summary>
-    /// Makes <paramref name="provider"/> the lobby world's materials over every earlier registration. Disposing the result
-    /// takes it away again, so the one it covered is the provider.
+    /// The provider in place: the entry registered last, else the original's shaders (<see cref="OriginalLobbyMaterials.Shared"/>).
     /// </summary>
-    public static IDisposable Register(ILobbyMaterials provider)
-    {
-        ArgumentNullException.ThrowIfNull(provider);
-        var r = new Registration(provider);
-        lock (registered) registered.Add(r);
-        return r;
-    }
-
-    /// <summary>
-    /// The provider in place: the latest registration, else the original's shaders (<see cref="OriginalLobbyMaterials.Shared"/>).
-    /// </summary>
-    public static ILobbyMaterials Current
-    {
-        get
-        {
-            lock (registered) return registered.Count > 0 ? registered[^1].Provider : OriginalLobbyMaterials.Shared;
-        }
-    }
+    public static ILobbyMaterials Current =>
+        Sadk.Engine.Mods.RegistrySet.Current.Get(Registry).Entries is { Count: > 0 } entries ? entries[^1].Value : OriginalLobbyMaterials.Shared;
 }
 
 /// <summary>

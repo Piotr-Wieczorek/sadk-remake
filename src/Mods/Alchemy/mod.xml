@@ -3,7 +3,7 @@
   <Description>A new sacrifice at every tribe's temple, paid in gemstones, gold, stone and the tribe's drink: it fills every deposit in your territory again, up to the amount it held when the map began. It changes the simulation: every player of a match needs it.</Description>
   <Dependencies>
     <!-- its sacrifices are made as the ones of core.game, the base game built into the engine, which always loads first -->
-    <Requires id="core.game" version="^0.3"/>
+    <Requires id="core.game" version="^0.4"/>
   </Dependencies>
   <Assemblies>
     <Simulation>bin/AlchemyMod.dll</Simulation>

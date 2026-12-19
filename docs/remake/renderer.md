@@ -108,7 +108,7 @@ Engine (`Sadk.Presentation.Rendering`):
 | Type | What it is |
 |---|---|
 | `WorldRenderer` | the node that draws a world through its own camera (horizontal field of view 50°, near plane 1): its kind (`WorldKind`), layers (`Layers`, `AddLayer`, `RemoveLayer`, `Layer<T>()` for the code that made it), the layers' services (`Services`, §2.2), `Environment` (the rig), `Mirror` (requests), `SetView(focus, eyeDistance)`, `Report`, the clock it runs on (`Clock`, §17); a world type overrides `GroundHeight`, `Bounds`, `Pick` and its report lines |
-| `IWorldLayer`, `WorldLayers` | one part of a world's picture (`ProvideServices`, `Show`, `Clear`, `Frame`, `ApplySettings`, `Report`) and the registry per world kind: `WorldLayers.Register(kind, name, order, factory)` returns a registration the mod disposes in its `OnUnload` |
+| `IWorldLayer`, `WorldLayers` | one part of a world's picture (`ProvideServices`, `Show`, `Clear`, `Frame`, `ApplySettings`, `Report`) and the registry per world kind: `ctx.Register(WorldLayers.Of(kind), name, factory, order)`, or `[WorldLayer(kind, name, Order = …)]` on the layer class; the entry is the mod's and goes with it (mods.md §14.5) |
 | `RenderServices`, `WorldServices` | the services the layers offer one another by interface, and the registry per world kind a mod wraps or replaces them through (§2.2) |
 | `EnvironmentRig`, `WorldLight` | the world environment, the sun and its shadowless copy for the mirror, the mirror view, the sky, the fog that follows the zoom with the far plane and shadow range after it; a world's environment layer feeds it each frame (`SetLight`); `WorldLight.Unlit` is the neutral look without an environment |
 | `MirrorRequests` | a layer whose material reads the mirror picture sets the bounds where it does; the mirror view is drawn only in planar mode while one of them is in view (§8.3) |
@@ -127,8 +127,8 @@ core.game (`Core.Game.Rendering`):
 | `MapData` | one map: the package, the parsed `.s2m`, `world/environment.xml` (else `local_enviroment.xml`; null when neither gives a complete one), the water preset (null when there is none; a preset may be incomplete), `MapGeometry`, the terrain patterns by map pattern id (registry `PatternDef` gfx name → `<Pattern>`), the terrain blocks (`TerrainBlock`: bounds, lowest and highest height, pattern ids); mounts the package's `assets/` as a layer while open |
 | `MapGeometry` | grid to world; `HeightAt` is the plane of the drawn terrain triangle (§10.1), used for placement, picking and the camera |
 | `MapRenderer` | a `WorldRenderer` of kind `core.game.map`: `Show(map)`, `Clear`, `HeightAt`, `CellAt` |
-| `IMapLayer`, `MapLayers` | a map layer (`Show(renderer, map)`) and `MapLayers.Register(name, order, factory)`, the same as `WorldLayers.Register("core.game.map", …)` (core.game: map environment 100, terrain 200, water 300, map objects 400) |
-| `MapServices` | `MapServices.Register<T>((renderer, current) => …)`, the same as `WorldServices.Register<T>("core.game.map", …)`; core.game's services in §2.2 |
+| `IMapLayer`, `MapLayers` | a map layer (`Show(renderer, map)`) and `MapLayers.Registry`, the same as `WorldLayers.Of("core.game.map")` (`ctx.Register(MapLayers.Registry, name, factory, order)`, `[MapLayer(name)]`) (core.game: map environment 100, terrain 200, water 300, map objects 400) |
+| `MapServices` | `ctx.Register(MapServices.Registry, name, MapServices.Of<T>((renderer, current) => …))`, the same as an entry of `WorldServices.Of("core.game.map")`; core.game's services in §2.2 |
 
 The mode `core.game.mapview {map, back, x, z, yaw, pitch, distance}` shows a map outside a match with a HUD of the
 switches; the asset browser opens map packages in it, and `--emit=core.game.mapview?map=…` with `--shot-after` and
@@ -143,9 +143,11 @@ A layer never looks another up by its type. What one layer serves the others is 
 
 1. When the renderer shows a world it asks every layer, in order, for its offers (`IWorldLayer.ProvideServices`:
    `services.Provide<IFogOfWar>(this)`); a later offer of an interface covers an earlier one.
-2. Then the world kind's registrations (`WorldServices.Register<T>(kind, (renderer, current) => …)`, for maps
-   `MapServices.Register<T>`) are asked in the order they were made; each gets the service in place to wrap or replace,
-   or returns null to leave it.
+2. Then the world kind's entries (`WorldServices.Of(kind)`, for maps `MapServices.Registry`; each a
+   `ScopeService` made with `MapServices.Of<T>((renderer, current) => …)`, mods.md §14.5) are asked in the order they
+   were registered; each gets the service in place to wrap or replace, or returns null to leave it. The HUD frame and
+   the match have the same container and registry (`HudFrame.Services` with `HudServices`, `MatchContext.Services`
+   with `MatchServices`).
 3. Then the layers are shown. A layer without the service it asks for draws without it (no fog of war in a gallery).
 4. When the world goes, every offer is withdrawn, so the renderer keeps neither a layer of that world nor a mod's object.
 

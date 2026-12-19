@@ -9,8 +9,8 @@ namespace Core.Game.Rendering;
 /// they find one another through the services they offer, <see cref="MapServices"/>), its
 /// render globals, the original's character families (<see cref="Characters.CharacterFamilies"/>), the rich tips
 /// (<see cref="Selection.RichTips"/>), the HUD widgets (<see cref="Hud.BaseHudWidgets"/>) and the game screen's input actions (<see cref="CurrentMatch.Actions"/>,
-/// <see cref="BuildMode.BuildController.Actions"/>), and hands every registration to its context, which disposes them when
-/// the mod set is unloaded. The renderer's globals, camera actions and shared shaders are the engine's; the map view mode
+/// <see cref="BuildMode.BuildController.Actions"/>). The registry entries are core.game's by registration and go with the
+/// mod set; the render globals and input actions it declares it hands to its context, which takes them back then. The renderer's globals, camera actions and shared shaders are the engine's; the map view mode
 /// (<see cref="MapViewMode"/>) and the galleries are declared by their attributes.
 /// </summary>
 public sealed class RendererMod : IClientMod
@@ -60,37 +60,7 @@ public sealed class RendererMod : IClientMod
         foreach (var (name, type, value) in MapEnvironmentLayer.Globals) Global(ctx, name, type, value);
         // the selection markers, which the ground's shaders draw (shaders/overlay/markers.gdshaderinc)
         foreach (var (name, type, value) in Selection.SelectionRing.Globals) Global(ctx, name, type, value);
-        // the fog of war first: the layers after it read the exploration it took from the frame's changes
-        ctx.Own(MapLayers.Register("core.game.fogofwar", 50, () => new FogOfWar.FogOfWarLayer()));
-        ctx.Own(MapLayers.Register("core.game.environment", 100, () => new MapEnvironmentLayer()));
-        // the map's weather around the camera, after the environment that blends it (renderer.md §11.3)
-        ctx.Own(MapLayers.Register("core.game.weather", 110, () => new Weather.WeatherLayer()));
-        // the match's clock and weather seed for the map's day and weather
-        ctx.Own(MatchParts.Register(MatchEnvironment.PartName, 0, MatchEnvironment.Install));
-        ctx.Own(MapLayers.Register("core.game.terrain", 200, () => new Terrain.TerrainLayer()));
-        // after the terrain, which sets the surface it bakes; before the objects and buildings, which report their occluders
-        ctx.Own(MapLayers.Register("core.game.occlusion", 210, () => new Terrain.GroundOcclusionLayer()));
-        ctx.Own(MapLayers.Register("core.game.water", 300, () => new WaterLayer()));
-        ctx.Own(MapLayers.Register("core.game.objects", 400, () => new Objects.ObjectLayer()));
-        // the plots' cover before the streets cut off by it; the plots claim it as their layers lay them
-        ctx.Own(MapLayers.Register("core.game.plotcover", 440, () => new Buildings.PlotCoverLayer()));
-        ctx.Own(MapLayers.Register("core.game.streets", 450, () => new Streets.StreetLayer()));
-        ctx.Own(MapLayers.Register("core.game.borders", 460, () => new Borders.BorderLayer()));
-        // the particles before their owners: the buildings start fires as they are added
-        ctx.Own(MapLayers.Register("core.game.particles", 480, () => new Particles.ParticleLayer()));
-        ctx.Own(MapLayers.Register("core.game.buildings", 500, () => new Buildings.BuildingLayer()));
-        ctx.Own(MapLayers.Register("core.game.characters", 600, () => new Characters.CharacterLayer()));
-        ctx.OwnAll(Characters.CharacterLibrary.RegisterOriginalFamilies());
-        // the goods after the characters: carried goods read this frame's bones (renderer.md §14)
-        ctx.Own(MapLayers.Register("core.game.items", 650, () => new Goods.ItemLayer()));
-        ctx.Own(MapLayers.Register("core.game.buildoverlay", 700, () => new BuildMode.BuildOverlayLayer()));
-        // the rich tips (TooltipCache S 0062bfd0), reading the running match
-        ctx.OwnAll(Selection.RichTips.Register());
-        // the selection's info boxes and actions by name (mods.md §14.3)
-        ctx.OwnAll(Selection.OriginalInfoBoxes.Register());
-        ctx.OwnAll(Selection.GameActions.Register());
-        // the game screen's HUD widgets by their layout elements (Game::SetupHud S 005ed700)
-        ctx.OwnAll(Hud.BaseHudWidgets.Register());
+        RegisterEntries(ctx.Registrar);
         // the game screen's keys (pause, speed, info map, build menu), rebindable in settings.xml
         ctx.Own(CurrentMatch.DeclareActions());
         ctx.Own(CurrentMatch.DeclareActions(BuildMode.BuildController.Actions));
@@ -100,6 +70,47 @@ public sealed class RendererMod : IClientMod
         ctx.Own(CurrentMatch.DeclareActions(CurrentMatch.SaveActions));
         // the original's match camera's keys (camera-input-cutscenes.md §3.9)
         ctx.Own(CurrentMatch.DeclareActions(Camera.MatchCamera.Actions));
+    }
+
+    /// <summary>
+    /// core.game's entries of the open registries (mods.md §14.5), as its client entry point registers them when the mod set
+    /// loads: the map's layers, the match's parts, the character families, the rich tips, the info boxes, the actions and
+    /// the HUD's widgets. A tool or a test that loads no client mod set registers them so, for an owner of its choice.
+    /// </summary>
+    [Sadk.Engine.ModApi(Since = "0.4")]
+    public static void RegisterEntries(Registrar to)
+    {
+        // the fog of war first: the layers after it read the exploration it took from the frame's changes
+        to.Register(MapLayers.Registry, "core.game.fogofwar", () => new FogOfWar.FogOfWarLayer(), 50);
+        to.Register(MapLayers.Registry, "core.game.environment", () => new MapEnvironmentLayer(), 100);
+        // the map's weather around the camera, after the environment that blends it (renderer.md §11.3)
+        to.Register(MapLayers.Registry, "core.game.weather", () => new Weather.WeatherLayer(), 110);
+        // the match's clock and weather seed for the map's day and weather
+        to.Register(MatchParts.Registry, MatchEnvironment.PartName, MatchEnvironment.Install, 0);
+        to.Register(MapLayers.Registry, "core.game.terrain", () => new Terrain.TerrainLayer(), 200);
+        // after the terrain, which sets the surface it bakes; before the objects and buildings, which report their occluders
+        to.Register(MapLayers.Registry, "core.game.occlusion", () => new Terrain.GroundOcclusionLayer(), 210);
+        to.Register(MapLayers.Registry, "core.game.water", () => new WaterLayer(), 300);
+        to.Register(MapLayers.Registry, "core.game.objects", () => new Objects.ObjectLayer(), 400);
+        // the plots' cover before the streets cut off by it; the plots claim it as their layers lay them
+        to.Register(MapLayers.Registry, "core.game.plotcover", () => new Buildings.PlotCoverLayer(), 440);
+        to.Register(MapLayers.Registry, "core.game.streets", () => new Streets.StreetLayer(), 450);
+        to.Register(MapLayers.Registry, "core.game.borders", () => new Borders.BorderLayer(), 460);
+        // the particles before their owners: the buildings start fires as they are added
+        to.Register(MapLayers.Registry, "core.game.particles", () => new Particles.ParticleLayer(), 480);
+        to.Register(MapLayers.Registry, "core.game.buildings", () => new Buildings.BuildingLayer(), 500);
+        to.Register(MapLayers.Registry, "core.game.characters", () => new Characters.CharacterLayer(), 600);
+        Characters.CharacterLibrary.RegisterOriginalFamilies(to);
+        // the goods after the characters: carried goods read this frame's bones (renderer.md §14)
+        to.Register(MapLayers.Registry, "core.game.items", () => new Goods.ItemLayer(), 650);
+        to.Register(MapLayers.Registry, "core.game.buildoverlay", () => new BuildMode.BuildOverlayLayer(), 700);
+        // the rich tips (TooltipCache S 0062bfd0), reading the running match
+        Selection.RichTips.Register(to);
+        // the selection's info boxes and actions by name (mods.md §14.3)
+        Selection.OriginalInfoBoxes.Register(to);
+        Selection.GameActions.Register(to);
+        // the game screen's HUD widgets by their layout elements (Game::SetupHud S 005ed700)
+        Hud.BaseHudWidgets.Register(to);
     }
 
     static void Global(ModContext ctx, string name, RenderingServer.GlobalShaderParameterType type, Variant value) =>

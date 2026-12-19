@@ -18,7 +18,7 @@ public static class ModChecks
     /// </summary>
     public const string CheckId = "core.mapeditor.check.mods";
 
-    internal static IDisposable Register() => MapChecks.Registry.Register(new MapCheck(CheckId, 490, Run) { Format = MapFormat.Remake });
+    internal static void Register(Sadk.Engine.Mods.Registrar to) => to.Register(MapChecks.Registry, new MapCheck(CheckId, 490, Run) { Format = MapFormat.Remake });
 
     public static IEnumerable<MapProblem> Run(MapCheckInput input)
     {

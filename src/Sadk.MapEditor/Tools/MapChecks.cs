@@ -110,7 +110,7 @@ public sealed record MapCheckInput(World World, S2mMap Map, Registry Registry)
 /// One check of Check map (docs/remake/map-editor.md §3, Tools): an entry of <see cref="MapChecks.Registry"/>, run in the order of
 /// <see cref="Order"/>; a mod adds its own checks the same way.
 /// <code><![CDATA[
-/// ctx.Own(MapChecks.Registry.Register(new MapCheck("mymod.check.wells", 900, input => MyWellsCheck(input))));
+/// ctx.Own(to.Register(MapChecks.Registry, new MapCheck("mymod.check.wells", 900, input => MyWellsCheck(input))));
 /// ]]></code>
 /// </summary>
 [ModApi(Since = "0.3")]
@@ -144,7 +144,7 @@ public static class MapChecks
     /// <summary>
     /// The checks Check map runs, core.mapeditor's own and the mods'.
     /// </summary>
-    public static EditorRegistry<MapCheck> Registry { get; } = new();
+    public static readonly Sadk.Engine.Mods.RegistryKey<MapCheck> Registry = EditorEntries.Key<MapCheck>("core.mapeditor.checks");
 
     public const string StartsId = "core.mapeditor.check.starts";
     public const string MapInfoId = "core.mapeditor.check.mapinfo";
@@ -164,7 +164,7 @@ public static class MapChecks
     public static List<MapProblem> Run(MapCheckInput input)
     {
         var problems = new List<MapProblem>();
-        foreach (var check in Registry.All)
+        foreach (var check in Registry.All())
         {
             if (check.Format is { } format && format != input.Format) continue;
             try { problems.AddRange(check.Run(input)); }
@@ -180,13 +180,13 @@ public static class MapChecks
     /// <summary>
     /// core.mapeditor's own checks.
     /// </summary>
-    internal static IDisposable RegisterOwn() => new Owned(
-    [
-        Registry.Register(new MapCheck(StartsId, 100, Starts)),
-        Registry.Register(new MapCheck(MapInfoId, 200, MapInfo)),
-        Registry.Register(new MapCheck(HarboursId, 300, Harbours)),
-        Registry.Register(new MapCheck(ObjectsId, 400, Objects)),
-    ]);
+    internal static void RegisterOwn(Sadk.Engine.Mods.Registrar to)
+    {
+        to.Register(Registry, new MapCheck(StartsId, 100, Starts));
+        to.Register(Registry, new MapCheck(MapInfoId, 200, MapInfo));
+        to.Register(Registry, new MapCheck(HarboursId, 300, Harbours));
+        to.Register(Registry, new MapCheck(ObjectsId, 400, Objects));
+    }
 
     /// <summary>
     /// Fixes problems (<see cref="MapProblem.Fix"/>) in one edit, opened by <paramref name="begin"/> and closed by
@@ -377,12 +377,4 @@ public static class MapChecks
     static string PatternName(MapCheckInput input, MapPos cell) => MapDataLayers.Name(input.Registry, BaseKinds.Pattern, input.Grid.PatternAt(cell));
 
     static string T(string key, params object?[] args) => string.Format(Locale.Fetch(key), args);
-
-    sealed class Owned(IDisposable[] parts) : IDisposable
-    {
-        public void Dispose()
-        {
-            foreach (var p in parts) p.Dispose();
-        }
-    }
 }

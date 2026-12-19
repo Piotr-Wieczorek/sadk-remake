@@ -70,7 +70,7 @@ public static class ObjectTools
     public static (ObjectSection Section, ObjectEntry Entry)? Pick(EditorContext c, EditorPoint at)
     {
         var place = new ObjectPlace(at.Cell, at.Vertex);
-        foreach (var s in PickOrder(ObjectParts.Sections.All))
+        foreach (var s in PickOrder(ObjectParts.Sections.All()))
             if (s.Unavailable is null && s.At(c, place) is { } e) return (s, e);
         return null;
     }
@@ -92,7 +92,7 @@ public static class ObjectTools
     public static int TakeObjects(EditorContext c, ObjectArea area)
     {
         int n = 0;
-        foreach (var s in ObjectParts.Sections.All)
+        foreach (var s in ObjectParts.Sections.All())
             if (s.IsObject && s.Unavailable is null) n += s.Take(c, area, null);
         return n;
     }

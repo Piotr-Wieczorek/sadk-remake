@@ -6,7 +6,8 @@ namespace HudMod;
 
 /// <summary>
 /// A client mod with a HUD button of its own: its patch adds <c>hudmod.btHello</c> to <c>menuingame.xml</c>, its widget puts
-/// the button on the minimap's border and makes its click emit <see cref="HelloIntent"/>, which its handler counts.
+/// the button on the minimap's border and makes its click emit <see cref="HelloIntent"/>, which its handler counts. The widget
+/// is registered by its attribute (<see cref="HudWidgetAttribute"/>): the mod's code registers nothing and keeps no handle.
 /// </summary>
 public sealed class ClientEntry : IClientMod
 {
@@ -25,7 +26,9 @@ public sealed class ClientEntry : IClientMod
     /// </summary>
     public static int Hellos { get; private set; }
 
-    public void OnLoad(ModContext ctx) => ctx.Own(HudWidgets.Register(ButtonName, 1000, () => new HelloButton()));
+    public void OnLoad(ModContext ctx)
+    {
+    }
 
     [Handler(HelloIntent)]
     void Hello()
@@ -38,6 +41,7 @@ public sealed class ClientEntry : IClientMod
 /// <summary>
 /// The button's widget: built under the minimap's border, its click emits the mod's intent.
 /// </summary>
+[HudWidget(ClientEntry.ButtonName, Order = 1000)]
 public sealed class HelloButton : IHudWidget
 {
     public void Build(HudWidgetContext hud)

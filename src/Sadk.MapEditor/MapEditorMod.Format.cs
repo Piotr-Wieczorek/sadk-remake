@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Sadk.Engine.Intents;
 
 namespace Core.MapEditor;
@@ -10,15 +11,14 @@ namespace Core.MapEditor;
 /// </summary>
 public sealed partial class MapEditorMod
 {
-    partial void LoadFormat(List<IDisposable> registrations)
+    partial void LoadFormat(Registrar to, List<IDisposable> registrations)
     {
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(FormatDialog.DialogId, "!core.mapeditor.format.title", 100,
-            c => new FormatDialog(c))));
-        registrations.Add(OriginalChecks.Register());
-        registrations.AddRange(MapSectionParts.Own.Select(MapSectionParts.Registry.Register));
-        registrations.Add(SectionChecks.Register());
-        MapEditorParts.Opened += ReadOriginalRules;
-        registrations.Add(new Unsubscribe(() => MapEditorParts.Opened -= ReadOriginalRules));
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(FormatDialog.DialogId, "!core.mapeditor.format.title", 100,
+            c => new FormatDialog(c)));
+        OriginalChecks.Register(to);
+        foreach (var part in MapSectionParts.Own) to.Register(MapSectionParts.Registry, part);
+        SectionChecks.Register(to);
+        to.Register(MapEditorParts.Hooks, "core.mapeditor.format", new EditorHook(ReadOriginalRules));
     }
 
     static void ReadOriginalRules(EditorContext c) => OriginalChecks.Rules = OriginalRules.Read(c.Render.Vfs);

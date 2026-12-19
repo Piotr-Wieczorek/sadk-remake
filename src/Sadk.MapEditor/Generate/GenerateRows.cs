@@ -69,7 +69,7 @@ public static class GeneratorMemory
     /// The chosen generator's registration, or the first one; null when none is registered.
     /// </summary>
     public static MapGeneratorType? ChosenType() =>
-        (Chosen is { } id ? MapGenerators.Registry.Get(id) : null) ?? (MapGenerators.Registry.All is { Count: > 0 } all ? all[0] : null);
+        (Chosen is { } id ? MapGenerators.Registry.Get(id) : null) ?? (MapGenerators.Registry.All() is { Count: > 0 } all ? all[0] : null);
 
     /// <summary>
     /// A generator's values as they were last set, kept up to date from now on.

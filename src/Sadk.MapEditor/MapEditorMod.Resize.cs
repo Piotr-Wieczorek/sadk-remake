@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Core.MapEditor.Resize;
 using Godot;
 using Sadk.Engine.Intents;
@@ -11,11 +12,12 @@ namespace Core.MapEditor;
 /// </summary>
 public sealed partial class MapEditorMod
 {
-    partial void LoadResize(List<IDisposable> registrations)
+    partial void LoadResize(Registrar to, List<IDisposable> registrations)
     {
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(ResizeDialog.DialogId, "!core.mapeditor.item.edit.resize", 500,
-            c => new ResizeDialog(c, () => View))));
-        registrations.Add(new ResizeReopen());
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(ResizeDialog.DialogId, "!core.mapeditor.item.edit.resize", 500,
+            c => new ResizeDialog(c, () => View)));
+        to.Register(MapEditorParts.Hooks, "core.mapeditor.resize", new EditorHook(ReopenResize));
+        registrations.Add(new Unsubscribe(() => ResizeDialogs.Pending = null));
     }
 
     /// <summary>
@@ -49,29 +51,18 @@ public sealed partial class MapEditorMod
     /// Opens Resize map again on the map a resize made, with what it left out (<see cref="ResizeDialogs.Pending"/>), once the new
     /// view is in the tree.
     /// </summary>
-    sealed class ResizeReopen : IDisposable
+    static void ReopenResize(EditorContext c)
     {
-        public ResizeReopen() => MapEditorParts.Opened += Opened;
-
-        static void Opened(EditorContext c)
+        if (ResizeDialogs.Pending is not { } notes) return;
+        ResizeDialogs.Pending = null;
+        Callable.From(() =>
         {
-            if (ResizeDialogs.Pending is not { } notes) return;
-            ResizeDialogs.Pending = null;
-            Callable.From(() =>
+            if (c.OpenDialog(ResizeDialog.DialogId) is ResizeDialog d)
             {
-                if (c.OpenDialog(ResizeDialog.DialogId) is ResizeDialog d)
-                {
-                    d.Done = notes;
-                    d.Plan = d.Plan;
-                }
-            }).CallDeferred();
-        }
-
-        public void Dispose()
-        {
-            MapEditorParts.Opened -= Opened;
-            ResizeDialogs.Pending = null;
-        }
+                d.Done = notes;
+                d.Plan = d.Plan;
+            }
+        }).CallDeferred();
     }
 }
 

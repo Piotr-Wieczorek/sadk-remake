@@ -14,7 +14,7 @@ namespace Fleet;
 /// </summary>
 public sealed class ClientEntry : IClientMod
 {
-    public void OnLoad(ModContext ctx) => ctx.Own(FleetClient.Register());
+    public void OnLoad(ModContext ctx) => FleetClient.Register(ctx.Registrar);
 
     public void OnUnload(ModContext ctx) { }
 }
@@ -37,9 +37,9 @@ public static class FleetClient
     public static readonly (int Column, int Row) DockIcon = (0, 2), UndockIcon = (4, 2);
 
     /// <summary>
-    /// Registers the buttons and the route box's extension; dispose the result to take all of it away.
+    /// Registers the buttons and the route box's extension for the registrar's owner (the mod's <c>ctx.Registrar</c>).
     /// </summary>
-    public static IDisposable Register()
+    public static void Register(Registrar to)
     {
         var chosen = new ChosenShip();
         SelectionAction Button(string name, (int, int) icon) => new(name)
@@ -58,11 +58,11 @@ public static class FleetClient
             Shown = s => ShipOf(s, chosen) is { } ship && s.World.TryGet<IShipView>(ship, out var v) && v.State == FleetFerry.Docked
                 ? UndockAction : DockAction,
         };
-        return new All(
-            SelectionActions.Add(Button(DockAction, DockIcon), SelectionKind.Ship, SelectionKind.ShipRoute),
-            SelectionActions.Register(Button(UndockAction, UndockIcon)),
-            InfoBoxes.ExtendContent(SelectionKind.ShipRoute, (world, target, local, content) => RouteShips.Read(world, target, local, content, chosen)),
-            InfoBoxes.Extend(SelectionKind.ShipRoute, part => part is ShipBoxPart ? new RouteShips(chosen) : null));
+        SelectionActions.Add(to, Button(DockAction, DockIcon), SelectionKind.Ship, SelectionKind.ShipRoute);
+        to.Register(SelectionActions.Registry, UndockAction, Button(UndockAction, UndockIcon));
+        to.Register(InfoBoxes.Extensions, "fleet.routeShips", new BoxExtension(SelectionKind.ShipRoute,
+            part => part is ShipBoxPart ? new RouteShips(chosen) : null,
+            (world, target, local, content) => RouteShips.Read(world, target, local, content, chosen)));
     }
 
     /// <summary>
@@ -108,18 +108,6 @@ public static class FleetClient
         else return null;
         return w.TryGet<IShipView>(id, out var v) && v.Owner == local && v.Finished ? id : null;
     }
-
-    // disposes its handles once, the last first
-    sealed class All(params IDisposable[] handles) : IDisposable
-    {
-        IDisposable[]? handles = handles;
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref handles, null) is not { } h) return;
-            for (int i = h.Length - 1; i >= 0; i--) h[i].Dispose();
-        }
-    }
 }
 
 /// <summary>
@@ -159,8 +147,8 @@ public sealed class RouteShipsShown
 }
 
 /// <summary>
-/// The sea route's box of every ship (an extension of core.game's box, <see cref="InfoBoxes.Extend"/>, with a reader of its
-/// content, <see cref="InfoBoxes.ExtendContent"/>): with two or more of the local player's ships on the route a row of
+/// The sea route's box of every ship (an extension of core.game's box with a reader of its
+/// content, <see cref="InfoBoxes.Extensions"/>): with two or more of the local player's ships on the route a row of
 /// numbered buttons over the ship's picture, one per ship in the route's order, its tooltip the ship's name and its state; a
 /// click shows that ship in the box (<see cref="ShipShown.ShowShip"/>): its picture, its cargo or expedition, and the dock
 /// button acts on it. The box first shows the ship clicked in the world. With one ship the box is the original's.

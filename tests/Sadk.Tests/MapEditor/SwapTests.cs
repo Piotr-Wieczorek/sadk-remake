@@ -106,7 +106,7 @@ public sealed class SwapTests
     public void ObjectsAndResourcesSwapAcrossKinds()
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var resources = world.System<ResourceSystem>();

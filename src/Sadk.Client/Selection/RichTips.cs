@@ -394,22 +394,21 @@ public static class RichTips
             && sources.TryGetValue(node, out var source) ? source : null;
 
     /// <summary>
-    /// Registers the providers of <see cref="RichTipKinds"/> (a mod may replace any of them afterwards, by kind); dispose the
-    /// results to take them away.
+    /// Registers the providers of <see cref="RichTipKinds"/> (a mod may replace any of them afterwards, by kind).
     /// </summary>
-    public static IDisposable[] Register() => new[]
+    public static void Register(Sadk.Engine.Mods.Registrar to)
     {
-        UiTips.RegisterProvider(RichTipKinds.Good, (_, data) =>
-            Current is { } m && Def<GoodDef>(data) is { } g ? new GoodTip(m.Ui, g, m.Tribe(), m.Icon) : null),
-        UiTips.RegisterProvider(RichTipKinds.Building, (_, data) =>
-            Current is { } m && Def<BuildingDef>(data) is { } b ? new BuildingTip(m.Ui, b, m.Icon) : null),
-        UiTips.RegisterProvider(RichTipKinds.InfoboxBuilding, (_, data) =>
-            Current is { } m && Def<BuildingDef>(data) is { } b ? new InfoboxBuildingTip(m.Ui, b, m.Tribe()) : null),
-        UiTips.RegisterProvider(RichTipKinds.Soldier, (_, data) =>
-            Current is { } m && data is EntityId id ? SoldierTip.Make(m.Ui, m.Questions, id) : null),
-        UiTips.RegisterProvider(RichTipKinds.Sacrifice, (_, data) =>
-            Current is { } m && Def<SacrificeDef>(data) is { } s ? new SacrificeTip(m.Ui, s, m.Icon) : null),
-    };
+        to.Register(UiTips.Providers, RichTipKinds.Good, (_, data) =>
+            Current is { } m && Def<GoodDef>(data) is { } g ? new GoodTip(m.Ui, g, m.Tribe(), m.Icon) : null);
+        to.Register(UiTips.Providers, RichTipKinds.Building, (_, data) =>
+            Current is { } m && Def<BuildingDef>(data) is { } b ? new BuildingTip(m.Ui, b, m.Icon) : null);
+        to.Register(UiTips.Providers, RichTipKinds.InfoboxBuilding, (_, data) =>
+            Current is { } m && Def<BuildingDef>(data) is { } b ? new InfoboxBuildingTip(m.Ui, b, m.Tribe()) : null);
+        to.Register(UiTips.Providers, RichTipKinds.Soldier, (_, data) =>
+            Current is { } m && data is EntityId id ? SoldierTip.Make(m.Ui, m.Questions, id) : null);
+        to.Register(UiTips.Providers, RichTipKinds.Sacrifice, (_, data) =>
+            Current is { } m && Def<SacrificeDef>(data) is { } s ? new SacrificeTip(m.Ui, s, m.Icon) : null);
+    }
 
     // a tip's data: the definition itself, its registry entry or a reference to it
     static T? Def<T>(object? data) where T : Def => data switch

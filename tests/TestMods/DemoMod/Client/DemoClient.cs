@@ -26,10 +26,10 @@ public sealed class ClientEntry : IClientMod
         for (int i = 0; i < Icons.Length; i++)
         {
             int n = i + 1;
-            ctx.Own(SelectionActions.Add(new SelectionAction($"demo.more{n}")
+            SelectionActions.Add(ctx.Registrar, new SelectionAction($"demo.more{n}")
             {
                 Tooltip = Tooltip, Icon = Icons[i], Run = _ => GD.Print($"demo: action {n} of the store box pressed"),
-            }, SelectionKind.Depot));
+            }, SelectionKind.Depot);
         }
     }
 

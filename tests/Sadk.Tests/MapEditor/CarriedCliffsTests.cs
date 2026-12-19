@@ -147,7 +147,7 @@ public sealed class CarriedCliffsTests
     public void MirrorCarriesCliffsAndSmoothsItsSeam()
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);

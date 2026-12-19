@@ -150,7 +150,7 @@ public static class MapPackages
     public static XElement? EditorXml(EditorContext c)
     {
         var root = new XElement("Editor", new XAttribute("version", 1));
-        foreach (var part in MapEditorParts.Sidecar.All)
+        foreach (var part in MapEditorParts.Sidecar.All())
         {
             XElement? content;
             try { content = part.Save(c); }

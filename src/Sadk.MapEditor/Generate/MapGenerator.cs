@@ -275,7 +275,7 @@ public sealed class GeneratorRun
 ///         return null;
 ///     }
 /// }
-/// ctx.Own(MapGenerators.Registry.Register(new MapGeneratorType("mymod.flat", "!mymod.flat", 900, () => new FlatGenerator())));
+/// ctx.Own(to.Register(MapGenerators.Registry, new MapGeneratorType("mymod.flat", "!mymod.flat", 900, () => new FlatGenerator())));
 /// ]]></code>
 /// </summary>
 [ModApi(Since = "0.3")]
@@ -323,7 +323,7 @@ public static class MapGenerators
     /// <summary>
     /// The generators; Settings lists them by their order.
     /// </summary>
-    public static EditorRegistry<MapGeneratorType> Registry { get; } = new();
+    public static readonly Sadk.Engine.Mods.RegistryKey<MapGeneratorType> Registry = EditorEntries.Key<MapGeneratorType>("core.mapeditor.generators");
 
     /// <summary>
     /// The preset kind of a generator's settings.

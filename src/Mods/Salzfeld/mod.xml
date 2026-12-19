@@ -3,7 +3,7 @@
   <Description>A Bavarian building that wins salt from the water: built only near a shore, its worker walks to the water, fetches it, walks back and lets it dry for a long time, then the building has one unit of salt for the pretzel bakery. It changes the simulation: every player of a match needs it.</Description>
   <Dependencies>
     <!-- its building copies core.game's Oxen Breeding, its worker runs core.game's step list (work.steps) -->
-    <Requires id="core.game" version="^0.3"/>
+    <Requires id="core.game" version="^0.4"/>
   </Dependencies>
   <Assemblies>
     <Simulation>bin/Salzfeld.dll</Simulation>

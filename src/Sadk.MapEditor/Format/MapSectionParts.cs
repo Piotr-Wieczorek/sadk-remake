@@ -14,7 +14,7 @@ namespace Core.MapEditor;
 /// an <see cref="ObjectSection"/> need no entry here: its <see cref="ObjectSection.RemakeOnly"/> and <see cref="ObjectSection.Take"/> say
 /// the same. A section with neither is listed by its id and left to its mod. An open registry: a mod adds its own section's.
 /// <code><![CDATA[
-/// ctx.Own(MapSectionParts.Registry.Register(new MapSectionPart("mymod.weather", 900, "!mymod.weather.dropped", e => Days(e).Count)
+/// ctx.Own(to.Register(MapSectionParts.Registry, new MapSectionPart("mymod.weather", 900, "!mymod.weather.dropped", e => Days(e).Count)
 /// {
 ///     Drop = e => ClearDays(e),
 /// }));
@@ -53,7 +53,7 @@ public static class MapSectionParts
     /// <summary>
     /// What the editor knows of the sections that hold no objects of the object list.
     /// </summary>
-    public static EditorRegistry<MapSectionPart> Registry { get; } = new();
+    public static readonly Sadk.Engine.Mods.RegistryKey<MapSectionPart> Registry = EditorEntries.Key<MapSectionPart>("core.mapeditor.sectionParts");
 
     /// <summary>
     /// The lines of the parts nobody registered: an object section's, a loaded mod's, one of a mod that is not loaded, one newer
@@ -107,7 +107,7 @@ public static class MapSectionParts
             }
             finally { edit.Undo(edit.End()); }
         }
-        foreach (var part in Registry.All)
+        foreach (var part in Registry.All())
             if (part.Count(edit) is > 0 and var n) uses.Add(new SectionUse(part.Text, n, part.Id, ""));
         uses.AddRange(others.Select(s => new SectionUse(OtherText, s.Root.Elements().Count(), s.Id, s.Owner)));
         uses.AddRange(kept.Select(s => new SectionUse(edit.World.SectionOwner(s.Id) is null ? KeptText : NewerText, s.Root.Elements().Count(), s.Id, s.Owner)));
@@ -122,7 +122,7 @@ public static class MapSectionParts
     {
         var edit = c.Edit;
         int n = TakeObjects(c).Sum(t => t.Count);
-        foreach (var part in Registry.All)
+        foreach (var part in Registry.All())
             if (part.Drop is { } drop && part.Count(edit) is > 0 and var had)
             {
                 drop(edit);
@@ -138,7 +138,7 @@ public static class MapSectionParts
     {
         var taken = new List<(ObjectSection, int)>();
         ObjectArea? all = null;
-        foreach (var section in ObjectParts.Sections.All)
+        foreach (var section in ObjectParts.Sections.All())
         {
             if (!section.RemakeOnly || section.Unavailable is not null) continue;
             all ??= new ObjectArea(Cells(c.Map));

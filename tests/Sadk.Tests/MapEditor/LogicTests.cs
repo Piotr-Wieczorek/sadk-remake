@@ -25,7 +25,7 @@ namespace Sadk.Tests.MapEditor;
 public sealed class LogicTests(ITestOutputHelper output) : IDisposable
 {
     // caves are copied, added and removed here: their undo needs the spawn points' kind, which the editor registers when it loads
-    readonly IDisposable spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+    readonly IDisposable spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
 
     public void Dispose() => spawnKind.Dispose();
     static World Open(string name) => EditorWorlds.Build(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map(name));

@@ -38,66 +38,62 @@ public interface IEditObjectKind
 
 /// <summary>
 /// The entity kinds the map editor's undo handles (<see cref="IEditObjectKind"/>), by kind: core.game's deposits, doodads,
-/// animals, buildings, chests and ships from the start; a mod registers its own kinds (and core.game's other map objects, which the editor's modes register
-/// as they come) and disposes the registration in its <c>OnUnload</c>:
+/// animals, buildings, chests and ships from the start, and over them what is registered (docs/remake/mods.md §14.5): a mod
+/// registers its own kinds (and core.game's other map objects, which the editor's modes register as they come); they go with
+/// the mod:
 /// <code><![CDATA[
-/// ctx.Own(EditObjectKinds.Register(new MyBeaconKind()));
+/// EditObjectKinds.Register(ctx.Registrar, new MyBeaconKind());
 /// ]]></code>
 /// </summary>
 [ModApi(Since = "0.3")]
 public static partial class EditObjectKinds
 {
-    static readonly object gate = new();
-    static readonly List<IEditObjectKind> kinds = [new DepositKind(), new DoodadKind(), new AnimalKind(), new BuildingKind(), new ChestKind(), new ShipKind()];
+    // core.game's own, under every registered one
+    static readonly IEditObjectKind[] own = [new DepositKind(), new DoodadKind(), new AnimalKind(), new BuildingKind(), new ChestKind(), new ShipKind()];
 
     /// <summary>
-    /// Registers a kind; one of the same <see cref="IEditObjectKind.Kind"/> registered before is covered until this registration
-    /// is disposed.
+    /// The registered kinds by the name of their <see cref="IEditObjectKind.Kind"/>: an entry covers core.game's own of that
+    /// kind, and one registered before it, while it stands.
     /// </summary>
-    public static IDisposable Register(IEditObjectKind kind)
-    {
-        lock (gate) kinds.Add(kind);
-        return new Registration(kind);
-    }
+    [ModApi(Since = "0.4")]
+    public static readonly Sadk.Engine.Mods.RegistryKey<IEditObjectKind> Registry = new("core.game.editObjectKinds", Sadk.Engine.Mods.RegistryTie.Registration);
 
     /// <summary>
-    /// The registered kinds, the latest of each <see cref="IEditObjectKind.Kind"/>, in the order their kinds were first registered.
+    /// Registers a kind for the registrar's owner, under the name of its <see cref="IEditObjectKind.Kind"/>.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static IDisposable Register(Sadk.Engine.Mods.Registrar to, IEditObjectKind kind) => to.Register(Registry, kind.Kind.Name, kind);
+
+    /// <summary>
+    /// The kinds, the latest of each <see cref="IEditObjectKind.Kind"/>: core.game's own in their order, then the registered ones
+    /// in the order their kinds were first registered.
     /// </summary>
     public static IReadOnlyList<IEditObjectKind> All
     {
         get
         {
-            lock (gate)
+            var registered = Registry.Current.Entries;
+            var result = new List<IEditObjectKind>(own.Length + registered.Count);
+            result.AddRange(own);
+            foreach (var e in registered)
             {
-                var result = new List<IEditObjectKind>();
-                foreach (var k in kinds)
-                {
-                    int at = result.FindIndex(r => r.Kind == k.Kind);
-                    if (at >= 0) result[at] = k;
-                    else result.Add(k);
-                }
-                return result;
+                int at = result.FindIndex(r => r.Kind == e.Value.Kind);
+                if (at >= 0) result[at] = e.Value;
+                else result.Add(e.Value);
             }
+            return result;
         }
     }
 
     /// <summary>
-    /// The latest registration for a kind, or null.
+    /// The latest registration for a kind, else core.game's own, or null.
     /// </summary>
     public static IEditObjectKind? Of(EntityKind kind)
     {
-        lock (gate)
-            for (int i = kinds.Count - 1; i >= 0; i--)
-                if (kinds[i].Kind == kind) return kinds[i];
+        if (Registry.Current.TryGet(kind.Name, out var registered)) return registered;
+        foreach (var k in own)
+            if (k.Kind == kind) return k;
         return null;
-    }
-
-    sealed class Registration(IEditObjectKind kind) : IDisposable
-    {
-        public void Dispose()
-        {
-            lock (gate) kinds.Remove(kind);
-        }
     }
 
     sealed record DepositToken(Deposit Deposit, int Index);

@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Core.MapEditor.Logic;
 
 namespace Core.MapEditor;
@@ -10,16 +11,16 @@ public sealed partial class MapEditorMod
     /// (<c>core.mapeditor.logic</c>) and Use pre-made logical editor preset (<c>core.mapeditor.logicpreset</c>). The shipped presets are
     /// data (<c>mapeditor/presets/logic/</c>, <c>mapeditor/presets/swap/</c>).
     /// </summary>
-    partial void LoadLogic(List<IDisposable> registrations)
+    partial void LoadLogic(Registrar to, List<IDisposable> registrations)
     {
-        foreach (var c in LogicBase.Conditions()) registrations.Add(LogicParts.Conditions.Register(c));
-        foreach (var o in LogicBase.Operations()) registrations.Add(LogicParts.Operations.Register(o));
-        foreach (var k in LogicBase.Kinds()) registrations.Add(LogicParts.ObjectKinds.Register(k));
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(SwapDialog.DialogId, "!core.mapeditor.swap.title", 600,
-            c => new SwapDialog(c))));
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(LogicDialog.DialogId, "!core.mapeditor.logic.title", 700,
-            c => new LogicDialog(c))));
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(LogicPresetDialog.DialogId, "!core.mapeditor.logicpreset.title", 800,
-            c => new LogicPresetDialog(c))));
+        foreach (var c in LogicBase.Conditions()) to.Register(LogicParts.Conditions, c);
+        foreach (var o in LogicBase.Operations()) to.Register(LogicParts.Operations, o);
+        foreach (var k in LogicBase.Kinds()) to.Register(LogicParts.ObjectKinds, k);
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(SwapDialog.DialogId, "!core.mapeditor.swap.title", 600,
+            c => new SwapDialog(c)));
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(LogicDialog.DialogId, "!core.mapeditor.logic.title", 700,
+            c => new LogicDialog(c)));
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(LogicPresetDialog.DialogId, "!core.mapeditor.logicpreset.title", 800,
+            c => new LogicPresetDialog(c)));
     }
 }

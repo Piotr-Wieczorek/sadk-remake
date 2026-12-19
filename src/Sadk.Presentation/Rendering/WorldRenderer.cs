@@ -64,59 +64,66 @@ public interface IWorldLayer
 }
 
 /// <summary>
-/// The layers every world renderer of a kind is made with, in order: a map renderer gets the layers registered for maps,
-/// a lobby renderer those for the lobby village. A mod registers its layers when it loads and hands the registrations to
-/// its context, which disposes them with the mod, so nothing keeps its code alive:
+/// The layers every world renderer of a kind is made with, in order (docs/remake/mods.md §14.5): a map renderer gets the layers
+/// registered for maps, a lobby renderer those for the lobby village. Each world kind has a registry of its own
+/// (<see cref="Of"/>) whose entries make a layer; a lower order is shown, updated and reported first, and an entry under a
+/// name the kind has already replaces that layer (a mod's own terrain for <c>core.game.terrain</c>) while it stands. A mod
+/// registers in its <c>OnLoad</c>, or marks the layer's class (<see cref="WorldLayerAttribute"/>); the entry goes with the mod:
 /// <code><![CDATA[
-/// ctx.Own(WorldLayers.Register("core.game.map", "mymod.grid", 500, () => new GridLayer()));
+/// ctx.Register(WorldLayers.Of("core.game.map"), "mymod.grid", () => new GridLayer(), order: 500);
 /// ]]></code>
 /// A renderer made before a registration does not get the layer; <see cref="WorldRenderer.AddLayer"/> adds one to a
 /// single renderer.
 /// </summary>
+[ModApi(Since = "0.4")]
 public static class WorldLayers
 {
-    sealed record Entry(string Name, int Order, Func<IWorldLayer> Create);
-
-    // per world kind, the layers by name: a later registration of a name replaces the earlier one until it is disposed
-    static readonly Dictionary<string, NamedRegistry<Entry>> worlds = new(StringComparer.Ordinal);
-
-    static NamedRegistry<Entry> Of(string world)
-    {
-        lock (worlds)
-        {
-            if (!worlds.TryGetValue(world, out var layers)) worlds[world] = layers = new NamedRegistry<Entry>();
-            return layers;
-        }
-    }
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, RegistryKey<Func<IWorldLayer>>> keys = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Registers a layer factory for renderers of one world kind (<see cref="WorldRenderer.WorldKind"/>); a lower
-    /// <c>order</c> is shown, updated and reported first. A registration under a name the kind has already replaces that
-    /// layer (a mod's own terrain for <c>core.game.terrain</c>) until it is disposed; then the one it replaced is back.
-    /// Dispose the result to take the layer away again.
+    /// The registry of a world kind's layers (<see cref="WorldRenderer.WorldKind"/>): <c>engine.worldLayers.&lt;kind&gt;</c>.
     /// </summary>
-    [ModApi]
-    public static IDisposable Register(string world, string name, int order, Func<IWorldLayer> create) =>
-        Of(world).Register(name, new Entry(name, order, create));
+    public static RegistryKey<Func<IWorldLayer>> Of(string world) =>
+        keys.GetOrAdd(world, w => new RegistryKey<Func<IWorldLayer>>("engine.worldLayers." + w));
 
     /// <summary>
-    /// A new layer of every kind registered for a world kind, in order.
+    /// A new layer of every entry registered for a world kind, in order.
     /// </summary>
     public static IReadOnlyList<IWorldLayer> CreateAll(string world) =>
-        Of(world).Entries.Select(e => e.Value).OrderBy(e => e.Order).ThenBy(e => e.Name, StringComparer.Ordinal)
-            .Select(e => e.Create()).ToList();
+        RegistrySet.Current.Get(Of(world)).Entries.Select(e => e.Value()).ToList();
 
     /// <summary>
-    /// What is registered: world kind, layer name and order (each name's layer in effect).
+    /// What is registered for a world kind: layer name and order (each name's layer in effect), in order.
     /// </summary>
-    public static IReadOnlyList<(string World, string Name, int Order)> Registered
+    public static IReadOnlyList<(string Name, int Order)> Registered(string world) =>
+        RegistrySet.Current.Get(Of(world)).Entries.Select(e => (e.Name, e.Order)).ToList();
+}
+
+/// <summary>
+/// Registers the class as a layer of a world kind's renderers (<see cref="WorldLayers"/>) for the mod it belongs to, when the
+/// mod set is loaded: the class implements <see cref="IWorldLayer"/> and has a constructor the mod's objects can fill.
+/// <code><![CDATA[
+/// [WorldLayer("core.game.map", "mymod.grid", Order = 500)]
+/// public sealed class GridLayer : IMapLayer { … }
+/// ]]></code>
+/// </summary>
+[ModApi(Since = "0.4")]
+public class WorldLayerAttribute(string world, string name) : RegistryEntryAttribute
+{
+    /// <summary>
+    /// The world kind (<see cref="WorldRenderer.WorldKind"/>).
+    /// </summary>
+    public string World { get; } = world;
+
+    /// <summary>
+    /// The layer's name.
+    /// </summary>
+    public string Name { get; } = name;
+
+    public override void Register(RegistrySet scope, Type type, string owner, Func<object> create)
     {
-        get
-        {
-            List<(string, NamedRegistry<Entry>)> all;
-            lock (worlds) all = worlds.Select(p => (p.Key, p.Value)).ToList();
-            return all.SelectMany(w => w.Item2.Entries.Select(e => (w.Item1, e.Name, e.Value.Order))).ToList();
-        }
+        if (!typeof(IWorldLayer).IsAssignableFrom(type)) throw new InvalidOperationException("the class is not an IWorldLayer");
+        scope.Register(WorldLayers.Of(World), Name, () => (IWorldLayer)create(), owner, Order);
     }
 }
 

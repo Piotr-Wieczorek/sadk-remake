@@ -191,7 +191,7 @@ to do, the symmetry, its rows with the seam, a part's flips; not the centre and 
 one setting of the user's profile (`core.mapeditor.tools`, a `key=value` line each), which the editor asks its options for
 every two seconds and when it closes, and writes only when something changed. One mechanism keeps them all: an option is kept by
 naming it with a getter and a setter in the open editor's `ToolMemory` (`EditorContext.Memory.Keep`), which gives it its stored
-value at once, so a mod keeps its own modes' options the same way (in `MapEditorParts.Opened`). A test play's way back restores
+value at once, so a mod keeps its own modes' options the same way (in an `EditorHook` of `MapEditorParts.Hooks`). A test play's way back restores
 the overlays as they were left. [implemented: `ToolMemory`, `EditorSettings.KeepTools`]
 
 ## 3. Menus [draft]
@@ -330,7 +330,7 @@ Deposits, Doodads, Blocking doodads and Caves hide their kind of map object whil
 map object records (their list: deposit, doodad, spawn point; a doodad's type blocking or not, `DoodadDef.Blocking`), which the
 game's object layer asks for every record it places (`ObjectLayer.Hide`): a hidden record leaves its batch (the tools still
 reach the object: a hidden kind is only out of sight), nothing is drawn differently, and a record placed later (an Add, an undo) is asked too. A mod registers its own kinds the same
-way (`EditorOverlays.RegisterKind` with a test of the records). Animals hide the characters' render layer. [implemented:
+way (`EditorOverlays.RegisterKind(ctx.Registrar, …)` with a test of the records). Animals hide the characters' render layer. [implemented:
 `EditorOverlays.RegisterKind`, `ObjectLayer.Hide`]
 
 The overlays' labels (start positions, harbours, spawn points, ambient sounds) keep one size on the screen; one that would
@@ -607,7 +607,7 @@ them (§6.1, SDK guide "Shaders for the world").
   swapped, a bug of that tool: its labels of the map's two colours are swapped against the original's reading, its zone
   writer's are not. The remake gives a zone the colours the preset gives the map [known: DnG-AdK-Mapedit's source]. DnG-AdK-Mapedit's 25 environment presets
   are shipped as the `.bin` files they are (`mapeditor/presets/environment/`, public domain) and read as the original reads a
-  map's sidecar (`EnvironmentPresets`, a reader of `.bin` files registered with `EditorPresets.RegisterReader`; any map's
+  map's sidecar (`EnvironmentPresets`, a reader of `.bin` files registered in `EditorPresets.Readers`; any map's
   `.bin` dropped into the user's folder of the kind is a preset too); three hours' presets (dawn, evening, night) as XML.
 - **The player's say**: core.game's options on the game tab (the graphics tab is full): the maps' weather `Full`, `Low` (a
   quarter of the particles) or `Off` (no particles, no sound), and whether the maps' time of day runs (off: the map's own

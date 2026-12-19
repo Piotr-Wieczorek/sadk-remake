@@ -110,7 +110,7 @@ public sealed class ObjectArea
 /// accepts is one the game runs. The sections are an open registry (<see cref="ObjectParts.Sections"/>): a mod adds one for its
 /// own kind of object.
 /// <code><![CDATA[
-/// ctx.Own(ObjectParts.Sections.Register(new BeaconSection()));
+/// ctx.Own(to.Register(ObjectParts.Sections, new BeaconSection()));
 /// ]]></code>
 /// </summary>
 [ModApi(Since = "0.3")]
@@ -248,7 +248,7 @@ public static class ObjectParts
     /// <summary>
     /// The sections of the object list, in their order.
     /// </summary>
-    public static EditorRegistry<ObjectSection> Sections { get; } = new();
+    public static readonly Sadk.Engine.Mods.RegistryKey<ObjectSection> Sections = EditorEntries.Key<ObjectSection>("core.mapeditor.objectSections");
 }
 
 /// <summary>

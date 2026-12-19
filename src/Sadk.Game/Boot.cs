@@ -375,6 +375,29 @@ public partial class Boot : Node
     }
 
     /// <summary>
+    /// The interface's node tree as text (the <c>tree</c> step of a script): every <see cref="Control"/> under a node, one line
+    /// each, indented by depth, as <c>name: class</c>. Names Godot numbers itself (<c>@Label@12</c>) are written without the
+    /// number, so two runs of the same interface give the same lines.
+    /// </summary>
+    internal static List<string> ControlTree(Node root)
+    {
+        var lines = new List<string>();
+        void Walk(Node node, int depth)
+        {
+            int next = depth;
+            if (node is Control)
+            {
+                var name = System.Text.RegularExpressions.Regex.Replace(node.Name.ToString(), @"@(\w+)@\d+", "@$1");
+                lines.Add($"{new string(' ', depth * 2)}{name}: {node.GetType().Name}");
+                next = depth + 1;
+            }
+            foreach (var child in node.GetChildren()) Walk(child, next);
+        }
+        Walk(root, 0);
+        return lines;
+    }
+
+    /// <summary>
     /// Finds the installation: the one given, the recorded one, the known places; else asks the player.
     /// </summary>
     async Task Start(string? given)
@@ -662,6 +685,11 @@ public partial class Boot : Node
                     var file2 = parts[1]["shot".Length..].Trim();
                     GetViewport().GetTexture().GetImage().SavePng(file2);
                     GD.Print($"saved {file2}");
+                    break;
+                case "tree" when words.Length >= 2:
+                    var treeFile = parts[1]["tree".Length..].Trim();
+                    File.WriteAllLines(treeFile, ControlTree(GetTree().Root));
+                    GD.Print($"saved {treeFile}");
                     break;
                 case "press":
                     var text = parts[1]["press".Length..].Trim();

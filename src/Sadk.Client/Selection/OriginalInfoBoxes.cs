@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Sadk.Engine.Content;
 using Sadk.Engine;
 using Sadk.Engine.Simulation;
@@ -70,7 +71,10 @@ public static class OriginalInfoBoxes
     /// <summary>
     /// Registers the boxes (core.game's client entry).
     /// </summary>
-    public static IDisposable[] Register() => All.Select(InfoBoxes.Register).ToArray();
+    public static void Register(Registrar to)
+    {
+        foreach (var box in All) to.Register(InfoBoxes.Registry, box.Name, box);
+    }
 
     // a box of the original: its actions by SetSelectionKind's table; its keep test, which the thread that holds the world runs
     // with its copy of the selection (a gone object is MenuSelection's own test, the boxes' invalid-selection branch)

@@ -143,7 +143,7 @@ machine, without a window there unless it has a desktop.
   <Title>Vikings</Title>
   <Description>A fourth tribe.</Description>
   <Dependencies>
-    <Requires id="core.game" version="^0.3"/>   <!-- only to read or change the base game's entries -->
+    <Requires id="core.game" version="^0.4"/>   <!-- only to read or change the base game's entries -->
     <Optional id="other.mod"/>                   <!-- loaded before yours when present -->
     <Incompatible id="old.vikings"/>
   </Dependencies>
@@ -164,7 +164,7 @@ simulation project with `Private="false"`, and in the game both share one copy o
 Ids use `a-z 0-9 . - _`. Name the mod's folder (or `.zip`) like its id; the mods screen warns otherwise.
 
 Give every mod you build on a range, `core.game` and `core.mainmenu` too: they carry the game's version ("The supported surface" below),
-and `^0.3` refuses the first version that may break your mod, at load and with a message, instead of failing when the
+and `^0.4` refuses the first version that may break your mod, at load and with a message, instead of failing when the
 changed code first runs, perhaps in a match. `validate-mods` warns of a mod that names a built-in mod, or whose code uses
 one's assembly, without a range.
 
@@ -430,8 +430,8 @@ A panel of your own is declared with `core.mainmenu.addmenupanel { id, back?, pr
 
 The menu's own actions are intents your entries may emit too: `core.mainmenu.panel { id }`, `core.mainmenu.back`,
 `core.mainmenu.credits`, `core.mainmenu.continue`, `core.mainmenu.exit`. A condition is code: register it in your
-`OnLoad` with `MainMenuConditions.Register("vikings.online", () => …)` and dispose the result in `OnUnload`; core.mainmenu's
-own is `core.mainmenu.lastsave` ("Continue").
+`OnLoad` with `ctx.Register(MainMenuConditions.Registry, "vikings.online", () => …)` (it goes with your mod);
+core.mainmenu's own is `core.mainmenu.lastsave` ("Continue").
 
 A mission tile's click is the event `core.mainmenu.campaignmap { map, resources, campaign, index }`; core.game's listener
 `core.game.campaignmap` starts the match on it. Replace that listener by its id, or listen with a condition
@@ -1973,12 +1973,54 @@ Mods may define Godot node types: `public partial class RaidPanel : PanelContain
 signals and exported properties, as in a Godot project. A mode or overlay returns its view (a `Control`, or any node
 for 3D) from `Enter`/`Open`; the game shows it and frees it when the mode or overlay goes.
 
+### The open registries
+
+Wherever the game takes parts by name (the map's layers, the HUD's widgets, the info boxes and their actions, a
+match's parts, the rich tips, the main menu's conditions, every part of the map editor) there is one shape, a
+`Registry<T>` behind a `RegistryKey<T>` on the facade you already know (`HudWidgets.Registry`, `MatchParts.Registry`,
+`MapEditorParts.Modes`). The base game registers its own parts through the same calls you use:
+
+```csharp
+public void OnLoad(ModContext ctx)
+{
+    ctx.Register(HudWidgets.Registry, "mymod.btHello", () => new HelloButton(), order: 1000);   // add
+    ctx.Register(HudWidgets.Registry, "btSpeed", () => new MySpeedButton(), order: 250);          // replace the base game's
+    ctx.Wrap(MapLayers.Registry, "core.game.water", below => () => new Tinted(below()));          // wrap what is there
+}
+```
+
+- An entry has a name (your own start with your mod's id), an order (lower first; without one the registry's default)
+  and an owner, your mod. `after: "name"` or `before: "name"` puts it next to another entry.
+- An entry under a name already registered covers that entry while yours stands; `ctx.Wrap` gets the value below and
+  returns the one in effect, so several mods' wrappers stack.
+- Your entries go with your mod: you keep no handle and need no `OnUnload` for them. `Register` returns a handle for
+  the rare part that takes its entry away earlier.
+- A class that is one entry can say so itself: `[HudWidget("mymod.btHello", Order = 1000)]`, `[MapLayer("mymod.grid",
+  Order = 500)]`, `[WorldLayer(world, name)]`. It is registered when the set loads and made with constructor injection.
+- A helper that registers several entries takes `ctx.Registrar`: `SelectionActions.Add(ctx.Registrar, action, boxes…)`,
+  `EditorOverlays.RegisterKind(ctx.Registrar, …)`, `MapDataLayers.Register(ctx.Registrar, …)`,
+  `EditObjectKinds.Register(ctx.Registrar, kind)`. The map editor's entries carry their id and order themselves:
+  `ctx.Register(MapEditorParts.Modes, new EditorModeType(…))`.
+- For one match or one open editor only, register in its scope and name your mod:
+  `c.Registries.Register(PerformanceHud.Sources, "mymod.load", source, owner: "mymod")` (`MatchContext.Registries`,
+  `EditorContext.Registries`); it goes when the match or the editor closes.
+- A registry of your own is a key: `public static readonly RegistryKey<Func<Thing>> Things = new("mymod.things");`,
+  read with `Things.Current.Entries` (or `c.Registries.Get(Things)` in a match). Other mods register into it the same way.
+- What the parts of one renderer, HUD frame or match offer each other is a service by interface
+  (`c.Renderer.Services.Get<IFogOfWar>()`, `HudFrame.Services`, `MatchContext.Services`). Wrap or replace one for every
+  such scope with an entry: `ctx.Register(MapServices.Registry, "mymod.revealAll", MapServices.Of<IFogOfWar>((renderer,
+  fog) => new RevealAll(fog)))`; `HudServices.Registry` and `MatchServices.Registry` take
+  `ScopeService<HudFrame>.Of<T>(…)` and `ScopeService<MatchContext>.Of<T>(…)`. Return null to leave the one in place.
+
+`docs/remake/mods.md` §14.5 lists every registry with its key. What is not a registry entry (a shader global, an input
+action, an event subscription) is still handed to `ctx.Own`.
+
 ### Military flags
 
 Which buildings carry a military flag and what it shows is the original's rule (a building with soldiers and a territory,
 or the headquarters: `BuildingRules.HasMilitaryFlag`, S 0055fd00) unless a mod's provider says otherwise:
-`BuildingFlags.Register(IMilitaryFlagProvider)` in your client part's `OnLoad`, asked before the original and the last
-loaded first. `HasFlag(type)` claims a building type, `FlagOf(type, inputs)` gives its `MilitaryFlagState` from the
+`ctx.Register(BuildingFlags.Providers, "mymod.flag", provider)` (an `IMilitaryFlagProvider`) in your client part's
+`OnLoad`, asked before the original and the last registered first. `HasFlag(type)` claims a building type, `FlagOf(type, inputs)` gives its `MilitaryFlagState` from the
 building's `BuildingRenderInputs`, asked whenever the tick records change them (`BuildingRenderInputsChanged`), never per
 frame; null leaves it to the next provider. The mod `src/Mods/Archery` gives its archery tower, which holds no
 soldiers, the bow flag once it is built:
@@ -2002,20 +2044,22 @@ before the original's rule (the last loaded mod first; null leaves the choice to
 their typed command:
 
 ```csharp
-ctx.Own(InfoBoxes.Register(new InfoBox("mymod.well", "infoboxBuildingDefault", () => new WellPart())
+ctx.Register<IInfoBox>(InfoBoxes.Registry, "mymod.well", new InfoBox("mymod.well", "infoboxBuildingDefault", () => new WellPart())
 {
     Members = new BoxMember[] { new("contWorker", "picture", null), new("worker", "goodbutton", "contWorker") },
     ActionsOf = _ => new[] { GameActions.BuildingDestroy, "mymod.refill", null, null },
-}));
-ctx.Own(InfoBoxes.RegisterChoice((world, local, target) =>
-    world.TryGet<IBuildingView>(target.Id, out var b) && b.Owner == local && b.Type?.Key == "well" ? "mymod.well" : null));
-ctx.Own(SelectionActions.Add(new SelectionAction("mymod.refill")
+});
+ctx.Register(InfoBoxes.Choices, "mymod.well", (world, local, target) =>
+    world.TryGet<IBuildingView>(target.Id, out var b) && b.Owner == local && b.Type?.Key == "well" ? "mymod.well" : null);
+SelectionActions.Add(ctx.Registrar, new SelectionAction("mymod.refill")
 {
     Tooltip = "!mymod.refill", Icon = (5, 1), Command = s => new Refill(s.Target.Id.Value),
-}, SelectionKind.Depot));    // registered, and on the store box after its own actions
+}, SelectionKind.Depot);    // registered, and on the store box after its own actions
 ```
 
-An action added to a box (`SelectionActions.Add(action, boxes...)`, or `AddToBox` for one registered already) takes the
+An action added to a box (`SelectionActions.Add(ctx.Registrar, action, boxes...)`, or an entry of
+`SelectionActions.BoxActions` for one registered already: `ctx.Register(SelectionActions.BoxActions,
+SelectionActions.BoxActionName(box, action), new BoxAction(box, action))`) takes the
 button after the box's own. The panel has the original's four buttons; with more actions its half circle grows (the
 buttons evenly over the layout's arc, its radius as large as their distance needs), so a fifth action is shown, not
 dropped; hotkeys 1..4 and 5..0 press the first ten. `src/Mods/Fleet/Client` adds a dock button to the ship and
@@ -2038,7 +2082,7 @@ first; return true to take it). Several mods' extensions of one box stack. The b
   `UiGoodButton.SetIndicator` shows any picture of the button's template.
 
 ```csharp
-ctx.Own(InfoBoxes.Extend(SelectionKind.Depot, part => new Marks()));
+ctx.Register(InfoBoxes.Extensions, "mymod.marks", new BoxExtension(SelectionKind.Depot, part => new Marks()));
 
 sealed class Marks : InfoBoxExtension
 {
@@ -2081,7 +2125,8 @@ sealed class HelloButton : IHudWidget
     }
 }
 // your client entry's OnLoad:
-ctx.Own(HudWidgets.Register("mymod.btHello", 1000, () => new HelloButton()));
+ctx.Register(HudWidgets.Registry, "mymod.btHello", () => new HelloButton(), order: 1000);
+// or, on the class: [HudWidget("mymod.btHello", Order = 1000)]
 ```
 
 Widgets are built in the order of their registrations, lower numbers first, so a later widget is drawn above an
@@ -2110,12 +2155,12 @@ takes the camera, hides the HUD, captures the pointer and moves on the map's hei
 `CellAt`), kept out of what the fog of war hides (`c.Renderer.Services.Get<IFogOfWar>().ShowsCell`):
 
 ```csharp
-ctx.Own(MatchParts.Register("firstperson", c =>
+ctx.Register(MatchParts.Registry, "firstperson", c =>
 {
     var view = new FirstPersonView(c);       // a Node: TakeCamera, HideHud and CursorMode.Request on its key
     c.Renderer.AddChild(view);
     return view.Installed;                   // leaves the first person and frees the node
-}));
+});
 ```
 
 A part reacts to what the simulation did with the match's **events** (`c.Events`, `MatchEvents`): every event of the
@@ -2129,7 +2174,7 @@ stop; a handler that throws is reported and removed.
 On<BuildingCompleted>(e => { if (IsGuildHall(e.Id)) World.Emit(new GuildHallBlessed(e.Id)); });
 
 // the match (a part): on the main thread
-ctx.Own(MatchParts.Register("guild.blessing", c => c.Events.On<GuildHallBlessed>(e => ShowHalo(c, e.Building))));
+ctx.Register(MatchParts.Registry, "guild.blessing", c => c.Events.On<GuildHallBlessed>(e => ShowHalo(c, e.Building)));
 ```
 
 `c.Events.OnRecord(r => …)` hands over each tick record whole (its events, motion samples, tick), and `c.Events.Tick` is
@@ -2674,26 +2719,28 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ToggleSoldierKindBlockReason`, `UpgradeBlockReason`
 - `Core.Game.Rendering`: `ExtraValues` (since 0.3), `IMapEnvironment` (since 0.3), `IMapLayer`, `MapFacts` (since 0.3),
   `MapGeometry.CellAt`, `MapGeometry.CellCenter`, `MapGeometry.Extent`, `MapGeometry.HeightAt`, `MapGeometry.WaterY`,
-  `MapLayers.Register`, `MapServices.Register`, `MatchContext.Ask` (since 0.3), `MatchContext.Geometry`,
-  `MatchContext.Grids` (since 0.3), `MatchContext.Intents`, `MatchContext.Local`, `MatchContext.MapInfo` (since 0.3),
-  `MatchContext.Players` (since 0.3), `MatchContext.Questions` (since 0.3), `MatchContext.Renderer`,
-  `MatchContext.View`, `MatchContext.World`, `MatchEvents`, `MatchParts`, `MatchView.CameraOwner`,
-  `MatchView.CutscenePlaying`, `MatchView.HideHud`, `MatchView.HudChanged`, `MatchView.HudHiddenBy`,
-  `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.PlayCutscene`, `MatchView.StopCutscene`,
-  `MatchView.TakeCamera`, `PlayerPalette` (since 0.3), `PlayerRoster` (since 0.3), `WeatherMix` (since 0.3)
+  `MapLayerAttribute` (since 0.4), `MapLayers` (since 0.4), `MapServices` (since 0.4), `MatchContext.Ask` (since 0.3),
+  `MatchContext.Geometry`, `MatchContext.Grids` (since 0.3), `MatchContext.Intents`, `MatchContext.Local`,
+  `MatchContext.MapInfo` (since 0.3), `MatchContext.Players` (since 0.3), `MatchContext.Questions` (since 0.3),
+  `MatchContext.Registries` (since 0.4), `MatchContext.Renderer`, `MatchContext.Services` (since 0.4),
+  `MatchContext.View`, `MatchContext.World`, `MatchEvents`, `MatchParts`, `MatchServices` (since 0.4),
+  `MatchView.CameraOwner`, `MatchView.CutscenePlaying`, `MatchView.HideHud`, `MatchView.HudChanged`,
+  `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.PlayCutscene`,
+  `MatchView.StopCutscene`, `MatchView.TakeCamera`, `PlayerPalette` (since 0.3), `PlayerRoster` (since 0.3),
+  `RendererMod.RegisterEntries` (since 0.4), `WeatherMix` (since 0.3)
 - `Core.Game.Rendering.Avatars`: `AvatarModels`, `AvatarNames`, `AvatarView`
 - `Core.Game.Rendering.BuildMode`: `IBuildOverlay`, `LockedBuildings` (since 0.3), `LockedBuildingsQuestion` (since 0.3)
 - `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`
-- `Core.Game.Rendering.Characters`: `CharacterFamilies.Register`, `CharacterRecord`, `ICharacterPlaces`
+- `Core.Game.Rendering.Characters`: `CharacterFamilies` (since 0.4), `CharacterRecord`, `ICharacterPlaces`
 - `Core.Game.Rendering.Cinematics`: `Cinematic`, `CinematicPage`, `CinematicScreen`, `CinematicSpeakerSlot`,
   `CutsceneFiles`, `CutscenePath`
 - `Core.Game.Rendering.FogOfWar`: `FogOfWarLayer.Suspend`, `IFogOfWar`
-- `Core.Game.Rendering.Hud`: `BookDialog`, `HudWidgetContext.Built`, `HudWidgetContext.Disable`,
-  `HudWidgetContext.Element`, `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.KeyAction`,
-  `HudWidgetContext.Match`, `HudWidgetContext.Name`, `HudWidgetContext.Press`, `HudWidgetContext.Top`,
-  `HudWidgetContext.Ui`, `HudWidgetContext.Under`, `HudWidgets.Register`, `IHudWidget`,
-  `StatisticsQuestion` (since 0.3), `StatisticsShown` (since 0.3), `StatsBuildingRow` (since 0.3), `TutorialPages`,
-  `TutorialPanel`
+- `Core.Game.Rendering.Hud`: `BookDialog`, `HudFrame.Services` (since 0.4), `HudServices` (since 0.4),
+  `HudWidgetAttribute` (since 0.4), `HudWidgetContext.Built`, `HudWidgetContext.Disable`, `HudWidgetContext.Element`,
+  `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.KeyAction`, `HudWidgetContext.Match`,
+  `HudWidgetContext.Name`, `HudWidgetContext.Press`, `HudWidgetContext.Top`, `HudWidgetContext.Ui`,
+  `HudWidgetContext.Under`, `HudWidgets` (since 0.4), `IHudWidget`, `StatisticsQuestion` (since 0.3),
+  `StatisticsShown` (since 0.3), `StatsBuildingRow` (since 0.3), `TutorialPages`, `TutorialPanel`
 - `Core.Game.Rendering.Hud.Sacrifices`: `SacrificeBarFrame` (since 0.3), `SacrificeBarLayout` (since 0.3),
   `SacrificeBarQuestion` (since 0.3), `SacrificeGauge` (since 0.3), `SacrificeSlot` (since 0.3),
   `SacrificeSlotState` (since 0.3)
@@ -2708,24 +2755,23 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.Rendering.Panels`: `ArrangementEntry` (since 0.3), `ArrangementGroup` (since 0.3),
   `PlayerSettingsQuestion` (since 0.3), `PlayerSettingsShown` (since 0.3)
 - `Core.Game.Rendering.Particles`: `IEffectHandle`, `IMovieHandle`, `IParticles`
-- `Core.Game.Rendering.Selection`: `ActionFact` (since 0.3), `BoxContent` (since 0.3), `BoxContentQuery` (since 0.3),
-  `BoxContentReader` (since 0.3), `BoxMember`, `BuildingDefaultBoxContent` (since 0.3),
-  `CatapultBoxContent` (since 0.3), `CatapultShown` (since 0.3), `ConstructionBoxContent` (since 0.3),
-  `DepotBoxContent` (since 0.3), `DepotBoxPart.ClickGood`, `DepotBoxPart.Flags`, `DepotBoxPart.List`,
-  `FightBoxContent` (since 0.3), `FightShown` (since 0.3), `FlagBoxContent` (since 0.3), `GameActions`, `GameSelection`,
-  `GoodButtonCellQuery` (since 0.3), `HoverAnswer` (since 0.3), `HoverQuestion` (since 0.3), `HoverTip` (since 0.3),
-  `IInfoBox`, `InfoBox`, `InfoBoxExtension`, `InfoBoxMilitary.OrderEntry`, `InfoBoxMilitary.SoldierEntry`,
-  `InfoBoxPart`, `InfoBoxPart<TContent>` (since 0.3), `InfoBoxView.AddMember`, `InfoBoxView.BuildMembers`,
-  `InfoBoxView.Keep`, `InfoBoxView.Look`, `InfoBoxView.Member`, `InfoBoxView.Picture`, `InfoBoxView.SetEntries`,
-  `InfoBoxView.SetHeadline`, `InfoBoxView.SetWorker`, `InfoBoxes.Extend`, `InfoBoxes.ExtendContent` (since 0.3),
-  `InfoBoxes.ExtendWithContent` (since 0.3), `InfoBoxes.Register`, `InfoBoxes.RegisterChoice`, `MenuSelection.Actions`,
-  `MenuSelection.Answer`, `MenuSelection.Ask` (since 0.3), `MenuSelection.Box`, `MenuSelection.Cell`,
-  `MenuSelection.GameTarget`, `MenuSelection.IsReader` (since 0.3), `MenuSelection.Kind`,
-  `MenuSelection.LastStreetClick`, `MenuSelection.Local`, `MenuSelection.Mode`, `MenuSelection.Send`,
-  `MenuSelection.StreetClickPending`, `MenuSelection.Target`, `MenuSelection.World`, `MilitaryBoxContent`,
-  `MilitaryBoxPart.Content`, `MilitaryShown` (since 0.3), `ProductSlot` (since 0.3), `ProductionBoxContent` (since 0.3),
-  `SacrificeBoxContent` (since 0.3), `SacrificeButtonLook` (since 0.3), `SacrificeShown` (since 0.3), `SelectionAction`,
-  `SelectionActions.Add`, `SelectionActions.AddToBox`, `SelectionActions.Register`, `SelectionChoice` (since 0.3),
+- `Core.Game.Rendering.Selection`: `ActionFact` (since 0.3), `BoxAction` (since 0.4), `BoxContent` (since 0.3),
+  `BoxContentQuery` (since 0.3), `BoxContentReader` (since 0.3), `BoxExtension` (since 0.4), `BoxMember`,
+  `BuildingDefaultBoxContent` (since 0.3), `CatapultBoxContent` (since 0.3), `CatapultShown` (since 0.3),
+  `ConstructionBoxContent` (since 0.3), `DepotBoxContent` (since 0.3), `DepotBoxPart.ClickGood`, `DepotBoxPart.Flags`,
+  `DepotBoxPart.List`, `FightBoxContent` (since 0.3), `FightShown` (since 0.3), `FlagBoxContent` (since 0.3),
+  `GameActions`, `GameSelection`, `GoodButtonCellQuery` (since 0.3), `HoverAnswer` (since 0.3),
+  `HoverQuestion` (since 0.3), `HoverTip` (since 0.3), `IInfoBox`, `InfoBox`, `InfoBoxExtension`,
+  `InfoBoxMilitary.OrderEntry`, `InfoBoxMilitary.SoldierEntry`, `InfoBoxPart`, `InfoBoxPart<TContent>` (since 0.3),
+  `InfoBoxView.AddMember`, `InfoBoxView.BuildMembers`, `InfoBoxView.Keep`, `InfoBoxView.Look`, `InfoBoxView.Member`,
+  `InfoBoxView.Picture`, `InfoBoxView.SetEntries`, `InfoBoxView.SetHeadline`, `InfoBoxView.SetWorker`,
+  `InfoBoxes` (since 0.4), `MenuSelection.Actions`, `MenuSelection.Answer`, `MenuSelection.Ask` (since 0.3),
+  `MenuSelection.Box`, `MenuSelection.Cell`, `MenuSelection.GameTarget`, `MenuSelection.IsReader` (since 0.3),
+  `MenuSelection.Kind`, `MenuSelection.LastStreetClick`, `MenuSelection.Local`, `MenuSelection.Mode`,
+  `MenuSelection.Send`, `MenuSelection.StreetClickPending`, `MenuSelection.Target`, `MenuSelection.World`,
+  `MilitaryBoxContent`, `MilitaryBoxPart.Content`, `MilitaryShown` (since 0.3), `ProductSlot` (since 0.3),
+  `ProductionBoxContent` (since 0.3), `SacrificeBoxContent` (since 0.3), `SacrificeButtonLook` (since 0.3),
+  `SacrificeShown` (since 0.3), `SelectionAction`, `SelectionActions` (since 0.4), `SelectionChoice` (since 0.3),
   `SelectionFacts` (since 0.3), `SelectionKind`, `SelectionMarks` (since 0.3), `SelectionMarksQuery` (since 0.3),
   `SelectionPick` (since 0.3), `SelectionState` (since 0.3), `SelectionTarget`, `ShipBoxContent`, `ShipBoxPart.Content`,
   `ShipBoxPart.ShownShip`, `ShipShown` (since 0.3), `SoldierTipFacts` (since 0.3), `SoldierTipQuery` (since 0.3),
@@ -2779,28 +2825,30 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `WorkBehaviourAttribute`, `WorkContext`
 - `Core.MainMenu`: `CampaignMapChosen`, `MainMenuConditions`, `MenuItem`, `MenuPanel`
 - `Core.MapEditor`: `BlockOverlay` (since 0.3), `CellSelection` (since 0.3), `EditHistory` (since 0.3),
-  `EditorContext` (since 0.3), `EditorDialogType` (since 0.3), `EditorIcons` (since 0.3), `EditorKeyboard` (since 0.3),
-  `EditorLook` (since 0.3), `EditorMaps` (since 0.3), `EditorMode` (since 0.3), `EditorModeType` (since 0.3),
-  `EditorOverlay` (since 0.3), `EditorOverlays` (since 0.3), `EditorPick` (since 0.3), `EditorPoint` (since 0.3),
-  `EditorRegion` (since 0.3), `EditorRegistry<T>` (since 0.3), `EditorScreen` (since 0.3), `EditorSession` (since 0.3),
-  `EditorSettings` (since 0.3), `EditorStatus` (since 0.3), `EditorTab` (since 0.3), `EditorVariations` (since 0.3),
-  `EnvironmentDialog` (since 0.3), `EnvironmentFormat` (since 0.3), `EnvironmentPresets` (since 0.3),
-  `EnvironmentState` (since 0.3), `EnvironmentView` (since 0.3), `FormatDialog` (since 0.3), `GroundMarks` (since 0.3),
-  `HeightScope` (since 0.3), `HeightStatistics` (since 0.3), `HistoryEntry` (since 0.3), `IEditorEntry` (since 0.3),
-  `IEditorMode` (since 0.3), `IEditorOverlay` (since 0.3), `IEditorReach` (since 0.3), `IHistoryStep` (since 0.3),
-  `MapCheck` (since 0.3), `MapCheckInput` (since 0.3), `MapChecks` (since 0.3), `MapDataLayers` (since 0.3),
-  `MapEditorParts` (since 0.3), `MapFix` (since 0.3), `MapFormat` (since 0.3), `MapFormats` (since 0.3),
-  `MapModUse` (since 0.3), `MapMods` (since 0.3), `MapPackages` (since 0.3), `MapProblem` (since 0.3),
-  `MapSectionPart` (since 0.3), `MapSectionParts` (since 0.3), `MapStatistics` (since 0.3), `MinimapMarks` (since 0.3),
-  `ModChecks` (since 0.3), `ModRow` (since 0.3), `ModUses` (since 0.3), `ModsDialog` (since 0.3),
-  `ModsPlan` (since 0.3), `NewMaps` (since 0.3), `OptionRows` (since 0.3), `OriginalChecks` (since 0.3),
-  `OriginalFiles` (since 0.3), `OriginalRules` (since 0.3), `OverlayLabels` (since 0.3), `OverlayLook` (since 0.3),
-  `OverlayMesh` (since 0.3), `PlacedChecks` (since 0.3), `Preview` (since 0.3), `ProblemLevel` (since 0.3),
-  `RemakeOnly` (since 0.3), `RemakeOnlyUse` (since 0.3), `SacrificePresets` (since 0.3), `ScriptChecks` (since 0.3),
-  `ScriptFiles` (since 0.3), `ScriptsDialog` (since 0.3), `SectionChecks` (since 0.3), `SectionUse` (since 0.3),
-  `SidecarPart` (since 0.3), `SnapshotOverlay` (since 0.3), `StatisticsRow` (since 0.3), `StatusField` (since 0.3),
-  `ToolMemory` (since 0.3), `ToolOptions` (since 0.3), `TribeSetup` (since 0.3), `TribesDialog` (since 0.3),
-  `WaterDialog` (since 0.3), `WholeDisc` (since 0.3), `ZoneSpace` (since 0.3)
+  `EditorContext` (since 0.3), `EditorDialogType` (since 0.3), `EditorEntries` (since 0.4), `EditorHook` (since 0.4),
+  `EditorIcons` (since 0.3), `EditorKeyboard` (since 0.3), `EditorLook` (since 0.3), `EditorMaps` (since 0.3),
+  `EditorMode` (since 0.3), `EditorModeType` (since 0.3), `EditorOverlay` (since 0.3), `EditorOverlays` (since 0.3),
+  `EditorPick` (since 0.3), `EditorPoint` (since 0.3), `EditorRegion` (since 0.3), `EditorScreen` (since 0.3),
+  `EditorSession` (since 0.3), `EditorSettings` (since 0.3), `EditorStatus` (since 0.3), `EditorTab` (since 0.3),
+  `EditorVariations` (since 0.3), `EnvironmentDialog` (since 0.3), `EnvironmentFormat` (since 0.3),
+  `EnvironmentPresets` (since 0.3), `EnvironmentState` (since 0.3), `EnvironmentView` (since 0.3),
+  `FormatDialog` (since 0.3), `GroundMarks` (since 0.3), `HeightScope` (since 0.3), `HeightStatistics` (since 0.3),
+  `HistoryEntry` (since 0.3), `IEditorEntry` (since 0.3), `IEditorMode` (since 0.3), `IEditorOverlay` (since 0.3),
+  `IEditorReach` (since 0.3), `IHistoryStep` (since 0.3), `MapCheck` (since 0.3), `MapCheckInput` (since 0.3),
+  `MapChecks` (since 0.3), `MapDataLayer` (since 0.4), `MapDataLayers` (since 0.3),
+  `MapEditorMod.RegisterEntries` (since 0.4), `MapEditorParts` (since 0.3), `MapFix` (since 0.3),
+  `MapFormat` (since 0.3), `MapFormats` (since 0.3), `MapModUse` (since 0.3), `MapMods` (since 0.3),
+  `MapPackages` (since 0.3), `MapProblem` (since 0.3), `MapSectionPart` (since 0.3), `MapSectionParts` (since 0.3),
+  `MapStatistics` (since 0.3), `MinimapMarks` (since 0.3), `ModChecks` (since 0.3), `ModRow` (since 0.3),
+  `ModUses` (since 0.3), `ModsDialog` (since 0.3), `ModsPlan` (since 0.3), `NewMaps` (since 0.3),
+  `OptionRows` (since 0.3), `OriginalChecks` (since 0.3), `OriginalFiles` (since 0.3), `OriginalRules` (since 0.3),
+  `OverlayLabels` (since 0.3), `OverlayLook` (since 0.3), `OverlayMesh` (since 0.3), `PlacedChecks` (since 0.3),
+  `Preview` (since 0.3), `ProblemLevel` (since 0.3), `RemakeOnly` (since 0.3), `RemakeOnlyKind` (since 0.4),
+  `RemakeOnlyUse` (since 0.3), `SacrificePresets` (since 0.3), `ScriptChecks` (since 0.3), `ScriptFiles` (since 0.3),
+  `ScriptsDialog` (since 0.3), `SectionChecks` (since 0.3), `SectionUse` (since 0.3), `SidecarPart` (since 0.3),
+  `SnapshotOverlay` (since 0.3), `StatisticsRow` (since 0.3), `StatusField` (since 0.3), `ToolMemory` (since 0.3),
+  `ToolOptions` (since 0.3), `TribeSetup` (since 0.3), `TribesDialog` (since 0.3), `WaterDialog` (since 0.3),
+  `WholeDisc` (since 0.3), `ZoneSpace` (since 0.3)
 - `Core.MapEditor.Brushes`: `BrushEditor` (since 0.3)
 - `Core.MapEditor.Content`: `ContentChecks` (since 0.3), `ContentDialog` (since 0.3), `ContentFiles` (since 0.3),
   `GroundLooks` (since 0.3), `GroundLooksDialog` (since 0.3), `LookWrapper` (since 0.3), `OwnContent` (since 0.3),
@@ -2856,7 +2904,8 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `PasteOptions` (since 0.3), `PasteOptionsPanel` (since 0.3), `PastePresets` (since 0.3), `PlacedPaste` (since 0.3),
   `ShapingState` (since 0.3), `StartMarks` (since 0.3)
 - `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `ModApiAttribute`
-- `Sadk.Engine.Assets`: `AssetKind`, `AssetLoader<TDecoded>`, `AssetLoaders`, `AssetSource`, `IAssetLoader`
+- `Sadk.Engine.Assets`: `AssetKind`, `AssetKinds.Registry` (since 0.4), `AssetLoader<TDecoded>`, `AssetLoaders`,
+  `AssetSource`, `IAssetLoader`
 - `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiCatapultSection`, `AiLevel` (since 0.3),
   `AiLevels` (since 0.3), `AiMilitaryMode`, `AiProfileDef`, `AiSacrificeSection`, `AiSpecialSection`, `AiTaskNames`,
   `AnimalDef`, `BaseKinds`, `BuildingAiSection`, `BuildingDef`, `BuildingWorkingMode`, `ConstructionSection`,
@@ -2880,7 +2929,10 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ModSettings.Enum`, `ModSettings.Float`, `ModSettings.Get`, `ModSettings.GetMatchDefault` (since 0.3),
   `ModSettings.Has`, `ModSettings.Int`, `ModSettings.MatchDefault` (since 0.3), `ModSettings.Section`,
   `ModSettings.Set`, `ModSettings.String`, `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`,
-  `NamedRegistry<T>`, `SetHandover` (since 0.3), `SettingScope`
+  `NamedRegistry<T>`, `Registrar` (since 0.4), `Registry<T>` (since 0.4), `RegistryEntry<T>` (since 0.4),
+  `RegistryEntryAttribute` (since 0.4), `RegistryKey<T>` (since 0.4), `RegistrySet` (since 0.4),
+  `RegistryTie` (since 0.4), `ScopeService<TScope>` (since 0.4), `ServiceContainer` (since 0.4),
+  `SetHandover` (since 0.3), `SettingScope`
 - `Sadk.Engine.Registry`: `AttachedSection`, `CanonicalNameAttribute`, `Def`, `DefList<T>`, `DefSection`, `Freezable`,
   `IDefCollection`, `IDefMap`, `OmitWhenEmptyAttribute`, `PresentationAttribute`, `Ref`, `Ref<T>`,
   `RefMap<TKey, TValue>`, `Registry`, `RegistryEntry`, `RegistryException`, `RegistryIgnoreAttribute`, `RegistryKind`,
@@ -2939,23 +2991,26 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Sadk.Formats.Binary`: `LittleEndianReader` (since 0.3), `LittleEndianWriter` (since 0.3), `TaggedReader` (since 0.3),
   `TaggedWriter` (since 0.3)
 - `Sadk.Formats.Map`: `Cell` (since 0.3)
+- `Sadk.Presentation`: `PresentationCatalog` (since 0.4), `PresentationScope` (since 0.4)
 - `Sadk.Presentation.Audio`: `MusicFacts` (since 0.3), `MusicQuestion` (since 0.3)
 - `Sadk.Presentation.Campaign`: `CampaignData`, `CampaignMap`, `CampaignRules`, `CampaignTable`, `CampaignTile`,
   `MapStateKind`, `UserMapState`, `UserMapStates`, `UserProfile`
-- `Sadk.Presentation.Diagnostics`: `MemorySweep`
+- `Sadk.Presentation.Diagnostics`: `IPerformanceSource` (since 0.4), `MemorySweep`,
+  `PerformanceHud.Sources` (since 0.4), `PerformanceRow` (since 0.4)
 - `Sadk.Presentation.Lobby`: `ILobbyMaterials`, `LobbyFadePart`, `LobbyGraphics`, `LobbyLightMapBox`,
   `LobbyMaterialPassSlot`, `LobbyMaterialPlan`, `LobbyMaterialProviders`, `LobbyMaterialVariants`, `LobbyPassMask`,
   `LobbyPassSlot`, `LobbyPlannedPass`, `LobbyRenderOptions`, `LobbyTechnique`, `LobbyZoneLight`,
   `OriginalLobbyMaterials`
 - `Sadk.Presentation.Rendering`: `IWorldLayer`, `MeshSurfaces`, `PipelineWarmup` (since 0.3), `RenderGlobals.Declare`,
-  `RenderServices`, `WorldLayers.Register`, `WorldRenderer.Camera`, `WorldRenderer.CameraProcessPriority`,
-  `WorldRenderer.Focus`, `WorldRenderer.Preparing`, `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`,
-  `WorldRenderer.SetView`, `WorldRenderer.Warmup` (since 0.3), `WorldServices.Register`
+  `RenderServices`, `WorldLayerAttribute` (since 0.4), `WorldLayers` (since 0.4), `WorldRenderer.Camera`,
+  `WorldRenderer.CameraProcessPriority`, `WorldRenderer.Focus`, `WorldRenderer.Preparing`,
+  `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`,
+  `WorldRenderer.Warmup` (since 0.3), `WorldServices` (since 0.4)
 - `Sadk.Presentation.Settings`: `InputActions.Declare`, `InputActions.Remove`
 - `Sadk.Presentation.Simulation`: `SimDriver.Hold` (since 0.3)
 - `Sadk.Presentation.Ui`: `CursorMode`, `CursorState`, `GoodSlot`, `IPreparingView` (since 0.3), `UiCursor`,
   `UiCursorDef`, `UiCursors`, `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`, `UiRadialMenu`, `UiTextBlock`,
-  `UiTips.RegisterProvider`
+  `UiTips.Providers` (since 0.4), `UiWidgetKinds` (since 0.4)
 - `Sadk.Session`: `AskedAnswer<TQuery, TResult>`, `Questions` (since 0.3), `StandingAnswers`,
   `WatchedAnswer<TQuery, TResult>`
 
@@ -2991,9 +3046,10 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   code only, or nothing, if your client mod should stay optional for the others.
 - Mods are unloaded while the game runs ("Apply" in the mods screen). The game undoes by itself what it found by
   attribute (systems, commands, rules, named pieces, intents), your Harmony patches made through `ctx.Harmony`, your
-  `On<T>` subscriptions (they end with the match) and everything you handed to `ctx.Own`. The rest is yours:
-  - wrap every registration in `ctx.Own` where you make it: `ctx.Own(HudWidgets.Register(…))`. A registration whose
-    result you drop stays in the game for good;
+  `On<T>` subscriptions (they end with the match), your entries of the open registries (`ctx.Register`, `ctx.Wrap`:
+  "The open registries" below) and everything you handed to `ctx.Own`. The rest is yours:
+  - hand what is not a registry entry to `ctx.Own` where you make it (a shader global: `ctx.Own(RenderGlobals.Declare(…))`).
+    A handle you drop stays in the game for good;
   - undo every `+=` on the engine's or another mod's events in `OnUnload`;
   - keep nothing of yours in static fields of other code, connect no signal to a node you do not own, leave no thread
     or timer running, and leave node lifetimes to the game.

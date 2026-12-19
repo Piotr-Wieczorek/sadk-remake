@@ -465,9 +465,13 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
                 foreach (var _ in itemLayer.Prepare())
                     if (++prepared % PreparedPerFrame == 0) yield return new LoadStep(LoadStages.Characters.Key, 0f);
         }
+        // the match's scope of registries: what is registered from here on goes with the match (mods.md §14.5)
+        var scope = Sadk.Presentation.PresentationCatalog.OpenScope(Sadk.Presentation.PresentationCatalog.Match);
+        installs.Add(scope);
         // what the parts installed from here on share
         var c = new MatchContext
         {
+            Registries = scope.Registries,
             Render = rc, Intents = intents, Params = p, View = this, Match = match, Handlers = handlers, Host = running, World = running.Shown,
             Setup = setup, Seat = seat, Registry = world.Registry, Renderer = renderer, Map = shownMap, Ui = ui,
             PanelUi = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture),
@@ -529,12 +533,13 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         }
         installs.Add(InstallGameEnd(c, frame.Frame.Statistics));
         // the mods' parts that need the running match but no layout element (MatchParts), after the base game's
+        MatchServices.ApplyAll(c);
         installs.Add(MatchParts.InstallAll(c));
         // the match's events on the main thread (MatchEvents): each record after every consumer of the base game's
         session.Driver.Published += c.Events.Publish;
         installs.Add(() => session.Driver.Published -= c.Events.Publish);
         // the match's rows in the performance display (F3)
-        installs.Add(Sadk.Presentation.Diagnostics.PerformanceHud.Register(new MatchPerformance(session.Driver, renderer)));
+        c.Registries.Register(Sadk.Presentation.Diagnostics.PerformanceHud.Sources, "core.game.match", new MatchPerformance(session.Driver, renderer), "core.game");
         bool withStats = p.Stats || StatsFromLaunch;
         if (withStats) { stats = new MapViewStats(renderer, session.Driver, p.Missed) { Passes = p.Passes }; session.Driver.Profile = true; }
         BuildMode.UiFrameProfile.Enabled = withStats;

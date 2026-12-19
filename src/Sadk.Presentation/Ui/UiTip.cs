@@ -138,7 +138,7 @@ public static class UiTips
 
     // the rich popups by kind (TooltipCache_GetOrCreate S 0062bfd0 over Tooltip::CreateByKind S 0062bc70), and each widget's
     // provider and data (nUi::Tip +0x50 and +0x40)
-    static readonly Sadk.Engine.Mods.NamedRegistry<Func<Control, object?, Control?>> providers = new();
+    static Sadk.Engine.Mods.Registry<Func<Control, object?, Control?>> providers => Sadk.Engine.Mods.RegistrySet.Current.Get(Providers);
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, ProviderUse> uses = new();
 
     sealed class ProviderUse(string kind, object? data)
@@ -148,15 +148,18 @@ public static class UiTips
     }
 
     /// <summary>
-    /// Registers (or replaces) the popup maker of a rich tip kind: given the widget and its data, the filled popup, or null when
-    /// there is nothing to show (the original's <c>ShowFor</c> returning 0, e.g. the soldier tip of a settler that is gone).
-    /// The base game registers the original's kinds by their template names (<c>tipBuilding</c>, <c>tipSacrifice</c>,
-    /// <c>tipGood</c>, <c>tipSoldier</c>, <c>tipInfoboxBuilding</c>; <c>Tooltip::Open</c> S 006464c0); a mod adds its own kinds
-    /// or replaces these and hands the registration to its context (<c>ctx.Own</c>). Disposing the result takes the maker
-    /// away: the one it replaced is back, and a kind without any shows its widgets' text in the default popup.
+    /// The popup makers of the rich tip kinds, by kind (docs/remake/mods.md §14.5): given the widget and its data, the filled
+    /// popup, or null when there is nothing to show (the original's <c>ShowFor</c> returning 0, e.g. the soldier tip of a
+    /// settler that is gone). The base game registers the original's kinds by their template names (<c>tipBuilding</c>,
+    /// <c>tipSacrifice</c>, <c>tipGood</c>, <c>tipSoldier</c>, <c>tipInfoboxBuilding</c>; <c>Tooltip::Open</c> S 006464c0); a
+    /// mod adds its own kinds or replaces these. When the mod goes, the maker it replaced is back, and a kind without any
+    /// shows its widgets' text in the default popup.
+    /// <code><![CDATA[
+    /// ctx.Register(UiTips.Providers, "mymod.tipWell", (widget, data) => WellTip.Make(data));
+    /// ]]></code>
     /// </summary>
-    [ModApi]
-    public static IDisposable RegisterProvider(string kind, Func<Control, object?, Control?> make) => providers.Register(kind, make);
+    [ModApi(Since = "0.4")]
+    public static readonly Sadk.Engine.Mods.RegistryKey<Func<Control, object?, Control?>> Providers = new("engine.uiTips");
 
     /// <summary>
     /// Whether a rich tip kind is registered.

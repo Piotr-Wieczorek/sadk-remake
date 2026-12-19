@@ -9,10 +9,10 @@ namespace Core.MapEditor;
 /// </summary>
 public sealed partial class MapEditorMod
 {
-    partial void LoadMods(List<IDisposable> registrations)
+    partial void LoadMods(Registrar to, List<IDisposable> registrations)
     {
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(ModsDialog.DialogId, "!core.mapeditor.mods.title", 110, c => new ModsDialog(c)) { RemakeOnly = true }));
-        registrations.Add(ModChecks.Register());
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(ModsDialog.DialogId, "!core.mapeditor.mods.title", 110, c => new ModsDialog(c)) { RemakeOnly = true });
+        ModChecks.Register(to);
     }
 
     /// <summary>

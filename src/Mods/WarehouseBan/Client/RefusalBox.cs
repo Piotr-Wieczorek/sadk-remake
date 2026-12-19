@@ -12,7 +12,7 @@ namespace WarehouseBanMod;
 /// </summary>
 public sealed class ClientEntry : IClientMod
 {
-    public void OnLoad(ModContext ctx) => ctx.Own(RefusalBox.Register());
+    public void OnLoad(ModContext ctx) => RefusalBox.Register(ctx.Registrar);
 
     public void OnUnload(ModContext ctx) { }
 }
@@ -35,8 +35,8 @@ public sealed class RefusalsShown
 }
 
 /// <summary>
-/// The store box with refusals (an extension of core.game's box, <see cref="InfoBoxes.Extend"/>, with a reader of its content,
-/// <see cref="InfoBoxes.ExtendContent"/>): a ware's button cycles off → pulled in (the original's collection flag,
+/// The store box with refusals (an extension of core.game's box with a reader of its content,
+/// <see cref="InfoBoxes.Extensions"/>): a ware's button cycles off → pulled in (the original's collection flag,
 /// <c>ToggleGoodFlag</c>) → refused (<see cref="Forbid"/>) → off, and a refused ware shows the original's
 /// <c>goodNotAvailable</c> icon (<see cref="GoodSlot.NotAvailable"/>). The castle's soldier lists keep the original's click.
 /// </summary>
@@ -50,7 +50,8 @@ public sealed class RefusalBox : InfoBoxExtension
     /// <summary>
     /// Registers the extension of the store box and the reader of its content.
     /// </summary>
-    public static IDisposable Register() => InfoBoxes.ExtendWithContent(SelectionKind.Depot, Read, _ => new RefusalBox());
+    public static void Register(Sadk.Engine.Mods.Registrar to) =>
+        to.Register(InfoBoxes.Extensions, "warehouseban.refusals", new BoxExtension(SelectionKind.Depot, _ => new RefusalBox(), Read));
 
     /// <summary>
     /// The content's reader, on the thread that holds the world: the refused wares of the selected store, each marked not

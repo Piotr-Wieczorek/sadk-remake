@@ -31,20 +31,25 @@ public sealed class HudWidgetTests : IDisposable
     [Fact]
     public void TheBaseWidgetsComeInTheOrderOfSetupHudAndGoWithTheirRegistrations()
     {
-        var registrations = BaseHudWidgets.Register();
+        // registries of the test's own, as a mod set has them
+        using var scope = new RegistrySet("test");
+        using var used = RegistrySet.Use(scope);
+        BaseHudWidgets.Register(scope.For("core.game"));
         try
         {
             Assert.Equal(Base, HudWidgets.Registered);
             Assert.Equal(Base.Select(b => b.Element), HudWidgets.CreateAll().Select(w => w.Element));
-            // a registration under a base name replaces that widget until it is disposed
-            var replaced = HudWidgets.Register("btSpeed", 250, () => new HudButtonWidget("miniMapBorder", "mymod.speed"));
+            Assert.All(scope.Get(HudWidgets.Registry).Entries, e => Assert.Equal("core.game", e.Owner));
+            // a registration under a base name replaces that widget until it is taken away
+            var replaced = scope.Register(HudWidgets.Registry, "btSpeed", () => new HudButtonWidget("miniMapBorder", "mymod.speed"), "mymod", 250);
             Assert.IsType<HudButtonWidget>(HudWidgets.CreateAll().Single(w => w.Element == "btSpeed").Widget);
             replaced.Dispose();
             Assert.IsType<SpeedButtonWidget>(HudWidgets.CreateAll().Single(w => w.Element == "btSpeed").Widget);
         }
         finally
         {
-            foreach (var r in registrations) r.Dispose();
+            // a mod's entries go by its id, without a handle
+            scope.RemoveOwner("core.game");
         }
         Assert.Empty(HudWidgets.Registered);
     }
@@ -69,28 +74,24 @@ public sealed class HudWidgetTests : IDisposable
         Directory.CreateDirectory(Path.Combine(dir, "bin"));
         File.Copy(Path.Combine(built, "bin", "HudMod.dll"), Path.Combine(dir, "bin", "HudMod.dll"));
         kit.File(dir, "patches/menuingame.xml", File.ReadAllText(Path.Combine(built, "patches", "menuingame.xml")));
-        var registrations = BaseHudWidgets.Register();
-        try
-        {
-            var set = LoadAndCheck(install);
-            var result = set.Unload();
-            Assert.True(result.Clean, $"still loaded: {string.Join(", ", result.StillLoaded)}");
-            Assert.Equal(Base, HudWidgets.Registered);
-        }
-        finally
-        {
-            foreach (var r in registrations) r.Dispose();
-        }
+        using var scope = new RegistrySet("test");
+        using var used = RegistrySet.Use(scope);
+        BaseHudWidgets.Register(scope.For("core.game"));
+        // the mod registers its widget by attribute and keeps no handle: unloading takes the entry away and its code goes
+        var set = LoadAndCheck(install, scope);
+        var result = set.Unload();
+        Assert.True(result.Clean, $"still loaded: {string.Join(", ", result.StillLoaded)}");
+        Assert.Equal(Base, HudWidgets.Registered);
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    ModSet LoadAndCheck(string install)
+    ModSet LoadAndCheck(string install, RegistrySet scope)
     {
         var vfs = new VirtualFileSystem();
         vfs.Mount(new DirectoryLayer("install", install));
         var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "hudmod" });
         Assert.Empty(errors);
-        var set = ModSet.Load(new ModHost { Vfs = vfs, AssetLoaders = new AssetLoaders(), Log = kit.Log.Add, LoadClientCode = true }, order);
+        var set = ModSet.Load(new ModHost { Vfs = vfs, AssetLoaders = new AssetLoaders(), Log = kit.Log.Add, LoadClientCode = true, Registries = scope }, order);
         Assert.DoesNotContain(kit.Log, l => l.Contains("error", StringComparison.OrdinalIgnoreCase));
         // the patched layout has the button, the registry its widget after the base game's (the mod's types stay in here, so
         // nothing on the test's stack keeps the mod loaded)
@@ -98,6 +99,7 @@ public sealed class HudWidgetTests : IDisposable
         Assert.Equal("bt_infomap1", doc.Root!.Element("hudmod.btHello")!.Attribute("template")!.Value);
         Assert.Equal(Base.Append(("hudmod.btHello", 1000)), HudWidgets.Registered);
         Assert.Equal("HudMod.HelloButton", HudWidgets.CreateAll()[^1].Widget.GetType().FullName);
+        Assert.Equal("hudmod", scope.Get(HudWidgets.Registry).Find("hudmod.btHello")!.Owner);
         return set;
     }
 }

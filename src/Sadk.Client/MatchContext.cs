@@ -31,6 +31,24 @@ public sealed record MatchContext
     public required SimHost Host { get; init; }
 
     /// <summary>
+    /// The match's scope of registries (mods.md §14.5): everything the mod set registered, and over it what is registered for
+    /// this match alone, which goes when the match closes. A part that adds something only while its match runs (an action,
+    /// a tip kind, a performance source) registers here, naming its mod as the owner.
+    /// <code><![CDATA[
+    /// c.Registries.Register(SelectionActions.Registry, "mymod.once", action, owner: "mymod");
+    /// ]]></code>
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public Sadk.Engine.Mods.RegistrySet Registries { get; init; } = Sadk.Engine.Mods.RegistrySet.Current;
+
+    /// <summary>
+    /// The match's services by interface (mods.md §14.5): what the match's parts offer one another and a mod wraps or replaces
+    /// (<see cref="MatchServices"/>). They go when the match closes.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public Sadk.Engine.Mods.ServiceContainer Services => Registries.Services;
+
+    /// <summary>
     /// The match's events on the main thread, after the ticks ran (<see cref="MatchEvents"/>): where a part reacts to what the
     /// simulation did and shows it.
     /// </summary>

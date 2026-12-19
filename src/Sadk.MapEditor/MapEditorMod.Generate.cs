@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Core.MapEditor.Generate;
 using Sadk.Engine.Intents;
 
@@ -10,18 +11,18 @@ namespace Core.MapEditor;
 /// </summary>
 public sealed partial class MapEditorMod
 {
-    partial void LoadGenerate(List<IDisposable> registrations)
+    partial void LoadGenerate(Registrar to, List<IDisposable> registrations)
     {
-        registrations.Add(MapGenerators.Registry.Register(new MapGeneratorType(NoiseGenerator.Id, "!core.mapeditor.generate.noise", 100,
-            () => new NoiseGenerator()) { Description = "!core.mapeditor.generate.noise.description" }));
-        registrations.Add(MapGenerators.Registry.Register(new MapGeneratorType(InfomapGenerator.Id, "!core.mapeditor.generate.infomap", 200,
-            () => new InfomapGenerator()) { Description = "!core.mapeditor.generate.infomap.description" }));
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(GeneratorSettingsDialog.DialogId,
-            "!core.mapeditor.item.generate.settings", 100, c => new GeneratorSettingsDialog(c))));
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(GenerateMapDialog.DialogId,
-            "!core.mapeditor.item.generate.generate", 110, c => new GenerateMapDialog(c, () => View))));
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(HeightmapDialog.DialogId,
-            "!core.mapeditor.item.generate.heightmap", 120, c => new HeightmapDialog(c))));
+        to.Register(MapGenerators.Registry, new MapGeneratorType(NoiseGenerator.Id, "!core.mapeditor.generate.noise", 100,
+            () => new NoiseGenerator()) { Description = "!core.mapeditor.generate.noise.description" });
+        to.Register(MapGenerators.Registry, new MapGeneratorType(InfomapGenerator.Id, "!core.mapeditor.generate.infomap", 200,
+            () => new InfomapGenerator()) { Description = "!core.mapeditor.generate.infomap.description" });
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(GeneratorSettingsDialog.DialogId,
+            "!core.mapeditor.item.generate.settings", 100, c => new GeneratorSettingsDialog(c)));
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(GenerateMapDialog.DialogId,
+            "!core.mapeditor.item.generate.generate", 110, c => new GenerateMapDialog(c, () => View)));
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(HeightmapDialog.DialogId,
+            "!core.mapeditor.item.generate.heightmap", 120, c => new HeightmapDialog(c)));
     }
 
     /// <summary>

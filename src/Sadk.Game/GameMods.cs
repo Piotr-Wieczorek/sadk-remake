@@ -93,8 +93,12 @@ public static class GameMods
 
     static IDisposable? globalsBetweenSets;
 
+    // the loaded set's registries (mods.md §14.5): made and made active before the set loads, gone after it is unloaded
+    static Sadk.Presentation.PresentationCatalog? catalogOfSet;
+
     static ModHost Host() => new()
     {
+        Registries = catalogOfSet?.Registries,
         Vfs = GameAssets.Vfs,
         AssetLoaders = GameAssets.Loaders,
         AssetCache = GameAssets.Cache,
@@ -152,6 +156,7 @@ public static class GameMods
         if (errors.HasErrors) return errors;
         try
         {
+            catalogOfSet = new Sadk.Presentation.PresentationCatalog();
             Current = ModSet.Load(Host(), order);
             MapSet = mapSet;
             Warnings = errors.Warnings.ToList();
@@ -174,6 +179,8 @@ public static class GameMods
         }
         catch (ModLoadException e)
         {
+            catalogOfSet?.Dispose();
+            catalogOfSet = null;
             GameText.Reload();
             GameAssets.RebuildTheme();
             return errors.Warnings.Concat(e.Errors).ToList();
@@ -197,6 +204,8 @@ public static class GameMods
         globalsBetweenSets = Sadk.Presentation.Rendering.RenderGlobals.HoldDeclared();
         var result = Current.Unload();
         Current = null;
+        catalogOfSet?.Dispose();
+        catalogOfSet = null;
         MapSet = "";
         // the unloaded mods' tables and themes go with their layers
         GameText.Reload();

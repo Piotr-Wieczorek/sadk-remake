@@ -48,8 +48,8 @@ public sealed class EditorReviewTests
     [Fact]
     public void ACheckThatThrowsIsReportedWithItsId()
     {
-        using var bad = MapChecks.Registry.Register(new MapCheck("test.bad", 9000, _ => throw new InvalidCastException("boom")));
-        using var good = MapChecks.Registry.Register(new MapCheck("test.good", 9100,
+        using var bad = TestRegistrar.To.Register(MapChecks.Registry, new MapCheck("test.bad", 9000, _ => throw new InvalidCastException("boom")));
+        using var good = TestRegistrar.To.Register(MapChecks.Registry, new MapCheck("test.good", 9100,
             _ => [new MapProblem(ProblemLevel.Warning, "fine", null)]));
         var problems = MapChecks.Run(new MapCheckInput(null!, null!, null!));
         Assert.Contains(problems, p => p.Level == ProblemLevel.Error && p.Text.StartsWith("!core.mapeditor.check.failed"));

@@ -1,86 +1,13 @@
 using Godot;
 using Sadk.Engine.Simulation;
 using Sadk.Engine;
+using Sadk.Engine.Mods;
 
 namespace Core.MapEditor;
 
 /// <summary>
-/// A registry of the map editor's parts (docs/remake/map-editor.md §1: "its parts are open registries"): entries by id, the
-/// latest registration of an id covering the earlier ones until it is disposed, listed by their order and then as registered.
-/// core.mapeditor registers its own parts when it loads; a mod registers its own the same way and hands the registration to
-/// <c>ctx.Own</c>, so it goes when the mod unloads.
-/// </summary>
-/// <typeparam name="T">the entry type</typeparam>
-[ModApi(Since = "0.3")]
-public sealed class EditorRegistry<T> where T : class, IEditorEntry
-{
-    readonly object gate = new();
-    readonly List<T> entries = new();
-
-    /// <summary>
-    /// The registrations changed; an open editor builds the affected part again.
-    /// </summary>
-    public event Action? Changed;
-
-    /// <summary>
-    /// Registers an entry; disposing the result takes it away again.
-    /// </summary>
-    public IDisposable Register(T entry)
-    {
-        lock (gate) entries.Add(entry);
-        Changed?.Invoke();
-        return new Registration(this, entry);
-    }
-
-    /// <summary>
-    /// The entries, the latest of each id, by <see cref="IEditorEntry.Order"/> and then in the order their ids were first
-    /// registered.
-    /// </summary>
-    public IReadOnlyList<T> All
-    {
-        get
-        {
-            lock (gate)
-            {
-                var latest = new List<T>();
-                foreach (var e in entries)
-                {
-                    int at = latest.FindIndex(l => l.Id == e.Id);
-                    if (at >= 0) latest[at] = e;
-                    else latest.Add(e);
-                }
-                return latest.Select((e, i) => (e, i)).OrderBy(x => x.e.Order).ThenBy(x => x.i).Select(x => x.e).ToList();
-            }
-        }
-    }
-
-    /// <summary>
-    /// The latest entry of an id, or null.
-    /// </summary>
-    public T? Get(string id)
-    {
-        lock (gate)
-            for (int i = entries.Count - 1; i >= 0; i--)
-                if (entries[i].Id == id) return entries[i];
-        return null;
-    }
-
-    sealed class Registration(EditorRegistry<T> owner, T entry) : IDisposable
-    {
-        bool disposed;
-
-        public void Dispose()
-        {
-            if (disposed) return;
-            disposed = true;
-            lock (owner.gate) owner.entries.Remove(entry);
-            owner.Changed?.Invoke();
-        }
-    }
-}
-
-/// <summary>
-/// What every entry of an <see cref="EditorRegistry{T}"/> has: an id (a mod's own prefixed with its id) and an order.
+/// What every entry of one of the map editor's registries has: an id (a mod's own prefixed with its id), which is the entry's
+/// name in its registry, and an order.
 /// </summary>
 [ModApi(Since = "0.3")]
 public interface IEditorEntry
@@ -90,12 +17,69 @@ public interface IEditorEntry
 }
 
 /// <summary>
+/// The map editor's registries as their entries are used (docs/remake/map-editor.md §1: "its parts are open registries";
+/// docs/remake/mods.md §14.5): an entry is registered under its id with its order, the latest registration of an id covering
+/// the earlier ones while it stands, and listed by its order and then as the ids were first registered. core.mapeditor
+/// registers its own parts when it loads; a mod registers its own the same way, and they go with the mod.
+/// <code><![CDATA[
+/// ctx.Register(MapEditorParts.Modes, new EditorModeType("mymod.paint", "!mymod.paint", 900, c => new PaintMode(c))
+///     { Key = Key.U, Icon = "mapeditor/icons/mymod_paint.svg" });
+/// ]]></code>
+/// </summary>
+[ModApi(Since = "0.4")]
+public static class EditorEntries
+{
+    /// <summary>
+    /// A key of one of the editor's registries: entries of the same order in the order their ids were first registered.
+    /// </summary>
+    public static RegistryKey<T> Key<T>(string name) where T : class, IEditorEntry => new(name, RegistryTie.Registration);
+
+    /// <summary>
+    /// Registers an entry for the mod, under its id and with its order.
+    /// </summary>
+    public static IDisposable Register<T>(this ModContext ctx, RegistryKey<T> key, T entry) where T : class, IEditorEntry =>
+        ctx.Register(key, entry.Id, entry, entry.Order);
+
+    /// <summary>
+    /// Registers an entry for the registrar's owner, under its id and with its order.
+    /// </summary>
+    public static IDisposable Register<T>(this Registrar to, RegistryKey<T> key, T entry) where T : class, IEditorEntry =>
+        to.Register(key, entry.Id, entry, entry.Order);
+
+    /// <summary>
+    /// The entries of the current scope, the latest of each id, by <see cref="IEditorEntry.Order"/> and then in the order their
+    /// ids were first registered.
+    /// </summary>
+    public static IReadOnlyList<T> All<T>(this RegistryKey<T> key) where T : class, IEditorEntry
+    {
+        var entries = key.Current.Entries;
+        var all = new T[entries.Count];
+        for (int i = 0; i < all.Length; i++) all[i] = entries[i].Value;
+        return all;
+    }
+
+    /// <summary>
+    /// The latest entry of an id in the current scope, or null.
+    /// </summary>
+    public static T? Get<T>(this RegistryKey<T> key, string id) where T : class, IEditorEntry => key.Current.Find(id)?.Value;
+}
+
+/// <summary>
+/// What a part does when an editor opens and closes (<see cref="MapEditorParts.Hooks"/>).
+/// </summary>
+/// <param name="Opened">an editor was opened: its context is complete (the screen built, the first mode set). A part that works
+/// in every mode (the cliffs' reach, <see cref="EditorContext.Reach"/>) sets itself up here</param>
+/// <param name="Closing">an editor is closing; its context is still whole</param>
+[ModApi(Since = "0.4")]
+public sealed record EditorHook(Action<EditorContext>? Opened = null, Action<EditorContext>? Closing = null);
+
+/// <summary>
 /// The map editor's registries (docs/remake/map-editor.md §2, §4): its editing modes, the tabs of its left panel, the regions of
 /// its screen, the fields of its status bar and the overlays of its View menu. Its menus and its icon bar are data, declared with
 /// the intents <c>core.mapeditor.addmenuitem</c> and <c>core.mapeditor.addicon</c> (<see cref="MenuItem"/>, <see cref="IconItem"/>).
 /// <code><![CDATA[
-/// ctx.Own(MapEditorParts.Modes.Register(new EditorModeType("mymod.paint", "!mymod.paint", 900, c => new PaintMode(c))
-///     { Key = Key.U, Icon = "mapeditor/icons/mymod_paint.svg" }));
+/// ctx.Register(MapEditorParts.Modes, new EditorModeType("mymod.paint", "!mymod.paint", 900, c => new PaintMode(c))
+///     { Key = Key.U, Icon = "mapeditor/icons/mymod_paint.svg" });
 /// ]]></code>
 /// </summary>
 [ModApi(Since = "0.3")]
@@ -104,53 +88,58 @@ public static class MapEditorParts
     /// <summary>
     /// The editing modes (§4): the editor is always in one of them.
     /// </summary>
-    public static EditorRegistry<EditorModeType> Modes { get; } = new();
+    public static readonly RegistryKey<EditorModeType> Modes = EditorEntries.Key<EditorModeType>("core.mapeditor.modes");
 
     /// <summary>
     /// The tabs of the left panel (§4.2: Objects, Brushes).
     /// </summary>
-    public static EditorRegistry<EditorTab> Tabs { get; } = new();
+    public static readonly RegistryKey<EditorTab> Tabs = EditorEntries.Key<EditorTab>("core.mapeditor.tabs");
 
     /// <summary>
     /// The regions of the screen (§2): what builds each region that <c>mapeditor/screen.xml</c> places.
     /// </summary>
-    public static EditorRegistry<EditorRegion> Regions { get; } = new();
+    public static readonly RegistryKey<EditorRegion> Regions = EditorEntries.Key<EditorRegion>("core.mapeditor.regions");
 
     /// <summary>
     /// The fields of the status bar (§2).
     /// </summary>
-    public static EditorRegistry<StatusField> StatusFields { get; } = new();
+    public static readonly RegistryKey<StatusField> StatusFields = EditorEntries.Key<StatusField>("core.mapeditor.statusFields");
 
     /// <summary>
     /// The overlays the View menu switches (§3, View): drawn over the map view.
     /// </summary>
-    public static EditorRegistry<EditorOverlay> Overlays { get; } = new();
+    public static readonly RegistryKey<EditorOverlay> Overlays = EditorEntries.Key<EditorOverlay>("core.mapeditor.overlays");
 
     /// <summary>
     /// What the editor keeps beside the map and the game never reads (map-editor.md §6: drawn cliffs), each part an
     /// element of the map package's editor file, written when the map is saved and read when it is opened.
     /// </summary>
-    public static EditorRegistry<SidecarPart> Sidecar { get; } = new();
+    public static readonly RegistryKey<SidecarPart> Sidecar = EditorEntries.Key<SidecarPart>("core.mapeditor.sidecar");
 
     /// <summary>
     /// The dialogs of the Edit and Generate menus (§3, §3.2–§3.7; <see cref="Dialogs.EditDialog"/>), opened by
     /// <c>core.mapeditor.dialog {id}</c>; a menu entry or icon that opens one is disabled while none is registered for its id.
     /// </summary>
-    public static EditorRegistry<EditorDialogType> Dialogs { get; } = new();
+    public static readonly RegistryKey<EditorDialogType> Dialogs = EditorEntries.Key<EditorDialogType>("core.mapeditor.dialogs");
 
     /// <summary>
-    /// An editor was opened: its context is complete (the screen built, the first mode set). A part that works in every mode
-    /// (the cliffs' reach, <see cref="EditorContext.Reach"/>) sets itself up here.
+    /// What the parts do when an editor opens and closes, by a name of the mod's, called in the order registered
+    /// (<see cref="EditorHook"/>).
+    /// <code><![CDATA[
+    /// ctx.Register(MapEditorParts.Hooks, "mymod.beacons", new EditorHook(Opened: c => c.Memory.Keep("mymod.beacons.height", () => Height, v => Height = v)));
+    /// ]]></code>
     /// </summary>
-    public static event Action<EditorContext>? Opened;
+    public static readonly RegistryKey<EditorHook> Hooks = new("core.mapeditor.hooks", RegistryTie.Registration);
 
-    /// <summary>
-    /// An editor is closing; its context is still whole.
-    /// </summary>
-    public static event Action<EditorContext>? Closing;
+    internal static void RaiseOpened(EditorContext c)
+    {
+        foreach (var hook in Hooks.Current.Entries) hook.Value.Opened?.Invoke(c);
+    }
 
-    internal static void RaiseOpened(EditorContext c) => Opened?.Invoke(c);
-    internal static void RaiseClosing(EditorContext c) => Closing?.Invoke(c);
+    internal static void RaiseClosing(EditorContext c)
+    {
+        foreach (var hook in Hooks.Current.Entries) hook.Value.Closing?.Invoke(c);
+    }
 }
 
 /// <summary>

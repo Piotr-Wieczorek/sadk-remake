@@ -11,7 +11,7 @@ namespace Core.Game.Rendering.Selection;
 /// <summary>
 /// An info box type of the in-match selection by name (mods.md §14.3; <c>nMenu::InfoBox</c> and its kinds, ingame-ui.md §3.6):
 /// what the selection of its name shows. The base game's are the original's boxes (<see cref="SelectionKind"/>); a mod
-/// registers its own (<see cref="InfoBoxes.Register"/>) and a choice rule that picks it (<see cref="InfoBoxes.RegisterChoice"/>).
+/// registers its own (<see cref="InfoBoxes.Registry"/>) and a choice rule that picks it (<see cref="InfoBoxes.Choices"/>).
 /// <see cref="InfoBox"/> is a ready implementation to configure or derive from.
 /// </summary>
 [ModApi]
@@ -71,11 +71,11 @@ public interface IInfoBox
 /// <summary>
 /// An info box type made of its parts: <see cref="IInfoBox"/> with every member given at construction or overridden.
 /// <code><![CDATA[
-/// ctx.Own(InfoBoxes.Register(new InfoBox("mymod.well", "infoboxBuildingDefault", () => new MyWellPart())
+/// ctx.Register(InfoBoxes.Registry, "mymod.well", new InfoBox("mymod.well", "infoboxBuildingDefault", () => new MyWellPart())
 /// {
 ///     Members = new BoxMember[] { new("contWorker", "picture", null) },
 ///     ActionsOf = s => new[] { GameActions.BuildingDestroy, "mymod.refill", null, null },
-/// }));
+/// });
 /// ]]></code>
 /// </summary>
 [ModApi]
@@ -237,7 +237,7 @@ public class BoxContent
 
     /// <summary>
     /// A mod's own data beside the box's content, one object per type: an extension's reader
-    /// (<see cref="InfoBoxes.ExtendContent"/>) fills it on the thread that holds the world, and its shown part
+    /// (<see cref="InfoBoxes.Extensions"/>) fills it on the thread that holds the world, and its shown part
     /// (<see cref="InfoBoxExtension"/>) reads it on the main thread. The object stays with the content and is filled again every
     /// frame, so it keeps its buffers.
     /// </summary>
@@ -250,7 +250,7 @@ public class BoxContent
 
     /// <summary>
     /// <see cref="Read"/> for the box of a name with its layout's headline, then every content reader of the box
-    /// (<see cref="InfoBoxes.ExtendContent"/>) in the order they were registered.
+    /// (<see cref="InfoBoxes.Extensions"/>) in the order they were registered.
     /// </summary>
     [ReadsWorld]
     public void ReadFor(IWorldView world, string box, string layoutHeadline, SelectionTarget target, int local)
@@ -262,7 +262,7 @@ public class BoxContent
 }
 
 /// <summary>
-/// A mod's reader of a box's content (<see cref="InfoBoxes.ExtendContent"/>): after the box's own <see cref="BoxContent.Read"/>,
+/// A mod's reader of a box's content (<see cref="InfoBoxes.Extensions"/>): after the box's own <see cref="BoxContent.Read"/>,
 /// on the thread that holds the world, it may change the content (the store box's <see cref="DepotBoxContent.SetSlot"/>, the
 /// military box's <see cref="MilitaryShown.Content"/>) and fill data of its own (<see cref="BoxContent.Extra{T}"/>).
 /// </summary>
@@ -369,12 +369,12 @@ public abstract class InfoBoxPart
     public MenuSelection? Selection => View?.Selection ?? readSelection;
 
     /// <summary>
-    /// The mods' extensions of this instance (<see cref="InfoBoxes.Extend"/>), in the order they were registered.
+    /// The mods' extensions of this instance (<see cref="InfoBoxes.Extensions"/>), in the order they were registered.
     /// </summary>
     public IReadOnlyList<InfoBoxExtension> Extensions => extensions.ConvertAll(e => e.Extension);
 
     MenuSelection? readSelection;
-    List<(InfoBoxes.Extender From, InfoBoxExtension Extension)> extensions = new();
+    List<(RegistryEntry<BoxExtension> From, InfoBoxExtension Extension)> extensions = new();
 
     internal void Init(IInfoBox box, string layoutHeadline, InfoBoxView? view, MenuSelection? selection = null)
     {
@@ -401,9 +401,9 @@ public abstract class InfoBoxPart
     public void Read(IWorldView world, SelectionTarget target, int local) => Shown.ReadFor(world, Box.Name, LayoutHeadline, target, local);
 
     // the extensions whose registration still stands (a mod taken away leaves its instances behind until the box opens again)
-    List<(InfoBoxes.Extender From, InfoBoxExtension Extension)> Live()
+    List<(RegistryEntry<BoxExtension> From, InfoBoxExtension Extension)> Live()
     {
-        extensions.RemoveAll(e => e.From.Removed);
+        extensions.RemoveAll(e => !InfoBoxes.Stands(e.From));
         return extensions;
     }
 
@@ -481,16 +481,16 @@ public abstract class InfoBoxPart<TContent> : InfoBoxPart where TContent : BoxCo
 }
 
 /// <summary>
-/// A mod's extension of a box by name (<see cref="InfoBoxes.Extend"/>): one instance per shown instance of the box
+/// A mod's extension of a box by name (<see cref="InfoBoxes.Extensions"/>): one instance per shown instance of the box
 /// (<see cref="Part"/>), on the main thread, called after the box's own steps, so it changes what the box shows and what a
 /// click does without copying the box. Its <see cref="Refresh"/> draws over the members the part wrote; a click reaches the
 /// extensions first. What it shows of the world comes with the box's content: a content reader of the mod
-/// (<see cref="InfoBoxes.ExtendContent"/>) runs on the thread that holds the world after the box's own
+/// (<see cref="InfoBoxes.Extensions"/>) runs on the thread that holds the world after the box's own
 /// <see cref="BoxContent.Read"/>, changes the content there (the store box's <see cref="DepotBoxContent.SetSlot"/>, the
 /// military box's <see cref="MilitaryShown.Content"/>) and fills the mod's own data (<see cref="BoxContent.Extra{T}"/>), which
 /// the extension reads from <c>Part.Shown</c>. An extension never reads the world itself.
 /// <code><![CDATA[
-/// ctx.Own(InfoBoxes.ExtendContent(SelectionKind.Depot, (world, target, local, content) =>
+/// ctx.Register(InfoBoxes.Extensions, "mymod.storeMarks", new BoxExtension(SelectionKind.Depot, part => new MyStoreMarks(), (world, target, local, content) =>
 /// {
 ///     var store = (DepotBoxContent)content;
 ///     var marks = content.Extra<MyMarks>();
@@ -498,7 +498,6 @@ public abstract class InfoBoxPart<TContent> : InfoBoxPart where TContent : BoxCo
 ///     for (int i = 0; i < store.List.Count; i++)
 ///         if (Marked(world, target, store.List[i].Good)) store.SetSlot(i, store.List[i] with { NotAvailable = true });
 /// }));
-/// ctx.Own(InfoBoxes.Extend(SelectionKind.Depot, part => new MyStoreMarks()));
 ///
 /// sealed class MyStoreMarks : InfoBoxExtension
 /// {
@@ -547,125 +546,88 @@ public abstract class InfoBoxExtension
 }
 
 /// <summary>
-/// The info box types by name (mods.md §14.3) and the rules that choose one for a selection. The base game's boxes and their
-/// choice (<see cref="SelectionRules.Compute"/>) come from core.game's client entry; a mod's choice rules are asked first,
-/// the last loaded first, and the original's rule answers when none of them does.
+/// An extension of the info box of a name (<see cref="InfoBoxes.Extensions"/>): what it shows in every shown instance of the
+/// box, and what it reads for that on the thread that holds the world; either may be left out.
 /// </summary>
+/// <param name="Box">the box's name, the base game's or a mod's</param>
+/// <param name="Make">makes the extension of a shown instance (null result: none for this instance), called after the box's
+/// own steps (<see cref="InfoBoxExtension"/>); null for a reader alone</param>
+/// <param name="Read">runs after the box's own <see cref="BoxContent.Read"/> on the thread that holds the world, every frame
+/// the box is shown, and may change the content and fill the mod's own data (<see cref="BoxContentReader"/>); null for none</param>
+[ModApi(Since = "0.4")]
+public sealed record BoxExtension(string Box, Func<InfoBoxPart, InfoBoxExtension?>? Make = null, [ReadsWorld] BoxContentReader? Read = null);
+
+/// <summary>
+/// An action added to the box of a name (<see cref="SelectionActions.BoxActions"/>).
+/// </summary>
+[ModApi(Since = "0.4")]
+public sealed record BoxAction(string Box, string Action);
+
+/// <summary>
+/// The info box types by name (mods.md §14.3, §14.5) and the rules that choose one for a selection: three registries. The base
+/// game's boxes (<see cref="OriginalInfoBoxes"/>) and their choice (<see cref="SelectionRules.Compute"/>) come from
+/// core.game's client entry; a mod's choice rules are asked first, the last registered first, and the original's rule answers
+/// when none of them does.
+/// <code><![CDATA[
+/// ctx.Register(InfoBoxes.Registry, box.Name, box);
+/// ctx.Register(InfoBoxes.Choices, "mymod.wells", (world, local, target) => IsWell(world, target) ? "mymod.well" : null);
+/// ctx.Register(InfoBoxes.Extensions, "mymod.depotRefusals", new BoxExtension(SelectionKind.Depot, _ => new RefusalBox(), Read));
+/// ]]></code>
+/// </summary>
+[ModApi(Since = "0.4")]
 public static class InfoBoxes
 {
-    static readonly NamedRegistry<IInfoBox> boxes = new();
-    static readonly List<(object Handle, Func<IWorldView, int, SelectionTarget, string?> Choose)> choices = new();
-    static readonly List<Extender> extenders = new();
-    static readonly object readersLock = new();
-    // per box its content readers in registration order; replaced whole on a change, so the thread that holds the world reads it
-    // without a lock
-    static volatile Dictionary<string, BoxContentReader[]> contentReaders = new();
+    /// <summary>
+    /// The boxes by name: an entry under a registered name replaces that box while it stands.
+    /// </summary>
+    public static readonly RegistryKey<IInfoBox> Registry = new("core.game.infoBoxes");
 
     /// <summary>
-    /// A registered extension of a box (<see cref="Extend"/>).
+    /// The choice rules, by a name of the mod's: a rule gives the name of the box for the local player's selected object, or
+    /// null to leave the choice to the next rule (the one registered before it, at last the original's,
+    /// <see cref="SelectionRules.Compute"/>). Asked on the thread that holds the world.
     /// </summary>
-    internal sealed class Extender(string box, Func<InfoBoxPart, InfoBoxExtension?> make)
-    {
-        public string Box { get; } = box;
-        public Func<InfoBoxPart, InfoBoxExtension?> Make { get; } = make;
-        public volatile bool Removed;
-    }
+    public static readonly RegistryKey<Func<IWorldView, int, SelectionTarget, string?>> Choices = new("core.game.infoBoxChoices", RegistryTie.Registration);
 
     /// <summary>
-    /// Registers an extension of the box <paramref name="box"/> (any box by name, the base game's or a mod's): every shown
-    /// instance of it makes one with <paramref name="make"/> (null: none for this instance), called after the box's own steps
-    /// (<see cref="InfoBoxExtension"/>). Several extensions of a box stack in load order; a click asks the last loaded first.
-    /// Dispose the result to take it away (a box shown keeps none of it after its next step).
+    /// The extensions of the boxes, by a name of the mod's (<see cref="BoxExtension"/>). Several extensions of a box stack in
+    /// the order registered; a click asks the last registered first, and the content readers run in the order registered. An
+    /// extension taken away is gone from a shown box after its next step.
     /// </summary>
-    [ModApi]
-    public static IDisposable Extend(string box, Func<InfoBoxPart, InfoBoxExtension?> make)
-    {
-        var extender = new Extender(box, make);
-        lock (extenders) extenders.Add(extender);
-        return new Unregister(() =>
-        {
-            extender.Removed = true;
-            lock (extenders) extenders.Remove(extender);
-        });
-    }
+    public static readonly RegistryKey<BoxExtension> Extensions = new("core.game.infoBoxExtensions", RegistryTie.Registration);
 
-    /// <summary>
-    /// Registers a reader of the content of the box <paramref name="box"/> (any box by name): it runs after the box's own
-    /// <see cref="BoxContent.Read"/> on the thread that holds the world, every frame the box is shown, and may change the content
-    /// and fill the mod's own data (<see cref="BoxContentReader"/>). Several readers of a box run in the order they were
-    /// registered. Dispose the result to take it away.
-    /// </summary>
-    [ModApi(Since = "0.3")]
-    public static IDisposable ExtendContent(string box, [ReadsWorld] BoxContentReader read)
-    {
-        void Change(Func<BoxContentReader[], BoxContentReader[]> change)
-        {
-            lock (readersLock)
-            {
-                var next = new Dictionary<string, BoxContentReader[]>(contentReaders);
-                next[box] = change(next.GetValueOrDefault(box) ?? Array.Empty<BoxContentReader>());
-                contentReaders = next;
-            }
-        }
-        Change(had => had.Append(read).ToArray());
-        return new Unregister(() => Change(had => had.Where(r => r != read).ToArray()));
-    }
+    static Registry<IInfoBox> boxes => RegistrySet.Current.Get(Registry);
 
-    /// <summary>
-    /// Registers an extension of the box <paramref name="box"/> together with the reader of its content
-    /// (<see cref="Extend"/>, <see cref="ExtendContent"/>): the reader fills on the thread that holds the world what the
-    /// extension shows on the main thread. Dispose the result to take both away.
-    /// </summary>
-    [ModApi(Since = "0.3")]
-    public static IDisposable ExtendWithContent(string box, [ReadsWorld] BoxContentReader read, Func<InfoBoxPart, InfoBoxExtension?> make)
-    {
-        var reader = ExtendContent(box, read);
-        var extension = Extend(box, make);
-        return new Unregister(() =>
-        {
-            extension.Dispose();
-            reader.Dispose();
-        });
-    }
+    // per snapshot of the extensions, each box's content readers in registration order: the thread that holds the world reads
+    // them every frame without a lock or an allocation
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Dictionary<string, BoxContentReader[]>> readersOf = new();
 
     // the content readers of a box, in registration order
-    internal static BoxContentReader[] ContentReadersOf(string box) => contentReaders.GetValueOrDefault(box) ?? Array.Empty<BoxContentReader>();
+    internal static BoxContentReader[] ContentReadersOf(string box)
+    {
+        var entries = RegistrySet.Current.Get(Extensions).Entries;
+        var byBox = readersOf.GetValue(entries, _ => entries.Where(e => e.Value.Read is not null).GroupBy(e => e.Value.Box, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Select(e => e.Value.Read!).ToArray(), StringComparer.Ordinal));
+        return byBox.GetValueOrDefault(box) ?? Array.Empty<BoxContentReader>();
+    }
+
+    // whether an extension a shown box made its part from is still registered: the name's entry in effect has the same
+    // extension (an entry record is made anew whenever the registry changes, so it is compared by its value)
+    internal static bool Stands(RegistryEntry<BoxExtension> extension) =>
+        RegistrySet.Current.Get(Extensions).Find(extension.Name) is { } now && Equals(now.Value, extension.Value);
 
     // the extensions of a new shown instance of its box
-    internal static List<(Extender From, InfoBoxExtension Extension)> ExtensionsOf(InfoBoxPart part)
+    internal static List<(RegistryEntry<BoxExtension> From, InfoBoxExtension Extension)> ExtensionsOf(InfoBoxPart part)
     {
-        var made = new List<(Extender, InfoBoxExtension)>();
-        Extender[] all;
-        lock (extenders) all = extenders.Where(e => e.Box == part.Box.Name).ToArray();
-        foreach (var e in all)
-            if (e.Make(part) is { } extension)
+        var made = new List<(RegistryEntry<BoxExtension>, InfoBoxExtension)>();
+        foreach (var e in RegistrySet.Current.Get(Extensions).Entries)
+            if (e.Value.Box == part.Box.Name && e.Value.Make?.Invoke(part) is { } extension)
             {
                 extension.Part = part;
                 extension.Opened();
                 made.Add((e, extension));
             }
         return made;
-    }
-
-    /// <summary>
-    /// Registers a box under its name (over an earlier one of that name); dispose the result to take it away.
-    /// </summary>
-    [ModApi]
-    public static IDisposable Register(IInfoBox box) => boxes.Register(box.Name, box);
-
-    /// <summary>
-    /// Registers a choice rule in front of the ones before it: it gives the name of the box for the local player's selected
-    /// object, or null to leave the choice to the next rule (at last the original's, <see cref="SelectionRules.Compute"/>).
-    /// </summary>
-    [ModApi]
-    public static IDisposable RegisterChoice([ReadsWorld] Func<IWorldView, int, SelectionTarget, string?> choose)
-    {
-        var handle = new object();
-        lock (choices) choices.Insert(0, (handle, choose));
-        return new Unregister(() =>
-        {
-            lock (choices) choices.RemoveAll(c => c.Handle == handle);
-        });
     }
 
     /// <summary>
@@ -690,17 +652,17 @@ public static class InfoBoxes
     [ReadsWorld]
     public static string? Choose(IWorldView world, int local, SelectionTarget target)
     {
-        lock (choices)
-            foreach (var (_, choose) in choices)
-                if (choose(world, local, target) is { } name)
-                    return name;
+        var rules = RegistrySet.Current.Get(Choices).Entries;
+        for (int i = rules.Count - 1; i >= 0; i--)
+            if (rules[i].Value(world, local, target) is { } name)
+                return name;
         return SelectionRules.Compute(world, local, target);
     }
 
     /// <summary>
     /// The content of the box of <paramref name="name"/> for the selected object, read without a view on the thread that holds
     /// the world (for the tests and the tools), with the content readers and the extensions of the box
-    /// (<see cref="ExtendContent"/>, <see cref="Extend"/>);
+    /// (<see cref="Extensions"/>);
     /// <paramref name="layoutHeadline"/> is the layout's headline of the box, <paramref name="selection"/> the one its clicks
     /// send through (<see cref="InfoBoxPart.Selection"/>). Null when the box is unknown or has no shown instance.
     /// </summary>
@@ -714,10 +676,4 @@ public static class InfoBoxes
         return part;
     }
 
-    sealed class Unregister(Action remove) : IDisposable
-    {
-        Action? remove = remove;
-
-        public void Dispose() => Interlocked.Exchange(ref remove, null)?.Invoke();
-    }
 }

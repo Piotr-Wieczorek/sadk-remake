@@ -113,16 +113,20 @@ public sealed class ActionPanelArcTests
         const string box = "test.manyActions";
         var ran = new List<string>();
         SelectionAction Act(string name) => new(name) { Run = _ => ran.Add(name) };
-        using var registered = InfoBoxes.Register(new InfoBox(box, null, () => new EmptyPart())
+        using var registered = TestRegistrar.To.Register<IInfoBox>(InfoBoxes.Registry, box, new InfoBox(box, null, () => new EmptyPart())
         {
             // a gap among the box's own: SetSelectionKind fills the buttons without gaps
             ActionsOf = _ => new[] { "test.a", null, "test.b", null },
         });
-        using var a = SelectionActions.Add(Act("test.a"));
-        using var b = SelectionActions.Add(Act("test.b"));
-        using var c = SelectionActions.Add(Act("test.c"), box);
-        using var d = SelectionActions.Add(Act("test.d"), box);
-        using var e = SelectionActions.Add(Act("test.e"), box);
+        // a scope of the test's own over the current one, gone with the test
+        using var scope = Sadk.Engine.Mods.RegistrySet.Current.OpenScope("test");
+        using var used = Sadk.Engine.Mods.RegistrySet.Use(scope);
+        var to = scope.For("test");
+        SelectionActions.Add(to, Act("test.a"));
+        SelectionActions.Add(to, Act("test.b"));
+        SelectionActions.Add(scope.For("test.more"), Act("test.c"), box);
+        SelectionActions.Add(scope.For("test.more"), Act("test.d"), box);
+        SelectionActions.Add(scope.For("test.more"), Act("test.e"), box);
         var s = new MenuSelection(() => null!, 0, _ => 0, _ => true);
         s.SetKind(box, refreshPanel: false);
         Assert.Equal(new[] { "test.a", "test.b", "test.c", "test.d", "test.e" }, s.Actions);
@@ -130,9 +134,7 @@ public sealed class ActionPanelArcTests
         Assert.Equal(new[] { "test.e" }, ran);
         Assert.Null(s.Press(5));
         // taken away: the box's own on the original's four buttons, padded
-        e.Dispose();
-        d.Dispose();
-        c.Dispose();
+        scope.RemoveOwner("test.more");
         s.SetKind(box, refreshPanel: false);
         Assert.Equal(new[] { "test.a", "test.b", null, null }, s.Actions);
         s.Reset();

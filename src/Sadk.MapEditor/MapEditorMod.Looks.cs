@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Core.Game.Rendering.Terrain;
 using Core.MapEditor.Content;
 using Sadk.Engine.Intents;
@@ -11,10 +12,10 @@ namespace Core.MapEditor;
 /// </summary>
 public sealed partial class MapEditorMod
 {
-    partial void LoadLooks(List<IDisposable> registrations)
+    partial void LoadLooks(Registrar to, List<IDisposable> registrations)
     {
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(GroundLooksDialog.DialogId, "!core.mapeditor.looks.title", 130,
-            c => new GroundLooksDialog(c)) { RemakeOnly = true }));
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(GroundLooksDialog.DialogId, "!core.mapeditor.looks.title", 130,
+            c => new GroundLooksDialog(c)) { RemakeOnly = true });
     }
 
     /// <summary>

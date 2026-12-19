@@ -37,11 +37,8 @@ public sealed record RemakeOnlyUse(string Kind, RegistryEntry Entry, int Count)
 [ModApi(Since = "0.3")]
 public sealed class RemakeOnly
 {
-    /// <summary>
-    /// The registry kinds of the map's objects the survey looks at, with the entity kind they are found under (null: on the
-    /// cells, not an entity). An open list: a mod whose objects lie in another registry kind adds it.
-    /// </summary>
-    public static List<(string Kind, EntityKind? Entities)> ObjectKinds { get; } =
+    // core.mapeditor's own kinds, under every registered one
+    static readonly (string Kind, EntityKind? Entities)[] ownKinds =
     [
         (BaseKinds.Pattern, null),
         (BaseKinds.Good, null),
@@ -52,6 +49,37 @@ public sealed class RemakeOnly
         (BaseKinds.Sound, null),
         (BaseKinds.Harbour, EntityKind.Harbour),
     ];
+
+    /// <summary>
+    /// The registry kinds of a mod's map objects the survey looks at beside core.mapeditor's own (docs/remake/mods.md §14.5),
+    /// by the registry kind's name: a mod whose objects lie in another registry kind registers it with the entity kind they
+    /// are found under.
+    /// <code><![CDATA[
+    /// ctx.Register(RemakeOnly.Kinds, "mymod.beacon", new RemakeOnlyKind("mymod.beacon", new EntityKind("mymod.beacon")));
+    /// ]]></code>
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static readonly Sadk.Engine.Mods.RegistryKey<RemakeOnlyKind> Kinds = new("core.mapeditor.remakeOnlyKinds", Sadk.Engine.Mods.RegistryTie.Registration);
+
+    /// <summary>
+    /// The registry kinds of the map's objects the survey looks at, with the entity kind they are found under (null: on the
+    /// cells, not an entity): core.mapeditor's own, then the registered ones (<see cref="Kinds"/>; one of a name of
+    /// core.mapeditor's own takes its place).
+    /// </summary>
+    public static List<(string Kind, EntityKind? Entities)> ObjectKinds
+    {
+        get
+        {
+            var all = ownKinds.ToList();
+            foreach (var e in Kinds.Current.Entries)
+            {
+                int at = all.FindIndex(k => k.Kind == e.Value.Kind);
+                if (at >= 0) all[at] = (e.Value.Kind, e.Value.Entities);
+                else all.Add((e.Value.Kind, e.Value.Entities));
+            }
+            return all;
+        }
+    }
 
     /// <summary>
     /// The entries only the Remake format holds, by kind and then by key.
@@ -104,8 +132,9 @@ public sealed class RemakeOnly
                 if (v.Type is { } t && !MapFormats.InOriginal(t, catalog)) counts[t] = counts.GetValueOrDefault(t) + 1;
         }
         foreach (var a in edit.Ambients) Count(BaseKinds.Sound, a.Sound);
+        var kindOrder = ObjectKinds;
         result.Uses.AddRange(counts.Select(kv => new RemakeOnlyUse(kv.Key.Kind.Name, kv.Key, kv.Value))
-            .OrderBy(u => ObjectKinds.FindIndex(k => k.Kind == u.Kind)).ThenBy(u => u.Entry.Key, StringComparer.Ordinal));
+            .OrderBy(u => kindOrder.FindIndex(k => k.Kind == u.Kind)).ThenBy(u => u.Entry.Key, StringComparer.Ordinal));
 
         // the map info's references (map-format.md §7 X16)
         foreach (var id in MapInfoReferences(map, BaseKinds.Tribe))
@@ -248,3 +277,11 @@ public sealed class RemakeOnly
         return changed;
     }
 }
+
+/// <summary>
+/// A registry kind of map objects the format survey looks at (<see cref="RemakeOnly.Kinds"/>).
+/// </summary>
+/// <param name="Kind">the registry kind's name</param>
+/// <param name="Entities">the entity kind its objects are found under; null: on the cells, not an entity</param>
+[ModApi(Since = "0.4")]
+public sealed record RemakeOnlyKind(string Kind, EntityKind? Entities);

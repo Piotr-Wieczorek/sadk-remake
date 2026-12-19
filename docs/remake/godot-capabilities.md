@@ -316,7 +316,7 @@ How the presentation uses these facilities [draft; suggestions forwarded by the 
   than 0.07 s of still hover, follows the cursor, closes with the original's 0.2 s eased fade on any mouse button or on
   leaving the widget, and keeps one popup per kind. Godot's tooltip window is freed at once, so the original's timing
   and fade-out cannot be had from it, and Godot 4.7 calls `_MakeCustomTooltip` with an empty text on every control that
-  overrides it. The rich tips are an open registry of kinds (`UiTips.RegisterProvider`), so a mod adds kinds or
+  overrides it. The rich tips are an open registry of kinds (`UiTips.Providers`, mods.md §14.5), so a mod adds kinds or
   replaces the original's five (building, sacrifice, good, soldier, info-box building). Plain Godot controls given a
   `TooltipText` still show Godot's tooltip.
 - **UI styling**: `Theme` resources, referenced by the XML layouts and replaceable or patchable by mods like any other

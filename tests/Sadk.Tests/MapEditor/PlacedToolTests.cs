@@ -75,7 +75,7 @@ public sealed class PlacedToolTests(ITestOutputHelper output)
     public void AMirrorGivesTheOtherPlayerTheSame(bool swapped)
     {
         if (!MatchKit.Available) return;
-        using var spawns = EditObjectKinds.Register(new SpawnPointEditKind());
+        using var spawns = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
         var s = Settled();
         var (edit, map) = (s.Edit, s.Edit.Map);
         var starts = edit.StartPositions.ToList();

@@ -57,10 +57,10 @@ public sealed class EditorScreen : IDisposable
         ui.AddChild(root);
         Build();
         mod.Changed += Rebuild;
-        MapEditorParts.Regions.Changed += Rebuild;
-        MapEditorParts.Tabs.Changed += Rebuild;
-        MapEditorParts.Modes.Changed += Rebuild;
-        MapEditorParts.Dialogs.Changed += Rebuild;
+        MapEditorParts.Regions.Current.Changed += Rebuild;
+        MapEditorParts.Tabs.Current.Changed += Rebuild;
+        MapEditorParts.Modes.Current.Changed += Rebuild;
+        MapEditorParts.Dialogs.Current.Changed += Rebuild;
         context.Session.FormatChanged += Rebuild;
         context.ModeChanged += Refresh;
         context.MessageChanged += Refresh;
@@ -338,14 +338,14 @@ public sealed class EditorScreen : IDisposable
     /// <summary>
     /// core.mapeditor's own regions.
     /// </summary>
-    internal static IDisposable RegisterRegions() => new Owned(
-    [
-        MapEditorParts.Regions.Register(new EditorRegion(MenuBarId, c => c.Screen!.MenuBar())),
-        MapEditorParts.Regions.Register(new EditorRegion(IconBarId, c => c.Screen!.IconBar())),
-        MapEditorParts.Regions.Register(new EditorRegion(LeftPanelId, c => c.Screen!.LeftPanel())),
-        MapEditorParts.Regions.Register(new EditorRegion(ToolPanelId, c => c.Screen!.ToolPanel())),
-        MapEditorParts.Regions.Register(new EditorRegion(StatusBarId, c => c.Screen!.StatusBar())),
-    ]);
+    internal static void RegisterRegions(Sadk.Engine.Mods.Registrar to)
+    {
+        to.Register(MapEditorParts.Regions, new EditorRegion(MenuBarId, c => c.Screen!.MenuBar()));
+        to.Register(MapEditorParts.Regions, new EditorRegion(IconBarId, c => c.Screen!.IconBar()));
+        to.Register(MapEditorParts.Regions, new EditorRegion(LeftPanelId, c => c.Screen!.LeftPanel()));
+        to.Register(MapEditorParts.Regions, new EditorRegion(ToolPanelId, c => c.Screen!.ToolPanel()));
+        to.Register(MapEditorParts.Regions, new EditorRegion(StatusBarId, c => c.Screen!.StatusBar()));
+    }
 
     // ── Menu bar (§3) ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -564,7 +564,7 @@ public sealed class EditorScreen : IDisposable
         var panel = new PanelContainer { ThemeTypeVariation = EditorVariations.Panel };
         var tabs = new TabContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
         panel.AddChild(tabs);
-        foreach (var t in MapEditorParts.Tabs.All)
+        foreach (var t in MapEditorParts.Tabs.All())
         {
             var content = t.Create(context);
             content.Name = t.Id.Replace('.', '_');
@@ -700,7 +700,7 @@ public sealed class EditorScreen : IDisposable
         if (statusChooser is null) return;
         statusChooser.Clear();
         var shown = EditorStatus.Shown(context).Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
-        var all = MapEditorParts.StatusFields.All;
+        var all = MapEditorParts.StatusFields.All();
         for (int i = 0; i < all.Count; i++)
         {
             statusChooser.AddCheckItem(Locale.Fetch(all[i].Text), i);
@@ -715,7 +715,7 @@ public sealed class EditorScreen : IDisposable
 
     void ChosenStatusField(long index)
     {
-        var all = MapEditorParts.StatusFields.All;
+        var all = MapEditorParts.StatusFields.All();
         if (index >= all.Count)
         {
             EditorStatus.Choose(context, []);
@@ -813,20 +813,12 @@ public sealed class EditorScreen : IDisposable
     public void Dispose()
     {
         mod.Changed -= Rebuild;
-        MapEditorParts.Regions.Changed -= Rebuild;
-        MapEditorParts.Tabs.Changed -= Rebuild;
-        MapEditorParts.Modes.Changed -= Rebuild;
-        MapEditorParts.Dialogs.Changed -= Rebuild;
+        MapEditorParts.Regions.Current.Changed -= Rebuild;
+        MapEditorParts.Tabs.Current.Changed -= Rebuild;
+        MapEditorParts.Modes.Current.Changed -= Rebuild;
+        MapEditorParts.Dialogs.Current.Changed -= Rebuild;
         context.Session.FormatChanged -= Rebuild;
         context.Session.History.Changed -= Refresh;
         root.QueueFree();
-    }
-
-    sealed class Owned(IDisposable[] parts) : IDisposable
-    {
-        public void Dispose()
-        {
-            foreach (var p in parts) p.Dispose();
-        }
     }
 }

@@ -774,8 +774,8 @@ The engine holds the vocabulary every mod builds on [the maintainer's decision
 2026-10-15]: the content model (record types, kinds, the `properties` API, §6.3), and the world renderer base with
 the shared shaders, global shader parameters and camera actions ([renderer.md](renderer.md) §2.1, the engine asset
 layer of [assets.md](assets.md) §5.3a). `core.game`'s client entry point only registers its map layers; a mod adds
-layers to maps with `MapLayers.Register` and to other worlds with `WorldLayers.Register(kind, …)`, and disposes the
-registration in its `OnUnload`.
+layers to maps with `ctx.Register(MapLayers.Registry, …)` and to other worlds with `ctx.Register(WorldLayers.Of(kind), …)`;
+the entries are the mod's and go with it (§14.5).
 
 `core.game` is the only built-in mod with simulation code, so of the base game it alone enters the match set (§9.1).
 Its simulation needs no Godot, so the headless runner loads it (tests, replays, the checksum comparison, a dedicated
@@ -1377,23 +1377,22 @@ The in-match selection's closed sets become open registries, before the panel se
   (the sacrifice boxes), and its shown instance (`InfoBoxPart`, `[ModApi]`, one per opening): `Update` reads its content
   from the views every frame into its own fields and buffers (no content record per frame), `Build` makes its members,
   `Refresh` writes them through the view, which writes a list or a picture only when it changed. The boxes register by
-  name (`InfoBoxes.Register`, a `NamedRegistry`) from core.game's client entry (`OriginalInfoBoxes`, the original's
-  boxes moved as they are with their addresses); a mod's registration is owned by its `ModContext` and goes with it. The
+  name (`InfoBoxes.Registry`, §14.5) from core.game's client entry (`OriginalInfoBoxes`, the original's
+  boxes moved as they are with their addresses); a mod's entry is its own and goes with it. The
   choice stays the original's rule (`SelectionRules.Compute`, `MenuSelection_ComputeSelectionKind` S 006156a0, moved as it
-  is) and returns a name; a mod's choice rule (`InfoBoxes.RegisterChoice`) is asked first, the last registered first,
+  is) and returns a name; a mod's choice rule (`InfoBoxes.Choices`) is asked first, the last registered first,
   and gives a name or none to leave the choice to the next rule. Nothing changes on screen.
 - **Actions.** An action of the four buttons (`SelectionAction`, `[ModApi]`) has a name (the base game's are the original's
   `g_ActionNames`, `Action_Building_Destroy`, …, which also key the layout's failure texts `<Name>_<code>`), the
   original's number where it has one, its tooltip, its icon cell (or an own picture), red or green, whether it asks for
   confirmation, its availability with the failure code for a selection (`RefreshAvailability` S 00623da0), the typed
   command it sends or its own step (`ExecuteAction` S 00623730), and the action a button shows instead (the swaps of
-  6/7 and 15..20). They register by name (`SelectionActions.Register`; `GameActions.Original` the original's 30); a box
-  lists its actions by name, and a mod adds an action to any box by name (`SelectionActions.AddToBox`), which takes the
+  6/7 and 15..20). They register by name (`SelectionActions.Registry`; `GameActions.Original` the original's 30); a box
+  lists its actions by name, and a mod adds an action to any box by name (`SelectionActions.BoxActions`), which takes the
   box's first hidden buttons. No command goes by its hex id through reflection.
 - **HUD widgets** [implemented 2026-10-27]. Each widget of the HUD (`HudFrame`, the original's `SetupHud` S 005ed700 reading
   `menuingame.xml`) is a HUD widget (`IHudWidget`, `[ModApi]`) registered by its layout element's name with an order
-  (`HudWidgets.Register(element, order, create)`, a `NamedRegistry` of core.game's client, owned by the registering
-  mod's context): it builds and wires that element (where it goes, its intent, its hotkey, its per-frame refresh, what
+  (`HudWidgets.Registry`, §14.5, the entry the registering mod's): it builds and wires that element (where it goes, its intent, its hotkey, its per-frame refresh, what
   it takes from the match's records). The frame makes one widget per registered name its layout has, in order (the
   order is the drawing order; the base game's follow `SetupHud`'s attach order); the elements under a widget's element
   are built with it, and an element of the layout's root without a widget is left to its owner (the selection's info
@@ -1589,6 +1588,99 @@ definition, an implementation registered by name, the base game's code moved as 
   carriers bring the good because the input stock asks for it (the recipe and the stock limit), never the step. First
   use: a Salt Works built where no shore is in reach takes water as an input good and works from its stock.
 
+
+### 14.5 The open registries [implemented, 0.4.0]
+
+Every place where the presentation takes parts by name is one shape, `Registry<T>` (`Sadk.Engine.Mods`), and every mod,
+core.game, core.mainmenu and core.mapeditor among them, registers through the same door: its `ModContext`.
+
+```csharp
+public void OnLoad(ModContext ctx)
+{
+    ctx.Register(HudWidgets.Registry, "mymod.btHello", () => new HelloButton(), order: 1000);
+    ctx.Register(MatchParts.Registry, "mymod.view", c => new MyView(c));
+    ctx.Wrap(MapLayers.Registry, "core.game.water", below => () => new Tinted(below()));
+}
+```
+
+- **A key names a registry.** A facade holds a `RegistryKey<T>` (`HudWidgets.Registry`): the registry's name
+  (`core.game.hudWidgets`), its entry type, how entries of one order are listed (`RegistryTie.Name`: by name;
+  `RegistryTie.Registration`: as their names were first registered) and the order of an entry registered without one
+  (`DefaultOrder`). A mod's own registry is a key of its own; nothing else is declared.
+- **An entry has a name, a value, an owner and an order.** The owner is the id of the mod that registered it. The
+  latest registration of a name covers the earlier ones while it stands and takes the name's place in the listing; when
+  it goes, the one below is back. `Wrap` registers a function over the entry of a name instead: it gets the value below
+  (with the wrappers registered before it applied) and returns the value in effect; the entry keeps its owner and order.
+  `after:` and `before:` put an entry right after or before the entry of another name.
+- **The owner is the lifetime.** Unloading a mod set takes every mod's entries away by its id
+  (`RegistrySet.RemoveOwner`), after `OnUnload` and after what the mod handed to `ctx.Own`. A mod keeps no handle and
+  cannot leak a registration. `Register` and `Wrap` return a handle all the same, for a part that takes its entry away
+  earlier.
+- **Scopes.** The registries of a loaded mod set are one `RegistrySet` (`ModSet.Registries`, the scope `set`), which
+  the game makes before the set loads and ends after it is unloaded (`PresentationCatalog`, Sadk.Presentation). A match,
+  an open map editor and the main menu's screen each open a scope inside it (`PresentationCatalog.OpenScope`: `match`,
+  `editor`, `screen`): it lists the set's entries and over them what is registered in the scope
+  (`MatchContext.Registries`, `EditorContext.Registries`, naming the owner), which goes when the match, the editor or
+  the screen closes. A registration in the set while a scope is open reaches the scope.
+- **The current scope.** The facades' read methods (`InfoBoxes.Find`, `HudWidgets.CreateAll`, `key.Current`) read
+  `RegistrySet.Current`: the scope a thread chose for itself (`RegistrySet.Use`: a test, a tool), else the one the game
+  made active (the set's, the open match's or editor's), else the process's own (`RegistrySet.Default`, for a run
+  without a mod set). Reading takes no lock: a registry's listing is an immutable snapshot, rebuilt after a change, so
+  the simulation's thread reads the info boxes' rules while the main thread registers.
+- **By attribute.** A class that is one entry may say so: a `RegistryEntryAttribute` on it (`[WorldLayer(world,
+  name)]`, `[MapLayer(name)]`, `[HudWidget(element)]`, each with `Order`) is registered for its mod when the set loads,
+  after the client entry points ran, and the class is made through the mod's `ModObjects` (constructor injection). A
+  class that cannot be made is a load error naming it.
+- **Services per scope.** What the parts of one renderer, one HUD frame or one match offer each other is a
+  `ServiceContainer` (`Get<T>`, `Provide<T>`, `Wrap<T>`): `WorldRenderer.Services` (`RenderServices`),
+  `HudFrame.Services`, `MatchContext.Services`. A mod wraps or replaces a service of every such scope with an entry of
+  the scope kind's registry (`ScopeService<TScope>.Of<T>((scope, below) => …)`, returning null to leave the one in
+  place): `MapServices.Registry` / `WorldServices.Of(world)` after a world's layers offered theirs, `HudServices.Registry`
+  after a frame's widgets are built, `MatchServices.Registry` after the base game's parts are installed and before the
+  mods' parts.
+- **The dump.** `RegistrySet.Dump()` lists every registry with its entries as `name owner order`. The base game's is
+  kept in `tests/Sadk.Tests/Mods/registries.txt` and compared by `RegistryDumpTests`; `RegistryTests` keeps the shape,
+  `HudWidgetTests` and `SelectionModTests` that a mod which keeps no handle unloads cleanly with its entries gone.
+
+The registries, each with its key:
+
+| Registry (key name) | Key | Entries |
+|---|---|---|
+| `engine.worldLayers.<world>` | `WorldLayers.Of(world)`; the map's `MapLayers.Registry` (`core.game.map`) | layer factories, lower order shown first |
+| `engine.worldServices.<world>` | `WorldServices.Of(world)`, `MapServices.Registry` | services over a world's layers' |
+| `engine.uiTips` | `UiTips.Providers` | the rich tips' providers by kind |
+| `engine.widgetKinds` | `UiWidgetKinds.Registry` | a layout's `controltype` → a control, for every `UiBuilder` after the kinds its screen builds itself |
+| `engine.lobbyMaterials` | `LobbyMaterialProviders.Registry` | the lobby village's materials; the last registered is used |
+| `engine.performanceSources` | `PerformanceHud.Sources` | the rows of the performance display (F3) |
+| `engine.assetKinds` | `AssetKinds.Registry` | asset kinds after the engine's own |
+| `core.game.hudWidgets`, `core.game.hudServices` | `HudWidgets.Registry`, `HudServices.Registry` | the HUD's widgets by layout element; a frame's services |
+| `core.game.matchParts`, `core.game.matchServices` | `MatchParts.Registry`, `MatchServices.Registry` | a match's parts (a mod's default order 1000, after the base game's); a match's services |
+| `core.game.infoBoxes`, `core.game.infoBoxChoices`, `core.game.infoBoxExtensions` | `InfoBoxes.Registry`, `.Choices`, `.Extensions` | the boxes by name; the choice rules, the last registered asked first; a box's extensions (`BoxExtension`: the shown part and the content's reader) |
+| `core.game.selectionActions`, `core.game.boxActions` | `SelectionActions.Registry`, `.BoxActions` | the actions by name; an action added to a box (`SelectionActions.Add(ctx.Registrar, action, boxes…)` registers both) |
+| `core.game.characterFamilies` | `CharacterFamilies.Registry` | what resolves a character type's visual |
+| `core.game.buildingFlags` | `BuildingFlags.Providers` | military flag providers, the last registered asked first, then the original's rule |
+| `core.game.editObjectKinds` | `EditObjectKinds.Registry` | the editor undo's entity kinds over core.game's six built-in ones |
+| `core.mainmenu.conditions` | `MainMenuConditions.Registry` | the conditions menu entries are enabled by |
+| `core.mapeditor.modes`, `.tabs`, `.regions`, `.statusFields`, `.overlays`, `.sidecar`, `.dialogs` | `MapEditorParts.*` | the editor's parts, each entry under its `Id` with its `Order` (`ctx.Register(key, entry)`, `EditorEntries`) |
+| `core.mapeditor.hooks` | `MapEditorParts.Hooks` | what a part does when an editor opens and closes (`EditorHook`) |
+| `core.mapeditor.logicConditions`, `.logicOperations`, `.logicObjectKinds`, `.logicGridFlags` | `LogicParts.*`, `LogicBase.GridFlagEntries` | the logical editor's parts |
+| `core.mapeditor.checks`, `.generators`, `.sectionParts`, `.objectSections` | `MapChecks.Registry`, `MapGenerators.Registry`, `MapSectionParts.Registry`, `ObjectParts.Sections` | Check map's checks, the generators, the sections' parts, the object list's sections |
+| `core.mapeditor.dataLayers` | `MapDataLayers.Registry` (`MapDataLayers.Register` adds the layer and its overlay) | the Map data window's layers |
+| `core.mapeditor.presetReaders` | `EditorPresets.Readers` | readers of preset files that are not XML, by `<kind>/<extension>` |
+| `core.mapeditor.remakeOnlyKinds` | `RemakeOnly.Kinds` | registry kinds the format survey looks at beside its own |
+
+A helper that registers several entries takes a `Registrar` (`ctx.Registrar`: the scope and the owner) and returns
+nothing: `SelectionActions.Add`, `EditorOverlays.RegisterKind`, `MapDataLayers.Register`, `EditObjectKinds.Register`,
+and the base game's own (`RendererMod.RegisterEntries`, `MapEditorMod.RegisterEntries`, which a tool or a test without
+a client mod set calls for an owner of its choice).
+
+Not registries, and still handed to `ctx.Own`: a shader global (`RenderGlobals.Declare`, counted per name in Godot's
+rendering server), an input action (`InputActions.Declare`, Godot's input map), a C# event subscription, a Harmony
+patch outside `ctx.Harmony`. The simulation's named implementations (`NamedRegistry<T>` in `NamedImplementations`, one
+per catalog) are built per mod set from attributes and are not part of this.
+
+Presentation slots (a `[Slot]` rule of the presentation, layered like a simulation rule) are not built: the registries
+cover replacing and wrapping by name; a rule asked per frame with a typed query has no user yet. [TODO] with the first.
 
 ## 15. Moddable by construction [draft, 2026-12-15: for the maintainer's talk]
 

@@ -111,8 +111,8 @@ public static class OriginalChecks
     /// </summary>
     public static OriginalRules Rules { get; set; } = new();
 
-    internal static IDisposable Register() =>
-        MapChecks.Registry.Register(new MapCheck(Id, 500, Run) { Format = MapFormat.Original });
+    internal static void Register(Sadk.Engine.Mods.Registrar to) =>
+        to.Register(MapChecks.Registry, new MapCheck(Id, 500, Run) { Format = MapFormat.Original });
 
     /// <summary>
     /// Every rule over the map.
