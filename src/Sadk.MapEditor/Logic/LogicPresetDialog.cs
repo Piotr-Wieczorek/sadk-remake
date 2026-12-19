@@ -9,7 +9,8 @@ namespace Core.MapEditor.Logic;
 /// Edit, Use pre-made logical editor preset (<c>core.mapeditor.logicpreset</c>; docs/remake/map-editor.md §3.7, "Edit, Use
 /// pre-made logical editor preset runs one without opening the dialog"): a saved rule list (kind <c>logic</c>: the mods', the
 /// original's whole-map tools among them, and the user's) chosen from a list and run at once on the map or the selection, with
-/// Collect to see it first. The rules are not edited here; the logical editor edits them.
+/// Collect to see it first. The rules are not edited here; the logical editor edits them. It opens on the logic preset last
+/// chosen here or in the logical editor (<see cref="EditDialog.PresetMemoryKey"/>).
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed class LogicPresetDialog(EditorContext c) : EditDialog(c, "!core.mapeditor.logicpreset.title")
@@ -47,8 +48,10 @@ public sealed class LogicPresetDialog(EditorContext c) : EditDialog(c, "!core.ma
         box.AddChild(about);
         if (all.Count > 0)
         {
-            choice.Select(0);
-            Take(all[0]);
+            // the preset last run or loaded here or in the logical editor, else the first
+            int at = Context.Memory[PresetMemoryKey(LogicDialog.Kind)] is { } last ? Math.Max(0, all.FindIndex(p => p.Id == last)) : 0;
+            choice.Select(at);
+            Take(all[at]);
         }
         return box;
     }
@@ -56,6 +59,7 @@ public sealed class LogicPresetDialog(EditorContext c) : EditDialog(c, "!core.ma
     void Take(EditorPreset p)
     {
         preset = p;
+        Context.Memory.Put(PresetMemoryKey(LogicDialog.Kind), p.Id);
         ClearPreview();
         var list = LogicRuleList.FromXml(p.Body);
         if (about is not null)

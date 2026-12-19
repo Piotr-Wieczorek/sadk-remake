@@ -52,6 +52,7 @@ public sealed class LogicDialog : EditDialog
     public LogicRuleList Rules => list;
 
     protected override string? PresetKind => Kind;
+    protected override bool RemembersPreset => true;
     protected override Vector2I Size => new(640, 760);
 
     protected override Control BuildContent()

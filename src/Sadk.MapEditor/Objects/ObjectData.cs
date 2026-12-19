@@ -20,7 +20,7 @@ public sealed record Biome(string Id, string Text, IReadOnlyList<string> Prefixe
 /// the goods the Resources section lists.
 /// <code><![CDATA[
 /// <Objects>
-///   <Resources><Good key="gold"/></Resources>
+///   <Resources><Good key="gold"/><Good key="fish" textures="pattern_seaground"/></Resources>
 ///   <Biome id="highland" text="!core.mapeditor.biome.highland"><Name prefix="__Highland"/></Biome>
 ///   <Entry kind="deposit" key="tree_cypress_a" biomes="desert"/>
 /// </Objects>
@@ -37,6 +37,7 @@ public sealed class ObjectData
     readonly List<Biome> biomes = new();
     readonly List<string> resources = new();
     readonly Dictionary<string, Color> colours = new();
+    readonly Dictionary<string, HashSet<string>> grounds = new();
     readonly Dictionary<(string Kind, string Key), HashSet<string>> explicitBiomes = new();
     readonly HashSet<(string Kind, string Key)> obsolete = new();
 
@@ -55,6 +56,13 @@ public sealed class ObjectData
     /// <c>colour</c> in the file (<c>#rrggbb</c>; a later file's replaces it), null when no file gives one.
     /// </summary>
     public Color? ColourOf(string good) => colours.TryGetValue(good, out var c) ? c : null;
+
+    /// <summary>
+    /// The keys of the ground textures a ground resource lies on (the good's <c>textures</c> in the file; a later file's replaces
+    /// it), or null when no file names any: painting another texture over a cell of the good takes the resource away, painting one
+    /// of these keeps it (<see cref="Core.Game.Editing.MapEditing.ResourceGround"/>).
+    /// </summary>
+    public IReadOnlySet<string>? GroundOf(string good) => grounds.TryGetValue(good, out var g) ? g : null;
 
     /// <summary>
     /// The entries the object list does not offer and an import leaves off the map (<c>&lt;Obsolete kind="…" key="…"/&gt;</c>):
@@ -101,6 +109,8 @@ public sealed class ObjectData
             if ((string?)g.Attribute("key") is not { Length: > 0 } key) continue;
             if (!resources.Contains(key)) resources.Add(key);
             if ((string?)g.Attribute("colour") is { Length: > 0 } html && Color.HtmlIsValid(html)) colours[key] = Color.FromHtml(html);
+            if ((string?)g.Attribute("textures") is { } textures)
+                grounds[key] = textures.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
         }
         foreach (var b in root.Elements("Biome"))
         {

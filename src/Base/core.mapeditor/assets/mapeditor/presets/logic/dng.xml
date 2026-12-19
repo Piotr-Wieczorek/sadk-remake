@@ -22,12 +22,12 @@
       </Rule>
     </Logic>
   </Preset>
-  <!-- Sea ground left on land (after the heights changed) becomes sand stones (pattern_sand1); sand stays sand. A key the player's installation lacks is left out. -->
+  <!-- Plain sea ground (pattern_seaground) left on land, after the heights changed, becomes sand stones (pattern_sand1); the other sea ground patterns stay (the tester, 2026-12-19). -->
   <Preset id="core.mapeditor.logic.preset.dng.landseagroundtosand" name="!core.mapeditor.logic.preset.dng.landseagroundtosand">
     <Logic grid="cells" seed="1">
       <Rule name="Sea ground on land to sand stones" colour="#d8c890">
         <If type="core.mapeditor.logic.gridstate" flag="water" not="true"/>
-        <If type="core.mapeditor.logic.texture" textures="pattern_seaground pattern_seaground1 pattern_seaground2 pattern_seaground3 pattern_seaground5"/>
+        <If type="core.mapeditor.logic.texture" textures="pattern_seaground"/>
         <Do type="core.mapeditor.logic.settexture" textures="pattern_sand1"/>
       </Rule>
     </Logic>
@@ -142,11 +142,45 @@
       </Rule>
     </Logic>
   </Preset>
+  <!-- Every deposit settlers harvest: trees, stones and the wheat fields (field_01, field_egypt, deposits.lua). The tent (good good_helper) is not one and stays. -->
+  <Preset id="core.mapeditor.logic.preset.dng.removedeposits" name="!core.mapeditor.logic.preset.dng.removedeposits">
+    <Logic grid="cells" seed="1">
+      <Rule name="Remove deposits" colour="#7a6a40">
+        <If type="core.mapeditor.logic.object" objects="core.mapeditor.logic.trees core.mapeditor.logic.stones core.mapeditor.logic.deposits:field_01 core.mapeditor.logic.deposits:field_egypt"/>
+        <Do type="core.mapeditor.logic.removeobject" objects="core.mapeditor.logic.trees core.mapeditor.logic.stones core.mapeditor.logic.deposits:field_01 core.mapeditor.logic.deposits:field_egypt"/>
+      </Rule>
+    </Logic>
+  </Preset>
   <Preset id="core.mapeditor.logic.preset.dng.removetreesandstones" name="!core.mapeditor.logic.preset.dng.removetreesandstones">
     <Logic grid="cells" seed="1">
       <Rule name="Remove trees and stones" colour="#608040">
         <If type="core.mapeditor.logic.object" objects="core.mapeditor.logic.trees core.mapeditor.logic.stones"/>
         <Do type="core.mapeditor.logic.removeobject" objects="core.mapeditor.logic.trees core.mapeditor.logic.stones"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.removetrees" name="!core.mapeditor.logic.preset.dng.removetrees">
+    <Logic grid="cells" seed="1">
+      <Rule name="Remove trees" colour="#3c7030">
+        <If type="core.mapeditor.logic.object" objects="core.mapeditor.logic.trees"/>
+        <Do type="core.mapeditor.logic.removeobject" objects="core.mapeditor.logic.trees"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <Preset id="core.mapeditor.logic.preset.dng.removestones" name="!core.mapeditor.logic.preset.dng.removestones">
+    <Logic grid="cells" seed="1">
+      <Rule name="Remove stones" colour="#909088">
+        <If type="core.mapeditor.logic.object" objects="core.mapeditor.logic.stones"/>
+        <Do type="core.mapeditor.logic.removeobject" objects="core.mapeditor.logic.stones"/>
+      </Rule>
+    </Logic>
+  </Preset>
+  <!-- The wheat fields of every tribe (field_01: corn, field_egypt: egyptCorn). -->
+  <Preset id="core.mapeditor.logic.preset.dng.removewheat" name="!core.mapeditor.logic.preset.dng.removewheat">
+    <Logic grid="cells" seed="1">
+      <Rule name="Remove wheat" colour="#d8c040">
+        <If type="core.mapeditor.logic.object" objects="core.mapeditor.logic.deposits:field_01 core.mapeditor.logic.deposits:field_egypt"/>
+        <Do type="core.mapeditor.logic.removeobject" objects="core.mapeditor.logic.deposits:field_01 core.mapeditor.logic.deposits:field_egypt"/>
       </Rule>
     </Logic>
   </Preset>
@@ -158,11 +192,12 @@
       </Rule>
     </Logic>
   </Preset>
-  <!-- Every ground resource taken away, fish too. -->
+  <!-- Every ground resource but fish taken away (Remove fish takes the fish). -->
   <Preset id="core.mapeditor.logic.preset.dng.removeresources" name="!core.mapeditor.logic.preset.dng.removeresources">
     <Logic grid="cells" seed="1">
       <Rule name="Remove resources" colour="#b0a080">
         <If type="core.mapeditor.logic.resource" good="" min="0" max="1000"/>
+        <If type="core.mapeditor.logic.resource" good="fish" min="0" max="1000" not="true"/>
         <Do type="core.mapeditor.logic.setresource" good="" mode="clear"/>
       </Rule>
     </Logic>

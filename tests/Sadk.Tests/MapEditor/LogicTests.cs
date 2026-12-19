@@ -486,6 +486,60 @@ public sealed class LogicTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>
+    /// Remove resources takes every ground resource but fish (the maintainer's tester, issue #8); Remove trees, Remove stones and
+    /// Remove wheat take the deposits of their good (wood, stone, the fields <c>field_01</c> and <c>field_egypt</c>), Remove deposits
+    /// all three, and none of them the others (the tent).
+    /// </summary>
+    [Fact]
+    public void TheRemovePresetsTakeWhatTheyName()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open("MP_2P_steinfjord");
+        var map = world.System<MapSystem>();
+        var resources = world.System<ResourceSystem>();
+        var edit = new MapEditing(world);
+        var before = Export(world);
+        Assert.True(MatchKit.Registry.TryGet(BaseKinds.Good, "fish", out var fish));
+
+        var held = Cells(map).ToDictionary(c => c, map.ResourceAt);
+        Assert.Contains(held.Values, r => r.Type == fish.Id);
+        Assert.Contains(held.Values, r => r.Type != -1 && r.Type != fish.Id);
+        var (_, record) = Apply(edit, LogicRuleList.FromXml(Preset("logic", "core.mapeditor.logic.preset.dng.removeresources")));
+        foreach (var c in Cells(map))
+            Assert.Equal(held[c].Type == fish.Id ? held[c] : CellResource.None, map.ResourceAt(c));
+        edit.Undo(record);
+        Assert.Equal(before, Export(world));
+
+        // one deposit of every type on free land, so every group has some
+        string GoodOf(Core.Game.Entities.Deposit d) => d.Definition?.Good?.Key ?? "";
+        edit.Begin("place");
+        foreach (var type in MatchKit.Registry.Entries(BaseKinds.Deposit))
+            if (Cells(map).Where(c => edit.CanPlaceDepositOnLand(c, type.Definition as DepositDef)).Skip(1).FirstOrDefault() is var c && c != default)
+                edit.AddDeposit(type, c);
+        var placed = edit.End();
+        var start = Export(world);
+        string[] fields = ["field_01", "field_egypt"];
+        bool IsField(Core.Game.Entities.Deposit d) => fields.Contains(d.Type?.Key);
+        foreach (var (id, gone) in new (string, Func<Core.Game.Entities.Deposit, bool>)[]
+                 {
+                     ("removetrees", d => GoodOf(d) == "wood"), ("removestones", d => GoodOf(d) == "stone"), ("removewheat", IsField),
+                     ("removedeposits", d => GoodOf(d) is "wood" or "stone" || IsField(d)),
+                 })
+        {
+            var all = resources.Deposits.ToList();
+            Assert.Contains(all, d => gone(d));
+            Assert.Contains(all, d => !gone(d));
+            var (result, r) = Apply(edit, LogicRuleList.FromXml(Preset("logic", "core.mapeditor.logic.preset.dng." + id)));
+            Assert.Empty(result.Problems);
+            Assert.Equal(all.Where(d => !gone(d)).Select(d => d.Id), resources.Deposits.Select(d => d.Id));
+            edit.Undo(r);
+            Assert.Equal(start, Export(world));
+        }
+        edit.Undo(placed);
+        Assert.Equal(before, Export(world));
+    }
+
+    /// <summary>
     /// Remove resources inaccessible to geologists: a mining cell a geologist never digs (<c>IsCellDiggableByScholar</c> S 0052dfa0:
     /// grid bit 0x1, 0x80 or 0x400; or a cliff, 0x40, which the search does not reach) holds no resource afterwards; every other
     /// cell keeps its own.

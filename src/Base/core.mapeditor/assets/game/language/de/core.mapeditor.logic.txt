@@ -152,8 +152,12 @@
 !core.mapeditor.logic.preset.dng.removecaves	Tierhöhlen entfernen (DnG)
 !core.mapeditor.logic.preset.dng.removefish	Fische entfernen (DnG)
 !core.mapeditor.logic.preset.dng.removeinaccessibleresources	Für Geologen unerreichbare Rohstoffe entfernen (DnG)
-!core.mapeditor.logic.preset.dng.removeresources	Rohstoffe entfernen (DnG)
+!core.mapeditor.logic.preset.dng.removeresources	Rohstoffe entfernen (ohne Fische) (DnG)
 !core.mapeditor.logic.preset.dng.removetreesandstones	Bäume und Steine entfernen (DnG)
+!core.mapeditor.logic.preset.dng.removedeposits	Rohstoffvorkommen entfernen (Bäume, Steine, Getreide) (DnG)
+!core.mapeditor.logic.preset.dng.removestones	Steine entfernen (DnG)
+!core.mapeditor.logic.preset.dng.removetrees	Bäume entfernen (DnG)
+!core.mapeditor.logic.preset.dng.removewheat	Getreide entfernen (DnG)
 !core.mapeditor.logicpreset.title	Fertige Vorlage des logischen Editors anwenden
 !core.mapeditor.logicpreset.preset	Vorlage:
 !core.mapeditor.logicpreset.aboutcells	Auf dem logischen Raster: {0}

@@ -1015,7 +1015,8 @@ highest water `W − 1`. Modify height around it (`LogicBase.ModifyHeight`):
   1 changes nothing, and a value of 0 or below changes nothing.
 
 **Presets**: a list of rules (one or more, with their order and End processing), saved under a name; Save and
-Delete as in DnG. The editor ships DnG's list as the maintainer's tester described it (below), and the original's whole-map
+Delete as in DnG; the dialog opens on the preset last loaded or saved in it, and Use pre-made logical editor preset on the
+one last chosen there or in the dialog (the user's choices, `dialog.preset.logic`; the maintainer's tester, issue #8). The editor ships DnG's list as the maintainer's tester described it (below), and the original's whole-map
 tools as rules too (forest, stones, fill with grass, sea ground, fish: map-editor-devtools.md §2.3, tool 11). A preset is a small file in the user folder
 that can be shared; a mod can ship presets. Edit, Use pre-made logical editor preset runs one without opening the
 dialog. A rule is data, not code: it runs without the question of §6.3.
@@ -1043,11 +1044,13 @@ The shipped presets (`mapeditor/presets/logic/`):
   Mountain has no case in the original's code (S 00604dd0) and so no preset. [original-bug] S 006020e0: the original's
   Create Fish never ends on a water cell with an unlimited resource; the remake's Set resource empties it at once.
 - `dng.xml`, DnG's list as the maintainer's tester described each preset (issue #8, 2026-12-19); the values are the
-  tester's: sea ground on every water cell; meadow on every cell that is not water; sea ground left on land to sand stones
-  (`pattern_sand1`; sand stays sand); no height below −5000, −7500 or −10000; invert heights (flip around the water surface);
-  deepen and shallower water (the depth times or by 1.13, under water only); raise and lower land (the height above the
-  surface times or by 1.13, on land only); set the height to 0; remove animals, doodads (all), blocking doodads, animal caves,
-  trees and stones, fish, every ground resource; and remove the resources a geologist cannot reach: those of mining cells
+  tester's: sea ground on every water cell; meadow on every cell that is not water; plain sea ground (`pattern_seaground`)
+  left on land to sand stones (`pattern_sand1`; the other sea ground textures stay); no height below −5000, −7500 or −10000;
+  invert heights (flip around the water surface); deepen and shallower water (the depth times or by 1.13, under water only);
+  raise and lower land (the height above the surface times or by 1.13, on land only); set the height to 0 (absolute, whatever
+  the water level); remove animals, doodads (all), blocking doodads, animal caves, fish; remove the deposits settlers harvest
+  (trees, stones and the wheat fields `field_01` and `field_egypt`, not the tent, `good_helper`), and each group alone (trees
+  and stones, trees, stones, wheat); remove every ground resource but fish; and remove the resources a geologist cannot reach: those of mining cells
   with grid bit 0x1 (blocked), 0x80 (deposit) or 0x400 (logic object: blocking doodads, spawn points, chests), which
   `IsCellDiggableByScholar` S 0052dfa0 refuses [known], or 0x40 (cliff), which the geologist's search S 007794b0 does not
   walk through [inferred: that it never offers a cliff cell to the test]. DnG's Create fish is the original's (above) and
@@ -1167,7 +1170,17 @@ deposit wherever it stands, `NResources::System::Load` S 00540fd0 checks no plac
 also none of its type on the cell, S 00543dc0), on any ground, the water included (water plants, ice floes, stones on the sea
 floor; the maintainer's tester, 2026-12-16); animals, caves and spawn points on a walkable cell without one
 (S 0052df20, S 0052e4e0: walkable is none of the bits blocked, which a blocking texture sets, water, cliff, building footprint,
-logic object); ambient sounds where the cell has none. **Nothing that stands is taken away when it no longer fits** (a texture
+logic object), and caves and spawn points not on a deposit's cell either (a tree does not block its cell, so the original puts a
+cave into a tree): "allow replacements" takes the deposit away first (the maintainer's tester, issue #8); ambient sounds where the
+cell has none. A deposit or doodad whose type has a lifetime (`dp_setLifeTime`: the wheat fields; `dd_setLifeTime`: the
+geologist's signs) is put down with the largest one, 2,147,483,647 ticks (`MapEditing.EndlessLifetimes`; the maintainer's tester,
+issue #8): what the map maker places stays. The count is the one the map file carries for each (the deposit's `ttlWithoutOwner`,
+the temporary doodad's `lifetime`), so the original reads such a map too. A ground resource follows the textures its good names
+in `objects.xml` (`textures`; `MapEditing.ResourceGround`): painting another texture over a cell of it takes the resource away,
+painting one of them keeps it, whatever the patterns' bits (the original's `SetCellPattern` S 00674360 empties a cell's resource
+where a pattern bit changes and keeps it otherwise). Fish names the sea ground textures of the Water brushes, so fish goes where
+another texture is painted over the sea ground and stays where one sea ground is painted over another (the maintainer's tester,
+issue #8). **Nothing that stands is taken away when it no longer fits** (a texture
 painted, the ground lowered under a tree): Check map lists it, and its Fix removes what the map maker ticks (§3, Tools; the
 maintainer's tester, 2026-12-16). The editor removes only the doodads the game itself removes, under a street, a flag, a
 building or a deposit drawn on their vertex (`Object::ShouldBeRemoved` S 005454f0). Caves are the spawn-point types that make animals; Spawn

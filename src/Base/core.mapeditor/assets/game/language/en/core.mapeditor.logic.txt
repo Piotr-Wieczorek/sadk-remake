@@ -152,8 +152,12 @@
 !core.mapeditor.logic.preset.dng.removecaves	Remove animal caves (DnG)
 !core.mapeditor.logic.preset.dng.removefish	Remove fish (DnG)
 !core.mapeditor.logic.preset.dng.removeinaccessibleresources	Remove resources geologists cannot reach (DnG)
-!core.mapeditor.logic.preset.dng.removeresources	Remove resources (DnG)
+!core.mapeditor.logic.preset.dng.removeresources	Remove resources (not fish) (DnG)
 !core.mapeditor.logic.preset.dng.removetreesandstones	Remove trees and stones (DnG)
+!core.mapeditor.logic.preset.dng.removedeposits	Remove deposits (trees, stones, wheat) (DnG)
+!core.mapeditor.logic.preset.dng.removestones	Remove stones (DnG)
+!core.mapeditor.logic.preset.dng.removetrees	Remove trees (DnG)
+!core.mapeditor.logic.preset.dng.removewheat	Remove wheat (DnG)
 !core.mapeditor.logicpreset.title	Use pre-made logical editor preset
 !core.mapeditor.logicpreset.preset	Preset:
 !core.mapeditor.logicpreset.aboutcells	On the logical grid: {0}

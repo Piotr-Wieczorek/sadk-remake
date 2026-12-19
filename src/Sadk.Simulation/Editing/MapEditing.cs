@@ -206,15 +206,31 @@ public sealed partial class MapEditing
 
     /// <summary>
     /// A cell's pattern through <c>MapModifier::SetCellPattern</c> S 00674360 (<see cref="ResourceSystem.SetCellPattern"/>): the
-    /// bits the pattern decides follow it, a bit that changes empties the ground resource, the change is announced.
+    /// bits the pattern decides follow it, a bit that changes empties the ground resource, the change is announced. Then
+    /// <see cref="ResourceGround"/>, where set, decides the resource the cell held: it goes on a pattern its good does not lie on,
+    /// and stays (where the cell may still hold it) on one it lies on.
     /// </summary>
     public void SetPattern(MapPos c, int pattern)
     {
         Require();
         if (!Map.InMap(c) || Map.PatternAt(c) == pattern) return;
         CaptureCell(c);
+        var held = Map.ResourceAt(c);
         resources.SetCellPattern(c, pattern);
+        if (held.Type == -1 || ResourceGround?.Invoke(held.Type, pattern) is not { } lies) return;
+        var now = Map.ResourceAt(c);
+        if (!lies) { if (now.Type != -1) Map.ChangeResource(c, CellResource.None); }
+        else if (now != held && Map.CanHoldResourceAt(c, held.Type)) Map.ChangeResource(c, held);
     }
+
+    /// <summary>
+    /// Whether a ground resource lies on a pattern, asked by <see cref="SetPattern"/> with the good's id and the new pattern's id:
+    /// true, it lies there; false, it does not; null, the good has no such rule and the original's alone holds. Null at first;
+    /// the map editor sets it from its data (the goods' <c>textures</c> in <c>mapeditor/objects.xml</c>: fish lies on sea
+    /// ground, the maintainer's tester, issue #8), so fish goes where another texture is painted over sea ground and stays where
+    /// sea ground is painted over sea ground, whatever the patterns' bits.
+    /// </summary>
+    public Func<int, int, bool?>? ResourceGround { get; set; }
 
     /// <summary>
     /// A cell's ground resource (<see cref="MapSystem.ChangeResource"/>); whether the cell can hold it is the caller's rule
@@ -236,13 +252,34 @@ public sealed partial class MapEditing
     /// map-editor-devtools.md §3.10) is the caller's.
     /// </summary>
     public EntityId AddDeposit(RegistryEntry type, MapPos cell, bool full = true) =>
-        Track(GridRect.Around(cell, 1), () => resources.CreateDeposit(type, cell, full).Id);
+        Track(GridRect.Around(cell, 1), () =>
+        {
+            var d = resources.CreateDeposit(type, cell, full);
+            // a type with a lifetime (a field: dp_setLifeTime) counts down from the largest one instead (EndlessLifetimes)
+            if (EndlessLifetimes && d.TtlWithoutOwner > 0) d.TtlWithoutOwner = int.MaxValue;
+            return d.Id;
+        });
 
     /// <summary>
     /// A doodad through <c>System::AddDoodadAtFinePos</c> S 00544e00 (<see cref="DoodadSystem.Add"/>).
     /// </summary>
     public EntityId AddDoodad(RegistryEntry type, FinePos at) =>
-        Track(GridRect.Around(HexGrid.NearestCell(at, Map.Width, Map.Height), 2), () => doodads.Add(type, at).Id);
+        Track(GridRect.Around(HexGrid.NearestCell(at, Map.Width, Map.Height), 2), () =>
+        {
+            var d = doodads.Add(type, at);
+            // a temporary doodad (a sign: dd_setLifeTime) counts down from the largest lifetime instead (EndlessLifetimes)
+            if (EndlessLifetimes && d.Lifetime > 0) d.Lifetime = int.MaxValue;
+            return d.Id;
+        });
+
+    /// <summary>
+    /// Deposits and doodads whose type has a lifetime (<c>dp_setLifeTime</c>, <c>dd_setLifeTime</c>: the fields, the signs) get the
+    /// largest one, <see cref="int.MaxValue"/> ticks, when <see cref="AddDeposit"/> and <see cref="AddDoodad"/> put them down
+    /// (the maintainer's tester, issue #8: what the map's author places stays). The remaining lifetime is the count the map
+    /// file carries for each (the deposit's <c>ttlWithoutOwner</c>, the temporary doodad's <c>lifetime</c>; map-format.md), so
+    /// the original reads such a map too. Off in a world of its own; the map editor turns it on.
+    /// </summary>
+    public bool EndlessLifetimes { get; set; }
 
     /// <summary>
     /// An animal through <c>NResources::System::SpawnAnimal</c> S 00540f40 (<see cref="ResourceSystem.SpawnAnimal"/>).

@@ -475,4 +475,79 @@ public sealed class ObjectsTests(ITestOutputHelper output)
         Assert.Equal([deposits, doodads, animals, textures],
             ObjectTools.PickOrder([deposits, resources, textures, doodads, animals]).ToList());
     }
+
+    /// <summary>
+    /// With <see cref="MapEditing.EndlessLifetimes"/> (the map editor's) a deposit or doodad whose type has a lifetime (a field,
+    /// a sign) is put down with <see cref="int.MaxValue"/> ticks to live (the maintainer's tester, issue #8); without it, with its
+    /// type's lifetime; a type without a lifetime keeps none either way. Undo gives the map back to the byte.
+    /// </summary>
+    [Fact]
+    public void ObjectsPlacedInTheEditorLiveForever()
+    {
+        if (!MatchKit.Available) return;
+        var world = Open("MP_2P_steinfjord");
+        var edit = new MapEditing(world) { DepositsOnAnyLand = true };
+        var map = edit.Map;
+        var before = LogicTests.Export(world);
+        var field = MatchKit.Registry.Entries(BaseKinds.Deposit).First(e => e.Definition is DepositDef { LifeTime: > 0 });
+        var tree = MatchKit.Registry.Entries(BaseKinds.Deposit).First(e => e.Definition is DepositDef { LifeTime: < 0, TreeTypes.Count: > 0 });
+        var sign = MatchKit.Registry.Entries(BaseKinds.Doodad).First(e => e.Definition is DoodadDef { LifeTime: > 0 });
+        var resources = world.System<ResourceSystem>();
+        var doodads = world.System<DoodadSystem>();
+        var cells = Cells(map).Where(c => edit.CanPlaceDepositOnLand(c) && edit.CanPlaceDeposit(c, field) && edit.CanPlaceDeposit(c, tree)).Take(6).ToList();
+        Assert.Equal(6, cells.Count);
+
+        foreach (bool endless in new[] { false, true })
+        {
+            edit.EndlessLifetimes = endless;
+            edit.Begin("place");
+            var f = edit.AddDeposit(field, cells[endless ? 0 : 1]);
+            var t = edit.AddDeposit(tree, cells[endless ? 2 : 3]);
+            var d = edit.AddDoodad(sign, cells[endless ? 4 : 5].SampleVertex);
+            var record = edit.End();
+            Assert.Equal(endless ? int.MaxValue : ((DepositDef)field.Definition!).LifeTime, resources.Deposits.Single(x => x.Id == f).TtlWithoutOwner);
+            Assert.Equal(((DepositDef)tree.Definition!).LifeTime, resources.Deposits.Single(x => x.Id == t).TtlWithoutOwner);
+            Assert.Equal(endless ? int.MaxValue : ((DoodadDef)sign.Definition!).LifeTime, doodads.ById(d)!.Lifetime);
+            edit.Undo(record);
+            Assert.Equal(before, LogicTests.Export(world));
+        }
+    }
+
+    /// <summary>
+    /// <see cref="MapEditing.ResourceGround"/> from the goods' <c>textures</c> (fish on the sea ground, the maintainer's tester,
+    /// issue #8): a texture the good does not lie on, painted over a cell of fish, takes the fish away; one it lies on keeps it,
+    /// whatever the patterns' bits. Without the rule the original's alone holds (S 00674360).
+    /// </summary>
+    [Fact]
+    public void FishFollowsTheSeaGround()
+    {
+        if (!MatchKit.Available) return;
+        var data = ShippedObjectData();
+        Assert.NotNull(data.GroundOf("fish"));
+        var world = Open("MP_2P_steinfjord");
+        var edit = new MapEditing(world);
+        var map = edit.Map;
+        var reg = MatchKit.Registry;
+        Assert.True(reg.TryGet(BaseKinds.Good, "fish", out var fish));
+        edit.ResourceGround = (good, pattern) =>
+            reg.TryGetById(BaseKinds.Good, good, out var g) && data.GroundOf(g.Key) is { } t
+                ? reg.TryGetById(BaseKinds.Pattern, pattern, out var p) && t.Contains(p.Key)
+                : null;
+        var sea = data.GroundOf("fish")!.Select(k => reg.TryGet(BaseKinds.Pattern, k, out var e) ? e : null).OfType<RegistryEntry>().ToList();
+        Assert.True(sea.Count >= 2);
+        var meadow = reg.Entries(BaseKinds.Pattern).First(e => e.Key == "pattern_meadow");
+        var fishCells = Cells(map).Where(c => map.ResourceAt(c).Type == fish.Id).Take(2).ToList();
+        Assert.Equal(2, fishCells.Count);
+        var before = LogicTests.Export(world);
+
+        edit.Begin("paint");
+        var held = map.ResourceAt(fishCells[0]);
+        int other = sea.First(e => e.Id != map.PatternAt(fishCells[0])).Id;
+        edit.SetPattern(fishCells[0], other);
+        Assert.Equal(held, map.ResourceAt(fishCells[0]));
+        edit.SetPattern(fishCells[1], meadow.Id);
+        Assert.Equal(-1, map.ResourceAt(fishCells[1]).Type);
+        edit.Undo(edit.End());
+        Assert.Equal(before, LogicTests.Export(world));
+    }
 }
