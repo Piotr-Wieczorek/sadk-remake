@@ -447,6 +447,46 @@ public sealed class SimThreadTests
     }
 
     /// <summary>
+    /// The motion arrays over many stretches of turns in which the frames take one tick or several in a fixed round: the
+    /// pool (the free arrays and those out) stays as large as the round's largest need. A peak measured anew from nothing at
+    /// each stretch's start cut the free list to one array there, and the next larger frame allocated the rest again: at
+    /// game speed 20 on a 1024 x 1024 map that was two megabytes of large arrays a second (the maintainer's rig, 2026-12-19).
+    /// </summary>
+    [Fact]
+    public void OverManyStretchesTheMotionPoolKeepsWhatTheFramesNeed()
+    {
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        var clock = new ManualClock();
+        var host = new SimHost(world, new OfflineTransport(world.Catalog.Commands), SimKit.Options(clock));
+        host.StartThread();
+        int[] round = [1, 1, 1, 5, 1, 2, 1];
+        int frame = 0;
+        int Pool()
+        {
+            int ticks = round[frame++ % round.Length];
+            clock.Advance(SimKit.Interval * ticks);
+            host.AwaitIdle();
+            host.Advance(SimKit.Interval * ticks, SimKit.Interval);
+            host.AwaitIdle();
+            var pool = host.MotionPool;
+            return pool.Free + pool.Out;
+        }
+        // two stretches for the measure to hold a whole stretch's peak, then four more watched
+        for (int i = 0; i < 2 * 256 + 10; i++) Pool();
+        int least = int.MaxValue, most = 0;
+        for (int i = 0; i < 4 * 256; i++)
+        {
+            int pool = Pool();
+            least = Math.Min(least, pool);
+            most = Math.Max(most, pool);
+        }
+        host.StopThread();
+        Assert.True(most >= 5, $"the pool held at most {most} arrays, the round's largest frame takes 5");
+        Assert.True(least >= most - 1, $"the pool fell to {least} arrays where the frames need {most}");
+    }
+
+    /// <summary>
     /// A save asked for: the simulation thread captures the world between two ticks, a worker writes the file, and the main
     /// thread is told by a later frame; the capture is the synchronous driver's world at that tick.
     /// </summary>

@@ -22,7 +22,9 @@ namespace Sadk.Session;
 /// begins, and the simulation thread puts them on the free list at the start of its next turn (<see cref="FreeMotion"/>).
 /// The free list then keeps as many as the most arrays out at once in the recent turns (<see cref="MeasureMotionOut"/>)
 /// leave room for: after the main thread stood still (up to <see cref="SimHostOptions.RecordQueueLimit"/> records wait with
-/// their samples) the arrays come back, and those the turns since no longer need go to the garbage collector.
+/// their samples) the arrays come back, and those the turns since no longer need go to the garbage collector. "Recent" is
+/// the stretch of turns being measured and the whole stretch before it: a peak measured anew from nothing would cut the
+/// list at every stretch's start, and the turns after it would allocate what was just let go.
 /// </para>
 /// </remarks>
 public sealed partial class SimHost
@@ -54,19 +56,20 @@ public sealed partial class SimHost
         return new ReadOnlyMemory<MotionSample>(array, 0, n);
     }
 
-    // the most ticks an advance of the current stretch ran, and the advances the stretch has left
-    int motionPeak, motionStretch;
+    // the most ticks an advance of the current stretch ran, the same of the stretch before, and the advances the stretch has left
+    int motionPeak, motionPeakBefore, motionStretch;
 
     /// <summary>
-    /// How many advances a stretch lasts: the free list is as long as the stretch's largest advance, then measured anew.
+    /// How many advances (or turns of the simulation thread) a stretch lasts. The free list is sized by the largest need of
+    /// the current stretch and the one before it, so a need that has not come back for one to two stretches is forgotten.
     /// </summary>
     const int MotionStretch = 256;
 
     /// <summary>
     /// At the start of an advance: the arrays of the advance before the last are free again. The free list keeps as many
-    /// arrays as the largest of the recent advances took (<see cref="MotionStretch"/> of them): at a high game speed the
-    /// ticks an advance runs vary from frame to frame, and a list cut to the last advance's count made every larger one
-    /// allocate anew. The rest go to the garbage collector.
+    /// arrays as the largest of the recent advances took (the current stretch of <see cref="MotionStretch"/> and the one
+    /// before): at a high game speed the ticks an advance runs vary from frame to frame, and a list cut to the last
+    /// advance's count made every larger one allocate anew. The rest go to the garbage collector.
     /// </summary>
     void RecycleMotion()
     {
@@ -77,10 +80,11 @@ public sealed partial class SimHost
         if (motionStretch-- <= 0)
         {
             motionStretch = MotionStretch;
+            motionPeakBefore = motionPeak;
             motionPeak = 0;
         }
         motionPeak = Math.Max(motionPeak, motionLast.Count);
-        int keep = Math.Max(motionPeak, 1);
+        int keep = Math.Max(Math.Max(motionPeak, motionPeakBefore), 1);
         if (motionFree.Count > keep)
         {
             // keep the largest: they fit every tick the smaller ones fit
@@ -99,19 +103,21 @@ public sealed partial class SimHost
     }
 
     // the arrays given to records and not yet back (the simulation thread), the most of them at the end of a turn in the current
-    // stretch of turns, and the turns the stretch has left
-    int motionOut, motionOutPeak, motionOutStretch;
+    // stretch of turns, the same of the stretch before, and the turns the stretch has left
+    int motionOut, motionOutPeak, motionOutPeakBefore, motionOutStretch;
 
     /// <summary>
     /// At the end of a turn of the simulation thread, its ticks' arrays taken: the most arrays out at once in a stretch of
-    /// <see cref="MotionStretch"/> turns, then measured anew. The pool the turns need is that peak; the free list keeps the
-    /// part of it that is not out (the largest arrays) and lets the rest go.
+    /// <see cref="MotionStretch"/> turns, then measured anew with the last stretch's peak kept beside it. The pool the turns
+    /// need is the larger of the two; the free list keeps the part of it that is not out (the largest arrays) and lets the
+    /// rest go.
     /// </summary>
     void MeasureMotionOut()
     {
         if (motionOutStretch-- <= 0)
         {
             motionOutStretch = MotionStretch;
+            motionOutPeakBefore = motionOutPeak;
             motionOutPeak = 0;
         }
         motionOutPeak = Math.Max(motionOutPeak, motionOut);
@@ -123,8 +129,9 @@ public sealed partial class SimHost
         }
     }
 
-    // the arrays the free list keeps with the ticks on their own thread: the recent peak but for those out, at least one
-    int MotionFreeKeep => Math.Max(motionOutPeak - motionOut, 1);
+    // the arrays the free list keeps with the ticks on their own thread: the recent peak (this stretch's or the last one's)
+    // but for those out, at least one
+    int MotionFreeKeep => Math.Max(Math.Max(motionOutPeak, motionOutPeakBefore) - motionOut, 1);
 
     // an array is free again (the simulation thread): kept when the free list has room by the recent turns' peak, or in place
     // of a smaller one (the largest fit every tick the smaller ones fit); the rest go to the garbage collector

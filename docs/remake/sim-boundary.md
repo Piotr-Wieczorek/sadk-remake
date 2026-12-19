@@ -280,9 +280,11 @@ at speed 1 and about 1.3 s at speed 20, so only a stall is thinned, and nothing 
 the thinning costs: a consumer that steps per record with the record's samples (a figure's door pass, the evasion's
 catch-up, an animal's heading) sees, for the ticks of a stall beyond the limit, only each entity's newest sample; those
 ticks were never drawn. The records' motion arrays come back to the simulation thread's free list when the main thread is
-done with them, and the free list keeps only as many as the most arrays out at once in a stretch of 256 turns leaves room
-for (`SimHost.MotionPool`, `AfterAStallTheMotionArraysGoBackToWhatTheFramesNeed`): after a stall the arrays its waiting
-records held go to the collector, not one per record that once waited.
+done with them, and the free list keeps only as many as the most arrays out at once in the current stretch of 256 turns
+and the stretch before it leave room for (`SimHost.MotionPool`, `AfterAStallTheMotionArraysGoBackToWhatTheFramesNeed`):
+after a stall the arrays its waiting records held go to the collector, not one per record that once waited, and a steady
+match allocates none (`OverManyStretchesTheMotionPoolKeepsWhatTheFramesNeed`; a peak measured anew at each stretch's
+start let the list go there and made it again).
 
 **The lockstep** keeps its rules. The tick stays the unit; the gate is asked before each due tick on the simulation
 thread, a refusal rolls the accumulator back and owes nothing, and the thread then pumps the transport every 2 ms until
