@@ -5,14 +5,14 @@ using Sadk.Engine.Settings;
 namespace Sadk.Engine.Simulation;
 
 /// <summary>
-/// Gives a property of a game rule (<see cref="RuleAttribute"/>) or a named implementation (<see cref="NamedAttribute"/>:
+/// Gives a property of a game rule or a named implementation (<see cref="SlotImplementationAttribute"/>:
 /// placement rules, work behaviours, component types, carriers' decision points) the value of a startup setting
 /// (<see cref="SettingScope.Startup"/>; a name without a dot is the mod's own) when the mod set's simulation is collected:
 /// the parameter of a rule or a piece that a mod's option sets, the same in every match of the set. The property is public, settable and of the setting's type
 /// (<c>bool</c>, <c>int</c>, <c>float</c>, <c>double</c>, <c>string</c> or an enum). The values are part of the
 /// implementation as a match records it (<c>owner:class[name=value]</c>), so a save, a log and the checksum name them with it.
 /// <code><![CDATA[
-/// [Rule(Setting = "richFisheries")]
+/// [SlotImplementation(Setting = "richFisheries")]
 /// public sealed class RichFisheries(IProductAmountRule below) : ProductAmountLayer(below)
 /// {
 ///     [StartupSetting("fishFactor")] public int Factor { get; set; } = 2;     // s.Int("fishFactor", 2, 1, 5, SettingScope.Startup)
@@ -31,21 +31,21 @@ public sealed class StartupSettingAttribute(string name) : Attribute
 }
 
 /// <summary>
-/// Gives a property of a game rule (<see cref="RuleAttribute"/>) or a named implementation (<see cref="NamedAttribute"/>) the
+/// Gives a property of a game rule or a named implementation (<see cref="SlotImplementationAttribute"/>) the
 /// value of a match setting (<see cref="SettingScope.Match"/>; a name without a dot is the mod's own): a parameter that each
 /// match takes from its settings. The world sets it when it is made (<see cref="RuleSet.ForMatch"/>,
 /// <see cref="NamedImplementations.ForMatch"/>: a layer or piece reading a match setting is made for each world), and it stays
 /// for the match; the property is public, settable and of the setting's type. Its value is part of the layer or piece as the
 /// match's checksum and record name it (<c>owner:class[name=value]</c>), as a startup setting's is.
 /// <code><![CDATA[
-/// [Rule(Setting = "shortStreets")]          // a bool match setting: in or out of each match's rules
+/// [SlotImplementation(Setting = "shortStreets")]          // a bool match setting: in or out of each match's rules
 /// public sealed class ShortWaterStreets(IWaterStreetRule below) : WaterStreetLayer(below)
 /// {
 ///     [MatchSetting("streetLength")] public int MaxWaterCells { get; set; } = 6;
 ///     ...
 /// }
 ///
-/// [NextHop(TransportNames.NextHop, Setting = "toll")]          // a piece in or out of each match's stack
+/// [SlotImplementation(TransportNames.NextHop, Setting = "toll")]          // a piece in or out of each match's stack
 /// public sealed class TollRouter(INextHop below) : NetNextHop(below)
 /// {
 ///     [MatchSetting("tollCoins")] public int Coins { get; set; } = 1;

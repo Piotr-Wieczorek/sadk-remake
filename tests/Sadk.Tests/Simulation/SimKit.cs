@@ -57,8 +57,8 @@ static class SimKit
     /// tests without a world.
     /// </summary>
     public static Core.Game.Work.IWorkBehaviour WorkOf(Sadk.Engine.Content.BuildingDef type) =>
-        CoreGameCatalog.Value.Named.TryGet<Core.Game.Work.IWorkBehaviour>(Sadk.Engine.Content.WorkBehaviourNames.Registry,
-            Sadk.Engine.Content.WorkBehaviourNames.Of(type), out var work) ? work : throw new KeyNotFoundException(type.Name);
+        CoreGameCatalog.Value.Named.TryGet<Core.Game.Work.IWorkBehaviour>(Core.Game.Work.WorkBehaviourNames.Registry,
+            Core.Game.Work.WorkBehaviourNames.Of(type), out var work) ? work : throw new KeyNotFoundException(type.Name);
 
     public static SimHostOptions Options(double interval = 0.125) => new() { TickInterval = interval, Fences = true };
 

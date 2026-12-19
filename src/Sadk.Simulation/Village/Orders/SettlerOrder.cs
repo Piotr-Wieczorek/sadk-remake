@@ -28,7 +28,6 @@ public sealed partial class SettlerOrder
     /// <summary>
     /// +0x48 <c>goodId</c>: the settler good wanted.
     /// </summary>
-    [ModApi]
     public RegistryEntry Good { get; }
 
     /// <summary>
@@ -73,7 +72,6 @@ public sealed partial class SettlerOrder
     /// <c>+0xa0 + slot × 0x40</c>: the military exchange slot (0 promotion, 1 kind exchange, 2 replacement) the order serves; −1 for
     /// none.
     /// </summary>
-    [ModApi]
     public int SoldierSlot { get; internal set; } = -1;
 
     /// <summary>

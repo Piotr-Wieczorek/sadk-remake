@@ -6,12 +6,12 @@ namespace Sadk.Engine.Simulation;
 /// the command record stays data (its fields, its wire id, its place in replays and logs). The base handler of every command
 /// is <see cref="CommandRecordHandler"/>: the record's own <see cref="IGameCommand.Validate"/> and
 /// <see cref="IGameCommand.Execute"/>. A mod registers a handler under a command's id with
-/// <see cref="CommandHandlerAttribute"/>; as every named implementation (<see cref="NamedAttribute"/>) its public constructor
+/// <c>[SlotImplementation("&lt;command id&gt;")]</c>; as every slot's implementation (<see cref="SlotImplementationAttribute"/>) its public constructor
 /// decides whether it wraps the handler before it (it takes <see cref="ICommandHandler"/>) or replaces it (it takes nothing).
 /// <see cref="CommandHandler{T}"/> is the friendly base for one command type.
 /// </summary>
 [ModApi]
-[NamedContract(CommandHandlers.Registry)]
+[Slot(CommandHandlers.Registry, Pieces = true)]
 public interface ICommandHandler
 {
     /// <summary>
@@ -31,6 +31,7 @@ public interface ICommandHandler
 /// command for is a load error.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class CommandHandlerAttribute(string commandId) : NamedAttribute(commandId);
 
 /// <summary>
@@ -68,7 +69,7 @@ public sealed class CommandRecordHandler : ICommandHandler
 /// <see cref="Validate(T, CommandContext)"/> to refuse more (or less), <see cref="Execute(T, CommandContext)"/> to do more or
 /// other; what you do not override, and <c>base</c>, is the handler below.
 /// <code><![CDATA[
-/// [CommandHandler("core.game.place")]
+/// [SlotImplementation("core.game.place")]
 /// public sealed class NoCastlesInTheFirstMinute(ICommandHandler below) : CommandHandler<PlaceBuilding>(below)
 /// {
 ///     public override CommandResult Validate(PlaceBuilding c, CommandContext ctx) =>

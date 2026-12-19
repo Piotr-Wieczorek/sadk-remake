@@ -101,7 +101,7 @@ public abstract class GatheringWork : WorkBehaviour
 /// <summary>
 /// Working mode 0 (<c>BuildingWorkingMode_Foresting</c>): the forester plants and sows.
 /// </summary>
-[WorkBehaviour(WorkBehaviourNames.Foresting)]
+[SlotImplementation(WorkBehaviourNames.Foresting)]
 public sealed class ForestingWork : GatheringWork
 {
     /// <summary>
@@ -150,7 +150,7 @@ public sealed class ForestingWork : GatheringWork
 /// <summary>
 /// Working mode 1 (<c>BuildingWorkingMode_Mining</c>): the woodcutter and the stone pit harvest the linked deposit.
 /// </summary>
-[WorkBehaviour(WorkBehaviourNames.Mining)]
+[SlotImplementation(WorkBehaviourNames.Mining)]
 public sealed class MiningWork : GatheringWork
 {
     /// <summary>
@@ -204,7 +204,7 @@ public sealed class MiningWork : GatheringWork
 /// <summary>
 /// Working mode 2 (<c>BuildingWorkingMode_Farming</c>): the farmer reaps a linked deposit, or sows a field.
 /// </summary>
-[WorkBehaviour(WorkBehaviourNames.Farming)]
+[SlotImplementation(WorkBehaviourNames.Farming)]
 public sealed class FarmingWork : GatheringWork
 {
     /// <summary>
@@ -271,7 +271,7 @@ public sealed class FarmingWork : GatheringWork
 /// <summary>
 /// Working mode 3 (<c>BuildingWorkingMode_Fishing</c>): the fisher takes from a fishing spot.
 /// </summary>
-[WorkBehaviour(WorkBehaviourNames.Fishing)]
+[SlotImplementation(WorkBehaviourNames.Fishing)]
 public sealed class FishingWork : GatheringWork
 {
     /// <summary>
@@ -326,7 +326,7 @@ public sealed class FishingWork : GatheringWork
 /// <summary>
 /// Working mode 7 (<c>BuildingWorkingMode_Hunting</c>): the hunter hunts the linked animal.
 /// </summary>
-[WorkBehaviour(WorkBehaviourNames.Hunting)]
+[SlotImplementation(WorkBehaviourNames.Hunting)]
 public sealed class HuntingWork : GatheringWork
 {
     /// <summary>

@@ -87,7 +87,7 @@ public static class TransportNames
 /// <see cref="TransportSystem.GiveUpLimit"/> of them.
 /// </summary>
 [ModApi]
-[NamedContract(TransportNames.FlagAdmissionRegistry)]
+[Slot(TransportNames.FlagAdmissionRegistry, Pieces = true)]
 public interface IFlagAdmission
 {
     /// <summary>
@@ -115,6 +115,7 @@ public readonly record struct FlagAdmissionContext(TransportSystem Transport, Se
 /// Registers a flag admission (<see cref="IFlagAdmission"/>) under its name.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class FlagAdmissionAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -126,7 +127,7 @@ public sealed class FlagAdmissionAttribute(string name) : NamedAttribute(name);
 /// heads along.
 /// </summary>
 [ModApi]
-[NamedContract(TransportNames.NextHopRegistry)]
+[Slot(TransportNames.NextHopRegistry, Pieces = true)]
 public interface INextHop
 {
     /// <summary>
@@ -171,6 +172,7 @@ public enum NextHopPurpose
 /// Registers a next-hop rule (<see cref="INextHop"/>) under its name.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class NextHopAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -182,7 +184,7 @@ public sealed class NextHopAttribute(string name) : NamedAttribute(name);
 /// exchange partner (<see cref="FlagAdmission"/>).
 /// </summary>
 [ModApi]
-[NamedContract(TransportNames.PackageChooserRegistry)]
+[Slot(TransportNames.PackageChooserRegistry, Pieces = true)]
 public interface IPackageChooser
 {
     /// <summary>
@@ -219,6 +221,7 @@ public readonly record struct ExchangeChoiceContext(
 /// Registers a package chooser (<see cref="IPackageChooser"/>) under its name.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class PackageChooserAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -229,7 +232,7 @@ public sealed class PackageChooserAttribute(string name) : NamedAttribute(name);
 /// states (<see cref="StreetCarrier.FirstModState"/>).
 /// </summary>
 [ModApi]
-[NamedContract(TransportNames.CarrierBehaviourRegistry)]
+[Slot(TransportNames.CarrierBehaviourRegistry, Pieces = true)]
 public interface ICarrierBehaviour
 {
     /// <summary>
@@ -269,6 +272,7 @@ public readonly record struct CarrierContext(TransportSystem Transport, Carrier 
 /// Registers a carrier behaviour (<see cref="ICarrierBehaviour"/>) under its name.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class CarrierBehaviourAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -278,7 +282,7 @@ public sealed class CarrierBehaviourAttribute(string name) : NamedAttribute(name
 /// street carrier gives up (S 0077a0c0). The answer changes no state.
 /// </summary>
 [ModApi]
-[NamedContract(TransportNames.ReturnDepotRegistry)]
+[Slot(TransportNames.ReturnDepotRegistry, Pieces = true)]
 public interface IReturnDepot
 {
     /// <summary>
@@ -298,4 +302,5 @@ public readonly record struct ReturnDepotContext(TransportSystem Transport, Pack
 /// Registers a return-depot choice (<see cref="IReturnDepot"/>) under its name.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class ReturnDepotAttribute(string name) : NamedAttribute(name);

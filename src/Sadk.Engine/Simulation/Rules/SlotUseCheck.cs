@@ -6,7 +6,7 @@ namespace Sadk.Engine.Simulation;
 /// The load's check of a <see cref="SlotUse"/> by the code it names (mods.md §14.1): asked once for every use when a mod set
 /// loads, so a malformed parameter or child is a load error, never an exception inside a tick. A named contract the engine
 /// does not know (core.game's work behaviours) extends it, and the engine runs it over the uses that name an implementation
-/// (<see cref="Content.WorkBehaviourNames.Check"/>).
+/// (<see cref="SlotUses.Check"/>).
 /// </summary>
 [ModApi]
 public interface ISlotUseCheck
@@ -22,7 +22,7 @@ public interface ISlotUseCheck
 /// <summary>
 /// An <see cref="ISlotUseCheck"/> whose uses name further code of the mod set by name (a step list's steps of a mod's step
 /// kinds): the load asks this form, with the set's named implementations, where it has them
-/// (<see cref="Content.WorkBehaviourNames.Check"/>).
+/// (<see cref="SlotUses.Check"/>).
 /// </summary>
 [ModApi]
 public interface INamedSlotUseCheck : ISlotUseCheck

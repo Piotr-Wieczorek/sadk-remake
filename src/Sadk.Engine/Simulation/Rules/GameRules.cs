@@ -4,18 +4,12 @@ using Sadk.Engine.Mods;
 namespace Sadk.Engine.Simulation;
 
 /// <summary>
-/// Declares a game rule (docs/remake/mods.md §14): one decision of the simulation that a mod may replace or wrap, written as
-/// a small interface. The interface is the rule's contract, <see cref="Name"/> its key (<c>area.decision</c> for the base
-/// game's rules, which the engine declares; <c>&lt;mod id&gt;.…</c> for a mod's own). An implementation is a class with
-/// <see cref="RuleAttribute"/> in a simulation assembly.
-/// <para>
-/// A rule is a pure function of its query: it reads nothing of the match but what the query passes (definitions are
-/// immutable after the freeze), keeps no state of a match and draws no random number, so the rule set of a mod set
-/// serves every match of it, the presentation may evaluate a rule as the simulation does, and the simulation thread
-/// (sim-boundary.md §4.3) needs no lock for it.
-/// </para>
+/// The deprecated name of <see cref="SlotAttribute"/> on a rule's interface (<c>[Slot("area.decision")]</c>): it declares the
+/// same rule and keeps working in this version; a mod that uses it is named at the start
+/// (<see cref="Mods.DeprecatedNames"/>).
 /// </summary>
 [ModApi]
+[Obsolete(Mods.DeprecatedNames.RuleContract, DiagnosticId = Mods.DeprecatedNames.DiagnosticId)]
 [AttributeUsage(AttributeTargets.Interface, Inherited = false)]
 public sealed class GameRuleAttribute(string name) : Attribute
 {
@@ -23,36 +17,17 @@ public sealed class GameRuleAttribute(string name) : Attribute
 }
 
 /// <summary>
-/// An implementation of a game rule (<see cref="GameRuleAttribute"/>): the class implements exactly one rule interface and is
-/// found, as systems and commands are, in the simulation assemblies of the engine and of every mod (<see cref="SimulationCatalog"/>).
-/// Its public constructor takes nothing, which <b>replaces</b> the implementation before it, or the rule's interface, which
-/// <b>wraps</b> it: the constructor gets the implementation the mods before it resolved to, to call or not (a class with both
-/// wraps when an implementation is below it, else replaces). The mod load order
-/// decides the stacking (within a mod, the classes' full names). A wrapper derives from the rule's layer class
-/// (<see cref="StackedRule{TRule}"/>), which passes every member it does not override down:
-/// <code><![CDATA[
-/// [Rule(Setting = "doubleEverything")]          // only while the mod's startup setting "doubleEverything" is true
-/// public sealed class Twice(IProductAmountRule below) : ProductAmountLayer(below)
-/// {
-///     public override int Amount(in ProductAmountQuery q) => base.Amount(q) * 2;
-/// }
-/// ]]></code>
+/// The deprecated name of <see cref="SlotImplementationAttribute"/> on a rule's implementation
+/// (<c>[SlotImplementation]</c>): the same thing, working in this version; a mod that uses it is named at the start
+/// (<see cref="Mods.DeprecatedNames"/>).
 /// </summary>
+[Obsolete(Mods.DeprecatedNames.RuleImplementation, DiagnosticId = Mods.DeprecatedNames.DiagnosticId)]
 [ModApi]
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class RuleAttribute : Attribute
 {
     /// <summary>
-    /// A setting of type bool (mods.md §6.2; a name without a dot is the mod's own) that switches the implementation: while
-    /// it is false the implementation is left out, as if the mod had none.
-    /// <para>
-    /// A <see cref="SettingScope.Startup"/> setting decides once, when the mod set's rules are resolved: it is part of the mod
-    /// set (the host's values win in multiplayer), so every machine resolves the same rules. A <see cref="SettingScope.Match"/>
-    /// setting decides for each match, when its world is made (<see cref="MatchSettings"/>, fixed for the match; a change in
-    /// the options applies from the next match): a match with it off has the layer out of its chain, so an implementation
-    /// must exist below it (a wrapper, or a replacement of an implementation before it). A rule's parameters are settings too (<see cref="StartupSettingAttribute"/>,
-    /// <see cref="MatchSettingAttribute"/>).
-    /// </para>
+    /// The switch, as <see cref="SlotImplementationAttribute.Setting"/>.
     /// </summary>
     public string? Setting { get; init; }
 }
@@ -86,7 +61,7 @@ public sealed class ResolvedRule
     /// <summary>
     /// The implementations from the bottom (the first registered, the base game's) to the active one at the top. A
     /// replacing implementation ends the chain below it: only the layers it can still reach are listed. A layer whose switch
-    /// (<see cref="RuleAttribute.Setting"/>) is off is not in the chain.
+    /// (<see cref="SlotImplementationAttribute.Setting"/>) is off is not in the chain.
     /// </summary>
     public IReadOnlyList<RuleLayer> Layers { get; internal init; } = Array.Empty<RuleLayer>();
 
@@ -257,13 +232,13 @@ public sealed class RuleSet
     }
 
     /// <summary>
-    /// The rule name a contract declares (<see cref="GameRuleAttribute"/>), or null.
+    /// The rule name a contract declares (<see cref="SlotAttribute"/> without <see cref="SlotAttribute.Pieces"/>), or null.
     /// </summary>
-    public static string? NameOf(Type contract) => contract.IsInterface ? contract.GetCustomAttribute<GameRuleAttribute>(false)?.Name : null;
+    public static string? NameOf(Type contract) => SlotSpelling.RuleName(contract);
 
     /// <summary>
     /// Resolves the rules of the given types, owner by owner in load order (within an owner by full name): every class with
-    /// <see cref="RuleAttribute"/> whose switch (<see cref="RuleAttribute.Setting"/>) is on, or is a match setting, becomes
+    /// <see cref="SlotImplementationAttribute"/> on a rule's interface whose switch (<see cref="SlotImplementationAttribute.Setting"/>) is on, or is a match setting, becomes
     /// the rule's new top layer, replacing or wrapping the one below (a class with both constructors wraps when a layer is
     /// below it, else replaces). What is wrong is added to <paramref name="diagnostics"/> with the owner: a class that
     /// implements no rule interface or two, a constructor of another shape, a wrapper with nothing below it, a switch that is
@@ -275,9 +250,10 @@ public sealed class RuleSet
         new(SlotSet.Resolve(RuleKind.Instance, sources, settings, diagnostics));
 
     /// <summary>
-    /// The game rules' kind of slot: <see cref="RuleAttribute"/> on the class, <see cref="GameRuleAttribute"/> on the contract,
-    /// one slot per rule name, a mod's classes stacking over its own; a wrapping layer that leaves a member to the interface's
-    /// default while a layer below answers it is warned of.
+    /// The game rules' kind of slot: <see cref="SlotImplementationAttribute"/> on the class, <see cref="SlotAttribute"/>
+    /// (not <see cref="SlotAttribute.Pieces"/>) on the contract, or their deprecated names; one slot per rule name, a mod's
+    /// classes stacking over its own; a wrapping layer that leaves a member to the interface's default while a layer below
+    /// answers it is warned of.
     /// </summary>
     sealed class RuleKind : SlotDiscovery
     {
@@ -287,7 +263,7 @@ public sealed class RuleSet
 
         public override bool Marks(Type t, out Attribute attribute)
         {
-            attribute = t.GetCustomAttribute<RuleAttribute>(false)!;
+            attribute = SlotSpelling.RuleMark(t)!;
             return attribute is not null;
         }
 
@@ -295,20 +271,42 @@ public sealed class RuleSet
 
         public override (string Registry, string Name) Slot(string key, Attribute attribute) => (Registry, key);
 
-        public override string? Setting(Attribute attribute) => ((RuleAttribute)attribute).Setting;
+        public override string? Setting(Attribute attribute) => SlotSpelling.SettingOf(attribute);
 
         public override bool OneClassPerOwner => false;
 
-        public override string NotConcrete(Attribute attribute) => "a [Rule] must be a concrete class";
+        public override bool CheckName(string owner, string where, Type t, Attribute attribute, Diagnostics diagnostics)
+        {
+            if (attribute is not SlotImplementationAttribute slot) return true;
+            var (rules, pieces) = SlotSpelling.Contracts(t);
+            if (rules > 0 && pieces > 0)
+            {
+                diagnostics.Error(owner, $"a [SlotImplementation] implements exactly one slot interface (one with [Slot]); it implements {rules + pieces}", where);
+                return false;
+            }
+            if (rules > 0 && slot.Name is not null)
+            {
+                diagnostics.Error(owner, $"a rule's [SlotImplementation] takes no name (the slot's is the rule's); it names {slot.Name}", where);
+                return false;
+            }
+            return true;
+        }
 
-        public override string NotOneContract(Attribute attribute, int count) =>
-            $"a [Rule] implements exactly one rule interface (one with [GameRule]); it implements {count}";
+        // the deprecated spelling keeps its words
+        static bool Old(Attribute attribute) => attribute is not SlotImplementationAttribute;
+
+        public override string NotConcrete(Attribute attribute) =>
+            Old(attribute) ? "a [Rule] must be a concrete class" : "a [SlotImplementation] must be a concrete class";
+
+        public override string NotOneContract(Attribute attribute, int count) => Old(attribute)
+            ? $"a [Rule] implements exactly one rule interface (one with [GameRule]); it implements {count}"
+            : $"a [SlotImplementation] implements exactly one slot interface (one with [Slot]); it implements {count}";
 
         public override string TwoContracts(string key, Type known, Type contract) =>
             $"the rule {key} is declared by {known.FullName} and by {contract.FullName}";
 
         public override string NoConstructor(Attribute attribute, Type contract) =>
-            $"a [Rule] needs a public constructor without parameters (it replaces) or with one {contract.Name} (it wraps)";
+            $"a [{SlotSpelling.Short(attribute)}] needs a public constructor without parameters (it replaces) or with one {contract.Name} (it wraps)";
 
         public override void WrapsNothing(Diagnostics diagnostics, string owner, string where, string registry, string name) =>
             diagnostics.Error(owner, $"{where} wraps the rule {name}, which no mod before it implements");

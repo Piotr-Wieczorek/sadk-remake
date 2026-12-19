@@ -126,7 +126,6 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     /// <summary>
     /// The sacrifice definition with an original id, or null (<c>PropertiesDb::GetSacrificeProperty</c>).
     /// </summary>
-    [ModApi]
     public RegistryEntry? Definition(int id)
     {
         if (definitions.TryGetValue(id, out var e)) return e;
@@ -152,7 +151,6 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     /// A player's modifier table; a neutral, read-only one (<see cref="SacrificeModifiers.ReadOnly"/>) for an index that is
     /// not a slot.
     /// </summary>
-    [ModApi]
     public SacrificeModifiers Modifiers(int player) => PlayerTable.IsSlot(player) ? players[player].Modifiers : Neutral;
 
     // one for every world and thread: read-only, so nothing a world does to it reaches another
@@ -164,7 +162,6 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     /// compare what the tables feed (the settlers' speed effect, the buildings' buffs, a worker's animation speed) again.
     /// Presentation bookkeeping: neither saved nor hashed.
     /// </summary>
-    [ModApi]
     public int ModifiersVersion
     {
         get

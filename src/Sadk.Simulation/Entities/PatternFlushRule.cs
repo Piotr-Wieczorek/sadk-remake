@@ -18,7 +18,7 @@ public readonly record struct PatternFlushQuery(GridRect Dirty, int Width, int H
 /// on every side.
 /// </summary>
 [ModApi]
-[GameRule("map.patternFlush")]
+[Slot("map.patternFlush")]
 public interface IPatternFlushRule
 {
     /// <summary>
@@ -34,19 +34,9 @@ public interface IPatternFlushRule
 /// grows it both ways.
 /// </summary>
 [ModApi(Since = "0.3")]
-[Rule]
+[SlotImplementation]
 public class CoreGamePatternFlush : IPatternFlushRule
 {
     /// <inheritdoc/>
     public virtual GridRect ConstructionRect(in PatternFlushQuery query) => ResourceSystem.PatternFlushRect(query.Dirty, query.Width, query.Height);
-}
-
-/// <summary>
-/// The former name of <see cref="CoreGamePatternFlush"/>, from when core.game's <c>map.patternFlush</c> was the original's. It
-/// registers no rule of its own.
-/// </summary>
-[ModApi]
-[Obsolete("renamed CoreGamePatternFlush, core.game's map.patternFlush (it grows the rectangle on every side); removed in 0.4", DiagnosticId = "SADK0002")]
-public class OriginalPatternFlush : CoreGamePatternFlush
-{
 }

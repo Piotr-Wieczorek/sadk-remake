@@ -30,6 +30,7 @@ public sealed class AiTaskTests
                     foreach (var t in tasks) e.As<AiProfileDef>().Tasks.Add(t);
             }) is not { } registry) return null;
         var problems = new Diagnostics();
+        SlotUses.Check(registry, Catalog.Named, problems);
         AiTaskNames.Check(registry, Catalog.Named, problems);
         Assert.False(problems.HasErrors, string.Join("\n", problems.Errors));
         var map = MatchMaps.Load(MatchKit.Vfs, registry, Map);
@@ -126,6 +127,7 @@ public sealed class AiTaskTests
             foreach (var t in tasks) profile.Tasks.Add(t);
             r.Define(BaseKinds.AiProfile, "p", profile, "test");
             var problems = new Diagnostics();
+            SlotUses.Check(r, Catalog.Named, problems);
             AiTaskNames.Check(r, Catalog.Named, problems);
             return problems.Texts().ToList();
         }

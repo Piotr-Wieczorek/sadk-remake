@@ -10,7 +10,7 @@ namespace NavalCombatFix.Combat;
 /// (<see cref="SinkAfterLostDefence"/>); after it, a route ship lent to a fight goes back to the sea street it served once its
 /// mission is over (<see cref="GiveBack"/>), and a ship left without a route mid-voyage goes home (<see cref="ReturnStranded"/>).
 /// </summary>
-[Ferry(NavyNames.Ferry)]
+[SlotImplementation(NavyNames.Ferry)]
 public sealed class NavalFerry(IShipFerry below) : ShipFerry(below)
 {
     /// <summary><c>ShipLostOnDefeat</c>: a defence by sea lost with its harbour sinks the defenders' ship.</summary>

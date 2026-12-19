@@ -46,7 +46,7 @@ public sealed class RuleLayersSettings : ISettingsStage
 /// <summary>
 /// <c>production.productAmount</c>: every product slot yields twice what the layer below gives it.
 /// </summary>
-[Rule(Setting = RuleLayersSettings.DoubleHarvest)]
+[SlotImplementation(Setting = RuleLayersSettings.DoubleHarvest)]
 public sealed class DoubleHarvest(IProductAmountRule below) : ProductAmountLayer(below)
 {
     public override int Amount(in ProductAmountQuery query) => 2 * base.Amount(query);
@@ -56,7 +56,7 @@ public sealed class DoubleHarvest(IProductAmountRule below) : ProductAmountLayer
 /// <c>net.waterStreet</c>: a water street crosses at most <see cref="MaxWaterCells"/> water cells, and what the layer below
 /// allows.
 /// </summary>
-[Rule(Setting = RuleLayersSettings.ShortStreets)]
+[SlotImplementation(Setting = RuleLayersSettings.ShortStreets)]
 public sealed class ShortWaterStreets(IWaterStreetRule below) : WaterStreetLayer(below)
 {
     /// <summary>

@@ -115,7 +115,6 @@ public sealed partial class CinematicScreen : CanvasLayer, ICinematicView
     /// <summary>
     /// A cinematic closed (after its <see cref="CinematicFinished"/> was sent).
     /// </summary>
-    [ModApi]
     public event Action? Closed;
 
     public override void _Ready()

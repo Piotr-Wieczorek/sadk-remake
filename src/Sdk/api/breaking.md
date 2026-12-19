@@ -375,3 +375,247 @@ large state (a grid over the map per player) may give it in pieces the check tak
 `WriteStatePiece`, `PiecesByMapArea`, `PieceRange`). A tool that read
 `World.ComputeChecksum()` reads `ComputeStateHash()` or `ComputeNetTickCheck(n)`. Command logs and replays of 0.3 are read
 without their checksums and replay unproven.
+
+**Slots in one spelling** (decision 1 of the mod API review, docs/remake/mods.md §14.1; source compatible: a mod written
+with the old attribute names compiles with the warning SADK0005, loads and runs, and the game names it at its start; a mod
+built against 0.3 is built again). `[Slot("name")]` on the contract interface and `[SlotImplementation]` on the class replace
+`[GameRule]` and `[Rule]`; `[Slot("registry", Pieces = true)]` and `[SlotImplementation("name")]` replace `[NamedContract]`,
+`[Named]` and the attributes derived from it.
+
+The attributes, now obsolete (SADK0005). Write `[Slot]` for `[GameRule]`, `[Slot(…, Pieces = true)]` for
+`[NamedContract]`, `[SlotImplementation]` for `[Rule]`, `[SlotImplementation("name")]` for `[Named]` and for each derived
+attribute; `[AiTask("n", After = "x")]` is `[SlotImplementation("n"), AiTaskAfter("x")]`, `[VictoryCondition("n", Title = "t")]`
+is `[SlotImplementation("n"), VictoryConditionTitle("t")]`:
+
+- `type sealed class Core.Game.AI.AiTaskAttribute : Sadk.Engine.Simulation.NamedAttribute, Sadk.Engine.Content.IAiTaskOrder`
+- `type sealed class Core.Game.Military.GarrisonPolicyAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Military.SeaLinkAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Navy.ExpeditionAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Navy.FerryAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Navy.MilitaryMissionAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Sacrifices.SacrificeEffectAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Settlers.NoHomeAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Settlers.SettlerClassAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Transport.CarrierBehaviourAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Transport.FlagAdmissionAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Transport.NextHopAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Transport.PackageChooserAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Transport.ReturnDepotAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Victory.VictoryConditionAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Village.ProductionCycleAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Village.SettlerOrdersAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Work.JobStepKindAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Work.WorkBehaviourAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Sadk.Engine.Simulation.CommandHandlerAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Sadk.Engine.Simulation.ComponentTypeAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Sadk.Engine.Simulation.GameRuleAttribute : System.Attribute`
+- `type class Sadk.Engine.Simulation.NamedAttribute : System.Attribute`
+- `type sealed class Sadk.Engine.Simulation.NamedContractAttribute : System.Attribute`
+- `type sealed class Sadk.Engine.Simulation.PlacementRuleAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Sadk.Engine.Simulation.RuleAttribute : System.Attribute`
+
+The contracts, declared in the new spelling (the name and the interface are the same). Nothing to change in a mod's source:
+
+- `type interface Core.Game.AI.IAiTask : Sadk.Engine.Simulation.ISlotUseCheck [NamedContract("aiTask")]`
+- `type interface Core.Game.AI.Military.IAiAttackRule [GameRule("ai.attack")]`
+- `type interface Core.Game.AI.Military.IAiStrengthRule [GameRule("ai.strength")]`
+- `type interface Core.Game.AI.Needs.IAiGoodPriorityRule [GameRule("ai.goodPriority")]`
+- `type interface Core.Game.AI.Needs.IAiProducerRule [GameRule("ai.producer")]`
+- `type interface Core.Game.Chests.IChestOpenedRule [GameRule("chests.opened")]`
+- `type interface Core.Game.Entities.IPatternFlushRule [GameRule("map.patternFlush")]`
+- `type interface Core.Game.Military.Barracks.IPromotionOrderRule [GameRule("military.promotionOrder")]`
+- `type interface Core.Game.Military.Barracks.ISoldierUpgradeRule [GameRule("military.soldierUpgrade")]`
+- `type interface Core.Game.Military.IAttackReachRule [GameRule("military.attackReach")]`
+- `type interface Core.Game.Military.IGarrisonPolicy [NamedContract("garrisonPolicy")]`
+- `type interface Core.Game.Military.IGroupSuperiorityRule [GameRule("military.groupSuperiority")]`
+- `type interface Core.Game.Military.ISeaLink [NamedContract("seaLink")]`
+- `type interface Core.Game.Military.IStrikeRule [GameRule("military.strike")]`
+- `type interface Core.Game.Navy.IMilitaryMission [NamedContract("militaryMission")]`
+- `type interface Core.Game.Navy.IRouteCapacityRule [GameRule("navy.routeCapacity")]`
+- `type interface Core.Game.Navy.IShipExpedition [NamedContract("shipExpedition")]`
+- `type interface Core.Game.Navy.IShipFerry [NamedContract("shipFerry")]`
+- `type interface Core.Game.Net.IStreetSplitRule [GameRule("net.streetSplit")]`
+- `type interface Core.Game.Net.IStreetUpgradeRule [GameRule("net.streetUpgrade")]`
+- `type interface Core.Game.Net.IWaterStreetRule [GameRule("net.waterStreet")]`
+- `type interface Core.Game.Sacrifices.ISacrificeEffect : Sadk.Engine.Simulation.ISlotUseCheck [NamedContract("sacrificeEffect")]`
+- `type interface Core.Game.Settlers.IBuilderFinishedRule [GameRule("construction.builderFinished")]`
+- `type interface Core.Game.Settlers.IHomelessSettler [NamedContract("homelessSettler")]`
+- `type interface Core.Game.Settlers.ISettlerClass [NamedContract("settlerClass")]`
+- `type interface Core.Game.Settlers.IStepSpeedRule [GameRule("movement.stepSpeed")]`
+- `type interface Core.Game.Transport.ICarrierBehaviour [NamedContract("carrierBehaviour")]`
+- `type interface Core.Game.Transport.IFlagAdmission [NamedContract("flagAdmission")]`
+- `type interface Core.Game.Transport.IFlagOverflowRule [GameRule("transport.flagOverflow")]`
+- `type interface Core.Game.Transport.INextHop [NamedContract("nextHop")]`
+- `type interface Core.Game.Transport.IPackageChooser [NamedContract("packageChooser")]`
+- `type interface Core.Game.Transport.IReturnDepot [NamedContract("returnDepot")]`
+- `type interface Core.Game.Victory.IVictoryCondition [NamedContract("victoryCondition")]`
+- `type interface Core.Game.Victory.IVictoryConditionRule [GameRule("victory.condition")]`
+- `type interface Core.Game.Village.ILevelPlotRule [GameRule("village.levelPlot")]`
+- `type interface Core.Game.Village.IPlaceBuildingRule [GameRule("village.placeBuilding")]`
+- `type interface Core.Game.Village.IProductionCycle [NamedContract("productionCycle")]`
+- `type interface Core.Game.Village.ISettlerOrders [NamedContract("settlerOrders")]`
+- `type interface Core.Game.Work.IJobStepKind : Sadk.Engine.Simulation.ISlotUseCheck [NamedContract("jobStep")]`
+- `type interface Core.Game.Work.IWorkBehaviour : Sadk.Engine.Simulation.ISlotUseCheck [NamedContract("workBehaviour")]`
+- `type interface Sadk.Engine.Simulation.ICommandHandler [NamedContract("commandHandler")]`
+- `type interface Sadk.Engine.Simulation.IComponentType : Sadk.Engine.Simulation.ISlotUseCheck [NamedContract("component")]`
+- `type interface Sadk.Engine.Simulation.IGroupMembershipRule [GameRule("transport.groupMembership")]`
+- `type interface Sadk.Engine.Simulation.IPlacementRule [NamedContract("placement")]`
+- `type interface Sadk.Engine.Simulation.IProductAmountRule [GameRule("production.productAmount")]`
+
+The base game's implementations, marked in the new spelling. Nothing to change in a mod's source:
+
+- `type class Core.Game.Entities.CoreGamePatternFlush : Core.Game.Entities.IPatternFlushRule [Rule()]`
+- `type class Core.Game.Military.Barracks.CoreGameSoldierUpgrade : Core.Game.Military.Barracks.ISoldierUpgradeRule [Rule()]`
+- `type class Core.Game.Military.Barracks.OriginalPromotionOrder : Core.Game.Military.Barracks.IPromotionOrderRule [Rule()]`
+- `type class Core.Game.Military.GarrisonPolicy : Sadk.Engine.Simulation.StackedPiece<Core.Game.Military.GarrisonPolicy, Core.Game.Military.IGarrisonPolicy>, Core.Game.Military.IGarrisonPolicy [GarrisonPolicy("garrison.original")]`
+- `type class Core.Game.Military.OriginalAttackReach : Core.Game.Military.IAttackReachRule [Rule()]`
+- `type class Core.Game.Navy.MilitaryMission : Sadk.Engine.Simulation.StackedPiece<Core.Game.Navy.MilitaryMission, Core.Game.Navy.IMilitaryMission>, Core.Game.Navy.IMilitaryMission [MilitaryMission("navy.militaryMission")]`
+- `type class Core.Game.Navy.SeaLink : Sadk.Engine.Simulation.StackedPiece<Core.Game.Navy.SeaLink, Core.Game.Military.ISeaLink>, Core.Game.Military.ISeaLink [SeaLink("military.seaLink")]`
+- `type class Core.Game.Navy.ShipExpedition : Sadk.Engine.Simulation.StackedPiece<Core.Game.Navy.ShipExpedition, Core.Game.Navy.IShipExpedition>, Core.Game.Navy.IShipExpedition [Expedition("navy.expedition")]`
+- `type class Core.Game.Navy.ShipFerry : Sadk.Engine.Simulation.StackedPiece<Core.Game.Navy.ShipFerry, Core.Game.Navy.IShipFerry>, Core.Game.Navy.IShipFerry [Ferry("navy.ferry")]`
+- `type class Core.Game.Net.CoreGameStreetSplit : Core.Game.Net.IStreetSplitRule [Rule()]`
+- `type class Core.Game.Net.CoreGameStreetUpgrade : Core.Game.Net.IStreetUpgradeRule [Rule()]`
+- `type class Core.Game.Net.OriginalWaterStreet : Core.Game.Net.IWaterStreetRule [Rule()]`
+- `type class Core.Game.Sacrifices.ArcherAttackSpeedEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.archerAttackSpeed")]`
+- `type class Core.Game.Sacrifices.ArcherHitChanceEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.archerHitChance")]`
+- `type class Core.Game.Sacrifices.BuildingArmorEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.buildingArmor")]`
+- `type class Core.Game.Sacrifices.CarrierSpeedEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.carrierSpeed")]`
+- `type class Core.Game.Sacrifices.CornDoubleProductionEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.cornDoubleProduction")]`
+- `type class Core.Game.Sacrifices.DestroyShipsEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.functionDestroyShips")]`
+- `type class Core.Game.Sacrifices.ExpandTerritoryEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.expandTerritory")]`
+- `type class Core.Game.Sacrifices.ExploreEnemyEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.functionExploreEnemy")]`
+- `type class Core.Game.Sacrifices.ExploreHarborsEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.functionExploreHarbors")]`
+- `type class Core.Game.Sacrifices.ExploreMapEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.functionExploreMap")]`
+- `type class Core.Game.Sacrifices.GoodExchangeEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.functionGoodExchange")]`
+- `type class Core.Game.Sacrifices.MinerNeedNoFoodEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.minerNeedNoFood")]`
+- `type class Core.Game.Sacrifices.NoEffectModifier : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.noEffect")]`
+- `type class Core.Game.Sacrifices.PeaceTimeEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.peaceTime")]`
+- `type class Core.Game.Sacrifices.ProductionSpeedEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.productionSpeed")]`
+- `type class Core.Game.Sacrifices.RunScriptEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.functionRunScript")]`
+- `type class Core.Game.Sacrifices.ShipSpeedEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.shipSpeed")]`
+- `type class Core.Game.Sacrifices.SoldierArmorEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.soldierArmor")]`
+- `type class Core.Game.Sacrifices.SoldierDamageEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.soldierDamage")]`
+- `type class Core.Game.Sacrifices.SoldierHealEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.functionSoldierHeal")]`
+- `type class Core.Game.Sacrifices.SoldierSpeedEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.soldierSpeed")]`
+- `type class Core.Game.Sacrifices.SpawnSoldierEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.functionSpawnSoldier")]`
+- `type class Core.Game.Sacrifices.WorkerPauseEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.workerPause")]`
+- `type class Core.Game.Settlers.HomelessSettler : Sadk.Engine.Simulation.StackedPiece<Core.Game.Settlers.HomelessSettler, Core.Game.Settlers.IHomelessSettler>, Core.Game.Settlers.IHomelessSettler [NoHome("settlers.noHome")]`
+- `type class Core.Game.Transport.FlagAdmission : Sadk.Engine.Simulation.StackedPiece<Core.Game.Transport.FlagAdmission, Core.Game.Transport.IFlagAdmission>, Core.Game.Transport.IFlagAdmission [FlagAdmission("transport.flagAdmission")]`
+- `type class Core.Game.Transport.NetNextHop : Sadk.Engine.Simulation.StackedPiece<Core.Game.Transport.NetNextHop, Core.Game.Transport.INextHop>, Core.Game.Transport.INextHop [NextHop("transport.nextHop")]`
+- `type class Core.Game.Transport.PackageChooser : Sadk.Engine.Simulation.StackedPiece<Core.Game.Transport.PackageChooser, Core.Game.Transport.IPackageChooser>, Core.Game.Transport.IPackageChooser [PackageChooser("transport.choosePackage")]`
+- `type class Core.Game.Transport.ReturnDepotChooser : Sadk.Engine.Simulation.StackedPiece<Core.Game.Transport.ReturnDepotChooser, Core.Game.Transport.IReturnDepot>, Core.Game.Transport.IReturnDepot [ReturnDepot("transport.returnDepot")]`
+- `type class Core.Game.Transport.StreetCarrier : Sadk.Engine.Simulation.StackedPiece<Core.Game.Transport.StreetCarrier, Core.Game.Transport.ICarrierBehaviour>, Core.Game.Transport.ICarrierBehaviour [CarrierBehaviour("carrier.street")]`
+- `type class Core.Game.Victory.CoinVictory : Core.Game.Victory.SideSumVictory, Core.Game.Victory.IVictoryCondition [VictoryCondition("victory.coin")]`
+- `type class Core.Game.Victory.ConquerVictory : Core.Game.Victory.SideSumVictory, Core.Game.Victory.IVictoryCondition [VictoryCondition("victory.conquer")]`
+- `type class Core.Game.Victory.DestroyAllEnemiesVictory : Core.Game.Victory.VictoryCondition, Core.Game.Victory.IVictoryCondition [VictoryCondition("victory.destroyAllEnemies")]`
+- `type class Core.Game.Victory.EndlessVictory : Core.Game.Victory.VictoryCondition, Core.Game.Victory.IVictoryCondition [VictoryCondition("victory.endless")]`
+- `type class Core.Game.Victory.ScenarioVictory : Core.Game.Victory.VictoryCondition, Core.Game.Victory.IVictoryCondition [VictoryCondition("victory.scenario")]`
+- `type class Core.Game.Village.CoreGameLevelPlot : Core.Game.Village.ILevelPlotRule [Rule()]`
+- `type class Core.Game.Village.CoreGamePlaceBuilding : Core.Game.Village.IPlaceBuildingRule [Rule()]`
+- `type class Core.Game.Village.ProductionCycle : Sadk.Engine.Simulation.StackedPiece<Core.Game.Village.ProductionCycle, Core.Game.Village.IProductionCycle>, Core.Game.Village.IProductionCycle [ProductionCycle("village.production")]`
+- `type class Core.Game.Village.SettlerOrderService : Sadk.Engine.Simulation.StackedPiece<Core.Game.Village.SettlerOrderService, Core.Game.Village.ISettlerOrders>, Core.Game.Village.ISettlerOrders [SettlerOrders("village.orders")]`
+
+Release note: slots have one spelling, `[Slot]` and `[SlotImplementation]`; the old attribute names still work in 0.4, warn in
+a mod's build (SADK0005) and at the game's start, and will not work in a future version.
+
+**The base game's piece names are core.game's** (api-7 of the mod API review; a break in source: the four name classes moved
+from the engine's namespace `Sadk.Engine.Content` to core.game's, and the engine knows no base-game name). `WorkBehaviourNames`
+is `Core.Game.Work.WorkBehaviourNames`, `SettlerClassNames` is `Core.Game.Settlers.SettlerClassNames`, `AiTaskNames` and
+`IAiTaskOrder` are `Core.Game.AI.…`, `SacrificeEffectNames` is `Core.Game.Sacrifices.SacrificeEffectNames`: change the
+`using`. A mod without a reference to core.game writes the registry names as `Sadk.Engine.Content.SlotRegistries.…`. The
+constants, `Of` and `BaseName` are the same; core.game's data stage now writes a building's base behaviour and a good's base
+settler class into the definition (`CoreGameDataStage.FinalFixes`), so the registry holds the name a reader sees.
+
+- `type static class Sadk.Engine.Content.AiTaskNames`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Arrangement = "ai.arrangement"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Cells = "ai.cells"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Conquered = "ai.conquered"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Construction = "ai.construction"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Destruction = "ai.destruction"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Economy = "ai.economy"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Expansion = "ai.expansion"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Military = "ai.military"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.NeedCreation = "ai.needCreation"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Registry = "aiTask"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Sacrifices = "ai.sacrifices"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Selection = "ai.selection"`
+- `static System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Content.AiTaskNames.Base { get; }`
+- `static System.Void Sadk.Engine.Content.AiTaskNames.Check(Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.NamedImplementations named, Sadk.Engine.Diagnostics diagnostics)`
+- `type interface Sadk.Engine.Content.IAiTaskOrder`
+- `System.String? Sadk.Engine.Content.IAiTaskOrder.After { get; }`
+- `type static class Sadk.Engine.Content.SacrificeEffectNames`
+- `const System.String Sadk.Engine.Content.SacrificeEffectNames.Registry = "sacrificeEffect"`
+- `static System.String? Sadk.Engine.Content.SacrificeEffectNames.Of(Sadk.Engine.Content.SacrificeEffectType type)`
+- `type static class Sadk.Engine.Content.SettlerClassNames`
+- `const System.String Sadk.Engine.Content.SettlerClassNames.Carrier = "settler.carrier"`
+- `const System.String Sadk.Engine.Content.SettlerClassNames.Constructor = "settler.constructor"`
+- `const System.String Sadk.Engine.Content.SettlerClassNames.Npc = "settler.npc"`
+- `const System.String Sadk.Engine.Content.SettlerClassNames.Registry = "settlerClass"`
+- `const System.String Sadk.Engine.Content.SettlerClassNames.Soldier = "settler.soldier"`
+- `const System.String Sadk.Engine.Content.SettlerClassNames.Specialist = "settler.specialist"`
+- `const System.String Sadk.Engine.Content.SettlerClassNames.Worker = "settler.worker"`
+- `static System.String? Sadk.Engine.Content.SettlerClassNames.Of(Sadk.Engine.Content.GoodDef good)`
+- `static System.String? Sadk.Engine.Content.SettlerClassNames.Of(Sadk.Engine.Content.SettlerType type)`
+- `type static class Sadk.Engine.Content.WorkBehaviourNames`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.AnimalBreeding = "work.animalBreeding"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Catapult = "work.catapult"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Farming = "work.farming"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Fishing = "work.fishing"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Foresting = "work.foresting"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Hunting = "work.hunting"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Idling = "work.idling"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Mining = "work.mining"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Producing = "work.producing"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Registry = "workBehaviour"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Sacrifice = "work.sacrifice"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Scholar = "work.scholar"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.SettlerBreeding = "work.settlerBreeding"`
+- `static System.String Sadk.Engine.Content.WorkBehaviourNames.BaseName(Sadk.Engine.Content.BuildingWorkingMode mode)`
+- `static System.String Sadk.Engine.Content.WorkBehaviourNames.Of(Sadk.Engine.Content.BuildingDef type)`
+
+Removed with no successor of the same name: one check of every definition's uses, `SlotUses.Check(registry, named,
+diagnostics)` (`[SlotOf]` on the definition's member names the registry), replaces the checks per kind; a mod's own check at
+the load is an `ILoadCheck` (`ModContext.AddLoadCheck`):
+
+- `static System.Void Sadk.Engine.Content.SacrificeEffectNames.Check(Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.NamedImplementations named, Sadk.Engine.Diagnostics diagnostics)`
+- `static System.Void Sadk.Engine.Content.SettlerClassNames.Check(Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.NamedImplementations named, Sadk.Engine.Diagnostics diagnostics)`
+- `static System.Collections.Generic.IEnumerable<Sadk.Engine.Diagnostic> Sadk.Engine.Content.WorkBehaviourNames.Unresolved(Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.NamedImplementations named)`
+- `static System.Void Sadk.Engine.Content.WorkBehaviourNames.Check(Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.NamedImplementations named, Sadk.Engine.Diagnostics diagnostics)`
+- `static System.Void Sadk.Engine.Simulation.PlacementRules.Check(Sadk.Engine.Simulation.SimulationCatalog catalog, Sadk.Engine.Registry.Registry registry, Sadk.Engine.Diagnostics diagnostics)`
+
+The members that name pieces, now marked with `[SlotOf]` (the same type and name). Nothing to change in a mod's source:
+
+- `Sadk.Engine.Content.UseList Sadk.Engine.Content.AiProfileDef.Tasks { get; } [OmitWhenEmpty()]`
+- `System.String Sadk.Engine.Content.GoodDef.SettlerClass { get; set; } [OmitWhenEmpty()]`
+- `Sadk.Engine.Registry.DefList<Sadk.Engine.Content.SlotUse> Sadk.Engine.Content.PlacementSection.Rules { get; }`
+- `Sadk.Engine.Content.SlotUse Sadk.Engine.Content.ProductionSection.Behaviour { get; set; } [OmitWhenEmpty()]`
+- `Sadk.Engine.Registry.DefList<Sadk.Engine.Content.SlotUse> Sadk.Engine.Content.SacrificeDef.NamedEffects { get; } [OmitWhenEmpty()]`
+- `Sadk.Engine.Registry.DefList<Sadk.Engine.Content.SlotUse> Sadk.Engine.Registry.Def.Components { get; } [OmitWhenEmpty()]`
+
+Release note: the names of the base game's work behaviours, settler classes, computer player tasks and sacrifice effects
+moved from `Sadk.Engine.Content` to core.game's namespaces; a definition's uses of pieces are checked by one check over every
+definition kind, a mod's included. The registry checksum changed: a save of 0.3 loads with the warning that its mod set
+differs.
+
+**The members deprecated in 0.3** (each carried `[Obsolete]` with its id for a released version).
+
+- `type class Core.Game.Entities.OriginalPatternFlush : Core.Game.Entities.CoreGamePatternFlush, Core.Game.Entities.IPatternFlushRule [obsolete SADK0002]`
+- `Core.Game.Entities.OriginalPatternFlush.ctor()`
+- `type class Core.Game.Village.OriginalPlaceBuilding : Core.Game.Village.CoreGamePlaceBuilding, Core.Game.Village.IPlaceBuildingRule [obsolete SADK0002]`
+- `Core.Game.Village.OriginalPlaceBuilding.ctor()`
+- `type class Core.Game.Net.OriginalStreetSplit : Core.Game.Net.CoreGameStreetSplit, Core.Game.Net.IStreetSplitRule [obsolete SADK0002]`
+- `Core.Game.Net.OriginalStreetSplit.ctor()`
+- `type class Core.Game.Net.OriginalStreetUpgrade : Core.Game.Net.CoreGameStreetUpgrade, Core.Game.Net.IStreetUpgradeRule [obsolete SADK0002]`
+- `Core.Game.Net.OriginalStreetUpgrade.ctor()`
+- `type class Core.Game.Military.Barracks.OriginalSoldierUpgrade : Core.Game.Military.Barracks.CoreGameSoldierUpgrade, Core.Game.Military.Barracks.ISoldierUpgradeRule [obsolete SADK0002]`
+- `Core.Game.Military.Barracks.OriginalSoldierUpgrade.ctor()`
+  SADK0002. Derive from `CoreGamePatternFlush`, `CoreGamePlaceBuilding`, `CoreGameStreetSplit`, `CoreGameStreetUpgrade`,
+  `CoreGameSoldierUpgrade`: the same classes under the names they have had since 0.3.
+- `System.UInt32 Sadk.Engine.Mods.ModContext.OriginalBuildChecksum { get; init; } [obsolete SADK0001]`
+  SADK0001. It was always 0. A join hash is `NetSession.ContentHash(MatchIdentity.Of(ctx.Simulation, ctx.Registry))`.
+- `const System.Int32 Core.Game.Editing.MapEditing.AiLevels = 3 [obsolete SADK0003]`
+  SADK0003. The levels are data: `MapEditing.ComputerLevels`, `Sadk.Engine.Content.AiLevels.Of(registry)`.
+- `const System.Int32 Core.MapEditor.Shaping.StartMarks.Colours = 8 [obsolete SADK0004]`
+  SADK0004. The colours are the palette's: `Core.Game.Rendering.PlayerPalette.Of(render context).Count`.
+
+Release note: the members 0.3 marked obsolete (SADK0001 to SADK0004) are removed.

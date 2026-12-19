@@ -4,13 +4,12 @@ using Sadk.Engine.Mods;
 namespace Sadk.Engine.Simulation;
 
 /// <summary>
-/// Declares a contract whose implementations are registered by name (docs/remake/mods.md §14.1): an interface whose
-/// implementations are classes with a <see cref="NamedAttribute"/> in the simulation assemblies, collected by the
-/// <see cref="SimulationCatalog"/> into one <see cref="NamedRegistry{T}"/> per contract, the <paramref name="registry"/>
-/// named here. Data names the implementation it wants (core.game's work behaviours: <c>BuildingDef.Production.Behaviour</c>);
-/// a mod adds a name or replaces one by registering a class under it.
+/// The deprecated name of <see cref="SlotAttribute"/> on a piece registry's interface
+/// (<c>[Slot("registry", Pieces = true)]</c>): it declares the same registry and keeps working in this version; a mod that
+/// uses it is named at the start (<see cref="DeprecatedNames"/>).
 /// </summary>
 [ModApi]
+[Obsolete(DeprecatedNames.PieceContract, DiagnosticId = DeprecatedNames.DiagnosticId)]
 [AttributeUsage(AttributeTargets.Interface, Inherited = false)]
 public sealed class NamedContractAttribute(string registry) : Attribute
 {
@@ -21,39 +20,19 @@ public sealed class NamedContractAttribute(string registry) : Attribute
 }
 
 /// <summary>
-/// Registers the class under <paramref name="name"/> in the registry of the one named contract it implements
-/// (<see cref="NamedContractAttribute"/>). A contract's own attribute derives from this one (core.game's
-/// <c>[WorkBehaviour("work.mining")]</c>). The class is concrete; the catalog makes one object of it, which serves every
-/// match of the mod set, so it keeps no state of a match. As a game rule's implementation does
-/// (<see cref="RuleAttribute"/>), its public constructor decides how it stands to the one registered under the name before
-/// it: a constructor that takes the contract <b>wraps</b> it (it gets that object, to call or not: core.game's base classes
-/// pass it on as <c>Below</c>, so a step a mod does not change runs the mod's below), a constructor without parameters
-/// <b>replaces</b> it. Mods stack in load order.
-/// <code><![CDATA[
-/// [Ferry(NavyNames.Ferry)]
-/// public sealed class Patrols(IShipFerry below) : ShipFerry(below)   // wraps core.game's ferry, or a mod's before it
-/// {
-///     protected override bool NeedsRoute(in FerryContext c, int state) => state != Patrolling && base.NeedsRoute(c, state);
-/// }
-/// ]]></code>
+/// The deprecated name of <see cref="SlotImplementationAttribute"/> on a piece (<c>[SlotImplementation("name")]</c>), and
+/// the base of the contracts' own deprecated attributes (core.game's <c>[WorkBehaviour("work.mining")]</c>): the same
+/// thing, working in this version; a mod that uses it is named at the start (<see cref="DeprecatedNames"/>).
 /// </summary>
 [ModApi]
+[Obsolete(DeprecatedNames.PieceImplementation, DiagnosticId = DeprecatedNames.DiagnosticId)]
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public class NamedAttribute(string name) : Attribute
 {
     public string Name { get; } = name;
 
     /// <summary>
-    /// A setting of type bool (a name without a dot is the mod's own) that switches the class, as
-    /// <see cref="RuleAttribute.Setting"/> switches a rule: while it is false the class is not registered, and a name it
-    /// replaces keeps the implementation of the mod before (<c>[PlacementRule("placement.nearWater", Setting = "wideShores")]</c>).
-    /// <para>
-    /// A <see cref="SettingScope.Startup"/> setting decides once, when the mod set's pieces are resolved. A
-    /// <see cref="SettingScope.Match"/> setting decides for each match, when its world is made
-    /// (<see cref="NamedImplementations.ForMatch"/>, fixed for the match): a match with it off has the class out of the name's
-    /// stack, so something must be registered under the name before it (a mod's class, or the command's own handler). A
-    /// class's parameters are settings too (<see cref="StartupSettingAttribute"/>, <see cref="MatchSettingAttribute"/>).
-    /// </para>
+    /// The switch, as <see cref="SlotImplementationAttribute.Setting"/>.
     /// </summary>
     public string? Setting { get; init; }
 }
@@ -61,7 +40,7 @@ public class NamedAttribute(string name) : Attribute
 /// <summary>
 /// One registration of a name: the contract's registry, the name, the mod that brought the class, the class and its object,
 /// the values of its setting properties (<see cref="StartupSettingAttribute"/>, <see cref="MatchSettingAttribute"/>,
-/// <c>[name=value,…]</c> in property name order; empty for none), and the registration it wraps (<see cref="NamedAttribute"/>;
+/// <c>[name=value,…]</c> in property name order; empty for none), and the registration it wraps (<see cref="SlotImplementationAttribute"/>;
 /// null for one that replaces or comes first).
 /// </summary>
 public sealed record NamedImplementation(string Registry, string Name, string Owner, Type Type, object Instance, string Parameters = "",
@@ -129,7 +108,7 @@ public sealed class NamedImplementations
     public static NamedImplementations Empty { get; } = new(SlotSet.Empty);
 
     /// <summary>
-    /// The registry of a contract (<see cref="NamedContractAttribute.Registry"/>), or null when nothing registered in it.
+    /// The registry of a contract (<see cref="SlotAttribute.Name"/> of a slot with <see cref="SlotAttribute.Pieces"/>), or null when nothing registered in it.
     /// </summary>
     public NamedRegistry<NamedImplementation>? Registry(string registry) => registries.GetValueOrDefault(registry);
 
@@ -188,7 +167,7 @@ public sealed class NamedImplementations
 
     /// <summary>
     /// The named implementations of the given types, owner by owner in load order (within an owner by full name). A class
-    /// whose switch (<see cref="NamedAttribute.Setting"/>) is a startup setting that is off in <paramref name="settings"/> is
+    /// whose switch (<see cref="SlotImplementationAttribute.Setting"/>) is a startup setting that is off in <paramref name="settings"/> is
     /// left out; one switched by a match setting is in the set's recipe, and in this set's stacks while the setting's current
     /// value (the profile's) is on (<see cref="ForMatch"/> binds a world's). Its setting properties
     /// (<see cref="StartupSettingAttribute"/>, <see cref="MatchSettingAttribute"/>) are set right after its constructor. A class
@@ -206,9 +185,9 @@ public sealed class NamedImplementations
         new(SlotSet.Resolve(NamedKind.Instance, sources, settings, diagnostics, baseOf));
 
     /// <summary>
-    /// The named implementations' kind of slot: <see cref="NamedAttribute"/> (or a contract's own attribute derived from it)
-    /// on the class, <see cref="NamedContractAttribute"/> on the contract, one slot per registry and name, one class per owner
-    /// and name.
+    /// The pieces' kind of slot: <see cref="SlotImplementationAttribute"/> with a name on the class, <see cref="SlotAttribute"/>
+    /// with <see cref="SlotAttribute.Pieces"/> on the contract, or their deprecated names; one slot per registry and name, one
+    /// class per owner and name.
     /// </summary>
     sealed class NamedKind : SlotDiscovery
     {
@@ -216,29 +195,31 @@ public sealed class NamedImplementations
 
         public override bool Marks(Type t, out Attribute attribute)
         {
-            attribute = t.GetCustomAttribute<NamedAttribute>(false)!;
+            attribute = SlotSpelling.PieceMark(t)!;
             return attribute is not null;
         }
 
-        public override string? KeyOf(Type contract) => contract.GetCustomAttribute<NamedContractAttribute>(false)?.Registry;
+        public override string? KeyOf(Type contract) => SlotSpelling.PieceRegistry(contract);
 
-        public override (string Registry, string Name) Slot(string key, Attribute attribute) => (key, ((NamedAttribute)attribute).Name);
+        public override (string Registry, string Name) Slot(string key, Attribute attribute) => (key, SlotSpelling.NameOf(attribute)!);
 
-        public override string? Setting(Attribute attribute) => ((NamedAttribute)attribute).Setting;
+        public override string? Setting(Attribute attribute) => SlotSpelling.SettingOf(attribute);
 
         public override bool OneClassPerOwner => true;
 
-        public override bool CheckName(string owner, string where, Attribute attribute, Diagnostics diagnostics)
+        public override bool CheckName(string owner, string where, Type t, Attribute attribute, Diagnostics diagnostics)
         {
-            if (!string.IsNullOrEmpty(((NamedAttribute)attribute).Name)) return true;
-            diagnostics.Error(owner, $"a [{Short(attribute)}] class needs a name", where);
+            if (!string.IsNullOrEmpty(SlotSpelling.NameOf(attribute))) return true;
+            diagnostics.Error(owner, attribute is SlotImplementationAttribute
+                ? "a [SlotImplementation] class of a piece registry needs a name" : $"a [{Short(attribute)}] class needs a name", where);
             return false;
         }
 
         public override string NotConcrete(Attribute attribute) => $"a [{Short(attribute)}] class must be concrete";
 
-        public override string NotOneContract(Attribute attribute, int count) =>
-            $"a [{Short(attribute)}] class implements exactly one named contract (one with [NamedContract]); it implements {count}";
+        public override string NotOneContract(Attribute attribute, int count) => attribute is SlotImplementationAttribute
+            ? $"a [SlotImplementation] implements exactly one slot interface (one with [Slot]); it implements {count}"
+            : $"a [{Short(attribute)}] class implements exactly one named contract (one with [NamedContract]); it implements {count}";
 
         public override string TwoContracts(string key, Type known, Type contract) =>
             $"the registry {key} is declared by {known.FullName} and by {contract.FullName}";
@@ -255,6 +236,6 @@ public sealed class NamedImplementations
         public override string SwitchedOverNothing(string where, string registry, string name, string matchSwitch) =>
             $"it is switched by the match setting {matchSwitch}, but nothing is registered under {name} in {registry} before it: a match with it off would have none";
 
-        static string Short(Attribute a) => a.GetType().Name is var n && n.EndsWith("Attribute", StringComparison.Ordinal) ? n[..^9] : a.GetType().Name;
+        static string Short(Attribute a) => SlotSpelling.Short(a);
     }
 }

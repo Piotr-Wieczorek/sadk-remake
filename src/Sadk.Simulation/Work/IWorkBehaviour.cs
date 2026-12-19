@@ -22,19 +22,19 @@ namespace Core.Game.Work;
 /// whose members answer as a building without a job of its own does.
 /// </para>
 /// <para>
-/// One object serves every match of the mod set (<see cref="NamedAttribute"/>): a behaviour keeps no state of a match; what a
+/// One object serves every match of the mod set (<see cref="SlotImplementationAttribute"/>): a behaviour keeps no state of a match; what a
 /// job needs to remember lives on the worker and the building. In compatibility mode the base behaviours run the original's
 /// code in its order, with its random draws; a mod that adds or replaces a behaviour makes the match remake-only (§9.4), and
 /// the match records it (<see cref="NamedImplementations.Record"/>).
 /// </para>
 /// <para>
 /// A behaviour that reads its use's parameters or children checks them when the mod set loads
-/// (<see cref="ISlotUseCheck.CheckParameters"/>, run by <see cref="WorkBehaviourNames.Check"/> for every type that names it),
+/// (<see cref="ISlotUseCheck.CheckParameters"/>, run by <see cref="SlotUses.Check"/> for every type that names it),
 /// so that a malformed definition is a load error and the tick reads the use without failing.
 /// </para>
 /// </summary>
 [ModApi]
-[NamedContract(WorkBehaviourNames.Registry)]
+[Slot(WorkBehaviourNames.Registry, Pieces = true)]
 public interface IWorkBehaviour : ISlotUseCheck
 {
     /// <summary>
@@ -174,11 +174,12 @@ public readonly record struct WorkContext(VillageSystem Village, Worker Worker, 
 /// Registers a work behaviour (<see cref="IWorkBehaviour"/>) under its name; a later mod's class under the same name replaces
 /// the earlier one (<see cref="NamedImplementations"/>).
 /// <code><![CDATA[
-/// [WorkBehaviour("salzfeld.saltWork")]
+/// [SlotImplementation("salzfeld.saltWork")]
 /// public sealed class SaltWork : WorkBehaviour { ... }
 /// ]]></code>
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class WorkBehaviourAttribute(string name) : NamedAttribute(name);
 
 /// <summary>

@@ -517,6 +517,14 @@ public partial class Boot : Node
             Show(new StartMessage(Locale.Format("!engine.modsleftout", string.Join("\n", GameMods.Warnings)), install));
             await ToSignal(GetTree().CreateTimer(3.0, processAlways: true, processInPhysics: false, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
         }
+        if (GameMods.Current?.Deprecations is { Mods.Count: > 0 } deprecated && !Unattended)
+        {
+            // the mods that still write the slots' deprecated attribute names run in this version and will not in a future
+            // one (decision 1 of the mod API review); the load has logged each, the player learns it here
+            HideStartScreen();
+            Show(new StartMessage(Locale.Format(DeprecatedNames.TextKey, deprecated.Titles), install));
+            await ToSignal(GetTree().CreateTimer(3.0, processAlways: true, processInPhysics: false, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
+        }
         GD.Print($"file system: {string.Join(", ", GameAssets.Vfs.Layers.Select(l => $"{l.Name} ({l.Count} files)"))}");
 
         // the mods take over: engine.start, then the intents of the command line once the start has settled

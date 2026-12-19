@@ -90,8 +90,9 @@ public sealed class WorkBehaviourTests
         registry.Define(BaseKinds.Building, "plain", new BuildingDef { Name = "plain" }, "test", 0x3002);
         registry.Freeze();
         var c = SimKit.Catalog(SimKit.CoreGame);
-        Assert.Equal(new[] { "[test] the building lostBuilding runs the work behaviour test.missing, which no mod of the set registers" },
-            WorkBehaviourNames.Unresolved(registry, c.Named).Texts());
+        var errors = new Sadk.Engine.Diagnostics();
+        SlotUses.Check(registry, c.Named, errors);
+        Assert.Equal(new[] { "[test] building 'lostBuilding': unknown work behaviour 'test.missing'" }, errors.Texts());
         var e = Assert.Throws<InvalidOperationException>(() => VillageOf(c).WorkOf(lost));
         Assert.Contains("test.missing", e.Message);
         Assert.Contains("lost", e.Message);
@@ -101,7 +102,7 @@ public sealed class WorkBehaviourTests
     public void AWrongWorkBehaviourClassIsACatalogError()
     {
         var c = SimKit.Build(new[] { SimKit.CoreGame, Mod(typeof(LooseBehaviour)) });
-        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("LooseBehaviour") && e.Contains("exactly one named contract"));
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("LooseBehaviour") && e.Contains("exactly one slot interface"));
     }
 
     // the view the info box reads (SelectionRules.BuildingKind) gives what the working mode tests gave: sacrifice 9, mine

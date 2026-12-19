@@ -34,7 +34,7 @@ public sealed class HighestFirstSettings : ISettingsStage
 /// <c>military.promotionOrder</c> reversed: the target levels the rules below try, highest first. The level made is then the
 /// highest one the output stock can pay for, so the highest soldier that can rise rises.
 /// </summary>
-[Rule(Setting = HighestFirstSettings.Switch)]
+[SlotImplementation(Setting = HighestFirstSettings.Switch)]
 public sealed class HighestFirst(IPromotionOrderRule below) : PromotionOrderLayer(below)
 {
     public override IReadOnlyList<int> Levels(in PromotionOrderQuery query)

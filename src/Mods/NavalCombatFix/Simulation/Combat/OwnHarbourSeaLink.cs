@@ -52,7 +52,7 @@ public sealed record OwnSeaLinkPair(Harbour Home, Harbour Landing, HarbourExit E
 /// computer player's strength counter by its vtable).
 /// </para>
 /// </summary>
-[SeaLink(MilitaryNames.SeaLink)]
+[SlotImplementation(MilitaryNames.SeaLink)]
 public sealed class OwnHarbourSeaLink(ISeaLink below) : SeaLink(below)
 {
     /// <summary><c>AttackersBySea</c>: an attacking building across the water counts and sends through its owner's harbours.</summary>

@@ -27,7 +27,7 @@ public static class SettlerNames
 /// after a stray walk; registered by name (<see cref="NoHomeAttribute"/>). Extend it through <see cref="HomelessSettler"/>.
 /// </summary>
 [ModApi]
-[NamedContract(SettlerNames.NoHomeRegistry)]
+[Slot(SettlerNames.NoHomeRegistry, Pieces = true)]
 public interface IHomelessSettler
 {
     /// <summary>
@@ -107,6 +107,7 @@ public readonly record struct NoHomeContext(SettlerSystem Settlers, Settler Sett
 /// Registers what a settler without a home does (<see cref="IHomelessSettler"/>) under its name.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class NoHomeAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -131,7 +132,7 @@ public sealed class NoHomeAttribute(string name) : NamedAttribute(name);
 /// </para>
 /// </summary>
 [ModApi]
-[NoHome(SettlerNames.NoHome)]
+[SlotImplementation(SettlerNames.NoHome)]
 public class HomelessSettler : StackedPiece<HomelessSettler, IHomelessSettler>, IHomelessSettler
 {
     /// <summary>

@@ -97,7 +97,7 @@ public readonly record struct ChestOpenedQuery(Chest Chest, ChestSystem Chests);
 /// <c>LogicChestSystem::Update</c> S 0052d660). The base game's (<see cref="OriginalChestOpened"/>) is the village's observer.
 /// </summary>
 [ModApi]
-[GameRule("chests.opened")]
+[Slot("chests.opened")]
 public interface IChestOpenedRule
 {
     /// <summary>
@@ -114,7 +114,7 @@ public interface IChestOpenedRule
 /// here: its content is the referee's (<c>Referee_OnChestOpened_SendClaimChest</c> S 00782a60, the second observer, sends
 /// <c>ClaimChest</c> 0xDAC with the chest number; [TODO] S 00782a60: the referee is not built).
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class OriginalChestOpened : IChestOpenedRule
 {
     /// <summary>

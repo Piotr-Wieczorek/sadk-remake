@@ -46,7 +46,7 @@ namespace Core.Game.Work;
 /// <c>GetProductionDuration</c> S 00565ed0 applied to its <see cref="Job.Act"/> ticks.
 /// </para>
 /// <code><![CDATA[
-/// [WorkBehaviour("salzfeld.saltWork")]
+/// [SlotImplementation("salzfeld.saltWork")]
 /// public sealed class SaltWork : StepBehaviour
 /// {
 ///     protected override Job Plan(in WorkContext job)

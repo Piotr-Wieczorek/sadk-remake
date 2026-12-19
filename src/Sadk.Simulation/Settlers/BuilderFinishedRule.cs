@@ -27,7 +27,7 @@ public readonly record struct BuilderFinishedQuery(Building Site, Constructor Bu
 /// A ship site (size 0x10) takes the navy's routine and never asks.
 /// </summary>
 [ModApi]
-[GameRule("construction.builderFinished")]
+[Slot("construction.builderFinished")]
 public interface IBuilderFinishedRule
 {
     /// <summary>
@@ -40,7 +40,7 @@ public interface IBuilderFinishedRule
 /// core.game's <c>construction.builderFinished</c> (<see cref="IBuilderFinishedRule"/>), the original's state 0x1b end in
 /// <c>Constructor::UpdateBuildingConstruction</c> S 0065e1d0: the builder unlinked from its site and sent home.
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class OriginalBuilderFinished : IBuilderFinishedRule
 {
     /// <summary>

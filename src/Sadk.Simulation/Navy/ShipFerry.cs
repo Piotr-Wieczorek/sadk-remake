@@ -45,7 +45,7 @@ public static class NavyNames
 /// name (<see cref="FerryAttribute"/>). Extend it through <see cref="ShipFerry"/>.
 /// </summary>
 [ModApi]
-[NamedContract(NavyNames.FerryRegistry)]
+[Slot(NavyNames.FerryRegistry, Pieces = true)]
 public interface IShipFerry
 {
     /// <summary>
@@ -81,6 +81,7 @@ public readonly record struct FerryContext(NavySystem Navy, Ship Ship)
 /// Registers a ship state machine (<see cref="IShipFerry"/>) under its name.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class FerryAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -102,7 +103,7 @@ public sealed class FerryAttribute(string name) : NamedAttribute(name);
 /// </para>
 /// </summary>
 [ModApi]
-[Ferry(NavyNames.Ferry)]
+[SlotImplementation(NavyNames.Ferry)]
 public class ShipFerry : StackedPiece<ShipFerry, IShipFerry>, IShipFerry
 {
     /// <summary>

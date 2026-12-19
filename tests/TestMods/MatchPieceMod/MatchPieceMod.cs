@@ -42,7 +42,7 @@ public sealed class TollSettings : ISettingsStage
 /// <see cref="Coins"/> into the <see cref="Treasury"/>. In a match whose <c>toll</c> is off the class is not in the stack.
 /// It keeps nothing of the match: the coins are the system's state, saved and checksummed.
 /// </summary>
-[NextHop(TransportNames.NextHop, Setting = TollSettings.Toll)]
+[SlotImplementation(TransportNames.NextHop, Setting = TollSettings.Toll)]
 public sealed class TollRouter(INextHop below) : NetNextHop(below)
 {
     /// <summary>

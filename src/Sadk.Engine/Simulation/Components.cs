@@ -15,7 +15,7 @@ namespace Sadk.Engine.Simulation;
 /// One object serves every match of the mod set, so the type keeps no state of a match: that is the state's.
 /// </para>
 /// <code><![CDATA[
-/// [ComponentType("brewery.yeast")]                  // <Component use="brewery.yeast" limit="6"/>
+/// [SlotImplementation("brewery.yeast")]                  // <Component use="brewery.yeast" limit="6"/>
 /// public sealed class Yeast : IComponentType
 /// {
 ///     public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) =>
@@ -26,7 +26,7 @@ namespace Sadk.Engine.Simulation;
 /// ]]></code>
 /// </summary>
 [ModApi]
-[NamedContract(ComponentTypes.Registry)]
+[Slot(ComponentTypes.Registry, Pieces = true)]
 public interface IComponentType : ISlotUseCheck
 {
     /// <summary>
@@ -59,6 +59,7 @@ public interface IComponentType : ISlotUseCheck
 /// replaces it for the mod set; a mod's own types take its id as prefix by convention.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class ComponentTypeAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -127,41 +128,28 @@ public static class ComponentTypes
         world.Named.TryGet<IComponentType>(Registry, use.Use, out var type) ? type : null;
 
     /// <summary>
-    /// The load's check of every definition's components against a catalog: a component on a definition that is no building
-    /// (the only kind that makes states so far), a name no mod registers, a name listed twice on one definition, or a problem
-    /// the type finds in the parameters (<see cref="ISlotUseCheck.CheckParameters"/>) is an error naming the definition's
-    /// owner, the definition and the use.
+    /// The check of every definition's components against a catalog (a world built outside a mod set): their names and
+    /// parameters (<see cref="SlotUses.Check"/> over <c>Def.Components</c>: a name no mod registers, a name listed twice
+    /// on one definition, a problem the type finds in the parameters), then <see cref="CheckKinds"/>. Each problem is an
+    /// error naming the definition's owner and the definition.
     /// </summary>
     public static void Check(SimulationCatalog catalog, Registry.Registry registry, Diagnostics diagnostics)
     {
+        SlotUses.Check(registry, catalog.Named, diagnostics, Registry);
+        CheckKinds(catalog, registry, diagnostics);
+    }
+
+    /// <summary>
+    /// What a mod set's load checks of the components beside their names and parameters (which its check of every
+    /// definition's pieces covers, <see cref="SlotUses.Check"/>): a component on a definition that is no building (the only
+    /// kind that makes states so far), and the component sections (<see cref="ComponentSections.Check"/>).
+    /// </summary>
+    public static void CheckKinds(SimulationCatalog catalog, Registry.Registry registry, Diagnostics diagnostics)
+    {
         foreach (var kind in registry.Kinds)
             foreach (var e in kind.Entries)
-            {
-                if (e.Definition is not { Components.Count: > 0 } d) continue;
-                if (d is not BuildingDef)
-                {
+                if (e.Definition is { Components.Count: > 0 } d and not BuildingDef)
                     diagnostics.Error(e.Owner, $"components on a {kind.Name} are not made (buildings only): {string.Join(", ", d.Components)}", e.ToString());
-                    continue;
-                }
-                var seen = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var use in d.Components)
-                {
-                    if (!seen.Add(use.Use))
-                    {
-                        diagnostics.Error(e.Owner, $"the component {use.Use} is listed twice", e.ToString());
-                        continue;
-                    }
-                    if (!catalog.Named.TryGet<IComponentType>(Registry, use.Use, out var type))
-                    {
-                        diagnostics.Error(e.Owner, $"unknown component type '{use.Use}'", e.ToString());
-                        continue;
-                    }
-                    IEnumerable<string> problems;
-                    try { problems = type.CheckParameters(use, registry).ToList(); }
-                    catch (Exception x) when (x is FormatException or ArgumentException) { problems = new[] { x.Message }; }
-                    foreach (var p in problems) diagnostics.Error(e.Owner, $"component {use}: {p}", e.ToString());
-                }
-            }
         ComponentSections.Check(catalog, registry, diagnostics);
     }
 }

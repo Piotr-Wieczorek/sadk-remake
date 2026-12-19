@@ -154,7 +154,7 @@ internal sealed class SlotSet
             {
                 if (!kind.Marks(t, out var attribute)) continue;
                 var where = t.FullName ?? t.Name;
-                if (!kind.CheckName(owner, where, attribute, diagnostics)) continue;
+                if (!kind.CheckName(owner, where, t, attribute, diagnostics)) continue;
                 if (!t.IsClass || t.IsAbstract)
                 {
                     diagnostics.Error(owner, kind.NotConcrete(attribute), where);
@@ -231,8 +231,9 @@ internal sealed class SlotSet
 /// <summary>
 /// What tells one kind of slot from another for <see cref="SlotSet"/>: the attribute that marks an implementing class, the key
 /// a contract declares (a rule's name, a registry), the slot a class fills, and the words of the diagnostics. The base game's
-/// two kinds are <see cref="RuleSet"/>'s (<see cref="GameRuleAttribute"/>/<see cref="RuleAttribute"/>) and
-/// <see cref="NamedImplementations"/>'s (<see cref="NamedContractAttribute"/>/<see cref="NamedAttribute"/>).
+/// two kinds are <see cref="RuleSet"/>'s (a <see cref="SlotAttribute"/> that is a rule) and
+/// <see cref="NamedImplementations"/>'s (one with <see cref="SlotAttribute.Pieces"/>); both read the deprecated names too
+/// (<see cref="SlotSpelling"/>).
 /// </summary>
 internal abstract class SlotDiscovery
 {
@@ -258,7 +259,7 @@ internal abstract class SlotDiscovery
     /// </summary>
     public abstract bool OneClassPerOwner { get; }
 
-    public virtual bool CheckName(string owner, string where, Attribute attribute, Diagnostics diagnostics) => true;
+    public virtual bool CheckName(string owner, string where, Type t, Attribute attribute, Diagnostics diagnostics) => true;
 
     public abstract string NotConcrete(Attribute attribute);
 

@@ -26,7 +26,7 @@ namespace Core.Game.Transport;
 /// </para>
 /// </summary>
 [ModApi]
-[FlagAdmission(TransportNames.FlagAdmission)]
+[SlotImplementation(TransportNames.FlagAdmission)]
 public class FlagAdmission : StackedPiece<FlagAdmission, IFlagAdmission>, IFlagAdmission
 {
     // the blocked message's one empty argument, shared by every post (a read-only list: no post can change it)

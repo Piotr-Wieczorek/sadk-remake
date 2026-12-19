@@ -23,7 +23,7 @@ public sealed partial class VillageSystem : IWorkBehaviourView
     /// <summary>
     /// The work behaviour a building type runs (<see cref="WorkBehaviourNames.Of"/>) in the world's mod set; a name no mod
     /// registers is an <c>InvalidOperationException</c> naming the type (a mod set checks its types when it loads,
-    /// <see cref="WorkBehaviourNames.Check"/>).
+    /// <see cref="SlotUses.Check"/>).
     /// </summary>
     public IWorkBehaviour WorkOf(BuildingDef type)
     {
@@ -37,13 +37,13 @@ public sealed partial class VillageSystem : IWorkBehaviourView
 
     /// <summary>
     /// At the world's start: every building type of the world's registry resolved, a type whose behaviour no mod registers
-    /// or whose behaviour refuses its use the load error of a world built outside a mod set (<see cref="WorkBehaviourNames.Check"/>).
+    /// or whose behaviour refuses its use the load error of a world built outside a mod set (<see cref="SlotUses.Check"/>).
     /// </summary>
     void ResolveWorkBehaviours()
     {
         if (World.Registry is not { } registry) return;
         var diagnostics = new Diagnostics();
-        WorkBehaviourNames.Check(registry, World.Named, diagnostics);
+        SlotUses.Check(registry, World.Named, diagnostics, WorkBehaviourNames.Registry);
         if (diagnostics.HasErrors) throw new InvalidOperationException(diagnostics.Errors.First().ToString());
         foreach (var e in registry.Entries(BaseKinds.Building))
             if (e.Definition is BuildingDef d) WorkOf(d);

@@ -77,11 +77,13 @@ public class SacrificeDef : Def
     /// <summary>
     /// The effects registered by name (remake addition, mods.md §14.4), after <see cref="Effects"/> and in their written order:
     /// each names an effect (<c>&lt;Effect use="alchemy.restoreDeposits" scope="territory"/&gt;</c>) that core.game or a mod
-    /// registers under that name (<see cref="SacrificeEffectNames"/>), with the parameters the effect reads. The base game's
+    /// registers under that name (core.game's <c>SacrificeEffectNames</c>), with the parameters the effect reads. The base game's
     /// effects are registered too (<c>sacrifice.soldierDamage</c>, read as <c>arg1</c>, <c>arg2</c>, <c>threshold</c>), so a
     /// definition may name one of them here as well.
     /// </summary>
     [OmitWhenEmpty]
+    [SlotOf(SlotRegistries.SacrificeEffect, What = "sacrifice effect", Unknown = "the sacrifice effect {name}{at} is registered by no mod of the set",
+        Problem = "sacrifice effect {name}: {problem}")]
     public DefList<SlotUse> NamedEffects { get; } = new();
 
     /// <summary>

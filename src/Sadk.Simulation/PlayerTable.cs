@@ -30,7 +30,6 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
     // the warnings' one empty argument, shared by every post (a read-only list: no post can change it)
     static readonly IReadOnlyList<string> EmptyArgument = [""];
 
-    [ModApi]
     public Player this[int index] => players[index];
 
     /// <summary>
@@ -47,7 +46,6 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
     /// <summary>
     /// Whether <c>index</c> names a slot at all (the original does not check a sender's index, game-commands.md §2.2).
     /// </summary>
-    [ModApi]
     public static bool IsSlot(int index) => index >= 0 && index < SlotCount;
 
     public bool IsActive(int index) => IsSlot(index) && players[index].Active;
@@ -56,7 +54,6 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
     /// <c>PlayerTable::HasEnemyOf</c> S 005bdf30: an active player entry that is an enemy of the player (false for an index that
     /// is not a slot).
     /// </summary>
-    [ModApi]
     public bool HasEnemyOf(int player)
     {
         if (!IsSlot(player)) return false;

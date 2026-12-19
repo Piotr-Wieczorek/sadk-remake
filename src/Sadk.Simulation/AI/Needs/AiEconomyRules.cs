@@ -17,7 +17,7 @@ public readonly record struct AiGoodPriorityQuery(int Player, TribeDef Tribe, Go
 /// never chosen. The base game reads the good's <c>gp_setAiPriority</c> weight for the tribe (<see cref="GoodAiSection.Priority"/>);
 /// a mod gives its own good a weight, or changes one by the state of its match through the query's player.
 /// <code><![CDATA[
-/// [Rule]
+/// [SlotImplementation]
 /// public sealed class BannersMatter(IAiGoodPriorityRule below) : AiGoodPriorityLayer(below)
 /// {
 ///     public override int Priority(in AiGoodPriorityQuery q) => q.Good.Key == "hill.banner" ? 40 : base.Priority(q);
@@ -25,7 +25,7 @@ public readonly record struct AiGoodPriorityQuery(int Player, TribeDef Tribe, Go
 /// ]]></code>
 /// </summary>
 [ModApi]
-[GameRule("ai.goodPriority")]
+[Slot("ai.goodPriority")]
 public interface IAiGoodPriorityRule
 {
     int Priority(in AiGoodPriorityQuery query);
@@ -34,7 +34,7 @@ public interface IAiGoodPriorityRule
 /// <summary>
 /// core.game's <c>ai.goodPriority</c>, the original's: S 00554bc0, the good's priority for the tribe, 0 when it has none.
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class OriginalAiGoodPriority : IAiGoodPriorityRule
 {
     /// <summary>
@@ -62,7 +62,7 @@ public readonly record struct AiProducerQuery(TribeDef Tribe, int Good, bool Spe
 /// activated or loaded: null when it builds none. In the base game the first type of the tribe (script order) that produces
 /// the good in its slot 0 or 1, so a mod's second producer of a good is never built unless a rule names it.
 /// <code><![CDATA[
-/// [Rule]
+/// [SlotImplementation]
 /// public sealed class PreferMyMill(IAiProducerRule below) : AiProducerLayer(below)
 /// {
 ///     public override BuildingDef? Producer(in AiProducerQuery q) =>
@@ -71,7 +71,7 @@ public readonly record struct AiProducerQuery(TribeDef Tribe, int Good, bool Spe
 /// ]]></code>
 /// </summary>
 [ModApi]
-[GameRule("ai.producer")]
+[Slot("ai.producer")]
 public interface IAiProducerRule
 {
     BuildingDef? Producer(in AiProducerQuery query);
@@ -81,7 +81,7 @@ public interface IAiProducerRule
 /// core.game's <c>ai.producer</c>, the original's: S 005936e0 and S 00592c40, the first tribe building of the map's kind (normal:
 /// <c>size</c> ≠ 8 and working mode ≠ 3) that produces the good in slot 0 or 1.
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class OriginalAiProducer : IAiProducerRule
 {
     /// <summary>

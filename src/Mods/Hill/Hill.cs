@@ -47,7 +47,7 @@ public sealed class HillSettings : ISettingsStage
 /// <summary>
 /// With the setting on, every match but a scenario is a match for the hill.
 /// </summary>
-[Rule(Setting = HillSettings.HoldTheHill)]
+[SlotImplementation(Setting = HillSettings.HoldTheHill)]
 public sealed class HillMatches(IVictoryConditionRule below) : VictoryConditionLayer(below)
 {
     public override string Condition(in VictoryConditionQuery q) => q.Mode == WinConditions.Scenario ? base.Condition(q) : HoldTheHill.Name;
@@ -66,7 +66,7 @@ public sealed class HillState : SimSystem
 /// The victory condition: a player holds the hill while it owns more than half of the hill's cells; who holds it for
 /// <see cref="Ticks"/> ticks without a break wins. The quest shows the held ticks of the goal.
 /// </summary>
-[VictoryCondition(Name, Title = "Hold the hill")]
+[SlotImplementation(Name), VictoryConditionTitle("Hold the hill")]
 public sealed class HoldTheHill : VictoryCondition
 {
     public const string Name = "hill.hold";
@@ -157,7 +157,7 @@ public sealed class WantBanners : SimSystem
 /// <summary>
 /// The computer players weigh banners as they weigh planks (a priority of 100 where the good names none for the tribe).
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class BannersMatter(IAiGoodPriorityRule below) : AiGoodPriorityLayer(below)
 {
     public override int Priority(in AiGoodPriorityQuery q)
@@ -171,7 +171,7 @@ public sealed class BannersMatter(IAiGoodPriorityRule below) : AiGoodPriorityLay
 /// A computer player defending the hill attacks only with twice the defenders' strength: the attack rule built on the one
 /// below (a candidate is too weak below a ratio of 4, the squared ratio of twice the strength).
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class CarefulAttackers(IAiAttackRule below) : AiAttackLayer(below)
 {
     public override bool TooWeak(in AiAttackQuery q) => q.Ratio < 4f || base.TooWeak(q);

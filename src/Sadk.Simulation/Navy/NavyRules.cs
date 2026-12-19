@@ -18,7 +18,7 @@ public readonly record struct RouteCapacityQuery(ShipRoute Route, int Player, bo
 /// gives a second ship of the same player none: a mod that raises the capacity for ferries says where they dock.
 /// </summary>
 [ModApi]
-[GameRule("navy.routeCapacity")]
+[Slot("navy.routeCapacity")]
 public interface IRouteCapacityRule
 {
     /// <summary>
@@ -30,7 +30,7 @@ public interface IRouteCapacityRule
 /// <summary>
 /// The original's capacity: one ship per player and route (S 005b6d30, <c>!HasPlayerEntry</c> S 005b6bb0).
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class OriginalRouteCapacity : IRouteCapacityRule
 {
     /// <inheritdoc/>

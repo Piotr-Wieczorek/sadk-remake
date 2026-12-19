@@ -82,6 +82,49 @@ namespace Sadk.Headless;
 /// </summary>
 static partial class Program
 {
+    /// <summary>
+    /// A command of the program: its name, what runs it with the options and the positional arguments (null: they are not the
+    /// command's, the usage is printed) and its usage lines, each after the program's name; a line that starts with
+    /// <c>#</c> is a note.
+    /// </summary>
+    sealed record Command(string Name, Func<Dictionary<string, string>, List<string>, int?> Run, params string[] Usage);
+
+    /// <summary>
+    /// The program's commands, in the order the usage lists them: the dispatch and the usage both read this table, so a new
+    /// command is one entry.
+    /// </summary>
+    static readonly Command[] Commands =
+    [
+        new("convert", (o, _) => ConvertCommand(o),
+            "convert|check [--install=<game folder>] [--out=<folder>] [--full] [--jobs=<n>] [--accept-differences]"),
+        new("check", (o, _) => CheckCommand(o)),
+        new("verify", (o, _) => VerifyCommand(o),
+            "verify [--install=<game folder>] [--out=<folder>] [--game-folder=<folder>]",
+            "verify --map=<name or file.sadkmap> [--map-code=allow|without] [--enable=<id>,<id>]"),
+        new("compare", (_, p) => p.Count == 2 ? CompareCommand(p[0], p[1]) : null,
+            "compare <conversion a> <conversion b>"),
+        new("reference", (o, _) => ReferenceCommand(o),
+            "reference --install=<original> --name=<id> [--exe-kind=<kind>] [--drm-free=<exe>] [--description=<text>] --out=<file.json.gz>"),
+        new("validate-mods", (o, _) => ValidateModsCommand(o),
+            "validate-mods [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>] [--profile=<name>] [--setting=<name>=<value>;...] [--mod=<id>]"),
+        new("replay", (o, _) => ReplayCommand(o),
+            "replay --log=<file.sadkreplay> [--ticks=<n>] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>] [--setting=<name>=<value>;...]"),
+        new("world", (o, _) => WorldCommand(o),
+            "world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--victory=<name>] [--seed=<n>] [--god[=<slots>]] [--commands=<file>] [--enable=<id>,<id>] [--setting=<name>=<value>;...] [--ticks=<n>] [--log=<file>] [--save=<file.aav>] [--navy]",
+            "world --load=<file.aav> [--commands=<file>] [--ticks=<n>] [--save=<file.aav>] [--navy] [--slow=<ms>] [--census]",
+            "world --map=<name> --roundtrip=<tick>,<tick> [--ticks=<end>] [--commands=<file>] [--save=<folder>]"),
+        new("host", (o, _) => HostCommand(o),
+            "host --map=<name> --slots=<list with remote slots> [--port=<n>] [--password=<text>] [--name=<text>] [--seed=<n>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>[:<part>]] [--ping=<s>] [--stall-timeout=<s>] [--wait=<s>]"),
+        new("join", (o, _) => JoinCommand(o),
+            "join [--port=<n>] [--password=<text>] [--name=<text>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>[:<part>]] [--stall-timeout=<s>] [--wait=<s>]",
+            "# a map's own mods are loaded with it (world, replay, host, join); --map-code=allow|without says whether its code runs"),
+        new("audit", (o, _) => AuditCommand(o),
+            "audit [--repo=<folder>] [--out=<file>] [--format=md|json]"),
+        new("defs", (o, _) => DefsCommand(o),
+            "defs [--to=<folder>] [--install=<game folder>] [--out=<conversion>] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]",
+            "defs --guide=<file.md>"),
+    ];
+
     static int Main(string[] args)
     {
         if (args.Length == 0) return Usage();
@@ -90,22 +133,7 @@ static partial class Program
         var positional = args.Skip(1).Where(a => !a.StartsWith("--")).ToList();
         try
         {
-            return args[0] switch
-            {
-                "convert" => ConvertCommand(opts),
-                "check" => CheckCommand(opts),
-                "verify" => VerifyCommand(opts),
-                "compare" when positional.Count == 2 => CompareCommand(positional[0], positional[1]),
-                "reference" => ReferenceCommand(opts),
-                "validate-mods" => ValidateModsCommand(opts),
-                "replay" => ReplayCommand(opts),
-                "world" => WorldCommand(opts),
-                "host" => HostCommand(opts),
-                "join" => JoinCommand(opts),
-                "audit" => AuditCommand(opts),
-                "defs" => DefsCommand(opts),
-                _ => Usage(),
-            };
+            return Array.Find(Commands, c => c.Name == args[0])?.Run(opts, positional) ?? Usage();
         }
         catch (Sadk.Engine.Simulation.MissingTribeException e)
         {
@@ -122,22 +150,12 @@ static partial class Program
     static int Usage()
     {
         Console.Error.WriteLine($"game {Sadk.Engine.Mods.EngineInfo.Version}, lockstep build {Sadk.Session.LockstepBuild.Short}");
-        Console.Error.WriteLine("usage: Sadk.Headless convert|check [--install=<game folder>] [--out=<folder>] [--full] [--jobs=<n>] [--accept-differences]");
-        Console.Error.WriteLine("       Sadk.Headless verify [--install=<game folder>] [--out=<folder>] [--game-folder=<folder>]");
-        Console.Error.WriteLine("       Sadk.Headless verify --map=<name or file.sadkmap> [--map-code=allow|without] [--enable=<id>,<id>]");
-        Console.Error.WriteLine("       Sadk.Headless compare <conversion a> <conversion b>");
-        Console.Error.WriteLine("       Sadk.Headless reference --install=<original> --name=<id> [--exe-kind=<kind>] [--drm-free=<exe>] [--description=<text>] --out=<file.json.gz>");
-        Console.Error.WriteLine("       Sadk.Headless validate-mods [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>] [--profile=<name>] [--setting=<name>=<value>;...] [--mod=<id>]");
-        Console.Error.WriteLine("       Sadk.Headless replay --log=<file.sadkreplay> [--ticks=<n>] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>] [--setting=<name>=<value>;...]");
-        Console.Error.WriteLine("       Sadk.Headless world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--victory=<name>] [--seed=<n>] [--god[=<slots>]] [--commands=<file>] [--enable=<id>,<id>] [--setting=<name>=<value>;...] [--ticks=<n>] [--log=<file>] [--save=<file.aav>] [--navy]");
-        Console.Error.WriteLine("       Sadk.Headless world --load=<file.aav> [--commands=<file>] [--ticks=<n>] [--save=<file.aav>] [--navy] [--slow=<ms>] [--census]");
-        Console.Error.WriteLine("       Sadk.Headless world --map=<name> --roundtrip=<tick>,<tick> [--ticks=<end>] [--commands=<file>] [--save=<folder>]");
-        Console.Error.WriteLine("       Sadk.Headless host --map=<name> --slots=<list with remote slots> [--port=<n>] [--password=<text>] [--name=<text>] [--seed=<n>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>[:<part>]] [--ping=<s>] [--stall-timeout=<s>] [--wait=<s>]");
-        Console.Error.WriteLine("       Sadk.Headless join [--port=<n>] [--password=<text>] [--name=<text>] [--commands=<file>] [--ticks=<n>] [--desync-at=<tick>[:<part>]] [--stall-timeout=<s>] [--wait=<s>]");
-        Console.Error.WriteLine("       a map's own mods are loaded with it (world, replay, host, join); --map-code=allow|without says whether its code runs");
-        Console.Error.WriteLine("       Sadk.Headless audit [--repo=<folder>] [--out=<file>] [--format=md|json]");
-        Console.Error.WriteLine("       Sadk.Headless defs [--to=<folder>] [--install=<game folder>] [--out=<conversion>] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]");
-        Console.Error.WriteLine("       Sadk.Headless defs --guide=<file.md>");
+        bool first = true;
+        foreach (var line in Commands.SelectMany(c => c.Usage))
+        {
+            Console.Error.WriteLine(line.StartsWith("# ", StringComparison.Ordinal) ? "       " + line[2..] : (first ? "usage: " : "       ") + "Sadk.Headless " + line);
+            first = false;
+        }
         return 2;
     }
 

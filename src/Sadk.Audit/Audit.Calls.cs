@@ -56,8 +56,8 @@ public sealed partial class Audit
 
     /// <summary>
     /// The member a call sits in can be replaced by a mod: it belongs to a named implementation (a class with a
-    /// <c>[Named]</c>-derived attribute such as <c>[Rule]</c>, <c>[Ferry]</c>, <c>[ReturnDepot]</c>, or one implementing a
-    /// <c>[GameRule]</c> or <c>[NamedContract]</c> interface), which a mod's own registered under the name replaces whole.
+    /// <c>[SlotImplementation]</c>, or one of the slots' deprecated names, or one implementing a <c>[Slot]</c> interface), which
+    /// a mod's own registered under the name replaces whole.
     /// A virtual member of any other class is not enough: nothing lets a mod put its subclass there.
     /// </summary>
     static bool Replaceable(ISymbol? caller)
@@ -65,7 +65,7 @@ public sealed partial class Audit
         for (var type = caller?.ContainingType; type is not null; type = type.ContainingType)
         {
             if (type.GetAttributes().Any(a => IsNamedAttribute(a.AttributeClass))) return true;
-            if (type.AllInterfaces.Any(i => i.GetAttributes().Any(a => a.AttributeClass?.Name is "GameRuleAttribute" or "NamedContractAttribute"))) return true;
+            if (type.AllInterfaces.Any(i => i.GetAttributes().Any(a => a.AttributeClass?.Name is "SlotAttribute" or "GameRuleAttribute" or "NamedContractAttribute"))) return true;
         }
         return false;
     }
@@ -73,7 +73,7 @@ public sealed partial class Audit
     static bool IsNamedAttribute(INamedTypeSymbol? attribute)
     {
         for (var a = attribute; a is not null; a = a.BaseType)
-            if (a.Name is "NamedAttribute" or "RuleAttribute") return true;
+            if (a.Name is "SlotImplementationAttribute" or "NamedAttribute" or "RuleAttribute") return true;
         return false;
     }
 

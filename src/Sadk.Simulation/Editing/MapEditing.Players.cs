@@ -106,13 +106,6 @@ public sealed partial class MapEditing
     }
 
     /// <summary>
-    /// The original's three computer levels (0 easy, 1 medium, 2 hard: <c>Game_CreatePlayersFromDescriptor</c> S 005abb60). The
-    /// levels a slot can have are data since 0.3.1: <see cref="ComputerLevels"/>.
-    /// </summary>
-    [Obsolete("the levels are data: MapEditing.ComputerLevels (Sadk.Engine.Content.AiLevels.Of(registry)); removed in 0.4", DiagnosticId = "SADK0003")]
-    public const int AiLevels = 3;
-
-    /// <summary>
     /// The computer levels a slot can have (MapInfo's computer level per slot, map-format.md §4.2): the levels the match setups
     /// offer (<see cref="Sadk.Engine.Content.AiLevels"/>), the original's three (0 easy, 1 medium, 2 hard) and those of the mods.
     /// </summary>

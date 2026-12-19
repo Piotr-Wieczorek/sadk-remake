@@ -88,12 +88,13 @@ public class GoodDef : Def
 
     /// <summary>
     /// The settler class a settler of this profession is made of (docs/remake/mods.md §14.4): a name registered in the mod
-    /// set's registry <see cref="SettlerClassNames.Registry"/> (core.game's <c>[SettlerClass("…")]</c>), so a mod's profession
+    /// set's registry <see cref="SlotRegistries.SettlerClass"/> (core.game's <c>[SlotImplementation("…")]</c>), so a mod's profession
     /// runs a state machine of its own. Empty (the original's goods, which have no such field): the base class of
-    /// <see cref="SettlerType"/> (<see cref="SettlerClassNames.Of(GoodDef)"/>), the class the original's creator picks by the type
+    /// <see cref="SettlerType"/> (core.game's data stage writes its name here, <c>SettlerClassNames.WriteBaseNames</c>), the class the original's creator picks by the type
     /// (<c>NSettlers::System::CreateSettler</c> S 00656500).
     /// </summary>
     [OmitWhenEmpty]
+    [SlotOf(SlotRegistries.SettlerClass, What = "settler class", Unknown = "the settler class {name} is registered by no mod of the set")]
     public string SettlerClass { get => settlerClass; set => Set(ref settlerClass, value); }
 
     /// <summary>

@@ -57,7 +57,7 @@ public static class VictoryConditionNames
     public static IReadOnlyList<(string Name, string Title)> Added(SimulationCatalog catalog) =>
         catalog.Named.Registry(Registry)?.Entries
             .Where(e => !Base.Contains(e.Name))
-            .Select(e => (e.Name, e.Value.Type.GetCustomAttribute<VictoryConditionAttribute>()?.Title ?? e.Name))
+            .Select(e => (e.Name, VictoryConditionTitleAttribute.Of(e.Value.Type) ?? e.Name))
             .ToList() ?? new List<(string, string)>();
 }
 
@@ -76,7 +76,7 @@ public readonly record struct VictoryConditionQuery(int Mode, string? Chosen = n
 /// original's numbers (<see cref="OriginalVictoryCondition"/>); a mod names its own condition, usually behind a startup
 /// setting, and leaves the numbers it does not take to the rule below:
 /// <code><![CDATA[
-/// [Rule(Setting = "holdTheHill")]
+/// [SlotImplementation(Setting = "holdTheHill")]
 /// public sealed class HillMatches(IVictoryConditionRule below) : VictoryConditionLayer(below)
 /// {
 ///     public override string Condition(in VictoryConditionQuery q) => q.Mode == WinConditions.Scenario ? base.Condition(q) : "hill.hold";
@@ -84,7 +84,7 @@ public readonly record struct VictoryConditionQuery(int Mode, string? Chosen = n
 /// ]]></code>
 /// </summary>
 [ModApi]
-[GameRule("victory.condition")]
+[Slot("victory.condition")]
 public interface IVictoryConditionRule
 {
     string Condition(in VictoryConditionQuery query);
@@ -95,7 +95,7 @@ public interface IVictoryConditionRule
 /// <c>IsVictoryReached</c> S 00535870, <c>VictoryCond_UpdateQuestText</c> S 0053a9d0, the mode-5 branch of
 /// <c>VictoryCond_Update</c> S 00535d70): 1, 2, 3 and 5 their conditions, every other number the endless one.
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class OriginalVictoryCondition : IVictoryConditionRule
 {
     /// <summary>
@@ -160,7 +160,7 @@ public readonly record struct VictoryContext(VictorySystem Victory, int Mode)
 /// </para>
 /// </summary>
 [ModApi]
-[NamedContract(VictoryConditionNames.Registry)]
+[Slot(VictoryConditionNames.Registry, Pieces = true)]
 public interface IVictoryCondition
 {
     /// <summary>
@@ -213,12 +213,33 @@ public interface IVictoryCondition
 /// </para>
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class VictoryConditionAttribute(string name) : NamedAttribute(name)
 {
     /// <summary>
     /// The lobby's entry for the condition, a text key (<c>!HOLD_THE_HILL</c>) or a text; the name when not given.
     /// </summary>
     public string? Title { get; init; }
+}
+
+/// <summary>
+/// The lobby's entry for a victory condition (<see cref="IVictoryCondition"/>) the base game does not have: a text key
+/// (<c>!HOLD_THE_HILL</c>) or a text. It shows in the free game's lobby after the original's four; a condition without the
+/// attribute shows under its name. Choosing it names it in the set-up (<see cref="MatchSetup.Victory"/>).
+/// </summary>
+[ModApi(Since = "0.4")]
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class VictoryConditionTitleAttribute(string title) : Attribute
+{
+    public string Title { get; } = title;
+
+    /// <summary>
+    /// The title a condition's class gives (this attribute, or the deprecated <c>[VictoryCondition(…, Title = …)]</c>), or null.
+    /// </summary>
+#pragma warning disable SADK0005 // the deprecated name is read
+    public static string? Of(Type condition) =>
+        condition.GetCustomAttribute<VictoryConditionTitleAttribute>(false)?.Title ?? condition.GetCustomAttribute<VictoryConditionAttribute>(false)?.Title;
+#pragma warning restore SADK0005
 }
 
 /// <summary>
@@ -353,7 +374,7 @@ public abstract class VictoryCondition : StackedPiece<VictoryCondition, IVictory
 /// eliminations are still tracked.
 /// </summary>
 [ModApi]
-[VictoryCondition(VictoryConditionNames.Endless)]
+[SlotImplementation(VictoryConditionNames.Endless)]
 public class EndlessVictory : VictoryCondition
 {
     /// <summary>
@@ -371,7 +392,7 @@ public class EndlessVictory : VictoryCondition
 /// Mode 1, <see cref="VictoryConditionNames.DestroyAllEnemies"/>: no enemy owns a headquarters.
 /// </summary>
 [ModApi]
-[VictoryCondition(VictoryConditionNames.DestroyAllEnemies)]
+[SlotImplementation(VictoryConditionNames.DestroyAllEnemies)]
 public class DestroyAllEnemiesVictory : VictoryCondition
 {
     /// <summary>
@@ -486,7 +507,7 @@ public abstract class SideSumVictory : VictoryCondition
 /// <see cref="VictorySystem.TerritoryThreshold"/>.
 /// </summary>
 [ModApi]
-[VictoryCondition(VictoryConditionNames.Conquer)]
+[SlotImplementation(VictoryConditionNames.Conquer)]
 public class ConquerVictory : SideSumVictory
 {
     /// <summary>
@@ -521,7 +542,7 @@ public class ConquerVictory : SideSumVictory
 /// Mode 3, <see cref="VictoryConditionNames.Coin"/>: the side's coins above <see cref="VictorySystem.CoinThreshold"/>.
 /// </summary>
 [ModApi]
-[VictoryCondition(VictoryConditionNames.Coin)]
+[SlotImplementation(VictoryConditionNames.Coin)]
 public class CoinVictory : SideSumVictory
 {
     /// <summary>
@@ -556,7 +577,7 @@ public class CoinVictory : SideSumVictory
 /// Mode 5, <see cref="VictoryConditionNames.Scenario"/>: the main quests decide, for the local player.
 /// </summary>
 [ModApi]
-[VictoryCondition(VictoryConditionNames.Scenario)]
+[SlotImplementation(VictoryConditionNames.Scenario)]
 public class ScenarioVictory : VictoryCondition
 {
     /// <summary>

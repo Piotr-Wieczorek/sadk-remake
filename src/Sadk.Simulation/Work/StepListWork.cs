@@ -56,7 +56,7 @@ namespace Core.Game.Work;
 /// takes any <see cref="ITargetQuery"/>.
 /// <para>
 /// The list is checked when the mod set loads and when a world starts (<see cref="CheckParameters(SlotUse, Registry, NamedImplementations)"/>, run by
-/// <see cref="WorkBehaviourNames.Check"/>): an unknown step, kind, query or good, a
+/// <see cref="SlotUses.Check"/>): an unknown step, kind, query or good, a
 /// missing or malformed parameter, a parameter the step does not take, a <c>WalkTo target="found"</c> without a <c>Find</c>
 /// before it, a misplaced <c>Otherwise</c>, each a load error naming the file, the line, the step's number and the step. The
 /// plan (<see cref="Plan"/>) is the checked list read once per production section, a function of the definition only.
@@ -67,7 +67,7 @@ namespace Core.Game.Work;
 /// as it shortens a producing building's production time (<c>GetProductionDuration</c> S 00565ed0).
 /// </para>
 /// </summary>
-[WorkBehaviour(Name)]
+[SlotImplementation(Name)]
 public sealed class StepListWork : StepBehaviour, INamedSlotUseCheck
 {
     public const string Name = "work.steps";

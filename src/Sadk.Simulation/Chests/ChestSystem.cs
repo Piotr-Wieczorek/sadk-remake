@@ -119,7 +119,6 @@ public sealed partial class ChestSystem : SimSystem, IEntityProvider
     /// of the content kind (ctor S 00539240: no owner, no content, a new unique id, grid bit 0x400 on the cell) appended, and
     /// "chest added" (<c>NotifyChestAdded</c> S 00531ba0). The original checks nothing; a cell outside the map throws here.
     /// </summary>
-    [ModApi]
     public Chest AddChest(int contentKind, MapPos cell)
     {
         var map = World.System<MapSystem>();

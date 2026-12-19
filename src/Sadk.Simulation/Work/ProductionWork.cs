@@ -1,3 +1,4 @@
+using Sadk.Engine.Simulation;
 using Core.Game.Settlers;
 using Core.Game.Statistics;
 using Core.Game.Village;
@@ -61,7 +62,7 @@ public abstract class ProductionWork : WorkBehaviour
 /// Working mode 6 (<c>BuildingWorkingMode_Producing</c>): the product brought out after each cycle; the production time
 /// scaled by the production-speed factor; a mine when the type's size is 8.
 /// </summary>
-[WorkBehaviour(WorkBehaviourNames.Producing)]
+[SlotImplementation(WorkBehaviourNames.Producing)]
 public sealed class ProducingWork : ProductionWork
 {
     /// <summary>
@@ -90,7 +91,7 @@ public sealed class ProducingWork : ProductionWork
 /// <summary>
 /// Working mode 4 (<c>BuildingWorkingMode_SettlerBreeding</c>): the produced settler good released after the cycle.
 /// </summary>
-[WorkBehaviour(WorkBehaviourNames.SettlerBreeding)]
+[SlotImplementation(WorkBehaviourNames.SettlerBreeding)]
 public sealed class SettlerBreedingWork : ProductionWork
 {
     /// <summary>
@@ -124,7 +125,7 @@ public sealed class SettlerBreedingWork : ProductionWork
 /// Working mode 10 (<c>BuildingWorkingMode_AnimalBreeding</c>): the produced animal released after the cycle; no start with
 /// more than 19 animals in the block; the production time scaled by the production-speed factor.
 /// </summary>
-[WorkBehaviour(WorkBehaviourNames.AnimalBreeding)]
+[SlotImplementation(WorkBehaviourNames.AnimalBreeding)]
 public sealed class AnimalBreedingWork : ProductionWork
 {
     /// <summary>

@@ -19,7 +19,7 @@ namespace NavalCombatFix.Combat;
 /// S 007775f0). The layer below answers first; with <see cref="RetreatHarbours.Own"/> it is the only answer.
 /// </para>
 /// </summary>
-[NoHome(SettlerNames.NoHome)]
+[SlotImplementation(SettlerNames.NoHome)]
 public sealed class RetreatByShip(IHomelessSettler below) : HomelessSettler(below)
 {
     /// <summary><c>ValidRetreatHarbors</c>: the harbours a ship picks stranded soldiers up from; <see cref="RetreatHarbours.Own"/> is off.</summary>

@@ -7,7 +7,7 @@ using Sadk.Slots.Generator;
 namespace Sadk.Tests.Simulation;
 
 /// <summary>
-/// The slots' source generator (docs/remake/mods.md §14, item 7) through Roslyn's generator driver: a <c>[GameRule]</c>
+/// The slots' source generator (docs/remake/mods.md §14, item 7) through Roslyn's generator driver: a <c>[Slot]</c>
 /// interface gets its layer class, which compiles, carries the interface's mark and forwards every member (a query by
 /// <c>in</c>, a <c>ref</c> and an <c>out</c> parameter, a default value, a member with a default body, a property, a member of a
 /// base interface) to the layer below in the shape of the hand-written layers it replaces; a class of the layer's name the
@@ -18,7 +18,7 @@ public sealed class SlotsGeneratorTests
 {
     static readonly ImmutableArray<MetadataReference> References = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
         .Split(Path.PathSeparator).Where(p => Path.GetFileName(p).StartsWith("System", StringComparison.Ordinal) || Path.GetFileName(p) is "netstandard.dll" or "mscorlib.dll")
-        .Append(typeof(GameRuleAttribute).Assembly.Location)
+        .Append(typeof(SlotAttribute).Assembly.Location)
         // the [ModApi] mark lives at the bottom of the engine's assemblies (Sadk.Formats), forwarded from Sadk.Engine
         .Append(typeof(Sadk.Engine.ModApiAttribute).Assembly.Location).Distinct()
         .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToImmutableArray();
@@ -46,7 +46,7 @@ public sealed class SlotsGeneratorTests
         public interface IBase { int Old(in CountQuery q); }
 
         [ModApi]
-        [GameRule("probe.count")]
+        [Slot("probe.count")]
         public interface ICountRule : IBase
         {
             int Count(in CountQuery query);
@@ -56,7 +56,7 @@ public sealed class SlotsGeneratorTests
             int Limit { get; }
         }
 
-        [GameRule("probe.kept")]
+        [Slot("probe.kept")]
         public interface IKeptRule { int Kept(int x); }
 
         public abstract class KeptLayer(IKeptRule below) : StackedRule<IKeptRule>(below), IKeptRule
@@ -84,6 +84,28 @@ public sealed class SlotsGeneratorTests
         var countLayer = output.GetTypeByMetadataName("Probe.CountLayer")!;
         Assert.True(countLayer.IsAbstract);
         Assert.Equal(6, countLayer.GetMembers().OfType<IMethodSymbol>().Count(m => m.IsVirtual && m.MethodKind is MethodKind.Ordinary or MethodKind.PropertyGet));
+    }
+
+    // the slot's two spellings: a rule under its deprecated name gets its layer as before, a piece registry gets none
+    [Fact]
+    public void TheDeprecatedNameGetsItsLayerAndAPieceRegistryNone()
+    {
+        var (output, generated) = Run("""
+            using Sadk.Engine.Simulation;
+            namespace Probe;
+
+            #pragma warning disable SADK0005
+            [GameRule("probe.old")]
+            public interface IOldRule { int Old(int x); }
+            #pragma warning restore SADK0005
+
+            [Slot("probe.pieces", Pieces = true)]
+            public interface IPiece { int Piece(int x); }
+            """);
+        Assert.Empty(Errors(output));
+        var layer = Assert.Single(generated);
+        Assert.Contains("public abstract class OldLayer(global::Probe.IOldRule below) : global::Sadk.Engine.Simulation.StackedRule<global::Probe.IOldRule>(below), global::Probe.IOldRule", layer);
+        Assert.Null(output.GetTypeByMetadataName("Probe.PieceLayer"));
     }
 
     [Theory]

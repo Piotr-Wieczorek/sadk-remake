@@ -25,7 +25,7 @@ namespace NavalCombatFix.Combat;
 /// </list>
 /// What it remembers (the waits) is <see cref="CombatBook"/>'s, saved with the match.
 /// </summary>
-[MilitaryMission(NavyNames.MilitaryMission)]
+[SlotImplementation(NavyNames.MilitaryMission)]
 public sealed class NavalMission(IMilitaryMission below) : MilitaryMission(below)
 {
     /// <summary>

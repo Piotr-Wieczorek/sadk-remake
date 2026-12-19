@@ -42,7 +42,7 @@ public sealed partial class AiPlayer
         {
             // switched off for this match (the load checked that the set registers it)
             if (registry is null || !registry.TryGet(use.Use, out var registered) || registered.Instance is not IAiTask task) continue;
-            var anchor = registered.Type.GetCustomAttribute<AiTaskAttribute>()?.After ?? AiTaskNames.Base[^1];
+            var anchor = registered.Type.GetCustomAttributes(false).OfType<IAiTaskOrder>().FirstOrDefault()?.After ?? AiTaskNames.Base[^1];
             int at = IndexOf(anchor);
             // the load refuses an anchor that is no base task; a catalog built past the load (a test's) is a programming error
             if (at < 0)

@@ -116,19 +116,16 @@ public sealed partial class Fight : IFightView
     /// <summary>
     /// <c>Fight::AddShip</c> S 005706f0: the ship appended.
     /// </summary>
-    [ModApi]
     public void AddShip(EntityId ship) => ships.Add(ship);
 
     /// <summary>
     /// <c>Fight::RemoveShip</c> S 00571500: the ship out of the list.
     /// </summary>
-    [ModApi]
     public void RemoveShip(EntityId ship) => ships.Remove(ship);
 
     /// <summary>
     /// The last ship out of the list (the fight's destructor while a ship's link cannot be resolved).
     /// </summary>
-    [ModApi]
     public void RemoveLastShip() => ships.RemoveAt(ships.Count - 1);
 
     /// <summary>

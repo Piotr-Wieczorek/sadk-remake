@@ -25,7 +25,7 @@ public sealed class AiTaskLog : SimSystem
 /// <summary>
 /// Logs its runs every <c>every</c> ticks (1 or more), after the military; it reads the tick the wrapped military last ran.
 /// </summary>
-[AiTask(Name, After = AiTaskNames.Military)]
+[SlotImplementation(Name), AiTaskAfter(AiTaskNames.Military)]
 public sealed class LoggingAiTask : AiTask
 {
     public const string Name = "test.logging";
@@ -46,7 +46,7 @@ public sealed class LoggingAiTask : AiTask
 /// <summary>
 /// Counts the military's runs and leaves them to core.game's (a wrapper: its constructor takes the one below).
 /// </summary>
-[AiTask(AiTaskNames.Military)]
+[SlotImplementation(AiTaskNames.Military)]
 public sealed class CountedMilitary(IAiTask below) : AiTask(below)
 {
     public override void Run(in AiTaskContext c)
@@ -62,7 +62,7 @@ public sealed class CountedMilitary(IAiTask below) : AiTask(below)
 /// The tower preference: every <c>every</c> ticks the first of the player's territory buildings whose upgrade can start and
 /// whose cost the stock holds is upgraded (<see cref="AiPlayer.TryUpgrade"/>).
 /// </summary>
-[AiTask(Name, After = AiTaskNames.Military)]
+[SlotImplementation(Name), AiTaskAfter(AiTaskNames.Military)]
 public sealed class EagerTowerUpgrades : AiTask
 {
     public const string Name = "test.upgradeTowers";

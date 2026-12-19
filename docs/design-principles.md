@@ -313,15 +313,15 @@ layers:
 
 The slot forms:
 
-- **Game rules.** `[GameRule("area.decision")]` goes on a small interface whose query is a `readonly record struct`;
-  implementations carry `[Rule]`. A rule is a pure function of its query: no match state, no random draw, no state of
+- **Game rules.** `[Slot("area.decision")]` goes on a small interface whose query is a `readonly record struct`;
+  implementations carry `[SlotImplementation]`. A rule is a pure function of its query: no match state, no random draw, no state of
   its own. So the presentation may evaluate a rule as the simulation does, and the simulation thread needs no lock.
   Every rule has an abstract **layer class** beside its interface (`ProductAmountLayer`, base `StackedRule<TRule>`)
   whose virtual members ask the layer below, written by the slots' source generator (`Sadk.Slots.Generator`, in the
   SDK's `analyzers/`); a wrapper derives from it:
 
   ```csharp
-  [Rule(Setting = "doubleEverything")]          // only while the mod's setting is on
+  [SlotImplementation(Setting = "doubleEverything")]          // only while the mod's setting is on
   public sealed class Twice(IProductAmountRule below) : ProductAmountLayer(below)
   {
       public override int Amount(in ProductAmountQuery q) => base.Amount(q) * 2;
@@ -334,8 +334,8 @@ The slot forms:
   gains it as a virtual that asks below. A wrapper on the interface itself would run the default and silence the layers
   below it; `RuleSet.Resolve` warns of that, and `RuleLayerTests` keeps one forwarding layer class per rule.
 
-- **Named implementations.** `[NamedContract(registry)]` goes on the interface. A class registers with `[Named(name)]`,
-  or with the contract's own attribute (`[WorkBehaviour("work.mining")]`). Data names the implementation it wants
+- **Named implementations.** `[Slot(registry, Pieces = true)]` goes on the interface. A class registers with
+  `[SlotImplementation(name)]` (`[SlotImplementation("work.mining")]`). Data names the implementation it wants
   (`BuildingDef.Production.Behaviour`, a placement rule's `use`); a mod adds a name or replaces one. One object serves
   every match of the mod set, so it holds no match state.
 - **Definitions name slots, not C# classes.** Write `<Rule use="placement.nearWater" distance="6"/>`, not a class
@@ -876,8 +876,8 @@ comments in their editors through the SDK, and malformed XML (CS1570) breaks the
 | core.game, core.mainmenu | the base game's built-in mods: always loaded and first, still overridable by name |
 | data stage | the load stage in which mods define and change registry entries (definitions, updates, final fixes) |
 | freeze | the end of the data stage: the registry becomes read-only and is checksummed |
-| game rule | a named decision of the simulation (`[GameRule]`), a pure function of its query, replaced or wrapped by mods |
-| named piece | an implementation registered by name in a contract's registry (`[NamedContract]`, `[Named]`) that data refers to with `use=` |
+| game rule | a named decision of the simulation (`[Slot]`), a pure function of its query, replaced or wrapped by mods |
+| named piece | an implementation registered by name in a contract's registry (`[Slot]`, `[SlotImplementation]`) that data refers to with `use=` |
 | system | one step of the tick (`SimSystem`, `[SimSystem]`), placed by position |
 | component | a named piece on a definition with a state per instance (`IComponentType`, `ComponentState`) |
 | command | the one way into the simulation (`GameCommand`), executed at the same tick on every machine |

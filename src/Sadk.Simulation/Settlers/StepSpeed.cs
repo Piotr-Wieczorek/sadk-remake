@@ -37,7 +37,7 @@ public readonly record struct StepSpeed(float SlopeFactor, float Speed);
 /// them ignore the slope (<see cref="StepSpeedQuery.OwnStreet"/>, <c>net.streetUpgrade</c>).
 /// </summary>
 [ModApi]
-[GameRule("movement.stepSpeed")]
+[Slot("movement.stepSpeed")]
 public interface IStepSpeedRule
 {
     /// <summary>
@@ -50,7 +50,7 @@ public interface IStepSpeedRule
 /// core.game's <c>movement.stepSpeed</c> (<see cref="IStepSpeedRule"/>): the original's slope factor and speed
 /// (S 00773a40, S 00773ec0).
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class OriginalStepSpeed : IStepSpeedRule
 {
     public StepSpeed Step(in StepSpeedQuery query) => new(query.SlopeFactor, query.Speed);

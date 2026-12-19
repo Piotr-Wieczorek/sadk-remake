@@ -46,7 +46,7 @@ namespace Core.Game.Navy;
 /// </para>
 /// </summary>
 [ModApi]
-[SeaLink(MilitaryNames.SeaLink)]
+[SlotImplementation(MilitaryNames.SeaLink)]
 public class SeaLink : StackedPiece<SeaLink, ISeaLink>, ISeaLink
 {
     /// <summary>

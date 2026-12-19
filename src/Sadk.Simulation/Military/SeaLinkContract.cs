@@ -70,7 +70,7 @@ public record SeaLinkPair(Harbour Home, Harbour Landing, HarbourExit Exit, ShipR
 /// </para>
 /// </summary>
 [ModApi]
-[NamedContract(MilitaryNames.SeaLinkRegistry)]
+[Slot(MilitaryNames.SeaLinkRegistry, Pieces = true)]
 public interface ISeaLink
 {
     /// <summary>
@@ -170,4 +170,5 @@ public interface ISeaLink
 /// when its constructor takes <see cref="ISeaLink"/> (<see cref="StackedPiece{TSelf, TContract}"/>).
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class SeaLinkAttribute(string name) : NamedAttribute(name);

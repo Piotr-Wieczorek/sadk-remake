@@ -26,7 +26,7 @@ namespace Core.Game.Village;
 /// </list>
 /// </summary>
 [ModApi]
-[SettlerOrders(VillageNames.Orders)]
+[SlotImplementation(VillageNames.Orders)]
 public class SettlerOrderService : StackedPiece<SettlerOrderService, ISettlerOrders>, ISettlerOrders
 {
     /// <summary>

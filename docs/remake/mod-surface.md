@@ -86,11 +86,11 @@ possibly mid-match on the simulation thread (P6).
 | id | mechanism | size |
 |---|---|---|
 | P1 | **Pick rule pattern** (§2) in the SDK guide, written with the first pick rule a mod needs (the promotion's order is an order rule, decision 1) | S |
-| P2 | **Rule layer classes** [implemented, sadk-remake 38cbe6e: `StackedRule<TRule>`, one `…Layer` per rule]. A layer that implements a rule interface directly never forwards a member added later with a default body (DIM): the DIM runs on that layer and silences a mod below that implements the new member, with no diagnostic. Every `[GameRule]` contract gets an abstract `…Layer` class (`[ModApi]`) whose virtual members forward to `Below`; the guide teaches `sealed class X(IRule below) : RuleLayer(below)`. A new member is added to the interface (a DIM over the old members, for replacing layers) and to `Original…` (explicit); the layer class is written by the slots' source generator `Sadk.Slots.Generator` [implemented, r3-b], so it forwards the new member without an edit. `RuleSet.Resolve` (`src/Sadk.Engine/Simulation/Rules/GameRules.cs:295`) warns when a wrapping layer leaves a member to the DIM while a layer below implements it. About 20 rules exist | M |
+| P2 | **Rule layer classes** [implemented, sadk-remake 38cbe6e: `StackedRule<TRule>`, one `…Layer` per rule]. A layer that implements a rule interface directly never forwards a member added later with a default body (DIM): the DIM runs on that layer and silences a mod below that implements the new member, with no diagnostic. Every `[Slot]` contract gets an abstract `…Layer` class (`[ModApi]`) whose virtual members forward to `Below`; the guide teaches `sealed class X(IRule below) : RuleLayer(below)`. A new member is added to the interface (a DIM over the old members, for replacing layers) and to `Original…` (explicit); the layer class is written by the slots' source generator `Sadk.Slots.Generator` [implemented, r3-b], so it forwards the new member without an edit. `RuleSet.Resolve` (`src/Sadk.Engine/Simulation/Rules/GameRules.cs:295`) warns when a wrapping layer leaves a member to the DIM while a layer below implements it. About 20 rules exist | M |
 | P3 | **Record evolution policy** [implemented, 38cbe6e: the SDK guide and `ModApiAttribute`]. A marked query's, event's or context's positional parameters are frozen; new fields are `{ get; init; }` properties whose default means "as the original". Enum values are append-only | S |
 | P4 | **API baseline** [implemented in the tests: `ModApiBaselineTests` writes the file with the environment variable `SADK_API_WRITE=1`, no headless command; the export puts the two files into the game's `sdk/api/`]. `Sadk.Headless api --write` writes `src/Sdk/api/modapi.txt` (one line per marked signature: modifiers, ref-kinds, nullability, DIM flag, enum numbers, const values, rule and contract names); `ModApiBaselineTests` diffs it. A removed or changed line fails unless `src/Sdk/api/breaking.md` lists it with its replacement and release note; an added line fails until written, so additions are reviewed. Automatic breaks: an interface member without a DIM, `sealed` added, a virtual made non-virtual, an abstract member on a marked base class, a positional parameter. `tools/export-game.sh` ships both files in `sdk/`. Lands before 1.0 (§6) | M |
 | P5 | **One version source** [implemented, 38cbe6e: 0.2.0] (`<SadkVersion>` in `Directory.Build.props`, stamped into `EngineInfo` and the built-in manifests) with a bump rule tied to P4: a listed break bumps the minor while in 0.x, additions the patch. `[ModApi(Since = "0.2")]`. Deprecation: `[Obsolete(DiagnosticId = "SADK…")]` for one released version before a member goes into `breaking.md`. `validate-mods` warns when a mod uses core.game without a `Requires` range | S |
-| P6 | **Reference check at load.** Mono.Cecil (shipped with HarmonyX) reads each mod assembly's member references into the engine, core.game and its required mods, before entry points run: an unresolved one is a load error naming the member and the version that removed it; a resolved unmarked one is an info line that feeds P11 | M |
+| P6 | **Reference check at load** [implemented, 0.4: `Sadk.Engine.Mods.ModReferenceCheck`, run by `ModSet` on every built assembly of a mod as it is loaded; `ModReferenceCheckTests`]. Mono.Cecil (shipped with HarmonyX) reads each mod assembly's type and member references into the engine, core.game and its required mods, before entry points run: an unresolved one is a load error naming the member and the running game's version (the mod was built for another version; `sdk/api/breaking.md` names what changed); a resolved unmarked one is an info line that feeds P11 | M |
 
 ### 3.2 Harmony made visible, and lockstep
 
@@ -177,7 +177,7 @@ ascending: the rule changes only the order, so `CanStart` and `Finish` cannot di
 the instance's state, with no setter (P14: a cursor and a transition). The community mod becomes:
 
 ```csharp
-[Rule(Setting = "highestFirst")]
+[SlotImplementation(Setting = "highestFirst")]
 public sealed class HighestFirst(IPromotionOrderRule below) : PromotionOrderLayer(below)
 {
     public override IReadOnlyList<int> Levels(in PromotionOrderQuery query)
@@ -311,8 +311,8 @@ original) [TODO].
 the settler orders (`village.orders`) as stacked pieces; the carriers' decisions (`transport.nextHop`,
 `transport.flagAdmission`, `transport.choosePackage`, `carrier.street`, `transport.returnDepot`); the rules
 `production.productAmount`, `transport.groupMembership`, `transport.flagOverflow`, `village.placeBuilding`, `village.levelPlot`,
-`construction.builderFinished`, `movement.stepSpeed`, `map.patternFlush`; `[PlacementRule]`, `[WorkBehaviour]`,
-`[JobStepKind]`; the stock, hit-point, construction, order, territory, deposit and ground-resource operations. Already
+`construction.builderFinished`, `movement.stepSpeed`, `map.patternFlush`; the work behaviours, job step kinds and settler classes
+(pieces of the registries `placement`, `workBehaviour`, `jobStep`); the stock, hit-point, construction, order, territory, deposit and ground-resource operations. Already
 possible without new surface: good priorities per carrier (`transport.choosePackage`), trade between allies (the stock
 operations), moving a building (`RemoveBuilding(spill: false)` and `CollectGoods`; a fair refund wants E5 and E11).
 **Closed:** the goods dispatcher (`NeedSystem::Update` S 00652170: which need, which depot, which free package, how many
@@ -333,14 +333,14 @@ range, and four missing events.
 | E9 | events `GoodDelivered` (S 0064cc60), `NeedServed`, `DepositHarvested` (S 00540c40), `DepositSown` (S 0077ebf0) | emit-only | ideas 19, 24, 25 | S |
 | E10 | registry `work.targetQuery` (`[TargetQuery("name")]`) for the step list's `<Find/>` (today a private array with `shore`, `src/Sadk.Simulation/Work/StepListWork.cs:89`) | `shore` | ideas 23, 25 | S |
 | E11 | marks: `Stock`'s read members, `GoodLists`, `GoodOrder`, `FlagStacks.IsFullForGood` (the shipped `BuilderProfession` mod uses them unmarked), `RemovalSpill.CollectReturnedGoods`, `PickRandomDepositTypeForCell` | — | many | S |
-| E12 | rule `map.siteTest`: the original's site sub-tests (footprint, slope `step < 17`, shore, distance to territory buildings) as answers a mod may widen; a `[PlacementRule]` can only forbid more today (`src/Sadk.Simulation/Map/GameQuery.cs:228`, `:303`) | the original's verdict | obvious next | M |
+| E12 | rule `map.siteTest`: the original's site sub-tests (footprint, slope `step < 17`, shore, distance to territory buildings) as answers a mod may widen; a `[SlotImplementation]` can only forbid more today (`src/Sadk.Simulation/Map/GameQuery.cs:228`, `:303`) | the original's verdict | obvious next | M |
 
 ### 4.4 AI and match
 
 **Open today** [known]: victory conditions by name with the lobby entry; sacrifice effects by name; `IChestOpenedRule`;
 statistics categories in the simulation; map-script functions (`ExtendLuaTable`); `ChangeTeam`, `Rename`; the AI rules
 `ai.goodPriority`, `ai.producer`, `ai.attack`, `ai.strength`, profile `AiTask`s, `Want`, `TryUpgrade`, `Deactivate`; game
-commands replaceable by id (`[CommandHandler]`), so trade between allies and owner checks need nothing new. A computer
+commands replaceable by id (`[SlotImplementation]`), so trade between allies and owner checks need nothing new. A computer
 player already builds a mod's producer of a good. **Closed:** diplomacy is one formula, `Player.IsEnemyOf` =
 `Index != other.Index && (Team != other.Team || Team == −1)` (`src/Sadk.Simulation/Player.cs:129`, S 005be280, 18 callers),
 copied twice in the client (`src/Sadk.Client/Panels/SettingsModel.cs:189`, `src/Sadk.Client/Hud/SacrificeTargetPanel.cs:83`),

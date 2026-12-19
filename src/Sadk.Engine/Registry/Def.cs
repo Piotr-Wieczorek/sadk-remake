@@ -118,6 +118,7 @@ public abstract class Def : Freezable
     /// type of the original, whose canonical form it leaves as it was.
     /// </summary>
     [OmitWhenEmpty]
+    [SlotOf(Simulation.ComponentTypes.Registry, What = "component", Unknown = "unknown component type '{name}'", Unique = true)]
     public DefList<SlotUse> Components { get; } = new();
 
     /// <summary>

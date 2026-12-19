@@ -87,13 +87,13 @@ public sealed class SimulationCatalog
     public IReadOnlyList<SystemType> Systems { get; }
 
     /// <summary>
-    /// The game rules of the set (docs/remake/mods.md §14, <see cref="RuleAttribute"/>), resolved once from the sources in load
+    /// The game rules of the set (docs/remake/mods.md §14, <see cref="SlotAttribute"/>), resolved once from the sources in load
     /// order and the startup settings that switch implementations.
     /// </summary>
     public RuleSet Rules { get; }
 
     /// <summary>
-    /// The named implementations of the set (docs/remake/mods.md §14.1, <see cref="NamedAttribute"/>; the placement rules,
+    /// The named implementations of the set (docs/remake/mods.md §14.1, <see cref="SlotAttribute.Pieces"/>; the placement rules,
     /// <see cref="PlacementRules.Registry"/>, and core.game's work behaviours), one registry per named contract, filled from the
     /// sources in load order, its match-switched classes as the settings' current values decide. Which names exist is the same
     /// in every match, so the load's checks of the definitions ask this set; a match runs by its own

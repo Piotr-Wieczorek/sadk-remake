@@ -31,7 +31,7 @@ namespace Core.Game.Village;
 /// </list>
 /// </summary>
 [ModApi]
-[ProductionCycle(VillageNames.Production)]
+[SlotImplementation(VillageNames.Production)]
 public class ProductionCycle : StackedPiece<ProductionCycle, IProductionCycle>, IProductionCycle
 {
     /// <summary>

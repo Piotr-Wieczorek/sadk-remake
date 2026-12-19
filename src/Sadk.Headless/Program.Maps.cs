@@ -84,7 +84,7 @@ static partial class Program
                 : decision.Set.Catalog.Find(m.Source.Id) is { Origin: not ModOrigin.Map } own ? $"; the installed {own.Manifest} is used" : ""));
         foreach (var r in decision.Map.Required) Console.WriteLine($"map: requires the mod {r.Id} {r.Range}");
         var order = Order(opts, decision.Set.Catalog, decision.Set.Enabled);
-        if (order is null || LoadModSet(opts, output, order, _ => { }, gate.Admission) is not { } set) return null;
+        if (order is null || LoadModSet(opts, output, order, QuietLog, gate.Admission) is not { } set) return null;
         MountMaps(set.Vfs, map);
         return set;
     }

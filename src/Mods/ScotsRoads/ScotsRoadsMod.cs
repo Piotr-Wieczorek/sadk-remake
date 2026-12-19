@@ -29,7 +29,7 @@ public static class ScotsRoads
 /// a second one (they have none to order). Everything else the rule below decides, so a mod below that upgrades or orders
 /// differently keeps its answers.
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class ScotsUpgradeTheirStreets(IStreetUpgradeRule below) : StreetUpgradeLayer(below)
 {
     public override bool Upgrades(in StreetUpgradeQuery q) =>
@@ -49,7 +49,7 @@ public sealed class ScotsUpgradeTheirStreets(IStreetUpgradeRule below) : StreetU
 /// ignores the slope. Only the terrain's slope factor (the query's) is taken out of the answer below; a change a mod below
 /// makes to the factor or the speed stays.
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class ScotsCarriersRun(IStepSpeedRule below) : StepSpeedLayer(below)
 {
     public override StepSpeed Step(in StepSpeedQuery q)

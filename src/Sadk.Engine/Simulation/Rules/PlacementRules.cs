@@ -14,7 +14,7 @@ namespace Sadk.Engine.Simulation;
 /// between two ticks as the command asks it in the tick.
 /// </para>
 /// <code><![CDATA[
-/// [PlacementRule("mymod.onContinent")]          // <Rule use="mymod.onContinent" continent="2"/>
+/// [SlotImplementation("mymod.onContinent")]          // <Rule use="mymod.onContinent" continent="2"/>
 /// public sealed class OnContinent : IPlacementRule
 /// {
 ///     public bool Allows(in PlacementSite site) =>
@@ -23,14 +23,19 @@ namespace Sadk.Engine.Simulation;
 /// ]]></code>
 /// </summary>
 [ModApi]
-[NamedContract(PlacementRules.Registry)]
-public interface IPlacementRule
+[Slot(PlacementRules.Registry, Pieces = true)]
+public interface IPlacementRule : ISlotUseCheck
 {
     /// <summary>
     /// The problems of one use's parameters (missing, not a number, out of range), asked once for every use when the mod
     /// set is loaded; a problem is a load error naming the building. None by default.
     /// </summary>
     IEnumerable<string> CheckParameters(SlotUse use) => Array.Empty<string>();
+
+    /// <summary>
+    /// The load's check of a use (<see cref="SlotUses.Check"/>): <see cref="CheckParameters(SlotUse)"/>.
+    /// </summary>
+    IEnumerable<string> ISlotUseCheck.CheckParameters(SlotUse use, Registry.Registry registry) => CheckParameters(use);
 
     /// <summary>
     /// Whether the rule allows the site.
@@ -52,6 +57,7 @@ public readonly record struct PlacementSite(World World, BuildingDef Type, MapPo
 /// take its id as prefix by convention.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class PlacementRuleAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -68,7 +74,7 @@ public static class PlacementRules
     /// <summary>
     /// Whether every placement rule of <c>type</c> allows the site, in the order the definition lists them; true for a type
     /// without rules (every type of the original). A rule the world's catalog does not know throws: the load refuses such a
-    /// definition (<see cref="Check"/>).
+    /// definition (<see cref="SlotUses.Check"/>).
     /// </summary>
     public static bool Allow(World world, BuildingDef type, MapPos cell, int player)
     {
@@ -81,31 +87,5 @@ public static class PlacementRules
             if (!rule.Allows(new PlacementSite(world, type, cell, player, use))) return false;
         }
         return true;
-    }
-
-    /// <summary>
-    /// The load's check of every building's rules against a catalog: an unknown rule name, or a problem a rule finds in its
-    /// parameters (<see cref="IPlacementRule.CheckParameters"/>), is an error naming the building's owner, the building and
-    /// the rule.
-    /// </summary>
-    public static void Check(SimulationCatalog catalog, Registry.Registry registry, Diagnostics diagnostics)
-    {
-        if (!registry.TryGetKind(BaseKinds.Building, out var kind)) return;
-        foreach (var e in kind.Entries)
-        {
-            if (e.Definition is not BuildingDef b) continue;
-            foreach (var use in b.Placement.Rules)
-            {
-                if (!catalog.Named.TryGet<IPlacementRule>(Registry, use.Use, out var rule))
-                {
-                    diagnostics.Error(e.Owner, $"unknown placement rule '{use.Use}'", e.ToString());
-                    continue;
-                }
-                IEnumerable<string> problems;
-                try { problems = rule.CheckParameters(use).ToList(); }
-                catch (Exception x) when (x is FormatException or ArgumentException) { problems = new[] { x.Message }; }
-                foreach (var p in problems) diagnostics.Error(e.Owner, $"placement rule {use}: {p}", e.ToString());
-            }
-        }
     }
 }

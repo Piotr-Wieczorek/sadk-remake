@@ -57,14 +57,6 @@ public sealed class ModContext
     public MapGate? Maps { get; init; }
 
     /// <summary>
-    /// Always 0: the original's build checksum (<c>GameData_ComputeBuildChecksum</c> S 005ab800) was the join hash of matches
-    /// with the original client, which the remake no longer plays with. A remake's join hash is
-    /// <c>NetSession.ContentHash</c> of the match identity (<c>MatchIdentity.Of</c>).
-    /// </summary>
-    [Obsolete("always 0: the remake plays only with remakes; a join hash is NetSession.ContentHash(MatchIdentity.Of(ctx.Simulation, ctx.Registry)); removed in 0.4", DiagnosticId = "SADK0001")]
-    public uint OriginalBuildChecksum { get => 0; init { } }
-
-    /// <summary>
     /// The mod's own folder in the virtual file system (<c>mods/&lt;id&gt;/</c>, assets.md §5.2).
     /// </summary>
     public string Folder => $"mods/{Manifest.Id}";
@@ -128,6 +120,14 @@ public sealed class ModContext
     /// The mod's settings declarations (mods.md §6.2).
     /// </summary>
     public void AddSettingsStage(ISettingsStage stage) => SettingsStages.Add(stage);
+
+    internal List<ILoadCheck> LoadChecks { get; } = new();
+
+    /// <summary>
+    /// Adds a check of the loaded mod set (<see cref="ILoadCheck"/>): run once the registry is frozen and the set's
+    /// simulation code is collected; its errors are the load's.
+    /// </summary>
+    public void AddLoadCheck(ILoadCheck check) => LoadChecks.Add(check);
 
     /// <summary>
     /// A Lua library for every new state of a context (<c>properties</c> for the data stage, <c>logic</c> for matches): a class

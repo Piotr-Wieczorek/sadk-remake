@@ -32,7 +32,7 @@ public enum StepOutcome { Running, Done, Failed }
 /// which the save keeps, and reads its parameters from <see cref="JobStep.Parameters"/>; one object serves every match, so it
 /// holds no state of its own. <see cref="ISlotUseCheck.CheckParameters"/> checks a step list's use of it when the mods load.
 /// <code><![CDATA[
-/// [JobStepKind("guild.pray")]
+/// [SlotImplementation("guild.pray")]
 /// public sealed class Pray : IJobStepKind
 /// {
 ///     public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) =>
@@ -54,7 +54,7 @@ public enum StepOutcome { Running, Done, Failed }
 /// ]]></code>
 /// </summary>
 [ModApi]
-[NamedContract(JobStepKinds.Registry)]
+[Slot(JobStepKinds.Registry, Pieces = true)]
 public interface IJobStepKind : ISlotUseCheck
 {
     /// <summary>
@@ -80,4 +80,5 @@ public interface IJobStepKind : ISlotUseCheck
 /// mod's class under the same name replaces it.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class JobStepKindAttribute(string name) : NamedAttribute(name);

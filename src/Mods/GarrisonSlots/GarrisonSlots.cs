@@ -13,7 +13,7 @@ namespace GarrisonSlotsMod;
 /// one of a higher level. Where the tribe's kind has one level only (the Egyptians' swordsmen), a default slot holds four too. A slot is set by the <c>ComponentAction</c> command, action <c>slot × 8 + level + 1</c> (level −1:
 /// back to the default), the owner's only, a level the tribe has for the building's kind.
 /// </summary>
-[ComponentType(Name)]
+[SlotImplementation(Name)]
 public sealed class SlotsType : IComponentType
 {
     public const string Name = "garrisonslots.slots";
@@ -102,7 +102,7 @@ public sealed class SlotsState : ComponentState, IComponentStateView<SlotsView>
 /// newcomer enters, the old soldier walks back to a castle or barracks). A capture sets every slot to the level of the
 /// first soldier to enter, as the kind follows that soldier. The computer players' threat counts the slots filled.
 /// </summary>
-[GarrisonPolicy(SlotsType.Name)]
+[SlotImplementation(SlotsType.Name)]
 public sealed class SlotPolicy : GarrisonPolicy
 {
     /// <summary>

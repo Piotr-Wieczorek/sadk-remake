@@ -240,7 +240,7 @@ public sealed class MilitaryModTests : IDisposable
         Assert.True(world.Execute(new SetFarAllocationFactor(1f), 0).Accepted);
         Assert.True(world.Execute(new SetMediumAllocationFactor(1f), 0).Accepted);
         var b = Place(world, guardHouse, true);
-        Assert.Equal("garrisonslots.slots", military.Garrisons.PolicyOf(b.Definition).GetType().GetCustomAttribute<GarrisonPolicyAttribute>()!.Name);
+        Assert.Equal("garrisonslots.slots", military.Garrisons.PolicyOf(b.Definition).GetType().GetCustomAttribute<SlotImplementationAttribute>()!.Name);
         int limit = b.Definition.Military.SoldierLimit;
         // the default slots are the original's garrison: one soldier each
         Assert.Equal(Garrisons.Capacity(b), military.Garrisons.CapacityOf(b));

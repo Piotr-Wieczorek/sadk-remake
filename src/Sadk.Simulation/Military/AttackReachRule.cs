@@ -39,7 +39,7 @@ public readonly record struct AttackReachQuery(int Player, EntityId Building, En
 /// leaves the building out. The answer is a float, as the original's f32 division.
 /// </para>
 /// <code><![CDATA[
-/// [Rule]
+/// [SlotImplementation]
 /// public sealed class LongBows(IAttackReachRule below) : AttackReachLayer(below)
 /// {
 ///     public override float Falloff(in AttackReachQuery q) => q.BySea ? base.Falloff(q) : base.Falloff(q with { Distance = q.Distance - 4 });
@@ -47,7 +47,7 @@ public readonly record struct AttackReachQuery(int Player, EntityId Building, En
 /// ]]></code>
 /// </summary>
 [ModApi]
-[GameRule("military.attackReach")]
+[Slot("military.attackReach")]
 public interface IAttackReachRule
 {
     /// <summary>
@@ -61,7 +61,7 @@ public interface IAttackReachRule
 /// distances (<see cref="AttackDispatch.Falloff"/>).
 /// </summary>
 [ModApi]
-[Rule]
+[SlotImplementation]
 public class OriginalAttackReach : IAttackReachRule
 {
     /// <summary>

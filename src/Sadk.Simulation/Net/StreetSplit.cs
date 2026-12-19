@@ -16,7 +16,7 @@ public readonly record struct StreetSplitQuery(int Player, StreetType Type, floa
 /// (<see cref="CoreGameStreetSplit"/>) keeps a paved street's halves paved and makes every other street's land streets.
 /// </summary>
 [ModApi]
-[GameRule("net.streetSplit")]
+[Slot("net.streetSplit")]
 public interface IStreetSplitRule
 {
     /// <summary>
@@ -35,19 +35,9 @@ public interface IStreetSplitRule
 /// </para>
 /// </summary>
 [ModApi(Since = "0.3")]
-[Rule]
+[SlotImplementation]
 public class CoreGameStreetSplit : IStreetSplitRule
 {
     /// <inheritdoc/>
     public virtual StreetType HalfType(in StreetSplitQuery query) => query.Type == StreetType.Upgraded ? StreetType.Upgraded : StreetType.Land;
-}
-
-/// <summary>
-/// The former name of <see cref="CoreGameStreetSplit"/>, from when core.game's <c>net.streetSplit</c> was the original's. It
-/// registers no rule of its own.
-/// </summary>
-[ModApi]
-[Obsolete("renamed CoreGameStreetSplit, core.game's net.streetSplit (it keeps a paved street's halves paved); removed in 0.4", DiagnosticId = "SADK0002")]
-public class OriginalStreetSplit : CoreGameStreetSplit
-{
 }

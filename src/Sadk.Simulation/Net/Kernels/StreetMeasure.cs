@@ -119,7 +119,6 @@ public sealed class StreetTraffic
     /// <summary>
     /// The average above which a land street is upgraded (130.0, S 00668e10).
     /// </summary>
-    [ModApi]
     public static float UpgradeThreshold => 130f;
 
     /// <summary>

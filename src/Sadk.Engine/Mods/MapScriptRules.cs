@@ -36,6 +36,8 @@ public static class MapScriptRules
         ("Sadk.Engine.Simulation.SimSystem", "a system of the tick"),
         ("Sadk.Engine.Simulation.GameCommandAttribute", "a game command"),
         ("Sadk.Engine.Simulation.IGameCommand", "a game command"),
+        ("Sadk.Engine.Simulation.SlotAttribute", "a slot"),
+        ("Sadk.Engine.Simulation.SlotImplementationAttribute", "a slot's implementation"),
         ("Sadk.Engine.Simulation.GameRuleAttribute", "a game rule"),
         ("Sadk.Engine.Simulation.RuleAttribute", "a game rule's layer"),
         ("Sadk.Engine.Simulation.NamedAttribute", "a named implementation"),

@@ -27,7 +27,7 @@ namespace Core.Game.Transport;
 /// </para>
 /// </summary>
 [ModApi]
-[CarrierBehaviour(TransportNames.StreetCarrier)]
+[SlotImplementation(TransportNames.StreetCarrier)]
 public class StreetCarrier : StackedPiece<StreetCarrier, ICarrierBehaviour>, ICarrierBehaviour
 {
     /// <summary>

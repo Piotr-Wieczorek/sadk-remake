@@ -1,14 +1,18 @@
+using Sadk.Engine;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Sadk.Engine.Content;
+namespace Core.Game.Settlers;
 
 /// <summary>
 /// The names of the settler classes (docs/remake/mods.md §14.4): what a settler of a profession is, its state machine and its
 /// saved state, is the class registered under the name its good gives (<see cref="GoodDef.SettlerClass"/>) in the mod set's
-/// registry <see cref="Registry"/> (<see cref="SimulationCatalog.Named"/>; the contract is core.game's <c>ISettlerClass</c>).
-/// A good that names none is made of the base class of its settler type (<see cref="Of(SettlerType)"/>), as the original's
-/// creator picks one by the type (<c>NSettlers::System::CreateSettler</c> S 00656500, the creators S 006560d0..006563a0);
-/// core.game registers the six under these names.
+/// registry <see cref="Registry"/> (<see cref="SimulationCatalog.Named"/>; the contract is <see cref="ISettlerClass"/>).
+/// A good whose data names none is made of the base class of its settler type (<see cref="Of(SettlerType)"/>), as the
+/// original's creator picks one by the type (<c>NSettlers::System::CreateSettler</c> S 00656500, the creators
+/// S 006560d0..006563a0): core.game registers the six under these names, and its data stage writes the name into the good
+/// (<see cref="WriteBaseNames"/>).
 /// </summary>
 [ModApi]
 public static class SettlerClassNames
@@ -16,7 +20,7 @@ public static class SettlerClassNames
     /// <summary>
     /// The registry of the settler classes.
     /// </summary>
-    public const string Registry = "settlerClass";
+    public const string Registry = SlotRegistries.SettlerClass;
 
     /// <summary>
     /// <c>NSettlers::Worker</c>: works in a building (settler type 0).
@@ -70,20 +74,32 @@ public static class SettlerClassNames
         Of(good.SettlerType) is null ? null : good.SettlerClass.Length > 0 ? good.SettlerClass : Of(good.SettlerType);
 
     /// <summary>
-    /// The load's check of a mod set's goods against its settler classes: a good that names a class has a settler type (its
-    /// list) and names a class some mod registers; each error names the good's owner and the good. A set without settler
-    /// classes (no mod declares the contract) checks nothing.
+    /// core.game's final fix of the data stage: every good of a settler type that names no class gets the base class of the
+    /// type (<see cref="Of(SettlerType)"/>) written into <see cref="GoodDef.SettlerClass"/>; returns how many. The name is
+    /// part of the definition from then on (the registry checksum covers it).
     /// </summary>
-    public static void Check(Registry.Registry registry, NamedImplementations named, Diagnostics diagnostics)
+    public static int WriteBaseNames(Registry registry)
     {
-        if (named.Registry(Registry) is null) return;
-        foreach (var e in registry.Entries(BaseKinds.Good))
+        int written = 0;
+        if (!registry.TryGetKind(BaseKinds.Good, out var kind)) return 0;
+        foreach (var e in kind.Entries)
         {
-            if (e.Definition is not GoodDef { SettlerClass.Length: > 0 } d) continue;
-            if (Of(d.SettlerType) is null)
-                diagnostics.Error(e.Owner, $"the good names the settler class {d.SettlerClass} but no SettlerType (Worker, Constructor, Carrier, Soldier, Specialist or Npc: the list its settlers are in)", e.ToString());
-            else if (!named.Contains(Registry, d.SettlerClass))
-                diagnostics.Error(e.Owner, $"the settler class {d.SettlerClass} is registered by no mod of the set", e.ToString());
+            if (e.Definition is not GoodDef { SettlerClass.Length: 0 } d || Of(d.SettlerType) is not { } name) continue;
+            d.SettlerClass = name;
+            written++;
         }
+        return written;
+    }
+
+    /// <summary>
+    /// core.game's load check of the goods (<see cref="CoreGameLoadCheck"/>), beside the engine's check that a named class is
+    /// registered (<see cref="SlotUses.Check"/>): a good that names a class has a settler type, the list its settlers are in.
+    /// </summary>
+    public static void Check(Registry registry, Diagnostics diagnostics)
+    {
+        if (!registry.TryGetKind(BaseKinds.Good, out var kind)) return;
+        foreach (var e in kind.Entries)
+            if (e.Definition is GoodDef { SettlerClass.Length: > 0 } d && Of(d.SettlerType) is null)
+                diagnostics.Error(e.Owner, $"the good names the settler class {d.SettlerClass} but no SettlerType (Worker, Constructor, Carrier, Soldier, Specialist or Npc: the list its settlers are in)", e.ToString());
     }
 }

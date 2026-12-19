@@ -53,6 +53,8 @@ static class MatchKit
         // core.game's own XML definitions, which the mod loader applies after its data stage
         Assert.Empty(XmlDefinitions.Apply(registry, "core.game", DataSubStage.Updates, CoreGameDefinitions()));
         definitions?.Invoke(registry);
+        // core.game's final fixes, which the mod loader runs after every mod's definitions: the base names of the pieces
+        CoreGameDataStage.WriteBaseNames(registry);
         registry.Freeze();
         return new Loaded(registry, vfs, db.Creates);
     }

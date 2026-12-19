@@ -1040,8 +1040,13 @@ Work, in this order:
    `Sadk.Presentation` (panels, build-mode display); core.game keeps the original's content and behaviours.
 
 7. **Game rules** [implemented, sadk-remake cc7eb02]. The engine (`Sadk.Engine.Simulation`) declares decisions of
-   the simulation as rules: `[GameRule("area.decision")]` on a small interface whose query is a readonly record
-   struct of engine vocabulary. Implementations are `[Rule]` classes in simulation assemblies, found like systems. A
+   the simulation as rules: `[Slot("area.decision")]` on a small interface whose query is a readonly record
+   struct of engine vocabulary. Implementations are `[SlotImplementation]` classes in simulation assemblies, found like systems.
+   One spelling marks every slot: `[Slot]` on the contract interface (a piece registry with `Pieces = true`, §14.1) and
+   `[SlotImplementation]` on the class, the registry telling a rule from a piece. The old names (`[GameRule]`, `[Rule]`,
+   `[NamedContract]`, `[Named]` and the attributes derived from it) are deprecated names of the same thing (SADK0005, the
+   maintainer's decision of 2026-12-17): a mod written with them loads and runs, the load logs it and the game's start
+   names it (`DeprecatedNames`), and they stop working in a future version. A
    parameterless constructor replaces the layer below; a constructor taking the rule interface wraps it; a class with
    both wraps when a layer is below it, else replaces (the maintainer's decision, 2026-12-17). The mod load order stacks
    them, within a mod by class full name. Rules and named implementations (§14.1) share one resolver, the engine's
@@ -1050,9 +1055,9 @@ Work, in this order:
    byte (`SlotGoldenTests`). Every layer derives from the engine's `Layer<TContract>` (`Below`): a rule's layer class
    from `StackedRule<TRule>`, a named piece with steps from `StackedPiece<TSelf, TContract>`, a command's handler from
    `CommandHandler<T>`. A rule's layer class (`StrikeLayer` for `IStrikeRule`) is written by the slots' source generator
-   `Sadk.Slots.Generator` [implemented, r3-b] for every `[GameRule]` interface of an assembly that references it (the
+   `Sadk.Slots.Generator` [implemented, r3-b] for every `[Slot]` interface of an assembly that references it (the
    engine, core.game, a mod through the SDK's `Mod.props`), one forwarding virtual per member, unless the assembly writes a
-   class of that name itself. `[Rule(Setting = "x")]` names a bool setting, startup or match,
+   class of that name itself. `[SlotImplementation(Setting = "x")]` names a bool setting, startup or match,
    that switches an implementation off. Wrong shapes are load errors naming the mod (no rule interface or two, a bad
    constructor, a wrapper with nothing below it, one rule name used twice).
    - The set is resolved once per mod set, after the settings stage (`SimulationCatalog.Rules`, `World.Rules`,
@@ -1111,9 +1116,10 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
 
 - **Named work behaviours** [implemented, sadk-remake r3-behaviours]. A work behaviour is core.game's contract
   (`Core.Game.Work.IWorkBehaviour`, `[ModApi]`; its members drive core.game's `Worker` at its `Building`, so it is not an
-  engine type), implemented through the base class `WorkBehaviour` and registered by name with `[WorkBehaviour("name")]`.
-  The mechanism is the engine's: a class with a `[Named]` attribute (the contract's own attribute derives from it) that
-  implements one `[NamedContract("registry")]` interface is collected, as rules and systems are, into a `NamedRegistry`
+  engine type), implemented through the base class `WorkBehaviour` and registered by name with `[SlotImplementation("name")]`.
+  The mechanism is the engine's: a class with a `[SlotImplementation("name")]` attribute (or one of its deprecated names:
+  `[Named]` and the contracts' own attributes derived from it) that implements one `[Slot("registry", Pieces = true)]`
+  interface is collected, as rules and systems are, into a `NamedRegistry`
   per contract owned by the simulation catalog (`SimulationCatalog.Named`), owner by owner in load order. A later mod's
   class under a name stands to the earlier one as a rule's implementation does: a public constructor taking the contract
   wraps it (the class gets that object), one without parameters replaces it, a class with both wraps when something is
@@ -1183,7 +1189,7 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
   nested `SlotUse`s, `[OmitWhenEmpty]` so a use without children keeps its canonical form; the type behaviours take too;
   the section is `[OmitWhenEmpty]`, so the base records' canonical form and the registry checksum stay the original data's).
   A rule is the engine contract `IPlacementRule` (`Sadk.Engine.Simulation`, beside the world and map views it reads), a
-  named contract (`[NamedContract("placement")]`) registered with `[PlacementRule("name")]` in a simulation assembly on
+  named contract (`[Slot("placement", Pieces = true)]`) registered with `[SlotImplementation("name")]` in a simulation assembly on
   the named implementations of the work behaviours (`SimulationCatalog.Named`; a later mod's registration of a name wraps
   or replaces the earlier one, the registry goes with the catalog when the set unloads, and a match records a mod's rules
   with the other named implementations, each name's stack bottom first). `GameQuery.CanPlaceBuildingTypeAt` runs a type's rules after the
@@ -1310,8 +1316,8 @@ named implementations, the base game's code moves into its base implementation u
   sections code attaches to a definition (core.game's `GoodRulesDef` and `AiGoodRolesDef`, the rules the original ties
   to literal good ids) are data, not components: they are `Def.Attached` (`AttachedSection`, found by type with
   `TryGet<T>`), written under their old canonical name `Components` (`[CanonicalName]`), so the checksum keeps them as
-  before. A component type is the engine contract `IComponentType` (`[NamedContract("component")]`, `[ModApi]`),
-  registered with `[ComponentType("name")]`; it checks a use's parameters at load (`ISlotUseCheck`; `ComponentTypes.Check`
+  before. A component type is the engine contract `IComponentType` (`[Slot("component", Pieces = true)]`, `[ModApi]`),
+  registered with `[SlotImplementation("name")]`; it checks a use's parameters at load (`ISlotUseCheck`; `ComponentTypes.Check`
   also refuses an unknown name, a name listed twice and components on a definition that is no building) and creates one
   `ComponentState` (`[ModApi]`: `Tick`, `Save`, `Load`, `WriteChecksum`, `WriteState`) per instance from a
   `ComponentContext` (the world, the entity, the use); integers and the simulation's random generator only. Building
@@ -1405,21 +1411,21 @@ The closed dispatch and seams still left after §14.1–§14.3, each on the same
 definition, an implementation registered by name, the base game's code moved as it is and proven byte-identical):
 
 - **Settler classes** [implemented, sadk-remake 6f69bbb]: a good names its class (`GoodDef.SettlerClass`, else the base
-  class of its `SettlerType`); `ISettlerClass`/`[SettlerClass]`, core.game's six as `settler.*` (the creators of
+  class of its `SettlerType`); `ISettlerClass`/`[SlotImplementation]`, core.game's six as `settler.*` (the creators of
   S 00656500, the leave rule of S 005ae160, the class destructors S 0065afb0, S 0065a4e0, S 0065e600); a save reads a
   settler back by its profession's class; `NamedSettler` is a mod's base (its own states from 0x100, `[Saved]` state,
   `WalkTo`/`Act`/`GoHome`). The mod `src/Mods/Heralds` uses them.
-- **Sacrifice effects** [implemented, sadk-remake 5778b7d]: effects by name (`ISacrificeEffect`, `[SacrificeEffect]`,
+- **Sacrifice effects** [implemented, sadk-remake 5778b7d]: effects by name (`ISacrificeEffect`, `[SlotImplementation]`,
   `NamedSacrificeEffect` with `Fire`, `Modify`, `Started`, `Ended`); core.game registers the original's effect types under
   names (`sacrifice.soldierDamage`, … `SacrificeEffectNames`, S 00660960, S 00660500, S 00663560, S 006630b0,
   S 006631e0), a definition names more in `NamedEffects`; a modifier table holds named values a mod's effect sets and its
   rules read; a tribe's `OfferedSacrifices` offer a mod's sacrifice at its temples.
-- **Victory conditions** [implemented, sadk-remake 6f69bbb]: `IVictoryCondition` (`[VictoryCondition]`, a stacked piece:
+- **Victory conditions** [implemented, sadk-remake 6f69bbb]: `IVictoryCondition` (`[SlotImplementation]`, a stacked piece:
   `Begin`, `IsEliminated`, `UpdateProgress`, `IsReached`, `Progress`, `ShowsProgress`, `UpdateLocalQuest`; S 00535d70 and its
   callees, the scenario's S 0052da20, S 0052da60, S 00535fd0); the original's modes are `victory.endless`,
   `victory.destroyAllEnemies`, `victory.conquer`, `victory.coin`, `victory.scenario`, and the rule `victory.condition` names
   a match's condition from its win condition number. The mod `src/Mods/Hill` (hold the hill). The lobby offers the conditions a
-  mod set adds after the original's four (`[VictoryCondition(name, Title = …)]`) and names the choice in the set-up
+  mod set adds after the original's four (`[SlotImplementation(name), VictoryConditionTitle(…)]`) and names the choice in the set-up
   (`MatchSetup.Victory`, `VictoryConditionQuery.Chosen`; the base rule runs it unless a map script sets the scenario mode)
   [implemented, sadk-remake e284c54].
 - **Soldier kinds as data** [implemented, sadk-remake 6f69bbb]: `SoldierSection.Reach` (`OfKind`, the default, `Melee`,
@@ -1429,7 +1435,7 @@ definition, an implementation registered by name, the base game's code moved as 
 - **Replaceable systems and command handlers** [implemented, sadk-remake cfd8337, 6bcb4f4]: `[SimSystem(Replaces = "…")]`
   takes a system's slot in the tick (the replaced system keeps its state, operations, save section and checksum; one
   replacement per system, a later mod replaces the replacement); command handlers by command id (`ICommandHandler`,
-  `[CommandHandler("<command id>")]`, a named implementation over the record's own `Validate`/`Execute`, stacked as every
+  `[SlotImplementation("<command id>")]`, a named implementation over the record's own `Validate`/`Execute`, stacked as every
   named piece; `CommandHandler<T>` for one command type; the command record stays data).
 - **System periods and capabilities** [implemented, r3-b]: `[SimSystem(Every = N)]` runs a system's update on the ticks
   whose number is a multiple of N (the phase from `World.Tick`, which a save keeps; no counter of the system's own; N below 1
@@ -1444,7 +1450,7 @@ definition, an implementation registered by name, the base game's code moved as 
   (S 005a0dd0; the mode's draw stays with the attack execution), `ai.strength` (S 0059e6c0, S 0059f0b0), `ai.goodPriority`
   (S 00554bc0), `ai.producer` (S 005936e0, S 00592c40); a mod's building is built through `ai.Want(good)` (S 0058d370) and
   those rules. A computer player's AI tick is a list of named tasks [implemented, sadk-remake 71bf1b7]: `IAiTask`
-  (`[AiTask]`), the steps of `Player::Update` S 00582af0 as core.game's eleven base tasks in their order (`AiTaskNames`;
+  (`[SlotImplementation]`), the steps of `Player::Update` S 00582af0 as core.game's eleven base tasks in their order (`AiTaskNames`;
   the last, `ai.sacrifices`, the sacrifice manager S 0058a4a0 with the temple planner S 005a1e30, sadk-remake 4ab5478), each
   wrappable or replaceable by its name; a mod's task runs for the profiles that name it in `AiProfileDef.Tasks` (a use with
   its parameters as the profile's preferences), after the base task its attribute names, inside the tick on the world's
@@ -1560,7 +1566,7 @@ definition, an implementation registered by name, the base game's code moved as 
     the events `ProductsDelivered`, `SettlerOrderCreated`, `SettlerOrderServed`, `SettlerOrderRemoved`; the operations other
     systems called privately opened (construction, territory, damage and healing, stock in and out, orders, settler spawns,
     messages) with friendly forms on the building. The mod `src/Mods/Guild`. The step list's vocabulary is open: a mod's
-    `[JobStepKind]` (`IJobStepKind`: `Begin`, `Continue`, `Cost`, its parameter check) is a step by its name in a list and
+    `[SlotImplementation]` (`IJobStepKind`: `Begin`, `Continue`, `Cost`, its parameter check) is a step by its name in a list and
     `Job.Do` in code, its progress in the job's saved phase, timer and cost [implemented, sadk-remake 89fdab3]. Left: the
     store's settler acceptance, occupancy, the stock-keeping and decay ticks;
   - the settlers and core: settler classes and soldier kinds (above); the settlers' friendly forms (`SpawnSettler`,

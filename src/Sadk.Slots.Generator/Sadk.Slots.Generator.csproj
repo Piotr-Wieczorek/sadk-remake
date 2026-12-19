@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The slots' source generator (docs/remake/mods.md §14, item 7): a layer class for every game rule interface marked
-       [GameRule]. A Roslyn component, so netstandard2.0 against a Roslyn the .NET 10 compiler and the game's own (source mods,
+  <!-- The slots' source generator (docs/remake/mods.md §14, item 7): a layer class for every rule interface marked
+       [Slot] (or its deprecated name [GameRule]). A Roslyn component, so netstandard2.0 against a Roslyn the .NET 10 compiler and the game's own (source mods,
        Sadk.Engine's SourceCompiler) both load. Referenced as an analyzer by the assemblies that declare rules (Sadk.Engine,
        Sadk.Simulation, the mods through the SDK's Mod.props); the game folder's sdk/analyzers/ carries it (Sadk.Game.csproj's
        CopySourceGenerators, the export). -->

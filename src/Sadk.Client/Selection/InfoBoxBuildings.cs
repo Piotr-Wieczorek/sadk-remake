@@ -432,20 +432,17 @@ public sealed class DepotBoxContent : BoxContent
     /// is the store (<see cref="IBuildingView.HomeSettlers"/>, <c>ReferencesSettler::CountByPropertyId</c> S 0053d840 over
     /// <c>Building+0x108</c>) after its <c>+</c> instead.
     /// </summary>
-    [ModApi]
     public IReadOnlyList<GoodSlot> List => list;
 
     /// <summary>
     /// Replaces the ware entry <paramref name="index"/> of <see cref="List"/> until the next reading (a content reader's,
     /// <see cref="InfoBoxes.Extensions"/>, before the box writes its buttons).
     /// </summary>
-    [ModApi]
     public void SetSlot(int index, GoodSlot slot) => list[index] = slot;
 
     /// <summary>
     /// The store's collection flags (<c>GoodFlags</c>): a ware's arrow shows while its flag is on.
     /// </summary>
-    [ModApi]
     public IReadOnlyDictionary<RegistryEntry, bool> Flags => flags;
 
     /// <summary>

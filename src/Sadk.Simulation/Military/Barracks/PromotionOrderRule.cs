@@ -37,7 +37,7 @@ public readonly record struct PromotionOrderQuery(int Player, int Kind, int Firs
 /// </para>
 /// </summary>
 [ModApi]
-[GameRule("military.promotionOrder")]
+[Slot("military.promotionOrder")]
 public interface IPromotionOrderRule
 {
     /// <summary>
@@ -52,7 +52,7 @@ public interface IPromotionOrderRule
 /// <c>VillageSoldierUpgrade_Finish</c> S 00569970 scans them; empty when the range is.
 /// </summary>
 [ModApi]
-[Rule]
+[SlotImplementation]
 public class OriginalPromotionOrder : IPromotionOrderRule
 {
     /// <inheritdoc/>

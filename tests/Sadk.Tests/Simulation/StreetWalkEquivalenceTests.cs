@@ -18,7 +18,7 @@ public class StreetWalkEquivalenceTests
     /// <summary>
     /// A layer over <c>movement.stepSpeed</c> that answers what the rule below answers, counting the steps it is asked for.
     /// </summary>
-    [Rule]
+    [SlotImplementation]
     public sealed class ForwardingStepSpeed(IStepSpeedRule below) : StepSpeedLayer(below)
     {
         /// <summary>

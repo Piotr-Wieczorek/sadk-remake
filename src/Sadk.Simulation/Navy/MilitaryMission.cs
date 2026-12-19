@@ -45,7 +45,7 @@ public static class MissionStates
 /// <see cref="MilitaryMission"/>.
 /// </summary>
 [ModApi]
-[NamedContract(NavyNames.MilitaryMissionRegistry)]
+[Slot(NavyNames.MilitaryMissionRegistry, Pieces = true)]
 public interface IMilitaryMission
 {
     /// <summary>
@@ -82,6 +82,7 @@ public readonly record struct MissionContext(NavySystem Navy, Ship Ship)
 /// Registers a ship's military mission (<see cref="IMilitaryMission"/>) under its name.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class MilitaryMissionAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -106,7 +107,7 @@ public sealed class MilitaryMissionAttribute(string name) : NamedAttribute(name)
 /// </para>
 /// </summary>
 [ModApi]
-[MilitaryMission(NavyNames.MilitaryMission)]
+[SlotImplementation(NavyNames.MilitaryMission)]
 public class MilitaryMission : StackedPiece<MilitaryMission, IMilitaryMission>, IMilitaryMission
 {
     /// <summary>

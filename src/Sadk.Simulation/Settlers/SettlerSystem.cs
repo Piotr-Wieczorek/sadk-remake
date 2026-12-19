@@ -42,13 +42,11 @@ public sealed partial class SettlerSystem : SimSystem
     /// <summary>
     /// The settlers of a type (<c>ESettlerType</c>) in creation order.
     /// </summary>
-    [ModApi]
     public IReadOnlyList<Settler> Of(SettlerType type) => lists[(int)type];
 
     /// <summary>
     /// Every settler, list by list in type order 0..5.
     /// </summary>
-    [ModApi]
     public IEnumerable<Settler> All
     {
         get
@@ -68,7 +66,6 @@ public sealed partial class SettlerSystem : SimSystem
     /// <summary>
     /// A settler by id.
     /// </summary>
-    [ModApi]
     public Settler? ById(EntityId id) => byId.GetValueOrDefault(id);
 
     public override void Start(MatchSetup setup)
@@ -113,7 +110,6 @@ public sealed partial class SettlerSystem : SimSystem
     /// itself again. A change is announced (<see cref="SettlerLookChanged"/>). False and nothing changed when the settler is not
     /// held here or the good is of no settler type. The base game neither calls it nor reads the look.
     /// </summary>
-    [ModApi]
     public bool SetLook(Settler settler, RegistryEntry? look)
     {
         if (!ReferenceEquals(ById(settler.Id), settler)) return false;
@@ -150,7 +146,6 @@ public sealed partial class SettlerSystem : SimSystem
     /// the settler is not held here, is dying, carries a package or sits aboard a ship, or the good is of no settler type.
     /// The per-type statistics (the population count, <c>S 00534110</c>) read the lists, so they follow the move.
     /// </summary>
-    [ModApi]
     public Settler? ChangeProfession(Settler settler, RegistryEntry profession, MapPos? at = null)
     {
         if (profession.Definition is not GoodDef def) return null;
@@ -184,7 +179,6 @@ public sealed partial class SettlerSystem : SimSystem
     /// The settler class the settlers of a profession are made of (<see cref="SettlerClassNames.Of(GoodDef)"/>) in the world's
     /// mod set; null for a good of no settler type.
     /// </summary>
-    [ModApi]
     public ISettlerClass? ClassOf(GoodDef good) => SettlerClassNames.Of(good) is { } name ? ClassNamed(name) : null;
 
     /// <summary>
@@ -192,7 +186,6 @@ public sealed partial class SettlerSystem : SimSystem
     /// class's <see cref="ISettlerClass.LeavesBuilding"/> (every class of the original but the carrier and the soldier); false
     /// for a good of no settler type.
     /// </summary>
-    [ModApi]
     public bool LeavesBuilding(RegistryEntry good) => good.Definition is GoodDef def && ClassOf(def) is { LeavesBuilding: true };
 
     readonly Dictionary<string, ISettlerClass> classes = new(StringComparer.Ordinal);

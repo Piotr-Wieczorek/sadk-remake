@@ -106,7 +106,7 @@ public sealed class BuilderSentAsWorker : GameSystem
 /// whose slot is taken or whose flag cannot take the spare goods; a promised one gives back what was paid for him when he
 /// enters a depot.
 /// </summary>
-[Rule(Setting = BuilderProfessionSettings.Switch)]
+[SlotImplementation(Setting = BuilderProfessionSettings.Switch)]
 public sealed class BuilderBecomesWorker(IBuilderFinishedRule below) : BuilderFinishedLayer(below)
 {
     public override void Finish(in BuilderFinishedQuery query)

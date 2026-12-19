@@ -16,7 +16,7 @@ namespace Salzfeld;
 /// sacrifice that speeds up the production speeds up the acts. The tests' source-mod Salzfeld (<c>SalzfeldTests</c>) compiles it in place of the step list:
 /// not part of the test assembly.
 /// </summary>
-[WorkBehaviour(Name)]
+[SlotImplementation(Name)]
 public sealed class SaltWork : StepBehaviour
 {
     public const string Name = "salzfeld.saltWork";

@@ -20,7 +20,7 @@ namespace Core.Game.Transport;
 /// </para>
 /// </summary>
 [ModApi]
-[PackageChooser(TransportNames.ChoosePackage)]
+[SlotImplementation(TransportNames.ChoosePackage)]
 public class PackageChooser : StackedPiece<PackageChooser, IPackageChooser>, IPackageChooser
 {
     /// <summary>

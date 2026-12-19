@@ -34,7 +34,7 @@ public readonly record struct StreetUpgradeQuery(int Player, TribeDef? Tribe, St
 /// <c>movement.stepSpeed</c> (<see cref="Settlers.IStepSpeedRule"/>).
 /// </summary>
 [ModApi]
-[GameRule("net.streetUpgrade")]
+[Slot("net.streetUpgrade")]
 public interface IStreetUpgradeRule
 {
     /// <summary>
@@ -55,7 +55,7 @@ public interface IStreetUpgradeRule
 /// bug fixed (<see cref="Order"/>).
 /// </summary>
 [ModApi(Since = "0.3")]
-[Rule]
+[SlotImplementation]
 public class CoreGameStreetUpgrade : IStreetUpgradeRule
 {
     /// <summary>
@@ -83,14 +83,4 @@ public class CoreGameStreetUpgrade : IStreetUpgradeRule
             return !q.FirstCarrierValid ? StreetOrder.FirstCarrier : !q.SecondCarrierValid ? StreetOrder.SecondCarrier : StreetOrder.None;
         return StreetOrder.None;
     }
-}
-
-/// <summary>
-/// The former name of <see cref="CoreGameStreetUpgrade"/>, from when core.game's <c>net.streetUpgrade</c> was the original's.
-/// It registers no rule of its own.
-/// </summary>
-[ModApi]
-[Obsolete("renamed CoreGameStreetUpgrade, core.game's net.streetUpgrade (an upgraded street without its first carrier orders one); removed in 0.4", DiagnosticId = "SADK0002")]
-public class OriginalStreetUpgrade : CoreGameStreetUpgrade
-{
 }

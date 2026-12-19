@@ -8,7 +8,7 @@ namespace SimTestTypes;
 /// <summary>
 /// A first mod's handler of core.game's placement: no building on an even column.
 /// </summary>
-[CommandHandler("core.game.placebuilding")]
+[SlotImplementation("core.game.placebuilding")]
 public sealed class NoEvenColumns(ICommandHandler below) : CommandHandler<PlaceBuilding>(below)
 {
     public override CommandResult Validate(PlaceBuilding c, CommandContext ctx) =>
@@ -18,7 +18,7 @@ public sealed class NoEvenColumns(ICommandHandler below) : CommandHandler<PlaceB
 /// <summary>
 /// A second mod's handler over the first's: no building on a column divisible by three either.
 /// </summary>
-[CommandHandler("core.game.placebuilding")]
+[SlotImplementation("core.game.placebuilding")]
 public sealed class NoThirdColumns(ICommandHandler below) : CommandHandler<PlaceBuilding>(below)
 {
     public override CommandResult Validate(PlaceBuilding c, CommandContext ctx) =>
@@ -28,5 +28,5 @@ public sealed class NoThirdColumns(ICommandHandler below) : CommandHandler<Place
 /// <summary>
 /// A handler of a command no mod declares.
 /// </summary>
-[CommandHandler("test.nosuchcommand")]
+[SlotImplementation("test.nosuchcommand")]
 public sealed class HandlesNothing(ICommandHandler below) : CommandHandler<PlaceBuilding>(below);

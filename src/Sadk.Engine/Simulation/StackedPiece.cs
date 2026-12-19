@@ -1,7 +1,7 @@
 namespace Sadk.Engine.Simulation;
 
 /// <summary>
-/// The base of a named implementation that mods stack (<see cref="NamedAttribute"/>; docs/remake/mods.md §14), a
+/// The base of a named implementation that mods stack (<see cref="SlotImplementationAttribute"/>; docs/remake/mods.md §14), a
 /// <see cref="Layer{TContract}"/> with steps: core.game's
 /// overridable base classes (the ferry, the street carrier, the return depot, the sacrifice effects, the garrison policy)
 /// derive from it, so a mod's class that wraps the one registered before it (its constructor takes the contract and passes
@@ -13,7 +13,7 @@ namespace Sadk.Engine.Simulation;
 /// at the bottom sees every piece's overrides, as a chain of hooks where each calls the next.
 /// </para>
 /// <code><![CDATA[
-/// [ReturnDepot(TransportNames.ReturnDepot)]
+/// [SlotImplementation(TransportNames.ReturnDepot)]
 /// public sealed class NoWoodToTheCastle(IReturnDepot below) : ReturnDepotChooser(below)
 /// {
 ///     protected override bool Accepts(in ReturnDepotContext c, Building depot) =>

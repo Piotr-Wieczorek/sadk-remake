@@ -102,7 +102,7 @@ public sealed class Bans : GameSystem, ISaveSection, IBansView
 /// The return depot of a free good: the nearest one that does not forbid it, nor refuses it in a mod below (core.game falls
 /// back on the nearest of all when none takes it, so a good never stays without a destination).
 /// </summary>
-[ReturnDepot(TransportNames.ReturnDepot)]
+[SlotImplementation(TransportNames.ReturnDepot)]
 public sealed class RefusingDepots(IReturnDepot below) : ReturnDepotChooser(below)
 {
     protected override bool Accepts(in ReturnDepotContext choice, Building depot) =>

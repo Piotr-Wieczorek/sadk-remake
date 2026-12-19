@@ -16,7 +16,7 @@ namespace Core.Game.Navy;
 /// (<see cref="ExpeditionAttribute"/>). Extend it through <see cref="ShipExpedition"/>.
 /// </summary>
 [ModApi]
-[NamedContract(NavyNames.ExpeditionRegistry)]
+[Slot(NavyNames.ExpeditionRegistry, Pieces = true)]
 public interface IShipExpedition
 {
     /// <summary>
@@ -89,6 +89,7 @@ public enum ExpeditionArrival
 /// Registers a ship's expedition (<see cref="IShipExpedition"/>) under its name.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class ExpeditionAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -111,7 +112,7 @@ public sealed class ExpeditionAttribute(string name) : NamedAttribute(name);
 /// </para>
 /// </summary>
 [ModApi]
-[Expedition(NavyNames.Expedition)]
+[SlotImplementation(NavyNames.Expedition)]
 public class ShipExpedition : StackedPiece<ShipExpedition, IShipExpedition>, IShipExpedition
 {
     /// <summary>

@@ -259,6 +259,7 @@
 !engine.differences.ignore	Ignorieren und fortfahren
 !engine.modsfailed	Die eingeschalteten Mods konnten nicht geladen werden:\n\n{0}\n\nDas Spiel startet ohne Mods; unter „Mods“ lassen sie sich ändern.
 !engine.modsleftout	Eingeschaltete Mods sind nicht installiert und bleiben weg:\n\n{0}\n\nDas Spiel startet mit den übrigen; „Übernehmen“ unter „Mods“ nimmt sie aus dem Profil.
+!engine.modsdeprecated	Diese Mods benutzen Namen der Mod-Schnittstelle, die abgelöst werden:\n\n{0}\n\nSie funktionieren in dieser Version und in einer künftigen nicht mehr, bis ihre Autoren sie anpassen.
 !engine.startfailed	Das Spiel konnte nicht starten:\n\n{0}\n\nDie Einzelheiten stehen im Protokoll: {1}
 !engine.shell.title	SAdK Remake
 !engine.shell.nomode	Kein Mod hat einen Modus geöffnet.

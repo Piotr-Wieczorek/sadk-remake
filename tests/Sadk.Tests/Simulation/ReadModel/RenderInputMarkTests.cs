@@ -337,7 +337,7 @@ public sealed class RenderInputMarkTests(ITestOutputHelper output)
     /// <c>production.productAmount</c> as a mod layers it over core.game's: one more unit than the slot while the doubling flag is
     /// set, the slot's amount otherwise.
     /// </summary>
-    [Rule]
+    [SlotImplementation]
     public sealed class OnePlusWhileDoubled(IProductAmountRule below) : ProductAmountLayer(below)
     {
         public override int Amount(in ProductAmountQuery query) => query.DoublingFlag > 0 ? query.Amount + 1 : query.Amount;

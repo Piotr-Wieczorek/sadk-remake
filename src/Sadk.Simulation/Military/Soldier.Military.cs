@@ -32,27 +32,23 @@ public sealed partial class Soldier : ISoldierView
     /// <summary>
     /// <c>Soldier+0x58</c>'s soldier fields (<c>GoodProperty+0x80..+0xb8</c>).
     /// </summary>
-    [ModApi]
     public SoldierSection? SoldierGood => (Profession.Definition as GoodDef)?.Soldier;
 
     /// <summary>
     /// <c>GoodProperty+0x80</c>: 0 sword, 1 bow; the soldier's place in the military table, its building's garrison kind and
     /// the fight's lists and groups. How it fights is <see cref="IsRanged"/>.
     /// </summary>
-    [ModApi]
     public int SoldierKind => (int)(SoldierGood?.SoldierType ?? SoldierType.Sword);
 
     /// <summary>
     /// The soldier fights from afar (<see cref="SoldierSection.IsRanged"/>: the bow in the original, a mod's soldier with
     /// <c>Reach="Ranged"</c>); every rule of a soldier's own fighting the original keys by kind 1 asks this.
     /// </summary>
-    [ModApi]
     public bool IsRanged => SoldierGood?.IsRanged ?? false;
 
     /// <summary>
     /// <c>GoodProperty+0x88</c> <c>health</c>: the maximum life points.
     /// </summary>
-    [ModApi]
     public int MaxHealth => SoldierGood?.Health ?? 0;
 
     /// <summary>

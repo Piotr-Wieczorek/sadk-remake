@@ -95,7 +95,7 @@ public sealed class GuildLedger : GameSystem
 /// The guild workshops' production chains over the cycle below: a pretzel bakery without flour bakes with corn (the base
 /// game's rules over the recipe with corn for flour), and keeps a little corn; a sawmill's every third plank brings a wood.
 /// </summary>
-[ProductionCycle(VillageNames.Production)]
+[SlotImplementation(VillageNames.Production)]
 public sealed class GuildWorkshops(IProductionCycle below) : ProductionCycle(below)
 {
     public override bool CanStart(in ProductionContext c) =>
@@ -142,7 +142,7 @@ public sealed class GuildWorkshops(IProductionCycle below) : ProductionCycle(bel
 /// The guild workshops first: among the waiting orders of a building or street (category 0), the oldest of a guild workshop
 /// is served before any other; the base game's choice among them, and among the others when no workshop waits.
 /// </summary>
-[SettlerOrders(VillageNames.Orders)]
+[SlotImplementation(VillageNames.Orders)]
 public sealed class GuildWorkshopsFirst(ISettlerOrders below) : SettlerOrderService(below)
 {
     public override SettlerOrder? Select(in OrderContext c, IReadOnlyList<SettlerOrder> orders, Flag node)

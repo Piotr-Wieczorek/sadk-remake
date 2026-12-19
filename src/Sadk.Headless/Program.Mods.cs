@@ -106,7 +106,16 @@ static partial class Program
     /// printed) when either fails. <see cref="LoadModSetFor"/> is the one for a map.
     /// </summary>
     static (Sadk.Engine.Mods.ModSet Set, VirtualFileSystem Vfs)? LoadModSet(Dictionary<string, string> opts, string output, IReadOnlyList<string> enabled) =>
-        ResolveLoadOrder(opts, _ => enabled) is { } order ? LoadModSet(opts, output, order, _ => { }) : null;
+        ResolveLoadOrder(opts, _ => enabled) is { } order ? LoadModSet(opts, output, order, QuietLog) : null;
+
+    /// <summary>
+    /// The log of a quiet load: of the load's lines only its warnings about the mods are printed (a mod that uses the slots'
+    /// deprecated attribute names, <see cref="Sadk.Engine.Mods.ModSet.Deprecations"/>), as the load order's warnings are.
+    /// </summary>
+    static void QuietLog(string line)
+    {
+        if (line.StartsWith("mods: warning: ", StringComparison.Ordinal)) Console.WriteLine(line);
+    }
 
     // the conversion's file system
     static VirtualFileSystem Files(string output)

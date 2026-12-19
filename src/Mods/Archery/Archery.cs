@@ -24,7 +24,7 @@ namespace ArcheryMod;
 /// a soldier takes the damage as from a bowman. After a kill the tower rests <see cref="RestAfterKill"/> ticks. The tower
 /// needs no explorer inside and cannot be attacked or captured (its soldier limit is the watchtower's 0).
 /// </summary>
-[ComponentType(Name)]
+[SlotImplementation(Name)]
 public sealed class ShooterType : IComponentType
 {
     public const string Name = "archery.shooter";

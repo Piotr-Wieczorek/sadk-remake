@@ -222,14 +222,14 @@ diagnostic Error [w] SimTestTypes.AnswerPlusOne wraps the rule test.answer, whic
 diagnostic Warning [s] SimTestTypes.GrownDirect: leaves test.grown.More to the interface's default; a:SimTestTypes.GrownOriginal below answers it, which this layer silences: derive the layer from the rule's layer class, or answer More
 diagnostic Error [p] SimTestTypes.AnswerUserParameter: its property Later reads p.later, which is no declared startup setting
 diagnostic Error [p] SimTestTypes.AnswerWrongParameter: its property Ratio is a Int32; the setting p.ratio is a Single
-diagnostic Error [bad] SimTestTypes.AnswerWithoutContract: a [Rule] implements exactly one rule interface (one with [GameRule]); it implements 0
-diagnostic Error [bad] SimTestTypes.AnswerWrongConstructor: a [Rule] needs a public constructor without parameters (it replaces) or with one IAnswerRule (it wraps)
+diagnostic Error [bad] SimTestTypes.AnswerWithoutContract: a [SlotImplementation] implements exactly one slot interface (one with [Slot]); it implements 0
+diagnostic Error [bad] SimTestTypes.AnswerWrongConstructor: a [SlotImplementation] needs a public constructor without parameters (it replaces) or with one IAnswerRule (it wraps)
+diagnostic Error [bad] SimTestTypes.LooseRule: a [SlotImplementation] implements exactly one slot interface (one with [Slot]); it implements 0
 diagnostic Error [m] SimTestTypes.MatchSwitchedAlone: it is switched by the match setting m.on, but nothing is registered under test.alone in placement before it: a match with it off would have none
-diagnostic Error [bad] SimTestTypes.AbstractRule: a [PlacementRule] class must be concrete
+diagnostic Error [bad] SimTestTypes.AbstractRule: a [SlotImplementation] class must be concrete
 diagnostic Error [bad] SimTestTypes.HandlesNothing: it wraps test.nosuchcommand in commandHandler, but nothing is registered under that name before it (name the mod that registers it among the dependencies)
-diagnostic Error [bad] SimTestTypes.LooseRule: a [PlacementRule] class implements exactly one named contract (one with [NamedContract]); it implements 0
-diagnostic Error [bad] SimTestTypes.NamelessRule: a [PlacementRule] class needs a name
-diagnostic Error [bad] SimTestTypes.RuleWithArgument: a [PlacementRule] class needs a public constructor that takes IPlacementRule (it wraps the one before it) or none (it replaces it)
+diagnostic Error [bad] SimTestTypes.NamelessRule: a [SlotImplementation] class of a piece registry needs a name
+diagnostic Error [bad] SimTestTypes.RuleWithArgument: a [SlotImplementation] class needs a public constructor that takes IPlacementRule (it wraps the one before it) or none (it replaces it)
 diagnostic Error [bad] SimTestTypes.TwiceRuleB registers test.twice in placement, which SimTestTypes.TwiceRuleA of the same mod registers
 diagnostic Error [bad] SimTestTypes.WrapsNothing: it wraps test.nothingBelow in placement, but nothing is registered under that name before it (name the mod that registers it among the dependencies)
 rules.matchBound rulelayers.doubleHarvest,rulelayers.shortStreets,rulelayers.streetLength,t.factor,t.replace,t.times

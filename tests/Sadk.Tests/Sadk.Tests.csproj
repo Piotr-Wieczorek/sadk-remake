@@ -20,6 +20,8 @@
     <!-- the read model's generator, run by its tests through Roslyn's generator driver -->
     <ProjectReference Include="../../src/Sadk.ReadModel.Generator/Sadk.ReadModel.Generator.csproj" />
     <ProjectReference Include="../../src/Sadk.Slots.Generator/Sadk.Slots.Generator.csproj" />
+    <!-- the open-by-default analyzer, run on small sources by Repository/OpenByDefaultAnalyzerTests -->
+    <ProjectReference Include="../../src/Sadk.Analyzers/Sadk.Analyzers.csproj" />
     <ProjectReference Include="../Sadk.TestTargets/Sadk.TestTargets.csproj" />
     <!-- the test commands and systems: apart, so a catalog that takes in an assembly takes in only them -->
     <ProjectReference Include="../SimTestTypes/SimTestTypes.csproj" />
@@ -71,6 +73,8 @@
     <ProjectReference Include="../../src/Mods/HighestFirst/HighestFirstMod.csproj" />
     <!-- a mod of match-switched rule layers over core.game's, for the tests of rule stacks, match settings and identities -->
     <ProjectReference Include="../TestMods/RuleLayersMod/RuleLayersMod.csproj" />
+    <!-- a mod written with the slots' deprecated attribute names (Mods/DeprecatedNamesTests) -->
+    <ProjectReference Include="../TestMods/OldNamesMod/OldNamesMod.csproj" ReferenceOutputAssembly="false" />
     <!-- a named piece and a system switched and parametrised per match (Simulation/MatchPieceTests) -->
     <ProjectReference Include="../TestMods/MatchPieceMod/MatchPieceMod.csproj" />
     <!-- guild, the village's production and orders (Simulation/GuildModTests) -->
@@ -88,7 +92,7 @@
     <ProjectReference Include="../../src/Mods/SadkMcp/SadkMcp.csproj" />
   </ItemGroup>
   <Target Name="CopyTestMods" AfterTargets="Build">
-    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/BlameMod/BlameMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/VikingsMod/VikingsMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../TestMods/SimMod/SimMod.csproj;../TestMods/SelectionMod/SelectionMod.csproj;../TestMods/HudMod/HudMod.csproj;../TestMods/ComponentMod/ComponentMod.csproj;../../src/Mods/BalancePatch/BalancePatch.csproj;../../src/Mods/GarrisonSlots/GarrisonSlotsMod.csproj;../../src/Mods/GarrisonSlots/Client/GarrisonSlotsMod.Client.csproj;../../src/Mods/Archery/Client/ArcheryMod.Client.csproj;../../src/Mods/Archery/ArcheryMod.csproj;../../src/Mods/HumanWave/HumanWaveMod.csproj;../TestMods/TraitKindMod/TraitKindMod.csproj;../TestMods/TraitUserMod/TraitUserMod.csproj;../TestMods/BeaconMod/BeaconMod.csproj;../TestMods/BeaconMod/Client/BeaconMod.Client.csproj;../../src/Mods/Alchemy/AlchemyMod.csproj;../../src/Mods/Hill/HillMod.csproj;../../src/Mods/Heralds/HeraldMod.csproj;../../src/Mods/Fleet/FleetMod.csproj;../../src/Mods/Fleet/Client/FleetMod.Client.csproj;../TestMods/RuleLayersMod/RuleLayersMod.csproj;../../src/Mods/BuilderProfession/BuilderProfession.csproj;../../src/Mods/HighestFirst/HighestFirstMod.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/BlameMod/BlameMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/VikingsMod/VikingsMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../TestMods/SimMod/SimMod.csproj;../TestMods/SelectionMod/SelectionMod.csproj;../TestMods/HudMod/HudMod.csproj;../TestMods/ComponentMod/ComponentMod.csproj;../../src/Mods/BalancePatch/BalancePatch.csproj;../../src/Mods/GarrisonSlots/GarrisonSlotsMod.csproj;../../src/Mods/GarrisonSlots/Client/GarrisonSlotsMod.Client.csproj;../../src/Mods/Archery/Client/ArcheryMod.Client.csproj;../../src/Mods/Archery/ArcheryMod.csproj;../../src/Mods/HumanWave/HumanWaveMod.csproj;../TestMods/TraitKindMod/TraitKindMod.csproj;../TestMods/TraitUserMod/TraitUserMod.csproj;../TestMods/BeaconMod/BeaconMod.csproj;../TestMods/BeaconMod/Client/BeaconMod.Client.csproj;../../src/Mods/Alchemy/AlchemyMod.csproj;../../src/Mods/Hill/HillMod.csproj;../../src/Mods/Heralds/HeraldMod.csproj;../../src/Mods/Fleet/FleetMod.csproj;../../src/Mods/Fleet/Client/FleetMod.Client.csproj;../TestMods/RuleLayersMod/RuleLayersMod.csproj;../TestMods/OldNamesMod/OldNamesMod.csproj;../../src/Mods/BuilderProfession/BuilderProfession.csproj;../../src/Mods/HighestFirst/HighestFirstMod.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="TestModAssembly" />
     </MSBuild>
     <Copy SourceFiles="@(TestModAssembly)" DestinationFolder="$(OutDir)testmods/%(Filename)/bin" />

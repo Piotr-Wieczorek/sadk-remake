@@ -12,7 +12,7 @@ and why: [design-principles.md](design-principles.md).
 | `src/Sadk.Engine/` | The engine without Godot: the virtual file system (`Assets/`: logical paths, layers, kinds, loaders, cache), the user-data folder, the mod loader (`Mods/`), the registry (`Registry/`), the simulation's core (`Simulation/`: the world with its systems in tick order, game commands and their binary forms, the simulation random generator, events, checksums), the game's content model (`Content/`: the record types, the registry's kinds and, in `Content/Properties/`, the `properties` data-stage API every mod writes records with), the Lua host (`Lua/`) and the intents (`Intents/`: modes, overlays, handlers, events, listeners, routes). |
 | `src/Sadk.Lua/` | MoonSharp in a fork of our own (docs/remake/lua.md §2.1). |
 | `src/Sadk.ReadModel.Generator/` | The read model's source generator (netstandard2.0, a Roslyn component; sim-boundary.md §4.4): a snapshot class and a publisher for every view interface marked `[Published]`. An analyzer of Sadk.Engine, Sadk.Simulation and every mod (src/Mods/Mod.props, the SDK's Mod.props); the game's `sdk/analyzers/` carries it, and the game runs it over source mods. |
-| `src/Sadk.Slots.Generator/` | The slots' source generator (netstandard2.0, a Roslyn component; mods.md §14 item 7): the layer class of every game rule interface marked `[GameRule]` (`StrikeLayer` for `IStrikeRule`), one forwarding virtual per member, unless the assembly writes a class of that name. An analyzer of Sadk.Engine, Sadk.Simulation and of mods through the SDK's Mod.props; the game's `sdk/analyzers/` carries it, and the game runs it over source mods. |
+| `src/Sadk.Slots.Generator/` | The slots' source generator (netstandard2.0, a Roslyn component; mods.md §14 item 7): the layer class of every game rule interface marked `[Slot]` (`StrikeLayer` for `IStrikeRule`), one forwarding virtual per member, unless the assembly writes a class of that name. An analyzer of Sadk.Engine, Sadk.Simulation and of mods through the SDK's Mod.props; the game's `sdk/analyzers/` carries it, and the game runs it over source mods. |
 | `src/Sadk.Session/` | The game server in the process, without Godot (sim-boundary.md §3, §4): the tick driver `SimHost` with the original's clock and net ticks, the command transports (`ICommandTransport`; offline now, the lockstep network later), the command log and replays. |
 | `src/Sadk.Convert/` | The first-start conversion: the installation and its identity, the start check, the job runner with its record (`conversion.json`), one job per kind (`Jobs/`). |
 | `src/Sadk.Presentation/` | The Godot side: loaders that make engine resources (textures, models, sounds, fonts, shaders), the engine's settings sections (`Settings/`, `Rendering/RenderSettings.cs`), the audio (`Audio/`: the mixer's channel table, the interface sounds, the music, the 3D sounds and a match's audio, `MatchAudio` and `GameMusicState`), the layout UI (`Ui/`) and the renderer's shared parts. |
@@ -572,17 +572,17 @@ The autosave (`Autosave.cs`, `nGame::Autosave::Update` S 0078b040) runs on real 
 with an interval (`core.game.autosave`, 600 s, 0 off): it posts `!Autosave...` and writes the save `Autosave`.
 
 **Game rules** (`docs/remake/mods.md` §14). Decisions of the simulation that a mod
-may change are game rules: an interface with `[GameRule("name")]` in the engine (`src/Sadk.Engine/Simulation/Rules/`;
-`production.productAmount`, `transport.groupMembership` so far), implemented by classes with `[Rule]` in a mod's
+may change are game rules: an interface with `[Slot("name")]` in the engine (`src/Sadk.Engine/Simulation/Rules/`;
+`production.productAmount`, `transport.groupMembership` so far), implemented by classes with `[SlotImplementation]` in a mod's
 simulation assembly. core.game implements each from the original's code, with the original's bugs fixed
 (`src/Sadk.Simulation/Rules/` and beside each rule; `docs/known-bugs.md` "Bugs of the original that core.game fixes"); a later mod's
 implementation replaces it (a constructor without parameters) or wraps it (a constructor taking the rule's interface), in
-load order, optionally switched by a bool startup or match setting (`[Rule(Setting = "…")]`). The set is resolved once per
+load order, optionally switched by a bool startup or match setting (`[SlotImplementation(Setting = "…")]`). The set is resolved once per
 mod set (`SimulationCatalog.Rules`); a set whose layers read match settings is stacked again for each world and bound to the
 world's match settings (`World.Rules`, `World.MatchSettings`, fixed for the match): a match with a switch off does not have
 its layer, and a parameter is set when the layer is made. Saves and command logs record every rule's layers, and when a
 rule has more than one their fingerprint enters the world's checksum (with every switched layer off, nothing).
-Named pieces and systems take the same switches and parameters (`[Named(…, Setting = "…")]`, `[MatchSetting]` properties,
+Named pieces and systems take the same switches and parameters (`[SlotImplementation(…, Setting = "…")]`, `[MatchSetting]` properties,
 `[SimSystem(…, Setting = "…")]`): a piece switched or parametrised by a match setting is in the catalog's recipe
 (`SimulationCatalog.Named`, with the profile's values, for the load's checks), and each world makes the stacks of the names
 it is under anew with its match settings (`World.Named`, `NamedImplementations.ForMatch`; simulation code asks

@@ -11,7 +11,7 @@ namespace Heralds;
 /// The herald's class: his good (<c>heralds.herald</c> in <c>defs/heralds.xml</c>) names it, so every herald the game makes,
 /// or reads from a save, is a <see cref="Herald"/>.
 /// </summary>
-[SettlerClass("heralds.herald")]
+[SlotImplementation("heralds.herald")]
 public sealed class HeraldClass : ISettlerClass
 {
     public Settler Create(in SettlerInit init) => new Herald(init);

@@ -249,6 +249,12 @@ public sealed partial class ModSet : IModObjects
     /// </summary>
     public Diagnostics Diagnostics { get; } = new();
 
+    /// <summary>
+    /// The mods of the set whose code uses deprecated attribute names (<see cref="DeprecatedNames"/>): found when the code is
+    /// loaded and logged then, one line per mod (a headless run prints them); the game's start names them once.
+    /// </summary>
+    public DeprecatedNames Deprecations { get; private set; } = DeprecatedNames.None;
+
     ModSet(ModHost host)
     {
         this.host = host;
@@ -316,6 +322,12 @@ public sealed partial class ModSet : IModObjects
         // step 3: assemblies and entry points, simulation side first, client side after (mods.md §7.2)
         foreach (var m in mods) LoadCode(m, diagnostics);
         if (diagnostics.HasErrors) return;
+        // the mods that still write the slots' deprecated attribute names (decision 1 of the mod API review): they load and
+        // run; the log names them here, the game's start once
+        Deprecations = new DeprecatedNames(mods.Where(m => m.Source.Origin != ModOrigin.BuiltIn)
+            .Select(m => (Mod: m, Names: DeprecatedNames.UsedBy(m.Code))).Where(u => u.Names.Count > 0)
+            .Select(u => new DeprecatedMod(u.Mod.Id, u.Mod.Source.Manifest.Title is { Length: > 0 } title ? title : u.Mod.Id, u.Names)).ToList());
+        foreach (var line in Deprecations.LogLines()) host.Log($"mods: warning: {line}");
         foreach (var m in mods) Call(m, diagnostics, () => { foreach (var e in m.Entries) e.OnLoad(m.Context); }, "OnLoad");
         if (diagnostics.HasErrors) return;
         foreach (var m in mods) Call(m, diagnostics, () => { foreach (var e in m.ClientEntries) e.OnLoad(m.Context); }, "client OnLoad");
@@ -376,8 +388,8 @@ public sealed partial class ModSet : IModObjects
         foreach (var m in mods)
             foreach (var asm in m.Code.Except(m.SimulationCode))
                 foreach (var t in AssemblyTypes.LoadableTypes(asm))
-                    if (t.IsDefined(typeof(GameCommandAttribute), false) || t.IsDefined(typeof(SimSystemAttribute), false) || t.IsDefined(typeof(PlacementRuleAttribute), false)
-                        || t.IsDefined(typeof(ComponentTypeAttribute), false))
+                    if (t.IsDefined(typeof(GameCommandAttribute), false) || t.IsDefined(typeof(SimSystemAttribute), false)
+                        || (typeof(IPlacementRule).IsAssignableFrom(t) || typeof(IComponentType).IsAssignableFrom(t)) && SlotSpelling.PieceMark(t) is not null)
                         diagnostics.Error(m.Id, $"{t.FullName} is client code ({asm.GetName().Name}); game commands, systems, placement rules and component types belong in a simulation assembly");
         var matchSet = MatchSet;
         var catalog = SimulationCatalog.Build(mods.Select(m => new SimulationSource(m.Id, m.SimulationCode, BuiltIn: m.Source.Origin == ModOrigin.BuiltIn)), Settings, matchSet,
@@ -385,21 +397,22 @@ public sealed partial class ModSet : IModObjects
         diagnostics.AddRange(catalog.Diagnostics);
         // a rule layer that silences the one below (RuleSet.Resolve), in the log, validate-mods and the mods screen
         foreach (var w in catalog.Diagnostics.Warnings) host.Log($"simulation: warning: {w}");
-        // every building's placement rules named by a registered rule, their parameters as the rule wants them (mods.md §14.1)
-        if (!catalog.Diagnostics.HasErrors) PlacementRules.Check(catalog, Registry, diagnostics);
-        // every definition's components named by a registered component type, their parameters as the type wants them
-        // (mods.md §14.2)
-        if (!catalog.Diagnostics.HasErrors) ComponentTypes.Check(catalog, Registry, diagnostics);
-        // every building type runs a work behaviour some mod of the set registers, its parameters as the behaviour wants them
-        // (docs/remake/mods.md §14.1)
-        WorkBehaviourNames.Check(Registry, catalog.Named, diagnostics);
-        // every sacrifice's named effects registered by some mod of the set, their parameters as the effect wants them (mods.md §14.4)
-        SacrificeEffectNames.Check(Registry, catalog.Named, diagnostics);
-        // every computer player task a profile names registered by some mod of the set, its parameters as the task wants them
-        // (mods.md §14.4)
-        AiTaskNames.Check(Registry, catalog.Named, diagnostics);
-        // every good's settler class registered by some mod of the set (mods.md §14.4)
-        SettlerClassNames.Check(Registry, catalog.Named, diagnostics);
+        if (!catalog.Diagnostics.HasErrors)
+        {
+            // every use of a piece by a definition of any kind ([SlotOf]: a building's placement rules and work behaviour, a
+            // definition's components, a sacrifice's named effects, a profile's tasks, a good's settler class, a mod's own):
+            // the name registered by some mod of the set, the parameters as the piece wants them (mods.md §14.1)
+            SlotUses.Check(Registry, catalog.Named, diagnostics);
+            // what the engine's own mechanisms need of the definitions (components: mods.md §14.2)
+            ComponentTypes.CheckKinds(catalog, Registry, diagnostics);
+            // the mods' own checks of the set (ILoadCheck), in load order
+            foreach (var m in mods)
+                Call(m, diagnostics, () =>
+                {
+                    foreach (var check in m.Context.LoadChecks)
+                        check.Check(new LoadCheckContext { ModId = m.Id, Registry = Registry, Simulation = catalog, Problems = diagnostics });
+                }, "load check");
+        }
         // a world takes the set's simulation patches again when it is made, so a patch made after the load is caught (P7, P8)
         catalog.PatchSource = SimulationPatches;
         Simulation = catalog;
@@ -472,7 +485,11 @@ public sealed partial class ModSet : IModObjects
                 // would keep the mod's own objects reachable and never be collected
                 dependencies = DependencyIds(m.Source.Manifest);
                 var context = m.Assemblies = new ModAssemblyContext(m.Id, m.Files, fromDependencies: name => DependencyAssembly(dependencies, name));
-                load = context.LoadFromMod;
+                // a built assembly's references into the game and into the mods it depends on are looked up before any of
+                // its code runs (ModReferenceCheck, mod-surface.md §3.1 P6)
+                // (the loader is made in a method of its own: a lambda here would share its closure with the resolver above
+                // and put the mod into it)
+                load = CheckedLoader(m, context, dependencies, diagnostics);
             }
             // simulation code first: a client assembly of the mod may use its types (one context, one copy); on each side
             // the built assemblies, then the source parts, which may use them
@@ -487,11 +504,53 @@ public sealed partial class ModSet : IModObjects
                 if (LoadSources(m, part, client: true, dependencies, diagnostics) is { } asm) AddClientCode(m, asm);
                 else return;
         }
+        catch (ReferencesMissingException) { }
         catch (Exception e) when (e is FileNotFoundException or BadImageFormatException or FileLoadException or ReflectionTypeLoadException or MissingMethodException or TargetInvocationException or InvalidOperationException)
         {
             diagnostics.Error(m.Id, $"cannot load its code: {e.Message}");
         }
     }
+
+    /// <summary>
+    /// The loader of a mod's built assemblies by path, each checked before it is used (<see cref="CheckReferences"/>).
+    /// </summary>
+    Func<string, Assembly?> CheckedLoader(LoadedMod m, ModAssemblyContext context, List<string> dependencies, Diagnostics diagnostics) =>
+        path => context.LoadFromMod(path) is { } asm ? CheckReferences(m, context, dependencies, asm, path, diagnostics) : null;
+
+    /// <summary>
+    /// The references of a built assembly <paramref name="asm"/> of the mod checked against the running game and the mods it
+    /// depends on (<see cref="ModReferenceCheck"/>): each one the game does not have is a load error of the mod naming the
+    /// member and the game's version, and the mod's code is not run (<see cref="ReferencesMissingException"/>); the ones off
+    /// the supported surface are a line of the log.
+    /// </summary>
+    Assembly CheckReferences(LoadedMod m, ModAssemblyContext context, List<string> dependencies, Assembly asm, string path, Diagnostics diagnostics)
+    {
+        if (context.ImageOf(asm.GetName().Name!) is not { } image) return asm;
+        using var check = new ModReferenceCheck(name =>
+        {
+            foreach (var id in dependencies)
+                if (mods.Find(x => x.Id == id)?.Assemblies?.ImageOf(name) is { } found) return found;
+            return null;
+        });
+        ModReferenceCheck.Result result;
+        try { result = check.Check(image); }
+        catch (Exception e) when (e is BadImageFormatException or IOException or InvalidOperationException or ArgumentException)
+        {
+            host.Log($"[{m.Id}] warning: {path}: its references could not be read ({e.Message})");
+            return asm;
+        }
+        if (result.Unmarked.Count > 0)
+            host.Log($"[{m.Id}] {path} uses {result.Unmarked.Count} types or members off the supported surface ([ModApi]), which may change without notice: "
+                     + string.Join(", ", result.Unmarked.Take(8)) + (result.Unmarked.Count > 8 ? ", …" : ""));
+        if (result.Missing.Count == 0) return asm;
+        foreach (var missing in result.Missing) diagnostics.Error(m.Id, ModReferenceCheck.Message(path, missing));
+        throw new ReferencesMissingException();
+    }
+
+    /// <summary>
+    /// A mod's assembly references what the running game does not have; the errors are in the load's diagnostics.
+    /// </summary>
+    sealed class ReferencesMissingException : Exception;
 
     /// <summary>
     /// A built-in mod's assembly (<c>&lt;Simulation&gt;Sadk.Simulation.dll&lt;/Simulation&gt;</c> in its <c>mod.xml</c>): the

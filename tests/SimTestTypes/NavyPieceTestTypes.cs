@@ -32,7 +32,7 @@ public sealed class NavyPieceLog : SimSystem
 /// <see cref="Rest"/> until the tick is a multiple of <see cref="RestPeriod"/>, then sails back as the base does; it counts
 /// the route ends it is asked for.
 /// </summary>
-[MilitaryMission(NavyNames.MilitaryMission)]
+[SlotImplementation(NavyNames.MilitaryMission)]
 public sealed class RestingMission(IMilitaryMission below) : MilitaryMission(below)
 {
     public const int Rest = FirstModState;
@@ -69,7 +69,7 @@ public sealed class RestingMission(IMilitaryMission below) : MilitaryMission(bel
 /// <summary>
 /// A mod's mission that lands the attackers where they boarded: its landing end is the loading end.
 /// </summary>
-[MilitaryMission(NavyNames.MilitaryMission)]
+[SlotImplementation(NavyNames.MilitaryMission)]
 public sealed class HomeLandingMission(IMilitaryMission below) : MilitaryMission(below)
 {
     protected override Harbour? LandingEnd(in MissionContext c) => LoadingEnd(c);
@@ -80,7 +80,7 @@ public sealed class HomeLandingMission(IMilitaryMission below) : MilitaryMission
 /// until the tick is a multiple of <see cref="HoldPeriod"/>, and counts (and, when the test says so, answers) its arrival, the
 /// building position, the founding and the building's placement.
 /// </summary>
-[Expedition(NavyNames.Expedition)]
+[SlotImplementation(NavyNames.Expedition)]
 public sealed class HoldingExpedition(IShipExpedition below) : ShipExpedition(below)
 {
     public const int Hold = FirstModState;

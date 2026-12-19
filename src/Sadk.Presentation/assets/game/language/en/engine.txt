@@ -259,6 +259,7 @@
 !engine.differences.ignore	Ignore and continue
 !engine.modsfailed	The enabled mods could not be loaded:\n\n{0}\n\nThe game starts without mods; open "Mods" to change them.
 !engine.modsleftout	Enabled mods are not installed and are left out:\n\n{0}\n\nThe game starts with the others; "Apply" under "Mods" takes them out of the profile.
+!engine.modsdeprecated	These mods use names of the mod interface that are on their way out:\n\n{0}\n\nThey work in this version and will stop working in a future one, until their authors update them.
 !engine.startfailed	The game could not start:\n\n{0}\n\nThe details are in the log: {1}
 !engine.shell.title	SAdK Remake
 !engine.shell.nomode	No mod entered a mode.

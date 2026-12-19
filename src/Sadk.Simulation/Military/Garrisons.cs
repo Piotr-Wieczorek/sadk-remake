@@ -56,7 +56,6 @@ public sealed class Garrisons : MilitaryPart
     /// when no mod registers <see cref="GarrisonPolicies.Original"/>; a name no mod registers is an
     /// <c>InvalidOperationException</c> naming the type.
     /// </summary>
-    [ModApi]
     public IGarrisonPolicy PolicyOf(BuildingDef type)
     {
         if (policies.TryGetValue(type, out var known)) return known;
@@ -71,7 +70,6 @@ public sealed class Garrisons : MilitaryPart
     /// <summary>
     /// The policy of the building's type and the context it decides in.
     /// </summary>
-    [ModApi]
     public (IGarrisonPolicy Policy, GarrisonContext Context) PolicyOf(Building b) => (PolicyOf(b.Definition), new GarrisonContext(Military, b));
 
     /// <summary>
@@ -184,14 +182,12 @@ public sealed class Garrisons : MilitaryPart
     /// <c>Soldier::IsPresentInBuilding</c> S 00658f90: a home, not moving, on the home's door cell (<c>+0xf8</c>), and in no fight
     /// unless <paramref name="ignoreFight"/>.
     /// </summary>
-    [ModApi]
     public bool IsPresentInBuilding(Soldier s, bool ignoreFight) =>
         BuildingById(s.Building) is { } b && !s.Movement.IsBusy && s.Cell == b.Entrance && (ignoreFight || !s.FightState.IsInFight);
 
     /// <summary>
     /// <c>Soldier::IsIdleInBuilding</c> S 00659060: present, in no fight, no order building, no paired soldier, no order.
     /// </summary>
-    [ModApi]
     public bool IsIdleInBuilding(Soldier s) =>
         IsPresentInBuilding(s, false) && !s.OrderBuilding.IsValid && !s.PairedSoldier.IsValid && s.Order is null;
 
@@ -208,19 +204,16 @@ public sealed class Garrisons : MilitaryPart
     /// <summary>
     /// The level of a soldier's good for its owner's tribe (<c>FindSoldierLevel</c>), −1 when it is none.
     /// </summary>
-    [ModApi]
     public int LevelOf(Soldier s) => TribeOf(s.Player) is { } tribe ? SoldierTable.FindSoldierLevel(Config, tribe, s.Profession) : -1;
 
     /// <summary>
     /// The tribe of a player slot, null for none.
     /// </summary>
-    [ModApi]
     public RegistryEntry? TribeOf(int player) => PlayerTable.IsSlot(player) ? Players[player].Tribe : null;
 
     /// <summary>
     /// The garrison's soldiers in list order (the entries whose soldier still exists).
     /// </summary>
-    [ModApi]
     public IEnumerable<Soldier> GarrisonOf(Building b)
     {
         foreach (var id in b.Military.Garrison)
@@ -230,7 +223,6 @@ public sealed class Garrisons : MilitaryPart
     /// <summary>
     /// The soldier of the garrison's entry <paramref name="i"/>, null when the index is outside or the soldier gone.
     /// </summary>
-    [ModApi]
     public Soldier? GarrisonAt(Building b, int i) => i >= 0 && i < b.Military.Garrison.Count ? SoldierById(b.Military.Garrison[i]) : null;
 
     /// <summary>
@@ -258,7 +250,6 @@ public sealed class Garrisons : MilitaryPart
     /// <summary>
     /// <c>Building::GetHpScaledSoldierCapacity</c> S 0055c1a0: <c>max(1, trunc(hitpointRatio × soldierLimit))</c>.
     /// </summary>
-    [ModApi]
     public static int Capacity(Building b) => Capacity(b.HitpointRatio, b.Definition.Military.SoldierLimit);
 
     /// <summary>
@@ -273,7 +264,6 @@ public sealed class Garrisons : MilitaryPart
     /// <summary>
     /// <c>ClassifyIndex_0_1_2</c> S 00553f20: <c>d &lt; 19</c> → 2, <c>19..24</c> → 1, above → 0 (−1 classifies as 2).
     /// </summary>
-    [ModApi]
     public static int Zone(int distance) => distance < NearLimit ? 2 : distance <= MediumLimit ? 1 : 0;
 
     /// <summary>
@@ -289,7 +279,6 @@ public sealed class Garrisons : MilitaryPart
     /// <summary>
     /// The owner's garrison fraction of a zone (<c>NPlayer::Military+0x08</c>: far, medium, near).
     /// </summary>
-    [ModApi]
     public float Fraction(int player, int zone)
     {
         var m = Players[player].Military;
@@ -300,7 +289,6 @@ public sealed class Garrisons : MilitaryPart
     /// The building's capacity in soldiers by its garrison policy (<see cref="IGarrisonPolicy.Capacity"/>; the original's
     /// <see cref="Capacity(Building)"/>).
     /// </summary>
-    [ModApi]
     public int CapacityOf(Building b)
     {
         var (policy, g) = PolicyOf(b);
@@ -311,7 +299,6 @@ public sealed class Garrisons : MilitaryPart
     /// The wanted garrison size by the building's policy (<see cref="IGarrisonPolicy.WantedSize"/>; the original's
     /// <c>Military_GetDesiredGarrisonSize</c> S 00574980).
     /// </summary>
-    [ModApi]
     public int WantedGarrison(Building b)
     {
         var (policy, g) = PolicyOf(b);
@@ -499,7 +486,6 @@ public sealed class Garrisons : MilitaryPart
     /// The village removed an order of a slot (the order's destructor S 00568c40): out of the slot's container, the old
     /// soldier's order reference cleared.
     /// </summary>
-    [ModApi]
     public void OnSlotOrderRemoved(SettlerOrder order)
     {
         if (order.SlotBuilding is { } b) b.Military.Slots[order.SoldierSlot].Orders.Remove(order);
@@ -572,7 +558,6 @@ public sealed class Garrisons : MilitaryPart
     /// <c>VillageOrder_LinkSoldierToMilitarySlot</c> S 00561dd0): the new soldier paired with the old one and put into the slot's
     /// waiting list with the building as its order building.
     /// </summary>
-    [ModApi]
     public void LinkSlotSoldier(Soldier soldier, SettlerOrder order)
     {
         if (order.SlotBuilding is not { } b) return;

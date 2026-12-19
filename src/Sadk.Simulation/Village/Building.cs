@@ -25,7 +25,6 @@ public sealed partial class Building : MapEntity, IBuildingView
     /// <summary>
     /// +0x0c: the building type.
     /// </summary>
-    [ModApi]
     public BuildingDef Definition => (BuildingDef)Type!.Definition;
 
     /// <summary>
@@ -103,7 +102,6 @@ public sealed partial class Building : MapEntity, IBuildingView
     /// <c>TerritoryUpdater+0x08</c> <c>bActive</c>: the territory source and the sight are live.
     /// </summary>
     /// A change marks the building as <see cref="EntranceFlag"/> does.
-    [ModApi]
     public bool TerritoryActive
     {
         get => territoryActive;

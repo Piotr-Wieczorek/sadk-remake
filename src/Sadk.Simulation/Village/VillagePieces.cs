@@ -44,7 +44,7 @@ public static class VillageNames
 /// <see cref="IProductionCycle.RebalanceInputs"/> for the barracks too, as the original does).
 /// </summary>
 [ModApi]
-[NamedContract(VillageNames.ProductionRegistry)]
+[Slot(VillageNames.ProductionRegistry, Pieces = true)]
 public interface IProductionCycle
 {
     /// <summary>
@@ -103,6 +103,7 @@ public readonly record struct ProductionContext(VillageSystem Village, Building 
 /// Registers a production cycle (<see cref="IProductionCycle"/>) under its name.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class ProductionCycleAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -113,7 +114,7 @@ public sealed class ProductionCycleAttribute(string name) : NamedAttribute(name)
 /// S 005626c0).
 /// </summary>
 [ModApi]
-[NamedContract(VillageNames.OrdersRegistry)]
+[Slot(VillageNames.OrdersRegistry, Pieces = true)]
 public interface ISettlerOrders
 {
     /// <summary>
@@ -167,4 +168,5 @@ public readonly record struct OrderContext(VillageSystem Village, int Player, Re
 /// Registers how settler orders are served (<see cref="ISettlerOrders"/>) under its name.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class SettlerOrdersAttribute(string name) : NamedAttribute(name);

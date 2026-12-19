@@ -27,7 +27,7 @@ public readonly record struct ProductAmountQuery(BuildingDef Type, int Slot, Reg
 /// S 006abcf0).
 /// </summary>
 [ModApi]
-[GameRule("production.productAmount")]
+[Slot("production.productAmount")]
 public interface IProductAmountRule
 {
     /// <summary>
@@ -58,7 +58,7 @@ public readonly record struct GroupMembershipQuery(int Player, RegistryEntry Goo
 /// grouped good for another reason than its product never receives it.
 /// </summary>
 [ModApi]
-[GameRule("transport.groupMembership")]
+[Slot("transport.groupMembership")]
 public interface IGroupMembershipRule
 {
     /// <summary>

@@ -65,7 +65,7 @@ public readonly record struct GarrisonOrder(RegistryEntry Good, bool Exact = fal
 /// </para>
 /// </summary>
 [ModApi]
-[NamedContract(GarrisonPolicies.Registry)]
+[Slot(GarrisonPolicies.Registry, Pieces = true)]
 public interface IGarrisonPolicy
 {
     /// <summary>
@@ -148,11 +148,12 @@ public interface IGarrisonPolicy
 /// the earlier one when its constructor takes <see cref="IGarrisonPolicy"/> (<see cref="StackedPiece{TSelf, TContract}"/>),
 /// else replaces it.
 /// <code><![CDATA[
-/// [GarrisonPolicy("garrisonslots.slots")]
+/// [SlotImplementation("garrisonslots.slots")]
 /// public sealed class SlotPolicy : GarrisonPolicy { ... }
 /// ]]></code>
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class GarrisonPolicyAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -163,7 +164,7 @@ public sealed class GarrisonPolicyAttribute(string name) : NamedAttribute(name);
 /// (its constructor takes <see cref="IGarrisonPolicy"/>) leaves the members it does not override, and <c>base</c>, to that one.
 /// </summary>
 [ModApi]
-[GarrisonPolicy(GarrisonPolicies.Original)]
+[SlotImplementation(GarrisonPolicies.Original)]
 public class GarrisonPolicy : StackedPiece<GarrisonPolicy, IGarrisonPolicy>, IGarrisonPolicy
 {
     /// <summary>

@@ -107,7 +107,7 @@ public class StatusTagTests
         RegexOptions.CultureInvariant);
 
     /// <summary>
-    /// The names a slot declares in an attribute: <c>[GameRule("military.soldierUpgrade")]</c> and its sibling spellings.
+    /// The names a slot declares in an attribute: <c>[Slot("military.soldierUpgrade")]</c> and its sibling spellings.
     /// </summary>
     static readonly Regex DeclaredName = new(@"\[(?:GameRule|Rule|NamedContract|Named|Slot)\(""(?<name>[^""]+)""",
         RegexOptions.CultureInvariant);
@@ -133,7 +133,7 @@ public class StatusTagTests
                         if (!m.Success || m.Index != at)
                             found.Add($"{Path.GetRelativePath(root, file)}:{line}: not one of [decision: rule|piece|data <name>] or [decision: closed — <reason>]");
                         else if (m.Groups["kind"].Value == "rule" && !declared.Contains(m.Groups["name"].Value))
-                            found.Add($"{Path.GetRelativePath(root, file)}:{line}: names the rule {m.Groups["name"].Value}, which no [GameRule] declares");
+                            found.Add($"{Path.GetRelativePath(root, file)}:{line}: names the rule {m.Groups["name"].Value}, which no [Slot] declares");
                     }
                 }
         Assert.True(found.Count == 0, "decision notes:\n" + string.Join("\n", found));

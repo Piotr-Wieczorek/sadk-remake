@@ -5,13 +5,13 @@ using Sadk.Engine.Simulation;
 namespace SimTestTypes;
 
 // The carriers' decision points' test mods (CarrierDecisionTests), as a mod of owner "test" brings them: apart from
-// Sadk.Tests, whose assembly is a built-in test mod's simulation code, where every [Named] class would join the catalog.
+// Sadk.Tests, whose assembly is a built-in test mod's simulation code, where every [SlotImplementation] class would join the catalog.
 
 /// <summary>
 /// A mod's flag admission: planks may not lie on a flag that belongs to no building (a street's own flag); a carrier with a
 /// plank waits before such a flag as before a full one. Every other decision is the base game's.
 /// </summary>
-[FlagAdmission(TransportNames.FlagAdmission)]
+[SlotImplementation(TransportNames.FlagAdmission)]
 public sealed class NoPlanksOnStreetFlags : FlagAdmission
 {
     protected override bool CannotTake(in FlagAdmissionContext a) =>
@@ -22,7 +22,7 @@ public sealed class NoPlanksOnStreetFlags : FlagAdmission
 /// A mod's street carrier with one state of its own: after putting a package down he rests <see cref="RestTicks"/> ticks
 /// (<see cref="Rest"/>) before he waits for the next one. The rest's end lives in the mod's system (<see cref="CarrierRest"/>).
 /// </summary>
-[CarrierBehaviour(TransportNames.StreetCarrier)]
+[SlotImplementation(TransportNames.StreetCarrier)]
 public sealed class RestingCarrier : StreetCarrier
 {
     public const int Rest = FirstModState;

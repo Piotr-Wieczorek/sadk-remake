@@ -39,7 +39,7 @@ public sealed class SeaLinkProbe : SimSystem
 /// <summary>
 /// A mod's sea link over core.game's that changes nothing unless its world's <see cref="SeaLinkProbe"/> holds an answer.
 /// </summary>
-[SeaLink(MilitaryNames.SeaLink)]
+[SlotImplementation(MilitaryNames.SeaLink)]
 public sealed class ProbeSeaLink(ISeaLink below) : SeaLink(below)
 {
     static SeaLinkProbe? Probe(in SeaLinkContext c) => c.Military.World.TryGetSystem<SeaLinkProbe>(out var p) ? p : null;
@@ -87,7 +87,7 @@ public sealed class ProbeSeaLink(ISeaLink below) : SeaLink(below)
 /// <summary>
 /// A mod's <c>military.attackReach</c>: half the reach by sea, the overland reach unchanged.
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class HalfReachBySea(IAttackReachRule below) : AttackReachLayer(below)
 {
     public override float Falloff(in AttackReachQuery query) => query.BySea ? base.Falloff(query) / 2 : base.Falloff(query);
@@ -124,7 +124,7 @@ public sealed record DefencePair(Harbour Home, Harbour Landing, HarbourExit Exit
 /// own, a ship for the route between them), each building its own pair; a building on the target's landmass goes overland as the
 /// original sends it. The attackers stay the original's.
 /// </summary>
-[SeaLink(MilitaryNames.SeaLink)]
+[SlotImplementation(MilitaryNames.SeaLink)]
 public sealed class DefendersBySea(ISeaLink below) : SeaLink(below)
 {
     // the attack range of the reach (falloff S 00574fe0: 0 from 24)
@@ -216,7 +216,7 @@ public sealed class DefendersBySea(ISeaLink below) : SeaLink(below)
 /// the mission of a ship of the fight's defender boards at the end away from the target's landmass and lands at the end on it.
 /// A ship of the attacker keeps the base game's ends.
 /// </summary>
-[MilitaryMission(NavyNames.MilitaryMission)]
+[SlotImplementation(NavyNames.MilitaryMission)]
 public sealed class DefenceMission(IMilitaryMission below) : MilitaryMission(below)
 {
     // the end of the defender's route on the fight target's landmass (on == true) or the other one; null for an attacker's ship

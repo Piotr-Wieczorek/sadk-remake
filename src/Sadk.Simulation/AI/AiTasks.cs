@@ -29,7 +29,7 @@ public readonly record struct AiTaskContext(AiPlayer Player, uint Tick, SlotUse 
 /// <see cref="ISlotUseCheck.CheckParameters"/> checks a profile's use of it when the mods load.
 /// </summary>
 [ModApi]
-[NamedContract(AiTaskNames.Registry)]
+[Slot(AiTaskNames.Registry, Pieces = true)]
 public interface IAiTask : ISlotUseCheck
 {
     /// <summary>
@@ -43,6 +43,7 @@ public interface IAiTask : ISlotUseCheck
 /// earlier one when its constructor takes <see cref="IAiTask"/> (<see cref="StackedPiece{TSelf, TContract}"/>), else replaces it.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class AiTaskAttribute(string name) : NamedAttribute(name), IAiTaskOrder
 {
     /// <summary>
@@ -52,10 +53,22 @@ public sealed class AiTaskAttribute(string name) : NamedAttribute(name), IAiTask
 }
 
 /// <summary>
+/// Where an added computer player task (<see cref="IAiTask"/>) runs: after the base task <paramref name="after"/>
+/// (<see cref="AiTaskNames.Base"/>); a task without the attribute runs after the last. The load checks that it names a base
+/// task (<see cref="AiTaskNames.Check"/>).
+/// </summary>
+[ModApi(Since = "0.4")]
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class AiTaskAfterAttribute(string after) : Attribute, IAiTaskOrder
+{
+    public string? After { get; } = after;
+}
+
+/// <summary>
 /// The base of the computer player tasks: a task over the one registered before it under its name (its constructor takes
 /// <see cref="IAiTask"/>) leaves what it does not override, and <c>base</c>, to that one.
 /// <code><![CDATA[
-/// [AiTask("towers.upgrade", After = AiTaskNames.Military)]
+/// [SlotImplementation("towers.upgrade"), AiTaskAfter(AiTaskNames.Military)]
 /// public sealed class UpgradeTowers : AiTask
 /// {
 ///     public override IEnumerable<string> CheckParameters(SlotUse use, Registry registry) =>
@@ -94,7 +107,7 @@ public abstract class AiTask : StackedPiece<AiTask, IAiTask>, IAiTask
 /// <summary>
 /// Row 1 of <c>Player::Update</c> S 00582af0: the needs' arrangement every 13 ticks.
 /// </summary>
-[AiTask(AiTaskNames.Arrangement)]
+[SlotImplementation(AiTaskNames.Arrangement)]
 public sealed class ArrangementTask : AiTask
 {
     public override void Run(in AiTaskContext c)
@@ -106,7 +119,7 @@ public sealed class ArrangementTask : AiTask
 /// <summary>
 /// Row 2 of S 00582af0: the next construction chosen every 17 ticks.
 /// </summary>
-[AiTask(AiTaskNames.Selection)]
+[SlotImplementation(AiTaskNames.Selection)]
 public sealed class SelectionTask : AiTask
 {
     public override void Run(in AiTaskContext c)
@@ -118,7 +131,7 @@ public sealed class SelectionTask : AiTask
 /// <summary>
 /// Row 3 of S 00582af0: the cells, every tick; a player without cells runs nothing after them.
 /// </summary>
-[AiTask(AiTaskNames.Cells)]
+[SlotImplementation(AiTaskNames.Cells)]
 public sealed class CellsTask : AiTask
 {
     public override void Run(in AiTaskContext c) => c.Player.Cells.Update(c.Tick);
@@ -127,7 +140,7 @@ public sealed class CellsTask : AiTask
 /// <summary>
 /// Rows 4 and 5 of S 00582af0: the resource target every 23 ticks and the expansion.
 /// </summary>
-[AiTask(AiTaskNames.Expansion)]
+[SlotImplementation(AiTaskNames.Expansion)]
 public sealed class ExpansionTask : AiTask
 {
     public override void Run(in AiTaskContext c) => c.Player.UpdateExpansion(c.Tick);
@@ -136,7 +149,7 @@ public sealed class ExpansionTask : AiTask
 /// <summary>
 /// Row 6 of S 00582af0: the military.
 /// </summary>
-[AiTask(AiTaskNames.Military)]
+[SlotImplementation(AiTaskNames.Military)]
 public sealed class MilitaryTask : AiTask
 {
     public override void Run(in AiTaskContext c) => c.Player.Military.Update(c.Tick);
@@ -145,7 +158,7 @@ public sealed class MilitaryTask : AiTask
 /// <summary>
 /// Row 7 of S 00582af0: the construction pipeline.
 /// </summary>
-[AiTask(AiTaskNames.Construction)]
+[SlotImplementation(AiTaskNames.Construction)]
 public sealed class ConstructionTask : AiTask
 {
     public override void Run(in AiTaskContext c) => c.Player.Construction.Tick(c.Tick);
@@ -154,7 +167,7 @@ public sealed class ConstructionTask : AiTask
 /// <summary>
 /// Row 8 of S 00582af0: the destruction of buildings.
 /// </summary>
-[AiTask(AiTaskNames.Destruction)]
+[SlotImplementation(AiTaskNames.Destruction)]
 public sealed class DestructionTask : AiTask
 {
     public override void Run(in AiTaskContext c) => c.Player.UpdateDestruction(c.Tick);
@@ -163,7 +176,7 @@ public sealed class DestructionTask : AiTask
 /// <summary>
 /// Row 9 of S 00582af0: the creation of needs every 47 ticks.
 /// </summary>
-[AiTask(AiTaskNames.NeedCreation)]
+[SlotImplementation(AiTaskNames.NeedCreation)]
 public sealed class NeedCreationTask : AiTask
 {
     public override void Run(in AiTaskContext c)
@@ -175,7 +188,7 @@ public sealed class NeedCreationTask : AiTask
 /// <summary>
 /// Rows 10 to 12 of S 00582af0: the lock smith, the food and goods arrangement and the production control.
 /// </summary>
-[AiTask(AiTaskNames.Economy)]
+[SlotImplementation(AiTaskNames.Economy)]
 public sealed class EconomyTask : AiTask
 {
     public override void Run(in AiTaskContext c) => c.Player.UpdateEconomy(c.Tick);
@@ -184,7 +197,7 @@ public sealed class EconomyTask : AiTask
 /// <summary>
 /// Row 13 of S 00582af0: the conquered continents every 1323 ticks.
 /// </summary>
-[AiTask(AiTaskNames.Conquered)]
+[SlotImplementation(AiTaskNames.Conquered)]
 public sealed class ConqueredTask : AiTask
 {
     public override void Run(in AiTaskContext c) => c.Player.UpdateConquered(c.Tick);
@@ -194,7 +207,7 @@ public sealed class ConqueredTask : AiTask
 /// Row 14 of S 00582af0: the sacrifice manager (<see cref="AiPlayer.SacrificeManager"/>) every 647 ticks while the player's
 /// <c>sacrificesEnabled</c> is set (<c>logic.ai_enableSacrifices</c>).
 /// </summary>
-[AiTask(AiTaskNames.Sacrifices)]
+[SlotImplementation(AiTaskNames.Sacrifices)]
 public sealed class SacrificesTask : AiTask
 {
     public override void Run(in AiTaskContext c)

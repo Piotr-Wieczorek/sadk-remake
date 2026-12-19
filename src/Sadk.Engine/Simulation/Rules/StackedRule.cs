@@ -2,14 +2,14 @@ namespace Sadk.Engine.Simulation;
 
 /// <summary>
 /// The base of every game rule's layer class (docs/remake/mod-surface.md §3.1 P2), a <see cref="Layer{TContract}"/>: each rule
-/// (<see cref="GameRuleAttribute"/>) has one abstract class beside its contract, named after it without the leading <c>I</c>
+/// (<see cref="SlotAttribute"/>) has one abstract class beside its contract, named after it without the leading <c>I</c>
 /// and the trailing <c>Rule</c> (<c>ProductAmountLayer</c> for <see cref="IProductAmountRule"/>), whose members are virtual and
 /// ask the layer below. The slots' source generator (<c>Sadk.Slots.Generator</c>, in the SDK's <c>analyzers/</c>) writes it
 /// for every rule interface of an assembly that references it, unless the assembly writes a class of that name itself. A mod's
 /// layer derives from it, takes the rule's interface in its constructor and passes it on, and overrides the members it changes;
 /// <c>base.Member(query)</c> is the answer below:
 /// <code><![CDATA[
-/// [Rule]
+/// [SlotImplementation]
 /// public sealed class Twice(IProductAmountRule below) : ProductAmountLayer(below)
 /// {
 ///     public override int Amount(in ProductAmountQuery q) => base.Amount(q) * 2;

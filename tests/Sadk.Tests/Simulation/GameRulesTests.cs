@@ -101,7 +101,7 @@ public sealed class GameRulesTests
     public void AWrongImplementationIsAnErrorNamingItsMod()
     {
         Assert.Contains(Errors(null, ("a", new[] { typeof(AnswerPlusOne) })), e => e.Contains("[a]") && e.Contains("no mod before it implements"));
-        Assert.Contains(Errors(null, ("a", new[] { typeof(AnswerWithoutContract) })), e => e.Contains("exactly one rule interface"));
+        Assert.Contains(Errors(null, ("a", new[] { typeof(AnswerWithoutContract) })), e => e.Contains("exactly one slot interface"));
         Assert.Contains(Errors(null, ("a", new[] { typeof(AnswerWrongConstructor) })), e => e.Contains("public constructor"));
         // through the catalog, as the mod loader builds it
         Assert.Contains(SimulationCatalog.Build(new[] { SimulationSource.Of("a", typeof(AnswerPlusOne)) }).Diagnostics.Errors.Texts(), e => e.Contains("test.answer"));

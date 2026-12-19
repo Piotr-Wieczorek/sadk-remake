@@ -9,7 +9,7 @@ namespace Alchemy;
 /// The Blessing of mineral alchemy: when the sacrifice starts, every cell of the owner's territory gets back the ground
 /// resource the map gave it (a depleted cell too).
 /// </summary>
-[SacrificeEffect("alchemy.restoreDeposits")]
+[SlotImplementation("alchemy.restoreDeposits")]
 public sealed class RestoreDeposits : NamedSacrificeEffect
 {
     public override void Fire(in SacrificeEffectContext c) => c.World.System<MapCapacity>().RestoreTerritoryOf(c.Owner);

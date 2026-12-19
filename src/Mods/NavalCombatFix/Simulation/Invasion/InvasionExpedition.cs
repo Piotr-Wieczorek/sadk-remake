@@ -30,7 +30,7 @@ namespace NavalCombatFix.Invasion;
 /// update in them (<see cref="ReturnsOnOwnRoute"/>).
 /// </para>
 /// </summary>
-[Expedition(NavyNames.Expedition)]
+[SlotImplementation(NavyNames.Expedition)]
 public sealed class InvasionExpedition(IShipExpedition below) : ShipExpedition(below)
 {
     /// <summary>

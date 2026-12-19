@@ -19,7 +19,7 @@ namespace Core.Game.Rules;
 /// <c>egyptCorn</c>. The remake doubles every farm's product.
 /// </para>
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class CoreGameProductAmount : IProductAmountRule
 {
     /// <summary>
@@ -48,7 +48,7 @@ public sealed class CoreGameProductAmount : IProductAmountRule
 /// becomes ready. The remake admits every need.
 /// </para>
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class CoreGameGroupMembership : IGroupMembershipRule
 {
     public float? Admit(in GroupMembershipQuery query) =>

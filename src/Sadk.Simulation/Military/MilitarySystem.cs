@@ -65,7 +65,6 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <summary>
     /// The strikes and the combat formulas.
     /// </summary>
-    [ModApi]
     public StrikeRules StrikeRules { get; }
 
     /// <summary>
@@ -81,7 +80,6 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <summary>
     /// The garrisons of the military buildings and their upkeep.
     /// </summary>
-    [ModApi]
     public Garrisons Garrisons { get; }
 
     /// <summary>
@@ -130,7 +128,6 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <summary>
     /// The projectiles in creation order.
     /// </summary>
-    [ModApi]
     public IReadOnlyList<Projectile> Projectiles => ProjectileList.List;
 
     /// <summary>
@@ -146,7 +143,6 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <summary>
     /// The registry's military configuration (<c>mi_*</c>); its constructor defaults without one.
     /// </summary>
-    [ModApi]
     public MilitaryConfigDef Config => config ??= World.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey) ?? new MilitaryConfigDef();
 
     /// <summary>
@@ -163,7 +159,6 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <summary>
     /// A soldier by id, null when it is gone or no soldier.
     /// </summary>
-    [ModApi]
     public Soldier? SoldierById(EntityId id) => id.IsValid && World.TryGetSystem<SettlerSystem>(out var s) ? s.ById(id) as Soldier : null;
 
     internal Building? BuildingById(EntityId id) => id.IsValid && World.TryGetSystem<VillageSystem>(out var v) ? v.ById(id) : null;
@@ -194,7 +189,6 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// (<c>Soldiers::ReleaseAll</c>), the attacker and defender links ended; the projectiles flying at it and the catapult's own
     /// lose it (<see cref="ProjectileList.UnlinkBuildingProjectiles"/>). Returns the soldiers that attacked it, for a transfer.
     /// </summary>
-    [ModApi]
     public List<EntityId> BuildingRemoved(Building b)
     {
         if (FightController.FightOf(b) is { } f) FightController.ReleaseTargetBuilding(f, b);
@@ -217,15 +211,12 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     }
 
     /// <inheritdoc cref="ProjectileList.ShootAt"/>
-    [ModApi]
     public Projectile ShootAt(Building source, Settler target, int damage, ProjectileType type) => ProjectileList.ShootAt(source, target, damage, type);
 
     /// <inheritdoc cref="Garrisons.IsPresentInBuilding"/>
-    [ModApi]
     public bool IsPresentInBuilding(Soldier s, bool ignoreFight) => Garrisons.IsPresentInBuilding(s, ignoreFight);
 
     /// <inheritdoc cref="Garrisons.LevelOf"/>
-    [ModApi]
     public int LevelOf(Soldier s) => Garrisons.LevelOf(s);
 
     /// <inheritdoc cref="FightController.IsPlayerInvolved"/>
@@ -235,7 +226,6 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <c>FightList::IsPlayerAttackingPlayer</c> S 005738c0: a fight, in creation order, whose attacker (+0x18) is
     /// <paramref name="attacker"/> and whose attacked player (+0x1c) is <paramref name="attacked"/>.
     /// </summary>
-    [ModApi]
     public bool IsPlayerAttacking(int attacker, int attacked)
     {
         foreach (var f in Fights)

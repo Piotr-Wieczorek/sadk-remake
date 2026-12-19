@@ -35,7 +35,7 @@ public sealed class FleetSettings : ISettingsStage
 /// the rule below allows more; expeditions and sea attacks keep the rule below's (the original's one). A harbour exit has two
 /// docks: a ferry beyond them waits for a free one.
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class FerriesPerRoute(IRouteCapacityRule below) : RouteCapacityLayer(below)
 {
     [StartupSetting(FleetSettings.Ferries)] public int Ferries { get; set; } = 2;
@@ -46,7 +46,7 @@ public sealed class FerriesPerRoute(IRouteCapacityRule below) : RouteCapacityLay
 /// <summary>
 /// The fleet's ship: a docked state that keeps a ship off the routes, and docks shared by the ships of one player.
 /// </summary>
-[Ferry(NavyNames.Ferry)]
+[SlotImplementation(NavyNames.Ferry)]
 public sealed class FleetFerry(IShipFerry below) : ShipFerry(below)
 {
     /// <summary>
@@ -142,7 +142,7 @@ public sealed record Dock(long Ship) : IGameCommand
 /// <summary>
 /// The sink sacrifice spares docked ships, and those a mod below spares.
 /// </summary>
-[SacrificeEffect("sacrifice.functionDestroyShips")]
+[SlotImplementation("sacrifice.functionDestroyShips")]
 public sealed class SpareDockedShips(ISacrificeEffect below) : DestroyShipsEffect(below)
 {
     protected override bool Sinks(in SacrificeEffectContext c, EntityId ship) =>

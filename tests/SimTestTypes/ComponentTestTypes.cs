@@ -9,7 +9,7 @@ namespace SimTestTypes;
 /// <summary>
 /// Counts its ticks by <c>step</c> (a parameter, 1 or more); action 1 sets the count to 0, any other action is refused.
 /// </summary>
-[ComponentType(Name)]
+[SlotImplementation(Name)]
 public sealed class CounterType : IComponentType
 {
     public const string Name = "test.counter";
@@ -28,7 +28,7 @@ public sealed class CounterType : IComponentType
 /// <summary>
 /// A counter made on the construction site already.
 /// </summary>
-[ComponentType(Name)]
+[SlotImplementation(Name)]
 public sealed class SiteCounterType : IComponentType
 {
     public const string Name = "test.siteCounter";
@@ -78,7 +78,7 @@ public sealed class CounterState(int step) : ComponentState, IInspectable, IComp
 /// Counts its ticks up to <c>limit</c> (a parameter); its state describes no section, so its section is written as data
 /// (ComponentSectionTests, mods.md §14.4); action 1 sets the count to 0.
 /// </summary>
-[ComponentType(Name)]
+[SlotImplementation(Name)]
 public sealed class PlainCounterType : IComponentType
 {
     public const string Name = "test.plainCounter";
