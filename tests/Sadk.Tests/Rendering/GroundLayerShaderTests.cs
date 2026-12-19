@@ -88,7 +88,8 @@ public sealed class GroundLayerShaderTests
 
     /// <summary>
     /// A plot writes no depth (house_decal.fx: STATES_ZENABLE_NOZWRITE_ABLEND_NOATEST), blends as the original blends, and
-    /// its vertices are put on the terrain level drawn under them and pulled toward the eye, on every renderer.
+    /// its vertices are put on the terrain level drawn under them, with the faithful stitch of the block's sides, and pulled
+    /// toward the eye, on every renderer.
     /// </summary>
     [Theory]
     [MemberData(nameof(Renderers))]
@@ -99,6 +100,8 @@ public sealed class GroundLayerShaderTests
         Assert.Contains("depth_draw_never", modes);
         Assert.Contains(renderer == "compatibility" ? "blend_mix" : "blend_premul_alpha", modes);
         Assert.Contains("sadk_drawn_ground(", text);
+        // the stitched sides of the block's texel move the level's odd edge vertices (GroundLevels.FaithfulStitches)
+        Assert.Contains("tg_stitched_height(", text);
         Assert.Contains("sadk_pulled_position(", text);
         Assert.Contains("sadk_blend_light(", text);
     }

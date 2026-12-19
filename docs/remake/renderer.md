@@ -1904,15 +1904,22 @@ the GPU skinning of §9. [draft; suggestion forwarded by the maintainer 2026-10-
   the terrain is drawn, in every view and in the water mirror, with no limit on how many are in view and on every
   renderer. A height change lays nothing again: the vertices read the new heights as they are drawn, and `Relay` moves
   only the owner's claims and the box the instance is culled by (`DecalMeshes.Bounds`: `MapGeometry.HeightAt` every half
-  vertex step, 1.5 units above and below). Nothing is baked and no texture is made per mesh. Compared with the Godot
-  decals it replaces (2026-12-19, Forward+ on the Linux box, Very high with shadows, pictures side by side): a hillside
-  mine at three zooms, and a village of two computer players after 12,000 ticks at the default zoom, the closest and far
-  out, show the same picture; the frames take the same time to draw (75.2 against 76.6 ms in the debug build, the mean of
-  41 windows); at Faithful and Low the mine's plot is whole at three zooms. [TODO] measure on the rig's Forward+ and on
-  integrated graphics (the blend on display values reads Godot's screen copy, as the additive map objects do). [TODO] the faithful stitch is not followed
-  (`TerrainMesher.FaithfulStitch`; the streets carry it per vertex, `GroundLevels.FaithfulStitches`): a vertex beside a
-  stitched block side follows its block's level unstitched; [inferred] as for the streets, a vertex on a block's edge
-  follows its block's level where the refined stitch or the neighbours' larger blend scale changes the terrain's
+  vertex step, 1.5 units above and below). Nothing is baked and no texture is made per mesh. Under the faithful details
+  the block's stitch is followed (`tg_stitched_height`, the sides the block's texel names, as
+  `GroundLevels.FaithfulStitches` carries it for the streets): a vertex of the level's triangle that is an odd vertex of
+  a stitched side lies on the next level's edge. Without it the terrain lies above the plot beside such a side, by more
+  than the pull under 54 of the 242 plots of a match of six computer players (up to 0.58 units at level 0 and 0.81 at
+  level 1). [inferred] As for the streets, a vertex on a block's edge follows its block's level where the refined stitch
+  or the neighbours' larger blend scale changes the terrain's triangles there. Compared with the Godot decals it replaces
+  (2026-12-19, Forward+): a hillside mine at three zooms and a village of two computer players after 12,000 ticks at the
+  default zoom, the closest and far out show the same picture at Very high with shadows; at Faithful and Low the plot is
+  whole at every zoom step, and at Very high in the frames of a zoom glide. On integrated graphics (UHD 630, 1600 × 900,
+  Low, six computer players after 14,000 ticks) the frame's graphics time is the same, 37.3 against 37.1 ms at the
+  default zoom and 53.2 ms both zoomed out. On an RTX 4080 Super (six computer players on a 1024 × 1024 map at speed 20,
+  three runs against two of the decals; a run is faster or slower by a sixth whichever build it is): zoomed out with
+  about 3,500 draws 82, 93 and 96 frames a second against 86 and 97, the draw time 4.1 against 4.0 ms on average, the
+  video memory 255 MB below (1,859 against 2,114 MB: no pictures). The Compatibility renderer draws the plots too (one
+  picture).
   triangles there. The terrain keeps the ground under the decal's box from coarsening past the fine grid (§10.3 "Kept
   ground"); the harbour places' plots are claimed the same way.
 - **Harbour plot** [implemented, sadk-remake c8f44a0]: every harbour place gets the `GROUND` decal of
