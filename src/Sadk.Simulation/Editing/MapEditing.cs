@@ -206,9 +206,8 @@ public sealed partial class MapEditing
 
     /// <summary>
     /// A cell's pattern through <c>MapModifier::SetCellPattern</c> S 00674360 (<see cref="ResourceSystem.SetCellPattern"/>): the
-    /// bits the pattern decides follow it, a bit that changes empties the ground resource, the change is announced. Then
-    /// <see cref="ResourceGround"/>, where set, decides the resource the cell held: it goes on a pattern its good does not lie on,
-    /// and stays (where the cell may still hold it) on one it lies on.
+    /// bits the pattern decides follow it, a bit that changes empties the ground resource, the change is announced. With
+    /// <see cref="PaintKeepsResources"/> the cell then gets back the resource it held, where it can still hold it.
     /// </summary>
     public void SetPattern(MapPos c, int pattern)
     {
@@ -217,20 +216,19 @@ public sealed partial class MapEditing
         CaptureCell(c);
         var held = Map.ResourceAt(c);
         resources.SetCellPattern(c, pattern);
-        if (held.Type == -1 || ResourceGround?.Invoke(held.Type, pattern) is not { } lies) return;
-        var now = Map.ResourceAt(c);
-        if (!lies) { if (now.Type != -1) Map.ChangeResource(c, CellResource.None); }
-        else if (now != held && Map.CanHoldResourceAt(c, held.Type)) Map.ChangeResource(c, held);
+        if (PaintKeepsResources && held.Type != -1 && Map.ResourceAt(c) != held && Map.CanHoldResourceAt(c, held.Type))
+            Map.ChangeResource(c, held);
     }
 
     /// <summary>
-    /// Whether a ground resource lies on a pattern, asked by <see cref="SetPattern"/> with the good's id and the new pattern's id:
-    /// true, it lies there; false, it does not; null, the good has no such rule and the original's alone holds. Null at first;
-    /// the map editor sets it from its data (the goods' <c>textures</c> in <c>mapeditor/objects.xml</c>: fish lies on sea
-    /// ground, the maintainer's tester, issue #8), so fish goes where another texture is painted over sea ground and stays where
-    /// sea ground is painted over sea ground, whatever the patterns' bits.
+    /// Whether painting a texture (<see cref="SetPattern"/>) keeps the ground resource a cell holds wherever the cell can still
+    /// hold it (<c>MapModifier::CanHoldResourceAtCell</c> S 00674210). The original's <c>SetCellPattern</c> S 00674360 empties
+    /// the cell whenever a pattern bit (mining, building, ship ground) changes, so its editor takes the fish away where another
+    /// texture is painted over sea ground; the maintainer's tester calls that a bug (issue #8). Water and shore come from the
+    /// heights, not the texture, so fish always stays; a mining resource goes where the new texture is not for mining, as the
+    /// cell can no longer hold it. Off in a world of its own (the game's rule); the map editor turns it on.
     /// </summary>
-    public Func<int, int, bool?>? ResourceGround { get; set; }
+    public bool PaintKeepsResources { get; set; }
 
     /// <summary>
     /// A cell's ground resource (<see cref="MapSystem.ChangeResource"/>); whether the cell can hold it is the caller's rule

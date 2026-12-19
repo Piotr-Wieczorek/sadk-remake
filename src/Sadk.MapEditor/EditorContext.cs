@@ -39,7 +39,7 @@ public sealed partial class EditorContext
         Session = session;
         session.Edit.DepositsOnAnyLand = EditorSettings.Flag(mod.Settings, EditorSettings.DepositsOnAnyLand, true);
         session.Edit.EndlessLifetimes = true;
-        session.Edit.ResourceGround = ResourceGround;
+        session.Edit.PaintKeepsResources = true;
         Renderer = renderer;
         Shown = shown;
         Camera = camera;

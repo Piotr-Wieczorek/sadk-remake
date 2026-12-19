@@ -6,10 +6,7 @@
      (RefillElementList S 00608160, mode 7: gold, stone, ironOre, coal, water, fish, salt); its overlay names an eighth that the
      ground holds, gemstones (DrawEditorCellOverlay S 006066d0, the letter J), listed here too. colour: how the editor shows the
      resource (overlays, legend, the list's swatch), the colours the eye expects of it (the maintainer, 2026-12-10); a mod's
-     good without one gets a colour of its own. textures: the ground textures the resource lies on; painting another texture over a
-     cell of it takes it away, painting one of these keeps it, whatever the original's rule (S 00674360 empties the resource where a
-     pattern bit changes). Fish lies on the sea ground (the maintainer's tester, issue #8: the sea ground textures of the Water
-     brushes; a key the installation lacks matches nothing).
+     good without one gets a colour of its own.
 
      Biomes: the base game's lists are made from the original's display names (the names its property scripts give, which
      carry the landscape they were made for: patterns.lua, deposits.lua, doodads.lua, spawnpoints.lua): <Name prefix="..."/>
@@ -30,7 +27,7 @@
     <Good key="ironOre" colour="#b0542a"/>
     <Good key="coal" colour="#1e1e1e"/>
     <Good key="water" colour="#2f7fe0"/>
-    <Good key="fish" colour="#a9c8e0" textures="pattern_seaground pattern_seaground1 pattern_seaground2 pattern_seaground3 pattern_seaground5 pattern_h_seaground_00 pattern_h_seaground_01 pattern_h_seaground_02"/>
+    <Good key="fish" colour="#a9c8e0"/>
     <Good key="salt" colour="#f6f6f6"/>
     <Good key="gemstones" colour="#1fb5a8"/>
   </Resources>

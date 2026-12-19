@@ -20,16 +20,6 @@ public sealed partial class EditorContext
     public ObjectData ObjectData => objectData ??= ObjectData.Read(Render.Vfs);
 
     /// <summary>
-    /// Whether a ground resource lies on a pattern, by the goods' <c>textures</c> in <see cref="ObjectData"/> (null: the good names
-    /// none); the map's edit asks it when a texture is painted (<see cref="Core.Game.Editing.MapEditing.ResourceGround"/>).
-    /// </summary>
-    bool? ResourceGround(int good, int pattern)
-    {
-        if (!Registry.TryGetById(Sadk.Engine.Content.BaseKinds.Good, good, out var g) || ObjectData.GroundOf(g.Key) is not { } textures) return null;
-        return Registry.TryGetById(Sadk.Engine.Content.BaseKinds.Pattern, pattern, out var p) && textures.Contains(p.Key);
-    }
-
-    /// <summary>
     /// The brush list (map-editor.md §4.2): the mods' brushes and the user's
     /// (<c>&lt;user data&gt;/mapeditor/brushes/</c>). The chosen brush follows a brush of the user's that moves to the id of its
     /// new name (<see cref="BrushStore.Moved"/>).

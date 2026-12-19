@@ -1175,12 +1175,11 @@ cave into a tree): "allow replacements" takes the deposit away first (the mainta
 cell has none. A deposit or doodad whose type has a lifetime (`dp_setLifeTime`: the wheat fields; `dd_setLifeTime`: the
 geologist's signs) is put down with the largest one, 2,147,483,647 ticks (`MapEditing.EndlessLifetimes`; the maintainer's tester,
 issue #8): what the map maker places stays. The count is the one the map file carries for each (the deposit's `ttlWithoutOwner`,
-the temporary doodad's `lifetime`), so the original reads such a map too. A ground resource follows the textures its good names
-in `objects.xml` (`textures`; `MapEditing.ResourceGround`): painting another texture over a cell of it takes the resource away,
-painting one of them keeps it, whatever the patterns' bits (the original's `SetCellPattern` S 00674360 empties a cell's resource
-where a pattern bit changes and keeps it otherwise). Fish names the sea ground textures of the Water brushes, so fish goes where
-another texture is painted over the sea ground and stays where one sea ground is painted over another (the maintainer's tester,
-issue #8). **Nothing that stands is taken away when it no longer fits** (a texture
+the temporary doodad's `lifetime`), so the original reads such a map too. Painting a texture keeps the ground resource of the
+cell wherever the cell can still hold it (`MapEditing.PaintKeepsResources`, `CanHoldResourceAtCell` S 00674210): fish stays
+whatever texture goes over it, since water and shore come from the heights; a mining resource goes where the new texture is not
+for mining. [original-bug] S 00674360: the original's `SetCellPattern` empties a cell's resource whenever a pattern bit changes,
+so its editor takes fish away where another texture is painted over sea ground (the maintainer's tester, issue #8). **Nothing that stands is taken away when it no longer fits** (a texture
 painted, the ground lowered under a tree): Check map lists it, and its Fix removes what the map maker ticks (§3, Tools; the
 maintainer's tester, 2026-12-16). The editor removes only the doodads the game itself removes, under a street, a flag, a
 building or a deposit drawn on their vertex (`Object::ShouldBeRemoved` S 005454f0). Caves are the spawn-point types that make animals; Spawn

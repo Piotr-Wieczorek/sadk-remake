@@ -23,7 +23,7 @@ public sealed partial class EditorSession
         CodeTrust = before.CodeTrust;
         Edit.DepositsOnAnyLand = before.Edit.DepositsOnAnyLand;
         Edit.EndlessLifetimes = before.Edit.EndlessLifetimes;
-        Edit.ResourceGround = before.Edit.ResourceGround;
+        Edit.PaintKeepsResources = before.Edit.PaintKeepsResources;
     }
 
     /// <summary>

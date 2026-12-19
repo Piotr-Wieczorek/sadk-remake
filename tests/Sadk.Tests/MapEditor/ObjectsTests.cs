@@ -514,40 +514,39 @@ public sealed class ObjectsTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// <see cref="MapEditing.ResourceGround"/> from the goods' <c>textures</c> (fish on the sea ground, the maintainer's tester,
-    /// issue #8): a texture the good does not lie on, painted over a cell of fish, takes the fish away; one it lies on keeps it,
-    /// whatever the patterns' bits. Without the rule the original's alone holds (S 00674360).
+    /// <see cref="MapEditing.PaintKeepsResources"/> (the map editor's; the maintainer's tester, issue #8): a texture painted over a
+    /// cell of fish keeps the fish, whatever texture it is, though the change of pattern bits empties the cell in the original's
+    /// rule (S 00674360), which holds without the flag. Undo gives the map back to the byte.
     /// </summary>
     [Fact]
-    public void FishFollowsTheSeaGround()
+    public void PaintingATextureKeepsTheFish()
     {
         if (!MatchKit.Available) return;
-        var data = ShippedObjectData();
-        Assert.NotNull(data.GroundOf("fish"));
         var world = Open("MP_2P_steinfjord");
         var edit = new MapEditing(world);
         var map = edit.Map;
         var reg = MatchKit.Registry;
         Assert.True(reg.TryGet(BaseKinds.Good, "fish", out var fish));
-        edit.ResourceGround = (good, pattern) =>
-            reg.TryGetById(BaseKinds.Good, good, out var g) && data.GroundOf(g.Key) is { } t
-                ? reg.TryGetById(BaseKinds.Pattern, pattern, out var p) && t.Contains(p.Key)
-                : null;
-        var sea = data.GroundOf("fish")!.Select(k => reg.TryGet(BaseKinds.Pattern, k, out var e) ? e : null).OfType<RegistryEntry>().ToList();
-        Assert.True(sea.Count >= 2);
-        var meadow = reg.Entries(BaseKinds.Pattern).First(e => e.Key == "pattern_meadow");
-        var fishCells = Cells(map).Where(c => map.ResourceAt(c).Type == fish.Id).Take(2).ToList();
-        Assert.Equal(2, fishCells.Count);
+        var patterns = reg.Entries(BaseKinds.Pattern).Where(e => e.Definition is PatternDef).ToList();
+        var fishCells = Cells(map).Where(c => map.ResourceAt(c).Type == fish.Id).ToList();
+        // a cell of fish and a pattern that differs from its own in the mining bit, so the original's rule empties the cell
+        var (cell, other) = fishCells
+            .SelectMany(c => patterns.Where(p => Mining(p.Id) != Mining(map.PatternAt(c))).Select(p => (c, p.Id)))
+            .First();
         var before = LogicTests.Export(world);
 
-        edit.Begin("paint");
-        var held = map.ResourceAt(fishCells[0]);
-        int other = sea.First(e => e.Id != map.PatternAt(fishCells[0])).Id;
-        edit.SetPattern(fishCells[0], other);
-        Assert.Equal(held, map.ResourceAt(fishCells[0]));
-        edit.SetPattern(fishCells[1], meadow.Id);
-        Assert.Equal(-1, map.ResourceAt(fishCells[1]).Type);
-        edit.Undo(edit.End());
-        Assert.Equal(before, LogicTests.Export(world));
+        foreach (bool keeps in new[] { false, true })
+        {
+            edit.PaintKeepsResources = keeps;
+            edit.Begin("paint");
+            var held = map.ResourceAt(cell);
+            edit.SetPattern(cell, other);
+            if (keeps) Assert.Equal(held, map.ResourceAt(cell));
+            else Assert.Equal(-1, map.ResourceAt(cell).Type);
+            edit.Undo(edit.End());
+            Assert.Equal(before, LogicTests.Export(world));
+        }
+
+        bool Mining(int pattern) => reg.TryGetById(BaseKinds.Pattern, pattern, out var e) && e.Definition is PatternDef { ForMining: true };
     }
 }
