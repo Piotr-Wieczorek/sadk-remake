@@ -108,7 +108,7 @@ public sealed partial class World
     byte[] SaveParts(LogicClock clock, bool inline = false)
     {
         var tails = inline ? null : new RecordTails();
-        var w = new SaveWriter(0x40000) { Tails = tails };
+        var w = new SaveWriter(0x40000) { Tails = tails, RemakeVersion = inline ? 4 : SaveGame.RemakeVersion };
         w.Bytes(S2mWriter.Write(ExportMapPart(clock)));
         SaveLogicPart(w);
         var extensions = new List<(string, byte[])>();
@@ -223,6 +223,7 @@ public sealed partial class World
         {
             OriginalSave = save.RemakeOffset < 0,
             Tails = tails,
+            RemakeVersion = save.RemakePartVersion,
         };
         int version = r.Section("Game File Logic", 6);
         save.SetLogicVersion(version);

@@ -337,6 +337,7 @@ public sealed partial class SimHost
         }
         Volatile.Write(ref keptRecords, backlog.Count == 0 ? 0 : backlog.Sum(static h => h.Records.Length));
         Volatile.Write(ref keptSamples, newest.Count);
+        MeasureMotionOut();
         stamp = s;
     }
 

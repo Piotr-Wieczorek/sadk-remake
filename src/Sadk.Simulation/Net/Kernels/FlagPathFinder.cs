@@ -317,18 +317,17 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
 
     /// <summary>
     /// <see cref="GetFlagPathCost"/> for each of <paramref name="targets"/> in order, with what those calls one after the other
-    /// leave: the same costs (into <paramref name="costs"/>, one per target), the same cache entries, and the marks,
-    /// <see cref="Start"/>, <see cref="Target"/> and <see cref="Found"/> of the last search they run. A building list's nearest
+    /// leave: the same costs (into <paramref name="costs"/>, one per target) and the same cache entries. The marks and
+    /// <see cref="Start"/>, <see cref="Target"/> and <see cref="Found"/> are another search's scratch afterwards (no caller reads
+    /// them but right after its own <see cref="Search"/>, <c>Core.Game.Net.Flag.SearchMark</c>). A building list's nearest
     /// building (<c>BuildingList_FindNearestConnected</c> S 00557ef0 and its kin) asks the cost of every candidate from one flag.
     /// <para>
     /// The calls' searches all start at <paramref name="from"/>, and nothing between them changes a link's cost; a search
     /// stops when its target comes up, so up to that point it is any longer search from the same start. One search on from
     /// the start, kept up until every target missing from the cache has come up (or the open list is empty), therefore finds
     /// each one's cost as the mark it comes up at (the walk back of <see cref="PathCost"/> sums to it), and a target that
-    /// never comes up is not connected. Then the last missing target's own search is run again for the marks it leaves,
-    /// unless the shared search ended where that one would (at its target, or with the open list empty when it is not
-    /// connected). A target the cache answers, or one asked a second time (the first call stored it), runs no search; one in
-    /// another net continent runs none either, as <see cref="Search"/> stops at once for it.
+    /// never comes up is not connected. A target the cache answers, or one asked a second time (the first call stored it),
+    /// runs no search; one in another net continent runs none either, as <see cref="Search"/> stops at once for it.
     /// </para>
     /// </summary>
     public void GetFlagPathCosts(PathCostCache cache, TFlag from, IReadOnlyList<TFlag> targets, int netKind, Span<int> costs)
@@ -371,19 +370,13 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
     readonly Dictionary<ulong, int> missingIndex = new();
     int[] missingOf = new int[16];
 
-    // two or more missing targets: one search for those in the start's net continent, the costs stored; then the marks of the
-    // last search in that continent and the result of the last call, each as the calls leave them
+    // two or more missing targets: one search for those in the start's net continent, the costs stored
     void SearchMissing(PathCostCache cache, TFlag from, int netKind)
     {
         var continent = from.NetContinent(netKind);
-        int wanted = 0, lastInNet = -1;
+        int wanted = 0;
         for (int k = 0; k < missing.Count; k++)
-            if (missing[k].Flag.NetContinent(netKind) == continent)
-            {
-                wanted++;
-                lastInNet = k;
-            }
-        bool endedAsLast = false;                           // the shared search ended where the last one's own would
+            if (missing[k].Flag.NetContinent(netKind) == continent) wanted++;
         if (wanted > 0)
         {
             SearchCount++;
@@ -396,35 +389,20 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
             ResetMarks(from.Owner);
             from.SearchMark = 0;
             open.Push(from, 0);
-            bool emptied = true;
             while (open.TryPop(out var current, out int mark))
             {
                 if (missingIndex.TryGetValue(current.Id, out int k) && !missing[k].CameUp && ReferenceEquals(missing[k].Flag, current)
                     && current.NetContinent(netKind) == continent)
                 {
                     missing[k] = missing[k] with { Cost = mark, CameUp = true };
-                    if (--wanted == 0)
-                    {
-                        emptied = false;
-                        endedAsLast = k == lastInNet;       // its own search stops at this pop as well
-                        break;
-                    }
+                    if (--wanted == 0) break;
                 }
                 Relax(current, mark);
             }
             open.Clear();
-            // the open list ran empty with the last one not come up: its own search runs it empty as well
-            if (emptied && !missing[lastInNet].CameUp) endedAsLast = true;
-            if (endedAsLast)
-            {
-                Target = missing[lastInNet].Flag;
-                Found = missing[lastInNet].CameUp;
-            }
+            Target = null;                                  // a shared search has no one target: no route to walk back
         }
         for (int k = 0; k < missing.Count; k++) cache.Store(from.Owner, netKind, from.Id, missing[k].Flag.Id, missing[k].Cost);
-        if (lastInNet >= 0 && !endedAsLast) Search(from, missing[lastInNet].Flag, netKind, carrierPenalty: true);
-        // a last call in another net continent leaves the marks and sets only the result
-        if (lastInNet != missing.Count - 1) Search(from, missing[^1].Flag, netKind, carrierPenalty: true);
     }
 
     /// <summary>

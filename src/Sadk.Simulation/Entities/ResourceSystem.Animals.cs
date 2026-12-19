@@ -213,7 +213,7 @@ public sealed partial class ResourceSystem
         a.PathActive = true;
         a.PathValid = false;
         var map = Map;
-        animalSearch ??= new AStar(map.Grid);
+        animalSearch ??= new AStar(map.Grid, map.SearchNodes);
         animalCost ??= new AnimalStepCost(map, this);
         animalCost.Animal = DefOf(a);
         if (animalSearch.FindPath(MapGrid.Of(from), MapGrid.Of(to), animalCost, 0) != AStarState.Found) return;

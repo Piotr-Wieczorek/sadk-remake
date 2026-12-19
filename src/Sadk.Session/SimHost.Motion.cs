@@ -20,6 +20,9 @@ namespace Sadk.Session;
 /// With the ticks on a thread of their own the arrays travel with their records (<see cref="TakeMotion"/>, the hand-over of
 /// SimHost.Thread.cs): the main thread sends them back through a queue when the frame after the one that took the records
 /// begins, and the simulation thread puts them on the free list at the start of its next turn (<see cref="FreeMotion"/>).
+/// The free list then keeps as many as the most arrays out at once in the recent turns (<see cref="MeasureMotionOut"/>)
+/// leave room for: after the main thread stood still (up to <see cref="SimHostOptions.RecordQueueLimit"/> records wait with
+/// their samples) the arrays come back, and those the turns since no longer need go to the garbage collector.
 /// </para>
 /// </remarks>
 public sealed partial class SimHost
@@ -47,6 +50,7 @@ public sealed partial class SimHost
         array ??= new MotionSample[motion.Capacity];
         motion.CopyTo(array);
         motionNow.Add(array);
+        motionOut++;
         return new ReadOnlyMemory<MotionSample>(array, 0, n);
     }
 
@@ -66,6 +70,7 @@ public sealed partial class SimHost
     /// </summary>
     void RecycleMotion()
     {
+        motionOut -= motionLast.Count;
         motionFree.AddRange(motionLast);
         motionLast.Clear();
         (motionLast, motionNow) = (motionNow, motionLast);
@@ -93,10 +98,62 @@ public sealed partial class SimHost
         return taken;
     }
 
-    // an array is free again (the simulation thread): the free list keeps as many as records may wait with their samples,
-    // which is as many as can be out at once but for the main thread's two frames; the rest go to the garbage collector
+    // the arrays given to records and not yet back (the simulation thread), the most of them at the end of a turn in the current
+    // stretch of turns, and the turns the stretch has left
+    int motionOut, motionOutPeak, motionOutStretch;
+
+    /// <summary>
+    /// At the end of a turn of the simulation thread, its ticks' arrays taken: the most arrays out at once in a stretch of
+    /// <see cref="MotionStretch"/> turns, then measured anew. The pool the turns need is that peak; the free list keeps the
+    /// part of it that is not out (the largest arrays) and lets the rest go.
+    /// </summary>
+    void MeasureMotionOut()
+    {
+        if (motionOutStretch-- <= 0)
+        {
+            motionOutStretch = MotionStretch;
+            motionOutPeak = 0;
+        }
+        motionOutPeak = Math.Max(motionOutPeak, motionOut);
+        int keep = MotionFreeKeep;
+        if (motionFree.Count > keep)
+        {
+            motionFree.Sort(static (a, b) => a.Length.CompareTo(b.Length));
+            motionFree.RemoveRange(0, motionFree.Count - keep);
+        }
+    }
+
+    // the arrays the free list keeps with the ticks on their own thread: the recent peak but for those out, at least one
+    int MotionFreeKeep => Math.Max(motionOutPeak - motionOut, 1);
+
+    // an array is free again (the simulation thread): kept when the free list has room by the recent turns' peak, or in place
+    // of a smaller one (the largest fit every tick the smaller ones fit); the rest go to the garbage collector
     void FreeMotion(MotionSample[] array)
     {
-        if (motionFree.Count < options.RecordQueueLimit) motionFree.Add(array);
+        motionOut--;
+        if (motionFree.Count < MotionFreeKeep)
+        {
+            motionFree.Add(array);
+            return;
+        }
+        int smallest = -1;
+        for (int i = 0; i < motionFree.Count; i++)
+            if (motionFree[i].Length < array.Length && (smallest < 0 || motionFree[i].Length < motionFree[smallest].Length)) smallest = i;
+        if (smallest >= 0) motionFree[smallest] = array;
+    }
+
+    /// <summary>
+    /// The motion arrays on the host's free list, the arrays its records hold that are not yet back, and the samples the free
+    /// arrays have room for (sim-boundary.md §4.3): a readout of the pool's size, read while the simulation thread is idle
+    /// (<see cref="AwaitIdle"/>) or without it.
+    /// </summary>
+    public (int Free, int Out, long FreeSamples) MotionPool
+    {
+        get
+        {
+            long samples = 0;
+            foreach (var a in motionFree) samples += a.Length;
+            return (motionFree.Count, motionOut, samples);
+        }
     }
 }

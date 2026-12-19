@@ -9,7 +9,8 @@ namespace Sadk.Tests.Simulation;
 /// calls of <see cref="StreetNetSystem.GetFlagPathCost"/> (S 00667f30) one after the other leave: on two equal worlds of a
 /// shipped six-player map after its computer players have built, from flags of every player to lists of their flags (with a
 /// target asked twice, the start itself and a flag of another player among them), in both nets, with the cache emptied first
-/// and then filled: the same costs and the same state hash, which holds the cache and every flag's search mark.
+/// and then filled: the same costs and the same state hash, which holds the cache (the search marks are scratch,
+/// <see cref="Flag.SearchMark"/>).
 /// </summary>
 public sealed class FlagPathCostBatchTests
 {

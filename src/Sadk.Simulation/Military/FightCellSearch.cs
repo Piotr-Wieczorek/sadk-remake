@@ -220,7 +220,7 @@ public sealed class FightCellSearch : MilitaryPart
         if (origin == flag) path.Add(MapGrid.Of(flag));
         else
         {
-            search ??= new AStar(Map.Grid);
+            search ??= new AStar(Map.Grid, Map.SearchNodes);
             if (search.FindPath(MapGrid.Of(flag), MapGrid.Of(origin), new FreeWalkStepCost(Map.Grid, Map.Grid), 0) != AStarState.Found) return;
             search.BuildPath(path, false, World.Random);
         }

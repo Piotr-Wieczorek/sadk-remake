@@ -41,6 +41,8 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
         (new(@"^(Package|Ship|Street|ShipRoute)\.Cell$"), "derived: the flag's or carrier's cell, the ship movement's, the path's"),
         (new(@"^(Flag|Package|Ship|Street|ShipRoute)\.TypeId$"), "a building's type only; −1 for the other entities"),
         (new(@"^(Flag|Street)\.Owner$"), "hashed through the per-player lists the flags and streets are kept in"),
+        (new(@"^Flag\.(searchMark|searchStamp|stamps\..*)$"),
+            "the search marks are scratch: every search and flood fill resets its owner's marks before it reads (Flag.SearchMark)"),
         (new(@"^ShipRoute\.Owner$"), "never assigned (−1)"),
         (new(@"^(Building|Flag|Harbour|Package|Ship|ShipRoute|Street)\.direction$"),
             "never set: only the kinds of MapDirections.Kinds have one, and their hash is MapDirections' (DirectionTests)"),

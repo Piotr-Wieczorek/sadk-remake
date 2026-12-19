@@ -142,7 +142,7 @@ public sealed partial class StreetPlanner
             State = 1;
             return;
         }
-        search ??= new AStar(net.Map.Grid);
+        search ??= new AStar(net.Map.Grid, net.Map.SearchNodes);
         if (search.FindPath(MapGrid.Of(path[^1]), MapGrid.Of(cell), Costs, 0) == AStarState.Found)
         {
             search.BuildPath(route, false, net.World.Random);

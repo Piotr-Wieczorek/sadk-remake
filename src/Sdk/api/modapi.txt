@@ -1804,6 +1804,7 @@ System.Int32 Core.Game.Net.Flag.LastServedTicket { get; set; }
 System.Int32 Core.Game.Net.Flag.SearchMark { get; set; }
 System.Int32 Core.Game.Net.Flag.WaterStreetBlockReason(Core.Game.Map.MapSystem map)
 System.Void Core.Game.Net.Flag.SetNetContinent(System.Int32 kind, Sadk.Engine.Simulation.EntityId id)
+const System.Int32 Core.Game.Net.Flag.UnsavedMarksVersion = 6
 const System.String Core.Game.Net.Flag.TailKind = "flag"
 override Sadk.Engine.Simulation.EntityKind Core.Game.Net.Flag.Kind { get; }
 type interface Core.Game.Net.IStreetSplitRule [GameRule("net.streetSplit")]
@@ -10244,6 +10245,7 @@ System.ReadOnlySpan<System.UInt32> Sadk.Engine.Simulation.ReadModel.GridMirror.G
 System.ReadOnlySpan<T> Sadk.Engine.Simulation.ReadModel.GridMirror.Values<T>(Sadk.Engine.Simulation.MapLayer layer, System.Int32 player = -1)
 System.UInt32 Sadk.Engine.Simulation.ReadModel.GridMirror.ConstructionFlagsAt(Sadk.Engine.Simulation.MapPos c, System.Int32 player)
 System.ValueTuple<System.Int32, System.Int32> Sadk.Engine.Simulation.ReadModel.GridMirror.SizeOf(Sadk.Engine.Simulation.MapLayer layer)
+System.ValueTuple<System.Int64, System.Int64> Sadk.Engine.Simulation.ReadModel.GridMirror.PlaneBytes { get; }
 System.Void Sadk.Engine.Simulation.ReadModel.GridMirror.Apply(System.ReadOnlySpan<Sadk.Engine.Simulation.ReadModel.GridPatch> patches)
 type record struct Sadk.Engine.Simulation.ReadModel.GridPatch : System.IEquatable<Sadk.Engine.Simulation.ReadModel.GridPatch>
 Sadk.Engine.Simulation.GridRect Sadk.Engine.Simulation.ReadModel.GridPatch.Rect { get; init; }
@@ -10500,6 +10502,7 @@ Sadk.Engine.Simulation.SaveReader? Sadk.Engine.Simulation.SaveReader.Tail(System
 System.Boolean Sadk.Engine.Simulation.SaveReader.OriginalSave { get; init; }
 System.Collections.Generic.List<Sadk.Engine.Simulation.MapPos> Sadk.Engine.Simulation.SaveReader.Cells()
 System.Int32 Sadk.Engine.Simulation.SaveReader.EntryId(out System.String? key)
+System.Int32 Sadk.Engine.Simulation.SaveReader.RemakeVersion { get; init; }
 System.Void Sadk.Engine.Simulation.SaveReader.ExpectEnd(System.String what)
 virtual Sadk.Engine.Simulation.SaveFormatException Sadk.Engine.Simulation.SaveReader.Fail(System.String what)
 type sealed class Sadk.Engine.Simulation.SaveSectionAttribute : System.Attribute
@@ -10511,6 +10514,7 @@ type sealed class Sadk.Engine.Simulation.SaveWriter : Sadk.Formats.Binary.Tagged
 Sadk.Engine.Simulation.RecordTails? Sadk.Engine.Simulation.SaveWriter.Tails { get; init; }
 Sadk.Engine.Simulation.SaveWriter Sadk.Engine.Simulation.SaveWriter.Tail(System.String kind, System.Int64 key)
 Sadk.Engine.Simulation.SaveWriter.ctor(System.Int32 capacity = 65536)
+System.Int32 Sadk.Engine.Simulation.SaveWriter.RemakeVersion { get; init; }
 System.Void Sadk.Engine.Simulation.SaveWriter.Block(System.Action<Sadk.Engine.Simulation.SaveWriter> write)
 System.Void Sadk.Engine.Simulation.SaveWriter.Cell(Sadk.Engine.Simulation.MapPos c)
 System.Void Sadk.Engine.Simulation.SaveWriter.Cells(System.Collections.Generic.IReadOnlyCollection<Sadk.Engine.Simulation.MapPos> cells)

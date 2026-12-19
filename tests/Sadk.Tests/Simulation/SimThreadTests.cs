@@ -410,6 +410,43 @@ public sealed class SimThreadTests
     }
 
     /// <summary>
+    /// The motion arrays after the main thread stood still: while it takes nothing, the waiting records hold an array each
+    /// (up to the queue's limit); once it takes again they come back, and when a stretch of turns has passed the free list
+    /// keeps no more than the frames since need, not one array per record that once waited.
+    /// </summary>
+    [Fact]
+    public void AfterAStallTheMotionArraysGoBackToWhatTheFramesNeed()
+    {
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        var clock = new ManualClock();
+        var host = new SimHost(world, new OfflineTransport(world.Catalog.Commands), SimKit.Options(clock) with { RecordQueueLimit = 64 });
+        host.StartThread();
+        void Frames(int n)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                clock.Advance(SimKit.Interval);
+                host.AwaitIdle();
+                host.Advance(SimKit.Interval, SimKit.Interval);
+            }
+        }
+        Frames(50);
+        // the main thread stands still for 200 ticks
+        for (int i = 0; i < 200; i++)
+        {
+            clock.Advance(SimKit.Interval);
+            host.AwaitIdle();
+        }
+        var stalled = host.MotionPool;
+        Assert.True(stalled.Out >= 60, $"{stalled.Out} arrays out while the main thread stood still");
+        Frames(2 * 256 + 10);
+        var after = host.MotionPool;
+        Assert.True(after.Free <= 4, $"{after.Free} arrays free, {after.Out} out after the stall (were {stalled.Out} out)");
+        host.StopThread();
+    }
+
+    /// <summary>
     /// A save asked for: the simulation thread captures the world between two ticks, a worker writes the file, and the main
     /// thread is told by a later frame; the capture is the synchronous driver's world at that tick.
     /// </summary>

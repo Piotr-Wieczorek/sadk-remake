@@ -77,7 +77,7 @@ public sealed partial class StreetNetSystem : IStreetNetView, IStreetNetQueries
     {
         cells.Clear();
         if (path.Count == 0 || !Map.InMap(to) || !Map.InMap(path[^1])) return false;
-        previewSearch ??= new AStar(Map.Grid);
+        previewSearch ??= new AStar(Map.Grid, Map.SearchNodes);
         previewCosts ??= new StreetSearch(this);
         previewPath.Clear();
         previewPath.AddRange(path);

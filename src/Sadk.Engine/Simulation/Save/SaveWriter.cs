@@ -22,6 +22,13 @@ public sealed class SaveWriter : TaggedWriter
     public RecordTails? Tails { get; init; }
 
     /// <summary>
+    /// The version of the remake part the save is written for (<see cref="SaveGame.RemakeVersion"/>, 4 for the inline form of
+    /// <c>World.SaveInlineForm</c>); 0 for a writer of no save (the state hash's records, the extension sections). A record whose
+    /// remake fields changed writes an older save's form by it.
+    /// </summary>
+    public int RemakeVersion { get; init; }
+
+    /// <summary>
     /// The writer of a record's tail: the remake's own fields of a record in the original's layout, under a kind and a key
     /// (<see cref="RecordTails"/>); this writer itself when it keeps no tails apart (the state hash, the extension sections).
     /// </summary>

@@ -50,6 +50,36 @@ public sealed class AStarTests
     }
 
     [Fact]
+    // two searches on one per-cell grid (AStarNodes): each reads as on a grid of its own as long as it reads before the next
+    // search over the store; one that reads after another search began is told so instead of reading that search's cells
+    public void SearchesOnSharedNodesReadTheirOwnCellsOrAreTold()
+    {
+        var w = new KernelWorld(width: 9, height: 9);
+        var cost = new FreeWalkStepCost(w.Grid, w.Terrain);
+        var own = new AStar(w.Grid);
+        var nodes = new AStarNodes(w.Grid);
+        var a = new AStar(w.Grid, nodes);
+        var b = new AStar(w.Grid, nodes);
+        Assert.Equal(-1, a.BestG(new GridCell(4, 4)));                   // before its first search no cell is reached
+        var cells = Enumerable.Range(0, 81).Select(i => new GridCell(i % 9, i / 9)).ToList();
+        Assert.Equal(AStarState.Found, own.FindPath(new GridCell(0, 0), new GridCell(6, 5), cost, 0));
+        Assert.Equal(AStarState.Found, a.FindPath(new GridCell(0, 0), new GridCell(6, 5), cost, 0));
+        Assert.Equal(cells.Select(own.BestG), cells.Select(a.BestG));
+        var path = new List<GridCell>();
+        var ownPath = new List<GridCell>();
+        own.BuildPath(ownPath, false, w.Random);
+        a.BuildPath(path, false, w.Random);
+        Assert.Equal(ownPath, path);
+        // b searches elsewhere: its cells are its own, and a may no longer read
+        Assert.Equal(AStarState.Found, own.FindPath(new GridCell(8, 8), new GridCell(2, 7), cost, 0));
+        Assert.Equal(AStarState.Found, b.FindPath(new GridCell(8, 8), new GridCell(2, 7), cost, 0));
+        Assert.Equal(cells.Select(own.BestG), cells.Select(b.BestG));
+        Assert.Throws<InvalidOperationException>(() => a.BestG(new GridCell(1, 1)));
+        Assert.Throws<InvalidOperationException>(() => a.BuildPath(path, false, w.Random));
+        Assert.Throws<ArgumentException>(() => new AStar(new KernelWorld(width: 5, height: 5).Grid, nodes));
+    }
+
+    [Fact]
     public void AnOpenFieldPathByHand()
     {
         // from (0,0) to (2,0). The search starts at to = (2,0): its in-map neighbours (3,0) f6, (1,0) f4, (1,1) f5,

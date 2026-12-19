@@ -396,7 +396,7 @@ public sealed partial class TransportSystem
     /// <see cref="NearestConnectedDepot(Flag, int)"/> among the depots <paramref name="accepts"/> passes (null: every one);
     /// when it passes none of the candidates, the nearest of all, as the original chooses it. Every candidate's path cost is
     /// asked first, in the original's order and with what its calls leave (<see cref="StreetNetSystem.GetFlagPathCosts"/>: the
-    /// path cost cache and the search marks are saved state), then the test picks among them in the same order.
+    /// path cost cache is saved state), then the test picks among them in the same order.
     /// </summary>
     [ModApi]
     public Building? NearestConnectedDepot(Flag from, int netKind, Func<Building, bool>? accepts)

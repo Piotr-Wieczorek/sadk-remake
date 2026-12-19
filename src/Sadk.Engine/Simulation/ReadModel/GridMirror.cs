@@ -15,6 +15,10 @@ namespace Sadk.Engine.Simulation.ReadModel;
 /// <see cref="MapLayer.GroundResources"/>, <see cref="MapLayer.Exploration"/>, <see cref="MapLayer.Continents"/>,
 /// <see cref="MapLayer.ConstructionFlags"/>, <see cref="MapLayer.Objects"/>); a layer no grid publishes reads as empty.
 /// </para>
+/// <para>
+/// A plane of a per-player grid that is all zero when the copy is made (a slot no one plays, a player who has not explored)
+/// is not held: it reads as zeros, from one buffer the mirror shares, until the first patch for it makes it.
+/// </para>
 /// </summary>
 [ModApi]
 public sealed class GridMirror : IMapView
@@ -23,11 +27,31 @@ public sealed class GridMirror : IMapView
     {
         public readonly PublishedGrid Grid = grid;
         public readonly int Width = width, Height = height;
-        public readonly byte[][] Planes = new byte[grid.PerPlayer ? MatchSetup.SlotCount : 1][];
+        // a per-player grid's planes, null for one still all zero
+        public readonly byte[]?[] Planes = new byte[grid.PerPlayer ? MatchSetup.SlotCount : 1][];
 
-        public Span<byte> Plane(int player) => Grid.PerPlayer
-            ? (player >= 0 && player < Planes.Length ? Planes[player] : Span<byte>.Empty)
-            : Planes[0];
+        public int PlaneBytes => Width * Height * Grid.ElementBytes;
+    }
+
+    // the zeros an unheld plane reads as, as long as the largest plane that reads them
+    byte[] zeros = Array.Empty<byte>();
+
+    // a plane to read: an unheld one reads as zeros; empty for a player the grid has no plane of
+    ReadOnlySpan<byte> PlaneOf(Mirrored m, int player)
+    {
+        if (!m.Grid.PerPlayer) return m.Planes[0];
+        if (player < 0 || player >= m.Planes.Length) return ReadOnlySpan<byte>.Empty;
+        if (m.Planes[player] is { } plane) return plane;
+        if (zeros.Length < m.PlaneBytes) zeros = new byte[m.PlaneBytes];
+        return zeros.AsSpan(0, m.PlaneBytes);
+    }
+
+    // a plane to patch: an unheld one is made (all zero) first
+    Span<byte> PlaneToPatch(Mirrored m, int player)
+    {
+        if (!m.Grid.PerPlayer) return m.Planes[0];
+        if (player < 0 || player >= m.Planes.Length) return Span<byte>.Empty;
+        return m.Planes[player] ??= new byte[m.PlaneBytes];
     }
 
     readonly Dictionary<MapLayer, Mirrored> grids = new();
@@ -54,8 +78,9 @@ public sealed class GridMirror : IMapView
             var m = new Mirrored(grid, w, h);
             for (int p = 0; p < m.Planes.Length; p++)
             {
-                m.Planes[p] = new byte[checked(w * h * grid.ElementBytes)];
-                grid.Copy(live, GridRect.All(w, h), grid.PerPlayer ? p : -1, m.Planes[p]);
+                var plane = new byte[checked(w * h * grid.ElementBytes)];
+                grid.Copy(live, GridRect.All(w, h), grid.PerPlayer ? p : -1, plane);
+                m.Planes[p] = grid.PerPlayer && !plane.AsSpan().ContainsAnyExcept((byte)0) ? null : plane;
             }
             this.grids[grid.Layer] = m;
         }
@@ -86,7 +111,7 @@ public sealed class GridMirror : IMapView
         foreach (var patch in patches)
         {
             if (!grids.TryGetValue(patch.Layer, out var m)) continue;
-            var target = m.Plane(patch.Player);
+            var target = PlaneToPatch(m, patch.Player);
             var r = patch.Rect;
             if (target.IsEmpty || r.X0 < 0 || r.Y0 < 0 || r.X1 >= m.Width || r.Y1 >= m.Height) continue;
             int eb = m.Grid.ElementBytes, row = r.Width * eb;
@@ -95,6 +120,24 @@ public sealed class GridMirror : IMapView
             for (int y = r.Y0, at = 0; y <= r.Y1; y++, at += row)
                 source.Slice(at, row).CopyTo(target.Slice((y * m.Width + r.X0) * eb, row));
             Applied++;
+        }
+    }
+
+    /// <summary>
+    /// The bytes of the planes the mirror holds, and of every plane of its grids (a plane still all zero is not held).
+    /// </summary>
+    public (long Held, long All) PlaneBytes
+    {
+        get
+        {
+            long held = 0, all = 0;
+            foreach (var m in grids.Values)
+                foreach (var plane in m.Planes)
+                {
+                    all += m.PlaneBytes;
+                    if (plane is not null) held += plane.Length;
+                }
+            return (held, all);
         }
     }
 
@@ -112,10 +155,10 @@ public sealed class GridMirror : IMapView
     /// A mirrored grid's values row by row (one player's plane of a per-player grid); empty when the layer is not mirrored.
     /// </summary>
     public ReadOnlySpan<T> Values<T>(MapLayer layer, int player = -1) where T : unmanaged =>
-        grids.TryGetValue(layer, out var m) ? MemoryMarshal.Cast<byte, T>(m.Plane(player)) : ReadOnlySpan<T>.Empty;
+        grids.TryGetValue(layer, out var m) ? MemoryMarshal.Cast<byte, T>(PlaneOf(m, player)) : ReadOnlySpan<T>.Empty;
 
-    static ReadOnlySpan<T> Of<T>(Mirrored? m, int player = -1) where T : unmanaged =>
-        m is null ? ReadOnlySpan<T>.Empty : MemoryMarshal.Cast<byte, T>(m.Plane(player));
+    ReadOnlySpan<T> Of<T>(Mirrored? m, int player = -1) where T : unmanaged =>
+        m is null ? ReadOnlySpan<T>.Empty : MemoryMarshal.Cast<byte, T>(PlaneOf(m, player));
 
     public int Width { get; }
 

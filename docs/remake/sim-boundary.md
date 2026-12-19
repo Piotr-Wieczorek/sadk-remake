@@ -279,7 +279,10 @@ again, everything kept back follows at once, in order. The limit is a rule, not 
 at speed 1 and about 1.3 s at speed 20, so only a stall is thinned, and nothing the game can hold is bounded by it. What
 the thinning costs: a consumer that steps per record with the record's samples (a figure's door pass, the evasion's
 catch-up, an animal's heading) sees, for the ticks of a stall beyond the limit, only each entity's newest sample; those
-ticks were never drawn.
+ticks were never drawn. The records' motion arrays come back to the simulation thread's free list when the main thread is
+done with them, and the free list keeps only as many as the most arrays out at once in a stretch of 256 turns leaves room
+for (`SimHost.MotionPool`, `AfterAStallTheMotionArraysGoBackToWhatTheFramesNeed`): after a stall the arrays its waiting
+records held go to the collector, not one per record that once waited.
 
 **The lockstep** keeps its rules. The tick stays the unit; the gate is asked before each due tick on the simulation
 thread, a refusal rolls the accumulator back and owes nothing, and the thread then pumps the transport every 2 ms until
@@ -433,7 +436,8 @@ buffer (`TickRecord.Grids`, `GridPatch`), returned to the pool two advances late
 **Grids and queries** [implemented, step 1B].
 - *Published grids*: the engine's heights, patterns and territory; core.game's (`Core.Game.Map.MapSystem.Publish.cs`) grid
   states (`MapLayer.GridStates`), ground resources, continents, exploration and construction flags per player (one plane per
-  slot) and the five object layers (`MapLayer.Objects(CellLayer)`). Ground resources, continents, exploration and construction
+  slot; the mirror holds a slot's plane only once it is not all zero: a slot no one plays reads as zeros from a buffer the
+  mirror shares, `GridMirror.PlaneBytes`) and the five object layers (`MapLayer.Objects(CellLayer)`). Ground resources, continents, exploration and construction
   flags announce their changes with `MapChanged`; the grid states and the object layers are written a cell at a time without a
   notice (the original's `MapModifier` writers), so the map marks the 16 × 16 tile of every write (`DirtyCells`) and hands the
   changed tiles over after each record. The tracking is no state of the game: neither saved nor in the state hash, and the

@@ -104,7 +104,7 @@ public sealed class FreeWalkStepCost(IHexGrid grid, IWalkTerrain terrain) : IASt
 public sealed class AStar
 {
     // what a search knows of a cell; a search forgets the one before by taking the next number
-    struct Node
+    internal struct Node
     {
         // the search that reached the cell
         public int Search;
@@ -115,8 +115,10 @@ public sealed class AStar
 
     readonly IHexGrid grid;
     readonly int width, height;
+    readonly AStarNodes store;
     readonly Node[] nodes;
-    int search = 1;
+    // the store's number of this searcher's last search, 0 before its first
+    int search;
     // the f from which the search gives up (FindPath's bound), int.MaxValue for none
     int fLimit = int.MaxValue;
     // the open list: per f a queue of entries (first and last, as entry + 1, 0 for none), between the lowest and the highest f.
@@ -136,13 +138,24 @@ public sealed class AStar
         StepY = Enumerable.Range(0, 6).Select(dir => HexGrid.Offset(dir, false).Dy).ToArray();
 
     /// <summary>
-    /// A search over the grid's cells (<c>NMap::AStar::Init(width, height)</c> S 006766c0 allocates the per-cell grid).
+    /// A search over the grid's cells with a per-cell grid of its own (<c>NMap::AStar::Init(width, height)</c> S 006766c0
+    /// allocates it).
     /// </summary>
-    public AStar(IHexGrid grid)
+    public AStar(IHexGrid grid) : this(grid, new AStarNodes(grid)) { }
+
+    /// <summary>
+    /// A search over the grid's cells on a per-cell grid it shares with other searches (<see cref="AStarNodes"/>): each of
+    /// them reads its cells (<see cref="BuildPath"/>, <see cref="BestG"/>) before the next search over the store begins, and
+    /// one that reads later is told so (<see cref="InvalidOperationException"/>) instead of reading another search's cells.
+    /// </summary>
+    /// <exception cref="ArgumentException">the store is not the grid's size</exception>
+    public AStar(IHexGrid grid, AStarNodes nodes)
     {
         this.grid = grid;
         (width, height) = (grid.Width, grid.Height);
-        nodes = new Node[width * height];
+        if (nodes.Cells != width * height) throw new ArgumentException($"a store of {nodes.Cells} cells for a grid of {width * height}", nameof(nodes));
+        store = nodes;
+        this.nodes = nodes.Nodes;
         State = AStarState.Ready;
     }
 
@@ -166,8 +179,15 @@ public sealed class AStar
     /// <summary>
     /// The best cost found for a cell in the last search, −1 when it was not reached; 0 at <see cref="AStarQuery.To"/>.
     /// </summary>
+    /// <exception cref="InvalidOperationException">another search over the shared cells (<see cref="AStarNodes"/>) began since</exception>
     public int BestG(GridCell c)
     {
+        if (search != store.Search)
+        {
+            // before its first search no cell is reached
+            if (search == 0) return -1;
+            throw new InvalidOperationException("another search over the shared cells began since this one: a search's cells are read before the next search (AStarNodes)");
+        }
         if (!grid.InMap(c)) return -1;
         ref readonly var n = ref nodes[Index(c)];
         return n.Search == search ? n.BestG : -1;
@@ -208,12 +228,13 @@ public sealed class AStar
 
     void Reset()
     {
-        // AStarNodeLists::Reset: bestG = -1 everywhere, both lists emptied
-        if (++search == int.MaxValue)
+        // AStarNodeLists::Reset: bestG = -1 everywhere, both lists emptied: the store's next number
+        if (++store.Search == int.MaxValue)
         {
             Array.Clear(nodes);
-            search = 1;
+            store.Search = 1;
         }
+        search = store.Search;
         if (highest >= 0)
         {
             Array.Clear(first, 0, highest + 1);
@@ -444,4 +465,32 @@ public sealed class AStar
     }
 
     readonly List<GridCell> scratch = new();
+}
+
+/// <summary>
+/// The per-cell grid of A* searches over one grid (12 bytes a cell), which searches that never overlap share instead of one
+/// each (<see cref="AStar(IHexGrid, AStarNodes)"/>; the map's <c>MapSystem.SearchNodes</c>): a search takes the store's next
+/// number, so the cells another search reached read as not reached, as on a grid of its own. A search is over once its
+/// caller has read its path; the next search over the store, by any searcher, begins a new one.
+/// </summary>
+public sealed class AStarNodes
+{
+    /// <summary>
+    /// A store for the grid's cells, every cell not reached.
+    /// </summary>
+    public AStarNodes(IHexGrid grid)
+    {
+        Cells = grid.Width * grid.Height;
+        Nodes = new AStar.Node[Cells];
+    }
+
+    /// <summary>
+    /// The cells the store holds (the grid's width times its height).
+    /// </summary>
+    public int Cells { get; }
+
+    internal readonly AStar.Node[] Nodes;
+
+    // the number of the last search begun over the store (the search marks of its cells)
+    internal int Search = 1;
 }

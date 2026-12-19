@@ -164,7 +164,7 @@ public class OriginalLayoutTests(ITestOutputHelper output)
 
         // 3. the whole save loads back with the same state and saves to the same bytes
         var save = SaveGame.Parse(bytes, MatchKit.Registry);
-        Assert.Equal(SaveGame.RemakeVersion, 5);
+        Assert.Equal(6, SaveGame.RemakeVersion);
         Assert.NotNull(save.Tails);
         var loaded = World.Load(world.Catalog, MatchKit.Registry, save);
         var differ = loaded.ComputeStateHashes().Zip(hashes).Where(p => p.First.Hash != p.Second.Hash).Select(p => p.First.Id).ToList();

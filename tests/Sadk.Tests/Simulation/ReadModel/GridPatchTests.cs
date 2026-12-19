@@ -10,7 +10,8 @@ namespace Sadk.Tests.Simulation.ReadModel;
 /// The grids as patches (sim-boundary.md §4.4, step 1B): the host's grid mirror, kept current by the records' patches, equals the
 /// live grids after every record, for every published grid (the engine's, core.game's, the object layers, exploration and
 /// construction flags per player); the shown world's map is the mirror; mirroring changes nothing of the game (the state hash of a
-/// run with the mirror equals that of a run without).
+/// run with the mirror equals that of a run without). The planes of the slots no one plays are not held (all zero), and read as
+/// zeros, as the live grid's do.
 /// </summary>
 public sealed class GridPatchTests(ITestOutputHelper output)
 {
@@ -51,8 +52,13 @@ public sealed class GridPatchTests(ITestOutputHelper output)
             foreach (var r in host.Step(1).Records) patches += r.Grids.Length;
             AssertEqual(world, mirror, grids, scratch);
         }
-        output.WriteLine($"{mapName}: tick {world.Tick}, {patches} patches, {mirror.Applied} applied");
+        var (held, all) = mirror.PlaneBytes;
+        output.WriteLine($"{mapName}: tick {world.Tick}, {patches} patches, {mirror.Applied} applied, {held} of {all} plane bytes held");
         Assert.True(patches > 0);
+        // the free game on a two-player map: the six other slots' exploration and construction flags stay zero, and unheld (a
+        // campaign map's script plays more slots)
+        var perPlayer = grids.Where(g => g.PerPlayer).Sum(g => (long)world.Map!.Width * world.Map.Height * g.ElementBytes);
+        if (!scripted) Assert.True(held <= all - 6 * perPlayer, $"{held} of {all} plane bytes held");
         if (!compareHash) return;
         // the same run without the mirror: the dirty tracking and the patches change nothing of the game
         var plain = Build(mapName, scripted);

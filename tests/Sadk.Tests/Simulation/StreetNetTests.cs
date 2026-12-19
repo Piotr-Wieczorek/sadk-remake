@@ -516,4 +516,33 @@ public sealed class StreetNetTests
         Assert.Equal(CommandResult.Refused("flag-blocked"), world.Execute(new CoreRemoveFlag(flag.Id.Value), target.Owner));
         Assert.Same(flag, net.FlagById(flag.Id));
     }
+    [Fact]
+    // the carrier test of a link's cost asks only the hooks that answer it themselves: the same answer as all of them, for every
+    // carrier of every street on a map whose computer players have built and carried
+    public void TheCarrierTestAsksTheHooksThatAnswerIt()
+    {
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map("MP_6P_ship_ahoi"));
+        MatchKit.Host(world).Step(2500);
+        var net = world.System<StreetNetSystem>();
+        var all = world.Systems.OfType<IStreetNetHooks>().ToArray();
+        int asked = 0, carrying = 0;
+        for (int p = 0; p < Core.Game.PlayerTable.SlotCount; p++)
+            foreach (var street in net.Streets(p))
+                foreach (var carrier in new[] { street.Carrier, street.SecondCarrier })
+                {
+                    if (!carrier.IsValid) continue;
+                    bool expected = all.Any(h => h.IsCarryingPackage(carrier));
+                    Assert.Equal(expected, net.IsCarryingPackage(carrier));
+                    asked++;
+                    if (expected) carrying++;
+                }
+        Assert.True(asked >= 50 && carrying > 0 && carrying < asked, $"{asked} carriers, {carrying} carrying");
+        var hands = new Hands();
+        net.AddHooks(hands);
+        var free = Enumerable.Range(0, Core.Game.PlayerTable.SlotCount).SelectMany(net.Streets).Select(s => s.Carrier)
+            .First(c => c.IsValid && !net.IsCarryingPackage(c));
+        hands.Carrying.Add(free);
+        Assert.True(net.IsCarryingPackage(free));
+    }
 }

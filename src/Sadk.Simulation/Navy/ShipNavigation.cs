@@ -23,7 +23,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     CoastQueries Coast => Navy.Coast;
 
     // pPathfinderA (+0x10), the free ship movement's A*; made for the map on first use as NNavy::System::Init S 005b3360 does
-    AStar Search => search ??= new AStar(Map.Grid);
+    AStar Search => search ??= new AStar(Map.Grid, Map.SearchNodes);
 
     ShipStepCost StepCost => stepCost ??= new ShipStepCost(Map);
 
