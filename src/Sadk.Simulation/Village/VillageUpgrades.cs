@@ -227,7 +227,13 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// <item><description><c>bActive</c> cleared, the target cleared, "upgrade cancelled" (<see cref="UpgradeCancelled"/>, slot
     /// +0x14).</description></item>
     /// </list>
-    /// The blocking keeps the target's size mask (<see cref="Building.BlockingSize"/>). No owner check.
+    /// [original-bug] S 00567320: the original leaves the blocking alone, so the footprint stays blocked with the target's size
+    /// mask that <see cref="Start"/> set. A cancelled tower → fortress upgrade (0x46 → 0x44) then keeps the building bit 0x100 on
+    /// the three cells the fortress's footprint adds (directions 3, 5 and 0 of the anchor): no street, flag or building can use
+    /// them, and the upgrade's own placement test (block reason 2, <see cref="BlockReason"/>) fails on them, so the building can
+    /// never be upgraded again. Here the cancel puts the blocking back to the building's own type: the target's footprint
+    /// cleared, the type's set (<see cref="RestoreBlocking"/>), the construction flags around the anchor invalidated as
+    /// <see cref="Start"/> does. No owner check in the original (core.game's command refuses another player's building).
     /// </summary>
     public void Cancel(Building b)
     {
@@ -243,8 +249,26 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
             RemovalSpill.Spill(goods, g => flag.Stacks.IsFullForGood(g), g => transport.PutPackageOnFlag(flag, g));
         }
         DeleteSite(b);
+        RestoreBlocking(b);
         up.Active = false;
         up.Target = null;
         World.Emit(new UpgradeCancelled(b.Id));
+    }
+
+    /// <summary>
+    /// The fix of <see cref="Cancel"/>: the footprint blocked with the target's size mask (<see cref="Building.BlockingSize"/>)
+    /// cleared and blocked again with the building's own type's size, the reverse of <see cref="Start"/>'s re-blocking, then
+    /// the construction flags within radius 4 of the anchor invalidated as <see cref="Start"/> invalidates them. Nothing happens
+    /// when the sizes agree.
+    /// </summary>
+    void RestoreBlocking(Building b)
+    {
+        int own = b.Definition.Size;
+        if (b.BlockingSize == own) return;
+        var map = World.System<MapSystem>();
+        VillageSystem.SetBlocking(b.Cell, b.BlockingSize, map, false);
+        b.BlockingSize = own;
+        VillageSystem.SetBlocking(b.Cell, own, map, true);
+        World.MapBatch.InvalidateConstructionAround(b.Cell, map.Width, map.Height);
     }
 }
