@@ -9,6 +9,10 @@ minor while the game is 0.x (`docs/development.md` "Versions"); a member to be r
 
 ## 0.4.0
 
+The breaks below are in the game since the release 0.3.3, which came out ahead of 0.4.0 (the maintainer's decision: 0.4.0
+is the reworked mod API) and named them in its notes. A mod that asks for `^0.3` loads in 0.3.3 and is changed where it
+uses one of them.
+
 **The layer base** (one base class for a rule's, a piece's and a command handler's layer; source compatible: a mod's layer
 class compiles unchanged, a mod built against 0.3 is built again).
 

@@ -43,7 +43,7 @@ decides: Ask (the default), Install when the game ends, or Off. Your settings, p
 
 ## Status
 
-Version 0.3.2, a development build. Playable:
+Version 0.3.3, a development build. Playable:
 
 - **free games** against computer players on the original's maps, or of computer players alone, watched with the whole
   map shown;
@@ -53,7 +53,7 @@ Version 0.3.2, a development build. Playable:
 - **multiplayer between remakes**, on a LAN or through the online lobby: a lockstep match over UDP that finds its way
   through routers (UPnP, hole punching, the lobby's relay), shares the maps and mods a player lacks, resyncs, lets a
   dropped player back in, carries on when the host leaves, and saves (autosaves too) so that a match is continued from
-  its room later;
+  its room later or loaded into the running match by its host;
 - **the map editor** (main menu, Extras, Map editor), with its handbook: land, objects, start positions, harbours and
   ship routes, Mirror for fair maps, generated maps, scripts and mods carried by a map; it saves maps for the remake and
   in the original's format, and imports DnG maps;
