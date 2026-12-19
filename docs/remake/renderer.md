@@ -732,6 +732,12 @@ As in the viewer, with one change:
   pattern whose terrain type is marked `mirror="true"` in its type table, a mod's glass its own boxes. The view is
   drawn while any requested box is in view, as the original draws its reflection scene only while water or ice is
   visible (Scene::Render S 006836b0).
+- **the first pictures under the loading panel** [implemented, the remake's own]: when a shown world asks for the
+  mirror (planar mode, a request anywhere), the view draws its first two pictures at once, whether or not a requested
+  box is in view (`MirrorSchedule`), and the renderer counts as preparing meanwhile (`WorldRenderer.Preparing`). The
+  first picture makes the driver build the mirror view's pipelines; drawn when water first came into view, it froze a
+  match for 0.7 s on a map whose start shows no water (the maintainer's rig, a 1024 x 1024 map: frames of 409 and
+  313 ms; none with reflections off).
 - **new**: the mirror camera's cull mask contains a marker layer; `is_mirror_pass()` in `sadk/mirror.gdshaderinc`
   tests it through `CAMERA_VISIBLE_LAYERS` and discards geometry below the water. The viewer's test "camera below the
   water" breaks for a camera that dips under the surface.

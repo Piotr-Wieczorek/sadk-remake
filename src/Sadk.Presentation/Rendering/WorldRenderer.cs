@@ -170,7 +170,8 @@ public partial class WorldRenderer : Node3D
 
     /// <summary>
     /// Whether a layer still makes the first picture of the shown world in the background
-    /// (<see cref="IWorldLayer.Preparing"/>).
+    /// (<see cref="IWorldLayer.Preparing"/>), or the mirror still draws its first pictures
+    /// (<see cref="MirrorView.Warming"/>).
     /// </summary>
     [ModApi]
     public bool Preparing
@@ -179,7 +180,7 @@ public partial class WorldRenderer : Node3D
         {
             foreach (var l in layers)
                 if (l.Preparing) return true;
-            return false;
+            return Environment.Mirror.Warming;
         }
     }
 

@@ -31,7 +31,23 @@ public sealed partial class MirrorView : SubViewport
 
     readonly Camera3D camera = null!;
     readonly FrustumPlanes frustum = new();
-    int frame;
+    readonly MirrorSchedule schedule = new();
+
+    /// <summary>
+    /// Whether the mirror still draws the pictures of its warm-up (<see cref="MirrorSchedule"/>): the first ones after a shown
+    /// world asked for it, drawn before any requested box is in view.
+    /// </summary>
+    public bool Warming => schedule.Warming;
+
+    /// <summary>
+    /// No world is shown: the mirror is not drawn, and it warms up again for the next world that asks for it.
+    /// </summary>
+    public void Rest()
+    {
+        schedule.Rest();
+        BoxesInView = 0;
+        if (RenderTargetUpdateMode != UpdateMode.Disabled) RenderTargetUpdateMode = UpdateMode.Disabled;
+    }
 
     /// <summary>
     /// How many requested boxes were in view in the last frame (counted only up to the first while the counting is not
@@ -104,33 +120,37 @@ public sealed partial class MirrorView : SubViewport
         camera.CullMask = CullMask(s) & ~Hidden;
         AnisotropicFilteringLevel = WorldRenderer.Anisotropy(s);
         TextureMipmapBias = s.MipmapBias;
-        frame = 0;
+        schedule.RestartRate();
     }
 
     /// <summary>
     /// The frame's mirror: drawn only in the planar reflection mode (<see cref="RenderSettings.Reflections"/>) and while a
     /// requested box is in the main camera's view, every
-    /// <see cref="RenderSettings.ReflectionRate"/>-th frame; its range ends at <c>far</c> (the fog's end) or
-    /// <see cref="RenderSettings.ReflectionRange"/>, whichever is nearer.
+    /// <see cref="RenderSettings.ReflectionRate"/>-th frame, and in the first frames after a shown world asked for it
+    /// (<see cref="MirrorSchedule"/>: the first picture's cost lies under the loading panel); its range ends at <c>far</c>
+    /// (the fog's end) or <see cref="RenderSettings.ReflectionRange"/>, whichever is nearer.
     /// </summary>
     public void Frame(WorldRenderer renderer, float planeY, float far, RenderSettings s)
     {
         var main = renderer.Camera;
         Frames++;
-        BoxesInView = s.Reflections == ReflectionMode.Planar && renderer.Mirror.Any
-            ? renderer.Mirror.CountInView(frustum.Read(main), CountAll ? int.MaxValue : 1) : 0;
-        if (BoxesInView == 0)
+        bool wanted = s.Reflections == ReflectionMode.Planar && renderer.Mirror.Any;
+        BoxesInView = wanted ? renderer.Mirror.CountInView(frustum.Read(main), CountAll ? int.MaxValue : 1) : 0;
+        switch (schedule.Next(wanted, BoxesInView > 0, s.ReflectionRate))
         {
-            RenderTargetUpdateMode = UpdateMode.Disabled;
-            return;
+            case MirrorDraw.Off:
+                RenderTargetUpdateMode = UpdateMode.Disabled;
+                return;
+            // between two pictures of a lower rate: the picture and the camera it was taken with stay until the next one
+            case MirrorDraw.Keep:
+                return;
+            case MirrorDraw.Once:
+                RenderTargetUpdateMode = UpdateMode.Once;
+                break;
+            default:
+                RenderTargetUpdateMode = UpdateMode.Always;
+                break;
         }
-        // every n-th frame: the picture and the camera it was taken with stay until the next one
-        if (s.ReflectionRate > 1)
-        {
-            if (frame++ % s.ReflectionRate != 0) return;
-            RenderTargetUpdateMode = UpdateMode.Once;
-        }
-        else RenderTargetUpdateMode = UpdateMode.Always;
         var screen = main.GetViewport().GetVisibleRect().Size;
         var scaled = screen * Math.Clamp(s.ReflectionScale, 0.1f, 1);
         // no wider than the original's target of its mirror quality (the screen's shape kept)
