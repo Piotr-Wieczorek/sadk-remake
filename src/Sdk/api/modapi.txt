@@ -328,12 +328,14 @@ System.Boolean Core.Game.Editing.MapEditing.ClearResource(Sadk.Engine.Simulation
 System.Boolean Core.Game.Editing.MapEditing.DepositUnderWater(Sadk.Engine.Simulation.MapPos cell, Sadk.Engine.Content.DepositDef? type)
 System.Boolean Core.Game.Editing.MapEditing.DepositsOnAnyLand { get; set; }
 System.Boolean Core.Game.Editing.MapEditing.DropKeptSection(System.String id)
+System.Boolean Core.Game.Editing.MapEditing.EndlessLifetimes { get; set; }
 System.Boolean Core.Game.Editing.MapEditing.HasBuildings(System.Int32 slot)
 System.Boolean Core.Game.Editing.MapEditing.IsFreeHarbourExit(Sadk.Engine.Simulation.MapPos cell)
 System.Boolean Core.Game.Editing.MapEditing.IsHarbourOrientationValid(Sadk.Engine.Content.HarbourDef def, Sadk.Engine.Simulation.MapPos cell, System.Int32 dir)
 System.Boolean Core.Game.Editing.MapEditing.IsRoutePath(System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MapPos> path, Core.Game.Navy.ShipRoute? own = null)
 System.Boolean Core.Game.Editing.MapEditing.IsWalkable(Sadk.Engine.Simulation.MapPos cell)
 System.Boolean Core.Game.Editing.MapEditing.MovePoint(System.String name, Sadk.Engine.Simulation.MapPos cell)
+System.Boolean Core.Game.Editing.MapEditing.PaintKeepsResources { get; set; }
 System.Boolean Core.Game.Editing.MapEditing.PutResource(Sadk.Engine.Simulation.MapPos cell, System.Int32 type, System.Int32 amount, System.Boolean replace)
 System.Boolean Core.Game.Editing.MapEditing.Remove(Sadk.Engine.Simulation.EntityId id)
 System.Boolean Core.Game.Editing.MapEditing.RemoveAmbientAt(Sadk.Engine.Simulation.MapPos cell)
@@ -5770,6 +5772,7 @@ protected virtual Core.MapEditor.Dialogs.EditPreview? Core.MapEditor.Dialogs.Edi
 protected virtual System.Void Core.MapEditor.Dialogs.EditDialog.LoadPreset(System.Xml.Linq.XElement body)
 protected virtual System.Void Core.MapEditor.Dialogs.EditDialog.OnClosing()
 protected virtual System.Xml.Linq.XElement? Core.MapEditor.Dialogs.EditDialog.SavePreset()
+static System.String Core.MapEditor.Dialogs.EditDialog.PresetMemoryKey(System.String kind)
 virtual Godot.Vector2I Core.MapEditor.Dialogs.EditDialog.Size { protected get; }
 virtual System.Boolean Core.MapEditor.Dialogs.EditDialog.AppliesAsEdit { protected get; }
 virtual System.Boolean Core.MapEditor.Dialogs.EditDialog.BesideTheView { protected get; }
@@ -5777,6 +5780,7 @@ virtual System.Boolean Core.MapEditor.Dialogs.EditDialog.CanCollect { protected 
 virtual System.Boolean Core.MapEditor.Dialogs.EditDialog.ChoosePreset(System.String id)
 virtual System.Boolean Core.MapEditor.Dialogs.EditDialog.HasApply { protected get; }
 virtual System.Boolean Core.MapEditor.Dialogs.EditDialog.HasWhere { protected get; }
+virtual System.Boolean Core.MapEditor.Dialogs.EditDialog.RemembersPreset { protected get; }
 virtual System.String Core.MapEditor.Dialogs.EditDialog.ApplyText { protected get; }
 virtual System.String? Core.MapEditor.Dialogs.EditDialog.PresetKind { protected get; }
 type sealed class Core.MapEditor.Dialogs.EditPreview
@@ -6567,6 +6571,7 @@ Core.MapEditor.Logic.LogicRuleList Core.MapEditor.Logic.LogicDialog.Rules { get;
 const System.String Core.MapEditor.Logic.LogicDialog.DialogId = "core.mapeditor.logic"
 const System.String Core.MapEditor.Logic.LogicDialog.Kind = "logic"
 override Godot.Vector2I Core.MapEditor.Logic.LogicDialog.Size { protected get; }
+override System.Boolean Core.MapEditor.Logic.LogicDialog.RemembersPreset { protected get; }
 override System.String? Core.MapEditor.Logic.LogicDialog.PresetKind { protected get; }
 protected override Core.MapEditor.Dialogs.EditPreview? Core.MapEditor.Logic.LogicDialog.Collect(Core.MapEditor.Dialogs.EditScope where)
 protected override Godot.Control Core.MapEditor.Logic.LogicDialog.BuildContent()

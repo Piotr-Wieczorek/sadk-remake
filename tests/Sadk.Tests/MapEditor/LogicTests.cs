@@ -511,7 +511,8 @@ public sealed class LogicTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(before, Export(world));
 
         // one deposit of every type on free land, so every group has some
-        string GoodOf(Core.Game.Entities.Deposit d) => d.Definition?.Good?.Key ?? "";
+        // the good's key as DepositLogicKind reads it: the registry entry's, or the reference's own before it is resolved
+        string GoodOf(Core.Game.Entities.Deposit d) => d.Definition?.Good?.Entry?.Key ?? d.Definition?.Good?.Key ?? "";
         edit.Begin("place");
         foreach (var type in MatchKit.Registry.Entries(BaseKinds.Deposit))
             if (Cells(map).Where(c => edit.CanPlaceDepositOnLand(c, type.Definition as DepositDef)).Skip(1).FirstOrDefault() is var c && c != default)
