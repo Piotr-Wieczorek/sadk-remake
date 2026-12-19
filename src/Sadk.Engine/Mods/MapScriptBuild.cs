@@ -53,7 +53,8 @@ public sealed class MapScriptException : IOException
 /// <summary>
 /// Compiles and loads the C# scripts of maps (docs/remake/map-editor.md §6.2): the <c>.cs</c> files under <c>script/</c> as one
 /// simulation part, with the compiler, the cache and the references of a source mod (mods.md §7.5), against the simulation code of
-/// every mod of the loaded set. What a map's script may be is <see cref="MapScriptRules"/>.
+/// every mod of the loaded set, with what the set's mods registered for map scripts (<see cref="MapScriptSurface"/>: the usings,
+/// the base classes, the mods' own types). What a map's script may be is <see cref="MapScriptRules"/>.
 /// <para>
 /// The assembly has a collectible load context of its own beside the mods': it comes with a match and goes with it, while the mod
 /// set stays loaded (the map editor keeps its session through a test play).
@@ -62,27 +63,32 @@ public sealed class MapScriptException : IOException
 public sealed class MapScriptBuild
 {
     readonly SourceCompiler compiler;
+    readonly MapScriptSurface surface;
     readonly Func<IReadOnlyList<SourceReference>> modCode;
     readonly Func<AssemblyName, Assembly?> resolve;
     readonly Action<string> log;
 
     /// <param name="compiler">the source mods' compiler</param>
+    /// <param name="surface">what the loaded mods registered for map scripts</param>
     /// <param name="modCode">the simulation code of the loaded mods, to compile against</param>
     /// <param name="resolve">the loaded mods' simulation assembly of a name, the copy its mod loaded</param>
     /// <param name="log">where the builds and their warnings are noted</param>
-    public MapScriptBuild(SourceCompiler compiler, Func<IReadOnlyList<SourceReference>> modCode, Func<AssemblyName, Assembly?> resolve, Action<string> log)
+    public MapScriptBuild(SourceCompiler compiler, MapScriptSurface surface, Func<IReadOnlyList<SourceReference>> modCode, Func<AssemblyName, Assembly?> resolve,
+        Action<string> log)
     {
         this.compiler = compiler;
+        this.surface = surface;
         this.modCode = modCode;
         this.resolve = resolve;
         this.log = log;
     }
 
     /// <summary>
-    /// A compiler for the base game alone, without mods.
+    /// A compiler for the engine's assemblies alone (the base game among them), without mods' code, with what
+    /// <paramref name="surface"/> registers (core.game's: <c>CoreGameMod.RegisterMapScripts</c>).
     /// </summary>
-    public MapScriptBuild(SourceCompiler compiler, Action<string>? log = null)
-        : this(compiler, () => Array.Empty<SourceReference>(), _ => null, log ?? (_ => { })) { }
+    public MapScriptBuild(SourceCompiler compiler, MapScriptSurface surface, Action<string>? log = null)
+        : this(compiler, surface, () => Array.Empty<SourceReference>(), _ => null, log ?? (_ => { })) { }
 
     /// <summary>
     /// The errors and warnings of a map's script, for its author: always compiled, never taken from the cache, which keeps no
@@ -118,7 +124,7 @@ public sealed class MapScriptBuild
 
     SourceBuild Compile(string map, IReadOnlyList<MapScriptFile> files, bool fresh) =>
         compiler.Build(map, new SourcePart(AssemblyName, "script/"), files.Select(f => (f.Name, f.Code)).ToList(),
-            References().ToList(), client: false, MapScriptRules.ForCompiler(map), fresh);
+            References().ToList(), client: false, MapScriptRules.ForCompiler(map, surface), fresh);
 
     /// <summary>
     /// Writes a C# project beside a map's script files, so that an editor for C# completes and explains what a script can call: the
@@ -148,7 +154,7 @@ public sealed class MapScriptBuild
             new XComment(" written by the map editor each time the scripts are opened from it: the game compiles the .cs files itself "),
             new XElement("PropertyGroup", new XElement("TargetFramework", $"net{Environment.Version.Major}.0"), new XElement("Nullable", "enable"),
                 new XElement("ImplicitUsings", "enable"), new XElement("AssemblyName", AssemblyName), new XElement("EnableDefaultCompileItems", "true")),
-            new XElement("ItemGroup", MapScriptRules.Usings.Select(u => new XElement("Using", new XAttribute("Include", u)))),
+            new XElement("ItemGroup", surface.Usings.Select(u => new XElement("Using", new XAttribute("Include", u)))),
             new XElement("ItemGroup", references));
         string path = Path.Combine(folder, name + ".csproj");
         File.WriteAllText(path, project + "\n");

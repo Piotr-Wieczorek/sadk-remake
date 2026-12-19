@@ -83,6 +83,7 @@ its own (assets.md §5.1). The base game's rules are the fixed ones (§9.4, §14
     <Requires id="core.game" version="^0.2"/>
     <Optional id="more-goods" version="^2.1"/>
     <Incompatible id="old-brewery"/>
+    <LoadBefore id="brewery-extras"/>
   </Dependencies>
   <Assemblies>
     <Simulation>bin/BreweryYeast.dll</Simulation>
@@ -100,7 +101,9 @@ its own (assets.md §5.1). The base game's rules are the fixed ones (§9.4, §14
 - **Engine**: the range of engine API versions the mod was built against. The engine refuses mods outside the
   range with a message instead of failing inside the mod.
 - **Dependencies**: `Requires` must be present in a matching version; `Optional` is ordered before this mod when
-  present; `Incompatible` must be absent. Version ranges use the npm/Cargo syntax (`^1.0`, `>=1.2 <2`).
+  present; `Incompatible` must be absent. Version ranges use the npm/Cargo syntax (`^1.0`, `>=1.2 <2`). `LoadBefore`
+  orders the named mod after this one when it is present, and does nothing else: no dependency, no use of its types
+  (§5) [implemented, 0.4.0].
 - **Assemblies**: the entry assemblies per side; their private dependencies sit next to them in `bin/`. A source mod
   names folders of C# sources instead (`<SimulationSources name="BreweryYeast">src/</SimulationSources>`,
   `<ClientSources>`, §7.5); a mod may have both kinds.
@@ -136,8 +139,10 @@ problem on the mods screen; the other mods stay usable.
    cycle stops with a message listing it. The built-in mods come before every other mod (core.mainmenu, then
    core.game, by core.game's Optional dependency), so their asset layers lie directly above the installation.
    [implemented 2026-10-22]
-3. No mod is ordered by its id; a mod that builds on another's rules (§14 item 7) names it as a dependency.
-   [implemented]
+3. No mod is ordered by its id; a mod that builds on another's rules (§14 item 7) names it as a dependency. A mod that
+   must come before another without depending on it (its rules to be wrapped by the other, its files shadowed by the
+   other's) names it in `<LoadBefore id="…"/>`: an edge of the sort when both are in the set, closing a cycle like any
+   edge; a mod cannot name a built-in mod there. [implemented; `LoadBefore` 0.4.0]
 
 This one order is used everywhere a mod's position matters: the data stages, the order in which Harmony patches are
 applied, the virtual file system's layers (a later mod's file shadows an earlier one's), the merge and patch order
@@ -159,14 +164,27 @@ the counterpart of today's "hook order = load order" rule for sadkmod mods.
 | 6 | freeze: resolve references, assign indices, validate, checksum (§6.5) | engine |
 | 7 | presentation documents: merge, patch, parse; asset references checked (§6.6) | engine |
 | 8 | runtime registration resolved: system order, command ids, Lua libraries, render kinds (§6.7) | engine |
-| 9 | main menu | — |
+| 9 | ready: every entry point's `OnReady` (§7.2), the simulation ones first | each mod in order |
+| 10 | main menu | — |
 
 Per match, the map's package is mounted on top of the file system and its script is loaded ([lua.md](lua.md) §4).
-Nothing above step 9 runs again for a match unless the mod set changes (§9.3).
+Nothing above step 10 runs again for a match unless the mod set changes (§9.3).
 
 ### 6.2 Settings stage [draft]
 
-Each mod declares its settings in C# (`ISettingsStage`) or in `data/settings.lua`. Three scopes, after Factorio:
+A setting is declared once, on the code that reads it [implemented, 0.4.0]: `[StartupSetting]`, `[MatchSetting]` and
+`[UserSetting]` (`ModSettingAttribute`) with a `Default` carry the default (whose type is the setting's, on a property the
+property's), the bounds, the choices, the description, the section and an order; on a property of a rule, a piece or a
+system the setting's value is then the property's, on a class it declares a switch or a value the mod reads itself.
+`[OptionsSection(id, Title, Tab)]` places a section. The mod set writes the stage from them: step 4 runs the stages the mod
+added (`ISettingsStage`, `ctx.AddSettingsStage`: settings declared in code, tabs and sections), then declares what the
+mod's code declares by attribute, the classes in the order of their full names, a class's own before its properties' in
+source order, stably by `Order` (`ModSettings.DeclareMod`); a default of another type than its property's is a load error
+naming the property. An attribute without a default only names a setting declared elsewhere. Simulation code reads a
+setting through such a property, never by its name: the analyzer `SADK1003` (`src/Sadk.Analyzers/SettingReadAnalyzer.cs`)
+makes a call of `ModSettings.Get`/`Value`/`GetMatchDefault`/`MatchDefault`/`NextValue` or `MatchSettings.Get`/`Value` an error
+in a compilation that references the engine and not Godot (core.game's simulation, the shipped mods' simulation
+assemblies; a mod of one assembly with client code is not checked). Three scopes, after Factorio:
 
 | Scope | Meaning | In multiplayer |
 |---|---|---|
@@ -192,8 +210,9 @@ with the switch off does not have the layer in its rule chain; a rule's property
 match's value when its world is made. [implemented, sadk-remake cc7eb02; match settings e04a758] Named pieces and systems
 take match settings the same way: a match with a piece's switch off does not have it in its stack, a piece's
 `[MatchSetting]` property takes the match's value (each world builds the stacks that hold such a piece anew, so a piece
-keeps no match state), and a system switched off is not made for the match; the match identity records the stacks with
-their values and the systems it made ([mod-surface.md](mod-surface.md) P17). A LAN room carries the host's match settings
+keeps no match state), and a system switched off is not made for the match; a system's `[StartupSetting]` and
+`[MatchSetting]` properties take their values when its world makes it [0.4.0]; the match identity records the stacks with
+their values and the systems it made ([mod-surface.md](mod-surface.md) P17), the match settings their values. A LAN room carries the host's match settings
 to its joiners as the online room does. [implemented, sadk-remake 223d594]
 
 **Where a mod's settings show** [implemented, sadk-remake 2026-10-25; the maintainer, 2026-10-19]: a mod chooses where
@@ -221,7 +240,7 @@ placement changes: who owns a setting, where it is stored and its scope stay as 
   of the original's groups takes that group's bar and title; tab buttons beyond the template's eight go on along its
   row, 90 apart [the remake's own]) and the engine's own screen without core.game (which has no key bindings).
 
-Declarations are validated: `Choice(...)` and ranged `Int`/`Float`; `SetPending`/`NextValue` hold a startup
+Declarations are validated: `Choice(...)` and ranged `Int`/`Float`, the attributes' defaults alike; `SetPending`/`NextValue` hold a startup
 setting's next value; `TitleOf` gives the owning mod's title for its own tab and its untitled sections. [implemented
 with the options panel]
 
@@ -253,8 +272,9 @@ reproduced). The simulation's rules are no option: the base game's are the fixed
 
 Three sub-stages; each runs over all mods in load order before the next starts [binding]. In each sub-stage a
 mod's C# part runs first (`IDataStage.Definitions` / `Updates` / `FinalFixes`), then its XML definitions
-(`defs/*.xml`, §14.1: entries in the definitions sub-stage, `<Update>` elements in the updates sub-stage), then its Lua
-file (`data.lua` / `data-updates.lua` / `data-final-fixes.lua`).
+(`defs/*.xml`, §14.1: entries in the definitions sub-stage, `<Update>` elements in the updates sub-stage, the `<Update>`
+elements of a `<FinalFixes>` element in the final fixes), then its Lua file (`data.lua` / `data-updates.lua` /
+`data-final-fixes.lua`).
 
 **The content model is the engine's** [implemented, the maintainer's decision 2026-10-15]: the record types
 (`TribeDef`, `GoodDef`, `BuildingDef`, `PatternDef`, …, namespace `Sadk.Engine.Content`), the registry kinds and the
@@ -437,7 +457,22 @@ public sealed class BreweryYeast : IMod
 ```
 
 `OnLoad` runs in load order before the settings stage, so patches are in place before any engine code that they
-change runs, and before the JIT has compiled callers that might inline the patched methods. `ModContext` gives
+change runs, and before the JIT has compiled callers that might inline the patched methods. Its settings have no
+values yet and the registry is empty. `OnReady` [implemented, 0.4.0] runs once the whole set is loaded (step 9 of
+§6.1): every setting has its value, the registry is frozen, the simulation's catalog, the presentation documents and
+the intents are built and every mod's `OnLoad` has run; it is where a mod reads its settings and the registry for work
+that depends on them. Both default to nothing, as `OnUnload` does; an exception in either is a load error of the mod.
+
+**Services** [implemented, 0.4.0]: `ctx.Services` is the set's `ServiceContainer` (§14.5): the engine offers the set's
+`ModSettings`, `Registry`, `VirtualFileSystem`, `RegistrySet` and, where the run has them, `AssetCache`, `TextService`,
+`MapGate` and `MapAdmission`, from the load on also the `SimulationCatalog` and the `PresentationDocuments`; a mod offers
+its own (`ctx.Services.Provide<IWeatherForecast>(forecast)` in `OnLoad`), which a mod that depends on it reads in
+`OnReady` or takes as a constructor parameter. The classes the engine makes for a mod (modes, overlays, handlers,
+listeners, registry entries declared by attribute) get their constructor parameters filled from the mod's own
+`ModContext`, `IntentEmitter` and `ModLog`, then the set's services, then the mod's entry points and its other classes
+(`ModObjects`). The services go with the set.
+
+`ModContext` gives
 the mod its id, its logger, its settings, its folder in the virtual file system and the registration APIs of
 §6.7. A client assembly has its own entry point (`IClientMod.OnLoad(ModContext)`), called after the
 simulation entry points, with the presentation registrations (render kinds, UI parts, input actions, audio). Modes,
@@ -1205,7 +1240,9 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
 - **XML definitions** [implemented, sadk-remake r3-defs]. A mod's `defs/*.xml` (root `<Defs>`, files in ordinal name
   order) are read in each sub-stage after the mod's C# part and before its Lua file: in the definitions stage an
   element per entry kind (`<Building key="…" parent="…" type="…">`, element names matched to the kind names without
-  case) defines an entry; in the updates stage `<Update kind="…" key="…">` changes an existing one in the same form.
+  case) defines an entry; in the updates stage `<Update kind="…" key="…">` changes an existing one in the same form; in
+  the final fixes the `<Update>` elements inside a `<FinalFixes>` element of the root change entries after every mod's
+  updates (anything else in it is an error) [final fixes implemented, 0.4.0].
   Attributes and children are the definition's members by name (without case), mapped with the registry's own walker,
   so a mod's subclass fields work too (`type` names a definition class of the engine or of the simulation code of the
   mods loaded so far). Scalars and references are attributes or text (a typed reference is a key, an untyped one

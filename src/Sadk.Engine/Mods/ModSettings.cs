@@ -1,3 +1,4 @@
+using System.Reflection;
 using Sadk.Engine.Settings;
 
 namespace Sadk.Engine.Mods;
@@ -8,11 +9,11 @@ namespace Sadk.Engine.Mods;
 /// </summary>
 public sealed class ModSettings
 {
-    readonly Dictionary<string, SettingDeclaration> declarations = new(StringComparer.Ordinal);
+    readonly Dictionary<string, SettingDescriptor> declarations = new(StringComparer.Ordinal);
     readonly Dictionary<string, object> values = new(StringComparer.Ordinal);
     internal string CurrentMod { get; set; } = "";
 
-    public IReadOnlyCollection<SettingDeclaration> Declarations => declarations.Values;
+    public IReadOnlyCollection<SettingDescriptor> Declarations => declarations.Values;
 
     // ── where the settings show (mods.md §6.2) ──
 
@@ -105,7 +106,76 @@ public sealed class ModSettings
     /// <summary>
     /// A setting's declaration, or null.
     /// </summary>
-    public SettingDeclaration? Find(string name) => declarations.GetValueOrDefault(name);
+    public SettingDescriptor? Find(string name) => declarations.GetValueOrDefault(name);
+
+    /// <summary>
+    /// A mod's settings stage as the mod set runs it (mods.md §6.2, step 4 of §6.1): the stages the mod added in <c>OnLoad</c>
+    /// (<see cref="ModContext.AddSettingsStage"/>), in their order, then what its code declares by attribute
+    /// (<see cref="DeclareAttributes"/>).
+    /// </summary>
+    public void DeclareMod(string modId, IEnumerable<Assembly> code, IEnumerable<ISettingsStage>? stages = null) =>
+        DeclareMod(modId, code.SelectMany(a => AssemblyTypes.LoadableTypes(a)), stages);
+
+    /// <summary>
+    /// <see cref="DeclareMod(string, IEnumerable{Assembly}, IEnumerable{ISettingsStage})"/> over the classes given (a tool's or a
+    /// test's selection of a mod's code).
+    /// </summary>
+    public void DeclareMod(string modId, IEnumerable<Type> types, IEnumerable<ISettingsStage>? stages = null)
+    {
+        foreach (var stage in stages ?? Array.Empty<ISettingsStage>()) Declare(modId, stage);
+        Declare(modId, new AttributeStage(types.ToList()));
+    }
+
+    /// <summary>
+    /// The stage the engine writes from a mod's attributes.
+    /// </summary>
+    sealed class AttributeStage(IReadOnlyList<Type> types) : ISettingsStage
+    {
+        public void Declare(ModSettings settings) => settings.DeclareAttributes(types);
+    }
+
+    /// <summary>
+    /// Declares what a mod's code declares by attribute (<see cref="ModSettingAttribute"/> with a default,
+    /// <see cref="OptionsSectionAttribute"/>), for the mod whose stage runs: first the sections of every class, then the
+    /// settings, the classes in the order of their full names, a class's own attributes before its properties' (in their order
+    /// in the source), stably by <see cref="ModSettingAttribute.Order"/>. A property's default must have the property's type.
+    /// </summary>
+    /// <exception cref="ArgumentException">a default of another type than its property's, or of no setting type</exception>
+    void DeclareAttributes(IReadOnlyList<Type> code)
+    {
+        var types = code.Distinct().OrderBy(t => t.FullName, StringComparer.Ordinal).ToList();
+        foreach (var t in types)
+            foreach (var place in t.GetCustomAttributes<OptionsSectionAttribute>(false))
+                Section(place.Id, place.Title, place.Tab);
+        var found = new List<(ModSettingAttribute Attribute, string Where)>();
+        foreach (var t in types)
+        {
+            foreach (var a in t.GetCustomAttributes<ModSettingAttribute>(false))
+                if (a.Default is not null) found.Add((a, t.FullName!));
+            foreach (var p in t.GetProperties(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                         .OrderBy(p => p.MetadataToken))
+                foreach (var a in p.GetCustomAttributes<ModSettingAttribute>(false))
+                {
+                    if (a.Default is null) continue;
+                    if (a.Default.GetType() != p.PropertyType)
+                        throw new ArgumentException($"{t.FullName}.{p.Name}: the default of the setting {a.Name} is a {a.Default.GetType().Name}, the property a {p.PropertyType.Name}");
+                    found.Add((a, $"{t.FullName}.{p.Name}"));
+                }
+        }
+        foreach (var (a, where) in found.OrderBy(f => f.Attribute.Order))
+        {
+            var type = a.Default!.GetType();
+            if (!SettingValue.IsSettingType(type)) throw new ArgumentException($"{where}: the setting {a.Name}'s default is a {type.Name}, which is no setting type");
+            var choices = type.IsEnum ? System.Enum.GetNames(type) : a.Choices;
+            if (choices is { Length: > 0 } && !choices.Contains(SettingValue.Format(a.Default)))
+                throw new ArgumentException($"{where}: the setting {a.Name}'s default {SettingValue.Format(a.Default)} is none of its choices");
+            // the section it names, or the mod's own (Place)
+            unlisted = false;
+            currentSection = null;
+            if (a.Section is { } section) Section(section);
+            Declare(a.Name, a.Default, a.Scope, a.Description, choices, a.Min, a.Max);
+        }
+    }
 
     /// <summary>
     /// Runs a mod's settings stage: its declarations of names without a dot become <c>&lt;mod id&gt;.&lt;name&gt;</c>.
@@ -184,7 +254,7 @@ public sealed class ModSettings
         // a mod declares in its own namespace only: a dotted name of another mod's id would take that mod's setting
         if (CurrentMod.Length > 0 && !full.StartsWith(CurrentMod + ".", StringComparison.Ordinal))
             throw new ArgumentException($"setting {full}: a setting of mod {CurrentMod} is named {CurrentMod}.<name>");
-        var d = new SettingDeclaration(CurrentMod, full, scope, @default, description, choices, min, max);
+        var d = new SettingDescriptor(CurrentMod, full, scope, @default, description, choices, min, max) { TextKey = "!" + full };
         if (!d.Accepts(@default)) throw new ArgumentException($"setting {full}: the default is outside its range");
         if (!declarations.TryAdd(full, d)) throw new InvalidOperationException($"setting {full} declared twice");
         Place(CurrentMod, full);
@@ -250,15 +320,15 @@ public sealed class ModSettings
         return Stored(d);
     }
 
-    SettingDeclaration Declaration(string name) =>
+    SettingDescriptor Declaration(string name) =>
         declarations.TryGetValue(name, out var d) ? d : throw new KeyNotFoundException($"no setting {name}");
 
-    object Stored(SettingDeclaration d) => values.TryGetValue(d.Name, out var v) ? v : d.Default;
+    object Stored(SettingDescriptor d) => values.TryGetValue(d.Name, out var v) ? v : d.Default;
 
     /// <summary>
     /// The declarations of one scope, in name order.
     /// </summary>
-    public IEnumerable<SettingDeclaration> OfScope(SettingScope scope) =>
+    public IEnumerable<SettingDescriptor> OfScope(SettingScope scope) =>
         declarations.Values.Where(d => d.Scope == scope).OrderBy(d => d.Name, StringComparer.Ordinal);
 
     /// <summary>

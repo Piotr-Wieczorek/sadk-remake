@@ -42,10 +42,12 @@
   <!-- The open-by-default analyzer (src/Sadk.Analyzers, docs/remake/mods.md §15): a project that sets SadkOpenByDefault to
        true is built with it, an error for a ported method a mod cannot reach without a written reason; the closed ports of
        today are listed in its suppression file, which only shrinks. Build time only (items are evaluated after the project's
-       own properties, so the project's setting counts). -->
+       own properties, so the project's setting counts). The same assembly holds the setting analyzer (SADK1003, mods.md §6.2:
+       simulation code reads no setting by its name), which the shipped mods get through src/Mods/Mod.props. -->
   <ItemGroup Condition="'$(SadkOpenByDefault)' == 'true'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)src/Sadk.Analyzers/Sadk.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)src/Sadk.Analyzers/OpenByDefault.suppressions.txt" />
+    <CompilerVisibleProperty Include="SadkOpenByDefault" />
   </ItemGroup>
   <!-- The working tree is shared between Linux and Windows (Samba): each system builds the plain .NET projects into
        its own folders (obj/Unix, obj/Windows_NT, bin/...), so neither touches the other's restore and build files.

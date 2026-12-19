@@ -224,7 +224,7 @@ public sealed class MatchIdentityTests
     static SimulationCatalog Catalog(IReadOnlyList<(string, string)> matchSet, params (string Name, string Value)[] settings)
     {
         var values = new Sadk.Engine.Mods.ModSettings();
-        values.Declare("rulelayers", new global::RuleLayers.RuleLayersSettings());
+        values.DeclareMod("rulelayers", new[] { typeof(global::RuleLayers.RuleLayersSettings).Assembly });
         values.SetValues(settings.Select(s => ($"rulelayers.{s.Name}", s.Value)));
         var c = SimKit.Build(new[] { SimKit.CoreGame, SimKit.RuleLayers }, values, matchSet);
         Assert.Empty(c.Diagnostics.Errors);

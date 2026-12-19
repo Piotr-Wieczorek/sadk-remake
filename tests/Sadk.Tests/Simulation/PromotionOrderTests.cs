@@ -36,7 +36,7 @@ public sealed class PromotionOrderTests
         var values = new ModSettings();
         var sources = new List<SimulationSource> { SimKit.CoreGame };
         var settings = new List<(string, string)>();
-        values.Declare("highestfirst", new HighestFirst.HighestFirstSettings());
+        values.DeclareMod("highestfirst", new[] { typeof(HighestFirst.HighestFirstMod).Assembly });
         sources.Add(new SimulationSource("highestfirst", new[] { typeof(HighestFirst.HighestFirstMod).Assembly }));
         settings.Add(($"highestfirst.{HighestFirst.HighestFirstSettings.Switch}", highestFirst ? "true" : "false"));
         values.SetValues(settings);

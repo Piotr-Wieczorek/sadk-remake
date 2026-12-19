@@ -147,7 +147,7 @@ public sealed partial class OptionsScreen : Control
             formType = null;
             formItems.Clear();
         }
-        var startup = new List<SettingDeclaration>();
+        var startup = new List<SettingDescriptor>();
         foreach (var item in section.Items)
         {
             if (EngineOptions.SettingOf(item) is var (type, s) && !(type == typeof(WindowSettings) && s.Name == nameof(WindowSettings.Screen)))
@@ -347,7 +347,7 @@ public sealed partial class OptionsScreen : Control
 
     // ── the mods' settings ──
 
-    static Control ModSettingRow(ModSettings settings, SettingDeclaration d)
+    static Control ModSettingRow(ModSettings settings, SettingDescriptor d)
     {
         // the label: the mod's own text key !<mod id>.<name> where a table has it, else the description or the name
         var key = "!" + d.Name;

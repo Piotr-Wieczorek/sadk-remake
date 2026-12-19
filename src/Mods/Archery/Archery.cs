@@ -38,47 +38,39 @@ public sealed class ShooterType : IComponentType
     /// <summary>
     /// The cells a tower reaches beyond the <c>rangeOf</c> bow soldier (<c>archery.rangeBonus</c>).
     /// </summary>
-    [StartupSetting("rangeBonus")] public int RangeBonus { get; set; } = 2;
+    [StartupSetting("rangeBonus", Default = 2, Min = 0, Max = 10, Order = 4, Description = "The cells an archery tower reaches beyond the Bavarian crossbowman")]
+    public int RangeBonus { get; set; }
 
     /// <summary>
     /// The life points of a settler that is no soldier (<c>archery.settlerLife</c>).
     /// </summary>
-    [StartupSetting("settlerLife")] public int SettlerLife { get; set; } = 30;
+    [StartupSetting("settlerLife", Default = 30, Min = 1, Max = 200, Order = 1, Description = "The life points of a settler the archery tower shoots at")]
+    public int SettlerLife { get; set; }
 
     /// <summary>
     /// The hit chance's share at the range's edge, in percent (<c>archery.farHitPercent</c>).
     /// </summary>
-    [StartupSetting("farHitPercent")] public int FarHitPercent { get; set; } = 50;
+    [StartupSetting("farHitPercent", Default = 50, Min = 0, Max = 100, Order = 2,
+        Description = "The archery tower's hit chance at the edge of its range, in percent of the near one")]
+    public int FarHitPercent { get; set; }
 
     /// <summary>
     /// The ticks a tower rests after a kill (<c>archery.restAfterKill</c>).
     /// </summary>
-    [StartupSetting("restAfterKill")] public int RestAfterKill { get; set; } = 300;
+    [StartupSetting("restAfterKill", Default = 300, Min = 0, Max = 3000, Order = 3, Description = "The ticks an archery tower rests after a kill")]
+    public int RestAfterKill { get; set; }
 
     public ComponentState Create(in ComponentContext component) => new ShooterState(component.Use.Int("level", 1), this);
 }
 
 /// <summary>
-/// The archery tower's settings: its startup settings on core.game's GAME tab.
+/// The archery tower's entry point. Its settings are <see cref="ShooterType"/>'s numbers, startup settings declared on their
+/// properties, on core.game's GAME tab.
 /// </summary>
+[OptionsSection("archery", Title = "!archery", Tab = "game")]
 public sealed class ArcheryMod : IMod
 {
-    public void OnLoad(ModContext ctx) => ctx.AddSettingsStage(new ArcherySettings());
-}
-
-/// <summary>
-/// <see cref="ShooterType"/>'s numbers as startup settings.
-/// </summary>
-public sealed class ArcherySettings : ISettingsStage
-{
-    public void Declare(ModSettings settings)
-    {
-        settings.Section("archery", "!archery", tab: "game");
-        settings.Int("settlerLife", 30, 1, 200, SettingScope.Startup, "The life points of a settler the archery tower shoots at");
-        settings.Int("farHitPercent", 50, 0, 100, SettingScope.Startup, "The archery tower's hit chance at the edge of its range, in percent of the near one");
-        settings.Int("restAfterKill", 300, 0, 3000, SettingScope.Startup, "The ticks an archery tower rests after a kill");
-        settings.Int("rangeBonus", 2, 0, 10, SettingScope.Startup, "The cells an archery tower reaches beyond the Bavarian crossbowman");
-    }
+    public void OnLoad(ModContext ctx) { }
 }
 
 /// <summary>

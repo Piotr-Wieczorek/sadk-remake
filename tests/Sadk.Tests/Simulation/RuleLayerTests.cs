@@ -229,9 +229,7 @@ public sealed class RuleLayerTests
                 ("highestfirst", typeof(global::HighestFirst.HighestFirstMod).Assembly),
             };
             var settings = new ModSettings();
-            foreach (var (id, code) in mods)
-                foreach (var stage in code.GetTypes().Where(t => typeof(ISettingsStage).IsAssignableFrom(t) && !t.IsAbstract && t.GetConstructor(Type.EmptyTypes) is not null))
-                    settings.Declare(id, (ISettingsStage)Activator.CreateInstance(stage)!);
+            foreach (var (id, code) in mods) settings.DeclareMod(id, new[] { code });
             // the hill's switch is off by default
             settings.SetValues(new[] { ("hill.holdTheHill", "true") });
             var catalog = SimKit.Build(new[] { SimKit.CoreGame }.Concat(mods.Select(m => new SimulationSource(m.Id, new[] { m.Code }))), settings);

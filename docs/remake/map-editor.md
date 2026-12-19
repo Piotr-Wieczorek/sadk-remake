@@ -1911,8 +1911,13 @@ script" (`src/Sdk/README.md`); what each Lua function is in C# is [lua.md](lua.m
   loaded set, the map's own mods included, when a match on the map is made. The assembly has a collectible
   context of its own, unloaded with the match and checked for leaks. A script that does not compile starts no match; the
   error names file, line and the compiler's code. Exactly one class derives from `MapScript`.
+- **What a script is compiled with** is what the set's mods register (`ModContext.MapScripts`, a `MapScriptSurface`
+  [implemented, 0.4.0]): the namespaces every file sees, the base classes with their triggers, the types a script may not
+  declare. The engine names no base game there: core.game registers its namespaces and `MapScript` with its triggers
+  (`CoreGameMod.RegisterMapScripts`), a mod may add its own base class or extension points; the surface is part of the
+  build's cache key.
 - **Not part of the mod set**: what is fixed before a match begins is refused with a line that sends it into a mod the map carries: systems, game commands,
-  rules, component types, mod entry points, Harmony patches.
+  rules, component types, mod entry points (the engine's list, and what a mod adds), Harmony patches.
 - **In the tick**: the map-script system's place. `OnStarted`, `OnLoaded`, `OnTick` and the interface's callbacks come where the original's
   do; triggers (`After`, `Every`, `When`, `On<TEvent>`) are methods of the class, given by name, because a save writes the name.
 - **Determinism**: design principles §5.4 applies. The compiler's check warns of clocks, `Random`, threads, files, static fields, `double` trigonometry, and walks

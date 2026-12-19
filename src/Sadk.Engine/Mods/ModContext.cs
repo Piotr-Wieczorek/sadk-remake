@@ -64,6 +64,33 @@ public sealed class ModContext
     public string Id => Manifest.Id;
 
     /// <summary>
+    /// The mod set's services by type (mods.md §7.2): what the engine offers every mod (the set's <see cref="ModSettings"/>,
+    /// <see cref="Registry.Registry"/>, <see cref="VirtualFileSystem"/>, <see cref="RegistrySet"/> and, where the run has them,
+    /// <see cref="AssetCache"/>, <see cref="Text.TextService"/>, <see cref="MapGate"/> and <see cref="MapAdmission"/>; from the
+    /// set's load on also its <see cref="Sadk.Engine.Simulation.SimulationCatalog"/> and <see cref="PresentationDocuments"/>) and
+    /// what a mod offers the others. A class of a mod that the engine makes (a mode, an overlay, a handler, a registry entry)
+    /// gets them as constructor parameters (<see cref="ModObjects"/>). The services go with the set.
+    /// <code><![CDATA[
+    /// // OnLoad of the mod that offers it
+    /// ctx.Services.Provide<IWeatherForecast>(new Forecast());
+    /// // a mode of a mod that depends on it
+    /// public sealed class ForecastMode(IWeatherForecast forecast, ModSettings settings) : IMode { ... }
+    /// ]]></code>
+    /// </summary>
+    public ServiceContainer Services { get; init; } = new();
+
+    /// <summary>
+    /// What a map's C# script is compiled with, as the set's mods register it (docs/remake/map-editor.md §6.2,
+    /// <see cref="MapScriptSurface"/>): the namespaces every file sees, the classes a script derives from and the types a script
+    /// may not declare. core.game registers its own here as any mod does.
+    /// <code><![CDATA[
+    /// ctx.MapScripts.AddUsing("Vikings.Scripting");
+    /// ctx.MapScripts.AddBaseClass(typeof(VikingMapScript), "AfterRaid");
+    /// ]]></code>
+    /// </summary>
+    public MapScriptSurface MapScripts { get; init; } = new();
+
+    /// <summary>
     /// The mod set's registry (mods.md §6.4): filled by the data stage, frozen before any mode or overlay is made, so client
     /// code reads it from then on.
     /// </summary>

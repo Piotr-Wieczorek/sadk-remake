@@ -216,6 +216,7 @@ public sealed class SimulationCatalog
                     if (!SimulationSettings.RuleSwitch(setting, source.Owner, where, settings, diagnostics, out var on, out matchSwitch)) continue;
                     if (!on && matchSwitch is null) continue;
                 }
+                if (!SimulationSettings.RuleParameters(t, source.Owner, where, settings, diagnostics, out var parameters)) continue;
                 if (!typeof(SimSystem).IsAssignableFrom(t) || t.IsAbstract) diagnostics.Error(source.Owner, $"{where}: a [SimSystem] must be a concrete SimSystem");
                 else if (!s.Id.StartsWith(source.Owner + ".", StringComparison.Ordinal))
                     diagnostics.Error(source.Owner, $"{where} declares the system {s.Id}, which is outside its own namespace \"{source.Owner}.\"");
@@ -231,6 +232,7 @@ public sealed class SimulationCatalog
                     Replaces = s.Replaces,
                     Switch = matchSwitch,
                     Every = s.Every,
+                    Parameters = parameters,
                 });
             }
         }

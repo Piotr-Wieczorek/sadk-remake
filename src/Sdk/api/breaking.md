@@ -692,3 +692,29 @@ differs.
   SADK0004. The colours are the palette's: `Core.Game.Rendering.PlayerPalette.Of(render context).Count`.
 
 Release note: the members 0.3 marked obsolete (SADK0001 to SADK0004) are removed.
+
+**Settings declared on the code that reads them** (docs/remake/mods.md §6.2; source compatible: an attribute as a mod
+writes it compiles unchanged, a mod built against 0.3 is built again).
+
+- `type sealed class Sadk.Engine.Simulation.StartupSettingAttribute : System.Attribute`
+- `System.String Sadk.Engine.Simulation.StartupSettingAttribute.Name { get; }`
+- `type sealed class Sadk.Engine.Simulation.MatchSettingAttribute : System.Attribute`
+- `System.String Sadk.Engine.Simulation.MatchSettingAttribute.Name { get; }`
+  Both now derive from `Sadk.Engine.Mods.ModSettingAttribute`, which has `Name`, and stand on a class too. With a `Default`
+  the attribute declares the setting (bounds, choices, description, section, order beside it); without one it names a
+  setting declared elsewhere, as before. Nothing to change in a mod's source; a mod that declared the setting again in a
+  settings stage drops that line (a second declaration of one name is a load error).
+
+Release note: a setting is declared once, by its attribute (`[StartupSetting("fishFactor", Default = 2, Min = 1, Max = 5)]`,
+`[MatchSetting]`, `[UserSetting]`, `[OptionsSection]`); systems take `[StartupSetting]` and `[MatchSetting]` properties as
+rules and pieces do. A settings stage stays for what no attribute says.
+
+**One descriptor for every setting** (docs/remake/mods.md §6.2; a mod that names the type is changed and built again).
+
+- `Sadk.Engine.Mods.SettingDeclaration? Sadk.Engine.Simulation.MatchSettings.Find(System.String name)`
+- `System.Collections.Generic.IEnumerable<Sadk.Engine.Mods.SettingDeclaration> Sadk.Engine.Simulation.MatchSettings.Declarations { get; }`
+  `SettingDeclaration` is now `Sadk.Engine.Settings.SettingDescriptor`, the descriptor of an engine section's setting
+  (`SettingInfo.Descriptor`) and a mod's alike: `ModId` is `Owner`; `Step`, `Offered`, `TextKey`, `Check` and `Format` are
+  new. The two members return it.
+
+Release note: engine and mod settings share one descriptor (`SettingDescriptor`) and one codec (`SettingValue`).

@@ -5,62 +5,62 @@ using Sadk.Engine.Settings;
 namespace Sadk.Engine.Simulation;
 
 /// <summary>
-/// Gives a property of a game rule or a named implementation (<see cref="SlotImplementationAttribute"/>:
-/// placement rules, work behaviours, component types, carriers' decision points) the value of a startup setting
-/// (<see cref="SettingScope.Startup"/>; a name without a dot is the mod's own) when the mod set's simulation is collected:
-/// the parameter of a rule or a piece that a mod's option sets, the same in every match of the set. The property is public, settable and of the setting's type
-/// (<c>bool</c>, <c>int</c>, <c>float</c>, <c>double</c>, <c>string</c> or an enum). The values are part of the
-/// implementation as a match records it (<c>owner:class[name=value]</c>), so a save, a log and the checksum name them with it.
+/// A startup setting (<see cref="SettingScope.Startup"/>; a name without a dot is the mod's own), declared here when the
+/// attribute has a <see cref="ModSettingAttribute.Default"/> (<see cref="ModSettingAttribute"/>). On a property of a game rule,
+/// a named implementation (<see cref="SlotImplementationAttribute"/>: placement rules, work behaviours, component types,
+/// carriers' decision points) or a system it gives the property the setting's value when the mod set's simulation is collected
+/// (a system's when its world makes it): the parameter that a mod's option sets, the same in every match of the set. The
+/// property is public, settable and of the setting's type (<c>bool</c>, <c>int</c>, <c>float</c>, <c>double</c>,
+/// <c>string</c> or an enum). The values are part of the implementation as a match records it (<c>owner:class[name=value]</c>),
+/// so a save, a log and the checksum name them with it; the startup values are part of the mod set's identity.
 /// <code><![CDATA[
 /// [SlotImplementation(Setting = "richFisheries")]
+/// [StartupSetting("richFisheries", Default = false, Description = "Fisheries give more")]
 /// public sealed class RichFisheries(IProductAmountRule below) : ProductAmountLayer(below)
 /// {
-///     [StartupSetting("fishFactor")] public int Factor { get; set; } = 2;     // s.Int("fishFactor", 2, 1, 5, SettingScope.Startup)
+///     [StartupSetting("fishFactor", Default = 2, Min = 1, Max = 5)] public int Factor { get; set; }
 ///     public override int Amount(in ProductAmountQuery q) => base.Amount(q) * Factor;
 /// }
 /// ]]></code>
 /// </summary>
 [ModApi]
-[AttributeUsage(AttributeTargets.Property, Inherited = false)]
-public sealed class StartupSettingAttribute(string name) : Attribute
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+public sealed class StartupSettingAttribute(string name) : ModSettingAttribute(name)
 {
-    /// <summary>
-    /// The setting's name.
-    /// </summary>
-    public string Name { get; } = name;
+    public override SettingScope Scope => SettingScope.Startup;
 }
 
 /// <summary>
-/// Gives a property of a game rule or a named implementation (<see cref="SlotImplementationAttribute"/>) the
-/// value of a match setting (<see cref="SettingScope.Match"/>; a name without a dot is the mod's own): a parameter that each
-/// match takes from its settings. The world sets it when it is made (<see cref="RuleSet.ForMatch"/>,
-/// <see cref="NamedImplementations.ForMatch"/>: a layer or piece reading a match setting is made for each world), and it stays
-/// for the match; the property is public, settable and of the setting's type. Its value is part of the layer or piece as the
-/// match's checksum and record name it (<c>owner:class[name=value]</c>), as a startup setting's is.
+/// A match setting (<see cref="SettingScope.Match"/>; a name without a dot is the mod's own), declared here when the attribute
+/// has a <see cref="ModSettingAttribute.Default"/> (<see cref="ModSettingAttribute"/>). On a property of a game rule, a named
+/// implementation (<see cref="SlotImplementationAttribute"/>) or a system it gives the property the value of each match: the
+/// world sets it when it is made (<see cref="RuleSet.ForMatch"/>, <see cref="NamedImplementations.ForMatch"/>: a layer or
+/// piece reading a match setting is made for each world; a system is made for each world anyway), and it stays for the match;
+/// the property is public, settable and of the setting's type. Its value is part of the layer or piece as the match's checksum
+/// and record name it (<c>owner:class[name=value]</c>), as a startup setting's is; a system's is in the match's settings,
+/// which its saves, logs and checksum hold. Simulation code reads a match setting this way, never by its name.
 /// <code><![CDATA[
 /// [SlotImplementation(Setting = "shortStreets")]          // a bool match setting: in or out of each match's rules
+/// [MatchSetting("shortStreets", Default = false, Description = "Short water streets")]
 /// public sealed class ShortWaterStreets(IWaterStreetRule below) : WaterStreetLayer(below)
 /// {
-///     [MatchSetting("streetLength")] public int MaxWaterCells { get; set; } = 6;
+///     [MatchSetting("streetLength", Default = 6, Min = 1, Max = 12)] public int MaxWaterCells { get; set; }
 ///     ...
 /// }
 ///
-/// [SlotImplementation(TransportNames.NextHop, Setting = "toll")]          // a piece in or out of each match's stack
-/// public sealed class TollRouter(INextHop below) : NetNextHop(below)
+/// [SimSystem("toll.coins", After = "core.game.transport")]
+/// public sealed class TollCoins : SimSystem
 /// {
-///     [MatchSetting("tollCoins")] public int Coins { get; set; } = 1;
+///     [MatchSetting("tollCoins")] public int Coins { get; set; }       // declared on another class
 ///     ...
 /// }
 /// ]]></code>
 /// </summary>
 [ModApi]
-[AttributeUsage(AttributeTargets.Property, Inherited = false)]
-public sealed class MatchSettingAttribute(string name) : Attribute
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+public sealed class MatchSettingAttribute(string name) : ModSettingAttribute(name)
 {
-    /// <summary>
-    /// The setting's name.
-    /// </summary>
-    public string Name { get; } = name;
+    public override SettingScope Scope => SettingScope.Match;
 }
 
 /// <summary>
@@ -120,7 +120,7 @@ static class SimulationSettings
     }
 
     /// <summary>
-    /// The setting properties of a game rule's or a named implementation's class (<see cref="StartupSettingAttribute"/>,
+    /// The setting properties of a game rule's, a named implementation's or a system's class (<see cref="StartupSettingAttribute"/>,
     /// <see cref="MatchSettingAttribute"/>) in property name order, a startup setting's with its value. A property that is not public and settable, a setting
     /// that is not declared in the attribute's scope or one of another type is an error; false then.
     /// </summary>

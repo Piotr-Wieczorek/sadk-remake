@@ -35,7 +35,7 @@ public sealed class MatchPieceTests
     static SimulationCatalog TollCatalog(params (string Name, string Value)[] profile)
     {
         var values = new ModSettings();
-        values.Declare("matchpiece", new TollSettings());
+        values.DeclareMod("matchpiece", new[] { typeof(TollRouter).Assembly });
         values.SetValues(profile.Select(s => ($"matchpiece.{s.Name}", s.Value)));
         var c = SimKit.Build(new[] { SimKit.CoreGame, Toll }, values,
             new[] { ("core.game", EngineInfo.Version.ToString()), ("matchpiece", "1.0.0") });

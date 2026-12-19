@@ -21,10 +21,10 @@ namespace Sadk.Engine.Simulation;
 [ModApi]
 public sealed class MatchSettings
 {
-    readonly SortedDictionary<string, SettingDeclaration> declarations = new(StringComparer.Ordinal);
+    readonly SortedDictionary<string, SettingDescriptor> declarations = new(StringComparer.Ordinal);
     readonly Dictionary<string, object> values = new(StringComparer.Ordinal);
 
-    MatchSettings(IEnumerable<SettingDeclaration> declared)
+    MatchSettings(IEnumerable<SettingDescriptor> declared)
     {
         foreach (var d in declared) declarations[d.Name] = d;
     }
@@ -36,7 +36,7 @@ public sealed class MatchSettings
     /// </summary>
     public static MatchSettings From(ModSettings? settings, bool defaults = false)
     {
-        var declared = settings?.OfScope(SettingScope.Match).ToList() ?? new List<SettingDeclaration>();
+        var declared = settings?.OfScope(SettingScope.Match).ToList() ?? new List<SettingDescriptor>();
         var m = new MatchSettings(declared);
         if (!defaults)
             foreach (var d in declared) m.values[d.Name] = settings!.MatchDefault(d.Name);
@@ -46,13 +46,13 @@ public sealed class MatchSettings
     /// <summary>
     /// The declarations, in name order (ordinal).
     /// </summary>
-    public IEnumerable<SettingDeclaration> Declarations => declarations.Values;
+    public IEnumerable<SettingDescriptor> Declarations => declarations.Values;
 
     public int Count => declarations.Count;
 
     public bool Has(string name) => declarations.ContainsKey(name);
 
-    public SettingDeclaration? Find(string name) => declarations.GetValueOrDefault(name);
+    public SettingDescriptor? Find(string name) => declarations.GetValueOrDefault(name);
 
     /// <summary>
     /// A setting's value in this match (its full name, <c>&lt;mod id&gt;.&lt;name&gt;</c>); a <c>KeyNotFoundException</c> for

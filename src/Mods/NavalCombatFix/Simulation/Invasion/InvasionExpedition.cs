@@ -37,7 +37,7 @@ public sealed class InvasionExpedition(IShipExpedition below) : ShipExpedition(b
     /// <c>harborMustHaveGarrison</c>: an enemy harbour without a land street to one of its owner's finished military
     /// buildings can be taken by an expedition, and a naval invasion's colony takes its land against a third player.
     /// </summary>
-    [MatchSetting(NavalSettings.HarborMustHaveGarrison)] public bool HarborMustHaveGarrison { get; set; } = true;
+    [MatchSetting(NavalSettings.HarborMustHaveGarrison)] public bool HarborMustHaveGarrison { get; set; }
 
     /// <summary>
     /// <c>shipLostOnDefeat</c>: a lost invasion sinks its ship (with everything aboard) away from the player's harbours.
@@ -47,7 +47,7 @@ public sealed class InvasionExpedition(IShipExpedition below) : ShipExpedition(b
     /// <summary>
     /// <c>pickupTimeout</c>: the ticks the ship waits for its soldiers to board, before and after the battle.
     /// </summary>
-    [MatchSetting(NavalSettings.PickupTimeout)] public int PickupTimeout { get; set; } = 1200;
+    [MatchSetting(NavalSettings.PickupTimeout)] public int PickupTimeout { get; set; }
 
     static InvasionSystem SystemOf(in ExpeditionContext c) => c.Navy.World.System<InvasionSystem>();
 

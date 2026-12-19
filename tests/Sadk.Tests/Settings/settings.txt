@@ -1,0 +1,175 @@
+[engine sections]
+RenderSettings.Reflections at=<Graphics><Reflections mode> type=ReflectionMode default=Planar min=- max=- step=0.01 choices=- text=!engine.graphics.Reflections.mode
+RenderSettings.ReflectionStrength at=<Graphics><Reflections strength> type=Single default=1 min=0 max=2 step=0.05 choices=- text=!engine.graphics.Reflections.strength
+RenderSettings.WaterLook at=<Graphics><Water look> type=WaterStyle default=Original min=- max=- step=0.01 choices=- text=!engine.graphics.Water.look
+RenderSettings.ReflectionScale at=<Graphics><Reflections resolution> type=Single default=0.5 min=0.25 max=1 step=0.05 choices=- text=!engine.graphics.Reflections.resolution
+RenderSettings.ReflectionRange at=<Graphics><Reflections range> type=Single default=1000 min=100 max=3000 step=50 choices=- text=!engine.graphics.Reflections.range
+RenderSettings.ReflectionRate at=<Graphics><Reflections rate> type=Int32 default=1 min=1 max=4 step=1 choices=1|2|3|4 text=!engine.graphics.Reflections.rate
+RenderSettings.ReflectObjects at=<Graphics><Reflections objects> type=Boolean default=true min=- max=- step=0.01 choices=- text=!engine.graphics.Reflections.objects
+RenderSettings.ReflectionShadows at=<Graphics><Reflections shadows> type=Boolean default=false min=- max=- step=0.01 choices=- text=!engine.graphics.Reflections.shadows
+RenderSettings.ReflectionFog at=<Graphics><Reflections fog> type=Boolean default=true min=- max=- step=0.01 choices=- text=!engine.graphics.Reflections.fog
+RenderSettings.MirrorMinDepth at=<Graphics><Reflections minDepth> type=Single default=20 min=0 max=100 step=1 choices=- text=!engine.graphics.Reflections.minDepth
+RenderSettings.ReflectionDetail at=<Graphics><Reflections detail> type=Int32 default=4 min=0 max=4 step=1 choices=0|1|2|3|4 text=!engine.graphics.Reflections.detail
+RenderSettings.MirrorQuality at=<Graphics><Reflections quality> type=Single default=1 min=0.25 max=1 step=0.0075 choices=- text=!engine.graphics.Reflections.quality
+RenderSettings.Fog at=<Graphics><Fog mode> type=FogMode default=Dynamic min=- max=- step=0.01 choices=- text=!engine.graphics.Fog.mode
+RenderSettings.FogCurve at=<Graphics><Fog curve> type=FogCurve default=Smooth min=- max=- step=0.01 choices=- text=!engine.graphics.Fog.curve
+RenderSettings.TerrainDetail at=<Graphics><Terrain detail> type=TerrainDetail default=Low min=- max=- step=0.01 choices=- text=!engine.graphics.Terrain.detail
+RenderSettings.TerrainLod at=<Graphics><Terrain lod> type=TerrainLodMode default=Distance min=- max=- step=0.01 choices=- text=!engine.graphics.Terrain.lod
+RenderSettings.GroundDetail at=<Graphics><Terrain groundDetail> type=Single default=1 min=0 max=1 step=0.01 choices=- text=!engine.graphics.Terrain.groundDetail
+RenderSettings.TerrainOcclusion at=<Graphics><Terrain occlusion> type=GroundOcclusionLevel default=Off min=- max=- step=0.01 choices=- text=!engine.graphics.Terrain.occlusion
+RenderSettings.TerrainOcclusionStrength at=<Graphics><Terrain occlusionStrength> type=Single default=1 min=0 max=3 step=0.05 choices=- text=!engine.graphics.Terrain.occlusionStrength
+RenderSettings.Sky at=<Graphics><Sky style> type=SkyStyle default=Clouds min=- max=- step=0.01 choices=- text=!engine.graphics.Sky.style
+RenderSettings.BuildingLod at=<Graphics><Buildings lod> type=BuildingLodMode default=Part0 min=- max=- step=0.01 choices=- text=!engine.graphics.Buildings.lod
+RenderSettings.ObjectDetails at=<Graphics><Buildings objectDetails> type=Single default=0 min=0 max=1 step=0.01 choices=- text=!engine.graphics.Buildings.objectDetails
+RenderSettings.StreetCrossings at=<Graphics><Streets crossings> type=StreetCrossingMode default=Paved min=- max=- step=0.01 choices=- text=!engine.graphics.Streets.crossings
+RenderSettings.Detail at=<Graphics><MapObjects detail> type=Single default=1 min=0 max=1 step=0.01 choices=- text=!engine.graphics.MapObjects.detail
+RenderSettings.PixelLight at=<Graphics><Light perPixel> type=Boolean default=true min=- max=- step=0.01 choices=- text=!engine.graphics.Light.perPixel
+RenderSettings.BlendedFoliage at=<Graphics><Foliage blended> type=Boolean default=false min=- max=- step=0.01 choices=- text=!engine.graphics.Foliage.blended
+RenderSettings.RegionBlocks at=<Graphics><Batching regionBlocks> type=Int32 default=4 min=1 max=16 step=1 choices=- text=!engine.graphics.Batching.regionBlocks
+RenderSettings.ObjectVisibility at=<Graphics><Batching visibility> type=Boolean default=true min=- max=- step=0.01 choices=- text=!engine.graphics.Batching.visibility
+RenderSettings.Impostors at=<Graphics><MapObjects impostors> type=Single default=0 min=0 max=4 step=0.25 choices=- text=!engine.graphics.MapObjects.impostors
+RenderSettings.CharacterLod at=<Graphics><Characters lod> type=CharacterLodMode default=Original min=- max=- step=0.01 choices=- text=!engine.graphics.Characters.lod
+RenderSettings.CharacterOwnPhase at=<Graphics><Characters ownPhase> type=Boolean default=false min=- max=- step=0.01 choices=- text=!engine.graphics.Characters.ownPhase
+RenderSettings.Particles at=<Graphics><Particles detail> type=ParticleDetail default=Faithful min=- max=- step=0.01 choices=- text=!engine.graphics.Particles.detail
+RenderSettings.FogOfWar at=<Graphics><FogOfWar enabled> type=Boolean default=true min=- max=- step=0.01 choices=- text=!engine.graphics.FogOfWar.enabled
+RenderSettings.Shadows at=<Graphics><Shadows enabled> type=Boolean default=true min=- max=- step=0.01 choices=- text=!engine.graphics.Shadows.enabled
+RenderSettings.ShadowQuality at=<Graphics><Shadows quality> type=Int32 default=6 min=0 max=6 step=1 choices=- text=!engine.graphics.Shadows.quality
+RenderSettings.ShadowMapSize at=<Graphics><Shadows mapSize> type=Int32 default=4096 min=- max=- step=1 choices=512|1024|2048|4096|8192|16384 text=!engine.graphics.Shadows.mapSize
+RenderSettings.ShadowSplits at=<Graphics><Shadows splits> type=ShadowSplits default=Two min=- max=- step=0.01 choices=- text=!engine.graphics.Shadows.splits
+RenderSettings.ShadowFilter at=<Graphics><Shadows filter> type=ShadowFilter default=Hard min=- max=- step=0.01 choices=- text=!engine.graphics.Shadows.filter
+RenderSettings.ShadowRange at=<Graphics><Shadows range> type=Single default=2.5 min=1 max=10 step=0.5 choices=- text=!engine.graphics.Shadows.range
+RenderSettings.ShadowDarkness at=<Graphics><Shadows darkness> type=Single default=1 min=0 max=2 step=0.05 choices=- text=!engine.graphics.Shadows.darkness
+RenderSettings.ShadowSoftness at=<Graphics><Shadows softness> type=Single default=0 min=0 max=3 step=0.05 choices=- text=!engine.graphics.Shadows.softness
+RenderSettings.ShadowBlur at=<Graphics><Shadows blur> type=Single default=1 min=0 max=4 step=0.1 choices=- text=!engine.graphics.Shadows.blur
+RenderSettings.Msaa at=<Graphics><AntiAliasing msaa> type=MsaaLevel default=Off min=- max=- step=0.01 choices=- text=!engine.graphics.AntiAliasing.msaa
+RenderSettings.ScreenSpaceAA at=<Graphics><AntiAliasing screenSpace> type=ScreenSpaceAA default=Fxaa min=- max=- step=0.01 choices=- text=!engine.graphics.AntiAliasing.screenSpace
+RenderSettings.Taa at=<Graphics><AntiAliasing temporal> type=Boolean default=false min=- max=- step=0.01 choices=- text=!engine.graphics.AntiAliasing.temporal
+RenderSettings.Upscaler at=<Graphics><Scaling upscaler> type=Upscaler default=Bilinear min=- max=- step=0.01 choices=- text=!engine.graphics.Scaling.upscaler
+RenderSettings.RenderScale at=<Graphics><Scaling scale> type=Single default=1 min=0.5 max=2 step=0.05 choices=- text=!engine.graphics.Scaling.scale
+RenderSettings.FsrSharpness at=<Graphics><Scaling sharpness> type=Single default=0.2 min=0 max=2 step=0.05 choices=- text=!engine.graphics.Scaling.sharpness
+RenderSettings.Anisotropy at=<Graphics><Textures anisotropy> type=Int32 default=16 min=- max=- step=1 choices=0|2|4|8|16 text=!engine.graphics.Textures.anisotropy
+RenderSettings.MipmapBias at=<Graphics><Textures mipmapBias> type=Single default=0 min=-2 max=1 step=0.1 choices=- text=!engine.graphics.Textures.mipmapBias
+RenderSettings.TextureQuality at=<Graphics><Textures quality> type=Single default=1 min=0 max=1 step=0.01 choices=- text=!engine.graphics.Textures.quality
+RenderSettings.Ssao at=<Graphics><AmbientOcclusion enabled> type=Boolean default=false min=- max=- step=0.01 choices=- text=!engine.graphics.AmbientOcclusion.enabled
+RenderSettings.SsaoIntensity at=<Graphics><AmbientOcclusion intensity> type=Single default=4 min=0 max=8 step=0.1 choices=- text=!engine.graphics.AmbientOcclusion.intensity
+RenderSettings.SsaoRadius at=<Graphics><AmbientOcclusion radius> type=Single default=4 min=0.5 max=16 step=0.5 choices=- text=!engine.graphics.AmbientOcclusion.radius
+RenderSettings.SsaoLightAffect at=<Graphics><AmbientOcclusion lightAffect> type=Single default=0.6 min=0 max=1 step=0.05 choices=- text=!engine.graphics.AmbientOcclusion.lightAffect
+RenderSettings.DepthOfField at=<Graphics><DepthOfField enabled> type=Boolean default=false min=- max=- step=0.01 choices=- text=!engine.graphics.DepthOfField.enabled
+RenderSettings.DepthOfFieldStrength at=<Graphics><DepthOfField strength> type=Single default=0.015 min=0 max=0.1 step=0.005 choices=- text=!engine.graphics.DepthOfField.strength
+WindowSettings.Mode at=<Window mode> type=WindowMode default=Windowed min=- max=- step=0.01 choices=- text=!engine.window.mode
+WindowSettings.Width at=<Window width> type=Int32 default=1600 min=320 max=16384 step=1 choices=- text=!engine.window.width
+WindowSettings.Height at=<Window height> type=Int32 default=900 min=240 max=16384 step=1 choices=- text=!engine.window.height
+WindowSettings.Screen at=<Window screen> type=Int32 default=-1 min=-1 max=15 step=1 choices=- text=!engine.window.screen
+WindowSettings.VSync at=<Window vsync> type=VSync default=On min=- max=- step=0.01 choices=- text=!engine.window.vsync
+WindowSettings.MaxFps at=<Window maxFps> type=Int32 default=0 min=0 max=1000 step=1 choices=0|30|60|90|120|144|165|240 text=!engine.window.maxFps
+AudioSettings.Master at=<Audio master> type=Single default=1 min=0 max=1 step=0.01 choices=- text=!engine.audio.master
+AudioSettings.Music at=<Audio music> type=Single default=0.3 min=0 max=1 step=0.01 choices=- text=!engine.audio.music
+AudioSettings.Effects at=<Audio effects> type=Single default=1 min=0 max=1 step=0.01 choices=- text=!engine.audio.effects
+AudioSettings.Ambience at=<Audio ambience> type=Single default=1 min=0 max=1 step=0.01 choices=- text=!engine.audio.ambience
+AudioSettings.Interface at=<Audio interface> type=Single default=1 min=0 max=1 step=0.01 choices=- text=!engine.audio.interface
+AudioSettings.Voice at=<Audio voice> type=Single default=1 min=0 max=1 step=0.01 choices=- text=!engine.audio.voice
+AudioSettings.MuteInBackground at=<Audio muteInBackground> type=Boolean default=true min=- max=- step=0.01 choices=- text=!engine.audio.muteInBackground
+InterfaceSettings.Size at=<Interface size> type=Int32 default=0 min=0 max=300 step=1 choices=0|75|100|125|150|175|200|250|300 text=!engine.interface.size
+InterfaceSettings.Font at=<Interface font> type=InterfaceFont default=Vector min=- max=- step=0.01 choices=- text=!engine.interface.font
+InterfaceSettings.OriginalCursor at=<Interface originalCursor> type=Boolean default=true min=- max=- step=0.01 choices=- text=!engine.interface.originalCursor
+InterfaceSettings.Performance at=<Interface performance> type=Boolean default=false min=- max=- step=0.01 choices=- text=!engine.interface.performance
+NetworkSettings.ConnectionType at=<Network connection> type=Int32 default=3 min=0 max=4 step=1 choices=- text=!engine.network.connection
+UpdateSettings.Mode at=<Update mode> type=UpdateMode default=Ask min=- max=- step=0.01 choices=- text=!engine.update.mode
+UpdateSettings.Skipped at=<Update skipped> type=String default= min=- max=- step=0.01 choices=- text=!engine.update.skipped
+[base game]
+core.game.autosave owner=core.game scope=User type=Int32 default=600 min=- max=- choices=- description="Autosave interval in seconds, 0 off"
+core.game.camera.borderScrolling owner=core.game scope=User type=Boolean default=true min=- max=- choices=- description="Border scrolling"
+core.game.camera.invertLook owner=core.game scope=User type=Boolean default=false min=- max=- choices=- description="Invert mouse"
+core.game.camera.invertScrolling owner=core.game scope=User type=Boolean default=false min=- max=- choices=- description="Invert scrolling"
+core.game.camera.scrollSpeed owner=core.game scope=User type=Single default=0.25 min=0 max=1 choices=- description="Scroll speed"
+core.game.camera.style owner=core.game scope=User type=String default=Original min=- max=- choices=Original|Free description="The match camera"
+core.game.camera.zoom owner=core.game scope=User type=String default=Unlocked min=- max=- choices=Unlocked|Steps description="The original camera's zoom"
+core.game.environment.day owner=core.game scope=User type=Boolean default=true min=- max=- choices=- description="The maps' time of day runs"
+core.game.environment.weather owner=core.game scope=User type=String default=Full min=- max=- choices=Full|Low|Off description="The maps' weather"
+core.game.lan.address owner=core.game scope=User type=String default= min=- max=- choices=- description="Address last joined with IP"
+core.game.lobby.cdKey owner=core.game scope=User type=String default= min=- max=- choices=- description="Saved lobby CD key"
+core.game.lobby.host owner=core.game scope=User type=String default= min=- max=- choices=- description="Optional lobby server host override"
+core.game.lobby.invertMouse owner=core.game scope=User type=Boolean default=false min=- max=- choices=- description="Lobby invert mouse"
+core.game.lobby.port owner=core.game scope=User type=Int32 default=0 min=- max=- choices=- description="Optional lobby server port override"
+core.game.lobby.saveUsername owner=core.game scope=User type=Boolean default=false min=- max=- choices=- description="Remember lobby login"
+core.game.lobby.username owner=core.game scope=User type=String default= min=- max=- choices=- description="Saved lobby username"
+core.game.multiplayer.callsign owner=core.game scope=User type=String default=Player min=- max=- choices=- description="Callsign"
+core.game.multiplayer.port owner=core.game scope=User type=Int32 default=5479 min=- max=- choices=- description="Host port"
+core.game.multiplayer.public owner=core.game scope=User type=Boolean default=false min=- max=- choices=- description="Make LAN game public"
+core.game.pauseBar owner=core.game scope=User type=String default=FullWidth min=- max=- choices=FullWidth|Original description="Pause band"
+core.game.pauseMinimised owner=core.game scope=User type=Boolean default=true min=- max=- choices=- description="Pause while minimised"
+core.game.smartCursor owner=core.game scope=User type=Boolean default=true min=- max=- choices=- description="Smart cursor"
+core.mainmenu.backdrop owner=core.mainmenu scope=User type=Boolean default=true min=- max=- choices=- description="3D menu background"
+core.mapeditor.deposits.anyland owner=core.mapeditor scope=User type=Boolean default=true min=- max=- choices=- description="Trees and stones on any land"
+core.mapeditor.leftpanel.width owner=core.mapeditor scope=User type=Int32 default=0 min=- max=- choices=- description="The object list's width"
+core.mapeditor.look owner=core.mapeditor scope=User type=String default=game min=- max=- choices=game|plain description="The editor's look"
+core.mapeditor.recent owner=core.mapeditor scope=User type=String default= min=- max=- choices=- description="The maps opened last"
+core.mapeditor.render.file owner=core.mapeditor scope=User type=String default= min=- max=- choices=- description="Render map: the picture's file"
+core.mapeditor.render.height owner=core.mapeditor scope=User type=Int32 default=2048 min=- max=- choices=- description="Render map: height"
+core.mapeditor.render.width owner=core.mapeditor scope=User type=Int32 default=2048 min=- max=- choices=- description="Render map: width"
+core.mapeditor.statusfields owner=core.mapeditor scope=User type=String default= min=- max=- choices=- description="The status bar's fields"
+core.mapeditor.toolbar owner=core.mapeditor scope=User type=String default=horizontal min=- max=- choices=- description="Where the icon bar stands"
+core.mapeditor.tools owner=core.mapeditor scope=User type=String default= min=- max=- choices=- description="The editor's view and tool choices"
+tab multiplayer owner=core.game title=!MULTIPLAYER
+section core.mainmenu/menu tab=game title=!core.mainmenu.menu settings=core.mainmenu.backdrop
+section core.game/input tab=keys title=!INPUT settings=core.game.camera.style,core.game.camera.zoom,core.game.camera.scrollSpeed,core.game.camera.invertScrolling,core.game.camera.borderScrolling,core.game.camera.invertLook,core.game.smartCursor
+section core.game/game tab=game title=!GAME settings=core.game.pauseBar,core.game.autosave,core.game.pauseMinimised,core.game.environment.weather,core.game.environment.day
+section core.game/multiplayer tab=multiplayer title=!MULTIPLAYER settings=core.game.multiplayer.callsign,core.game.multiplayer.port,core.game.multiplayer.public
+[shipped mods]
+archery.farHitPercent owner=archery scope=Startup type=Int32 default=50 min=0 max=100 choices=- description="The archery tower's hit chance at the edge of its range, in percent of the near one"
+archery.rangeBonus owner=archery scope=Startup type=Int32 default=2 min=0 max=10 choices=- description="The cells an archery tower reaches beyond the Bavarian crossbowman"
+archery.restAfterKill owner=archery scope=Startup type=Int32 default=300 min=0 max=3000 choices=- description="The ticks an archery tower rests after a kill"
+archery.settlerLife owner=archery scope=Startup type=Int32 default=30 min=1 max=200 choices=- description="The life points of a settler the archery tower shoots at"
+builderprofession.builderUsesBuildingProfession owner=builderprofession scope=Match type=Boolean default=true min=- max=- choices=- description="Builder uses building profession: the builder walks out as the new building's worker"
+fleet.ferriesPerRoute owner=fleet scope=Startup type=Int32 default=2 min=1 max=8 choices=- description="The ferries of a player that serve one sea route"
+highestfirst.highestFirst owner=highestfirst scope=Match type=Boolean default=true min=- max=- choices=- description="A barracks promotes its highest soldier first"
+hill.hillRadius owner=hill scope=Startup type=Int32 default=3 min=0 max=12 choices=- description="The hill's radius in cells"
+hill.hillTicks owner=hill scope=Startup type=Int32 default=3000 min=1 max=100000 choices=- description="The ticks the hill must be held"
+hill.hillX owner=hill scope=Startup type=Int32 default=-1 min=-1 max=4096 choices=- description="The hill's column (-1: the map's middle)"
+hill.hillY owner=hill scope=Startup type=Int32 default=-1 min=-1 max=4096 choices=- description="The hill's row (-1: the map's middle)"
+hill.holdTheHill owner=hill scope=Startup type=Boolean default=false min=- max=- choices=- description="A match is won by holding the hill"
+navalcombatfix.attackFromOwnLanding owner=navalcombatfix scope=Match type=Boolean default=true min=- max=- choices=- description="An own harbour within a target's range makes it attackable"
+navalcombatfix.attackersBySea owner=navalcombatfix scope=Match type=Boolean default=true min=- max=- choices=- description="Attackers gather through their own harbours"
+navalcombatfix.borrowStreetShips owner=navalcombatfix scope=Match type=Boolean default=true min=- max=- choices=- description="A fight may borrow the ship of another sea street"
+navalcombatfix.crossingDistance owner=navalcombatfix scope=Match type=Int32 default=0 min=0 max=24 choices=- description="The cells a sea crossing counts as"
+navalcombatfix.defendersBySea owner=navalcombatfix scope=Match type=Boolean default=true min=- max=- choices=- description="Defenders cross the water"
+navalcombatfix.harborMustHaveGarrison owner=navalcombatfix scope=Match type=Boolean default=true min=- max=- choices=- description="A harbour without a street to a military building can be taken over"
+navalcombatfix.landingReach owner=navalcombatfix scope=Match type=Int32 default=9 min=0 max=24 choices=- description="The cells a landing may lie beyond a target's range (0: the game's rule)"
+navalcombatfix.neutralLandings owner=navalcombatfix scope=Match type=Boolean default=true min=- max=- choices=- description="Neutral harbours without room for a colony are landings"
+navalcombatfix.pickupTimeout owner=navalcombatfix scope=Match type=Int32 default=1200 min=0 max=12000 choices=- description="The ticks a ship waits for soldiers"
+navalcombatfix.proximityOverOwnRoutes owner=navalcombatfix scope=Match type=Boolean default=true min=- max=- choices=- description="Own sea routes count for the enemy distance"
+navalcombatfix.shipLostOnDefeat owner=navalcombatfix scope=Match type=Boolean default=false min=- max=- choices=- description="A lost fight by sea sinks its ship"
+navalcombatfix.validRetreatHarbors owner=navalcombatfix scope=Match type=RetreatHarbours default=Neutral min=- max=- choices=Own|Neutral|Friendly|All description="The harbours ships pick stranded soldiers up from"
+sadk-mcp.clock owner=sadk-mcp scope=User type=String default=agent min=- max=- choices=agent|realtime description="agent: the match holds while the agent thinks and runs only while it waits; realtime: the match runs as for a human"
+sadk-mcp.maxWait owner=sadk-mcp scope=User type=Int32 default=120 min=5 max=600 choices=- description="The longest one wait call takes, in real seconds"
+sadk-mcp.port owner=sadk-mcp scope=User type=Int32 default=47800 min=1024 max=65535 choices=- description="The loopback port of the MCP server (http://127.0.0.1:<port>/mcp); read when the mods are loaded"
+section archery/archery tab=game title=!archery settings=archery.settlerLife,archery.farHitPercent,archery.restAfterKill,archery.rangeBonus
+section builderprofession/builderprofession tab=game title=- settings=builderprofession.builderUsesBuildingProfession
+section fleet/fleet tab=game title=!fleet settings=fleet.ferriesPerRoute
+section highestfirst/highestfirst tab=game title=!highestfirst settings=highestfirst.highestFirst
+section hill/hill tab=game title=!hill settings=hill.holdTheHill,hill.hillTicks,hill.hillRadius,hill.hillX,hill.hillY
+section navalcombatfix/navalcombatfix tab=game title=- settings=navalcombatfix.attackersBySea,navalcombatfix.defendersBySea,navalcombatfix.attackFromOwnLanding,navalcombatfix.validRetreatHarbors,navalcombatfix.proximityOverOwnRoutes,navalcombatfix.neutralLandings,navalcombatfix.crossingDistance,navalcombatfix.pickupTimeout,navalcombatfix.landingReach,navalcombatfix.shipLostOnDefeat,navalcombatfix.harborMustHaveGarrison,navalcombatfix.borrowStreetShips
+section sadk-mcp/sadk-mcp tab=- title=- settings=sadk-mcp.port,sadk-mcp.clock,sadk-mcp.maxWait
+[options plan of the base game]
+tab display owner=engine title=!engine.options.tab.display
+tab graphics owner=engine title=!engine.options.tab.graphics
+tab audio owner=engine title=!engine.options.tab.audio
+tab keys owner=engine title=!engine.options.tab.keys
+tab game owner=engine title=!engine.options.tab.game
+tab multiplayer owner=core.game title=!MULTIPLAYER
+section video tab=display owner=engine title=!VIDEO items=window.size,WindowSettings.Mode,WindowSettings.Screen,WindowSettings.VSync,WindowSettings.MaxFps,graphics.preset,RenderSettings.RenderScale,RenderSettings.Upscaler,RenderSettings.FsrSharpness,RenderSettings.Msaa,RenderSettings.ScreenSpaceAA,RenderSettings.Taa,RenderSettings.Anisotropy,RenderSettings.MipmapBias
+section effects tab=display owner=engine title=!engine.options.group.effects items=RenderSettings.Ssao,RenderSettings.SsaoIntensity,RenderSettings.SsaoRadius,RenderSettings.SsaoLightAffect,RenderSettings.DepthOfField,RenderSettings.DepthOfFieldStrength
+section performance tab=display owner=engine title=!engine.options.group.performance items=RenderSettings.RegionBlocks,RenderSettings.ObjectVisibility,RenderSettings.Impostors
+section landscape tab=graphics owner=engine title=!engine.options.group.landscape items=RenderSettings.TerrainDetail,RenderSettings.TerrainLod,RenderSettings.GroundDetail,RenderSettings.TerrainOcclusion,RenderSettings.TerrainOcclusionStrength,RenderSettings.Sky,RenderSettings.Fog,RenderSettings.FogCurve,RenderSettings.FogOfWar
+section objects tab=graphics owner=engine title=!engine.options.group.objects items=RenderSettings.BuildingLod,RenderSettings.ObjectDetails,RenderSettings.CharacterLod,RenderSettings.CharacterOwnPhase,RenderSettings.PixelLight,RenderSettings.BlendedFoliage,RenderSettings.Particles,RenderSettings.StreetCrossings
+section shadows tab=graphics owner=engine title=!engine.options.group.shadows items=RenderSettings.Shadows,RenderSettings.ShadowQuality,RenderSettings.ShadowMapSize,RenderSettings.ShadowSplits,RenderSettings.ShadowFilter,RenderSettings.ShadowRange,RenderSettings.ShadowDarkness,RenderSettings.ShadowSoftness,RenderSettings.ShadowBlur
+section water tab=graphics owner=engine title=!engine.options.group.water items=RenderSettings.WaterLook,RenderSettings.Reflections,RenderSettings.ReflectionStrength,RenderSettings.MirrorQuality,RenderSettings.ReflectionDetail,RenderSettings.ReflectionScale,RenderSettings.ReflectionRange,RenderSettings.ReflectionRate,RenderSettings.ReflectObjects,RenderSettings.ReflectionShadows,RenderSettings.ReflectionFog,RenderSettings.MirrorMinDepth
+section audio tab=audio owner=engine title=!AUDIO items=AudioSettings.Master,AudioSettings.Music,AudioSettings.Effects,AudioSettings.Interface,AudioSettings.Ambience,AudioSettings.Voice,AudioSettings.MuteInBackground
+section interface tab=game owner=engine title=!engine.options.group.interface items=language,InterfaceSettings.Size,InterfaceSettings.Font,InterfaceSettings.OriginalCursor,InterfaceSettings.Performance
+section updates tab=game owner=engine title=!engine.options.group.updates items=UpdateSettings.Mode
+section menu tab=game owner=core.mainmenu title=!core.mainmenu.menu items=core.mainmenu.backdrop
+section input tab=keys owner=core.game title=!INPUT items=core.game.camera.style,core.game.camera.zoom,core.game.camera.scrollSpeed,core.game.camera.invertScrolling,core.game.camera.borderScrolling,core.game.camera.invertLook,core.game.smartCursor
+section game tab=game owner=core.game title=!GAME items=core.game.pauseBar,core.game.autosave,core.game.pauseMinimised,core.game.environment.weather,core.game.environment.day
+section multiplayer tab=multiplayer owner=core.game title=!MULTIPLAYER items=core.game.multiplayer.callsign,core.game.multiplayer.port,core.game.multiplayer.public
+section keys tab=keys owner=engine title=!engine.options.group.keys items=input:engine.camera.forward
+section keys.core.game tab=keys owner=core.game title=The Settlers: Rise of Cultures items=input:core.game.pause

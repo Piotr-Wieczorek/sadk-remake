@@ -23,7 +23,6 @@ public sealed class McpMod : IClientMod
 
     public void OnLoad(ModContext ctx)
     {
-        ctx.AddSettingsStage(new McpSettings());
         settings = ctx.Settings;
         context = ctx;
         tree = (SceneTree)Godot.Engine.GetMainLoop();
@@ -131,7 +130,12 @@ public sealed class McpMod : IClientMod
 /// <summary>
 /// sadk-mcp's settings (user settings, on a tab of the mod's own in the options): the port, the clock and the longest wait of one call.
 /// </summary>
-public sealed class McpSettings : ISettingsStage
+[UserSetting(Port, Default = 47800, Min = 1024, Max = 65535, Order = 1,
+    Description = "The loopback port of the MCP server (http://127.0.0.1:<port>/mcp); read when the mods are loaded")]
+[UserSetting(Clock, Default = AgentClock, Choices = new[] { AgentClock, RealClock }, Order = 2,
+    Description = "agent: the match holds while the agent thinks and runs only while it waits; realtime: the match runs as for a human")]
+[UserSetting(MaxWait, Default = 120, Min = 5, Max = 600, Order = 3, Description = "The longest one wait call takes, in real seconds")]
+public static class McpSettings
 {
     public const string Mod = "sadk-mcp";
     public const string Port = "port";
@@ -147,13 +151,4 @@ public sealed class McpSettings : ISettingsStage
     /// The real clock: the match runs as for a human player, whatever the agent does.
     /// </summary>
     public const string RealClock = "realtime";
-
-    public void Declare(ModSettings settings)
-    {
-        settings.Section(Mod);
-        settings.Int(Port, 47800, 1024, 65535, SettingScope.User, "The loopback port of the MCP server (http://127.0.0.1:<port>/mcp); read when the mods are loaded");
-        settings.Choice(Clock, AgentClock, new[] { AgentClock, RealClock }, SettingScope.User,
-            "agent: the match holds while the agent thinks and runs only while it waits; realtime: the match runs as for a human");
-        settings.Int(MaxWait, 120, 5, 600, SettingScope.User, "The longest one wait call takes, in real seconds");
-    }
 }

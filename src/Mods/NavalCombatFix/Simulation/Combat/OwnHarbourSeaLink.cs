@@ -56,28 +56,28 @@ public sealed record OwnSeaLinkPair(Harbour Home, Harbour Landing, HarbourExit E
 public sealed class OwnHarbourSeaLink(ISeaLink below) : SeaLink(below)
 {
     /// <summary><c>AttackersBySea</c>: an attacking building across the water counts and sends through its owner's harbours.</summary>
-    [MatchSetting(NavalSettings.AttackersBySea)] public bool AttackersBySea { get; set; } = true;
+    [MatchSetting(NavalSettings.AttackersBySea)] public bool AttackersBySea { get; set; }
 
     /// <summary><c>DefendersBySea</c>: a defending building across the water sends its soldiers by its owner's ships.</summary>
-    [MatchSetting(NavalSettings.DefendersBySea)] public bool DefendersBySea { get; set; } = true;
+    [MatchSetting(NavalSettings.DefendersBySea)] public bool DefendersBySea { get; set; }
 
     /// <summary><c>AttackFromOwnLanding</c>: an own landing within a target's range makes the target attackable.</summary>
-    [MatchSetting(NavalSettings.AttackFromOwnLanding)] public bool AttackFromOwnLanding { get; set; } = true;
+    [MatchSetting(NavalSettings.AttackFromOwnLanding)] public bool AttackFromOwnLanding { get; set; }
 
     /// <summary><c>NeutralLandings</c>: a neutral harbour without room for a colony is a landing.</summary>
-    [MatchSetting(NavalSettings.NeutralLandings)] public bool NeutralLandings { get; set; } = true;
+    [MatchSetting(NavalSettings.NeutralLandings)] public bool NeutralLandings { get; set; }
 
     /// <summary><c>ProximityOverOwnRoutes</c>: own routes count for the distance to the enemy.</summary>
-    [MatchSetting(NavalSettings.ProximityOverOwnRoutes)] public bool ProximityOverOwnRoutes { get; set; } = true;
+    [MatchSetting(NavalSettings.ProximityOverOwnRoutes)] public bool ProximityOverOwnRoutes { get; set; }
 
     /// <summary><c>BorrowStreetShips</c>: a route without a ship may take the player's nearest ship of another sea street.</summary>
-    [MatchSetting(NavalSettings.BorrowStreetShips)] public bool BorrowStreetShips { get; set; } = true;
+    [MatchSetting(NavalSettings.BorrowStreetShips)] public bool BorrowStreetShips { get; set; }
 
     /// <summary><c>CrossingDistance</c>: the cells a sea crossing counts as.</summary>
     [MatchSetting(NavalSettings.CrossingDistance)] public int CrossingDistance { get; set; }
 
     /// <summary><c>LandingReach</c>: the cells a landing may lie beyond a target's territory range + 1; 0 is the game's rule.</summary>
-    [MatchSetting(NavalSettings.LandingReach)] public int LandingReach { get; set; } = 9;
+    [MatchSetting(NavalSettings.LandingReach)] public int LandingReach { get; set; }
 
     // ── Landings (landing.cpp) ─────────────────────────────────────────────────────────────────────────────────────────
 

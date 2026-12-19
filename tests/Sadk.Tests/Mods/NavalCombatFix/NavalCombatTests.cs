@@ -29,7 +29,7 @@ public sealed class NavalCombatTests(ITestOutputHelper output)
     static SimulationCatalog Naval(params (string Name, string Value)[] settings)
     {
         var values = new ModSettings();
-        values.Declare("navalcombatfix", new NavalSettings());
+        values.DeclareMod("navalcombatfix", new[] { typeof(NavalSettings).Assembly });
         values.SetValues(settings.Select(s => ($"navalcombatfix.{s.Name}", s.Value)));
         var c = SimKit.Build(new[] { SimKit.CoreGame, SimKit.NavalCombatFix }, values);
         Assert.Empty(c.Diagnostics.Errors);

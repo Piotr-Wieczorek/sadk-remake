@@ -146,6 +146,7 @@ machine, without a window there unless it has a desktop.
     <Requires id="core.game" version="^0.4"/>   <!-- only to read or change the base game's entries -->
     <Optional id="other.mod"/>                   <!-- loaded before yours when present -->
     <Incompatible id="old.vikings"/>
+    <LoadBefore id="vikings.raids"/>             <!-- loaded after yours when present: no dependency -->
   </Dependencies>
   <Assemblies>
     <Simulation>bin/Vikings.dll</Simulation>    <!-- simulation code, no Godot -->
@@ -162,6 +163,38 @@ with the same `ModId` and `<ModRoot>$(MSBuildProjectDirectory)/..</ModRoot>`; a 
 simulation project with `Private="false"`, and in the game both share one copy of the simulation assembly.
 
 Ids use `a-z 0-9 . - _`. Name the mod's folder (or `.zip`) like its id; the mods screen warns otherwise.
+
+The load order puts every `Requires` and every present `Optional` before your mod, and every present `LoadBefore` after it
+(so that mod wraps your rules and its files cover yours), ties by id; the built-in mods come first, and no mod can load
+before them.
+
+## The entry point
+
+A class of your simulation assembly that implements `IMod` (and of a client assembly, `IClientMod`) is called three times:
+
+- `OnLoad(ctx)` when your code is loaded, before the settings and the data: Harmony patches and registrations (stages, Lua
+  libraries, open registries, services). Your settings have no values yet and the registry is empty.
+- `OnReady(ctx)` once the whole set is loaded: every setting has its value, the registry is frozen (`ctx.Registry`), the
+  simulation's catalog (`ctx.Simulation`), the presentation documents (`ctx.Documents`) and the intents are built, and every
+  mod's `OnLoad` has run. Read your settings and the registry here.
+- `OnUnload(ctx)` before the set goes: undo what the engine cannot (an event subscription of your own).
+
+`ctx.Services` holds the set's services by type: the engine's (`ModSettings`, `Registry`, `VirtualFileSystem`, `RegistrySet`,
+in the game also `AssetCache`, `TextService`, `MapGate`, `MapAdmission`; from the load on `SimulationCatalog` and
+`PresentationDocuments`) and what a mod offers the others. The classes the game makes for you (modes, overlays, handlers,
+listeners, registry entries declared by attribute) take them as constructor parameters, beside your `ModContext`,
+`IntentEmitter`, `ModLog`, your entry point and your other classes:
+
+```csharp
+public sealed class Vikings : IMod
+{
+    public void OnLoad(ModContext ctx) => ctx.Services.Provide<IRaidCalendar>(new RaidCalendar());
+
+    public void OnReady(ModContext ctx) => ctx.Log.Info($"{ctx.Registry.Entries("tribe").Count} tribes");
+}
+
+public sealed class RaidOverlay(IRaidCalendar calendar, ModSettings settings) { /* … */ }   // a mod that requires vikings
+```
 
 Give every mod you build on a range, `core.game` and `core.mainmenu` too: they carry the game's version ("The supported surface" below),
 and `^0.4` refuses the first version that may break your mod, at load and with a message, instead of failing when the
@@ -238,7 +271,8 @@ A mod's `defs\*.xml` define and change entries without code. They are read in ea
 mod's C# part and before its Lua file, files in name order. The root is `<Defs>`; an element named after a kind
 (`<Building>`, `<Good>`, `<Tribe>`, ...) defines an entry with its `key`, and `parent` starts it as a copy of an entry
 defined before (any mod's, a base-game one too), so it states only what differs. `<Update kind="…" key="…">` changes an
-existing entry in the same form, in the updates sub-stage. Attributes and child elements are the definition's C# members
+existing entry in the same form, in the updates sub-stage; the `<Update>` elements inside a `<FinalFixes>` element change
+entries in the final fixes, after every mod's updates. Attributes and child elements are the definition's C# members
 by name (case does not matter); a mod's own subclass of a definition (`type="MyBuildingDef"`) has its own members too.
 
 **What there is to change**: [definitions.md](definitions.md) lists every kind with every field, what it takes, its default and
@@ -2007,14 +2041,41 @@ public sealed class YeastState(int limit) : ComponentState, IInspectable, ICompo
 
 ### Settings
 
-A mod declares its settings in a settings stage, which runs before the data stage: a class implementing `ISettingsStage`,
-added in `OnLoad` with `ctx.AddSettingsStage(...)`. A name without a dot becomes `<mod id>.<name>`. `Bool`, `Int`, `Float`
-and `String` declare a value; `Int` and `Float` with a minimum and a maximum are shown as a slider, `Choice` (a text that
-is one of a list) as a combo box. The scope says who owns it: `User` (presentation and input only, local, applies at
+A setting is declared once, where it is read: the attribute on the property (or on the class, for a switch or a value no
+property takes) carries its default, its bounds and its description, and the mod set declares it in your mod's settings
+stage, which runs before the data stage. A name without a dot becomes `<mod id>.<name>`. The default's type is the
+setting's (`bool`, `int`, `float`, `double`, `string`, an enum), on a property the property's; `Min` and `Max` show a
+slider, `Choices` (a text that is one of a list) and an enum a combo box. `[StartupSetting]` and `[MatchSetting]` give the
+property of a game rule, a named piece or a system the setting's value (a system's when its world is made);
+`[UserSetting]` declares a setting your client code reads with `ctx.Settings.Get<T>(name)`. An attribute without a
+`Default` only names a setting declared elsewhere (a second property that reads the same one). Simulation code reads a
+setting through such a property, never by its name (the shipped mods' simulation assemblies are built with the error
+`SADK1003` for a read by name).
+
+```csharp
+[OptionsSection("vikings", Title = "!vikings.options", Tab = "game")]          // where the options show them
+[SlotImplementation(Setting = "richFisheries")]
+[StartupSetting("richFisheries", Default = true, Description = "Fisheries catch more")]
+public sealed class RichFisheries(IProductAmountRule below) : ProductAmountLayer(below)
+{
+    [StartupSetting("fishFactor", Default = 2, Min = 1, Max = 5, Description = "How much more")]
+    public int Factor { get; set; }
+    public override int Amount(in ProductAmountQuery q) => base.Amount(q) * Factor;
+}
+
+[UserSetting("raidWarning", Default = "Message", Choices = new[] { "Message", "Sound", "Off" }, Description = "How a raid is announced")]
+public static class VikingsSettings { }
+```
+
+The settings your code declares stand in the options in the order of the classes' full names, a class's own before its
+properties' (in their order in the source), then by `Order`; in the section of your mod's id unless `Section` names
+another. A settings stage of your own (a class implementing `ISettingsStage`, added in `OnLoad` with
+`ctx.AddSettingsStage(...)`, run before the attributes) declares settings in code (`Bool`, `Int`, `Float`, `String`,
+`Choice`, `Enum`) and places them (`Tab`, `Section`, `Unlisted`): for what no attribute can say. The scope says who owns it: `User` (presentation and input only, local, applies at
 once), `Startup` (read during the data stage and by game rules, named pieces and systems, part of the mod set, the host's
 values win; a change applies the next time the mods load) and `Match` (part of the match: a new match starts with the
 options' value, a network match with the host's, the match keeps it to its end and saves, logs and checksums it:
-`World.MatchSettings.Get<T>`; a change in the options applies to the next match). A setting is labelled by the text key `!<full name>` from your text
+read through a `[MatchSetting]` property; a change in the options applies to the next match). A setting is labelled by the text key `!<full name>` from your text
 tables (a choice by `!<full name>.<choice>`), else by its description.
 
 A setting of type bool also switches a piece of your simulation code on and off: `Setting` on a game rule
@@ -2023,7 +2084,7 @@ decision: `[SlotImplementation("vikings.onContinent", Setting = "continents")]`)
 (`[SimSystem("vikings.raids", …, Setting = "raids")]`). While it is false the piece is left out as if your mod had none:
 a name it replaces keeps the earlier mod's implementation, a switched-off system does not run, holds no state, saves no
 section and is not in the match's record. A rule's or a named implementation's numbers come from setting properties
-(`[StartupSetting]`, `[MatchSetting]`: "Game rules", "Named pieces stack"). The scope of the setting decides when:
+(`[StartupSetting]`, `[MatchSetting]`: "Game rules", "Named pieces stack"), a system's too. The scope of the setting decides when:
 
 | | startup setting | match setting |
 |---|---|---|
@@ -2036,8 +2097,8 @@ section and is not in the match's record. A rule's or a named implementation's n
 
 The join of a network match compares the mod sets, not anyone's match options: two machines whose options hold other
 values of your match settings may play together, both with the host's. A match with every match-switched layer, piece and
-system of your mod off checksums as the original's (a match setting your code reads only through `World.MatchSettings.Get`
-enters the checksum by its value), and the base game uses none of these, so a match without your mod runs as the original.
+system of your mod off checksums as the original's (a match setting a system's property reads enters the checksum by its
+value), and the base game uses none of these, so a match without your mod runs as the original.
 
 Where the options show them is yours to choose. The tabs are an open registry: the engine's `display` (window and graphics
 quality, effects, performance), `graphics` (landscape, objects, shadows, water), `audio`, `keys` (core.game's camera and
@@ -2055,9 +2116,6 @@ public sealed class VikingsSettings : ISettingsStage               // ctx.AddSet
 {
     public void Declare(ModSettings s)
     {
-        s.Section("vikings", "!vikings.options", tab: "game");    // beside the base game's options
-        s.Bool("richFisheries", true, SettingScope.Startup, "Fisheries catch twice as much");
-        s.Choice("raidWarning", "Message", new[] { "Message", "Sound", "Off" }, SettingScope.User, "How a raid is announced");
         s.Tab("vikings.sagas", "!vikings.sagas");                  // a tab of your own; other mods may add sections to it
         s.Section("sagas", tab: "vikings.sagas");
         s.Bool("skaldVoices", true, SettingScope.User, "Skalds sing the sagas");
@@ -2586,7 +2644,10 @@ file, **Open the project** the whole folder in an editor for C#, which then comp
 SDK is needed for that, not for playing). Save the file, start a test play in the map editor, see what it does, change it.
 Nothing has to be built: the game compiles the files itself, and **Check** lists its errors with file and line.
 
-A script is one class that derives from `MapScript`; further files may hold classes it uses.
+A script is one class that derives from `MapScript`; further files may hold classes it uses. A mod may offer scripts a base
+class of its own, derived from `MapScript`, with the namespaces they see and the methods that take a method by name:
+`ctx.MapScripts.AddBaseClass(typeof(RaidScript), "AfterRaid")` and `ctx.MapScripts.AddUsing("Vikings.Scripting")` in its
+`OnLoad` (core.game registers `MapScript` and its namespaces the same way).
 
 <!-- map script: run by MapCodeTests -->
 ```csharp
@@ -3032,19 +3093,22 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `LuaFunctionAttribute`, `LuaLibrary`, `LuaLibraryAttribute`, `LuaResult`
 - `Sadk.Engine.Mods`: `DeprecatedMod` (since 0.4), `DeprecatedNames` (since 0.4), `IClientMod`,
   `ILoadCheck` (since 0.4), `IMod`, `ISettingsStage`, `LoadCheckContext` (since 0.4), `MapAdmission` (since 0.3),
-  `MapGate` (since 0.3), `MapOutlook` (since 0.3), `ModContentKind` (since 0.3), `ModContentKinds` (since 0.3),
-  `ModContext`, `ModPack` (since 0.3), `ModReferenceCheck` (since 0.4), `ModSettings.Bool`, `ModSettings.Changed`,
-  `ModSettings.Choice`, `ModSettings.Double`, `ModSettings.Enum`, `ModSettings.Float`, `ModSettings.Get`,
+  `MapGate` (since 0.3), `MapOutlook` (since 0.3), `MapScriptSurface` (since 0.4), `ModContentKind` (since 0.3),
+  `ModContentKinds` (since 0.3), `ModContext`, `ModPack` (since 0.3), `ModReferenceCheck` (since 0.4),
+  `ModSettingAttribute` (since 0.4), `ModSettings.Bool`, `ModSettings.Changed`, `ModSettings.Choice`,
+  `ModSettings.Double`, `ModSettings.Enum`, `ModSettings.Float`, `ModSettings.Get`,
   `ModSettings.GetMatchDefault` (since 0.3), `ModSettings.Has`, `ModSettings.Int`,
   `ModSettings.MatchDefault` (since 0.3), `ModSettings.Section`, `ModSettings.Set`, `ModSettings.String`,
-  `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`, `NamedRegistry<T>`, `Registrar` (since 0.4),
-  `Registry<T>` (since 0.4), `RegistryEntry<T>` (since 0.4), `RegistryEntryAttribute` (since 0.4),
-  `RegistryKey<T>` (since 0.4), `RegistrySet` (since 0.4), `RegistryTie` (since 0.4),
-  `ScopeService<TScope>` (since 0.4), `ServiceContainer` (since 0.4), `SetHandover` (since 0.3), `SettingScope`
+  `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`, `NamedRegistry<T>`,
+  `OptionsSectionAttribute` (since 0.4), `Registrar` (since 0.4), `Registry<T>` (since 0.4),
+  `RegistryEntry<T>` (since 0.4), `RegistryEntryAttribute` (since 0.4), `RegistryKey<T>` (since 0.4),
+  `RegistrySet` (since 0.4), `RegistryTie` (since 0.4), `ScopeService<TScope>` (since 0.4),
+  `ServiceContainer` (since 0.4), `SetHandover` (since 0.3), `SettingScope`, `UserSettingAttribute` (since 0.4)
 - `Sadk.Engine.Registry`: `AttachedSection`, `CanonicalNameAttribute`, `Def`, `DefList<T>`, `DefSection`, `Freezable`,
   `IDefCollection`, `IDefMap`, `OmitWhenEmptyAttribute`, `PresentationAttribute`, `Ref`, `Ref<T>`,
   `RefMap<TKey, TValue>`, `Registry`, `RegistryEntry`, `RegistryException`, `RegistryIgnoreAttribute`, `RegistryKind`,
   `ValidationContext`
+- `Sadk.Engine.Settings`: `SettingDescriptor` (since 0.4)
 - `Sadk.Engine.Simulation`: `ActionTimerStarted`, `AddReason`, `BuildOrderAttribute`, `BuildingAdded`, `BuildingBuff`,
   `BuildingBuffState`, `BuildingCompleted`, `BuildingRemoved`, `BuildingRenderInputs` (since 0.3),
   `BuildingRenderInputsChanged` (since 0.3), `BuildingRequest`, `BuildingStockChanged`,

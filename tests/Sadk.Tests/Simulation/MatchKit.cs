@@ -99,7 +99,17 @@ static class MatchKit
     /// The compiler of maps' C# scripts against core.game alone, its cache shared by the test run.
     /// </summary>
     public static Sadk.Engine.Mods.MapScriptBuild MapCode { get; } =
-        new(new Sadk.Engine.Mods.SourceCompiler(Path.Combine(Path.GetTempPath(), $"sadk-map-scripts-{Environment.ProcessId}")));
+        new(new Sadk.Engine.Mods.SourceCompiler(Path.Combine(Path.GetTempPath(), $"sadk-map-scripts-{Environment.ProcessId}")), CoreGameMapScripts());
+
+    /// <summary>
+    /// What core.game registers for maps' C# scripts (<see cref="CoreGameMod.RegisterMapScripts"/>).
+    /// </summary>
+    public static Sadk.Engine.Mods.MapScriptSurface CoreGameMapScripts()
+    {
+        var surface = new Sadk.Engine.Mods.MapScriptSurface();
+        CoreGameMod.RegisterMapScripts(surface);
+        return surface;
+    }
 
     /// <summary>
     /// A campaign map's world with its script running (map type 1, the map's own slots), the script's log lines collected.
@@ -141,7 +151,7 @@ static class MatchKit
     public static SimulationCatalog RuleLayersCatalog(params (string Name, string Value)[] settings)
     {
         var values = new Sadk.Engine.Mods.ModSettings();
-        values.Declare("rulelayers", new global::RuleLayers.RuleLayersSettings());
+        values.DeclareMod("rulelayers", new[] { typeof(global::RuleLayers.RuleLayersSettings).Assembly });
         values.SetValues(settings.Select(s => ($"rulelayers.{s.Name}", s.Value)));
         var c = SimKit.Build(new[] { SimKit.CoreGame, SimKit.RuleLayers }, values);
         Assert.Empty(c.Diagnostics.Errors);
@@ -160,7 +170,7 @@ static class MatchKit
     public static SimulationCatalog BuilderProfessionCatalog(bool on)
     {
         var values = new Sadk.Engine.Mods.ModSettings();
-        values.Declare("builderprofession", new global::BuilderProfession.BuilderProfessionSettings());
+        values.DeclareMod("builderprofession", new[] { typeof(global::BuilderProfession.BuilderProfessionSettings).Assembly });
         const string key = "builderprofession." + global::BuilderProfession.BuilderProfessionSettings.Switch;
         values.SetValues(new[] { (key, on ? "true" : "false") });
         var c = SimKit.Build(new[] { SimKit.CoreGame, SimKit.BuilderProfession }, values);

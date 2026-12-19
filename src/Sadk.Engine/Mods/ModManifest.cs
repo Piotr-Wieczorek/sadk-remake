@@ -34,6 +34,14 @@ public sealed partial class ModManifest
     public IReadOnlyList<ModDependency> Dependencies { get; init; } = Array.Empty<ModDependency>();
 
     /// <summary>
+    /// The mods this one is loaded before when they are in the set (<c>&lt;LoadBefore id="…"/&gt;</c> under
+    /// <c>&lt;Dependencies&gt;</c>, mods.md §5): an edge of the load order and nothing else, so the other mod's layers, rules and
+    /// data stage come after this one's (it wraps this mod's rules, its files shadow this mod's) without either depending on the
+    /// other. A mod not in the set is no error.
+    /// </summary>
+    public IReadOnlyList<string> LoadBefore { get; init; } = Array.Empty<string>();
+
+    /// <summary>
     /// The mod's assemblies, relative to its folder, in load order: simulation ones (no Godot; the headless runner loads
     /// them too) and client ones (presentation; the game only). A mod may have several of each; another mod
     /// uses them through a dependency (mods.md §7.1). A built-in mod names the game's own assemblies by file name
@@ -96,8 +104,16 @@ public sealed partial class ModManifest
             catch (FormatException ex) { throw new InvalidDataException($"{source}: {ex.Message}", ex); }
         }
         var deps = new List<ModDependency>();
+        var loadBefore = new List<string>();
         foreach (var d in root.Element("Dependencies")?.Elements() ?? Enumerable.Empty<XElement>())
         {
+            if (d.Name.LocalName == "LoadBefore")
+            {
+                var before = (string?)d.Attribute("id") ?? throw new InvalidDataException($"{source}: <LoadBefore> without id");
+                if (before == id) throw new InvalidDataException($"{source}: <LoadBefore id=\"{id}\"> names the mod itself");
+                if (!loadBefore.Contains(before)) loadBefore.Add(before);
+                continue;
+            }
             if (!Enum.TryParse<DependencyKind>(d.Name.LocalName, out var kind))
                 throw new InvalidDataException($"{source}: unknown dependency <{d.Name.LocalName}>");
             var did = (string?)d.Attribute("id") ?? throw new InvalidDataException($"{source}: <{kind}> without id");
@@ -141,6 +157,7 @@ public sealed partial class ModManifest
                                                     .OfType<string>().DefaultIfEmpty("*"))),
             EnabledByDefault = bool.TryParse((string?)root.Element("EnabledByDefault"), out var on) && on,
             Dependencies = deps,
+            LoadBefore = loadBefore,
             SimulationAssemblies = assemblies?.Elements("Simulation").Select(e => e.Value.Trim()).ToList() ?? new List<string>(),
             ClientAssemblies = assemblies?.Elements("Client").Select(e => e.Value.Trim()).ToList() ?? new List<string>(),
             SimulationSources = simulationSources,

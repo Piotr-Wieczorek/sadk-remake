@@ -10,24 +10,20 @@ namespace HighestFirst;
 /// </summary>
 public sealed class HighestFirstMod : IMod
 {
-    public void OnLoad(ModContext ctx) => ctx.AddSettingsStage(new HighestFirstSettings());
+    public void OnLoad(ModContext ctx) { }
 }
 
 /// <summary>
 /// The mod's switch, a match setting as core.game's are: a match starts with the options' value and keeps it.
 /// </summary>
-public sealed class HighestFirstSettings : ISettingsStage
+[OptionsSection("highestfirst", Title = "!highestfirst", Tab = "game")]
+[MatchSetting(Switch, Default = true, Description = "A barracks promotes its highest soldier first")]
+public static class HighestFirstSettings
 {
     /// <summary>
     /// <see cref="HighestFirst"/> on or off.
     /// </summary>
     public const string Switch = "highestFirst";
-
-    public void Declare(ModSettings settings)
-    {
-        settings.Section("highestfirst", "!highestfirst", tab: "game");
-        settings.Bool(Switch, true, SettingScope.Match, "A barracks promotes its highest soldier first");
-    }
 }
 
 /// <summary>

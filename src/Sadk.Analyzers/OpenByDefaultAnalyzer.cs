@@ -74,6 +74,10 @@ public sealed class OpenByDefaultAnalyzer : DiagnosticAnalyzer
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.RegisterCompilationStartAction(start =>
         {
+            // a project that has the analyzers for another of their rules (a mod's, for SADK1003) and does not set
+            // SadkOpenByDefault is not checked
+            if (start.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.SadkOpenByDefault", out var on)
+                && !string.Equals(on, "true", StringComparison.OrdinalIgnoreCase)) return;
             var suppressed = Suppressions(start.Options.AdditionalFiles, start.CancellationToken);
             var used = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
             start.RegisterSymbolAction(symbol => Check(symbol, suppressed, used), SymbolKind.Method);

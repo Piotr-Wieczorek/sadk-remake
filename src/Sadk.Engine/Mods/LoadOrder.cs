@@ -33,6 +33,8 @@ public static class LoadOrder
     /// other mod: their asset layers lie directly above the installation, below every mod's. An enabled list that names
     /// them (an old profile, replay or save) is fine. An enabled mod that is not installed (a profile's mod removed from the
     /// mods folder, or retired) is a warning and is left out, so the others still load; a mod that requires it is an error.
+    /// A mod's <see cref="ModManifest.LoadBefore"/> puts the mods it names after it when they are in the set; a cycle of those and
+    /// the dependencies is an error, and so is a mod that names a built-in mod there.
     /// </summary>
     public static (List<ModSource> Order, Diagnostics Errors) Resolve(ModCatalog catalog, IEnumerable<string> enabled)
     {
@@ -68,17 +70,26 @@ public static class LoadOrder
                 }
             }
         }
+        // a mod comes before the built-in mods only if it is one of them
+        foreach (var m in set.Values.Where(x => x.Origin != ModOrigin.BuiltIn))
+            foreach (var id in m.Manifest.LoadBefore)
+                if (set.TryGetValue(id, out var other) && other.Origin == ModOrigin.BuiltIn)
+                    errors.Error(m.Id, $"cannot load before {id}: the built-in mods load before every other mod");
         if (errors.HasErrors) return (new List<ModSource>(), errors);
 
         // topological order: required and present optional dependencies first; ties by ordinal id so every machine
         // computes the same order from the same set, a map's mods after the player's, so the map's content wins in it
         // (assets.md §7.1). No mod is ordered by its id: a mod that must come after another (to wrap
-        // its game rules, say) names it as a dependency (mods.md §5, §14)
+        // its game rules, say) names it as a dependency, one that must come before another names it in <LoadBefore>
+        // (mods.md §5, §14)
         var before = set.Keys.ToDictionary(id => id, _ => new HashSet<string>(StringComparer.Ordinal), StringComparer.Ordinal);
         foreach (var m in set.Values)
         {
             foreach (var d in m.Manifest.Dependencies)
                 if (d.Kind != DependencyKind.Incompatible && set.ContainsKey(d.Id) && d.Id != m.Id) before[m.Id].Add(d.Id);
+            // an ordering edge without a dependency: the named mod comes after this one
+            foreach (var id in m.Manifest.LoadBefore)
+                if (set.ContainsKey(id) && id != m.Id) before[id].Add(m.Id);
             // the built-in mods first: every other mod comes after all of them
             if (m.Origin != ModOrigin.BuiltIn)
                 foreach (var b in set.Values.Where(x => x.Origin == ModOrigin.BuiltIn)) before[m.Id].Add(b.Id);

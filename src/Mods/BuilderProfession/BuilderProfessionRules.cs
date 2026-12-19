@@ -38,9 +38,14 @@ namespace BuilderProfession;
 [SimSystem("builderprofession.dispatch", After = "core.game.village", Before = "core.game.village.remakestate")]
 public sealed class BuilderSentAsWorker : GameSystem
 {
+    /// <summary>
+    /// The mod's switch in this match (<see cref="BuilderProfessionSettings.Switch"/>).
+    /// </summary>
+    [MatchSetting(BuilderProfessionSettings.Switch)] public bool On { get; set; }
+
     public override void Start(MatchSetup setup)
     {
-        if (!BuilderProfessionSettings.IsOn(World)) return;
+        if (!On) return;
         OnSettlerSpawned(s =>
         {
             if (s is Constructor builder) PromiseAsWorker(builder);

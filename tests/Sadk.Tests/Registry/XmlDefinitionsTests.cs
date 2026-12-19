@@ -113,6 +113,36 @@ public sealed class XmlDefinitionsTests
         Assert.Single(r.Get<TribeDef>(BaseKinds.Tribe, "bavarian").Buildings);
     }
 
+    /// <summary>
+    /// The final fixes (<c>&lt;FinalFixes&gt;</c>, mods.md §14.1): their updates wait for the third sub-stage and then see what
+    /// every update did; anything but an update in them is an error with its line.
+    /// </summary>
+    [Fact]
+    public void AFinalFixRunsInTheThirdSubStageAfterTheUpdates()
+    {
+        const string fixes = """
+            <Defs>
+              <Update kind="building" key="oxenBreeding" Name="Updated"/>
+              <FinalFixes>
+                <Update kind="building" key="oxenBreeding" Size="9"/>
+                <Update kind="tribe" key="bavarian"><Buildings><Remove>oxenBreeding</Remove></Buildings></Update>
+              </FinalFixes>
+            </Defs>
+            """;
+        var r = Base();
+        Assert.Empty(Apply(r, DataSubStage.Definitions, fixes));
+        Assert.Empty(Apply(r, DataSubStage.Updates, fixes));
+        var ox = r.Get<BuildingDef>(BaseKinds.Building, "oxenBreeding");
+        Assert.Equal(("Updated", 6), (ox.Name, ox.Size));
+        Assert.Empty(Apply(r, DataSubStage.FinalFixes, fixes));
+        Assert.Equal(("Updated", 9), (ox.Name, ox.Size));
+        r.Freeze();
+        Assert.Empty(r.Get<TribeDef>(BaseKinds.Tribe, "bavarian").Buildings);
+
+        var wrong = Apply(Base(), DataSubStage.FinalFixes, "<Defs>\n  <FinalFixes>\n    <Building key=\"late\"/>\n  </FinalFixes>\n</Defs>");
+        Assert.Equal("defs/test.xml:3: Building: <FinalFixes> holds <Update> elements only: an entry is defined in the definitions", Assert.Single(wrong));
+    }
+
     [Fact]
     public void AnUpdateAddsToATribesBuildingsAndTheFreezeResolvesIt()
     {

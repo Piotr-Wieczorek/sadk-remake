@@ -9003,11 +9003,13 @@ static Sadk.Engine.Mods.DeprecatedNames Sadk.Engine.Mods.DeprecatedNames.None { 
 static System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Mods.DeprecatedNames.UsedBy(System.Collections.Generic.IEnumerable<System.Reflection.Assembly> assemblies)
 type interface Sadk.Engine.Mods.IClientMod
 System.Void Sadk.Engine.Mods.IClientMod.OnLoad(Sadk.Engine.Mods.ModContext ctx)
+default System.Void Sadk.Engine.Mods.IClientMod.OnReady(Sadk.Engine.Mods.ModContext ctx)
 default System.Void Sadk.Engine.Mods.IClientMod.OnUnload(Sadk.Engine.Mods.ModContext ctx)
 type interface Sadk.Engine.Mods.ILoadCheck
 System.Void Sadk.Engine.Mods.ILoadCheck.Check(Sadk.Engine.Mods.LoadCheckContext ctx)
 type interface Sadk.Engine.Mods.IMod
 System.Void Sadk.Engine.Mods.IMod.OnLoad(Sadk.Engine.Mods.ModContext ctx)
+default System.Void Sadk.Engine.Mods.IMod.OnReady(Sadk.Engine.Mods.ModContext ctx)
 default System.Void Sadk.Engine.Mods.IMod.OnUnload(Sadk.Engine.Mods.ModContext ctx)
 type interface Sadk.Engine.Mods.ISettingsStage
 System.Void Sadk.Engine.Mods.ISettingsStage.Declare(Sadk.Engine.Mods.ModSettings settings)
@@ -9045,6 +9047,16 @@ System.Boolean Sadk.Engine.Mods.MapOutlook.Refused { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Mods.MapOutlook.Reasons { get; }
 System.String Sadk.Engine.Mods.MapOutlook.Full { get; }
 System.String Sadk.Engine.Mods.MapOutlook.Line { get; }
+type sealed class Sadk.Engine.Mods.MapScriptSurface
+Sadk.Engine.Mods.MapScriptSurface.ctor()
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Mods.MapScriptSurface.Usings { get; }
+System.Collections.Generic.IReadOnlyList<System.String>? Sadk.Engine.Mods.MapScriptSurface.TriggersOf(System.String type)
+System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.Collections.Generic.IReadOnlyList<System.String>>> Sadk.Engine.Mods.MapScriptSurface.BaseClasses { get; }
+System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.String>> Sadk.Engine.Mods.MapScriptSurface.ModsOwn { get; }
+System.String Sadk.Engine.Mods.MapScriptSurface.Fingerprint { get; }
+System.Void Sadk.Engine.Mods.MapScriptSurface.AddBaseClass(System.Type type, params System.String[] triggers)
+System.Void Sadk.Engine.Mods.MapScriptSurface.AddModsOwn(System.Type type, System.String what)
+System.Void Sadk.Engine.Mods.MapScriptSurface.AddUsing(System.String space)
 type sealed record Sadk.Engine.Mods.ModContentKind : System.IEquatable<Sadk.Engine.Mods.ModContentKind>
 Sadk.Engine.Mods.ModContentKind.ctor(System.String Name, System.Func<System.String, System.Boolean> Matches, System.Boolean AffectsSimulation, System.Boolean InHash)
 System.Boolean Sadk.Engine.Mods.ModContentKind.AffectsSimulation { get; init; }
@@ -9070,6 +9082,7 @@ Sadk.Engine.Data.ModLog Sadk.Engine.Mods.ModContext.Log { get; init; }
 Sadk.Engine.Intents.IntentEmitter Sadk.Engine.Mods.ModContext.Intents { get; init; }
 Sadk.Engine.Mods.MapAdmission? Sadk.Engine.Mods.ModContext.EnteredMap { get; init; }
 Sadk.Engine.Mods.MapGate? Sadk.Engine.Mods.ModContext.Maps { get; init; }
+Sadk.Engine.Mods.MapScriptSurface Sadk.Engine.Mods.ModContext.MapScripts { get; init; }
 Sadk.Engine.Mods.ModContext.ctor() [obsolete ]
 Sadk.Engine.Mods.ModManifest Sadk.Engine.Mods.ModContext.Manifest { get; init; }
 Sadk.Engine.Mods.ModSettings Sadk.Engine.Mods.ModContext.Settings { get; init; }
@@ -9077,6 +9090,7 @@ Sadk.Engine.Mods.PatchBlame Sadk.Engine.Mods.ModContext.PatchersOf(System.Except
 Sadk.Engine.Mods.PresentationDocuments? Sadk.Engine.Mods.ModContext.Documents { get; }
 Sadk.Engine.Mods.Registrar Sadk.Engine.Mods.ModContext.Registrar { get; }
 Sadk.Engine.Mods.RegistrySet Sadk.Engine.Mods.ModContext.Registries { get; init; }
+Sadk.Engine.Mods.ServiceContainer Sadk.Engine.Mods.ModContext.Services { get; init; }
 Sadk.Engine.Registry.Registry Sadk.Engine.Mods.ModContext.Registry { get; }
 Sadk.Engine.Simulation.MatchScriptSupport? Sadk.Engine.Mods.ModContext.MatchScripts { get; }
 Sadk.Engine.Simulation.SimulationCatalog? Sadk.Engine.Mods.ModContext.Simulation { get; }
@@ -9107,6 +9121,17 @@ type sealed record Sadk.Engine.Mods.ModReferenceCheck+Result : System.IEquatable
 Sadk.Engine.Mods.ModReferenceCheck+Result.ctor(System.Collections.Generic.IReadOnlyList<System.String> Missing, System.Collections.Generic.IReadOnlyList<System.String> Unmarked)
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Mods.ModReferenceCheck+Result.Missing { get; init; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Mods.ModReferenceCheck+Result.Unmarked { get; init; }
+type abstract class Sadk.Engine.Mods.ModSettingAttribute : System.Attribute
+System.Double Sadk.Engine.Mods.ModSettingAttribute.Max { get; set; }
+System.Double Sadk.Engine.Mods.ModSettingAttribute.Min { get; set; }
+System.Int32 Sadk.Engine.Mods.ModSettingAttribute.Order { get; set; }
+System.Object? Sadk.Engine.Mods.ModSettingAttribute.Default { get; set; }
+System.String Sadk.Engine.Mods.ModSettingAttribute.Description { get; set; }
+System.String Sadk.Engine.Mods.ModSettingAttribute.Name { get; }
+System.String? Sadk.Engine.Mods.ModSettingAttribute.Section { get; set; }
+System.String[]? Sadk.Engine.Mods.ModSettingAttribute.Choices { get; set; }
+abstract Sadk.Engine.Mods.SettingScope Sadk.Engine.Mods.ModSettingAttribute.Scope { get; }
+protected Sadk.Engine.Mods.ModSettingAttribute.ctor(System.String name)
 System.Boolean Sadk.Engine.Mods.ModSettings.Has(System.String name)
 System.Object Sadk.Engine.Mods.ModSettings.MatchDefault(System.String name)
 System.Object Sadk.Engine.Mods.ModSettings.Value(System.String name)
@@ -9134,6 +9159,11 @@ System.Boolean Sadk.Engine.Mods.NamedRegistry<T>.TryGet(System.String name, out 
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Mods.NamedRegistry<T>.Names { get; }
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, T?>> Sadk.Engine.Mods.NamedRegistry<T>.Entries { get; }
 System.IDisposable Sadk.Engine.Mods.NamedRegistry<T>.Register(System.String name, T? value)
+type sealed class Sadk.Engine.Mods.OptionsSectionAttribute : System.Attribute
+Sadk.Engine.Mods.OptionsSectionAttribute.ctor(System.String id)
+System.String Sadk.Engine.Mods.OptionsSectionAttribute.Id { get; }
+System.String? Sadk.Engine.Mods.OptionsSectionAttribute.Tab { get; set; }
+System.String? Sadk.Engine.Mods.OptionsSectionAttribute.Title { get; set; }
 type record struct Sadk.Engine.Mods.Registrar : System.IEquatable<Sadk.Engine.Mods.Registrar>
 Sadk.Engine.Mods.Registrar.ctor(Sadk.Engine.Mods.RegistrySet Scope, System.String Owner)
 Sadk.Engine.Mods.RegistrySet Sadk.Engine.Mods.Registrar.Scope { get; init; }
@@ -9206,6 +9236,7 @@ Sadk.Engine.Mods.ServiceContainer.ctor()
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Type, System.Type>> Sadk.Engine.Mods.ServiceContainer.Offered { get; }
 System.IDisposable Sadk.Engine.Mods.ServiceContainer.Provide<T>(T service)
 System.IDisposable? Sadk.Engine.Mods.ServiceContainer.Wrap<T>(System.Func<T?, T?> create)
+System.Object? Sadk.Engine.Mods.ServiceContainer.Get(System.Type service)
 System.Void Sadk.Engine.Mods.ServiceContainer.Clear()
 T? Sadk.Engine.Mods.ServiceContainer.Get<T>()
 type sealed class Sadk.Engine.Mods.SetHandover
@@ -9217,6 +9248,9 @@ type enum Sadk.Engine.Mods.SettingScope : System.Int32
 enum Sadk.Engine.Mods.SettingScope.Match = 1
 enum Sadk.Engine.Mods.SettingScope.Startup = 0
 enum Sadk.Engine.Mods.SettingScope.User = 2
+type sealed class Sadk.Engine.Mods.UserSettingAttribute : Sadk.Engine.Mods.ModSettingAttribute
+Sadk.Engine.Mods.UserSettingAttribute.ctor(System.String name)
+override Sadk.Engine.Mods.SettingScope Sadk.Engine.Mods.UserSettingAttribute.Scope { get; }
 type abstract class Sadk.Engine.Registry.AttachedSection : Sadk.Engine.Registry.DefSection
 protected Sadk.Engine.Registry.AttachedSection.ctor()
 type sealed class Sadk.Engine.Registry.CanonicalNameAttribute : System.Attribute
@@ -9367,6 +9401,29 @@ Sadk.Engine.Registry.Registry Sadk.Engine.Registry.ValidationContext.Registry { 
 Sadk.Engine.Registry.RegistryEntry Sadk.Engine.Registry.ValidationContext.Entry { get; }
 System.Void Sadk.Engine.Registry.ValidationContext.Error(System.String message)
 System.Void Sadk.Engine.Registry.ValidationContext.Warning(System.String message)
+type sealed record Sadk.Engine.Settings.SettingDescriptor : System.IEquatable<Sadk.Engine.Settings.SettingDescriptor>
+Sadk.Engine.Mods.SettingScope Sadk.Engine.Settings.SettingDescriptor.Scope { get; init; }
+Sadk.Engine.Settings.SettingDescriptor.ctor(System.String Owner, System.String Name, Sadk.Engine.Mods.SettingScope Scope, System.Object Default, System.String Description, System.Collections.Generic.IReadOnlyList<System.String>? Choices = null, System.Double Min = NaN, System.Double Max = NaN)
+System.Boolean Sadk.Engine.Settings.SettingDescriptor.Accepts(System.Object value)
+System.Boolean Sadk.Engine.Settings.SettingDescriptor.HasRange { get; }
+System.Boolean Sadk.Engine.Settings.SettingDescriptor.IsNumber { get; }
+System.Collections.Generic.IReadOnlyList<System.Double>? Sadk.Engine.Settings.SettingDescriptor.Offered { get; init; }
+System.Collections.Generic.IReadOnlyList<System.String>? Sadk.Engine.Settings.SettingDescriptor.Choices { get; init; }
+System.Double Sadk.Engine.Settings.SettingDescriptor.Max { get; init; }
+System.Double Sadk.Engine.Settings.SettingDescriptor.Min { get; init; }
+System.Double Sadk.Engine.Settings.SettingDescriptor.Step { get; init; }
+System.Int32 Sadk.Engine.Settings.SettingDescriptor.ChoiceIndex(System.Object value)
+System.Object Sadk.Engine.Settings.SettingDescriptor.ChoiceValue(System.Int32 index)
+System.Object Sadk.Engine.Settings.SettingDescriptor.Default { get; init; }
+System.Object Sadk.Engine.Settings.SettingDescriptor.FromNumber(System.Double v)
+System.Object? Sadk.Engine.Settings.SettingDescriptor.Parse(System.String text)
+System.String Sadk.Engine.Settings.SettingDescriptor.Description { get; init; }
+System.String Sadk.Engine.Settings.SettingDescriptor.Format(System.Object value)
+System.String Sadk.Engine.Settings.SettingDescriptor.Name { get; init; }
+System.String Sadk.Engine.Settings.SettingDescriptor.Owner { get; init; }
+System.String Sadk.Engine.Settings.SettingDescriptor.TextKey { get; init; }
+System.String? Sadk.Engine.Settings.SettingDescriptor.Check(System.Object value)
+System.Type Sadk.Engine.Settings.SettingDescriptor.Type { get; }
 type sealed record Sadk.Engine.Simulation.ActionTimerStarted : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.ActionTimerStarted>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
 Sadk.Engine.Simulation.ActionTimerStarted.ctor(Sadk.Engine.Simulation.EntityId Entity, System.Int32 Kind, System.Single TotalTicks)
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.ActionTimerStarted.Entity { get; init; }
@@ -10325,13 +10382,13 @@ System.Collections.Generic.IReadOnlyList<System.Int32> Sadk.Engine.Simulation.Ma
 System.Int32 Sadk.Engine.Simulation.MatchDecided.Declared { get; init; }
 System.Int32 Sadk.Engine.Simulation.MatchDecided.Tick { get; init; }
 override System.Type Sadk.Engine.Simulation.MatchDecided.EqualityContract { protected get; }
-type sealed class Sadk.Engine.Simulation.MatchSettingAttribute : System.Attribute
+type sealed class Sadk.Engine.Simulation.MatchSettingAttribute : Sadk.Engine.Mods.ModSettingAttribute
 Sadk.Engine.Simulation.MatchSettingAttribute.ctor(System.String name)
-System.String Sadk.Engine.Simulation.MatchSettingAttribute.Name { get; }
+override Sadk.Engine.Mods.SettingScope Sadk.Engine.Simulation.MatchSettingAttribute.Scope { get; }
 type sealed class Sadk.Engine.Simulation.MatchSettings
-Sadk.Engine.Mods.SettingDeclaration? Sadk.Engine.Simulation.MatchSettings.Find(System.String name)
+Sadk.Engine.Settings.SettingDescriptor? Sadk.Engine.Simulation.MatchSettings.Find(System.String name)
 System.Boolean Sadk.Engine.Simulation.MatchSettings.Has(System.String name)
-System.Collections.Generic.IEnumerable<Sadk.Engine.Mods.SettingDeclaration> Sadk.Engine.Simulation.MatchSettings.Declarations { get; }
+System.Collections.Generic.IEnumerable<Sadk.Engine.Settings.SettingDescriptor> Sadk.Engine.Simulation.MatchSettings.Declarations { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.MatchSettings.Apply(System.Collections.Generic.IEnumerable<System.ValueTuple<System.String, System.String>> record)
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.String>> Sadk.Engine.Simulation.MatchSettings.Record { get; }
 System.Int32 Sadk.Engine.Simulation.MatchSettings.Count { get; }
@@ -11073,9 +11130,9 @@ protected T Sadk.Engine.Simulation.StackedPiece<TSelf, TContract>.TopmostOf<T>()
 protected T? Sadk.Engine.Simulation.StackedPiece<TSelf, TContract>.NextBelowOf<T>()
 type abstract class Sadk.Engine.Simulation.StackedRule<TRule> : Sadk.Engine.Simulation.Layer<TRule>
 protected Sadk.Engine.Simulation.StackedRule<TRule>.ctor(TRule below)
-type sealed class Sadk.Engine.Simulation.StartupSettingAttribute : System.Attribute
+type sealed class Sadk.Engine.Simulation.StartupSettingAttribute : Sadk.Engine.Mods.ModSettingAttribute
 Sadk.Engine.Simulation.StartupSettingAttribute.ctor(System.String name)
-System.String Sadk.Engine.Simulation.StartupSettingAttribute.Name { get; }
+override Sadk.Engine.Mods.SettingScope Sadk.Engine.Simulation.StartupSettingAttribute.Scope { get; }
 type sealed record Sadk.Engine.Simulation.StatisticsSampled : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.SimEvent>, System.IEquatable<Sadk.Engine.Simulation.StatisticsSampled>
 Sadk.Engine.Simulation.StatisticsSampled.ctor(System.Int32 Player, System.Int32 Series, System.Int32 Value)
 System.Int32 Sadk.Engine.Simulation.StatisticsSampled.Player { get; init; }

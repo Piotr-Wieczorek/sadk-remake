@@ -23,7 +23,7 @@ namespace NavalCombatFix.Combat;
 public sealed class RetreatByShip(IHomelessSettler below) : HomelessSettler(below)
 {
     /// <summary><c>ValidRetreatHarbors</c>: the harbours a ship picks stranded soldiers up from; <see cref="RetreatHarbours.Own"/> is off.</summary>
-    [MatchSetting(NavalSettings.ValidRetreatHarbors)] public RetreatHarbours Harbours { get; set; } = RetreatHarbours.Neutral;
+    [MatchSetting(NavalSettings.ValidRetreatHarbors)] public RetreatHarbours Harbours { get; set; }
 
     /// <summary>
     /// <c>retreat.cpp</c> <c>move_to_home</c>: a stranded soldier (going home, state 3; life points left; on no ship) gets a ship

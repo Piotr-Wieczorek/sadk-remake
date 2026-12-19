@@ -44,7 +44,7 @@ public sealed class NavalMission(IMilitaryMission below) : MilitaryMission(below
     [MatchSetting(NavalSettings.ShipLostOnDefeat)] public bool ShipLostOnDefeat { get; set; }
 
     /// <summary><c>PickupTimeout</c>: the ticks a pickup waits for its soldiers.</summary>
-    [MatchSetting(NavalSettings.PickupTimeout)] public int PickupTimeout { get; set; } = 1200;
+    [MatchSetting(NavalSettings.PickupTimeout)] public int PickupTimeout { get; set; }
 
     /// <inheritdoc/>
     protected override bool UpdateState(in MissionContext c, int state)

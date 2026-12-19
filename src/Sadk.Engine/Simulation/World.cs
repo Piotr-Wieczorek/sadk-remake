@@ -167,7 +167,7 @@ public sealed partial class World : IWorldView
         // system took ticks again when that system is left out
         systemTypes = catalog.Systems.Where(s => s.RunsWith(MatchSettings)).ToArray();
         var made = systemTypes.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
-        systems = systemTypes.Select(s => s.Create()).ToArray();
+        systems = systemTypes.Select(s => s.Create(MatchSettings)).ToArray();
         ticks = systemTypes.Select(s => s.ReplacedBy is null || !made.Contains(s.ReplacedBy)).ToArray();
         periods = systemTypes.Select(s => s.Every).ToArray();
         for (int i = 0; i < systems.Length; i++)

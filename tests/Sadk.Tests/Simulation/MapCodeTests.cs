@@ -314,6 +314,33 @@ public sealed class MapCodeTests
             p => p.Contains("async method Later", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// What a script is compiled with is what the set's mods registered (<see cref="MapScriptSurface"/>): without core.game's
+    /// registration a script does not see its namespaces; a type a mod adds to the mods' own is refused as the engine's are.
+    /// </summary>
+    [Fact]
+    public void AScriptIsCheckedAgainstWhatTheModsRegistered()
+    {
+        if (!MatchKit.Available) return;
+        var cache = Path.Combine(Path.GetTempPath(), $"sadk-map-surface-{Guid.NewGuid():N}");
+        try
+        {
+            var compiler = new SourceCompiler(cache);
+            string[] Check(MapScriptSurface surface, string code) =>
+                new MapScriptBuild(compiler, surface).Check("valley", [File("script/Start.cs", code)]).Select(MapScriptBuild.Line).ToArray();
+            Assert.Contains(Check(new MapScriptSurface(), "class A : MapScript { }"), p => p.Contains("CS0246", StringComparison.Ordinal));
+            var surface = MatchKit.CoreGameMapScripts();
+            surface.AddModsOwn(typeof(InvalidOperationException), "a failure of a mod's own");
+            Assert.Empty(Check(surface, "class A : MapScript { }"));
+            Assert.Contains(Check(surface, "class A : MapScript { } class Boom : InvalidOperationException { }"),
+                p => p.Contains("error: Boom is a failure of a mod's own, which is fixed before a match starts", StringComparison.Ordinal));
+        }
+        finally
+        {
+            if (Directory.Exists(cache)) Directory.Delete(cache, true);
+        }
+    }
+
     [Fact]
     public void TheProofScriptHasNoWarnings()
     {

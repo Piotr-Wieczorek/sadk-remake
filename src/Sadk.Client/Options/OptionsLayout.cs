@@ -631,7 +631,7 @@ public static class OptionsLayout
     /// A mod setting's control: a combo box for a switch or a list of choices, a slider for a number with a range, an edit
     /// field otherwise.
     /// </summary>
-    public static XElement ModElement(SettingDeclaration d, Func<string, bool> hasText)
+    public static XElement ModElement(SettingDescriptor d, Func<string, bool> hasText)
     {
         string name = "mod" + KeyName(d.Name), label = ModLabel(d, hasText);
         if (d.Default is bool) return Combo(name, OffOn, label);
@@ -648,7 +648,7 @@ public static class OptionsLayout
     /// <summary>
     /// A mod number's slider: a position per whole number for an integer (at most 201), a hundredth of the range for a fraction.
     /// </summary>
-    public static (int SnapCount, string Format) ModSlider(SettingDeclaration d) =>
+    public static (int SnapCount, string Format) ModSlider(SettingDescriptor d) =>
         d.Default is int ? ((d.Max - d.Min) is >= 1 and <= 200 ? (int)(d.Max - d.Min) + 1 : 0, "%.0f") : (101, "%.2f");
 
     /// <summary>
@@ -661,7 +661,7 @@ public static class OptionsLayout
     /// </summary>
     public static string ActionLabel(string action, Func<string, bool> hasText) => hasText("!" + action) ? "!" + action : action;
 
-    static string ModLabel(SettingDeclaration d, Func<string, bool> hasText) =>
+    static string ModLabel(SettingDescriptor d, Func<string, bool> hasText) =>
         hasText("!" + d.Name) ? "!" + d.Name : d.Description.Length > 0 ? d.Description : d.Name;
 
     /// <summary>

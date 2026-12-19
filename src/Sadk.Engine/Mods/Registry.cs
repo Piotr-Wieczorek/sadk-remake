@@ -635,6 +635,14 @@ public class ServiceContainer
     }
 
     /// <summary>
+    /// The service of a type, as <see cref="Get{T}"/>: what constructor injection asks for a parameter of that type.
+    /// </summary>
+    public object? Get(Type service)
+    {
+        lock (offered) return offered.TryGetValue(service, out var offers) ? offers[^1].Service : null;
+    }
+
+    /// <summary>
     /// Offers <paramref name="service"/> as the scope's <typeparamref name="T"/>, over any earlier offer. Disposing the
     /// result withdraws exactly this offer, so the one it covered is the service again; the scope withdraws every offer
     /// when it ends.

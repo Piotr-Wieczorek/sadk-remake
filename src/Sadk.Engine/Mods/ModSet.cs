@@ -268,6 +268,18 @@ public sealed partial class ModSet : IModObjects
     public RegistrySet Registries { get; }
 
     /// <summary>
+    /// The set's services by type (<see cref="ModContext.Services"/>): the engine's (the settings, the registry, the file system,
+    /// the open registries, the asset cache, the texts, the map gate and admission where the run has them, from the load on the
+    /// simulation's catalog and the presentation documents) and what the mods offer. Withdrawn when the set is unloaded.
+    /// </summary>
+    public ServiceContainer Services { get; } = new();
+
+    /// <summary>
+    /// What a map's C# script is compiled with, as the set's mods registered it (<see cref="ModContext.MapScripts"/>).
+    /// </summary>
+    public MapScriptSurface MapScripts { get; private set; } = new();
+
+    /// <summary>
     /// Loads the mods in the given order (from <c>LoadOrder.Resolve</c>). On any error everything loaded so far is taken
     /// back and a <c>ModLoadException</c> lists the diagnostics, each with its mod.
     /// </summary>
@@ -296,6 +308,15 @@ public sealed partial class ModSet : IModObjects
         propertiesLibrary.Attach(Properties);
         var engineLibrary = propertiesLibrary;
         LuaLibraries.Add(LuaContext.DataStage, new LuaLibraryEntry(engineLibrary.TableName, EngineOwner, state => state.Install(engineLibrary)));
+        // the engine's services, which a mod's classes take as constructor parameters
+        Services.Provide(Settings);
+        Services.Provide(Registry);
+        Services.Provide(host.Vfs);
+        Services.Provide(Registries);
+        if (host.AssetCache is { } assets) Services.Provide(assets);
+        if (host.Text is { } text) Services.Provide(text);
+        if (host.Maps is { } maps) Services.Provide(maps);
+        if (host.EnteredMap is { } entered) Services.Provide(entered);
         // step 2: files, layers, contexts
         foreach (var source in order)
         {
@@ -314,6 +335,8 @@ public sealed partial class ModSet : IModObjects
                 Maps = host.Maps,
                 Registry = Registry,
                 Registries = Registries,
+                Services = Services,
+                MapScripts = MapScripts,
             };
             var loaded = new LoadedMod { Source = source, Files = files, Context = ctx, AssetsLayer = host.AssetsLayerOf(source, files) };
             mods.Add(loaded);
@@ -344,11 +367,11 @@ public sealed partial class ModSet : IModObjects
             foreach (var loader in m.Context.AssetLoaders) host.AssetLoaders.Register(loader, m.Id);
         }
         host.AssetCache?.Clear();
-        // step 4: settings stage
+        // step 4: settings stage — the stages each mod added, then what its code declares by attribute (mods.md §6.2)
         foreach (var m in mods)
         {
             Settings.SetTitle(m.Id, m.Source.Manifest.Title);
-            Call(m, diagnostics, () => { foreach (var s in m.Context.SettingsStages) Settings.Declare(m.Id, s); }, "settings stage");
+            Call(m, diagnostics, () => Settings.DeclareMod(m.Id, m.Code, m.Context.SettingsStages), "settings stage");
         }
         Settings.SetValues(host.SettingValues);
         if (diagnostics.HasErrors) return;
@@ -370,6 +393,7 @@ public sealed partial class ModSet : IModObjects
         Documents = new PresentationDocuments(host.Vfs, mods.Select(m => (m.Id, m.Files)), host.Log);
         Documents.BuildPatched();
         foreach (var m in mods) m.Context.Documents = Documents;
+        Services.Provide(Documents);
         diagnostics.AddRange(Documents.Problems);
         if (diagnostics.HasErrors) return;
         // step 8: intents — every mod's attributes and intents.xml, merged in load order, patched, checked, bound to
@@ -381,6 +405,12 @@ public sealed partial class ModSet : IModObjects
         Intents = IntentTable.Build(sources, doc => documents.Patch(IntentTable.FileName, doc));
         diagnostics.AddRange(Intents.Diagnostics);
         foreach (var w in Intents.Diagnostics.Warnings) host.Log($"intents: warning: {w}");
+        if (diagnostics.HasErrors) return;
+        // step 9: ready — the set is loaded, its settings read, its registry frozen, its catalogs built; every entry point
+        // reads what it could not in OnLoad (mods.md §6.1, §7.2), simulation side first
+        foreach (var m in mods) Call(m, diagnostics, () => { foreach (var e in m.Entries) e.OnReady(m.Context); }, "OnReady");
+        if (diagnostics.HasErrors) return;
+        foreach (var m in mods) Call(m, diagnostics, () => { foreach (var e in m.ClientEntries) e.OnReady(m.Context); }, "client OnReady");
     }
 
     void BuildSimulation(Diagnostics diagnostics)
@@ -416,11 +446,12 @@ public sealed partial class ModSet : IModObjects
         // a world takes the set's simulation patches again when it is made, so a patch made after the load is caught (P7, P8)
         catalog.PatchSource = SimulationPatches;
         Simulation = catalog;
+        Services.Provide(catalog);
         MatchScripts = new MatchScriptSupport(LuaLibraries, Properties?.Creates ?? Array.Empty<CreateCall>())
         {
             // a map's C# script compiles against what the set's source mods do, and the simulation code of them all; both are
             // asked when it is compiled and loaded, and answer nothing once the set is gone
-            Code = new MapScriptBuild(host.Sources,
+            Code = new MapScriptBuild(host.Sources, MapScripts,
                 () => mods.SelectMany(m => m.SimulationCode.Select(asm => ReferenceTo(m, asm))).ToList(),
                 name => mods.SelectMany(m => m.SimulationCode).FirstOrDefault(a => a.GetName().Name == name.Name), host.Log),
         };
@@ -754,7 +785,7 @@ public sealed partial class ModSet : IModObjects
     void ApplyDefinitions(LoadedMod m, DataSubStage stage, Diagnostics diagnostics)
     {
         var files = DefinitionFiles(m.Files).ToList();
-        if (files.Count == 0 || stage == DataSubStage.FinalFixes) return;
+        if (files.Count == 0) return;
         var assemblies = new List<Assembly> { typeof(Registry.Def).Assembly };
         foreach (var other in mods)
         {
@@ -852,6 +883,8 @@ public sealed partial class ModSet : IModObjects
         Settings = new ModSettings();
         Documents = null;
         Intents = null;
+        Services.Clear();
+        MapScripts = new MapScriptSurface();
         ClearPatches();
         IsLoaded = false;
         return contexts;

@@ -36,6 +36,36 @@ public sealed class LoadOrderTests : IDisposable
             catalog.Mods.Where(m => m.ChangesSimulation).Select(m => m.Id).Order(StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// <c>&lt;LoadBefore&gt;</c> (mods.md §5): an edge of the load order without a dependency. The named mod comes after the
+    /// naming one when both are in the set; absent, it is no error; it closes a cycle with dependencies as any edge does; a mod
+    /// cannot name a built-in mod there.
+    /// </summary>
+    [Fact]
+    public void LoadBeforeOrdersWithoutADependency()
+    {
+        var game = kit.Mod("core.game", folder: "../base-core.game");
+        kit.Mod("alpha");
+        kit.Mod("zeta", extra: Deps("<LoadBefore id=\"alpha\"/>", "<LoadBefore id=\"absent\"/>"));
+        var catalog = kit.Catalog(ModSource.BuiltIn(game));
+        Assert.Empty(catalog.Problems);
+        Assert.Equal(new[] { "alpha", "absent" }, catalog.Find("zeta")!.Manifest.LoadBefore);
+        Assert.Empty(catalog.Find("zeta")!.Manifest.Dependencies);
+        var (order, errors) = LoadOrder.Resolve(catalog, new[] { "alpha", "zeta" });
+        Assert.Empty(errors);
+        Assert.Equal(new[] { "core.game", "zeta", "alpha" }, order.Select(m => m.Id));
+        // without the named mod the naming one loads alone
+        Assert.Equal(new[] { "core.game", "zeta" }, LoadOrder.Resolve(catalog, new[] { "zeta" }).Order.Select(m => m.Id));
+
+        kit.Mod("loop", extra: Deps("<Requires id=\"beta\"/>", "<LoadBefore id=\"beta\"/>"));
+        kit.Mod("beta");
+        kit.Mod("early", extra: Deps("<LoadBefore id=\"core.game\"/>"));
+        catalog = kit.Catalog(ModSource.BuiltIn(game));
+        Assert.Contains("cycle", Assert.Single(LoadOrder.Resolve(catalog, new[] { "loop", "beta" }).Errors.Errors).Message);
+        var early = Assert.Single(LoadOrder.Resolve(catalog, new[] { "early" }).Errors.Errors);
+        Assert.Equal(("early", "cannot load before core.game: the built-in mods load before every other mod"), (early.Owner, early.Message));
+    }
+
     [Fact]
     public void DependenciesFirstThenIdsOrdinal()
     {

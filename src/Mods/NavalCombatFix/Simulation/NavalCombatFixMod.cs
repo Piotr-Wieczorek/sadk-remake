@@ -1,4 +1,5 @@
 using Sadk.Engine.Mods;
+using Sadk.Engine.Simulation;
 
 namespace NavalCombatFix;
 
@@ -14,7 +15,7 @@ namespace NavalCombatFix;
 /// </summary>
 public sealed class NavalCombatFixMod : IMod
 {
-    public void OnLoad(ModContext ctx) => ctx.AddSettingsStage(new NavalSettings());
+    public void OnLoad(ModContext ctx) { }
 }
 
 /// <summary>
@@ -37,9 +38,22 @@ public enum RetreatHarbours
 /// The mod's switches and values, the original mod's <c>navalcombatfix.ini</c> section <c>[NavalCombatFix]</c> with its
 /// defaults: match settings (mods.md §6.2), so a match starts with the options' values and keeps them (saved, logged and
 /// checksummed; a joiner takes the host's). Labelled on the Options screen by <c>!navalcombatfix.&lt;name&gt;</c>. A piece
-/// reads one through a <c>[MatchSetting]</c> property.
+/// reads one through a <c>[MatchSetting]</c> property; each is declared here, once.
 /// </summary>
-public sealed class NavalSettings : ISettingsStage
+[OptionsSection("navalcombatfix", Tab = "game")]
+[MatchSetting(AttackersBySea, Default = true, Order = 1, Description = "Attackers gather through their own harbours")]
+[MatchSetting(DefendersBySea, Default = true, Order = 2, Description = "Defenders cross the water")]
+[MatchSetting(AttackFromOwnLanding, Default = true, Order = 3, Description = "An own harbour within a target's range makes it attackable")]
+[MatchSetting(ValidRetreatHarbors, Default = RetreatHarbours.Neutral, Order = 4, Description = "The harbours ships pick stranded soldiers up from")]
+[MatchSetting(ProximityOverOwnRoutes, Default = true, Order = 5, Description = "Own sea routes count for the enemy distance")]
+[MatchSetting(NeutralLandings, Default = true, Order = 6, Description = "Neutral harbours without room for a colony are landings")]
+[MatchSetting(CrossingDistance, Default = 0, Min = 0, Max = 24, Order = 7, Description = "The cells a sea crossing counts as")]
+[MatchSetting(PickupTimeout, Default = 1200, Min = 0, Max = 12000, Order = 8, Description = "The ticks a ship waits for soldiers")]
+[MatchSetting(LandingReach, Default = 9, Min = 0, Max = 24, Order = 9, Description = "The cells a landing may lie beyond a target's range (0: the game's rule)")]
+[MatchSetting(ShipLostOnDefeat, Default = false, Order = 10, Description = "A lost fight by sea sinks its ship")]
+[MatchSetting(HarborMustHaveGarrison, Default = true, Order = 11, Description = "A harbour without a street to a military building can be taken over")]
+[MatchSetting(BorrowStreetShips, Default = true, Order = 12, Description = "A fight may borrow the ship of another sea street")]
+public static class NavalSettings
 {
     /// <summary>Attackers gather through their own harbours: a building across the water sends its soldiers by ship.</summary>
     public const string AttackersBySea = "attackersBySea";
@@ -76,22 +90,4 @@ public sealed class NavalSettings : ISettingsStage
 
     /// <summary>A fight over a route without a ship may take the player's nearest ship from another sea street.</summary>
     public const string BorrowStreetShips = "borrowStreetShips";
-
-    public void Declare(ModSettings settings)
-    {
-        // on the engine's game tab, after core.game's options (mods.md §6.2)
-        settings.Section("navalcombatfix", tab: "game");
-        settings.Bool(AttackersBySea, true, SettingScope.Match, "Attackers gather through their own harbours");
-        settings.Bool(DefendersBySea, true, SettingScope.Match, "Defenders cross the water");
-        settings.Bool(AttackFromOwnLanding, true, SettingScope.Match, "An own harbour within a target's range makes it attackable");
-        settings.Enum(ValidRetreatHarbors, RetreatHarbours.Neutral, SettingScope.Match, "The harbours ships pick stranded soldiers up from");
-        settings.Bool(ProximityOverOwnRoutes, true, SettingScope.Match, "Own sea routes count for the enemy distance");
-        settings.Bool(NeutralLandings, true, SettingScope.Match, "Neutral harbours without room for a colony are landings");
-        settings.Int(CrossingDistance, 0, 0, 24, SettingScope.Match, "The cells a sea crossing counts as");
-        settings.Int(PickupTimeout, 1200, 0, 12000, SettingScope.Match, "The ticks a ship waits for soldiers");
-        settings.Int(LandingReach, 9, 0, 24, SettingScope.Match, "The cells a landing may lie beyond a target's range (0: the game's rule)");
-        settings.Bool(ShipLostOnDefeat, false, SettingScope.Match, "A lost fight by sea sinks its ship");
-        settings.Bool(HarborMustHaveGarrison, true, SettingScope.Match, "A harbour without a street to a military building can be taken over");
-        settings.Bool(BorrowStreetShips, true, SettingScope.Match, "A fight may borrow the ship of another sea street");
-    }
 }

@@ -206,10 +206,22 @@ public sealed record SystemType(string Id, string Owner, Type Type, string? Afte
     /// </summary>
     public bool RunsWith(MatchSettings settings) => Switch is null || settings.Get<bool>(Switch);
 
-    internal SimSystem Create()
+    /// <summary>
+    /// The system's setting properties (<see cref="StartupSettingAttribute"/>, <see cref="MatchSettingAttribute"/>), each set
+    /// when a world makes the system.
+    /// </summary>
+    internal IReadOnlyList<RuleParameter> Parameters { get; init; } = Array.Empty<RuleParameter>();
+
+    /// <summary>
+    /// The system for a world whose match has <paramref name="settings"/>: its setting properties take their values (a startup
+    /// setting's as the set was collected, a match setting's the match's).
+    /// </summary>
+    internal SimSystem Create(MatchSettings settings)
     {
         var ctor = Type.GetConstructor(Type.EmptyTypes) ?? throw new InvalidOperationException($"{Type.FullName} needs a public constructor without parameters");
-        return (SimSystem)ctor.Invoke(null);
+        var system = (SimSystem)ctor.Invoke(null);
+        foreach (var p in Parameters) p.Property.SetValue(system, p.Value(settings));
+        return system;
     }
 }
 

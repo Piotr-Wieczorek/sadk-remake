@@ -470,7 +470,7 @@ public sealed partial class OptionsPanel : Control
     }
 
     // a user setting changes at once; a startup setting is kept for the next load of the mods (the game keeps both in the profile)
-    void SetMod(SettingDeclaration d, object value)
+    void SetMod(SettingDescriptor d, object value)
     {
         if (loading || mods is null || !d.Accepts(value) || Equals(mods.NextValue(d.Name), value)) return;
         if (d.Scope == SettingScope.Startup) mods.SetPending(d.Name, value);

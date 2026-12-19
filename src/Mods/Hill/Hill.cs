@@ -22,33 +22,25 @@ public sealed class HillMod : IMod
 {
     public void OnLoad(ModContext ctx)
     {
-        ctx.AddSettingsStage(new HillSettings());
         ctx.ExtendLuaTable(LuaContext.Match, new HillFunctions());
     }
 }
 
 /// <summary>
-/// The hill's startup settings, on core.game's GAME tab.
+/// The names of the hill's startup settings, on core.game's GAME tab: the switch is declared on <see cref="HillMatches"/>, the
+/// numbers on <see cref="HoldTheHill"/>.
 /// </summary>
-public sealed class HillSettings : ISettingsStage
+[OptionsSection("hill", Title = "!hill", Tab = "game")]
+public static class HillSettings
 {
     public const string HoldTheHill = "holdTheHill", Ticks = "hillTicks", Radius = "hillRadius", X = "hillX", Y = "hillY";
-
-    public void Declare(ModSettings settings)
-    {
-        settings.Section("hill", "!hill", tab: "game");
-        settings.Bool(HoldTheHill, false, SettingScope.Startup, "A match is won by holding the hill");
-        settings.Int(Ticks, 3000, 1, 100000, SettingScope.Startup, "The ticks the hill must be held");
-        settings.Int(Radius, 3, 0, 12, SettingScope.Startup, "The hill's radius in cells");
-        settings.Int(X, -1, -1, 4096, SettingScope.Startup, "The hill's column (-1: the map's middle)");
-        settings.Int(Y, -1, -1, 4096, SettingScope.Startup, "The hill's row (-1: the map's middle)");
-    }
 }
 
 /// <summary>
 /// With the setting on, every match but a scenario is a match for the hill.
 /// </summary>
 [SlotImplementation(Setting = HillSettings.HoldTheHill)]
+[StartupSetting(HillSettings.HoldTheHill, Default = false, Description = "A match is won by holding the hill")]
 public sealed class HillMatches(IVictoryConditionRule below) : VictoryConditionLayer(below)
 {
     public override string Condition(in VictoryConditionQuery q) => q.Mode == WinConditions.Scenario ? base.Condition(q) : HoldTheHill.Name;
@@ -91,10 +83,17 @@ public sealed class HoldTheHill : VictoryCondition
 {
     public const string Name = "hill.hold";
 
-    [StartupSetting(HillSettings.Ticks)] public int Ticks { get; set; } = 3000;
-    [StartupSetting(HillSettings.Radius)] public int Radius { get; set; } = 3;
-    [StartupSetting(HillSettings.X)] public int X { get; set; } = -1;
-    [StartupSetting(HillSettings.Y)] public int Y { get; set; } = -1;
+    [StartupSetting(HillSettings.Ticks, Default = 3000, Min = 1, Max = 100000, Description = "The ticks the hill must be held")]
+    public int Ticks { get; set; }
+
+    [StartupSetting(HillSettings.Radius, Default = 3, Min = 0, Max = 12, Description = "The hill's radius in cells")]
+    public int Radius { get; set; }
+
+    [StartupSetting(HillSettings.X, Default = -1, Min = -1, Max = 4096, Description = "The hill's column (-1: the map's middle)")]
+    public int X { get; set; }
+
+    [StartupSetting(HillSettings.Y, Default = -1, Min = -1, Max = 4096, Description = "The hill's row (-1: the map's middle)")]
+    public int Y { get; set; }
 
     /// <summary>
     /// The hill's middle cell.

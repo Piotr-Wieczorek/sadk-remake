@@ -6,28 +6,24 @@ using Sadk.Engine.Simulation;
 namespace Fleet;
 
 /// <summary>
-/// The fleet's setting: how many ferries of a player serve one sea route.
+/// The fleet's entry point; its setting, how many ferries of a player serve one sea route, is declared on
+/// <see cref="FerriesPerRoute.Ferries"/>.
 /// </summary>
 public sealed class FleetMod : IMod
 {
-    public void OnLoad(ModContext ctx) => ctx.AddSettingsStage(new FleetSettings());
+    public void OnLoad(ModContext ctx) { }
 }
 
 /// <summary>
-/// The fleet's startup settings, on the options' Game tab.
+/// The fleet's startup settings' names, on the options' Game tab.
 /// </summary>
-public sealed class FleetSettings : ISettingsStage
+[OptionsSection("fleet", Title = "!fleet", Tab = "game")]
+public static class FleetSettings
 {
     /// <summary>
     /// The ferries of a player per sea route (<see cref="FerriesPerRoute"/>).
     /// </summary>
     public const string Ferries = "ferriesPerRoute";
-
-    public void Declare(ModSettings settings)
-    {
-        settings.Section("fleet", "!fleet", tab: "game");
-        settings.Int(Ferries, 2, 1, 8, SettingScope.Startup, "The ferries of a player that serve one sea route");
-    }
 }
 
 /// <summary>
@@ -38,7 +34,8 @@ public sealed class FleetSettings : ISettingsStage
 [SlotImplementation]
 public sealed class FerriesPerRoute(IRouteCapacityRule below) : RouteCapacityLayer(below)
 {
-    [StartupSetting(FleetSettings.Ferries)] public int Ferries { get; set; } = 2;
+    [StartupSetting(FleetSettings.Ferries, Default = 2, Min = 1, Max = 8, Description = "The ferries of a player that serve one sea route")]
+    public int Ferries { get; set; }
 
     public override int Capacity(in RouteCapacityQuery q) => q.Ferry ? Math.Max(Ferries, base.Capacity(q)) : base.Capacity(q);
 }

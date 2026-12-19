@@ -32,6 +32,26 @@ public class CoreGameMod : IMod
         foreach (var library in MatchLibraries(ctx.Text)) ctx.AddLuaLibrary(LuaContext.Match, library);
         ctx.AddDataStage(new CoreGameDataStage());
         ctx.AddLoadCheck(new CoreGameLoadCheck());
+        RegisterMapScripts(ctx.MapScripts);
+    }
+
+    /// <summary>
+    /// What a map's C# script is compiled with from the base game (docs/remake/map-editor.md §6.2): the base game's namespaces
+    /// and the simulation's as usings, and <see cref="MapScript.MapScript"/> as the base class with its triggers, whose methods a
+    /// save names.
+    /// </summary>
+    public static void RegisterMapScripts(MapScriptSurface surface)
+    {
+        foreach (var space in new[]
+                 {
+                     "Core.Game", "Core.Game.Map", "Core.Game.MapScript", "Core.Game.Village", "Core.Game.Settlers", "Core.Game.Navy", "Core.Game.Sacrifices",
+                     "Sadk.Engine.Simulation", "Sadk.Engine.Registry", "Sadk.Engine.Content",
+                 })
+            surface.AddUsing(space);
+        surface.AddBaseClass(typeof(MapScript.MapScript),
+            nameof(MapScript.MapScript.After), nameof(MapScript.MapScript.AfterTicks), nameof(MapScript.MapScript.Every),
+            nameof(MapScript.MapScript.EveryTicks), nameof(MapScript.MapScript.When), nameof(MapScript.MapScript.On),
+            nameof(MapScript.MapScript.Cancel), nameof(MapScript.MapScript.IsWaiting));
     }
 }
 
