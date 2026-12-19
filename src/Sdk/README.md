@@ -2947,10 +2947,10 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `LobbyMaterialPassSlot`, `LobbyMaterialPlan`, `LobbyMaterialProviders`, `LobbyMaterialVariants`, `LobbyPassMask`,
   `LobbyPassSlot`, `LobbyPlannedPass`, `LobbyRenderOptions`, `LobbyTechnique`, `LobbyZoneLight`,
   `OriginalLobbyMaterials`
-- `Sadk.Presentation.Rendering`: `IWorldLayer`, `MeshSurfaces`, `RenderGlobals.Declare`, `RenderServices`,
-  `WorldLayers.Register`, `WorldRenderer.Camera`, `WorldRenderer.CameraProcessPriority`, `WorldRenderer.Focus`,
-  `WorldRenderer.Preparing`, `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`,
-  `WorldServices.Register`
+- `Sadk.Presentation.Rendering`: `IWorldLayer`, `MeshSurfaces`, `PipelineWarmup` (since 0.3), `RenderGlobals.Declare`,
+  `RenderServices`, `WorldLayers.Register`, `WorldRenderer.Camera`, `WorldRenderer.CameraProcessPriority`,
+  `WorldRenderer.Focus`, `WorldRenderer.Preparing`, `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`,
+  `WorldRenderer.SetView`, `WorldRenderer.Warmup` (since 0.3), `WorldServices.Register`
 - `Sadk.Presentation.Settings`: `InputActions.Declare`, `InputActions.Remove`
 - `Sadk.Presentation.Simulation`: `SimDriver.Hold` (since 0.3)
 - `Sadk.Presentation.Ui`: `CursorMode`, `CursorState`, `GoodSlot`, `IPreparingView` (since 0.3), `UiCursor`,

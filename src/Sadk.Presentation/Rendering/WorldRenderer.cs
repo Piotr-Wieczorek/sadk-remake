@@ -164,6 +164,13 @@ public partial class WorldRenderer : Node3D
     public MirrorRequests Mirror { get; } = new();
 
     /// <summary>
+    /// The looks drawn once while the world's first picture is made, so their pipelines exist before play
+    /// (<see cref="PipelineWarmup"/>): a layer adds what its world does not show yet but can.
+    /// </summary>
+    [ModApi(Since = "0.3")]
+    public PipelineWarmup Warmup { get; } = new();
+
+    /// <summary>
     /// The renderer's layers, in the order they are shown.
     /// </summary>
     public IReadOnlyList<IWorldLayer> Layers => layers;
@@ -171,7 +178,7 @@ public partial class WorldRenderer : Node3D
     /// <summary>
     /// Whether a layer still makes the first picture of the shown world in the background
     /// (<see cref="IWorldLayer.Preparing"/>), or the mirror still draws its first pictures
-    /// (<see cref="MirrorView.Warming"/>).
+    /// (<see cref="MirrorView.Warming"/>), or looks are still drawn ahead of their use (<see cref="PipelineWarmup.Pending"/>).
     /// </summary>
     [ModApi]
     public bool Preparing
@@ -180,7 +187,7 @@ public partial class WorldRenderer : Node3D
         {
             foreach (var l in layers)
                 if (l.Preparing) return true;
-            return Environment.Mirror.Warming;
+            return Environment.Mirror.Warming || Warmup.Pending;
         }
     }
 
@@ -410,6 +417,7 @@ public partial class WorldRenderer : Node3D
         for (int i = layers.Count - 1; i >= 0; i--) layers[i].Clear();
         Services.Clear();
         Mirror.Clear();
+        Warmup.Clear();
         Environment.Reset();
         IsShowing = false;
     }
@@ -493,6 +501,7 @@ public partial class WorldRenderer : Node3D
         foreach (var l in layers)
             using (FrameProfile.Time(l, "Frame")) l.Frame(gameDelta);
         using (FrameProfile.Time("Environment.Frame")) Environment.Frame();
+        if (IsInsideTree()) Warmup.Frame(GetWorld3D().Scenario, Camera);
         ViewJumped = false;
     }
 

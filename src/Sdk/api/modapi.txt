@@ -11240,6 +11240,16 @@ default System.Void Sadk.Presentation.Rendering.IWorldLayer.Report(System.Collec
 type static class Sadk.Presentation.Rendering.MeshSurfaces
 static System.Void Sadk.Presentation.Rendering.MeshSurfaces.Add(Godot.ArrayMesh mesh, Godot.Mesh+PrimitiveType primitive, Godot.Collections.Array arrays, Godot.Mesh+ArrayFormat flags = 0)
 static System.Void Sadk.Presentation.Rendering.MeshSurfaces.Add(Godot.Rid mesh, Godot.RenderingServer+PrimitiveType primitive, Godot.Collections.Array arrays, Godot.RenderingServer+ArrayFormat flags = 0)
+type sealed class Sadk.Presentation.Rendering.PipelineWarmup
+Sadk.Presentation.Rendering.PipelineWarmup.ctor()
+System.Boolean Sadk.Presentation.Rendering.PipelineWarmup.Pending { get; }
+System.Int32 Sadk.Presentation.Rendering.PipelineWarmup.Drawn { get; }
+System.Void Sadk.Presentation.Rendering.PipelineWarmup.Add(Godot.Rid mesh, System.UInt32 layers, System.Boolean batched)
+System.Void Sadk.Presentation.Rendering.PipelineWarmup.Clear()
+System.Void Sadk.Presentation.Rendering.PipelineWarmup.Frame(Godot.Rid scenario, Godot.Camera3D camera)
+const System.Int32 Sadk.Presentation.Rendering.PipelineWarmup.Frames = 3
+const System.Single Sadk.Presentation.Rendering.PipelineWarmup.Distance = 8
+const System.Single Sadk.Presentation.Rendering.PipelineWarmup.Scale = 0.0001
 static System.IDisposable Sadk.Presentation.Rendering.RenderGlobals.Declare(System.String name, Godot.RenderingServer+GlobalShaderParameterType type, Godot.Variant value)
 type sealed class Sadk.Presentation.Rendering.RenderServices
 Sadk.Presentation.Rendering.RenderServices.ctor()
@@ -11250,6 +11260,7 @@ T? Sadk.Presentation.Rendering.RenderServices.Get<T>()
 static System.IDisposable Sadk.Presentation.Rendering.WorldLayers.Register(System.String world, System.String name, System.Int32 order, System.Func<Sadk.Presentation.Rendering.IWorldLayer> create)
 Godot.Camera3D Sadk.Presentation.Rendering.WorldRenderer.Camera { get; }
 Godot.Vector3 Sadk.Presentation.Rendering.WorldRenderer.Focus { get; }
+Sadk.Presentation.Rendering.PipelineWarmup Sadk.Presentation.Rendering.WorldRenderer.Warmup { get; }
 Sadk.Presentation.Rendering.RenderServices Sadk.Presentation.Rendering.WorldRenderer.Services { get; }
 System.Boolean Sadk.Presentation.Rendering.WorldRenderer.Preparing { get; }
 System.Single Sadk.Presentation.Rendering.WorldRenderer.ReferenceEyeDistance { get; }

@@ -97,7 +97,10 @@ while the match loads. `RenderingServer.FreeRid` of a drawing instance waited ab
 character batch is kept for reuse instead, `CharacterLayer.LeaveBatch`). And nothing a match can show is loaded when it
 first shows: the match's load prepares the buildings, characters, settler colours, goods and tools
 (`BuildingLayer.Prepare`, `CharacterLayer.Prepare`, `ItemLayer.Prepare`); a type built mid-frame read its files and
-compiled its shader there (40 to 85 ms). The `SLOW FRAME` line's parts (`--stats`) name such a hitch.
+compiled its shader there (40 to 85 ms). The map objects' part: one object of every object shader the map does not use
+is built and drawn once under the loading panel (`ObjectLayer`, `WorldRenderer.Warmup`, renderer.md §8.7), and the
+ground patterns a match can sow are loaded with the map's (renderer.md §10.6 "Pictures"). The `SLOW FRAME` line's parts
+(`--stats`) name such a hitch in the driver's share of a frame; the `LONG FRAME` line names the engine's.
 
 A simulation type's serialisation lives in one place, next to the type: its Store file (`Building.Store.cs`,
 `Ship.Store.cs`, `VillageSystem.Store.cs`), or the type's own file for a small type without one (a movie, a training
@@ -375,6 +378,13 @@ driver, each feed of `WorldFeeds.Apply` (`feeds.streets`, `feeds.settlers`, ...)
 runs outside the driver's frame (the selection, the info box, the cursor's pick and marker, the hover tooltip, the selection
 ring following a ship), is timed by `UiFrameProfile` the same way and logged as `SLOW UI <ms>` when its parts reach 4 ms.
 A left click on the world logs `core.game.select: click at (x, y), ray building <id>: <what it selected>`.
+
+The engine's share of a frame, which no section of ours times, has a line of its own with `--stats`: a frame of 50 ms or
+more, or one in which the graphics driver built pipelines while drawing or for the surface cache (the two causes that hold
+a frame: a look drawn for the first time), is logged as `LONG FRAME t=<s> frame=<ms> setup=<ms> main cpu=<ms> mirror
+cpu=<ms> pipelines draw/surface/mesh/background=<n>/<n>/<n>/<n>` (`MapViewStats`; Godot's
+`RenderingServer.RenderingInfo.PipelineCompilations*`, also in the `STATS` line per window). A look that builds pipelines
+in the middle of play belongs into the warm-up (renderer.md §8.7).
 
 A quit that has not ended 10 s after it began (`SADK_QUIT_WATCH=<seconds>` sets the time) writes a report to the standard
 error and to `<user data>/logs/quit-hang-<time>.txt` (`Sadk.Game.QuitWatch`): the quit's last step, every thread of the process

@@ -133,7 +133,15 @@ internal sealed class TerrainGpu : IDisposable
         public required (int W, int H, Image.Format F) Key;
         public readonly List<string> References = new();
         public Texture2DArray? Texture;
+        // the texture's layers (the pictures and the free layers after them), the free layers it is made with, a layer's bytes
+        public int Capacity, Spare;
+        public long LayerBytes;
     }
+
+    /// <summary>
+    /// How many patterns the map does not hold were loaded with it (<see cref="MapData.LaterPatterns()"/>).
+    /// </summary>
+    public int PatternsAhead { get; }
 
     // one layer of a cell triangle: its dense pattern, kind (0 the solid layer, 1 a blend layer held at one corner, 2 at two)
     // and blend corner (0 to 2, the corner the transition mask is centred on)
@@ -278,12 +286,17 @@ internal sealed class TerrainGpu : IDisposable
         dirty = new bool[byChunk.Length];
         counts = new int[chain.Count];
 
-        // the patterns the cells use, their pictures and table rows
+        // the patterns the cells use, their pictures and table rows; after them those the content can put on the map later
+        // (MapData.LaterPatterns: a sown field's), so that their pictures are in the arrays before play
         w = map.Width; h = map.Height;
         var used = new List<int>();
         var seen = new HashSet<int>();
         foreach (int id in map.Patterns)
             if (seen.Add(id)) used.Add(id);
+        int onMap = used.Count;
+        foreach (int id in data.LaterPatterns())
+            if (seen.Add(id)) used.Add(id);
+        PatternsAhead = used.Count - onMap;
         AddPatterns(used);
 
         // the map's data: heights, normals and (refined) slopes per fine vertex; every cell triangle's layers; the blocks' scales
@@ -347,7 +360,9 @@ internal sealed class TerrainGpu : IDisposable
         }
         GD.Print($"terrain on the graphics processor: {batches.Count} batches, {nodes.Count} nodes, {instances} quad instances over {grid.Count} blocks, "
                  + $"chunks of {chunk} x {chunk} blocks, {arrays.Count} picture arrays, {materials.Count} materials, "
-                 + string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{DataBytes / 1048576.0:0.0} MB of map data ({chain.Detail})"));
+                 + string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{DataBytes / 1048576.0:0.0} MB of map data ({chain.Detail}), ")
+                 + string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                     $"{PictureBytes.Bytes / 1048576.0:0.0} MB of pictures ({PictureCount.Pictures} and {arrays.Sum(a => a.Capacity - a.References.Count)} free layers, {PictureBytes.Spare / 1048576.0:0.0} MB; {PatternsAhead} patterns loaded ahead)"));
     }
 
     int ChunkOf(int b) => (b / grid.Columns / chunk) * chunkColumns + b % grid.Columns / chunk;
@@ -787,8 +802,9 @@ internal sealed class TerrainGpu : IDisposable
     }
 
     // pictures new to the arrays, each read into an image and put into the array of its size and format (a compressed
-    // picture under CompressedMinTexels and every uncompressed one as RGBA8); an array that gains pictures is made again from
-    // its files. Past PictureSlots arrays a picture is scaled into the RGBA8 array nearest its size (reported)
+    // picture under CompressedMinTexels and every uncompressed one as RGBA8): into a free layer of the array's texture when
+    // it has one, else the array is made again from its files with free layers after them (SpareLayers). Past PictureSlots
+    // arrays a picture is scaled into the RGBA8 array nearest its size (reported)
     void PlacePictures(List<string> references)
     {
         var grown = new Dictionary<int, List<(string Reference, Image Image)>>();
@@ -823,6 +839,14 @@ internal sealed class TerrainGpu : IDisposable
         foreach (var (a, fresh) in grown)
         {
             var arr = arrays[a];
+            // room in the texture: each new picture into its layer, nothing else changes
+            if (arr.Texture is not null && arr.References.Count <= arr.Capacity)
+            {
+                foreach (var (reference, img) in fresh) arr.Texture.UpdateLayer(img, arr.References.IndexOf(reference));
+                PicturesPlaced += fresh.Count;
+                continue;
+            }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             var images = new Godot.Collections.Array<Image>();
             foreach (var reference in arr.References)
             {
@@ -830,15 +854,42 @@ internal sealed class TerrainGpu : IDisposable
                 var img = f >= 0 ? fresh[f].Image : Read(reference) is { } again ? Fit(again, arr.Key) : null;
                 images.Add(img ?? Image.CreateEmpty(arr.Key.W, arr.Key.H, true, Image.Format.Rgba8));
             }
+            // the free layers after them, in the pictures' own size, format and mipmaps (their content is never sampled); an
+            // array that ran out of them during play gets twice as many
+            arr.LayerBytes = images[0].GetDataSize();
+            arr.Spare = arr.Texture is null ? TerrainLayer.PictureSpareLayers(arr.LayerBytes) : Math.Max(TerrainLayer.PictureSpareLayers(arr.LayerBytes), arr.Spare * 2);
+            for (int i = 0; i < arr.Spare; i++) images.Add((Image)images[0].Duplicate());
             var texture = new Texture2DArray();
             var err = texture.CreateFromImages(images);
             if (err != Error.Ok) note($"terrain picture array {a} ({arr.Key.W} x {arr.Key.H} {arr.Key.F}): {err}");
             var old = arr.Texture;
             arr.Texture = texture;
+            arr.Capacity = images.Count;
             RenderGlobals.Set(PicturesGlobal(a), texture);
-            old?.Dispose();
+            if (old is not null)
+            {
+                old.Dispose();
+                ArraysRemade++;
+                GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"terrain: picture array {a} ({arr.Key.W} x {arr.Key.H} {arr.Key.F}) made again in {sw.Elapsed.TotalMilliseconds:0.0} ms: {arr.References.Count} pictures, {arr.Spare} free layers, {arr.Capacity * arr.LayerBytes / 1048576.0:0.0} MB"));
+            }
         }
     }
+
+    /// <summary>
+    /// How many pictures went into a free layer of their array after the arrays were made, and how many times an array
+    /// without one was made again (<see cref="TerrainLayer.PictureSpareLayers"/>).
+    /// </summary>
+    public int PicturesPlaced { get; private set; }
+
+    /// <inheritdoc cref="PicturesPlaced"/>
+    public int ArraysRemade { get; private set; }
+
+    /// <summary>
+    /// The video memory of the picture arrays, and the part of it their free layers take.
+    /// </summary>
+    public (long Bytes, long Spare) PictureBytes =>
+        (arrays.Sum(a => a.Capacity * a.LayerBytes), arrays.Sum(a => (a.Capacity - a.References.Count) * a.LayerBytes));
 
     // a picture in an array's size and format: as it is when it already has them, else as RGBA8 scaled to the size
     static Image Fit(Image img, (int W, int H, Image.Format F) key)

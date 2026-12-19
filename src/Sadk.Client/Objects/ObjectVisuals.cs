@@ -107,6 +107,8 @@ public sealed class ObjectVisuals
     // the materials of entries that reflect or have variants, so a change of the reflection mode swaps their shaders
     readonly List<(ShaderMaterial Material, FxEntry Fx, ObjectPass Pass)> reflective = new();
     readonly Dictionary<string, ObjectVisual?> byElement = new(StringComparer.Ordinal);
+    // the shader files some built visual's material uses
+    readonly HashSet<string> usedShaders = new(StringComparer.OrdinalIgnoreCase);
     readonly HashSet<string> reported = new(StringComparer.Ordinal);
     // the clusters of the meshType="extended" elements, by element
     readonly Dictionary<string, (SadkMesh, ArrayMesh, int, SadkPrimitive)?> extended = new(StringComparer.Ordinal);
@@ -175,14 +177,65 @@ public sealed class ObjectVisuals
         return v;
     }
 
-    ObjectVisual? Build(string name)
-    {
-        if (!settings.Elements.TryGetValue(name, out var e)) { Report($"{name}: no <LandscapeElement>"); return null; }
-        // a remake shader path in the element's shader attribute (renderer.md §5.2), else the .fx through the shader map
-        FxEntry? fx = e.Shader.EndsWith(".gdshader", StringComparison.OrdinalIgnoreCase)
+    // an element's shader map entry: a remake shader path in its shader attribute (renderer.md §5.2), else the .fx through
+    // the shader map
+    FxEntry? FxOf(LandscapeElement e) =>
+        e.Shader.EndsWith(".gdshader", StringComparison.OrdinalIgnoreCase)
             ? new FxEntry(e.Shader, e.Shader, null, ShaderMap.PlainKind, false, false,
                 Enum.GetValues<ObjectPass>().ToDictionary(p => p, _ => e.Shader))
             : shaders.Find(e.Shader, e.Type);
+
+    /// <summary>
+    /// How many elements <see cref="BuildUnused"/> builds at most for one shader file that none of them turned out to use
+    /// (an element's render state depends on its textures, known only once it is built).
+    /// </summary>
+    public const int UnusedTries = 3;
+
+    /// <summary>
+    /// Builds, for every shader file the settings' elements can be drawn with and no built visual uses, an element that is
+    /// drawn with it, and returns those visuals: the looks a world does not show yet but a match can bring (a crop, a
+    /// planted tree, a mod's object), for <see cref="Sadk.Presentation.Rendering.PipelineWarmup"/>. The elements are tried in
+    /// name order; which render states an element takes follows from its blend mode and its entry, and for the plain ones
+    /// from its textures' alpha, so up to <see cref="UnusedTries"/> are built for a file that stays unused. An element that
+    /// cannot be drawn is skipped without a report (the map does not show it).
+    /// </summary>
+    public List<ObjectVisual> BuildUnused()
+    {
+        var built = new List<ObjectVisual>();
+        var tries = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var wanted = new List<string>();
+        foreach (var (name, e) in settings.Elements.OrderBy(x => x.Key, StringComparer.Ordinal))
+        {
+            if (byElement.ContainsKey(name) || FxOf(e) is not { } fx) continue;
+            wanted.Clear();
+            foreach (var pass in PassesOf(e, fx))
+                if (fx.ShaderFor(pass, reflections, out _) is { } path && !usedShaders.Contains(path) && !wanted.Contains(path)
+                    && tries.GetValueOrDefault(path) < UnusedTries)
+                    wanted.Add(path);
+            if (wanted.Count == 0) continue;
+            foreach (var path in wanted) tries[path] = tries.GetValueOrDefault(path) + 1;
+            int before = usedShaders.Count, reports = Log.Count;
+            var v = Get(name);
+            // what the map does not show is not its problem
+            if (Log.Count > reports) Log.RemoveRange(reports, Log.Count - reports);
+            if (v is not null && usedShaders.Count > before) built.Add(v);
+        }
+        return built;
+    }
+
+    // the render states an element's surfaces can take (Build's PassFor): additive, the original's blending (blended or cut
+    // out by the setting), or by each texture's alpha
+    IEnumerable<ObjectPass> PassesOf(LandscapeElement e, FxEntry fx)
+    {
+        if (e.BlendMode == 2) return [ObjectPass.Add];
+        if (e.BlendMode == 1 || fx.PassBlend) return blendedFoliage ? [ObjectPass.Blend, ObjectPass.Cutout] : [ObjectPass.Cutout];
+        return [ObjectPass.Opaque, ObjectPass.Cutout];
+    }
+
+    ObjectVisual? Build(string name)
+    {
+        if (!settings.Elements.TryGetValue(name, out var e)) { Report($"{name}: no <LandscapeElement>"); return null; }
+        var fx = FxOf(e);
         if (fx is null) { Report($"{name}: shader {e.Shader} is not in shaders/fx-map.xml"); return null; }
         var kind = objectVisuals.KindOfType(e.Type) ?? fx.Kind;
 
@@ -247,6 +300,7 @@ public sealed class ObjectVisuals
             Shader shader;
             try { shader = rc.Assets.Load<Shader>(shaderPath, AssetKinds.Shader); }
             catch (AssetLoadException x) { Report($"{name}: {shaderPath}: {x.Message}"); continue; }
+            usedShaders.Add(shaderPath);
             var mat = new ShaderMaterial { Shader = shader };
             if (fx.Mirror || fx.Reflections is { } rv && rv.Modes.Any()) reflective.Add((mat, fx, pass));
             mat.SetShaderParameter("albedo_tex", tex);
@@ -357,6 +411,7 @@ public sealed class ObjectVisuals
     {
         foreach (var v in Resolved) v.Free();
         byElement.Clear();
+        usedShaders.Clear();
         extended.Clear();
         foreach (var a in clusterArrays.Values) a.Dispose();
         clusterArrays.Clear();

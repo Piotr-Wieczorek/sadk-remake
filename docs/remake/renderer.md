@@ -810,6 +810,24 @@ was not traced.
 Faithful: depth of field only, off by default (RR §2.3); the original's bloom never reaches the screen. Refined
 switches: SSAO, anti-aliasing, upscaling, a gentler depth of field (Forward+).
 
+### 8.7 Looks drawn ahead of their use [implemented, the remake's own]
+
+Godot builds a surface's pipelines when the surface first joins the scene, and the first surface of a shader pays for
+the shader; a look that first appears in the middle of play holds that frame (the maintainer's rig, a 1024 × 1024 map,
+2026-12-19: the first crop of a match, the first use of the wheat shader, 90 ms with 3 pipelines built for the surface
+cache). `WorldRenderer.Warmup` (`PipelineWarmup`) takes such looks in a layer's `Show`: a mesh with its materials is put
+before the camera at a size below a pixel for three frames, as a multimesh when its real instances are batches, and the
+renderer counts as preparing meanwhile, so the cost lies under the loading panel. Any layer and any mod may add to it.
+
+- **Map objects**: after placing a match's objects the object layer builds, for every shader file the settings' elements
+  can be drawn with and no placed object uses, one element drawn with it (`ObjectVisuals.BuildUnused`; up to three tries
+  per file, since an element's render state follows from its textures) and hands it over: 17 looks in about 0.4 s on the
+  megagrid and on Steinfjord. The built visuals are the real ones, kept for the match.
+- **The mirror** has its own warm-up (§8.3), **the terrain's pictures** theirs (§10.6 "Pictures").
+- **To see what is left**: a frame of 50 ms or more, or one in which pipelines were built while drawing or for the
+  surface cache, is logged with `--stats` as `LONG FRAME` with the engine's own times and the pipelines built by cause
+  (docs/development.md "Performance").
+
 ## 9. Characters: GPU skinning [draft]
 
 Godot's skinning costs video memory per instance (240 settlers: 211 MB, RR §4.2). Settlers, soldiers, oxen,
@@ -1352,7 +1370,14 @@ chunk, pattern, pass and level), which the merged pass removes.
   decompressed or converted to RGBA8, which is exact, so no picture is resampled or recompressed. The shipped terrain's
   125 pictures (8 to 1024 pixels in five file formats) need 14 arrays this way, 20 as the files are; a map uses fewer
   (MP_6P_ship_ahoi: 10). Beyond 16 arrays (a mod's pictures) the smallest array's pictures are scaled into the RGBA8 array
-  nearest their size, which is reported.
+  nearest their size, which is reported. **A pattern new to the map during play** costs no array: the patterns the
+  content can sow (every deposit type's underground patterns, `MapData.LaterPatterns`: the field and the meadow under a
+  grown stone) are loaded with the map's, and every array is made with free layers after its pictures (as many as 1 MB
+  holds, one to four: `TerrainLayer.PictureSpareLayers`), into which the picture of any other new pattern (a script's, a mod's,
+  the map editor's brush) is uploaded alone. Only an array without a free layer is made again, with twice as many
+  (reported). Making an array again in the middle of play held a frame for 85 ms and the next for 59 ms on the
+  maintainer's rig (a sown field on a 1024 × 1024 map, 2026-12-19); with the patterns loaded ahead the same change is
+  written in 1.5 ms. The free layers cost 5.3 MB of 18.1 MB of pictures on that map and 12.7 of 56.1 MB on Steinfjord.
 - **Instances**: one per drawn cell quad of a block (16 at most), carrying the block's column and row, its level plus 8 ×
   its stitch bits and the quad (`INSTANCE_CUSTOM`). The per-block texture the ground layers read (`sadk_terrain_levels`,
   §10.3 "Layers laid on the ground") is filled from the same levels.

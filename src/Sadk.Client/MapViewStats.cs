@@ -52,6 +52,15 @@ public sealed partial class MapViewStats : Node
     double worstFrame, worstProcess, worstTerrain;
     // the collector's longest pause in one frame of the window, and where the window started (pauses, collections, bytes)
     double worstGc;
+    // Godot's pipeline compilations by cause (RenderingServer.RenderingInfo: while drawing, building the surface cache, loading
+    // a mesh, optimizing in the background), as counted at the last frame and at the window's start
+    readonly long[] pipelinesNow = new long[4], pipelinesAtWindow = new long[4];
+    bool pipelinesRead;
+    static readonly RenderingServer.RenderingInfo[] PipelineCauses =
+    [
+        RenderingServer.RenderingInfo.PipelineCompilationsDraw, RenderingServer.RenderingInfo.PipelineCompilationsSurface,
+        RenderingServer.RenderingInfo.PipelineCompilationsMesh, RenderingServer.RenderingInfo.PipelineCompilationsSpecialization,
+    ];
     TimeSpan gcPause = GC.GetTotalPauseDuration();
     int gen0 = GC.CollectionCount(0), gen1 = GC.CollectionCount(1), gen2 = GC.CollectionCount(2);
     long allocated = GC.GetTotalAllocatedBytes();
@@ -121,6 +130,46 @@ public sealed partial class MapViewStats : Node
         RenderingServer.ViewportSetMeasureRenderTime(renderer.Environment.Mirror.GetViewportRid(), true);
     }
 
+    /// <summary>
+    /// From how many milliseconds on a frame gets a <c>LONG FRAME</c> line.
+    /// </summary>
+    public const double LongFrameMs = 50;
+
+    // a frame of LongFrameMs or more, or one in which the graphics driver built pipelines while drawing or for the surface
+    // cache (the two causes that hold a frame: a look drawn for the first time): its length, the engine's own times for it
+    // (the set-up before the views are drawn, the two views' drawing on the processor) and the pipelines built by cause.
+    // SLOW FRAME names the driver's share of a frame; this line the engine's, which no section of ours times
+    void TakePipelines(double real)
+    {
+        Span<long> made = stackalloc long[4];
+        for (int i = 0; i < 4; i++)
+        {
+            long total = (long)RenderingServer.GetRenderingInfo(PipelineCauses[i]);
+            made[i] = total - pipelinesNow[i];
+            pipelinesNow[i] = total;
+        }
+        if (!pipelinesRead)
+        {
+            pipelinesRead = true;
+            pipelinesNow.CopyTo(pipelinesAtWindow, 0);
+            return;
+        }
+        if (clock < Settle || (made[0] + made[1] == 0 && real * 1000 < LongFrameMs)) return;
+        GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"LONG FRAME t={clock:0.0}s frame={real * 1000:0.0}ms setup={RenderingServer.GetFrameSetupTimeCpu():0.0}ms")
+            + string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $" main cpu={RenderingServer.ViewportGetMeasuredRenderTimeCpu(GetViewport().GetViewportRid()):0.0}ms mirror cpu={RenderingServer.ViewportGetMeasuredRenderTimeCpu(renderer.Environment.Mirror.GetViewportRid()):0.0}ms")
+            + $" pipelines draw/surface/mesh/background={made[0]}/{made[1]}/{made[2]}/{made[3]}");
+    }
+
+    // the window's pipeline compilations by cause
+    string PipelinesLine()
+    {
+        var line = $" pipelines draw/surface/mesh/background={pipelinesNow[0] - pipelinesAtWindow[0]}/{pipelinesNow[1] - pipelinesAtWindow[1]}/{pipelinesNow[2] - pipelinesAtWindow[2]}/{pipelinesNow[3] - pipelinesAtWindow[3]}";
+        pipelinesNow.CopyTo(pipelinesAtWindow, 0);
+        return line;
+    }
+
     // the frame's draws and primitives per view and pass
     void TakePasses()
     {
@@ -162,6 +211,7 @@ public sealed partial class MapViewStats : Node
         var pause = GC.GetTotalPauseDuration();
         double gcMs = (pause - gcPause).TotalMilliseconds;
         gcPause = pause;
+        TakePipelines(real);
         if (clock < Settle)
         {
             (gen0, gen1, gen2, allocated) = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalAllocatedBytes());
@@ -214,6 +264,7 @@ public sealed partial class MapViewStats : Node
         GD.Print(string.Create(c, $"STATS t={clock:0.0}s fps={n / window:0.0} worst frame={worstFrame:0.0}ms process={worstProcess:0.0}ms between={between / n:0.0}ms drawing={drawing / n:0.0}ms sim={((driver?.Host?.TickTotalMs ?? 0) - tickMsAt) / (window * 10):0}% ticks/frame={((driver?.TicksTotal ?? 0) - ticksAt) / n:0.0} owed/frame={((driver?.OwedTotal ?? 0) - owedAt) / n:0.0} consumers={((driver?.ConsumersTotalMs ?? 0) - consumersAt) / n:0.0}ms publish={((driver?.Host?.PublishTotalMs ?? 0) - publishAt) / n:0.00}ms setup={setup / n:0.0}ms terrain={worstTerrain:0.00}ms")
                  + string.Create(c, $" gc={worstGc:0.0}ms gen0/1/2={g0 - gen0}/{g1 - gen1}/{g2 - gen2} alloc={(bytes - allocated) / 1048576.0 / window:0.0}MB/s heap={GC.GetGCMemoryInfo().HeapSizeBytes / 1048576.0:0}MB")
                  + MemoryLine()
+                 + PipelinesLine()
                  + string.Create(c, $" main cpu={mainCpu / n:0.00}ms gpu={mainGpu / n:0.00}ms")
                  + string.Create(c, $" mirror cpu={mirrorCpu / n:0.00}ms gpu={mirrorGpu / n:0.00}ms draws={draws / n:0} primitives={primitives / n:0}")
                  + string.Create(c, $" instances={objects / n:0} | map objects in batches={inBatches}/{withVisual} in view={inView}")

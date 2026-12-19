@@ -169,6 +169,27 @@ public sealed class MapData : IDisposable
     }
 
     /// <summary>
+    /// The patterns the content can put on the map during a match and the map may not hold yet: every deposit type's
+    /// underground patterns (<see cref="DepositDef.UndergroundPatterns"/>, sown under a field or a growing stone:
+    /// <c>NMovie::Working::Update</c> S 0077ebf0), as map pattern ids in definition order, each once. The terrain loads their
+    /// pictures with the map's, so the first sown field uploads nothing in the middle of play; a pattern a script or a mod
+    /// sets beyond these goes into a free layer of its picture array (<see cref="Terrain.TerrainLayer.PictureSpareLayers"/>).
+    /// </summary>
+    public IReadOnlyList<int> LaterPatterns() => LaterPatterns(Registry);
+
+    /// <inheritdoc cref="LaterPatterns()"/>
+    public static IReadOnlyList<int> LaterPatterns(Sadk.Engine.Registry.Registry registry)
+    {
+        var ids = new List<int>();
+        if (!registry.TryGetKind(BaseKinds.Deposit, out _)) return ids;
+        foreach (var e in registry.Entries(BaseKinds.Deposit))
+            if (e.Definition is DepositDef d)
+                foreach (var r in d.UndergroundPatterns)
+                    if (r.Entry?.Id is { } id && !ids.Contains(id)) ids.Add(id);
+        return ids;
+    }
+
+    /// <summary>
     /// The registry's pattern for a map pattern id (<c>pa_*</c>, <c>PatternDef</c>), or null.
     /// </summary>
     public PatternDef? PatternDefOf(int mapPatternId) =>

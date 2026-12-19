@@ -63,6 +63,21 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     public const int MaxNormalTextureSize = 8192;
 
     /// <summary>
+    /// The video memory an array's free layers may take when it is made: <see cref="PictureSpareLayers"/>.
+    /// </summary>
+    public const long PictureSpareBytes = 1L << 20;
+
+    /// <summary>
+    /// How many free layers a picture array of layers of <paramref name="layerBytes"/> bytes is made with: as many as
+    /// <see cref="PictureSpareBytes"/> hold, at least one and at most four. A pattern new to the map during play that was not
+    /// loaded ahead (<see cref="MapData.LaterPatterns()"/>: a script's or a mod's <c>MapModifier::SetCellPattern</c>
+    /// S 00674360, the map editor's brush) then puts its picture into a free layer, one upload of one picture; without one the
+    /// whole array is made again, which held a frame for 85 ms and the next one for 59 ms on the maintainer's rig (a sown
+    /// field, 2026-12-19). An array that runs out of free layers is made again with twice as many.
+    /// </summary>
+    public static int PictureSpareLayers(long layerBytes) => (int)Math.Clamp(PictureSpareBytes / Math.Max(1, layerBytes), 1, 4);
+
+    /// <summary>
     /// The baked normal texture's texels per fine-grid step on a surface: <see cref="NormalTexelsPerStep"/>, fewer where the
     /// texture's longest side would pass <see cref="MaxNormalTextureSize"/>, at least 1. Maps up to 511 × 511 cells keep 4,
     /// 512 × 512 has 3, 768 × 768 2 and 1024 × 1024 1, one texel per vertex step (at 4 its 16386-texel texture passed Godot's

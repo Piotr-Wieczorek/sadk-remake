@@ -250,6 +250,31 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
             source.Removed += Take;
             source.Turned += Turn;
         }
+        WarmUnusedShaders();
+    }
+
+    /// <summary>
+    /// How many object looks the layer handed to the renderer's warm-up at its last <see cref="Show"/>.
+    /// </summary>
+    public int Warmed { get; private set; }
+
+    // one object of every object shader the map does not use is drawn once while the first picture is made
+    // (PipelineWarmup): the first crop or planted tree of a match then builds no pipelines in the middle of play. A map
+    // without a source of changes (the map view) shows what it has and nothing later
+    void WarmUnusedShaders()
+    {
+        Warmed = 0;
+        if (source is null || visuals is null || renderer is null) return;
+        var sw = Stopwatch.StartNew();
+        foreach (var v in visuals.BuildUnused())
+        {
+            renderer.Warmup.Add(v.Mesh, RenderLayers.Objects, batched: true);
+            if (v.ShadowMesh.IsValid) renderer.Warmup.Add(v.ShadowMesh, RenderLayers.Objects, batched: true);
+            Warmed++;
+        }
+        if (Warmed > 0)
+            GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"objects: {Warmed} looks of shaders the map does not use built in {sw.Elapsed.TotalMilliseconds:0} ms, drawn once ahead of their use"));
     }
 
     // a request placed and added
