@@ -382,8 +382,11 @@ A left click on the world logs `core.game.select: click at (x, y), ray building 
 The engine's share of a frame, which no section of ours times, has a line of its own with `--stats`: a frame of 50 ms or
 more, or one in which the graphics driver built pipelines while drawing or for the surface cache (the two causes that hold
 a frame: a look drawn for the first time), is logged as `LONG FRAME t=<s> frame=<ms> setup=<ms> main cpu=<ms> mirror
-cpu=<ms> pipelines draw/surface/mesh/background=<n>/<n>/<n>/<n>` (`MapViewStats`; Godot's
-`RenderingServer.RenderingInfo.PipelineCompilations*`, also in the `STATS` line per window). A look that builds pipelines
+cpu=<ms> pipelines draw/surface/mesh/background=<n>/<n>/<n>/<n> gc=<ms>` (`MapViewStats`; Godot's
+`RenderingServer.RenderingInfo.PipelineCompilations*`, also in the `STATS` line per window). `gc` is the collector's pause
+time since the frame before (`GC.GetTotalPauseDuration`), so the line says whether a long frame was the collector's; the
+`STATS` line has the window's longest pause as `gc` and the pause inside its longest frame as `gc in worst frame`, which
+can be two different frames. A look that builds pipelines
 in the middle of play belongs into the warm-up (renderer.md §8.7).
 
 A quit that has not ended 10 s after it began (`SADK_QUIT_WATCH=<seconds>` sets the time) writes a report to the standard

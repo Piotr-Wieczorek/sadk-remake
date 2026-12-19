@@ -51,7 +51,7 @@ public sealed partial class MapViewStats : Node
     // the longest frame of the window (real time), the longest process step and the terrain's longest main-thread share
     double worstFrame, worstProcess, worstTerrain;
     // the collector's longest pause in one frame of the window, and where the window started (pauses, collections, bytes)
-    double worstGc;
+    double worstGc, worstFrameGc;
     // Godot's pipeline compilations by cause (RenderingServer.RenderingInfo: while drawing, building the surface cache, loading
     // a mesh, optimizing in the background), as counted at the last frame and at the window's start
     readonly long[] pipelinesNow = new long[4], pipelinesAtWindow = new long[4];
@@ -139,7 +139,7 @@ public sealed partial class MapViewStats : Node
     // cache (the two causes that hold a frame: a look drawn for the first time): its length, the engine's own times for it
     // (the set-up before the views are drawn, the two views' drawing on the processor) and the pipelines built by cause.
     // SLOW FRAME names the driver's share of a frame; this line the engine's, which no section of ours times
-    void TakePipelines(double real)
+    void TakePipelines(double real, double gcMs)
     {
         Span<long> made = stackalloc long[4];
         for (int i = 0; i < 4; i++)
@@ -159,7 +159,8 @@ public sealed partial class MapViewStats : Node
             $"LONG FRAME t={clock:0.0}s frame={real * 1000:0.0}ms setup={RenderingServer.GetFrameSetupTimeCpu():0.0}ms")
             + string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $" main cpu={RenderingServer.ViewportGetMeasuredRenderTimeCpu(GetViewport().GetViewportRid()):0.0}ms mirror cpu={RenderingServer.ViewportGetMeasuredRenderTimeCpu(renderer.Environment.Mirror.GetViewportRid()):0.0}ms")
-            + $" pipelines draw/surface/mesh/background={made[0]}/{made[1]}/{made[2]}/{made[3]}");
+            + $" pipelines draw/surface/mesh/background={made[0]}/{made[1]}/{made[2]}/{made[3]}"
+            + string.Create(System.Globalization.CultureInfo.InvariantCulture, $" gc={gcMs:0.0}ms"));
     }
 
     // the window's pipeline compilations by cause
@@ -211,7 +212,7 @@ public sealed partial class MapViewStats : Node
         var pause = GC.GetTotalPauseDuration();
         double gcMs = (pause - gcPause).TotalMilliseconds;
         gcPause = pause;
-        TakePipelines(real);
+        TakePipelines(real, gcMs);
         if (clock < Settle)
         {
             (gen0, gen1, gen2, allocated) = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalAllocatedBytes());
@@ -222,6 +223,9 @@ public sealed partial class MapViewStats : Node
         worstGc = Math.Max(worstGc, gcMs);
         if (Passes) TakePasses();
         terrainMs += tc.Milliseconds;
+        // the collector's pause inside the window's longest frame, beside the window's longest pause (worstGc): the two
+        // maxima can be different frames, and only this one says whether the long frame was the collector's
+        if (real * 1000 > worstFrame) worstFrameGc = gcMs;
         worstFrame = Math.Max(worstFrame, real * 1000);
         worstProcess = Math.Max(worstProcess, Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000);
         between += betweenFrame;
@@ -262,7 +266,7 @@ public sealed partial class MapViewStats : Node
         int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
         long bytes = GC.GetTotalAllocatedBytes();
         GD.Print(string.Create(c, $"STATS t={clock:0.0}s fps={n / window:0.0} worst frame={worstFrame:0.0}ms process={worstProcess:0.0}ms between={between / n:0.0}ms drawing={drawing / n:0.0}ms sim={((driver?.Host?.TickTotalMs ?? 0) - tickMsAt) / (window * 10):0}% ticks/frame={((driver?.TicksTotal ?? 0) - ticksAt) / n:0.0} owed/frame={((driver?.OwedTotal ?? 0) - owedAt) / n:0.0} consumers={((driver?.ConsumersTotalMs ?? 0) - consumersAt) / n:0.0}ms publish={((driver?.Host?.PublishTotalMs ?? 0) - publishAt) / n:0.00}ms setup={setup / n:0.0}ms terrain={worstTerrain:0.00}ms")
-                 + string.Create(c, $" gc={worstGc:0.0}ms gen0/1/2={g0 - gen0}/{g1 - gen1}/{g2 - gen2} alloc={(bytes - allocated) / 1048576.0 / window:0.0}MB/s heap={GC.GetGCMemoryInfo().HeapSizeBytes / 1048576.0:0}MB")
+                 + string.Create(c, $" gc={worstGc:0.0}ms gc in worst frame={worstFrameGc:0.0}ms gen0/1/2={g0 - gen0}/{g1 - gen1}/{g2 - gen2} alloc={(bytes - allocated) / 1048576.0 / window:0.0}MB/s heap={GC.GetGCMemoryInfo().HeapSizeBytes / 1048576.0:0}MB")
                  + MemoryLine()
                  + PipelinesLine()
                  + string.Create(c, $" main cpu={mainCpu / n:0.00}ms gpu={mainGpu / n:0.00}ms")
@@ -278,7 +282,7 @@ public sealed partial class MapViewStats : Node
         window = between = drawing = setup = mainCpu = mainGpu = mirrorCpu = mirrorGpu = draws = primitives = objects = changes = uploads = bookkeeping = 0;
         missed = mirrorMissed = 0;
         terrainMs = 0;
-        worstFrame = worstProcess = worstTerrain = worstGc = 0;
+        worstFrame = worstProcess = worstTerrain = worstGc = worstFrameGc = 0;
         (gen0, gen1, gen2, allocated) = (g0, g1, g2, bytes);
     }
 
