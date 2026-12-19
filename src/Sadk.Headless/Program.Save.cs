@@ -59,17 +59,20 @@ static partial class Program
             var stepping = Stopwatch.StartNew();
             var tickTimes = new List<(double Ms, int Tick, string Part)>(ticks);
             double slowMs = SlowTickOption(world, opts);
+            long allocated = 0;
             for (int t = 0; t < ticks; t++)
             {
+                long a0 = GC.GetAllocatedBytesForCurrentThread();
                 long t0 = Stopwatch.GetTimestamp();
                 var stepped = host.Step(1).Records;
                 double tickMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+                allocated += GC.GetAllocatedBytesForCurrentThread() - a0;
                 PrintSlowTick(world, tickMs, slowMs);
                 var check = stepped.Select(r => r.Checksum).FirstOrDefault(c => c is not null);
                 tickTimes.Add((tickMs, world.Tick, check is { } c ? NetTickCheck.PartName(c.Part, world.CheckParts) : "-"));
             }
             Console.WriteLine($"{ticks} ticks in {stepping.ElapsedMilliseconds} ms");
-            PrintTickTimes(tickTimes);
+            PrintTickTimes(tickTimes, allocated);
         }
         Console.WriteLine($"tick {world.Tick}: state hash {world.ComputeStateHash():x8}");
         if (opts.ContainsKey("hash-cost")) PrintHashCost(world, IntOption(opts, "hash-cost", 20));

@@ -17,7 +17,7 @@ public sealed partial class TransportSystem
 {
     readonly List<NeedGood> needs = new();
     readonly NeedIndex<NeedGood> openNeeds = new();
-    readonly Dictionary<EntityId, List<NeedGood>> needsOf = new();
+    readonly Entities.IdIndex<List<NeedGood>> needsOf = new();
     readonly Dictionary<Package, NeedGood> servedBy = new();
     RegistryEntry? carrierGood;
     bool carrierGoodLooked;

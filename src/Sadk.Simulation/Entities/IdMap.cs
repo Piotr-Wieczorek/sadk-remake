@@ -4,9 +4,9 @@ using Sadk.Engine.Simulation;
 namespace Core.Game.Entities;
 
 /// <summary>
-/// Entities by id, as the original's id maps hold them: walked by ascending id, and looked up through a hash table beside the
-/// tree, because a tick looks ids up far more often than it adds, removes or walks them. The table is never walked, so no order
-/// depends on it.
+/// Entities by id, as the original's id maps hold them: walked by ascending id, and looked up through an index beside the
+/// tree (<see cref="IdIndex{T}"/>: the id's value finds the entity), because a tick looks ids up far more often than it adds,
+/// removes or walks them. The index is never walked, so no order depends on it.
 /// </summary>
 public sealed class IdMap<T> where T : class
 {
@@ -14,7 +14,7 @@ public sealed class IdMap<T> where T : class
     // allocates its stack at every walk), added at the end as ids grow, inserted by a binary search otherwise
     readonly List<EntityId> ids = new();
     readonly List<T> values = new();
-    readonly Dictionary<EntityId, T> table = new();
+    readonly IdIndex<T> table = new();
 
     public int Count => table.Count;
 

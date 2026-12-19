@@ -199,11 +199,14 @@ static partial class Program
                 var records = new List<Sadk.Session.TickRecord>();
                 var tickTimes = new List<(double Ms, int Tick, string Part)>(ticks);
                 double slowMs = SlowTickOption(world, opts);
+                long allocated = 0;
                 for (int t = 0; t < ticks; t++)
                 {
+                    long a0 = GC.GetAllocatedBytesForCurrentThread();
                     long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                     var stepped = host.Step(1).Records;
                     double tickMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+                    allocated += GC.GetAllocatedBytesForCurrentThread() - a0;
                     PrintSlowTick(world, tickMs, slowMs);
                     records.AddRange(stepped);
                     var check = stepped.Select(r => r.Checksum).FirstOrDefault(c => c is not null);
@@ -213,7 +216,7 @@ static partial class Program
                             countdowns.Add($"  tick {world.Tick}: building {b.Id} ({b.Type?.Key} of player {b.Owner} at {b.Cell}): destroy countdown {b.DestroyCountdown} started");
                 }
                 frame = new Sadk.Session.FrameTicks(records, ticks, false);
-                PrintTickTimes(tickTimes);
+                PrintTickTimes(tickTimes, allocated);
             }
             long ms = clock.ElapsedMilliseconds;
             // a script's milestones and its end summary cover the ticks run after it
@@ -288,9 +291,12 @@ static partial class Program
         Console.WriteLine($"  slow tick {world.Tick}: {tickMs:F1} ms: {string.Join(", ", parts)}");
     }
 
-    static void PrintTickTimes(List<(double Ms, int Tick, string Part)> times)
+    // the tick times, and the bytes the ticks allocated on the thread that ran them (the host's step: the systems, the net tick
+    // check, the records), a tick on average
+    static void PrintTickTimes(List<(double Ms, int Tick, string Part)> times, long allocated)
     {
         if (times.Count == 0) return;
+        Console.WriteLine($"allocated a tick: {allocated / (double)times.Count / 1024:F1} KB ({allocated} bytes in {times.Count} ticks)");
         var sorted = times.Select(t => t.Ms).Order().ToArray();
         Console.WriteLine($"tick times (ms): mean {sorted.Average():F2}, median {sorted[sorted.Length / 2]:F2}, " +
                           $"p99 {sorted[Math.Min(sorted.Length - 1, (int)(sorted.Length * 0.99))]:F2}, slowest {sorted[^1]:F2}");

@@ -124,7 +124,8 @@ public sealed partial class StreetNetSystem
         if (flag.SearchMark >= 0) return;
         flag.SearchMark = 1;
         collected.Add(flag);
-        foreach (var link in flag.Links)
-            if (link.Street.IsUsable(netKind)) Collect(link.Other, netKind);
+        var links = flag.Links;                             // by index: an interface's enumerator is an allocation
+        for (int i = 0; i < links.Count; i++)
+            if (links[i].Street.IsUsable(netKind)) Collect(links[i].Other, netKind);
     }
 }

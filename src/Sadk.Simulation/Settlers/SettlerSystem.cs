@@ -30,7 +30,7 @@ namespace Core.Game.Settlers;
 public sealed partial class SettlerSystem : SimSystem
 {
     readonly SettlerLists<Settler> lists = new();
-    readonly Dictionary<EntityId, Settler> byId = new();
+    readonly Entities.IdIndex<Settler> byId = new();
     EntityId entered = EntityId.None;
 
     /// <summary>

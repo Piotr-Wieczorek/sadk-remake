@@ -16,7 +16,7 @@ public sealed partial class TransportSystem : IEntityProvider, IPackageRouting<P
 {
     readonly List<Package> packages = new();
     readonly List<Package>[] packagesByPlayer = Enumerable.Range(0, PlayerTable.SlotCount).Select(_ => new List<Package>()).ToArray();
-    readonly Dictionary<EntityId, Package> packageById = new();
+    readonly Entities.IdIndex<Package> packageById = new();
 
     /// <summary>
     /// The revalidation limit: a waiting package searches its route again after this many successful checks (S 0064f510).

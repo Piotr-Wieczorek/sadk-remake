@@ -70,11 +70,21 @@ public sealed partial class NeedsArrangement
     /// </summary>
     internal void Update()
     {
-        foreach (var g in player.NeedsB.Values.ToList())
+        // each walk over a copy, as a placed need adds and removes needs; one list kept for the copies
+        snapshot.AddRange(player.NeedsB.Values);
+        foreach (var g in snapshot)
             if (g.Active && InstantiateGroupNeed(g)) break;
-        foreach (var n in player.NeedsA.Values.ToList())
+        snapshot.Clear();
+        snapshot.AddRange(player.NeedsA.Values);
+        foreach (var n in snapshot)
             if (n.Active && n.Cell is null && TryPlaceNeed(n)) break;
+        snapshot.Clear();
     }
+
+    // the copy of a need list that Update walks (scratch, empty between its calls)
+    readonly List<AiNeed> snapshot = new();
+    // the members' cumulative weights of a group need's roll (scratch, emptied at each roll)
+    readonly SortedDictionary<int, int> weights = new();
 
     /// <summary>
     /// <c>NeedsArrangement::InstantiateGroupNeed</c> S 005943c0: a group need without a child rolls one among the tribe's
@@ -86,7 +96,7 @@ public sealed partial class NeedsArrangement
     /// </summary>
     bool InstantiateGroupNeed(AiNeed group)
     {
-        var weights = new SortedDictionary<int, int>();
+        weights.Clear();
         int total = 0;
         if (group.Child is null)
         {
@@ -112,7 +122,12 @@ public sealed partial class NeedsArrangement
         // [deviation: crash] S 005943c0: the original divides by the total unguarded and reads past an empty map
         if (total <= 0 || weights.Count == 0) return false;
         int roll = (int)(player.World.Random.Next() % (uint)total);
-        int pick = weights.FirstOrDefault(kv => roll < kv.Key, weights.Last()).Value;
+        int pick = -1;
+        foreach (var (bound, member) in weights)
+        {
+            pick = member;                                  // the last member when no bound is above the roll
+            if (roll < bound) break;
+        }
         var n = player.AddNeed(pick);
         group.Child = n;
         n.Parent = group;

@@ -417,7 +417,8 @@ public sealed class LowResResourceMap
             {
                 var r = new GridPos(x, y);
                 if (!parent.IsValid(r)) continue;
-                foreach (var e in parent.At(r).Items) list.Add(e);
+                var items = parent.At(r).Items;             // by index: an interface's enumerator is an allocation
+                for (int i = 0; i < items.Count; i++) list.Add(items[i]);
             }
     }
 

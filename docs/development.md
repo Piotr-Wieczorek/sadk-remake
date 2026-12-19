@@ -701,7 +701,9 @@ dotnet run --project src/Sadk.Headless -- world --load=<file.aav> --ticks=3000 -
     # its quests, onLoaded's calls and the script's events tick by tick, every cinematic finished at once, as --map does;
     # --slow=<ms> prints, for every tick slower than that, its systems' times of 1 ms or more (World.MeasureSystems: where a
     # slow tick's time went; a tick far above the sum of its systems lost the time outside them, to the collector or to
-    # another process); --census prints at the end the settlers per owner and each player's buildings, flags and streets
+    # another process); --census prints at the end the settlers per owner and each player's buildings, flags and streets;
+    # with --ticks it prints the tick times and the bytes the ticks allocated on the tick thread ("allocated a tick": the
+    # systems, the net tick check, the records; the first ticks after a load include the searches' map-sized arrays)
 dotnet run --project src/Sadk.Headless -- world --map=C01 --ticks=5000 --game-folder=src/Sadk.Game
     # a campaign map (map type 1, its own slots) with its map script: the quests, messages and script requests per tick,
     # every cinematic finished at once (core.game.cinematicfinished), the sd_ store and the script's reports at the end

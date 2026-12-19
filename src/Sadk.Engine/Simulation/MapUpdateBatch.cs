@@ -86,14 +86,11 @@ public sealed class MapUpdateBatch
     /// </summary>
     public GridRect PendingDoodadCells => doodads;
 
-    IEnumerable<IMapBatchHandler> Handlers
-    {
-        get
-        {
-            foreach (var s in world.Systems)
-                if (s is IMapBatchHandler h) yield return h;
-        }
-    }
+    IMapBatchHandler[]? handlers;
+
+    // the systems that handle the batch, in tick order: taken once, as the systems are fixed once the world is made and a
+    // tick opens and closes brackets often
+    IMapBatchHandler[] Handlers => handlers ??= world.Systems.OfType<IMapBatchHandler>().ToArray();
 
     /// <summary>
     /// <c>MapUpdateBatch_Begin</c> S 00532180.

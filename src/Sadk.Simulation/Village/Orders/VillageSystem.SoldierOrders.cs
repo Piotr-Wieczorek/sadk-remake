@@ -218,6 +218,11 @@ public sealed partial class VillageSystem
     void HealStoredSoldiers(Building b)
     {
         if (b.RegenTimer <= MilitaryConfig.RegenerationRate) return;
+        if (b.WoundedMemory.Count == 0)                     // no walk: a sorted dictionary's enumerator is an allocation
+        {
+            b.RegenTimer = 0;
+            return;
+        }
         foreach (var (good, values) in b.WoundedMemory)
         {
             int health = (good.Definition as GoodDef)?.Soldier.Health ?? 0;

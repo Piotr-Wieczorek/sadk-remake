@@ -264,15 +264,16 @@ public class GarrisonPolicy : StackedPiece<GarrisonPolicy, IGarrisonPolicy>, IGa
         var config = g.Military.Config;
         if (garrisons.TribeOf(b.Owner) is not { } tribe) return null;
         int minLevel = SoldierTable.Levels;
-        foreach (var s in garrisons.GarrisonOf(b))
-            if (garrisons.IsIdleInBuilding(s))
+        int count = b.Military.Garrison.Count;              // by index: the garrison's iterator is an allocation a question
+        for (int i = 0; i < count; i++)
+            if (garrisons.GarrisonAt(b, i) is { } s && garrisons.IsIdleInBuilding(s))
             {
                 int level = SoldierTable.FindSoldierLevel(config, tribe, s.Profession);
                 if (level < minLevel) minLevel = level;
             }
         if (minLevel == SoldierTable.Levels || minLevel >= SoldierTable.GetMaxSoldierLevel(config, tribe, b.SoldierKind)) return null;
-        foreach (var s in garrisons.GarrisonOf(b))
-            if (garrisons.IsIdleInBuilding(s) && SoldierTable.FindSoldierLevel(config, tribe, s.Profession) == minLevel)
+        for (int i = 0; i < count; i++)
+            if (garrisons.GarrisonAt(b, i) is { } s && garrisons.IsIdleInBuilding(s) && SoldierTable.FindSoldierLevel(config, tribe, s.Profession) == minLevel)
                 return SoldierTable.GetSoldier(config, tribe, s.SoldierKind, minLevel + 1)?.Entry is { } good ? (s, good) : null;
         return null;
     }
