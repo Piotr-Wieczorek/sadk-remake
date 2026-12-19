@@ -84,7 +84,7 @@ public sealed class PlotCover
 
 /// <summary>
 /// A decal texture's alpha on the CPU, sampled at the nearest texel with the texture coordinates wrapped, as the decal's
-/// picture is made from it (<see cref="DecalPicture"/>).
+/// sampler wraps them.
 /// </summary>
 public sealed class DecalAlpha
 {

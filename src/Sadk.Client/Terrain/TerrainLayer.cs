@@ -43,7 +43,8 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         // whether a pattern's depth map is drawn with parallax (common.gdshaderinc terrain_parallax): with every terrain detail but Faithful
         ParallaxGlobal = "sadk_terrain_parallax",
         FineLevelsGlobal = "sadk_terrain_fine_levels", LevelsGlobal = "sadk_terrain_levels",
-        LevelTilesGlobal = "sadk_terrain_level_tiles", LevelsOnGlobal = "sadk_terrain_levels_on";
+        LevelTilesGlobal = "sadk_terrain_level_tiles", LevelsOnGlobal = "sadk_terrain_levels_on",
+        ChainGlobal = "sadk_terrain_chain";
 
     /// <summary>
     /// A cell triangle edge's subdivision at the fine grid (one vertex per height sample, rendering.md §3.3): the levels
@@ -257,6 +258,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         // is lit by its own vertices' normals interpolated, as the original lights each level with the stored normals of
         // the height samples it keeps (rendering.md §3.3, TerrainDrawBatch::AddPatch S 006bd940)
         RenderGlobals.Set(FineLevelsGlobal, chain.Resolutions.TakeWhile(n => n >= FineResolution).Count());
+        RenderGlobals.Set(ChainGlobal, chain.GlobalValue());
         RenderGlobals.Set(DebugGlobal, DebugLevels);
         // the refined settings' light reads the smooth surface's normals, baked on a worker
         RenderGlobals.Set(NormalOnGlobal, false);
@@ -288,6 +290,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         normals = null;
         RenderGlobals.Set(NormalOnGlobal, false);
         RenderGlobals.Set(LevelsOnGlobal, false);
+        RenderGlobals.Set(ChainGlobal, Vector4I.Zero);
         levelTexture?.Dispose();
         levelTexture = null;
         levelsUploaded = null;

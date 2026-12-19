@@ -370,7 +370,6 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
         SortBlended(-renderer.Camera.GlobalTransform.Basis.Z);
         impostors?.Frame();
         Band();
-        decals?.Finish();
         foreach (var b in batches.Values)
         {
             if (b.FogStale) ApplyFog(b);
@@ -436,8 +435,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
                 .Select(k => $"{k.Key} ×{k.Value}")));
         if (decals is not null)
         {
-            var (baked, ms) = decals.Baked;
-            lines.Add($"  ground decals: {decals.Count} objects with one, {baked} pictures made in {ms:0.0} ms");
+            var (split, triangles) = decals.Split;
+            lines.Add($"  ground decals: {decals.Count} objects with one, {split} meshes of {triangles} triangles");
         }
         if (impostors is not null)
         {

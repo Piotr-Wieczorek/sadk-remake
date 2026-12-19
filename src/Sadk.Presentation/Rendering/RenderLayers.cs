@@ -37,8 +37,8 @@ public static class RenderLayers
     public const uint MirrorSun = 1u << 7;
 
     /// <summary>
-    /// The buildings' houses and frames (the original's map layer 0x8; their ground decals and military flags stay
-    /// <see cref="Objects"/>, its layers 0x100 and 0x200): the mirror draws them from its detail level 2 on.
+    /// The buildings' houses and frames (the original's map layer 0x8; their military flags stay <see cref="Objects"/>, its layer
+    /// 0x200, and their ground decals, its layer 0x100, are drawn with the ground on <see cref="Terrain"/>): the mirror draws them from its detail level 2 on.
     /// </summary>
     public const uint Buildings = 1u << 8;
 

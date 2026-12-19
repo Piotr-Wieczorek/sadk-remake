@@ -8,7 +8,7 @@ namespace Core.Game.Rendering;
 /// S 00688c40 while the tint's alpha is above 0, then <c>RenderPasses(0x100)</c>, <c>ParticleManager::RenderAll</c> with the fog
 /// off) [known: S 00680a00, S 0067eb20, S 00688c40; renderer.md §8.2 is to put the overlay before the particles]. A map
 /// pass keeps its priority below <see cref="BuildOverlay"/>. Inside the map: the terrain's solid patches, its blend layers,
-/// the streets, then everything at Godot's default 0 (the buildings' ground decals, the map objects).
+/// the streets, the buildings' ground decals, then everything at Godot's default 0 (the map objects).
 /// </summary>
 public static class DrawOrder
 {
@@ -29,6 +29,13 @@ public static class DrawOrder
     /// layer stays below this.
     /// </summary>
     public const int Streets = -7;
+
+    /// <summary>
+    /// The buildings' ground decals (<see cref="Buildings.HouseDecalSet{TKey}"/>; <c>HouseDecalRenderer::Render</c>, drawn
+    /// after the streets and before the buildings, <c>CMapRenderer::Render</c> S 006898f0): after the six street passes, so
+    /// a plot is blended over a street as the original's.
+    /// </summary>
+    public const int Plots = -1;
 
     /// <summary>
     /// The priorities the terrain's blend layers share (<see cref="BlendLayer"/>): after the solid patches, before the

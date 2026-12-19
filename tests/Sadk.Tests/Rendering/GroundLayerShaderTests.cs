@@ -5,9 +5,9 @@ namespace Sadk.Tests.Rendering;
 /// the streets and the building plots first and without z write (CMapRenderer::Render S 006898f0), the buildings, map
 /// objects and characters after them, so a building site's floor, its frame or a settler's feet are never drawn over by a
 /// street or a plot. Godot draws the opaque objects first; they mark the stencil (<c>sadk/ground_cover.gdshaderinc</c>) and
-/// the blended ground layers skip the marked pixels (<c>sadk/ground_layer.gdshaderinc</c>). The engine's blend on display
-/// values, as the original blends (<c>sadk/gamma_blend.gdshaderinc</c>), is tested here for any pass that uses it; the
-/// building plots, which the original blends so, are Godot decals mixed in linear light (renderer.md §13.1).
+/// the blended ground layers skip the marked pixels (<c>sadk/ground_layer.gdshaderinc</c>). The building plots are blended
+/// on display values, as the original blends (<c>sadk/gamma_blend.gdshaderinc</c>), and lie on the terrain level drawn
+/// under them (<c>terrain/drawn.gdshaderinc</c>, renderer.md §13.1).
 /// </summary>
 public sealed class GroundLayerShaderTests
 {
@@ -27,11 +27,11 @@ public sealed class GroundLayerShaderTests
         "shaders/characters/ship_frame.gdshader",
     };
 
-    // StreetSet::Render (streets, door paths, crossings, buoys, sea routes); HouseDecalRenderer::Render's plots are Godot
-    // decals mixed into the terrain's albedo in the remake (renderer.md §13.1)
+    // StreetSet::Render (streets, door paths, crossings, buoys, sea routes) and HouseDecalRenderer::Render (the plots)
+    const string Plot = "shaders/buildings/decal.gdshader";
     static readonly string[] Layers =
     {
-        "shaders/streets/street.gdshader", "shaders/streets/buoy.gdshader",
+        "shaders/streets/street.gdshader", "shaders/streets/buoy.gdshader", Plot,
     };
 
     // the terrain's blend layers (CLandscape::Render): every *_blend wrapper
@@ -85,6 +85,25 @@ public sealed class GroundLayerShaderTests
         var stencil = Assert.Single(ShaderSources.StencilModes(text));
         Assert.Equal(new[] { "read", "compare_not_equal", "1" }, stencil);
     }
+
+    /// <summary>
+    /// A plot writes no depth (house_decal.fx: STATES_ZENABLE_NOZWRITE_ABLEND_NOATEST), blends as the original blends, and
+    /// its vertices are put on the terrain level drawn under them and pulled toward the eye, on every renderer.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Renderers))]
+    public void APlotLiesOnTheDrawnTerrainAndBlendsAsTheOriginal(string renderer)
+    {
+        var text = ShaderSources.For(Plot, renderer);
+        var modes = ShaderSources.RenderModes(text);
+        Assert.Contains("depth_draw_never", modes);
+        Assert.Contains(renderer == "compatibility" ? "blend_mix" : "blend_premul_alpha", modes);
+        Assert.Contains("sadk_drawn_ground(", text);
+        Assert.Contains("sadk_pulled_position(", text);
+        Assert.Contains("sadk_blend_light(", text);
+    }
+
+    public static IEnumerable<object[]> Renderers() => ShaderSources.Renderers.Select(r => new object[] { r });
 
     [Theory]
     [MemberData(nameof(AllSpatial))]

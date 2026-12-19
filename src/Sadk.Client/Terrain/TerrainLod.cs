@@ -88,6 +88,23 @@ public sealed class TerrainLodChain
     public (int Level, int Stitch) InMirror(int level, int stitch) => level < MirrorLevel ? (MirrorLevel, 0) : (level, stitch);
 
     /// <summary>
+    /// The chain as a mesh's vertex shader reads it (the global <see cref="TerrainLayer.ChainGlobal"/>,
+    /// <c>shaders/terrain/drawn.gdshaderinc</c>): x the resolutions, finest first, five bits each
+    /// (<see cref="GroundLevels.MaxLevels"/> of at most 31); y how many levels; z <see cref="MirrorLevel"/>.
+    /// </summary>
+    public Godot.Vector4I GlobalValue()
+    {
+        if (Count > GroundLevels.MaxLevels) throw new InvalidOperationException($"a chain of {Count} levels: the global carries {GroundLevels.MaxLevels}");
+        int packed = 0;
+        for (int l = 0; l < Count; l++)
+        {
+            if (Resolutions[l] is < 1 or > 31) throw new InvalidOperationException($"a level of resolution {Resolutions[l]}: the global carries 1 to 31");
+            packed |= Resolutions[l] << (5 * l);
+        }
+        return new Godot.Vector4I(packed, Count, MirrorLevel, 0);
+    }
+
+    /// <summary>
     /// The chain of a setting. <c>lodDistanceSetting</c> is <c>graphics.xml &lt;Landscape lodDistance&gt;</c>;
     /// <c>groundDetail</c> the original's quality preset value (0 .. 1; the top preset's 1 unless a setting says otherwise).
     /// </summary>

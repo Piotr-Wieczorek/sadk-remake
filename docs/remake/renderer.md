@@ -72,7 +72,7 @@ The world renderer base is the engine's (`Sadk.Presentation.Rendering`); the map
 `core.game`'s client assembly `Sadk.Client` (namespace `Core.Game.Rendering`; [mods.md](mods.md) §11a). Per
 frame it runs in steps 3 and 4 of the presentation frame
 ([sim-boundary.md](sim-boundary.md) §4.2): apply each tick record's events and motion samples, then interpolate,
-animate and draw. It runs on the main thread; CPU-heavy preparation (the terrain's baked normals, ground decals, street
+animate and draw. It runs on the main thread; CPU-heavy preparation (the terrain's baked normals, street
 meshes, the ground occlusion) runs on worker threads, with the results handed to the main thread, and the particles are
 computed on the GPU (§16).
 
@@ -708,8 +708,8 @@ the pass boundaries where the original's order matters. As built (sadk-remake d5
 map passes stay at priority 125 at most, the build overlay is at 126 and the particles at 127 (pass 0x100,
 the original's last); the remake's optional depth of field still blurs the overlay. Inside the map the terrain's solid
 patches take −128, its blend layers −127 to −8 (`DrawOrder.BlendLayer`: one priority per blend layer the map draws, in
-record order, for up to 120; more share them in rank order) and the street passes −7 to −2, all below the default 0 of
-the buildings' decals and the map objects: the streets write no depth, so a blend layer drawn after them would paint
+record order, for up to 120; more share them in rank order) and the street passes −7 to −2, the buildings' ground decals −1 (`DrawOrder.Plots`, blended over the streets as the
+original's), all below the default 0 of the map objects: the streets write no depth, so a blend layer drawn after them would paint
 over them (C01 uses 70 patterns).
 
 ### 8.3 The mirror view [draft]
@@ -1050,8 +1050,8 @@ show the 1.5-unit facets.
 - **Everything on the ground uses the same surface**:
   - `TerrainSurface.HeightAt(x, z, mode)` in C#, float32, the same formula as the shader: object placement, settler
     and animal height snapping, picking;
-  - ground decals are Godot decals projected onto whatever level is drawn (§13.1), the ground under them kept (§10.3
-    "Kept ground");
+  - ground decals are meshes whose vertex shader puts them on whatever level is drawn (§13.1), the ground under them
+    kept (§10.3 "Kept ground");
     streets and crossings are laid on the surface at their own vertices (streets keep a reduced form of the original's
     depth bias, §15); the selection markers are drawn by the ground's own shaders (§15.3);
   - the water's shore fade reads the smooth height; the border skirt keeps the original's one map-wide edge height
@@ -1132,7 +1132,8 @@ show the 1.5-unit facets.
   without a shown terrain the model stays as it is; the construction cut goes by the model's own height. Seen in first
   person below the mines on MP_6P_ship_ahoi and MP_6P_middle_of_nowhere.
 - **Layers laid on the ground follow the drawn level** [implemented, sadk-remake]. The streets, their crossings and door
-  paths, the street previews and the ground decals (§13.1) are laid once on the drawn surface, while every block is drawn at its level, stitched
+  paths and the street previews are laid once on the drawn surface (the ground decals find the drawn level in their
+  vertex shader instead, §13.1), while every block is drawn at its level, stitched
   and (refined) blended into the next level: a coarser level lies above the surface over concave ground (on
   MP_2P_steinfjord by up to 7.5 units) and would cover them away from the eye, below it over convex ground. So each of
   their vertices carries its offset from the surface on every level of the chain, its block, and for the faithful
@@ -1250,7 +1251,7 @@ products for the baked normal (§10.6 has the measured times).
   with mipmaps, 55 KB, for most changes on a 1024 × 1024 map, against the whole 42 MB before); a patch that read
   half-changed ground is not put in, and its tiles are made again by the next.
 - **What follows a height change**: the water (shore fade, regions, mirror request, the skirt at the map's edges); map
-  objects are placed on the ground again; a building's base is placed again and its ground decal's box follows; streets follow through
+  objects are placed on the ground again; a building's base is placed again and its ground decal reads the new heights as it is drawn; streets follow through
   their raw event, after the relay; border posts are laid again (§15.2).
 - **Measured**: three woodcutter sites beside the headquarters of MP_6P_ship_ahoi cost the terrain 0.4 to 2.5 ms per
   change on the main thread (§10.6); the normal patch of a placement takes about 10 ms on a worker and 2 ms to upload,
@@ -1278,7 +1279,7 @@ products for the baked normal (§10.6 has the measured times).
   pattern's values from its pattern table (§10.6); a pattern drawn on its own (the editor's test patch) gets them through
   `TerrainPatternMaterial` (`diffuse_tex`, `normal_tex`, `has_normal`, `tex_scale`, `nrm_scale`, `spec`, and the remake's
   `depth_tex`, `has_depth`, `parallax_depth` from `<Pattern depth parallaxHeight>`).
-- **Off the main thread** [implemented, sadk-remake 8f4adb3]: the baked normals, the ground decals and the plots' cover run
+- **Off the main thread** [implemented, sadk-remake 8f4adb3]: the baked normals and the plots' cover run
   on Godot's `WorkerThreadPool` at low priority. Readers of the smooth normals take no lock: every result that overlaps a
   height change is versioned and discarded (the normal patch and the first bake, which the pending patch follows). The water is recomputed only where heights change (a test checks it equals a
   full recomputation), under 0.5 ms per height change. The rest of the placement hitch (frames of 35–74 ms) was the building
@@ -1846,7 +1847,7 @@ the GPU skinning of §9. [draft; suggestion forwarded by the maintainer 2026-10-
   shows where it would be by now (`VisibleOnScreenEnabler3D` would resume where it stopped instead). Notifiers ignore
   shadow passes, so the shadow of a building just outside the view may show a held pose
   ([godot-capabilities.md](godot-capabilities.md) §6).
-- **Ground decal**: the `GROUND` mesh's picture from above, projected onto the terrain by a Godot decal (§13.1).
+- **Ground decal**: the `GROUND` mesh, drawn on the terrain level under it (§13.1).
 - **Fires**: `toInt((1 − hpRatio) × firePoints + 0.5)` emitters `BuildingFire` at the fire-point nodes `FIRE_03`,
   `FIRE_06`, ... (every third from 3; `FIRE_00` is never one, RE §3.9), else at five points drawn from the
   fallback-fire stream.
@@ -1879,36 +1880,41 @@ the GPU skinning of §9. [draft; suggestion forwarded by the maintainer 2026-10-
 - **Construction and upgrade**: frame stages from a per-vertex stage index; the cut in model space, interpolated within
   the tick; during an upgrade the old building keeps the part above the plane and the target the part below (one
   plane serves both: they share the model space); the target's frame and decal replace the old ones.
-- **Ground decal** [implemented, sadk-remake; a Godot decal since 2026-12-16, the maintainer's decision]: the original cuts
-  the `GROUND` mesh of a model file against the terrain triangles under it with planes through their edges that lean along
-  the terrain's packed vertex normals and lays every piece 0.01 above the ground (`GroundDecalMesh::Build` S 006da2a0,
-  RE §3.9), which leaves notches and holes on slopes (on the Ship Ahoi harbour plot 6.8 % of the plot under the terrain);
-  that cut is not reproduced. The remake draws the mesh's picture from above, projected straight down onto the terrain:
-  each `GROUND` mesh (18 to 40 triangles, its own texture coordinates) is rasterised once on a worker into a picture of the
-  box of its model-space x and z (`DecalPicture`: its texture's density, at most 512 texels a side, 2 × 2 samples a texel,
-  alpha by coverage, the uncovered texels coloured from their covered neighbours so filtering draws no dark rim), and each
-  owner gets a Godot `Decal` (`HouseDecalSet`, under the owner's node, whose visibility it shares) over that box turned and
-  scaled as the owner, as high as the drawn terrain under it (`DecalMeshes.Box`: `MapGeometry.HeightAt` every half vertex
-  step, 1.5 units above and below). It projects onto the terrain's layers only (`DecalMeshes.ProjectedOnto`: the terrain,
-  its finer levels and the water mirror's), never onto the streets (cut off under a plot by `PlotCover`, §8.2) nor anything
-  standing on it, with a flat normal picture (the original lights its decal with the mesh's normals, which point up). So the
-  plot lies on whatever level of the terrain is drawn, in every view and in the water mirror, and is lit, fogged and darkened
-  by the fog of war as the ground (the terrain shaders' `ALBEDO`, which Godot's decals change before `light()`); a height
-  change only moves its box (`Relay`), with no worker and no garbage. Not carried over: the ground's occlusion factor on the
-  plot (Godot mixes the decal over the albedo after the terrain multiplied it), and the original's blend on display values
-  (Godot mixes in linear light: a plot's half-transparent border over brighter ground shows lighter, at alpha 0.45 a dark
-  texel over bright ground by about 15 of 255; not seen in the comparisons below). Compared with the cut mesh (2026-12-16,
-  Forward+ on the Linux box): the same picture at the start view, at the closest zoom and on hillside mines at Very high (the
-  cut's hole at a mine's entrance gone); the same GPU time; while six computer players build at High 0.9 MB/s of garbage
-  after the first pictures (1.0 to 1.1 with the cut mesh, whose lays at Very high were 8,171 vertices and 99 ms each). A
-  picture is made once per mesh (about 1 MB with its mip levels in Godot's decal atlas), one bake at a time from the
-  texture's texels read once per match, and only its bounds are kept after the upload; the pictures of every type the
-  match's load prepares (`BuildingLayer.Prepare`) are started on the workers then, so a type's first building mid-match
-  neither waits for its picture nor makes it (on a late MP_6P_ship_ahoi save at speed 20 the pictures made mid-match were
-  the largest share of the client's garbage, 0.6 MB/s). Forward+ and Mobile only (Godot's
-  decals; Mobile applies a few decals per drawn mesh, so its terrain batches would drop plots [TODO] measure on Mobile). The
-  terrain keeps the ground under the decal's box from coarsening past the fine grid (§10.3 "Kept ground"); the harbour
-  places' plots are claimed the same way.
+- **Ground decal** [implemented, sadk-remake; its own mesh on the drawn terrain since 2026-12-19, the maintainer's go]: the
+  original cuts the `GROUND` mesh of a model file against the terrain triangles under it with planes through their edges
+  that lean along the terrain's packed vertex normals and lays every piece 0.01 above the ground
+  (`GroundDecalMesh::Build` S 006da2a0, RE §3.9), which leaves notches and holes on slopes (on the Ship Ahoi harbour plot
+  6.8 % of the plot under the terrain); that cut is not reproduced. The remake draws the mesh itself, with its own texture
+  coordinates and texture: each `GROUND` mesh (18 to 40 triangles) is split once, on the main thread, into triangles whose
+  edges are at most half a fine vertex step long (`DecalMeshes.Subdivide`, `EdgeSteps`: an edge too long is cut at its
+  middle from whichever triangle it is seen, so the mesh stays closed; the 102 meshes of the three tribes come to 256 to 2,560 triangles, the median 964, drawn
+  indexed with 145 to 1,520 vertices, 67,568 in all),
+  and each owner gets a mesh instance of it (`HouseDecalSet`, under the owner's node, whose visibility it shares; the
+  owners of one mesh share the mesh, and every mesh of one texture one material). The decal shader
+  (`visuals/buildings.xml <Shaders decal>`, `shaders/buildings/decal.gdshader`) puts every vertex on the level of detail
+  the terrain draws under it (`shaders/terrain/drawn.gdshaderinc`, `sadk_drawn_ground`: the block's level from the levels'
+  texture of §10.3, that level's surface from the heights' texture of §10.6 as `TerrainSurface.LevelHeight` has it, blended
+  toward the next coarser level as the block's vertices blend; in the water mirror the level the mirror draws; the chain of
+  levels in the global `sadk_terrain_chain`, `TerrainLodChain.GlobalValue`) and draws it 0.1 units toward the eye
+  (`depth_bias`), more than the mesh leaves the terrain's triangles by between its vertices (at most 0.077 units on steep
+  test hills at every level of every detail, `DecalMeshTests`). It is the original's pass otherwise: drawn after the streets
+  (`DrawOrder.Plots`), depth test without depth write, lit by the mesh's normals with the sun's shadow, fogged and
+  darkened by the fog of war and by the ground's occlusion factor, blended on display values as the original blends
+  (`sadk/gamma_blend.gdshaderinc`), and covered by what stands on the ground (§8.2). So the plot lies on whatever level of
+  the terrain is drawn, in every view and in the water mirror, with no limit on how many are in view and on every
+  renderer. A height change lays nothing again: the vertices read the new heights as they are drawn, and `Relay` moves
+  only the owner's claims and the box the instance is culled by (`DecalMeshes.Bounds`: `MapGeometry.HeightAt` every half
+  vertex step, 1.5 units above and below). Nothing is baked and no texture is made per mesh. Compared with the Godot
+  decals it replaces (2026-12-19, Forward+ on the Linux box, Very high with shadows, pictures side by side): a hillside
+  mine at three zooms, and a village of two computer players after 12,000 ticks at the default zoom, the closest and far
+  out, show the same picture; the frames take the same time to draw (75.2 against 76.6 ms in the debug build, the mean of
+  41 windows); at Faithful and Low the mine's plot is whole at three zooms. [TODO] measure on the rig's Forward+ and on
+  integrated graphics (the blend on display values reads Godot's screen copy, as the additive map objects do). [TODO] the faithful stitch is not followed
+  (`TerrainMesher.FaithfulStitch`; the streets carry it per vertex, `GroundLevels.FaithfulStitches`): a vertex beside a
+  stitched block side follows its block's level unstitched; [inferred] as for the streets, a vertex on a block's edge
+  follows its block's level where the refined stitch or the neighbours' larger blend scale changes the terrain's
+  triangles there. The terrain keeps the ground under the decal's box from coarsening past the fine grid (§10.3 "Kept
+  ground"); the harbour places' plots are claimed the same way.
 - **Harbour plot** [implemented, sadk-remake c8f44a0]: every harbour place gets the `GROUND` decal of
   `Harbour_decal.KEX` through the `groundDecal` attribute of its type (§5.2), owned or not, flag or not (RE §3.11);
   `ObjectLayer` lays it, relays it by the 4 × 4 block rule and on detail changes, and removes it with the object.
@@ -2625,8 +2631,8 @@ sets its values. Choosing *Custom* changes nothing.
    - whether `lod="Shape"` becomes the default of the refined details (it roughly doubles the triangles at Low, §10.4);
    - settled: the terrain is drawn on the graphics processor and builds nothing when the view moves (§10.6), which
      replaced the cache of built levels (`<Terrain cache>`, sadk-remake 63b8e945, 2026-10-19);
-   - settled: the ground decals are Godot decals projected onto the terrain, at every detail, the original's cut not
-     reproduced (§13.1; the maintainer, 2026-12-16);
+   - settled: the ground decals are their own meshes, put on the drawn terrain by their vertex shader, at every detail
+     and on every renderer, the original's cut not reproduced (§13.1; the maintainer, 2026-12-19);
    - whether water past the map's edge (the remake's old look) or a lighter seam over the skirt should return as
      switches (§11).
 
@@ -2654,8 +2660,8 @@ picture, by effect per cost, all as refined-look switches beside the faithful lo
      through), multiplied over all occluders. A building site occludes by its progress in quarters. Objects report at
      every level, so a switch needs nothing from them.
    - **Receivers**: the terrain (both passes) and the streets multiply their albedo by R (in the original's gamma space:
-     `R^(2.2·strength)` on the linear albedo; not the emission of lava and ice; a ground decal, mixed into the terrain's
-     albedo after it, is not darkened, §13.1). Trees, rocks,
+     `R^(2.2·strength)` on the linear albedo; not the emission of lava and ice; a ground decal is darkened by the same
+     factor, §13.1). Trees, rocks,
      stones, doodads and crops read G per vertex (one float varying) and fade it out over their lowest 3 units, so an
      object is darkened at its foot as the ground around it and never by itself. Buildings, characters, carried goods,
      flags, buoys and water plants receive nothing (their light maps and their own light stay the original's).

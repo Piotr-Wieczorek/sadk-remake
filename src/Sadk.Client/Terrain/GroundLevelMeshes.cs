@@ -5,7 +5,7 @@ namespace Core.Game.Rendering.Terrain;
 /// <summary>
 /// The Godot side of <see cref="GroundLevels"/>: a laid mesh's levels as its <c>CUSTOM0</c> to <c>CUSTOM3</c>, which
 /// <c>shaders/terrain/lod.gdshaderinc</c> reads, and its culling box grown by how far they move it. Used by the streets (the
-/// ground decals are projected onto the level drawn, <see cref="Buildings.HouseDecalSet{TKey}"/>).
+/// ground decals find the drawn level's height in their vertex shader, <see cref="Buildings.HouseDecalSet{TKey}"/>).
 /// </summary>
 public static class GroundLevelMeshes
 {

@@ -50,7 +50,7 @@ Godot has three renderers. The maintainer runs **Forward+** on Windows; unattend
 | FXAA, SMAA, TAA, FSR 1, FSR 2.2 | yes | some | FXAA only [check] | [viewer] Quality tab; FSR 2.2 and TAA Forward+ [godot] |
 | `RenderingDevice`: compute shaders and GLSL (`RDShaderFile`, `RDShaderSource`, SPIR-V from source) | yes | yes | **no** | [api]; [godot] |
 | `CompositorEffect` (custom post passes in GLSL) | yes | yes | **no** | [api]; [godot] |
-| `Decal` nodes (projected textures) | yes | yes | no | [api]; renderer comparison table [godot] |
+| `Decal` nodes (projected textures) | yes | yes | no | [api]; renderer comparison table [godot]. Forward+ counts them among its clustered elements (512 by default with lights and probes), Mobile applies at most 8 per mesh; the remake draws its building plots as meshes on the terrain instead (renderer.md §13.1) |
 | `GPUParticles3D` | yes | yes | yes [check] | [api]; [godot] |
 | Occlusion culling (`OccluderInstance3D`, `Viewport.UseOcclusionCulling`) | yes | yes | yes | [source]: a CPU ray cast in the shared cull code (renderer_scene_cull.cpp:2927), not a renderer feature |
 

@@ -34,6 +34,8 @@ public sealed class RendererMod : IClientMod
         Global(ctx, Terrain.TerrainLayer.LevelsGlobal, RenderingServer.GlobalShaderParameterType.Sampler2Darray, default(Variant));
         Global(ctx, Terrain.TerrainLayer.LevelTilesGlobal, RenderingServer.GlobalShaderParameterType.Ivec4, new Vector4I(1, 1, 1, 1));
         Global(ctx, Terrain.TerrainLayer.LevelsOnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
+        // the chain of levels, for a mesh that finds the drawn level's height itself (shaders/terrain/drawn.gdshaderinc)
+        Global(ctx, Terrain.TerrainLayer.ChainGlobal, RenderingServer.GlobalShaderParameterType.Ivec4, Vector4I.Zero);
         // the ground's baked ambient occlusion (renderer.md §25 item 1), read by the ground's and the map objects' shaders
         Global(ctx, Terrain.GroundOcclusionLayer.TextureGlobal, RenderingServer.GlobalShaderParameterType.Sampler2Darray, default(Variant));
         Global(ctx, Terrain.GroundOcclusionLayer.TilesGlobal, RenderingServer.GlobalShaderParameterType.Ivec4, new Vector4I(1, 1, 1, 1));
