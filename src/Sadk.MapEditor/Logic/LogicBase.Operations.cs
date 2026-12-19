@@ -79,8 +79,19 @@ public static partial class LogicBase
     }
 
     /// <summary>
-    /// Modify height: add, subtract, multiply or divide by a value, or flip around a height (mirrored around the water level, or
-    /// around the value). A product or quotient is truncated toward zero; a division by 0 changes nothing.
+    /// Modify height: add or subtract a value; multiply or divide by it; or flip. With "around the water surface" set (the
+    /// default), multiply, divide and flip work on the distance from the water surface, which lies half a unit below the water
+    /// level <c>W</c>: a vertex is water where its height is below <c>W</c> (grid bit 0x4, <c>RefreshBit2FromElevation</c>
+    /// S 0067b390, map-resources.md §3.3), so the lowest land is <c>W</c> and the highest water <c>W − 1</c>.
+    /// <list type="bullet">
+    /// <item>flip: <c>2W − 1 − h</c>, which swaps land and water exactly (<c>W</c> ↔ <c>W − 1</c>, <c>W + 1</c> ↔ <c>W − 2</c>);
+    /// flipped twice, a height is what it was;</item>
+    /// <item>multiply, divide: the distance <c>d</c> from the surface (<c>h − W + ½</c> on land, <c>W − ½ − h</c> under water)
+    /// times or by the value, rounded to the nearest height on the same side (half away from the surface); land stays land and
+    /// water stays water, the multiplier 1 changes nothing; a value of 0 or below changes nothing;</item>
+    /// </list>
+    /// With it off, multiply and divide work on the height itself, truncated toward zero (a division by 0 changes nothing), and
+    /// flip mirrors around the value (<c>2v − h</c>). Add and subtract ignore it.
     /// </summary>
     sealed class ModifyHeight(string op, float value, bool aroundWater) : HeightOperation
     {
@@ -88,11 +99,28 @@ public static partial class LogicBase
         {
             // the five of map-editor.md §3.7's table; a mod adds another as an operation of its own
             "subtract" => h - (int)value,
+            "multiply" when aroundWater => AroundSurface(h, run.Map.WaterLevel, value),
+            "divide" when aroundWater => value <= 0 ? h : AroundSurface(h, run.Map.WaterLevel, 1 / (double)value),
             "multiply" => (int)(h * (double)value),
             "divide" => value == 0 ? h : (int)(h / (double)value),
-            "flip" => 2 * (aroundWater ? run.Map.WaterLevel : (int)value) - h,
+            "flip" => aroundWater ? 2 * run.Map.WaterLevel - 1 - h : 2 * (int)value - h,
             _ => h + (int)value,
         };
+
+        /// <summary>
+        /// The height <paramref name="h"/> with its distance from the water surface (half a unit below the water level
+        /// <paramref name="level"/>) times <paramref name="factor"/>, on the side of the surface it was on.
+        /// </summary>
+        static int AroundSurface(int h, int level, double factor)
+        {
+            if (!(factor > 0)) return h;
+            bool land = h >= level;
+            // k: the whole steps from the surface's nearest height on this side (0 for W and W − 1); the distance is k + ½
+            long k = land ? (long)h - level : (long)level - 1 - h;
+            double scaled = Math.Round((k + 0.5) * factor - 0.5, MidpointRounding.AwayFromZero);
+            long k2 = (long)Math.Clamp(scaled, 0, int.MaxValue / 2);
+            return (int)Math.Clamp(land ? level + k2 : level - 1 - k2, int.MinValue / 2, int.MaxValue / 2);
+        }
     }
 
     sealed class SetHeight(int value, bool relative) : HeightOperation

@@ -79,7 +79,7 @@
 !core.mapeditor.logic.param.player	Player:
 !core.mapeditor.logic.param.op	Operation:
 !core.mapeditor.logic.param.value	Value:
-!core.mapeditor.logic.param.aroundwater	Flip: at the water level (off: at the value):
+!core.mapeditor.logic.param.aroundwater	Around the water surface (flip, multiply, divide; off: flip at the value):
 !core.mapeditor.logic.param.relative	Relative to the water level:
 !core.mapeditor.logic.param.strength	Strength:
 !core.mapeditor.logic.param.amount	Amount:
@@ -134,23 +134,26 @@
 !core.mapeditor.logic.preset.fillgrass	Fill with grass (original)
 !core.mapeditor.logic.preset.seaground	Create sea ground (original)
 !core.mapeditor.logic.preset.fish	Create fish (original)
-!core.mapeditor.logic.preset.dng.createfish	CreateFish (DnG)
-!core.mapeditor.logic.preset.dng.createseaground	CreateSeaground (DnG)
-!core.mapeditor.logic.preset.dng.deepenwater	DeepenWaterDepth (DnG)
-!core.mapeditor.logic.preset.dng.fillwithgras	FillWithGras (DnG)
-!core.mapeditor.logic.preset.dng.fixborder1standardrock	FixBorder1StandardRock (DnG)
-!core.mapeditor.logic.preset.dng.fixborder2standardrock	FixBorder2StandardRock (DnG)
-!core.mapeditor.logic.preset.dng.fixborder3standardrock	FixBorder3StandardRock (DnG)
-!core.mapeditor.logic.preset.dng.fixborder1lowlandrock	FixBorder1LowlandRock (DnG)
-!core.mapeditor.logic.preset.dng.fixborder1mountainrock	FixBorder1MountainRock (DnG)
-!core.mapeditor.logic.preset.dng.fixborder1highlandrock	FixBorder1HighlandRock (DnG)
-!core.mapeditor.logic.preset.dng.invertheights	InvertHeights (DnG)
-!core.mapeditor.logic.preset.dng.raiseheights	RaiseHeights (DnG)
-!core.mapeditor.logic.preset.dng.lowerheights	LowerHeights (DnG)
-!core.mapeditor.logic.preset.dng.truncate7500	-7500 truncate (DnG)
-!core.mapeditor.logic.preset.dng.removeanimals	RemoveAnimals (DnG)
-!core.mapeditor.logic.preset.dng.removedoodads	RemoveDoodads (DnG)
-!core.mapeditor.logic.preset.dng.removefish	RemoveFish (DnG)
+!core.mapeditor.logic.preset.dng.createseaground	Sea ground under water (DnG)
+!core.mapeditor.logic.preset.dng.fillwithgras	Meadow on all land (DnG)
+!core.mapeditor.logic.preset.dng.landseagroundtosand	Sea ground on land to sand stones (DnG)
+!core.mapeditor.logic.preset.dng.truncate5000	No height below -5000 (DnG)
+!core.mapeditor.logic.preset.dng.truncate7500	No height below -7500 (DnG)
+!core.mapeditor.logic.preset.dng.truncate10000	No height below -10000 (DnG)
+!core.mapeditor.logic.preset.dng.invertheights	Invert heights (land and water swap) (DnG)
+!core.mapeditor.logic.preset.dng.deepenwater	Deepen water (depth x 1.13) (DnG)
+!core.mapeditor.logic.preset.dng.shallowwater	Shallower water (depth / 1.13) (DnG)
+!core.mapeditor.logic.preset.dng.raiseland	Raise land (height x 1.13) (DnG)
+!core.mapeditor.logic.preset.dng.lowerland	Lower land (height / 1.13) (DnG)
+!core.mapeditor.logic.preset.dng.setheightzero	Set height to 0 (DnG)
+!core.mapeditor.logic.preset.dng.removeanimals	Remove animals (DnG)
+!core.mapeditor.logic.preset.dng.removedoodads	Remove doodads (DnG)
+!core.mapeditor.logic.preset.dng.removeblockingdoodads	Remove blocking doodads (DnG)
+!core.mapeditor.logic.preset.dng.removecaves	Remove animal caves (DnG)
+!core.mapeditor.logic.preset.dng.removefish	Remove fish (DnG)
+!core.mapeditor.logic.preset.dng.removeinaccessibleresources	Remove resources geologists cannot reach (DnG)
+!core.mapeditor.logic.preset.dng.removeresources	Remove resources (DnG)
+!core.mapeditor.logic.preset.dng.removetreesandstones	Remove trees and stones (DnG)
 !core.mapeditor.logicpreset.title	Use pre-made logical editor preset
 !core.mapeditor.logicpreset.preset	Preset:
 !core.mapeditor.logicpreset.aboutcells	On the logical grid: {0}

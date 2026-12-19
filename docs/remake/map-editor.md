@@ -917,8 +917,7 @@ appears in the lists and swaps like the base game's. The shipped swap presets ar
 A rule changes every place of the map that meets its conditions (the maintainer, 2026-12-10, after DnG's editor): the
 **conditions** pick the places, the **operations** change each of them, **Collect** counts and shows them, **Apply**
 changes them. The rules are saved as presets: DnG's own list does jobs like "CreateFish", "CreateSeaground",
-"DeepenWaterDepth", "FillWithGras", "FixBorder1StandardRock" (the map's edge in a rock texture), "InvertHeights",
-"RaiseHeights", "RemoveAnimals", "-7500 truncate" (no height below −7500). The remake's dialog is DnG's, with the
+"DeepenWaterDepth", "FillWithGras", "InvertHeights", "RemoveAnimals", "-7500 truncate" (no height below −7500). The remake's dialog is DnG's, with the
 conditions and operations below and the rules made clear:
 
 - **The grid** a rule runs on: the logical grid (cells: textures, objects, resources) or the detailed grid (vertices:
@@ -974,7 +973,7 @@ where any one may hold come in a later version [TODO]):
 
 | Operation | Does | |
 |---|---|---|
-| Modify height | add, subtract, multiply, divide by a value; flip (mirrored around a height, the water level by default) | DnG |
+| Modify height | add, subtract, multiply, divide by a value; flip. Around the water surface (the default; below) multiply and divide scale the distance from the surface and keep a place on its side, and flip swaps land and water; off, they work on the height itself and flip mirrors around the value | DnG |
 | Remove object | removes the objects of the chosen kinds (all when none is chosen) | DnG |
 | Set object | places an object of a kind where the game's rule lets it stand; with several kinds, one drawn by the seed; a non-blocking doodad set on a cell may be moved a few steps (spread), as the original's Forest tool puts its small doodads | DnG |
 | Set height | to a value, absolute or relative to the water level | new |
@@ -1005,11 +1004,19 @@ S 006ce2c0). A map in the Remake format may give such an object a direction of i
   shows it.
 - **In the Original format** there is none: Set format says how many objects lose theirs, and nothing turns an object.
 
+**The water surface** lies half a unit below the map's water level `W`: a place is water where its height is below `W`
+(grid bit 0x4, `RefreshBit2FromElevation` S 0067b390, map-resources.md §3.3 [known]), so the lowest land is `W` and the
+highest water `W − 1`. Modify height around it (`LogicBase.ModifyHeight`):
+
+- **flip**: `2W − 1 − h`; `W` and `W − 1` swap, `W + 1` and `W − 2`, and so on, so land becomes water and water land, and
+  flipping twice gives the map back.
+- **multiply, divide**: the distance from the surface (`h − W + ½` on land, `W − ½ − h` under water) times or by the value,
+  rounded to the nearest height on the same side (half away from the surface): land stays land, water stays water, the factor
+  1 changes nothing, and a value of 0 or below changes nothing.
+
 **Presets**: a list of rules (one or more, with their order and End processing), saved under a name; Save and
-Delete as in DnG. The editor ships the useful ones of DnG's list rebuilt as rules (fish in deep water,
-sea ground under water, grass on bare land, the map's edge in rock in DnG's six variants, raise, lower, invert,
-truncate, remove animals, doodads, fish, …), and the original's whole-map tools as rules too (forest, stones, fill with
-grass, sea ground, fish: map-editor-devtools.md §2.3, tool 11). A preset is a small file in the user folder
+Delete as in DnG. The editor ships DnG's list as the maintainer's tester described it (below), and the original's whole-map
+tools as rules too (forest, stones, fill with grass, sea ground, fish: map-editor-devtools.md §2.3, tool 11). A preset is a small file in the user folder
 that can be shared; a mod can ship presets. Edit, Use pre-made logical editor preset runs one without opening the
 dialog. A rule is data, not code: it runs without the question of §6.3.
 
@@ -1035,9 +1042,16 @@ The shipped presets (`mapeditor/presets/logic/`):
   cursor; a rule has no cursor, so the presets place on 10 % and 5 % of the cells of Where (a selection limits them). Create
   Mountain has no case in the original's code (S 00604dd0) and so no preset. [original-bug] S 006020e0: the original's
   Create Fish never ends on a water cell with an unlimited resource; the remake's Set resource empties it at once.
-- `dng.xml`, DnG's list rebuilt from the names alone [inferred]: DnG's own definitions are not at hand, so the values
-  (fish below 1000 under the water level, 1000 for raise, lower and deepen, the six edge variants as widths 1 to 3 in the
-  standard rock and width 1 in the lowland, mountain and highland rocks) are the remake's choice.
+- `dng.xml`, DnG's list as the maintainer's tester described each preset (issue #8, 2026-12-19); the values are the
+  tester's: sea ground on every water cell; meadow on every cell that is not water; sea ground left on land to sand stones
+  (`pattern_sand1`; sand stays sand); no height below −5000, −7500 or −10000; invert heights (flip around the water surface);
+  deepen and shallower water (the depth times or by 1.13, under water only); raise and lower land (the height above the
+  surface times or by 1.13, on land only); set the height to 0; remove animals, doodads (all), blocking doodads, animal caves,
+  trees and stones, fish, every ground resource; and remove the resources a geologist cannot reach: those of mining cells
+  with grid bit 0x1 (blocked), 0x80 (deposit) or 0x400 (logic object: blocking doodads, spawn points, chests), which
+  `IsCellDiggableByScholar` S 0052dfa0 refuses [known], or 0x40 (cliff), which the geologist's search S 007794b0 does not
+  walk through [inferred: that it never offers a cliff cell to the test]. DnG's Create fish is the original's (above) and
+  is not listed twice; DnG's FixBorder presets are not shipped (obsolete, the tester).
 
 ### 3.8 Sacrifices and starting goods
 
