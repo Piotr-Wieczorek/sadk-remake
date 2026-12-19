@@ -279,6 +279,20 @@ How the presentation uses these facilities [draft; suggestions forwarded by the 
     only its player's stream, the file's bytes copied into Godot by `LoadFromBuffer`, which the set's unloading does not
     dispose; a stream whose type comes from a mod's code is not kept, so the mod's code can unload. A remake
     deviation: the original never changes its sound table while it runs.
+  - **The music's fades** [implemented, 2026-12-18]: they run on the main thread by the frame's real time
+    (`PresentationClock.RealDelta`; Godot's own `delta` is at most `max_physics_steps_per_frame` physics ticks: the probe
+    measured 149 ms for a frame of 300 ms), and one update advances a fade by at most 1/30 s (`AudioMath.FadeStep`), 8.5
+    of a channel's 255 volume steps. The original advances it by the frame's whole time (`MusicPlayer::UpdateChannelVolume`
+    S 0056ec40), so a long frame (a collection, a load's step) makes one step of up to the whole volume, and a load whose
+    frames take a second each turns a cross-fade into a cut: the cross-fade into a match's music begins in the first frames
+    after its load. Here a long frame holds the fade, and under 30 frames a second a fade takes longer than the original's.
+    Godot 4.7 has no volume ramp of a player off the main thread [source]: `AudioStreamPlayer.volume_db`, a bus's volume and
+    `AudioEffectAmplify` are set from the main thread and ramped by the mixer over one mix block; `AudioStreamInteractive`
+    fades on the mixing thread, but only between its own clips, between full volume and none, and it starts the
+    destination clip again at its transition; the fade of `AudioStreamPlaylist` is between its own entries; the volumes of
+    `AudioStreamSynchronized` are set from the main thread. An `AudioEffect` or an `AudioStreamGenerator` written in C#
+    would run managed code on the mixing thread, which a collection of the .NET heap stops: a gap instead of a step
+    [inferred]. Measured numbers: `tools/audio-probe/README.md` and docs/known-bugs.md.
   - **The match's audio is engine code** [implemented, sadk-remake bed9379]: `MatchAudio` (listener, game speed,
     pause, the menu/match hand-over) and `GameMusicState` (the tribe and battle music) live in
     `Sadk.Presentation/Audio` and read players through the engine view `IPlayerContactsView`; `MatchAudio.Close`

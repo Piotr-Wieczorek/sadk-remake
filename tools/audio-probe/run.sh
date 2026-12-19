@@ -8,6 +8,9 @@
 #
 # Needs: PulseAudio (or PipeWire's pulse server) with pactl, parecord; sox; dotnet; the Godot .NET editor whose version
 # GODOT_SDK (default 4.7.2) names. Works in a scratch folder (PROBE_DIR, default /tmp/sadk-audio-probe).
+# PROBE_CAPTURE=godot: no PulseAudio; Godot's Dummy driver and an AudioEffectRecord on the Master bus (it misses the device's
+# underruns, and the Dummy driver mixes in blocks of about 93 ms, so a change of volume shows at the next block). Without sox
+# the probe makes its tone as 16-bit PCM.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 godot=${1:?usage: run.sh <godot .NET binary> [name] [cpus]}
@@ -19,6 +22,8 @@ mkdir -p "$work/probe" "$work/analyze"
 
 # the Godot project, made here so the repository holds no third Godot project
 cp "$here/Probe.cs" "$work/probe/Probe.cs"
+# the game's fade arithmetic, so the probe fades as MusicPlayer does
+cp "$here/../../src/Sadk.Presentation/Audio/AudioMath.Fade.cs" "$work/probe/AudioMath.Fade.cs"
 cat > "$work/probe/project.godot" <<GODOT
 config_version=5
 
@@ -44,7 +49,7 @@ cat > "$work/probe/Probe.csproj" <<PROJ
   <PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><EnableDynamicLoading>true</EnableDynamicLoading></PropertyGroup>
 </Project>
 PROJ
-[ -f "$work/probe/tone.ogg" ] || sox -n -r 44100 -c 2 -C 6 "$work/probe/tone.ogg" synth 120 sine 440 vol 0.5
+[ -f "$work/probe/tone.ogg" ] || ! command -v sox >/dev/null || sox -n -r 44100 -c 2 -C 6 "$work/probe/tone.ogg" synth 120 sine 440 vol 0.5
 cp "$here/Analyze.cs" "$work/analyze/Program.cs"
 cat > "$work/analyze/analyze.csproj" <<'PROJ'
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>
@@ -52,17 +57,26 @@ PROJ
 (cd "$work/probe" && dotnet build -nologo -v q >/dev/null)
 (cd "$work/analyze" && dotnet build -nologo -v q -c Release >/dev/null)
 
+pre=()
+[ -n "$cpus" ] && pre=(taskset -c "$cpus")
+rm -f "$work/probe/phases.log" "$work/probe/rec.wav"
+if [ "${PROBE_CAPTURE:-}" = godot ]; then
+  PROBE_CAPTURE=godot "${pre[@]}" "$godot" --path "$work/probe" --display-driver headless --audio-driver Dummy --rendering-driver dummy \
+    > "$work/$name.godot.log" 2>&1
+  cp "$work/probe/rec.wav" "$work/$name.wav"
+  cp "$work/probe/phases.log" "$work/$name.phases.log"
+  dotnet "$work/analyze/bin/Release/net10.0/analyze.dll" "$work/$name.wav" "$work/$name.phases.log" | tee "$work/$name.report.txt"
+  exit 0
+fi
+
 # a null sink whose monitor is the recording; the sink must run while idle, or the recording loses time
 pactl info >/dev/null 2>&1 || pulseaudio --start --exit-idle-time=-1
 pactl list short sinks | grep -q $'\tprobe\t' || pactl load-module module-null-sink sink_name=probe rate=44100 channels=2 >/dev/null
 pactl unload-module module-suspend-on-idle 2>/dev/null || true
 
-rm -f "$work/probe/phases.log"
 parecord --device=probe.monitor --file-format=wav --rate=44100 --channels=1 --format=s16le "$work/$name.wav" &
 rec=$!
 sleep 2
-pre=()
-[ -n "$cpus" ] && pre=(taskset -c "$cpus")
 PULSE_SINK=probe "${pre[@]}" "$godot" --path "$work/probe" --display-driver headless --audio-driver PulseAudio --rendering-driver dummy \
   > "$work/$name.godot.log" 2>&1
 sleep 2

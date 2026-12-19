@@ -45,7 +45,7 @@ namespace Core.Game.Rendering;
 /// nearest to the start position, or <c>place=&lt;key&gt;@x,y</c>, a type the local player's build menu offers (the command's
 /// <c>village.placeBuilding</c> refuses others); its levelled ground, flag and territory reach the renderer
 /// as the world's map changes (<see cref="MapChangeRelay"/>).
-/// <c>loading=true</c> shows the original's loading panel (<see cref="FreeGame.LoadingPanel"/>) while the match is built, a frame at a
+/// <c>loading=true</c> shows the original's loading panel (<see cref="Sadk.Presentation.Ui.LoadingPanel"/>) while the match is built, a frame at a
 /// time with the original's stages (<see cref="LoadStages"/>), as the free-game panel's start does; without it the same load runs to
 /// its end at once (unattended runs that emit intents right after).
 /// <c>hud=false</c> hides the panels for pictures of the world. The game screen's frame of the original (<see cref="Hud.HudFrame"/>:
@@ -193,7 +193,7 @@ public sealed record MatchParams(string? Map = null, string? Slots = null, int R
 /// and the build mode before the HUD shows its selection.
 /// </para>
 /// </summary>
-public sealed partial class MatchView : Node3D
+public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingView
 {
     MapRenderer renderer = null!;
 

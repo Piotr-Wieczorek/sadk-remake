@@ -324,8 +324,15 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
 `--shot-after` counts from the program's start, not from the match's: a shot 4 to 6 s in lands at the match start, before
 the map objects and the info overlays (which fade in over 0.2 s) are there, so a match from a loaded save needs 15 to 20 s.
 `--trace-audio` logs every sound and music track started (a track with its length), a channel the mixer refuses, the mute
-on focus loss and each door that opens or closes (its building, cell and position); Godot's own `--audio-driver Dummy`
-(before the `--`) runs the audio without a sound device, as on the build machine.
+on focus loss, each door that opens or closes (its building, cell and position), each change of mod set with the music
+channels it hands over, and the music's channels and volumes while they fade (every 200 ms, each line ending in
+`(at <ms> ms)`, the engine's clock); Godot's own `--audio-driver Dummy` (before the `--`) runs the audio without a sound
+device, as on the build machine. `--record-audio=<wav file>` records the Master bus (`--record-bus=Music` another) into a
+16-bit WAV until the game ends, its first line `audio: recording the <bus> bus … from <ms> ms` on the same clock: what the
+mixer made, not the device's underruns. `tools/audio-probe/music-levels.py <wav> <log>` reads such a recording beside the
+run's log (each line led by its seconds, as a wrapper stamps it) and prints the music's level around every change of mod
+set, change of mode (with `--trace-intents`) and track start: the level before, the lowest after, the largest fall within
+50 ms (a cut falls by tens of dB, a fade by a few), and the trace's fade lines.
 **The performance display** (F3, or Options > Game > Interface > Performance display; `InterfaceSettings.Performance`,
 `Sadk.Presentation.Diagnostics.PerformanceHud`) is a panel over every screen: the main menu, a loading screen, a match, the
 map editor. Its graph holds the last 300 frames, one column each, to the scale of its 60 and 30 fps lines: the main thread's
@@ -432,7 +439,9 @@ tribe, team, colour, start position) with the original's rules. Start emits `cor
 `loading=true`, which shows the original's loading panel (`menuLoading.xml`) while the match is built, its bar moving by
 the original's stages and staying until the match's first picture stands (the log's `core.game.match: loaded in N ms, F
 frames`, `memory: swept after the match's load in N ms, the heap A to B MB` and `core.game.match: the loading panel fades
-N s after the load` lines; `--verbose` logs every report as `loading: <fraction> <key> at <ms> ms`); the back button and the end-of-game dialogs (`menuGameEnd.xml`, whose "Quit"
+N s after the load` lines; the start on a converted installation shows the same panel from its first frame to the finished
+main menu: `start: the loading panel made in N ms`, `memory: swept after the start …` and `start: the loading panel fades N s
+after the load`; `--verbose` logs every report as `loading: <fraction> <key> at <ms> ms`); the back button and the end-of-game dialogs (`menuGameEnd.xml`, whose "Quit"
 leaves once the statistics close) return to the main menu. The first row's type offers, after the player, the computer
 levels too (the remake's own): a computer plays the row and the match is **watched** (`core.game.match?watch=<slot>`, the
 row's start position): the fog of war off, the view and HUD the watched player's, and only the commands a watcher may send

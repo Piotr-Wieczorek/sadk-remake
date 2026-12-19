@@ -13,14 +13,8 @@ namespace Sadk.Presentation.Audio;
 /// truncation of <c>trunc(volume × category)</c> to whole volume steps is not reproduced (at most 1/255 apart).
 /// </para>
 /// </summary>
-public static class AudioMath
+public static partial class AudioMath
 {
-    /// <summary>
-    /// FMOD's volume steps: channel volumes are 0..255 (<c>FSOUND_SetVolume</c>), the master volume <c>trunc(v × 255)</c> with
-    /// 255.0 at S 007df6e0.
-    /// </summary>
-    public const float VolumeSteps = 255f;
-
     /// <summary>
     /// <c>FSOUND_3D_SetRolloffFactor(4.0)</c> in <c>Sound_Init</c> S 0056b310.
     /// </summary>
@@ -46,11 +40,6 @@ public static class AudioMath
     /// The emitters' ramp, 255 volume steps per second (255.0 at S 007deef4, S 0056bab0).
     /// </summary>
     public const float EmitterRamp = 255f;
-
-    /// <summary>
-    /// The music player's ramp, 256 volume steps per second (S 007df10c, <c>MusicPlayer::UpdateChannelVolume</c> S 0056ec40).
-    /// </summary>
-    public const float MusicRamp = 256f;
 
     /// <summary>
     /// The listener's place on the view line: 0.8 of the eye's height above the ground (0.8 at S 007e7ad8,
@@ -105,18 +94,6 @@ public static class AudioMath
     }
 
     /// <summary>
-    /// <c>RampedFloat::RampTowardTarget</c> S 0056f8f0: the current value moves towards the target by <c>rate × dt</c>, and takes
-    /// it when it is closer than that.
-    /// </summary>
-    public static float Ramp(float current, float target, float rate, float dt)
-    {
-        float delta = target - current;
-        float step = rate * dt;
-        if (MathF.Abs(delta) < step) return target;
-        return current + step * MathF.Sign(delta);
-    }
-
-    /// <summary>
     /// The music target, <c>MusicPlayer::UpdateChannelVolume</c> S 0056ec40: the record's volume for the current track
     /// (integer-divided by 4 while ducked), else 0.
     /// </summary>
@@ -136,11 +113,6 @@ public static class AudioMath
     /// An emitter channel's gain (S 0056bab0): the ramped volume truncated, a quarter of it while ducked.
     /// </summary>
     public static float EmitterGain(float current, bool ducked) => Trunc(Trunc(current) * (ducked ? Duck : 1f)) / VolumeSteps;
-
-    /// <summary>
-    /// A music channel's gain (S 0056ec40): the ramped volume truncated.
-    /// </summary>
-    public static float MusicGain(float current) => Trunc(current) / VolumeSteps;
 
     /// <summary>
     /// The master volume as FMOD keeps it: <c>trunc(v × 255)</c> steps (<c>SetSfxVolume</c> S 0056a050).
@@ -165,17 +137,5 @@ public static class AudioMath
         var up = axis - forward * forward.Dot(axis);
         float upLength = up.Length();
         return (position, forward, upLength > 0 ? up / upLength : Vector3.Up);
-    }
-
-    /// <summary>
-    /// <c>__ftol2</c> on a finite value: truncation towards zero; a NaN gives 0 (see <see cref="EmitterTarget"/>); out of the
-    /// integer range saturates.
-    /// </summary>
-    public static float Trunc(float v)
-    {
-        if (float.IsNaN(v)) return 0f;
-        if (v >= int.MaxValue) return int.MaxValue;
-        if (v <= int.MinValue) return int.MinValue;
-        return (int)v;
     }
 }

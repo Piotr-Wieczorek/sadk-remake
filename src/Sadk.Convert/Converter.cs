@@ -4,7 +4,11 @@ using System.Security.Cryptography;
 
 namespace Sadk.Convert;
 
-public sealed record ConversionProgress(int Done, int Total, int Failed, string Current);
+/// <summary>
+/// The conversion's progress after a job (<see cref="Converter.RunAsync"/>): <c>Done</c> of <c>Total</c> jobs, <c>Failed</c> of
+/// them failed, <c>Current</c> the job that just ended and, when it failed, <c>Failure</c> its name and why.
+/// </summary>
+public sealed record ConversionProgress(int Done, int Total, int Failed, string Current, string? Failure = null);
 
 public sealed record ConversionResult(int Ran, int Failed, int Removed, TimeSpan Elapsed, ConversionReport Report, VerificationResult? Verification = null);
 
@@ -85,14 +89,15 @@ public static class Converter
                 CancellationToken = cancel,
             }, (job, ct) =>
             {
-                string? error = null;
+                string? error = null, failure = null;
                 try { job.Run(ctx); }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
                     // a failed job leaves nothing behind: half a font is worse than none
                     ctx.DiscardOutputs(job);
                     error = e is InvalidDataException or NotSupportedException ? e.Message : e.ToString();
-                    report.Add("failed jobs", $"{job.Name}: {e.Message}");
+                    failure = $"{job.Name}: {e.Message}";
+                    report.Add("failed jobs", failure);
                     Interlocked.Increment(ref failed);
                 }
                 var jr = new JobRecord
@@ -106,7 +111,7 @@ public static class Converter
                 journal.Append(jr);
                 lock (record) record.Put(jr);
                 int n = Interlocked.Increment(ref done);
-                progress?.Report(new ConversionProgress(n, toRun.Count, failed, job.Name));
+                progress?.Report(new ConversionProgress(n, toRun.Count, failed, job.Name, failure));
                 return ValueTask.CompletedTask;
             });
         }

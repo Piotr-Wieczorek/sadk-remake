@@ -109,8 +109,11 @@ convert side by side. A conversion folder holds [implemented]:
 
 ### 4.2 The pipeline [draft]
 
-- `Sadk.Convert`, a library without Godot, run inside the game at first start (with a progress screen fed by
-  progress events) or headless (`Sadk.Headless --convert`).
+- `Sadk.Convert`, a library without Godot, run inside the game at first start or headless (`Sadk.Headless --convert`). The
+  game's conversion screen (`Sadk.Game.Screens.ConversionScreen`) is fed by its progress events (`ConversionProgress`): the
+  share of jobs done, how many of how many, how long it has run, the job that just ended, each failed job with its reason
+  as it fails, and after the last job the comparison with the original; it shows over the original's loading picture,
+  read from the installation at run time (`StartPage.Picture`), and with Godot's own look before that.
 - One job per source file and kind, run in parallel. Each job writes to a temporary file and renames it when done,
   and the record is updated per finished job, so an interrupted conversion resumes.
 - **Jobs** [implemented]: factories hand the source files to jobs in a fixed order (map packages first, so they

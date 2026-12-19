@@ -243,7 +243,14 @@
 !engine.conversion.done	Fertig in {0:F0} s: {1} Dateien
 !engine.conversion.done.failed	Fertig in {0:F0} s: {1} Dateien, {2} fehlgeschlagen (siehe Bericht)
 !engine.conversion.report	Bericht anzeigen
+!engine.conversion.elapsed	Läuft seit {0}
+!engine.conversion.current	Umgewandelt: {0}
+!engine.conversion.finishing	Die umgewandelten Dateien werden mit dem Originalspiel verglichen …
+!engine.conversion.failures	Dateien, die nicht umgewandelt werden konnten (Einzelheiten im Bericht):
 !engine.check	Die Installation wird geprüft …
+!engine.start.menu	Das Hauptmenü wird geladen …
+!engine.start.title	SAdK Remake
+!engine.start.subtitle	Die Siedler – Aufbruch der Kulturen, neu gebaut
 !engine.differences.unknown	Das Remake kennt keine Originalinstallation dieser Sprache und dieses Patchstands; ihre Dateien konnten nicht geprüft werden.
 !engine.differences.count	Diese Installation weicht vom Originalspiel ab ({0} Dateien).
 !engine.differences.used	Dateien, die sich noch richtig lesen lassen, wurden umgewandelt und werden verwendet.

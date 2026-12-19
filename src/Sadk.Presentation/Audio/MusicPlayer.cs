@@ -62,13 +62,16 @@ public sealed class MusicPlayer
 
     /// <summary>
     /// <c>MusicPlayer::Update</c> S 0056f1f0: each channel's fade; a channel whose target and volume are both 0, or that ended,
-    /// stops.
+    /// stops. A fade advances by the frame's real time, at most <see cref="AudioMath.MaxFadeStep"/>
+    /// (<see cref="AudioMath.FadeStep"/>): a long frame holds it instead of making a step (the original's step is the frame's
+    /// whole time).
     /// </summary>
     internal void Update(float dt)
     {
+        float step = AudioMath.FadeStep(dt);
         foreach (var c in channels.Values.ToList())
         {
-            UpdateChannelVolume(c, dt);
+            UpdateChannelVolume(c, step);
             if ((AudioMath.Trunc(c.Current) == 0 && AudioMath.Trunc(c.Target) == 0) || !output.IsPlaying(c.Channel))
             {
                 output.Stop(c.Channel);

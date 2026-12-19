@@ -35,6 +35,7 @@ public sealed class ModeHost : IIntentHost
     {
         // the mode left is gone (Remove freed its view); what it held is swept once its queued frees are through
         MemorySweep.After($"the change to {mode.Id}");
+        boot.ModeShown(mode.View);
         switch (mode.View)
         {
             case Control c: boot.Show(c); break;
@@ -68,6 +69,7 @@ public sealed class ModeHost : IIntentHost
     public void Remove(IntentView view)
     {
         if (shades.Remove(view, out var shade)) Free(shade);
+        boot.Forgotten(view.View);
         if (view.View is Node node)
         {
             boot.Forget(node);

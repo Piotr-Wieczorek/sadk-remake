@@ -50,9 +50,25 @@ public sealed partial class AudioService : Node, IEffectSounds
     public static AudioService? Current { get; private set; }
 
     /// <summary>
-    /// Logs every sound started (<c>--trace-audio</c>).
+    /// Logs every sound started, every change of mod set and, while the music fades, its channels' volumes every 200 ms
+    /// (<c>--trace-audio</c>); the music's lines end with the time since the engine's start (<c>Time.GetTicksMsec</c>), the
+    /// clock <see cref="RecordTo"/> names its start on.
     /// </summary>
     public static bool Trace { get; set; }
+
+    /// <summary>
+    /// Records a bus into this WAV file for the run (<c>--record-audio=&lt;wav file&gt;</c>; the bus <see cref="RecordBus"/>;
+    /// <see cref="BusRecorder"/>) from the audio's start until the game ends. A diagnostic of what the mixer made, on the
+    /// trace's clock (<see cref="Trace"/>), not of what the device played: the device's underruns are not in it.
+    /// </summary>
+    public static string? RecordTo { get; set; }
+
+    /// <summary>
+    /// The bus <see cref="RecordTo"/> records (<c>--record-bus=&lt;name&gt;</c>; <c>Master</c> by default).
+    /// </summary>
+    public static string RecordBus { get; set; } = AudioBuses.Master;
+
+    BusRecorder? recorder;
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
@@ -102,6 +118,7 @@ public sealed partial class AudioService : Node, IEffectSounds
         AudioBuses.Ensure();
         AudioBuses.Apply(AudioSettings.Current);
         AudioSettings.Current.Changed += SettingsChanged;
+        if (RecordTo is not null && recorder is null) AddChild(recorder = new BusRecorder(RecordBus, RecordTo));
     }
 
     public override void _ExitTree()
@@ -160,6 +177,9 @@ public sealed partial class AudioService : Node, IEffectSounds
         var speed = System.GameSpeed;
         var leaving = System.StopAllButMusic();
         var kept = output.Reset(leaving.Select(c => c.Channel));
+        if (Trace)
+            GD.Print($"audio: the mod set changes: {kept.Count} of {leaving.Count} music channels handed over"
+                     + $"{string.Concat(leaving.Select(c => $", {c.Channel} at {(int)c.Current}{(kept.Contains(c.Channel) ? "" : " stopped")}"))} (at {Time.GetTicksMsec()} ms)");
         output.Library = library;
         output.Assets = assets;
         names.Clear();
@@ -180,6 +200,28 @@ public sealed partial class AudioService : Node, IEffectSounds
         using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         // real time, whatever the game speed and also while paused (audio.md §4)
         System.Update((float)PresentationClock.Current.RealDelta);
+        if (Trace) TraceMusic();
+    }
+
+    string musicShape = "";
+    bool musicFading;
+    ulong nextMusicLine;
+
+    // --trace-audio: the music's channels and volumes when a channel comes or goes, every 200 ms while one fades, and when
+    // the fades end
+    void TraceMusic()
+    {
+        var channels = System.Music.Channels.OrderBy(c => c.Channel).ToList();
+        string shape = string.Join(",", channels.Select(c => c.Channel));
+        bool fading = channels.Any(c => AudioMath.Trunc(c.Current) != AudioMath.Trunc(c.Target));
+        ulong now = Time.GetTicksMsec();
+        if (shape == musicShape && fading == musicFading && !(fading && now >= nextMusicLine)) return;
+        musicShape = shape;
+        musicFading = fading;
+        nextMusicLine = now + 200;
+        string Name(MusicPlayer.MusicChannel c) => c.SoundId < 0 ? "handed over" : System.Library.RecordOfEntry(c.SoundId)?.Name ?? "-";
+        GD.Print(channels.Count == 0 ? $"audio: music silent (at {now} ms)"
+            : $"audio: music {string.Join(", ", channels.Select(c => $"{c.Channel} {Name(c)} {(int)c.Current}→{(int)c.Target}"))} (at {now} ms)");
     }
 
     /// <summary>

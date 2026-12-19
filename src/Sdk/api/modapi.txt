@@ -11056,6 +11056,7 @@ static Sadk.Presentation.Campaign.UserProfile Sadk.Presentation.Campaign.UserPro
 static System.Void Sadk.Presentation.Campaign.UserProfile.SetCurrent(Sadk.Presentation.Campaign.UserProfile? profile)
 type static class Sadk.Presentation.Diagnostics.MemorySweep
 const System.Int32 Sadk.Presentation.Diagnostics.MemorySweep.FramesAfter = 2
+static System.Boolean Sadk.Presentation.Diagnostics.MemorySweep.Cancel()
 static System.Void Sadk.Presentation.Diagnostics.MemorySweep.After(System.String what)
 static System.Void Sadk.Presentation.Diagnostics.MemorySweep.Frame()
 static System.Void Sadk.Presentation.Diagnostics.MemorySweep.Now(System.String what)
@@ -11216,6 +11217,8 @@ System.Object? Sadk.Presentation.Ui.GoodSlot.TipData { get; }
 System.Single Sadk.Presentation.Ui.GoodSlot.Progress { get; init; }
 System.String Sadk.Presentation.Ui.GoodSlot.TipKind { get; init; }
 System.ValueTuple<System.String, Sadk.Presentation.Ui.CountColour> Sadk.Presentation.Ui.GoodSlot.Count()
+type interface Sadk.Presentation.Ui.IPreparingView
+System.Boolean Sadk.Presentation.Ui.IPreparingView.Preparing { get; }
 type sealed class Sadk.Presentation.Ui.UiCursor : Godot.Node, System.IDisposable
 Sadk.Presentation.Ui.UiCursor.ctor()
 System.Int32 Sadk.Presentation.Ui.UiCursor.Count { get; }

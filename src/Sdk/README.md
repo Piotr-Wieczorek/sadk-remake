@@ -355,6 +355,10 @@ An intent is a name with plain parameters (`string`, `int`, `float`, `bool`). De
 - **Mode**: replaces the current screen (`[Mode("vikings.overview")]` on a class deriving from `Mode`).
   A mode that shows or plays a map also implements `IMapMode` and names the map, so the mods the map brings are loaded and the
   player is asked before its code runs (`docs/remake/map-editor.md` §6); any other mode has the player's own mods.
+  A mode's view that makes its first picture in the background after it is shown (a world, a 3D backdrop) implements
+  `IPreparingView`: a loading panel over it (the start's, a match's) waits while `Preparing` is true, at most ten seconds,
+  sweeps the load's garbage (`MemorySweep`; `MemorySweep.Cancel` drops a sweep asked for with `After` that your own sweep
+  covers) and fades out over it once the picture stands.
 - **Overlay**: opens over the current screen and closes with it (`[Overlay("vikings.panel", Modal = true)]`, a class
   deriving from `Overlay`). Emitting it while it is open calls `Reopen`.
 - **Handler**: a command without a view (`[Handler("vikings.reset")]` on a method).
@@ -2872,8 +2876,9 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `WorldServices.Register`
 - `Sadk.Presentation.Settings`: `InputActions.Declare`, `InputActions.Remove`
 - `Sadk.Presentation.Simulation`: `SimDriver.Hold` (since 0.3)
-- `Sadk.Presentation.Ui`: `CursorMode`, `CursorState`, `GoodSlot`, `UiCursor`, `UiCursorDef`, `UiCursors`,
-  `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`, `UiRadialMenu`, `UiTextBlock`, `UiTips.RegisterProvider`
+- `Sadk.Presentation.Ui`: `CursorMode`, `CursorState`, `GoodSlot`, `IPreparingView` (since 0.3), `UiCursor`,
+  `UiCursorDef`, `UiCursors`, `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`, `UiRadialMenu`, `UiTextBlock`,
+  `UiTips.RegisterProvider`
 - `Sadk.Session`: `AskedAnswer<TQuery, TResult>`, `Questions` (since 0.3), `StandingAnswers`,
   `WatchedAnswer<TQuery, TResult>`
 

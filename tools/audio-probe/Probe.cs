@@ -9,7 +9,12 @@ using Godot;
 //   world build on Task.Run; the same load on one scheduler of ProcessorCount − 2 threads (ParallelWork's);
 //   a heap of 4 million small objects, then a blocking compacting full collection on the main thread (MemorySweep's);
 //   the main thread asleep for 300 ms (a long frame);
+//   two fades of the music's volume as MusicPlayer runs them (AudioMath.Fade.cs of the game, copied in by run.sh), 255 to
+//   63 and back at 256 steps a second, each with the main thread asleep for 300 ms a quarter of a second into the fade:
+//   one by the original's rule (the step is the frame's whole time), one by the remake's (AudioMath.FadeStep);
 //   a hard cut of 150 ms (what AudioService.Replace did at a change of mod set before), the check of the alignment.
+// PROBE_CAPTURE=godot records the Master bus with an AudioEffectRecord into res://rec.wav (for a machine without PulseAudio;
+// run.sh says what it misses).
 public partial class Probe : Node
 {
     static readonly Stopwatch clock = Stopwatch.StartNew();
@@ -18,6 +23,7 @@ public partial class Probe : Node
     static void Log(string what) { lock (log) log.Add($"{Now:0.0}\t{what}"); }
 
     AudioStreamPlayer player = null!;
+    AudioEffectRecord? record;
     static int MaxThreads => Math.Max(1, System.Environment.ProcessorCount - 2);
     static readonly TaskScheduler limited = new ConcurrentExclusiveSchedulerPair(TaskScheduler.Default, MaxThreads).ConcurrentScheduler;
     static object? keep;
@@ -27,14 +33,60 @@ public partial class Probe : Node
         int bus = AudioServer.BusCount;
         AudioServer.AddBus();
         AudioServer.SetBusName(bus, "Music");
-        var stream = AudioStreamOggVorbis.LoadFromBuffer(System.IO.File.ReadAllBytes(ProjectSettings.GlobalizePath("res://tone.ogg")));
-        stream.Loop = true;
-        player = new AudioStreamPlayer { Stream = stream, Bus = "Music" };
+        player = new AudioStreamPlayer { Stream = Tone(), Bus = "Music" };
         AddChild(player);
         Log($"info\tcores {System.Environment.ProcessorCount}, cap {MaxThreads}, driver {AudioServer.GetDriverName()}, mix rate {AudioServer.GetMixRate()}, output latency {AudioServer.GetOutputLatency() * 1000:0.0} ms");
+        if (System.Environment.GetEnvironmentVariable("PROBE_CAPTURE") == "godot")
+        {
+            record = new AudioEffectRecord { Format = AudioStreamWav.FormatEnum.Format16Bits };
+            AudioServer.AddBusEffect(0, record);
+            record.SetRecordingActive(true);
+            Log("record\tstart (the Master bus)");
+        }
         player.Play();
         Log("tone\tplay");
         _ = Task.Run(Script);
+    }
+
+    // the tone: the game's way (Ogg Vorbis held in memory, decoded on the mixing thread) when run.sh could make it with sox,
+    // else 120 s of the same tone as 16-bit PCM (the fades do not depend on the stream's kind)
+    static AudioStream Tone()
+    {
+        var ogg = ProjectSettings.GlobalizePath("res://tone.ogg");
+        if (System.IO.File.Exists(ogg))
+        {
+            var stream = AudioStreamOggVorbis.LoadFromBuffer(System.IO.File.ReadAllBytes(ogg));
+            stream.Loop = true;
+            return stream;
+        }
+        const int rate = 44100, seconds = 120;
+        var pcm = new byte[rate * seconds * 4];
+        for (int i = 0; i < rate * seconds; i++)
+        {
+            short v = (short)(0.5 * 32767 * Math.Sin(2 * Math.PI * 440 * i / rate));
+            BitConverter.TryWriteBytes(pcm.AsSpan(4 * i), v);
+            BitConverter.TryWriteBytes(pcm.AsSpan(4 * i + 2), v);
+        }
+        Log("tone\tpcm (no tone.ogg)");
+        return new AudioStreamWav { Data = pcm, Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = rate, Stereo = true, LoopMode = AudioStreamWav.LoopModeEnum.Forward, LoopEnd = rate * seconds };
+    }
+
+    // the music's fade, as MusicPlayer.Update runs it: 0 none, 1 the original's step (the frame's whole time), 2 the remake's;
+    // by the frame's real time, as the game's AudioService takes it from PresentationClock (Godot's own delta is at most
+    // max_physics_steps_per_frame physics ticks, about 148 ms, however long the frame)
+    int fadeRule;
+    float current = 255, target = 255;
+    double lastFrame = -1;
+
+    void Fade(float dt)
+    {
+        if (fadeRule == 0) return;
+        float step = fadeRule == 1 ? dt : Sadk.Presentation.Audio.AudioMath.FadeStep(dt);
+        float before = current;
+        current = Sadk.Presentation.Audio.AudioMath.Ramp(current, target, Sadk.Presentation.Audio.AudioMath.MusicRamp, step);
+        float gain = Sadk.Presentation.Audio.AudioMath.MusicGain(current);
+        player.VolumeDb = gain > 0 ? Mathf.LinearToDb(gain) : -80f;
+        if (Math.Abs(current - before) > 20) Log($"fade\tstep of {current - before:0.0} volume steps in a frame of {dt * 1000:0} ms");
     }
 
     // the phases run on a thread of their own; the ones that must stall the main thread ask it to
@@ -46,6 +98,9 @@ public partial class Probe : Node
     public override void _Process(double delta)
     {
         if (delta > 0.05) Log($"frame\tlong frame {delta * 1000:0} ms");
+        double now = Now;
+        Fade(lastFrame < 0 ? (float)delta : (float)((now - lastFrame) / 1000));
+        lastFrame = now;
         int a = mainAction;
         if (a == 0) return;
         mainAction = 0;
@@ -64,7 +119,18 @@ public partial class Probe : Node
             case 2: Log("block\tstart (main thread sleeps 300 ms)"); Thread.Sleep(300); Log("block\tend"); break;
             case 3: Log("cut\tstop (as StopAll + Reset at a set change before this branch)"); player.Stop(); break;
             case 4: player.Play(); Log("cut\tplay again"); break;
-            case 9: System.IO.File.WriteAllLines(ProjectSettings.GlobalizePath("res://phases.log"), log); GetTree().Quit(); break;
+            case 5: fadeRule = 1; target = 63; break;
+            case 6: fadeRule = 2; target = 63; break;
+            case 7: target = 255; break;
+            case 9:
+                if (record is not null)
+                {
+                    record.SetRecordingActive(false);
+                    record.GetRecording().SaveToWav(ProjectSettings.GlobalizePath("res://rec.wav"));
+                }
+                System.IO.File.WriteAllLines(ProjectSettings.GlobalizePath("res://phases.log"), log);
+                GetTree().Quit();
+                break;
         }
         mainDone.Release();
     }
@@ -110,6 +176,19 @@ public partial class Probe : Node
             await Task.Delay(1500);
             OnMain(2);
             await Task.Delay(1500);
+            // the fades, each with a stall of the main thread a quarter of a second in
+            foreach (var (rule, action) in new[] { ("fade-original", 5), ("fade-remake", 6) })
+            {
+                Log($"{rule}\tstart (255 to 63 at 256 a second, {(action == 5 ? "the step the frame's whole time" : "the step bounded by AudioMath.FadeStep")})");
+                OnMain(action);
+                await Task.Delay(250);
+                OnMain(2);
+                await Task.Delay(1500);
+                OnMain(7);
+                await Task.Delay(1500);
+                Log($"{rule}\tend");
+                await Task.Delay(500);
+            }
             OnMain(3);
             await Task.Delay(150);
             OnMain(4);

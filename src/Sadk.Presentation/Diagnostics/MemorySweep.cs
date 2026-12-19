@@ -41,6 +41,18 @@ public static class MemorySweep
     }
 
     /// <summary>
+    /// Drops the sweep <see cref="After"/> asked for that has not run yet, for a caller whose own sweep follows a few frames later
+    /// and covers it (a loading screen's at the end of its load, <see cref="Sadk.Presentation.Ui.LoadingScreen"/>).
+    /// </summary>
+    /// <returns>whether one was pending</returns>
+    public static bool Cancel()
+    {
+        bool was = pending is not null;
+        pending = null;
+        return was;
+    }
+
+    /// <summary>
     /// The host's call at the start of a frame: runs the sweep that is due.
     /// </summary>
     public static void Frame()
