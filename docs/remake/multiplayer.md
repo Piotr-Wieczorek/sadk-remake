@@ -250,7 +250,7 @@ agree is the remake's own [the maintainer's design, 2026-12-17; implemented]:
 
 ## 8. Decisions
 
-Taken with the draft's recommended option (2026-12-13), for the maintainer to confirm:
+Taken with the draft's recommended option (2026-12-13), confirmed by the maintainer (2026-12-19):
 
 1. **Library**: LiteNetLib.
 2. **LAN discovery and TinCatLink**: the remake's own LAN announcement; TinCatLink, the original's LAN records, S2TFTP and the

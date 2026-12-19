@@ -46,7 +46,8 @@ Sadk.Game (the executable)          Sadk.Headless (conversion, validation, repla
 1. Start: settings; the installation is found and checked; the first start converts it into open formats
    ([assets.md](assets.md) §4). The start's own screens before the conversion (the original game's folder, where the
    conversion goes, its progress, the differences with the original) are the remake's look, made of Godot's means and the
-   free fonts, over the installation's loading picture once its folder is known (`Sadk.Game.Screens.StartPage`); on a
+   free fonts, over the installation's loading picture once its folder is known (`Sadk.Game.Screens.StartPage`; the
+   maintainer's choice 2026-12-19: they keep this look and take none of the original's buttons or bitmap fonts); on a
    converted installation the original's loading panel (`menuLoading.xml`, `LoadingScreen`) stands from the first frame
    over the check, the mods' load and the main menu's entry, its bar moving by the start's stages (`StartStages`), and fades
    out over the finished main menu once its 3D village stands (`IPreparingView`), after the start's garbage is swept.
