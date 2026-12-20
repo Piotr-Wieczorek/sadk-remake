@@ -37,6 +37,7 @@ public sealed partial class Building
     /// <para>
     /// A ship-building site's ship reference is the navy's.
     /// </para>
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     internal void Save(SaveWriter w, IWorkBehaviour work) => WriteRecord(w, work, null);
 
@@ -47,11 +48,13 @@ public sealed partial class Building
     /// flags, <c>Stock::StoreContents</c> S 00539910); the blocking without <c>bActive</c> (S 00566f90); the military, the
     /// catapult and the ordering component's home settlers (S 00563c00) for every type; the sacrifice component without its
     /// definition id (<c>VillageSacrifice::StoreForChecksum</c> S 00560c80).
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     internal void WriteChecksumRecord(SaveWriter w, IWorkBehaviour work, ulong next) => WriteRecord(w, work, next);
 
     /// <summary>
     /// The record of <see cref="Save"/>, or with <paramref name="next"/> the checksum's (<see cref="WriteChecksumRecord"/>).
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void WriteRecord(SaveWriter w, IWorkBehaviour work, ulong? next)
     {
@@ -132,6 +135,7 @@ public sealed partial class Building
     /// the village's (<see cref="VillageSystem"/>'s load). The ware requests are filed without their transport needs (paired in
     /// the post-load). <paramref name="remakeTail"/>: a remake save from before <see cref="VillageRemakeStateSystem"/>, whose
     /// records end with that system's state (<see cref="VillageSystem"/>'s load decides by the save's sections).
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     internal LoadLinks Load(SaveReader r, Sadk.Engine.Registry.Registry registry, IWorkBehaviour work, bool remakeTail = false)
     {
@@ -284,6 +288,7 @@ public sealed partial class Building
     /// <c>Depot::Save</c> S 0055ad30 (<c>VillageDepot</c> v3): <c>flag08</c>, the input and output stocks, the ware requests
     /// (<c>NeedGoods::Store</c> S 0064e310: per element the good id and the serving package, S 0064e0d0), the returning packages
     /// (<c>ReturningGoodSystem::Store</c> S 0055f080) and the carriers sent out.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void SaveDepot(SaveWriter w, bool checksum)
     {
@@ -314,6 +319,7 @@ public sealed partial class Building
     /// <summary>
     /// <c>Depot::Load</c> S 0055ada0: v &lt; 3 has no <c>flag08</c> (true); v0 has one legacy bool instead of the carriers; the
     /// carriers from v2.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void LoadDepot(SaveReader r, LoadLinks links)
     {
@@ -340,6 +346,7 @@ public sealed partial class Building
     /// <summary>
     /// <c>Construction::Store</c> S 0055e720 (<c>VillageConstruction</c> v2): the two remaining fractions, the builder, the site
     /// stock, the type being built, the ship reference (the navy's; none here) and <c>paused</c>.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     static void SaveConstruction(SaveWriter w, ConstructionSite site, EntityId builder, RegistryEntry? type)
     {
@@ -355,6 +362,7 @@ public sealed partial class Building
 
     /// <summary>
     /// <c>Construction::Load</c> S 0055e7a0: the ship reference from v1, <c>paused</c> from v2. Returns the builder.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     static EntityId LoadConstruction(SaveReader r, ConstructionSite site, out RegistryEntry? type)
     {
@@ -372,6 +380,7 @@ public sealed partial class Building
     /// <summary>
     /// <c>SettlerSpawn::Store</c> S 005645b0 (<c>Village SettlerSpawn</c> v2): the cooldown, the stored soldiers' memory (per
     /// good in ascending id: the good, the value count, the values), the regeneration timer.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void SaveSettlerSpawn(SaveWriter w)
     {
@@ -390,6 +399,7 @@ public sealed partial class Building
 
     /// <summary>
     /// <c>SettlerSpawn::Load</c> S 00564af0: the memory from v1, the regeneration timer from v2.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void LoadSettlerSpawn(SaveReader r)
     {
@@ -416,6 +426,7 @@ public sealed partial class Building
     /// settler container, S 005660b0), the attackers, <c>enemyDistanceA</c>, the cooldown, the defenders, the soldier kind, the
     /// fight, the destroy countdown, <c>enemyDistanceB</c>, the defence fraction, 3 and the three order slots
     /// (<c>MilitaryOrderSlot::Store</c> S 00568880: soldiers, orders, load weight), <c>unconnectedTicks</c>.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void SaveMilitary(SaveWriter w)
     {
@@ -445,6 +456,7 @@ public sealed partial class Building
 
     /// <summary>
     /// <c>Military::Load</c> S 005604d0 for the current layout (v9); the older layouts of military.md §7 are refused.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void LoadMilitary(SaveReader r, LoadLinks links)
     {
@@ -483,6 +495,7 @@ public sealed partial class Building
     /// <summary>
     /// <c>Catapult::Serialize</c> S 00567770 (<c>Village Catapult</c> v1): the target and aim cells, the rotation start and last
     /// fire stamps, the direction, the pending direction, the projectile, the target seed.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void SaveCatapult(SaveWriter w)
     {
@@ -500,6 +513,7 @@ public sealed partial class Building
 
     /// <summary>
     /// <c>Catapult</c> load (S 00567770's mirror): the target seed from v1.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void LoadCatapult(SaveReader r)
     {
@@ -518,6 +532,7 @@ public sealed partial class Building
     /// <summary>
     /// <c>Upgrade::Serialize</c> S 00567410 (<c>VillageUpgrade</c> v0): <c>bActive</c>; while active the target type, the upgrade
     /// construction and the bulldozing helper (its type).
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void SaveUpgrade(SaveWriter w)
     {
@@ -533,6 +548,7 @@ public sealed partial class Building
 
     /// <summary>
     /// <c>Upgrade</c> load (S 00567410's mirror): while active, a fresh construction and bulldozing helper read back.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void LoadUpgrade(SaveReader r)
     {
@@ -554,6 +570,7 @@ public sealed partial class Building
     /// <c>VillageSacrifice::StoreSavegame</c> S 00560c30 (<c>VillageSacrifice</c> v0, working mode 9 only): the state, the
     /// running sacrifice, the definition id, then the building's research reference (+0x12c,
     /// <c>NLogic::ReferenceSacrificeDataReseach::Store</c> S 007753b0: a plain i32 index, no tag).
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void SaveSacrifice(SaveWriter w, bool checksum)
     {
@@ -569,6 +586,7 @@ public sealed partial class Building
     /// <c>VillageSacrifice::Load</c> S 00560df0, then from <c>VillageBuilding</c> v2 the research reference
     /// (<c>ReferenceSacrificeDataReseach::Load</c> S 007753d0: an i32). A remake save written before that was known carries it as
     /// a tagged unique id and is still read.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void LoadSacrifice(SaveReader r, int buildingVersion)
     {
@@ -584,6 +602,7 @@ public sealed partial class Building
     /// The save-only part of the sacrifice component (<c>VillageSacrifice::StoreSavegame</c> S 00560c30: the definition id) and
     /// the fields the original does not save (<c>freeTicket</c>, <c>targetPlayer</c>, <see cref="SaveRemakeState"/>), for the
     /// state hash.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void WriteSacrificeState(ChecksumWriter w)
     {
@@ -595,6 +614,7 @@ public sealed partial class Building
 
     /// <summary>
     /// An order container (<c>OrderContainer::Store</c> S 0055ba50, <c>Order Container</c> v0): the count, then each order's id.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     internal static void SaveOrderRefs(SaveWriter w, List<SettlerOrder> orders)
     {
@@ -612,6 +632,7 @@ public sealed partial class Building
     /// A reference container (<c>ReferencesSettler::Store</c> S 0053d8c0, <c>ReferencesSoldier::Store</c> S 0053d500,
     /// <c>ReferencesProjectile::Store</c> S 0053de50, <c>ReturningGoodSystem::Store</c> S 0055f080): its tag, the count, each
     /// reference as a unique id.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     internal static void SaveIds(SaveWriter w, string tag, List<EntityId> ids)
     {

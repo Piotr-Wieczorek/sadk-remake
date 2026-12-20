@@ -30,8 +30,10 @@ public static class EditorWorlds
 
     /// <summary>
     /// The world of an edited map, from the mod set's simulation and registry: its players seated but not active
-    /// (<see cref="PlayerTable.SeatForEditing"/>), so nothing of a match comes with them, and the objects of core.game's map
-    /// sections placed as the map has them (<see cref="MapBuildings"/>, <see cref="MapChests"/>, <see cref="MapShips"/>).
+    /// (<see cref="PlayerTable.SeatForEditing"/>), so nothing of a match comes with them, and the objects of the map's sections
+    /// placed as the map has them by every system with the capability <see cref="IEditorSetUp"/>, in tick order (core.game's
+    /// <see cref="MapBuildings"/>, <see cref="MapShips"/>, <see cref="MapChests"/>), with ids of the range the map does not
+    /// count (<see cref="UniqueIds.ForSetUp"/>).
     /// </summary>
     public static World Build(SimulationCatalog catalog, Sadk.Engine.Registry.Registry registry, LoadedMap map)
     {
@@ -40,16 +42,19 @@ public static class EditorWorlds
         return world;
     }
 
-    // the owners of the map's objects, which nobody plays, and the objects of core.game's sections (map-editor.md §6)
+    // the owners of the map's objects, which nobody plays, and the objects of the sections (map-editor.md §6); the village opens a
+    // map-update bracket for each building, not one for all: its close checks the doodads of the rectangle around every place it
+    // was told of, and between two buildings that would take off doodads the map has
     static void SetUp(World world)
     {
         world.System<MapSystem>().BeginSetUp();
         world.System<PlayerTable>().SeatForEditing();
-        // a map-update bracket for each building, not one for all: its close checks the doodads of the rectangle around every place
-        // it was told of, and between two buildings that would take off doodads the map has
-        world.System<VillageSystem>().PlaceMapBuildingsForEditing();
-        world.System<ChestSystem>().PlaceMapChestsForEditing();
-        world.System<NavySystem>().PlaceMapShipsForEditing();
+        foreach (var s in world.Capabilities<IEditorSetUp>())
+            world.Ids.ForSetUp(() =>
+            {
+                s.PlaceForEditing();
+                return 0;
+            });
     }
 
     /// <summary>
@@ -71,8 +76,12 @@ public static class EditorWorlds
         return m;
     }
 
-    // GameFile_ResetWorldForMapExport S 005aa150 on the exported copy instead of the world: what the sections' objects mark on the
-    // grids, the players' land and their sight; the ground a building levelled stays
+    /// <summary>
+    /// <c>GameFile_ResetWorldForMapExport</c> S 005aa150 on the exported copy instead of the world: the players' land and sight,
+    /// their grid bits (<see cref="MapSystem.PlayedBits"/>), then what the sections' objects mark on the grids
+    /// (<see cref="IEditorSetUp.TakeOffMarks"/>, in tick order); the ground a building levelled stays.
+    /// [decision: closed — a step of ExportMap; a system's own marks are IEditorSetUp.TakeOffMarks]
+    /// </summary>
     static void TakeOffMarks(World world, S2mMap m)
     {
         var map = world.System<MapSystem>();
@@ -82,7 +91,6 @@ public static class EditorWorlds
         Array.Fill(m.Territory, -1);
         foreach (var sight in m.Exploration) Array.Clear(sight);
         for (int i = 0; i < m.GridStates.Length; i++) m.GridStates[i] &= ~MapSystem.PlayedBits;
-        world.System<VillageSystem>().ClearMarks(m.GridStates, map);
-        world.System<ChestSystem>().ClearMarks(m.GridStates, map);
+        foreach (var s in world.Capabilities<IEditorSetUp>()) s.TakeOffMarks(m.GridStates, map);
     }
 }

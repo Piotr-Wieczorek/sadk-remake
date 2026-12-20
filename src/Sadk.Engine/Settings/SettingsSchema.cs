@@ -8,9 +8,10 @@ namespace Sadk.Engine.Settings;
 /// <summary>
 /// One setting of a section, as <see cref="SettingAttribute"/> declares it.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class SettingInfo
 {
-    internal SettingInfo(PropertyInfo property, SettingAttribute a, object defaultValue, string textPrefix)
+    internal SettingInfo(string section, PropertyInfo property, SettingAttribute a, object defaultValue, string textPrefix)
     {
         Property = property;
         Element = a.Element;
@@ -26,7 +27,14 @@ public sealed class SettingInfo
             : IsInteger ? 1
             : HasRange ? (Max - Min) / 100
             : 0.01;
+        Descriptor = SettingDescriptor.OfSection(section, property.Name, defaultValue, a, Step, TextKey);
     }
+
+    /// <summary>
+    /// The setting as every store's settings are described (<see cref="SettingDescriptor"/>): owned by the engine, a user
+    /// setting named <c>&lt;section type&gt;.&lt;property&gt;</c>, with this setting's default, range, step and listed numbers.
+    /// </summary>
+    public SettingDescriptor Descriptor { get; }
 
     public PropertyInfo Property { get; }
 
@@ -92,28 +100,21 @@ public sealed class SettingInfo
     /// </summary>
     public bool TryParse(string text, out object value)
     {
-        bool ok = SettingValue.TryParse(Type, text, out var v);
-        value = ok ? v! : Default;
-        return ok;
+        var v = Descriptor.Parse(text);
+        value = v ?? Default;
+        return v is not null;
     }
 
     /// <summary>
-    /// Why a value of the right type is not valid (out of range, not one of the choices), or null.
+    /// Why a value of the right type is not valid (out of range, not one of the choices), or null
+    /// (<see cref="SettingDescriptor.Check"/>).
     /// </summary>
-    public string? Check(object value)
-    {
-        if (!IsNumber) return null;
-        if (SettingValue.CheckRange(value, Min, Max) is { } why) return why;
-        if (Choices is { Length: > 0 } c && double.IsNaN(Min) && double.IsNaN(Max)
-            && !c.Contains((int)Convert.ToDouble(value, CultureInfo.InvariantCulture)))
-            return $"not one of {string.Join(", ", c)}";
-        return null;
-    }
+    public string? Check(object value) => Descriptor.Check(value);
 
     /// <summary>
     /// A number as a value of the setting's type (an integer rounded).
     /// </summary>
-    public object FromNumber(double v) => SettingValue.FromNumber(Type, v);
+    public object FromNumber(double v) => Descriptor.FromNumber(v);
 
     public object Get(object section) => Property.GetValue(section)!;
 
@@ -126,6 +127,7 @@ public sealed class SettingInfo
 /// does not have and reports what it has wrong; writing sets every setting's attribute and leaves every other element and
 /// attribute as it is, so a file written by a newer version keeps what this one does not know.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class SettingsSchema
 {
     static readonly ConcurrentDictionary<Type, SettingsSchema> cache = new();
@@ -148,7 +150,7 @@ public sealed class SettingsSchema
             var t = p.PropertyType;
             if (!SettingValue.IsSettingType(t))
                 throw new ArgumentException($"{type.Name}.{p.Name}: {t.Name} is no setting type");
-            list.Add(new SettingInfo(p, a, p.GetValue(defaults)!, TextPrefix));
+            list.Add(new SettingInfo(type.Name, p, a, p.GetValue(defaults)!, TextPrefix));
         }
         Settings = list;
     }

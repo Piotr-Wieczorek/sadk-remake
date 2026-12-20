@@ -7,12 +7,14 @@ namespace Sadk.Convert;
 /// <summary>
 /// A file of the installation: its path relative to <c>data</c>, as the installation spells it, with '/'.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed record SourceFile(string Path, long Size, DateTime ModifiedUtc);
 
 /// <summary>
 /// The player's copy of the original (docs/remake/assets.md §2, §4.1): where it is, which build and language it
 /// is, and its files below <c>data</c>. Nothing here ever writes to it.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class Installation
 {
     /// <summary>
@@ -108,6 +110,7 @@ public sealed class Installation
 /// reference editions' executables (<c>retail</c>, <c>drm-free</c>); its build number comes from there. Whether the data files
 /// are the original's is decided after the conversion has hashed them (<c>InstallVerification</c>).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed record InstallIdentity(string PatchLevel, string Language, string Executable, string Build)
 {
     public bool IsKnown => Build == Installation.KnownBuild && PatchLevel == Installation.KnownPatchLevel;

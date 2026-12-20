@@ -25,7 +25,6 @@ public sealed partial class Building : MapEntity, IBuildingView
     /// <summary>
     /// +0x0c: the building type.
     /// </summary>
-    [ModApi]
     public BuildingDef Definition => (BuildingDef)Type!.Definition;
 
     /// <summary>
@@ -103,7 +102,6 @@ public sealed partial class Building : MapEntity, IBuildingView
     /// <c>TerritoryUpdater+0x08</c> <c>bActive</c>: the territory source and the sight are live.
     /// </summary>
     /// A change marks the building as <see cref="EntranceFlag"/> does.
-    [ModApi]
     public bool TerritoryActive
     {
         get => territoryActive;
@@ -136,9 +134,10 @@ public sealed partial class Building : MapEntity, IBuildingView
     int soldierKind;
 
     /// <summary>
-    /// +0x28: the worker-request ticker (period 100).
+    /// +0x28: the worker-request ticker (period 100 from the constructor; a placed building's is
+    /// <see cref="BuildingTimingsSection.WorkerTickerPeriod"/>, a loaded one's the saved period).
     /// </summary>
-    public Ticker Ticker { get; } = new(100);
+    public Ticker Ticker { get; init; } = new(100);
 
     VillageSacrifice? sacrifice;
 
@@ -227,9 +226,9 @@ public sealed partial class Building : MapEntity, IBuildingView
     }
 
     /// <summary>
-    /// The footprint cells (<see cref="Footprint"/>).
+    /// The footprint cells (<see cref="PlacementClassSet.Footprint"/> of the type's size mask).
     /// </summary>
-    public IEnumerable<MapPos> FootprintCells => Footprint.Cells(Cell, Definition.Size);
+    public IEnumerable<MapPos> FootprintCells => Village.World.System<MapSystem>().PlacementClasses.Footprint(Cell, Definition.Size);
 
     /// <summary>
     /// <c>NVillage::Military::GetTerritoryRange</c> S 0055fca0: 0 when the type's range is not above 0, else the range plus the

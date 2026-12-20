@@ -25,14 +25,14 @@ namespace NavalCombatFix.Combat;
 /// </list>
 /// What it remembers (the waits) is <see cref="CombatBook"/>'s, saved with the match.
 /// </summary>
-[MilitaryMission(NavyNames.MilitaryMission)]
+[SlotImplementation(NavyNames.MilitaryMission)]
 public sealed class NavalMission(IMilitaryMission below) : MilitaryMission(below)
 {
     /// <summary>
     /// The pickup's wait at its harbour for the soldiers it fetches (<c>retreat.cpp</c>, which used the game's state 2): boards
     /// the soldiers standing on the harbour until all are aboard or <see cref="PickupTimeout"/> ticks have passed.
     /// </summary>
-    public const int Pickup = FirstModState;
+    public static readonly ModState Pickup = new("navalcombatfix.pickup");
 
     /// <summary>
     /// The longest a defenders' ship waits after the attacked building is taken, for its harbour to change hands
@@ -44,7 +44,7 @@ public sealed class NavalMission(IMilitaryMission below) : MilitaryMission(below
     [MatchSetting(NavalSettings.ShipLostOnDefeat)] public bool ShipLostOnDefeat { get; set; }
 
     /// <summary><c>PickupTimeout</c>: the ticks a pickup waits for its soldiers.</summary>
-    [MatchSetting(NavalSettings.PickupTimeout)] public int PickupTimeout { get; set; } = 1200;
+    [MatchSetting(NavalSettings.PickupTimeout)] public int PickupTimeout { get; set; }
 
     /// <inheritdoc/>
     protected override bool UpdateState(in MissionContext c, int state)

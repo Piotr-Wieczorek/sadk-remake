@@ -8,7 +8,7 @@ namespace NavalCombatFix.Client;
 /// </summary>
 public sealed class ClientEntry : IClientMod
 {
-    public void OnLoad(ModContext ctx) => ctx.Own(InvasionButton.Register());
+    public void OnLoad(ModContext ctx) => InvasionButton.Register(ctx.Registrar);
 
     public void OnUnload(ModContext ctx) { }
 }

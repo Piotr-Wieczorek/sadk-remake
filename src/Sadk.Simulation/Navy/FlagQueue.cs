@@ -110,6 +110,7 @@ public sealed class FlagQueue : IFlagQueue
     }
 
     // FlagParking::ReleaseSpot S 0066d0d0: the found entry overwritten by the last, the vector shortened
+    // [decision: closed — a step of the flag queue's detach (DetachFromFlag)]
     static void ReleaseSpot(Flag flag, FinePos spot)
     {
         var list = flag.Parking;
@@ -144,7 +145,7 @@ public sealed class FlagQueue : IFlagQueue
     public bool IsCellFreeOfObjectsAndStreets(MapPos cell)
     {
         var map = Map;
-        if (map.ObjectAt(cell, CellLayer.Flag).IsValid) return false;
+        if (map.ObjectAt(cell, EntityKind.Flag).IsValid) return false;
         uint blocking = GridBits.Blocked | GridBits.Street | GridBits.Water | GridBits.Cliff | GridBits.Deposit | GridBits.Building
             | GridBits.LogicObject | GridBits.ShipGround;
         return (map.GridStateAt(cell) & blocking) == 0;
@@ -248,6 +249,7 @@ public sealed class FlagQueue : IFlagQueue
     /// <summary>
     /// <c>SettlerMovement::IsWaitFlagShipDockFlag</c> S 00657160: the ship of the settler's ship link (<c>+0xf8</c>) has a
     /// harbour (<c>Movement +0x60</c>) whose flag is the flag the walker waits at.
+    /// [decision: closed — a step of the flag queue's update (SettlerMovement::Update), one call per waiting settler per tick]
     /// </summary>
     bool IsWaitFlagShipDockFlag(SettlerMovement walker, Settler owner) =>
         Navy is { } navy && navy.ShipById(owner.Ship) is { } ship && navy.HarbourById(ship.Movement.TargetHarbour) is { } h
@@ -259,6 +261,7 @@ public sealed class FlagQueue : IFlagQueue
     /// started) → 0x16; arrived → stop distance cleared, fine walk to the parking spot → 0x19; arrived → 0x14; the parking cell
     /// released (<see cref="SettlerMovement.RecallFromParkingCell"/>) → <c>ReturnToLogicGrid</c> → 0x0e; arrived → the free path's
     /// A* byte set and the walk to the flag's cell → 0x18; arrived → finished.
+    /// [decision: closed — a step of the flag queue's update (SettlerMovement::Update), one call per waiting settler per tick]
     /// </summary>
     static bool UpdateWaitForShip(SettlerMovement m)
     {

@@ -201,9 +201,19 @@ public static class ChatRules
     public static List<(int Index, int Top)> Placement(int count, int scrollBack, int y, int height, int lineHeight, int spacing)
     {
         var shown = new List<(int, int)>();
-        if (count == 0 || scrollBack > count) return shown;
+        Placement(shown, count, scrollBack, y, height, lineHeight, spacing);
+        return shown;
+    }
+
+    /// <summary>
+    /// <see cref="Placement(int, int, int, int, int, int)"/> appended to a list the caller keeps (the panel places its lines every
+    /// frame).
+    /// </summary>
+    public static void Placement(List<(int Index, int Top)> shown, int count, int scrollBack, int y, int height, int lineHeight, int spacing)
+    {
+        if (count == 0 || scrollBack > count) return;
         int step = lineHeight + spacing;
-        if (!(0 < lineHeight && lineHeight <= height)) return shown;
+        if (!(0 < lineHeight && lineHeight <= height)) return;
         int visible = (height - lineHeight) / step;
         int top = y - (height - visible * step - lineHeight) / 2 - lineHeight + height;
         int index = count - scrollBack;
@@ -212,7 +222,6 @@ public static class ChatRules
             shown.Add((--index, top));
             top -= step;
         }
-        return shown;
     }
 
     /// <summary>

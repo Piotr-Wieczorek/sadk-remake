@@ -60,38 +60,37 @@ public sealed partial class VillageSystem
     static bool IsSoldierGood(RegistryEntry good) => good.Definition is GoodDef { Type: GoodType.Settler, SettlerType: SettlerType.Soldier };
 
     /// <summary>
-    /// <c>OrderSystem_GetAcceptableSoldierGoods(tribe, good, category)</c> S 005619d0: categories 1/2 the same kind from the
-    /// requested level up to the maximum, 5 exactly the good, 6 every soldier of both kinds, any other the tribe's soldiers of
-    /// the good's kind. Into <paramref name="into"/>, emptied first: a list of the caller's own, which it keeps between calls
-    /// (the orders ask every tick).
+    /// <c>OrderSystem_GetAcceptableSoldierGoods(tribe, good, category)</c> S 005619d0: a promotion's category
+    /// (<see cref="OrderCategory.PromotionZone"/>, the original's 1 and 2) the same kind from the requested level up to the
+    /// maximum, a replacement's (<see cref="OrderCategory.Replacement"/>, 5) exactly the good, an expedition's
+    /// (<see cref="OrderCategory.EverySoldierKind"/>, 6) every soldier of both kinds (of every kind of the military table), any other
+    /// the tribe's soldiers of the
+    /// good's kind. Into <paramref name="into"/>, emptied first: a list of the caller's own, which it keeps between calls (the
+    /// orders ask every tick).
+    /// [decision: closed — a step of the soldier supplier search under FindSupplierOriginal, which a mod calls]
     /// </summary>
-    void AcceptableSoldierGoods(List<RegistryEntry> into, RegistryEntry? tribe, RegistryEntry good, int category)
+    void AcceptableSoldierGoods(List<RegistryEntry> into, RegistryEntry? tribe, RegistryEntry good, OrderCategory category)
     {
         into.Clear();
         if (tribe is null || good.Definition is not GoodDef def) return;
         var config = MilitaryConfig;
-        int kind = (int)def.Soldier.SoldierType;
-        switch (category)
+        int kind = def.Soldier.Kind;
+        if (category.PromotionZone != 0)
         {
-            case 1 or 2:
-                int max = SoldierTable.GetMaxSoldierLevel(config, tribe, kind);
-                for (int level = SoldierTable.FindSoldierLevel(config, tribe, good); level >= 0 && level <= max; level++)
-                    if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry is { } g) into.Add(g);
-                break;
-            case 5:
-                into.Add(good);
-                break;
-            case 6:
-                AddSoldiersOfKind(into, config, tribe, 0);
-                AddSoldiersOfKind(into, config, tribe, 1);
-                break;
-            default:
-                AddSoldiersOfKind(into, config, tribe, kind);
-                break;
+            int max = SoldierTable.GetMaxSoldierLevel(config, tribe, kind);
+            for (int level = SoldierTable.FindSoldierLevel(config, tribe, good); level >= 0 && level <= max; level++)
+                if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry is { } g) into.Add(g);
         }
+        else if (category.Replacement) into.Add(good);
+        else if (category.EverySoldierKind)
+        {
+            for (int k = 0; k < SoldierTable.KindCount(config); k++) AddSoldiersOfKind(into, config, tribe, k);
+        }
+        else AddSoldiersOfKind(into, config, tribe, kind);
     }
 
     // the tribe's soldiers of a kind, level 0 up to its maximum (SoldierLevelRange S 005703d0, ascending)
+    // [decision: closed — a step of the soldier supplier search under FindSupplierOriginal, which a mod calls]
     static void AddSoldiersOfKind(List<RegistryEntry> into, MilitaryConfigDef config, RegistryEntry tribe, int kind)
     {
         int max = SoldierTable.GetMaxSoldierLevel(config, tribe, kind);
@@ -104,19 +103,21 @@ public sealed partial class VillageSystem
     readonly List<RegistryEntry> supplierSoldierGoods = new(), supplySoldierGoods = new();
 
     /// <summary>
-    /// The soldier branch of <c>OrderSystem_FindSupplierBuilding</c> S 00562280: categories other than 3 the nearest finished
-    /// barracks (casern list) in the walking net holding an acceptable good (category 5 also a healthy one), category 5 then
-    /// rejected unless the flag path cost is below <c>mi_setHealthExchangeDistance</c>; category 3 the nearest barracks holding
-    /// the good whose good flag is off.
+    /// The soldier branch of <c>OrderSystem_FindSupplierBuilding</c> S 00562280: categories other than a store's
+    /// (<see cref="OrderCategory.Restock"/>, the original's 3) the nearest finished barracks (casern list) in the walking net
+    /// holding an acceptable good (a replacement's, <see cref="OrderCategory.Replacement"/>, the original's 5, also a healthy
+    /// one), a replacement's then rejected unless the flag path cost is below <c>mi_setHealthExchangeDistance</c>; a store's the
+    /// nearest barracks holding the good whose good flag is off.
+    /// [decision: closed — the soldier branch of FindSupplierOriginal, which a mod calls]
     /// </summary>
-    Building? FindSoldierSupplier(int player, RegistryEntry good, MapPos pos, int category)
+    Building? FindSoldierSupplier(int player, RegistryEntry good, MapPos pos, OrderCategory category)
     {
         if (!World.TryGetSystem<StreetNetSystem>(out var net) || net.FindFlagAt(player, pos) is not { } from) return null;
         var tribe = PlayerTable.IsSlot(player) ? World.System<PlayerTable>()[player].Tribe : null;
         Building? best = null;
         int bestCost = -1;
         var acceptable = supplierSoldierGoods;
-        if (category == 3)
+        if (category.Restock)
         {
             acceptable.Clear();
             acceptable.Add(good);
@@ -128,8 +129,8 @@ public sealed partial class VillageSystem
             bool has = false;
             foreach (var g in acceptable)
             {
-                if (category == 3 && b.GoodFlags.GetValueOrDefault(GoodFlagKey(b, g))) continue;
-                if (b.OutputStock.HasGood(g) && (category != 5 || HasHealthySettler(b, g)))
+                if (category.Restock && b.GoodFlags.GetValueOrDefault(GoodFlagKey(b, g))) continue;
+                if (b.OutputStock.HasGood(g) && (!category.Replacement || HasHealthySettler(b, g)))
                 {
                     has = true;
                     break;
@@ -139,7 +140,7 @@ public sealed partial class VillageSystem
             int cost = FlagPathCost(from, to, 1);
             if (cost < bestCost || bestCost == -1) (best, bestCost) = (b, cost);
         }
-        if (best is null || category != 5) return best;
+        if (best is null || !category.Replacement) return best;
         return EntranceFlagOf(best) is { } bf && FlagPathCost(from, bf, 1) < MilitaryConfig.HealthExchangeDistance ? best : null;
     }
 
@@ -159,6 +160,7 @@ public sealed partial class VillageSystem
     /// taken from the stock (<c>ConsumeSettlerGood</c>), the soldier made at the entrance (state 1, not leaving) and given the
     /// highest remembered value when the stock now holds fewer units than values (<c>TakeSettlerValue</c> S 00564c90, through
     /// <c>Livepoints::Damage</c>).
+    /// [decision: closed — the soldier branch of SpawnSettlerForOrderOriginal, which a mod calls; a stocked soldier is released by SpawnStockedSoldier]
     /// </summary>
     EntityId SpawnSoldierForOrder(Building supplier, SettlerOrder order, int kind)
     {
@@ -189,6 +191,7 @@ public sealed partial class VillageSystem
     }
 
     // SettlerSpawn::TakeSettlerValue S 00564c90
+    // [decision: closed — one side of the stocked soldiers' remembered values, under SpawnStockedSoldier]
     static int TakeSettlerValue(Building b, Soldier s)
     {
         if (!b.WoundedMemory.TryGetValue(s.Profession, out var values) || b.OutputStock.GetCount(s.Profession) >= values.Count) return s.HitPoints;
@@ -203,6 +206,7 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// <c>SettlerSpawn::RememberSettlerValue</c> S 00564c40: a soldier entering below its health has its life points remembered.
+    /// [decision: closed — one side of the stocked soldiers' remembered values, under the store's intake]
     /// </summary>
     static void RememberSoldierValue(Building b, Soldier s)
     {
@@ -214,6 +218,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// The healing of <c>SettlerSpawn::Update</c> S 00564780: past <c>mi_setRegenerationRate</c> every remembered value grows by one,
     /// a value reaching the good's health is forgotten, and the timer restarts.
+    /// [decision: closed — a step of the settler spawn's update in the village's tick]
     /// </summary>
     void HealStoredSoldiers(Building b)
     {
@@ -244,14 +249,15 @@ public sealed partial class VillageSystem
     public int GetSupplyStatus(Building b, RegistryEntry good) => GetSupplyStatus(b.Owner, good, HexGrid.Step(b.Cell, 1));
 
     /// <summary>
-    /// <c>OrderIterator</c>'s choice for categories 1 and 2 (<c>VillageOrderBucket_SelectLeastLoadedSoldierOrder</c> S 00569290):
-    /// among the orders at the node's walking net whose slot building is in zone 2 (category 1) or 1 (category 2), each slot 0
+    /// <c>OrderIterator</c>'s choice for a promotion's category (<c>VillageOrderBucket_SelectLeastLoadedSoldierOrder</c>
+    /// S 00569290): among the orders at the node's walking net whose slot building is in the category's zone
+    /// (<see cref="OrderCategory.PromotionZone"/>: 2 for the original's category 1, 1 for its 2), each slot 0
     /// first accumulates its load weight (<c>(1 / A²) / open orders</c>, skipped while A is −1, S 00568910); the highest weight
     /// wins (strictly), and its weight is reset to 0.
     /// </summary>
-    internal SettlerOrder? SelectPromotionOrderOriginal(IReadOnlyList<SettlerOrder> candidates, Flag node, int category)
+    public SettlerOrder? SelectPromotionOrderOriginal(IReadOnlyList<SettlerOrder> candidates, Flag node, OrderCategory category)
     {
-        int zone = category == 1 ? 2 : 1;
+        int zone = category.PromotionZone;
         SettlerOrder? best = null;
         float bestWeight = 0f;
         foreach (var o in candidates)
@@ -268,13 +274,15 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// <c>OrderSystem::Update</c> S 005626c0 without a supplier, category 4 only: an order is selected for the node and, when its
+    /// <c>OrderSystem::Update</c> S 005626c0 without a supplier, a category that releases the unsupplied
+    /// (<see cref="OrderCategory.ReleasesUnsupplied"/>, the original's 4) only: an order is selected for the node and, when its
     /// building's cooldown is 0, the waiting wrong-kind soldier (<c>order+0x100</c>) is released (<c>Military::ReleaseSoldier</c>
     /// S 0055fc40, cooldown 10).
+    /// [decision: closed — a step of the order system's tick, for a category that releases the unsupplied]
     /// </summary>
-    void ReleaseUnsuppliedExchange(OrderEntry entry, Flag node)
+    void ReleaseUnsuppliedExchange(OrderEntry entry, Flag node, OrderCategory category)
     {
-        if (OrderService.Select(new OrderContext(this, node.Owner, entry.Good, 4), entry.Orders, node) is not { SlotBuilding: { } b } order || b.Military.CooldownTicks != 0) return;
+        if (OrderService.Select(new OrderContext(this, node.Owner, entry.Good, category), entry.Orders, node) is not { SlotBuilding: { } b } order || b.Military.CooldownTicks != 0) return;
         if (MilitarySys is { } military && military.SoldierById(order.SlotSoldier) is { } old) military.Garrisons.ReleaseSoldier(b, old);
     }
 
@@ -282,7 +290,7 @@ public sealed partial class VillageSystem
     /// <c>Soldiers::CountPresentSoldiers</c> above 0 (<c>Building::IsOccupied</c> S 0055c400): a garrison soldier stands in the
     /// building.
     /// </summary>
-    bool HasPresentSoldier(Building b)
+    public bool HasPresentSoldier(Building b)
     {
         if (MilitarySys is not { } military) return false;
         // by index: the buildings' render inputs ask after every tick (no closure, no enumerator)
@@ -295,7 +303,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>Player_CountStockedSoldiersOfClass</c> S 005324d0: the player's stock of the kind's soldier goods over all levels.
     /// </summary>
-    int CountStockedSoldiersOfKind(int player, int kind)
+    public int CountStockedSoldiersOfKind(int player, int kind)
     {
         if (!PlayerTable.IsSlot(player) || World.System<PlayerTable>()[player] is not { Tribe: { } tribe } p) return 0;
         int total = 0;

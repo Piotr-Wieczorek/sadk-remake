@@ -54,7 +54,47 @@ public sealed partial class AiPlayer
     /// <summary>
     /// +0x0c: the profile; null when the registry has none with the key.
     /// </summary>
-    public AiProfileDef? Profile { get; private set; }
+    public AiProfileDef? Profile
+    {
+        get => profile;
+        private set
+        {
+            profile = value;
+            Periods = value?.Periods ?? new AiPeriodsSection();
+            BuildOrder = value?.BuildOrder ?? new AiBuildOrderSection();
+            Orders = value?.Orders ?? new AiOrdersSection();
+            Limits = value?.Limits ?? new AiLimitsSection();
+        }
+    }
+
+    AiProfileDef? profile;
+
+    /// <summary>
+    /// The periods of this player's work (<see cref="AiProfileDef.Periods"/>; the executable's without a profile).
+    /// </summary>
+    public AiPeriodsSection Periods { get; private set; } = new();
+
+    /// <summary>
+    /// The times of this player's build-order stages (<see cref="AiProfileDef.BuildOrder"/>; the executable's without a profile).
+    /// </summary>
+    public AiBuildOrderSection BuildOrder { get; private set; } = new();
+
+    /// <summary>
+    /// The priorities and radii of this player's construction requests (<see cref="AiProfileDef.Orders"/>; the executable's
+    /// without a profile).
+    /// </summary>
+    public AiOrdersSection Orders { get; private set; } = new();
+
+    /// <summary>
+    /// The limits inside this player's tasks (<see cref="AiProfileDef.Limits"/>; the executable's without a profile).
+    /// </summary>
+    public AiLimitsSection Limits { get; private set; } = new();
+
+    /// <summary>
+    /// Whether work of <paramref name="period"/> ticks falls on the player's tick <paramref name="t"/> (the original's
+    /// <c>t % n == 0</c>; a period of 0 or less never).
+    /// </summary>
+    internal static bool Due(uint t, int period) => period > 0 && t % (uint)period == 0;
 
     /// <summary>
     /// The profile's original id (the stored <c>profile id</c>, −1 for none).
@@ -147,9 +187,10 @@ public sealed partial class AiPlayer
 
     /// <summary>
     /// <c>Player::Activate</c> S 00582870: start position and continent, the profile, every module activated and the order
-    /// owners registered (ForesterConstruction, ShipConstruction, ConstructionHunter by the construction system's own
-    /// <c>Activate</c>, then NeedsConstruction, CellDepotCreation, CellClearing, MilitaryBuildingCreation,
-    /// CatapultConstruction, Casern), the two resource annotation grids, all switches 1, <c>waterStreets</c> from the profile.
+    /// owners registered (<see cref="ConstructionSystem.RegisterOrderOwners"/>: ForesterConstruction, ShipConstruction,
+    /// ConstructionHunter, NeedsConstruction, CellDepotCreation, CellClearing, MilitaryBuildingCreation, CatapultConstruction,
+    /// Casern, then the profile's), the two resource annotation grids, all switches 1, <c>waterStreets</c> from the profile.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate(MapPos start, int profileKey)
     {
@@ -160,10 +201,8 @@ public sealed partial class AiPlayer
         Construction.Activate();
         NeedsArrangement.Active = true;
         NeedsConstruction.Activate();
-        Construction.RegisterOrderOwner(NeedsConstruction);
         ActivateTerritory();
         Cells.Activate();
-        RegisterCellOwners();
         ActivateExpansion();
         ActivateEconomy();
         NeedCreation.Activate();
@@ -171,6 +210,7 @@ public sealed partial class AiPlayer
         ExpansionEnabled = CoinProductionEnabled = NeedsEnabled = SacrificesEnabled = CatapultsLocalEnabled = true;
         WaterStreets = Profile?.WaterStreets ?? true;
         ShipConstructionEnabled = ForestingEnabled = AttackAllowed = true;
+        Construction.RegisterOrderOwners();
         Enabled = true;
         Active = true;
     }
@@ -315,6 +355,7 @@ public sealed partial class AiPlayer
     /// <summary>
     /// <c>Need::Shutdown</c> S 005971d0: the resource claim released, out of its cell and its building, off the resource
     /// system's queue, the group links broken, inactive.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     void ShutdownNeed(AiNeed n)
     {
@@ -375,7 +416,7 @@ public sealed partial class AiPlayer
     /// order) its input stock holds none of, the first need of that good without a building
     /// (<see cref="FindNeedOfTypeWithoutBuilding"/>) or a new one (<see cref="AddNeed"/>) attached.
     /// </summary>
-    internal void RequestMissingInputs(AiBuilding building)
+    public void RequestMissingInputs(AiBuilding building)
     {
         // [deviation: crash] S 005969e0: the original resolves the village building unchecked
         if (building.Village is not { } v) return;
@@ -442,6 +483,7 @@ public sealed partial class AiPlayer
 
     /// <summary>
     /// <c>NAI_LinkNeedProduction</c> S 00597ae0.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal static void LinkNeedProduction(AiNeed n, AiProduction p)
     {
@@ -451,6 +493,7 @@ public sealed partial class AiPlayer
 
     /// <summary>
     /// <c>NAI_LinkBuildingNeed</c> S 00597860.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal static void LinkBuildingNeed(AiBuilding b, AiNeed n)
     {
@@ -466,6 +509,7 @@ public sealed partial class AiPlayer
 
     /// <summary>
     /// <c>NAI_LinkNeedCell</c> S 00597a00: the need's cell set, then <c>Cell::AddNeed</c>.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal static void LinkNeedCell(AiNeed n, AiCell c)
     {
@@ -500,12 +544,13 @@ public sealed partial class AiPlayer
     }
 
     /// <summary>
-    /// <c>NAI::Player::IsGoodStockBelowMargin(good, margin)</c> S 005824d0: the stock of the good is below <c>margin + 40</c>,
-    /// halved (integer) when an AI cell holds an object of the good (<c>CellSystem::AnyCellHasObjectOfType</c> S 0058ac60).
+    /// <c>NAI::Player::IsGoodStockBelowMargin(good, margin)</c> S 005824d0: the stock of the good is below <c>margin + 40</c>
+    /// (<see cref="AiLimitsSection.StockMargin"/>), halved (integer) when an AI cell holds an object of the good
+    /// (<c>CellSystem::AnyCellHasObjectOfType</c> S 0058ac60).
     /// </summary>
     public bool IsGoodStockBelowMargin(int good, int margin)
     {
-        int threshold = margin + 40;
+        int threshold = margin + Limits.StockMargin;
         var cells = Cells.All;
         for (int i = 0; i < cells.Count; i++)
             if (cells[i].CountObjectsOfType(good) > 0)
@@ -525,7 +570,7 @@ public sealed partial class AiPlayer
         var config = System.MilitaryConfig;
         if (config is null || Tribe?.Entry is not { } tribe) return 0;
         int sum = 0;
-        for (int kind = 0; kind < SoldierTable.Kinds; kind++)
+        for (int kind = 0; kind < SoldierTable.KindCount(config); kind++)
             foreach (int level in SoldierTable.LevelRange(config, tribe, kind, true))
                 if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.Id is { } id) sum += Stock(id);
         return sum;
@@ -540,6 +585,36 @@ public sealed partial class AiPlayer
     /// <c>Stock::HasAll</c> on the player's stock for a set of good amounts.
     /// </summary>
     public bool StockHasAll(Dictionary<int, int> set) => set.All(kv => kv.Key == -1 || Stock(kv.Key) >= kv.Value);
+
+    /// <summary>
+    /// <see cref="StockHasAll"/> of <see cref="AiData.CostSet"/>(<paramref name="type"/>, <paramref name="times"/>) without the
+    /// set: every good of the two cost lists has in stock its amounts of both lists summed, times <paramref name="times"/>. The
+    /// AI asks it each step of a construction order and of an expansion.
+    /// </summary>
+    public bool StockHasCost(BuildingDef type, int times)
+    {
+        var frame = type.Construction.FrameCost;
+        var cost = type.Construction.Cost;
+        return HasAllOf(frame) && HasAllOf(cost);
+
+        bool HasAllOf(GoodAmountList list)
+        {
+            foreach (var c in list)
+            {
+                int id = AiData.IdOf(c.Good);
+                if (id != -1 && Stock(id) < (AmountOf(frame, id) + AmountOf(cost, id)) * times) return false;
+            }
+            return true;
+        }
+
+        static int AmountOf(GoodAmountList list, int id)
+        {
+            int sum = 0;
+            foreach (var c in list)
+                if (AiData.IdOf(c.Good) == id) sum += c.Amount;
+            return sum;
+        }
+    }
 
     /// <summary>
     /// The tribe's worker tool (<c>workerToolGoodId</c>, +0xbc).

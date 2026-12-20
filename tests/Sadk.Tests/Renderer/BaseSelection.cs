@@ -4,25 +4,40 @@ using Sadk.Engine.Simulation;
 namespace Sadk.Tests.Renderer;
 
 /// <summary>
-/// The base game's info boxes and selection actions, registered once for the test process as core.game's client entry registers
+/// The base game's info boxes, selection actions, message kinds, map script interface handlers, hover tip sources and plot looks, registered once for the test process as core.game's client entry registers
 /// them in a match (the tests load no client code).
 /// </summary>
 static class BaseSelection
 {
-    static readonly IDisposable[] handles = OriginalInfoBoxes.Register().Concat(GameActions.Register()).ToArray();
+    static readonly bool registered = Register();
+
+    static bool Register()
+    {
+        // into the process's scope whichever test asks first, and not as core.game: a mod set a test loads into the same scope
+        // takes its mods' entries away by their ids when it is unloaded, core.game's among them
+        var to = Sadk.Engine.Mods.RegistrySet.Default.For("test.base");
+        OriginalInfoBoxes.Register(to);
+        GameActions.Register(to);
+        Core.Game.Rendering.Messages.MessageKinds.Register(to);
+        Core.Game.Rendering.ScriptUiHandlers.Register(to);
+        HoverTips.Register(to);
+        Core.Game.Rendering.BuildMode.PlotLooks.Register(to);
+        return true;
+    }
 
     /// <summary>
     /// Makes sure the base boxes and actions are registered.
     /// </summary>
-    public static void Ensure() => _ = handles.Length;
+    public static void Ensure() => _ = registered;
 
     /// <summary>
     /// A menu selection of the local player over the world, with the base boxes and actions registered.
     /// </summary>
-    public static MenuSelection Selection(Func<IWorldView> world, int local, Func<MapPos, uint> flags, Func<IGameCommand, bool> submit)
+    public static MenuSelection Selection(Func<IWorldView> world, int local, Func<MapPos, uint> flags, Func<IGameCommand, bool> submit,
+                                          SelectionDecisions? decisions = null)
     {
         Ensure();
-        return new MenuSelection(world, local, flags, submit);
+        return new MenuSelection(world, local, flags, submit, null, decisions);
     }
 
     /// <summary>

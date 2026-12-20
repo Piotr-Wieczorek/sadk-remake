@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Sadk.Engine.Intents;
 
 namespace Core.MapEditor;
@@ -10,21 +11,21 @@ namespace Core.MapEditor;
 /// </summary>
 public sealed partial class MapEditorMod
 {
-    partial void LoadFormat(List<IDisposable> registrations)
+    partial void LoadFormat(Registrar to, List<IDisposable> registrations)
     {
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(FormatDialog.DialogId, "!core.mapeditor.format.title", 100,
-            c => new FormatDialog(c))));
-        registrations.Add(OriginalChecks.Register());
-        registrations.AddRange(MapSectionParts.Own.Select(MapSectionParts.Registry.Register));
-        registrations.Add(SectionChecks.Register());
-        MapEditorParts.Opened += ReadOriginalRules;
-        registrations.Add(new Unsubscribe(() => MapEditorParts.Opened -= ReadOriginalRules));
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(FormatDialog.DialogId, "!core.mapeditor.format.title", 100,
+            c => new FormatDialog(c)));
+        OriginalChecks.Register(to);
+        foreach (var part in MapSectionParts.Own) to.Register(MapSectionParts.Registry, part);
+        SectionChecks.Register(to);
+        to.Register(MapEditorParts.Hooks, "core.mapeditor.format", new EditorHook(ReadOriginalRules));
     }
 
     static void ReadOriginalRules(EditorContext c) => OriginalChecks.Rules = OriginalRules.Read(c.Render.Vfs);
 
     /// <summary>
-    /// <c>core.mapeditor.format.set {format}</c>: the open map set to <c>original</c> or <c>remake</c> as File, Set map format does,
+    /// <c>core.mapeditor.format.set {format}</c>: the open map set to a format of its id (<c>original</c>, <c>remake</c>, a mod's)
+    /// as File, Set map format does,
     /// a texture or object only a mod brings replaced by its default (<see cref="FormatDialog.DefaultReplacement"/>); for script
     /// flows and mods.
     /// </summary>
@@ -32,12 +33,16 @@ public sealed partial class MapEditorMod
     void SetFormat(FormatParams p)
     {
         if (View?.Context is not { } c) return;
-        var format = string.Equals(p.Format, "original", StringComparison.OrdinalIgnoreCase) ? MapFormat.Original : MapFormat.Remake;
+        if (MapFormats.Find(p.Format) is not { } format)
+        {
+            Godot.GD.PushWarning($"core.mapeditor: no map format {p.Format} is registered");
+            return;
+        }
         c.Say(FormatDialog.Set(c, format));
     }
 }
 
 /// <summary>
-/// The parameters of <c>core.mapeditor.format.set</c>: the format, <c>original</c> or <c>remake</c>.
+/// The parameters of <c>core.mapeditor.format.set</c>: the format's id (<see cref="MapFormats.Registry"/>).
 /// </summary>
 public sealed record FormatParams(string Format);

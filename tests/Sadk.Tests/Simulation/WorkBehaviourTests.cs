@@ -79,6 +79,32 @@ public sealed class WorkBehaviourTests
         Assert.Contains(read.Compare(other, "the save"), x => x.Contains("named implementations"));
     }
 
+    /// <summary>
+    /// A mod wraps a base behaviour on the layer base (every member asks the one below unless it overrides it) or derives a
+    /// behaviour of its own from an unsealed base class.
+    /// </summary>
+    [Fact]
+    public void AModWrapsABaseBehaviourOnTheLayerBaseOrDerivesFromIt()
+    {
+        var c = SimKit.Catalog(SimKit.CoreGame, Mod(typeof(IdleMiners), typeof(PlainMining)));
+        var village = VillageOf(c);
+        var woodcutter = new BuildingDef { Name = "woodcutter" };
+        woodcutter.Production.WorkingMode = BuildingWorkingMode.Mining;
+        var layer = Assert.IsType<IdleMiners>(village.WorkOf(woodcutter));
+        Assert.IsType<MiningWork>(layer.Lower);
+        Assert.False(layer.Start(default));
+        Assert.True(layer.LinksDeposit);
+        Assert.True(layer.PutsDownExtraUnits);
+        Assert.True(layer.WorksAtDeposit);
+        Assert.False(layer.WorkTargetMoves(default));
+        Assert.Contains(("workBehaviour:work.mining", $"core.game:{typeof(MiningWork).FullName}>test:{typeof(IdleMiners).FullName}"), c.Named.Record!);
+        var own = new BuildingDef { Name = "plainpit" };
+        own.Production.Behaviour = new SlotUse("test.plainMining");
+        var plain = Assert.IsType<PlainMining>(village.WorkOf(own));
+        Assert.True(plain.LinksDeposit);
+        Assert.False(plain.PutsDownExtraUnits);
+    }
+
     [Fact]
     public void ANameNothingRegistersIsALoadErrorNamingTheBuilding()
     {
@@ -90,8 +116,9 @@ public sealed class WorkBehaviourTests
         registry.Define(BaseKinds.Building, "plain", new BuildingDef { Name = "plain" }, "test", 0x3002);
         registry.Freeze();
         var c = SimKit.Catalog(SimKit.CoreGame);
-        Assert.Equal(new[] { "[test] the building lostBuilding runs the work behaviour test.missing, which no mod of the set registers" },
-            WorkBehaviourNames.Unresolved(registry, c.Named).Texts());
+        var errors = new Sadk.Engine.Diagnostics();
+        SlotUses.Check(registry, c.Named, errors);
+        Assert.Equal(new[] { "[test] building 'lostBuilding': unknown work behaviour 'test.missing'" }, errors.Texts());
         var e = Assert.Throws<InvalidOperationException>(() => VillageOf(c).WorkOf(lost));
         Assert.Contains("test.missing", e.Message);
         Assert.Contains("lost", e.Message);
@@ -101,7 +128,7 @@ public sealed class WorkBehaviourTests
     public void AWrongWorkBehaviourClassIsACatalogError()
     {
         var c = SimKit.Build(new[] { SimKit.CoreGame, Mod(typeof(LooseBehaviour)) });
-        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("LooseBehaviour") && e.Contains("exactly one named contract"));
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("LooseBehaviour") && e.Contains("exactly one slot interface"));
     }
 
     // the view the info box reads (SelectionRules.BuildingKind) gives what the working mode tests gave: sacrifice 9, mine

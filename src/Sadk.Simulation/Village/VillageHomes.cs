@@ -134,8 +134,9 @@ public sealed class VillageHomes(VillageSystem village, SettlerSystem? settlers)
     /// S 00561e20, in its category-3 branch (<c>VillageOrder_GetCategory</c> S 005686a0: a target building not under construction
     /// with def+0x54, the depot flag, or def+0xf1 and a soldier good); nothing else writes settler+0xd8 but the reference's load
     /// and clear.
+    /// The home link's operation: a mod's order that sends a settler into a store links it here; <see cref="UnlinkHome"/> undoes it.
     /// </summary>
-    internal void SetDestination(EntityId settler, EntityId building)
+    public void SetDestination(EntityId settler, EntityId building)
     {
         if (settlers?.ById(settler) is not { } s || village.ById(building) is not { } b) return;
         s.Home = building;
@@ -146,6 +147,7 @@ public sealed class VillageHomes(VillageSystem village, SettlerSystem? settlers)
     /// <c>Settler_UnlinkHomeBuilding(settler, building)</c> S 0053bf80: the settler's home reference cleared
     /// (<c>NLogicReference_ClearIds</c> on <c>+0xd8</c>) and the first entry of the settler erased from the building's home
     /// settlers (<c>AiReferences_RemoveByUniqueId</c>).
+    /// [decision: closed — the unlink's body under UnlinkHome and the building's removal, which a mod calls]
     /// </summary>
     static void UnlinkHomeBuilding(Settler? settler, EntityId settlerId, Building b)
     {
@@ -162,6 +164,7 @@ public sealed class VillageHomes(VillageSystem village, SettlerSystem? settlers)
     /// <c>OrderSystem::Update</c> S 005626c0 with a freshly spawned settler, S 005624f0, or from
     /// <c>Soldier::TryCompleteOrderAtCurrentPos</c> S 0065a340 only when the home is invalid, S 00777700), so a settler never holds
     /// two home links; with <c>Settler::dtor</c> S 006568b0 and this destroy, home lists never hold dead settlers.
+    /// [decision: closed — a step of the building's removal (RemoveBuilding, open)]
     /// </summary>
     internal void ReleaseHomeSettlers(Building b)
     {

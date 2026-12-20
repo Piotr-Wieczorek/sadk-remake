@@ -22,12 +22,18 @@ public sealed partial class ResourceSystem
     /// <c>NResources::Deposit::Update</c> S 005431a0 (read 2026-10-16): while the growth is below 1 and at least the type's start
     /// size it grows by the type's speed (float32, <c>speed + growth</c>); then, while not depleting, a positive time-to-live
     /// counts down when no building reserves the deposit and at 0 the deposit is marked depleted; while depleting the removal
-    /// counter goes up.
+    /// counter goes up. The growth is <c>resources.depositGrowth</c>'s while a mod layers it (<see cref="IDepositGrowthRule"/>).
+    /// <c>[decision: closed — the active list's update; its growth is resources.depositGrowth, its removal update data]</c>
     /// </summary>
     void UpdateDeposit(Deposit d)
     {
         var def = DefOf(d);
-        if (d.Growth < 1.0f && d.Growth >= def.GrowingStartSize) d.Growth = def.GrowingSpeed + d.Growth;
+        var rule = GrowthRule;
+        if (rule.IsBase)
+        {
+            if (d.Growth < 1.0f && d.Growth >= def.GrowingStartSize) d.Growth = def.GrowingSpeed + d.Growth;
+        }
+        else d.Growth = NextGrowth(rule, d, def);
         if (d.DepletedTicks == 0)
         {
             if (d.TtlWithoutOwner > 0 && !d.ReservingBuilding.IsValid && --d.TtlWithoutOwner == 0) MarkDepleted(d);
@@ -35,9 +41,23 @@ public sealed partial class ResourceSystem
         else d.DepletedTicks++;
     }
 
+    RuleSlot<IDepositGrowthRule>? growthRule;
+
+    RuleSlot<IDepositGrowthRule> GrowthRule => growthRule ??= World.Rules.Slot<IDepositGrowthRule>();
+
+    // a layered resources.depositGrowth's answer for the deposit, checked: finite, the growth's sign kept
+    static float NextGrowth(RuleSlot<IDepositGrowthRule> rule, Deposit d, DepositDef def)
+    {
+        float next = rule.Top.Next(new DepositGrowthQuery(d, def, d.Growth));
+        if (!float.IsFinite(next) || (next < 0f) != (d.Growth < 0f))
+            throw new InvalidOperationException($"resources.depositGrowth answered {next} for deposit {d.Id} at {d.Cell} (growth {d.Growth}): it must be finite and keep the growth's sign");
+        return next;
+    }
+
     /// <summary>
     /// <c>Deposit::MarkDepleted</c> S 00542de0: the removal counter starts at 1; a deposit the scene knows (growth ≥ 0) is
     /// announced as disappearing (<see cref="DepositDepleted"/>).
+    /// <c>[decision: closed — the countdown's end; a mod depletes a deposit through SetDepositTtl, which puts it on the active list]</c>
     /// </summary>
     void MarkDepleted(Deposit d)
     {
@@ -49,7 +69,8 @@ public sealed partial class ResourceSystem
     /// <c>NResources::System::RemoveResource</c> S 0053f2a0: out of the active list (its first occurrence) and the vector, the
     /// deposit destroyed, out of the id index, the construction flags around its cell invalidated.
     /// </summary>
-    void RemoveDeposit(Deposit d, RemoveReason reason)
+    [ModApi(Since = "0.4")]
+    public void RemoveDeposit(Deposit d, RemoveReason reason)
     {
         active.Remove(d);
         deposits.Remove(d);
@@ -62,13 +83,14 @@ public sealed partial class ResourceSystem
     /// <summary>
     /// <c>Deposit::dtor</c> S 005430a0: object layer 3, grid bit 0x80 and, for a blocking type, bit 0x1 of its cell cleared; the
     /// "deposit removed" event for a deposit the scene knows (growth ≥ 0); the reserving building unlinked.
+    /// <c>[decision: closed — a step of RemoveDeposit, which takes the deposit out of every list first]</c>
     /// </summary>
     void Destroy(Deposit d, RemoveReason reason)
     {
         var map = Map;
         if (map.InMap(d.Cell))
         {
-            if (map.ObjectAt(d.Cell, CellLayer.Deposit) == d.Id) map.ClearObject(d.Cell, CellLayer.Deposit);
+            if (map.ObjectAt(d.Cell, EntityKind.Deposit) == d.Id) map.ClearObject(d.Cell, EntityKind.Deposit);
             map.ClearBits(d.Cell, GridBits.Deposit);
             if (DefOf(d).Blocking) map.ClearBits(d.Cell, GridBits.Blocked);
         }
@@ -81,7 +103,10 @@ public sealed partial class ResourceSystem
         }
     }
 
-    // the two constructors' common part (S 005432d0, S 00542f80): a new id, the type's time-to-live, layer 3 and the bits
+    /// <summary>
+    /// The two constructors' common part (S 005432d0, S 00542f80): a new id, the type's time-to-live.
+    /// <c>[decision: closed — a step of CreateDeposit and AddDepositFull, the operations that place a deposit]</c>
+    /// </summary>
     Deposit NewDeposit(RegistryEntry type, MapPos cell)
     {
         var d = new Deposit { Type = type, TypeId = type.Id, Cell = cell };
@@ -93,7 +118,7 @@ public sealed partial class ResourceSystem
     void Place(Deposit d)
     {
         var map = Map;
-        map.SetObject(d.Cell, CellLayer.Deposit, d.Id);
+        map.SetObject(d.Cell, EntityKind.Deposit, d.Id);
         map.SetBits(d.Cell, GridBits.Deposit);
         if (DefOf(d).Blocking) map.SetBits(d.Cell, GridBits.Blocked);
     }
@@ -142,6 +167,7 @@ public sealed partial class ResourceSystem
 
     /// <summary>
     /// <c>Deposit::SetAmountFull</c> S 00542dc0: growth 1 and "deposit shown".
+    /// <c>[decision: closed — a step of the creation, which announces the deposit once; its growth is resources.depositGrowth]</c>
     /// </summary>
     void SetAmountFull(Deposit d, AddReason reason)
     {
@@ -151,6 +177,7 @@ public sealed partial class ResourceSystem
 
     /// <summary>
     /// <c>Deposit::ResetAmountFromProperty</c> S 00542da0: growth = the type's start size and "deposit shown".
+    /// <c>[decision: closed — a step of the creation from a script and of Sow, which announce the deposit once]</c>
     /// </summary>
     void ResetAmountFromProperty(Deposit d)
     {
@@ -176,7 +203,14 @@ public sealed partial class ResourceSystem
     /// deposit's cell (the original's pick is a signed <c>IDIV</c>, S 0077ec58 / S 0077ecbf; <c>LogicRandom_Next</c> never
     /// exceeds 0x7ffffffe, so the unsigned modulo here gives the same index); then the growth starts at the type's start size (<c>ResetAmountFromProperty</c>, "deposit shown").
     /// </summary>
-    public void Sow(Deposit d)
+    public void Sow(Deposit d) => Sow(d, EntityId.None);
+
+    /// <summary>
+    /// <see cref="Sow(Deposit)"/> by the worker of <paramref name="by"/> (the forester's or the farmer's building), then
+    /// <see cref="DepositSown"/>, made while wanted.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void Sow(Deposit d, EntityId by)
     {
         var def = DefOf(d);
         if (def.UndergroundPatterns.Count > 0)
@@ -185,6 +219,7 @@ public sealed partial class ResourceSystem
             if (pick.Entry?.Id is { } pattern) SetCellPattern(d.Cell, pattern);
         }
         ResetAmountFromProperty(d);
+        if (World.Wants<DepositSown>()) World.Emit(new DepositSown(d.Id, d.Type, d.Cell, by));
     }
 
     /// <summary>
@@ -210,6 +245,7 @@ public sealed partial class ResourceSystem
     /// <see cref="SetCellPattern(MapPos, int)"/>, but no announcement and no construction invalidation; a changed cell only grows
     /// the modifier's cell dirty rectangle (<c>MapRect::ExpandToPoint</c> S 00676550 on +0x2c), which
     /// <see cref="ExchangePatternInRect"/> flushes.
+    /// <c>[decision: closed — a step of ExchangePatternInRect, which flushes the dirty rectangle]</c>
     /// </summary>
     void SetCellPatternDeferred(MapPos cell, int pattern, ref GridRect dirty)
     {
@@ -274,6 +310,7 @@ public sealed partial class ResourceSystem
     /// <summary>
     /// The common part of both <c>SetCellPattern</c> paths (S 00674360): false when the cell already has the pattern; else the
     /// bits refreshed and the pattern stored.
+    /// <c>[decision: closed — a step of SetCellPattern and ExchangePatternInRect, which announce the change]</c>
     /// </summary>
     bool ApplyCellPattern(MapPos cell, int pattern)
     {
@@ -318,7 +355,14 @@ public sealed partial class ResourceSystem
     /// the construction flags around the cell invalidated. Returns the next stage, or null.
     /// </summary>
     [ModApi]
-    public Deposit? HarvestDepositAt(MapPos cell)
+    public Deposit? HarvestDepositAt(MapPos cell) => HarvestDepositAt(cell, EntityId.None);
+
+    /// <summary>
+    /// <see cref="HarvestDepositAt(MapPos)"/> by the worker of <paramref name="by"/> (the gatherer's building), then
+    /// <see cref="DepositHarvested"/>, made while wanted.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public Deposit? HarvestDepositAt(MapPos cell, EntityId by)
     {
         var d = DepositAt(cell) ?? throw new InvalidOperationException($"no deposit at {cell} to harvest");
         var def = DefOf(d);
@@ -328,6 +372,7 @@ public sealed partial class ResourceSystem
             MarkDepleted(d);
             if (!listed) active.Add(d);
             if (def.DoodadAfterDestruction?.Entry is { } doodad) World.System<DoodadSystem>().Add(doodad, d.FinePos);
+            if (World.Wants<DepositHarvested>()) World.Emit(new DepositHarvested(d.Id, d.Type, d.Cell, EntityId.None, by));
             return null;
         }
         active.Remove(d);
@@ -339,6 +384,7 @@ public sealed partial class ResourceSystem
         var stage = AddDepositFull(next, d.Cell, d.FinePos);
         World.MapBatch.InvalidateConstructionAround(d.Cell, map.Width, map.Height);
         World.MapBatch.End();
+        if (World.Wants<DepositHarvested>()) World.Emit(new DepositHarvested(d.Id, d.Type, d.Cell, stage.Id, by));
         return stage;
     }
 
@@ -385,9 +431,12 @@ public sealed partial class ResourceSystem
     public Deposit? FindNearestFreeDeposit(MapPos start, RegistryEntry good, int radius)
     {
         var key = (good.Definition as GoodDef)?.MiningGood?.Entry;
-        var search = new FreeDepositSearch(Map, this, start, key, radius);
+        var search = (freeDepositSearch ??= new FreeDepositSearch(Map, this)).Reset(start, key, radius);
         return Flood.Run(MapGrid.Of(start), search) ? search.Found : null;
     }
+
+    // the one free-deposit search, set up again per question (the searches run one at a time)
+    FreeDepositSearch? freeDepositSearch;
 
     /// <summary>
     /// <c>NResources::System::RemoveResourceAt(cell)</c> S 0053f790: the deposit of the cell's object layer 3 removed at once
@@ -404,11 +453,12 @@ public sealed partial class ResourceSystem
     /// §3.9 "Planting"): breadth-first from the building's anchor through walkable cells the player explored, collecting the
     /// cells within <paramref name="radius"/> where <see cref="CanPlaceDepositWithClearance"/> holds for <paramref name="type"/>,
     /// into <paramref name="candidates"/> in visiting order. True only when the search was stopped (11 candidates, or a
-    /// visited cell farther than <c>radius + 4</c>); an exhausted area gives false whatever it collected.
+    /// visited cell farther than <c>radius + 4</c>: <see cref="GathererLimitsSection.PlantingCandidates"/>,
+    /// <see cref="GathererLimitsSection.PlantingOverreach"/>); an exhausted area gives false whatever it collected.
     /// </summary>
     public bool FindEmptyPlaces(MapPos anchor, int radius, DepositDef type, int player, List<MapPos> candidates)
     {
-        var search = new EmptyPlaceSearch(Map, this, anchor, radius, type, player, candidates);
+        var search = new EmptyPlaceSearch(Map, this, anchor, radius, type, player, candidates, Config.Gatherers);
         return Flood.Run(MapGrid.Of(anchor), search);
     }
 
@@ -425,7 +475,7 @@ public sealed partial class ResourceSystem
         bool sign = World.System<DoodadSystem>().FindAtCell(cell, DoodadType.Sign) is not null;
         uint bits = map.GridStateAt(cell);
         return !sign && (bits & GridBits.Blocked) == 0 && (bits & GridBits.Deposit) == 0 && (bits & GridBits.LogicObject) == 0
-               && (bits & GridBits.Mining) != 0 && !map.ObjectAt(cell, CellLayer.Flag).IsValid
+               && (bits & GridBits.Mining) != 0 && !map.ObjectAt(cell, EntityKind.Flag).IsValid
                && !map.ObjectAt(cell, CellLayer.DigReservation).IsValid;
     }
 
@@ -467,7 +517,7 @@ public sealed partial class ResourceSystem
     public bool CanPlaceDepositAt(MapPos cell, DepositDef type)
     {
         var map = Map;
-        if (!map.InMap(cell) || map.ObjectAt(cell, CellLayer.Flag).IsValid) return false;
+        if (!map.InMap(cell) || map.ObjectAt(cell, EntityKind.Flag).IsValid) return false;
         uint forbidden = GridBits.Street | GridBits.Water | GridBits.Shore | GridBits.Cliff | GridBits.Deposit | GridBits.Building
                          | GridBits.LogicObject | GridBits.Harbour;
         if ((map.GridStateAt(cell) & forbidden) != 0) return false;

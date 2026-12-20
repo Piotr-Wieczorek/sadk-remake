@@ -47,8 +47,7 @@ public sealed class SwapDialog : EditDialog
     public SwapDialog(EditorContext c) : base(c, "!core.mapeditor.swap.title")
     {
         catalog = LogicEditor.Catalog(c);
-        kinds.Add((Swaps.Textures, "!core.mapeditor.swap.kind.textures"));
-        kinds.Add((Swaps.Resources, "!core.mapeditor.swap.kind.resources"));
+        kinds.AddRange(Swaps.Kinds.All().Select(k => (k.Id, k.Text)));
         kinds.AddRange(catalog.Kinds.Select(k => (k.Id, k.Text)));
     }
 
@@ -157,19 +156,13 @@ public sealed class SwapDialog : EditDialog
 
     IEnumerable<(string Key, string Name, RegistryEntry Entry)> EntriesOf(string kind)
     {
-        if (kind == Swaps.Textures)
-            return Context.Registry.Entries(BaseKinds.Pattern).Select(e => (e.Key, (e.Definition as PatternDef)?.Name is { Length: > 0 } n ? n : e.Key, e));
-        if (kind == Swaps.Resources)
-            return Context.ObjectData.Resources.Where(k => Context.Registry.TryGet(BaseKinds.Good, k, out _))
-                .Select(k => Context.Registry.TryGet(BaseKinds.Good, k, out var e) ? (k, (e.Definition as GoodDef)?.Name is { Length: > 0 } n ? n : k, e) : default);
+        if (Swaps.Kinds.Get(kind) is { } swapKind) return swapKind.Entries(Context);
         return catalog.Kind(kind) is { } k ? k.Entries(Context.Registry).Select(e => (e.Key, k.NameOf(e), e)) : [];
     }
 
     Texture2D? PictureOf(string kind, RegistryEntry entry)
     {
-        var section = kind == Swaps.Textures ? TextureSection.SectionId
-            : kind == Swaps.Resources ? ResourceSection.SectionId
-            : catalog.Kind(kind)?.Section;
+        var section = Swaps.Kinds.Get(kind) is { } swapKind ? swapKind.Section : catalog.Kind(kind)?.Section;
         if (section is null || ObjectParts.Sections.Get(section) is not { } s || s.Find(Context, entry.Key) is not { } e) return null;
         return s.Picture(Context, e);
     }
@@ -199,8 +192,8 @@ public sealed class SwapDialog : EditDialog
     void FillTo()
     {
         if (toList is null || toKinds.Count == 0) return;
-        // a texture is only replaced, never taken away (map-editor.md §4.2: Textures)
-        toEntries = Fill(toList, KindOf(toKind, toKinds), KindOf(fromKind, kinds.Select(k => k.Id).ToList()) != Swaps.Textures);
+        // a texture is only replaced, never taken away (map-editor.md §4.2: Textures; SwapKind.Removable)
+        toEntries = Fill(toList, KindOf(toKind, toKinds), Swaps.Kinds.Get(KindOf(fromKind, kinds.Select(k => k.Id).ToList()))?.Removable != false);
     }
 
     void AddLine()

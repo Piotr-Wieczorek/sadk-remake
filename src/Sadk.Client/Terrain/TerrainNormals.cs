@@ -114,6 +114,14 @@ internal sealed class TerrainNormals
             }
         }
         if (patch is not null || (pending.Count == 0 && owed.Count == 0) || texels is not { } t) return uploaded;
+        StartPatch(t);
+        return uploaded;
+    }
+
+    // the next patch on a worker: the waiting rectangles and the owed tiles. A method of its own: the worker's lambda makes its
+    // closure where the method that holds it begins, and Frame runs every frame
+    void StartPatch(byte[] t)
+    {
         var rects = pending.ToArray();
         pending.Clear();
         var tiles = new SortedSet<int>(owed);
@@ -135,7 +143,6 @@ internal sealed class TerrainNormals
             for (int i = 0; i < list.Length; i++) layers[i] = tiling.Layer(t, list[i], buffer);
             return (startedAt, list, layers, sw.Elapsed.TotalMilliseconds);
         });
-        return uploaded;
     }
 
     /// <summary>

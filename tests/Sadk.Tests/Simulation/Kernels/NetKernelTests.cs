@@ -73,6 +73,46 @@ public class NetKernelTests
         }
 
         public FlagPathFinder<Flag, Street> Finder() => new(_ => flags);
+
+        public FlagPathFinder<Flag, Street, OneWay> Finder(OneWay costs) => new(_ => flags, costs);
+    }
+
+    // link answers of a mod (net.routing's shape): the original's, but `street` may be taken only leaving `from`
+    readonly struct OneWay(Street street, Flag from) : ILinkCosts<Flag, Street>
+    {
+        public bool Usable(Flag a, Flag b, Street s, int netKind) => s.IsUsable(netKind) && (!ReferenceEquals(s, street) || ReferenceEquals(a, from));
+
+        public int Cost(Flag a, Flag b, Street s, int netKind, bool penalty, ulong? preferred) =>
+            FlagPathFinder<Flag, Street>.LinkCost(s, netKind, penalty, preferred);
+    }
+
+    /// <summary>
+    /// The finder asks its link answers in the step's direction, in the search and in the walk back alike: a street one way
+    /// only gives another route there than back, and the cost, the route and the next hop agree.
+    /// </summary>
+    [Fact]
+    public void TheLinkAnswersAreAskedInTheStepsDirection()
+    {
+        var g = new Graph();
+        g.Add("A");
+        g.Add("B");
+        g.Add("C");
+        g.Link("A", "B", 1);
+        var bc = g.Link("B", "C", 1);
+        g.Link("A", "C", 5);
+        var finder = g.Finder(new OneWay(bc, g["C"]));                      // B–C only from C to B
+        Assert.True(finder.Search(g["A"], g["C"], 1, false));
+        Assert.Equal(5, finder.PathCost());
+        Assert.Equal(new[] { "C", "A" }, finder.CollectPath().Select(f => f.Name));
+        Assert.Same(g["C"], finder.GetNextHopFlag(g["A"], g["C"], 1, false));
+        Assert.True(finder.Search(g["C"], g["A"], 1, false));
+        Assert.Equal(2, finder.PathCost());
+        Assert.Equal(new[] { "A", "B", "C" }, finder.CollectPath().Select(f => f.Name));
+        Assert.Same(g["B"], finder.GetNextHopFlag(g["C"], g["A"], 1, false));
+        // the original's answers take B both ways
+        var both = g.Finder();
+        Assert.True(both.Search(g["A"], g["C"], 1, false));
+        Assert.Equal(2, both.PathCost());
     }
 
     [Theory]

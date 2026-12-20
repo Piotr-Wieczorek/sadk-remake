@@ -25,7 +25,7 @@ public class NavalCombatFixModTests
     public static ModSettings Declared()
     {
         var settings = new ModSettings();
-        settings.Declare("navalcombatfix", new global::NavalCombatFix.NavalSettings());
+        settings.DeclareMod("navalcombatfix", new[] { typeof(global::NavalCombatFix.NavalSettings).Assembly });
         return settings;
     }
 

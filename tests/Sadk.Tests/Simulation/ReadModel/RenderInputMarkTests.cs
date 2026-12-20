@@ -5,6 +5,7 @@ using Core.Game.Net;
 using Core.Game.Rendering.Buildings;
 using Core.Game.Sacrifices;
 using Core.Game.Village;
+using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -89,7 +90,7 @@ public sealed class RenderInputMarkTests(ITestOutputHelper output)
         {
             run.Step();
             Assert.False(tower.UnderConstruction, "the guard house of a god player is finished at once");
-            bool holds = (village.BuffsOf(tower).Holds & (1 << (int)BuildingBuff.Territory)) != 0;
+            bool holds = village.BuffsOf(tower)[village.BuffKinds.IndexOf(BuildingBuffNames.Territory)] == true;
             if (world.Tick < TickedSacrifices.From) before |= holds;
             else if (world.Tick < TickedSacrifices.To) during |= holds;
             else after |= holds;
@@ -137,7 +138,7 @@ public sealed class RenderInputMarkTests(ITestOutputHelper output)
         var farm = Place(world, d => d.Production.WorkingMode == BuildingWorkingMode.Farming);
         var buildings = new WorldStreamTests.BuildingsProbe();
         var (_, entry, held, over) = Sacrifice(world, SacrificeEffectType.CornDoubleProduction, [buildings], compareSettlers: false,
-            () => (village.BuffsOf(farm).Holds & (1 << (int)BuildingBuff.Product)) != 0, farm);
+            () => village.BuffsOf(farm)[village.BuffKinds.IndexOf(BuildingBuffNames.Product)] == true, farm);
         output.WriteLine($"MP_2P_steinfjord: {entry.Key}: {buildings}");
         Assert.True(held && over, $"{entry.Key}: held {held}, over {over}");
     }
@@ -179,7 +180,7 @@ public sealed class RenderInputMarkTests(ITestOutputHelper output)
         var castle = world.System<VillageSystem>().Buildings.First(b => b.Owner == 0);
         var map = world.System<MapSystem>();
         var tribe = world.System<PlayerTable>()[0].TribeDef!;
-        var type = MapEditing.BuildingTypes(tribe).First(e => e.Definition is BuildingDef { Size: 7 });
+        var type = MapEditing.BuildingTypes(tribe, Core.Game.Map.PlacementClassSet.Base).First(e => e.Definition is BuildingDef { Size: 7 });
         var at = HexGrid.Spiral(castle.Cell, 16).First(c => HexGrid.Distance(c, castle.Cell) >= 5 && edit.CheckBuilding(type, 0, c) == BuildingCheck.Ok);
         var animalType = world.Registry!.Entries(BaseKinds.Animal)[0];
         var grass = HexGrid.Spiral(at, 12).First(c => HexGrid.Distance(c, at) >= 4 && map.InMap(c) && !map.HasBits(c, GridBits.Blocked | GridBits.Building | GridBits.Water));
@@ -337,7 +338,7 @@ public sealed class RenderInputMarkTests(ITestOutputHelper output)
     /// <c>production.productAmount</c> as a mod layers it over core.game's: one more unit than the slot while the doubling flag is
     /// set, the slot's amount otherwise.
     /// </summary>
-    [Rule]
+    [SlotImplementation]
     public sealed class OnePlusWhileDoubled(IProductAmountRule below) : ProductAmountLayer(below)
     {
         public override int Amount(in ProductAmountQuery query) => query.DoublingFlag > 0 ? query.Amount + 1 : query.Amount;

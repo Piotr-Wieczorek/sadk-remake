@@ -4,9 +4,10 @@ using Sadk.Engine.Simulation;
 namespace Sadk.Session.Net;
 
 /// <summary>
-/// Who may send which session event, which command a client's package may carry, and the rejoin secret
-/// (docs/remake/multiplayer.md §5 "Who may send what").
+/// Who may send a session event or a mod's session message (docs/remake/multiplayer.md §5 "Who may send what"): the sender is
+/// taken from the link, never from what a peer writes.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public enum EventSender : byte
 {
     /// <summary>Only the host: on a client, an event whose link sender is <see cref="NetIds.Host"/>.</summary>
@@ -52,7 +53,7 @@ public sealed partial class NetSession
         NetEventIds.UserInformation or NetEventIds.ClientReconnect => EventSender.Connection,
         NetEventIds.PlayerInformation or NetEventIds.GameLoaded or NetEventIds.ChatToAll or NetEventIds.ChatToAllied
             or NetEventIds.SendChecksum or NetEventIds.PlayerLeavesGame or NetEventIds.PlayerReady or NetEventIds.StateHashes
-            or NetEventIds.ResyncReady or NetEventIds.ResyncLoaded or NetEventIds.RejoinKey => EventSender.SlotOwner,
+            or NetEventIds.ResyncReady or NetEventIds.ResyncLoaded or NetEventIds.RejoinKey or NetEventIds.SlotValues => EventSender.SlotOwner,
         NetEventIds.GameInformation or NetEventIds.StartGame or NetEventIds.UserInSessionList or NetEventIds.PlayerLeftGame
             or NetEventIds.RemoveLogicData or NetEventIds.ChangeNetTickLength or NetEventIds.HostReconnectRestart
             or NetEventIds.KickUser or NetEventIds.StartLoading or NetEventIds.ResyncHold or NetEventIds.PeerAddresses
@@ -74,7 +75,9 @@ public sealed partial class NetSession
     bool Admit(NetEvent e, uint from)
     {
         e.SenderId = from;
-        string? why = e is CommandEvent ? "a command outside a package" : SenderOf(e.Type) switch
+        // a mod's message names its sender's slot by the connection whatever its policy, never by what the peer wrote
+        if (e is SessionMessageEvent) e.SenderSlot = description.FindSlotByNetId(from);
+        string? why = e is CommandEvent ? "a command outside a package" : (e is SessionMessageEvent m ? m.Sender : SenderOf(e.Type)) switch
         {
             EventSender.Host => from == NetIds.Host ? null : "only the host sends it",
             EventSender.Connection => null,
@@ -182,7 +185,7 @@ public sealed partial class NetSession
         if (e.Type == NetEventIds.RejoinKey)
         {
             // the sender's own slot (Admit set it from the connection); a player's key is kept for its GUID
-            if (!IsHost || e.Keys.Count != 1 || e.SenderSlot < 0 || e.SenderSlot >= SessionDescription.SlotCount) return;
+            if (!IsHost || e.Keys.Count != 1 || e.SenderSlot < 0 || e.SenderSlot >= description.Slots.Length) return;
             var owner = description.Slots[e.SenderSlot].Owner;
             if (!owner.IsValid || e.Keys[0].Guid != owner) return;
             rejoinKeys[owner] = e.Keys[0].Key;

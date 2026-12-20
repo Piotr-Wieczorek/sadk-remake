@@ -87,6 +87,17 @@ public static class RemovalSpill
         goods[good] = (goods.TryGetValue(good, out int had) ? had : 0) + n;
 
     /// <summary>
+    /// The counts of a spill's goods before it, in ascending good order (for <c>GoodsSpilled</c>: <see cref="Spill"/> counts
+    /// them down).
+    /// </summary>
+    public static IReadOnlyList<(RegistryEntry Good, int Amount)> Amounts(SortedDictionary<RegistryEntry, int> goods)
+    {
+        var list = new List<(RegistryEntry, int)>(goods.Count);
+        foreach (var (good, n) in goods) list.Add((good, n));
+        return list;
+    }
+
+    /// <summary>
     /// <c>SpillGoodsOntoFlag</c> S 0064d9d0: passes over the goods in ascending order, one package per good with units
     /// left per pass (<c>placePackage</c>: create, attach, route, register as a free package; the count goes down by
     /// one), until every count is 0. The whole spill <b>stops</b> at the first good for which the flag is full

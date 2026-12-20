@@ -112,9 +112,6 @@ public sealed partial class FreeGamePanel : Control
         this.load = load;
         Name = "FreeGamePanel";
         MouseFilter = MouseFilterEnum.Ignore;
-        ui.Kinds["comboboxnew"] = () => new UiCombo();
-        ui.Kinds["listbox2"] = () => new UiList();
-        ui.Kinds["overlaybutton"] = () => new UiButton();
         if (layout?.Root is not null)
         {
             // the layout is the asset cache's: the remake's option goes into a copy

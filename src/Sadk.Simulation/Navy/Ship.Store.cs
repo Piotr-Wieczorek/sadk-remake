@@ -21,6 +21,7 @@ public sealed partial class Ship
     /// number, cargo, condition, military) but not its exact form (the path always, the cargo's package container and the
     /// reference lists without their tags), then what the original does not save (the sinking timer, the heading, the cached
     /// "cargo empty"). The expedition's goods requests are the transport's needs filed under the ship.
+    /// [decision: closed — format]
     /// </summary>
     internal void Save(SaveWriter w, TransportSystem? transport) => WriteRecord(w, transport, checksum: false);
 
@@ -28,6 +29,7 @@ public sealed partial class Ship
     /// The record of <see cref="Save"/>, or with <paramref name="checksum"/> the checksum's <c>Ship::StoreUntagged</c> S 005bb1a0:
     /// no construction record; <c>Movement::StoreUntagged</c> S 005b9500 calls the path through the vtable slot whose target writes
     /// nothing (<c>Generic_NoOp</c> S 0064b9c0), so no path; the remake's own fields after the military left out.
+    /// [decision: closed — format]
     /// </summary>
     void WriteRecord(SaveWriter w, TransportSystem? transport, bool checksum)
     {
@@ -185,6 +187,7 @@ public sealed partial class Ship
     /// original (navy.md §7); the heading is not saved and starts at 0 (presentation only); the expedition's goods requests are
     /// the transport's needs, which the logic part restores. The expedition's order ids come back in
     /// <paramref name="orders"/> for the navy's relink.
+    /// [decision: closed — format]
     /// </summary>
     internal static Ship FromMap(Sadk.Formats.Map.MapShip src, out List<EntityId> orders)
     {
@@ -233,6 +236,7 @@ public sealed partial class Ship
     /// The ship as the map part's record (<c>Ship::Store</c> S 005bb060, written by the map writer): <see cref="FromMap"/>'s
     /// inverse. The expedition's goods requests are the transport's needs filed under the ship (good id, the package serving
     /// it); the cargo's package container is active, as <c>NavyCargo::ctor</c> S 005bca90 sets it and nothing clears it.
+    /// [decision: closed — format]
     /// </summary>
     internal Sadk.Formats.Map.MapShip ToMap(TransportSystem? transport)
     {
@@ -270,6 +274,7 @@ public sealed partial class Ship
     /// What the map part's record leaves out, for the navy's extension section: the sinking timer, the heading, the cached
     /// "cargo empty", and of a path that is not active its cells, valid flag, index and new flag (<c>PathBase::Store</c>
     /// S 00772cc0 writes them only while it is active).
+    /// [decision: closed — format]
     /// </summary>
     internal void SaveTail(SaveWriter w)
     {
@@ -305,13 +310,14 @@ public sealed partial class Ship
 
     /// <summary>
     /// <c>Ship::StoreUntagged</c> S 005bb1a0 in the navy's checksum record (<see cref="NavySystem.WriteChecksum"/>).
+    /// [decision: closed — format]
     /// </summary>
     internal void WriteChecksumRecord(SaveWriter w, TransportSystem? transport) => WriteRecord(w, transport, checksum: true);
 
     /// <summary>
     /// The ship's part of the state hash beyond its record (the navy writes it per ship after the routes and harbours): the
     /// sinking timer, which the original does not save; the movement's path flag and heading and the empty-cargo flag, which
-    /// the save keeps and the checksum's record leaves out.
+    /// the save keeps and the checksum's record leaves out; then, for a ship of a mod's type only, the type's number.
     /// </summary>
     internal void WriteState(ChecksumWriter w)
     {
@@ -321,5 +327,6 @@ public sealed partial class Ship
         w.Bool(Movement.PathActive);
         w.Int32(Movement.Heading);
         w.Bool(CargoEmptyCache);
+        if (type is not null) w.Int32(type.Number);
     }
 }

@@ -102,25 +102,64 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     /// <summary>
     /// +0x28: the routes in map order.
     /// </summary>
-    [ModApi]
     public IReadOnlyList<ShipRoute> Routes => routes;
 
     /// <summary>
     /// +0x44: the harbours in map order.
     /// </summary>
-    [ModApi]
     public IReadOnlyList<Harbour> Harbours => harbours;
 
     /// <summary>
     /// +0x1c: the ships in creation order; every per-tick loop walks it front to back.
     /// </summary>
-    [ModApi]
     public IReadOnlyList<Ship> Ships => ships;
 
     /// <summary>
     /// The registry's ship configuration (<c>ShipConfig</c>, <c>sh_*</c>); its constructor defaults (S 005556c0) without one.
     /// </summary>
     public ShipConfigDef Config => config ??= World.Config<ShipConfigDef>(BaseKinds.ShipConfigKey) ?? new ShipConfigDef();
+
+    ShipType[]? types;
+    Dictionary<int, ShipType>? typeByShipyard;
+
+    ShipType[] TypeTable
+    {
+        get
+        {
+            if (types is null) (types, typeByShipyard) = ShipType.Resolve(Config, World.Registry);
+            return types;
+        }
+    }
+
+    /// <summary>
+    /// The match's ship types (docs/remake/mods.md §14.6): the base type, the configuration (<see cref="Config"/>), first, then
+    /// the mods' <see cref="ShipTypeDef"/> entries by key. Resolved once per world.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IReadOnlyList<ShipType> Types => TypeTable;
+
+    /// <summary>
+    /// The base game's ship type (<see cref="Config"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ShipType BaseType => TypeTable[0];
+
+    /// <summary>
+    /// The type with the key (<see cref="ShipType.Name"/>), null for none.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ShipType? TypeNamed(string name) => Array.Find(TypeTable, t => t.Name == name);
+
+    /// <summary>
+    /// The type a shipyard of the building type builds (<see cref="ShipTypeDef.Shipyards"/>), the base type for one no type
+    /// names.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ShipType TypeBuiltBy(Sadk.Engine.Registry.RegistryEntry shipyard)
+    {
+        _ = TypeTable;
+        return typeByShipyard!.GetValueOrDefault(shipyard.Id) ?? BaseType;
+    }
 
     internal MapSystem Map => map ??= World.System<MapSystem>();
 
@@ -142,14 +181,41 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     /// <summary>
     /// The game rule <c>navy.routeCapacity</c> (<see cref="IRouteCapacityRule"/>).
     /// </summary>
-    [ModApi]
     public IRouteCapacityRule RouteCapacity => routeCapacity ??= World.Rules.Get<IRouteCapacityRule>();
     IRouteCapacityRule? routeCapacity;
 
     /// <summary>
+    /// The game rule <c>navy.shipCapacity</c> (<see cref="IShipCapacityRule"/>; the original's without a rule set that holds it).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IShipCapacityRule ShipCapacity => shipCapacity ??= World.Rules.TryGet<IShipCapacityRule>(out var r) ? r : CoreGameShipCapacity.Instance;
+    IShipCapacityRule? shipCapacity;
+
+    /// <summary>
+    /// The packages (or, with <paramref name="soldiers"/>, the mission's soldiers) the ship takes: <c>navy.shipCapacity</c>'s
+    /// answer, the original's (the type's stock limit; no limit for soldiers) without a mod's layer.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public int CapacityOf(Ship s, bool soldiers)
+    {
+        var rule = ShipCapacity;
+        if (rule is CoreGameShipCapacity) return soldiers ? int.MaxValue : s.Type.Values.StockLimit;
+        var tribe = PlayerTable.IsSlot(s.Owner) ? Players[s.Owner].TribeDef : null;
+        return rule.Capacity(new ShipCapacityQuery(s, s.Owner, tribe, s.Type, s.Type.Values.StockLimit, soldiers));
+    }
+
+    /// <summary>
+    /// The match's sea street, <see cref="NavyNames.SeaStreet"/> (the original's, <see cref="Navy.SeaStreet"/>, when no mod of the
+    /// set registers one): who a sea route serves. Resolved once per world.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ISeaStreet SeaStreet => seaStreet ??= World.Named.TryGet<ISeaStreet>(NavyNames.SeaStreetRegistry, NavyNames.SeaStreet, out var s)
+        ? s : Navy.SeaStreet.Base;
+    ISeaStreet? seaStreet;
+
+    /// <summary>
     /// The ships' state machine, the named piece <c>navy.ferry</c> (<see cref="ShipFerry"/>, a mod's class under the name).
     /// </summary>
-    [ModApi]
     public IShipFerry Ferry => ferry ??= World.Named.TryGet<IShipFerry>(NavyNames.FerryRegistry, NavyNames.Ferry, out var f)
         ? f : throw new InvalidOperationException($"no mod of the set registers the {NavyNames.Ferry}");
     IShipFerry? ferry;
@@ -158,7 +224,6 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     /// The ships' expeditions, the named piece <c>navy.expedition</c> (<see cref="ShipExpedition"/>, a mod's class under the
     /// name); their operations are <see cref="Expeditions"/>'s.
     /// </summary>
-    [ModApi]
     public IShipExpedition Expedition => expedition ??= World.Named.TryGet<IShipExpedition>(NavyNames.ExpeditionRegistry, NavyNames.Expedition, out var e)
         ? e : throw new InvalidOperationException($"no mod of the set registers the {NavyNames.Expedition}");
     IShipExpedition? expedition;
@@ -178,16 +243,13 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
         Ai = systems.OfType<INavyAi>().FirstOrDefault();
     }
 
-    [ModApi]
     public ShipRoute? RouteById(EntityId id) => id.IsValid ? routeById.GetValueOrDefault(id) : null;
 
-    [ModApi]
     public Harbour? HarbourById(EntityId id) => id.IsValid ? harbourById.GetValueOrDefault(id) : null;
 
     /// <summary>
     /// <c>HarborList::FindAtPos(pos)</c> S 005b5d20: the first harbour in list order whose cell is the position; null for none.
     /// </summary>
-    [ModApi]
     public Harbour? HarbourAt(MapPos cell)
     {
         foreach (var h in harbours)
@@ -198,13 +260,11 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     /// <summary>
     /// <c>NNavy::System::FindShipByUnique</c> S 005b3810.
     /// </summary>
-    [ModApi]
     public Ship? ShipById(EntityId id) => id.IsValid ? shipById.GetValueOrDefault(id) : null;
 
     /// <summary>
     /// <c>NNavy::System::FindShipAtPosition</c> S 005b3960: the first ship in vector order whose cell is <paramref name="cell"/>.
     /// </summary>
-    [ModApi]
     public Ship? FindShipAtPosition(MapPos cell)
     {
         foreach (var s in ships)
@@ -258,18 +318,15 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     public (MapPos Water, MapPos Shore) FindShipPlacement(MapPos origin, int radius, int player) => Coast.FindShipPlacement(origin, radius, player);
 
     /// <inheritdoc cref="SeaRoutes.HasPlayerShip"/>
-    [ModApi]
     public bool HasPlayerShip(ShipRoute r, int player) => SeaRoutes.HasPlayerShip(r, player);
 
     /// <inheritdoc cref="SeaRoutes.PlayerShipOn"/>
-    [ModApi]
     public Ship? PlayerShipOn(ShipRoute r, int player) => SeaRoutes.PlayerShipOn(r, player);
 
     /// <inheritdoc cref="SeaRoutes.AreContinentsConnectedForPlayer"/>
     public bool AreContinentsConnectedForPlayer(int player, int a, int b) => SeaRoutes.AreContinentsConnectedForPlayer(player, a, b);
 
     /// <inheritdoc cref="ShipNavigation.MoveToTile"/>
-    [ModApi]
     public void MoveToTile(Ship s, MapPos target) => Navigation.MoveToTile(s, target);
 
     /// <inheritdoc cref="Expeditions.LinkShipUnit"/>
@@ -305,6 +362,7 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
 
     // ── The mission's calls into the parts (NavySystem.Mission.cs: the NavyLink_*Military* functions and S 005b9f30) ─────
 
+    // [decision: closed — the mission's door to SeaRoutes.AddRouteShip, which is open]
     void AddRouteShip(ShipRoute r, Ship s) => SeaRoutes.AddRouteShip(r, s);
 
     void RemoveRouteShip(ShipRoute r, Ship s) => SeaRoutes.RemoveRouteShip(r, s);

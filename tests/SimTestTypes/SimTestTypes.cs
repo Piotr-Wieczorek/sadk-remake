@@ -64,7 +64,7 @@ public sealed record Later(int First, int Second = 7) : IGameCommand
     public void Execute(CommandContext ctx) { }
 }
 
-// records whose fields make the original's event classes (CommandCodecTests)
+// records with original ids and fields of every kind (CommandCodecTests: an original id takes any fields)
 [GameCommand("x.attack", Original = 0x2000D)]
 public sealed record Attack(ulong Target, float Fraction) : IGameCommand { public void Execute(CommandContext ctx) { } }
 

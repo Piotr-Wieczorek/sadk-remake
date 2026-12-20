@@ -161,7 +161,7 @@ public partial class PropertiesLibrary
     [LuaFunction("gp_setSoldierType", Class = BindingClass.Data)]
     public LuaResult GpSetSoldierType(LuaArgs a)
     {
-        Good(a).Soldier.SoldierType = (SoldierType)a.Int(1);
+        Good(a).Soldier.Kind = a.Int(1);
         return Nothing;
     }
 

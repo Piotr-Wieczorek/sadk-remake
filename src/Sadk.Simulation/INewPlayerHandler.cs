@@ -15,10 +15,11 @@ namespace Core.Game;
 public interface INewPlayerHandler
 {
     /// <summary>
-    /// <c>NAI::System::ActivatePlayer(player, start, level)</c>: the computer player of a computer slot starts, at level
-    /// 1..3 (the setup's 0, 1, 2; another stored value is 1).
+    /// <c>NAI::System::ActivatePlayer(player, start, level)</c> S 00581c40: the computer player of a computer slot starts with
+    /// the AI profile of id <paramref name="profile"/> (the original's "level" is the profile's id: 1..3 for the set-up's levels
+    /// 0, 1, 2, another stored level 1; the remake's choice is <c>ai.profile</c>, <c>ComputerPlayerSystem.ProfileFor</c>).
     /// </summary>
-    void ActivateComputer(Player player, MapPos start, int level) { }
+    void ActivateComputer(Player player, MapPos start, int profile) { }
 
     /// <summary>
     /// The start building at the start position, with the initial stock (<c>NVillage::System::PlaceBuilding</c>,

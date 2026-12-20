@@ -26,6 +26,11 @@
     <ProjectReference Include="$(MSBuildThisFileDirectory)../Sadk.Session/Sadk.Session.csproj" Private="false" />
     <!-- the read model's generator: snapshots and publishers of the mod's [Published] views (sim-boundary.md §4.4) -->
     <ProjectReference Include="$(MSBuildThisFileDirectory)../Sadk.ReadModel.Generator/Sadk.ReadModel.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- the repository's analyzers: a simulation assembly reads no setting by its name (SADK1003, mods.md §6.2); the
+         open-by-default rule stays core.game's (SadkOpenByDefault) -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../Sadk.Analyzers/Sadk.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      Condition="'$(SadkOpenByDefault)' != 'true'" />
+    <CompilerVisibleProperty Include="SadkOpenByDefault" />
   </ItemGroup>
   <!-- client code: Godot, the presentation and the generators; a simulation-only mod sets ModUsesGodot to false -->
   <ItemGroup Condition="'$(ModUsesGodot)' != 'false'">

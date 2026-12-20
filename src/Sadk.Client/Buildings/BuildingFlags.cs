@@ -5,7 +5,7 @@ using Sadk.Engine.Simulation;
 namespace Core.Game.Rendering.Buildings;
 
 /// <summary>
-/// A mod's say over the military flags (<see cref="BuildingFlags.Register"/>): which building types carry one and what it
+/// A mod's say over the military flags (<see cref="BuildingFlags.Providers"/>): which building types carry one and what it
 /// shows, asked before the original's rule (<see cref="BuildingRules.HasMilitaryFlag"/>, <see cref="BuildingRules.FlagOf"/>).
 /// </summary>
 [ModApi]
@@ -25,38 +25,32 @@ public interface IMilitaryFlagProvider
 }
 
 /// <summary>
-/// The military flags of the buildings: the providers mods register, the last registered asked first, then the original's
-/// (<c>NVillage::Military::HasMilitaryFlag</c> S 0055fd00, <c>CMilitaryFlagRenderer::DrawFlags</c> S 006d2820), so the base
-/// game's flags stay as they are without a provider. A mod's archery tower without soldiers shows the bow flag this way:
+/// The military flags of the buildings (mods.md §14.5): the providers mods register, the last registered asked first, then the
+/// original's (<c>NVillage::Military::HasMilitaryFlag</c> S 0055fd00, <c>CMilitaryFlagRenderer::DrawFlags</c> S 006d2820), so
+/// the base game's flags stay as they are without a provider. A mod's archery tower without soldiers shows the bow flag this
+/// way:
 /// <code><![CDATA[
-/// ctx.Own(BuildingFlags.Register(new ArcheryFlag()));   // in the client part's OnLoad
+/// ctx.Register(BuildingFlags.Providers, "archery.flag", new ArcheryFlag());   // in the client part's OnLoad
 /// ]]></code>
 /// </summary>
 [ModApi]
 public static class BuildingFlags
 {
-    static readonly List<IMilitaryFlagProvider> providers = new();
-
     /// <summary>
-    /// Registers a provider in front of the ones before it; dispose the result to take it away.
+    /// The providers, by a name of the mod's, in the order registered.
     /// </summary>
-    public static IDisposable Register(IMilitaryFlagProvider provider)
-    {
-        lock (providers) providers.Insert(0, provider);
-        return new Unregister(() =>
-        {
-            lock (providers) providers.Remove(provider);
-        });
-    }
+    public static readonly Sadk.Engine.Mods.RegistryKey<IMilitaryFlagProvider> Providers = new("core.game.buildingFlags", Sadk.Engine.Mods.RegistryTie.Registration);
+
+    static IReadOnlyList<Sadk.Engine.Mods.RegistryEntry<IMilitaryFlagProvider>> providers => Sadk.Engine.Mods.RegistrySet.Current.Get(Providers).Entries;
 
     /// <summary>
     /// The type carries a military flag: a provider's, or the original's rule.
     /// </summary>
     public static bool HasFlag(BuildingDef type)
     {
-        lock (providers)
-            foreach (var p in providers)
-                if (p.HasFlag(type)) return true;
+        var all = providers;
+        for (int i = all.Count - 1; i >= 0; i--)
+            if (all[i].Value.HasFlag(type)) return true;
         return BuildingRules.HasMilitaryFlag(type);
     }
 
@@ -66,20 +60,9 @@ public static class BuildingFlags
     /// </summary>
     public static MilitaryFlagState? FlagOf(BuildingDef type, BuildingRenderInputs inputs)
     {
-        lock (providers)
-            foreach (var p in providers)
-                if (p.HasFlag(type) && p.FlagOf(type, inputs) is { } flag) return flag;
+        var all = providers;
+        for (int i = all.Count - 1; i >= 0; i--)
+            if (all[i].Value.HasFlag(type) && all[i].Value.FlagOf(type, inputs) is { } flag) return flag;
         return BuildingRules.FlagOf(type, inputs);
-    }
-
-    sealed class Unregister(Action undo) : IDisposable
-    {
-        Action? undo = undo;
-
-        public void Dispose()
-        {
-            undo?.Invoke();
-            undo = null;
-        }
     }
 }

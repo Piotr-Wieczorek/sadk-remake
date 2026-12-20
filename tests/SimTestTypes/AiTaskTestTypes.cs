@@ -20,12 +20,56 @@ public sealed class AiTaskLog : SimSystem
     [Saved] public int MilitaryCalls;
     [Saved] public int LastMilitaryTick = -1;
     [Saved] public List<long> Upgraded = new();
+    [Saved] public int LockSmithSkips;
+    [Saved] public int LastAttackStepTick = -1;
+    [Saved] public List<int> AfterAttackTicks = new();
+    [Saved] public List<bool> AfterAttackStep = new();
+}
+
+/// <summary>
+/// Replaces one step of the economy (the lock smith, <see cref="AiTaskNames.EconomyLockSmith"/>) with nothing: the other steps
+/// of the economy go on as core.game's.
+/// </summary>
+[SlotImplementation(AiTaskNames.EconomyLockSmith)]
+public sealed class SkippedLockSmith : AiTask
+{
+    public override void Run(in AiTaskContext c) => c.Player.World.System<AiTaskLog>().LockSmithSkips++;
+}
+
+/// <summary>
+/// Notes the attack step's runs and leaves them to core.game's (a wrapper of the step <see cref="AiTaskNames.MilitaryAttack"/>).
+/// </summary>
+[SlotImplementation(AiTaskNames.MilitaryAttack)]
+public sealed class NotedAttackStep(IAiTask below) : AiTask(below)
+{
+    public override void Run(in AiTaskContext c)
+    {
+        c.Player.World.System<AiTaskLog>().LastAttackStepTick = (int)c.Tick;
+        base.Run(c);
+    }
+}
+
+/// <summary>
+/// Runs right after the military's attack step (inside the military, before its soldier creation), every <c>every</c> ticks.
+/// </summary>
+[SlotImplementation(Name), AiTaskAfter(AiTaskNames.MilitaryAttack)]
+public sealed class AfterAttackTask : AiTask
+{
+    public const string Name = "test.afterAttack";
+
+    public override void Run(in AiTaskContext c)
+    {
+        if (!c.Every(c.Use.Int("every", 1))) return;
+        var log = c.Player.World.System<AiTaskLog>();
+        log.AfterAttackTicks.Add((int)c.Tick);
+        log.AfterAttackStep.Add(log.LastAttackStepTick == (int)c.Tick);
+    }
 }
 
 /// <summary>
 /// Logs its runs every <c>every</c> ticks (1 or more), after the military; it reads the tick the wrapped military last ran.
 /// </summary>
-[AiTask(Name, After = AiTaskNames.Military)]
+[SlotImplementation(Name), AiTaskAfter(AiTaskNames.Military)]
 public sealed class LoggingAiTask : AiTask
 {
     public const string Name = "test.logging";
@@ -46,7 +90,7 @@ public sealed class LoggingAiTask : AiTask
 /// <summary>
 /// Counts the military's runs and leaves them to core.game's (a wrapper: its constructor takes the one below).
 /// </summary>
-[AiTask(AiTaskNames.Military)]
+[SlotImplementation(AiTaskNames.Military)]
 public sealed class CountedMilitary(IAiTask below) : AiTask(below)
 {
     public override void Run(in AiTaskContext c)
@@ -62,7 +106,7 @@ public sealed class CountedMilitary(IAiTask below) : AiTask(below)
 /// The tower preference: every <c>every</c> ticks the first of the player's territory buildings whose upgrade can start and
 /// whose cost the stock holds is upgraded (<see cref="AiPlayer.TryUpgrade"/>).
 /// </summary>
-[AiTask(Name, After = AiTaskNames.Military)]
+[SlotImplementation(Name), AiTaskAfter(AiTaskNames.Military)]
 public sealed class EagerTowerUpgrades : AiTask
 {
     public const string Name = "test.upgradeTowers";

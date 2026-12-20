@@ -198,7 +198,7 @@ public sealed class FormatTests(ITestOutputHelper output) : IDisposable
             ["script/a.lua"] = [3],
             ["world/environment.xml"] = System.Text.Encoding.UTF8.GetBytes(xml.ToString()),
         };
-        var kept = OriginalFiles.KeepOriginal(companions);
+        var kept = MapFormats.Kept(companions, MapFormat.Original);
         Assert.Equal(["script/a.lua", "world/environment.xml"], kept.Keys.ToArray());
         var back = XDocument.Parse(System.Text.Encoding.UTF8.GetString(kept["world/environment.xml"])).Root!;
         Assert.Null(back.Element("Weather"));
@@ -213,7 +213,7 @@ public sealed class FormatTests(ITestOutputHelper output) : IDisposable
     {
         if (!MatchKit.Available) return;
         var catalog = MatchKit.Catalog();
-        foreach (var kind in RemakeOnly.ObjectKinds.Select(k => k.Kind).Append(BaseKinds.Tribe))
+        foreach (var kind in MapContentKinds.All().Select(k => k.RegistryKind).Append(BaseKinds.Tribe))
             Assert.All(MatchKit.Registry.Entries(kind), e => Assert.True(MapFormats.InOriginal(e, catalog), $"{e} of {e.Owner}"));
         var registry = MatchKit.RegistryWith(r => r.Define(BaseKinds.Pattern, "testmod.lava", new PatternDef { Name = "Lava", Blocked = true }, "testmod"))!;
         var lava = registry.Get(BaseKinds.Pattern, "testmod.lava");
@@ -267,7 +267,7 @@ public sealed class FormatTests(ITestOutputHelper output) : IDisposable
     {
         if (!MatchKit.Available) return;
         var catalog = MatchKit.Catalog();
-        using var own = MapChecks.Registry.Register(new MapCheck("test.original", 500, OriginalChecks.Run) { Format = MapFormat.Original });
+        using var own = TestRegistrar.To.Register(MapChecks.Registry, new MapCheck("test.original", 500, OriginalChecks.Run) { RunsIn = f => f.OriginalClients });
         foreach (var name in MatchKit.FreeGameMaps)
         {
             var s = EditorSession.Open(catalog, MatchKit.Registry, MatchKit.Map(name));

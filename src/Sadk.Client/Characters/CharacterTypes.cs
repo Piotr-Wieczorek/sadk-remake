@@ -126,27 +126,26 @@ public readonly record struct CharacterClock(int Tick, float Alpha, double TickI
 }
 
 /// <summary>
-/// The open registry of character families (renderer.md §1 item 13): a family name maps to a resolver that turns a type
-/// of that family into a visual. core.game registers its four (<see cref="CharacterFamily"/>); a mod registers its own, or
-/// replaces one by its name, in its <c>OnLoad</c> and hands the registration to its context (<c>ctx.Own</c>): when the mod
-/// goes, the resolver it replaced is back.
+/// The open registry of character families (renderer.md §1 item 13, mods.md §14.5): a family name maps to a resolver that
+/// turns a type of that family into a visual. core.game registers its four (<see cref="CharacterFamily"/>); a mod registers
+/// its own, or replaces one by its name, in its <c>OnLoad</c>: when the mod goes, the resolver it replaced is back.
+/// <code><![CDATA[
+/// ctx.Register(CharacterFamilies.Registry, "mymod.dragon", (library, type) => Dragons.Visual(library, type));
+/// ]]></code>
 /// </summary>
+[ModApi(Since = "0.4")]
 public static class CharacterFamilies
 {
-    static readonly Sadk.Engine.Mods.NamedRegistry<Func<CharacterLibrary, string, CharacterVisual?>> resolvers = new();
-
     /// <summary>
-    /// Registers the resolver of a family, over the one registered before until the result is disposed.
+    /// The resolvers by family name.
     /// </summary>
-    [ModApi]
-    public static IDisposable Register(string family, Func<CharacterLibrary, string, CharacterVisual?> resolve) =>
-        resolvers.Register(family, resolve);
+    public static readonly Sadk.Engine.Mods.RegistryKey<Func<CharacterLibrary, string, CharacterVisual?>> Registry = new("core.game.characterFamilies");
 
     internal static Func<CharacterLibrary, string, CharacterVisual?>? Find(string family) =>
-        resolvers.TryGet(family, out var r) ? r : null;
+        Sadk.Engine.Mods.RegistrySet.Current.Get(Registry).TryGet(family, out var r) ? r : null;
 
     /// <summary>
     /// The registered family names.
     /// </summary>
-    public static IReadOnlyList<string> Names => resolvers.Names;
+    public static IReadOnlyList<string> Names => Sadk.Engine.Mods.RegistrySet.Current.Get(Registry).Names;
 }

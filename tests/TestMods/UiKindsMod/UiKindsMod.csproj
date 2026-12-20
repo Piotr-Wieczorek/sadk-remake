@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- a client mod over the layout interpreter (api-26) and the profile, host and menu (api-38): its own widget kind in a
+       layout of its own, a button bound to an intent by its action, a button style and a font, an entry of the main menu.
+       Its node type needs Godot's source generators, as a game mod's does (src/Mods/Mod.props), without that file's copy into
+       the game's mods folder. -->
+  <PropertyGroup>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsGodotToolsProject>true</IsGodotToolsProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Sadk.Presentation/Sadk.Presentation.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Sadk.MainMenu/Sadk.MainMenu.csproj" Private="false" />
+    <PackageReference Include="GodotSharp" Version="4.7.2" ExcludeAssets="runtime" />
+    <PackageReference Include="Godot.SourceGenerators" Version="4.7.2" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

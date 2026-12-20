@@ -1,0 +1,7 @@
+<Mod id="oldnames" version="1.0.0">
+  <Title>Old names</Title>
+  <Description>A rule, a layer and pieces written with the slots' deprecated attribute names, as a mod built for 0.3 is.</Description>
+  <Assemblies>
+    <Simulation>bin/OldNamesMod.dll</Simulation>
+  </Assemblies>
+</Mod>

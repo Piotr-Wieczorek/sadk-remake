@@ -60,9 +60,9 @@ public sealed record MapCheckInput(World World, S2mMap Map, Registry Registry)
     public MapSystem Grid => World.System<MapSystem>();
 
     /// <summary>
-    /// The map's format (map-editor.md §6.4): the checks of a format (<see cref="MapCheck.Format"/>) run only in it.
+    /// The map's format (map-editor.md §6.4): a check runs only in the formats it is for (<see cref="MapCheck.RunsIn"/>).
     /// </summary>
-    public MapFormat Format { get; init; } = MapFormat.Remake;
+    public MapFormat Format { get; init; } = MapFormats.Default;
 
     /// <summary>
     /// The name Save writes the map under (the file's base name), or null when it has none yet.
@@ -110,16 +110,21 @@ public sealed record MapCheckInput(World World, S2mMap Map, Registry Registry)
 /// One check of Check map (docs/remake/map-editor.md §3, Tools): an entry of <see cref="MapChecks.Registry"/>, run in the order of
 /// <see cref="Order"/>; a mod adds its own checks the same way.
 /// <code><![CDATA[
-/// ctx.Own(MapChecks.Registry.Register(new MapCheck("mymod.check.wells", 900, input => MyWellsCheck(input))));
+/// ctx.Own(to.Register(MapChecks.Registry, new MapCheck("mymod.check.wells", 900, input => MyWellsCheck(input))));
 /// ]]></code>
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed record MapCheck(string Id, int Order, Func<MapCheckInput, IEnumerable<MapProblem>> Run) : IEditorEntry
 {
     /// <summary>
-    /// The format the check belongs to (the Original format's rules, map-editor.md §6.4), or null for a check of every format.
+    /// The formats the check is for (the original's rules in a format the original loads, map-editor.md §6.4; the mods' check in
+    /// one with mods), or null for a check of every format.
+    /// <code><![CDATA[
+    /// new MapCheck("mymod.check.wells", 900, MyWells) { RunsIn = f => f.OriginalClients }
+    /// ]]></code>
     /// </summary>
-    public MapFormat? Format { get; init; }
+    [ModApi(Since = "0.4")]
+    public Func<MapFormat, bool>? RunsIn { get; init; }
 }
 
 /// <summary>
@@ -144,7 +149,7 @@ public static class MapChecks
     /// <summary>
     /// The checks Check map runs, core.mapeditor's own and the mods'.
     /// </summary>
-    public static EditorRegistry<MapCheck> Registry { get; } = new();
+    public static readonly Sadk.Engine.Mods.RegistryKey<MapCheck> Registry = EditorEntries.Key<MapCheck>("core.mapeditor.checks");
 
     public const string StartsId = "core.mapeditor.check.starts";
     public const string MapInfoId = "core.mapeditor.check.mapinfo";
@@ -164,9 +169,9 @@ public static class MapChecks
     public static List<MapProblem> Run(MapCheckInput input)
     {
         var problems = new List<MapProblem>();
-        foreach (var check in Registry.All)
+        foreach (var check in Registry.All())
         {
-            if (check.Format is { } format && format != input.Format) continue;
+            if (check.RunsIn is { } runs && !runs(input.Format)) continue;
             try { problems.AddRange(check.Run(input)); }
             catch (Exception e)
             {
@@ -180,13 +185,13 @@ public static class MapChecks
     /// <summary>
     /// core.mapeditor's own checks.
     /// </summary>
-    internal static IDisposable RegisterOwn() => new Owned(
-    [
-        Registry.Register(new MapCheck(StartsId, 100, Starts)),
-        Registry.Register(new MapCheck(MapInfoId, 200, MapInfo)),
-        Registry.Register(new MapCheck(HarboursId, 300, Harbours)),
-        Registry.Register(new MapCheck(ObjectsId, 400, Objects)),
-    ]);
+    internal static void RegisterOwn(Sadk.Engine.Mods.Registrar to)
+    {
+        to.Register(Registry, new MapCheck(StartsId, 100, Starts));
+        to.Register(Registry, new MapCheck(MapInfoId, 200, MapInfo));
+        to.Register(Registry, new MapCheck(HarboursId, 300, Harbours));
+        to.Register(Registry, new MapCheck(ObjectsId, 400, Objects));
+    }
 
     /// <summary>
     /// Fixes problems (<see cref="MapProblem.Fix"/>) in one edit, opened by <paramref name="begin"/> and closed by
@@ -263,7 +268,7 @@ public static class MapChecks
     public static IEnumerable<MapProblem> MapInfo(MapCheckInput input)
     {
         // the Original format's rules say it as an error (OriginalChecks.MapInfo: the original reads them as written)
-        if (input.Format == MapFormat.Original) yield break;
+        if (input.Format.OriginalClients) yield break;
         var info = input.Map.Info;
         foreach (var tribe in input.Registry.EntriesById(BaseKinds.Tribe).Where(e => e.Definition is TribeDef))
         {
@@ -377,12 +382,4 @@ public static class MapChecks
     static string PatternName(MapCheckInput input, MapPos cell) => MapDataLayers.Name(input.Registry, BaseKinds.Pattern, input.Grid.PatternAt(cell));
 
     static string T(string key, params object?[] args) => string.Format(Locale.Fetch(key), args);
-
-    sealed class Owned(IDisposable[] parts) : IDisposable
-    {
-        public void Dispose()
-        {
-            foreach (var p in parts) p.Dispose();
-        }
-    }
 }

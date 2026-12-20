@@ -136,6 +136,7 @@ public sealed class SoldierFightState
     /// after the base's part (<see cref="SaveDeferred"/>; the load learns the soldier's id only from the base). A writer that
     /// keeps its tails inline (<paramref name="tail"/> is <paramref name="w"/>) writes it in place, as remake saves before the
     /// tails did.
+    /// [decision: closed — format]
     /// </summary>
     internal void Save(SaveWriter w, SaveWriter tail)
     {
@@ -157,6 +158,7 @@ public sealed class SoldierFightState
     /// <c>Soldiers Container</c> v0, count, references), the defended building, bool retarget, the opponent, the attacked
     /// building, cells A and B, vertex C, bool left fight, the groups that target the soldier (<c>Logic ReferncesFightGroup</c>
     /// v0), the group reference, bools strike hits and in fight.
+    /// [decision: closed — format]
     /// </summary>
     void SaveRest(SaveWriter w)
     {
@@ -185,6 +187,7 @@ public sealed class SoldierFightState
     /// for the soldier's relink. Returns whether the rest is still to read from the soldier's tail (<see cref="LoadDeferred"/>):
     /// a record without a fight of a save with tails apart. One of the original's saves has no rest without a fight (the
     /// fields keep the constructor's values).
+    /// [decision: closed — format]
     /// </summary>
     internal bool Load(SaveReader r, out EntityId fight, out List<EntityId> targetedBy, out EntityId group)
     {

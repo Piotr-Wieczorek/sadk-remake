@@ -117,7 +117,7 @@ public sealed partial class RoughMover
         int dist = m.World.Grid.Distance(RequestedCell, StepCell);
         if (dist == 0) return false;
         float speed = m.Speed();
-        float factor = SlopeRules.CellStepFactor(m.World.Grid, m.World.Terrain, StepCell, RequestedCell);
+        float factor = m.World.Terrain.Walk.CellStepFactor(m.World.Grid, m.World.Terrain, StepCell, RequestedCell);
         if (m.StepSpeed is { } adjust) (factor, speed) = adjust(false, factor, speed);
         m.Interpolator.StepRate = StepRate.Cell(dist, factor, speed);
         return true;
@@ -262,7 +262,7 @@ public sealed partial class FineMover
         int dist = m.World.Grid.Distance(RequestedPos, StepPos);
         if (dist == 0) return false;
         float speed = m.Speed();
-        float factor = SlopeRules.FineStepFactor(m.World.Terrain, StepPos, RequestedPos);
+        float factor = m.World.Terrain.Walk.FineStepFactor(m.World.Terrain, StepPos, RequestedPos);
         if (m.StepSpeed is { } adjust) (factor, speed) = adjust(true, factor, speed);
         m.Interpolator.StepRate = StepRate.Fine(dist, factor, speed);
         return true;

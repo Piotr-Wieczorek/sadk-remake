@@ -45,12 +45,12 @@ public sealed class SearchConstructionPlace
     public int MaxDistance { get; private set; }
 
     /// <summary>
-    /// S 005a9010: type, max distance 8, the path origin = the cell's centre, the iterator at <c>(16 cx, 16 cy)</c>.
+    /// S 005a9010: type, max distance 8 (<see cref="Sadk.Engine.Content.AiLimitsSection.SiteSearchDistance"/>), the path origin = the cell's centre, the iterator at <c>(16 cx, 16 cy)</c>.
     /// </summary>
-    internal void StartCellSearch(int type, GridPos cell)
+    public void StartCellSearch(int type, GridPos cell)
     {
         BuildingType = type;
-        MaxDistance = 8;
+        MaxDistance = player.Limits.SiteSearchDistance;
         BestCell = MapPos.None;
         PathOrigin = player.Cells.At(cell)?.Centre ?? MapPos.None;
         IterCell = cell;
@@ -64,7 +64,7 @@ public sealed class SearchConstructionPlace
     /// S 005a8e40: type, origin (also the path origin), max distance; the spiral on the origin with side 6, so the first step
     /// moves on to ring 1.
     /// </summary>
-    internal void StartRingSearch(int type, MapPos origin, int maxDistance)
+    public void StartRingSearch(int type, MapPos origin, int maxDistance)
     {
         BuildingType = type;
         MaxDistance = maxDistance;
@@ -95,12 +95,14 @@ public sealed class SearchConstructionPlace
     public bool HasCellsToEvaluate => BuildingType != -1 && (CellMode ? Row < 16 && IterCell.X > -1 : Ring <= RingMax);
 
     /// <summary>
-    /// S 005a91e0: up to 10 candidates; a cheap rejection lets the next one follow in the same step, a full evaluation ends it.
+    /// S 005a91e0: up to 10 candidates (<see cref="Sadk.Engine.Content.AiLimitsSection.SiteSearchSteps"/>); a cheap rejection lets the next one follow in the same step, a full evaluation ends it.
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     internal void Update()
     {
         bool keepGoing = true;
-        for (int step = 0; step < 10 && keepGoing; step++)
+        int steps = player.Limits.SiteSearchSteps;
+        for (int step = 0; step < steps && keepGoing; step++)
         {
             keepGoing = false;
             if (!HasCellsToEvaluate) continue;
@@ -126,7 +128,7 @@ public sealed class SearchConstructionPlace
     /// <summary>
     /// <c>CellGrid16_StepNext</c> S 005a8ad0: column + 1; past 15 the next row from the block's first column.
     /// </summary>
-    bool NextCellInBlock()
+    public bool NextCellInBlock()
     {
         int dx = 1;
         Column++;
@@ -145,7 +147,7 @@ public sealed class SearchConstructionPlace
     /// <c>MapRingIterator_Next</c> S 00600e90: past side 5 one step in direction 4 to the next ring; within the maximum one step
     /// in the side's direction, the side advancing after <c>radius</c> steps.
     /// </summary>
-    bool NextRingCell()
+    public bool NextRingCell()
     {
         if (Side > 5)
         {
@@ -172,12 +174,12 @@ public sealed class SearchConstructionPlace
     /// <c>waterStreets</c>; 1000000 without a path) weights it by <c>(2D − length) / 2D</c> for a length below <c>2D</c>; a
     /// strictly higher weighted score is the new best. Answers false.
     /// </summary>
-    bool EvaluateCell(MapPos cell)
+    public bool EvaluateCell(MapPos cell)
     {
         var map = player.Map;
         if (!map.InMap(cell)) return true;
         if (!FitsCellFlags(player, BuildingType, cell) || !HasFreeNeighbourAtFlag(cell)) return true;
-        float s = SiteScore.Score(player.System, player.GamePlayer.Index, BuildingType, cell);
+        float s = player.System.ScoreSite(player.GamePlayer.Index, BuildingType, cell);
         if (!(BestScore < s)) return false;
         int length = 0;
         if (PathOrigin != cell) length = PathLength(PathOrigin, cell);
@@ -203,24 +205,16 @@ public sealed class SearchConstructionPlace
     /// the whole land (the original searches to the end: on a 1024 × 1024 map about 600,000 cells a candidate). The decisions
     /// are the original's. The search is the system's (<see cref="ComputerPlayerSystem.MapSearch"/>, as the original uses the
     /// map's one A*), not one of its own: a construction makes a new place search, and a map-sized node grid each was garbage.
+    /// The bound takes its step costs from the world's walking table (<c>terrain.walk</c>, <see cref="MapSystem.Walk"/>), which
+    /// the step costs read too, so a mod's dearer table bounds the search as far out as the original's.
     /// </summary>
-    int PathLength(MapPos from, MapPos to)
+    public int PathLength(MapPos from, MapPos to)
     {
         var map = player.Map;
         if (!map.InMap(from)) return 1000000;
         var search = player.System.MapSearch;
-        int limit;
-        IAStarStepCost cost;
-        if (player.WaterStreets)
-        {
-            cost = WaterCost();
-            limit = SearchLimit(MaxDistance, ConstructionStepCost.MinStepCost, ConstructionStepCost.MaxStepCost);
-        }
-        else
-        {
-            cost = walkCost ??= new FreeWalkStepCost(map.Grid, map.Grid);
-            limit = SearchLimit(MaxDistance, FreeWalkStepCost.MinStepCost, FreeWalkStepCost.MaxStepCost);
-        }
+        IAStarStepCost cost = player.WaterStreets ? WaterCost() : walkCost ??= new FreeWalkStepCost(map.Grid, map.Grid);
+        int limit = SearchLimit(map.Walk, player.WaterStreets, MaxDistance);
         if (search.FindPath(MapGrid.Of(from), MapGrid.Of(to), cost, 0, limit) != AStarState.Found) return 1000000;
         return PathStepCount(search, map.Grid);
     }
@@ -244,12 +238,27 @@ public sealed class SearchConstructionPlace
     /// <c>G / cMax</c> steps. A search past the bound ends, if at all, with <c>f(P) ≥ B</c>, so
     /// <c>G ≥ B − 1 + cMin = cMax × (2D − 1) + 1</c> and the count is <c>2D</c> or more.
     /// </para>
+    /// <para>
+    /// A cheapest step below 1 (a mod's walking table that makes a step free) leaves the search unbounded
+    /// (<see cref="int.MaxValue"/>): the bound rests on steps of 1 or more.
+    /// </para>
     /// </summary>
     public static int SearchLimit(int maxDistance, int minStepCost, int maxStepCost)
     {
+        if (minStepCost < 1) return int.MaxValue;
         long bound = (long)maxStepCost * (2L * maxDistance - 1) + 2 - minStepCost;
         return (int)Math.Clamp(bound, 0, int.MaxValue);
     }
+
+    /// <summary>
+    /// The bound of the place search's A* (<see cref="SearchLimit(int, int, int)"/>) for the world's walking table
+    /// (<c>terrain.walk</c>, <see cref="TerrainWalk"/>): the free walk's cheapest and dearest steps, or with
+    /// <paramref name="waterStreets"/> those of the construction analyzer (<see cref="ConstructionStepCost"/>: shallow water
+    /// costs 1, land the table's, its deposit cells blocked). With the original's table 3 and 9, or 1 and 9.
+    /// </summary>
+    public static int SearchLimit(TerrainWalk walk, bool waterStreets, int maxDistance) => waterStreets
+        ? SearchLimit(maxDistance, Math.Min(ConstructionStepCost.MinStepCost, walk.MinStepCost), Math.Max(ConstructionStepCost.MinStepCost, walk.MaxStepCost))
+        : SearchLimit(maxDistance, walk.MinStepCost, walk.MaxStepCost);
 
     // the step costs of the place search, kept (both are stateless but for the water depth the street net gives)
     FreeWalkStepCost? walkCost;
@@ -293,7 +302,8 @@ public sealed class SearchConstructionPlace
 
     /// <summary>
     /// <c>GameQuery_BuildingTypeFitsCellFlags</c> S 0052eab0: a type with the military bit (0x40 of its size) needs the
-    /// cell's 0x40; then the low six bits of the cell's construction flags and of the size must overlap. The remake adds the
+    /// cell's 0x40; then the low six bits of the cell's construction flags and of the size must overlap
+    /// (<see cref="PlacementClassSet.FitsFlags"/>, with a mod's class bits above them). The remake adds the
     /// type's placement rules (<see cref="PlacementRules.Allow"/>, docs/remake/mods.md §14.1), which the place command asks
     /// too (<c>GameQuery.CanPlaceBuildingTypeAt</c>), so the computer player never picks a site a rule refuses; a type without
     /// rules (every type of the original) takes the original's test alone.
@@ -302,10 +312,7 @@ public sealed class SearchConstructionPlace
     {
         var d = player.Data.Building(type);
         if (d is null || !player.Map.InMap(cell)) return false;
-        uint f = player.Map.ConstructionFlagsAt(cell, player.GamePlayer.Index);
-        uint size = (uint)d.Size;
-        if ((f & 0x40) == 0 && (size & 0x40) != 0) return false;
-        if ((f & size & 0x3f) == 0) return false;
+        if (!PlacementClassSet.FitsFlags(player.Map.ConstructionFlagsAt(cell, player.GamePlayer.Index), d.Size)) return false;
         return PlacementRules.Allow(player.World, d, cell, player.GamePlayer.Index);
     }
 
@@ -314,7 +321,7 @@ public sealed class SearchConstructionPlace
     /// on its direction-4 neighbour steps in the directions 0..4 and tests <c>IsOwnedCellFree</c> after each step (the starting
     /// neighbour is never tested).
     /// </summary>
-    bool HasFreeNeighbourAtFlag(MapPos cell)
+    public bool HasFreeNeighbourAtFlag(MapPos cell)
     {
         var flag = HexGrid.Step(cell, 1);
         var c = HexGrid.Step(flag, 4);
@@ -329,6 +336,7 @@ public sealed class SearchConstructionPlace
 
     /// <summary>
     /// <c>SearchConstructionPlace::Store</c> S 005a9270.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     /// <summary>
     /// <c>SearchConstructionPlace::Store</c> S 005a9270: the tag <c>AI SearchConstructionPlace</c> v0; the building type; the cell
@@ -361,6 +369,7 @@ public sealed class SearchConstructionPlace
     /// <summary>
     /// <c>SearchConstructionPlace::Load</c> S 005a9330, the mirror of <see cref="Save"/>; the path search is transient
     /// (ai-player.md §7: A* results are not stored).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {

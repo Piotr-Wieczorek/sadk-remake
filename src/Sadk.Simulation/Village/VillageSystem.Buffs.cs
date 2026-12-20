@@ -11,8 +11,20 @@ namespace Core.Game.Village;
 /// </remarks>
 public sealed partial class VillageSystem : IBuildingBuffsView
 {
+    BuildingBuffSet? buffKinds;
+    Core.Game.Sacrifices.SacrificeModifierSet? buffModifiers;
+
     /// <summary>
-    /// The buff tests of a building (<see cref="BuildingBuffRules.All"/>) over its owner's sacrifice modifiers and the match's
+    /// The building buffs of the match (<see cref="IBuildingBuff"/>, resolved once): the original's six and a mod's after them.
+    /// </summary>
+    public BuildingBuffSet BuffKinds => buffKinds ??= BuildingBuffSet.Resolve(World.Named);
+
+    // the sacrifice modifiers the buffs read: the sacrifice system's, or the match's pieces without one
+    Core.Game.Sacrifices.SacrificeModifierSet BuffModifiers => buffModifiers ??=
+        World.TryGetSystem<Core.Game.Sacrifices.SacrificeSystem>(out var s) ? s.ModifierKinds : Core.Game.Sacrifices.SacrificeModifierSet.Resolve(World.Named);
+
+    /// <summary>
+    /// The buff tests of a building (<see cref="BuildingBuffSet.All"/>) over its owner's sacrifice modifiers and the match's
     /// product rule. The active military building is <c>Military::IsActiveMilitaryBuilding</c> S 0055fea0
     /// (<see cref="Military.Catapults.IsActiveMilitaryBuilding"/>): a headquarters type, a catapult, or a type with a soldier
     /// limit whose territory updater is active (building <c>+0xc4</c>, <c>TerritoryUpdater</c>, its <c>bActive</c> <c>+0x08</c>,
@@ -30,6 +42,6 @@ public sealed partial class VillageSystem : IBuildingBuffsView
     BuildingBuffState BuffsOf(Building b, ISacrificesView sacrifices, IProductAmountRule? productAmount)
     {
         var def = b.Definition;
-        return BuildingBuffRules.All(def, WorkOf(def), new BuffInputs(sacrifices, b.Owner, Military.Catapults.IsActiveMilitaryBuilding(b), productAmount));
+        return BuffKinds.All(def, WorkOf(def), new BuffInputs(BuffModifiers, sacrifices, b.Owner, Military.Catapults.IsActiveMilitaryBuilding(b), productAmount));
     }
 }

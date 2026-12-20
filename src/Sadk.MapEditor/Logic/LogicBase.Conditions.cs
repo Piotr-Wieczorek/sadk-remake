@@ -9,7 +9,7 @@ namespace Core.MapEditor.Logic;
 /// <summary>
 /// A grid flag the Grid state condition names (map-editor.md §3.7: "water, shore, blocked, building spot, mining ground, ship
 /// ground, …"): its name in a rule, its text (a text key) and its bit (<see cref="GridBits"/>). A mod adds to
-/// <see cref="LogicBase.GridFlags"/> before the dialog opens.
+/// <see cref="LogicBase.GridFlagEntries"/>.
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed record GridFlag(string Name, string Text, uint Bit);
@@ -28,9 +28,37 @@ public static partial class LogicBase
     public const string Prefix = "core.mapeditor.logic.";
 
     /// <summary>
-    /// The flags of the Grid state condition, in the dialog's order.
+    /// The flags a mod adds to the Grid state condition (docs/remake/mods.md §14.5), by their name, listed after
+    /// core.mapeditor's own in the order registered; one under a name of core.mapeditor's own takes its place.
+    /// <code><![CDATA[
+    /// ctx.Register(LogicBase.GridFlagEntries, "mymod.lava", new GridFlag("mymod.lava", "!mymod.flag.lava", MyBits.Lava));
+    /// ]]></code>
     /// </summary>
-    public static List<GridFlag> GridFlags { get; } =
+    [ModApi(Since = "0.4")]
+    public static readonly Sadk.Engine.Mods.RegistryKey<GridFlag> GridFlagEntries = new("core.mapeditor.logicGridFlags", Sadk.Engine.Mods.RegistryTie.Registration);
+
+    /// <summary>
+    /// The flags of the Grid state condition, in the dialog's order: core.mapeditor's own, then the registered ones
+    /// (<see cref="GridFlagEntries"/>).
+    /// </summary>
+    public static IReadOnlyList<GridFlag> GridFlags
+    {
+        get
+        {
+            var registered = GridFlagEntries.Current.Entries;
+            if (registered.Count == 0) return ownGridFlags;
+            var all = ownGridFlags.ToList();
+            foreach (var e in registered)
+            {
+                int at = all.FindIndex(f => f.Name == e.Value.Name);
+                if (at >= 0) all[at] = e.Value;
+                else all.Add(e.Value);
+            }
+            return all;
+        }
+    }
+
+    static readonly GridFlag[] ownGridFlags =
     [
         new("water", "!core.mapeditor.logic.flag.water", GridBits.Water),
         new("shore", "!core.mapeditor.logic.flag.shore", GridBits.Shore),

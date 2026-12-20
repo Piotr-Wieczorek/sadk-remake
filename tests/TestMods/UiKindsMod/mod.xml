@@ -1,0 +1,8 @@
+<Mod id="uikindsmod" version="1.0.0">
+  <Title>Layout test mod</Title>
+  <Description>A widget kind of its own in a layout of its own, a button that sends an intent by its action, a button style and a font as theme data, and an entry of the main menu's "Mods &amp; tools" panel leading to a panel of its own, with its controller and camera preset; a section of the profile, a consumer of the mod set, a class of the lobby village.</Description>
+  <Dependencies><Requires id="core.mainmenu" version="^0.4"/></Dependencies>
+  <Assemblies>
+    <Client>bin/UiKindsMod.dll</Client>
+  </Assemblies>
+</Mod>

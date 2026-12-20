@@ -8,12 +8,14 @@ using Sadk.Engine.Text;
 namespace Core.MapEditor;
 
 /// <summary>
-/// File, Set map format (<c>core.mapeditor.format</c>, docs/remake/map-editor.md §3 File, §6.4): Remake or Original, what Save
-/// writes. Setting a map to Original lists what it has that only the Remake format holds (<see cref="RemakeOnly"/>): each texture
-/// or object only a mod brings with a base replacement to choose (a texture must get one; an object may be removed), and the
-/// package's parts the original files do not carry and what the map's sections hold (<see cref="MapSectionParts"/>: the objects
-/// only the Remake format has, the fixed tribes, the parts of mods that are not loaded), each saying what becomes of it. Apply
-/// makes the replacements, takes the sections' content off the map and changes the format in one undo step (Undo sets the format back too). The remake's own: the original's editor has one format.
+/// File, Set map format (<c>core.mapeditor.format</c>, docs/remake/map-editor.md §3 File, §6.4): one of the registered formats
+/// (<see cref="MapFormats.Registry"/>: Remake, Original, a mod's), what Save writes. Setting a map to a format that lacks some of the
+/// remake's additions lists what of the map it lacks (<see cref="RemakeOnly"/>): each texture or object only a mod brings with a
+/// base replacement to choose (a texture must get one; an object may be removed), and the package's parts the format does not
+/// carry and what the map's sections hold (<see cref="MapSectionParts"/>: the objects only the Remake format has, the fixed tribes,
+/// the parts of mods that are not loaded), each saying what becomes of it. Apply makes the replacements, takes what the format has
+/// no place for off the map and changes the format in one undo step (Undo sets the format back too). The remake's own: the
+/// original's editor has one format.
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed class FormatDialog(EditorContext c) : EditDialog(c, "!core.mapeditor.format.title")
@@ -22,6 +24,7 @@ public sealed class FormatDialog(EditorContext c) : EditDialog(c, "!core.mapedit
 
     OptionButton? choice;
     VBoxContainer? survey;
+    IReadOnlyList<MapFormat> formats = [];
     readonly List<(RemakeOnlyUse Use, OptionButton Choice, List<RegistryEntry?> Options)> rows = new();
 
     protected override bool AppliesAsEdit => false;
@@ -34,9 +37,9 @@ public sealed class FormatDialog(EditorContext c) : EditDialog(c, "!core.mapedit
     {
         var box = new VBoxContainer();
         choice = new OptionButton { AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
-        choice.AddItem(Locale.Fetch("!core.mapeditor.format.remake"), (int)MapFormat.Remake);
-        choice.AddItem(Locale.Fetch("!core.mapeditor.format.original"), (int)MapFormat.Original);
-        choice.Select(Context.Session.Format == MapFormat.Original ? 1 : 0);
+        formats = MapFormats.Registry.All();
+        foreach (var f in formats) choice.AddItem(Locale.Fetch(f.Text));
+        choice.Select(Math.Max(0, formats.ToList().FindIndex(f => f.Id == Context.Session.Format.Id)));
         choice.ItemSelected += _ => Fill();
         box.AddChild(DialogRows.Grid(("!core.mapeditor.format.choice", choice)));
         survey = new VBoxContainer();
@@ -45,9 +48,9 @@ public sealed class FormatDialog(EditorContext c) : EditDialog(c, "!core.mapedit
         return box;
     }
 
-    MapFormat Chosen => choice?.Selected == 1 ? MapFormat.Original : MapFormat.Remake;
+    MapFormat Chosen => choice is { } c && c.Selected >= 0 && c.Selected < formats.Count ? formats[c.Selected] : Context.Session.Format;
 
-    // the explanation of the chosen format, and for Original what the map has that only the Remake format holds
+    // the explanation of the chosen format, and for one that lacks some of the remake's additions what of the map it lacks
     void Fill()
     {
         if (survey is null) return;
@@ -58,9 +61,10 @@ public sealed class FormatDialog(EditorContext c) : EditDialog(c, "!core.mapedit
             Text = text, AutowrapMode = TextServer.AutowrapMode.WordSmart, AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
         };
-        survey.AddChild(Text(Locale.Fetch(Chosen == MapFormat.Original ? "!core.mapeditor.format.original.about" : "!core.mapeditor.format.remake.about")));
-        if (Chosen != MapFormat.Original) return;
-        var found = Survey(Context);
+        var chosen = Chosen;
+        if (chosen.About is { } about) survey.AddChild(Text(Locale.Fetch(about)));
+        if (chosen.Full) return;
+        var found = Survey(Context, chosen);
         if (found.IsEmpty)
         {
             survey.AddChild(Text(Locale.Fetch("!core.mapeditor.format.nothing")));
@@ -110,17 +114,19 @@ public sealed class FormatDialog(EditorContext c) : EditDialog(c, "!core.mapedit
     }
 
     /// <summary>
-    /// The survey of the open map (<see cref="RemakeOnly.Survey"/>).
+    /// The survey of the open map (<see cref="RemakeOnly.Survey"/>): what of it a format lacks (null: a format without any of the
+    /// remake's additions), its C# scripts, the open environment's additions and its sections included.
     /// </summary>
-    public static RemakeOnly Survey(EditorContext c)
+    public static RemakeOnly Survey(EditorContext c, MapFormat? into = null)
     {
         var s = c.Session;
         byte[]? package = s.PackagePath is { } path && c.Render.Vfs.Find(path) is { } entry ? c.Render.Vfs.ReadAllBytes(entry) : null;
-        var found = RemakeOnly.Survey(s.Edit, c.Mod.Simulation, package, c.Snapshot, s.Mods);
-        foreach (var script in s.ReadScriptFolder()) found.Notes.Add(("!core.mapeditor.scripts.remakeonly", script.Name["script/".Length..]));
+        var found = RemakeOnly.Survey(s.Edit, c.Mod.Simulation, package, c.Snapshot, s.Mods, into);
+        if (into?.Scripts != true)
+            foreach (var script in s.ReadScriptFolder()) found.Notes.Add(("!core.mapeditor.scripts.remakeonly", script.Name["script/".Length..]));
         // the open environment's remake parts (map-editor.md §3.3)
-        found.Notes.AddRange(EnvironmentFormat.Notes(s.Environment?.Env));
-        if (s.Edit.Open is null) found.Sections.AddRange(MapSectionParts.Survey(c));
+        if (into?.EnvironmentAdditions != true) found.Notes.AddRange(EnvironmentFormat.Notes(s.Environment?.Env));
+        if (into?.Sections != true && s.Edit.Open is null) found.Sections.AddRange(MapSectionParts.Survey(c));
         return found;
     }
 
@@ -140,9 +146,11 @@ public sealed class FormatDialog(EditorContext c) : EditDialog(c, "!core.mapedit
     }
 
     /// <summary>
-    /// Sets the map's format; to Original with the replacements (each use of <paramref name="swaps"/>' keys replaced by its value
-    /// or removed; a use missing from it gets <see cref="DefaultReplacement"/>) and without what only the map's sections hold
-    /// (<see cref="MapSectionParts.Drop"/>). All of it and the change of format are one undo step. Returns what to say.
+    /// Sets the map's format; to one without mods' entries with the replacements (each use of <paramref name="swaps"/>' keys
+    /// replaced by its value or removed; a use missing from it gets <see cref="DefaultReplacement"/>), to one without sections
+    /// without what only the map's sections hold (<see cref="MapSectionParts.Drop"/>), to one without the environment's additions
+    /// with the environment as the <c>.bin</c> holds it, to one without mods without the map's mods. All of it and the change of
+    /// format are one undo step. Returns what to say.
     /// </summary>
     public static string Set(EditorContext c, MapFormat format, IReadOnlyDictionary<RegistryEntry, RegistryEntry?>? swaps = null)
     {
@@ -150,22 +158,22 @@ public sealed class FormatDialog(EditorContext c) : EditDialog(c, "!core.mapedit
         if (format == s.Format) return Locale.Fetch("!core.mapeditor.format.same");
         if (s.Edit.Open is not null) return Locale.Fetch("!core.mapeditor.file.editopen");
         var all = new Dictionary<RegistryEntry, RegistryEntry?>();
-        if (format == MapFormat.Original)
-            foreach (var use in Survey(c).Uses)
+        if (!format.ModEntries)
+            foreach (var use in Survey(c, format).Uses)
                 all[use.Entry] = swaps is not null && swaps.TryGetValue(use.Entry, out var to) ? to : DefaultReplacement(c, use);
         c.BeginEdit("!core.mapeditor.format.title");
         int changed;
         try
         {
             changed = RemakeOnly.Replace(s.Edit, all);
-            if (format == MapFormat.Original) changed += MapSectionParts.Drop(c);
+            if (!format.Sections) changed += MapSectionParts.Drop(c);
             // the environment as the .bin holds it, in the same step (map-editor.md §3.3)
-            if (format == MapFormat.Original && EnvironmentFormat.ToOriginal(s)) changed++;
+            if (!format.EnvironmentAdditions && EnvironmentFormat.ToOriginal(s)) changed++;
             var change = new FormatChange(s, s.Format, format);
             s.Edit.Note(change);
             change.Redo(s.World);
-            // the original loads no mods (map-editor.md §6.4): they leave the map, and Undo brings them back
-            if (format == MapFormat.Original) s.SetMods(MapMods.None);
+            // a format without mods (the original loads none, map-editor.md §6.4): they leave the map, and Undo brings them back
+            if (!format.Mods) s.SetMods(MapMods.None);
         }
         catch
         {
@@ -173,7 +181,7 @@ public sealed class FormatDialog(EditorContext c) : EditDialog(c, "!core.mapedit
             throw;
         }
         c.EndEdit();
-        return string.Format(Locale.Fetch("!core.mapeditor.format.done"), Locale.Fetch($"!core.mapeditor.format.{MapFormats.Name(format)}"), changed);
+        return string.Format(Locale.Fetch("!core.mapeditor.format.done"), Locale.Fetch(format.Text), changed);
     }
 
     /// <summary>

@@ -54,7 +54,7 @@ public sealed class MainMenuBackdropRulesTests
     public void TheSettingIsOnByDefault()
     {
         var s = new Sadk.Engine.Mods.ModSettings();
-        s.Declare("core.mainmenu", new MainMenuSettings());
+        s.DeclareMod("core.mainmenu", new[] { typeof(MainMenuSettings) });
         Assert.True(s.Get<bool>(MainMenuSettings.Backdrop));
     }
 

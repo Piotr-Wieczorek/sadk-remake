@@ -334,6 +334,39 @@ public sealed class SettlerSystemTests
         Assert.Equal(new EntityId(77), ((EntityRemoved)removed.Event).Into);
     }
 
+    /// <summary>
+    /// <c>settlers.home</c> (<see cref="ISettlerHomeRule"/>): asked at the original's searches in their order while a mod layers
+    /// it, the walk unchanged by a layer that answers as below; a layer that gives an entered settler to no home keeps it from
+    /// the home; an answer the homes do not resolve is refused.
+    /// </summary>
+    [Fact]
+    public void TheHomeRuleIsAskedAtEachSearchAndDecidesTheHome()
+    {
+        var anchor = new MapPos(5, 6);
+        var logged = Make(null, typeof(OneHome), typeof(HomeSearchLog));
+        logged.World.System<OneHome>().Home = new HomeBuilding(new EntityId(77), anchor, EntityId.None);
+        var worker = logged.Settlers.CreateSettler(0, anchor, logged.Good("woodcutter"), false)!;
+        logged.Tick(45);
+        var log = Assert.IsType<HomeSearchLog>(logged.World.Rules.Slot<ISettlerHomeRule>().Top);
+        Assert.Equal(new[] { HomeSearchSite.TowardsHome, HomeSearchSite.FromFront, HomeSearchSite.Arrived, HomeSearchSite.Entered }, log.Sites);
+        Assert.Equal(new[] { (new EntityId(77), worker.Id) }, logged.World.System<OneHome>().Entered);
+        Assert.Equal(40, logged.Events.Single(e => e.Event is EntityRemoved { Kind.Name: "settler" }).Tick);
+
+        var kept = Make(null, typeof(OneHome), typeof(NoHomeTakesTheEntered));
+        kept.World.System<OneHome>().Home = new HomeBuilding(new EntityId(77), anchor, EntityId.None);
+        kept.Settlers.CreateSettler(0, anchor, kept.Good("woodcutter"), false);
+        kept.Tick(45);
+        Assert.Empty(kept.World.System<OneHome>().Entered);
+        var removed = (EntityRemoved)kept.Events.Single(e => e.Event is EntityRemoved { Kind.Name: "settler" }).Event;
+        Assert.Equal(RemoveReason.Entered, removed.Reason);
+        Assert.Equal(EntityId.None, removed.Into);
+
+        var refused = Make(null, typeof(OneHome), typeof(UnknownHome));
+        refused.World.System<OneHome>().Home = new HomeBuilding(new EntityId(77), anchor, EntityId.None);
+        refused.Settlers.CreateSettler(0, anchor, refused.Good("woodcutter"), false);
+        Assert.Throws<InvalidOperationException>(() => refused.Tick(5));
+    }
+
     // ── walking on the map (settlers-jobs.md §3.8) ──────────────────────────────────────────────────────────────────
 
     /// <summary>

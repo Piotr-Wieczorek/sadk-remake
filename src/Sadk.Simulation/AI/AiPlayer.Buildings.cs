@@ -1,3 +1,4 @@
+using Core.Game.AI.Economy;
 using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
@@ -17,6 +18,7 @@ public sealed partial class AiPlayer
     /// <c>Player::OnBuildingAdded</c> S 00584030: the mirror made and initialised (<see cref="InitBuilding"/>), keyed by its
     /// Unique, then filed into the AI cell under the building, made when missing (<see cref="CellSystem.AddCell"/>). The id
     /// draws of a new building are therefore: its productions, its new needs, then its new cell.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void OnBuildingAdded(Building building)
     {
@@ -35,6 +37,7 @@ public sealed partial class AiPlayer
     /// input of that slot's good (<see cref="AddNeedsForInputsOf"/>); a consumer gets a need for its planting deposit's good
     /// (an existing one without a building, else a new one); a casern raises <c>counters[4]</c> of the territory element at
     /// its position.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     void InitBuilding(AiBuilding b, Building building)
     {
@@ -66,15 +69,16 @@ public sealed partial class AiPlayer
 
     /// <summary>
     /// <c>NAI::Building::UpdateTypeFlags</c> S 00596700.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
-    static void UpdateTypeFlags(AiBuilding b, BuildingDef d)
+    void UpdateTypeFlags(AiBuilding b, BuildingDef d)
     {
         if (AiData.IsMilitary(d)) b.IsMilitary = true;
         if (d.Depot) b.IsDepot = true;
         if (!AiData.HasProduct(d, 0) && AiData.PlantedGood(d) != -1) b.IsConsumer = true;
         if (d.Military.Casern) b.IsCasern = true;
-        if (d.Production.WorkingMode == BuildingWorkingMode.Sacrifice) b.IsKind9 = true;
-        if (d.Size == 8 && d.Production.WorkingMode == BuildingWorkingMode.Producing) b.IsMine = true;
+        if (Data.HasRole(d, AiRoleNames.Sacrifice)) b.IsKind9 = true;
+        if (Data.HasRole(d, AiRoleNames.Mine) && d.Production.WorkingMode == BuildingWorkingMode.Producing) b.IsMine = true;
     }
 
     /// <summary>
@@ -82,7 +86,7 @@ public sealed partial class AiPlayer
     /// or a new one, attached to the building. The caller passes the inputs: a slot's good's costs, for slot 0 the type's
     /// recipe (<see cref="AiData.InputsOf(BuildingDef)"/>, the same unless a mod's type names its own).
     /// </summary>
-    internal void AddNeedsForInputsOf(AiBuilding b, IEnumerable<int> inputs)
+    public void AddNeedsForInputsOf(AiBuilding b, IEnumerable<int> inputs)
     {
         // the kept arrays of AiData.InputsOf by index (through the interface their enumerator would be an object per call)
         if (inputs is int[] array)
@@ -103,6 +107,7 @@ public sealed partial class AiPlayer
     /// <c>Player::OnBuildingRemoved</c> S 005836d0: the mirror shut down and dropped; a catapult type halves
     /// <c>counters[2]</c> of the territory element at its position; losing a type with depot, casern and territory building (the
     /// headquarters) clears <see cref="Enabled"/>.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void OnBuildingRemoved(Building building)
     {
@@ -119,6 +124,7 @@ public sealed partial class AiPlayer
     /// <summary>
     /// <c>NAI::Building::Shutdown</c> S 00596d70: out of its cell, every attached need removed from the player, every production
     /// removed from the player, the village reference cleared, inactive.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     void ShutdownBuilding(AiBuilding b)
     {
@@ -142,6 +148,7 @@ public sealed partial class AiPlayer
 
     /// <summary>
     /// <c>Player::RemoveProduction</c> S 00583930 with <c>Production::Shutdown</c> S 00597680.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     void RemoveProduction(AiProduction p)
     {

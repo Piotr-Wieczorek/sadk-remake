@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- a client mod over the look's registries and the selection's presentation rules: a message kind, a script interface
+       handler, a hover tip source, a placement class's look, and a layer of selection.actions -->
+  <PropertyGroup>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Sadk.Presentation/Sadk.Presentation.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Sadk.Client/Sadk.Client.csproj" Private="false" />
+    <PackageReference Include="GodotSharp" Version="4.7.2" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

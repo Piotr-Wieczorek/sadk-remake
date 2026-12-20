@@ -175,7 +175,7 @@ public sealed partial class NavySystem : IMilitaryNavy
     }
 
     // Harbor::HasRouteToEnemyHarbor S 005b47d0
-    bool HasRouteToEnemyHarbour(Harbour h, int player, bool filterDiplomacy)
+    public bool HasRouteToEnemyHarbour(Harbour h, int player, bool filterDiplomacy)
     {
         var me = Players[player];
         // by index: the exits are an interface list, whose enumerator would be an object per question

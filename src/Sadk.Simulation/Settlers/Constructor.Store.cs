@@ -10,7 +10,7 @@ namespace Core.Game.Settlers;
 /// its part of the state hash, in one place; the base's are <see cref="Settler"/>'s (Settler.Store.cs).
 /// </para>
 /// </remarks>
-public sealed partial class Constructor
+public partial class Constructor
 {
     /// <summary>
     /// <c>Constructor::Store</c> S 0065e2e0: the tag <c>SettlersConstructor</c> v0, the ship reference,
@@ -20,6 +20,7 @@ public sealed partial class Constructor
     internal override void SaveRecord(SaveWriter w)
     {
         WriteClassRecord(w, System.World.System<VillageSystem>());
+        SaveDerived(w, typeof(Constructor));
         SaveBase(w);
     }
 
@@ -49,6 +50,7 @@ public sealed partial class Constructor
         Movies.ConstructBuilding.Load(r);
         Site = r.Unique();
         var ship = ConstructShip.ReadRecord(r);
+        LoadDerived(r, load, typeof(Constructor));
         LoadBase(r);
         if (ConstructShip.IsFresh(ship)) return;
         if (System.World.TryGetSystem<NavySystem>(out var navy)) navy.ShipMovieForLoad(this).Restore(ship);
@@ -63,6 +65,7 @@ public sealed partial class Constructor
     {
         w.Record(this, static (s, builder) =>
             builder.WriteClassRecord(s, builder.System.World.TryGetSystem<VillageSystem>(out var v) ? v : null));
+        WriteDerivedChecksum(w, typeof(Constructor));
         WriteBaseUntagged(w);
     }
 }

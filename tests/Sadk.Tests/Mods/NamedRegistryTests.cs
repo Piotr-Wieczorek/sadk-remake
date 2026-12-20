@@ -32,13 +32,13 @@ public sealed class NamedRegistryTests
     public void AWorldLayerRegisteredUnderATakenNameReplacesItUntilDisposed()
     {
         var kind = "test.world." + Guid.NewGuid().ToString("N");
-        using var terrain = WorldLayers.Register(kind, "terrain", 200, () => new Probe { Name = "base terrain" });
-        using var water = WorldLayers.Register(kind, "water", 300, () => new Probe { Name = "water" });
-        var replaced = WorldLayers.Register(kind, "terrain", 250, () => new Probe { Name = "mod terrain" });
+        using var terrain = TestRegistrar.To.Register(WorldLayers.Of(kind), "terrain", () => new Probe { Name = "base terrain" }, 200);
+        using var water = TestRegistrar.To.Register(WorldLayers.Of(kind), "water", () => new Probe { Name = "water" }, 300);
+        var replaced = TestRegistrar.To.Register(WorldLayers.Of(kind), "terrain", () => new Probe { Name = "mod terrain" }, 250);
         Assert.Equal(new[] { "mod terrain", "water" }, WorldLayers.CreateAll(kind).Select(l => l.Name));
         replaced.Dispose();
         Assert.Equal(new[] { "base terrain", "water" }, WorldLayers.CreateAll(kind).Select(l => l.Name));
-        Assert.Contains(WorldLayers.Registered, l => l == (kind, "terrain", 200));
+        Assert.Contains(WorldLayers.Registered(kind), l => l == ("terrain", 200));
     }
 
     [Fact]
@@ -46,8 +46,8 @@ public sealed class NamedRegistryTests
     {
         var kind = "test.tip." + Guid.NewGuid().ToString("N");
         var made = new List<string>();
-        using var base_ = UiTips.RegisterProvider(kind, (_, _) => { made.Add("base"); return null; });
-        var mod = UiTips.RegisterProvider(kind, (_, _) => { made.Add("mod"); return null; });
+        using var base_ = TestRegistrar.To.Register(UiTips.Providers, kind, (_, _) => { made.Add("base"); return null; });
+        var mod = TestRegistrar.To.Register(UiTips.Providers, kind, (_, _) => { made.Add("mod"); return null; });
         UiTips.Make(kind, null!, null);
         mod.Dispose();
         UiTips.Make(kind, null!, null);

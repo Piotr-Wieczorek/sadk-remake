@@ -37,6 +37,7 @@ public sealed class MilitaryUpgrade
 
     /// <summary>
     /// <c>MilitaryUpgrade::Activate</c> S 005981b0: the index 0, the ranking built, active.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -47,6 +48,7 @@ public sealed class MilitaryUpgrade
 
     /// <summary>
     /// <c>MilitaryUpgrade::Deactivate</c> S 005981d0: the ranking emptied, not active.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Deactivate()
     {
@@ -60,11 +62,12 @@ public sealed class MilitaryUpgrade
     /// no depot (<c>BuildingProperty+0x54</c>): when its upgrade can start (<c>Upgrade::GetBlockReason</c> 0, S 00567190) and the
     /// rank of its type (<see cref="MilitaryBuildingRanking.FindRankOfType"/>) is below the rank its site wants
     /// (<see cref="MilitaryBuildingRanking.ComputeSiteRank"/>, aggressive, no bias), the upgrade starts if the stock holds the
-    /// upgrade type's frame cost and cost twice (<c>Upgrade::Start</c> S 005671a0); then, when the building may toggle its soldier
+    /// upgrade type's frame cost and cost twice (<c>Upgrade::Start</c> S 005671a0; the type the village answers,
+    /// <see cref="VillageSystem.UpgradeTargetOf"/>); then, when the building may toggle its soldier
     /// kind (<c>Military::CanToggleSoldierKind</c> S 00560390), it toggles to the kind <see cref="ChooseSoldierKind"/> picks when
     /// that differs (<c>ToggleSoldierKind</c> S 005600d0). The index goes on by one either way.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         var village = player.Village;
         var buildings = village.TerritoryBuildings;
@@ -77,9 +80,10 @@ public sealed class MilitaryUpgrade
             {
                 int current = Ranking.FindRankOfType(AiData.IdOf(b.Definition));
                 int wanted = Ranking.ComputeSiteRank(b.Cell, true, 0);
-                // the block reason 0 means the type names an upgrade
-                if (current < wanted && b.Definition.Military.Upgrade?.Entry?.Definition is BuildingDef target
-                    && player.StockHasAll(AiData.CostSet(target, 2)))
+                // the block reason 0 means the building has an upgrade target (village.upgradeTarget: the type's upgrade in the
+                // base game)
+                if (current < wanted && village.UpgradeTargetOf(b)?.Definition is BuildingDef target
+                    && player.StockHasCost(target, 2))
                     village.StartUpgrade(b);
             }
             if (player.World.TryGetSystem<MilitarySystem>(out var military) && military.Garrisons.CanToggleSoldierKind(b)
@@ -101,7 +105,9 @@ public sealed class MilitaryUpgrade
     /// <code><![CDATA[
     /// ratio[2] · draw + (ratio[0] · swordBowRatio + ratio[1] · stockShare)     (the profile's BattleCalcRatio, SwordBowRatio)
     /// ]]></code>
-    /// Above the buildings' share plus <c>1/n</c>: swordsmen; below it less <c>1/n</c>: bowmen; between: the building's kind.
+    /// Above the buildings' share plus <c>1/n</c>: swordsmen; below it less <c>1/n</c>: bowmen; between: the building's kind
+    /// (<see cref="CoreGameAiSoldierKind.Original"/>; <c>ai.soldierKind</c>'s answer, <see cref="IAiSoldierKindRule"/>, while a
+    /// mod layers it).
     /// </summary>
     public int ChooseSoldierKind(AiBuilding building)
     {
@@ -132,12 +138,8 @@ public sealed class MilitaryUpgrade
                 }
         float stockShare = total != 0 ? (float)swords / total : buildingShare;
         var ratio = profile.Battle.BattleCalcRatio;
-        float a = ratio[1] * stockShare;
-        float sum = ratio[0] * swordBow + a;
-        float score = ratio[2] * draw + sum;
-        float step = 1f / n;
-        if (score > buildingShare + step) return 0;
-        if (buildingShare - step <= score) return own.SoldierKind;
-        return 1;
+        var query = new AiSoldierKindQuery(player.Slot, own.Cell, own.SoldierKind, count, buildingShare, stockShare, swordBow,
+            ratio[1], ratio[0], ratio[2], draw);
+        return player.System.SoldierKindRule is { } rule ? rule.Kind(query) : CoreGameAiSoldierKind.Original(query);
     }
 }

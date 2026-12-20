@@ -156,45 +156,86 @@ public sealed class HudWidgetContext
     /// </summary>
     [ModApi]
     public void Disable() => Frame.Disable(Name);
+
+    /// <summary>
+    /// Offers <paramref name="service"/> to the frame's other parts as its <typeparamref name="T"/> (<see cref="HudFrame.Services"/>),
+    /// for the frame's life: what a widget that others depend on does in its <c>Build</c>, so a replacement of it by name can
+    /// offer the same.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void Offer<T>(T service) where T : class => Frame.Services.Provide(service);
 }
 
 /// <summary>
-/// The HUD widgets by their layout element's name (mods.md §14.3): a lower <c>order</c> is built first (drawn below the
-/// later ones; the base game's follow the order in which <c>Game::SetupHud</c> S 005ed700 attaches its widgets). A
-/// registration of a name already registered replaces that widget until it is disposed; then the one it replaced is back.
-/// core.game registers the base widgets (<see cref="BaseHudWidgets"/>); a mod registers its own when it loads and hands the
-/// registration to its context:
+/// The HUD widgets by their layout element's name (mods.md §14.3, §14.5): a registry whose entries make a widget; a lower
+/// <c>order</c> is built first (drawn below the later ones; the base game's follow the order in which <c>Game::SetupHud</c>
+/// S 005ed700 attaches its widgets). An entry under a name already registered replaces that widget while it stands; when the
+/// mod goes, the one it replaced is back. core.game registers the base widgets (<see cref="BaseHudWidgets"/>); a mod
+/// registers its own in its <c>OnLoad</c>, or marks the widget's class (<see cref="HudWidgetAttribute"/>):
 /// <code><![CDATA[
-/// ctx.Own(HudWidgets.Register("mymod.btHello", 1000, () => new HelloButton()));
-/// ctx.Own(HudWidgets.Register("btSpeed", 250, () => new MySpeedButton()));   // replaces the base game's
+/// ctx.Register(HudWidgets.Registry, "mymod.btHello", () => new HelloButton(), order: 1000);
+/// ctx.Register(HudWidgets.Registry, "btSpeed", () => new MySpeedButton(), order: 250);   // replaces the base game's
+/// ctx.Wrap(HudWidgets.Registry, "btOptions", below => () => new Framed(below()));        // wraps the base game's
 /// ]]></code>
 /// A HUD built before a registration does not get the widget.
 /// </summary>
+[ModApi(Since = "0.4")]
 public static class HudWidgets
 {
-    sealed record Entry(string Name, int Order, Func<IHudWidget> Create);
-
-    static readonly NamedRegistry<Entry> widgets = new();
-
     /// <summary>
-    /// Registers a widget factory for the layout element <paramref name="element"/>; dispose the result to take it away.
+    /// The widget factories by layout element.
     /// </summary>
-    [ModApi]
-    public static IDisposable Register(string element, int order, Func<IHudWidget> create) =>
-        widgets.Register(element, new Entry(element, order, create));
+    public static readonly RegistryKey<Func<IHudWidget>> Registry = new("core.game.hudWidgets");
 
     /// <summary>
     /// What is registered: element name and order (each name's widget in effect), in build order.
     /// </summary>
     public static IReadOnlyList<(string Element, int Order)> Registered =>
-        Ordered().Select(e => (e.Name, e.Order)).ToList();
+        RegistrySet.Current.Get(Registry).Entries.Select(e => (e.Name, e.Order)).ToList();
 
     /// <summary>
     /// A new widget of every element registered, in build order.
     /// </summary>
     public static IReadOnlyList<(string Element, IHudWidget Widget)> CreateAll() =>
-        Ordered().Select(e => (e.Name, e.Create())).ToList();
+        RegistrySet.Current.Get(Registry).Entries.Select(e => (e.Name, e.Value())).ToList();
+}
 
-    static IEnumerable<Entry> Ordered() =>
-        widgets.Entries.Select(e => e.Value).OrderBy(e => e.Order).ThenBy(e => e.Name, StringComparer.Ordinal);
+/// <summary>
+/// Registers the class as the HUD widget of a layout element (<see cref="HudWidgets"/>) for the mod it belongs to, when the
+/// mod set is loaded: the class implements <see cref="IHudWidget"/> and has a constructor the mod's objects can fill.
+/// <code><![CDATA[
+/// [HudWidget("mymod.btHello", Order = 1000)]
+/// public sealed class HelloButton : IHudWidget { … }
+/// ]]></code>
+/// </summary>
+[ModApi(Since = "0.4")]
+public sealed class HudWidgetAttribute(string element) : RegistryEntryAttribute
+{
+    /// <summary>
+    /// The layout element's name.
+    /// </summary>
+    public string Element { get; } = element;
+
+    public override void Register(RegistrySet scope, Type type, string owner, Func<object> create)
+    {
+        if (!typeof(IHudWidget).IsAssignableFrom(type)) throw new InvalidOperationException("the class is not an IHudWidget");
+        scope.Register(HudWidgets.Registry, Element, () => (IHudWidget)create(), owner, Order);
+    }
+}
+
+/// <summary>
+/// The services a mod puts over a HUD frame's own (<see cref="HudFrame.Services"/>, mods.md §14.5): each entry is asked once
+/// per frame, after its widgets are built, for its service and handed the one in place to wrap or replace. Entries are asked
+/// in the order registered.
+/// <code><![CDATA[
+/// ctx.Register(HudServices.Registry, "mymod.clock", ScopeService<HudFrame>.Of<IHudClock>((frame, below) => new MyClock(frame, below)));
+/// ]]></code>
+/// </summary>
+[ModApi(Since = "0.4")]
+public static class HudServices
+{
+    /// <summary>
+    /// The HUD services' entries, by a name of the mod's.
+    /// </summary>
+    public static readonly RegistryKey<ScopeService<HudFrame>> Registry = new("core.game.hudServices", RegistryTie.Registration);
 }

@@ -14,6 +14,15 @@ namespace Core.MapEditor;
 public delegate void MapDataDraw(EditorContext c, S2mMap map, OverlayMesh mesh, Node3D labels, List<(Color Colour, string Text)> legend);
 
 /// <summary>
+/// A layer of the Map data window (<see cref="MapDataLayers.Registry"/>).
+/// </summary>
+/// <param name="Key">its key (the text key <c>!core.mapeditor.data.layer.&lt;key&gt;</c>)</param>
+/// <param name="Group">its group (the text key <c>!core.mapeditor.data.group.&lt;group&gt;</c>)</param>
+/// <param name="Draw">what draws it</param>
+[ModApi(Since = "0.4")]
+public sealed record MapDataLayer(string Key, string Group, MapDataDraw Draw);
+
+/// <summary>
 /// The layers of what the map stores (docs/remake/map-editor.md §1, §3 View, Map data): the grid bits (map-format.md §5.4), ground resources, deposits, blocking doodads, animals and their
 /// roam ranges, spawn points, ship routes, harbours with their exits and docks, start and chest positions, ambient sounds,
 /// continents and patterns. Each is an overlay <c>core.mapeditor.overlay.data.&lt;key&gt;</c> (<see cref="MapEditorParts.Overlays"/>)
@@ -50,37 +59,60 @@ public static class MapDataLayers
     ];
 
     /// <summary>
-    /// The layers in their listing order: a key (the text key <c>!core.mapeditor.data.layer.&lt;key&gt;</c>), a group (the text key
-    /// <c>!core.mapeditor.data.group.&lt;group&gt;</c>) and what draws it.
+    /// The layers of the Map data window (docs/remake/mods.md §14.5), by their key, in the order of their listing:
+    /// core.mapeditor's own, and a mod's (<see cref="Register(Sadk.Engine.Mods.Registrar, MapDataLayer, int)"/>).
     /// </summary>
-    public static IReadOnlyList<(string Key, string Group, MapDataDraw Draw)> All { get; } = Layers();
+    [ModApi(Since = "0.4")]
+    public static readonly Sadk.Engine.Mods.RegistryKey<MapDataLayer> Registry = new("core.mapeditor.dataLayers", Sadk.Engine.Mods.RegistryTie.Registration);
 
-    static List<(string, string, MapDataDraw)> Layers()
+    /// <summary>
+    /// The layers in their listing order.
+    /// </summary>
+    public static IReadOnlyList<MapDataLayer> All
     {
-        var list = new List<(string, string, MapDataDraw)>();
-        foreach (var (bit, key, colour) in GridBits)
-            list.Add((key, "grid", (c, m, mesh, _, legend) => GridBit(c, m, mesh, legend, bit, key, colour)));
-        list.Add(("resources", "resources", Resources));
-        list.Add(("deposits", "resources", Deposits));
-        list.Add(("doodads", "resources", BlockingDoodads));
-        list.Add(("animals", "creatures", Animals));
-        list.Add(("ranges", "creatures", Ranges));
-        list.Add(("spawns", "creatures", Spawns));
-        list.Add(("routes", "navy", Routes));
-        list.Add(("harbors", "navy", Harbours));
-        list.Add(("starts", "players", Starts));
-        list.Add(("chests", "players", Chests));
-        list.Add(("ambients", "other", Ambients));
-        list.Add(("continents", "other", Continents));
-        list.Add(("patterns", "other", Patterns));
-        return list;
+        get
+        {
+            var entries = Registry.Current.Entries;
+            var all = new MapDataLayer[entries.Count];
+            for (int i = 0; i < all.Length; i++) all[i] = entries[i].Value;
+            return all;
+        }
     }
 
-    internal static IDisposable Register()
+    /// <summary>
+    /// Registers a layer for the registrar's owner: its row in the Map data window, at <paramref name="order"/> of the listing
+    /// (core.mapeditor's own count from 0), and the overlay that draws it (<see cref="MapEditorParts.Overlays"/>,
+    /// <see cref="Prefix"/> + key).
+    /// <code><![CDATA[
+    /// MapDataLayers.Register(ctx.Registrar, new MapDataLayer("mymod.beacons", "other", DrawBeacons), order: 100);
+    /// ]]></code>
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static void Register(Sadk.Engine.Mods.Registrar to, MapDataLayer layer, int order)
     {
-        var parts = All.Select((l, i) => MapEditorParts.Overlays.Register(new EditorOverlay(Prefix + l.Key, $"!core.mapeditor.data.layer.{l.Key}",
-            5000 + i, false, c => new SnapshotOverlay(c, l.Key, l.Draw)))).ToArray();
-        return new Owned(parts);
+        to.Register(Registry, layer.Key, layer, order);
+        to.Register(MapEditorParts.Overlays, new EditorOverlay(Prefix + layer.Key, $"!core.mapeditor.data.layer.{layer.Key}",
+            5000 + order, false, c => new SnapshotOverlay(c, layer.Key, layer.Draw)));
+    }
+
+    internal static void Register(Sadk.Engine.Mods.Registrar to)
+    {
+        int order = 0;
+        foreach (var (bit, key, colour) in GridBits)
+            Register(to, new MapDataLayer(key, "grid", (c, m, mesh, _, legend) => GridBit(c, m, mesh, legend, bit, key, colour)), order++);
+        Register(to, new MapDataLayer("resources", "resources", Resources), order++);
+        Register(to, new MapDataLayer("deposits", "resources", Deposits), order++);
+        Register(to, new MapDataLayer("doodads", "resources", BlockingDoodads), order++);
+        Register(to, new MapDataLayer("animals", "creatures", Animals), order++);
+        Register(to, new MapDataLayer("ranges", "creatures", Ranges), order++);
+        Register(to, new MapDataLayer("spawns", "creatures", Spawns), order++);
+        Register(to, new MapDataLayer("routes", "navy", Routes), order++);
+        Register(to, new MapDataLayer("harbors", "navy", Harbours), order++);
+        Register(to, new MapDataLayer("starts", "players", Starts), order++);
+        Register(to, new MapDataLayer("chests", "players", Chests), order++);
+        Register(to, new MapDataLayer("ambients", "other", Ambients), order++);
+        Register(to, new MapDataLayer("continents", "other", Continents), order++);
+        Register(to, new MapDataLayer("patterns", "other", Patterns), order++);
     }
 
     // ── the layers ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -355,14 +387,6 @@ public static class MapDataLayers
     /// A text of the tables with its <c>{0}</c>.. filled in.
     /// </summary>
     internal static string T(string key, params object?[] args) => string.Format(Locale.Fetch(key), args);
-
-    sealed class Owned(IDisposable[] parts) : IDisposable
-    {
-        public void Dispose()
-        {
-            foreach (var p in parts) p.Dispose();
-        }
-    }
 }
 
 /// <summary>

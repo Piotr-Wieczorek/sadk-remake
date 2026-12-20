@@ -34,5 +34,11 @@ public interface IPlayerView
 
     bool HasSpotted(int other);
     bool HasReached(int other);
+
+    /// <summary>
+    /// <c>Player::IsEnemyOf</c> S 005be280 towards another slot, as <c>players.hostility</c> answers it
+    /// (<see cref="Player.IsEnemyOf"/>); false for an index that is no slot.
+    /// </summary>
+    bool IsEnemyOf(int other);
     IMilitarySettingsView Military { get; }
 }

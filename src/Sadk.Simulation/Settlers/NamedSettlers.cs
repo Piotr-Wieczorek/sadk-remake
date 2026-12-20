@@ -67,7 +67,7 @@ public readonly struct SettlerInit
 /// game registers wraps it (a constructor that takes <see cref="ISettlerClass"/>) or replaces it (see "Named pieces stack").
 /// </para>
 /// <code><![CDATA[
-/// [SettlerClass("heralds.herald")]                      // <Good key="heralds.herald" SettlerType="Npc" SettlerClass="heralds.herald"/>
+/// [SlotImplementation("heralds.herald")]                      // <Good key="heralds.herald" SettlerType="Npc" SettlerClass="heralds.herald"/>
 /// public sealed class HeraldClass : ISettlerClass
 /// {
 ///     public Settler Create(in SettlerInit init) => new Herald(init);
@@ -75,7 +75,7 @@ public readonly struct SettlerInit
 /// ]]></code>
 /// </summary>
 [ModApi]
-[NamedContract(SettlerClassNames.Registry)]
+[Slot(SettlerClassNames.Registry, Pieces = true)]
 public interface ISettlerClass
 {
     /// <summary>
@@ -103,12 +103,13 @@ public interface ISettlerClass
 /// </summary>
 [ModApi]
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class SettlerClassAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
 /// <c>NSettlers::Worker</c>'s creator (S 006560d0's worker branch of S 00656500).
 /// </summary>
-[SettlerClass(SettlerClassNames.Worker)]
+[SlotImplementation(SettlerClassNames.Worker)]
 public sealed class WorkerClass : ISettlerClass
 {
     /// <inheritdoc/>
@@ -118,7 +119,7 @@ public sealed class WorkerClass : ISettlerClass
 /// <summary>
 /// <c>NSettlers::Constructor</c>'s creator (S 00656500).
 /// </summary>
-[SettlerClass(SettlerClassNames.Constructor)]
+[SlotImplementation(SettlerClassNames.Constructor)]
 public sealed class ConstructorClass : ISettlerClass
 {
     /// <inheritdoc/>
@@ -131,7 +132,7 @@ public sealed class ConstructorClass : ISettlerClass
 /// <summary>
 /// <c>NSettlers::Carrier</c>'s creator (S 00656500).
 /// </summary>
-[SettlerClass(SettlerClassNames.Carrier)]
+[SlotImplementation(SettlerClassNames.Carrier)]
 public sealed class CarrierClass : ISettlerClass
 {
     /// <inheritdoc/>
@@ -144,7 +145,7 @@ public sealed class CarrierClass : ISettlerClass
 /// <summary>
 /// <c>NSettlers::Soldier</c>'s creator (S 00656500).
 /// </summary>
-[SettlerClass(SettlerClassNames.Soldier)]
+[SlotImplementation(SettlerClassNames.Soldier)]
 public sealed class SoldierClass : ISettlerClass
 {
     /// <inheritdoc/>
@@ -157,7 +158,7 @@ public sealed class SoldierClass : ISettlerClass
 /// <summary>
 /// <c>NSettlers::Specialist</c>'s creator (S 00656500).
 /// </summary>
-[SettlerClass(SettlerClassNames.Specialist)]
+[SlotImplementation(SettlerClassNames.Specialist)]
 public sealed class SpecialistClass : ISettlerClass
 {
     /// <inheritdoc/>
@@ -170,7 +171,7 @@ public sealed class SpecialistClass : ISettlerClass
 /// <summary>
 /// <c>NSettlers::NPC</c>'s creator (S 00656500, the last branch: any other type).
 /// </summary>
-[SettlerClass(SettlerClassNames.Npc)]
+[SlotImplementation(SettlerClassNames.Npc)]
 public sealed class NpcClass : ISettlerClass
 {
     /// <inheritdoc/>
@@ -186,18 +187,18 @@ public sealed class NpcClass : ISettlerClass
 /// (the village orders workers, constructors, carriers and soldiers of a tribe's jobs as their base classes).</item>
 /// <item><see cref="UpdateState"/> runs every tick the settler is active (not leaving a building, going home, dying or
 /// dead), after the base update; it gets the state number. A new settler is in <see cref="SettlerStates.Ready"/> (1) once it
-/// has left its building; number your own states from <see cref="FirstModState"/>.</item>
+/// has left its building; your own states are <see cref="ModState"/>s, numbered by their names.</item>
 /// <item>Its steps: <see cref="WalkTo"/> (a walk over the map to a cell, <see cref="IsWalking"/> while it lasts),
 /// <see cref="Act"/> (the action timer, <see cref="IsActing"/> while it runs), <see cref="GoHome"/> (to the nearest depot,
 /// where it enters and is gone), <see cref="Settler.Kill"/>.</item>
 /// <item>Its state: <see cref="SavedAttribute"/> members are saved with the settler, loaded and in the lockstep checksum
-/// and the state hash (<see cref="SavedFields"/>); <see cref="SaveOwn"/>, <see cref="LoadOwn"/> and
-/// <see cref="WriteOwnChecksum"/> add bytes of your own (a movie's steps).</item>
+/// and the state hash (<see cref="SavedFields"/>); <see cref="Settler.SaveOwn"/>, <see cref="Settler.LoadOwn"/> and
+/// <see cref="Settler.WriteOwnChecksum"/> add bytes of your own (a movie's steps).</item>
 /// </list>
 /// <code><![CDATA[
 /// public sealed class Herald(SettlerInit init) : NamedSettler(init)
 /// {
-///     const int Walking = FirstModState, Calling = FirstModState + 1;
+///     static readonly ModState Walking = new("heralds.walking"), Calling = new("heralds.calling");
 ///     [Saved] public int Calls;
 ///
 ///     protected override void UpdateState(int state)
@@ -212,11 +213,6 @@ public sealed class NpcClass : ISettlerClass
 [ModApi]
 public abstract class NamedSettler : Settler
 {
-    /// <summary>
-    /// The first state number of a mod's own (the original's settler states end at 0x35).
-    /// </summary>
-    public const int FirstModState = 0x100;
-
     readonly MoveToPosition walk;
 
     /// <summary>
@@ -294,22 +290,7 @@ public abstract class NamedSettler : Settler
     internal sealed override void DestroyClass() => Destroyed();
 
     /// <summary>
-    /// Bytes of your own after the <see cref="SavedAttribute"/> members (a movie's steps); read them in <see cref="LoadOwn"/>.
-    /// </summary>
-    protected virtual void SaveOwn(SaveWriter w) { }
-
-    /// <summary>
-    /// Reads what <see cref="SaveOwn"/> wrote.
-    /// </summary>
-    protected virtual void LoadOwn(SaveReader r, SaveLoad load) { }
-
-    /// <summary>
-    /// Bytes of your own in the checksum, after the <see cref="SavedAttribute"/> members.
-    /// </summary>
-    protected virtual void WriteOwnChecksum(ChecksumWriter w) { }
-
-    /// <summary>
-    /// The record: the tag <c>Settlers Named</c> v0, a block with the saved members and <see cref="SaveOwn"/>, then the base
+    /// The record: the tag <c>Settlers Named</c> v0, a block with the saved members and <see cref="Settler.SaveOwn"/>, then the base
     /// record (<c>Settler::Store</c> S 00656a20).
     /// </summary>
     internal sealed override void SaveRecord(SaveWriter w)
@@ -334,7 +315,7 @@ public abstract class NamedSettler : Settler
     }
 
     /// <summary>
-    /// The checksum record: the saved members, <see cref="WriteOwnChecksum"/>, then the base's
+    /// The checksum record: the saved members, <see cref="Settler.WriteOwnChecksum"/>, then the base's
     /// (<c>Settler::StoreUntagged</c> S 00656b90).
     /// </summary>
     public sealed override void WriteUntagged(ChecksumWriter w)

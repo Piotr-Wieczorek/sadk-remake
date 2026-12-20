@@ -98,7 +98,7 @@ public interface IWorkBehaviourView
 /// <summary>
 /// The properties of a building type's work behaviour that the presentation reads.
 /// </summary>
-/// <param name="Name">the behaviour's registered name (<see cref="Content.WorkBehaviourNames.Of"/>)</param>
+/// <param name="Name">the behaviour's registered name (core.game's <c>WorkBehaviourNames.Of</c>)</param>
 /// <param name="Sacrifice">a sacrifice building (working mode 9): the sacrifice info box, the minimap's sacrifice mark</param>
 /// <param name="Mine">a mine (<c>size == 8</c>, working mode 6): the mine's info box</param>
 /// <param name="Scholar">a scholar's building (working mode 11): the scholar's default info box</param>

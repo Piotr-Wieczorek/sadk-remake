@@ -20,7 +20,7 @@ public sealed class AiTaskTests
     const string Map = "MP_2P_ladybird_isle";
 
     static SimulationCatalog Catalog => MatchKit.Catalog(SimulationSource.Of("test", typeof(AiTaskLog), typeof(LoggingAiTask),
-        typeof(CountedMilitary), typeof(EagerTowerUpgrades)));
+        typeof(CountedMilitary), typeof(EagerTowerUpgrades), typeof(SkippedLockSmith), typeof(NotedAttackStep), typeof(AfterAttackTask)));
 
     static (World World, Sadk.Engine.Registry.Registry Registry)? Match(params SlotUse[] tasks)
     {
@@ -30,6 +30,7 @@ public sealed class AiTaskTests
                     foreach (var t in tasks) e.As<AiProfileDef>().Tasks.Add(t);
             }) is not { } registry) return null;
         var problems = new Diagnostics();
+        SlotUses.Check(registry, Catalog.Named, problems);
         AiTaskNames.Check(registry, Catalog.Named, problems);
         Assert.False(problems.HasErrors, string.Join("\n", problems.Errors));
         var map = MatchMaps.Load(MatchKit.Vfs, registry, Map);
@@ -58,6 +59,69 @@ public sealed class AiTaskTests
         }, AiTaskNames.Base);
         var registered = MatchKit.Catalog().Named.Registry(AiTaskNames.Registry)!;
         foreach (var name in AiTaskNames.Base) Assert.True(registered.Contains(name), name);
+    }
+
+    /// <summary>
+    /// The rows of <c>Player::Update</c> S 00582af0 that call several of the original's functions run them as named steps, in
+    /// the order of their original updates (<c>CellSystem::Update</c> S 0058aac0, <c>MilitarySystem::Update</c> S 00585380,
+    /// <c>ConstructionSystem::Tick</c> S 00592210, the rows 4 and 5 and 10 to 12), each registered by core.game.
+    /// </summary>
+    [Fact]
+    public void TheBundledTasksRunTheOriginalsFunctionsAsStepsInOrder()
+    {
+        Assert.Equal(new[] { "ai.cells.fullMarks", "ai.cells.expansion", "ai.cells.depotCreation", "ai.cells.validator", "ai.cells.clearing" },
+            AiTaskNames.StepsOf(AiTaskNames.Cells));
+        Assert.Equal(new[] { "ai.expansion.resourceTarget", "ai.expansion.requests" }, AiTaskNames.StepsOf(AiTaskNames.Expansion));
+        Assert.Equal(new[]
+        {
+            "ai.military.creation", "ai.military.allocation", "ai.military.attack", "ai.military.soldiers", "ai.military.catapults",
+            "ai.military.catapultProduction", "ai.military.weapons", "ai.military.coins", "ai.military.upgrade", "ai.military.casern",
+            "ai.military.attackWatches", "ai.military.limiter",
+        }, AiTaskNames.StepsOf(AiTaskNames.Military));
+        Assert.Equal(new[]
+        {
+            "ai.construction.streets", "ai.construction.streetOptimizer", "ai.construction.routeOptimizer", "ai.construction.forester",
+            "ai.construction.ships", "ai.construction.sacrificeSite", "ai.construction.orders",
+        }, AiTaskNames.StepsOf(AiTaskNames.Construction));
+        Assert.Equal(new[] { "ai.economy.lockSmith", "ai.economy.foodArrangement", "ai.economy.goodsArrangement", "ai.economy.productionControl" },
+            AiTaskNames.StepsOf(AiTaskNames.Economy));
+        foreach (var task in new[] { AiTaskNames.Arrangement, AiTaskNames.Selection, AiTaskNames.Destruction, AiTaskNames.NeedCreation,
+                     AiTaskNames.Conquered, AiTaskNames.Sacrifices })
+            Assert.Empty(AiTaskNames.StepsOf(task));
+        var registered = MatchKit.Catalog().Named.Registry(AiTaskNames.Registry)!;
+        foreach (var task in AiTaskNames.Base)
+            foreach (var step in AiTaskNames.StepsOf(task))
+            {
+                Assert.True(registered.Contains(step), step);
+                Assert.Equal(task, AiTaskNames.StepOwner(step));
+            }
+    }
+
+    /// <summary>
+    /// A mod replaces one step (the lock smith) with nothing and wraps another (the attack); its profile task runs right after
+    /// the attack step, inside the military. The lock smith's need is never made while the production control, a step beside it,
+    /// still turns its cursor; through a save and a load the log and the AI go on in step.
+    /// </summary>
+    [Fact]
+    public void AStepIsReplacedAloneAndAProfileTaskRunsAfterIt()
+    {
+        if (Match(new SlotUse(AfterAttackTask.Name, ("every", "141"))) is not var (world, _)) return;
+        Run(world, 1500);
+        var log = world.System<AiTaskLog>();
+        var ai = world.ComputerPlayer(1)!;
+        Assert.True(log.LockSmithSkips > 0);
+        Assert.Equal(Sadk.Engine.Simulation.EntityId.None, ai.LockSmith.NeedId);
+        Assert.NotEqual(0, ai.ProductionControl.Cursor);
+        Assert.NotEmpty(log.AfterAttackTicks);
+        Assert.All(log.AfterAttackTicks, t => Assert.Equal(0, t % 141));
+        Assert.All(log.AfterAttackStep, Assert.True);
+
+        var loaded = World.Load(world.Catalog, world.Registry!, SaveGame.Parse(world.Save(world.CurrentClock), world.Registry!));
+        Assert.Empty(loaded.BuildWarnings);
+        Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
+        Run(world, 300);
+        Run(loaded, 300);
+        Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
     }
 
     /// <summary>
@@ -126,6 +190,7 @@ public sealed class AiTaskTests
             foreach (var t in tasks) profile.Tasks.Add(t);
             r.Define(BaseKinds.AiProfile, "p", profile, "test");
             var problems = new Diagnostics();
+            SlotUses.Check(r, Catalog.Named, problems);
             AiTaskNames.Check(r, Catalog.Named, problems);
             return problems.Texts().ToList();
         }
@@ -133,6 +198,7 @@ public sealed class AiTaskTests
         Assert.Empty(Problems(new SlotUse(LoggingAiTask.Name, ("every", "3")), new SlotUse(EagerTowerUpgrades.Name)));
         Assert.Contains("unknown computer player task 'test.nope'", Assert.Single(Problems(new SlotUse("test.nope"))));
         Assert.Contains("runs for every computer player", Assert.Single(Problems(new SlotUse(AiTaskNames.Military))));
+        Assert.Contains("runs for every computer player", Assert.Single(Problems(new SlotUse(AiTaskNames.MilitaryAttack))));
         Assert.Contains("listed twice", Assert.Single(Problems(new SlotUse(LoggingAiTask.Name), new SlotUse(LoggingAiTask.Name))));
         Assert.Contains("every must be 1 or more", Assert.Single(Problems(new SlotUse(LoggingAiTask.Name, ("every", "0")))));
     }

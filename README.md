@@ -43,7 +43,7 @@ decides: Ask (the default), Install when the game ends, or Off. Your settings, p
 
 ## Status
 
-Version 0.3.3, a development build. Playable:
+Version 0.4.0, a development build. Playable:
 
 - **free games** against computer players on the original's maps, or of computer players alone, watched with the whole
   map shown;

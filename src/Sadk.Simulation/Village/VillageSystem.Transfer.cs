@@ -36,7 +36,7 @@ public sealed partial class VillageSystem
         if (notify) PostMessage(old.Owner, "!Lost Military Building to enemy.", 1, old);
         old.Destroyed = true;
         old.RemovalReason = RemoveReason.Transferred;
-        var components = old.TakeComponents();
+        var components = TakeComponents(old);
         RemoveBuilding(old, false);
         var attackers = removedAttackers;
         if (World.TryGetSystem<StreetNetSystem>(out var net) && net.FlagById(flagId) is { } oldFlag) net.RemoveFlag(oldFlag.Id);
@@ -44,6 +44,7 @@ public sealed partial class VillageSystem
         var b = new Building
         {
             Village = this, Type = type, TypeId = type.Id, Owner = newOwner, Cell = cell, FinePos = cell.SampleVertex, VariantKey = variant, Tribe = tribe,
+            Ticker = new(GameConfig.Buildings.WorkerTickerPeriod),
         };
         b.Id = World.Ids.NewId();
         b.DepotFlag08 = true;
@@ -56,9 +57,9 @@ public sealed partial class VillageSystem
             if (map.InMap(c)) map.SetBits(c, GridBits.Building);
         b.ConstructionType = type;
         b.BulldozingType = type;   // Bulldozing::ctor S 00567de0 in ctor_Transfer S 0055d4e0: the type transferred
-        b.SetComponents(components);
+        GiveComponents(b, components);
         ActivateTerritory(b, map);
-        if (map.InMap(cell)) map.SetObject(cell, CellLayer.Building, b.Id);
+        if (map.InMap(cell)) map.SetObject(cell, EntityKind.Building, b.Id);
         World.Emit(b.Added(AddReason.Transferred));
         Ai?.BuildingAdded(b);
         byId[b.Id] = b;

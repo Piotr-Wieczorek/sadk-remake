@@ -136,7 +136,7 @@ public sealed partial class TextTableTests
         }
         // the mods' declared settings the options panel lists: !<name> and !<name>.<choice> (core.game's)
         var mods = new ModSettings();
-        mods.Declare("core.game", new Core.Game.Rendering.CoreGameSettings());
+        Core.Game.Rendering.CoreGameSettings.DeclareAll(mods);
         foreach (var d in mods.Declarations)
         {
             keys.Add("!" + d.Name);
@@ -162,9 +162,7 @@ public sealed partial class TextTableTests
             {
                 if (name is null) continue;
                 var code = context.LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, "testmods", name, "bin", name + ".dll"));
-                foreach (var stage in code.GetTypes()
-                             .Where(t => typeof(ISettingsStage).IsAssignableFrom(t) && !t.IsAbstract && t.GetConstructor(Type.EmptyTypes) is not null))
-                    settings.Declare(id, (ISettingsStage)Activator.CreateInstance(stage)!);
+                settings.DeclareMod(id, new[] { code });
             }
             foreach (var d in settings.Declarations)
             {

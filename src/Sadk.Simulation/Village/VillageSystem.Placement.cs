@@ -37,10 +37,12 @@ public sealed partial class VillageSystem
     IVillageBatchEditing? batchEditing;
 
     /// <summary>
-    /// The batch-editing query (<see cref="IVillageBatchEditing"/>) for the owner and the type: false without a system that
-    /// answers it, and always true for a building of the map (<see cref="Placing"/>).
+    /// The batch-editing query: true when the placement asks for it (<see cref="PlaceOptions.BatchEditing"/>,
+    /// <see cref="PlaceOptions.SetUp"/>), else the answer of <see cref="IVillageBatchEditing"/> for the owner and the type
+    /// (false without a system that answers it).
     /// </summary>
-    bool IsBatchEditing(int owner, BuildingDef type) => placing != Placing.Play || batchEditing?.IsBatchEditing(owner, type) == true;
+    bool IsBatchEditing(int owner, BuildingDef type, in PlaceOptions how) =>
+        how.BatchEditing || how.SetUp || batchEditing?.IsBatchEditing(owner, type) == true;
 
     /// <summary>
     /// <c>NVillage::System::PlaceBuilding(owner, type, cell)</c> S 0055a090, without a placement test (callers make it):
@@ -57,21 +59,38 @@ public sealed partial class VillageSystem
     /// <item><description>the category lists;</description></item>
     /// <item><description>the animals on every footprint cell removed (<see cref="IAnimalRemover"/>).</description></item>
     /// </list>
+    /// As a match places (<see cref="PlaceOptions.Play"/>; batch editing when the owner's god mode says so).
     /// </summary>
-    public Building PlaceBuilding(Player owner, RegistryEntry type, MapPos cell)
+    public Building PlaceBuilding(Player owner, RegistryEntry type, MapPos cell) => PlaceBuilding(owner, type, cell, PlaceOptions.Play);
+
+    /// <summary>
+    /// <see cref="PlaceBuilding(Player, RegistryEntry, MapPos)"/> with the original's branches chosen by
+    /// <paramref name="how"/> (<see cref="PlaceOptions"/>): batch editing (the building complete and staffed at once), its land
+    /// taken quietly, the ground kept as it lies (for the call, <c>MapSystem</c>'s levelling of the plot and the flag's cell is
+    /// off), the map editor's set-up. Without a placement test, as the three-argument form.
+    /// </summary>
+    public Building PlaceBuilding(Player owner, RegistryEntry type, MapPos cell, in PlaceOptions how)
     {
         var map = World.System<MapSystem>();
+        bool keptGround = map.KeepsGround;
+        if (how.KeepGround) map.KeepsGround = true;
+        try { return Place(owner, type, cell, map, how); }
+        finally { map.KeepsGround = keptGround; }
+    }
+
+    Building Place(Player owner, RegistryEntry type, MapPos cell, MapSystem map, in PlaceOptions how)
+    {
         var batch = World.MapBatch;
         batch.Begin();
-        var b = CreatePlaced(owner, type, cell, map);
+        var b = CreatePlaced(owner, type, cell, map, how);
         byId[b.Id] = b;
         buildings.Add(b);
-        AttachEntranceFlag(b, map);
+        AttachEntranceFlag(b, map, how.SetUp);
         foreach (var c in b.FootprintCells) batch.MarkDoodads(new GridRect(c.X, c.Y, c.X, c.Y));
         batch.InvalidateConstructionAround(cell, map.Width, map.Height);
         batch.End();
         var d = b.Definition;
-        if (placing != Placing.SetUp && d.Production.Productivity && (d.Production.PlantingDeposit is not null || d.Production.Product.Good is not null)
+        if (!how.SetUp && d.Production.Productivity && (d.Production.PlantingDeposit is not null || d.Production.Product.Good is not null)
             && World.TryGetSystem<StatisticsSystem>(out var statistics))
             statistics.Productivity.Reset(Unique(b));
         IndexBuilding(b);
@@ -91,13 +110,15 @@ public sealed partial class VillageSystem
     /// the "building added" event, then the computer players' hook (<c>AIPlayers_NotifyBuildingAdded</c> S 0053bdd0 at the
     /// constructor's end, <see cref="IVillageAi"/>: the owner's active computer player mirrors it and draws its ids). Last, the
     /// remake's components a type makes on its construction site (<see cref="SyncComponents"/>, mods.md §14.2).
+    /// A mod places through <c>PlaceBuilding(owner, type, cell, options)</c>, whose options choose this step's branch.
+    /// [decision: closed — invariant: a step of PlaceBuilding]
     /// </summary>
-    Building CreatePlaced(Player owner, RegistryEntry type, MapPos cell, MapSystem map)
+    Building CreatePlaced(Player owner, RegistryEntry type, MapPos cell, MapSystem map, in PlaceOptions how)
     {
         var b = new Building
         {
             Village = this, Type = type, TypeId = type.Id, Owner = owner.Index, Cell = cell, FinePos = cell.SampleVertex,
-            VariantKey = owner.TribeId, Tribe = owner.Tribe,
+            VariantKey = owner.TribeId, Tribe = owner.Tribe, Ticker = new(GameConfig.Buildings.WorkerTickerPeriod),
         };
         CreateTraining(b, owner);
         b.Id = World.Ids.NewId();
@@ -108,14 +129,14 @@ public sealed partial class VillageSystem
         b.Entrance = EntrancePosition(b);
         var d = b.Definition;
         if (map.InMap(cell)) map.SetBits(cell, GridBits.Blocked);
-        foreach (var c in Footprint.Walk(cell, d.Size))
+        foreach (var c in map.PlacementClasses.Footprint(cell, d.Size))
             if (map.InMap(c)) map.SetBits(c, GridBits.Building);
         b.BulldozingType = type;
-        BeginBulldozing(b, type, map);
-        if (IsBatchEditing(owner.Index, d)) PlaceBatchEdited(b, owner, map);
-        else ActivateIfOccupied(b, map);
+        BeginBulldozing(b, type, map, how);
+        if (IsBatchEditing(owner.Index, d, how)) PlaceBatchEdited(b, owner, map, how);
+        else ActivateIfOccupied(b, map, notify: !how.QuietTerritory);
         SwitchOffHeadquartersTraining(b);
-        if (map.InMap(cell)) map.SetObject(cell, CellLayer.Building, b.Id);
+        if (map.InMap(cell)) map.SetObject(cell, EntityKind.Building, b.Id);
         World.Emit(b.Added(AddReason.Placed));
         Ai?.BuildingAdded(b);
         SyncComponents(b);
@@ -130,17 +151,19 @@ public sealed partial class VillageSystem
     /// <see cref="SpawnWorker"/>); otherwise a territory building that is a depot its initial stock
     /// (<c>Depot::AddInitialStock</c> S 0055b020, <see cref="AddInitialStock"/>), any other territory building one soldier of kind 0
     /// and level 0 at its door (<c>Soldiers::SpawnSoldier(0)</c> S 00566440). The settlers are made before the building joins the id
-    /// map and the vector, as in the original. In the map editor's world (<see cref="Placing.SetUp"/>) it takes its land and is
-    /// complete, and nothing of a match comes with it (<see cref="PlaceSetUp"/>).
+    /// map and the vector, as in the original. In the map editor's world (<see cref="PlaceOptions.SetUp"/>) it takes its land and
+    /// is complete, and nothing of a match comes with it (<see cref="PlaceSetUp"/>).
+    /// A mod places through <c>PlaceBuilding(owner, type, cell, options)</c>, whose options choose this step's branch.
+    /// [decision: closed — invariant: a step of PlaceBuilding]
     /// </summary>
-    void PlaceBatchEdited(Building b, Player owner, MapSystem map)
+    void PlaceBatchEdited(Building b, Player owner, MapSystem map, in PlaceOptions how)
     {
-        if (placing == Placing.SetUp)
+        if (how.SetUp)
         {
             PlaceSetUp(b, map);
             return;
         }
-        ActivateTerritory(b, map);
+        ActivateTerritory(b, map, notify: !how.QuietTerritory);
         CompleteConstruction(b);
         var d = b.Definition;
         if (d.Production.WorkerLimit > 0) SpawnWorker(b);
@@ -155,6 +178,7 @@ public sealed partial class VillageSystem
     /// <c>Depot::AddInitialStock</c> S 0055b020: the map's starting goods for the owner's tribe (<c>MapInfo::GetInitialGoods</c>),
     /// then the tribe's bonus list (<c>tp_addBonusResources</c>) when the owner gets it (<c>Player::IsStateDefault</c>,
     /// <see cref="Player.GetsStartBonus"/>), into the output stock. A good the registry lacks is reported and skipped.
+    /// [decision: closed — a step of PlaceBuilding (a depot's start stock, match.playerStart's bonus)]
     /// </summary>
     void AddInitialStock(Building b, Player owner)
     {
@@ -172,7 +196,7 @@ public sealed partial class VillageSystem
     /// tribe (the stored number as is, <c>MapPos::StepDirection</c>), or the anchor when the type has no entry for the tribe
     /// (97 of the 104 shipped types have none; village-buildings.md §3.2).
     /// </summary>
-    static MapPos EntrancePosition(Building b)
+    public static MapPos EntrancePosition(Building b)
     {
         if (b.Tribe?.Definition is TribeDef tribe && b.Definition.Construction.DoorOffsetDirection.TryGetValue(tribe, out int dir) && dir is >= 0 and <= 7)
             return HexGrid.Step(b.Cell, dir);
@@ -189,8 +213,11 @@ public sealed partial class VillageSystem
     /// is made once, before the first); then the construction starts with the type (<see cref="StartConstruction"/>).
     /// [original-bug] S 00567f70: the original levels the neighbours for the size mask 4 alone, not for the large military
     /// types (0x44; <see cref="CoreGameLevelPlot"/>).
+    /// [decision: closed — a step of PlaceBuilding and of the upgrade's start]
     /// </summary>
-    internal void BeginBulldozing(Building b, RegistryEntry type, MapSystem map)
+    internal void BeginBulldozing(Building b, RegistryEntry type, MapSystem map) => BeginBulldozing(b, type, map, PlaceOptions.Play);
+
+    void BeginBulldozing(Building b, RegistryEntry type, MapSystem map, in PlaceOptions how)
     {
         if (!IsGroundLevel(b.Cell, map)) map.LevelCellToAverageHeight(b.Cell, 2);
         World.MapBatch.Begin();
@@ -204,7 +231,7 @@ public sealed partial class VillageSystem
             }
         }
         World.MapBatch.End();
-        StartConstruction(b, type);
+        StartConstruction(b, type, how);
     }
 
     /// <summary>
@@ -213,7 +240,7 @@ public sealed partial class VillageSystem
     /// [deviation: crash] S 00567e90: the original reads a neighbour outside the vertex grid unchecked; here such a neighbour
     /// counts as not level.
     /// </summary>
-    static bool IsGroundLevel(MapPos anchor, MapSystem map)
+    public static bool IsGroundLevel(MapPos anchor, MapSystem map)
     {
         int centre = map.HeightAt(HexGrid.SampleVertex(anchor));
         var n = HexGrid.Step(anchor, 4);
@@ -231,13 +258,15 @@ public sealed partial class VillageSystem
     /// upgrade's from <see cref="StartUpgrade"/>): the type stored; with a construction time above 0 and no batch editing for the
     /// owner (<see cref="IsBatchEditing"/>) the materials are requested (<see cref="RequestMaterials"/>), otherwise the
     /// construction completes at once (<see cref="CompleteConstruction"/>; the castle's −1, a god player's every building).
+    /// A mod places through <c>PlaceBuilding(owner, type, cell, options)</c>, whose options choose this step's branch.
+    /// [decision: closed — invariant: a step of PlaceBuilding]
     /// </summary>
-    void StartConstruction(Building b, RegistryEntry type)
+    void StartConstruction(Building b, RegistryEntry type, in PlaceOptions how)
     {
         if (b.Upgrade.Active) b.Upgrade.SiteTypeEntry = type;
         else b.ConstructionType = type;
         var d = (BuildingDef)type.Definition;
-        if (d.Construction.ConstructionTime > 0 && !IsBatchEditing(b.Owner, d)) RequestMaterials(b, d);
+        if (d.Construction.ConstructionTime > 0 && !IsBatchEditing(b.Owner, d, how)) RequestMaterials(b, d);
         else CompleteConstruction(b);
     }
 
@@ -245,6 +274,7 @@ public sealed partial class VillageSystem
     /// <c>Construction::RequestMaterials</c> S 0055eb50: one request per unit not yet built in and not in the site stock, frame
     /// cost first (the kernel's <see cref="Village.Kernels.ConstructionSite.RequestMaterials(IReadOnlyList{GoodAmount}, IReadOnlyList{GoodAmount}, Action{RegistryEntry})"/>).
     /// The requests draw no ids (village-buildings.md §3.2); they stay with the building until transport serves them.
+    /// [decision: closed — a step of PlaceBuilding; ContinueConstruction requests again]
     /// </summary>
     static void RequestMaterials(Building b, BuildingDef type) =>
         b.EffectiveConstruction.RequestMaterials(type.Construction.FrameCost, type.Construction.Cost, b.Requests.AddRequest);
@@ -253,7 +283,8 @@ public sealed partial class VillageSystem
     /// <c>Construction::Complete</c> S 0055ef00 on the effective construction: the depot's ware requests cleared, both fractions
     /// 0; when work was left, the
     /// "building completed" event and, for a territory building whose territory is not active yet, the initial soldier kind
-    /// (<c>Military::SelectInitialSoldierKind</c> S 0055fce0: 1 when the owner has no stocked soldier of class 0, else 0); then
+    /// (<c>Military::SelectInitialSoldierKind</c> S 0055fce0: 1 when the owner has no stocked soldier of class 0, else 0; the base
+    /// game's two kinds, a mod's kind is the mod's to set, <see cref="Garrisons.ChangeSoldierKind"/>); then
     /// the remake's components of the finished building (<see cref="SyncComponents"/>, mods.md §14.2; none for the original's
     /// types).
     /// </summary>
@@ -266,7 +297,7 @@ public sealed partial class VillageSystem
         site.RemainingB = 0f;
         if (!wasUnderConstruction) return;
         World.Emit(new BuildingCompleted(b.Id));
-        if (b.Definition.Military.TerritoryBuilding && !b.TerritoryActive) b.SoldierKind = CountStockedSoldiersOfKind(b.Owner, 0) == 0 ? 1 : 0;
+        if (b.Definition.Military.TerritoryBuilding && !b.TerritoryActive) b.SoldierKind = CountStockedSoldiersOfKind(b.Owner, SoldierKind.Sword) == 0 ? SoldierKind.Bow : SoldierKind.Sword;
         SyncComponents(b);
     }
 
@@ -276,9 +307,11 @@ public sealed partial class VillageSystem
     /// and workers activates at placement); otherwise, for a type that is not a headquarters type (<see cref="IsHeadquartersType"/>),
     /// a message to the owner (type 1, the type's name, at the anchor; posted, not refreshed): <c>!Military building occupied!</c>
     /// for a territory range of 1 or more, else <c>!Watchtower occupied!</c> for an explore radius of 1 or more, else none; then
-    /// <see cref="ActivateTerritory"/>.
+    /// <see cref="BuildingOccupied"/> (made while wanted) and <see cref="ActivateTerritory"/>.
+    /// A mod places through <c>PlaceBuilding(owner, type, cell, options)</c>, whose options choose this step's branch.
+    /// [decision: closed — invariant: a step of PlaceBuilding]
     /// </summary>
-    void ActivateIfOccupied(Building b, MapSystem map)
+    void ActivateIfOccupied(Building b, MapSystem map, bool notify = true)
     {
         if (b.TerritoryActive || !IsOccupied(b)) return;
         var d = b.Definition;
@@ -287,7 +320,8 @@ public sealed partial class VillageSystem
             if (d.Military.TerritoryRange >= 1) PostMessage(b.Owner, "!Military building occupied!", 1, b);
             else if (d.Military.ExploreRadius >= 1) PostMessage(b.Owner, "!Watchtower occupied!", 1, b);
         }
-        ActivateTerritory(b, map);
+        if (World.Wants<BuildingOccupied>()) World.Emit(new BuildingOccupied(b.Id, b.Owner, b.Type));
+        ActivateTerritory(b, map, notify);
     }
 
     /// <summary>
@@ -312,15 +346,20 @@ public sealed partial class VillageSystem
     /// source of <see cref="Building.TerritoryRange"/> at the anchor (<see cref="MapSystem.AddTerritorySource"/>, notifying)
     /// and detects border contacts (<see cref="DetectBorderContacts"/>); then the sight (<c>RevealSightArea(0)</c>
     /// S 00565100: for a type with an explore radius above 0, <c>ExploreArea(anchor, territory range)</c> when the range is
-    /// larger, else <c>ExploreArea(anchor, explore radius)</c>); the updater is active.
+    /// larger, else <c>ExploreArea(anchor, explore radius)</c>); the updater is active. The land taken is announced as
+    /// <see cref="BuildingTerritoryChanged"/>, made while wanted.
     /// </summary>
-    public void ActivateTerritory(Building b, MapSystem map)
+    public void ActivateTerritory(Building b, MapSystem map) => ActivateTerritory(b, map, notify: true);
+
+    // notify false: the land taken quietly (PlaceOptions.QuietTerritory; the map's own buildings are there from the start:
+    // none of them takes land from anybody)
+    void ActivateTerritory(Building b, MapSystem map, bool notify)
     {
         var d = b.Definition;
         if (d.Military.TerritoryRange > 0)
         {
-            // the map's own buildings are there from the start: none of them takes land from anybody
-            map.AddTerritorySource(b.Cell, b.TerritoryRange, b.Owner, notify: placing != Placing.MapStart);
+            map.AddTerritorySource(b.Cell, b.TerritoryRange, b.Owner, notify);
+            if (World.Wants<BuildingTerritoryChanged>()) World.Emit(new BuildingTerritoryChanged(b.Id, b.Owner, b.Cell, b.TerritoryRange, true));
             DetectBorderContacts(b, map);
         }
         if (d.Military.ExploreRadius > 0)
@@ -335,6 +374,7 @@ public sealed partial class VillageSystem
     /// <c>TerritoryUpdater::DetectBorderContacts</c> S 005651e0 (read 2026-10-16): for a type with a territory range above 0,
     /// <see cref="MapSystem.DetectTerritoryContacts"/> around the anchor for the owner, first with the territory range
     /// (<see cref="Building.TerritoryRange"/>, the ring at range + 1), then with half of it (the ring at range / 2 + 1).
+    /// [decision: closed — a step of the territory's activation and refresh (RefreshTerritory, open)]
     /// </summary>
     void DetectBorderContacts(Building b, MapSystem map)
     {
@@ -363,20 +403,25 @@ public sealed partial class VillageSystem
     /// production and the settler spawn: an active updater of a type with a territory range above 0 gives its territory back
     /// (<see cref="MapSystem.RemoveTerritorySource"/> at the anchor with <see cref="Building.TerritoryRange"/>: the owner grid
     /// recomputed from the remaining sources without notification, then the border bits, the construction flags, the foreign
-    /// streets and the buildings now outside their owner's territory marked, which the village's next update removes).
+    /// streets and the buildings now outside their owner's territory marked, which the village's next update removes); then
+    /// <see cref="BuildingTerritoryChanged"/>, made while wanted.
+    /// [decision: closed — a step of the building's removal (RemoveBuilding, open); a territory source's change is BuildingTerritoryChanged]
     /// </summary>
     void RemoveTerritory(Building b, MapSystem map)
     {
         if (!b.TerritoryActive || b.Definition.Military.TerritoryRange <= 0) return;
         map.RemoveTerritorySource(b.Cell, b.TerritoryRange);
+        if (World.Wants<BuildingTerritoryChanged>()) World.Emit(new BuildingTerritoryChanged(b.Id, b.Owner, b.Cell, b.TerritoryRange, false));
     }
 
     /// <summary>
     /// <c>Building_AttachEntranceFlag</c> S 00557660 (read 2026-10-16): the owner's flag on the anchor stepped once in direction 1,
     /// or a new one placed there (<see cref="StreetNetSystem.LogicPlaceFlag"/>), linked to the building
     /// (<c>VillageLink_LinkEntranceFlag</c>). The original has no bounds test; a flag cell outside the map gets no flag here.
+    /// A mod places through <c>PlaceBuilding(owner, type, cell, options)</c>, whose options choose this step's branch.
+    /// [decision: closed — invariant: a step of PlaceBuilding]
     /// </summary>
-    void AttachEntranceFlag(Building b, MapSystem map)
+    void AttachEntranceFlag(Building b, MapSystem map, bool setUp = false)
     {
         var cell = HexGrid.Step(b.Cell, 1);
         if (!map.InMap(cell))
@@ -387,7 +432,7 @@ public sealed partial class VillageSystem
         }
         if (!World.TryGetSystem<StreetNetSystem>(out var net)) return;
         // in set-up mode without the harbour on the cell, whose flag the map would keep
-        var flag = net.FindFlagAt(b.Owner, cell) ?? (placing == Placing.SetUp ? net.PlaceFlag(b.Owner, cell) : net.LogicPlaceFlag(b.Owner, cell));
+        var flag = net.FindFlagAt(b.Owner, cell) ?? (setUp ? net.PlaceFlag(b.Owner, cell) : net.LogicPlaceFlag(b.Owner, cell));
         b.EntranceFlag = flag.Id;
         flag.Building = b.Id;
     }

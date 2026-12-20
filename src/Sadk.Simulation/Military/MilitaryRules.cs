@@ -18,7 +18,7 @@ public readonly record struct GroupSuperiorityQuery(int Player, int Standing, IS
 /// as one soldier, 1 removes the dampening; a value above 1 is taken as 1 (a group would outgrow its numbers), one below 0
 /// as 0. Asked only for sword soldiers in a group (a bow's multiplier is 1).
 /// <code><![CDATA[
-/// [Rule]
+/// [SlotImplementation]
 /// public sealed class HumanWave(IGroupSuperiorityRule below) : GroupSuperiorityLayer(below)
 /// {
 ///     public override double Superiority(in GroupSuperiorityQuery q) => Doctrine.RunsFor(q) ? 0.5 : base.Superiority(q);
@@ -26,7 +26,7 @@ public readonly record struct GroupSuperiorityQuery(int Player, int Standing, IS
 /// ]]></code>
 /// </summary>
 [ModApi]
-[GameRule("military.groupSuperiority")]
+[Slot("military.groupSuperiority")]
 public interface IGroupSuperiorityRule
 {
     double Superiority(in GroupSuperiorityQuery query);
@@ -36,7 +36,7 @@ public interface IGroupSuperiorityRule
 /// core.game's <c>military.groupSuperiority</c> (<see cref="IGroupSuperiorityRule"/>), the original's: the constant
 /// <see cref="StrikeRules.Superiority"/> (S 007e6d70) for every player.
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class OriginalGroupSuperiority : IGroupSuperiorityRule
 {
     /// <summary>
@@ -60,7 +60,7 @@ public readonly record struct HitThresholdQuery(int Player, int BlockingChance, 
 /// <summary>
 /// The query of <see cref="IStrikeRule.StrikeValue"/>: the striker's owner, its base value (the hit damage times its owner's
 /// damage bonus, + 0.5, truncated: <see cref="StrikeRules.HitDamageOf(Settlers.Soldier)"/>), the group multiplier (1 outside a sword
-/// group: <see cref="StrikeRules.StrikeMultiplier(int, int, int, int?, bool, double)"/>), whether it fights from afar, and
+/// group: <see cref="ISoldierKind.StrikeMultiplier"/>), whether it fights from afar, and
 /// its group's members standing (0 outside one).
 /// </summary>
 [ModApi]
@@ -82,7 +82,7 @@ public readonly record struct DamageQuery(int AttackerPlayer, int VictimPlayer, 
 /// alike). core.game's (<see cref="CoreGameStrike"/>) measures the hit against the defender's blocking chance; a wrapper
 /// builds on the answer below:
 /// <code><![CDATA[
-/// [Rule]
+/// [SlotImplementation]
 /// public sealed class ShieldWall(IStrikeRule below) : StrikeLayer(below)
 /// {
 ///     public override int Damage(in DamageQuery q) => Math.Max(1, base.Damage(q) - 2);   // two points less, never none
@@ -90,7 +90,7 @@ public readonly record struct DamageQuery(int AttackerPlayer, int VictimPlayer, 
 /// ]]></code>
 /// </summary>
 [ModApi]
-[GameRule("military.strike")]
+[Slot("military.strike")]
 public interface IStrikeRule
 {
     /// <summary>
@@ -119,7 +119,7 @@ public interface IStrikeRule
 /// acts as the striker's miss chance and grows with the striker's level (military.md §3.7). The remake takes the defender's.
 /// </para>
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class CoreGameStrike : IStrikeRule
 {
     /// <summary>

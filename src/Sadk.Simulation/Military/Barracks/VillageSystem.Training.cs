@@ -103,7 +103,7 @@ public sealed partial class VillageSystem
     public void RequestTrainingInputs(Building b)
     {
         var d = b.Definition;
-        if (WorkOf(d).IsMine(d) && !MineOwnerOf(b).IsStateNotDefault) return;
+        if (WorkOf(d).IsMine(d) && !MineOwnerOf(b).MinesNeedFood) return;
         if (d.Production.Product.Good is null) return;
         b.Training?.UpdateInputRequests();
     }

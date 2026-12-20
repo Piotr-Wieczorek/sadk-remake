@@ -14,6 +14,7 @@ public sealed partial class AiPlayer
     /// <summary>
     /// <c>Player::AddHarbor(flag)</c> S 00584100: only a flag with a navy object (+0x17c) becomes a harbour (Expansion/ files it
     /// into its cell).
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void AddHarbor(Flag flag)
     {
@@ -24,6 +25,7 @@ public sealed partial class AiPlayer
     /// <summary>
     /// <c>Player::RemoveHarbor(flag)</c> S 005837d0: only while the flag still has its navy object (+0x17c); the harbour filed
     /// under the flag's Unique is taken out (Expansion/ unlinks it from its cell).
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void RemoveHarbor(Flag flag)
     {

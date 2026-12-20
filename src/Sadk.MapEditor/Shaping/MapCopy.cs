@@ -1,9 +1,8 @@
 using System.Globalization;
 using System.Xml.Linq;
 using Core.Game.Editing;
-using Core.Game.Entities;
 using Core.Game.Map;
-using Core.Game.Map.Kernels;
+using Core.MapEditor.Objects;
 using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -13,9 +12,11 @@ namespace Core.MapEditor.Shaping;
 
 /// <summary>
 /// A copied part of the map (docs/remake/map-editor.md §4.3, Copy; the original's copy buffer, map-editor-devtools.md §3.7): the
-/// vertices of a hexagon on the detailed grid with their heights and the doodad standing exactly there, and the cells under them
-/// with their pattern, deposit, first animal, ground resource, ambient sound and animal cave; every place as its offset from the
-/// copy's centre (a cell's sample vertex). A copy is put down anywhere (Copy mode); a kept copy has a name and lives in the user folder.
+/// vertices of a hexagon on the detailed grid with their heights, the cells under them, and what the object list's sections hold
+/// there (<see cref="Parts"/>: the patterns, deposits, first animals, ground resources, ambient sounds, animal caves, doodads,
+/// buildings, ships and chests of core.mapeditor's sections, and what a mod's section copies, <see cref="ObjectSection.Capture"/>);
+/// every place as its offset from the copy's centre (a cell's sample vertex). A copy is put down anywhere (Copy mode); a kept copy has
+/// a name and lives in the user folder.
 /// <para>
 /// The original keeps one record per vertex with the objects of the cell holding it (<c>CopyPasteCell</c>, filled by
 /// <c>MapCellInfo_Query</c> S 006011b0), about sixteen records per cell. The remake keeps each cell once, by its sample vertex's
@@ -32,15 +33,19 @@ public sealed partial class MapCopy
     public string Name { get; set; } = "";
 
     /// <summary>
-    /// The copied vertices: offset from the centre, height, and the doodad type at exactly that vertex (null: none).
+    /// The copied vertices: offset from the centre and height.
     /// </summary>
     public List<CopyVertex> Vertices { get; } = new();
 
     /// <summary>
-    /// The copied cells: their sample vertex's offset from the centre, pattern, deposit type, first animal's type, ground
-    /// resource, ambient sound and animal cave (null where the cell had none).
+    /// The copied cells, each by its sample vertex's offset from the centre.
     /// </summary>
     public List<CopyCell> Cells { get; } = new();
+
+    /// <summary>
+    /// What the sections hold on the copied places, one part per section that copied something, in the sections' order.
+    /// </summary>
+    public List<CopyPart> Parts { get; } = new();
 
     /// <summary>
     /// The radius the copy was taken with, in vertex steps.
@@ -53,53 +58,38 @@ public sealed partial class MapCopy
     public int BaseHeight => Vertices.Count == 0 ? 0 : Vertices.Min(v => v.Height);
 
     /// <summary>
-    /// What the copy holds, by layer and type, each with how often it is there (cells; vertices for the doodads), in the layers'
-    /// order and by key within a layer: the rows of the tool panel's "What is copied" (<see cref="PasteOptionsPanel"/>). A type
-    /// the registry no longer has is left out, as the paste skips it.
+    /// The copied objects of a section (none when it copied nothing).
     /// </summary>
-    public List<CopyContent> Contents(Sadk.Engine.Registry.Registry? registry)
+    public IReadOnlyList<CopyObject> ObjectsOf(string section) => Parts.Find(p => p.Section == section)?.Objects ?? [];
+
+    /// <summary>
+    /// What the copy holds, by section and type, each with how often it is there (cells; vertices for the doodads), in the sections'
+    /// order and by key within a section: the rows of the tool panel's "What is copied" (<see cref="PasteOptionsPanel"/>). A type the
+    /// registry no longer has is left out, as the paste skips it; so is the part of a section that is not registered.
+    /// </summary>
+    public List<CopyContent> Contents(Registry? registry)
     {
-        var counts = new Dictionary<(PasteLayer Layer, RegistryEntry Entry), int>();
-        void Count(PasteLayer layer, string kind, string? key)
+        var rows = new List<CopyContent>();
+        if (registry is null) return rows;
+        foreach (var section in ObjectParts.Sections.All())
         {
-            if (key is null || registry is null || !registry.TryGet(kind, key, out var e)) return;
-            counts[(layer, e)] = counts.GetValueOrDefault((layer, e)) + 1;
+            var counts = new Dictionary<RegistryEntry, int>();
+            foreach (var o in ObjectsOf(section.Id))
+                if (section.TypeOf(registry, o) is { } e) counts[e] = counts.GetValueOrDefault(e) + 1;
+            rows.AddRange(counts.Select(kv => new CopyContent(section.Id, kv.Key, kv.Value)).OrderBy(c => c.Entry.Key, StringComparer.Ordinal));
         }
-        void CountId(PasteLayer layer, string kind, int id)
-        {
-            // none is −1; a mod's entry may have any other id, negative ones too (its key's hash)
-            if (id == -1 || registry is null || !registry.TryGetById(kind, id, out var e)) return;
-            counts[(layer, e)] = counts.GetValueOrDefault((layer, e)) + 1;
-        }
-        foreach (var c in Cells)
-        {
-            CountId(PasteLayer.Patterns, BaseKinds.Pattern, c.Pattern);
-            Count(PasteLayer.Deposits, BaseKinds.Deposit, c.Deposit);
-            Count(PasteLayer.Animals, BaseKinds.Animal, c.Animal);
-            if (c.Resource is { } r) CountId(PasteLayer.Resources, BaseKinds.Good, r.Type);
-            Count(PasteLayer.Ambients, BaseKinds.Sound, c.Ambient);
-            Count(PasteLayer.Caves, BaseKinds.SpawnPointType, c.Cave);
-        }
-        foreach (var v in Vertices)
-        {
-            if (v.Doodad is not { } key || registry is null || !registry.TryGet(BaseKinds.Doodad, key, out var d)) continue;
-            var layer = d.Definition is DoodadDef { Blocking: true } ? PasteLayer.BlockingDoodads : PasteLayer.Doodads;
-            counts[(layer, d)] = counts.GetValueOrDefault((layer, d)) + 1;
-        }
-        foreach (var p in Placed) Count(p.Layer, KindOf(p.Layer), p.Key);
-        return counts.Select(kv => new CopyContent(kv.Key.Layer, kv.Key.Entry, kv.Value))
-            .OrderBy(c => c.Layer).ThenBy(c => c.Entry.Key, StringComparer.Ordinal).ToList();
+        return rows;
     }
 
     /// <summary>
     /// The capture (<c>nMenu::Debug::Update</c> S 00609130, the copy branch, with <c>MapCellInfo_Query</c> S 006011b0): every
     /// vertex of the hex disc of <paramref name="radius"/> around <paramref name="centre"/> (a cell's sample vertex) that lies in
-    /// the vertex grid and that the tools reach (<see cref="IEditorReach"/>), with its height and the doodad at exactly it; and
-    /// every cell holding one of them (<c>MapPos::SetFromFinePos</c>), once, with its pattern, its deposit, its first animal, its
-    /// ground resource, its ambient sound (the first on the cell, <c>NLogic::Ambients::FindAt</c>) and its animal cave (the
-    /// remake's: the original's record keeps no spawn point). The buildings (by their anchor), ships and chests on the cells are
-    /// copied too (<see cref="Placed"/>), and with <paramref name="cliffs"/> the drawn cliffs between the copied cells
-    /// (<see cref="Edges"/>).
+    /// the vertex grid and that the tools reach (<see cref="IEditorReach"/>), with its height; every cell holding one of them
+    /// (<c>MapPos::SetFromFinePos</c>), once; what the sections hold there (<see cref="ObjectSection.Capture"/>: core.mapeditor's
+    /// read a vertex's doodad, a cell's pattern, deposit, first animal, ground resource, ambient sound (the first on the cell,
+    /// <c>NLogic::Ambients::FindAt</c>) and animal cave (the remake's: the original's record keeps no spawn point), and the
+    /// buildings (by their anchor), ships and chests on the cells); and with <paramref name="cliffs"/> the drawn cliffs between the
+    /// copied cells (<see cref="Edges"/>).
     /// </summary>
     public static MapCopy Capture(World world, IEditorReach reach, FinePos centre, int radius, CliffMarks? cliffs = null) =>
         Capture(world, centre, reach.Vertices(centre, radius), radius, cellsBySample: false, cliffs);
@@ -143,81 +133,72 @@ public sealed partial class MapCopy
     public static MapCopy Capture(World world, FinePos centre, IEnumerable<FinePos> vertices, int radius, bool cellsBySample,
         CliffMarks? cliffs = null)
     {
-        var read = new Reader(world);
-        var map = read.Map;
+        var map = world.System<MapSystem>();
         var copy = new MapCopy { Radius = radius };
         var seen = new HashSet<MapPos>();
         var all = vertices as IReadOnlyCollection<FinePos> ?? vertices.ToList();
         var set = cellsBySample ? all.ToHashSet() : null;
+        var cellPlaces = new List<(MapPos, int, int)>();
+        var vertexPlaces = new List<(FinePos, int, int)>();
         foreach (var v in all)
         {
             if (!map.InVertexGrid(v)) continue;
-            copy.Vertices.Add(read.Vertex(v, v.X - centre.X, v.Y - centre.Y));
+            copy.Vertices.Add(new CopyVertex(v.X - centre.X, v.Y - centre.Y, map.HeightAt(v)));
+            vertexPlaces.Add((v, v.X - centre.X, v.Y - centre.Y));
             var cell = HexGrid.CellOfVertex(v);
             if (!map.InMap(cell) || (set is not null && !set.Contains(cell.SampleVertex)) || !seen.Add(cell)) continue;
             var sv = cell.SampleVertex;
-            copy.Cells.Add(read.Cell(cell, sv.X - centre.X, sv.Y - centre.Y));
+            copy.Cells.Add(new CopyCell(sv.X - centre.X, sv.Y - centre.Y));
+            cellPlaces.Add((cell, sv.X - centre.X, sv.Y - centre.Y));
         }
-        copy.CapturePlaced(world, seen.ToLookup(c => c, c => (c.SampleVertex.X - centre.X, c.SampleVertex.Y - centre.Y)));
+        copy.CaptureSections(world, cellPlaces, vertexPlaces);
         copy.CaptureCliffs(cliffs, seen.Select(c => (c, (c.SampleVertex.X - centre.X, c.SampleVertex.Y - centre.Y))));
         return copy;
     }
 
     /// <summary>
     /// A copy read from other places than it is kept at (Mirror, docs/remake/map-editor.md §3.4: a part of the map mirrored, turned
-    /// or resampled): each vertex pair's target keeps the source's height and doodad, each cell pair's target sample vertex the
-    /// source cell's values, read as <see cref="Capture(World, FinePos, IEnumerable{FinePos}, int, bool, CliffMarks)"/> reads them; the places
-    /// are absolute (offsets from the vertex (0, 0)), so <see cref="PasteMapped"/> with no centre puts it down where the targets
-    /// are. A source outside the map is skipped. With <paramref name="cliffs"/>, two neighbouring targets take the drawn cliff between
-    /// their sources when those are neighbours too (<see cref="Edges"/>).
+    /// or resampled): each vertex pair's target keeps the source's height, each cell pair's target sample vertex what the sections
+    /// read on the source cell, as <see cref="Capture(World, FinePos, IEnumerable{FinePos}, int, bool, CliffMarks)"/> reads them; the
+    /// places are absolute (offsets from the vertex (0, 0)), so <see cref="PasteMapped"/> with no centre puts it down where the
+    /// targets are. A source outside the map is skipped. With <paramref name="cliffs"/>, two neighbouring targets take the drawn cliff
+    /// between their sources when those are neighbours too (<see cref="Edges"/>).
     /// </summary>
     public static MapCopy CapturePairs(World world, IEnumerable<(FinePos Target, FinePos Source)> vertices,
         IEnumerable<(MapPos Target, MapPos Source)> cells, CliffMarks? cliffs = null)
     {
-        var read = new Reader(world);
+        var map = world.System<MapSystem>();
         var copy = new MapCopy();
         var pairs = cells as IReadOnlyCollection<(MapPos Target, MapPos Source)> ?? cells.ToList();
+        var cellPlaces = new List<(MapPos, int, int)>();
+        var vertexPlaces = new List<(FinePos, int, int)>();
         foreach (var (t, s) in vertices)
-            if (read.Map.InVertexGrid(s)) copy.Vertices.Add(read.Vertex(s, t.X, t.Y));
+            if (map.InVertexGrid(s))
+            {
+                copy.Vertices.Add(new CopyVertex(t.X, t.Y, map.HeightAt(s)));
+                vertexPlaces.Add((s, t.X, t.Y));
+            }
         foreach (var (t, s) in pairs)
         {
-            if (!read.Map.InMap(s)) continue;
+            if (!map.InMap(s)) continue;
             var sv = t.SampleVertex;
-            copy.Cells.Add(read.Cell(s, sv.X, sv.Y));
+            copy.Cells.Add(new CopyCell(sv.X, sv.Y));
+            cellPlaces.Add((s, sv.X, sv.Y));
         }
-        copy.CapturePlaced(world, pairs.ToLookup(p => p.Source, p => (p.Target.SampleVertex.X, p.Target.SampleVertex.Y)));
-        copy.CapturePairCliffs(cliffs, pairs.Where(p => read.Map.InMap(p.Source)));
+        copy.CaptureSections(world, cellPlaces, vertexPlaces);
+        copy.CapturePairCliffs(cliffs, pairs.Where(p => map.InMap(p.Source)));
         return copy;
     }
 
-    // what a capture reads of a vertex and a cell (MapCellInfo_Query S 006011b0, the remake's resource and cave added), kept at
-    // the offset given
-    sealed class Reader(World world)
+    // what every section that copies holds on the places, a part each, in the sections' order
+    void CaptureSections(World world, List<(MapPos, int, int)> cells, List<(FinePos, int, int)> vertices)
     {
-        public readonly MapSystem Map = world.System<MapSystem>();
-        readonly ResourceSystem resources = world.System<ResourceSystem>();
-        readonly DoodadSystem doodads = world.System<DoodadSystem>();
-        readonly AmbientSystem ambients = world.System<AmbientSystem>();
-        readonly SpawnPointSystem spawns = world.System<SpawnPointSystem>();
-        readonly Sadk.Engine.Registry.Registry? registry = world.Registry;
-
-        public CopyVertex Vertex(FinePos v, int x, int y) =>
-            doodads.FindAt(v) is { } d ? new(x, y, Map.HeightAt(v), d.Type?.Key, d.Direction) : new(x, y, Map.HeightAt(v), null);
-
-        public CopyCell Cell(MapPos cell, int x, int y)
+        var capture = new CopyCapture(world, cells, vertices);
+        foreach (var section in ObjectParts.Sections.All())
         {
-            var res = Map.ResourceAt(cell);
-            int ambient = ambients.FindAt(cell);
-            string? sound = ambient >= 0 && registry is not null
-                && registry.TryGetById(BaseKinds.Sound, ambients.Ambients[ambient].Sound, out var se) ? se.Key : null;
-            var spawn = spawns.FindSpawnAt(cell) is { Type.Definition: SpawnPointTypeDef { Type: SpawnType.Animal } } s ? s : null;
-            var deposit = resources.DepositAt(cell);
-            var animal = resources.AnimalsAt(cell) is { Count: > 0 } a ? a[0] : null;
-            return new CopyCell(x, y, Map.PatternAt(cell), deposit?.Type?.Key, animal?.Type?.Key, res.Type != -1 ? res : null, sound,
-                spawn?.Type?.Key)
-            {
-                DepositDirection = deposit?.Direction, AnimalDirection = animal?.Direction, CaveDirection = spawn?.Direction,
-            };
+            if (section.CopyText is null) continue;
+            section.Capture(capture);
+            if (capture.Take() is { Count: > 0 } objects) Parts.Add(new CopyPart(section.Id, objects));
         }
     }
 
@@ -242,18 +223,21 @@ public sealed partial class MapCopy
     /// (its height above its lowest vertex, <see cref="BaseHeight"/>) added to or taken from the ground there; the original adds
     /// or takes the copied heights themselves (S 00601300, <c>heightMode</c> 2 and 3), which lifts a copy of high ground by its
     /// whole height above zero: the remake keeps "a hill on a slope stays a hill" (map-editor.md §4.3).</item>
-    /// <item>Each cell in the map: its pattern; its deposit where the cell has none and the deposit may stand there
-    /// (<c>GameQuery::CanPlaceDepositAt</c> S 0052eb10); its first animal where the cell has none and is walkable
-    /// (<c>Map_IsCellWalkable</c> S 0052df20); its ground resource where the cell can hold it (<c>CanHoldResourceAtCell</c>
-    /// S 00674210, the remake's); its ambient sound where the cell has none (<c>useAmbient</c>: <c>NLogic::Ambients::FindAt</c>
-    /// S 00536590, <c>Ambients::Add</c> S 00536f40); its animal cave where a spawn point may stand (the remake's, the spawn-point
-    /// tool's rule <c>Map_IsCellFreeForSpawn</c> S 0052e4e0).</item>
-    /// <item>The doodads, each at its vertex where no doodad stands exactly there (<c>FindDoodadAtFinePos</c>).</item>
+    /// <item>With <see cref="PasteOptions.Replace"/>, what the sections hold on the places the copy brings goes first
+    /// (<see cref="ObjectSection.Clear"/>, by <see cref="ObjectSection.ClearOrder"/>).</item>
+    /// <item>The sections' objects, by their passes (<see cref="ObjectSection.PasteOrder"/>), each where its section's rule allows
+    /// it (<see cref="ObjectSection.Put"/>). core.mapeditor's: each cell's pattern; the buildings, ships and chests (between the
+    /// patterns and the other objects); then cell by cell its deposit where the cell has none and the deposit may stand there
+    /// (<c>GameQuery::CanPlaceDepositAt</c> S 0052eb10), its first animal where the cell has none and is walkable
+    /// (<c>Map_IsCellWalkable</c> S 0052df20), its ground resource where the cell can hold it (<c>CanHoldResourceAtCell</c>
+    /// S 00674210, the remake's), its ambient sound where the cell has none (<c>useAmbient</c>: <c>NLogic::Ambients::FindAt</c>
+    /// S 00536590, <c>Ambients::Add</c> S 00536f40), its animal cave where a spawn point may stand (the remake's, the spawn-point
+    /// tool's rule <c>Map_IsCellFreeForSpawn</c> S 0052e4e0); then vertex by vertex the doodads, each where no doodad stands
+    /// exactly there (<c>FindDoodadAtFinePos</c>).</item>
     /// </list>
     /// The original handles one vertex record at a time (its height, its cell's objects, its doodad); the remake puts down all
-    /// heights first, then the cells, then the doodads. An entry the registry no longer has is skipped, and so is a type the options
-    /// leave out (<see cref="PasteOptions.Skipped"/>, the remake's). The buildings, ships and chests (<see cref="Placed"/>) go
-    /// down between the patterns and the other objects, as <paramref name="placed"/> says; with <paramref name="cliffs"/> and
+    /// heights first, then the sections' passes. An entry the registry no longer has is skipped, and so is a section the options
+    /// switch off or a type they leave out (<see cref="PasteOptions.Skipped"/>, the remake's). With <paramref name="cliffs"/> and
     /// <see cref="PasteOptions.Cliffs"/> the drawn cliffs last (<see cref="Edges"/>). Returns how many things were put down.
     /// </summary>
     public int Paste(MapEditing edit, IEditorReach reach, MapPos at, PasteOptions o, PlacedPaste? placed = null, CliffMarks? cliffs = null)
@@ -291,14 +275,8 @@ public sealed partial class MapCopy
         PlacedPaste? placed, DirectionTurn? turned = null, CliffMarks? cliffs = null)
     {
         var turn = turned ?? DirectionTurn.Of(place);
-        var world = edit.World;
         var map = edit.Map;
-        var registry = world.Registry;
-        var resources = world.System<ResourceSystem>();
-        var doodads = world.System<DoodadSystem>();
         int done = 0;
-        // a type of a layer the options take (PasteOptions.Skipped); a type the registry does not know is not put down anyway
-        bool TakesId(string kind, int id) => registry is null || !registry.TryGetById(kind, id, out var e) || o.Takes(e);
         FinePos Target(int x, int y)
         {
             var (tx, ty) = place(x, y);
@@ -339,105 +317,69 @@ public sealed partial class MapCopy
             cells.Add(HexGrid.CellOfVertex(t));
             vertices.Add(t);
         }
-        // the cells the copy brings there; a vertex at its rim may lie in a cell of the ground beside it, or past the map's last row
-        var brought = new List<(CopyCell From, MapPos Cell)>();
-        foreach (var c in Cells)
+        var paste = new CopyPaste(edit, this, o, placed ?? new PlacedPaste(), turn, Target, cells, isReached);
+        var sections = ObjectParts.Sections.All().Where(s => s.CopyText is not null).ToList();
+        if (o.Replace)
         {
-            var cell = HexGrid.CellOfVertex(Target(c.X, c.Y));
-            if (map.InMap(cell) && cells.Contains(cell)) brought.Add((c, cell));
+            // the cells the copy brings there; a vertex at its rim may lie in a cell of the ground beside it, or past the map's last row
+            var brought = new List<MapPos>();
+            foreach (var c in Cells)
+            {
+                var cell = HexGrid.CellOfVertex(Target(c.X, c.Y));
+                if (map.InMap(cell) && cells.Contains(cell)) brought.Add(cell);
+            }
+            var held = brought.ToHashSet();
+            done += Clear(sections, new CopyClear(edit, o, brought, vertices, held.Contains, whole: false));
         }
-        if (o.Replace) done += Clear(edit, o, brought.Select(b => b.Cell).ToList(), vertices);
-        foreach (var (c, cell) in brought)
-            if (o.Patterns && c.Pattern != -1 && map.PatternAt(cell) != c.Pattern && TakesId(BaseKinds.Pattern, c.Pattern))
-            {
-                edit.SetPattern(cell, c.Pattern);
-                done++;
-            }
-        // on the new ground, and before the deposits, which keep clear of them
-        done += PutPlaced(edit, o, placed ?? new PlacedPaste(), Target, cells);
-        foreach (var (c, cell) in brought)
-        {
-            if (o.Deposits && c.Deposit is { } dk && registry is not null && registry.TryGet(BaseKinds.Deposit, dk, out var deposit)
-                && o.Takes(deposit) && resources.DepositAt(cell) is null && edit.CanPlaceDeposit(cell, deposit))
-            {
-                edit.Turn(edit.AddDeposit(deposit, cell), turn.Of(c.DepositDirection));
-                done++;
-            }
-            if (o.Animals && c.Animal is { } ak && registry is not null && registry.TryGet(BaseKinds.Animal, ak, out var animal)
-                && o.Takes(animal) && resources.AnimalsAt(cell).Count == 0 && map.Grid.IsWalkable(MapGrid.Of(cell)))
-            {
-                edit.Turn(edit.AddAnimal(animal, cell), turn.Of(c.AnimalDirection));
-                done++;
-            }
-            if (o.Resources && c.Resource is { } r && map.ResourceAt(cell) != r && TakesId(BaseKinds.Good, r.Type)
-                && map.CanHoldResourceAt(cell, r.Type))
-            {
-                edit.SetResource(cell, r);
-                done++;
-            }
-            if (o.Ambients && c.Ambient is { } sk && registry is not null && registry.TryGet(BaseKinds.Sound, sk, out var sound)
-                && o.Takes(sound) && edit.CanPlaceAmbient(cell))
-            {
-                edit.AddAmbient(sound.Id, cell);
-                done++;
-            }
-            if (o.Caves && c.Cave is { } ck && registry is not null && registry.TryGet(BaseKinds.SpawnPointType, ck, out var cave)
-                && o.Takes(cave) && edit.CanPlaceSpawn(cell) && edit.AddSpawn(cave, cell) is { IsValid: true } made)
-            {
-                edit.Turn(made, turn.Of(c.CaveDirection));
-                done++;
-            }
-        }
-        if (o.Doodads || o.BlockingDoodads)
-            foreach (var v in Vertices)
-            {
-                if (v.Doodad is not { } key || registry is null || !registry.TryGet(BaseKinds.Doodad, key, out var doodad)) continue;
-                bool blocking = doodad.Definition is DoodadDef { Blocking: true };
-                if ((blocking ? !o.BlockingDoodads : !o.Doodads) || !o.Takes(doodad)) continue;
-                var t = Target(v.X, v.Y);
-                if (!map.InVertexGrid(t) || !isReached(t) || doodads.FindAt(t) is not null) continue;
-                edit.Turn(edit.AddDoodad(doodad, t), turn.Of(v.Direction));
-                done++;
-            }
+        done += PutSections(sections, paste);
         if (o.Cliffs && cliffs is not null) done += PutCliffs(edit, cliffs, o.Replace, Target, cells);
         return done;
     }
 
-    // Replace what is there (PasteOptions.Replace): the target's objects of the layers put down and of the types taken, away from
-    // the cells and vertices the copy brings, never from the ground beside it
-    static int Clear(MapEditing edit, PasteOptions o, IReadOnlyCollection<MapPos> cells, IEnumerable<FinePos> vertices)
+    /// <summary>
+    /// Takes away what the sections hold on the cleared places, inside the open edit, each switched-on section by its clear order
+    /// (<see cref="ObjectSection.ClearOrder"/>); returns how many things went.
+    /// </summary>
+    public static int Clear(IEnumerable<ObjectSection> sections, CopyClear clear)
     {
-        var map = edit.Map;
-        var world = edit.World;
-        var registry = world.Registry;
-        var ambients = world.System<AmbientSystem>();
         int done = 0;
-        bool Taken(RegistryEntry? type) => type is null || o.Takes(type);
-        foreach (var cell in cells)
+        foreach (var section in sections.Where(s => clear.Options.Uses(s.Id)).OrderBy(s => s.ClearOrder))
+            done += section.Clear(clear);
+        return done;
+    }
+
+    // the sections' objects by their passes; the sections of a pass place by place (the copy's cells or vertices), one alone in
+    // the order it gives
+    int PutSections(List<ObjectSection> sections, CopyPaste paste)
+    {
+        int done = 0;
+        var on = sections.Where(s => paste.Options.Uses(s.Id) && ObjectsOf(s.Id).Count > 0).ToList();
+        foreach (var pass in on.GroupBy(s => s.PasteOrder.Pass).OrderBy(g => g.Key))
         {
-            if (o.Deposits && edit.DepositAt(cell) is { } d && Taken(d.Type) && edit.Remove(d.Id)) done++;
-            if (o.Animals)
-                while (edit.AnimalAt(cell) is { } a && Taken(a.Type) && edit.Remove(a.Id)) done++;
-            if (o.Resources && map.ResourceAt(cell) is { Type: not -1 } r
-                && (registry is null || !registry.TryGetById(BaseKinds.Good, r.Type, out var good) || o.Takes(good)))
+            var members = pass.OrderBy(s => s.PasteOrder.Within).ToList();
+            if (members.Count == 1)
             {
-                edit.SetResource(cell, CellResource.None);
-                done++;
+                foreach (var o in members[0].PutOrder(paste, ObjectsOf(members[0].Id)))
+                    if (members[0].Put(paste, o)) done++;
+                continue;
             }
-            if (o.Ambients && ambients.FindAt(cell) is >= 0 and var i
-                && (registry is null || !registry.TryGetById(BaseKinds.Sound, ambients.Ambients[i].Sound, out var sound) || o.Takes(sound))
-                && edit.RemoveAmbientAt(cell))
-                done++;
-            if (o.Caves && edit.SpawnAt(cell) is { Type: { Definition: SpawnPointTypeDef { Type: SpawnType.Animal } } cave } s
-                && o.Takes(cave) && edit.Remove(s.Id))
-                done++;
+            bool byVertex = members[0].PasteOrder.ByVertex;
+            var index = new Dictionary<(int, int), int>();
+            if (byVertex)
+                for (int i = 0; i < Vertices.Count; i++) index.TryAdd((Vertices[i].X, Vertices[i].Y), i);
+            else
+                for (int i = 0; i < Cells.Count; i++) index.TryAdd((Cells[i].X, Cells[i].Y), i);
+            var all = new List<(int Place, int Member, int At, ObjectSection Section, CopyObject Object)>();
+            for (int m = 0; m < members.Count; m++)
+            {
+                var objects = ObjectsOf(members[m].Id);
+                for (int k = 0; k < objects.Count; k++)
+                    all.Add((index.GetValueOrDefault((objects[k].X, objects[k].Y), int.MaxValue), m, k, members[m], objects[k]));
+            }
+            foreach (var x in all.OrderBy(x => x.Place).ThenBy(x => x.Member).ThenBy(x => x.At))
+                if (x.Section.Put(paste, x.Object)) done++;
         }
-        if (o.Doodads || o.BlockingDoodads)
-            foreach (var v in vertices)
-                if (edit.DoodadAt(v) is { } dd && (dd.Type?.Definition is DoodadDef { Blocking: true } ? o.BlockingDoodads : o.Doodads)
-                    && Taken(dd.Type) && edit.Remove(dd.Id))
-                    done++;
-        return done + ClearPlaced(edit, o, cells.ToHashSet());
+        return done;
     }
 
     /// <summary>
@@ -457,64 +399,130 @@ public sealed partial class MapCopy
     // ── Kept copies ──────────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// The copy as a kept copy's file holds it: <c>&lt;Copy name radius&gt;</c> with <c>&lt;V x y h doodad? direction?/&gt;</c> and
-    /// <c>&lt;C x y pattern deposit? animal? resource? amount? ambient? cave?/&gt;</c> and, for the buildings, ships and chests,
-    /// <c>&lt;O layer x y type slot? amount?/&gt;</c>, for the drawn cliffs <c>&lt;E ax ay bx by/&gt;</c>; objects by their registry key,
-    /// so a copy outlives a change of ids; a cell's objects with a direction add <c>depositdirection</c>, <c>animaldirection</c>,
-    /// <c>cavedirection</c>.
+    /// The version of a kept copy's file that <see cref="ToXml"/> writes.
+    /// </summary>
+    public const int FileVersion = 2;
+
+    /// <summary>
+    /// The copy as a kept copy's file holds it (version 2): <c>&lt;Copy name radius version&gt;</c> with <c>&lt;V x y h/&gt;</c> for
+    /// the vertices, <c>&lt;C x y/&gt;</c> for the cells, a <c>&lt;Part section&gt;</c> per section with an <c>&lt;O x y key
+    /// direction? slot? amount?/&gt;</c> per object (and the section's own values as further attributes), and for the drawn cliffs
+    /// <c>&lt;E ax ay bx by/&gt;</c>. Objects go by their registry key (<see cref="CopyKeys"/>), so a copy outlives a change of ids.
     /// </summary>
     public XElement ToXml()
     {
-        var root = new XElement("Copy", new XAttribute("name", Name), new XAttribute("radius", Radius));
-        foreach (var v in Vertices)
+        var root = new XElement("Copy", new XAttribute("name", Name), new XAttribute("radius", Radius), new XAttribute("version", FileVersion));
+        foreach (var v in Vertices) root.Add(new XElement("V", new XAttribute("x", v.X), new XAttribute("y", v.Y), new XAttribute("h", v.Height)));
+        foreach (var c in Cells) root.Add(new XElement("C", new XAttribute("x", c.X), new XAttribute("y", c.Y)));
+        foreach (var part in Parts)
         {
-            var e = new XElement("V", new XAttribute("x", v.X), new XAttribute("y", v.Y), new XAttribute("h", v.Height));
-            if (v.Doodad is { } d) e.Add(new XAttribute("doodad", d));
-            e.SetAttributeValue("direction", v.Direction);
-            root.Add(e);
-        }
-        foreach (var c in Cells)
-        {
-            var e = new XElement("C", new XAttribute("x", c.X), new XAttribute("y", c.Y), new XAttribute("pattern", c.Pattern));
-            if (c.Deposit is { } d) e.Add(new XAttribute("deposit", d));
-            if (c.Animal is { } a) e.Add(new XAttribute("animal", a));
-            if (c.Resource is { } r)
+            var e = new XElement("Part", new XAttribute("section", part.Section));
+            foreach (var o in part.Objects)
             {
-                e.Add(new XAttribute("resource", r.Type));
-                e.Add(new XAttribute("amount", r.Amount));
+                var x = new XElement("O", new XAttribute("x", o.X), new XAttribute("y", o.Y), new XAttribute("key", o.Key));
+                x.SetAttributeValue("direction", o.Direction);
+                if (o.Slot >= 0) x.Add(new XAttribute("slot", o.Slot));
+                if (o.Amount != 0) x.Add(new XAttribute("amount", o.Amount));
+                foreach (var (name, value) in o.Values ?? new Dictionary<string, string>())
+                    if (x.Attribute(name) is null) x.Add(new XAttribute(name, value));
+                e.Add(x);
             }
-            if (c.Ambient is { } s) e.Add(new XAttribute("ambient", s));
-            if (c.Cave is { } k) e.Add(new XAttribute("cave", k));
-            e.SetAttributeValue("depositdirection", c.DepositDirection);
-            e.SetAttributeValue("animaldirection", c.AnimalDirection);
-            e.SetAttributeValue("cavedirection", c.CaveDirection);
             root.Add(e);
         }
-        root.Add(PlacedXml());
         root.Add(EdgesXml());
         return root;
     }
 
+    static readonly HashSet<string> ObjectAttributes = new(StringComparer.Ordinal) { "x", "y", "key", "direction", "slot", "amount" };
+
     /// <summary>
-    /// A kept copy read back from <see cref="ToXml"/>.
+    /// A kept copy read back from its file: one of <see cref="ToXml"/>, or one of version 1 (written before the sections copied:
+    /// <c>&lt;V x y h doodad? direction?/&gt;</c>, <c>&lt;C x y pattern deposit? animal? resource? amount? ambient? cave?
+    /// depositdirection? animaldirection? cavedirection?/&gt;</c>, <c>&lt;O layer x y type slot? amount?/&gt;</c>), whose values go to
+    /// core.mapeditor's sections; with <paramref name="registry"/> its doodads are told blocking from not, else they go to the
+    /// doodads that do not block, whose paste still puts each down by its own kind.
     /// </summary>
-    public static MapCopy FromXml(XElement root)
+    public static MapCopy FromXml(XElement root, Registry? registry = null)
     {
-        static int I(XElement e, string name) => int.TryParse((string?)e.Attribute(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : 0;
         var copy = new MapCopy { Name = (string?)root.Attribute("name") ?? "", Radius = I(root, "radius") };
-        foreach (var v in root.Elements("V"))
-            copy.Vertices.Add(new CopyVertex(I(v, "x"), I(v, "y"), I(v, "h"), (string?)v.Attribute("doodad"), (int?)v.Attribute("direction")));
-        foreach (var c in root.Elements("C"))
-            copy.Cells.Add(new CopyCell(I(c, "x"), I(c, "y"), I(c, "pattern"), (string?)c.Attribute("deposit"), (string?)c.Attribute("animal"),
-                c.Attribute("resource") is null ? null : new CellResource(I(c, "amount"), I(c, "resource")),
-                (string?)c.Attribute("ambient"), (string?)c.Attribute("cave"))
+        if ((int?)root.Attribute("version") is >= 2)
+        {
+            foreach (var v in root.Elements("V")) copy.Vertices.Add(new CopyVertex(I(v, "x"), I(v, "y"), I(v, "h")));
+            foreach (var c in root.Elements("C")) copy.Cells.Add(new CopyCell(I(c, "x"), I(c, "y")));
+            foreach (var p in root.Elements("Part"))
             {
-                DepositDirection = (int?)c.Attribute("depositdirection"), AnimalDirection = (int?)c.Attribute("animaldirection"),
-                CaveDirection = (int?)c.Attribute("cavedirection"),
-            });
-        copy.ReadPlaced(root);
+                var objects = new List<CopyObject>();
+                foreach (var o in p.Elements("O"))
+                {
+                    var values = o.Attributes().Where(a => !ObjectAttributes.Contains(a.Name.LocalName))
+                        .ToDictionary(a => a.Name.LocalName, a => a.Value, StringComparer.Ordinal);
+                    objects.Add(new CopyObject(I(o, "x"), I(o, "y"), (string?)o.Attribute("key") ?? "")
+                    {
+                        Direction = (int?)o.Attribute("direction"), Slot = o.Attribute("slot") is null ? -1 : I(o, "slot"), Amount = I(o, "amount"),
+                        Values = values.Count > 0 ? values : null,
+                    });
+                }
+                if ((string?)p.Attribute("section") is { Length: > 0 } section && objects.Count > 0) copy.Parts.Add(new CopyPart(section, objects));
+            }
+        }
+        else copy.ReadVersion1(root, registry);
         copy.ReadEdges(root);
         return copy;
+    }
+
+    static int I(XElement e, string name) => int.TryParse((string?)e.Attribute(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : 0;
+
+    // a file of version 1: each cell's and vertex's values, each to core.mapeditor's section that copies them, in the order version 2
+    // keeps them (the cells' order, the vertices' order)
+    void ReadVersion1(XElement root, Registry? registry)
+    {
+        var parts = new Dictionary<string, List<CopyObject>>(StringComparer.Ordinal);
+        void Add(string section, CopyObject o)
+        {
+            if (!parts.TryGetValue(section, out var list)) parts[section] = list = new();
+            list.Add(o);
+        }
+        foreach (var c in root.Elements("C"))
+        {
+            int x = I(c, "x"), y = I(c, "y");
+            Cells.Add(new CopyCell(x, y));
+            if (I(c, "pattern") is var pattern && pattern != -1)
+                Add(TextureSection.SectionId, new CopyObject(x, y, CopyKeys.OfId(registry, BaseKinds.Pattern, pattern)));
+            if ((string?)c.Attribute("deposit") is { } deposit)
+                Add(DepositSection.SectionId, new CopyObject(x, y, deposit) { Direction = (int?)c.Attribute("depositdirection") });
+            if ((string?)c.Attribute("animal") is { } animal)
+                Add(AnimalSection.SectionId, new CopyObject(x, y, animal) { Direction = (int?)c.Attribute("animaldirection") });
+            if (c.Attribute("resource") is not null)
+                Add(ResourceSection.SectionId, new CopyObject(x, y, CopyKeys.OfId(registry, BaseKinds.Good, I(c, "resource"))) { Amount = I(c, "amount") });
+            if ((string?)c.Attribute("ambient") is { } ambient) Add(AmbientSection.SectionId, new CopyObject(x, y, ambient));
+            if ((string?)c.Attribute("cave") is { } cave)
+                Add(SpawnSection.CavesId, new CopyObject(x, y, cave) { Direction = (int?)c.Attribute("cavedirection") });
+        }
+        foreach (var v in root.Elements("V"))
+        {
+            int x = I(v, "x"), y = I(v, "y");
+            Vertices.Add(new CopyVertex(x, y, I(v, "h")));
+            if ((string?)v.Attribute("doodad") is not { } doodad) continue;
+            bool blocking = registry is not null && registry.TryGet(BaseKinds.Doodad, doodad, out var d) && d.Definition is DoodadDef { Blocking: true };
+            Add(blocking ? DoodadSection.BlockingId : DoodadSection.SectionId, new CopyObject(x, y, doodad) { Direction = (int?)v.Attribute("direction") });
+        }
+        foreach (var e in root.Elements("O"))
+        {
+            string? section = (string?)e.Attribute("layer") switch
+            {
+                "Buildings" => BuildingSection.SectionId,
+                "Ships" => ShipSection.SectionId,
+                "Chests" => ChestSection.SectionId,
+                _ => null,
+            };
+            if (section is null) continue;
+            Add(section, new CopyObject(I(e, "x"), I(e, "y"), (string?)e.Attribute("type") ?? "")
+            {
+                Slot = e.Attribute("slot") is null ? -1 : I(e, "slot"), Amount = I(e, "amount"),
+            });
+        }
+        foreach (var section in ObjectParts.Sections.All().Select(s => s.Id).Concat(parts.Keys.Order(StringComparer.Ordinal)).Distinct())
+            if (parts.TryGetValue(section, out var list)) Parts.Add(new CopyPart(section, list));
     }
 
     /// <summary>
@@ -534,51 +542,54 @@ public sealed partial class MapCopy
         string? Key(string kind, int id) =>
             id != -1 && registry.TryGetById(kind, id, out var e) ? e.Key : null;
         var copy = new MapCopy { Name = name };
+        var parts = new Dictionary<string, List<CopyObject>>(StringComparer.Ordinal);
+        void Add(string section, CopyObject o)
+        {
+            if (!parts.TryGetValue(section, out var list)) parts[section] = list = new();
+            list.Add(o);
+        }
+        var doodads = new List<(string Section, CopyObject Object)>();
         var seen = new HashSet<MapPos>();
         for (int i = 0; i < count; i++)
         {
             int at = 8 + i * 40 + 4;
             int F(int k) => BitConverter.ToInt32(data, at + 4 * k);
             int dx = F(0), dy = F(1);
-            copy.Vertices.Add(new CopyVertex(dx, dy, F(2), Key(BaseKinds.Doodad, F(7))));
+            copy.Vertices.Add(new CopyVertex(dx, dy, F(2)));
+            if (Key(BaseKinds.Doodad, F(7)) is { } doodad)
+                doodads.Add((registry.TryGet(BaseKinds.Doodad, doodad, out var d) && d.Definition is DoodadDef { Blocking: true }
+                    ? DoodadSection.BlockingId : DoodadSection.SectionId, new CopyObject(dx, dy, doodad)));
             copy.Radius = Math.Max(copy.Radius, HexGrid.Distance(new FinePos(0, 0), new FinePos(dx, dy)));
             var cell = HexGrid.CellOfVertex(new FinePos(dx, dy));
             if (!seen.Add(cell)) continue;
             var sv = cell.SampleVertex;
-            copy.Cells.Add(new CopyCell(sv.X, sv.Y, F(3), Key(BaseKinds.Deposit, F(4)), Key(BaseKinds.Animal, F(5)), null,
-                Key(BaseKinds.Sound, F(8))));
+            copy.Cells.Add(new CopyCell(sv.X, sv.Y));
+            if (F(3) != -1) Add(TextureSection.SectionId, new CopyObject(sv.X, sv.Y, CopyKeys.OfId(registry, BaseKinds.Pattern, F(3))));
+            if (Key(BaseKinds.Deposit, F(4)) is { } deposit) Add(DepositSection.SectionId, new CopyObject(sv.X, sv.Y, deposit));
+            if (Key(BaseKinds.Animal, F(5)) is { } animal) Add(AnimalSection.SectionId, new CopyObject(sv.X, sv.Y, animal));
+            if (Key(BaseKinds.Sound, F(8)) is { } ambient) Add(AmbientSection.SectionId, new CopyObject(sv.X, sv.Y, ambient));
         }
+        foreach (var (section, o) in doodads) Add(section, o);
+        foreach (var section in ObjectParts.Sections.All().Select(s => s.Id).Concat(parts.Keys.Order(StringComparer.Ordinal)).Distinct())
+            if (parts.TryGetValue(section, out var list)) copy.Parts.Add(new CopyPart(section, list));
         return copy;
     }
 }
 
 /// <summary>
-/// A copied vertex (<see cref="MapCopy"/>): its offset from the copy's centre, its height, the key of the doodad at exactly it and
-/// the direction the map gives that doodad.
+/// A copied vertex (<see cref="MapCopy"/>): its offset from the copy's centre and its height.
 /// </summary>
 [ModApi(Since = "0.3")]
-public readonly record struct CopyVertex(int X, int Y, int Height, string? Doodad, int? Direction = null);
+public readonly record struct CopyVertex(int X, int Y, int Height);
 
 /// <summary>
-/// A copied cell (<see cref="MapCopy"/>): its sample vertex's offset from the copy's centre, its pattern id (−1: none), the keys of
-/// its deposit and of its first animal, its ground resource, the keys of its first ambient sound and of its animal cave.
+/// A copied cell (<see cref="MapCopy"/>): its sample vertex's offset from the copy's centre.
 /// </summary>
 [ModApi(Since = "0.3")]
-public readonly record struct CopyCell(int X, int Y, int Pattern, string? Deposit, string? Animal, CellResource? Resource,
-    string? Ambient = null, string? Cave = null)
-{
-    /// <summary>
-    /// The direction the map gives the deposit, or null.
-    /// </summary>
-    public int? DepositDirection { get; init; }
+public readonly record struct CopyCell(int X, int Y);
 
-    /// <summary>
-    /// The direction the map gives the animal, or null.
-    /// </summary>
-    public int? AnimalDirection { get; init; }
-
-    /// <summary>
-    /// The direction the map gives the animal cave, or null.
-    /// </summary>
-    public int? CaveDirection { get; init; }
-}
+/// <summary>
+/// What a section holds in a copy (<see cref="MapCopy.Parts"/>): the section's id and its objects in the order they were captured.
+/// </summary>
+[ModApi(Since = "0.4")]
+public sealed record CopyPart(string Section, List<CopyObject> Objects);

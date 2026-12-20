@@ -432,20 +432,17 @@ public sealed class DepotBoxContent : BoxContent
     /// is the store (<see cref="IBuildingView.HomeSettlers"/>, <c>ReferencesSettler::CountByPropertyId</c> S 0053d840 over
     /// <c>Building+0x108</c>) after its <c>+</c> instead.
     /// </summary>
-    [ModApi]
     public IReadOnlyList<GoodSlot> List => list;
 
     /// <summary>
     /// Replaces the ware entry <paramref name="index"/> of <see cref="List"/> until the next reading (a content reader's,
-    /// <see cref="InfoBoxes.ExtendContent"/>, before the box writes its buttons).
+    /// <see cref="InfoBoxes.Extensions"/>, before the box writes its buttons).
     /// </summary>
-    [ModApi]
     public void SetSlot(int index, GoodSlot slot) => list[index] = slot;
 
     /// <summary>
     /// The store's collection flags (<c>GoodFlags</c>): a ware's arrow shows while its flag is on.
     /// </summary>
-    [ModApi]
     public IReadOnlyDictionary<RegistryEntry, bool> Flags => flags;
 
     /// <summary>
@@ -535,7 +532,7 @@ public sealed class DepotBoxContent : BoxContent
 /// <summary>
 /// The store box (<c>InfoBoxDepot</c>, kind 0xd; <c>InfoBoxDepot::Update</c> S 00633b60): the tribe's wares with their stock,
 /// the collection flags, and the castle's soldier tab. A mod changes what it shows and what a click does with an extension
-/// (<see cref="InfoBoxes.Extend"/>) and a reader of its content (<see cref="InfoBoxes.ExtendContent"/>): the reader marks entries
+/// (<see cref="InfoBoxes.Extensions"/>) and a reader of its content (<see cref="InfoBoxes.Extensions"/>): the reader marks entries
 /// (<see cref="DepotBoxContent.SetSlot"/>, e.g. <see cref="GoodSlot.NotAvailable"/>), the extension's
 /// <see cref="InfoBoxExtension.GoodClicked"/> takes a good's click before the collection flag's toggle.
 /// </summary>

@@ -93,7 +93,7 @@ sealed class MirrorOwners(IReadOnlyList<MirrorStart>? starts, int copies)
         foreach (var (id, _, _, _) in buildings) edit.Remove(id);
         foreach (var (id, _, _) in ships) edit.Remove(id);
         foreach (var (_, type, owner, cell) in buildings)
-            if (edit.TribeOf(Kept(owner)) is { } tribe && MapEditing.BuildingTypeFor(tribe, type) is { } own)
+            if (edit.TribeOf(Kept(owner)) is { } tribe && MapEditing.BuildingTypeFor(tribe, type, edit.Map.PlacementClasses) is { } own)
             {
                 edit.PutBuilding(own, Kept(owner), cell);
                 done++;

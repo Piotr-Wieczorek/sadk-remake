@@ -34,7 +34,7 @@ public sealed partial class MapEditing
 
     /// <summary>
     /// The original editor's Chests tool, left button (S 00604dd0 mode 19): where one may stand (<see cref="CanPlaceChest"/>), a
-    /// chest of the good (<see cref="ChestSystem.AddChest"/> S 0052d560, <see cref="Chest.SetContentGood"/> S 005391e0), which takes
+    /// chest of the good (<see cref="ChestSystem.AddChest(int, Sadk.Engine.Simulation.MapPos)"/> S 0052d560, <see cref="Chest.SetContentGood"/> S 005391e0), which takes
     /// the deposit and the doodad of its cell away. The original puts 10 of the good in; here the amount is the caller's. Returns its
     /// id, or none.
     /// </summary>

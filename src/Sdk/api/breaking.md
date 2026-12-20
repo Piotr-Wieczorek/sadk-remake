@@ -9,6 +9,390 @@ minor while the game is 0.x (`docs/development.md` "Versions"); a member to be r
 
 ## 0.4.0
 
+**The computer player's profile by the rule `ai.profile`** (`Core.Game`, `Core.Game.AI`, docs/remake/mod-api.md api-32; source
+compatible but for a named argument).
+
+- `System.Void Core.Game.AI.ComputerPlayerSystem.ActivateComputer(Core.Game.Player player, Sadk.Engine.Simulation.MapPos start, System.Int32 level)`
+  and `default System.Void Core.Game.INewPlayerHandler.ActivateComputer(Core.Game.Player player, Sadk.Engine.Simulation.MapPos start, System.Int32 level)`:
+  the last parameter is `profile` now, the id of the AI profile the player starts with (the original's `level` was that id:
+  1..3 for the set-up's levels 0..2). A call by position and an implementation keep compiling; a call that names the argument
+  `level:` writes `profile:`.
+- Added: the rule `ai.profile` (`IAiProfileRule`, `AiProfileQuery`, `CoreGameAiProfile`, `AiProfileLayer`) and
+  `ComputerPlayerSystem.ProfileFor`, which a new match asks for each computer slot.
+
+Release note: a mod chooses which AI profile a computer slot plays (by slot, tribe, map type or a slot setting of its own).
+
+**The computer players' producer map asks the building roles** (`Core.Game.AI.Needs`, docs/remake/mod-api.md api-32; source
+compatible).
+
+- `Core.Game.AI.Needs.AiProducerQuery.ctor(Sadk.Engine.Content.TribeDef Tribe, System.Int32 Good, System.Boolean Special)` takes a
+  fourth parameter `Roles` (`IAiBuildingRoleRule?`, default null: the original's size test): the match's `ai.buildingRole`,
+  which the base game's `ai.producer` asks for the role `mine` where the original tests `size` 8
+  (`OriginalAiProducer.IsNormal(BuildingDef, IAiBuildingRoleRule?)`). A query made with three arguments compiles as before.
+- Added: `AiData.BuildingRoles`.
+
+Release note: a mod's building that is the computer players' mine is built as a mine for its goods, not as a normal producer.
+
+**A fall credited once** (`Sadk.Engine.Simulation`, `Core.Game.Military`, docs/known-bugs.md "Bugs of the original that core.game
+fixes"; the event was added within 0.4.0).
+
+- Removed: `SoldierKilled.Overkill`, so the record's constructor changed:
+  `Sadk.Engine.Simulation.SoldierKilled.ctor(Sadk.Engine.Simulation.EntityId Victim, System.Int32 VictimPlayer, Sadk.Engine.Registry.RegistryEntry? VictimGood, Sadk.Engine.Simulation.EntityId Killer, System.Int32 KillerPlayer, System.Boolean Overkill)`
+  and `System.Boolean Sadk.Engine.Simulation.SoldierKilled.Overkill { get; init; }`. Instead: the constructor without it.
+  `StrikeRules.TakeDamage` credits a kill and announces `SoldierKilled` only for the hit that takes a soldier's last life point;
+  a hit on a soldier down already shows only as its `SoldierLifeChanged`.
+
+Release note: a soldier felled by one arrow is no longer counted as killed again by a second arrow of the same moment.
+
+**A mod's grid layers in the map file** (`Sadk.Engine.Simulation`, docs/remake/mod-api.md api-15; no line removed or changed).
+
+- Added: `IMapMove.SourceCell` and `SourceVertex` (default members: none), which the map editor's Resize answers;
+  `GridLayerStore.MapSectionOf`, `MapSectionPrefix`, `MapSectionVersion`. A map of the remake's format keeps each declared
+  layer's held planes in a section `world.grids.<layer>` owned by the declaring mod; a world built from the map starts with them.
+  An `IMapMove` of a mod's own needs nothing new: a layer then moves each old value to where its cell goes.
+
+Release note: a mod's map layer is saved with the map in the editor and moves with Resize.
+
+**The base game's per-player grids sized to the match** (`Core.Game.Map`, docs/remake/mod-api.md api-15; source compatible).
+
+- Behaviour, no line changed: `MapSystem` holds a plane of exploration for a player slot once a cell is explored for it and a
+  plane of construction flags once they are computed for it (an active player); `IsExplored` and `ConstructionFlagsAt` of a
+  slot without one, a slot beyond eight included, give false and 0 (before: the all-zero plane of slots 0 to 7, an exception
+  beyond); `RevealHexArea` and `SetConstructionFlags` take any slot from 0. `IMapView.Layer<byte>(MapLayer.Exploration,
+  player)` of a slot without a plane is empty.
+- Marked from 0.4.0 on: `MapSystem.ExplorationSlots`, `ConstructionSlots` (the slots that hold a plane).
+- Saves: the remake writes the exploration as `Map Exploration` v2 (the planes held, a byte a cell, any slot); earlier builds
+  do not read a 0.4.0 save; a 0.4.0 build reads every earlier save and the original's (v1). A map file keeps v1.
+
+Release note: a big map's match holds less memory and its saves are smaller (the player slots nobody sits in keep no grids).
+
+**The god mode through the cheat pieces** (`Core.Game.Debug`, docs/remake/mod-api.md api-33; source compatible).
+
+- `type class Core.Game.Debug.CoreGameJackpotCheat : Core.Game.Debug.ICheat [SlotImplementation("debug.cheat.jackpot")]`
+  implements `Core.Game.Debug.IGoodsCheat` now (new in 0.4.0: a cheat that hands out goods, `Goods(world, player)`; the base
+  one gives `Cheats.JackpotGoods` of the player's tribe); nothing else of it changed.
+- Behaviour, no line changed: the god mode's sight is the mod set's cheat `CheatNames.Explore` (at the start and when the mode
+  is switched on, when it accepts the player) and its depots are topped up with the goods of the cheat `CheatNames.Jackpot`
+  (an `IGoodsCheat`; a piece of that name that is none tops up nothing). With the base game's pieces it does what it did.
+
+Release note: a mod's replaced `WhatCanEyeSee` and `ItsLikeAJackpot` apply to the god mode too.
+
+**The players and the match opened** (`Core.Game`, `Core.Game.MapScript`, docs/remake/mod-api.md api-33; source compatible).
+
+- `type sealed class Core.Game.Chests.ChestSystem : Sadk.Engine.Simulation.SimSystem, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.ISaveSection [BuildOrder(2, Before = "core.game.spawns"), SaveSection(0, After = "core.game.sacrifices"), SimSystem("core.game.chests", After = "core.game.spawns")]`
+  and `type sealed class Core.Game.Sacrifices.SacrificeSystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Military.IMilitarySacrifices, Core.Game.Village.IVillageSacrifices, Sadk.Engine.Simulation.ISacrificesView, Sadk.Engine.Simulation.ISaveSection [SaveSection(0, After = "core.game.mapscript"), SimSystem("core.game.sacrifices", After = "core.game.ai")]`
+  implement `Core.Game.MapScript.ICinematicPause` (the cinematic capability, which `GameCinematic.Begin` and `End` call
+  for every system of the match in tick order); `ChestSystem` also implements `Core.Game.Editing.IEditorSetUp` (the map
+  editor's set-up capability, which `EditorWorlds.Build` and `ExportMap` call in tick order).
+- `type sealed class Core.Game.Navy.NavySystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Military.IMilitaryNavy, Core.Game.Navy.IVillageNavy, Core.Game.Net.IStreetNetHooks, Core.Game.Sacrifices.ISacrificeNavy, Core.Game.Settlers.ISettlerShips, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapPartSource, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.IMotionSource, Sadk.Engine.Simulation.INavyQueries, Sadk.Engine.Simulation.IRenderInputSource, Sadk.Engine.Simulation.ISaveSection [BuildOrder(2, Before = "core.game.settlers"), SaveSection(1), SimSystem("core.game.navy", After = "core.game.military")]`
+  and `type sealed class Core.Game.Village.VillageSystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Entities.IResourceLinkHandler, Core.Game.INewPlayerHandler, Core.Game.Net.IStreetNetHooks, Core.Game.Settlers.IConstructorJobs, Core.Game.Settlers.ISettlerBuildings, Core.Game.Settlers.ISettlerHomes, Core.Game.Settlers.ISettlerWorkplaces, Core.Game.Settlers.ISpecialistJobs, Core.Game.Settlers.IWorkerJobs, Core.Game.Transport.ITransportVillage, Sadk.Engine.Simulation.IBuildingBuffsView, Sadk.Engine.Simulation.IComponentView, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.IPlayerBuildingsView, Sadk.Engine.Simulation.IPlayerStockView, Sadk.Engine.Simulation.IRenderInputSource, Sadk.Engine.Simulation.ISaveSection, Sadk.Engine.Simulation.IUpgradeQueries, Sadk.Engine.Simulation.IWorkBehaviourView [SaveSection(0, After = "core.game.players"), SimSystem("core.game.village", After = "core.game.mapbatch.begin")]`
+  implement `Core.Game.Editing.IEditorSetUp`; nothing else of these types changed.
+- Behaviour, no line changed: `Player.IsEnemyOf` asks `players.hostility` while a mod layers it or a relation is set;
+  `Player.GetsStartBonus` and `MinesNeedFood` ask `players.startLevel` while a mod layers it; a new game's start is
+  `match.playerStart`'s plan; the low-stock warnings are `players.lowStock`'s. With the base game alone each computes what it
+  computed before.
+- Marked from 0.4.0 on: `IHostilityRule`, `HostilityQuery`, `CoreGameHostility`, `PlayerRelation`,
+  `PlayerRelationChanged`, `PlayerTeamChanged`, `PlayerTable.SetRelation`, `RelationOf`, `IsEnemy`, `SharesSight`,
+  `RevealAllies`, `Player.SharesSightWith`, `RelationTo`, `PlayerRow.Enemies`, `IsEnemyOf`; `IStartLevelRule`,
+  `StartLevelQuery`, `CoreGameStartLevel`, `IPlayerStartRule`, `PlayerStartQuery`, `StartPlan`, `CoreGamePlayerStart`,
+  `PlayerStarted`; `ILowStockRule`, `LowStockQuery`, `CoreGameLowStock`, `PlayerTable.LowStockOf`;
+  `PlayerTable.TransferAssets`, `PlayerAssetsTransferred`, `StreetNetSystem.SpawnCarrier`; `ICinematicPause`,
+  `GameCinematic`; `IEditorSetUp`; `ICheat`, `CheatNames`, `CoreGameExploreCheat`, `CoreGameJackpotCheat`, `CheatCommand`, `Cheats`
+  (`JackpotAmount` a property now, no longer a constant).
+
+Release note: a mod makes alliances, truces and vassals between players, gives a slot its own handicap and start, changes
+what a player is warned of running short of, hands a realm over, keeps its own systems still during a cinematic,
+brings or replaces a cheat and shows its own section's objects in the map editor.
+
+**Declared grid layers** (docs/remake/mod-api.md M7, api-15; no line removed or changed).
+
+- Behaviour, no line changed: the tick driver publishes the world's grid list (`World.GridLayers.Published`: one of each
+  `[PublishedGrid]` class, then the declared layers) instead of making the catalog's grids itself; a match without a declared
+  layer publishes, saves, hashes and checks what it did. `IMapView` gains `Layer<T>` with a default body (empty), so a mod's own
+  map view compiles unchanged; core.game's dirty tracking of the grid states and object layers is the engine's `DirtyTiles`.
+- Marked from 0.4.0 on: `IGridLayerType`, `GridLayerType<T>`, `GridLayerTypes`, `GridExtent`, `GridLayer`, `GridLayer<T>`,
+  `GridLayerStore`, `World.GridLayers`, `IMapView.Layer<T>`, `MapSystem.Layer<T>`, `GridMirror.Layer<T>`,
+  `PublishedGrid.ElementType`, `PublishedGrid.Plane`, `DirtyTiles`; the object layers by entity kind `MapLayer.ObjectsOf`,
+  `MapLayer.ObjectsPrefix`, `MapLayer.CellLayerOf`, `IMapView.ObjectAt(MapPos, EntityKind)` (a default body),
+  `MapSystem.ObjectAt(MapPos, EntityKind)`, `GridMirror.ObjectAt(MapPos, EntityKind)`, `GridLayerStore.ObjectsOf`.
+
+Release note: a mod keeps per-cell state of the map in a grid layer it declares by name; the game saves it, keeps it in
+lockstep, sends its changes to the interface and lets the interface read it by name, as the map's own grids.
+
+**A waiting order announced once per spell** (`Core.Game.Village`, docs/remake/mod-api.md M5, api-27; `OrderUnserved` is new in
+0.4.0, so no released mod used the removed lines).
+
+- `Core.Game.Village.OrderUnserved.ctor(System.Int32 Player, Sadk.Engine.Registry.RegistryEntry Good, System.Int32 Category, Sadk.Engine.Simulation.EntityId Node, System.Int32 Orders)`
+  becomes `OrderUnserved(EntityId Order, int Player, RegistryEntry Good, int Category, EntityId Node)`: one event per order,
+  once when it begins to wait without a supplier, instead of one per node at every visit.
+- `System.Int32 Core.Game.Village.OrderUnserved.Orders { get; init; }`: gone; the waiting orders are
+  `VillageSystem.UnservedOrders`, and `OrderSupplierFound` (or the order's `SettlerOrderRemoved`) ends a spell.
+
+Release note: a mod hears when a settler order starts and stops waiting for a supplier, once each.
+
+**The profile, the host and the main menu opened** (docs/remake/mod-api.md M11, M13, api-38; source compatible for a mod
+that declares its panels in `intents.xml`, which all of the shipped mods do).
+
+- `Core.MainMenu.MenuPanel.ctor(System.String Id, System.String Back = "PanelMain", System.Int32 Preset = -1, System.String Limit = "LogoSettlers", System.Boolean Rows = true)`
+  takes a sixth parameter, `string? Controller = null`: the panel's controller by name (`MenuPanelControllers.Registry`). A
+  mod that builds the record in C# compiles unchanged and is built again; a declaration in `intents.xml` sets
+  `<Set name="controller" value="…"/>` or leaves it out.
+- Behaviour, no line changed: the campaign panel's behaviour is core.mainmenu's controller `core.mainmenu.campaign`
+  (`CampaignPanelController`), no longer code of the menu by the panel's name; the game's host provides the player's
+  `UserProfile` as a service of the set and walks its consumers of a set (`ModSetConsumers`) in the order it called them
+  before, except that the mouse cursors are released before the sounds; the lobby camera takes a preset the registry has
+  (`LobbyCameraPresets`) beside the exe's three.
+- Marked from 0.4.0 on: `UserProfile.Section`, `HasSection`, `RemoveSection`, `OwnElements`; `ModSetConsumer`,
+  `ModSetConsumers`; `IMenuPanelController`, `MenuPanelContext`, `MenuPanelControllers`, `CampaignPanelController`,
+  `MainMenuButton`; `LobbyCameraPresets`, `LobbyCameraPreset`, `LobbyLodClasses`, `LobbyRenderCategory`, `LobbyGfxClasses`,
+  `LobbyGfxClass`.
+
+Release note: a mod keeps per-player data in its section of the profile, takes the loaded set in the host's order, gives its
+main menu panel a controller and a camera preset of its own, and names how the lobby village draws a class of its own.
+
+**One layout interpreter: every widget kind global, the widgets open, fonts and button styles as theme data**
+(`Sadk.Presentation/Ui`, docs/remake/mod-api.md M12, api-26; a break in source for a mod that registered the avatar kind or
+filled a builder's own kinds).
+
+- `static System.Void Core.Game.Rendering.Avatars.AvatarView.Register(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Rendering.RenderContext rc)`
+  `AvatarView.Register(Registrar to, RenderContext rc)`: the kind is an entry of `UiWidgetKinds.Registry` in a match's
+  scope, which core.game registers when the match opens; a mod's layout in a match builds `avatar` elements without it.
+- Unmarked, removed: `UiBuilder.Kinds` (the kinds of one builder). Every kind is an entry of `UiWidgetKinds.Registry`
+  (`ctx.Register(UiWidgetKinds.Registry, "mykind", () => new MyWidget())`) and reaches every layout of its scope; the kinds the interpreter builds itself are `UiWidgetKinds.Base` (also `comboboxnew`, `listbox2`,
+  `editex`, `dropdownmenu`, `overlaybutton`, `flash`, which screens added to their own builders before).
+- Unmarked, changed: `UiSlider`, `UiTabs`, `UiProgress` and `UiGoodButton` are no longer sealed, and the `Setup` of the
+  first three is `public virtual` (it was internal); `UiNode`, `UiButton`, `UiSlider`, `UiTabs`, `UiProgress` implement
+  `IUiWidget`, which the builder calls for every kind.
+- Marked from 0.4.0 on: `UiBuilder` (with `Intents`, `SetupPlain`, `Emit`, `ActionMeta`: an element's `action="intent"`
+  emits the intent when the control is pressed), `UiElement`, `UiTemplates`, `UiText`, `UiPicture`, `UiTipLayout`,
+  `IUiWidget`, `IUiTipOwner`, `UiNode`, `UiButton`, `UiGoodButton`, `UiGoodList`, `CountColour`; the theme data
+  `UiButtonStyles` with `UiButtonStyle` (`engine.buttonStyles`) and `UiLayoutFonts` with `UiLayoutFont`
+  (`engine.layoutFonts`); the kinds' constants (`MainMenuButton.Kind`, `MenuScroller.Kind`, `KeyBindingBox.Kind`,
+  `UiClockSymbol.Kind`, `ChatPanel.Kind`) and `MainMenuMod.RegisterEntries`.
+- Behaviour, no line changed: `UiFonts` and `TextPlacement.CaptionPoint(Vector2, int, Vector2, Vector2I)` read the theme
+  data; with no entry of a mod's they give what they gave before.
+
+Release note: a mod adds a widget kind once and every layout of its scope builds it, binds a button to an intent in its
+layout (`action="mymod.go"`), and adds or replaces a button style or a font the layouts name.
+**The selection's decisions as presentation rules; the hover tips, the placement classes' looks, the message kinds and the
+map scripts' interface handlers as registries** (`Core.Game.Rendering.Selection`, `.BuildMode`, `.Messages`,
+docs/remake/mod-api.md api-34, api-36).
+
+- `static readonly Sadk.Engine.Mods.RegistryKey<System.Func<Sadk.Engine.Simulation.IWorldView, System.Int32, Core.Game.Rendering.Selection.SelectionTarget, System.String?>> Core.Game.Rendering.Selection.InfoBoxes.Choices`
+- `static System.String? Core.Game.Rendering.Selection.InfoBoxes.Choose(Sadk.Engine.Simulation.IWorldView world, System.Int32 local, Core.Game.Rendering.Selection.SelectionTarget target) [ReadsWorld()]`
+  a layer of the presentation rule `selection.box` (`[SlotImplementation] class MyBox(ISelectionBoxRule below) :
+  SelectionBoxLayer(below)`, returning the box's name or `base.Box(q)`); the box a selection opens is
+  `menuSelection.Decisions.Box.Box(new SelectionBoxQuery(world, local, target))`, the base game's alone
+  `SelectionDecisions.Base`.
+- Added: `ISelectionBoxRule` (`selection.box`), `ISelectionActionsRule` (`selection.actions`), their queries and core.game's
+  `CoreGameSelectionBox` and `CoreGameSelectionActions`, `SelectionDecisions`; `HoverTips`, `HoverTipSource`,
+  `HoverTipQuery`; `PlotLooks`, `PlotLook`, `PlotLift`, `PlotLookSet`; `IBuildOverlay.Looks` (a default member: an overlay
+  of a mod compiles unchanged); `MessageKinds`, `MessageKind`; `ScriptUiPresenter`, `ScriptUiHandler`, `ScriptUiHandlers`;
+  `MinimapSymbols` and `MapSymbolDef`.
+- Unmarked, changed: `MenuSelection` takes the set's decisions as its last constructor argument (null: the base game's);
+  `MessageTypes` is `MessageKinds` (`MessageKinds.Of(type)`, `MessageKinds.TypeOfFilterEntry(entry)`), and
+  `MessageListModel.Filter` is gone (`Shows(type)`, `SetFilter(type, on)`); `BuildMenuModel.For`, `.Tab`, `.FirstTab`,
+  `.HelpKey`, `ConstructionIcons.IconIndex`, `InfoMapRules.Lift` and `BuildingRules.DemolitionDust` take the looks of the
+  world's placement classes as a last argument (null: the base game's classes); `StreetPreview.OnWater` is the kind's.
+- Behaviour, no line changed: the world hover tooltip's tests, the build menu's tabs and help, the construction overlay's
+  icons, the info overlay's lift, the demolition's dust and the selection's pick of a large building read the registries;
+  core.game's entries are the original's tests, so the base game shows the same.
+
+Release note: a mod picks the info box of a selection and the actions of the base game's boxes as presentation rules
+(`selection.box`, `selection.actions`), adds hover tips, gives a placement class of its own a tab, an icon and a look,
+and adds message kinds and map script interface handlers by name.
+
+**The audio's decisions as presentation rules, its sounds as a typed event** (`Sadk.Presentation/Audio`, docs/remake/mod-api.md
+M2, api-37; the audio was not marked before 0.4.0, so a mod built against 0.3 that used it compiles against the lines below).
+
+- Changed within 0.4.0 (the line was never released): `Sadk.Presentation.Audio.AudioRules.ctor(Sadk.Presentation.Audio.IAudibleRule audible)`
+  takes all five rules, `AudioRules(IAudibleRule, IEmitterTargetRule, IDuckingRule, ITrackPickRule, IBattleMusicRule)`; a mod
+  does not build one, it asks `SoundSystem.Rules` or `AudioRules.From`.
+- Unmarked, changed: `SoundSystem(SoundLibrary, ISoundOutput, Random?)` takes the set's rules,
+  `SoundSystem(SoundLibrary, ISoundOutput, AudioRules, Random?)` (`AudioRules.None` without a set); the event
+  `SoundSystem.Started` (`player, id, entry` as strings and ids) is `SoundSystem.OnStarted(Action<SoundStarted>)`, and a mod
+  registers a consumer of `SoundEvents.Started` instead; `AudioMath.Duck`, `.EffectGain`, `.EmitterGain` and `.MusicTarget`
+  are core.game's `CoreGameDucking`.
+- Behaviour, no line changed: the audibility of an effect, an emitter channel's target, the ducking, the playlist's next
+  track and the battle music are the mod set's presentation rules (`audio.audible`, `audio.emitterTarget`, `audio.ducking`,
+  `audio.pickTrack`, `audio.battleMusic`), core.game's the original's as before; a set without core.game stands silent.
+- Unmarked, changed: the constants of `UiSounds` are roles (`UiSounds.Click` is `"click"`, no longer `"uiClick0"`), whose
+  sounds core.game's `audio/ui.xml` names; `UiSounds.Play` and `AudioService.PlayUi` take a role or, as before, a sound's
+  name, so a mod built against 0.3 that played `UiSounds.Click` (compiled in as `"uiClick0"`) still sounds the same.
+  The message kinds' sounds (`MessageKind.Sound`) are the roles `message1` / `message0`.
+- Marked from 0.4.0 on: the whole audio system (`AudioService`, `MenuMusic`, `UiSounds`, `SoundSystem` and its players,
+  `SoundLibrary`, `SoundEntry`, `AudioBuses`, `AudioMath`, `ISoundOutput`, `GodotSoundOutput`, `MatchAudio`,
+  `GameMusicState`, …); `AudioService` is a service of the set (the host's `ModHost.ProvideServices`) and of a running
+  match beside `MatchAudio`.
+
+Release note: a mod changes how the game sounds by name (a presentation rule over `audio.pickTrack`, `audio.audible`, …) and
+hears every sound that starts (`SoundEvents.Started`).
+**The slot scope of settings** (`[SlotSetting]`, `SettingScope.Slot`, `MatchSlot.Values`, docs/remake/mods.md §6.2; no line of
+the marked surface removed, a mod built against 0.3 compiles unchanged).
+
+- Added: `SettingScope.Slot` (appended after `User`), `SlotSettingAttribute`, `MatchSlot.Values` and `MatchSlot.WithValue`,
+  `MatchSettings.SlotDeclarations`, `.SlotValue`, `.SlotValues`, `.SlotRecord`.
+- Behaviour, no line changed: two `MatchSlot`s are equal when their `Values` hold the same entries too (a record's equality
+  compared the dictionary by reference); `MatchSetup.FormatVersion` is 8, and a set-up whose slots hold a value writes form 8
+  (one without writes the form and bytes it wrote before).
+- Behaviour, no line changed: `ModSettings.Get`, `Value` and `Set` refuse a slot setting, as `Get` refuses a match setting
+  (its values are each set-up's); `SetValues` leaves a stored value of one out.
+- Behaviour, no line changed: a `ComponentState` class's `[StartupSetting]`, `[MatchSetting]` and `[SlotSetting]` properties
+  take the match's values on every state its type makes; a mod whose state class names a setting nobody declares no longer
+  loads (before, the attribute was ignored there).
+
+Release note: a setting may have a value per player slot (`[SlotSetting]`): its values are the match set-up's, a property
+takes them as an `IReadOnlyList<T>` by slot, and a set-up without them keeps its bytes.
+
+**The game's analyzers in the SDK** (`sdk/analyzers/Sadk.Analyzers.dll`, docs/remake/mods.md §6.2; no line of the marked
+surface changed).
+
+- Behaviour, no line changed: a mod built with the SDK's `Mod.props` gets the analyzers: a simulation assembly that reads a
+  setting by its name (`ModSettings.Get`, `Value`, `GetMatchDefault`, `MatchDefault`, `NextValue`, `MatchSettings.Get`,
+  `Value`) no longer builds (error SADK1003); take the setting as a `[StartupSetting]`, `[MatchSetting]` or `[SlotSetting]`
+  property. The game runs the same analyzers over a source mod's simulation part, which then no longer loads. Client code
+  is not checked. The open-by-default rule (SADK1001) checks only core.game's own projects.
+
+Release note: a mod's simulation code that reads a setting by its name is now an error (SADK1003) when built with the SDK
+and when loaded as source.
+
+**The base game's settings by attribute, the settings sections as a registry, typed options items** (`[OptionsTab]`,
+`ModSettingAttribute.Unlisted`, `SettingsSections`, `OptionsItem`, `OptionsControlKinds`, docs/remake/mods.md §6.2; the
+options plan and every declaration as before, `SettingsDumpTests`).
+
+- Removed: `System.Void Core.Game.Rendering.CoreGameSettings.Declare(Sadk.Engine.Mods.ModSettings s)`,
+  `System.Void Core.MainMenu.MainMenuSettings.Declare(Sadk.Engine.Mods.ModSettings s)`,
+  `System.Void Core.MapEditor.EditorSettings.Declare(Sadk.Engine.Mods.ModSettings s)`, and the interface of
+  `type sealed class Core.MapEditor.EditorSettings : Sadk.Engine.Mods.ISettingsStage`: the three classes declare their settings
+  by attributes (core.game's, core.mainmenu's and core.mapeditor's code is read as any mod's), so they are no settings stage.
+  Replacement: nothing to call; a tool or a test without a mod set declares them with `CoreGameSettings.DeclareAll(s)` and
+  `EditorSettings.DeclareAll(s)` (core.game's, core.mapeditor's), or `s.DeclareMod("core.mainmenu", new[] { typeof(MainMenuSettings) })`.
+  `MainMenuSettings` is a static class.
+- Added: `OptionsTabAttribute` (a tab by attribute), `ModSettingAttribute.Unlisted`; `SettingsSections`, `SettingsSectionEntry`
+  and `EngineOptions.Sections` (the registered sections with their owner and control prefix); the section model
+  `SettingsSection`, `SettingsSectionAttribute`, `SettingAttribute`, `SettingsSchema`, `SettingInfo` marked (unchanged);
+  core.game's `OptionsItem`, `OptionsValue`, `OptionsControlKind`, `OptionsControlKinds` (`Registry`, `Base`, `Of`).
+- Unmarked, changed: `EngineOptions.Sections` was the list of section types and is the registry; `OptionsLayout.Generic`,
+  `.ModElement`, `.ModSlider` and `.ControlPrefixes` are gone (`OptionsLayout.Element(item)`, `OptionsItem.OfEngine`, `.OfMod`,
+  `SettingsSectionEntry.ControlPrefix`), and `OptionsLayout.SliderOf`, `.SliderValue`, `.SettingValue` take a
+  `SettingDescriptor`.
+- Behaviour, no line changed: `ModSettings.DeclareMod` declares every class's `[OptionsTab]` before the sections.
+
+Release note: a mod adds an options tab by attribute and shows its settings by a control kind of its own
+(`OptionsControlKinds.Registry`).
+
+**The HUD's services, the in-game menu and the typed commands as registries** (`HudFrame.Services`, `GameMenu`,
+`TypedCommands`, docs/remake/mods.md §14.5; no line of the marked surface removed, a mod built against 0.3 compiles
+unchanged unless it used the unmarked classes below).
+
+- Behaviour, no line changed: the base HUD widgets offer what the others reach as interfaces in `HudFrame.Services`
+  (`IMinimapHud`, `IMessagesHud`, `IStatisticsHud`, `ISelectionPictureHud`, `IGoodsBarHud`, `IMessageFilterHud`,
+  `IGameMenuHud`, `IQuestLogHud`, `IQuestLinesHud`, `ISacrificeTargetsHud`, `ISacrificeBarHud`, `ISacrificeEffectHud`,
+  `IChatHud`, `ITutorialHud`); the frame's accessors (`HudFrame.Minimap`, `.Messages`, `.Menu`, …) read them there. A
+  widget registered under a base element's name that does not offer the base one's interface leaves out what the others
+  showed through it, with one line in the log per widget that needs it.
+- Behaviour, no line changed: the base widgets name what they need built first as `after:` anchors (their orders stay).
+- Unmarked, removed: `HudFrame.Widget<T>(element)` (ask the frame's services for the interface), `GameMenuWidget.Choose`,
+  `.OfferLoad`, `.OffersLoad` (the menu's entries are `GameMenu.Registry`, each emitting its intent
+  `core.game.gamemenu.save` .. `.quit`; `IGameMenuHud.Refresh` asks the entries again), the class `TypedCheats` and
+  `ChatPanel.Cheats` (`TypedCommands.Registry`; `ChatPanel.TypedLine`). The intents that click a widget's parts for
+  unattended runs (`core.game.topbar`, `core.game.requester`, `core.game.loadpanel`, …) are handled by `HudTestHandlers`;
+  their ids and parameters did not change. `MatchView.ToggleFreeFlight` is public (`IMatchCamera`).
+- Behaviour, no line changed: the match part `core.game.camera` offers `IMatchCamera` in the match's services, so it is
+  named among the parts the close undoes.
+
+Release note: the in-game menu and the chat's typed commands are registries a mod adds to (`GameMenu.Registry`,
+`TypedCommands.Registry`); the HUD's widgets reach one another through interfaces in `HudFrame.Services`.
+
+**The match's parts and record consumers through the open registries** (`BaseMatchParts`, `BaseRecordConsumers`,
+docs/remake/mods.md §14.5; no line of the marked surface removed, a mod built against 0.3 compiles unchanged).
+
+- Behaviour, no line changed: `MatchParts.Registry` holds the base game's parts too, under `core.game.<name>` with the
+  orders 100 to 800 (`BaseMatchParts`); `core.game.environment` moved from the order 0 to 800, so it is still installed
+  after the end-of-game dialogs. A mod's part registered with an order below 1000 is now installed between the base game's
+  parts of that order (before: after all of them); without an order (1000) it comes after them as before.
+- Behaviour, no line changed: `MatchServices` entries are put over the match's services once the parts below 1000 are
+  installed (before: once the base game's hand-wired parts were), still before a mod's part of the default order.
+- Behaviour, no line changed: `MatchEvents.OnRecord(handler)` is an entry of `MatchEvents.Records` at the order 1000, so it
+  still gets each record after the base game's consumers; the base game's consumers are named entries below it
+  (`BaseRecordConsumers`) that a mod's part replaces, wraps, leaves out or goes between.
+
+Release note: the match's base parts and the consumers of its tick records are named, ordered registry entries; a mod
+replaces one, leaves it out or puts its own between two (`BaseMatchParts`, `BaseRecordConsumers`).
+
+**One event dispatcher, delivery to base types** (`EventDispatcher`, design-principles §4.5; source compatible unless a
+handler of a base event relied on not seeing the derived ones; a mod built against 0.3 is built again).
+
+- `System.Void Sadk.Engine.Simulation.World.On<T>(Sadk.Engine.Simulation.SimSystem owner, System.Action<T> handler)`
+  Now returns `IEventSubscription` (dispose it to stop). Nothing to change in a mod's source.
+- `protected System.Void Sadk.Engine.Simulation.SimSystem.On<T>(System.Action<T> handler)`
+  Now returns `IEventSubscription`. Nothing to change in a mod's source.
+- Behaviour, no line changed: `World.On<T>`, `SimSystem.On<T>`, `MatchEvents.On<T>` and a C# map script's `On<T>` hand a
+  handler the events of `T` **and of every type derived from it**; before, only events of exactly `T`. The base events with
+  derived types are `EntityAdded` (`BuildingAdded`, `StreetAdded`, `RemainsAdded`, `ProjectileAdded`, `ShipRouteAdded`,
+  `DepositShown`) and `EntityRemoved` (`BuildingRemoved`). A handler of `EntityAdded` or `EntityRemoved` that means one
+  kind tests `e.Kind` (a `GameSystem`'s `OnSettlerSpawned` and `OnSettlerRemoved` do); one that kept state per entity id
+  and assumed it saw no buildings checks the kind before it acts.
+
+Release note: events reach the handlers of their base types too (`On<EntityRemoved>` now also gets `BuildingRemoved`);
+`On<T>` returns a subscription that can be disposed.
+
+**Components on everything: the engine's store** (`ComponentStore`, `World.Components`; a mod that only lists components
+on building types and reads them with `building.Component<T>(name)` compiles unchanged).
+
+- `type sealed record Core.Game.Village.BuildingComponent : System.IEquatable<Core.Game.Village.BuildingComponent>`
+  and its members:
+  `Core.Game.Village.BuildingComponent.ctor(Sadk.Engine.Content.SlotUse Use, Sadk.Engine.Simulation.IComponentType Type, Sadk.Engine.Simulation.ComponentState State)`,
+  `Sadk.Engine.Content.SlotUse Core.Game.Village.BuildingComponent.Use { get; init; }`,
+  `Sadk.Engine.Simulation.IComponentType Core.Game.Village.BuildingComponent.Type { get; init; }`,
+  `Sadk.Engine.Simulation.ComponentState Core.Game.Village.BuildingComponent.State { get; init; }`,
+  `System.String Core.Game.Village.BuildingComponent.Name { get; }`.
+  Replaced by the engine's `ComponentInstance` (`Sadk.Engine.Simulation`), with the same `Use`, `Type`, `State` and
+  `Name`, and `Holder`, `Origin`, `Live`, `Context`; the store makes it, so it has no public constructor.
+- `System.Collections.Generic.IReadOnlyList<Core.Game.Village.BuildingComponent> Core.Game.Village.Building.ComponentStates { get; }`
+  Now `IReadOnlyList<ComponentInstance>`: the listed components in the type's order, then those of the building's kind
+  and of operations, by name.
+- `Core.Game.Village.BuildingComponent? Core.Game.Village.Building.Component(System.String name)`
+  Now returns `ComponentInstance?`.
+- Behaviour, no line changed: `ComponentTypes.Check` accepts components on any definition (before: an error outside
+  building types); `ComponentAction` reaches the component of any entity; a saved building component whose name the
+  building's type does not list is kept as attached by an operation when its type is registered (before: skipped with a
+  warning).
+- The shipped mods' saves: their per-entity and per-player tables are components now, so a save of 0.3 made with one of
+  them loads with a warning and without that state: Archery's wounds (the system `archery.wounds` is gone), Guild's planks
+  per sawmill (`GuildLedger.Planks`), WarehouseBan's bans (the section of `warehouseban.bans`), NavalCombatFix's lent
+  ships, defence holds and waits (`CombatBook.LentShips`, `Holds`, `WaitSince`, `InvasionSystem.WaitStarts`: read-only
+  views now), Hill's held ticks (the system `hill.state` is gone; `Held.Of(world, player)`); a builder promised by
+  BuilderProfession before the save walks home as a plain builder (his promise was his look). The base game's saves are
+  unchanged.
+- The shipped mods' behaviour: Archery's wounds stay with a settler through a change of profession (before: a settler's
+  type change healed them). The others behave as before.
+
+Release note: mods keep state on any entity, a player or the match as components (`World.Components`); a save made with
+Archery, Guild, WarehouseBan, NavalCombatFix, BuilderProfession or Hill under 0.3 loads without those mods' per-entity and
+per-player state.
+
+**Mod states by name** (`ModState`, `ModStates`; mods.md §14.2): a state of a mod's own in a base game's state machine is
+declared by name and numbered by it, the same in every load order; the numbered constants go (a clean break).
+
+- `const System.Int32 Core.Game.Navy.MilitaryMission.FirstModState = 256`
+- `const System.Int32 Core.Game.Navy.ShipExpedition.FirstModState = 256`
+- `const System.Int32 Core.Game.Navy.ShipFerry.FirstModState = 256`
+- `const System.Int32 Core.Game.Settlers.NamedSettler.FirstModState = 256`
+- `const System.Int32 Core.Game.Transport.StreetCarrier.FirstModState = 256`
+
+  Declare each state as `public static readonly ModState Docked = new("mymod.docked");` (the mod's id first). It converts
+  to its number, so a comparison with a state and `Enter(Docked)` compile as before; a `case Docked:` becomes an `if` or a
+  `when` (a `ModState` is no constant). `ModStates.First` (0x100) is the lowest number of a mod state,
+  `ModStates.IsModState(state)` tells one. The load refuses one state name in two mods.
+- The shipped mods' saves: a save of 0.3 with a ship or settler in a mod's state (Fleet's docked ship, NavalCombatFix's
+  pickup and invasion, a herald walking or calling) holds the old number, which no handler knows in 0.4: that ship or
+  settler stands in an unknown state. The base game's saves are unchanged.
+
+Release note: a mod's own states are named (`ModState`) and keep their meaning whatever the load order; a save made under
+0.3 with a ship docked by Fleet, a NavalCombatFix pickup or invasion under way, or a herald loads with those in a state
+nothing drives.
+
 The breaks below are in the game since the release 0.3.3, which came out ahead of 0.4.0 (the maintainer's decision: 0.4.0
 is the reworked mod API) and named them in its notes. A mod that asks for `^0.3` loads in 0.3.3 and is changed where it
 uses one of them.
@@ -51,6 +435,172 @@ game's includes compiles unchanged; one that samples these globals itself is cha
   `sadk_tile_texel` or `sadk_tile_uv` of `shaders/tiles.gdshaderinc` with the shape global that stands beside each
   texture, or through the include that owns the texture (`fow.gdshaderinc`, `terrain/occlusion.gdshaderinc`,
   `buildings/plot_cover.gdshaderinc`, the terrain's own includes).
+
+**The open registries** (docs/remake/mods.md §14.5; a clean break: the static `Register` methods are gone without a
+forwarding member, a mod that registers is changed and built again). Every registry is a `Registry<T>` behind a
+`RegistryKey<T>`; a mod registers with `ctx.Register(key, name, value, order)`, wraps with `ctx.Wrap(key, name, …)`, and
+its entries go with it by its id: no handle, no `ctx.Own`, no `OnUnload` for them.
+
+- `static System.IDisposable Sadk.Presentation.Rendering.WorldLayers.Register(System.String world, System.String name, System.Int32 order, System.Func<Sadk.Presentation.Rendering.IWorldLayer> create)`
+  `ctx.Register(WorldLayers.Of(world), name, create, order)` or `[WorldLayer(world, name, Order = …)]` on the layer class.
+- `static System.IDisposable Core.Game.Rendering.MapLayers.Register(System.String name, System.Int32 order, System.Func<Core.Game.Rendering.IMapLayer> create)`
+  `ctx.Register(MapLayers.Registry, name, create, order)` or `[MapLayer(name, Order = …)]`.
+- `static System.IDisposable Sadk.Presentation.Rendering.WorldServices.Register<T>(System.String world, System.Func<Sadk.Presentation.Rendering.WorldRenderer, T?, T?> create)`
+  `ctx.Register(WorldServices.Of(world), name, ScopeService<WorldRenderer>.Of<T>(create))`.
+- `static System.IDisposable Core.Game.Rendering.MapServices.Register<T>(System.Func<Core.Game.Rendering.MapRenderer, T?, T?> create)`
+  `ctx.Register(MapServices.Registry, name, MapServices.Of<T>(create))`.
+- `type sealed class Sadk.Presentation.Rendering.RenderServices`
+- `System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Type, System.Type>> Sadk.Presentation.Rendering.RenderServices.Offered { get; }`
+- `System.IDisposable Sadk.Presentation.Rendering.RenderServices.Provide<T>(T service)`
+- `System.Void Sadk.Presentation.Rendering.RenderServices.Clear()`
+- `T? Sadk.Presentation.Rendering.RenderServices.Get<T>()`
+  Now `RenderServices : ServiceContainer`; the members are inherited (`Get`, `Provide`, `Wrap`, `Offered`, `Clear`). Nothing to change in a mod's source.
+- `static System.IDisposable Core.Game.Rendering.Hud.HudWidgets.Register(System.String element, System.Int32 order, System.Func<Core.Game.Rendering.Hud.IHudWidget> create)`
+  `ctx.Register(HudWidgets.Registry, element, create, order)` or `[HudWidget(element, Order = …)]`.
+- `static System.IDisposable Core.Game.Rendering.MatchParts.Register(System.String name, System.Func<Core.Game.Rendering.MatchContext, System.IDisposable?> install)`
+- `static System.IDisposable Core.Game.Rendering.MatchParts.Register(System.String name, System.Int32 order, System.Func<Core.Game.Rendering.MatchContext, System.IDisposable?> install)`
+  `ctx.Register(MatchParts.Registry, name, install)` (order 1000, after the base game's, when none is given) or `ctx.Register(MatchParts.Registry, name, install, order)`.
+- `static System.IDisposable Core.Game.Rendering.Selection.InfoBoxes.Register(Core.Game.Rendering.Selection.IInfoBox box)`
+  `ctx.Register<IInfoBox>(InfoBoxes.Registry, box.Name, box)`.
+- `static System.IDisposable Core.Game.Rendering.Selection.InfoBoxes.RegisterChoice(System.Func<Sadk.Engine.Simulation.IWorldView, System.Int32, Core.Game.Rendering.Selection.SelectionTarget, System.String?> choose)`
+  `ctx.Register(InfoBoxes.Choices, name, rule)` (the last registered is asked first).
+- `static System.IDisposable Core.Game.Rendering.Selection.InfoBoxes.Extend(System.String box, System.Func<Core.Game.Rendering.Selection.InfoBoxPart, Core.Game.Rendering.Selection.InfoBoxExtension?> make)`
+- `static System.IDisposable Core.Game.Rendering.Selection.InfoBoxes.ExtendContent(System.String box, Core.Game.Rendering.Selection.BoxContentReader read)`
+- `static System.IDisposable Core.Game.Rendering.Selection.InfoBoxes.ExtendWithContent(System.String box, Core.Game.Rendering.Selection.BoxContentReader read, System.Func<Core.Game.Rendering.Selection.InfoBoxPart, Core.Game.Rendering.Selection.InfoBoxExtension?> make)`
+  `ctx.Register(InfoBoxes.Extensions, name, new BoxExtension(box, make, read))`, `make` or `read` left out as needed.
+- `static System.IDisposable Core.Game.Rendering.Selection.SelectionActions.Register(Core.Game.Rendering.Selection.SelectionAction action)`
+  `ctx.Register(SelectionActions.Registry, action.Name, action)`.
+- `static System.IDisposable Core.Game.Rendering.Selection.SelectionActions.Add(Core.Game.Rendering.Selection.SelectionAction action, params System.String[] boxes)`
+  `SelectionActions.Add(ctx.Registrar, action, boxes…)`, which registers the action and its places.
+- `static System.IDisposable Core.Game.Rendering.Selection.SelectionActions.AddToBox(System.String box, System.String action)`
+  `ctx.Register(SelectionActions.BoxActions, SelectionActions.BoxActionName(box, action), new BoxAction(box, action))`.
+- `static System.IDisposable[] Core.Game.Rendering.Selection.GameActions.Register()`
+  `GameActions.Register(registrar)`; `RendererMod.RegisterEntries(registrar)` registers all of core.game's entries for a tool or a test without a client mod set.
+- `static System.IDisposable Core.Game.Rendering.Characters.CharacterFamilies.Register(System.String family, System.Func<Core.Game.Rendering.Characters.CharacterLibrary, System.String, Core.Game.Rendering.Characters.CharacterVisual?> resolve)`
+  `ctx.Register(CharacterFamilies.Registry, family, resolve)`.
+- `static System.IDisposable Core.Game.Rendering.Buildings.BuildingFlags.Register(Core.Game.Rendering.Buildings.IMilitaryFlagProvider provider)`
+  `ctx.Register(BuildingFlags.Providers, name, provider)` (the last registered is asked first).
+- `static System.IDisposable Sadk.Presentation.Ui.UiTips.RegisterProvider(System.String kind, System.Func<Godot.Control, System.Object?, Godot.Control?> make)`
+  `ctx.Register(UiTips.Providers, kind, make)`.
+- `static System.IDisposable Sadk.Presentation.Lobby.LobbyMaterialProviders.Register(Sadk.Presentation.Lobby.ILobbyMaterials provider)`
+  `ctx.Register(LobbyMaterialProviders.Registry, name, provider)` (the last registered is used).
+- `static System.IDisposable Core.MainMenu.MainMenuConditions.Register(System.String name, System.Func<System.Boolean> holds)`
+  `ctx.Register(MainMenuConditions.Registry, name, holds)`.
+- `System.Void Core.MainMenu.MainMenuMod.OnUnload(Sadk.Engine.Mods.ModContext ctx)`
+  core.mainmenu's entry point has nothing to undo: its condition goes with it. Nothing to change in a mod's source.
+- `static System.IDisposable Core.Game.Editing.EditObjectKinds.Register(Core.Game.Editing.IEditObjectKind kind)`
+  `EditObjectKinds.Register(ctx.Registrar, kind)` (an entry of `EditObjectKinds.Registry`).
+- `type sealed class Core.MapEditor.EditorRegistry<T>`
+- `Core.MapEditor.EditorRegistry<T>.ctor()`
+- `System.Collections.Generic.IReadOnlyList<T> Core.MapEditor.EditorRegistry<T>.All { get; }`
+- `System.IDisposable Core.MapEditor.EditorRegistry<T>.Register(T entry)`
+- `T? Core.MapEditor.EditorRegistry<T>.Get(System.String id)`
+- `event System.Action? Core.MapEditor.EditorRegistry<T>.Changed`
+  Each editor registry is a `RegistryKey<T>`: `ctx.Register(key, entry)` (`EditorEntries`: under the entry's `Id` with its `Order`), `key.All()`, `key.Get(id)`, `key.Current.Changed`.
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.EditorDialogType> Core.MapEditor.MapEditorParts.Dialogs { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.EditorModeType> Core.MapEditor.MapEditorParts.Modes { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.EditorOverlay> Core.MapEditor.MapEditorParts.Overlays { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.EditorRegion> Core.MapEditor.MapEditorParts.Regions { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.EditorTab> Core.MapEditor.MapEditorParts.Tabs { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.SidecarPart> Core.MapEditor.MapEditorParts.Sidecar { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.StatusField> Core.MapEditor.MapEditorParts.StatusFields { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.Logic.LogicConditionType> Core.MapEditor.Logic.LogicParts.Conditions { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.Logic.LogicObjectKind> Core.MapEditor.Logic.LogicParts.ObjectKinds { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.Logic.LogicOperationType> Core.MapEditor.Logic.LogicParts.Operations { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.MapCheck> Core.MapEditor.MapChecks.Registry { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.Generate.MapGeneratorType> Core.MapEditor.Generate.MapGenerators.Registry { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.MapSectionPart> Core.MapEditor.MapSectionParts.Registry { get; }`
+- `static Core.MapEditor.EditorRegistry<Core.MapEditor.Objects.ObjectSection> Core.MapEditor.Objects.ObjectParts.Sections { get; }`
+  The same members as `RegistryKey<T>` fields of the same names (`core.mapeditor.modes`, `.tabs`, … in mods.md §14.5): `ctx.Register(MapEditorParts.Modes, entry)`.
+- `static event System.Action<Core.MapEditor.EditorContext>? Core.MapEditor.MapEditorParts.Closing`
+- `static event System.Action<Core.MapEditor.EditorContext>? Core.MapEditor.MapEditorParts.Opened`
+  `ctx.Register(MapEditorParts.Hooks, name, new EditorHook(Opened: …, Closing: …))`.
+- `static System.IDisposable Core.MapEditor.EditorOverlays.RegisterKind(System.String id, System.String text, System.Int32 order, System.Func<Core.MapEditor.EditorContext, System.Func<Core.Game.Rendering.Objects.MapObjectRecord, System.Boolean>> which)`
+  `EditorOverlays.RegisterKind(ctx.Registrar, id, text, order, which)`.
+- `static System.IDisposable Core.MapEditor.Dialogs.EditorPresets.RegisterReader(System.String kind, System.String extension, System.Func<System.Byte[], System.Xml.Linq.XElement?> read)`
+  `ctx.Register(EditorPresets.Readers, EditorPresets.ReaderName(kind, extension), read)`.
+- `static System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.String, Core.MapEditor.MapDataDraw>> Core.MapEditor.MapDataLayers.All { get; }`
+  `MapDataLayers.All` lists `MapDataLayer` records, the entries of `MapDataLayers.Registry`; a mod's layer: `MapDataLayers.Register(ctx.Registrar, layer, order)`, which adds its overlay too.
+- `static System.Collections.Generic.List<Core.MapEditor.Logic.GridFlag> Core.MapEditor.Logic.LogicBase.GridFlags { get; }`
+  Now an `IReadOnlyList<GridFlag>`; a mod's flag: `ctx.Register(LogicBase.GridFlagEntries, flag.Name, flag)`.
+
+Not marked before, changed the same way: `AssetKinds.Register(kind)` (`ctx.Register(AssetKinds.Registry, kind.Name, kind)`),
+`PerformanceHud.Register(source)` (`ctx.Register(PerformanceHud.Sources, name, source)`; for one match
+`c.Registries.Register(PerformanceHud.Sources, name, source, owner)`), `RemakeOnly.ObjectKinds.Add(…)`
+(`ctx.Register(MapContentKinds.Registry, new MapContentKind(id, order, kind, entities))`, below), and the helpers that returned handles
+(`OriginalInfoBoxes.Register()`, `BaseHudWidgets.Register()`, `RichTips.Register()`,
+`CharacterLibrary.RegisterOriginalFamilies()`), which take a `Registrar` now.
+
+Release note: every registry of the presentation is one shape with entries by name, owner and order; mods register
+with `ctx.Register` and keep no handle. The static `Register` methods are gone; the SDK guide's "The open registries"
+shows the new calls.
+
+**The map editor's content by kind and by section** (docs/remake/map-editor.md §4.3, §6.4; a clean break: a mod that reads a
+copy's fields or lists the survey's kinds is changed and built again).
+
+- `static System.Collections.Generic.List<System.ValueTuple<System.String, Sadk.Engine.Simulation.EntityKind?>> Core.MapEditor.RemakeOnly.ObjectKinds { get; }`
+  `MapContentKinds.All()`: the kinds of a map's content (`MapContentKind`, its `RegistryKind` and `Entities`).
+- `static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.RemakeOnlyKind> Core.MapEditor.RemakeOnly.Kinds`
+- `type sealed record Core.MapEditor.RemakeOnlyKind : System.IEquatable<Core.MapEditor.RemakeOnlyKind>`
+- `Core.MapEditor.RemakeOnlyKind.ctor(System.String Kind, Sadk.Engine.Simulation.EntityKind? Entities)`
+- `Sadk.Engine.Simulation.EntityKind? Core.MapEditor.RemakeOnlyKind.Entities { get; init; }`
+- `System.String Core.MapEditor.RemakeOnlyKind.Kind { get; init; }`
+  `ctx.Register(MapContentKinds.Registry, new MapContentKind(id, order, kind, entities))`; the kind is asked by the survey, the
+  replacement, the mod uses, Check map, the status bar, Resize and the import.
+- `Core.MapEditor.Shaping.CopyCell.ctor(System.Int32 X, System.Int32 Y, System.Int32 Pattern, System.String? Deposit, System.String? Animal, Sadk.Engine.Simulation.CellResource? Resource, System.String? Ambient = null, System.String? Cave = null)`
+- `Sadk.Engine.Simulation.CellResource? Core.MapEditor.Shaping.CopyCell.Resource { get; init; }`
+- `System.Int32 Core.MapEditor.Shaping.CopyCell.Pattern { get; init; }`
+- `System.Int32? Core.MapEditor.Shaping.CopyCell.AnimalDirection { get; init; }`
+- `System.Int32? Core.MapEditor.Shaping.CopyCell.CaveDirection { get; init; }`
+- `System.Int32? Core.MapEditor.Shaping.CopyCell.DepositDirection { get; init; }`
+- `System.String? Core.MapEditor.Shaping.CopyCell.Ambient { get; init; }`
+- `System.String? Core.MapEditor.Shaping.CopyCell.Animal { get; init; }`
+- `System.String? Core.MapEditor.Shaping.CopyCell.Cave { get; init; }`
+- `System.String? Core.MapEditor.Shaping.CopyCell.Deposit { get; init; }`
+- `Core.MapEditor.Shaping.CopyVertex.ctor(System.Int32 X, System.Int32 Y, System.Int32 Height, System.String? Doodad, System.Int32? Direction = null)`
+- `System.Int32? Core.MapEditor.Shaping.CopyVertex.Direction { get; init; }`
+- `System.String? Core.MapEditor.Shaping.CopyVertex.Doodad { get; init; }`
+  `CopyCell(X, Y)` and `CopyVertex(X, Y, Height)` are places only; what lies there is in the sections' parts:
+  `copy.ObjectsOf(DepositSection.SectionId)` and the like (`MapCopy.Parts`, `CopyObject`: offset, key, direction, slot, amount,
+  the section's own values).
+- `type record struct Core.MapEditor.Shaping.CopyPlaced : System.IEquatable<Core.MapEditor.Shaping.CopyPlaced>`
+- `Core.MapEditor.Shaping.CopyPlaced.ctor(Core.MapEditor.Shaping.PasteLayer Layer, System.Int32 X, System.Int32 Y, System.String Key, System.Int32 Slot = -1, System.Int32 Amount = 0)`
+- `Core.MapEditor.Shaping.PasteLayer Core.MapEditor.Shaping.CopyPlaced.Layer { get; init; }`
+- `System.Int32 Core.MapEditor.Shaping.CopyPlaced.Amount { get; init; }`
+- `System.Int32 Core.MapEditor.Shaping.CopyPlaced.Slot { get; init; }`
+- `System.Int32 Core.MapEditor.Shaping.CopyPlaced.X { get; init; }`
+- `System.Int32 Core.MapEditor.Shaping.CopyPlaced.Y { get; init; }`
+- `System.String Core.MapEditor.Shaping.CopyPlaced.Key { get; init; }`
+- `System.Collections.Generic.List<Core.MapEditor.Shaping.CopyPlaced> Core.MapEditor.Shaping.MapCopy.Placed { get; }`
+  `copy.ObjectsOf(BuildingSection.SectionId)` (and `ShipSection`, `ChestSection`): `CopyObject` with the same fields.
+- `Core.MapEditor.Shaping.CopyContent.ctor(Core.MapEditor.Shaping.PasteLayer Layer, Sadk.Engine.Registry.RegistryEntry Entry, System.Int32 Count)`
+- `Core.MapEditor.Shaping.PasteLayer Core.MapEditor.Shaping.CopyContent.Layer { get; init; }`
+  `CopyContent(string Section, RegistryEntry Entry, int Count)`: the section's id in place of the layer.
+- `static Core.MapEditor.Shaping.MapCopy Core.MapEditor.Shaping.MapCopy.FromXml(System.Xml.Linq.XElement root)`
+  `MapCopy.FromXml(root, registry = null)`; it reads the files of version 1 too (a registry tells their blocking doodads).
+- `type enum Core.MapEditor.Shaping.PasteLayer : System.Int32`
+- `enum Core.MapEditor.Shaping.PasteLayer.Ambients = 6`
+- `enum Core.MapEditor.Shaping.PasteLayer.Animals = 2`
+- `enum Core.MapEditor.Shaping.PasteLayer.BlockingDoodads = 4`
+- `enum Core.MapEditor.Shaping.PasteLayer.Buildings = 8`
+- `enum Core.MapEditor.Shaping.PasteLayer.Caves = 7`
+- `enum Core.MapEditor.Shaping.PasteLayer.Chests = 10`
+- `enum Core.MapEditor.Shaping.PasteLayer.Deposits = 1`
+- `enum Core.MapEditor.Shaping.PasteLayer.Doodads = 3`
+- `enum Core.MapEditor.Shaping.PasteLayer.Patterns = 0`
+- `enum Core.MapEditor.Shaping.PasteLayer.Resources = 5`
+- `enum Core.MapEditor.Shaping.PasteLayer.Ships = 9`
+- `System.Boolean Core.MapEditor.Shaping.PasteOptions.Puts(Core.MapEditor.Shaping.PasteLayer layer, Sadk.Engine.Registry.RegistryEntry type)`
+- `System.Boolean Core.MapEditor.Shaping.PasteOptions.Uses(Core.MapEditor.Shaping.PasteLayer layer)`
+- `System.Void Core.MapEditor.Shaping.PasteOptions.Use(Core.MapEditor.Shaping.PasteLayer layer, System.Boolean on)`
+  A layer is a section of the object list that copies (`ObjectSection.CopyText`): `Puts(section, type)`, `Uses(section)`,
+  `Use(section, on)` by the section's id (`DepositSection.SectionId`, …); the bool properties (`Deposits`, `Buildings`, …) stay.
+  The kept choices of Copy, Rotate and Mirror are kept under the section's id (`copy.paste.core.mapeditor.objects.deposits`
+  in place of `copy.paste.deposits`): a choice kept before starts at its default once.
+
+Release note: the map editor's Copy, Rotate and Mirror carry what each section of the object list holds, a mod's included;
+a map's content goes by registered kinds (`MapContentKinds`) everywhere the editor lists it; kept copies are written as
+version 2 and the old files still read.
 
 **Ground looks by name** (data, an addition: every file that loaded before loads unchanged; no marked line changed).
 
@@ -276,3 +826,641 @@ large state (a grid over the map per player) may give it in pieces the check tak
 `WriteStatePiece`, `PiecesByMapArea`, `PieceRange`). A tool that read
 `World.ComputeChecksum()` reads `ComputeStateHash()` or `ComputeNetTickCheck(n)`. Command logs and replays of 0.3 are read
 without their checksums and replay unproven.
+
+**Slots in one spelling** (decision 1 of the mod API review, docs/remake/mods.md §14.1; source compatible: a mod written
+with the old attribute names compiles with the warning SADK0005, loads and runs, and the game names it at its start; a mod
+built against 0.3 is built again). `[Slot("name")]` on the contract interface and `[SlotImplementation]` on the class replace
+`[GameRule]` and `[Rule]`; `[Slot("registry", Pieces = true)]` and `[SlotImplementation("name")]` replace `[NamedContract]`,
+`[Named]` and the attributes derived from it.
+
+The attributes, now obsolete (SADK0005). Write `[Slot]` for `[GameRule]`, `[Slot(…, Pieces = true)]` for
+`[NamedContract]`, `[SlotImplementation]` for `[Rule]`, `[SlotImplementation("name")]` for `[Named]` and for each derived
+attribute; `[AiTask("n", After = "x")]` is `[SlotImplementation("n"), AiTaskAfter("x")]`, `[VictoryCondition("n", Title = "t")]`
+is `[SlotImplementation("n"), VictoryConditionTitle("t")]`:
+
+- `type sealed class Core.Game.AI.AiTaskAttribute : Sadk.Engine.Simulation.NamedAttribute, Sadk.Engine.Content.IAiTaskOrder`
+- `type sealed class Core.Game.Military.GarrisonPolicyAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Military.SeaLinkAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Navy.ExpeditionAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Navy.FerryAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Navy.MilitaryMissionAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Sacrifices.SacrificeEffectAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Settlers.NoHomeAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Settlers.SettlerClassAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Transport.CarrierBehaviourAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Transport.FlagAdmissionAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Transport.NextHopAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Transport.PackageChooserAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Transport.ReturnDepotAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Victory.VictoryConditionAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Village.ProductionCycleAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Village.SettlerOrdersAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Work.JobStepKindAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Core.Game.Work.WorkBehaviourAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Sadk.Engine.Simulation.CommandHandlerAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Sadk.Engine.Simulation.ComponentTypeAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Sadk.Engine.Simulation.GameRuleAttribute : System.Attribute`
+- `type class Sadk.Engine.Simulation.NamedAttribute : System.Attribute`
+- `type sealed class Sadk.Engine.Simulation.NamedContractAttribute : System.Attribute`
+- `type sealed class Sadk.Engine.Simulation.PlacementRuleAttribute : Sadk.Engine.Simulation.NamedAttribute`
+- `type sealed class Sadk.Engine.Simulation.RuleAttribute : System.Attribute`
+
+The contracts, declared in the new spelling (the name and the interface are the same). Nothing to change in a mod's source:
+
+- `type interface Core.Game.AI.IAiTask : Sadk.Engine.Simulation.ISlotUseCheck [NamedContract("aiTask")]`
+- `type interface Core.Game.AI.Military.IAiAttackRule [GameRule("ai.attack")]`
+- `type interface Core.Game.AI.Military.IAiStrengthRule [GameRule("ai.strength")]`
+- `type interface Core.Game.AI.Needs.IAiGoodPriorityRule [GameRule("ai.goodPriority")]`
+- `type interface Core.Game.AI.Needs.IAiProducerRule [GameRule("ai.producer")]`
+- `type interface Core.Game.Chests.IChestOpenedRule [GameRule("chests.opened")]`
+- `type interface Core.Game.Entities.IPatternFlushRule [GameRule("map.patternFlush")]`
+- `type interface Core.Game.Military.Barracks.IPromotionOrderRule [GameRule("military.promotionOrder")]`
+- `type interface Core.Game.Military.Barracks.ISoldierUpgradeRule [GameRule("military.soldierUpgrade")]`
+- `type interface Core.Game.Military.IAttackReachRule [GameRule("military.attackReach")]`
+- `type interface Core.Game.Military.IGarrisonPolicy [NamedContract("garrisonPolicy")]`
+- `type interface Core.Game.Military.IGroupSuperiorityRule [GameRule("military.groupSuperiority")]`
+- `type interface Core.Game.Military.ISeaLink [NamedContract("seaLink")]`
+- `type interface Core.Game.Military.IStrikeRule [GameRule("military.strike")]`
+- `type interface Core.Game.Navy.IMilitaryMission [NamedContract("militaryMission")]`
+- `type interface Core.Game.Navy.IRouteCapacityRule [GameRule("navy.routeCapacity")]`
+- `type interface Core.Game.Navy.IShipExpedition [NamedContract("shipExpedition")]`
+- `type interface Core.Game.Navy.IShipFerry [NamedContract("shipFerry")]`
+- `type interface Core.Game.Net.IStreetSplitRule [GameRule("net.streetSplit")]`
+- `type interface Core.Game.Net.IStreetUpgradeRule [GameRule("net.streetUpgrade")]`
+- `type interface Core.Game.Net.IWaterStreetRule [GameRule("net.waterStreet")]`
+- `type interface Core.Game.Sacrifices.ISacrificeEffect : Sadk.Engine.Simulation.ISlotUseCheck [NamedContract("sacrificeEffect")]`
+- `type interface Core.Game.Settlers.IBuilderFinishedRule [GameRule("construction.builderFinished")]`
+- `type interface Core.Game.Settlers.IHomelessSettler [NamedContract("homelessSettler")]`
+- `type interface Core.Game.Settlers.ISettlerClass [NamedContract("settlerClass")]`
+- `type interface Core.Game.Settlers.IStepSpeedRule [GameRule("movement.stepSpeed")]`
+- `type interface Core.Game.Transport.ICarrierBehaviour [NamedContract("carrierBehaviour")]`
+- `type interface Core.Game.Transport.IFlagAdmission [NamedContract("flagAdmission")]`
+- `type interface Core.Game.Transport.IFlagOverflowRule [GameRule("transport.flagOverflow")]`
+- `type interface Core.Game.Transport.INextHop [NamedContract("nextHop")]`
+- `type interface Core.Game.Transport.IPackageChooser [NamedContract("packageChooser")]`
+- `type interface Core.Game.Transport.IReturnDepot [NamedContract("returnDepot")]`
+- `type interface Core.Game.Victory.IVictoryCondition [NamedContract("victoryCondition")]`
+- `type interface Core.Game.Victory.IVictoryConditionRule [GameRule("victory.condition")]`
+- `type interface Core.Game.Village.ILevelPlotRule [GameRule("village.levelPlot")]`
+- `type interface Core.Game.Village.IPlaceBuildingRule [GameRule("village.placeBuilding")]`
+- `type interface Core.Game.Village.IProductionCycle [NamedContract("productionCycle")]`
+- `type interface Core.Game.Village.ISettlerOrders [NamedContract("settlerOrders")]`
+- `type interface Core.Game.Work.IJobStepKind : Sadk.Engine.Simulation.ISlotUseCheck [NamedContract("jobStep")]`
+- `type interface Core.Game.Work.IWorkBehaviour : Sadk.Engine.Simulation.ISlotUseCheck [NamedContract("workBehaviour")]`
+- `type interface Sadk.Engine.Simulation.ICommandHandler [NamedContract("commandHandler")]`
+- `type interface Sadk.Engine.Simulation.IComponentType : Sadk.Engine.Simulation.ISlotUseCheck [NamedContract("component")]`
+- `type interface Sadk.Engine.Simulation.IGroupMembershipRule [GameRule("transport.groupMembership")]`
+- `type interface Sadk.Engine.Simulation.IPlacementRule [NamedContract("placement")]`
+- `type interface Sadk.Engine.Simulation.IProductAmountRule [GameRule("production.productAmount")]`
+
+The base game's implementations, marked in the new spelling. Nothing to change in a mod's source:
+
+- `type class Core.Game.Entities.CoreGamePatternFlush : Core.Game.Entities.IPatternFlushRule [Rule()]`
+- `type class Core.Game.Military.Barracks.CoreGameSoldierUpgrade : Core.Game.Military.Barracks.ISoldierUpgradeRule [Rule()]`
+- `type class Core.Game.Military.Barracks.OriginalPromotionOrder : Core.Game.Military.Barracks.IPromotionOrderRule [Rule()]`
+- `type class Core.Game.Military.GarrisonPolicy : Sadk.Engine.Simulation.StackedPiece<Core.Game.Military.GarrisonPolicy, Core.Game.Military.IGarrisonPolicy>, Core.Game.Military.IGarrisonPolicy [GarrisonPolicy("garrison.original")]`
+- `type class Core.Game.Military.OriginalAttackReach : Core.Game.Military.IAttackReachRule [Rule()]`
+- `type class Core.Game.Navy.MilitaryMission : Sadk.Engine.Simulation.StackedPiece<Core.Game.Navy.MilitaryMission, Core.Game.Navy.IMilitaryMission>, Core.Game.Navy.IMilitaryMission [MilitaryMission("navy.militaryMission")]`
+- `type class Core.Game.Navy.SeaLink : Sadk.Engine.Simulation.StackedPiece<Core.Game.Navy.SeaLink, Core.Game.Military.ISeaLink>, Core.Game.Military.ISeaLink [SeaLink("military.seaLink")]`
+- `type class Core.Game.Navy.ShipExpedition : Sadk.Engine.Simulation.StackedPiece<Core.Game.Navy.ShipExpedition, Core.Game.Navy.IShipExpedition>, Core.Game.Navy.IShipExpedition [Expedition("navy.expedition")]`
+- `type class Core.Game.Navy.ShipFerry : Sadk.Engine.Simulation.StackedPiece<Core.Game.Navy.ShipFerry, Core.Game.Navy.IShipFerry>, Core.Game.Navy.IShipFerry [Ferry("navy.ferry")]`
+- `type class Core.Game.Net.CoreGameStreetSplit : Core.Game.Net.IStreetSplitRule [Rule()]`
+- `type class Core.Game.Net.CoreGameStreetUpgrade : Core.Game.Net.IStreetUpgradeRule [Rule()]`
+- `type class Core.Game.Net.OriginalWaterStreet : Core.Game.Net.IWaterStreetRule [Rule()]`
+- `type class Core.Game.Sacrifices.ArcherAttackSpeedEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.archerAttackSpeed")]`
+- `type class Core.Game.Sacrifices.ArcherHitChanceEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.archerHitChance")]`
+- `type class Core.Game.Sacrifices.BuildingArmorEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.buildingArmor")]`
+- `type class Core.Game.Sacrifices.CarrierSpeedEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.carrierSpeed")]`
+- `type class Core.Game.Sacrifices.CornDoubleProductionEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.cornDoubleProduction")]`
+- `type class Core.Game.Sacrifices.DestroyShipsEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.functionDestroyShips")]`
+- `type class Core.Game.Sacrifices.ExpandTerritoryEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.expandTerritory")]`
+- `type class Core.Game.Sacrifices.ExploreEnemyEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.functionExploreEnemy")]`
+- `type class Core.Game.Sacrifices.ExploreHarborsEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.functionExploreHarbors")]`
+- `type class Core.Game.Sacrifices.ExploreMapEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.functionExploreMap")]`
+- `type class Core.Game.Sacrifices.GoodExchangeEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.functionGoodExchange")]`
+- `type class Core.Game.Sacrifices.MinerNeedNoFoodEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.minerNeedNoFood")]`
+- `type class Core.Game.Sacrifices.NoEffectModifier : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.noEffect")]`
+- `type class Core.Game.Sacrifices.PeaceTimeEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.peaceTime")]`
+- `type class Core.Game.Sacrifices.ProductionSpeedEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.productionSpeed")]`
+- `type class Core.Game.Sacrifices.RunScriptEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.functionRunScript")]`
+- `type class Core.Game.Sacrifices.ShipSpeedEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.shipSpeed")]`
+- `type class Core.Game.Sacrifices.SoldierArmorEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.soldierArmor")]`
+- `type class Core.Game.Sacrifices.SoldierDamageEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.soldierDamage")]`
+- `type class Core.Game.Sacrifices.SoldierHealEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.functionSoldierHeal")]`
+- `type class Core.Game.Sacrifices.SoldierSpeedEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.soldierSpeed")]`
+- `type class Core.Game.Sacrifices.SpawnSoldierEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.functionSpawnSoldier")]`
+- `type class Core.Game.Sacrifices.WorkerPauseEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SacrificeEffect("sacrifice.workerPause")]`
+- `type class Core.Game.Settlers.HomelessSettler : Sadk.Engine.Simulation.StackedPiece<Core.Game.Settlers.HomelessSettler, Core.Game.Settlers.IHomelessSettler>, Core.Game.Settlers.IHomelessSettler [NoHome("settlers.noHome")]`
+- `type class Core.Game.Transport.FlagAdmission : Sadk.Engine.Simulation.StackedPiece<Core.Game.Transport.FlagAdmission, Core.Game.Transport.IFlagAdmission>, Core.Game.Transport.IFlagAdmission [FlagAdmission("transport.flagAdmission")]`
+- `type class Core.Game.Transport.NetNextHop : Sadk.Engine.Simulation.StackedPiece<Core.Game.Transport.NetNextHop, Core.Game.Transport.INextHop>, Core.Game.Transport.INextHop [NextHop("transport.nextHop")]`
+- `type class Core.Game.Transport.PackageChooser : Sadk.Engine.Simulation.StackedPiece<Core.Game.Transport.PackageChooser, Core.Game.Transport.IPackageChooser>, Core.Game.Transport.IPackageChooser [PackageChooser("transport.choosePackage")]`
+- `type class Core.Game.Transport.ReturnDepotChooser : Sadk.Engine.Simulation.StackedPiece<Core.Game.Transport.ReturnDepotChooser, Core.Game.Transport.IReturnDepot>, Core.Game.Transport.IReturnDepot [ReturnDepot("transport.returnDepot")]`
+- `type class Core.Game.Transport.StreetCarrier : Sadk.Engine.Simulation.StackedPiece<Core.Game.Transport.StreetCarrier, Core.Game.Transport.ICarrierBehaviour>, Core.Game.Transport.ICarrierBehaviour [CarrierBehaviour("carrier.street")]`
+- `type class Core.Game.Victory.CoinVictory : Core.Game.Victory.SideSumVictory, Core.Game.Victory.IVictoryCondition [VictoryCondition("victory.coin")]`
+- `type class Core.Game.Victory.ConquerVictory : Core.Game.Victory.SideSumVictory, Core.Game.Victory.IVictoryCondition [VictoryCondition("victory.conquer")]`
+- `type class Core.Game.Victory.DestroyAllEnemiesVictory : Core.Game.Victory.VictoryCondition, Core.Game.Victory.IVictoryCondition [VictoryCondition("victory.destroyAllEnemies")]`
+- `type class Core.Game.Victory.EndlessVictory : Core.Game.Victory.VictoryCondition, Core.Game.Victory.IVictoryCondition [VictoryCondition("victory.endless")]`
+- `type class Core.Game.Victory.ScenarioVictory : Core.Game.Victory.VictoryCondition, Core.Game.Victory.IVictoryCondition [VictoryCondition("victory.scenario")]`
+- `type class Core.Game.Village.CoreGameLevelPlot : Core.Game.Village.ILevelPlotRule [Rule()]`
+- `type class Core.Game.Village.CoreGamePlaceBuilding : Core.Game.Village.IPlaceBuildingRule [Rule()]`
+- `type class Core.Game.Village.ProductionCycle : Sadk.Engine.Simulation.StackedPiece<Core.Game.Village.ProductionCycle, Core.Game.Village.IProductionCycle>, Core.Game.Village.IProductionCycle [ProductionCycle("village.production")]`
+- `type class Core.Game.Village.SettlerOrderService : Sadk.Engine.Simulation.StackedPiece<Core.Game.Village.SettlerOrderService, Core.Game.Village.ISettlerOrders>, Core.Game.Village.ISettlerOrders [SettlerOrders("village.orders")]`
+
+Release note: slots have one spelling, `[Slot]` and `[SlotImplementation]`; the old attribute names still work in 0.4, warn in
+a mod's build (SADK0005) and at the game's start, and will not work in a future version.
+
+**The base game's piece names are core.game's** (api-7 of the mod API review; a break in source: the four name classes moved
+from the engine's namespace `Sadk.Engine.Content` to core.game's, and the engine knows no base-game name). `WorkBehaviourNames`
+is `Core.Game.Work.WorkBehaviourNames`, `SettlerClassNames` is `Core.Game.Settlers.SettlerClassNames`, `AiTaskNames` and
+`IAiTaskOrder` are `Core.Game.AI.…`, `SacrificeEffectNames` is `Core.Game.Sacrifices.SacrificeEffectNames`: change the
+`using`. A mod without a reference to core.game writes the registry names as `Sadk.Engine.Content.SlotRegistries.…`. The
+constants, `Of` and `BaseName` are the same; core.game's data stage now writes a building's base behaviour and a good's base
+settler class into the definition (`CoreGameDataStage.FinalFixes`), so the registry holds the name a reader sees.
+
+- `type static class Sadk.Engine.Content.AiTaskNames`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Arrangement = "ai.arrangement"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Cells = "ai.cells"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Conquered = "ai.conquered"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Construction = "ai.construction"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Destruction = "ai.destruction"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Economy = "ai.economy"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Expansion = "ai.expansion"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Military = "ai.military"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.NeedCreation = "ai.needCreation"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Registry = "aiTask"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Sacrifices = "ai.sacrifices"`
+- `const System.String Sadk.Engine.Content.AiTaskNames.Selection = "ai.selection"`
+- `static System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Content.AiTaskNames.Base { get; }`
+- `static System.Void Sadk.Engine.Content.AiTaskNames.Check(Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.NamedImplementations named, Sadk.Engine.Diagnostics diagnostics)`
+- `type interface Sadk.Engine.Content.IAiTaskOrder`
+- `System.String? Sadk.Engine.Content.IAiTaskOrder.After { get; }`
+- `type static class Sadk.Engine.Content.SacrificeEffectNames`
+- `const System.String Sadk.Engine.Content.SacrificeEffectNames.Registry = "sacrificeEffect"`
+- `static System.String? Sadk.Engine.Content.SacrificeEffectNames.Of(Sadk.Engine.Content.SacrificeEffectType type)`
+- `type static class Sadk.Engine.Content.SettlerClassNames`
+- `const System.String Sadk.Engine.Content.SettlerClassNames.Carrier = "settler.carrier"`
+- `const System.String Sadk.Engine.Content.SettlerClassNames.Constructor = "settler.constructor"`
+- `const System.String Sadk.Engine.Content.SettlerClassNames.Npc = "settler.npc"`
+- `const System.String Sadk.Engine.Content.SettlerClassNames.Registry = "settlerClass"`
+- `const System.String Sadk.Engine.Content.SettlerClassNames.Soldier = "settler.soldier"`
+- `const System.String Sadk.Engine.Content.SettlerClassNames.Specialist = "settler.specialist"`
+- `const System.String Sadk.Engine.Content.SettlerClassNames.Worker = "settler.worker"`
+- `static System.String? Sadk.Engine.Content.SettlerClassNames.Of(Sadk.Engine.Content.GoodDef good)`
+- `static System.String? Sadk.Engine.Content.SettlerClassNames.Of(Sadk.Engine.Content.SettlerType type)`
+- `type static class Sadk.Engine.Content.WorkBehaviourNames`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.AnimalBreeding = "work.animalBreeding"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Catapult = "work.catapult"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Farming = "work.farming"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Fishing = "work.fishing"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Foresting = "work.foresting"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Hunting = "work.hunting"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Idling = "work.idling"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Mining = "work.mining"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Producing = "work.producing"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Registry = "workBehaviour"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Sacrifice = "work.sacrifice"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.Scholar = "work.scholar"`
+- `const System.String Sadk.Engine.Content.WorkBehaviourNames.SettlerBreeding = "work.settlerBreeding"`
+- `static System.String Sadk.Engine.Content.WorkBehaviourNames.BaseName(Sadk.Engine.Content.BuildingWorkingMode mode)`
+- `static System.String Sadk.Engine.Content.WorkBehaviourNames.Of(Sadk.Engine.Content.BuildingDef type)`
+
+Removed with no successor of the same name: one check of every definition's uses, `SlotUses.Check(registry, named,
+diagnostics)` (`[SlotOf]` on the definition's member names the registry), replaces the checks per kind; a mod's own check at
+the load is an `ILoadCheck` (`ModContext.AddLoadCheck`):
+
+- `static System.Void Sadk.Engine.Content.SacrificeEffectNames.Check(Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.NamedImplementations named, Sadk.Engine.Diagnostics diagnostics)`
+- `static System.Void Sadk.Engine.Content.SettlerClassNames.Check(Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.NamedImplementations named, Sadk.Engine.Diagnostics diagnostics)`
+- `static System.Collections.Generic.IEnumerable<Sadk.Engine.Diagnostic> Sadk.Engine.Content.WorkBehaviourNames.Unresolved(Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.NamedImplementations named)`
+- `static System.Void Sadk.Engine.Content.WorkBehaviourNames.Check(Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.NamedImplementations named, Sadk.Engine.Diagnostics diagnostics)`
+- `static System.Void Sadk.Engine.Simulation.PlacementRules.Check(Sadk.Engine.Simulation.SimulationCatalog catalog, Sadk.Engine.Registry.Registry registry, Sadk.Engine.Diagnostics diagnostics)`
+
+The members that name pieces, now marked with `[SlotOf]` (the same type and name). Nothing to change in a mod's source:
+
+- `Sadk.Engine.Content.UseList Sadk.Engine.Content.AiProfileDef.Tasks { get; } [OmitWhenEmpty()]`
+- `System.String Sadk.Engine.Content.GoodDef.SettlerClass { get; set; } [OmitWhenEmpty()]`
+- `Sadk.Engine.Registry.DefList<Sadk.Engine.Content.SlotUse> Sadk.Engine.Content.PlacementSection.Rules { get; }`
+- `Sadk.Engine.Content.SlotUse Sadk.Engine.Content.ProductionSection.Behaviour { get; set; } [OmitWhenEmpty()]`
+- `Sadk.Engine.Registry.DefList<Sadk.Engine.Content.SlotUse> Sadk.Engine.Content.SacrificeDef.NamedEffects { get; } [OmitWhenEmpty()]`
+- `Sadk.Engine.Registry.DefList<Sadk.Engine.Content.SlotUse> Sadk.Engine.Registry.Def.Components { get; } [OmitWhenEmpty()]`
+
+Release note: the names of the base game's work behaviours, settler classes, computer player tasks and sacrifice effects
+moved from `Sadk.Engine.Content` to core.game's namespaces; a definition's uses of pieces are checked by one check over every
+definition kind, a mod's included. The registry checksum changed: a save of 0.3 loads with the warning that its mod set
+differs.
+
+**The members deprecated in 0.3** (each carried `[Obsolete]` with its id for a released version).
+
+- `type class Core.Game.Entities.OriginalPatternFlush : Core.Game.Entities.CoreGamePatternFlush, Core.Game.Entities.IPatternFlushRule [obsolete SADK0002]`
+- `Core.Game.Entities.OriginalPatternFlush.ctor()`
+- `type class Core.Game.Village.OriginalPlaceBuilding : Core.Game.Village.CoreGamePlaceBuilding, Core.Game.Village.IPlaceBuildingRule [obsolete SADK0002]`
+- `Core.Game.Village.OriginalPlaceBuilding.ctor()`
+- `type class Core.Game.Net.OriginalStreetSplit : Core.Game.Net.CoreGameStreetSplit, Core.Game.Net.IStreetSplitRule [obsolete SADK0002]`
+- `Core.Game.Net.OriginalStreetSplit.ctor()`
+- `type class Core.Game.Net.OriginalStreetUpgrade : Core.Game.Net.CoreGameStreetUpgrade, Core.Game.Net.IStreetUpgradeRule [obsolete SADK0002]`
+- `Core.Game.Net.OriginalStreetUpgrade.ctor()`
+- `type class Core.Game.Military.Barracks.OriginalSoldierUpgrade : Core.Game.Military.Barracks.CoreGameSoldierUpgrade, Core.Game.Military.Barracks.ISoldierUpgradeRule [obsolete SADK0002]`
+- `Core.Game.Military.Barracks.OriginalSoldierUpgrade.ctor()`
+  SADK0002. Derive from `CoreGamePatternFlush`, `CoreGamePlaceBuilding`, `CoreGameStreetSplit`, `CoreGameStreetUpgrade`,
+  `CoreGameSoldierUpgrade`: the same classes under the names they have had since 0.3.
+- `System.UInt32 Sadk.Engine.Mods.ModContext.OriginalBuildChecksum { get; init; } [obsolete SADK0001]`
+  SADK0001. It was always 0. A join hash is `NetSession.ContentHash(MatchIdentity.Of(ctx.Simulation, ctx.Registry))`.
+- `const System.Int32 Core.Game.Editing.MapEditing.AiLevels = 3 [obsolete SADK0003]`
+  SADK0003. The levels are data: `MapEditing.ComputerLevels`, `Sadk.Engine.Content.AiLevels.Of(registry)`.
+- `const System.Int32 Core.MapEditor.Shaping.StartMarks.Colours = 8 [obsolete SADK0004]`
+  SADK0004. The colours are the palette's: `Core.Game.Rendering.PlayerPalette.Of(render context).Count`.
+
+Release note: the members 0.3 marked obsolete (SADK0001 to SADK0004) are removed.
+
+**Order categories are a kind** (api-16 of the mod API review, docs/remake/mods.md §14.6; a break in source for a layer of
+`village.orders` that read the category's number):
+
+- `Core.Game.Village.OrderContext.ctor(Core.Game.Village.VillageSystem Village, System.Int32 Player, Sadk.Engine.Registry.RegistryEntry Good, System.Int32 Category)`
+  and `System.Int32 Core.Game.Village.OrderContext.Category { get; init; }`
+  The category is the match's `OrderCategory` (`Core.Game.Village.Orders`): read its flags (`Restock`, `PromotionZone`,
+  `ReleasesUnsupplied`, `Replacement`, `EverySoldierKind`, `AlsoIndexedUnder`) or its `Name` (`OrderCategoryNames`), not its
+  number: `c.Category == 0` becomes `c.Category.Name == OrderCategoryNames.Common`, `c.Category == 3` becomes
+  `c.Category.Restock`. `c.Category.Id` is the original's number where a mod needs it.
+- `Core.Game.Village.Building? Core.Game.Village.VillageSystem.FindSupplierBuilding(System.Int32 player, Sadk.Engine.Registry.RegistryEntry good, Sadk.Engine.Simulation.MapPos pos, System.Int32 category)`
+  Takes the `OrderCategory` (`village.Categories[…]`, `village.CategoryNamed(name)`).
+- `static System.Int32 Core.Game.Village.VillageSystem.OrderCategories { get; }`
+  `village.Categories.Count` (the base game's seven, `OrderCategory.BaseCount`, and a mod's).
+
+Release note: the order categories are an open kind: a mod adds one (`IOrderCategory`, `OrderCategoryKind`) and orders a
+settler under it (`VillageSystem.CreateBuildingOrder(b, good, category)`); `OrderContext.Category` is the category, not its
+number.
+
+**Sacrifice modifiers are a kind** (api-16 of the mod API review, docs/remake/mods.md §14.6; a break in source for a mod that
+read the table by effect type or used its named values):
+
+- `System.Int32 Core.Game.Sacrifices.SacrificeModifiers.Flag(Sadk.Engine.Content.SacrificeEffectType type)`,
+  `System.Single Core.Game.Sacrifices.SacrificeModifiers.OwnBonus(Sadk.Engine.Content.SacrificeEffectType type)`,
+  `System.Single Core.Game.Sacrifices.SacrificeModifiers.HostileDivisor(Sadk.Engine.Content.SacrificeEffectType type)`,
+  `System.Single Core.Game.Sacrifices.SacrificeModifiers.Effective(Sadk.Engine.Content.SacrificeEffectType type)`
+  Take the modifier (`SacrificeModifier`): the base game's through the handles of `SacrificeSystem.ModifierKinds`
+  (`table.Effective(sacrifices.ModifierKinds.CarrierSpeed)`), a mod's from `ModifierKinds.Named(name)`; `Flag(int)` and
+  `Effective(int)` read by the modifier's place (`SacrificeModifier.Index`).
+- `static System.Int32 Core.Game.Sacrifices.SacrificeModifiers.TypeCount { get; }`
+  `SacrificeModifierSet.BaseCount` (the original's fifteen); `ModifierKinds.Count` with a mod's.
+- `System.Single Core.Game.Sacrifices.SacrificeModifiers.Value(System.String name, System.Single neutral = 1)`,
+  `System.Boolean Core.Game.Sacrifices.SacrificeModifiers.HasValue(System.String name)`,
+  `System.Void Core.Game.Sacrifices.SacrificeModifiers.SetValue(System.String name, System.Single value)`,
+  `System.Void Core.Game.Sacrifices.SacrificeModifiers.RaiseValue(System.String name, System.Single value)`
+  A mod's value is a modifier of its own (`ISacrificeModifier`, an id of 15 or more, a combiner such as
+  `RaisedPercentModifier`, whose own rule is what `RaiseValue(name, arg1 / 100)` did), set with `table.Apply(modifier, c)`
+  or a `ModifierEffect(name)`, read with `table.Effective(modifier)` (1.0 unset, as `Value`'s default was).
+- `protected Core.Game.Sacrifices.ModifierEffect.ctor(Sadk.Engine.Content.SacrificeEffectType type)` and
+  `Sadk.Engine.Content.SacrificeEffectType Core.Game.Sacrifices.ModifierEffect.Type { get; }`
+  `ModifierEffect(string modifier)` and `Modifier`: the effect names the modifier it sets (`SacrificeModifierNames.Of(type)`
+  for the original's).
+
+Release note: the sacrifice modifiers are an open kind: a mod declares one with its combiner (`ISacrificeModifier`) and
+reads it as the base game reads its fifteen; the named values of a table are replaced by it.
+
+**Building buffs are a kind** (api-16 of the mod API review, docs/remake/mods.md §14.6; a break in source for a mod or tool that
+read a buff by the enum):
+
+- `type enum Sadk.Engine.Simulation.BuildingBuff : System.Byte` and its members
+  `enum Sadk.Engine.Simulation.BuildingBuff.MinersFed = 0`, `enum Sadk.Engine.Simulation.BuildingBuff.Armor = 1`,
+  `enum Sadk.Engine.Simulation.BuildingBuff.Territory = 2`, `enum Sadk.Engine.Simulation.BuildingBuff.Product = 3`,
+  `enum Sadk.Engine.Simulation.BuildingBuff.ProductionTime = 4`, `enum Sadk.Engine.Simulation.BuildingBuff.WorkerPause = 5`
+  The buffs are core.game's kind `village.buildingBuff` (`IBuildingBuff`, `BuildingBuffNames`, the match's
+  `VillageSystem.BuffKinds`); a buff's place is `BuffKinds.IndexOf(name)`, its effect `IBuildingBuff.Effect`.
+- `Sadk.Engine.Simulation.BuildingBuffState.ctor(System.Byte Applies, System.Byte Holds)`,
+  `System.Byte Sadk.Engine.Simulation.BuildingBuffState.Applies { get; init; }`,
+  `System.Byte Sadk.Engine.Simulation.BuildingBuffState.Holds { get; init; }`,
+  `System.Boolean? Sadk.Engine.Simulation.BuildingBuffState.Item[Sadk.Engine.Simulation.BuildingBuff buff] { get; }`,
+  `const System.Int32 Sadk.Engine.Simulation.BuildingBuffState.Count = 6`
+  The bits are a `uint` (`MaxBuffs` 32 a mod set may have), the indexer takes the buff's place (`state[index]`); the
+  number of buffs is the match's `BuffKinds.Count`.
+
+Release note: the building buffs are an open kind: a mod adds a test of a building over its owner's sacrifice modifiers and
+the effect shown while it holds (`IBuildingBuff`, `BuildingBuffKind`).
+
+**Placement classes are a kind** (api-17 of the mod API review, docs/remake/mods.md §14.6; a break in source for a mod or tool
+that walked a footprint or compared a size mask with the ship site's):
+
+- `static System.Collections.Generic.IEnumerable<Sadk.Engine.Simulation.MapPos> Core.Game.Map.Footprint.Cells(Sadk.Engine.Simulation.MapPos anchor, System.Int32 size)`
+  The footprint is the placement class's: `map.PlacementClasses.Footprint(anchor, size)` (`MapSystem.PlacementClasses`, a
+  `FootprintWalk` that `foreach` walks without allocating and LINQ reads as before); `PlacementClassSet.Base` holds the base
+  game's five for a tool without a world.
+- `static System.Int32 Core.Game.Transport.TransportSystem.ShipSiteSize { get; }`
+  A ship site is a type whose class builds ships: `map.PlacementClasses.ClassOf(type).ShipSite` (`IPlacementClass.ShipSite`;
+  the original's `SizeShip` 0x10).
+- `static System.Collections.Generic.IReadOnlyList<Sadk.Engine.Registry.RegistryEntry> Core.Game.Editing.MapEditing.BuildingTypes(Sadk.Engine.Content.TribeDef tribe)`
+  and `static Sadk.Engine.Registry.RegistryEntry? Core.Game.Editing.MapEditing.BuildingTypeFor(Sadk.Engine.Content.TribeDef tribe, Sadk.Engine.Registry.RegistryEntry type)`
+  Take the map's placement classes as their last argument (`edit.Map.PlacementClasses`), which say which types have a
+  class and which build ships.
+- Behaviour, no line changed: `GameQuery.CanPlaceBuildingAt(size, …)` and the predicates under it test a size mask by the
+  rules of its lowest placement class. For every mask of the original's data (0, 4, 6, 7, 8, 0x10, 0x44, 0x46, 0x47) and for
+  every mask of the land classes (bits 1, 2, 4 with or without 0x20 and 0x40) the answers are the original's; a mask that
+  mixes the mine's bit 8 or the ship site's 0x10 with another bit, which the original's data never has, is now tested as its
+  lowest class (before: as a mixture of both, through the exact compares `size == 8` and `size == 0x10`). A size mask's bits
+  above 0x40 are a mod's classes: the construction flags, `PlacementClassSet.FitsFlags` (the computer players' site test,
+  the build menu's, `logic.map_searchConstructionPlace`) and the footprints read them.
+
+Release note: the placement classes are an open kind: a mod adds a plot of its own, its footprint, ground, slopes and
+clearance (`IPlacementClass`, `PlacementClassKind`), and a building of it carries its bit in its size mask.
+
+**Street kinds are a kind** (api-17 of the mod API review, docs/remake/mods.md §14.6; no line of the marked surface changed,
+`StreetType` keeps its four numbers and a street saves its type as before):
+
+- Behaviour: `StreetTraffic.Update` asks `IStreetUpgradeRule.Upgrades` only for a street whose kind has an upgrade
+  (`StreetKind.UpgradesTo`: the land street) and makes the street that kind; before, a rule's yes made any street the
+  upgraded street. `CoreGameStreetUpgrade` reads the query's kind (`StreetUpgradeQuery.Kind`): `Upgrades` for a kind with an
+  upgrade, `Order` by `UsesCarriers` and `SecondCarrier`; `CoreGameStreetSplit.HalfType` keeps the kind of a street that
+  takes flags (`StreetSplitQuery.Kind`, `StreetKind.TakesFlags`), else the land street. For the base game's four types each
+  answer is the one before. A query made without its kind gets the base game's kind of its type, none for a mod's.
+
+Release note: the street kinds are an open kind: a mod adds a street of its own, carried, rowed or a route, with its upgrade,
+its carriers' speed and its search (`IStreetKind`, `StreetKindPiece`, `IStreetSearchRule`), and `StreetSearch`,
+`AStarQuery` and `IAStarStepCost` are marked.
+**Settings declared on the code that reads them** (docs/remake/mods.md §6.2; source compatible: an attribute as a mod
+writes it compiles unchanged, a mod built against 0.3 is built again).
+
+- `type sealed class Sadk.Engine.Simulation.StartupSettingAttribute : System.Attribute`
+- `System.String Sadk.Engine.Simulation.StartupSettingAttribute.Name { get; }`
+- `type sealed class Sadk.Engine.Simulation.MatchSettingAttribute : System.Attribute`
+- `System.String Sadk.Engine.Simulation.MatchSettingAttribute.Name { get; }`
+  Both now derive from `Sadk.Engine.Mods.ModSettingAttribute`, which has `Name`, and stand on a class too. With a `Default`
+  the attribute declares the setting (bounds, choices, description, section, order beside it); without one it names a
+  setting declared elsewhere, as before. Nothing to change in a mod's source; a mod that declared the setting again in a
+  settings stage drops that line (a second declaration of one name is a load error).
+
+Release note: a setting is declared once, by its attribute (`[StartupSetting("fishFactor", Default = 2, Min = 1, Max = 5)]`,
+`[MatchSetting]`, `[UserSetting]`, `[OptionsSection]`); systems take `[StartupSetting]` and `[MatchSetting]` properties as
+rules and pieces do. A settings stage stays for what no attribute says.
+
+**One descriptor for every setting** (docs/remake/mods.md §6.2; a mod that names the type is changed and built again).
+
+- `Sadk.Engine.Mods.SettingDeclaration? Sadk.Engine.Simulation.MatchSettings.Find(System.String name)`
+- `System.Collections.Generic.IEnumerable<Sadk.Engine.Mods.SettingDeclaration> Sadk.Engine.Simulation.MatchSettings.Declarations { get; }`
+  `SettingDeclaration` is now `Sadk.Engine.Settings.SettingDescriptor`, the descriptor of an engine section's setting
+  (`SettingInfo.Descriptor`) and a mod's alike: `ModId` is `Owner`; `Step`, `Offered`, `TextKey`, `Check` and `Format` are
+  new. The two members return it.
+
+Release note: engine and mod settings share one descriptor (`SettingDescriptor`) and one codec (`SettingValue`).
+
+**The map editor's formats and importers as registries** (`MapFormats.Registry`, `MapImporters.Registry`; docs/remake/map-editor.md
+§6.4, §6.5; mods.md §14.5; api-40). The closed format enum is a registry entry with capability flags and a writer; File, Import
+takes importers by id, the DnG import its first entry.
+
+- `type enum Core.MapEditor.MapFormat : System.Int32`
+  `MapFormat` is a registry entry (`sealed record MapFormat(Id, Text, Order)`, `MapFormats.Registry`): core.mapeditor's
+  `MapFormat.Remake` and `MapFormat.Original` keep their names; a comparison of formats reads a capability flag (`Mods`, `Scripts`,
+  `OwnContent`, `EnvironmentAdditions`, `Sections`, `ModEntries`, `OriginalClients`, `Full`) and a format by id is `MapFormats.Find(id)`.
+- `enum Core.MapEditor.MapFormat.Original = 1`
+- `enum Core.MapEditor.MapFormat.Remake = 0`
+- `static System.String Core.MapEditor.MapFormats.Name(Core.MapEditor.MapFormat format)`
+  `format.Id`.
+- `Core.MapEditor.MapFormat? Core.MapEditor.MapCheck.Format { get; init; }`
+  `MapCheck.RunsIn`: the formats a check runs in, `f => f.OriginalClients` for the original's rules.
+- `static System.Byte[] Core.MapEditor.MapPackages.Build(System.String name, Sadk.Formats.Map.S2mMap map, System.Byte[]? preview, System.Xml.Linq.XElement? editor, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Byte[]> companions, System.Xml.Linq.XElement? previous, Core.MapEditor.MapFormat format = 0, System.Xml.Linq.XElement? requiredMods = null, Sadk.Engine.Simulation.MapContent? content = null)`
+  The format is `MapFormat? format = null` (null: `MapFormats.Default`).
+- `static System.Xml.Linq.XElement Core.MapEditor.MapPackages.Manifest(System.String name, Sadk.Formats.Map.S2mMap map, System.Xml.Linq.XElement? previous, System.String contentHash, System.Boolean hasScript, Core.MapEditor.MapFormat format = 0, System.Xml.Linq.XElement? requiredMods = null, Sadk.Engine.Simulation.MapContent? content = null)`
+  The format is `MapFormat? format = null`.
+- `static System.Collections.Generic.SortedDictionary<System.String, System.Byte[]> Core.MapEditor.OriginalFiles.KeepOriginal(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Byte[]> companions)`
+  `MapFormats.Kept(companions, format)`, by the format's flags.
+- `static System.Boolean Core.MapEditor.OriginalFiles.RemakeOnlyPath(System.String path)`
+  `MapFormats.Kept` (`assets/` without own content, `mods/` without mods).
+- `static Core.MapEditor.RemakeOnly Core.MapEditor.FormatDialog.Survey(Core.MapEditor.EditorContext c)`
+  `FormatDialog.Survey(c, into)`: what the format `into` lacks (null: every addition).
+- `static Core.MapEditor.RemakeOnly Core.MapEditor.RemakeOnly.Survey(Core.Game.Editing.MapEditing edit, Sadk.Engine.Simulation.SimulationCatalog? catalog, System.Byte[]? package, Sadk.Formats.Map.S2mMap map, Core.MapEditor.MapMods? mods = null)`
+  `RemakeOnly.Survey(…, into)`: the same, by the target format's flags.
+- Intent: `core.mapeditor.import.dng {file?, format?}` is `core.mapeditor.import {id, file?, format?}` with
+  `id=core.mapeditor.dng` (`MapImporters.DngId`); a mod's importer is a `MapImporter` with a menu entry of its own.
+
+Release note: a mod adds a map format (with what Save writes beside the package) and an importer of File, Import.
+
+**The map editor's brush forms, mirror shortcuts and mirror rows as registries** (`BrushForms.Registry`,
+`MirrorShortcuts.Registry`, `MirrorRowKinds.Registry`; docs/remake/map-editor.md §3.4, §4.3; mods.md §14.5; api-40).
+
+- `type enum Core.MapEditor.Objects.BrushForm : System.Int32`
+  `BrushForm` is the abstract entry of `BrushForms.Registry` (`Id`, `Text`, `Order`, `HasRadius`, `UsesSize`, `HasStrengths`,
+  `WeightLeavesOut`, `Note`, `NewWeight`, `Cursor`, `Paint`); core.mapeditor's are `SpreadForm` and `ScatterForm`.
+- `enum Core.MapEditor.Objects.BrushForm.Scatter = 1`
+  `BrushForms.ScatterId` (`"scatter"`).
+- `enum Core.MapEditor.Objects.BrushForm.Spread = 0`
+  `BrushForms.SpreadId` (`"spread"`).
+- `Core.MapEditor.Objects.BrushForm Core.MapEditor.Objects.Brush.Form { get; set; }`
+  A `string`, the form's id; `BrushForms.Of(brush.Form)` is the form.
+- `System.Boolean Core.MapEditor.Mirror.MirrorRows.Zones { get; set; }`
+  `rows.IsOn(row)` / `rows.Set(MirrorRowKinds.ZonesId, on)`: the zones are a row of `MirrorRowKinds.Registry`.
+
+Release note: a mod adds a brush form, a shortcut of "Make the map fair" and a row of what Mirror applies to.
+
+**The Environment dialog's tabs and the parameter row kinds as registries** (`EnvironmentTabs.Registry`,
+`GeneratorParameterKinds.Registry`, `LogicParamKinds.Registry`; docs/remake/map-editor.md §3, §3.3, §3.7; mods.md §14.5;
+api-40). The two parameter kinds are records whose static members keep the enum members' names: a mod's source that names
+`GeneratorParameterKind.Integer` or `LogicParamKind.Choice` builds again unchanged; a `switch` over them compares the members
+(`kind == GeneratorParameterKind.Choice`) or their `Id`.
+
+- `type enum Core.MapEditor.Generate.GeneratorParameterKind : System.Int32`
+  `sealed record GeneratorParameterKind(Id, Order, Row)`, an entry of `GeneratorParameterKinds.Registry`; the row of a
+  parameter is built by the entry registered under its kind's id (`GeneratorParameterKinds.Of`).
+- `enum Core.MapEditor.Generate.GeneratorParameterKind.Choice = 2`
+  The static member `Choice` of the same name (id `choice`).
+- `enum Core.MapEditor.Generate.GeneratorParameterKind.File = 3`
+  The static member `File` of the same name (id `file`).
+- `enum Core.MapEditor.Generate.GeneratorParameterKind.Integer = 1`
+  The static member `Integer` of the same name (id `integer`).
+- `enum Core.MapEditor.Generate.GeneratorParameterKind.Number = 0`
+  The static member `Number` of the same name (id `number`).
+- `enum Core.MapEditor.Generate.GeneratorParameterKind.Seed = 4`
+  The static member `Seed` of the same name (id `seed`).
+- `enum Core.MapEditor.Generate.GeneratorParameterKind.Toggle = 5`
+  The static member `Toggle` of the same name (id `toggle`).
+- `type enum Core.MapEditor.Logic.LogicParamKind : System.Int32`
+  `sealed record LogicParamKind(Id, Order, Row)`, an entry of `LogicParamKinds.Registry` (`LogicParamKinds.Of`).
+- `enum Core.MapEditor.Logic.LogicParamKind.Choice = 1`
+  The static member `Choice` of the same name (id `choice`).
+- `enum Core.MapEditor.Logic.LogicParamKind.Entries = 2`
+  The static member `Entries` of the same name (id `entries`).
+- `enum Core.MapEditor.Logic.LogicParamKind.Flag = 3`
+  The static member `Flag` of the same name (id `flag`).
+- `enum Core.MapEditor.Logic.LogicParamKind.Number = 0`
+  The static member `Number` of the same name (id `number`).
+
+Release note: a mod adds a tab to Edit, Environment, and a kind of generator or logic parameters (or replaces the row of one
+of core.mapeditor's kinds by registering its id).
+**Soldier kinds are a kind** (api-18 of the mod API review, docs/remake/mods.md §14.6; a break in source for a mod that names
+a soldier's kind by the enum, reads the kind count as a constant or calls the group strike by kind number):
+
+- `type enum Sadk.Engine.Content.SoldierType : System.Int32` and its members
+  `enum Sadk.Engine.Content.SoldierType.Sword = 0`, `enum Sadk.Engine.Content.SoldierType.Bow = 1`
+- `Sadk.Engine.Content.SoldierType Sadk.Engine.Content.SoldierSection.SoldierType { get; set; }`
+  A soldier good names its kind by number: `SoldierSection.Kind` (`int`; core.game's `SoldierKind.Sword` 0 and
+  `SoldierKind.Bow` 1, a mod's kind its own number), in XML `<Soldier Kind="1"/>` (before `SoldierType="Bow"`). The
+  registry checksum writes the field under its old name, so the base game's checksum is unchanged.
+- `System.Boolean Sadk.Engine.Content.SoldierSection.IsRanged { get; } [RegistryIgnore()]`
+  Whether a soldier fights from afar depends on its kind, which the engine no longer knows: `soldier.IsRanged` for a
+  soldier, `military.KindOf(section.Kind)?.FightsFromAfar(section)` (`SoldierKind.FightsFromAfar`) for a good's data.
+- `const System.Int32 Core.Game.Military.SoldierTable.Kinds = 2`
+  `SoldierTable.KindCount(config)` (the military table's kinds) or `MilitarySystem.KindCount` (the match's kinds);
+  `SoldierKind.BaseCount` for the base game's two.
+- `static System.Single Core.Game.Military.StrikeRules.StrikeMultiplier(System.Int32 kind, System.Int32 standing, System.Int32 hitDamage, System.Int32? targetArmor, System.Boolean targetValid, System.Double superiority)`
+  `StrikeRules.StrikeMultiplier(bool ranged, …)`: the original's formula asked by whether the group fights from afar
+  (`kind == 1` became `ranged`); a soldier's strike asks its kind (`ISoldierKind.StrikeMultiplier`, `GroupStrikeQuery`).
+- `Core.Game.Military.FightSoldierList.ctor()`
+  A fight's side is sized by the match's kinds and made by the fight; a mod reads it (`fight.Sides[side]`).
+
+Release note: the soldier kinds are an open kind: a mod adds one (`ISoldierKind`, `SoldierKindBase`) with its goods and its
+table in the military config, trains it (`Garrisons.SpawnSoldier(b, kind, level)`), sets a building to it
+(`Building.ChangeSoldierKind`), and the base game garrisons it, sends it to attack and fights with it; a soldier good names
+its kind by number (`<Soldier Kind="…"/>`).
+**The settlers' and the work's decisions open** (api-28 of the mod API review, docs/remake/mod-api.md; source compatible:
+every line removed is still there for a mod's code, and no shipped mod changed).
+
+- `protected virtual System.Void Core.Game.Settlers.NamedSettler.SaveOwn(Sadk.Engine.Simulation.SaveWriter w)`,
+  `protected virtual System.Void Core.Game.Settlers.NamedSettler.LoadOwn(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)` and
+  `protected virtual System.Void Core.Game.Settlers.NamedSettler.WriteOwnChecksum(Sadk.Engine.Simulation.ChecksumWriter w)` are declared on `Settler`: a
+  `NamedSettler` overrides them as before (source and binary compatible), and a class derived from one of the base game's
+  classes overrides the same three.
+- `type sealed class Core.Game.Settlers.Npc : Core.Game.Settlers.Settler, Core.Game.Settlers.Kernels.IListedSettler, Sadk.Engine.Simulation.IActionTimerView, Sadk.Engine.Simulation.IEntityView, Sadk.Engine.Simulation.ISettlerView`
+  and `type sealed class Core.Game.Settlers.Soldier : Core.Game.Settlers.Settler, Core.Game.Settlers.Kernels.IListedSettler, Sadk.Engine.Simulation.IActionTimerView, Sadk.Engine.Simulation.IEntityView, Sadk.Engine.Simulation.ISettlerView, Sadk.Engine.Simulation.ISoldierView`
+  are `type class`: no longer sealed, nor are `Worker`, `Carrier`, `Constructor` and `Specialist`, which are marked from
+  0.4.0 on: each has a constructor
+  `protected X(SettlerInit init)` for a mod's class under a settler class name (`ISettlerClass`); a derived class's
+  `[Saved]` members and own bytes go in a block after its base class's record, which the base game's classes leave out, so
+  their saves are unchanged.
+- Unmarked, changed: the twelve base work behaviours (`ForestingWork` … `SacrificeWork`) are no longer sealed and are
+  marked with `GatheringWork` and `ProductionWork` (their template steps `protected`); `StepBehaviour`'s `ActTicks`,
+  `ProductivityEvents`, `StartWalk`, `AtHome`, `DropCarried` and `Produce` are public.
+- Marked from 0.4.0 on: `WorkBehaviourLayer`; the step library's steps as step kinds (`LibrarySteps`, `LibraryStep`,
+  `CoreGameFindStep` … `CoreGameProduceStep` under `JobStepKinds.Find` … `JobStepKinds.Take`, `JobStepKindSet`,
+  `VillageSystem.StepKinds`); the piece registry `work.targetQuery` (`ITargetQueryKind`, `TargetQueryNames`,
+  `CoreGameShoreQuery`, `TargetQueries.Named`); the rules `work.area` (`IWorkAreaRule`, `WorkAreaQuery`, `WorkArea`,
+  `WorkSearch`, `CoreGameWorkArea`), `work.restTime` (`IRestTimeRule`, `RestTimeQuery`, `CoreGameRestTime`) through
+  `WorkAreas` (`VillageSystem.WorkAreas`), and `settlers.home` (`ISettlerHomeRule`, `SettlerHomeQuery`, `HomeSearchSite`,
+  `CoreGameSettlerHome`, `SettlerSystem.FindHome`), and `resources.depositGrowth` (`IDepositGrowthRule`,
+  `DepositGrowthQuery`, `CoreGameDepositGrowth`); the piece registry `transport.goodsOrders` (`IGoodsOrders`,
+  `GoodsOrderContext`, `GoodsOrderService`, `TransportNames.GoodsOrders`, `TransportSystem.GoodsOrders` and the originals
+  `SelectNeedOriginal`, `HasFreePackageInNetwork`, `FindNearestFreePackage`, `PrefersPackageOriginal`) with `NeedGood` and
+  `NeedBucket` as views, and `TransportSystem.AssignToNeed` (a package given to a need, both sides of the link; `Package`'s
+  doc names each member's role), `ResourceSystem.RemoveDeposit` (a deposit removed by the transition, with its reason); the
+  data fields `GathererLimitsSection.DepletedRemovalTicks` and
+  `SettlerLimitsSection.CarrierLookPeriod`, `.CarrierRetryPeriod`, `.CarrierSwapPeriod`.
+- Unmarked, removed: `WaitForPackage.LookPeriod`, `GoToPackageTarget.RetryPeriod` and `GoToPackageTarget.SwapPeriod` (the
+  street carriers' periods) are data, `GameConfigDef.Settlers.CarrierLookPeriod`, `.CarrierRetryPeriod` and
+  `.CarrierSwapPeriod` (the executable's 20, 10 and 200 as defaults); `ResourceSystem.RemovalTicks` stays the executable's
+  20, and the world removes a depleted deposit at `GameConfigDef.Gatherers.DepletedRemovalTicks`.
+- Behaviour, no line changed: a step list refuses a library step written by its piece's name (`<Use name="work.step.act"/>`);
+  it is written as its element.
+
+Release note: a mod replaces or wraps a step of the step library for every job, adds a query of `<Find/>` by its name, wraps
+a base work behaviour or derives from one, moves a workplace's search area or a worker's rest, decides which building a
+settler goes home to, how a deposit grows, when a depleted one is removed and how often a carrier looks again, which need
+of a good the transport serves first and from where, and derives a settler class from the base game's worker, carrier, builder, scholar, figure or soldier.
+
+**The conversion's kinds and a mod's raw files** (docs/remake/assets.md §4.2, §5.2; additions to the marked surface, no
+marked line changed: `Sadk.Convert` carried no marks before 0.4).
+
+- The conversion's closed tables are gone (unmarked): `Sadk.Convert.JobKinds` (`Versions`, `Version`) is
+  `ConversionKinds.Base` with each kind's version, and `ConversionRegistry.Version(kind)`; `Converter.Factories` and
+  `Converter.Ignored` are `ConversionKinds.Base` and `ConversionKinds.BaseIgnored` (`IgnoreRule`); the texture job's
+  `TextureJobRules` is `Sadk.Engine.Assets.TextureRules`. `Converter.Plan`, `Converter.RunAsync` and `StartCheck.Run` take
+  a `ConversionRegistry` (the engine's kinds alone without one).
+- Behaviour, no line changed: a file of a mod's `assets/` in one of the original's formats is imported before it is
+  loaded (`IAssetImporter`, `BaseImporters`): a raw `.tga` or `.bmp` is read as its `.png`, a `.kex` as its `.glb` (its
+  textures by the original's bare-name rule, as the conversion resolves them; before, a raw `.kex` was read with its
+  textures beside it only), a `.dds` with one-bit alpha as BC7 with its chain completed, an ADPCM or float `.wav` as
+  PCM16, a raw `.fnt` (before: misread as a converted one) and a Windows-1252 text table as the conversion makes them, a
+  `.pfx` as its `.pfx.json`. A file already in the remake's form is read as before. The texture kind accepts `.bmp` (after
+  its other extensions), so a reference to `x.png` finds a mod's raw `x.bmp`. `AssetSource.Path` is the import's
+  path for such a file (`x.png` for `x.tga`); a loader that reads a file beside it uses `AssetSource.ReadSibling`.
+
+Release note: a mod's files in the original's formats (`.tga`, `.bmp`, `.kex`, `.dds`, `.wav`, `.fnt`, text tables, `.pfx`)
+load as the converted game's do, through the conversion's own importers (`ctx.AddAssetImporter` adds one); a mod adds a
+kind of conversion job (`ConversionKinds.Registry`) or an ignore rule (`ConversionKinds.Ignored`).
+
+**Asset kinds open by extension, `vfs://` resources by factory, settings by section** (docs/remake/assets.md §5.2, §5.3b,
+§6.1; additions, source compatible).
+
+- `System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Assets.AssetKind.Extensions { get; }`
+  The kind's own extensions (now also `OwnExtensions`), then those registered for it in the current scope
+  (`AssetKinds.AddExtension`, registry `engine.assetExtensions`), in the order registered. A mod that read the list keeps
+  working; it now sees a mod's extensions too.
+- Behaviour, no line changed: what a `vfs://` load gives Godot comes from the kind's `VfsResourceFactory`
+  (`VfsResourceFactories`, registry `engine.vfsResourceFactories`); the engine's own give what the closed switch gave
+  (a model a `PackedScene`, a text table a `Translation`, a texture, a sound, a font the resource the cache holds, every
+  other kind its asset or a `VfsAsset`).
+
+Release note: a mod adds an extension to a kind (`AssetKinds.AddExtension`), says what Godot gets for its own kind of
+asset through `ResourceLoader.Load("vfs://…")` (`VfsResourceFactories.Registry`), and reads elements of its own from the
+settings files (`GameSettingsSections.Registry`, `rc.GameSettings().Section<T>(name)`).
+
+**The executable's constants as data** (api-19 of the mod API review, docs/remake/mod-api.md M1 "defaults as data"; a break in
+source for a mod that read the military's constants as `const`s or the zone by the static call):
+
+- `const System.Int32 Core.Game.Military.Garrisons.NearLimit = 19`, `const System.Int32 Core.Game.Military.Garrisons.MediumLimit = 24`,
+  `const System.Int32 Core.Game.Military.Garrisons.ReleaseCooldown = 10`, `const System.Int32 Core.Game.Military.Garrisons.UpkeepPeriod = 20`,
+  `const System.Int32 Core.Game.Military.Garrisons.UnconnectedPeriod = 600`, `const System.Int32 Core.Game.Military.Garrisons.FlagSoldierCap = 10`
+  The values are the military configuration's: `MilitaryConfigDef.Limits` (`MilitaryLimitsSection`: `NearZone`, `MediumZone`,
+  `ReleaseCooldown`, `UpkeepPeriod`, `UnconnectedMessagePeriod`, `FlagSoldierCap`), the executable's values by default; read
+  them from the match's config (`military.Config.Limits`), change them in the data stage
+  (`<Update kind="config" key="military"><Limits UpkeepPeriod="10"/></Update>`).
+- `static System.Int32 Core.Game.Military.Garrisons.Zone(System.Int32 distance)`
+  `garrisons.Zone(distance)` (an instance method: the match's limits) or `Garrisons.Zone(limits, distance)`.
+- `Core.Game.Logic.Ticker Core.Game.Village.Building.Ticker { get; }`
+  The same property with an `init` accessor: a placed building's ticker takes the game configuration's
+  `Buildings.WorkerTickerPeriod`.
+- Unmarked, removed: `EnemyDistances.Period`, `EnemyDistances.Countdown`'s initial `Period`, `GarrisonAllocation.Period`,
+  `PathLengthCache.Lifetime`, `FightAssigner.ScoreHealth`, `.ScoreDistance`, `.ScoreInBuilding`, `AttackDispatch.SeaReach`,
+  `SoldierJobs.StrikePauseRandom` (`MilitaryConfigDef.Limits`); `SearchScholarDiggingPosition.Radius`,
+  `DigForResources.Duration`, `GoDigging.Digs`, `GoDigging.FoundResourceMessageDistance`, `VillageGathererJobs.FellingTtlMargin`,
+  the planters' search limits (`GameConfigDef.Gatherers`); `BuildingTimings.WorkerTickerPeriod`, `.SpawnCooldown`,
+  `.StockKeepingPeriod`, `.NewWorkerTicker` (`GameConfigDef.Buildings`; `BuildingTimings.IsStockKeepingTick` takes the
+  period); `ProductionRules.AnimalBreedingLimit` (`GameConfigDef.Animals.BreedingBlockLimit`; `ProductionRules.CanStart`
+  takes the limit). `FightAssigner.Score` is public.
+
+Release note: the military's, the gatherers', the homes', the buildings' and the animals' constants of the executable are
+data a mod changes in XML (`MilitaryConfigDef.Limits`, `GameConfigDef.Gatherers`, `.Settlers`, `.Buildings`, `.Animals`,
+`AnimalDef.Limits`), and so are a computer-player profile's periods of work and build-order stages (`AiProfileDef.Periods`,
+`.BuildOrder`); a section at the executable's values stays out of the registry checksum (`[OmitWhenDefault]`).
+
+**Statistics series are a kind** (api-16 of the mod API review, docs/remake/mods.md §14.6; a break in source for a mod with a
+statistics category):
+
+- `type abstract class Core.Game.Statistics.StatisticCategory : Sadk.Engine.Simulation.SimSystem` and its members
+  `System.Collections.Generic.List<System.Int32>[] Core.Game.Statistics.StatisticCategory.Samples [Saved()]`,
+  `System.Int32 Core.Game.Statistics.StatisticCategory.LatestValue(System.Int32 player)`,
+  `override System.Void Core.Game.Statistics.StatisticCategory.Update()`, `protected Core.Game.Statistics.StatisticCategory.ctor()`,
+  `protected abstract System.Int32 Core.Game.Statistics.StatisticCategory.Sample(System.Int32 player)`,
+  `virtual System.Int32 Core.Game.Statistics.StatisticCategory.Phase { get; }`
+  A statistics series is a kind (`statistics.series`): a class derived from `StatisticSeriesKind` with
+  `[SlotImplementation("<name>")]` (not a system), an `Id` of 8 or more, its `Phase`, and
+  `protected override int Sample(World world, int player)`. Its samples are kept beside the original's eight
+  (`IStatisticsView.Series(player, id)`, `IStatisticsView.LatestValue(player, id)`), saved in the statistics records' tail.
+- `type sealed record Core.Game.Statistics.StatisticCategorySampled : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Core.Game.Statistics.StatisticCategorySampled>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>`
+  and its members `Core.Game.Statistics.StatisticCategorySampled.ctor(System.String Category, System.Int32 Player, System.Int32 Value)`,
+  `System.Int32 Core.Game.Statistics.StatisticCategorySampled.Player { get; init; }`,
+  `System.Int32 Core.Game.Statistics.StatisticCategorySampled.Value { get; init; }`,
+  `System.String Core.Game.Statistics.StatisticCategorySampled.Category { get; init; }`,
+  `override System.Type Core.Game.Statistics.StatisticCategorySampled.EqualityContract { protected get; }`
+  A mod's sample is a `StatisticsSampled` with the series' id, as the base game's.
+- `System.Collections.Generic.IEnumerable<Core.Game.Statistics.StatisticCategory> Core.Game.Statistics.StatisticsSystem.Categories { get; }`
+  `StatisticsSystem.Series` (every series of the match, the base game's eight first), `StatisticsSystem.SeriesOf(id)`.
+- Behaviour, no line changed: `IStatisticsView.Series` and `.LatestValue` take a series' id, a mod's from 8 (before: 0..7 only).
+- Unmarked: `PlayerStatistics.SeriesCount` is the record's count of series (an instance property, before a static 8);
+  `PlayerStatistics.CommitSamplePeriod` commits the histories only (the kills are appended by the statistics right after, as
+  the series sampled at the commit); `PlayerStatistics.Save` and `.Load` take the player slot and the match's series.
+
+Release note: the statistics series are an open kind: a mod adds one (`IStatisticSeries`, `StatisticSeriesKind`, an id of 8 or
+more) and the statistics sample, keep, save and announce it beside the original's eight; the statistics screen draws the
+eight.
+
+**Projectile ends are a kind** (api-16 of the mod API review, docs/remake/mods.md §14.6; additions, source compatible).
+
+- Behaviour, no line changed: a projectile lands by its target's end (`IProjectileEnd`, registry `military.projectileEnd`):
+  the base game's three are the original's target kinds 0..2 and land as before; a kind no end has lands as a position.
+
+Release note: a mod adds what a projectile does where it lands (`IProjectileEnd`, `ProjectileEndKind`, an id of 3 or more)
+and shoots with it from a building at a cell (`ProjectileList.ShootAt(source, cell, damage, type, end)`).
+
+**Chest contents are a kind** (api-16 of the mod API review, docs/remake/mods.md §14.6; additions, source compatible).
+
+- Behaviour, no line changed: `OriginalChestOpened` (`chests.opened`) asks the chest's content to pay itself
+  (`IChestContent.Open`; goods into the headquarters as before); `ChestSystem.AddChest(int, MapPos)` throws for a kind no
+  content of the match has; a save whose chest names such a kind is refused.
+
+Release note: a mod adds what a chest gives (`IChestContent`, `ChestContentKind`, an id of 2 or more) and places a chest with
+it (`ChestSystem.AddChest(name, cell)`).

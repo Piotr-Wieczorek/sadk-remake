@@ -63,12 +63,19 @@ public class AuditTests : IClassFixture<AuditTests.Run>
         Assert.DoesNotContain(Of(Category.ExtensionPoint, "fixed-decision"), f => f.Subject == "StreetCarrier.IsAtDestinationFlag");
 
     [Fact]
-    public void FindsTheSupplierDecisionWithItsCallers() =>
-        Assert.Contains(Of(Category.ExtensionPoint, "fixed-decision"), f => f.Subject == "TransportSystem.NearestConnectedSupplier" && f.Reason.Contains("TransportSystem.Dispatch"));
+    public void FindsAFixedDecisionWithItsCallers() =>
+        Assert.Contains(Of(Category.ExtensionPoint, "fixed-decision"), f => f.Subject == "BuildingRules.HasMilitaryFlag" && f.Reason.Contains("called from BuildingFlags.HasFlag"));
 
     [Fact]
-    public void FindsTheClosedSacrificeEffectSwitch() =>
-        Assert.Contains(Of(Category.ClosedDispatch, "enum-switch"), f => f.File.EndsWith("Sacrifices/SacrificeModifiers.cs") && f.Subject == "SacrificeEffectType");
+    public void TheSupplierDecisionIsAStepOfTheGoodsOrders() =>
+        // the need dispatcher asks the supplier search through transport.goodsOrders (GoodsOrderService.FindSupplier, since 0.4)
+        Assert.DoesNotContain(Of(Category.ExtensionPoint, "fixed-decision"), f => f.Subject == "TransportSystem.NearestConnectedSupplier");
+
+    [Fact]
+    public void FindsTheClosedSacrificeCategorySwitch() =>
+        // the modifier types' switch went with the modifier kind (docs/remake/mods.md §14.6); the AI's switch over the
+        // sacrifice categories remains in the original of the piece ai.sacrificePolicy, which a mod replaces
+        Assert.Contains(Of(Category.ClosedDispatch, "enum-switch"), f => f.File.EndsWith("AI/Sacrifices/SacrificePolicyPiece.cs") && f.Subject == "SacrificeCategory");
 
     [Fact]
     public void FindsCrossSystemCallsThroughPartialClasses() =>

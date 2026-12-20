@@ -445,7 +445,7 @@ public sealed class HudTests
     // the posters as the simulation emits them: a geologist's find (S 0077b2f0, refreshed within 7 cells) and a blocked flag
     // (S 0064dae0 → PlayerMessages_SendOrRefreshToPlayer S 005c0270: an empty argument, refreshed on the same cell)
     static MessagePosted Found(int x, int y, string good) =>
-        Post("!Found Resource", 2, x, y, good, refresh: true, distance: Core.Game.Settlers.GoDigging.FoundResourceMessageDistance);
+        Post("!Found Resource", 2, x, y, good, refresh: true, distance: 7);    // S 0077b2f0 (GameConfigDef.Gatherers)
 
     static MessagePosted Blocked(int x, int y) => Post("!flag blocked", 3, x, y, "", refresh: true);
 
@@ -486,6 +486,7 @@ public sealed class HudTests
     [Fact]
     public void ListFiltersTypesAndShowsTheNewestSevenUntilScrolledUp()
     {
+        BaseSelection.Ensure();
         var store = new MessageStore();
         var list = new MessageListModel(store);
         for (int i = 0; i < 9; i++) store.Post(Post($"!m{i}", 1 + i % 8, i, i));
@@ -509,10 +510,13 @@ public sealed class HudTests
         list.SetFilter(1, false);
         Assert.DoesNotContain(list.FilteredMessages, m => m.Type == 1);
         Assert.Contains(list.FilteredMessages, m => m.Type == 8);
-        Assert.Null(MessageTypes.FilterEntry(8));
-        Assert.Equal(0, MessageTypes.FilterEntry(1));
-        Assert.Equal(6, MessageTypes.FilterEntry(7));
-        // a type ≥ 9 is never listed
+        Assert.Null(MessageKinds.Of(8)!.FilterEntry);
+        Assert.Equal(0, MessageKinds.Of(1)!.FilterEntry);
+        Assert.Equal(6, MessageKinds.Of(7)!.FilterEntry);
+        Assert.Equal(1, MessageKinds.TypeOfFilterEntry(0));
+        Assert.Equal(7, MessageKinds.TypeOfFilterEntry(6));
+        Assert.Null(MessageKinds.TypeOfFilterEntry(7));
+        // a type without a kind (the original's ≥ 9) is never listed
         store.Post(Post("!odd", 9));
         list.Refresh();
         Assert.DoesNotContain(list.FilteredMessages, m => m.Key == "!odd");
@@ -523,20 +527,30 @@ public sealed class HudTests
     }
 
     [Theory]
-    [InlineData(1, 240f, "uiMessage1", 1)]
-    [InlineData(2, 280f, "uiMessage0", 0)]
-    [InlineData(3, 360f, "uiMessage0", 0)]
-    [InlineData(4, 160f, "uiMessage0", 0)]
-    [InlineData(5, 200f, "uiMessage0", 5)]
-    [InlineData(6, 320f, "uiMessage0", 0)]
-    [InlineData(7, 80f, "uiMessage0", 0)]
-    [InlineData(8, 0f, "uiMessage0", 0)]
-    [InlineData(12, 80f, "uiMessage0", 0)]
-    public void MessageTypesGiveTheirIconSoundAndSymbol(int type, float iconX, string sound, int symbol)
+    [InlineData(1, 240f, "message1", 1)]
+    [InlineData(2, 280f, "message0", 0)]
+    [InlineData(3, 360f, "message0", 0)]
+    [InlineData(4, 160f, "message0", 0)]
+    [InlineData(5, 200f, "message0", 5)]
+    [InlineData(6, 320f, "message0", 0)]
+    [InlineData(7, 80f, "message0", 0)]
+    [InlineData(8, 0f, "message0", 0)]
+    [InlineData(0, 80f, "message0", 0)]
+    public void MessageKindsGiveTheirIconSoundAndSymbol(int type, float iconX, string sound, int symbol)
     {
-        Assert.Equal((iconX, 800f, 40f, 37f), MessageTypes.Icon(type));
-        Assert.Equal(sound, MessageTypes.Sound(type));
-        Assert.Equal(symbol, MessageTypes.Symbol(type));
+        BaseSelection.Ensure();
+        var kind = MessageKinds.Of(type)!;
+        Assert.Equal("ui_ingame5", kind.IconTexture);
+        Assert.Equal(new Godot.Rect2(iconX, 800f, 40f, 37f), kind.Icon);
+        Assert.Equal(sound, kind.Sound);
+        Assert.Equal(symbol, kind.MinimapSymbol);
+    }
+
+    [Fact]
+    public void TheOriginalsNineTypesHaveKindsAndNoOther()
+    {
+        BaseSelection.Ensure();
+        for (int type = -1; type < 12; type++) Assert.Equal(type is >= 0 and <= 8, MessageKinds.Of(type) is not null);
     }
 
     [Fact]

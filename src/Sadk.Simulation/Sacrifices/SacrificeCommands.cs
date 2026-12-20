@@ -14,7 +14,9 @@ namespace Core.Game.Sacrifices;
 /// Each looks the building up by its unique id and needs its type's working mode 9 and, in the remake, a building of the sender's
 /// ([original-bug] S 00782510, S 00782660, S 007825b0, S 00782700, S 007827a0: the executors check no owner, the component's owner
 /// is used, not the sender, so a peer could order, start or abort with another player's building); the executors fail silently. Here a command the original would ignore is refused with the
-/// reason, so the sender learns it; the check codes are the original's (quests-sacrifices-stats.md §3.2.3, §3.2.4, §3.2.8).
+/// reason, so the sender learns it; the check codes are the original's (quests-sacrifices-stats.md §3.2.3, §3.2.4, §3.2.8), asked through the rules
+/// <c>sacrifice.order</c>, <c>sacrifice.start</c> and <c>sacrifice.abort</c>; a code of a mod's layer is refused as
+/// <c>sacrifice-refused</c>.
 /// </para>
 /// </remarks>
 [GameCommand("core.game.ordersacrifice", Original = 0x20024)]
@@ -34,7 +36,8 @@ public sealed record OrderSacrifice(long Building, int Sacrifice) : IGameCommand
             3 => CommandResult.Refused("dependency"),
             2 => CommandResult.Refused("no-enemy"),
             6 => CommandResult.Refused("sacrifice-locked"),
-            _ => CommandResult.Refused("no-such-player"),
+            -1 => CommandResult.Refused("no-such-player"),
+            _ => CommandResult.Refused("sacrifice-refused"),
         };
     }
 
@@ -60,7 +63,8 @@ public sealed record AbortSacrifice(long Building) : IGameCommand
             0 => CommandResult.Ok,
             1 => CommandResult.Refused("nothing-ordered"),
             2 => CommandResult.Refused("sacrifice-spent"),
-            _ => CommandResult.Refused("not-abortable"),
+            3 => CommandResult.Refused("not-abortable"),
+            _ => CommandResult.Refused("sacrifice-refused"),
         };
     }
 
@@ -93,7 +97,8 @@ public sealed record StartOrderedSacrifice(long Building, int Target) : IGameCom
             5 => CommandResult.Refused("already-running"),
             7 => CommandResult.Refused("no-enemy"),
             8 => CommandResult.Refused("sacrifice-locked"),
-            _ => CommandResult.Refused("no-such-player"),
+            -1 => CommandResult.Refused("no-such-player"),
+            _ => CommandResult.Refused("sacrifice-refused"),
         };
         if (!result.Accepted) return result;
         if (sacrifices.Definition(b.Sacrifice.SacrificeDefId) is { Definition: Sadk.Engine.Content.SacrificeDef { Target: Sadk.Engine.Content.SacrificeTarget.Enemies } }

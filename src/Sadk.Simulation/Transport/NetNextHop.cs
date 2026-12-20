@@ -15,7 +15,7 @@ namespace Core.Game.Transport;
 /// </para>
 /// </summary>
 [ModApi]
-[NextHop(TransportNames.NextHop)]
+[SlotImplementation(TransportNames.NextHop)]
 public class NetNextHop : StackedPiece<NetNextHop, INextHop>, INextHop
 {
     /// <summary>

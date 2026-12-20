@@ -1,22 +1,23 @@
 using Core.Game.Editing;
 using Core.Game.Map;
+using Core.MapEditor.Objects;
 using Sadk.Engine.Simulation;
 
 namespace Core.MapEditor.Shaping;
 
 /// <remarks>
-/// The layers of the objects only the Remake format holds (docs/remake/map-editor.md §6).
+/// The switches of the objects only the Remake format holds (docs/remake/map-editor.md §6).
 /// </remarks>
 public sealed partial class PasteOptions
 {
     /// <summary><c>useBuilding</c>: the buildings.</summary>
-    public bool Buildings { get; set; } = true;
+    public bool Buildings { get => Uses(BuildingSection.SectionId); set => Use(BuildingSection.SectionId, value); }
 
     /// <summary>The ships (the remake's: the original's copy keeps none).</summary>
-    public bool Ships { get; set; } = true;
+    public bool Ships { get => Uses(ShipSection.SectionId); set => Use(ShipSection.SectionId, value); }
 
     /// <summary>The chests with their goods (the remake's).</summary>
-    public bool Chests { get; set; } = true;
+    public bool Chests { get => Uses(ChestSection.SectionId); set => Use(ChestSection.SectionId, value); }
 
     /// <summary>
     /// The value of <see cref="Owner"/> that gives each copied building and ship to the player whose start position is nearest.

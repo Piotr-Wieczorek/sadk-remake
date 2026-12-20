@@ -267,6 +267,21 @@ public sealed class MapEnvironmentLayer : IMapLayer, IMapEnvironment
     /// additions at the same point (<see cref="MapExtras.At"/>), the map's weather being its spell at this minute of the plan.
     /// </para>
     /// </summary>
+    // the extras at the blend point with the map's weather at the clock's minute. The weather is passed as a function made once
+    // and fed from fields: a lambda over this frame's values made its closure at the start of Frame and a delegate, every frame
+    ExtraValues ExtrasAt(EnvData shown, float x, float z, EnvData env, double seconds)
+    {
+        (weatherEnv, weatherPlan, weatherMinutes) = (env, plan, seconds / 60);
+        return MapExtras.At(shown, x, z, mapWeather ??= MapWeather);
+    }
+
+    Action<WeatherMix>? mapWeather;
+    EnvData? weatherEnv;
+    WeatherPlan? weatherPlan;
+    double weatherMinutes;
+
+    void MapWeather(WeatherMix mix) => MapExtras.MapWeather(mix, weatherEnv!, weatherPlan, weatherMinutes);
+
     public void Frame(double delta)
     {
         if (renderer is null || map?.Environment is not { } env) return;
@@ -288,8 +303,7 @@ public sealed class MapEnvironmentLayer : IMapLayer, IMapEnvironment
         var (x, z) = Probe ?? BlendPoint(renderer, map);
         var v = Current = MapEnvironment.Blend(shown, x, z);
         renderer.Environment.SetLight(Light(v), Light(MapEnvironment.Own(shown)));
-        var currentPlan = plan;
-        Extras = MapExtras.At(shown, x, z, mix => MapExtras.MapWeather(mix, env, currentPlan, seconds / 60));
+        Extras = ExtrasAt(shown, x, z, env, seconds);
         renderer.Environment.SetExtras(Extras.Zenith, Extras.Exposure, Extras.Sun);
 
         WorldLight Light(EnvValues e) => new(e.LightColor, e.Ambient,

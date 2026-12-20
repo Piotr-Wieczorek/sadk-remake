@@ -101,6 +101,10 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         public string? KeyAOf => BoatKeySet ? BoatKey : Item ?? Attached;
         // what the render logic reads of the logic settler besides its motion, as the records last handed it over
         public SettlerRenderInputs Inputs = SettlerRenderInputs.None;
+        // its record in the character layer (RecordOf), and the frame's last record's sample of it (NowSerial: of that record)
+        public CharacterRecord? Record;
+        public MotionSample Now;
+        public long NowSerial;
     }
 
     readonly Dictionary<int, (int Colour, RegistryEntry? Tribe)> players = new();
@@ -109,9 +113,14 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     readonly Dictionary<long, long> workplaces = new();
     // the buildings' types, for key C and the workplace's flags (BuildingAdded, BuildingRemoved)
     readonly Dictionary<long, BuildingDef?> buildings = new();
-    // the motion samples and the render inputs of the record being applied
-    readonly Dictionary<long, MotionSample> samplesNow = new();
+    // the render inputs of the record being applied; the figures of a frame's last record's motion samples by index, while no
+    // figure was added or removed since they were looked up (figureChanges), and the serial of that record
     readonly Dictionary<long, SettlerRenderInputs> inputsNow = new();
+    Figure?[] sampled = [];
+    long figureChanges, lastSerial;
+    // the tick's length in seconds (CharacterClock.TickInterval, the registry's GameConfig), read once per record
+    double? tickInterval;
+    bool intervalRead;
     // the tick the render logic last ran for (the frame's last record); int.MinValue before the first
     int renderTick = int.MinValue;
     // the carriers that leave their boat when its street goes (Boats.StreetRemoved), and the tick of that record: made once
@@ -166,6 +175,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     /// </summary>
     public void Apply(TickRecord record)
     {
+        intervalRead = false;
         if (record.MoreFollow)
         {
             Between(record);
@@ -177,24 +187,43 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         int steps = renderTick == int.MinValue ? 1 : Math.Max(0, tick - renderTick);
         renderTick = tick;
         using (FrameProfile.Time("settlers.catchUp")) Evasion.CatchUp(tick - 1);
-        samplesNow.Clear();
-        foreach (var m in record.Motion.Span) samplesNow[m.Id.Value] = m;
+        // the record's samples to their figures (the render logic reads the logic movement after the tick), each figure looked
+        // up once
+        var samples = record.Motion.Span;
+        if (sampled.Length < samples.Length) sampled = new Figure?[Math.Max(samples.Length, sampled.Length * 2)];
+        long serial = ++lastSerial;
+        for (int i = 0; i < samples.Length; i++)
+        {
+            ref readonly var sample = ref samples[i];
+            if (figures.TryGetValue(sample.Id.Value, out var sampledFigure))
+            {
+                sampledFigure.Now = sample;
+                sampledFigure.NowSerial = serial;
+                sampled[i] = sampledFigure;
+            }
+            else sampled[i] = null;
+        }
+        long known = figureChanges;
         // the logic state and the render inputs the render logic reads are those after the tick (Settler +0x54)
         AfterTheTick(record);
         // the render logic (the logic object's virtual +0x08, CCharacter::UpdateLogic S 006909f0) runs in the logic tick
         // before the type of the tick is chosen: a work that runs on drives its workplace with the clip the figure plays (a
         // work started in this tick does so from its event below)
         using (FrameProfile.Time("settlers.renderLogic"))
-            foreach (var (id, f) in figures) UpdateRenderLogic(id, f, tick, steps);
+            foreach (var (id, f) in figures) UpdateRenderLogic(id, f, tick, steps, serial);
         foreach (var e in record.Events.Span) Event(e, tick);
-        foreach (var m in record.Motion.Span)
+        // the figures looked up before the events, unless the events added or removed one
+        bool same = known == figureChanges;
+        for (int i = 0; i < samples.Length; i++)
         {
-            if (!figures.TryGetValue(m.Id.Value, out var f)) continue;
-            Take(f, m);
+            ref readonly var m = ref samples[i];
+            var f = same ? sampled[i] : figures.GetValueOrDefault(m.Id.Value);
+            sampled[i] = null;
+            if (f is null) continue;
+            Take(m.Id.Value, f, in m);
             // CharacterMovement::UpdateLogic S 006c4f40: while the step runs on an explored cell, the speed effect flag
-            if (m.Moving && layer.IsExplored(m.Id.Value)) layer.SetSpeedEffect(m.Id.Value, f.Inputs.SpeedRaised);
-            Evasion.Motion(m.Id.Value, m);
-            Evasion.Sample(m.Id.Value, tick, f.Pose);
+            if (m.Moving && RecordOf(m.Id.Value, f) is { Explored: true } speedy) layer.SetSpeedEffect(speedy, f.Inputs.SpeedRaised);
+            Evasion.MotionAndSample(m.Id.Value, in m, tick, f.Pose);
             Animate(m.Id.Value, f, tick);
         }
         foreach (var (id, f) in figures)
@@ -212,7 +241,23 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         // (UpdateAttachedItem from CCharacter::Update S 00690bd0, with the type the figure plays) and the aboard copy
         using (FrameProfile.Time("settlers.logicState"))
             foreach (var (id, f) in figures)
-                layer.SetLogicState(id, f.Last.Cell, Doors?.UpdateInside(id, f.Type, f.Inputs.PresentInBuilding) ?? false, f.Aboard);
+            {
+                bool inside = Doors?.UpdateInside(id, f.Type, f.Inputs.PresentInBuilding) ?? false;
+                if (RecordOf(id, f) is { } r) layer.SetLogicState(r, f.Last.Cell, inside, f.Aboard);
+            }
+    }
+
+    // a figure's record in the character layer: the one kept while the layer holds it, else asked for again (a figure's record
+    // is its own while the feed adds, removes and relooks it; the layer may forget it on its own when the map goes)
+    CharacterRecord? RecordOf(long id, Figure f) => f.Record is { Live: true } r ? r : f.Record = layer.Get(id);
+
+    // the tick's length (CharacterLayer.Clock's TickInterval: the registry's GameConfig, one value for a match), null without
+    // a clock; asked once per record
+    double? TickInterval()
+    {
+        if (intervalRead) return tickInterval;
+        intervalRead = true;
+        return tickInterval = layer.Clock?.Invoke().TickInterval;
     }
 
     // the record's logic states and render inputs to the figures before its events are handled in order, so the render logic
@@ -236,7 +281,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     /// <summary>
     /// A record that more records of the frame follow: the logic states and render inputs its events set, its events in order
     /// (as the frame's last record handles them), and its motion samples kept as the figures' last (their poses, the movement's inputs,
-    /// <see cref="CharacterEvasion.Motion"/> and <see cref="CharacterEvasion.Sample"/>, whose logic update waits for
+    /// <see cref="CharacterEvasion.MotionAndSample"/>, whose logic update waits for
     /// <see cref="CharacterEvasion.CatchUp"/>). The render logic, the animation choice and the logic state wait for the frame's
     /// last record.
     /// </summary>
@@ -245,18 +290,17 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         int tick = record.Tick;
         AfterTheTick(record);
         foreach (var e in record.Events.Span) Event(e, tick);
-        foreach (var m in record.Motion.Span)
+        foreach (ref readonly var m in record.Motion.Span)
         {
             if (!figures.TryGetValue(m.Id.Value, out var f)) continue;
-            Take(f, m);
-            Evasion.Motion(m.Id.Value, m);
-            Evasion.Sample(m.Id.Value, tick, f.Pose);
+            Take(m.Id.Value, f, in m);
+            Evasion.MotionAndSample(m.Id.Value, in m, tick, f.Pose);
         }
     }
 
     // a motion sample becomes the figure's: the point between the step's two vertices at the progress, the yaw the movement's
     // (the step's hex direction, CharacterEvasion.Motion); the layer's walking flag follows a change
-    void Take(Figure f, MotionSample m)
+    void Take(long id, Figure f, in MotionSample m)
     {
         var from = Vertex(m.From);
         var to = Vertex(m.To);
@@ -264,7 +308,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         if (m.Moving != f.LayerMoving)
         {
             f.LayerMoving = m.Moving;
-            layer.SetMoving(m.Id.Value, m.Moving);
+            layer.SetMoving(id, m.Moving);
         }
         f.Moving = m.Moving;
         f.Last = m;
@@ -302,6 +346,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
                 Boats?.Remove(r.Id.Value);
                 if (figures.Remove(r.Id.Value))
                 {
+                    figureChanges++;
                     layer.Remove(r.Id.Value);
                     Tools?.Detach(r.Id.Value);
                 }
@@ -360,7 +405,9 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             Inputs = inputsNow.GetValueOrDefault(a.Id.Value, SettlerRenderInputs.None),
         };
         if (!layer.Add(a.Id.Value, SpecOf(good, tribe, colour), tick, f.Pose)) return;
+        f.Record = layer.Get(a.Id.Value);
         figures[a.Id.Value] = f;
+        figureChanges++;
         if (f.Attached is { } tool) Tools?.Attach(a.Id.Value, tool);
         Evasion.Add(a.Id.Value, f.Pose);
         Animate(a.Id.Value, f, tick);
@@ -385,8 +432,10 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         if (!layer.Add(id, SpecOf(f.Profession, tribe, colour, look), tick, f.Pose))
         {
             figures.Remove(id);
+            figureChanges++;
             return;
         }
+        f.Record = layer.Get(id);
         // the new record does not walk until a sample says so
         f.LayerMoving = false;
         if (f.Attached is { } tool) Tools?.Attach(id, tool);
@@ -470,7 +519,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         // bp_setCatapult): the work types 4..6 are not shown
         if (!boat && type is >= 4 and <= 6 && workplace?.Def is { Military.Catapult: true }) type = -1;
         // below the water level (CharacterMovement::IsBelowWaterLevel S 006c4820) the types are 2 and 3 (SwimIdle, SwimFwd)
-        if (type < 0) type = AnimationChoice.MovementType(f.Moving, layer.BelowWaterLevel(id));
+        if (type < 0) type = AnimationChoice.MovementType(f.Moving, RecordOf(id, f) is { } r && layer.BelowWaterLevel(r));
         string? item = f.KeyAOf, building = workplace?.Def?.Name;
         if (type == f.Type && item == f.KeyA && building == f.KeyC) return;
         f.Type = type;
@@ -550,9 +599,9 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         // workplace, EntrancePasses); without the door passes, the workplace
         long building = Doors is { } doors ? doors.TargetOf(id) : workplace?.Id ?? -1;
         if (building != -1 && buildings.TryGetValue(building, out var def) && def is not null && Workplaces is { } anims
-            && f.Inputs.WorkAnimSpeed is { } speed && layer.Clock?.Invoke() is { } clock)
+            && f.Inputs.WorkAnimSpeed is { } speed && TickInterval() is { } interval)
         {
-            float seconds = (float)clock.TickInterval;
+            float seconds = (float)interval;
             float elapsed = WorkElapsed(f, tick, seconds), duration = f.ActionTotal * seconds;
             bool force = def.Military.Catapult && elapsed == 0f;
             if (!anims.IsWorking(building) || force)
@@ -605,8 +654,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         Evasion.FaceTowards(id, work.Position);
         if (!work.Fells) return;
         if (work.State == WorkObjectState.Fallen) f.WorkObject = null;
-        else if (work.State != WorkObjectState.Falling && layer.Clock?.Invoke() is { } clock
-                 && WorkElapsed(f, tick, (float)clock.TickInterval) > 3.0f && Evasion.LogicPosition(id) is { } at)
+        else if (work.State != WorkObjectState.Falling && TickInterval() is { } interval
+                 && WorkElapsed(f, tick, (float)interval) > 3.0f && Evasion.LogicPosition(id) is { } at)
         {
             var to = new Vector3(work.Position.X - at.X, 0f, work.Position.Z - at.Z);
             float length = MathF.Sqrt(to.X * to.X + to.Z * to.Z);
@@ -634,11 +683,11 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     /// the figure's (<c>CCharacter +0xa0</c>); leaving the ship collapses the position's interpolation
     /// (<c>CharacterMovement::ResetPositionInterpolation</c> S 006c4870, after the movement's logic update).
     /// </summary>
-    void UpdateRenderLogic(long id, Figure f, int tick, int steps)
+    void UpdateRenderLogic(long id, Figure f, int tick, int steps, long serial)
     {
         if (f.State == SettlerStates.Dead) return;
         // the logic movement after the tick: this record's sample, else the last one
-        var m = samplesNow.TryGetValue(id, out var now) ? now : f.Last;
+        var m = f.NowSerial == serial ? f.Now : f.Last;
         // CharacterMovement::IsMoving S 006c4770: progress >= 0
         bool aboard = false;
         if (!m.Moving)
@@ -673,9 +722,9 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     // CharacterCarrier::Update S 006c9250 after the settler part: the boat (CarrierBoats.Update)
     void UpdateCarrier(long id, Figure f, MotionSample m)
     {
-        if (Boats is not { } boats || layer.Clock?.Invoke() is not { } clock) return;
+        if (Boats is not { } boats || TickInterval() is not { } interval) return;
         long street = f.Inputs.CarrierStreet.IsValid ? f.Inputs.CarrierStreet.Value : -1;
-        var result = boats.Update(id, m.Moving, f.Item, f.State == SettlerStates.Dying, m.Cell, street, (float)clock.TickInterval);
+        var result = boats.Update(id, m.Moving, f.Item, f.State == SettlerStates.Dying, m.Cell, street, (float)interval);
         f.BoatType = result.Type;
         if (!result.KeyChanged) return;
         f.BoatKeySet = true;
@@ -705,8 +754,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             if (!f.SinkStarted) return;
             steps = 1;
         }
-        if (layer.Clock?.Invoke() is not { } clock) return;
-        for (int i = 0; i < steps; i++) f.Sink = NextDeathSink(f.Sink, (float)clock.TickInterval);
+        if (TickInterval() is not { } interval) return;
+        for (int i = 0; i < steps; i++) f.Sink = NextDeathSink(f.Sink, (float)interval);
         Evasion.SetHeight(id, f.Sink);
     }
 

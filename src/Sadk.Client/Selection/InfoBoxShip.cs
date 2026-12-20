@@ -279,7 +279,7 @@ public sealed class ShipShown : BoxContent
 
     /// <summary>
     /// Shows another of the local player's ships on the route (a remake addition for mods: the original's route box shows the
-    /// first one only): the content is read again for it. A content reader calls it (<see cref="InfoBoxes.ExtendContent"/>)
+    /// first one only): the content is read again for it. A content reader calls it (<see cref="InfoBoxes.Extensions"/>)
     /// in every reading it wants another ship than the box's own: a reading starts with the box's own ship.
     /// </summary>
     [ReadsWorld]

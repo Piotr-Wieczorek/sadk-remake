@@ -75,6 +75,7 @@ public sealed partial class NavySystem : IMapSectionSource
     /// A new game's ships of the map, after its buildings, whose land makes an anchorage of the cell (S 005b9580): in the section's
     /// order, each finished, as <c>logic.na_createShip</c> makes one (<see cref="CreateShip"/> S 005b42f0). One of a slot nobody
     /// plays is left out, and so is one that does not lie on water or lies on another's cell.
+    /// [decision: closed — a step of the new game's world build]
     /// </summary>
     void PlaceMapShips(WorldBuild build)
     {
@@ -90,5 +91,5 @@ public sealed partial class NavySystem : IMapSectionSource
     /// Whether a ship may be put on a cell: water without a logic object (<see cref="CoastQueries.IsFreeWaterCell"/> S 0052e360)
     /// and without a ship. [original-bug] S 00604dd0 mode 18: the original's editor asks only for the ship and puts one on land.
     /// </summary>
-    internal bool CanLieAt(MapPos cell) => Coast.IsFreeWaterCell(cell) && FindShipAtPosition(cell) is null;
+    public bool CanLieAt(MapPos cell) => Coast.IsFreeWaterCell(cell) && FindShipAtPosition(cell) is null;
 }

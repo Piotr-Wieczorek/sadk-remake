@@ -68,7 +68,7 @@ public sealed partial class LobbyPreview : Node3D
         camera.Preset = p.Preset;
         if (p.X is not null || p.Y is not null || p.Z is not null || p.Pitch is not null || p.Yaw is not null || p.Distance is not null)
         {
-            var preset = Sadk.Presentation.Lobby.LobbyCameraMath.Presets[p.Preset is >= 0 and < 3 ? p.Preset : 0];
+            var preset = Sadk.Presentation.Lobby.LobbyCameraPresets.Of(p.Preset);
             camera.Override = (new System.Numerics.Vector3(p.X ?? preset.Target.X, p.Y ?? preset.Target.Y, p.Z ?? preset.Target.Z),
                 p.Pitch ?? preset.Pitch, p.Yaw ?? preset.BaseYaw, p.Distance ?? LobbyCameraMath.Distance);
         }

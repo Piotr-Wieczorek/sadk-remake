@@ -66,7 +66,7 @@ public sealed class SlotGoldenTests
         var sources = new List<SimulationSource> { SimKit.CoreGame };
         foreach (var (id, code) in new[] { ("rulelayers", typeof(global::RuleLayers.RuleLayersMod).Assembly), ("matchpiece", typeof(global::MatchPieceMod.TollRouter).Assembly) })
         {
-            foreach (var stage in Stages(code.GetTypes())) settings.Declare(id, stage);
+            settings.DeclareMod(id, new[] { code }, Stages(code.GetTypes()));
             sources.Add(new SimulationSource(id, new[] { code }));
         }
         foreach (var (owner, types) in TestSources)

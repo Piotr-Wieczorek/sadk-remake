@@ -21,19 +21,21 @@ public sealed class StepBehaviourTests
     static SimulationSource Mod => SimulationSource.Of("test", typeof(NothingFoundSteps), typeof(CarryingSteps), typeof(TwoFallbackSteps),
         typeof(TallyStep));
 
+    static SimulationSource LayeredMod => SimulationSource.Of("test", typeof(HalfActs), typeof(StraightAheadQuery));
+
     static (World World, Sadk.Session.SimHost Host, Building Site)? Woodcutter(string behaviour) => Woodcutter(new SlotUse(behaviour));
 
     /// <summary>
     /// The woodcutter placed and connected to the castle, its definition's behaviour <paramref name="behaviour"/>; null without
     /// a conversion.
     /// </summary>
-    static (World World, Sadk.Session.SimHost Host, Building Site)? Woodcutter(SlotUse behaviour)
+    static (World World, Sadk.Session.SimHost Host, Building Site)? Woodcutter(SlotUse behaviour, SimulationSource? mod = null)
     {
         if (MatchKit.RegistryWith(r => r.Entries(BaseKinds.Building).First(x => x.Key == "woodCutter").As<BuildingDef>()
                 .Production.Behaviour = behaviour) is not { } registry) return null;
         var map = MatchMaps.Load(MatchKit.Vfs, registry, "MP_2P_steinfjord");
         var setup = MatchKit.WithoutComputers(map) with { GodPlayers = new[] { 0 } };
-        var world = new World(MatchKit.Catalog(Mod), setup, new WorldInputs(registry, map.Map));
+        var world = new World(MatchKit.Catalog(mod ?? Mod), setup, new WorldInputs(registry, map.Map));
         var village = world.System<VillageSystem>();
         var net = world.System<StreetNetSystem>();
         var castle = village.Buildings.First(b => b.Owner == 0);
@@ -186,5 +188,58 @@ public sealed class StepBehaviourTests
         Assert.Null(transport.PackageById(package));
         Assert.Equal(1, site.InputStock.GetCount(product));
         Assert.Equal(output + 1, site.OutputStock.GetCount(product));
+    }
+
+    /// <summary>
+    /// The library's steps and queries are pieces (<c>work.step.*</c>, <c>work.targetQuery</c>): a mod's layer over
+    /// <c>work.step.act</c> halves every act of a step list (the job's timer and the building's progress count the halved
+    /// ticks), and a query of the mod's own is named by a step list's <c>&lt;Find/&gt;</c>; a save in the act loads with its
+    /// timer and the job goes on.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void ALibraryStepAndAQueryAreAModsPieces()
+    {
+        var steps = new SlotUse("work.steps");
+        steps.Children.Add(new SlotUse("Find", (StraightAheadQuery.Name, "2")));
+        steps.Children.Add(new SlotUse("WalkTo", ("target", "found")));
+        steps.Children.Add(new SlotUse("Act", ("kind", "work"), ("ticks", "40")));
+        steps.Children.Add(new SlotUse("Produce"));
+        if (Woodcutter(steps, LayeredMod) is not var (world, host, site)) return;
+        Assert.True(world.Named.TryGet<IJobStepKind>(JobStepKinds.Registry, JobStepKinds.Act, out var act));
+        Assert.IsType<HalfActs>(act);
+        Worker? worker = null;
+        for (int i = 0; i < 3000 && worker is null; i++)
+        {
+            host.Step(1);
+            if (WorkerOf(world, site) is { StepJob: { Step: 2, Phase: 1 } } w) worker = w;
+        }
+        Assert.NotNull(worker);
+        var job = worker.StepJob!;
+        var ahead = HexGrid.Step(HexGrid.Step(HexGrid.Step(site.Cell, 1), 0), 0);
+        Assert.Equal(ahead, job.Targets[0]);
+        Assert.Equal(ahead, worker.Cell);
+        Assert.Equal((20, 20), (job.Cost, job.Timer));
+        host.Step(5);
+        var loaded = World.Load(world.Catalog, world.Registry!, SaveGame.Parse(host.Save(), world.Registry!));
+        Assert.Empty(loaded.BuildWarnings);
+        var lw = (Worker)loaded.System<SettlerSystem>().ById(worker.Id)!;
+        Assert.Equal((2, 1, 15), (lw.StepJob!.Step, lw.StepJob.Phase, lw.StepJob.Timer));
+        var product = site.Definition.Production.Product.Good!.Entry!;
+        int output = site.OutputStock.GetCount(product);
+        host.Step(15);
+        Assert.Equal(output + site.Definition.Production.Product.Amount, site.OutputStock.GetCount(product));
+    }
+
+    /// <summary>
+    /// A step list names a library step by its element, never by its piece's name.
+    /// </summary>
+    [Fact]
+    public void AStepListRefusesALibraryStepByItsPiecesName()
+    {
+        var steps = new SlotUse("work.steps");
+        steps.Children.Add(new SlotUse(JobStepKinds.Rest, ("ticks", "4")));
+        var problems = new StepListWork().CheckParameters(steps, new Sadk.Engine.Registry.Registry(), NamedImplementations.Empty).ToList();
+        Assert.Contains(problems, p => p.Contains("a step of the library"));
     }
 }

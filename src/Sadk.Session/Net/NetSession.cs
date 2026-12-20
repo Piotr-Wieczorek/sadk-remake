@@ -251,9 +251,9 @@ public sealed record NetSessionOptions
     public int AvatarId { get; init; }
 
     /// <summary>
-    /// The player's initial tribe (0 Bavarian, 1 Scots, 2 Egyptian; <c>EventUserInformation +0x4c</c>).
+    /// The player's initial nation (<c>EventUserInformation +0x4c</c>): a tribe entry's id (<see cref="SessionSlot.Tribe"/>), -1 none.
     /// </summary>
-    public int Tribe { get; init; }
+    public int Tribe { get; init; } = -1;
 
     /// <summary>
     /// A client's lookup of the session's map among its installed maps (<c>GameFile_FindMapByGuidAnyType</c> S 005ac2f0):
@@ -297,6 +297,18 @@ public sealed record NetSessionOptions
     /// original's rule, the letter alone.
     /// </summary>
     public int Resyncs { get; init; } = NetSession.MaxResyncs;
+
+    /// <summary>
+    /// The session message types (<see cref="SessionMessages"/>); null: the entries of <see cref="SessionMessages.Registry"/> in the
+    /// current scope when the session is made (the loaded mod set's).
+    /// </summary>
+    public IEnumerable<Sadk.Engine.Mods.RegistryEntry<SessionMessageType>>? Messages { get; init; }
+
+    /// <summary>
+    /// The host's check of a slot value a player sends for its own slot (<see cref="NetSession.SendSlotValues"/>): false leaves the
+    /// value out. Null: every value with a name is taken. The match's per-slot settings name what a slot may carry.
+    /// </summary>
+    public Func<string, string, bool>? AcceptSlotValue { get; init; }
 }
 
 /// <summary>
@@ -321,13 +333,15 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
 {
     /// <summary>
     /// The remake's protocol version (the first join gate), in the remake's <c>0x5adc</c> range of ids: the session's wire
-    /// is the remake's (the remake block of the game information, the state hashes, commands without an original form). The
+    /// is the remake's (the remake block of the game information, the state hashes, every command in the remake's form). The
     /// original's build version (<c>NComm_GetBuildVersion</c> S 0041f230, 34688) differs, so an original client is refused
     /// at the first gate with <c>!VERSION MISMATCH</c>: the remake plays only with remakes. Revision 3: the rejoin secret
     /// (<see cref="RejoinEvent.Secret"/>, <see cref="RejoinKeysEvent"/>); 4: the room's save and the autosave interval; 5: the
-    /// net tick's check in place of the original's checksum (<see cref="NetTickCheck"/>, docs/remake/multiplayer.md §6).
+    /// net tick's check in place of the original's checksum (<see cref="NetTickCheck"/>, docs/remake/multiplayer.md §6); 6: the
+    /// mods' session messages (<see cref="SessionMessageEvent"/>), the slot's values, nation and count, and one wire form of
+    /// commands (the base game's in the remake's form as a mod's, <see cref="CommandEvent"/>).
     /// </summary>
-    public const int RemakeProtocolVersion = 0x5adc0005;
+    public const int RemakeProtocolVersion = 0x5adc0006;
 
     readonly object sync = new();
     INetLink link;
@@ -374,7 +388,7 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
         RoomNeeds? needs = null)
     {
         if (!link.IsHost) throw new ArgumentException("the host needs the host's end of the link", nameof(link));
-        var session = new NetSession(link, new NetCodec(commands), options, NetRole.Host);
+        var session = new NetSession(link, CodecOf(commands, options), options, NetRole.Host);
         session.HostSession(setup, matchSettings, mapGuid, needs);
         return session;
     }
@@ -386,7 +400,7 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     public static NetSession Join(INetLink link, CommandRegistry commands, NetSessionOptions options)
     {
         if (link.IsHost) throw new ArgumentException("a client needs a client's end of the link", nameof(link));
-        return new NetSession(link, new NetCodec(commands), options, NetRole.Client);
+        return new NetSession(link, CodecOf(commands, options), options, NetRole.Client);
     }
 
     /// <summary>
@@ -547,6 +561,7 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
             }
         }
         FlushChat();
+        FlushMessages();
         FlushDescription();
     }
 
@@ -573,6 +588,7 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
     public void RaiseEvents()
     {
         FlushChat();
+        FlushMessages();
         FlushDescription();
     }
 
@@ -767,6 +783,12 @@ public sealed partial class NetSession : ICommandTransport, IDisposable
                 break;
             case RejoinKeysEvent keys:
                 HandleRejoinKeys(keys);
+                break;
+            case SlotValuesEvent values:
+                if (IsHost) HandleSlotValues(values);
+                break;
+            case SessionMessageEvent message:
+                if (into is null) HandleMessage(message);
                 break;
             default:
                 // 0x3000c: consumed without an action, as the original's

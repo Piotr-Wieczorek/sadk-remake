@@ -59,9 +59,24 @@ public abstract class PublishedGrid
     /// The rectangles changed since the last call that no <see cref="MapChanged"/> announces, added to <paramref name="into"/>
     /// and forgotten: the dirty tracking of a grid whose writers announce nothing (the grid states, the object layers). On the
     /// thread that holds the world, after a record's events; the tracking is no state of the game (neither saved nor in a
-    /// checksum). None by default.
+    /// checksum). None by default (<see cref="DirtyTiles"/> keeps such a tracking).
     /// </summary>
     public virtual void TakeChanges(IWorldView live, List<GridChange> into) { }
+
+    /// <summary>
+    /// The type of one value (<see cref="ElementBytes"/> its size), null where the grid does not say: what a read by name
+    /// (<see cref="IMapView.Layer{T}"/>) is checked against.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public virtual Type? ElementType => null;
+
+    /// <summary>
+    /// The whole plane of <paramref name="player"/> (−1 for a grid of the map) in the live world as bytes, row by row: what the
+    /// simulation's read by name gives (<see cref="IMapView.Layer{T}"/> on the live map, <see cref="GridLayerStore.Read{T}"/>).
+    /// Empty where the grid's values are not one span (the default) or there is no such plane.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public virtual ReadOnlySpan<byte> Plane(IWorldView live, int player) => ReadOnlySpan<byte>.Empty;
 }
 
 /// <summary>
@@ -121,6 +136,13 @@ public abstract class MapSpanGrid<T> : PublishedGrid where T : unmanaged
         for (int y = rect.Y0, row = 0; y <= rect.Y1; y++, row += w)
             values.Slice(y * width + rect.X0, w).CopyTo(target.Slice(row, w));
     }
+
+    [ModApi(Since = "0.4")]
+    public override Type? ElementType => typeof(T);
+
+    [ModApi(Since = "0.4")]
+    public override ReadOnlySpan<byte> Plane(IWorldView live, int player) =>
+        live.Map is { } map ? MemoryMarshal.AsBytes(Values(map)) : ReadOnlySpan<byte>.Empty;
 }
 
 [PublishedGrid]

@@ -25,19 +25,24 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
     /// </summary>
     public static int SlotCount => 8;
 
-    readonly Player[] players = Enumerable.Range(0, SlotCount).Select(i => new Player(i)).ToArray();
+    readonly Player[] players;
 
     // the warnings' one empty argument, shared by every post (a read-only list: no post can change it)
     static readonly IReadOnlyList<string> EmptyArgument = [""];
 
-    [ModApi]
+    public PlayerTable()
+    {
+        players = Enumerable.Range(0, SlotCount).Select(i => new Player(i, this)).ToArray();
+        Neutral = new Player(-1, this);
+    }
+
     public Player this[int index] => players[index];
 
     /// <summary>
     /// The neutral player (+0x780): index −1, name "Unknown", kind 0, the first tribe of the tribe map, no team, state 2
     /// (<c>InitNeutralPlayer</c> S 005be010); not a slot, never updated.
     /// </summary>
-    public Player Neutral { get; } = new(-1);
+    public Player Neutral { get; }
 
     /// <summary>
     /// <c>bNeutralInitialized</c> (+0x870).
@@ -45,9 +50,15 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
     public bool NeutralInitialized { get; private set; }
 
     /// <summary>
+    /// The rule <see cref="Player.GetsStartBonus"/> and <see cref="Player.MinesNeedFood"/> ask: the match's
+    /// <c>players.startLevel</c> while a mod layers it, null while it is the base game's alone (they compute the original's
+    /// tests then).
+    /// </summary>
+    public IStartLevelRule? StartLevel { get; private set; }
+
+    /// <summary>
     /// Whether <c>index</c> names a slot at all (the original does not check a sender's index, game-commands.md §2.2).
     /// </summary>
-    [ModApi]
     public static bool IsSlot(int index) => index >= 0 && index < SlotCount;
 
     public bool IsActive(int index) => IsSlot(index) && players[index].Active;
@@ -56,7 +67,6 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
     /// <c>PlayerTable::HasEnemyOf</c> S 005bdf30: an active player entry that is an enemy of the player (false for an index that
     /// is not a slot).
     /// </summary>
-    [ModApi]
     public bool HasEnemyOf(int player)
     {
         if (!IsSlot(player)) return false;
@@ -83,6 +93,10 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
 
     public override void Start(MatchSetup setup)
     {
+        hostility = World.Rules.Slot<IHostilityRule>();
+        UpdateHostility();
+        var startLevel = World.Rules.Slot<IStartLevelRule>();
+        StartLevel = startLevel.IsBase ? null : startLevel.Top;
         InitNeutral();
         foreach (var p in setup.Players)
         {
@@ -129,8 +143,8 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
             : World.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey);
         if (config is null) return 0;
         int sum = 0;
-        for (int kind = 0; kind < SoldierTable.Kinds; kind++)
-            foreach (int level in SoldierTable.LevelRange(config, tribe, kind, false))
+        for (int kind = 0; kind < SoldierTable.KindCount(config); kind++)
+            for (int level = SoldierTable.GetMaxSoldierLevel(config, tribe, kind); level >= 0; level--)   // SoldierTable.LevelRange, descending
                 if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.Id is { } id) sum += p.Stock.CountOf(id);
         return sum;
     }
@@ -144,11 +158,14 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
     /// <item><description>phase 1: the building counts per type, in ascending type id
     /// (<see cref="VillageSystem.CountPlayerBuildingsOfType"/>);</description></item>
     /// <item><description>phase 10 after tick 50 (unsigned): <c>!low resources</c> (type 3, the good's name as argument, no
-    /// cell) for every good of <see cref="LowResourceThresholds"/> whose building and mobile counts together are below its
-    /// threshold, in that order; then <c>!low soldiers</c> (type 1, empty argument, no cell) when fewer than 5 soldiers are
-    /// stocked (<see cref="StockedSoldiers"/>). Each is posted or, when the player has it already, refreshed (its timer back to
-    /// 600).</description></item>
+    /// cell) for every good of <c>players.lowStock</c>'s list (<see cref="LowStockOf"/>; the original's
+    /// <see cref="LowResourceThresholds"/>) whose building and mobile counts together are below its threshold, in that order;
+    /// then <c>!low soldiers</c> (type 1, empty argument, no cell) when fewer soldiers than the rule's count (the original's 5)
+    /// are stocked (<see cref="StockedSoldiers"/>). Each is posted or, when the player has it already, refreshed (its timer back
+    /// to 600).</description></item>
     /// </list>
+    /// Its warnings are <c>players.lowStock</c>'s, its recounts the village's <see cref="VillageSystem.RecountStocks"/>.
+    /// [decision: closed — a step of the table's tick, whose phase counter advances once per tick]
     /// </summary>
     void UpdatePlayer(Player p)
     {
@@ -158,8 +175,9 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
         if (p.UpdatePhase == 1 && village is not null && World.Registry is { } registry && registry.TryGetKind(BaseKinds.Building, out _))
             foreach (var type in registry.EntriesById(BaseKinds.Building))
                 p.BuildingCounts[type.Id] = village.CountPlayerBuildingsOfType(p, type);
-        if (p.UpdatePhase != 10 || unchecked((uint)World.Tick) <= 50 || p.TribeDef is not { } tribe) return;
-        foreach (var (good, threshold) in LowResourceThresholds(tribe))
+        if (p.UpdatePhase != 10 || unchecked((uint)World.Tick) <= 50 || p.TribeDef is null) return;
+        var (goods, soldiers) = LowStockOf(p);
+        foreach (var (good, threshold) in goods)
         {
             int id = good.Id;
             if (p.Stock.CountOf(id) + p.MobileStock.CountOf(id) < threshold)
@@ -168,7 +186,7 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
                     Args = new[] { (good.Definition as GoodDef)?.Name ?? good.Key }, Refresh = true,
                 });
         }
-        if (StockedSoldiers(p) < 5)
+        if (StockedSoldiers(p) < soldiers)
             World.Emit(new MessagePosted(p.Index, "!low soldiers", 1, MapPos.None) { Args = EmptyArgument, Refresh = true });
     }
 
@@ -197,10 +215,15 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
     /// is not 0: <c>CreatePlayer(i, name, kind, tribe, team, state = start resources)</c>, then its colour;</description></item>
     /// <item><description><c>RevealAllies</c>: every active player spots every active player that is not its enemy;</description></item>
     /// <item><description>for each active slot in order: a computer's AI activated with the profile of its slot's level
-    /// (the original's level 0..2 → profile 1..3; the remake's levels are data, <see cref="AiLevels.ProfileId"/>) and, when the
+    /// (the original's level 0..2 → profile 1..3; the remake's levels are data, <see cref="AiLevels.ProfileId"/>, and the choice
+    /// is <c>ai.profile</c>'s, <see cref="AI.ComputerPlayerSystem.ProfileFor"/>: the set-up's chosen profile first) and, when the
     /// slots came from the setup, renamed to the text key <c>&lt;tribe name&gt;_AI_&lt;level&gt;_&lt;slot&gt;</c>; the start building and
     /// its stock (<see cref="INewPlayerHandler"/>); with the fog of war off, <c>ExploreArea((W/2, H/2), 2·max(W, H))</c>.</description></item>
     /// </list>
+    /// Where and with what each player starts is <c>match.playerStart</c>'s plan (<see cref="IPlayerStartRule"/>, asked while a mod
+    /// layers it; the original's: the start position, the start building type, the map's goods for the tribe, the tribe's bonus
+    /// list when <see cref="Player.GetsStartBonus"/>); the computer player starts at its position, and each start is announced
+    /// (<see cref="PlayerStarted"/>). [decision: closed — the new game's build step; a player's start is <c>match.playerStart</c>'s]
     /// </summary>
     void CreatePlayers(WorldBuild build)
     {
@@ -240,29 +263,46 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
         RevealAllies();
         var handlers = World.Systems.OfType<INewPlayerHandler>().ToList();
         var village = World.TryGetSystem<VillageSystem>(out var v) ? v : null;
+        var startSlot = World.Rules.Slot<IPlayerStartRule>();
+        var startRule = startSlot.IsBase ? null : startSlot.Top;
         for (int i = 0; i < count; i++)
         {
             var p = players[i];
             if (!p.Active) continue;
             // the remake's own: a player whose headquarters the map has (its section core.game.buildings) starts there
-            var start = village?.MapHeadquarters(i) ?? starts[i];
+            IReadOnlyList<GoodAmount> bonus = p.GetsStartBonus && p.TribeDef is { } t ? t.BonusResources.ToArray() : Array.Empty<GoodAmount>();
+            var plan = new StartPlan(village?.MapHeadquarters(i) ?? starts[i], startBuilding, info.InitialGoodsFor(p.TribeId), bonus);
+            if (startRule is not null) plan = Checked(startRule.Plan(new PlayerStartQuery(i, p.Kind.Shared(), p.Tribe, p.State, plan)), i, map, registry);
             if (p.Kind == SlotKind.Computer)
             {
                 int raw = SlotAt(i).AiLevel;
-                int profile = AiLevels.ProfileId(registry, raw);
-                foreach (var h in handlers) h.ActivateComputer(p, start, profile);
+                int profile = World.TryGetSystem<AI.ComputerPlayerSystem>(out var computers) ? computers.ProfileFor(i, raw, build.Warn)
+                    : AiLevels.ProfileId(registry, raw);
+                foreach (var h in handlers) h.ActivateComputer(p, plan.Position, profile);
                 if (!fromMap)
                 {
                     p.Rename($"{p.TribeDef?.Name ?? ""}_AI_{raw}_{i}", true);
                     World.Emit(new PlayerRenamed(i, p.Name, true));
                 }
             }
-            IReadOnlyList<GoodAmount> bonus = p.GetsStartBonus && p.TribeDef is { } t ? t.BonusResources.ToArray() : Array.Empty<GoodAmount>();
-            var placement = new PlayerStart(p, start, startBuilding, info.InitialGoodsFor(p.TribeId), bonus);
+            var placement = new PlayerStart(p, plan.Position, plan.StartBuilding, plan.InitialGoods, plan.Bonus);
             foreach (var h in handlers) h.PlaceStart(placement);
+            World.Emit(new PlayerStarted(i, plan.Position, plan.StartBuilding));
             if (setup.RevealMap)
                 map.ExploreArea(new MapPos(map.Width / 2, map.Height / 2), 2 * Math.Max(map.Width, map.Height), i);
         }
+    }
+
+    // a mod's plan checked: a position in the map, a start building that is a building type, lists
+    static StartPlan Checked(StartPlan plan, int player, MapSystem map, Sadk.Engine.Registry.Registry registry)
+    {
+        if (!map.InMap(plan.Position))
+            throw new InvalidOperationException($"match.playerStart placed player {player} at {plan.Position}, outside the map");
+        if (plan.StartBuilding is { } b && b.Definition is not BuildingDef)
+            throw new InvalidOperationException($"match.playerStart gave player {player} the start building {b.Key}, which is no building type");
+        if (plan.InitialGoods is null || plan.Bonus is null)
+            throw new InvalidOperationException($"match.playerStart gave player {player} no goods lists (an empty list is none)");
+        return plan;
     }
 
     /// <summary>
@@ -299,16 +339,17 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
     }
 
     /// <summary>
-    /// <c>PlayerTable::RevealAllies</c> S 005bdf70: for every ordered pair of distinct active players that are not enemies,
-    /// the first spots the second.
+    /// <c>PlayerTable::RevealAllies</c> S 005bdf70: for every ordered pair of distinct active players that are not enemies (that
+    /// share their sight, <see cref="Player.SharesSightWith"/>), the first spots the second. A new game runs it once all players
+    /// exist; a mod that changed teams or relations may run it again (spotting is never taken back).
     /// </summary>
-    void RevealAllies()
+    public void RevealAllies()
     {
         foreach (var a in players)
         {
             if (!a.Active) continue;
             foreach (var b in players)
-                if (b.Active && a != b && !a.IsEnemyOf(b)) a.SetSpotted(b.Index);
+                if (b.Active && a != b && a.SharesSightWith(b)) a.SetSpotted(b.Index);
         }
     }
 }

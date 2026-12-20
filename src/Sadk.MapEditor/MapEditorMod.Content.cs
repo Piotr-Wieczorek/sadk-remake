@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Core.MapEditor.Content;
 using Sadk.Engine.Content;
 using Sadk.Engine.Intents;
@@ -13,13 +14,13 @@ namespace Core.MapEditor;
 /// </summary>
 public sealed partial class MapEditorMod
 {
-    partial void LoadContent(List<IDisposable> registrations)
+    partial void LoadContent(Registrar to, List<IDisposable> registrations)
     {
         // the dialogs open from the object list, not from a menu (order: after the Edit menu's dialogs)
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(TextureDialog.DialogId, "!core.mapeditor.content.texture.title", 900, c => new TextureDialog(c)) { RemakeOnly = true }));
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(SoundDialog.DialogId, "!core.mapeditor.content.sound.title", 901, c => new SoundDialog(c)) { RemakeOnly = true }));
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(RemoveContentDialog.DialogId, "!core.mapeditor.content.remove.title", 902, c => new RemoveContentDialog(c)) { RemakeOnly = true }));
-        registrations.Add(ContentChecks.Register());
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(TextureDialog.DialogId, "!core.mapeditor.content.texture.title", 900, c => new TextureDialog(c)) { RemakeOnly = true });
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(SoundDialog.DialogId, "!core.mapeditor.content.sound.title", 901, c => new SoundDialog(c)) { RemakeOnly = true });
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(RemoveContentDialog.DialogId, "!core.mapeditor.content.remove.title", 902, c => new RemoveContentDialog(c)) { RemakeOnly = true });
+        ContentChecks.Register(to);
     }
 
     /// <summary>

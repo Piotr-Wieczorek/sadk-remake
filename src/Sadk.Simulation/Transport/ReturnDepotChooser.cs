@@ -22,7 +22,7 @@ namespace Core.Game.Transport;
 /// </para>
 /// </summary>
 [ModApi]
-[ReturnDepot(TransportNames.ReturnDepot)]
+[SlotImplementation(TransportNames.ReturnDepot)]
 public class ReturnDepotChooser : StackedPiece<ReturnDepotChooser, IReturnDepot>, IReturnDepot
 {
     /// <summary>

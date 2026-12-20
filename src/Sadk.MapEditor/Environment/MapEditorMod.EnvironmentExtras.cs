@@ -15,7 +15,7 @@ public sealed partial class MapEditorMod
     EnvironmentState? ExtrasState(out EditorContext? context)
     {
         context = View?.Context;
-        if (context is null || context.Session.Format == MapFormat.Original) return null;
+        if (context is null || !context.Session.Format.EnvironmentAdditions) return null;
         return EnvironmentView.Of(context).State;
     }
 
@@ -132,7 +132,7 @@ public sealed partial class MapEditorMod
         var preset = EnvData.FromXml(body);
         var state = EnvironmentView.Of(c).State;
         if (p.Zone >= state.Env.Spheres.Count) return;
-        bool remake = c.Session.Format != MapFormat.Original;
+        bool remake = c.Session.Format.EnvironmentAdditions;
         state.Change("!core.mapeditor.environment.step.preset", e => EnvironmentPresets.Take(e, preset, Math.Max(p.Zone, -1), remake: remake));
     }
 

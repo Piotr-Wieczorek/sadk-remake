@@ -42,14 +42,17 @@ public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
     }
 
     /// <summary>
-    /// <c>NavyCargo_IsFull</c> S 005bcc30: the package count reached <c>stockLimit</c>; settlers do not count.
+    /// <c>NavyCargo_IsFull</c> S 005bcc30: the package count reached the ship's capacity for goods (<c>navy.shipCapacity</c>,
+    /// <see cref="NavySystem.CapacityOf"/>: the original's <c>stockLimit</c> of the ship's type, <see cref="Ship.Type"/>); settlers
+    /// do not count.
     /// </summary>
     [ModApi]
-    public bool IsFull(Ship s) => s.Packages.Count >= Config.StockLimit;
+    public bool IsFull(Ship s) => s.Packages.Count >= Navy.CapacityOf(s, false);
 
     /// <summary>
     /// <c>Package::IsUntargetedOrAtPosition</c> S 00651620: the package has neither a building nor a ship target, or its next
     /// waypoint is the cell.
+    /// [decision: closed — a step of HasPackageForCurrentHarbour, which is open]
     /// </summary>
     bool IsUntargetedOrAtPosition(Package p, MapPos cell) =>
         !p.HasTargetReference || Transport!.GetNextWaypoint(p) == cell;
@@ -57,7 +60,7 @@ public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// <c>NavyCargo::HasPackageForCurrentHarbor</c> S 005bce30.
     /// </summary>
-    bool HasPackageForCurrentHarbour(Ship s)
+    public bool HasPackageForCurrentHarbour(Ship s)
     {
         if (HarbourById(s.Movement.TargetHarbour) is not { } h) return false;
         foreach (var id in s.Packages)
@@ -139,6 +142,7 @@ public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// <c>NavyCargo::ReleaseAll</c> S 005bd0f0, the cargo's destructor: every package discarded, then every settler aboard removed
     /// from the game and every other one unlinked.
+    /// [decision: closed — the cargo's destructor, a step of the ship's removal (EraseShip, the sinking)]
     /// </summary>
     internal void ReleaseAll(Ship s)
     {

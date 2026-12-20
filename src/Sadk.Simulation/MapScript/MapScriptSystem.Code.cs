@@ -153,5 +153,5 @@ public sealed partial class MapScriptSystem
             .MakeGenericMethod(type).Invoke(this, null);
     }
 
-    void ListenTo<T>() where T : SimEvent => World.On<T>(this, e => code?.RunEvent(e));
+    void ListenTo<T>() where T : SimEvent => World.On<T>(this, e => code?.RunEvent(e, typeof(T)));
 }

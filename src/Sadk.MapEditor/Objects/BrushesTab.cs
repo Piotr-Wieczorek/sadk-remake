@@ -37,7 +37,7 @@ public static class BrushGroups
     /// </summary>
     public static (ObjectSection Section, ObjectEntry Entry)? SectionOf(EditorContext c, RegistryEntry e)
     {
-        foreach (var s in ObjectParts.Sections.All)
+        foreach (var s in ObjectParts.Sections.All())
             if (s.Find(c, e.Key) is { } oe && oe.Entry == e) return (s, oe);
         return null;
     }
@@ -235,11 +235,11 @@ public sealed partial class BrushesTab : VBoxContainer
         var lines = new List<string>
         {
             Locale.Localize(BrushListing.GroupOf(c.Brushes, b)),
-            Locale.Fetch($"!core.mapeditor.brushes.form.{b.Form.ToString().ToLowerInvariant()}"),
+            Locale.Fetch(BrushForms.Of(b.Form).Text),
         };
         foreach (var (section, entries) in BrushGroups.Of(c, b))
         {
-            string strength = b.Form == BrushForm.Spread
+            string strength = BrushForms.Of(b.Form).HasStrengths
                 ? string.Format(System.Globalization.CultureInfo.InvariantCulture, " {0:0} %", b.StrengthOf(section.Id)) : "";
             lines.Add($"{Locale.Fetch(section.Text)}{strength}: {string.Join(", ", entries.Select(e => e.Entry.Name))}");
         }

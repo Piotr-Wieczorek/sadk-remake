@@ -11,6 +11,8 @@ public sealed class ProductionControl
 {
     readonly AiPlayer player;
     readonly List<(int Good, int Amount)> constructionInputs = new();
+    // the productions as they stood before the switches (SetProductionEnabled may change them), reused per call
+    readonly List<AiProduction> productions = new();
 
     internal ProductionControl(AiPlayer player) => this.player = player;
 
@@ -37,6 +39,7 @@ public sealed class ProductionControl
     /// <c>ProductionControl::Reset0C_Release20_Deactivate</c> S 0058b9a0 (from <c>Player::Deactivate</c> S 005839a0): the cursor
     /// (+0x0c) = −1; when the second carrier's id (+0x20) is set, <c>PropertyId::Invalidate</c> S 00556ca0 sets only that id to
     /// −1 (the copied property's other fields stay until <see cref="RefreshTribeGoods"/>); the active byte cleared.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Deactivate()
     {
@@ -49,6 +52,7 @@ public sealed class ProductionControl
     /// <c>ProductionControl::Activate</c> S 0058c000: the cursor on the tribe's first good, active, the tribe goods cached
     /// (<see cref="RefreshTribeGoods"/>). [deviation: crash] S 0058c000: the original reads the first good of an empty list
     /// unchecked; here −1.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -62,6 +66,7 @@ public sealed class ProductionControl
     /// good (+0xb4), the second carrier (+0xb0, when set), the planted good of the first working-mode-2 building
     /// (S 0059faf0), the slot-0 product of the fish producer (S 0059fb80). [deviation: crash] S 0058bf30: the original reads
     /// the product of producer −1 unchecked; here −1.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void RefreshTribeGoods()
     {
@@ -72,7 +77,7 @@ public sealed class ProductionControl
         secondCarrierId = AiData.IdOf(tribe.SecondCarrier);
         secondCarrier = player.Data.Good(secondCarrierId);
         plantedGood = player.NeedsArrangement.PlantedResourceType;
-        int fisher = EconomyTribe.FindProducerOfResource(player.Data, tribe, BuildingWorkingMode.Fishing, r => r.Fish);
+        int fisher = EconomyTribe.FindProducerOfResource(player.Data, tribe, AiRoleNames.Fisher, AiRoleNames.Fish);
         fishingProduct = player.Data.Building(fisher) is { } f ? AiData.Product0(f) : -1;
     }
 
@@ -83,7 +88,7 @@ public sealed class ProductionControl
     /// on the good after the handled one. A cursor that is not in the list (the original's checked iterator fails there)
     /// moves to the first good. With no controllable good the original loops forever; here one round ends the update.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (player.Tribe is not { } tribe) return;
         var goods = player.Data.GoodsOf(tribe);
@@ -124,7 +129,7 @@ public sealed class ProductionControl
     }
 
     /// <summary>
-    /// <c>ProductionControl::IsStockBelowLimit</c> S 0058b9e0: <c>count &lt; territory · 60 / 9216 + 40</c> (integer division;
+    /// <c>ProductionControl::IsStockBelowLimit</c> S 0058b9e0: <c>count &lt; territory · 60 / 9216 + 40</c> (<see cref="Limit"/>; integer division;
     /// territory = statistics +0xa4), <c>count</c> = the first stock of the second carrier when the good has a positive amount
     /// in its cost list, else the player's stock plus the second stock of the good.
     /// </summary>
@@ -133,7 +138,7 @@ public sealed class ProductionControl
         int count = secondCarrier is not null && HasPositiveCost(secondCarrier, good)
             ? player.Stock(secondCarrierId)
             : player.Stock(good) + player.MobileStock(good);
-        return count < Limit(player.Territory);
+        return count < Limit(player.Limits, player.Territory);
     }
 
     // the good has a positive amount in the cost list (a loop over the list's struct enumerator: no lambda, no object)
@@ -145,9 +150,12 @@ public sealed class ProductionControl
     }
 
     /// <summary>
-    /// The stock limit of S 0058b9e0: <c>territory · 60 / 9216 + 40</c> (constants 0x3c, 0x2400, 0x28).
+    /// The stock limit of S 0058b9e0: <c>territory · 60 / 9216 + 40</c> (constants 0x3c, 0x2400, 0x28; the profile's
+    /// <see cref="Sadk.Engine.Content.AiLimitsSection.ProductionLimitPerTerritory"/>,
+    /// <see cref="Sadk.Engine.Content.AiLimitsSection.ProductionTerritoryUnit"/>, <see cref="Sadk.Engine.Content.AiLimitsSection.ProductionLimit"/>).
     /// </summary>
-    public static int Limit(int territory) => territory * 60 / 9216 + 40;
+    public static int Limit(Sadk.Engine.Content.AiLimitsSection limits, int territory) =>
+        territory * limits.ProductionLimitPerTerritory / limits.ProductionTerritoryUnit + limits.ProductionLimit;
 
     /// <summary>
     /// <c>ProductionControl::IsProductionWanted</c> S 0058bb80: a controllable good only while its stock is below the limit.
@@ -162,16 +170,20 @@ public sealed class ProductionControl
     public void UpdateProducersOfGood(int good)
     {
         bool enabled = IsStockBelowLimit(good);
-        foreach (var p in player.Productions.Values.ToList())
+        productions.Clear();
+        productions.AddRange(player.Productions.Values);
+        foreach (var p in productions)
         {
             if (p.GoodId != good || p.Building?.Village is not { } v) continue;
             if (v.Production.Enabled == enabled || !v.Finished) continue;
             player.Village.SetProductionEnabled(v, enabled);
         }
+        productions.Clear();
     }
 
     /// <summary>
     /// <c>ProductionControl::Store</c> S 0058ba90: the tag <c>AI ProductionControl</c> v0, active, the cursor (a good id).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -183,6 +195,7 @@ public sealed class ProductionControl
     /// <summary>
     /// <c>ProductionControl::Load</c> S 0058c030: active, the cursor; when active the tribe goods cached again
     /// (<see cref="RefreshTribeGoods"/>).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {

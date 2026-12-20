@@ -25,6 +25,7 @@ public sealed class FoodArrangement
 
     /// <summary>
     /// <c>FoodArrangement::Activate</c> S 0058cc60.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -33,10 +34,11 @@ public sealed class FoodArrangement
     }
 
     void ResolveStoneMine() =>
-        StoneMine = player.Tribe is { } t ? EconomyTribe.FindMine(player.Data, t, g => EconomyTribe.Roles(player.Data, g)?.Stone == true) : -1;
+        StoneMine = player.Tribe is { } t ? EconomyTribe.FindMine(player.Data, t, g => EconomyTribe.HasRole(player.Data, g, AiRoleNames.Stone)) : -1;
 
     /// <summary>
     /// <c>FoodArrangement::Store</c> S 0058cbf0: the tag <c>AI FoodArrangement</c> v0, active.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -46,6 +48,7 @@ public sealed class FoodArrangement
 
     /// <summary>
     /// <c>FoodArrangement::Load</c> S 0058cc80: active; when active the stone mine looked up again.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {
@@ -56,26 +59,27 @@ public sealed class FoodArrangement
 
     /// <summary>
     /// <c>Generic_ClearByte08</c> S 0058c1d0 from <c>Player::Deactivate</c> S 005839a0: only the active byte.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Deactivate() => Active = false;
 
     /// <summary>
     /// <c>FoodArrangement::Update</c> S 0058ced0: the group of the first input of the stone mine's product; the stone mine's entry
-    /// = 1.0 while the player's stock of its product is below 5, else 0.5; then every other entry of the group whose type is a
+    /// = 1.0 while the player's stock of its product is below 5 (<see cref="Sadk.Engine.Content.AiLimitsSection.StoneMineStock"/>), else 0.5; then every other entry of the group whose type is a
     /// mine (<c>size</c> 8, working mode 6) gets the weight of <see cref="UpdateProducerPriority"/> for its slot-0 product.
     /// [deviation: crash] S 0058ced0: the original reads the mine, its product's first input, the group and the entry
     /// unchecked; a missing one ends the update here.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         var data = player.Data;
         if (data.Building(StoneMine) is not { } mine || Group(mine) is not { } group) return;
         int product = AiData.Product0(mine);
-        SetWeight(group, StoneMine, player.Stock(product) < 5 ? 1.0f : 0.5f);
+        SetWeight(group, StoneMine, player.Stock(product) < player.Limits.StoneMineStock ? 1.0f : 0.5f);
         for (int i = 0; i < group.Entries.Count; i++)
         {
             var type = data.Building(group.Entries[i].BuildingType);
-            if (type is null || type.Size != 8 || type.Production.WorkingMode != BuildingWorkingMode.Producing || AiData.IdOf(type) == StoneMine) continue;
+            if (type is null || !data.HasRole(type, AiRoleNames.Mine) || type.Production.WorkingMode != BuildingWorkingMode.Producing || AiData.IdOf(type) == StoneMine) continue;
             UpdateProducerPriority(AiData.Product0(type));
         }
     }
@@ -83,9 +87,10 @@ public sealed class FoodArrangement
     /// <summary>
     /// <c>FoodArrangement::UpdateProducerPriority(good)</c> S 0058ccd0: the mine for the good (<see cref="EconomyTribe.FindMine"/>,
     /// the same type unless two mines produce it) gets, in the group of its product's first input: 0.3 when the player's stock of
-    /// the good is above 4; else 1.0 when a need of the good in <c>needsA</c> (ascending Unique) has a building whose needs are
+    /// the good is above 4 (<see cref="Sadk.Engine.Content.AiLimitsSection.MineStock"/>); else 1.0 when a need of the good in <c>needsA</c> (ascending Unique) has a building whose needs are
     /// all served (<c>Building::AreAllNeedsServed</c> S 00596d00), that has workers, whose slot-0 product has the good with a
     /// positive amount in its recipe, and whose input stock (Depot +0x0c) holds none of that product; else 0.5.
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     void UpdateProducerPriority(int good)
     {
@@ -93,7 +98,7 @@ public sealed class FoodArrangement
         if (player.Tribe is not { } tribe) return;
         int type = EconomyTribe.FindMine(data, tribe, g => g == good);
         if (data.Building(type) is not { } mine || Group(mine) is not { } group) return;
-        if (player.Stock(good) > 4)
+        if (player.Stock(good) > player.Limits.MineStock)
         {
             SetWeight(group, type, 0.3f);
             return;
@@ -124,6 +129,7 @@ public sealed class FoodArrangement
     /// <summary>
     /// <c>GoodArrangementGroup::FindEntryIndexById</c> then <c>SetEntryWeight</c> S 005c0fb0 (<see cref="ArrangementEntry.SetWeight"/>:
     /// at least 0.001); the first entry of the type.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     static void SetWeight(ArrangementGroup group, int type, float weight)
     {
@@ -161,17 +167,8 @@ public sealed class GoodsArrangement
     readonly int[] goods = { -1, -1, -1 };
 
     /// <summary>
-    /// The front-line distance of S 0058c7e0 (constant 0x24).
-    /// </summary>
-    public const int FrontLineDistance = 36;
-
-    /// <summary>
-    /// The stock spread above which a good is balanced (constant 0x28 of S 0058c600).
-    /// </summary>
-    public const int BalanceSpread = 40;
-
-    /// <summary>
     /// <c>GoodsArrangement::Activate</c> S 0058c540: the goods cached, active.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -183,7 +180,7 @@ public sealed class GoodsArrangement
     /// <c>GoodsArrangement::RefreshTribeGoods</c> S 0058c3a0, from <c>Activate</c> and from <c>Load</c>: the construction good's
     /// inputs and the coin good.
     /// </summary>
-    void RefreshGoods()
+    public void RefreshGoods()
     {
         goods[0] = goods[1] = goods[2] = -1;
         if (player.Tribe is not { } t) return;
@@ -194,6 +191,7 @@ public sealed class GoodsArrangement
 
     /// <summary>
     /// <c>GoodsArrangement::Store</c> S 0058c1e0: the tag <c>AI GoodsArrangement</c> v0, active, the step.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -204,6 +202,7 @@ public sealed class GoodsArrangement
 
     /// <summary>
     /// <c>GoodsArrangement::Load</c> S 0058c430: active, the step; when active the goods cached again.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {
@@ -216,6 +215,7 @@ public sealed class GoodsArrangement
     /// <summary>
     /// <c>Generic_ClearByte08</c> S 0058c1d0 from <c>Player::Deactivate</c> S 005839a0: only the active byte (the cached goods
     /// stay until the next <see cref="Activate"/>).
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Deactivate() => Active = false;
 
@@ -223,7 +223,7 @@ public sealed class GoodsArrangement
     /// <c>GoodsArrangement::Update</c> S 0058cb70: step 0 balance the depots, step 1 clear the three flags everywhere, steps 2
     /// and 7 arrange the soldiers; the others do nothing; the step then advances and wraps at 10.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         switch (Step)
         {
@@ -242,10 +242,10 @@ public sealed class GoodsArrangement
     /// <c>GoodsArrangement::BalanceStorehouses</c> S 0058c600 (<c>GoodsArrangementBalance</c> S 0058c2c0, S 0058c080,
     /// S 0058c110, S 0058c180): over the finished buildings of every cell's depot list (cells in creation order), the
     /// smallest and largest output stock (Depot +0x28) of each arranged good (min from 100000, max from 0; strict, so the
-    /// first building wins ties). A good with <c>max &gt; min + 40</c> is enabled on every finished depot and then disabled on
+    /// first building wins ties). A good with <c>max &gt; min + 40</c> (<see cref="Sadk.Engine.Content.AiLimitsSection.BalanceSpread"/>) is enabled on every finished depot and then disabled on
     /// the one holding the most.
     /// </summary>
-    void BalanceStorehouses()
+    public void BalanceStorehouses()
     {
         var min = new[] { 100000, 100000, 100000 };
         var max = new int[3];
@@ -263,7 +263,7 @@ public sealed class GoodsArrangement
                 }
             }
         var imbalanced = new bool[3];
-        for (int i = 0; i < 3; i++) imbalanced[i] = min[i] + BalanceSpread < max[i];
+        for (int i = 0; i < 3; i++) imbalanced[i] = min[i] + player.Limits.BalanceSpread < max[i];
         foreach (var b in FinishedDepots())
             for (int i = 0; i < 3; i++)
                 if (imbalanced[i] && entries[i] is { } e) player.Village.SetGoodFlag(b, e, true);
@@ -274,6 +274,7 @@ public sealed class GoodsArrangement
     /// <summary>
     /// <c>GoodsArrangement::ClearGoodFlagsEverywhere</c> S 0058c550 with <c>ClearGoodFlagsAt</c> S 0058c330: the three flags
     /// disabled on every finished depot.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     void ClearGoodFlagsEverywhere()
     {
@@ -285,11 +286,12 @@ public sealed class GoodsArrangement
     /// <summary>
     /// <c>GoodsArrangement::ArrangeSoldierGoods</c> S 0058c7e0 and <c>ApplySoldierGoodFlags</c> S 0058c480: per cell (creation
     /// order) its finished caserns, then its finished depots with the casern flag; a building is front-line when its cell's
-    /// distance to the enemy (<see cref="MinDistanceToEnemyMilitary"/>, compared unsigned) is below 36. With at least one
+    /// distance to the enemy (<see cref="MinDistanceToEnemyMilitary"/>, compared unsigned) is below 36
+    /// (<see cref="Sadk.Engine.Content.AiLimitsSection.FrontLineDistance"/>). With at least one
     /// front-line building, every soldier good of the owner's tribe (both kinds, every level, <c>SetSoldierGoodFlags</c>
     /// S 0058c220) is enabled on the front-line buildings and disabled on the others.
     /// </summary>
-    void ArrangeSoldierGoods()
+    public void ArrangeSoldierGoods()
     {
         var front = new List<Building>();
         var rear = new List<Building>();
@@ -299,7 +301,7 @@ public sealed class GoodsArrangement
             {
                 if (b.Village is not { Finished: true } v) continue;
                 uint d = unchecked((uint)(b.Cell is { } c ? MinDistanceToEnemyMilitary(c) : int.MaxValue));
-                (d < FrontLineDistance ? front : rear).Add(v);
+                (d < player.Limits.FrontLineDistance ? front : rear).Add(v);
             }
         }
         if (front.Count == 0) return;
@@ -310,11 +312,12 @@ public sealed class GoodsArrangement
     /// <summary>
     /// <c>AIGoodsArrangement_SetSoldierGoodFlags</c> S 0058c220: for kinds 0 and 1 and every level of the owner's tribe
     /// (<c>SoldierLevelRange</c>), the soldier good's flag set; nothing on a construction site.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     void SetSoldierGoodFlags(Building b, bool enable)
     {
         if (!b.Finished || player.System.MilitaryConfig is not { } config || player.System.Players[b.Owner].Tribe is not { } tribe) return;
-        for (int kind = 0; kind < SoldierTable.Kinds; kind++)
+        for (int kind = 0; kind < SoldierTable.KindCount(config); kind++)
             foreach (int level in SoldierTable.LevelRange(config, tribe, kind, false))
                 if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry is { } soldier) player.Village.SetGoodFlag(b, soldier, enable);
     }

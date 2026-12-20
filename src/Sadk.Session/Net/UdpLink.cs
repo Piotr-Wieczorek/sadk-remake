@@ -10,6 +10,7 @@ namespace Sadk.Session.Net;
 /// How a client reached the host (docs/remake/multiplayer.md §3): the rung of the connection ladder that connected, as
 /// the client says it in its connection request and the room shows it.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public enum LinkPath : byte
 {
     Unknown = 0,
@@ -44,7 +45,7 @@ public sealed record UdpPeerInfo(uint Id, IPEndPoint Remote, LinkPath Path, IRea
 /// transfer never holds the lockstep back), <see cref="NetChannel.Redundant"/> an unreliable one. A frame is a kind byte, the
 /// session channel, the sender's and the receiver's net ids, then the message.
 /// </summary>
-public sealed class UdpLink : IRejoinLink, INodeOwner
+public sealed class UdpLink : IRejoinLink, IListeningLink, INodeOwner
 {
     internal const byte ChannelCount = 3;
     const byte SessionLane = 0, FileLane = 1, RedundantLane = 2;

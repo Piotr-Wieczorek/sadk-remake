@@ -135,9 +135,12 @@ public sealed partial class MapEditing
         return r;
     }
 
-    // the doodads the bracket's close takes off by the original's rule (DoodadSystem.RemoveObstructedAll after a deposit was
-    // created inside it, as the original's paste S 00602780 does; RemoveObstructedInRect over the marked cells), taken off here
-    // first through the doodad kind, so the record holds them and an undo puts them back
+    /// <summary>
+    /// The doodads the bracket's close takes off by the original's rule (<c>DoodadSystem.RemoveObstructedAll</c> after a deposit
+    /// was created inside it, as the original's paste S 00602780 does; <c>RemoveObstructedInRect</c> over the marked cells), taken
+    /// off here first through the doodad kind, so the record holds them and an undo puts them back.
+    /// [decision: closed — a step of an edit's close; which doodads go is the doodads' rule]
+    /// </summary>
     void TakeOffObstructedDoodads(EditRecord r)
     {
         var batch = World.MapBatch;
@@ -152,7 +155,10 @@ public sealed partial class MapEditing
         }
     }
 
-    // the elevation half of MapModifier_FlushDirtyRects S 006730e0 over the heights changed since the last flush
+    /// <summary>
+    /// The elevation half of <c>MapModifier_FlushDirtyRects</c> S 006730e0 over the heights changed since the last flush.
+    /// [decision: closed — a step of the set-up mode's flush]
+    /// </summary>
     void FlushElevation()
     {
         if (elevationDirty.IsEmpty) return;

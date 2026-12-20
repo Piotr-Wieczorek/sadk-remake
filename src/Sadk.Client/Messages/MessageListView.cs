@@ -13,7 +13,7 @@ namespace Core.Game.Rendering.Messages;
 /// index (<see cref="MessageListModel"/>); the layout's <c>up</c> and <c>down</c> buttons scroll, <c>last</c> (hidden in the
 /// shipped layout) jumps to the newest.
 /// <para>
-/// A row (<c>SetupSlot</c> S 005f75a0): the type's icon (<see cref="MessageTypes.Icon"/>), the text
+/// A row (<c>SetupSlot</c> S 005f75a0): the icon of the type's kind (<see cref="MessageKind.Icon"/>), the text
 /// <c>title</c> or <c>title (argument)</c>, both looked up in the text tables, white, or grey (200, 200, 200) once read; its
 /// opacity falls with the message's time (<see cref="MessageListModel.RowAlpha"/>). A left click marks the message read and
 /// moves the camera to its cell (<c>FocusOnCell</c>; the row's icon sounds <c>uiClick1</c> on the release); a right click deletes it
@@ -206,9 +206,10 @@ public sealed partial class MessageListView : Control
             }
             var m = shown[i];
             rowIds[i] = m.Id;
-            var (x, y, w, h) = MessageTypes.Icon(m.Type);
-            if (texture(UiLayout.TexturePath(MessageTypes.IconTexture)) is { } atlas)
-                icon.TextureNormal = new AtlasTexture { Atlas = atlas, Region = new Rect2(x, y, w, h), FilterClip = true };
+            // a shown message's type has a kind (MessageListModel.Shows)
+            var kind = MessageKinds.Of(m.Type)!;
+            if (texture(UiLayout.TexturePath(kind.IconTexture)) is { } atlas)
+                icon.TextureNormal = new AtlasTexture { Atlas = atlas, Region = kind.Icon, FilterClip = true };
             icon.Visible = text.Visible = true;
             text.Text = Title(m);
             text.SelfModulate = m.Read ? new Color(200 / 255f, 200 / 255f, 200 / 255f) : Colors.White;
@@ -229,9 +230,13 @@ public sealed partial class MessageListView : Control
         // new messages: the newest decides the symbol and the sound, once per poll
         if (store.Count > lastCount && IsVisibleInTree() && store.Messages[^1] is { } newest)
         {
-            // the notification: uiMessage1 for type 1, else uiMessage0 (GUI records, on the interface bus)
-            Sadk.Presentation.Audio.UiSounds.Play(MessageTypes.Sound(newest.Type));
-            if (newest.HasCell) Symbol?.Invoke(MessageTypes.Symbol(newest.Type), newest.Cell);
+            // the notification of the type's kind: the original's role message1 for type 1, else message0 (uiMessage1, uiMessage0
+            // in core.game's audio/ui.xml); a type without a kind is not listed and makes neither sound nor symbol
+            if (MessageKinds.Of(newest.Type) is { } kind)
+            {
+                Sadk.Presentation.Audio.UiSounds.Play(kind.Sound);
+                if (newest.HasCell) Symbol?.Invoke(kind.MinimapSymbol, newest.Cell);
+            }
             dirty = true;
         }
         if (store.Count != lastCount) dirty = true;

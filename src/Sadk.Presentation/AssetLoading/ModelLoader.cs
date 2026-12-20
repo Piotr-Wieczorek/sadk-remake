@@ -1,7 +1,6 @@
 using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Formats.Gltf;
-using Sadk.Formats.Kex;
 using Sadk.Presentation.Rendering;
 
 namespace Sadk.Presentation.Assets;
@@ -45,11 +44,9 @@ public static class ModelLoader
     {
         loaders.Register(new AssetLoader<SadkModel>(AssetKinds.Model, ".glb", s => GlbReader.Read(s.ReadAllBytes()), Finish));
         loaders.Register(new AssetLoader<SadkModel>(AssetKinds.Model, ".gltf",
-            s => GlbReader.Read(s.ReadAllBytes(), uri => s.Vfs.ReadAllBytes(s.Sibling(uri) ?? throw new InvalidDataException($"{uri} not found"))), Finish));
-        // raw .KEX, as a mod made for the original ships it (assets.md §5.2): converted on load, textures by bare name
-        // in the model's folder
-        loaders.Register(new AssetLoader<SadkModel>(AssetKinds.Model, ".kex",
-            s => KexToModel.Convert(KexReader.Parse(s.ReadAllBytes(), bake: true), name => s.Sibling(name)?.Path), Finish));
+            s => GlbReader.Read(s.ReadAllBytes(), uri => s.ReadSibling(uri) ?? throw new InvalidDataException($"{uri} not found")), Finish));
+        // a raw .KEX, as a mod made for the original ships it, reaches the .glb loader imported (assets.md §5.2,
+        // ModelImporter: the conversion's own step)
     }
 
     static ModelAsset Finish(SadkModel model)

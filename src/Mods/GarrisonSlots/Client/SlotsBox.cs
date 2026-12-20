@@ -16,7 +16,7 @@ namespace GarrisonSlotsMod;
 /// </summary>
 public sealed class ClientEntry : IClientMod
 {
-    public void OnLoad(ModContext ctx) => ctx.Own(SlotsBox.Register());
+    public void OnLoad(ModContext ctx) => SlotsBox.Register(ctx.Registrar);
 
     public void OnUnload(ModContext ctx) { }
 }
@@ -67,8 +67,8 @@ public sealed class SlotsShown
 }
 
 /// <summary>
-/// The military box by slot (an extension of core.game's box, <see cref="InfoBoxes.Extend"/>, with a reader of its content,
-/// <see cref="InfoBoxes.ExtendContent"/>): the settler list's buttons are the building's slots (<see cref="SlotsView"/>), a
+/// The military box by slot (an extension of core.game's box with a reader of its content,
+/// <see cref="InfoBoxes.Extensions"/>): the settler list's buttons are the building's slots (<see cref="SlotsView"/>), a
 /// one-soldier slot its soldier's button as the original draws it, a slot of several its soldiers' icons small in the button
 /// with one line around them, an empty place the empty icon; a slot set by hand glows green. A click on a slot of the local
 /// player's building opens a ring of the levels (the default and the tribe's levels of the building's kind); a choice sends the
@@ -96,7 +96,8 @@ public sealed class SlotsBox : InfoBoxExtension
     /// <summary>
     /// Registers the extension of the military box and the reader of its content.
     /// </summary>
-    public static IDisposable Register() => InfoBoxes.ExtendWithContent(SelectionKind.TerritoryBuilding, Read, _ => new SlotsBox());
+    public static void Register(Sadk.Engine.Mods.Registrar to) =>
+        to.Register(InfoBoxes.Extensions, "garrisonslots.slots", new BoxExtension(SelectionKind.TerritoryBuilding, _ => new SlotsBox(), Read));
 
     SlotsShown Slots => Part.Shown.Extra<SlotsShown>();
 

@@ -68,11 +68,6 @@ public sealed class MessageStore
     /// </summary>
     public const float Lifetime = 600f;
 
-    /// <summary>
-    /// The types the list knows (1..8); a type ≥ 9 is never listed (S 005f85b0).
-    /// </summary>
-    public const int TypeCount = 9;
-
     readonly List<PlayerMessage> messages = new();
     long nextId = 1;
 
@@ -160,10 +155,9 @@ public sealed class MessageStore
     public bool Remove(long id) => messages.RemoveAll(m => m.Id == id) > 0;
 
     /// <summary>
-    /// <c>RebuildFilteredList</c> S 005f85b0: the messages whose type is below 9 and whose filter is on, in store order.
+    /// <c>RebuildFilteredList</c> S 005f85b0: the messages of a type the list shows (<paramref name="shows"/>), in store order.
     /// </summary>
-    public List<PlayerMessage> Filtered(IReadOnlyList<bool> filter) =>
-        messages.Where(m => m.Type >= 0 && m.Type < TypeCount && m.Type < filter.Count && filter[m.Type]).ToList();
+    public List<PlayerMessage> Filtered(Func<int, bool> shows) => messages.Where(m => shows(m.Type)).ToList();
 
     /// <summary>
     /// The read flag of a message (the row's left click).
@@ -220,9 +214,11 @@ public sealed class LocalMessageArchive(MessageStore store, int localPlayer) : I
 }
 
 /// <summary>
-/// What the message list shows (<c>nMenu::Messages</c>, hud-panels.md §2.6, §3.5): the nine filter bytes (all on), the
-/// filtered list, the scroll index over a window of seven rows with "stick to the newest" (on when the list is attached,
-/// S 005f8fa0), and the rows shown (<c>Messages::Refresh</c> S 005f8b90, <c>RebuildSlots</c> S 005f82b0).
+/// What the message list shows (<c>nMenu::Messages</c>, hud-panels.md §2.6, §3.5): the filter (every type on), the filtered
+/// list, the scroll index over a window of seven rows with "stick to the newest" (on when the list is attached, S 005f8fa0),
+/// and the rows shown (<c>Messages::Refresh</c> S 005f8b90, <c>RebuildSlots</c> S 005f82b0). A message is listed when its type
+/// has a kind (<see cref="MessageKinds"/>: the original's nine filter bytes for the types 0..8, a type above 8 never listed)
+/// and the filter does not hide it.
 /// </summary>
 public sealed class MessageListModel
 {
@@ -232,15 +228,21 @@ public sealed class MessageListModel
     public const int Rows = 7;
 
     readonly MessageStore store;
-    readonly bool[] filter = Enumerable.Repeat(true, MessageStore.TypeCount).ToArray();
+    readonly HashSet<int> hidden = new();
+    readonly Func<int, bool> shows;
     List<PlayerMessage> filtered = new();
 
-    public MessageListModel(MessageStore store) => this.store = store;
+    public MessageListModel(MessageStore store)
+    {
+        this.store = store;
+        shows = Shows;
+    }
 
     /// <summary>
-    /// The filter byte per type (S 005f8e80 writes the byte of the toggled entry's type).
+    /// Whether the list shows the messages of a type: a kind of the type is registered (<see cref="MessageKinds.Of"/>) and its
+    /// filter byte is on (S 005f8e80 writes the byte of the toggled entry's type).
     /// </summary>
-    public IReadOnlyList<bool> Filter => filter;
+    public bool Shows(int type) => !hidden.Contains(type) && MessageKinds.Of(type) is not null;
 
     /// <summary>
     /// The first row's index in the filtered list.
@@ -260,7 +262,8 @@ public sealed class MessageListModel
     /// </summary>
     public void Refresh()
     {
-        filtered = store.Filtered(filter);
+        filtered = store.Filtered(shows);
+        shown = null;
         int count = filtered.Count;
         if (StickToNewest) ScrollIndex = count - Rows;
         if (ScrollIndex < 0 || count < Rows) ScrollIndex = 0;
@@ -270,7 +273,11 @@ public sealed class MessageListModel
     /// <summary>
     /// The rows shown: up to seven messages from the scroll index.
     /// </summary>
-    public IReadOnlyList<PlayerMessage> Shown => filtered.Skip(ScrollIndex).Take(Rows).ToList();
+    public IReadOnlyList<PlayerMessage> Shown => shown ??= filtered.Skip(ScrollIndex).Take(Rows).ToList();
+
+    // the rows shown, made once after each Refresh (the only place the filtered list and the scroll index change): the list
+    // view reads them every frame
+    List<PlayerMessage>? shown;
 
     /// <summary>
     /// <c>down</c> is shown while rows lie below the window, <c>up</c> while rows lie above it.
@@ -313,8 +320,7 @@ public sealed class MessageListModel
     /// </summary>
     public void SetFilter(int type, bool on)
     {
-        if (type < 0 || type >= filter.Length || filter[type] == on) return;
-        filter[type] = on;
+        if (!(on ? hidden.Remove(type) : hidden.Add(type))) return;
         Refresh();
     }
 
@@ -322,49 +328,4 @@ public sealed class MessageListModel
     /// A row's opacity (S 005f86a0): <c>alphaMin + (1 − alphaMin) × timeRemaining / 600</c>.
     /// </summary>
     public static float RowAlpha(PlayerMessage m, float alphaMin) => alphaMin + (1f - alphaMin) * m.TimeRemaining / MessageStore.Lifetime;
-}
-
-/// <summary>
-/// The message list's rules per type (ingame-ui.md §2.10; <c>Messages::SetupSlot</c> S 005f75a0, <c>PollNewMessages</c>
-/// S 005f73e0): the row icon's x in <c>ui_ingame5</c> (y 800, 40 × 37), the new-message sound and minimap symbol.
-/// </summary>
-public static class MessageTypes
-{
-    /// <summary>
-    /// The icon texture of the rows.
-    /// </summary>
-    public const string IconTexture = "ui_ingame5";
-
-    /// <summary>
-    /// The icon's source rectangle of a type: x 240, 280, 360, 160, 200, 320, 80, 0 for the types 1..8, 80 for any other;
-    /// y 800, 40 × 37 (S 005f75a0).
-    /// </summary>
-    public static (float X, float Y, float W, float H) Icon(int type) => (type switch
-    {
-        1 => 240f,
-        2 => 280f,
-        3 => 360f,
-        4 => 160f,
-        5 => 200f,
-        6 => 320f,
-        7 => 80f,
-        8 => 0f,
-        _ => 80f,
-    }, 800f, 40f, 37f);
-
-    /// <summary>
-    /// The sound of a new message of the type: <c>uiMessage1</c> for type 1, else <c>uiMessage0</c> (S 005f73e0).
-    /// </summary>
-    public static string Sound(int type) => type == 1 ? "uiMessage1" : "uiMessage0";
-
-    /// <summary>
-    /// The minimap symbol of a new message of the type: 1 for type 1, 5 for type 5, else 0 (S 005f73e0).
-    /// </summary>
-    public static int Symbol(int type) => type switch { 1 => 1, 5 => 5, _ => 0 };
-
-    /// <summary>
-    /// The filter entry of a type: the <c>cbMessages</c> item <c>i</c> carries the user data <c>i + 1</c> (S 005ecaf0), so the
-    /// seven entries are the types 1..7; types 0 and 8 (letters) have none and are always listed.
-    /// </summary>
-    public static int? FilterEntry(int type) => type is >= 1 and <= 7 ? type - 1 : null;
 }

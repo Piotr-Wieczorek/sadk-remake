@@ -11,7 +11,8 @@ namespace Core.Game.Military;
 /// / S 00567be0 / S 00567ac0, <c>Military::IsValidCatapultTarget</c> S 0055fff0), the state the worker's <c>CatapultAttack</c> movie
 /// changes (<c>AimAtTarget</c> S 00567600, <c>ClearAim</c> S 00567620, <c>ClearTarget</c> S 005675f0, the rotation of
 /// <c>RotateCatapult::Start</c> S 0077e980), the shot (<c>Catapult::Fire</c> S 005678b0) and the impact
-/// (<c>Building::OnCatapultHit</c> S 0055e080). The worker's side (<c>ChooseNextWork</c> mode 5, <c>TryStartCatapultAttack</c>
+/// (<c>Building::OnCatapultHit</c> S 0055e080); what a catapult shoots at and what its stone does are <c>military.catapult</c>'s
+/// (<see cref="ICatapultPolicy"/>). The worker's side (<c>ChooseNextWork</c> mode 5, <c>TryStartCatapultAttack</c>
 /// S 0065d410) is in <see cref="Settlers.VillageWorkerJobs"/>, the movies in CatapultMovies.cs. The catapult draws no random
 /// number (military.md §8).
 /// </summary>
@@ -36,54 +37,41 @@ public sealed class Catapults : MilitaryPart
     }
 
     /// <summary>
-    /// <c>Military::IsValidCatapultTarget(player)</c> S 0055fff0: the building's cell is explored by the player, its owner is the
-    /// player's enemy, it is finished (both remaining amounts at most 0), a fight on it is led by an enemy of the player, and it
-    /// is an active military building (<see cref="IsActiveMilitaryBuilding"/>).
+    /// <c>Military::IsValidCatapultTarget(player)</c> S 0055fff0: <c>military.catapult</c>'s answer
+    /// (<see cref="ICatapultPolicy.IsValidTarget"/>) for the player.
     /// </summary>
-    public bool IsValidCatapultTarget(Building b, int player)
-    {
-        if (!PlayerTable.IsSlot(player) || !PlayerTable.IsSlot(b.Owner) || !Map.InMap(b.Cell) || !Map.IsExplored(b.Cell, player)) return false;
-        var me = Players[player];
-        if (!Players[b.Owner].IsEnemyOf(me) || !b.Finished) return false;
-        if (b.Fight.IsValid && FightController.FightOf(b) is { } f && PlayerTable.IsSlot(f.AttackerPlayer) && !Players[f.AttackerPlayer].IsEnemyOf(me)) return false;
-        return IsActiveMilitaryBuilding(b);
-    }
+    public bool IsValidCatapultTarget(Building b, int player) => Military.Catapult.IsValidTarget(new CatapultContext(Military, null, player), b);
 
     /// <summary>
-    /// The candidates of <c>CatapultTargetSearch::CollectAll</c> S 00567be0 as <c>SelectTarget</c> runs it (no landmass filter,
-    /// military pass on): the village's catapult list, its territory-building list, the catapult list <b>again</b>, each filtered
-    /// to types that are not headquarters, then the territory-building list filtered to headquarters types; each building a valid
-    /// target (<see cref="IsValidCatapultTarget"/>) within <paramref name="range"/> cells of <paramref name="centre"/>
-    /// (<c>&lt;=</c>, <c>CollectFromList</c> S 00567ac0). An enemy catapult is listed twice.
+    /// The candidates of <c>CatapultTargetSearch::CollectAll</c> S 00567be0 as <c>SelectTarget</c> runs it:
+    /// <c>military.catapult</c>'s (<see cref="ICatapultPolicy.Candidates"/>) for the player within <paramref name="range"/> cells
+    /// of <paramref name="centre"/>, in a new list.
     /// </summary>
     public List<Building> CatapultTargetCandidates(int player, MapPos centre, int range)
     {
         var candidates = new List<Building>();
-        void Collect(IReadOnlyList<Building> list, bool headquarters)
-        {
-            foreach (var b in list)
-                if (IsValidCatapultTarget(b, player) && VillageSystem.IsHeadquartersType(b.Definition) == headquarters
-                    && HexGrid.Distance(b.Cell, centre) <= range)
-                    candidates.Add(b);
-        }
-        Collect(Village.CatapultBuildings, false);
-        Collect(Village.TerritoryBuildings, false);
-        Collect(Village.CatapultBuildings, false);
-        Collect(Village.TerritoryBuildings, true);
+        Military.Catapult.Candidates(new CatapultContext(Military, null, player), centre, range, candidates);
         return candidates;
     }
 
+    // the candidates of SelectCatapultTarget, kept between the questions
+    readonly List<Building> candidates = new();
+
     /// <summary>
     /// <c>Catapult::SelectTarget</c> S 00567d20: of the candidates around the catapult's anchor within its working radius
-    /// (<see cref="CatapultTargetCandidates"/>), <c>candidates[targetSeed mod count]</c> (unsigned); its anchor becomes the target
-    /// cell, (−1, −1) without a candidate. Returns the chosen building.
+    /// (<see cref="ICatapultPolicy.Candidates"/>), the one <c>military.catapult</c> takes (<see cref="ICatapultPolicy.Select"/>:
+    /// <c>candidates[targetSeed mod count]</c>); its anchor becomes the target cell, (−1, −1) without one. Returns the chosen
+    /// building.
     /// </summary>
     public Building? SelectCatapultTarget(Building catapult)
     {
-        var c = catapult.Military.Catapult;
-        var candidates = CatapultTargetCandidates(catapult.Owner, catapult.Cell, catapult.Definition.Production.WorkingRadius);
-        var chosen = candidates.Count == 0 ? null : candidates[(int)((uint)c.TargetSeed % (uint)candidates.Count)];
-        c.Target = chosen?.Cell ?? MapPos.None;
+        var policy = Military.Catapult;
+        var context = new CatapultContext(Military, catapult, catapult.Owner);
+        candidates.Clear();
+        policy.Candidates(context, catapult.Cell, catapult.Definition.Production.WorkingRadius, candidates);
+        var chosen = candidates.Count == 0 ? null : policy.Select(context, candidates);
+        candidates.Clear();
+        catapult.Military.Catapult.Target = chosen?.Cell ?? MapPos.None;
         return chosen;
     }
 
@@ -110,7 +98,7 @@ public sealed class Catapults : MilitaryPart
     /// <summary>
     /// <c>Catapult::AimAtTarget</c> S 00567600 (<c>CatapultAttack::Start</c>): <c>targetSeed + 1</c>, the aim = the target.
     /// </summary>
-    internal void AimCatapult(Building catapult)
+    public void AimCatapult(Building catapult)
     {
         var c = catapult.Military.Catapult;
         c.TargetSeed++;
@@ -121,7 +109,7 @@ public sealed class Catapults : MilitaryPart
     /// <summary>
     /// <c>Catapult::ClearAim</c> S 00567620 (the shot finished): the aim (−1, −1).
     /// </summary>
-    internal void ClearCatapultAim(Building catapult)
+    public void ClearCatapultAim(Building catapult)
     {
         catapult.Military.Catapult.Aim = MapPos.None;
         CatapultChanged(catapult);
@@ -133,7 +121,7 @@ public sealed class Catapults : MilitaryPart
     /// target direction becomes the pending one. Returns the rotation's ticks, <c>(turns + 1) ×
     /// cfg_setCatapultRotationTimeFactor</c> (float32).
     /// </summary>
-    internal float StartCatapultRotation(Building catapult)
+    public float StartCatapultRotation(Building catapult)
     {
         var c = catapult.Military.Catapult;
         int target = Map.InMap(c.Aim) ? HexGrid.DirectionTo(catapult.Cell, c.Aim) : 1;
@@ -160,7 +148,7 @@ public sealed class Catapults : MilitaryPart
     /// <c>Catapult::CommitPendingDirection</c> (<c>RotateCatapult::Update</c> S 0077e950, the rotation run out): the pending
     /// direction becomes the direction.
     /// </summary>
-    internal void CommitCatapultDirection(Building catapult)
+    public void CommitCatapultDirection(Building catapult)
     {
         var c = catapult.Military.Catapult;
         c.Direction = c.PendingDirection;
@@ -170,7 +158,7 @@ public sealed class Catapults : MilitaryPart
     /// <summary>
     /// <c>Catapult::ClearLastFireStamp</c> (<c>ShootCatapult::Update</c> S 0077eb00, the shot's animation run out): the fire stamp 0.
     /// </summary>
-    internal static void ClearCatapultFireStamp(Building catapult)
+    public static void ClearCatapultFireStamp(Building catapult)
     {
         catapult.Military.Catapult.LastFireStamp = 0f;
         // the running shot the presentation draws (BuildingRenderInputs.CatapultFiring)
@@ -186,7 +174,7 @@ public sealed class Catapults : MilitaryPart
     /// aim cell; then the catapult is its source (<c>SetSourceCatapult</c> S 00572de0: the damage = the type's
     /// <c>bp_setCatapultDamage</c>, the launch announced when the flight is not 0) and the catapult's projectile reference.
     /// </summary>
-    internal void FireCatapult(Building catapult)
+    public void FireCatapult(Building catapult)
     {
         var c = catapult.Military.Catapult;
         if (!CinematicActive && CatapultAmmunition(catapult) is { } ammo)
@@ -235,26 +223,14 @@ public sealed class Catapults : MilitaryPart
         armorFactor > 0f ? (int)(damage / (double)armorFactor) : damage;
 
     /// <summary>
-    /// <c>Building::OnCatapultHit</c> S 0055e080 (read 2026-10-16): <c>!Building hit by Catapult</c> (type 1, the hit building's
-    /// type name) to the owner at the projectile's source cell (<c>MilitaryProjectile +0xc0</c>, the catapult's anchor), posted or
-    /// refreshed (<c>PlayerMessages_FindNearWithArgForPlayer</c> + <c>Timer_ResetTo600AndRegister</c> S 005c0230: one row per
-    /// catapult, not one per hit); <c>trunc(damage / buildingArmorFactor)</c> of the hit building's owner; when it reaches the hit
-    /// points, <c>!Building destroyed by Catapult</c> to the owner at the source cell and <c>!Enemy Building destroyed by
-    /// Catapult</c> to the attacker at the hit building's anchor (both posted); the damage applied (<c>Hitpoints::ApplyDamage</c>
-    /// S 0055b970, not while the cinematic flag is set) through the village's change handler.
+    /// <c>Building::OnCatapultHit</c> S 0055e080: a stone of <paramref name="p"/> lands on <paramref name="b"/>,
+    /// <c>military.catapult</c>'s hit (<see cref="ICatapultPolicy.OnHit"/>: the messages, <see cref="BuildingHit"/>, the damage
+    /// after the armour).
     /// </summary>
-    internal void OnCatapultHit(Building b, Projectile p)
+    public void OnCatapultHit(Building b, Projectile p)
     {
-        Village.PostMilitaryMessage(b.Owner, "!Building hit by Catapult", b, p.Source.Cell, refresh: true);
-        float armor = Sacrifices?.BuildingArmorFactor(b.Owner) ?? 1f;
-        int damage = DamageAfterArmor(p.Damage, armor);
-        if (damage >= b.Hitpoints)
-        {
-            Village.PostMilitaryMessage(b.Owner, "!Building destroyed by Catapult", b, p.Source.Cell);
-            Village.PostMilitaryMessage(p.Source.Player, "!Enemy Building destroyed by Catapult", b);
-            b.RemovalReason = RemoveReason.Destroyed;
-        }
-        if (!CinematicActive) Village.ApplyBuildingDamage(b, damage);
+        var catapult = BuildingById(p.Source.Building);
+        Military.Catapult.OnHit(new CatapultContext(Military, catapult, p.Source.Player), b, p);
     }
 
     void CatapultChanged(Building catapult)

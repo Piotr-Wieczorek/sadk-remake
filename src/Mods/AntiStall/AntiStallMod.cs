@@ -8,7 +8,7 @@ namespace AntiStallMod;
 /// <c>transport.flagOverflow</c>: every flag has one overflow place more than the rule below gives it (the original none), so a
 /// carrier before a full flag can put his package down and take the next one.
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class OneOverflowPlace(IFlagOverflowRule below) : FlagOverflowLayer(below)
 {
     public override int Capacity(in FlagOverflowQuery query) => base.Capacity(query) + 1;
@@ -18,7 +18,7 @@ public sealed class OneOverflowPlace(IFlagOverflowRule below) : FlagOverflowLaye
 /// The street carrier below (core.game's, or a mod's) with a sooner way out of a jam: refused by a full flag, he tries the
 /// street swap at every refusal instead of every 200 ticks.
 /// </summary>
-[CarrierBehaviour(TransportNames.StreetCarrier)]
+[SlotImplementation(TransportNames.StreetCarrier)]
 public sealed class SwapAtOnce(ICarrierBehaviour below) : StreetCarrier(below)
 {
     public override void OnRefusedAtFlag(in RefusedAtFlagContext refused)
@@ -32,7 +32,7 @@ public sealed class SwapAtOnce(ICarrierBehaviour below) : StreetCarrier(below)
 /// The next hop below (core.game's, or a mod's router), with the account a congestion router keeps: the hops handed out as
 /// routes (a probe is not charged). A plain wrapper of the contract: it keeps the one below and asks it.
 /// </summary>
-[NextHop(TransportNames.NextHop)]
+[SlotImplementation(TransportNames.NextHop)]
 public sealed class CountingRouter(INextHop below) : INextHop
 {
     public MapPos NextHop(in NextHopContext hop)

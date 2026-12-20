@@ -1,63 +1,27 @@
 namespace Sadk.Engine.Simulation;
 
 /// <summary>
-/// The six buffs a building shows (<c>S2CG::Building</c>'s effect handles <c>fxShipSpeedUpA</c>, <c>fxBuildingArmor</c>,
-/// <c>fxShipSpeedUpB</c>, <c>fxSacrificeBuff</c>, <c>fxScaleBuff</c>, <c>fxWorkerPause</c>), in the order
-/// <c>Building::Update</c> S 006abcf0 tests them.
+/// A building's buff tests (<c>Building::Update</c> S 006abcf0): per buff, by its place among the match's building buffs
+/// (core.game's <c>BuildingBuffSet</c>: the original's six at 0..5, a mod's after them), whether its test concerns the
+/// building's type at all, and if so whether the buff holds. The default value concerns no buff.
 /// </summary>
+/// <param name="Applies">bit <c>1 &lt;&lt; place</c>: the buff's test concerns the building</param>
+/// <param name="Holds">bit <c>1 &lt;&lt; place</c>: the buff holds (only where it applies)</param>
 [ModApi]
-public enum BuildingBuff : byte
+public readonly record struct BuildingBuffState(uint Applies, uint Holds)
 {
     /// <summary>
-    /// A mine whose miners need no food (sacrifice flag 7).
+    /// The most buffs a mod set may have: the tests travel as the bits of one <see cref="uint"/>, compared per building
+    /// without an allocation [decision: closed — a fixed bit set keeps the drawing inputs a value].
     /// </summary>
-    MinersFed = 0,
+    public const int MaxBuffs = 32;
 
     /// <summary>
-    /// An active military building whose catapult damage is scaled down (sacrifice type 11).
+    /// Null when the test of the buff at <paramref name="place"/> does not concern the building (its effect handle is left
+    /// alone), else whether it holds.
     /// </summary>
-    Armor = 1,
-
-    /// <summary>
-    /// A territory building whose range is changed (sacrifice flag 14).
-    /// </summary>
-    Territory = 2,
-
-    /// <summary>
-    /// A farm whose product is doubled (sacrifice flag 12).
-    /// </summary>
-    Product = 3,
-
-    /// <summary>
-    /// A producer whose production time is scaled (sacrifice type 4).
-    /// </summary>
-    ProductionTime = 4,
-
-    /// <summary>
-    /// A producer whose workers' rest is lengthened (sacrifice type 13).
-    /// </summary>
-    WorkerPause = 5,
-}
-
-/// <summary>
-/// A building's buff tests (<c>Building::Update</c> S 006abcf0): per buff whether its test concerns the building's type at
-/// all, and if so whether the buff holds. The default value concerns no buff.
-/// </summary>
-/// <param name="Applies">bit <c>1 &lt;&lt; buff</c>: the buff's test concerns the building</param>
-/// <param name="Holds">bit <c>1 &lt;&lt; buff</c>: the buff holds (only where it applies)</param>
-[ModApi]
-public readonly record struct BuildingBuffState(byte Applies, byte Holds)
-{
-    /// <summary>
-    /// The number of buffs (<see cref="BuildingBuff"/>).
-    /// </summary>
-    public const int Count = 6;
-
-    /// <summary>
-    /// Null when the buff's test does not concern the building (its effect handle is left alone), else whether it holds.
-    /// </summary>
-    public bool? this[BuildingBuff buff] =>
-        (Applies & (1 << (int)buff)) == 0 ? null : (Holds & (1 << (int)buff)) != 0;
+    public bool? this[int place] =>
+        (Applies & (1u << place)) == 0 ? null : (Holds & (1u << place)) != 0;
 }
 
 /// <summary>

@@ -14,6 +14,7 @@ namespace Core.Game.AI.Military;
 /// watches (+0x26c) and the fight history (+0x278). The rules that need the player live in AiPlayer.Military.cs.
 /// </para>
 /// </remarks>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class AttackTarget
 {
     /// <summary>
@@ -41,7 +42,7 @@ public sealed class AttackTarget
     /// <summary>
     /// <c>AttackTarget::Set(pos, kind, player)</c> S 005a9ae0.
     /// </summary>
-    internal void Set(GridPos pos, int radius, int player, float now)
+    public void Set(GridPos pos, int radius, int player, float now)
     {
         Pos = pos;
         Radius = radius;
@@ -77,6 +78,7 @@ public sealed class AttackTargetSelection
 
     /// <summary>
     /// <c>AiCellSlots3_ResetAll</c> S 005a84a0 (from <c>AttackSystem::Deactivate</c>): every set slot's position reset, inactive.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Reset()
     {
@@ -107,19 +109,16 @@ public sealed class AttackExecution
     public MapPos[] Secondary { get; } = { MapPos.None, MapPos.None, MapPos.None };
 
     /// <summary>
-    /// The hex distance below which a position is near a slot's (<c>IsNearAnySlotCell</c>: <c>CMP EAX,0x10; JL</c> at S 005a07ce).
-    /// </summary>
-    public const int NearSlotDistance = 16;
-
-    /// <summary>
     /// <c>AttackExecution::IsNearAnySlotCell(pos, which)</c> S 005a07b0: a set position (x ≠ −1) of the three slots, the primary
-    /// ones for <paramref name="secondary"/> false, the secondary ones else, lies at hex distance below 16.
+    /// ones for <paramref name="secondary"/> false, the secondary ones else, lies at hex distance below
+    /// <paramref name="distance"/> (16 in the original, <c>CMP EAX,0x10; JL</c> at S 005a07ce: the profile's
+    /// <see cref="Sadk.Engine.Content.AiLimitsSection.AttackNearDistance"/>).
     /// </summary>
-    public bool IsNearAnySlotCell(MapPos pos, bool secondary)
+    public bool IsNearAnySlotCell(MapPos pos, bool secondary, int distance)
     {
         var list = secondary ? Secondary : Primary;
         foreach (var p in list)
-            if (p.X != -1 && HexGrid.Distance(pos, p) < NearSlotDistance) return true;
+            if (p.X != -1 && HexGrid.Distance(pos, p) < distance) return true;
         return false;
     }
 }
@@ -144,6 +143,7 @@ public sealed class AttackSystem
 
     /// <summary>
     /// <c>AttackSystem::Activate</c> S 00599a40: the selection and the execution active, the budget −1, active.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {

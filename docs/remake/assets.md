@@ -116,12 +116,23 @@ convert side by side. A conversion folder holds [implemented]:
   read from the installation at run time (`StartPage.Picture`), and with Godot's own look before that.
 - One job per source file and kind, run in parallel. Each job writes to a temporary file and renames it when done,
   and the record is updated per finished job, so an interrupted conversion resumes.
-- **Jobs** [implemented]: factories hand the source files to jobs in a fixed order (map packages first, so they
-  take their companions; then fonts with their pages; then one factory per format); files on the ignore list
-  (§6.1, last row) are taken out before, and a file no factory takes is listed in the report. A job may read files it
-  does not own (a map reads the text tables for its keys) and lists them as dependencies. Each job kind has a
-  converter version; raising it converts that kind again at the next start. A failed job leaves no output behind and
-  runs again only when its kind's version changes; the report names it with the reason.
+- **Jobs** [implemented]: the kinds of jobs are a registry (`ConversionRegistry`, `Sadk.Convert`): each `ConversionKind`
+  has a name, a converter version and a factory, and belongs to an owner. The engine's kinds hand the source files to
+  jobs in a fixed order (map packages first, so they take their companions; then fonts with their pages; then one kind
+  per format, the self-checks last); the engine's ignore rules (§6.1, last row) take their files out before, and a file
+  no kind takes is listed in the report. A job may read files it does not own (a map reads the text tables for its keys)
+  and lists them as dependencies. Raising a kind's version converts that kind again at the next start. A failed job
+  leaves no output behind and runs again at every start until it succeeds; the report names it with the reason.
+- **A mod's kinds** [implemented, 0.4.0]: a mod registers a kind (`ConversionKinds.Registry`) or an ignore rule
+  (`ConversionKinds.Ignored`) through its context; `ConversionRegistry.Of(scope)` is the engine's kinds and rules, then
+  the mods'. The mods' kinds claim after the engine's, from what those left and from what the engine's ignore rules took
+  out (a mod may convert a file the base game ignores), less what the mods' own rules take, so the base game's jobs are
+  the same with and without mods; a mod's kind under the name of an engine's kind is left out. The record names each
+  job's owner (`owner`, absent for the engine's), a mod's outputs go to `mods/<mod id>/` beside `data/`, and a run or a
+  start check sees only the jobs of the owners its registry has: the game's run before the mods load leaves a mod's jobs
+  and outputs as they are, a run with the mod set converts what of them is stale, and one with the mod loaded but its
+  kind gone removes them. [TODO] The game does not yet run a mod set's kinds after it loads nor lay `mods/<mod id>/`
+  over the installation with the mod (docs/known-bugs.md).
 - **Deterministic output**: the same source gives byte-identical output, so outputs can be compared between
   machines and used as cache keys. [checked] Two full conversions of the reference installation agree output for
   output (`Sadk.Headless compare`).
@@ -181,7 +192,7 @@ layers and then patched ([mods.md](mods.md) §6.6).
 | Kind | Extensions, in order |
 |---|---|
 | model | `.glb`, `.gltf`, `.kex` |
-| texture | `.dds`, `.ktx2`, `.png`, `.webp`, `.jpg`, `.tga` |
+| texture | `.dds`, `.ktx2`, `.png`, `.webp`, `.jpg`, `.tga`, `.bmp` |
 | sound | `.ogg`, `.wav`, `.mp3` |
 | shader | `.gdshader`; include `.gdshaderinc`; compute and post effects `.glsl` |
 | effect | `.pfx.json`, `.pfx` |
@@ -189,10 +200,33 @@ layers and then patched ([mods.md](mods.md) §6.6).
 | text table | `.txt` (UTF-8, the original's syntax) |
 | presentation XML, layouts | `.xml` |
 | Lua | `.lua` |
+| map package | `.sadkmap` |
 
+- **Kinds and extensions are open** [implemented, 0.4.0]. The table is the engine's own (`AssetKinds`); a mod adds a
+  kind of its own (`AssetKinds.Registry`, `engine.assetKinds`; a name of the engine's is ignored) and an extension to
+  any kind (`AssetKinds.AddExtension`, `engine.assetExtensions`), which comes after the kind's own extensions
+  (`AssetKind.OwnExtensions`) in the lookup; both go with the mod. The lookup, the loaders and the `vfs://` loader read
+  a kind's `Extensions` in the current registry scope.
 - **Loaders by format.** Each `(kind, extension)` has a registered loader; mods can register loaders for new formats
-  ([mods.md](mods.md) §6.7). The `.kex` loader is the converter's reader with its bake (`Sadk.Formats`), so a mod
-  made for the original that ships raw `.KEX` files works unconverted.
+  ([mods.md](mods.md) §6.7).
+- **Importers: a mod's raw files** [implemented, 0.4.0]. Each conversion job's pure step is an importer
+  (`IAssetImporter`, `Sadk.Engine.Assets`: `BaseImporters`), registered by the extensions it takes beside the loaders
+  (`AssetLoaders.RegisterImporter`, a mod's `ctx.AddAssetImporter`). The conversion runs them over the installation
+  (`ConversionContext.Import`); the asset cache runs them over a file in the original's format that a mod ships, so it
+  gets the conversion's rules and bytes: a file of a layer that may hold the original's formats (`VfsLayer.Imports`: a
+  mod's `assets/`, never the converted installation, the engine's files or a map package) whose extension has an
+  importer is imported (an encrypted container of the original's decrypted first) and read by the loader of the
+  import's extension (`x.tga` as `x.png`, `x.kex` as `x.glb`). An importer of an extension the remake's formats share
+  says whether a file is in the original's form (`Applies`): a `.dds` with a DX10 header (BC7, BC5), a PCM16 `.wav`, a
+  `.fnt` with `unicode=1`, a text table that reads as UTF-8 are the remake's and go to their loader as they are. The
+  imports are kept by the content's hash with the files and names they asked for (`AssetCache.Imports`), so a file is
+  imported once per content and again when a page or a texture name it read changed. The cache applies the texture
+  (`.dds`), picture (`.tga`, `.bmp`), sound (`.wav`), font (`.fnt` with its `_00.tga` page), text table (`.txt` under
+  `game/language/<lang>/`), effect (`.pfx`) and model (`.kex`) importers. [TODO] Not applied: the avatar descriptions
+  (`.npc`: read as presentation documents, which take `.xml` only), Lua (nothing tells a mod's Lua 5.0 from converted
+  Lua), a raw `.dds` bound as a normal map (its BC5 rule needs the settings' binding; it stays as its source, which every
+  shader reads right), and the terrain's picture arrays, which read their files past the cache
+  (`GodotLoaders.DecodePicture`).
 
 ### 5.3 References in data [draft]
 
@@ -227,7 +261,10 @@ package) through a copy under `user://vfs-cache/<layer>/`, deleted with the laye
 resources and relative shader includes resolve against the file's `vfs://` folder. Godot's cached entries leave with
 their layer, when a layer on top shadows them, with a cache clear and with a mod-set change. A path written in
 another spelling than the file's would be cached twice; the loader warns. Concurrent threaded requests that share a
-sub-resource need the engine fix of Godot PR #118824 (Godot 4.7 on; measured to crash on Redot 26.2).
+sub-resource need the engine fix of Godot PR #118824 (Godot 4.7 on; measured to crash on Redot 26.2). What a kind gives Godot is its
+factory (`VfsResourceFactory`: the Godot class Godot is told and the function that makes the resource of a cached
+asset); the engine's are the list above (`VfsResourceFactories`), a mod registers one for its own kind or over an
+engine's (`VfsResourceFactories.Registry`, `engine.vfsResourceFactories`) [implemented, 0.4.0].
 
 ### 5.4 The original's bare-name rule [draft]
 
@@ -349,6 +386,12 @@ everything the original's look depends on; engine-native forms only in the dispo
   `lobby/gfx/Village_Minimap.dds`, `PokerCards.dds` and the localised `ui_s2logo*.dds`.
 - The six settler colour-index maps (about 100 MB uncompressed) are kept byte for byte: the original's mip chain
   holds only level-0 values and the shader samples them point-wise.
+- **A mod's settings sections** [implemented, 0.4.0]. The typed settings (`GameSettings`) read the original's elements
+  of `game/settings/*.xml`; a mod's own element (or a file of its own there) is read by its section reader
+  (`GameSettingsSection`: a name, a file, a function of the merged and patched document), registered in
+  `GameSettingsSections.Registry` (`core.game.gameSettingsSections`). Every render context's settings run the readers
+  after the original's and keep what they read by name (`rc.GameSettings().Section<T>(name)`); a reader that throws is a
+  problem of the settings and reads nothing.
 - **Normal maps.** The textures the materials bind as normal maps come from the typed settings (`GameSettings`): the
   patterns' `normal` in `terrain_static_data.xml`, the street's `normal0/1` and `crossingNormal0/1` and the water
   presets' `normalMap0/1` in `graphics.xml`; there is no other list [checked]. How the shaders read a map decides

@@ -121,9 +121,11 @@ internal sealed class CharacterSounds
         if (figures.Count == 0) return;
         // 0.5 / g_AnimTimeScale, computed once (S 0088d524)
         if (interval < 0) interval = FootstepClock.StepSeconds / globalSpeed;
-        // [inferred] the figures in the view rectangle of S 00692a30 are taken as the drawn ones; the others keep their state
-        foreach (var r in drawn)
+        // [inferred] the figures in the view rectangle of S 00692a30 are taken as the drawn ones; the others keep their state.
+        // By index: a foreach over the interface makes an enumerator every frame
+        for (int i = 0; i < drawn.Count; i++)
         {
+            var r = drawn[i];
             if (!figures.TryGetValue(r.Id, out var f)) continue;
             var at = r.Transform.Origin;
             if (f.Steps.Step(f.Moving, dt, interval, true))

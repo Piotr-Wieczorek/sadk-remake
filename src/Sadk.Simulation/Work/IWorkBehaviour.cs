@@ -22,19 +22,19 @@ namespace Core.Game.Work;
 /// whose members answer as a building without a job of its own does.
 /// </para>
 /// <para>
-/// One object serves every match of the mod set (<see cref="NamedAttribute"/>): a behaviour keeps no state of a match; what a
+/// One object serves every match of the mod set (<see cref="SlotImplementationAttribute"/>): a behaviour keeps no state of a match; what a
 /// job needs to remember lives on the worker and the building. In compatibility mode the base behaviours run the original's
 /// code in its order, with its random draws; a mod that adds or replaces a behaviour makes the match remake-only (§9.4), and
 /// the match records it (<see cref="NamedImplementations.Record"/>).
 /// </para>
 /// <para>
 /// A behaviour that reads its use's parameters or children checks them when the mod set loads
-/// (<see cref="ISlotUseCheck.CheckParameters"/>, run by <see cref="WorkBehaviourNames.Check"/> for every type that names it),
+/// (<see cref="ISlotUseCheck.CheckParameters"/>, run by <see cref="SlotUses.Check"/> for every type that names it),
 /// so that a malformed definition is a load error and the tick reads the use without failing.
 /// </para>
 /// </summary>
 [ModApi]
-[NamedContract(WorkBehaviourNames.Registry)]
+[Slot(WorkBehaviourNames.Registry, Pieces = true)]
 public interface IWorkBehaviour : ISlotUseCheck
 {
     /// <summary>
@@ -174,12 +174,100 @@ public readonly record struct WorkContext(VillageSystem Village, Worker Worker, 
 /// Registers a work behaviour (<see cref="IWorkBehaviour"/>) under its name; a later mod's class under the same name replaces
 /// the earlier one (<see cref="NamedImplementations"/>).
 /// <code><![CDATA[
-/// [WorkBehaviour("salzfeld.saltWork")]
+/// [SlotImplementation("salzfeld.saltWork")]
 /// public sealed class SaltWork : WorkBehaviour { ... }
 /// ]]></code>
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class WorkBehaviourAttribute(string name) : NamedAttribute(name);
+
+/// <summary>
+/// The layer base of a work behaviour (mod-surface.md E5): a class over the behaviour registered under the same name before
+/// it (core.game's <c>work.mining</c>, a mod's), every member asking it (<see cref="Layer{TContract}.Below"/>), so a mod that
+/// wraps a behaviour overrides only what it changes and calls <c>base</c> for the rest; one that replaces a behaviour derives
+/// from the base game's class instead (<see cref="MiningWork"/> …, unsealed, their steps protected). A layer holds no state of
+/// a match.
+/// <code><![CDATA[
+/// [SlotImplementation(WorkBehaviourNames.Mining)]              // every woodcutter and stone pit
+/// public sealed class TiredMiners(IWorkBehaviour below) : WorkBehaviourLayer(below)
+/// {
+///     public override bool Start(in WorkContext job) => job.Village.World.Tick % 2 == 0 && base.Start(job);
+/// }
+/// ]]></code>
+/// </summary>
+[ModApi(Since = "0.4")]
+public abstract class WorkBehaviourLayer(IWorkBehaviour below) : Layer<IWorkBehaviour>(below), IWorkBehaviour
+{
+    /// <inheritdoc/>
+    public virtual IEnumerable<string> CheckParameters(SlotUse use, Registry registry) => Below.CheckParameters(use, registry);
+
+    /// <inheritdoc/>
+    public virtual bool Start(in WorkContext job) => Below.Start(job);
+
+    /// <inheritdoc/>
+    public virtual bool UpdateJob(in WorkContext job) => Below.UpdateJob(job);
+
+    /// <inheritdoc/>
+    public virtual void UpdateWork(in WorkContext job) => Below.UpdateWork(job);
+
+    /// <inheritdoc/>
+    public virtual void UpdateSecondWork(in WorkContext job) => Below.UpdateSecondWork(job);
+
+    /// <inheritdoc/>
+    public virtual void Release(in WorkContext job) => Below.Release(job);
+
+    /// <inheritdoc/>
+    public virtual void BringOutFinished(in WorkContext job) => Below.BringOutFinished(job);
+
+    /// <inheritdoc/>
+    public virtual int WorkActionKind(in WorkContext job, bool grown) => Below.WorkActionKind(job, grown);
+
+    /// <inheritdoc/>
+    public virtual void FinishWorking(in WorkContext job) => Below.FinishWorking(job);
+
+    /// <inheritdoc/>
+    public virtual int ProductGood(in WorkContext job, int product) => Below.ProductGood(job, product);
+
+    /// <inheritdoc/>
+    public virtual float Progress(in WorkContext job) => Below.Progress(job);
+
+    /// <inheritdoc/>
+    public virtual FinePos? WorkTarget(in WorkContext job) => Below.WorkTarget(job);
+
+    /// <inheritdoc/>
+    public virtual bool WorkTargetMoves(in WorkContext job) => Below.WorkTargetMoves(job);
+
+    /// <inheritdoc/>
+    public virtual bool ScalesWithProductionSpeed => Below.ScalesWithProductionSpeed;
+
+    /// <inheritdoc/>
+    public virtual bool IsMine(BuildingDef type) => Below.IsMine(type);
+
+    /// <inheritdoc/>
+    public virtual bool LimitsAnimalsInBlock => Below.LimitsAnimalsInBlock;
+
+    /// <inheritdoc/>
+    public virtual bool LinksDeposit => Below.LinksDeposit;
+
+    /// <inheritdoc/>
+    public virtual bool HuntsAnimal => Below.HuntsAnimal;
+
+    /// <inheritdoc/>
+    public virtual bool PutsDownExtraUnits => Below.PutsDownExtraUnits;
+
+    /// <inheritdoc/>
+    public virtual bool IsSacrifice => Below.IsSacrifice;
+
+    /// <inheritdoc/>
+    public virtual bool StartsInWork => Below.StartsInWork;
+
+    /// <inheritdoc/>
+    public virtual bool WorksAtDeposit => Below.WorksAtDeposit;
+
+    /// <inheritdoc/>
+    public virtual bool IsScholar => Below.IsScholar;
+}
 
 /// <summary>
 /// The base class of work behaviours: every member answers as a building whose worker has no job of its own (the original's

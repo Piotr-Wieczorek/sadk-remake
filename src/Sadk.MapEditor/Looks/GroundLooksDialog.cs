@@ -335,7 +335,7 @@ public sealed class GroundLooksDialog : EditDialog
 
     protected override string? Apply(EditScope where)
     {
-        if (Context.Session.Format != MapFormat.Remake) return Locale.Fetch("!core.mapeditor.remakeonly");
+        if (!Context.Session.Format.OwnContent) return Locale.Fetch("!core.mapeditor.remakeonly");
         var look = Look;
         var (_, found) = Compile(look);
         ShowErrors(found);
@@ -406,7 +406,7 @@ public static class OwnLookEdits
     /// </summary>
     public static string Keep(EditorContext c, OwnLook look, bool ask = true)
     {
-        if (c.Session.Format != MapFormat.Remake) return Locale.Fetch("!core.mapeditor.remakeonly");
+        if (!c.Session.Format.OwnContent) return Locale.Fetch("!core.mapeditor.remakeonly");
         if (look.Part.Trim().Length == 0) return Locale.Fetch("!core.mapeditor.looks.nopart");
         var content = c.Session.OwnContentOrNew();
         bool changed = look.Key.Length > 0 && content.Look(look.Key) is not null;

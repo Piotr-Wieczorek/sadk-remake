@@ -1,8 +1,10 @@
+using Core.MapEditor.Objects;
 using Core.MapEditor.Shaping;
 using Sadk.Engine.Mods;
 
 namespace Core.MapEditor;
 
+[UserSetting(EditorSettings.Choices, Default = "", Unlisted = true, Order = 10, Description = "The editor's view and tool choices")]
 public sealed partial class EditorSettings
 {
     /// <summary>
@@ -11,16 +13,13 @@ public sealed partial class EditorSettings
     /// </summary>
     public const string Choices = "core.mapeditor.tools";
 
-    partial void DeclareTools(ModSettings s, SettingScope scope) =>
-        s.String(Choices, "", scope, "The editor's view and tool choices");
-
     /// <summary>
-    /// core.mapeditor's own choices, kept in the open editor's <see cref="EditorContext.Memory"/> (map-editor.md §2, "The user's
-    /// choices"): the options the modes share (radius, strength, probability), Add's (allow replacements, a ground resource's
-    /// amount, a chest's), Fill's (check texture), the categories Brushes leaves out, what the copies put down (Copy's layers,
-    /// height, flips and the types left out, which Rotate and Mirror share), Copy's "Copy the selection", Rotate's players, Cliff
-    /// mode's tool, and Mirror's choices (<see cref="Mirror.MirrorMode.Keep"/>). The View menu's overlays and regions are kept by the
-    /// view as it shows them (<see cref="EditorView"/>).
+    /// The choices kept in the open editor's <see cref="EditorContext.Memory"/> (map-editor.md §2, "The user's choices"): the
+    /// options the modes share (radius, strength, probability), Add's (allow replacements, a ground resource's amount, a chest's),
+    /// what the copies put down (Copy's layers, height, flips and the types left out, which Rotate and Mirror share), and every
+    /// registered mode's own (<see cref="EditorModeType.Keep"/>: Fill's check texture, the categories Brushes leaves out, Copy's
+    /// "Copy the selection", Rotate's players, Cliff mode's tool, Mirror's choices). The View menu's overlays and regions are kept
+    /// by the view as it shows them (<see cref="EditorView"/>).
     /// </summary>
     internal static void KeepTools(EditorContext c)
     {
@@ -31,23 +30,18 @@ public sealed partial class EditorSettings
         m.Keep("add.replace", () => c.Objects.Replace, v => c.Objects.Replace = v);
         m.Keep("add.amount", () => c.Objects.Amount, v => c.Objects.Amount = v);
         m.Keep("add.chestamount", () => c.Objects.ChestAmount, v => c.Objects.ChestAmount = v);
-        m.Keep("fill.checktexture", () => Modes.FillMode.CheckTexture, v => Modes.FillMode.CheckTexture = v);
-        Modes.BrushesMode.Keep(c);
         KeepPaste(m, "paste", c.Shaping.Paste);
-        Modes.CopyMode.Keep(c);
-        Modes.RotateMode.Keep(c);
-        Modes.CliffMode.Keep(c);
-        Mirror.MirrorMode.Keep(c);
+        foreach (var mode in MapEditorParts.Modes.All()) mode.Keep?.Invoke(c);
     }
 
     /// <summary>
-    /// What a copy puts down (<see cref="PasteOptions"/>) kept under a key's prefix: each layer, the height, Replace, the flips, who the
+    /// What a copy puts down (<see cref="PasteOptions"/>) kept under a key's prefix: each section's switch (by the section's id), the height, Replace, the flips, who the
     /// buildings and ships go to, and the types left out.
     /// </summary>
     public static void KeepPaste(ToolMemory m, string prefix, PasteOptions o)
     {
-        foreach (var layer in Enum.GetValues<PasteLayer>())
-            m.Keep($"{prefix}.{layer.ToString().ToLowerInvariant()}", () => o.Uses(layer), v => o.Use(layer, v));
+        foreach (var section in ObjectParts.Sections.All().Where(s => s.CopyText is not null).Select(s => s.Id))
+            m.Keep($"{prefix}.{section}", () => o.Uses(section), v => o.Use(section, v));
         m.Keep($"{prefix}.height", () => o.Height, v => o.Height = v);
         m.Keep($"{prefix}.replace", () => o.Replace, v => o.Replace = v);
         m.Keep($"{prefix}.flipx", () => o.FlipX, v => o.FlipX = v);

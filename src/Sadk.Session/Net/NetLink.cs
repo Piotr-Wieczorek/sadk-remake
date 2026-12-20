@@ -3,6 +3,7 @@ namespace Sadk.Session.Net;
 /// <summary>
 /// The original's reserved net ids (network-session.md §2.1).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public static class NetIds
 {
     /// <summary>
@@ -27,6 +28,7 @@ public static class NetIds
 /// The remake adds <see cref="File"/> and <see cref="Redundant"/> (docs/remake/multiplayer.md §2), which go beside them in
 /// an order of their own.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public enum NetChannel : ushort
 {
     /// <summary>
@@ -59,6 +61,7 @@ public enum NetChannel : ushort
 /// <summary>
 /// What a link reports.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public enum NetLinkEventKind : byte
 {
     /// <summary>
@@ -82,6 +85,7 @@ public enum NetLinkEventKind : byte
 /// One report of a link: a message (<see cref="From"/>, <see cref="Channel"/>, <see cref="Data"/>) or a connection change
 /// (<see cref="From"/> is the user, <see cref="Reason"/> says why it ended).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public readonly record struct NetLinkEvent(NetLinkEventKind Kind, uint From, NetChannel Channel = default, byte[]? Data = null, string? Reason = null);
 
 /// <summary>
@@ -96,6 +100,7 @@ public readonly record struct NetLinkEvent(NetLinkEventKind Kind, uint From, Net
 /// (the session does in its frame, as the original's <c>Process</c> S 00419e10 delivers them in <c>Process_MainLoop</c>).
 /// </para>
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public interface INetLink : IDisposable
 {
     /// <summary>
@@ -152,10 +157,24 @@ public interface INetLink : IDisposable
 }
 
 /// <summary>
+/// A link that listens on a port (<see cref="UdpLink"/>, <see cref="TcpLink"/>, a mod's): the port the players connect to, which a
+/// LAN room announces and a public one maps at the router.
+/// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
+public interface IListeningLink : INetLink
+{
+    /// <summary>
+    /// The port this host's link listens on.
+    /// </summary>
+    int Port { get; }
+}
+
+/// <summary>
 /// A client's link that comes back to a host, or becomes the host, on its own socket (docs/remake/multiplayer.md §5; the original's
 /// transport restarts as a client or as the host, network-session.md §3.9): a hole punched toward this socket and the address the
 /// other players know stay its own.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public interface IRejoinLink : INetLink
 {
     /// <summary>

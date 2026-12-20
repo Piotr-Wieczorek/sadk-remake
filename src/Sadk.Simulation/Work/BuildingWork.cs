@@ -1,3 +1,5 @@
+using Sadk.Engine;
+using Sadk.Engine.Simulation;
 using Core.Game.Settlers;
 using Sadk.Engine.Content;
 
@@ -12,8 +14,9 @@ namespace Core.Game.Work;
 /// <item><term>Worker::Update 0x1d and 0x1e, mode 5</term><description>S 0065d7f0, complete</description></item>
 /// </list>
 /// </summary>
-[WorkBehaviour(WorkBehaviourNames.Catapult)]
-public sealed class CatapultWork : WorkBehaviour
+[ModApi(Since = "0.4")]
+[SlotImplementation(WorkBehaviourNames.Catapult)]
+public class CatapultWork : WorkBehaviour
 {
     /// <summary>
     /// <c>Worker::TryStartCatapultAttack</c> S 0065d410 (<see cref="Settlers.VillageWorkerJobs.TryStartCatapultAttack"/>).
@@ -54,8 +57,9 @@ public sealed class CatapultWork : WorkBehaviour
 /// <item><term>Worker::UpdateDiggingJob</term><description>S 0065ccc0, complete (<see cref="Settlers.VillageScholarJobs.UpdateDigging"/>)</description></item>
 /// </list>
 /// </summary>
-[WorkBehaviour(WorkBehaviourNames.Scholar)]
-public sealed class ScholarWork : WorkBehaviour
+[ModApi(Since = "0.4")]
+[SlotImplementation(WorkBehaviourNames.Scholar)]
+public class ScholarWork : WorkBehaviour
 {
     /// <inheritdoc/>
     public override bool Start(in WorkContext job) => job.Village.ScholarJobs.TryStartDigging(job.Worker);
@@ -81,8 +85,9 @@ public sealed class ScholarWork : WorkBehaviour
 /// <item><term>Worker::SetInitialStateInBuilding</term><description>S 0065c710, complete (<see cref="StartsInWork"/>)</description></item>
 /// </list>
 /// </summary>
-[WorkBehaviour(WorkBehaviourNames.Idling)]
-public sealed class IdlingWork : WorkBehaviour
+[ModApi(Since = "0.4")]
+[SlotImplementation(WorkBehaviourNames.Idling)]
+public class IdlingWork : WorkBehaviour
 {
     /// <summary>
     /// State 0x1d, and no rest.
@@ -114,8 +119,9 @@ public sealed class IdlingWork : WorkBehaviour
 /// <item><term>Worker::Update BringGoodOut finished, mode 9</term><description>S 0065d7f0, complete: the next work</description></item>
 /// </list>
 /// </summary>
-[WorkBehaviour(WorkBehaviourNames.Sacrifice)]
-public sealed class SacrificeWork : WorkBehaviour
+[ModApi(Since = "0.4")]
+[SlotImplementation(WorkBehaviourNames.Sacrifice)]
+public class SacrificeWork : WorkBehaviour
 {
     /// <summary>
     /// Nothing, and no rest.

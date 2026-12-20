@@ -91,11 +91,12 @@ public sealed partial class VillageSystem : IEntityProvider
     public Building? BuildingAt(MapPos cell)
     {
         var map = World.System<MapSystem>();
-        return map.InMap(cell) ? ById(map.ObjectAt(cell, CellLayer.Building)) : null;
+        return map.InMap(cell) ? ById(map.ObjectAt(cell, EntityKind.Building)) : null;
     }
 
     /// <summary>
     /// <c>NVillage::System::IndexBuilding</c> S 00559940: the building into every category list its type selects.
+    /// [decision: closed — the category lists are a cache of the buildings' types, kept by PlaceBuilding, ChangeType and RemoveBuilding]
     /// </summary>
     void IndexBuilding(Building b)
     {

@@ -5,7 +5,7 @@ namespace Sadk.Engine.Simulation;
 /// <summary>
 /// A component state that shows itself in its building's info box (mods.md §14.2, architecture §6 "Panels are generic"): it
 /// describes a section of rows, which the simulation evaluates and the presentation reads as plain records
-/// (<see cref="IComponentView.SectionsOf"/>), so the presentation reads only views. A button row sends the component's command
+/// (<see cref="IComponentView.SectionsOf(EntityId)"/>), so the presentation reads only views. A button row sends the component's command
 /// with its action id, which the component type validates and executes (<see cref="IComponentType.Validate"/>).
 /// <code><![CDATA[
 /// public string Title => "!YEAST!";
@@ -74,7 +74,7 @@ public sealed record ComponentSection(string Component, string Title, IReadOnlyL
 
 /// <summary>
 /// A component state that shows the presentation its state in a type of its own (mods.md §14.2): a read-only snapshot
-/// <typeparamref name="TView"/>, made when asked (<see cref="IComponentView.StateOf{TView}"/>), for a renderer or a panel that
+/// <typeparamref name="TView"/>, made when asked (<see cref="IComponentView.StateOf{TView}(EntityId, string)"/>), for a renderer or a panel that
 /// needs more than the rows of <see cref="IInspectable"/>. The snapshot holds values only (numbers, text, ids, registry
 /// entries), never the state or another simulation object, so the presentation still reads only views.
 /// <code><![CDATA[
@@ -96,9 +96,10 @@ public interface IComponentStateView<out TView> where TView : class
 }
 
 /// <summary>
-/// The presentation's read of an entity's components (mods.md §14.2): the panel sections, one per state that is
-/// <see cref="IInspectable"/>, in the order its definition lists them, and a component's typed snapshot
-/// (<see cref="IComponentStateView{TView}"/>), each evaluated when asked. Core.game's village offers it for the buildings.
+/// The presentation's read of a holder's components (mods.md §14.2): the panel sections, one per state that is
+/// <see cref="IInspectable"/>, in the set's order, and a component's typed snapshot
+/// (<see cref="IComponentStateView{TView}"/>), each evaluated when asked. The world's store answers it for every holder
+/// (<see cref="ComponentStore"/>); core.game's village offers it as a view of the world.
 /// </summary>
 [ModApi]
 public interface IComponentView
@@ -115,4 +116,18 @@ public interface IComponentView
     /// presentation never gets the state itself.
     /// </summary>
     TView? StateOf<TView>(EntityId entity, string? component = null) where TView : class;
+
+    /// <summary>
+    /// <see cref="SectionsOf(EntityId)"/> for any holder: a player's or the world's components too.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    IReadOnlyList<ComponentSection> SectionsOf(ComponentHolder holder) =>
+        holder.IsEntity ? SectionsOf(holder.EntityId) : Array.Empty<ComponentSection>();
+
+    /// <summary>
+    /// <see cref="StateOf{TView}(EntityId, string)"/> for any holder.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    TView? StateOf<TView>(ComponentHolder holder, string? component = null) where TView : class =>
+        holder.IsEntity ? StateOf<TView>(holder.EntityId, component) : null;
 }

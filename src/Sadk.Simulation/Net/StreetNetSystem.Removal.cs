@@ -51,11 +51,12 @@ public sealed partial class StreetNetSystem
     /// <c>NNet::Flag::dtor</c> S 0066a8d0, in order: "removed" raised (<c>NetObjectRemoving</c>), object layer 0 of the cell
     /// cleared, the building unlinked, any street link left unlinked, then the packages, orders, queued settlers and the
     /// harbour (<see cref="IStreetNetHooks.FlagDestroyed"/>).
+    /// [decision: closed — the last step of RemoveFlag, which a mod calls]
     /// </summary>
     void DestroyFlag(Flag flag)
     {
         World.Emit(flag.Removed(RemoveReason.Removed));
-        if (Map.ObjectAt(flag.Cell, CellLayer.Flag) == flag.Id) Map.ClearObject(flag.Cell, CellLayer.Flag);
+        if (Map.ObjectAt(flag.Cell, EntityKind.Flag) == flag.Id) Map.ClearObject(flag.Cell, EntityKind.Flag);
         flag.Building = EntityId.None;
         while (flag.Links.Count > 0)
         {
@@ -84,13 +85,14 @@ public sealed partial class StreetNetSystem
     /// The streets' part of <c>NNet::System::RemoveForeignStreetsInRadius(pos, radius)</c> S 00665930 (its caller is
     /// <c>MapModifier::OnTerritoryChangedAt</c>): every cell of the spiral; a street in object layer 2 there goes when the cell
     /// is a border cell or its owner is not the street's (<c>S 00665690</c>).
+    /// [decision: closed — a step of the territory refresh under the source operations]
     /// </summary>
     void OnRemoveForeignStreets(MapPos cell, int radius)
     {
         foreach (var c in HexGrid.SpiralWalk(cell, radius))
         {
             if (!Map.InMap(c)) continue;
-            if (FindStreet(Map.ObjectAt(c, CellLayer.Street)) is not { } street) continue;
+            if (FindStreet(Map.ObjectAt(c, EntityKind.Street)) is not { } street) continue;
             if (Map.HasBits(c, GridBits.Border) || Map.TerritoryAt(c) != street.Owner) RemoveStreet(street.Id);
         }
     }
@@ -107,7 +109,7 @@ public sealed partial class StreetNetSystem
             for (int i = 0; i < streets.Count;)
             {
                 var s = streets[i];
-                if (s.StreetType != StreetType.Sea && s.Path.Any(c => Map.TerritoryAt(c) != s.Owner))
+                if (!s.StreetKind.IsRoute && s.Path.Any(c => Map.TerritoryAt(c) != s.Owner))
                 {
                     RemoveStreet(s.Id);
                     continue;
@@ -172,13 +174,17 @@ public sealed partial class StreetNetSystem
     /// (<see cref="GoodRulesDef.StreetCarrier"/>) for a land or water street, the tribe's second carrier for an upgraded
     /// one (<see cref="IStreetNetHooks.CreateStreetOrder"/>, the village's order system). The upgrade and the order are the
     /// match's <c>net.streetUpgrade</c> (<see cref="StreetUpgrade"/>).
+    /// [decision: closed — a step of the territory refresh under the source operations]
     /// </summary>
     void UpdateStreet(Street street)
     {
         var tribe = World.System<PlayerTable>()[street.Owner].TribeDef;
         var second = tribe?.SecondCarrier?.Entry;
         var order = street.Traffic.Update(street.Length, StreetUpgrade, new StreetUpgradeQuery(street.Owner, tribe, street.Traffic.Type,
-            street.Traffic.AvgTraffic, second, street.Carrier.IsValid, street.SecondCarrier.IsValid, street.Orders.Count > 0), out bool upgraded);
+            street.Traffic.AvgTraffic, second, street.Carrier.IsValid, street.SecondCarrier.IsValid, street.Orders.Count > 0)
+        {
+            Kind = street.StreetKind,
+        }, out bool upgraded);
         if (upgraded) World.Emit(new StreetUpgraded(street.Id, street.Owner));
         var good = order switch
         {

@@ -1,9 +1,9 @@
-using Sadk.Formats.Images;
+using Sadk.Engine.Assets;
 
 namespace Sadk.Convert.Jobs;
 
 /// <summary>
-/// Converts <c>.tga</c> and <c>.bmp</c> pictures to <c>.png</c> (docs/remake/assets.md §6.1): top-left origin, the texels exact
+/// Converts <c>.tga</c> and <c>.bmp</c> pictures to <c>.png</c> (docs/remake/assets.md §6.1, <see cref="PictureImporter"/>): top-left origin, the texels exact
 /// (colour ramps and the building colour map are point-sampled tables), RGB for 24-bit, RGBA for 32-bit TGA, grey
 /// for 8-bit greyscale TGA, RGB for BMP (BI_RGB's fourth byte is unused). The encrypted <c>.png</c>
 /// (<c>game/gfx/timedgoodbutton.png</c>) is written decrypted. The output keeps the folders and spelling; only the
@@ -26,16 +26,15 @@ sealed class ImageJob : ConversionJob
     public override void Run(ConversionContext ctx)
     {
         var path = Sources[0];
-        var bytes = ctx.Read(path);
         if (PerFileFactory.HasExtension(path, ".png"))
         {
+            var bytes = ctx.Read(path);
             if (bytes.Length < 8 || bytes[0] != 0x89 || bytes[1] != (byte)'P' || bytes[2] != (byte)'N' || bytes[3] != (byte)'G')
                 throw new InvalidDataException($"{path}: no PNG inside");
             ctx.Write(this, path, bytes);
             return;
         }
-        var png = PerFileFactory.HasExtension(path, ".tga") ? PictureToPng.FromTga(bytes) : PictureToPng.FromBmp(bytes);
-        ctx.Write(this, Path.ChangeExtension(path, ".png"), png);
+        ctx.Write(this, BaseImporters.Picture.Import(ctx.Source(path)));
     }
 
     static bool IsFontPage(string path) =>

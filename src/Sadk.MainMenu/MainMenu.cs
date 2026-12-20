@@ -2,6 +2,7 @@ using Sadk.Engine;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
 using Sadk.Presentation.Campaign;
+using Sadk.Presentation.Ui;
 
 // at the start the main menu shows (other mods may route or replace this listener by its id)
 [assembly: On("engine.start", Id = "core.mainmenu.boot", Emit = "core.mainmenu.main")]
@@ -31,7 +32,6 @@ public sealed class MainMenuMod : IClientMod
     readonly List<MenuItem> added = new();
     readonly List<MenuPanel> panels = new();
     ModContext? ctx;
-    IDisposable? lastSave;
 
     /// <summary>
     /// The entries in the order they were added (a replaced entry counts as added anew).
@@ -66,15 +66,23 @@ public sealed class MainMenuMod : IClientMod
     public void OnLoad(ModContext ctx)
     {
         this.ctx = ctx;
-        ctx.AddSettingsStage(new MainMenuSettings());
         // BtContinue is enabled only with a last save (S 005e1dfd)
-        lastSave = MainMenuConditions.Register(MainMenuConditions.LastSave, () => UserProfile.Current.LastSaveName.Length > 0);
+        ctx.Register(MainMenuConditions.Registry, MainMenuConditions.LastSave, () => (ctx.Services.Get<UserProfile>() ?? UserProfile.Current).LastSaveName.Length > 0);
+        RegisterEntries(ctx.Registrar);
     }
 
-    public void OnUnload(ModContext ctx)
+    /// <summary>
+    /// core.mainmenu's entries of the open registries (mods.md §14.5) beside its condition: the main menu's widget kinds
+    /// (<see cref="UiWidgetKinds"/>: its buttons and the campaign's scroller) and the campaign panel's controller
+    /// (<see cref="MenuPanelControllers"/>). A tool or a test that loads no client mod set
+    /// registers them so, for an owner of its choice.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static void RegisterEntries(Registrar to)
     {
-        lastSave?.Dispose();
-        lastSave = null;
+        to.Register(UiWidgetKinds.Registry, MainMenuButton.Kind, () => new MainMenuButton());
+        to.Register(UiWidgetKinds.Registry, MenuScroller.Kind, () => new MenuScroller());
+        to.Register(MenuPanelControllers.Registry, MenuPanelControllers.Campaign, () => new CampaignPanelController());
     }
 
     /// <summary>
@@ -192,9 +200,14 @@ public sealed record MenuItem(string Id, string? Text = null, string? Emit = nul
 /// the rows above the last one. Without it an entry stands where its layout
 /// button stands (the campaign panel), and an entry without a layout button is not shown.
 /// </para>
+/// <para>
+/// <c>Controller</c> names the panel's behaviour beyond its entries, an entry of <see cref="MenuPanelControllers.Registry"/>
+/// (core.mainmenu declares <c>PanelCampaign</c> with <see cref="MenuPanelControllers.Campaign"/>); null for none.
+/// </para>
 /// </summary>
 [ModApi]
-public sealed record MenuPanel(string Id, string Back = MainMenuRules.PanelMain, int Preset = -1, string Limit = "LogoSettlers", bool Rows = true);
+public sealed record MenuPanel(string Id, string Back = MainMenuRules.PanelMain, int Preset = -1, string Limit = "LogoSettlers", bool Rows = true,
+    string? Controller = null);
 
 /// <summary>
 /// The parameter of <c>core.mainmenu.removemenuitem</c>: the entry's id.
@@ -228,6 +241,7 @@ public sealed class MainMenuMode : Mode<MainMenuParams>
     readonly MainMenuMod mod;
     readonly ModContext ctx;
     MainMenuView? view;
+    Sadk.Presentation.PresentationScope? scope;
 
     public MainMenuMode(MainMenuMod mod, ModContext ctx)
     {
@@ -237,6 +251,8 @@ public sealed class MainMenuMode : Mode<MainMenuParams>
 
     protected override object? Enter(MainMenuParams p)
     {
+        // the menu screen's scope of registries: what is registered for this screen goes when it leaves (mods.md §14.5)
+        scope = Sadk.Presentation.PresentationCatalog.OpenScope(Sadk.Presentation.PresentationCatalog.Screen);
         view = new MainMenuView(mod, ctx, Intents, MainMenuRules.PanelId(p.Panel));
         mod.View = view;
         // nMenu::Main::Activate S 005deee0: the main theme (menu track 0 of the music document)
@@ -249,6 +265,8 @@ public sealed class MainMenuMode : Mode<MainMenuParams>
         if (mod.View == view) mod.View = null;
         view?.Detach();
         view = null;
+        scope?.Dispose();
+        scope = null;
     }
 }
 

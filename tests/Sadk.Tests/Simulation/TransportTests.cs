@@ -312,7 +312,7 @@ public sealed class TransportTests(ITestOutputHelper output)
         TickUntilAssigned(s, p);
         Assert.Equal(m.Cell, p.NextWaypoint);
         // the site's carrier claims the package at his next look (every 20 ticks, in his id's phase)
-        for (int i = 0; i < 2 * (int)WaitForPackage.LookPeriod && !p.Carrier.IsValid; i++) s.Tick();
+        for (int i = 0; i < 2 * new GameConfigDef().Settlers.CarrierLookPeriod && !p.Carrier.IsValid; i++) s.Tick();
         Assert.True(p.Carrier.IsValid);
         // the street to the castle loses its carrier and gets none; the middle flag fills with planks nobody takes away
         s.Hold(toCastle);

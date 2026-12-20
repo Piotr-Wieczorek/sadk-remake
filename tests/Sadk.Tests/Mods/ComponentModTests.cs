@@ -124,7 +124,7 @@ public sealed class ComponentModTests : IDisposable
         // the brewery's info box shows the section: the title, the bar of yeast and limit, the button
         BaseSelection.Ensure();
         var target = new SelectionTarget(GameSelection.Building, b.Id);
-        var part = InfoBoxes.Read(world, InfoBoxes.Choose(world, 0, target), target)!;
+        var part = InfoBoxes.Read(world, SelectionDecisions.Base.Box.Box(new SelectionBoxQuery(world, 0, target)), target)!;
         var section = Assert.Single(part.Sections);
         Assert.Equal((Yeast, "!YEAST"), (section.Component, section.Title));
         Assert.Equal(new ComponentRow[] { new ComponentBar("!YEAST_STOCK", Stock(world, b).Value, 6), new ComponentButton("!EMPTY", 1) }, section.Rows);

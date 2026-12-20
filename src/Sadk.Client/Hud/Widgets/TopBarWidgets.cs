@@ -6,7 +6,7 @@ namespace Core.Game.Rendering.Hud;
 /// <c>goodInfoPanel</c> under the HUD root, top right (<c>Game::SetupHud</c> S 005ed700 and <c>Game::LoadFromXml</c>
 /// S 005ecaf0; ingame-ui.md §3.4): the goods bar (<see cref="GoodsBar"/>) at its layout place.
 /// </summary>
-public sealed class GoodsBarWidget : IHudWidget
+public sealed class GoodsBarWidget : IHudWidget, IGoodsBarHud
 {
     public const string ElementName = "goodInfoPanel";
 
@@ -20,6 +20,7 @@ public sealed class GoodsBarWidget : IHudWidget
         var c = hud.Match;
         var panel = hud.Top("picture");
         Bar = new GoodsBar(hud.Ui, panel, hud.Element, GoodSets.Read(c.Render.Document(GoodSets.File)), c.Icons.SmallGoods, c.Host, c.Local, c.Players);
+        hud.Offer<IGoodsBarHud>(this);
     }
 
     // a drop-down of the top bar at its layout place
@@ -38,10 +39,10 @@ public sealed class GoodsBarWidget : IHudWidget
 
 /// <summary>
 /// <c>cbMessages</c> under the HUD root (<see cref="HudDropDown"/>, <c>Game::LoadFromXml</c> S 005ecaf0): the seven message
-/// filters, user values 1..7, all marked; a toggle sets the message list's filter byte of that type
-/// (<c>OnFilterButtonToggled</c> S 005f8e80).
+/// filters, user values 1..7, all marked; a toggle sets the message list's filter byte of the type whose kind names the entry
+/// (<see cref="Messages.MessageKind.FilterEntry"/>; <c>OnFilterButtonToggled</c> S 005f8e80).
 /// </summary>
-public sealed class MessageFilterWidget : IHudWidget
+public sealed class MessageFilterWidget : IHudWidget, IMessageFilterHud
 {
     public const string ElementName = "cbMessages";
 
@@ -54,7 +55,11 @@ public sealed class MessageFilterWidget : IHudWidget
     {
         var frame = hud.Frame;
         DropDown = GoodsBarWidget.DropDown(hud, checks: true);
-        DropDown.Chosen += (i, on) => frame.Messages?.Model.SetFilter(i + 1, on);
+        DropDown.Chosen += (i, on) =>
+        {
+            if (Messages.MessageKinds.TypeOfFilterEntry(i) is int type) frame.Need<IMessagesHud>(ElementName)?.View?.Model.SetFilter(type, on);
+        };
+        hud.Offer<IMessageFilterHud>(this);
     }
 }
 
@@ -62,53 +67,21 @@ public sealed class MessageFilterWidget : IHudWidget
 /// <c>cbMenu</c> under the HUD root (<see cref="HudDropDown"/>, <c>Game::LoadFromXml</c> S 005ecaf0), which takes the back
 /// button's place, and its panels over the frame: the load and the save panel (<c>menuLoadSave.xml</c>,
 /// <see cref="LoadSavePanel"/>) and the requester of <c>!Main Menu</c> and <c>!Quit</c> (<c>menurequester.xml</c>,
-/// <see cref="Hud.Requester"/>). An entry's user value is chosen by <see cref="Choose"/> (0 save, 1 load, 2 options, 3 main
-/// menu, 4 quit; ingame-ui.md §3.8.8).
+/// <see cref="Hud.Requester"/>). Its entries are the in-game menu's registry (<see cref="GameMenu"/>): those offered now, in
+/// order, with their texts (an entry's own, else the layout's <c>string&lt;n&gt;</c>); a click emits the entry's intent. It
+/// asks again when this machine's part in a network match changes (<see cref="MatchView.HostingChanged"/>: <c>!Load</c> for the
+/// host). Offered as the frame's <see cref="IGameMenuHud"/>.
 /// </summary>
-public sealed class GameMenuWidget : IHudWidget
+public sealed class GameMenuWidget : IHudWidget, IGameMenuHud
 {
     public const string ElementName = "cbMenu";
 
     IntentEmitter? intents;
-    // the entries' user values in the drop-down's order (0 save, 1 load, 2 options, 3 main menu, 4 quit), the load entry's text key,
-    // and whether the drop-down holds it
-    readonly List<int> actions = [0, 1, 2, 3, 4];
-    string loadEntry = "!Load";
-    bool offersLoad = true;
-
-    /// <summary>
-    /// Whether the menu offers <c>!Load</c>: always offline; in a network match on the machine that hosts it (it follows a host
-    /// change).
-    /// </summary>
-    public bool OffersLoad => offersLoad;
-
-    /// <summary>
-    /// <c>!Load</c> put into the drop-down (after <c>!Save</c>) or taken out of it.
-    /// </summary>
-    public void OfferLoad(bool offer)
-    {
-        if (DropDown is null || offer == offersLoad) return;
-        Godot.GD.Print($"core.game.match: the match menu {(offer ? "offers" : "no longer offers")} !Load");
-        SetLoad(offer);
-    }
-
-    // the entry put in or taken out, without a word (the menu's build)
-    void SetLoad(bool offer)
-    {
-        if (DropDown is not { } d || offer == offersLoad) return;
-        offersLoad = offer;
-        if (offer)
-        {
-            d.Insert(1, loadEntry);
-            actions.Insert(1, 1);
-        }
-        else
-        {
-            if (LoadPanel is { Visible: true }) LoadPanel.HideNow();
-            d.RemoveAt(1);
-            actions.RemoveAt(1);
-        }
-    }
+    MatchContext? context;
+    Sadk.Engine.Mods.Registry<GameMenuEntry>? registry;
+    // the layout's strings string0.. of cbMenu, and the entries offered now
+    IReadOnlyList<string> layout = [];
+    IReadOnlyList<GameMenuItem> items = [];
 
     /// <summary>
     /// The drop-down.
@@ -130,23 +103,31 @@ public sealed class GameMenuWidget : IHudWidget
     /// </summary>
     public Requester? Requester { get; private set; }
 
+    public IReadOnlyList<string> Offered => items.Select(i => i.Name).ToList();
+
+    /// <summary>
+    /// The entries as offered now: name, text key, whether they can be chosen, intent.
+    /// </summary>
+    public IReadOnlyList<GameMenuItem> Items => items;
+
+    /// <summary>
+    /// What the entries' conditions read: offline or not, and whether this machine hosts the network match.
+    /// </summary>
+    public GameMenuState State => context is { } c ? new GameMenuState(c.Host.Local, c.View.HostsNetworkMatch, c) : new GameMenuState(true, false);
+
     public void Build(HudWidgetContext hud)
     {
-        var c = hud.Match;
+        var c = context = hud.Match;
         var ui = hud.Ui;
         var rc = c.Render;
         var intents = this.intents = hud.Intents;
         var match = c.Match;
         DropDown = GoodsBarWidget.DropDown(hud, checks: false);
-        // outside the offline role Game::LoadFromXml S 005ecaf0 removes !Save and !Load (the entries keep their action numbers); the
-        // remake keeps !Save, each player's game writes its own copy (docs/remake/multiplayer.md §9), and keeps !Load for the host of a
-        // network match, who loads the save into the running match (MatchView.LoadIntoMatch); the other players' menus have none, and
-        // the entry follows a host change (MatchView.HostingChanged)
-        loadEntry = DropDown.Entries.Count > 1 ? DropDown.Entries[1] : "!Load";
-        offersLoad = true;
-        if (!c.Host.Local) SetLoad(c.View.HostsNetworkMatch);
-        if (!c.Host.Local) c.View.HostingChanged += OfferLoad;
-        DropDown.Chosen += (i, _) => { if (i >= 0 && i < actions.Count) Choose(actions[i]); };
+        layout = DropDown.Entries.ToList();
+        registry = c.Registries.Get(GameMenu.Registry);
+        Fill(log: false);
+        if (!c.Host.Local) c.View.HostingChanged += _ => Refresh();
+        DropDown.Chosen += (i, _) => { if (i >= 0 && i < items.Count && items[i].Enabled) intents.Emit(Intent.Parse(items[i].Intent)); };
         // the panels: the load panel (menuLoadSave.xml), the save panel, the requester of Main Menu and Quit (menurequester.xml)
         var loadSaveLayout = rc.Document(LoadSavePanel.LayoutFile);
         var load = LoadPanel = new LoadSavePanel(ui, loadSaveLayout, () => CurrentMatch.SaveFolder);
@@ -167,50 +148,28 @@ public sealed class GameMenuWidget : IHudWidget
             if (type == Hud.Requester.ExitToDesktop) intents.Emit("engine.quit", ("code", 0));
             else intents.Emit(c.Back);
         };
+        hud.Offer<IGameMenuHud>(this);
     }
 
-    /// <summary>
-    /// A <c>cbMenu</c> entry (<c>Game::OnMenuComboSelected</c> S 005eb310, by the entry's user value; offline, where
-    /// <c>!Save</c> and <c>!Load</c> stay in the menu):
-    /// <list type="bullet">
-    /// <item>0 <c>!Save</c>: the load panel hidden at once (vtbl+0x28) and a shown options panel faded out, the save panel toggled
-    /// (<see cref="LoadSavePanel"/> in the save mode);</item>
-    /// <item>1 <c>!Load</c>: the save panel hidden at once and a shown options panel faded out, the load panel toggled;</item>
-    /// <item>2 <c>!Options</c>: the load and the save panel hidden at once, the options panel faded out when shown, else shown
-    /// (<c>Game::SetOptionsPanelVisible</c> S 005eac90, the <c>nMenu::OptionsPanel</c> of <c>menuoptions.xml</c>, faded over 0.2 s;
-    /// <c>core.game.options.toggle</c>);</item>
-    /// <item>3 <c>!Main Menu</c>, 4 <c>!Quit</c>: the load and save panels hidden at once and a shown options panel faded out,
-    /// the requester opened with type 2 or 1
-    /// (<see cref="Hud.Requester"/>).</item>
-    /// </list>
-    /// </summary>
-    public void Choose(int entry)
+    public void Refresh() => Fill(log: true);
+
+    // the entries offered now into the drop-down; with log, each entry that came or went is said (a host change); an entry that
+    // goes while its panel shows hides it (!Load's)
+    void Fill(bool log)
     {
-        if (intents is null) return;
-        switch (entry)
+        if (DropDown is not { } d || registry is null) return;
+        var before = items;
+        items = GameMenu.Offered(registry, layout, State);
+        if (log)
         {
-            case 0:
-                if (LoadPanel is { Visible: true }) LoadPanel.HideNow();
-                intents.Emit("core.game.options.hide");
-                SavePanel?.Toggle();
-                break;
-            case 1:
-                if (SavePanel is { Visible: true }) SavePanel.HideNow();
-                intents.Emit("core.game.options.hide");
-                LoadPanel?.Toggle();
-                break;
-            case 2:
-                if (LoadPanel is { Visible: true }) LoadPanel.HideNow();
-                if (SavePanel is { Visible: true }) SavePanel.HideNow();
-                intents.Emit("core.game.options.toggle");
-                break;
-            case 3:
-            case 4:
-                if (LoadPanel is { Visible: true }) LoadPanel.HideNow();
-                if (SavePanel is { Visible: true }) SavePanel.HideNow();
-                intents.Emit("core.game.options.hide");
-                Requester?.Open(entry == 3 ? Hud.Requester.ExitToTitle : Hud.Requester.ExitToDesktop);
-                break;
+            foreach (var gone in before.Where(b => items.All(i => i.Name != b.Name)))
+                Godot.GD.Print($"core.game.match: the match menu no longer offers {gone.Text}");
+            foreach (var came in items.Where(i => before.All(b => b.Name != i.Name)))
+                Godot.GD.Print($"core.game.match: the match menu offers {came.Text}");
         }
+        if (items.All(i => i.Name != GameMenu.Load) && LoadPanel is { Visible: true }) LoadPanel.HideNow();
+        d.SetEntries(items.Select(i => i.Text).ToList());
+        for (int i = 0; i < items.Count; i++)
+            if (!items[i].Enabled) d.Disable(i);
     }
 }

@@ -81,7 +81,7 @@ public sealed class LookTests
     public void TheLookAndTheWidthAreSettings()
     {
         var s = new ModSettings();
-        new EditorSettings().Declare(s);
+        EditorSettings.DeclareAll(s);
         Assert.Equal(EditorSettings.LookGame, s.Get<string>(EditorSettings.Look));
         Assert.True(EditorLook.IsGame(s));
         Assert.Equal(0, s.Get<int>(EditorSettings.LeftPanelWidth));

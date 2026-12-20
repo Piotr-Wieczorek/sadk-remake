@@ -10,8 +10,9 @@ using Microsoft.CodeAnalysis.Text;
 namespace Sadk.Slots.Generator;
 
 /// <summary>
-/// The slots' source generator (docs/remake/mods.md §14, item 7): for every interface marked
-/// <c>Sadk.Engine.Simulation.GameRuleAttribute</c> and declared in a namespace it writes, beside the interface, the rule's
+/// The slots' source generator (docs/remake/mods.md §14, item 7): for every interface that declares a rule
+/// (<c>Sadk.Engine.Simulation.SlotAttribute</c> without <c>Pieces = true</c>, or its deprecated name
+/// <c>Sadk.Engine.Simulation.GameRuleAttribute</c>) and is declared in a namespace it writes, beside the interface, the rule's
 /// layer class: <c>FooLayer</c> for <c>IFooRule</c> (the name without the leading <c>I</c> and the trailing <c>Rule</c>), an
 /// abstract class over <c>Sadk.Engine.Simulation.StackedRule&lt;IFooRule&gt;</c> that implements the interface with one
 /// public virtual per member, each asking the layer below (<c>Below</c>) with the same arguments. A mod's layer derives from
@@ -22,19 +23,28 @@ namespace Sadk.Slots.Generator;
 [Generator(LanguageNames.CSharp)]
 public sealed class SlotsGenerator : IIncrementalGenerator
 {
+    public const string SlotAttribute = "Sadk.Engine.Simulation.SlotAttribute";
     public const string GameRuleAttribute = "Sadk.Engine.Simulation.GameRuleAttribute";
     const string ModApiAttribute = "Sadk.Engine.ModApiAttribute";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var layers = context.SyntaxProvider.ForAttributeWithMetadataName(GameRuleAttribute,
-            static (node, _) => node is InterfaceDeclarationSyntax,
-            static (ctx, _) => Layer((INamedTypeSymbol)ctx.TargetSymbol, ctx.Attributes[0], ctx.SemanticModel.Compilation));
-        context.RegisterSourceOutput(layers, static (spc, layer) =>
+        // the slot's spelling and its deprecated name; a piece registry ([Slot(…, Pieces = true)]) has no layer class
+        foreach (var attribute in new[] { SlotAttribute, GameRuleAttribute })
         {
-            if (layer is not null) spc.AddSource(layer.Value.HintName, SourceText.From(layer.Value.Source, Encoding.UTF8));
-        });
+            var layers = context.SyntaxProvider.ForAttributeWithMetadataName(attribute,
+                static (node, _) => node is InterfaceDeclarationSyntax,
+                static (ctx, _) => IsPieces(ctx.Attributes[0]) ? null
+                    : Layer((INamedTypeSymbol)ctx.TargetSymbol, ctx.Attributes[0], ctx.SemanticModel.Compilation));
+            context.RegisterSourceOutput(layers, static (spc, layer) =>
+            {
+                if (layer is not null) spc.AddSource(layer.Value.HintName, SourceText.From(layer.Value.Source, Encoding.UTF8));
+            });
+        }
     }
+
+    static bool IsPieces(AttributeData attribute) =>
+        attribute.NamedArguments.Any(a => a.Key == "Pieces" && a.Value.Value is true);
 
     /// <summary>
     /// The layer class's name for a rule interface: without the leading <c>I</c> and the trailing <c>Rule</c>, with <c>Layer</c>.

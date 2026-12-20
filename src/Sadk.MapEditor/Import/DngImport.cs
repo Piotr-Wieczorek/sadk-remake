@@ -66,6 +66,19 @@ public static class DngImport
     public static DngMap Read(string path, Registry registry) => DngMapReader.Load(path, LifetimeOf(registry));
 
     /// <summary>
+    /// The DnG import as File, Import's entry (<see cref="MapImporters.DngId"/>): the file read and converted with the import's
+    /// data (<see cref="DngImportRules.Read"/>, the object list's obsolete entries left out) and the editor's starting goods; the
+    /// report's lines, and the swap presets the import's data offers.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static MapImported Run(MapImportRequest request)
+    {
+        var rules = DngImportRules.Read(request.Vfs, m => Godot.GD.PushWarning($"core.mapeditor: {m}")) with { Obsolete = request.Obsolete };
+        var result = Convert(Read(request.File, request.Registry), request.Name, request.Catalog, request.Registry, rules, request.TribeSetup);
+        return new MapImported(result.Session, result.Report.Name, result.Report.Lines().ToList()) { Offers = rules.Offers };
+    }
+
+    /// <summary>
     /// Makes the DnG map a new map of the editor named <paramref name="name"/>.
     /// </summary>
     /// <param name="dng">the map read</param>
@@ -189,8 +202,12 @@ public static class DngImport
         readonly SortedDictionary<(string Kind, int Id), int> unknown = new();
         readonly SortedDictionary<string, int> place = new(StringComparer.Ordinal);
         readonly SortedDictionary<string, int> ground = new(StringComparer.Ordinal);
-        readonly SortedDictionary<string, int> obsolete = new(StringComparer.Ordinal);
-        int resources, deposits, animals, doodads, ambients, starts;
+        readonly SortedDictionary<(string Kind, string Name), int> obsolete = new();
+        readonly Dictionary<string, int> converted = new(StringComparer.Ordinal);
+        readonly MapPlacer placer = new(edit, registry, PlaceRule.WhereFree);
+        // the kinds the import carries (MapContentKind.Imported), the cells' then the vertices', each by its carry order
+        readonly List<MapContentKind> kinds = MapContentKinds.All().Where(k => k.Imported).OrderBy(k => k.OnVertices).ThenBy(k => k.CarryOrder).ToList();
+        int resources, starts;
 
         public void Run()
         {
@@ -198,14 +215,12 @@ public static class DngImport
             try
             {
                 Resources();
-                Deposits();
-                Animals();
-                Ambients();
+                foreach (var kind in kinds.Where(k => !k.OnVertices)) Objects(kind);
                 // the doodads in an edit of their own, after the deposits' bracket closed: its close takes off the doodads a new
                 // deposit obstructs (DoodadSystem.RemoveObstructedAll), and the map has them side by side (MapResize does so too)
                 edit.End();
                 edit.Begin("!core.mapeditor.import.title");
-                Doodads();
+                foreach (var kind in kinds.Where(k => k.OnVertices)) Objects(kind);
                 Starts();
             }
             finally { edit.End(); }
@@ -241,60 +256,23 @@ public static class DngImport
                 }
         }
 
-        void Deposits()
+        // each object of a kind the file holds, where it lies, where no object of the kind stands there yet (PlaceRule.WhereFree);
+        // a type the rules mark obsolete is left out by name
+        void Objects(MapContentKind kind)
         {
-            foreach (var d in src.Deposits)
+            foreach (var o in kind.Objects(src))
             {
-                if (!Known(BaseKinds.Deposit, DngImportKinds.Deposits, d.PropertyId, out var type)) continue;
-                var c = new MapPos(d.Cell.X, d.Cell.Y);
-                if (!map.InMap(c) || edit.DepositAt(c) is not null || !edit.AddDeposit(type, c, d.Growth >= 1).IsValid) Missed(DngImportKinds.Deposits);
-                else deposits++;
-            }
-        }
-
-        void Animals()
-        {
-            foreach (var a in src.Animals)
-            {
-                if (!Known(BaseKinds.Animal, DngImportKinds.Animals, a.PropertyId, out var type)) continue;
-                var c = new MapPos(a.Home.X, a.Home.Y);
-                if (!map.InMap(c) || !edit.AddAnimal(type, c).IsValid) Missed(DngImportKinds.Animals);
-                else animals++;
-            }
-        }
-
-        void Ambients()
-        {
-            foreach (var a in src.Ambients)
-            {
-                if (!Known(BaseKinds.Sound, DngImportKinds.Ambients, a.Type, out var type)) continue;
-                var c = new MapPos(a.Cell.X, a.Cell.Y);
-                if (!map.InMap(c))
+                if (!Known(kind.RegistryKind, kind.Name, o.Type, out var type)) continue;
+                if (rules.Obsolete.Contains((kind.RegistryKind, type.Key)))
                 {
-                    Missed(DngImportKinds.Ambients);
+                    string name = (type.Definition as DoodadDef)?.Name is { Length: > 0 } n ? n : type.Key;
+                    obsolete[(kind.Name, name)] = obsolete.GetValueOrDefault((kind.Name, name)) + 1;
                     continue;
                 }
-                edit.AddAmbient(type.Id, c);
-                ambients++;
+                bool there = kind.OnVertices ? map.InVertexGrid(o.Vertex) : map.InMap(o.Cell);
+                if (!there || !kind.Put(placer, type, o, o.Cell, o.Vertex)) Missed(kind.Name);
+                else converted[kind.Name] = converted.GetValueOrDefault(kind.Name) + 1;
             }
-        }
-
-        void Doodads()
-        {
-            foreach (var list in src.Doodads)
-                foreach (var d in list)
-                {
-                    if (!Known(BaseKinds.Doodad, DngImportKinds.Doodads, d.PropertyId, out var type)) continue;
-                    if (rules.Obsolete.Contains((BaseKinds.Doodad, type.Key)))
-                    {
-                        string name = (type.Definition as DoodadDef)?.Name is { Length: > 0 } n ? n : type.Key;
-                        obsolete[name] = obsolete.GetValueOrDefault(name) + 1;
-                        continue;
-                    }
-                    var v = new FinePos(d.FinePos.X, d.FinePos.Y);
-                    if (!map.InVertexGrid(v) || edit.DoodadAt(v) is not null || !edit.AddDoodad(type, v).IsValid) Missed(DngImportKinds.Doodads);
-                    else doodads++;
-                }
         }
 
         void Starts()
@@ -313,15 +291,12 @@ public static class DngImport
         void Tell()
         {
             report.Converted.Add(new DngImportCount(DngImportKinds.Resources, resources));
-            report.Converted.Add(new DngImportCount(DngImportKinds.Deposits, deposits));
-            report.Converted.Add(new DngImportCount(DngImportKinds.Animals, animals));
-            report.Converted.Add(new DngImportCount(DngImportKinds.Doodads, doodads));
-            report.Converted.Add(new DngImportCount(DngImportKinds.Ambients, ambients));
+            foreach (var kind in kinds.OrderBy(k => k.Order)) report.Converted.Add(new DngImportCount(kind.Name, converted.GetValueOrDefault(kind.Name)));
             report.Converted.Add(new DngImportCount(DngImportKinds.Starts, starts));
             foreach (var ((kind, id), n) in unknown) report.LeftOut.Add(new DngImportLeftOut(kind, DngImportReasons.Unknown, n, Hex(id)));
             foreach (var (good, n) in ground) report.LeftOut.Add(new DngImportLeftOut(DngImportKinds.Resources, DngImportReasons.Ground, n, good));
             foreach (var (kind, n) in place) report.LeftOut.Add(new DngImportLeftOut(kind, DngImportReasons.Place, n));
-            foreach (var (key, n) in obsolete) report.LeftOut.Add(new DngImportLeftOut(DngImportKinds.Doodads, DngImportReasons.Obsolete, n, key));
+            foreach (var ((kind, key), n) in obsolete) report.LeftOut.Add(new DngImportLeftOut(kind, DngImportReasons.Obsolete, n, key));
         }
     }
 }

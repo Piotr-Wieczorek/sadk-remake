@@ -37,7 +37,7 @@ public sealed partial class EditorView
     {
         if (Context is not { } c || Ui is null) return "";
         var s = c.Session;
-        if (s.Format != MapFormat.Remake) return Locale.Fetch("!core.mapeditor.remakeonly");
+        if (!s.Format.OwnContent) return Locale.Fetch("!core.mapeditor.remakeonly");
         if (s.Edit.Open is not null) return Locale.Fetch("!core.mapeditor.file.editopen");
         var mods = content.ApplyTo(s.Mods);
         if (mods.Same(s.Mods)) return Locale.Fetch("!core.mapeditor.dialog.nothing");

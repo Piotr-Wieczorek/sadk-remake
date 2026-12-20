@@ -28,10 +28,10 @@ public static class InvasionButton
     public static readonly (int Column, int Row) Icon = (3, 3);
 
     /// <summary>
-    /// Registers the button on the sea route's box; dispose the result to take it away.
+    /// Registers the button on the sea route's box for the registrar's owner (the mod's <c>ctx.Registrar</c>).
     /// </summary>
-    public static IDisposable Register() =>
-        SelectionActions.Add(new SelectionAction(Name)
+    public static void Register(Sadk.Engine.Mods.Registrar to) =>
+        SelectionActions.Add(to, new SelectionAction(Name)
         {
             Tooltip = "!" + Name,
             Icon = Icon,

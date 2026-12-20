@@ -158,6 +158,93 @@ interface, which then keeps the periods as a table for the original's staggered 
 | Nagle's algorithm left on for the host's sockets | `../sim/lan-and-transport.md` §3.4 | no delay on every socket (the wire format is unchanged) |
 | frame-rate dependent smoothing and sinking | `../sim/camera-input-cutscenes.md` §8, AM §4 | time-based |
 
+### 3.4 Garbage on the main thread
+
+The main thread draws while the simulation runs on its own thread; a collection stops both, and a gen1 collection costs what
+survived gen0. Godot's C# binding tracks every wrapper of a native value (each `GodotObject`, `StringName`, `NodePath`,
+`Callable`, `Godot.Collections.Array` and `Dictionary`, and each `Variant` holding anything but a bool, a number, a vector, a
+rectangle, a plane, a quaternion, a colour or a `Rid`: a matrix, a basis, a transform, a box, a string, an object, a packed
+array) with a disposer, a `WeakReference<IDisposable>` and a node of a `ConcurrentDictionary`. The weak reference has a
+finalizer of its own, so it survives one collection even when the wrapper was disposed: such an object made every frame is
+promoted to gen1 whatever its user does. In a heap census of a late Ship Ahoi match at speed 20 on the game PC (2026-12-20)
+gen1 held 17,331 of those dictionary nodes and weak references, 9,662 variant disposers and 6,799 `StringName`s.
+
+Code that runs every frame or for every tick record on the main thread, and a worker's code per job, makes none of these:
+
+| Not per frame or per record | Instead |
+|---|---|
+| a `StringName` from a string: `GetThemeFont("font")`, `Play(clip)`, `SetShaderParameter("x", v)`, `SetMeta("x", v)`, `Input.IsActionPressed(action)` | `static readonly StringName X = "x";`, or a dictionary of names made once (`BuildingClips.NameOf`, `MatchCamera.ActionName`) |
+| a Godot collection: `camera.GetFrustum()`, the empty lists an API wants | read and kept (`FrustumPlanes` asks again only when the camera's projection or camera transform changed); empty collections shared (`MeshSurfaces`) |
+| a heap `Variant`: a matrix global every frame, a packed array into a mesh's arrays | an unchanged value not set again (`RenderGlobals.Set(string, Projection)`); an unavoidable one released at once (`GroundLevelMeshes.Put`) |
+| a lambda's closure, which is made where the scope of its captured variables begins, on every path through it, also when the lambda is never reached | the lambda in its own method, called only when it is needed (`TerrainNormals.StartPatch`); state passed instead of captured (`ItemPile.Add<TState>`); fields read by a delegate made once (`MapEnvironmentLayer.ExtrasAt`) |
+| a delegate from a method group passed every frame | made once in a field (`f ??= Method`) |
+| LINQ, `Skip`/`Take`/`ToList`, `string.Split`, a new list per call | loops; lists kept and refilled in place; results kept until their inputs change (`MessageListModel.Shown`, `QuestBook.Lines`); spans (`UiLayout.NextToken`) |
+| `foreach` over an interface (`IReadOnlyList<T>`, `IEnumerable<T>`), which boxes the enumerator | an index loop, or `foreach` over the concrete `List<T>` |
+
+How it is checked: the frame log's `main_alloc_b` ([development.md](../development.md) "Game", `--frame-log`) holds the main
+thread's exact bytes per frame, and a frame without records shows the nodes' own garbage; an allocation trace names the sites;
+`FrameGarbageTests` count the bytes of the interface's Godot-free per-frame calls with `GC.GetAllocatedBytesForCurrentThread`,
+which stay at 0. What is still made per record is listed in `docs/known-bugs.md` ("GC: the client's garbage").
+
+### 3.5 Record consumers on the main thread
+
+The main thread takes a frame's tick records in their order (`SimDriver._Process`: `MatchEvents.Publish` for each record, then
+`PublishFrame` once); the frame log's `consumers_ms` is that time ([development.md](../development.md) "Game", `--frame-log`).
+A late match at speed 20 hands a frame several records with hundreds of events each, so what a consumer does per event or per
+record is multiplied by them, and what it does per frame is not.
+
+A consumer applies a record's own events and motion samples per record. What depends only on the state at the frame's end runs
+once, with the frame's last record (`TickRecord.MoreFollow` false: `SettlerFeed`, `EntrancePasses`, `CharacterEvasion.Tick`),
+and the earlier records keep only what that run needs (`SettlerFeed.Between`, `CharacterEvasion.CatchUp`). Mods' consumers
+(`MatchEvents`) get every record and event in order; coalescing is the consumer's own business, never the stream's.
+
+| Not per event, per record or per frame | Instead |
+|---|---|
+| a walk over every block, cell or entity of the map for one event (a plot's kept ground and a height change each tested all 65,536 terrain blocks of a 1,024 × 1,024 map) | the runs or the band of columns and rows a rectangle overlaps (`TerrainMesher.BlocksUnder`, `BlocksTouching`, `MapData.BlocksOverlapping`), or an index by cell |
+| a call into Godot for a value that changes only on an event (every street's world box, asked every frame by the street evasion) | kept and made again by the event that changes it (`StreetLayer.WorldBounds`: after a lay, or when the root moves) |
+| a lookup or a call for an item that cannot produce anything (the box of a street with fewer than two figures, which has no pair) | the cheap test first (`CharacterEvasion.Tick`) |
+| a profile scope per event (`FrameProfile.Time`: two timestamps and a dictionary write while a frame is timed) | the shares summed in locals and added once per record (`FrameProfile.Add`, `WorldFeeds.ApplyEventsTimed`) |
+| the per-frame update of an item whose inputs did not change and whose update would change nothing (a standing figure's logic update and pose check in the street evasion, every frame) | the item marked at rest when its update is a fixed point bit for bit, skipped until an input changes, and every writer of an input clears the mark (`CharacterEvasion`: `CharacterTurn.Rests`; `ConsumerShortcutTests` runs it beside a copy kept from resting) |
+| a search of a list for an item it may already hold (a path change per figure, `List.Contains`) | a flag on the item |
+| the same value made twice in a row (a moving figure's box of its previous pose, which its sample before made as its current one) | the last result kept with the inputs it was made for, compared bit for bit (`CharacterLayer.BoxAt`) |
+| a lookup by id of an object the consumer made itself (the settler feed's figures' layer records, three to five times a frame each) | the reference kept, with the owner's mark that it still holds it (`SettlerFeed.RecordOf`, `CharacterRecord.Live`) |
+| a delegate or property read per item for a value that is one for the match (the tick's length through the characters' clock, per carrier) | read once per record (`SettlerFeed.TickInterval`) |
+| Godot's math through its indexers in a hot loop (`Transform3D * Aabb` reads `Basis[i][j]` and `Vector3[j]`, a switch each) | the same arithmetic in the same order on the fields, checked bit for bit against Godot's (`CharacterBoxes.Transformed`) |
+
+### 3.6 Pieces and rules on the simulation's hot paths
+
+A piece or rule that mods may layer ([mods.md](mods.md) §14) costs an interface call and a chain of virtual steps, each
+testing for the piece below. Where it runs for every entity every tick (an animal's update, a soldier's state, a fight's
+assignment), the base game alone does not pay for it:
+
+- **A direct path while only the base game's class is there.** When the piece is resolved, the exact class is tested
+  (`piece.GetType() == typeof(WildAnimal)`; a mod's layer derives from it or replaces it, so a subclass is never taken for
+  the base), and the per-entity loop decides once per tick, not per entity. The direct path calls the same base steps the
+  virtual handlers run at the bottom of the stack (shared static steps), so the results are the same by construction; a
+  mod's piece is asked through the contract and gets every call. A test layers a piece that counts its calls and compares
+  its ticks with the direct path's (`AnimalBehaviourTests`). In the base game: `military.fight` (`FightAssigner.Assign`),
+  `military.soldierJobs` (`SoldierJobs.StateTable` null), `animal.wild` (`WildAnimal.UpdateAlone`).
+- **A hot method stays inlinable.** The JIT does not inline a method with a `stackalloc` (`TaggedWriter.Section`, called
+  per element by the checksum's writers, keeps its untagged test and leaves the tag to `WriteTag`), a `try`, or a
+  lambda's closure, and it stops at its size budget: a lazily resolved field keeps its first resolve out of line
+  (`config ?? ResolveConfig()`, the resolve `NoInlining`), and the small steps a direct path calls are
+  `AggressiveInlining` where the budget stopped at them. Checked with `DOTNET_JitDisasm` (the method's Tier1 listing
+  holds no call to the step).
+
+How it is measured: `perf stat -e instructions:u,cycles:u` of a headless world run of `MP_6P_megagrid` (12,000 ticks, six
+computer players, seed 12345) minus a run with `--ticks=0` (the start-up), builds alternating in one series; per method
+`perf record -e instructions:u` with `DOTNET_PerfMapEnabled=1` and `DOTNET_EnableWriteXorExecute=0` (the double mapping
+hides the JIT's code from the map). On a machine shared with other jobs the instructions repeat within half a percent,
+the cycles do not. The 0.4.0 mod API refactor against the build before it (1d3667f9), [measured] 2026-12-20, the tick
+loop's user instructions, median of three:
+
+| Build | Megagrid, 12,000 ticks | |
+|---|---|---|
+| before the refactor (1d3667f9) | 95.6 G | |
+| the refactor (b88baaed; the benchmark's series of the same day) | 104.1 G | +9.0 % (cycles +4.5 %) |
+| with `Section` inlined again (6a1ba4de; measured on 9c9b6539) | 97.8 G | +2.2 % |
+| with the wild animal's direct path | 94.9 G | −0.7 % |
+
 ## 4. Decisions taken on 2026-10-15 [draft]
 
 From the maintainer's judgement during the viewer work, each recorded where it applies:

@@ -73,6 +73,7 @@ public sealed partial class SacrificeSystem
     /// progress and that has not fired is applied (<c>Sacrifice::ApplyEffect</c> S 00660500, the effect registered under its
     /// name: <see cref="ISacrificeEffect.Fire"/>) and marked, in list order. A duration of 0 is not guarded (the float division
     /// gives infinity, or NaN on the start tick, which no threshold passes).
+    /// [decision: closed — a step of the sacrifices' tick; what an effect does when it fires is its ISacrificeEffect.Fire]
     /// </summary>
     void UpdateTimedEffects(RunningSacrifice s)
     {
@@ -133,13 +134,15 @@ public sealed partial class SacrificeSystem
 
     /// <summary>
     /// The map script's side of <c>FunctionRunScript</c> (1006): <c>sacrifice_execute(definition id)</c> when a script is loaded.
+    /// What core.game's effect calls and a mod's effect may call.
     /// </summary>
-    internal void RunScript(RunningSacrifice s) => scriptSide?.SacrificeExecute(s.DefinitionId);
+    public void RunScript(RunningSacrifice s) => scriptSide?.SacrificeExecute(s.DefinitionId);
 
     /// <summary>
     /// <c>FunctionExploreMap</c> (1007, S 00660020): the whole map explored for the owner (<see cref="RevealMapRadius"/> from (0, 0)).
+    /// What core.game's effect calls and a mod's effect may call.
     /// </summary>
-    internal void RevealMap(RunningSacrifice s)
+    public void RevealMap(RunningSacrifice s)
     {
         if (World.TryGetSystem<MapSystem>(out var map)) map.ExploreArea(new MapPos(0, 0), RevealMapRadius, s.Owner);
     }
@@ -152,9 +155,9 @@ public sealed partial class SacrificeSystem
     /// <summary>
     /// <c>Sacrifice::ApplyGiveGoods</c> S 0065ffc0: <c>arg2</c> times one unit of good <c>arg1</c> into the building's output
     /// stock (its worker carries them to the flag, one per walk), then <c>Statistics::AddGoodAmount(building owner, good, arg2)</c>,
-    /// also for a non-positive count.
+    /// also for a non-positive count. What core.game's effect calls and a mod's effect may call.
     /// </summary>
-    internal void GiveGoods(RunningSacrifice s, RegistryEntry? good, int count)
+    public void GiveGoods(RunningSacrifice s, RegistryEntry? good, int count)
     {
         if (BuildingOf(s.Building) is not { } b || good is null) return;
         for (int i = 0; i < count; i++) b.OutputStock.AddOne(good);
@@ -166,9 +169,9 @@ public sealed partial class SacrificeSystem
     /// <c>Sacrifice::ApplyHealOwnUnits</c> S 00660270: every soldier of the owner, in the settler system's soldier list, gets the
     /// "heal" callback and full life points (<c>Livepoints::RestoreToMax</c> S 0065da20: the profession's <c>health</c>). The second
     /// half, clearing the remembered life points of the soldiers stocked in the owner's occupied barracks (<c>SettlerSpawn +0x10</c>),
-    /// comes with the stocked soldiers (village-buildings.md §3.11).
+    /// comes with the stocked soldiers (village-buildings.md §3.11). What core.game's effect calls and a mod's effect may call.
     /// </summary>
-    internal void HealOwnUnits(RunningSacrifice s)
+    public void HealOwnUnits(RunningSacrifice s)
     {
         if (!World.TryGetSystem<SettlerSystem>(out var settlers)) return;
         foreach (var settler in settlers.Of(SettlerType.Soldier).ToArray())
@@ -182,9 +185,9 @@ public sealed partial class SacrificeSystem
     /// <summary>
     /// <c>Sacrifice::ApplyRevealTargetBuildings</c> S 00660190: every building of the target, in the building vector, whose type
     /// has an explore radius above 0 and whose territory updater is active: the "reveal building" callback, then its explore
-    /// radius explored around it for the owner.
+    /// radius explored around it for the owner. What core.game's effect calls and a mod's effect may call.
     /// </summary>
-    internal void RevealTargetBuildings(RunningSacrifice s)
+    public void RevealTargetBuildings(RunningSacrifice s)
     {
         if (Village is not { } village || !World.TryGetSystem<MapSystem>(out var map)) return;
         foreach (var b in village.Buildings.ToArray())
@@ -198,9 +201,9 @@ public sealed partial class SacrificeSystem
 
     /// <summary>
     /// <c>Sacrifice::ApplyRevealHarbors</c> S 00660100: every harbour of the navy (no owner filter): the callback, then a disc of
-    /// <c>arg1</c> explored for the owner.
+    /// <c>arg1</c> explored for the owner. What core.game's effect calls and a mod's effect may call.
     /// </summary>
-    internal void RevealHarbours(RunningSacrifice s, int radius)
+    public void RevealHarbours(RunningSacrifice s, int radius)
     {
         if (navySide is not { } navy || !World.TryGetSystem<MapSystem>(out var map)) return;
         foreach (var (id, cell) in navy.Harbours())

@@ -37,7 +37,7 @@ public readonly record struct AiAttackWeights(float ModeFactor, float OwnStrengt
 /// <see cref="Attacks"/> (true sends the attack and ends the slot's update; false makes the candidate the fallback). A rule is
 /// a pure function of its query: the draw stays with the attack execution, so a rule changes no random sequence.
 /// <code><![CDATA[
-/// [Rule]
+/// [SlotImplementation]
 /// public sealed class Cautious(IAiAttackRule below) : AiAttackLayer(below)
 /// {
 ///     public override bool TooWeak(in AiAttackQuery q) => q.Ratio < 1f || base.TooWeak(q);   // twice as strong at least
@@ -45,7 +45,7 @@ public readonly record struct AiAttackWeights(float ModeFactor, float OwnStrengt
 /// ]]></code>
 /// </summary>
 [ModApi]
-[GameRule("ai.attack")]
+[Slot("ai.attack")]
 public interface IAiAttackRule
 {
     /// <summary>
@@ -61,10 +61,11 @@ public interface IAiAttackRule
 
 /// <summary>
 /// core.game's <c>ai.attack</c>, the original's tests of S 005a0dd0 [known: disassembly S 005a0dd0..005a163a]: too weak below a
-/// ratio of 0.25 (0.5 in the Safe mode); an attack when <c>sqrt(enemyStrength / max(ownStrength, 1)) · k + failed · 0.1 &lt;=
+/// ratio of 0.25 (0.5 in the Safe mode; the profile's <see cref="AiLimitsSection.AttackWeakRatio"/> and
+/// <see cref="AiLimitsSection.SafeAttackWeakRatio"/>); an attack when <c>sqrt(enemyStrength / max(ownStrength, 1)) · k + failed · 0.1 &lt;=
 /// ratio</c>, each step a float.
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class OriginalAiAttack : IAiAttackRule
 {
     /// <summary>
@@ -72,7 +73,7 @@ public sealed class OriginalAiAttack : IAiAttackRule
     /// </summary>
     public static OriginalAiAttack Instance { get; } = new();
 
-    public bool TooWeak(in AiAttackQuery query) => query.Ratio < 0.25f || (query.Mode == AiMilitaryMode.Safe && query.Ratio < 0.5f);
+    public bool TooWeak(in AiAttackQuery query) => query.Ratio < query.Profile.Limits.AttackWeakRatio || (query.Mode == AiMilitaryMode.Safe && query.Ratio < query.Profile.Limits.SafeAttackWeakRatio);
 
     public bool Attacks(in AiAttackQuery query, in AiAttackWeights weights)
     {
@@ -106,7 +107,7 @@ public readonly record struct AiStrengthRatioQuery(StrengthTally Ours, StrengthT
 /// <see cref="AiMilitarySystem.EstimateStrengthRatio"/>) and by the defence's retreat test
 /// (<see cref="AiMilitarySystem.LiveStrengthRatio"/>).
 /// <code><![CDATA[
-/// [Rule]
+/// [SlotImplementation]
 /// public sealed class VeteransCount(IAiStrengthRule below) : AiStrengthLayer(below)
 /// {
 ///     public override float Soldier(in AiSoldierStrengthQuery q) => base.Soldier(q) * (q.Good.Health > 100 ? 1.5f : 1f);
@@ -114,7 +115,7 @@ public readonly record struct AiStrengthRatioQuery(StrengthTally Ours, StrengthT
 /// ]]></code>
 /// </summary>
 [ModApi]
-[GameRule("ai.strength")]
+[Slot("ai.strength")]
 public interface IAiStrengthRule
 {
     /// <summary>
@@ -133,7 +134,7 @@ public interface IAiStrengthRule
 /// with the hit damage and armour scaled by the sacrifice factors, <c>trunc(f32(value · factor) + 0.5)</c>) and S 0059f0b0
 /// (<see cref="StrengthTally.RatioSquared"/>).
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class OriginalAiStrength : IAiStrengthRule
 {
     /// <summary>

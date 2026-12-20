@@ -150,7 +150,7 @@ public sealed partial class NetSession
                     return false;
                 }
                 var missing = new List<int>();
-                for (int i = 0; i < SessionDescription.SlotCount; i++)
+                for (int i = 0; i < description.Slots.Length; i++)
                 {
                     uint id = description.Slots[i].PlayerId;
                     if (id != NetIds.None && !package.HasPlayer(id)) missing.Add(i);

@@ -25,6 +25,15 @@ the maintainer confirms or changes them.
 star (the host relays), the session's channels and their order, so the lockstep, the room and the join run unchanged over the
 loopback of the tests, TCP (headless `--transport=tcp`) and UDP.
 
+**One wire form** [implemented, protocol 6] (`NetCodec`, mod-api.md decision 7). Every game command travels in the
+remake's form: the event header with the class `0x5adc0101` and the command's wire id (the original's id for a base command,
+a hash of the id with the top bit set for a mod's), the sender's net id and slot, then the command in its registry form
+(`CommandRegistry.Write`: the wire id as a varint and the fields as a block) as a block. The original's per-class event
+layouts (game-commands.md §2.2: `Event1Integer` with a float's bits, `EventData`, `EventInt64_1Integer`) are gone with
+crossplay; a command in such a class is refused, and a peer of protocol 5, which wrote them, is refused at the join's first
+gate. A mod's command, a session event and a command log keep their bytes (`WireFormTests`). The session's own events keep
+the original's classes and layouts where they have them (a format, not a mod's vocabulary).
+
 **Who pumps the session** [implemented]. In a match the tick driver does, as the lockstep's transport: with the ticks on
 their own thread (sim-boundary.md §4.3) that is the simulation thread, every turn of its loop and at least every 2 ms
 while the gate holds a tick or none is due, so a package is taken and answered without waiting for a frame; the gate,
@@ -55,6 +64,42 @@ interface (`DescriptionChanged`, `ChatReceived`) are raised on the main thread a
   network's directed broadcast, once a second and when the room changes, until the match loads; the list (`LanBrowser`) takes
   the sender's address as the host's. The original's TinCat records and `TinCatLink` are gone: the remake plays only with remakes.
   A LAN game needs the host's UDP game port and UDP `broadcastPort` (6582) open in a firewall.
+
+**Links** [implemented; the lobby's ladder and the LAN's fetch stay UDP's]. A link is a named way to carry a session
+(`NetLinks`, registry `engine.netLinks`; `NetLinkKind`: how a host listens and how a joiner connects, each returning an
+`INetLink`). The engine has `engine.udp` (`UdpLink`) and `engine.tcp` (`TcpLink`, no reconnect); a mod's entry under a
+built-in name takes its place. The LAN's rooms open `engine.udp` by name, so a mod that registers or wraps it carries them;
+the headless runner opens any name (`--transport=<name>`; `udp` and `tcp` keep the runner's own sockets with their loss
+options). A link that is an `IRejoinLink` gives its matches the reconnect and the host change, one that is an
+`IListeningLink` names its port (the LAN record carries it, a public room maps it at the router). [TODO: the lobby's
+connection ladder (§3) and a LAN room's fetch of what it needs (`RoomFetch`, §6) open UDP sockets of their own, so a room
+on a mod's link is joined but not fetched from; the lobby's rooms stay UDP's.] The match's transport (offline, a replay's,
+the network session) passes through every entry of `CommandTransports.Registry` (`engine.commandTransports`) in order before
+the tick driver takes it (`CommandTransports.Apply`, the game's match and the headless runner): a mod's
+`CommandTransportWrapper` records, filters or delays commands, or a transport of its own replaces the one chosen.
+
+**The slot's nation** [implemented]. A room's slot keeps its nation's id (`SessionSlot.Tribe`: the id of a tribe entry, the
+original's or a mod tribe's hash; -1 none), where the original keeps an index 0..2 into its table of three and looks the
+nation up by name (`NComm_GetNationIdForTribe` S 004538b0). The room's setup takes the slot's nation as it is
+(`BuildRoomSetup`), so a mod's tribe plays in a LAN or lobby room; the room dialog offers the original's three by their names,
+then the registry's other named tribes as the free game does (`RoomTribes.Entries`), and a player starts the room with room
+tribe 0's nation (`LobbySetupGameDialog.DefaultNation`). A room's save records its players' nations (`RoomSavePlayer.Tribe`).
+
+**The slot count** [implemented in the session; the room dialog TODO]. A description has the original's six slots unless its
+setup or its room needs more, up to a setup's eight (`SessionDescription.MaxSlots`): a setup-hosted session takes the setup's
+slots up to its last player, a room grows with its map's player count (`HostRoom`, `SetGameSettings`); the count travels at the
+head of the description's slots. Headless hosts and tests play seven and eight players; the LAN's and the lobby's rooms take
+no more players than their dialog's six rows (`LobbySetupGameDialog.Rows`, the original's layout) [TODO: rows 7 and 8 in the
+room dialog, docs/known-bugs.md].
+
+**The slot's values** [implemented on the wire; the settings' side TODO]. Beside the original's fields (tribe, colour, team,
+start position, computer level) a room's slot carries values by name (`SessionSlot.Values`, ordered by name, at most 64): the
+per-slot match settings of mod-surface.md P18 (a handicap, a computer player's profile, a start choice). The host sets any
+slot's (`NetSession.SetSlotValues`), a player sends its own (`SendSlotValues`, the remake's event 0x3f008, from the slot's
+holder: the host sets them on the sender's slot from the link and keeps what `NetSessionOptions.AcceptSlotValue` accepts); a
+human slot whose values change is no longer ready. They travel at the end of the description's remake part, written only when
+a slot has one. [TODO] The room's setup (`BuildRoomSetup`) and a setup-hosted session (`Host`) carry them to and from
+`MatchSlot` once it has per-slot values (M10's slot scope, mod-api.md).
 
 ## 3. Reaching the host: the connection ladder
 
@@ -176,9 +221,31 @@ hears every other peer through the host, which stamps the sender. Then:
   soldier-kind and sacrifice commands; the ship-route commands and navalcombatfix's invasion refuse a player that is not the
   sender), each named as a fix of the original's executor. A command that names another player's building on purpose (an attack)
   checks only that it exists. Flag and street removals still check no owner (an open decision, `docs/known-bugs.md`).
+- **A mod's session message** (below) names its sender's slot by the connection whatever its type's policy; its policy (the
+  host, a slot's holder, any connection) is checked as the table's.
 - **Bytes from a peer** are checked before they are allocated: an asset's or a resync's unpacked length (at most 1 GiB and 1024
   times its packed size, `AssetWire.Unpack`), assetshare's messages (a short one is dropped), and the fetcher takes answers from
   the host only.
+
+**A player who leaves** [implemented] (`NetSession.Leave.cs`). The host queues the leaver command (`PlayerLeftCommand`, the
+original's 0x2002B, base game `core.game.playerleft`: the leaver's castle is removed, the victory rule eliminates the player)
+once per leave, the registry's command of that id made with the player index and written as every command is. What the world
+does for a leaver is that command's handler stack, the rule slot of a leaver (mod-api.md api-42 `session.playerLeft`): a mod's
+`[SlotImplementation("core.game.playerleft")]` layer (`CommandHandler<PlayerLeft>`) replaces or wraps the base rule (a computer
+takes over, the settlement goes to the allies) and runs on every peer at the same tick (`LockstepTests`
+`AModsLayerOnTheLeaverCommandRunsOnEveryPeer`).
+
+**Session messages** [implemented] (`SessionMessages.cs`, `NetSession.Messages.cs`). A mod adds messages of its own to the
+session: a record and who may send it (`EventSender`), registered under a name in `SessionMessages.Registry`
+(`engine.sessionMessages`, mods.md §14.5). A session takes the registry's entries when it is made
+(`NetSessionOptions.Messages`); both ends of a session have equal mod sets (the join's content hash), so they know the same
+names. On the wire a message is the remake's event class `0x5adc0301` with the FNV-1a hash of its name as its type and the
+record's fields as one block (`RecordShape`, as a command's: a field added at the end with a default reads from an older
+peer); only the immediate channel carries it, never a tick package. `ISessionMessages` sends it to everyone (the sender
+included) or to one slot's player and hands what arrives to the handlers on the session's event thread, with the sender's
+slot from the link; a network match offers it in its services (`MatchContext.Services`, the base part
+`core.game.session`). A message whose sender its policy refuses, or of a name a peer does not know, is dropped with a
+notice. What changes the game stays a command.
 
 ## 6. The lockstep check
 
@@ -225,7 +292,7 @@ agree is the remake's own [the maintainer's design, 2026-12-17; implemented]:
   hash; a replay compares the checks net tick
   by net tick and names what differs. A log of format 1 to 10 is read for its header and its commands, not for its checksums (the
   original's form): a replay of it runs unproven (`ReplayResult.Proven`, headless `replay` says so).
-- **Protocol** `0x5adc0005`: a peer of another version is refused at the join's first gate (`!VERSION MISMATCH`).
+- **Protocol** `0x5adc0006`: a peer of another version is refused at the join's first gate (`!VERSION MISMATCH`).
 
 ## 7. Tests
 

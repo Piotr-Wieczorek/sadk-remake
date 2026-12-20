@@ -11,7 +11,7 @@ public sealed class StartRecorder : SimSystem, INewPlayerHandler, IMapBatchHandl
 {
     public List<string> Calls { get; } = new();
 
-    public void ActivateComputer(Player player, MapPos start, int level) => Calls.Add($"ai {player.Index} {start} {level}");
+    public void ActivateComputer(Player player, MapPos start, int profile) => Calls.Add($"ai {player.Index} {start} {profile}");
 
     public void PlaceStart(PlayerStart start) =>
         Calls.Add($"start {start.Player.Index} {start.Position} {start.StartBuilding?.Key} goods {start.InitialGoods.Count} bonus {start.Bonus.Count}");

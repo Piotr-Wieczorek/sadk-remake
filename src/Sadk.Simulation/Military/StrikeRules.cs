@@ -47,6 +47,7 @@ public sealed class StrikeRules : MilitaryPart
 
     /// <summary>
     /// <c>NMovie::Fight::Start</c> S 007798d0: duration, threshold, one draw <c>% 100</c>, the hit flag, the timer (kind 4).
+    /// [decision: closed — a step of the fight movie, one call per fighting soldier per strike; the hit is military.strike's]
     /// </summary>
     internal void StartStrike(Soldier s)
     {
@@ -68,6 +69,7 @@ public sealed class StrikeRules : MilitaryPart
     /// <c>NMovie::Fight::TryApplyStrike</c> S 00779980: a hit time of the good in <c>(from, to]</c> fires: a sword soldier with the
     /// hit flag and an opponent deals its strike value (<see cref="TakeDamage"/>, the strike event at its figure); a bow shoots
     /// at its opponent (<see cref="ProjectileList.Shoot"/>), the projectile unlinked at once when the hit flag is clear.
+    /// [decision: closed — a step of the fight movie, one call per fighting soldier per tick; the hit is military.strike's]
     /// </summary>
     internal void TryApplyStrike(Soldier s, float from, float to)
     {
@@ -85,7 +87,7 @@ public sealed class StrikeRules : MilitaryPart
         {
             if (!s.FightState.StrikeHits || s.FightState.Fight is not { } f) return;
             int value = StrikeValue(f, s);
-            int dealt = TakeDamage(o, s.Player, value);
+            int dealt = TakeDamage(o, s.Player, value, s.Id);
             World.Emit(new StrikeLanded(s.Id, o.Id, s.FinePos, dealt));
             return;
         }
@@ -116,7 +118,8 @@ public sealed class StrikeRules : MilitaryPart
 
     /// <summary>
     /// <c>Fight::ComputeSoldierStrikeValue</c> S 005721a0: <c>trunc(f32(base × m) + 0.99)</c>, <c>base</c> the hit damage times the
-    /// owner's damage bonus (+0.5, truncated; S 00658f20), <c>m</c> the group multiplier of a sword soldier in a group, else 1.
+    /// owner's damage bonus (+0.5, truncated; S 00658f20), <c>m</c> the group multiplier of a soldier in a group (its kind's,
+    /// <see cref="ISoldierKind.StrikeMultiplier"/>: a sword soldier's group formula, a bow's 1), else 1.
     /// </summary>
     public int StrikeValue(Fight f, Soldier s)
     {
@@ -130,7 +133,8 @@ public sealed class StrikeRules : MilitaryPart
                 if (SoldierById(id) is { } member && !member.Movement.IsBusy) standing++;
             var target = SoldierById(g.Target);
             double superiority = s.IsRanged ? Superiority : SuperiorityOf(s.Player, standing);
-            m = StrikeMultiplier(s.IsRanged ? 1 : 0, standing, good.HitDamage, target?.SoldierGood?.Armor, target is not null, superiority);
+            m = Military.KindTable[s.SoldierKind].Kind.StrikeMultiplier(new GroupStrikeQuery(s.Player, s.IsRanged, standing, good.HitDamage,
+                target?.SoldierGood?.Armor, target is not null, superiority));
         }
         return StrikeValueOf(new StrikeValueQuery(s.Player, baseValue, m, s.IsRanged, standing));
     }
@@ -199,22 +203,23 @@ public sealed class StrikeRules : MilitaryPart
     }
 
     /// <summary>
-    /// <c>FightGroup::GetStrikeMultiplier</c> S 005735b0: 1 for a bow (<paramref name="kind"/> 1: the caller passes 1 for a soldier
-    /// that fights from afar, <see cref="Soldier.IsRanged"/>); for a sword with <paramref name="standing"/> members not
-    /// moving: <c>r = max(n, 1)</c>, <c>f = (max((r − 1) × 0.2, 0) + 1) / r</c> (S 0052de30), then with a valid target
+    /// <c>FightGroup::GetStrikeMultiplier</c> S 005735b0: 1 for a bow (the original tests the group's kind 1; the caller passes
+    /// whether the soldier fights from afar, <see cref="Soldier.IsRanged"/>); for a sword with <paramref name="standing"/> members
+    /// not moving: <c>r = max(n, 1)</c>, <c>f = (max((r − 1) × 0.2, 0) + 1) / r</c> (S 0052de30), then with a valid target
     /// <c>(A + (D − A) × f) / D</c> (<c>D</c> the striker's hit damage, <c>A</c> the target's armor).
     /// </summary>
-    public static float StrikeMultiplier(int kind, int standing, int hitDamage, int? targetArmor, bool targetValid) =>
-        StrikeMultiplier(kind, standing, hitDamage, targetArmor, targetValid, Superiority);
+    public static float StrikeMultiplier(bool ranged, int standing, int hitDamage, int? targetArmor, bool targetValid) =>
+        StrikeMultiplier(ranged, standing, hitDamage, targetArmor, targetValid, Superiority);
 
     /// <summary>
-    /// <see cref="StrikeMultiplier(int, int, int, int?, bool)"/> with the superiority <paramref name="superiority"/> in place of
-    /// the constant 0.2 (S 0052de30; the world's is <see cref="SuperiorityOf"/>).
+    /// <see cref="StrikeMultiplier(bool, int, int, int?, bool)"/> with the superiority <paramref name="superiority"/> in place of
+    /// the constant 0.2 (S 0052de30; the world's is <see cref="SuperiorityOf"/>); the base of every kind's
+    /// <see cref="ISoldierKind.StrikeMultiplier"/>.
     /// </summary>
     [ModApi]
-    public static float StrikeMultiplier(int kind, int standing, int hitDamage, int? targetArmor, bool targetValid, double superiority)
+    public static float StrikeMultiplier(bool ranged, int standing, int hitDamage, int? targetArmor, bool targetValid, double superiority)
     {
-        if (kind == 1) return 1f;
+        if (ranged) return 1f;
         double r = Math.Max(standing, 1);
         float f = (float)((Math.Max((r - 1) * superiority, 0) + 1) / r);
         // a striker without hit damage (a mod's soldier) has no armor term: the original divides by D = 0 and gets an
@@ -228,36 +233,64 @@ public sealed class StrikeRules : MilitaryPart
     /// <summary>
     /// <c>Soldier::TakeDamage</c> S 00659260: armor <c>trunc(armor × factor + 0.5)</c>, the damage of the world's
     /// <c>military.strike</c> rule taken (the original's <c>max(1, value − armor)</c>; not while the cinematic flag is set);
-    /// below 1 life point afterwards the attacker's player is credited a kill
-    /// (<see cref="StatisticsSystem.AddKill"/>, whatever the soldier's life points before, so an overkill counts again) and the
-    /// fight state is released. Returns the net damage.
+    /// below 1 life point afterwards the fight state is released and, when the hit took the soldier's last life point, the
+    /// attacker's player is credited a kill (<see cref="StatisticsSystem.AddKill"/>). Returns the net damage.
+    /// <para>
+    /// [original-bug] S 00659260: the original credits the kill for every hit that leaves the soldier below 1 life point, a hit
+    /// on a soldier that is down already too. A fallen soldier lets the projectiles flying at it go only in its own update
+    /// (<c>Soldier::Update</c> S 0065a130 → <c>ReleaseHomeAndProjectiles</c> S 00659400), and <c>MilitaryProjectile::Update</c>
+    /// S 00572fa0 lands a settler projectile without asking its target's life points: a second arrow landing in the same
+    /// projectile pass, or an arrow landing before the update of a soldier a sword felled, counts the fall again in the kill
+    /// statistics. core.game credits it once.
+    /// </para>
     /// </summary>
     [ModApi]
-    public int TakeDamage(Soldier victim, int attackerPlayer, int value)
+    public int TakeDamage(Soldier victim, int attackerPlayer, int value) => TakeDamage(victim, attackerPlayer, value, EntityId.None);
+
+    /// <summary>
+    /// <see cref="TakeDamage(Soldier, int, int)"/> by <paramref name="attacker"/> (the striking soldier or the projectile's
+    /// source): a fall is announced as <see cref="SoldierKilled"/> at the credit, once per fall, made while wanted.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public int TakeDamage(Soldier victim, int attackerPlayer, int value, EntityId attacker)
     {
         int armor = ArmorOf(victim);
         int net = DamageOf(new DamageQuery(attackerPlayer, victim.Player, value, armor));
+        bool fallen = victim.HitPoints < 1;
         victim.Damage(net);
         LifeChanged(victim);
         if (victim.HitPoints < 1)
         {
-            if (PlayerTable.IsSlot(attackerPlayer) && World.TryGetSystem<StatisticsSystem>(out var stats)) stats.AddKill(attackerPlayer);
+            // a soldier down already is not credited again (the original's double count, S 00659260)
+            if (!fallen)
+            {
+                if (PlayerTable.IsSlot(attackerPlayer) && World.TryGetSystem<StatisticsSystem>(out var stats)) stats.AddKill(attackerPlayer);
+                if (World.Wants<SoldierKilled>())
+                    World.Emit(new SoldierKilled(victim.Id, victim.Player, victim.Profession, attacker, attackerPlayer));
+            }
             if (victim.FightState.IsInFight) FightController.ReleaseAll(victim);
         }
         return net;
     }
 
     /// <summary>
-    /// A hit on a settler that is no soldier (a remake addition for mods, <see cref="ProjectileList.ShootAt"/>): it has no life
+    /// A hit on a settler that is no soldier (a remake addition for mods, <see cref="ProjectileList.ShootAt(Village.Building, Settlers.Settler, int, Sadk.Engine.Content.ProjectileType)"/>): it has no life
     /// points, so a hit with damage kills it through the dying path (<see cref="Settler.Kill"/>), one without (0: a miss, or a
     /// wound a mod counts itself) harms nothing; not while the cinematic flag is set, as <c>Livepoints::Damage</c> S 0065dc20
     /// takes no damage then. No kill is credited (the statistics count soldiers). Returns the damage dealt:
     /// <paramref name="value"/> when it killed, else 0.
     /// </summary>
     [ModApi]
-    public int HitSettler(Settler victim, int attackerPlayer, int value)
+    public int HitSettler(Settler victim, int attackerPlayer, int value) => HitSettler(victim, attackerPlayer, value, EntityId.None);
+
+    /// <summary>
+    /// <see cref="HitSettler(Settler, int, int)"/> by <paramref name="attacker"/>, which a soldier's fall names
+    /// (<see cref="TakeDamage(Soldier, int, int, EntityId)"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public int HitSettler(Settler victim, int attackerPlayer, int value, EntityId attacker)
     {
-        if (victim is Soldier soldier) return TakeDamage(soldier, attackerPlayer, value);
+        if (victim is Soldier soldier) return TakeDamage(soldier, attackerPlayer, value, attacker);
         if (value <= 0 || CinematicActive || !victim.Kill()) return 0;
         return value;
     }

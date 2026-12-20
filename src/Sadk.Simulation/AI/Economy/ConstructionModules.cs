@@ -13,7 +13,7 @@ namespace Core.Game.AI.Economy;
 /// foresters switched by the cell's wood, or a forester requested. As an order owner (IOrderOwner face vtable S 007ea750) its
 /// id is 4 (<c>Generic_ReturnConst4</c> S 004f2810) and both callbacks only drop its order (S 005a5850).
 /// </summary>
-public sealed class ForesterConstruction : IOrderOwner
+public sealed class ForesterConstruction
 {
     readonly AiPlayer player;
 
@@ -37,12 +37,12 @@ public sealed class ForesterConstruction : IOrderOwner
     /// </summary>
     public int ForesterType { get; private set; } = -1;
 
-    public int OwnerId => 4;
 
     public ConstructionOrder Request => Order;
 
     /// <summary>
     /// <c>ForesterConstruction::Activate</c> S 005a4010.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -52,14 +52,16 @@ public sealed class ForesterConstruction : IOrderOwner
 
     /// <summary>
     /// <c>AiTribe_FindBuildingPlantingResourceCD6EC133</c>, from <c>Activate</c> and from <c>Load</c> S 005a4080 (not saved).
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
-    void ResolveType() => ForesterType = player.Tribe is { } t ? EconomyTribe.FindPlanterOf(player.Data, t, r => r.Timber) : -1;
+    void ResolveType() => ForesterType = player.Tribe is { } t ? EconomyTribe.FindPlanterOf(player.Data, t, AiRoleNames.Timber) : -1;
 
     /// <summary>
     /// The thresholds of S 005a41d0: 10 when the stock of the forester's frame good and its input together reach 40, else 40
-    /// (<c>((39 &lt; sum) - 1 &amp; 0x1e) + 10</c>).
+    /// (<c>((39 &lt; sum) - 1 &amp; 0x1e) + 10</c>; the profile's <see cref="Sadk.Engine.Content.AiLimitsSection.ForesterLowAmount"/>,
+    /// <see cref="Sadk.Engine.Content.AiLimitsSection.ForesterStock"/>, <see cref="Sadk.Engine.Content.AiLimitsSection.ForesterHighAmount"/>).
     /// </summary>
-    public static int Threshold(int stockSum) => stockSum >= 40 ? 10 : 40;
+    public static int Threshold(Sadk.Engine.Content.AiLimitsSection limits, int stockSum) => stockSum >= limits.ForesterStock ? limits.ForesterLowAmount : limits.ForesterHighAmount;
 
     /// <summary>
     /// S 005a41d0: with no order pending, a forester type and <c>forestingEnabled</c>, and at least one cell: the cursor wraps
@@ -68,10 +70,10 @@ public sealed class ForesterConstruction : IOrderOwner
     /// <c>A</c> = the cell's amount of <c>Q</c> (<see cref="CellSystem.GetResourceAmountForCell"/>). A cell with foresters (its
     /// consumer list) has every finished one switched off when <c>A</c> is above the threshold and on otherwise (only when its
     /// state differs); a cell without one, with <c>A</c> below the threshold and a production of <c>P</c>, gets a forester
-    /// request by cell, priority 50. The cursor then advances. [deviation: crash] S 005a41d0: the original reads the cost lists
+    /// request by cell, priority 50 (<see cref="Sadk.Engine.Content.AiOrdersSection.ForesterPriority"/>). The cursor then advances. [deviation: crash] S 005a41d0: the original reads the cost lists
     /// unchecked; an empty one ends the update here.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (Order.IsValid || ForesterType == -1 || !player.ForestingEnabled) return;
         var cells = player.Cells.All;
@@ -84,11 +86,11 @@ public sealed class ForesterConstruction : IOrderOwner
         var pg = player.Data.Good(planted);
         if (pg is null || pg.Costs.Count == 0) return;
         int product = AiData.IdOf(pg.Costs[0].Good);
-        int threshold = Threshold(player.Stock(planted) + player.Stock(product));
+        int threshold = Threshold(player.Limits, player.Stock(planted) + player.Stock(product));
         int amount = player.Cells.GetResourceAmountForCell(cell, product);
         if (cell.Consumers.Count == 0)
         {
-            if (amount < threshold && cell.CountObjectsOfType(planted) != 0) Order.SetCell(ForesterType, cell.Pos, 50, player.Now);
+            if (amount < threshold && cell.CountObjectsOfType(planted) != 0) Order.SetCell(ForesterType, cell.Pos, player.Orders.ForesterPriority, player.Now);
         }
         else
         {
@@ -109,6 +111,7 @@ public sealed class ForesterConstruction : IOrderOwner
     /// <summary>
     /// <c>ForesterConstruction::Store</c> S 005a4030: the tag <c>AI ForesterConstruction</c> v0, active, the order, the cell cursor
     /// (u32).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -120,6 +123,7 @@ public sealed class ForesterConstruction : IOrderOwner
 
     /// <summary>
     /// <c>ForesterConstruction::Load</c> S 005a4080: the fields of <see cref="Save"/>, then the forester type looked up again.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {
@@ -137,7 +141,7 @@ public sealed class ForesterConstruction : IOrderOwner
 /// is 7 (<c>Generic_ReturnConst7</c> S 004f1c40); a placement drops its order (S 005a5850), a failed order also marks the cell
 /// at the order position full for the ship good (S 005a59d0).
 /// </summary>
-public sealed class ShipConstruction : IOrderOwner
+public sealed class ShipConstruction
 {
     readonly AiPlayer player;
 
@@ -151,7 +155,7 @@ public sealed class ShipConstruction : IOrderOwner
     public ConstructionOrder Order { get; } = new();
 
     /// <summary>
-    /// +0x3c: the tribe's shipyard (<see cref="EconomyTribe.FindSizeBit10Building"/>), −1 for none. Not saved.
+    /// +0x3c: the tribe's shipyard (<see cref="EconomyTribe.FindBuildingWithRole"/>, <see cref="AiRoleNames.Shipyard"/>), −1 for none. Not saved.
     /// </summary>
     public int ShipyardType { get; private set; } = -1;
 
@@ -160,17 +164,12 @@ public sealed class ShipConstruction : IOrderOwner
     /// </summary>
     public int ShipGood { get; private set; } = -1;
 
-    /// <summary>
-    /// The radius of the request (constant 0x10 of S 005a5d00).
-    /// </summary>
-    public const int SearchRadius = 16;
-
-    public int OwnerId => 7;
 
     public ConstructionOrder Request => Order;
 
     /// <summary>
     /// <c>ShipConstruction::Activate</c> S 005a5830.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -181,15 +180,17 @@ public sealed class ShipConstruction : IOrderOwner
     /// <summary>
     /// <c>AiTribe_FindBuildingWithSizeBit10</c> and the ship good, from <c>Activate</c> and from <c>Load</c> S 005a58a0 (not
     /// saved).
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     void ResolveTypes()
     {
-        ShipyardType = player.Tribe is { } t ? EconomyTribe.FindSizeBit10Building(t) : -1;
-        ShipGood = EconomyTribe.FirstGoodWithRole(player.World.Registry, r => r.Ship);
+        ShipyardType = player.Tribe is { } t ? EconomyTribe.FindBuildingWithRole(player.Data, t, AiRoleNames.Shipyard) : -1;
+        ShipGood = EconomyTribe.FirstGoodWithRole(player.World.Registry, AiRoleNames.Ship);
     }
 
     /// <summary>
     /// <c>ShipConstruction::Store</c> S 005a5860: the tag <c>AI ShipConstruction</c> v0, active, the order.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -200,6 +201,7 @@ public sealed class ShipConstruction : IOrderOwner
 
     /// <summary>
     /// <c>ShipConstruction::Load</c> S 005a58a0: active, the order, then the shipyard looked up again.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {
@@ -214,10 +216,11 @@ public sealed class ShipConstruction : IOrderOwner
     /// and each cell's harbours (list order): the AI cell at the harbour flag's position, unless it is marked full for the ship
     /// good; when the usable sea routes on the harbour's continent (<see cref="CountSeaRoutesOnContinent"/>) outnumber the own
     /// ships there (<see cref="CountOwnShipsOnContinent"/>) and the cell has no free production of the ship good: a request by
-    /// position (the harbour flag, radius 16) for the shipyard, priority 10, and the update ends. [deviation: crash] S 005a5d00:
+    /// position (the harbour flag, radius 16, <see cref="Sadk.Engine.Content.AiOrdersSection.ShipyardRadius"/>) for the shipyard, priority 10
+    /// (<see cref="Sadk.Engine.Content.AiOrdersSection.ShipyardPriority"/>), and the update ends. [deviation: crash] S 005a5d00:
     /// the original reads the AI cell at the flag unchecked; a flag outside every AI cell is skipped here.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (Order.IsValid || !player.ShipConstructionEnabled) return;
         foreach (var cell in player.Cells.All)
@@ -229,7 +232,7 @@ public sealed class ShipConstruction : IOrderOwner
                 int ships = CountOwnShipsOnContinent(h.ContinentId);
                 if (ships < routes && !at.HasFreeProductionOfType(ShipGood))
                 {
-                    Order.SetRing(ShipyardType, h.Cell, SearchRadius, 10, player.Now);
+                    Order.SetRing(ShipyardType, h.Cell, player.Orders.ShipyardRadius, player.Orders.ShipyardPriority, player.Now);
                     return;
                 }
             }
@@ -240,7 +243,7 @@ public sealed class ShipConstruction : IOrderOwner
     /// ends, neither end cell a forbidden harbour position of the AI player (§2.5), an end harbour owned by the player, and
     /// the first path cell on the continent.
     /// </summary>
-    int CountSeaRoutesOnContinent(int continent)
+    public int CountSeaRoutesOnContinent(int continent)
     {
         if (!player.World.TryGetSystem<NavySystem>(out var navy)) return 0;
         var map = player.Map;
@@ -255,13 +258,19 @@ public sealed class ShipConstruction : IOrderOwner
         return count;
     }
 
-    bool OwnsHarbour(NavySystem navy, EntityId id) => navy.Harbours.FirstOrDefault(h => h.Id == id) is { } h && h.Owner == player.Slot;
+    bool OwnsHarbour(NavySystem navy, EntityId id)
+    {
+        var harbours = navy.Harbours;
+        for (int i = 0; i < harbours.Count; i++)
+            if (harbours[i].Id == id) return harbours[i].Owner == player.Slot;
+        return false;
+    }
 
     /// <summary>
     /// <c>ShipConstruction::CountOwnShipsOnContinent</c> S 005a5a80: the navy's ships of the player whose cell lies on the
     /// continent.
     /// </summary>
-    int CountOwnShipsOnContinent(int continent)
+    public int CountOwnShipsOnContinent(int continent)
     {
         if (!player.World.TryGetSystem<NavySystem>(out var navy)) return 0;
         var map = player.Map;
@@ -288,7 +297,7 @@ public sealed class ShipConstruction : IOrderOwner
 /// position and drops the order; with no request it can never run, and the annotation is the expansion's, so only the drop is
 /// kept here.
 /// </summary>
-public sealed class ConstructionHunter : IOrderOwner
+public sealed class ConstructionHunter
 {
     readonly AiPlayer player;
 
@@ -304,22 +313,22 @@ public sealed class ConstructionHunter : IOrderOwner
     public uint RequestPriority { get; private set; }
 
     /// <summary>
-    /// +0x40: the tribe's hunter (<see cref="EconomyTribe.FindHunter"/>). Not saved.
+    /// +0x40: the tribe's hunter (<see cref="EconomyTribe.FindBuildingWithRole"/>, <see cref="AiRoleNames.Hunter"/>). Not saved.
     /// </summary>
     public int HunterType { get; private set; } = -1;
 
-    public int OwnerId => 8;
 
     public ConstructionOrder Request => Order;
 
     internal void Activate()
     {
-        HunterType = player.Tribe is { } t ? EconomyTribe.FindHunter(t) : -1;
+        HunterType = player.Tribe is { } t ? EconomyTribe.FindBuildingWithRole(player.Data, t, AiRoleNames.Hunter) : -1;
         Active = true;
     }
 
     /// <summary>
     /// <c>ConstructionHunter::Store</c> S 005a5f10: the tag <c>AI ConstructionHunter</c> v0, active, the order, the u32 at +0x3c.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -332,6 +341,7 @@ public sealed class ConstructionHunter : IOrderOwner
     /// <summary>
     /// <c>ConstructionHunter::Load</c> S 005a5f60: the fields of <see cref="Save"/>, then +0x40 looked up again
     /// (<c>AiTribe_FindProducerWithWorkingMode7</c> S 0059f5f0).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {
@@ -339,7 +349,7 @@ public sealed class ConstructionHunter : IOrderOwner
         Active = r.Bool();
         AiSave.Order(r, Order);
         RequestPriority = r.UInt32();
-        HunterType = player.Tribe is { } t ? EconomyTribe.FindHunter(t) : -1;
+        HunterType = player.Tribe is { } t ? EconomyTribe.FindBuildingWithRole(player.Data, t, AiRoleNames.Hunter) : -1;
     }
 
     public void OnPlaced(MapPos pos) => Order.Invalidate();
@@ -368,15 +378,17 @@ public sealed class SacrificeSitePlanner
 
     /// <summary>
     /// <c>AiSacrificeSite_Activate</c> S 005a1d10.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
-        SacrificeGood = player.Tribe is { } t ? EconomyTribe.SacrificeGood(t) : -1;
+        SacrificeGood = player.Tribe is { } t ? EconomyTribe.SacrificeGood(player.Data, t) : -1;
         Active = true;
     }
 
     /// <summary>
     /// <c>SacrificeSitePlanner::Store</c> S 005a1d30: the tag <c>AI ConstructionSacrificeSite</c> v1, active.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -386,12 +398,13 @@ public sealed class SacrificeSitePlanner
 
     /// <summary>
     /// <c>SacrificeSitePlanner::Load</c> S 005a1d60: active, then the good looked up again (the version is not read).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {
         r.Section("AI ConstructionSacrificeSite");
         Active = r.Bool();
-        SacrificeGood = player.Tribe is { } t ? EconomyTribe.SacrificeGood(t) : -1;
+        SacrificeGood = player.Tribe is { } t ? EconomyTribe.SacrificeGood(player.Data, t) : -1;
     }
 
     /// <summary>
@@ -404,7 +417,7 @@ public sealed class SacrificeSitePlanner
     /// construction pipeline builds it. [deviation: crash] S 005a1e30: without a profile, or with the switch on and no sacrifice
     /// good (<c>Player::AddNeed</c> S 005841e0 reads the property of good −1 unchecked), the original faults; nothing here.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (SacrificeGood == -1 && !player.SacrificesEnabled) return;
         if (player.NeedCreation.Stage != 4 || player.Stock(player.ToolGood) < 10) return;
@@ -419,7 +432,7 @@ public sealed class SacrificeSitePlanner
     /// <c>SacrificeSitePlanner::HasNoIdleSacrificeBuilding</c> S 005a1da0: no sacrifice building of the player (the village's
     /// list) is occupied (<see cref="VillageSystem.IsOccupied"/>) and ready (state 2).
     /// </summary>
-    bool HasNoIdleBuilding()
+    public bool HasNoIdleBuilding()
     {
         int me = player.GamePlayer.Index;
         foreach (var b in player.Village.SacrificeBuildings)

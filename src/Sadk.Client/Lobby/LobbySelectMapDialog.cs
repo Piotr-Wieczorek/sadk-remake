@@ -31,7 +31,6 @@ public sealed partial class LobbySelectMapDialog : Control
         Name = "LobbySelectMapDialog";
         Visible = false;
         MouseFilter = MouseFilterEnum.Ignore;
-        LobbyDialogHelper.RegisterKinds(ui);
 
         mpMaps.AddRange(maps.Where(Offered));
         if (mpMaps.Count == 0) mpMaps.AddRange(maps);

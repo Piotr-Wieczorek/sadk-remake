@@ -215,7 +215,7 @@ public sealed class AiStreetPlan : IAStarStepCost
         var to = MapGrid.Of(q.To);
         if (!map.InMap(to)) return false;
         if (query.CanPlaceFlagAt(to, flag.Owner, false) && map.HasBits(to, GridBits.Street)) return true;
-        return map.ObjectAt(to, CellLayer.Flag).IsValid;
+        return map.ObjectAt(to, EntityKind.Flag).IsValid;
     }
 
     /// <summary>
@@ -254,14 +254,14 @@ public sealed class AiStreetPlan : IAStarStepCost
     /// latched street; a cell with an object in layer 0 only as the start cell. Cost: the free walkers' base cost
     /// <c>a → b</c> plus <c>b → a</c> (S 00676840, <see cref="FreeWalkStepCost"/>), −1 when the first is −1.
     /// </summary>
-    int DefaultStepCost(AStarQuery q, GridCell a, GridCell b, bool isStart, int arg)
+    public int DefaultStepCost(AStarQuery q, GridCell a, GridCell b, bool isStart, int arg)
     {
         // [deviation: crash] S 005894a0: the original reads the player through the bound flag unguarded
         if (Flag is not { } flag) return -1;
         var cell = MapGrid.Of(b);
         if (!query.IsOwnedCellFree(cell, flag.Owner, false)) return -1;
         bool street = map.HasBits(cell, GridBits.Street);
-        var onCell = map.ObjectAt(cell, CellLayer.Street);
+        var onCell = map.ObjectAt(cell, EntityKind.Street);
         if (LatchEnabled && street && onCell.IsValid && !TargetStreet.IsValid)
         {
             // [deviation: crash] S 005894a0: FindStreetById is dereferenced unguarded in the original; a street bit always comes
@@ -269,7 +269,7 @@ public sealed class AiStreetPlan : IAStarStepCost
             if (net.FindStreet(onCell) is { } s && (s.StartFlag == flag.Id || s.EndFlag == flag.Id)) TargetStreet = onCell;
         }
         if (street && !(TargetStreet.IsValid && onCell.IsValid && TargetStreet == onCell) && !isStart) return -1;
-        if (map.ObjectAt(cell, CellLayer.Flag).IsValid && !isStart) return -1;
+        if (map.ObjectAt(cell, EntityKind.Flag).IsValid && !isStart) return -1;
         return WalkBothWays(q, a, b, arg);
     }
 
@@ -279,24 +279,16 @@ public sealed class AiStreetPlan : IAStarStepCost
     /// to the way there. A step costs 7, 5, 4 for the slope classes −3, −2, −1 and 3 for any other, 2 more onto a cell with
     /// the deposit bit.
     /// </summary>
-    int WalkBothWays(AStarQuery q, GridCell a, GridCell b, int arg)
+    public int WalkBothWays(AStarQuery q, GridCell a, GridCell b, int arg)
     {
         if (arg == 0 && !grid.IsWalkable(b) && b != q.From) return -1;
         int ha = grid.VertexHeight(grid.CenterOf(a)), hb = grid.VertexHeight(grid.CenterOf(b));
-        int ab = WalkCost(SlopeRules.SlopeClass(hb - ha)) + (grid.HasDepositBit(b) ? 2 : 0);
+        var walk = grid.Walk;
+        int ab = walk.StepCost(SlopeRules.SlopeClass(hb - ha), grid.HasDepositBit(b));
         // the way back adds its −1 as a cost (S 005894a0 adds the second answer unchecked)
         if (arg == 0 && !grid.IsWalkable(a) && a != q.From) return ab - 1;
-        return ab + WalkCost(SlopeRules.SlopeClass(ha - hb)) + (grid.HasDepositBit(a) ? 2 : 0);
+        return ab + walk.StepCost(SlopeRules.SlopeClass(ha - hb), grid.HasDepositBit(a));
     }
-
-    // FreeWalkStepCost's cost of a slope class
-    static int WalkCost(int slopeClass) => slopeClass switch
-    {
-        -3 => 7,
-        -2 => 5,
-        -1 => 4,
-        _ => 3,
-    };
 
     /// <summary>
     /// <c>GetStepCostWaterCell</c> S 005896d0: of the six neighbours of the cell (from the direction-4 neighbour, then one step
@@ -305,7 +297,7 @@ public sealed class AiStreetPlan : IAStarStepCost
     /// border 0x20, no logic object 0x400 (unless <c>arg</c>, the search's ignore-terrain argument, is set), no ship tile
     /// 0x10000, and belong to the player: 8 with the shore bit 0x8, else 5 on shallow water, else −1.
     /// </summary>
-    int WaterStepCost(MapPos cell, bool isStart, int arg)
+    public int WaterStepCost(MapPos cell, bool isStart, int arg)
     {
         if (Flag is not { } flag) return -1;
         int player = flag.Owner;
@@ -313,11 +305,11 @@ public sealed class AiStreetPlan : IAStarStepCost
         for (int dir = 0; dir < 6; dir++)
         {
             if (map.InMap(probe) && !map.HasBits(probe, GridBits.Water)
-                && (map.ObjectAt(probe, CellLayer.Flag).IsValid || query.CanPlaceFlagAt(probe, player, false)))
+                && (map.ObjectAt(probe, EntityKind.Flag).IsValid || query.CanPlaceFlagAt(probe, player, false)))
             {
                 uint bits = map.GridStateAt(cell);
                 if ((bits & GridBits.Street) != 0) return -1;
-                if ((!map.ObjectAt(cell, CellLayer.Flag).IsValid || isStart) && (bits & GridBits.Border) == 0
+                if ((!map.ObjectAt(cell, EntityKind.Flag).IsValid || isStart) && (bits & GridBits.Border) == 0
                     && ((bits & GridBits.LogicObject) == 0 || arg != 0) && (bits & GridBits.ShipTile) == 0 && map.TerritoryAt(cell) == player)
                 {
                     if ((bits & GridBits.Shore) != 0) return 8;
@@ -443,7 +435,7 @@ public sealed class AiStreetPlan : IAStarStepCost
         {
             var step = new StreetStep(SlopeRules.CellSlopeClass(grid, grid, a, b), SlopeRules.CellSlopeClass(grid, grid, b, a),
                 grid.IsWater(a) || grid.IsWater(b));
-            total += StreetLength.StepTerm(step);
+            total += grid.Walk.StepTerm(step);
         }
         // a valid plan's walk reached its end (PlanPath walked it first)
         if (!walk.Reached) throw new InvalidOperationException("the AI street path walk did not reach its end");

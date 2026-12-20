@@ -10,7 +10,7 @@ namespace Archery.Client;
 /// </summary>
 public sealed class ClientEntry : IClientMod
 {
-    public void OnLoad(ModContext ctx) => ctx.Own(BuildingFlags.Register(new ArcheryFlag()));
+    public void OnLoad(ModContext ctx) => ctx.Register(BuildingFlags.Providers, "archery.flag", new ArcheryFlag());
 }
 
 /// <summary>

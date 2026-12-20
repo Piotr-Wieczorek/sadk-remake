@@ -70,22 +70,24 @@ public static class MapPackages
     /// <param name="companions">the files carried over (<see cref="Companions"/>)</param>
     /// <param name="previous">the manifest of the package the map was opened from, or null: its type, title and description
     /// keys (kept while the name is), script profile and version (counted up) are taken over</param>
-    /// <param name="format">the map's format (map-editor.md §6.4): an Original-format package keeps only what the original files
-    /// hold of the companions (<see cref="OriginalFiles.KeepOriginal"/>) and requires no mods</param>
+    /// <param name="format">the map's format (map-editor.md §6.4; null: <see cref="MapFormats.Default"/>): the package keeps what it
+    /// holds of the companions (<see cref="MapFormats.Kept"/>), its sections only in a format with sections, and its required mods
+    /// only in one with mods</param>
     /// <param name="requiredMods">the manifest's <c>RequiredMods</c> (<see cref="MapMods.RequiredXml"/>); null: the previous manifest's</param>
     /// <param name="content">what the map uses of mods' content (<see cref="ModUses.ToNote"/>); null: the previous manifest's</param>
     public static byte[] Build(string name, S2mMap map, byte[]? preview, XElement? editor, IReadOnlyDictionary<string, byte[]> companions,
-        XElement? previous, MapFormat format = MapFormat.Remake, XElement? requiredMods = null, MapContent? content = null)
+        XElement? previous, MapFormat? format = null, XElement? requiredMods = null, MapContent? content = null)
     {
-        if (format == MapFormat.Original) companions = OriginalFiles.KeepOriginal(companions);
+        format ??= MapFormats.Default;
+        companions = MapFormats.Kept(companions, format);
         map.Info.Name = name;
         map.Info.Width = map.Width;
         map.Info.Height = map.Height;
         var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var (path, bytes) in companions) files[path] = bytes;
         files[$"world/{name}.s2m"] = S2mWriter.Write(map);
-        // the original's files have no place for the sections (map-editor.md §6.4)
-        if (format == MapFormat.Remake)
+        // a format without sections (the original's files) has no place for them (map-editor.md §6.4)
+        if (format.Sections)
             foreach (var s in map.Sections) files[s.Path] = s.Bytes;
         if (preview is not null) files["preview.png"] = preview;
         if (editor is not null) files[EditorFile] = Xml(editor);
@@ -99,11 +101,13 @@ public static class MapPackages
     /// <c>contentHash</c>, <c>format</c>, <c>type</c>, <c>players</c> (the start positions), <c>width</c>, <c>height</c>,
     /// <c>originalClients</c> false (a remake package), <c>scriptApi</c> when the map has a script, the title and description keys
     /// of the package it came from when the name is the same, the required mods and the mods' content the map uses (<see cref="MapContent"/>); <c>mapFormat</c> the
-    /// map's format (<see cref="MapFormats"/>), and for the Original format <c>originalClients</c> true and no required mods.
+    /// map's format's id (<see cref="MapFormats"/>), <c>originalClients</c> true for a format the original loads, no required mods in a
+    /// format without mods and no note of the mods' content in one without mods' entries.
     /// </summary>
     public static XElement Manifest(string name, S2mMap map, XElement? previous, string contentHash, bool hasScript,
-        MapFormat format = MapFormat.Remake, XElement? requiredMods = null, MapContent? content = null)
+        MapFormat? format = null, XElement? requiredMods = null, MapContent? content = null)
     {
+        format ??= MapFormats.Default;
         bool sameName = previous is not null && string.Equals((string?)previous.Attribute("name"), name, StringComparison.Ordinal);
         int version = int.TryParse((string?)previous?.Attribute("version"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) && sameName ? v + 1 : 1;
         var e = new XElement("Map",
@@ -116,16 +120,16 @@ public static class MapPackages
             new XAttribute("players", map.Info.StartPositions.Count),
             new XAttribute("width", map.Width),
             new XAttribute("height", map.Height),
-            new XAttribute("originalClients", format == MapFormat.Original ? "true" : "false"),
-            new XAttribute(MapFormats.Attribute, MapFormats.Name(format)));
+            new XAttribute("originalClients", format.OriginalClients ? "true" : "false"),
+            new XAttribute(MapFormats.Attribute, format.Id));
         if (hasScript || ScriptFiles.HasApi(previous)) e.Add(new XAttribute("scriptApi", (string?)previous?.Attribute("scriptApi") ?? "original"));
         if (sameName)
         {
             if ((string?)previous!.Attribute("titleKey") is { } title) e.Add(new XAttribute("titleKey", title));
             if ((string?)previous.Attribute("descriptionKey") is { } description) e.Add(new XAttribute("descriptionKey", description));
         }
-        e.Add((requiredMods ?? previous?.Element("RequiredMods")) is { } mods && format == MapFormat.Remake ? new XElement(mods) : new XElement("RequiredMods"));
-        if (format == MapFormat.Remake && (content ?? MapContent.Read(previous)).ToXml() is { } uses) e.Add(uses);
+        e.Add((requiredMods ?? previous?.Element("RequiredMods")) is { } mods && format.Mods ? new XElement(mods) : new XElement("RequiredMods"));
+        if (format.ModEntries && (content ?? MapContent.Read(previous)).ToXml() is { } uses) e.Add(uses);
         return e;
     }
 
@@ -150,7 +154,7 @@ public static class MapPackages
     public static XElement? EditorXml(EditorContext c)
     {
         var root = new XElement("Editor", new XAttribute("version", 1));
-        foreach (var part in MapEditorParts.Sidecar.All)
+        foreach (var part in MapEditorParts.Sidecar.All())
         {
             XElement? content;
             try { content = part.Save(c); }

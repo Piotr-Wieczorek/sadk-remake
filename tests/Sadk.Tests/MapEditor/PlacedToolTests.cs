@@ -6,6 +6,7 @@ using Core.Game.Village;
 using Core.MapEditor;
 using Core.MapEditor.Mirror;
 using Core.MapEditor.Resize;
+using Core.MapEditor.Objects;
 using Core.MapEditor.Shaping;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -75,7 +76,7 @@ public sealed class PlacedToolTests(ITestOutputHelper output)
     public void AMirrorGivesTheOtherPlayerTheSame(bool swapped)
     {
         if (!MatchKit.Available) return;
-        using var spawns = EditObjectKinds.Register(new SpawnPointEditKind());
+        using var spawns = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
         var s = Settled();
         var (edit, map) = (s.Edit, s.Edit.Map);
         var starts = edit.StartPositions.ToList();
@@ -102,7 +103,7 @@ public sealed class PlacedToolTests(ITestOutputHelper output)
         Assert.All(made, b => Assert.Equal(theirs, b.Owner));
         Assert.Equal(4, made.Count + report.LeftOut.Count(l => l.Text.StartsWith("!core.mapeditor.placed.left.building", StringComparison.Ordinal)));
         Assert.True(made.Count >= 2, "the headquarters and at least another");
-        Assert.All(edit.Buildings, b => Assert.Contains(b.Type!, MapEditing.BuildingTypes(edit.TribeOf(b.Owner)!)));
+        Assert.All(edit.Buildings, b => Assert.Contains(b.Type!, MapEditing.BuildingTypes(edit.TribeOf(b.Owner)!, edit.Map.PlacementClasses)));
         Assert.Contains(made, b => VillageSystem.IsHeadquartersType(b.Definition));
         Assert.Equal(2, edit.Chests.Count);
         Assert.All(edit.Chests, c => Assert.Equal(12, c.GoodCount));
@@ -125,8 +126,8 @@ public sealed class PlacedToolTests(ITestOutputHelper output)
         var (edit, map) = (s.Edit, s.Edit.Map);
         var hq = edit.Buildings[0];
         var copy = MapCopy.FromXml(MapCopy.Capture(s.World, WholeDisc.Instance, hq.Cell.SampleVertex, 14).ToXml());
-        Assert.Contains(copy.Placed, p => p is { Layer: PasteLayer.Buildings, X: 0, Y: 0, Slot: 0 } && p.Key == hq.Type!.Key);
-        Assert.Contains(copy.Contents(MatchKit.Registry), c => c.Layer == PasteLayer.Buildings && c.Entry == hq.Type);
+        Assert.Contains(copy.ObjectsOf(BuildingSection.SectionId), p => p is { X: 0, Y: 0, Slot: 0 } && p.Key == hq.Type!.Key);
+        Assert.Contains(copy.Contents(MatchKit.Registry), c => c.Section == BuildingSection.SectionId && c.Entry == hq.Type);
         // another even row of dry land far from everybody's land
         var to = PlacedBuildingTests.Cells(map).First(c => (c.Y & 1) == 0 && HexGrid.Spiral(c, 6).All(n => map.InMap(n) && !map.HasBits(n, GridBits.Water)
             && map.TerritoryAt(n) == -1) && HexGrid.Distance(c, hq.Cell) > 25);
@@ -139,7 +140,7 @@ public sealed class PlacedToolTests(ITestOutputHelper output)
         var made = edit.BuildingAt(to);
         Assert.NotNull(made);
         Assert.Equal((to, 1), (made!.Cell, made.Owner));
-        Assert.Contains(made.Type!, MapEditing.BuildingTypes(edit.TribeOf(1)!));
+        Assert.Contains(made.Type!, MapEditing.BuildingTypes(edit.TribeOf(1)!, edit.Map.PlacementClasses));
         foreach (var v in copy.Vertices)
             if (HexGrid.Distance(new FinePos(v.X, v.Y), new FinePos(0, 0)) < 8)
                 Assert.Equal(v.Height, map.HeightAt(new FinePos(to.SampleVertex.X + v.X, to.SampleVertex.Y + v.Y)));

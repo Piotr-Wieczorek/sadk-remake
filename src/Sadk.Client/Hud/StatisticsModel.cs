@@ -146,7 +146,7 @@ public static class StatisticsRules
     public static List<List<RegistryEntry?>> SoldierRowGoods(MilitaryConfigDef config, RegistryEntry tribe)
     {
         var lines = new List<List<RegistryEntry?>>();
-        for (int kind = 0; kind < SoldierTable.Kinds; kind++)
+        for (int kind = 0; kind < SoldierKind.BaseCount; kind++)
             lines.Add(SoldierTable.LevelRange(config, tribe, kind, ascending: true).Select(l => SoldierTable.GetSoldier(config, tribe, kind, l)?.Entry).ToList());
         return lines;
     }

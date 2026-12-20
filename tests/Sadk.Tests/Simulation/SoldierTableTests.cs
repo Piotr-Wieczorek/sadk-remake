@@ -15,7 +15,7 @@ public class SoldierTableTests
         Assert.True(registry.TryGet(BaseKinds.Config, BaseKinds.MilitaryConfigKey, out var entry));
         var config = (MilitaryConfigDef)entry.Definition;
         foreach (var tribe in registry.Entries(BaseKinds.Tribe))
-            for (int kind = 0; kind < SoldierTable.Kinds; kind++)
+            for (int kind = 0; kind < SoldierTable.KindCount(config); kind++)
             {
                 int max = SoldierTable.GetMaxSoldierLevel(config, tribe, kind);
                 Assert.InRange(max, 0, SoldierTable.Levels - 1);

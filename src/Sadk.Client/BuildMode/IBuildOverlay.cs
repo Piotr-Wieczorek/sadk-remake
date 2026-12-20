@@ -17,6 +17,13 @@ public interface IBuildOverlay
     Func<MapPos, uint>? Flags { get; set; }
 
     /// <summary>
+    /// The looks of the match's placement classes, which pick a cell's icon (<see cref="ConstructionIcons.IconIndex(uint, PlotLookSet)"/>);
+    /// null: the base game's classes alone. An overlay that ignores it (the default) draws the base game's icons.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    PlotLookSet? Looks { get => null; set { } }
+
+    /// <summary>
     /// The overlay colour's alpha (faded by the info-map toggle); 0 draws nothing.
     /// </summary>
     float Alpha { get; set; }

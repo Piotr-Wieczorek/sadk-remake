@@ -24,87 +24,69 @@ public sealed partial class ResourceSystem
     // ── The state machine ───────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// <c>NResources::Animal::Update</c> S 005420c0 (read 2026-10-16, disassembly for the float order), once per tick: the
-    /// movement first (<see cref="UpdateMovement"/>, in every state), then by state:
-    /// <list type="bullet">
-    /// <item>0 idle: the counter goes down; below 0 it is −1 and the state 1.</item>
-    /// <item>1 wants to roam: the scheduler (at most 2 searches per tick, the animal that waited longest first), then the roam
-    /// search (<see cref="Roam"/>).</item>
-    /// <item>2 walking: once the step progress is below 0 (at rest): alone on its cell the counter is
-    /// <c>(int)((float)(tick / 10 − timeStamp) · idleTimeFactor · 10)</c>, else 0; state 0.</item>
-    /// <item>5 dying: the counter goes up; at <c>dyingTime</c> state 7.</item>
-    /// <item>6 just spawned: a walk to the neighbour in direction 1 and <c>timeStamp += 0.1 / movementSpeed</c>.</item>
-    /// <item>8 disappearing: the counter goes up; at <c>disappearingTime</c> true (the system erases it).</item>
-    /// <item>4 (hunted), 7 (dead), 9: nothing.</item>
-    /// </list>
+    /// <c>NResources::Animal::Update</c> S 005420c0, once per tick: the animal's behaviour (<see cref="BehaviourOf"/>; the
+    /// original's, <see cref="WildAnimal"/>, unless its type names another) runs it; true when the animal is to be erased.
+    /// While no mod layers or replaces <see cref="AnimalBehaviourNames.Wild"/> (the stack's top is <see cref="WildAnimal"/>
+    /// itself), its steps are called directly, without the virtual chain (<c>WildAnimal.UpdateAlone</c>).
     /// </summary>
-    bool UpdateAnimal(Animal a)
+    [ModApi(Since = "0.4")]
+    public bool UpdateAnimal(Animal a)
     {
-        UpdateMovement(a);
         var def = DefOf(a);
-        switch (a.State)
-        {
-            case AnimalStates.Idle:
-                if (--a.Counter < 0)
-                {
-                    a.Counter = -1;
-                    a.State = AnimalStates.WantsToRoam;
-                }
-                break;
-            case AnimalStates.WantsToRoam:
-                if (RoamSearchesThisTick > 1)
-                {
-                    a.Counter++;
-                    break;
-                }
-                if (RoamTurn < a.Counter)
-                {
-                    RoamTurn = a.Counter;
-                    break;
-                }
-                if (RoamTurn != a.Counter)
-                {
-                    a.Counter++;
-                    break;
-                }
-                RoamTurn = 0;
-                RoamSearchesThisTick++;
-                Roam(a, def);
-                break;
-            case AnimalStates.Walking:
-                // FLDZ; FCOMP progress; TEST AH,0x41; JNP: at rest when the progress is below 0 (or NaN)
-                if (!(a.Interpolator.Progress >= 0f))
-                {
-                    if (AnimalsAt(a.Cell).Count == 1)
-                    {
-                        float diff = Now() / 10.0f - a.TimeStamp;
-                        a.Counter = (int)(diff * def.IdleTimeFactor * 10.0f);
-                    }
-                    else a.Counter = 0;
-                    a.State = AnimalStates.Idle;
-                }
-                break;
-            case AnimalStates.Dying:
-                if (++a.Counter >= def.DyingTime) SetState(a, AnimalStates.Dead);
-                break;
-            case AnimalStates.JustSpawned:
-                StartWalk(a, HexGrid.Step(a.Cell, 1));
-                // the constant at S 007db630 is the double of 0.1f, so this is float arithmetic
-                a.TimeStamp = 0.1f / def.MovementSpeed + a.TimeStamp;
-                break;
-            case AnimalStates.Disappearing:
-                if (++a.Counter >= def.DisappearingTime) return true;
-                break;
-        }
-        return false;
+        var behaviour = BehaviourOf(def);
+        if (ReferenceEquals(behaviour, wildAlone)) return WildAnimal.UpdateAlone(this, a, def);
+        return behaviour.Update(new AnimalContext(this, a, def));
     }
 
-    // the tick counter as float32, read unsigned (FILD; FADD 2^32 when negative)
-    float Now()
+    IAnimalBehaviour? wild;
+    // the wild animal's stack when it is the base game's class alone (no mod's piece to ask), else null
+    IAnimalBehaviour? wildAlone;
+    Dictionary<AnimalDef, IAnimalBehaviour>? named;
+    // every animal runs the base game's class alone (no type names a behaviour of its own): Update calls its steps directly
+    bool allWildAlone;
+
+    /// <summary>
+    /// The behaviour an animal of the type runs (<see cref="AnimalDef.Behaviour"/>, the top of its stack): the match's
+    /// <see cref="AnimalBehaviourNames.Wild"/> for a type that names none (every type of the original's data). Resolved once
+    /// per world.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IAnimalBehaviour BehaviourOf(AnimalDef type)
     {
-        float t = World.Tick;
-        if (World.Tick < 0) t += 4.2949673e+09f;
-        return t;
+        if (wild is null) ResolveBehaviours();
+        return named is not null && named.TryGetValue(type, out var behaviour) ? behaviour : wild!;
+    }
+
+    // the wild animal's stack, and the types that name a behaviour of their own (none in the original's data)
+    void ResolveBehaviours()
+    {
+        wild = Behaviour(AnimalBehaviourNames.Wild);
+        // a mod's layer derives from WildAnimal or replaces it: only the exact class is the base game's alone
+        wildAlone = wild.GetType() == typeof(WildAnimal) ? wild : null;
+        if (World.Registry is { } registry)
+            foreach (var entry in registry.EntriesById(BaseKinds.Animal))
+                if (entry.Definition is AnimalDef { Behaviour.Use.Length: > 0 } def)
+                    (named ??= new())[def] = Behaviour(def.Behaviour.Use);
+        allWildAlone = wildAlone is not null && named is null;
+    }
+
+    IAnimalBehaviour Behaviour(string name) =>
+        World.Named.TryGet<IAnimalBehaviour>(AnimalBehaviourNames.Registry, name, out var piece) ? piece
+            : throw new InvalidOperationException($"an animal runs the behaviour {name}, which no mod of the set registers in {AnimalBehaviourNames.Registry}");
+
+    /// <summary>
+    /// The tick counter as float32, read unsigned (FILD; FADD 2^32 when negative): the clock of the animals' time stamps
+    /// (S 005420c0, S 00541b50).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public float AnimalTime
+    {
+        get
+        {
+            float t = World.Tick;
+            if (World.Tick < 0) t += 4.2949673e+09f;
+            return t;
+        }
     }
 
     /// <summary>
@@ -112,28 +94,38 @@ public sealed partial class ResourceSystem
     /// than its range from it; the flood fill of <see cref="AnimalRoamSearch"/> (one draw); the last accepted cell, else the
     /// fallback, is walked to; with neither the counter is 100 and the animal stays in state 1.
     /// </summary>
-    void Roam(Animal a, AnimalDef def)
+    [ModApi(Since = "0.4")]
+    public void Roam(Animal a, AnimalDef def)
     {
         var start = HexGrid.Distance(a.Home, a.Cell) > def.Range ? a.Home : a.Cell;
-        var search = new AnimalRoamSearch(Map, this, def, a.Home, World.Random);
+        var search = (roamSearch ??= new AnimalRoamSearch(Map, this)).Reset(def, a.Home, World.Random);
         Flood.Run(MapGrid.Of(start), search);
         var to = !search.Target.IsNone ? search.Target : search.Fallback;
         if (to.X != -1) StartWalk(a, to);
-        else a.Counter = 100;
+        else a.Counter = def.Limits.RoamRetryTicks;
     }
+
+    // the one roam search, set up again per roam (the searches run one at a time)
+    AnimalRoamSearch? roamSearch;
 
     /// <summary>
     /// <c>NResources::Animal::StartMoveTo</c> S 00541b50: <c>timeStamp = (float)tick / 10</c>, the movement's walk
     /// (<see cref="StartMoveTo"/>), state 2 (also when no path was found).
     /// </summary>
-    void StartWalk(Animal a, MapPos target)
+    [ModApi(Since = "0.4")]
+    public void StartWalk(Animal a, MapPos target)
     {
-        a.TimeStamp = Now() / 10.0f;
+        a.TimeStamp = AnimalTime / 10.0f;
         StartMoveTo(a, target);
         a.State = AnimalStates.Walking;
     }
 
-    void SetState(Animal a, int state)
+    /// <summary>
+    /// The animal's state set, with <see cref="EntityStateChanged"/> when it changes (<c>Animal::SetState4</c> S 00541ac0 and its
+    /// kin); a mod's state (<see cref="ModState"/>) too.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void SetAnimalState(Animal a, int state)
     {
         if (a.State == state) return;
         a.State = state;
@@ -148,7 +140,8 @@ public sealed partial class ResourceSystem
     /// reached (slot 8, <see cref="OnCellReached"/>), and the next cell of the path begins a step, or, with none left, the
     /// interpolator is reset and the path cleared (slot 4).
     /// </summary>
-    void UpdateMovement(Animal a)
+    [ModApi(Since = "0.4")]
+    public void UpdateMovement(Animal a)
     {
         if (!a.Interpolator.IsMoving) return;
         a.Interpolator.Advance();
@@ -169,6 +162,7 @@ public sealed partial class ResourceSystem
     /// <c>NMovement::Base::BeginStep</c> S 007728d0: <c>progress = carry</c>; the step goes to <paramref name="next"/>; false for
     /// distance 0; else the step rate <c>1 / ((float)distance / movementSpeed)</c> (slot 10, <c>NResources::Movement::GetSpeed</c>
     /// S 00543700: the type's speed, no slope factor).
+    /// [decision: closed — a step of UpdateMovement, which a behaviour calls whole]
     /// </summary>
     bool BeginStep(Animal a, MapPos next)
     {
@@ -186,6 +180,7 @@ public sealed partial class ResourceSystem
     /// <c>NMovement::Base::StartMoveTo</c> S 00772b00: nothing when already there; else the path is planned (slot 5,
     /// <c>PathBase::Build</c> S 00772c50 with <c>NResources::Path::FindPath</c> S 00543b20); with a cell to pop the interpolator
     /// is zeroed, the target stored and cells popped until a step begins; else the path is cleared (slot 4).
+    /// [decision: closed — a step of StartWalk, which a behaviour calls]
     /// </summary>
     bool StartMoveTo(Animal a, MapPos target)
     {
@@ -207,6 +202,7 @@ public sealed partial class ResourceSystem
     /// shared animal search (its own A* instance, map-resources.md §3.12) with the animal's type and argument 0; when found, the
     /// cells built randomised in the order destination..start (<c>BuildPathReversed</c>, which for neighbouring ends appends to
     /// the cells already held), "new path", the index at the last cell, valid.
+    /// [decision: closed — a step of StartWalk, which a behaviour calls]
     /// </summary>
     void BuildPath(Animal a, MapPos from, MapPos to)
     {
@@ -229,14 +225,22 @@ public sealed partial class ResourceSystem
 
     readonly List<GridCell> scratch = new();
 
-    // slot 6, NResources::Movement::HasNextCell S 005436b0: valid and the index not 0
+    /// <summary>
+    /// Slot 6, NResources::Movement::HasNextCell S 005436b0: valid and the index not 0.
+    /// [decision: closed — a step of UpdateMovement, which a behaviour calls whole]
+    /// </summary>
     static bool HasNextCell(Animal a) => a.PathValid && a.PathIndex != 0;
 
-    // slot 7, NResources::Movement::PopNextCell S 005436d0 (PathBase::PopNextCell): the index goes down, that cell
+    /// <summary>
+    /// Slot 7, NResources::Movement::PopNextCell S 005436d0 (PathBase::PopNextCell): the index goes down, that cell.
+    /// [decision: closed — a step of UpdateMovement, which a behaviour calls whole]
+    /// </summary>
     static MapPos PopNextCell(Animal a) => a.Path[(int)--a.PathIndex];
 
-    // slot 4, NResources::Movement::ClearPath S 00543690 (PathBase::Reset S 00772d30): no cells, not valid, index 0, not new,
-    // not active
+    /// <summary>
+    /// Slot 4, NResources::Movement::ClearPath S 00543690 (PathBase::Reset S 00772d30): no cells, not valid, index 0, not
+    /// new, not active. [decision: closed — a step of UpdateMovement, which a behaviour calls whole]
+    /// </summary>
     static void ClearPath(Animal a)
     {
         a.Path.Clear();
@@ -249,6 +253,7 @@ public sealed partial class ResourceSystem
     /// <summary>
     /// Slot 8, <c>NResources::Movement::OnCellReached</c> S 00543890: the path's "new" flag cleared; the occupied cell (the next
     /// cell while the progress is ≥ 0, else the current one) becomes the registered cell when it differs.
+    /// [decision: closed — a step of UpdateMovement, which a behaviour calls whole]
     /// </summary>
     void OnCellReached(Animal a)
     {
@@ -267,7 +272,10 @@ public sealed partial class ResourceSystem
         a.Registered = cell;
     }
 
-    // NResources::System::RemoveAnimalFromCell S 0053efc0: the first occurrence in the registered cell's list, if any
+    /// <summary>
+    /// NResources::System::RemoveAnimalFromCell S 0053efc0: the first occurrence in the registered cell's list, if any.
+    /// [decision: closed — a step of the animal's removal, Kill and EraseAnimal]
+    /// </summary>
     void Unregister(Animal a)
     {
         if (animalsByCell.TryGetValue(CellKey(a.Registered), out var list)) list.Remove(a);
@@ -381,7 +389,7 @@ public sealed partial class ResourceSystem
     /// </summary>
     public void LinkHunter(Animal a, EntityId building)
     {
-        SetState(a, AnimalStates.LinkedByHunter);
+        SetAnimalState(a, AnimalStates.LinkedByHunter);
         a.Hunter = building;
     }
 
@@ -409,7 +417,7 @@ public sealed partial class ResourceSystem
     {
         if (a.IsDead) return;
         a.Counter = 0;
-        SetState(a, AnimalStates.Dying);
+        SetAnimalState(a, AnimalStates.Dying);
     }
 
     /// <summary>
@@ -419,7 +427,7 @@ public sealed partial class ResourceSystem
     public void StartDisappearing(Animal a)
     {
         a.Counter = 0;
-        SetState(a, AnimalStates.Disappearing);
+        SetAnimalState(a, AnimalStates.Disappearing);
     }
 
     /// <summary>

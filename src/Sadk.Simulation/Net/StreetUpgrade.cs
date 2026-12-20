@@ -22,24 +22,33 @@ namespace Core.Game.Net;
 /// <param name="HasOpenOrders">the street has an open settler order</param>
 [ModApi]
 public readonly record struct StreetUpgradeQuery(int Player, TribeDef? Tribe, StreetType Type, float AverageTraffic,
-    RegistryEntry? SecondCarrier, bool FirstCarrierValid, bool SecondCarrierValid, bool HasOpenOrders);
+    RegistryEntry? SecondCarrier, bool FirstCarrierValid, bool SecondCarrierValid, bool HasOpenOrders)
+{
+    /// <summary>
+    /// The kind of <see cref="Type"/>, whose flags the rule reads (the world's, <see cref="StreetNetSystem.StreetKinds"/>; when
+    /// a query is made without it, the base game's kind of the type, null for a type the base game does not have).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public StreetKind? Kind { get; init; } = StreetKindSet.Base.Find(Type);
+}
 
 /// <summary>
 /// <c>net.streetUpgrade</c>: when a busy street is upgraded and which carrier a street orders (<c>NNet::Street::Update</c>
 /// S 00668e10, streets-transport.md §3.7; the kernel <see cref="StreetTraffic.Update"/> asks it). The base game's (core.game,
-/// <see cref="CoreGameStreetUpgrade"/>): a land street of a tribe with a second carrier becomes upgraded when the average
-/// traffic is above 130 at the end of a measuring period; a land or water street orders a first carrier, an upgraded street
-/// a first carrier when its first slot is empty and else a second one, a sea street nobody. A mod upgrades the streets of a tribe without a second carrier (whose upgraded
-/// street then orders a first carrier) or changes the threshold, and reads the upgraded type in
+/// <see cref="CoreGameStreetUpgrade"/>): a street whose kind upgrades (the land street) of a tribe with a second carrier
+/// becomes its kind's upgrade (the upgraded street) when the average traffic is above 130 at the end of a measuring period; a
+/// street whose kind uses carriers orders a first one, a kind with a second carrier (the upgraded street) a second one once the
+/// first slot is filled, a kind without carriers (the sea street) nobody. A mod upgrades the streets of a tribe without a
+/// second carrier (whose upgraded street then orders a first carrier) or changes the threshold, and reads the upgraded type in
 /// <c>movement.stepSpeed</c> (<see cref="Settlers.IStepSpeedRule"/>).
 /// </summary>
 [ModApi]
-[GameRule("net.streetUpgrade")]
+[Slot("net.streetUpgrade")]
 public interface IStreetUpgradeRule
 {
     /// <summary>
-    /// At the end of a measuring period: the street becomes <see cref="StreetType.Upgraded"/> (the "street upgraded" event
-    /// follows).
+    /// At the end of a measuring period: the street becomes its kind's upgrade (<see cref="StreetKind.UpgradesTo"/>, the
+    /// upgraded street for the land street; the "street upgraded" event follows). Asked only for a kind that has one.
     /// </summary>
     bool Upgrades(in StreetUpgradeQuery query);
 
@@ -55,19 +64,21 @@ public interface IStreetUpgradeRule
 /// bug fixed (<see cref="Order"/>).
 /// </summary>
 [ModApi(Since = "0.3")]
-[Rule]
+[SlotImplementation]
 public class CoreGameStreetUpgrade : IStreetUpgradeRule
 {
     /// <summary>
-    /// A land street of a tribe with a second carrier whose average is above <see cref="StreetTraffic.UpgradeThreshold"/>.
+    /// A street whose kind upgrades (<see cref="StreetKind.UpgradesTo"/>: the land street) of a tribe with a second carrier
+    /// whose average is above <see cref="StreetTraffic.UpgradeThreshold"/>.
     /// </summary>
     public virtual bool Upgrades(in StreetUpgradeQuery q) =>
-        q.SecondCarrier is not null && q.Type == StreetType.Land && q.AverageTraffic > StreetTraffic.UpgradeThreshold;
+        q.SecondCarrier is not null && q.Kind is { UpgradesTo: not null } && q.AverageTraffic > StreetTraffic.UpgradeThreshold;
 
     /// <summary>
-    /// A land or water street whose first slot is empty asks for a first carrier; an upgraded street asks for a first carrier
-    /// when its first slot is empty, else for a second carrier when its second slot is empty; a sea street orders nobody;
-    /// nothing while an order is open.
+    /// A street whose kind uses carriers (<see cref="StreetKind.UsesCarriers"/>: the land, the upgraded and the water street)
+    /// asks for a first carrier when its first slot is empty; a kind with a second carrier (<see cref="StreetKind.SecondCarrier"/>:
+    /// the upgraded street) then for a second one when its second slot is empty; a kind without carriers (the sea street)
+    /// orders nobody; nothing while an order is open.
     /// <para>
     /// [original-bug] S 00668e10: the original's upgraded street orders only a second carrier, so one whose first carrier is
     /// gone never gets one again and moves goods only with its second, or with none while that one is still on its way. A paved
@@ -77,20 +88,8 @@ public class CoreGameStreetUpgrade : IStreetUpgradeRule
     /// </summary>
     public virtual StreetOrder Order(in StreetUpgradeQuery q)
     {
-        if (q.HasOpenOrders) return StreetOrder.None;
-        if (q.Type is StreetType.Land or StreetType.Water) return !q.FirstCarrierValid ? StreetOrder.FirstCarrier : StreetOrder.None;
-        if (q.Type == StreetType.Upgraded)
-            return !q.FirstCarrierValid ? StreetOrder.FirstCarrier : !q.SecondCarrierValid ? StreetOrder.SecondCarrier : StreetOrder.None;
-        return StreetOrder.None;
+        if (q.HasOpenOrders || q.Kind is not { UsesCarriers: true } kind) return StreetOrder.None;
+        if (!q.FirstCarrierValid) return StreetOrder.FirstCarrier;
+        return kind.SecondCarrier && !q.SecondCarrierValid ? StreetOrder.SecondCarrier : StreetOrder.None;
     }
-}
-
-/// <summary>
-/// The former name of <see cref="CoreGameStreetUpgrade"/>, from when core.game's <c>net.streetUpgrade</c> was the original's.
-/// It registers no rule of its own.
-/// </summary>
-[ModApi]
-[Obsolete("renamed CoreGameStreetUpgrade, core.game's net.streetUpgrade (an upgraded street without its first carrier orders one); removed in 0.4", DiagnosticId = "SADK0002")]
-public class OriginalStreetUpgrade : CoreGameStreetUpgrade
-{
 }

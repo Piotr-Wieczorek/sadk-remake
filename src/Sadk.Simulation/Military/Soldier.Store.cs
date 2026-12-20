@@ -11,7 +11,7 @@ namespace Core.Game.Settlers;
 /// and its part of the state hash, in one place; the base's are <see cref="Settler"/>'s (Settler.Store.cs).
 /// </para>
 /// </remarks>
-public sealed partial class Soldier
+public partial class Soldier
 {
     // the references read by the load, resolved by the relink
     (EntityId LastProjectile, List<EntityId> Projectiles, EntityId Fight, List<EntityId> TargetedBy, EntityId Group, EntityId Order)? pending;
@@ -35,6 +35,7 @@ public sealed partial class Soldier
         WriteMovieRecords(w);
         FightState.Save(w, tail);
         WriteOrderRecords(w);
+        SaveDerived(w, typeof(Soldier));
         SaveBase(w);
         FightState.SaveDeferred(w, tail);
         tail.Cell(lastCell);
@@ -98,6 +99,7 @@ public sealed partial class Soldier
         OrderBuilding = r.Unique();
         PairedSoldier = r.Unique();
         var order = r.Unique();
+        LoadDerived(r, load, typeof(Soldier));
         LoadBase(r);
         // the record names the soldier only in its base: its tail continues after the base's part
         var tail = r.Tail(TailKind, Id.Value);
@@ -162,6 +164,7 @@ public sealed partial class Soldier
         w.Record(this, static (s, soldier) => soldier.WriteMovieRecords(s));
         FightState.WriteChecksum(w);
         w.Record(this, static (s, soldier) => soldier.WriteOrderRecords(s));
+        WriteDerivedChecksum(w, typeof(Soldier));
         WriteBaseUntagged(w);
     }
 

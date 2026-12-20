@@ -81,6 +81,45 @@ public sealed class FightEndTests(ITestOutputHelper output)
     /// garrisons from the headquarters). The variants interfere at a tick after the fight's start.
     /// </summary>
     [Heavy]
+    [Fact]
+    public void TwoArrowsLandingOnOneSoldierInOnePassCreditOneKill()
+    {
+        // MilitaryProjectile::Update S 00572fa0 lands a settler projectile on its target without asking its life points, and a
+        // fallen soldier lets the projectiles flying at it go only in its own update (Soldier::Update S 0065a130 → S 00659400):
+        // the second arrow of one pass hits a soldier that is down already. [original-bug] S 00659260 credits that hit a kill
+        // again; core.game credits the fall once (one kill, one SoldierKilled)
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        world.Interest.Want<SoldierKilled>();
+        void Step()
+        {
+            world.BeginTick();
+            world.UpdateSystems();
+        }
+        Step();
+        Step();
+        var military = world.System<MilitarySystem>();
+        var settlers = world.System<SettlerSystem>();
+        var stats = world.System<Core.Game.Statistics.StatisticsSystem>();
+        var castle = world.System<VillageSystem>().Buildings.First(b => b.Owner == 0);
+        var soldier = world.Registry!.Get(BaseKinds.Good, "good_soldierHalberd0");
+        var victim = Assert.IsAssignableFrom<Soldier>(settlers.CreateSettler(0, castle.Entrance, soldier, false));
+        var a = Assert.IsAssignableFrom<Soldier>(settlers.CreateSettler(1, castle.Entrance, soldier, false));
+        var b = Assert.IsAssignableFrom<Soldier>(settlers.CreateSettler(1, castle.Entrance, soldier, false));
+        victim.HitPoints = 1;
+        world.TakeEvents();
+        int kills = stats[1].KillCount;
+        military.ProjectileList.Shoot(a, victim, false);
+        military.ProjectileList.Shoot(b, victim, false);
+        Step();
+        var events = world.TakeEvents();
+        Assert.Equal(2, events.OfType<StrikeLanded>().Count(e => e.Target == victim.Id));
+        Assert.True(victim.HitPoints < 0);
+        var fall = Assert.Single(events.OfType<SoldierKilled>());
+        Assert.Equal((victim.Id, 1, a.Id), (fall.Victim, fall.KillerPlayer, fall.Killer));
+        Assert.Equal(kills + 1, stats[1].KillCount);
+    }
+
     [Theory]
     [InlineData("plain", 1, 0, 0)]
     [InlineData("plain", 3, 0, 0)]
@@ -103,6 +142,10 @@ public sealed class FightEndTests(ITestOutputHelper output)
         var m = new Match(MatchKit.Build(loaded, MatchKit.WithoutComputers(loaded) with { GodPlayers = variant == "castle" ? new[] { 0 } : new[] { 0, 1 } }));
         const string type = "guardHouse";
         m.World.TakeEvents();
+        // the military's moments, made while wanted (docs/remake/mod-api.md M5, api-27)
+        m.World.Interest.Want<AttackStarted>();
+        m.World.Interest.Want<SoldierKilled>();
+        m.World.Interest.Want<BuildingConquered>();
         var net = m.World.System<StreetNetSystem>();
         var castle0 = m.Village.Buildings.First(b => b.Owner == 0);
         var castle1 = m.Village.Buildings.First(b => b.Owner == 1);
@@ -213,6 +256,34 @@ public sealed class FightEndTests(ITestOutputHelper output)
         };
         Assert.Equal(outcome, end.Outcome);
         Assert.Equal(outcome == FightOutcome.NoTarget ? EntityId.None : target!.Id, end.Target);
+
+        // the military's moments: the attack's start; every fall right after the life change that took the last life point; the
+        // conquest of the target where the attackers won it
+        var events = m.Events.Select(e => e.Event).ToList();
+        Assert.Contains(events.OfType<AttackStarted>(), a => a == new AttackStarted(fight.Id, guard1.Id, 0, 1, 1f));
+        Assert.All(events.OfType<AttackStarted>(), a => Assert.Contains(ends, e => e.Ended.Fight == a.Fight));
+        // a fall is announced once: a later hit on the soldier down already is not (the original's double count, S 00659260)
+        int falls = 0;
+        var fallen = new HashSet<EntityId>();
+        for (int i = 0; i < events.Count; i++)
+        {
+            if (events[i] is SoldierLifeChanged { LifePoints: < 1 } life && fallen.Add(life.Soldier))
+            {
+                falls++;
+                var killed = Assert.IsType<SoldierKilled>(events.Skip(i + 1).First(e => e is SoldierKilled));
+                Assert.Equal(life.Soldier, killed.Victim);
+                Assert.True(killed.Killer.IsValid);
+                Assert.Equal(1 - killed.VictimPlayer, killed.KillerPlayer);
+            }
+        }
+        Assert.Equal(falls, events.OfType<SoldierKilled>().Count());
+        output.WriteLine($"moments: {events.OfType<AttackStarted>().Count()} attacks, {falls} falls, {events.OfType<BuildingConquered>().Count()} conquests");
+        var conquests = events.OfType<BuildingConquered>().ToList();
+        if (outcome == FightOutcome.Won)
+            Assert.Contains(conquests, c => (c.Old, c.New, c.OldOwner, c.NewOwner) == (guard1.Id, target!.Id, 1, 0) && c.Capturer.IsValid);
+        else if (variant == "castle" && target is null)
+            Assert.Equal((guard1.Id, EntityId.None, 1, 0), conquests.Select(c => (c.Old, c.New, c.OldOwner, c.NewOwner)).Single());
+        else Assert.DoesNotContain(conquests, c => c.Old == guard1.Id);
     }
 
     // every FightEnded of the match, each checked to come right before the EntityRemoved of its fight

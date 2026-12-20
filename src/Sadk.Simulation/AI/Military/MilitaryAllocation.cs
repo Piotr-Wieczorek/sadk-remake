@@ -7,11 +7,6 @@ namespace Core.Game.AI.Military;
 /// </summary>
 public sealed class MilitaryAllocation
 {
-    /// <summary>
-    /// The calls after a change before the next one may follow (<c>MOV [ESI+0xc], 0x32</c> at S 00599df1, S 00599ebd).
-    /// </summary>
-    public const int Pause = 50;
-
     readonly AiPlayer player;
 
     internal MilitaryAllocation(AiPlayer player) => this.player = player;
@@ -28,6 +23,7 @@ public sealed class MilitaryAllocation
 
     /// <summary>
     /// The activation of <c>MilitarySystem::Activate</c> S 00584d00: active, the countdown 0.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -37,6 +33,7 @@ public sealed class MilitaryAllocation
 
     /// <summary>
     /// <c>Generic_ClearByte08</c> S 0058c1d0 from <c>MilitarySystem::Deactivate</c> S 00585970: not active.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Deactivate() => Active = false;
 
@@ -48,10 +45,10 @@ public sealed class MilitaryAllocation
     /// S == 0:                    x = v * 2.6666665;  near = max(min(x, 1), 0.25);  medium = min(x * 0.3, 1)
     /// territory * 2^-7 < S:      x = min(v * 3.3333333 * 1.25, 4);  near = max(0.25, min(x, 1));  medium = min(x * 0.3, 1)
     /// ]]></code>
-    /// Either case sets the countdown back to <see cref="Pause"/> and writes the two factors as the commands 0x20013 and 0x20014
+    /// Either case sets the countdown back to the profile's <see cref="Sadk.Engine.Content.AiLimitsSection.AllocationPause"/> and writes the two factors as the commands 0x20013 and 0x20014
     /// do (<c>NPlayer::Military::SetDistanceAllocationFactor</c> S 005c0980, indices 2 and 1); the far zone is never written.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (player.Profile is not { Allocation: true }) return;
         if (!player.Cells.All.Any(c => c.Depots.Count > 0)) return;
@@ -62,7 +59,7 @@ public sealed class MilitaryAllocation
         float v = military.MediumFactor;
         if (soldiers == 0f)
         {
-            Countdown = Pause;
+            Countdown = player.Limits.AllocationPause;
             float x = v * 2.6666665f;
             float clamped = x > 1f ? 1f : x;
             military.NearFactor = clamped > 0.25f ? clamped : 0.25f;
@@ -71,7 +68,7 @@ public sealed class MilitaryAllocation
             return;
         }
         if (!(limit < soldiers)) return;
-        Countdown = Pause;
+        Countdown = player.Limits.AllocationPause;
         float grown = v * 3.3333333f * 1.25f;
         float y = Math.Min(grown, 4f);
         military.NearFactor = Math.Max(0.25f, Math.Min(y, 1f));

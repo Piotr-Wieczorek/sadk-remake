@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- a mod written with the slots' deprecated attribute names ([GameRule], [Rule], [NamedContract], [Named], [PlacementRule]),
+       as a mod built for 0.3 is: the proof that such a mod loads and runs, and the one the start's message box names
+       (Mods/DeprecatedNamesTests). SADK0005 is the build's warning of exactly these names. -->
+  <PropertyGroup>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>$(NoWarn);SADK0005</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+  </ItemGroup>
+</Project>

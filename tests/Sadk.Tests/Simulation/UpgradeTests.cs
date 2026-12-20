@@ -145,10 +145,10 @@ public sealed class UpgradeTests
         }
     }
 
-    static Run Make(int flagPackageLimit = 8, bool fortress = false)
+    static Run Make(int flagPackageLimit = 8, bool fortress = false, SimulationCatalog? catalog = null)
     {
         FlagPackageLimit = flagPackageLimit;
-        var world = new World(MatchKit.Catalog(), new MatchSetup
+        var world = new World(catalog ?? MatchKit.Catalog(), new MatchSetup
         {
             Map = new MapRef("maps/fixture.sadkmap", ""),
             Slots = Enumerable.Range(0, 8).Select(i => i == 0 ? new MatchSlot(SlotKind.LocalHuman, 0x101, Name: "p0") : new MatchSlot(Colour: i)).ToArray(),
@@ -360,9 +360,9 @@ public sealed class UpgradeTests
         Assert.Equal(0x46, b.BlockingSize);
 
         var map = run.World.System<MapSystem>();
-        var added = Footprint.Cells(Guard, 0x44).Skip(1).ToArray();
+        var added = PlacementClassSet.Base.Footprint(Guard, 0x44).Skip(1).ToArray();
         Assert.Equal(3, added.Length);
-        Assert.Single(Footprint.Cells(Guard, 0x46));
+        Assert.Single(PlacementClassSet.Base.Footprint(Guard, 0x46));
         Assert.All(added, c => Assert.False(map.HasBits(c, GridBits.Building)));
         Assert.Equal(0, run.Village.UpgradeBlockReason(b));
 
@@ -380,6 +380,59 @@ public sealed class UpgradeTests
         Assert.Equal(0, run.Village.UpgradeBlockReason(b));
         Assert.True(run.World.Execute(new StartUpgrade(b.Id.Value), 0).Accepted);
         Assert.All(added, c => Assert.True(map.HasBits(c, GridBits.Building)));
+    }
+
+    /// <summary>
+    /// <c>village.upgradeTarget</c>: a mod's layer that skips a step upgrades a guard house to the fixture's fortress at once
+    /// (the read model's question, the block reason's placement test for the target's size, the start's target and the
+    /// completion all follow it); one that answers none refuses with block reason 1.
+    /// </summary>
+    [Fact]
+    public void AModsUpgradeTargetDecidesTheBlockReasonTheStartAndTheCompletion()
+    {
+        var run = Make(fortress: true, catalog: MatchKit.Catalog(SimulationSource.Of("test", typeof(SimTestTypes.SkipAStep))));
+        Assert.IsType<SimTestTypes.SkipAStep>(run.Village.UpgradeTargetRule);
+        var b = run.FinishedGuardHouse();
+        Assert.Equal("fortressTest", run.Village.UpgradeTargetOf(b)!.Key);
+        Assert.Equal("fortressTest", new Core.Game.ReadModel.Queries.UpgradeTargetOf(b.Id).Answer(run.World)!.Key);
+        Assert.Equal(0, run.Village.UpgradeBlockReason(b));
+        run.World.TakeEvents();
+        Assert.True(run.World.Execute(new StartUpgrade(b.Id.Value), 0).Accepted);
+        Assert.Equal("fortressTest", Assert.Single(run.World.TakeEvents().OfType<UpgradeStarted>()).Target!.Key);
+        Assert.Equal(0x44, b.BlockingSize);
+        Assert.Equal(new[] { "plank", "stoneBav" }, Keys(b.NeedGoods));
+        run.Tick();
+        run.Village.CollectGoods(b, run.Good("plank"));
+        run.Village.CollectGoods(b, run.Good("stoneBav"));
+        for (int unit = 0; unit < 2; unit++) BuildOneUnit(run, b);
+        run.Tick(2);
+        Assert.Equal("fortressTest", b.Type!.Key);
+        Assert.Equal(1, run.Village.UpgradeBlockReason(b));                         // the fortress has no upgrade
+
+        var none = Make(catalog: MatchKit.Catalog(SimulationSource.Of("test", typeof(SimTestTypes.NoUpgrades))));
+        var guard = none.FinishedGuardHouse();
+        Assert.Null(none.Village.UpgradeTargetOf(guard));
+        Assert.Equal(1, none.Village.UpgradeBlockReason(guard));
+        Assert.Equal("blocked-1", none.World.Execute(new StartUpgrade(guard.Id.Value), 0).Reason);
+    }
+
+    /// <summary>
+    /// A computer player's upgrade asks the village's target (<c>village.upgradeTarget</c>, <see cref="VillageSystem.UpgradeTargetOf"/>)
+    /// for the cost it checks: with a mod's rule that skips the tower, the stock that holds the fortress's cost but not the
+    /// tower's is enough, and the fortress is what starts (<see cref="Core.Game.AI.AiPlayer.TryUpgrade"/>, the test of
+    /// <c>TryUpgradeNearbyBuilding</c> S 0059adc0).
+    /// </summary>
+    [Fact]
+    public void AComputerPlayersUpgradeChecksTheCostOfTheVillagesTarget()
+    {
+        var run = Make(fortress: true, catalog: MatchKit.Catalog(SimulationSource.Of("test", typeof(SimTestTypes.SkipAStep))));
+        var b = run.FinishedGuardHouse();
+        var ai = run.World.System<Core.Game.AI.ComputerPlayerSystem>().AiPlayers[0];
+        ai.GamePlayer.Stock.Add(run.Good("plank").Id, 1);
+        ai.GamePlayer.Stock.Add(run.Good("stoneBav").Id, 1);
+        run.World.TakeEvents();
+        Assert.True(ai.TryUpgrade(b));
+        Assert.Equal("fortressTest", Assert.Single(run.World.TakeEvents().OfType<UpgradeStarted>()).Target!.Key);
     }
 
     [Fact]

@@ -121,6 +121,9 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         public MeshInstance3D? Node;
         public MultiMeshInstance3D? Buoys;
         public GridRect Cells = spawn.Path.Aggregate(GridRect.Empty, (r, c) => r.Include(c));
+        // the node's world box as it stands since its last lay (WorldBounds); known: asked since the lay
+        public Aabb World;
+        public bool WorldKnown;
     }
 
     sealed class FlagNode
@@ -214,6 +217,26 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     /// The node of a street, or null.
     /// </summary>
     public MeshInstance3D? Node(long id) => streets.GetValueOrDefault(id)?.Node;
+
+    /// <summary>
+    /// The world box of a street's drawn strip (its node's global transform times its mesh's box), or null for no such street
+    /// or none drawn. A strip stands still between two lays, so the box is asked of Godot once after each lay and kept
+    /// (the characters' street pass asks it for every street in view every frame, <see cref="Characters.CharacterEvasion.StreetBounds"/>);
+    /// a moved root asks again (<see cref="Frame"/>).
+    /// </summary>
+    public Aabb? WorldBounds(long id)
+    {
+        if (!streets.TryGetValue(id, out var r) || r.Node is not { } n) return null;
+        if (!r.WorldKnown)
+        {
+            r.World = n.GlobalTransform * n.GetAabb();
+            r.WorldKnown = true;
+        }
+        return r.World;
+    }
+
+    // the root's global transform the kept street boxes were made with (WorldBounds)
+    Transform3D rootTransform = Transform3D.Identity;
 
     /// <summary>
     /// The node of a building's door path (one still shown during the building's demolition included), or null.
@@ -384,6 +407,12 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     /// </summary>
     public void Frame(double delta)
     {
+        // the kept street boxes are the root's; a moved root makes them again
+        if (Root is { } root && root.IsInsideTree() && root.GlobalTransform is var t && t != rootTransform)
+        {
+            rootTransform = t;
+            foreach (var r in streets.Values) r.WorldKnown = false;
+        }
         LayPending();
         for (int i = leavingDoors.Count - 1; i >= 0; i--)
         {
@@ -600,10 +629,11 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         {
             if (!streets.TryGetValue(spawn.Id, out var shown) || shown != r) return;
             r.Node = Place(r.Node, $"Street {spawn.Id}", data, material);
+            r.WorldKnown = false;
             if (r.Node is not null)
             {
-                r.Node.SetMeta("owner", spawn.Owner);
-                r.Node.SetMeta("street_type", (int)spawn.Type);
+                r.Node.SetMeta(OwnerMeta, spawn.Owner);
+                r.Node.SetMeta(StreetTypeMeta, (int)spawn.Type);
             }
         });
     }
@@ -703,7 +733,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
             bool shown = doors.TryGetValue(d.Spawn.Building, out var current) && current == d || leavingDoors.Contains(d) && !d.Gone;
             if (!shown) return;
             d.Node = Place(d.Node, $"DoorPath {d.Spawn.Building}", data, materials[0]);
-            if (d.Node is not null) d.Node.SetMeta("owner", d.Spawn.Owner);
+            if (d.Node is not null) d.Node.SetMeta(OwnerMeta, d.Spawn.Owner);
             ApplyHidden(d);
         });
     }
@@ -755,6 +785,10 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
             catch (Exception x) { errors[i] = x.Message; }
         }));
     }
+
+    // the streets' metadata names as Godot's StringName, made once: a string passed where Godot takes a StringName makes a new
+    // one per call, a tracked object with a finalizer, and every lay sets them
+    static readonly StringName OwnerMeta = "owner", StreetTypeMeta = "street_type";
 
     MeshInstance3D? Place(MeshInstance3D? node, string name, StreetArrays arrays, Material? material)
     {
@@ -836,11 +870,11 @@ public sealed class StreetArrays : IDisposable
         if (data.IsEmpty) return new StreetArrays(null, 0, 0, 0);
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = CollectionsMarshal.AsSpan(data.Positions);
-        arrays[(int)Mesh.ArrayType.Normal] = CollectionsMarshal.AsSpan(data.Normals);
-        arrays[(int)Mesh.ArrayType.TexUV] = CollectionsMarshal.AsSpan(data.Uvs);
-        arrays[(int)Mesh.ArrayType.Tangent] = CollectionsMarshal.AsSpan(data.Tangents);
-        arrays[(int)Mesh.ArrayType.Index] = CollectionsMarshal.AsSpan(data.Indices);
+        Terrain.GroundLevelMeshes.Put(arrays, Mesh.ArrayType.Vertex, CollectionsMarshal.AsSpan(data.Positions));
+        Terrain.GroundLevelMeshes.Put(arrays, Mesh.ArrayType.Normal, CollectionsMarshal.AsSpan(data.Normals));
+        Terrain.GroundLevelMeshes.Put(arrays, Mesh.ArrayType.TexUV, CollectionsMarshal.AsSpan(data.Uvs));
+        Terrain.GroundLevelMeshes.Put(arrays, Mesh.ArrayType.Tangent, CollectionsMarshal.AsSpan(data.Tangents));
+        Terrain.GroundLevelMeshes.Put(arrays, Mesh.ArrayType.Index, CollectionsMarshal.AsSpan(data.Indices));
         var flags = (Mesh.ArrayFormat)0;
         var (below, above) = data.Levels is { } levels && levels.Vertices == data.Positions.Count
             ? Terrain.GroundLevelMeshes.Add(arrays, levels, ref flags) : (0f, 0f);

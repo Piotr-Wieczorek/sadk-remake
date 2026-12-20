@@ -11,7 +11,7 @@ namespace Core.Game.Chests;
 /// quests-sacrifices-stats.md §3.4). The chests in creation order (<c>+0x14</c>, a vector the update walks by index); a chest
 /// opens on the tick the player whose territory has covered its cell for <see cref="OwningTime"/> ticks takes it
 /// (<see cref="Update"/>). Chests come from <c>logic.map_createChest</c> (goods), from a network match's distribution after the
-/// players (<see cref="DistributeForNetworkMatch"/>) or from a mod (<see cref="AddChest"/>). Nothing removes a chest in a
+/// players (<see cref="DistributeForNetworkMatch"/>) or from a mod (<see cref="AddChest(int, MapPos)"/>). Nothing removes a chest in a
 /// running match: an open one stays, drawn as the open-chest doodad (<c>Reset</c> S 0052d360 runs only before a load).
 /// <para>
 /// The chests are not in the original's lockstep checksum (logic-core.md §3.6): they are in the state hash only
@@ -117,13 +117,14 @@ public sealed partial class ChestSystem : SimSystem, IEntityProvider
     /// <c>LogicChestSystem::AddChest(kind, cell)</c> S 0052d560: the cell cleared for the chest
     /// (<c>LogicChest_ClearCellForChest</c> S 0052d110: its deposit removed, then the doodad at its sample vertex), a new chest
     /// of the content kind (ctor S 00539240: no owner, no content, a new unique id, grid bit 0x400 on the cell) appended, and
-    /// "chest added" (<c>NotifyChestAdded</c> S 00531ba0). The original checks nothing; a cell outside the map throws here.
+    /// "chest added" (<c>NotifyChestAdded</c> S 00531ba0). The original checks nothing; a cell outside the map or a kind no
+    /// content of the match has (<see cref="Contents"/>) throws here.
     /// </summary>
-    [ModApi]
     public Chest AddChest(int contentKind, MapPos cell)
     {
         var map = World.System<MapSystem>();
         if (!map.InMap(cell)) throw new ArgumentOutOfRangeException(nameof(cell), $"the cell {cell} is outside the map");
+        if (ContentOf(contentKind) is null) throw new ArgumentException($"no chest content has the id {contentKind}", nameof(contentKind));
         if (World.TryGetSystem<ResourceSystem>(out var resources)) resources.RemoveDepositAt(cell);
         if (World.TryGetSystem<DoodadSystem>(out var doodads) && doodads.FindAt(cell.SampleVertex) is { } d)
             doodads.Remove(d, RemoveReason.Removed);

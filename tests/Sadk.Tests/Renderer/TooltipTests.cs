@@ -166,6 +166,7 @@ public sealed class TooltipTests
     public void WorldTipNamesTheFlagAndTheBuilding()
     {
         if (!MatchKit.Available) return;
+        BaseSelection.Ensure();
         var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
         string Text(string key) => $"[{key}]";
         // the own castle's flag (46, 55): "!Flag"; an enemy's flag (68, 55) is no flag of the local player

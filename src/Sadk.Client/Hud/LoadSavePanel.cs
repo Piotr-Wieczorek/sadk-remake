@@ -113,8 +113,6 @@ public sealed partial class LoadSavePanel : Control
             Close();
         };
         ui.Shape(frame, root.Child("shape"), root);
-        ui.Kinds.TryAdd("listbox2", () => new UiList());
-        ui.Kinds.TryAdd("editex", () => new UiEdit());
         foreach (var child in root.Created()) ui.Build(child, frame, rect.Size);
         string caption = root.Attr(mode == SaveMode ? "textSave" : "textLoad") ?? "";
         if (frame.FindChild("headline", false, false) is UiNode { Label: { } headline }) headline.Text = caption;

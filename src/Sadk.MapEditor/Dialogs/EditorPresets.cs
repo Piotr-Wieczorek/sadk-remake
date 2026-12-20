@@ -59,8 +59,6 @@ public sealed class EditorPresets
     public const string ModFolder = "mapeditor/presets/";
 
     readonly List<EditorPreset> presets = new();
-    // the readers of preset files that are not XML, by kind and then by extension (".bin")
-    static readonly Dictionary<(string Kind, string Extension), Func<byte[], XElement?>> readers = new();
     // the mods' presets as they came, which a deleted user's copy gives way to
     readonly Dictionary<string, EditorPreset> pristine = new(StringComparer.Ordinal);
 
@@ -96,32 +94,35 @@ public sealed class EditorPresets
     public static string UserFolder(string kind) => Path.Combine(UserData.Root, "mapeditor", "presets", CheckKind(kind));
 
     /// <summary>
-    /// Lets presets of a kind come from files of another form than XML (the environment's from the original's <c>.bin</c>, as
-    /// DnG-AdK-Mapedit's presets are, docs/remake/map-editor.md §3.3): a file of the kind's folder with the extension (with its dot,
-    /// <c>.bin</c>) is one preset, its id and name the file's name without the extension, its body what <paramref name="read"/>
-    /// makes of its bytes (null: not a preset, reported). Dispose the result to take the reader away.
+    /// The readers of preset files of another form than XML (docs/remake/mods.md §14.5; the environment's from the original's
+    /// <c>.bin</c>, as DnG-AdK-Mapedit's presets are, docs/remake/map-editor.md §3.3), by <c>&lt;kind&gt;/&lt;extension&gt;</c>
+    /// (<see cref="ReaderName"/>): a file of the kind's folder with the extension (with its dot, <c>.bin</c>) is one preset,
+    /// its id and name the file's name without the extension, its body what the reader makes of its bytes (null: not a preset,
+    /// reported).
+    /// <code><![CDATA[
+    /// ctx.Register(EditorPresets.Readers, EditorPresets.ReaderName("environment", ".bin"), EnvironmentPresets.FromBin);
+    /// ]]></code>
     /// </summary>
-    public static IDisposable RegisterReader(string kind, string extension, Func<byte[], XElement?> read)
-    {
-        var key = (CheckKind(kind), extension.ToLowerInvariant());
-        readers[key] = read;
-        return new Unregister(() => readers.Remove(key));
-    }
+    [ModApi(Since = "0.4")]
+    public static readonly Sadk.Engine.Mods.RegistryKey<Func<byte[], XElement?>> Readers = new("core.mapeditor.presetReaders");
 
-    sealed class Unregister(Action undo) : IDisposable
-    {
-        public void Dispose() => undo();
-    }
+    /// <summary>
+    /// The name of a kind's reader of an extension in <see cref="Readers"/>.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static string ReaderName(string kind, string extension) => CheckKind(kind) + "/" + extension.ToLowerInvariant();
 
     /// <summary>
     /// The presets of a kind: the mods' files, then the user's (each XML, or of a form a reader was registered for,
-    /// <see cref="RegisterReader"/>).
+    /// <see cref="Readers"/>).
     /// </summary>
     public static EditorPresets Load(VirtualFileSystem vfs, string kind, string folder, Action<string> log)
     {
         var store = new EditorPresets(kind, folder);
         var prefix = ModFolder + store.Kind + "/";
-        var others = readers.Where(r => r.Key.Kind == store.Kind).ToDictionary(r => r.Key.Extension, r => r.Value);
+        var others = new Dictionary<string, Func<byte[], XElement?>>(StringComparer.Ordinal);
+        foreach (var r in Readers.Current.Entries)
+            if (r.Name.StartsWith(store.Kind + "/", StringComparison.Ordinal)) others[r.Name[(store.Kind.Length + 1)..]] = r.Value;
         bool Takes(string path) => path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || others.ContainsKey(Path.GetExtension(path).ToLowerInvariant());
         foreach (var e in vfs.EnumerateFiles().Where(e => e.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && Takes(e.Path))
                      .OrderBy(e => e.Path, StringComparer.Ordinal))

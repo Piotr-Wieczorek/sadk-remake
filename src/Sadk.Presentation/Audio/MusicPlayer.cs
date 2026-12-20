@@ -1,3 +1,5 @@
+using Sadk.Engine;
+
 namespace Sadk.Presentation.Audio;
 
 /// <summary>
@@ -5,6 +7,7 @@ namespace Sadk.Presentation.Audio;
 /// current track rises from silence to its record's volume and every other falls to silence, each at 256 volume steps per
 /// second of real time, so every change of track is a cross-fade of about one second; a silent or ended channel stops.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class MusicPlayer
 {
     readonly SoundSystem owner;
@@ -57,7 +60,7 @@ public sealed class MusicPlayer
         output.SetGain(channel, 0f);
         output.SetPaused(channel, false);
         CurrentSoundId = soundId;
-        owner.NoteStarted("music", owner.Library.RecordOfEntry(soundId)?.Id ?? -1, soundId);
+        owner.NoteStarted(SoundPlayerKind.Music, owner.Library.RecordOfEntry(soundId)?.Id ?? -1, soundId);
     }
 
     /// <summary>
@@ -81,12 +84,15 @@ public sealed class MusicPlayer
     }
 
     /// <summary>
-    /// <c>MusicPlayer::UpdateChannelVolume</c> S 0056ec40.
+    /// <c>MusicPlayer::UpdateChannelVolume</c> S 0056ec40: the current track's target is its record's volume (while ducked
+    /// <c>audio.ducking</c>'s, <see cref="IDuckingRule"/>; the base game's: integer-divided by 4), every other channel's 0.
     /// </summary>
     void UpdateChannelVolume(MusicChannel c, float dt)
     {
-        int volume = owner.Library.RecordOfEntry(c.SoundId)?.Volume ?? 0;
-        c.Target = AudioMath.MusicTarget(c.SoundId == CurrentSoundId, volume, owner.Ducked);
+        var record = owner.Library.RecordOfEntry(c.SoundId);
+        int volume = record?.Volume ?? 0;
+        c.Target = c.SoundId != CurrentSoundId ? 0f
+            : owner.Ducked ? owner.Rules.Ducking.Volume(new DuckingQuery(SoundPlayerKind.Music, record, volume)) : volume;
         c.Current = AudioMath.Ramp(c.Current, c.Target, AudioMath.MusicRamp, dt);
         output.SetGain(c.Channel, AudioMath.MusicGain(c.Current));
     }
@@ -134,8 +140,10 @@ public sealed class MusicPlayer
 /// <summary>
 /// <c>ai::audio::SoundPlaylist</c> (0x34, S 0056eb30; audio.md §3.6): in a match, a melody track of a random tribe, then a
 /// percussion track of the same tribe, without end, each next track starting 2 s before the current one ends, cross-faded by
-/// the music player. A forced group (a briefing, the battle loop) stops the rotation while it lasts.
+/// the music player; which track is <c>audio.pickTrack</c>'s (<see cref="ITrackPickRule"/>, the base game's the original's
+/// draws). A forced group (a briefing, the battle loop) stops the rotation while it lasts.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class SoundPlaylist
 {
     /// <summary>
@@ -243,28 +251,31 @@ public sealed class SoundPlaylist
     }
 
     /// <summary>
-    /// <c>SoundPlaylist::Update</c> S 0056e190.
+    /// <c>SoundPlaylist::Update</c> S 0056e190: when the next track is due and nothing is forced, <c>audio.pickTrack</c> names
+    /// it (<see cref="ITrackPickRule"/>): a melody, which makes its tribe the current group (none: asked again at the next
+    /// update), or the current group's percussion (none: skipped); a random variant of the record plays, and the next track is
+    /// due 2 s before its end.
     /// </summary>
     internal void Update(float dt)
     {
         Elapsed += dt;
         if (ForcedGroup != -1 || Elapsed <= NextStartTime) return;
+        var pick = owner.Rules.PickTrack.Pick(new TrackPickQuery(PickNewGroup, CurrentGroup, melodies, percussion, owner.Random));
         if (PickNewGroup)
         {
-            if (melodies.Count == 0) return;
-            var (tribe, group) = melodies.ElementAt(owner.Draw(melodies.Count));
-            Start(group);
-            CurrentGroup = tribe;
+            if (pick.Record == -1) return;
+            Start(pick.Record);
+            CurrentGroup = pick.Tribe;
             PickNewGroup = false;
             return;
         }
-        if (percussion.TryGetValue(CurrentGroup, out var beat)) Start(beat);
+        // a record's id is a hash, negative as often as not: −1 alone is none
+        if (pick.Record != -1) Start(pick.Record);
         PickNewGroup = true;
     }
 
-    void Start(List<int> group)
+    void Start(int id)
     {
-        int id = group[owner.Draw(group.Count)];
         int entry = owner.PickRandomVariant(id);
         owner.PlayMusic(entry);
         NextStartTime = output.Duration(entry) + Elapsed - Overlap;
@@ -276,6 +287,7 @@ public sealed class SoundPlaylist
 /// after it is asked for, at full gain on the voice bus (the original's category 2, shared with the interface; a bus of its
 /// own here), paused with the game.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class VoiceOverPlayer
 {
     /// <summary>
@@ -362,7 +374,7 @@ public sealed class VoiceOverPlayer
             // VoiceOverPlayer_ApplyVolume S 0056df80: trunc(category 2 × 255), the category being the bus's
             output.SetGain(Channel, 1f);
             output.SetPaused(Channel, false);
-            owner.NoteStarted("voice", -1, -1);
+            owner.NoteStarted(SoundPlayerKind.Voice, -1, -1, file: Path);
             return;
         }
         if (!output.IsPlaying(Channel)) Stop();

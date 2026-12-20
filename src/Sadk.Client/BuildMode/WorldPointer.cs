@@ -18,6 +18,8 @@ public sealed class WorldPointer
     readonly Node owner;
     readonly MapRenderer renderer;
     readonly ISimHost host;
+    // the world's mod set, whose placement classes' looks (PlotLooks) give the cursor's icon
+    readonly NamedImplementations? named;
     readonly WatchedAnswer<StreetCursor, StreetCursorAnswer> streetCursor = new();
     readonly WatchedAnswer<HoverQuestion, HoverAnswer> hover = new();
     readonly CurrentMatch match;
@@ -39,6 +41,7 @@ public sealed class WorldPointer
         this.owner = owner;
         this.renderer = renderer;
         this.host = host;
+        named = (host as SimHost)?.Named;
         this.match = match;
         this.local = local;
         this.flags = flags;
@@ -114,13 +117,14 @@ public sealed class WorldPointer
         var camera = renderer.Camera;
         var origin = camera.ProjectRayOrigin(screen);
         var dir = camera.ProjectRayNormal(screen);
-        var hit = WorldPicks.MapObject(picks, e => WorldPicks.Bounds(renderer, e), e => WorldPicks.OwnTest(renderer, e, origin, dir), origin, dir);
+        var hit = WorldPicks.MapObject(picks, renderer, origin, dir);
         return WorldPicks.Building(hit, picks, host.World.Map);
     }
 
     WorldHits Hits(Vector3 origin, Vector3 dir)
     {
-        var hit = WorldPicks.MapObject(picks, e => WorldPicks.Bounds(renderer, e), e => WorldPicks.OwnTest(renderer, e, origin, dir), origin, dir);
+        // every frame (the hover tooltip's probe): the pick without delegates
+        var hit = WorldPicks.MapObject(picks, renderer, origin, dir);
         var ship = renderer.Services.Get<Characters.ICharacterPlaces>() is { } characters
             ? WorldPicks.Ship(characters, Ships, origin, dir, Sadk.Presentation.Rendering.PresentationClock.Current.Game) : EntityId.None;
         return new WorldHits(WorldPicks.Building(hit, picks, host.World.Map), ship, WorldPicks.Route(hit));
@@ -158,13 +162,18 @@ public sealed class WorldPointer
         var origin = camera.ProjectRayOrigin(mouse);
         var dir = camera.ProjectRayNormal(mouse);
         var settler = renderer.Services.Get<Characters.ICharacterPlaces>() is { } characters ? HoverPicks.Character(characters, origin, dir) : EntityId.None;
-        var buildings = renderer.Services.Get<Buildings.IBuildingPlaces>();
         var hits = Hits(origin, dir);
         // a standing question of what the mouse is over, made anew only when that changes
         var q = hover.Question;
         if (q is null || q.Local != local || q.Cell != hovered || q.Settler != settler || q.Hits != hits) q = new HoverQuestion(local, hovered, settler, hits);
-        return hover.TryAnswer(host, w, q, out var answer) ? answer.Pick(id => buildings?.Node(id.Value) is not null) : null;
+        return hover.TryAnswer(host, w, q, out var answer) ? answer.Pick(buildingDrawn ??= BuildingDrawn) : null;
     }
+
+    // whether the building layer draws a building, as the hover answer's pick asks it: one delegate for every frame (a lambda
+    // over a local would make its closure where Probe begins)
+    Func<EntityId, bool>? buildingDrawn;
+
+    bool BuildingDrawn(EntityId id) => renderer.Services.Get<Buildings.IBuildingPlaces>()?.Node(id.Value) is not null;
 
     /// <summary>
     /// The cursor's pictures after the frame's pick (<c>Cursor::Update</c> S 0078a2b0): in street placement the slope markers
@@ -196,7 +205,7 @@ public sealed class WorldPointer
         if (!hovered.IsNone && !placing && renderer.Map is { } map)
         {
             uint f = flags(hovered);
-            icon = f == 0 || HoverOverride.IsNone && BuildingAt(owner.GetViewport().GetMousePosition()).IsValid ? -1 : ConstructionIcons.IconIndex(f);
+            icon = f == 0 || HoverOverride.IsNone && BuildingAt(owner.GetViewport().GetMousePosition()).IsValid ? -1 : ConstructionIcons.IconIndex(f, PlotLooks.For(named));
             ground = map.Geometry.CellCenter(hovered);
             ground.Y = map.Geometry.HeightAt(ground.X, ground.Z);
         }

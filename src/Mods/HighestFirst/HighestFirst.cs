@@ -10,31 +10,27 @@ namespace HighestFirst;
 /// </summary>
 public sealed class HighestFirstMod : IMod
 {
-    public void OnLoad(ModContext ctx) => ctx.AddSettingsStage(new HighestFirstSettings());
+    public void OnLoad(ModContext ctx) { }
 }
 
 /// <summary>
 /// The mod's switch, a match setting as core.game's are: a match starts with the options' value and keeps it.
 /// </summary>
-public sealed class HighestFirstSettings : ISettingsStage
+[OptionsSection("highestfirst", Title = "!highestfirst", Tab = "game")]
+[MatchSetting(Switch, Default = true, Description = "A barracks promotes its highest soldier first")]
+public static class HighestFirstSettings
 {
     /// <summary>
     /// <see cref="HighestFirst"/> on or off.
     /// </summary>
     public const string Switch = "highestFirst";
-
-    public void Declare(ModSettings settings)
-    {
-        settings.Section("highestfirst", "!highestfirst", tab: "game");
-        settings.Bool(Switch, true, SettingScope.Match, "A barracks promotes its highest soldier first");
-    }
 }
 
 /// <summary>
 /// <c>military.promotionOrder</c> reversed: the target levels the rules below try, highest first. The level made is then the
 /// highest one the output stock can pay for, so the highest soldier that can rise rises.
 /// </summary>
-[Rule(Setting = HighestFirstSettings.Switch)]
+[SlotImplementation(Setting = HighestFirstSettings.Switch)]
 public sealed class HighestFirst(IPromotionOrderRule below) : PromotionOrderLayer(below)
 {
     public override IReadOnlyList<int> Levels(in PromotionOrderQuery query)

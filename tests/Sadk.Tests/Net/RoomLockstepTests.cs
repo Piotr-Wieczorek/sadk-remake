@@ -54,7 +54,7 @@ public sealed class RoomLockstepTests
         {
             var s = sessions[i];
             // a world without a map takes its players from Players; the seats are the session's start positions
-            var setup = s.BuildRoomSetup(new MapRef("test", ""), t => t) with { Map = null, Players = new[] { 0, 1 } };
+            var setup = s.BuildRoomSetup(new MapRef("test", "")) with { Map = null, Players = new[] { 0, 1 } };
             Assert.Equal(MapTypes.FreeGame, setup.MapType);
             Assert.True(setup.Network);
             Assert.Equal(i == 0 ? SlotKind.LocalHuman : SlotKind.RemoteHuman, setup.Slots[0].Kind);
@@ -96,13 +96,14 @@ public sealed class RoomLockstepTests
     public void TheSetupIsFilledSlotBySlotIntoTheSeatsOfTheirStartPositions()
     {
         var hub = new LoopbackHub();
-        var opts = new NetSessionOptions { Name = "host", Guid = NetGuid.New(), Tribe = 2 };
+        // the slots carry nations' ids (here made up): the setup takes them as they are
+        var opts = new NetSessionOptions { Name = "host", Guid = NetGuid.New(), Tribe = 102 };
         using var host = NetSession.HostRoom(hub.Host(), TestCatalog.Commands, opts, "map", NetGuid.Empty, maxPlayers: 3);
         // slot 1 an AI at start position 2; slot 2 closed, also at start position 2: the later slot takes the seat
-        Assert.True(host.SetSlotSetup(1, SlotKindNet.Ai, tribe: 1, team: 1, colour: 3, playerIndex: 2));
+        Assert.True(host.SetSlotSetup(1, SlotKindNet.Ai, tribe: 101, team: 1, colour: 3, playerIndex: 2));
         Assert.True(host.SetSlotSetup(2, SlotKindNet.Closed, tribe: -1, team: -1, colour: -1, playerIndex: 2));
 
-        var setup = host.BuildRoomSetup(new MapRef("maps/map", "h"), t => t < 0 ? -1 : 100 + t);
+        var setup = host.BuildRoomSetup(new MapRef("maps/map", "h"));
 
         Assert.Equal(MapTypes.FreeGame, setup.MapType);
         Assert.Equal(SlotKind.LocalHuman, setup.Slots[0].Kind);
@@ -116,7 +117,7 @@ public sealed class RoomLockstepTests
         Assert.Equal(SlotKind.Closed, setup.Slots[2].Kind);
         Assert.Equal(-1, setup.Slots[2].Tribe);
         // the slots at and above the player count, without a start position, go into the seats of their slot indices
-        for (int seat = 3; seat < SessionDescription.SlotCount; seat++)
+        for (int seat = 3; seat < SessionDescription.DefaultSlotCount; seat++)
             Assert.Equal(SlotKind.Closed, setup.Slots[seat].Kind);
     }
 
@@ -130,7 +131,7 @@ public sealed class RoomLockstepTests
         d.Slots[1].ResetToOpenRoom(1);
         d.Slots[1].Team = -1;
         d.Slots[2].SetupClosed();
-        for (int i = 3; i < SessionDescription.SlotCount; i++) d.Slots[i].Clear();
+        for (int i = 3; i < SessionDescription.DefaultSlotCount; i++) d.Slots[i].Clear();
 
         Assert.True(d.AssignRandomPlayerIndicesAndTeams(new Random(5)));
 
@@ -141,7 +142,7 @@ public sealed class RoomLockstepTests
         Assert.Contains(d.Slots[2].PlayerIndex, new byte[] { 1, 2 });
         Assert.InRange(d.Slots[1].Team, 0, 2);
         Assert.InRange(d.Slots[2].Team, 0, 2);
-        for (int i = 3; i < SessionDescription.SlotCount; i++) Assert.Equal(0xff, d.Slots[i].PlayerIndex);
+        for (int i = 3; i < SessionDescription.DefaultSlotCount; i++) Assert.Equal(0xff, d.Slots[i].PlayerIndex);
     }
 
     [Fact]

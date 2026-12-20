@@ -17,7 +17,7 @@ public readonly record struct SoldierUpgradeQuery(int Player, int Kind);
 /// (<see cref="CoreGameSoldierUpgrade"/>) starts at level 1, so a promotion only raises a soldier.
 /// </summary>
 [ModApi]
-[GameRule("military.soldierUpgrade")]
+[Slot("military.soldierUpgrade")]
 public interface ISoldierUpgradeRule
 {
     /// <summary>
@@ -35,19 +35,9 @@ public interface ISoldierUpgradeRule
 /// </para>
 /// </summary>
 [ModApi(Since = "0.3")]
-[Rule]
+[SlotImplementation]
 public class CoreGameSoldierUpgrade : ISoldierUpgradeRule
 {
     /// <inheritdoc/>
     public virtual int FirstLevel(in SoldierUpgradeQuery query) => 1;
-}
-
-/// <summary>
-/// The former name of <see cref="CoreGameSoldierUpgrade"/>, from when core.game's <c>military.soldierUpgrade</c> was the
-/// original's. It registers no rule of its own.
-/// </summary>
-[ModApi]
-[Obsolete("renamed CoreGameSoldierUpgrade, core.game's military.soldierUpgrade (it starts at level 1); removed in 0.4", DiagnosticId = "SADK0002")]
-public class OriginalSoldierUpgrade : CoreGameSoldierUpgrade
-{
 }

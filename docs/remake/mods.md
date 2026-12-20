@@ -83,6 +83,7 @@ its own (assets.md §5.1). The base game's rules are the fixed ones (§9.4, §14
     <Requires id="core.game" version="^0.2"/>
     <Optional id="more-goods" version="^2.1"/>
     <Incompatible id="old-brewery"/>
+    <LoadBefore id="brewery-extras"/>
   </Dependencies>
   <Assemblies>
     <Simulation>bin/BreweryYeast.dll</Simulation>
@@ -100,7 +101,9 @@ its own (assets.md §5.1). The base game's rules are the fixed ones (§9.4, §14
 - **Engine**: the range of engine API versions the mod was built against. The engine refuses mods outside the
   range with a message instead of failing inside the mod.
 - **Dependencies**: `Requires` must be present in a matching version; `Optional` is ordered before this mod when
-  present; `Incompatible` must be absent. Version ranges use the npm/Cargo syntax (`^1.0`, `>=1.2 <2`).
+  present; `Incompatible` must be absent. Version ranges use the npm/Cargo syntax (`^1.0`, `>=1.2 <2`). `LoadBefore`
+  orders the named mod after this one when it is present, and does nothing else: no dependency, no use of its types
+  (§5) [implemented, 0.4.0].
 - **Assemblies**: the entry assemblies per side; their private dependencies sit next to them in `bin/`. A source mod
   names folders of C# sources instead (`<SimulationSources name="BreweryYeast">src/</SimulationSources>`,
   `<ClientSources>`, §7.5); a mod may have both kinds.
@@ -136,8 +139,10 @@ problem on the mods screen; the other mods stay usable.
    cycle stops with a message listing it. The built-in mods come before every other mod (core.mainmenu, then
    core.game, by core.game's Optional dependency), so their asset layers lie directly above the installation.
    [implemented 2026-10-22]
-3. No mod is ordered by its id; a mod that builds on another's rules (§14 item 7) names it as a dependency.
-   [implemented]
+3. No mod is ordered by its id; a mod that builds on another's rules (§14 item 7) names it as a dependency. A mod that
+   must come before another without depending on it (its rules to be wrapped by the other, its files shadowed by the
+   other's) names it in `<LoadBefore id="…"/>`: an edge of the sort when both are in the set, closing a cycle like any
+   edge; a mod cannot name a built-in mod there. [implemented; `LoadBefore` 0.4.0]
 
 This one order is used everywhere a mod's position matters: the data stages, the order in which Harmony patches are
 applied, the virtual file system's layers (a later mod's file shadows an earlier one's), the merge and patch order
@@ -159,20 +164,57 @@ the counterpart of today's "hook order = load order" rule for sadkmod mods.
 | 6 | freeze: resolve references, assign indices, validate, checksum (§6.5) | engine |
 | 7 | presentation documents: merge, patch, parse; asset references checked (§6.6) | engine |
 | 8 | runtime registration resolved: system order, command ids, Lua libraries, render kinds (§6.7) | engine |
-| 9 | main menu | — |
+| 9 | ready: every entry point's `OnReady` (§7.2), the simulation ones first | each mod in order |
+| 10 | main menu | — |
 
 Per match, the map's package is mounted on top of the file system and its script is loaded ([lua.md](lua.md) §4).
-Nothing above step 9 runs again for a match unless the mod set changes (§9.3).
+Nothing above step 10 runs again for a match unless the mod set changes (§9.3).
 
 ### 6.2 Settings stage [draft]
 
-Each mod declares its settings in C# (`ISettingsStage`) or in `data/settings.lua`. Three scopes, after Factorio:
+A setting is declared once, on the code that reads it [implemented, 0.4.0]: `[StartupSetting]`, `[MatchSetting]` and
+`[UserSetting]` (`ModSettingAttribute`) with a `Default` carry the default (whose type is the setting's, on a property the
+property's), the bounds, the choices, the description, the section and an order; on a property of a rule, a piece or a
+system the setting's value is then the property's, on a class it declares a switch or a value the mod reads itself.
+`[OptionsTab(id, Title)]` adds a tab, `[OptionsSection(id, Title, Tab)]` places a section, and `Unlisted = true` keeps a
+setting out of the options (stored and read as any). The base game declares its own user settings the same way
+(`CoreGameSettings`, `MainMenuSettings`, `EditorSettings`: attributes on the class, no stage). The mod set writes the stage from them: step 4 runs the stages the mod
+added (`ISettingsStage`, `ctx.AddSettingsStage`: settings declared in code, tabs and sections), then declares what the
+mod's code declares by attribute, the classes in the order of their full names, a class's own before its properties' in
+source order, stably by `Order` (`ModSettings.DeclareMod`); a default of another type than its property's is a load error
+naming the property. An attribute without a default only names a setting declared elsewhere. Simulation code reads a
+setting through such a property, never by its name: the analyzer `SADK1003` (`src/Sadk.Analyzers/SettingReadAnalyzer.cs`)
+makes a call of `ModSettings.Get`/`Value`/`GetMatchDefault`/`MatchDefault`/`NextValue` or `MatchSettings.Get`/`Value` an error
+in a compilation that references the engine and not Godot: core.game's simulation, the repository's mods
+(`src/Mods/Mod.props`), every mod built with the SDK (`sdk/analyzers/Sadk.Analyzers.dll` in `sdk/Mod.props`) and a source
+mod's simulation part (the game runs the SDK's analyzers over every part; the open-by-default rule in the same assembly checks
+only a project that sets `SadkOpenByDefault`) [implemented, 0.4.0]. The check is per compilation and that is exact: the
+simulation runs only a mod's simulation code (`SimulationCatalog` reads `LoadedMod.SimulationCode`), which is an assembly
+or a source part without Godot (`ModSet.AddSimulationCode` refuses a simulation assembly that references Godot, a
+simulation part is compiled without it); an assembly with client code, a mod's only one included, holds no code the
+simulation runs, so a check per file or namespace there would find nothing to protect and would flag client code. Four scopes, the first three after Factorio:
 
 | Scope | Meaning | In multiplayer |
 |---|---|---|
 | `startup` | read during the data stage; changes the registry | part of the mod set's identity; the host's values win; changing one needs the data stage again |
 | `match` | read by simulation code at run time (rules, named pieces, systems) | stored in the match, its saves and its command log; set by the host before the match, fixed for the match; every peer takes the host's values, and the join compares the mod set with each match setting at its declared default |
+| `slot` | a value per player slot, read by simulation code at run time like a match setting ([mod-surface.md](mod-surface.md) P18) | the match set-up's (`MatchSlot.Values`): saved and logged with it, carried with it from the host to every peer; fixed for the match |
 | `user` | presentation and input only | local; never read by simulation code |
+
+**The slot scope** [implemented, 0.4.0]. `[SlotSetting]` declares a setting whose values are the match set-up's, slot by slot:
+`MatchSlot.Values` holds a slot's own values by the setting's full name as text, and a slot without one has the declared
+default. A property of a rule, a named piece or a system takes every slot's value as an `IReadOnlyList<T>` of the setting's
+type, by slot index, when the world is made (`MatchSettings.SlotValues`); such a class is made for each world, as one that
+reads a match setting. The profile keeps no value of a slot setting and the options show none: the set-up chooses it. A
+set-up writes the values only when a slot holds one (`MatchSetup.Form` 8), a match records the values that differ from the
+default in its identity (`MatchIdentity.SlotSettings`, form 6) and adds them to its checksum (`MatchSettings.SlotRecord`), and
+a rule's record names none of them; so a set-up, a save, a log and a session description without slot values keep their
+bytes, and an older set-up (forms 1 to 7) reads with none. A value for a setting no mod of the set declares, or one that does
+not fit, is a warning of the world's build, and the slot keeps the default. A room whose description carries the host's
+set-up (`NetSession.Host`) gives its guests the values with it; the slot list of `core.game.match` carries them as
+`;name=value` after a slot's fields (`MatchSetups.ParseSlots`). [TODO] the free game's and the room's slot rows show no
+control for a mod's slot setting, and a room that builds its set-up from the session's slots (`BuildRoomSetup`: the online
+lobby's and the LAN's rooms) carries none (`docs/known-bugs.md`).
 
 A setting's name is `<mod id>.<name>`: a mod declares only in its own namespace (a dotted name that starts with another
 id is refused at its settings stage). `ModSettings.Get`/`Value` read startup and user settings; a match setting read
@@ -192,8 +234,9 @@ with the switch off does not have the layer in its rule chain; a rule's property
 match's value when its world is made. [implemented, sadk-remake cc7eb02; match settings e04a758] Named pieces and systems
 take match settings the same way: a match with a piece's switch off does not have it in its stack, a piece's
 `[MatchSetting]` property takes the match's value (each world builds the stacks that hold such a piece anew, so a piece
-keeps no match state), and a system switched off is not made for the match; the match identity records the stacks with
-their values and the systems it made ([mod-surface.md](mod-surface.md) P17). A LAN room carries the host's match settings
+keeps no match state), and a system switched off is not made for the match; a system's `[StartupSetting]` and
+`[MatchSetting]` properties take their values when its world makes it [0.4.0]; the match identity records the stacks with
+their values and the systems it made ([mod-surface.md](mod-surface.md) P17), the match settings their values. A LAN room carries the host's match settings
 to its joiners as the online room does. [implemented, sadk-remake 223d594]
 
 **Where a mod's settings show** [implemented, sadk-remake 2026-10-25; the maintainer, 2026-10-19]: a mod chooses where
@@ -209,7 +252,9 @@ placement changes: who owns a setting, where it is stored and its scope stay as 
   mod's user settings first, its startup settings under the startup note.
 - There is no Mods tab. A mod that names no place, or names a tab no loaded mod adds, gets a tab of its own under its
   title [the remake's own default].
-- The API, in the settings stage: `ModSettings.Tab(id, title)` adds a tab; `Section(id, title?, tab?)` opens a
+- By attribute, every class's `[OptionsTab]` first, then every class's `[OptionsSection]`, then the settings; a setting
+  names its section (`Section`), else stands in the mod's own, or in none (`Unlisted`).
+- The API, in a settings stage of code: `ModSettings.Tab(id, title)` adds a tab; `Section(id, title?, tab?)` opens a
   section that the settings declared after it (to the end of the stage) stand in; `Unlisted()` keeps the settings
   after it out of the options (stored and read as any). A section id taken already becomes `<mod id>.<id>`; a tab
   added twice is reported and its sections go to the first.
@@ -220,8 +265,21 @@ placement changes: who owns a setting, where it is stored and its scope stay as 
 - Both options screens are made from the registry: core.game's panel in the original's look (a section named like one
   of the original's groups takes that group's bar and title; tab buttons beyond the template's eight go on along its
   row, 90 apart [the remake's own]) and the engine's own screen without core.game (which has no key bindings).
+- **The settings sections** [implemented, 0.4.0]: an item `<section type>.<property>` names a setting of a section
+  registered in `EngineOptions.Sections` (`SettingsSections`: the object, its owner and the prefix of its controls'
+  names; the engine registers its six, `RenderSettings` .. `UpdateSettings`), and the builder, both screens and the panel
+  find it there, not in a list of types. Where a section is stored is the host's (`GameFolderSettings.Bind`): [TODO] a
+  section a mod registers is shown and changed, but neither stored nor placed by anything yet.
+- **Typed items** [implemented, 0.4.0]: core.game's panel makes each setting an `OptionsItem` (its descriptor, control
+  name, label and a list's values with their texts; `OptionsItem.OfEngine`, `OfMod`) and shows it by the first control
+  kind that takes it (`OptionsControlKinds.Of`): the kinds a mod registers on `OptionsControlKinds.Registry`
+  (`OptionsControlKind`: `Shows`, its layout element made from the options layout's templates, `Bind`), then the base
+  kinds: a switch, a list, a range with its typed value, a free text (a mod's other settings; an engine setting no kind
+  takes is not shown). The panel binds each control by the kind that made it. The original's own controls, the window's
+  size, the screen, the preset, the language, the volumes and the key bindings keep their own elements. [TODO] the
+  engine's own screen (`Sadk.Game` `OptionsScreen`, without core.game) builds its mod rows by the setting's type still.
 
-Declarations are validated: `Choice(...)` and ranged `Int`/`Float`; `SetPending`/`NextValue` hold a startup
+Declarations are validated: `Choice(...)` and ranged `Int`/`Float`, the attributes' defaults alike; `SetPending`/`NextValue` hold a startup
 setting's next value; `TitleOf` gives the owning mod's title for its own tab and its untitled sections. [implemented
 with the options panel]
 
@@ -253,8 +311,9 @@ reproduced). The simulation's rules are no option: the base game's are the fixed
 
 Three sub-stages; each runs over all mods in load order before the next starts [binding]. In each sub-stage a
 mod's C# part runs first (`IDataStage.Definitions` / `Updates` / `FinalFixes`), then its XML definitions
-(`defs/*.xml`, §14.1: entries in the definitions sub-stage, `<Update>` elements in the updates sub-stage), then its Lua
-file (`data.lua` / `data-updates.lua` / `data-final-fixes.lua`).
+(`defs/*.xml`, §14.1: entries in the definitions sub-stage, `<Update>` elements in the updates sub-stage, the `<Update>`
+elements of a `<FinalFixes>` element in the final fixes), then its Lua file (`data.lua` / `data-updates.lua` /
+`data-final-fixes.lua`).
 
 **The content model is the engine's** [implemented, the maintainer's decision 2026-10-15]: the record types
 (`TribeDef`, `GoodDef`, `BuildingDef`, `PatternDef`, …, namespace `Sadk.Engine.Content`), the registry kinds and the
@@ -388,7 +447,7 @@ registration first:
 | systems | ordered by "before / after named system" constraints; ambiguous or cyclic orders are refused [binding §7] |
 | game commands | the original's commands keep their wire ids [binding §6]; a mod's commands get ids from a hash of `<mod id>.<command name>`, checked for collisions |
 | Lua libraries | registered per context (data stage, simulation, UI) — [lua.md](lua.md) §10 |
-| render kinds, asset format loaders, UI parts with code | by name; a later mod replacing a name logs it |
+| render kinds, asset format loaders and importers (assets.md §5.2), UI parts with code | by name; a later mod replacing a name logs it |
 
 ## 7. Code mods
 
@@ -437,7 +496,22 @@ public sealed class BreweryYeast : IMod
 ```
 
 `OnLoad` runs in load order before the settings stage, so patches are in place before any engine code that they
-change runs, and before the JIT has compiled callers that might inline the patched methods. `ModContext` gives
+change runs, and before the JIT has compiled callers that might inline the patched methods. Its settings have no
+values yet and the registry is empty. `OnReady` [implemented, 0.4.0] runs once the whole set is loaded (step 9 of
+§6.1): every setting has its value, the registry is frozen, the simulation's catalog, the presentation documents and
+the intents are built and every mod's `OnLoad` has run; it is where a mod reads its settings and the registry for work
+that depends on them. Both default to nothing, as `OnUnload` does; an exception in either is a load error of the mod.
+
+**Services** [implemented, 0.4.0]: `ctx.Services` is the set's `ServiceContainer` (§14.5): the engine offers the set's
+`ModSettings`, `Registry`, `VirtualFileSystem`, `RegistrySet` and, where the run has them, `AssetCache`, `TextService`,
+`MapGate` and `MapAdmission`, from the load on also the `SimulationCatalog` and the `PresentationDocuments`; a mod offers
+its own (`ctx.Services.Provide<IWeatherForecast>(forecast)` in `OnLoad`), which a mod that depends on it reads in
+`OnReady` or takes as a constructor parameter. The classes the engine makes for a mod (modes, overlays, handlers,
+listeners, registry entries declared by attribute) get their constructor parameters filled from the mod's own
+`ModContext`, `IntentEmitter` and `ModLog`, then the set's services, then the mod's entry points and its other classes
+(`ModObjects`). The services go with the set.
+
+`ModContext` gives
 the mod its id, its logger, its settings, its folder in the virtual file system and the registration APIs of
 §6.7. A client assembly has its own entry point (`IClientMod.OnLoad(ModContext)`), called after the
 simulation entry points, with the presentation registrations (render kinds, UI parts, input actions, audio). Modes,
@@ -555,7 +629,11 @@ for it.
 - **Render kinds**: new drawing techniques as C# classes registered from a client assembly
   ([renderer.md](renderer.md) §4.4). This is code registration, not a registry entry, in line with [binding] §3.
 - **UI**: layouts and UI parts (XML plus patches), component panels through `IInspectable` [binding §6].
-- **Audio, localisation, fonts**: assets and merged tables; texts per key in a game and a map scope
+- **Audio**: sounds are assets and `sound` records; the music tables, the remake's own sounds and the interface sounds by
+  role are presentation documents (`audio/music.xml`, `audio/sounds.xml`, `audio/ui.xml`); the decisions (audibility,
+  emitter volume, ducking, the playlist's pick, the battle music) are presentation rules and every sound started a
+  `SoundStarted` (§14.5); the audio (`AudioService`) is a service of the set and of a running match.
+- **Localisation, fonts**: assets and merged tables; texts per key in a game and a map scope
   ([assets.md](assets.md) §8), maps' texts and files through overlay folders (assets.md §5.6).
 
 ### 8.3 The simulation never reads an asset [draft]
@@ -774,8 +852,8 @@ The engine holds the vocabulary every mod builds on [the maintainer's decision
 2026-10-15]: the content model (record types, kinds, the `properties` API, §6.3), and the world renderer base with
 the shared shaders, global shader parameters and camera actions ([renderer.md](renderer.md) §2.1, the engine asset
 layer of [assets.md](assets.md) §5.3a). `core.game`'s client entry point only registers its map layers; a mod adds
-layers to maps with `MapLayers.Register` and to other worlds with `WorldLayers.Register(kind, …)`, and disposes the
-registration in its `OnUnload`.
+layers to maps with `ctx.Register(MapLayers.Registry, …)` and to other worlds with `ctx.Register(WorldLayers.Of(kind), …)`;
+the entries are the mod's and go with it (§14.5).
 
 `core.game` is the only built-in mod with simulation code, so of the base game it alone enters the match set (§9.1).
 Its simulation needs no Godot, so the headless runner loads it (tests, replays, the checksum comparison, a dedicated
@@ -1040,8 +1118,13 @@ Work, in this order:
    `Sadk.Presentation` (panels, build-mode display); core.game keeps the original's content and behaviours.
 
 7. **Game rules** [implemented, sadk-remake cc7eb02]. The engine (`Sadk.Engine.Simulation`) declares decisions of
-   the simulation as rules: `[GameRule("area.decision")]` on a small interface whose query is a readonly record
-   struct of engine vocabulary. Implementations are `[Rule]` classes in simulation assemblies, found like systems. A
+   the simulation as rules: `[Slot("area.decision")]` on a small interface whose query is a readonly record
+   struct of engine vocabulary. Implementations are `[SlotImplementation]` classes in simulation assemblies, found like systems.
+   One spelling marks every slot: `[Slot]` on the contract interface (a piece registry with `Pieces = true`, §14.1) and
+   `[SlotImplementation]` on the class, the registry telling a rule from a piece. The old names (`[GameRule]`, `[Rule]`,
+   `[NamedContract]`, `[Named]` and the attributes derived from it) are deprecated names of the same thing (SADK0005, the
+   maintainer's decision of 2026-12-17): a mod written with them loads and runs, the load logs it and the game's start
+   names it (`DeprecatedNames`), and they stop working in a future version. A
    parameterless constructor replaces the layer below; a constructor taking the rule interface wraps it; a class with
    both wraps when a layer is below it, else replaces (the maintainer's decision, 2026-12-17). The mod load order stacks
    them, within a mod by class full name. Rules and named implementations (§14.1) share one resolver, the engine's
@@ -1050,9 +1133,9 @@ Work, in this order:
    byte (`SlotGoldenTests`). Every layer derives from the engine's `Layer<TContract>` (`Below`): a rule's layer class
    from `StackedRule<TRule>`, a named piece with steps from `StackedPiece<TSelf, TContract>`, a command's handler from
    `CommandHandler<T>`. A rule's layer class (`StrikeLayer` for `IStrikeRule`) is written by the slots' source generator
-   `Sadk.Slots.Generator` [implemented, r3-b] for every `[GameRule]` interface of an assembly that references it (the
+   `Sadk.Slots.Generator` [implemented, r3-b] for every `[Slot]` interface of an assembly that references it (the
    engine, core.game, a mod through the SDK's `Mod.props`), one forwarding virtual per member, unless the assembly writes a
-   class of that name itself. `[Rule(Setting = "x")]` names a bool setting, startup or match,
+   class of that name itself. `[SlotImplementation(Setting = "x")]` names a bool setting, startup or match,
    that switches an implementation off. Wrong shapes are load errors naming the mod (no rule interface or two, a bad
    constructor, a wrapper with nothing below it, one rule name used twice).
    - The set is resolved once per mod set, after the settings stage (`SimulationCatalog.Rules`, `World.Rules`,
@@ -1100,6 +1183,10 @@ Work, in this order:
    Acceptance: a mod without C# moves the minimap, adds a button that sends an intent and replaces a panel's layout. A
    mod with C# replaces the minimap's view by its id.
 
+   Built (0.4.0, mod-api.md M12): the one interpreter (`UiBuilder`) with every widget kind global (`engine.widgetKinds`),
+   open widgets (`IUiWidget`), an element's `action="intent"`, fonts and button styles as registries. Open: the panels'
+   own readers (`BuildMenuLayout`, `SelectionLayout`, `OptionsLayout`) still pick their elements out in code.
+
 Constraint: the registered original behaviours run in the original's order with the original's random draws (the
 regression capture holds them; every difference is a named, intended change); a mod that adds a behaviour makes the
 match a modded match (§9.1).
@@ -1111,9 +1198,10 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
 
 - **Named work behaviours** [implemented, sadk-remake r3-behaviours]. A work behaviour is core.game's contract
   (`Core.Game.Work.IWorkBehaviour`, `[ModApi]`; its members drive core.game's `Worker` at its `Building`, so it is not an
-  engine type), implemented through the base class `WorkBehaviour` and registered by name with `[WorkBehaviour("name")]`.
-  The mechanism is the engine's: a class with a `[Named]` attribute (the contract's own attribute derives from it) that
-  implements one `[NamedContract("registry")]` interface is collected, as rules and systems are, into a `NamedRegistry`
+  engine type), implemented through the base class `WorkBehaviour` and registered by name with `[SlotImplementation("name")]`.
+  The mechanism is the engine's: a class with a `[SlotImplementation("name")]` attribute (or one of its deprecated names:
+  `[Named]` and the contracts' own attributes derived from it) that implements one `[Slot("registry", Pieces = true)]`
+  interface is collected, as rules and systems are, into a `NamedRegistry`
   per contract owned by the simulation catalog (`SimulationCatalog.Named`), owner by owner in load order. A later mod's
   class under a name stands to the earlier one as a rule's implementation does: a public constructor taking the contract
   wraps it (the class gets that object), one without parameters replaces it, a class with both wraps when something is
@@ -1183,7 +1271,7 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
   nested `SlotUse`s, `[OmitWhenEmpty]` so a use without children keeps its canonical form; the type behaviours take too;
   the section is `[OmitWhenEmpty]`, so the base records' canonical form and the registry checksum stay the original data's).
   A rule is the engine contract `IPlacementRule` (`Sadk.Engine.Simulation`, beside the world and map views it reads), a
-  named contract (`[NamedContract("placement")]`) registered with `[PlacementRule("name")]` in a simulation assembly on
+  named contract (`[Slot("placement", Pieces = true)]`) registered with `[SlotImplementation("name")]` in a simulation assembly on
   the named implementations of the work behaviours (`SimulationCatalog.Named`; a later mod's registration of a name wraps
   or replaces the earlier one, the registry goes with the catalog when the set unloads, and a match records a mod's rules
   with the other named implementations, each name's stack bottom first). `GameQuery.CanPlaceBuildingTypeAt` runs a type's rules after the
@@ -1199,7 +1287,9 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
 - **XML definitions** [implemented, sadk-remake r3-defs]. A mod's `defs/*.xml` (root `<Defs>`, files in ordinal name
   order) are read in each sub-stage after the mod's C# part and before its Lua file: in the definitions stage an
   element per entry kind (`<Building key="…" parent="…" type="…">`, element names matched to the kind names without
-  case) defines an entry; in the updates stage `<Update kind="…" key="…">` changes an existing one in the same form.
+  case) defines an entry; in the updates stage `<Update kind="…" key="…">` changes an existing one in the same form; in
+  the final fixes the `<Update>` elements inside a `<FinalFixes>` element of the root change entries after every mod's
+  updates (anything else in it is an error) [final fixes implemented, 0.4.0].
   Attributes and children are the definition's members by name (without case), mapped with the registry's own walker,
   so a mod's subclass fields work too (`type` names a definition class of the engine or of the simulation code of the
   mods loaded so far). Scalars and references are attributes or text (a typed reference is a key, an untyped one
@@ -1227,9 +1317,10 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
   `src/Sadk.Simulation/Work/StepListWork.cs`), a `StepBehaviour` whose `Plan` reads the definition's
   `Production.Behaviour` children in order, one `Job` builder call each (once per production section, the plan kept beside
   it and shared by every worker of the type: `StepListWork.PlanOf`), so a linear job without decisions needs no code:
-  `<Find shore="n|radius"/>` (a query of the step library named by the step's one parameter, its value the argument;
-  `shore`: `TargetQueries.NearestShore`, `radius` the building's `WorkingRadius`; the queries are a list over the step
-  library's own, and a job that needs another query is a coded `StepBehaviour`, whose `Find` takes any `ITargetQuery`),
+  `<Find shore="n|radius"/>` (a registered query named by the step's one parameter, its value the argument: the piece
+  registry `work.targetQuery`, `ITargetQueryKind`, core.game's `work.query.shore` for the word `shore`, a mod's under its own
+  name, `<Find salzfeld.well="radius"/>`; `radius` the building's `WorkingRadius`; a coded `StepBehaviour`'s `Find` takes any
+  `ITargetQuery`, `TargetQueries.Named(name, argument)` a registered one) [implemented, 0.4.0],
   `<WalkTo target="found|door"/>` (the last `Find`'s target, or home), `<Act kind="…" ticks="n"/>` (kinds `handlingFirstHalf`
   2, `handling` 3, `work` 4, `alternativeWork` 5 of `ActionKinds`), `<Carry good="key"/>`, `<Deliver/>`,
   `<Consume/>`, `<Produce good="key" amount="n"/>` (without `good` the building's product, its amount unless `amount` says otherwise;
@@ -1243,14 +1334,19 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
   counted state) stays C#, as RimWorld's job drivers do.
 - **Reacting to the game** [implemented, sadk-remake 1cb6bec]: a mod's system subscribes to the world's events in its
   `Start` (`SimSystem.On<T>`, sim-boundary.md §5.2: delivered right after the command or system that emitted them, inside
-  the tick) and acts through core.game's `[ModApi]` operations. The first one: `VillageSystem.ChangeType(building,
+  the tick; a handler gets its type and every type derived from it, one event's handlers in subscription order, by the
+  engine's one `EventDispatcher`, which the match's `MatchContext.Events` uses too; `On<T>` returns the subscription,
+  disposed to stop) and acts through core.game's `[ModApi]` operations. The first one: `VillageSystem.ChangeType(building,
   type)`, `Building::SetType` S 0055c110 with the hit-point rescale as an upgrade finishes (a type without hit points,
   health 0 as the original's non-military types, takes the new type's health: the original's rescale would divide by
   0 and remove it). The SDK guide's section "Reacting to the game". Those handlers run on the simulation thread
   (sim-boundary.md §4.3) and touch no Godot object; the main thread's twin [implemented, sadk-remake 3cc8402] is the match's
   events, `MatchContext.Events.On<T>` (`MatchEvents`): every event of the published tick records after the ticks, in order,
   after the base game's consumers, where a match part changes nodes from what the events say. A mod shows what it did in the
-  tick by emitting an event of its own there and handling it here. What a part needs of the world beyond its events it
+  tick by emitting an event of its own there and handling it here. The moments that happen often (a good delivered, a need
+  served, a stroke on a site) are made only while they are wanted [implemented, 0.4.0]: a handler of either side wants its
+  type, a record consumer declares it (`MatchEvents.Want<T>`, `World.Interest`), and a base match makes none of them
+  (mod-api.md M5). What a part needs of the world beyond its events it
   asks (`MatchContext.Ask`, a standing `ISimHost.Watch`) or takes from what the main thread has (the fixed values, the
   grid mirror, the roster `MatchContext.Players`): the main thread of a match reads no live world (sim-boundary.md §4.4;
   the SDK guide's "What a part reads of the world"; `ClientBoundaryTests.TheModsInterfaceCodeReadsNoLiveWorld` keeps the
@@ -1310,12 +1406,17 @@ named implementations, the base game's code moves into its base implementation u
   sections code attaches to a definition (core.game's `GoodRulesDef` and `AiGoodRolesDef`, the rules the original ties
   to literal good ids) are data, not components: they are `Def.Attached` (`AttachedSection`, found by type with
   `TryGet<T>`), written under their old canonical name `Components` (`[CanonicalName]`), so the checksum keeps them as
-  before. A component type is the engine contract `IComponentType` (`[NamedContract("component")]`, `[ModApi]`),
-  registered with `[ComponentType("name")]`; it checks a use's parameters at load (`ISlotUseCheck`; `ComponentTypes.Check`
-  also refuses an unknown name, a name listed twice and components on a definition that is no building) and creates one
+  before. A component type is the engine contract `IComponentType` (`[Slot("component", Pieces = true)]`, `[ModApi]`),
+  registered with `[SlotImplementation("name")]`; it checks a use's parameters at load (`ISlotUseCheck`; `ComponentTypes.Check`
+  also refuses an unknown name and a name listed twice, on any kind of definition) and creates one
   `ComponentState` (`[ModApi]`: `Tick`, `Save`, `Load`, `WriteChecksum`, `WriteState`) per instance from a
-  `ComponentContext` (the world, the entity, the use); integers and the simulation's random generator only. Building
-  types first (later settlers and map objects). The village of core.game makes the states when a building's construction
+  `ComponentContext` (the world, the entity, the use, the holder); integers and the simulation's random generator only.
+  A state class's setting properties (`[StartupSetting]`, `[MatchSetting]`, `[SlotSetting]`) take the match's values on every
+  state the type makes, as a system's do when its world makes it [implemented, 0.4.0]: the catalog finds them among the set's
+  `ComponentState` classes (`SimulationCatalog.StateParameters`; one that names a setting no mod declares is a load error)
+  and the store sets them right after `IComponentType.Create`, a load's states included.
+  The states are kept by the engine's **component store** (`World.Components`, `ComponentStore`; below), for every kind
+  of holder. The village of core.game owns the buildings' (`ComponentStore.Claim`) and makes the states when a building's construction
   completes (`IComponentType.OnConstructionSite` makes them at placement), brings them in line with the type when it
   changes (an upgrade: kept by name, the new type's made, the ones it lacks dropped) and after a load, removes them with
   the building and hands them to the new building on a change of owner (`TransferBuildingOwnership`). They live on the
@@ -1328,7 +1429,83 @@ named implementations, the base game's code moves into its base implementation u
   The same content without the counts of buildings enters the checksum (`WriteChecksum`) and the state hash
   (`WriteState`) only while one exists. With no component anywhere every match's checksums, state hashes and saves are
   byte-identical to before (sp04_hayfield with a god player and 69 buildings, MP_2P_steinfjord with a god player,
-  MP_6P_middle_of_nowhere with computer players: per-tick checksums, state hashes every 25 ticks, saves every 500).
+  MP_6P_middle_of_nowhere with computer players: per-tick checksums, state hashes every 25 ticks, saves every 500; the
+  regression capture holds the three).
+- **The component store: state on everything that exists** [implemented, 0.4]. `ComponentStore` (engine,
+  `World.Components`) holds the components of every holder (`ComponentHolder`): an entity of any kind, a player, the
+  world. A component comes to a holder by its type's definition (`Def.Components` on any definition: every entity of that
+  type), by its kind (`IComponentType.AttachTo`: an entity kind's name, `player` or `world`; every holder of the kind) or
+  by operation (`Attach(id, name)`, `Detach`; `ComponentAttached`, `ComponentDetached`). A holder's set
+  (`ComponentSet`) lists the definition's components in the definition's order, then the others by name.
+  - *Life.* The store follows the world's events at their delivery: `EntityAdded` (and `PlayerAdded`) makes the holder's
+    components before the event's handlers run; `EntityRemoved` (and `PlayerRemoved`) drops them after the handlers ran, so
+    a handler still reads them; a removal with `RemoveReason.TypeChanged` keeps them, and the `EntityAdded` that follows
+    brings them in line with the new type; so do the map editor's `Detached` (put back as `Reattached`) and a
+    `Reannounced`. At the end of the world's build it follows the build's events the same way
+    (a map's entities, a save's entities that the save holds no state for) and gives the world its own. A kind a system
+    claims (`Claim`, `IComponentKindOwner`: core.game's buildings) follows that system instead: `Sync`, `Remove`, `Take` and
+    `Give` (a building that changes hands is a new entity), `Restore` for its load.
+  - *Tick.* After the last system of a tick the world ticks the states whose class overrides `ComponentState.Tick`, in
+    the holders' order: the world, the players by index, the entities by kind name (ordinal) and id; a holder's in its
+    set's order. The order follows from names and ids, so it needs no record in the save. A claimed kind's sets are
+    ticked by their system (`ComponentSet.Tick`; the buildings' in the village's vector order, as before the store).
+  - *Save and lockstep.* The sets no system claims are saved in the extension section `world.components` (`Components` v0:
+    per holder its kind, id and count, per component its name and the state's own length-prefixed block), written only
+    while one exists, and enter the world's own part of the lockstep check (`World.CheckParts[0]`), the state hash and
+    `ComputeStateHashes`' `world` entry in the same form, only while one exists. A load reads each block into a state its
+    type makes (`Restore`: listed, by kind, else attached); a component no mod of the set registers and the components of
+    an entity that is not in the world are skipped with a warning.
+  - *Cost.* A mod set without a component type leaves the store inactive: no work per event or tick. Otherwise an entity
+    costs one dictionary read when it appears and when it goes; the tick walks an array of the ticking states that is
+    rebuilt only when one comes or goes; a lookup and a tick allocate nothing (`ComponentStoreTests`).
+  - *Read.* `IComponentView` answers for any entity id and any holder (the store implements it; core.game's village
+    offers it as the world's view). `ComponentAction` reaches any entity's component.
+  - *The shipped mods on it:* Archery's wounds (`archery.wounds` on a settler), Guild's planks (`guild.planks` on a
+    sawmill), WarehouseBan's bans (`warehouseban.bans` on a depot), NavalCombatFix's lent ships, defence holds and waits
+    (`navalcombatfix.lent`, `.hold`, `.pickup`, `.invasionWait` on a ship), BuilderProfession's promise
+    (`builderprofession.promise` on a builder; his look only draws it) and Hill's victory condition (`hill.held` on a
+    player: the ticks it held the hill). A victory condition keeps what it remembers of a player as a component of the
+    player (`ComponentHolder.Player`), of the match as one of the world (`ComponentHolder.World`).
+  - [TODO] the info box's rows are four closed records drawn by a closed switch (`ComponentSectionsView`): a row-kind
+    registry belongs to the presentation registries; a place in the interface and a button's command for a player's or
+    the world's component; a component's view stays a question a box asks on the simulation thread, a stream only where
+    the world's drawing needs it ([mod-api.md](mod-api.md) §5.6). Rows in `docs/known-bugs.md`.
+- **Mod states by name** [implemented, 0.4]. A state machine of the base game that a mod's piece extends (the ship's
+  ferry `navy.ferry`, mission `navy.militaryMission` and expedition `navy.expedition`, the street carrier `carrier.street`,
+  the soldier `military.soldierJobs`, a mod's own settler class `NamedSettler`) takes states of the mod's own as `ModState`s: declared once by name, the mod's
+  id first (`new ModState("fleet.docked")`), numbered by the name alone (`ModStates.IdOf`: 0x100 plus the low 30 bits of the
+  name's FNV-1a hash), so a state's number is the same in every load order and every mod set, two mods extending one piece
+  never share one, and the ship's or settler's own state field saves it in the original's four bytes with no record of
+  names. The base game's states keep the original's numbers, all below 0x100. The catalog's load (`SimulationCatalog`)
+  reads every static `ModState` field of a mod's simulation types and refuses a name two mods declare and two names with
+  one number (`ModStateTests`); a save holding a mod state loads in it under the other load order (`NavyPieceTests`). The
+  shipped mods' states: Fleet's `fleet.docked`, NavalCombatFix's `navalcombatfix.pickup` and its invasion's eight
+  `navalcombatfix.invasion.*`, Heralds' `heralds.walking` and `heralds.calling`. The soldier's states are dispatched through a
+  table the match builds once from the piece (`SoldierStateTable`, the mod's states declared by name beside the base game's),
+  and without a mod's piece the base game's switch runs directly (`MilitarySoldierStatesTests`).
+- **Grid layers** [implemented, 0.4.0; mod-api.md M7, api-15]. A mod's per-cell state of the map is a declared layer: a piece
+  of `map.gridLayer` (`IGridLayerType`, usually over `GridLayerType<T>`: an unmanaged element type, `PerPlayer`, `Extent`
+  cells or vertices), `[SlotImplementation("alchemy.heat")]`. The world keeps its values (`World.GridLayers`,
+  `GridLayerStore`; a system takes the handle `GridLayer<T>` once), sized to the map, a plane made when it is first written
+  (so a per-player layer costs memory only for the players it is written for); writes through the handle (`Set`, `Fill`,
+  `Write` with the changed rectangle) mark their 16 × 16 tiles (`DirtyTiles`). The store saves the held planes in its own
+  section (`world.grids`, only while one is held), writes the layers into the state hash and into parts of the lockstep's
+  check of their own (`world.grids`, in pieces of 65,536 cells as the map's grids), and publishes each layer beside the map's
+  grids (`GridLayerStore.Published`, which the tick driver's patcher takes), so its changes travel as grid patches and the
+  main thread reads the grid mirror's copy by name (`IMapView.Layer<T>(layer, player)`, which the live map answers too, for
+  the map's own grids as well). An entity kind's object layer is the grid of its name (`MapLayer.ObjectsOf(kind)`,
+  `objects.<kind>`): the map's own for flag, building, street and deposit, a layer of `EntityId` a mod declares under that
+  name for its kind, read by the kind with `IMapView.ObjectAt(cell, kind)` (on the live map also `MapSystem.ObjectsInRow(y,
+  kind)`) and written with `MapSystem.SetObject(cell, kind, id)` and `ClearObject(cell, kind)`; core.game's own readers ask
+  by the kind they mean (each the one base kind the original's code path reads; a geologist's dig reservation, which has a
+  layer but no kind, stays `CellLayer.DigReservation`). A load skips a plane of a layer the set lacks, of another value size or map size, with a
+  warning. A map of the remake's format keeps each layer's held planes in a section of its own (`world.grids.<layer>`, owned by
+  the declaring mod), which a world built from the map starts with and the map editor's Resize moves (docs/remake/map-editor.md
+  §6). The catalog refuses a layer of a type with a reference inside, one that takes a map grid's name and an object layer
+  by its name that holds no `EntityId`. The listing is
+  one by name: the map's own grids (the `[PublishedGrid]` classes, their values the map system's, saved in the map part as the
+  original's) first, the declared layers after them. A match that declares none has no section, part or patch of them
+  (`GridLayerTests`).
 - **Panel sections** [implemented, sadk-remake s2-components]. A component state that implements `IInspectable`
   (`[ModApi]`) has a title (a text key) and describes rows: `ComponentText` (a text key), `ComponentBar` (a label, a value
   and its maximum, drawn as `value/maximum` and a bar), `ComponentGood` (a good and a count) and `ComponentButton` (a text
@@ -1377,28 +1554,37 @@ The in-match selection's closed sets become open registries, before the panel se
   (the sacrifice boxes), and its shown instance (`InfoBoxPart`, `[ModApi]`, one per opening): `Update` reads its content
   from the views every frame into its own fields and buffers (no content record per frame), `Build` makes its members,
   `Refresh` writes them through the view, which writes a list or a picture only when it changed. The boxes register by
-  name (`InfoBoxes.Register`, a `NamedRegistry`) from core.game's client entry (`OriginalInfoBoxes`, the original's
-  boxes moved as they are with their addresses); a mod's registration is owned by its `ModContext` and goes with it. The
-  choice stays the original's rule (`SelectionRules.Compute`, `MenuSelection_ComputeSelectionKind` S 006156a0, moved as it
-  is) and returns a name; a mod's choice rule (`InfoBoxes.RegisterChoice`) is asked first, the last registered first,
-  and gives a name or none to leave the choice to the next rule. Nothing changes on screen.
+  name (`InfoBoxes.Registry`, §14.5) from core.game's client entry (`OriginalInfoBoxes`, the original's
+  boxes moved as they are with their addresses); a mod's entry is its own and goes with it. The
+  choice is the presentation rule `selection.box` (`ISelectionBoxRule`), whose base is the original's rule
+  (`SelectionRules.Compute`, `MenuSelection_ComputeSelectionKind` S 006156a0, moved as it is) and returns a name; a mod's
+  layer gives its own box's name or leaves the choice to the rule below it. The base game's boxes take their actions from
+  the presentation rule `selection.actions` (`ISelectionActionsRule`, base `SelectionRules.ActionsFor`). Both reach the menu
+  selection and its copies on the simulation thread as `SelectionDecisions`, fetched once per match. Nothing changes on
+  screen.
 - **Actions.** An action of the four buttons (`SelectionAction`, `[ModApi]`) has a name (the base game's are the original's
   `g_ActionNames`, `Action_Building_Destroy`, …, which also key the layout's failure texts `<Name>_<code>`), the
   original's number where it has one, its tooltip, its icon cell (or an own picture), red or green, whether it asks for
   confirmation, its availability with the failure code for a selection (`RefreshAvailability` S 00623da0), the typed
   command it sends or its own step (`ExecuteAction` S 00623730), and the action a button shows instead (the swaps of
-  6/7 and 15..20). They register by name (`SelectionActions.Register`; `GameActions.Original` the original's 30); a box
-  lists its actions by name, and a mod adds an action to any box by name (`SelectionActions.AddToBox`), which takes the
+  6/7 and 15..20). They register by name (`SelectionActions.Registry`; `GameActions.Original` the original's 30); a box
+  lists its actions by name, and a mod adds an action to any box by name (`SelectionActions.BoxActions`), which takes the
   box's first hidden buttons. No command goes by its hex id through reflection.
 - **HUD widgets** [implemented 2026-10-27]. Each widget of the HUD (`HudFrame`, the original's `SetupHud` S 005ed700 reading
   `menuingame.xml`) is a HUD widget (`IHudWidget`, `[ModApi]`) registered by its layout element's name with an order
-  (`HudWidgets.Register(element, order, create)`, a `NamedRegistry` of core.game's client, owned by the registering
-  mod's context): it builds and wires that element (where it goes, its intent, its hotkey, its per-frame refresh, what
+  (`HudWidgets.Registry`, §14.5, the entry the registering mod's): it builds and wires that element (where it goes, its intent, its hotkey, its per-frame refresh, what
   it takes from the match's records). The frame makes one widget per registered name its layout has, in order (the
   order is the drawing order; the base game's follow `SetupHud`'s attach order); the elements under a widget's element
   are built with it, and an element of the layout's root without a widget is left to its owner (the selection's info
   boxes, the pause bar). The base widgets are the frame's former code moved as it is; a mod adds a widget for an
-  element its layout patch adds, or replaces one by name.
+  element its layout patch adds, or replaces one by name. A base widget that needs another built first names it as its
+  anchor (`after:`); what the widgets reach of one another at run time they offer and ask for by interface in the
+  frame's services (`HudFrame.Services`: `IMinimapHud`, `IMessagesHud`, `IGameMenuHud`, `IQuestLogHud`, `IChatHud`, …;
+  `HudWidgetContext.Offer`, `HudFrame.Need`), so a replacement that offers the same interface keeps them working. The
+  in-game menu's entries are a registry (`GameMenu.Registry`: text, intent, order, `OfferedWhen`, `EnabledWhen`; the base
+  game's five emit `core.game.gamemenu.*`), the chat's typed commands too (`TypedCommands.Registry` by line); the intents
+  that click a widget's parts for unattended runs are a handler class of their own (`HudTestHandlers`), apart from the
+  frame's real intents (`HudHandlers`).
 
 ### 14.4 TODO after the refactor [the maintainer, 2026-10-27: to be done, not deferred]
 
@@ -1406,38 +1592,41 @@ The closed dispatch and seams still left after §14.1–§14.3, each on the same
 definition, an implementation registered by name, the base game's code moved as it is and proven byte-identical):
 
 - **Settler classes** [implemented, sadk-remake 6f69bbb]: a good names its class (`GoodDef.SettlerClass`, else the base
-  class of its `SettlerType`); `ISettlerClass`/`[SettlerClass]`, core.game's six as `settler.*` (the creators of
+  class of its `SettlerType`); `ISettlerClass`/`[SlotImplementation]`, core.game's six as `settler.*` (the creators of
   S 00656500, the leave rule of S 005ae160, the class destructors S 0065afb0, S 0065a4e0, S 0065e600); a save reads a
   settler back by its profession's class; `NamedSettler` is a mod's base (its own states from 0x100, `[Saved]` state,
   `WalkTo`/`Act`/`GoHome`). The mod `src/Mods/Heralds` uses them.
-- **Sacrifice effects** [implemented, sadk-remake 5778b7d]: effects by name (`ISacrificeEffect`, `[SacrificeEffect]`,
+- **Sacrifice effects** [implemented, sadk-remake 5778b7d]: effects by name (`ISacrificeEffect`, `[SlotImplementation]`,
   `NamedSacrificeEffect` with `Fire`, `Modify`, `Started`, `Ended`); core.game registers the original's effect types under
   names (`sacrifice.soldierDamage`, … `SacrificeEffectNames`, S 00660960, S 00660500, S 00663560, S 006630b0,
-  S 006631e0), a definition names more in `NamedEffects`; a modifier table holds named values a mod's effect sets and its
-  rules read; a tribe's `OfferedSacrifices` offer a mod's sacrifice at its temples.
-- **Victory conditions** [implemented, sadk-remake 6f69bbb]: `IVictoryCondition` (`[VictoryCondition]`, a stacked piece:
+  S 006631e0), a definition names more in `NamedEffects`; the modifiers of the tables are a kind (§14.6): a mod's
+  modifier is set by its effect and read by its rules; a tribe's `OfferedSacrifices` offer a mod's sacrifice at its
+  temples.
+- **Victory conditions** [implemented, sadk-remake 6f69bbb]: `IVictoryCondition` (`[SlotImplementation]`, a stacked piece:
   `Begin`, `IsEliminated`, `UpdateProgress`, `IsReached`, `Progress`, `ShowsProgress`, `UpdateLocalQuest`; S 00535d70 and its
   callees, the scenario's S 0052da20, S 0052da60, S 00535fd0); the original's modes are `victory.endless`,
   `victory.destroyAllEnemies`, `victory.conquer`, `victory.coin`, `victory.scenario`, and the rule `victory.condition` names
   a match's condition from its win condition number. The mod `src/Mods/Hill` (hold the hill). The lobby offers the conditions a
-  mod set adds after the original's four (`[VictoryCondition(name, Title = …)]`) and names the choice in the set-up
+  mod set adds after the original's four (`[SlotImplementation(name), VictoryConditionTitle(…)]`) and names the choice in the set-up
   (`MatchSetup.Victory`, `VictoryConditionQuery.Chosen`; the base rule runs it unless a map script sets the scenario mode)
   [implemented, sadk-remake e284c54].
 - **Soldier kinds as data** [implemented, sadk-remake 6f69bbb]: `SoldierSection.Reach` (`OfKind`, the default, `Melee`,
   `Ranged`); `IsRanged` keys the soldier's own fighting (S 007798d0, S 00779980, S 005721a0, S 005735b0, S 00576b80,
-  S 00570c90, S 00572060); the kind's index stays for the MilitaryConfig table, a building's garrison kind and its toggle,
-  the fight's per-kind counts and groups, where two kinds remain fixed.
+  S 00570c90, S 00572060); the kind's number is the soldier's place in the MilitaryConfig table, a building's garrison kind,
+  the fight's per-kind counts and its groups. The kinds themselves are open (§14.6 "Soldier kinds"): a mod's third kind is
+  garrisoned, sent and fought with; the base game's toggle, barracks and computer players keep the original's two.
 - **Replaceable systems and command handlers** [implemented, sadk-remake cfd8337, 6bcb4f4]: `[SimSystem(Replaces = "…")]`
   takes a system's slot in the tick (the replaced system keeps its state, operations, save section and checksum; one
   replacement per system, a later mod replaces the replacement); command handlers by command id (`ICommandHandler`,
-  `[CommandHandler("<command id>")]`, a named implementation over the record's own `Validate`/`Execute`, stacked as every
+  `[SlotImplementation("<command id>")]`, a named implementation over the record's own `Validate`/`Execute`, stacked as every
   named piece; `CommandHandler<T>` for one command type; the command record stays data).
 - **System periods and capabilities** [implemented, r3-b]: `[SimSystem(Every = N)]` runs a system's update on the ticks
   whose number is a multiple of N (the phase from `World.Tick`, which a save keeps; no counter of the system's own; N below 1
   is a load error). An interface marked `[Capability]` is served by `World.Capabilities<T>()`: every system that implements
   it, in tick order, one list per world (the engine's `IEntityProvider` is one). core.game's systems still keep their own
   period counters, which are saved state, and still find each other's services with `Systems.OfType<T>()` [TODO]: each moves
-  in the round that owns its files, a counter only where the ticks it fires on are shown to be the same.
+  in the round that owns its files, a counter only where the ticks it fires on are shown to be the same
+  ([mod-api.md](mod-api.md) M2, M4).
 - **Combat and AI formulas as rules**: strike value, hit chance, reach, the attack decision and the strength estimate
   as named game rules (`MilitarySystem.Combat`, `AiPlayer` scoring), like `production.productAmount`. The sword group's
   superiority is one [implemented, sadk-remake 5778b7d]: `military.groupSuperiority` (S 005735b0), its query carrying
@@ -1445,13 +1634,18 @@ definition, an implementation registered by name, the base game's code moved as 
   (S 005a0dd0; the mode's draw stays with the attack execution), `ai.strength` (S 0059e6c0, S 0059f0b0), `ai.goodPriority`
   (S 00554bc0), `ai.producer` (S 005936e0, S 00592c40); a mod's building is built through `ai.Want(good)` (S 0058d370) and
   those rules. A computer player's AI tick is a list of named tasks [implemented, sadk-remake 71bf1b7]: `IAiTask`
-  (`[AiTask]`), the steps of `Player::Update` S 00582af0 as core.game's eleven base tasks in their order (`AiTaskNames`;
+  (`[SlotImplementation]`), the steps of `Player::Update` S 00582af0 as core.game's eleven base tasks in their order (`AiTaskNames`;
   the last, `ai.sacrifices`, the sacrifice manager S 0058a4a0 with the temple planner S 005a1e30, sadk-remake 4ab5478), each
   wrappable or replaceable by its name; a mod's task runs for the profiles that name it in `AiProfileDef.Tasks` (a use with
   its parameters as the profile's preferences), after the base task its attribute names, inside the tick on the world's
   random stream; `AiPlayer.TryUpgrade` is the original's per-building upgrade test. The original's `MilitaryUpgrade`
-  (S 005982a0, with `AiMilitary_ChooseSoldierKind` S 0059f370) is ported with it. Open: the AI's role finders and its
-  scoring by working mode (a building-role section like `AiGoodRolesDef` when a mod needs one), the build order's stages. The strike is [implemented, sadk-remake 5e5ea68]: `military.strike`
+  (S 005982a0, with `AiMilitary_ChooseSoldierKind` S 0059f370) is ported with it. The AI's role finders ask
+  `ai.buildingRole` by name (`AiRoleNames`, a good's roles by `AiGoodRolesDef.Has`) [implemented, 0.4.0, api-32]; the
+  construction's order owners by name, the tasks' priorities, radii and limits as profile data (`AiProfileDef.Orders`,
+  `.Limits`), which profile a computer slot plays (`ai.profile`) and the pure rules `ai.constructionScore`,
+  `ai.militaryRanking`, `ai.siteRank`, `ai.soldierKind`, and the pieces by name of the build order (`ai.buildOrder`), the
+  attack's targets (`ai.attackTargeting`) and the sacrifices' policy (`ai.sacrificePolicy`) [implemented, 0.4.0, api-32];
+  open: its scoring by working mode. The strike is [implemented, sadk-remake 5e5ea68]: `military.strike`
   (`IStrikeRule`: `HitThreshold` S 007798d0, the query carrying the opponent's blocking chance as well as the striker's;
   `StrikeValue` S 005721a0; `Damage` S 00659260, a projectile's too); a mod's own shot asks it
   (`StrikeRules.HitThresholdOf`, `DamageOf`). Open: the reach (where a soldier may fight from).
@@ -1542,10 +1736,13 @@ definition, an implementation registered by name, the base game's code moved as 
   - navy, sacrifices and map: the rule `navy.routeCapacity` (S 005b6d30), the ship state machine as the named piece
     `navy.ferry` (S 005bb500), `ship.TakeOffRoute`, `SailTo`, `MoveTo`, `ReturnToOwnHarbour`, the event `ShipCompleted`,
     the sacrifice effects by name (above; the sink sacrifice's `Sinks` replaces the planned `sacrifice.sinksShip`),
-    `MapSystem.ChangeResource(s)` announcing `MapChanged(GroundResources)`. Mods `Fleet` (3), `Alchemy` (5).
+    `MapSystem.ChangeResource(s)` announcing `MapChanged(GroundResources)`. Mods `Fleet` (3), `Alchemy` (5). Since 0.4.0
+    the sacrifice checks are rules over the facts the original reads: `sacrifice.order` (S 00561240), `sacrifice.start`
+    (S 00560f20), `sacrifice.abort` (S 00560ed0) and `sacrifice.research` (S 005610c0), every caller asking through the
+    sacrifice system.
   A save's or log's identity lists every rule; a rule one side does not record compares as equal while it runs its base
   implementation alone (`MatchIdentity.Compare`), so files from before a new rule load without a warning. Left in these
-  areas: the remaining fixed decisions (the supplier search S 00557da0, the stack and swap tests, the catapults, the fight
+  areas: the remaining fixed decisions (the supplier search S 00557da0, a step of `transport.goodsOrders` since 0.4.0; the stack and swap tests, the catapults, the fight
   cell search, the coast and expedition queries), setters of packages, flags, fights and ships, and the systems' own
   cross-system calls turned into events.
   **Round 2** [implemented, sadk-remake 6f69bbb] covers the village, the settlers and the simulation core, the computer
@@ -1555,14 +1752,22 @@ definition, an implementation registered by name, the base game's code moved as 
     part, loaded (an older or newer version of the state still loads) and in the checksum and state hash (`SavedFields`);
   - the village: the production cycle as the stacked named piece `village.production` (`ProductionCycle`: `CanStart`
     S 00565bd0, `Start` S 005657c0, `Duration` S 00565ed0, `Finish` S 00565f80 with `Products` S 00565990, `RequestInputs`
-    S 00565a70, `RebalanceInputs` S 00565f00; the context's recipe lets a mod run the base rules over an alternative input)
+    S 00565a70, `RebalanceInputs` S 00565f00; the context's recipe lets a mod run the base rules over an alternative input;
+    since 0.4.0 a building type names its cycle, `ProductionSection.Cycle`, and the casern branches of the same calls are
+    the piece `village.training`, `TrainingCycle`, the cycle of a type that trains soldiers and names none)
     and the settler orders as `village.orders` (`SettlerOrderService`: `FindSupplier` S 00562280, `CanSupply` S 00562440,
     `Select` S 00569430 / S 00569290, `Spawn` S 005624f0, `Deliver` S 00561e20; the loop S 005626c0 stays the village's);
+    since 0.4.0 the upgrade target is the rule `village.upgradeTarget` (the type's `upgrade` in core.game; asked by the
+    block reason S 005670c0 and the start S 005671a0);
+    since 0.4.0 a placement chooses the original's branches by its `PlaceOptions` (batch editing, the land taken quietly,
+    the ground kept, the set-up; `VillageSystem.PlaceBuilding(owner, type, cell, options)`, S 0055a090, S 0055d980);
     the events `ProductsDelivered`, `SettlerOrderCreated`, `SettlerOrderServed`, `SettlerOrderRemoved`; the operations other
     systems called privately opened (construction, territory, damage and healing, stock in and out, orders, settler spawns,
     messages) with friendly forms on the building. The mod `src/Mods/Guild`. The step list's vocabulary is open: a mod's
-    `[JobStepKind]` (`IJobStepKind`: `Begin`, `Continue`, `Cost`, its parameter check) is a step by its name in a list and
-    `Job.Do` in code, its progress in the job's saved phase, timer and cost [implemented, sadk-remake 89fdab3]. Left: the
+    `[SlotImplementation]` (`IJobStepKind`: `Begin`, `Continue`, `Cost`, its parameter check) is a step by its name in a list and
+    `Job.Do` in code, its progress in the job's saved phase, timer and cost [implemented, sadk-remake 89fdab3]; the library's
+    own steps are core.game's step kinds under `work.step.find` … `work.step.take` (`LibrarySteps`, `JobStepKinds`), resolved
+    once per world (`JobStepKindSet`), so a mod replaces or wraps a library step for every job [implemented, 0.4.0]. Left: the
     store's settler acceptance, occupancy, the stock-keeping and decay ticks;
   - the settlers and core: settler classes and soldier kinds (above); the settlers' friendly forms (`SpawnSettler`,
     `SendHome`, `Remove`, `Npc.MoveTo`, `SpawnAnimal`, `Kill`), `OnSettlerSpawned`/`OnSettlerRemoved`,
@@ -1578,8 +1783,8 @@ definition, an implementation registered by name, the base game's code moved as 
     depot the builder leaves (S 00564360), he walks out in the worker's look, which is the whole promise, and gives the
     tool back if he enters a depot instead (S 00564eb0). Left: more than two soldier kinds (decided 2026-11-03: not now);
   - the computer players, map scripts, statistics and victory: victory conditions and the AI's rules (above); a mod's
-    map-script functions in core.game's tables (`ModContext.ExtendLuaTable`); statistics categories (`StatisticCategory`,
-    sampled on the S 00537ba0 schedule).
+    map-script functions in core.game's tables (`ModContext.ExtendLuaTable`); statistics series (since 0.4 a kind,
+    `statistics.series`, `IStatisticSeries`, sampled on the S 00537ba0 schedule).
   Round 3, the client (ideas 4, 10, 11 and the ideas' client parts), is implemented
   [sadk-remake 7305fa7, b25d6fe].
 - **Step-list fallbacks** (the maintainer, 2026-10-28) [implemented, sadk-remake 941fef4: `Job.Branches`, `JobState.Branch`
@@ -1590,18 +1795,231 @@ definition, an implementation registered by name, the base game's code moved as 
   use: a Salt Works built where no shore is in reach takes water as an input good and works from its stock.
 
 
-## 15. Moddable by construction [draft, 2026-12-15: for the maintainer's talk]
+### 14.5 The open registries [implemented, 0.4.0]
+
+Every place where the presentation takes parts by name is one shape, `Registry<T>` (`Sadk.Engine.Mods`), and every mod,
+core.game, core.mainmenu and core.mapeditor among them, registers through the same door: its `ModContext`.
+
+```csharp
+public void OnLoad(ModContext ctx)
+{
+    ctx.Register(HudWidgets.Registry, "mymod.btHello", () => new HelloButton(), order: 1000);
+    ctx.Register(MatchParts.Registry, "mymod.view", c => new MyView(c));
+    ctx.Wrap(MapLayers.Registry, "core.game.water", below => () => new Tinted(below()));
+}
+```
+
+- **A key names a registry.** A facade holds a `RegistryKey<T>` (`HudWidgets.Registry`): the registry's name
+  (`core.game.hudWidgets`), its entry type, how entries of one order are listed (`RegistryTie.Name`: by name;
+  `RegistryTie.Registration`: as their names were first registered) and the order of an entry registered without one
+  (`DefaultOrder`). A mod's own registry is a key of its own; nothing else is declared.
+- **An entry has a name, a value, an owner and an order.** The owner is the id of the mod that registered it. The
+  latest registration of a name covers the earlier ones while it stands and takes the name's place in the listing; when
+  it goes, the one below is back. `Wrap` registers a function over the entry of a name instead: it gets the value below
+  (with the wrappers registered before it applied) and returns the value in effect; the entry keeps its owner and order.
+  `after:` and `before:` put an entry right after or before the entry of another name.
+- **The owner is the lifetime.** Unloading a mod set takes every mod's entries away by its id
+  (`RegistrySet.RemoveOwner`), after `OnUnload` and after what the mod handed to `ctx.Own`. A mod keeps no handle and
+  cannot leak a registration. `Register` and `Wrap` return a handle all the same, for a part that takes its entry away
+  earlier.
+- **Scopes.** The registries of a loaded mod set are one `RegistrySet` (`ModSet.Registries`, the scope `set`), which
+  the game makes before the set loads and ends after it is unloaded (`PresentationCatalog`, Sadk.Presentation). A match,
+  an open map editor and the main menu's screen each open a scope inside it (`PresentationCatalog.OpenScope`: `match`,
+  `editor`, `screen`): it lists the set's entries and over them what is registered in the scope
+  (`MatchContext.Registries`, `EditorContext.Registries`, naming the owner), which goes when the match, the editor or
+  the screen closes. A registration in the set while a scope is open reaches the scope.
+- **The current scope.** The facades' read methods (`InfoBoxes.Find`, `HudWidgets.CreateAll`, `key.Current`) read
+  `RegistrySet.Current`: the scope a thread chose for itself (`RegistrySet.Use`: a test, a tool), else the one the game
+  made active (the set's, the open match's or editor's), else the process's own (`RegistrySet.Default`, for a run
+  without a mod set). Reading takes no lock: a registry's listing is an immutable snapshot, rebuilt after a change, so
+  the simulation's thread reads the info boxes' rules while the main thread registers.
+- **By attribute.** A class that is one entry may say so: a `RegistryEntryAttribute` on it (`[WorldLayer(world,
+  name)]`, `[MapLayer(name)]`, `[HudWidget(element)]`, each with `Order`) is registered for its mod when the set loads,
+  after the client entry points ran, and the class is made through the mod's `ModObjects` (constructor injection). A
+  class that cannot be made is a load error naming it. The map editor's `[EditorMode(id, text)]` and
+  `[EditorDialog(id, text)]` make their class for each open editor with its constructor taking the `EditorContext`. The
+  attributes are for mods: a built-in mod registers its own entries in its entry point (`RendererMod.RegisterEntries`,
+  `MapEditorMod.RegisterEntries`), the one door a tool or a test without a mod set calls too.
+- **Services per scope.** What the parts of one renderer, one HUD frame or one match offer each other is a
+  `ServiceContainer` (`Get<T>`, `Provide<T>`, `Wrap<T>`): `WorldRenderer.Services` (`RenderServices`),
+  `HudFrame.Services`, `MatchContext.Services`. A mod wraps or replaces a service of every such scope with an entry of
+  the scope kind's registry (`ScopeService<TScope>.Of<T>((scope, below) => …)`, returning null to leave the one in
+  place): `MapServices.Registry` / `WorldServices.Of(world)` after a world's layers offered theirs, `HudServices.Registry`
+  after a frame's widgets are built, `MatchServices.Registry` after the match's parts below 1000 (the base game's range)
+  are installed and before the others.
+- **The match through the same door.** A match is its view's context (`MatchContext`: the renderer, the HUD's root, the
+  world's host, the players, the shown map) and the registered match parts, installed in order and undone in reverse: the
+  base game's are entries of `MatchParts.Registry` like any mod's (`BaseMatchParts`: `core.game.feeds` 100, `.effects`
+  110, `.audio` 200, `.scriptUi` 210, `.debugCommands` 300, `.camera` 310, `.autosave` 400, `.quickSave` 410,
+  `.session` 420, `.build` 500, `.settings` 600, `.hud` 700, `.netInfo` 710, `.gameEnd` 720, `.environment` 800), sharing
+  what they make through `MatchContext.Services` (the session's `MatchSession`, the build mode, the `MatchHud`, the
+  `IMatchOutcome`). A tick record goes to its consumers in the order of `MatchEvents.Records` (`BaseRecordConsumers`:
+  `core.game.mapChanges` 100, `.messages` 200, `.quests` 300, `.hud` 400, `.scriptUi` 500, `.feeds` 600, `.outcome` 700,
+  `.debugCommands` 800, `.build` 900, a mod's at 1000), then to the typed handlers of `MatchEvents.On<T>`; after a frame's
+  records come `MatchEvents.Frames` (`core.game.answers` 100, `.mapChanges` 200, `.hud` 300). The consumers are entries of
+  the match's scope, registered by the parts that make them: a mod's part replaces one by name, wraps it, leaves it out
+  or puts its own between two (`c.Events.OnRecord(name, handler, owner, after: …)`). The view's log names the parts in
+  the order a close undid them (`core.game.match: closed: …`).
+- **The dump.** `RegistrySet.Dump()` lists every registry with its entries as `name owner order`. The base game's is
+  kept in `tests/Sadk.Tests/Mods/registries.txt` and compared by `RegistryDumpTests`; `RegistryTests` keeps the shape,
+  `HudWidgetTests` and `SelectionModTests` that a mod which keeps no handle unloads cleanly with its entries gone.
+
+The registries, each with its key:
+
+| Registry (key name) | Key | Entries |
+|---|---|---|
+| `engine.worldLayers.<world>` | `WorldLayers.Of(world)`; the map's `MapLayers.Registry` (`core.game.map`) | layer factories, lower order shown first |
+| `engine.worldServices.<world>` | `WorldServices.Of(world)`, `MapServices.Registry` | services over a world's layers' |
+| `engine.uiTips` | `UiTips.Providers` | the rich tips' providers by kind |
+| `engine.widgetKinds` | `UiWidgetKinds.Registry` | a layout's `controltype` → a control, for every `UiBuilder`, before the interpreter's own (`UiWidgetKinds.Base`) |
+| `engine.layoutFonts` | `UiLayoutFonts.Registry` | a font name the layouts give → the UI theme's variation and Garamond role, before the original's six |
+| `engine.buttonStyles` | `UiButtonStyles.Registry` | a button's `type` (as text) → its caption's font, colours, alignment and place, before the original's |
+| `engine.modSetConsumers` | `ModSetConsumers.Registry` (`Sadk.Engine.Mods`) | what takes a loaded set, in order (the host's at 100 to 700, a mod's at 1000 by default); released in the reverse order |
+| `engine.lobbyCameraPresets` | `LobbyCameraPresets.Registry` (`Sadk.Presentation.Lobby`) | the main menu camera's presets by index (as text), before the exe's three |
+| `engine.lobbyLodClasses`, `engine.lobbyGfxClasses` | `LobbyLodClasses.Registry`, `LobbyGfxClasses.Registry` | a `lod_class` → its render category, a `gfx_class` → whether it is drawn as a static mesh, before the exe's |
+| `core.mainmenu.panelControllers` | `MenuPanelControllers.Registry` (`Core.MainMenu`) | the main menu panels' controllers by the name a panel declares (`controller`) |
+| `engine.lobbyMaterials` | `LobbyMaterialProviders.Registry` | the lobby village's materials; the last registered is used |
+| `engine.performanceSources` | `PerformanceHud.Sources` | the rows of the performance display (F3) |
+| `engine.conversionKinds`, `engine.conversionIgnored` | `ConversionKinds.Registry`, `ConversionKinds.Ignored` (`Sadk.Convert`) | kinds of conversion jobs and ignore rules after the engine's own (assets.md §4.2) |
+| `engine.assetKinds`, `engine.assetExtensions` | `AssetKinds.Registry`, `AssetKinds.Extensions` (`AssetKinds.AddExtension`) | asset kinds of a mod's own; extensions after a kind's own (assets.md §5.2) |
+| `engine.vfsResourceFactories` | `VfsResourceFactories.Registry` (`Sadk.Presentation.Assets`) | what a `vfs://` load of a kind gives Godot (assets.md §5.3b) |
+| `engine.sessionMessages` | `SessionMessages.Registry` (`Sadk.Session.Net`) | a mod's session messages by name: the record and who may send it (multiplayer.md §5 "Session messages"); a session takes the entries when it is made |
+| `engine.netLinks` | `NetLinks.Registry` (`Sadk.Session.Net`) | the links a session runs on by name (multiplayer.md §2 "Links"): a host's listen and a joiner's connect; an entry under `engine.udp` or `engine.tcp` takes the engine's place, the LAN's rooms open `engine.udp` |
+| `engine.commandTransports` | `CommandTransports.Registry` (`Sadk.Session`) | the mods' transports of a match's commands, in order: each wraps or replaces the transport chosen so far before the tick driver takes it (multiplayer.md §2 "Links") |
+| `core.game.gameSettingsSections` | `GameSettingsSections.Registry` (`Core.Game.Rendering`) | readers of a mod's own elements of the settings files (assets.md §6.1) |
+| `core.game.hudWidgets`, `core.game.hudServices` | `HudWidgets.Registry`, `HudServices.Registry` | the HUD's widgets by layout element; a frame's services |
+| `core.game.gameMenu` | `GameMenu.Registry` | the in-game menu `cbMenu`'s entries (text, intent, conditions), the base game's 100..500, a mod's default 1000 |
+| `core.game.typedCommands` | `TypedCommands.Registry` | the chat's typed commands by their line (offline), the base game's five cheats 100..500 |
+| `core.game.matchParts`, `core.game.matchServices` | `MatchParts.Registry`, `MatchServices.Registry` | a match's parts (the base game's `BaseMatchParts` below 1000, a mod's default order 1000); a match's services |
+| `core.game.matchRecords`, `core.game.matchFrames` | `MatchEvents.Records`, `MatchEvents.Frames` | a match's consumers of tick records and of frames, in the match's scope (the base game's `BaseRecordConsumers` below 1000) |
+| `core.game.infoBoxes`, `core.game.infoBoxExtensions` | `InfoBoxes.Registry`, `.Extensions` | the boxes by name; a box's extensions (`BoxExtension`: the shown part and the content's reader); which box a selection opens is the presentation rule `selection.box` |
+| `core.game.hoverTips` | `HoverTips.Registry` | the world hover tooltip's sources in order (`HoverTipSource`), the base game's five tests of `UpdateWorldHoverTooltip` S 005ef740 100..500; the first that answers gives the tip |
+| `core.game.plotLooks` | `PlotLooks.Registry` | a placement class's presentation by the class's name (`PlotLook`: build menu tab, overlay icon, help key, info overlay lift, demolition dust, picked from the extent), read through a `PlotLookSet` of the world's classes |
+| `core.game.messageKinds` | `MessageKinds.Registry` | the message list's kinds by type (`MessageKind`: icon, sound, minimap symbol, filter entry); a type without a kind is not shown |
+| `core.game.scriptUiHandlers` | `ScriptUiHandlers.Registry` | the map scripts' requests to the interface by function (`menu.startCinematic`, …), each a `ScriptUiHandler` |
+| `core.game.selectionActions`, `core.game.boxActions` | `SelectionActions.Registry`, `.BoxActions` | the actions by name; an action added to a box (`SelectionActions.Add(ctx.Registrar, action, boxes…)` registers both) |
+| `core.game.characterFamilies` | `CharacterFamilies.Registry` | what resolves a character type's visual |
+| `core.game.buildingFlags` | `BuildingFlags.Providers` | military flag providers, the last registered asked first, then the original's rule |
+| `core.game.editObjectKinds` | `EditObjectKinds.Registry` | the editor undo's entity kinds over core.game's six built-in ones |
+| `core.mainmenu.conditions` | `MainMenuConditions.Registry` | the conditions menu entries are enabled by |
+| `core.mapeditor.modes`, `.tabs`, `.regions`, `.statusFields`, `.overlays`, `.sidecar`, `.dialogs` | `MapEditorParts.*` | the editor's parts, each entry under its `Id` with its `Order` (`ctx.Register(key, entry)`, `EditorEntries`) |
+| `core.mapeditor.hooks` | `MapEditorParts.Hooks` | what a part does when an editor opens and closes (`EditorHook`) |
+| `core.mapeditor.logicConditions`, `.logicOperations`, `.logicObjectKinds`, `.logicGridFlags` | `LogicParts.*`, `LogicBase.GridFlagEntries` | the logical editor's parts |
+| `core.mapeditor.checks`, `.generators`, `.sectionParts`, `.objectSections` | `MapChecks.Registry`, `MapGenerators.Registry`, `MapSectionParts.Registry`, `ObjectParts.Sections` | Check map's checks, the generators, the sections' parts, the object list's sections |
+| `core.mapeditor.dataLayers` | `MapDataLayers.Registry` (`MapDataLayers.Register` adds the layer and its overlay) | the Map data window's layers |
+| `core.mapeditor.presetReaders` | `EditorPresets.Readers` | readers of preset files that are not XML, by `<kind>/<extension>` |
+| `core.mapeditor.contentKinds` | `MapContentKinds.Registry` | the kinds of a map's content (`MapContentKind`: a registry kind and the entity kind its objects are under), which the format survey and its replacement, a map's mod uses, Check map's original rules, the status bar, Resize (`MapContentKind.Carry`, through a `MapPlacer`) and the DnG import go over |
+| `core.mapeditor.pictureKinds` | `ObjectPictures.Kinds` | what the object list's picture of a registry entry shows (`PictureKind`: a definition to a `PictureSubject`) |
+| `core.mapeditor.statisticsSources`, `.statisticsGroups` | `MapStatistics.Sources`, `MapStatistics.Groups` | what Tools, Statistics counts (`StatisticsSource`, into a `StatisticsCount`) and its rows' groups (`StatisticsGroup`: order, heading, card) |
+| `core.mapeditor.swapKinds` | `Swaps.Kinds` | the kinds of the cells' content Edit, Swap goes over beside the logical editor's object kinds (`SwapKind`: entries, rule, counts) |
+| `core.mapeditor.menuChecks` | `MapEditorParts.MenuChecks` | what a menu entry's check mark asks, by the kind before the colon of its `check` (`MenuCheck`) |
+| `core.mapeditor.formats` | `MapFormats.Registry` | the map formats File, Set map format offers (`MapFormat`: what it holds of the remake's additions by flags, whether the original loads it, what Save writes beside the package) |
+| `core.mapeditor.importers` | `MapImporters.Registry` | File, Import's importers (`MapImporter`: a file to a new map with its report; the DnG import its first), chosen by `core.mapeditor.import {id}` |
+| `core.mapeditor.brushForms` | `BrushForms.Registry` | the forms a brush paints in, named by a brush file's `form` (`BrushForm`: its flags, cursor and painting; `spread`, `scatter`, a mod's) |
+| `core.mapeditor.mirrorShortcuts`, `.mirrorRows` | `MirrorShortcuts.Registry`, `MirrorRowKinds.Registry` | Mirror's shortcuts of "Make the map fair" (`MirrorShortcut`: a symmetry the grid offers) and the rows of what it applies to that are entries (`MirrorRow`: the zones, a mod's) |
+| `core.mapeditor.environmentTabs` | `EnvironmentTabs.Registry` | the tabs of Edit, Environment (`EnvironmentTab`: its page and its filling) |
+| `core.mapeditor.generatorParameterKinds`, `.logicParamKinds` | `GeneratorParameterKinds.Registry`, `LogicParamKinds.Registry` | the kinds of the generators' and the logical editor's parameters, each building its row (a mod's kind, or core.mapeditor's row replaced by its id) |
+
+A helper that registers several entries takes a `Registrar` (`ctx.Registrar`: the scope and the owner) and returns
+nothing: `SelectionActions.Add`, `EditorOverlays.RegisterKind`, `MapDataLayers.Register`, `EditObjectKinds.Register`,
+and the base game's own (`RendererMod.RegisterEntries`, `MapEditorMod.RegisterEntries`, which a tool or a test without
+a client mod set calls for an owner of its choice; `MapEditorMod.RegisterMapContent` registers only what copying, mirroring,
+resizing and surveying a map need: the object list's sections, the content kinds, the picture kinds, the parts beside the
+map).
+
+A mode keeps its own options between sessions (`EditorModeType.Keep`), so a mod's mode is remembered as core.mapeditor's are.
+
+An object list section (`ObjectSection`) carries its objects through the shaping tools itself: Copy, Rotate and Mirror
+capture and put down what it holds (`CopyText`, `Capture`, `PasteOrder`, `Put`, `Clear`, `TypeOf`, over the generic
+`MapCopy.Parts`), File, Set map format counts it (`Count`), Resize carries it and lists what its edge cuts off (`Carry`,
+`Cut`), and its pictures go through `Subject`. A sidecar part moves with a resized map (`SidecarPart.Move`).
+
+Not registries, and still handed to `ctx.Own`: a shader global (`RenderGlobals.Declare`, counted per name in Godot's
+rendering server), an input action (`InputActions.Declare`, Godot's input map), a C# event subscription, a Harmony
+patch outside `ctx.Harmony`. The simulation's named implementations (`NamedRegistry<T>` in `NamedImplementations`, one
+per catalog) are built per mod set from attributes and are not part of this.
+
+A decision of the presentation (a query in, an answer out) is not a registry entry or a service but a **presentation
+rule**: `[Slot("area.decision", Presentation = true)]` on its contract, `[SlotImplementation]` on a class of a client
+assembly, layered like a simulation rule, resolved once per mod set (`ModSet.PresentationRules`) and recorded nowhere
+([mod-api.md](mod-api.md) M2, M11); the audio's are the first (`audio.audible`, `audio.emitterTarget`, `audio.ducking`,
+`audio.pickTrack`, `audio.battleMusic`), then the selection's (`selection.box`, `selection.actions`). A moment of the presentation that mods hear is a registry of consumers read in the
+current scope (the audio's `SoundEvents.Started`: every sound started, typed `SoundStarted`), so a consumer goes with its
+mod or scope and needs no `ctx.Own`. The registries' place among the other
+mechanisms, and what is left of them, is [mod-api.md](mod-api.md) M11.
+
+### 14.6 Kinds [implemented, 0.4.0]
+
+A **kind** is a set of things of one sort that the original keeps as numbers in its code: the order categories 0..6, the
+sacrifice modifier types 0..14, the building buffs, the statistics series. Where a mod could add one, the kind is an open
+registry, and the rules for it are these:
+
+- **An entry per member.** Each member is an entry of the kind's registry under a name (`village.order.restock`); the
+  base game's members are core.game's entries, registered as any mod registers its own.
+- **The original's number is the entry's id.** Saves, the wire, checksums and the original's tables keep their numbers:
+  the base entries carry them (`Id`), keep their save order and their places in arrays; a mod's entry takes a number above
+  the base game's, refused when two entries share one.
+- **Code reads flags and slot names, never an id.** What the original's code decides by comparing a number
+  (`category == 3`) is a flag or a slot name on the entry (`OrderCategory.Restock`), so a mod's entry chooses the base
+  game's behaviour by its flags and brings its own by name. Where the original passes a number as a constant argument the
+  port indexes the entry by it, with a comment that names the number.
+- **Behaviour is a piece; data is a definition.** A kind whose entries are behaviour (a test, a sampler, an effect) is a
+  piece registry (`[Slot(…, Pieces = true)]`): its entries are `[SlotImplementation(name)]` classes, found in every world's
+  catalog, recorded in the match identity only when a mod registers one, out of the registry checksum. A kind whose
+  entries are content data a mod could write in XML is a registry kind (`Def`), checksummed. A world resolves a kind once,
+  into fields and arrays: a hot loop reads a field, never a dictionary.
+- **An enum stays only for a contract nobody extends**: the original's state codes, file formats, wire tags. Its doc
+  comment says so.
+- **The base game records nothing.** With only the base entries, saves, state hashes and the match identity are the bytes
+  they were; a mod's entry adds its part after the base game's (a record tail, a hash part), and only while it exists.
+
+The kinds built on this pattern:
+
+| Kind | Registry | Base entries | What a mod's entry does |
+|---|---|---|---|
+| Order categories | `village.orderCategory` (`IOrderCategory`, base class `OrderCategoryKind`; resolved: `VillageSystem.Categories`, `OrderCategory`) | `village.order.common` 0, `promotionNear` 1, `promotionFar` 2, `restock` 3, `kindExchange` 4, `replacement` 5, `expedition` 6 (`CoreGame…Orders`) | a bucket of the order index served after the base game's (id 7 or more), its orders made with `VillageSystem.CreateBuildingOrder(b, good, category)` (`SettlerOrder.OwnCategory`); its flags (`AlsoIndexedUnder`, `Restock`, `PromotionZone`, `ReleasesUnsupplied`, `Replacement`, `EverySoldierKind`) choose the original's rules; its buckets and its orders' categories go into the order system's second record tail (`VillageSystem.OrderCategoriesTail`) |
+| Sacrifice modifiers | `sacrifice.modifier` (`ISacrificeModifier`, base class `SacrificeModifierKind` and the original's combiners `RaisedPercentModifier`, `LoweredPercentModifier`, `RaisedValueModifier`, `SwitchModifier`, `FlagValueModifier`, `InversePercentModifier`; resolved: `SacrificeSystem.ModifierKinds`, `SacrificeModifierSet`, `SacrificeModifier`) | the original's types 0..14 under their effects' names (`sacrifice.carrierSpeed` …, `CoreGame…Modifier`), the typed handles `SacrificeModifierSet.CarrierSpeed` … that the base rules read | a value of every player's table (id 15 or more) with its own and hostile combiner, set by an effect (`ModifierEffect("mymod.x")` or `c.Table.Apply(modifier, c)` in `Modify`) and read through its handle (`table.Effective(modifier)`); it enters the state hash after the base game's part, only while it exists (the tables are rebuilt from the running sacrifices at a load, so nothing is saved) |
+| Building buffs | `village.buildingBuff` (`IBuildingBuff`, base class `BuildingBuffKind`; resolved: `VillageSystem.BuffKinds`, `BuildingBuffSet`; the client resolves the same from `SimHost.Named`) | `village.buff.minersFed` 0, `armor` 1, `territory` 2, `product` 3, `productionTime` 4, `workerPause` 5 (`CoreGame…Buff`), the tests of `Building::Update` S 006abcf0 over the modifiers' handles, each with its effect name (`ShipSpeedUp`, `BuildingArmor`, `WorkerPause`) as data | a test of a building over its owner's modifiers (id 6 or more, at most 32 in a mod set: the tests travel as the bits of `BuildingBuffState`) and the particle effect the presentation plays while it holds (`IBuildingBuff.Effect`) |
+| Ship types | `config` entries of the type `ShipTypeDef` (a definition: data only; resolved: `NavySystem.Types`, `ShipType`, `Ship.Type`) | the `config` entry `ship` (`ShipConfigDef`, the original's `ShipConfig`, `PropertiesDb+0x68`, ctor S 005556c0, filled by `sh_*`) as type 0 | a type with its own speed per tribe, cargo, wait, sinking and construction times and expedition building (`parent="ship"` starts from the converted values), the shipyards that build it (`Shipyards`); every rule that read the configuration for a ship reads its type (`Movement::GetSpeed` S 005b93b0, `NavyCargo_IsFull` S 005bcc30, the loading wait of S 005bb500, `Ship::BeginSinking` S 005bb010, `ShipConstruct::Start` S 0077fa30, `GetExpeditionBuilding` S 00555510). A definition and not a piece because a type has no behaviour of its own; an entry of the `config` kind and not a kind of its own so that the base registry and its checksum stay as they were (a new kind is in the checksum even when empty). A ship of a mod's type keeps it through an owner's change (S 005b42f0's re-creation); the navy's section names it (version 2 only with such a ship) and so does the state hash |
+| Soldier kinds | `military.soldierKind` (`ISoldierKind`, base class `SoldierKindBase`; resolved: `MilitarySystem.Kinds`, `SoldierKind`, with `MeleeKinds`, `TargetOrder`, `HasNoMelee`, `TargetKindAgainst`) | `military.soldier.sword` 0 (close quarters, `GroupCap` 6, two per depot round), `military.soldier.bow` 1 (`Ranged`, one per round) (`CoreGameSwordSoldiers`, `CoreGameBowSoldiers`); the numbers the original's fight compares (`FightAssigner::Update` S 00577ec0, `FightGroupSizePlan::Init` S 00578aa0, `Fight::IsCellFree` S 005711e0, `IsCellFreeForGroup` S 00571300, S 00577210, S 005715a0, S 00576fb0, S 005728e0, S 005707d0, S 005750e0) read as the flags | a kind of soldiers with the next number (2, no gap in a mod set): goods that name it (`SoldierSection.Kind`, `gp_setSoldierType`'s number; the registry checksum keeps the field's original name), its table in the military config (`MilitaryConfigDef.SoldierKinds`), its flags choosing the original's fight rules, its own group strike and gathering slot; the fight's per-kind counts are sized by the kinds, a mod's kinds' counts go into the fight's record tail (`Fight.KindsTail`) and its state hash after the base game's, only while one exists. A piece and not a definition because a kind is behaviour (its group's strike, its gathering place) and its data lives in the definitions that name it (the goods, the military table). The base game's interface, barracks, buildings and computer players know its two kinds (mod-api.md §4, decision 5): `Garrisons.ChangeSoldierKind` and `Garrisons.SpawnSoldier(b, kind, level)` are a mod's doors |
+| Expansion producers | `ai.expansionProducer` (`IExpansionProducer`; resolved: `ComputerPlayerSystem.ExpansionProducers`) | `ai.expansion.resources` 1, `cells` 2, `needsArrangement` 3, `attackFallback` 4 (`CoreGame…Producer`), the sources `ExpansionSystem::Update` S 00590fd0 asks in this order and drops on the result (S 00590c30, S 00590cd0) | a source of a computer player's expansion requests (id 5 or more, asked after the base game's; its request kept per player by the mod), saved as its id in `ExpansionSystem.Source` |
+| Order owners | `aiOrderOwner` (`IAiOrderOwner`, base class `AiOrderOwner`; resolved: `ComputerPlayerSystem.BaseOrderOwners`, a player's `ConstructionSystem.Owners`) | `ai.order.forester` 4, `ships` 7, `hunter` 8, `needs` 2, `depots` 1, `clearing` 6, `militaryBuildings` 3, `catapults` 5, `casern` 9 (`CoreGame…Orders`), the modules whose requests `ConstructionSystem::Tick` S 00592210 polls, in the order `ConstructionSystem::Activate` S 00592a20 and `Player::Activate` S 00582870 register them (which decides ties) | a source of construction requests (id 10 or more) polled after the base game's nine by the computer players whose profile lists it (`AiProfileDef.OrderOwners`, omitted while empty), told where its building was placed or why its order ended; its request kept per player by the mod; the active owner saved as its id (`ConstructionSystem.ActiveOwnerId`, the original's field) |
+| Placement classes | `placement.class` (`IPlacementClass`, base class `PlacementClassKind`; resolved: `MapSystem.PlacementClasses`, `PlacementClassSet`, `PlacementClass`) | `placement.class.small` 0, `medium` 1, `large` 2, `mine` 3, `ship` 4 (`CoreGame…Plot`), the plots of the size mask's bits 1, 2, 4, 8, 0x10 with the values `CanPlaceBuildingAt` S 0052fbe0, `CanUseEntranceFlagCell` S 0052fa00, `IsBuildingFootprintFree` S 0052f460 and `FootprintIter` S 0055ac80 hold as code, probed for the construction flags in the original's order (S 00675610) | a plot of its own (id 7 to 30; a building of it carries the bit `1 << Id` in its size mask): footprint, ground and entrance bits, slope tests with their radii and limit, clearance, shore; asked on its own, its plot added to a cell's construction flags where it fits; nothing saved (the construction flags are recomputed) |
+| Street kinds | `net.streetKind` (`IStreetKind`, base class `StreetKindPiece`; resolved: `StreetNetSystem.StreetKinds`, `StreetKindSet`, `StreetKind`; a street's `StreetKind`) and its searches `net.streetSearch` (`IStreetSearchRule`, over `StreetSearch`) | `net.streetKind.land` 0, `upgraded` 1, `water` 2, `sea` 3 (`CoreGame…Street`), the original's street types (`NNet::Street +0xe4`) with what its code does with each: carriers and usable (S 00669cd0), the map and the ground (S 006695a0), the split (S 0052f980), upgrade and orders (S 00668e10); the searches `net.streetSearch.land`, `water`, `sea` (`CoreGame…StreetSearch`, S 00776180, S 00776500, S 00776330, S 00776260, S 007761f0) | a street of its own (id 4 to 255, its `StreetType`): carriers, a second carrier, on water, a ship route, levelled ground, split by flags, its upgrade, its carriers' speed factor, its search (a base one or its own); saved as its type's int, which a world without the mod refuses |
+| Statistics series | `statistics.series` (`IStatisticSeries`, base class `StatisticSeriesKind`; resolved: `StatisticsSystem.Series`, `StatisticSeries`) | `statistics.territory` 0 (phase 0, with the region size), `buildings` 1 (phase 2), `population` 2 (phase 3), `storedGoods` 3 (phase 1), `strength` 4 (phase 3), `coins` 5 (phase 1), `productivity` 6 (phase 4), `kills` 7 (at the history commit) (`CoreGame…Series`), the series `NLogic::Statistics::Update` S 00537ba0 samples; within a phase sampled by id and appended per player, so the samples come in the original's order | a series sampled once per 600-tick period at its phase (id 8 or more), kept beside the original's eight in each player's record, its samples in the records' tail (`PlayerStatistics.SeriesTail`) and in the state hash after the base game's, only while one exists; read by id through `IStatisticsView`. The statistics screen draws the eight (known-bugs.md) |
+| Projectile ends | `military.projectileEnd` (`IProjectileEnd`, base class `ProjectileEndKind`; resolved: `MilitarySystem.ProjectileEnds`, `ProjectileEndOf(kind)`, `ProjectileEndId(name)`) | `military.projectileEnd.settler` 0 (a soldier takes the damage, another settler is killed), `building` 1 (the catapult's hit), `position` 2 (nothing) (`CoreGame…End`), the target kinds `MilitaryProjectile::Update` S 00572fa0 and its destructor S 00572ca0 branch on; a kind no end has lands as a position (the original's `else`) | what a projectile does where it lands and which link at its target goes with it (id 3 or more), shot with `ProjectileList.ShootAt(source, cell, damage, type, end)`; the kind is saved as the target's kind in the projectile's record. The base landings are public (`LandOnSettler`, `LandOnBuilding`) for a mod's end to reuse |
+| Chest contents | `chests.content` (`IChestContent`, base class `ChestContentKind`; resolved: `ChestSystem.Contents`, `ContentOf(kind)`, `ContentId(name)`) | `chests.content.referee` 0 (a network match's chest, the referee's; [TODO] S 00782a60), `goods` 1 (`HoldsGoods`: into the owner's headquarters, S 005587c0) (`CoreGame…Content`), the content kinds `LogicChest::Store` S 00539360 and the village's observer branch on | what a chest gives when it opens (id 2 or more), placed with `ChestSystem.AddChest(name, cell)`; the base opening rule `chests.opened` asks the content; the record holds the good and its count for a content that holds goods, else the chest number; a save naming a kind the match has not is refused |
+
+A placement class is a piece and not a definition although it holds only values: they are the executable's (the original keeps
+them as code), not converted data, and a definition kind would enter the registry checksum with the base game's five, where
+pieces leave the checksum and the match identity as they were. One evaluator (`GameQuery.CanPlaceBuildingAt`,
+`ComputeCellFlags`) reads the resolved fields, sharing a cell's average heights between the classes; a type is tested by the
+lowest class of its size mask, which for every mask of the original's data is what the original's bit tests ask (a mask
+that mixes the mine's or the ship site's bit with another is not of its data). What a type needs beyond its class's ground
+stays a placement rule of the type (`IPlacementRule`, `placement.nearWater`).
+
+A street kind is a piece for the same reasons; a street keeps its type's number (`StreetType`, an enum whose values beyond the
+original's four are the mods' kinds), so saves and the marked surface stay, and the code reads the kind's flags. The searches
+are pieces of their own because a kind names one by name and a search holds code: `StreetSearch` keeps the parameters of the
+street under construction and its own state between questions and calls the base game's three searches directly.
+
+The statistics series, the projectile's ends and the chest's content are still closed numbers (docs/known-bugs.md, "Kinds
+still closed").
+
+## 15. Moddable by construction [part 3 implemented; parts 1, 2 and 4 planned]
+
+The port pieces are mechanism M3 of [mod-api.md](mod-api.md), with their state; this section keeps the reasoning.
 
 **The problem.** The mod surface grows by demand. §14 and [mod-surface.md](mod-surface.md) open a choice when a mod
 needs it (the promotion order, navalcombatfix, the tester's AI mods), each as a small design of its own: a contract, its
 layer class, a registration, the SDK guide, tests, a version bump. What comes out is an uneven map: core.game's
 simulation cites about 2,800 distinct addresses of the original (functions and data); the engine and core.game declare
 45 named contracts (rules and pieces); and 652 methods of core.game's simulation are `internal`, against
-`../design-principles.md` §4.7 ("Everything is public"). Example (2026-12-15): the computer players' free tool
-(`LockSmith.Update`, `NAI::LockSmith::Update` S 0058d130) is ported completely, but it runs inside the base task
-`ai.economy` together with food and goods arrangement and production control, whose `Update` methods are `internal`. A
-mod can wrap the task, but it cannot leave the free tool out without losing the other three; only Harmony reaches it.
-Whether a rule is moddable depends on whether someone asked for it.
+`../design-principles.md` §4.7 ("Everything is public"). Whether a rule is moddable depends on whether someone asked for
+it. The computer players' tick shows the floor written by hand: its bundled base tasks run the original's functions as
+named steps (`ai.economy.lockSmith` for `NAI::LockSmith::Update` S 0058d130 beside the food and goods arrangement and the
+production control, mod-api.md api-32), so a mod leaves out the free tool alone; a generator would make every ported
+function such a piece.
 
 **The goal.** Invert the default: every ported rule is reachable by a mod unless it is closed on purpose, with the reason
 written down. The surfaces of mod-surface.md §2 (data, rules, pieces, events, operations) stay the fine-grained, stable
@@ -1657,11 +2075,12 @@ layer above that floor.
 - The sweep: the generator makes a function cheap to open; the review of each one (its invariants, whether it is a hot
   path) is the work. Ordered by demand: the computer players, the village, the military first.
 
-**For the talk.**
-1. The default: open unless closed (the analyzer an error), or open when marked (the generator as a tool, the coverage a
-   report only)?
-2. Names: by what a piece does (`ai.lockSmith`) or by the original's function (`NAI::LockSmith::Update`)?
-3. Scope: the simulation first. The client's own track is the layout interpreter (§14 item 8); the same principle for
+**Decided** (the maintainer, 2026-12-17): open unless closed, the analyzer an error (mod-api.md §4, decision 3).
+
+**Open questions.**
+1. Names: by what a piece does (`ai.lockSmith`) or by the original's function (`NAI::LockSmith::Update`)? mod-api.md
+   §3.2 proposes the first, with the original's name and address in the doc comment.
+2. Scope: the simulation first. The client's own track is the layout interpreter (§14 item 8); the same principle for
    panels and widgets?
-4. A pilot: the computer players' tick (`Player::Update` S 00582af0), its eleven base tasks split into the original's
-   functions with the free tool among them, as the first generated pieces, with the overhead measured?
+3. A pilot of the generator: the computer players' tick (`Player::Update` S 00582af0) is split by hand into the original's
+   functions (the steps of `AiTaskNames.StepsOf`, api-32); the generator would reach the functions below the steps.

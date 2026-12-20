@@ -30,7 +30,7 @@ public sealed partial class EditorView
     // a package just written (Save, test play): its code is allowed when all of it is the author's own
     internal void AllowOwnCode(EditorSession session, string path, byte[] package)
     {
-        if (modContext?.Maps is not { } maps || session.Format == MapFormat.Original) return;
+        if (modContext?.Maps is not { } maps || !session.Format.Mods) return;
         var brings = MapBrings.OfPackage(path, package);
         if (session.CodeTrust.Covers(brings) && !maps.AllowOwn(brings))
             GD.PushWarning($"core.mapeditor: the map's code could not be noted as allowed ({MapConsents.FileName})");
@@ -47,7 +47,7 @@ public sealed partial class EditorView
     {
         if (Context is not { } c || Ui is null) return "";
         var s = c.Session;
-        if (s.Format != MapFormat.Remake) return Locale.Fetch("!core.mapeditor.remakeonly");
+        if (!s.Format.Mods) return Locale.Fetch("!core.mapeditor.remakeonly");
         if (s.Edit.Open is not null) return Locale.Fetch("!core.mapeditor.file.editopen");
         if (plan.Result.Same(s.Mods)) return Locale.Fetch("!core.mapeditor.dialog.nothing");
         bool again = false;

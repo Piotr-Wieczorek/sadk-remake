@@ -52,6 +52,7 @@ public sealed partial class EnvironmentDialog(EditorContext c) : EditDialog(c, "
     readonly Dictionary<EnvFields, CheckBox> names = new();
     Label? remakeNote;
     bool filling;
+    readonly List<EnvironmentTab> shownTabs = new();
 
     protected override bool AppliesAsEdit => false;
     protected override bool HasWhere => false;
@@ -90,9 +91,36 @@ public sealed partial class EnvironmentDialog(EditorContext c) : EditDialog(c, "
         box.AddChild(probe);
         tabs = new TabContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
         box.AddChild(tabs);
-        var lightTab = new VBoxContainer { Name = Locale.Fetch("!core.mapeditor.environment.tab.light") };
-        tabs.AddChild(lightTab);
-        box = lightTab;
+        // the tabs, core.mapeditor's and a mod's (EnvironmentTabs.Registry), each named by its text
+        kindList = Kinds();
+        var parts = new EnvironmentTabParts(this, view);
+        foreach (var tab in EnvironmentTabs.Registry.All())
+        {
+            var built = tab.Build(parts);
+            built.Name = Locale.Fetch(tab.Text);
+            tabs.AddChild(built);
+            shownTabs.Add(tab);
+        }
+        view.PreviewChanged += FillPreview;
+        box.AddChild(PreviewRow());
+
+        State.Changed += Fill;
+        view.SelectedChanged += Fill;
+        Context.Session.FormatChanged += Fill;
+        Context.ModeChanged += Fill;
+        previousMode = Context.ModeId;
+        ZonesOnMap(true);
+        Fill();
+        return box;
+    }
+
+    /// <summary>
+    /// The Light tab (<see cref="EnvironmentTabs.LightId"/>): the map's sky dome and light (or an hour's), a zone's place, size and
+    /// blend, and the values of the map or the chosen zone with what it names.
+    /// </summary>
+    internal Control LightTab()
+    {
+        var box = new VBoxContainer();
 
         // the map's own: sky dome and light
         skydome = new OptionButton { AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
@@ -140,17 +168,6 @@ public sealed partial class EnvironmentDialog(EditorContext c) : EditDialog(c, "
         reset.TooltipText = Locale.Fetch("!core.mapeditor.environment.default.tip");
         reset.Pressed += TakeDefault;
         box.AddChild(reset);
-        BuildExtras(tabs);
-        box = (VBoxContainer)tabs.GetParent();
-        box.AddChild(PreviewRow());
-
-        State.Changed += Fill;
-        view.SelectedChanged += Fill;
-        Context.Session.FormatChanged += Fill;
-        Context.ModeChanged += Fill;
-        previousMode = Context.ModeId;
-        ZonesOnMap(true);
-        Fill();
         return box;
     }
 
@@ -331,7 +348,7 @@ public sealed partial class EnvironmentDialog(EditorContext c) : EditDialog(c, "
             ? EnvData.FromXml(root) : null;
         if (p is null) return;
         int h = view!.SelectedHour, k = view.Selected;
-        bool remake = Context.Session.Format != MapFormat.Original;
+        bool remake = Context.Session.Format.EnvironmentAdditions;
         State.Change("!core.mapeditor.environment.step.preset", e =>
         {
             int hour = h >= 0 && e.Extras.Day is { } d && h < d.Hours.Count ? h : -1;
@@ -365,7 +382,7 @@ public sealed partial class EnvironmentDialog(EditorContext c) : EditDialog(c, "
             onMap!.ButtonPressed = Context.ModeId == ZonesMode.Id;
             mapRows!.Visible = k < 0;
             zoneRows!.Visible = k >= 0;
-            bool original = Context.Session.Format == MapFormat.Original;
+            bool original = !Context.Session.Format.EnvironmentAdditions;
             remakeNote!.Visible = k >= 0 && original;
             // an hour's light stands where the map's own does
             var own = hourAt >= 0 && hourAt < hours.Count ? hours[hourAt].Values : env;
@@ -409,6 +426,9 @@ public sealed partial class EnvironmentDialog(EditorContext c) : EditDialog(c, "
             foreach (var c in new Control[] { skydome, heading, elevation, background, ambient, light, shadow, fogStart, fogEnd })
                 SetLocked(c, hourLocked);
             FillExtras(original);
+            // the tabs that fill their own rows (a mod's), after the dialog's
+            var parts = new EnvironmentTabParts(this, view);
+            foreach (var tab in shownTabs) tab.Fill?.Invoke(parts);
         }
         finally { filling = false; }
     }

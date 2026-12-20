@@ -138,7 +138,7 @@ public class TextureInstallTests
         var s = DdsFile.Parse(source);
         var o = DdsFile.Parse(output);
         if (s.IsCubeMap) { Assert.Equal(source, output); return; }
-        bool ui = Sadk.Convert.Jobs.TextureJobRules.IsUiTexture(path), index = Sadk.Convert.Jobs.TextureJobRules.IsColourIndexMap(path);
+        bool ui = Sadk.Engine.Assets.TextureRules.IsUiTexture(path), index = Sadk.Engine.Assets.TextureRules.IsColourIndexMap(path);
         int full = MipChain.FullLength(s.Width, s.Height);
         Assert.Equal(ui || index ? s.LevelCount : full, o.LevelCount);
         Assert.Equal((s.Width, s.Height), (o.Width, o.Height));

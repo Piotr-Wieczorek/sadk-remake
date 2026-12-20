@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine;
 
 namespace Sadk.Presentation.Audio;
 
@@ -8,6 +9,7 @@ namespace Sadk.Presentation.Audio;
 /// nearest emitter, non-positional, on the ambience bus, at a volume that is full within the record's <c>distance2D</c>, falls
 /// to nothing at twice that and fades with the listener's height over 80 units, ramped at 255 steps per second.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class SoundEmitterManager
 {
     /// <summary>
@@ -174,7 +176,7 @@ public sealed class SoundEmitterManager
             soundToChannel[emitter.SoundId] = channel;
             UpdateChannelVolume(record, listener, dt);
             output.SetPaused(channel, paused || held);
-            owner.NoteStarted("emitter", emitter.Record.Id, emitter.SoundId);
+            owner.NoteStarted(SoundPlayerKind.Emitter, emitter.Record.Id, emitter.SoundId, emitter.Position);
         }
     }
 
@@ -204,15 +206,15 @@ public sealed class SoundEmitterManager
     }
 
     /// <summary>
-    /// <c>SoundEmitterManager::UpdateChannelVolume</c> S 0056bab0: the target from the owning emitter (<see cref="AudioMath.EmitterTarget"/>),
-    /// the ramp at 255 per second, the gain (a quarter while ducked).
+    /// <c>SoundEmitterManager::UpdateChannelVolume</c> S 0056bab0: the target from the owning emitter (<c>audio.emitterTarget</c>,
+    /// <see cref="IEmitterTargetRule"/>), the ramp at 255 per second, the gain (<see cref="Gain"/>).
     /// </summary>
     void UpdateChannelVolume(ChannelRecord record, Vector3 listener, float dt)
     {
         var e = emitters[record.EmitterKey];
-        record.Target = AudioMath.EmitterTarget(e.Record.Distance2D, e.Record.Volume, listener, e.Position);
+        record.Target = owner.Rules.EmitterTarget.Target(new EmitterTargetQuery(e.Record, listener, e.Position));
         record.Current = AudioMath.Ramp(record.Current, record.Target, AudioMath.EmitterRamp, dt);
-        output.SetGain(record.Channel, AudioMath.EmitterGain(record.Current, owner.Ducked));
+        output.SetGain(record.Channel, Gain(record.Current, e.Record));
     }
 
     /// <summary>
@@ -220,7 +222,15 @@ public sealed class SoundEmitterManager
     /// </summary>
     internal void ApplyVolumeAll()
     {
-        foreach (var r in channels.Values) output.SetGain(r.Channel, AudioMath.EmitterGain(r.Current, owner.Ducked));
+        foreach (var r in channels.Values) output.SetGain(r.Channel, Gain(r.Current, emitters.TryGetValue(r.EmitterKey, out var e) ? e.Record : null));
+    }
+
+    // an emitter channel's gain (S 0056bab0): the ramped volume truncated, while ducked audio.ducking's (IDuckingRule; the base
+    // game's a quarter of it, truncated)
+    float Gain(float current, SoundRecord? record)
+    {
+        float volume = AudioMath.Trunc(current);
+        return (owner.Ducked ? owner.Rules.Ducking.Volume(new DuckingQuery(SoundPlayerKind.Emitter, record, volume)) : volume) / AudioMath.VolumeSteps;
     }
 
     /// <summary>

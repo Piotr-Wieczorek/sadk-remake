@@ -70,6 +70,11 @@ public abstract class RegistrySection : ObjectSection
 
     // whether an object's type is the entry's
     protected static bool Same(IEntityView o, ObjectEntry e) => o.Type is { } t && t == e.Entry;
+
+    /// <summary>
+    /// The entry of the section's kind a copied object names (<see cref="CopyKeys.Entry"/>).
+    /// </summary>
+    public override RegistryEntry? TypeOf(Sadk.Engine.Registry.Registry registry, CopyObject o) => CopyKeys.Entry(registry, Kind, o.Key);
 }
 
 /// <summary>
@@ -80,7 +85,7 @@ public abstract class RegistrySection : ObjectSection
 /// the remake lists every deposit.
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed class DepositSection() : RegistrySection(SectionId, "!core.mapeditor.objects.deposits", 100, BaseKinds.Deposit)
+public sealed partial class DepositSection() : RegistrySection(SectionId, "!core.mapeditor.objects.deposits", 100, BaseKinds.Deposit)
 {
     public const string SectionId = "core.mapeditor.objects.deposits";
 
@@ -126,7 +131,7 @@ public sealed class DepositSection() : RegistrySection(SectionId, "!core.mapedit
 /// its right button takes one unit (<c>ConsumeResourceAtCell</c> S 00674650).
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed class ResourceSection() : RegistrySection(SectionId, "!core.mapeditor.objects.resources", 200, BaseKinds.Good)
+public sealed partial class ResourceSection() : RegistrySection(SectionId, "!core.mapeditor.objects.resources", 200, BaseKinds.Good)
 {
     public const string SectionId = "core.mapeditor.objects.resources";
 
@@ -195,7 +200,7 @@ public sealed class ResourceSection() : RegistrySection(SectionId, "!core.mapedi
 /// <c>pattern_meadow</c>; the remake has no such default (Add's right click removes objects, map-editor.md §4.3).
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed class TextureSection() : RegistrySection(SectionId, "!core.mapeditor.objects.textures", 300, BaseKinds.Pattern)
+public sealed partial class TextureSection() : RegistrySection(SectionId, "!core.mapeditor.objects.textures", 300, BaseKinds.Pattern)
 {
     public const string SectionId = "core.mapeditor.objects.textures";
 
@@ -261,7 +266,7 @@ public sealed class TextureSection() : RegistrySection(SectionId, "!core.mapedit
 /// <c>AddDoodadAtFinePos</c> S 00544e00; its right button removes the doodad on the vertex.
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed class DoodadSection(bool blocking) : RegistrySection(blocking ? BlockingId : SectionId,
+public sealed partial class DoodadSection(bool blocking) : RegistrySection(blocking ? BlockingId : SectionId,
     blocking ? "!core.mapeditor.objects.blockingdoodads" : "!core.mapeditor.objects.doodads", blocking ? 500 : 400, BaseKinds.Doodad)
 {
     public const string SectionId = "core.mapeditor.objects.doodads";
@@ -303,7 +308,7 @@ public sealed class DoodadSection(bool blocking) : RegistrySection(blocking ? Bl
 /// spawn point on the cell (<c>RemoveSpawnAt</c> S 0052ce80).
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed class SpawnSection(bool animals) : RegistrySection(animals ? CavesId : SectionId,
+public sealed partial class SpawnSection(bool animals) : RegistrySection(animals ? CavesId : SectionId,
     animals ? "!core.mapeditor.objects.caves" : "!core.mapeditor.objects.spawns", animals ? 600 : 1200, BaseKinds.SpawnPointType)
 {
     public const string CavesId = "core.mapeditor.objects.caves";
@@ -344,7 +349,7 @@ public sealed class SpawnSection(bool animals) : RegistrySection(animals ? Caves
 /// <c>NResources::System::SpawnAnimal</c> S 00540f40; its right button removes the first animal on the cell.
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed class AnimalSection() : RegistrySection(SectionId, "!core.mapeditor.objects.animals", 700, BaseKinds.Animal)
+public sealed partial class AnimalSection() : RegistrySection(SectionId, "!core.mapeditor.objects.animals", 700, BaseKinds.Animal)
 {
     public const string SectionId = "core.mapeditor.objects.animals";
 
@@ -372,7 +377,7 @@ public sealed class AnimalSection() : RegistrySection(SectionId, "!core.mapedito
 /// its right button removes the ambient on the cell (<c>RemoveAt</c> S 00536970).
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed class AmbientSection() : RegistrySection(SectionId, "!core.mapeditor.objects.ambients", 800, BaseKinds.Sound)
+public sealed partial class AmbientSection() : RegistrySection(SectionId, "!core.mapeditor.objects.ambients", 800, BaseKinds.Sound)
 {
     public const string SectionId = "core.mapeditor.objects.ambients";
 
@@ -400,6 +405,11 @@ public sealed class AmbientSection() : RegistrySection(SectionId, "!core.mapedit
     public override Control? Options(EditorContext c) => Content.OwnEntries.Options(c, this);
 
     protected override string? NameOf(RegistryEntry e) => (e.Definition as SoundDef)?.Name;
+
+    /// <summary>
+    /// A sound shows the editor's sound icon (<see cref="ObjectPictures.SoundIcon"/>).
+    /// </summary>
+    public override Texture2D? Picture(EditorContext c, ObjectEntry entry) => entry.Entry is not null ? EditorIcons.Load(c, ObjectPictures.SoundIcon) : null;
 
     public override bool Place(EditorContext c, ObjectEntry entry, ObjectPlace at, bool replace)
     {

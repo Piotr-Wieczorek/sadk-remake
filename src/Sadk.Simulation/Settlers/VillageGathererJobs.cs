@@ -28,12 +28,6 @@ public sealed class VillageGathererJobs(VillageSystem village, ResourceSystem? r
 {
     World World => village.World;
 
-    /// <summary>
-    /// The ticks a felled tree's time-to-live runs beyond the work duration (<c>Working::Start</c> S 0077eda0:
-    /// <c>trunc(duration) + 5</c>).
-    /// </summary>
-    public static int FellingTtlMargin => 5;
-
     Building? WorkplaceOf(Worker w) => village.ById(w.WorkplaceBuilding);
 
     [ModApi]
@@ -138,7 +132,7 @@ public sealed class VillageGathererJobs(VillageSystem village, ResourceSystem? r
         var d = LinkedDeposit(w);
         bool grown = d is { Growth: >= 1.0f, DepletedTicks: 0 };
         if (grown && d!.Definition?.Good?.Entry is { } good && GoodRulesDef.Of(good)?.TimedWhileWorked == true)
-            resources!.SetDepositTtl(d, (int)duration + FellingTtlMargin);
+            resources!.SetDepositTtl(d, (int)duration + village.GameConfig.Gatherers.FellingTtlMargin);    // S 0077eda0
         w.Timer.Start(village.WorkOf(b).WorkActionKind(new WorkContext(village, w, b), grown), duration);
     }
 

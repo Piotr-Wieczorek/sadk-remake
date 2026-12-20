@@ -48,7 +48,7 @@ public sealed partial class StreetNetSystem : IEntityProvider
     {
         var map = Map;
         if (!map.InMap(cell) || !PlayerTable.IsSlot(player)) return null;
-        var id = map.ObjectAt(cell, CellLayer.Flag);
+        var id = map.ObjectAt(cell, EntityKind.Flag);
         return id.IsValid ? flagById[player].GetValueOrDefault(id) : null;
     }
 
@@ -101,7 +101,7 @@ public sealed partial class StreetNetSystem : IEntityProvider
         flag.Created(this);
         map.FlattenAroundCell(cell);
         World.Emit(flag.Added(AddReason.Placed));
-        map.SetObject(cell, CellLayer.Flag, flag.Id);
+        map.SetObject(cell, EntityKind.Flag, flag.Id);
         return flag;
     }
 

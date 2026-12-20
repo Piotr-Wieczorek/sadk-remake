@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Logic;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -7,10 +8,12 @@ namespace Core.Game.Statistics;
 
 /// <summary>
 /// One player's statistics (<c>NLogic::PlayerStatistics</c>, 0xb4 bytes, players-victory.md §2.5): whether it samples (+0x04),
-/// the eight sampled series (+0x08, at most <see cref="Cap"/> samples each), the cumulative history of every good and job of
+/// the sampled series (+0x08: the original's eight, then a mod's (<see cref="StatisticSeries"/>), at most <see cref="Cap"/>
+/// samples each), the cumulative history of every good and job of
 /// the tribe (+0x88, one element per 600-tick period) and the three counters: coin events (+0x98), kills (+0x9c) and the
 /// owned cells of the last territory sample (+0xa4).
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed partial class PlayerStatistics
 {
     /// <summary>
@@ -19,13 +22,23 @@ public sealed partial class PlayerStatistics
     public static int Cap => 960;
 
     /// <summary>
-    /// The series (<c>AddSample</c>'s category, S 00537ba0): 0 territory percent, 1 buildings, 2 population, 3 stored goods,
-    /// 4 military strength, 5 coin counter, 6 average productivity percent, 7 kills.
+    /// The series this record keeps, by their place (<see cref="StatisticSeries.Index"/>): the original's eight (<c>AddSample</c>'s
+    /// category, S 00537ba0: 0 territory percent, 1 buildings, 2 population, 3 stored goods, 4 military strength, 5 coin
+    /// counter, 6 average productivity percent, 7 kills), then a mod's.
     /// </summary>
-    public static int SeriesCount => 8;
+    public int SeriesCount => series.Count;
 
-    readonly List<int>[] series = Enumerable.Range(0, SeriesCount).Select(_ => new List<int>()).ToArray();
-    readonly SortedDictionary<RegistryEntry, List<int>> histories = new(GoodOrder.Instance);
+    readonly List<List<int>> series = Enumerable.Range(0, StatisticSeries.BaseCount).Select(_ => new List<int>()).ToList();
+
+    /// <summary>
+    /// The record keeps <paramref name="count"/> series (the match's, <see cref="StatisticsSystem.Series"/>).
+    /// </summary>
+    internal void EnsureSeries(int count)
+    {
+        while (series.Count < count) series.Add(new List<int>());
+    }
+    // a sorted list, read by index: the state hash and the sample period walk it without an enumerator object
+    readonly SortedList<RegistryEntry, List<int>> histories = new(GoodOrder.Instance);
 
     /// <summary>
     /// +0x04: sampled only while set.
@@ -74,6 +87,7 @@ public sealed partial class PlayerStatistics
     /// <c>InitGoodAndJobHistories</c> S 0053b8f0: for every good of the tribe's goods list and then every good of its jobs list,
     /// in list order, a 0 appended to the good's history (made when missing; a good in both lists gets two). [deviation: crash]
     /// S 0053b8f0: a player without a tribe gets no history (the original reads the tribe unchecked).
+    /// [decision: closed — a step of the statistics' tick 0]
     /// </summary>
     internal void Activate(TribeDef? tribe)
     {
@@ -99,6 +113,7 @@ public sealed partial class PlayerStatistics
     /// <summary>
     /// <c>PlayerStatistics::AddGoodAmount</c> S 0053af40: the amount added to the last element of the good's history. The
     /// original's lookup fails on a good without a history (a good outside the tribe's lists); here it changes nothing.
+    /// [decision: closed — a step of StatisticsSystem.AddGoodAmount, which is open]
     /// </summary>
     internal void AddGoodAmount(RegistryEntry good, int amount)
     {
@@ -112,14 +127,15 @@ public sealed partial class PlayerStatistics
 
     /// <summary>
     /// <c>PlayerStatistics::CommitSamplePeriod</c> S 0053b420 (phase 0, after the territory sample): every history, in good
-    /// order, gets a new last element equal to its previous last element (the histories are cumulative); then the kill count is
-    /// appended to series 7; each capped at <see cref="Cap"/>.
+    /// order, gets a new last element equal to its previous last element (the histories are cumulative), capped at
+    /// <see cref="Cap"/>. The original then appends the kill count to series 7: the statistics append it right after, as the
+    /// series sampled at the commit (<see cref="IStatisticSeries.AtCommit"/>, <see cref="CoreGameKillsSeries"/>).
     /// </summary>
     public void CommitSamplePeriod()
     {
-        foreach (var h in histories.Values)
-            if (h.Count > 0) Append(h, h[^1]);
-        Append(series[7], KillCount);
+        var all = histories.Values;
+        for (int i = 0; i < all.Count; i++)
+            if (all[i] is { Count: > 0 } h) Append(h, h[^1]);
     }
 
     static void Append(List<int> list, int value)

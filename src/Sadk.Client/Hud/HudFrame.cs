@@ -3,7 +3,9 @@ using Godot;
 using Core.Game.Rendering.Hud.Sacrifices;
 using Core.Game.Rendering.Messages;
 using Core.Game.Rendering.Minimap;
+using Sadk.Engine;
 using Sadk.Engine.Assets;
+using Sadk.Engine.Mods;
 using Sadk.Engine.Simulation;
 using Sadk.Presentation.Rendering;
 
@@ -16,7 +18,10 @@ namespace Core.Game.Rendering.Hud;
 /// order and under the parents S 005ed700 gives them). <see cref="Build"/> makes one widget of every registered name the
 /// layout has, in the registrations' order; the elements under a widget's element are built with it, as the layout gives
 /// them; an element of the root without a widget is not the frame's (the selection's info boxes, the pause bar, the
-/// tutorial). The frame hands its widgets the unhandled keys, the frame's update and the match's records.
+/// tutorial). The frame hands its widgets the unhandled keys, the frame's update and the match's records. What a widget
+/// offers the others it puts into the frame's services by interface (<see cref="Services"/>: <see cref="IMinimapHud"/>,
+/// <see cref="IMessagesHud"/>, …), and the frame's accessors below read them there, so a widget replaced by name keeps the
+/// others working when the replacement offers the same interface.
 /// <para>
 /// Placement: the original's pixels are real pixels and the HUD is groups anchored to the screen's corners (ingame-ui.md
 /// §3.1.5); each top-level widget is resolved against the layouts' reference screen and anchored by its deployment's
@@ -73,7 +78,6 @@ public sealed partial class HudFrame : Control
 
     readonly Dictionary<string, Control> nodes = new(StringComparer.Ordinal);
     readonly List<IHudWidget> parts = new();
-    readonly Dictionary<string, IHudWidget> partsByName = new(StringComparer.Ordinal);
 
     public HudFrame() { }
 
@@ -129,14 +133,34 @@ public sealed partial class HudFrame : Control
             }
             widget.Build(new HudWidgetContext(this, name, match, build, quests));
             parts.Add(widget);
-            partsByName[name] = widget;
         }
+        ScopeService<HudFrame>.ApplyAll(match.Registries.Get(HudServices.Registry), this, Services);
     }
 
     /// <summary>
-    /// The widget built for an element, when it is of type <typeparamref name="T"/>.
+    /// The frame's services by interface (mods.md §14.5): what its widgets offer one another (a widget's <c>Build</c> offers
+    /// through <c>c.Frame.Services.Provide</c>) and a mod wraps or replaces (<see cref="HudServices"/>). A part that needs
+    /// another's asks for the interface here, so a widget replaced by name still serves it.
     /// </summary>
-    public T? Widget<T>(string element) where T : class, IHudWidget => partsByName.GetValueOrDefault(element) as T;
+    [ModApi(Since = "0.4")]
+    public ServiceContainer Services { get; } = new();
+
+    // what was asked for and not offered, each reported once
+    readonly HashSet<(string, Type)> missing = new();
+
+    /// <summary>
+    /// The frame's service <typeparamref name="T"/> that <paramref name="who"/> needs (a widget's element, a panel), or null; a
+    /// service nobody offers is reported once per asker (a widget replaced by name with one that does not offer what the base
+    /// game's offered: what the asker shows through it is left out).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public T? Need<T>(string who) where T : class
+    {
+        if (Services.Get<T>() is { } service) return service;
+        if (missing.Add((who, typeof(T))))
+            GD.PrintErr($"core.game.hud: {who} needs {typeof(T).Name}, which no widget offers: what it shows through it is left out");
+        return null;
+    }
 
     /// <summary>
     /// A built node of the frame by its element's name.
@@ -144,97 +168,99 @@ public sealed partial class HudFrame : Control
     public T? Built<T>(string name) where T : Control => nodes.GetValueOrDefault(name) as T;
 
     /// <summary>
-    /// The minimap (<c>miniMap</c>), once built.
+    /// The minimap (<see cref="IMinimapHud"/>), once built.
     /// </summary>
-    public MinimapView? Minimap => Widget<MinimapWidget>(MinimapWidget.ElementName)?.View;
+    public MinimapView? Minimap => Services.Get<IMinimapHud>()?.View;
 
     /// <summary>
-    /// The message list (<c>messages</c>), once built.
+    /// The message list (<see cref="IMessagesHud"/>), once built.
     /// </summary>
-    public MessageListView? Messages => Widget<MessagesWidget>(MessagesWidget.ElementName)?.View;
+    public MessageListView? Messages => Services.Get<IMessagesHud>()?.View;
 
     /// <summary>
-    /// The statistics panel (<c>btStatistics</c>), once built.
+    /// The statistics panel (<see cref="IStatisticsHud"/>), once built.
     /// </summary>
-    public StatisticsPanel? Statistics => Widget<StatisticsButtonWidget>(StatisticsButtonWidget.ElementName)?.Panel;
+    public StatisticsPanel? Statistics => Services.Get<IStatisticsHud>()?.Panel;
 
     /// <summary>
-    /// The selection picture's render (<c>selectionPicture</c>), once built.
+    /// The selection picture's render (<see cref="ISelectionPictureHud"/>), once built.
     /// </summary>
-    public SelectionPreview? Preview => Widget<SelectionPictureWidget>(SelectionPictureWidget.ElementName)?.Render;
+    public SelectionPreview? Preview => Services.Get<ISelectionPictureHud>()?.Render;
 
     /// <summary>
-    /// The goods bar (<c>goodInfoPanel</c>, <see cref="GoodsBar"/>), once built.
+    /// The goods bar (<see cref="IGoodsBarHud"/>), once built.
     /// </summary>
-    public GoodsBar? Goods => Widget<GoodsBarWidget>(GoodsBarWidget.ElementName)?.Bar;
+    public GoodsBar? Goods => Services.Get<IGoodsBarHud>()?.Bar;
 
     /// <summary>
-    /// The drop-down <c>cbMessages</c>, once built.
+    /// The drop-down <c>cbMessages</c> (<see cref="IMessageFilterHud"/>), once built.
     /// </summary>
-    public HudDropDown? MessageFilter => Widget<MessageFilterWidget>(MessageFilterWidget.ElementName)?.DropDown;
+    public HudDropDown? MessageFilter => Services.Get<IMessageFilterHud>()?.DropDown;
+
+    /// <summary>
+    /// The in-game menu <c>cbMenu</c> with its panels (<see cref="IGameMenuHud"/>), once built.
+    /// </summary>
+    public IGameMenuHud? GameMenu => Services.Get<IGameMenuHud>();
 
     /// <summary>
     /// The drop-down <c>cbMenu</c>, once built.
     /// </summary>
-    public HudDropDown? Menu => Menus?.DropDown;
+    public HudDropDown? Menu => GameMenu?.DropDown;
 
     /// <summary>
     /// The load panel of <c>cbMenu</c>'s <c>!Load</c>, once built.
     /// </summary>
-    public LoadSavePanel? LoadPanel => Menus?.LoadPanel;
+    public LoadSavePanel? LoadPanel => GameMenu?.LoadPanel;
 
     /// <summary>
     /// The save panel of <c>cbMenu</c>'s <c>!Save</c>, once built.
     /// </summary>
-    public LoadSavePanel? SavePanel => Menus?.SavePanel;
+    public LoadSavePanel? SavePanel => GameMenu?.SavePanel;
 
     /// <summary>
     /// The requester of <c>cbMenu</c>'s <c>!Main Menu</c> and <c>!Quit</c>, once built.
     /// </summary>
-    public Requester? LeaveRequester => Menus?.Requester;
-
-    GameMenuWidget? Menus => Widget<GameMenuWidget>(GameMenuWidget.ElementName);
+    public Requester? LeaveRequester => GameMenu?.Requester;
 
     /// <summary>
-    /// The quest log (<c>questlog</c>), once built.
+    /// The quest log (<see cref="IQuestLogHud"/>), once built.
     /// </summary>
-    public QuestLogPanel? QuestLog => Widget<QuestLogWidget>(QuestLogWidget.ElementName)?.Panel;
+    public QuestLogPanel? QuestLog => Services.Get<IQuestLogHud>()?.Panel;
 
     /// <summary>
-    /// The quest lines at the right edge (<c>questInfo</c>), once built.
+    /// The quest lines at the right edge (<see cref="IQuestLinesHud"/>), once built.
     /// </summary>
-    public QuestInfoPanel? QuestLines => Widget<QuestLinesWidget>(QuestLinesWidget.ElementName)?.Panel;
+    public QuestInfoPanel? QuestLines => Services.Get<IQuestLinesHud>()?.Panel;
 
     /// <summary>
-    /// The sacrifice target chooser (<c>sacrificetargetpanel</c>), once built.
+    /// The sacrifice target chooser (<see cref="ISacrificeTargetsHud"/>), once built.
     /// </summary>
-    public SacrificeTargetPanel? SacrificeTargets => Widget<SacrificeTargetsWidget>(SacrificeTargetsWidget.ElementName)?.Panel;
+    public SacrificeTargetPanel? SacrificeTargets => Services.Get<ISacrificeTargetsHud>()?.Panel;
 
     /// <summary>
-    /// The sacrifice bar top right (<c>sacrificePanel</c>, <see cref="SacrificeBar"/>), once built.
+    /// The sacrifice bar top right (<see cref="ISacrificeBarHud"/>), once built.
     /// </summary>
-    public SacrificeBar? Sacrifices => Widget<SacrificeBarWidget>(SacrificeBarWidget.ElementName)?.Bar;
+    public SacrificeBar? Sacrifices => Services.Get<ISacrificeBarHud>()?.Bar;
 
     /// <summary>
-    /// The picture played when a sacrifice starts (<c>sacrificestartedeffect</c>, <see cref="SacrificeStartedEffect"/>), once
-    /// built.
+    /// The picture played when a sacrifice starts (<see cref="ISacrificeEffectHud"/>), once built.
     /// </summary>
-    public SacrificeStartedEffect? SacrificeEffect => Widget<SacrificeEffectWidget>(SacrificeEffectWidget.ElementName)?.Effect;
+    public SacrificeStartedEffect? SacrificeEffect => Services.Get<ISacrificeEffectHud>()?.Effect;
 
     /// <summary>
-    /// The chat (<c>chat</c>), once built.
+    /// The chat (<see cref="IChatHud"/>), once built.
     /// </summary>
-    public ChatPanel? Chat => Widget<ChatWidget>(ChatWidget.ElementName)?.Panel;
+    public ChatPanel? Chat => Services.Get<IChatHud>()?.Panel;
 
     /// <summary>
     /// <c>btQuests</c>' click: the quest log shown, or hidden when it is.
     /// </summary>
-    public void ToggleQuestLog() => Widget<QuestLogWidget>(QuestLogWidget.ElementName)?.Toggle();
+    public void ToggleQuestLog() => Need<IQuestLogHud>(QuestsButtonWidget.ElementName)?.Toggle();
 
     /// <summary>
     /// Opens the sacrifice target chooser for a site at the cursor, as action 22 does.
     /// </summary>
-    public void OpenSacrificeTargets(EntityId site) => Widget<SacrificeTargetsWidget>(SacrificeTargetsWidget.ElementName)?.Open(site);
+    public void OpenSacrificeTargets(EntityId site) => Need<ISacrificeTargetsHud>("action 22")?.Open(site);
 
     /// <summary>
     /// Builds a layout element under the HUD root, anchored to its corner (its deployment's alignment), and keeps it and the

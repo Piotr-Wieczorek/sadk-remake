@@ -58,21 +58,16 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     /// </summary>
     public SettlerSystem System { get; }
 
-    [ModApi]
     public EntityId Id { get; private set; }
     public EntityKind Kind => EntityKind.Settler;
     public RegistryEntry? Type => Profession;
-    [ModApi]
     public int Owner => Player;
-    [ModApi]
     public MapPos Cell => MapGrid.Of(Movement.Cell);
-    [ModApi]
     public FinePos FinePos => MapGrid.Of(Movement.FinePos);
 
     /// <summary>
     /// <c>+0x58</c>: the profession, a good of type settler (<c>good_woodcutter</c>, <c>good_helper</c>).
     /// </summary>
-    [ModApi]
     public RegistryEntry Profession { get; }
 
     /// <summary>
@@ -84,7 +79,6 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     /// the settler (a tail of its own, written only when set) and in the state hash, not in the original's checksum. A change
     /// of profession (<see cref="SettlerSystem.ChangeProfession"/>) leaves it behind with the old object.
     /// </summary>
-    [ModApi]
     public RegistryEntry? Look { get; internal set; }
 
     /// <summary>
@@ -95,7 +89,6 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     /// <summary>
     /// The list the settler is in (<c>property +0x7c</c>).
     /// </summary>
-    [ModApi]
     public abstract SettlerType SettlerType { get; }
 
     /// <summary>
@@ -321,7 +314,7 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
                 break;
             case SettlerStates.GoingHome:
                 if (!LeaveMap.Update()) return;
-                var home = System.Homes?.FindNearest(Player, Cell, HomeListOf, -2, HomeSearch.ByDistance) ?? HomeBuilding.None;
+                var home = System.FindHome(this, HomeSearchSite.Arrived, Cell, -2, HomeSearch.ByDistance);
                 if (home.Found && HexGrid.Distance(home.Anchor, Cell) < 2) State = SettlerStates.Entered;
                 else StartDying();
                 break;
@@ -357,7 +350,6 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     /// destructors releasing the rest (a carried package is lost, S 0065afb0). False, and nothing done, for a settler that is
     /// dying or dead already.
     /// </summary>
-    [ModApi]
     public bool Kill()
     {
         if (IsDying) return false;
@@ -369,7 +361,6 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     /// <summary>
     /// The settler is dying (state 5, <see cref="StartDying"/>) or dead (state 6, erased in the next settler step).
     /// </summary>
-    [ModApi]
     public bool IsDying => State is SettlerStates.Dying or SettlerStates.Dead;
 
     /// <summary>

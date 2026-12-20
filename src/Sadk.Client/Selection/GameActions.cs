@@ -125,53 +125,46 @@ public sealed record SelectionAction(string Name)
 }
 
 /// <summary>
-/// The selection actions by name (mods.md §14.3) and the actions mods add to a box by name. The base game's are the original's
-/// (<see cref="GameActions"/>), registered by core.game's client entry.
+/// The selection actions by name (mods.md §14.3, §14.5) and the actions mods add to a box by name: two registries. The base
+/// game's are the original's (<see cref="GameActions"/>), registered by core.game's client entry.
+/// <code><![CDATA[
+/// SelectionActions.Add(ctx.Registrar, new SelectionAction("mymod.refill") { … }, SelectionKind.Depot);
+/// ]]></code>
 /// </summary>
+[ModApi(Since = "0.4")]
 public static class SelectionActions
 {
-    static readonly NamedRegistry<SelectionAction> actions = new();
-    static readonly NamedRegistry<(string Box, string Action)> added = new();
+    /// <summary>
+    /// The actions by name: an entry under a registered name replaces that action while it stands.
+    /// </summary>
+    public static readonly RegistryKey<SelectionAction> Registry = new("core.game.selectionActions");
 
     /// <summary>
-    /// Registers an action under its name (over an earlier one of that name); dispose the result to take it away.
+    /// The actions added to boxes, each entry named <c>&lt;box&gt;/&lt;action&gt;</c> (<see cref="BoxActionName"/>): the action
+    /// takes the button after the box's own actions (the added actions in the order of their names), past the original's four
+    /// as well, where the panel grows its half circle (<see cref="ActionPanelRules.Geometry"/>).
     /// </summary>
-    [ModApi]
-    public static IDisposable Register(SelectionAction action) => actions.Register(action.Name, action);
+    public static readonly RegistryKey<BoxAction> BoxActions = new("core.game.boxActions");
 
     /// <summary>
-    /// Adds the action of a name to the box of a name: it takes the button after the box's own actions (the added actions in
-    /// the order of their names), past the original's four as well, where the panel grows its half circle
-    /// (<see cref="ActionPanelRules.Geometry"/>). Dispose the result to take it away.
+    /// The name of the entry that adds an action to a box.
     /// </summary>
-    [ModApi]
-    public static IDisposable AddToBox(string box, string action) => added.Register(box + "\n" + action, (box, action));
+    public static string BoxActionName(string box, string action) => box + "/" + action;
 
     /// <summary>
-    /// <see cref="Register"/> and <see cref="AddToBox"/> in one: the action registered under its name and added to each of the
-    /// boxes (selection kinds) named; dispose the result to take all of it away.
+    /// Registers the action under its name and adds it to each of the boxes (selection kinds) named, for the registrar's owner:
+    /// one entry of <see cref="Registry"/> and one of <see cref="BoxActions"/> per box.
     /// </summary>
+    /// <param name="to">where it is registered and for whom (a mod's <c>ctx.Registrar</c>)</param>
     /// <param name="action">the action, with its availability and its command or step</param>
     /// <param name="boxes">the boxes whose buttons show it (<see cref="SelectionKind"/> or a mod's box)</param>
-    [ModApi]
-    public static IDisposable Add(SelectionAction action, params string[] boxes)
+    public static void Add(Registrar to, SelectionAction action, params string[] boxes)
     {
-        var handles = new List<IDisposable> { Register(action) };
-        foreach (var box in boxes) handles.Add(AddToBox(box, action.Name));
-        return new All(handles);
+        to.Register(Registry, action.Name, action);
+        foreach (var box in boxes) to.Register(BoxActions, BoxActionName(box, action.Name), new BoxAction(box, action.Name));
     }
 
-    // disposes its handles once, the last first
-    sealed class All(List<IDisposable> handles) : IDisposable
-    {
-        List<IDisposable>? handles = handles;
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref handles, null) is not { } h) return;
-            for (int i = h.Count - 1; i >= 0; i--) h[i].Dispose();
-        }
-    }
+    static Registry<SelectionAction> actions => RegistrySet.Current.Get(Registry);
 
     /// <summary>
     /// The action of a name, null for none.
@@ -188,8 +181,8 @@ public static class SelectionActions
     /// </summary>
     public static IEnumerable<string> AddedTo(string box)
     {
-        foreach (var (_, (b, action)) in added.Entries)
-            if (b == box) yield return action;
+        foreach (var e in RegistrySet.Current.Get(BoxActions).Entries)
+            if (e.Value.Box == box) yield return e.Value.Action;
     }
 }
 
@@ -320,7 +313,10 @@ public static class GameActions
     /// <summary>
     /// Registers the original's actions (core.game's client entry).
     /// </summary>
-    public static IDisposable[] Register() => Original.Select(SelectionActions.Register).ToArray();
+    public static void Register(Registrar to)
+    {
+        foreach (var action in Original) to.Register(SelectionActions.Registry, action.Name, action);
+    }
 
     static SelectionAction Action(string name, int original, string tooltip, (int, int) icon, bool red, bool confirm) =>
         new(name) { Original = original, Tooltip = tooltip, Icon = icon, Red = red, Confirm = confirm };

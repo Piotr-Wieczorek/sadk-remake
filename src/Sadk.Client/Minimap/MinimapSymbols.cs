@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Xml.Linq;
+using Sadk.Engine;
 
 namespace Core.Game.Rendering.Minimap;
 
@@ -7,6 +8,7 @@ namespace Core.Game.Rendering.Minimap;
 /// One symbol type of <c>mapSymbols.xml</c> (<c>MapSymbolData</c>, S 005f55a0; hud-panels.md §2.7): type, name, texture,
 /// source rectangle, centre and lifetime in menu updates (−1 permanent).
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed record MapSymbolDef(int Type, string Name, string Texture, float X, float Y, float W, float H, float CenterX, float CenterY, int Lifetime);
 
 /// <summary>
@@ -15,6 +17,7 @@ public sealed record MapSymbolDef(int Type, string Name, string Texture, float X
 /// S 005f5af0); <see cref="TickExpire"/> counts the lifetimes down once per menu update and removes a symbol at 0, a negative
 /// lifetime is permanent (<c>MinimapSymbolList_TickExpire</c> S 005f2690).
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class MinimapSymbols
 {
     /// <summary>

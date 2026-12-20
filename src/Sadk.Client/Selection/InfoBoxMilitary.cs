@@ -221,7 +221,7 @@ public static class InfoBoxMilitary
 
 /// <summary>
 /// The content of the territory building's and the barracks' box (<see cref="MilitaryBoxPart"/>): the box's values
-/// (<see cref="MilitaryBoxContent"/>), which a mod's content reader may replace (<see cref="InfoBoxes.ExtendContent"/>).
+/// (<see cref="MilitaryBoxContent"/>), which a mod's content reader may replace (<see cref="InfoBoxes.Extensions"/>).
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed class MilitaryShown : BoxContent
@@ -251,7 +251,7 @@ public sealed class MilitaryShown : BoxContent
 /// <summary>
 /// The military box (<c>InfoBoxTerritoryBuilding</c>, kind 3; <c>InfoBoxTerritoryBuilding::Update</c> S 0063a4b0) and the
 /// barracks box (<c>InfoBoxCasern</c>, kind 2; <c>InfoBoxCasern::Update</c> S 0063b590): <see cref="Content"/>. A mod changes
-/// what they show with an extension (<see cref="InfoBoxes.Extend"/>) that replaces <see cref="Content"/> in its update and draws
+/// what they show with an extension (<see cref="InfoBoxes.Extensions"/>) that replaces <see cref="Content"/> in its update and draws
 /// over the members in its refresh; a click on the soldier list reaches it first (<see cref="InfoBoxExtension.ListClicked"/>).
 /// </summary>
 public sealed class MilitaryBoxPart : InfoBoxPart<MilitaryShown>

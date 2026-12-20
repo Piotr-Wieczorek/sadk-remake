@@ -16,6 +16,7 @@ public sealed partial class VillageSystem
     /// castle type placed by command completes at once: [original-bug] S 00781980, fixed). Where the original would read
     /// outside its tables (a sender that is no slot, a type id the registry lacks) the command is refused
     /// ([deviation: crash] S 00781980).
+    /// [decision: closed — the place command's Validate; a mod wraps the command by its handler (CommandHandler) and asks CanPlaceAt]
     /// </summary>
     internal CommandResult ValidatePlace(PlaceBuilding command, CommandContext ctx)
     {

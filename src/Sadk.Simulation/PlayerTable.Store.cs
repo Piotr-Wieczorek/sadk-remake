@@ -51,6 +51,7 @@ public sealed partial class PlayerTable : ISaveSection
         }
         InitNeutral();
         NeutralInitialized = neutralInitialized;
+        UpdateHostility();
     }
 
     /// <summary>

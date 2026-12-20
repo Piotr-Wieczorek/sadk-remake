@@ -155,6 +155,10 @@ public sealed partial class LeaveMap : MoviePackage
 /// <c>Update</c> (S 007775f0), when the movement is idle: finished if the building one step in direction 4 accepts the
 /// settler; else <c>Start</c> again, finished only when that fails.
 /// <para>
+/// The three searches ask <c>settlers.home</c> (<see cref="SettlerSystem.FindHome"/>; <see cref="HomeSearchSite.TowardsHome"/>,
+/// <see cref="HomeSearchSite.FromFront"/>, <see cref="HomeSearchSite.Far"/>) while a mod layers it.
+/// </para>
+/// <para>
 /// Where <c>Start</c> cannot start, from either caller, the named piece <c>settlers.noHome</c> is asked
 /// (<see cref="IHomelessSettler.OnNoHome"/>); a settler it takes counts as started. The base game's piece takes none, so the
 /// original's result stands.
@@ -177,20 +181,19 @@ public sealed class MoveToHome : Movie
         int radius = system.Config.HomeSearchRadius;
         var m = settler.Movement;
         var homes = system.Homes;
-        var list = settler.HomeListOf;
         var cell = settler.Cell;
         HomeBuilding home;
         if (!settler.Home.IsValid)
         {
             if (settler is Soldier soldier && soldier.TryCompleteOrderAtCurrentPos()) return true;
-            home = homes?.FindNearest(settler.Player, cell, list, radius, HomeSearch.Connected) ?? HomeBuilding.None;
+            home = system.FindHome(settler, HomeSearchSite.TowardsHome, cell, radius, HomeSearch.Connected);
         }
         else home = homes?.Resolve(settler.Home) ?? HomeBuilding.None;
         if (home.Found && m.StartStreetMoveTo(MapGrid.Of(HexGrid.Step(home.Anchor, 1)))) return true;
         var front = HexGrid.Step(cell, 1);
-        var near = homes?.FindNearest(settler.Player, front, list, radius, HomeSearch.Connected) ?? HomeBuilding.None;
+        var near = system.FindHome(settler, HomeSearchSite.FromFront, front, radius, HomeSearch.Connected);
         if (near.Found) return m.MoveToCell(MapGrid.Of(front), false);
-        var far = homes?.FindNearest(settler.Player, cell, list, 1000, HomeSearch.ByDistance) ?? HomeBuilding.None;
+        var far = system.FindHome(settler, HomeSearchSite.Far, cell, 1000, HomeSearch.ByDistance);
         if (far.Found && far.Flag.IsValid && system.Streets is { } net)
         {
             var flag = net.FindNearestFlagWithLink(settler.Player, cell, far.Flag);

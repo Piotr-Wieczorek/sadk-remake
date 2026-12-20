@@ -12,7 +12,7 @@ and why: [design-principles.md](design-principles.md).
 | `src/Sadk.Engine/` | The engine without Godot: the virtual file system (`Assets/`: logical paths, layers, kinds, loaders, cache), the user-data folder, the mod loader (`Mods/`), the registry (`Registry/`), the simulation's core (`Simulation/`: the world with its systems in tick order, game commands and their binary forms, the simulation random generator, events, checksums), the game's content model (`Content/`: the record types, the registry's kinds and, in `Content/Properties/`, the `properties` data-stage API every mod writes records with), the Lua host (`Lua/`) and the intents (`Intents/`: modes, overlays, handlers, events, listeners, routes). |
 | `src/Sadk.Lua/` | MoonSharp in a fork of our own (docs/remake/lua.md §2.1). |
 | `src/Sadk.ReadModel.Generator/` | The read model's source generator (netstandard2.0, a Roslyn component; sim-boundary.md §4.4): a snapshot class and a publisher for every view interface marked `[Published]`. An analyzer of Sadk.Engine, Sadk.Simulation and every mod (src/Mods/Mod.props, the SDK's Mod.props); the game's `sdk/analyzers/` carries it, and the game runs it over source mods. |
-| `src/Sadk.Slots.Generator/` | The slots' source generator (netstandard2.0, a Roslyn component; mods.md §14 item 7): the layer class of every game rule interface marked `[GameRule]` (`StrikeLayer` for `IStrikeRule`), one forwarding virtual per member, unless the assembly writes a class of that name. An analyzer of Sadk.Engine, Sadk.Simulation and of mods through the SDK's Mod.props; the game's `sdk/analyzers/` carries it, and the game runs it over source mods. |
+| `src/Sadk.Slots.Generator/` | The slots' source generator (netstandard2.0, a Roslyn component; mods.md §14 item 7): the layer class of every game rule interface marked `[Slot]` (`StrikeLayer` for `IStrikeRule`), one forwarding virtual per member, unless the assembly writes a class of that name. An analyzer of Sadk.Engine, Sadk.Simulation and of mods through the SDK's Mod.props; the game's `sdk/analyzers/` carries it, and the game runs it over source mods. |
 | `src/Sadk.Session/` | The game server in the process, without Godot (sim-boundary.md §3, §4): the tick driver `SimHost` with the original's clock and net ticks, the command transports (`ICommandTransport`; offline now, the lockstep network later), the command log and replays. |
 | `src/Sadk.Convert/` | The first-start conversion: the installation and its identity, the start check, the job runner with its record (`conversion.json`), one job per kind (`Jobs/`). |
 | `src/Sadk.Presentation/` | The Godot side: loaders that make engine resources (textures, models, sounds, fonts, shaders), the engine's settings sections (`Settings/`, `Rendering/RenderSettings.cs`), the audio (`Audio/`: the mixer's channel table, the interface sounds, the music, the 3D sounds and a match's audio, `MatchAudio` and `GameMusicState`), the layout UI (`Ui/`) and the renderer's shared parts. |
@@ -229,8 +229,8 @@ folder. It then converts the installation into its user folder (`%APPDATA%\sadk-
 `~/.local/share/sadk-remake` on Linux): `converted/<install id>/` holds `data/` (the bottom layer of the virtual file
 system), `maps/` (map packages, `.sadkmap`), `conversion.json` (sources and outputs) and `report.md` (what was
 converted, skipped, rewritten or failed). Later starts compare the installation with the record and convert only what
-changed (milliseconds when nothing did). Each kind of job has a version (`JobKinds.Versions` in
-`src/Sadk.Convert/ConversionJob.cs`), raised whenever that kind's output changes; the next start then converts that
+changed (milliseconds when nothing did). Each kind of job has a version (the engine's in `src/Sadk.Convert/BuiltInJobs.cs`,
+a mod's with its `ConversionKind`), raised whenever that kind's output changes; the next start then converts that
 kind's jobs again and nothing else, so a converted folder never needs a manual reconversion. Fonts are at version 2: a
 glyph whose padded rectangle reaches past its page's edge reads the opposite edge in the original (its font passes in
 `ui_shader.fx` wrap), so the converted page carries a border holding what that wrap reads (`BmFont.WrapBorder`), and the
@@ -240,7 +240,7 @@ glyph positions and `scaleW`/`scaleH` move by the border's width.
 original keeps in `users\settings.cfg` and `users\data.cfg` for the front end: the last save's name (the main menu's
 *Continue*), the campaign difficulty (the campaign panel's marked difficulty button) and one state per map ever loaded
 (the campaign's unlock rule and badges). It is presentation state, never simulation state, and is written after every
-change; elements the remake does not know (a mod's) are kept:
+change; elements the remake does not know are kept, and a mod's section (`UserProfile.Section`) is such an element:
 
 ```xml
 <Profile version="1">
@@ -249,6 +249,7 @@ change; elements the remake does not know (a mod's) are kept:
   <MapStates>                                                     <!-- +0xb0, by map name (MapInfo +0x24) -->
     <MapState name="C01" state="1" completed="true" difficulty="2" />
   </MapStates>
+  <mymod visits="3" />                                            <!-- a mod's section -->
 </Profile>
 ```
 
@@ -270,7 +271,7 @@ Unattended (Linux, compatibility renderer, no window manager needed):
 
 ```
 xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
-    -- --install=$HOME/sadk_game --check-assets --quit
+    -- --install=$HOME/sadk_game "--emit=tools.assetbrowser.check?quit=true" --quit
 ```
 
 On a Linux machine with a graphics processor and no desktop the same runs go through a headless Weston, which gives Godot the
@@ -283,7 +284,7 @@ WAYLAND_DISPLAY=wayland-sadk godot --display-driver wayland --path src/Sadk.Game
     -- --install=$HOME/sadk_game --no-border-scroll --script=flow.txt
 ```
 
-The exit code of `--check-assets` is 0 when every asset loaded. The mode `core.game.match` builds a free game's world from a map in the tick
+The exit code of the check (`tools.assetbrowser.check?quit=true`) is 0 when every asset loaded. The mode `core.game.match` builds a free game's world from a map in the tick
 driver (the map's own slots, or `slots=human:bavarians,computer:egyptians::2`; `resources`, `reveal`, `win`; `seed=N` a network
 match's game seed, which distributes the map's chests) and shows it,
 the map objects coming from the world's events. Its ticks run on a thread of their own, paced by that thread's own clock and
@@ -307,7 +308,8 @@ times, bars and fans, a click selects the site; the sacrifices aimed at the loca
 minimap, and the sacrifice target chooser of action 22; `hud=false` hides it for pictures, `debug=true` adds the build's
 report and the debug panel. The intents `core.game.statistics {series, tab}`, `core.game.statistics.click {list, row}` (0 goods, 1 soldiers, 2 players, 3 buildings), `core.game.messages.goto {row}`,
 `.messages.delete {row}`, `core.game.minimap {u, v}` (a left click), `.minimap.wheel {u, v, notches}`, `.minimap.pan {dx, dy}`
-(the middle-button drag), `core.game.quests`, `core.game.topbar {menu, entry}`, `core.game.requester {yes}`,
+(the middle-button drag), `core.game.quests`, `core.game.topbar {menu, entry}` (an entry of `cbMenu` emits its own intent,
+`core.game.gamemenu.save` .. `.quit`), `core.game.requester {yes}`,
 `core.game.loadpanel {row, load}` (the match's load panel; the main menu's opens with `core.game.loadgame {back?}`), `core.game.sacrificetarget {player}` and `core.game.sacrificebar {button, mouse}`
 (`mouse=true`: a real click through the viewport's input) drive them unattended. The tick driver also runs a world without
 a map in the overlay `core.game.simdebug`. Both have the debug panel (in the match with `debug=true`; its speed button goes
@@ -356,7 +358,7 @@ deferred calls and the interface's redraws run, and "not timed" is what lies in 
 (every thread: the simulation's and the workers' too); the managed garbage a second, the collections per generation and the longest pause; the methods the runtime compiled
 in the window and the time that took (code that runs for the first time waits for its compilation: a single long frame); the
 managed heap, the process's memory and the video memory; draw calls, triangles and nodes. A part of the game adds rows of
-its own with `PerformanceHud.Register(IPerformanceSource)` until it disposes the registration; a match adds its
+its own with an entry of `PerformanceHud.Sources` (an `IPerformanceSource`; mods.md §14.5); a match adds, in its scope, its
 simulation's (`MatchPerformance`: ticks a second, the time of one tick on the simulation's thread from
 `ISimHost.TickTotalMs`, how busy that thread is, what the main thread waits for a tick and spends taking over the ticks'
 changes, the mirror view's time). The display's own texts are plain English in the code, not text keys: a diagnostic is
@@ -382,9 +384,35 @@ A left click on the world logs `core.game.select: click at (x, y), ray building 
 The engine's share of a frame, which no section of ours times, has a line of its own with `--stats`: a frame of 50 ms or
 more, or one in which the graphics driver built pipelines while drawing or for the surface cache (the two causes that hold
 a frame: a look drawn for the first time), is logged as `LONG FRAME t=<s> frame=<ms> setup=<ms> main cpu=<ms> mirror
-cpu=<ms> pipelines draw/surface/mesh/background=<n>/<n>/<n>/<n>` (`MapViewStats`; Godot's
-`RenderingServer.RenderingInfo.PipelineCompilations*`, also in the `STATS` line per window). A look that builds pipelines
+cpu=<ms> pipelines draw/surface/mesh/background=<n>/<n>/<n>/<n> gc=<ms>` (`MapViewStats`; Godot's
+`RenderingServer.RenderingInfo.PipelineCompilations*`, also in the `STATS` line per window). `gc` is the collector's pause
+time since the frame before (`GC.GetTotalPauseDuration`), so the line says whether a long frame was the collector's; the
+`STATS` line has the window's longest pause as `gc` and the pause inside its longest frame as `gc in worst frame`, which
+can be two different frames (`Sadk.Presentation.Diagnostics.FrameWindow`). A look that builds pipelines
 in the middle of play belongs into the warm-up (renderer.md §8.7).
+
+`--frame-log=<file>` beside `--stats` (or a match's `stats=true`) records every frame of the match, from the stats' start
+on (its first three seconds settle, as for the `STATS` lines, but are recorded), into a ring of numbers made at the start
+(`Sadk.Presentation.Diagnostics.FrameLog`: no strings and no printing in a frame); a thread of its own writes them as
+comma-separated lines after every `STATS` window and at the match's end. The sample is taken in the stats node's update,
+which runs after every other node's (`ProcessPriority`), so `interval_ms` (the time since the sample before, from
+`timestamp`, the `Stopwatch` clock that the runtime's event traces use too) and `gc_ms` (the collector's pause time since
+the sample before) cover the same interval, and the driver's hand-over of that frame belongs to it. The columns: `seq`,
+Godot's `process_frame`, `timestamp`, `interval_ms`, `real_ms` (the presentation clock's step), `gc_ms`, `gen0`..`gen2`
+(collections since the sample before), `alloc_kb` (the whole process's allocations), `jit_ms` (the main thread's
+compiling), `drawing_ms` (the last drawing, Godot's frame signals), `driver_frame` (the process frame the driver's columns
+come from; -1 outside a match), `waiting_before` and `kept_back_before` (the records waiting for the main thread and those
+kept back on the simulation's side, read before the advance takes any), `records`, `ticks`, `owed`, `advance_ms`,
+`consumers_ms`, the host's hand-over counts since the sample before (`keep_backs`, `thinned`, `thinned_again`,
+`compacted_arrays`, `samples_copied`, `releases`: `SimHost.Handovers`), and `main_alloc_b`, the bytes the main thread
+allocated since the sample before (`GC.GetAllocatedBytesForCurrentThread`: exact, the frame's own garbage without the
+simulation's and the workers'; a frame without records shows the per-frame garbage of the nodes alone). The host counts the hand-over always
+(`Sadk.Session.HandoverCounts`): the turns that handed records over, those kept back behind a full queue
+(`SimHostOptions.RecordQueueLimit`, sim-boundary.md §4.3), the kept-back records whose superseded motion samples were dropped
+(and of those the ones compacted before), the arrays and samples the compaction made and copied, the lists of pooled arrays
+made again, the releases of the kept-back records and the most released at once, the most records waiting and kept back,
+and the main thread's takes, their records and the most in one; each count is written by one thread only and is no part of
+the simulation's state (not hashed, not saved, in no record).
 
 A quit that has not ended 10 s after it began (`SADK_QUIT_WATCH=<seconds>` sets the time) writes a report to the standard
 error and to `<user data>/logs/quit-hang-<time>.txt` (`Sadk.Game.QuitWatch`): the quit's last step, every thread of the process
@@ -406,7 +434,8 @@ focused edit field, e.g. the chat's), `hold <name> <seconds>` holds a key that l
 left|right|middle [frames]` presses a button at the first point and moves the mouse by the way to the second in even steps
 from wherever the pointer is each frame (10 by default; the original camera's drag and look-around put the pointer back, as
 under a hand), then releases it; with a display the mouse moves are the system pointer's (the viewport's mouse position
-follows only that), `focus out|in` sends the window's focus loss or gain, `quit [code]` ends the game; empty lines and `#`
+follows only that), `focus out|in` sends the window's focus loss or gain, `shot <file>` saves the window's picture, `tree <file>` writes the interface's node tree (every `Control`, as `name: class`
+indented by depth; the proof that a change of the HUD's registries leaves its nodes as they were), `quit [code]` ends the game; empty lines and `#`
 lines are skipped:
 
 ```
@@ -492,7 +521,7 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
 the line (Shift+Enter to the team) and closes it, Esc empties it. Lines travel through the session's chat seam
 (`Sadk.Session/ChatTransport.cs`: `IChatTransport`; offline `OfflineChat` sends each line back at once as the local player's,
 `default (All): text`, as the original's offline manager does). Offline, the line is first compared with the original's five
-cheats (`Hud/TypedCheats.cs`, exact and case-sensitive; the line is still shown): `WhatTheHell` (game speed 20, the command
+cheats (`Hud/TypedCommands.cs`, the registry `core.game.typedCommands` by line, exact and case-sensitive; the line is still shown): `WhatTheHell` (game speed 20, the command
 `core.game.speed`), `WhatCanEyeSee` (the map explored, `core.game.cheat.explore`), `ItsLikeAJackpot` (10 of each good into the
 first finished depot, `core.game.cheat.jackpot`), `ThatsANiceView` (the original camera's free flight on and off, arrows
 and middle-button look, the wheel moves up and down) and `DontWantToLose` (the victory dialog). The world's cheats are commands
@@ -571,17 +600,17 @@ The autosave (`Autosave.cs`, `nGame::Autosave::Update` S 0078b040) runs on real 
 with an interval (`core.game.autosave`, 600 s, 0 off): it posts `!Autosave...` and writes the save `Autosave`.
 
 **Game rules** (`docs/remake/mods.md` §14). Decisions of the simulation that a mod
-may change are game rules: an interface with `[GameRule("name")]` in the engine (`src/Sadk.Engine/Simulation/Rules/`;
-`production.productAmount`, `transport.groupMembership` so far), implemented by classes with `[Rule]` in a mod's
+may change are game rules: an interface with `[Slot("name")]` in the engine (`src/Sadk.Engine/Simulation/Rules/`;
+`production.productAmount`, `transport.groupMembership` so far), implemented by classes with `[SlotImplementation]` in a mod's
 simulation assembly. core.game implements each from the original's code, with the original's bugs fixed
 (`src/Sadk.Simulation/Rules/` and beside each rule; `docs/known-bugs.md` "Bugs of the original that core.game fixes"); a later mod's
 implementation replaces it (a constructor without parameters) or wraps it (a constructor taking the rule's interface), in
-load order, optionally switched by a bool startup or match setting (`[Rule(Setting = "…")]`). The set is resolved once per
+load order, optionally switched by a bool startup or match setting (`[SlotImplementation(Setting = "…")]`). The set is resolved once per
 mod set (`SimulationCatalog.Rules`); a set whose layers read match settings is stacked again for each world and bound to the
 world's match settings (`World.Rules`, `World.MatchSettings`, fixed for the match): a match with a switch off does not have
 its layer, and a parameter is set when the layer is made. Saves and command logs record every rule's layers, and when a
 rule has more than one their fingerprint enters the world's checksum (with every switched layer off, nothing).
-Named pieces and systems take the same switches and parameters (`[Named(…, Setting = "…")]`, `[MatchSetting]` properties,
+Named pieces and systems take the same switches and parameters (`[SlotImplementation(…, Setting = "…")]`, `[MatchSetting]` properties,
 `[SimSystem(…, Setting = "…")]`): a piece switched or parametrised by a match setting is in the catalog's recipe
 (`SimulationCatalog.Named`, with the profile's values, for the load's checks), and each world makes the stacks of the names
 it is under anew with its match settings (`World.Named`, `NamedImplementations.ForMatch`; simulation code asks
@@ -612,10 +641,11 @@ button) under one `mod.xml`. Its combat half (`Simulation/Combat/`) stacks on `m
 own-harbour links for attackers and defenders, own and neutral landings, the route's, an idle or another street's ship, the
 waiting invasion ship; the enemy distance over own routes), `navy.militaryMission` (`NavalMission`: own-route ends, the
 defence's wait, the pickup state, the sinking of a lost fight's ship), `navy.ferry` (`NavalFerry`: a lent ship goes back to
-its street) and `settlers.noHome` (`RetreatByShip`: stranded soldiers picked up by ship), its state in the saved system
-`navalcombatfix.combat` (`CombatBook`). Its invasion half (`Simulation/Invasion/`) stacks on `navy.expedition`
+its street) and `settlers.noHome` (`RetreatByShip`: stranded soldiers picked up by ship), its state in components of the
+ships (`navalcombatfix.lent`, `.hold`, `.pickup`), reached through the system `navalcombatfix.combat` (`CombatBook`). Its invasion half (`Simulation/Invasion/`) stacks on `navy.expedition`
 (`InvasionExpedition`: scouting, the invasion's states `InvasionStates`, the takeover of an unguarded harbour through
-`HarbourTakeover`), with the command `navalcombatfix.prepareinvasion` and the saved system `navalcombatfix.invasion`. The
+`HarbourTakeover`), with the command `navalcombatfix.prepareinvasion` and the system `navalcombatfix.invasion` (a waiting
+ship's start in its component `navalcombatfix.invasionWait`). The
 twelve keys of the original's `navalcombatfix.ini` are its match settings with the ini's defaults (`NavalSettings`); a key
 switched off passes that case to core.game. The tests are in `tests/Sadk.Tests/Mods/NavalCombatFix` (`SimKit.NavalCombatFix`);
 `--enable=navalcombatfix` switches it on for a run.
@@ -713,7 +743,14 @@ dotnet run --project src/Sadk.Headless -- world --load=<file.aav> --ticks=3000 -
     # slow tick's time went; a tick far above the sum of its systems lost the time outside them, to the collector or to
     # another process); --census prints at the end the settlers per owner and each player's buildings, flags and streets;
     # with --ticks it prints the tick times and the bytes the ticks allocated on the tick thread ("allocated a tick": the
-    # systems, the net tick check, the records; the first ticks after a load include the searches' map-sized arrays)
+    # systems, the net tick check, the records; the first ticks after a load include the searches' map-sized arrays), and the
+    # same for the steps after the warm-up ("steady from step 1001"; --steady-from=<steps> sets the warm-up, default 1,000);
+    # --events[=<rows>] counts the events of the steps' records by their concrete type (after each step, outside its
+    # measurement) with each type's instance size, the records' arrays of references and the motion samples; --gc prints the
+    # collector during the steps (collections per generation, pauses, the longest inside one step, the process's allocations)
+    # and the heap after a full collection taken after the last step, while the run still holds what it keeps
+    # (--map and --load alike); --stream (--map without --commands) reads each step's records as it returns them and keeps
+    # none, where the run by default keeps every record for its end report: the same report, for a long run's measurement
 dotnet run --project src/Sadk.Headless -- world --map=C01 --ticks=5000 --game-folder=src/Sadk.Game
     # a campaign map (map type 1, its own slots) with its map script: the quests, messages and script requests per tick,
     # every cinematic finished at once (core.game.cinematicfinished), the sd_ store and the script's reports at the end
@@ -780,7 +817,9 @@ dotnet run --project src/Sadk.Headless -- join --game-folder=src/Sadk.Game --com
   is held, the host loads it, the players get the loaded world as a resync's, and the match goes on from the save's tick.
   With the game as the joined player (`core.game.lan?address=127.0.0.1:<port>&join=true`) this runs the host's load against
   the game.
-- `--transport=tcp` carries the session over the plain TCP link of the tests instead of UDP; `--host=<ip>` is the address
+- `--transport=tcp` carries the session over the plain TCP link of the tests instead of UDP; any other name opens that link
+  of the registry (`engine.udp`, `engine.tcp` or a mod's, `NetLinks`, docs/remake/multiplayer.md §2 "Links"), without the
+  runner's loss options; `--host=<ip>` is the address
   the host binds and the joiner connects to (127.0.0.1). `--loss=<percent>` (`--loss-seed=<n>`) drops that share of the
   datagrams that arrive at this side's socket.
 - `--lan` (both sides) runs the LAN game: the host listens on every network (unless `--host` says) and announces its room
@@ -882,7 +921,9 @@ A save whose mods are off now either fails to load with a message naming them or
 (`World.MissingMods`). Remake saves from before `core.game.village.remakestate` (2026-10-26) load as well: their building
 records still carry that state. `RemakeSaveFileTests` runs over every save of the folder `SADK_REMAKE_SAVES` names, or of
 `~/sadk_saves_remake`. A `.aav` is the original's save layout up to the end of its logic part, so one reader loads the
-original's saves and the remake's (the original's game is not meant to load the remake's): the ships in the map part's
+original's saves and the remake's (the original's game is not meant to load the remake's), but for the exploration, which the
+remake writes in its own form: `Map Exploration` v2, the planes of the player slots that hold one, a byte a cell, any number
+of slots (the original's v1, eight planes of four bytes a cell, loads as before; a map file keeps v1): the ships in the map part's
 `Navy System`, every record of the logic part as the original's `Store` writes it, and what the remake keeps beyond
 those records in its own part (the record tails,
 `RecordTails`: a record asks `SaveWriter.Tail(kind, key)` for its own fields and its load `SaveReader.Tail`, null for a

@@ -100,11 +100,20 @@ public sealed class RouteSpline
 
     /// <param name="points">the cells' world positions</param>
     /// <param name="normals">the cells' terrain normals (<c>TerrainGrid::GetCellNormal</c>)</param>
-    public RouteSpline(IReadOnlyList<Vector3> points, IReadOnlyList<Vector3> normals)
+    public RouteSpline(IReadOnlyList<Vector3> points, IReadOnlyList<Vector3> normals) : this(points.ToArray(), normals.ToArray())
     {
-        int n = points.Count;
-        this.points = points.ToArray();
-        this.normals = normals.ToArray();
+    }
+
+    /// <summary>
+    /// A spline over arrays made for it alone, kept without a copy (a walker's free path makes one at every path change).
+    /// </summary>
+    internal static RouteSpline Over(Vector3[] points, Vector3[] normals) => new(points, normals);
+
+    RouteSpline(Vector3[] points, Vector3[] normals)
+    {
+        int n = points.Length;
+        this.points = points;
+        this.normals = normals;
         tangents = new Vector3[n];
         w = new float[n];
         // ComputeTangent S 006d6ff0: d = P[i+1] - P[i-1], one-sided at the ends

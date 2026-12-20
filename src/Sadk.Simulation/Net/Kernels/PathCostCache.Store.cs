@@ -41,7 +41,7 @@ public sealed partial class PathCostCache
             for (int i = 0; i < n; i++)
             {
                 ulong from = unchecked((ulong)r.Unique().Value);
-                if (!cache.TryGetValue(from, out var inner)) cache[from] = inner = new SortedList<ulong, int>();
+                if (!cache.TryGetValue(from, out var inner)) cache[from] = inner = NewInner();
                 int m = r.Count(24);
                 for (int j = 0; j < m; j++)
                 {

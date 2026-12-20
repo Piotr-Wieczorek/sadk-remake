@@ -92,32 +92,31 @@ public sealed partial class EffectEmitter : GpuParticles3D, IEffectHandle
         Pool = setup.Pool;
         var d = fx.Definition;
         process = new ShaderMaterial { Shader = processShader };
-        Set("start_time", (float)(now % 3600));
-        Set("pool", setup.Pool);
-        Set("amount", setup.Amount);
-        Set("max_loops", d.MaxLoops);
-        Set("seed", (int)(seed & 0x7fffffff));
-        Set("billboard", setup.Billboard);
-        Set("pos", V(d.Pos)); Set("pos_var", V(d.PosVar));
-        Set("vel", V(d.Vel)); Set("vel_var", V(d.VelVar));
-        Set("size", d.Size); Set("size_var", d.SizeVar);
-        Set("ttl", d.Ttl); Set("ttl_var", d.TtlVar);
-        Set("spawn", d.Spawn); Set("spawn_var", d.SpawnVar);
-        Set("color", V4(d.Color)); Set("color_var", V4(d.ColorVar));
-        var types = new int[4];
-        var offsets = new int[4];
-        string[] names = { "vel", "size", "colour", "opacity" };
+        SetUniform(Names.StartTime, (float)(now % 3600));
+        SetUniform(Names.Pool, setup.Pool);
+        SetUniform(Names.Amount, setup.Amount);
+        SetUniform(Names.MaxLoops, d.MaxLoops);
+        SetUniform(Names.Seed, (int)(seed & 0x7fffffff));
+        SetUniform(Names.Billboard, setup.Billboard);
+        SetUniform(Names.Pos, V(d.Pos)); SetUniform(Names.PosVar, V(d.PosVar));
+        SetUniform(Names.Vel, V(d.Vel)); SetUniform(Names.VelVar, V(d.VelVar));
+        SetUniform(Names.Size, d.Size); SetUniform(Names.SizeVar, d.SizeVar);
+        SetUniform(Names.Ttl, d.Ttl); SetUniform(Names.TtlVar, d.TtlVar);
+        SetUniform(Names.Spawn, d.Spawn); SetUniform(Names.SpawnVar, d.SpawnVar);
+        SetUniform(Names.Color, V4(d.Color)); SetUniform(Names.ColorVar, V4(d.ColorVar));
+        Span<int> types = stackalloc int[4];
+        Span<int> offsets = stackalloc int[4];
         for (int c = 0; c < 4; c++)
         {
             var curve = d.Curves[c] ?? FlatCurve;
             types[c] = curve.Type is >= 0 and <= 6 ? curve.Type : 0;
             offsets[c] = curve.Offset;
             float P(int i) => i < curve.Values.Length ? curve.Values[i] : 0;
-            Set(names[c] + "_a", new Vector4(P(0), P(1), P(2), P(3)));
-            Set(names[c] + "_b", new Vector2(P(4), P(5)));
+            SetUniform(Names.CurveA[c], new Vector4(P(0), P(1), P(2), P(3)));
+            SetUniform(Names.CurveB[c], new Vector2(P(4), P(5)));
         }
-        Set("curve_type", new Vector4I(types[0], types[1], types[2], types[3]));
-        Set("curve_offset", new Vector4I(offsets[0], offsets[1], offsets[2], offsets[3]));
+        SetUniform(Names.CurveType, new Vector4I(types[0], types[1], types[2], types[3]));
+        SetUniform(Names.CurveOffset, new Vector4I(offsets[0], offsets[1], offsets[2], offsets[3]));
 
         Amount = Math.Max(1, setup.Amount);
         Lifetime = OneEmission;
@@ -144,7 +143,22 @@ public sealed partial class EffectEmitter : GpuParticles3D, IEffectHandle
         static Vector4 V4(System.Numerics.Vector4 v) => new(v.X, v.Y, v.Z, v.W);
     }
 
-    void Set(string name, Variant value) => process!.SetShaderParameter(name, value);
+    void SetUniform(StringName name, Variant value) => process!.SetShaderParameter(name, value);
+
+    // the process shader's uniforms as Godot's StringName, made once: a string passed where Godot takes a StringName makes a new
+    // one per call, a tracked object with a finalizer, and every effect start set some thirty of them
+    static class Names
+    {
+        public static readonly StringName StartTime = "start_time", Pool = "pool", Amount = "amount", MaxLoops = "max_loops",
+            Seed = "seed", Billboard = "billboard", Pos = "pos", PosVar = "pos_var", Vel = "vel", VelVar = "vel_var", Size = "size",
+            SizeVar = "size_var", Ttl = "ttl", TtlVar = "ttl_var", Spawn = "spawn", SpawnVar = "spawn_var", Color = "color",
+            ColorVar = "color_var", CurveType = "curve_type", CurveOffset = "curve_offset", EmitFrom = "emit_from",
+            EmitUntil = "emit_until";
+
+        // the four curves' uniforms, in the order of the definition's curves (velocity, size, colour, opacity)
+        public static readonly StringName[] CurveA = { "vel_a", "size_a", "colour_a", "opacity_a" };
+        public static readonly StringName[] CurveB = { "vel_b", "size_b", "colour_b", "opacity_b" };
+    }
 
     /// <summary>
     /// Places the emitter at a transform in its parent's space (<c>ParticleEmitter::SetPosition</c> S 004f0730 and
@@ -177,13 +191,13 @@ public sealed partial class EffectEmitter : GpuParticles3D, IEffectHandle
         float elapsed = (float)(now - StartedAt);
         if (on)
         {
-            Set("emit_from", elapsed);
-            Set("emit_until", 1e30f);
+            SetUniform(Names.EmitFrom, elapsed);
+            SetUniform(Names.EmitUntil, 1e30f);
             EndsAt = Setup?.Lasts is { } l ? StartedAt + l : double.PositiveInfinity;
         }
         else
         {
-            Set("emit_until", elapsed);
+            SetUniform(Names.EmitUntil, elapsed);
             EndsAt = now + (Setup?.TtlMax ?? 0);
         }
     }

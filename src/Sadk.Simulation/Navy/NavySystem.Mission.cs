@@ -85,7 +85,7 @@ public sealed partial class NavySystem
     /// <c>NavyLink_UnlinkMilitaryFight</c> S 0053c160: the ship's fight cleared; <c>Fight::RemoveShip</c> S 00571500 (the ship out of
     /// the fight's ships, every mission soldier still in this fight taken out of it); a mission still active is finished.
     /// </summary>
-    void UnlinkMilitaryFight(Fight? f, Ship s)
+    public void UnlinkMilitaryFight(Fight? f, Ship s)
     {
         s.MilitaryFight = EntityId.None;
         if (f is not null)
@@ -101,7 +101,7 @@ public sealed partial class NavySystem
     /// <c>NavyLink_UnlinkMilitaryRoute</c> S 0053c100: the ship out of the route's list first, then the route cleared, then a mission
     /// still active finished (the reverse of <see cref="SeaRoutes.UnlinkMovementRoute"/>).
     /// </summary>
-    void UnlinkMilitaryRoute(ShipRoute r, Ship s)
+    public void UnlinkMilitaryRoute(ShipRoute r, Ship s)
     {
         RemoveRouteShip(r, s);
         ClearRoute(s);
@@ -177,7 +177,8 @@ public sealed partial class NavySystem
     /// <c>NNavy::Military::BoardSettlersAtHarbor(returning)</c> S 005b9f30: true when every mission soldier is aboard; otherwise each
     /// soldier that is not aboard, not busy, stands on the cell of the ship's harbour and whose "left the fight" flag equals
     /// <paramref name="returning"/> is linked to the cargo and boards (<c>EnterShip</c> without the flag unlink, then
-    /// <c>Abort</c>), all in one call, and the result is false.
+    /// <c>Abort</c>), all in one call, while the ship has room for soldiers (<c>navy.shipCapacity</c>, <see cref="CapacityOf"/>:
+    /// the original's has no limit), and the result is false.
     /// </summary>
     [ModApi]
     public bool BoardMilitarySoldiers(Ship s, bool returning)
@@ -192,11 +193,17 @@ public sealed partial class NavySystem
         if (all) return true;
         // [deviation: crash] S 005b9f30: the original reads the harbour unchecked
         if (HarbourById(s.Movement.TargetHarbour) is not { } h) return false;
+        long room = CapacityOf(s, true);
+        if (room != int.MaxValue)
+            foreach (var id in s.MilitarySoldiers)
+                if (SoldierOf(id) is { } aboard && IsAboard(aboard.Movement)) room--;
         foreach (var id in s.MilitarySoldiers.ToArray())
         {
+            if (room <= 0) break;
             if (SoldierOf(id) is not { } soldier) continue;
             var m = soldier.Movement;
             if (IsAboard(m) || m.IsBusy || soldier.Cell != h.Cell || soldier.FightState.LeftFight != returning) continue;
+            room--;
             LinkCargoSettler(s, soldier);
             EnterShip(soldier, false);
             m.Abort();

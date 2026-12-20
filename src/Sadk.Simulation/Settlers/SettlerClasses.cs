@@ -14,8 +14,17 @@ namespace Core.Game.Settlers;
 /// <c>GoToWorkingPlace</c> (state 4; failure → home); state 4 finished on the workplace's work cell → <c>lastWorkTick</c>
 /// and <c>ChooseNextWork</c>, finished elsewhere → home; every other state is the job's (<see cref="IWorkerJobs"/>).
 /// </summary>
-public sealed partial class Worker : Settler
+[ModApi(Since = "0.4")]
+public partial class Worker : Settler
 {
+    /// <summary>
+    /// A settler of a class derived from this one, made by its settler class (<see cref="ISettlerClass.Create"/>) with what the
+    /// system passes.
+    /// </summary>
+    protected Worker(SettlerInit init) : this(init.System, init.Id, init.Player, init.Profession, init.Cell)
+    {
+    }
+
     internal Worker(SettlerSystem system, EntityId id, int player, RegistryEntry profession, MapPos cell)
         : base(system, id, player, profession, cell)
     {
@@ -133,8 +142,17 @@ public sealed partial class Worker : Settler
 /// on a valid street → the street transport (S 0065b200); else home. Without a deliverable package the drop-off is: state 1
 /// → its <c>LeaveBuilding</c> (0x11); 0x11 finished → home.
 /// </summary>
-public sealed partial class Carrier : Settler
+[ModApi(Since = "0.4")]
+public partial class Carrier : Settler
 {
+    /// <summary>
+    /// A settler of a class derived from this one, made by its settler class (<see cref="ISettlerClass.Create"/>) with what the
+    /// system passes.
+    /// </summary>
+    protected Carrier(SettlerInit init) : this(init.System, init.Id, init.Player, init.Profession, init.Cell)
+    {
+    }
+
     internal Carrier(SettlerSystem system, EntityId id, int player, RegistryEntry profession, MapPos cell)
         : base(system, id, player, profession, cell)
     {
@@ -233,8 +251,17 @@ public sealed partial class Carrier : Settler
 /// <c>Constructor::Update</c> S 0065ea20: base update; nothing more unless active; a valid site → the building or ship
 /// routine (<see cref="IConstructorJobs"/>); no site → leave a linked ship, home.
 /// </summary>
-public sealed partial class Constructor : Settler
+[ModApi(Since = "0.4")]
+public partial class Constructor : Settler
 {
+    /// <summary>
+    /// A settler of a class derived from this one, made by its settler class (<see cref="ISettlerClass.Create"/>) with what the
+    /// system passes.
+    /// </summary>
+    protected Constructor(SettlerInit init) : this(init.System, init.Id, init.Player, init.Profession, init.Cell)
+    {
+    }
+
     internal Constructor(SettlerSystem system, EntityId id, int player, RegistryEntry profession, MapPos cell)
         : base(system, id, player, profession, cell) { }
 
@@ -315,9 +342,18 @@ public sealed partial class Constructor : Settler
 /// (8; failure → home); state 8 finished on the flag's cell → <c>GoDigging</c> (10; failure → home), elsewhere → home;
 /// states 10 and 11 are the job's.
 /// </summary>
-public sealed partial class Specialist : Settler
+[ModApi(Since = "0.4")]
+public partial class Specialist : Settler
 {
     readonly MoveToStreetPosition moveToWorkingPlace;
+
+    /// <summary>
+    /// A settler of a class derived from this one, made by its settler class (<see cref="ISettlerClass.Create"/>) with what the
+    /// system passes.
+    /// </summary>
+    protected Specialist(SettlerInit init) : this(init.System, init.Id, init.Player, init.Profession, init.Cell)
+    {
+    }
 
     internal Specialist(SettlerSystem system, EntityId id, int player, RegistryEntry profession, MapPos cell)
         : base(system, id, player, profession, cell)
@@ -397,11 +433,19 @@ public sealed partial class Specialist : Settler
 /// So an NPC that was not centred when its target was set re-centres and stays (§3.10).
 /// </summary>
 [ModApi]
-public sealed partial class Npc : Settler
+public partial class Npc : Settler
 {
     readonly MoveToPosition moveToPosition;
     readonly ReturnToLogicGrid returnToLogicGrid;
     readonly MoveToFinePosition moveToFinePosition;
+
+    /// <summary>
+    /// A settler of a class derived from this one, made by its settler class (<see cref="ISettlerClass.Create"/>) with what the
+    /// system passes.
+    /// </summary>
+    protected Npc(SettlerInit init) : this(init.System, init.Id, init.Player, init.Profession, init.Cell)
+    {
+    }
 
     internal Npc(SettlerSystem system, EntityId id, int player, RegistryEntry profession, MapPos cell)
         : base(system, id, player, profession, cell)
@@ -513,8 +557,16 @@ public sealed partial class Npc : Settler
 /// building or fight goes home), then the state switch, which the military runs (<see cref="ISoldierJobs"/>). On a stray walk
 /// home it loses one life point per walk (<c>LeaveMap</c>). The military fields are in <c>Military/Soldier.Military.cs</c>.
 /// </summary>
-public sealed partial class Soldier : Settler
+public partial class Soldier : Settler
 {
+    /// <summary>
+    /// A settler of a class derived from this one, made by its settler class (<see cref="ISettlerClass.Create"/>) with what the
+    /// system passes.
+    /// </summary>
+    protected Soldier(SettlerInit init) : this(init.System, init.Id, init.Player, init.Profession, init.Cell)
+    {
+    }
+
     internal Soldier(SettlerSystem system, EntityId id, int player, RegistryEntry profession, MapPos cell)
         : base(system, id, player, profession, cell)
     {

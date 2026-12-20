@@ -45,7 +45,13 @@ public sealed class SessionSlot
     public byte PlayerIndex = 0xff;
     public SlotKindNet Kind;
     public sbyte AiLevel;
-    public sbyte Tribe = -1;
+
+    /// <summary>
+    /// The slot's nation: the id of a tribe entry of the registry (<c>RegistryEntry.Id</c>, the original's id or a mod tribe's
+    /// hash), -1 none. The original's room keeps an index 0..2 into its table of three (<c>NComm_GetNationIdForTribe</c>
+    /// S 004538b0); the remake keeps the nation itself, so a mod's tribe plays in a room and the setup takes it as it is.
+    /// </summary>
+    public int Tribe = -1;
     public sbyte Colour;
     public sbyte Team = -1;
     /// <summary>0 not ready, 1 ready, 2 loaded.</summary>
@@ -55,6 +61,14 @@ public sealed class SessionSlot
     public uint AvatarId;
     /// <summary>The left notice was shown (+0x4b; not serialised).</summary>
     public bool LeftNoticeShown;
+
+    /// <summary>
+    /// The remake's: the slot's values by name (docs/remake/multiplayer.md §2 "The slot's values"; the per-slot settings of a match,
+    /// mod-surface.md P18), ordered by name. The host sets any slot's (<see cref="NetSession.SetSlotValues"/>), a player its own
+    /// (<see cref="NetSession.SendSlotValues"/>); they travel in the description's remake part, written only when a slot has one.
+    /// A new list replaces the old one; the list itself is never changed.
+    /// </summary>
+    public IReadOnlyList<(string Name, string Value)> Values = Array.Empty<(string, string)>();
 
     /// <summary>
     /// <c>PlayerInfo::IsFilled</c> S 00414ed0 without the reconnect test: an AI or closed slot always, an open one never, a
@@ -114,12 +128,13 @@ public sealed class SessionSlot
         Tribe = -1;
         AiLevel = 0;
         PlayerIndex = 0xff;
+        Values = Array.Empty<(string, string)>();
     }
 
     /// <summary>
     /// <c>PlayerInfo::SetupAi</c> S 00415300: occupied AI slot, readyState 2, name <c>!AI</c>.
     /// </summary>
-    public void SetupAi(sbyte tribe, sbyte aiLevel, sbyte colour, byte playerIndex = 0xff, sbyte team = -1)
+    public void SetupAi(int tribe, sbyte aiLevel, sbyte colour, byte playerIndex = 0xff, sbyte team = -1)
     {
         State = SlotState.Occupied;
         Kind = SlotKindNet.Ai;
@@ -152,6 +167,7 @@ public sealed class SessionSlot
         PlayerIndex = 0xff;
         ReadyState = 2;
         LeftNoticeShown = false;
+        Values = Array.Empty<(string, string)>();
     }
 
     /// <summary>
@@ -171,6 +187,19 @@ public sealed class SessionSlot
         PlayerIndex = 0xff;
         ReadyState = 0;
         LeftNoticeShown = false;
+        Values = Array.Empty<(string, string)>();
+    }
+
+    /// <summary>
+    /// Values in the order the wire and the description keep them: by name (ordinal), a name once (its last value), empty
+    /// names left out.
+    /// </summary>
+    public static IReadOnlyList<(string Name, string Value)> Ordered(IEnumerable<(string Name, string Value)> values)
+    {
+        var byName = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (name, value) in values)
+            if (!string.IsNullOrEmpty(name)) byName[name] = value ?? "";
+        return byName.Select(p => (p.Key, p.Value)).ToArray();
     }
 
     public SessionSlot Copy() => (SessionSlot)MemberwiseClone();
@@ -185,7 +214,7 @@ public sealed class SessionSlot
         w.Byte(PlayerIndex);
         w.SByte((sbyte)Kind);
         w.SByte(AiLevel);
-        w.SByte(Tribe);
+        w.Int32(Tribe);
         w.SByte(Colour);
         w.SByte(Team);
         w.SByte(ReadyState);
@@ -204,7 +233,7 @@ public sealed class SessionSlot
         PlayerIndex = r.Byte(),
         Kind = (SlotKindNet)r.SByte(),
         AiLevel = r.SByte(),
-        Tribe = r.SByte(),
+        Tribe = r.Int32(),
         Colour = r.SByte(),
         Team = r.SByte(),
         ReadyState = r.SByte(),
@@ -224,11 +253,36 @@ public sealed class SessionSlot
 public sealed class SessionDescription
 {
     /// <summary>
-    /// The original's six session slots.
+    /// The original's six session slots: what a description has unless its setup or its room needs more.
     /// </summary>
-    public const int SlotCount = 6;
+    public const int DefaultSlotCount = 6;
 
-    public SessionSlot[] Slots = Enumerable.Range(0, SlotCount).Select(i => new SessionSlot { Colour = (sbyte)i, Team = (sbyte)i }).ToArray();
+    /// <summary>
+    /// The most slots a description has: a setup's player slots (<see cref="MatchSetup.SlotCount"/>). The original's session has six;
+    /// the remake's takes its count from the setup or the room's player count, so a map of seven or eight players plays online.
+    /// </summary>
+    public static int MaxSlots => MatchSetup.SlotCount;
+
+    /// <summary>
+    /// The slots (<see cref="DefaultSlotCount"/> or more, at most <see cref="MaxSlots"/>): their count travels with the description.
+    /// </summary>
+    public SessionSlot[] Slots = NewSlots(0, DefaultSlotCount);
+
+    static SessionSlot[] NewSlots(int from, int count) =>
+        Enumerable.Range(from, count).Select(i => new SessionSlot { Colour = (sbyte)i, Team = (sbyte)i }).ToArray();
+
+    /// <summary>
+    /// Grows the slots to <paramref name="count"/> (at most <see cref="MaxSlots"/>): the new ones cleared, waiting for the room's
+    /// refresh (<see cref="SessionSlot.Clear"/>). Never shrinks.
+    /// </summary>
+    public void EnsureSlots(int count)
+    {
+        count = Math.Min(count, MaxSlots);
+        if (count <= Slots.Length) return;
+        var added = NewSlots(Slots.Length, count - Slots.Length);
+        foreach (var s in added) s.Clear();
+        Slots = [.. Slots, .. added];
+    }
     public string GameName = "";
     public NetGuid MapGuid = NetGuid.Empty;
     public string MapName = "";
@@ -281,7 +335,7 @@ public sealed class SessionDescription
     /// </summary>
     public int SlotPlayerIndex(int slot)
     {
-        if (slot < 0 || slot >= MaxPlayers || slot >= SlotCount) return -1;
+        if (slot < 0 || slot >= MaxPlayers || slot >= Slots.Length) return -1;
         var index = Slots[slot].PlayerIndex;
         return index == 0xff ? -1 : index;
     }
@@ -291,7 +345,7 @@ public sealed class SessionDescription
     /// </summary>
     public int FindSlotByGuid(NetGuid guid, bool connectedOnly = true)
     {
-        for (int i = 0; i < SlotCount; i++)
+        for (int i = 0; i < Slots.Length; i++)
             if (Slots[i].Owner == guid && guid.IsValid && (!connectedOnly || Slots[i].PlayerId != NetIds.None)) return i;
         return -1;
     }
@@ -302,7 +356,7 @@ public sealed class SessionDescription
     public int FindSlotByNetId(uint netId)
     {
         if (netId == NetIds.None) return -1;
-        for (int i = 0; i < SlotCount; i++)
+        for (int i = 0; i < Slots.Length; i++)
             if (Slots[i].PlayerId == netId) return i;
         return -1;
     }
@@ -318,7 +372,7 @@ public sealed class SessionDescription
     /// </summary>
     public bool AreAllSlotsLoaded()
     {
-        for (int i = 0; i < SlotCount; i++)
+        for (int i = 0; i < Slots.Length; i++)
         {
             var s = Slots[i];
             if (s.Kind == SlotKindNet.Open && i < MaxPlayers) return false;
@@ -334,7 +388,7 @@ public sealed class SessionDescription
     public bool AreAllSlotsReady()
     {
         bool anyHuman = false;
-        int limit = Math.Clamp((int)MaxPlayers, 0, SlotCount);
+        int limit = Math.Clamp((int)MaxPlayers, 0, Slots.Length);
         for (int i = 0; i < limit; i++)
         {
             var s = Slots[i];
@@ -352,7 +406,7 @@ public sealed class SessionDescription
     public bool ArePlayerIndicesUnique()
     {
         var seen = new HashSet<byte>();
-        for (int i = 0; i < SlotCount; i++)
+        for (int i = 0; i < Slots.Length; i++)
         {
             var s = Slots[i];
             if (s.Kind is not (SlotKindNet.Human or SlotKindNet.Ai)) continue;
@@ -368,7 +422,7 @@ public sealed class SessionDescription
     public bool AreColorsUnique()
     {
         var seen = new HashSet<sbyte>();
-        for (int i = 0; i < SlotCount; i++)
+        for (int i = 0; i < Slots.Length; i++)
         {
             var s = Slots[i];
             if (s.Kind is not (SlotKindNet.Human or SlotKindNet.Ai)) continue;
@@ -386,7 +440,7 @@ public sealed class SessionDescription
         for (sbyte c = 0; c < 8; c++)
         {
             bool used = false;
-            for (int i = 0; i < SlotCount; i++)
+            for (int i = 0; i < Slots.Length; i++)
                 if (Slots[i].Colour == c) { used = true; break; }
             if (!used) return c;
         }
@@ -398,7 +452,7 @@ public sealed class SessionDescription
     /// </summary>
     public int FindSlotByColor(sbyte colour)
     {
-        for (int i = 0; i < SlotCount; i++)
+        for (int i = 0; i < Slots.Length; i++)
             if (Slots[i].Kind is SlotKindNet.Human or SlotKindNet.Ai && Slots[i].Colour == colour)
                 return i;
         return -1;
@@ -409,9 +463,9 @@ public sealed class SessionDescription
     /// </summary>
     public List<byte> GetFreePlayerIndices()
     {
-        int limit = Math.Clamp((int)MaxPlayers, 0, SlotCount);
+        int limit = Math.Clamp((int)MaxPlayers, 0, Slots.Length);
         var used = new HashSet<byte>();
-        for (int i = 0; i < SlotCount; i++)
+        for (int i = 0; i < Slots.Length; i++)
             if (Slots[i].Kind is SlotKindNet.Human or SlotKindNet.Ai && Slots[i].PlayerIndex != 0xff)
                 used.Add(Slots[i].PlayerIndex);
         var free = new List<byte>(limit);
@@ -428,7 +482,7 @@ public sealed class SessionDescription
     {
         var teams = new HashSet<sbyte>();
         int parties = 0;
-        for (int i = 0; i < SlotCount; i++)
+        for (int i = 0; i < Slots.Length; i++)
         {
             var s = Slots[i];
             if (s.State != SlotState.Occupied || s.Kind is not (SlotKindNet.Human or SlotKindNet.Ai)) continue;
@@ -450,7 +504,7 @@ public sealed class SessionDescription
     public bool AssignRandomPlayerIndicesAndTeams(Random? rng = null)
     {
         rng ??= Random.Shared;
-        for (int i = 0; i < MaxPlayers && i < SlotCount; i++)
+        for (int i = 0; i < MaxPlayers && i < Slots.Length; i++)
         {
             var s = Slots[i];
             if (s.PlayerIndex == 0xff)
@@ -492,11 +546,12 @@ public sealed class SessionDescription
     }
 
     /// <summary>
-    /// The original's payload (S 00413ae0): six slots, the name, the map GUID and name, the byte settings, the game id, the
-    /// ranked flag, the seed, the wager, the settings CRC.
+    /// The original's payload (S 00413ae0): the slots (the remake's: their count first, the original has six), the name, the map
+    /// GUID and name, the byte settings, the game id, the ranked flag, the seed, the wager, the settings CRC.
     /// </summary>
     internal void WriteOriginal(SimBinaryWriter w)
     {
+        w.Byte((byte)Slots.Length);
         foreach (var s in Slots) s.Write(w);
         NetWire.String(w, GameName);
         NetWire.Guid(w, MapGuid);
@@ -517,7 +572,10 @@ public sealed class SessionDescription
     internal static SessionDescription ReadOriginal(SimBinaryReader r)
     {
         var d = new SessionDescription();
-        for (int i = 0; i < SlotCount; i++) d.Slots[i] = SessionSlot.Read(r);
+        int count = r.Byte();
+        if (count < 1 || count > MaxSlots) throw r.Fail($"a description of {count} slots (at most {MaxSlots})");
+        d.Slots = new SessionSlot[count];
+        for (int i = 0; i < count; i++) d.Slots[i] = SessionSlot.Read(r);
         d.GameName = NetWire.String(r);
         d.MapGuid = NetWire.Guid(r);
         d.MapName = NetWire.String(r);
@@ -558,8 +616,31 @@ public sealed class SessionDescription
         block.Bool(Save is not null);
         Save?.Write(block);
         block.VarInt(AutosaveSeconds);
+        if (HasSlotValues)
+        {
+            block.VarUInt((ulong)Slots.Length);
+            foreach (var slot in Slots)
+            {
+                block.VarUInt((ulong)slot.Values.Count);
+                foreach (var (name, value) in slot.Values)
+                {
+                    block.String(name);
+                    block.String(value);
+                }
+            }
+        }
         w.Block(block.Written);
     }
+
+    /// <summary>
+    /// A slot has values (<see cref="SessionSlot.Values"/>): the description travels with the remake's part.
+    /// </summary>
+    public bool HasSlotValues => Slots.Any(s => s.Values.Count > 0);
+
+    /// <summary>
+    /// The most values one slot carries on the wire.
+    /// </summary>
+    public const int MaxSlotValues = 64;
 
     internal void ReadRemake(SimBinaryReader r)
     {
@@ -576,5 +657,17 @@ public sealed class SessionDescription
         Needs = RoomNeeds.Parse(block.String(), MapName);
         Save = block.Bool() ? RoomSave.Read(block) : null;
         AutosaveSeconds = (int)Math.Clamp(block.VarInt(), 0, int.MaxValue);
+        // the slots' values, only when a slot has one
+        if (block.AtEnd) return;
+        int slots = block.Count(1);
+        if (slots != Slots.Length) throw block.Fail($"values for {slots} slots in a description of {Slots.Length}");
+        foreach (var slot in Slots)
+        {
+            int many = block.Count(2);
+            if (many > MaxSlotValues) throw block.Fail($"{many} values in one slot (at most {MaxSlotValues})");
+            var values = new (string, string)[many];
+            for (int i = 0; i < many; i++) values[i] = (block.String() ?? "", block.String() ?? "");
+            slot.Values = SessionSlot.Ordered(values);
+        }
     }
 }

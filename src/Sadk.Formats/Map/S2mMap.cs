@@ -83,7 +83,9 @@ public sealed class S2mMap
     public int[] Territory = Array.Empty<int>();
 
     /// <summary>
-    /// Per player slot, 0 or 1 per cell (§4.10).
+    /// Per player slot, 0 or 1 per cell (§4.10); an empty plane for a slot that has explored nothing (the remake's save form
+    /// writes only the planes held, <c>Map Exploration</c> v2). At least the original's eight slots; a match of more seats has
+    /// a plane for each of its slots, which only the save form keeps (a map file holds eight).
     /// </summary>
     public byte[][] Exploration = Enumerable.Range(0, 8).Select(_ => Array.Empty<byte>()).ToArray();
     public int[] Continent = Array.Empty<int>();

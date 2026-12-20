@@ -14,17 +14,18 @@ public sealed partial class StreetNetSystem
     /// <item>an attached street is split: its path copied; its first carrier unlinked without discarding his package (not in
     /// batch editing); the street removed (<see cref="RemoveStreet"/>); path A = the old path up to and including the cell,
     /// path B = the old path from its end backwards down to the cell; the flag made and registered; <see cref="BuildStreet"/>
-    /// of A, then of B, both of the type <c>net.streetSplit</c> gives (<see cref="StreetSplit"/>; the original's literal 0, land
-    /// streets) with fresh traffic; the carrier linked to A or B
+    /// of A, then of B, both of the type <c>net.streetSplit</c> gives (<see cref="StreetSplit"/>, asked with the street's kind;
+    /// the original's literal 0, land streets) with fresh traffic; the carrier linked to A or B
     /// (<see cref="AssignCarrierToSplitStreet"/>);</item>
     /// <item>a street under construction is taken off the map, the flag made and registered, the street put back on the map
     /// (so the cell's bit and layer are decided again).</item>
     /// </list>
     /// Returns the flag; null without a street (the flag is then left to <see cref="PlaceFlag"/>).
+    /// [decision: closed — a step of PlaceFlag, which a mod calls]
     /// </summary>
     Flag? PlaceFlagOnStreet(int player, MapPos cell)
     {
-        if (!Map.InMap(cell) || FindStreet(Map.ObjectAt(cell, CellLayer.Street)) is not { } street) return null;
+        if (!Map.InMap(cell) || FindStreet(Map.ObjectAt(cell, EntityKind.Street)) is not { } street) return null;
         if (!street.Attached)
         {
             RemoveFromMap(street);
@@ -34,7 +35,10 @@ public sealed partial class StreetNetSystem
             return made;
         }
         var path = street.Path.ToList();
-        var halves = StreetSplit.HalfType(new StreetSplitQuery(street.Owner, street.StreetType, street.Traffic.AvgTraffic));
+        var halves = StreetSplit.HalfType(new StreetSplitQuery(street.Owner, street.StreetType, street.Traffic.AvgTraffic)
+        {
+            Kind = street.StreetKind,
+        });
         var carrier = BatchEditing ? EntityId.None : street.Carrier;
         if (carrier.IsValid) UnlinkCarrier(street, 1, discardPackage: false);
         RemoveStreet(street.Id);
@@ -61,6 +65,7 @@ public sealed partial class StreetNetSystem
     /// player, or both ends the same flag; <c>PlaceFlag</c> S 00666900 passes the results straight in). [deviation: crash]
     /// S 00664fb0: the fallback to the other half, and a carrier without a cell, are the remake's own (the original would
     /// crash).
+    /// [decision: closed — a step of the split under PlaceFlag, which a mod calls]
     /// </summary>
     void AssignCarrierToSplitStreet(Street? a, Street? b, EntityId carrier)
     {

@@ -67,11 +67,13 @@ public sealed class VirtualFileSystem : IDisposable
         var ext = LogicalPath.Extension(path);
         var stem = LogicalPath.Key(LogicalPath.WithoutExtension(path));
         var ls = snapshot;
+        var extensions = kind.Extensions;
+        bool known = ext.Length == 0 || extensions.Contains(ext, StringComparer.OrdinalIgnoreCase);
         for (int i = ls.Length - 1; i >= 0; i--)
         {
-            foreach (var x in kind.Extensions)
+            foreach (var x in extensions)
                 if (ls[i].TryGet(stem + x, out var e)) return e;
-            if (ext.Length > 0 && !kind.Accepts(ext) && ls[i].TryGet(stem + ext, out var exact)) return exact;
+            if (!known && ls[i].TryGet(stem + ext, out var exact)) return exact;
         }
         return null;
     }

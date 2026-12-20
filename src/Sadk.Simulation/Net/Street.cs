@@ -39,24 +39,33 @@ public sealed partial class Street : MapEntity, INetStreet, IStreetView
     public MapPos Mid => Cell;
 
     /// <summary>
-    /// +0x30: <c>usable[netKind]</c>; kind 0 when a carrier slot is valid or the street is a sea street, kind 1 always.
+    /// +0x30: <c>usable[netKind]</c>; kind 0 when a carrier slot is valid or the street is a sea street, kind 1 always. A
+    /// cache (P14) of the carrier links (<see cref="StreetNetSystem.LinkCarrier"/>, <see cref="StreetNetSystem.UnlinkCarrier"/>),
+    /// read with <see cref="IsUsable"/>; whether a search may use a link is <c>net.routing</c>'s.
     /// </summary>
     internal readonly bool[] Usable = new bool[2];
 
     /// <summary>
-    /// +0x38 / +0x58: the flags at <c>path[0]</c> and at the last cell; null until attached.
+    /// +0x38 / +0x58: the flags at <c>path[0]</c> and at the last cell; null until attached. A link (P14): set with the
+    /// flags' links by <see cref="StreetNetSystem.BuildStreet"/>, a split (<see cref="StreetNetSystem.PlaceFlag"/>) and the
+    /// removals, which keep both sides; readable.
     /// </summary>
     public Flag? Start { get; internal set; }
 
+    /// <summary>
+    /// +0x58: the flag at the last cell (<see cref="Start"/>).
+    /// </summary>
     public Flag? End { get; internal set; }
 
     /// <summary>
-    /// +0x78: the first carrier.
+    /// +0x78: the first carrier. A link (P14) of <see cref="StreetNetSystem.LinkCarrier"/> (slot 1) and
+    /// <see cref="StreetNetSystem.UnlinkCarrier"/>; readable.
     /// </summary>
     public EntityId Carrier { get; internal set; } = EntityId.None;
 
     /// <summary>
-    /// +0x98: the second carrier (pack animal or second helper of an upgraded street).
+    /// +0x98: the second carrier (pack animal or second helper of an upgraded street). A link (P14) of
+    /// <see cref="StreetNetSystem.LinkCarrier"/> (slot 2) and <see cref="StreetNetSystem.UnlinkCarrier"/>; readable.
     /// </summary>
     public EntityId SecondCarrier { get; internal set; } = EntityId.None;
 
@@ -66,7 +75,8 @@ public sealed partial class Street : MapEntity, INetStreet, IStreetView
     public List<EntityId> Orders { get; } = new();
 
     /// <summary>
-    /// +0xd4: the edge weight (<see cref="StreetLength"/>).
+    /// +0xd4: the edge weight (<see cref="StreetLength"/>). A cache (P14) of the path and the ground, measured by
+    /// <see cref="StreetNetSystem.UpdateLength"/> and saved with the street.
     /// </summary>
     public int Length { get; internal set; }
 
@@ -78,7 +88,13 @@ public sealed partial class Street : MapEntity, INetStreet, IStreetView
     public StreetType StreetType => Traffic.Type;
 
     /// <summary>
-    /// +0xe8: the ship route of a sea street.
+    /// The kind of the street's type (<see cref="StreetNetSystem.StreetKinds"/>), whose flags say what the street is.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public StreetKind StreetKind => net.StreetKinds.Of(Traffic.Type);
+
+    /// <summary>
+    /// +0xe8: the ship route of a sea street. A link (P14) of the navy's sea routes; readable.
     /// </summary>
     public EntityId ShipRoute { get; internal set; } = EntityId.None;
 
@@ -90,6 +106,10 @@ public sealed partial class Street : MapEntity, INetStreet, IStreetView
     public EntityId StartFlag => Start?.Id ?? EntityId.None;
     public EntityId EndFlag => End?.Id ?? EntityId.None;
 
+    /// <summary>
+    /// <c>usable[netKind]</c> (+0x30): a carrier serves the street or it needs none (net kind 0, goods), always (kind 1,
+    /// walking).
+    /// </summary>
     public bool IsUsable(int netKind) => Usable[netKind];
 
     ulong INetStreet.Id => unchecked((ulong)Id.Value);

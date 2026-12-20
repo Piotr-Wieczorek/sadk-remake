@@ -21,7 +21,7 @@ public sealed class SacrificeEffectNameTests
             var name = SacrificeEffectNames.Of(type);
             Assert.NotNull(name);
             Assert.True(named.TryGet<ISacrificeEffect>(SacrificeEffectNames.Registry, name!, out var effect), name);
-            if ((int)type < 15) Assert.Equal(type, Assert.IsAssignableFrom<ModifierEffect>(effect).Type);
+            if ((int)type < 15) Assert.Equal(SacrificeModifierNames.Of(type), Assert.IsAssignableFrom<ModifierEffect>(effect).Modifier);
             Assert.Equal((int)type > SacrificeSystem.OneShotTypeAbove, effect.FiresOnce);
         }
         Assert.Equal("sacrifice.soldierDamage", SacrificeEffectNames.Of(SacrificeEffectType.SoldierDamage));

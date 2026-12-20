@@ -219,7 +219,7 @@ internal sealed partial class HelpWindow : Window
             (CameraActions.ZoomOut, "zoomout"), (CameraActions.ResetOrientation, "reset"),
         ];
         // a key that is a mode's key is the mode's in the editor, not the camera's
-        var modeKeys = MapEditorParts.Modes.All.Select(m => m.Key).Where(k => k != Key.None).ToHashSet();
+        var modeKeys = MapEditorParts.Modes.All().Select(m => m.Key).Where(k => k != Key.None).ToHashSet();
         foreach (var (action, key) in camera)
             if (InputMap.HasAction(action))
             {
@@ -234,7 +234,7 @@ internal sealed partial class HelpWindow : Window
             Row(Locale.Fetch($"!core.mapeditor.help.mouse.{key}"), Locale.Fetch($"!core.mapeditor.help.mouse.{key}.what"));
 
         Head("!core.mapeditor.help.modes");
-        foreach (var m in MapEditorParts.Modes.All.Where(m => m.Key != Key.None))
+        foreach (var m in MapEditorParts.Modes.All().Where(m => m.Key != Key.None))
             Row(OS.GetKeycodeString(m.Key), Locale.Fetch(m.Text));
 
         Head("!core.mapeditor.help.menus");

@@ -18,7 +18,7 @@ public readonly record struct RouteCapacityQuery(ShipRoute Route, int Player, bo
 /// gives a second ship of the same player none: a mod that raises the capacity for ferries says where they dock.
 /// </summary>
 [ModApi]
-[GameRule("navy.routeCapacity")]
+[Slot("navy.routeCapacity")]
 public interface IRouteCapacityRule
 {
     /// <summary>
@@ -30,11 +30,65 @@ public interface IRouteCapacityRule
 /// <summary>
 /// The original's capacity: one ship per player and route (S 005b6d30, <c>!HasPlayerEntry</c> S 005b6bb0).
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class OriginalRouteCapacity : IRouteCapacityRule
 {
     /// <inheritdoc/>
     public int Capacity(in RouteCapacityQuery q) => 1;
+}
+
+/// <summary>
+/// What <see cref="IShipCapacityRule"/> is asked: the ship, its owner and the owner's tribe, its type (<see cref="Ship.Type"/>),
+/// the type's stock limit (<c>stockLimit</c>, <see cref="Sadk.Engine.Content.ShipConfigDef.StockLimit"/>) and whether the
+/// question is about soldiers (a military mission boarding) or about goods (the cargo's packages).
+/// </summary>
+/// <param name="Ship">The ship.</param>
+/// <param name="Owner">Its owner.</param>
+/// <param name="Tribe">The owner's tribe; null without one.</param>
+/// <param name="Type">The ship's type.</param>
+/// <param name="StockLimit">The type's stock limit.</param>
+/// <param name="Soldiers">Whether the capacity asked is for a military mission's soldiers; else for packages.</param>
+[ModApi(Since = "0.4")]
+public readonly record struct ShipCapacityQuery(Ship Ship, int Owner, Sadk.Engine.Content.TribeDef? Tribe, ShipType Type, int StockLimit, bool Soldiers);
+
+/// <summary>
+/// How much a ship takes (<c>NavyCargo_IsFull</c> S 005bcc30: the packages up to the type's stock limit;
+/// <c>NNavy::Military::BoardSettlersAtHarbor</c> S 005b9f30: every soldier of its mission, no limit). The cargo's loading stops at
+/// the goods' capacity, a mission's boarding at the soldiers'. core.game's (<see cref="CoreGameShipCapacity"/>) is the
+/// original's.
+/// <code><![CDATA[
+/// [SlotImplementation]
+/// public sealed class Troopships(IShipCapacityRule below) : ShipCapacityLayer(below)
+/// {
+///     // a ship carries at most twice its stock limit in soldiers
+///     public override int Capacity(in ShipCapacityQuery q) => q.Soldiers ? 2 * q.StockLimit : base.Capacity(q);
+/// }
+/// ]]></code>
+/// </summary>
+[ModApi(Since = "0.4")]
+[Slot("navy.shipCapacity")]
+public interface IShipCapacityRule
+{
+    /// <summary>
+    /// The packages or soldiers the ship takes (<see cref="int.MaxValue"/>: no limit).
+    /// </summary>
+    int Capacity(in ShipCapacityQuery q);
+}
+
+/// <summary>
+/// The original's capacity: the type's stock limit for packages (S 005bcc30), no limit for a mission's soldiers (S 005b9f30).
+/// </summary>
+[ModApi(Since = "0.4")]
+[SlotImplementation]
+public sealed class CoreGameShipCapacity : IShipCapacityRule
+{
+    /// <summary>
+    /// The one object the navy falls back on without a rule set that holds the rule (tests).
+    /// </summary>
+    public static CoreGameShipCapacity Instance { get; } = new();
+
+    /// <inheritdoc/>
+    public int Capacity(in ShipCapacityQuery q) => q.Soldiers ? int.MaxValue : q.StockLimit;
 }
 
 /// <summary>

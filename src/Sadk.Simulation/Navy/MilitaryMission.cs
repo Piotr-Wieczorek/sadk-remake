@@ -8,8 +8,8 @@ namespace Core.Game.Navy;
 /// <summary>
 /// The mission states of <c>NNavy::Military</c> (<c>Military +0x40</c>, <c>NNavy::Military::Update</c> S 005ba250,
 /// navy-and-military.md §5.3; the original names none): sail to the end the ship's player owns, unload, board the attackers,
-/// sail to the end the defender owns, land them, board the returning soldiers, sail back, land them. A mod's states start at
-/// <see cref="MilitaryMission.FirstModState"/>.
+/// sail to the end the defender owns, land them, board the returning soldiers, sail back, land them. A mod's states are
+/// <see cref="ModState"/>s, numbered by their names.
 /// </summary>
 [ModApi]
 public static class MissionStates
@@ -45,7 +45,7 @@ public static class MissionStates
 /// <see cref="MilitaryMission"/>.
 /// </summary>
 [ModApi]
-[NamedContract(NavyNames.MilitaryMissionRegistry)]
+[Slot(NavyNames.MilitaryMissionRegistry, Pieces = true)]
 public interface IMilitaryMission
 {
     /// <summary>
@@ -71,8 +71,8 @@ public readonly record struct MissionContext(NavySystem Navy, Ship Ship)
     public Fight? Fight => Navy.MissionFight(Ship);
 
     /// <summary>
-    /// The mission enters a state: one of <see cref="MissionStates"/>, or a mod's own from
-    /// <see cref="MilitaryMission.FirstModState"/>. Only the state changes, as the original's transitions change only it; the
+    /// The mission enters a state: one of <see cref="MissionStates"/>, or a mod's own
+    /// (<see cref="ModState"/>, numbered by its name). Only the state changes, as the original's transitions change only it; the
     /// mission's activity is <see cref="NavySystem.ActivateMilitary"/>'s and <see cref="NavySystem.FinishMilitary"/>'s.
     /// </summary>
     public void Enter(int state) => Ship.MilitaryState = state;
@@ -82,6 +82,7 @@ public readonly record struct MissionContext(NavySystem Navy, Ship Ship)
 /// Registers a ship's military mission (<see cref="IMilitaryMission"/>) under its name.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class MilitaryMissionAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -92,8 +93,8 @@ public sealed class MilitaryMissionAttribute(string name) : NamedAttribute(name)
 /// <para>
 /// A mod extends it by deriving from it and registering its class under the same name; a class that wraps the mission before
 /// it (a constructor taking <see cref="IMilitaryMission"/>, <see cref="StackedPiece{TSelf, TContract}"/>) keeps every step of
-/// the mods below it that it does not override (<c>base.Step</c> goes one mod down). Its own states are numbered from
-/// <see cref="FirstModState"/>: it enters one (<see cref="MissionContext.Enter"/>) and handles it in an override of
+/// the mods below it that it does not override (<c>base.Step</c> goes one mod down). Its own states are
+/// <see cref="ModState"/>s, numbered by their names (<see cref="ModStates"/>): it enters one (<see cref="MissionContext.Enter"/>) and handles it in an override of
 /// <see cref="UpdateState"/>, passing every other state to the base. A handler answers true when the mission is over; the base
 /// answers true only after <see cref="NavySystem.FinishMilitary"/> (state 7 with nobody left), and the ferry then sends the
 /// ship home (state 0, <see cref="NavySystem.ReturnToOwnHarbour"/>). A handler that ends the mission otherwise (a ship that
@@ -106,7 +107,7 @@ public sealed class MilitaryMissionAttribute(string name) : NamedAttribute(name)
 /// </para>
 /// </summary>
 [ModApi]
-[MilitaryMission(NavyNames.MilitaryMission)]
+[SlotImplementation(NavyNames.MilitaryMission)]
 public class MilitaryMission : StackedPiece<MilitaryMission, IMilitaryMission>, IMilitaryMission
 {
     /// <summary>
@@ -118,11 +119,6 @@ public class MilitaryMission : StackedPiece<MilitaryMission, IMilitaryMission>, 
     /// A mission over the one registered before it.
     /// </summary>
     protected MilitaryMission(IMilitaryMission below) : base(below) { }
-
-    /// <summary>
-    /// The first state number a mod's mission may use; the original's are 0..7 (<see cref="MissionStates"/>).
-    /// </summary>
-    public const int FirstModState = 0x100;
 
     /// <summary>
     /// <c>NNavy::Military::Update</c> S 005ba250 (navy-and-military.md §5.3), on the ship's still ticks in ship state 5; true when

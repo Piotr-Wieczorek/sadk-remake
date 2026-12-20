@@ -14,6 +14,22 @@ namespace Core.Game.Transport;
 /// stock, lying on a flag, in a settler's hands or in cargo. It holds its movement (<c>TransportMovement</c>, +0x20: the
 /// flag it is registered on, the settler that carries or has claimed it, the next waypoint and the next-hop cache) and its
 /// target (<c>TransportTarget</c>, +0xb8: the building or the ship it goes to), and the two counters of a full flag.
+/// <para>
+/// Its state by role (mod-surface.md P14): a mod reads every member and sets them through the transport's operations, which
+/// set both sides of a link and raise the original's events.
+/// </para>
+/// <list type="table">
+/// <listheader><term>Member</term><description>Role, the operation that sets it</description></listheader>
+/// <item><term><see cref="Good"/></term><description>identity</description></item>
+/// <item><term><see cref="FlagRef"/>, <see cref="PlacedOnFlag"/></term><description>link to a flag: <see cref="TransportSystem.AttachToFlag"/>, <see cref="TransportSystem.DetachFromFlag"/>, <see cref="TransportSystem.OnPlacedOnFlag"/></description></item>
+/// <item><term><see cref="Carrier"/></term><description>link to a settler: <see cref="TransportSystem.LinkCarried"/>, <see cref="TransportSystem.UnlinkCarried"/>, <see cref="TransportSystem.LinkReserved"/>, <see cref="TransportSystem.UnlinkReserved"/></description></item>
+/// <item><term><see cref="CargoShip"/></term><description>link to a ship's cargo: the navy's <see cref="ShipCargo"/></description></item>
+/// <item><term><see cref="HasTarget"/>, <see cref="TargetBuilding"/>, <see cref="TargetShip"/></term><description>link to a need or a return building: <see cref="TransportSystem.AssignToNeed"/>, <see cref="TransportSystem.ReleaseAssignedPackage"/>, the free packages' return search</description></item>
+/// <item><term><see cref="NextWaypoint"/>, <see cref="HasNextWaypoint"/></term><description>transition of the route: <see cref="TransportSystem.SetNextWaypoint"/>, <see cref="TransportSystem.SetNextHop"/></description></item>
+/// <item><term><see cref="CachedHop"/>, <see cref="CachedFrom"/>, <see cref="CachedFromNet"/></term><description>the original's next-hop cache, saved and hashed: <see cref="TransportSystem.ComputeNextHop"/></description></item>
+/// <item><term><see cref="RevalidateCount"/></term><description>counter of the 3-tick revalidation (the route searched again at <see cref="TransportSystem.RevalidationLimit"/>)</description></item>
+/// <item><term><see cref="Ticket"/>, <see cref="BlockedCount"/></term><description>free state of a full flag's admission: public setters (<c>transport.flagAdmission</c>)</description></item>
+/// </list>
 /// </summary>
 [ModApi]
 public sealed partial class Package : MapEntity, IFlagPackage, IPackageView, IPackageCargoView
@@ -202,8 +218,10 @@ public sealed partial class Package : MapEntity, IFlagPackage, IPackageView, IPa
 /// <summary>
 /// One requested unit (<c>NTransport::NeedGood</c>, 0x70 bytes, streets-transport.md §2.6): the building or ship that asked,
 /// the good, the stamp (the tick of creation, later of the last selection) and the package on its way (none while open). The
-/// category is kept as it was when the need entered the open index (<see cref="NeedIndex{TNeed}"/>).
+/// category is kept as it was when the need entered the open index (<see cref="NeedIndex{TNeed}"/>). A view for mods
+/// (<see cref="IGoodsOrders"/>): the transport changes it.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class NeedGood
 {
     internal NeedGood(Building? building, EntityId ship, RegistryEntry good, int stamp)

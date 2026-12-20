@@ -7,9 +7,9 @@ namespace SelectionMod;
 
 /// <summary>
 /// A mod's own info box and actions (mods.md §14.3): the box <c>selectionmod.cutter</c> for the local player's wood cutters,
-/// chosen by the mod's rule in front of the original's, built from the default box's element with a part of its own; its action
-/// <c>selectionmod.toggle</c>, which sends core.game's typed production toggle; and the same action added to the base game's
-/// store box.
+/// chosen by the mod's layer of <c>selection.box</c> over the original's rule (<see cref="CutterBox"/>), built from the default
+/// box's element with a part of its own; its action <c>selectionmod.toggle</c>, which sends core.game's typed production toggle;
+/// and the same action added to the base game's store box.
 /// </summary>
 public sealed class ClientEntry : IClientMod
 {
@@ -18,25 +18,38 @@ public sealed class ClientEntry : IClientMod
 
     public void OnLoad(ModContext ctx)
     {
-        ctx.Own(InfoBoxes.Register(new InfoBox(Box, "infoboxBuildingDefault", () => new CutterPart())
+        ctx.Register<IInfoBox>(InfoBoxes.Registry, Box, new InfoBox(Box, "infoboxBuildingDefault", () => new CutterPart())
         {
             Members = new BoxMember[] { new("contWorker", "picture", null), new("worker", "goodbutton", "contWorker") },
             ActionsOf = _ => new[] { GameActions.BuildingDestroy, Toggle, null, null },
-        }));
-        ctx.Own(InfoBoxes.RegisterChoice((world, local, target) =>
-            target.Kind == GameSelection.Building && world.TryGet<IBuildingView>(target.Id, out var b) && b.Owner == local
-            && b.Type?.Key == "woodCutter" ? Box : null));
-        ctx.Own(SelectionActions.Register(new SelectionAction(Toggle)
+        });
+        SelectionActions.Add(ctx.Registrar, new SelectionAction(Toggle)
         {
             Tooltip = "!PRODUCTION PAUSE",
             Icon = (6, 1),
             Availability = s => s.World.TryGet<IBuildingView>(s.Target.Id, out _) ? (true, 0) : (false, 1),
             Command = s => new ToggleProduction(s.Target.Id.Value),
-        }));
-        ctx.Own(SelectionActions.AddToBox(SelectionKind.Depot, Toggle));
+        }, SelectionKind.Depot);
     }
 
     public void OnUnload(ModContext ctx) { }
+}
+
+/// <summary>
+/// The mod's layer of <c>selection.box</c>: the local player's wood cutters open the mod's box, every other selection what the
+/// rule below says. With both constructors it wraps the rule below it, and alone in a set (one without core.game's client code,
+/// a test) it stands over the base game's rule itself.
+/// </summary>
+[SlotImplementation]
+public sealed class CutterBox : SelectionBoxLayer
+{
+    public CutterBox() : base(new CoreGameSelectionBox()) { }
+
+    public CutterBox(ISelectionBoxRule below) : base(below) { }
+
+    public override string? Box(in SelectionBoxQuery q) =>
+        q.Target.Kind == GameSelection.Building && q.World.TryGet<IBuildingView>(q.Target.Id, out var b) && b.Owner == q.Local
+        && b.Type?.Key == "woodCutter" ? ClientEntry.Box : base.Box(q);
 }
 
 /// <summary>

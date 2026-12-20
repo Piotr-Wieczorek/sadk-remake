@@ -8,9 +8,10 @@ namespace Core.Game.Rendering.Hud;
 
 /// <summary>
 /// <c>messages</c> under the HUD root (<c>Game::SetupHud</c> S 005ed700): the message list (<see cref="MessageListView"/>, top
-/// left) of the local player's messages; a message's jump moves the camera, its symbol shows on the minimap.
+/// left) of the local player's messages; a message's jump moves the camera, its symbol shows on the minimap
+/// (<see cref="IMinimapHud"/>, asked when a symbol comes).
 /// </summary>
-public sealed class MessagesWidget : IHudWidget
+public sealed class MessagesWidget : IHudWidget, IMessagesHud
 {
     public const string ElementName = "messages";
 
@@ -25,8 +26,10 @@ public sealed class MessagesWidget : IHudWidget
         var list = View = new MessageListView(hud.Ui, hud.Element, c.Messages, c.Render.Texture);
         // Messages::Update S 005f86a0: a camera in another mode goes back to the standard one before the jump
         list.GoTo += c.View.GoToMessage;
-        if (hud.Frame.Minimap is { } symbols) list.Symbol += (type, cell) => symbols.Symbols.Add(type, cell.X, cell.Y);
-        hud.Frame.AddChild(list);
+        var frame = hud.Frame;
+        list.Symbol += (type, cell) => frame.Need<IMinimapHud>(ElementName)?.View?.Symbols.Add(type, cell.X, cell.Y);
+        frame.AddChild(list);
+        hud.Offer<IMessagesHud>(this);
     }
 }
 
@@ -34,7 +37,7 @@ public sealed class MessagesWidget : IHudWidget
 /// <c>sacrificetargetpanel</c> over the frame (<see cref="SacrificeTargetPanel"/>): it opens when the selection asks for a
 /// target (action 22 of a sacrifice aimed at other players) and sends its choice through it.
 /// </summary>
-public sealed class SacrificeTargetsWidget : IHudWidget
+public sealed class SacrificeTargetsWidget : IHudWidget, ISacrificeTargetsHud
 {
     public const string ElementName = "sacrificetargetpanel";
 
@@ -69,6 +72,7 @@ public sealed class SacrificeTargetsWidget : IHudWidget
             panel.Show(site, targets, i => SacrificeTargetPanel.DisplayName(players.Of(i)), colours.Of, cursor);
         };
         selection.SacrificeTargetRequested += (site, _) => Open(site);
+        hud.Offer<ISacrificeTargetsHud>(this);
     }
 
     /// <summary>
@@ -81,7 +85,7 @@ public sealed class SacrificeTargetsWidget : IHudWidget
 /// <c>questlog</c> under the HUD root, hidden (<see cref="QuestLogPanel"/>): the quest slots, with the <c>Difficulty&lt;N&gt;</c>
 /// picture of the local player's <c>Player +0xec</c> (state 2 without an active player: <c>Player::ctor</c> S 005bfed0).
 /// </summary>
-public sealed class QuestLogWidget : IHudWidget
+public sealed class QuestLogWidget : IHudWidget, IQuestLogHud
 {
     public const string ElementName = "questlog";
 
@@ -97,6 +101,7 @@ public sealed class QuestLogWidget : IHudWidget
         panel.Visible = false;
         int difficulty = c.Players.IsActive(c.Local) ? c.Players.Of(c.Local).State : 2;
         Panel = new QuestLogPanel(hud.Ui, panel, hud.Element, hud.Quests, difficulty);
+        hud.Offer<IQuestLogHud>(this);
     }
 
     /// <summary>
@@ -130,7 +135,7 @@ public sealed class QuestsButtonWidget : IHudWidget
     public void Build(HudWidgetContext hud)
     {
         frame = hud.Frame;
-        if (hud.Frame.QuestLog is null || hud.Built is not BaseButton quests)
+        if (hud.Frame.Need<IQuestLogHud>(ElementName)?.Panel is null || hud.Built is not BaseButton quests)
         {
             hud.Disable();
             return;
@@ -156,7 +161,7 @@ public sealed class QuestsButtonWidget : IHudWidget
 /// <c>questInfo</c> under the HUD root (<see cref="QuestInfoPanel"/>): the quest lines at the right edge, standing still while
 /// the game is paused.
 /// </summary>
-public sealed class QuestLinesWidget : IHudWidget
+public sealed class QuestLinesWidget : IHudWidget, IQuestLinesHud
 {
     public const string ElementName = "questInfo";
 
@@ -171,16 +176,17 @@ public sealed class QuestLinesWidget : IHudWidget
         var panel = hud.Top("picture");
         panel.MouseFilter = Control.MouseFilterEnum.Ignore;
         Panel = new QuestInfoPanel(hud.Ui, panel, hud.Element, hud.Quests, () => match.Paused);
+        hud.Offer<IQuestLinesHud>(this);
     }
 }
 
 /// <summary>
 /// <c>chat</c> under the HUD root: the chat (<c>nUi::ChatSystem</c> at <c>Game +0xcc88</c>, created and configured by
 /// <c>Game::SetupHud</c> S 005ed700 from the layout's <c>chat</c>; <see cref="ChatPanel"/>) with the offline session's chat,
-/// the fade's length of the layout's root (<c>chatFadeOutTime</c>) and, offline, the typed cheats: the world's as commands
-/// of the local player, the camera's and the map completion here.
+/// the fade's length of the layout's root (<c>chatFadeOutTime</c>) and, offline, the typed commands (<see cref="TypedCommands"/>):
+/// the world's as commands of the local player, the camera's and the map completion through the match's services.
 /// </summary>
-public sealed class ChatWidget : IHudWidget
+public sealed class ChatWidget : IHudWidget, IChatHud
 {
     public const string ElementName = "chat";
 
@@ -195,19 +201,13 @@ public sealed class ChatWidget : IHudWidget
         var ui = hud.Ui;
         var root = hud.Frame.Root!;
         var host = c.Host;
-        var view = c.View;
         bool network = c.Setup.Network;
-        ui.Kinds.TryAdd("chat", () => new ChatPanel());
-        ui.Kinds.TryAdd("editex", () => new UiEdit());
-        var panel = (ChatPanel)hud.Top("chat");
-        panel.Cheats = new TypedCheats
-        {
-            Submit = cmd => host.Submit(cmd),
-            ToggleView = view.ToggleFreeFlight,
-            MapCompleted = view.CompleteMapLocally,
-        };
+        var panel = (ChatPanel)hud.Top(ChatPanel.Kind);
+        var commands = c.Registries.Get(TypedCommands.Registry);
+        panel.TypedLine = line => TypedCommands.Run(commands, new TypedCommandContext(line, cmd => host.Submit(cmd), c.Services));
         float? fade = root.Attr(ChatPanel.FadeOutAttribute) is not null ? root.Float(ChatPanel.FadeOutAttribute, 15f) : null;
         panel.Bind(c.Chat ?? new OfflineChat(c.Local, OfflineChat.LocalName(null)), () => !network, fade);
         Panel = panel;
+        hud.Offer<IChatHud>(this);
     }
 }

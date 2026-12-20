@@ -76,9 +76,9 @@ public sealed partial class SacrificeSystem : ISacrificesView
     int ISacrificesView.ResearchState(EntityId building, RegistryEntry definition) =>
         BuildingOf(building) is { } b && IsSacrificeBuilding(b) && PlayerTable.IsSlot(b.Owner) ? ResearchState(b, definition.Id) : -1;
 
-    float ISacrificesView.Effective(int player, int type) => Modifiers(player).Effective((SacrificeEffectType)type);
+    float ISacrificesView.Effective(int player, int type) => Modifiers(player).Effective(type);
 
-    int ISacrificesView.Flag(int player, int type) => Modifiers(player).Flag((SacrificeEffectType)type);
+    int ISacrificesView.Flag(int player, int type) => Modifiers(player).Flag(type);
 
     bool ISacrificesView.Paused => Paused;
 

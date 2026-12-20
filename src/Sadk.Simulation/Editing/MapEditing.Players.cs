@@ -42,6 +42,7 @@ public sealed partial class MapEditing
     /// other, as in every shipped map, so a free game on the map starts with its rows open (<c>FreeGamePanel::SetMap</c>
     /// S 005e8410 keeps the map's closed and computer kinds). The remake's own: the original editor's tool leaves the slots as
     /// they are, and the free game then shows every row but the player's closed.
+    /// [decision: closed — a step of the editor's start positions; the slots are the map's data, edited in the editor]
     /// </summary>
     static MatchSlot[] Seated(MatchSlot[] slots, int starts)
     {
@@ -104,13 +105,6 @@ public sealed partial class MapEditing
         Apply(new StartsChange(Map.Info, StartPositions.ToArray(), StartPositions.ToArray(), before, after));
         return true;
     }
-
-    /// <summary>
-    /// The original's three computer levels (0 easy, 1 medium, 2 hard: <c>Game_CreatePlayersFromDescriptor</c> S 005abb60). The
-    /// levels a slot can have are data since 0.3.1: <see cref="ComputerLevels"/>.
-    /// </summary>
-    [Obsolete("the levels are data: MapEditing.ComputerLevels (Sadk.Engine.Content.AiLevels.Of(registry)); removed in 0.4", DiagnosticId = "SADK0003")]
-    public const int AiLevels = 3;
 
     /// <summary>
     /// The computer levels a slot can have (MapInfo's computer level per slot, map-format.md §4.2): the levels the match setups

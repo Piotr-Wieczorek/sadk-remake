@@ -197,26 +197,4 @@ public sealed class CoreGameFixesTests
         Assert.IsType<CoreGameStrike>(strike);
         Assert.False(world.Rules.Layered);
     }
-
-#pragma warning disable SADK0002 // the former names, tested as such
-    /// <summary>
-    /// The former names of the fixed rules (SADK0002, removed in 0.4): a mod's class that derives from one gets the fixed rule,
-    /// and the former name registers no rule of its own.
-    /// </summary>
-    [Fact]
-    public void TheFormerNamesAreTheFixedRulesAndRegisterNothing()
-    {
-        foreach (var (former, fixedRule) in new[]
-                 {
-                     (typeof(OriginalPlaceBuilding), typeof(CoreGamePlaceBuilding)), (typeof(OriginalPatternFlush), typeof(CoreGamePatternFlush)),
-                     (typeof(OriginalSoldierUpgrade), typeof(CoreGameSoldierUpgrade)), (typeof(OriginalStreetSplit), typeof(CoreGameStreetSplit)),
-                 })
-        {
-            Assert.True(former.IsSubclassOf(fixedRule));
-            Assert.False(former.IsDefined(typeof(RuleAttribute), false));
-            Assert.Equal("SADK0002", former.GetCustomAttributes(typeof(ObsoleteAttribute), false).Cast<ObsoleteAttribute>().Single().DiagnosticId);
-        }
-        Assert.Equal(1, new OriginalSoldierUpgrade().FirstLevel(new SoldierUpgradeQuery(0, 0)));
-    }
-#pragma warning restore SADK0002
 }

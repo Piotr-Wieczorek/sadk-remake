@@ -1,3 +1,4 @@
+using Core.Game.Work;
 using Core.Game.Entities;
 using Core.Game.Map;
 using Core.Game.Settlers.Kernels;
@@ -112,8 +113,8 @@ public sealed partial class GoFishing : MoviePackage
 
 /// <summary>
 /// <c>NMovie::LookForFishing</c> (<c>Start</c> S 0077f670, <c>Update</c> the constant true S 005e4e90; map-resources.md §3.8
-/// "Fish"): the shore cells next to fish within the working radius of the cell north-east of the hut's anchor
-/// (<see cref="GroundResources.FindFishingSpots"/>); with candidates, <b>one draw</b> <c>rnd % count</c> picks the target, and
+/// "Fish"): the shore cells next to fish within the working radius of the cell north-east of the hut's anchor (the area as
+/// <c>work.area</c> answers, <see cref="WorkSearch.FishingSpot"/>; <see cref="GroundResources.FindFishingSpots"/>); with candidates, <b>one draw</b> <c>rnd % count</c> picks the target, and
 /// the nearest cell of the product's mining good within <c>cfg FishingDistance</c> of it becomes the hut's field connection
 /// (<c>building +0x94</c>), (−1, −1) when none. None: the <c>!No resources found.</c> rule, target (−1, −1), the start fails.
 /// </summary>
@@ -133,7 +134,8 @@ public sealed partial class LookForFishing(Worker worker, VillageSystem village)
         candidates.Clear();
         var map = village.World.System<MapSystem>();
         int distance = village.GameConfig.FishingDistance;
-        map.FindFishingSpots(HexGrid.Step(b.Cell, 1), b.Definition.Production.WorkingRadius, distance, candidates);
+        var area = village.WorkAreas.Of(b, WorkSearch.FishingSpot, HexGrid.Step(b.Cell, 1), b.Definition.Production.WorkingRadius);
+        map.FindFishingSpots(area.Center, area.Radius, distance, candidates);
         if (candidates.Count > 0)
         {
             Target = candidates[(int)(village.World.Random.Next() % (uint)candidates.Count)];

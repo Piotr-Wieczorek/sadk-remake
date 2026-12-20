@@ -77,6 +77,7 @@ public sealed partial class TransportSystem : SimSystem
         chooser = Named<IPackageChooser>(TransportNames.PackageChooserRegistry, TransportNames.ChoosePackage);
         streetCarrier = Named<ICarrierBehaviour>(TransportNames.CarrierBehaviourRegistry, TransportNames.StreetCarrier);
         returnDepot = Named<IReturnDepot>(TransportNames.ReturnDepotRegistry, TransportNames.ReturnDepot);
+        goodsOrders = Named<IGoodsOrders>(TransportNames.GoodsOrdersRegistry, TransportNames.GoodsOrders);
     }
 
     IVillageSacrifices? sacrifices;
@@ -85,36 +86,38 @@ public sealed partial class TransportSystem : SimSystem
     IPackageChooser chooser = null!;
     ICarrierBehaviour streetCarrier = null!;
     IReturnDepot returnDepot = null!;
+    IGoodsOrders goodsOrders = null!;
 
     /// <summary>
     /// The match's flag admission, <see cref="TransportNames.FlagAdmission"/>.
     /// </summary>
-    [ModApi]
     public IFlagAdmission Admission => admission;
 
     /// <summary>
     /// The match's next-hop rule, <see cref="TransportNames.NextHop"/>.
     /// </summary>
-    [ModApi]
     public INextHop NextHopRule => nextHop;
 
     /// <summary>
     /// The match's package chooser, <see cref="TransportNames.ChoosePackage"/>.
     /// </summary>
-    [ModApi]
     public IPackageChooser Chooser => chooser;
 
     /// <summary>
     /// The match's street carrier, <see cref="TransportNames.StreetCarrier"/>.
     /// </summary>
-    [ModApi]
     public ICarrierBehaviour StreetCarrierBehaviour => streetCarrier;
 
     /// <summary>
     /// The match's return-depot choice, <see cref="TransportNames.ReturnDepot"/>.
     /// </summary>
-    [ModApi]
     public IReturnDepot ReturnDepot => returnDepot;
+
+    /// <summary>
+    /// The match's goods orders, <see cref="TransportNames.GoodsOrders"/>: the need dispatcher's choices.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IGoodsOrders GoodsOrders => goodsOrders;
 
     T Named<T>(string registry, string name) where T : class =>
         World.Named.TryGet<T>(registry, name, out var implementation) ? implementation
@@ -135,7 +138,6 @@ public sealed partial class TransportSystem : SimSystem
     /// The owner's transport rank of a good (<c>NPlayer::GoodPriorities::GetRankOfGood</c> S 005c2620): 0 for a good not in
     /// the list; a lower rank is carried first.
     /// </summary>
-    [ModApi]
     public int RankOf(int player, RegistryEntry good) =>
         PlayerTable.IsSlot(player) ? World.System<PlayerTable>()[player].Priorities.RankOf(good.Id) : 0;
 

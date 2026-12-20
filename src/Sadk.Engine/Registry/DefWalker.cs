@@ -18,7 +18,8 @@ namespace Sadk.Engine.Registry;
 /// </summary>
 internal sealed class DefWalker
 {
-    internal sealed record Member(string Name, PropertyInfo Property, bool Presentation, bool OmitWhenEmpty, string Canonical)
+    internal sealed record Member(string Name, PropertyInfo Property, bool Presentation, bool OmitWhenEmpty, bool OmitWhenDefault,
+        string Canonical)
     {
         /// <summary>
         /// Whether a definition's own code (or a mod's) may set the member: a public setter, <c>init</c> included.
@@ -28,6 +29,8 @@ internal sealed class DefWalker
 
     const int MaxDepth = 64;
     readonly Dictionary<Type, Member[]> members = new();
+    // the canonical hash of an [OmitWhenDefault] member on a new instance of its holder's type, by holder type and member
+    readonly Dictionary<(Type, string), byte[]> defaults = new();
 
     public Member[] MembersOf(Type type)
     {
@@ -35,7 +38,8 @@ internal sealed class DefWalker
         m = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => p.CanRead && p.GetIndexParameters().Length == 0 && p.GetCustomAttribute<RegistryIgnoreAttribute>() is null)
             .Select(p => new Member(p.Name, p, p.GetCustomAttribute<PresentationAttribute>() is not null,
-                p.GetCustomAttribute<OmitWhenEmptyAttribute>() is not null, p.GetCustomAttribute<CanonicalNameAttribute>()?.Name ?? p.Name))
+                p.GetCustomAttribute<OmitWhenEmptyAttribute>() is not null, p.GetCustomAttribute<OmitWhenDefaultAttribute>() is not null,
+                p.GetCustomAttribute<CanonicalNameAttribute>()?.Name ?? p.Name))
             .OrderBy(p => p.Canonical, StringComparer.Ordinal).ThenBy(p => p.Name, StringComparer.Ordinal)
             .ToArray();
         members[type] = m;
@@ -162,6 +166,7 @@ internal sealed class DefWalker
             if (m.Presentation) continue;
             var v = m.Property.GetValue(value);
             if (m.OmitWhenEmpty && IsEmpty(v, depth + 1)) continue;
+            if (m.OmitWhenDefault && IsDefault(type, m, v, depth + 1)) continue;
             written.Add((m.Canonical, v));
         }
         s.Tag(9);
@@ -175,6 +180,29 @@ internal sealed class DefWalker
             s.String(name);
             Write(v, s, depth + 1);
         }
+    }
+
+    /// <summary>
+    /// Whether a member's value is its default for <see cref="OmitWhenDefaultAttribute"/>: its canonical form equals the
+    /// canonical form of the same member on a new instance of the holder's type (made once per type and member).
+    /// </summary>
+    bool IsDefault(Type holder, Member m, object? value, int depth)
+    {
+        if (!defaults.TryGetValue((holder, m.Name), out var fresh))
+        {
+            var instance = Activator.CreateInstance(holder)
+                ?? throw new InvalidOperationException($"{holder.Name} needs a public constructor without parameters for [OmitWhenDefault]");
+            fresh = CanonicalHash(m.Property.GetValue(instance), depth);
+            defaults[(holder, m.Name)] = fresh;
+        }
+        return fresh.AsSpan().SequenceEqual(CanonicalHash(value, depth));
+    }
+
+    byte[] CanonicalHash(object? value, int depth)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Write(value, new Sink(hash), depth);
+        return hash.GetHashAndReset();
     }
 
     /// <summary>

@@ -1,3 +1,5 @@
+using Sadk.Engine;
+using Core.Game.Military;
 using Core.Game.Net;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
@@ -22,6 +24,7 @@ public sealed partial class VillageSystem
     /// (<c>tp_setConstructor</c>, <c>TribeProperty+0xc0</c>), one settler order for that good is created. Called for the
     /// building's own construction by <c>Building::Update</c> S 0055e2f0 and for the upgrade's by <c>Upgrade::Update</c>
     /// S 00567590; <see cref="Building.Builder"/> is then that construction's builder.
+    /// [decision: closed — a step of Building::Update and Upgrade::Update in the village's tick, one call per site per tick]
     /// </summary>
     internal void UpdateConstructionSite(Building b, ConstructionSite site)
     {
@@ -40,7 +43,7 @@ public sealed partial class VillageSystem
     /// The type the building's <b>own</b> construction was started with (<c>Building+0x44</c> → +0x0c); an upgrade's
     /// completion leaves it at the old type (<c>Building::SetType</c> S 0055c110 replaces only the building's property).
     /// </summary>
-    static BuildingDef OwnSiteType(Building b) => (BuildingDef)(b.ConstructionType ?? b.Type!).Definition;
+    public static BuildingDef OwnSiteType(Building b) => (BuildingDef)(b.ConstructionType ?? b.Type!).Definition;
 
     /// <summary>
     /// The builder's decision (state 7 of <c>NMovie::ConstructBuilding</c> S 0077daf0, step 1 of §3.4): whether the builder
@@ -70,7 +73,16 @@ public sealed partial class VillageSystem
     /// final stroke after the fourth position completes a site with no work left (<see cref="CompleteConstruction"/>, the site
     /// stock cleared).
     /// </summary>
-    public ConstructStep UpdateConstructWork(Building b, ConstructWork work, bool hammerEnded)
+    public ConstructStep UpdateConstructWork(Building b, ConstructWork work, bool hammerEnded) =>
+        UpdateConstructWork(b, work, hammerEnded, EntityId.None);
+
+    /// <summary>
+    /// <see cref="UpdateConstructWork(Building, ConstructWork, bool)"/> by <paramref name="builder"/>: a stroke (the final one
+    /// after the fourth position included) is announced as <see cref="ConstructionStroke"/> after the site's change, made while
+    /// wanted.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ConstructStep UpdateConstructWork(Building b, ConstructWork work, bool hammerEnded, EntityId builder)
     {
         var site = b.EffectiveConstruction;
         bool wasUnderConstruction = site.IsUnderConstruction;
@@ -86,6 +98,8 @@ public sealed partial class VillageSystem
         }
         if (step.Kind is ConstructStepKind.Stroke or ConstructStepKind.Finished && (wasUnderConstruction || step.SiteCompleted))
             AnnounceConstruction(b);
+        if (step.Kind is ConstructStepKind.Stroke or ConstructStepKind.Finished && World.Wants<ConstructionStroke>())
+            World.Emit(new ConstructionStroke(b.Id, b.Owner, builder, work.WorkPerStroke, step.SiteCompleted));
         return step;
     }
 
@@ -106,18 +120,19 @@ public sealed partial class VillageSystem
     /// and, for a territory building whose territory is not active yet, the initial soldier kind
     /// (<c>Military::SelectInitialSoldierKind</c> S 0055fce0: 1 when the owner has no stocked soldier of class 0 in the player's
     /// stock, <c>Player_CountStockedSoldiersOfClass</c> S 005324d0; else 0).
+    /// [decision: closed — a step of the construction's last stroke (UpdateConstructWork); its moment is BuildingCompleted]
     /// </summary>
     void OnBuildWorkDone(Building b)
     {
         World.Emit(new BuildingCompleted(b.Id));
-        if (b.Definition.Military.TerritoryBuilding && !b.TerritoryActive) b.SoldierKind = CountStockedSoldiersOfKind(b.Owner, 0) == 0 ? 1 : 0;
+        if (b.Definition.Military.TerritoryBuilding && !b.TerritoryActive) b.SoldierKind = CountStockedSoldiersOfKind(b.Owner, SoldierKind.Sword) == 0 ? SoldierKind.Bow : SoldierKind.Sword;
     }
 
     /// <summary>
     /// <c>Construction::ReleaseBuilder</c>: the bound builder unlinked (its site cleared), or the open orders for the owner
     /// tribe's constructor good cancelled (<c>CancelOrdersForGood</c> S 0055bcd0).
     /// </summary>
-    internal void ReleaseBuilder(Building b)
+    public void ReleaseBuilder(Building b)
     {
         if (b.Builder.IsValid)
         {
@@ -154,6 +169,7 @@ public sealed partial class VillageSystem
     /// command tests first; <c>Upgrade::Cancel</c> S 00567320 only asks whether the site is paused already): the depot's ware
     /// requests cleared, the builder released, the site stock put on the entrance flag until the flag is full for a good, the
     /// site paused.
+    /// [decision: closed — the body of PauseConstruction and of the upgrade's cancel (CancelUpgrade), which a mod calls]
     /// </summary>
     internal void AbortAndReturnGoods(Building b)
     {

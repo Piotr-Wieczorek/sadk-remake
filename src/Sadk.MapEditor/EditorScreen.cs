@@ -57,10 +57,10 @@ public sealed class EditorScreen : IDisposable
         ui.AddChild(root);
         Build();
         mod.Changed += Rebuild;
-        MapEditorParts.Regions.Changed += Rebuild;
-        MapEditorParts.Tabs.Changed += Rebuild;
-        MapEditorParts.Modes.Changed += Rebuild;
-        MapEditorParts.Dialogs.Changed += Rebuild;
+        MapEditorParts.Regions.Current.Changed += Rebuild;
+        MapEditorParts.Tabs.Current.Changed += Rebuild;
+        MapEditorParts.Modes.Current.Changed += Rebuild;
+        MapEditorParts.Dialogs.Current.Changed += Rebuild;
         context.Session.FormatChanged += Rebuild;
         context.ModeChanged += Refresh;
         context.MessageChanged += Refresh;
@@ -338,14 +338,14 @@ public sealed class EditorScreen : IDisposable
     /// <summary>
     /// core.mapeditor's own regions.
     /// </summary>
-    internal static IDisposable RegisterRegions() => new Owned(
-    [
-        MapEditorParts.Regions.Register(new EditorRegion(MenuBarId, c => c.Screen!.MenuBar())),
-        MapEditorParts.Regions.Register(new EditorRegion(IconBarId, c => c.Screen!.IconBar())),
-        MapEditorParts.Regions.Register(new EditorRegion(LeftPanelId, c => c.Screen!.LeftPanel())),
-        MapEditorParts.Regions.Register(new EditorRegion(ToolPanelId, c => c.Screen!.ToolPanel())),
-        MapEditorParts.Regions.Register(new EditorRegion(StatusBarId, c => c.Screen!.StatusBar())),
-    ]);
+    internal static void RegisterRegions(Sadk.Engine.Mods.Registrar to)
+    {
+        to.Register(MapEditorParts.Regions, new EditorRegion(MenuBarId, c => c.Screen!.MenuBar()));
+        to.Register(MapEditorParts.Regions, new EditorRegion(IconBarId, c => c.Screen!.IconBar()));
+        to.Register(MapEditorParts.Regions, new EditorRegion(LeftPanelId, c => c.Screen!.LeftPanel()));
+        to.Register(MapEditorParts.Regions, new EditorRegion(ToolPanelId, c => c.Screen!.ToolPanel()));
+        to.Register(MapEditorParts.Regions, new EditorRegion(StatusBarId, c => c.Screen!.StatusBar()));
+    }
 
     // ── Menu bar (§3) ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -421,7 +421,7 @@ public sealed class EditorScreen : IDisposable
 
     // whether the open map's format leaves an entry out (map-editor.md §6.4): the entry is Remake-only, or opens a dialog or a mode
     // that is, while the map is in another format
-    bool RemakeOnly(MenuItem item) => context.Session.Format != MapFormat.Remake
+    bool RemakeOnly(MenuItem item) => !context.Session.Format.Full
         && (item.RemakeOnly || RemakeOnlyTarget(item.Emit, item.Params));
 
     static bool RemakeOnlyTarget(string? emit, string? query)
@@ -531,7 +531,7 @@ public sealed class EditorScreen : IDisposable
                 b.AddChild(marked);
             }
             // an entry the open map's format leaves out (map-editor.md §6.4): disabled, and its tooltip says why
-            bool remakeOnly = context.Session.Format != MapFormat.Remake && (RemakeOnlyTarget(item.Emit, item.Params)
+            bool remakeOnly = !context.Session.Format.Full && (RemakeOnlyTarget(item.Emit, item.Params)
                 || (item.Mode is not null && MapEditorParts.Modes.Get(item.Mode)?.RemakeOnly == true));
             if (remakeOnly) b.Disabled = true;
             if (EditorIcons.Load(context, item.Icon) is { } texture) b.Icon = texture;
@@ -564,7 +564,7 @@ public sealed class EditorScreen : IDisposable
         var panel = new PanelContainer { ThemeTypeVariation = EditorVariations.Panel };
         var tabs = new TabContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
         panel.AddChild(tabs);
-        foreach (var t in MapEditorParts.Tabs.All)
+        foreach (var t in MapEditorParts.Tabs.All())
         {
             var content = t.Create(context);
             content.Name = t.Id.Replace('.', '_');
@@ -700,7 +700,7 @@ public sealed class EditorScreen : IDisposable
         if (statusChooser is null) return;
         statusChooser.Clear();
         var shown = EditorStatus.Shown(context).Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
-        var all = MapEditorParts.StatusFields.All;
+        var all = MapEditorParts.StatusFields.All();
         for (int i = 0; i < all.Count; i++)
         {
             statusChooser.AddCheckItem(Locale.Fetch(all[i].Text), i);
@@ -715,7 +715,7 @@ public sealed class EditorScreen : IDisposable
 
     void ChosenStatusField(long index)
     {
-        var all = MapEditorParts.StatusFields.All;
+        var all = MapEditorParts.StatusFields.All();
         if (index >= all.Count)
         {
             EditorStatus.Choose(context, []);
@@ -791,20 +791,38 @@ public sealed class EditorScreen : IDisposable
         ShowTool();
     }
 
+    // a menu entry's check mark: "<kind>:<id>" asked of the kind's provider (MapEditorParts.MenuChecks), a bare id an overlay's
     bool IsChecked(string check)
     {
-        var (kind, id) = check.IndexOf(':') is int at and > 0 ? (check[..at], check[(at + 1)..]) : ("overlay", check);
-        return kind switch
-        {
-            "region" => regions.TryGetValue(id, out var r) && r.Visible,
-            "setting" => id.IndexOf('=') is int eq and > 0 && EditorSettings.Text(context.Mod.Settings, id[..eq]) == id[(eq + 1)..],
-            "interface" => id.IndexOf('=') is int eq and > 0 && InterfaceValue(id[..eq]) == id[(eq + 1)..],
-            _ => context.Screen is not null && mod.View?.OverlaysShown.Contains(id) == true,
-        };
+        var (kind, id) = check.IndexOf(':') is int at and > 0 ? (check[..at], check[(at + 1)..]) : (MenuCheck.Overlay, check);
+        return MapEditorParts.MenuChecks.Get(kind)?.IsChecked(context, id) == true;
     }
 
-    // a value of the game's interface settings by its attribute in the settings file ("interface:size=200": View, Interface
-    // size), as the file writes it
+    /// <summary>
+    /// Whether a region of the screen is shown (<see cref="MapEditorParts.Regions"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool RegionShown(string id) => regions.TryGetValue(id, out var r) && r.Visible;
+
+    /// <summary>
+    /// Whether an overlay is shown over the map (<see cref="MapEditorParts.Overlays"/>, the View menu).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool OverlayShown(string id) => mod.View?.OverlaysShown.Contains(id) == true;
+
+    /// <summary>
+    /// core.mapeditor's menu checks (<see cref="MapEditorParts.MenuChecks"/>): an overlay shown, a region shown, an editor setting of
+    /// a value (<c>setting:key=value</c>), a value of the game's interface settings (<c>interface:size=200</c>: View, Interface size).
+    /// </summary>
+    internal static IReadOnlyList<MenuCheck> OwnChecks { get; } =
+    [
+        new(MenuCheck.Overlay, 100, (c, id) => c.Screen?.OverlayShown(id) == true),
+        new("region", 200, (c, id) => c.Screen?.RegionShown(id) == true),
+        new("setting", 300, (c, id) => id.IndexOf('=') is int eq and > 0 && EditorSettings.Text(c.Mod.Settings, id[..eq]) == id[(eq + 1)..]),
+        new("interface", 400, (_, id) => id.IndexOf('=') is int eq and > 0 && InterfaceValue(id[..eq]) == id[(eq + 1)..]),
+    ];
+
+    // a value of the game's interface settings by its attribute in the settings file, as the file writes it
     static string? InterfaceValue(string attribute) =>
         SettingsSchema.Of<InterfaceSettings>().Settings.FirstOrDefault(s => s.Attribute == attribute) is { } setting
             ? SettingValue.Format(setting.Get(InterfaceSettings.Current))
@@ -813,20 +831,12 @@ public sealed class EditorScreen : IDisposable
     public void Dispose()
     {
         mod.Changed -= Rebuild;
-        MapEditorParts.Regions.Changed -= Rebuild;
-        MapEditorParts.Tabs.Changed -= Rebuild;
-        MapEditorParts.Modes.Changed -= Rebuild;
-        MapEditorParts.Dialogs.Changed -= Rebuild;
+        MapEditorParts.Regions.Current.Changed -= Rebuild;
+        MapEditorParts.Tabs.Current.Changed -= Rebuild;
+        MapEditorParts.Modes.Current.Changed -= Rebuild;
+        MapEditorParts.Dialogs.Current.Changed -= Rebuild;
         context.Session.FormatChanged -= Rebuild;
         context.Session.History.Changed -= Refresh;
         root.QueueFree();
-    }
-
-    sealed class Owned(IDisposable[] parts) : IDisposable
-    {
-        public void Dispose()
-        {
-            foreach (var p in parts) p.Dispose();
-        }
     }
 }

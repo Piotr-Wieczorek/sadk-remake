@@ -27,6 +27,7 @@
       <Set name="id" value="PanelCampaign"/>
       <Set name="back" value="PanelSinglePlayer"/>
       <Set name="rows" value="false"/>
+      <Set name="controller" value="core.mainmenu.campaign"/>
     </On>
     <!-- the remake's own: the mods screen and the tools' entries (tools.assetbrowser, core.mapeditor), a panel made as
          PanelSinglePlayer is -->

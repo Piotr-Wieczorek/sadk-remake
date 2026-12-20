@@ -130,9 +130,6 @@ public sealed partial class OptionsPanel : Control
         this.intents = intents;
         Name = "OptionsPanel";
         MouseFilter = MouseFilterEnum.Stop;
-        ui.Kinds["comboboxnew"] = () => new UiCombo();
-        ui.Kinds["keybinding"] = () => new KeyBindingBox();
-        ui.Kinds["editex"] = () => new UiEdit();
         if (layout?.Root is null)
         {
             GD.PrintErr($"core.game.options: {LayoutFile} missing; no options panel");
@@ -370,13 +367,21 @@ public sealed partial class OptionsPanel : Control
 
     void BindRemake()
     {
-        // every engine setting a remake control shows (a control the plan did not make is not found)
-        foreach (var section in new SettingsSection[] { targets.Window, targets.Render, targets.Audio, targets.Interface, targets.Network, targets.Update })
+        // every registered section's setting a remake control shows, by the kind that shows it (a control the plan did not make
+        // is not found)
+        foreach (var entry in EngineOptions.Sections.Entries)
         {
-            var prefix = OptionsLayout.ControlPrefixes[section.GetType()];
-            foreach (var s in SettingsSchema.Of(section.GetType()).Settings)
-                if (section is AudioSettings && s.Type == typeof(float)) BindVolume(prefix + s.Name, s.Name);
-                else BindGeneric(prefix, section, s.Name);
+            var section = targets.SectionOf(entry);
+            foreach (var s in entry.Schema.Settings)
+            {
+                if (section is AudioSettings && s.Type == typeof(float))
+                {
+                    BindVolume(entry.ControlPrefix + s.Name, s.Name);
+                    continue;
+                }
+                var setting = s;
+                BindItem(OptionsItem.OfEngine(entry, s, HasText), new OptionsValue(() => setting.Get(section), v => Set(section, setting, v)));
+            }
         }
         if (Find(OptionsLayout.PresetControl) is UiCombo preset)
         {
@@ -432,45 +437,26 @@ public sealed partial class OptionsPanel : Control
             refreshers.Add(box.Refresh);
         }
         if (mods is null) return;
-        // the mods' settings shown by a control of their own (those the original's controls show are bound above)
+        // the mods' settings shown by a control of their own, by the kind that shows it (those the original's controls show are
+        // bound above)
         foreach (var d in mods.Declarations)
         {
             var decl = d;
-            switch (Find("mod" + OptionsLayout.KeyName(d.Name)))
-            {
-                case UiCombo combo when decl.Default is bool:
-                    combo.ItemSelected += i => SetMod(decl, i == 1);
-                    refreshers.Add(() => combo.Selected = (bool)mods.NextValue(decl.Name) ? 1 : 0);
-                    break;
-                case UiCombo combo when decl.Choices is { Count: > 0 } choices:
-                    combo.ItemSelected += i => SetMod(decl, decl.ChoiceValue(i));
-                    refreshers.Add(() => combo.Selected = decl.ChoiceIndex(mods.NextValue(decl.Name)));
-                    break;
-                case UiSlider slider:
-                    slider.ValueChanged += v =>
-                    {
-                        double x = decl.Min + (decl.Max - decl.Min) * v;
-                        SetMod(decl, decl.FromNumber(x));
-                    };
-                    refreshers.Add(() => slider.SetValue((float)((Convert.ToDouble(mods.NextValue(decl.Name), System.Globalization.CultureInfo.InvariantCulture) - decl.Min)
-                        / (decl.Max - decl.Min)), notify: false));
-                    BindTyped(slider, decl.Min, decl.Max, OptionsLayout.ModSlider(decl).Format,
-                        () => Convert.ToDouble(mods.NextValue(decl.Name), System.Globalization.CultureInfo.InvariantCulture),
-                        x => SetMod(decl, decl.FromNumber(decl.Default is int ? Math.Round(x) : x)));
-                    break;
-                case UiEdit edit:
-                    edit.TextChanged += text =>
-                    {
-                        if (decl.Parse(text) is { } v) SetMod(decl, v);
-                    };
-                    refreshers.Add(() => edit.SetText(SettingValue.Format(mods.NextValue(decl.Name))));
-                    break;
-            }
+            BindItem(OptionsItem.OfMod(d, HasText), new OptionsValue(() => mods.NextValue(decl.Name), v => SetMod(decl, v)));
         }
     }
 
+    static bool HasText(string key) => Locale.Current?.TryFetch(key, out _) == true;
+
+    // a typed item's control, bound by the kind that made it (OptionsControlKinds)
+    void BindItem(OptionsItem item, OptionsValue value)
+    {
+        if (Find(item.ControlName) is not { } control || OptionsControlKinds.Of(item) is not { } kind) return;
+        if (kind.Bind(control, item, value) is { } refresh) refreshers.Add(refresh);
+    }
+
     // a user setting changes at once; a startup setting is kept for the next load of the mods (the game keeps both in the profile)
-    void SetMod(SettingDeclaration d, object value)
+    void SetMod(SettingDescriptor d, object value)
     {
         if (loading || mods is null || !d.Accepts(value) || Equals(mods.NextValue(d.Name), value)) return;
         if (d.Scope == SettingScope.Startup) mods.SetPending(d.Name, value);
@@ -478,77 +464,6 @@ public sealed partial class OptionsPanel : Control
     }
 
     Control? Find(string name) => FindChild(name, true, false) as Control;
-
-    void BindGeneric(string prefix, SettingsSection section, params string[] properties)
-    {
-        foreach (var property in properties)
-        {
-            var s = SettingsSchema.Of(section.GetType()).Find(property);
-            if (s is null || Find(prefix + s.Name) is not { } c) continue;
-            switch (c)
-            {
-                case UiCombo combo when s.Type == typeof(bool):
-                    combo.ItemSelected += i => Set(section, s, i == 1);
-                    refreshers.Add(() => combo.Selected = (bool)s.Get(section) ? 1 : 0);
-                    break;
-                case UiCombo combo when s.Type.IsEnum:
-                    var values = Enum.GetValues(s.Type).Cast<object>().ToList();
-                    combo.ItemSelected += i => Set(section, s, values[i]);
-                    refreshers.Add(() => combo.Selected = values.IndexOf(s.Get(section)));
-                    break;
-                case UiCombo combo when s.Choices is { Length: > 0 } choices:
-                    combo.ItemSelected += i => Set(section, s, s.FromNumber(choices[i]));
-                    refreshers.Add(() => combo.Selected = Array.IndexOf(choices, Convert.ToInt32(s.Get(section), System.Globalization.CultureInfo.InvariantCulture)));
-                    break;
-                case UiSlider slider:
-                    slider.ValueChanged += v => Set(section, s, OptionsLayout.SettingValue(s, v));
-                    refreshers.Add(() => slider.SetValue(OptionsLayout.SliderValue(s, Convert.ToDouble(s.Get(section), System.Globalization.CultureInfo.InvariantCulture)), notify: false));
-                    BindTyped(slider, s.Min, s.Max, OptionsLayout.SliderOf(s).Format,
-                        () => Convert.ToDouble(s.Get(section), System.Globalization.CultureInfo.InvariantCulture),
-                        x => Set(section, s, s.FromNumber(s.IsInteger ? Math.Round(x) : x)));
-                    break;
-            }
-        }
-    }
-
-    /// <summary>
-    /// A range slider's typed value (<see cref="OptionsLayout.TypedValue"/>): the field shows the setting's value, a number
-    /// typed into it within the range sets the setting as typed (not snapped to the slider's positions) and moves the slider;
-    /// what is not a number of the range changes nothing, and the field shows the value again when it loses the focus.
-    /// </summary>
-    void BindTyped(UiSlider slider, double min, double max, string format, Func<double> value, Action<double> set)
-    {
-        if (slider.FindChild(OptionsLayout.TypedValue, false, false) is not UiEdit edit || !(max > min)) return;
-        var invariant = System.Globalization.CultureInfo.InvariantCulture;
-        bool typing = false;
-        // the shown text is rounded by the format: showing it must not set it
-        void Show()
-        {
-            if (typing) return;
-            typing = true;
-            try { edit.SetText(UiSlider.Printf(format, value())); }
-            finally { typing = false; }
-        }
-        edit.TextChanged += text =>
-        {
-            if (loading || typing) return;
-            if (!double.TryParse(text.Replace(',', '.'), System.Globalization.NumberStyles.Float, invariant, out double x) || x < min || x > max) return;
-            typing = true;
-            try
-            {
-                set(x);
-                slider.SetValue((float)((value() - min) / (max - min)), notify: false);
-            }
-            finally { typing = false; }
-        };
-        // the slider's own handler set the value before this one
-        slider.ValueChanged += _ => Show();
-        edit.FocusExited += Show;
-        refreshers.Add(() =>
-        {
-            if (!edit.HasFocus()) Show();
-        });
-    }
 
     void BindVolume(string name, string property)
     {

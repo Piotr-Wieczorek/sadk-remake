@@ -121,6 +121,15 @@ public struct CharacterTurn
     /// </summary>
     public readonly bool Holds => Previous == Current;
 
+    /// <summary>
+    /// Whether <see cref="Wrap"/> and <see cref="Update"/> change nothing: no snap pending, the yaw, its target and both yaws of
+    /// the pair one value bit for bit, within ±π (where <see cref="Wrap"/> shifts nothing; false for a NaN).
+    /// </summary>
+    public readonly bool Rests =>
+        !Snap && BitConverter.SingleToInt32Bits(Yaw) == BitConverter.SingleToInt32Bits(Target)
+        && BitConverter.SingleToInt32Bits(Current) == BitConverter.SingleToInt32Bits(Target)
+        && BitConverter.SingleToInt32Bits(Previous) == BitConverter.SingleToInt32Bits(Target) && Target >= -Pi && Target <= Pi;
+
     // Map_GetHexDirectionYawDegrees S 00687000: the table at S 007f9494 (program data), any other direction 0
     static readonly int[] HexYawDegrees = { 90, 150, -150, -90, -30, 30 };
 

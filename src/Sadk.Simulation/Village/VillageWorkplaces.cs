@@ -33,6 +33,7 @@ public sealed class VillageWorkplaces(VillageSystem village, SettlerSystem? sett
     /// <summary>
     /// <c>NSettlers::System::CreateSettler(player, cell, good, leaveBuilding)</c> S 00656500: the new settler's id, none when
     /// the good is no settler or there is no settler system.
+    /// [decision: closed — the village's door to SettlerSystem.CreateSettler, which a mod calls]
     /// </summary>
     internal EntityId CreateSettler(int player, MapPos cell, RegistryEntry good, bool leaveBuilding) =>
         settlers?.CreateSettler(player, cell, good, leaveBuilding)?.Id ?? EntityId.None;
@@ -59,6 +60,7 @@ public sealed class VillageWorkplaces(VillageSystem village, SettlerSystem? sett
     /// <summary>
     /// The settler's virtual test at vtable +0x24 (slot 9; S 0065c7b0 for workers and constructors): true while it has not
     /// arrived; true for a settler that does not exist.
+    /// [decision: closed — the village's door to Settler.HasNotArrived, which is public]
     /// </summary>
     internal bool HasNotArrived(EntityId settler) => settlers?.ById(settler)?.HasNotArrived ?? true;
 }

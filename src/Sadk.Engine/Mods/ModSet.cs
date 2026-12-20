@@ -48,6 +48,13 @@ public sealed class ModHost
     public IntentBus? Intents { get; init; }
 
     /// <summary>
+    /// The host's own services, offered in the set's services with the engine's before any mod loads, so a mod's
+    /// <c>OnLoad</c> and its classes' constructors find them: the game's run-wide audio (<c>AudioService</c>), which the
+    /// engine does not know. Null in a run without them.
+    /// </summary>
+    public Action<ServiceContainer>? ProvideServices { get; init; }
+
+    /// <summary>
     /// The game's texts (docs/remake/assets.md §8), handed to every mod's context; the host reads the tables again after
     /// the set is loaded or unloaded, since the mods' layers hold tables of their own.
     /// </summary>
@@ -64,6 +71,13 @@ public sealed class ModHost
     public MapGate? Maps { get; init; }
 
     /// <summary>
+    /// The scope the set's open registries are in (mods.md §14.5); null for the current one (<see cref="RegistrySet.Current"/>:
+    /// a tool's or a test's process-wide scope). The game gives the scope it made for the set and made active, which ends
+    /// with the set.
+    /// </summary>
+    public RegistrySet? Registries { get; init; }
+
+    /// <summary>
     /// The compiler of source mods (mods.md §7.5) and its cache: by default <c>&lt;user data&gt;/cache/mods/</c>, without
     /// Godot's source generators (the game passes them, <c>GameMods</c>).
     /// </summary>
@@ -76,9 +90,10 @@ public sealed class ModHost
     internal VfsLayer? AssetsLayerOf(ModSource source, VfsLayer files)
     {
         if (!files.Entries.Any(e => e.Key.StartsWith("assets/", StringComparison.Ordinal))) return null;
-        if (source.Files is not null) return new FolderLayer($"mod:{source.Id}", files.Entries, "assets");
-        return source.IsZip ? new ZipLayer($"mod:{source.Id}", source.Location, "assets/")
-                            : new DirectoryLayer($"mod:{source.Id}", Path.Combine(source.Location, "assets"));
+        // a mod's files may be in the original's formats: the asset cache imports them (VfsLayer.Imports)
+        if (source.Files is not null) return new FolderLayer($"mod:{source.Id}", files.Entries, "assets") { Imports = true };
+        return source.IsZip ? new ZipLayer($"mod:{source.Id}", source.Location, "assets/") { Imports = true }
+                            : new DirectoryLayer($"mod:{source.Id}", Path.Combine(source.Location, "assets")) { Imports = true };
     }
 }
 
@@ -175,6 +190,13 @@ public sealed partial class ModSet : IModObjects
     public SimulationCatalog? Simulation { get; private set; }
 
     /// <summary>
+    /// The presentation rules of the set (docs/remake/mod-api.md M2, <see cref="Sadk.Engine.Simulation.PresentationRules"/>): resolved from
+    /// the mods' client code in load order with the startup settings, after the simulation's code; also a service of the set
+    /// (<see cref="Services"/>). Never part of a match's identity, save or checksum. Empty until the set is loaded.
+    /// </summary>
+    public PresentationRules PresentationRules { get; private set; } = PresentationRules.Empty;
+
+    /// <summary>
     /// The match set (docs/remake/mods.md §9.1): the mods whose content reaches the simulation in load order, as id and version;
     /// what a command log records and a replay loads again. A mod is in it when its files say so
     /// (<see cref="LoadedMod.ChangesSimulation"/>) or when its code holds a Harmony patch on simulation code as of the last
@@ -242,7 +264,35 @@ public sealed partial class ModSet : IModObjects
     /// </summary>
     public Diagnostics Diagnostics { get; } = new();
 
-    ModSet(ModHost host) => this.host = host;
+    /// <summary>
+    /// The mods of the set whose code uses deprecated attribute names (<see cref="DeprecatedNames"/>): found when the code is
+    /// loaded and logged then, one line per mod (a headless run prints them); the game's start names them once.
+    /// </summary>
+    public DeprecatedNames Deprecations { get; private set; } = DeprecatedNames.None;
+
+    ModSet(ModHost host)
+    {
+        this.host = host;
+        Registries = host.Registries ?? RegistrySet.Current;
+    }
+
+    /// <summary>
+    /// The set's open registries (mods.md §14.5): what its mods registered by <c>ModContext.Register</c> and by attribute
+    /// (<see cref="RegistryEntryAttribute"/>), each entry with its mod as the owner. Unloading takes every mod's entries away.
+    /// </summary>
+    public RegistrySet Registries { get; }
+
+    /// <summary>
+    /// The set's services by type (<see cref="ModContext.Services"/>): the engine's (the settings, the registry, the file system,
+    /// the open registries, the asset cache, the texts, the map gate and admission where the run has them, from the load on the
+    /// simulation's catalog and the presentation documents) and what the mods offer. Withdrawn when the set is unloaded.
+    /// </summary>
+    public ServiceContainer Services { get; } = new();
+
+    /// <summary>
+    /// What a map's C# script is compiled with, as the set's mods registered it (<see cref="ModContext.MapScripts"/>).
+    /// </summary>
+    public MapScriptSurface MapScripts { get; private set; } = new();
 
     /// <summary>
     /// Loads the mods in the given order (from <c>LoadOrder.Resolve</c>). On any error everything loaded so far is taken
@@ -273,6 +323,16 @@ public sealed partial class ModSet : IModObjects
         propertiesLibrary.Attach(Properties);
         var engineLibrary = propertiesLibrary;
         LuaLibraries.Add(LuaContext.DataStage, new LuaLibraryEntry(engineLibrary.TableName, EngineOwner, state => state.Install(engineLibrary)));
+        // the engine's services, which a mod's classes take as constructor parameters
+        Services.Provide(Settings);
+        Services.Provide(Registry);
+        Services.Provide(host.Vfs);
+        Services.Provide(Registries);
+        if (host.AssetCache is { } assets) Services.Provide(assets);
+        if (host.Text is { } text) Services.Provide(text);
+        if (host.Maps is { } maps) Services.Provide(maps);
+        if (host.EnteredMap is { } entered) Services.Provide(entered);
+        host.ProvideServices?.Invoke(Services);
         // step 2: files, layers, contexts
         foreach (var source in order)
         {
@@ -290,6 +350,9 @@ public sealed partial class ModSet : IModObjects
                 EnteredMap = host.EnteredMap,
                 Maps = host.Maps,
                 Registry = Registry,
+                Registries = Registries,
+                Services = Services,
+                MapScripts = MapScripts,
             };
             var loaded = new LoadedMod { Source = source, Files = files, Context = ctx, AssetsLayer = host.AssetsLayerOf(source, files) };
             mods.Add(loaded);
@@ -298,22 +361,34 @@ public sealed partial class ModSet : IModObjects
         // step 3: assemblies and entry points, simulation side first, client side after (mods.md §7.2)
         foreach (var m in mods) LoadCode(m, diagnostics);
         if (diagnostics.HasErrors) return;
+        // the mods that still write the slots' deprecated attribute names (decision 1 of the mod API review): they load and
+        // run; the log names them here, the game's start once
+        Deprecations = new DeprecatedNames(mods.Where(m => m.Source.Origin != ModOrigin.BuiltIn)
+            .Select(m => (Mod: m, Names: DeprecatedNames.UsedBy(m.Code))).Where(u => u.Names.Count > 0)
+            .Select(u => new DeprecatedMod(u.Mod.Id, u.Mod.Source.Manifest.Title is { Length: > 0 } title ? title : u.Mod.Id, u.Names)).ToList());
+        foreach (var line in Deprecations.LogLines()) host.Log($"mods: warning: {line}");
         foreach (var m in mods) Call(m, diagnostics, () => { foreach (var e in m.Entries) e.OnLoad(m.Context); }, "OnLoad");
         if (diagnostics.HasErrors) return;
         foreach (var m in mods) Call(m, diagnostics, () => { foreach (var e in m.ClientEntries) e.OnLoad(m.Context); }, "client OnLoad");
+        if (diagnostics.HasErrors) return;
+        // the registry entries the client code declares by attribute (mods.md §14.5), each its mod's
+        foreach (var m in mods)
+            foreach (var problem in RegistryEntryAttribute.RegisterAll(Registries, m.Code.Except(m.SimulationCode).ToList(), m.Id, m.Objects.Create))
+                diagnostics.Error(m.Id, problem);
         if (diagnostics.HasErrors) return;
         SurveyPatches(first: true);
         foreach (var m in mods)
         {
             foreach (var (context, library) in m.Context.LuaLibraries) LuaLibraries.Add(context, library);
             foreach (var loader in m.Context.AssetLoaders) host.AssetLoaders.Register(loader, m.Id);
+            foreach (var importer in m.Context.AssetImporters) host.AssetLoaders.RegisterImporter(importer, m.Id);
         }
         host.AssetCache?.Clear();
-        // step 4: settings stage
+        // step 4: settings stage — the stages each mod added, then what its code declares by attribute (mods.md §6.2)
         foreach (var m in mods)
         {
             Settings.SetTitle(m.Id, m.Source.Manifest.Title);
-            Call(m, diagnostics, () => { foreach (var s in m.Context.SettingsStages) Settings.Declare(m.Id, s); }, "settings stage");
+            Call(m, diagnostics, () => Settings.DeclareMod(m.Id, m.Code, m.Context.SettingsStages), "settings stage");
         }
         Settings.SetValues(host.SettingValues);
         if (diagnostics.HasErrors) return;
@@ -331,10 +406,15 @@ public sealed partial class ModSet : IModObjects
         // simulation assemblies; client code declares none (sim-boundary.md §7)
         BuildSimulation(diagnostics);
         if (diagnostics.HasErrors) return;
+        // step 6c: the presentation rules ([Slot(…, Presentation = true)]) from every mod's client code, with the startup
+        // settings; simulation code declares none (mod-api.md M2)
+        BuildPresentationRules(diagnostics);
+        if (diagnostics.HasErrors) return;
         // step 7: presentation documents, every patched one built now so that a patch's errors are the load's
         Documents = new PresentationDocuments(host.Vfs, mods.Select(m => (m.Id, m.Files)), host.Log);
         Documents.BuildPatched();
         foreach (var m in mods) m.Context.Documents = Documents;
+        Services.Provide(Documents);
         diagnostics.AddRange(Documents.Problems);
         if (diagnostics.HasErrors) return;
         // step 8: intents — every mod's attributes and intents.xml, merged in load order, patched, checked, bound to
@@ -346,6 +426,12 @@ public sealed partial class ModSet : IModObjects
         Intents = IntentTable.Build(sources, doc => documents.Patch(IntentTable.FileName, doc));
         diagnostics.AddRange(Intents.Diagnostics);
         foreach (var w in Intents.Diagnostics.Warnings) host.Log($"intents: warning: {w}");
+        if (diagnostics.HasErrors) return;
+        // step 9: ready — the set is loaded, its settings read, its registry frozen, its catalogs built; every entry point
+        // reads what it could not in OnLoad (mods.md §6.1, §7.2), simulation side first
+        foreach (var m in mods) Call(m, diagnostics, () => { foreach (var e in m.Entries) e.OnReady(m.Context); }, "OnReady");
+        if (diagnostics.HasErrors) return;
+        foreach (var m in mods) Call(m, diagnostics, () => { foreach (var e in m.ClientEntries) e.OnReady(m.Context); }, "client OnReady");
     }
 
     void BuildSimulation(Diagnostics diagnostics)
@@ -353,8 +439,8 @@ public sealed partial class ModSet : IModObjects
         foreach (var m in mods)
             foreach (var asm in m.Code.Except(m.SimulationCode))
                 foreach (var t in AssemblyTypes.LoadableTypes(asm))
-                    if (t.IsDefined(typeof(GameCommandAttribute), false) || t.IsDefined(typeof(SimSystemAttribute), false) || t.IsDefined(typeof(PlacementRuleAttribute), false)
-                        || t.IsDefined(typeof(ComponentTypeAttribute), false))
+                    if (t.IsDefined(typeof(GameCommandAttribute), false) || t.IsDefined(typeof(SimSystemAttribute), false)
+                        || (typeof(IPlacementRule).IsAssignableFrom(t) || typeof(IComponentType).IsAssignableFrom(t)) && SlotSpelling.PieceMark(t) is not null)
                         diagnostics.Error(m.Id, $"{t.FullName} is client code ({asm.GetName().Name}); game commands, systems, placement rules and component types belong in a simulation assembly");
         var matchSet = MatchSet;
         var catalog = SimulationCatalog.Build(mods.Select(m => new SimulationSource(m.Id, m.SimulationCode, BuiltIn: m.Source.Origin == ModOrigin.BuiltIn)), Settings, matchSet,
@@ -362,29 +448,31 @@ public sealed partial class ModSet : IModObjects
         diagnostics.AddRange(catalog.Diagnostics);
         // a rule layer that silences the one below (RuleSet.Resolve), in the log, validate-mods and the mods screen
         foreach (var w in catalog.Diagnostics.Warnings) host.Log($"simulation: warning: {w}");
-        // every building's placement rules named by a registered rule, their parameters as the rule wants them (mods.md §14.1)
-        if (!catalog.Diagnostics.HasErrors) PlacementRules.Check(catalog, Registry, diagnostics);
-        // every definition's components named by a registered component type, their parameters as the type wants them
-        // (mods.md §14.2)
-        if (!catalog.Diagnostics.HasErrors) ComponentTypes.Check(catalog, Registry, diagnostics);
-        // every building type runs a work behaviour some mod of the set registers, its parameters as the behaviour wants them
-        // (docs/remake/mods.md §14.1)
-        WorkBehaviourNames.Check(Registry, catalog.Named, diagnostics);
-        // every sacrifice's named effects registered by some mod of the set, their parameters as the effect wants them (mods.md §14.4)
-        SacrificeEffectNames.Check(Registry, catalog.Named, diagnostics);
-        // every computer player task a profile names registered by some mod of the set, its parameters as the task wants them
-        // (mods.md §14.4)
-        AiTaskNames.Check(Registry, catalog.Named, diagnostics);
-        // every good's settler class registered by some mod of the set (mods.md §14.4)
-        SettlerClassNames.Check(Registry, catalog.Named, diagnostics);
+        if (!catalog.Diagnostics.HasErrors)
+        {
+            // every use of a piece by a definition of any kind ([SlotOf]: a building's placement rules and work behaviour, a
+            // definition's components, a sacrifice's named effects, a profile's tasks, a good's settler class, a mod's own):
+            // the name registered by some mod of the set, the parameters as the piece wants them (mods.md §14.1)
+            SlotUses.Check(Registry, catalog.Named, diagnostics);
+            // what the engine's own mechanisms need of the definitions (components: mods.md §14.2)
+            ComponentTypes.CheckKinds(catalog, Registry, diagnostics);
+            // the mods' own checks of the set (ILoadCheck), in load order
+            foreach (var m in mods)
+                Call(m, diagnostics, () =>
+                {
+                    foreach (var check in m.Context.LoadChecks)
+                        check.Check(new LoadCheckContext { ModId = m.Id, Registry = Registry, Simulation = catalog, Problems = diagnostics });
+                }, "load check");
+        }
         // a world takes the set's simulation patches again when it is made, so a patch made after the load is caught (P7, P8)
         catalog.PatchSource = SimulationPatches;
         Simulation = catalog;
+        Services.Provide(catalog);
         MatchScripts = new MatchScriptSupport(LuaLibraries, Properties?.Creates ?? Array.Empty<CreateCall>())
         {
             // a map's C# script compiles against what the set's source mods do, and the simulation code of them all; both are
             // asked when it is compiled and loaded, and answer nothing once the set is gone
-            Code = new MapScriptBuild(host.Sources,
+            Code = new MapScriptBuild(host.Sources, MapScripts,
                 () => mods.SelectMany(m => m.SimulationCode.Select(asm => ReferenceTo(m, asm))).ToList(),
                 name => mods.SelectMany(m => m.SimulationCode).FirstOrDefault(a => a.GetName().Name == name.Name), host.Log),
         };
@@ -394,6 +482,24 @@ public sealed partial class ModSet : IModObjects
             m.Context.MatchSet = matchSet;
             m.Context.MatchScripts = MatchScripts;
         }
+    }
+
+    void BuildPresentationRules(Diagnostics diagnostics)
+    {
+        foreach (var m in mods)
+            foreach (var asm in m.SimulationCode)
+                foreach (var t in AssemblyTypes.LoadableTypes(asm))
+                    if (SlotSpelling.PresentationMark(t) is not null)
+                        diagnostics.Error(m.Id, $"{t.FullName} implements a presentation rule in simulation code ({asm.GetName().Name}); presentation rules belong in a client assembly");
+        var found = new Diagnostics();
+        var rules = PresentationRules.Resolve(mods.Select(m => (m.Id, (IReadOnlyList<Type>)m.Code.Except(m.SimulationCode)
+            .SelectMany(a => AssemblyTypes.LoadableTypes(a)).OrderBy(t => t.FullName, StringComparer.Ordinal).ToList())), Settings, found);
+        diagnostics.AddRange(found);
+        // a rule layer that silences the one below, in the log, validate-mods and the mods screen
+        foreach (var w in found.Warnings) host.Log($"presentation: warning: {w}");
+        if (found.HasErrors) return;
+        PresentationRules = rules;
+        Services.Provide(rules);
     }
 
     static System.Xml.Linq.XDocument? ReadIntents(LoadedMod m, Diagnostics diagnostics)
@@ -449,7 +555,11 @@ public sealed partial class ModSet : IModObjects
                 // would keep the mod's own objects reachable and never be collected
                 dependencies = DependencyIds(m.Source.Manifest);
                 var context = m.Assemblies = new ModAssemblyContext(m.Id, m.Files, fromDependencies: name => DependencyAssembly(dependencies, name));
-                load = context.LoadFromMod;
+                // a built assembly's references into the game and into the mods it depends on are looked up before any of
+                // its code runs (ModReferenceCheck, mod-surface.md §3.1 P6)
+                // (the loader is made in a method of its own: a lambda here would share its closure with the resolver above
+                // and put the mod into it)
+                load = CheckedLoader(m, context, dependencies, diagnostics);
             }
             // simulation code first: a client assembly of the mod may use its types (one context, one copy); on each side
             // the built assemblies, then the source parts, which may use them
@@ -464,11 +574,53 @@ public sealed partial class ModSet : IModObjects
                 if (LoadSources(m, part, client: true, dependencies, diagnostics) is { } asm) AddClientCode(m, asm);
                 else return;
         }
+        catch (ReferencesMissingException) { }
         catch (Exception e) when (e is FileNotFoundException or BadImageFormatException or FileLoadException or ReflectionTypeLoadException or MissingMethodException or TargetInvocationException or InvalidOperationException)
         {
             diagnostics.Error(m.Id, $"cannot load its code: {e.Message}");
         }
     }
+
+    /// <summary>
+    /// The loader of a mod's built assemblies by path, each checked before it is used (<see cref="CheckReferences"/>).
+    /// </summary>
+    Func<string, Assembly?> CheckedLoader(LoadedMod m, ModAssemblyContext context, List<string> dependencies, Diagnostics diagnostics) =>
+        path => context.LoadFromMod(path) is { } asm ? CheckReferences(m, context, dependencies, asm, path, diagnostics) : null;
+
+    /// <summary>
+    /// The references of a built assembly <paramref name="asm"/> of the mod checked against the running game and the mods it
+    /// depends on (<see cref="ModReferenceCheck"/>): each one the game does not have is a load error of the mod naming the
+    /// member and the game's version, and the mod's code is not run (<see cref="ReferencesMissingException"/>); the ones off
+    /// the supported surface are a line of the log.
+    /// </summary>
+    Assembly CheckReferences(LoadedMod m, ModAssemblyContext context, List<string> dependencies, Assembly asm, string path, Diagnostics diagnostics)
+    {
+        if (context.ImageOf(asm.GetName().Name!) is not { } image) return asm;
+        using var check = new ModReferenceCheck(name =>
+        {
+            foreach (var id in dependencies)
+                if (mods.Find(x => x.Id == id)?.Assemblies?.ImageOf(name) is { } found) return found;
+            return null;
+        });
+        ModReferenceCheck.Result result;
+        try { result = check.Check(image); }
+        catch (Exception e) when (e is BadImageFormatException or IOException or InvalidOperationException or ArgumentException)
+        {
+            host.Log($"[{m.Id}] warning: {path}: its references could not be read ({e.Message})");
+            return asm;
+        }
+        if (result.Unmarked.Count > 0)
+            host.Log($"[{m.Id}] {path} uses {result.Unmarked.Count} types or members off the supported surface ([ModApi]), which may change without notice: "
+                     + string.Join(", ", result.Unmarked.Take(8)) + (result.Unmarked.Count > 8 ? ", …" : ""));
+        if (result.Missing.Count == 0) return asm;
+        foreach (var missing in result.Missing) diagnostics.Error(m.Id, ModReferenceCheck.Message(path, missing));
+        throw new ReferencesMissingException();
+    }
+
+    /// <summary>
+    /// A mod's assembly references what the running game does not have; the errors are in the load's diagnostics.
+    /// </summary>
+    sealed class ReferencesMissingException : Exception;
 
     /// <summary>
     /// A built-in mod's assembly (<c>&lt;Simulation&gt;Sadk.Simulation.dll&lt;/Simulation&gt;</c> in its <c>mod.xml</c>): the
@@ -672,7 +824,7 @@ public sealed partial class ModSet : IModObjects
     void ApplyDefinitions(LoadedMod m, DataSubStage stage, Diagnostics diagnostics)
     {
         var files = DefinitionFiles(m.Files).ToList();
-        if (files.Count == 0 || stage == DataSubStage.FinalFixes) return;
+        if (files.Count == 0) return;
         var assemblies = new List<Assembly> { typeof(Registry.Def).Assembly };
         foreach (var other in mods)
         {
@@ -732,6 +884,7 @@ public sealed partial class ModSet : IModObjects
                 TryLog(m, owned.Dispose, "dispose a registration");
             }
             m.Context.Owned.Clear();
+            TryLog(m, () => Registries.RemoveOwner(m.Id), "take its registry entries away");
             m.Objects.Clear();
             TryLog(m, () => UnpatchOwnCode(m), "unpatch its own Harmony instances");
             // a survey (a world made on another thread, a failure's blame) reads the lists under the same lock
@@ -764,11 +917,15 @@ public sealed partial class ModSet : IModObjects
         Registry = new Registry.Registry();
         if (Simulation is { } catalog) catalog.PatchSource = null;
         Simulation = null;
+        // the rules' objects are the mods' classes: let them go with the code
+        PresentationRules = PresentationRules.Empty;
         MatchScripts = null;
         LuaLibraries = new LuaLibraries();
         Settings = new ModSettings();
         Documents = null;
         Intents = null;
+        Services.Clear();
+        MapScripts = new MapScriptSurface();
         ClearPatches();
         IsLoaded = false;
         return contexts;

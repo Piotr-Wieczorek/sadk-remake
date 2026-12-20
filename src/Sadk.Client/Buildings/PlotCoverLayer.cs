@@ -105,11 +105,17 @@ public sealed class PlotCoverLayer : IMapLayer
                 for (int i = 0; i < done.Result.Tiles.Length; i++) texture.Put(done.Result.Tiles[i], done.Result.Layers[i]);
         }
         if (job is not null || pending.Count == 0) return;
+        StartJob(texels, map, texture);
+    }
+
+    // the waiting tiles rastered again on a worker. A method of its own: the worker's lambda makes its closure where the method
+    // that holds it begins, and Frame runs every frame
+    void StartJob(PlotCoverTexels cover, MapData map, TiledTexture texture)
+    {
         var tiles = pending.ToArray();
         pending.Clear();
         foreach (int t in tiles) marked[t] = false;
         var layout = texture.Layout;
-        var cover = texels;
         var bytes = layerBytes;
         // the plots that reach each tile's layer, taken on the main thread (the plot list is the main thread's)
         var shapes = new List<PlotCover.Shape>[tiles.Length];

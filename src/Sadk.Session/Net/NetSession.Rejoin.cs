@@ -442,7 +442,7 @@ public sealed partial class NetSession
     void HandleRejoin(RejoinEvent rejoin)
     {
         int slot = -1;
-        for (int i = 0; i < SessionDescription.SlotCount; i++)
+        for (int i = 0; i < description.Slots.Length; i++)
             if (description.Slots[i].Kind == SlotKindNet.Human && description.Slots[i].Owner == rejoin.Guid && rejoin.Guid.IsValid) slot = i;
         if (slot < 0 || leftPlayers.Contains(rejoin.Guid) || state != NetSessionState.GameRunning || !RejoinProven(rejoin))
         {
@@ -617,7 +617,7 @@ public sealed partial class NetSession
         if (!toOldHost)
         {
             // ReconnectAndRejoin S 004093a0 step 4: the old host's slot left, the own slot this net id, every other dropped
-            for (int i = 0; i < SessionDescription.SlotCount; i++)
+            for (int i = 0; i < description.Slots.Length; i++)
             {
                 var s = description.Slots[i];
                 if (s.PlayerId == NetIds.Host) { s.State = SlotState.Left; s.PlayerId = NetIds.None; }
@@ -661,7 +661,7 @@ public sealed partial class NetSession
             return;
         }
         // Reconnector_DropRemotePlayers S 004109b0: everyone else counts as left; this player hosts alone
-        for (int i = 0; i < SessionDescription.SlotCount - 1; i++)
+        for (int i = 0; i < description.Slots.Length - 1; i++)
         {
             var s = description.Slots[i];
             if (s.PlayerId == NetIds.None || s.Owner == options.Guid || s.Kind != SlotKindNet.Human) continue;
@@ -687,7 +687,7 @@ public sealed partial class NetSession
     int Successor()
     {
         int first = -1;
-        for (int i = 0; i < SessionDescription.SlotCount; i++)
+        for (int i = 0; i < description.Slots.Length; i++)
         {
             var s = description.Slots[i];
             if (s.Kind != SlotKindNet.Human || !s.Owner.IsValid || leftPlayers.Contains(s.Owner) || s.State is SlotState.Left or SlotState.Dropped) continue;
@@ -730,7 +730,7 @@ public sealed partial class NetSession
         hostLink.CloseSession();
         Role = NetRole.Host;
         hostSlot = own;
-        for (int i = 0; i < SessionDescription.SlotCount; i++)
+        for (int i = 0; i < description.Slots.Length; i++)
         {
             var s = description.Slots[i];
             if (s.PlayerId == NetIds.Host && i != own || s.State == SlotState.Left)
@@ -792,7 +792,7 @@ public sealed partial class NetSession
     /// </summary>
     void EndHostWait()
     {
-        for (int i = 0; i < SessionDescription.SlotCount; i++)
+        for (int i = 0; i < description.Slots.Length; i++)
         {
             var s = description.Slots[i];
             if (s.Kind != SlotKindNet.Human || s.Owner.IsValid && s.State == SlotState.Occupied && s.PlayerId != NetIds.None) continue;
@@ -820,7 +820,7 @@ public sealed partial class NetSession
     /// </summary>
     void HandleHostRestart(SessionDescription d)
     {
-        for (int i = 0; i < SessionDescription.SlotCount; i++)
+        for (int i = 0; i < description.Slots.Length; i++)
         {
             var s = d.Slots[i];
             if (s.Kind != SlotKindNet.Human || s.Owner.IsValid && s.State == SlotState.Occupied && s.PlayerId != NetIds.None) continue;

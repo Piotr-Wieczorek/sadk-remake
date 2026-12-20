@@ -32,7 +32,7 @@ public readonly record struct WaterStreetLengthQuery(int Player, int WaterCells)
 /// original's depth test.
 /// </summary>
 [ModApi]
-[GameRule("net.waterStreet")]
+[Slot("net.waterStreet")]
 public interface IWaterStreetRule
 {
     /// <summary>
@@ -50,7 +50,7 @@ public interface IWaterStreetRule
 /// core.game's <c>net.waterStreet</c> (<see cref="IWaterStreetRule"/>): shallow water only (S 0052e550), any length.
 /// </summary>
 [ModApi]
-[Rule]
+[SlotImplementation]
 public class OriginalWaterStreet : IWaterStreetRule
 {
     /// <summary>

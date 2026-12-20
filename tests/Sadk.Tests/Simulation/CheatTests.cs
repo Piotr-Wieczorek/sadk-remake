@@ -16,11 +16,12 @@ namespace Sadk.Tests.Simulation;
 /// </summary>
 public sealed class CheatTests
 {
-    static World? Open(bool network = false)
+    static World? Open(bool network = false, params Type[] mod)
     {
         if (!MatchKit.Available) return null;
         var map = MatchKit.Map("MP_2P_steinfjord");
-        var world = MatchKit.Build(map, MatchKit.WithoutComputers(map) with { Network = network });
+        var catalog = mod.Length == 0 ? null : MatchKit.Catalog(SimulationSource.Of("test", mod));
+        var world = MatchKit.Build(map, MatchKit.WithoutComputers(map) with { Network = network }, catalog);
         world.TakeEvents();
         return world;
     }
@@ -70,6 +71,30 @@ public sealed class CheatTests
         if (Open(network: true) is not { } world) return;
         Assert.Equal("cheat-offline-only", world.Execute(new CheatJackpot(), 0).Reason);
         Assert.Equal("cheat-offline-only", world.Execute(new CheatExplore(), 0).Reason);
+    }
+
+    [Fact]
+    public void AModsCheatRunsByItsNameAndAModTakesACheatAway()
+    {
+        if (Open(false, typeof(SimTestTypes.PeaceCheat), typeof(SimTestTypes.NoJackpot)) is not { } world) return;
+        var table = world.System<PlayerTable>();
+        Assert.True(table.IsEnemy(0, 1));
+        Assert.True(world.Execute(new CheatCommand(SimTestTypes.PeaceCheat.Name), 0).Accepted);
+        Assert.Equal(PlayerRelation.Allied, table.RelationOf(0, 1));
+        Assert.False(table.IsEnemy(0, 1));
+        Assert.Equal("test-no-jackpot", world.Execute(new CheatJackpot(), 0).Reason);
+        Assert.Equal("test-no-jackpot", world.Execute(new CheatCommand(CheatNames.Jackpot), 0).Reason);
+        Assert.Equal("no-cheat", world.Execute(new CheatCommand("test.cheat.none"), 0).Reason);
+        // core.game's other cheat is still there, and by its name too
+        Assert.True(world.Execute(new CheatCommand(CheatNames.Explore), 0).Accepted);
+        Assert.IsType<CoreGameExploreCheat>(Cheats.Of(world, CheatNames.Explore));
+    }
+
+    [Fact]
+    public void AModsCheatIsRefusedInANetworkMatch()
+    {
+        if (Open(true, typeof(SimTestTypes.PeaceCheat)) is not { } world) return;
+        Assert.Equal("cheat-offline-only", world.Execute(new CheatCommand(SimTestTypes.PeaceCheat.Name), 0).Reason);
     }
 
     /// <summary>

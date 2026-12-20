@@ -15,21 +15,14 @@ public sealed class ClientEntry : IClientMod
 {
     public void OnLoad(ModContext ctx)
     {
-        ctx.Own(Register());
-        Action<EditorContext> opened = c => _ = new BeaconMarks(c);
-        MapEditorParts.Opened += opened;
-        ctx.Own(new Unsubscribe(() => MapEditorParts.Opened -= opened));
+        Register(ctx.Registrar);
+        ctx.Register(MapEditorParts.Hooks, "beaconmod.marks", new EditorHook(c => _ = new BeaconMarks(c)));
     }
 
     /// <summary>
     /// The beacons' section of the object list.
     /// </summary>
-    public static IDisposable Register() => ObjectParts.Sections.Register(new BeaconSection());
-
-    sealed class Unsubscribe(Action off) : IDisposable
-    {
-        public void Dispose() => off();
-    }
+    public static void Register(Sadk.Engine.Mods.Registrar to) => to.Register(ObjectParts.Sections, new BeaconSection());
 }
 
 /// <summary>

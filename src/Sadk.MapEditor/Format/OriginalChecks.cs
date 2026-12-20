@@ -72,7 +72,7 @@ public sealed record OriginalRules
 
 /// <summary>
 /// Check map's rules of the Original format (docs/remake/map-editor.md §6.4): what the original's loader needs of a map file, run
-/// only when the map is in the Original format (<see cref="MapCheck.Format"/>). The rules are map-format.md §7's cross-section
+/// only when the map is in a format the original loads (<see cref="MapCheck.RunsIn"/>, <see cref="MapFormat.OriginalClients"/>). The rules are map-format.md §7's cross-section
 /// rules and what DnG-AdK-Mapedit found:
 /// <list type="bullet">
 /// <item><description><b>The name</b> (X2): MapInfo's name is the file's base name (Save sets it, <see cref="MapPackages.Build"/>);
@@ -111,8 +111,8 @@ public static class OriginalChecks
     /// </summary>
     public static OriginalRules Rules { get; set; } = new();
 
-    internal static IDisposable Register() =>
-        MapChecks.Registry.Register(new MapCheck(Id, 500, Run) { Format = MapFormat.Original });
+    internal static void Register(Sadk.Engine.Mods.Registrar to) =>
+        to.Register(MapChecks.Registry, new MapCheck(Id, 500, Run) { RunsIn = f => f.OriginalClients });
 
     /// <summary>
     /// Every rule over the map.
@@ -227,15 +227,8 @@ public static class OriginalChecks
             var key = (kind, id);
             found[key] = found.TryGetValue(key, out var was) ? (was.Count + 1, was.At ?? at) : (1, at);
         }
-        for (int i = 0; i < m.Patterns.Length; i++) Use(BaseKinds.Pattern, m.Patterns[i], new MapPos(i % m.Width, i / m.Width));
-        for (int i = 0; i < m.GroundResources.Length; i++)
-            if (m.GroundResources[i] is { Amount: > 0 } r) Use(BaseKinds.Good, r.Type, new MapPos(i % m.Width, i / m.Width));
-        foreach (var d in m.Deposits) Use(BaseKinds.Deposit, d.PropertyId, MapDataLayers.Pos(d.Cell));
-        foreach (var d in m.Doodads.SelectMany(l => l)) Use(BaseKinds.Doodad, d.PropertyId, MapDataLayers.DoodadCell(m, d));
-        foreach (var a in m.Animals) Use(BaseKinds.Animal, a.PropertyId, MapDataLayers.Pos(a.Home));
-        foreach (var s in m.Spawns) Use(BaseKinds.SpawnPointType, s.PropertyId, MapDataLayers.Pos(s.Cell));
-        foreach (var a in m.Ambients) Use(BaseKinds.Sound, a.Type, MapDataLayers.Pos(a.Cell));
-        foreach (var h in m.Harbors) Use(BaseKinds.Harbour, unchecked((int)h.PropertyId), MapDataLayers.Pos(h.Cell));
+        foreach (var kind in MapContentKinds.All())
+            foreach (var o in kind.Objects(m)) Use(kind.RegistryKind, o.Type, o.Cell);
         foreach (var kind in new[] { BaseKinds.Tribe, BaseKinds.Good, BaseKinds.Sacrifice })
             foreach (var id in RemakeOnly.MapInfoReferences(m, kind)) Use(kind, id, null);
         foreach (var ((kind, id), (count, at)) in found)

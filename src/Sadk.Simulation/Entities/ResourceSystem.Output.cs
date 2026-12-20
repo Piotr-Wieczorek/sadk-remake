@@ -91,13 +91,18 @@ public sealed partial class ResourceSystem : IMotionSource, IRenderInputSource
     /// <summary>
     /// What the next tick adds to a deposit's growth and removal counter by the deposit's rule as it stands
     /// (<see cref="UpdateDeposit"/>, <c>NResources::Deposit::Update</c> S 005431a0): the type's speed while the growth is below 1
-    /// and at least the type's start size, and 1 while it is being removed. Only reads.
+    /// and at least the type's start size, and 1 while it is being removed; while a mod layers <c>resources.depositGrowth</c>,
+    /// the rule's next growth less the growth. Only reads.
     /// </summary>
     [ModApi(Since = "0.3")]
     public (float Growth, int DepletedTicks) PerTickOf(Deposit d)
     {
         var def = DefOf(d);
-        return (d.Growth < 1.0f && d.Growth >= def.GrowingStartSize ? def.GrowingSpeed : 0f, d.DepletedTicks != 0 ? 1 : 0);
+        var rule = GrowthRule;
+        float growth = rule.IsBase
+            ? d.Growth < 1.0f && d.Growth >= def.GrowingStartSize ? def.GrowingSpeed : 0f
+            : NextGrowth(rule, d, def) - d.Growth;
+        return (growth, d.DepletedTicks != 0 ? 1 : 0);
     }
 
     /// <summary>

@@ -18,20 +18,21 @@ public sealed partial class StreetNetSystem
     public bool CanStreetPassCell(MapPos cell, int player, StreetType type, EntityId street)
     {
         if (!Map.Query.IsOwnedCellFree(cell, player, false)) return false;
-        if (Map.HasBits(cell, GridBits.Street) && !Map.ObjectAt(cell, CellLayer.Flag).IsValid && Map.ObjectAt(cell, CellLayer.Street) != street)
+        if (Map.HasBits(cell, GridBits.Street) && !Map.ObjectAt(cell, EntityKind.Flag).IsValid && Map.ObjectAt(cell, EntityKind.Street) != street)
             return CanSplitStreetWithFlagAt(cell, type, player);
         return true;
     }
 
     /// <summary>
-    /// <c>GameQuery_CanSplitStreetWithFlagAt(cell, type, player)</c> S 0052f980: a land street type (0 or 1), an attached
-    /// street in layer 2 of the cell, and <see cref="GameQuery.CanPlaceFlagAt"/> without border.
+    /// <c>GameQuery_CanSplitStreetWithFlagAt(cell, type, player)</c> S 0052f980: a type whose kind takes flags
+    /// (<see cref="StreetKind.TakesFlags"/>: the original's land types 0 and 1), an attached street in layer 2 of the cell, and
+    /// <see cref="GameQuery.CanPlaceFlagAt"/> without border.
     /// </summary>
     [ModApi]
     public bool CanSplitStreetWithFlagAt(MapPos cell, StreetType type, int player)
     {
-        if (type is not (StreetType.Land or StreetType.Upgraded) || !Map.InMap(cell)) return false;
-        return FindStreet(Map.ObjectAt(cell, CellLayer.Street)) is { Attached: true } && Map.Query.CanPlaceFlagAt(cell, player, false);
+        if (StreetKinds.Find(type) is not { TakesFlags: true } || !Map.InMap(cell)) return false;
+        return FindStreet(Map.ObjectAt(cell, EntityKind.Street)) is { Attached: true } && Map.Query.CanPlaceFlagAt(cell, player, false);
     }
 
     /// <summary>
@@ -42,8 +43,8 @@ public sealed partial class StreetNetSystem
     public bool CanCompleteStreet(int player, StreetType type, IReadOnlyList<MapPos> path)
     {
         if (path.Count == 0 || !Map.InMap(path[0]) || !Map.InMap(path[^1])) return false;
-        var first = Map.ObjectAt(path[0], CellLayer.Flag);
-        var last = Map.ObjectAt(path[^1], CellLayer.Flag);
+        var first = Map.ObjectAt(path[0], EntityKind.Flag);
+        var last = Map.ObjectAt(path[^1], EntityKind.Flag);
         if (!first.IsValid) return false;
         if (!last.IsValid && !CanSplitStreetWithFlagAt(path[^1], type, player)) return false;
         return first != last;
@@ -68,15 +69,15 @@ public sealed partial class StreetNetSystem
         if ((t & GridBits.Water) == 0 && (!fromWater || !Map.Query.IsOwnedCellFree(to, player, false)))
         {
             if (HexGrid.Distance(from, to) < 2) return false;
-            if (!Map.ObjectAt(from, CellLayer.Flag).IsValid) return false;
+            if (!Map.ObjectAt(from, EntityKind.Flag).IsValid) return false;
         }
         if ((t & GridBits.Shore) == 0 && !IsWaterStreetCell(to, player)) return false;
         if (Map.TerritoryAt(to) != player || Map.TerritoryAt(from) != player) return false;
         if ((t & GridBits.Street) != 0)
         {
-            if (Map.ObjectAt(to, CellLayer.Flag) is { IsValid: true } flagId)
+            if (Map.ObjectAt(to, EntityKind.Flag) is { IsValid: true } flagId)
                 return FlagById(flagId) is { } flag && flag.WaterStreetBlockReason(Map) == 0;
-            return Map.ObjectAt(to, CellLayer.Street) == street;
+            return Map.ObjectAt(to, EntityKind.Street) == street;
         }
         return true;
     }

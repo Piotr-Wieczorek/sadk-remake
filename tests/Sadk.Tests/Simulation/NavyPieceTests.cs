@@ -49,10 +49,13 @@ public sealed class NavyPieceTests(ITestOutputHelper output)
         public NavyPieceLog Log => World.System<NavyPieceLog>();
     }
 
-    static Run? Open(params Type[] mod)
+    static Run? Open(params Type[] mod) =>
+        Open(mod.Length == 0 ? null : MatchKit.Catalog(Mod(mod.Append(typeof(NavyPieceLog)).ToArray())), MatchKit.Available);
+
+    static Run? Open(SimulationCatalog? catalog, bool available = true)
     {
-        if (!MatchKit.Available) return null;
-        var world = MatchKit.Build(MatchKit.Map(Map), null, mod.Length == 0 ? null : MatchKit.Catalog(Mod(mod.Append(typeof(NavyPieceLog)).ToArray())));
+        if (!available || !MatchKit.Available) return null;
+        var world = MatchKit.Build(MatchKit.Map(Map), null, catalog);
         world.TakeEvents();
         var run = new Run(world, world.System<NavySystem>());
         run.Step();
@@ -67,6 +70,48 @@ public sealed class NavyPieceTests(ITestOutputHelper output)
         Assert.False(ship.Movement.MarkedTile.IsNone);
         Assert.True(ship.Movement.LyingStill);
         return ship;
+    }
+
+    /// <summary>
+    /// The ship's condition (mod-surface.md N7, mod-api.md M5): the ferry's step <c>NavyCondition::Update</c> S 005bdc30 raises an
+    /// anchored ship's by one a tick up to 100, and every change is announced while wanted (<see cref="ShipConditionChanged"/>):
+    /// a mod's damage with its source, the step's repair without; a damage below 1 sinks the ship (its drop to −100 announced
+    /// too), which a repair then does not reach. A ferry layer that overrides the step keeps the condition where the damage left it. Nothing is made while nothing
+    /// wants it.
+    /// </summary>
+    [Fact]
+    public void AShipsConditionChangesAreAnnouncedAndItsStepIsAPiecesStep()
+    {
+        if (Open() is not { } run) return;
+        var ship = AnchoredShip(run);
+        Assert.Equal(100, ship.Condition);
+        var source = new EntityId(424242);
+        ship.Damage(30, source);
+        Assert.Empty(run.StepWithEvents().OfType<ShipConditionChanged>());   // nothing wanted: none made, the step repaired one
+        Assert.Equal(71, ship.Condition);
+        using (run.World.Interest.Want<ShipConditionChanged>())
+        {
+            ship.Damage(30, source);
+            var damaged = Assert.Single(run.World.TakeEvents().OfType<ShipConditionChanged>());
+            Assert.Equal(new ShipConditionChanged(ship.Id, 0, 41, -30, source), damaged);
+            var repaired = Enumerable.Range(0, 5).SelectMany(_ => run.StepWithEvents().OfType<ShipConditionChanged>()).ToList();
+            Assert.Equal(Enumerable.Range(42, 5).Select(c => new ShipConditionChanged(ship.Id, 0, c, 1, EntityId.None)), repaired);
+            ship.Repair(1000);
+            Assert.Equal(new ShipConditionChanged(ship.Id, 0, 100, 54, EntityId.None), Assert.Single(run.World.TakeEvents().OfType<ShipConditionChanged>()));
+            ship.Damage(150, source);
+            Assert.Equal(ShipStates.Sinking, ship.State);
+            // the damage, then the sinking's drop to −100 (S 005bb010), each announced
+            Assert.Equal(new[] { (-50, -150, source), (-100, -50, EntityId.None) },
+                run.World.TakeEvents().OfType<ShipConditionChanged>().Select(e => (e.Condition, e.Change, e.Source)));
+            ship.Repair(10);
+            Assert.Equal(-100, ship.Condition);
+        }
+
+        if (Open(typeof(SteadyConditionFerry)) is not { } steady) return;
+        var kept = AnchoredShip(steady);
+        kept.Damage(30);
+        steady.Step(10);
+        Assert.Equal(70, kept.Condition);
     }
 
     [Fact]
@@ -162,9 +207,11 @@ public sealed class NavyPieceTests(ITestOutputHelper output)
 
     // SeaAttackTests' set-up under a mod: player 1 owns the far harbour and a castle on its landmass; player 0's idle ship
     // anchored off its home harbour is sent with the attack's fight; one soldier of player 0 on the home harbour cell joins
-    static (Run Run, Ship Ship, Soldier Soldier, Fight Fight)? SeaAttack(params Type[] mod)
+    static (Run Run, Ship Ship, Soldier Soldier, Fight Fight)? SeaAttack(params Type[] mod) => SeaAttack(Open(mod));
+
+    static (Run Run, Ship Ship, Soldier Soldier, Fight Fight)? SeaAttack(Run? opened)
     {
-        if (Open(mod) is not { } run) return null;
+        if (opened is not { } run) return null;
         var village = run.World.System<VillageSystem>();
         var home = run.Navy.HarbourById(HomeHarbour)!;
         var far = run.Navy.HarbourById(FarHarbour)!;
@@ -234,6 +281,36 @@ public sealed class NavyPieceTests(ITestOutputHelper output)
         Assert.False(again.MilitaryActive);
         Assert.Equal(new[] { 0, 1, 2, 3, 4, 5, 6, RestingMission.Rest, 7 }, seen.Distinct());
         Assert.Equal(ShipStates.SearchShipRoute, again.State);
+    }
+
+    /// <summary>
+    /// Mod states by name (mods.md §14.2): two mods over the mission, each with a state of its own, in either load order. A
+    /// ship saved in the resting mod's state under one order loads in that state under the other, saves to the same bytes
+    /// and is driven on by the resting mod: the number is the name's, not the order's.
+    /// </summary>
+    [Fact]
+    public void AModsStateLoadsInItUnderEitherLoadOrder()
+    {
+        var resting = SimulationSource.Of("test", typeof(RestingMission), typeof(NavyPieceLog));
+        var marking = SimulationSource.Of("marking", typeof(MarkingMission));
+        if (SeaAttack(Open(MatchKit.Available ? MatchKit.Catalog(resting, marking) : null)) is not var (run, ship, soldier, _)) return;
+        var other = MatchKit.Catalog(marking, resting);
+        Assert.False(other.Diagnostics.HasErrors, string.Join("\n", other.Diagnostics.Errors));
+        Assert.NotEqual(RestingMission.Rest.Id, MarkingMission.Mark.Id);
+        Assert.Equal("MarkingMission", run.Navy.Mission.GetType().Name);   // a later mod wraps the earlier one
+        for (int i = 0; i < 4000 && ship.MilitaryState != MissionStates.BoardReturning; i++) run.Step();
+        soldier.FightState.LeftFight = true;
+        for (int i = 0; i < 4000 && ship.MilitaryState != RestingMission.Rest; i++) run.Step();
+        Assert.Equal(RestingMission.Rest, ship.MilitaryState);
+        var bytes = run.World.Save(run.World.CurrentClock);
+        var world = World.Load(other, MatchKit.Registry, SaveGame.Parse(bytes, MatchKit.Registry));
+        Assert.Equal("RestingMission", world.System<NavySystem>().Mission.GetType().Name);   // the other order: resting on top
+        var again = world.System<NavySystem>().ShipById(ship.Id)!;
+        Assert.Equal(RestingMission.Rest, again.MilitaryState);
+        Assert.Equal(run.World.System<NavySystem>().ShipById(ship.Id)!.MilitaryState, again.MilitaryState);
+        var loaded = new Run(world, world.System<NavySystem>());
+        for (int i = 0; i < 4000 && again.MilitaryActive; i++) loaded.Step();
+        Assert.False(again.MilitaryActive);   // the resting mod ended its rest and the base sailed the ship back
     }
 
     // ExpeditionTests' set-up under a mod: a street from the castle to the home harbour, an idle ship anchored off it, the

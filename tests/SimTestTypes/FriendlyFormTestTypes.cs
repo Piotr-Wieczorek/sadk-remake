@@ -38,7 +38,7 @@ public sealed class ParameterSettings : ISettingsStage
 /// <summary>
 /// A rule parametrised by two startup settings: the answer below times <c>factor</c>, plus <c>ratio</c> rounded down.
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class AnswerScaled(IAnswerRule below) : IAnswerRule
 {
     [StartupSetting("factor")] public int Factor { get; set; } = 1;
@@ -50,7 +50,7 @@ public sealed class AnswerScaled(IAnswerRule below) : IAnswerRule
 /// <summary>
 /// A parameter of the wrong type (the setting is a float).
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class AnswerWrongParameter(IAnswerRule below) : IAnswerRule
 {
     [StartupSetting("ratio")] public int Ratio { get; set; }
@@ -61,7 +61,7 @@ public sealed class AnswerWrongParameter(IAnswerRule below) : IAnswerRule
 /// <summary>
 /// A parameter that is a user setting, not a startup one.
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class AnswerUserParameter(IAnswerRule below) : IAnswerRule
 {
     [StartupSetting("later")] public int Later { get; set; }
@@ -72,7 +72,7 @@ public sealed class AnswerUserParameter(IAnswerRule below) : IAnswerRule
 /// <summary>
 /// A placement rule registered under <c>test.switched</c> by a first mod.
 /// </summary>
-[PlacementRule("test.switched")]
+[SlotImplementation("test.switched")]
 public sealed class SwitchedBelow : IPlacementRule
 {
     public bool Allows(in PlacementSite site) => true;
@@ -81,7 +81,7 @@ public sealed class SwitchedBelow : IPlacementRule
 /// <summary>
 /// A later mod's replacement of <c>test.switched</c>, switched by <c>on</c> and parametrised by <c>factor</c>.
 /// </summary>
-[PlacementRule("test.switched", Setting = "on")]
+[SlotImplementation("test.switched", Setting = "on")]
 public sealed class SwitchedAbove : IPlacementRule
 {
     [StartupSetting("factor")] public int Factor { get; set; }

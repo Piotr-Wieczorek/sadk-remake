@@ -13,8 +13,8 @@ namespace Core.Game.Transport;
 /// <para>
 /// A mod extends it by deriving from it and registering its class under the same name; a class that wraps the carrier
 /// before it (a constructor taking <see cref="ICarrierBehaviour"/>, <see cref="StackedPiece{TSelf, TContract}"/>) keeps every
-/// step of the mods below it that it does not override (<c>base.Step</c> goes one mod down). Its own states are numbered from
-/// <see cref="FirstModState"/>: it enters one from an overridden handler (the base handler run, then the state set) and
+/// step of the mods below it that it does not override (<c>base.Step</c> goes one mod down). Its own states are
+/// <see cref="ModState"/>s, numbered by their names (<see cref="ModStates"/>): it enters one from an overridden handler (the base handler run, then the state set) and
 /// handles it in an override of <see cref="UpdateState"/>, passing every other state to the base. A state the base does not
 /// know does nothing, as in the original's switch. The presentation sees a mod's state as a state change
 /// (<see cref="EntityStateChanged"/>) it has no animation for. What a state needs to remember (a timer) lives in the mod's
@@ -27,7 +27,7 @@ namespace Core.Game.Transport;
 /// </para>
 /// </summary>
 [ModApi]
-[CarrierBehaviour(TransportNames.StreetCarrier)]
+[SlotImplementation(TransportNames.StreetCarrier)]
 public class StreetCarrier : StackedPiece<StreetCarrier, ICarrierBehaviour>, ICarrierBehaviour
 {
     /// <summary>
@@ -39,12 +39,6 @@ public class StreetCarrier : StackedPiece<StreetCarrier, ICarrierBehaviour>, ICa
     /// A street carrier over the one registered before it.
     /// </summary>
     protected StreetCarrier(ICarrierBehaviour below) : base(below) { }
-
-    /// <summary>
-    /// The first state number a mod's carrier behaviour may use; the original's settler states are below 0x40
-    /// (<see cref="SettlerStates"/>).
-    /// </summary>
-    public const int FirstModState = 0x100;
 
     /// <inheritdoc/>
     public virtual void Update(in CarrierContext c)
@@ -321,13 +315,14 @@ public class StreetCarrier : StackedPiece<StreetCarrier, ICarrierBehaviour>, ICa
 
     /// <summary>
     /// The retry period of step 0x14 (<c>GoToPackageTarget::Update</c> S 0077a2f0): every 10th tick of the carrier's phase
-    /// (<see cref="PhaseSchedule"/>, <see cref="GoToPackageTarget.RetryPeriod"/>).
+    /// (<see cref="PhaseSchedule"/>, <see cref="Sadk.Engine.Content.SettlerLimitsSection.CarrierRetryPeriod"/>).
     /// </summary>
     public virtual bool IsRetryDue(in CarrierContext c, uint tick) =>
-        Below?.IsRetryDue(c, tick) ?? PhaseSchedule.IsDue(tick, c.Carrier.IdLo, GoToPackageTarget.RetryPeriod);
+        Below?.IsRetryDue(c, tick) ?? PhaseSchedule.IsDue(tick, c.Carrier.IdLo, (uint)c.Carrier.System.Config.Settlers.CarrierRetryPeriod);
 
     /// <summary>
-    /// After a failed flag test in step 0x14 (S 0077a2f0): at the 200-tick phase (<see cref="GoToPackageTarget.SwapPeriod"/>),
+    /// After a failed flag test in step 0x14 (S 0077a2f0): at the 200-tick phase
+    /// (<see cref="Sadk.Engine.Content.SettlerLimitsSection.CarrierSwapPeriod"/>),
     /// with a flag there, the street swap (<see cref="TransportSystem.TryStreetSwap"/>, streets-transport.md §3.10), which may
     /// restart his walk. A mod that resolves a jam sooner (a hand-to-hand exchange) overrides it.
     /// </summary>
@@ -339,7 +334,8 @@ public class StreetCarrier : StackedPiece<StreetCarrier, ICarrierBehaviour>, ICa
             return;
         }
         var c = r.Carrier;
-        if (PhaseSchedule.IsDue(r.Tick, c.Carrier.IdLo, GoToPackageTarget.SwapPeriod) && r.Flag is not null && c.Street is not null)
+        if (PhaseSchedule.IsDue(r.Tick, c.Carrier.IdLo, (uint)c.Carrier.System.Config.Settlers.CarrierSwapPeriod) && r.Flag is not null
+            && c.Street is not null)
             c.Transport.TryStreetSwap(c.Carrier, r.Package, c.Street, r.Flag, r.Target);
     }
 

@@ -108,8 +108,8 @@ public sealed partial class World
     byte[] SaveParts(LogicClock clock, bool inline = false)
     {
         var tails = inline ? null : new RecordTails();
-        var w = new SaveWriter(0x40000) { Tails = tails, RemakeVersion = inline ? 4 : SaveGame.RemakeVersion };
-        w.Bytes(S2mWriter.Write(ExportMapPart(clock)));
+        var w = new SaveWriter(saveCapacity) { Tails = tails, RemakeVersion = inline ? 4 : SaveGame.RemakeVersion };
+        S2mWriter.Write(w, ExportMapPart(clock), save: true);
         SaveLogicPart(w);
         var extensions = new List<(string, byte[])>();
         foreach (var (s, where) in SaveOrder)
@@ -120,9 +120,32 @@ public sealed partial class World
             if (SavedFields.Has(s.GetType())) SavedFields.Save(s, ext);
             extensions.Add((s.Id, ext.ToArray()));
         }
+        // the components no system owns, only while there is one (ComponentStore)
+        if (Components.HasOwn)
+        {
+            var ext = new SaveWriter(0x400);
+            Components.Save(ext);
+            extensions.Add((ComponentStore.SectionId, ext.ToArray()));
+        }
+        // the declared grid layers' planes, only while one is held (GridLayerStore)
+        if (GridLayers.HasHeld)
+        {
+            var ext = new SaveWriter(0x400);
+            GridLayers.Save(ext);
+            extensions.Add((GridLayerStore.SectionId, ext.ToArray()));
+        }
         SaveGame.WriteRemakePart(w, this, extensions, tails);
+        saveCapacity = SaveCapacityAfter(w.Length);
         return w.ToArray();
     }
+
+    // the capacity the next save's writer starts with: this world's last save (or the save it was loaded from) and a sixteenth
+    // more, so the save of a big world does not grow its buffer through every power of two below its size; the writer's own
+    // bookkeeping, neither saved nor hashed
+    int saveCapacity = MinSaveCapacity;
+    const int MinSaveCapacity = 0x40000;
+
+    static int SaveCapacityAfter(int length) => (int)Math.Clamp(length + (long)length / 16, MinSaveCapacity, Array.MaxLength);
 
     /// <summary>
     /// <see cref="Save(LogicClock, IMessageArchive)"/> into a stream.
@@ -276,8 +299,18 @@ public sealed partial class World
             }
             else load.Warn($"the save has no section of {s.Id}: its state is the one the map part gave it");
         }
+        if (save.Extension(ComponentStore.SectionId, Registry) is { } components)
+        {
+            Components.Load(components, load);
+            components.ExpectEnd($"the extension section {ComponentStore.SectionId}");
+        }
+        if (save.Extension(GridLayerStore.SectionId, Registry) is { } grids)
+        {
+            GridLayers.Load(grids, load);
+            grids.ExpectEnd($"the extension section {GridLayerStore.SectionId}");
+        }
         foreach (var id in save.Extensions.Keys)
-            if (SystemById(id) is not { } owner || !IsSection(owner, SavePart.Extension))
+            if (id != ComponentStore.SectionId && id != GridLayerStore.SectionId && (SystemById(id) is not { } owner || !IsSection(owner, SavePart.Extension)))
                 load.Warn($"the save's section of {id} has no system in this mod set: skipped");
         // what the save ran with (its mods, systems, rules, startup settings): a mod set that differs plays on by its own,
         // which differs from the saved match from here on (docs/remake/mods.md §10, §14 item 7)
@@ -319,6 +352,7 @@ public sealed partial class World
         if (loading is not { } save) return;
         Emit(new LoadRebuildEnd());
         LoadedFromSave = true;
+        saveCapacity = SaveCapacityAfter(save.Data.Length);
         if (Ids.Next != unchecked((ulong)save.Map.UidCounter))
             throw new SaveFormatException($"the load took {Ids.Next - unchecked((ulong)save.Map.UidCounter)} unique ids: a section's Load or PostLoad assigned new ids");
         if ((Random.State, Random.Seed) != loadedRandom)
@@ -330,8 +364,9 @@ public sealed partial class World
     /// <summary>
     /// The state hash of the world's own values (<see cref="HeadPart"/>: the tick, the random generator, the session's values and the
     /// unique id counter; not what the match's mods and settings add, which the first part of the lockstep's check holds besides), then
-    /// of each system's whole state (<see cref="SimSystem.WriteState"/> with its <c>[Saved]</c> members) in tick order: where two worlds
-    /// that should be equal differ, also two of different rule layers that walk alike.
+    /// of each system's whole state (<see cref="SimSystem.WriteState"/> with its <c>[Saved]</c> members) in tick order, then, in a match
+    /// that declares grid layers, theirs (<see cref="GridLayerStore.CheckPart"/>): where two worlds that should be equal differ, also two
+    /// of different rule layers that walk alike.
     /// </summary>
     public IReadOnlyList<(string Id, uint Hash)> ComputeStateHashes()
     {
@@ -341,6 +376,7 @@ public sealed partial class World
         Random.WriteChecksum(w);
         Session.WriteChecksum(w);
         Ids.WriteChecksum(w);
+        Components.Write(w, state: true);
         result[0] = (HeadPart, w.Value);
         for (int i = 0; i < systems.Length; i++)
         {
@@ -348,6 +384,10 @@ public sealed partial class World
             WriteSystemState(systems[i], w);
             result[i + 1] = (systems[i].Id, w.Value);
         }
-        return result;
+        if (!GridLayers.Active) return result;
+        // the declared grid layers' part, after the systems': a match without one has the parts it had
+        w.Reset();
+        GridLayers.Write(w);
+        return [.. result, (GridLayerStore.CheckPart, w.Value)];
     }
 }

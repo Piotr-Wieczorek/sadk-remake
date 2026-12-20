@@ -218,10 +218,12 @@ them takes responsibility for that.
 An arrow points from an assembly to the assemblies that reference it:
 
 ```
-Sadk.Formats ──► Sadk.Convert                                            (no Godot)
+Sadk.Formats
      │
      ▼
 Sadk.Engine ──► Sadk.Session ──► Sadk.Simulation (core.game)             (no Godot)
+     │               │                  │
+     └──► Sadk.Convert (no Godot; the conversion's kinds and the importers it shares with mods' raw files)
                      │                  │
                      ▼                  ▼
               Sadk.Presentation ──► Sadk.Client (core.game) ──► Sadk.MainMenu (core.mainmenu)
@@ -296,10 +298,17 @@ Harmony is for what the first two cannot express. It is never the plan for an or
   deterministic id from a hash of its key; a collision is a load error.
 - **Mods define entries in C# or XML.** An XML entry may name a parent by key and state only what differs. Lua stays
   the format of the original's property scripts.
-- **Two attributes keep the base checksum stable:**
+- **Three attributes keep the base checksum stable:**
   - `[Presentation]` marks a field only the presentation reads, which leaves it out of the registry checksum;
+  - `[OmitWhenDefault]` marks a field or section of the executable's constants (mod-api.md M1, "defaults as data"): its
+    initial values are the original's, and while it holds them it is left out of the checksum;
   - `[OmitWhenEmpty]` marks a field the remake adds to an original definition. While it is empty the base registry's
     checksum stays as it was.
+- **Kinds are entries, not enums.** A sort of thing the original keeps as numbers in its code (order categories,
+  sacrifice modifier types, building buffs) is an open registry whose entries carry the original's number as their id
+  and say by flags and slot names what the original's code decided by comparing the number; code reads the flags, never
+  an id. An enum stays only for a contract nobody extends (a state code, a file format, a wire tag). The rules are in
+  mods.md §14.6; a new enum over content, or a literal id in a comparison, is a review finding.
 
 ### 4.3 Decisions are named slots
 
@@ -313,15 +322,15 @@ layers:
 
 The slot forms:
 
-- **Game rules.** `[GameRule("area.decision")]` goes on a small interface whose query is a `readonly record struct`;
-  implementations carry `[Rule]`. A rule is a pure function of its query: no match state, no random draw, no state of
+- **Game rules.** `[Slot("area.decision")]` goes on a small interface whose query is a `readonly record struct`;
+  implementations carry `[SlotImplementation]`. A rule is a pure function of its query: no match state, no random draw, no state of
   its own. So the presentation may evaluate a rule as the simulation does, and the simulation thread needs no lock.
   Every rule has an abstract **layer class** beside its interface (`ProductAmountLayer`, base `StackedRule<TRule>`)
   whose virtual members ask the layer below, written by the slots' source generator (`Sadk.Slots.Generator`, in the
   SDK's `analyzers/`); a wrapper derives from it:
 
   ```csharp
-  [Rule(Setting = "doubleEverything")]          // only while the mod's setting is on
+  [SlotImplementation(Setting = "doubleEverything")]          // only while the mod's setting is on
   public sealed class Twice(IProductAmountRule below) : ProductAmountLayer(below)
   {
       public override int Amount(in ProductAmountQuery q) => base.Amount(q) * 2;
@@ -334,8 +343,8 @@ The slot forms:
   gains it as a virtual that asks below. A wrapper on the interface itself would run the default and silence the layers
   below it; `RuleSet.Resolve` warns of that, and `RuleLayerTests` keeps one forwarding layer class per rule.
 
-- **Named implementations.** `[NamedContract(registry)]` goes on the interface. A class registers with `[Named(name)]`,
-  or with the contract's own attribute (`[WorkBehaviour("work.mining")]`). Data names the implementation it wants
+- **Named implementations.** `[Slot(registry, Pieces = true)]` goes on the interface. A class registers with
+  `[SlotImplementation(name)]` (`[SlotImplementation("work.mining")]`). Data names the implementation it wants
   (`BuildingDef.Production.Behaviour`, a placement rule's `use`); a mod adds a name or replaces one. One object serves
   every match of the mod set, so it holds no match state.
 - **Definitions name slots, not C# classes.** Write `<Rule use="placement.nearWater" distance="6"/>`, not a class
@@ -370,13 +379,27 @@ or it stays and the reason is written beside it.
 - **Events are open, plain records.** `SimEvent` is an open base record, and a mod emits event types of its own. An
   event carries ids and the values its consumer needs at emission time, because the object may be gone by the time the
   consumer runs.
+- **Events are named subject first, past tense:** `BuildingCompleted`, `SoldierTrained`, `GoodFlagChanged`. A name
+  says what happened to what; a noun (`PackagePile`) says neither and is renamed before it is marked `[ModApi]`.
+- **One dispatcher, one delivery rule** (`EventDispatcher`, used by the world and by the match): a handler of a type
+  receives that type and every type derived from it, so `On<EntityRemoved>` also gets every `BuildingRemoved` and
+  `On<SimEvent>` gets everything. One event's handlers run in the order they subscribed, whatever type each asked for.
+  A handler that means one kind of a base event tests the event (`e.Kind == EntityKind.Settler`). `On<T>` returns the
+  subscription; disposing it stops the handler. A delivery allocates nothing, and a type nobody listens to costs one
+  dictionary read.
+- **A derived event is for a kind that needs more at emission** (`BuildingAdded : EntityAdded`): derive from the base
+  event so that a consumer of the common part needs no list of kinds, and never emit the base and the derived record
+  for the same moment.
 - **In the simulation:** subscribe with `World.On<T>` (or `SimSystem.On<T>`) in `Start`. Delivery happens inside the
   tick, right after the emitting command or system and between systems, in an order that is the same on every machine.
   A world without handlers ticks byte-identically.
 - **In the presentation:** subscribe through the match's `MatchContext.Events`, which runs on the main thread after the
-  ticks.
-- **Emission never depends on listeners.** Whether anyone listens never changes what is emitted, and events enter
-  neither the checksum nor the save.
+  ticks, by the same dispatcher and rule.
+- **What a listener receives never depends on other listeners.** Events enter neither the checksum nor the save. A
+  moment that happens often (a good delivered, a need served) makes its event only while it is wanted
+  (`World.Wants<T>`: a handler of the world for its type or a base type, or an interest declared in `World.Interest`, which
+  the main thread's `MatchContext.Events` declares for its handlers), so a base match pays nothing for it; every listener
+  of such a moment receives every one of them while it listens, and its doc comment says "made while wanted".
 - **Ask which event announces each new state change.** A change nobody can observe is a hole.
 
 ### 4.6 Every action is an opened operation
@@ -406,10 +429,17 @@ An operation opened to mods comes whole (`docs/development.md` "Code"):
 
 ### 4.8 The presentation's extension points are open registries
 
-- **Composition points are registries with disposable registrations:** `MapLayers.Register`,
-  `WorldLayers.Register`, `HudWidgets.Register`, `InfoBoxes.Register` and `InfoBoxes.Extend`, `MatchParts.Register`,
-  `SelectionActions.Register`, `UiTips.RegisterProvider`. Each returns an `IDisposable`, which a mod hands to its context
-  (`ctx.Own(…)`) so it is undone when the mod unloads.
+- **Composition points are registries of one shape** (`Registry<T>` behind a `RegistryKey<T>`, docs/remake/mods.md
+  §14.5): `MapLayers.Registry`, `WorldLayers.Of(world)`, `HudWidgets.Registry`, `InfoBoxes.Registry` and
+  `InfoBoxes.Extensions`, `MatchParts.Registry`, `SelectionActions.Registry`, `UiTips.Providers`, the map editor's
+  `MapEditorParts.*`. An entry has a name, an owner (the mod) and an order; a mod registers with
+  `ctx.Register(key, name, value)` or wraps the entry below with `ctx.Wrap`, and its entries go with it by its id.
+- **The base game registers through the same door.** core.game, core.mainmenu and core.mapeditor call `ctx.Register`
+  in their entry points; no facade has a static `Register` method, a static list or a singleton a mod could not reach.
+- **A new extension point is a key, not a class of its own:** declare a `RegistryKey<T>` on the facade, read
+  `key.Current` (or the scope at hand: `MatchContext.Registries`, `EditorContext.Registries`), document it with a
+  `ctx.Register` example and add it to the table of mods.md §14.5. What parts of one scope offer each other is a
+  `ServiceContainer` with a `ScopeService` registry (`MapServices`, `HudServices`, `MatchServices`).
 - **Not partial methods, closed switches or type checks in the renderer.**
 - **Before writing a presentation API, ask:** could a mod add another one of these without touching this code?
 
@@ -440,18 +470,20 @@ cause this.
 - the mod's Harmony patches made through `ctx.Harmony`, unpatched at unload;
 - `World.On` subscriptions, which live as long as the world and so end with the match;
 - the match's `MatchContext.Events` subscriptions, which belong to the match's context and end when the match closes;
-- every registration handed to `ctx.Own(…)`, disposed after `OnUnload`, the last one first.
+- the entries of the open registries (`ctx.Register`, `ctx.Wrap`, the registry attributes), taken away by the mod's
+  id after `OnUnload` (§4.8);
+- everything handed to `ctx.Own(…)`, disposed after `OnUnload`, the last one first.
 
 **What stays the mod's job:**
 
-- **Own every registration in the same expression that makes it.** This covers every static registry's `Register`
-  and `Extend` (`MapLayers`, `WorldLayers`, `HudWidgets`, `InfoBoxes`, `MatchParts`, `SelectionActions`, `UiTips`, …):
+- **Own what is not a registry entry in the same expression that makes it:** a shader global, an input action, a
+  resource of the mod's own.
 
   ```csharp
-  ctx.Own(MatchParts.Register("mymod.view", c => new MyView(c)));
+  ctx.Own(RenderGlobals.Declare("mymod_tint", RenderingServer.GlobalShaderParameterType.Color, Colors.White));
   ```
 
-  A registration whose `IDisposable` is dropped stays in the static registry for good and keeps the mod alive.
+  A handle that is dropped keeps what it stands for, and with it the mod, alive.
 - **Undo every C# event subscription** (`+=`) to the engine or another mod in `OnUnload` (`-=`), or wrap it in a
   disposable and own it.
 - **Leave nothing in other code:** no Godot signal connected to a node the mod does not own, no object or delegate of
@@ -461,10 +493,9 @@ cause this.
 
 **For engine code that offers an extension point:** make the lifetime automatic wherever a scope exists. Scope a
 subscription to the world (`World.On`) or the match (`MatchContext`; a `MatchParts` install returns its own undo), or
-discover the extension by attribute, so the mod set's lifetime covers it. Where no scope exists, return an `IDisposable`
-and show `ctx.Own(…)` in the doc comment's example. A registration that returns nothing but keeps a delegate is a leak
-waiting for its first mod. [TODO]: nothing ties a static registration to its mod automatically. One not handed to
-`ctx.Own` is found only by the leak check, which names the mod, not the registration.
+discover the extension by attribute, or make it a registry (§4.8), whose entries are tied to their mod by its id. Only
+where none of these fits (a resource of a Godot server), return an `IDisposable` and show `ctx.Own(…)` in the doc
+comment's example. A registration that returns nothing but keeps a delegate is a leak waiting for its first mod.
 
 ### 4.11 Lua's place
 
@@ -482,6 +513,7 @@ Lua systems and no Lua forms of extension points.
   |---|---|---|
   | `Startup` | the data stage | the mod set's identity; the host's values win |
   | `Match` | simulation code | the match and its saves, fixed for the match |
+  | `Slot` | simulation code, a value per player slot | the match set-up and its saves, fixed for the match |
   | `User` | the presentation only | the local profile; simulation code never reads it |
 
 ---
@@ -619,6 +651,10 @@ of it (a command, the pause, a save) it posts as a request, served between two t
   counter and one part's state hash, the world's own values and every system (core.game's and the mods' alike) in turn by
   their ids (`World.ComputeNetTickCheck`, docs/remake/multiplayer.md §6). Everything `WriteState` writes is compared between
   peers.
+- **State on a thing is a component.** What a mod (or a remake addition of core.game) remembers about one entity, one
+  player or the match lives in the world's component store (`World.Components`, mods.md §14.2): the store saves it,
+  hashes it and drops it with its holder. A dictionary keyed by entity id in a system, with a removal handler beside it,
+  is that store written again.
 - **Client state stays in client code.** A mod's simulation assembly holds only what the simulation touches, because
   everything it saves is checked between peers.
 - **Saves run at a tick boundary.** A load that draws a random number or takes a unique id fails.
@@ -848,8 +884,8 @@ comments in their editors through the SDK, and malformed XML (CS1570) breaks the
 - new simulation code (a system, component, handler or command, a mod's included) has none of §5.4's footguns, keeps
   everything it remembers in `[Saved]` members, and stays in sync through a save–reload round trip and a two-process
   run;
-- every registration of a mod is owned (`ctx.Own(…)`) or scoped to the world or match, and `OnUnload` undoes its
-  event subscriptions (§4.10);
+- every registration of a mod is a registry entry (`ctx.Register`, §4.8), is owned (`ctx.Own(…)`) or is scoped to the
+  world or match, and `OnUnload` undoes its event subscriptions (§4.10);
 - no game data, special case or closed switch was added;
 - opened operations have `[ModApi]`, an XML doc comment, a test, an SDK guide entry and a friendly form;
 - the build is free of XML doc warnings;
@@ -868,8 +904,8 @@ comments in their editors through the SDK, and malformed XML (CS1570) breaks the
 | core.game, core.mainmenu | the base game's built-in mods: always loaded and first, still overridable by name |
 | data stage | the load stage in which mods define and change registry entries (definitions, updates, final fixes) |
 | freeze | the end of the data stage: the registry becomes read-only and is checksummed |
-| game rule | a named decision of the simulation (`[GameRule]`), a pure function of its query, replaced or wrapped by mods |
-| named piece | an implementation registered by name in a contract's registry (`[NamedContract]`, `[Named]`) that data refers to with `use=` |
+| game rule | a named decision of the simulation (`[Slot]`), a pure function of its query, replaced or wrapped by mods |
+| named piece | an implementation registered by name in a contract's registry (`[Slot]`, `[SlotImplementation]`) that data refers to with `use=` |
 | system | one step of the tick (`SimSystem`, `[SimSystem]`), placed by position |
 | component | a named piece on a definition with a state per instance (`IComponentType`, `ComponentState`) |
 | command | the one way into the simulation (`GameCommand`), executed at the same tick on every machine |

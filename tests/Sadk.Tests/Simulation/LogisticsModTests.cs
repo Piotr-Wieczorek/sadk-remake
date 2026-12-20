@@ -88,12 +88,21 @@ public sealed class LogisticsModTests(ITestOutputHelper output)
         Assert.False(world.Execute(new WarehouseBanMod.Forbid(castle.Id.Value, plank.Id, true), 1).Accepted);
         Assert.True(bans.Forbids(castle, plank));
         Assert.IsType<WarehouseBanMod.RefusingDepots>(world.System<TransportSystem>().ReturnDepot);
+        // the ban is the castle's component: a save holds it
+        var bytes = world.Save(world.CurrentClock);
+        var loaded = World.Load(world.Catalog, MatchKit.Registry, SaveGame.Parse(bytes, MatchKit.Registry));
+        Assert.Empty(loaded.BuildWarnings);
+        Assert.True(loaded.System<WarehouseBanMod.Bans>().Forbids(castle.Id, plank));
+        Assert.Equal(new[] { plank.Id }, loaded.Components.Get<WarehouseBanMod.DepotBans>(castle.Id, WarehouseBanMod.DepotBansType.Name)!.Goods);
+        Assert.Equal(bytes, loaded.Save(loaded.CurrentClock));
+        Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
         for (int t = 0; t < 1500 && store.OutputStock.GetCount(plank) < before + 3; t++) Step(world);
         output.WriteLine($"planks in the storehouse {before} → {store.OutputStock.GetCount(plank)} by tick {world.Tick}");
         Assert.True(store.OutputStock.GetCount(plank) >= before + 3);
         world.System<VillageSystem>().ToggleGoodFlag(castle, plank);
         Step(world);
         Assert.False(bans.Forbids(castle, plank));
+        Assert.Empty(world.Components.All(WarehouseBanMod.DepotBansType.Name));   // a depot without bans has no component
     }
 
     /// <summary>

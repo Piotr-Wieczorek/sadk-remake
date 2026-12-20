@@ -280,11 +280,16 @@ at speed 1 and about 1.3 s at speed 20, so only a stall is thinned, and nothing 
 the thinning costs: a consumer that steps per record with the record's samples (a figure's door pass, the evasion's
 catch-up, an animal's heading) sees, for the ticks of a stall beyond the limit, only each entity's newest sample; those
 ticks were never drawn. The records' motion arrays come back to the simulation thread's free list when the main thread is
-done with them, and the free list keeps only as many as the most arrays out at once in the current stretch of 256 turns
-and the stretch before it leave room for (`SimHost.MotionPool`, `AfterAStallTheMotionArraysGoBackToWhatTheFramesNeed`):
-after a stall the arrays its waiting records held go to the collector, not one per record that once waited, and a steady
-match allocates none (`OverManyStretchesTheMotionPoolKeepsWhatTheFramesNeed`; a peak measured anew at each stretch's
-start let the list go there and made it again).
+done with them. The free list is a stack (a tick takes the topmost array that fits), and an array that no tick has taken
+for `SimHostOptions.MotionKeepSeconds` (60 s of the host's clock) goes to the collector (`SimHost.MotionPool`): a larger
+frame that comes back within that time (the frames of speed 20 vary from one to fourteen ticks, a collection holds one
+up) finds its arrays, so a steady match allocates none (`ALargeFrameNowAndThenFindsItsArraysAgain`,
+`OverManyStretchesTheMotionPoolKeepsWhatTheFramesNeed`), and after a stall the arrays its waiting records held go once that
+time has passed without a need for them, not one kept per record that once waited
+(`AfterAStallTheMotionArraysGoBackToWhatTheFramesNeed`). Measured with a late save on the free-running thread at speed 20,
+its main thread taking the records at the frame times of a rig run: on the second megagrid from tick 300,000 (arrays of
+1.3 MB) 23 arrays are made in 64 s of frames, all in the first 500 frames while the pool fills, none after them; on Ship
+Ahoi 6 in 28 s, all at the start.
 
 **The lockstep** keeps its rules. The tick stays the unit; the gate is asked before each due tick on the simulation
 thread, a refusal rolls the accumulator back and owes nothing, and the thread then pumps the transport every 2 ms until
@@ -429,7 +434,8 @@ answered at the simulation thread's next service point between two ticks and han
 pause, the local time scale, a save, the log's end.
 
 **Grid patches** [implemented]. A grid published as patches (`PublishedGrid`, `[PublishedGrid]`, an open registry the catalog
-fills) travels in the records: for each `MapChanged` of its layer, and for each rectangle its own dirty tracking reports
+fills, and each grid layer the mod set declares, mod-api.md M7: the world lists them by name, `GridLayerStore.Published`, which
+the host's patcher takes) travels in the records: for each `MapChanged` of its layer, and for each rectangle its own dirty tracking reports
 (`PublishedGrid.TakeChanges`, for writers that announce nothing), the host copies the changed rectangle's values into a rented
 buffer (`TickRecord.Grids`, `GridPatch`), returned to the pool two advances later as the motion samples' arrays are; a
 `MapChanged(Reinitialised)` sends every grid whole, a per-player grid's change for player −1 every slot's plane. Made only with
@@ -441,8 +447,8 @@ buffer (`TickRecord.Grids`, `GridPatch`), returned to the pool two advances late
   slot; the mirror holds a slot's plane only once it is not all zero: a slot no one plays reads as zeros from a buffer the
   mirror shares, `GridMirror.PlaneBytes`) and the five object layers (`MapLayer.Objects(CellLayer)`). Ground resources, continents, exploration and construction
   flags announce their changes with `MapChanged`; the grid states and the object layers are written a cell at a time without a
-  notice (the original's `MapModifier` writers), so the map marks the 16 × 16 tile of every write (`DirtyCells`) and hands the
-  changed tiles over after each record. The tracking is no state of the game: neither saved nor in the state hash, and the
+  notice (the original's `MapModifier` writers), so the map marks the 16 × 16 tile of every write (`DirtyTiles`) and hands the
+  changed tiles over after each record; a declared grid layer's writes mark theirs the same way. The tracking is no state of the game: neither saved nor in the state hash, and the
   simulation never reads it (`TheMirrorFollowsAFreeGameRecordByRecord` compares the state hash with a run without patches).
 - *The grid mirror* (`GridMirror`, an `IMapView`): `SimHost.MirrorGrids` copies every published grid from the world, turns the
   patches on and shows the mirror as `ShownWorld.Map`; the main thread applies each frame's records' patches in record order as
@@ -451,8 +457,8 @@ buffer (`TickRecord.Grids`, `GridPatch`), returned to the pool two advances late
   on each `MapChanged`, the grid states from their patches), `MinimapPixels` and `MinimapView`, `BuildOverlayBlocks` and the
   cursor's construction flags (`BuildController`), `ObjectAt` at picks, tooltips and the planner's start flag
   (`SelectionRules`, `WorldTooltip`, `StreetBuildMode.IsValid`), `IsExplored` at picks, the pointer and effects (`WorldPicks`,
-  `WorldPointer`, `SceneEffects`), the feeds' water cell and street lookups, and SadkMcp's map tools. A mod's own grid is read
-  with `GridMirror.Values<T>(layer, player)`. Measured [known] (Debug, the test machine): steinfjord with its computer players,
+  `WorldPointer`, `SceneEffects`), the feeds' water cell and street lookups, and SadkMcp's map tools. A declared grid layer and a
+  mod's own published grid are read by name (`IMapView.Layer<T>(layer, player)`, `GridMirror.Values<T>`). Measured [known] (Debug, the test machine): steinfjord with its computer players,
   178 patches in 1,500 ticks. The map editor's still world has no host: its relay reads the live map.
 - *Standing queries* (`Core.Game.ReadModel.Queries`): the action panel's availability and block reasons through
   `MenuSelection.Answer` (a question keyed by the static delegate that makes it, watched while the selection's target and game
@@ -717,7 +723,7 @@ menu selection (`MenuSelection`) reads nothing of the live world on the main thr
 by the thread that holds the world with a copy of the selection (`MenuSelection.Reader`, loaded with the question's
 `SelectionState`), whose `World` is the live world: there the boxes' and the actions' reading functions run, the base game's
 and a mod's alike (`IInfoBox.Actions`, `IInfoBox.Keeps`, `SelectionAction.Availability`, `SelectionAction.Shown`,
-`InfoBoxes.RegisterChoice`'s rule; all marked `[ReadsWorld]`). The answers are plain data:
+the presentation rules `selection.box` and `selection.actions` (`SelectionDecisions`); all marked `[ReadsWorld]`). The answers are plain data:
 
 | Question | Kind | Answer | When the main thread has it |
 |---|---|---|---|
@@ -729,7 +735,7 @@ and a mod's alike (`IInfoBox.Actions`, `IInfoBox.Keeps`, `SelectionAction.Availa
 
 A selection waiting for an answer is not tested (the facts would be of a selection about to be replaced), and an answer asked
 before the selection moved on (another click, a reset) is dropped. An info box is two classes: its content, read on the
-simulation's thread (`BoxContent.Read`, then the mods' content readers, `InfoBoxes.ExtendContent`), and its shown part on the
+simulation's thread (`BoxContent.Read`, then the mods' content readers, `BoxExtension.Read` of `InfoBoxes.Extensions`), and its shown part on the
 main thread (`InfoBoxPart`, which builds and writes its members from `Shown`); a mod's own data travels in the content
 (`BoxContent.Extra<T>()`). Without a simulation thread (`thread=false`, the tests' synchronous driver, the map editor's still
 world) every one of these is answered at once, so a click has selected when its call returns. The street mode's test of its
@@ -838,11 +844,25 @@ types to handlers, so a mod brings render and audio behaviour for its own events
   (`SimSystem.On<T>` in a system's `Start`, which runs in the system order for a new and a loaded world alike). A
   command's events reach the handlers right after the command (`World.Execute`, in a tick or in the gap before one), a
   system's right after its `Update` and before the next system (`World.UpdateSystems`); in emission order, one event's
-  handlers in their systems' order; the events a handler emits in the same pass. The build's events reach no handler.
+  handlers in subscription order (their systems' order), a handler of a type receiving the types derived from it too
+  (`EventDispatcher`, which also serves the main thread's `MatchContext.Events`); the events a handler emits in the same
+  pass. The build's events reach no handler.
   A handler runs between systems, never inside one, so it may change the world; the order is the same on every machine.
   Nothing is held across a tick, so saves carry nothing new, and a world without handlers ticks byte-identically (the
   base game registers none). This is how mods react to the game (mods.md §14.1).
-- Emission never depends on whether anyone listens, and nothing about events enters the checksum or the save.
+- What a listener receives never depends on whether anyone else listens, and nothing about events enters the checksum or
+  the save. A moment that happens often makes its event only while it is wanted [implemented, 0.4.0]
+  (`World.Wants<T>`: a handler of the world for the type or a base type of it, or an interest declared in `World.Interest`
+  from any thread: the main thread's `MatchEvents.On<T>` declares its handler's type, a record consumer `MatchEvents.Want<T>`,
+  a tool or a test `World.Interest.Want<T>`); a base match then makes none, and its tick records carry what they carried.
+  Such a moment's doc comment says "made while wanted" (docs/remake/mod-api.md M5).
+- An event and the array of a tick's events (`TickRecord.Events`) are immutable once published and live as long as anyone
+  keeps them: the presentation reads them in the frame that receives the record, and a mod may keep an event
+  (`MatchEvents.On<T>`) or a whole record (`MatchEvents.OnRecord`, `OnFrame`) for as long as it likes. So the host pools
+  neither, unlike the motion arrays (valid through the receiving frame and the next, §4.3). They are the larger part of
+  the tick thread's garbage: on a late 1,024 × 1,024 match (tick 300,000) 306 events a tick, 11.5 KB of event objects and
+  2.5 KB of the tick's array of 24.0 KB a tick; on a late Ship Ahoi 1.2 and 0.3 KB of 3.3 KB (headless `world --census
+  --gc`, 2026-12-20).
 - After a load the simulation publishes `LoadRebuildBegin`, an `EntityAdded(reason = Loaded)` for every entity in
   the original's post-load order (SF §3.6: buildings, remains and orders, flags and streets, the navy, ..., chests,
   then spawn points; a fresh map has only navy routes and harbours, deposits with growth ≥ 0, animals, doodads and
@@ -1217,8 +1237,8 @@ views [known, sources as cited]: the deposit display position (`Deposit::ctor_At
   ground occlusion's first bake), at most 10 s. The match runs meanwhile, as it runs under the fade.
 - **End**: `GameEndDialog` from `menuGameEnd.xml` (FS §3.10): `!Continue Game` goes on, `!Quit` leaves through
   the statistics to the main menu, as the back button does.
-- **UI**: `UiBuilder.Kinds` lets a screen own widget kinds (`UiCombo` for `comboboxnew`, `UiList` for
-  `listbox2`); shapes take borders per side.
+- **UI**: the set-up's lists and combo boxes are the interpreter's own kinds (`UiCombo` for `comboboxnew`, `UiList` for
+  `listbox2`, `UiWidgetKinds.Base`); shapes take borders per side.
 - **Not built**: the row portraits, the player previews, the picture slider.
 
 ### 6.17 The computer player's economy as built [implemented, sadk-remake 8ba0948]
@@ -1328,15 +1348,16 @@ and emits `CommandResolved(sender, id, result)` for every command. `SimulationCa
 mod's simulation assemblies at mod-set load; ids are namespaced, a client assembly declaring one is a load error, the
 wire id is the original id or an FNV-1a hash of the id with the top bit set (collisions refused). The codec writes the
 record's constructor parameters (little endian, floats as raw bits, varint counts, UTF-8, enums, nullables, lists,
-nested record structs); fields may be added at the end with defaults. A command with an original id also maps to the
-original's event layout (GC §2.2; verified byte for byte for 0x20023, 0x20011, 0x20013–0x20016). The UI path: a
+nested record structs); fields may be added at the end with defaults. Every command travels in that form, under its
+wire id, a base command as a mod's (multiplayer.md §2 "One wire form"); the original's per-class event layout (GC §2.2)
+went with crossplay. The UI path: a
 button emits an intent (`core.game.cyclespeed`), its handler submits the command.
 
 **As built, the transport settings commands** [implemented, sadk-remake 0e3771f]: `core.game.transportpriorities`
 (0x20021), `core.game.transportprioritiesreset` (0x20022), `core.game.distributionweight` (0x2001F) and
-`core.game.distributionreset` (0x20020) run as the original's executors (GC §3.4, PV §2.6). A list of 32-bit elements
-maps to the original's `EventData`: link id (u32, 0), byte count (u32, count × element size), the elements as raw
-little-endian values; a ragged or overlong byte count is refused, and 64-bit elements have no mapping. The refusals
+`core.game.distributionreset` (0x20020) run as the original's executors (GC §3.4, PV §2.6). The priority list travels as
+a count and its entries (the remake's form), so the original's ragged `EventData` byte count, on which its executor
+S 007844b0 copies past its vector's end, cannot come in. The refusals
 are `no-such-player`, `no-such-good`, `no-such-group`, `no-such-entry` and `empty-priorities`, the cases in which the
 original does not survive (§11 item 4).
 
@@ -1437,8 +1458,9 @@ since program start); the better look gives every peer, every load and every ses
   read with what they record, their match settings at the declared defaults (remake part v3 and command log format 6:
   without the engine version and the match settings; remake part v2: the checksum, the systems, the rules; command log
   format 5: the checksum, the mods, the rules). The military's transient
-  path cache is empty with stamp 0 after a load (the original
-  stamps it with the load tick, `Attack::PostLoad` S 00575800, MI §7). The saved next-tick time is the float32 sum.
+  path cache is emptied and stamped with the load tick, as the original's `Attack::PostLoad` S 00575800 does (MI §7); it is
+  in neither the checksum nor the state hash, since only the attack menu's questions fill it. The saved next-tick time is
+  the float32 sum.
 - **Open**: the AI's military half (§6.17); a loaded game parts from the uninterrupted one where the village order
   index is rebuilt (§6.17, as the original); reading the original's saves of older
   versions (the shipped `C02.sav` is plaintext from an older build, SF); ships, expeditions, the catapult, the

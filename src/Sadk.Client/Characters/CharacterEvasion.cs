@@ -83,6 +83,10 @@ public sealed class CharacterEvasion
         // the pose drawn at the end of the tick before a frame's last (CatchUp), the start of the pair the frames interpolate
         public CharacterPose PairFrom;
         public int PairTick = int.MinValue;
+        // in the list of path changes the next logic update handles (pathChanged)
+        public bool PathPending;
+        // at rest (Rests): its logic update changes nothing and its drawn pose is the one sent, until an input changes
+        public bool Quiet;
     }
 
     sealed class Entry(Walker walker, bool active)
@@ -150,6 +154,12 @@ public sealed class CharacterEvasion
     public float LateralOf(long id) => walkers.TryGetValue(id, out var w) ? w.Lateral : 0f;
 
     /// <summary>
+    /// The pose last handed to the layer for a figure (its offset and height as the frames interpolate them), null for an
+    /// unknown one.
+    /// </summary>
+    public CharacterPose? SentOf(long id) => walkers.TryGetValue(id, out var w) ? w.Sent : null;
+
+    /// <summary>
     /// The street a figure is registered on (-1: none).
     /// </summary>
     public long StreetOf(long id) => walkers.TryGetValue(id, out var w) ? w.Street : -1;
@@ -178,6 +188,8 @@ public sealed class CharacterEvasion
     {
         if (!walkers.Remove(id, out var w)) return;
         Assign(w, -1);
+        if (!w.PathPending) return;
+        w.PathPending = false;
         pathChanged.Remove(w);
     }
 
@@ -192,13 +204,33 @@ public sealed class CharacterEvasion
     /// </summary>
     public void Motion(long id, MotionSample m)
     {
-        if (!walkers.TryGetValue(id, out var w)) return;
+        if (walkers.TryGetValue(id, out var w)) TakeMotion(w, in m);
+    }
+
+    /// <summary>
+    /// <see cref="Motion(long, MotionSample)"/> and then <see cref="Sample"/> of the same figure, the way the settler feed hands
+    /// a motion sample over, with one lookup of the figure.
+    /// </summary>
+    public void MotionAndSample(long id, in MotionSample m, int tick, CharacterPose pose)
+    {
+        if (!walkers.TryGetValue(id, out var w))
+        {
+            layer.Sample(id, tick, pose);
+            return;
+        }
+        TakeMotion(w, in m);
+        TakeSample(w, tick, pose);
+    }
+
+    static void TakeMotion(Walker w, in MotionSample m)
+    {
         w.Moving = m.Moving;
         w.Fine = (m.Flags & MotionFlags.FineMode) != 0;
         w.SampleStreet = m.Street.IsValid ? m.Street.Value : -1;
         w.Last = m;
         w.StepTurned = m.Moving && m.From != m.To;
         w.StepHeading = m.Heading;
+        w.Quiet = false;
     }
 
     /// <summary>
@@ -222,7 +254,9 @@ public sealed class CharacterEvasion
     /// </summary>
     public void SetHeight(long id, float height)
     {
-        if (walkers.TryGetValue(id, out var w)) w.Height = height;
+        if (!walkers.TryGetValue(id, out var w) || Same(w.Height, height)) return;
+        w.Height = height;
+        w.Quiet = false;
     }
 
     /// <summary>
@@ -232,7 +266,9 @@ public sealed class CharacterEvasion
     /// </summary>
     public void SnapPosition(long id)
     {
-        if (walkers.TryGetValue(id, out var w)) w.SnapPosition = true;
+        if (!walkers.TryGetValue(id, out var w)) return;
+        w.SnapPosition = true;
+        w.Quiet = false;
     }
 
     /// <summary>
@@ -252,6 +288,7 @@ public sealed class CharacterEvasion
         if (!walkers.TryGetValue(id, out var w) || w.NoSnap == !snap) return;
         w.NoSnap = !snap;
         w.Dirty = true;
+        w.Quiet = false;
         layer.SetSnapToTerrain(id, snap);
     }
 
@@ -286,6 +323,7 @@ public sealed class CharacterEvasion
         if (!walkers.TryGetValue(id, out var w)) return;
         w.Turn.Target = yaw;
         w.Turn.Snap = snap;
+        w.Quiet = false;
     }
 
     /// <summary>
@@ -296,6 +334,9 @@ public sealed class CharacterEvasion
     public bool FaceTowards(long id, Vector3 point)
     {
         if (!walkers.TryGetValue(id, out var w) || CharacterTurn.Towards(w.LogicPos, point) is not { } yaw) return false;
+        // a figure at rest that faces where it faced already stays at rest (the render logic faces a standing figure's
+        // look-at cell every tick)
+        if (w.Turn.Snap || !Same(w.Turn.Target, yaw)) w.Quiet = false;
         w.Turn.Target = yaw;
         w.Turn.Snap = false;
         return true;
@@ -324,8 +365,14 @@ public sealed class CharacterEvasion
             layer.Sample(id, tick, pose);
             return;
         }
+        TakeSample(w, tick, pose);
+    }
+
+    void TakeSample(Walker w, int tick, CharacterPose pose)
+    {
         w.Pose = pose;
         w.Dirty = true;
+        w.Quiet = false;
         if (tick <= lastTick) Send(w, tick);
     }
 
@@ -340,7 +387,11 @@ public sealed class CharacterEvasion
     {
         if (!walkers.TryGetValue(id, out var w)) return;
         w.RouteCells = cells;
-        if (!pathChanged.Contains(w)) pathChanged.Add(w);
+        // once in the list, in the order of the first change (a flag, not a search of the list: a late big match changes
+        // hundreds of paths a frame)
+        if (w.PathPending) return;
+        w.PathPending = true;
+        pathChanged.Add(w);
     }
 
     /// <summary>
@@ -359,6 +410,7 @@ public sealed class CharacterEvasion
             w.Spline = null;
             w.SplineCells = null;
             w.StartSeg = w.EndSeg = 0;
+            w.Quiet = false;
             Assign(w, -1);
         }
         // [TODO] S 00690650: the render logic's notification (virtual +0x1c with the route) is not followed: its only
@@ -398,17 +450,34 @@ public sealed class CharacterEvasion
     {
         if (lastTick == int.MinValue || tick <= lastTick) return;
         int steps = tick - lastTick;
-        foreach (var w in pathChanged) SetPath(w);
-        pathChanged.Clear();
+        TakePathChanges();
         float seconds = (float)(layer.Clock?.Invoke().TickInterval ?? 0.0);
         foreach (var w in walkers.Values)
         {
+            // a figure at rest: its logic update would change nothing, and what it draws is what it sent
+            if (w.Quiet)
+            {
+                w.PairFrom = w.Sent;
+                w.PairTick = tick;
+                continue;
+            }
             UpdateLogic(w, seconds, steps);
             w.PairFrom = Drawn(w);
             w.PairTick = tick;
             if (w.PairFrom != w.Sent) w.Dirty = true;
         }
         lastTick = tick;
+    }
+
+    // the path changes noted since the last logic update, in the order of their first change (CCharacter::SetPath)
+    void TakePathChanges()
+    {
+        foreach (var w in pathChanged)
+        {
+            w.PathPending = false;
+            SetPath(w);
+        }
+        pathChanged.Clear();
     }
 
     /// <summary>
@@ -420,14 +489,14 @@ public sealed class CharacterEvasion
     /// </summary>
     public void Tick(int tick)
     {
-        foreach (var w in pathChanged) SetPath(w);
-        pathChanged.Clear();
+        TakePathChanges();
         float seconds = (float)(layer.Clock?.Invoke().TickInterval ?? 0.0);
         // one tick since the last (CatchUp took the frame's earlier ones); none for a record of commands between the same ticks
         int steps = lastTick == int.MinValue ? 1 : Math.Max(0, tick - lastTick);
         using (FrameProfile.Time("evasion.logic"))
             if (steps > 0)
-                foreach (var w in walkers.Values) UpdateLogic(w, seconds, steps);
+                foreach (var w in walkers.Values)
+                    if (!w.Quiet) UpdateLogic(w, seconds, steps);
         // the pass runs when a model cache animated something (S 00692a30: the sum of CModelCache::Update S 006ad380 > 0);
         // without a drawn figure no entry is active, so no pair would be resolved anyway
         bool culled = streets.Count > 0 && Frustum is not null;
@@ -435,6 +504,8 @@ public sealed class CharacterEvasion
         using (FrameProfile.Time("evasion.streets"))
             foreach (var (id, list) in streets)
             {
+                // a list of fewer than two figures has no pair (ResolveStreet): its street's box is not asked for
+                if (list.Count < 2) continue;
                 // [TODO] S 006ccdf0: a street without a drawn box here (a water street, drawn as buoys) counts as in view; the
                 // original tests its route spline (CStreet +8), not followed for water streets
                 if (culled && StreetBounds?.Invoke(id) is { } box && !InFrustum(box, planes)) continue;
@@ -449,9 +520,30 @@ public sealed class CharacterEvasion
             }
         using (FrameProfile.Time("evasion.send"))
             foreach (var w in walkers.Values)
+            {
+                // at rest: neither dirty nor snapped, and its drawn pose is the one sent
+                if (w.Quiet) continue;
                 if (w.Dirty || w.SnapPosition || Drawn(w) != w.Sent) Send(w, tick);
+                // sent or not, what it draws is what it sent now; at rest until an input changes
+                w.Quiet = Rests(w);
+            }
         lastTick = tick;
     }
+
+    /// <summary>
+    /// Whether a figure's logic update (<see cref="UpdateLogic"/>) would change nothing, for any count of ticks: its step does
+    /// not run and none is pending, its height and lateral pairs hold their targets bit for bit, and its yaw rests
+    /// (<see cref="CharacterTurn.Rests"/>). Such a figure is skipped until one of its inputs changes (a motion sample, a pose,
+    /// a facing, a height, an offset, a snap, a path); every writer of those clears its <c>Quiet</c>.
+    /// </summary>
+    static bool Rests(Walker w) =>
+        !w.Moving && !w.StepTurned && !w.Dirty && !w.SnapPosition
+        && Same(w.HeightPrev, w.Height) && Same(w.HeightCur, w.Height)
+        && Same(w.LateralPrev, w.Lateral) && Same(w.LateralCur, w.Lateral)
+        && w.Turn.Rests;
+
+    // the same float bit for bit (an assignment of one to the other changes nothing, -0 and +0 apart)
+    static bool Same(float a, float b) => BitConverter.SingleToInt32Bits(a) == BitConverter.SingleToInt32Bits(b);
 
     /// <summary>
     /// <c>CharacterMovement::UpdateLogic</c> S 006c4f40 for one figure, its height, lateral, step and yaw parts: the height and
@@ -641,6 +733,7 @@ public sealed class CharacterEvasion
     /// </summary>
     void SetPath(Walker w)
     {
+        w.Quiet = false;
         w.Spline = null;
         w.SplineCells = null;
         w.StartSeg = w.EndSeg = 0;
@@ -666,14 +759,27 @@ public sealed class CharacterEvasion
             else if (m.Moving && w.RouteCells is { } free) vector = free;
             if (w.Spline is null && vector is { Count: > 2 } && Geometry is { } g)
             {
-                var points = vector.Select(c => g.CellCenter(c)).ToArray();
-                w.Spline = new RouteSpline(points, points.Select(_ => Vector3.Up).ToArray());
+                w.Spline = SplineOf(vector, g);
                 w.SplineCells = vector;
             }
             if (w.Spline is not null && w.SplineCells is { } cells && m.Moving && m.PathCount > 0)
                 (w.StartSeg, w.EndSeg) = SegmentRange(cells, m.PathStart, m.PathTarget);
         }
         if (route != w.Street) Assign(w, route);
+    }
+
+    // a free walk's spline through its cells' centres, every up vector straight up. Without a lambda: one over the geometry would
+    // make its closure where SetPath begins, at every path change
+    static RouteSpline SplineOf(IReadOnlyList<MapPos> cells, MapGeometry g)
+    {
+        var points = new Vector3[cells.Count];
+        var ups = new Vector3[cells.Count];
+        for (int i = 0; i < points.Length; i++)
+        {
+            points[i] = g.CellCenter(cells[i]);
+            ups[i] = Vector3.Up;
+        }
+        return RouteSpline.Over(points, ups);
     }
 
     // NNet::System::GetStreetAtEitherPos S 00665160 at the rough step's cell and its target cell (movement +0x28, +0x30);
@@ -766,6 +872,8 @@ public sealed class CharacterEvasion
         var bodyA = new Body(a.LogicPos, CharacterPose.Forward(a.Facing), a.Radius, a.Moving, a.Lateral);
         var bodyB = new Body(b.LogicPos, CharacterPose.Forward(b.Facing), b.Radius, b.Moving, b.Lateral);
         if (!Resolve(bodyA, bodyB, force, radiusScale, evadeStart, out float la, out float lb)) return;
+        if (!Same(a.Lateral, la)) a.Quiet = false;
+        if (!Same(b.Lateral, lb)) b.Quiet = false;
         a.Lateral = la;
         b.Lateral = lb;
         Resolved++;

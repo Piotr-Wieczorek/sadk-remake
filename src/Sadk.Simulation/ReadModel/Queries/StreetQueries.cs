@@ -79,6 +79,6 @@ public readonly record struct StreetCursorAnswer(bool Known, byte Pass, byte Ste
 public sealed record FlagOwnerAt(MapPos Cell) : IWorldQuery<int>
 {
     public int Answer(IWorldView live) =>
-        live.Map is { } map && map.InMap(Cell) && map.ObjectAt(Cell, CellLayer.Flag) is { IsValid: true } f
+        live.Map is { } map && map.InMap(Cell) && map.ObjectAt(Cell, EntityKind.Flag) is { IsValid: true } f
         && live.TryGet<IFlagView>(f, out var flag) ? flag.Owner : -1;
 }

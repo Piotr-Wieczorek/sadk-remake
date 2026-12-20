@@ -97,6 +97,7 @@ public sealed class StreetConstruction
 
     /// <summary>
     /// <c>StreetConstruction::Activate</c> (the folded body S 005a1f10): cursor 0, source −1, active.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -112,7 +113,7 @@ public sealed class StreetConstruction
     /// (after the cursor moved on and the search was reset, when retries or tried targets were pending) and its cell goes on
     /// the list. Then the search from the flag.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         var flags = Net.FlagsOf(Owner);
         if (flags.Count == 0) return;
@@ -155,7 +156,7 @@ public sealed class StreetConstruction
     /// cursor on; with the steps used up the target goes on the tried list and a retry is counted. Found first: only
     /// remembered.
     /// </summary>
-    void SearchFromFlag(Flag flag)
+    public void SearchFromFlag(Flag flag)
     {
         if (!flag.Building.IsValid && !flag.Harbour.IsValid)
         {
@@ -164,7 +165,7 @@ public sealed class StreetConstruction
             return;
         }
         int sourceLinks = flag.Links.Count;
-        var query = new AiFlagSearch(player.Map, Net, flag.Cell, Owner, tried, flag.NetContinent(1), true);
+        var query = System.FlagSearch(flag.Cell, Owner, tried, flag.NetContinent(1), true, player.Limits.FlagSearchRadius);
         if (System.FindStreetFlag(query) is not { } found)
         {
             Step++;
@@ -197,13 +198,15 @@ public sealed class StreetConstruction
     }
 
     /// <summary>
-    /// <c>StreetConstruction::RetryOrAdvanceStep</c> S 005a2950: one more retry; past 5 the cursor moves on and the search is
+    /// <c>StreetConstruction::RetryOrAdvanceStep</c> S 005a2950: one more retry; past 5
+    /// (<see cref="Sadk.Engine.Content.AiLimitsSection.StreetRetries"/>) the cursor moves on and the search is
     /// reset, else only the strategy state (costs 1000, steps 0, via and last target −1).
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     void RetryOrAdvanceStep()
     {
         RetryCount++;
-        if (RetryCount > 5)
+        if (RetryCount > player.Limits.StreetRetries)
         {
             Step++;
             ResetSearch();
@@ -215,7 +218,7 @@ public sealed class StreetConstruction
     /// <summary>
     /// <c>StreetConstruction::ResetSearch</c> S 005a2400: no retries, the tried list emptied, no source, the strategy state reset.
     /// </summary>
-    void ResetSearch()
+    public void ResetSearch()
     {
         RetryCount = 0;
         tried.Clear();
@@ -254,7 +257,7 @@ public sealed class StreetConstruction
     /// </list>
     /// The plans of steps 1..6 draw logic random numbers when they find a path (§8); step 7 plans again and draws again.
     /// </summary>
-    bool EvaluateStrategy(Flag from, Flag to)
+    public bool EvaluateStrategy(Flag from, Flag to)
     {
         switch (StrategyStep)
         {
@@ -282,7 +285,7 @@ public sealed class StreetConstruction
                     for (int li = 0; li < links.Count; li++)
                     {
                         var street = links[li].Street;
-                        if (street.StreetType is not (StreetType.Land or StreetType.Upgraded)) continue;
+                        if (!street.StreetKind.TakesFlags) continue;
                         int last = street.Path.Count - 1;
                         for (int i = 1; i < last; i++)
                         {
@@ -378,7 +381,7 @@ public sealed class StreetConstruction
         return p;
     }
 
-    bool BuildBest(Flag from, Flag to)
+    public bool BuildBest(Flag from, Flag to)
     {
         var sys = System;
         switch (BestStrategy)
@@ -446,7 +449,7 @@ public sealed class StreetConstruction
     /// false), and the flag starts the next segment; reaching the path's last cell answers true. After the walk the last
     /// segment is built to the last cell.
     /// </summary>
-    bool BuildPathInSegments(Flag from, IReadOnlyList<MapPos> path)
+    public bool BuildPathInSegments(Flag from, IReadOnlyList<MapPos> path)
     {
         var sys = System;
         var map = player.Map;
@@ -483,7 +486,7 @@ public sealed class StreetConstruction
     /// remembered (a later free cell may still move the position, the remembered flag stays). Without a remembered flag:
     /// <c>PlaceOrFindFlagAt</c> S 005a2030 at the final position (placed when allowed, else the own flag there, else null).
     /// </summary>
-    Flag? FindFlagSpotNearCell(MapPos centre, ref MapPos pos)
+    public Flag? FindFlagSpotNearCell(MapPos centre, ref MapPos pos)
     {
         var map = player.Map;
         var q = map.Query;
@@ -523,6 +526,7 @@ public sealed class StreetConstruction
     /// S 005a33b0 creates it empty and <c>Update</c> S 005a3ed0 clears it, so every save the original writes has count 0); via; the two
     /// costs; best variant; strategy step; last target. The source flag's cell is the remake's own and goes to its extension
     /// (<see cref="AiRemakeStateSystem"/>).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -546,6 +550,7 @@ public sealed class StreetConstruction
     /// 0); the source id only from version 2 (else the constructor's −1); the entries of the map at +0x34 are read and dropped
     /// (the next update clears that map, and nothing reads it); the source's cell stays unknown until the remake's extension or
     /// the next update sets it.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {

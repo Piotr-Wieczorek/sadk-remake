@@ -45,3 +45,36 @@ public sealed class OneHome : SimSystem, ISettlerHomes
 
     public void UnlinkHome(Settler settler) => settler.Home = EntityId.None;
 }
+
+/// <summary>
+/// <c>settlers.home</c>: the original's answer, each search's place logged (a test's view, not a rule's state).
+/// </summary>
+[SlotImplementation]
+public sealed class HomeSearchLog(ISettlerHomeRule below) : SettlerHomeLayer(below)
+{
+    public List<HomeSearchSite> Sites { get; } = new();
+
+    public override HomeBuilding Find(in SettlerHomeQuery q)
+    {
+        Sites.Add(q.Site);
+        return base.Find(q);
+    }
+}
+
+/// <summary>
+/// <c>settlers.home</c>: an entered settler gives its value to no home.
+/// </summary>
+[SlotImplementation]
+public sealed class NoHomeTakesTheEntered(ISettlerHomeRule below) : SettlerHomeLayer(below)
+{
+    public override HomeBuilding Find(in SettlerHomeQuery q) => q.Site == HomeSearchSite.Entered ? HomeBuilding.None : base.Find(q);
+}
+
+/// <summary>
+/// <c>settlers.home</c>: a building the homes do not know, refused.
+/// </summary>
+[SlotImplementation]
+public sealed class UnknownHome(ISettlerHomeRule below) : SettlerHomeLayer(below)
+{
+    public override HomeBuilding Find(in SettlerHomeQuery q) => new(new EntityId(12345), q.From, EntityId.None);
+}

@@ -16,14 +16,22 @@ namespace Core.Game.Village;
 public static class VillageNames
 {
     /// <summary>
-    /// The registry of <see cref="IProductionCycle"/>.
+    /// The registry of <see cref="IProductionCycle"/> (<see cref="SlotRegistries.ProductionCycle"/>), whose pieces a building
+    /// type names (<see cref="ProductionSection.Cycle"/>).
     /// </summary>
-    public const string ProductionRegistry = "productionCycle";
+    public const string ProductionRegistry = SlotRegistries.ProductionCycle;
 
     /// <summary>
-    /// The production cycle of a building whose worker produces (<see cref="ProductionCycle"/>).
+    /// The production cycle of a building whose worker produces (<see cref="ProductionCycle"/>): the cycle of every type that
+    /// names none and trains no soldiers.
     /// </summary>
     public const string Production = "village.production";
+
+    /// <summary>
+    /// The production cycle of a building that trains soldiers (<see cref="TrainingCycle"/>, the barracks and the castle): the
+    /// cycle of every type that names none and is a <see cref="MilitarySection.Casern"/>.
+    /// </summary>
+    public const string Training = "village.training";
 
     /// <summary>
     /// The registry of <see cref="ISettlerOrders"/>.
@@ -37,14 +45,15 @@ public static class VillageNames
 }
 
 /// <summary>
-/// The production cycle of a finished building (<c>NVillage::Production</c>, village-buildings.md §3.7, §3.8), registered as
-/// <see cref="VillageNames.Production"/> (<see cref="ProductionCycleAttribute"/>): whether the worker can start a cycle, what
-/// the start takes, how long it runs, what its end delivers, and the input requests around it. The village asks it for every
-/// building but the barracks, whose cycle is the soldier training's (it asks <see cref="IProductionCycle.Duration"/> and
-/// <see cref="IProductionCycle.RebalanceInputs"/> for the barracks too, as the original does).
+/// The production cycle of a finished building (<c>NVillage::Production</c>, village-buildings.md §3.7, §3.8): whether the
+/// worker can start a cycle, what the start takes, how long it runs, what its end delivers, and the input requests around it.
+/// A building type names its cycle (<see cref="ProductionSection.Cycle"/>, a piece of this registry); one that names none runs
+/// <see cref="VillageNames.Production"/> (<see cref="ProductionCycle"/>), or <see cref="VillageNames.Training"/>
+/// (<see cref="TrainingCycle"/>, the soldier training) when it trains soldiers. The village resolves each type's cycle once per
+/// world (<see cref="VillageSystem.CycleOf(BuildingDef)"/>) and asks it every production call of the building.
 /// </summary>
 [ModApi]
-[NamedContract(VillageNames.ProductionRegistry)]
+[Slot(VillageNames.ProductionRegistry, Pieces = true)]
 public interface IProductionCycle
 {
     /// <summary>
@@ -103,6 +112,7 @@ public readonly record struct ProductionContext(VillageSystem Village, Building 
 /// Registers a production cycle (<see cref="IProductionCycle"/>) under its name.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class ProductionCycleAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -113,7 +123,7 @@ public sealed class ProductionCycleAttribute(string name) : NamedAttribute(name)
 /// S 005626c0).
 /// </summary>
 [ModApi]
-[NamedContract(VillageNames.OrdersRegistry)]
+[Slot(VillageNames.OrdersRegistry, Pieces = true)]
 public interface ISettlerOrders
 {
     /// <summary>
@@ -151,11 +161,11 @@ public interface ISettlerOrders
 
 /// <summary>
 /// The order system's question: the player searched for (the order's network's owner), the settler good and the category of
-/// the order bucket (<see cref="SettlerOrder.Category"/>: 0 a building's or street's settler, 1 and 2 promotions, 3 a store's
-/// settler, 4 and 5 soldier exchanges, 6 an expedition's).
+/// the order bucket (<see cref="OrderCategory"/>; the original's <see cref="OrderCategoryNames"/>: 0 a building's or street's
+/// settler, 1 and 2 promotions, 3 a store's settler, 4 and 5 soldier exchanges, 6 an expedition's; a mod's after them).
 /// </summary>
 [ModApi]
-public readonly record struct OrderContext(VillageSystem Village, int Player, RegistryEntry Good, int Category)
+public readonly record struct OrderContext(VillageSystem Village, int Player, RegistryEntry Good, OrderCategory Category)
 {
     /// <summary>
     /// The world of the match.
@@ -167,4 +177,5 @@ public readonly record struct OrderContext(VillageSystem Village, int Player, Re
 /// Registers how settler orders are served (<see cref="ISettlerOrders"/>) under its name.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class SettlerOrdersAttribute(string name) : NamedAttribute(name);

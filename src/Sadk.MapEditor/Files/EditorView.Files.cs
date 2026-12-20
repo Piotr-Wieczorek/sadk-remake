@@ -289,10 +289,10 @@ public sealed partial class EditorView
         try
         {
             var bytes = PackageBytes(c, name, preview, editor, identity);
-            // the Original format: the original's files beside the package (map-editor.md §6.4, EditorView.Format.cs), made before
-            // anything is written and written with the package as one operation
-            var original = s.Format == MapFormat.Original ? PrepareOriginal(c, name, bytes, picture) : null;
-            var file = EditorMaps.Write(name, bytes, original);
+            // what the format writes beside the package (the Original format: the original's files, map-editor.md §6.4), made
+            // before anything is written and written with the package as one operation
+            var beside = s.Format.Write?.Invoke(new FormatSave(s, name, bytes, picture, c.Say));
+            var file = EditorMaps.Write(name, bytes, beside);
             AllowOwnCode(s, EditorMaps.LogicalPath(name), bytes);
             EditorMaps.Mount(c.Render.Vfs);
             s.Identity = identity;

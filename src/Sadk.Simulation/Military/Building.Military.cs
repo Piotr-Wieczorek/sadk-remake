@@ -72,7 +72,7 @@ public sealed partial class Building : IMilitaryBuildingView, ISoldierTrainingVi
     List<(RegistryEntry Good, int Amount)>? upgradeCostView;
     // a headquarters counts its store live (S 0055fd40): its stock changes without a garrison change
     int IMilitaryBuildingView.FlagSoldierCount =>
-        VillageSystem.IsHeadquartersType(Definition) ? Math.Min(Garrisons.FlagSoldierCap, Garrisons.StoredSoldiers(this)) : ViewFlagSoldiers;
+        VillageSystem.IsHeadquartersType(Definition) ? Math.Min(Village.MilitaryConfig.Limits.FlagSoldierCap, Garrisons.StoredSoldiers(this)) : ViewFlagSoldiers;
     IReadOnlyList<EntityId> IMilitaryBuildingView.Garrison => Military.Garrison;
     EntityId IMilitaryBuildingView.UnderAttackBy => Fight;
     int IMilitaryBuildingView.CatapultDirection => Military.Catapult.Direction;
@@ -93,6 +93,13 @@ public sealed partial class Building
     [ModApi]
     public Projectile ShootAt(Settler target, int damage, ProjectileType type) =>
         Village.World.System<MilitarySystem>().ShootAt(this, target, damage, type);
+
+    /// <summary>
+    /// This building wants soldiers of the kind (a number of <see cref="MilitarySystem.Kinds"/>):
+    /// <see cref="Garrisons.ChangeSoldierKind"/>.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void ChangeSoldierKind(int kind) => Village.World.System<MilitarySystem>().Garrisons.ChangeSoldierKind(this, kind);
 
     /// <summary>
     /// The reason the "building removed" event carries when the military removes it (a capture: transferred; a catapult or a

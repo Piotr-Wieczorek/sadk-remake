@@ -63,7 +63,7 @@ public sealed class GenerateMapDialog(EditorContext context, Func<EditorView?> v
         head.AddChild(settings);
         box.AddChild(head);
         ShowGenerator();
-        MapGenerators.Registry.Changed += ShowGenerator;
+        MapGenerators.Registry.Current.Changed += ShowGenerator;
 
         targetChoice = DialogRows.Choice(["!core.mapeditor.generate.map.open", "!core.mapeditor.generate.map.new"], newMap ? 1 : 0, i => NewMap = i == 1);
         box.AddChild(DialogRows.Grid(("!core.mapeditor.generate.map.target", targetChoice)));
@@ -179,5 +179,5 @@ public sealed class GenerateMapDialog(EditorContext context, Func<EditorView?> v
         return first + string.Join(" ", notes);
     }
 
-    protected override void OnClosing() => MapGenerators.Registry.Changed -= ShowGenerator;
+    protected override void OnClosing() => MapGenerators.Registry.Current.Changed -= ShowGenerator;
 }

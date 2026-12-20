@@ -14,7 +14,7 @@ namespace Core.MapEditor.Objects;
 /// so the player needs one. Only the Remake format holds them (<see cref="MapShips"/>).
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed class ShipSection() : ObjectSection(SectionId, "!core.mapeditor.objects.ships", 1000)
+public sealed partial class ShipSection() : ObjectSection(SectionId, "!core.mapeditor.objects.ships", 1000)
 {
     public const string SectionId = "core.mapeditor.objects.ships";
 

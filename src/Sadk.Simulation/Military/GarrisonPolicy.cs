@@ -65,7 +65,7 @@ public readonly record struct GarrisonOrder(RegistryEntry Good, bool Exact = fal
 /// </para>
 /// </summary>
 [ModApi]
-[NamedContract(GarrisonPolicies.Registry)]
+[Slot(GarrisonPolicies.Registry, Pieces = true)]
 public interface IGarrisonPolicy
 {
     /// <summary>
@@ -148,11 +148,12 @@ public interface IGarrisonPolicy
 /// the earlier one when its constructor takes <see cref="IGarrisonPolicy"/> (<see cref="StackedPiece{TSelf, TContract}"/>),
 /// else replaces it.
 /// <code><![CDATA[
-/// [GarrisonPolicy("garrisonslots.slots")]
+/// [SlotImplementation("garrisonslots.slots")]
 /// public sealed class SlotPolicy : GarrisonPolicy { ... }
 /// ]]></code>
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class GarrisonPolicyAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -163,7 +164,7 @@ public sealed class GarrisonPolicyAttribute(string name) : NamedAttribute(name);
 /// (its constructor takes <see cref="IGarrisonPolicy"/>) leaves the members it does not override, and <c>base</c>, to that one.
 /// </summary>
 [ModApi]
-[GarrisonPolicy(GarrisonPolicies.Original)]
+[SlotImplementation(GarrisonPolicies.Original)]
 public class GarrisonPolicy : StackedPiece<GarrisonPolicy, IGarrisonPolicy>, IGarrisonPolicy
 {
     /// <summary>
@@ -194,7 +195,7 @@ public class GarrisonPolicy : StackedPiece<GarrisonPolicy, IGarrisonPolicy>, IGa
     {
         if (Below is { } below) return below.WantedSize(g);
         var b = g.Building;
-        int zone = Garrisons.Zone(b.Military.EnemyDistanceA);
+        int zone = g.Garrisons.Zone(b.Military.EnemyDistanceA);
         int wanted = (int)(Top.Capacity(g) * (double)g.Garrisons.Fraction(b.Owner, zone) + 0.5);
         int minimum = b.TerritoryActive ? 0 : 1;
         return minimum <= wanted ? wanted : minimum;
@@ -282,7 +283,8 @@ public class GarrisonPolicy : StackedPiece<GarrisonPolicy, IGarrisonPolicy>, IGa
     /// <c>Fight::CanSoldierEnterTargetBuilding</c> S 00571440 with <c>CanSoldierOccupyTarget</c> S 005707d0 and
     /// <c>HasFreeSlotForSoldier</c> S 00576900: the target is the attacker's or the defenders have no engageable soldier; the
     /// soldier is of the required kind (the target's kind when it is the attacker's, else the majority kind of the attackers,
-    /// sword on a tie); fewer better attackers of its kind than the capacity left (<see cref="Capacity"/>).
+    /// sword on a tie: the kind with the most current attackers, the lowest number on a tie); fewer better attackers of its kind
+    /// than the capacity left (<see cref="Capacity"/>).
     /// </summary>
     public virtual bool CanEnter(in GarrisonContext g, Fight fight, Soldier s)
     {
@@ -291,13 +293,30 @@ public class GarrisonPolicy : StackedPiece<GarrisonPolicy, IGarrisonPolicy>, IGa
         var fights = g.Military.FightController;
         bool owned = target.Owner == fight.AttackerPlayer;
         if (!owned && fights.SideHasEngageable(fight, 1)) return false;
-        int required = owned ? target.SoldierKind : (Math.Max(0, fight.Sides[0].CountByKind[0]) < fight.Sides[0].CountByKind[1] ? 1 : 0);
+        int required = owned ? target.SoldierKind : MajorityKind(fight.Sides[0]);
         if (s.SoldierKind != required) return false;
         int better = 0;
         foreach (var a in fights.SideSoldiers(fight, 0))
             if (a.SoldierKind == s.SoldierKind && a.Building != target.Id && a.HitPoints > s.HitPoints) better++;
         int inside = g.Garrisons.GarrisonOf(target).Count(x => x.Player == s.Player);
         return better < Top.Capacity(g) - inside;
+    }
+
+    /// <summary>
+    /// The kind a soldier needs to enter a target the attackers have not taken yet (<c>CanSoldierOccupyTarget</c> S 005707d0:
+    /// <c>max(0, swords) &lt; bows ? bow : sword</c>): the kind with the most current attackers, the lowest number on a tie.
+    /// </summary>
+    public static int MajorityKind(FightSoldierList attackers)
+    {
+        var counts = attackers.CountByKind;
+        int best = 0, most = Math.Max(0, counts[0]);
+        for (int kind = 1; kind < counts.Count; kind++)
+            if (most < counts[kind])
+            {
+                best = kind;
+                most = counts[kind];
+            }
+        return best;
     }
 
     /// <summary>

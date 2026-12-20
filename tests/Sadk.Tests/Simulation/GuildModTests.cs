@@ -23,7 +23,7 @@ public sealed class GuildModTests(ITestOutputHelper output)
 
     static SimulationCatalog Guild() => MatchKit.Catalog(new SimulationSource("guild", new[] { typeof(GuildLedger).Assembly }));
 
-    static SimEvent[] Step(World world)
+    internal static SimEvent[] Step(World world)
     {
         world.BeginTick();
         world.UpdateSystems();
@@ -31,7 +31,7 @@ public sealed class GuildModTests(ITestOutputHelper output)
     }
 
     // player 0 a Bavarian (a god when asked: a building is finished when placed), no computer players
-    static World? Match(SimulationCatalog catalog, bool god)
+    internal static World? Match(SimulationCatalog catalog, bool god)
     {
         if (!MatchKit.Available) return null;
         var map = MatchKit.Map(MapName);
@@ -42,7 +42,7 @@ public sealed class GuildModTests(ITestOutputHelper output)
 
     // the type placed by player 0 near its castle, at the first site within 4..9 cells that takes it (and not on a cell in avoid)
     // connect: a street from its flag to the castle's (another site when none can be built)
-    static Building Place(World world, string key, ICollection<MapPos>? avoid = null, bool connect = false)
+    internal static Building Place(World world, string key, ICollection<MapPos>? avoid = null, bool connect = false)
     {
         var village = world.System<VillageSystem>();
         var net = world.System<StreetNetSystem>();
@@ -105,12 +105,16 @@ public sealed class GuildModTests(ITestOutputHelper output)
         int planks = delivered.GetValueOrDefault((sawmill.Id.Value, "plank"));
         Assert.True(planks >= 3);
         Assert.Equal(planks / GuildLedger.OffcutEvery, delivered.GetValueOrDefault((sawmill.Id.Value, "wood")));
-        Assert.Equal(planks % GuildLedger.OffcutEvery, ledger.Planks[sawmill.Id.Value]);
+        // the planks since the last offcut are the sawmill's component, in the village's record of the save
+        Assert.Equal(planks % GuildLedger.OffcutEvery, sawmill.Component<Planks>(PlanksType.Name)!.Count);
+        Assert.Equal(ComponentOrigin.Attached, sawmill.Component(PlanksType.Name)!.Origin);
 
         var loaded = World.Load(Guild(), MatchKit.Registry, SaveGame.Parse(world.Save(world.CurrentClock), MatchKit.Registry));
         var again = loaded.System<GuildLedger>();
         Assert.Equal(ledger.CornBakes, again.CornBakes);
-        Assert.Equal(ledger.Planks, again.Planks);
+        Assert.Empty(loaded.BuildWarnings);
+        Assert.Equal(sawmill.Component<Planks>(PlanksType.Name)!.Count, loaded.Components.Get<Planks>(sawmill.Id, PlanksType.Name)!.Count);
+        Assert.Equal(world.Save(world.CurrentClock), loaded.Save(loaded.CurrentClock));
         Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
     }
 

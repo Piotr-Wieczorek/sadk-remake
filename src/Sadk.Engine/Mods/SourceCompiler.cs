@@ -410,6 +410,8 @@ public sealed class SourceCompiler
             ["build_property.GodotDisabledSourceGenerators"] = "",
             ["build_property.GodotProjectDir"] = "",
             ["build_property.GodotProjectDirBase64"] = "",
+            // the game's analyzers check the open-by-default rule only where it is set (core.game's own projects)
+            ["build_property.SadkOpenByDefault"] = "",
         });
         static readonly Options None = new(new Dictionary<string, string>());
 

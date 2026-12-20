@@ -142,6 +142,7 @@ public sealed class GridBitPasses
     /// <c>MapCellUpdater::RefreshBit0FromPattern</c> S 0067b2c0 (read 2026-12-10): the blocked bit made equal to the pattern's
     /// <c>blocked</c>, except that a cell with a blocking deposit (bit 0x80 and a deposit whose type is <c>blocking</c>) is left
     /// alone and the bit is never cleared while a building holds the cell (object layer 1). It does not touch the ground resource.
+    /// [decision: closed — a step of the pattern-bit pass; the bits follow the pattern's data]
     /// </summary>
     void RefreshBlocked(MapPos c, PatternDef p)
     {
@@ -150,7 +151,7 @@ public sealed class GridBitPasses
         if (blocked == p.Blocked) return;
         if (blocked)
         {
-            if (!map.ObjectAt(c, CellLayer.Building).IsValid) map.ClearBits(c, GridBits.Blocked);
+            if (!map.ObjectAt(c, EntityKind.Building).IsValid) map.ClearBits(c, GridBits.Blocked);
         }
         else map.SetBits(c, GridBits.Blocked);
     }
@@ -257,6 +258,7 @@ public sealed class GridBitPasses
     /// in-map neighbour (directions 0..5) without either bit at slope class ±4 (<c>GetSlopeClassBetween</c> S 00676200) is
     /// marked on trial and the cliff edges around the cell counted (<see cref="CountEdges"/>); then the cell is marked instead
     /// and counted again. Fewer edges with the cell marked: the cell keeps the mark and the pass ends; else the neighbour does.
+    /// [decision: closed — a step of the cliff pass]
     /// </summary>
     void ResolveCell(MapPos c)
     {
@@ -280,6 +282,7 @@ public sealed class GridBitPasses
     /// <c>CountCliffEdgeCellsInRadius2</c> S 0067bbd0: the cells of the radius-2 spiral around a cell (19 cells, those outside
     /// the map skipped) that are an unresolved cliff edge (S 0067bab0: neither the cliff nor the water bit, and a neighbour
     /// without either at slope class ±4).
+    /// [decision: closed — a step of ResolveCell, a step of the cliff pass]
     /// </summary>
     int CountEdges(MapPos center)
     {
@@ -331,7 +334,10 @@ public sealed class GridBitPasses
         map.RecomputeConstruction(map.All);
     }
 
-    // a bit made equal to on; a change empties the ground resource (S 0067b390, S 0067b820)
+    /// <summary>
+    /// A bit made equal to <paramref name="on"/>; a change empties the ground resource (S 0067b390, S 0067b820).
+    /// [decision: closed — a step of the water and pattern-bit passes]
+    /// </summary>
     void Refresh(MapPos c, uint bit, bool on)
     {
         if (map.HasBits(c, bit) == on) return;

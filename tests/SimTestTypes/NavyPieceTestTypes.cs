@@ -32,10 +32,10 @@ public sealed class NavyPieceLog : SimSystem
 /// <see cref="Rest"/> until the tick is a multiple of <see cref="RestPeriod"/>, then sails back as the base does; it counts
 /// the route ends it is asked for.
 /// </summary>
-[MilitaryMission(NavyNames.MilitaryMission)]
+[SlotImplementation(NavyNames.MilitaryMission)]
 public sealed class RestingMission(IMilitaryMission below) : MilitaryMission(below)
 {
-    public const int Rest = FirstModState;
+    public static readonly ModState Rest = new("test.mission.rest");
     public const int RestPeriod = 40;
 
     static NavyPieceLog Log(in MissionContext c) => c.Navy.World.System<NavyPieceLog>();
@@ -67,9 +67,21 @@ public sealed class RestingMission(IMilitaryMission below) : MilitaryMission(bel
 }
 
 /// <summary>
+/// A mod's mission with a state of its own that it never enters, for the load-order test of the mod states
+/// (<c>NavyPieceTests.AModsStateLoadsInItUnderEitherLoadOrder</c>): every other state goes to the mission below.
+/// </summary>
+[SlotImplementation(NavyNames.MilitaryMission)]
+public sealed class MarkingMission(IMilitaryMission below) : MilitaryMission(below)
+{
+    public static readonly ModState Mark = new("test.mission.mark");
+
+    protected override bool UpdateState(in MissionContext c, int state) => state != Mark && base.UpdateState(c, state);
+}
+
+/// <summary>
 /// A mod's mission that lands the attackers where they boarded: its landing end is the loading end.
 /// </summary>
-[MilitaryMission(NavyNames.MilitaryMission)]
+[SlotImplementation(NavyNames.MilitaryMission)]
 public sealed class HomeLandingMission(IMilitaryMission below) : MilitaryMission(below)
 {
     protected override Harbour? LandingEnd(in MissionContext c) => LoadingEnd(c);
@@ -80,10 +92,10 @@ public sealed class HomeLandingMission(IMilitaryMission below) : MilitaryMission
 /// until the tick is a multiple of <see cref="HoldPeriod"/>, and counts (and, when the test says so, answers) its arrival, the
 /// building position, the founding and the building's placement.
 /// </summary>
-[Expedition(NavyNames.Expedition)]
+[SlotImplementation(NavyNames.Expedition)]
 public sealed class HoldingExpedition(IShipExpedition below) : ShipExpedition(below)
 {
-    public const int Hold = FirstModState;
+    public static readonly ModState Hold = new("test.expedition.hold");
     public const int HoldPeriod = 40;
 
     static NavyPieceLog Log(NavySystem navy) => navy.World.System<NavyPieceLog>();
@@ -133,4 +145,37 @@ public sealed class HoldingExpedition(IShipExpedition below) : ShipExpedition(be
         Log(c.Navy).Placements++;
         return base.PlaceColonyBuilding(c, pos, type);
     }
+}
+
+/// <summary>
+/// A mod's sea street over core.game's (Simulation/NavySeaStreetTests): player 2 serves every route, player 3 none, and player
+/// 1's sea streets always stay.
+/// </summary>
+[SlotImplementation(NavyNames.SeaStreet)]
+public sealed class ClosedSeaStreets(ISeaStreet below) : SeaStreet(below)
+{
+    public override bool CanServe(in SeaStreetContext c, ShipRoute route, int player) =>
+        player == 2 || player != 3 && base.CanServe(c, route, player);
+
+    public override bool IsValidFor(in SeaStreetContext c, ShipRoute route, int player) => player == 1 || base.IsValidFor(c, route, player);
+}
+
+/// <summary>
+/// A mod's <c>navy.shipCapacity</c> over core.game's (Simulation/NavySeaStreetTests): half the stock limit in packages, three
+/// soldiers of a mission.
+/// </summary>
+[SlotImplementation]
+public sealed class HalfHolds(IShipCapacityRule below) : ShipCapacityLayer(below)
+{
+    public override int Capacity(in ShipCapacityQuery q) => q.Soldiers ? 3 : base.Capacity(q) / 2;
+}
+
+/// <summary>
+/// A ferry over the base game's whose ships keep their condition: its step of <c>NavyCondition::Update</c> S 005bdc30 changes
+/// nothing and lets every ship's state run (<c>NavyPieceTests</c>).
+/// </summary>
+[SlotImplementation(NavyNames.Ferry)]
+public sealed class SteadyConditionFerry(IShipFerry below) : ShipFerry(below)
+{
+    protected override bool UpdateCondition(in FerryContext c) => true;
 }

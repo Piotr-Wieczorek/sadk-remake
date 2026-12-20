@@ -115,7 +115,7 @@ public sealed partial class ObjectsTab : VBoxContainer
         c.Objects.Changed += ChoiceChanged;
         c.Objects.BiomeChanged += BiomeChanged;
         c.Announced += PointsChanged;
-        ObjectParts.Sections.Changed += Refill;
+        ObjectParts.Sections.Current.Changed += Refill;
         c.Session.FormatChanged += Refill;
         c.Session.History.Changed += PlayersChanged;
         c.Pictures.Drawn += tree.QueueRedraw;
@@ -127,7 +127,7 @@ public sealed partial class ObjectsTab : VBoxContainer
             c.Objects.Changed -= ChoiceChanged;
             c.Objects.BiomeChanged -= BiomeChanged;
             c.Announced -= PointsChanged;
-            ObjectParts.Sections.Changed -= Refill;
+            ObjectParts.Sections.Current.Changed -= Refill;
         };
         Fill();
     }
@@ -240,7 +240,7 @@ public sealed partial class ObjectsTab : VBoxContainer
             string text = search.Text.Trim();
             var chosen = c.Objects;
             if (chosen.Section is { } cs) open.Add(cs.Id);
-            foreach (var section in ObjectParts.Sections.All)
+            foreach (var section in ObjectParts.Sections.All())
             {
                 var entries = section.Entries(c).Where(e => Shows(section, e, text)).ToList();
                 if (text.Length > 0 && entries.Count == 0) continue;

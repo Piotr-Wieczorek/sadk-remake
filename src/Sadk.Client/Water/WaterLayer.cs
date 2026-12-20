@@ -394,6 +394,13 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
     void StartShore(MapGeometry g)
     {
         if (shoreJob is not null || shore is null || shorePending.Count == 0) return;
+        StartShoreJob(g, shore);
+    }
+
+    // the job itself, in a method of its own: the worker's lambda makes its closure where the method that holds it begins, and
+    // StartShore runs every frame
+    void StartShoreJob(MapGeometry g, ShoreField shore)
+    {
         var boxes = shorePending.ToArray();
         shorePending.Clear();
         var field = shoreJobField = shore;

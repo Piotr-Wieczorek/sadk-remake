@@ -120,6 +120,16 @@ public sealed class CharacterRecord
     internal int DrawnIndex = -1;
     internal bool Still;
     internal Color Colour = new(-1, -1, -1, 1), Custom;
+    // in the layer's list of records with a logic state (CharacterLayer.SetLogicState), and not yet forgotten
+    internal bool InLogical, Live = true;
+    // the world box of the look's bounds last made for a pose (CharacterLayer.BoxAt): the drawn point and the heading it was
+    // made for, the box; a sample's previous pose is mostly the current one of the sample before
+    internal Vector3 BoxAt;
+    internal float BoxHeading;
+    internal Aabb Box;
+    internal bool HasBox;
+    // half the height of its look's first mesh (CharacterLayer.BelowWaterLevel), NaN until first asked
+    internal float HalfHeight = float.NaN;
 }
 
 /// <summary>
@@ -258,7 +268,13 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// </summary>
     public void SetSpeedEffect(long id, bool on)
     {
-        if (!records.TryGetValue(id, out var r) || r.SpeedFlag == on) return;
+        if (records.TryGetValue(id, out var r)) SetSpeedEffect(r, on);
+    }
+
+    /// <inheritdoc cref="SetSpeedEffect(long, bool)"/>
+    internal void SetSpeedEffect(CharacterRecord r, bool on)
+    {
+        if (r.SpeedFlag == on) return;
         r.SpeedFlag = on;
         if (on) speedy.Add(r);
     }
@@ -270,13 +286,21 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// position of the last frame; here the latest sample's [deviation: presentation only, at most a tick apart]. False for
     /// no such character or no map.
     /// </summary>
-    public bool BelowWaterLevel(long id)
+    public bool BelowWaterLevel(long id) => records.TryGetValue(id, out var r) && BelowWaterLevel(r);
+
+    /// <inheritdoc cref="BelowWaterLevel(long)"/>
+    internal bool BelowWaterLevel(CharacterRecord r)
     {
-        if (map is null || !records.TryGetValue(id, out var r) || r.Visual is not { } v) return false;
-        if (!figureHeights.TryGetValue(v.Look, out float height))
-            figureHeights[v.Look] = height = v.Look.Meshes.Length > 0 ? v.Look.Meshes[0].GetAabb().Size.Y : 0f;
+        if (map is null || r.Visual is not { } v) return false;
+        float half = r.HalfHeight;
+        if (float.IsNaN(half))
+        {
+            if (!figureHeights.TryGetValue(v.Look, out float height))
+                figureHeights[v.Look] = height = v.Look.Meshes.Length > 0 ? v.Look.Meshes[0].GetAabb().Size.Y : 0f;
+            r.HalfHeight = half = height * 0.5f;
+        }
         var p = r.Current;
-        return height * 0.5f + p.Height + p.Drawn.Y <= map.Geometry.WaterY;
+        return half + p.Height + p.Drawn.Y <= map.Geometry.WaterY;
     }
 
     /// <summary>
@@ -612,11 +636,21 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     public bool SetLogicState(long id, Sadk.Engine.Simulation.MapPos cell, bool inside, bool aboard)
     {
         if (!records.TryGetValue(id, out var r)) return false;
+        SetLogicState(r, cell, inside, aboard);
+        return true;
+    }
+
+    /// <inheritdoc cref="SetLogicState(long, Sadk.Engine.Simulation.MapPos, bool, bool)"/>
+    internal void SetLogicState(CharacterRecord r, Sadk.Engine.Simulation.MapPos cell, bool inside, bool aboard)
+    {
         r.Cell = cell;
         r.Inside = inside;
         r.Aboard = aboard;
-        if (logical.Add(r)) r.Explored = ExploredAt(cell);
-        return true;
+        // the set is asked once per record, not every tick (a flag on the record)
+        if (r.InLogical) return;
+        r.InLogical = true;
+        logical.Add(r);
+        r.Explored = ExploredAt(cell);
     }
 
     /// <summary>
@@ -966,9 +1000,15 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     Transform3D TransformOf(CharacterRecord r, CharacterPose pose)
     {
         float s = r.Visual!.Look.Scale;
+        return new Transform3D(new Basis(Vector3.Up, -pose.Heading).Scaled(new Vector3(s, s, s)), DrawnAt(r, pose));
+    }
+
+    // where the instance transform puts a pose: its drawn point, at the sea level for a swim type
+    Vector3 DrawnAt(CharacterRecord r, CharacterPose pose)
+    {
         var at = pose.Drawn;
         if (r.SlotType is 2 or 3 && map is not null) at.Y = map.Geometry.WaterY;
-        return new Transform3D(new Basis(Vector3.Up, -pose.Heading).Scaled(new Vector3(s, s, s)), at);
+        return at;
     }
 
     // A sample of a character that follows the ground, on the ground. The original snaps the interpolated position every
@@ -1082,9 +1122,11 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     // everything of a record goes: slot, batch membership (a batch without members goes), notifier, palette, node
     void Forget(CharacterRecord r)
     {
+        r.Live = false;
         clipEvents.End(r.Id);
         sounds.Remove(r.Id);
         logical.Remove(r);
+        r.InLogical = false;
         if (r.Drawn) Unslot(r);
         LeaveBatch(r);
         notifiers?.Untrack(r);
@@ -1101,10 +1143,32 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     // the world box of a record over its last step: the look's pose bounds at the previous and the current sample
     Aabb WorldBox(CharacterRecord r)
     {
-        var bounds = r.Visual!.Look.Bounds;
-        var a = TransformOf(r, r.Previous) * bounds;
-        return r.Previous == r.Current ? a : a.Merge(TransformOf(r, r.Current) * bounds);
+        var a = BoxAt(r, r.Previous);
+        return r.Previous == r.Current ? a : a.Merge(BoxAt(r, r.Current));
     }
+
+    // the look's bounds on the instance transform of a pose (TransformOf), kept for the last pose asked: the box of a sample's
+    // previous pose is the one its current pose had at the sample before. The same arithmetic as Godot's Transform3D * Aabb
+    // (CharacterBoxes.Transformed), without its indexers
+    Aabb BoxAt(CharacterRecord r, CharacterPose pose)
+    {
+        var at = DrawnAt(r, pose);
+        if (r.HasBox && BitEqual(at, r.BoxAt) && BitConverter.SingleToInt32Bits(pose.Heading) == BitConverter.SingleToInt32Bits(r.BoxHeading))
+            return r.Box;
+        float s = r.Visual!.Look.Scale;
+        var box = CharacterBoxes.Transformed(new Transform3D(new Basis(Vector3.Up, -pose.Heading).Scaled(new Vector3(s, s, s)), at),
+            r.Visual.Look.Bounds);
+        r.BoxAt = at;
+        r.BoxHeading = pose.Heading;
+        r.Box = box;
+        r.HasBox = true;
+        return box;
+    }
+
+    static bool BitEqual(Vector3 a, Vector3 b) =>
+        BitConverter.SingleToInt32Bits(a.X) == BitConverter.SingleToInt32Bits(b.X)
+        && BitConverter.SingleToInt32Bits(a.Y) == BitConverter.SingleToInt32Bits(b.Y)
+        && BitConverter.SingleToInt32Bits(a.Z) == BitConverter.SingleToInt32Bits(b.Z);
 
     (int X, int Y) RegionOf(Vector3 p) => map!.Geometry.RegionOf(p, regionBlocks);
 
@@ -1130,5 +1194,51 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     void Report(string line)
     {
         if (reported.Add(line)) log.Add(line);
+    }
+}
+
+/// <summary>
+/// The world boxes of the character layer: a box on a transform with the arithmetic of Godot's <c>Transform3D * Aabb</c>
+/// (each axis of the result from the origin, adding the smaller and the larger of the basis row's products with the box's
+/// two corners, axis by axis in order), bit for bit the same, without its indexers (the character layer makes one per moving
+/// figure and frame).
+/// </summary>
+public static class CharacterBoxes
+{
+    /// <summary>
+    /// <paramref name="box"/> on <paramref name="t"/>, as <c>t * box</c> gives it.
+    /// </summary>
+    public static Aabb Transformed(in Transform3D t, Aabb box)
+    {
+        var min = box.Position;
+        var max = box.Position + box.Size;
+        var o = t.Origin;
+        Axis(t.Basis.Row0, min, max, o.X, out float x0, out float x1);
+        Axis(t.Basis.Row1, min, max, o.Y, out float y0, out float y1);
+        Axis(t.Basis.Row2, min, max, o.Z, out float z0, out float z1);
+        var low = new Vector3(x0, y0, z0);
+        return new Aabb(low, new Vector3(x1, y1, z1) - low);
+    }
+
+    static void Axis(Vector3 row, Vector3 min, Vector3 max, float origin, out float low, out float high)
+    {
+        low = high = origin;
+        Add(row.X * min.X, row.X * max.X, ref low, ref high);
+        Add(row.Y * min.Y, row.Y * max.Y, ref low, ref high);
+        Add(row.Z * min.Z, row.Z * max.Z, ref low, ref high);
+    }
+
+    static void Add(float e, float f, ref float low, ref float high)
+    {
+        if (e < f)
+        {
+            low += e;
+            high += f;
+        }
+        else
+        {
+            low += f;
+            high += e;
+        }
     }
 }

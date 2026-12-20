@@ -43,7 +43,19 @@ public sealed class RenderContext
     public List<string> Log { get; } = new();
 
     public RenderContext(ModContext ctx)
-        : this(ctx.Vfs, ctx.Assets ?? throw new InvalidOperationException("rendering needs the game's asset cache"), ctx.Registry, ctx.Documents) { }
+        : this(ctx.Vfs, ctx.Assets ?? throw new InvalidOperationException("rendering needs the game's asset cache"), ctx.Registry, ctx.Documents) =>
+        services = ctx.Services;
+
+    // the mod set's services, whose presentation rules the context hands on (null: a context made from its parts)
+    readonly ServiceContainer? services;
+
+    /// <summary>
+    /// The presentation rules of the mod set (docs/remake/mod-api.md M2; the set's <c>PresentationRules</c> service), what a
+    /// presentation part fetches its rules from once when it is made; <see cref="Sadk.Engine.Simulation.PresentationRules.Empty"/>
+    /// for a context made from its parts or before the set's rules are resolved.
+    /// </summary>
+    public Sadk.Engine.Simulation.PresentationRules Rules =>
+        services?.Get<Sadk.Engine.Simulation.PresentationRules>() ?? Sadk.Engine.Simulation.PresentationRules.Empty;
 
     public RenderContext(VirtualFileSystem vfs, AssetCache assets, Sadk.Engine.Registry.Registry registry, PresentationDocuments? documents)
     {

@@ -30,6 +30,31 @@ namespace Sadk.Session;
 public sealed record ClockStamp(int Tick, float NextTickTime, double Now, long Timestamp, double Rate, float TimeScale, int GameSpeed,
     bool Stalled, HangState Hang, NetTickState Net, int Owed, int NetTickLength, float? LocalTimeScale, long Control);
 
+/// <summary>
+/// What the hand-over of the records between the simulation thread and the main thread did since the host was made
+/// (<see cref="SimHost.Handovers"/>; sim-boundary.md §4.3), for a performance readout: whether a stall of the main thread made the
+/// simulation thread keep records back and compact their motion samples, and how much the main thread took at once. Every value
+/// but the maxima only grows; a reader takes the difference of two readouts. No part of the simulation.
+/// </summary>
+/// <param name="Handovers">the turns that handed records over (simulation thread)</param>
+/// <param name="KeepBacks">the hand-overs kept back on the simulation's side, behind a full queue
+/// (<see cref="SimHostOptions.RecordQueueLimit"/>) or behind others kept back</param>
+/// <param name="Thinned">the kept-back records that lost superseded motion samples and were compacted</param>
+/// <param name="ThinnedAgain">of those, records compacted before (their samples copied once more)</param>
+/// <param name="CompactedArrays">the motion arrays the compaction made (a record with samples left)</param>
+/// <param name="SamplesCopied">the motion samples copied into those arrays</param>
+/// <param name="PoolRebuilds">the hand-overs whose list of pooled motion arrays was made again without a freed one</param>
+/// <param name="Releases">the times the kept-back records followed into the queue at once</param>
+/// <param name="ReleasedMost">the most records that followed at once</param>
+/// <param name="WaitingMost">the most records that waited in the queue for the main thread</param>
+/// <param name="KeptBackMost">the most records kept back at the end of a turn</param>
+/// <param name="Takes">the main thread's advances that took records</param>
+/// <param name="TakenRecords">the records they took</param>
+/// <param name="TakenMost">the most records one advance took</param>
+public readonly record struct HandoverCounts(long Handovers, long KeepBacks, long Thinned, long ThinnedAgain, long CompactedArrays,
+    long SamplesCopied, long PoolRebuilds, long Releases, long ReleasedMost, long WaitingMost, long KeptBackMost, long Takes,
+    long TakenRecords, long TakenMost);
+
 /// <remarks>
 /// <para>
 /// The simulation on its own clock (docs/remake/sim-boundary.md §4.3; the maintainer's decision 2026-12-17, pattern 3). From
@@ -141,7 +166,8 @@ public sealed partial class SimHost
         foreach (var h in takenLast) Return(h);
         takenNow.Clear();
         takenLast.Clear();
-        while (motionBack.TryDequeue(out var array)) FreeMotion(array);
+        long t = timestamp();
+        while (motionBack.TryDequeue(out var array)) FreeMotion(array, t);
         Volatile.Write(ref waiting, 0);
         published.Clear();
         // the requests still waiting are served, and the reads are live again: no thread publishes (the match's teardown)
@@ -198,7 +224,7 @@ public sealed partial class SimHost
     {
         long asked = Interlocked.Read(ref idleAsked);
         Interlocked.Increment(ref turns);
-        while (motionBack.TryDequeue(out var array)) FreeMotion(array);
+        while (motionBack.TryDequeue(out var array)) FreeMotion(array, t);
         ServeInbox();
         bool stands = paused || held;
         float scale = TimeScaleOver(world.Session.GameSpeed);
@@ -301,6 +327,42 @@ public sealed partial class SimHost
 
     int keptRecords, keptSamples;
 
+    /// <summary>
+    /// What the hand-over did since the host was made (<see cref="HandoverCounts"/>), for a performance readout: the simulation
+    /// thread's counts and the main thread's, each written by its own thread only and read here one by one, so two of them may
+    /// be a turn apart. They are no part of the simulation: not hashed, not saved, in no record.
+    /// </summary>
+    public HandoverCounts Handovers => new(
+        Volatile.Read(ref counts.Handovers), Volatile.Read(ref counts.KeepBacks), Volatile.Read(ref counts.Thinned),
+        Volatile.Read(ref counts.ThinnedAgain), Volatile.Read(ref counts.CompactedArrays), Volatile.Read(ref counts.SamplesCopied),
+        Volatile.Read(ref counts.PoolRebuilds), Volatile.Read(ref counts.Releases), Volatile.Read(ref counts.ReleasedMost),
+        Volatile.Read(ref counts.WaitingMost), Volatile.Read(ref counts.KeptBackMost),
+        Volatile.Read(ref takeCounts.Takes), Volatile.Read(ref takeCounts.Records), Volatile.Read(ref takeCounts.Most));
+
+    // the simulation thread's counts of the hand-over (HandoverCounts)
+    struct SimCounts
+    {
+        public long Handovers, KeepBacks, Thinned, ThinnedAgain, CompactedArrays, SamplesCopied, PoolRebuilds, Releases, ReleasedMost,
+            WaitingMost, KeptBackMost;
+    }
+
+    // the main thread's counts of its takes (HandoverCounts)
+    struct TakeCounts
+    {
+        public long Takes, Records, Most;
+    }
+
+    SimCounts counts;
+    TakeCounts takeCounts;
+
+    // a count of the owning thread, raised and published for the readers on other threads
+    static void Raise(ref long count, long by = 1) => Volatile.Write(ref count, count + by);
+
+    static void RaiseTo(ref long most, long value)
+    {
+        if (value > most) Volatile.Write(ref most, value);
+    }
+
     ClockStamp StampNow(long t, bool stands)
     {
         float scale = TimeScaleOver(world.Session.GameSpeed);
@@ -325,25 +387,34 @@ public sealed partial class SimHost
         {
             var h = new Handover(published.ToArray(), s, TakeMotion(), patcher.TakeRented());
             published.Clear();
+            Raise(ref counts.Handovers);
             if (backlog.Count == 0 && Volatile.Read(ref waiting) < options.RecordQueueLimit) Send(h);
-            else KeepBack(h);
+            else KeepBack(h, t);
         }
         // the main thread has taken records since the first was kept back: all of them follow, in order
         if (backlog.Count > 0 && Volatile.Read(ref takes) != backlogTakes)
         {
-            foreach (var h in backlog) Send(h);
+            long released = 0;
+            foreach (var h in backlog)
+            {
+                released += h.Records.Length;
+                Send(h);
+            }
             backlog.Clear();
             newest.Clear();
+            Raise(ref counts.Releases);
+            RaiseTo(ref counts.ReleasedMost, released);
         }
         Volatile.Write(ref keptRecords, backlog.Count == 0 ? 0 : backlog.Sum(static h => h.Records.Length));
         Volatile.Write(ref keptSamples, newest.Count);
-        MeasureMotionOut();
+        RaiseTo(ref counts.KeptBackMost, keptRecords);
+        TrimMotion(t);
         stamp = s;
     }
 
     void Send(Handover h)
     {
-        Interlocked.Add(ref waiting, h.Records.Length);
+        RaiseTo(ref counts.WaitingMost, Interlocked.Add(ref waiting, h.Records.Length));
         arrived.Enqueue(h);
     }
 
@@ -351,8 +422,9 @@ public sealed partial class SimHost
     // superseded (a position at a tick nobody will draw) and goes; a sample without a newer one stays in its record (an
     // animal that stopped, a settler that went in). The records that lost samples keep the rest in an array of their own and
     // give their pooled one back at once, so what is kept back holds one sample per entity at most.
-    void KeepBack(Handover h)
+    void KeepBack(Handover h, long t)
     {
+        Raise(ref counts.KeepBacks);
         if (backlog.Count == 0) backlogTakes = Volatile.Read(ref takes);
         backlog.Add(h);
         thinned.Clear();
@@ -379,6 +451,12 @@ public sealed partial class SimHost
             foreach (var m in samples)
                 if (m.Id.IsValid) left++;
             var own = left == 0 ? Array.Empty<MotionSample>() : new MotionSample[left];
+            Raise(ref counts.Thinned);
+            if (left > 0)
+            {
+                Raise(ref counts.CompactedArrays);
+                Raise(ref counts.SamplesCopied, left);
+            }
             int n = 0;
             foreach (var m in samples)
             {
@@ -387,15 +465,20 @@ public sealed partial class SimHost
                 newest[m.Id.Value] = (kept, r, n++);
             }
             // the record's pooled array is free again (a record of an own array has none among the hand-over's)
+            bool again = true;
             if (MemoryMarshal.TryGetArray(record.Motion, out ArraySegment<MotionSample> pooled) && pooled.Array is { } array)
             {
                 int index = Array.IndexOf(kept.Motion, array);
                 if (index >= 0)
                 {
+                    again = false;
+                    if (kept.Motion.Length > 1) Raise(ref counts.PoolRebuilds);
                     kept.Motion = kept.Motion.Length == 1 ? Array.Empty<MotionSample[]>() : kept.Motion.Where((_, k) => k != index).ToArray();
-                    FreeMotion(array);
+                    FreeMotion(array, t);
                 }
             }
+            // a record thinned before holds an own array already: its samples were copied once more
+            if (again) Raise(ref counts.ThinnedAgain);
             record.Motion = own;
         }
     }
@@ -430,6 +513,12 @@ public sealed partial class SimHost
         }
         // the main thread takes again: what was kept back follows (the simulation thread compares the count)
         Interlocked.Increment(ref takes);
+        if (takenRecords.Count > 0)
+        {
+            Raise(ref takeCounts.Takes);
+            Raise(ref takeCounts.Records, takenRecords.Count);
+            RaiseTo(ref takeCounts.Most, takenRecords.Count);
+        }
         for (int i = 0; i < takenRecords.Count; i++) takenRecords[i].MoreFollow = i < takenRecords.Count - 1;
         MirrorRecords(takenRecords);
         PumpSaves();

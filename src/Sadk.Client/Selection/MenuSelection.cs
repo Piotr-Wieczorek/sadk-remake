@@ -82,13 +82,16 @@ public sealed class MenuSelection
     /// <param name="submit">sends a command of the local player; false when it was dropped</param>
     /// <param name="host">the host whose simulation thread answers the selection's questions (<see cref="Answer{TResult}"/>), null:
     /// they are answered against <paramref name="world"/> at once</param>
+    /// <param name="decisions">the mod set's decisions of the box and the actions (<see cref="SelectionDecisions.From"/>), null:
+    /// the base game's</param>
     public MenuSelection(Func<IWorldView> world, int local, Func<MapPos, uint> flags, Func<IGameCommand, bool> submit,
-                         Func<ISimHost?>? host = null)
+                         Func<ISimHost?>? host = null, SelectionDecisions? decisions = null)
     {
         this.world = world;
         Local = local;
         this.flags = flags;
         this.submit = submit;
+        Decisions = decisions ?? SelectionDecisions.Base;
         answers = new StandingAnswers(host ?? (static () => null), world);
         questions = new Questions(host ?? (static () => null), world);
     }
@@ -97,8 +100,14 @@ public sealed class MenuSelection
     /// A copy of a selection for the thread that holds the world (<see cref="Load"/> gives it a question's state): what the
     /// boxes' and the actions' reading functions are called with. It sends nothing and raises no event.
     /// </summary>
-    internal static MenuSelection Reader() => new(static () => throw new InvalidOperationException("a reader has no world before Load"),
-        0, static _ => 0, static _ => false);
+    internal static MenuSelection Reader(SelectionDecisions decisions) =>
+        new(static () => throw new InvalidOperationException("a reader has no world before Load"), 0, static _ => 0, static _ => false, null, decisions);
+
+    /// <summary>
+    /// The decisions the selection's box and its actions are chosen by (<see cref="ISelectionBoxRule"/>,
+    /// <see cref="ISelectionActionsRule"/>), the same for its copies on the thread that holds the world.
+    /// </summary>
+    public SelectionDecisions Decisions { get; }
 
     /// <summary>
     /// The copy takes the question's state and the live world it reads.
@@ -293,7 +302,8 @@ public sealed class MenuSelection
     public event Action<SelectionTarget>? PreviewRequested;
 
     /// <summary>
-    /// A sound of the interface (<c>uiClick0</c>, <c>uiCancel</c>), by name; the match plays it on the interface bus
+    /// A sound of the interface by role (<see cref="Sadk.Presentation.Audio.UiSounds.Click"/>, <see cref="Sadk.Presentation.Audio.UiSounds.Cancel"/>:
+    /// <c>uiClick0</c>, <c>uiCancel</c> in core.game's <c>audio/ui.xml</c>); the match plays it on the interface bus
     /// (<c>UiResourceManager::PlaySoundByName</c> S 00494180).
     /// </summary>
     public event Action<string>? Sound;
@@ -332,7 +342,7 @@ public sealed class MenuSelection
         Cell = c;
         int asked = ++epoch;
         changing++;
-        questions.Ask(new SelectionPickQuery(State(), c, hits), pick =>
+        questions.Ask(new SelectionPickQuery(State(), c, hits, Decisions), pick =>
         {
             changing--;
             if (asked != epoch) return;
@@ -386,7 +396,7 @@ public sealed class MenuSelection
     {
         int asked = ++epoch;
         changing++;
-        questions.Ask(new SelectionRefreshQuery(State()), choice =>
+        questions.Ask(new SelectionRefreshQuery(State(), Decisions), choice =>
         {
             changing--;
             if (asked == epoch) Apply(choice, refreshPanel);
@@ -448,7 +458,7 @@ public sealed class MenuSelection
         ClearActions();
         bool answered = false;
         changing++;
-        questions.Ask(new SelectionKindQuery(State(), kind), choice =>
+        questions.Ask(new SelectionKindQuery(State(), kind, Decisions), choice =>
         {
             changing--;
             answered = true;
@@ -493,12 +503,12 @@ public sealed class MenuSelection
     }
 
     /// <summary>
-    /// <c>MenuSelection::Cancel</c> S 006162e0: the sound <c>uiCancel</c> unless silent, mode 1, the street mode cancelled when
+    /// <c>MenuSelection::Cancel</c> S 006162e0: the sound <c>uiCancel</c> (the role <see cref="Sadk.Presentation.Audio.UiSounds.Cancel"/>) unless silent, mode 1, the street mode cancelled when
     /// it has waypoints and is not cancelled yet (deferred when silent), the selection reset.
     /// </summary>
     public void Cancel(bool silent)
     {
-        if (!silent) Sound?.Invoke("uiCancel");
+        if (!silent) Sound?.Invoke(Sadk.Presentation.Audio.UiSounds.Cancel);
         Mode = 1;
         if (Street is { Cancelled: false, Ended: false } s && s.Waypoints.Count > 0)
         {
@@ -559,11 +569,11 @@ public sealed class MenuSelection
             switch (r)
             {
                 case StreetClick.Accepted:
-                    Sound?.Invoke("uiClick0");
+                    Sound?.Invoke(Sadk.Presentation.Audio.UiSounds.Click);
                     PanelClosed?.Invoke();
                     break;
                 case StreetClick.Refused:
-                    Sound?.Invoke("uiCancel");
+                    Sound?.Invoke(Sadk.Presentation.Audio.UiSounds.Cancel);
                     break;
                 case StreetClick.LastWaypoint:
                     Reset();
@@ -663,7 +673,7 @@ public sealed class MenuSelection
         if (factsQuestion?.State is not { } asked || asked.Mode != Mode || asked.Target != Target || asked.GameTarget != GameTarget
             || asked.SceneTarget != SceneTarget || asked.Cell != Cell || asked.CellFlags != cellFlags || asked.Kind != Kind
             || asked.ChoosesTargets != chooses || !asked.Actions.SequenceEqual(actions))
-            factsQuestion = new SelectionFactsQuery(State());
+            factsQuestion = new SelectionFactsQuery(State(), Decisions);
         return watchedFacts.TryAnswer(answers.Host, world(), factsQuestion, out var facts) ? facts : null;
     }
 
@@ -745,7 +755,7 @@ public sealed class MenuSelection
             return (false, -1);
         }
         ActionFact now = default;
-        questions.Ask(new SelectionAvailabilityQuery(State(), action), fact => now = fact);
+        questions.Ask(new SelectionAvailabilityQuery(State(), action, Decisions), fact => now = fact);
         return (now.Available, now.Code);
     }
 
@@ -759,7 +769,7 @@ public sealed class MenuSelection
         if (reading is { } live) return live.Shown(this, actions[button]);
         if (answers.Host is { Threaded: true }) return button < buttons.Count ? buttons[button].Shown : actions[button];
         ActionFact now = default;
-        questions.Ask(new SelectionButtonQuery(State(), actions[button]), fact => now = fact);
+        questions.Ask(new SelectionButtonQuery(State(), actions[button], Decisions), fact => now = fact);
         return now.Shown;
     }
 

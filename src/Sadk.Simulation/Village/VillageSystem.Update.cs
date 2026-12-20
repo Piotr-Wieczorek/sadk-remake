@@ -159,6 +159,7 @@ public sealed partial class VillageSystem
     /// search, the settler spawn, the military's countdown, a store's or barracks' stock keeping, the sacrifice (working mode 9,
     /// <see cref="IVillageSacrifices.UpdateBuilding"/>) and the hit points. The type is read after the upgrade, which may have
     /// replaced it.
+    /// [decision: closed — a step of the village's tick, one call per building per tick]
     /// </summary>
     void UpdateBuilding(Building b)
     {
@@ -186,6 +187,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>Building::UpdateWorkerRequest</c> S 0055ccd0: the ticker always ticks; when it fires, the worker count differs from the
     /// type's limit and the building has no open order at all, an order for the type's worker good is created.
+    /// [decision: closed — a step of Building::Update in the village's tick, one call per building per tick]
     /// </summary>
     void UpdateWorkerRequest(Building b)
     {
@@ -204,7 +206,9 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>Building::UpdateDepositSearch</c> S 0055bfb0: below 100 (the signed <c>CMP 0x64; JL</c> at 0055bfba) the counter goes
     /// up; otherwise it goes to 0 and a building of mode 1 or 2 (<see cref="IWorkBehaviour.LinksDeposit"/>) without a linked
-    /// deposit, whose product's mining good has deposits, links the nearest free deposit of that good within its working radius.
+    /// deposit, whose product's mining good has deposits, links the nearest free deposit of that good within its working radius
+    /// (the area as <c>work.area</c> answers, <see cref="WorkSearch.Deposit"/>).
+    /// [decision: closed — a step of Building::Update in the village's tick; the area is work.area's]
     /// </summary>
     void UpdateDepositSearch(Building b)
     {
@@ -217,15 +221,19 @@ public sealed partial class VillageSystem
         var d = b.Definition;
         if (!WorkOf(d).LinksDeposit) return;
         if (MiningGoodOf(d) is not { } mining || mining.Definition is not GoodDef { EnableDeposits: true } || b.Deposit.IsValid) return;
-        if (ResourceSys?.FindNearestFreeDeposit(b.Cell, mining, d.Production.WorkingRadius) is not { } found) return;
+        if (ResourceSys is null) return;
+        var area = WorkAreas.Of(b, WorkSearch.Deposit, b.Cell, d.Production.WorkingRadius);
+        if (ResourceSys.FindNearestFreeDeposit(area.Center, mining, area.Radius) is not { } found) return;
         b.Deposit = found.Id;
         ResourceSys.Reserve(found, b.Id);
     }
 
     /// <summary>
     /// <c>Building::UpdateHuntTargetSearch</c> S 0055c050, right after the deposit search: at 0 (just wrapped) a hunter (mode 7,
-    /// <see cref="IWorkBehaviour.HuntsAnimal"/>) without a linked animal links the nearest huntable animal within its working radius; otherwise the counter goes up. The
+    /// <see cref="IWorkBehaviour.HuntsAnimal"/>) without a linked animal links the nearest huntable animal within its working radius
+    /// (the area as <c>work.area</c> answers, <see cref="WorkSearch.Prey"/>); otherwise the counter goes up. The
     /// two searches together run every 51 ticks, first in the 51st update of the finished branch (§3.9).
+    /// [decision: closed — a step of Building::Update in the village's tick; the area is work.area's]
     /// </summary>
     void UpdateHuntTargetSearch(Building b)
     {
@@ -236,7 +244,9 @@ public sealed partial class VillageSystem
         }
         var d = b.Definition;
         if (!WorkOf(d).HuntsAnimal || b.Animal.IsValid) return;
-        if (ResourceSys?.FindNearestHuntableAnimal(b.Owner, OwnerTribe(b), b.Cell, d.Production.WorkingRadius) is not { } found) return;
+        if (ResourceSys is null) return;
+        var area = WorkAreas.Of(b, WorkSearch.Prey, b.Cell, d.Production.WorkingRadius);
+        if (ResourceSys.FindNearestHuntableAnimal(b.Owner, OwnerTribe(b), area.Center, area.Radius) is not { } found) return;
         b.Animal = found.Id;
         ResourceSys.LinkHunter(found, b.Id);
     }
@@ -244,9 +254,11 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>Building::UpdateResourceSearch</c> S 0055ded0 (mines): its own counter, 101 ticks (below 100 it goes up, the signed
     /// <c>CMP 0x64; JL</c> at 0055df09); with a worker, no linked cell, a
-    /// product and not a catapult the nearest cell of the product's mining good within the working radius is linked; when none
+    /// product and not a catapult the nearest cell of the product's mining good within the working radius (the area as
+    /// <c>work.area</c> answers, <see cref="WorkSearch.MineCell"/>) is linked; when none
     /// is found, production is on and the productivity is below 0.5, <c>!No resources found.</c> (category 3) is posted or
     /// refreshed at the building.
+    /// [decision: closed — a step of Building::Update in the village's tick; the area is work.area's]
     /// </summary>
     void UpdateResourceSearch(Building b)
     {
@@ -258,9 +270,12 @@ public sealed partial class VillageSystem
         b.ResourceSearchCounter = 0;
         var d = b.Definition;
         if (b.WorkerCount < 1 || !b.FieldConnection.IsNone || d.Production.Product.Good is null || d.Military.Catapult) return;
-        var cell = MiningGoodOf(d) is { Id: var type }
-            ? World.System<MapSystem>().FindNearestResourceCell(b.Cell, type, d.Production.WorkingRadius)
-            : MapPos.None;
+        var cell = MapPos.None;
+        if (MiningGoodOf(d) is { Id: var type })
+        {
+            var area = WorkAreas.Of(b, WorkSearch.MineCell, b.Cell, d.Production.WorkingRadius);
+            cell = World.System<MapSystem>().FindNearestResourceCell(area.Center, type, area.Radius);
+        }
         if (!cell.IsNone)
         {
             b.FieldConnection = cell;
@@ -279,6 +294,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>SettlerSpawn::Update</c> S 00564780: the spawn cooldown down to 0, the healing timer of stored soldiers +2 and, past the
     /// regeneration rate, their remembered values healed (<see cref="HealStoredSoldiers"/>).
+    /// [decision: closed — a step of Building::Update in the village's tick, one call per building per tick]
     /// </summary>
     void UpdateSettlerSpawn(Building b)
     {
@@ -290,6 +306,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>Military::Update</c> S 005609b0 (§3.5): the military's upkeep (<see cref="Garrisons.UpdateBuilding"/>); without a
     /// military only the destroy countdown: a headquarters type skips it; a countdown above 0 goes down by one.
+    /// [decision: closed — a step of Building::Update in the village's tick; the military's upkeep is Garrisons.UpdateBuilding]
     /// </summary>
     void UpdateMilitary(Building b)
     {
@@ -318,6 +335,7 @@ public sealed partial class VillageSystem
     /// hit points are below the type's <c>health</c>, <c>lastRegenTick = tick</c>; then, unless a cinematic runs
     /// (<c>GameSystem+0xec</c>, <see cref="IVillageSacrifices.CinematicActive"/>), one hit point more and the change handler.
     /// During a cinematic the timer so restarts without the point.
+    /// [decision: closed — a step of Building::Update in the village's tick, one call per building per tick]
     /// </summary>
     void UpdateHitpoints(Building b)
     {
@@ -342,6 +360,7 @@ public sealed partial class VillageSystem
     /// <c>Hitpoints::OnChanged</c> S 0055b8b0: the input requests rebalanced when production is on (<c>AdjustInputRequest</c>
     /// S 00565620), the input stock clamped for a type that is not a depot (<c>ClampStockToLimit</c> S 0055b090), and the
     /// building removed below 1 hit point.
+    /// [decision: closed — the change handler of ApplyBuildingDamage and the regeneration; a mod changes hit points through ApplyBuildingDamage]
     /// </summary>
     internal void OnHitpointsChanged(Building b)
     {
@@ -351,13 +370,15 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// The first half of <c>Hitpoints::OnChanged</c> S 0055b8b0: the input requests rebalanced when production is on, the input
-    /// stock clamped for a type that is not a depot, both to the hit-point-scaled stock limit.
+    /// The first half of <c>Hitpoints::OnChanged</c> S 0055b8b0: the input requests rebalanced when production is on (through
+    /// the building's production cycle, <see cref="IProductionCycle.RebalanceInputs"/>), the input stock clamped for a type that
+    /// is not a depot, both to the hit-point-scaled stock limit.
+    /// [decision: closed — a step of the hit points' change handler and of ChangeType]
     /// </summary>
     internal void FitInputsToLimit(Building b)
     {
         var d = b.Definition;
-        if (b.ProductionEnabled) Production.RebalanceInputs(ProductionOf(b));
+        if (b.ProductionEnabled) CycleOf(b).RebalanceInputs(ProductionOf(b));
         if (!d.Depot) b.InputStock.ClampEntriesTo(ProductionRules.HpScaledStockLimit(d, b.Hitpoints));
     }
 

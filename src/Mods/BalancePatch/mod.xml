@@ -2,7 +2,7 @@
     <Title>Balance patch</Title>
     <Description>New values for barracks, watchtowers, soldiers and sacrifices, and scholars search for ore a little farther from their flag. It changes the simulation: every player of a match needs it.</Description>
     <Dependencies>
-        <Requires id="core.game" version="^0.3"/>
+        <Requires id="core.game" version="^0.4"/>
     </Dependencies>
     <Assemblies>
         <Simulation>bin/BalancePatch.dll</Simulation>

@@ -283,6 +283,7 @@ public sealed partial class StreetPath
     /// the cells (the street getters S 00669900, S 006699f0, S 00669760 and the segment copy push back; only
     /// <see cref="ReplanFromCurrentCell"/> and <see cref="Reset"/> empty the vector), index <c>count − 1</c> (the start cell
     /// of the new leg), valid. A failed plan leaves the cells and the index as they are.
+    /// [decision: closed — a step of the street path's start; its costs are net.routing's]
     /// </summary>
     void ComputeRoute(GridCell from, IStreetNetwork net)
     {

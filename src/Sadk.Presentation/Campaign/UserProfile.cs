@@ -19,9 +19,17 @@ namespace Sadk.Presentation.Campaign;
 /// kept as they are.
 /// </para>
 /// <para>
-/// Mods reach the profile through <see cref="Current"/>: a mod's campaign keeps its maps' states in the same
-/// <see cref="MapStates"/> under its own map names, so prerequisites may name maps of any campaign.
+/// The profile is a service of the mod set (the host provides it, <c>ModHost.ProvideServices</c>): a mod reaches it with
+/// <c>ctx.Services.Get&lt;UserProfile&gt;()</c>. A mod's campaign keeps its maps' states in the same <see cref="MapStates"/>
+/// under its own map names, so prerequisites may name maps of any campaign; anything else a mod keeps per player goes in a
+/// section of its own (<see cref="Section"/>), which stays in the file while the mod is not loaded.
 /// </para>
+/// <code><![CDATA[
+/// var profile = ctx.Services.Get<UserProfile>()!;
+/// var mine = profile.Section("mymod");          // <mymod/> under the profile's root, made when missing
+/// mine.SetAttributeValue("visits", (int?)mine.Attribute("visits") + 1 ?? 1);
+/// profile.Save();
+/// ]]></code>
 /// </summary>
 [ModApi]
 public sealed class UserProfile
@@ -52,7 +60,8 @@ public sealed class UserProfile
     }
 
     /// <summary>
-    /// The player's profile, read from the user folder on first use (an empty one when there is no file yet).
+    /// The player's profile, read from the user folder on first use (an empty one when there is no file yet): the one the game
+    /// provides as the set's service. Code with a mod's context asks the services instead.
     /// </summary>
     public static UserProfile Current
     {
@@ -117,6 +126,60 @@ public sealed class UserProfile
     /// <c>+0xb0</c>: the state of every map ever loaded (<c>UserMapStates</c>).
     /// </summary>
     public UserMapStates MapStates { get; }
+
+    /// <summary>
+    /// The names of the profile's own elements, which no section may take.
+    /// </summary>
+    public static IReadOnlyList<string> OwnElements { get; } = ["LastSave", "Campaign", "MapStates"];
+
+    /// <summary>
+    /// A mod's section of the profile: the element <paramref name="name"/> under the profile's root (your mod's id, or a name
+    /// that starts with it), made empty when the file has none. Change it and call <see cref="Save"/>; the profile writes it as
+    /// it stands, and keeps it while the mod that wrote it is not loaded.
+    /// </summary>
+    /// <exception cref="ArgumentException">the name is one of the profile's own (<see cref="OwnElements"/>) or no XML name</exception>
+    public XElement Section(string name)
+    {
+        CheckSection(name);
+        var root = document.Root!;
+        if (root.Element(name) is { } e) return e;
+        e = new XElement(name);
+        root.Add(e);
+        return e;
+    }
+
+    /// <summary>
+    /// Whether the profile has the section <paramref name="name"/> (<see cref="Section"/>).
+    /// </summary>
+    public bool HasSection(string name)
+    {
+        CheckSection(name);
+        return document.Root!.Element(name) is not null;
+    }
+
+    /// <summary>
+    /// Takes the section <paramref name="name"/> away (written with the next <see cref="Save"/>); false when there was none.
+    /// </summary>
+    public bool RemoveSection(string name)
+    {
+        CheckSection(name);
+        if (document.Root!.Element(name) is not { } e) return false;
+        e.Remove();
+        return true;
+    }
+
+    static void CheckSection(string name)
+    {
+        if (OwnElements.Contains(name, StringComparer.Ordinal)) throw new ArgumentException($"\"{name}\" is the profile's own element", nameof(name));
+        try
+        {
+            System.Xml.XmlConvert.VerifyName(name);
+        }
+        catch (System.Xml.XmlException)
+        {
+            throw new ArgumentException($"\"{name}\" is no XML name", nameof(name));
+        }
+    }
 
     /// <summary>
     /// A profile kept in memory only (never written).

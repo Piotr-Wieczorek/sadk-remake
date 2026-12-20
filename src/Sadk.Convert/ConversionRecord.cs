@@ -3,6 +3,10 @@ using System.Text.Json.Serialization;
 
 namespace Sadk.Convert;
 
+/// <summary>
+/// A file a job wrote: its path in the conversion folder (<c>data/…</c>, <c>mods/&lt;owner&gt;/…</c>) and the SHA-256 of its bytes.
+/// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed record OutputRecord(string Path, string Sha256);
 
 public sealed record SourceRecord(string Path, long Size, long ModifiedTicks, string Sha256);
@@ -11,11 +15,23 @@ public sealed class JobRecord
 {
     public string Name { get; set; } = "";
     public string Kind { get; set; } = "";
+
+    /// <summary>
+    /// The mod whose kind made the job; null for the engine's (<see cref="OwnerOrEngine"/>), so the base game's record has no
+    /// such field.
+    /// </summary>
+    public string? Owner { get; set; }
     public int Version { get; set; }
     public List<string> Sources { get; set; } = new();
     public List<string>? Dependencies { get; set; }
     public List<OutputRecord> Outputs { get; set; } = new();
     public string? Error { get; set; }
+
+    /// <summary>
+    /// <see cref="Owner"/>, or <see cref="Sadk.Engine.EngineIds.Owner"/> for the engine's jobs.
+    /// </summary>
+    [JsonIgnore]
+    public string OwnerOrEngine => Owner ?? Sadk.Engine.EngineIds.Owner;
 }
 
 /// <summary>

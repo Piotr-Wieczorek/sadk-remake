@@ -45,6 +45,7 @@ public sealed class TrainingSlot
     /// <summary>
     /// <c>VillageSoldierTrainingSlot_Start</c> S 00569d50: the cost list leaves the input stock (<c>Stock::RemoveList</c>) and
     /// is requested again at once (<c>NeedGoods::AddRequests</c>), then the slot runs.
+    /// [decision: closed — a step of the barracks' cycle (village.training), which a mod's cycle replaces]
     /// </summary>
     internal void Start(Stock input, Village.Kernels.IWareRequests requests)
     {
@@ -60,6 +61,7 @@ public sealed class TrainingSlot
     /// <c>VillageSoldierTrainingSlot_Finish</c> S 00569d10: one unit of the soldier good into the output stock
     /// (<c>Stock::AddOne</c>), the owner's statistics told (<c>Statistics::AddGoodAmount(owner, good, 1)</c>), the slot stops.
     /// Returns the good trained (for <see cref="SoldierTrained"/>), null for a slot without a good.
+    /// [decision: closed — a step of the barracks' cycle (village.training), which a mod's cycle replaces]
     /// </summary>
     internal RegistryEntry? Finish(Stock output, Action<RegistryEntry> produced)
     {
@@ -75,6 +77,7 @@ public sealed class TrainingSlot
 
     /// <summary>
     /// <c>SoldierTrainingSlot::Store</c> S 00569db0 (<c>VillageTraining</c> v0): enabled, the good, running.
+    /// [decision: closed — format]
     /// </summary>
     internal void Save(SaveWriter w)
     {

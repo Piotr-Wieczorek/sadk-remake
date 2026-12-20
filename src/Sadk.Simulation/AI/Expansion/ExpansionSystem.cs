@@ -11,8 +11,10 @@ namespace Core.Game.AI.Expansion;
 
 /// <summary>
 /// <c>NAI::ExpansionSystem</c> (<c>Player+0x2c</c>; ai-player.md §3.8; read 2026-10-16): the arbiter of the expansion requests.
-/// Four producers each hold one <see cref="ExpansionTarget"/>: 1 the <see cref="AiResourceSystem"/>, 2 the cells' CellExpansion,
-/// 3 <see cref="NeedsArrangement"/>, 4 the attack execution's fallback (<see cref="Military.AiMilitarySystem.AttackExpansionTarget"/>).
+/// The producers (<see cref="IExpansionProducer"/>, the match's <see cref="ComputerPlayerSystem.ExpansionProducers"/>) each
+/// hold one <see cref="ExpansionTarget"/> per player: the original's four, 1 the <see cref="AiResourceSystem"/>, 2 the cells'
+/// CellExpansion, 3 <see cref="NeedsArrangement"/>, 4 the attack execution's fallback
+/// (<see cref="Military.AiMilitarySystem.AttackExpansionTarget"/>), and a mod's after them.
 /// <see cref="MilitaryBuildingCreation"/> consumes the current target and reports the result.
 /// </summary>
 public sealed class ExpansionSystem
@@ -34,7 +36,8 @@ public sealed class ExpansionSystem
     public ExpansionTarget Candidate { get; } = new();
 
     /// <summary>
-    /// +0x34: the producer of the request in work (0 none, 1 resources, 2 cells, 3 need arrangement, 4 attack execution).
+    /// +0x34: the producer of the request in work, its <see cref="IExpansionProducer.Id"/> (0 none, 1 resources, 2 cells,
+    /// 3 need arrangement, 4 attack execution, a mod's above).
     /// </summary>
     public int Source { get; private set; }
 
@@ -45,6 +48,7 @@ public sealed class ExpansionSystem
 
     /// <summary>
     /// <c>Init_Member38_SetFlag8</c> S 00590bd0: the expedition and the system active.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -57,6 +61,7 @@ public sealed class ExpansionSystem
     /// <c>MilitarySystem::Deactivate</c>), in this order: a set current target's kind 0 and a set candidate's kind 0 (only the
     /// kind: <c>Generic_SetMode04_0</c> S 00774b90, guarded by kind != 0; position and time stay), the expedition inactive
     /// (S 0058c1d0), no source (+0x34 = 0), inactive.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Deactivate()
     {
@@ -69,22 +74,21 @@ public sealed class ExpansionSystem
 
     /// <summary>
     /// <c>ExpansionSystem::Update(t)</c> S 00590fd0: only with the player's <c>expansionEnabled</c>; every 211 ticks the expedition;
-    /// every 29 ticks, without a source, the oldest of the four requests becomes the candidate (<see cref="ConsiderCandidate"/>,
-    /// the best time from <c>FLT_MAX</c>, strictly older), else a set candidate is promoted to <see cref="Current"/> and its kind
-    /// cleared (only the kind: <c>Generic_SetMode04_0</c> S 00774b90). The source stays until the result is reported.
+    /// every 29 ticks, without a source, the oldest of the producers' requests (the original's four, in the order of their
+    /// ids, then a mod's) becomes the candidate (<see cref="ConsiderCandidate"/>, the best time from <c>FLT_MAX</c>, strictly
+    /// older), else a set candidate is promoted to <see cref="Current"/> and its kind cleared (only the kind:
+    /// <c>Generic_SetMode04_0</c> S 00774b90). The source stays until the result is reported.
     /// </summary>
-    internal void Update(uint t)
+    public void Update(uint t)
     {
         if (!player.ExpansionEnabled) return;
-        if (t % 211 == 0) Expedition.UpdateShipRoutes(player);
-        if (t % 29 != 0) return;
+        if (AiPlayer.Due(t, player.Periods.ShipRoutes)) Expedition.UpdateShipRoutes(player);
+        if (!AiPlayer.Due(t, player.Periods.Expansion)) return;
         if (Source == 0)
         {
             float best = float.MaxValue;
-            ConsiderCandidate(1, player.ResourceAi.Target, ref best);
-            ConsiderCandidate(2, player.Cells.CellExpansionTarget, ref best);
-            ConsiderCandidate(3, player.NeedsArrangement.Target, ref best);
-            ConsiderCandidate(4, player.Military.AttackExpansionTarget, ref best);
+            foreach (var producer in player.System.ExpansionProducerTable)
+                ConsiderCandidate(producer.Id, producer.TargetOf(player), ref best);
             return;
         }
         if (Candidate.Kind != 0)
@@ -97,7 +101,7 @@ public sealed class ExpansionSystem
     /// <summary>
     /// <c>ExpansionSystem::ConsiderCandidate</c> S 00590f80: a set request with a timestamp below the best becomes the candidate.
     /// </summary>
-    void ConsiderCandidate(int source, ExpansionTarget target, ref float best)
+    public void ConsiderCandidate(int source, ExpansionTarget target, ref float best)
     {
         if (target.Kind == 0 || !(target.Time < best)) return;
         Candidate.CopyFrom(target);
@@ -106,35 +110,29 @@ public sealed class ExpansionSystem
     }
 
     /// <summary>
-    /// <c>ExpansionSystem::OnExpansionSucceeded</c> S 00590c30: the resource system halves its failure counter of the target's
-    /// low-res resource cell and drops its request; the cells and the need arrangement drop theirs (kind 0); the attack execution
-    /// clears its fallback; then no source and the current target's kind 0.
+    /// <c>ExpansionSystem::OnExpansionSucceeded</c> S 00590c30: the source's producer drops its request
+    /// (<see cref="IExpansionProducer.Finish"/>: the resource system halves its failure counter of the target's low-res resource
+    /// cell and drops its request; the cells and the need arrangement drop theirs, kind 0; the attack execution clears its
+    /// fallback); then no source and the current target's kind 0.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void OnExpansionSucceeded() => Finish(true);
 
     /// <summary>
     /// <c>ExpansionSystem::OnExpansionFailed</c> S 00590cd0: as <see cref="OnExpansionSucceeded"/>, but the resource system raises
     /// its failure counter.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void OnExpansionFailed() => Finish(false);
 
     void Finish(bool succeeded)
     {
-        switch (Source)
-        {
-            case 1:
-                player.ResourceAi.ClearTarget(succeeded);
+        foreach (var producer in player.System.ExpansionProducerTable)
+            if (producer.Id == Source)
+            {
+                producer.Finish(player, succeeded);
                 break;
-            case 2:
-                player.Cells.CellExpansionTarget.Kind = 0;
-                break;
-            case 3:
-                player.NeedsArrangement.Target.Kind = 0;
-                break;
-            case 4:
-                player.Military.AttackExpansionTarget.Kind = 0;
-                break;
-        }
+            }
         Source = 0;
         Current.Kind = 0;
     }
@@ -142,6 +140,7 @@ public sealed class ExpansionSystem
     /// <summary>
     /// <c>ExpansionSystem::Store</c> S 00590e70: the tag <c>Ai ExpansionSystem</c> v1; active; the current target; the candidate;
     /// the source; the expedition (S 005a0240: the tag <c>AI Expedition</c> v0, active).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -157,6 +156,7 @@ public sealed class ExpansionSystem
     /// <summary>
     /// <c>ExpansionSystem::Load</c> S 00590ed0: the fields of <see cref="Save"/>; a version-0 record holds no expedition, which is
     /// then set active when the player is.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r, bool playerActive)
     {
@@ -211,6 +211,7 @@ public sealed class Expedition
     /// resolves its references unchecked; the remake then orders nothing, or skips the harbour or route whose reference is gone
     /// (guards for cases the shipped data and the reference links do not produce).
     /// </para>
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     internal void UpdateShipRoutes(AiPlayer player)
     {
@@ -220,7 +221,7 @@ public sealed class Expedition
         if (game.Tribe is not { } tribe || !navy.Config.ExpeditionBuilding.TryGetValue((TribeDef)tribe.Definition, out var building)
             || building.Entry?.Definition is not BuildingDef def)
             return;
-        if (!player.StockHasAll(AiData.CostSet(def, 1))) return;
+        if (!player.StockHasCost(def, 1)) return;
         int pi = game.Index;
         var map = player.Map;
         foreach (var cell in player.Cells.All)
@@ -277,6 +278,7 @@ public sealed class AiResourceSystem
 
     /// <summary>
     /// S 00590320: queued, <c>placementPending</c> set.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void AddPending(AiNeed n)
     {
@@ -287,11 +289,13 @@ public sealed class AiResourceSystem
     /// <summary>
     /// S 00590340 (the remove of <c>ReferencesBuilding::Remove</c>, the first equal reference) without the flag, which the
     /// foundation's <see cref="AiPlayer.DequeueResourceNeed"/> clears.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void Remove(AiNeed n) => queue.Remove(n);
 
     /// <summary>
     /// <c>ResourceSystem::Deactivate</c> S 00590750: every queued need taken off (its flag cleared), inactive.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Deactivate()
     {
@@ -310,7 +314,7 @@ public sealed class AiResourceSystem
     /// (x outer, y inner) from <c>4 · best</c> to <c>4 · best + 4</c> <b>inclusive</b> (5 x 5 cells: the end comes from the next
     /// low-res cell's origin) that holds <c>G</c>; none, no request.
     /// </summary>
-    internal void UpdateExpansionTarget()
+    public void UpdateExpansionTarget()
     {
         if (Target.Kind != 0 || queue.Count == 0) return;
         var need = queue[0];
@@ -415,6 +419,7 @@ public sealed class AiResourceSystem
     /// <c>ClearTargetHalveCellCounter</c> S 00590650 / <c>ClearTargetIncrementCellCounter</c> S 005906d0: the failure counter of the
     /// low-res resource cell of the request's position (<c>pos / 16</c>) halved (success) or raised; the request's kind 0 and
     /// <see cref="State"/> −1.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void ClearTarget(bool succeeded)
     {
@@ -429,6 +434,7 @@ public sealed class AiResourceSystem
     /// <summary>
     /// <c>ResourceSystem::Store</c> S 005905a0: the tag <c>Ai ResourceSystem</c> v0; active; the queue (<c>Ai ReferncesNeed</c>);
     /// the request; the state.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -442,6 +448,7 @@ public sealed class AiResourceSystem
     /// <summary>
     /// <c>ResourceSystem::Load</c> S 005905f0 with the post-load S 00582e10 (the queue's references resolved at the relink, in
     /// their order).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r, AiLoad ctx)
     {
@@ -477,7 +484,7 @@ public sealed class ConqueredContinents
 
     public bool Contains(int id) => ids.BinarySearch(id) >= 0;
 
-    internal void Rebuild(CellSystem cells)
+    public void Rebuild(CellSystem cells)
     {
         ids.Clear();
         foreach (var c in cells.All) Add(c.ContinentId);
@@ -500,6 +507,7 @@ public sealed class ConqueredContinents
 
     /// <summary>
     /// <c>ConqueredContinents::Store</c> S 0058b510: the tag <c>Ai ConqueredContinents</c> v0, active, the count, the ids.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -511,6 +519,7 @@ public sealed class ConqueredContinents
 
     /// <summary>
     /// <c>ConqueredContinents::Load</c> S 0058b6b0: the ids inserted into the set.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {

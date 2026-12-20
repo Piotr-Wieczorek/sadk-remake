@@ -5,31 +5,70 @@ using Sadk.Engine.Simulation;
 namespace Core.MapEditor.Logic;
 
 /// <summary>
-/// The kinds of a parameter of a condition or an operation (<see cref="LogicParam"/>): what the dialog shows for it.
+/// A kind of a parameter of a condition or an operation (<see cref="LogicParam"/>): what the dialog shows for it, an entry of
+/// <see cref="LogicParamKinds.Registry"/> whose row is built by the entry registered under its id (a mod that registers one of
+/// core.mapeditor's ids builds that kind's rows its own way). core.mapeditor's kinds are the static members; a mod's is registered
+/// and named by its parameters the same way:
+/// <code><![CDATA[
+/// public static readonly LogicParamKind Range = new("mymod.range", 900, r => MyRows.Range(r));
+/// // in OnLoad: ctx.Register(LogicParamKinds.Registry, Range);
+/// new LogicParam("span", "!mymod.span", Range) { Default = "0 10" }
+/// ]]></code>
 /// </summary>
-[ModApi(Since = "0.3")]
-public enum LogicParamKind
+[ModApi(Since = "0.4")]
+public sealed record LogicParamKind(string Id, int Order, Func<LogicRow, Godot.Control> Row) : IEditorEntry
 {
     /// <summary>
     /// A number between <see cref="LogicParam.Min"/> and <see cref="LogicParam.Max"/>.
     /// </summary>
-    Number,
+    public static LogicParamKind Number { get; } = new("number", 100, LogicRows.Number);
 
     /// <summary>
     /// One of <see cref="LogicParam.Options"/>.
     /// </summary>
-    Choice,
+    public static LogicParamKind Choice { get; } = new("choice", 200, LogicRows.Choice);
 
     /// <summary>
     /// Any number of <see cref="LogicParam.Options"/> (a list of values separated by spaces).
     /// </summary>
-    Entries,
+    public static LogicParamKind Entries { get; } = new("entries", 300, LogicRows.Entries);
 
     /// <summary>
     /// On or off.
     /// </summary>
-    Flag,
+    public static LogicParamKind Flag { get; } = new("flag", 400, LogicRows.Flag);
+
+    public override string ToString() => Id;
 }
+
+/// <summary>
+/// The kinds of the logic's parameters by id (<see cref="LogicParamKind"/>).
+/// </summary>
+[ModApi(Since = "0.4")]
+public static class LogicParamKinds
+{
+    /// <summary>
+    /// The kinds by id, in their order.
+    /// </summary>
+    public static readonly Sadk.Engine.Mods.RegistryKey<LogicParamKind> Registry = EditorEntries.Key<LogicParamKind>("core.mapeditor.logicParamKinds");
+
+    /// <summary>
+    /// core.mapeditor's kinds: a number, a choice, a list of entries, on or off.
+    /// </summary>
+    public static IReadOnlyList<LogicParamKind> Own { get; } = [LogicParamKind.Number, LogicParamKind.Choice, LogicParamKind.Entries, LogicParamKind.Flag];
+
+    /// <summary>
+    /// The kind whose row a parameter of <paramref name="kind"/> gets: the entry registered under its id, else the kind itself.
+    /// </summary>
+    public static LogicParamKind Of(LogicParamKind kind) => Registry.Get(kind.Id) ?? kind;
+}
+
+/// <summary>
+/// What a parameter's row is built from: the parameter, the step it belongs to (its arguments read and set by the parameter's
+/// name), the logic's catalogue for the open map (a choice's options), and what to call after a change.
+/// </summary>
+[ModApi(Since = "0.4")]
+public sealed record LogicRow(LogicParam Param, LogicStep Step, LogicCatalog Catalog, Action Changed);
 
 /// <summary>
 /// A value a parameter may take: the value as written, its text (a text key or plain text) and its group in the list (an object
@@ -136,7 +175,7 @@ public sealed record LogicCompile(LogicCatalog Catalog, LogicGrid Grid, int Salt
 /// in the dialog's list, its parameters, the grids it works on (null: both) and what makes it for a run. Registered in
 /// <see cref="LogicParts.Conditions"/>; a mod adds its own:
 /// <code><![CDATA[
-/// ctx.Own(LogicParts.Conditions.Register(new LogicConditionType("mymod.odd", "!mymod.odd", 900,
+/// ctx.Own(to.Register(LogicParts.Conditions, new LogicConditionType("mymod.odd", "!mymod.odd", 900,
 ///     [LogicParam.Number("min", "!mymod.min", 0, 10, 1)],
 ///     (step, compile) => new MyCondition(step.Int("min")))));
 /// ]]></code>
@@ -177,9 +216,9 @@ public sealed record LogicOperationType(string Id, string Text, int Order, IRead
 [ModApi(Since = "0.3")]
 public static class LogicParts
 {
-    public static EditorRegistry<LogicConditionType> Conditions { get; } = new();
-    public static EditorRegistry<LogicOperationType> Operations { get; } = new();
-    public static EditorRegistry<LogicObjectKind> ObjectKinds { get; } = new();
+    public static readonly Sadk.Engine.Mods.RegistryKey<LogicConditionType> Conditions = EditorEntries.Key<LogicConditionType>("core.mapeditor.logicConditions");
+    public static readonly Sadk.Engine.Mods.RegistryKey<LogicOperationType> Operations = EditorEntries.Key<LogicOperationType>("core.mapeditor.logicOperations");
+    public static readonly Sadk.Engine.Mods.RegistryKey<LogicObjectKind> ObjectKinds = EditorEntries.Key<LogicObjectKind>("core.mapeditor.logicObjectKinds");
 }
 
 /// <summary>
@@ -203,7 +242,7 @@ public sealed class LogicCatalog
     /// The registered parts (<see cref="LogicParts"/>).
     /// </summary>
     public static LogicCatalog Registered(Registry registry, IReadOnlyList<string> resources) =>
-        new(LogicParts.Conditions.All, LogicParts.Operations.All, LogicParts.ObjectKinds.All, registry, resources);
+        new(LogicParts.Conditions.All(), LogicParts.Operations.All(), LogicParts.ObjectKinds.All(), registry, resources);
 
     /// <summary>
     /// The base game's parts alone (<see cref="LogicBase"/>), without a registration (for tests and tools).

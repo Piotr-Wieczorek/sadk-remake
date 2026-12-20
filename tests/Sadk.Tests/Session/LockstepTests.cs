@@ -61,25 +61,26 @@ public sealed class LockstepTests
     /// A host and its clients through the join and the match start, each with its world and driver.
     /// </summary>
     static (LoopbackHub Hub, Peer Host, Peer[] Clients) Start(int clients, NetSessionOptions? hostOptions = null, Func<int, NetSessionOptions>? clientOptions = null,
-        Func<long>? timestamp = null, Func<World, int, NetTickCheck>? clientCheck = null)
+        Func<long>? timestamp = null, Func<World, int, NetTickCheck>? clientCheck = null, SimulationCatalog? catalog = null)
     {
+        catalog ??= Catalog;
         var hub = new LoopbackHub();
-        var host = new Peer("host", NetSession.Host(hub.Host(), Catalog.Commands, hostOptions ?? Options("host"), Setup(clients + 1), Array.Empty<(string, string)>()));
+        var host = new Peer("host", NetSession.Host(hub.Host(), catalog.Commands, hostOptions ?? Options("host"), Setup(clients + 1), Array.Empty<(string, string)>()));
         var joined = Enumerable.Range(1, clients)
-            .Select(i => new Peer($"c{i}", NetSession.Join(hub.Join(), Catalog.Commands, clientOptions?.Invoke(i) ?? Options($"c{i}"))))
+            .Select(i => new Peer($"c{i}", NetSession.Join(hub.Join(), catalog.Commands, clientOptions?.Invoke(i) ?? Options($"c{i}"))))
             .ToArray();
         var all = joined.Prepend(host).ToArray();
         PumpUntil(all, () => joined.All(c => c.Session.LocalSlot >= 0) && host.Session.Description.Slots.Count(s => s.IsFilled && s.Kind == SlotKindNet.Human) == clients + 1);
         Assert.True(host.Session.StartLoading());
         PumpUntil(all, () => all.All(p => p.Session.LoadingRequested));
-        foreach (var p in all) Build(p, timestamp, p == host ? null : clientCheck);
+        foreach (var p in all) Build(p, timestamp, p == host ? null : clientCheck, catalog);
         PumpUntil(all, () => all.All(p => p.Session.State == NetSessionState.GameRunning));
         return (hub, host, joined);
     }
 
-    static void Build(Peer p, Func<long>? timestamp = null, Func<World, int, NetTickCheck>? check = null)
+    static void Build(Peer p, Func<long>? timestamp = null, Func<World, int, NetTickCheck>? check = null, SimulationCatalog? catalog = null)
     {
-        p.World = new World(Catalog, p.Session.LocalSetup, new WorldInputs { MatchSettings = p.Session.MatchSettings });
+        p.World = new World(catalog ?? Catalog, p.Session.LocalSetup, new WorldInputs { MatchSettings = p.Session.MatchSettings });
         p.Host = new SimHost(p.World, p.Session, SimKit.Options() with { LocalPlayer = p.Session.LocalPlayer, Timestamp = timestamp, LongestSleepMilliseconds = timestamp is null ? 50 : 1, Check = check });
         p.Session.StateHashes = p.World.ComputeStateHashes;
         p.Session.CheckParts = p.World.CheckParts;
@@ -253,6 +254,33 @@ public sealed class LockstepTests
         Assert.True(host.Session.InSync, host.Session.ChecksumReport);
     }
 
+    /// <summary>
+    /// What the world does for a leaver is the leaver command's handler stack (the rule slot of a leaver,
+    /// docs/remake/multiplayer.md §5 "A player who leaves"): a mod's layer on <c>core.game.playerleft</c> runs on every peer at
+    /// the same tick, with the player index the host's session gave the command.
+    /// </summary>
+    [Fact]
+    public void AModsLayerOnTheLeaverCommandRunsOnEveryPeer()
+    {
+        var catalog = SimKit.Catalog(SimKit.CoreGame, SimKit.Test, SimulationSource.Of("leaver", typeof(NotesTheLeaver)));
+        var (_, host, clients) = Start(2, catalog: catalog);
+        var peers = clients.Prepend(host).ToArray();
+        var leaver = clients[1];
+        Run(peers, 40);
+        leaver.Session.Leave();
+        for (int round = 0; round < 10_000 && !leaver.Session.LeaveCompleted; round++)
+            foreach (var p in peers) p.Host!.Step(1);
+        leaver.Stopped = true;
+        leaver.Session.Shutdown();
+        var stayed = new[] { host, clients[0] };
+        Run(stayed, host.World!.Tick + 80);
+        Run(stayed, Math.Max(host.World.Tick, clients[0].World!.Tick));
+        var noted = host.World.System<Recorder>().Journal.Where(l => l.StartsWith("left ", StringComparison.Ordinal)).ToList();
+        Assert.Equal(new[] { "left 2", "left 2" }, noted);
+        Assert.Equal(noted, clients[0].World!.System<Recorder>().Journal.Where(l => l.StartsWith("left ", StringComparison.Ordinal)));
+        Assert.True(host.Session.InSync, host.Session.ChecksumReport);
+    }
+
     [Fact]
     public void TheNetTickLengthChangesAtTheSameTickOnEveryPeer()
     {
@@ -379,7 +407,7 @@ public sealed class LockstepTests
     }
 
     [Fact]
-    public void TheEventsAndPackagesHaveTheOriginalsWireForm()
+    public void TheEventsAndPackagesHaveTheirWireForm()
     {
         var codec = new NetCodec(Catalog.Commands);
         var guid = NetGuid.New();
@@ -392,13 +420,14 @@ public sealed class LockstepTests
         Assert.Equal(16 + 4 + 10 + 20, sum.Length);
         var back = Assert.IsType<UserChecksumEvent>(codec.Decode(sum));
         Assert.Equal((7, check, guid), (back.Tick, back.Checksum, back.Guid));
-        // a game command with an original id travels in its original class (0x20023 GE_Logic_SpeedUp, Event1Integer)
+        // a game command with an original id travels in the remake's form under that id (0x20023 GE_Logic_SpeedUp; one wire form,
+        // docs/remake/multiplayer.md §2): the class, the id, the sender, then the registry form as a block
         Assert.True(Catalog.Commands.TryGetByOriginal(0x20023, out var speedType));
         var speed = (IGameCommand)Activator.CreateInstance(speedType.Type, 2)!;
         var bytes = codec.Encode(new CommandEvent(speed) { SenderId = 1, SenderSlot = 1 });
-        Assert.Equal(new byte[] { 0x10, 0x10, 0x11, 0x11, 0x23, 0x00, 0x02, 0x00, 1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0 }, bytes);
+        Assert.Equal(new byte[] { 0x01, 0x01, 0xdc, 0x5a, 0x23, 0x00, 0x02, 0x00, 1, 0, 0, 0, 1, 0, 0, 0, 8, 0xa3, 0x80, 0x08, 4, 2, 0, 0, 0 }, bytes);
         Assert.Equal(speed, Assert.IsType<CommandEvent>(codec.Decode(bytes)).Command);
-        // a remake command keeps its own form
+        // a mod's command travels in the same form
         var note = Assert.IsType<CommandEvent>(codec.Decode(codec.Encode(new CommandEvent(new Note(5)))));
         Assert.Equal(new Note(5), note.Command);
         // the session description with the remake's block
@@ -419,5 +448,19 @@ public sealed class LockstepTests
         Assert.False(merged.AppendBlock(wire, 1));
         Assert.False(new TickPackage(4).AppendBlock(wire, 1));
         Assert.Equal(sum, merged.Events());
+    }
+}
+
+/// <summary>
+/// A layer on the leaver command (<c>core.game.playerleft</c>, the rule slot of a leaver): notes the leaver in the recorder's
+/// journal and keeps what the base game does.
+/// </summary>
+[SlotImplementation("core.game.playerleft")]
+public sealed class NotesTheLeaver(ICommandHandler below) : CommandHandler<Core.Game.Victory.PlayerLeft>(below)
+{
+    public override void Execute(Core.Game.Victory.PlayerLeft command, CommandContext ctx)
+    {
+        ctx.World.System<Recorder>().Journal.Add($"left {command.Player}");
+        base.Execute(command, ctx);
     }
 }

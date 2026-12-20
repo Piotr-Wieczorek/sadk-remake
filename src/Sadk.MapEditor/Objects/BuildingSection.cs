@@ -17,7 +17,7 @@ namespace Core.MapEditor.Objects;
 /// away. Only the Remake format holds them (<see cref="MapBuildings"/>); a match on the map starts with them.
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed class BuildingSection() : ObjectSection(SectionId, "!core.mapeditor.objects.buildings", 900)
+public sealed partial class BuildingSection() : ObjectSection(SectionId, "!core.mapeditor.objects.buildings", 900)
 {
     public const string SectionId = "core.mapeditor.objects.buildings";
 
@@ -31,7 +31,7 @@ public sealed class BuildingSection() : ObjectSection(SectionId, "!core.mapedito
     public override IEnumerable<ObjectEntry> Entries(EditorContext c)
     {
         if (c.Edit.TribeOf(c.Objects.Player) is { } tribe)
-            return MapEditing.BuildingTypes(tribe).Select(t => EntryOf(t, null)).OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase);
+            return MapEditing.BuildingTypes(tribe, c.Edit.Map.PlacementClasses).Select(t => EntryOf(t, null)).OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase);
         return [new ObjectEntry(Id, "", string.Format(Locale.Fetch("!core.mapeditor.placed.notribe"), c.Objects.Player + 1)) { Counted = false }];
     }
 
@@ -55,7 +55,7 @@ public sealed class BuildingSection() : ObjectSection(SectionId, "!core.mapedito
     /// </summary>
     public override ObjectEntry? ForPlayer(EditorContext c, ObjectEntry entry) =>
         c.Edit.TribeOf(c.Objects.Player) is { } tribe && entry.Entry is { } type
-            ? MapEditing.BuildingTypeFor(tribe, type) is { } own ? EntryOf(own, null) : null
+            ? MapEditing.BuildingTypeFor(tribe, type, c.Edit.Map.PlacementClasses) is { } own ? EntryOf(own, null) : null
             : Entries(c).FirstOrDefault();
 
     public override bool Place(EditorContext c, ObjectEntry entry, ObjectPlace at, bool replace)
@@ -87,7 +87,7 @@ public sealed class BuildingSection() : ObjectSection(SectionId, "!core.mapedito
     /// </summary>
     internal static bool OnlyRemake(EditorContext c)
     {
-        if (c.Session.Format == MapFormat.Remake) return true;
+        if (c.Session.Format.Full) return true;
         c.Say("!core.mapeditor.remakeonly");
         return false;
     }
@@ -113,6 +113,6 @@ public sealed class BuildingSection() : ObjectSection(SectionId, "!core.mapedito
 
     public override (IReadOnlyList<MapPos> Cells, bool Fits)? Outline(EditorContext c, ObjectEntry entry, ObjectPlace at) =>
         entry.Entry is { Definition: BuildingDef d } type
-            ? (Footprint.Cells(at.Cell, d.Size).Append(HexGrid.Step(at.Cell, 1)).ToList(), c.Edit.CheckBuilding(type, c.Objects.Player, at.Cell) == BuildingCheck.Ok)
+            ? (c.Edit.Map.PlacementClasses.Footprint(at.Cell, d.Size).Append(HexGrid.Step(at.Cell, 1)).ToList(), c.Edit.CheckBuilding(type, c.Objects.Player, at.Cell) == BuildingCheck.Ok)
             : null;
 }

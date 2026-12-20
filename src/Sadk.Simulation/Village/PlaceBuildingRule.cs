@@ -20,7 +20,7 @@ public readonly record struct PlaceBuildingQuery(int Player, RegistryEntry Type,
 /// site check is. core.game's (<see cref="CoreGamePlaceBuilding"/>) allows what the build menu offers the sender.
 /// </summary>
 [ModApi]
-[GameRule("village.placeBuilding")]
+[Slot("village.placeBuilding")]
 public interface IPlaceBuildingRule
 {
     /// <summary>
@@ -40,7 +40,7 @@ public interface IPlaceBuildingRule
 /// </para>
 /// </summary>
 [ModApi(Since = "0.3")]
-[Rule]
+[SlotImplementation]
 public class CoreGamePlaceBuilding : IPlaceBuildingRule
 {
     /// <inheritdoc/>
@@ -57,14 +57,4 @@ public class CoreGamePlaceBuilding : IPlaceBuildingRule
             if (r.Entry?.Id == query.Type.Id) return true;
         return false;
     }
-}
-
-/// <summary>
-/// The former name of <see cref="CoreGamePlaceBuilding"/>, from when core.game's <c>village.placeBuilding</c> was the original's.
-/// It registers no rule of its own.
-/// </summary>
-[ModApi]
-[Obsolete("renamed CoreGamePlaceBuilding, core.game's village.placeBuilding (it allows only what the build menu offers); removed in 0.4", DiagnosticId = "SADK0002")]
-public class OriginalPlaceBuilding : CoreGamePlaceBuilding
-{
 }

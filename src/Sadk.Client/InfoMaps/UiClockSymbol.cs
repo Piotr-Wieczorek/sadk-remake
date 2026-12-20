@@ -20,6 +20,11 @@ namespace Core.Game.Rendering.InfoMaps;
 public sealed partial class UiClockSymbol : Control, IUiWidget
 {
     /// <summary>
+    /// The widget kind (<c>controltype="clocksymbol"</c>).
+    /// </summary>
+    public const string Kind = "clocksymbol";
+
+    /// <summary>
     /// The pictures a clock has (S 0062ee50: eight).
     /// </summary>
     public const int Pictures = 8;

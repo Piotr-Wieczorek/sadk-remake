@@ -31,21 +31,23 @@ public static class BuildMenuModel
     /// size mask other than 0, on the tab of the mask's lowest bit among 0..4. A button is enabled unless <c>filter</c> (the
     /// opening cell's construction flags; 0 = no cell) is not 0 and the type does not fit it
     /// (<see cref="ConstructionIcons.TypeFits"/>), or <c>locked</c> says the player may not build the type
-    /// (<c>Player::IsLocked(0, type)</c>, set by map scripts with <c>menu.lockBuilding</c>). A mask with none of the bits 0..4
-    /// (only the military bit) would index a sixth tab, which the original does not check; no shipped type has one, and the
-    /// remake leaves such a type out (<paramref name="skipped"/>). With an opening cell, <paramref name="rulesAllow"/> answers
-    /// the type's placement rules there (mods.md §14.1; none for the original's types), and a type they refuse is disabled
-    /// like one that does not fit the flags.
+    /// (<c>Player::IsLocked(0, type)</c>, set by map scripts with <c>menu.lockBuilding</c>). The tab is the placement class's
+    /// (<see cref="PlotLookSet.Tab"/> of <paramref name="looks"/>, null the base game's classes alone): the original's lowest bit
+    /// among 0..4. A mask with none of the bits 0..4 (only the military bit) would index a sixth tab, which the original does not
+    /// check; no shipped type has one, and the remake leaves such a type, and one of a class without a tab, out
+    /// (<paramref name="skipped"/>). With an opening cell, <paramref name="rulesAllow"/> answers the type's placement rules there
+    /// (mods.md §14.1; none for the original's types), and a type they refuse is disabled like one that does not fit the flags.
     /// </summary>
     public static List<BuildMenuEntry> For(TribeDef tribe, uint filter, Func<RegistryEntry, bool>? locked = null, List<RegistryEntry>? skipped = null,
-        Func<BuildingDef, bool>? rulesAllow = null)
+        Func<BuildingDef, bool>? rulesAllow = null, PlotLookSet? looks = null)
     {
+        looks ??= PlotLooks.For(null);
         var list = new List<BuildMenuEntry>();
         foreach (var r in tribe.Buildings)
         {
             if (r.Entry is not { } entry || entry.Definition is not BuildingDef b) continue;
             if (b.Construction.ConstructionTime <= 0 || b.Size == 0) continue;
-            int tab = Tab(b.Size);
+            int tab = looks.Tab(b.Size);
             if (tab < 0)
             {
                 skipped?.Add(entry);
@@ -59,14 +61,10 @@ public static class BuildMenuModel
     }
 
     /// <summary>
-    /// The tab of a size mask: its lowest set bit among 0..4, or −1.
+    /// The tab of a size mask, or −1: the tab of its lowest placement class that has one (<see cref="PlotLookSet.Tab"/>;
+    /// <paramref name="looks"/> null: the base game's classes alone), for the base game's classes its lowest set bit among 0..4.
     /// </summary>
-    public static int Tab(int size)
-    {
-        for (int bit = 0; bit < Tabs; bit++)
-            if ((size & (1 << bit)) != 0) return bit;
-        return -1;
-    }
+    public static int Tab(int size, PlotLookSet? looks = null) => (looks ?? PlotLooks.For(null)).Tab(size);
 
     /// <summary>
     /// The tabs shown: <c>RebuildBuildingButtons</c> S 00634db0 counts the enabled buttons per tab and calls each tab button's
@@ -101,17 +99,16 @@ public static class BuildMenuModel
     }
 
     /// <summary>
-    /// The tab selected when the menu opens: the tab of the filter's highest bit among 4..0 (0x10 harbour first, then mine,
+    /// The tab selected when the menu opens: the tab of the filter's highest placement class that has one
+    /// (<see cref="PlotLookSet.OpeningTab"/>; for the base game's, the highest bit among 4..0: 0x10 harbour first, then mine,
     /// large, medium, small), if any (<c>TabControl::SelectTab</c>, S 00634db0); then <c>EnsureEnabledTabSelected</c>
     /// S 00634160: unless that tab (or the one selected before, <paramref name="current"/>) is visible (slot 11,
     /// <c>nUi::Object::IsVisible</c> S 004a0100: it has an enabled button, <see cref="VisibleTabs"/>), the first visible tab;
     /// −1 when none is.
     /// </summary>
-    public static int FirstTab(IReadOnlyList<BuildMenuEntry> entries, uint filter, int current = -1)
+    public static int FirstTab(IReadOnlyList<BuildMenuEntry> entries, uint filter, int current = -1, PlotLookSet? looks = null)
     {
-        int tab = current;
-        for (int bit = Tabs - 1; bit >= 0; bit--)
-            if ((filter & (1u << bit)) != 0) { tab = bit; break; }
+        int tab = (looks ?? PlotLooks.For(null)).OpeningTab(filter) is >= 0 and var opening ? opening : current;
         bool Enabled(int t) => entries.Any(e => e.Tab == t && e.Enabled);
         if (tab >= 0 && Enabled(tab)) return tab;
         for (int t = 0; t < Tabs; t++)
@@ -141,8 +138,8 @@ public static class BuildMenuModel
     /// The help text key of the menu's help button by its filter [known]: <c>InfoBoxCreateBuilding::UpdateHelpText</c> S 00634a90
     /// tests the box's filter <c>+0x1638</c>, the cell build flags that <c>MenuSelection::BeginBuildPlacement</c> S 006176d0
     /// stores (0 from the constructor): bit 0x10 first gives <c>!Infobox_Anchor_Help</c> (the harbour help), else bit 0x08 <c>!Infobox_Mine_Help</c>,
-    /// else <c>!Infobox_CreateBuilding_Help</c>, each through <c>InfoBox::SetHelpText</c> S 006314d0; executable constants.
+    /// else <c>!Infobox_CreateBuilding_Help</c>, each through <c>InfoBox::SetHelpText</c> S 006314d0; executable constants. The
+    /// keys are the placement classes' (<see cref="PlotLookSet.HelpKey"/>; <paramref name="looks"/> null: the base game's alone).
     /// </summary>
-    public static string HelpKey(uint filter) =>
-        (filter & 0x10) != 0 ? "!Infobox_Anchor_Help" : (filter & 0x08) != 0 ? "!Infobox_Mine_Help" : "!Infobox_CreateBuilding_Help";
+    public static string HelpKey(uint filter, PlotLookSet? looks = null) => (looks ?? PlotLooks.For(null)).HelpKey(filter);
 }

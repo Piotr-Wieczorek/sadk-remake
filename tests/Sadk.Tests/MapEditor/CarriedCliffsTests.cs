@@ -147,7 +147,7 @@ public sealed class CarriedCliffsTests
     public void MirrorCarriesCliffsAndSmoothsItsSeam()
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);
@@ -164,7 +164,7 @@ public sealed class CarriedCliffsTests
         var before = Export(world);
 
         edit.Begin("mirror");
-        MirrorApply.Run(edit, copies, new PasteOptions(), new MirrorRows { Starts = false, Harbours = false, Zones = false }, marks);
+        MirrorApply.Run(edit, copies, new PasteOptions(), new MirrorRows { Starts = false, Harbours = false }, marks);
         var plain = edit.End();
         Assert.False(marks.IsMarked(inCopy, 0));
         Assert.True(marks.IsMarked(inOriginal, 0));
@@ -177,7 +177,7 @@ public sealed class CarriedCliffsTests
         Assert.True(marks.IsMarked(inCopy, 0));
 
         edit.Begin("mirror");
-        MirrorApply.Run(edit, copies, new PasteOptions(), new MirrorRows { Starts = false, Harbours = false, Zones = false, Seam = 2 }, marks);
+        MirrorApply.Run(edit, copies, new PasteOptions(), new MirrorRows { Starts = false, Harbours = false, Seam = 2 }, marks);
         var smoothed = edit.End();
         var after = map.Heights.ToArray();
         int w = map.VertexWidth;

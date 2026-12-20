@@ -11,7 +11,7 @@ using Registry = Sadk.Engine.Registry.Registry;
 
 /// <summary>
 /// core.game's step list <c>work.steps</c> (docs/remake/mods.md §14.1, <see cref="StepListWork"/>) as the load checks it:
-/// buildings defined in XML, checked against core.game's work behaviours (<see cref="WorkBehaviourNames.Check"/>). The
+/// buildings defined in XML, checked against core.game's work behaviours (<see cref="SlotUses.Check"/>). The
 /// Salzfeld's list passes; every kind of mistake is an error naming the mod, the building, the file, the line and the step.
 /// The lists' runs are the Salzfeld's (SalzfeldTests).
 /// </summary>
@@ -46,7 +46,7 @@ public sealed class StepListTests
             """;
         Assert.Empty(XmlDefinitions.Apply(r, "mod", DataSubStage.Definitions, new[] { ("defs/steps.xml", Encoding.UTF8.GetBytes(xml)) }));
         var errors = new Sadk.Engine.Diagnostics();
-        WorkBehaviourNames.Check(r, SimKit.Catalog(SimKit.CoreGame, SimulationSource.Of("mod", typeof(SimTestTypes.TallyStep))).Named, errors);
+        SlotUses.Check(r, SimKit.Catalog(SimKit.CoreGame, SimulationSource.Of("mod", typeof(SimTestTypes.TallyStep))).Named, errors);
         return errors.Texts();
     }
 

@@ -161,7 +161,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
                     {
                         var t = plan.TargetOf(1, c);
                         Assert.Equal(HexGrid.Step(t, 1), plan.TargetOf(1, HexGrid.Step(c, 1)));
-                        Assert.Equal(Footprint.Cells(t, 4).ToHashSet(), Footprint.Cells(c, 4).Select(f => plan.TargetOf(1, f)).ToHashSet());
+                        Assert.Equal(PlacementClassSet.Base.Footprint(t, 4).ToHashSet(), PlacementClassSet.Base.Footprint(c, 4).Select(f => plan.TargetOf(1, f)).ToHashSet());
                     }
                 }
             for (int y = 0; y < 4 * height + 1; y += 3)
@@ -213,7 +213,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
     public void TheTiltedMirrorMakesTheSidesTheSame(MirrorPreset preset, bool sameSpots)
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);
@@ -302,7 +302,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
     public void AHalfTurnIsCopiedAndUndone()
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);
@@ -366,7 +366,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
     public void TheZonesFollowAHalfTurnInOneStep()
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
         var s = EditorSession.Open(MatchKit.Catalog(), MatchKit.Registry, MatchKit.Map("MP_2P_steinfjord"));
         var map = s.World.System<MapSystem>();
         var g = new Core.Game.Rendering.MapGeometry(s.Opened, (1.2f, 0.01f, 1.04f));
@@ -421,7 +421,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
     public void QuartersTurnedAreCopiedAndUndone(int angle)
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
         var world = Open("MP_4P_icicles");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);
@@ -458,7 +458,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
     public void HarboursAndRoutesAreMirrored()
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
         var world = Open("MP_6P_ship_ahoi");
         var map = world.System<MapSystem>();
         var navy = world.System<NavySystem>();
@@ -506,7 +506,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
     public void AMirroredHarbourFacesTheMirroredWay(MirrorPreset preset)
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
         var world = Open("MP_6P_ship_ahoi");
         var map = world.System<MapSystem>();
         var navy = world.System<NavySystem>();
@@ -563,7 +563,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
             Enumerable.Range(10, 11).SelectMany(x => Enumerable.Range(10, 9).Select(y => new MapPos(x, y)))));
 
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
         var world = Open("MP_2P_steinfjord");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);
@@ -596,7 +596,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
     public void TheCopiesReplaceTheirPartsAlone()
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
         var world = Open("MP_4P_icicles");
         var map = world.System<MapSystem>();
         var resources = world.System<ResourceSystem>();
@@ -840,7 +840,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
     public void FivePartsTurnedAreCopiedAndUndone(int angle)
     {
         if (!MatchKit.Available) return;
-        using var spawnKind = EditObjectKinds.Register(new SpawnPointEditKind());
+        using var spawnKind = EditObjectKinds.Register(Sadk.Engine.Mods.RegistrySet.Current.For("test"), new SpawnPointEditKind());
         var world = Open("MP_4P_icicles");
         var map = world.System<MapSystem>();
         var edit = new MapEditing(world);

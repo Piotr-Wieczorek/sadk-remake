@@ -102,8 +102,8 @@ public sealed class HeraldModTests : IDisposable
         int Calls(Settler s) => (int)s.GetType().GetField("Calls")!.GetValue(s)!;
         for (int t = 0; t < 6000 && Calls(herald) < 2; t++) Tick(world);
         Assert.True(Calls(herald) >= 2, $"the herald called {Calls(herald)} times");
-        Assert.True(herald.State >= NamedSettler.FirstModState, $"the herald is in state {herald.State}");
-        while (herald.State != NamedSettler.FirstModState) Tick(world);      // saved while he walks
+        Assert.True(ModStates.IsModState(herald.State), $"the herald is in state {herald.State}");
+        while (herald.State != ModStates.IdOf("heralds.walking")) Tick(world);      // saved while he walks
 
         // saved and loaded: a herald again, with his saved state, and both matches play on alike
         var save = world.Save(world.CurrentClock);

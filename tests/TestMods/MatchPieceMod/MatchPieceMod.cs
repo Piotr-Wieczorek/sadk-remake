@@ -10,14 +10,15 @@ namespace MatchPieceMod;
 /// </summary>
 public sealed class MatchPieceMod : IMod
 {
-    public void OnLoad(ModContext ctx) => ctx.AddSettingsStage(new TollSettings());
+    public void OnLoad(ModContext ctx) { }
 }
 
 /// <summary>
 /// The mod's match settings (<see cref="SettingScope.Match"/>): a match starts with the options' values and keeps them; its
-/// saves and command log record them, and a joiner takes the host's.
+/// saves and command log record them, and a joiner takes the host's. Each is declared on the class or property that reads it.
 /// </summary>
-public sealed class TollSettings : ISettingsStage
+[OptionsSection("matchpiece", Tab = "game")]
+public static class TollSettings
 {
     /// <summary>
     /// The switch of <see cref="TollRouter"/> and <see cref="Treasury"/>: off by default.
@@ -28,13 +29,6 @@ public sealed class TollSettings : ISettingsStage
     /// The coins a route pays.
     /// </summary>
     public const string Coins = "tollCoins";
-
-    public void Declare(ModSettings settings)
-    {
-        settings.Section("matchpiece", tab: "game");
-        settings.Bool(Toll, false, SettingScope.Match, "Every route a carrier is given pays a toll");
-        settings.Int(Coins, 2, 1, 9, SettingScope.Match, "The coins a route pays");
-    }
 }
 
 /// <summary>
@@ -42,13 +36,14 @@ public sealed class TollSettings : ISettingsStage
 /// <see cref="Coins"/> into the <see cref="Treasury"/>. In a match whose <c>toll</c> is off the class is not in the stack.
 /// It keeps nothing of the match: the coins are the system's state, saved and checksummed.
 /// </summary>
-[NextHop(TransportNames.NextHop, Setting = TollSettings.Toll)]
+[SlotImplementation(TransportNames.NextHop, Setting = TollSettings.Toll)]
+[MatchSetting(TollSettings.Toll, Default = false, Description = "Every route a carrier is given pays a toll")]
 public sealed class TollRouter(INextHop below) : NetNextHop(below)
 {
     /// <summary>
     /// The match's <c>tollCoins</c>, set when the match's world is made.
     /// </summary>
-    [MatchSetting(TollSettings.Coins)] public int Coins { get; set; } = 1;
+    [MatchSetting(TollSettings.Coins, Default = 2, Min = 1, Max = 9, Description = "The coins a route pays")] public int Coins { get; set; }
 
     public override MapPos NextHop(in NextHopContext hop)
     {

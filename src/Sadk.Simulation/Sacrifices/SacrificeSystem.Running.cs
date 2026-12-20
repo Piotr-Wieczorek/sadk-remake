@@ -24,6 +24,7 @@ public sealed partial class SacrificeSystem
     /// appended, building and sacrifice linked both ways, the "started" callback, the modifier tables rebuilt
     /// (<see cref="RecomputeModifiers"/>), then every effect's start in list order (<see cref="ISacrificeEffect.Started"/>: the
     /// original's territory toggle of type 14, <c>StartToggleEffects</c> S 00661cf0).
+    /// [decision: closed — a step of StartOrdered, which a mod calls (after SetTarget): the building's state, its target and the consumed cost are StartOrdered's]
     /// </summary>
     RunningSacrifice StartSacrifice(Building b, RegistryEntry definition, int target)
     {
@@ -45,9 +46,10 @@ public sealed partial class SacrificeSystem
     /// owner's record (a unique insert: an older entry keeps its tick); the sacrifice erased (the order of the rest kept); the
     /// tables rebuilt; then every effect's end in list order (<see cref="ISacrificeEffect.Ended"/>: the original's territory
     /// toggle of type 14 without notification, <c>StopToggleEffects</c> S 00661d60). <c>building</c> is the
-    /// building when the caller has it (its destruction: it has already left the village's lookup).
+    /// building when the caller has it (its destruction: it has already left the village's lookup). A mod ends a running sacrifice
+    /// through it (<see cref="FindRunning"/>, <see cref="ActiveOf"/>) as its expiry does.
     /// </summary>
-    internal void RemoveSacrifice(RunningSacrifice s, Building? building = null)
+    public void RemoveSacrifice(RunningSacrifice s, Building? building = null)
     {
         var record = players.First(p => p.Sacrifices.Contains(s));
         building ??= BuildingOf(s.Building);
@@ -65,6 +67,7 @@ public sealed partial class SacrificeSystem
     /// <c>SacrificePlayerData::UpdateSacrifices</c> S 006621f0: each running sacrifice in list order, its one-shot effects
     /// (<see cref="UpdateTimedEffects"/>), then, when expired, its removal; the walk goes on with the element that moved into
     /// its place.
+    /// [decision: closed — a step of the sacrifices' tick; a sacrifice's end is RemoveSacrifice, open]
     /// </summary>
     void UpdateSacrifices(SacrificePlayerData record)
     {
@@ -86,6 +89,7 @@ public sealed partial class SacrificeSystem
     /// <c>SacrificeRegenerations_RemoveExpired</c> S 00662720: every cool-down with <c>u32(tick − start) &gt;=
     /// u32(regenerationDelay)</c> is erased, in ascending definition id. An entry whose definition the registry lacks goes too
     /// (the original would read a missing record).
+    /// [decision: closed — a step of the sacrifices' tick]
     /// </summary>
     void RemoveExpiredRegenerations(SacrificePlayerData record)
     {
@@ -105,9 +109,11 @@ public sealed partial class SacrificeSystem
     /// each of their running sacrifices in list order, the sacrifice offered to all eight tables
     /// (<c>ApplySacrificesToAllPlayers</c> S 00661ec0). The village's buildings then take their owner's territory bonus, which
     /// the original reads from the table whenever it needs a range (<c>Military::GetTerritoryRange</c> S 0055fca0).
+    /// [decision: closed — the tables are a cache of the running sacrifices, rebuilt by StartSacrifice, RemoveSacrifice and the load]
     /// </summary>
     void RecomputeModifiers()
     {
+        _ = ModifierKinds;
         foreach (var p in players) p.Modifiers.Reset();
         foreach (var p in players)
             foreach (var s in p.Sacrifices)
@@ -123,9 +129,9 @@ public sealed partial class SacrificeSystem
     /// <c>NVillage::System::RefreshTerritoryForPlayer</c> S 00558800: every territory building of the player, in the territory
     /// list's order, refreshes its updater (<see cref="VillageSystem.RefreshTerritory"/>, <c>TerritoryUpdater::Refresh</c>
     /// S 00565300: when active, the border contacts and, when the range now exceeds the explore radius, a disc of the range
-    /// explored for the owner).
+    /// explored for the owner). What core.game's territory effect calls at its start and end, and a mod's effect may call.
     /// </summary>
-    internal void RecalcTerritoryForPlayer(int player, bool enable)
+    public void RecalcTerritoryForPlayer(int player, bool enable)
     {
         if (!World.TryGetSystem<MapSystem>(out var map) || Village is not { } village) return;
         var anchor = MapPos.None;

@@ -21,7 +21,7 @@ public sealed class HomelessLog : SimSystem
 /// A homeless piece over core.game's that keeps every soldier from straying (it answers true: the soldier waits) and leaves
 /// every other settler to the piece below; each question is counted in <see cref="HomelessLog"/>.
 /// </summary>
-[NoHome(SettlerNames.NoHome)]
+[SlotImplementation(SettlerNames.NoHome)]
 public sealed class WaitingSoldiers(IHomelessSettler below) : HomelessSettler(below)
 {
     public override bool OnNoHome(in NoHomeContext c)
@@ -35,7 +35,7 @@ public sealed class WaitingSoldiers(IHomelessSettler below) : HomelessSettler(be
 /// A homeless piece over core.game's under which a soldier strays unharmed, six times in all (its stray count kept in the
 /// movie's <see cref="LeaveMap.StrayRetries"/>), and every other settler as the piece below says.
 /// </summary>
-[NoHome(SettlerNames.NoHome)]
+[SlotImplementation(SettlerNames.NoHome)]
 public sealed class HarmlessStrays(IHomelessSettler below) : HomelessSettler(below)
 {
     public override bool AfterStray(in NoHomeContext c)

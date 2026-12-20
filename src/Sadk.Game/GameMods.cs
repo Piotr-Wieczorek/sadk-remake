@@ -93,8 +93,12 @@ public static class GameMods
 
     static IDisposable? globalsBetweenSets;
 
+    // the loaded set's registries (mods.md §14.5): made and made active before the set loads, gone after it is unloaded
+    static Sadk.Presentation.PresentationCatalog? catalogOfSet;
+
     static ModHost Host() => new()
     {
+        Registries = catalogOfSet?.Registries,
         Vfs = GameAssets.Vfs,
         AssetLoaders = GameAssets.Loaders,
         AssetCache = GameAssets.Cache,
@@ -105,17 +109,25 @@ public static class GameMods
         EnteredMap = Maps?.Admission,
         Maps = Maps,
         // source mods (mods.md §7.5): their builds in the user data's cache, Godot's generators (client parts), the read
-        // model's (every part, sim-boundary.md §4.4) and the slots' (every part: a mod's own rules get their layer classes)
-        // from the game's sdk/
+        // model's (every part, sim-boundary.md §4.4), the slots' (every part: a mod's own rules get their layer classes) and
+        // the game's analyzers (every part: SADK1003 over a simulation part) from the game's sdk/
         Sources = new SourceCompiler(Path.Combine(UserData.Root, "cache", "mods"),
                                      new[] { Path.Combine(Boot.GameFolder, "sdk", "analyzers", "Godot.SourceGenerators.dll") },
                                      generators: new[]
                                      {
                                          Path.Combine(Boot.GameFolder, "sdk", "analyzers", "Sadk.ReadModel.Generator.dll"),
                                          Path.Combine(Boot.GameFolder, "sdk", "analyzers", "Sadk.Slots.Generator.dll"),
+                                         Path.Combine(Boot.GameFolder, "sdk", "analyzers", "Sadk.Analyzers.dll"),
                                      }),
         // the values of the mods' settings the player changed (on the options' tabs)
         SettingValues = Profile.SettingValues,
+        // the run's audio and the player's profile, reachable by every mod of the set (ModContext.Services), the menus and the
+        // editor included
+        ProvideServices = services =>
+        {
+            if (Sadk.Presentation.Audio.AudioService.Current is { } audio) services.Provide(audio);
+            services.Provide(Sadk.Presentation.Campaign.UserProfile.Current);
+        },
     };
 
     /// <summary>
@@ -152,28 +164,21 @@ public static class GameMods
         if (errors.HasErrors) return errors;
         try
         {
+            catalogOfSet = new Sadk.Presentation.PresentationCatalog();
+            RegisterConsumers(catalogOfSet.Registries);
             Current = ModSet.Load(Host(), order);
             MapSet = mapSet;
             Warnings = errors.Warnings.ToList();
             foreach (var w in Warnings) GD.PrintErr($"mods: warning: {w}");
             GD.Print($"mods: {string.Join(", ", Current.Mods.Select(m => m.Source.Manifest.ToString()))}");
-            // doc:// in Godot's ResourceLoader: the set's merged and patched documents
-            GameAssets.ResourceLoader.Documents = Current.Documents;
-            // the mods' layers bring text tables and UI themes of their own
-            GameText.Reload();
-            GameAssets.RebuildTheme();
-            // the set's sounds: the registry's records, the files of the layers, the music tables
-            Sadk.Presentation.Audio.AudioService.Current?.Use(GameAssets.Vfs, GameAssets.Cache, Current.Registry, Current.Documents);
-            // the set's mouse cursors (cursors.xml of its layers)
-            Sadk.Presentation.Ui.UiCursors.Current?.Use(GameAssets.Vfs, GameAssets.Cache, Current.Registry, Current.Documents);
-            Intents.Use(Current.Intents!, Current);
-            // a user setting changed while the mods run (the options panel's mods group) is kept in the profile
-            Current.Settings.Changed += KeepSetting;
-            if (Intents.Trace) foreach (var line in Current.Intents!.Describe()) GD.Print("  " + line);
+            // the host's consumers and the mods' take the set, in their order
+            ModSetConsumers.UseAll(catalogOfSet.Registries.Get(ModSetConsumers.Registry), Current);
             return Array.Empty<Diagnostic>();
         }
         catch (ModLoadException e)
         {
+            catalogOfSet?.Dispose();
+            catalogOfSet = null;
             GameText.Reload();
             GameAssets.RebuildTheme();
             return errors.Warnings.Concat(e.Errors).ToList();
@@ -181,26 +186,62 @@ public static class GameMods
     }
 
     /// <summary>
+    /// The host's consumers of a loaded set (<see cref="ModSetConsumers.Host"/>), registered in the set's scope before it loads,
+    /// so a mod adds its own between them or wraps one.
+    /// </summary>
+    static void RegisterConsumers(RegistrySet scope)
+    {
+        var host = scope.For(HostOwner);
+        int Order(string name) => ModSetConsumers.Host.Orders.First(o => o.Name == name).Order;
+        // doc:// in Godot's ResourceLoader: the set's merged and patched documents
+        host.Register(ModSetConsumers.Registry, ModSetConsumers.Host.Documents, new ModSetConsumer(
+            set => GameAssets.ResourceLoader.Documents = set.Documents, _ => GameAssets.ResourceLoader.Documents = null), Order(ModSetConsumers.Host.Documents));
+        // the mods' layers bring text tables and UI themes of their own, which go with their layers
+        host.Register(ModSetConsumers.Registry, ModSetConsumers.Host.Text, new ModSetConsumer(
+            _ => GameText.Reload(), Released: GameText.Reload), Order(ModSetConsumers.Host.Text));
+        host.Register(ModSetConsumers.Registry, ModSetConsumers.Host.Theme, new ModSetConsumer(
+            _ => GameAssets.RebuildTheme(), Released: GameAssets.RebuildTheme), Order(ModSetConsumers.Host.Theme));
+        // the set's sounds: the registry's records, the files of the layers, the music tables, the audio rules; they stop
+        // before their files and records go
+        host.Register(ModSetConsumers.Registry, ModSetConsumers.Host.Audio, new ModSetConsumer(
+            set => Sadk.Presentation.Audio.AudioService.Current?.Use(GameAssets.Vfs, GameAssets.Cache, set.Registry, set.Documents, set.PresentationRules),
+            _ => Sadk.Presentation.Audio.AudioService.Current?.Release()), Order(ModSetConsumers.Host.Audio));
+        // the set's mouse cursors (cursors.xml of its layers)
+        host.Register(ModSetConsumers.Registry, ModSetConsumers.Host.Cursors, new ModSetConsumer(
+            set => Sadk.Presentation.Ui.UiCursors.Current?.Use(GameAssets.Vfs, GameAssets.Cache, set.Registry, set.Documents),
+            _ => Sadk.Presentation.Ui.UiCursors.Current?.Release()), Order(ModSetConsumers.Host.Cursors));
+        host.Register(ModSetConsumers.Registry, ModSetConsumers.Host.Intents, new ModSetConsumer(set =>
+        {
+            Intents.Use(set.Intents!, set);
+            if (Intents.Trace) foreach (var line in set.Intents!.Describe()) GD.Print("  " + line);
+        }, _ => Intents.Release()), Order(ModSetConsumers.Host.Intents));
+        // a user setting changed while the mods run (the options panel's mods group) is kept in the profile
+        host.Register(ModSetConsumers.Registry, ModSetConsumers.Host.Settings, new ModSetConsumer(
+            set => set.Settings.Changed += KeepSetting, set => set.Settings.Changed -= KeepSetting), Order(ModSetConsumers.Host.Settings));
+    }
+
+    // the owner of the host's entries in the set's scope (no mod's id)
+    const string HostOwner = "engine";
+
+    /// <summary>
     /// Unloads the current set; mods whose code stays alive are remembered in <c>Lingering</c>.
     /// </summary>
     public static UnloadResult Unload()
     {
         if (Current is null) return new UnloadResult(Array.Empty<string>());
-        Current.Settings.Changed -= KeepSetting;
-        Intents.Release();
-        // the sounds stop before their files and records go
-        Sadk.Presentation.Audio.AudioService.Current?.Release();
-        Sadk.Presentation.Ui.UiCursors.Current?.Release();
-        GameAssets.ResourceLoader.Documents = null;
+        // the consumers let the set go in the reverse order: the settings, the intents, the cursors, the sounds, the documents
+        var consumers = catalogOfSet?.Registries.Get(ModSetConsumers.Registry);
+        if (consumers is not null) ModSetConsumers.ReleaseAll(consumers, Current);
         // the shader globals stand until the next set has declared its own
         globalsBetweenSets?.Dispose();
         globalsBetweenSets = Sadk.Presentation.Rendering.RenderGlobals.HoldDeclared();
         var result = Current.Unload();
         Current = null;
+        // the unloaded mods' tables and themes go with their layers: the consumers still standing (the host's) build again
+        if (consumers is not null) ModSetConsumers.ReleasedAll(consumers);
+        catalogOfSet?.Dispose();
+        catalogOfSet = null;
         MapSet = "";
-        // the unloaded mods' tables and themes go with their layers
-        GameText.Reload();
-        GameAssets.RebuildTheme();
         foreach (var id in result.StillLoaded)
             if (!Lingering.Contains(id)) Lingering.Add(id);
         if (!result.Clean) GD.PrintErr($"mods still loaded after unloading (restart to remove them): {string.Join(", ", result.StillLoaded)}");

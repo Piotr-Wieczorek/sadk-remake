@@ -1,0 +1,606 @@
+[core.game.characterFamilies]
+animal core.game 0
+ox core.game 0
+settler core.game 0
+ship core.game 0
+[core.game.editObjectKinds]
+spawnPoint core.mapeditor 0
+harbour core.mapeditor 0
+shipRoute core.mapeditor 0
+[core.game.gameMenu]
+core.game.gamemenu.save core.game 100
+core.game.gamemenu.load core.game 200
+core.game.gamemenu.options core.game 300
+core.game.gamemenu.mainmenu core.game 400
+core.game.gamemenu.quit core.game 500
+[core.game.hoverTips]
+core.game.hover.settler core.game 100
+core.game.hover.flag core.game 200
+core.game.hover.building core.game 300
+core.game.hover.ship core.game 400
+core.game.hover.sign core.game 500
+[core.game.hudWidgets]
+selectionPicBG core.game 100
+selectionPicture core.game 110
+selectionBorder core.game 120
+btBack core.game 130
+btForward core.game 140
+btSettings core.game 150
+btTutorial core.game 160
+miniMap core.game 200
+miniMapBorder core.game 210
+btInfoMap1 core.game 220
+btInfoMap2 core.game 230
+btInfoMap3 core.game 240
+btSpeed core.game 250
+btOptions core.game 260
+messages core.game 300
+btStatistics core.game 310
+goodInfoPanel core.game 320
+cbMessages core.game 330
+cbMenu core.game 340
+sacrificetargetpanel core.game 350
+sacrificePanel core.game 360
+sacrificestartedeffect core.game 370
+questlog core.game 400
+btQuests core.game 410
+questInfo core.game 420
+chat core.game 430
+tutorial core.game 440
+[core.game.infoBoxes]
+core.game.attack core.game 0
+core.game.buildingDefault core.game 0
+core.game.buildingDefaultScholar core.game 0
+core.game.casern core.game 0
+core.game.catapult core.game 0
+core.game.construction core.game 0
+core.game.createBuilding core.game 0
+core.game.createFlag core.game 0
+core.game.depot core.game 0
+core.game.fight core.game 0
+core.game.flag core.game 0
+core.game.mine core.game 0
+core.game.production core.game 0
+core.game.productionPlain core.game 0
+core.game.sacrificePanelSelect core.game 0
+core.game.sacrificeRunning core.game 0
+core.game.sacrificeSelect core.game 0
+core.game.ship core.game 0
+core.game.shipRoute core.game 0
+core.game.street core.game 0
+core.game.territoryBuilding core.game 0
+[core.game.matchParts]
+core.game.feeds core.game 100
+core.game.effects core.game 110
+core.game.audio core.game 200
+core.game.scriptUi core.game 210
+core.game.debugCommands core.game 300
+core.game.camera core.game 310
+core.game.autosave core.game 400
+core.game.quickSave core.game 410
+core.game.session core.game 420
+core.game.build core.game 500
+core.game.settings core.game 600
+core.game.hud core.game 700
+core.game.netInfo core.game 710
+core.game.gameEnd core.game 720
+core.game.environment core.game 800
+[core.game.messageKinds]
+core.game.message.chest core.game 0
+core.game.message.economic core.game 0
+core.game.message.letter core.game 0
+core.game.message.military core.game 0
+core.game.message.misc core.game 0
+core.game.message.navy core.game 0
+core.game.message.none core.game 0
+core.game.message.sacrifice core.game 0
+core.game.message.scholar core.game 0
+[core.game.plotLooks]
+placement.class.large core.game 0
+placement.class.medium core.game 0
+placement.class.mine core.game 0
+placement.class.ship core.game 0
+placement.class.small core.game 0
+[core.game.scriptUiHandlers]
+menu.addCinematicPage core.game 0
+menu.addMinimapSymbol core.game 0
+menu.addPage core.game 0
+menu.addPicture core.game 0
+menu.createLetter core.game 0
+menu.openBookDialog core.game 0
+menu.removeMinimapSymbol core.game 0
+menu.startCinematic core.game 0
+menu.updateCinematic core.game 0
+[core.game.selectionActions]
+Action_Attack_Begin core.game 0
+Action_Building_Destroy core.game 0
+Action_Building_Upgrade core.game 0
+Action_Casern_DisableTraining_Bow core.game 0
+Action_Casern_DisableTraining_Sword core.game 0
+Action_Casern_DisableUpgrading core.game 0
+Action_Casern_EnableTraining_Bow core.game 0
+Action_Casern_EnableTraining_Sword core.game 0
+Action_Casern_EnableUpgrading core.game 0
+Action_Catapult_Pause core.game 0
+Action_Catapult_Resume core.game 0
+Action_Construction_Pause core.game 0
+Action_Construction_Resume core.game 0
+Action_Fight_Retreat core.game 0
+Action_Flag_BuildStreet core.game 0
+Action_Flag_Create core.game 0
+Action_Flag_Destroy core.game 0
+Action_Flag_SendGeologist core.game 0
+Action_Military_SetToBowMen core.game 0
+Action_Military_SetToSwordsMen core.game 0
+Action_Production_Pause core.game 0
+Action_Production_Resume core.game 0
+Action_Sacrifice_AbortResearch core.game 0
+Action_Sacrifice_AbortSacrifice core.game 0
+Action_Sacrifice_Start core.game 0
+Action_ShipRoute_FinishExpedition core.game 0
+Action_ShipRoute_StartExpedition core.game 0
+Action_ShipRoute_StopExpedition core.game 0
+Action_Street_Destroy core.game 0
+Action_Upgrade_Cancel core.game 0
+[core.game.typedCommands]
+WhatTheHell core.game 100
+WhatCanEyeSee core.game 200
+DontWantToLose core.game 300
+ThatsANiceView core.game 400
+ItsLikeAJackpot core.game 500
+[core.mainmenu.conditions]
+core.mainmenu.lastsave core.mainmenu 0
+[core.mainmenu.panelControllers]
+core.mainmenu.campaign core.mainmenu 0
+[core.mapeditor.brushForms]
+spread core.mapeditor 100
+scatter core.mapeditor 200
+[core.mapeditor.checks]
+core.mapeditor.check.starts core.mapeditor 100
+core.mapeditor.check.mapinfo core.mapeditor 200
+core.mapeditor.check.harbours core.mapeditor 300
+core.mapeditor.check.objects core.mapeditor 400
+core.mapeditor.check.placed core.mapeditor 450
+core.mapeditor.check.mods core.mapeditor 490
+core.mapeditor.check.scripts core.mapeditor 495
+core.mapeditor.check.content core.mapeditor 495
+core.mapeditor.check.original core.mapeditor 500
+core.mapeditor.check.sections core.mapeditor 500
+[core.mapeditor.contentKinds]
+core.mapeditor.content.patterns core.mapeditor 100
+core.mapeditor.content.resources core.mapeditor 200
+core.mapeditor.content.deposits core.mapeditor 300
+core.mapeditor.content.doodads core.mapeditor 400
+core.mapeditor.content.animals core.mapeditor 500
+core.mapeditor.content.spawns core.mapeditor 600
+core.mapeditor.content.ambients core.mapeditor 700
+core.mapeditor.content.harbours core.mapeditor 800
+[core.mapeditor.dataLayers]
+blocked core.mapeditor 0
+water core.mapeditor 1
+shore core.mapeditor 2
+mining core.mapeditor 3
+cliff core.mapeditor 4
+depositbit core.mapeditor 5
+buildable core.mapeditor 6
+logicobject core.mapeditor 7
+dockbit core.mapeditor 8
+harborbit core.mapeditor 9
+exitbit core.mapeditor 10
+routebit core.mapeditor 11
+shipground core.mapeditor 12
+resources core.mapeditor 13
+deposits core.mapeditor 14
+doodads core.mapeditor 15
+animals core.mapeditor 16
+ranges core.mapeditor 17
+spawns core.mapeditor 18
+routes core.mapeditor 19
+harbors core.mapeditor 20
+starts core.mapeditor 21
+chests core.mapeditor 22
+ambients core.mapeditor 23
+continents core.mapeditor 24
+patterns core.mapeditor 25
+[core.mapeditor.dialogs]
+core.mapeditor.format core.mapeditor 100
+core.mapeditor.generate.settings core.mapeditor 100
+core.mapeditor.generate.map core.mapeditor 110
+core.mapeditor.mods core.mapeditor 110
+core.mapeditor.heightmap core.mapeditor 120
+core.mapeditor.scripts core.mapeditor 120
+core.mapeditor.groundlooks core.mapeditor 130
+core.mapeditor.brusheditor core.mapeditor 350
+core.mapeditor.environment core.mapeditor 400
+core.mapeditor.resize core.mapeditor 500
+core.mapeditor.water core.mapeditor 500
+core.mapeditor.tribes core.mapeditor 550
+core.mapeditor.swap core.mapeditor 600
+core.mapeditor.logic core.mapeditor 700
+core.mapeditor.logicpreset core.mapeditor 800
+core.mapeditor.content.texture core.mapeditor 900
+core.mapeditor.content.sound core.mapeditor 901
+core.mapeditor.content.remove core.mapeditor 902
+[core.mapeditor.environmentTabs]
+light core.mapeditor 100
+water core.mapeditor 200
+weather core.mapeditor 300
+day core.mapeditor 400
+[core.mapeditor.formats]
+remake core.mapeditor 100
+original core.mapeditor 200
+[core.mapeditor.generatorParameterKinds]
+number core.mapeditor 100
+integer core.mapeditor 200
+choice core.mapeditor 300
+file core.mapeditor 400
+seed core.mapeditor 500
+toggle core.mapeditor 600
+[core.mapeditor.generators]
+core.mapeditor.noise core.mapeditor 100
+core.mapeditor.infomap core.mapeditor 200
+[core.mapeditor.hooks]
+core.mapeditor.objects core.mapeditor 0
+core.mapeditor.shaping core.mapeditor 0
+core.mapeditor.overlay.deposits core.mapeditor 0
+core.mapeditor.overlay.doodads core.mapeditor 0
+core.mapeditor.overlay.blockingdoodads core.mapeditor 0
+core.mapeditor.overlay.caves core.mapeditor 0
+core.mapeditor.format core.mapeditor 0
+core.mapeditor.resize core.mapeditor 0
+core.mapeditor.environment core.mapeditor 0
+[core.mapeditor.importers]
+core.mapeditor.dng core.mapeditor 100
+[core.mapeditor.logicConditions]
+core.mapeditor.logic.none core.mapeditor 100
+core.mapeditor.logic.object core.mapeditor 200
+core.mapeditor.logic.gridstate core.mapeditor 300
+core.mapeditor.logic.parity core.mapeditor 400
+core.mapeditor.logic.range core.mapeditor 500
+core.mapeditor.logic.probability core.mapeditor 600
+core.mapeditor.logic.texture core.mapeditor 700
+core.mapeditor.logic.resource core.mapeditor 800
+core.mapeditor.logic.slope core.mapeditor 900
+core.mapeditor.logic.abovewater core.mapeditor 1000
+core.mapeditor.logic.distance core.mapeditor 1100
+core.mapeditor.logic.neighbours core.mapeditor 1200
+core.mapeditor.logic.noise core.mapeditor 1300
+core.mapeditor.logic.area core.mapeditor 1400
+core.mapeditor.logic.room core.mapeditor 1500
+[core.mapeditor.logicObjectKinds]
+core.mapeditor.logic.trees core.mapeditor 100
+core.mapeditor.logic.stones core.mapeditor 200
+core.mapeditor.logic.deposits core.mapeditor 300
+core.mapeditor.logic.blockingdoodads core.mapeditor 400
+core.mapeditor.logic.doodads core.mapeditor 500
+core.mapeditor.logic.animals core.mapeditor 600
+core.mapeditor.logic.caves core.mapeditor 700
+core.mapeditor.logic.spawns core.mapeditor 800
+[core.mapeditor.logicOperations]
+core.mapeditor.logic.modifyheight core.mapeditor 100
+core.mapeditor.logic.setheight core.mapeditor 200
+core.mapeditor.logic.clampheight core.mapeditor 300
+core.mapeditor.logic.smoothheight core.mapeditor 400
+core.mapeditor.logic.noiseheight core.mapeditor 500
+core.mapeditor.logic.removeobject core.mapeditor 600
+core.mapeditor.logic.setobject core.mapeditor 700
+core.mapeditor.logic.replaceobject core.mapeditor 800
+core.mapeditor.logic.turnobject core.mapeditor 850
+core.mapeditor.logic.settexture core.mapeditor 900
+core.mapeditor.logic.setresource core.mapeditor 1000
+core.mapeditor.logic.select core.mapeditor 1100
+[core.mapeditor.logicParamKinds]
+number core.mapeditor 100
+choice core.mapeditor 200
+entries core.mapeditor 300
+flag core.mapeditor 400
+[core.mapeditor.menuChecks]
+overlay core.mapeditor 100
+region core.mapeditor 200
+setting core.mapeditor 300
+interface core.mapeditor 400
+[core.mapeditor.mirrorRows]
+zones core.mapeditor 100
+[core.mapeditor.mirrorShortcuts]
+leftright core.mapeditor 100
+topbottom core.mapeditor 200
+halfturn core.mapeditor 300
+quartersmirrored core.mapeditor 400
+quartersturned core.mapeditor 500
+tilted30 core.mapeditor 600
+tilted60 core.mapeditor 700
+tiltedquarters core.mapeditor 800
+[core.mapeditor.modes]
+core.mapeditor.add core.mapeditor 100
+core.mapeditor.remove core.mapeditor 200
+core.mapeditor.heights core.mapeditor 300
+core.mapeditor.brushes core.mapeditor 500
+core.mapeditor.copy core.mapeditor 600
+core.mapeditor.fill core.mapeditor 700
+core.mapeditor.select core.mapeditor 800
+core.mapeditor.starts core.mapeditor 800
+core.mapeditor.rotate core.mapeditor 900
+core.mapeditor.mirror core.mapeditor 950
+core.mapeditor.harbours core.mapeditor 1000
+core.mapeditor.routes core.mapeditor 1100
+core.mapeditor.cliffs core.mapeditor 1200
+core.mapeditor.environment.zones core.mapeditor 1900
+[core.mapeditor.objectSections]
+core.mapeditor.objects.deposits core.mapeditor 100
+core.mapeditor.objects.resources core.mapeditor 200
+core.mapeditor.objects.textures core.mapeditor 300
+core.mapeditor.objects.doodads core.mapeditor 400
+core.mapeditor.objects.blockingdoodads core.mapeditor 500
+core.mapeditor.objects.caves core.mapeditor 600
+core.mapeditor.objects.animals core.mapeditor 700
+core.mapeditor.objects.ambients core.mapeditor 800
+core.mapeditor.objects.buildings core.mapeditor 900
+core.mapeditor.objects.ships core.mapeditor 1000
+core.mapeditor.objects.chests core.mapeditor 1100
+core.mapeditor.objects.spawns core.mapeditor 1200
+core.mapeditor.objects.namedpoints core.mapeditor 1300
+[core.mapeditor.overlays]
+core.mapeditor.overlay.cliffs core.mapeditor 50
+core.mapeditor.overlay.navy core.mapeditor 60
+core.mapeditor.overlay.starts core.mapeditor 500
+core.mapeditor.overlay.ambients core.mapeditor 600
+core.mapeditor.overlay.blockedheights core.mapeditor 700
+core.mapeditor.overlay.resources core.mapeditor 800
+core.mapeditor.overlay.buildingspots core.mapeditor 900
+core.mapeditor.overlay.logicalgrid core.mapeditor 1000
+core.mapeditor.overlay.detailedgrid core.mapeditor 1100
+core.mapeditor.overlay.deposits core.mapeditor 1200
+core.mapeditor.overlay.doodads core.mapeditor 1300
+core.mapeditor.overlay.blockingdoodads core.mapeditor 1320
+core.mapeditor.overlay.caves core.mapeditor 1340
+core.mapeditor.overlay.animals core.mapeditor 1400
+core.mapeditor.overlay.ghost core.mapeditor 1500
+core.mapeditor.overlay.fog core.mapeditor 1600
+core.mapeditor.overlay.ontop core.mapeditor 1700
+core.mapeditor.overlay.data.blocked core.mapeditor 5000
+core.mapeditor.overlay.data.water core.mapeditor 5001
+core.mapeditor.overlay.data.shore core.mapeditor 5002
+core.mapeditor.overlay.data.mining core.mapeditor 5003
+core.mapeditor.overlay.data.cliff core.mapeditor 5004
+core.mapeditor.overlay.data.depositbit core.mapeditor 5005
+core.mapeditor.overlay.data.buildable core.mapeditor 5006
+core.mapeditor.overlay.data.logicobject core.mapeditor 5007
+core.mapeditor.overlay.data.dockbit core.mapeditor 5008
+core.mapeditor.overlay.data.harborbit core.mapeditor 5009
+core.mapeditor.overlay.data.exitbit core.mapeditor 5010
+core.mapeditor.overlay.data.routebit core.mapeditor 5011
+core.mapeditor.overlay.data.shipground core.mapeditor 5012
+core.mapeditor.overlay.data.resources core.mapeditor 5013
+core.mapeditor.overlay.data.deposits core.mapeditor 5014
+core.mapeditor.overlay.data.doodads core.mapeditor 5015
+core.mapeditor.overlay.data.animals core.mapeditor 5016
+core.mapeditor.overlay.data.ranges core.mapeditor 5017
+core.mapeditor.overlay.data.spawns core.mapeditor 5018
+core.mapeditor.overlay.data.routes core.mapeditor 5019
+core.mapeditor.overlay.data.harbors core.mapeditor 5020
+core.mapeditor.overlay.data.starts core.mapeditor 5021
+core.mapeditor.overlay.data.chests core.mapeditor 5022
+core.mapeditor.overlay.data.ambients core.mapeditor 5023
+core.mapeditor.overlay.data.continents core.mapeditor 5024
+core.mapeditor.overlay.data.patterns core.mapeditor 5025
+[core.mapeditor.pictureKinds]
+core.mapeditor.picture.deposit core.mapeditor 100
+core.mapeditor.picture.doodad core.mapeditor 200
+core.mapeditor.picture.spawnpoint core.mapeditor 300
+core.mapeditor.picture.animal core.mapeditor 400
+[core.mapeditor.presetReaders]
+environment/.bin core.mapeditor 0
+[core.mapeditor.regions]
+core.mapeditor.menubar core.mapeditor 0
+core.mapeditor.iconbar core.mapeditor 0
+core.mapeditor.leftpanel core.mapeditor 0
+core.mapeditor.toolpanel core.mapeditor 0
+core.mapeditor.statusbar core.mapeditor 0
+core.mapeditor.minimap core.mapeditor 0
+[core.mapeditor.sectionParts]
+core.game.points core.mapeditor 100
+core.game.slots core.mapeditor 200
+core.game.directions core.mapeditor 300
+[core.mapeditor.sidecar]
+core.mapeditor.namedpoints core.mapeditor 0
+core.mapeditor.cliffs core.mapeditor 0
+[core.mapeditor.statisticsGroups]
+cells core.mapeditor 100
+resources core.mapeditor 200
+resources.water core.mapeditor 300
+amounts core.mapeditor 400
+textures core.mapeditor 500
+deposits core.mapeditor 600
+doodads core.mapeditor 700
+blockingdoodads core.mapeditor 800
+animals core.mapeditor 900
+caves core.mapeditor 1000
+ambients core.mapeditor 1100
+buildings core.mapeditor 1200
+objects core.mapeditor 1300
+[core.mapeditor.statisticsSources]
+core.mapeditor.statistics.cells core.mapeditor 100
+core.mapeditor.statistics.objects core.mapeditor 200
+core.mapeditor.statistics.placed core.mapeditor 300
+[core.mapeditor.statusFields]
+core.mapeditor.status.coordinates core.mapeditor 100
+core.mapeditor.status.height core.mapeditor 200
+core.mapeditor.status.slope core.mapeditor 300
+core.mapeditor.status.ground core.mapeditor 400
+core.mapeditor.status.resource core.mapeditor 500
+core.mapeditor.status.objects core.mapeditor 600
+core.mapeditor.status.spot core.mapeditor 700
+core.mapeditor.status.area core.mapeditor 800
+core.mapeditor.status.zone core.mapeditor 900
+core.mapeditor.status.continent core.mapeditor 1000
+core.mapeditor.status.tool core.mapeditor 1100
+core.mapeditor.status.selection core.mapeditor 1200
+core.mapeditor.status.map core.mapeditor 1300
+core.mapeditor.status.messages core.mapeditor 1400
+[core.mapeditor.swapKinds]
+core.mapeditor.logic.textures core.mapeditor 100
+core.mapeditor.logic.resources core.mapeditor 200
+[core.mapeditor.tabs]
+core.mapeditor.objects core.mapeditor 100
+core.mapeditor.brushes core.mapeditor 200
+[engine.uiTips]
+tipBuilding core.game 0
+tipGood core.game 0
+tipInfoboxBuilding core.game 0
+tipSacrifice core.game 0
+tipSoldier core.game 0
+[engine.widgetKinds]
+chat core.game 0
+clocksymbol core.game 0
+keybinding core.game 0
+mainmenubutton core.mainmenu 0
+sacrificebutton core.game 0
+scroller core.mainmenu 0
+[engine.worldLayers.core.game.map]
+core.game.fogofwar core.game 50
+core.game.environment core.game 100
+core.game.weather core.game 110
+core.game.terrain core.game 200
+core.game.occlusion core.game 210
+core.game.water core.game 300
+core.game.objects core.game 400
+core.game.plotcover core.game 440
+core.game.streets core.game 450
+core.game.borders core.game 460
+core.game.particles core.game 480
+core.game.buildings core.game 500
+core.game.characters core.game 600
+core.game.items core.game 650
+core.game.buildoverlay core.game 700
+[engine.assetKinds (engine)]
+model .glb .gltf .kex
+texture .dds .ktx2 .png .webp .jpg .tga .bmp
+sound .ogg .wav .mp3
+shader .gdshader
+shader-include .gdshaderinc
+glsl .glsl
+effect .pfx.json .pfx
+font .fnt .ttf .otf
+text .txt
+xml .xml
+lua .lua
+map .sadkmap
+[engine.conversionKinds (engine)]
+map 3
+font 2
+texture 3
+image 1
+model 1
+sound 1
+text 1
+effect 1
+npc 1
+xml 1
+copy 1
+lua 1
+selfcheck 1
+[engine.conversionIgnored (engine)]
+*.fx
+*.inc
+*.psd
+*.lep
+*.ico
+*.html
+*.sav
+uninstall/*
+s2008_devnews.txt
+lobby/web/*
+game/language/*/info.txt
+game/language/*/dialogs.txt
+game/language/crashmsg.ini
+game/settings/properties_filterlist.ini
+game/settings/network - Copy.ini
+lobby/config/LobbySettings - Copy.ini
+game/language/*/fonts/Kopie von system_00.tga
+game/map/Presentation.s2m
+game/map/X_MediterranDemo.s2m
+[engine.assetImporters (engine)]
+.bmp image 1
+.dds texture 3
+.fnt font 2
+.kex model 1
+.pfx effect 1
+.tga image 1
+.txt text 1
+.wav sound 1
+[engine.vfsResourceFactories (engine)]
+model PackedScene
+texture Texture2D
+sound AudioStream
+shader Resource
+shader-include Resource
+glsl Resource
+effect Resource
+font FontFile
+text Translation
+xml Resource
+lua Resource
+map Resource
+[engine.widgetKinds (engine)]
+button
+comboboxnew
+container
+dropdownmenu
+editex
+flash
+goodbutton
+inventorybutton
+label
+listbox2
+overlaybutton
+picture
+picturebutton
+progressbar
+roundingamebutton
+shapedobject
+slider2
+sliderex
+tabcontrol
+textblock
+[engine.layoutFonts (engine)]
+Head_Garamond GaramondHead Head
+Chapter_Garamond GaramondChapter Chapter
+Subline_Garamond GaramondSubline Subline
+Body_Arial BodyArial -
+Mini_Silk MiniSilk -
+small_no_alias_white SmallNoAliasWhite -
+[engine.buttonStyles (engine)]
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+[engine.lobbyCameraPresets (engine)]
+0
+1
+2
+[engine.lobbyLodClasses (engine)]
+building_major BuildingMajor
+building_minor BuildingMinor
+vegetation_major VegetationMajor
+vegetation_minor VegetationMinor
+terrain Terrain
+character Character
+[engine.lobbyGfxClasses (engine)]
+std
+skydome
+[engine.modSetConsumers (host)]
+engine.documents engine 100
+engine.text engine 200
+engine.theme engine 300
+engine.audio engine 400
+engine.cursors engine 500
+engine.intents engine 600
+engine.settings engine 700

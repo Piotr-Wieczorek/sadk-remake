@@ -136,7 +136,7 @@ public sealed partial class DoodadSystem : SimSystem, IEntityProvider, IMapBatch
         if ((def?.DeleteByStreet ?? true) && (bits & GridBits.Street) != 0) return true;
         if ((bits & GridBits.Building) != 0) return true;
         if ((bits & GridBits.Deposit) != 0 && World.System<ResourceSystem>().DepositAt(d.Cell) is { } deposit && deposit.FinePos == d.FinePos) return true;
-        if (map.ObjectAt(d.Cell, CellLayer.Flag).IsValid) return true;
+        if (map.ObjectAt(d.Cell, EntityKind.Flag).IsValid) return true;
         return d.Lifetime == 0;
     }
 

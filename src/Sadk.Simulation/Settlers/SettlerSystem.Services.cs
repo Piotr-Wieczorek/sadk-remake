@@ -47,6 +47,27 @@ public sealed partial class SettlerSystem
 
     IHomelessSettler? homeless;
 
+    RuleSlot<ISettlerHomeRule>? homeRule;
+
+    /// <summary>
+    /// A settler's home searched at one of the settler code's places (<c>settlers.home</c>, <see cref="ISettlerHomeRule"/>): the
+    /// village's <see cref="ISettlerHomes.FindNearest"/> unless a mod layers the rule; none without homes.
+    /// </summary>
+    [Sadk.Engine.ModApi(Since = "0.4")]
+    public HomeBuilding FindHome(Settler settler, HomeSearchSite site, MapPos from, int maxDistance, HomeSearch mode)
+    {
+        if (Homes is not { } homes) return HomeBuilding.None;
+        var list = settler.HomeListOf;
+        var rule = homeRule ??= World.Rules.Slot<ISettlerHomeRule>();
+        if (rule.IsBase) return homes.FindNearest(settler.Player, from, list, maxDistance, mode);
+        var answer = rule.Top.Find(new SettlerHomeQuery(settler, site, from, list, maxDistance, mode, homes));
+        if (!answer.Found) return HomeBuilding.None;
+        var home = homes.Resolve(answer.Id);
+        if (!home.Found)
+            throw new InvalidOperationException($"settlers.home answered {answer.Id} for {settler} ({site}): no building the homes resolve");
+        return home;
+    }
+
     /// <summary>
     /// The village's building flags and doors (<see cref="ISettlerBuildings"/>).
     /// </summary>
@@ -146,44 +167,55 @@ public sealed partial class SettlerSystem
     /// </summary>
     public IStepSpeedRule StepSpeedRule => stepSpeed ??= World.Rules.TryGet<IStepSpeedRule>(out var r) ? r : new OriginalStepSpeed();
 
+    bool? kindsChangeSpeed;
+
+    // a street kind of the world has a speed factor other than 1 (Net.StreetKindSet.ChangesSpeed)
+    bool KindsChangeSpeed => kindsChangeSpeed ??= World.TryGetSystem<Net.StreetNetSystem>(out var net) && net.StreetKinds.ChangesSpeed;
+
     /// <summary>
-    /// A settler's step-speed question for his movement (<see cref="Kernels.Movement.StepSpeed"/>): the match's
-    /// <c>movement.stepSpeed</c> asked with his owner, tribe, kind and profession and, for a street carrier on a cell of his
-    /// street, that street's type.
+    /// A settler's step-speed question for his movement (<see cref="Kernels.Movement.StepSpeed"/>): for a street carrier on a
+    /// cell of his street, the speed times the factor of that street's kind (<see cref="Net.StreetKind.SpeedFactor"/>, float32;
+    /// 1 for the base game's kinds); then the match's <c>movement.stepSpeed</c> asked with his owner, tribe, kind and profession
+    /// and that street's type.
     /// </summary>
     internal Kernels.Movement.StepSpeedAdjust StepSpeedOf(Settler s)
     {
         var type = (s.Profession.Definition as GoodDef)?.SettlerType ?? SettlerType.None;
         return (fine, factor, speed) =>
         {
-            // core.game's rule unlayered answers the two it is given (OriginalStepSpeed): no query to build, no street to find
-            if (StepSpeedRule is OriginalStepSpeed) return (factor, speed);
+            // core.game's rule unlayered answers the two it is given (OriginalStepSpeed) and the base game's street kinds keep the
+            // speed: no query to build, no street to find
+            bool original = StepSpeedRule is OriginalStepSpeed;
+            if (original && !KindsChangeSpeed) return (factor, speed);
+            var own = OwnStreetOf(s);
+            if (own is not null && KindsChangeSpeed) speed *= own.StreetKind.SpeedFactor;
+            if (original) return (factor, speed);
             var tribe = PlayerTable.IsSlot(s.Player) ? World.System<PlayerTable>()[s.Player].TribeDef : null;
-            var answer = StepSpeedRule.Step(new StepSpeedQuery(s.Player, tribe, type, s.Profession, fine, factor, speed, OwnStreetOf(s)));
+            var answer = StepSpeedRule.Step(new StepSpeedQuery(s.Player, tribe, type, s.Profession, fine, factor, speed, own?.Traffic.Type));
             return (answer.SlopeFactor, answer.Speed);
         };
     }
 
-    // the type of a street carrier's own street while he stands on one of its cells
-    StreetType? OwnStreetOf(Settler s) =>
+    // a street carrier's own street while he stands on one of its cells
+    Net.Street? OwnStreetOf(Settler s) =>
         s is Carrier { Street.IsValid: true } c && World.TryGetSystem<Net.StreetNetSystem>(out var net) && net.FindStreet(c.Street) is { } street
-        && street.ContainsCell(c.Cell) ? street.Traffic.Type : null;
+        && street.ContainsCell(c.Cell) ? street : null;
 
     internal void Emit(SimEvent e) => World.Emit(e);
 
     // what the kernels ask: the map's object layers 0 (flags) and 1 (buildings on their anchors), and the services
     sealed class Adapter(SettlerSystem system) : IBuildingFlagLookup, IFlagWorld, IBuildingWorld
     {
-        long At(GridCell c, CellLayer layer)
+        long At(GridCell c, EntityKind kind)
         {
             var map = system.World.System<MapSystem>();
             var p = MapGrid.Of(c);
-            return map.InMap(p) ? map.ObjectAt(p, layer).Value : -1;
+            return map.InMap(p) ? map.ObjectAt(p, kind).Value : -1;
         }
 
-        public long BuildingAt(GridCell c) => At(c, CellLayer.Building);
+        public long BuildingAt(GridCell c) => At(c, EntityKind.Building);
 
-        public long FlagAt(GridCell c) => At(c, CellLayer.Flag);
+        public long FlagAt(GridCell c) => At(c, EntityKind.Flag);
 
         public long FlagOfBuilding(long building) => system.BuildingsOfVillage?.FlagOfBuilding(new EntityId(building)).Value ?? -1;
 

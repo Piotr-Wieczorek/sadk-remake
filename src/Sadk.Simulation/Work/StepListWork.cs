@@ -25,9 +25,11 @@ namespace Core.Game.Work;
 /// ]]></code>
 /// The steps, in their written order (names and parameters compared without case), each one <see cref="Job"/> builder call:
 /// <list type="bullet">
-/// <item><description><c>&lt;Find shore="n|radius"/&gt;</c>: a target by one of the step library's queries, named by the
-/// step's one parameter, its value the query's argument (<see cref="Job.Find"/>). <c>shore</c>: the nearest shore cell
-/// within that many cells (<see cref="TargetQueries.NearestShore"/>); <c>radius</c> is the building's
+/// <item><description><c>&lt;Find shore="n|radius"/&gt;</c>: a target by a registered query (<see cref="ITargetQueryKind"/>,
+/// registry <c>work.targetQuery</c>), named by the step's one parameter (<see cref="TargetQueryNames.NameOf"/>: the library's
+/// word, or a mod's query by its name, <c>&lt;Find salzfeld.well="radius"/&gt;</c>), its value the query's argument
+/// (<see cref="Job.Find"/>, <see cref="TargetQueries.Named"/>). <c>shore</c>: the nearest shore cell within that many cells
+/// (<c>work.query.shore</c>, <see cref="TargetQueries.NearestShore"/>); <c>radius</c> is the building's
 /// <see cref="ProductionSection.WorkingRadius"/>. Nothing found: the step cannot be done.</description></item>
 /// <item><description><c>&lt;WalkTo target="found|door"/&gt;</c>: a walk to the target of the last <c>Find</c> before it, or
 /// home (<see cref="Job.WalkTo"/>).</description></item>
@@ -50,13 +52,14 @@ namespace Core.Game.Work;
 /// ending the job; each with steps before and after it.</description></item>
 /// <item><description>any other element: a step of the kind a mod registers under that name (<see cref="IJobStepKind"/>,
 /// <c>&lt;guild.pray ticks="40"/&gt;</c>, the name as written), its attributes the step's parameters, which the kind checks
-/// (<see cref="Job.Do"/>).</description></item>
+/// (<see cref="Job.Do"/>). The library's own steps are pieces too (<see cref="JobStepKinds"/>): a mod that registers one under
+/// its name changes what the step does, not how it is written here.</description></item>
 /// </list>
 /// A job that needs another query, a decision or a loop is a coded <see cref="StepBehaviour"/>, whose <see cref="Job.Find"/>
 /// takes any <see cref="ITargetQuery"/>.
 /// <para>
 /// The list is checked when the mod set loads and when a world starts (<see cref="CheckParameters(SlotUse, Registry, NamedImplementations)"/>, run by
-/// <see cref="WorkBehaviourNames.Check"/>): an unknown step, kind, query or good, a
+/// <see cref="SlotUses.Check"/>): an unknown step, kind, query or good, a
 /// missing or malformed parameter, a parameter the step does not take, a <c>WalkTo target="found"</c> without a <c>Find</c>
 /// before it, a misplaced <c>Otherwise</c>, each a load error naming the file, the line, the step's number and the step. The
 /// plan (<see cref="Plan"/>) is the checked list read once per production section, a function of the definition only.
@@ -67,7 +70,7 @@ namespace Core.Game.Work;
 /// as it shortens a producing building's production time (<c>GetProductionDuration</c> S 00565ed0).
 /// </para>
 /// </summary>
-[WorkBehaviour(Name)]
+[SlotImplementation(Name)]
 public sealed class StepListWork : StepBehaviour, INamedSlotUseCheck
 {
     public const string Name = "work.steps";
@@ -81,14 +84,6 @@ public sealed class StepListWork : StepBehaviour, INamedSlotUseCheck
         ("handling", ActionKinds.HandlingSecondHalf),
         ("work", ActionKinds.Work),
         ("alternativeWork", ActionKinds.AlternativeWork),
-    };
-
-    /// <summary>
-    /// The queries of <c>&lt;Find&gt;</c>: the step library's own, by the parameter that names them.
-    /// </summary>
-    static readonly (string Name, Func<int, ITargetQuery> Query)[] Queries =
-    {
-        ("shore", TargetQueries.NearestShore),
     };
 
     /// <summary>
@@ -187,15 +182,15 @@ public sealed class StepListWork : StepBehaviour, INamedSlotUseCheck
                 case "find":
                     if (step.Parameters.Count != 1)
                     {
-                        Fail($"names one query as its parameter ({QueryNames()})");
+                        Fail($"names one query as its parameter ({QueryNames})");
                         break;
                     }
                     var q = step.Parameters[0];
-                    var query = Queries.FirstOrDefault(x => string.Equals(x.Name, q.Name, StringComparison.OrdinalIgnoreCase)).Query;
-                    if (query is null) Fail($"no query {q.Name}; the step library's queries: {QueryNames()}");
+                    var queryName = TargetQueryNames.NameOf(q.Name.Contains('.') ? q.Name : q.Name.ToLowerInvariant());
+                    if (TargetQueries.KindOf(named, queryName) is null) Fail($"no query {q.Name} ({QueryNames})");
                     int radius = Count(step, q.Name, "radius", production?.WorkingRadius, Fail);
                     if (!ok) break;
-                    job.Find(query!(radius), out var target);
+                    job.Find(TargetQueries.Named(queryName, radius), out var target);
                     found = target;
                     break;
                 case "walkto":
@@ -261,6 +256,11 @@ public sealed class StepListWork : StepBehaviour, INamedSlotUseCheck
                     lastOtherwise = i;
                     break;
                 default:
+                    if (JobStepKinds.IsLibraryStep(step.Use))
+                    {
+                        Fail($"a step of the library: write it as its element (Find, WalkTo, Act, Carry, Deliver, Consume, Take, Produce or Rest)");
+                        break;
+                    }
                     if (named is null || !named.TryGet<IJobStepKind>(JobStepKinds.Registry, step.Use, out var custom))
                     {
                         Fail("no such step (Find, WalkTo, Act, Carry, Deliver, Consume, Take, Produce, Rest, Otherwise, or a step kind a mod registers)");
@@ -277,7 +277,8 @@ public sealed class StepListWork : StepBehaviour, INamedSlotUseCheck
         return job;
     }
 
-    static string QueryNames() => string.Join(", ", Queries.Select(q => q.Name));
+    // the queries a Find may name
+    const string QueryNames = "shore, or a query a mod registers by its name (work.targetQuery)";
 
     /// <summary>
     /// Every parameter of <paramref name="step"/> is one of <paramref name="names"/>.

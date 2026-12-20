@@ -1,3 +1,5 @@
+using Sadk.Engine;
+
 namespace Sadk.Presentation.Audio;
 
 /// <summary>
@@ -5,6 +7,7 @@ namespace Sadk.Presentation.Audio;
 /// list's notifications, dialogs, the lobby's minigames), non-positional, on the interface bus, never looping. Of several
 /// sounds asked for in one frame only the one with the highest priority plays, and of equal priorities the first.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class UiSoundPlayer
 {
     readonly SoundSystem owner;
@@ -55,7 +58,7 @@ public sealed class UiSoundPlayer
         output.SetGain(channel, record.Volume / AudioMath.VolumeSteps);
         output.SetLoopOff(channel);
         output.SetPaused(channel, false);
-        owner.NoteStarted("ui", id, entry);
+        owner.NoteStarted(SoundPlayerKind.Interface, id, entry);
     }
 
     readonly Dictionary<int, int> entries = new();

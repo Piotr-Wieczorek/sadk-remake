@@ -44,7 +44,8 @@ public sealed partial class ConstructionSystem
 
     /// <summary>
     /// S 00592a20: ForesterConstruction (S 005a4010), ShipConstruction (S 005a5830), ConstructionHunter (S 005a5ec0) and the
-    /// sacrifice site (S 005a1d10) activated, then the first three registered as order owners in that order.
+    /// sacrifice site (S 005a1d10) activated; the first three are the first order owners (<see cref="RegisterOrderOwners"/>).
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     void ActivateEconomyModules()
     {
@@ -52,19 +53,6 @@ public sealed partial class ConstructionSystem
         Ships.Activate();
         Hunter.Activate();
         SacrificeSite.Activate();
-        RegisterOrderOwner(Forester);
-        RegisterOrderOwner(Ships);
-        RegisterOrderOwner(Hunter);
-    }
-
-    /// <summary>
-    /// The economy rows of S 00592210: foresters every 3 ticks, ships every 673, the sacrifice site every 389.
-    /// </summary>
-    void UpdateEconomyModules(uint t)
-    {
-        if (t % 3 == 0) Forester.Update();
-        if (t % 673 == 0) Ships.Update();
-        if (t % 389 == 0) SacrificeSite.Update();
     }
 
     void SaveForester(SaveWriter w) => Forester.Save(w);
@@ -80,6 +68,7 @@ public sealed partial class ConstructionSystem
     /// <summary>
     /// The version gates of <c>ConstructionSystem::Load</c> S 00592860: ShipConstruction from version 1, ConstructionHunter from
     /// 2, the sacrifice site from 4; a module the save does not hold is activated when the player is active.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     void LoadShipsHunterSacrifice(SaveReader r, int version, bool playerActive)
     {
@@ -89,16 +78,5 @@ public sealed partial class ConstructionSystem
         else if (playerActive) Hunter.Activate();
         if (version >= 4) SacrificeSite.Load(r);
         else if (playerActive) SacrificeSite.Activate();
-    }
-
-    /// <summary>
-    /// The end of <c>ConstructionSystem::Load</c> S 00592860 when the system is active: ForesterConstruction, ShipConstruction and
-    /// ConstructionHunter registered as order owners, in that order.
-    /// </summary>
-    void RegisterEconomyOwners()
-    {
-        RegisterOrderOwner(Forester);
-        RegisterOrderOwner(Ships);
-        RegisterOrderOwner(Hunter);
     }
 }

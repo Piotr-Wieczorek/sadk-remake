@@ -89,6 +89,7 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// <c>NVillage::System::UnindexBuilding</c> S 00558f80: the building out of every category list.
+    /// [decision: closed — the category lists are a cache of the buildings' types, kept by PlaceBuilding, ChangeType and RemoveBuilding]
     /// </summary>
     void UnindexBuilding(Building b)
     {
@@ -120,6 +121,7 @@ public sealed partial class VillageSystem
     /// S 005606f0 reads none of theirs. The fight's phase there is evaluated with the building being removed, which the original
     /// still reaches through the fight's target reference (<see cref="MilitarySystem.BuildingRemoved"/>).
     /// </para>
+    /// [decision: closed — a step of RemoveBuilding, which a mod calls]
     /// </summary>
     void DestroyComponents(Building b, MapSystem map, bool leavesRemains)
     {
@@ -133,10 +135,10 @@ public sealed partial class VillageSystem
         if (EntranceFlagOf(b) is { } flag && flag.Building == b.Id) flag.Building = EntityId.None;
         if (map.InMap(b.Cell))
         {
-            if (map.ObjectAt(b.Cell, CellLayer.Building) == b.Id) map.ClearObject(b.Cell, CellLayer.Building);
+            if (map.ObjectAt(b.Cell, EntityKind.Building) == b.Id) map.ClearObject(b.Cell, EntityKind.Building);
             map.ClearBits(b.Cell, GridBits.Blocked);
         }
-        foreach (var c in Footprint.Walk(b.Cell, b.BlockingSize))
+        foreach (var c in map.PlacementClasses.Footprint(b.Cell, b.BlockingSize))
             if (map.InMap(c)) map.ClearBits(c, GridBits.Building);
         CancelAllOrders(b);
         Ai?.BuildingRemoved(b);
@@ -147,7 +149,7 @@ public sealed partial class VillageSystem
         b.Requests.Destroy();
         ReleaseBuilder(b);
         // NVillage::Construction::dtor S 0055e8c0: a ship-building site erases the ship it still references
-        if (b.Definition.Size == VillageConstructorJobs.ShipSiteSize) navy?.ShipSiteRemoved(b);
+        if (map.PlacementClasses.ClassOf(b.Definition).ShipSite) navy?.ShipSiteRemoved(b);
         foreach (var w in b.WorkerSlots.ToArray())
             if (w.IsValid) UnlinkWorker(b, w);
         RemoveTerritory(b, map);
@@ -155,13 +157,14 @@ public sealed partial class VillageSystem
         // territory updater, the military and the upgrade
         Homes.ReleaseHomeSettlers(b);
         Sacrifices?.OnBuildingDestroyed(b);
-        b.SetComponents(null);
+        DropComponents(b);
     }
 
     /// <summary>
     /// <c>CreateRemains</c> S 005598a0 with <c>Remains::ctor</c> S 00564210: a new id, the footprint blocked with the building's
     /// size mask, the burning time of the remains type, the "remains added" event; then the construction flags within radius 4
     /// invalidated.
+    /// [decision: closed — a step of RemoveBuilding, which a mod calls; the remains' moments are RemainsAdded and RemainsRemoved]
     /// </summary>
     void CreateRemains(RegistryEntry type, RegistryEntry? buildingType, MapPos cell, int size, int variant, RegistryEntry? tribe, MapSystem map)
     {
@@ -184,7 +187,7 @@ public sealed partial class VillageSystem
     /// [TODO] S 00558ec0: that doodad is not placed, a remains type with one is reported); the construction flags within
     /// radius 4 invalidated.
     /// </summary>
-    void RemoveRemains(Remains r)
+    public void RemoveRemains(Remains r)
     {
         var map = World.System<MapSystem>();
         remains.Remove(r.Id);
@@ -204,7 +207,7 @@ public sealed partial class VillageSystem
             if (set) map.SetBits(cell, GridBits.Blocked);
             else map.ClearBits(cell, GridBits.Blocked);
         }
-        foreach (var c in Footprint.Walk(cell, size))
+        foreach (var c in map.PlacementClasses.Footprint(cell, size))
             if (map.InMap(c))
             {
                 if (set) map.SetBits(c, GridBits.Building);
@@ -216,6 +219,7 @@ public sealed partial class VillageSystem
     /// The last step of <c>RemoveBuilding</c> S 00559db0: the owner's flag on the cell removed (<c>NNet::System::RemoveFlag</c>
     /// S 00665c10) when <c>Flag::CanBeRemoved</c> S 0066a350 holds (remove block reason 0), all its package stacks are empty and
     /// it has no street link.
+    /// [decision: closed — a step of RemoveBuilding, which a mod calls]
     /// </summary>
     void RemoveEntranceFlagIfUnused(MapPos cell, int owner, MapSystem map)
     {
@@ -230,7 +234,8 @@ public sealed partial class VillageSystem
     /// still references a ship, <c>CollectReturnedGoods</c> S 0055e510 takes the ship's remaining values, <c>+0x48</c> for the cost
     /// list and <c>+0x4c</c> for the frame cost, <see cref="SiteShip"/>), the unused site stock of an effective construction with
     /// work left, every plain ware of the output and then the input stock, spilled onto the flag until a good finds it full
-    /// (<see cref="RemovalSpill.Spill"/>).
+    /// (<see cref="RemovalSpill.Spill"/>); then <see cref="GoodsSpilled"/>, made while wanted.
+    /// [decision: closed — a step of RemoveBuilding(spill: true), which a mod calls; the moment is GoodsSpilled]
     /// </summary>
     void SpillGoods(Building b)
     {
@@ -241,7 +246,26 @@ public sealed partial class VillageSystem
         var site = b.EffectiveConstruction;
         var tribe = OwnerTribeDef(b) ?? new TribeDef();
         var goods = RemovalSpill.CollectGoods(refund, tribe, site.IsUnderConstruction ? site.Stock : null, b.OutputStock, b.InputStock);
+        var collected = World.Wants<GoodsSpilled>() ? RemovalSpill.Amounts(goods) : null;
         RemovalSpill.Spill(goods, g => TransportSys is null || flag.Stacks.IsFullForGood(g), g => TransportSys!.PutPackageOnFlag(flag, g));
+        if (collected is not null) EmitSpilled(b, flag, collected, goods, false);
+    }
+
+    /// <summary>
+    /// <see cref="GoodsSpilled"/> of a spill: <paramref name="collected"/> the counts before it, <paramref name="left"/> what
+    /// <see cref="RemovalSpill.Spill"/> left in the map (lost).
+    /// </summary>
+    internal void EmitSpilled(Building b, Flag flag, IReadOnlyList<(RegistryEntry Good, int Amount)> collected, SortedDictionary<RegistryEntry, int> left, bool upgrade)
+    {
+        var placed = new List<(RegistryEntry, int)>();
+        var lost = new List<(RegistryEntry, int)>();
+        foreach (var (good, n) in collected)
+        {
+            int rest = left.TryGetValue(good, out int r) ? r : 0;
+            if (n - rest > 0) placed.Add((good, n - rest));
+            if (rest > 0) lost.Add((good, rest));
+        }
+        World.Emit(new GoodsSpilled(b.Id, b.Owner, flag.Id, placed, lost, upgrade));
     }
 
     /// <summary>
@@ -255,6 +279,7 @@ public sealed partial class VillageSystem
     /// <c>SettlerSpawn::ReleaseAllStockedSettlers</c> S 00564f40: the spawn busy, <c>FillDefaultSettlers</c> S 005646e0 (the
     /// tribe's second carrier made from its cost list while the stock can afford it), then one settler per unit of every
     /// settler good of the output stock at the entrance, each entry zeroed.
+    /// [decision: closed — a step of RemoveBuilding, which a mod calls]
     /// </summary>
     void ReleaseAllStockedSettlers(Building b)
     {

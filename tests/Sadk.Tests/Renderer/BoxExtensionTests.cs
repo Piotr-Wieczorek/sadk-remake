@@ -72,7 +72,9 @@ public sealed class BoxExtensionTests
     {
         var catalog = MatchKit.Available ? MatchKit.Catalog(new SimulationSource("warehouseban", new[] { typeof(Bans).Assembly })) : null;
         if (Open(catalog) is not var (world, s, castle)) return;
-        using var extension = RefusalBox.Register();
+        using var scope = Sadk.Engine.Mods.RegistrySet.Current.OpenScope("test");
+        using var used = Sadk.Engine.Mods.RegistrySet.Use(scope);
+        RefusalBox.Register(scope.For("warehouseban"));
         var bans = world.System<Bans>();
         var plank = castle.OutputStock.Entries.Select(e => e.Key).First(g => g.Key.Contains("plank"));
         GoodSlot Plank(DepotBoxPart p) => p.List.First(e => e.Good == plank);
@@ -109,7 +111,7 @@ public sealed class BoxExtensionTests
         Assert.Equal(new ToggleGoodFlag(castle.Id.Value, plank.Id), s.Sent[^1]);
         Assert.Equal(sent + 1, s.Sent.Count);
         // taken away, the box is the original's again
-        extension.Dispose();
+        scope.RemoveOwner("warehouseban");
         Assert.Empty(Read(world, s).Extensions);
     }
 }

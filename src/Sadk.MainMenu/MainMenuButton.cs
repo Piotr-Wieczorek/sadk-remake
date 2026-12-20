@@ -14,8 +14,14 @@ namespace Core.MainMenu;
 /// <c>Render</c> S 00630fc0 draws the cursor-over look only while the button is enabled. A click sounds <c>uiClick0</c>
 /// (the inherited <c>Button::OnClicked</c> S 004b12d0). [known]
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public partial class MainMenuButton : UiButton
 {
+    /// <summary>
+    /// The widget kind (<c>controltype="MainMenuButton"</c>, lower case).
+    /// </summary>
+    public const string Kind = "mainmenubutton";
+
     float fadeIn = 0.5f, fadeOut = 0.5f, normalBlend = 1f;
     TextureRect? overShape;
     Label? idleText, overText;
@@ -74,7 +80,7 @@ public partial class MainMenuButton : UiButton
             AddChild(overText);
             UiFonts.StyleLayout(overText, overFont);
             var size = Size;
-            int style = Style;
+            var style = UiButtonStyles.Of(Style);
             UiBuilder.Anchor(overText, screen => TextPlacement.CaptionPoint(size, style, text.Offset, screen), text.Align, text.Wrap);
         }
     }

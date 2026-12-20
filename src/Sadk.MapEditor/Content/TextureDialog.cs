@@ -275,7 +275,7 @@ public sealed class TextureDialog : ContentDialog
         var r = Read();
         if (r.Names.Count == 0) return Locale.Fetch("!core.mapeditor.content.noname");
         if (r.Key is null && r.Picture.Length == 0) return Locale.Fetch("!core.mapeditor.content.nopicture");
-        if (Context.Session.Format != MapFormat.Remake) return Locale.Fetch("!core.mapeditor.remakeonly");
+        if (!Context.Session.Format.OwnContent) return Locale.Fetch("!core.mapeditor.remakeonly");
         Make((images, texture) =>
         {
             patch.Hide();

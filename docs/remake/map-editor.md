@@ -110,7 +110,9 @@ and never over a region in the window's corner on its side, and its options scro
 minimap [implemented]; `windowtopleft` and `windowtopright` stand flush in the window's corner, the top rows ending beside
 them), and each
 region, mode, left-panel tab, status field and overlay is an entry of an open registry (`Core.MapEditor.MapEditorParts`:
-`Regions`, `Modes`, `Tabs`, `StatusFields`, `Overlays`; registering returns the handle a mod disposes in `OnUnload`). The
+`Regions`, `Modes`, `Tabs`, `StatusFields`, `Overlays`; registering returns the handle a mod disposes in `OnUnload`; a mod
+declares a mode or a dialog by attribute too, `[EditorMode]`, `[EditorDialog]`, registered for it when the mod set loads, while
+core.mapeditor registers its own in `MapEditorMod.RegisterEntries`, the door a tool or a test without a mod set calls). The
 menus and the icon bar are declared through intents, as the main menu's entries are (`core.mapeditor.addmenu`,
 `.addmenuitem`, `.removemenuitem`, `.addicon`, `.removeicon` in a mod's `intents.xml`; an entry emits an intent, so a
 mod's entry is the same as the editor's own). The controls are Godot's, styled by the editor's look (below).
@@ -191,7 +193,7 @@ to do, the symmetry, its rows with the seam, a part's flips; not the centre and 
 one setting of the user's profile (`core.mapeditor.tools`, a `key=value` line each), which the editor asks its options for
 every two seconds and when it closes, and writes only when something changed. One mechanism keeps them all: an option is kept by
 naming it with a getter and a setter in the open editor's `ToolMemory` (`EditorContext.Memory.Keep`), which gives it its stored
-value at once, so a mod keeps its own modes' options the same way (in `MapEditorParts.Opened`). A test play's way back restores
+value at once, so a mod keeps its own modes' options the same way (in an `EditorHook` of `MapEditorParts.Hooks`). A test play's way back restores
 the overlays as they were left. [implemented: `ToolMemory`, `EditorSettings.KeepTools`]
 
 ## 3. Menus [draft]
@@ -231,7 +233,9 @@ place of the shipped one, which comes back when the file is deleted.
 
 **The generators** are an open registry (`MapGenerators.Registry`, `MapGeneratorType`: id, name, description, a factory of
 the `MapGenerator`); a generator names its parameters (`GeneratorParameter`: number, whole number, choice, file, seed, switch,
-each with its range, text and tooltip), from which the Settings dialog builds its rows, and works on a `GeneratorRun`: the
+each with its range, text and tooltip), from which the Settings dialog builds its rows (the kinds are a registry,
+`GeneratorParameterKinds.Registry`, `GeneratorParameterKind`: a row built by the entry registered under the kind's id, so a mod
+adds a kind or replaces the row of one of core.mapeditor's by its id; 0.4.0), and works on a `GeneratorRun`: the
 world in set-up mode with its edit open, Where, the values, the registry, the terrain grid's frame and the pictures its file
 parameters name. A mod registers its own the same way. The settings stay while the game runs; presets keep them. Both of the
 original's generators are ported whole, their bugs fixed:
@@ -330,7 +334,7 @@ Deposits, Doodads, Blocking doodads and Caves hide their kind of map object whil
 map object records (their list: deposit, doodad, spawn point; a doodad's type blocking or not, `DoodadDef.Blocking`), which the
 game's object layer asks for every record it places (`ObjectLayer.Hide`): a hidden record leaves its batch (the tools still
 reach the object: a hidden kind is only out of sight), nothing is drawn differently, and a record placed later (an Add, an undo) is asked too. A mod registers its own kinds the same
-way (`EditorOverlays.RegisterKind` with a test of the records). Animals hide the characters' render layer. [implemented:
+way (`EditorOverlays.RegisterKind(ctx.Registrar, …)` with a test of the records). Animals hide the characters' render layer. [implemented:
 `EditorOverlays.RegisterKind`, `ObjectLayer.Hide`]
 
 The overlays' labels (start positions, harbours, spawn points, ambient sounds) keep one size on the screen; one that would
@@ -380,7 +384,8 @@ position) or the selection. For it: the heights' distribution as a histogram (be
 logarithmic at first, linear on demand; a bar's tooltip names its heights and vertices) with the lowest, highest and mean
 height and the water level; the usable area (land, water, building spots by size, mine and harbour spots, each with its
 share of the scope's cells); and a card per kind (doodads, blocking doodads, deposits, animals, caves, ground resources,
-ambient sounds, textures, other objects) listing its types by count with their share; a ground resource's share is among
+ambient sounds, textures, buildings, other objects; the registered groups that have a card, `MapStatistics.Groups`, counted by
+the registered sources, `MapStatistics.Sources`, so a mod's objects get a card of their own) listing its types by count with their share; a ground resource's share is among
 the goods on its ground (water or land) and its amount is the count's tooltip. Refresh counts anew; Save to file writes
 every scope as CSV to `<user data>/mapeditor/statistics/<map>.csv` and shows the file (`MapStatistics.Compute`,
 `MapStatistics.Heights`, `StatisticsWindow`). **Game speed** sets the clock the presentation's feeds read; the
@@ -594,7 +599,8 @@ them (§6.1, SDK guide "Shaders for the world").
   `<Moon>` of `graphics.xml`, S 00684c38; renderer.md §11.3) [implemented]. [TODO] own sky textures, cloud layers, a grading table and the water's textures; height and volumetric fog
   and glow (the world's passes write their own fog, so a height fog needs the world position in `sadk_fog`).
 - **The dialog**: the tabs Light (the original's values, of the map, a zone or a chosen hour), Water and sky, Weather (with the
-  spells, map only) and Day; every value of a zone or the map has a **sets** box (unticked: the map's, or none). The list
+  spells, map only) and Day, entries of `EnvironmentTabs.Registry` (`EnvironmentTab`: a title, what builds its page and what
+  fills its rows after the dialog's own each time the state, the choice or the format changes; a mod adds a tab; 0.4.0); every value of a zone or the map has a **sets** box (unticked: the map's, or none). The list
   holds the hours of the day under the zones; a chosen hour is edited on the Light tab, Add hour takes the light shown at the
   preview's hour. **Show minute** sets the minute of a match the view shows (its hour, its spells' weather), and the line
   beside it names both. The editor shows the day and the weather whatever the player's options say (a quarter of the
@@ -607,7 +613,7 @@ them (§6.1, SDK guide "Shaders for the world").
   swapped, a bug of that tool: its labels of the map's two colours are swapped against the original's reading, its zone
   writer's are not. The remake gives a zone the colours the preset gives the map [known: DnG-AdK-Mapedit's source]. DnG-AdK-Mapedit's 25 environment presets
   are shipped as the `.bin` files they are (`mapeditor/presets/environment/`, public domain) and read as the original reads a
-  map's sidecar (`EnvironmentPresets`, a reader of `.bin` files registered with `EditorPresets.RegisterReader`; any map's
+  map's sidecar (`EnvironmentPresets`, a reader of `.bin` files registered in `EditorPresets.Readers`; any map's
   `.bin` dropped into the user's folder of the kind is a preset too); three hours' presets (dawn, evening, night) as XML.
 - **The player's say**: core.game's options on the game tab (the graphics tab is full): the maps' weather `Full`, `Low` (a
   quarter of the particles) or `Off` (no particles, no sound), and whether the maps' time of day runs (off: the map's own
@@ -670,7 +676,9 @@ tests `MirrorTests`]
   and, for two and four players, the recommended preset. [implemented]
 
   The presets are shortcuts below the centre, small picture buttons four to a row with their names, the chosen one framed (DnG's
-  mirroring tool shows its presets as pictures):
+  mirroring tool shows its presets as pictures). The shortcuts are a registry (`MirrorShortcuts.Registry`, `MirrorShortcut`: an
+  id, a tooltip and a caption, a symmetry, and a second form cut along the other axis, chosen where the map splits better so; a
+  mod adds one) [implemented, 0.4.0]:
 
   | Shortcut | The symmetry |
   |---|---|
@@ -710,7 +718,11 @@ tests `MirrorTests`]
   start positions move with it; put elsewhere, they are copied as new players after the last. [implemented]
 
 **2. What it applies to**: Copy's "What is copied" (§4.3: the layers, each with the types the original part or the rectangle
-holds), the height (Copy's off, copy, add, subtract), and the rows below, all on at first. In a layer that is on, a copy's
+holds), the height (Copy's off, copy, add, subtract), and the rows below, all on at first. The start positions and the
+harbours are the apply's own rows (their work lies inside its steps: the start list decides the owners of the copied buildings,
+the harbours are read before the copies' places are cleared and put down after the heights); the environment zones and a mod's
+rows are entries (`MirrorRowKinds.Registry`, `MirrorRow`: a check box, on at first or not, and what it does inside the Apply's
+undo step once the copies are down, given the copies and where a point of a copy's source lands) [implemented, 0.4.0]. In a layer that is on, a copy's
 part loses the objects of the types it takes and gets the original's (always: Copy's "Replace what is there" is no choice here);
 the original part, its border with the copies included, stays as it is; a type switched off stays as it is in the copies. An
 Apply that fails is taken back whole and says so (`EditorMode.Stroke`).
@@ -736,7 +748,7 @@ changed; two start positions with the same number are refused. Start positions o
 order after the numbered ones. Harbours belong to no player (their flag is placed in a match). [implemented]
 
 **Buildings, ships and chests** (§6) are layers of Copy's "What is copied", so they are mirrored with the ground [implemented:
-`MirrorOwners`, `MapCopy.Placed`]. A copied building or ship belongs to the player whom the copy's start position makes of its
+`MirrorOwners`, the sections' parts of `MapCopy.Parts`]. A copied building or ship belongs to the player whom the copy's start position makes of its
 own; what a player has in the original part without starting there goes to the counterpart (with two players, what player 2 has
 in player 1's half is mirrored for player 1), and when the table changes an original player's number, the originals change hands
 with it. A building of another tribe becomes that tribe's of the same name. A building stands with its cells and flag on fixed
@@ -870,7 +882,8 @@ mode ports. [implemented: `core.mapeditor.resize`, `Core.MapEditor.Resize`; test
 data computed as a new map's (the pattern bits S 00673050, the water, shore and cliff bits and the construction flags
 S 00672f30, the continents), and puts everything on it through set-up mode (`MapResize.Run`); the map info, the slots, the
 starting goods and sacrifices and the id counter are taken over, and so are the map's package, name, format and companions
-(its environment file and script; the map's sections, §6, and the editor's sidecar with the drawn cliffs moved). The editor then
+(its environment file and script; the map's sections, §6, a mod's grid layers among them, and the editor's sidecar with the drawn
+cliffs moved). The editor then
 opens on the new world as
 File, New opens a map, the camera over the same place of the map, and the dialog opens again listing what was left out or
 moved. Apply is one undoable step (§5).
@@ -885,7 +898,8 @@ the creation order from where it stood last (`ResourceSystem.PlaceOf`), never by
 One ground texture or kind of object is replaced by another wherever it is, as DnG-AdK-Mapedit's swapping does
 (the maintainer, 2026-12-10): the user picks an entry from a list and its replacement from a second list.
 
-- **The lists**, by kind: ground textures, resources, trees, stones (the deposits of `wood` and of `stone`, as the
+- **The lists**, by kind (the registered swap kinds of the cells' content, `Swaps.Kinds`, then the logical editor's object
+  kinds, `LogicParts.ObjectKinds`): ground textures, resources, trees, stones (the deposits of `wood` and of `stone`, as the
   original's Trees and Stones tools list them, S 00608160 modes 2, 3), the other deposits, blocking doodads, non-blocking
   doodads (listed apart: they lie on the finer grid, not on the cells), animals, animal caves, the other spawn points. Each
   entry shows its picture (the object list's, where it has one) and how often Where has it; the entries Where has come first.
@@ -1023,8 +1037,8 @@ dialog. A rule is data, not code: it runs without the question of §6.3.
 
 [implemented] `Core.MapEditor.Logic`: the rule engine (`LogicRun`, `LogicEngine`) needs no window and runs on any world in
 set-up mode; the conditions, operations and kinds of objects are open registries (`LogicParts.Conditions`, `.Operations`,
-`.ObjectKinds`): each type has its id, its parameters (`LogicParam`: a number, a choice, a list of entries, a flag), from
-which the dialog builds its row, and its XML form, so a mod's condition needs no dialog code. A rule list in XML:
+`.ObjectKinds`): each type has its id, its parameters (`LogicParam`: a number, a choice, a list of entries, a flag; the kinds
+a registry, `LogicParamKinds.Registry`, as the generators' parameter kinds are), from which the dialog builds its row, and its XML form, so a mod's condition needs no dialog code. A rule list in XML:
 
 ```xml
 <Logic grid="cells" seed="1">
@@ -1373,7 +1387,11 @@ is the disc's vertex hexagon in red.
   times the share of it the circle covers, so a brush's edge thins out instead of ending in a jagged hexagon.
 - Left click and drag paint; right click and drag remove, inside the circle, what the brush paints (as Add's right
   click).
-- [implemented] `core.mapeditor.brushes`: a brush painting **over the circle** gives every place the tools reach (cells, or
+- [implemented] `core.mapeditor.brushes`: a brush paints in its form, an entry of `BrushForms.Registry` named by the brush
+  file's `form` (`BrushForm`: whether it has the tools' radius, uses the scatter distance and the categories' strengths, takes
+  an object's weight as the chance to leave it out, its note in the brush editor, the weight a new entry gets, its cursor and its
+  painting; core.mapeditor's `spread` and `scatter`, a mod's; a brush whose form nobody registered paints as `spread` and keeps
+  its form's id) [0.4.0]. A brush painting **over the circle** gives every place the tools reach (cells, or
   vertices for non-blocking doodads), per category, one entry drawn by the weights, with the probability times the
   category's strength (§4.2) times the share of the place the circle covers (a linear ramp across the place's width
   [inferred: an approximation of the covered area]); textures first, so the objects test the new ground; every placement through its section's rule, an object
@@ -1392,9 +1410,10 @@ original's CopyPaste tool (map-editor-devtools.md §3.7: `PasteCopyBuffer` S 006
 - **Copy the selection** (a check box; the maintainer, 2026-12-10): with a selection, the first click copies the selected
   cells instead of the hexagon, kept as they lie around the clicked cell [implemented].
 
-- **What is copied** [implemented]: a tree of the layers **textures, deposits, animals, doodads, blocking doodads,
-  resources, ambient sounds, caves**, each with the types the copy in hand holds and how often (cells; vertices for the
-  doodads), named as the object list names them; each layer and each type has its check box (the maintainer's tester,
+- **What is copied** [implemented]: a tree of the object list's sections that copy (`ObjectSection.CopyText`), in the list's
+  order: **textures, deposits, resources, doodads, blocking doodads, caves, animals, ambient sounds, buildings, ships,
+  chests** and a mod's, each with the types the copy in hand holds and how often (cells; vertices for the doodads), named as
+  the object list names them; each layer and each type has its check box (the maintainer's tester,
   2026-12-11: a very fine choice of what is copied over). A layer is on when it takes all its types, half on when it takes
   some; switching a type on in a layer that is off takes that type alone. A type switched off stays off for the next copy,
   in the next session too (`PasteOptions.Skipped`; §2, "The user's choices"); the presets set the layers only. An ambient sound is put down where the
@@ -1429,7 +1448,16 @@ original's CopyPaste tool (map-editor-devtools.md §3.7: `PasteCopyBuffer` S 006
   taken off inside the edit, so an undo puts it back.
 - **Kept copies** [implemented]: a copy is kept under a name (an XML file in the user folder's `mapeditor/copies`) and
   taken up again later; the original's copy buffer `copypaste.dat` is the first kept copy when there is one (the
-  installation ships none). `copypaste.lua`'s paste presets set the check boxes and the height.
+  installation ships none). `copypaste.lua`'s paste presets set the check boxes and the height. The file (version 2): the
+  vertices with their heights (`<V x y h/>`), the cells (`<C x y/>`), a `<Part section>` per section with its objects
+  (`<O x y key direction? slot? amount?/>` and the section's own values), the drawn cliffs; a file of version 1 (the layers'
+  values on the cells and vertices) is read into core.mapeditor's sections.
+- **The sections carry their objects** [implemented]: a copy is the vertices, the cells and one part per section
+  (`MapCopy.Parts`); each section reads what it holds on the copied places (`ObjectSection.Capture`) and puts it down by its
+  own rule (`Put`), in passes (`PasteOrder`): the textures, then the buildings, ships and chests, then cell by cell the
+  deposit, first animal, ground resource, ambient sound and cave (the original's order of a cell's objects, S 00601300), then
+  vertex by vertex the doodads; with Replace each section clears first (`Clear`, by `ClearOrder`). Rotate and Mirror go through
+  the same parts, so a mod's section is copied, turned and mirrored with the ground.
 
 **Fill** (F): fills like a paint program's bucket, with the selected entry of the object list, from the clicked cell
 over the cells connected to it.
@@ -1806,6 +1834,19 @@ the buildings are that tribe's.
 
 **Directions** [implemented: `MapDirections`, the section `core.game.directions`]: what §3.7 says of them.
 
+**A mod's grid layers** [implemented, 0.4.0: `GridLayerStore`, the sections `world.grids.<layer>`; test
+`SectionTests.DeclaredLayersAreKeptInTheMapAndMoveWithAResize`]: each grid layer a mod declares (docs/remake/mod-api.md M7,
+`map.gridLayer`) is a section of its own, `world.grids.` and the layer's name, owned by the declaring mod, its held planes as
+`Plane` elements (the player, −1 for a layer of the map, the size of a value, the width and height, the bytes row by row in base
+64). The editor's save writes what the editor's world holds; a world built from the map (the editor's, a match's, a replay's)
+starts with it, before a save's own planes; a plane of another value size or map size is skipped with a build warning, and
+the section of a mod that is not loaded is kept as every such section is. Resize moves each plane with the map: each value of the
+new map is that of the old cell or vertex it comes from (placed freely the one it lay on, stretched the one nearest to its scaled
+place, as the patterns are: `IMapMove.SourceCell`, `SourceVertex`), zero on the added land; its undo goes back to the old map's
+world with the layers as they were. The editor's tools do not draw a mod's layer, and Copy and Mirror leave the layers as they
+are ([TODO], docs/known-bugs.md). An Original-format map has no sections: Check map lists each layer's section by its id with
+its planes among what the Original format drops, and an Original save of the map keeps none of them.
+
 **Buildings, ships and chests** [implemented; PROVEN: `PlacedBuildingTests`, `PlacedObjectTests`, `PlacedToolTests`]: three
 sections of core.game hold what stands on the map from the start, in the order it was placed: `core.game.buildings`
 (`MapBuildings`: type, player slot, cell), `core.game.ships` (`MapShips`: player slot, cell) and `core.game.chests` (`MapChests`:
@@ -1819,7 +1860,9 @@ build warning and by Check map, and not on the map.
 - **The ground stays clean**: the `.s2m` holds nothing these objects mark (building and ship cells, the blocked anchor, the chest's
   bit, land, border, sight, the id counter: their ids are of a range of their own, `UniqueIds.ForSetUp`), as the original's save
   leaves none (`GameFile_ResetWorldForMapExport` S 005aa150); only the levelled ground stays. Opening a map and starting a match
-  place the buildings on that ground without levelling it again (`MapSystem.KeepsGround`).
+  place the buildings on that ground without levelling it again (`MapSystem.KeepsGround`). The editor's world asks every
+  system with the capability `IEditorSetUp` (`PlaceForEditing`, `TakeOffMarks`), in tick order: core.game's village, navy and
+  chests, and a mod's system with a section of its own.
 - **In a match** (a new game; a save has them already) they come after the players and their start buildings, in the
   sections' order, buildings first, staffed as batch editing staffs them; those of a slot nobody plays are left out. A player
   with a headquarters on the map starts with it and gets no other. Where two players' lands meet, nobody is told of land lost.
@@ -1911,8 +1954,13 @@ script" (`src/Sdk/README.md`); what each Lua function is in C# is [lua.md](lua.m
   loaded set, the map's own mods included, when a match on the map is made. The assembly has a collectible
   context of its own, unloaded with the match and checked for leaks. A script that does not compile starts no match; the
   error names file, line and the compiler's code. Exactly one class derives from `MapScript`.
+- **What a script is compiled with** is what the set's mods register (`ModContext.MapScripts`, a `MapScriptSurface`
+  [implemented, 0.4.0]): the namespaces every file sees, the base classes with their triggers, the types a script may not
+  declare. The engine names no base game there: core.game registers its namespaces and `MapScript` with its triggers
+  (`CoreGameMod.RegisterMapScripts`), a mod may add its own base class or extension points; the surface is part of the
+  build's cache key.
 - **Not part of the mod set**: what is fixed before a match begins is refused with a line that sends it into a mod the map carries: systems, game commands,
-  rules, component types, mod entry points, Harmony patches.
+  rules, component types, mod entry points (the engine's list, and what a mod adds), Harmony patches.
 - **In the tick**: the map-script system's place. `OnStarted`, `OnLoaded`, `OnTick` and the interface's callbacks come where the original's
   do; triggers (`After`, `Every`, `When`, `On<TEvent>`) are methods of the class, given by name, because a save writes the name.
 - **Determinism**: design principles §5.4 applies. The compiler's check warns of clocks, `Random`, threads, files, static fields, `double` trigonometry, and walks
@@ -2015,9 +2063,17 @@ The Remake format holds everything above; an original map opened in the editor k
 
 **As built** [implemented, version 2 round 1; `src/Sadk.MapEditor/Format/`]:
 
-- **The format of a map** (`MapFormats`): `map.xml` records it as `mapFormat="remake|original"`; an Original-format
-  package also says `originalClients="true"`. A package without the attribute is a converted map of the installation
-  (`originalClients="true"`), which opens in the Original format; a new map is a Remake one. The status bar shows it.
+- **The formats are a registry** (`MapFormats.Registry`, `MapFormat`) [implemented, 0.4.0]: core.mapeditor's Remake and
+  Original and a mod's, each with what it holds of the remake's additions, one flag each (`Mods`, `Scripts`, `OwnContent`,
+  `EnvironmentAdditions`, `Sections`, `ModEntries`; `Full` when it holds them all), whether the original loads its maps
+  (`OriginalClients`) and what Save writes beside the package (`Write`: the Original format's original files,
+  `OriginalFiles.Saving`). What is greyed out, what Set map format surveys and takes off, what the package keeps
+  (`MapFormats.Kept`), whether the objects keep directions, and which checks run (`MapCheck.RunsIn`) are read from the flags;
+  the parts flagged Remake-only are offered in a full format. File, Set map format lists the registered formats.
+- **The format of a map** (`MapFormats`): `map.xml` records its id as `mapFormat="remake|original|<a mod's>"`; a format the
+  original loads also says `originalClients="true"`. A package without the attribute is a converted map of the installation
+  (`originalClients="true"`), which opens in the Original format; a new map, and a package of a format nobody registered, is
+  in the default format (`MapFormats.Default`, the Remake format). The status bar shows it.
 - **Set map format** (`FormatDialog`, `core.mapeditor.format`; without the dialog `core.mapeditor.format.set {format}`):
   setting a map to Original surveys it (`RemakeOnly`): every registry entry its cells and objects use that only a mod
   brings (textures, ground resources, deposits, doodads, animals, spawn points, ambient sounds, harbours), with its count
@@ -2072,6 +2128,13 @@ The Remake format holds everything above; an original map opened in the editor k
   start positions without the `MP_` name (the original's multiplayer lobby offers only `MP_` maps, S 00459f40); an
   environment of its own (found only below `data`); DnG-AdK-Mapedit's limits as data (`mapeditor/original.xml`: the
   name's length, 20; more salt than gold). Every shipped free-game map passes without an error.
+- **The kinds of a map's content** [implemented: `MapContentKinds`, `MapContentKind`]: the survey, its replacement, a map's mod
+  uses, Check map's property ids, the status bar's Objects field, Resize (what it carries and what its edge cuts off) and the
+  DnG import (§6.5) go over one registry of kinds instead of each its own list: core.mapeditor's textures, ground resources,
+  deposits, doodads, animals, spawn points, ambient sounds and harbours, and a mod's (its registry kind and the entity kind its
+  objects are found under; what a replacement puts down, what the map file holds, how Resize and the import place one through
+  a `MapPlacer`). Resize and the import share the placement: Resize placed freely puts an object where it lay, stretched where
+  the tools' rules allow it; the import where no object of the kind stands yet.
 
 ### 6.5 Importing DnG maps
 
@@ -2151,7 +2214,10 @@ start position, which Check map names.
 `src/Sadk.Formats/Map/DngMap.cs`, `src/Sadk.MapEditor/Import/`]: `ContainerGame` (`Adk`, `Dng`) and
 `SadkContainer.GameOf`/`Encrypt`/`Decrypt` with a game (AdK's path unchanged to the byte); `DngMapReader`;
 `Core.MapEditor.Import.DngImport` (`Read`, `Convert`, `HoldsResource`), `DngImportReport`, `DngImportRules`,
-`MapInfoUpgrades`; File, Import DnG map (a file dialog) and `core.mapeditor.import.dng {file?, format?}`; the report in a
+`MapInfoUpgrades`; File, Import DnG map (a file dialog) and `core.mapeditor.import {id=core.mapeditor.dng, file?, format?}`; the
+importers are a registry (`MapImporters.Registry`, `MapImporter`: an id, a name, the file dialog's filters and texts, and what
+makes a new map of a file with its report and the swap presets it offers; the DnG import, `DngImport.Run`, is core.mapeditor's
+entry, a mod's comes with a menu entry of its own); the report in a
 window and the log. Tests: `Formats/DngContainerTests` (round trip, the tag, AdK's path), `MapEditor/DngImportTests` over
 shipped maps written in DnG's layout (`DngTestMaps`: read to the end in map info versions 7 to 9, plain and in the
 container; converted with the pavement swapped, unknown ids and the trigger counted, the flags consistent; Check map, both

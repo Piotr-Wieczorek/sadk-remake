@@ -14,7 +14,7 @@ namespace Core.Game.Rules;
 /// <c>CanPlaceBuildingAt</c>), so a site the rule allows is one from which a worker finds the water. No type of the original
 /// names it.
 /// </summary>
-[PlacementRule(Name)]
+[SlotImplementation(Name)]
 public sealed class NearWater : IPlacementRule
 {
     public const string Name = "placement.nearWater";

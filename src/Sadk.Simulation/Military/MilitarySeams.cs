@@ -140,6 +140,50 @@ public sealed partial class MilitarySystem
     ISeaLink? seaLink;
 
     /// <summary>
+    /// The match's soldier state machine, <see cref="MilitaryNames.SoldierJobs"/> (the original's, <see cref="SoldierStateMachine"/>,
+    /// when no mod of the set registers one): what a soldier does each tick in its state. Resolved once per world; the soldiers'
+    /// update looks their states up in the table it declares (<see cref="SoldierStateTable"/>) when a mod stacks it.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ISoldierStateMachine SoldierStates => soldierStates ??=
+        World.Named.TryGet<ISoldierStateMachine>(MilitaryNames.SoldierJobsRegistry, MilitaryNames.SoldierJobs, out var m) ? m : SoldierStateMachine.Base;
+    ISoldierStateMachine? soldierStates;
+
+    /// <summary>
+    /// The match's catapult, <see cref="MilitaryNames.Catapult"/> (the original's, <see cref="CatapultPolicy"/>, when no mod of the
+    /// set registers one): what a catapult shoots at and what its stone does. Resolved once per world.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ICatapultPolicy Catapult => catapult ??= World.Named.TryGet<ICatapultPolicy>(MilitaryNames.CatapultRegistry, MilitaryNames.Catapult, out var c)
+        ? c : CatapultPolicy.Base;
+    ICatapultPolicy? catapult;
+
+    /// <summary>
+    /// The match's attack, <see cref="MilitaryNames.Attack"/> (the original's, <see cref="AttackPolicy"/>, when no mod of the set
+    /// registers one): who goes to an attack and whether one can start. Resolved once per world.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IAttackPolicy Attack => attack ??= World.Named.TryGet<IAttackPolicy>(MilitaryNames.AttackRegistry, MilitaryNames.Attack, out var a)
+        ? a : AttackPolicy.Base;
+    IAttackPolicy? attack;
+
+    /// <summary>
+    /// The match's fight, <see cref="MilitaryNames.Fight"/> (the original's, <see cref="FightTactics"/>, when no mod of the set
+    /// registers one): the decisions of a fight once its soldiers are bound. Resolved once per world.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IFightTactics Tactics => tactics ??= World.Named.TryGet<IFightTactics>(MilitaryNames.FightRegistry, MilitaryNames.Fight, out var f)
+        ? f : FightTactics.Base;
+    IFightTactics? tactics;
+
+    /// <summary>
+    /// The match's <c>military.regeneration</c> (<see cref="IRegenerationRule"/>; the original's without a rule set that holds it).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IRegenerationRule Regeneration => regenerationRule ??= World.Rules.TryGet<IRegenerationRule>(out var r) ? r : CoreGameRegeneration.Instance;
+    IRegenerationRule? regenerationRule;
+
+    /// <summary>
     /// The match's <c>military.attackReach</c> (<see cref="IAttackReachRule"/>; the original's without a rule set that holds it).
     /// </summary>
     [ModApi]
@@ -159,5 +203,9 @@ public sealed partial class MilitarySystem
 
     internal IMilitaryAi? Ai { get; private set; }
 
-    internal bool IsPeaceTime(int player) => PlayerTable.IsSlot(player) && (Sacrifices?.IsPeaceTime(player) ?? false);
+    /// <summary>
+    /// Whether the player is in peace time (the sacrifices' peace, <c>military.md</c> §3.4): no attack starts from it or on it.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool IsPeaceTime(int player) => PlayerTable.IsSlot(player) && (Sacrifices?.IsPeaceTime(player) ?? false);
 }

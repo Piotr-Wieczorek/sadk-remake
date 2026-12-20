@@ -13,7 +13,8 @@ namespace Core.Game.Entities;
 /// stays −1; then +4 when <c>b</c> is mining ground (0x10), +2 when it has the street bit (0x2), +2 when an animal is
 /// registered on it; and for a type that avoids buildings: +2 when a flag stands on <c>b</c>, else +4 more on a street; +10
 /// for every in-map cell of the spiral of radius 1 around <c>b</c> (<c>b</c> itself and its six neighbours) that holds a
-/// building in object layer 1.
+/// building in object layer 1. The numbers are the animal type's <see cref="AnimalLimitsSection"/> (the executable's by default),
+/// read once when the search's animal is set.
 /// </summary>
 sealed class AnimalStepCost : IAStarStepCost
 {
@@ -28,10 +29,22 @@ sealed class AnimalStepCost : IAStarStepCost
         baseCost = new FreeWalkStepCost(map.Grid, map.Grid);
     }
 
+    AnimalDef animal = new();
+    AnimalLimitsSection limits = new();
+
     /// <summary>
-    /// +0x48: the property of the animal whose path is searched (set by <c>NResources::Path::FindPath</c> S 00543b20).
+    /// +0x48: the property of the animal whose path is searched (set by <c>NResources::Path::FindPath</c> S 00543b20); its
+    /// step costs (<see cref="AnimalDef.Limits"/>) are read from it.
     /// </summary>
-    public AnimalDef Animal { get; set; } = new();
+    public AnimalDef Animal
+    {
+        get => animal;
+        set
+        {
+            animal = value;
+            limits = value.Limits;
+        }
+    }
 
     public bool CanSearch(AStarQuery query, int arg) => true;
 
@@ -43,16 +56,17 @@ sealed class AnimalStepCost : IAStarStepCost
         if (cost == -1) return -1;
         var cell = MapGrid.Of(b);
         uint bits = map.GridStateAt(cell);
-        if ((bits & GridBits.Mining) != 0) cost += 4;
+        var l = limits;
+        if ((bits & GridBits.Mining) != 0) cost += l.MiningStepCost;
         bool street = (bits & GridBits.Street) != 0;
-        if (street) cost += 2;
-        if (resources.AnimalsAt(cell).Count > 0) cost += 2;
-        if (Animal.AvoidBuildings)
+        if (street) cost += l.StreetStepCost;
+        if (resources.AnimalsAt(cell).Count > 0) cost += l.OccupiedStepCost;
+        if (animal.AvoidBuildings)
         {
-            if (map.ObjectAt(cell, CellLayer.Flag).IsValid) cost += 2;
-            else if (street) cost += 4;
-            foreach (var c in HexGrid.SpiralWalk(cell, 1))
-                if (map.InMap(c) && map.ObjectAt(c, CellLayer.Building).IsValid) cost += 10;
+            if (map.ObjectAt(cell, EntityKind.Flag).IsValid) cost += l.FlagStepCost;
+            else if (street) cost += l.BareStreetStepCost;
+            foreach (var c in HexGrid.SpiralWalk(cell, l.BuildingStepRadius))
+                if (map.InMap(c) && map.ObjectAt(c, EntityKind.Building).IsValid) cost += l.BuildingStepCost;
         }
         return cost;
     }
@@ -67,18 +81,19 @@ sealed class AnimalStepCost : IAStarStepCost
 /// of the spiral of radius 2 around it; otherwise it becomes the target and the countdown goes down; the search stops
 /// when the countdown is below 1.
 /// </summary>
-sealed class AnimalRoamSearch : IFloodFillPredicate
+sealed class AnimalRoamSearch(MapSystem map, ResourceSystem resources) : IFloodFillPredicate
 {
-    readonly MapSystem map;
-    readonly ResourceSystem resources;
-    readonly AnimalDef animal;
-    readonly MapPos centre;
+    AnimalDef animal = null!;
+    MapPos centre;
     int countdown;
 
-    public AnimalRoamSearch(MapSystem map, ResourceSystem resources, AnimalDef animal, MapPos home, SimRandom random)
+    /// <summary>
+    /// The search set up for an animal (<c>Init</c> S 00543950, one draw), its result cleared: the resource system keeps one, so
+    /// a roam allocates nothing.
+    /// [decision: closed — the roam's own search object, set up by ResourceSystem.Roam; a mod roams an animal through Roam or its behaviour]
+    /// </summary>
+    public AnimalRoamSearch Reset(AnimalDef animal, MapPos home, SimRandom random)
     {
-        this.map = map;
-        this.resources = resources;
         this.animal = animal;
         centre = home;
         int d = animal.MoveDistance;
@@ -86,6 +101,9 @@ sealed class AnimalRoamSearch : IFloodFillPredicate
         uint rnd = random.Next();
         // the original divides by n with no test (a type with move distance 0 would stop the game); the remake takes 1
         countdown = n > 0 ? (int)(rnd % (uint)n) + 1 : 1;
+        Target = MapPos.None;
+        Fallback = MapPos.None;
+        return this;
     }
 
     /// <summary>
@@ -116,8 +134,8 @@ sealed class AnimalRoamSearch : IFloodFillPredicate
             if (animal.AvoidBuildings)
             {
                 Fallback = cell;
-                foreach (var s in HexGrid.SpiralWalk(cell, 2))
-                    if (map.InMap(s) && map.ObjectAt(s, CellLayer.Building).IsValid) return false;
+                foreach (var s in HexGrid.SpiralWalk(cell, animal.Limits.RoamBuildingRadius))
+                    if (map.InMap(s) && map.ObjectAt(s, EntityKind.Building).IsValid) return false;
             }
             Target = cell;
             countdown--;
@@ -134,23 +152,25 @@ sealed class AnimalRoamSearch : IFloodFillPredicate
 /// being removed, and for a key with <see cref="Logic.GoodRulesDef.FreeDepositNeedsNoTimer"/> (the original's
 /// <c>wood</c> and <c>stone</c>) without a running time-to-live.
 /// </summary>
-sealed class FreeDepositSearch : IFloodFillPredicate
+sealed class FreeDepositSearch(MapSystem map, ResourceSystem resources) : IFloodFillPredicate
 {
-    readonly MapSystem map;
-    readonly ResourceSystem resources;
-    readonly MapPos centre;
-    readonly RegistryEntry? key;
-    readonly int radius;
-    readonly bool needsNoTimer;
+    MapPos centre;
+    RegistryEntry? key;
+    int radius;
+    bool needsNoTimer;
 
-    public FreeDepositSearch(MapSystem map, ResourceSystem resources, MapPos centre, RegistryEntry? key, int radius)
+    /// <summary>
+    /// The search set up for another question, its result cleared: the resource system keeps one, so a search allocates
+    /// nothing.
+    /// </summary>
+    public FreeDepositSearch Reset(MapPos centre, RegistryEntry? key, int radius)
     {
-        this.map = map;
-        this.resources = resources;
         this.centre = centre;
         this.key = key;
         this.radius = radius;
         needsNoTimer = key is not null && Logic.GoodRulesDef.Of(key)?.FreeDepositNeedsNoTimer == true;
+        Found = null;
+        return this;
     }
 
     public Deposit? Found { get; private set; }
@@ -159,7 +179,7 @@ sealed class FreeDepositSearch : IFloodFillPredicate
     {
         if (from == to) return true;
         var cell = MapGrid.Of(to);
-        if (map.ObjectAt(cell, CellLayer.Deposit).IsValid && !map.HasBits(cell, GridBits.Cliff)
+        if (map.ObjectAt(cell, EntityKind.Deposit).IsValid && !map.HasBits(cell, GridBits.Cliff)
             && (map.Grid.IsWalkable(from) || MapGrid.Of(from) == centre))
             return true;
         return map.Grid.IsWalkable(to) && HexGrid.Distance(cell, centre) <= radius;
@@ -186,17 +206,10 @@ sealed class FreeDepositSearch : IFloodFillPredicate
 /// <c>radius + 4</c>.
 /// </summary>
 sealed class EmptyPlaceSearch(MapSystem map, ResourceSystem resources, MapPos centre, int radius, DepositDef type, int player,
-    List<MapPos> candidates) : IFloodFillPredicate
+    List<MapPos> candidates, GathererLimitsSection limits) : IFloodFillPredicate
 {
-    /// <summary>
-    /// The candidates S 0077e660 stops at.
-    /// </summary>
-    public static int MaxCandidates => 11;
-
-    /// <summary>
-    /// How far beyond the radius the search runs before it stops (S 0077e660).
-    /// </summary>
-    public static int Overreach => 4;
+    // the candidates S 0077e660 stops at, and how far beyond the radius it runs (GathererLimitsSection)
+    readonly int maxCandidates = limits.PlantingCandidates, overreach = limits.PlantingOverreach;
 
     public bool CanExpand(GridCell from, GridCell to)
     {
@@ -209,7 +222,7 @@ sealed class EmptyPlaceSearch(MapSystem map, ResourceSystem resources, MapPos ce
         var cell = MapGrid.Of(c);
         int distance = HexGrid.Distance(cell, centre);
         if (distance <= radius && resources.CanPlaceDepositWithClearance(cell, type)) candidates.Add(cell);
-        return candidates.Count >= MaxCandidates || distance > radius + Overreach;
+        return candidates.Count >= maxCandidates || distance > radius + overreach;
     }
 }
 

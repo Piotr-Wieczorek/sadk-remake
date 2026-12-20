@@ -69,7 +69,9 @@ public sealed class ModSectionTests : IDisposable
         var sim = set.Mods.Single(m => m.Id == "beacons").Code.Single(a => a.GetName().Name == "BeaconMod");
         var client = System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(sim)!
             .LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, "testmods", "BeaconMod.Client", "bin", "BeaconMod.Client.dll"));
-        return (IDisposable)client.GetType("Beacons.Client.ClientEntry")!.GetMethod("Register", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null)!;
+        var registration = new OwnerRegistration("test.beacons");
+        client.GetType("Beacons.Client.ClientEntry")!.GetMethod("Register", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [registration.To]);
+        return registration;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

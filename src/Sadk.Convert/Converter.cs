@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Security.Cryptography;
+using Sadk.Engine;
 
 namespace Sadk.Convert;
 
@@ -19,35 +20,58 @@ public sealed record ConversionResult(int Ran, int Failed, int Removed, TimeSpan
 public static class Converter
 {
     /// <summary>
-    /// The factories in claim order: groups first (maps take their companions), then one per format.
+    /// Every job of a full conversion, in a fixed order. Planning reads only the file list. The jobs are those of
+    /// <paramref name="registry"/>'s kinds (the engine's alone without it), in its two rounds (<see cref="ConversionRegistry"/>).
     /// </summary>
-    public static IReadOnlyList<IJobFactory> Factories { get; } = BuiltInJobs.Factories();
-
-    /// <summary>
-    /// Files nobody converts on purpose (docs/remake/assets.md §6.1, last row): returns the reason, or null.
-    /// </summary>
-    public static IReadOnlyList<Func<string, string?>> Ignored { get; } = BuiltInJobs.Ignored();
-
-    /// <summary>
-    /// Every job of a full conversion, in a fixed order. Planning reads only the file list.
-    /// </summary>
-    public static IReadOnlyList<ConversionJob> Plan(Installation install, ConversionReport? report = null)
+    public static IReadOnlyList<ConversionJob> Plan(Installation install, ConversionReport? report = null, ConversionRegistry? registry = null)
     {
+        registry ??= ConversionRegistry.Base;
         var unclaimed = new SortedSet<string>(install.Files.Select(f => f.Path), StringComparer.Ordinal);
+        // round 1: the engine's rules and kinds
+        var ignored = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var path in unclaimed.ToList())
-            if (Ignored.Select(r => r(path)).FirstOrDefault(r => r is not null) is { } reason)
+            if (registry.Ignored.FirstOrDefault(r => r.Owner == EngineIds.Owner && r.Rule.Matches(path)) is { } rule)
             {
                 unclaimed.Remove(path);
-                report?.Add("not converted: ignored", $"{path} ({reason})");
+                ignored[path] = rule.Rule.Reason;
             }
         var jobs = new List<ConversionJob>();
-        foreach (var f in Factories)
-            foreach (var job in f.Claim(install, unclaimed).ToList())
+        void Claim(RegisteredConversionKind kind, ISet<string> files)
+        {
+            foreach (var job in kind.Kind.Factory.Claim(install, files).ToList())
             {
-                foreach (var s in job.Sources) unclaimed.Remove(s);
+                if (job.Kind != kind.Kind.Name)
+                    throw new InvalidOperationException($"conversion kind {kind.Kind.Name} of {kind.Owner} made the job {job.Name} of the kind {job.Kind}");
+                job.Owner = kind.Owner;
+                foreach (var s in job.Sources) files.Remove(s);
                 jobs.Add(job);
             }
-        foreach (var path in unclaimed) report?.Add("not converted: no converter", path);
+        }
+        foreach (var kind in registry.Kinds.Where(k => k.Owner == EngineIds.Owner)) Claim(kind, unclaimed);
+        // round 2: the mods' kinds over what is left and what the engine's rules took out, less what the mods' rules take
+        if (registry.Kinds.Any(k => k.Owner != EngineIds.Owner) || registry.Ignored.Any(r => r.Owner != EngineIds.Owner))
+        {
+            var offered = new SortedSet<string>(unclaimed.Concat(ignored.Keys), StringComparer.Ordinal);
+            foreach (var path in offered.ToList())
+                if (registry.Ignored.FirstOrDefault(r => r.Owner != EngineIds.Owner && r.Rule.Matches(path)) is { } rule)
+                {
+                    offered.Remove(path);
+                    unclaimed.Remove(path);
+                    ignored[path] = $"{rule.Rule.Reason}; {rule.Owner}";
+                }
+            foreach (var kind in registry.Kinds.Where(k => k.Owner != EngineIds.Owner)) Claim(kind, offered);
+            foreach (var job in jobs.Where(j => j.Owner != EngineIds.Owner))
+                foreach (var s in job.Sources)
+                {
+                    unclaimed.Remove(s);
+                    ignored.Remove(s);
+                }
+        }
+        if (report is not null)
+        {
+            foreach (var (path, reason) in ignored) report.Add("not converted: ignored", $"{path} ({reason})");
+            foreach (var path in unclaimed) report.Add("not converted: no converter", path);
+        }
         var dup = jobs.GroupBy(j => j.Name).FirstOrDefault(g => g.Count() > 1);
         if (dup is not null) throw new InvalidOperationException($"two jobs named {dup.Key}");
         return jobs;
@@ -55,23 +79,26 @@ public static class Converter
 
     /// <summary>
     /// Runs the conversion into <c>outputRoot</c>. <c>only</c> names the jobs to run (from the start check); null runs all.
-    /// Jobs that no longer exist lose their outputs.
+    /// Jobs that no longer exist lose their outputs. <paramref name="registry"/> says what is converted (the engine's kinds
+    /// alone without it); the record's jobs of owners it does not plan are kept as they are (<see cref="ConversionRegistry"/>).
     /// </summary>
     public static async Task<ConversionResult> RunAsync(Installation install, string outputRoot, IReadOnlySet<string>? only = null,
-        IProgress<ConversionProgress>? progress = null, CancellationToken cancel = default, int parallelism = 0)
+        IProgress<ConversionProgress>? progress = null, CancellationToken cancel = default, int parallelism = 0,
+        ConversionRegistry? registry = null)
     {
+        registry ??= ConversionRegistry.Base;
         var clock = Stopwatch.StartNew();
         var report = new ConversionReport();
-        var jobs = Plan(install, report);
+        var jobs = Plan(install, report, registry);
         var record = ConversionRecord.Load(outputRoot) ?? new ConversionRecord();
-        if (only is null) record.Jobs.Clear();
+        if (only is null) record.Jobs.RemoveAll(j => registry.Plans(j.OwnerOrEngine));
         var ctx = new ConversionContext(install, outputRoot, report);
 
         // Outputs of jobs that are gone, and the old outputs of every job about to run.
         var planned = jobs.Select(j => j.Name).ToHashSet();
         var toRun = jobs.Where(j => only is null || only.Contains(j.Name)).OrderByDescending(j => j.Weight).ThenBy(j => j.Name, StringComparer.Ordinal).ToList();
         int removed = 0;
-        foreach (var old in record.Jobs.Where(j => !planned.Contains(j.Name)).ToList())
+        foreach (var old in record.Jobs.Where(j => registry.Plans(j.OwnerOrEngine) && !planned.Contains(j.Name)).ToList())
         {
             DeleteOutputs(outputRoot, old);
             record.Jobs.Remove(old);
@@ -102,7 +129,8 @@ public static class Converter
                 }
                 var jr = new JobRecord
                 {
-                    Name = job.Name, Kind = job.Kind, Version = JobKinds.Version(job.Kind),
+                    Name = job.Name, Kind = job.Kind, Version = registry.Version(job.Kind),
+                    Owner = job.Owner == EngineIds.Owner ? null : job.Owner,
                     Sources = job.Sources.ToList(),
                     Dependencies = job.Dependencies.Count > 0 ? job.Dependencies.ToList() : null,
                     Outputs = ctx.OutputsOf(job).OrderBy(o => o.Path, StringComparer.Ordinal).ToList(),
@@ -121,7 +149,7 @@ public static class Converter
         record.Executable = install.Identity.Executable;
         record.PatchLevel = install.Identity.PatchLevel;
         record.Language = install.Identity.Language;
-        record.KindVersions = new Dictionary<string, int>(JobKinds.Versions);
+        record.KindVersions = KindVersions(record, registry);
         record.Sources = HashSources(install, record.Sources);
         var verification = InstallVerification.Run(install, record.Sources.ToDictionary(s => s.Path, s => s.Sha256, StringComparer.Ordinal));
         record.Verification = verification;
@@ -129,6 +157,18 @@ public static class Converter
         record.Save(outputRoot);
         File.WriteAllText(Path.Combine(outputRoot, "report.md"), FormatReport(install, toRun.Count, failed, clock.Elapsed, report));
         return new ConversionResult(toRun.Count, failed, removed, clock.Elapsed, report, verification);
+    }
+
+    /// <summary>
+    /// The versions of the kinds the registry has, in its claim order, then those of the record's kinds whose jobs it keeps
+    /// (another owner's).
+    /// </summary>
+    static Dictionary<string, int> KindVersions(ConversionRecord record, ConversionRegistry registry)
+    {
+        var versions = new Dictionary<string, int>(registry.Versions);
+        foreach (var j in record.Jobs)
+            if (!registry.Plans(j.OwnerOrEngine) && record.KindVersions.TryGetValue(j.Kind, out int v)) versions.TryAdd(j.Kind, v);
+        return versions;
     }
 
     /// <summary>

@@ -17,6 +17,7 @@ public sealed partial class Fight
     /// S 0053e370), its soldier list (<see cref="FightSoldierList.Save"/>) and its contact bool; the gathering mode
     /// (<c>Military GatheringPositionState</c> S 00577240), the three gathering cells (<c>Military GatheringPositions</c>
     /// S 00576bc0), i32 end countdown, bool ending, i32 defender, the ship references (<c>Logic ReferncesShip</c> S 007757f0).
+    /// [decision: closed — format]
     /// </summary>
     internal void Save(SaveWriter w, ulong? next = null)
     {
@@ -42,22 +43,47 @@ public sealed partial class Fight
         w.Bool(Ending);
         w.Int32(DefenderPlayer);
         SaveRefs(w, "Logic ReferncesShip", Ships);
+        if (next is null && w.Tails is not null && Sides[0].EverAddedByKind.Count > SoldierKind.BaseCount) SaveKindsTail(w.Tail(KindsTail, Id.Value));
+    }
+
+    /// <summary>
+    /// The kind of the fight's record tail (<see cref="RecordTails"/>), written only when the match has a mod's soldier kind
+    /// (<see cref="MilitarySystem.Kinds"/>), so the base game's saves do not change: the count of the kinds beyond the base game's
+    /// two, then per side their counts ever added, the original's record holding the base game's (S 00574f10).
+    /// </summary>
+    public const string KindsTail = "military.fightkinds";
+
+    void SaveKindsTail(SaveWriter t)
+    {
+        int more = Sides[0].EverAddedByKind.Count - SoldierKind.BaseCount;
+        t.Count(more);
+        for (int side = 0; side < 2; side++)
+            for (int k = 0; k < more; k++) t.Int32(Sides[side].EverAddedByKind[SoldierKind.BaseCount + k]);
+    }
+
+    void LoadKindsTail(SaveReader t)
+    {
+        int more = t.Count(8);          // per kind two Int32, one per side
+        for (int side = 0; side < 2; side++)
+            for (int k = 0; k < more; k++) Sides[side].RestoreEverAdded(SoldierKind.BaseCount + k, t.Int32());
     }
 
     /// <summary>
     /// <c>NMilitary::Fight::Load</c> S 00570e30 with its version gates (military.md §7): the target cell from v8; a v1 fight has
     /// one group list before the sides, read into side 0; per side the group list from v2 and the contact bool from v7; the
     /// gathering state from v3; the end countdown and ending from v4; the defender from v5 (before it, the target's owner when
-    /// the target resolves, set in the military's relink: <paramref name="noDefender"/>); the ships from v6.
+    /// the target resolves, set in the military's relink: <paramref name="noDefender"/>); the ships from v6; the counts ever added
+    /// of a mod's soldier kinds from the record tail (<see cref="KindsTail"/>). <paramref name="kinds"/> is the match's number of
+    /// soldier kinds. [decision: closed — the load path: the military's load resolves the groups and recounts the sides after it]
     /// </summary>
-    internal static Fight Load(SaveReader r, out List<EntityId>[] groupIds, out bool noDefender)
+    internal static Fight Load(SaveReader r, int kinds, out List<EntityId>[] groupIds, out bool noDefender)
     {
         int v = r.Section("Military Fight", 1, 2, 3, 4, 5, 6, 7, 8);
         var id = r.Unique();
         int attacker = r.Int32();
         bool dirty = r.Bool();
         int start = unchecked((int)r.UInt32());
-        var f = new Fight(id, attacker, start)
+        var f = new Fight(id, attacker, start, kinds)
         {
             AssignDirty = dirty,
             Target = r.Unique(),
@@ -87,12 +113,14 @@ public sealed partial class Fight
         if (!noDefender) f.DefenderPlayer = r.Int32();
         if (v >= 6)
             foreach (var ship in ReadRefs(r, "Logic ReferncesShip")) f.AddShip(ship);
+        if (r.Tails is not null && r.Tail(KindsTail, id.Value) is { } tail) f.LoadKindsTail(tail);
         return f;
     }
 
     /// <summary>
     /// The fight's part of the state hash beyond the checksum (the military writes it per fight after the projectiles' ids): its
-    /// own id, the two contact bytes, per side the counts by kind and <c>everAddedByKind</c>.
+    /// own id, the two contact bytes, per side the counts by kind and <c>everAddedByKind</c> of the base game's two kinds; then,
+    /// only in a match with a mod's soldier kind, per side both counts of each further kind.
     /// </summary>
     internal void WriteState(ChecksumWriter w)
     {
@@ -101,14 +129,21 @@ public sealed partial class Fight
         w.Bool(Contact[1]);
         for (int side = 0; side < 2; side++)
         {
-            w.Int32(Sides[side].CountByKind[0]); w.Int32(Sides[side].CountByKind[1]);
-            w.Int32(Sides[side].EverAddedByKind[0]); w.Int32(Sides[side].EverAddedByKind[1]);
+            w.Int32(Sides[side].CountByKind[SoldierKind.Sword]); w.Int32(Sides[side].CountByKind[SoldierKind.Bow]);
+            w.Int32(Sides[side].EverAddedByKind[SoldierKind.Sword]); w.Int32(Sides[side].EverAddedByKind[SoldierKind.Bow]);
         }
+        for (int side = 0; side < 2; side++)
+            for (int k = SoldierKind.BaseCount; k < Sides[side].CountByKind.Count; k++)
+            {
+                w.Int32(Sides[side].CountByKind[k]);
+                w.Int32(Sides[side].EverAddedByKind[k]);
+            }
     }
 
     /// <summary>
     /// A reference container (<c>NLogic::References*::Store</c>, S 0053d500 and its siblings): its tag v0, the u32 count, each
     /// reference's unique (S 00538db0).
+    /// [decision: closed — format]
     /// </summary>
     internal static void SaveRefs(SaveWriter w, string tag, IReadOnlyCollection<EntityId> ids)
     {
@@ -139,8 +174,10 @@ public sealed partial class FightSoldierList
 {
     /// <summary>
     /// <c>FightSoldierList::Store</c> S 005767d0: tag <c>Military FightSoldierList</c> v2, the soldier references
-    /// (<c>Soldiers Container</c> S 0053d500), i32 gathering slot, <c>everAddedByKind</c> as two i32 (S 00574f10). The current
-    /// counts are not stored: the post-load pass recounts them.
+    /// (<c>Soldiers Container</c> S 0053d500), i32 gathering slot, <c>everAddedByKind</c> of the base game's two kinds as two i32
+    /// (S 00574f10; a mod's kinds in the fight's record tail, <see cref="Fight.KindsTail"/>). The current counts are not stored:
+    /// the post-load pass recounts them.
+    /// [decision: closed — format]
     /// </summary>
     internal void Save(SaveWriter w, bool checksum = false)
     {
@@ -148,13 +185,14 @@ public sealed partial class FightSoldierList
         Fight.SaveRefs(w, "Soldiers Container", SoldierList);
         w.Int32(GatheringSlot);
         if (checksum) return;                                   // FightSoldierList::StoreUntagged S 00576870
-        w.Int32(EverAddedByKind[0]);
-        w.Int32(EverAddedByKind[1]);
+        w.Int32(EverAddedByKind[SoldierKind.Sword]);
+        w.Int32(EverAddedByKind[SoldierKind.Bow]);
     }
 
     /// <summary>
     /// <c>FightSoldierList::Load</c> S 00576810: the soldier references; below v2 one int read and discarded; the gathering slot;
     /// <c>everAddedByKind</c> from v1. The counts by kind start at 0 and are recounted in the military's relink.
+    /// [decision: closed — format]
     /// </summary>
     internal void Load(SaveReader r)
     {
@@ -183,6 +221,7 @@ public sealed partial class FightGroup
     /// <summary>
     /// <c>FightGroup::Store</c> S 00573230: tag <c>Military FightGroup</c> v1, unique, the fight reference, the cell, the target
     /// soldier reference, the member references (<c>Soldiers Container</c>), i32 side, i32 kind.
+    /// [decision: closed — format]
     /// </summary>
     internal void Save(SaveWriter w, ulong? next = null)
     {
@@ -200,6 +239,7 @@ public sealed partial class FightGroup
     /// <summary>
     /// The load of a fight group (the reader of <c>FightGroup::Store</c> S 00573230): the record, then the group made with its
     /// fight, which the fight list just read must hold (a group never outlives its fight); a group without one is dropped.
+    /// [decision: closed — format]
     /// </summary>
     internal static FightGroup? Load(SaveReader r, Func<EntityId, Fight?> fightById, SaveLoad load)
     {

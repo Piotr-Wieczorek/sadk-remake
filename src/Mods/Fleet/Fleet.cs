@@ -6,28 +6,24 @@ using Sadk.Engine.Simulation;
 namespace Fleet;
 
 /// <summary>
-/// The fleet's setting: how many ferries of a player serve one sea route.
+/// The fleet's entry point; its setting, how many ferries of a player serve one sea route, is declared on
+/// <see cref="FerriesPerRoute.Ferries"/>.
 /// </summary>
 public sealed class FleetMod : IMod
 {
-    public void OnLoad(ModContext ctx) => ctx.AddSettingsStage(new FleetSettings());
+    public void OnLoad(ModContext ctx) { }
 }
 
 /// <summary>
-/// The fleet's startup settings, on the options' Game tab.
+/// The fleet's startup settings' names, on the options' Game tab.
 /// </summary>
-public sealed class FleetSettings : ISettingsStage
+[OptionsSection("fleet", Title = "!fleet", Tab = "game")]
+public static class FleetSettings
 {
     /// <summary>
     /// The ferries of a player per sea route (<see cref="FerriesPerRoute"/>).
     /// </summary>
     public const string Ferries = "ferriesPerRoute";
-
-    public void Declare(ModSettings settings)
-    {
-        settings.Section("fleet", "!fleet", tab: "game");
-        settings.Int(Ferries, 2, 1, 8, SettingScope.Startup, "The ferries of a player that serve one sea route");
-    }
 }
 
 /// <summary>
@@ -35,10 +31,11 @@ public sealed class FleetSettings : ISettingsStage
 /// the rule below allows more; expeditions and sea attacks keep the rule below's (the original's one). A harbour exit has two
 /// docks: a ferry beyond them waits for a free one.
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class FerriesPerRoute(IRouteCapacityRule below) : RouteCapacityLayer(below)
 {
-    [StartupSetting(FleetSettings.Ferries)] public int Ferries { get; set; } = 2;
+    [StartupSetting(FleetSettings.Ferries, Default = 2, Min = 1, Max = 8, Description = "The ferries of a player that serve one sea route")]
+    public int Ferries { get; set; }
 
     public override int Capacity(in RouteCapacityQuery q) => q.Ferry ? Math.Max(Ferries, base.Capacity(q)) : base.Capacity(q);
 }
@@ -46,14 +43,14 @@ public sealed class FerriesPerRoute(IRouteCapacityRule below) : RouteCapacityLay
 /// <summary>
 /// The fleet's ship: a docked state that keeps a ship off the routes, and docks shared by the ships of one player.
 /// </summary>
-[Ferry(NavyNames.Ferry)]
+[SlotImplementation(NavyNames.Ferry)]
 public sealed class FleetFerry(IShipFerry below) : ShipFerry(below)
 {
     /// <summary>
     /// Docked: anchored off the routes, which the ferry service leaves alone. It lies still without a route, as an idle ship
     /// does, so an expedition may take it: then it leaves the dock and sails as the original's ship.
     /// </summary>
-    public const int Docked = FirstModState;
+    public static readonly ModState Docked = new("fleet.docked");
 
     protected override bool NeedsRoute(in FerryContext c, int state) => state != Docked && base.NeedsRoute(c, state);
 
@@ -142,7 +139,7 @@ public sealed record Dock(long Ship) : IGameCommand
 /// <summary>
 /// The sink sacrifice spares docked ships, and those a mod below spares.
 /// </summary>
-[SacrificeEffect("sacrifice.functionDestroyShips")]
+[SlotImplementation("sacrifice.functionDestroyShips")]
 public sealed class SpareDockedShips(ISacrificeEffect below) : DestroyShipsEffect(below)
 {
     protected override bool Sinks(in SacrificeEffectContext c, EntityId ship) =>

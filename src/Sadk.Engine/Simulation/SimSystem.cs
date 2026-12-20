@@ -23,11 +23,12 @@ public abstract class SimSystem
     }
 
     /// <summary>
-    /// Subscribes this system to the world's events of type <typeparamref name="T"/> (<see cref="World.On{T}"/>: inside the
-    /// tick, right after the system that emitted one). Call it in <see cref="Start"/>.
+    /// Subscribes this system to the world's events of type <typeparamref name="T"/> and of the types derived from it
+    /// (<see cref="World.On{T}"/>: inside the tick, right after the system that emitted one). Call it in <see cref="Start"/>.
+    /// The subscription lives as long as the world; dispose the result to stop earlier.
     /// </summary>
     [ModApi]
-    protected void On<T>(Action<T> handler) where T : SimEvent => World.On(this, handler);
+    protected IEventSubscription On<T>(Action<T> handler) where T : SimEvent => World.On(this, handler);
 
     /// <summary>
     /// The set-up (the original's <c>InitSubsystems</c> S 00527f70, called by <c>NLogic::System::SetUp</c> S 005280a0): after
@@ -205,10 +206,22 @@ public sealed record SystemType(string Id, string Owner, Type Type, string? Afte
     /// </summary>
     public bool RunsWith(MatchSettings settings) => Switch is null || settings.Get<bool>(Switch);
 
-    internal SimSystem Create()
+    /// <summary>
+    /// The system's setting properties (<see cref="StartupSettingAttribute"/>, <see cref="MatchSettingAttribute"/>), each set
+    /// when a world makes the system.
+    /// </summary>
+    internal IReadOnlyList<RuleParameter> Parameters { get; init; } = Array.Empty<RuleParameter>();
+
+    /// <summary>
+    /// The system for a world whose match has <paramref name="settings"/>: its setting properties take their values (a startup
+    /// setting's as the set was collected, a match setting's the match's).
+    /// </summary>
+    internal SimSystem Create(MatchSettings settings)
     {
         var ctor = Type.GetConstructor(Type.EmptyTypes) ?? throw new InvalidOperationException($"{Type.FullName} needs a public constructor without parameters");
-        return (SimSystem)ctor.Invoke(null);
+        var system = (SimSystem)ctor.Invoke(null);
+        foreach (var p in Parameters) p.Property.SetValue(system, p.Value(settings));
+        return system;
     }
 }
 

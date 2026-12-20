@@ -37,22 +37,13 @@ public static class EditorStatus
     ];
 
     /// <summary>
-    /// The kinds of objects the Objects field names, in this order.
-    /// </summary>
-    static readonly (EntityKind Kind, string Registry)[] ObjectKinds =
-    [
-        (EntityKind.Deposit, BaseKinds.Deposit), (EntityKind.Doodad, BaseKinds.Doodad), (EntityKind.Animal, BaseKinds.Animal),
-        (EntityKind.SpawnPoint, BaseKinds.SpawnPointType), (EntityKind.Harbour, BaseKinds.Harbour),
-    ];
-
-    /// <summary>
     /// The fields the bar shows, in their order: the user's choice (<see cref="EditorSettings.StatusFields"/>, the ids the
     /// registry still has), or without one the fields on at first in the registry's order.
     /// </summary>
     public static IReadOnlyList<StatusField> Shown(EditorContext c)
     {
         var chosen = Chosen(c);
-        if (chosen is null) return MapEditorParts.StatusFields.All.Where(f => f.OnAtFirst).ToList();
+        if (chosen is null) return MapEditorParts.StatusFields.All().Where(f => f.OnAtFirst).ToList();
         return chosen.Select(MapEditorParts.StatusFields.Get).OfType<StatusField>().ToList();
     }
 
@@ -108,30 +99,26 @@ public static class EditorStatus
     /// Building spot, Player area, Continent and Selection to choose. Zone (the environment zones at the cursor) is registered by the
     /// environment editor (§3.3, <c>MapEditorMod.ZoneFieldId</c>).
     /// </summary>
-    internal static IDisposable RegisterFields()
+    internal static void RegisterFields(Sadk.Engine.Mods.Registrar to)
     {
-        var parts = new[]
-        {
-            Field(CoordinatesId, 100, true, Coordinates),
-            Field(HeightId, 200, true, Height),
-            Field(SlopeId, 300, false, Slope),
-            Field(GroundId, 400, true, Ground),
-            Field(ResourceId, 500, false, Resource),
-            Field(ObjectsId, 600, false, Objects),
-            Field(SpotId, 700, false, Spot),
-            Field(AreaId, 800, false, Area),
-            Field(ContinentId, 1000, false, Continent),
-            Field(ToolId, 1100, true, Tool),
-            Field(SelectionId, 1200, false, (c, _) => c.Session.Selection.IsEmpty ? null
-                : string.Format(Locale.Fetch("!core.mapeditor.status.selected"), c.Session.Selection.Count)),
-            Field(MapId, 1300, true, Map),
-            Field(MessagesId, 1400, true, (c, _) => c.Message),
-        };
-        return new Undo(parts);
+        Field(to, CoordinatesId, 100, true, Coordinates);
+        Field(to, HeightId, 200, true, Height);
+        Field(to, SlopeId, 300, false, Slope);
+        Field(to, GroundId, 400, true, Ground);
+        Field(to, ResourceId, 500, false, Resource);
+        Field(to, ObjectsId, 600, false, Objects);
+        Field(to, SpotId, 700, false, Spot);
+        Field(to, AreaId, 800, false, Area);
+        Field(to, ContinentId, 1000, false, Continent);
+        Field(to, ToolId, 1100, true, Tool);
+        Field(to, SelectionId, 1200, false, (c, _) => c.Session.Selection.IsEmpty ? null
+            : string.Format(Locale.Fetch("!core.mapeditor.status.selected"), c.Session.Selection.Count));
+        Field(to, MapId, 1300, true, Map);
+        Field(to, MessagesId, 1400, true, (c, _) => c.Message);
     }
 
-    static IDisposable Field(string id, int order, bool atFirst, Func<EditorContext, EditorPoint?, string?> value) =>
-        MapEditorParts.StatusFields.Register(new StatusField(id, "!" + id, order, atFirst, value));
+    static void Field(Sadk.Engine.Mods.Registrar to, string id, int order, bool atFirst, Func<EditorContext, EditorPoint?, string?> value) =>
+        to.Register(MapEditorParts.StatusFields, new StatusField(id, "!" + id, order, atFirst, value));
 
     static string? Coordinates(EditorContext c, EditorPoint? at) => at is { } p
         ? string.Format(Locale.Fetch("!core.mapeditor.status.at"), p.Cell.X, p.Cell.Y, p.Vertex.X, p.Vertex.Y)
@@ -195,7 +182,8 @@ public static class EditorStatus
     }
 
     /// <summary>
-    /// Objects: the deposits, doodads, animals, spawn points and harbours of the world on the cell, by name, each with the direction
+    /// Objects: the objects of the world on the cell by the kinds of the map's content that are entities (<see cref="MapContentKinds"/>:
+    /// the deposits, doodads, animals, spawn points and harbours, a mod's), by name, each with the direction
     /// the map gives it, and the building, ship and chest with their player or content (<see cref="PlacedNames.At"/>).
     /// </summary>
     static string? Objects(EditorContext c, EditorPoint? at)
@@ -204,8 +192,10 @@ public static class EditorStatus
         var world = c.Session.World;
         var ids = new List<EntityId>();
         var names = new List<string>();
-        foreach (var (kind, registry) in ObjectKinds)
+        foreach (var content in MapContentKinds.All())
         {
+            if (content.Entities is not { } kind) continue;
+            string registry = content.RegistryKind;
             ids.Clear();
             world.Query(kind, new GridRect(p.Cell.X, p.Cell.Y, p.Cell.X, p.Cell.Y), ids);
             foreach (var id in ids)
@@ -294,16 +284,8 @@ public static class EditorStatus
     {
         var s = c.Session;
         return string.Format(Locale.Fetch("!core.mapeditor.status.mapis"), s.Name, c.Map.Width, c.Map.Height,
-            Locale.Fetch($"!core.mapeditor.format.{s.Format.ToString().ToLowerInvariant()}"),
+            Locale.Fetch(s.Format.Text),
             s.History.Unsaved ? Locale.Fetch("!core.mapeditor.status.unsaved") : "");
-    }
-
-    sealed class Undo(IDisposable[] parts) : IDisposable
-    {
-        public void Dispose()
-        {
-            foreach (var p in parts) p.Dispose();
-        }
     }
 }
 

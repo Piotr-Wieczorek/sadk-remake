@@ -64,21 +64,21 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
 
     /// <summary>
     /// <c>NavyShipRoute::CanPlayerAssignShip</c> S 005b6d30: the player has fewer ships on the route than the route takes
-    /// (<see cref="IRouteCapacityRule"/>, the original's one: no ship, <c>HasPlayerEntry</c> S 005b6bb0) and owns at least one
-    /// end. <paramref name="ferry"/>: the ship would take up ferry service (<c>Harbor::FindOwnRouteForShip</c> S 005b4c50).
+    /// (<see cref="IRouteCapacityRule"/>, the original's one: no ship, <c>HasPlayerEntry</c> S 005b6bb0) and may serve it
+    /// (<c>navy.seaStreet</c>'s <see cref="ISeaStreet.CanServe"/>: the original's owns at least one end). <paramref name="ferry"/>:
+    /// the ship would take up ferry service (<c>Harbor::FindOwnRouteForShip</c> S 005b4c50).
     /// </summary>
     [ModApi]
     public bool CanPlayerAssignShip(ShipRoute r, int player, bool ferry = false) =>
         CountPlayerShips(r, player) < Navy.RouteCapacity.Capacity(new RouteCapacityQuery(r, player, ferry))
-        && (HarbourById(r.HarbourA)?.Owner == player || HarbourById(r.HarbourB)?.Owner == player);
+        && Navy.SeaStreet.CanServe(new SeaStreetContext(Navy), r, player);
 
     /// <summary>
-    /// <c>NavyShipRoute::IsStreetValidForPlayer</c> S 005b6d80: a street exists, both ends belong to the player and the player has a
-    /// ship on the route.
+    /// <c>NavyShipRoute::IsStreetValidForPlayer</c> S 005b6d80: <c>navy.seaStreet</c>'s answer (<see cref="ISeaStreet.IsValidFor"/>:
+    /// a street exists, both ends belong to the player and the player has a ship on the route).
     /// </summary>
-    public bool IsStreetValidForPlayer(ShipRoute r, int player) =>
-        Net?.FindStreet(r.Street) is not null && HarbourById(r.HarbourA)?.Owner == player && HarbourById(r.HarbourB)?.Owner == player
-        && HasPlayerShip(r, player);
+    [ModApi(Since = "0.4")]
+    public bool IsStreetValidForPlayer(ShipRoute r, int player) => Navy.SeaStreet.IsValidFor(new SeaStreetContext(Navy), r, player);
 
     /// <summary>
     /// Both ends of the route belong to the player (the owner test of <see cref="IsStreetValidForPlayer"/> and
@@ -135,6 +135,7 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
 
     /// <summary>
     /// The street net removed a sea street (<c>NNet::Street::dtor</c> S 00669210, its last step: the ship route unlinked).
+    /// [decision: closed — the street net's removal of a sea street (IStreetNetHooks), a step of RemoveStreet]
     /// </summary>
     internal void SeaStreetRemoved(Street street)
     {
@@ -146,7 +147,7 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
     /// <c>NavyShipRoute::AddMovementRef</c> S 005b73a0: the ship appended to the route's list; with no street the sea street is
     /// updated.
     /// </summary>
-    internal void AddRouteShip(ShipRoute r, Ship s)
+    public void AddRouteShip(ShipRoute r, Ship s)
     {
         r.Ships.Add(s.Id);
         if (!r.Street.IsValid) UpdateSeaStreet(r);
@@ -155,7 +156,7 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// <c>NavyShipRoute::RemoveMovementRef</c> S 005b73d0: the ship taken out of the list; with a street the sea street is updated.
     /// </summary>
-    internal void RemoveRouteShip(ShipRoute r, Ship s)
+    public void RemoveRouteShip(ShipRoute r, Ship s)
     {
         r.Ships.Remove(s.Id);
         if (r.Street.IsValid) UpdateSeaStreet(r);
@@ -190,7 +191,7 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
     /// <c>NavyLink_UnlinkExpeditionRoute</c> S 0053c040: <see cref="RemoveRouteShip"/>, <see cref="ShipNavigation.ClearRoute"/>, then
     /// the expedition released and deactivated.
     /// </summary>
-    internal void UnlinkExpeditionRoute(ShipRoute r, Ship s)
+    public void UnlinkExpeditionRoute(ShipRoute r, Ship s)
     {
         RemoveRouteShip(r, s);
         Navigation.ClearRoute(s);
@@ -201,7 +202,7 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
     /// <c>NavyShipRoute::UnlinkMovementsOfPlayer</c> S 005b7050: over a copy of the list, every ship of the player taken off the route
     /// (an active expedition through <see cref="UnlinkExpeditionRoute"/>, others through <see cref="UnlinkMovementRoute"/>).
     /// </summary>
-    internal void UnlinkMovementsOfPlayer(ShipRoute r, int player)
+    public void UnlinkMovementsOfPlayer(ShipRoute r, int player)
     {
         foreach (var id in r.Ships.ToArray())
         {

@@ -108,7 +108,7 @@ Engine (`Sadk.Presentation.Rendering`):
 | Type | What it is |
 |---|---|
 | `WorldRenderer` | the node that draws a world through its own camera (horizontal field of view 50°, near plane 1): its kind (`WorldKind`), layers (`Layers`, `AddLayer`, `RemoveLayer`, `Layer<T>()` for the code that made it), the layers' services (`Services`, §2.2), `Environment` (the rig), `Mirror` (requests), `SetView(focus, eyeDistance)`, `Report`, the clock it runs on (`Clock`, §17); a world type overrides `GroundHeight`, `Bounds`, `Pick` and its report lines |
-| `IWorldLayer`, `WorldLayers` | one part of a world's picture (`ProvideServices`, `Show`, `Clear`, `Frame`, `ApplySettings`, `Report`) and the registry per world kind: `WorldLayers.Register(kind, name, order, factory)` returns a registration the mod disposes in its `OnUnload` |
+| `IWorldLayer`, `WorldLayers` | one part of a world's picture (`ProvideServices`, `Show`, `Clear`, `Frame`, `ApplySettings`, `Report`) and the registry per world kind: `ctx.Register(WorldLayers.Of(kind), name, factory, order)`, or `[WorldLayer(kind, name, Order = …)]` on the layer class; the entry is the mod's and goes with it (mods.md §14.5) |
 | `RenderServices`, `WorldServices` | the services the layers offer one another by interface, and the registry per world kind a mod wraps or replaces them through (§2.2) |
 | `EnvironmentRig`, `WorldLight` | the world environment, the sun and its shadowless copy for the mirror, the mirror view, the sky, the fog that follows the zoom with the far plane and shadow range after it; a world's environment layer feeds it each frame (`SetLight`); `WorldLight.Unlit` is the neutral look without an environment |
 | `MirrorRequests` | a layer whose material reads the mirror picture sets the bounds where it does; the mirror view is drawn only in planar mode while one of them is in view (§8.3) |
@@ -127,8 +127,8 @@ core.game (`Core.Game.Rendering`):
 | `MapData` | one map: the package, the parsed `.s2m`, `world/environment.xml` (else `local_enviroment.xml`; null when neither gives a complete one), the water preset (null when there is none; a preset may be incomplete), `MapGeometry`, the terrain patterns by map pattern id (registry `PatternDef` gfx name → `<Pattern>`), the terrain blocks (`TerrainBlock`: bounds, lowest and highest height, pattern ids); mounts the package's `assets/` as a layer while open |
 | `MapGeometry` | grid to world; `HeightAt` is the plane of the drawn terrain triangle (§10.1), used for placement, picking and the camera |
 | `MapRenderer` | a `WorldRenderer` of kind `core.game.map`: `Show(map)`, `Clear`, `HeightAt`, `CellAt` |
-| `IMapLayer`, `MapLayers` | a map layer (`Show(renderer, map)`) and `MapLayers.Register(name, order, factory)`, the same as `WorldLayers.Register("core.game.map", …)` (core.game: map environment 100, terrain 200, water 300, map objects 400) |
-| `MapServices` | `MapServices.Register<T>((renderer, current) => …)`, the same as `WorldServices.Register<T>("core.game.map", …)`; core.game's services in §2.2 |
+| `IMapLayer`, `MapLayers` | a map layer (`Show(renderer, map)`) and `MapLayers.Registry`, the same as `WorldLayers.Of("core.game.map")` (`ctx.Register(MapLayers.Registry, name, factory, order)`, `[MapLayer(name)]`) (core.game: map environment 100, terrain 200, water 300, map objects 400) |
+| `MapServices` | `ctx.Register(MapServices.Registry, name, MapServices.Of<T>((renderer, current) => …))`, the same as an entry of `WorldServices.Of("core.game.map")`; core.game's services in §2.2 |
 
 The mode `core.game.mapview {map, back, x, z, yaw, pitch, distance}` shows a map outside a match with a HUD of the
 switches; the asset browser opens map packages in it, and `--emit=core.game.mapview?map=…` with `--shot-after` and
@@ -143,9 +143,11 @@ A layer never looks another up by its type. What one layer serves the others is 
 
 1. When the renderer shows a world it asks every layer, in order, for its offers (`IWorldLayer.ProvideServices`:
    `services.Provide<IFogOfWar>(this)`); a later offer of an interface covers an earlier one.
-2. Then the world kind's registrations (`WorldServices.Register<T>(kind, (renderer, current) => …)`, for maps
-   `MapServices.Register<T>`) are asked in the order they were made; each gets the service in place to wrap or replace,
-   or returns null to leave it.
+2. Then the world kind's entries (`WorldServices.Of(kind)`, for maps `MapServices.Registry`; each a
+   `ScopeService` made with `MapServices.Of<T>((renderer, current) => …)`, mods.md §14.5) are asked in the order they
+   were registered; each gets the service in place to wrap or replace, or returns null to leave it. The HUD frame and
+   the match have the same container and registry (`HudFrame.Services` with `HudServices`, `MatchContext.Services`
+   with `MatchServices`).
 3. Then the layers are shown. A layer without the service it asks for draws without it (no fog of war in a gallery).
 4. When the world goes, every offer is withdrawn, so the renderer keeps neither a layer of that world nor a mod's object.
 
@@ -1904,15 +1906,22 @@ the GPU skinning of §9. [draft; suggestion forwarded by the maintainer 2026-10-
   the terrain is drawn, in every view and in the water mirror, with no limit on how many are in view and on every
   renderer. A height change lays nothing again: the vertices read the new heights as they are drawn, and `Relay` moves
   only the owner's claims and the box the instance is culled by (`DecalMeshes.Bounds`: `MapGeometry.HeightAt` every half
-  vertex step, 1.5 units above and below). Nothing is baked and no texture is made per mesh. Compared with the Godot
-  decals it replaces (2026-12-19, Forward+ on the Linux box, Very high with shadows, pictures side by side): a hillside
-  mine at three zooms, and a village of two computer players after 12,000 ticks at the default zoom, the closest and far
-  out, show the same picture; the frames take the same time to draw (75.2 against 76.6 ms in the debug build, the mean of
-  41 windows); at Faithful and Low the mine's plot is whole at three zooms. [TODO] measure on the rig's Forward+ and on
-  integrated graphics (the blend on display values reads Godot's screen copy, as the additive map objects do). [TODO] the faithful stitch is not followed
-  (`TerrainMesher.FaithfulStitch`; the streets carry it per vertex, `GroundLevels.FaithfulStitches`): a vertex beside a
-  stitched block side follows its block's level unstitched; [inferred] as for the streets, a vertex on a block's edge
-  follows its block's level where the refined stitch or the neighbours' larger blend scale changes the terrain's
+  vertex step, 1.5 units above and below). Nothing is baked and no texture is made per mesh. Under the faithful details
+  the block's stitch is followed (`tg_stitched_height`, the sides the block's texel names, as
+  `GroundLevels.FaithfulStitches` carries it for the streets): a vertex of the level's triangle that is an odd vertex of
+  a stitched side lies on the next level's edge. Without it the terrain lies above the plot beside such a side, by more
+  than the pull under 54 of the 242 plots of a match of six computer players (up to 0.58 units at level 0 and 0.81 at
+  level 1). [inferred] As for the streets, a vertex on a block's edge follows its block's level where the refined stitch
+  or the neighbours' larger blend scale changes the terrain's triangles there. Compared with the Godot decals it replaces
+  (2026-12-19, Forward+): a hillside mine at three zooms and a village of two computer players after 12,000 ticks at the
+  default zoom, the closest and far out show the same picture at Very high with shadows; at Faithful and Low the plot is
+  whole at every zoom step, and at Very high in the frames of a zoom glide. On integrated graphics (UHD 630, 1600 × 900,
+  Low, six computer players after 14,000 ticks) the frame's graphics time is the same, 37.3 against 37.1 ms at the
+  default zoom and 53.2 ms both zoomed out. On an RTX 4080 Super (six computer players on a 1024 × 1024 map at speed 20,
+  three runs against two of the decals; a run is faster or slower by a sixth whichever build it is): zoomed out with
+  about 3,500 draws 82, 93 and 96 frames a second against 86 and 97, the draw time 4.1 against 4.0 ms on average, the
+  video memory 255 MB below (1,859 against 2,114 MB: no pictures). The Compatibility renderer draws the plots too (one
+  picture).
   triangles there. The terrain keeps the ground under the decal's box from coarsening past the fine grid (§10.3 "Kept
   ground"); the harbour places' plots are claimed the same way.
 - **Harbour plot** [implemented, sadk-remake c8f44a0]: every harbour place gets the `GROUND` decal of

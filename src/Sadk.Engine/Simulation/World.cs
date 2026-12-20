@@ -118,7 +118,7 @@ public sealed partial class World : IWorldView
     readonly ConcurrentDictionary<Type, object?> views = new();
     readonly Dictionary<string, SimSystem> byId = new(StringComparer.Ordinal);
     readonly List<SimEvent> events = new();
-    readonly Dictionary<Type, List<(SimSystem Owner, Action<SimEvent> Handler)>> eventHandlers = new();
+    readonly EventDispatcher eventHandlers = new();
     int deliveredEvents;   // events[..deliveredEvents] have gone to the handlers (On)
 
     readonly List<string> warnings = new();
@@ -155,6 +155,8 @@ public sealed partial class World : IWorldView
         MatchSettings = catalog.MatchSettings(defaults: recorded is not null);
         if (recorded is not null)
             foreach (var problem in MatchSettings.Apply(recorded)) warnings.Add(problem);
+        // the slot settings' values: the set-up's (a save's and a log's are their set-up's)
+        foreach (var problem in MatchSettings.TakeSlots(setup.Slots)) warnings.Add(problem);
         Rules = catalog.Rules.ForMatch(MatchSettings);
         Named = catalog.Named.ForMatch(MatchSettings);
         // the set's patches on simulation code now: those its mods made after the load too (mod-surface.md §3.2 P8)
@@ -167,7 +169,7 @@ public sealed partial class World : IWorldView
         // system took ticks again when that system is left out
         systemTypes = catalog.Systems.Where(s => s.RunsWith(MatchSettings)).ToArray();
         var made = systemTypes.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
-        systems = systemTypes.Select(s => s.Create()).ToArray();
+        systems = systemTypes.Select(s => s.Create(MatchSettings)).ToArray();
         ticks = systemTypes.Select(s => s.ReplacedBy is null || !made.Contains(s.ReplacedBy)).ToArray();
         periods = systemTypes.Select(s => s.Every).ToArray();
         for (int i = 0; i < systems.Length; i++)
@@ -176,9 +178,12 @@ public sealed partial class World : IWorldView
             byId[systemTypes[i].Id] = systems[i];
         }
         providers = CapabilityArray<IEntityProvider>();
+        Components = new ComponentStore(this);
+        GridLayers = new GridLayerStore(this);
         inputMap = map;
         loading = inputs?.Save;
         Build(map, inputs?.Script);
+        Components.AfterBuild(events, warnings);
         deliveredEvents = events.Count;   // the build's events go to the presentation only (On)
         BuiltTick = Tick;
     }
@@ -240,6 +245,7 @@ public sealed partial class World : IWorldView
         MatchSettings = MatchSettings.Record,
         Patches = MatchIdentity.PatchesOf(SimulationPatches),
         MapScript = mapScript,
+        SlotSettings = MatchSettings.SlotRecord is { Count: > 0 } slots ? slots : null,
     };
 
     /// <summary>
@@ -476,54 +482,121 @@ public sealed partial class World : IWorldView
     }
 
     /// <summary>
-    /// <paramref name="handler"/> receives every event of exactly the type <typeparamref name="T"/> the world emits from its
-    /// first tick on: a command's events right after the command (<see cref="Execute"/>, in a tick or in the gap before one),
-    /// a system's events right after its <see cref="SimSystem.Update"/> returns and before the next system runs
-    /// (<see cref="UpdateSystems"/>), in the order they were emitted; one event's handlers in the order they subscribed. A handler may change the world:
-    /// it runs between systems, never inside one. The events it emits are delivered in the same pass. Subscribe in
+    /// <paramref name="handler"/> receives every event of the type <typeparamref name="T"/>, and of every type derived from it
+    /// (a handler of <see cref="EntityRemoved"/> also gets a <see cref="BuildingRemoved"/>; <see cref="EventDispatcher"/> has
+    /// the rule), that the world emits from its first tick on: a command's events right after the command
+    /// (<see cref="Execute"/>, in a tick or in the gap before one), a system's events right after its
+    /// <see cref="SimSystem.Update"/> returns and before the next system runs (<see cref="UpdateSystems"/>), in the order they
+    /// were emitted; one event's handlers in the order they subscribed, whatever type each asked for. A handler may change the
+    /// world: it runs between systems, never inside one. The events it emits are delivered in the same pass. Subscribe in
     /// <see cref="SimSystem.Start"/> (<see cref="SimSystem.On{T}"/>), which runs in the system order for a new world and a
     /// loaded one alike, so the order of the handlers is the order of their systems; the subscription lives as long as the
-    /// world. The events the build emits (a map's or a save's buildings) reach no handler. A world without handlers
-    /// updates exactly as before.
+    /// world, or until the result is disposed. The events the build emits (a map's or a save's buildings) reach no handler.
+    /// A world without handlers updates exactly as before, and a delivery allocates nothing.
     /// <para>
     /// A handler runs where the ticks run: in a match, on the simulation's own thread while the frame is drawn
     /// (sim-boundary.md §4.3). It may change the world but no Godot object; what it wants shown it emits as an event, which
     /// the match hands to its main-thread handlers after the tick (core.game's <c>MatchContext.Events</c>).
     /// </para>
+    /// <para>
+    /// A subscription is not saved: it is made again in <see cref="SimSystem.Start"/> after a load. A handler that is
+    /// disposed and subscribed by a rule of the match must follow saved state, so every peer and a loaded world have the same
+    /// handlers in the same order.
+    /// </para>
     /// </summary>
     /// <param name="owner">the subscribing system</param>
     /// <param name="handler">the reaction</param>
+    /// <returns>the subscription; dispose it to stop</returns>
     [ModApi]
-    public void On<T>(SimSystem owner, Action<T> handler) where T : SimEvent
+    public IEventSubscription On<T>(SimSystem owner, Action<T> handler) where T : SimEvent
+        => eventHandlers.On(handler, owner);
+
+    /// <summary>
+    /// The world's event handlers (<see cref="On{T}"/>), for diagnostics and tools: who listens to what, in which order.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IReadOnlyList<IEventSubscription> EventSubscriptions => eventHandlers.Subscriptions;
+
+    /// <summary>
+    /// The event types something outside the world's handlers wants made (<see cref="EventInterest"/>): the main thread's
+    /// handlers, a record consumer, a tool or a test declare them here, from any thread.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public EventInterest Interest { get; } = new();
+
+    /// <summary>
+    /// Whether an event of <typeparamref name="T"/> would reach anyone (docs/remake/mod-api.md M5, "Moments made while wanted"):
+    /// a handler of the world for it or a base type of it (<see cref="On{T}"/>, the delivery rule), or a declared interest
+    /// (<see cref="Interest"/>). A moment that happens often makes its event only while it is wanted:
+    /// <code><![CDATA[
+    /// if (World.Wants<GoodDelivered>()) World.Emit(new GoodDelivered(...));
+    /// ]]></code>
+    /// The answer is kept per type until a subscription or an interest changes: a question is a dictionary read and allocates
+    /// nothing after the type's first.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool Wants<T>() where T : SimEvent => Wants(typeof(T));
+
+    /// <summary>
+    /// <see cref="Wants{T}"/> for the runtime type <paramref name="type"/>.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool Wants(Type type)
     {
-        void wrapper(SimEvent e) { if (e is T t) handler(t); }
-        if (eventHandlers.TryGetValue(typeof(T), out var list))
+        CheckThread();
+        if (eventHandlers.IsEmpty && Interest.IsEmpty) return false;
+        int handlersVersion = eventHandlers.Version, interestVersion = Interest.Version;
+        if (handlersVersion != wantedHandlers || interestVersion != wantedInterest)
         {
-            list.Add((owner, wrapper));
+            wanted.Clear();
+            (wantedHandlers, wantedInterest) = (handlersVersion, interestVersion);
         }
-        else
-        {
-            eventHandlers[typeof(T)] = [(owner, wrapper)];
-        }
+        if (!wanted.TryGetValue(type, out bool w)) wanted[type] = w = eventHandlers.HasHandlers(type) || Interest.Wants(type);
+        return w;
     }
+
+    // Wants' answers per type, valid while the dispatcher's and the interest's versions are these
+    readonly Dictionary<Type, bool> wanted = new();
+    int wantedHandlers = -1, wantedInterest = -1;
 
     /// <summary>
     /// The events emitted since the last delivery to their handlers (<see cref="On{T}"/>), in emission order.
     /// </summary>
     void DeliverEvents()
     {
-        for (; deliveredEvents < events.Count; deliveredEvents++)
+        if (Components.Active)
         {
-            var e = events[deliveredEvents];
-            if (eventHandlers.TryGetValue(e.GetType(), out var list))
+            // the components follow the entities: made before an event's handlers run, dropped after them
+            for (; deliveredEvents < events.Count; deliveredEvents++)
             {
-                foreach(var (_, handler) in list)
-                {
-                    handler(e);
-                }
+                var e = events[deliveredEvents];
+                Components.BeforeHandlers(e);
+                eventHandlers.Dispatch(e);
+                Components.AfterHandlers(e);
             }
+            return;
         }
+        if (eventHandlers.IsEmpty)
+        {
+            deliveredEvents = events.Count;
+            return;
+        }
+        for (; deliveredEvents < events.Count; deliveredEvents++) eventHandlers.Dispatch(events[deliveredEvents]);
     }
+
+    /// <summary>
+    /// The state mods keep on the world's entities, its players and the world itself (docs/remake/mods.md §14.2): made,
+    /// ticked, saved, hashed and dropped with their holder by the store.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ComponentStore Components { get; }
+
+    /// <summary>
+    /// The map's grid layers by name (docs/remake/mod-api.md M7): the map's own grids and the layers the mod set declares
+    /// (<see cref="IGridLayerType"/>), whose values the store keeps, saves, hashes and publishes as grid patches.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public GridLayerStore GridLayers { get; }
 
     /// <summary>
     /// Builds the world: <c>NLogic::System::SetUp</c> S 005280a0, then, with a map, <c>Game_LoadWorldFromDescriptor</c>
@@ -550,6 +623,8 @@ public sealed partial class World : IWorldView
         Emit(new WorldBuildBegin(map.Info.Name, map.Width, map.Height));
         LoadLogic(map);
         Run(WorldBuildPhase.LoadMap, build);
+        GridLayers.EnsureSized();   // the declared grid layers take the map's size (nothing without one)
+        GridLayers.ReadMapSections(id => ReadableSection(map, id), AddBuildWarning);   // and the map's planes of them
         Run(WorldBuildPhase.MapScript, build);
         LoadSaveLogic(build);
         Run(WorldBuildPhase.PostLoad, build);
@@ -621,6 +696,8 @@ public sealed partial class World : IWorldView
             DeliverEvents();
             if (measure) systemTimes[i] = global::System.Diagnostics.Stopwatch.GetTimestamp() - start;
         }
+        // the components no system owns, after the last system (ComponentStore); nothing while none ticks
+        if (Components.Tick()) DeliverEvents();
     }
 
     long[] systemTimes = Array.Empty<long>();
@@ -692,15 +769,16 @@ public sealed partial class World : IWorldView
 
     /// <summary>
     /// The parts of the lockstep's check (<see cref="ComputeNetTickCheck"/>, docs/remake/multiplayer.md §6), in the order of their
-    /// turns: first <c>world</c>, the world's own values (<see cref="WriteHead"/>), then every system of the match by its id in
+    /// turns: first <c>world</c>, the world's own values (<see cref="WriteHead"/>), then, in a match that declares grid layers,
+    /// <c>world.grids</c> (<see cref="GridLayerStore.CheckPart"/>, in pieces by the map's area), then every system of the match by its id in
     /// ordinal order, a mod's as any other; a system whose state comes in pieces (<see cref="SimSystem.StatePieces"/>) has a part per
     /// piece, <c>&lt;id&gt;/0</c>, <c>&lt;id&gt;/1</c>, .. The order is the ids', not the tick's or the catalog's, so it is the same
     /// on every peer whatever order the mods were registered in; it is fixed for the match (the systems and their pieces are).
     /// </summary>
     public IReadOnlyList<string> CheckParts => checkParts ??= BuildCheckParts();
 
-    // the parts in their turns; per part its system (null for the world's own values), its piece (-1: the system's whole state)
-    // and the system's number of pieces
+    // the parts in their turns; per part its system (null for the world's own values and the declared grid layers), its piece
+    // (-1: the system's whole state, or the world's own values) and the number of pieces
     string[]? checkParts;
     (SimSystem? System, int Piece, int Pieces)[]? checkOwners;
 
@@ -708,6 +786,16 @@ public sealed partial class World : IWorldView
     {
         var parts = new List<string> { HeadPart };
         var owners = new List<(SimSystem?, int, int)> { (null, -1, 1) };
+        // the declared grid layers (GridLayerStore), in pieces by the map's area: no part while the match declares none
+        if (GridLayers.Active)
+        {
+            int layerPieces = GridLayers.Pieces;
+            for (int k = 0; k < layerPieces; k++)
+            {
+                parts.Add(layerPieces == 1 ? GridLayerStore.CheckPart : $"{GridLayerStore.CheckPart}/{k}");
+                owners.Add((null, k, layerPieces));
+            }
+        }
         foreach (var s in systems.OrderBy(s => s.Id, StringComparer.Ordinal))
         {
             int pieces = s.StatePieces;
@@ -761,8 +849,11 @@ public sealed partial class World : IWorldView
         w.Reset();
         switch (checkOwners![part])
         {
-            case (null, _, _):
+            case (null, < 0, _):
                 WriteHead(w);
+                break;
+            case (null, var piece, var pieces):
+                GridLayers.WritePiece(piece, pieces, w);
                 break;
             case ({ } system, < 0, _):
                 WriteSystemState(system, w);
@@ -783,7 +874,8 @@ public sealed partial class World : IWorldView
 
     /// <summary>
     /// The world's own part: the tick, the random generator (state and seed), the session's speed and net tick length, the unique id
-    /// counter, and what the match's mods and settings add (<see cref="WriteMatchChecksum"/>).
+    /// counter, what the match's mods and settings add (<see cref="WriteMatchChecksum"/>), and the components no system owns
+    /// (<see cref="ComponentStore"/>; nothing while there is none).
     /// </summary>
     void WriteHead(ChecksumWriter w)
     {
@@ -792,6 +884,7 @@ public sealed partial class World : IWorldView
         Session.WriteChecksum(w);
         Ids.WriteChecksum(w);
         WriteMatchChecksum(w);
+        Components.Write(w, state: true);
     }
 
     /// <summary>
@@ -807,9 +900,9 @@ public sealed partial class World : IWorldView
     /// What the match's mods and settings add to the checksum and the state hash: the rule set's fingerprint
     /// (<see cref="RuleSet.WriteChecksum"/>), the match settings that no layer, piece or system switch reads, by their values
     /// (<see cref="MatchSettings"/>), the named implementations' fingerprint (<see cref="NamedImplementations.WriteChecksum"/>),
-    /// the id of every system a match setting switched on, in tick order, then the fingerprint of the patches on simulation code
-    /// (<see cref="SimulationPatches"/>, <c>target=owner:kind</c> joined by <c>;</c>) when there are any. Nothing for the base
-    /// game alone.
+    /// the id of every system a match setting switched on, in tick order, the fingerprint of the patches on simulation code
+    /// (<see cref="SimulationPatches"/>, <c>target=owner:kind</c> joined by <c>;</c>) when there are any, then the slot settings'
+    /// values that are not their defaults (<see cref="Simulation.MatchSettings.SlotRecord"/>). Nothing for the base game alone.
     /// </summary>
     void WriteMatchChecksum(ChecksumWriter w)
     {
@@ -819,13 +912,15 @@ public sealed partial class World : IWorldView
         foreach (var type in systemTypes)
             if (type.Switch is not null) w.String(type.Id);
         if (SimulationPatches.Count > 0) w.String(patchFingerprint);
+        MatchSettings.WriteSlotChecksum(w);
     }
 
     /// <summary>
     /// The hash of the whole state in one value (sim-boundary.md §10, the state fence; a replay's end, the tests' determinism
     /// checks): the tick, the random generator, the session's values, what the match's mods and settings add, every system's
     /// <see cref="SimSystem.WriteState"/> with its <c>[Saved]</c> members in tick order (the map's grids and entities included), then
-    /// the unique id counter. <see cref="ComputeStateHashes"/> gives the same state per part.
+    /// the unique id counter, the components no system owns and the declared grid layers (<see cref="GridLayers"/>: nothing while
+    /// the match declares none). <see cref="ComputeStateHashes"/> gives the same state per part.
     /// </summary>
     public uint ComputeStateHash()
     {
@@ -836,6 +931,8 @@ public sealed partial class World : IWorldView
         WriteMatchChecksum(w);
         foreach (var s in systems) WriteSystemState(s, w);
         Ids.WriteChecksum(w);
+        Components.Write(w, state: true);
+        GridLayers.Write(w);
         return w.Value;
     }
 }

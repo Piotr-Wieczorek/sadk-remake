@@ -19,10 +19,10 @@ namespace Sadk.Tests.Simulation;
 /// </summary>
 public sealed class PlacementTests
 {
-    const int W = 24, H = 24;
+    internal const int W = 24, H = 24;
     static readonly MapPos Start = new(8, 10);
 
-    static PropertiesHarness Types()
+    internal static PropertiesHarness Types(Action<PropertiesHarness>? more = null)
     {
         var h = new PropertiesHarness();
         h.Create("plank", "gp_create", "00000301");
@@ -52,6 +52,7 @@ public sealed class PlacementTests
         h.Call("bp_setSize", G("tribeLarge"), 4);
         h.Call("bp_setDoorOffsetDirection", G("tribeLarge"), G("bavarians"), 4);
         foreach (var b in new[] { "castle", "hut", "tower", "hall", "tribeLarge" }) h.Call("tp_addBuilding", G("bavarians"), G(b));
+        more?.Invoke(h);
         h.Registry.Freeze();
         return h;
     }
@@ -59,7 +60,7 @@ public sealed class PlacementTests
     /// <summary>
     /// A flat map: every cell buildable ground, every height 0, no owner; one start position.
     /// </summary>
-    static S2mMap Fixture(Action<S2mMap>? edit = null)
+    internal static S2mMap Fixture(Action<S2mMap>? edit = null)
     {
         var m = new S2mMap
         {
@@ -82,8 +83,8 @@ public sealed class PlacementTests
         return m;
     }
 
-    static World Build(PropertiesHarness? types = null, S2mMap? map = null, int startResources = 2) =>
-        new(MatchKit.Catalog(), new MatchSetup
+    internal static World Build(PropertiesHarness? types = null, S2mMap? map = null, int startResources = 2, SimulationCatalog? catalog = null) =>
+        new(catalog ?? MatchKit.Catalog(), new MatchSetup
         {
             Map = new MapRef("maps/fixture.sadkmap", ""), StartResources = startResources,
             Slots = Enumerable.Range(0, 8).Select(i => i == 0 ? new MatchSlot(SlotKind.LocalHuman, 0x101, Name: "p0") : new MatchSlot(Colour: i)).ToArray(),
@@ -112,7 +113,7 @@ public sealed class PlacementTests
         Assert.Equal(flag.Id, map.ObjectAt(flag.Cell, CellLayer.Flag));
         // blocking: 0x1 on the anchor, 0x100 on the four footprint cells
         Assert.True(map.HasBits(Start, GridBits.Blocked));
-        Assert.All(Footprint.Cells(Start, 4), c => Assert.True(map.HasBits(c, GridBits.Building)));
+        Assert.All(PlacementClassSet.Base.Footprint(Start, 4), c => Assert.True(map.HasBits(c, GridBits.Building)));
         // territory: the spiral of radius 9, its outer ring the border
         int owned = map.Territory.ToArray().Count(o => o == 0);
         Assert.Equal(HexGrid.Spiral(Start, 9).Count(map.InMap), owned);
@@ -140,10 +141,10 @@ public sealed class PlacementTests
     public void FootprintsAreOneCellOrTheAnchorAndItsWestSouthWestAndSouthEastNeighbours()
     {
         foreach (int size in new[] { 1, 2, 6, 7, 8, 0x10, 0x47 })
-            Assert.Equal(new[] { new MapPos(5, 5) }, Footprint.Cells(new MapPos(5, 5), size));
+            Assert.Equal(new[] { new MapPos(5, 5) }, PlacementClassSet.Base.Footprint(new MapPos(5, 5), size));
         // odd row: 3 (−1, 0), then 5 (+1, +1) from an odd row... each step from the cell before
-        Assert.Equal(new[] { new MapPos(5, 5), new MapPos(4, 5), new MapPos(5, 6), new MapPos(6, 6) }, Footprint.Cells(new MapPos(5, 5), 4));
-        Assert.Equal(new[] { new MapPos(5, 4), new MapPos(4, 4), new MapPos(4, 5), new MapPos(5, 5) }, Footprint.Cells(new MapPos(5, 4), 0x44));
+        Assert.Equal(new[] { new MapPos(5, 5), new MapPos(4, 5), new MapPos(5, 6), new MapPos(6, 6) }, PlacementClassSet.Base.Footprint(new MapPos(5, 5), 4));
+        Assert.Equal(new[] { new MapPos(5, 4), new MapPos(4, 4), new MapPos(4, 5), new MapPos(5, 5) }, PlacementClassSet.Base.Footprint(new MapPos(5, 4), 0x44));
     }
 
     [Fact]

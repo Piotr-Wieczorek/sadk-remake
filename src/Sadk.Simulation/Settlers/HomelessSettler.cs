@@ -27,7 +27,7 @@ public static class SettlerNames
 /// after a stray walk; registered by name (<see cref="NoHomeAttribute"/>). Extend it through <see cref="HomelessSettler"/>.
 /// </summary>
 [ModApi]
-[NamedContract(SettlerNames.NoHomeRegistry)]
+[Slot(SettlerNames.NoHomeRegistry, Pieces = true)]
 public interface IHomelessSettler
 {
     /// <summary>
@@ -107,6 +107,7 @@ public readonly record struct NoHomeContext(SettlerSystem Settlers, Settler Sett
 /// Registers what a settler without a home does (<see cref="IHomelessSettler"/>) under its name.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class NoHomeAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -131,7 +132,7 @@ public sealed class NoHomeAttribute(string name) : NamedAttribute(name);
 /// </para>
 /// </summary>
 [ModApi]
-[NoHome(SettlerNames.NoHome)]
+[SlotImplementation(SettlerNames.NoHome)]
 public class HomelessSettler : StackedPiece<HomelessSettler, IHomelessSettler>, IHomelessSettler
 {
     /// <summary>
@@ -157,17 +158,19 @@ public class HomelessSettler : StackedPiece<HomelessSettler, IHomelessSettler>, 
     /// <summary>
     /// S 00776bd0 step 0x19: a soldier loses one life point (<see cref="Soldier.Damage"/>) and tries again while it has life
     /// points left; any other settler tries again while <see cref="LeaveMap.StrayRetries"/> is below 26 (0x1a), counting one, so
-    /// it strays at most 27 times.
+    /// it strays at most 27 times (the 1 and the 26: <see cref="Sadk.Engine.Content.SettlerLimitsSection.StrayDamage"/>,
+    /// <see cref="Sadk.Engine.Content.SettlerLimitsSection.StrayRetries"/>).
     /// </summary>
     public virtual bool AfterStray(in NoHomeContext c)
     {
         if (Below is { } below) return below.AfterStray(c);
+        var limits = c.Settlers.Config.Settlers;
         if (c.Settler is Soldier soldier)
         {
-            soldier.Damage(1);
+            soldier.Damage(limits.StrayDamage);
             return soldier.HitPoints > 0;
         }
-        if (c.Movie.StrayRetries < 0x1a)
+        if (c.Movie.StrayRetries < limits.StrayRetries)
         {
             c.Movie.StrayRetries++;
             return true;

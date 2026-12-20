@@ -9,6 +9,7 @@ namespace Sadk.Presentation.Ui;
 /// itself. <c>X</c> is the top-level element of <c>templates.xml</c> of that name, else the first ancestor of the element (from
 /// its parent up to the document root) with a child named <c>X</c>; a template may carry a template of its own.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class UiTemplates
 {
     /// <summary>
@@ -63,6 +64,7 @@ public sealed class UiTemplates
 /// attribute as the last layer that sets it gives it, the named members (<see cref="Child"/>), the children that create widgets
 /// (<see cref="Created"/>), the place (<see cref="Rect"/>) and the text (<see cref="Text"/>).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class UiElement
 {
     readonly XElement[] layers;
@@ -162,7 +164,7 @@ public sealed class UiElement
                 ax = Known((string?)d.Attribute("alignx"), AlignXWords) ?? ax;
                 ay = Known((string?)d.Attribute("aligny"), AlignYWords) ?? ay;
             }
-            if (UiLayout.Numbers((string?)l.Attribute("pos")) is { Length: 2 } p) pos = new Vector2(p[0], p[1]);
+            if (UiLayout.TryNumberPair((string?)l.Attribute("pos"), out var p)) pos = p;
         }
         return Resolve(pos, offset, size ?? own, anchor, ax, ay, parent);
     }
@@ -281,16 +283,25 @@ public sealed class UiElement
     /// </summary>
     public string? Tip => Child("tip") is { Exists: true } tip && !tip.Bool("hidden", false) ? tip.Attr("description") : null;
 
-    // a token "N%" is a fraction of the screen axis, "Npx" and a bare number pixels (ingame-ui.md §3.1.5)
+    // a token "N%" is a fraction of the screen axis, "Npx" and a bare number pixels (ingame-ui.md §3.1.5); exactly two tokens.
+    // Read without strings: widgets are placed every frame (the chat's tabs)
     static Vector2? Place(string? value, Vector2 screen)
     {
-        var tokens = (value ?? "").Split(UiLayout.Blanks, StringSplitOptions.RemoveEmptyEntries);
-        if (tokens.Length != 2) return null;
-        return UiLayout.Measure(tokens[0], screen.X) is { } x && UiLayout.Measure(tokens[1], screen.Y) is { } y ? new Vector2(x, y) : null;
+        if (value is null) return null;
+        int at = 0;
+        if (!UiLayout.NextToken(value, ref at, out var first) || !UiLayout.NextToken(value, ref at, out var second)
+            || UiLayout.NextToken(value, ref at, out _)) return null;
+        return UiLayout.Measure(first, screen.X) is { } x && UiLayout.Measure(second, screen.Y) is { } y ? new Vector2(x, y) : null;
     }
 
-    static string? Known(string? value, IReadOnlyList<string> names) =>
-        value is null ? null : names.FirstOrDefault(n => n.Equals(value, StringComparison.OrdinalIgnoreCase));
+    // the first of the names equal to the value without regard to case, or null
+    static string? Known(string? value, IReadOnlyList<string> names)
+    {
+        if (value is null) return null;
+        for (int i = 0; i < names.Count; i++)
+            if (names[i].Equals(value, StringComparison.OrdinalIgnoreCase)) return names[i];
+        return null;
+    }
 }
 
 /// <summary>
@@ -298,5 +309,6 @@ public sealed class UiElement
 /// (<c>left</c>, <c>center</c>, <c>right</c>), position and offset in pixels, upper case, and the box of wrapped text
 /// (<c>wrapSize</c>: width and height in pixels; null for a single line).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed record UiText(string Content, string? Font, Color? Colour, string Align, Vector2 Pos, Vector2 Offset, bool Upper,
     Vector2? Wrap = null);

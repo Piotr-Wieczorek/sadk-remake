@@ -13,15 +13,20 @@ namespace Core.Game.Sacrifices;
 public sealed partial class SacrificeSystem
 {
     /// <summary>
-    /// <c>VillageSacrifice::GetResearchState(defId)</c> S 005610c0 for the building's owner: 2 the definition needs no research,
-    /// 1 the owner's research runs (any definition, any building), 3 already researched, 0 can be started.
+    /// <c>VillageSacrifice::GetResearchState(defId)</c> S 005610c0 for the building's owner: the rule <c>sacrifice.research</c>
+    /// (<see cref="ResearchRule"/>; the base game's <see cref="CoreGameSacrificeResearch"/> gives the original's states,
+    /// §3.2.10): 2 the definition needs no research, 1 the owner's research runs (any definition, any building), 3 already
+    /// researched, 0 can be started. A definition the registry lacks gives 2; the rule is not asked then.
     /// </summary>
     public int ResearchState(Building b, int defId)
     {
-        if (Definition(defId) is not { } entry || DefOf(entry).ResearchDuration <= 0) return 2;
+        if (Definition(defId) is not { } entry) return 2;
         var research = players[b.Owner].Research;
-        if (research.Running) return 1;
-        return research.Researched.ContainsKey(defId) ? 3 : 0;
+        return ResearchRule.ResearchState(new SacrificeResearchQuery(b.Id, b.Owner, entry, DefOf(entry))
+        {
+            ResearchRunning = research.Running,
+            Researched = research.Researched.ContainsKey(defId),
+        });
     }
 
     /// <summary>
@@ -47,6 +52,7 @@ public sealed partial class SacrificeSystem
     /// completes (<c>ai::logic::SacrificeResearch::Complete</c> S 0065fde0): <c>!Sacrifice Researched</c> (type 4, the definition's
     /// name, at the building) to the building's owner; <c>{id, tick}</c> into <c>researched</c> (a unique insert); the "research
     /// ended" callback; <c>running</c> false; the unlink.
+    /// [decision: closed — a step of the sacrifices' tick; a research starts and ends through StartResearch and CancelResearch]
     /// </summary>
     void UpdateResearch(SacrificePlayerData record)
     {
@@ -78,6 +84,7 @@ public sealed partial class SacrificeSystem
     /// <summary>
     /// <c>Building_UnlinkSacrificeResearch(building, research)</c> S 0053be30: the building's research reference cleared, then the
     /// research's building and its <c>running</c> byte (<c>SacrificeResearch::ClearBuilding</c> S 0065fa60).
+    /// [decision: closed — the link's both sides in one step of CancelResearch, the completion and the building's removal]
     /// </summary>
     static void UnlinkResearch(Building? b, SacrificeResearch research)
     {

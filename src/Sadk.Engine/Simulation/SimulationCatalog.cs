@@ -27,9 +27,10 @@ public sealed class SimulationCatalog
         Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases, RuleSet rules, NamedImplementations named,
         IReadOnlyList<(string Id, string Version)> matchSet, IReadOnlyList<(string Name, string Value)> startupSettings,
         IReadOnlyList<string> extendedBy, Mods.ModSettings? settings, IReadOnlyList<(string Id, string Hash)> contentHashes,
-        IReadOnlyList<Type> publishers, IReadOnlyList<Type> grids)
+        IReadOnlyList<Type> publishers, IReadOnlyList<Type> grids, IReadOnlyDictionary<Type, IReadOnlyList<RuleParameter>> stateParameters)
     {
         this.settings = settings;
+        StateParameters = stateParameters;
         Publishers = publishers;
         Grids = grids;
         ContentHashes = contentHashes;
@@ -49,6 +50,14 @@ public sealed class SimulationCatalog
     /// </summary>
     public IReadOnlyList<SystemType> PhaseOrder(WorldBuildPhase phase) => phases.GetValueOrDefault(phase) ?? Systems;
 
+    /// <summary>
+    /// The setting properties of the component states of the set's simulation code (<see cref="ComponentState"/> classes with
+    /// <see cref="StartupSettingAttribute"/>, <see cref="MatchSettingAttribute"/> or <see cref="SlotSettingAttribute"/> properties),
+    /// by the state's class: the world's store sets them on every state its type makes (<see cref="ComponentStore"/>). A class
+    /// without such a property is not in it.
+    /// </summary>
+    internal IReadOnlyDictionary<Type, IReadOnlyList<RuleParameter>> StateParameters { get; }
+
     public CommandRegistry Commands { get; }
 
     /// <summary>
@@ -59,7 +68,8 @@ public sealed class SimulationCatalog
     public IReadOnlyList<Type> Publishers { get; }
 
     /// <summary>
-    /// The grids the read model sends as patches (<see cref="ReadModel.PublishedGridAttribute"/>), in the same order.
+    /// The grids the read model sends as patches (<see cref="ReadModel.PublishedGridAttribute"/>), in the same order; a world
+    /// publishes one of each and its declared grid layers (<see cref="GridLayerStore.Published"/>).
     /// </summary>
     public IReadOnlyList<Type> Grids { get; }
 
@@ -87,13 +97,13 @@ public sealed class SimulationCatalog
     public IReadOnlyList<SystemType> Systems { get; }
 
     /// <summary>
-    /// The game rules of the set (docs/remake/mods.md §14, <see cref="RuleAttribute"/>), resolved once from the sources in load
+    /// The game rules of the set (docs/remake/mods.md §14, <see cref="SlotAttribute"/>), resolved once from the sources in load
     /// order and the startup settings that switch implementations.
     /// </summary>
     public RuleSet Rules { get; }
 
     /// <summary>
-    /// The named implementations of the set (docs/remake/mods.md §14.1, <see cref="NamedAttribute"/>; the placement rules,
+    /// The named implementations of the set (docs/remake/mods.md §14.1, <see cref="SlotAttribute.Pieces"/>; the placement rules,
     /// <see cref="PlacementRules.Registry"/>, and core.game's work behaviours), one registry per named contract, filled from the
     /// sources in load order, its match-switched classes as the settings' current values decide. Which names exist is the same
     /// in every match, so the load's checks of the definitions ask this set; a match runs by its own
@@ -185,6 +195,8 @@ public sealed class SimulationCatalog
         var publishers = new List<Type>();
         var grids = new List<Type>();
         var ruleSources = new List<(string, IReadOnlyList<Type>)>();
+        var stateParameters = new Dictionary<Type, IReadOnlyList<RuleParameter>>();
+        var modStates = new ModStates.Check();
         var sourceList = mods.ToList();
         foreach (var source in new[] { Engine }.Concat(sourceList))
         {
@@ -194,6 +206,7 @@ public sealed class SimulationCatalog
             commands.Add(source.Owner, types, diagnostics);
             foreach (var t in types)
             {
+                modStates.Add(source.Owner, t, diagnostics);
                 if (t.IsDefined(typeof(ReadModel.ViewPublisherAttribute), false))
                 {
                     if (!typeof(ReadModel.ViewPublisher).IsAssignableFrom(t) || t.IsAbstract || t.GetConstructor(Type.EmptyTypes) is null)
@@ -206,6 +219,11 @@ public sealed class SimulationCatalog
                         diagnostics.Error(source.Owner, $"{t.FullName}: a [PublishedGrid] must be a concrete PublishedGrid with a constructor without parameters");
                     else grids.Add(t);
                 }
+                // a component state's setting properties, set on each state its type makes
+                if (typeof(ComponentState).IsAssignableFrom(t) && !t.IsAbstract
+                    && SimulationSettings.RuleParameters(t, source.Owner, t.FullName ?? t.Name, settings, diagnostics, out var stateSettings)
+                    && stateSettings.Count > 0)
+                    stateParameters[t] = stateSettings;
                 if (t.GetCustomAttribute<SimSystemAttribute>() is not { } s) continue;
                 var where = t.FullName ?? t.Name;
                 string? matchSwitch = null;
@@ -214,6 +232,7 @@ public sealed class SimulationCatalog
                     if (!SimulationSettings.RuleSwitch(setting, source.Owner, where, settings, diagnostics, out var on, out matchSwitch)) continue;
                     if (!on && matchSwitch is null) continue;
                 }
+                if (!SimulationSettings.RuleParameters(t, source.Owner, where, settings, diagnostics, out var parameters)) continue;
                 if (!typeof(SimSystem).IsAssignableFrom(t) || t.IsAbstract) diagnostics.Error(source.Owner, $"{where}: a [SimSystem] must be a concrete SimSystem");
                 else if (!s.Id.StartsWith(source.Owner + ".", StringComparison.Ordinal))
                     diagnostics.Error(source.Owner, $"{where} declares the system {s.Id}, which is outside its own namespace \"{source.Owner}.\"");
@@ -229,6 +248,7 @@ public sealed class SimulationCatalog
                     Replaces = s.Replaces,
                     Switch = matchSwitch,
                     Every = s.Every,
+                    Parameters = parameters,
                 });
             }
         }
@@ -240,11 +260,12 @@ public sealed class SimulationCatalog
             foreach (var (name, h) in handlers.Entries)
                 if (!commands.TryGet(name, out _))
                     diagnostics.Error(h.Owner, $"{h.Type.FullName} handles the command {name}, which no loaded mod declares");
+        GridLayerTypes.Check(named, grids, diagnostics);
         var builtIn = new HashSet<string>(sourceList.Where(m => m.BuiltIn).Select(m => m.Owner), StringComparer.Ordinal);
         var extendedBy = (matchSet ?? Array.Empty<(string, string)>()).Select(m => m.Id).Where(id => !builtIn.Contains(id)).ToList();
         return new SimulationCatalog(commands, ordered, diagnostics, PhaseOrders(ordered, diagnostics), rules, named,
             matchSet ?? Array.Empty<(string, string)>(), settings?.Startup().ToList() ?? new List<(string, string)>(), extendedBy, settings,
-            contentHashes ?? Array.Empty<(string, string)>(), publishers, grids);
+            contentHashes ?? Array.Empty<(string, string)>(), publishers, grids, stateParameters);
     }
 
     /// <summary>

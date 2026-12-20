@@ -30,7 +30,6 @@ public sealed partial class LobbyLoginDialog : Control
     {
         Name = "LobbyLoginDialog";
         MouseFilter = MouseFilterEnum.Ignore;
-        LobbyDialogHelper.RegisterKinds(ui);
 
         var extended = WithServerField(layout);
         var (dialog, dialogEl) = LobbyDialogHelper.BuildNormalDialog(ui, this, extended, bodySize);

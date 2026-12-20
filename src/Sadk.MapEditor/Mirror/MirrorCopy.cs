@@ -38,7 +38,8 @@ public sealed class MirrorCopy
 
 /// <summary>
 /// What a mirror applies to besides Copy's layers (docs/remake/map-editor.md §3.4, "What it applies to"): the rows of the table
-/// that are not layers of <c>PasteOptions</c>.
+/// that are not layers of <c>PasteOptions</c>: the start positions and the harbours, whose work is inside the Apply's steps
+/// (<see cref="MirrorApply.Run"/>), the seam, and the rows that are entries (<see cref="MirrorRowKinds.Registry"/>), each on or off.
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed class MirrorRows
@@ -49,8 +50,20 @@ public sealed class MirrorRows
     /// <summary>Harbours and ship routes: the harbours at the mirrored place and facing, the routes between the copied harbours.</summary>
     public bool Harbours { get; set; } = true;
 
-    /// <summary>Environment zones: at the mirrored place (<see cref="MirrorZones"/>).</summary>
-    public bool Zones { get; set; } = true;
+    /// <summary>
+    /// Whether a row of <see cref="MirrorRowKinds.Registry"/> is on (the environment zones, a mod's): as the map maker set it, else
+    /// as the row is at first (<see cref="MirrorRow.OnAtFirst"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool IsOn(MirrorRow row) => on.TryGetValue(row.Id, out bool v) ? v : row.OnAtFirst;
+
+    /// <summary>
+    /// Sets a row of <see cref="MirrorRowKinds.Registry"/> on or off by its id.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void Set(string row, bool value) => on[row] = value;
+
+    readonly Dictionary<string, bool> on = new(StringComparer.Ordinal);
 
     /// <summary>
     /// How many cells from a copy's border the heights are smoothed (<see cref="MirrorSeam"/>), where a turned copy meets its

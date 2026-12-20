@@ -248,10 +248,10 @@ public sealed class HexGridTests
         var a = HexGrid.Step(anchor, 3);
         var b = HexGrid.Step(a, 5);
         var c = HexGrid.Step(b, 0);
-        Assert.Equal(new[] { anchor, a, b, c }, Core.Game.Map.Footprint.Cells(anchor, 4));
-        Assert.Equal(new[] { anchor, a, b, c }, Core.Game.Map.Footprint.Cells(anchor, 0x44));
+        Assert.Equal(new[] { anchor, a, b, c }, Core.Game.Map.PlacementClassSet.Base.Footprint(anchor, 4));
+        Assert.Equal(new[] { anchor, a, b, c }, Core.Game.Map.PlacementClassSet.Base.Footprint(anchor, 0x44));
         foreach (int small in new[] { 1, 2, 8, 0x10 })
-            Assert.Equal(new[] { anchor }, Core.Game.Map.Footprint.Cells(anchor, small));
+            Assert.Equal(new[] { anchor }, Core.Game.Map.PlacementClassSet.Base.Footprint(anchor, small));
     }
 
     /// <summary>

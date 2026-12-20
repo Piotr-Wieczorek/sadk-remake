@@ -26,6 +26,15 @@ public abstract class VfsLayer : IDisposable
 
     protected VfsLayer(string name) => Name = name;
 
+    /// <summary>
+    /// Whether the layer may hold files in the original's formats, which the asset cache imports before it loads them
+    /// (<see cref="IAssetImporter"/>): a mod's <c>assets/</c> (a mod made for the original ships raw <c>.kex</c>, <c>.tga</c> or
+    /// <c>.dds</c> files). False for the layers that hold the remake's formats only: the converted installation, the engine's
+    /// own files, map packages.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool Imports { get; init; }
+
     public IEnumerable<VfsEntry> Entries => entries.Values;
     public int Count => entries.Count;
 

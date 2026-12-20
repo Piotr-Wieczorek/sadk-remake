@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Core.Game.Editing;
 using Core.MapEditor.Modes;
 using Core.MapEditor.Shaping;
@@ -12,42 +13,40 @@ public sealed partial class MapEditorMod
     /// Start positions, Harbours, Routes, Copy and Rotate; the drawn cliffs' overlay and their part of the editor's file, the harbours' and routes' overlay and their kinds for the undo (<see cref="EditObjectKinds.Harbours"/>,
     /// <see cref="EditObjectKinds.ShipRoutes"/>).
     /// </summary>
-    partial void LoadShaping(List<IDisposable> registrations)
+    partial void LoadShaping(Registrar to, List<IDisposable> registrations)
     {
-        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(CliffMode.Id, "!core.mapeditor.mode.cliffs", 1200, c => new CliffMode(c))
+        to.Register(MapEditorParts.Modes, new EditorModeType(CliffMode.Id, "!core.mapeditor.mode.cliffs", 1200, c => new CliffMode(c))
         {
-            Key = Key.K, Icon = "mapeditor/icons/cliffs.svg",
-        }));
-        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(StartsMode.Id, "!core.mapeditor.mode.starts", 800, c => new StartsMode(c))
+            Key = Key.K, Icon = "mapeditor/icons/cliffs.svg", Keep = CliffMode.Keep,
+        });
+        to.Register(MapEditorParts.Modes, new EditorModeType(StartsMode.Id, "!core.mapeditor.mode.starts", 800, c => new StartsMode(c))
         {
             Key = Key.S, Icon = "mapeditor/icons/starts.svg",
-        }));
-        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(HarboursMode.Id, "!core.mapeditor.mode.harbours", 1000,
+        });
+        to.Register(MapEditorParts.Modes, new EditorModeType(HarboursMode.Id, "!core.mapeditor.mode.harbours", 1000,
             c => new HarboursMode(c))
         {
             Key = Key.P, Icon = "mapeditor/icons/harbours.svg",
-        }));
-        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(RoutesMode.Id, "!core.mapeditor.mode.routes", 1100, c => new RoutesMode(c))
+        });
+        to.Register(MapEditorParts.Modes, new EditorModeType(RoutesMode.Id, "!core.mapeditor.mode.routes", 1100, c => new RoutesMode(c))
         {
             Key = Key.T, Icon = "mapeditor/icons/routes.svg",
-        }));
-        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(CopyMode.Id, "!core.mapeditor.mode.copy", 600, c => new CopyMode(c))
+        });
+        to.Register(MapEditorParts.Modes, new EditorModeType(CopyMode.Id, "!core.mapeditor.mode.copy", 600, c => new CopyMode(c))
         {
-            Key = Key.C, Icon = "mapeditor/icons/copy.svg",
-        }));
-        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(RotateMode.Id, "!core.mapeditor.mode.rotate", 900, c => new RotateMode(c))
+            Key = Key.C, Icon = "mapeditor/icons/copy.svg", Keep = CopyMode.Keep,
+        });
+        to.Register(MapEditorParts.Modes, new EditorModeType(RotateMode.Id, "!core.mapeditor.mode.rotate", 900, c => new RotateMode(c))
         {
-            Key = Key.O, Icon = "mapeditor/icons/rotate.svg",
-        }));
-        registrations.Add(MapEditorParts.Overlays.Register(new EditorOverlay(CliffOverlay.Id, "!core.mapeditor.overlay.cliffs", 50, true,
-            c => new CliffOverlay(c))));
-        registrations.Add(MapEditorParts.Overlays.Register(new EditorOverlay(NavyOverlay.Id, "!core.mapeditor.overlay.navy", 60, true,
-            c => new NavyOverlay(c))));
-        registrations.Add(MapEditorParts.Sidecar.Register(new SidecarPart(CliffMarks.SidecarId, c => c.Cliffs.ToXml(),
-            (c, part) => c.Cliffs.FromXml(part))));
-        registrations.Add(EditObjectKinds.Register(EditObjectKinds.Harbours));
-        registrations.Add(EditObjectKinds.Register(EditObjectKinds.ShipRoutes));
-        registrations.Add(new OpenedHandler(c =>
+            Key = Key.O, Icon = "mapeditor/icons/rotate.svg", Keep = RotateMode.Keep,
+        });
+        to.Register(MapEditorParts.Overlays, new EditorOverlay(CliffOverlay.Id, "!core.mapeditor.overlay.cliffs", 50, true,
+            c => new CliffOverlay(c)));
+        to.Register(MapEditorParts.Overlays, new EditorOverlay(NavyOverlay.Id, "!core.mapeditor.overlay.navy", 60, true,
+            c => new NavyOverlay(c)));
+        EditObjectKinds.Register(to, EditObjectKinds.Harbours);
+        EditObjectKinds.Register(to, EditObjectKinds.ShipRoutes);
+        to.Register(MapEditorParts.Hooks, "core.mapeditor.shaping", new EditorHook(c =>
         {
             c.Reach = new CliffReach(c.Cliffs, c.Map);
             c.Session.History.Changed += () => c.Shaping.ContinentsStale = true;
@@ -70,21 +69,5 @@ public sealed partial class MapEditorMod
     void RecomputeAllRoutes()
     {
         if (View?.Context is { } c) RoutesMode.RecomputeAll(c);
-    }
-
-    /// <summary>
-    /// A handler of <see cref="MapEditorParts.Opened"/> for as long as it is not disposed.
-    /// </summary>
-    sealed class OpenedHandler : IDisposable
-    {
-        readonly Action<EditorContext> handler;
-
-        public OpenedHandler(Action<EditorContext> handler)
-        {
-            this.handler = handler;
-            MapEditorParts.Opened += handler;
-        }
-
-        public void Dispose() => MapEditorParts.Opened -= handler;
     }
 }

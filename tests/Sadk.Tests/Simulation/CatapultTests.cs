@@ -5,6 +5,7 @@ using Core.Game.Settlers;
 using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
+using SimTestTypes;
 using Xunit.Abstractions;
 
 namespace Sadk.Tests.Simulation;
@@ -195,8 +196,70 @@ public sealed class CatapultTests(ITestOutputHelper output)
         Assert.Equal((0, guard1.Cell, guard1.Definition.Name, false), (enemy.Player, enemy.Cell, enemy.Args.Single(), enemy.Refresh));
         var removed = m.Events.Select(e => e.Event).OfType<BuildingRemoved>().Single(r => r.Id == guard1.Id);
         Assert.Equal(RemoveReason.Destroyed, removed.Reason);
+        // BuildingHit (military.catapult's hit): one per stone, before the damage, the last one destroying the house
+        var buildingHits = m.Events.Select(e => e.Event).OfType<BuildingHit>().ToList();
+        Assert.Equal(launches.Count, buildingHits.Count);
+        Assert.All(buildingHits, h => Assert.Equal((guard1.Id, 1, cat0.Id, 0, 10), (h.Building, h.Owner, h.Catapult, h.Attacker, h.Damage)));
+        Assert.Equal(new[] { true }, buildingHits.Where(h => h.Destroyed).Select(h => h.Destroyed));
+        Assert.True(buildingHits[^1].Destroyed);
+        int hitAt = m.Events.FindIndex(e => e.Event == buildingHits[^1]);
+        Assert.True(hitAt < m.Events.FindIndex(e => e.Event == removed), "the last hit's event comes before the removal");
         Assert.Equal(launches.Count, hits);
         Assert.Equal(EntityId.None, cat1.Military.Catapult.Projectile);
         output.WriteLine($"{launches.Count} shots, guard house hit points after each hit {string.Join(" ", launches.Select(l => hitpoints[l.P.ImpactTick - 1]))}");
+    }
+
+    /// <summary>
+    /// The piece <c>military.catapult</c> (<see cref="ICatapultPolicy"/>, docs/remake/mod-api.md api-30): core.game's is the
+    /// original's and records nothing; a mod's layer that refuses every target (S 0055fff0) leaves a ready catapult idle, as the
+    /// base game's candidates (S 00567be0) ask the top; once it accepts them the catapult fires, and a hit the layer takes over
+    /// (S 0055e080) leaves the building whole and emits no <see cref="BuildingHit"/>; the base hit takes 10 hit points.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void AModsCatapultDecidesTheTargetsAndTheHit()
+    {
+        var core = SimKit.Catalog(SimKit.CoreGame);
+        Assert.Equal(MilitaryNames.Catapult, Assert.Single(core.Named.Registry(MilitaryNames.CatapultRegistry)!.Entries).Name);
+        if (!MatchKit.Available) return;
+        var loaded = MatchKit.Map("MP_2P_steinfjord");
+        var m = new Match(MatchKit.Build(loaded, MatchKit.WithoutComputers(loaded),
+            MatchKit.Catalog(SimulationSource.Of("test", typeof(ProbeCatapultPolicy), typeof(CatapultPolicyProbe)))));
+        Assert.IsType<ProbeCatapultPolicy>(m.Military.Catapult);
+        var probe = m.World.System<CatapultPolicyProbe>();
+        probe.Answers[nameof(ICatapultPolicy.IsValidTarget)] = false;
+        m.World.TakeEvents();
+        var net = m.World.System<StreetNetSystem>();
+        var castle0 = m.Village.Buildings.First(b => b.Owner == 0);
+        var castle1 = m.Village.Buildings.First(b => b.Owner == 1);
+        var guard0 = m.Place(0, "guardHouse", new[] { new MapPos(52, 56) })!;
+        Assert.True(m.Connect(0, guard0, net.FlagById(castle0.EntranceFlag)!.Cell));
+        var guard1 = m.Place(1, "guardHouse", Around(new MapPos(62, 56), 2))!;
+        Assert.True(m.Connect(1, guard1, net.FlagById(castle1.EntranceFlag)!.Cell));
+        m.Run(2000, () => guard0.TerritoryActive && guard1.TerritoryActive);
+        var cat0 = m.Place(0, "catapult", Around(new MapPos(57, 56), 8), c => HexGrid.Distance(c, guard1.Cell) <= 12)!;
+        Assert.True(m.Connect(0, cat0, net.FlagById(guard0.EntranceFlag)!.Cell));
+        m.Run(6000, () => cat0.Finished && cat0.WorkerCount >= 1 && Catapults.HasCatapultAmmo(cat0));
+        Assert.True(cat0.Finished && cat0.WorkerCount >= 1 && Catapults.HasCatapultAmmo(cat0));
+        m.Run(1000);
+        Assert.Empty(m.Military.Catapults.CatapultTargetCandidates(0, cat0.Cell, cat0.Definition.Production.WorkingRadius));
+        Assert.DoesNotContain(m.Events, e => e.Event is ProjectileAdded);
+        Assert.True(probe.Asked.GetValueOrDefault(nameof(ICatapultPolicy.Candidates)) > 0);
+
+        // targets again; the layer takes the first hit over: the stone lands, the house keeps its hit points
+        probe.Answers.Remove(nameof(ICatapultPolicy.IsValidTarget));
+        probe.Answers[nameof(ICatapultPolicy.OnHit)] = true;
+        int health = guard1.Hitpoints;
+        m.Run(3000, () => m.Events.Any(e => e.Event is ProjectileEnded { Hit: true }));
+        Assert.Contains(m.Events, e => e.Event is ProjectileEnded { Hit: true });
+        Assert.Equal(health, guard1.Hitpoints);
+        Assert.DoesNotContain(m.Events, e => e.Event is BuildingHit);
+
+        // the base game's hit
+        probe.Answers.Remove(nameof(ICatapultPolicy.OnHit));
+        m.Run(3000, () => m.Events.Any(e => e.Event is BuildingHit));
+        var hit = m.Events.Select(e => e.Event).OfType<BuildingHit>().First();
+        Assert.Equal((guard1.Id, cat0.Id, 10, false), (hit.Building, hit.Catapult, hit.Damage, hit.Destroyed));
+        output.WriteLine($"asked: {string.Join(", ", probe.Asked.Select(kv => $"{kv.Key} {kv.Value}"))}");
     }
 }

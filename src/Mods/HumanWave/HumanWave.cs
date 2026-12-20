@@ -10,7 +10,7 @@ namespace HumanWaveMod;
 /// other player keeps the rule below. The rule
 /// reads what runs through the query's sacrifices view, so it keeps no state of its own and a save needs nothing of it.
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class HumanWave(IGroupSuperiorityRule below) : GroupSuperiorityLayer(below)
 {
     /// <summary>

@@ -1,3 +1,4 @@
+using Sadk.Engine.Assets;
 using Sadk.Formats.Images;
 using Sadk.Formats.Install;
 using Sadk.Formats.Settings;
@@ -5,8 +6,9 @@ using Sadk.Formats.Settings;
 namespace Sadk.Convert.Jobs;
 
 /// <summary>
-/// Converts a <c>.dds</c> (docs/remake/assets.md §6.1, §6.2) by the rules of <c>DdsConversion</c>; the output keeps the
-/// logical path, extension included. This job decides what a file is by where it lives:
+/// Converts a <c>.dds</c> (docs/remake/assets.md §6.1, §6.2) through <see cref="TextureImporter"/>, by the rules of
+/// <c>DdsConversion</c>; the output keeps the logical path, extension included. What a file is goes by where it lives
+/// (<see cref="TextureRules"/>) and by how the settings bind it:
 /// <list type="bullet">
 /// <item><description><b>UI textures keep their chain</b> (their pixels are addressed by layouts and <c>iconconfig.xml</c>): every <c>.dds</c> under
 /// <c>game/gfx/</c> except the decals <c>decals.dds</c>, <c>buildingselect.dds</c> and <c>catapultTarget.dds</c>, plus
@@ -72,14 +74,6 @@ sealed class TextureJob : ConversionJob
         return uses;
     }
 
-    public const string TopicBc7 = "texture: BC1 with alpha → BC7";
-    public const string TopicNormalBc5 = "texture: normal map → BC5";
-    public const string TopicNormalKept = "texture: normal map kept as A8R8G8B8";
-    public const string TopicChain = "texture: mip chain completed";
-    public const string TopicExpanded = "texture: expanded to A8R8G8B8";
-    public const string TopicCube = "texture: cube map kept";
-    public const string TopicBmp = "texture: BMP inside a .dds → .png";
-
     readonly NormalMapUse normalMap;
 
     TextureJob(string path, NormalMapUse normalMap)
@@ -87,54 +81,7 @@ sealed class TextureJob : ConversionJob
 
     public override string Kind => "texture";
 
-    public override void Run(ConversionContext ctx)
-    {
-        var path = Sources[0];
-        var bytes = ctx.Read(path);
-        if (BmpImage.IsBmp(bytes))
-        {
-            ctx.Write(this, Path.ChangeExtension(path, ".png"), PictureToPng.FromBmp(bytes));
-            ctx.Report.Add(TopicBmp, path);
-            return;
-        }
-        var r = DdsConversion.Convert(bytes, completeChain: !TextureJobRules.IsUiTexture(path), colourIndexMap: TextureJobRules.IsColourIndexMap(path), normalMap: normalMap);
-        ctx.Write(this, path, r.Bytes);
-        if (r.CubeMap) ctx.Report.Add(TopicCube, path);
-        if (r.TranscodeMaxColourError is { } e)
-            ctx.Report.Add(TopicBc7, $"{path}: largest colour error {e} on opaque texels, transparent texels up to {r.TranscodeMaxTransparentError} from black");
-        if (r.NormalMap is { } nm)
-            ctx.Report.Add(nm.Bc5 ? TopicNormalBc5 : TopicNormalKept,
-                $"{path}: {nm.Reason}; stored z vs rebuilt z: mean {nm.MeanZDeviation:F1}, max {nm.MaxZDeviation:F1} steps");
-        if (r.OutputLevels > r.SourceLevels) ctx.Report.Add(TopicChain, $"{path}: {r.OutputFormat}, {r.SourceLevels} → {r.OutputLevels} levels");
-        if (r.OutputFormat == DdsFormat.A8R8G8B8 && r.SourceFormat != DdsFormat.A8R8G8B8) ctx.Report.Add(TopicExpanded, $"{path}: from {r.SourceFormat}");
-    }
-}
-
-/// <summary>
-/// Which textures the job treats as UI textures and colour-index maps (public for the tests).
-/// </summary>
-public static class TextureJobRules
-{
-    static readonly string[] Decals = { "game/gfx/decals.dds", "game/gfx/buildingselect.dds", "game/gfx/catapultTarget.dds" };
-    static readonly string[] OtherUi = { "lobby/gfx/Village_Minimap.dds", "lobby/objects/minigame/PokerCards.dds" };
-
-    /// <summary>
-    /// UI textures keep their chain. Logical paths compare case-insensitively (assets.md §5.2).
-    /// </summary>
-    public static bool IsUiTexture(string path)
-    {
-        if (path.StartsWith("game/gfx/", StringComparison.OrdinalIgnoreCase))
-            return !Decals.Any(d => d.Equals(path, StringComparison.OrdinalIgnoreCase));
-        if (OtherUi.Any(u => u.Equals(path, StringComparison.OrdinalIgnoreCase))) return true;
-        var parts = path.Split('/');
-        return parts.Length == 4 && parts[0].Equals("game", StringComparison.OrdinalIgnoreCase)
-               && parts[1].Equals("language", StringComparison.OrdinalIgnoreCase)
-               && parts[3].StartsWith("ui_s2logo", StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    /// Settler and avatar colour-index maps (animation-models.md §3.15).
-    /// </summary>
-    public static bool IsColourIndexMap(string path) =>
-        Path.GetFileName(path).Contains("_colorindices_", StringComparison.OrdinalIgnoreCase);
+    public override void Run(ConversionContext ctx) =>
+        ctx.Import(this, BaseImporters.Texture, Sources[0],
+            normalMap == NormalMapUse.None ? null : new Dictionary<string, string> { ["normalMap"] = normalMap.ToString() });
 }

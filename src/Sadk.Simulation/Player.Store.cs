@@ -22,7 +22,9 @@ public sealed partial class Player
     /// over (<see cref="IMessageArchive"/>), else the list the player was loaded with (<see cref="LoadedMessages"/>, empty for a
     /// new game), written as <c>NPlayer::Messages::Store</c> S 005c1900 writes them (<see cref="SaveMessages"/>). The remake's own
     /// <see cref="NameIsKey"/> (bool) goes into the player's tail (<see cref="TailKind"/>, keyed by the index), then the building
-    /// counts (<see cref="BuildingCounts"/>: count, per type in ascending id the type id, the finished and the unfinished count).
+    /// counts (<see cref="BuildingCounts"/>: count, per type in ascending id the type id, the finished and the unfinished count),
+    /// then, only while the player has one, its relations other than <see cref="PlayerRelation.ByTeam"/> (count, per slot in
+    /// ascending order the slot and the relation's number; <see cref="PlayerTable.RelationOf"/>).
     /// </para>
     /// </summary>
     public void Save(SaveWriter w, IReadOnlyList<SavedMessage>? messages = null) => WriteRecord(w, messages, checksum: false);
@@ -37,6 +39,7 @@ public sealed partial class Player
     /// writes of it in the same order: active, name, kind, the messages, the update phase, the ship names, the contact cells,
     /// the mobile stock and the remake's <see cref="NameIsKey"/> left out; the settings objects and the stock through their
     /// own Store, as the original calls them.
+    /// [decision: closed — the save and checksum format of the player's record]
     /// </summary>
     void WriteRecord(SaveWriter w, IReadOnlyList<SavedMessage>? messages, bool checksum)
     {
@@ -82,6 +85,25 @@ public sealed partial class Player
             tail.Int32(finished);
             tail.Int32(unfinished);
         }
+        // the relations table's row, only while the player has a relation other than by team (a match of the base game has none)
+        int set = SetRelations();
+        if (set == 0) return;
+        tail.Count(set);
+        for (int i = 0; i < relations.Length; i++)
+        {
+            if (relations[i] == PlayerRelation.ByTeam) continue;
+            tail.Int32(i);
+            tail.Int32(relations[i].Value);
+        }
+    }
+
+    // how many slots the player has a relation to other than by team
+    int SetRelations()
+    {
+        int n = 0;
+        foreach (var r in relations)
+            if (r != PlayerRelation.ByTeam) n++;
+        return n;
     }
 
     /// <summary>
@@ -135,6 +157,14 @@ public sealed partial class Player
             int type = tail.Int32();
             BuildingCounts[type] = (tail.Int32(), tail.Int32());
         }
+        // the relations table's row, written only while one is set
+        if (tail.AtEnd) return;
+        for (int n = tail.Count(8); n > 0; n--)
+        {
+            int other = tail.Int32();
+            if (!PlayerTable.IsSlot(other)) throw r.Fail($"player {Index}: a relation to slot {other}");
+            relations[other] = new PlayerRelation(tail.Int32());
+        }
     }
 
     /// <summary>
@@ -146,12 +176,13 @@ public sealed partial class Player
 
     List<SavedMessage> loadedMessages = new();
 
+    const string CoreUniqueTag = "uniqueId";   // g_LogCategory_Uniqueid, set up by S 007cd7d0
+
     /// <summary>
     /// <c>NPlayer::Messages::Store</c> S 005c1900: <c>Messages</c> v0, the count, then each message's <c>NPlayer::Message::Store</c>
     /// S 005c0300: <c>Message</c> v2 { float time left, cell, text, second text, u32 type, u32 read, unique id, argument }.
+    /// [decision: closed — the save format of the messages]
     /// </summary>
-    const string CoreUniqueTag = "uniqueId";   // g_LogCategory_Uniqueid, set up by S 007cd7d0
-
     static void SaveMessages(SaveWriter w, IReadOnlyList<SavedMessage> messages)
     {
         w.Section("Messages", 0);
@@ -179,6 +210,7 @@ public sealed partial class Player
     /// before that was known carries the latter and is still read. The original's older versions of <c>Message</c> (v0
     /// without the argument, v1 with the logic unique id) are not accepted: the remake reads only saves of the shipped
     /// version.
+    /// [decision: closed — the save format of the messages]
     /// </summary>
     void LoadMessages(SaveReader r)
     {
@@ -206,6 +238,7 @@ public sealed partial class Player
     /// tribe, no team, the military defaults, empty stocks and lists, no relations): the original's load reads into a table
     /// whose players were constructed for the match and reset (<c>RemoveAllPlayers</c>). The building counts are emptied too: the
     /// load reads them from the player's tail (<see cref="BuildingCounts"/>).
+    /// [decision: closed — a step of the table's load]
     /// </summary>
     internal void ResetForLoad()
     {
@@ -226,6 +259,7 @@ public sealed partial class Player
         Array.Clear(spotted);
         Array.Clear(reached);
         Array.Fill(reachedPos, MapPos.None);
+        Array.Clear(relations);
         loadedMessages = new List<SavedMessage>();
     }
 
@@ -253,5 +287,8 @@ public sealed partial class Player
         // the stocks' running totals, which no record writes (a load rebuilds them, Stock::Load S 00539fa0)
         w.Int32(Stock.TotalUnits);
         w.Int32(MobileStock.TotalUnits);
+        // the relations table's row, only while one is set (a match of the base game hashes as before the table existed)
+        if (SetRelations() == 0) return;
+        foreach (var rel in relations) w.Int32(rel.Value);
     }
 }

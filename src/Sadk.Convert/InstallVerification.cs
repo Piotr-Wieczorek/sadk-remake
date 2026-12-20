@@ -53,13 +53,14 @@ public sealed class VerificationResult
 public static class InstallVerification
 {
     /// <summary>
-    /// <c>hashes</c>: SHA-256 of every installation file by path (the conversion record's sources). Files on the ignore
-    /// list are left out: they are not converted, so they do not change the base game.
+    /// <c>hashes</c>: SHA-256 of every installation file by path (the conversion record's sources). Files the engine's ignore
+    /// rules take (<see cref="ConversionKinds.BaseIgnored"/>) are left out: the base game does not convert them, so they do
+    /// not change it.
     /// </summary>
     public static VerificationResult Run(Installation install, IReadOnlyDictionary<string, string> hashes, IReadOnlyList<ReferenceEdition>? editions = null)
     {
         editions ??= ReferenceEdition.BuiltIn;
-        bool Counts(string path) => Jobs.IgnoreList.Reason(path) is null;
+        bool Counts(string path) => !ConversionKinds.BaseIgnored.Any(r => r.Matches(path));
         var mine = hashes.Where(kv => Counts(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
         var result = new VerificationResult
         {

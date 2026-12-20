@@ -15,6 +15,7 @@ public sealed partial class StreetNetSystem
     /// <c>StreetLink_LinkFlags(flagA, flagB, street)</c> S 0053c6a0: a link on both flags, the street's flag references set by
     /// position; the kind-1 continent re-flooded from <paramref name="a"/> when the two flags' kind-1 ids differ, and for a
     /// sea street the kind-0 continent when those differ.
+    /// [decision: closed — one side of the street-flag link that BuildStreet and RemoveStreet set whole]
     /// </summary>
     internal void LinkFlags(Flag a, Flag b, Street street)
     {
@@ -24,12 +25,13 @@ public sealed partial class StreetNetSystem
         SetFlagRefByPosition(street, a);
         SetFlagRefByPosition(street, b);
         if (a.NetContinent(1) != b.NetContinent(1)) RecomputeFlagContinent(a, 1);
-        if (street.StreetType == StreetType.Sea && a.NetContinent(0) != b.NetContinent(0)) RecomputeFlagContinent(a, 0);
+        if (street.StreetKind.IsRoute && a.NetContinent(0) != b.NetContinent(0)) RecomputeFlagContinent(a, 0);
     }
 
     /// <summary>
     /// <c>StreetLink_UnlinkFlags</c> S 0053c720: both links removed, the street's flag references cleared, the kind-1
     /// continent re-flooded from <paramref name="a"/> only (and kind 0 for a sea street): a part cut off keeps its old id.
+    /// [decision: closed — one side of the street-flag link that BuildStreet and RemoveStreet set whole]
     /// </summary>
     internal void UnlinkFlags(Flag a, Flag b, Street street)
     {
@@ -39,17 +41,23 @@ public sealed partial class StreetNetSystem
         ClearFlagRef(street, a);
         ClearFlagRef(street, b);
         RecomputeFlagContinent(a, 1);
-        if (street.StreetType == StreetType.Sea) RecomputeFlagContinent(a, 0);
+        if (street.StreetKind.IsRoute) RecomputeFlagContinent(a, 0);
     }
 
-    // NNet::Street::SetFlagRefByPosition S 00669050: the start reference for a flag on path[0], the end one on the last cell
+    /// <summary>
+    /// NNet::Street::SetFlagRefByPosition S 00669050: the start reference for a flag on path[0], the end one on the last
+    /// cell. [decision: closed — one side of the street-flag link that BuildStreet and RemoveStreet set whole]
+    /// </summary>
     static void SetFlagRefByPosition(Street street, Flag flag)
     {
         if (flag.Cell == street.Path[0]) street.Start = flag;
         else if (flag.Cell == street.LastCell) street.End = flag;
     }
 
-    // NNet::Street::ClearFlagRef S 00668cb0
+    /// <summary>
+    /// NNet::Street::ClearFlagRef S 00668cb0.
+    /// [decision: closed — one side of the street-flag link that BuildStreet and RemoveStreet set whole]
+    /// </summary>
     static void ClearFlagRef(Street street, Flag flag)
     {
         if (ReferenceEquals(street.Start, flag)) street.Start = null;
@@ -102,6 +110,7 @@ public sealed partial class StreetNetSystem
     /// search marks reset, every flag reachable through streets usable for the kind collected depth first in link order
     /// (<c>NNet_CollectConnectedFlags</c> S 00666250), one new id drawn, each collected flag's old continent removed from the
     /// index and the new id stored, the new id entered with the collected flags.
+    /// [decision: closed — a cache of the link operations, recomputed by them]
     /// </summary>
     internal void RecomputeFlagContinent(Flag flag, int netKind)
     {

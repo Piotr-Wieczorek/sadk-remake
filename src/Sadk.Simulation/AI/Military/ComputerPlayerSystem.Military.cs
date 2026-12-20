@@ -47,6 +47,6 @@ public sealed partial class ComputerPlayerSystem
 
     // [deviation: crash] S 0053bf10: the original indexes players[] with the fight's player unchecked; a non-slot index (none)
     // has no computer player here
-    AI.AiPlayer? Party(int player) =>
+    public AI.AiPlayer? Party(int player) =>
         PlayerTable.IsSlot(player) && player < players.Length && players[player].Active ? players[player] : null;
 }

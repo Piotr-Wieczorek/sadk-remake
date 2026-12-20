@@ -230,7 +230,7 @@ public sealed class CarrierBoats(CharacterLayer layer, CharacterEvasion evasion,
     // CharacterMovement_IsOnWaterTile S 006c8e80: the walk's drawn street is a water street (its virtual +0x10), else the
     // logic cell's water bit
     bool OnWaterTile(long id, MapPos cell) =>
-        streets.ContainsKey(evasion.StreetOf(id)) || cell.X >= 0 && WaterCell?.Invoke(cell) == true;
+        streets.Count > 0 && streets.ContainsKey(evasion.StreetOf(id)) || cell.X >= 0 && WaterCell?.Invoke(cell) == true;
 
     /// <summary>
     /// <c>CharacterCarrier::UpdateAttachedItem</c> S 006c8ee0 for every carrier with a boat, after the characters' frame (see

@@ -131,6 +131,20 @@ public sealed class ShipMovement
 /// (+0x20, §2.5), the movement (+0x24), the state and its counter, the expedition (+0x30, §2.8), the name number, the cargo
 /// (+0x38, §2.7), the condition (+0x3c) and the military mission (+0x40, §2.9), and the sinking timer (+0x44, not saved). Its cell
 /// is the movement's cell.
+/// <para>
+/// Its state by role (mod-surface.md P14): <see cref="ShipNumber"/> and <see cref="Type"/> are identity; the route and the
+/// harbour it docks at are links (<see cref="ShipNavigation.SetRoute"/>, <see cref="ShipNavigation.ClearRoute"/>,
+/// <see cref="HarbourLinks.LinkMovementDocking"/>, <see cref="HarbourLinks.UnlinkMovementDocking"/>), as are its builder and
+/// shipyard and its mission's fight (<see cref="NavySystem.LinkMilitaryFight"/>, <see cref="NavySystem.UnlinkMilitaryFight"/>);
+/// <see cref="State"/>, <see cref="ExpeditionState"/> and <see cref="MilitaryState"/> are transitions
+/// (<see cref="FerryContext.Enter"/>, <see cref="ExpeditionContext.Enter"/>, <see cref="MissionContext.Enter"/>), as are
+/// <see cref="ExpeditionActive"/> and <see cref="MilitaryActive"/> (<see cref="Expeditions.AssignNearestIdleShip"/>,
+/// <see cref="Expeditions.ReleaseAndDeactivate"/>, <see cref="NavySystem.ActivateMilitary"/>, <see cref="NavySystem.FinishMilitary"/>)
+/// and the sinking with its timer (<see cref="NavySystem.BeginSinking"/>, the type's <c>SinkingTime</c>);
+/// <see cref="StateCountdown"/> and <see cref="Condition"/> are counters of the ferry's states (<c>navy.ferry</c>'s handlers run
+/// them); the movement's cells and path flags are the navigation's (<see cref="ShipNavigation"/>). None is free state, so none
+/// has a public setter.
+/// </para>
 /// </summary>
 [ModApi]
 public sealed partial class Ship : MapEntity, IShipView
@@ -229,8 +243,8 @@ public sealed partial class Ship : MapEntity, IShipView
     public bool ExpeditionActive { get; internal set; }
 
     /// <summary>
-    /// <c>Expedition +0x4c</c>: <c>EExpeditionState</c> 0, 2..8 (<see cref="ExpeditionStates"/>, a mod's from
-    /// <see cref="ShipExpedition.FirstModState"/>), set by <see cref="ExpeditionContext.Enter"/> and the expedition's operations
+    /// <c>Expedition +0x4c</c>: <c>EExpeditionState</c> 0, 2..8 (<see cref="ExpeditionStates"/>, a mod's a
+    /// <see cref="ModState"/>), set by <see cref="ExpeditionContext.Enter"/> and the expedition's operations
     /// (<see cref="Expeditions.AssignNearestIdleShip"/>).
     /// </summary>
     public int ExpeditionState { get; internal set; }
@@ -266,6 +280,27 @@ public sealed partial class Ship : MapEntity, IShipView
     /// </summary>
     public List<EntityId> Settlers { get; } = new();
 
+    // ── The type (the remake's) ─────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The ship's type (<see cref="NavySystem.Types"/>, docs/remake/mods.md §14.6): its speed, cargo, wait, sinking and
+    /// construction times and its expedition's building, which the rules read here where the original read the one ship
+    /// configuration. The base type for every ship of the base game; a mod's type comes from the shipyard that names it
+    /// (<see cref="Sadk.Engine.Content.ShipTypeDef.Shipyards"/>) or <see cref="NavySystem.CreateShip(int, MapPos, ShipType)"/>.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ShipType Type => type ?? OwnNavy.BaseType;
+
+    // null for the base type, which neither the save nor the state hash names
+    ShipType? type;
+
+    internal void SetType(ShipType? value) => type = value is { IsBase: false } ? value : null;
+
+    /// <summary>
+    /// Whether the ship is of a mod's type (the save's tail and the state hash name it).
+    /// </summary>
+    internal ShipType? ModType => type;
+
     // ── Condition (+0x3c), military (+0x40), sinking timer (+0x44) ─────────────────────────────────────────────────
 
     /// <summary>
@@ -279,7 +314,7 @@ public sealed partial class Ship : MapEntity, IShipView
     public bool MilitaryActive { get; internal set; }
 
     /// <summary>
-    /// <c>Military +0x40</c>: the mission state (<see cref="MissionStates"/>, a mod's from <see cref="MilitaryMission.FirstModState"/>), set by
+    /// <c>Military +0x40</c>: the mission state (<see cref="MissionStates"/>, a mod's a <see cref="ModState"/>), set by
     /// <see cref="MissionContext.Enter"/> and the mission's operations (<see cref="NavySystem.ActivateMilitary"/>).
     /// </summary>
     public int MilitaryState { get; internal set; }

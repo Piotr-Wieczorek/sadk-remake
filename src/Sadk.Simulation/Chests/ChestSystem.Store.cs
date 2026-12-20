@@ -24,16 +24,17 @@ public sealed partial class ChestSystem : ISaveSection
 
     /// <summary>
     /// <c>LogicChest::Store</c> S 00539360: the tag <c>Logic Chest</c> v0, the unique id, the cell, the owner, the content kind,
-    /// for kind 1 the good and its count, else the chest number, then the open progress.
+    /// for kind 1 (a content that holds goods, <see cref="IChestContent.HoldsGoods"/>) the good and its count, else the chest
+    /// number, then the open progress.
     /// </summary>
-    static void SaveChest(SaveWriter w, Chest c)
+    void SaveChest(SaveWriter w, Chest c)
     {
         w.Section("Logic Chest", 0);
         w.Unique(c.Id);
         w.Cell(c.Cell);
         w.Int32(c.Owner);
         w.Int32(c.ContentKind);
-        if (c.ContentKind == Chest.GoodsContent)
+        if (ContentOf(c.ContentKind)?.HoldsGoods == true)
         {
             w.Int32(c.GoodId);
             w.Int32(c.GoodCount);
@@ -65,7 +66,8 @@ public sealed partial class ChestSystem : ISaveSection
             c.FinePos = c.Cell.SampleVertex;
             c.Owner = r.Int32();
             c.ContentKind = r.Int32();
-            if (c.ContentKind == Chest.GoodsContent)
+            var content = ContentOf(c.ContentKind) ?? throw r.Fail($"a chest of content kind {c.ContentKind}, which no mod of the match registers");
+            if (content.HoldsGoods)
             {
                 c.GoodId = r.Int32();
                 c.GoodCount = r.Int32();

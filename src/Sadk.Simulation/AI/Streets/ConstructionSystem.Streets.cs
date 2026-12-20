@@ -28,6 +28,7 @@ public sealed partial class ConstructionSystem
 
     /// <summary>
     /// The three modules with their constructor values (StreetConstruction S 005a33e4).
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     void CreateStreetModules()
     {
@@ -39,23 +40,13 @@ public sealed partial class ConstructionSystem
     /// <summary>
     /// <c>ConstructionSystem::Activate</c> S 00592a20: StreetConstruction (S 005a1f10), StreetOptimizer (S 005a43e0),
     /// StreetRouteOptimizer (S 005a45e0) activated.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     void ActivateStreetModules()
     {
         Streets.Activate();
         StreetOptimizer.Activate();
         RouteOptimizer.Activate();
-    }
-
-    /// <summary>
-    /// <c>ConstructionSystem::Tick</c> S 00592210: StreetConstruction every 7, StreetOptimizer every 67, StreetRouteOptimizer
-    /// every 37 (the two optimisers test their profile switches themselves), in this order.
-    /// </summary>
-    void UpdateStreets(uint t)
-    {
-        if (t % 7 == 0) Streets.Update();
-        if (t % 67 == 0) StreetOptimizer.Update();
-        if (t % 37 == 0) RouteOptimizer.Update();
     }
 
     void SaveStreetConstruction(SaveWriter w) => Streets.Save(w);

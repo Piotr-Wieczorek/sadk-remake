@@ -25,6 +25,7 @@ public sealed partial class MilitarySystem : ISaveSection
     /// <summary>
     /// The record of <see cref="Save"/>; with <paramref name="next"/> the checksum's form, <c>NMilitary::System::StoreUntagged</c>
     /// S 00570120 (each projectile, fight and group with the global next-id counter in place of its own id).
+    /// [decision: closed — format]
     /// </summary>
     void WriteRecord(SaveWriter w, ulong? next)
     {
@@ -80,7 +81,7 @@ public sealed partial class MilitarySystem : ISaveSection
         var groupIds = new List<(Fight Fight, List<EntityId>[] Ids)>(n);
         for (int i = 0; i < n; i++)
         {
-            var f = Fight.Load(r, out var ids, out bool noDefender);
+            var f = Fight.Load(r, KindCount, out var ids, out bool noDefender);
             if (noDefender) legacyDefender.Add(f);
             FightController.List.Add(f);
             groupIds.Add((f, ids));
@@ -144,15 +145,10 @@ public sealed partial class MilitarySystem : ISaveSection
     /// flight ticks is announced again (<c>ProjectileList::ResolveReferences</c>, the callback slot +0x98), then every fight
     /// (<c>Fight::ResolveReferences</c> S 00570920 → <c>NotifyFightAdded</c>), in list order, with <see cref="AddReason.Loaded"/>;
     /// each fight's state follows as <see cref="FightChanged"/>.
-    /// <para>
-    /// The transient cache is left as <see cref="SimSystem.Start"/> made it (empty, stamp 0) instead of stamped with the load
-    /// tick: it serves only the attack menu's queries (<see cref="Availability(int, EntityId)"/>, <see cref="MinAttackerFraction(int, EntityId)"/>,
-    /// <see cref="CountAttackersByKind(int, EntityId, float, bool)"/>), so it changes no simulation state, but <see cref="WriteState"/> hashes it, and a stamp the
-    /// uninterrupted run does not have would make every loaded game differ from it (a deviation of the presentation only).
-    /// </para>
     /// </summary>
     public void PostLoad(SaveLoad load)
     {
+        AttackDispatch.TransientCache.Flush(World.Tick);
         foreach (var p in ProjectileList.List)
         {
             if (p.FlightTicks == 0) continue;
@@ -164,7 +160,7 @@ public sealed partial class MilitarySystem : ISaveSection
                 _ => p.Source.Cell.IsNone ? new FinePos(-1, -1) : p.Source.Cell.SampleVertex,
             };
             var source = p.Source.Kind == 1 ? p.Source.Building : p.Source.Settler;
-            var target = p.Target.Kind switch { 0 => p.Target.Settler, 1 => p.Target.Building, _ => EntityId.None };
+            var target = ProjectileEndOf(p.Target.Kind).TargetOf(p);
             int launch = World.Tick - p.ElapsedTicks;
             World.Emit(new ProjectileAdded(p.Id, p.Source.Player, p.Source.Cell, fine, p.Type, source, target, p.Target.Cell, launch,
                 launch + p.FlightTicks) { Reason = AddReason.Loaded });
@@ -190,8 +186,15 @@ public sealed partial class MilitarySystem : ISaveSection
         w.Record((System: this, Next: World.Ids.Next), static (s, x) => x.System.WriteRecord(s, x.Next));
 
     /// <summary>
-    /// The whole state: the checksum, then the own ids and what the checksum leaves out (the contact bytes, the counts by kind,
-    /// the transient path cache).
+    /// The whole state: the checksum, then the own ids and what the checksum leaves out (the contact bytes, the counts by kind).
+    /// <para>
+    /// The transient path cache (<see cref="AttackDispatch.TransientCache"/>) is not state: only the attack menu's queries fill it
+    /// (<see cref="Availability(int, EntityId)"/>, <see cref="MinAttackerFraction(int, EntityId)"/>,
+    /// <see cref="CountAttackersByKind(int, EntityId, float, bool)"/>), which one machine asks for its own player and which no
+    /// command, save or replay carries; no rule of the simulation reads it. In the state hash it would make the military's part of
+    /// the lockstep check (<see cref="World.ComputeNetTickCheck"/>) differ between the players of a network match as soon as one of
+    /// them looked at an attack, and a world loaded from a save differ from the uninterrupted one.
+    /// </para>
     /// </summary>
     public override void WriteState(ChecksumWriter w)
     {
@@ -199,6 +202,5 @@ public sealed partial class MilitarySystem : ISaveSection
         foreach (var p in Projectiles) w.Int64(p.Id.Value);
         foreach (var f in Fights) f.WriteState(w);
         foreach (var g in Groups) w.Int64(g.Id.Value);
-        AttackDispatch.TransientCache.WriteChecksum(w);
     }
 }

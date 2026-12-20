@@ -11,8 +11,8 @@ namespace Sadk.Tests.Mods;
 
 /// <summary>
 /// A mod's own info box and actions by name (mods.md §14.3), loaded as a player's mod with its client code
-/// (<c>tests/TestMods/SelectionMod</c>): its choice rule picks its box for the local player's wood cutters in front of the
-/// original's rule, its box shows its own content, its action sends a typed command, the action it adds to the base game's store
+/// (<c>tests/TestMods/SelectionMod</c>): its layer of <c>selection.box</c> picks its box for the local player's wood cutters over
+/// the original's rule, its box shows its own content, its action sends a typed command, the action it adds to the base game's store
 /// box takes the store's first hidden button; unloaded, the base game's boxes and buttons are back.
 /// The registries are process-wide, so the test runs alone (the harmony collection).
 /// </summary>
@@ -35,11 +35,11 @@ public sealed class SelectionModTests : IDisposable
         File.Copy(Path.Combine(AppContext.BaseDirectory, "testmods", "SelectionMod", "bin", "SelectionMod.dll"), Path.Combine(dir, "bin", "SelectionMod.dll"));
         var set = Load();
         Registered(true);
-        if (MatchKit.Available) Play(withMod: true);
+        if (MatchKit.Available) Play(withMod: true, set);
         var result = set.Unload();
         Assert.True(result.Clean, $"still loaded: {string.Join(", ", result.StillLoaded)}");
         Registered(false);
-        if (MatchKit.Available) Play(withMod: false);
+        if (MatchKit.Available) Play(withMod: false, set);
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -66,12 +66,16 @@ public sealed class SelectionModTests : IDisposable
 
     // the castle's store box and a wood cutter's site, with the mod and after it
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    static void Play(bool withMod)
+    static void Play(bool withMod, ModSet set)
     {
+        var rules = set.PresentationRules;
         var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
         world.TakeEvents();
+        // the set's selection.box: the mod's layer while it is loaded, the base game's after it
+        if (withMod) Assert.Equal(new[] { "selectionmod:SelectionMod.CutterBox" }, rules.Find("selection.box")!.Layers.Select(l => l.ToString()));
+        else Assert.Null(rules.Find("selection.box"));
         var s = BaseSelection.Selection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
-            c => world.Execute(c, 0).Accepted);
+            c => world.Execute(c, 0).Accepted, SelectionDecisions.From(rules));
         // the store box: the mod's action on its first hidden button, sending core.game's typed production toggle
         Assert.True(s.SelectAt(Castle));
         Assert.Equal(SelectionKind.Depot, s.Kind);

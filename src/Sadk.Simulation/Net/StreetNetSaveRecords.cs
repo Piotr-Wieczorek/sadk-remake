@@ -10,11 +10,13 @@ internal static class StreetNetSaveRecords
 {
     /// <summary>
     /// <c>NLogic::ReferencesSettler::Store</c> S 0053d8c0: the tag <c>Settlers Container</c> v0.
+    /// [decision: closed — the save format of the net's records]
     /// </summary>
     public static void SettlerRefs(SaveWriter w, IReadOnlyCollection<EntityId> ids) => Refs(w, "Settlers Container", ids);
 
     /// <summary>
     /// <c>NVillage::OrderContainer::Store</c> S 0055ba50: the tag <c>Order Container</c> v0.
+    /// [decision: closed — the save format of the net's records]
     /// </summary>
     public static void OrderRefs(SaveWriter w, IReadOnlyCollection<EntityId> ids) => Refs(w, "Order Container", ids);
 
@@ -26,7 +28,11 @@ internal static class StreetNetSaveRecords
     {
         w.Section(tag, 0);
         w.Count(ids.Count);
-        foreach (var id in ids) w.Unique(id);
+        // a list walked as a list: its enumerator is a struct, the interface's an object (the state hash writes these records)
+        if (ids is List<EntityId> list)
+            foreach (var id in list) w.Unique(id);
+        else
+            foreach (var id in ids) w.Unique(id);
     }
 
     /// <summary>

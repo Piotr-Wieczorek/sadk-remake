@@ -31,20 +31,25 @@ public sealed class HudWidgetTests : IDisposable
     [Fact]
     public void TheBaseWidgetsComeInTheOrderOfSetupHudAndGoWithTheirRegistrations()
     {
-        var registrations = BaseHudWidgets.Register();
+        // registries of the test's own, as a mod set has them
+        using var scope = new RegistrySet("test");
+        using var used = RegistrySet.Use(scope);
+        BaseHudWidgets.Register(scope.For("core.game"));
         try
         {
             Assert.Equal(Base, HudWidgets.Registered);
             Assert.Equal(Base.Select(b => b.Element), HudWidgets.CreateAll().Select(w => w.Element));
-            // a registration under a base name replaces that widget until it is disposed
-            var replaced = HudWidgets.Register("btSpeed", 250, () => new HudButtonWidget("miniMapBorder", "mymod.speed"));
+            Assert.All(scope.Get(HudWidgets.Registry).Entries, e => Assert.Equal("core.game", e.Owner));
+            // a registration under a base name replaces that widget until it is taken away
+            var replaced = scope.Register(HudWidgets.Registry, "btSpeed", () => new HudButtonWidget("miniMapBorder", "mymod.speed"), "mymod", 250);
             Assert.IsType<HudButtonWidget>(HudWidgets.CreateAll().Single(w => w.Element == "btSpeed").Widget);
             replaced.Dispose();
             Assert.IsType<SpeedButtonWidget>(HudWidgets.CreateAll().Single(w => w.Element == "btSpeed").Widget);
         }
         finally
         {
-            foreach (var r in registrations) r.Dispose();
+            // a mod's entries go by its id, without a handle
+            scope.RemoveOwner("core.game");
         }
         Assert.Empty(HudWidgets.Registered);
     }
@@ -69,28 +74,33 @@ public sealed class HudWidgetTests : IDisposable
         Directory.CreateDirectory(Path.Combine(dir, "bin"));
         File.Copy(Path.Combine(built, "bin", "HudMod.dll"), Path.Combine(dir, "bin", "HudMod.dll"));
         kit.File(dir, "patches/menuingame.xml", File.ReadAllText(Path.Combine(built, "patches", "menuingame.xml")));
-        var registrations = BaseHudWidgets.Register();
-        try
-        {
-            var set = LoadAndCheck(install);
-            var result = set.Unload();
-            Assert.True(result.Clean, $"still loaded: {string.Join(", ", result.StillLoaded)}");
-            Assert.Equal(Base, HudWidgets.Registered);
-        }
-        finally
-        {
-            foreach (var r in registrations) r.Dispose();
-        }
+        using var scope = new RegistrySet("test");
+        using var used = RegistrySet.Use(scope);
+        BaseHudWidgets.Register(scope.For("core.game"));
+        Core.Game.Rendering.BaseMatchParts.Register(scope.For("core.game"));
+        GameMenu.Register(scope.For("core.game"));
+        TypedCommands.Register(scope.For("core.game"));
+        // the mod registers its widget by attribute, its match part, menu entry and typed command in its OnLoad and keeps no
+        // handle: unloading takes the entries away and its code goes
+        var set = LoadAndCheck(install, scope);
+        var result = set.Unload();
+        Assert.True(result.Clean, $"still loaded: {string.Join(", ", result.StillLoaded)}");
+        Assert.Equal(Base, HudWidgets.Registered);
+        Assert.Equal(MatchPartsTests.Base.Select(b => b.Name), Core.Game.Rendering.MatchParts.Registered);
+        Assert.Equal(new[] { GameMenu.Save, GameMenu.Load, GameMenu.Options, GameMenu.MainMenu, GameMenu.Quit },
+            scope.Get(GameMenu.Registry).Entries.Select(e => e.Name));
+        Assert.Equal(new[] { "WhatTheHell", "WhatCanEyeSee", "DontWantToLose", "ThatsANiceView", "ItsLikeAJackpot" },
+            TypedCommands.Lines(scope.Get(TypedCommands.Registry)));
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    ModSet LoadAndCheck(string install)
+    ModSet LoadAndCheck(string install, RegistrySet scope)
     {
         var vfs = new VirtualFileSystem();
         vfs.Mount(new DirectoryLayer("install", install));
         var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "hudmod" });
         Assert.Empty(errors);
-        var set = ModSet.Load(new ModHost { Vfs = vfs, AssetLoaders = new AssetLoaders(), Log = kit.Log.Add, LoadClientCode = true }, order);
+        var set = ModSet.Load(new ModHost { Vfs = vfs, AssetLoaders = new AssetLoaders(), Log = kit.Log.Add, LoadClientCode = true, Registries = scope }, order);
         Assert.DoesNotContain(kit.Log, l => l.Contains("error", StringComparison.OrdinalIgnoreCase));
         // the patched layout has the button, the registry its widget after the base game's (the mod's types stay in here, so
         // nothing on the test's stack keeps the mod loaded)
@@ -98,6 +108,20 @@ public sealed class HudWidgetTests : IDisposable
         Assert.Equal("bt_infomap1", doc.Root!.Element("hudmod.btHello")!.Attribute("template")!.Value);
         Assert.Equal(Base.Append(("hudmod.btHello", 1000)), HudWidgets.Registered);
         Assert.Equal("HudMod.HelloButton", HudWidgets.CreateAll()[^1].Widget.GetType().FullName);
+        Assert.Equal("hudmod", scope.Get(HudWidgets.Registry).Find("hudmod.btHello")!.Owner);
+        // the mod's match part right after the base game's build mode, before its settings panel
+        var parts = Core.Game.Rendering.MatchParts.Registered;
+        int build = parts.ToList().IndexOf(Core.Game.Rendering.BaseMatchParts.Build);
+        Assert.Equal("hudmod.tally", parts[build + 1]);
+        Assert.Equal(Core.Game.Rendering.BaseMatchParts.Settings, parts[build + 2]);
+        Assert.Equal("hudmod", scope.Get(Core.Game.Rendering.MatchParts.Registry).Find("hudmod.tally")!.Owner);
+        // its menu entry between !Options and !Main Menu, emitting its intent; its typed command after the base game's lines
+        var menu = GameMenu.Offered(scope.Get(GameMenu.Registry), ["!Save", "!Load", "!Options", "!Main Menu", "!Quit"],
+            new GameMenuState(true, false));
+        Assert.Equal(new[] { "!Save", "!Load", "!Options", "Hello", "!Main Menu", "!Quit" }, menu.Select(i => i.Text));
+        Assert.Equal("hudmod.hello", menu[3].Intent);
+        Assert.Equal("HelloHud", TypedCommands.Lines(scope.Get(TypedCommands.Registry))[^1]);
+        Assert.True(TypedCommands.Run(scope.Get(TypedCommands.Registry), new TypedCommandContext("HelloHud", _ => { }, scope.Services)));
         return set;
     }
 }

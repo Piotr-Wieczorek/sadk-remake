@@ -23,7 +23,7 @@ public sealed class SelectionBackgroundWidget : IHudWidget
 /// shows the render's picture while the render shows an object, else the layout's <c>noSelectionTexture</c>
 /// (<c>UpdatePreviewImage</c> S 00615990; with no such texture the last picture stays).
 /// </summary>
-public sealed class SelectionPictureWidget : IHudWidget
+public sealed class SelectionPictureWidget : IHudWidget, ISelectionPictureHud
 {
     public const string ElementName = "selectionPicture";
 
@@ -72,6 +72,7 @@ public sealed class SelectionPictureWidget : IHudWidget
             if (showing) preview.Visible = true;
             else if (noSelection is not null) preview.Visible = false;
         };
+        hud.Offer<ISelectionPictureHud>(this);
     }
 }
 
@@ -92,7 +93,7 @@ public sealed class SelectionBorderWidget : IHudWidget
 /// and the statistics panel over the frame (<see cref="StatisticsPanel"/>), which takes the records' samples. Built after
 /// the message list, so the panel lies where the frame attached it before.
 /// </summary>
-public sealed class StatisticsButtonWidget : IHudWidget
+public sealed class StatisticsButtonWidget : IHudWidget, IStatisticsHud
 {
     public const string ElementName = "btStatistics";
 
@@ -126,6 +127,7 @@ public sealed class StatisticsButtonWidget : IHudWidget
             build.Selection.RefreshFromGame(refreshPanel: false);
             view.FocusCell(cell);
         };
+        hud.Offer<IStatisticsHud>(this);
     }
 
     public bool Key(InputEvent e)

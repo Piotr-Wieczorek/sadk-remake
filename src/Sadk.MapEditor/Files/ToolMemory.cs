@@ -18,7 +18,7 @@ namespace Core.MapEditor;
 /// way when an editor opens, under keys that begin with its id; a key nobody names in a run stays stored as it was:
 /// </para>
 /// <code><![CDATA[
-/// MapEditorParts.Opened += c => c.Memory.Keep("mymod.beacons.height", () => Height, v => Height = v);
+/// ctx.Register(MapEditorParts.Hooks, "mymod.beacons", new EditorHook(c => c.Memory.Keep("mymod.beacons.height", () => Height, v => Height = v)));
 /// ]]></code>
 /// </summary>
 [ModApi(Since = "0.3")]

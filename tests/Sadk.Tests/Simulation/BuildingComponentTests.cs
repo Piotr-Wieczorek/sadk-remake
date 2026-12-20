@@ -105,7 +105,7 @@ public sealed class BuildingComponentTests
         // the info box of the selected building reads them through the view
         BaseSelection.Ensure();
         var target = new SelectionTarget(GameSelection.Building, s.Building.Id);
-        var kind = InfoBoxes.Choose(s.World, 0, target);
+        var kind = SelectionDecisions.Base.Box.Box(new SelectionBoxQuery(s.World, 0, target));
         var part = InfoBoxes.Read(s.World, kind, target)!;
         Assert.Equal(sections.Select(x => (x.Component, x.Title, x.Rows.Count)), part.Sections.Select(x => (x.Component, x.Title, x.Rows.Count)));
         Assert.Empty(((IWorldView)s.World).View<IComponentView>()!.SectionsOf(s.World.System<VillageSystem>().Buildings.First(b => b.Owner == 0).Id));
@@ -164,6 +164,24 @@ public sealed class BuildingComponentTests
         Assert.NotEqual(before, s.World.ComputeStateHash());
     }
 
+    /// <summary>
+    /// The buildings' components are in the engine's store (<see cref="ComponentStore"/>, mods.md §14.2) with the record and the
+    /// hashes they had on the building itself: the village's extension section of a fixed session and the system's state hash,
+    /// measured before the move (master 1d3667f9).
+    /// </summary>
+    [Fact]
+    public void TheirRecordAndHashAreTheOnesFromBeforeTheStore()
+    {
+        if (Open() is not { } s) return;
+        Finish(s);
+        s.Host.Step(5);
+        var save = SaveGame.Parse(s.Host.Save(), s.World.Registry!);
+        var (offset, length) = save.Extensions[VillageRemakeStateSystem.SystemId];
+        string record = System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(save.Data.AsSpan(offset, length)));
+        uint hash = s.World.ComputeStateHashes().Single(h => h.Id == VillageRemakeStateSystem.SystemId).Hash;
+        Assert.Equal(("A98FF554DBF250C83C63EA38040065D5", 1100104742u), (record[..32], hash));
+    }
+
     [Fact]
     public void AChangeOfOwnerKeepsThemAndTheBuildingTakesThemAway()
     {
@@ -181,6 +199,57 @@ public sealed class BuildingComponentTests
         Assert.Null(village.ById(taken.Id));
         Assert.Empty(taken.ComponentStates);
         Assert.False(HasRecord(s.Host.Save(), "Remake Components"));
+    }
+
+    /// <summary>
+    /// A building's components beyond its type's list: one every building has by its kind, and one an operation attaches.
+    /// They stand behind the listed ones, by name; the building's own list follows the store; they are saved in the
+    /// village's record, loaded as what they were, kept through a change of owner and dropped with the building.
+    /// </summary>
+    [Fact]
+    public void ABuildingHasTheComponentsOfItsKindAndOfAnOperationToo()
+    {
+        var catalog = MatchKit.Catalog(SimulationSource.Of("comptest", typeof(CounterType), typeof(SiteCounterType), typeof(BuildingAge), typeof(MarkType)));
+        if (Open(catalog) is not { } s) return;
+        var store = s.World.Components;
+        var village = s.World.System<VillageSystem>();
+        // a site has the listed site component only; the kind's comes with the finished building
+        Assert.Equal(new[] { SiteCounterType.Name }, Names(s.Building));
+        Finish(s);
+        Assert.Equal(new[] { CounterType.Name, SiteCounterType.Name, "test.age.building" }, Names(s.Building));
+        var castle = village.Buildings.First(b => b.Owner == 0 && b != s.Building && b.Finished);
+        Assert.Equal(new[] { "test.age.building" }, Names(castle));
+        ((MarkState)store.Attach(s.Building.Id, MarkType.Name)!.State).Value = 4;
+        Assert.Equal(new[] { CounterType.Name, SiteCounterType.Name, "test.age.building", MarkType.Name }, Names(s.Building));
+        Assert.Same(store.Of(s.Building.Id), s.Building.ComponentStates);
+        Assert.True(store.Detach(s.Building.Id, MarkType.Name));
+        ((MarkState)store.Attach(s.Building.Id, MarkType.Name)!.State).Value = 5;
+        s.Host.Step(3);
+        Assert.Equal(3, s.Building.Component<AgeState>("test.age.building")!.Age);
+        var save = s.Host.Save();
+        Assert.False(SaveGame.Parse(save, s.World.Registry!).Extensions.ContainsKey(ComponentStore.SectionId));   // the village's record holds them
+        var loaded = World.Load(catalog, s.World.Registry!, SaveGame.Parse(save, s.World.Registry!));
+        Assert.Empty(loaded.BuildWarnings);
+        var b = loaded.System<VillageSystem>().ById(s.Building.Id)!;
+        Assert.Equal(Names(s.Building), Names(b));
+        Assert.Equal(new[] { ComponentOrigin.Definition, ComponentOrigin.Definition, ComponentOrigin.Kind, ComponentOrigin.Attached }, b.ComponentStates.Select(c => c.Origin));
+        Assert.Equal((5, 3), (b.Component<MarkState>(MarkType.Name)!.Value, b.Component<AgeState>("test.age.building")!.Age));
+        var host = MatchKit.Host(loaded);
+        host.Flush();
+        Assert.Equal(save, host.Save());
+        s.Host.Step(5);
+        host.Step(5);
+        Assert.Equal(s.World.ComputeStateHash(), loaded.ComputeStateHash());
+        var states = s.Building.ComponentStates.Select(c => c.State).ToList();
+        var taken = village.TransferBuildingOwnership(s.Building, 1, notify: false)!;
+        Assert.Equal(states, taken.ComponentStates.Select(c => c.State));
+        Assert.All(taken.ComponentStates, c => Assert.Equal(taken.Id, c.Holder.EntityId));
+        Assert.Null(store.Of(s.Building.Id));
+        int count = store.Count;
+        village.DestroyBuilding(taken);
+        for (int i = 0; i < 200 && village.ById(taken.Id) is not null; i++) s.Host.Step(1);
+        Assert.Equal(count - 4, store.Count);
+        Assert.Empty(store.All(MarkType.Name));
     }
 
     [Fact]
@@ -215,14 +284,16 @@ public sealed class BuildingComponentTests
     }
 
     [Fact]
-    public void TheLoadRefusesUnknownTypesBadParametersDuplicatesAndComponentsOutsideBuildings()
+    public void TheLoadRefusesUnknownTypesBadParametersAndDuplicatesOnAnyDefinition()
     {
         Assert.Empty(Checked(new[] { new SlotUse(CounterType.Name, ("step", "3")) }).Problems);
         Assert.Contains("unknown component type 'test.nope'", Checked(new[] { new SlotUse("test.nope") }).Problems.Texts().Single());
         Assert.Contains("step must be 1 or more", Checked(new[] { new SlotUse(CounterType.Name, ("step", "0")) }).Problems.Texts().Single());
         Assert.Contains("is not an integer", Checked(new[] { new SlotUse(CounterType.Name, ("step", "x")) }).Problems.Texts().Single());
         Assert.Contains("listed twice", Checked(new[] { new SlotUse(CounterType.Name), new SlotUse(CounterType.Name) }).Problems.Texts().Single());
-        Assert.Contains("buildings only", Checked(Array.Empty<SlotUse>(), new[] { new SlotUse(CounterType.Name) }).Problems.Texts().Single());
+        // any definition may list components (the store makes them for the entities of that type)
+        Assert.Empty(Checked(Array.Empty<SlotUse>(), new[] { new SlotUse(CounterType.Name) }).Problems);
+        Assert.Contains("unknown component type 'test.nope'", Checked(Array.Empty<SlotUse>(), new[] { new SlotUse("test.nope") }).Problems.Texts().Single());
     }
 
     [Fact]

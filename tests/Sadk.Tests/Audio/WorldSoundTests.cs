@@ -67,9 +67,9 @@ public sealed class WorldSoundTests(Xunit.Abstractions.ITestOutputHelper log)
     static (SoundSystem System, FakeOutput Output, List<(int Id, int Entry)> Started) System(params SoundRecord[] records)
     {
         var output = new FakeOutput();
-        var system = new SoundSystem(new SoundLibrary(records.OrderBy(r => r.Id), r => r), output, new Random(1));
+        var system = new SoundSystem(new SoundLibrary(records.OrderBy(r => r.Id), r => r), output, AudioKit.Rules, new Random(1));
         var started = new List<(int, int)>();
-        system.Started += (_, id, entry) => started.Add((id, entry));
+        system.OnStarted(e => started.Add((e.Record, e.Sound)));
         return (system, output, started);
     }
 
@@ -86,7 +86,7 @@ public sealed class WorldSoundTests(Xunit.Abstractions.ITestOutputHelper log)
         if (!MatchKit.Available) return;
         // the shipped sounds.lua through the registry: the document's keys are the records the original plays by id
         var library = SoundLibrary.FromRegistry(MatchKit.Registry, r => r);
-        var system = new SoundSystem(library, new FakeOutput());
+        var system = new SoundSystem(library, new FakeOutput(), AudioKit.Rules);
         var sounds = new WorldSounds(WorldDocument(), () => system);
         Assert.Equal(unchecked((int)0xe29ef893), sounds.IdOfTrigger(WorldSounds.DoorOpen));       // S 006aa640
         Assert.Equal(unchecked((int)0x9c700243), sounds.IdOfTrigger(WorldSounds.DoorClose));      // S 006aa3b0
@@ -499,7 +499,7 @@ public sealed class WorldSoundTests(Xunit.Abstractions.ITestOutputHelper log)
         var library = SoundLibrary.FromRegistry(MatchKit.Registry, r => r);
         Assert.All(emitters, e => Assert.NotNull(library.Get(e.Sound)));
         var output = new FakeOutput();
-        var system = new SoundSystem(library, output, new Random(1));
+        var system = new SoundSystem(library, output, AudioKit.Rules, new Random(1));
         foreach (var (sound, at) in emitters) system.Emitters.Add(sound, at);
         Assert.Equal(emitters.Count, system.Emitters.Emitters.Count);
         output.ListenerPosition = emitters[0].At;

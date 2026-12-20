@@ -14,7 +14,7 @@ namespace FirstPersonMod;
 /// <summary>
 /// The first-person mod's client part (walk, jump, sprint, swim and dive; the fog of war blocks entry): its keys on the keys
 /// tab (<see cref="InputActions.Declare"/>) and its view in every match
-/// (<see cref="MatchParts.Register(string, Func{MatchContext, IDisposable?})"/>), on the opened surface only.
+/// (<see cref="MatchParts.Registry"/>), on the opened surface only.
 /// </summary>
 public sealed class ClientEntry : IClientMod
 {
@@ -23,12 +23,12 @@ public sealed class ClientEntry : IClientMod
         foreach (var (action, key) in FirstPersonView.Keys)
             if (InputActions.Declare(action, new InputEvent[] { new InputEventKey { PhysicalKeycode = key } }))
                 ctx.Own(new Removal(action));
-        ctx.Own(MatchParts.Register(FirstPersonView.Id, c =>
+        ctx.Register(MatchParts.Registry, FirstPersonView.Id, c =>
         {
             var view = new FirstPersonView(c);
             c.Renderer.AddChild(view);
             return view.Installed;
-        }));
+        });
     }
 
     public void OnUnload(ModContext ctx) { }

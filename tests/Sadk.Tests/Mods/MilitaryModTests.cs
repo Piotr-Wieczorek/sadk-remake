@@ -116,6 +116,23 @@ public sealed class MilitaryModTests : IDisposable
         Assert.NotNull(carrier);
         var host = MatchKit.Host(world);
         var events = new List<SimEvent>();
+        // the first wound is the carrier's component: a save holds it, and the loaded match runs on in step
+        for (int i = 0; i < 3000 && WoundsOf(world, carrier.Id) == 0; i++) events.AddRange(host.Step(1).Records.SelectMany(r => r.Events.ToArray()));
+        int wounded = WoundsOf(world, carrier.Id);
+        Assert.True(wounded > 0 && !carrier.IsDying, $"wounded {wounded}");
+        var bytes = host.Save();
+        var loaded = World.Load(set.Simulation!, set.Registry, SaveGame.Parse(bytes, set.Registry));
+        Assert.Empty(loaded.BuildWarnings);
+        Assert.Equal(wounded, WoundsOf(loaded, carrier.Id));
+        var loadedHost = MatchKit.Host(loaded);
+        loadedHost.Flush();
+        Assert.Equal(bytes, loadedHost.Save());
+        for (int i = 0; i < 20; i++)
+        {
+            events.AddRange(host.Step(1).Records.SelectMany(r => r.Events.ToArray()));
+            loadedHost.Step(1);
+            Assert.Equal(world.ComputeStateHash(), loaded.ComputeStateHash());
+        }
         for (int i = 0; i < 3000 && !carrier.IsDying; i++) events.AddRange(host.Step(1).Records.SelectMany(r => r.Events.ToArray()));
         Assert.True(carrier.IsDying, "the carrier was not killed");
         // 30 life points and the bow's damage: several arrows, some of them misses by the bow roll and the distance
@@ -131,6 +148,7 @@ public sealed class MilitaryModTests : IDisposable
         for (int i = 0; i < 200 && world.System<SettlerSystem>().ById(carrier.Id) is not null; i++)
             dying.AddRange(host.Step(1).Records.SelectMany(r => r.Events.ToArray()));
         Assert.Contains(dying.OfType<EntityRemoved>(), e => e.Id == carrier.Id && e.Reason == RemoveReason.Died);
+        Assert.Empty(world.Components.All("archery.wounds"));   // the wounds went with the carrier
         if (world.System<SettlerSystem>().SkeletonDoodad is not null)
             Assert.Contains(dying.OfType<EntityAdded>(), e => e.Kind == EntityKind.Doodad && e.Reason == AddReason.Spawned);
     }
@@ -215,6 +233,10 @@ public sealed class MilitaryModTests : IDisposable
     }
 
     // the mod's state type is the mod's; the test reads it through reflection, as the mod is loaded in its own context
+    // the mod is loaded from its folder, so its state is read by name
+    static int WoundsOf(World world, EntityId settler) =>
+        world.Components.Get<ComponentState>(settler, "archery.wounds") is { } w ? (int)w.GetType().GetProperty("Taken")!.GetValue(w)! : 0;
+
     static int ShotsOf(Building b) => (int)b.Component("archery.shooter")!.State.GetType().GetProperty("Shots")!.GetValue(b.Component("archery.shooter")!.State)!;
 
     static int CooldownOf(Building b) => (int)b.Component("archery.shooter")!.State.GetType().GetProperty("Cooldown")!.GetValue(b.Component("archery.shooter")!.State)!;
@@ -240,7 +262,7 @@ public sealed class MilitaryModTests : IDisposable
         Assert.True(world.Execute(new SetFarAllocationFactor(1f), 0).Accepted);
         Assert.True(world.Execute(new SetMediumAllocationFactor(1f), 0).Accepted);
         var b = Place(world, guardHouse, true);
-        Assert.Equal("garrisonslots.slots", military.Garrisons.PolicyOf(b.Definition).GetType().GetCustomAttribute<GarrisonPolicyAttribute>()!.Name);
+        Assert.Equal("garrisonslots.slots", military.Garrisons.PolicyOf(b.Definition).GetType().GetCustomAttribute<SlotImplementationAttribute>()!.Name);
         int limit = b.Definition.Military.SoldierLimit;
         // the default slots are the original's garrison: one soldier each
         Assert.Equal(Garrisons.Capacity(b), military.Garrisons.CapacityOf(b));
@@ -253,7 +275,7 @@ public sealed class MilitaryModTests : IDisposable
         int wanted = military.Garrisons.WantedGarrison(b);
         Assert.True(wanted > wantedBefore, $"wanted {wanted}, before {wantedBefore}");
         var host = MatchKit.Host(world);
-        host.Step(30 * (GarrisonAllocation.Period + 1));
+        host.Step(30 * (military.Config.Limits.GarrisonAllocationPeriod + 1));
         Assert.Equal(wanted, b.Military.Garrison.Count + b.Orders.Count);
         var tribe = military.Garrisons.TribeOf(0)!;
         int levelZero = b.Military.Garrison.Count(id => military.SoldierById(id) is { } s && military.LevelOf(s) == 0)
@@ -408,9 +430,9 @@ public sealed class MilitaryModTests : IDisposable
     public void TheMilitaryBoxShowsTheSlotsAndTheRingSetsOne()
     {
         if (Load("GarrisonSlotsMod", "garrisonslots") is not { } set) return;
-        var registration = RegisterSlotsBox(set);
+        RegisterSlotsBox(set);
         PlaySlotsBox(set);
-        registration.Dispose();
+        // the extension is the mod's entry: unloading takes it away, no handle kept
         Assert.True(set.Unload().Clean);
         // no selected building: the box reads nothing of the world
         Renderer.BaseSelection.Ensure();
@@ -420,12 +442,12 @@ public sealed class MilitaryModTests : IDisposable
     // the client part into the mod's context, its extension registered as its client entry does (core.game's client entry
     // needs a running Godot, so the test loads no client code through the mod set)
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static IDisposable RegisterSlotsBox(ModSet set)
+    static void RegisterSlotsBox(ModSet set)
     {
         var sim = set.Mods.Single(m => m.Id == "garrisonslots").Code.Single(a => a.GetName().Name == "GarrisonSlotsMod");
         var client = System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(sim)!
             .LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, "testmods", "GarrisonSlotsMod.Client", "bin", "GarrisonSlotsMod.Client.dll"));
-        return (IDisposable)client.GetType("GarrisonSlotsMod.SlotsBox")!.GetMethod("Register")!.Invoke(null, null)!;
+        client.GetType("GarrisonSlotsMod.SlotsBox")!.GetMethod("Register")!.Invoke(null, new object[] { set.Registries.For("garrisonslots") });
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -436,7 +458,7 @@ public sealed class MilitaryModTests : IDisposable
         var s = Renderer.BaseSelection.Selection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
             c => world.Execute(c, 0).Accepted);
         var host = MatchKit.Host(world);
-        host.Step(GarrisonAllocation.Period + 1);
+        host.Step(world.System<MilitarySystem>().Config.Limits.GarrisonAllocationPeriod + 1);
         Assert.True(s.SelectAt(b.Cell));
         Assert.Equal(SelectionKind.TerritoryBuilding, s.Kind);
         MilitaryBoxPart Read() =>
@@ -512,8 +534,8 @@ public sealed class MilitaryModTests : IDisposable
         Assert.Equal(0.5, strikes.SuperiorityRule.Superiority(new GroupSuperiorityQuery(0, 3, view)));
         Assert.Equal(StrikeRules.Superiority, strikes.SuperiorityRule.Superiority(new GroupSuperiorityQuery(1, 3, view)));
         // three standing swordsmen deal twice one soldier's net damage (armour 0), with the original's 0.2 1.4 times
-        Assert.Equal(2.0, 3 * StrikeRules.StrikeMultiplier(0, 3, 10, 0, true, 0.5), 5);
-        Assert.Equal(1.4, 3 * StrikeRules.StrikeMultiplier(0, 3, 10, 0, true), 5);
+        Assert.Equal(2.0, 3 * StrikeRules.StrikeMultiplier(false, 3, 10, 0, true, 0.5), 5);
+        Assert.Equal(1.4, 3 * StrikeRules.StrikeMultiplier(false, 3, 10, 0, true), 5);
     }
 
     [Heavy]

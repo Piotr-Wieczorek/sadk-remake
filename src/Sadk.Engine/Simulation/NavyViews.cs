@@ -230,3 +230,18 @@ public interface INavyQueries
 /// <param name="Owner">The new owner, −1 for none.</param>
 [ModApi]
 public sealed record HarbourLinked(EntityId Harbour, EntityId Flag, int Owner) : SimEvent;
+
+/// <summary>
+/// A ship's condition changed (docs/remake/mod-api.md M5, api-27, mod-surface.md N7): the ferry's step lowers it by one while the
+/// ship lies still without a tile and a route, and raises it by one up to 100 otherwise (<c>ai::navy::NavyCondition::Update</c>
+/// S 005bdc30); a ship that begins to sink drops to −100 (<c>Ship::BeginSinking</c> S 005bb010); a mod damages or repairs it
+/// (the remake's operations). Made while wanted (<see cref="World.Wants{T}"/>): every still tick of every ship below 100 or
+/// decaying changes it.
+/// </summary>
+/// <param name="Ship">the ship</param>
+/// <param name="Owner">its owner</param>
+/// <param name="Condition">the condition after the change (100 at the start; below 1 the ship sinks)</param>
+/// <param name="Change">the change</param>
+/// <param name="Source">who damaged or repaired it (a mod's operation names it); none for the ferry's own change</param>
+[ModApi(Since = "0.4")]
+public sealed record ShipConditionChanged(EntityId Ship, int Owner, int Condition, int Change, EntityId Source) : SimEvent;

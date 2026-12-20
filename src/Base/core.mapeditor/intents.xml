@@ -82,7 +82,8 @@
       <Set name="id" value="core.mapeditor.file.importdng"/>
       <Set name="menu" value="file"/>
       <Set name="text" value="!core.mapeditor.item.file.importdng"/>
-      <Set name="emit" value="core.mapeditor.import.dng"/>
+      <Set name="emit" value="core.mapeditor.import"/>
+      <Set name="params" value="id=core.mapeditor.dng"/>
       <Set name="order" value="300"/>
     </On>
     <On id="core.mapeditor.item.file.format" event="engine.start" emit="core.mapeditor.addmenuitem">

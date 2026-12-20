@@ -21,6 +21,16 @@ public sealed record UpgradeBlockReason(EntityId Building) : IWorldQuery<int>
 }
 
 /// <summary>
+/// The building type a building is upgraded to (<see cref="IUpgradeQueries.GetUpgradeTarget"/>: the rule
+/// <c>village.upgradeTarget</c>), null for none or without the village's queries.
+/// </summary>
+[ModApi(Since = "0.4")]
+public sealed record UpgradeTargetOf(EntityId Building) : IWorldQuery<RegistryEntry?>
+{
+    public RegistryEntry? Answer(IWorldView live) => live.View<IUpgradeQueries>()?.GetUpgradeTarget(Building);
+}
+
+/// <summary>
 /// Why a flag cannot be removed (<see cref="IStreetNetQueries.GetRemoveBlockReason"/>), 0 when it can; −1 without the street
 /// net's queries.
 /// </summary>

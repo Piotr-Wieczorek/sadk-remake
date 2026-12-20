@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Core.MapEditor.Mirror;
 using Godot;
 using Sadk.Engine.Intents;
@@ -11,12 +12,14 @@ public sealed partial class MapEditorMod
     /// The Mirror mode (docs/remake/map-editor.md §3.4; <see cref="MirrorMode"/>), after Rotate on the icon bar; the Edit menu's
     /// "Mirror map" chooses it.
     /// </summary>
-    partial void LoadMirror(List<IDisposable> registrations)
+    partial void LoadMirror(Registrar to, List<IDisposable> registrations)
     {
-        registrations.Add(MapEditorParts.Modes.Register(new EditorModeType(MirrorMode.Id, "!core.mapeditor.mode.mirror", 950, c => new MirrorMode(c))
+        to.Register(MapEditorParts.Modes, new EditorModeType(MirrorMode.Id, "!core.mapeditor.mode.mirror", 950, c => new MirrorMode(c))
         {
-            Key = Key.I, Icon = "mapeditor/icons/mirror.svg",
-        }));
+            Key = Key.I, Icon = "mapeditor/icons/mirror.svg", Keep = MirrorMode.Keep,
+        });
+        foreach (var shortcut in MirrorShortcuts.Own) to.Register(MirrorShortcuts.Registry, shortcut);
+        foreach (var row in MirrorRowKinds.Own) to.Register(MirrorRowKinds.Registry, row);
     }
 
     // the Mirror mode, chosen when it is not
@@ -31,9 +34,10 @@ public sealed partial class MapEditorMod
     /// <c>core.mapeditor.mirror.fair {parts?, turned?, angle?, preset?, across?, fit?, original?, off?, x?, y?}</c>: Mirror's "Make
     /// the map fair" (map-editor.md §3.4) with a symmetry (<see cref="MirrorSymmetry"/>): <c>parts</c> 2, 3, 4 or 6, <c>turned</c>
     /// the copies turned rather than mirrored, <c>angle</c> the first line's from upright, counter-clockwise, in degrees (the nearest
-    /// offered, <see cref="MirrorSymmetry.Nearest"/>); or a shortcut, <c>preset</c> <c>leftright</c>, <c>topbottom</c>,
-    /// <c>halfturn</c> (cut between top and bottom with <c>across</c>), <c>quartersmirrored</c>, <c>quartersturned</c>,
-    /// <c>tilted30</c>, <c>tilted60</c> or <c>tiltedquarters</c>. <c>fit</c> the line's choice (0 the recommended); <c>original</c>
+    /// offered, <see cref="MirrorSymmetry.Nearest"/>); or a shortcut by its id (<see cref="MirrorShortcuts.Registry"/>), <c>preset</c>
+    /// <c>leftright</c>, <c>topbottom</c>, <c>halfturn</c> (cut between top and bottom with <c>across</c>, a shortcut's
+    /// <see cref="MirrorShortcut.Across"/>), <c>quartersmirrored</c>, <c>quartersturned</c>, <c>tilted30</c>, <c>tilted60</c>,
+    /// <c>tiltedquarters</c> or a mod's. <c>fit</c> the line's choice (0 the recommended); <c>original</c>
     /// the part (MirrorPlan's numbering: halves 0 and 1, quarters x side + 2 · y side, the parts about a cell counter-clockwise from
     /// the first line); <c>off</c> the parts whose copies are switched off ("1,3"); <c>x</c>, <c>y</c> the cell the lines go
     /// through (without them, the map's middle).
@@ -43,9 +47,8 @@ public sealed partial class MapEditorMod
     {
         MirrorSymmetry symmetry;
         if (p.Parts is { } parts) symmetry = MirrorSymmetry.Nearest(parts, p.Turned ?? false, p.Angle ?? 0);
-        else if (Enum.GetValues<MirrorPreset>().Where(x => string.Equals(x.ToString(), p.Preset, StringComparison.OrdinalIgnoreCase))
-                     .Select(x => (MirrorPreset?)x).FirstOrDefault() is { } preset)
-            symmetry = MirrorSymmetry.Of(preset, p.Across ?? false);
+        else if (MirrorShortcuts.Find(p.Preset) is { } shortcut)
+            symmetry = p.Across == true && shortcut.Across is { } across ? across : shortcut.Symmetry;
         else return;
         var off = (p.Off ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(x => int.TryParse(x, out int k) ? k : -1).ToList();

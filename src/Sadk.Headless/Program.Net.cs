@@ -193,8 +193,16 @@ static partial class Program
         // --lan: the LAN game (docs/remake/multiplayer.md §2): the host announces its room from its socket to the network.ini
         // broadcast port, the joiner searches the network and joins the first game it finds (--game=<name>: the one of that name)
         bool lan = opts.ContainsKey("lan");
-        // the match transport is the UDP link; --transport=tcp the plain TCP link of the tests
-        bool useTcp = !lan && string.Equals(opts.GetValueOrDefault("transport"), "tcp", StringComparison.OrdinalIgnoreCase);
+        // the match transport is the UDP link; --transport=tcp the plain TCP link of the tests; any other name a link of the
+        // registry (NetLinks: engine.udp, engine.tcp, a mod's)
+        string? linkName = opts.GetValueOrDefault("transport") is { Length: > 0 } tn && !lan ? tn : null;
+        bool useTcp = string.Equals(linkName, "tcp", StringComparison.OrdinalIgnoreCase);
+        NetLinkKind? namedLink = linkName is null || useTcp || string.Equals(linkName, "udp", StringComparison.OrdinalIgnoreCase) ? null : NetLinks.For(linkName);
+        if (linkName is not null && !useTcp && namedLink is null && !string.Equals(linkName, "udp", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine($"[net] error: no link named {linkName} (links: udp, tcp, {string.Join(", ", NetLinks.Names)})");
+            return 1;
+        }
         // --loss=<percent>: the UDP socket drops that share of what arrives (an impaired network, for measurements)
         var network = new UdpNodeOptions { LossPercent = IntOption(opts, "loss", 0), LossSeed = IntOption(opts, "loss-seed", 0) };
         var ini = vfs.Find(NetworkIni.FileName) is { } iniEntry ? NetworkIni.Parse(vfs.ReadAllBytes(iniEntry)) : new NetworkIni();
@@ -219,7 +227,7 @@ static partial class Program
             ReconnectSeconds = SecondsOption(opts, "reconnect", 60) ?? 0,
             Reconnector = ReconnectorOption(opts, ini.Reconnector),
         };
-        Console.WriteLine($"[{tag}] transport {(useTcp ? "tcp" : network.LossPercent > 0 ? $"udp, {network.LossPercent} % loss" : "udp")}, content hash {options.ContentHash:x8}, protocol {options.ProtocolVersion:x8}");
+        Console.WriteLine($"[{tag}] transport {(namedLink is not null ? linkName : useTcp ? "tcp" : network.LossPercent > 0 ? $"udp, {network.LossPercent} % loss" : "udp")}, content hash {options.ContentHash:x8}, protocol {options.ProtocolVersion:x8}");
 
         LoadedMap? map = null;
         NetSession? session = null;
@@ -244,7 +252,12 @@ static partial class Program
                     : IPAddress.TryParse(hostAddr, out var parsedIp) ? parsedIp : IPAddress.Loopback;
                 INetLink link;
                 int boundPort;
-                if (useTcp)
+                if (namedLink is not null)
+                {
+                    link = namedLink.Listen(new NetLinkListen(bindIp, port));
+                    boundPort = link is IListeningLink listening ? listening.Port : port;
+                }
+                else if (useTcp)
                 {
                     var tcp = TcpLink.Listen(bindIp, port);
                     link = tcp;
@@ -297,7 +310,8 @@ static partial class Program
             {
                 if (lan) (hostAddr, port) = FindLanGame(ini, opts.GetValueOrDefault("game"), clock, wait);
                 INetLink link;
-                if (useTcp) link = TcpLink.Connect(hostAddr, port, TimeSpan.FromSeconds(wait));
+                if (namedLink is not null) link = namedLink.Connect(new NetLinkConnect(new IPEndPoint(NetAddress.Resolve(hostAddr), port), LinkPath.Direct, TimeSpan.FromSeconds(wait)));
+                else if (useTcp) link = TcpLink.Connect(hostAddr, port, TimeSpan.FromSeconds(wait));
                 else if (rendezvousServer is not null)
                 {
                     var rungs = LadderOption(opts);
@@ -368,7 +382,7 @@ static partial class Program
                 }
                 map = MatchMaps.Load(vfs, set.Registry, found.Path);
             }
-            localSetup = session.BuildRoomSetup(map.Ref, tribe => NetSession.NationForTribe(set.Registry, tribe));
+            localSetup = session.BuildRoomSetup(map.Ref);
         }
         else
         {
@@ -422,7 +436,9 @@ static partial class Program
             session.Dispose();
             return 1;
         }
-        var host = new SimHost(world, session, HostOptions());
+        // the mods' transports wrap the session (docs/remake/multiplayer.md §2 "Links")
+        var transport = CommandTransports.Apply(session, localSetup, session.LocalSlot);
+        var host = new SimHost(world, transport, HostOptions());
         Attach(world);
         host.Flush();
         Console.WriteLine($"[{tag}] player {session.LocalPlayer} on {map.Ref.Path}, game seed {localSetup.GameSeed:x8}; net tick 0 check {host.Log.Checksums[0].Value}, state hash {world.ComputeStateHash():x8}, {world.CheckParts.Count} parts in turn");
@@ -452,7 +468,7 @@ static partial class Program
             world = World.Load(catalog, set.Registry, save, scriptSource);
             // the host's world is the host's: what this side played as parted is gone with its own
             tainted = false;
-            host = SimHost.Resume(world, session, HostOptions(), load.At);
+            host = SimHost.Resume(world, CommandTransports.Apply(session, world.Setup, session.LocalSlot), HostOptions(), load.At);
             Attach(world);
             host.Flush();
             session.ResyncDone(load.Round);
@@ -466,7 +482,7 @@ static partial class Program
             save.Seats = localSetup.Slots.Select(s => s.Kind).ToArray();
             world = World.Load(catalog, set.Registry, save, scriptSource);
             tainted = false;
-            host = SimHost.Resume(world, session, HostOptions(), at with { Tick = world.Tick });
+            host = SimHost.Resume(world, CommandTransports.Apply(session, world.Setup, session.LocalSlot), HostOptions(), at with { Tick = world.Tick });
             Attach(world);
             host.Flush();
             session.ProvideMatchLoad(at, world.Tick, host.Save());

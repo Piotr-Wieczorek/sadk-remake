@@ -21,14 +21,10 @@ public sealed class GarrisonAllocation : MilitaryPart
     Garrisons Garrisons => Military.Garrisons;
 
     /// <summary>
-    /// <c>Allocation+4</c>: 20 from the constructor; a pass runs when it is 0, then it is 20 again (S 00574a00).
+    /// <c>Allocation+4</c>: 20 from the constructor (<see cref="MilitaryLimitsSection.GarrisonAllocationPeriod"/> when the military
+    /// starts); a pass runs when it is 0, then it is the period again (S 00574a00).
     /// </summary>
-    public int Countdown { get; internal set; } = Period;
-
-    /// <summary>
-    /// The allocation's countdown reset (S 00574a00: <c>0x14</c>).
-    /// </summary>
-    public const int Period = 20;
+    public int Countdown { get; internal set; } = 20;
 
     // ── allocation (every 21st update) ─────────────────────────────────────────────────────────────────────────────────
 
@@ -44,6 +40,7 @@ public sealed class GarrisonAllocation : MilitaryPart
     /// ends the process (<c>Soldiers::GetSoldierObject</c> → <c>_invalid_parameter</c>); here nobody is dismissed then
     /// (military.md §10 Q4).
     /// </para>
+    /// [decision: closed — a step of the military's tick; the wanted size is the garrison policy's]
     /// </summary>
     internal void Update()
     {
@@ -52,13 +49,25 @@ public sealed class GarrisonAllocation : MilitaryPart
             Countdown--;
             return;
         }
-        foreach (var b in Village.TerritoryBuildings.ToArray())
+        // the buildings as they were at the start (an allocation may remove one), in a list of its own
+        var buildings = updateBuildings;
+        buildings.AddRange(Village.TerritoryBuildings);
+        try
         {
-            if (b.Definition.Depot || !b.Finished || b.Fight.IsValid) continue;
-            AllocateBuilding(b);
+            foreach (var b in buildings)
+            {
+                if (b.Definition.Depot || !b.Finished || b.Fight.IsValid) continue;
+                AllocateBuilding(b);
+            }
         }
-        Countdown = Period;
+        finally
+        {
+            buildings.Clear();
+        }
+        Countdown = Config.Limits.GarrisonAllocationPeriod;
     }
+
+    readonly List<Building> updateBuildings = new();
 
     void AllocateBuilding(Building b)
     {

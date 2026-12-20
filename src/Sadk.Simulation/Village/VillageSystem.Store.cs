@@ -45,6 +45,7 @@ public sealed partial class VillageSystem : ISaveSection
     /// The remains (<c>StoreRemains</c> S 00557b60; <c>StoreRemainsBody</c> S 00557c10 in the checksum writes the same): the
     /// count, per remains in ascending id the remains type's and the building type's property ids and the record
     /// (<see cref="Remains.Save"/>).
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void WriteRemains(SaveWriter w)
     {
@@ -61,6 +62,7 @@ public sealed partial class VillageSystem : ISaveSection
     /// <c>OrderSystem::Store</c> S 00561f90 (<c>Order System</c> v1): the enabled flag (the remake has none: always set), the
     /// count, each order's record (<see cref="SettlerOrder.Save"/>). The order index follows in the order system's tail
     /// (<see cref="OrderIndexTail"/>).
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void SaveOrders(SaveWriter w)
     {
@@ -68,7 +70,10 @@ public sealed partial class VillageSystem : ISaveSection
         w.Bool(true);
         w.Count(orders.Count);
         foreach (var o in orders) o.Save(w);
-        if (w.Tails is not null) SaveOrderIndex(w.Tail(OrderIndexTail, 0));
+        if (w.Tails is null) return;
+        SaveOrderIndex(w.Tail(OrderIndexTail, 0));
+        if (CategoryTable.Length > OrderCategory.BaseCount || orders.Exists(o => o.OwnCategory is not null))
+            SaveOrderCategories(w.Tail(OrderCategoriesTail, 0));
     }
 
     /// <summary>
@@ -85,75 +90,156 @@ public sealed partial class VillageSystem : ISaveSection
     /// </summary>
     public const string OrderIndexTail = "village.orderindex";
 
+    /// <summary>
+    /// The kind of the order system's second record tail, written only when the match has a mod's order category
+    /// (<see cref="OrderCategory"/>) or an order a mod placed under a category (<see cref="SettlerOrder.OwnCategory"/>), so the
+    /// base game's saves do not change: the mods' categories by name, each with its buckets of players 0..7 as
+    /// <see cref="OrderIndexTail"/> holds the base game's, then the orders with a category of their own (id, category name).
+    /// </summary>
+    public const string OrderCategoriesTail = "village.ordercategories";
+
     void SaveOrderIndex(SaveWriter t)
     {
-        foreach (var entries in orderIndex)
+        var index = OrderIndex;
+        for (int player = 0; player < 8; player++)
+            for (int c = 0; c < OrderCategory.BaseCount; c++) SaveBucket(t, index[player, c]);
+    }
+
+    static void SaveBucket(SaveWriter t, List<OrderEntry> entries)
+    {
+        t.Count(entries.Count);
+        foreach (var e in entries)
         {
-            t.Count(entries.Count);
-            foreach (var e in entries)
-            {
-                t.Entry(e.Good);
-                t.Count(e.Orders.Count);
-                foreach (var o in e.Orders) t.Int64(o.Id.Value);
-            }
+            t.Entry(e.Good);
+            t.Count(e.Orders.Count);
+            foreach (var o in e.Orders) t.Int64(o.Id.Value);
+        }
+    }
+
+    void SaveOrderCategories(SaveWriter t)
+    {
+        var table = CategoryTable;
+        var index = OrderIndex;
+        t.Count(table.Length - OrderCategory.BaseCount);
+        for (int c = OrderCategory.BaseCount; c < table.Length; c++)
+        {
+            t.String(table[c].Name);
+            for (int player = 0; player < 8; player++) SaveBucket(t, index[player, c]);
+        }
+        var own = orders.FindAll(o => o.OwnCategory is not null);
+        t.Count(own.Count);
+        foreach (var o in own)
+        {
+            t.Int64(o.Id.Value);
+            t.String(o.OwnCategory!.Name);
         }
     }
 
     // the index a save's tail holds, by bucket in the array's order (player-major): each entry's good and order ids
     List<(RegistryEntry Good, long[] Orders)>[]? savedIndex;
 
+    // the second tail: the mods' categories with their buckets (player-major), and the orders' own categories by order id
+    (List<(string Name, List<(RegistryEntry Good, long[] Orders)>[] Buckets)> Categories, List<(long Order, string Category)> Own)? savedCategories;
+
     static List<(RegistryEntry Good, long[] Orders)>[] LoadOrderIndex(SaveReader t)
     {
-        var buckets = new List<(RegistryEntry, long[])>[8 * OrderCategories];
-        for (int i = 0; i < buckets.Length; i++)
-        {
-            var list = buckets[i] = new();
-            for (int n = t.Count(8); n > 0; n--)
-            {
-                var good = t.Entry(BaseKinds.Good) ?? throw t.Fail("an entry of the order index without a good");
-                var ids = new long[t.Count(8)];
-                for (int k = 0; k < ids.Length; k++) ids[k] = t.Int64();
-                list.Add((good, ids));
-            }
-        }
+        var buckets = new List<(RegistryEntry, long[])>[8 * OrderCategory.BaseCount];
+        for (int i = 0; i < buckets.Length; i++) buckets[i] = LoadBucket(t);
         return buckets;
+    }
+
+    static List<(RegistryEntry Good, long[] Orders)> LoadBucket(SaveReader t)
+    {
+        var list = new List<(RegistryEntry, long[])>();
+        for (int n = t.Count(8); n > 0; n--)
+        {
+            var good = t.Entry(BaseKinds.Good) ?? throw t.Fail("an entry of the order index without a good");
+            var ids = new long[t.Count(8)];
+            for (int k = 0; k < ids.Length; k++) ids[k] = t.Int64();
+            list.Add((good, ids));
+        }
+        return list;
+    }
+
+    static (List<(string, List<(RegistryEntry, long[])>[])>, List<(long, string)>) LoadOrderCategories(SaveReader t)
+    {
+        var categories = new List<(string, List<(RegistryEntry, long[])>[])>();
+        for (int n = t.Count(4); n > 0; n--)
+        {
+            string name = t.String();
+            var buckets = new List<(RegistryEntry, long[])>[8];
+            for (int player = 0; player < 8; player++) buckets[player] = LoadBucket(t);
+            categories.Add((name, buckets));
+        }
+        var own = new List<(long, string)>();
+        for (int n = t.Count(8); n > 0; n--) own.Add((t.Int64(), t.String()));
+        return (categories, own);
+    }
+
+    // the orders' own categories as the second tail names them (before the post-load indexes them)
+    void RestoreOwnCategories(List<(long Order, string Category)> own, SaveLoad load)
+    {
+        foreach (var (id, name) in own)
+        {
+            if (orders.Find(o => o.Id.Value == id) is not { } o) load.Warn($"the order {id} of category {name} is not in the order system");
+            else if (CategoryNamed(name) is not { } category) load.Warn($"order {id}: its category {name} is not registered (a mod is off); its target decides");
+            else o.OwnCategory = category;
+        }
     }
 
     // the order index as the save's tail holds it, after the original's rebuild (which resolved the street orders' flags): every
     // bucket emptied and filled again in the saved order; an order is registered under the first bucket it is in (category 1
     // before its copy in category 2)
-    void RestoreOrderIndex(List<(RegistryEntry Good, long[] Orders)>[] saved, SaveLoad load)
+    void RestoreOrderIndex(List<(RegistryEntry Good, long[] Orders)>[] saved,
+        List<(string Name, List<(RegistryEntry Good, long[] Orders)>[] Buckets)>? savedMods, SaveLoad load)
     {
         var byId = new Dictionary<long, SettlerOrder>(orders.Count);
         foreach (var o in orders)
         {
             byId[o.Id.Value] = o;
             o.IndexPlayer = -1;
-            o.IndexCategory = -1;
+            o.IndexCategory = null;
         }
+        var index = OrderIndex;
+        foreach (var bucket in index) bucket.Clear();
+        var table = CategoryTable;
         for (int player = 0; player < 8; player++)
-            for (int category = 0; category < OrderCategories; category++)
+            for (int c = 0; c < OrderCategory.BaseCount; c++)
+                RestoreBucket(index[player, c], saved[player * OrderCategory.BaseCount + c], player, table[c], byId, load);
+        foreach (var (name, buckets) in savedMods ?? new())
+        {
+            if (CategoryNamed(name) is not { } category)
             {
-                var entries = orderIndex[player, category];
-                entries.Clear();
-                foreach (var (good, ids) in saved[player * OrderCategories + category])
-                {
-                    var entry = new OrderEntry(good);
-                    entries.Add(entry);
-                    foreach (long id in ids)
-                    {
-                        if (!byId.TryGetValue(id, out var o))
-                        {
-                            load.Warn($"the order index names the order {id}, which the order system does not have");
-                            continue;
-                        }
-                        entry.Orders.Add(o);
-                        if (o.IndexPlayer >= 0) continue;
-                        o.IndexPlayer = player;
-                        o.IndexCategory = category;
-                    }
-                }
+                load.Warn($"the order index holds the category {name}, which no mod of the match registers");
+                continue;
             }
+            for (int player = 0; player < 8; player++)
+                RestoreBucket(index[player, category.Index], buckets[player], player, category, byId, load);
+        }
+    }
+
+    // a bucket filled again in the saved order; an order is registered under the first bucket it is in, in the categories'
+    // order (the original's 1 before its copy in 2: a category is also indexed only under a later one)
+    static void RestoreBucket(List<OrderEntry> entries, List<(RegistryEntry Good, long[] Orders)> saved, int player, OrderCategory category,
+        Dictionary<long, SettlerOrder> byId, SaveLoad load)
+    {
+        foreach (var (good, ids) in saved)
+        {
+            var entry = new OrderEntry(good);
+            entries.Add(entry);
+            foreach (long id in ids)
+            {
+                if (!byId.TryGetValue(id, out var o))
+                {
+                    load.Warn($"the order index names the order {id}, which the order system does not have");
+                    continue;
+                }
+                entry.Orders.Add(o);
+                if (o.IndexPlayer >= 0) continue;
+                o.IndexPlayer = player;
+                o.IndexCategory = category;
+            }
+        }
     }
 
     /// <summary>
@@ -176,7 +262,7 @@ public sealed partial class VillageSystem : ISaveSection
         sacrificeBuildings.Clear();
         remains.Clear();
         orders.Clear();
-        foreach (var bucket in orderIndex) bucket.Clear();
+        foreach (var bucket in OrderIndex) bucket.Clear();
         loaded = new();
 
         r.Section("VillageSystem", 0);
@@ -242,6 +328,7 @@ public sealed partial class VillageSystem : ISaveSection
         for (int i = 0; i < n; i++) orders.Add(SettlerOrder.Load(r, ById, load));
         if (version == 0) r.UInt32();
         savedIndex = r.Tails is not null && r.Tail(OrderIndexTail, 0) is { } tail ? LoadOrderIndex(tail) : null;
+        savedCategories = r.Tails is not null && r.Tail(OrderCategoriesTail, 0) is { } more ? LoadOrderCategories(more) : null;
     }
 
     /// <summary>
@@ -272,11 +359,12 @@ public sealed partial class VillageSystem : ISaveSection
         var transport = TransportSys;
         foreach (var (b, links) in loaded ?? new())
         {
-            if (map.InMap(b.Cell)) map.SetObject(b.Cell, CellLayer.Building, b.Id);
+            if (map.InMap(b.Cell)) map.SetObject(b.Cell, EntityKind.Building, b.Id);
             PairRequests(b, links, transport, load);
             IndexBuilding(b);
         }
         var net = World.TryGetSystem<StreetNetSystem>(out var n) ? n : null;
+        if (savedCategories is { } more) RestoreOwnCategories(more.Own, load);
         foreach (var o in orders)
         {
             int player = -1;
@@ -298,8 +386,9 @@ public sealed partial class VillageSystem : ISaveSection
             }
             IndexOrder(o, player);
         }
-        if (savedIndex is { } index) RestoreOrderIndex(index, load);
+        if (savedIndex is { } index) RestoreOrderIndex(index, savedCategories?.Categories, load);
         savedIndex = null;
+        savedCategories = null;
         foreach (var b in buildings)
         {
             World.Emit(b.Added(AddReason.Loaded));
@@ -356,6 +445,7 @@ public sealed partial class VillageSystem : ISaveSection
     /// <c>StoreRemainsBody</c> S 00557c10 (the remains as the save writes them, <c>Remains::StoreBody</c> S 005641c0 being
     /// <c>Remains::Store</c> S 005640e0 without its tag); <c>OrderSystem::WriteOrders</c> S 00562030 (the orders without the
     /// enabled flag).
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void WriteChecksumRecord(SaveWriter w, ulong next)
     {

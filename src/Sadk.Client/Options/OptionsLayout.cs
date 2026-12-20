@@ -154,7 +154,10 @@ public sealed class OptionsPlan
 public static class OptionsLayout
 {
     // a switch's two entries
-    static readonly string[] OffOn = ["!Off", "!On"];
+    /// <summary>
+    /// A switch's two entries.
+    /// </summary>
+    public static IReadOnlyList<string> OffOn { get; } = ["!Off", "!On"];
 
     /// <summary>
     /// The y of the first bar on a page [the remake's own].
@@ -228,15 +231,6 @@ public static class OptionsLayout
         [EngineOptions.Item<AudioSettings>(nameof(AudioSettings.Music))] = "musicVol",
         [EngineOptions.Item<AudioSettings>(nameof(AudioSettings.Effects))] = "effectVol",
         [EngineOptions.Item<AudioSettings>(nameof(AudioSettings.Interface))] = "interfaceVol",
-    };
-
-    /// <summary>
-    /// The prefix of a remake control's name by the engine section it shows a setting of (<c>gfxShadows</c>, <c>winMode</c>).
-    /// </summary>
-    public static IReadOnlyDictionary<Type, string> ControlPrefixes { get; } = new Dictionary<Type, string>
-    {
-        [typeof(RenderSettings)] = "gfx", [typeof(WindowSettings)] = "win", [typeof(AudioSettings)] = "aud", [typeof(InterfaceSettings)] = "ifc",
-        [typeof(NetworkSettings)] = "net", [typeof(UpdateSettings)] = "upd",
     };
 
     /// <summary>
@@ -315,19 +309,19 @@ public static class OptionsLayout
                 var action = item[EngineOptions.InputPrefix.Length..];
                 return (KeyBinding("key" + KeyName(action), ActionLabel(action, src.HasText)), new[] { item });
             }
-            if (EngineOptions.SettingOf(item) is var (type, s))
+            if (EngineOptions.Sections.SettingOf(item) is var (section, s))
             {
                 if (OriginalEngineControls.TryGetValue(item, out var original)) return (Original(original), new[] { item });
-                string name = ControlPrefixes[type] + s.Name;
-                if (type == typeof(WindowSettings) && s.Name == nameof(WindowSettings.Screen))
-                    return (Combo(name, src.Screens, "!engine.window.screen"), new[] { item });
+                var engine = OptionsItem.OfEngine(section, s, src.HasText);
+                if (section.Type == typeof(WindowSettings) && s.Name == nameof(WindowSettings.Screen))
+                    return (Combo(engine.ControlName, src.Screens, "!engine.window.screen"), new[] { item });
                 // a volume of the remake's beside the original's four, made as theirs
-                if (type == typeof(AudioSettings) && s.Type == typeof(float))
-                    return (VolumeSlider(name, s.TextKey), new[] { item });
-                return (Generic(ControlPrefixes[type], type, s.Name, src.HasText), new[] { item });
+                if (section.Type == typeof(AudioSettings) && s.Type == typeof(float))
+                    return (VolumeSlider(engine.ControlName, s.TextKey), new[] { item });
+                return (Element(engine), new[] { item });
             }
             if (src.Mods?.Find(item) is { } d)
-                return (CoreGameSettings.OriginalControls.TryGetValue(d.Name, out var original) ? Original(original) : ModElement(d, src.HasText),
+                return (CoreGameSettings.OriginalControls.TryGetValue(d.Name, out var original) ? Original(original) : Element(OptionsItem.OfMod(d, src.HasText)),
                         new[] { d.Name });
             return (null, Array.Empty<string>());
         }
@@ -607,49 +601,9 @@ public static class OptionsLayout
                 new XElement("text", new XAttribute("content", labelKey))));
 
     /// <summary>
-    /// The element of an engine setting: a combo box for a switch, an enum or a list of numbers, a slider for a range; null for
-    /// another kind.
+    /// A typed item's element: the control of the kind that shows it (<see cref="OptionsControlKinds.Of"/>), null for none.
     /// </summary>
-    public static XElement? Generic(string prefix, Type section, string property, Func<string, bool> hasText)
-    {
-        var s = SettingsSchema.Of(section).Find(property);
-        if (s is null) return null;
-        string name = prefix + s.Name;
-        if (s.Type == typeof(bool)) return Combo(name, OffOn, s.TextKey);
-        if (s.Type.IsEnum) return Combo(name, Enum.GetValues(s.Type).Cast<object>().Select(s.ValueKey).ToList(), s.TextKey);
-        if (s.IsInteger && s.Choices is { Length: > 0 } choices)
-            return Combo(name, choices.Select(c => hasText(s.ChoiceKey(c)) ? s.ChoiceKey(c) : c.ToString(CultureInfo.InvariantCulture)).ToList(), s.TextKey);
-        if (s.IsNumber && s.HasRange)
-        {
-            var (snap, format) = SliderOf(s);
-            return RangeSlider(name, s.TextKey, s.Min, s.Max, snap, format);
-        }
-        return null;
-    }
-
-    /// <summary>
-    /// A mod setting's control: a combo box for a switch or a list of choices, a slider for a number with a range, an edit
-    /// field otherwise.
-    /// </summary>
-    public static XElement ModElement(SettingDeclaration d, Func<string, bool> hasText)
-    {
-        string name = "mod" + KeyName(d.Name), label = ModLabel(d, hasText);
-        if (d.Default is bool) return Combo(name, OffOn, label);
-        if (d.Choices is { Count: > 0 } choices)
-            return Combo(name, choices.Select(c => hasText($"!{d.Name}.{c}") ? $"!{d.Name}.{c}" : c).ToList(), label);
-        if (d.HasRange && d.IsNumber)
-        {
-            var (snap, format) = ModSlider(d);
-            return RangeSlider(name, label, d.Min, d.Max, snap, format);
-        }
-        return Edit(name, label);
-    }
-
-    /// <summary>
-    /// A mod number's slider: a position per whole number for an integer (at most 201), a hundredth of the range for a fraction.
-    /// </summary>
-    public static (int SnapCount, string Format) ModSlider(SettingDeclaration d) =>
-        d.Default is int ? ((d.Max - d.Min) is >= 1 and <= 200 ? (int)(d.Max - d.Min) + 1 : 0, "%.0f") : (101, "%.2f");
+    public static XElement? Element(OptionsItem item) => OptionsControlKinds.Of(item)?.Element(item);
 
     /// <summary>
     /// A name made of letters, digits and underscores (for an element's name).
@@ -661,35 +615,35 @@ public static class OptionsLayout
     /// </summary>
     public static string ActionLabel(string action, Func<string, bool> hasText) => hasText("!" + action) ? "!" + action : action;
 
-    static string ModLabel(SettingDeclaration d, Func<string, bool> hasText) =>
-        hasText("!" + d.Name) ? "!" + d.Name : d.Description.Length > 0 ? d.Description : d.Name;
-
     /// <summary>
-    /// The slider's snap positions for a setting's range and step (one per step, at most 201; 0 for none beyond that), and
-    /// the value text's format by the step's size.
+    /// The slider's snap positions for a setting's range and step (one per step, at most 201; 0 for none beyond that), and the
+    /// value text's format by the step's size; a setting without a step (a mod's) a position per whole number for an integer
+    /// (at most 201) and a hundredth of the range for a fraction.
     /// </summary>
-    public static (int SnapCount, string Format) SliderOf(SettingInfo s)
+    public static (int SnapCount, string Format) SliderOf(SettingDescriptor d)
     {
-        double steps = (s.Max - s.Min) / s.Step;
+        if (double.IsNaN(d.Step))
+            return d.Default is int ? ((d.Max - d.Min) is >= 1 and <= 200 ? (int)(d.Max - d.Min) + 1 : 0, "%.0f") : (101, "%.2f");
+        double steps = (d.Max - d.Min) / d.Step;
         int snap = steps >= 1 && steps <= 200 ? (int)Math.Round(steps) + 1 : 0;
-        string format = s.IsInteger || s.Step >= 1 ? "%.0f" : s.Step >= 0.1 ? "%.1f" : "%.2f";
+        string format = d.Default is int || d.Step >= 1 ? "%.0f" : d.Step >= 0.1 ? "%.1f" : "%.2f";
         return (snap, format);
     }
 
     /// <summary>
     /// The slider position 0..1 of a setting's value.
     /// </summary>
-    public static float SliderValue(SettingInfo s, double value) =>
-        s.Max > s.Min ? (float)Math.Clamp((value - s.Min) / (s.Max - s.Min), 0, 1) : 0f;
+    public static float SliderValue(SettingDescriptor d, double value) =>
+        d.Max > d.Min ? (float)Math.Clamp((value - d.Min) / (d.Max - d.Min), 0, 1) : 0f;
 
     /// <summary>
-    /// A setting's value at slider position <paramref name="v"/>: on its range, rounded to its step.
+    /// A setting's value at slider position <paramref name="v"/>: on its range, rounded to its step where it has one.
     /// </summary>
-    public static object SettingValue(SettingInfo s, float v)
+    public static object SettingValue(SettingDescriptor d, float v)
     {
-        double x = s.Min + (s.Max - s.Min) * v;
-        if (s.Step > 0) x = s.Min + Math.Round((x - s.Min) / s.Step) * s.Step;
-        return s.FromNumber(Math.Clamp(x, s.Min, s.Max));
+        double x = d.Min + (d.Max - d.Min) * v;
+        if (d.Step > 0) x = d.Min + Math.Round((x - d.Min) / d.Step) * d.Step;
+        return d.FromNumber(Math.Clamp(x, d.Min, d.Max));
     }
 
     static string Pair(float x, float y) => $"{x.ToString(CultureInfo.InvariantCulture)} {y.ToString(CultureInfo.InvariantCulture)}";

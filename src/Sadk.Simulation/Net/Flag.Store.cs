@@ -26,6 +26,7 @@ public sealed partial class Flag
     /// <see cref="SaveWriter.RemakeVersion"/>) has the mark where those builds wrote it, in the flag's tail (<see cref="TailKind"/>),
     /// and writes the reset mark −1 there: as the load drops it, a save of that form and its resave agree.
     /// </para>
+    /// [decision: closed — the save format; a mod's state on a flag is a component]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -86,6 +87,7 @@ public sealed partial class Flag
     /// newer save and one of the original's hold none. The links and the
     /// stacks' packages come back as ids (<see cref="LoadedLinks"/>, <see cref="LoadedStackPackages"/>) for the street net's
     /// load and relink.
+    /// [decision: closed — the load path; a mod's state on a flag is a component]
     /// </summary>
     internal void LoadFrom(SaveReader r)
     {

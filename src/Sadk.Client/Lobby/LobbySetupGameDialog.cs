@@ -57,7 +57,13 @@ public sealed partial class LobbySetupGameDialog : Control
         public List<(SlotKindNet Kind, sbyte AiLevel)> TypeChoices { get; } = new();
     }
 
-    readonly RowWidgets[] rows = Enumerable.Range(0, SessionDescription.SlotCount).Select(_ => new RowWidgets()).ToArray();
+    /// <summary>
+    /// The player rows of the layout (<c>lobbySetupGameDialog.xml</c>'s six, as the original's session has six slots): a room has
+    /// no more players than its dialog shows, though the session takes up to <see cref="SessionDescription.MaxSlots"/>.
+    /// </summary>
+    public const int Rows = SessionDescription.DefaultSlotCount;
+
+    readonly RowWidgets[] rows = Enumerable.Range(0, Rows).Select(_ => new RowWidgets()).ToArray();
     readonly AtlasTexture?[] teamIcons = new AtlasTexture?[TeamIconTemplates.Length];
     readonly Label?[] markers = new Label?[8];
     readonly IReadOnlyList<FreeGameMap> maps = Array.Empty<FreeGameMap>();
@@ -108,7 +114,6 @@ public sealed partial class LobbySetupGameDialog : Control
 
         Name = "LobbySetupGameDialog";
         MouseFilter = MouseFilterEnum.Ignore;
-        LobbyDialogHelper.RegisterKinds(ui);
 
         var (dialog, dialogEl) = LobbyDialogHelper.BuildNormalDialog(ui, this, layout, bodySize);
         if (dialog is null)
@@ -311,14 +316,11 @@ public sealed partial class LobbySetupGameDialog : Control
     /// </summary>
     public void TogglePicker() => savePicker?.Toggle();
 
-    // the room tribe (0..2) of a nation, -1 when the room has none for it (NComm_GetNationIdForTribe S 004538b0 inverted)
-    sbyte RoomTribeOf(int nation)
-    {
-        if (Registry is not { } registry) return -1;
-        for (sbyte t = 0; t < 3; t++)
-            if (NetSession.NationForTribe(registry, t) == nation) return t;
-        return -1;
-    }
+    /// <summary>
+    /// The nation a player starts the room with: the original's room tribe 0's (<c>EventUserInformation +0x4c</c>, Bavarian), -1
+    /// without a registry.
+    /// </summary>
+    public int DefaultNation => Registry is { } registry ? RoomTribes.NationOf(registry, 0) : -1;
 
     public void BindSession(NetSession? netSession)
     {
@@ -368,7 +370,7 @@ public sealed partial class LobbySetupGameDialog : Control
             int ownSlot = session.LocalSlot;
 
             RefreshSettings(desc, isHost);
-            for (int i = 0; i < SessionDescription.SlotCount; i++)
+            for (int i = 0; i < Math.Min(Rows, desc.Slots.Length); i++)
                 RefreshRow(i, desc, isHost, ownSlot);
             RefreshReadyAndStart(desc, isHost);
         }
@@ -406,7 +408,7 @@ public sealed partial class LobbySetupGameDialog : Control
             row.Tribe.PopupLayer = this;
             if (bodySize is { } fs) row.Tribe.FontSize = fs;
             row.Tribe.Clear();
-            foreach (var key in RoomTribes.Keys) row.Tribe.Add(key);
+            foreach (var (text, _) in RoomTribes.Entries(Registry)) row.Tribe.Add(text);
             row.Tribe.ItemSelected += idx => OnPlayerTribeSelected(slotIndex, idx);
         }
         if (row.Team is not null) row.Team.Pressed += () => CycleTeam(slotIndex);
@@ -552,18 +554,20 @@ public sealed partial class LobbySetupGameDialog : Control
             row.Tribe.Visible = active;
             if (active)
             {
+                var entries = RoomTribes.Entries(Registry);
                 var (entry, added) = RoomTribes.Fixed(slot, fixedTribes) is { } tribe && Registry is { } registry
                     ? RoomTribes.EntryOf(tribe, registry)
                     : (-1, null);
-                // a mod's tribe, which the room does not offer, is an entry only while the map fixes it
-                if (row.Tribe.Entries.Count != RoomTribes.Keys.Count || added is not null)
+                // a tribe the room does not offer is an entry only while the map fixes it
+                if (row.Tribe.Entries.Count != entries.Count || added is not null)
                 {
                     row.Tribe.Clear();
-                    foreach (var key in RoomTribes.Keys) row.Tribe.Add(key);
+                    foreach (var (text, _) in entries) row.Tribe.Add(text);
                     if (added is not null) row.Tribe.Add(added);
                 }
                 bool locked = entry >= 0;
-                row.Tribe.Selected = locked ? entry : Math.Clamp((int)slot.Tribe, 0, RoomTribes.Keys.Count - 1);
+                int own = entries.ToList().FindIndex(e => e.Nation == slot.Tribe);
+                row.Tribe.Selected = locked ? entry : Math.Max(own, 0);
                 row.Tribe.Enabled = canEdit && !locked;
                 row.Tribe.Tip = locked ? FreeGamePanel.FixedTribeTip : null;
             }
@@ -632,7 +636,7 @@ public sealed partial class LobbySetupGameDialog : Control
 
         if (kind == SlotKindNet.Ai)
         {
-            sbyte tribe = slot.Kind == SlotKindNet.Ai ? slot.Tribe : (sbyte)(slotIndex % 3);
+            int tribe = slot.Kind == SlotKindNet.Ai ? slot.Tribe : Registry is { } registry ? RoomTribes.NationOf(registry, slotIndex % 3) : -1;
             sbyte team = slot.Kind == SlotKindNet.Ai ? slot.Team : (sbyte)slotIndex;
             sbyte colour = slot.Kind == SlotKindNet.Ai ? slot.Colour : (sbyte)slotIndex;
             sbyte hq = slot.Kind == SlotKindNet.Ai && slot.PlayerIndex != 0xff ? (sbyte)slot.PlayerIndex : (sbyte)slotIndex;
@@ -650,7 +654,9 @@ public sealed partial class LobbySetupGameDialog : Control
     void OnPlayerTribeSelected(int slotIndex, int tribeIndex)
     {
         if (refreshing || session is null) return;
-        ApplySlotValues(slotIndex, tribe: (sbyte)tribeIndex);
+        var entries = RoomTribes.Entries(Registry);
+        if (tribeIndex < 0 || tribeIndex >= entries.Count) return;
+        ApplySlotValues(slotIndex, tribe: entries[tribeIndex].Nation);
     }
 
     void CycleTeam(int slotIndex)
@@ -691,11 +697,11 @@ public sealed partial class LobbySetupGameDialog : Control
         ApplySlotValues(slotIndex, colour: (sbyte)next);
     }
 
-    void ApplySlotValues(int slotIndex, sbyte? tribe = null, sbyte? team = null, sbyte? colour = null, sbyte? playerIndex = null)
+    void ApplySlotValues(int slotIndex, int? tribe = null, sbyte? team = null, sbyte? colour = null, sbyte? playerIndex = null)
     {
         if (session is null) return;
         var slot = session.Description.Slots[slotIndex];
-        sbyte t = tribe ?? slot.Tribe;
+        int t = tribe ?? slot.Tribe;
         sbyte tm = team ?? slot.Team;
         sbyte col = colour ?? slot.Colour;
         sbyte hq = playerIndex ?? (slot.PlayerIndex == 0xff ? (sbyte)-1 : (sbyte)slot.PlayerIndex);
@@ -740,7 +746,7 @@ public sealed partial class LobbySetupGameDialog : Control
     {
         if (session is null || !session.IsHost) return;
         var desc = session.Description;
-        sbyte maxP = (sbyte)Math.Clamp(map.Players, 2, SessionDescription.SlotCount);
+        sbyte maxP = (sbyte)Math.Clamp(map.Players, 2, Rows);
         sbyte ranked = maxP == 2 ? desc.RankedGame : (sbyte)0;
         // the map's GUID: an original joiner looks the map up by it on every GameInformation (network-session.md §3.6)
         var guid = MapGuid(loadMap(map.Path).Map);
@@ -749,7 +755,7 @@ public sealed partial class LobbySetupGameDialog : Control
         // a save the host chose on this map: the room starts from it; any other map: from the map
         if (pendingSave is { } chosen && string.Equals(chosen.MapPath, map.Path, StringComparison.OrdinalIgnoreCase))
         {
-            if (!session.SetRoomSave(RoomSave.Of(chosen.Name, chosen.Plain, chosen.Setup, chosen.Tick, RoomTribeOf), chosen.Plain))
+            if (!session.SetRoomSave(RoomSave.Of(chosen.Name, chosen.Plain, chosen.Setup, chosen.Tick), chosen.Plain))
                 SetStatus(Locale.Fetch("!core.game.lobby.loadsave.refused"), isError: true);
         }
         else session.ClearRoomSave();

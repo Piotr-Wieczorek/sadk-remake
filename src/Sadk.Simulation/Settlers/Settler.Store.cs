@@ -127,6 +127,52 @@ public abstract partial class Settler
     // ── checksum and state ──────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
+    /// Bytes of your own after the <see cref="SavedAttribute"/> members (a movie's steps); read them in <see cref="LoadOwn"/>.
+    /// A <see cref="NamedSettler"/> writes them in its record's block; a class derived from one of the base game's
+    /// (<see cref="Worker"/>, <see cref="Carrier"/>, <see cref="Constructor"/>, <see cref="Specialist"/>, <see cref="Npc"/>,
+    /// <see cref="Soldier"/>) in a block after that class's record, which the base game's classes leave out.
+    /// </summary>
+    protected virtual void SaveOwn(SaveWriter w) { }
+
+    /// <summary>
+    /// Reads what <see cref="SaveOwn"/> wrote.
+    /// </summary>
+    protected virtual void LoadOwn(SaveReader r, SaveLoad load) { }
+
+    /// <summary>
+    /// Bytes of your own in the checksum, after the <see cref="SavedAttribute"/> members.
+    /// </summary>
+    protected virtual void WriteOwnChecksum(ChecksumWriter w) { }
+
+    // a class derived from a base game's class (own: that class): its saved members and own bytes in a block after the class's
+    // record; the base game's classes write none, so their records stay the original's
+    private protected void SaveDerived(SaveWriter w, Type own)
+    {
+        if (GetType() == own) return;
+        w.Block(b =>
+        {
+            SavedFields.Save(this, b);
+            SaveOwn(b);
+        });
+    }
+
+    private protected void LoadDerived(SaveReader r, SaveLoad load, Type own)
+    {
+        if (GetType() == own) return;
+        var block = r.Block();
+        SavedFields.Load(this, block, load);
+        LoadOwn(block, load);
+        block.ExpectEnd($"the settler record of {GetType().FullName}");
+    }
+
+    private protected void WriteDerivedChecksum(ChecksumWriter w, Type own)
+    {
+        if (GetType() == own) return;
+        SavedFields.WriteChecksum(this, w);
+        WriteOwnChecksum(w);
+    }
+
+    /// <summary>
     /// The settler's virtual slot 6 (<c>StoreUntagged</c>), the data the checksum compares: the class part (the class's
     /// <c>Store</c> fields without the section tag), then <see cref="WriteBaseUntagged"/>.
     /// </summary>
@@ -176,7 +222,9 @@ public abstract partial class Settler
         w.Int32(m.Rough.RequestedCell.X); w.Int32(m.Rough.RequestedCell.Y);
         w.Int32((int)m.Rough.Path.Mode); w.Bool(m.Rough.Path.Free.AstarMode);
         w.Int32(m.Rough.Path.Free.Index);
-        foreach (var c in m.Rough.Path.Free.Cells) { w.Int32(c.X); w.Int32(c.Y); }
+        // by index: the path's cells are an interface, whose enumerator would be an object a settler a state hash
+        var free = m.Rough.Path.Free.Cells;
+        for (int i = 0; i < free.Count; i++) { w.Int32(free[i].X); w.Int32(free[i].Y); }
         w.Int32(m.Fine.CurrentPos.X); w.Int32(m.Fine.CurrentPos.Y);
         w.Int32(m.Fine.RequestedPos.X); w.Int32(m.Fine.RequestedPos.Y);
         w.Int32(m.Fine.Path.Index);

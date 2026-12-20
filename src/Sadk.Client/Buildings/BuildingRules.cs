@@ -246,9 +246,10 @@ public static class BuildingRules
     /// <summary>
     /// The demolition's dust (<c>Building::StartDemolition</c> S 006ab840): <c>DemolitionDust</c> when bit 0x4 of the type's
     /// <c>size</c> mask (<c>BuildingProperty +0x3c</c>, <c>bp_setSize</c>: the type fits a large plot) is set, else
-    /// <c>SmallDemolitionDust</c> (mines, harbours).
+    /// <c>SmallDemolitionDust</c> (mines, harbours). The dust is the placement classes' (<see cref="BuildMode.PlotLookSet.Dust"/>,
+    /// the lowest class that names one; <paramref name="looks"/> null: the base game's classes alone, the large class's dust).
     /// </summary>
-    public static string DemolitionDust(int sizeMask) => (sizeMask & 4) != 0 ? "DemolitionDust" : "SmallDemolitionDust";
+    public static string DemolitionDust(int sizeMask, BuildMode.PlotLookSet? looks = null) => (looks ?? BuildMode.PlotLooks.For(null)).Dust(sizeMask);
 
     /// <summary>
     /// How far a demolished building has sunk below its base (S 006aaab0: <c>worldPos.y = terrain − modelHeight ·

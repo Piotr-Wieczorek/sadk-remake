@@ -85,3 +85,29 @@ public interface IMotionView
 {
     MotionSample Motion { get; }
 }
+
+/// <summary>
+/// A deposit was harvested (docs/remake/mod-api.md M5, api-27; <c>NResources::System::HarvestDepositAt</c> S 00540c40): a type
+/// with a next stage was removed and the stage added full in its place (<see cref="Next"/>), a type without one began to
+/// disappear (its <see cref="DepositDepleted"/> came first). Emitted after the harvest's changes. Made while wanted
+/// (<see cref="World.Wants{T}"/>).
+/// </summary>
+/// <param name="Deposit">the harvested deposit</param>
+/// <param name="Type">its type</param>
+/// <param name="Cell">its cell</param>
+/// <param name="Next">the next stage added at the cell; none for a type without one</param>
+/// <param name="By">the building whose worker harvested it (the gatherers' work); none where the caller named none</param>
+[ModApi(Since = "0.4")]
+public sealed record DepositHarvested(EntityId Deposit, RegistryEntry? Type, MapPos Cell, EntityId Next, EntityId By) : SimEvent;
+
+/// <summary>
+/// A deposit was sown (docs/remake/mod-api.md M5, api-27; the sowing of <c>NMovie::Working::Update</c> S 0077ebf0, working modes 0
+/// and 2): the cell's underground pattern drawn from the type's, the growth started at the type's start size (its
+/// <see cref="DepositShown"/> came first). Made while wanted (<see cref="World.Wants{T}"/>).
+/// </summary>
+/// <param name="Deposit">the deposit</param>
+/// <param name="Type">its type</param>
+/// <param name="Cell">its cell</param>
+/// <param name="By">the building whose worker sowed it (the forester, the farmer); none where the caller named none</param>
+[ModApi(Since = "0.4")]
+public sealed record DepositSown(EntityId Deposit, RegistryEntry? Type, MapPos Cell, EntityId By) : SimEvent;

@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine;
 
 namespace Sadk.Presentation.Audio;
 
@@ -8,6 +9,7 @@ namespace Sadk.Presentation.Audio;
 /// channel starts paused (<c>PlayEntry</c> S 005c7550 starts every channel with <c>startpaused = 1</c>) and plays when the caller
 /// unpauses it, after setting its gain and position.
 /// </summary>
+[ModApi(Since = "0.4")]
 public interface ISoundOutput
 {
     /// <summary>
@@ -80,6 +82,7 @@ public interface ISoundOutput
 /// vector at S 0088f1b0, so there is none here). A presentation object that starts sounds at itself (an animation event, an
 /// effect element) implements it and calls <see cref="SoundSystem.RemoveSource"/> when it goes.
 /// </summary>
+[ModApi(Since = "0.4")]
 public interface ISoundSource
 {
     /// <summary>

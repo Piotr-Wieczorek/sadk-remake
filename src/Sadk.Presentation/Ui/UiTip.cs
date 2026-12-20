@@ -22,6 +22,7 @@ public enum UiTipAlign
 /// §3.2.2): the frame (<c>picture</c>'s nine-slice shape of <c>ui_ingame5</c>), the text block's font and offset, and the
 /// <c>border</c> and <c>minsize</c> its size is made from (<c>TipListenerDefault::LoadFromXml</c> S 004c6320).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed record UiTipLayout(UiElement Picture, UiElement TextBlock, Vector2 Border, Vector2 MinSize)
 {
     /// <summary>
@@ -138,7 +139,7 @@ public static class UiTips
 
     // the rich popups by kind (TooltipCache_GetOrCreate S 0062bfd0 over Tooltip::CreateByKind S 0062bc70), and each widget's
     // provider and data (nUi::Tip +0x50 and +0x40)
-    static readonly Sadk.Engine.Mods.NamedRegistry<Func<Control, object?, Control?>> providers = new();
+    static Sadk.Engine.Mods.Registry<Func<Control, object?, Control?>> providers => Sadk.Engine.Mods.RegistrySet.Current.Get(Providers);
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, ProviderUse> uses = new();
 
     sealed class ProviderUse(string kind, object? data)
@@ -148,15 +149,18 @@ public static class UiTips
     }
 
     /// <summary>
-    /// Registers (or replaces) the popup maker of a rich tip kind: given the widget and its data, the filled popup, or null when
-    /// there is nothing to show (the original's <c>ShowFor</c> returning 0, e.g. the soldier tip of a settler that is gone).
-    /// The base game registers the original's kinds by their template names (<c>tipBuilding</c>, <c>tipSacrifice</c>,
-    /// <c>tipGood</c>, <c>tipSoldier</c>, <c>tipInfoboxBuilding</c>; <c>Tooltip::Open</c> S 006464c0); a mod adds its own kinds
-    /// or replaces these and hands the registration to its context (<c>ctx.Own</c>). Disposing the result takes the maker
-    /// away: the one it replaced is back, and a kind without any shows its widgets' text in the default popup.
+    /// The popup makers of the rich tip kinds, by kind (docs/remake/mods.md §14.5): given the widget and its data, the filled
+    /// popup, or null when there is nothing to show (the original's <c>ShowFor</c> returning 0, e.g. the soldier tip of a
+    /// settler that is gone). The base game registers the original's kinds by their template names (<c>tipBuilding</c>,
+    /// <c>tipSacrifice</c>, <c>tipGood</c>, <c>tipSoldier</c>, <c>tipInfoboxBuilding</c>; <c>Tooltip::Open</c> S 006464c0); a
+    /// mod adds its own kinds or replaces these. When the mod goes, the maker it replaced is back, and a kind without any
+    /// shows its widgets' text in the default popup.
+    /// <code><![CDATA[
+    /// ctx.Register(UiTips.Providers, "mymod.tipWell", (widget, data) => WellTip.Make(data));
+    /// ]]></code>
     /// </summary>
-    [ModApi]
-    public static IDisposable RegisterProvider(string kind, Func<Control, object?, Control?> make) => providers.Register(kind, make);
+    [ModApi(Since = "0.4")]
+    public static readonly Sadk.Engine.Mods.RegistryKey<Func<Control, object?, Control?>> Providers = new("engine.uiTips");
 
     /// <summary>
     /// Whether a rich tip kind is registered.
@@ -233,6 +237,7 @@ public static class UiTips
 /// its text (<see cref="Control.TooltipText"/>, a text key) or its rich tip (<see cref="UiTips.SetProvider"/>). Such a widget
 /// keeps Godot's own tooltip off (its <c>_GetTooltip</c> gives nothing).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public interface IUiTipOwner
 {
     /// <summary>
@@ -434,8 +439,15 @@ public sealed partial class UiTipHost : CanvasLayer
             owner = hovered;
         }
         if (owner is null) return;
-        state.Update(Active(owner), true, moved, down, (float)delta, Open, () => Place(mouse), Close);
+        // the steps as delegates made once: the update runs every frame while a widget with a tip is hovered, and a method group
+        // or a lambda over the mouse passed on would make new ones each time (the place reads the mouse kept above)
+        state.Update(Active(owner), true, moved, down, (float)delta, open ??= Open, placeAtMouse ??= PlaceAtMouse, close ??= Close);
     }
+
+    Func<bool>? open;
+    Action? placeAtMouse, close;
+
+    void PlaceAtMouse() => Place(lastMouse);
 
     // the hovered widget (Object::UpdateMouseOver S 004a1b00): exactly one, the topmost hit widget that can receive the focus
     // (Focus +0x18 canReceiveFocus, default true, Focus::ctor S 004c1c30); its tip shows if it has one (Tip::Update S 004b5a70),

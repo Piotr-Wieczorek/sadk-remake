@@ -25,7 +25,7 @@ All a mod's `defs/*.xml` can state, made from the code's own types. How the file
 | `aiProfile` | `<AiProfile key="…">`, `<Update kind="aiProfile" key="…">` | [AiProfileDef](#aiprofiledef) |
 | `harbour` | `<Harbour key="…">`, `<Update kind="harbour" key="…">` | [HarbourDef](#harbourdef) |
 | `sound` | `<Sound key="…">`, `<Update kind="sound" key="…">` | [SoundDef](#sounddef) |
-| `config` | `<Config key="…">`, `<Update kind="config" key="…">` | [GameConfigDef](#gameconfigdef), [MilitaryConfigDef](#militaryconfigdef), [ShipConfigDef](#shipconfigdef), [SignTableDef](#signtabledef) |
+| `config` | `<Config key="…">`, `<Update kind="config" key="…">` | [GameConfigDef](#gameconfigdef), [MilitaryConfigDef](#militaryconfigdef), [ShipConfigDef](#shipconfigdef), [ShipTypeDef](#shiptypedef), [SignTableDef](#signtabledef) |
 | `componentSection` | `<ComponentSection key="…">`, `<Update kind="componentSection" key="…">` | [ComponentSectionDef](#componentsectiondef) |
 
 <a id="tribedef"></a>
@@ -73,7 +73,7 @@ All a mod's `defs/*.xml` can state, made from the code's own types. How the file
 | `GfxGood` | key of a good, or empty |  | `gp_setGfxGoodId`: the ware whose model a settler carries. |
 | `ArrangementGood` | key of a good, or empty |  | `gp_setArrangementGoodId`: the group under which the good is listed in the goods distribution (`GoodArrangement::FindGroupForGood` S 005c10f0). The ctor writes -1 (null); `gp_create` then sets the good's own id (S 00549a50, S 00554a40), so a scripted good that never calls the setter is its own group. |
 | `SettlerType` | [SettlerType](#settlertype) | `None` | `gp_setSettlerType` (`Settler::GetSettlerType` S 00656820). |
-| `SettlerClass` | text |  | The settler class a settler of this profession is made of (docs/remake/mods.md §14.4): a name registered in the mod set's registry `SettlerClassNames.Registry` (core.game's `[SettlerClass("…")]`), so a mod's profession runs a state machine of its own. Empty (the original's goods, which have no such field): the base class of `GoodDef.SettlerType` (`SettlerClassNames.Of`), the class the original's creator picks by the type (`NSettlers::System::CreateSettler` S 00656500). |
+| `SettlerClass` | text |  | The settler class a settler of this profession is made of (docs/remake/mods.md §14.4): a name registered in the mod set's registry `SlotRegistries.SettlerClass` (core.game's `[SlotImplementation("…")]`), so a mod's profession runs a state machine of its own. Empty (the original's goods, which have no such field): the base class of `GoodDef.SettlerType` (core.game's data stage writes its name here, `SettlerClassNames.WriteBaseNames`), the class the original's creator picks by the type (`NSettlers::System::CreateSettler` S 00656500). |
 | `Soldier` | [SoldierSection](#soldiersection) |  | The soldier fields (military.md). |
 | `Ai` | [GoodAiSection](#goodaisection) |  | The computer player's fields. |
 | `MiningGood` | key of a good, or empty |  | `gp_setMiningGood`: the tribe-neutral resource this good stands for (`stoneScots` → `stone`, §3.7). |
@@ -186,6 +186,7 @@ All a mod's `defs/*.xml` can state, made from the code's own types. How the file
 | Field | Takes | Default | Meaning |
 |---|---|---|---|
 | `Name` | text | `unknown` | `an_setName`. |
+| `Behaviour` | a use of code by name: `use="…"` with its parameters |  | The behaviour an animal of the type runs (core.game's `IAnimalBehaviour`, registry `animalBehaviour`), with its parameters: `<Behaviour use="mymod.herd"/>`. Empty (the original's data) runs `animal.wild`, the original's state machine. A remake field: the original has one animal behaviour. |
 | `GfxName` | text | `unknown` | `an_setGfxName`. |
 | `Range` | whole number | `-1` | `an_setRange`: cells; default -1. |
 | `MoveDistance` | whole number | `3` | `an_setMoveDistance`: cells; default 3. |
@@ -196,6 +197,7 @@ All a mod's `defs/*.xml` can state, made from the code's own types. How the file
 | `Respawn` | `true` or `false` | `true` | `an_setRespawn`; default true. |
 | `DyingTime` | whole number | `55` | `an_setDyingTime`: ticks; default 55. |
 | `DisappearingTime` | whole number | `20` | `an_setDisappearingTime`: ticks; default 20. |
+| `Limits` | [AnimalLimitsSection](#animallimitssection) |  | The animal's constants the executable keeps in its code (its path's step costs, its roaming), its values as defaults: left out of the registry checksum while they are the executable's. |
 | `Components` | list of: a use of code by name: `use="…"` with its parameters |  | The components of the type by name (mods.md §14.2), in their written order: each a use of a component type (`IComponentType`, registered by name; `<Components><Component use="brewery.yeast" limit="6"/></Components>`) with its parameters, of which the simulation makes one state per instance. Building types only so far. Empty for every type of the original, whose canonical form it leaves as it was. |
 | `Attached` | list of: [attached section](#attached-sections) |  | The typed sections code attached (`AttachedSection`), in the order they were added. The canonical form writes them under the name `Components` (`CanonicalNameAttribute`), which keeps the base records' canonical form and the base game's registry checksum. |
 
@@ -231,7 +233,7 @@ All a mod's `defs/*.xml` can state, made from the code's own types. How the file
 | `Duration` | whole number | `1` | `sf_setDuration`: ticks; default 1. |
 | `Costs` | list of: [GoodAmount](#goodamount) |  | `sf_addCost`: goods to deliver to the temple; merging append, with the side effects of §3.2. |
 | `Effects` | list of: [SacrificeEffect](#sacrificeeffect) |  | `sf_addEffect`: plain append, applied in list order (§3.9). |
-| `NamedEffects` | list of: a use of code by name: `use="…"` with its parameters |  | The effects registered by name (remake addition, mods.md §14.4), after `SacrificeDef.Effects` and in their written order: each names an effect (`<Effect use="alchemy.restoreDeposits" scope="territory"/>`) that core.game or a mod registers under that name (`SacrificeEffectNames`), with the parameters the effect reads. The base game's effects are registered too (`sacrifice.soldierDamage`, read as `arg1`, `arg2`, `threshold`), so a definition may name one of them here as well. |
+| `NamedEffects` | list of: a use of code by name: `use="…"` with its parameters |  | The effects registered by name (remake addition, mods.md §14.4), after `SacrificeDef.Effects` and in their written order: each names an effect (`<Effect use="alchemy.restoreDeposits" scope="territory"/>`) that core.game or a mod registers under that name (core.game's `SacrificeEffectNames`), with the parameters the effect reads. The base game's effects are registered too (`sacrifice.soldierDamage`, read as `arg1`, `arg2`, `threshold`), so a definition may name one of them here as well. |
 | `Target` | [SacrificeTarget](#sacrificetarget) | `Owner` | `sf_setTarget`. The original's ctor does not initialise it (S 005567e0 has no store to +0x7c); every shipped record sets it. The remake starts at `Owner` (0). |
 | `Abortable` | `true` or `false` | `true` | `sf_setAbortable`; default true. |
 | `Category` | [SacrificeCategory](#sacrificecategory) | `Economic` | `sf_setCategory`: the AI's trigger class; default `Economic`. |
@@ -264,7 +266,12 @@ All a mod's `defs/*.xml` can state, made from the code's own types. How the file
 | `AttackLimiter` | [AiAttackLimiterSection](#aiattacklimitersection) |  |  |
 | `Special` | [AiSpecialSection](#aispecialsection) |  |  |
 | `Sacrifices` | [AiSacrificeSection](#aisacrificesection) |  |  |
-| `Tasks` | list of uses, each named by its element |  | The tasks a mod adds that this profile's computer players run beside the base ones (`AiTaskNames`), each named by its element with its parameters as the profile's preferences (`<Tasks><towers.upgrade every="31" nearEnemy="12"/></Tasks>`). A remake addition: none in the original's profiles. |
+| `Periods` | [AiPeriodsSection](#aiperiodssection) |  | The periods of the computer player's work in ticks (the executable's constants, docs/remake/mod-api.md M1); left out of the registry checksum while they are the executable's. |
+| `BuildOrder` | [AiBuildOrderSection](#aibuildordersection) |  | The times of the needs' build-order stages in game seconds (the executable's constants); left out of the registry checksum while they are the executable's. |
+| `Orders` | [AiOrdersSection](#aiorderssection) |  | The priorities and radii of the construction requests the computer player's modules make (the executable's constants); left out of the registry checksum while they are the executable's. |
+| `Limits` | [AiLimitsSection](#ailimitssection) |  | The stock limits, distances, counts and search bounds inside the computer player's tasks (the executable's constants); left out of the registry checksum while they are the executable's. |
+| `Tasks` | list of uses, each named by its element |  | The tasks a mod adds that this profile's computer players run beside the base ones (core.game's `AiTaskNames`), each named by its element with its parameters as the profile's preferences (`<Tasks><towers.upgrade every="31" nearEnemy="12"/></Tasks>`). A remake addition: none in the original's profiles. |
+| `OrderOwners` | list of uses, each named by its element |  | The order owners a mod adds that this profile's computer players poll for construction requests after the base game's nine (core.game's `AiOrderOwnerNames`, `IAiOrderOwner`), in this order (`<OrderOwners><frontier.towers/></OrderOwners>`). A remake addition: the original registers its nine modules alone (`Player::Activate` S 00582870). |
 | `Level` | whole number | `0` | The computer level the match setups offer this profile as, when `AiProfileDef.LevelText` names it: the number a player slot stores (`MatchSlot.AiLevel`, a map's computer level per slot) and the menus' order (`AiLevels`). core.game's data gives the original's three their levels 0..2 (`defs/ai-levels.xml`); a mod's profile takes the next free one (`<AiProfile key="master.master" parent="ai_strong" Level="3" LevelText="!CPU Master"/>`). A remake addition: the original chooses the profile by a fixed rule (`Game_CreatePlayersFromDescriptor` S 005abb60). |
 | `LevelText` | text |  | The text key (or text) the setup screens show for `AiProfileDef.Level` (`!CPU Hard`); empty, the default: the profile is no level, a map script's or a mod's code alone starts it. A remake addition. |
 | `Components` | list of: a use of code by name: `use="…"` with its parameters |  | The components of the type by name (mods.md §14.2), in their written order: each a use of a component type (`IComponentType`, registered by name; `<Components><Component use="brewery.yeast" limit="6"/></Components>`) with its parameters, of which the simulation makes one state per instance. Building types only so far. Empty for every type of the original, whose canonical form it leaves as it was. |
@@ -336,6 +343,10 @@ All a mod's `defs/*.xml` can state, made from the code's own types. How the file
 | `SacrificeGood` | key of a good, or empty |  | `cfg_setSacrificeGoodId`: the good whose cost list `sf_addCost` extends (§3.2); its only reader is that binding. |
 | `IdleOutsideDelay` | whole number | `600` | `+0x58`, no setter: the idle-outside delay, 600 ticks (settlers-jobs.md §6). |
 | `ChestOwningTime` | whole number | `3000` | `cfg_setChestOwningTime`: ticks; default 3000; not set by the data (logic-core.md §6). |
+| `Gatherers` | [GathererLimitsSection](#gathererlimitssection) |  | The gatherers' constants the executable keeps in its code (settlers-jobs.md), its values as defaults: left out of the registry checksum while they are the executable's. |
+| `Settlers` | [SettlerLimitsSection](#settlerlimitssection) |  | The settlers' and homes' constants of the executable (settlers-jobs.md §6), its values as defaults. |
+| `Buildings` | [BuildingTimingsSection](#buildingtimingssection) |  | The buildings' timings of the executable (village-buildings.md §3.2), its values as defaults. |
+| `Animals` | [AnimalScheduleSection](#animalschedulesection) |  | The animals' shared constants of the executable (map-resources.md §3.10), its values as defaults; an animal type's own are `AnimalDef.Limits`. |
 | `Components` | list of: a use of code by name: `use="…"` with its parameters |  | The components of the type by name (mods.md §14.2), in their written order: each a use of a component type (`IComponentType`, registered by name; `<Components><Component use="brewery.yeast" limit="6"/></Components>`) with its parameters, of which the simulation makes one state per instance. Building types only so far. Empty for every type of the original, whose canonical form it leaves as it was. |
 | `Attached` | list of: [attached section](#attached-sections) |  | The typed sections code attached (`AttachedSection`), in the order they were added. The canonical form writes them under the name `Components` (`CanonicalNameAttribute`), which keeps the base records' canonical form and the base game's registry checksum. |
 
@@ -346,11 +357,12 @@ All a mod's `defs/*.xml` can state, made from the code's own types. How the file
 
 | Field | Takes | Default | Meaning |
 |---|---|---|---|
-| `SoldierKinds` | list of: [SoldierKindTable](#soldierkindtable) |  | The soldier tables per kind (`[0]` sword, `[1]` bow), filled by `mi_setSoldierId` (§3.3). |
+| `SoldierKinds` | list of: [SoldierKindTable](#soldierkindtable) |  | The soldier tables per kind (`[0]` sword, `[1]` bow), filled by `mi_setSoldierId` (§3.3); a mod's soldier kind (core.game's `military.soldierKind`) adds its table at its number (`SoldierKinds.Add`, then `MilitaryConfigDef.SetSoldier`). |
 | `RegenerationRate` | whole number | `0` | `mi_setRegenerationRate`. The original's ctor does not initialise it; `military.lua` sets 100. The remake starts at 0. Readers: `Hitpoints::Update` S 0055b910, `SettlerSpawn::Update` S 00564780, `Livepoints::UpdateRegeneration` S 0065dbc0. |
 | `WaitForTacticTime` | whole number | `100` | `mi_setWaitForTacticTime`; default 100. |
 | `ActionsInFightDelayTime` | whole number | `300` | `mi_setActionsInFightDelayTime`; default 300. |
 | `HealthExchangeDistance` | whole number | `200` | `mi_setHealthExchangeDistance`; default 200. |
+| `Limits` | [MilitaryLimitsSection](#militarylimitssection) |  | The military's constants the executable keeps in its code (military.md §3), with its values as defaults: left out of the registry checksum while they are the executable's. |
 | `Components` | list of: a use of code by name: `use="…"` with its parameters |  | The components of the type by name (mods.md §14.2), in their written order: each a use of a component type (`IComponentType`, registered by name; `<Components><Component use="brewery.yeast" limit="6"/></Components>`) with its parameters, of which the simulation makes one state per instance. Building types only so far. Empty for every type of the original, whose canonical form it leaves as it was. |
 | `Attached` | list of: [attached section](#attached-sections) |  | The typed sections code attached (`AttachedSection`), in the order they were added. The canonical form writes them under the name `Components` (`CanonicalNameAttribute`), which keeps the base records' canonical form and the base game's registry checksum. |
 
@@ -361,6 +373,24 @@ All a mod's `defs/*.xml` can state, made from the code's own types. How the file
 
 | Field | Takes | Default | Meaning |
 |---|---|---|---|
+| `Speed` | per tribe (`key="…"`): number |  | `sh_setSpeed(tribe, v)`: [known] hex cells per simulation tick, keyed by the owner's tribe (`player+0x44`), times the owner's sacrifice ship-speed factor (`SacrificeModifiers::GetShipSpeed` S 006632d0, `effective[9]`); the step rate is `1 / (hexDistance / speed)` computed in x87 with the distance as double (`NMovement::Base::BeginStep` S 007728d0), advanced once per tick (`Interpolator::Advance` S 00774a10 via `NNavy::Ship::Update` S 005bb500). A missing key hits `_invalid_parameter_noinfo` in `GetSpeed` S 005554d0. |
+| `Size` | whole number | `1` | `sh_setSize`; default 1. |
+| `ConstructTime` | number | `50` | `sh_setConstructTime`; default 50. |
+| `StockLimit` | whole number | `12` | `sh_setStockLimit`; default 12. |
+| `WaitTime` | whole number | `40` | `sh_setWaitTime`: ticks; default 40. |
+| `SinkingTime` | whole number | `30` | `sh_setSinkingTime`: ticks; default 30. |
+| `ExpeditionBuilding` | per tribe (`key="…"`): key of a building, or empty |  | `sh_setExpeditionBuilding(tribe, b)`; the tribe key must exist (`GetExpeditionBuilding` S 00555510). |
+| `Components` | list of: a use of code by name: `use="…"` with its parameters |  | The components of the type by name (mods.md §14.2), in their written order: each a use of a component type (`IComponentType`, registered by name; `<Components><Component use="brewery.yeast" limit="6"/></Components>`) with its parameters, of which the simulation makes one state per instance. Building types only so far. Empty for every type of the original, whose canonical form it leaves as it was. |
+| `Attached` | list of: [attached section](#attached-sections) |  | The typed sections code attached (`AttachedSection`), in the order they were added. The canonical form writes them under the name `Components` (`CanonicalNameAttribute`), which keeps the base records' canonical form and the base game's registry checksum. |
+
+<a id="shiptypedef"></a>
+### `config`: ShipTypeDef
+
+A ship type of a mod (core.game's ship types, docs/remake/mods.md §14.6): an entry of the `config` kind of this type, whose values are a ship configuration's (`ShipConfigDef`: the speed per tribe, the cargo, the wait at a harbour, the sinking and construction times, the expedition's building), usually written from the base type's converted values (`<Config key="fleet.cog" type="ShipTypeDef" parent="ship" StockLimit="20"/>`). The base game's one type is the `ship` entry itself, so the base registry and its checksum do not change; a match's ships of a mod's type carry it (core.game's `Ship.Type`).
+
+| Field | Takes | Default | Meaning |
+|---|---|---|---|
+| `Shipyards` | list of: key of a building, or empty |  | The shipyards (building types) whose ships are of this type; a shipyard no type names builds the base type. One shipyard builds one type. |
 | `Speed` | per tribe (`key="…"`): number |  | `sh_setSpeed(tribe, v)`: [known] hex cells per simulation tick, keyed by the owner's tribe (`player+0x44`), times the owner's sacrifice ship-speed factor (`SacrificeModifiers::GetShipSpeed` S 006632d0, `effective[9]`); the step rate is `1 / (hexDistance / speed)` computed in x87 with the distance as double (`NMovement::Base::BeginStep` S 007728d0), advanced once per tick (`Interpolator::Advance` S 00774a10 via `NNavy::Ship::Update` S 005bb500). A missing key hits `_invalid_parameter_noinfo` in `GetSpeed` S 005554d0. |
 | `Size` | whole number | `1` | `sh_setSize`; default 1. |
 | `ConstructTime` | number | `50` | `sh_setConstructTime`; default 50. |
@@ -401,10 +431,11 @@ Items of any definition's `Attached` list, each with its class in `type`: `<Atta
 <a id="aigoodrolesdef"></a>
 ### AiGoodRolesDef
 
-The goods the computer player's economy rules name by a literal good id in the original's code (ai-player.md §3.2, §3.9). The remake keeps no such special cases: each comparison is a role flag on the good, attached by core.game's data stage (`AiGoodRolesDef.AttachOriginalRoles`), so a mod can give a role to another good or take it away. `AiGoodRolesDef.Timber`: `wood` 0xcd6ec133 in `AiTribe_FindMode1ProducerOfResourceCD6EC133` S 0059f9d0 (CellClearing's woodcutter), `AiTribe_FindBuildingPlantingResourceCD6EC133` S 0059f6f0 (the forester) and `DestructionSystem::CanDemolishBuilding` S 0058dae0 (the last woodcutter of a cell with a forester stays). `AiGoodRolesDef.Stone`: `stone` 0x55e952d3 in `AiTribe_FindMode1ProducerOfResource55E952D3` S 0059fa60 (CellClearing's stone gatherer) and `FoodArrangement::Activate` S 0058cc60 (the stone mine). `AiGoodRolesDef.Fish`: `fish` 0x4012e5a3 in `AiTribe_FindMode3ProducerOfResource4012E5A3` S 0059fb80 (ProductionControl's controllable fisher product). `AiGoodRolesDef.Ship`: `ship` 0x1d66b4ae in `ShipConstruction::Update` S 005a5d00 and its order callback S 005a59d0 (the CellFull mark and the free-production test).
+The goods the computer player's economy rules name by a literal good id in the original's code (ai-player.md §3.2, §3.9). The remake keeps no such special cases: each comparison is a role flag on the good, attached by core.game's data stage (`AiGoodRolesDef.AttachOriginalRoles`), so a mod can give a role to another good or take it away. `AiGoodRolesDef.Timber`: `wood` 0xcd6ec133 in `AiTribe_FindMode1ProducerOfResourceCD6EC133` S 0059f9d0 (CellClearing's woodcutter), `AiTribe_FindBuildingPlantingResourceCD6EC133` S 0059f6f0 (the forester) and `DestructionSystem::CanDemolishBuilding` S 0058dae0 (the last woodcutter of a cell with a forester stays). `AiGoodRolesDef.Stone`: `stone` 0x55e952d3 in `AiTribe_FindMode1ProducerOfResource55E952D3` S 0059fa60 (CellClearing's stone gatherer) and `FoodArrangement::Activate` S 0058cc60 (the stone mine). `AiGoodRolesDef.Fish`: `fish` 0x4012e5a3 in `AiTribe_FindMode3ProducerOfResource4012E5A3` S 0059fb80 (ProductionControl's controllable fisher product). `AiGoodRolesDef.Ship`: `ship` 0x1d66b4ae in `ShipConstruction::Update` S 005a5d00 and its order callback S 005a59d0 (the CellFull mark and the free-production test). The roles go by name (`AiRoleNames`, `AiGoodRolesDef.Has`): the four of the original as their flags, a mod's own in `AiGoodRolesDef.Names`.
 
 | Field | Takes | Default | Meaning |
 |---|---|---|---|
+| `Names` | list of: text |  | A mod's own roles of the good, by name, beside the original's four flags (empty in the base game). |
 | `Timber` | `true` or `false` | `false` | The resource the AI's woodcutters gather and its foresters plant. |
 | `Stone` | `true` or `false` | `false` | The resource of the AI's stone gatherers and stone mine. |
 | `Fish` | `true` or `false` | `false` | The resource whose working-mode-3 producer's product the production control may switch. |
@@ -460,8 +491,8 @@ The soldier fields of a good (properties-data.md §2.4; rules in military.md).
 
 | Field | Takes | Default | Meaning |
 |---|---|---|---|
-| `SoldierType` | [SoldierType](#soldiertype) | `Sword` | `gp_setSoldierType`; default sword. The kind's index (0 sword, 1 bow) is the soldier's place in the military table (`MilitaryConfig`), a military building's garrison kind and the fight lists; how the soldier fights is `SoldierSection.IsRanged`. |
-| `Reach` | [SoldierReach](#soldierreach) | `OfKind` | How the soldier fights (docs/remake/mods.md §14.4, soldier kinds as data): `Reach="Ranged"` from afar (it shoots projectiles over its `SoldierSection.BowRange`), `Reach="Melee"` at its opponent's side. `SoldierReach.OfKind`, as every good of the original: by `SoldierSection.SoldierType`, the original's only distinction (the bow fights from afar, military.md §3.5); it is left out of the registry checksum. Read `SoldierSection.IsRanged`. |
+| `Kind` | whole number | `0` | `gp_setSoldierType`: the number of the soldier's kind (core.game's `military.soldierKind`: the original's 0 sword, 1 bow, a mod's kind from 2 on); default 0. It is the soldier's place in the military table (`MilitaryConfig`, `MilitaryConfigDef.SoldierKinds`), a military building's garrison kind and the fight's counts by kind. The registry checksum keeps its original name. |
+| `Reach` | [SoldierReach](#soldierreach) | `OfKind` | How the soldier fights (docs/remake/mods.md §14.6): `Reach="Ranged"` from afar (it shoots projectiles over its `SoldierSection.BowRange`), `Reach="Melee"` at its opponent's side; `SoldierReach.OfKind`, as every good of the original, as its kind does (the bow from afar, the sword at close quarters; a mod's kind by its own flag). It is left out of the registry checksum while it is `SoldierReach.OfKind`. |
 | `HitDamage` | whole number | `0` | `gp_setHitDamage`: base damage per strike. |
 | `Health` | whole number | `0` | `gp_setHealth`: maximum life points; cached by `mi_setSoldierId` at its call (§3.3). |
 | `Armor` | whole number | `0` | `gp_setArmor`: subtracted from every hit taken. |
@@ -493,7 +524,8 @@ What the building's worker does (properties-data.md §2.5; village-buildings.md 
 | `Product` | [GoodAmount](#goodamount) |  | `bp_setGoods(b, good, n)`: product slot 0 and the units per cycle; its good's `Costs` is the building's recipe. Default `{-1, 0}` (S 00552c00). |
 | `SecondProduct` | [GoodAmount](#goodamount) |  | `bp_setSecondGoods(b, good, n)`: product slot 1 (only `goatBreeder`: goat 1 + milk 1). |
 | `WorkingMode` | [BuildingWorkingMode](#buildingworkingmode) | `Producing` | `bp_setWorkingMode`; default `Producing` (6). |
-| `Behaviour` | a use of code by name: `use="…"` with its parameters |  | The work behaviour the worker runs, by its registered name and with the parameters and children it reads (docs/remake/mods.md §14.1; core.game's `IWorkBehaviour`): `<Behaviour use="mymod.saltWork" workTicks="3500"/>`, or core.game's step list `<Behaviour use="work.steps"><Find shore="radius"/>…</Behaviour>`. An empty use: the base behaviour of `ProductionSection.WorkingMode` (`WorkBehaviourNames.Of`). Not in the original's data: left out of the registry checksum while empty. |
+| `Behaviour` | a use of code by name: `use="…"` with its parameters |  | The work behaviour the worker runs, by its registered name and with the parameters and children it reads (docs/remake/mods.md §14.1; core.game's `IWorkBehaviour`): `<Behaviour use="mymod.saltWork" workTicks="3500"/>`, or core.game's step list `<Behaviour use="work.steps"><Find shore="radius"/>…</Behaviour>`. An empty use: the base behaviour of `ProductionSection.WorkingMode` (core.game's data stage writes its name here, `WorkBehaviourNames.WriteBaseNames`). Not in the original's data: left out of the registry checksum while empty. |
+| `Cycle` | a use of code by name: `use="…"` with its parameters |  | The production cycle the building runs, by its registered name (core.game's `IProductionCycle`, registry `SlotRegistries.ProductionCycle`): whether its worker can start a cycle, what the start takes, how long it runs and what its end delivers (`<Cycle use="mymod.brewery"/>`). An empty use (the original's data) runs the base game's choice: the soldier training (`village.training`) for a type that trains soldiers (`MilitarySection.Casern`), the production (`village.production`) for every other. A remake field: left out of the registry checksum while empty. |
 | `Recipe` | list of: [GoodAmount](#goodamount) |  | The building's own recipe, in place of its product's costs (`<Recipe><Item Good="water" Amount="1"/></Recipe>`): the goods its input stock asks the carriers for and its panel shows. The original has none (every building's recipe is its product's `gp_addCost` list): empty, and then left out of the registry checksum. Read it through `ProductionSection.Inputs`. |
 | `WorkingRadius` | whole number | `4` | `bp_setWorkingRadius`: the worker's search radius in cells (the binding truncates a float); default 4. |
 | `Worker` | key of a good, or empty |  | `bp_setWorker`: the profession employed. |
@@ -576,6 +608,23 @@ A colour of four bytes (`pa_setMiniMapColor`: r, g, b, 255).
 `DoodadProperty.type` (`doodad_Type_*`; properties-data.md §2.6).
 
 Values: `Landscape` (0), `Sign` (1).
+
+<a id="animallimitssection"></a>
+### AnimalLimitsSection
+
+An animal type's constants of the executable (map-resources.md §3.10; docs/remake/mod-api.md M1, "defaults as data"): the step costs its path search adds to a free walk's (`NResources::Path::GetStepCost` S 00543490) and its roaming (S 005439b0, S 005420c0), each field's initial value the original's. A mod's animal starts from them (`<Animal key="boar" parent="deer"><Limits StreetStepCost="0"/></Animal>`).
+
+| Field | Takes | Default | Meaning |
+|---|---|---|---|
+| `MiningStepCost` | whole number | `4` | Added for a cell with the mining bit (S 00543490); default 4. |
+| `StreetStepCost` | whole number | `2` | Added for a cell with a street (S 00543490); default 2. |
+| `OccupiedStepCost` | whole number | `2` | Added for a cell another animal stands on (S 00543490); default 2. |
+| `FlagStepCost` | whole number | `2` | For an animal that avoids buildings (`AnimalDef.AvoidBuildings`): added for a cell with a flag (S 00543490); default 2. |
+| `BareStreetStepCost` | whole number | `4` | For an animal that avoids buildings: added for a street cell without a flag (S 00543490); default 4. |
+| `BuildingStepCost` | whole number | `10` | For an animal that avoids buildings: added per building within `AnimalLimitsSection.BuildingStepRadius` of the cell (S 00543490); default 10. |
+| `BuildingStepRadius` | whole number | `1` | The radius of the spiral `AnimalLimitsSection.BuildingStepCost` counts buildings in (S 00543490); default 1. |
+| `RoamBuildingRadius` | whole number | `2` | For an animal that avoids buildings: a roam target needs no building within this radius (`VisitCell` S 005439b0); default 2. |
+| `RoamRetryTicks` | whole number | `100` | The idle ticks of an animal whose roam search found no target before it tries again (`Animal::Update` S 005420c0); default 100. |
 
 <a id="spawntype"></a>
 ### SpawnType
@@ -682,6 +731,135 @@ The sacrifice planning of an AI profile (properties-data.md §2.8).
 | `Limit` | whole number | `1` | `ai_setSacrificesLimit`; default 1. |
 | `Favorites` | list of: [FavoriteSacrifice](#favoritesacrifice) |  | `ai_addFavoritSacrifice(ai, sacrifice, weight)`: plain append; `GetFavoriteSacrificeWeight` S 00555d60 returns the weight of the first match or 0. |
 
+<a id="aiperiodssection"></a>
+### AiPeriodsSection
+
+The periods of a computer player's work in ticks (docs/remake/mod-api.md M1, "defaults as data"): each runs on the player's ticks `t` with `t % period == 0` (`t` the match tick plus five per slot, as the original staggers the players), each default the executable's constant at the address its field names. 0 turns the work off.
+
+| Field | Takes | Default | Meaning |
+|---|---|---|---|
+| `Arrangement` | whole number | `13` | The needs' arrangement (`NeedsArrangement`), a row of `Player::Update` S 00582af0; default 13. |
+| `Selection` | whole number | `17` | The selection of the next construction (`NeedsConstruction`), S 00582af0; default 17. |
+| `NeedCreation` | whole number | `47` | The needs' creation (the build order, `AiBuildOrderSection`), S 00582af0; default 47. |
+| `Sacrifices` | whole number | `647` | The sacrifice manager, S 00582af0; default 647. |
+| `ExpansionTarget` | whole number | `23` | The resource system's expansion target, S 00582af0; default 23. |
+| `Conquered` | whole number | `1323` | The conquered continents' rebuild (`ConqueredContinents::Rebuild` S 0058b600), S 00582af0; default 1323. |
+| `LockSmith` | whole number | `337` | The lock smith, S 00582af0; default 337. |
+| `Arrangements` | whole number | `643` | The food and goods arrangements, S 00582af0; default 643. |
+| `ProductionControl` | whole number | `67` | The production control, S 00582af0; default 67. |
+| `CellFullMarks` | whole number | `37` | The cells' full marks expiring, `CellSystem::Update` S 0058aac0; default 37. |
+| `CellExpansion` | whole number | `19` | The cells' expansion, S 0058aac0; default 19. |
+| `DepotCreation` | whole number | `1423` | The cells' depot creation, S 0058aac0; default 1423. |
+| `Validator` | whole number | `5` | The cells' validator, S 0058aac0; default 5. |
+| `Clearing` | whole number | `53` | The cells' clearing, S 0058aac0; default 53. |
+| `MilitaryCreation` | whole number | `311` | The military building creation, the military system's update S 00585380; default 311. |
+| `Allocation` | whole number | `53` | The military settings (allocation), S 00585380; default 53. |
+| `AttackSystem` | whole number | `141` | The attack system, S 00585380; default 141. |
+| `Soldiers` | whole number | `409` | The soldier management, S 00585380; default 409. |
+| `Catapults` | whole number | `5` | The catapults, S 00585380; default 5. |
+| `CatapultProduction` | whole number | `141` | The catapult production switch, S 00585380; default 141. |
+| `Weapons` | whole number | `631` | The weapon production, S 00585380; default 631. |
+| `Coins` | whole number | `647` | The coin production, S 00585380; default 647. |
+| `Upgrade` | whole number | `37` | The military upgrade, S 00585380; default 37. |
+| `Casern` | whole number | `3` | The casern, S 00585380; default 3. |
+| `AttackWatches` | whole number | `127` | The attack watches, S 00585380; default 127. |
+| `Limiter` | whole number | `53` | The military limiter, S 00585380; default 53. |
+| `Construction` | whole number | `50` | The construction system's building step, its update S 00592210; default 50. |
+| `ConstructionBackoffReset` | whole number | `600` | The construction system's back-off reset, S 00592210; default 600. |
+| `Streets` | whole number | `7` | The street construction, S 00592210; default 7. |
+| `StreetOptimizer` | whole number | `67` | The street optimiser, S 00592210; default 67. |
+| `RouteOptimizer` | whole number | `37` | The route optimiser, S 00592210; default 37. |
+| `Forester` | whole number | `3` | The forester construction, S 00592210; default 3. |
+| `Ships` | whole number | `673` | The ship construction, S 00592210; default 673. |
+| `SacrificeSite` | whole number | `389` | The sacrifice site construction, S 00592210; default 389. |
+| `Expansion` | whole number | `29` | The expansion system, its update S 00590fd0; default 29. |
+| `ShipRoutes` | whole number | `211` | The expedition's ship routes, S 00590fd0; default 211. |
+| `Demolition` | whole number | `41` | The destruction system's demolition of one building, its update S 0058de80; default 41. |
+| `CellDemolition` | whole number | `59` | The destruction system's pass over the cells (on a tick the demolition did not take), S 0058de80; default 59. |
+
+<a id="aibuildordersection"></a>
+### AiBuildOrderSection
+
+The needs' build-order stages of a computer player (`NeedCreation::Update` S 0058d370, docs/remake/mod-api.md M1): the game seconds after which a stage's needs are added. Stage 1 (the construction goods) comes at the first update after the start; stage 2 (the soldiers' inputs and the casern) after `AiBuildOrderSection.SecondStageAfter` once every construction good is produced; stage 3 (the second carrier's inputs) at `AiBuildOrderSection.ThirdStageAfter`; stage 4 (the coins) after `AiBuildOrderSection.FourthStageAfter`; the construction goods are restocked after `AiBuildOrderSection.RestockPeriod`, then after each doubling of it.
+
+| Field | Takes | Default | Meaning |
+|---|---|---|---|
+| `SecondStageAfter` | number | `300` | Stage 2 comes when the game time is above this (S 0058d370); default 300. |
+| `ThirdStageAfter` | number | `800` | Stage 3 comes when the game time reaches this (S 0058d370); default 800. |
+| `FourthStageAfter` | number | `1200` | Stage 4 comes when the game time is above this (S 0058d370); default 1200. |
+| `RestockPeriod` | number | `600` | The first restock of the construction goods comes when the game time is above this, each next one above twice the last (S 0058d370: `PeriodMultiplier · 600 < now`); default 600, 0 or more. |
+
+<a id="aiorderssection"></a>
+### AiOrdersSection
+
+The construction requests of a computer player's order owners (docs/remake/mod-api.md M1, "defaults as data"): the priority each module's request carries (a request scores `(now − timestamp) · priority`, `ConsiderNeedRequest` S 00592070: 0 never wins) and the radius of a request by position; each default the executable's constant at the address its field names.
+
+| Field | Takes | Default | Meaning |
+|---|---|---|---|
+| `DepotPriority` | whole number | `15` | A cell's depot (`CellDepotCreation::Update` S 0059e4c0); default 15. |
+| `ClearingPriority` | whole number | `10` | A cell's woodcutter or stone gatherer (`CellClearing::Update` S 0059d500); default 10. |
+| `ForesterPriority` | whole number | `50` | A cell's forester (`ForesterConstruction::Update` S 005a41d0); default 50. |
+| `ShipyardPriority` | whole number | `10` | A shipyard at a harbour (`ShipConstruction` S 005a5d00); default 10. |
+| `ShipyardRadius` | whole number | `16` | The radius around the harbour flag a shipyard is sought in (S 005a5d00, constant 0x10); default 16. |
+| `NeedsPriority` | whole number | `10` | The producer of a need in its cell (`NeedsConstruction::TryStartRequest` S 00593070); default 10. |
+| `CatapultPriority` | whole number | `20` | The catapult building (`InitAtPos(…, 8, type, 0x14)` at S 00599220); default 20. |
+| `CatapultRadius` | whole number | `8` | The radius around the best low-res cell the catapult building is sought in (S 00599220); default 8. |
+| `CasernPriority` | whole number | `30` | The casern (`InitAtCell(…, 0x1e)` at `NAI::Casern::UpdateBestPosition` S 00598110); default 30. |
+| `MilitaryPriority` | whole number | `20` | A military building of the expansion (`MilitaryBuildingCreation`, `PUSH 0x14` at S 0059ad37, S 0059a0fd, S 0059a129); default 20. |
+| `MilitaryTargetRadius` | whole number | `12` | The radius of a military site found towards the expansion's target (`MilitaryBuildingCreation::Update` S 0059abb0, `PUSH 0xc` at S 0059ad64); default 12. A radius of 16 makes the request a cell order (`IssueConstructionOrder` S 0059a0b0 compares with 16). |
+| `MilitaryFreeRadius` | whole number | `20` | The radius of a military site found without a target (S 0059abb0, `PUSH 0x14` at S 0059acfd); default 20; 16 makes a cell order as for `AiOrdersSection.MilitaryTargetRadius`. |
+
+<a id="ailimitssection"></a>
+### AiLimitsSection
+
+The limits inside a computer player's tasks (docs/remake/mod-api.md M1, "defaults as data"): the stocks its modules wait for, the counts and distances they compare with and the bounds of its searches; each default the executable's constant at the address its field names. The weights of its scoring formulas stay in the formulas' code.
+
+| Field | Takes | Default | Meaning |
+|---|---|---|---|
+| `ToolStock` | whole number | `10` | The worker tools in stock the cells' clearing, the catapults and the casern need before they order anything (`NAI_IsCountBelow10` S 00582f00, from S 0059d500, S 00599220, S 00598110); default 10. |
+| `StockMargin` | whole number | `40` | What a good's stock must reach above a caller's margin to count as stocked (`Player::IsGoodStockBelowMargin` S 005824d0: `margin + 0x28`, halved while a cell holds a producer of the good); default 40. |
+| `FreeToolStock` | whole number | `20` | The tool stock below which the lock smith makes its tool need and keeps the tool producer on (S 0058d130, constant 0x14); default 20. |
+| `CellNeeds` | whole number | `19` | The needs a cell takes beyond which only needs with fields join it (`Cell::CanAcceptNeed` S 00594a20: more than 19 refused); default 19. |
+| `ClearingProducers` | whole number | `2` | The producers of a resource a cell may have before the clearing orders no more (`CellClearing::Update` S 0059d500: `n < 2`); default 2. |
+| `ClearingAmountPerProducer` | whole number | `5` | The resource amount each producer in the cell takes before the clearing orders another (S 0059d500: `A > 5n`); default 5. |
+| `ClearingTimberExtra` | whole number | `5` | The amount beyond that a woodcutter needs, the stone gatherer coming first (S 0059d500: `A > 5n + 5`); default 5. |
+| `ForesterStock` | whole number | `40` | The stock of the forester's frame good and its input together from which the foresters' amount is low (`ForesterConstruction::Update` S 005a41d0: `39 < sum`); default 40. |
+| `ForesterLowAmount` | whole number | `10` | The cell's amount of wood below which a forester is ordered and above which its foresters stop, while the stock reaches `AiLimitsSection.ForesterStock` (S 005a41d0); default 10. |
+| `ForesterHighAmount` | whole number | `40` | The same amount while the stock is below `AiLimitsSection.ForesterStock` (S 005a41d0); default 40. |
+| `TrainingMargin` | whole number | `20` | The margin a switched-off training slot's inputs need beyond `AiLimitsSection.StockMargin` before the slot trains again (`NAI::SoldierCreation::ShouldEnableSlot` S 00599780; a slot that is on needs none); default 20. |
+| `CasernSpacing` | whole number | `25` | The distance from the player's other caserns within which a cell gets no casern (`NAI::Casern::ScorePosition` S 00597ea0); default 25. |
+| `CasernEnemyDistance` | whole number | `48` | The distance of the enemy military beyond which a cell's casern score is halved (S 00597ea0); default 48. |
+| `SiteSearchDistance` | whole number | `8` | How far from its cell's centre a cell order's site may be (`SearchConstructionPlace` S 005a9010); default 8. |
+| `SiteSearchSteps` | whole number | `10` | The candidates the site search looks at per step (S 005a91e0); default 10, at least 1. |
+| `FlagSearchRadius` | whole number | `10` | How far a street's search for a flag to connect to walks (`AiFlagSearchQuery::CanExpandCell` S 005a94e0); default 10. |
+| `StreetRetries` | whole number | `5` | The retries of a street before its construction moves on (`StreetConstruction::RetryOrAdvanceStep` S 005a2950: past 5); default 5. |
+| `InputStock` | whole number | `6` | The stock of an input no cell produces that counts as supplied (`NeedsArrangement::AreInputsSupplied` S 00593aa0, `TryQueueMissingInput` S 00593b50); default 6. |
+| `StoneMineStock` | whole number | `5` | The stock of the stone mine's product below which the food goes to it first (`FoodArrangement::Update` S 0058ced0); default 5. |
+| `MineStock` | whole number | `4` | The stock of a mine's good above which its food weight is lowest (`FoodArrangement::UpdateProducerPriority` S 0058ccd0); default 4. |
+| `FrontLineDistance` | whole number | `36` | The enemy distance within which a depot is on the front line (`GoodsArrangement` S 0058c7e0, constant 0x24); default 36. |
+| `BalanceSpread` | whole number | `40` | The stock spread between depots above which a good is balanced (S 0058c600, constant 0x28); default 40. |
+| `ProductionLimit` | whole number | `40` | The production control's stock limit without territory (`ProductionControl::IsStockBelowLimit` S 0058b9e0: `territory · 60 / 9216 + 40`, constant 0x28); default 40. |
+| `ProductionLimitPerTerritory` | whole number | `60` | What each `AiLimitsSection.ProductionTerritoryUnit` of territory adds to the limit (S 0058b9e0, constant 0x3c); default 60. |
+| `ProductionTerritoryUnit` | whole number | `9216` | The territory in cells that adds `AiLimitsSection.ProductionLimitPerTerritory` (S 0058b9e0, constant 0x2400); default 9216, above 0. |
+| `MilitaryCooldown` | whole number | `3` | The military building creation's pause after a placement, in its updates (`MilitaryBuildingCreation::OnPlaced` S 0059a1b0); default 3. |
+| `MilitaryThreatLimit` | number | `40` | The enemy-minus-allied threat from which a low-res cell is no military site (`LowResSiteQuery::ScoreCell` S 005a8cc0, the float at S 007e2a4c); default 40. |
+| `FullMarkSeconds` | number | `600` | The game seconds a cell's "full" mark for a good lasts per time it expired before (`CellFull` expiry S 005a6430: `expireCount · 600`); default 600. |
+| `AllocationPause` | whole number | `50` | The military allocation's pause after a change, in its calls (`MOV [ESI+0xc], 0x32` at S 00599df1, S 00599ebd); default 50. |
+| `AttackNearDistance` | whole number | `16` | The hex distance below which a position is near an attack slot's target (`AttackExecution::IsNearAnySlotCell` S 005a07b0: `CMP EAX,0x10; JL` at S 005a07ce); default 16. |
+| `ProductionStepSeconds` | number | `600` | The game seconds per added need before the weapon and coin productions add the next (`FMUL [0x007ea018]`, S 00598950, S 00598640); default 600. |
+| `SoldierQuotaTerritory` | whole number | `48` | The territory cells per stocked soldier the weapon production wants before it adds a weapon need with less than full productivity (`trunc(territory / 48)`, `NAI::WeaponProduction::Update` S 00598950); default 48, at least 1. |
+| `ProductivityPercent` | whole number | `90` | The mean productivity, in percent, at which the weapon and coin productions add their second need (the double 0.9 of S 00598950 and S 00598640); default 90. |
+| `FarmSpacing` | whole number | `4` | The site score's spacing from the nearest farm of the tribe's first farm type (`ScoreSite` S 00534830 step 11: within 4, 3 for a planter; a site closer than half of it scores 0, a farther one a fifth); default 4. |
+| `SupplierDistance` | whole number | `15` | The distance from the nearest supplier at which an input's part of a site's score falls to its floor of 1 (`ScoreSupplierProximity` S 00532640: `max(1, 15 − distance)`); default 15. |
+| `TerritorySpacing` | whole number | `5` | The distance from an own territory building below which a territory site scores 0 (`ScoreTerritoryGain` S 005345d0); default 5. |
+| `TerritoryNoGainDistance` | whole number | `6` | The distance from an own territory building below which a territory site that gains no cell scores 0 (S 005345d0); default 6. |
+| `DepotSiteSpacing` | whole number | `11` | The distance from an own depot below which a depot site scores 0 (`ScoreSpacingFromOwnStockBuildings` S 00533760); default 11. |
+| `CasernSiteSpacing` | whole number | `11` | The distance from an own casern-list building (no depot) below which a casern site scores 0 (`ScoreEnemyMilitaryDistance` S 00534230); default 11. |
+| `AttackWeakRatio` | number | `0.25` | The strength ratio below which a candidate is too weak to attack (`AttackExecution::Update` S 005a0dd0, the base game's `ai.attack`); default 0.25. |
+| `SafeAttackWeakRatio` | number | `0.5` | The same in the Safe military mode (S 005a0dd0); default 0.5. |
+| `RetreatRatio` | number | `0.5` | The live strength ratio of the computer player's side in a watched fight below which it draws for a retreat or for the lost building's destruction (`AiAttackWatch_Evaluate` S 0059b2f0); default 0.5. |
+| `ExchangeStock` | number | `5` | The stock of the good an exchange sacrifice gives below which the exchange pays (`AiSacrificeState::ScoreSacrifice` S 0059cbc0: `5 − stock` plus the smallest stock per cost, chosen when above 0); default 5. |
+
 <a id="position"></a>
 ### Position
 
@@ -699,6 +877,57 @@ A cell offset as the original stores it (`{float x, float y}`).
 
 Values: `Ambient` (0), `Music` (1), `Gui` (2), `Sound` (3).
 
+<a id="gathererlimitssection"></a>
+### GathererLimitsSection
+
+The gatherers' constants of the executable (settlers-jobs.md; docs/remake/mod-api.md M1, "defaults as data"): each field's initial value is the original's, with the address that holds it. A mod changes them in the data stage (`<Update kind="config" key="game"><Gatherers DigsPerStart="5"/></Update>`).
+
+| Field | Takes | Default | Meaning |
+|---|---|---|---|
+| `DigSearchRadius` | whole number | `5` | The radius in which a geologist looks for a place to dig (`SearchScholarDiggingPosition`, the constant S 007794b0 passes); default 5. |
+| `DigDuration` | number | `80` | The ticks of one dig (`DigForResources`, `80.0f` at S 0077e840); default 80. |
+| `DigsPerStart` | whole number | `10` | The digs a geologist's start allows before he walks home (`GoDigging::Start` S 0077b170); default 10. |
+| `FoundResourceMessageDistance` | whole number | `7` | The distance below which a find refreshes a listed `!Found Resource` message of the same good instead of adding one (the `maxDist` 7 that `PlaceResourceSignAndNotify` S 0077b2f0 pushes at 0077b430 for `PlayerMessages_FindNearWithArgForPlayer` S 005c01f0); default 7. |
+| `FellingTtlMargin` | whole number | `5` | The ticks a felled tree's time-to-live runs beyond the work's duration (`Working::Start` S 0077eda0: `trunc(duration) + 5`); default 5. |
+| `PlantingCandidates` | whole number | `11` | The candidate cells a planter's search collects before it stops (S 0077e660); default 11, at least 1. |
+| `PlantingOverreach` | whole number | `4` | How far beyond the working radius a planter's search runs before it stops (S 0077e660); default 4. |
+| `DepletedRemovalTicks` | whole number | `20` | The resource system's update of a depleted deposit (a felled forest, a used-up stone) at which it is removed (`NResources::System::Update` S 00540340 compares `depletedTicks` with 20); default 20, at least 1. |
+
+<a id="settlerlimitssection"></a>
+### SettlerLimitsSection
+
+The settlers' and homes' constants of the executable (settlers-jobs.md §6; docs/remake/mod-api.md M1, "defaults as data"), each field's initial value the original's.
+
+| Field | Takes | Default | Meaning |
+|---|---|---|---|
+| `StrayRetries` | whole number | `26` | The strays a settler without a home makes before it gives up (`LeaveMap` S 00776bd0, step 0x19: `CMP 0x1a`); default 26. |
+| `StrayDamage` | whole number | `1` | The life points a homeless soldier loses per stray (S 00776bd0); default 1. |
+| `CarrierLookPeriod` | whole number | `20` | The phase period of a waiting street carrier's look for a package at his working position (`WaitForPackage::Update` S 0077ac50: `(tick + id) mod 20`, `PhaseSchedule`); default 20, at least 1. |
+| `CarrierRetryPeriod` | whole number | `10` | The phase period of a carrier's flag test again when the flag he carries to was full (`GoToPackageTarget::Update` S 0077a2f0, step 0x14: every 10th tick of his phase); default 10, at least 1. |
+| `CarrierSwapPeriod` | whole number | `200` | The phase period of the street swap after a failed flag test (`GoToPackageTarget::Update` S 0077a2f0: every 200th tick of his phase); default 200, at least 1. |
+
+<a id="buildingtimingssection"></a>
+### BuildingTimingsSection
+
+The buildings' timings of the executable (village-buildings.md §3.2; docs/remake/mod-api.md M1, "defaults as data"), each field's initial value the original's.
+
+| Field | Takes | Default | Meaning |
+|---|---|---|---|
+| `WorkerTickerPeriod` | whole number | `100` | The period of a new building's worker-request ticker (`Building` ctor, `Ticker(100)`; S 0055d980, S 0055c8b0, S 0055d4e0): it fires on every `n + 1`th update; a building keeps the period it was made with (the ticker saves it). Default 100. |
+| `SpawnCooldown` | whole number | `10` | The ticks after a settler leaves a building before the next may (`ConsumeSettlerGood` S 00564360); default 10. |
+| `StockKeepingPeriod` | whole number | `30` | The period of a finished store's or barracks' stock keeping (S 00563f40: `(tick + unique) mod 30`); default 30, at least 1. |
+
+<a id="animalschedulesection"></a>
+### AnimalScheduleSection
+
+The animals' shared constants of the executable (map-resources.md §3.10; docs/remake/mod-api.md M1, "defaults as data"), each field's initial value the original's.
+
+| Field | Takes | Default | Meaning |
+|---|---|---|---|
+| `BreedingBlockLimit` | whole number | `19` | An animal-breeding building (working mode 10) starts a cycle only while at most this many animals have their home in the 16 × 16 block of its anchor (`NVillage::Production::CanStartProduction` S 00565bd0: `0x13 < count`); default 19. |
+| `SpawnBlockLimit` | whole number | `4` | A spawn point makes an animal only while at most this many animals have their home in its 16 × 16 block (`AnimalAreas::IsCrowdedAt` S 00542440, from `SpawnAnimal::Spawn` S 00538f40); default 4. |
+| `RoamSearchesPerTick` | whole number | `2` | The roam searches the animals may start in one tick (`Animal::Update` S 005420c0: a search is started only while fewer than 2 ran this tick); default 2. |
+
 <a id="soldierkindtable"></a>
 ### SoldierKindTable
 
@@ -708,6 +937,29 @@ The soldier table of one kind (properties-data.md §2.10, §3.3): five levels, a
 |---|---|---|---|
 | `Levels` | list of: [SoldierLevelTable](#soldierleveltable) |  | Levels 0..4 (five map slots per kind). |
 | `MaxLevel` | per tribe (`key="…"`): whole number |  | `maxLevel[kind]`: per tribe, the highest level `mi_setSoldierId` named (derived). |
+
+<a id="militarylimitssection"></a>
+### MilitaryLimitsSection
+
+The military's constants of the executable (military.md §3; docs/remake/mod-api.md M1, "defaults as data"): each field's initial value is the original's, with the address that holds it. A mod changes them in the data stage (`<Update kind="config" key="military"><Limits UpkeepPeriod="10"/></Update>`); the section enters the registry checksum only then.
+
+| Field | Takes | Default | Meaning |
+|---|---|---|---|
+| `NearZone` | whole number | `19` | The enemy distance below which a building is in the near zone 2 (`ClassifyIndex_0_1_2` S 00553f20: `CMP 0x13`); default 19. |
+| `MediumZone` | whole number | `24` | The enemy distance up to which a building is in the medium zone 1, farther the far zone 0 (S 00553f20: `CMP 0x18`); default 24. |
+| `ReleaseCooldown` | whole number | `10` | The ticks between two soldiers leaving a building (`Military::ReleaseSoldier` S 0055fc40, `StartSoldierLeaveCooldown` S 0055fc30); default 10. |
+| `UpkeepPeriod` | whole number | `20` | The period of a military building's promotion and replacement upkeep (`Military::Update` S 005609b0: `(tick + unique) mod 0x14`); default 20, at least 1. |
+| `UnconnectedMessagePeriod` | whole number | `600` | The period of the "not connected" message of a building without garrison and with open orders (S 005609b0); default 600, at least 1. |
+| `FlagSoldierCap` | whole number | `10` | The soldiers a headquarters shows and sends at its flag at most (S 0055fd40); default 10. |
+| `ReplacementHealthDivisor` | whole number | `2` | A garrison soldier is replaced at or below its health divided by this (`Military::ReplaceSoldiers` S 00560110 over `max / 2`, S 0065da50); default 2, at least 1. |
+| `EnemyDistancePeriod` | whole number | `10` | The countdown of the buildings' enemy distances: a pass every `n + 1`th update (`Distances::UpdateBuildingEnemyDistances` S 00574e40); default 10. |
+| `GarrisonAllocationPeriod` | whole number | `20` | The countdown of the garrisons' allocation: a pass every `n + 1`th update (`Allocation::Update` S 00574a00: `0x14`); default 20. |
+| `PathLengthLifetime` | whole number | `111` | The ticks a cached path length of an attack lives (`MilitaryAttack_GetCachedPathLength` S 00575b70: `0x6f`); default 111. |
+| `TargetScoreHealth` | whole number | `100` | The weight of a candidate's life ratio in a fight's target score (`MilitaryFightAssign_PickBestTargetInGroup` S 00577340: `life × 100 / health`); default 100. |
+| `TargetScoreDistance` | whole number | `50` | The weight of a candidate's distance in the target score (S 00577340, S 00577420); default 50. |
+| `TargetScoreInBuilding` | whole number | `100` | The distance a candidate inside a building counts beyond its own in the target score (S 00577340); default 100. |
+| `SeaReach` | whole number | `24` | An attack by sea reaches a building when the attacker's harbour lies closer than this to it (`CMP EAX,0x18; JL` at S 00575dab); default 24. |
+| `StrikePauseRandom` | whole number | `10` | The random part of a soldier's pause after a strike, `rand % n` on the good's attack wait time (`MOV ECX,0xa; IDIV` at S 0065a1e1); default 10, at least 1. |
 
 <a id="signlist"></a>
 ### SignList
@@ -719,13 +971,6 @@ The signs of one good (null = the original's key -1, the "nothing found" sign), 
 | `Good` | key of a good, or empty |  |  |
 | `Signs` | list of: [SignDoodad](#signdoodad) |  |  |
 
-<a id="soldiertype"></a>
-### SoldierType
-
-`GoodProperty.soldierType`: `soldierType_Sword` 0, `soldierType_Bow` 1; also the kind index of the soldier tables (properties-data.md §2.4, §3.3).
-
-Values: `Sword` (0), `Bow` (1).
-
 <a id="soldierreach"></a>
 ### SoldierReach
 
@@ -733,7 +978,7 @@ How a soldier fights (`SoldierSection.Reach`).
 
 | Value | Number | Meaning |
 |---|---|---|
-| `OfKind` | 0 | By its kind, as the original: a bow from afar, a sword at its opponent's side. |
+| `OfKind` | 0 | By its kind, as the original: a bow from afar, a sword at its opponent's side, a mod's kind by its flag. |
 | `Melee` | 1 | At its opponent's side (the sword's way). |
 | `Ranged` | 2 | From afar, shooting projectiles (the bow's way). |
 

@@ -19,6 +19,9 @@ namespace Sadk.Engine.Data;
 /// Without a parent the definition starts from its class's defaults.</description></item>
 /// <item><description>In the updates sub-stage, every <c>&lt;Update kind="…" key="…"&gt;</c> changes an existing entry in the
 /// same form.</description></item>
+/// <item><description>In the final fixes, after every mod's updates, the <c>&lt;Update&gt;</c> elements inside a
+/// <c>&lt;FinalFixes&gt;</c> element of the root change entries as the updates do: what must see every mod's definitions and
+/// updates (a building every tribe has, a value scaled over all goods).</description></item>
 /// </list>
 /// Inside an entry, attributes and child elements are the definition's members by name (compared without case), mapped
 /// by the registry's own walker, so a subclass's members work like the base type's:
@@ -53,6 +56,9 @@ namespace Sadk.Engine.Data;
 ///   <Update kind="tribe" key="bavarian">
 ///     <Buildings><Add>salzfeld.saltworks</Add></Buildings>
 ///   </Update>
+///   <FinalFixes>
+///     <Update kind="building" key="salzfeld.saltworks"><Production ProducedSettler=""/></Update>
+///   </FinalFixes>
 /// </Defs>
 /// ]]></code>
 /// </summary>
@@ -82,7 +88,8 @@ public sealed class XmlDefinitions
 
     /// <summary>
     /// Applies one sub-stage of a mod's XML definitions to the registry: the entries in <see cref="DataSubStage.Definitions"/>,
-    /// the <c>&lt;Update&gt;</c> elements in <see cref="DataSubStage.Updates"/>, nothing in the final fixes. <c>files</c> are
+    /// the <c>&lt;Update&gt;</c> elements in <see cref="DataSubStage.Updates"/>, the <c>&lt;Update&gt;</c> elements of the
+    /// <c>&lt;FinalFixes&gt;</c> elements in <see cref="DataSubStage.FinalFixes"/>. <c>files</c> are
     /// the files' names (as errors show them) and contents in the order they apply; <c>resolveType</c> finds a definition
     /// class by name for a <c>type</c> attribute. The result is every error (owned by <c>owner</c>, its source <c>file:line</c>), empty when all went through.
     /// </summary>
@@ -90,7 +97,6 @@ public sealed class XmlDefinitions
         IEnumerable<(string Name, byte[] Content)> files, Func<string, Type?>? resolveType = null)
     {
         var loader = new XmlDefinitions(registry, owner, resolveType);
-        if (stage == DataSubStage.FinalFixes) return loader.errors;
         foreach (var (name, content) in files) loader.ApplyFile(name, content, stage);
         loader.CheckReferences();
         return loader.errors;
@@ -117,6 +123,14 @@ public sealed class XmlDefinitions
         }
         foreach (var el in root.Elements())
         {
+            if (el.Name.LocalName == "FinalFixes")
+            {
+                if (stage != DataSubStage.FinalFixes) continue;
+                foreach (var fix in el.Elements())
+                    if (fix.Name.LocalName == "Update") ApplyUpdate(fix);
+                    else Error(fix, fix.Name.LocalName, "<FinalFixes> holds <Update> elements only: an entry is defined in the definitions");
+                continue;
+            }
             bool update = el.Name.LocalName == "Update";
             if (update && stage == DataSubStage.Updates) ApplyUpdate(el);
             else if (!update && stage == DataSubStage.Definitions) Define(el);

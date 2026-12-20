@@ -122,7 +122,14 @@ public sealed class ItemPile
     /// (<see cref="Merge"/>) and the search repeats once. The item count grows in every case. Returns the stack's direction in
     /// radians (<c>d × 1.0471976</c>), 0 when it found no place.
     /// </summary>
-    public float Add(long item, int key, Func<PileShape> shape, bool alreadyMerged = false)
+    public float Add(long item, int key, Func<PileShape> shape, bool alreadyMerged = false) =>
+        Add(item, key, static s => s(), shape, alreadyMerged);
+
+    /// <summary>
+    /// <see cref="Add(long, int, Func{PileShape}, bool)"/> with the shape worked out from a state (<c>shape(state)</c>, only when a
+    /// stack opens): the item layer adds an item at every flag of its way, and a closure over the item would be made each time.
+    /// </summary>
+    public float Add<TState>(long item, int key, Func<TState, PileShape> shape, TState state, bool alreadyMerged = false)
     {
         while (true)
         {
@@ -142,7 +149,7 @@ public sealed class ItemPile
                 if (keys[d] != Free) continue;
                 keys[d] = key;
                 items[d, 0] = item;
-                ComputeStackTransforms(d, shape());
+                ComputeStackTransforms(d, shape(state));
                 ItemCount++;
                 return d * DirectionStep;
             }
@@ -151,7 +158,7 @@ public sealed class ItemPile
                 ItemCount++;
                 return 0;
             }
-            Merge(shape);
+            Merge(shape, state);
             alreadyMerged = true;
         }
     }
@@ -197,7 +204,12 @@ public sealed class ItemPile
     /// <c>ai::render::ItemPile::MergeStacks</c> S 006cee50: for each used stack whose slot 5 is empty, while a later stack of
     /// the same key exists, its slot-0 item moves into this one (removed, then added).
     /// </summary>
-    public void Merge(Func<PileShape> shape)
+    public void Merge(Func<PileShape> shape) => Merge(static s => s(), shape);
+
+    /// <summary>
+    /// <see cref="Merge(Func{PileShape})"/> with the shape worked out from a state, as <see cref="Add{TState}"/> takes it.
+    /// </summary>
+    public void Merge<TState>(Func<TState, PileShape> shape, TState state)
     {
         for (int d = 0; d < Stacks; d++)
         {
@@ -211,7 +223,7 @@ public sealed class ItemPile
                     if (keys[e] != keys[d] || items[e, 0] is not { } item) continue;
                     var at = transforms.TryGetValue(item, out var t) ? t : Current?.Invoke(item) ?? slotTransforms[e, 0];
                     Remove(item, keys[d], at);
-                    Add(item, keys[d], shape);
+                    Add(item, keys[d], shape, state);
                     if (PlaceMergedItems && TryFind(item, out int ns, out int nl)) transforms[item] = slotTransforms[ns, nl];
                     noDonor = false;
                     break;

@@ -309,7 +309,7 @@ public sealed class OptionsPanelTests
     {
         var s = new ModSettings();
         s.SetTitle("core.game", "Base game");
-        s.Declare("core.game", new CoreGameSettings());
+        CoreGameSettings.DeclareAll(s);
         // a mod with a startup switch, on the game tab
         s.SetTitle("example", "Example");
         s.Declare("example", new StartupSwitch());

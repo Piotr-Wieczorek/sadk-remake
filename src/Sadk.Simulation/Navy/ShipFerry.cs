@@ -38,6 +38,17 @@ public static class NavyNames
     /// The ships' expedition, <c>NNavy::Expedition::Update</c> S 005b8ac0 (<see cref="ShipExpedition"/>).
     /// </summary>
     public const string Expedition = "navy.expedition";
+
+    /// <summary>
+    /// The registry of the sea routes' street and service tests (<see cref="ISeaStreet"/>).
+    /// </summary>
+    public const string SeaStreetRegistry = "seaStreet";
+
+    /// <summary>
+    /// Who a sea route serves, <c>NavyShipRoute::IsStreetValidForPlayer</c> S 005b6d80 and the end test of S 005b6d30
+    /// (<see cref="SeaStreet"/>).
+    /// </summary>
+    public const string SeaStreet = "navy.seaStreet";
 }
 
 /// <summary>
@@ -45,7 +56,7 @@ public static class NavyNames
 /// name (<see cref="FerryAttribute"/>). Extend it through <see cref="ShipFerry"/>.
 /// </summary>
 [ModApi]
-[NamedContract(NavyNames.FerryRegistry)]
+[Slot(NavyNames.FerryRegistry, Pieces = true)]
 public interface IShipFerry
 {
     /// <summary>
@@ -71,7 +82,7 @@ public interface IShipFerry
 public readonly record struct FerryContext(NavySystem Navy, Ship Ship)
 {
     /// <summary>
-    /// The ship enters a state: one of <see cref="ShipStates"/>, or a mod's own from <see cref="ShipFerry.FirstModState"/>.
+    /// The ship enters a state: one of <see cref="ShipStates"/>, or a mod's own (<see cref="ModState"/>).
     /// Its countdown is left as it is, as the original's state changes leave it.
     /// </summary>
     public void Enter(int state) => Ship.State = state;
@@ -81,6 +92,7 @@ public readonly record struct FerryContext(NavySystem Navy, Ship Ship)
 /// Registers a ship state machine (<see cref="IShipFerry"/>) under its name.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class FerryAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -90,19 +102,19 @@ public sealed class FerryAttribute(string name) : NamedAttribute(name);
 /// <para>
 /// A mod extends it by deriving from it and registering its class under the same name; a class that wraps the ferry before
 /// it (a constructor taking <see cref="IShipFerry"/>, <see cref="StackedPiece{TSelf, TContract}"/>) keeps every step of the
-/// mods below it that it does not override (<c>base.Step</c> goes one mod down). Its own states are numbered from
-/// <see cref="FirstModState"/>: it enters one (<see cref="FerryContext.Enter"/>) and handles it in an override of
+/// mods below it that it does not override (<c>base.Step</c> goes one mod down). Its own states are
+/// <see cref="ModState"/>s, numbered by their names (<see cref="ModStates"/>): it enters one (<see cref="FerryContext.Enter"/>) and handles it in an override of
 /// <see cref="UpdateState"/>, passing every other state to the base. A ship without a route in a state that
 /// <see cref="NeedsRoute"/> leaves its service (the original's every state but 0 and 8); a mod's state that keeps a ship off
 /// the routes (docked) answers false there. What a state needs to remember lives in the mod's own system.
 /// </para>
 /// <para>
-/// Completeness: S 005bb500 complete; <c>NavyCondition::Update</c> S 005bdc30 complete; S 005b6370, S 005b4c50 and S 005bc060
-/// complete.
+/// Completeness: S 005bb500 complete; <c>NavyCondition::Update</c> S 005bdc30 complete (the step <see cref="UpdateCondition"/>);
+/// S 005b6370, S 005b4c50 and S 005bc060 complete.
 /// </para>
 /// </summary>
 [ModApi]
-[Ferry(NavyNames.Ferry)]
+[SlotImplementation(NavyNames.Ferry)]
 public class ShipFerry : StackedPiece<ShipFerry, IShipFerry>, IShipFerry
 {
     /// <summary>
@@ -114,11 +126,6 @@ public class ShipFerry : StackedPiece<ShipFerry, IShipFerry>, IShipFerry
     /// A ferry over the one registered before it.
     /// </summary>
     protected ShipFerry(IShipFerry below) : base(below) { }
-
-    /// <summary>
-    /// The first state number a mod's ship may use; the original's are 0..8 (<see cref="ShipStates"/>).
-    /// </summary>
-    public const int FirstModState = 0x100;
 
     /// <inheritdoc/>
     public virtual void Update(in FerryContext c)
@@ -162,15 +169,27 @@ public class ShipFerry : StackedPiece<ShipFerry, IShipFerry>, IShipFerry
             if (s.StateCountdown < 1) navy.BeginSinking(s);
             return;
         }
-        // ai::navy::NavyCondition::Update S 005bdc30
-        if (m.MarkedTile.IsNone && !m.Route.IsValid) s.Condition--;
-        else if (s.Condition < 100) s.Condition++;
-        if (s.Condition < 1)
-        {
-            navy.BeginSinking(s);
-            return;
-        }
+        if (!Top.UpdateCondition(c)) return;
         Top.UpdateState(c, s.State);
+    }
+
+    /// <summary>
+    /// <c>ai::navy::NavyCondition::Update</c> S 005bdc30, for a finished ship lying still and afloat: without an anchorage tile and
+    /// a route it loses one point of condition, otherwise it gains one up to 100 (<see cref="NavySystem.ChangeCondition"/>, which
+    /// announces it); below 1 it begins to sink (<see cref="NavySystem.BeginSinking"/>) and the state's handler does not run
+    /// (false).
+    /// </summary>
+    protected virtual bool UpdateCondition(in FerryContext c)
+    {
+        if (Lower is { } lower) return lower.UpdateCondition(c);
+        var navy = c.Navy;
+        var s = c.Ship;
+        var m = s.Movement;
+        if (m.MarkedTile.IsNone && !m.Route.IsValid) navy.ChangeCondition(s, -1, EntityId.None);
+        else if (s.Condition < 100) navy.ChangeCondition(s, 1, EntityId.None);
+        if (s.Condition >= 1) return true;
+        navy.BeginSinking(s);
+        return false;
     }
 
     /// <summary>
@@ -285,9 +304,10 @@ public class ShipFerry : StackedPiece<ShipFerry, IShipFerry>, IShipFerry
         var navy = c.Navy;
         var s = c.Ship;
         if (navy.Cargo.LoadAtHarbour(s) || navy.Cargo.UnloadOnePackage(s, true)) return;
-        if (s.StateCountdown <= navy.Config.WaitTime)
+        int wait = s.Type.Values.WaitTime;
+        if (s.StateCountdown <= wait)
         {
-            s.StateCountdown += navy.Cargo.IsFull(s) ? navy.Config.WaitTime + 1 : 1;
+            s.StateCountdown += navy.Cargo.IsFull(s) ? wait + 1 : 1;
             return;
         }
         if (!navy.Cargo.IsEmpty(s))

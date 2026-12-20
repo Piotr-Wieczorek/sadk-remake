@@ -420,9 +420,14 @@ public sealed partial class MinimapView : Control
     {
         using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         Symbols.TickExpire();
-        var corners = ViewFrame();
-        if (!corners.AsSpan().SequenceEqual(frame)) layers[(int)SymbolLayer.Kind.Frame].QueueRedraw();
-        frame = corners;
+        // worked out on the stack every frame; the kept frame is made again only when it moved
+        Span<Vector2> corners = stackalloc Vector2[4];
+        var now = corners[..ViewFrame(corners)];
+        if (!now.SequenceEqual(frame))
+        {
+            layers[(int)SymbolLayer.Kind.Frame].QueueRedraw();
+            frame = now.ToArray();
+        }
         // the ships' and fights' symbols as their question answers them for this frame (the answer changes with a tick)
         if (symbolsWatched.TryAnswer(host, world, symbolsQuestion, out var answered)
             && !CollectionsMarshal.AsSpan(answered.Symbols).SequenceEqual(CollectionsMarshal.AsSpan(worldSymbols)))
@@ -451,15 +456,16 @@ public sealed partial class MinimapView : Control
     // when it lies nearer to the camera than the far corner; when all four miss there is no frame. A point goes to the map's
     // (u, v) = ((x − originX) / extentX, 1 − (z − originZ) / extentZ) in the original's axes (Map_GetWorldExtentX S 00686f80:
     // (vertices − 1) × step), then through the source rectangle to the widget (TextureToViewCoords S 005f13f0)
-    Vector2[] ViewFrame()
+    // the four corners into `result`; returns 4, or 0 for no frame
+    int ViewFrame(Span<Vector2> result)
     {
-        if (!IsInstanceValid(eye) || !eye.IsInsideTree()) return Array.Empty<Vector2>();
+        if (!IsInstanceValid(eye) || !eye.IsInsideTree()) return 0;
         var g = shown.Geometry;
         var vp = eye.GetViewport().GetVisibleRect().Size;
         var camGodot = eye.GlobalPosition;
         var cam = new Vector3(camGodot.X, camGodot.Y, -camGodot.Z);
-        var screen = new[] { new Vector2(0, vp.Y), vp, new Vector2(vp.X, 0), Vector2.Zero };
-        var corners = new Vector3[4];
+        Span<Vector2> screen = stackalloc Vector2[] { new Vector2(0, vp.Y), vp, new Vector2(vp.X, 0), Vector2.Zero };
+        Span<Vector3> corners = stackalloc Vector3[4];
         int misses = 0;
         for (int k = 0; k < 4; k++)
         {
@@ -471,16 +477,15 @@ public sealed partial class MinimapView : Control
             if (k < 2 || (cam - point).LengthSquared() < (cam - corner).LengthSquared()) corner = point;
             corners[k] = corner;
         }
-        if (misses == 4) return Array.Empty<Vector2>();
+        if (misses == 4) return 0;
         float extentX = (g.Map.VertexWidth - 1) * g.StepX, extentZ = (g.Map.VertexHeight - 1) * g.StepZ;
-        var result = new Vector2[4];
         for (int k = 0; k < 4; k++)
         {
             var uv = new Vector2((corners[k].X - g.OriginX) / extentX, 1 - (corners[k].Z - g.OriginZ) / extentZ);
             var (vx, vy) = Source.ToView(uv.X, uv.Y);
             result[k] = new Vector2(vx, vy) * Size;
         }
-        return result;
+        return 4;
     }
 
     /// <summary>

@@ -5,10 +5,10 @@ namespace Sadk.Session.Net;
 
 /// <summary>
 /// A player of the save a room starts from (<see cref="RoomSave"/>): its index in the save's player table, whether a human played
-/// it, the name the save gives it (the human who had it when that match started), and its room tribe, colour and team as the room
-/// shows them.
+/// it, the name the save gives it (the human who had it when that match started), and its nation (a tribe entry's id,
+/// <see cref="SessionSlot.Tribe"/>), colour and team as the room shows them.
 /// </summary>
-public sealed record RoomSavePlayer(int Index, bool Human, string Name, sbyte Tribe, sbyte Colour, sbyte Team);
+public sealed record RoomSavePlayer(int Index, bool Human, string Name, int Tribe, sbyte Colour, sbyte Team);
 
 /// <summary>
 /// The save a room starts from instead of a map (docs/remake/multiplayer.md §9): its name, the tick it was written after, the
@@ -28,17 +28,16 @@ public sealed record RoomSave(string Name, int Tick, string Hash, int Length, IR
     public static string HashOf(ReadOnlySpan<byte> plain) => Convert.ToHexString(SHA256.HashData(plain));
 
     /// <summary>
-    /// The room's record of a save's plaintext: its setup's active players (<see cref="SaveGame.SavedSetup"/>), with the room tribe of
-    /// each nation (<paramref name="roomTribe"/>, -1 when the room has none for it).
+    /// The room's record of a save's plaintext: its setup's active players (<see cref="SaveGame.SavedSetup"/>) with their nations.
     /// </summary>
-    public static RoomSave Of(string name, byte[] plain, MatchSetup setup, int tick, Func<int, sbyte> roomTribe)
+    public static RoomSave Of(string name, byte[] plain, MatchSetup setup, int tick)
     {
         var players = new List<RoomSavePlayer>();
         for (int i = 0; i < setup.Slots.Count; i++)
         {
             var s = setup.Slots[i];
             if (s.Kind == SlotKind.Closed) continue;
-            players.Add(new RoomSavePlayer(i, s.Kind.Shared() == SlotKind.LocalHuman, s.Name, roomTribe(s.Tribe), (sbyte)s.Colour, (sbyte)s.Team));
+            players.Add(new RoomSavePlayer(i, s.Kind.Shared() == SlotKind.LocalHuman, s.Name, s.Tribe, (sbyte)s.Colour, (sbyte)s.Team));
         }
         return new RoomSave(name, tick, HashOf(plain), plain.Length, players);
     }
@@ -55,7 +54,7 @@ public sealed record RoomSave(string Name, int Tick, string Hash, int Length, IR
             w.VarInt(p.Index);
             w.Bool(p.Human);
             w.String(p.Name);
-            w.Byte((byte)p.Tribe);
+            w.Int32(p.Tribe);
             w.Byte((byte)p.Colour);
             w.Byte((byte)p.Team);
         }
@@ -71,7 +70,7 @@ public sealed record RoomSave(string Name, int Tick, string Hash, int Length, IR
         if (count > MatchSetup.SlotCount) throw new InvalidDataException($"a room save of {count} players");
         var players = new RoomSavePlayer[count];
         for (int i = 0; i < count; i++)
-            players[i] = new RoomSavePlayer((int)r.VarInt(), r.Bool(), r.String() ?? "", (sbyte)r.Byte(), (sbyte)r.Byte(), (sbyte)r.Byte());
+            players[i] = new RoomSavePlayer((int)r.VarInt(), r.Bool(), r.String() ?? "", r.Int32(), (sbyte)r.Byte(), (sbyte)r.Byte());
         return new RoomSave(name, tick, hash, length, players);
     }
 }
@@ -235,13 +234,13 @@ public sealed partial class NetSession
         {
             if (!IsHost || state != NetSessionState.SessionStarted) return false;
             int humans = save.Players.Count(p => p.Human);
-            if (humans == 0 || humans > SessionDescription.SlotCount || save.Players.Count > MatchSetup.SlotCount) return false;
+            if (humans == 0 || humans > SessionDescription.MaxSlots || save.Players.Count > MatchSetup.SlotCount) return false;
             if (save.Hash != RoomSave.HashOf(plain)) return false;
             var slots = description.Slots;
             var occupied = slots.Where(s => s.Kind == SlotKindNet.Human && s.State == SlotState.Occupied).ToList();
             int own = description.FindSlotByGuid(options.Guid, connectedOnly: false);
             if (own >= 0 && occupied.Remove(slots[own])) occupied.Insert(0, slots[own]);
-            var laid = new SessionSlot[SessionDescription.SlotCount];
+            var laid = new SessionSlot[Math.Max(SessionDescription.DefaultSlotCount, humans)];
             for (int i = 0; i < laid.Length; i++)
             {
                 if (i < occupied.Count) laid[i] = occupied[i];
@@ -334,7 +333,7 @@ public sealed partial class NetSession
     {
         if (description.Save is not { } save) return;
         var humans = save.HumanIndices.ToList();
-        int limit = Math.Clamp((int)description.MaxPlayers, 0, SessionDescription.SlotCount);
+        int limit = Math.Clamp((int)description.MaxPlayers, 0, description.Slots.Length);
         var slots = Enumerable.Range(0, limit).Where(i => description.Slots[i].Kind is SlotKindNet.Human or SlotKindNet.Open).ToList();
         var playing = slots.Where(i => description.Slots[i].Kind == SlotKindNet.Human).ToList();
         var seat = new Dictionary<int, int>();

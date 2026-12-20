@@ -34,7 +34,8 @@ namespace Sadk.Game;
 /// checks every asset and ends the game with the result); <c>--press=&lt;button text&gt;[;...]</c> then presses those buttons one
 /// after the other, as the player would (each must be visible; the text or its start; a check box is ticked or
 /// unticked); <c>--trace-intents</c> logs every intent and the mods' intent
-/// table; <c>--trace-audio</c> logs every sound started and the music's fades; <c>--record-audio=&lt;wav file&gt;</c> records the
+/// table; <c>--trace-audio</c> logs every sound started and the music's fades (<c>--audio-seed=&lt;n&gt;</c> seeds its draws for a
+/// repeatable run); <c>--record-audio=&lt;wav file&gt;</c> records the
 /// mixer's Master bus (or <c>--record-bus=&lt;name&gt;</c>) into that file when the game ends; <c>--quit</c> ends right after the start unless <c>--emit</c> or a picture is asked for; <c>--shot=&lt;png file&gt;</c> saves a
 /// picture of the window once the intents have settled (then quits with <c>--quit</c>); with <c>--shot-after=&lt;seconds&gt;</c> the
 /// picture is taken after that time whatever shows (the next frame drawn after it), and the game ends;
@@ -155,6 +156,7 @@ public partial class Boot : Node
         Sadk.Presentation.Audio.AudioService.Trace = Args.ContainsKey("trace-audio");
         Sadk.Presentation.Audio.AudioService.RecordTo = Args.GetValueOrDefault("record-audio") is { Length: > 0 } recordTo ? recordTo : null;
         if (Args.GetValueOrDefault("record-bus") is { Length: > 0 } recordBus) Sadk.Presentation.Audio.AudioService.RecordBus = recordBus;
+        if (int.TryParse(Args.GetValueOrDefault("audio-seed"), out int audioSeed)) Sadk.Presentation.Audio.AudioService.Seed = audioSeed;
         AddChild(new Sadk.Presentation.Audio.AudioService());
         // the mouse cursor of the whole run (nUi::Cursor, cursors.xml): its pictures once the mod set is loaded
         AddChild(new Sadk.Presentation.Ui.UiCursor());
@@ -375,6 +377,29 @@ public partial class Boot : Node
     }
 
     /// <summary>
+    /// The interface's node tree as text (the <c>tree</c> step of a script): every <see cref="Control"/> under a node, one line
+    /// each, indented by depth, as <c>name: class</c>. Names Godot numbers itself (<c>@Label@12</c>) are written without the
+    /// number, so two runs of the same interface give the same lines.
+    /// </summary>
+    internal static List<string> ControlTree(Node root)
+    {
+        var lines = new List<string>();
+        void Walk(Node node, int depth)
+        {
+            int next = depth;
+            if (node is Control)
+            {
+                var name = System.Text.RegularExpressions.Regex.Replace(node.Name.ToString(), @"@(\w+)@\d+", "@$1");
+                lines.Add($"{new string(' ', depth * 2)}{name}: {node.GetType().Name}");
+                next = depth + 1;
+            }
+            foreach (var child in node.GetChildren()) Walk(child, next);
+        }
+        Walk(root, 0);
+        return lines;
+    }
+
+    /// <summary>
     /// Finds the installation: the one given, the recorded one, the known places; else asks the player.
     /// </summary>
     async Task Start(string? given)
@@ -492,6 +517,14 @@ public partial class Boot : Node
             // profile without it
             HideStartScreen();
             Show(new StartMessage(Locale.Format("!engine.modsleftout", string.Join("\n", GameMods.Warnings)), install));
+            await ToSignal(GetTree().CreateTimer(3.0, processAlways: true, processInPhysics: false, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
+        }
+        if (GameMods.Current?.Deprecations is { Mods.Count: > 0 } deprecated && !Unattended)
+        {
+            // the mods that still write the slots' deprecated attribute names run in this version and will not in a future
+            // one (decision 1 of the mod API review); the load has logged each, the player learns it here
+            HideStartScreen();
+            Show(new StartMessage(Locale.Format(DeprecatedNames.TextKey, deprecated.Titles), install));
             await ToSignal(GetTree().CreateTimer(3.0, processAlways: true, processInPhysics: false, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
         }
         GD.Print($"file system: {string.Join(", ", GameAssets.Vfs.Layers.Select(l => $"{l.Name} ({l.Count} files)"))}");
@@ -662,6 +695,11 @@ public partial class Boot : Node
                     var file2 = parts[1]["shot".Length..].Trim();
                     GetViewport().GetTexture().GetImage().SavePng(file2);
                     GD.Print($"saved {file2}");
+                    break;
+                case "tree" when words.Length >= 2:
+                    var treeFile = parts[1]["tree".Length..].Trim();
+                    File.WriteAllLines(treeFile, ControlTree(GetTree().Root));
+                    GD.Print($"saved {treeFile}");
                     break;
                 case "press":
                     var text = parts[1]["press".Length..].Trim();

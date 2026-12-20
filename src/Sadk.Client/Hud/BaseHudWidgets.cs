@@ -15,8 +15,8 @@ namespace Core.Game.Rendering.Hud;
 /// <c>selectionBorder</c>, drawn disabled (cycling the selection, S 005eb850, is missing)</description></item>
 /// <item><term>150 <c>btSettings</c></term><description><see cref="HudButtonWidget"/> under <c>selectionBorder</c>:
 /// <c>core.game.settings</c> (L)</description></item>
-/// <item><term>160 <c>btTutorial</c></term><description><see cref="HudButtonWidget"/>, the layout's child of
-/// <c>selectionPicture</c>, drawn disabled (the tutorial panel, S 005daa30, is missing)</description></item>
+/// <item><term>160 <c>btTutorial</c></term><description><see cref="TutorialButtonWidget"/>, the layout's child of
+/// <c>selectionPicture</c>, hidden until the first tutorial page: the tutorial panel</description></item>
 /// <item><term>200 <c>miniMap</c></term><description><see cref="MinimapWidget"/>, under the HUD root</description></item>
 /// <item><term>210 <c>miniMapBorder</c></term><description><see cref="MinimapBorderWidget"/>, under the minimap</description></item>
 /// <item><term>220..240 <c>btInfoMap1..3</c></term><description><see cref="HudButtonWidget"/> under <c>miniMapBorder</c>:
@@ -40,48 +40,52 @@ namespace Core.Game.Rendering.Hud;
 /// <c>miniMapBorder</c>: the quest log</description></item>
 /// <item><term>420 <c>questInfo</c></term><description><see cref="QuestLinesWidget"/>, under the HUD root</description></item>
 /// <item><term>430 <c>chat</c></term><description><see cref="ChatWidget"/>, under the HUD root</description></item>
+/// <item><term>440 <c>tutorial</c></term><description><see cref="TutorialWidget"/>, under the HUD root, hidden</description></item>
 /// </list>
 /// The order is the frame's drawing order: <c>btStatistics</c> is built after the message list, so its panel lies over the
-/// list as before, and stays the fourth child of <c>selectionBorder</c>. A mod's widget with a higher order is drawn above
-/// them; one under a base widget's name replaces it.
+/// list as before, and stays the fourth child of <c>selectionBorder</c>. What a widget needs built before it it names as its
+/// anchor (<c>after:</c>): the buttons the border or the frame they sit in (<c>selectionBorder</c>, <c>miniMapBorder</c>), each
+/// border its picture, <c>btStatistics</c> the message list it draws over, <c>btQuests</c> the quest log it opens,
+/// <c>tutorial</c> the chat it keeps closed; so a mod's widget that goes between two base widgets by order stays out of a
+/// dependency's way. What the widgets reach of one another at run time they ask the frame's services for
+/// (<see cref="HudFrame.Services"/>: <see cref="IMinimapHud"/>, <see cref="IMessagesHud"/>, <see cref="IGameMenuHud"/>, …). A mod's
+/// widget with a higher order is drawn above them; one under a base widget's name replaces it, and offers the base one's
+/// interface when the others should go on reaching it.
 /// </summary>
 public static class BaseHudWidgets
 {
     /// <summary>
-    /// Registers the base game's widgets; the registrations go to core.game's context.
+    /// Registers the base game's widgets (core.game's client entry).
     /// </summary>
-    public static IDisposable[] Register()
+    public static void Register(Sadk.Engine.Mods.Registrar to)
     {
         const string border = SelectionBorderWidget.ElementName, minimapBorder = MinimapBorderWidget.ElementName;
-        return new[]
-        {
-            HudWidgets.Register(SelectionBackgroundWidget.ElementName, 100, () => new SelectionBackgroundWidget()),
-            HudWidgets.Register(SelectionPictureWidget.ElementName, 110, () => new SelectionPictureWidget()),
-            HudWidgets.Register(border, 120, () => new SelectionBorderWidget()),
-            HudWidgets.Register("btBack", 130, () => new HudButtonWidget(border, null)),
-            HudWidgets.Register("btForward", 140, () => new HudButtonWidget(border, null)),
-            HudWidgets.Register("btSettings", 150, () => new HudButtonWidget(border, Panels.IngameSettingsPanel.SettingsAction)),
-            HudWidgets.Register(TutorialWidget.ButtonName, 160, () => new TutorialButtonWidget()),
-            HudWidgets.Register(MinimapWidget.ElementName, 200, () => new MinimapWidget()),
-            HudWidgets.Register(minimapBorder, 210, () => new MinimapBorderWidget()),
-            HudWidgets.Register("btInfoMap1", 220, () => new HudButtonWidget(minimapBorder, BuildMode.BuildController.InfoMapAction)),
-            HudWidgets.Register("btInfoMap2", 230, () => new HudButtonWidget(minimapBorder, BuildMode.BuildController.ProductivityAction)),
-            HudWidgets.Register("btInfoMap3", 240, () => new HudButtonWidget(minimapBorder, BuildMode.BuildController.MilitaryAction)),
-            HudWidgets.Register(SpeedButtonWidget.ElementName, 250, () => new SpeedButtonWidget()),
-            HudWidgets.Register(OptionsButtonWidget.ElementName, 260, () => new OptionsButtonWidget()),
-            HudWidgets.Register(MessagesWidget.ElementName, 300, () => new MessagesWidget()),
-            HudWidgets.Register(StatisticsButtonWidget.ElementName, 310, () => new StatisticsButtonWidget()),
-            HudWidgets.Register(GoodsBarWidget.ElementName, 320, () => new GoodsBarWidget()),
-            HudWidgets.Register(MessageFilterWidget.ElementName, 330, () => new MessageFilterWidget()),
-            HudWidgets.Register(GameMenuWidget.ElementName, 340, () => new GameMenuWidget()),
-            HudWidgets.Register(SacrificeTargetsWidget.ElementName, 350, () => new SacrificeTargetsWidget()),
-            HudWidgets.Register(SacrificeBarWidget.ElementName, 360, () => new SacrificeBarWidget()),
-            HudWidgets.Register(SacrificeEffectWidget.ElementName, 370, () => new SacrificeEffectWidget()),
-            HudWidgets.Register(QuestLogWidget.ElementName, 400, () => new QuestLogWidget()),
-            HudWidgets.Register(QuestsButtonWidget.ElementName, 410, () => new QuestsButtonWidget()),
-            HudWidgets.Register(QuestLinesWidget.ElementName, 420, () => new QuestLinesWidget()),
-            HudWidgets.Register(ChatWidget.ElementName, 430, () => new ChatWidget()),
-            HudWidgets.Register(TutorialWidget.ElementName, 440, () => new TutorialWidget()),
-        };
+        to.Register(HudWidgets.Registry, SelectionBackgroundWidget.ElementName, () => new SelectionBackgroundWidget(), 100);
+        to.Register(HudWidgets.Registry, SelectionPictureWidget.ElementName, () => new SelectionPictureWidget(), 110);
+        to.Register(HudWidgets.Registry, border, () => new SelectionBorderWidget(), 120, after: SelectionPictureWidget.ElementName);
+        to.Register(HudWidgets.Registry, "btBack", () => new HudButtonWidget(border, null), 130, after: border);
+        to.Register(HudWidgets.Registry, "btForward", () => new HudButtonWidget(border, null), 140, after: border);
+        to.Register(HudWidgets.Registry, "btSettings", () => new HudButtonWidget(border, Panels.IngameSettingsPanel.SettingsAction), 150, after: border);
+        to.Register(HudWidgets.Registry, TutorialWidget.ButtonName, () => new TutorialButtonWidget(), 160);
+        to.Register(HudWidgets.Registry, MinimapWidget.ElementName, () => new MinimapWidget(), 200);
+        to.Register(HudWidgets.Registry, minimapBorder, () => new MinimapBorderWidget(), 210, after: MinimapWidget.ElementName);
+        to.Register(HudWidgets.Registry, "btInfoMap1", () => new HudButtonWidget(minimapBorder, BuildMode.BuildController.InfoMapAction), 220, after: minimapBorder);
+        to.Register(HudWidgets.Registry, "btInfoMap2", () => new HudButtonWidget(minimapBorder, BuildMode.BuildController.ProductivityAction), 230, after: minimapBorder);
+        to.Register(HudWidgets.Registry, "btInfoMap3", () => new HudButtonWidget(minimapBorder, BuildMode.BuildController.MilitaryAction), 240, after: minimapBorder);
+        to.Register(HudWidgets.Registry, SpeedButtonWidget.ElementName, () => new SpeedButtonWidget(), 250, after: minimapBorder);
+        to.Register(HudWidgets.Registry, OptionsButtonWidget.ElementName, () => new OptionsButtonWidget(), 260, after: minimapBorder);
+        to.Register(HudWidgets.Registry, MessagesWidget.ElementName, () => new MessagesWidget(), 300);
+        to.Register(HudWidgets.Registry, StatisticsButtonWidget.ElementName, () => new StatisticsButtonWidget(), 310, after: MessagesWidget.ElementName);
+        to.Register(HudWidgets.Registry, GoodsBarWidget.ElementName, () => new GoodsBarWidget(), 320);
+        to.Register(HudWidgets.Registry, MessageFilterWidget.ElementName, () => new MessageFilterWidget(), 330);
+        to.Register(HudWidgets.Registry, GameMenuWidget.ElementName, () => new GameMenuWidget(), 340);
+        to.Register(HudWidgets.Registry, SacrificeTargetsWidget.ElementName, () => new SacrificeTargetsWidget(), 350);
+        to.Register(HudWidgets.Registry, SacrificeBarWidget.ElementName, () => new SacrificeBarWidget(), 360);
+        to.Register(HudWidgets.Registry, SacrificeEffectWidget.ElementName, () => new SacrificeEffectWidget(), 370);
+        to.Register(HudWidgets.Registry, QuestLogWidget.ElementName, () => new QuestLogWidget(), 400);
+        to.Register(HudWidgets.Registry, QuestsButtonWidget.ElementName, () => new QuestsButtonWidget(), 410, after: QuestLogWidget.ElementName);
+        to.Register(HudWidgets.Registry, QuestLinesWidget.ElementName, () => new QuestLinesWidget(), 420);
+        to.Register(HudWidgets.Registry, ChatWidget.ElementName, () => new ChatWidget(), 430);
+        to.Register(HudWidgets.Registry, TutorialWidget.ElementName, () => new TutorialWidget(), 440, after: ChatWidget.ElementName);
     }
 }

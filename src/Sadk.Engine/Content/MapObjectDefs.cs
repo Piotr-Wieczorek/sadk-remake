@@ -244,11 +244,21 @@ public class AnimalDef : Def
     int range = -1, moveDistance = 3, dyingTime = 55, disappearingTime = 20;
     float movementSpeed = 0.1f, idleTimeFactor = 3.0f;
     bool avoidBuildings = true, respawn = true;
+    SlotUse behaviour = new();
 
     /// <summary>
     /// <c>an_setName</c>.
     /// </summary>
     public string Name { get => name; set => Set(ref name, value); }
+
+    /// <summary>
+    /// The behaviour an animal of the type runs (core.game's <c>IAnimalBehaviour</c>, registry <c>animalBehaviour</c>), with
+    /// its parameters: <c>&lt;Behaviour use="mymod.herd"/&gt;</c>. Empty (the original's data) runs <c>animal.wild</c>, the
+    /// original's state machine. A remake field: the original has one animal behaviour.
+    /// </summary>
+    [OmitWhenEmpty]
+    [SlotOf("animalBehaviour", What = "animal behaviour", Problem = "animal behaviour {name}: {problem}")]
+    public SlotUse Behaviour { get => behaviour; set => Set(ref behaviour, value); }
 
     /// <summary>
     /// <c>an_setGfxName</c>.
@@ -293,6 +303,7 @@ public class AnimalDef : Def
         if (!(MovementSpeed > 0f)) ctx.Error($"MovementSpeed (an_setMovementSpeed) is {MovementSpeed}: it must be above 0");
         if (MoveDistance < 0) ctx.Error($"MoveDistance (an_setMoveDistance) is {MoveDistance}: it must be 0 or more");
         if (!(IdleTimeFactor >= 0f)) ctx.Error($"IdleTimeFactor (an_setIdleTimeFactor) is {IdleTimeFactor}: it must be 0 or more");
+        Limits.Check(ctx);
     }
 
     /// <summary>
@@ -315,6 +326,85 @@ public class AnimalDef : Def
     /// <c>an_setDisappearingTime</c>: ticks; default 20.
     /// </summary>
     public int DisappearingTime { get => disappearingTime; set => Set(ref disappearingTime, value); }
+
+    /// <summary>
+    /// The animal's constants the executable keeps in its code (its path's step costs, its roaming), its values as defaults:
+    /// left out of the registry checksum while they are the executable's.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    [OmitWhenDefault]
+    public AnimalLimitsSection Limits { get; } = new();
+}
+
+/// <summary>
+/// An animal type's constants of the executable (map-resources.md §3.10; docs/remake/mod-api.md M1, "defaults as data"): the
+/// step costs its path search adds to a free walk's (<c>NResources::Path::GetStepCost</c> S 00543490) and its roaming
+/// (S 005439b0, S 005420c0), each field's initial value the original's. A mod's animal starts from them
+/// (<c>&lt;Animal key="boar" parent="deer"&gt;&lt;Limits StreetStepCost="0"/&gt;&lt;/Animal&gt;</c>).
+/// </summary>
+[ModApi(Since = "0.4")]
+public class AnimalLimitsSection : DefSection
+{
+    int miningStepCost = 4, streetStepCost = 2, occupiedStepCost = 2, flagStepCost = 2, bareStreetStepCost = 4;
+    int buildingStepCost = 10, buildingStepRadius = 1, roamBuildingRadius = 2, roamRetryTicks = 100;
+
+    /// <summary>
+    /// Added for a cell with the mining bit (S 00543490); default 4.
+    /// </summary>
+    public int MiningStepCost { get => miningStepCost; set => Set(ref miningStepCost, value); }
+
+    /// <summary>
+    /// Added for a cell with a street (S 00543490); default 2.
+    /// </summary>
+    public int StreetStepCost { get => streetStepCost; set => Set(ref streetStepCost, value); }
+
+    /// <summary>
+    /// Added for a cell another animal stands on (S 00543490); default 2.
+    /// </summary>
+    public int OccupiedStepCost { get => occupiedStepCost; set => Set(ref occupiedStepCost, value); }
+
+    /// <summary>
+    /// For an animal that avoids buildings (<see cref="AnimalDef.AvoidBuildings"/>): added for a cell with a flag (S 00543490);
+    /// default 2.
+    /// </summary>
+    public int FlagStepCost { get => flagStepCost; set => Set(ref flagStepCost, value); }
+
+    /// <summary>
+    /// For an animal that avoids buildings: added for a street cell without a flag (S 00543490); default 4.
+    /// </summary>
+    public int BareStreetStepCost { get => bareStreetStepCost; set => Set(ref bareStreetStepCost, value); }
+
+    /// <summary>
+    /// For an animal that avoids buildings: added per building within <see cref="BuildingStepRadius"/> of the cell (S 00543490);
+    /// default 10.
+    /// </summary>
+    public int BuildingStepCost { get => buildingStepCost; set => Set(ref buildingStepCost, value); }
+
+    /// <summary>
+    /// The radius of the spiral <see cref="BuildingStepCost"/> counts buildings in (S 00543490); default 1.
+    /// </summary>
+    public int BuildingStepRadius { get => buildingStepRadius; set => Set(ref buildingStepRadius, value); }
+
+    /// <summary>
+    /// For an animal that avoids buildings: a roam target needs no building within this radius (<c>VisitCell</c> S 005439b0);
+    /// default 2.
+    /// </summary>
+    public int RoamBuildingRadius { get => roamBuildingRadius; set => Set(ref roamBuildingRadius, value); }
+
+    /// <summary>
+    /// The idle ticks of an animal whose roam search found no target before it tries again (<c>Animal::Update</c> S 005420c0);
+    /// default 100.
+    /// </summary>
+    public int RoamRetryTicks { get => roamRetryTicks; set => Set(ref roamRetryTicks, value); }
+
+    internal void Check(ValidationContext ctx)
+    {
+        foreach (var (name, value) in new[] { (nameof(MiningStepCost), MiningStepCost), (nameof(StreetStepCost), StreetStepCost),
+            (nameof(OccupiedStepCost), OccupiedStepCost), (nameof(FlagStepCost), FlagStepCost), (nameof(BareStreetStepCost), BareStreetStepCost),
+            (nameof(BuildingStepCost), BuildingStepCost), (nameof(BuildingStepRadius), BuildingStepRadius),
+            (nameof(RoamBuildingRadius), RoamBuildingRadius), (nameof(RoamRetryTicks), RoamRetryTicks) })
+            if (value < 0) ctx.Error($"Limits.{name} is {value}: it must be 0 or more");
+    }
 }
 
 /// <summary>

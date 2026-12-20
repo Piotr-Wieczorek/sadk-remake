@@ -58,7 +58,6 @@ public partial class MainMenuView : Control, IPreparingView
     double loadTime;
     bool legalFading;
     float zoomInTime;
-    string? campaignName;
     bool worldActive;
     bool rebuildPending, everShown;
     MainMenuBackdrop? backdrop;
@@ -68,6 +67,9 @@ public partial class MainMenuView : Control, IPreparingView
     int backdropFrames;
 
     readonly Dictionary<string, Control> panels = new(StringComparer.Ordinal);
+    // the layout's parts beside the banner (Part) and the shown panels' controllers, by panel id, made at every build
+    readonly Dictionary<string, Control> parts = new(StringComparer.Ordinal);
+    readonly Dictionary<string, IMenuPanelController> controllers = new(StringComparer.Ordinal);
     readonly List<Entry> entries = new();
     readonly List<PanelScroll> scrolls = new();
     Control? legalLines, buttonDesc, campaignDesc, blackarea, banner;
@@ -122,9 +124,25 @@ public partial class MainMenuView : Control, IPreparingView
     public IReadOnlyDictionary<string, Control> PanelNodes => panels;
 
     /// <summary>
-    /// The profile the menu reads and writes.
+    /// The profile the menu reads and writes: the set's (the host's service), the process's when the host provides none.
     /// </summary>
-    static UserProfile Profile => UserProfile.Current;
+    UserProfile Profile => ctx.Services.Get<UserProfile>() ?? UserProfile.Current;
+
+    /// <summary>
+    /// A part of the layout the menu built beside the banner (<c>Background</c>, <c>blackarea</c>, <c>legalLines</c>,
+    /// <c>CampaignDesc</c>, <c>ButtonDesc</c>, <c>Banner</c>), or null.
+    /// </summary>
+    public Control? Part(string name) => parts.GetValueOrDefault(name);
+
+    /// <summary>
+    /// The controller of a declared panel (<see cref="MenuPanel.Controller"/>) since the menu's last build, or null.
+    /// </summary>
+    public IMenuPanelController? Controller(string panelId) => controllers.GetValueOrDefault(panelId);
+
+    /// <summary>
+    /// The campaign the campaign panel shows (<see cref="CampaignPanelController.Campaign"/>), or null.
+    /// </summary>
+    public CampaignData? Campaign => (Controller(MainMenuRules.PanelCampaign) as CampaignPanelController)?.Campaign;
 
     public override void _Ready()
     {
@@ -182,7 +200,7 @@ public partial class MainMenuView : Control, IPreparingView
     /// A write of <c>nMenu::System.worldActive</c> (<see cref="MainMenuRules.WorldWrite"/>); the picture follows it
     /// (<see cref="ApplyBackdrop"/>).
     /// </summary>
-    void WriteWorld(MainMenuRules.WorldWrite write, string? bg3d = null)
+    internal void WriteWorld(MainMenuRules.WorldWrite write, string? bg3d = null)
     {
         worldActive = MainMenuRules.WorldActiveAfter(write, bg3d);
         if (IsInsideTree()) ApplyBackdrop();
@@ -232,6 +250,21 @@ public partial class MainMenuView : Control, IPreparingView
         }
     }
 
+    // the declared panels' controllers (MenuPanel.Controller), each made anew and given the built panel
+    void BuildControllers(UiElement root)
+    {
+        foreach (var (id, node) in panels)
+        {
+            if (MenuPanelControllers.Make(mod.Panel(id)?.Controller) is not { } controller) continue;
+            controllers[id] = controller;
+            controller.Build(new MenuPanelContext
+            {
+                Id = id, View = this, Menu = this, Parts = parts, Node = node, Root = root, Element = root.Child("Banner").Child(id), Ui = ui, Render = rc,
+                Intents = intents, Profile = Profile,
+            });
+        }
+    }
+
     // the camera preset a panel cuts to (SwitchPanel S 005df8b0: its MenuPanel.Preset), null for none
     int? PresetOf(string id) => mod.Panel(id) is { Preset: >= 0 } p ? p.Preset : null;
 
@@ -257,7 +290,8 @@ public partial class MainMenuView : Control, IPreparingView
         requester = null;
         messageBox = null;
         panel = null;
-        CampaignClear();
+        parts.Clear();
+        controllers.Clear();
 
         back = new Panel { Name = "Back", ThemeTypeVariation = MainMenuTheme.Background, MouseFilter = MouseFilterEnum.Ignore };
         back.SetAnchorsPreset(LayoutPreset.FullRect);
@@ -266,10 +300,7 @@ public partial class MainMenuView : Control, IPreparingView
         var size = GetViewportRect().Size;
         rc = new RenderContext(ctx);
         // the N% values are fractions of the screen (the original converts them at load time)
-        ui = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture) { Screen = size };
-        ui.Kinds["mainmenubutton"] = () => new MainMenuButton();
-        ui.Kinds["overlaybutton"] = () => new UiButton();
-        ui.Kinds["scroller"] = () => new MenuScroller();
+        ui = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture) { Screen = size, Intents = intents };
 
         // [TODO] S 005deee0: Activate also makes the title picture (uiTitle_addon, 1024 × 768 of it, centred); whether and when the
         // main menu shows it is not read (it would cover the 3D world), so it is not built
@@ -287,9 +318,8 @@ public partial class MainMenuView : Control, IPreparingView
         var root = ui.Templates.Element(doc.Root!);
         // root attributes (OnInitLoadXml S 005e0bb0): zoomInTime (+0x238), campaignName (+0x20c)
         zoomInTime = MainMenuRules.ParseFloat(root.Attr("zoomInTime"), 0f);
-        campaignName = root.Attr("campaignName");
 
-        Control Make(string name, string? kind = null) => ui.Build(root.Child(name), this, size, kind);
+        Control Make(string name, string? kind = null) => parts[name] = ui.Build(root.Child(name), this, size, kind);
         // read by OnInitLoadXml (visible="false" in the install's layout)
         Make("Background", "picture");
         blackarea = Make("blackarea");
@@ -323,7 +353,7 @@ public partial class MainMenuView : Control, IPreparingView
         }
         foreach (var s in scrolls) BuildScroll(s, size);
         RefreshButtons(force: true);
-        CampaignBuild(root, campaignName);
+        BuildControllers(root);
 
         // the requester (dialog slot 4) and the message box (slot 6) over the menu
         requester = new Requester(ui, rc.Document(Requester.LayoutFile));
@@ -668,8 +698,8 @@ public partial class MainMenuView : Control, IPreparingView
         if (panel is not null && to != panel && panels.TryGetValue(panel, out var old)) UiFader.Of(old).Out(t(0.4f));
         if (to != MainMenuRules.PanelMain) FadeLegalLines(1.0f);
         if (buttonDesc is not null) buttonDesc.Visible = false;
-        if (panel == MainMenuRules.PanelCampaign && to != panel) CampaignLeave(t(0.2f));
-        if (to == MainMenuRules.PanelCampaign && to != panel) CampaignEnter(t(0.2f));
+        if (panel is not null && to != panel && Controller(panel) is { } leaving) leaving.Leave(t(0.2f));
+        if (to != panel && Controller(to) is { } entering) entering.Enter(t(0.2f));
         CloseCredits(t(0.2f));
         if (panels.TryGetValue(to, out var shown)) UiFader.Of(shown).In(t(0.4f), from: fade ? 0f : 1f);
         panel = to;
@@ -699,7 +729,7 @@ public partial class MainMenuView : Control, IPreparingView
     }
 
     // the credits faded out (0.2 s) with the main theme again (SwitchPanel step 6)
-    void CloseCredits(float seconds = 0.2f)
+    internal void CloseCredits(float seconds = 0.2f)
     {
         if (credits is not { Visible: true }) return;
         AudioService.Current?.MenuMusic.Play("main");
@@ -719,7 +749,7 @@ public partial class MainMenuView : Control, IPreparingView
         RefreshButtons();
         if (requester is { Visible: true } || messageBox is { Visible: true }) return;
         if (Time.GetTicksMsec() / 1000.0 - loadTime >= 8.0) FadeLegalLines(5.0f);
-        if (panel == MainMenuRules.PanelCampaign) UpdateCampaignMapHover();
+        if (panel is not null && Controller(panel) is { } shownController) shownController.Update();
         UpdateButtonDescription();
     }
 
@@ -732,7 +762,7 @@ public partial class MainMenuView : Control, IPreparingView
     void UpdateButtonDescription()
     {
         if (buttonDesc is null) return;
-        (string Caption, string Description)? help = panel == MainMenuRules.PanelCampaign ? DifficultyHelp() : null;
+        (string Caption, string Description)? help = panel is not null && Controller(panel) is { } controller ? controller.Help() : null;
         if (help is null)
             foreach (var e in entries)
                 if (e.Panel == panel && e.Button.IsVisibleInTree() && e.Button.IsHovered()) { help = (e.Button.Caption, e.Button.Description); break; }
@@ -766,5 +796,5 @@ public partial class MainMenuView : Control, IPreparingView
             }
     }
 
-    IEnumerable<MainMenuButton> AllButtons() => entries.Select(e => e.Button).Concat(tiles.OfType<MainMenuButton>());
+    IEnumerable<MainMenuButton> AllButtons() => entries.Select(e => e.Button).Concat(controllers.Values.SelectMany(c => c.Buttons));
 }

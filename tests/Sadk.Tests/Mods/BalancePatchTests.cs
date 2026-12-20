@@ -50,6 +50,7 @@ public sealed class BalancePatchTests : IDisposable
         Assert.Equal(("fishBav", 6), (fish.Good?.Entry?.Key, fish.Arg2));
         Assert.Equal(SacrificeTarget.Enemies, Sacrifice("sacrifice_peaceTime").Target);
         Assert.Equal(20, set.Registry.Get(BaseKinds.Building, "watchTowerBav").As<BuildingDef>().Military.ExploreRadius);
+        Assert.Equal(8, set.Registry.Get(BaseKinds.Config, BaseKinds.GameConfigKey).As<GameConfigDef>().Gatherers.DigSearchRadius);
         foreach (var e in set.Registry.KindsOf(typeof(SacrificeDef)).SelectMany(k => k.Entries))
             Assert.All(e.As<SacrificeDef>().Costs, c => Assert.True(c.Amount > 0, $"{e.Key} costs {c.Amount} {c.Good}"));
         Assert.Contains(kit.Log, l => l.Contains("19 effects re-added"));

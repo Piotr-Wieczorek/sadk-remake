@@ -492,17 +492,16 @@ public sealed class CharacterLibrary
     // ── the original's families ───────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Registers the four families of the original's documents (core.game's client entry point does, when it loads); the
-    /// results are disposed in its <c>OnUnload</c>. The <c>.fx</c> names are the original's per family (the character
+    /// Registers the four families of the original's documents (core.game's client entry point does, when it loads). The <c>.fx</c> names are the original's per family (the character
     /// manager's <c>skin_color_mesh.fx</c>, S 006947d0; the donkey's, animals' and ships' effects, animation-models.md §3.15)
     /// and reach the remake's shaders through <c>shaders/fx-map.xml</c>.
     /// </summary>
-    public static IEnumerable<IDisposable> RegisterOriginalFamilies()
+    public static void RegisterOriginalFamilies(Sadk.Engine.Mods.Registrar to)
     {
-        yield return CharacterFamilies.Register(CharacterFamily.Settler, (lib, type) => lib.ResolveSettler(type));
-        yield return CharacterFamilies.Register(CharacterFamily.Ox, (lib, type) => lib.ResolveOx());
-        yield return CharacterFamilies.Register(CharacterFamily.Animal, (lib, type) => lib.ResolveAnimal(type));
-        yield return CharacterFamilies.Register(CharacterFamily.Ship, (lib, type) => lib.ResolveShip(type));
+        to.Register(CharacterFamilies.Registry, CharacterFamily.Settler, (lib, type) => lib.ResolveSettler(type));
+        to.Register(CharacterFamilies.Registry, CharacterFamily.Ox, (lib, type) => lib.ResolveOx());
+        to.Register(CharacterFamilies.Registry, CharacterFamily.Animal, (lib, type) => lib.ResolveAnimal(type));
+        to.Register(CharacterFamilies.Registry, CharacterFamily.Ship, (lib, type) => lib.ResolveShip(type));
     }
 
     CharacterVisual? ResolveSettler(string type)

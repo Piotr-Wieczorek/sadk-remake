@@ -80,6 +80,7 @@ public sealed class VillageTransport(VillageSystem village, SettlerSystem? settl
 
     /// <summary>
     /// <c>Depot::DetachAllSettlers</c> (first in <c>Building::dtor</c> S 0055ce70): the carriers the building sent out forget it.
+    /// [decision: closed — a step of RemoveBuilding, which a mod calls]
     /// </summary>
     internal void DetachAllSettlers(Building b)
     {

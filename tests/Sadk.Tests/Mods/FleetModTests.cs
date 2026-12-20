@@ -167,7 +167,9 @@ public sealed class FleetModTests : IDisposable
         var sim = set.Mods.Single(m => m.Id == "fleet").Code.Single(a => a.GetName().Name == "FleetMod");
         var client = System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(sim)!
             .LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, "testmods", "FleetMod.Client", "bin", "FleetMod.Client.dll"));
-        return (IDisposable)client.GetType("Fleet.FleetClient")!.GetMethod("Register")!.Invoke(null, null)!;
+        var registration = new OwnerRegistration("test.fleet");
+        client.GetType("Fleet.FleetClient")!.GetMethod("Register")!.Invoke(null, [registration.To]);
+        return registration;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -199,7 +201,7 @@ public sealed class FleetModTests : IDisposable
         Assert.Equal("Dock", s.Sent[^1].GetType().Name);
         Assert.Equal(ships[0].Id.Value, (long)s.Sent[^1].GetType().GetProperty("Ship")!.GetValue(s.Sent[^1])!);
         Step(world, 600);
-        Assert.Equal(ShipFerry.FirstModState, ships[0].State);
+        Assert.Equal(ModStates.IdOf("fleet.docked"), ships[0].State);
         Assert.False(ships[0].Movement.Route.IsValid);
         // the docked ship: off the routes, its own box, the button shows undock, and its press sends the command again
         s.RefreshFrom(new SelectionTarget(GameSelection.Ship, ships[0].Id), refreshPanel: false);
@@ -250,7 +252,7 @@ public sealed class FleetModTests : IDisposable
         sacrifices.StartOrdered(temple);
         Step(world, 60);
         Assert.False(NavySystem.IsSinkingOrSunk(ships[0]));
-        Assert.Equal(ShipFerry.FirstModState, ships[0].State);
+        Assert.Equal(ModStates.IdOf("fleet.docked"), ships[0].State);
         Assert.True(NavySystem.IsSinkingOrSunk(ships[1]));
     }
 
@@ -292,7 +294,7 @@ public sealed class FleetModTests : IDisposable
         Assert.False(world.Execute(command, 1).Accepted);
         Assert.True(world.Execute(command, 0).Accepted);
         Step(world, 600);
-        Assert.Equal(ShipFerry.FirstModState, docked.State);
+        Assert.Equal(ModStates.IdOf("fleet.docked"), docked.State);
         Assert.False(docked.Movement.Route.IsValid);
         Assert.False(docked.Movement.MarkedTile.IsNone);
         Assert.Equal(100, docked.Condition);

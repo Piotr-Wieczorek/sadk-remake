@@ -88,6 +88,7 @@ public sealed class MilitaryMap
     /// <summary>
     /// S 00586bb0. Without the map's sizing (a world without a map) there is nothing to step; the original would index an
     /// empty vector.
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     internal void UpdateStep(ComputerPlayerSystem ai)
     {
@@ -122,6 +123,7 @@ public sealed class MilitaryMap
     /// S 0055c260 and <c>dtor</c> S 0055ce70. The other cells of a large footprint hold no building there, so a footprint that
     /// reaches into a neighbouring block adds nothing to it.
     /// </para>
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     internal void UpdateCell(ComputerPlayerSystem ai, GridPos pos)
     {
@@ -215,6 +217,7 @@ public sealed class MilitaryMap
     /// <c>NAI::MilitaryMap::Store</c> S 005862c0: the tag <c>Ai Military Map</c> v0; initialized; width; height; every element
     /// (no count; S 00586370: the tag <c>AI Military Map Element</c> v2, the five values in offset order, the harbour cells); the
     /// cursor.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -239,6 +242,7 @@ public sealed class MilitaryMap
     /// <c>NAI::MilitaryMap::Load</c> S 00587380: the grid resized to width × height fresh elements, each loaded
     /// (<c>MilitaryMapElement::Load</c> S 00586700: up to version 1 threat, unfinished threat and score, the catapult parts 0;
     /// the harbour cells from version 1), then the cursor.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {

@@ -325,7 +325,7 @@ public sealed partial class ItemLayer : IMapLayer
     public void AddToPile(long id, long flag)
     {
         if (!records.TryGetValue(id, out var r) || !piles.TryGetValue(flag, out var pile)) return;
-        r.StackAngle = pile.Add(id, r.Key, () => ShapeOf(r));
+        r.StackAngle = pile.Add(id, r.Key, shapeOf ??= ShapeOf, r);
         TakeWritten(pile);
         r.Pile = pile;
         r.PileLatch = false;
@@ -357,6 +357,9 @@ public sealed partial class ItemLayer : IMapLayer
     /// it lying on a flag counts), else 0.
     /// </summary>
     public static long CarrierOf(ItemRecord r) => r.Character != 0 ? r.Character : r.LogicCarrier;
+
+    // the shape of an item's stack as the pile asks it (only when a stack opens), one delegate for the layer's life
+    Func<ItemRecord, PileShape>? shapeOf;
 
     PileShape ShapeOf(ItemRecord r) =>
         new(r.Visual?.Bounds.Size ?? Vector3.Zero, settings!.LayoutOf(r.Good), settings.Distance ?? 0);

@@ -32,7 +32,7 @@ public sealed class HarbourLinks(NavySystem navy) : NavyPart(navy)
         int owner = -1;
         if (!map.HasBits(h.Cell, GridBits.Border)) owner = map.TerritoryAt(h.Cell);
         if (owner == -1 || !PlayerTable.IsSlot(owner)) return;
-        if (!map.ObjectAt(h.Cell, CellLayer.Flag).IsValid) Net?.LogicPlaceFlag(owner, h.Cell);
+        if (!map.ObjectAt(h.Cell, EntityKind.Flag).IsValid) Net?.LogicPlaceFlag(owner, h.Cell);
         foreach (var e in h.Exits)
             if (e.Route.IsValid) map.ExploreArea(e.Cell, 1, owner);
     }
@@ -82,7 +82,7 @@ public sealed class HarbourLinks(NavySystem navy) : NavyPart(navy)
     /// → that exit's answer (possibly none); otherwise the first exit with a route that yields a position (the original's
     /// water-body test compares the ship's cell with itself).
     /// </summary>
-    DockingPosition? FindDockingPositionForShip(Harbour h, Ship ship)
+    public DockingPosition? FindDockingPositionForShip(Harbour h, Ship ship)
     {
         if (ship.Movement.Route.IsValid && h.ExitForRoute(ship.Movement.Route) is { } own) return FindNearestFreeDockingPosition(own, ship);
         foreach (var e in h.Exits)
@@ -92,6 +92,7 @@ public sealed class HarbourLinks(NavySystem navy) : NavyPart(navy)
 
     /// <summary>
     /// <c>HarborExit::FindNearestFreeDockingPosition</c> S 005bc060: the ship's state machine's choice (<see cref="ShipFerry.FindDock"/>).
+    /// [decision: closed — the door to navy.ferry's FindDock, which a mod's ferry overrides]
     /// </summary>
     DockingPosition? FindNearestFreeDockingPosition(HarbourExit exit, Ship ship) => Navy.Ferry.FindDock(new FerryContext(Navy, ship), exit);
 
@@ -99,7 +100,7 @@ public sealed class HarbourLinks(NavySystem navy) : NavyPart(navy)
     /// <c>Harbor::FindDockingPositionOf</c> S 005b4da0: the position the ship reserved; null where the original returns its static
     /// empty position (cell (−1, −1)).
     /// </summary>
-    static DockingPosition? FindDockingPositionOf(Harbour h, Ship ship)
+    public static DockingPosition? FindDockingPositionOf(Harbour h, Ship ship)
     {
         foreach (var e in h.Exits)
             foreach (var d in e.Docks)
@@ -117,7 +118,7 @@ public sealed class HarbourLinks(NavySystem navy) : NavyPart(navy)
     /// for it (<see cref="FindDockingPositionForShip"/>) takes the ship. The original writes through the result without a test
     /// (navy.md §3.1 rule 3); the game's rules do not reach the empty case, the remake reserves nothing then.
     /// </summary>
-    internal void LinkMovementDocking(Ship ship, Harbour h)
+    public void LinkMovementDocking(Ship ship, Harbour h)
     {
         ship.Movement.TargetHarbour = h.Id;
         if (FindDockingPositionForShip(h, ship) is { } d) d.Ship = ship.Id;
@@ -126,7 +127,7 @@ public sealed class HarbourLinks(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// <c>NavyLink_UnlinkMovementDocking</c> S 0053c300: the ship's harbour reference and its docking position cleared.
     /// </summary>
-    internal static void UnlinkMovementDocking(Ship ship, Harbour h)
+    public static void UnlinkMovementDocking(Ship ship, Harbour h)
     {
         ship.Movement.TargetHarbour = EntityId.None;
         if (FindDockingPositionOf(h, ship) is { } d) d.Ship = EntityId.None;

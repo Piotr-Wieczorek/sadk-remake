@@ -23,6 +23,7 @@ public sealed partial class AiMilitarySystem
     /// the needs added, the last step's time); MilitaryUpgrade (S 005981f0: active, the index); Casern (S 00597d50: active, the
     /// sweep, the order, the placement switch); the attack watches, the fight history and the limiter
     /// (<see cref="SaveAttackWatches"/>).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -75,6 +76,7 @@ public sealed partial class AiMilitarySystem
     /// v1: active, the Unique, the fight, <c>handled</c> from 1) and the fight history (<c>Ai FightSettings</c>, records
     /// <c>Ai FightData</c> v1: two ints, two counts each followed by a dropped int at version 0, a map position) from version 1;
     /// the limiter from version 2); every module's state as its store wrote it.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {
@@ -129,6 +131,7 @@ public sealed partial class AiMilitarySystem
     /// <c>Ai AttackTargetSelection</c> v1, active, three targets, each S 005a9a20: <c>Ai AttackTarget</c> v0, the low-res position,
     /// the radius, the time, the player); the execution (S 005a0620: <c>Ai AttackExecution</c> v3, active, per slot the primary and
     /// the secondary position, the expansion request); the budget.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     void SaveAttackSystem(SaveWriter w)
     {
@@ -160,6 +163,7 @@ public sealed partial class AiMilitarySystem
     /// one target at version 0 (slots 1 and 2 as constructed), three from 1; <c>AttackExecution::Load</c> S 005a0690: nothing after
     /// the active byte at version 0, the primary position of slot 0 and the request at 1, the three primary positions and the request
     /// at 2, per slot the primary and the secondary position and the request from 3; positions not read stay (−1, −1).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     void LoadAttackSystem(SaveReader r)
     {
@@ -212,6 +216,7 @@ public sealed partial class AiMilitarySystem
     /// then each, S 0059b170: <c>Ai Fight</c> v1, initialized, the Unique, the fight reference, handled), the fight history
     /// (S 0059b890: <c>Ai FightSettings</c> v0, the count, each S 0059b650: <c>Ai FightData</c> v1, the opponent, we-defend, the two
     /// counts, the position) and the limiter (S 00597c00: <c>AI MilitaryLimiter</c> v0, active, the next tick).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     void SaveAttackWatches(SaveWriter w)
     {
@@ -246,6 +251,7 @@ public sealed partial class AiMilitarySystem
     /// handled only from version 1, else 0; filed by their Unique) and the fight history (S 0059b6c0: at version 0 an int after each
     /// count is read and dropped); from 2 the limiter, else the limiter activated without reading (next tick 0). At version 0 no
     /// watch and an empty history.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     void LoadAttackWatches(SaveReader r, int v)
     {

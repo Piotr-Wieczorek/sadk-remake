@@ -24,7 +24,7 @@ namespace ArcheryMod;
 /// a soldier takes the damage as from a bowman. After a kill the tower rests <see cref="RestAfterKill"/> ticks. The tower
 /// needs no explorer inside and cannot be attacked or captured (its soldier limit is the watchtower's 0).
 /// </summary>
-[ComponentType(Name)]
+[SlotImplementation(Name)]
 public sealed class ShooterType : IComponentType
 {
     public const string Name = "archery.shooter";
@@ -38,95 +38,72 @@ public sealed class ShooterType : IComponentType
     /// <summary>
     /// The cells a tower reaches beyond the <c>rangeOf</c> bow soldier (<c>archery.rangeBonus</c>).
     /// </summary>
-    [StartupSetting("rangeBonus")] public int RangeBonus { get; set; } = 2;
+    [StartupSetting("rangeBonus", Default = 2, Min = 0, Max = 10, Order = 4, Description = "The cells an archery tower reaches beyond the Bavarian crossbowman")]
+    public int RangeBonus { get; set; }
 
     /// <summary>
     /// The life points of a settler that is no soldier (<c>archery.settlerLife</c>).
     /// </summary>
-    [StartupSetting("settlerLife")] public int SettlerLife { get; set; } = 30;
+    [StartupSetting("settlerLife", Default = 30, Min = 1, Max = 200, Order = 1, Description = "The life points of a settler the archery tower shoots at")]
+    public int SettlerLife { get; set; }
 
     /// <summary>
     /// The hit chance's share at the range's edge, in percent (<c>archery.farHitPercent</c>).
     /// </summary>
-    [StartupSetting("farHitPercent")] public int FarHitPercent { get; set; } = 50;
+    [StartupSetting("farHitPercent", Default = 50, Min = 0, Max = 100, Order = 2,
+        Description = "The archery tower's hit chance at the edge of its range, in percent of the near one")]
+    public int FarHitPercent { get; set; }
 
     /// <summary>
     /// The ticks a tower rests after a kill (<c>archery.restAfterKill</c>).
     /// </summary>
-    [StartupSetting("restAfterKill")] public int RestAfterKill { get; set; } = 300;
+    [StartupSetting("restAfterKill", Default = 300, Min = 0, Max = 3000, Order = 3, Description = "The ticks an archery tower rests after a kill")]
+    public int RestAfterKill { get; set; }
 
     public ComponentState Create(in ComponentContext component) => new ShooterState(component.Use.Int("level", 1), this);
 }
 
 /// <summary>
-/// The archery tower's settings: its startup settings on core.game's GAME tab.
+/// The archery tower's entry point. Its settings are <see cref="ShooterType"/>'s numbers, startup settings declared on their
+/// properties, on core.game's GAME tab.
 /// </summary>
+[OptionsSection("archery", Title = "!archery", Tab = "game")]
 public sealed class ArcheryMod : IMod
 {
-    public void OnLoad(ModContext ctx) => ctx.AddSettingsStage(new ArcherySettings());
+    public void OnLoad(ModContext ctx) { }
 }
 
 /// <summary>
-/// <see cref="ShooterType"/>'s numbers as startup settings.
+/// The wounds of a settler without life points the archery towers hit (the component <c>archery.wounds</c>): attached to the
+/// settler at its first wound, saved and hashed with the match by the world's component store, and gone with the settler.
 /// </summary>
-public sealed class ArcherySettings : ISettingsStage
+[SlotImplementation(Name)]
+public sealed class WoundsType : IComponentType
 {
-    public void Declare(ModSettings settings)
-    {
-        settings.Section("archery", "!archery", tab: "game");
-        settings.Int("settlerLife", 30, 1, 200, SettingScope.Startup, "The life points of a settler the archery tower shoots at");
-        settings.Int("farHitPercent", 50, 0, 100, SettingScope.Startup, "The archery tower's hit chance at the edge of its range, in percent of the near one");
-        settings.Int("restAfterKill", 300, 0, 3000, SettingScope.Startup, "The ticks an archery tower rests after a kill");
-        settings.Int("rangeBonus", 2, 0, 10, SettingScope.Startup, "The cells an archery tower reaches beyond the Bavarian crossbowman");
-    }
+    public const string Name = "archery.wounds";
+
+    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) => Array.Empty<string>();
+
+    public ComponentState Create(in ComponentContext component) => new Wounds();
 }
 
 /// <summary>
-/// The wounds of the settlers without life points the archery towers hit: the damage each has taken, saved and hashed with
-/// the match; a settler's entry goes with it.
+/// The damage one settler has taken.
 /// </summary>
-[SimSystem("archery.wounds", After = "core.game.military")]
-public sealed class Wounds : GameSystem, ISaveSection
+public sealed class Wounds : SavedComponentState
 {
-    readonly SortedDictionary<long, int> taken = new();
-
-    public override void Start(MatchSetup setup) => On<EntityRemoved>(e => taken.Remove(e.Id.Value));
+    [Saved] public int Taken { get; set; }
 
     /// <summary>
     /// The damage the settler has taken with this hit added.
     /// </summary>
-    public int Add(Settler settler, int damage) => taken[settler.Id.Value] = taken.GetValueOrDefault(settler.Id.Value) + damage;
+    public static int Add(World world, Settler settler, int damage) =>
+        world.Components.Ensure<Wounds>(settler.Id, WoundsType.Name) is { } wounds ? wounds.Taken += damage : damage;
 
     /// <summary>
     /// The damage the settler has taken.
     /// </summary>
-    public int Of(Settler settler) => taken.GetValueOrDefault(settler.Id.Value);
-
-    public void Save(SaveWriter w)
-    {
-        w.Int32(taken.Count);
-        foreach (var (id, damage) in taken)
-        {
-            w.Int64(id);
-            w.Int32(damage);
-        }
-    }
-
-    public void Load(SaveReader r, SaveLoad load)
-    {
-        taken.Clear();
-        int n = r.Int32();
-        for (int i = 0; i < n; i++) taken[r.Int64()] = r.Int32();
-    }
-
-    public override void WriteState(ChecksumWriter w)
-    {
-        foreach (var (id, damage) in taken)
-        {
-            w.Int64(id);
-            w.Int32(damage);
-        }
-    }
+    public static int Of(World world, Settler settler) => world.Components.Get<Wounds>(settler.Id, WoundsType.Name)?.Taken ?? 0;
 }
 
 /// <summary>
@@ -188,7 +165,7 @@ public sealed class ShooterState(int level, ShooterType type) : ComponentState
         else
         {
             // a settler without life points: the wound is counted at the shot, the arrow that reaches the life kills
-            bool lethal = hit && world.System<Wounds>().Add(target, damage) >= type.SettlerLife;
+            bool lethal = hit && Wounds.Add(world, target, damage) >= type.SettlerLife;
             tower.ShootAt(target, lethal ? damage : 0, bow.ProjectileType);
             if (lethal)
             {

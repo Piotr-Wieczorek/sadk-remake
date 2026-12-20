@@ -14,6 +14,11 @@ namespace Core.Game.Rendering.Options;
 /// </summary>
 public sealed partial class KeyBindingBox : Control, IUiWidget
 {
+    /// <summary>
+    /// The widget kind (<c>controltype="keybinding"</c>, the remake's own: the options' key rows).
+    /// </summary>
+    public const string Kind = "keybinding";
+
     Label? text;
     bool waiting, armed;
 

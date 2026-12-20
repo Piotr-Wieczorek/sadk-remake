@@ -18,7 +18,7 @@ public sealed class AudioTests
 {
     // ── a mixer that records ──
 
-    sealed class FakeOutput : ISoundOutput
+    internal sealed class FakeOutput : ISoundOutput
     {
         public sealed class Ch
         {
@@ -70,7 +70,7 @@ public sealed class AudioTests
     {
         var output = new FakeOutput();
         var library = new SoundLibrary(records.OrderBy(r => r.Id), reference => reference);
-        return (new SoundSystem(library, output, new Random(1)), output);
+        return (new SoundSystem(library, output, AudioKit.Rules, new Random(1)), output);
     }
 
     // ── settings and buses ──
@@ -455,7 +455,7 @@ public sealed class AudioTests
         Assert.Equal(-1, old.Music.CurrentSoundId);
 
         // the next set: another table on the same mixer, whose entry 0 is a different file
-        var next = new SoundSystem(new SoundLibrary(new[] { Rec(5, "menu", SoundType.Music, 200) }, reference => reference), output, new Random(1));
+        var next = new SoundSystem(new SoundLibrary(new[] { Rec(5, "menu", SoundType.Music, 200) }, reference => reference), output, AudioKit.Rules, new Random(1));
         next.Music.FadeOut(leaving);
         next.PlayMusicGroup(5);
         int fresh = output.Channels.Keys.Single(k => k != music);
@@ -496,7 +496,7 @@ public sealed class AudioTests
         output.Durations[1] = 50f;
         output.Durations[2] = 80f;
         var started = new List<int>();
-        sys.Started += (player, id, entry) => { if (player == "music") started.Add(id); };
+        sys.OnStarted(e => { if (e.Player == SoundPlayerKind.Music) started.Add(e.Record); });
         // the first update picks a melody of a random tribe; its successor starts 2 s before it ends (S 0056e190)
         sys.Update(0.1f);
         int first = started.Single();
@@ -617,9 +617,9 @@ public sealed class AudioTests
             Rec(2, "melody", SoundType.Music, 255, tribe: 7, is3D: false),
             Rec(3, "beat", SoundType.Music, 255, tribe: 7, percussion: true, is3D: false),
         }, reference => reference);
-        var sys = new SoundSystem(library, output, new Random(1));
-        var started = new List<(string Player, int Id)>();
-        sys.Started += (player, id, _) => started.Add((player, id));
+        var sys = new SoundSystem(library, output, AudioKit.Rules, new Random(1));
+        var started = new List<(SoundPlayerKind Player, int Id)>();
+        sys.OnStarted(e => started.Add((e.Player, e.Record)));
         output.Durations[library.Variants(2)[0]] = 30f;
         output.Durations[library.Variants(3)[0]] = 30f;
         sys.Playlist.AddTrack(2);
@@ -632,7 +632,7 @@ public sealed class AudioTests
         }
         // 150 clicks in 150 s, and the rotation melody, beat, melody, ... without a gap
         Assert.Equal(150, started.Count(s => s.Id == 1));
-        Assert.Equal(new[] { 2, 3, 2, 3, 2, 3 }, started.Where(s => s.Player == "music").Select(s => s.Id).Take(6));
+        Assert.Equal(new[] { 2, 3, 2, 3, 2, 3 }, started.Where(s => s.Player == SoundPlayerKind.Music).Select(s => s.Id).Take(6));
         Assert.Equal(0, output.Refused);
     }
 
@@ -681,7 +681,7 @@ public sealed class AudioTests
         battle.FileNames.Add("battle.ogg");
         registry.Define(BaseKinds.Sound, "music_battle", battle, "test", 0x41ed5533);
         var output = new FakeOutput();
-        var sys = new SoundSystem(SoundLibrary.FromRegistry(registry, r => r), output, new Random(3));
+        var sys = new SoundSystem(SoundLibrary.FromRegistry(registry, r => r), output, AudioKit.Rules, new Random(3));
         Assert.Equal(0x41ed5533, sys.Library.FindIdByKey("music_battle"));
 
         var me = new Player { Index = 0, Tribe = bav };

@@ -28,14 +28,10 @@ public sealed class EnemyDistances : MilitaryPart
     public const int NoEnemyDistance = 1000;
 
     /// <summary>
-    /// <c>Distances+4</c>: 10 from the constructor; a pass runs when it is 0, then it is 10 again (S 00574e40).
+    /// <c>Distances+4</c>: 10 from the constructor (<see cref="MilitaryLimitsSection.EnemyDistancePeriod"/> when the military
+    /// starts); a pass runs when it is 0, then it is the period again (S 00574e40).
     /// </summary>
-    public int Countdown { get; internal set; } = Period;
-
-    /// <summary>
-    /// The distances' countdown reset (S 00574e40).
-    /// </summary>
-    public const int Period = 10;
+    public int Countdown { get; internal set; } = 10;
 
     // ── distances (every 11th update) ──────────────────────────────────────────────────────────────────────────────────
 
@@ -51,6 +47,7 @@ public sealed class EnemyDistances : MilitaryPart
     /// search where the rows alone are farther than the nearest enemy found: a hex step changes the row by at most 1. Nothing
     /// the pass does changes a building's owner, occupation or place, so the index holds for the whole pass.
     /// </para>
+    /// [decision: closed — a step of the military's tick]
     /// </summary>
     internal void Update()
     {
@@ -60,12 +57,14 @@ public sealed class EnemyDistances : MilitaryPart
             return;
         }
         BuildIndex();
-        foreach (var b in Village.TerritoryBuildings)
+        var buildings = Village.TerritoryBuildings;
+        for (int i = 0; i < buildings.Count; i++)        // by index: an interface's enumerator is an object
         {
+            var b = buildings[i];
             if (b.Definition.Depot) continue;
             UpdateBuildingDistancesIndexed(b);
         }
-        Countdown = Period;
+        Countdown = Config.Limits.EnemyDistancePeriod;
     }
 
     // the pass's index: the occupied territory buildings of the slots, sorted by row; enmity [player × slots + owner] without
@@ -187,8 +186,10 @@ public sealed class EnemyDistances : MilitaryPart
         int best = NoEnemyDistance;
         if (!PlayerTable.IsSlot(player)) return best;
         var me = Players[player];
-        foreach (var other in Village.TerritoryBuildings)
+        var buildings = Village.TerritoryBuildings;
+        for (int i = 0; i < buildings.Count; i++)
         {
+            var other = buildings[i];
             if (!PlayerTable.IsSlot(other.Owner) || !me.IsEnemyOf(Players[other.Owner]) || !other.TerritoryActive) continue;
             if (useIgnoreFlags && me.Military.IgnoresDistanceTo(other.Owner)) continue;
             int d = HexGrid.Distance(cell, other.Cell);

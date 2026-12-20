@@ -11,13 +11,15 @@ namespace RuleLayers;
 /// </summary>
 public sealed class RuleLayersMod : IMod
 {
-    public void OnLoad(ModContext ctx) => ctx.AddSettingsStage(new RuleLayersSettings());
+    public void OnLoad(ModContext ctx) { }
 }
 
 /// <summary>
-/// The mod's match settings: a match starts with the options' values and keeps them.
+/// The names of the mod's match settings, each declared on the class or property that reads it: a match starts with the
+/// options' values and keeps them.
 /// </summary>
-public sealed class RuleLayersSettings : ISettingsStage
+[OptionsSection("rulelayers", Tab = "game")]
+public static class RuleLayersSettings
 {
     /// <summary>
     /// <see cref="DoubleHarvest"/> on or off (on).
@@ -33,20 +35,13 @@ public sealed class RuleLayersSettings : ISettingsStage
     /// The most water cells a water street of <see cref="ShortWaterStreets"/> crosses (6, from 2 to 40).
     /// </summary>
     public const string StreetLength = "streetLength";
-
-    public void Declare(ModSettings settings)
-    {
-        settings.Section("rulelayers", tab: "game");
-        settings.Bool(DoubleHarvest, true, SettingScope.Match, "Every product amount doubled");
-        settings.Bool(ShortStreets, true, SettingScope.Match, "Water streets limited by their length");
-        settings.Int(StreetLength, 6, 2, 40, SettingScope.Match, "The most water cells a water street crosses");
-    }
 }
 
 /// <summary>
 /// <c>production.productAmount</c>: every product slot yields twice what the layer below gives it.
 /// </summary>
-[Rule(Setting = RuleLayersSettings.DoubleHarvest)]
+[SlotImplementation(Setting = RuleLayersSettings.DoubleHarvest)]
+[MatchSetting(RuleLayersSettings.DoubleHarvest, Default = true, Description = "Every product amount doubled")]
 public sealed class DoubleHarvest(IProductAmountRule below) : ProductAmountLayer(below)
 {
     public override int Amount(in ProductAmountQuery query) => 2 * base.Amount(query);
@@ -56,13 +51,15 @@ public sealed class DoubleHarvest(IProductAmountRule below) : ProductAmountLayer
 /// <c>net.waterStreet</c>: a water street crosses at most <see cref="MaxWaterCells"/> water cells, and what the layer below
 /// allows.
 /// </summary>
-[Rule(Setting = RuleLayersSettings.ShortStreets)]
+[SlotImplementation(Setting = RuleLayersSettings.ShortStreets)]
+[MatchSetting(RuleLayersSettings.ShortStreets, Default = true, Description = "Water streets limited by their length")]
 public sealed class ShortWaterStreets(IWaterStreetRule below) : WaterStreetLayer(below)
 {
     /// <summary>
     /// The most water cells a water street crosses.
     /// </summary>
-    [MatchSetting(RuleLayersSettings.StreetLength)] public int MaxWaterCells { get; set; } = 6;
+    [MatchSetting(RuleLayersSettings.StreetLength, Default = 6, Min = 2, Max = 40, Description = "The most water cells a water street crosses")]
+    public int MaxWaterCells { get; set; }
 
     public override bool AllowsLength(in WaterStreetLengthQuery query) => query.WaterCells <= MaxWaterCells && base.AllowsLength(query);
 }

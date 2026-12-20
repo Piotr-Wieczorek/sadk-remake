@@ -5,11 +5,12 @@ namespace Sadk.Convert;
 /// companions). Jobs run in parallel and must not share state; everything they write goes through the context
 /// (docs/remake/assets.md §4.2).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public abstract class ConversionJob
 {
     /// <summary>
-    /// The job kind (<c>texture</c>, <c>model</c>, ...). Its version is part of the record: raising a kind's version in
-    /// <c>JobKinds</c> converts every output of that kind again at the next start.
+    /// The job kind (<c>texture</c>, <c>model</c>, ...): the name of the <see cref="ConversionKind"/> whose factory made it.
+    /// Its version is part of the record: raising a kind's version converts every output of that kind again at the next start.
     /// </summary>
     public abstract string Kind { get; }
 
@@ -25,9 +26,15 @@ public abstract class ConversionJob
     public IReadOnlyList<string> Dependencies { get; init; } = Array.Empty<string>();
 
     /// <summary>
-    /// Unique per conversion; the record knows jobs by it.
+    /// Unique per conversion; the record knows jobs by it. A mod's jobs are named after its kind (<c>mymod.presets:…</c>).
     /// </summary>
     public string Name { get; }
+
+    /// <summary>
+    /// The mod whose kind made the job (<see cref="Sadk.Engine.EngineIds.Owner"/> for the engine's): set when the conversion is
+    /// planned. Its outputs go to the owner's folder (<see cref="ConversionRegistry.OwnerFolder"/>).
+    /// </summary>
+    public string Owner { get; internal set; } = Sadk.Engine.EngineIds.Owner;
 
     protected ConversionJob(string name, IReadOnlyList<string> sources)
     {
@@ -40,43 +47,27 @@ public abstract class ConversionJob
     /// </summary>
     public long Weight { get; set; } = 1;
 
+    /// <summary>
+    /// Converts the sources and writes the outputs through the context (<see cref="ConversionContext.Write"/>). A failure
+    /// throws: the job leaves no output behind, and the report names it with the message.
+    /// </summary>
     public abstract void Run(ConversionContext ctx);
 
     public override string ToString() => Name;
 }
 
 /// <summary>
-/// Hands source files to jobs. Factories run in a fixed order; a file claimed by one is not offered to the next, so
-/// the map factory takes a map's companions before the per-extension factories see them.
+/// Hands source files to jobs (<see cref="ConversionKind.Factory"/>). The kinds' factories run in claim order; a file claimed
+/// by one is not offered to the next, so the map factory takes a map's companions before the per-extension factories see
+/// them.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public interface IJobFactory
 {
+    /// <summary>
+    /// The jobs for files of <paramref name="unclaimed"/> (logical paths as the installation spells them); planning reads only
+    /// the file list, so a factory reads no file's content here. The files of the jobs it returns are taken out of the set
+    /// by the caller.
+    /// </summary>
     IEnumerable<ConversionJob> Claim(Installation install, ISet<string> unclaimed);
-}
-
-/// <summary>
-/// The kinds and their versions. A version goes up whenever a kind's output changes.
-/// </summary>
-public static class JobKinds
-{
-    public static readonly IReadOnlyDictionary<string, int> Versions = new Dictionary<string, int>
-    {
-        ["texture"] = 3,   // 2: BC1 with alpha → BC7 (was BC3), uncompressed normal maps → BC5 where the rules allow
-                           // 3: terrain-only normal maps → BC5 regardless of their stored z, BC7 chains completed with the alpha weight
-        ["image"] = 1,
-        ["model"] = 1,
-        ["sound"] = 1,
-        ["font"] = 2,   // 2: pages with the wrapped border for glyphs past the edge (BmFont.WrapBorder)
-        ["text"] = 1,
-        ["effect"] = 1,
-        ["npc"] = 1,
-        ["xml"] = 1,
-        ["lua"] = 1,
-        ["map"] = 3,   // 2: packages inside the converted tree (maps/<name>.sadkmap), not beside it
-                       // 3: the environment, script and cutscenes found by the map's internal name, as the original finds them
-        ["copy"] = 1,
-        ["selfcheck"] = 1,
-    };
-
-    public static int Version(string kind) => Versions.TryGetValue(kind, out var v) ? v : 0;
 }

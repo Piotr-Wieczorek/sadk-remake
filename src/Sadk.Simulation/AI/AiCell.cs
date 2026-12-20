@@ -98,6 +98,7 @@ public sealed partial class AiCell
 
     /// <summary>
     /// <c>Cell::Init</c> S 005949e0.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Init(GridPos pos, float now, EntityId id)
     {
@@ -121,6 +122,7 @@ public sealed partial class AiCell
     /// <summary>
     /// <c>Cell::UpdateCenterIfCloser</c> S 00595610: a position strictly nearer to the geometric centre
     /// <c>(x·16 + 8, y·16 + 8)</c> replaces the centre; then <c>EnsureContinentId</c>.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void UpdateCentreIfCloser(MapPos pos)
     {
@@ -134,6 +136,7 @@ public sealed partial class AiCell
 
     /// <summary>
     /// <c>Cell::EnsureContinentId</c> S 00595150: the continent of the centre, read once while unknown.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void EnsureContinentId()
     {
@@ -147,6 +150,7 @@ public sealed partial class AiCell
     /// S 00596e40), then the building filed into exactly one list by priority: military, depot, casern, consumer, working mode
     /// 7, working mode 9, default. Every list but the depots' and the caserns' recomputes the threat trigger; the depot list
     /// disarms the no-depot trigger; all refine the centre.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void AddBuilding(AiBuilding b)
     {
@@ -184,6 +188,7 @@ public sealed partial class AiCell
 
     /// <summary>
     /// <c>Cell::AddProduction</c> S 00595850: an unserved need of the good in the cell is linked to it, then it is filed.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void AddProduction(AiProduction p)
     {
@@ -193,6 +198,7 @@ public sealed partial class AiCell
 
     /// <summary>
     /// <c>Cell::AddNeed</c> S 00595880: a free production of the good in the cell is linked to it, then it is filed.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void AddNeed(AiNeed n)
     {
@@ -278,10 +284,10 @@ public sealed partial class AiCell
     }
 
     /// <summary>
-    /// <c>Cell::CanAcceptNeed</c> S 00594a20: not marked full for the good, and fewer than 20 needs unless the need has
-    /// <c>enableFields</c>.
+    /// <c>Cell::CanAcceptNeed</c> S 00594a20: not marked full for the good, and at most <paramref name="needLimit"/> needs (19,
+    /// the profile's <see cref="Sadk.Engine.Content.AiLimitsSection.CellNeeds"/>) unless the need has <c>enableFields</c>.
     /// </summary>
-    public bool CanAcceptNeed(AiNeed n) => (Needs.Count <= 19 || n.EnableFields) && !IsFull(n.GoodId);
+    public bool CanAcceptNeed(AiNeed n, int needLimit) => (Needs.Count <= needLimit || n.EnableFields) && !IsFull(n.GoodId);
 
     /// <summary>
     /// <c>CellFull::IsFull</c>: the good's mark is armed.
@@ -299,14 +305,15 @@ public sealed partial class AiCell
 
     /// <summary>
     /// <c>CellFull</c> expiry S 005a6430 (every 37 ticks): a mark is cleared once the game time exceeds its start time
-    /// + <c>expireCount · 600</c> s, and its count then raised.
+    /// + <c>expireCount · 600</c> s (<paramref name="seconds"/>, the profile's
+    /// <see cref="Sadk.Engine.Content.AiLimitsSection.FullMarkSeconds"/>), and its count then raised.
     /// </summary>
-    internal void ExpireFullMarks(float now)
+    public void ExpireFullMarks(float now, float seconds)
     {
         for (int i = 0; i < Full.Count; i++)
         {
             var m = Full.GetValueAtIndex(i);
-            if (m.Trigger.Active && now > m.Trigger.StartTime + m.ExpireCount * 600.0f)
+            if (m.Trigger.Active && now > m.Trigger.StartTime + m.ExpireCount * seconds)
             {
                 m.Trigger.Stop();
                 m.ExpireCount++;
@@ -321,6 +328,7 @@ public sealed partial class AiCell
     /// the element, S 005a6140: the tag <c>AI CellFullElement</c> v0, the trigger, the expire count); the demolish trigger and
     /// type; the consumers; the harbours; the continent id; the working-mode-7, casern and working-mode-9 lists. The trigger at
     /// +0x110 is not written by the original.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -362,6 +370,7 @@ public sealed partial class AiCell
     /// (kept when it names a record, high word not negative), version 0 holds one reference for the working-mode-7 list, the
     /// working-mode-9 list only from version 2. The references are resolved by <c>Cell::PostLoad</c> S 005947c0 (here the
     /// relink, <see cref="AiLoad"/>).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r, AiLoad ctx)
     {

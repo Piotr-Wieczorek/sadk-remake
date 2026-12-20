@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Sadk.Engine.Content;
 using Sadk.Engine.Intents;
 
@@ -9,9 +10,9 @@ namespace Core.MapEditor;
 /// </summary>
 public sealed partial class MapEditorMod
 {
-    partial void LoadTribes(List<IDisposable> registrations) =>
-        registrations.Add(MapEditorParts.Dialogs.Register(new EditorDialogType(TribesDialog.DialogId, "!core.mapeditor.tribes.title", 550,
-            c => new TribesDialog(c))));
+    partial void LoadTribes(Registrar to, List<IDisposable> registrations) =>
+        to.Register(MapEditorParts.Dialogs, new EditorDialogType(TribesDialog.DialogId, "!core.mapeditor.tribes.title", 550,
+            c => new TribesDialog(c)));
 
     /// <summary>
     /// <c>core.mapeditor.tribes.sacrifice {tribe, sacrifice, on?}</c>: a tribe's temples offer a sacrifice on the open map, last

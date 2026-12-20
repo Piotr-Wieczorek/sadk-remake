@@ -135,6 +135,52 @@ public sealed class GodModeTests(ITestOutputHelper output)
         Assert.All(goods, g => Assert.True(castle.OutputStock.GetCount(g) >= GodModeSystem.StockLevel, g.Key));
     }
 
+    /// <summary>
+    /// The god mode's sight and stock are the cheat pieces of the mod set: a mod's <c>WhatCanEyeSee</c> is the god's reveal at the
+    /// start, a mod's <c>ItsLikeAJackpot</c> names the goods its depots are topped up with, and a jackpot that is no goods cheat
+    /// tops up nothing.
+    /// </summary>
+    [Fact]
+    public void TheGodsSightAndStockAreTheCheatPieces()
+    {
+        if (!MatchKit.Available) return;
+        var map = MatchKit.Map("MP_2P_steinfjord");
+        var setup = MatchKit.WithoutComputers(map) with { GodPlayers = new[] { 0 } };
+        World With(params Type[] types)
+        {
+            var world = MatchKit.Build(map, setup, MatchKit.Catalog(SimulationSource.Of("test", types)));
+            world.TakeEvents();
+            return world;
+        }
+        int Explored(World w)
+        {
+            var m = w.System<MapSystem>();
+            return Enumerable.Range(0, m.Width * m.Height).Count(i => m.IsExplored(new MapPos(i % m.Width, i / m.Width), 0));
+        }
+        var plain = With();
+        var near = With(typeof(SimTestTypes.NearSightCheat), typeof(SimTestTypes.OneWareJackpot));
+        Assert.IsType<SimTestTypes.NearSightCheat>(Cheats.Of(near, CheatNames.Explore));
+        Assert.True(Explored(near) < Explored(plain), $"{Explored(near)} explored with the mod's sight, {Explored(plain)} with core.game's");
+        // one tick: core.game's god has every good of the list at the level, the mod's god only the mod's one ware
+        Run(plain, 1);
+        Run(near, 1);
+        var village = near.System<VillageSystem>();
+        var castle = village.Buildings.First(b => b.Owner == 0 && b.Finished && b.Definition.Depot);
+        var plainCastle = plain.System<VillageSystem>().Buildings.First(b => b.Owner == 0 && b.Finished && b.Definition.Depot);
+        var ware = Assert.Single(Cheats.Of(near, CheatNames.Jackpot) is IGoodsCheat g ? g.Goods(near, 0).ToList() : []).Entry;
+        Assert.Equal(GodModeSystem.StockLevel, castle.OutputStock.GetCount(ware));
+        var other = ((IGoodsCheat)Cheats.Of(plain, CheatNames.Jackpot)!).Goods(plain, 0).Select(x => x.Entry)
+            .First(e => e != ware && e.Definition is GoodDef { Type: GoodType.Ware });
+        Assert.Equal(GodModeSystem.StockLevel, plainCastle.OutputStock.GetCount(other));
+        Assert.True(castle.OutputStock.GetCount(other) < GodModeSystem.StockLevel);
+        // a jackpot that is no goods cheat: no top-up at all
+        var none = With(typeof(SimTestTypes.NoJackpot));
+        var noneCastle = none.System<VillageSystem>().Buildings.First(b => b.Owner == 0 && b.Finished && b.Definition.Depot);
+        int before = noneCastle.OutputStock.TotalUnits;
+        Run(none, 1);
+        Assert.True(noneCastle.OutputStock.TotalUnits <= before);
+    }
+
     [Fact]
     public void AGodsGarrisonFillsFromTheHeadquarters()
     {

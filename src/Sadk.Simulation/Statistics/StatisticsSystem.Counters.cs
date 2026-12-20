@@ -33,6 +33,7 @@ public sealed partial class StatisticsSystem
     /// (<c>Player+0x48 → TribeProperty+0xb8</c>) the coin counter counts one, then the player's record adds the amount to the
     /// good's history (<see cref="PlayerStatistics.AddGoodAmount"/>). [deviation: crash] S 00537230: a player index outside the
     /// table changes nothing (the original indexes unchecked).
+    /// [decision: closed — the body of AddGoodAmount, which is open]
     /// </summary>
     void GoodAmountAdded(int player, RegistryEntry good, int amount)
     {
@@ -45,6 +46,7 @@ public sealed partial class StatisticsSystem
     /// <summary>
     /// The kill of <c>Livepoints::TakeDamage</c> S 00659260: the credited player's kill count +1 (sampled into series 7 at the
     /// period's end).
+    /// [decision: closed — the body of AddKill, which is open]
     /// </summary>
     void KillAdded(int player)
     {

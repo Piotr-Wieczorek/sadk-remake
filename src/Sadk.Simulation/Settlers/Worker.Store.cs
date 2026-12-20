@@ -13,7 +13,7 @@ namespace Core.Game.Settlers;
 /// part of the state hash, in one place; the base's are <see cref="Settler"/>'s (Settler.Store.cs).
 /// </para>
 /// </remarks>
-public sealed partial class Worker
+public partial class Worker
 {
     VillageSystem VillageForSave => System.World.System<VillageSystem>();
 
@@ -53,6 +53,7 @@ public sealed partial class Worker
     internal override void SaveRecord(SaveWriter w)
     {
         WriteClassRecord(w, lastWorkTick: true);
+        SaveDerived(w, typeof(Worker));
         SaveBase(w);
     }
 
@@ -129,6 +130,7 @@ public sealed partial class Worker
         m.ReturnFromIdle.Load(r, IdleWalkTags.ReturnFromIdle);
         m.Rest.Load(r);
         g.GoDigging.Load(r);
+        LoadDerived(r, load, typeof(Worker));
         LoadBase(r);
     }
 
@@ -144,6 +146,7 @@ public sealed partial class Worker
     public override void WriteUntagged(ChecksumWriter w)
     {
         w.Record(this, static (s, worker) => worker.WriteClassRecord(s, lastWorkTick: false));
+        WriteDerivedChecksum(w, typeof(Worker));
         WriteBaseUntagged(w);
     }
 

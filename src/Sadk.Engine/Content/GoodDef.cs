@@ -88,12 +88,13 @@ public class GoodDef : Def
 
     /// <summary>
     /// The settler class a settler of this profession is made of (docs/remake/mods.md §14.4): a name registered in the mod
-    /// set's registry <see cref="SettlerClassNames.Registry"/> (core.game's <c>[SettlerClass("…")]</c>), so a mod's profession
+    /// set's registry <see cref="SlotRegistries.SettlerClass"/> (core.game's <c>[SlotImplementation("…")]</c>), so a mod's profession
     /// runs a state machine of its own. Empty (the original's goods, which have no such field): the base class of
-    /// <see cref="SettlerType"/> (<see cref="SettlerClassNames.Of(GoodDef)"/>), the class the original's creator picks by the type
+    /// <see cref="SettlerType"/> (core.game's data stage writes its name here, <c>SettlerClassNames.WriteBaseNames</c>), the class the original's creator picks by the type
     /// (<c>NSettlers::System::CreateSettler</c> S 00656500).
     /// </summary>
     [OmitWhenEmpty]
+    [SlotOf(SlotRegistries.SettlerClass, What = "settler class", Unknown = "the settler class {name} is registered by no mod of the set")]
     public string SettlerClass { get => settlerClass; set => Set(ref settlerClass, value); }
 
     /// <summary>
@@ -128,35 +129,28 @@ public class GoodDef : Def
 [ModApi]
 public class SoldierSection : DefSection
 {
-    SoldierType soldierType = SoldierType.Sword;
-    int hitDamage, health, armor, attackWaitTime, blockingChance;
+    int kind, hitDamage, health, armor, attackWaitTime, blockingChance;
     int attackTime = 17, bowRange = 6;
     ProjectileType projectileType = ProjectileType.None;
     SoldierReach reach;
 
     /// <summary>
-    /// <c>gp_setSoldierType</c>; default sword. The kind's index (0 sword, 1 bow) is the soldier's place in the military
-    /// table (<c>MilitaryConfig</c>), a military building's garrison kind and the fight lists; how the soldier fights is
-    /// <see cref="IsRanged"/>.
+    /// <c>gp_setSoldierType</c>: the number of the soldier's kind (core.game's <c>military.soldierKind</c>: the original's 0 sword,
+    /// 1 bow, a mod's kind from 2 on); default 0. It is the soldier's place in the military table (<c>MilitaryConfig</c>,
+    /// <see cref="MilitaryConfigDef.SoldierKinds"/>), a military building's garrison kind and the fight's counts by kind. The
+    /// registry checksum keeps its original name.
     /// </summary>
-    public SoldierType SoldierType { get => soldierType; set => Set(ref soldierType, value); }
+    [CanonicalName("SoldierType")]
+    public int Kind { get => kind; set => Set(ref kind, value); }
 
     /// <summary>
-    /// How the soldier fights (docs/remake/mods.md §14.4, soldier kinds as data): <c>Reach="Ranged"</c> from afar (it shoots
-    /// projectiles over its <see cref="BowRange"/>), <c>Reach="Melee"</c> at its opponent's side. <see cref="SoldierReach.OfKind"/>,
-    /// as every good of the original: by <see cref="SoldierType"/>, the original's only distinction (the bow fights from afar,
-    /// military.md §3.5); it is left out of the registry checksum. Read <see cref="IsRanged"/>.
+    /// How the soldier fights (docs/remake/mods.md §14.6): <c>Reach="Ranged"</c> from afar (it shoots projectiles over its
+    /// <see cref="BowRange"/>), <c>Reach="Melee"</c> at its opponent's side; <see cref="SoldierReach.OfKind"/>, as every good of
+    /// the original, as its kind does (the bow from afar, the sword at close quarters; a mod's kind by its own flag). It is left
+    /// out of the registry checksum while it is <see cref="SoldierReach.OfKind"/>.
     /// </summary>
     [OmitWhenEmpty]
     public SoldierReach Reach { get => reach; set => Set(ref reach, value); }
-
-    /// <summary>
-    /// The soldier fights from afar: <see cref="Reach"/>, or the bow's kind when the data names none. Every rule of a
-    /// soldier's own fighting that the original keys by the kind's index (a strike's duration and hit chance, the group
-    /// superiority, the gathering cell, the opening fire, the melee approach) asks this.
-    /// </summary>
-    [RegistryIgnore]
-    public bool IsRanged => reach == SoldierReach.Ranged || (reach == SoldierReach.OfKind && soldierType == SoldierType.Bow);
 
     /// <summary>
     /// <c>gp_setHitDamage</c>: base damage per strike.
@@ -211,7 +205,7 @@ public class SoldierSection : DefSection
 public enum SoldierReach
 {
     /// <summary>
-    /// By its kind, as the original: a bow from afar, a sword at its opponent's side.
+    /// By its kind, as the original: a bow from afar, a sword at its opponent's side, a mod's kind by its flag.
     /// </summary>
     OfKind = 0,
 

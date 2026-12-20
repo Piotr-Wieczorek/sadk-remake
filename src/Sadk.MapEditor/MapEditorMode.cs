@@ -165,7 +165,9 @@ public sealed partial class EditorView : Node3D
 
         if (stash is null && session.PackagePath is { } opened) EditorSettings.Remember(ctx.Settings, opened);
         PutMenus(session);
-        Context = new EditorContext(ctx, rc, intents, session, renderer, shown, camera, marks, SetMode);
+        // the editor's scope of registries: what is registered for this editor goes with it (mods.md §14.5)
+        scope = Sadk.Presentation.PresentationCatalog.OpenScope(Sadk.Presentation.PresentationCatalog.Editor);
+        Context = new EditorContext(ctx, rc, intents, session, renderer, shown, camera, marks, SetMode) { Registries = scope.Registries };
         Context.MapEdited += _ => Context.Edited();
         Context.OverlayQuery = overlays.ContainsKey;
         Context.DialogOpener = OpenDialog;
@@ -224,7 +226,7 @@ public sealed partial class EditorView : Node3D
     bool SetMode(string id)
     {
         if (Context is not { } c || MapEditorParts.Modes.Get(id) is not { } type) return false;
-        if (type.RemakeOnly && c.Session.Format != MapFormat.Remake) return false;
+        if (type.RemakeOnly && !c.Session.Format.Full) return false;
         if (c.ModeId == id) return true;
         c.Mode?.Dispose();
         c.Mode = type.Create(c);
@@ -330,7 +332,7 @@ public sealed partial class EditorView : Node3D
     {
         bool resumed = restoreOverlays is not null;
         var checks = mod.ItemsOf("view").Select(i => i.Check).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        foreach (var o in MapEditorParts.Overlays.All)
+        foreach (var o in MapEditorParts.Overlays.All())
         {
             var id = o.Id;
             var key = "view.overlay." + id;
@@ -345,7 +347,7 @@ public sealed partial class EditorView : Node3D
         if (restoreOverlays is { } shownBefore)
             foreach (var id in shownBefore) ShowOverlay(id, true);
         if (Screen is not { } screen) return;
-        foreach (var r in MapEditorParts.Regions.All)
+        foreach (var r in MapEditorParts.Regions.All())
         {
             var id = r.Id;
             if (!checks.Contains("region:" + id)) continue;
@@ -428,7 +430,7 @@ public sealed partial class EditorView : Node3D
             return true;
         }
         if (k.CtrlPressed || k.AltPressed || k.MetaPressed) return false;
-        foreach (var m in MapEditorParts.Modes.All)
+        foreach (var m in MapEditorParts.Modes.All())
             if (m.Key != Key.None && m.Key == k.Keycode) return SetMode(m.Id) || true;
         return false;
     }
@@ -466,7 +468,7 @@ public sealed partial class EditorView : Node3D
         InputEventMouseButton b => b.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown && !b.CtrlPressed
             && !(b.ShiftPressed && Context?.Mode?.TakesShiftScroll == true),
         InputEventMouseMotion => false,
-        InputEventKey k => !k.CtrlPressed && !MapEditorParts.Modes.All.Any(m => m.Key == k.Keycode) && k.Keycode != Key.Space,
+        InputEventKey k => !k.CtrlPressed && !MapEditorParts.Modes.All().Any(m => m.Key == k.Keycode) && k.Keycode != Key.Space,
         _ => true,
     };
 
@@ -501,5 +503,9 @@ public sealed partial class EditorView : Node3D
         renderer.Clear();
         shown?.Dispose();
         shown = null;
+        scope?.Dispose();
+        scope = null;
     }
+
+    Sadk.Presentation.PresentationScope? scope;
 }

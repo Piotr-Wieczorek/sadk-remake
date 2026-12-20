@@ -62,7 +62,7 @@ public sealed class SectionTests : IDisposable
 
     static EditorSession Open(SimulationCatalog catalog, LoadedMap map) => EditorSession.Open(catalog, MatchKit.Registry, map);
 
-    static byte[] Save(EditorSession s, string name, MapFormat format = MapFormat.Remake) =>
+    static byte[] Save(EditorSession s, string name, MapFormat? format = null) =>
         MapPackages.Build(name, EditorWorlds.ExportMap(s.World, s.Opened), null, null, new Dictionary<string, byte[]>(), null, format);
 
     LoadedMap Read(string name, byte[] package)
@@ -162,6 +162,87 @@ public sealed class SectionTests : IDisposable
         Assert.Equal([new MapPos(6, 8)], outcome.Session.World.System<Beacons>().Cells);
         Assert.Equal(other.Bytes, EditorWorlds.ExportMap(outcome.Session.World, outcome.Session.Opened).Sections.Find("gone.layer")!.Bytes);
         Assert.Single(outcome.Notes, n => n.Kind == "section");
+    }
+
+    /// <summary>
+    /// A mod's declared grid layers (docs/remake/mod-api.md M7) in the map file: each layer's held planes a section of its own,
+    /// owned by the declaring mod, back in the world built from the package and in a match from it; without the mod kept as they
+    /// are; not in the Original format; moved by a resize, placed freely and stretched, and the old map's values back after the
+    /// resize's undo.
+    /// </summary>
+    [Fact]
+    public void DeclaredLayersAreKeptInTheMapAndMoveWithAResize()
+    {
+        if (!MatchKit.Available) return;
+        var catalog = MatchKit.Catalog(SimulationSource.Of("gridtest", typeof(SimTestTypes.HeatLayer), typeof(SimTestTypes.ScentLayer),
+            typeof(SimTestTypes.WetLayer)));
+        var s = Open(catalog, MatchKit.Map("MP_2P_steinfjord"));
+        var heat = s.World.GridLayers.Layer<int>(SimTestTypes.HeatLayer.Name);
+        heat.Set(10, 10, 7);
+        heat.Set(0, 0, 3);
+        s.World.GridLayers.Layer<ushort>(SimTestTypes.ScentLayer.Name).Set(3, 4, 9, player: 1);
+        s.World.GridLayers.Layer<byte>(SimTestTypes.WetLayer.Name).Set(40, 40, 5);
+        var package = Save(s, "layers");
+        var loaded = Read("layers", package);
+        var section = loaded.Map.Sections.Find(GridLayerStore.MapSectionOf(new MapLayer(SimTestTypes.HeatLayer.Name))!)!;
+        Assert.Equal(("world.grids.gridtest.heat", "gridtest", GridLayerStore.MapSectionVersion), (section.Id, section.Owner, section.Version));
+        Assert.Equal(3, loaded.Map.Sections.Count);
+
+        // back in the editor's world and in a match's
+        foreach (var world in new[] { Open(catalog, loaded).World, MatchKit.Build(loaded, MatchKit.Setup(loaded), catalog) })
+        {
+            Assert.Equal(7, world.GridLayers.Layer<int>(SimTestTypes.HeatLayer.Name).At(10, 10));
+            var scent = world.GridLayers.Layer<ushort>(SimTestTypes.ScentLayer.Name);
+            Assert.Equal((ushort)9, scent.At(3, 4, player: 1));
+            Assert.False(scent.Holds(0));
+            Assert.Equal((byte)5, world.GridLayers.Layer<byte>(SimTestTypes.WetLayer.Name).At(40, 40));
+            Assert.Empty(world.KeptSections);
+        }
+        // without the mod: kept as they are, said
+        var without = Open(MatchKit.Catalog(), loaded);
+        Assert.Equal(3, without.World.KeptSections.Count);
+        Assert.Contains(without.World.BuildWarnings, w => w.Contains("world.grids.gridtest.heat", StringComparison.Ordinal));
+        Assert.Equal(File_(package, section.Path), File_(Save(without, "layers"), section.Path));
+        // the Original format has no sections: an Original save of the map drops the layers, which Check map lists by their sections
+        Assert.Null(File_(Save(s, "layers", MapFormat.Original), section.Path));
+        var survey = MapSectionParts.Survey(EditorKit.Context(s));
+        Assert.Contains(survey, u => u is { Text: MapSectionParts.OtherText, Count: 1, Name: "world.grids.gridtest.heat" });
+        Assert.Contains(survey, u => u is { Text: MapSectionParts.OtherText, Count: 1, Name: "world.grids.gridtest.wet" });
+
+        // placed freely: moved with the map, what the new edge cuts off gone
+        int w = s.Edit.Map.Width, h = s.Edit.Map.Height;
+        var plan = new ResizePlan(w, h, w, h) { OffsetX = -4, OffsetY = -2 };
+        var outcome = MapResize.Run(s, plan, catalog, MatchKit.Registry);
+        var moved = outcome.Session.World.GridLayers;
+        Assert.Equal(7, moved.Layer<int>(SimTestTypes.HeatLayer.Name).At(plan.CellToNew(new MapPos(10, 10))));
+        Assert.Equal(1, moved.Layer<int>(SimTestTypes.HeatLayer.Name).Values().ToArray().Count(v => v != 0));
+        Assert.False(plan.InNew(plan.CellToNew(new MapPos(3, 4))));
+        Assert.DoesNotContain(moved.Layer<ushort>(SimTestTypes.ScentLayer.Name).Values(1).ToArray(), v => v != 0);
+        var vertex = plan.VertexToNew(new FinePos(40, 40));
+        Assert.Equal((byte)5, moved.Layer<byte>(SimTestTypes.WetLayer.Name).At(vertex.X, vertex.Y));
+        // the resize's undo: the old session's map, its layers as they were; redone, the moved ones
+        var step = ResizeStep.Commit(s, outcome, null, null, plan, null);
+        step.Undo();
+        Assert.Same(s, step.Current);
+        Assert.Equal(7, step.Current.World.GridLayers.Layer<int>(SimTestTypes.HeatLayer.Name).At(10, 10));
+        Assert.Equal(3, step.Current.World.GridLayers.Layer<int>(SimTestTypes.HeatLayer.Name).At(0, 0));
+        step.Redo();
+        Assert.Equal(7, step.Current.World.GridLayers.Layer<int>(SimTestTypes.HeatLayer.Name).At(plan.CellToNew(new MapPos(10, 10))));
+
+        // stretched to twice the size: every new cell the value of the old cell nearest to its scaled centre
+        var s2 = Open(catalog, MatchKit.Map("MP_2P_steinfjord"));
+        var heat2 = s2.World.GridLayers.Layer<int>(SimTestTypes.HeatLayer.Name);
+        for (int y = 0; y < h; y++)
+            for (int xx = 0; xx < w; xx++) heat2.Set(xx, y, y * w + xx + 1);
+        var stretch = new ResizePlan(w, h, 2 * w, 2 * h) { Stretch = true };
+        var big = MapResize.Run(s2, stretch, catalog, MatchKit.Registry).Session.World.GridLayers.Layer<int>(SimTestTypes.HeatLayer.Name);
+        Assert.Equal((2 * w, 2 * h), (big.Width, big.Height));
+        for (int y = 0; y < 2 * h; y += 7)
+            for (int xx = 0; xx < 2 * w; xx += 5)
+            {
+                var o = stretch.CellToOld(new MapPos(xx, y))!.Value;
+                Assert.Equal(o.Y * w + o.X + 1, big.At(xx, y));
+            }
     }
 
     /// <summary>

@@ -98,7 +98,7 @@ public sealed class NetSaveTests
         var all = peers.ToArray();
         var (setup, _) = SaveGame.ReadStartOf(plain);
         Assert.NotNull(setup);
-        Assert.True(host.SetRoomSave(RoomSave.Of("test", plain, setup!, 0, _ => 0), plain));
+        Assert.True(host.SetRoomSave(RoomSave.Of("test", plain, setup!, 0), plain));
         arrange?.Invoke(host);
         PumpUntil(all, () => all.All(p => p.Session.Description.Save is not null));
         foreach (var p in all) p.Session.SendPlayerReady(true);

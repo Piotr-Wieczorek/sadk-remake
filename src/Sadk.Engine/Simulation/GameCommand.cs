@@ -38,8 +38,9 @@ public interface IGameCommand
 /// <summary>
 /// Marks a record as a game command (docs/remake/sim-boundary.md §7). The id is namespaced: a mod declares commands only
 /// under its own id (<c>core.game.*</c> belongs to core.game, <c>engine.*</c> to the engine). <c>Original</c> is the original's
-/// command id (game-commands.md §2.2, <c>0x20002</c>..<c>0x2002B</c>), which also maps the command to the original's event
-/// layout; a command without one gets a wire id from a hash of its id (docs/remake/mods.md §6.7). <c>Version</c> is
+/// command id (game-commands.md §2.2, <c>0x20002</c>..<c>0x2002B</c>), the command's stable wire id; a command without one gets a
+/// wire id from a hash of its id (docs/remake/mods.md §6.7). Every command travels in the remake's form whatever its id
+/// (docs/remake/multiplayer.md §2 "One wire form"). <c>Version</c> is
 /// written into command logs: a command may gain fields at its end, with default values, and stays readable.
 /// <code><![CDATA[
 /// [GameCommand("core.game.speed", Original = 0x20023)]

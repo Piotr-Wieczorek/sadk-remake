@@ -26,11 +26,6 @@ public sealed partial class SearchScholarDiggingPosition(Settler owner) : Movie(
     readonly List<MapPos> candidates = new();
 
     /// <summary>
-    /// The search radius S 007794b0 passes (an executable constant).
-    /// </summary>
-    public static int Radius => 5;
-
-    /// <summary>
     /// <c>+0x08</c>: the cell found, (−1, −1) none.
     /// </summary>
     public MapPos Result { get; private set; } = MapPos.None;
@@ -42,7 +37,9 @@ public sealed partial class SearchScholarDiggingPosition(Settler owner) : Movie(
         candidates.Clear();
         var s = (Settler)Owner;
         var world = s.System.World;
-        if (world.System<ResourceSystem>().FindDigPlace(s.WorkingPlaceCell, Radius, s.Player, candidates) && candidates.Count > 0)
+        // the search radius S 007794b0 passes: GathererLimitsSection.DigSearchRadius
+        if (world.System<ResourceSystem>().FindDigPlace(s.WorkingPlaceCell, s.System.Config.Gatherers.DigSearchRadius, s.Player, candidates)
+            && candidates.Count > 0)
             Result = candidates[(int)(world.Random.Next() % (uint)candidates.Count)];
         return Result.X != -1;
     }
@@ -73,18 +70,15 @@ public sealed partial class SearchScholarDiggingPosition(Settler owner) : Movie(
 /// </summary>
 public sealed class DigForResources(Settler owner) : Movie(owner)
 {
-    /// <summary>
-    /// The dig's duration (<c>80.0f</c> at S 0077e840).
-    /// </summary>
-    public static float Duration => 80.0f;
-
     /// <inheritdoc/>
     public override bool Start()
     {
-        var map = ((Settler)Owner).System.World.System<MapSystem>();
+        var system = ((Settler)Owner).System;
+        var map = system.World.System<MapSystem>();
         var cell = MapGrid.Of(Owner.Movement.Cell);
         bool something = map.HasBits(cell, GridBits.Buildable) || map.ResourceAt(cell).Type != -1;
-        Owner.Timer.Start(something ? ActionKinds.Work : ActionKinds.AlternativeWork, Duration);
+        // the dig's duration, 80.0f at S 0077e840: GathererLimitsSection.DigDuration
+        Owner.Timer.Start(something ? ActionKinds.Work : ActionKinds.AlternativeWork, system.Config.Gatherers.DigDuration);
         return true;
     }
 
@@ -115,18 +109,6 @@ public sealed partial class GoDigging : MoviePackage
         DigForResources = new DigForResources(settler);
         LeaveBuilding = leaveBuilding;
     }
-
-    /// <summary>
-    /// The number of digs a start allows (S 0077b170).
-    /// </summary>
-    public static int Digs => 10;
-
-    /// <summary>
-    /// The distance below which a find refreshes a listed <c>!Found Resource</c> message of the same good instead of adding
-    /// one: the <c>maxDist</c> 7 that <c>PlaceResourceSignAndNotify</c> S 0077b2f0 pushes at 0077b430 for
-    /// <c>PlayerMessages_FindNearWithArgForPlayer</c> S 005c01f0 (<see cref="MessagePosted.RefreshDistance"/>).
-    /// </summary>
-    public static int FoundResourceMessageDistance => 7;
 
     /// <summary>
     /// <c>+0x0c</c>: the reserved dig cell, (−1, −1) none.
@@ -167,7 +149,7 @@ public sealed partial class GoDigging : MoviePackage
     /// <inheritdoc/>
     public override bool Start()
     {
-        DigsRemaining = Digs;
+        DigsRemaining = settler.System.Config.Gatherers.DigsPerStart;    // S 0077b170
         if (!StartStep(Search, MovieSteps.Search)) return false;
         Reserve(Search.Result);
         DigCell = Search.Result;
@@ -253,7 +235,7 @@ public sealed partial class GoDigging : MoviePackage
     /// <see cref="Logic.GoodRulesDef.FoundOnBuildableGround"/> (the original's literal <c>water</c>) with amount 1; the sign
     /// doodad of the sign table for the pair (<c>SignDoodadTable::GetDoodadId</c> S 00556d70) is added at the cell's sample
     /// vertex (<c>AddDoodadAtCell</c> S 00545150). For a good, the settler's player is told <c>!Found Resource</c> (type 2, the
-    /// good's name as the argument, the cell) with <see cref="FoundResourceMessageDistance"/>: a listed message of the same
+    /// good's name as the argument, the cell) with <see cref="Sadk.Engine.Content.GathererLimitsSection.FoundResourceMessageDistance"/>: a listed message of the same
     /// good whose cell lies less than 7 cells from this one only gets its time reset to 600
     /// (<c>PlayerMessages_FindNearWithArgForPlayer</c> S 005c01f0, <c>Timer_ResetTo600AndRegister</c> S 005c0230), otherwise
     /// a message is added (<c>PlayerMessages_SendToPlayer</c> S 005c00e0). So the finds of one deposit raise one message, as
@@ -292,7 +274,7 @@ public sealed partial class GoDigging : MoviePackage
         if (good != -1)
             world.Emit(new MessagePosted(settler.Player, "!Found Resource", 2, cell)
             {
-                Args = new[] { def?.Name ?? "" }, Refresh = true, RefreshDistance = FoundResourceMessageDistance,
+                Args = new[] { def?.Name ?? "" }, Refresh = true, RefreshDistance = settler.System.Config.Gatherers.FoundResourceMessageDistance,
             });
     }
 

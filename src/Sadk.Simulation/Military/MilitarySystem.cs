@@ -65,7 +65,6 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <summary>
     /// The strikes and the combat formulas.
     /// </summary>
-    [ModApi]
     public StrikeRules StrikeRules { get; }
 
     /// <summary>
@@ -81,7 +80,6 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <summary>
     /// The garrisons of the military buildings and their upkeep.
     /// </summary>
-    [ModApi]
     public Garrisons Garrisons { get; }
 
     /// <summary>
@@ -130,7 +128,6 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <summary>
     /// The projectiles in creation order.
     /// </summary>
-    [ModApi]
     public IReadOnlyList<Projectile> Projectiles => ProjectileList.List;
 
     /// <summary>
@@ -146,7 +143,6 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <summary>
     /// The registry's military configuration (<c>mi_*</c>); its constructor defaults without one.
     /// </summary>
-    [ModApi]
     public MilitaryConfigDef Config => config ??= World.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey) ?? new MilitaryConfigDef();
 
     /// <summary>
@@ -163,7 +159,6 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <summary>
     /// A soldier by id, null when it is gone or no soldier.
     /// </summary>
-    [ModApi]
     public Soldier? SoldierById(EntityId id) => id.IsValid && World.TryGetSystem<SettlerSystem>(out var s) ? s.ById(id) as Soldier : null;
 
     internal Building? BuildingById(EntityId id) => id.IsValid && World.TryGetSystem<VillageSystem>(out var v) ? v.ById(id) : null;
@@ -172,6 +167,119 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     {
         Initialised = true;
         ResolveSeams();
+        _ = KindTable;
+        // the constructors' countdowns (S 00574e40: 10, S 00574a00: 0x14) are the periods of the data
+        EnemyDistances.Countdown = Config.Limits.EnemyDistancePeriod;
+        GarrisonAllocation.Countdown = Config.Limits.GarrisonAllocationPeriod;
+    }
+
+    // ── the soldier kinds ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    SoldierKind[]? kinds;
+    int[]? meleeKinds, targetOrder;
+
+    /// <summary>
+    /// The world's soldier kinds (<see cref="ISoldierKind"/>, docs/remake/mods.md §14.6), in the order of their numbers: a kind's
+    /// number is its place here and in every per-kind array of the match. Resolved once per world, when the military starts.
+    /// </summary>
+    public IReadOnlyList<SoldierKind> Kinds => KindTable;
+
+    internal SoldierKind[] KindTable => kinds ??= SoldierKind.Resolve(World.Named, World.Registry);
+
+    IProjectileEnd[]? projectileEnds;
+    Dictionary<string, int>? projectileEndIds;
+
+    /// <summary>
+    /// The world's projectile ends (<see cref="IProjectileEnd"/>, docs/remake/mods.md §14.6), in the order of their ids: the base
+    /// game's three (the original's target kinds 0..2), then a mod's. Resolved once per world.
+    /// </summary>
+    public IReadOnlyList<IProjectileEnd> ProjectileEnds => projectileEnds ??= Core.Game.Military.ProjectileEnds.Resolve(World.Named);
+
+    /// <summary>
+    /// The end a projectile's target kind names; a kind no end has lands as a position (the original's <c>else</c>,
+    /// S 00572fa0).
+    /// </summary>
+    public IProjectileEnd ProjectileEndOf(int kind)
+    {
+        var ends = projectileEnds ??= Core.Game.Military.ProjectileEnds.Resolve(World.Named);
+        if (kind >= 0 && kind < Core.Game.Military.ProjectileEnds.BaseCount) return ends[kind];
+        foreach (var e in ends)
+            if (e.Id == kind) return e;
+        return ends[2];
+    }
+
+    /// <summary>
+    /// The id of the end registered under the name, or null.
+    /// </summary>
+    public int? ProjectileEndId(string name)
+    {
+        if (projectileEndIds is null)
+        {
+            var ids = new Dictionary<string, int>();
+            if (World.Named.Registry(ProjectileEndNames.Registry) is { } registry)
+                foreach (var e in registry.Entries)
+                    if (World.Named.TryGet<IProjectileEnd>(ProjectileEndNames.Registry, e.Name, out var end)) ids[e.Name] = end.Id;
+            projectileEndIds = ids;
+        }
+        return projectileEndIds.TryGetValue(name, out int id) ? id : null;
+    }
+
+    /// <summary>
+    /// The number of soldier kinds of the match (2 with the base game alone).
+    /// </summary>
+    public int KindCount => KindTable.Length;
+
+    /// <summary>
+    /// The kind with the number, null for a number no kind has.
+    /// </summary>
+    public SoldierKind? KindOf(int kind)
+    {
+        var table = KindTable;
+        return (uint)kind < (uint)table.Length ? table[kind] : null;
+    }
+
+    /// <summary>
+    /// Whether the kind with the number fights at close quarters (not <see cref="ISoldierKind.Ranged"/>); false for a number no
+    /// kind has.
+    /// </summary>
+    public bool IsMeleeKind(int kind) => KindOf(kind) is { Ranged: false };
+
+    /// <summary>
+    /// The numbers of the kinds that fight at close quarters, ascending (the original's sword alone).
+    /// </summary>
+    public IReadOnlyList<int> MeleeKinds => MeleeKindTable;
+
+    int[] MeleeKindTable => meleeKinds ??= Array.ConvertAll(Array.FindAll(KindTable, k => !k.Ranged), k => k.Id);
+
+    /// <summary>
+    /// The order in which a side looks for the enemy's soldiers to fight (<c>FightAssigner::Update</c> S 00577ec0: the sword,
+    /// else the bow): the kinds that fight at close quarters by their numbers, then those that shoot.
+    /// </summary>
+    public IReadOnlyList<int> TargetOrder => TargetOrderTable;
+
+    int[] TargetOrderTable => targetOrder ??= MeleeKindTable.Concat(Array.ConvertAll(Array.FindAll(KindTable, k => k.Ranged), k => k.Id)).ToArray();
+
+    /// <summary>
+    /// Whether a side has no current soldier of a kind that fights at close quarters (the original's <c>countByKind[0] == 0</c>,
+    /// S 00577210, S 005715a0).
+    /// </summary>
+    public bool HasNoMelee(FightSoldierList side)
+    {
+        foreach (int kind in MeleeKindTable)
+            if (side.CountByKind[kind] != 0) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// The kind a side fights of <paramref name="enemy"/> (S 00577ec0: the enemy's swords, else its bows): the first kind of
+    /// <see cref="TargetOrder"/> the enemy has current soldiers of, else the last.
+    /// </summary>
+    public int TargetKindAgainst(FightSoldierList enemy)
+    {
+        var order = TargetOrderTable;
+        for (int i = 0; i < order.Length - 1; i++)
+            if (enemy.CountByKind[order[i]] != 0) return order[i];
+        return order[^1];
     }
 
     /// <summary>
@@ -194,7 +302,6 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// (<c>Soldiers::ReleaseAll</c>), the attacker and defender links ended; the projectiles flying at it and the catapult's own
     /// lose it (<see cref="ProjectileList.UnlinkBuildingProjectiles"/>). Returns the soldiers that attacked it, for a transfer.
     /// </summary>
-    [ModApi]
     public List<EntityId> BuildingRemoved(Building b)
     {
         if (FightController.FightOf(b) is { } f) FightController.ReleaseTargetBuilding(f, b);
@@ -216,16 +323,13 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
         return attackers;
     }
 
-    /// <inheritdoc cref="ProjectileList.ShootAt"/>
-    [ModApi]
+    /// <inheritdoc cref="ProjectileList.ShootAt(Village.Building, Settlers.Settler, int, Sadk.Engine.Content.ProjectileType)"/>
     public Projectile ShootAt(Building source, Settler target, int damage, ProjectileType type) => ProjectileList.ShootAt(source, target, damage, type);
 
     /// <inheritdoc cref="Garrisons.IsPresentInBuilding"/>
-    [ModApi]
     public bool IsPresentInBuilding(Soldier s, bool ignoreFight) => Garrisons.IsPresentInBuilding(s, ignoreFight);
 
     /// <inheritdoc cref="Garrisons.LevelOf"/>
-    [ModApi]
     public int LevelOf(Soldier s) => Garrisons.LevelOf(s);
 
     /// <inheritdoc cref="FightController.IsPlayerInvolved"/>
@@ -235,7 +339,6 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// <c>FightList::IsPlayerAttackingPlayer</c> S 005738c0: a fight, in creation order, whose attacker (+0x18) is
     /// <paramref name="attacker"/> and whose attacked player (+0x1c) is <paramref name="attacked"/>.
     /// </summary>
-    [ModApi]
     public bool IsPlayerAttacking(int attacker, int attacked)
     {
         foreach (var f in Fights)

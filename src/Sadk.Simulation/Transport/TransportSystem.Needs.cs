@@ -1,4 +1,5 @@
 using Core.Game.Logic;
+using Core.Game.Map;
 using Core.Game.Net;
 using Core.Game.Transport.Kernels;
 using Core.Game.Village;
@@ -31,11 +32,6 @@ public sealed partial class TransportSystem
     /// The start value of the free-package distance search (S 006502d0).
     /// </summary>
     public static int FreePackageDistanceLimit => 100000;
-
-    /// <summary>
-    /// The size of the ship site, which never counts as a building site in the goods distribution (S 00652b70).
-    /// </summary>
-    public static int ShipSiteSize => 0x10;
 
     /// <summary>
     /// <c>NeedSystem+0x37c</c>: every need in creation order.
@@ -219,15 +215,20 @@ public sealed partial class TransportSystem
     /// <summary>
     /// The package given to a need (<c>NeedSystem::Update</c> S 00652170 and <c>DispatchPackageFromBuilding</c> S 00651770): a
     /// free package unregistered (<c>PackageNeedSystem::UnregisterPackage</c> S 00650990), <see cref="LinkToOrder"/>, the need
-    /// served by it and taken out of the open index. The route follows from the 3-tick revalidation.
+    /// served by it and taken out of the open index. The route follows from the 3-tick revalidation. Both sides of the link
+    /// (the package's target and the need's <see cref="NeedGood.Serving"/>); a mod gives a package to a need with it. Then
+    /// <see cref="NeedServed"/>, made while wanted.
     /// </summary>
-    void AssignToNeed(Package p, NeedGood n)
+    [ModApi(Since = "0.4")]
+    public void AssignToNeed(Package p, NeedGood n)
     {
         if (IsFree(p)) UnregisterFree(p);
         LinkToOrder(p, n);
         n.Serving = p;
         servedBy[p] = n;
         if (n.IndexedCategory >= 0) Close(n);
+        if (World.Wants<NeedServed>())
+            World.Emit(new NeedServed(p.Id, n.Good, OwnerOf(n), n.Building?.Id ?? EntityId.None, n.Ship, CategoryOf(n), n.Stamp));
     }
 
     // ── the dispatcher (§3.11) ──────────────────────────────────────────────────────────────────────────────────────
@@ -240,9 +241,22 @@ public sealed partial class TransportSystem
     {
         SettleIdlePackages();
         var players = World.System<PlayerTable>();
-        foreach (var visit in openNeeds.Visit(players.IsActive, RankOf, n => TargetFlagOf(n)?.NetContinent(0) ?? EntityId.None))
+        if (!ReferenceEquals(visitPlayers, players))
+        {
+            visitPlayers = players;
+            visitActive = players.IsActive;
+        }
+        visitRank ??= RankOf;
+        visitNetwork ??= n => TargetFlagOf(n)?.NetContinent(0) ?? EntityId.None;
+        foreach (var visit in openNeeds.Visit(visitActive!, visitRank, visitNetwork))
             Dispatch(visit);
     }
+
+    // the dispatcher's delegates, made once (it visits every tick): the slots' activity, the ranks, a need's goods network
+    PlayerTable? visitPlayers;
+    Func<int, bool>? visitActive;
+    Func<int, RegistryEntry, int>? visitRank;
+    Func<NeedGood, EntityId>? visitNetwork;
 
     /// <summary>
     /// <c>NeedSystem::SettleIdlePackages</c> S 00651f10: of the needs whose package has neither a carrier nor a ship, those whose
@@ -265,33 +279,48 @@ public sealed partial class TransportSystem
             if (deliveries[i].Serving is { } p) DeliverPackage(p);
     }
 
-    // one (entry, node) of the dispatcher, S 00652170 (the pseudocode of §3.11)
+    // one (entry, node) of the dispatcher, S 00652170 (the pseudocode of §3.11), its choices goodsOrders'
+    // (GoodsOrders: the base game's runs the original's code); the last test is Transport_FindSupplierBuilding S 006517d0
+    // with its settler spawn ready and its entrance flag not full for the good
     void Dispatch(NeedVisit<NeedGood> v)
     {
         var good = v.Bucket.Good;
         bool ignoreGoodFlags = v.Bucket.Category != 2;
         if (TargetFlagOf(v.Node) is not { } node) return;
-        if (HasFreePackageInNetwork(good, node) && SelectOrderForNode(v.Player, v.Bucket, node) is { } need && TargetFlagOf(need) is { } t
-            && FindNearestFreePackage(good, t) is { } pkg)
+        var orders = goodsOrders;
+        var c = new GoodsOrderContext(this, v.Player, good, v.Bucket.Category);
+        if (orders.HasFreePackage(c, node) && SelectOrderForNode(c, v.Bucket, node) is { } need && TargetFlagOf(need) is { } t
+            && orders.FindFreePackage(c, t) is { } pkg)
         {
-            var supplier = NearestConnectedSupplier(t, good, ignoreGoodFlags);
-            if (supplier is null || Net.GetFlagPathCost(t, pkg.FlagRef!, 0) <= Net.GetFlagPathCost(EntranceFlagOf(supplier)!, t, 0))
-                AssignToNeed(pkg, need);
-            else if (Village.IsReadyToSpawn(supplier)) DispatchFromBuilding(supplier, need);
+            var supplier = orders.FindSupplier(c, t, ignoreGoodFlags);
+            if (orders.PreferPackage(c, need, pkg, supplier)) AssignToNeed(pkg, need);
+            else if (supplier is not null && Village.IsReadyToSpawn(supplier)) DispatchFromBuilding(supplier, need);
             return;
         }
-        var b = NearestConnectedSupplier(node, good, ignoreGoodFlags);
+        var b = orders.FindSupplier(c, node, ignoreGoodFlags);
         if (b is null || Village.SpawnCooldown(b) != 0 || EntranceFlagOf(b)!.Stacks.IsFullForGood(good)) return;
-        if (SelectOrderForNode(v.Player, v.Bucket, node) is { } n && TargetFlagOf(n) is { } own
-            && FindSupplierBuilding(own, good, true, ignoreGoodFlags) is not null)
+        if (SelectOrderForNode(c, v.Bucket, node) is { } n && TargetFlagOf(n) is { } own
+            && orders.FindSupplier(c, own, ignoreGoodFlags) is { } ready && Village.IsReadyToSpawn(ready)
+            && !EntranceFlagOf(ready)!.Stacks.IsFullForGood(good))
             DispatchFromBuilding(b, n);
     }
 
     /// <summary>
-    /// <c>PackageNeedSystem::HasFreePackageInNetwork</c> S 006501d0: a free package of the good registered on a flag in the
-    /// node's goods network.
+    /// The base game's cost comparison of <c>NeedSystem::Update</c> S 00652170 (<see cref="IGoodsOrders.PreferPackage"/>): no
+    /// supplier, or the kind-0 path cost from the need's target flag to the package's flag at most the cost from the
+    /// supplier's entrance flag to the target.
     /// </summary>
-    bool HasFreePackageInNetwork(RegistryEntry good, Flag node)
+    [ModApi(Since = "0.4")]
+    public bool PrefersPackageOriginal(NeedGood need, Package package, Building? supplier) =>
+        supplier is null || TargetFlagOf(need) is not { } t
+        || Net.GetFlagPathCost(t, package.FlagRef!, 0) <= Net.GetFlagPathCost(EntranceFlagOf(supplier)!, t, 0);
+
+    /// <summary>
+    /// <c>PackageNeedSystem::HasFreePackageInNetwork</c> S 006501d0: a free package of the good registered on a flag in the
+    /// node's goods network (the base game's <see cref="IGoodsOrders.HasFreePackage"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool HasFreePackageInNetwork(RegistryEntry good, Flag node)
     {
         if (!freeByGood.TryGetValue(good, out var list)) return false;
         foreach (var e in list)
@@ -302,9 +331,10 @@ public sealed partial class TransportSystem
     /// <summary>
     /// <c>PackageNeedSystem::FindNearestFreePackage(good, T)</c> S 006502d0: of the free packages of the good in registration
     /// order, registered on a flag in T's goods network and not lying on T itself, the one with the smallest hex distance
-    /// between the flags (below 100000), the first on a tie.
+    /// between the flags (below 100000), the first on a tie (the base game's <see cref="IGoodsOrders.FindFreePackage"/>).
     /// </summary>
-    Package? FindNearestFreePackage(RegistryEntry good, Flag t)
+    [ModApi(Since = "0.4")]
+    public Package? FindNearestFreePackage(RegistryEntry good, Flag t)
     {
         if (!freeByGood.TryGetValue(good, out var list)) return null;
         Package? best = null;
@@ -440,17 +470,6 @@ public sealed partial class TransportSystem
     public Building? ReturnDepotOf(Package p, Flag from, int netKind) => returnDepot.Choose(new ReturnDepotContext(this, p, from, netKind));
 
     /// <summary>
-    /// <c>Transport_FindSupplierBuilding</c> S 006517d0: <see cref="NearestConnectedSupplier"/>, then, when asked, its settler
-    /// spawn must be ready and its entrance flag not full for the good.
-    /// </summary>
-    Building? FindSupplierBuilding(Flag from, RegistryEntry good, bool requireReady, bool ignoreGoodFlags)
-    {
-        var b = NearestConnectedSupplier(from, good, ignoreGoodFlags);
-        if (b is null || !requireReady) return b;
-        return Village.IsReadyToSpawn(b) && !EntranceFlagOf(b)!.Stacks.IsFullForGood(good) ? b : null;
-    }
-
-    /// <summary>
     /// <c>DispatchFromBuilding</c> S 00651770 with <c>NTransport::System::SpawnCarrierWithPackage</c> S 0064d020: nothing when
     /// the supplier's entrance flag is full for the good; else the carrier spawned (<see cref="ITransportVillage.SpawnCarrier"/>:
     /// cooldown 10, the carrier good from the stock, the settler's id), linked to the depot, one unit of the good out of the
@@ -493,30 +512,40 @@ public sealed partial class TransportSystem
     }
 
     /// <summary>
-    /// <c>GoodOrderIndex_SelectOrderForNode</c> S 00652e00: of the entry's needs whose target flag is in the node's goods
-    /// network, by category: 2 the highest <c>(now − stamp) − 10 × stock of the good in the building</c> (S 00651330), 1 the
-    /// oldest, 0 the goods distribution when the owner has a group for the good (S 00652b70), else the oldest; the first on a
-    /// tie. The chosen need's stamp becomes the current tick.
+    /// <c>GoodOrderIndex_SelectOrderForNode</c> S 00652e00 as the dispatcher calls it: an empty entry chooses none; for category
+    /// 0 with a distribution group of the owner for the good the group's entries are marked used around the choice
+    /// (S 00652b70 reads them); the choice is <c>goodsOrders</c>' <see cref="IGoodsOrders.SelectNeed"/>; the chosen need's
+    /// stamp becomes the current tick.
+    /// <c>[decision: closed — the dispatcher's bookkeeping around transport.goodsOrders' choice]</c>
     /// </summary>
-    NeedGood? SelectOrderForNode(int player, NeedBucket<NeedGood> bucket, Flag node)
+    NeedGood? SelectOrderForNode(in GoodsOrderContext c, NeedBucket<NeedGood> bucket, Flag node)
     {
         if (bucket.Needs.Count == 0) return null;
-        NeedGood? chosen;
-        if (bucket.Category == 2) chosen = SelectByStockAndAge(bucket, node);
-        else if (bucket.Category == 1) chosen = SelectOldest(bucket, node);
-        else
-        {
-            var group = bucket.Good.Definition is GoodDef good ? World.System<PlayerTable>()[player].Arrangement.FindGroupForGood(good) : null;
-            if (group is null) chosen = SelectOldest(bucket, node);
-            else
-            {
-                foreach (var e in group.Entries) e.Used = true;
-                chosen = SelectByArrangement(player, bucket, group, node);
-                foreach (var e in group.Entries) e.Used = false;
-            }
-        }
+        var group = bucket.Category is not (1 or 2) ? GroupOf(c.Player, bucket.Good) : null;
+        if (group is not null) foreach (var e in group.Entries) e.Used = true;
+        var chosen = goodsOrders.SelectNeed(c, bucket, node);
+        if (group is not null) foreach (var e in group.Entries) e.Used = false;
         if (chosen is not null) chosen.Stamp = World.Tick;
         return chosen;
+    }
+
+    ArrangementGroup? GroupOf(int player, RegistryEntry good) =>
+        good.Definition is GoodDef g ? World.System<PlayerTable>()[player].Arrangement.FindGroupForGood(g) : null;
+
+    /// <summary>
+    /// The base game's choice of <c>GoodOrderIndex_SelectOrderForNode</c> S 00652e00 (<see cref="IGoodsOrders.SelectNeed"/>): of
+    /// the entry's needs whose target flag is in the node's goods network, by category: 2 the highest
+    /// <c>(now − stamp) − 10 × stock of the good in the building</c> (S 00651330), 1 the oldest, 0 the goods distribution when
+    /// the owner has a group for the good (S 00652b70, its entries marked used by the caller), else the oldest; the first on a
+    /// tie. Writes no stamp.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public NeedGood? SelectNeedOriginal(int player, NeedBucket<NeedGood> bucket, Flag node)
+    {
+        if (bucket.Needs.Count == 0) return null;
+        if (bucket.Category == 2) return SelectByStockAndAge(bucket, node);
+        if (bucket.Category == 1) return SelectOldest(bucket, node);
+        return GroupOf(player, bucket.Good) is { } group ? SelectByArrangement(player, bucket, group, node) : SelectOldest(bucket, node);
     }
 
     bool AtNode(NeedGood n, Flag node) => TargetFlagOf(n) is { } f && f.NetContinent(0) == node.NetContinent(0);
@@ -569,8 +598,12 @@ public sealed partial class TransportSystem
     }
 
     // a site for the arrangement: the effective construction (Building::GetConstruction S 0055bf90, an upgrade's while one
-    // runs) has work left, and the type is no ship site (S 00652b70 reads it in both loops)
-    static bool IsSite(Building b) => b.EffectiveConstruction.IsUnderConstruction && b.Definition.Size != ShipSiteSize;
+    // runs) has work left, and the type is no ship site (S 00652b70 reads it in both loops: the size mask SizeShip 0x10; the
+    // placement class's ShipSite)
+    bool IsSite(Building b) => b.EffectiveConstruction.IsUnderConstruction && !PlacementClasses.ClassOf(b.Definition).ShipSite;
+
+    PlacementClassSet? placementClasses;
+    PlacementClassSet PlacementClasses => placementClasses ??= World.System<MapSystem>().PlacementClasses;
 
     IGroupMembershipRule? groupMembership;
 
@@ -651,11 +684,13 @@ public sealed partial class TransportSystem
     /// <c>NTransport::System::DeliverPackage</c> S 0064cc60: a package that serves a need (<c>NeedSystem::DeliverPackage</c>
     /// S 00651bc0): the carrier unlinked, target and serving package cleared, the need back into the open index (the
     /// building removes it when it takes the good), <c>Depot::CollectGoods</c> on the building, the package destroyed. A free
-    /// package with a return building (S 006509a0): one unit into that building's stock, the package destroyed.
+    /// package with a return building (S 006509a0): one unit into that building's stock, the package destroyed. Each with
+    /// <see cref="GoodDelivered"/> before the package's removal, made while wanted.
     /// </summary>
     [ModApi]
     public void DeliverPackage(Package p)
     {
+        var carrier = p.Carrier;
         if (servedBy.TryGetValue(p, out var n))
         {
             UnlinkCarrierOf(p);
@@ -665,6 +700,8 @@ public sealed partial class TransportSystem
             servedBy.Remove(p);
             Open(n);
             if (b is not null) Village.CollectGoods(b, p.Good);
+            if (World.Wants<GoodDelivered>())
+                World.Emit(new GoodDelivered(p.Id, p.Good, p.Owner, b?.Id ?? EntityId.None, n.Ship, carrier, false));
             RemovePackage(p);
             return;
         }
@@ -673,6 +710,7 @@ public sealed partial class TransportSystem
             UnlinkCarrierOf(p);
             UnregisterFree(p);
             Village.AddToStock(rb, p.Good);
+            if (World.Wants<GoodDelivered>()) World.Emit(new GoodDelivered(p.Id, p.Good, p.Owner, rb.Id, EntityId.None, carrier, true));
             RemovePackage(p);
         }
     }

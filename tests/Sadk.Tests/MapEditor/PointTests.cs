@@ -39,7 +39,7 @@ public sealed class PointTests : IDisposable
     }
 
     // the saved map's folder as the game mounts it
-    VirtualFileSystem Saved(EditorSession s, string name, MapFormat format = MapFormat.Remake, XElement? editor = null)
+    VirtualFileSystem Saved(EditorSession s, string name, MapFormat? format = null, XElement? editor = null)
     {
         Directory.CreateDirectory(folder);
         File.WriteAllBytes(Path.Combine(folder, name + ".sadkmap"),

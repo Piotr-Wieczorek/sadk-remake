@@ -66,17 +66,20 @@ public static class ModUses
         if (missing.Count == 0) return new MapContent(rows);
         var ids = new Dictionary<(string, int), int>();
         void Count(string kind, int id) => ids[(kind, id)] = ids.GetValueOrDefault((kind, id)) + 1;
-        foreach (int p in map.Patterns) Count(BaseKinds.Pattern, p);
-        foreach (var r in map.GroundResources)
-            if (r.Amount > 0) Count(BaseKinds.Good, r.Type);
-        foreach (var d in map.Doodads.SelectMany(l => l)) Count(BaseKinds.Doodad, d.PropertyId);
-        foreach (var a in map.Ambients) Count(BaseKinds.Sound, a.Type);
-        // the entities of the kinds the format survey looks at (RemakeOnly.ObjectKinds: deposits, animals, spawn points, harbours, a
-        // mod's own), so both count the same kinds; the doodads and ambients are counted from the map above
-        foreach (var (kind, entities) in RemakeOnly.ObjectKinds)
-            if (entities is { } ek && kind != BaseKinds.Doodad)
+        // the kinds of the map's content (MapContentKinds), as the format survey counts them: from the map file where it holds them,
+        // else the world's objects of the kind
+        foreach (var kind in MapContentKinds.All())
+        {
+            bool inFile = false;
+            foreach (var o in kind.Objects(map))
+            {
+                inFile = true;
+                Count(kind.RegistryKind, o.Type);
+            }
+            if (!inFile && kind.Entities is { } ek)
                 foreach (var v in edit.ObjectsIn(ek, edit.Map.All))
                     if (v.Type is { } t) Count(t.Kind.Name, t.Id);
+        }
         foreach (var kind in new[] { BaseKinds.Tribe, BaseKinds.Good, BaseKinds.Sacrifice })
             foreach (int id in RemakeOnly.MapInfoReferences(map, kind)) Count(kind, id);
         var named = map.Sections.SelectMany(s => Values(s.Root)).GroupBy(v => v, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);

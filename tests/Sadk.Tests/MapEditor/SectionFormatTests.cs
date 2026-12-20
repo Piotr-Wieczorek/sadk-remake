@@ -78,7 +78,7 @@ public sealed class SectionFormatTests
         string.Join('\n', EditorWorlds.ExportMap(s.World, s.Opened).Sections.Select(x => x.Id + "\n" + System.Text.Encoding.UTF8.GetString(x.Bytes)));
 
     static IDisposable[] Registered() =>
-        [ObjectParts.Sections.Register(new TowerSection()), .. MapSectionParts.Own.Select(MapSectionParts.Registry.Register)];
+        [TestRegistrar.To.Register(ObjectParts.Sections, new TowerSection()), .. MapSectionParts.Own.Select(p => TestRegistrar.To.Register(MapSectionParts.Registry, p))];
 
     // a map with something in every kind of section
     static EditorContext Full()
@@ -152,8 +152,8 @@ public sealed class SectionFormatTests
     public void SetToOriginalTakesTheBuildingsShipsAndChests()
     {
         if (!MatchKit.Available) return;
-        IDisposable[] registered = [ObjectParts.Sections.Register(new BuildingSection()), ObjectParts.Sections.Register(new ShipSection()),
-            ObjectParts.Sections.Register(new ChestSection()), .. MapSectionParts.Own.Select(MapSectionParts.Registry.Register)];
+        IDisposable[] registered = [TestRegistrar.To.Register(ObjectParts.Sections, new BuildingSection()), TestRegistrar.To.Register(ObjectParts.Sections, new ShipSection()),
+            TestRegistrar.To.Register(ObjectParts.Sections, new ChestSection()), .. MapSectionParts.Own.Select(p => TestRegistrar.To.Register(MapSectionParts.Registry, p))];
         try
         {
             var s = PlacedToolTests.Settled();

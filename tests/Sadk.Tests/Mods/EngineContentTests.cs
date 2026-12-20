@@ -3,6 +3,7 @@ using Sadk.Engine.Assets;
 using Sadk.Engine.Content;
 using Sadk.Engine.Data;
 using Sadk.Engine.Mods;
+using Sadk.Engine.Simulation;
 
 namespace Sadk.Tests.Mods;
 
@@ -96,12 +97,9 @@ public sealed class EngineContentTests : IDisposable
 
     /// <summary>
     /// core.game's data stage through the engine's database gives the same records as when core.game defined the kinds
-    /// itself: 892 creates. The reference installation's checksum is 874b7d6c… since the good rule of the presentation's
-    /// donkey (<c>GoodRulesDef.DrawnAsDonkey</c>; 4fd6e0a7… before it), the computer player's good roles
-    /// (<c>AiGoodRolesDef</c>; fdb47520… before them) and the good rules of the original's code
-    /// include the scholar's water (142868c8… before; 22926df0… before any good rules): each entry's canonical form names its type
-    /// without namespace (DefWalker), so moving the types into the engine or anywhere else does not change it (written
-    /// with the namespace, the move had given 60cea541… instead of the earlier bb11cd11…). Owners are not part of the
+    /// itself: 892 creates, and the reference installation's registry checksum (<see cref="Checksum04"/>). Each entry's
+    /// canonical form names its type without namespace (DefWalker), so moving a definition type between namespaces or
+    /// assemblies does not change it; a change of what a definition holds does, and is named here. Owners are not part of the
     /// checksum. Skipped without a conversion.
     /// </summary>
     [Fact]
@@ -117,7 +115,37 @@ public sealed class EngineContentTests : IDisposable
         });
         Assert.Equal(892, set.Properties!.Creates.Count);
         Assert.All(set.Registry.Entries(BaseKinds.Building), e => Assert.Equal("core.game", e.Owner));
-        Assert.Equal("874b7d6c4530d911020a94a61a68d9037a06753c7f2db0bfdfab145ca75ee674", set.Registry.Checksum);
+        var checksum = set.Registry.Checksum;
+        Assert.True(checksum == Checksum04, checksum);
+        CheckBaseNamesAndTheOlderSave(set);
         Assert.True(set.Unload().Clean);
+    }
+
+    /// <summary>
+    /// The reference installation's registry checksum from 0.4.0 on, and the one of 0.3 (to 0.3.3). They differ by one thing:
+    /// core.game's data stage writes each building type's base work behaviour and each good's base settler class into the
+    /// definition (<c>CoreGameDataStage.WriteBaseNames</c>), where 0.3 left the member empty and the engine derived the name.
+    /// </summary>
+    const string Checksum04 = "09123e3d283d74aeb1d3d891130f569e74690871db6f75503f3ffb67266de78e";
+    const string Checksum03 = "874b7d6c4530d911020a94a61a68d9037a06753c7f2db0bfdfab145ca75ee674";
+
+    // what changed the checksum, and what a save of 0.3 meets: every building type and every good with a settler type names
+    // its piece, and the older save's identity compares with one warning, which names the registry checksum
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void CheckBaseNamesAndTheOlderSave(ModSet set)
+    {
+        Assert.All(set.Registry.Entries(BaseKinds.Building), e => Assert.StartsWith("work.", e.As<BuildingDef>().Production.Behaviour.Use));
+        Assert.All(set.Registry.Entries(BaseKinds.Good).Where(e => e.As<GoodDef>().SettlerType != SettlerType.None),
+            e => Assert.StartsWith("settler.", e.As<GoodDef>().SettlerClass));
+        var now = MatchIdentity.Of(set.Simulation!, set.Registry);
+        Assert.Equal(Checksum04, now.RegistryChecksum);
+        var saved = now with { RegistryChecksum = Checksum03 };
+        // through the save's own form, as a loaded save gives it
+        var w = new SimBinaryWriter();
+        saved.Write(w);
+        var read = MatchIdentity.Read(new SimBinaryReader(w.ToArray()));
+        var warning = Assert.Single(read.Compare(now, "the save"));
+        Assert.Equal("the save's registry checksum 874b7d6c4530d911… differs from this mod set's 09123e3d283d74ae…", warning);
+        Assert.Empty(now.Compare(now, "the save"));
     }
 }

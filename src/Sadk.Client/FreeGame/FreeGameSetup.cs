@@ -369,8 +369,9 @@ public sealed class FreeGameSetup
 
     /// <summary>
     /// The slot list of <c>core.game.match</c> (<see cref="MatchSetups.ParseSlots"/>): every slot as
-    /// <c>kind:tribe:team:level:colour</c>, the tribe as its registry key (empty, the map's, for none). Names are left to the
-    /// map: the world names its computer players itself.
+    /// <c>kind:tribe:team:level:colour</c>, the tribe as its registry key (empty, the map's, for none), then its values of slot
+    /// settings as <c>;name=value</c> (the base game's slots have none). Names are left to the map: the world names its computer
+    /// players itself.
     /// </summary>
     public string SlotSpec(bool activeOnly = false) => string.Join(",", Slots(activeOnly).Select(s =>
     {
@@ -382,7 +383,8 @@ public sealed class FreeGameSetup
             _ => "closed",
         };
         var tribe = registry.TryGetById(BaseKinds.Tribe, s.Tribe, out var e) ? e.Key : MapTribes.FirstOrDefault(t => t.Id == s.Tribe)?.Key ?? "";
-        return string.Create(CultureInfo.InvariantCulture, $"{kind}:{tribe}:{s.Team}:{s.AiLevel}:{s.Colour}");
+        var values = string.Concat(s.Values.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => $";{v.Key}={v.Value}"));
+        return string.Create(CultureInfo.InvariantCulture, $"{kind}:{tribe}:{s.Team}:{s.AiLevel}:{s.Colour}{values}");
     }));
 
     /// <summary>

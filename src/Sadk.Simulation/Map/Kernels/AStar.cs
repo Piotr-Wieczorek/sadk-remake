@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Map.Kernels;
@@ -18,12 +19,14 @@ public enum AStarState
 /// The ends of a search: <see cref="From"/> is the walker's start, <see cref="To"/> its destination. The search itself runs
 /// from <see cref="To"/> toward <see cref="From"/> (map-resources.md §3.12).
 /// </summary>
+[ModApi(Since = "0.4")]
 public readonly record struct AStarQuery(GridCell From, GridCell To);
 
 /// <summary>
 /// The three virtual slots of <c>NMap::AStar</c> a derived search overrides (vtable S 007f89c8, map-resources.md §2.8):
 /// the free walkers' base cost (<see cref="FreeWalkStepCost"/>), animals, streets and ships each bring their own.
 /// </summary>
+[ModApi(Since = "0.4")]
 public interface IAStarStepCost
 {
     /// <summary>
@@ -49,17 +52,23 @@ public interface IAStarStepCost
 /// (the test is skipped when <c>arg</c>, the walk's <c>astarMode</c>, is non-zero); else 3, or 4 / 5 / 7 when the slope
 /// class from <c>a</c> to <c>b</c> is −1 / −2 / −3 (the walker goes from <c>b</c> up to <c>a</c>; −4 costs 3 as read);
 /// +2 when <c>b</c> has the deposit bit 0x80. <c>CanSearch</c> is always true (S 0041eca0) and <c>PrepareSearch</c> empty
-/// (S 005657b0).
+/// (S 005657b0). The costs are read from the terrain world's <c>terrain.walk</c> table (<see cref="TerrainWalk"/>), the
+/// original's numbers above unless a mod layers the rule.
 /// </summary>
 public sealed class FreeWalkStepCost(IHexGrid grid, IWalkTerrain terrain) : IAStarStepCost
 {
+    // the terrain world's terrain.walk table, read once
+    readonly TerrainWalk walk = terrain.Walk;
+
     /// <summary>
-    /// The cheapest step: 3, on level ground without the deposit bit.
+    /// The cheapest step of the original's table: 3, on level ground without the deposit bit (a world's table:
+    /// <see cref="TerrainWalk.MinStepCost"/>).
     /// </summary>
     public const int MinStepCost = 3;
 
     /// <summary>
-    /// The dearest step: 9, slope class −3 (7) onto a cell with the deposit bit (+2).
+    /// The dearest step of the original's table: 9, slope class −3 (7) onto a cell with the deposit bit (+2) (a world's table:
+    /// <see cref="TerrainWalk.MaxStepCost"/>).
     /// </summary>
     public const int MaxStepCost = 9;
 
@@ -70,15 +79,7 @@ public sealed class FreeWalkStepCost(IHexGrid grid, IWalkTerrain terrain) : IASt
     public int GetStepCost(AStarQuery query, GridCell a, GridCell b, int arg)
     {
         if (arg == 0 && !terrain.IsWalkable(b) && b != query.From) return -1;
-        int cost = SlopeRules.CellSlopeClass(grid, terrain, a, b) switch
-        {
-            -3 => 7,
-            -2 => 5,
-            -1 => 4,
-            _ => 3,
-        };
-        if (terrain.HasDepositBit(b)) cost += 2;
-        return cost;
+        return walk.StepCost(SlopeRules.CellSlopeClass(grid, terrain, a, b), terrain.HasDepositBit(b));
     }
 }
 
@@ -309,7 +310,10 @@ public sealed class AStar
         }
     }
 
-    // NMap::AStar::Step S 00676700
+    /// <summary>
+    /// NMap::AStar::Step S 00676700.
+    /// [decision: closed — a step of the search, the hot loop of every path; its step costs are terrain.walk's]
+    /// </summary>
     bool Step()
     {
         if (openCount == 0)

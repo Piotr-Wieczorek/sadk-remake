@@ -16,7 +16,8 @@ public sealed class QuestBook
     readonly Dictionary<int, QuestChanged> slots = new();
     int version;
     (int Version, int Now) linesAt = (-1, 0);
-    IReadOnlyList<QuestChanged> lines = Array.Empty<QuestChanged>();
+    // the quest lines' list, filled again in place when it is made again (Lines)
+    readonly List<QuestChanged> lines = new();
 
     /// <summary>
     /// The tick of the last record seen.
@@ -70,16 +71,22 @@ public sealed class QuestBook
     /// <c>QuestInfoPanel::Update</c> S 00627650: the quests of the quest lines, the slots in use and visible that were filled more
     /// than 10 ticks before <see cref="Now"/>, by the tick they were filled (<c>Quest_FindNextTimestampAfter</c> S 00627570,
     /// ascending), slots of one tick in slot order. Made again only after a change or a new tick (the quest lines ask every
-    /// frame).
+    /// frame). The list is the book's own, filled again in place: read it before the next call.
     /// </summary>
     public IReadOnlyList<QuestChanged> Lines()
     {
         if (linesAt == (version, Now)) return lines;
         linesAt = (version, Now);
-        return lines = slots.Values
-            .Where(s => s.Kind != 2 && s.Visible && (uint)s.StartTick + 10u < (uint)Now)
-            .OrderBy(s => (uint)s.StartTick).ThenBy(s => s.Slot).ToList();
+        lines.Clear();
+        foreach (var s in slots.Values)
+            if (s.Kind != 2 && s.Visible && (uint)s.StartTick + 10u < (uint)Now) lines.Add(s);
+        // a slot is in the book once, so the tick and the slot order every pair: no tie for the sort to keep
+        lines.Sort(ByStartThenSlot);
+        return lines;
     }
+
+    static readonly Comparison<QuestChanged> ByStartThenSlot = (a, b) =>
+        ((uint)a.StartTick).CompareTo((uint)b.StartTick) is var c and not 0 ? c : a.Slot.CompareTo(b.Slot);
 }
 
 /// <summary>

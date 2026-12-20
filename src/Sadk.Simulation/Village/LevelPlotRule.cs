@@ -24,7 +24,7 @@ public readonly record struct LevelPlotQuery(MapPos Anchor, RegistryEntry Type, 
 /// neighbour cells' ground: the entrance flag's, the streets' beside it, the next house's edge.
 /// </summary>
 [ModApi]
-[GameRule("village.levelPlot")]
+[Slot("village.levelPlot")]
 public interface ILevelPlotRule
 {
     /// <summary>
@@ -46,7 +46,7 @@ public interface ILevelPlotRule
 /// </para>
 /// </summary>
 [ModApi(Since = "0.3")]
-[Rule]
+[SlotImplementation]
 public class CoreGameLevelPlot : ILevelPlotRule
 {
     /// <inheritdoc/>

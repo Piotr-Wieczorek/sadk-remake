@@ -172,7 +172,8 @@ public sealed partial class StreetCursorMarkers : Control
         sprites.Clear();
         if (atlas is not null && camera is not null && geometry is not null && map is not null)
         {
-            StreetCursorRules.Markers(street, cursor, map.InMap, c => map.HeightAt(HexGrid.SampleVertex(c)), answer, markers);
+            if (!ReferenceEquals(rulesMap, map)) (rulesMap, inMap, heightAt) = (map, map.InMap, HeightOf(map));
+            StreetCursorRules.Markers(street, cursor, inMap!, heightAt!, answer, markers);
             var right = camera.GlobalBasis.X * (ConstructionIcons.CursorWorldSize * 0.5f);
             var up = camera.GlobalBasis.Y * ConstructionIcons.CursorWorldSize;
             var screen = camera.GetViewport().GetVisibleRect().Size;
@@ -192,6 +193,14 @@ public sealed partial class StreetCursorMarkers : Control
         if (had || sprites.Count > 0) QueueRedraw();
         return sprites.Count > 0;
     }
+
+    // the map's tests as the rules take them, made again only for another map: the markers are worked out every frame, and a
+    // lambda over the map would make its closure where Show begins
+    IMapView? rulesMap;
+    Func<MapPos, bool>? inMap;
+    Func<MapPos, int>? heightAt;
+
+    static Func<MapPos, int> HeightOf(IMapView map) => c => map.HeightAt(HexGrid.SampleVertex(c));
 
     public override void _Draw()
     {

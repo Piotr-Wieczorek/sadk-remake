@@ -194,7 +194,7 @@ public sealed class ShippedPropertyScriptsTests
         Assert.Equal(new[] { 4 }, halberd.Soldier.HitTimes);
         Assert.Equal(new[] { 4, 15 }, Get<GoodDef>(r, BaseKinds.Good, "good_soldierSword0").Soldier.HitTimes);
         var crossbow = Get<GoodDef>(r, BaseKinds.Good, "good_bowSoldierCrossBow2");
-        Assert.Equal((7, ProjectileType.Bolt, SoldierType.Bow), (crossbow.Soldier.BowRange, crossbow.Soldier.ProjectileType, crossbow.Soldier.SoldierType));
+        Assert.Equal((7, ProjectileType.Bolt, Core.Game.Military.SoldierKind.Bow), (crossbow.Soldier.BowRange, crossbow.Soldier.ProjectileType, crossbow.Soldier.Kind));
 
         Assert.Equal(59, r.Registry.Entries(BaseKinds.Good).Take(100).Count(e => e.As<GoodDef>().Type == GoodType.Ware));
         Assert.Equal("foodScots", Get<GoodDef>(r, BaseKinds.Good, "bread").ArrangementGood!.Entry!.Key);

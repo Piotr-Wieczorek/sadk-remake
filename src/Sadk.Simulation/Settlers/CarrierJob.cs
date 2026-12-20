@@ -97,11 +97,6 @@ public sealed partial class CarrierMovies
 /// </summary>
 public sealed partial class WaitForPackage : MoviePackage
 {
-    /// <summary>
-    /// The phase period of the look for work at the working position (S 0077ac50).
-    /// </summary>
-    public static uint LookPeriod => 20;
-
     readonly Carrier carrier;
     readonly TransportSystem transport;
     readonly MoveToStreetPosition moveToWorkingPlace;
@@ -128,7 +123,8 @@ public sealed partial class WaitForPackage : MoviePackage
         if (CurrentStep == MovieSteps.WaitingAtTarget)
         {
             bool displaced = carrier.WorkingPlaceCell != carrier.Cell;
-            if (!displaced && !PhaseSchedule.IsDue(unchecked((uint)transport.World.Tick), carrier.IdLo, LookPeriod)) return false;
+            if (!displaced && !PhaseSchedule.IsDue(unchecked((uint)transport.World.Tick), carrier.IdLo,
+                    (uint)carrier.System.Config.Settlers.CarrierLookPeriod)) return false;
             if (transport.Net.FindStreet(carrier.Street) is { } street && street.ContainsCell(carrier.Cell)
                 && transport.ChoosePackageOnStreet(carrier) is { } p)
             {
@@ -163,16 +159,6 @@ public sealed partial class WaitForPackage : MoviePackage
 /// </summary>
 public sealed partial class GoToPackageTarget : MoviePackage
 {
-    /// <summary>
-    /// The retry period at a full flag (S 0077a2f0).
-    /// </summary>
-    public static uint RetryPeriod => 10;
-
-    /// <summary>
-    /// The street swap period (S 0077a2f0).
-    /// </summary>
-    public static uint SwapPeriod => 200;
-
     readonly Carrier carrier;
     readonly TransportSystem transport;
     readonly MoveToStreetPosition walk;

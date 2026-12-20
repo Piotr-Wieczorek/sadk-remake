@@ -19,7 +19,7 @@ public readonly record struct FlagOverflowQuery(int Player);
 /// when it is made.
 /// </summary>
 [ModApi]
-[GameRule("transport.flagOverflow")]
+[Slot("transport.flagOverflow")]
 public interface IFlagOverflowRule
 {
     /// <summary>
@@ -31,7 +31,7 @@ public interface IFlagOverflowRule
 /// <summary>
 /// core.game's <c>transport.flagOverflow</c> (<see cref="IFlagOverflowRule"/>): no overflow place, as the original.
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class OriginalFlagOverflow : IFlagOverflowRule
 {
     public int Capacity(in FlagOverflowQuery query) => 0;

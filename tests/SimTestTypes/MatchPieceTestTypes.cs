@@ -20,7 +20,7 @@ public sealed class PieceMatchSettings : ISettingsStage
 /// A later mod's wrapper of <c>test.switched</c> (<see cref="SwitchedBelow"/> below it), in or out of each match by the match
 /// setting <c>on</c>, parametrised by the match setting <c>factor</c>.
 /// </summary>
-[PlacementRule("test.switched", Setting = "on")]
+[SlotImplementation("test.switched", Setting = "on")]
 public sealed class MatchSwitchedAbove(IPlacementRule below) : IPlacementRule
 {
     [MatchSetting("factor")] public int Factor { get; set; }
@@ -32,7 +32,7 @@ public sealed class MatchSwitchedAbove(IPlacementRule below) : IPlacementRule
 /// A class switched by a match setting under a name nothing is registered under before it: an error, as a match with it off
 /// would have none.
 /// </summary>
-[PlacementRule("test.alone", Setting = "on")]
+[SlotImplementation("test.alone", Setting = "on")]
 public sealed class MatchSwitchedAlone : IPlacementRule
 {
     public bool Allows(in PlacementSite site) => true;

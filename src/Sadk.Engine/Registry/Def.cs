@@ -28,6 +28,16 @@ public sealed class RegistryIgnoreAttribute : Attribute { }
 public sealed class OmitWhenEmptyAttribute : Attribute { }
 
 /// <summary>
+/// A field the registry checksum's canonical form leaves out while it holds what a new instance of its definition or section
+/// holds: the executable's own defaults, written as the field's initial values (a section of constants the original keeps in
+/// its code, <c>MilitaryConfigDef.Limits</c>). The base game's records stay as they were while every value is the
+/// executable's; once a mod changes one, the field is written like any other (docs/remake/mod-api.md M1, "defaults as data").
+/// </summary>
+[ModApi(Since = "0.4")]
+[AttributeUsage(AttributeTargets.Property, Inherited = true)]
+public sealed class OmitWhenDefaultAttribute : Attribute { }
+
+/// <summary>
 /// Writing to a definition after the freeze (mods.md §6.5: read-only for the rest of the process).
 /// </summary>
 public sealed class RegistryFrozenException : InvalidOperationException
@@ -118,6 +128,7 @@ public abstract class Def : Freezable
     /// type of the original, whose canonical form it leaves as it was.
     /// </summary>
     [OmitWhenEmpty]
+    [SlotOf(Simulation.ComponentTypes.Registry, What = "component", Unknown = "unknown component type '{name}'", Unique = true)]
     public DefList<SlotUse> Components { get; } = new();
 
     /// <summary>

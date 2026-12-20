@@ -56,18 +56,14 @@ public static class ConstructionIcons
     /// else 1 medium (0x2), 2 small (0x1), 3 mine (0x8), 4 harbour (0x10); then +0 with only the flag bit (0x20), +5 with
     /// only the military bit (0x40), +8 with both, +11 with neither; 16 when none of the five base bits is set (a flag
     /// only, or the military bit alone), whatever the modifiers (S 006b36d0). The modifier ranges overlap (base 3 + 5 is
-    /// 8 = base 0 + 8): the original's table, kept.
+    /// 8 = base 0 + 8): the original's table, kept. The base is the placement classes' (<see cref="PlotLookSet.Icon"/>, the
+    /// lowest icon of the cell's classes; <paramref name="looks"/> null: the base game's classes alone, the order above).
     /// </summary>
-    public static int IconIndex(uint flags)
+    public static int IconIndex(uint flags, PlotLookSet? looks = null)
     {
         if (flags == 0) return -1;
-        int b;
-        if ((flags & 0x04) != 0) b = 0;
-        else if ((flags & 0x02) != 0) b = 1;
-        else if ((flags & 0x01) != 0) b = 2;
-        else if ((flags & 0x08) != 0) b = 3;
-        else if ((flags & 0x10) != 0) b = 4;
-        else return 16;
+        int b = (looks ?? PlotLooks.For(null)).Icon(flags);
+        if (b is < 0 or > 4) return 16;
         bool flag = (flags & 0x20) != 0, military = (flags & 0x40) != 0;
         return b + (flag && military ? 8 : military ? 5 : flag ? 0 : 11);
     }
@@ -145,11 +141,8 @@ public static class ConstructionIcons
 
     /// <summary>
     /// <c>Building_TypeFitsConstructionFlags</c> S 0052e510 (properties-data.md §3.6): a type with the military bit (0x40)
-    /// needs a cell with it; otherwise the type fits when its size mask and the cell's flags share one of the six low bits.
+    /// needs a cell with it; otherwise the type fits when its size mask and the cell's flags share one of the six low bits (or a
+    /// mod's placement class bit above them: <see cref="Core.Game.Map.PlacementClassSet.FitsFlags"/>).
     /// </summary>
-    public static bool TypeFits(uint cellFlags, int size)
-    {
-        if ((size & 0x40) != 0 && (cellFlags & 0x40) == 0) return false;
-        return (cellFlags & (uint)size & 0x3f) != 0;
-    }
+    public static bool TypeFits(uint cellFlags, int size) => Core.Game.Map.PlacementClassSet.FitsFlags(cellFlags, size);
 }

@@ -10,7 +10,7 @@ namespace ComponentMod;
 /// grows by one unit per <c>every</c> ticks in which the building's production cycle runs, up to <c>limit</c>; its section
 /// shows the stock as a bar and a button that empties it by command (action 1, the owner's only).
 /// </summary>
-[ComponentType(Name)]
+[SlotImplementation(Name)]
 public sealed class YeastType : IComponentType
 {
     public const string Name = "brewery.yeast";

@@ -62,21 +62,18 @@ public sealed partial class PerformanceHud : Control
     /// </summary>
     public const int History = 300;
 
-    static readonly List<IPerformanceSource> sources = new();
-
     /// <summary>
-    /// Adds a source's rows to the display until the returned registration is disposed (main thread).
+    /// The sources whose rows the display shows under the engine's own, by name in the order registered (docs/remake/mods.md
+    /// §14.5). A match registers its own in the match's scope, so it goes with the match; a mod that measures all the time
+    /// registers in its <c>OnLoad</c>.
+    /// <code><![CDATA[
+    /// c.Registries.Register(PerformanceHud.Sources, "mymod.pathfinder", new PathfinderLoad(finder), owner: "mymod");
+    /// ]]></code>
     /// </summary>
-    public static IDisposable Register(IPerformanceSource source)
-    {
-        sources.Add(source);
-        return new Registration(source);
-    }
+    [Sadk.Engine.ModApi(Since = "0.4")]
+    public static readonly Sadk.Engine.Mods.RegistryKey<IPerformanceSource> Sources = new("engine.performanceSources", Sadk.Engine.Mods.RegistryTie.Registration);
 
-    sealed class Registration(IPerformanceSource source) : IDisposable
-    {
-        public void Dispose() => sources.Remove(source);
-    }
+    static IEnumerable<IPerformanceSource> sources => Sadk.Engine.Mods.RegistrySet.Current.Get(Sources).Entries.Select(e => e.Value);
 
     // the layout, in the interface's own pixels (the window's content scale enlarges it with the rest)
     const float Pad = 8, GraphHeight = 56, RowHeight = 15, BarHeight = 5, FontSize = 12, Width = History + 2 * Pad;

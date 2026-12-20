@@ -1,5 +1,6 @@
 using Godot;
 using Sadk.Engine.Assets;
+using Sadk.Engine;
 
 namespace Sadk.Presentation.Audio;
 
@@ -26,6 +27,7 @@ namespace Sadk.Presentation.Audio;
 /// (<see cref="SetListener"/>).
 /// </para>
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed partial class GodotSoundOutput : Node, ISoundOutput
 {
     /// <summary>

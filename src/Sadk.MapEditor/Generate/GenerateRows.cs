@@ -69,7 +69,7 @@ public static class GeneratorMemory
     /// The chosen generator's registration, or the first one; null when none is registered.
     /// </summary>
     public static MapGeneratorType? ChosenType() =>
-        (Chosen is { } id ? MapGenerators.Registry.Get(id) : null) ?? (MapGenerators.Registry.All is { Count: > 0 } all ? all[0] : null);
+        (Chosen is { } id ? MapGenerators.Registry.Get(id) : null) ?? (MapGenerators.Registry.All() is { Count: > 0 } all ? all[0] : null);
 
     /// <summary>
     /// A generator's values as they were last set, kept up to date from now on.
@@ -116,35 +116,43 @@ public static class GeneratorRows
 
     static string Fetch(string text) => text.StartsWith('!') ? Locale.Fetch(text) : text;
 
-    static Control Row(EditorContext c, Func<Node?> owner, GeneratorValues values, GeneratorParameter p)
+    static Control Row(EditorContext c, Func<Node?> owner, GeneratorValues values, GeneratorParameter p) =>
+        GeneratorParameterKinds.Of(p.Kind).Row(new GeneratorRow(c, owner, values, p));
+
+    /// <summary>The row of a <see cref="GeneratorParameterKind.Number"/>: a spin box over the parameter's range.</summary>
+    public static Control Number(GeneratorRow r) =>
+        Spin(r.Parameter, r.Values.Number(r.Parameter.Id), r.Parameter.Step, false, v => r.Values.Set(r.Parameter.Id, v));
+
+    /// <summary>The row of a <see cref="GeneratorParameterKind.Integer"/>: a spin box of whole numbers.</summary>
+    public static Control Integer(GeneratorRow r) =>
+        Spin(r.Parameter, r.Values.Integer(r.Parameter.Id), Math.Max(1, r.Parameter.Step), true, v => r.Values.Set(r.Parameter.Id, (long)v));
+
+    /// <summary>The row of a <see cref="GeneratorParameterKind.Choice"/>: a list of the choices.</summary>
+    public static Control Choice(GeneratorRow r) =>
+        DialogRows.Choice(r.Parameter.Choices, r.Values.Integer(r.Parameter.Id), i => r.Values.Set(r.Parameter.Id, i));
+
+    /// <summary>The row of a <see cref="GeneratorParameterKind.Seed"/>: the seed with a button that draws a new one.</summary>
+    public static Control Seed(GeneratorRow r) =>
+        DialogRows.Seed(r.Context.ToolRandom, () => unchecked((int)r.Values.Seed(r.Parameter.Id)), s => r.Values.Set(r.Parameter.Id, (long)(uint)s));
+
+    /// <summary>The row of a <see cref="GeneratorParameterKind.Toggle"/>: a check box.</summary>
+    public static Control Toggle(GeneratorRow r)
     {
-        switch (p.Kind)
-        {
-            case GeneratorParameterKind.Number:
-                return Spin(p, values.Number(p.Id), p.Step, v => values.Set(p.Id, v));
-            case GeneratorParameterKind.Integer:
-                return Spin(p, values.Integer(p.Id), Math.Max(1, p.Step), v => values.Set(p.Id, (long)v));
-            case GeneratorParameterKind.Choice:
-                return DialogRows.Choice(p.Choices, values.Integer(p.Id), i => values.Set(p.Id, i));
-            case GeneratorParameterKind.Seed:
-                return DialogRows.Seed(c.ToolRandom, () => unchecked((int)values.Seed(p.Id)), s => values.Set(p.Id, (long)(uint)s));
-            case GeneratorParameterKind.Toggle:
-            {
-                var box = new CheckBox { ButtonPressed = values.Toggle(p.Id) };
-                box.Toggled += on => values.Set(p.Id, on ? "true" : "false");
-                return box;
-            }
-            default:
-                return FileRow(owner, values.Text(p.Id), p.Filters, path => values.Set(p.Id, path));
-        }
+        var box = new CheckBox { ButtonPressed = r.Values.Toggle(r.Parameter.Id) };
+        box.Toggled += on => r.Values.Set(r.Parameter.Id, on ? "true" : "false");
+        return box;
     }
 
-    static SpinBox Spin(GeneratorParameter p, double value, double step, Action<double> set)
+    /// <summary>The row of a <see cref="GeneratorParameterKind.File"/>: the path with a browse button (<see cref="FileRow"/>).</summary>
+    public static Control File(GeneratorRow r) =>
+        FileRow(r.Owner, r.Values.Text(r.Parameter.Id), r.Parameter.Filters, path => r.Values.Set(r.Parameter.Id, path));
+
+    static SpinBox Spin(GeneratorParameter p, double value, double step, bool rounded, Action<double> set)
     {
         // the dialog's bounds: the parameter's range, at most what a spin box keeps exactly
         double min = Math.Max(p.Min, -1e12), max = Math.Min(p.Max, 1e12);
         var box = DialogRows.Number(min, max, step, value, set);
-        box.Rounded = p.Kind == GeneratorParameterKind.Integer;
+        box.Rounded = rounded;
         return box;
     }
 

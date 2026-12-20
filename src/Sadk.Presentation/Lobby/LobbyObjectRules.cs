@@ -8,6 +8,7 @@ namespace Sadk.Presentation.Lobby;
 /// §2.1, §2.4). An object is drawn only while its category's bit is set. [known] the six names and their bits; the minigame
 /// bit is [inferred] from the order of the switches.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 [Flags]
 public enum LobbyRenderCategory
 {
@@ -46,7 +47,7 @@ public static class LobbyObjectRules
     /// The gfx classes whose objects are a mesh of a model file: <c>std</c> (scenery, buildings) and <c>skydome</c> (the sky's
     /// dome and cloud planes). The others (<c>avatar</c> and the minigame boards) are the later phases'. [known] S 00502a90
     /// </summary>
-    public static bool IsStaticMesh(LobbyObjectClass c) => c.GfxClass is "std" or "skydome";
+    public static bool IsStaticMesh(LobbyObjectClass c) => LobbyGfxClasses.Find(c.GfxClass) is { StaticMesh: true };
 
     /// <summary>
     /// Whether the class's objects are drawn at all: a static mesh with a file and without <c>visible="false"</c> (such an
@@ -58,16 +59,7 @@ public static class LobbyObjectRules
     /// The category of <c>lod_class</c>: <c>building_major</c> 8, <c>building_minor</c> 0x10, <c>vegetation_major</c> 0x20,
     /// <c>vegetation_minor</c> 0x40, <c>terrain</c> 2, <c>character</c> 4, absent or any other value 1. [known] S 0051d410
     /// </summary>
-    public static LobbyRenderCategory Category(LobbyObjectClass c) => c.LodClass switch
-    {
-        "building_major" => LobbyRenderCategory.BuildingMajor,
-        "building_minor" => LobbyRenderCategory.BuildingMinor,
-        "vegetation_major" => LobbyRenderCategory.VegetationMajor,
-        "vegetation_minor" => LobbyRenderCategory.VegetationMinor,
-        "terrain" => LobbyRenderCategory.Terrain,
-        "character" => LobbyRenderCategory.Character,
-        _ => LobbyRenderCategory.Default,
-    };
+    public static LobbyRenderCategory Category(LobbyObjectClass c) => LobbyLodClasses.Find(c.LodClass) ?? LobbyRenderCategory.Default;
 
     /// <summary>
     /// The categories drawn at the option "object details" 0, 1 and 2: all but <c>building_minor</c> and

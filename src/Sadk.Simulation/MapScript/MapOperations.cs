@@ -38,7 +38,7 @@ static class MapOperations
         map.RebuildContinents();
         Sys<ComputerPlayerSystem>(world)?.RefreshPlayersAndResourceMap();
         world.MapBatch.InvalidateConstructionAround(cell, map.Width, map.Height);
-        if (Sys<StreetNetSystem>(world) is { } net && map.ObjectAt(cell, CellLayer.Street) is { IsValid: true } street) net.RemoveStreet(street);
+        if (Sys<StreetNetSystem>(world) is { } net && map.ObjectAt(cell, EntityKind.Street) is { IsValid: true } street) net.RemoveStreet(street);
     }
 
     /// <summary>
@@ -166,64 +166,6 @@ static class MapOperations
         for (int i = 0; i < PlayerTable.SlotCount; i++)
             if (i != player && table[i].Active)
                 world.Emit(new MessagePosted(i, key, LogicLibrary.SacrificeMessageType, MapPos.None) { Args = new[] { argument } });
-    }
-
-    /// <summary>
-    /// Everything of one player handed to another (<c>logic.pl_changePlayer</c> S 005ad4e0 → <c>NLogic::System::TransferPlayerAssets</c>
-    /// S 00529040), inside one map-update batch: the cells of <paramref name="from"/>'s flags without a building or whose building is
-    /// under construction, and the paths of its streets that are not water streets (type 2), are remembered; the buildings transferred
-    /// (<see cref="VillageSystem.TransferAllBuildingsOfPlayer"/>); the settlers removed (<c>RemoveSettlersOfPlayer</c> S 00654bd0: the
-    /// six kind vectors in order, each in vector order); the flags removed, last to first; the remembered flags placed for
-    /// <paramref name="to"/> (<c>Logic_PlaceFlag</c>) and the remembered streets built for it as land streets, each with a carrier on
-    /// it (<c>NNet::Street::SpawnCarrier</c> S 00668be0); the ships transferred (<see cref="NavySystem.TransferShipsOfPlayer"/>).
-    /// [deviation: crash] S 00668be0: the original's <c>SpawnCarrier</c> on a street that could not be built would dereference null; here
-    /// that street is skipped.
-    /// </summary>
-    internal static void TransferAssets(World world, int from, int to)
-    {
-        var village = Sys<VillageSystem>(world);
-        var net = Sys<StreetNetSystem>(world);
-        var settlers = Sys<SettlerSystem>(world);
-        world.MapBatch.Begin();
-        var flagCells = new List<MapPos>();
-        var streetPaths = new List<List<MapPos>>();
-        if (net is not null)
-        {
-            foreach (var f in net.FlagsOf(from))
-                if (!f.Building.IsValid || village?.ById(f.Building) is not { } fb || fb.UnderConstruction) flagCells.Add(f.Cell);
-            foreach (var s in net.Streets(from))
-                if (s.StreetType != StreetType.Water) streetPaths.Add(s.Path.ToList());
-        }
-        village?.TransferAllBuildingsOfPlayer(from, to);
-        if (settlers is not null)
-            for (var kind = SettlerType.Worker; kind <= SettlerType.Npc; kind++)
-                foreach (var s in settlers.Of(kind).Where(s => s.Owner == from).ToArray())
-                    settlers.RemoveSettler(s);
-        if (net is not null)
-        {
-            while (net.FlagsOf(from) is { Count: > 0 } flags)
-                if (net.RemoveFlag(flags[^1].Id) < 0) break;
-            foreach (var cell in flagCells) net.LogicPlaceFlag(to, cell);
-            foreach (var path in streetPaths)
-                if (net.BuildStreet(to, path, StreetType.Land) is { } street) SpawnStreetCarrier(world, net, street);
-        }
-        Sys<NavySystem>(world)?.TransferShipsOfPlayer(from, to);
-        world.MapBatch.End();
-    }
-
-    /// <summary>
-    /// <c>NNet::Street::SpawnCarrier</c> S 00668be0: a carrier of the street-carrier good (<c>good_helper</c>,
-    /// <see cref="GoodRulesDef.StreetCarrier"/>) created for the street's owner on its middle cell
-    /// (<c>NSettlers::System::CreateCarrier</c>), linked to the first slot (<c>StreetLink_LinkCarrierSlot78</c>) and set waiting
-    /// for a package (<c>Carrier::StartWaitForPackage</c>), with no walk.
-    /// </summary>
-    static void SpawnStreetCarrier(World world, StreetNetSystem net, Street street)
-    {
-        if (world.Registry is not { } registry || Sys<SettlerSystem>(world) is not { } settlers || Sys<TransportSystem>(world) is not { } transport) return;
-        var good = registry.Entries(BaseKinds.Good).FirstOrDefault(e => GoodRulesDef.Of(e)?.StreetCarrier == true);
-        if (good is null || settlers.CreateSettler(street.Owner, street.Mid, good, false) is not Carrier carrier) return;
-        net.LinkCarrier(street, carrier.Id, 1);
-        carrier.SetStateAndStartMovie(transport.MoviesOf(carrier).WaitForPackage, SettlerStates.CarrierWaitForPackage);
     }
 
     /// <summary>

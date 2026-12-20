@@ -151,26 +151,41 @@ public sealed partial class SimDriver : Node
     /// </summary>
     public const double SlowFrameMs = 10;
 
+    /// <summary>
+    /// The last frame's hand-over as the profile measured it (<see cref="Profile"/>; default without it), for the per-frame
+    /// record of the statistics (<c>--frame-log</c>, docs/development.md "Game").
+    /// </summary>
+    public DriverFrame LastFrame { get; private set; }
+
     public override void _Process(double delta)
     {
         if (Host is not { } host || Failure is not null) return;
         long start = 0;
         TimeSpan jitTime = default;
         long jitMethods = 0;
+        int waitingBefore = 0, keptBefore = 0;
         if (Profile)
         {
             start = Stopwatch.GetTimestamp();
             jitTime = System.Runtime.JitInfo.GetCompilationTime(currentThread: true);
             jitMethods = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true);
             FrameProfile.Begin();
+            // the queue before the advance drains it: read after, it would miss the frame's peak
+            if (host is SimHost threaded)
+            {
+                waitingBefore = threaded.RecordsWaiting;
+                keptBefore = threaded.KeptBack.Records;
+            }
         }
         FrameTicks frame;
+        long advanced = 0;
         try
         {
             // the pause and the hold are the host's to keep: its clock stands, on whichever thread it runs
             host.SetPaused(GetTree().Paused || PauseWhenMinimised && DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Minimized);
             host.SetHeld(Hold);
             using (FrameProfile.Time("advance")) frame = host.Advance(delta, PresentationClock.Current.RealDelta);
+            if (Profile) advanced = Stopwatch.GetTimestamp();
         }
         catch (Exception e)
         {
@@ -185,13 +200,21 @@ public sealed partial class SimDriver : Node
         else
         {
             using var _ = FrameProfile.Time("tick changes");
-            foreach (var record in frame.Records) Published?.Invoke(record);
+            // by index: a foreach over the interface would make an enumerator per frame
+            var records = frame.Records;
+            for (int i = 0; i < records.Count; i++) Published?.Invoke(records[i]);
             Advanced?.Invoke(frame);
         }
-        ConsumersTotalMs += Stopwatch.GetElapsedTime(consumers).TotalMilliseconds;
+        double consumersMs = Stopwatch.GetElapsedTime(consumers).TotalMilliseconds;
+        ConsumersTotalMs += consumersMs;
         TicksTotal += frame.Ticks;
         OwedTotal += frame.Owed;
-        if (Profile) Report(frame, start, jitTime, jitMethods);
+        if (Profile)
+        {
+            LastFrame = new DriverFrame(Godot.Engine.GetProcessFrames(), waitingBefore, keptBefore, frame.Records.Count, frame.Ticks, frame.Owed,
+                Stopwatch.GetElapsedTime(start, advanced).TotalMilliseconds, consumersMs);
+            Report(frame, start, jitTime, jitMethods);
+        }
         float speed = host.Clock.TimeScale;
         if (speed > 0 && Math.Abs(Godot.Engine.TimeScale - speed) > 1e-6) PresentationClock.SetGameSpeed(speed);
     }
@@ -199,10 +222,11 @@ public sealed partial class SimDriver : Node
     // the frame's records and its end handed over as without the profile, each handler timed under its name
     void PublishProfiled(FrameTicks frame)
     {
-        foreach (var record in frame.Records)
+        var records = frame.Records;
+        for (int i = 0; i < records.Count; i++)
             if (Published is { } published)
                 foreach (var (d, name) in Handlers(published, ref publishedHandlers))
-                    using (FrameProfile.Time(name)) ((Action<TickRecord>)d)(record);
+                    using (FrameProfile.Time(name)) ((Action<TickRecord>)d)(records[i]);
         if (Advanced is { } advanced)
             foreach (var (d, name) in Handlers(advanced, ref advancedHandlers))
                 using (FrameProfile.Time(name)) ((Action<FrameTicks>)d)(frame);
@@ -230,10 +254,34 @@ public sealed partial class SimDriver : Node
         if (parts is null || total < SlowFrameMs) return;
         double jitMs = (System.Runtime.JitInfo.GetCompilationTime(currentThread: true) - jitTimeAtStart).TotalMilliseconds;
         long jitMethods = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true) - jitMethodsAtStart;
-        var slow = parts.Where(p => p.Value >= 1).OrderByDescending(p => p.Value).Select(p => $"{p.Key}={p.Value:0.0}ms");
-        GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"SLOW FRAME {total:0.0}ms ticks={frame.Ticks} records={frame.Records.Count} owed={frame.Owed} jit={jitMs:0.0}ms/{jitMethods} {string.Join(' ', slow)}"));
+        // the line is built in a kept list and builder: on a big map most frames are slow, and the profile must not make the
+        // garbage it measures
+        slowParts.Clear();
+        foreach (var p in parts)
+            if (p.Value >= 1) slowParts.Add(p);
+        // the longest first; parts of equal length in the dictionary's order, as a stable sort leaves them
+        for (int i = 1; i < slowParts.Count; i++)
+        {
+            var p = slowParts[i];
+            int j = i - 1;
+            for (; j >= 0 && slowParts[j].Value < p.Value; j--) slowParts[j + 1] = slowParts[j];
+            slowParts[j + 1] = p;
+        }
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var line = slowLine.Clear();
+        line.Append(inv, $"SLOW FRAME {total:0.0}ms ticks={frame.Ticks} records={frame.Records.Count} owed={frame.Owed} jit={jitMs:0.0}ms/{jitMethods} ");
+        for (int i = 0; i < slowParts.Count; i++)
+        {
+            if (i > 0) line.Append(' ');
+            // the parts in the current culture, the line's own numbers invariant, as before
+            line.Append($"{slowParts[i].Key}={slowParts[i].Value:0.0}ms");
+        }
+        GD.Print(line.ToString());
     }
+
+    // the slow frame line's parts and text, kept between frames (main thread)
+    static readonly List<KeyValuePair<string, double>> slowParts = new();
+    static readonly System.Text.StringBuilder slowLine = new();
 
     // a handler's class and method; a lambda's class is the one it was written in
     static string HandlerName(Delegate d)
@@ -248,3 +296,18 @@ public sealed partial class SimDriver : Node
         if (Godot.Engine.TimeScale != 1) PresentationClock.SetGameSpeed(1);
     }
 }
+
+/// <summary>
+/// One frame's hand-over as the driver's profile measured it (<see cref="SimDriver.LastFrame"/>).
+/// </summary>
+/// <param name="ProcessFrame">Godot's process frame (<c>Engine.GetProcessFrames</c>) it was measured in</param>
+/// <param name="WaitingBefore">the records waiting for the main thread before the advance took them (a host with the ticks on
+/// their own thread, else 0)</param>
+/// <param name="KeptBackBefore">the records kept back on the simulation's side then</param>
+/// <param name="Records">the records the advance took</param>
+/// <param name="Ticks">the logic ticks among them</param>
+/// <param name="Owed">the due ticks that had not run</param>
+/// <param name="AdvanceMs">the advance's milliseconds (with the pause and hold requests before it)</param>
+/// <param name="ConsumersMs">the milliseconds of the records' consumers</param>
+public readonly record struct DriverFrame(ulong ProcessFrame, int WaitingBefore, int KeptBackBefore, int Records, int Ticks, int Owed,
+    double AdvanceMs, double ConsumersMs);

@@ -125,6 +125,19 @@ public sealed class BuildOverlayLayer : IMapLayer, IMapChangeListener, IBuildOve
         }
     }
 
+    /// <inheritdoc/>
+    public PlotLookSet? Looks
+    {
+        get => looks;
+        set
+        {
+            looks = value;
+            if (blocks is not null) blocks.Looks = value;
+        }
+    }
+
+    PlotLookSet? looks;
+
     /// <summary>
     /// The overlay colour's alpha (the original's <c>CMapRenderer</c> tint, faded by the info-map toggle); 0 draws nothing.
     /// </summary>
@@ -170,7 +183,7 @@ public sealed class BuildOverlayLayer : IMapLayer, IMapChangeListener, IBuildOve
     {
         this.renderer = renderer;
         this.map = map;
-        blocks = new BuildOverlayBlocks(map.Map.Width, map.Map.Height) { Flags = flags, Excluded = excluded, Alpha = alpha };
+        blocks = new BuildOverlayBlocks(map.Map.Width, map.Map.Height) { Looks = looks, Flags = flags, Excluded = excluded, Alpha = alpha };
         regions = new Region[blocks.Count];
         for (int i = 0; i < regions.Length; i++) regions[i] = new Region();
         ReadSettings(renderer.Context);

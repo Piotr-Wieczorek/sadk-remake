@@ -1,7 +1,9 @@
 using System.Xml.Linq;
 using Godot;
+using Sadk.Engine;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Mods;
+using Sadk.Engine.Simulation;
 using Sadk.Presentation.Rendering;
 using Sadk.Presentation.Settings;
 
@@ -25,6 +27,7 @@ namespace Sadk.Presentation.Audio;
 /// AudioService.Current?.Play3D("opening Door", buildingPosition);
 /// ]]></code>
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed partial class AudioService : Node, IEffectSounds
 {
     /// <summary>
@@ -38,6 +41,16 @@ public sealed partial class AudioService : Node, IEffectSounds
     /// the registry's are, never a registry entry, so no map places one and no checksum holds one (core.game's: the weather's rain).
     /// </summary>
     public const string SoundsDocument = "audio/sounds.xml";
+
+    /// <summary>
+    /// The presentation document that names the interface's sounds by role (<see cref="UiSounds"/>): <c>audio/ui.xml</c>, which
+    /// core.game brings and a mod replaces or patches (<c>&lt;Sound role="click" sound="uiClick0"/&gt;</c>; <c>sound=""</c>
+    /// silences a role).
+    /// </summary>
+    public const string UiDocument = "audio/ui.xml";
+
+    // the roles of the set's UiDocument: role → the sound's key or name ("" silent)
+    readonly Dictionary<string, string> uiRoles = new(StringComparer.Ordinal);
 
     readonly GodotSoundOutput output = new() { Name = "Output" };
     readonly Dictionary<string, int> names = new(StringComparer.Ordinal);
@@ -68,6 +81,13 @@ public sealed partial class AudioService : Node, IEffectSounds
     /// </summary>
     public static string RecordBus { get; set; } = AudioBuses.Master;
 
+    /// <summary>
+    /// The seed of the variant and playlist draws (<c>--audio-seed=&lt;n&gt;</c>): every sound system the run makes (one per
+    /// mod set) draws from a generator of this seed, so two runs of one flow pick the same variants and tracks while they
+    /// ask in the same order (a repeatable <c>--trace-audio</c> run). Null (the default): a generator of its own each.
+    /// </summary>
+    public static int? Seed { get; set; }
+
     BusRecorder? recorder;
 
     /// <summary>
@@ -76,7 +96,7 @@ public sealed partial class AudioService : Node, IEffectSounds
     public AudioService()
     {
         Name = "Audio";
-        System = new SoundSystem(new SoundLibrary(), output);
+        System = new SoundSystem(new SoundLibrary(), output, AudioRules.None);
         MenuMusic = new MenuMusic(this);
     }
 
@@ -144,10 +164,12 @@ public sealed partial class AudioService : Node, IEffectSounds
     }
 
     /// <summary>
-    /// The sounds of a loaded mod set: its registry's records, its files, its music tables. What played before stops, but the
-    /// music, which fades out (<see cref="Replace"/>).
+    /// The sounds of a loaded mod set: its registry's records, its files, its music tables, its audio rules (of its
+    /// <paramref name="rules"/>, <see cref="AudioRules.From"/>). What played before stops, but the music, which fades out
+    /// (<see cref="Replace"/>).
     /// </summary>
-    public void Use(VirtualFileSystem vfs, AssetCache assets, Sadk.Engine.Registry.Registry registry, PresentationDocuments? documents)
+    public void Use(VirtualFileSystem vfs, AssetCache assets, Sadk.Engine.Registry.Registry registry, PresentationDocuments? documents,
+        PresentationRules rules)
     {
         var rc = new RenderContext(vfs, assets, registry, documents);
         var library = SoundLibrary.FromRegistry(registry, reference => rc.Find(reference, AssetKinds.Sound)?.Path,
@@ -155,7 +177,8 @@ public sealed partial class AudioService : Node, IEffectSounds
         foreach (var p in library.Problems.Take(20)) GD.PrintErr($"audio: {p}");
         if (library.Problems.Count > 20) GD.PrintErr($"audio: {library.Problems.Count - 20} more files not found");
         Music = rc.Document(MusicDocument);
-        Replace(library, assets);
+        Replace(library, assets, AudioRules.From(rules, line => GD.PrintErr($"audio: {line}")));
+        foreach (var (role, sound) in ReadUiRoles(rc.Document(UiDocument))) uiRoles[role] = sound;
         GD.Print($"audio: {library.Records.Count} sounds, {library.Entries.Count} files");
     }
 
@@ -166,13 +189,13 @@ public sealed partial class AudioService : Node, IEffectSounds
     public void Release()
     {
         Music = null;
-        Replace(new SoundLibrary(), null);
+        Replace(new SoundLibrary(), null, AudioRules.None);
     }
 
     // the mod set changes: effects, emitters, loops, interface sounds and voice stop at once; the music's channels play on and
     // fade out in the new system as any track that is not the current one, and the new set's music comes in through the usual
     // cross-fade (issue #3: a mode change that loads another set cut the music without its fade)
-    void Replace(SoundLibrary library, AssetCache? assets)
+    void Replace(SoundLibrary library, AssetCache? assets, AudioRules rules)
     {
         var speed = System.GameSpeed;
         var leaving = System.StopAllButMusic();
@@ -184,16 +207,34 @@ public sealed partial class AudioService : Node, IEffectSounds
         output.Assets = assets;
         names.Clear();
         unknown.Clear();
-        System = new SoundSystem(library, output) { GameSpeed = speed };
-        System.Music.FadeOut(leaving.Where(c => kept.Contains(c.Channel)));
-        System.Started += (player, id, entry) =>
+        uiRoles.Clear();
+        System = new SoundSystem(library, output, rules, Seed is { } seed ? new Random(seed) : null)
         {
-            if (!Trace) return;
-            string length = player == "music" ? $" ({output.Duration(entry):0.0} s)" : "";
-            GD.Print($"audio: {player} {library.Get(id)?.Name ?? "-"} ({id:x8}) file {(entry >= 0 && entry < library.Entries.Count ? library.Entries[entry].Path : "-")}{length}");
+            GameSpeed = speed,
+            Problem = line => GD.PrintErr($"audio: {line}"),
         };
+        System.Music.FadeOut(leaving.Where(c => kept.Contains(c.Channel)));
+        if (Trace)
+            System.OnStarted(e =>
+            {
+                int id = e.Record, entry = e.Sound;
+                string length = e.Player == SoundPlayerKind.Music ? $" ({output.Duration(entry):0.0} s)" : "";
+                GD.Print($"audio: {TraceName(e.Player)} {library.Get(id)?.Name ?? "-"} ({id:x8}) file {(entry >= 0 && entry < library.Entries.Count ? library.Entries[entry].Path : "-")}{length}");
+            });
         MenuMusic.Reset();
     }
+
+    // the players as --trace-audio names them
+    static string TraceName(SoundPlayerKind player) => player switch
+    {
+        SoundPlayerKind.Effect => "3d",
+        SoundPlayerKind.Emitter => "emitter",
+        SoundPlayerKind.Interface => "ui",
+        SoundPlayerKind.Music => "music",
+        SoundPlayerKind.Voice => "voice",
+        SoundPlayerKind.Loop => "loop",
+        _ => player.ToString(),
+    };
 
     public override void _Process(double delta)
     {
@@ -250,12 +291,35 @@ public sealed partial class AudioService : Node, IEffectSounds
     public SoundRecord? Record(int id) => System.Library.Get(id);
 
     /// <summary>
-    /// An interface sound by name (<c>UiResourceManager::PlaySoundByName</c> S 00494180): <c>uiClick0</c>, <c>uiMessage0</c>, ...
+    /// An interface sound by role or name (<c>UiResourceManager::PlaySoundByName</c> S 00494180): a role of the set's
+    /// <see cref="UiDocument"/> (<see cref="UiSounds.Click"/>, ...) plays the sound the document names for it (none when it names
+    /// none); any other string is a sound's name (<c>uiClick0</c>, <c>uiMessage0</c>, ...).
     /// </summary>
-    public void PlayUi(string name)
+    public void PlayUi(string roleOrName)
     {
-        int id = IdOf(name);
+        int id = UiSoundId(roleOrName);
         if (id != -1) System.PlayUiSound(id);
+    }
+
+    /// <summary>
+    /// The record an interface sound's role or name plays (<see cref="PlayUi(string)"/>), −1 for none.
+    /// </summary>
+    public int UiSoundId(string roleOrName)
+    {
+        if (!uiRoles.TryGetValue(roleOrName, out var sound)) return IdOf(roleOrName);
+        return sound.Length == 0 ? -1 : IdOfSound(sound);
+    }
+
+    /// <summary>
+    /// The roles of an interface sounds document (<see cref="UiDocument"/>): each <c>&lt;Sound role sound&gt;</c>, the later
+    /// of two with one role winning; an element without a role is left out.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> ReadUiRoles(XDocument? document)
+    {
+        var roles = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var e in document?.Root?.Elements("Sound") ?? Enumerable.Empty<XElement>())
+            if ((string?)e.Attribute("role") is { Length: > 0 } role) roles[role] = (string?)e.Attribute("sound") ?? "";
+        return roles;
     }
 
     /// <summary>
@@ -364,6 +428,7 @@ public sealed partial class AudioService : Node, IEffectSounds
 /// S 005dda30: main, briefing, won, lost, credits, lobbyOutside, lobbyInside). While no game screen is open it plays directly
 /// (the music before fades out); while one is, it is forced over the match's playlist.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class MenuMusic
 {
     readonly AudioService audio;
@@ -430,44 +495,57 @@ public sealed class MenuMusic
 
 /// <summary>
 /// The interface's sounds for widgets (<c>UiResourceManager::PlaySoundByName</c> S 00494180), so a widget of any mod sounds as the
-/// original's do.
+/// original's do: the constants are roles, whose sounds the set's <c>audio/ui.xml</c> names (<see cref="AudioService.UiDocument"/>;
+/// a mod patches a role there instead of changing code).
 /// </summary>
+[ModApi(Since = "0.4")]
 public static class UiSounds
 {
     /// <summary>
     /// <c>nUi::Button::OnClicked</c> S 004b12d0 and <c>nUi::Item::WasClicked</c> S 004c6da0: a click.
     /// </summary>
-    public const string Click = "uiClick0";
+    public const string Click = "click";
 
     /// <summary>
     /// <c>nUi::Icon::PlayClickSound</c> S 004cf3a0: the click of an icon.
     /// </summary>
-    public const string IconClick = "uiClick1";
+    public const string IconClick = "iconClick";
 
     /// <summary>
     /// <c>nMenu::Overlapped::OnShow</c> S 0062e750: a dialog opens.
     /// </summary>
-    public const string Dialog = "uiDialog0";
+    public const string Dialog = "dialog";
 
     /// <summary>
     /// <c>MenuSelection::Cancel</c> S 006162e0, <c>IngameSettingsPanel::CancelSlotDrag</c> S 00620c90.
     /// </summary>
-    public const string Cancel = "uiCancel";
+    public const string Cancel = "cancel";
 
     /// <summary>
     /// The message list's right click (<c>nMenu::Messages::Update</c> S 005f86a0).
     /// </summary>
-    public const string Remove = "uiRemove";
+    public const string Remove = "remove";
 
     /// <summary>
     /// A key typed into a text input (<c>nUi_TextInput_InsertChar</c> S 004c07e0, <c>nUi_TextInput_HandleKey</c> S 004c0a40).
     /// </summary>
-    public const string Key = "uiKey0";
+    public const string Key = "key";
 
     /// <summary>
-    /// Plays an interface sound by name (nothing without audio).
+    /// A new message of type 1 (S 005f73e0).
     /// </summary>
-    public static void Play(string name) => AudioService.Current?.PlayUi(name);
+    public const string Message1 = "message1";
+
+    /// <summary>
+    /// A new message of any other type (S 005f73e0).
+    /// </summary>
+    public const string Message0 = "message0";
+
+    /// <summary>
+    /// Plays an interface sound by role (one of the constants, or a role a mod's <c>audio/ui.xml</c> adds) or by a sound's name
+    /// (nothing without audio; <see cref="AudioService.PlayUi(string)"/>).
+    /// </summary>
+    public static void Play(string roleOrName) => AudioService.Current?.PlayUi(roleOrName);
 
     /// <summary>
     /// A layout button's hotkey (<c>nUi::Object::HandleHotkey</c> S 0049ffc0 → the button's slot 20 S 004af9a0 →

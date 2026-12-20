@@ -53,10 +53,11 @@ public sealed partial class VillageSystem
     /// <summary>
     /// The ordering component's update (S 00563f40) for a <c>depot</c> or <c>casern</c> type: once the building's own
     /// construction is done, when <c>(tick + unique id) mod 30 == 0</c>, <see cref="KeepStock"/>.
+    /// [decision: closed — a step of Building::Update in the village's tick; the keeping itself is KeepStock]
     /// </summary>
     void UpdateStockKeeping(Building b)
     {
-        if (b.Finished && BuildingTimings.IsStockKeepingTick(World.Tick, Unique(b))) KeepStock(b);
+        if (b.Finished && BuildingTimings.IsStockKeepingTick(World.Tick, Unique(b), GameConfig.Buildings.StockKeepingPeriod)) KeepStock(b);
     }
 
     /// <summary>
@@ -66,20 +67,38 @@ public sealed partial class VillageSystem
     /// </summary>
     public void KeepStock(Building b)
     {
-        foreach (var (good, enabled) in b.GoodFlags.ToArray())
+        // the flags as they were at the start (the loop's orders may change them), in a list of the system's; a nested call
+        // (a rule that keeps stock from inside) takes a list of its own
+        var flags = keepStockFlags ?? new List<KeyValuePair<RegistryEntry, bool>>();
+        keepStockFlags = null;
+        if (b.GoodFlags.Count > 0)
+            foreach (var flag in b.GoodFlags) flags.Add(flag);
+        try
         {
-            bool ware = good.Definition is GoodDef { Type: GoodType.Ware };
-            if (!enabled)
-            {
-                if (ware) b.Requests.CancelUnassigned(good);
-                else CancelOrdersForGood(b, good);
-            }
-            else if (ware)
-            {
-                if (b.Requests.CountUnassigned(good) == 0) b.Requests.AddRequest(good);
-            }
-            else if (!b.HasOrderFor(good)) CreateBuildingOrder(b, good);
+            foreach (var (good, enabled) in flags) KeepStockOf(b, good, enabled);
         }
+        finally
+        {
+            flags.Clear();
+            keepStockFlags = flags;
+        }
+    }
+
+    List<KeyValuePair<RegistryEntry, bool>>? keepStockFlags = new();
+
+    void KeepStockOf(Building b, RegistryEntry good, bool enabled)
+    {
+        bool ware = good.Definition is GoodDef { Type: GoodType.Ware };
+        if (!enabled)
+        {
+            if (ware) b.Requests.CancelUnassigned(good);
+            else CancelOrdersForGood(b, good);
+        }
+        else if (ware)
+        {
+            if (b.Requests.CountUnassigned(good) == 0) b.Requests.AddRequest(good);
+        }
+        else if (!b.HasOrderFor(good)) CreateBuildingOrder(b, good);
     }
 
     /// <summary>

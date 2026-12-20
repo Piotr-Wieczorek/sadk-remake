@@ -12,13 +12,15 @@ public sealed partial class StatisticsSystem : ISaveSection
 {
     /// <summary>
     /// <c>NLogic::Statistics::Store</c> S 00537280: the tag <c>LogicStatistics</c> v2, the productivity table
-    /// (<see cref="Village.Kernels.ProductivityTable.Save"/>), the eight player records (<see cref="PlayerStatistics.Save"/>).
+    /// (<see cref="Village.Kernels.ProductivityTable.Save"/>), the eight player records (<see cref="PlayerStatistics.Save"/>, a
+    /// mod's series in their tails).
     /// </summary>
     public void Save(SaveWriter w)
     {
         w.Section("LogicStatistics", 2);
         Productivity.Save(w);
-        foreach (var p in players) p.Save(w);
+        var series = ResolveSeries();
+        for (int i = 0; i < players.Length; i++) players[i].Save(w, i, series);
     }
 
     /// <summary>
@@ -28,7 +30,8 @@ public sealed partial class StatisticsSystem : ISaveSection
     {
         r.Section("LogicStatistics", 2);
         Productivity.Load(r);
-        foreach (var p in players) p.Load(r);
+        var series = ResolveSeries();
+        for (int i = 0; i < players.Length; i++) players[i].Load(r, i, series);
     }
 
     /// <summary>
@@ -39,6 +42,7 @@ public sealed partial class StatisticsSystem : ISaveSection
     {
         w.Bool(Initialized);
         Productivity.WriteChecksum(w);
+        ResolveSeries();
         foreach (var p in players) p.WriteState(w);
     }
 }

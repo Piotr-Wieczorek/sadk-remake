@@ -105,6 +105,22 @@ public sealed class FixedTribeSetupTests
     }
 
     /// <summary>
+    /// A room's slot keeps its nation's id (<see cref="SessionSlot.Tribe"/>): the dialog's entries are the original's three by
+    /// their names (<c>NComm_GetNationIdForTribe</c> S 004538b0), then the registry's other named tribes.
+    /// </summary>
+    [Fact]
+    public void ARoomsTribesAreNationsTheOriginalsThreeFirst()
+    {
+        if (!MatchKit.Available) return;
+        var entries = RoomTribes.Entries(MatchKit.Registry);
+        Assert.Equal(new[] { (RoomTribes.Keys[0], Tribe("bavarians")), (RoomTribes.Keys[1], Tribe("scots")), (RoomTribes.Keys[2], Tribe("egyptians")) },
+            entries.Take(3));
+        Assert.Equal(Tribe("bavarians"), RoomTribes.NationOf(MatchKit.Registry, 0));
+        Assert.Equal(-1, RoomTribes.NationOf(MatchKit.Registry, 3));
+        Assert.All(entries.Skip(3), e => Assert.StartsWith("!", e.Text));
+    }
+
+    /// <summary>
     /// A slot list (headless runs, <c>core.game.match?slots=</c>) that names another tribe: the player gets the map's, and the
     /// build says so; one that names the map's, or closes the slot, is not worth a word. Test play names the map's.
     /// </summary>

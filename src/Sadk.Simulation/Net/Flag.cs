@@ -19,12 +19,15 @@ public sealed partial class Flag : MapEntity, IFlagView
     public override EntityKind Kind => EntityKind.Flag;
 
     /// <summary>
-    /// +0x08: the building whose entrance flag this is, or none.
+    /// +0x08: the building whose entrance flag this is, or none. A link (mod-surface.md P14): set by the building's
+    /// placement and cleared by its removal and the flag's (<c>VillageSystem</c>, <see cref="StreetNetSystem.RemoveFlag"/>),
+    /// which keep both sides; readable.
     /// </summary>
     public EntityId Building { get; internal set; } = EntityId.None;
 
     /// <summary>
-    /// +0x168: the harbour this flag serves (<c>NavyLink_LinkHarborBuilding</c>), or none.
+    /// +0x168: the harbour this flag serves (<c>NavyLink_LinkHarborBuilding</c>), or none. A link (P14) of the navy's harbour
+    /// operations; readable.
     /// </summary>
     public EntityId Harbour { get; internal set; } = EntityId.None;
 

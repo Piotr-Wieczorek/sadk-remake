@@ -59,6 +59,50 @@ public sealed class SaveLoadTests
         Assert.Throws<InvalidDataException>(() => SadkContainer.Decrypt(SadkContainer.Encrypt(plain, "a.sav"), "b.sav"));
     }
 
+    /// <summary>
+    /// The container's packer allocates its output and the container, not a table as large as its input: it kept a chain link
+    /// for every input position (four bytes a byte, 704 MB for the 184 MB save of a late 1024 x 1024 match), of which it follows
+    /// only those within the window of 1024 bytes.
+    /// </summary>
+    [Fact]
+    public void TheContainerPacksWithoutATableAsLargeAsItsInput()
+    {
+        // records that repeat with small changes, as a save's do, packed to about a third
+        var plain = new byte[4 << 20];
+        var random = new Random(11);
+        for (int i = 0; i < plain.Length; i += 64)
+        {
+            for (int k = 0; k < 64 && i + k < plain.Length; k++) plain[i + k] = (byte)(k < 8 ? random.Next(256) : k * 3);
+        }
+        SadkContainer.Encrypt(plain, "warm.aav");
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var blob = SadkContainer.Encrypt(plain, "pack.aav");
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(plain, SadkContainer.Decrypt(blob, "pack.aav"));
+        Assert.True(allocated < plain.Length, $"{allocated} bytes allocated to pack {plain.Length} into {blob.Length}");
+    }
+
+    /// <summary>
+    /// A save writes the map part into its own writer and starts that writer at the size of the world's last save (or the save
+    /// it was loaded from), so a second save allocates about its bytes twice (the writer and the array it returns) and the
+    /// map's exported grids: a writer that grew from 256 KB by doubling, and a map part written into a writer of its own and
+    /// copied, made about seven times a big save's bytes.
+    /// </summary>
+    [Fact]
+    public void ASecondSaveAllocatesItsBytesAboutTwice()
+    {
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map("MP_6P_ship_ahoi"));
+        var host = MatchKit.Host(world);
+        host.Step(20);
+        int length = host.Save().Length;
+        host.Step(1);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var bytes = host.Save();
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(allocated < 4L * bytes.Length, $"{allocated} bytes allocated for a save of {bytes.Length} (the first {length})");
+    }
+
     [Fact]
     public void TheMapPartWriterReproducesEveryShippedMap()
     {

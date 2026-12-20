@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using System.Text.RegularExpressions;
 using Core.Game.Rendering.Clips;
 using Core.Game.Rendering.FogOfWar;
@@ -55,9 +56,10 @@ public sealed class RenderServicesTests
     {
         var kind = "test.world." + Guid.NewGuid().ToString("N");
         var layer = new Fog(true);
-        var registration = WorldServices.Register<IFogOfWar>(kind, (_, fog) => new RevealAll(fog));
-        using var keeps = WorldServices.Register<IFogOfWar>(kind, (_, _) => null);   // null: leaves the one in place
-        using var elsewhere = WorldServices.Register<IFogOfWar>("test.other." + Guid.NewGuid().ToString("N"), (_, _) => new Fog(false));
+        var registration = TestRegistrar.To.Register(WorldServices.Of(kind), "test.revealAll", ScopeService<WorldRenderer>.Of<IFogOfWar>((_, fog) => new RevealAll(fog)));
+        using var keeps = TestRegistrar.To.Register(WorldServices.Of(kind), "test.keeps", ScopeService<WorldRenderer>.Of<IFogOfWar>((_, _) => null));   // null: leaves the one in place
+        using var elsewhere = TestRegistrar.To.Register(WorldServices.Of("test.other." + Guid.NewGuid().ToString("N")), "test.elsewhere",
+            ScopeService<WorldRenderer>.Of<IFogOfWar>((_, _) => new Fog(false)));
 
         // a world shown: the layers offer theirs, then the kind's registrations in order
         var services = new RenderServices();

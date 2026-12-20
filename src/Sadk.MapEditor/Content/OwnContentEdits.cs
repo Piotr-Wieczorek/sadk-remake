@@ -23,7 +23,7 @@ public static class OwnContentEdits
     /// </summary>
     public static string Keep(EditorContext c, TextureRequest request, Func<string, RgbaImage>? load = null, bool ask = true)
     {
-        if (c.Session.Format != MapFormat.Remake) return Locale.Fetch("!core.mapeditor.remakeonly");
+        if (!c.Session.Format.OwnContent) return Locale.Fetch("!core.mapeditor.remakeonly");
         var content = c.Session.OwnContentOrNew();
         var old = request.Key is { } k ? content.Texture(k) : null;
         if (request.Key is not null && old is null) return string.Format(Locale.Fetch("!core.mapeditor.content.unknown"), request.Key);
@@ -41,7 +41,7 @@ public static class OwnContentEdits
     /// </summary>
     public static string Keep(EditorContext c, OwnTexture texture, bool ask = true)
     {
-        if (c.Session.Format != MapFormat.Remake) return Locale.Fetch("!core.mapeditor.remakeonly");
+        if (!c.Session.Format.OwnContent) return Locale.Fetch("!core.mapeditor.remakeonly");
         var content = c.Session.OwnContentOrNew();
         var old = content.Texture(texture.Key);
         var key = texture.Key;
@@ -55,7 +55,7 @@ public static class OwnContentEdits
     /// </summary>
     public static string Keep(EditorContext c, SoundRequest request, Func<string, byte[]>? read = null, bool ask = true)
     {
-        if (c.Session.Format != MapFormat.Remake) return Locale.Fetch("!core.mapeditor.remakeonly");
+        if (!c.Session.Format.OwnContent) return Locale.Fetch("!core.mapeditor.remakeonly");
         var content = c.Session.OwnContentOrNew();
         var old = request.Key is { } k ? content.Sound(k) : null;
         if (request.Key is not null && old is null) return string.Format(Locale.Fetch("!core.mapeditor.content.unknown"), request.Key);

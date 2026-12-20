@@ -55,7 +55,8 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
     /// </summary>
     public bool Initialized { get; private set; }
 
-    public AiData Data => data ??= new AiData(World.Registry);
+    public AiData Data => data ??= new AiData(World.Registry,
+        World.Rules.TryGet<Economy.IAiBuildingRoleRule>(out var roles) ? roles : Economy.CoreGameAiBuildingRole.Instance);
 
     public MapSystem Map => World.System<MapSystem>();
 
@@ -79,13 +80,14 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
 
     /// <summary>
     /// <c>NAI::System::ActivatePlayer(player, start, level)</c> S 00581c40 (read 2026-10-16): <c>Player::Activate</c> with the
-    /// profile of key <c>level</c>, then <c>OnBuildingAdded</c> for every own building of the village (its order) and
+    /// profile of id <paramref name="profile"/> (the original's parameter <c>level</c> is the profile's id; a new match's comes
+    /// from <see cref="ProfileFor"/>), then <c>OnBuildingAdded</c> for every own building of the village (its order) and
     /// <c>AddHarbor</c> for every own flag.
     /// </summary>
-    public void ActivateComputer(Player player, MapPos start, int level)
+    public void ActivateComputer(Player player, MapPos start, int profile)
     {
         var ai = players[player.Index];
-        ai.Activate(start, level);
+        ai.Activate(start, profile);
         foreach (var b in Village.Buildings.ToList())
             if (b.Owner == player.Index && ai.Active) ai.OnBuildingAdded(b);
         if (World.TryGetSystem<StreetNetSystem>(out var net))

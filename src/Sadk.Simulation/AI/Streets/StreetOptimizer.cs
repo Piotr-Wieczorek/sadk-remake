@@ -27,6 +27,7 @@ public sealed class StreetOptimizer
 
     /// <summary>
     /// <c>StreetOptimizer::Activate</c> S 005a43e0.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -42,7 +43,7 @@ public sealed class StreetOptimizer
     /// moves on. [deviation: crash] S 005a4550: the original reads the profile unguarded; without one the switch counts as on
     /// (the profile default).
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (!(player.Profile?.StreetOptimizing ?? true)) return;
         var net = player.World.System<StreetNetSystem>();
@@ -51,7 +52,7 @@ public sealed class StreetOptimizer
         if (streets.Count == 0) return;
         if ((uint)streets.Count <= StreetCursor) StreetCursor = 0;
         var street = streets[(int)StreetCursor];
-        if (street.StreetType is not (StreetType.Water or StreetType.Sea))
+        if (street.StreetKind is { OnWater: false, IsRoute: false })
         {
             var q = player.Map.Query;
             // over the live path: the loop ends at the flag it places
@@ -68,6 +69,7 @@ public sealed class StreetOptimizer
 
     /// <summary>
     /// <c>StreetOptimizer::Store</c> S 005a43f0: the tag <c>AI StreetOptimizer</c> v1, active, the cursor (u32).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -78,6 +80,7 @@ public sealed class StreetOptimizer
 
     /// <summary>
     /// <c>StreetOptimizer::Load</c> S 005a4430: version 0 holds a 64-bit value instead (read and dropped, cursor 0).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {
@@ -143,6 +146,7 @@ public sealed class StreetRouteOptimizer
 
     /// <summary>
     /// <c>StreetRouteOptimizer::Activate</c> S 005a45e0.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -160,7 +164,7 @@ public sealed class StreetRouteOptimizer
     /// the next); the current key is processed (<see cref="ProcessEntry"/>) and, when that building is done, the next one
     /// follows; a higher key is adopted and processed on the next update. Past the end the key restarts at −1 and moves on.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (!(player.Profile?.RouteOptimizing ?? true)) return;
         AiBuilding? entry = null;
@@ -197,6 +201,7 @@ public sealed class StreetRouteOptimizer
 
     /// <summary>
     /// <c>StreetRouteOptimizer::AdvanceToNextEntry</c> S 005a47e0: the key + 1 (64-bit), the path state and the stage cleared.
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     void AdvanceToNextEntry()
     {
@@ -210,6 +215,7 @@ public sealed class StreetRouteOptimizer
 
     /// <summary>
     /// <c>StreetRouteOptimizer::AdvancePathIndex</c> S 005a4790: the tried flags cleared, no failures, the next route index.
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     void AdvancePathIndex()
     {
@@ -234,6 +240,7 @@ public sealed class StreetRouteOptimizer
     /// (suppliers), then the building of the need served by each of its productions (consumers).</item>
     /// </list>
     /// A finished pair raises the stage and clears the path state (the tried flags, index, failures, map step).
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     bool ProcessEntry(AiBuilding entry)
     {
@@ -333,7 +340,7 @@ public sealed class StreetRouteOptimizer
     /// S 00557da0 through S 005581f0: of the village's depots in list order, finished, whose entrance flag is in the goods net
     /// of <paramref name="from"/> and whose output stock holds the good, the lowest path cost; the first on a tie.
     /// </summary>
-    Building? FindNearestConnectedWithGood(Flag from, int good)
+    public Building? FindNearestConnectedWithGood(Flag from, int good)
     {
         var village = player.Village;
         var entry = player.Data.GoodEntry(good);
@@ -355,7 +362,7 @@ public sealed class StreetRouteOptimizer
     /// <c>Navy_AreContinentsConnectedForPlayer</c>) or whose flag's goods net stands on the position's continent, the nearest
     /// by hex distance, the first on a tie.
     /// </summary>
-    Building? FindNearestReachableDepot(MapPos pos)
+    public Building? FindNearestReachableDepot(MapPos pos)
     {
         var map = player.Map;
         if (!map.InMap(pos)) return null;
@@ -389,7 +396,7 @@ public sealed class StreetRouteOptimizer
     /// below <c>oldCost − 2</c> is built (<see cref="ComputerPlayerSystem.BuildStreetTo"/>): done; otherwise a failure, and
     /// more than 2 move to the next index. An index past the route: done.
     /// </summary>
-    bool OptimizeRouteBetween(Building a, Building b)
+    public bool OptimizeRouteBetween(Building a, Building b)
     {
         var net = Net;
         if (net.FlagById(a.EntranceFlag) is not { } target || net.FlagById(b.EntranceFlag) is not { } start) return true;
@@ -441,7 +448,7 @@ public sealed class StreetRouteOptimizer
     /// flag to it is built (<see cref="ComputerPlayerSystem.BuildStreetTo"/>): done; else the kept flag is replaced by the new
     /// one. The map step moves on.
     /// </summary>
-    bool OptimizeViaMapPath(Flag from, Flag to)
+    public bool OptimizeViaMapPath(Flag from, Flag to)
     {
         var map = player.Map;
         var search = System.MapSearch;
@@ -484,15 +491,16 @@ public sealed class StreetRouteOptimizer
     /// Unique that the search structure overlays (the deque's map pointer lands in its high dword), so the continent test can
     /// match no flag and is left out here [known: S 0053f080 writes +0xc of the overlay].
     /// </summary>
-    Flag? FindFlagNear(MapPos pos, IReadOnlyList<MapPos> excluded)
+    public Flag? FindFlagNear(MapPos pos, IReadOnlyList<MapPos> excluded)
     {
-        var query = new AiFlagSearch(player.Map, Net, pos, player.GamePlayer.Index, excluded, EntityId.None, false);
+        var query = System.FlagSearch(pos, player.GamePlayer.Index, excluded, EntityId.None, false, player.Limits.FlagSearchRadius);
         return System.FindStreetFlag(query);
     }
 
     /// <summary>
     /// <c>StreetRouteOptimizer::Store</c> S 005a4680: the tag <c>AI StreetRouteOptimizer</c> v1; active; the key (one 64-bit
     /// write); the cells; the stage (u32); the path index; the failures (u32); the map-path step (u32).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -508,6 +516,7 @@ public sealed class StreetRouteOptimizer
 
     /// <summary>
     /// <c>StreetRouteOptimizer::Load</c> S 005a4eb0: the map-path step only from version 1 (else 0).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {

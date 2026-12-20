@@ -33,7 +33,7 @@ public sealed partial class NetSession
         RoomNeeds? needs = null)
     {
         if (!link.IsHost) throw new ArgumentException("the host needs the host's end of the link", nameof(link));
-        var session = new NetSession(link, new NetCodec(commands), options, NetRole.Host);
+        var session = new NetSession(link, CodecOf(commands, options), options, NetRole.Host);
         session.InitRoomHost(mapName, mapGuid, maxPlayers, startResources, winCondition, fogOfWar, mapFileType, rankedGame, matchSettings, needs);
         return session;
     }
@@ -54,7 +54,7 @@ public sealed partial class NetSession
         {
             joined = true;
             hostSlot = 0;
-            int clampedMax = Math.Clamp(maxPlayers, 1, SessionDescription.SlotCount);
+            int clampedMax = Math.Clamp(maxPlayers, 1, SessionDescription.MaxSlots);
             var d = new SessionDescription
             {
                 GameName = string.IsNullOrEmpty(options.Name) ? "default" : options.Name,
@@ -70,7 +70,8 @@ public sealed partial class NetSession
                 MatchSettings = matchSettings is { Count: > 0 } ? matchSettings.ToArray() : null,
                 Needs = needs,
             };
-            for (int i = 0; i < SessionDescription.SlotCount; i++)
+            d.EnsureSlots(clampedMax);
+            for (int i = 0; i < d.Slots.Length; i++)
             {
                 if (i < clampedMax) d.Slots[i].ResetToOpenRoom(i);
                 else d.Slots[i].Clear();
@@ -80,7 +81,7 @@ public sealed partial class NetSession
             SendEvent(JoinRequest(), NetIds.Host);
             // Set host slot 0 defaults matching ServerList::CreateGameServer S 0046aaa0
             var s0 = description.Slots[0];
-            s0.Tribe = (sbyte)options.Tribe;
+            s0.Tribe = options.Tribe;
             s0.Team = 0;
             s0.Colour = 0;
             s0.PlayerIndex = 0;
@@ -93,12 +94,12 @@ public sealed partial class NetSession
     /// <paramref name="slot"/> &lt; <see cref="SessionDescription.MaxPlayers"/>). Changing a human slot's kind kicks its
     /// occupant with <c>!SLOT TYPE CHANGED</c>. Runs the unique-colour swap loop (<c>FindSlotByColor</c> S 00413720).
     /// </summary>
-    public bool SetSlotSetup(int slot, SlotKindNet kind, sbyte tribe, sbyte team, sbyte colour, sbyte playerIndex)
+    public bool SetSlotSetup(int slot, SlotKindNet kind, int tribe, sbyte team, sbyte colour, sbyte playerIndex)
     {
         lock (sync)
         {
             if (!IsHost || state != NetSessionState.SessionStarted) return false;
-            if (slot < 0 || slot >= description.MaxPlayers || slot >= SessionDescription.SlotCount) return false;
+            if (slot < 0 || slot >= description.MaxPlayers || slot >= description.Slots.Length) return false;
 
             var s = description.Slots[slot];
             if (s.Kind != kind)
@@ -115,7 +116,7 @@ public sealed partial class NetSession
                         s.ResetToOpenRoom(slot);
                         break;
                     case SlotKindNet.Ai:
-                        s.SetupAi(0, 1, description.FindFreeColor(), 0xff, -1);
+                        s.SetupAi(tribe, 1, description.FindFreeColor(), 0xff, -1);
                         break;
                     case SlotKindNet.Closed:
                         s.SetupClosed();
@@ -148,7 +149,7 @@ public sealed partial class NetSession
         lock (sync)
         {
             if (!IsHost || state != NetSessionState.SessionStarted) return false;
-            if (slot < 0 || slot >= description.MaxPlayers || slot >= SessionDescription.SlotCount) return false;
+            if (slot < 0 || slot >= description.MaxPlayers || slot >= description.Slots.Length) return false;
             var s = description.Slots[slot];
             if (s.Kind != SlotKindNet.Ai || s.AiLevel == aiLevel) return false;
             s.AiLevel = aiLevel;
@@ -179,7 +180,9 @@ public sealed partial class NetSession
         lock (sync)
         {
             if (!IsHost || state != NetSessionState.SessionStarted) return false;
-            sbyte clampedMax = (sbyte)Math.Clamp((int)maxPlayers, 1, SessionDescription.SlotCount);
+            sbyte clampedMax = (sbyte)Math.Clamp((int)maxPlayers, 1, SessionDescription.MaxSlots);
+            // a map of more players than the slots: the description grows (the new slots open in the refresh below)
+            description.EnsureSlots(clampedMax);
             bool changed =
                 description.MapName != mapName ||
                 description.MapGuid != mapGuid ||
@@ -284,7 +287,7 @@ public sealed partial class NetSession
     /// Client (or host): <c>NComm_Manager::SendEventPlayerInformation</c> S 00408c70 (state <see cref="NetSessionState.SessionStarted"/>):
     /// sends <c>0x30002 EventPlayerInformation</c> to the host.
     /// </summary>
-    public bool SendPlayerInformation(sbyte tribe, sbyte team, sbyte colour, sbyte playerIndex)
+    public bool SendPlayerInformation(int tribe, sbyte team, sbyte colour, sbyte playerIndex)
     {
         lock (sync)
         {
@@ -324,7 +327,7 @@ public sealed partial class NetSession
         // a room's save: the seat, tribe, colour and team are the save's player's, only the host swaps seats (§9)
         if (description.Save is not null) return;
 
-        sbyte newTribe = (sbyte)e.Tribe;
+        int newTribe = e.Tribe;
         sbyte newTeam = (sbyte)e.Team;
         sbyte newColour = (sbyte)e.Colour;
         byte newPlayerIndex = e.PlayerIndex < 0 ? (byte)0xff : (byte)e.PlayerIndex;
@@ -352,13 +355,69 @@ public sealed partial class NetSession
     {
         if (state != NetSessionState.SessionStarted) return;
         int slot = e.SenderSlot;
-        if (slot < 0 || slot >= SessionDescription.SlotCount) return;
+        if (slot < 0 || slot >= description.Slots.Length) return;
         var s = description.Slots[slot];
         if (s.Kind != SlotKindNet.Human || s.PlayerId != e.SenderId) return;
 
         s.ReadyState = (sbyte)(e.Value != 0 && description.ArePlayerIndicesUnique() ? 1 : 0);
         RefreshSlotsLocked();
         BroadcastGameInfo();
+    }
+
+    /// <summary>
+    /// Host: sets a slot's values (docs/remake/multiplayer.md §2 "The slot's values"; any slot below the player count, a computer
+    /// player's too), state <see cref="NetSessionState.SessionStarted"/>, and sends the description. A human slot whose values change
+    /// is no longer ready. The values are kept by name (<see cref="SessionSlot.Ordered"/>), at most
+    /// <see cref="SessionDescription.MaxSlotValues"/>.
+    /// </summary>
+    public bool SetSlotValues(int slot, IEnumerable<(string Name, string Value)> values)
+    {
+        lock (sync)
+        {
+            if (!IsHost || state != NetSessionState.SessionStarted) return false;
+            if (slot < 0 || slot >= description.MaxPlayers || slot >= description.Slots.Length) return false;
+            var ordered = SessionSlot.Ordered(values);
+            if (ordered.Count > SessionDescription.MaxSlotValues) return false;
+            ApplySlotValues(description.Slots[slot], ordered);
+            BroadcastGameInfo();
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Client or host: a player's values of its own slot to the host (state <see cref="NetSessionState.SessionStarted"/>), which
+    /// takes those <see cref="NetSessionOptions.AcceptSlotValue"/> accepts.
+    /// </summary>
+    public bool SendSlotValues(IEnumerable<(string Name, string Value)> values)
+    {
+        lock (sync)
+        {
+            if (state != NetSessionState.SessionStarted) return false;
+            var ordered = SessionSlot.Ordered(values);
+            if (ordered.Count > SessionDescription.MaxSlotValues) return false;
+            SendEvent(new SlotValuesEvent(ordered), NetIds.Host);
+            return true;
+        }
+    }
+
+    // the host: a player's own values (its slot is the connection's, Admit); the values the host's check refuses are left out
+    void HandleSlotValues(SlotValuesEvent e)
+    {
+        if (state != NetSessionState.SessionStarted || description.Save is not null) return;
+        int slot = e.SenderSlot;
+        if (slot < 0 || slot >= description.Slots.Length) return;
+        var s = description.Slots[slot];
+        if (s.Kind != SlotKindNet.Human || s.PlayerId != e.SenderId) return;
+        var accepted = SessionSlot.Ordered(e.Values.Where(v => options.AcceptSlotValue?.Invoke(v.Name, v.Value) ?? true));
+        ApplySlotValues(s, accepted);
+        BroadcastGameInfo();
+    }
+
+    static void ApplySlotValues(SessionSlot s, IReadOnlyList<(string Name, string Value)> values)
+    {
+        if (s.Values.SequenceEqual(values)) return;
+        s.Values = values;
+        if (s.Kind == SlotKindNet.Human) s.ReadyState = 0;
     }
 
     /// <summary>
@@ -395,8 +454,8 @@ public sealed partial class NetSession
     /// </summary>
     void RefreshSlotsLocked()
     {
-        int limit = Math.Clamp((int)description.MaxPlayers, 0, SessionDescription.SlotCount);
-        for (int i = 0; i < SessionDescription.SlotCount; i++)
+        int limit = Math.Clamp((int)description.MaxPlayers, 0, description.Slots.Length);
+        for (int i = 0; i < description.Slots.Length; i++)
         {
             var s = description.Slots[i];
             if (i < limit)
@@ -417,7 +476,7 @@ public sealed partial class NetSession
 
     void ResetHumanReadyStates()
     {
-        for (int i = 0; i < SessionDescription.SlotCount; i++)
+        for (int i = 0; i < description.Slots.Length; i++)
             if (description.Slots[i].Kind == SlotKindNet.Human)
                 description.Slots[i].ReadyState = 0;
     }

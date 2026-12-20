@@ -20,6 +20,8 @@ public sealed class MapGrid : IHexGrid, IWalkTerrain
     public static GridCell Of(MapPos c) => new(c.X, c.Y);
     public static FinePoint Of(FinePos p) => new(p.X, p.Y);
 
+    public TerrainWalk Walk => map.Walk;
+
     public int Width => map.Width;
     public int Height => map.Height;
     public int FineWidth => map.VertexWidth;

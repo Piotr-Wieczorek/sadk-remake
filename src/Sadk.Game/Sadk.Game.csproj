@@ -94,14 +94,20 @@
   <ItemGroup>
     <ProjectReference Include="../Sadk.ReadModel.Generator/Sadk.ReadModel.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Sadk.Slots.Generator/Sadk.Slots.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- the game's analyzers (SADK1003 over a mod's simulation code; the open-by-default rule checks only a project that sets
+         SadkOpenByDefault, and this project's Godot reference keeps SADK1003 off here) -->
+    <ProjectReference Include="../Sadk.Analyzers/Sadk.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="SadkOpenByDefault" />
   </ItemGroup>
 
-  <!-- Godot's source generators (the Godot SDK's analyzer) and the read model's into the game folder's sdk/analyzers/, where
-       an exported game has them (tools/export-game.sh) and the game runs them over source mods (Godot's over client parts, the
-       read model's over every part; docs/remake/mods.md §7.5) -->
+  <!-- Godot's source generators (the Godot SDK's analyzer), the read model's, the slots' and the game's analyzers into the game
+       folder's sdk/analyzers/, where an exported game has them (tools/export-game.sh) and the game runs them over source mods
+       (Godot's over client parts, the others over every part; docs/remake/mods.md §7.5) -->
   <Target Name="CopySourceGenerators" AfterTargets="Build">
     <ItemGroup>
-      <_GodotGenerators Include="@(Analyzer)" Condition="'%(Filename)' == 'Godot.SourceGenerators' or '%(Filename)' == 'Sadk.ReadModel.Generator' or '%(Filename)' == 'Sadk.Slots.Generator'" />
+      <_GodotGenerators Include="@(Analyzer)" Condition="'%(Filename)' == 'Godot.SourceGenerators' or '%(Filename)' == 'Sadk.ReadModel.Generator' or '%(Filename)' == 'Sadk.Slots.Generator' or '%(Filename)' == 'Sadk.Analyzers'" />
     </ItemGroup>
     <Copy SourceFiles="@(_GodotGenerators)" DestinationFolder="$(MSBuildThisFileDirectory)sdk/analyzers" SkipUnchangedFiles="true" />
     <WriteLinesToFile File="$(MSBuildThisFileDirectory)sdk/.gdignore" Lines="" Overwrite="true" />

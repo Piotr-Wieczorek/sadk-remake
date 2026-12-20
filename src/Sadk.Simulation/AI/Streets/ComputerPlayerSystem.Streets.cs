@@ -22,7 +22,7 @@ public sealed partial class ComputerPlayerSystem
     readonly StreetPlanner?[] aiStreetPlanners = new StreetPlanner?[PlayerTable.SlotCount];
     FloodFill? streetFlagFill;
     AStar? mapSearch;
-    FlagPathFinder<Flag, Street>? flagPathFinder;
+    FlagPathFinder<Flag, Street, NetLinkCosts>? flagPathFinder;
 
     /// <summary>
     /// <c>NAI::System+0x58</c>: the street path analyzer every AI street plan uses.
@@ -43,7 +43,7 @@ public sealed partial class ComputerPlayerSystem
 
     internal AStar MapSearch => mapSearch ??= new AStar(Map.Grid);
 
-    internal FlagPathFinder<Flag, Street> FlagPathFinder => flagPathFinder ??= new FlagPathFinder<Flag, Street>(p => StreetNet.FlagsOf(p));
+    internal FlagPathFinder<Flag, Street, NetLinkCosts> FlagPathFinder => flagPathFinder ??= new FlagPathFinder<Flag, Street, NetLinkCosts>(p => StreetNet.FlagsOf(p), StreetNet.LinkCosts);
 
     /// <summary>
     /// <c>AIStreetConstruction_BuildStreetTo(fromFlag, target, type)</c> S 005a3050 (read 2026-10-16): the AI's street planner
@@ -51,10 +51,13 @@ public sealed partial class ComputerPlayerSystem
     /// it to the target (<see cref="StreetPlanner.ExtendTo"/>, the planner's own search, no random draw). When it can be
     /// completed the path is taken (the construction cancelled) and, when its cell count − 1 is at most 2 · the hex distance
     /// of the flag and the target (<see cref="AiStreetPlan.AcceptCells"/>), built through <see cref="StreetNetSystem.BuildStreet"/>
-    /// (one more id): true, whatever the net answers. Otherwise the construction is cancelled and the answer is false.
+    /// (one more id): true, whatever the net answers. Otherwise the construction is cancelled and the answer is false. The kind
+    /// laid is the one <see cref="StreetKindFor"/> answers for <paramref name="type"/> (<c>ai.streetKind</c>; the plan's in the
+    /// base game).
     /// </summary>
     public bool BuildStreetTo(Flag from, MapPos target, StreetType type)
     {
+        type = StreetKindFor(from.Owner, from.Cell, target, type);
         var planner = aiStreetPlanners[from.Owner] ??= new StreetPlanner(StreetNet, from.Owner);
         planner.BuildStreet(from.Cell, type);
         if (!planner.IsActive) return false;
@@ -74,5 +77,15 @@ public sealed partial class ComputerPlayerSystem
     /// <c>FloodFillSearch::Run_StreetFlag</c> S 005a2db0 with an <see cref="AiFlagSearch"/>: the breadth-first search from the
     /// cell for a target flag; the flag or null.
     /// </summary>
-    internal Flag? FindStreetFlag(AiFlagSearch query) => StreetFlagFill.Run(MapGrid.Of(query.Origin), query) ? query.Found : null;
+    public Flag? FindStreetFlag(AiFlagSearch query) => StreetFlagFill.Run(MapGrid.Of(query.Origin), query) ? query.Found : null;
+
+    AiFlagSearch? flagSearch;
+
+    /// <summary>
+    /// The system's one <see cref="AiFlagSearch"/>, set up for the question (<see cref="AiFlagSearch.Reset"/>): the searches run
+    /// one at a time on the simulation thread, so the computer players share it and a search allocates nothing.
+    /// </summary>
+    public AiFlagSearch FlagSearch(MapPos origin, int player, IReadOnlyList<MapPos> tried, EntityId sourceContinent, bool allowShallowWater, int radius) =>
+        flagSearch is null ? flagSearch = new AiFlagSearch(Map, StreetNet, origin, player, tried, sourceContinent, allowShallowWater, radius)
+            : flagSearch.Reset(origin, player, tried, sourceContinent, allowShallowWater, radius);
 }

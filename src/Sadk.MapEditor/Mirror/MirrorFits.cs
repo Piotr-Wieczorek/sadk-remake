@@ -4,7 +4,11 @@ using Sadk.Engine.Simulation;
 namespace Core.MapEditor.Mirror;
 
 /// <summary>
-/// The presets of "Make the map fair" (docs/remake/map-editor.md §3.4, the table under "What to do").
+/// The presets of "Make the map fair" (docs/remake/map-editor.md §3.4, the table under "What to do"): the lattice's geometry, the
+/// five symmetries that fit between the cells (<see cref="MirrorFits.Of(MirrorPreset, int, int)"/>) and the tilted lattice mirrors.
+/// Every exact symmetry of the grid is offered by <see cref="MirrorSymmetry"/>, and a mod names one as a shortcut
+/// (<see cref="MirrorShortcuts.Registry"/>).
+/// [decision: closed — the hex lattice's fits]
 /// </summary>
 [ModApi(Since = "0.3")]
 public enum MirrorPreset
@@ -50,7 +54,7 @@ public enum MirrorPreset
 }
 
 /// <summary>
-/// How a preset lies on the lattice (<see cref="MirrorFit"/>).
+/// How a preset lies on the lattice (<see cref="MirrorFit"/>). [decision: closed — the ways a symmetry meets the lattice]
 /// </summary>
 [ModApi(Since = "0.3")]
 public enum FitKind

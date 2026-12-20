@@ -124,7 +124,7 @@ public sealed partial class EditorSession
     {
         var now = ReadScriptFolder();
         var files = companions.Where(f => !ScriptFiles.IsCode(f.Key)).ToDictionary(f => f.Key, f => f.Value);
-        if (Format == MapFormat.Remake)
+        if (Format.Scripts)
             foreach (var f in now) files[f.Name] = f.Code;
         return files;
     }

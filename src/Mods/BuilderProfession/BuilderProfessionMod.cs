@@ -13,34 +13,23 @@ namespace BuilderProfession;
 /// </summary>
 public sealed class BuilderProfessionMod : IMod
 {
-    public void OnLoad(ModContext ctx) => ctx.AddSettingsStage(new BuilderProfessionSettings());
+    public void OnLoad(ModContext ctx) { }
 }
 
 /// <summary>
 /// The mod's switch (mods.md §6.2): a match setting, so it is part of the match (saved, logged and checksummed;
 /// <c>World.MatchSettings</c>): a match starts with the options' value and keeps it; a change applies to new matches. Labelled
 /// on the Options screen by
-/// <c>!builderprofession.builderUsesBuildingProfession</c>.
+/// <c>!builderprofession.builderUsesBuildingProfession</c>. <see cref="BuilderSentAsWorker"/> takes it as a property,
+/// <see cref="BuilderBecomesWorker"/> as its switch.
 /// </summary>
-public sealed class BuilderProfessionSettings : ISettingsStage
+[OptionsSection("builderprofession", Tab = "game")]
+[Sadk.Engine.Simulation.MatchSetting(Switch, Default = true,
+    Description = "Builder uses building profession: the builder walks out as the new building's worker")]
+public static class BuilderProfessionSettings
 {
     /// <summary>
     /// <see cref="BuilderSentAsWorker"/> and <see cref="BuilderBecomesWorker"/> on or off.
     /// </summary>
     public const string Switch = "builderUsesBuildingProfession";
-
-    /// <summary>
-    /// Whether the switch is on in <paramref name="world"/>'s match (<c>builderprofession.builderUsesBuildingProfession</c>); false
-    /// in a world whose mod set does not declare it.
-    /// </summary>
-    public static bool IsOn(Sadk.Engine.Simulation.World world) =>
-        world.MatchSettings.Has(FullName) && world.MatchSettings.Get<bool>(FullName);
-
-    const string FullName = "builderprofession." + Switch;
-
-    public void Declare(ModSettings settings)
-    {
-        settings.Section("builderprofession", tab: "game");
-        settings.Bool(Switch, true, SettingScope.Match, "Builder uses building profession: the builder walks out as the new building's worker");
-    }
 }

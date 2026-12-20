@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Sadk.Engine;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
@@ -55,7 +56,8 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     FloodFill? flood;
 
     /// <summary>
-    /// The update at which a depleted deposit is removed (S 00540340 compares <c>depletedTicks</c> with 20).
+    /// The executable's update at which a depleted deposit is removed (S 00540340 compares <c>depletedTicks</c> with 20), the
+    /// default of <see cref="GathererLimitsSection.DepletedRemovalTicks"/>; the world removes at its configuration's value.
     /// </summary>
     public static int RemovalTicks => 20;
 
@@ -110,6 +112,18 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     MapSystem? map;
     MapSystem Map => map ??= World.System<MapSystem>();
 
+    GameConfigDef? config;
+
+    /// <summary>
+    /// The registry's game configuration (<c>cfg_*</c> and the executable's constants: <see cref="GameConfigDef.Gatherers"/>,
+    /// <see cref="GameConfigDef.Animals"/>); its constructor defaults without one.
+    /// </summary>
+    public GameConfigDef Config => config ?? ResolveConfig();
+
+    // the first read, out of line: the getter stays small enough to inline into the per-animal and per-deposit paths
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    GameConfigDef ResolveConfig() => config = World.Config<GameConfigDef>(BaseKinds.GameConfigKey) ?? new GameConfigDef();
+
     /// <summary>
     /// The resources' flood fill (the map's shared <c>VisitedGrid</c>, map-resources.md §2.9).
     /// </summary>
@@ -127,7 +141,7 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     public Deposit? DepositAt(MapPos cell)
     {
         var map = Map;
-        return map.InMap(cell) ? DepositById(map.ObjectAt(cell, CellLayer.Deposit)) : null;
+        return map.InMap(cell) ? DepositById(map.ObjectAt(cell, EntityKind.Deposit)) : null;
     }
 
     int CellKey(MapPos cell) => cell.Y * Map.Width + cell.X;
@@ -148,10 +162,10 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
 
     /// <summary>
     /// The breeding test of <c>NVillage::Production::CanStartProduction</c> S 00565bd0 (village-buildings.md §3.7): a building in
-    /// the animal-breeding mode (10) may start a cycle only while at most 19 animals have their home in the 16 × 16 block of
-    /// its anchor (the compare <c>count &gt; 0x13</c>).
+    /// the animal-breeding mode (10) may start a cycle only while at most 19 animals (<see cref="AnimalScheduleSection.BreedingBlockLimit"/>)
+    /// have their home in the 16 × 16 block of its anchor (the compare <c>count &gt; 0x13</c>).
     /// </summary>
-    public bool BreedingAllowedAt(MapPos anchor) => AnimalsInBlock(anchor) <= 19;
+    public bool BreedingAllowedAt(MapPos anchor) => AnimalsInBlock(anchor) <= Config.Animals.BreedingBlockLimit;
 
     void AreaAdd(Animal a)
     {
@@ -194,16 +208,19 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     /// past it, so it is updated a second time (its counter becomes 21) and kept; one that is not depleting, grown and
     /// without a countdown leaves the list (order-preserving); then the queued deposits are removed, the last queued
     /// first. Unless the map editor's batch editing is on (the remake has none): the roam searches of the tick are reset
-    /// and every animal by ascending id runs <see cref="UpdateAnimal"/>; one that returns true is erased.
+    /// and every animal by ascending id runs <see cref="UpdateAnimal"/>; one that returns true is erased. While every animal
+    /// runs the base game's <see cref="WildAnimal"/> alone (no mod's piece), its steps are called directly, decided once per
+    /// tick.
     /// </summary>
     public override void Update()
     {
         removal.Clear();
+        int removalTicks = Config.Gatherers.DepletedRemovalTicks;
         for (int i = 0; i < active.Count;)
         {
             var d = active[i];
             UpdateDeposit(d);
-            if (d.DepletedTicks == RemovalTicks) removal.Add(d);
+            if (d.DepletedTicks == removalTicks) removal.Add(d);
             else if (d.NeedsUpdate) i++;
             else active.RemoveAt(i);
         }
@@ -215,10 +232,13 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
         var updating = animalsOfTick;
         updating.Clear();
         foreach (var a in animals.Values) updating.Add(a);
+        // the base game's animal alone runs its steps directly, decided once per tick (UpdateAnimal decides it per animal)
+        if (wild is null) ResolveBehaviours();
+        bool alone = allWildAlone;
         foreach (var a in updating)
         {
             if (!animals.TryGetValue(a.Id, out var still) || still != a) continue;
-            if (UpdateAnimal(a)) EraseAnimal(a, RemoveReason.Removed);
+            if (alone ? WildAnimal.UpdateAlone(this, a, DefOf(a)) : UpdateAnimal(a)) EraseAnimal(a, RemoveReason.Removed);
         }
         updating.Clear();
     }
@@ -238,6 +258,7 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     /// <c>NResources::System::Load</c> S 00540fd0 (read 2026-10-16): the deposits in file order into the vector and the id
     /// index, each active iff depleting, growing or counting down; the animals into the id map; the density grid made
     /// empty; the roam values; the tree set.
+    /// <c>[decision: closed — the system's load from the map, which the world runs when it is built]</c>
     /// </summary>
     void Load(WorldBuild build)
     {
@@ -295,13 +316,14 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     /// then every animal in ascending id order (<c>Animal::PostLoad</c> S 00541bf0: registered on its cell, its time stamp
     /// clamped to the tick counter read as unsigned over 10, so not at the map's tick −1, the "animal added" event; then
     /// counted in its home block).
+    /// <c>[decision: closed — the system's step after a load, which the world runs]</c>
     /// </summary>
     void PostLoad()
     {
         var map = Map;
         foreach (var d in deposits)
         {
-            if (map.InMap(d.Cell)) map.SetObject(d.Cell, CellLayer.Deposit, d.Id);
+            if (map.InMap(d.Cell)) map.SetObject(d.Cell, EntityKind.Deposit, d.Id);
             if (d.Shown) World.Emit(d.Added(AddReason.Loaded));
         }
         foreach (var a in animals.Values)

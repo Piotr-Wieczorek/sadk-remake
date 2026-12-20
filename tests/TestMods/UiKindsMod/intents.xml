@@ -1,0 +1,34 @@
+<!-- the mod's entry on core.mainmenu's "Mods & tools" panel leads to a main menu panel of its own, with its own controller
+     (UiKindsMod.Gallery) and its own camera preset (3); that panel's entry opens the mod's layout (UiKindsMod.PanelOverlay) -->
+<Intents>
+  <Listeners>
+    <On id="uikindsmod.menu" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="uikindsmod.open"/>
+      <Set name="panel" value="core.mainmenu.extras"/>
+      <Set name="text" value="Layout test"/>
+      <Set name="emit" value="core.mainmenu.panel"/>
+      <Set name="params" value="id=uikindsmod.gallery"/>
+      <Set name="order" value="200"/>
+    </On>
+    <On id="uikindsmod.gallery" event="engine.start" emit="core.mainmenu.addmenupanel">
+      <Set name="id" value="uikindsmod.gallery"/>
+      <Set name="back" value="core.mainmenu.extras"/>
+      <Set name="preset" value="3"/>
+      <Set name="controller" value="uikindsmod.gallery"/>
+    </On>
+    <On id="uikindsmod.gallery.show" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="uikindsmod.show"/>
+      <Set name="panel" value="uikindsmod.gallery"/>
+      <Set name="text" value="Show the layout"/>
+      <Set name="emit" value="uikindsmod.panel"/>
+      <Set name="order" value="100"/>
+    </On>
+    <On id="uikindsmod.gallery.back" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="uikindsmod.back"/>
+      <Set name="panel" value="uikindsmod.gallery"/>
+      <Set name="text" value="Back"/>
+      <Set name="emit" value="core.mainmenu.back"/>
+      <Set name="order" value="1000"/>
+    </On>
+  </Listeners>
+</Intents>

@@ -59,15 +59,6 @@ public sealed partial class EnvironmentDialog
     SpinBox? previewMinute;
     Label? previewSays;
 
-    void BuildExtras(TabContainer into)
-    {
-        kindList = Kinds();
-        into.AddChild(WaterAndSkyTab());
-        into.AddChild(WeatherTab());
-        into.AddChild(DayTab());
-        view!.PreviewChanged += FillPreview;
-    }
-
     IReadOnlyList<WeatherKind> Kinds()
     {
         if (GodotObject.IsInstanceValid(Context.Renderer) && Context.Renderer.Layer<WeatherLayer>() is { } layer) return layer.Kinds.All;
@@ -76,7 +67,7 @@ public sealed partial class EnvironmentDialog
 
     // ── Water and sky ────────────────────────────────────────────────────────────────────────────────────────────────
 
-    VBoxContainer WaterAndSkyTab()
+    internal Control WaterAndSkyTab()
     {
         var tab = Tab("!core.mapeditor.environment.tab.water");
         var grid = new GridContainer { Columns = 3 };
@@ -113,7 +104,7 @@ public sealed partial class EnvironmentDialog
 
     // ── Weather ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    VBoxContainer WeatherTab()
+    internal Control WeatherTab()
     {
         var tab = Tab("!core.mapeditor.environment.tab.weather");
         weatherKind = KindChoice(i => EditWeather("weatherkind", w => w with { Kind = KindAt(i) }));
@@ -267,7 +258,7 @@ public sealed partial class EnvironmentDialog
 
     // ── Day ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    VBoxContainer DayTab()
+    internal Control DayTab()
     {
         var tab = Tab("!core.mapeditor.environment.tab.day");
         dayOn = Check("!core.mapeditor.environment.day", on => EditDay("dayon", d => on ? d ?? NewDay() : null, merge: false));

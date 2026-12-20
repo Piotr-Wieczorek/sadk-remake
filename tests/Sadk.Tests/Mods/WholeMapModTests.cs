@@ -124,7 +124,8 @@ public sealed class WholeMapModTests : IDisposable
         var sim = set.Mods.Single(m => m.Id == "beacons").Code.Single(a => a.GetName().Name == "BeaconMod");
         var client = System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(sim)!
             .LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, "testmods", "BeaconMod.Client", "bin", "BeaconMod.Client.dll"));
-        using var registration = (IDisposable)client.GetType("Beacons.Client.ClientEntry")!.GetMethod("Register", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null)!;
+        using var registration = new OwnerRegistration("test.beacons");
+        client.GetType("Beacons.Client.ClientEntry")!.GetMethod("Register", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [registration.To]);
 
         var plain = MatchMaps.Load(MatchKit.Vfs, set.Registry, Map);
         var c = EditorKit.Context(EditorSession.Open(set.Simulation!, set.Registry, plain), set.Mods.Single(m => m.Id == "beacons").Context);

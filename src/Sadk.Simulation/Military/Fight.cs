@@ -8,15 +8,29 @@ namespace Core.Game.Military;
 /// (0 attackers, 1 defenders), their groups, the gathering positions and the end countdown. Its state is read here and
 /// changed by the military (<see cref="FightController"/>); its end is announced by <see cref="FightEnded"/>, its outcome so far
 /// is <see cref="FightController.OutcomeOf"/>.
+/// <para>
+/// Its state by role (mod-surface.md P14): <see cref="DefenderPlayer"/> and <see cref="TargetCell"/> are identity, written when
+/// the target is bound; <see cref="Target"/> is a link (<see cref="FightController.LinkFightToTarget"/>,
+/// <see cref="FightController.ReleaseTargetBuilding"/>), as are the sides' soldiers (<see cref="FightController.LinkToFight"/>,
+/// <see cref="FightController.UnlinkFromFight"/>) and the groups (<see cref="FightController.CreateGroup"/>,
+/// <see cref="FightController.LinkMember"/>, <see cref="FightController.LinkGroupTarget"/>); <see cref="Phase"/>,
+/// <see cref="Ending"/> and <see cref="EndCountdown"/> are transitions (the controller's update,
+/// <see cref="FightController.RequestCancel"/>, <see cref="FightEnded"/> at the end); <see cref="AssignDirty"/> is a request
+/// (<see cref="FightController.RequestReassign"/>); <see cref="StartCountdown"/> is a timer whose duration is data
+/// (<c>mi_setWaitForTacticTime</c>); <see cref="GatheringMode"/> and the gathering slots are cursors
+/// (<see cref="FightController.UpdateGatheringSlots"/>, the kinds' <c>GatheringSlot</c>). None is free state, so none has a
+/// public setter.
+/// </para>
 /// </summary>
 [ModApi]
 public sealed partial class Fight : IFightView
 {
-    internal Fight(EntityId id, int attacker, int startCountdown)
+    internal Fight(EntityId id, int attacker, int startCountdown, int kinds)
     {
         Id = id;
         AttackerPlayer = attacker;
         StartCountdown = startCountdown;
+        sides = new[] { new FightSoldierList(kinds), new FightSoldierList(kinds) };
     }
 
     public EntityId Id { get; }
@@ -57,7 +71,7 @@ public sealed partial class Fight : IFightView
     public MapPos TargetCell { get; internal set; } = MapPos.None;
 
     readonly List<FightGroup>[] groups = { new(), new() };
-    readonly FightSoldierList[] sides = { new(), new() };
+    readonly FightSoldierList[] sides;
     readonly int[] targetKind = new int[2];
     readonly MapPos[] gathering = { MapPos.None, MapPos.None, MapPos.None };
     readonly List<EntityId> ships = new();
@@ -79,7 +93,8 @@ public sealed partial class Fight : IFightView
     public IReadOnlyList<FightSoldierList> Sides => sides;
 
     /// <summary>
-    /// <c>FightAssigner+8/+0xc</c>: the kind each side fights (0 sword, 1 bow), set by the assignment pass (<see cref="FightAssigner"/>).
+    /// <c>FightAssigner+8/+0xc</c>: the kind each side fights (a number of <see cref="MilitarySystem.Kinds"/>: the original's 0 sword,
+    /// 1 bow), set by the assignment pass (<see cref="FightAssigner"/>).
     /// </summary>
     public IReadOnlyList<int> TargetKind => targetKind;
 
@@ -116,19 +131,16 @@ public sealed partial class Fight : IFightView
     /// <summary>
     /// <c>Fight::AddShip</c> S 005706f0: the ship appended.
     /// </summary>
-    [ModApi]
     public void AddShip(EntityId ship) => ships.Add(ship);
 
     /// <summary>
     /// <c>Fight::RemoveShip</c> S 00571500: the ship out of the list.
     /// </summary>
-    [ModApi]
     public void RemoveShip(EntityId ship) => ships.Remove(ship);
 
     /// <summary>
     /// The last ship out of the list (the fight's destructor while a ship's link cannot be resolved).
     /// </summary>
-    [ModApi]
     public void RemoveLastShip() => ships.RemoveAt(ships.Count - 1);
 
     /// <summary>
@@ -169,12 +181,19 @@ public sealed partial class Fight : IFightView
 }
 
 /// <summary>
-/// <c>ai::military::FightSoldierList</c> (0x2c, S 00576710): a side's soldiers, its gathering slot and the counts by kind.
+/// <c>ai::military::FightSoldierList</c> (0x2c, S 00576710): a side's soldiers, its gathering slot and the counts by kind, one per
+/// soldier kind of the match (<see cref="MilitarySystem.Kinds"/>; the original's two).
 /// </summary>
 [ModApi]
 public sealed partial class FightSoldierList
 {
-    readonly int[] countByKind = new int[2], everAddedByKind = new int[2];
+    readonly int[] countByKind, everAddedByKind;
+
+    internal FightSoldierList(int kinds)
+    {
+        countByKind = new int[kinds];
+        everAddedByKind = new int[kinds];
+    }
 
     /// <summary>
     /// <c>+0x04</c>: the soldiers in adding order.
@@ -205,10 +224,19 @@ public sealed partial class FightSoldierList
     /// <summary>
     /// <c>Military_IsSubObjEmpty</c> S 00570980 on the defender list: nobody was ever added.
     /// </summary>
-    public bool NeverHadMembers => everAddedByKind[0] == 0 && everAddedByKind[1] == 0;
+    public bool NeverHadMembers
+    {
+        get
+        {
+            foreach (int n in everAddedByKind)
+                if (n != 0) return false;
+            return true;
+        }
+    }
 
     /// <summary>
     /// <c>FightSoldierList::Add</c> S 00576710: the soldier appended, its kind counted now and ever.
+    /// [decision: closed — one side of the fight link; LinkToFight sets both]
     /// </summary>
     internal void Add(EntityId soldier, int kind)
     {
@@ -226,15 +254,26 @@ public sealed partial class FightSoldierList
     }
 
     /// <summary>
-    /// A loaded list: the soldiers, no current counts (<see cref="Recount"/>), the counts ever added.
+    /// A loaded list: the soldiers, no current counts (<see cref="Recount"/>), the counts ever added of the base game's two kinds
+    /// (the others come from the fight's record tail, <see cref="RestoreEverAdded"/>).
     /// </summary>
     internal void Restore(IEnumerable<EntityId> soldiers, int everSword, int everBow)
     {
         SoldierList.Clear();
         SoldierList.AddRange(soldiers);
-        countByKind[0] = countByKind[1] = 0;
-        everAddedByKind[0] = everSword;
-        everAddedByKind[1] = everBow;
+        Array.Clear(countByKind);
+        Array.Clear(everAddedByKind);
+        everAddedByKind[SoldierKind.Sword] = everSword;
+        everAddedByKind[SoldierKind.Bow] = everBow;
+    }
+
+    /// <summary>
+    /// The count ever added of a kind beyond the base game's, from the fight's record tail; a kind the match does not have is
+    /// left out.
+    /// </summary>
+    internal void RestoreEverAdded(int kind, int count)
+    {
+        if ((uint)kind < (uint)everAddedByKind.Length) everAddedByKind[kind] = count;
     }
 
     /// <summary>
@@ -242,7 +281,7 @@ public sealed partial class FightSoldierList
     /// </summary>
     internal void Recount(IEnumerable<int> kinds)
     {
-        countByKind[0] = countByKind[1] = 0;
+        Array.Clear(countByKind);
         foreach (int kind in kinds) countByKind[kind]++;
     }
 }
@@ -298,7 +337,7 @@ public sealed partial class FightGroup
     public int Side { get; }
 
     /// <summary>
-    /// <c>+0x70</c>: the members' kind.
+    /// <c>+0x70</c>: the members' kind (a number of <see cref="MilitarySystem.Kinds"/>).
     /// </summary>
     public int Kind { get; }
 }

@@ -1,3 +1,4 @@
+using Sadk.Engine.Mods;
 using Godot;
 using Sadk.Engine;
 using Sadk.Engine.Simulation;
@@ -48,45 +49,57 @@ public interface IMapChangeListener
 }
 
 /// <summary>
-/// The layers every map renderer is made with (<see cref="WorldLayers"/> for the world kind <see cref="MapRenderer.Kind"/>).
-/// core.game registers its own (environment 100, terrain 200, water 300, map objects 400) when it loads; any other mod
-/// may add one the same way (a grid for a map editor, a heat map) and must dispose the registration in its
-/// <c>OnUnload</c>:
+/// The layers every map renderer is made with (<see cref="WorldLayers"/> for the world kind <see cref="MapRenderer.Kind"/>,
+/// mods.md §14.5). core.game registers its own (environment 100, terrain 200, water 300, map objects 400, …) when it loads;
+/// any other mod adds one the same way (a grid for a map editor, a heat map), or replaces one by its name; it goes with the
+/// mod:
 /// <code><![CDATA[
-/// registration = MapLayers.Register("mymod.grid", 500, () => new GridLayer());
-/// // OnUnload:
-/// registration.Dispose();
+/// ctx.Register(MapLayers.Registry, "mymod.grid", () => new GridLayer(), order: 500);
 /// ]]></code>
 /// </summary>
+[ModApi(Since = "0.4")]
 public static class MapLayers
 {
     /// <summary>
-    /// Registers a map layer factory; lower <c>order</c> is shown, updated and reported first.
+    /// The map layer factories by name; a lower order is shown, updated and reported first.
     /// </summary>
-    [ModApi]
-    public static IDisposable Register(string name, int order, Func<IMapLayer> create) =>
-        WorldLayers.Register(MapRenderer.Kind, name, order, create);
+    public static RegistryKey<Func<IWorldLayer>> Registry => WorldLayers.Of(MapRenderer.Kind);
 }
 
 /// <summary>
-/// The services a mod puts over the map layers' (<see cref="WorldServices"/> for the world kind <see cref="MapRenderer.Kind"/>,
-/// renderer.md §2.2): core.game's layers offer the fog of war (<see cref="FogOfWar.IFogOfWar"/>), the ground occlusion
-/// (<see cref="Terrain.IGroundOcclusion"/>), the particles (<see cref="Particles.IParticles"/>) and the places of the
-/// buildings and characters (<see cref="Buildings.IBuildingPlaces"/>, <see cref="Characters.ICharacterPlaces"/>); a mod wraps
-/// or replaces one for every map shown while its registration stands:
+/// Registers the class as a map layer (<see cref="MapLayers"/>) for the mod it belongs to, when the mod set is loaded.
 /// <code><![CDATA[
-/// ctx.Own(MapServices.Register<IFogOfWar>((renderer, fog) => new RevealAll(fog)));
+/// [MapLayer("mymod.grid", Order = 500)]
+/// public sealed class GridLayer : IMapLayer { … }
 /// ]]></code>
 /// </summary>
+[ModApi(Since = "0.4")]
+public sealed class MapLayerAttribute(string name) : WorldLayerAttribute(MapRenderer.Kind, name);
+
+/// <summary>
+/// The services a mod puts over the map layers' (<see cref="WorldServices"/> for the world kind <see cref="MapRenderer.Kind"/>,
+/// renderer.md §2.2, mods.md §14.5): core.game's layers offer the fog of war (<see cref="FogOfWar.IFogOfWar"/>), the ground
+/// occlusion (<see cref="Terrain.IGroundOcclusion"/>), the particles (<see cref="Particles.IParticles"/>) and the places of the
+/// buildings and characters (<see cref="Buildings.IBuildingPlaces"/>, <see cref="Characters.ICharacterPlaces"/>); a mod wraps
+/// or replaces one for every map shown while its entry stands:
+/// <code><![CDATA[
+/// ctx.Register(MapServices.Registry, "mymod.revealAll", MapServices.Of<IFogOfWar>((renderer, fog) => new RevealAll(fog)));
+/// ]]></code>
+/// </summary>
+[ModApi(Since = "0.4")]
 public static class MapServices
 {
     /// <summary>
-    /// Registers a map service: <paramref name="create"/> gets the map renderer and the service in place (null when none is)
-    /// and returns the renderer's, or null to leave the one in place.
+    /// The map services' entries, by a name of the mod's, asked in the order registered.
     /// </summary>
-    [ModApi]
-    public static IDisposable Register<T>(Func<MapRenderer, T?, T?> create) where T : class =>
-        WorldServices.Register<T>(MapRenderer.Kind, (renderer, current) => create((MapRenderer)renderer, current));
+    public static RegistryKey<ScopeService<WorldRenderer>> Registry => WorldServices.Of(MapRenderer.Kind);
+
+    /// <summary>
+    /// A map service: <paramref name="create"/> gets the map renderer and the service in place (null when none is) and returns
+    /// the renderer's, or null to leave the one in place.
+    /// </summary>
+    public static ScopeService<WorldRenderer> Of<T>(Func<MapRenderer, T?, T?> create) where T : class =>
+        ScopeService<WorldRenderer>.Of<T>((renderer, current) => create((MapRenderer)renderer, current));
 }
 
 /// <summary>

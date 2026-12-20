@@ -22,14 +22,10 @@ public sealed class LockSmith
     public EntityId NeedId { get; private set; } = EntityId.None;
 
     /// <summary>
-    /// The tool stock below which the need is made and the producer kept on (constant 0x14 of S 0058d130).
-    /// </summary>
-    public const int ToolStockLimit = 20;
-
-    /// <summary>
     /// <c>LockSmith::ResetUnique18_Deactivate</c> S 0058d0b0 (from <c>Player::Deactivate</c> S 005839a0): the need's Unique
     /// (+0x18/+0x1c) set to −1, the active byte cleared. The need itself is removed by <c>Player::Deactivate</c> with the
     /// player's other needs.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Deactivate()
     {
@@ -50,7 +46,7 @@ public sealed class LockSmith
     {
         if (player.NeedCreation.Stage == 1) return;
         int tool = player.ToolGood;
-        if (player.Stock(tool) < ToolStockLimit)
+        if (player.Stock(tool) < player.Limits.FreeToolStock)
         {
             if (!NeedId.IsValid) NeedId = player.AddNeed(tool).Id;
             else if (NeedProducer() is { } v && !v.Production.Enabled) player.Village.SetProductionEnabled(v, true);
@@ -66,7 +62,7 @@ public sealed class LockSmith
     /// <summary>
     /// <c>LockSmith::GetNeedBuilding</c> S 0058d0c0: the village building of the production linked to the tool need.
     /// </summary>
-    Building? NeedProducer()
+    public Building? NeedProducer()
     {
         var need = player.NeedsA.GetValueOrDefault(NeedId) ?? player.NeedsB.GetValueOrDefault(NeedId);
         return need?.Production?.Building?.Village;
@@ -74,6 +70,7 @@ public sealed class LockSmith
 
     /// <summary>
     /// <c>LockSmith::Store</c> S 0058d000: the tag <c>AI LockSmith</c> v0, active, the need's Unique.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -84,6 +81,7 @@ public sealed class LockSmith
 
     /// <summary>
     /// <c>LockSmith::Load</c> S 0058d040.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {

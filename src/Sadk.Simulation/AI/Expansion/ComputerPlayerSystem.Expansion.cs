@@ -61,6 +61,7 @@ public sealed partial class ComputerPlayerSystem
 
     /// <summary>
     /// <c>NAI::System::CreatePlayers</c> S 00581830: the eight military maps (unsized, cursor (−1, −1)) and the two resource maps.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     void StartShared()
     {
@@ -99,6 +100,7 @@ public sealed partial class ComputerPlayerSystem
     /// <summary>
     /// The grid part shared by S 00582120 and S 005821f0: <c>LowResPosition(w + 7, h + 7)</c> as the size, the vector resized
     /// with zeros.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     void ResizeCellData()
     {
@@ -110,6 +112,7 @@ public sealed partial class ComputerPlayerSystem
 
     /// <summary>
     /// <c>MilitaryMap::UpdateStep</c> S 00586bb0 of an active slot.
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     void StepMilitaryMap(int slot)
     {
@@ -119,6 +122,7 @@ public sealed partial class ComputerPlayerSystem
     /// <summary>
     /// The tail of <c>NAI::System::Tick</c> S 00581a30: when the resource map is initialised, its step, and one low-res resource
     /// cell when <c>(cellsPerStep · tick) &amp; 15 == 0</c> (unsigned).
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     void StepResourceMaps()
     {

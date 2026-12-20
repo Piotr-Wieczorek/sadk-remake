@@ -11,7 +11,7 @@ namespace Sadk.Engine.Simulation;
 /// // per hit: strike.Top.Damage(new DamageQuery(...))
 /// ]]></code>
 /// </summary>
-/// <typeparam name="T">the rule's interface (<see cref="GameRuleAttribute"/>)</typeparam>
+/// <typeparam name="T">the rule's interface (<see cref="SlotAttribute"/>)</typeparam>
 [ModApi(Since = "0.3")]
 public sealed class RuleSlot<T> where T : class
 {

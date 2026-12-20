@@ -71,13 +71,15 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
         (new(@"^Soldier\.Order\.StreetFlag$"), "the street's start flag; the load derives it"),
         (new(@"^Soldier\.pending$|^Package\.Loaded(Flag|TargetBuilding)$"), "load scratch, cleared by the relink"),
         (new(@"^Player\.Arrangement\.groups\[\]\.Entries\[\]\.Used$"), "scratch within one order selection, false between ticks"),
+        (new(@"^AiPlayer\.NeedsConstruction\.(existingScratch|plannedScratch)\{\}$"), "the construction choice's scratch, emptied at each call"),
+        (new(@"^AiPlayer\.NeedCreation\.stageGoods\[\]$"), "the build order's stage goods, scratch: cleared before each stage's needs are asked"),
         (new(@"^Player\.BuildingCounts\{\}$"), "the count cache the player update refills"),
         (new(@"^Player\.(Stock|MobileStock)\.ChangeStamp$"), "a change counter the original never reads"),
         (new(@"^AiBuilding\.Is\w+$"), "from the building's type"),
         (new(@"^AiHarbor\.Cell$"), "the cell of the harbour's flag"),
         (new(@"^AiNeed\.Enable(Deposits|Fields)$"), "from the good"),
         (new(@"^AiPlayer\.StartContinentId$"), "the continent of the hashed start cell"),
-        (new(@"^AiPlayer\.((Cells\.(clearing\.Producer[AB]|depotCreation\.DepotType))|Construction\.(Hunter\.HunterType|SacrificeSite\.SacrificeGood|owners\[\]\.(ForesterType|ShipGood|ShipyardType))|FoodArrangement\.StoneMine|GoodsArrangement\.goods\[\]|Military\.((MilitaryCreation|Upgrade)\.Ranking\.rankToType\[\]|Casern\.CasernType|Catapults\.(BuildingType|ProductGood))|ProductionControl\.(constructionInputs\[\]|fishingProduct|plantedGood|secondCarrierId))$"),
+        (new(@"^AiPlayer\.((Cells\.(clearing\.Producer[AB]|depotCreation\.DepotType))|Construction\.(Hunter\.HunterType|SacrificeSite\.SacrificeGood|Forester\.ForesterType|Ships\.(ShipGood|ShipyardType))|FoodArrangement\.StoneMine|GoodsArrangement\.goods\[\]|Military\.((MilitaryCreation|Upgrade)\.Ranking\.rankToType\[\]|Casern\.CasernType|Catapults\.(BuildingType|ProductGood))|ProductionControl\.(constructionInputs\[\]|fishingProduct|plantedGood|secondCarrierId))$"),
             "looked up from the tribe and the registry at the activation and again by the load"),
         (new(@"^AiPlayer\.(LowResResourceAdds|ResourceAdds)\.width$"), "the map's"),
         (new(@"^AiPlayer\.SacrificeManager\.State\."), "rebuilt at the start of every sacrifice update (S 0059cf60), not saved"),
@@ -101,8 +103,12 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
             || typeof(SimSystem).IsAssignableFrom(t) || typeof(Delegate).IsAssignableFrom(t) || typeof(Type).IsAssignableFrom(t)
             || typeof(Sadk.Engine.Registry.Registry).IsAssignableFrom(t) || t.IsInterface || t.IsPointer
             || t.Name is "WalkWorld" or "AStar"    // the movement's services and the searches' scratch
-            || t.Name is "FlagSearchStamps";       // the street net's search stamps: a flag's effective mark is hashed, its
+            || t.Name is "FlagSearchStamps"        // the street net's search stamps: a flag's effective mark is hashed, its
                                                    // stamp table and change counter are the searches' bookkeeping
+            || t == typeof(Core.Game.Village.Orders.OrderCategory)    // a kind's resolved entry (mods.md §14.6), fixed
+                                                   // for the match as a definition is; an order hashes its category's id
+            || typeof(Sadk.Engine.Registry.DefSection).IsAssignableFrom(t);   // a definition's section (a computer player's
+                                                   // periods, AiPlayer.Periods): registry data, in the registry checksum
 
         /// <summary>
         /// An entity of its own: a field that references one is a link, and the entity's fields are named from its own type.

@@ -263,8 +263,9 @@ How the presentation uses these facilities [draft; suggestions forwarded by the 
   (category 3), ambience (category 0), interface and notifications (category 2: clicks, dialogs, the message list's
   sounds) and voice; ambience and voice are the remake's own splits of the original's `effectVol` and
   `interfaceVol`, so turning the notifications down never silences the campaign speech. The sound table is the
-  registry's `sound` records, file references resolve through the virtual file system, and the menu tracks and the
-  battle record are data (`audio/music.xml`). The battle loop's hold after the last fight (20 s) counts real seconds, as the
+  registry's `sound` records, file references resolve through the virtual file system, the menu tracks and the
+  battle record are data (`audio/music.xml`), and so are the interface's sounds by role (`audio/ui.xml`: the widgets play
+  `UiSounds.Click`, `.Dialog`, …, the document names each role's sound, the original's code constants in core.game's). The battle loop's hold after the last fight (20 s) counts real seconds, as the
   playlist and the fades do; the original counts simulation seconds (S 0078c0e0), which at game speed 20 is one second.
   - **Channels** [implemented, sadk-remake bed9379]: the original's interface player never stops its channels
     (`UiSoundPlayer::PruneChannels` S 0056f550 only drops ended ones from its list); FMOD frees a channel when its
@@ -293,6 +294,13 @@ How the presentation uses these facilities [draft; suggestions forwarded by the 
     `AudioStreamSynchronized` are set from the main thread. An `AudioEffect` or an `AudioStreamGenerator` written in C#
     would run managed code on the mixing thread, which a collection of the .NET heap stops: a gap instead of a step
     [inferred]. Measured numbers: `tools/audio-probe/README.md` and docs/known-bugs.md.
+  - **The audio's decisions are presentation rules** [implemented, 0.4.0] ([mod-api.md](mod-api.md) M2): whether an
+    effect starts (`audio.audible`), an emitter channel's target volume (`audio.emitterTarget`), the ducking
+    (`audio.ducking`), the playlist's next track (`audio.pickTrack`) and the battle music's step (`audio.battleMusic`)
+    are asked of the mod set's rules (`SoundSystem.Rules`, `AudioRules`), whose base is core.game's `CoreGame…` port of
+    the original's code; the players keep the mechanics (channels, fades, priorities, variants). Every sound started is a
+    `SoundStarted` for the consumers of `SoundEvents.Started` in the current registry scope; `--trace-audio` writes its
+    lines from the same moment.
   - **The match's audio is engine code** [implemented, sadk-remake bed9379]: `MatchAudio` (listener, game speed,
     pause, the menu/match hand-over) and `GameMusicState` (the tribe and battle music) live in
     `Sadk.Presentation/Audio` and read players through the engine view `IPlayerContactsView`; `MatchAudio.Close`
@@ -316,7 +324,7 @@ How the presentation uses these facilities [draft; suggestions forwarded by the 
   than 0.07 s of still hover, follows the cursor, closes with the original's 0.2 s eased fade on any mouse button or on
   leaving the widget, and keeps one popup per kind. Godot's tooltip window is freed at once, so the original's timing
   and fade-out cannot be had from it, and Godot 4.7 calls `_MakeCustomTooltip` with an empty text on every control that
-  overrides it. The rich tips are an open registry of kinds (`UiTips.RegisterProvider`), so a mod adds kinds or
+  overrides it. The rich tips are an open registry of kinds (`UiTips.Providers`, mods.md §14.5), so a mod adds kinds or
   replaces the original's five (building, sacrifice, good, soldier, info-box building). Plain Godot controls given a
   `TooltipText` still show Godot's tooltip.
 - **UI styling**: `Theme` resources, referenced by the XML layouts and replaceable or patchable by mods like any other

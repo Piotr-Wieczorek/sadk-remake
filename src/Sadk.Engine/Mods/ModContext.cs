@@ -9,9 +9,11 @@ namespace Sadk.Engine.Mods;
 /// <summary>
 /// What a mod's entry point gets (mods.md §7.2): its id, log, Harmony instance (id = mod id) and the registration
 /// APIs. Every registration is recorded with the mod as owner, so the engine can take it back when the mod set is
-/// unloaded (in-process, decision 2026-10-15). A registration of an open registry that hands back an <see cref="IDisposable"/>
-/// (a map layer, a character family, a rich tip, a render global, a <see cref="NamedRegistry{T}"/> entry) is given to
-/// <see cref="Own{T}"/> and taken back with the set, also when the mod's load failed.
+/// unloaded (in-process, decision 2026-10-15). An entry of an open registry (a map layer, a HUD widget, an info box, a
+/// character family, a rich tip) is registered with <see cref="Register{T}"/> and is the mod's by construction: it goes with
+/// the mod, with no handle to keep. Only what the mod makes itself and must undo (a render global, an input action, an event
+/// subscription wrapped in a disposable) is given to <see cref="Own{T}"/> and taken back with the set, also when the mod's
+/// load failed.
 /// </summary>
 [ModApi]
 public sealed class ModContext
@@ -55,19 +57,38 @@ public sealed class ModContext
     public MapGate? Maps { get; init; }
 
     /// <summary>
-    /// Always 0: the original's build checksum (<c>GameData_ComputeBuildChecksum</c> S 005ab800) was the join hash of matches
-    /// with the original client, which the remake no longer plays with. A remake's join hash is
-    /// <c>NetSession.ContentHash</c> of the match identity (<c>MatchIdentity.Of</c>).
-    /// </summary>
-    [Obsolete("always 0: the remake plays only with remakes; a join hash is NetSession.ContentHash(MatchIdentity.Of(ctx.Simulation, ctx.Registry)); removed in 0.4", DiagnosticId = "SADK0001")]
-    public uint OriginalBuildChecksum { get => 0; init { } }
-
-    /// <summary>
     /// The mod's own folder in the virtual file system (<c>mods/&lt;id&gt;/</c>, assets.md §5.2).
     /// </summary>
     public string Folder => $"mods/{Manifest.Id}";
 
     public string Id => Manifest.Id;
+
+    /// <summary>
+    /// The mod set's services by type (mods.md §7.2): what the engine offers every mod (the set's <see cref="ModSettings"/>,
+    /// <see cref="Registry.Registry"/>, <see cref="VirtualFileSystem"/>, <see cref="RegistrySet"/> and, where the run has them,
+    /// <see cref="AssetCache"/>, <see cref="Text.TextService"/>, <see cref="MapGate"/> and <see cref="MapAdmission"/>; from the
+    /// set's load on also its <see cref="Sadk.Engine.Simulation.SimulationCatalog"/> and <see cref="PresentationDocuments"/>) and
+    /// what a mod offers the others. A class of a mod that the engine makes (a mode, an overlay, a handler, a registry entry)
+    /// gets them as constructor parameters (<see cref="ModObjects"/>). The services go with the set.
+    /// <code><![CDATA[
+    /// // OnLoad of the mod that offers it
+    /// ctx.Services.Provide<IWeatherForecast>(new Forecast());
+    /// // a mode of a mod that depends on it
+    /// public sealed class ForecastMode(IWeatherForecast forecast, ModSettings settings) : IMode { ... }
+    /// ]]></code>
+    /// </summary>
+    public ServiceContainer Services { get; init; } = new();
+
+    /// <summary>
+    /// What a map's C# script is compiled with, as the set's mods register it (docs/remake/map-editor.md §6.2,
+    /// <see cref="MapScriptSurface"/>): the namespaces every file sees, the classes a script derives from and the types a script
+    /// may not declare. core.game registers its own here as any mod does.
+    /// <code><![CDATA[
+    /// ctx.MapScripts.AddUsing("Vikings.Scripting");
+    /// ctx.MapScripts.AddBaseClass(typeof(VikingMapScript), "AfterRaid");
+    /// ]]></code>
+    /// </summary>
+    public MapScriptSurface MapScripts { get; init; } = new();
 
     /// <summary>
     /// The mod set's registry (mods.md §6.4): filled by the data stage, frozen before any mode or overlay is made, so client
@@ -127,6 +148,14 @@ public sealed class ModContext
     /// </summary>
     public void AddSettingsStage(ISettingsStage stage) => SettingsStages.Add(stage);
 
+    internal List<ILoadCheck> LoadChecks { get; } = new();
+
+    /// <summary>
+    /// Adds a check of the loaded mod set (<see cref="ILoadCheck"/>): run once the registry is frozen and the set's
+    /// simulation code is collected; its errors are the load's.
+    /// </summary>
+    public void AddLoadCheck(ILoadCheck check) => LoadChecks.Add(check);
+
     /// <summary>
     /// A Lua library for every new state of a context (<c>properties</c> for the data stage, <c>logic</c> for matches): a class
     /// with <c>[LuaLibrary]</c> and <c>[LuaFunction]</c> attributes (lua.md §10), installed as a global table. A binding whose
@@ -173,10 +202,59 @@ public sealed class ModContext
     public void AddAssetLoader(IAssetLoader loader) => AssetLoaders.Add(loader);
 
     /// <summary>
+    /// An importer of a format of the original's (assets.md §5.2): the files of mods' <c>assets/</c> with its extensions go
+    /// through it before they are loaded. It goes with the mod.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void AddAssetImporter(IAssetImporter importer) => AssetImporters.Add(importer);
+
+    internal readonly List<IAssetImporter> AssetImporters = new();
+
+    /// <summary>
+    /// The mod set's registries (docs/remake/mods.md §14.5): every open registry of the presentation, the engine's, core.game's
+    /// and the mods' alike, by its key. A mod registers with <see cref="Register{T}"/>; it reads here what the set holds.
+    /// </summary>
+    public RegistrySet Registries { get; init; } = RegistrySet.Current;
+
+    /// <summary>
+    /// The mod set's registries with this mod as the owner of what is registered: what a helper that registers several
+    /// entries takes (<c>BaseHudWidgets.Register(ctx.Registrar)</c>).
+    /// </summary>
+    public Registrar Registrar => new(Registries, Id);
+
+    /// <summary>
+    /// Registers an entry of an open registry for this mod, over any earlier entry of the name (mods.md §14.5). The entry is
+    /// the mod's: it is taken away when the mod set is unloaded, and the entry it covered is back. The result takes it away
+    /// earlier; nobody needs to keep it.
+    /// <code><![CDATA[
+    /// ctx.Register(HudWidgets.Registry, "mymod.btHello", () => new HelloButton(), order: 1000);
+    /// ctx.Register(MapLayers.Registry, "mymod.grid", () => new GridLayer(), order: 500);
+    /// ctx.Register(InfoBoxes.Registry, box.Name, box);
+    /// ]]></code>
+    /// </summary>
+    /// <param name="key">the registry (a static field of the type that owns it)</param>
+    /// <param name="name">the entry's name: the mod's id and a word for its own, a registered name to replace that entry</param>
+    /// <param name="value">the entry</param>
+    /// <param name="order">the entry's order in its registry (lower first)</param>
+    /// <param name="after">the name of an entry to be listed right after, or null</param>
+    /// <param name="before">the name of an entry to be listed right before, or null</param>
+    public IDisposable Register<T>(RegistryKey<T> key, string name, T value, int? order = null, string? after = null, string? before = null) =>
+        Registries.Register(key, name, value, Id, order, after, before);
+
+    /// <summary>
+    /// Registers a wrapper of the entry of a name for this mod (mods.md §14.5): <paramref name="wrap"/> gets the entry in place
+    /// and returns the entry in effect, so the mod changes another's entry without replacing it. It goes with the mod.
+    /// <code><![CDATA[
+    /// ctx.Wrap(HudWidgets.Registry, "btSpeed", below => () => new Framed(below()));
+    /// ]]></code>
+    /// </summary>
+    public IDisposable Wrap<T>(RegistryKey<T> key, string name, Func<T, T> wrap) => Registries.Wrap(key, name, wrap, Id);
+
+    /// <summary>
     /// Hands a registration to the engine: it is disposed when the mod set is unloaded, after the mod's <c>OnUnload</c>, the
     /// last one handed over first; also when the set's load failed and no <c>OnUnload</c> runs.
     /// <code><![CDATA[
-    /// ctx.Own(WorldLayers.Register("core.game.map", "mymod.grid", 500, () => new GridLayer()));
+    /// ctx.Own(RenderGlobals.Declare("mymod_tint", RenderingServer.GlobalShaderParameterType.Color, Colors.White));
     /// ]]></code>
     /// </summary>
     public T Own<T>(T registration) where T : IDisposable

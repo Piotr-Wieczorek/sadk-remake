@@ -14,6 +14,7 @@ public sealed partial class Projectile
     /// <c>MilitaryProjectile::Store</c> S 00572e50: tag <c>Military Projectile</c> v1, unique, i32 type, u32 flight ticks, u32
     /// elapsed ticks, the target (<c>StoreAsTarget</c> S 005730a0: the tag <c>Military Projectile Target</c> v0 before the owner
     /// record), the source, i32 damage.
+    /// [decision: closed — format]
     /// </summary>
     internal void Save(SaveWriter w, ulong? next = null)
     {
@@ -60,6 +61,7 @@ public sealed partial class ProjectileOwner
     /// <summary>
     /// <c>ProjectileOwner::Store</c> S 00570560: tag <c>Military Projectile Owner</c> v0, i32 kind, the building reference, the
     /// settler reference, the cell, i32 player.
+    /// [decision: closed — format]
     /// </summary>
     internal void Save(SaveWriter w)
     {

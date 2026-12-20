@@ -147,7 +147,7 @@ public sealed class PlacementRuleTests
         Assert.Null(catalog.Named.Record);
         var h = Types(3);
         var errors = new Diagnostics();
-        PlacementRules.Check(catalog, h.Registry, errors);
+        SlotUses.Check(h.Registry, catalog.Named, errors);
         Assert.Empty(errors);
 
         var bad = new PropertiesHarness();
@@ -156,7 +156,7 @@ public sealed class PlacementRuleTests
         bad.Registry.Get<BuildingDef>(BaseKinds.Building, "b").Placement.Rules.Add(new SlotUse(NearWater.Name));
         bad.Registry.Get<BuildingDef>(BaseKinds.Building, "c").Placement.Rules.Add(new SlotUse(NearWater.Name, ("distance", "far")));
         bad.Registry.Freeze();
-        PlacementRules.Check(catalog, bad.Registry, errors);
+        SlotUses.Check(bad.Registry, catalog.Named, errors);
         Assert.Contains("[base] building 'a': unknown placement rule 'placement.nearLava'", errors.Texts());
         Assert.Contains(errors.Texts(), e => e.StartsWith("[base] building 'b': placement rule placement.nearWater:") && e.Contains("distance is missing"));
         Assert.Contains(errors.Texts(), e => e.StartsWith("[base] building 'c': placement rule placement.nearWater(distance=far):") && e.Contains("distance=\"far\""));
@@ -171,7 +171,7 @@ public sealed class PlacementRuleTests
         var c = SimKit.Build(new[] { SimKit.CoreGame, SimulationSource.Of("test", typeof(SimTestTypes.LooseRule),
             typeof(SimTestTypes.AbstractRule), typeof(SimTestTypes.RuleWithArgument), typeof(SimTestTypes.NamelessRule),
             typeof(SimTestTypes.TwiceRuleA), typeof(SimTestTypes.TwiceRuleB)) });
-        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.LooseRule") && e.Contains("exactly one named contract"));
+        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.LooseRule") && e.Contains("exactly one slot interface"));
         Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.AbstractRule") && e.Contains("must be concrete"));
         Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.RuleWithArgument") && e.Contains("needs a public constructor"));
         Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.StartsWith("[test] SimTestTypes.NamelessRule") && e.Contains("needs a name"));

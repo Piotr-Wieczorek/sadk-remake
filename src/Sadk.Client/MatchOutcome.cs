@@ -1,15 +1,33 @@
-using Godot;
 using Sadk.Engine.Simulation;
 using Sadk.Presentation.Campaign;
+using Sadk.Session;
 
 namespace Core.Game.Rendering;
 
-/// <remarks>
-/// <para>
+/// <summary>
+/// The match's end as the HUD tells it to the local player (<see cref="MatchOutcome"/>), a service of the match
+/// (<see cref="MatchContext.Services"/>) while the part <see cref="BaseMatchParts.GameEnd"/> stands.
+/// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
+public interface IMatchOutcome
+{
+    /// <summary>
+    /// Whether the match has ended for the local player: won, lost or eliminated (the end dialog opened).
+    /// </summary>
+    bool Ended { get; }
+
+    /// <summary>
+    /// The map recorded as completed for the local player and the victory dialog opened, without the simulation (the typed
+    /// cheat <c>DontWantToLose</c>); nothing once the match has ended for the local player.
+    /// </summary>
+    void CompleteLocally();
+}
+
+/// <summary>
 /// The match's end as the HUD tells it to the local player: the original opens its victory or defeat screen from the victory
 /// state of its local player (nMenu::Game::Update S 005efea0; players-victory.md §5): the dialogs of menuGameEnd.xml
-/// (Hud.GameEndDialog), whose btEnd leaves the match. The debug panel also says it in one line.
-/// </para>
+/// (<see cref="Hud.GameEndDialog"/>), whose btEnd leaves the match. The debug panel also says it in one line
+/// (<see cref="MatchView.ShowOutcome"/>).
 /// <para>
 /// The profile's map state (<see cref="UserMapStates"/>, app-shell.md §3.8) carries the win: every world load marks the map
 /// started (<c>UserMapStates_MarkCurrentMapStarted</c> S 0057b270), a win of the local player records it completed with the
@@ -20,28 +38,52 @@ namespace Core.Game.Rendering;
 /// both load the same texts (<c>wonTitle</c>, <c>wonDesc</c>, S 00600c50), so the remake's one dialog is either. The main menu's
 /// campaign panel reads the states for its unlock rule and badges.
 /// </para>
-/// </remarks>
-public sealed partial class MatchView
+/// </summary>
+public sealed class MatchOutcome : IMatchOutcome
 {
-    readonly Label outcome = new() { Visible = false };
-    Hud.GameEndDialog? gameEnd;
+    readonly MatchContext c;
+    readonly Hud.GameEndDialog dialog;
 
     /// <summary>
     /// The map's name (<c>MapInfo +0x24</c>), the key of its record in the profile; null when the world has none.
     /// </summary>
-    string? profileMap;
+    readonly string? profileMap;
 
     /// <summary>
     /// The local player's difficulty (<c>Player +0xec</c>, the start descriptor's <c>+0x20</c>) and the match's win condition
     /// (<c>MapInfo +0x1c8</c>), which a win records.
     /// </summary>
-    Func<int> localDifficulty = () => UserProfile.DefaultDifficulty;
-    int winCondition = 4;
+    readonly Func<int> localDifficulty;
+    readonly int winCondition;
 
     /// <summary>
     /// A completion shown without a map name to keep it under (the dialog opens once).
     /// </summary>
     bool completionShown;
+
+    /// <summary>
+    /// The end-of-game dialogs (<c>menuGameEnd.xml</c>) with the statistics panel they show over the HUD's root; leaving through
+    /// them goes the back button's way. The match's map is marked started in the profile here (S 0057b270, at every world load:
+    /// a new match's and a save's).
+    /// </summary>
+    public MatchOutcome(MatchContext c, Hud.StatisticsPanel? statistics)
+    {
+        this.c = c;
+        dialog = new Hud.GameEndDialog(c.PanelUi, c.Render.Document(Hud.GameEndDialog.LayoutFile), statistics);
+        dialog.Leave += () => c.Intents.Emit(c.Back);
+        c.Ui.AddChild(dialog);
+        profileMap = c.MapInfo.Name is { Length: > 0 } name ? name : null;
+        localDifficulty = () => c.Players.IsActive(c.Local) ? c.Players.Of(c.Local).State : UserProfile.DefaultDifficulty;
+        winCondition = c.Setup.WinCondition;
+        if (profileMap is { } map) UserProfile.Current.MapStates.MarkStarted(map);
+    }
+
+    /// <summary>
+    /// The end dialogs.
+    /// </summary>
+    public Hud.GameEndDialog Dialog => dialog;
+
+    public bool Ended { get; private set; }
 
     /// <summary>
     /// The typed cheat <c>DontWantToLose</c> (S 005ec340): the original records the map as completed in the user profile
@@ -50,9 +92,9 @@ public sealed partial class MatchView
     /// pending completion once (map state 0 → 1), after the local player's defeat, which it tests first. Local only: the
     /// simulation goes on; the profile keeps the completion, so the campaign's next maps unlock.
     /// </summary>
-    internal void CompleteMapLocally()
+    public void CompleteLocally()
     {
-        if (outcome.Visible) return;
+        if (Ended) return;
         RecordCompletion();
         ShowPendingCompletion();
     }
@@ -78,59 +120,54 @@ public sealed partial class MatchView
             if (completionShown) return;
             completionShown = true;
         }
-        outcome.Text = "!core.game.match.victory";
-        outcome.Visible = true;
-        OpenGameEnd(true);
+        Show("!core.game.match.victory");
+        Open(true);
     }
 
     // the end dialog over the HUD, shown again for it when it was hidden (MatchView.HideHud)
-    void OpenGameEnd(bool won)
+    void Open(bool won)
     {
-        RevealHud();
-        gameEnd?.Open(won);
+        c.View.RevealHud();
+        dialog.Open(won);
+    }
+
+    void Show(string key)
+    {
+        Ended = true;
+        c.View.ShowOutcome(key);
     }
 
     /// <summary>
-    /// The end-of-game dialogs (<c>menuGameEnd.xml</c>) with the statistics panel they show; leaving through them goes the back
-    /// button's way. Bound as the target of <c>core.game.gameend…</c> until the returned undo. The match's map is marked started
-    /// in the profile here (S 0057b270, at every world load: a new match's and a save's).
+    /// A tick record's victory events (the record consumer <see cref="BaseRecordConsumers.Outcome"/>).
     /// </summary>
-    IDisposable InstallGameEnd(MatchContext c, Hud.StatisticsPanel? statistics)
+    public void Apply(TickRecord record)
     {
-        var dialog = gameEnd = new Hud.GameEndDialog(c.PanelUi, c.Render.Document(Hud.GameEndDialog.LayoutFile), statistics);
-        dialog.Leave += () => c.Intents.Emit(c.Back);
-        c.Ui.AddChild(dialog);
-        profileMap = c.MapInfo.Name is { Length: > 0 } name ? name : null;
-        localDifficulty = () => c.Players.IsActive(c.Local) ? c.Players.Of(c.Local).State : UserProfile.DefaultDifficulty;
-        winCondition = c.Setup.WinCondition;
-        if (profileMap is { } map) UserProfile.Current.MapStates.MarkStarted(map);
-        return c.Handlers.BindGameEnd(dialog);
+        foreach (var e in record.Events.Span) Apply(e);
     }
 
-    void ApplyOutcome(SimEvent e)
+    void Apply(SimEvent e)
     {
+        int local = c.Seat.Slot;
         switch (e)
         {
             case MatchDecided d:
-                bool won = d.Winners.Contains(seat.Slot);
+                bool won = d.Winners.Contains(local);
                 if (won)
                 {
                     // DeclareWinner step 3 (won[local] == 1): the completion recorded, then the victory dialog for it
                     // (also after the local player's elimination, when its side wins)
                     RecordCompletion();
                     ShowPendingCompletion();
-                    outcome.Text = "!core.game.match.victory";
-                    outcome.Visible = true;
+                    Show("!core.game.match.victory");
                     break;
                 }
-                outcome.Text = "!core.game.match.defeat";
-                if (!outcome.Visible) OpenGameEnd(false);
-                outcome.Visible = true;
+                bool ended = Ended;
+                Show("!core.game.match.defeat");
+                if (!ended) Open(false);
                 break;
-            case PlayerDefeated { WasActive: true } d when d.Index == seat.Slot && !outcome.Visible:
-                outcome.Text = "!core.game.match.eliminated";
-                outcome.Visible = true;
-                OpenGameEnd(false);
+            case PlayerDefeated { WasActive: true } d when d.Index == local && !Ended:
+                Show("!core.game.match.eliminated");
+                Open(false);
                 break;
         }
     }

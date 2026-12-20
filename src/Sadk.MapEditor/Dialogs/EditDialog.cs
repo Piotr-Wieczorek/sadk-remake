@@ -40,7 +40,7 @@ namespace Core.MapEditor.Dialogs;
 ///         return null;
 ///     }
 /// }
-/// ctx.Own(MapEditorParts.Dialogs.Register(new EditorDialogType("mymod.raise", "!mymod.raise", 900, c => new RaiseDialog(c))));
+/// ctx.Own(to.Register(MapEditorParts.Dialogs, new EditorDialogType("mymod.raise", "!mymod.raise", 900, c => new RaiseDialog(c))));
 /// ]]></code>
 /// </summary>
 [ModApi(Since = "0.3")]

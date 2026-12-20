@@ -1,0 +1,14 @@
+<!-- the mod's own layout: a frame with the mod's widget kind and a button whose action sends the mod's intent; the button's
+     caption in the mod's style (type 40) and the title in the mod's font -->
+<menu>
+  <panel controltype="container">
+    <deployment size="420 220" alignx="center" aligny="center" />
+    <title controltype="label"><deployment pos="20 16" /><text content="Layout test" font="UiKindsMod_Title" /></title>
+    <dial controltype="uikindsmod.dial" notches="7"><deployment pos="20 60" size="120 120" /></dial>
+    <btHello controltype="button" type="40" action="uikindsmod.hello?by=2" mapping="0 0 32 32">
+      <deployment alignx="right" aligny="bottom" offset="-20 -20" size="160 32" />
+      <shape texture="ui_ingame5" />
+      <text content="Hello" />
+    </btHello>
+  </panel>
+</menu>

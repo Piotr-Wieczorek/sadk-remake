@@ -7,6 +7,7 @@ using Core.Game.MapScript;
 using Core.Game.Statistics;
 using Core.Game.Victory;
 using Core.Game.Village;
+using Sadk.Engine.Content;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Simulation;
@@ -21,60 +22,78 @@ public sealed class HillMod : IMod
 {
     public void OnLoad(ModContext ctx)
     {
-        ctx.AddSettingsStage(new HillSettings());
         ctx.ExtendLuaTable(LuaContext.Match, new HillFunctions());
     }
 }
 
 /// <summary>
-/// The hill's startup settings, on core.game's GAME tab.
+/// The names of the hill's startup settings, on core.game's GAME tab: the switch is declared on <see cref="HillMatches"/>, the
+/// numbers on <see cref="HoldTheHill"/>.
 /// </summary>
-public sealed class HillSettings : ISettingsStage
+[OptionsSection("hill", Title = "!hill", Tab = "game")]
+public static class HillSettings
 {
     public const string HoldTheHill = "holdTheHill", Ticks = "hillTicks", Radius = "hillRadius", X = "hillX", Y = "hillY";
-
-    public void Declare(ModSettings settings)
-    {
-        settings.Section("hill", "!hill", tab: "game");
-        settings.Bool(HoldTheHill, false, SettingScope.Startup, "A match is won by holding the hill");
-        settings.Int(Ticks, 3000, 1, 100000, SettingScope.Startup, "The ticks the hill must be held");
-        settings.Int(Radius, 3, 0, 12, SettingScope.Startup, "The hill's radius in cells");
-        settings.Int(X, -1, -1, 4096, SettingScope.Startup, "The hill's column (-1: the map's middle)");
-        settings.Int(Y, -1, -1, 4096, SettingScope.Startup, "The hill's row (-1: the map's middle)");
-    }
 }
 
 /// <summary>
 /// With the setting on, every match but a scenario is a match for the hill.
 /// </summary>
-[Rule(Setting = HillSettings.HoldTheHill)]
+[SlotImplementation(Setting = HillSettings.HoldTheHill)]
+[StartupSetting(HillSettings.HoldTheHill, Default = false, Description = "A match is won by holding the hill")]
 public sealed class HillMatches(IVictoryConditionRule below) : VictoryConditionLayer(below)
 {
     public override string Condition(in VictoryConditionQuery q) => q.Mode == WinConditions.Scenario ? base.Condition(q) : HoldTheHill.Name;
 }
 
 /// <summary>
-/// What the hill remembers, saved with the match: per player the ticks it has held the hill without a break.
+/// What the hill remembers of a player: the ticks it has held the hill without a break (the player's component
+/// <c>hill.held</c>, attached at the condition's first count), saved, loaded and hashed with the match by the world's
+/// component store.
 /// </summary>
-[SimSystem("hill.state", Before = "core.game.victory")]
-public sealed class HillState : SimSystem
+[SlotImplementation(Name)]
+public sealed class HeldType : IComponentType
 {
-    [Saved] public int[] HeldTicks = new int[PlayerTable.SlotCount];
+    public const string Name = "hill.held";
+
+    public IEnumerable<string> CheckParameters(SlotUse use, Sadk.Engine.Registry.Registry registry) => Array.Empty<string>();
+
+    public ComponentState Create(in ComponentContext component) => new Held();
+}
+
+/// <summary>
+/// The ticks one player has held the hill without a break.
+/// </summary>
+public sealed class Held : SavedComponentState
+{
+    [Saved] public int Ticks { get; set; }
+
+    /// <summary>
+    /// The ticks the player has held the hill; 0 before the condition counted for it.
+    /// </summary>
+    public static int Of(World world, int player) => world.Components.Get<Held>(ComponentHolder.Player(player), HeldType.Name)?.Ticks ?? 0;
 }
 
 /// <summary>
 /// The victory condition: a player holds the hill while it owns more than half of the hill's cells; who holds it for
 /// <see cref="Ticks"/> ticks without a break wins. The quest shows the held ticks of the goal.
 /// </summary>
-[VictoryCondition(Name, Title = "Hold the hill")]
+[SlotImplementation(Name), VictoryConditionTitle("Hold the hill")]
 public sealed class HoldTheHill : VictoryCondition
 {
     public const string Name = "hill.hold";
 
-    [StartupSetting(HillSettings.Ticks)] public int Ticks { get; set; } = 3000;
-    [StartupSetting(HillSettings.Radius)] public int Radius { get; set; } = 3;
-    [StartupSetting(HillSettings.X)] public int X { get; set; } = -1;
-    [StartupSetting(HillSettings.Y)] public int Y { get; set; } = -1;
+    [StartupSetting(HillSettings.Ticks, Default = 3000, Min = 1, Max = 100000, Description = "The ticks the hill must be held")]
+    public int Ticks { get; set; }
+
+    [StartupSetting(HillSettings.Radius, Default = 3, Min = 0, Max = 12, Description = "The hill's radius in cells")]
+    public int Radius { get; set; }
+
+    [StartupSetting(HillSettings.X, Default = -1, Min = -1, Max = 4096, Description = "The hill's column (-1: the map's middle)")]
+    public int X { get; set; }
+
+    [StartupSetting(HillSettings.Y, Default = -1, Min = -1, Max = 4096, Description = "The hill's row (-1: the map's middle)")]
+    public int Y { get; set; }
 
     /// <summary>
     /// The hill's middle cell.
@@ -95,27 +114,30 @@ public sealed class HoldTheHill : VictoryCondition
             cells++;
             if (map.TerritoryAt(cell) == player) owned++;
         }
-        var held = c.World.System<HillState>().HeldTicks;
-        held[player] = cells > 0 && owned * 2 > cells ? held[player] + 1 : 0;
+        var held = c.World.Components.Ensure<Held>(ComponentHolder.Player(player), HeldType.Name)!;
+        held.Ticks = cells > 0 && owned * 2 > cells ? held.Ticks + 1 : 0;
     }
 
-    public override bool IsReached(in VictoryContext c, int player) => c.World.System<HillState>().HeldTicks[player] >= Ticks;
+    public override bool IsReached(in VictoryContext c, int player) => Held.Of(c.World, player) >= Ticks;
 
     public override (int Current, int Goal) Progress(in VictoryContext c, int player) =>
-        (Math.Min(c.World.System<HillState>().HeldTicks[player], Ticks), Ticks);
+        (Math.Min(Held.Of(c.World, player), Ticks), Ticks);
 
     public override bool ShowsProgress(in VictoryContext c) => true;
 }
 
 /// <summary>
-/// A statistics category: the ticks each player has held the hill, sampled with the productivity.
+/// A statistics series: the ticks each player has held the hill, sampled with the productivity (series 8, saved in the
+/// statistics records' tail).
 /// </summary>
-[SimSystem("hill.heldStat", After = "core.game.statistics")]
-public sealed class HeldTicksStatistic : StatisticCategory
+[SlotImplementation("hill.held")]
+public sealed class HeldTicksStatistic : StatisticSeriesKind
 {
+    public override int Id => 8;
+
     public override int Phase => 4;
 
-    protected override int Sample(int player) => World.System<HillState>().HeldTicks[player];
+    protected override int Sample(World world, int player) => Held.Of(world, player);
 }
 
 /// <summary>
@@ -129,8 +151,7 @@ public sealed class HillFunctions : MapScriptLibrary
     public LuaResult HeldTicks(LuaArgs a)
     {
         int player = a.Int(0);
-        if (!IsSlot(player) || Sys<HillState>() is not { } state) return LuaResult.None;
-        return LuaResult.Of(state.HeldTicks[player]);
+        return IsSlot(player) ? LuaResult.Of(Held.Of(World, player)) : LuaResult.None;
     }
 }
 
@@ -157,7 +178,7 @@ public sealed class WantBanners : SimSystem
 /// <summary>
 /// The computer players weigh banners as they weigh planks (a priority of 100 where the good names none for the tribe).
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class BannersMatter(IAiGoodPriorityRule below) : AiGoodPriorityLayer(below)
 {
     public override int Priority(in AiGoodPriorityQuery q)
@@ -171,7 +192,7 @@ public sealed class BannersMatter(IAiGoodPriorityRule below) : AiGoodPriorityLay
 /// A computer player defending the hill attacks only with twice the defenders' strength: the attack rule built on the one
 /// below (a candidate is too weak below a ratio of 4, the squared ratio of twice the strength).
 /// </summary>
-[Rule]
+[SlotImplementation]
 public sealed class CarefulAttackers(IAiAttackRule below) : AiAttackLayer(below)
 {
     public override bool TooWeak(in AiAttackQuery q) => q.Ratio < 4f || base.TooWeak(q);

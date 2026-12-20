@@ -25,7 +25,7 @@ namespace Core.Game.Sacrifices;
 /// context's <c>World.System&lt;T&gt;()</c>.
 /// </summary>
 [ModApi]
-[NamedContract(SacrificeEffectNames.Registry)]
+[Slot(SacrificeEffectNames.Registry, Pieces = true)]
 public interface ISacrificeEffect : ISlotUseCheck
 {
     /// <summary>
@@ -52,12 +52,19 @@ public interface ISacrificeEffect : ISlotUseCheck
     /// The one-shot action, on the first tick the sacrifice's progress reaches the effect's threshold.
     /// </summary>
     void Fire(in SacrificeEffectContext c);
+
+    /// <summary>
+    /// The good a named use of the effect gives the sacrificing player, if any (the computer players score a sacrifice by it,
+    /// <c>AiSacrificeState.GivenGood</c>); null by default.
+    /// </summary>
+    RegistryEntry? GivenGood(SlotUse use, Registry registry) => null;
 }
 
 /// <summary>
 /// Registers a sacrifice effect (<see cref="ISacrificeEffect"/>) under its name.
 /// </summary>
 [ModApi]
+[Obsolete(Sadk.Engine.Mods.DeprecatedNames.DerivedImplementation, DiagnosticId = Sadk.Engine.Mods.DeprecatedNames.DiagnosticId)]
 public sealed class SacrificeEffectAttribute(string name) : NamedAttribute(name);
 
 /// <summary>
@@ -149,20 +156,15 @@ static class SacrificeEffectValues
 /// before it) wraps that one when its constructor takes <see cref="ISacrificeEffect"/> (<see cref="StackedPiece{TSelf, TContract}"/>):
 /// then every member it does not override, and <c>base</c>, is the effect below.
 /// <code><![CDATA[
-/// [SacrificeEffect("alchemy.restoreDeposits")]              // <Effect use="alchemy.restoreDeposits"/>
+/// [SlotImplementation("alchemy.restoreDeposits")]              // <Effect use="alchemy.restoreDeposits"/>
 /// public sealed class RestoreDeposits : NamedSacrificeEffect
 /// {
 ///     public override void Fire(in SacrificeEffectContext c) =>
 ///         c.World.System<AlchemySystem>().Restore(c.Owner);
 /// }
 ///
-/// [SacrificeEffect("humanWave.superiority")]                // while it runs, for its target's table
-/// public sealed class Superiority : NamedSacrificeEffect
-/// {
-///     public override bool FiresOnce => false;
-///     public override void Modify(in SacrificeModifierContext c) =>
-///         c.Table.RaiseValue("humanWave.superiority", c.Arg1 / 100f);
-/// }
+/// [SlotImplementation("humanWave.superiority")]                // while it runs: the mod's modifier (ISacrificeModifier)
+/// public sealed class Superiority() : ModifierEffect("humanWave.superiority");
 /// ]]></code>
 /// </summary>
 [ModApi]
@@ -193,6 +195,9 @@ public abstract class NamedSacrificeEffect : StackedPiece<NamedSacrificeEffect, 
     /// <inheritdoc/>
     public virtual void Fire(in SacrificeEffectContext c) => Below?.Fire(c);
 
+    /// <inheritdoc/>
+    public virtual RegistryEntry? GivenGood(SlotUse use, Registry registry) => Below?.GivenGood(use, registry);
+
     /// <summary>
     /// The problems of a named use's parameters; the base checks <c>arg1</c>, <c>arg2</c> (integers) and <c>threshold</c>
     /// (a number), or asks the effect below.
@@ -213,45 +218,48 @@ public abstract class NamedSacrificeEffect : StackedPiece<NamedSacrificeEffect, 
 // ── The original's modifier types 0..14 (ApplyOwnEffect S 006630b0, ApplyHostileEffect S 006631e0) ────────────────────
 
 /// <summary>
-/// An effect of the original's modifier types (below 15): its part in the target's table, the own rule for the owner's
-/// own table, the hostile rule otherwise (<see cref="SacrificeModifiers"/>); it never fires.
+/// An effect that sets a sacrifice modifier (<see cref="ISacrificeModifier"/>, the original's types below 15 under their
+/// names, a mod's own): its part in the target's table, the modifier's own rule for the owner's own table, its hostile rule
+/// otherwise (<see cref="SacrificeModifiers.Apply"/>); it never fires.
 /// </summary>
 [ModApi]
-public abstract class ModifierEffect(SacrificeEffectType type) : NamedSacrificeEffect
+public abstract class ModifierEffect(string modifier) : NamedSacrificeEffect
 {
     /// <summary>
-    /// The modifier type, the index of the table's arrays.
+    /// The name of the modifier the effect sets (<see cref="SacrificeModifierNames"/>, a mod's own).
     /// </summary>
-    public SacrificeEffectType Type { get; } = type;
+    public string Modifier { get; } = modifier;
 
     /// <inheritdoc/>
     public override bool FiresOnce => false;
 
     /// <summary>
-    /// <c>ApplyEffectList</c> S 00663560 for one effect: <c>ApplyOwnEffect</c> S 006630b0 or <c>ApplyHostileEffect</c> S 006631e0.
+    /// <c>ApplyEffectList</c> S 00663560 for one effect: the modifier's rules (<c>ApplyOwnEffect</c> S 006630b0 or
+    /// <c>ApplyHostileEffect</c> S 006631e0 for the original's types).
     /// </summary>
+    /// <exception cref="InvalidOperationException">no mod of the match registers the modifier</exception>
     public override void Modify(in SacrificeModifierContext c)
     {
-        if (c.Own) c.Table.ApplyOwn(Type, c.Arg1);
-        else c.Table.ApplyHostile(Type, c.Arg1);
+        var kinds = c.Table.Kinds ?? throw new InvalidOperationException("the sacrifice modifiers are not resolved");
+        c.Table.Apply(kinds.Named(Modifier) ?? throw new InvalidOperationException($"the effect sets the sacrifice modifier {Modifier}, which no mod of the match registers"), c);
     }
 }
 
 #pragma warning disable CS1591 // the names say it: each is the original's type of that name
-[ModApi, SacrificeEffect("sacrifice.noEffect")] public class NoEffectModifier() : ModifierEffect(SacrificeEffectType.NoEffect);
-[ModApi, SacrificeEffect("sacrifice.carrierSpeed")] public class CarrierSpeedEffect() : ModifierEffect(SacrificeEffectType.CarrierSpeed);
-[ModApi, SacrificeEffect("sacrifice.soldierArmor")] public class SoldierArmorEffect() : ModifierEffect(SacrificeEffectType.SoldierArmor);
-[ModApi, SacrificeEffect("sacrifice.soldierDamage")] public class SoldierDamageEffect() : ModifierEffect(SacrificeEffectType.SoldierDamage);
-[ModApi, SacrificeEffect("sacrifice.productionSpeed")] public class ProductionSpeedEffect() : ModifierEffect(SacrificeEffectType.ProductionSpeed);
-[ModApi, SacrificeEffect("sacrifice.archerAttackSpeed")] public class ArcherAttackSpeedEffect() : ModifierEffect(SacrificeEffectType.ArcherAttackSpeed);
-[ModApi, SacrificeEffect("sacrifice.archerHitChance")] public class ArcherHitChanceEffect() : ModifierEffect(SacrificeEffectType.ArcherHitChance);
-[ModApi, SacrificeEffect("sacrifice.minerNeedNoFood")] public class MinerNeedNoFoodEffect() : ModifierEffect(SacrificeEffectType.MinerNeedNoFood);
-[ModApi, SacrificeEffect("sacrifice.soldierSpeed")] public class SoldierSpeedEffect() : ModifierEffect(SacrificeEffectType.SoldierSpeed);
-[ModApi, SacrificeEffect("sacrifice.shipSpeed")] public class ShipSpeedEffect() : ModifierEffect(SacrificeEffectType.ShipSpeed);
-[ModApi, SacrificeEffect("sacrifice.peaceTime")] public class PeaceTimeEffect() : ModifierEffect(SacrificeEffectType.PeaceTime);
-[ModApi, SacrificeEffect("sacrifice.buildingArmor")] public class BuildingArmorEffect() : ModifierEffect(SacrificeEffectType.BuildingArmor);
-[ModApi, SacrificeEffect("sacrifice.cornDoubleProduction")] public class CornDoubleProductionEffect() : ModifierEffect(SacrificeEffectType.CornDoubleProduction);
-[ModApi, SacrificeEffect("sacrifice.workerPause")] public class WorkerPauseEffect() : ModifierEffect(SacrificeEffectType.WorkerPause);
+[ModApi, SlotImplementation("sacrifice.noEffect")] public class NoEffectModifier() : ModifierEffect("sacrifice.noEffect");
+[ModApi, SlotImplementation("sacrifice.carrierSpeed")] public class CarrierSpeedEffect() : ModifierEffect("sacrifice.carrierSpeed");
+[ModApi, SlotImplementation("sacrifice.soldierArmor")] public class SoldierArmorEffect() : ModifierEffect("sacrifice.soldierArmor");
+[ModApi, SlotImplementation("sacrifice.soldierDamage")] public class SoldierDamageEffect() : ModifierEffect("sacrifice.soldierDamage");
+[ModApi, SlotImplementation("sacrifice.productionSpeed")] public class ProductionSpeedEffect() : ModifierEffect("sacrifice.productionSpeed");
+[ModApi, SlotImplementation("sacrifice.archerAttackSpeed")] public class ArcherAttackSpeedEffect() : ModifierEffect("sacrifice.archerAttackSpeed");
+[ModApi, SlotImplementation("sacrifice.archerHitChance")] public class ArcherHitChanceEffect() : ModifierEffect("sacrifice.archerHitChance");
+[ModApi, SlotImplementation("sacrifice.minerNeedNoFood")] public class MinerNeedNoFoodEffect() : ModifierEffect("sacrifice.minerNeedNoFood");
+[ModApi, SlotImplementation("sacrifice.soldierSpeed")] public class SoldierSpeedEffect() : ModifierEffect("sacrifice.soldierSpeed");
+[ModApi, SlotImplementation("sacrifice.shipSpeed")] public class ShipSpeedEffect() : ModifierEffect("sacrifice.shipSpeed");
+[ModApi, SlotImplementation("sacrifice.peaceTime")] public class PeaceTimeEffect() : ModifierEffect("sacrifice.peaceTime");
+[ModApi, SlotImplementation("sacrifice.buildingArmor")] public class BuildingArmorEffect() : ModifierEffect("sacrifice.buildingArmor");
+[ModApi, SlotImplementation("sacrifice.cornDoubleProduction")] public class CornDoubleProductionEffect() : ModifierEffect("sacrifice.cornDoubleProduction");
+[ModApi, SlotImplementation("sacrifice.workerPause")] public class WorkerPauseEffect() : ModifierEffect("sacrifice.workerPause");
 #pragma warning restore CS1591
 
 /// <summary>
@@ -259,8 +267,8 @@ public abstract class ModifierEffect(SacrificeEffectType type) : NamedSacrificeE
 /// the owner), and the territory recomputed when the sacrifice starts and when it ends (<c>StartToggleEffects</c> S 00661cf0,
 /// <c>StopToggleEffects</c> S 00661d60 → <c>Logic_RecalcTerritoryForPlayer</c> S 00538d10).
 /// </summary>
-[ModApi, SacrificeEffect("sacrifice.expandTerritory")]
-public class ExpandTerritoryEffect() : ModifierEffect(SacrificeEffectType.ExpandTerritory)
+[ModApi, SlotImplementation("sacrifice.expandTerritory")]
+public class ExpandTerritoryEffect() : ModifierEffect("sacrifice.expandTerritory")
 {
     /// <inheritdoc/>
     public override void Started(in SacrificeEffectContext c) => c.Sacrifices.RecalcTerritoryForPlayer(c.Owner, true);
@@ -274,14 +282,14 @@ public class ExpandTerritoryEffect() : ModifierEffect(SacrificeEffectType.Expand
 /// <summary>
 /// 1000, <c>Effect_FunctionSpawnSoldier</c>: <c>ApplyEffect</c> S 00660500 has no case for it; it fires and does nothing.
 /// </summary>
-[ModApi, SacrificeEffect("sacrifice.functionSpawnSoldier")]
+[ModApi, SlotImplementation("sacrifice.functionSpawnSoldier")]
 public class SpawnSoldierEffect : NamedSacrificeEffect;
 
 /// <summary>
 /// 1001, <c>Sacrifice::ApplyGiveGoods</c> S 0065ffc0: <c>arg2</c> units of good <c>arg1</c> into the building's output stock
 /// (<see cref="SacrificeSystem.GiveGoods"/>). A named use names the good by key: <c>good="plank"</c>.
 /// </summary>
-[ModApi, SacrificeEffect("sacrifice.functionGoodExchange")]
+[ModApi, SlotImplementation("sacrifice.functionGoodExchange")]
 public class GoodExchangeEffect : NamedSacrificeEffect
 {
     /// <inheritdoc/>
@@ -291,6 +299,13 @@ public class GoodExchangeEffect : NamedSacrificeEffect
             : c.Use?.Get("good") is { } key && c.World.Registry is { } r && r.TryGet(BaseKinds.Good, key, out var e) ? e : null;
         c.Sacrifices.GiveGoods(c.Sacrifice, good, c.Arg2);
     }
+
+    /// <summary>
+    /// The good the use names (<c>good="plank"</c>), or the one below's.
+    /// </summary>
+    public override RegistryEntry? GivenGood(SlotUse use, Registry registry) =>
+        Below is not null ? base.GivenGood(use, registry)
+        : use.Get("good") is { } key && registry.TryGet(BaseKinds.Good, key, out var good) ? good : null;
 
     /// <inheritdoc/>
     public override IEnumerable<string> CheckParameters(SlotUse use, Registry registry)
@@ -304,7 +319,7 @@ public class GoodExchangeEffect : NamedSacrificeEffect
 /// <summary>
 /// 1003, <c>Sacrifice::ApplyHealOwnUnits</c> S 00660270 (<see cref="SacrificeSystem.HealOwnUnits"/>).
 /// </summary>
-[ModApi, SacrificeEffect("sacrifice.functionSoldierHeal")]
+[ModApi, SlotImplementation("sacrifice.functionSoldierHeal")]
 public class SoldierHealEffect : NamedSacrificeEffect
 {
     /// <inheritdoc/>
@@ -314,7 +329,7 @@ public class SoldierHealEffect : NamedSacrificeEffect
 /// <summary>
 /// 1004, <c>Sacrifice::ApplyRevealTargetBuildings</c> S 00660190 (<see cref="SacrificeSystem.RevealTargetBuildings"/>).
 /// </summary>
-[ModApi, SacrificeEffect("sacrifice.functionExploreEnemy")]
+[ModApi, SlotImplementation("sacrifice.functionExploreEnemy")]
 public class ExploreEnemyEffect : NamedSacrificeEffect
 {
     /// <inheritdoc/>
@@ -325,7 +340,7 @@ public class ExploreEnemyEffect : NamedSacrificeEffect
 /// 1005, <c>Sacrifice::ApplyRevealHarbors</c> S 00660100: every harbour, a disc of <c>arg1</c> explored
 /// (<see cref="SacrificeSystem.RevealHarbours"/>).
 /// </summary>
-[ModApi, SacrificeEffect("sacrifice.functionExploreHarbors")]
+[ModApi, SlotImplementation("sacrifice.functionExploreHarbors")]
 public class ExploreHarborsEffect : NamedSacrificeEffect
 {
     /// <inheritdoc/>
@@ -335,7 +350,7 @@ public class ExploreHarborsEffect : NamedSacrificeEffect
 /// <summary>
 /// 1006, <c>FunctionRunScript</c> S 005b2410: the map script's <c>sacrifice_execute(definition id)</c>.
 /// </summary>
-[ModApi, SacrificeEffect("sacrifice.functionRunScript")]
+[ModApi, SlotImplementation("sacrifice.functionRunScript")]
 public class RunScriptEffect : NamedSacrificeEffect
 {
     /// <inheritdoc/>
@@ -345,7 +360,7 @@ public class RunScriptEffect : NamedSacrificeEffect
 /// <summary>
 /// 1007, <c>Sacrifice::ApplyRevealMap</c> S 00660020: the whole map explored for the owner.
 /// </summary>
-[ModApi, SacrificeEffect("sacrifice.functionExploreMap")]
+[ModApi, SlotImplementation("sacrifice.functionExploreMap")]
 public class ExploreMapEffect : NamedSacrificeEffect
 {
     /// <inheritdoc/>
@@ -358,7 +373,7 @@ public class ExploreMapEffect : NamedSacrificeEffect
 /// derive from this class, wrap the effect before it (a constructor taking <see cref="ISacrificeEffect"/>) and register it
 /// under the same name; <c>base.Sinks</c> asks the mods below.
 /// </summary>
-[ModApi, SacrificeEffect("sacrifice.functionDestroyShips")]
+[ModApi, SlotImplementation("sacrifice.functionDestroyShips")]
 public class DestroyShipsEffect : NamedSacrificeEffect
 {
     /// <summary>
@@ -424,8 +439,9 @@ public static class SacrificeExtensions
             (sacrifice.Entry ?? throw new ArgumentException("the sacrifice is no registry entry's definition", nameof(sacrifice))).Id, notify);
 
     /// <summary>
-    /// The player's modifier table (<see cref="SacrificeSystem.Modifiers"/>), whose named values a mod's effect sets
-    /// (<see cref="SacrificeModifiers.Value"/>).
+    /// The player's modifier table (<see cref="SacrificeSystem.Modifiers"/>), whose modifiers a mod's rules read
+    /// (<see cref="SacrificeModifiers.Effective(SacrificeModifier)"/>, the modifier found once in
+    /// <see cref="SacrificeSystem.ModifierKinds"/>).
     /// </summary>
     public static SacrificeModifiers SacrificeModifiers(this World world, int player) => world.System<SacrificeSystem>().Modifiers(player);
 }

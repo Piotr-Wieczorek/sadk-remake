@@ -17,9 +17,19 @@ namespace Sadk.Tests.Simulation;
 public sealed class RuleLayerTests
 {
     /// <summary>
-    /// The assemblies that declare the game's rules: the engine's and core.game's.
+    /// The assemblies that declare the game's rules: the engine's and core.game's, the presentation rules' too (the engine's
+    /// presentation and core.game's client code).
     /// </summary>
-    static IEnumerable<Assembly> RuleAssemblies() => new[] { typeof(RuleSet).Assembly, typeof(Core.Game.CoreGameMod).Assembly };
+    static IEnumerable<Assembly> RuleAssemblies() => new[]
+    {
+        typeof(RuleSet).Assembly, typeof(Core.Game.CoreGameMod).Assembly,
+        typeof(Sadk.Presentation.Audio.AudioService).Assembly, typeof(Core.Game.Rendering.Audio.CoreGameAudible).Assembly,
+    };
+
+    /// <summary>
+    /// The name of the simulation or presentation rule a type declares, or null.
+    /// </summary>
+    static string? RuleName(Type t) => RuleSet.NameOf(t) ?? PresentationRules.NameOf(t);
 
     /// <summary>
     /// The rule a layer class is for: <c>TRule</c> when the class derives from <see cref="StackedRule{TRule}"/> directly.
@@ -40,7 +50,7 @@ public sealed class RuleLayerTests
     public void EveryGameRuleHasExactlyOneLayerClass()
     {
         var types = RuleAssemblies().SelectMany(a => a.GetTypes()).ToList();
-        var contracts = types.Where(t => RuleSet.NameOf(t) is not null).ToList();
+        var contracts = types.Where(t => RuleName(t) is not null).ToList();
         Assert.True(contracts.Count >= 20, $"{contracts.Count} rules");
         var layers = types.Where(t => t.IsClass && RuleOf(t) is not null).ToList();
         var problems = new List<string>();
@@ -49,7 +59,7 @@ public sealed class RuleLayerTests
             var mine = layers.Where(l => RuleOf(l) == contract).ToList();
             if (mine.Count != 1)
             {
-                problems.Add($"{RuleSet.NameOf(contract)} ({contract.Name}) has {mine.Count} layer classes: {string.Join(", ", mine.Select(l => l.FullName))}");
+                problems.Add($"{RuleName(contract)} ({contract.Name}) has {mine.Count} layer classes: {string.Join(", ", mine.Select(l => l.FullName))}");
                 continue;
             }
             var layer = mine[0];
@@ -229,9 +239,7 @@ public sealed class RuleLayerTests
                 ("highestfirst", typeof(global::HighestFirst.HighestFirstMod).Assembly),
             };
             var settings = new ModSettings();
-            foreach (var (id, code) in mods)
-                foreach (var stage in code.GetTypes().Where(t => typeof(ISettingsStage).IsAssignableFrom(t) && !t.IsAbstract && t.GetConstructor(Type.EmptyTypes) is not null))
-                    settings.Declare(id, (ISettingsStage)Activator.CreateInstance(stage)!);
+            foreach (var (id, code) in mods) settings.DeclareMod(id, new[] { code });
             // the hill's switch is off by default
             settings.SetValues(new[] { ("hill.holdTheHill", "true") });
             var catalog = SimKit.Build(new[] { SimKit.CoreGame }.Concat(mods.Select(m => new SimulationSource(m.Id, new[] { m.Code }))), settings);
@@ -245,32 +253,61 @@ public sealed class RuleLayerTests
     }
 
     // the stacks as master recorded them before the layers moved onto their layer classes (5dd7098; military.promotionOrder
-    // from 90ee462, military.attackReach from the sea link; the fixes once in the retired Refined mod are
-    // core.game's own rules since 0.3, its long water streets core.game's match setting)
+    // from 90ee462, military.attackReach from the sea link, military.regeneration and navy.shipCapacity from api-30; the fixes
+    // once in the retired Refined mod are core.game's own rules since 0.3, its long water streets core.game's match setting)
     static readonly string[] ExpectedStacks =
     {
         "ai.attack=core.game:Core.Game.AI.Military.OriginalAiAttack>hill:Hill.CarefulAttackers",
+        "ai.buildingRole=core.game:Core.Game.AI.Economy.CoreGameAiBuildingRole",
+        "ai.constructionScore=core.game:Core.Game.AI.Needs.CoreGameAiConstructionScore",
         "ai.goodPriority=core.game:Core.Game.AI.Needs.OriginalAiGoodPriority>hill:Hill.BannersMatter",
+        "ai.militaryRanking=core.game:Core.Game.AI.Expansion.CoreGameAiMilitaryRanking",
         "ai.producer=core.game:Core.Game.AI.Needs.OriginalAiProducer",
+        "ai.profile=core.game:Core.Game.AI.CoreGameAiProfile",
+        "ai.siteRank=core.game:Core.Game.AI.Expansion.CoreGameAiSiteRank",
+        "ai.siteScore=core.game:Core.Game.AI.Construction.CoreGameAiSiteScore",
+        "ai.soldierKind=core.game:Core.Game.AI.Military.CoreGameAiSoldierKind",
+        "ai.streetKind=core.game:Core.Game.AI.Streets.CoreGameAiStreetKind",
         "ai.strength=core.game:Core.Game.AI.Military.OriginalAiStrength",
         "chests.opened=core.game:Core.Game.Chests.OriginalChestOpened",
         "construction.builderFinished=core.game:Core.Game.Settlers.OriginalBuilderFinished>builderprofession:BuilderProfession.BuilderBecomesWorker",
+        "map.cellOwner=core.game:Core.Game.Map.CoreGameCellOwner",
         "map.patternFlush=core.game:Core.Game.Entities.CoreGamePatternFlush",
+        "map.resourceConsume=core.game:Core.Game.Entities.CoreGameResourceConsume",
+        "map.siteTest=core.game:Core.Game.Map.CoreGameSiteTest",
+        "match.playerStart=core.game:Core.Game.CoreGamePlayerStart",
         "military.attackReach=core.game:Core.Game.Military.OriginalAttackReach",
         "military.groupSuperiority=core.game:Core.Game.Military.OriginalGroupSuperiority>humanwave:HumanWaveMod.HumanWave",
         "military.promotionOrder=core.game:Core.Game.Military.Barracks.OriginalPromotionOrder>highestfirst:HighestFirst.HighestFirst",
+        "military.regeneration=core.game:Core.Game.Military.CoreGameRegeneration",
         "military.soldierUpgrade=core.game:Core.Game.Military.Barracks.CoreGameSoldierUpgrade",
         "military.strike=core.game:Core.Game.Military.CoreGameStrike",
         "movement.stepSpeed=core.game:Core.Game.Settlers.OriginalStepSpeed>scotsroads:ScotsRoadsMod.ScotsCarriersRun",
         "navy.routeCapacity=core.game:Core.Game.Navy.OriginalRouteCapacity>fleet:Fleet.FerriesPerRoute[ferriesPerRoute=2]",
+        "navy.shipCapacity=core.game:Core.Game.Navy.CoreGameShipCapacity",
+        "net.routing=core.game:Core.Game.Net.CoreGameRouting",
         "net.streetSplit=core.game:Core.Game.Net.CoreGameStreetSplit",
         "net.streetUpgrade=core.game:Core.Game.Net.CoreGameStreetUpgrade>scotsroads:ScotsRoadsMod.ScotsUpgradeTheirStreets",
         "net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>rulelayers:RuleLayers.ShortWaterStreets[streetLength=6]",
+        "players.hostility=core.game:Core.Game.CoreGameHostility",
+        "players.lowStock=core.game:Core.Game.CoreGameLowStock",
+        "players.startLevel=core.game:Core.Game.CoreGameStartLevel",
+        "production.mustEat=core.game:Core.Game.Village.CoreGameMustEat",
         "production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount>rulelayers:RuleLayers.DoubleHarvest",
+        "resources.depositGrowth=core.game:Core.Game.Entities.CoreGameDepositGrowth",
+        "sacrifice.abort=core.game:Core.Game.Sacrifices.CoreGameSacrificeAbort",
+        "sacrifice.order=core.game:Core.Game.Sacrifices.CoreGameSacrificeOrder",
+        "sacrifice.research=core.game:Core.Game.Sacrifices.CoreGameSacrificeResearch",
+        "sacrifice.start=core.game:Core.Game.Sacrifices.CoreGameSacrificeStart",
+        "settlers.home=core.game:Core.Game.Settlers.CoreGameSettlerHome",
+        "terrain.walk=core.game:Core.Game.Map.CoreGameTerrainWalk",
         "transport.flagOverflow=core.game:Core.Game.Transport.OriginalFlagOverflow>antistall:AntiStallMod.OneOverflowPlace",
         "transport.groupMembership=core.game:Core.Game.Rules.CoreGameGroupMembership",
         "victory.condition=core.game:Core.Game.Victory.OriginalVictoryCondition>hill:Hill.HillMatches",
         "village.levelPlot=core.game:Core.Game.Village.CoreGameLevelPlot",
         "village.placeBuilding=core.game:Core.Game.Village.CoreGamePlaceBuilding",
+        "village.upgradeTarget=core.game:Core.Game.Village.CoreGameUpgradeTarget",
+        "work.area=core.game:Core.Game.Work.CoreGameWorkArea",
+        "work.restTime=core.game:Core.Game.Work.CoreGameRestTime",
     };
 }

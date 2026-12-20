@@ -44,11 +44,13 @@ public static class ObjectTools
 
     /// <summary>
     /// Why an entry cannot be placed on this map (a text key), or null when it can: its section is not built yet
-    /// (<see cref="ObjectSection.Unavailable"/>), or the map is in the Original format, which has no place for the section's objects
-    /// (<see cref="ObjectSection.RemakeOnly"/>) or for an entry only a mod brings (map-editor.md §6.4).
+    /// (<see cref="ObjectSection.Unavailable"/>), or the map's format has no place for it: a format without every addition of the
+    /// remake for the section's objects (<see cref="ObjectSection.RemakeOnly"/>, <see cref="MapFormat.Full"/>), one without mods'
+    /// entries for an entry only a mod brings (<see cref="MapFormat.ModEntries"/>; map-editor.md §6.4).
     /// </summary>
     public static string? WhyNot(EditorContext c, ObjectSection section, ObjectEntry? entry) => section.Unavailable
-        ?? (c.Session.Format != MapFormat.Remake && (section.RemakeOnly || entry?.RemakeOnly == true || entry?.Entry is { } e && !MapFormats.InOriginal(e, c.Mod?.Simulation))
+        ?? (!c.Session.Format.Full && (section.RemakeOnly || entry?.RemakeOnly == true)
+            || !c.Session.Format.ModEntries && entry?.Entry is { } e && !MapFormats.InOriginal(e, c.Mod?.Simulation)
             ? "!core.mapeditor.remakeonly"
             : null);
 
@@ -70,7 +72,7 @@ public static class ObjectTools
     public static (ObjectSection Section, ObjectEntry Entry)? Pick(EditorContext c, EditorPoint at)
     {
         var place = new ObjectPlace(at.Cell, at.Vertex);
-        foreach (var s in PickOrder(ObjectParts.Sections.All))
+        foreach (var s in PickOrder(ObjectParts.Sections.All()))
             if (s.Unavailable is null && s.At(c, place) is { } e) return (s, e);
         return null;
     }
@@ -92,7 +94,7 @@ public static class ObjectTools
     public static int TakeObjects(EditorContext c, ObjectArea area)
     {
         int n = 0;
-        foreach (var s in ObjectParts.Sections.All)
+        foreach (var s in ObjectParts.Sections.All())
             if (s.IsObject && s.Unavailable is null) n += s.Take(c, area, null);
         return n;
     }

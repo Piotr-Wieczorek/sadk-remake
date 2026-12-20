@@ -9,6 +9,7 @@ namespace Sadk.Session;
 /// <param name="NetTick">the running net tick (the original's manager +0x2c), 0 at the start</param>
 /// <param name="SubTick">logic ticks done inside the running net tick (+0x40)</param>
 /// <param name="TicksPerNetTick">logic ticks per net tick, <c>S = netTickLength × gameSpeed</c> (+0x34)</param>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public readonly record struct NetTickState(int Tick, int NetTick, int SubTick, int TicksPerNetTick)
 {
     /// <summary>
@@ -20,12 +21,14 @@ public readonly record struct NetTickState(int Tick, int NetTick, int SubTick, i
 /// <summary>
 /// A command with the player index that sent it (-1: the session itself).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public readonly record struct ScheduledCommand(int Sender, IGameCommand Command);
 
 /// <summary>
 /// What became of a submitted command: queued for execution, or dropped with the reason (while the session hangs,
 /// game-commands.md §3.1; by a transport that takes no commands).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public readonly record struct SubmitResult(bool Queued, string? Reason)
 {
     public static SubmitResult Ok => new(true, null);
@@ -60,6 +63,7 @@ public readonly record struct SubmitResult(bool Queued, string? Reason)
 /// (a local transport) keeps it.
 /// </para>
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public interface ICommandTransport
 {
     /// <summary>

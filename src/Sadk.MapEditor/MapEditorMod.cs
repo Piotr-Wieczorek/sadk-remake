@@ -49,57 +49,72 @@ public sealed partial class MapEditorMod : IClientMod
 
     public void OnLoad(ModContext ctx)
     {
-        own.Add(MapEditorParts.Modes.Register(new EditorModeType(HeightsMode.Id, "!core.mapeditor.mode.heights", 300, c => new HeightsMode(c))
+        RegisterEntries(ctx.Registrar);
+        ToolsLoaded(ctx);
+    }
+
+    /// <summary>
+    /// core.mapeditor's entries of the open registries (docs/remake/mods.md §14.5), as <see cref="OnLoad"/> registers them
+    /// when the mod set loads: the modes, tabs, regions, status fields, overlays, dialogs, checks, generators and the other
+    /// parts of the editor. A tool or a test that loads no client mod set registers them so, for an owner of its choice.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void RegisterEntries(Registrar to)
+    {
+        to.Register(MapEditorParts.Modes, new EditorModeType(HeightsMode.Id, "!core.mapeditor.mode.heights", 300, c => new HeightsMode(c))
         {
             Key = Key.H, Icon = "mapeditor/icons/heights.svg",
-        }));
-        own.Add(EditorScreen.RegisterRegions());
-        own.Add(EditorStatus.RegisterFields());
-        LoadObjects(own);
-        LoadShaping(own);
-        LoadTools(own);
-        LoadFormat(own);
-        LoadLogic(own);
-        LoadGenerate(own);
-        LoadMirror(own);
-        LoadResize(own);
-        LoadEnvironment(own);
-        LoadTribes(own);
-        LoadPlaced(own);
-        LoadMods(own);
-        LoadScripts(own);
-        LoadContent(own);
-        LoadLooks(own);
-        ToolsLoaded(ctx);
+        });
+        EditorScreen.RegisterRegions(to);
+        EditorStatus.RegisterFields(to);
+        foreach (var check in EditorScreen.OwnChecks) to.Register(MapEditorParts.MenuChecks, check);
+        LoadObjects(to, own);
+        LoadShaping(to, own);
+        LoadTools(to, own);
+        LoadFormat(to, own);
+        LoadImport(to, own);
+        LoadLogic(to, own);
+        LoadGenerate(to, own);
+        LoadMirror(to, own);
+        LoadResize(to, own);
+        LoadEnvironment(to, own);
+        LoadTribes(to, own);
+        LoadPlaced(to, own);
+        LoadMods(to, own);
+        LoadScripts(to, own);
+        LoadContent(to, own);
+        LoadLooks(to, own);
     }
 
     // the editor's parts, each in a file of its own (MapEditorMod.Objects.cs, .Shaping.cs, .Tools.cs): their registrations go
     // into the list, which OnUnload disposes
-    partial void LoadObjects(List<IDisposable> registrations);
-    partial void LoadShaping(List<IDisposable> registrations);
-    partial void LoadTools(List<IDisposable> registrations);
+    partial void LoadObjects(Registrar to, List<IDisposable> registrations);
+    partial void LoadShaping(Registrar to, List<IDisposable> registrations);
+    partial void LoadTools(Registrar to, List<IDisposable> registrations);
     // version 2 (map-editor.md §9): the Original format (MapEditorMod.Format.cs), Swap objects and the logical editor
     // (MapEditorMod.Logic.cs), the Generate menu (MapEditorMod.Generate.cs)
-    partial void LoadFormat(List<IDisposable> registrations);
-    partial void LoadLogic(List<IDisposable> registrations);
-    partial void LoadGenerate(List<IDisposable> registrations);
+    partial void LoadFormat(Registrar to, List<IDisposable> registrations);
+    // File, Import (MapEditorMod.Import.cs)
+    partial void LoadImport(Registrar to, List<IDisposable> registrations);
+    partial void LoadLogic(Registrar to, List<IDisposable> registrations);
+    partial void LoadGenerate(Registrar to, List<IDisposable> registrations);
     // version 2, round 2: the Mirror mode (MapEditorMod.Mirror.cs), Resize map (MapEditorMod.Resize.cs), Environment and the
     // Water shader (MapEditorMod.Environment.cs)
-    partial void LoadMirror(List<IDisposable> registrations);
-    partial void LoadResize(List<IDisposable> registrations);
-    partial void LoadEnvironment(List<IDisposable> registrations);
+    partial void LoadMirror(Registrar to, List<IDisposable> registrations);
+    partial void LoadResize(Registrar to, List<IDisposable> registrations);
+    partial void LoadEnvironment(Registrar to, List<IDisposable> registrations);
     // Sacrifices and starting goods (MapEditorMod.Tribes.cs)
-    partial void LoadTribes(List<IDisposable> registrations);
+    partial void LoadTribes(Registrar to, List<IDisposable> registrations);
     // version 3, round 1: buildings, ships and chests (MapEditorMod.Placed.cs)
-    partial void LoadPlaced(List<IDisposable> registrations);
+    partial void LoadPlaced(Registrar to, List<IDisposable> registrations);
     // version 3, round 2: the mods of a map (MapEditorMod.Mods.cs)
-    partial void LoadMods(List<IDisposable> registrations);
+    partial void LoadMods(Registrar to, List<IDisposable> registrations);
     // version 3, round 2: a map's C# script (MapEditorMod.Scripts.cs)
-    partial void LoadScripts(List<IDisposable> registrations);
+    partial void LoadScripts(Registrar to, List<IDisposable> registrations);
     // version 3, round 3: the map's own textures and sounds (MapEditorMod.Content.cs)
-    partial void LoadContent(List<IDisposable> registrations);
+    partial void LoadContent(Registrar to, List<IDisposable> registrations);
     // the map's own ground looks (MapEditorMod.Looks.cs)
-    partial void LoadLooks(List<IDisposable> registrations);
+    partial void LoadLooks(Registrar to, List<IDisposable> registrations);
 
     public void OnUnload(ModContext ctx)
     {

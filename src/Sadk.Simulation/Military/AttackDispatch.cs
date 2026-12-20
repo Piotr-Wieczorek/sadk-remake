@@ -29,12 +29,13 @@ public sealed class AttackDispatch : MilitaryPart
     /// <summary>
     /// The persistent path cache (<c>DAT_0088a4d0</c>: saved and in the checksum, S 00575b70).
     /// </summary>
-    internal PathLengthCache PersistentCache { get; } = new();
+    public PathLengthCache PersistentCache { get; } = new();
 
     /// <summary>
-    /// The transient path cache of the menu's queries (S 00575b70).
+    /// The transient path cache of the menu's queries (S 00575b70): neither saved, nor in the checksum, nor in the state hash
+    /// (<see cref="MilitarySystem.WriteState"/>), since only the questions of one machine's interface fill it.
     /// </summary>
-    internal PathLengthCache TransientCache { get; } = new();
+    public PathLengthCache TransientCache { get; } = new();
     AStar? pathSearch;
 
     /// <summary>
@@ -62,12 +63,6 @@ public sealed class AttackDispatch : MilitaryPart
     public const int FalloffFull = 12, FalloffEnd = 24, FalloffBase = 36;
 
     /// <summary>
-    /// The sea branch of <see cref="IsTargetReachable"/> (<see cref="ISeaLink.IsReachableBySea"/>): the own harbour lies closer
-    /// than 24 to the building (<c>CMP EAX,0x18; JL</c> at S 00575dab).
-    /// </summary>
-    public const int SeaReach = 24;
-
-    /// <summary>
     /// <c>falloff(a, b)</c> S 00574fe0: <c>d &gt;= 24</c> → 0, else <c>min(36 − d, 24) / 24</c> (f32); core.game's
     /// <c>military.attackReach</c> (<see cref="OriginalAttackReach"/>), which the counts ask (<see cref="MilitarySystem.AttackReach"/>).
     /// </summary>
@@ -84,7 +79,7 @@ public sealed class AttackDispatch : MilitaryPart
     {
         int w = Map.Width;
         uint key = unchecked((uint)(from.Y * w - 1 + from.X) * 0x10000u + (uint)(to.Y * w - 1 + to.X));
-        return (persistent ? PersistentCache : TransientCache).Get(World.Tick, key, () => PathStepCount(from, to));
+        return (persistent ? PersistentCache : TransientCache).Get(World.Tick, Config.Limits.PathLengthLifetime, key, () => PathStepCount(from, to));
     }
 
     int PathStepCount(MapPos from, MapPos to)
@@ -128,7 +123,7 @@ public sealed class AttackDispatch : MilitaryPart
     /// the target to the cell in front of the building is shorter than twice their hex distance; else, with
     /// <paramref name="allowSea"/>, the sea link's test (<see cref="ISeaLink.IsReachableBySea"/>).
     /// </summary>
-    bool IsTargetReachable(in SeaLinkContext c, Building target, Building b, bool allowSea)
+    public bool IsTargetReachable(in SeaLinkContext c, Building target, Building b, bool allowSea)
     {
         int d = HexGrid.Distance(target.Cell, b.Cell);
         if (CachedPathLength(HexGrid.Step(target.Cell, 1), HexGrid.Step(b.Cell, 1), c.Persistent) < 2 * d) return true;
@@ -136,20 +131,17 @@ public sealed class AttackDispatch : MilitaryPart
     }
 
     /// <summary>
-    /// <c>Military::CanProvideAttackers</c> S 0055fc60: not a depot, finished, every soldier of the building's kind.
-    /// </summary>
-    bool CanProvideAttackers(Building b) => !b.Definition.Depot && b.Finished && Garrisons.AllSoldiersOfKind(b, b.SoldierKind);
-
-    /// <summary>
     /// <c>NMilitary::Attack::GetAvailableAttackers(target, building, persistent)</c> S 00575dc0 [known]:
     /// <c>trunc((float)n × reach)</c> at 24-bit precision (<c>__ftol2_sse</c>), n the soldiers <c>IsAvailableInBuilding</c>
-    /// S 00659370 counted as a float; 0 when the building cannot provide (S 0055fc60), is bound to a fight (military+0x84 ≥ 0)
+    /// S 00659370 counted as a float; 0 when the building cannot provide (<c>military.attack</c>'s
+    /// <see cref="IAttackPolicy.ProvidesAttackers"/>, S 0055fc60), is bound to a fight (military+0x84 ≥ 0)
     /// and is not the target, the reach (S 00575320) is not above 0, the result is not above 0, or (not being the target) it
     /// cannot reach the target (<c>Military_IsTargetReachable(..., allowSea = 1)</c>).
     /// </summary>
-    internal float AvailableAttackers(Building target, Building b, bool persistent)
+    [ModApi(Since = "0.4")]
+    public float AvailableAttackers(Building target, Building b, bool persistent)
     {
-        if (!CanProvideAttackers(b) || b.Fight.IsValid && b != target) return 0;
+        if (!Military.Attack.ProvidesAttackers(new AttackContext(Military, null, persistent), b) || b.Fight.IsValid && b != target) return 0;
         var c = SeaContext(persistent);
         float reach = Reach(c, b, target);
         if (reach <= 0f) return 0;
@@ -176,23 +168,17 @@ public sealed class AttackDispatch : MilitaryPart
     }
 
     /// <summary>
-    /// <c>NVillage::Military::GetAttackTargetState</c> S 0055fd90: 1 under construction, 5 owner in peace time, 4 already a
-    /// target, 3 unoccupied (not a headquarters, with a soldier limit), 2 its own zone B is not near, else 0.
+    /// <c>NVillage::Military::GetAttackTargetState</c> S 0055fd90: <c>military.attack</c>'s answer
+    /// (<see cref="IAttackPolicy.TargetState"/>: 1 under construction, 5 owner in peace time, 4 already a target, 3 unoccupied,
+    /// 2 its own zone B is not near, else 0).
     /// </summary>
-    public int AttackTargetState(Building b)
-    {
-        if (!b.Finished) return AttackTargetStates.UnderConstruction;
-        if (IsPeaceTime(b.Owner)) return AttackTargetStates.PeaceTime;
-        if (b.Fight.IsValid) return AttackTargetStates.AlreadyTarget;
-        if (!VillageSystem.IsHeadquartersType(b.Definition) && b.Definition.Military.SoldierLimit != 0 && !b.TerritoryActive)
-            return AttackTargetStates.Unoccupied;
-        if (Garrisons.ProximityZoneB(b) != 2) return AttackTargetStates.NotNearEnemy;
-        return AttackTargetStates.Attackable;
-    }
+    [ModApi(Since = "0.4")]
+    public int AttackTargetState(Building b) => Military.Attack.TargetState(new AttackContext(Military, null, false), b);
 
     /// <summary>
     /// The results of <see cref="AttackTargetState"/> (S 0055fd90, military.md; the original names none).
     /// </summary>
+    [ModApi(Since = "0.4")]
     public static class AttackTargetStates
     {
         public const int Attackable = 0, UnderConstruction = 1, NotNearEnemy = 2, Unoccupied = 3, AlreadyTarget = 4, PeaceTime = 5;
@@ -203,8 +189,10 @@ public sealed class AttackDispatch : MilitaryPart
     /// fraction copied into the target, the attackers dispatched with <c>g_bSeaAttackDispatch</c> set and the fight as the one being
     /// dispatched (<see cref="SeaLinkContext"/>; <c>DispatchAttackers</c> S 00576320: <see cref="ScaledAttackerCount"/> of the
     /// available soldiers and the fraction per territory building of the attacker in list order, by sea when
-    /// <see cref="ISeaLink.GoesBySea"/>, else overland), <c>!You are under attack!</c> to the defender.
+    /// <see cref="ISeaLink.GoesBySea"/>, else overland), <c>!You are under attack!</c> to the defender; then
+    /// <see cref="AttackStarted"/>, made while wanted.
     /// </summary>
+    [ModApi(Since = "0.4")]
     public Fight StartAttack(int attacker, Building target, float fraction)
     {
         var f = FightController.CreateFight(attacker);
@@ -221,6 +209,7 @@ public sealed class AttackDispatch : MilitaryPart
             (dispatching, missionShipsReady) = (wasDispatching, wasReady);
         }
         Village.PostMilitaryMessage(target.Owner, "!You are under attack!", target);
+        if (World.Wants<AttackStarted>()) World.Emit(new AttackStarted(f.Id, target.Id, attacker, target.Owner, fraction));
         return f;
     }
 
@@ -261,7 +250,7 @@ public sealed class AttackDispatch : MilitaryPart
     /// building); none → nobody is sent; else <c>SendSoldiersFromBuilding</c> with the ship, every soldier bound to the fight also
     /// linked to the ship's mission.
     /// </summary>
-    void SendSoldiersBySea(Fight f, Building b, Building target, int count)
+    public void SendSoldiersBySea(Fight f, Building b, Building target, int count)
     {
         var sea = Military.SeaLink;
         var c = SeaContext(true);
@@ -334,13 +323,26 @@ public sealed class AttackDispatch : MilitaryPart
     /// target, persistent) + 0.5) + 1</c> to the count of its soldier kind (<c>Military+0x68</c>; the scale is not applied); every
     /// other building of the target's owner <see cref="ScaledAttackerCount"/> of its <c>GetAvailableAttackers(target, building,
     /// persistent)</c> and the scale. The computer player's attack and defence scores call it with persistent = 1 and the scale 1.0
-    /// (S 0059e810, S 0059ea50). [deviation: crash] S 005760a0: the original indexes the counts by the kind unchecked; kinds 0 and 1 only
-    /// here (as
-    /// <see cref="CountAttackersByKind(int, EntityId, float, bool)"/>).
+    /// (S 0059e810, S 0059ea50). The base game's two kinds, as the attack menu shows them (<see cref="CountDefendersByKind(Building,
+    /// bool, float, Span{int})"/> counts every kind).
     /// </summary>
     public (int Sword, int Bow) CountDefendersByKind(Building target, bool persistent, float scale)
     {
-        var counts = new int[2];
+        int kinds = Military.KindCount;
+        Span<int> counts = kinds <= StackKinds ? stackalloc int[kinds] : new int[kinds];
+        CountDefendersByKind(target, persistent, scale, counts);
+        return (counts[SoldierKind.Sword], counts[SoldierKind.Bow]);
+    }
+
+    /// <summary>
+    /// <see cref="CountDefendersByKind(Building, bool, float)"/> into <paramref name="counts"/>, by the kinds' numbers
+    /// (<see cref="MilitarySystem.Kinds"/>), emptied first; returns their sum. [deviation: crash] S 005760a0: the original indexes the
+    /// counts by the kind unchecked; a kind beyond <paramref name="counts"/> is not counted here.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public int CountDefendersByKind(Building target, bool persistent, float scale, Span<int> counts)
+    {
+        counts.Clear();
         int owner = target.Owner;
         foreach (var b in Village.TerritoryBuildings.ToArray())
         {
@@ -350,10 +352,10 @@ public sealed class AttackDispatch : MilitaryPart
                 {
                     int kind = b.SoldierKind;
                     int n = ScaledAttackerCount(AvailableAttackers(target, b, persistent), 1f) + 1;
-                    if (kind is 0 or 1) counts[kind] += n;
+                    if ((uint)kind < (uint)counts.Length) counts[kind] += n;
                 }
                 else if (Garrisons.TribeOf(owner) is { } tribe)
-                    for (int kind = 0; kind < 2; kind++)
+                    for (int kind = 0; kind < counts.Length && kind < SoldierTable.KindCount(Config); kind++)
                         foreach (int level in SoldierTable.LevelRange(Config, tribe, kind, false))
                             if (SoldierTable.GetSoldier(Config, tribe, kind, level)?.Entry is { } good) counts[kind] += b.OutputStock.GetCount(good);
             }
@@ -361,28 +363,38 @@ public sealed class AttackDispatch : MilitaryPart
             {
                 int kind = b.SoldierKind;
                 int n = ScaledAttackerCount(AvailableAttackers(target, b, persistent), scale);
-                if (kind is 0 or 1) counts[kind] += n;
+                if ((uint)kind < (uint)counts.Length) counts[kind] += n;
             }
         }
-        return (counts[0], counts[1]);
+        int sum = 0;
+        foreach (int n in counts) sum += n;
+        return sum;
     }
+
+    // the per-kind counts of the queries live on the stack up to this many kinds
+    internal const int StackKinds = 32;
 
     /// <summary>
     /// <c>AttackConnector::SendSoldiersFromBuilding</c> S 00575490: a depot turns its whole stock into soldiers
-    /// (<see cref="SpawnAllStockedSoldiers"/>) and sends every sword, then every bow soldier, leaving its kind at 1; another
-    /// building sends up to <paramref name="count"/> (<see cref="AssignBestSoldiers"/>).
+    /// (<see cref="SpawnAllStockedSoldiers"/>) and sends every sword, then every bow soldier, leaving its kind at 1 (every soldier
+    /// of each kind in the order of their numbers, leaving it at the last); another building sends up to <paramref name="count"/>
+    /// (<see cref="AssignBestSoldiers"/>).
     /// </summary>
-    void SendSoldiers(Fight f, Building b, int count) => SendSoldiers(f, b, count, EntityId.None);
+    public void SendSoldiers(Fight f, Building b, int count) => SendSoldiers(f, b, count, EntityId.None);
 
-    void SendSoldiers(Fight f, Building b, int count, EntityId ship)
+    /// <summary>
+    /// <see cref="SendSoldiers(Fight, Building, int)"/> with each soldier also linked to the ship's mission.
+    /// </summary>
+    public void SendSoldiers(Fight f, Building b, int count, EntityId ship)
     {
         if (b.Definition.Depot)
         {
             SpawnAllStockedSoldiers(b);
-            b.SoldierKind = 0;
-            AssignBestSoldiers(f, b, int.MaxValue, ship);
-            b.SoldierKind = 1;
-            AssignBestSoldiers(f, b, int.MaxValue, ship);
+            for (int kind = 0; kind < Military.KindCount; kind++)
+            {
+                b.SoldierKind = kind;
+                AssignBestSoldiers(f, b, int.MaxValue, ship);
+            }
             return;
         }
         AssignBestSoldiers(f, b, count, ship);
@@ -390,26 +402,22 @@ public sealed class AttackDispatch : MilitaryPart
 
     /// <summary>
     /// <c>AttackConnector::AssignBestSoldiers</c> S 005751e0: the levels of the building's kind from the highest down; at each the
-    /// available soldier with the most life points (strictly more; 0 is never taken) is bound to the fight, until none is left at
-    /// that level or the count is reached. With a ship each one is also linked to its mission (<c>NavyLink_LinkMilitarySoldier</c>
-    /// S 0053c070, right after <c>LinkToFight</c>).
+    /// soldier <c>military.attack</c> picks (<see cref="IAttackPolicy.PickAttacker"/>: the available one with the most life
+    /// points) is bound to the fight, until it picks none at that level or the count is reached. With a ship each one is also
+    /// linked to its mission (<c>NavyLink_LinkMilitarySoldier</c> S 0053c070, right after <c>LinkToFight</c>).
     /// </summary>
-    void AssignBestSoldiers(Fight f, Building b, int count, EntityId ship)
+    [ModApi(Since = "0.4")]
+    public void AssignBestSoldiers(Fight f, Building b, int count, EntityId ship)
     {
         if (Garrisons.TribeOf(b.Owner) is not { } tribe) return;
+        var attack = Military.Attack;
+        var c = new AttackContext(Military, f, true);
         int assigned = 0;
         foreach (int level in SoldierTable.LevelRange(Config, tribe, b.SoldierKind, false))
         {
             while (assigned < count)
             {
-                Soldier? best = null;
-                int bestValue = 0;
-                foreach (var s in Garrisons.GarrisonOf(b))
-                    if (Garrisons.IsAvailableInBuilding(s) && Garrisons.LevelOf(s) == level && bestValue < s.HitPoints)
-                    {
-                        bestValue = s.HitPoints;
-                        best = s;
-                    }
+                var best = attack.PickAttacker(c, b, level);
                 if (best is null) break;
                 FightController.LinkToFight(best, f);
                 if (ship.IsValid) Navy?.LinkMilitarySoldier(best, ship);
@@ -421,14 +429,17 @@ public sealed class AttackDispatch : MilitaryPart
 
     /// <summary>
     /// <c>Military_SpawnAllStockedSoldiers</c> S 005750e0: per round up to two soldiers of kind 0 and one of kind 1 (each kind from
-    /// its highest level down) are made from the stock at the door, garrison members in state 0xc with their remembered life
-    /// points (<c>StockSoldierCursor::SpawnNext</c>), until both kinds are exhausted.
+    /// its highest level down; every kind in the order of their numbers, <see cref="ISoldierKind.DepotSpawnsPerRound"/> of each) are
+    /// made from the stock at the door, garrison members in state 0xc with their remembered life points
+    /// (<c>StockSoldierCursor::SpawnNext</c>), until every kind is exhausted.
     /// </summary>
-    void SpawnAllStockedSoldiers(Building b)
+    public void SpawnAllStockedSoldiers(Building b)
     {
         if (Garrisons.TribeOf(b.Owner) is not { } tribe) return;
-        var kinds = new[] { new Queue<int>(SoldierTable.LevelRange(Config, tribe, 0, false)), new Queue<int>(SoldierTable.LevelRange(Config, tribe, 1, false)) };
-        bool[] done = new bool[2];
+        var table = Military.KindTable;
+        var kinds = new Queue<int>[table.Length];
+        for (int k = 0; k < kinds.Length; k++) kinds[k] = new Queue<int>(SoldierTable.LevelRange(Config, tribe, k, false));
+        bool[] done = new bool[table.Length];
         bool SpawnNext(int kind)
         {
             var q = kinds[kind];
@@ -448,27 +459,21 @@ public sealed class AttackDispatch : MilitaryPart
             }
             return false;
         }
-        while (!done[0] || !done[1])
-        {
-            if (!done[0] && !SpawnNext(0)) done[0] = true;
-            if (!done[0] && !SpawnNext(0)) done[0] = true;
-            if (!done[1] && !SpawnNext(1)) done[1] = true;
-        }
+        // a kind that makes none per round is left out (it would never be exhausted)
+        for (int k = 0; k < table.Length; k++) done[k] = table[k].DepotSpawnsPerRound == 0;
+        while (Array.IndexOf(done, false) >= 0)
+            for (int k = 0; k < table.Length; k++)
+                for (int i = 0; i < table[k].DepotSpawnsPerRound; i++)
+                    if (!done[k] && !SpawnNext(k)) done[k] = true;
     }
 
     // ── the menu's queries (pure: the transient cache) ─────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// <c>Attack::GetAttackAvailability</c> S 005759f0: 7 the attacker is in peace time; the target state 1 → 5, 2 → 1, 3 → 6,
-    /// 4 → 3, 5 → 7; with enemy territory (or a landing harbour) in range (<see cref="ISeaLink.IsInReach"/>) 0 when
-    /// <c>Military_CountAttackersByKind</c> (S 00575fd0, scale 1.0, no availability test) counts a soldier of either kind, else 8;
-    /// otherwise a landing in range (<see cref="ISeaLink.FindLanding"/>) 1, else the reason the sea link gives
-    /// (<see cref="ISeaLink.LandingFailure"/>) 1 → 2, 3 → 4, 2 and 4 → 1. −1 for an unknown target. The original's reason is the
-    /// status of the last harbour S 005b6090 evaluated, 3 or 4 after S 00574f70 (its table's "any other → 0" is not reached); the
-    /// remake's is the most telling one of the harbours in range (decision 15), and only this method reads it: every reader in the
-    /// simulation (<c>Military_IsAttackAvailable</c>, the availability test of the counts, the computer player) asks whether the
-    /// availability is 0. [known] S 005759f0 (the count branch returns <c>(-(n != 0) &amp; ~7) + 8</c>); the menu calls it with
-    /// persistent = false (S 00623f50), and <c>Military_IsAttackAvailable</c> S 00575b50 is this == 0.
+    /// <c>Attack::GetAttackAvailability</c> S 005759f0: <c>military.attack</c>'s code (<see cref="IAttackPolicy.Availability"/>)
+    /// for the player attacking the target, −1 for an unknown target. Every reader in the simulation
+    /// (<c>Military_IsAttackAvailable</c> S 00575b50, the availability test of the counts, the computer player) asks whether it is
+    /// 0; the menu calls it with persistent = false (S 00623f50).
     /// </summary>
     public int Availability(int player, EntityId target) => BuildingById(target) is { } b ? Availability(player, b, false) : -1;
 
@@ -478,29 +483,9 @@ public sealed class AttackDispatch : MilitaryPart
     /// (<c>Military_IsAttackAvailable(target, player, 1)</c> S 00575b50 from <c>AttackExecution::Update</c> S 005a0dd0) uses the
     /// persistent cache, the menu the transient one.
     /// </summary>
-    public int Availability(int player, Building b, bool persistent)
-    {
-        if (IsPeaceTime(player)) return 7;
-        switch (AttackTargetState(b))
-        {
-            case AttackTargetStates.UnderConstruction: return 5;
-            case AttackTargetStates.NotNearEnemy: return 1;
-            case AttackTargetStates.Unoccupied: return 6;
-            case AttackTargetStates.AlreadyTarget: return 3;
-            case AttackTargetStates.PeaceTime: return 7;
-        }
-        var sea = Military.SeaLink;
-        var c = SeaContext(persistent);
-        if (sea.IsInReach(c, b, player))
-        {
-            var (sword, bow) = CountAttackersByKind(b, player, 1f, persistent);
-            return sword + bow != 0 ? 0 : 8;
-        }
-        if (sea.FindLanding(c, b, player) is not null) return 1;
-        // S 005759f0's table; the reason is the sea link's (decision 15: the original's is the last harbour evaluated), and a code
-        // outside the table (none of the original's: its reason is 3 or 4 here) gives 1, never 0 [the remake's own]
-        return sea.LandingFailure(c, b, player) switch { 1 => 2, 3 => 4, _ => 1 };
-    }
+    [ModApi(Since = "0.4")]
+    public int Availability(int player, Building b, bool persistent) =>
+        Military.Attack.Availability(new AttackContext(Military, null, persistent), player, b);
 
     /// <summary>
     /// <c>Military_GetMinAttackerFraction</c> S 00575f00 [known]: the minimum of <c>(float)(1 / (2n))</c> over the player's
@@ -534,10 +519,9 @@ public sealed class AttackDispatch : MilitaryPart
     /// building <c>FILD</c> the count of <c>GetAvailableAttackers</c> S 00575dc0, <c>FMUL float</c> scale, <c>FADD double</c> 0.5
     /// (S 007d4a90), <c>_ftol2</c> S 006f2af0, added to <c>outCounts[building→military→soldierKind]</c>. With
     /// <c>checkAvailability</c>, a non-zero <c>GetAttackAvailability</c> S 005759f0 returns at once with the counts untouched,
-    /// and the caller <c>AttackSlider::UpdateLabels</c> S 006247a0 has zeroed them, so (0, 0) is what it shows. The original
-    /// does not clear the counts itself and indexes them by the kind unchecked (S 0057607c <c>ADD [EBP + ESI*4]</c>,
-    /// ESI = military+0x68); [deviation: crash] S 00575fd0: the remake counts kinds 0 and 1 only, which never differs for the
-    /// soldier kinds the military table defines (<see cref="SoldierTable.Kinds"/>).
+    /// and the caller <c>AttackSlider::UpdateLabels</c> S 006247a0 has zeroed them, so (0, 0) is what it shows. The base game's
+    /// two kinds, as the attack slider shows them (<see cref="CountAttackersByKind(int, Building, float, bool, bool, Span{int})"/>
+    /// counts every kind).
     /// <para>The menu passes persistent = 0 (S 00623f37, S 00623f50, S 0062473f); the computer player's overload below forwards
     /// persistent = 1 to <c>GetAvailableAttackers</c> (S 00575fd0 passes [ESP+0x20] through) and to the availability.</para>
     /// </summary>
@@ -551,20 +535,41 @@ public sealed class AttackDispatch : MilitaryPart
     /// </summary>
     public (int Sword, int Bow) CountAttackersByKind(int player, Building b, float scale, bool checkAvailability, bool persistent)
     {
-        if (checkAvailability && Availability(player, b, persistent) != 0) return (0, 0);
-        return CountAttackersByKind(b, player, scale, persistent);
+        int kinds = Military.KindCount;
+        Span<int> counts = kinds <= StackKinds ? stackalloc int[kinds] : new int[kinds];
+        CountAttackersByKind(player, b, scale, checkAvailability, persistent, counts);
+        return (counts[SoldierKind.Sword], counts[SoldierKind.Bow]);
     }
 
-    (int Sword, int Bow) CountAttackersByKind(Building target, int player, float scale, bool persistent)
+    /// <summary>
+    /// <see cref="CountAttackersByKind(int, Building, float, bool, bool)"/> into <paramref name="counts"/>, by the kinds' numbers
+    /// (<see cref="MilitarySystem.Kinds"/>), emptied first; returns their sum. The original does not clear the counts itself and
+    /// indexes them by the kind unchecked (S 0057607c <c>ADD [EBP + ESI*4]</c>, ESI = military+0x68); [deviation: crash]
+    /// S 00575fd0: a kind beyond <paramref name="counts"/> is not counted here.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public int CountAttackersByKind(int player, Building b, float scale, bool checkAvailability, bool persistent, Span<int> counts)
     {
-        var counts = new int[2];
+        counts.Clear();
+        if (checkAvailability && Availability(player, b, persistent) != 0) return 0;
+        return CountAttackersByKind(b, player, scale, persistent, counts);
+    }
+
+    int CountAttackersByKind(Building target, int player, float scale, bool persistent, Span<int> counts)
+    {
+        counts.Clear();
+        int sum = 0;
         foreach (var own in Village.TerritoryBuildings.ToArray())
             if (own.Owner == player)
             {
                 int kind = own.SoldierKind;
                 int n = ScaledAttackerCount(AvailableAttackers(target, own, persistent), scale);
-                if (kind is 0 or 1) counts[kind] += n;
+                if ((uint)kind < (uint)counts.Length)
+                {
+                    counts[kind] += n;
+                    sum += n;
+                }
             }
-        return (counts[0], counts[1]);
+        return sum;
     }
 }

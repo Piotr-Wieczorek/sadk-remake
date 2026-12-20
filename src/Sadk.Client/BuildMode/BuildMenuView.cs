@@ -127,7 +127,7 @@ public sealed partial class BuildMenuView : Control
             button.AddChild(label);
             // the caption centred on the button's caption point (Button::LayoutCaption S 004afa10: the centre, 0.001 of the
             // screen height higher, the style's shift and the text's offset)
-            var (tabSize, tabStyle, tabOffset) = (layout.TabButtonSize, layout.TabStyle, layout.TabCaptionOffset);
+            var (tabSize, tabStyle, tabOffset) = (layout.TabButtonSize, UiButtonStyles.Of(layout.TabStyle), layout.TabCaptionOffset);
             UiBuilder.Anchor(label, screen => TextPlacement.CaptionPoint(tabSize, tabStyle, tabOffset, screen),
                 layout.TabCaptionAlign);
             int index = i;

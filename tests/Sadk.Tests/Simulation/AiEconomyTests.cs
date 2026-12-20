@@ -29,6 +29,9 @@ public class AiEconomyTests
         }
     }
 
+    // the executable's limits (a profile that changes none)
+    static readonly AiLimitsSection Limits = new();
+
     static AiPlayer Computer(World world) => world.System<ComputerPlayerSystem>().AiPlayers[1];
 
     static Building Castle(World world, int player) => world.System<VillageSystem>().Buildings.First(b => b.Owner == player && b.Definition.Depot);
@@ -39,13 +42,13 @@ public class AiEconomyTests
     [Fact]
     public void ProductionLimitIsTheOriginalFormula()
     {
-        Assert.Equal(40, ProductionControl.Limit(0));
-        Assert.Equal(40, ProductionControl.Limit(153));
-        Assert.Equal(41, ProductionControl.Limit(154));
-        Assert.Equal(41, ProductionControl.Limit(271));
-        Assert.Equal(100, ProductionControl.Limit(9216));
-        Assert.Equal(10, ForesterConstruction.Threshold(40));
-        Assert.Equal(40, ForesterConstruction.Threshold(39));
+        Assert.Equal(40, ProductionControl.Limit(Limits, 0));
+        Assert.Equal(40, ProductionControl.Limit(Limits, 153));
+        Assert.Equal(41, ProductionControl.Limit(Limits, 154));
+        Assert.Equal(41, ProductionControl.Limit(Limits, 271));
+        Assert.Equal(100, ProductionControl.Limit(Limits, 9216));
+        Assert.Equal(10, ForesterConstruction.Threshold(Limits, 40));
+        Assert.Equal(40, ForesterConstruction.Threshold(Limits, 39));
     }
 
     /// <summary>
@@ -59,7 +62,7 @@ public class AiEconomyTests
         var world = NewWorld();
         var ai = Computer(world);
         Assert.True(ai.Active);
-        Assert.Equal(new[] { 4, 7, 8, 2, 1, 6 }, ai.Construction.Owners.Take(6).Select(o => o.OwnerId));
+        Assert.Equal(new[] { 4, 7, 8, 2, 1, 6 }, ai.Construction.Owners.Take(6).Select(o => o.Id));
         var data = ai.Data;
         var depot = data.Building(ai.Cells.DepotCreation.DepotType)!;
         Assert.True(depot.Depot && !(depot.Military.Casern && depot.Military.TerritoryBuilding));
@@ -111,7 +114,7 @@ public class AiEconomyTests
         Assert.True(producer.Finished);
         Assert.Contains(ai.Productions.Values, p => p.GoodId == good && p.Building?.Village == producer);
         Run(world, 30);
-        int limit = ProductionControl.Limit(ai.Territory);
+        int limit = ProductionControl.Limit(ai.Limits, ai.Territory);
         int stock = ai.Stock(good) + ai.MobileStock(good);
         Assert.True(stock < limit);
         ai.ProductionControl.UpdateProducersOfGood(good);
@@ -119,13 +122,13 @@ public class AiEconomyTests
         var goodEntry = ai.Data.GoodEntry(good)!;
         castle.OutputStock.AddEntry(goodEntry, limit - stock);
         Run(world, 30);
-        Assert.True(ai.Stock(good) + ai.MobileStock(good) >= ProductionControl.Limit(ai.Territory));
+        Assert.True(ai.Stock(good) + ai.MobileStock(good) >= ProductionControl.Limit(ai.Limits, ai.Territory));
         ai.ProductionControl.UpdateProducersOfGood(good);
         Assert.False(producer.Production.Enabled);
         Assert.False(ai.ProductionControl.IsProductionWanted(ai.Data.Good(good)!));
         castle.OutputStock.RemoveEntry(goodEntry, castle.OutputStock.GetCount(goodEntry));
         Run(world, 30);
-        Assert.True(ai.Stock(good) + ai.MobileStock(good) < ProductionControl.Limit(ai.Territory));
+        Assert.True(ai.Stock(good) + ai.MobileStock(good) < ProductionControl.Limit(ai.Limits, ai.Territory));
         ai.ProductionControl.UpdateProducersOfGood(good);
         Assert.True(producer.Production.Enabled);
     }
@@ -199,6 +202,34 @@ public class AiEconomyTests
             clearing.Update();
             Assert.NotEqual(before, clearing.Cursor.Pos);
         }
+    }
+
+    /// <summary>
+    /// The profile's data reaches the modules (<see cref="AiProfileDef.Orders"/>, <see cref="AiProfileDef.Limits"/>): a depot
+    /// order carries the profile's priority, and a cell takes needs up to the profile's limit.
+    /// </summary>
+    [Fact]
+    public void AProfilesOrdersAndLimitsReachTheModules()
+    {
+        if (!MatchKit.Available || MatchKit.RegistryWith(r =>
+            {
+                foreach (var e in r.Entries(BaseKinds.AiProfile))
+                {
+                    e.As<AiProfileDef>().Orders.DepotPriority = 77;
+                    e.As<AiProfileDef>().Limits.CellNeeds = 0;
+                }
+            }) is not { } registry) return;
+        var map = MatchMaps.Load(MatchKit.Vfs, registry, MapName);
+        var world = new World(MatchKit.Catalog(), MatchKit.Setup(map), new WorldInputs(registry, map.Map));
+        var ai = Computer(world);
+        Assert.Equal((77, 0), (ai.Orders.DepotPriority, ai.Limits.CellNeeds));
+        Run(world, 1423 - 5);
+        Assert.True(ai.Cells.DepotCreation.Order.IsValid);
+        Assert.Equal(77, ai.Cells.DepotCreation.Order.Priority);
+        var cell = ai.Cells.All[0];
+        var plain = new AiNeed { GoodId = -1 };
+        Assert.Equal(cell.Needs.Count == 0, cell.CanAcceptNeed(plain, ai.Limits.CellNeeds));
+        Assert.True(cell.CanAcceptNeed(plain, 1000));
     }
 
     /// <summary>

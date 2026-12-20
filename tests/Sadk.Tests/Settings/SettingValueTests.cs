@@ -22,6 +22,34 @@ public sealed class SettingValueTests
         [Setting("s")] public string S { get; set; } = "";
     }
 
+    [SettingsSection("Listed", "!listed")]
+    sealed class ListedSection : SettingsSection
+    {
+        [Setting("only", Choices = new[] { 0, 30, 60 })] public int Only { get; set; }
+        [Setting("offered", Min = 0, Max = 300, Choices = new[] { 0, 75, 100 })] public int Offered { get; set; } = 100;
+    }
+
+    /// <summary>
+    /// An engine setting is described as a mod's (<see cref="SettingDescriptor"/>): owned by the engine, a user setting named after
+    /// its section's type and property; its listed numbers are offered, and without a range they are its only valid values.
+    /// </summary>
+    [Fact]
+    public void AnEngineSettingHasTheOneDescriptor()
+    {
+        var schema = SettingsSchema.Of<ListedSection>();
+        var only = schema.Find(nameof(ListedSection.Only))!.Descriptor;
+        Assert.Equal(("engine", "ListedSection.Only", SettingScope.User, "!listed.only"), (only.Owner, only.Name, only.Scope, only.TextKey));
+        Assert.Equal(new[] { "0", "30", "60" }, only.Choices);
+        Assert.Equal("not one of 0, 30, 60", only.Check(45));
+        Assert.Null(only.Check(30));
+        var offered = schema.Find(nameof(ListedSection.Offered))!.Descriptor;
+        Assert.Null(offered.Choices);
+        Assert.Equal(new[] { 0.0, 75, 100 }, offered.Offered);
+        Assert.Null(offered.Check(45));
+        Assert.NotNull(offered.Check(400));
+        Assert.Equal((object)100, offered.Default);
+    }
+
     static ModSettings Mods()
     {
         var m = new ModSettings();

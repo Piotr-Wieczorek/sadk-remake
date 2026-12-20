@@ -31,7 +31,7 @@ namespace Core.Game.Village;
 /// </list>
 /// </summary>
 [ModApi]
-[ProductionCycle(VillageNames.Production)]
+[SlotImplementation(VillageNames.Production)]
 public class ProductionCycle : StackedPiece<ProductionCycle, IProductionCycle>, IProductionCycle
 {
     /// <summary>
@@ -55,7 +55,7 @@ public class ProductionCycle : StackedPiece<ProductionCycle, IProductionCycle>, 
         var (v, b) = (c.Village, c.Building);
         var d = b.Definition;
         return ProductionRules.CanStart(d, v.WorkOf(d), b.Production, b.WorkerCount, b.InputStock, v.MineOwnerOf(b), !b.FieldConnection.IsNone,
-            v.AnimalsInBlock(b), c.Recipe);
+            v.AnimalsInBlock(b), v.GameConfig.Animals.BreedingBlockLimit, c.Recipe);
     }
 
     /// <summary>
@@ -109,9 +109,9 @@ public class ProductionCycle : StackedPiece<ProductionCycle, IProductionCycle>, 
         var statistics = v.World.TryGetSystem<StatisticsSystem>(out var s) ? s : null;
         if (deliver) statistics?.Productivity.RegisterEvent(VillageSystem.Unique(b));
         var delivered = deliver ? Top.Products(c) : Array.Empty<(RegistryEntry, int)>();
-        foreach (var (good, amount) in delivered) b.OutputStock.AddEntry(good, amount);
+        for (int i = 0; i < delivered.Count; i++) b.OutputStock.AddEntry(delivered[i].Good, delivered[i].Amount);
         b.Production.CycleRunning = false;
-        foreach (var (good, amount) in delivered) statistics?.AddGoodAmount(b.Owner, good, amount);
+        for (int i = 0; i < delivered.Count; i++) statistics?.AddGoodAmount(b.Owner, delivered[i].Good, delivered[i].Amount);
         return delivered;
     }
 

@@ -119,6 +119,23 @@ public sealed partial class HudDropDown : Control
     }
 
     /// <summary>
+    /// Replaces the entries (their text keys), each enabled and unmarked (a check list's marked); an open list closes.
+    /// </summary>
+    public void SetEntries(IReadOnlyList<string> texts)
+    {
+        Close();
+        entries.Clear();
+        marks.Clear();
+        enabled.Clear();
+        foreach (var text in texts)
+        {
+            entries.Add(text);
+            marks.Add(Checks);
+            enabled.Add(true);
+        }
+    }
+
+    /// <summary>
     /// Draws an entry greyed and ignores its clicks (the remake's entries whose panel is not built yet).
     /// </summary>
     public void Disable(int index)

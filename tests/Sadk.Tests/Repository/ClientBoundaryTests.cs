@@ -450,8 +450,8 @@ public class ClientBoundaryTests
 
     // a type of the simulation's side: it derives from a class, or implements an interface, of the simulation, that is of the assembly
     // Sadk.Simulation, or the engine's namespace Sadk.Engine.Simulation outside its read model: a system, a rule's layer, a
-    // piece, a command, a component's state, a victory condition; or it is marked a rule's layer, [Rule]. Its code runs on the
-    // thread that holds the world.
+    // piece, a command, a component's state, a victory condition; or it is marked a slot's implementation, [SlotImplementation]
+    // (or its deprecated name [Rule]). Its code runs on the thread that holds the world.
     static bool IsSimulationType(INamedTypeSymbol type)
     {
         static bool OfTheSimulation(INamedTypeSymbol t)
@@ -462,7 +462,7 @@ public class ClientBoundaryTests
                                                 && !ns.StartsWith("Sadk.Engine.Simulation.ReadModel", StringComparison.Ordinal);
         }
         // a rule's layer by its mark: the layers' base classes are generated, and the audit's compilations hold no generated code
-        if (type.GetAttributes().Any(a => a.AttributeClass is { Name: "RuleAttribute" } rule && OfTheSimulation(rule))) return true;
+        if (type.GetAttributes().Any(a => a.AttributeClass is { Name: "SlotImplementationAttribute" or "RuleAttribute" } mark && OfTheSimulation(mark))) return true;
         for (var b = type.BaseType; b is not null; b = b.BaseType)
             if (OfTheSimulation(b)) return true;
         return type.AllInterfaces.Any(OfTheSimulation);

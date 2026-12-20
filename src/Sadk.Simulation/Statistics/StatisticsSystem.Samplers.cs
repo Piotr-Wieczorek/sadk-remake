@@ -140,7 +140,7 @@ public sealed partial class StatisticsSystem
         {
             var p = table[i];
             if (!p.Active || p.Tribe is not { } tribe) continue;
-            for (int kind = 0; kind < SoldierTable.Kinds; kind++)
+            for (int kind = 0; kind < SoldierTable.KindCount(config); kind++)
                 foreach (int level in SoldierTable.LevelRange(config, tribe, kind, false))
                     if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.Id is int id)
                         sums[i] += p.Stock.CountOf(id) * StrengthWeight(level);

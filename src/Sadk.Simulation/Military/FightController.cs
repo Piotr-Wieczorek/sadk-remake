@@ -45,6 +45,7 @@ public sealed class FightController : MilitaryPart
     /// <summary>
     /// The fights' pass of <c>NMilitary::System::Update</c> S 0056ffb0: in creation order, each updated
     /// (<see cref="UpdateFight"/>), then deleted when inactive.
+    /// [decision: closed — a step of the military's tick; a fight's decisions are military.fight's]
     /// </summary>
     internal void UpdateFights()
     {
@@ -88,7 +89,7 @@ public sealed class FightController : MilitaryPart
     /// </summary>
     internal Fight CreateFight(int attacker)
     {
-        var f = new Fight(World.Ids.NewId(), attacker, Config.WaitForTacticTime);
+        var f = new Fight(World.Ids.NewId(), attacker, Config.WaitForTacticTime, Military.KindCount);
         List.Add(f);
         World.Emit(new EntityAdded(f.Id, EntityKind.Fight, null, attacker, MapPos.None, new FinePos(-1, -1), AddReason.Placed));
         return f;
@@ -99,7 +100,7 @@ public sealed class FightController : MilitaryPart
     /// (<c>Military::AttachFight</c> S 005606b0); the fight's target and target cell set, the defender only while −1
     /// (<c>Fight::SetTargetBuilding</c> S 00570760, with the computer players' attack watch).
     /// </summary>
-    internal void LinkFightToTarget(Building b, Fight f)
+    public void LinkFightToTarget(Building b, Fight f)
     {
         for (int slot = 0; slot < 3; slot++) Garrisons.ClearSlot(b, slot);
         b.Fight = f.Id;
@@ -118,6 +119,7 @@ public sealed class FightController : MilitaryPart
     /// remaining soldiers are unlinked (the soldier lists' destructors); then the ships, last first
     /// (<see cref="IMilitaryNavy.FightDeleted"/>). The remake's <see cref="FightEnded"/> (its target and outcome read as the
     /// deletion begins, <see cref="OutcomeOf"/>) goes right before the fight's <see cref="EntityRemoved"/>.
+    /// [decision: closed — a step of the fights' pass, after the fight's end (FightEnded); a fight ends by its phase]
     /// </summary>
     void DeleteFight(Fight f)
     {
@@ -157,12 +159,14 @@ public sealed class FightController : MilitaryPart
     /// NoTarget; target owned by the attacker → TargetCaptured; else Fighting (0, which <c>Military_IsField8A0Zero</c> S 00570d10
     /// tests).
     /// </summary>
+    [ModApi(Since = "0.4")]
     public FightPhase PhaseOf(Fight f) => PhaseWith(f, BuildingById(f.Target));
 
     /// <summary>
     /// <c>Fight::GetPhase</c> S 005708a0 with the target building given: the original reads the target through its reference's
     /// cached pointer (<c>Generic_GetDword18</c>), so a building inside its own destructor still counts; the remake has already
     /// taken it out of the village's index then (<see cref="ReleaseTargetBuilding"/>).
+    /// [decision: closed — the phase test of the fight's deletion with its dying target; a fight's phase is OutcomeOf and Fight's state]
     /// </summary>
     static FightPhase PhaseWith(Fight f, Building? target)
     {
@@ -183,10 +187,12 @@ public sealed class FightController : MilitaryPart
     /// <summary>
     /// <c>NMilitary::Fight::Update</c> S 005715a0: inactive → nothing; the start countdown goes down and at 0 the defenders are
     /// dispatched with the target's defence fraction, the fight recorded for the computer players, the gathering positions and
-    /// slots computed and, when a side has no sword soldier (side 0 tested first), both contact flags set; then, not ending, a
+    /// slots computed and, when a side has no sword soldier (side 0 tested first; no soldier of a kind that fights at close
+    /// quarters, <see cref="MilitarySystem.HasNoMelee"/>), both contact flags set; then, not ending, a
     /// player in peace time while the phase is Fighting sets ending with the end countdown 0; ending, at countdown 0 every
     /// attacker is flagged and the countdown goes down (not below −1, not while the cinematic flag is set); last the assignment
     /// pass when dirty and started.
+    /// [decision: closed — a step of the fights' pass; a fight's decisions are military.fight's]
     /// </summary>
     void UpdateFight(Fight f)
     {
@@ -199,7 +205,7 @@ public sealed class FightController : MilitaryPart
             FightCellSearch.ComputeGatheringPositions(f);
             UpdateGatheringSlots(f);
             for (int side = 0; side < 2; side++)
-                if (f.Sides[side].CountByKind[0] == 0)
+                if (Military.HasNoMelee(f.Sides[side]))
                 {
                     f.OpenFire();
                     break;
@@ -227,16 +233,24 @@ public sealed class FightController : MilitaryPart
     }
 
     /// <summary>
-    /// <c>Fight::ReleaseAttackers</c> S 005714a0: every attacker gets <c>leftFight</c> and <c>retarget</c>.
+    /// <c>Fight::ReleaseAttackers</c> S 005714a0: every attacker retreats (<see cref="Retreat"/>).
     /// </summary>
-    void ReleaseAttackers(Fight f)
+    public void ReleaseAttackers(Fight f)
     {
         foreach (var id in f.Sides[0].SoldierList)
-            if (SoldierById(id) is { } s)
-            {
-                s.FightState.LeftFight = true;
-                s.FightState.Retarget = true;
-            }
+            if (SoldierById(id) is { } s) Retreat(s);
+    }
+
+    /// <summary>
+    /// One soldier leaves its fight as the attackers do when a retreat's countdown runs out (the per-soldier body of
+    /// <c>Fight::ReleaseAttackers</c> S 005714a0): <c>leftFight</c> and <c>retarget</c> set; at its next decision it walks
+    /// home (<see cref="IFightTactics.ShouldLeave"/>). The whole side's retreat is <see cref="RequestCancel"/>.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void Retreat(Soldier s)
+    {
+        s.FightState.LeftFight = true;
+        s.FightState.Retarget = true;
     }
 
     /// <summary>
@@ -257,7 +271,7 @@ public sealed class FightController : MilitaryPart
     /// (<c>OpposingSideHasEngageableSoldier(this, 0)</c> S 00571140) the fight ends after <c>actionsInFightDelayTime / 10</c>;
     /// the target is cleared.
     /// </summary>
-    internal void ReleaseTargetBuilding(Fight f, Building target)
+    public void ReleaseTargetBuilding(Fight f, Building target)
     {
         if (PhaseWith(f, target) == FightPhase.Fighting && SideHasEngageable(f, 1))
         {
@@ -268,9 +282,9 @@ public sealed class FightController : MilitaryPart
         RefreshPhase(f);
     }
 
-    internal static int SideOf(Fight f, Soldier s) => s.Player != f.AttackerPlayer ? 1 : 0;
+    public static int SideOf(Fight f, Soldier s) => s.Player != f.AttackerPlayer ? 1 : 0;
 
-    internal bool SideHasEngageable(Fight f, int side)
+    public bool SideHasEngageable(Fight f, int side)
     {
         foreach (var id in f.Sides[side].SoldierList)
             if (SoldierById(id) is { } s && !s.FightState.LeftFight) return true;
@@ -280,9 +294,9 @@ public sealed class FightController : MilitaryPart
     /// <summary>
     /// <c>Fight::OpposingSideHasEngageableSoldierFor</c> S 005711c0: the other side has a soldier without <c>leftFight</c>.
     /// </summary>
-    internal bool OpposingSideHasEngageable(Fight f, Soldier s) => SideHasEngageable(f, 1 - SideOf(f, s));
+    public bool OpposingSideHasEngageable(Fight f, Soldier s) => SideHasEngageable(f, 1 - SideOf(f, s));
 
-    internal bool AnyMemberLeftFight(FightSoldierList list)
+    public bool AnyMemberLeftFight(FightSoldierList list)
     {
         foreach (var id in list.SoldierList)
             if (SoldierById(id) is { } s && s.FightState.LeftFight) return true;
@@ -290,17 +304,21 @@ public sealed class FightController : MilitaryPart
     }
 
     /// <summary>
-    /// <c>SoldierFightState::ShouldLeaveFight</c> S 0065b780: <c>leftFight</c>, or the fight has no target and the soldier is an
-    /// attacker.
+    /// <c>SoldierFightState::ShouldLeaveFight</c> S 0065b780: <c>military.fight</c>'s answer for the soldier's fight
+    /// (<see cref="IFightTactics.ShouldLeave"/>); without a fight, <c>leftFight</c>.
     /// </summary>
-    internal bool ShouldLeaveFight(Soldier s) =>
-        s.FightState.LeftFight || s.FightState.Fight is { } f && !f.Target.IsValid && SideOf(f, s) == 0;
+    public bool ShouldLeaveFight(Soldier s) =>
+        s.FightState.Fight is { } f ? Military.Tactics.ShouldLeave(new FightContext(Military, f), s) : s.FightState.LeftFight;
 
     /// <summary>
     /// <c>SoldierFightState::LinkToFight</c> S 0065b760 → <c>MilitaryLink_LinkSoldierToFight</c> S 0053cfb0: the fight reference,
-    /// the side list (<c>AddSoldierToSide</c> S 00571110: counts by kind, ever added, assignDirty); <c>leftFight</c> cleared.
+    /// the side list (<c>AddSoldierToSide</c> S 00571110: counts by kind, ever added, assignDirty); <c>leftFight</c> cleared. The
+    /// soldier's side is its owner's (the attacker's or not). A soldier in its building leaves to join it as a defender bound
+    /// by its home's fight does (state 0xc, <see cref="SoldierJobs"/>); one bound elsewhere follows the fight's states from
+    /// wherever it stands.
     /// </summary>
-    internal void LinkToFight(Soldier s, Fight f)
+    [ModApi(Since = "0.4")]
+    public void LinkToFight(Soldier s, Fight f)
     {
         s.FightState.Fight = f;
         var list = f.Sides[SideOf(f, s)];
@@ -336,7 +354,7 @@ public sealed class FightController : MilitaryPart
     /// <c>SoldierFightState::EnterFight</c> S 0065b840: "entered fight" (slot +0x28); an attacker joins the target's attacker list,
     /// a defender its defender list; <c>inFight</c> set, <c>retarget</c> cleared.
     /// </summary>
-    internal void EnterFight(Soldier s)
+    public void EnterFight(Soldier s)
     {
         var fs = s.FightState;
         var f = fs.Fight!;
@@ -363,7 +381,7 @@ public sealed class FightController : MilitaryPart
     /// defender lists, the opponent and the group unlinked, every group targeting it deleted, the three cells −1,
     /// <c>leftFight</c> set, the hit flag and <c>inFight</c> cleared.
     /// </summary>
-    internal void LeaveFight(Soldier s)
+    public void LeaveFight(Soldier s)
     {
         var fs = s.FightState;
         if (fs.InFight) World.Emit(new SoldierFightLinkChanged(s.Id, fs.Fight?.Id ?? EntityId.None, false));
@@ -391,7 +409,7 @@ public sealed class FightController : MilitaryPart
     /// <c>SoldierFightState::ReleaseAll</c> S 0065bfe0 (death, entering a building, unbinding): <see cref="LeaveFight"/>, every
     /// soldier attacking it loses its opponent, out of the fight, off its ship.
     /// </summary>
-    internal void ReleaseAll(Soldier s)
+    public void ReleaseAll(Soldier s)
     {
         LeaveFight(s);
         var fs = s.FightState;
@@ -410,7 +428,7 @@ public sealed class FightController : MilitaryPart
     /// <summary>
     /// <c>MilitaryLink_LinkSoldierToOpponent</c> S 0053d0f0.
     /// </summary>
-    internal static void LinkOpponent(Soldier s, Soldier opponent)
+    public static void LinkOpponent(Soldier s, Soldier opponent)
     {
         s.FightState.Opponent = opponent.Id;
         opponent.FightState.Attackers.Add(s.Id);
@@ -419,7 +437,7 @@ public sealed class FightController : MilitaryPart
     /// <summary>
     /// <c>MilitaryLink_UnlinkSoldierFromOpponent</c> S 0053d120.
     /// </summary>
-    internal void UnlinkOpponent(Soldier s, EntityId opponent)
+    public void UnlinkOpponent(Soldier s, EntityId opponent)
     {
         if (s.FightState.Opponent == opponent) s.FightState.Opponent = EntityId.None;
         if (SoldierById(opponent) is { } o) o.FightState.Attackers.Remove(s.Id);
@@ -431,7 +449,7 @@ public sealed class FightController : MilitaryPart
     /// A new group (<c>FightGroupList::Create</c>, a new id), linked to its fight's side (<c>MilitaryLink_LinkFightGroupToOwner</c>
     /// S 0053d0b0).
     /// </summary>
-    internal FightGroup CreateGroup(Fight f, int side, int kind, MapPos cell)
+    public FightGroup CreateGroup(Fight f, int side, int kind, MapPos cell)
     {
         var g = new FightGroup(World.Ids.NewId(), f, side, kind, cell);
         GroupList.Add(g);
@@ -439,19 +457,19 @@ public sealed class FightController : MilitaryPart
         return g;
     }
 
-    internal static void LinkGroupTarget(FightGroup g, Soldier target)
+    public static void LinkGroupTarget(FightGroup g, Soldier target)
     {
         g.Target = target.Id;
         target.FightState.TargetedBy.Add(g);
     }
 
-    internal static void LinkMember(FightGroup g, Soldier s)
+    public static void LinkMember(FightGroup g, Soldier s)
     {
         g.MemberList.Add(s.Id);
         s.FightState.Group = g;
     }
 
-    internal static void UnlinkMember(FightGroup g, Soldier s)
+    public static void UnlinkMember(FightGroup g, Soldier s)
     {
         g.MemberList.Remove(s.Id);
         if (s.FightState.Group == g) s.FightState.Group = null;
@@ -459,6 +477,7 @@ public sealed class FightController : MilitaryPart
 
     /// <summary>
     /// <c>FightGroupList::RemoveById</c> S 00574570 with the group's destructor: members, target and fight unlinked.
+    /// [decision: closed — a step of the fight's deletion and of RemoveDeadGroups]
     /// </summary>
     void DeleteGroup(FightGroup g)
     {
@@ -473,13 +492,14 @@ public sealed class FightController : MilitaryPart
     // ── gathering slots ────────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// <c>Fight::UpdateGatheringSlots</c> S 00570710: the mode (S 00577210: side 0 without sword soldier + 1, side 1 + 2), then
+    /// <c>Fight::UpdateGatheringSlots</c> S 00570710: the mode (S 00577210: side 0 without sword soldier + 1, side 1 + 2; without a
+    /// soldier of a kind that fights at close quarters, <see cref="MilitarySystem.HasNoMelee"/>), then
     /// each side's slot (<c>GetSlotForSide</c> S 00576b10: mode 0 both centre; 1 attackers centre, defenders far; 2 attackers
     /// near, defenders centre; 3 the current slots when both are set and differ, else as 2).
     /// </summary>
-    void UpdateGatheringSlots(Fight f)
+    public void UpdateGatheringSlots(Fight f)
     {
-        f.GatheringMode = (f.Sides[0].CountByKind[0] == 0 ? 1 : 0) + (f.Sides[1].CountByKind[0] == 0 ? 2 : 0);
+        f.GatheringMode = (Military.HasNoMelee(f.Sides[0]) ? 1 : 0) + (Military.HasNoMelee(f.Sides[1]) ? 2 : 0);
         for (int side = 0; side < 2; side++) f.Sides[side].GatheringSlot = SlotForSide(f, side, f.GatheringMode);
     }
 
@@ -501,30 +521,26 @@ public sealed class FightController : MilitaryPart
     /// <summary>
     /// <c>Fight::GetGatheringCellForSoldier</c> S 00570c60: the cell of the soldier's side's slot.
     /// </summary>
-    internal static MapPos GatheringCellFor(Fight f, Soldier s)
+    public static MapPos GatheringCellFor(Fight f, Soldier s)
     {
         int slot = f.Sides[SideOf(f, s)].GatheringSlot;
         return slot is >= 0 and < 3 ? f.Gathering[slot] : MapPos.None;
     }
 
     /// <summary>
-    /// <c>MilitaryFight_PickGatheringSide</c> S 00576b80: a sword soldier (kind 0, one that fights at its opponent's side) the
-    /// side's slot; a bow attacker (kind 1, one that fights from afar) slot 1 when the side's slot is 0, else 0; a bow defender
-    /// slot 2 when the side's slot is 0, else 0.
+    /// <c>MilitaryFight_PickGatheringSide</c> S 00576b80: the gathering slot the soldier kind <paramref name="kind"/> gives on the
+    /// side (<see cref="ISoldierKind.GatheringSlot"/>; the original's: a sword soldier, one that fights at its opponent's side,
+    /// the side's slot; a bow attacker, one that fights from afar, slot 1 when the side's slot is 0, else 0; a bow defender slot
+    /// 2 when the side's slot is 0, else 0).
     /// </summary>
-    internal static int PickGatheringSlot(Fight f, int side, bool ranged)
-    {
-        int slot = f.Sides[side].GatheringSlot;
-        if (!ranged) return slot;
-        if (side == 0) return slot == 0 ? 1 : 0;
-        return slot == 0 ? 2 : 0;
-    }
+    public int PickGatheringSlot(Fight f, int side, int kind, bool ranged) =>
+        Military.KindTable[kind].Kind.GatheringSlot(side, f.Sides[side].GatheringSlot, ranged);
 
     /// <summary>
     /// <c>Fight::RequestReassignForSoldier</c> S 00570c90: assignDirty; a sword soldier whose opponent stands still sets both
     /// contact flags (the first melee contact opens fire for the archers).
     /// </summary>
-    internal void RequestReassign(Fight f, Soldier s)
+    public void RequestReassign(Fight f, Soldier s)
     {
         f.AssignDirty = true;
         if (!s.IsRanged && SoldierById(s.FightState.Opponent) is { } o && !o.Movement.IsBusy) f.OpenFire();
@@ -536,7 +552,7 @@ public sealed class FightController : MilitaryPart
     /// <c>Fight::FindGroupContainingSoldier</c> S 00571e50 / <c>_B</c> S 00571f20: the first group of the side with the soldier as a
     /// member.
     /// </summary>
-    internal static FightGroup? GroupContaining(Fight f, int side, Soldier s)
+    public static FightGroup? GroupContaining(Fight f, int side, Soldier s)
     {
         foreach (var g in f.GroupsOf(side))
             if (g.Members.Contains(s.Id)) return g;
@@ -546,7 +562,7 @@ public sealed class FightController : MilitaryPart
     /// <summary>
     /// <c>Fight::FindGroupOfSoldier</c> S 00571c60: the first group of the side with the soldier as a member or as its target.
     /// </summary>
-    internal static FightGroup? GroupOf(Fight f, int side, Soldier s)
+    public static FightGroup? GroupOf(Fight f, int side, Soldier s)
     {
         foreach (var g in f.GroupsOf(side))
             if (g.Members.Contains(s.Id) || g.Target == s.Id) return g;
@@ -557,7 +573,7 @@ public sealed class FightController : MilitaryPart
     /// <c>Fight::FindGroupByMemberAndAnchor</c> S 00571d60: the first group of the side with <paramref name="member"/> as a member
     /// and <paramref name="target"/> as its target.
     /// </summary>
-    internal static FightGroup? GroupByMemberAndTarget(Fight f, int side, EntityId member, EntityId target)
+    public static FightGroup? GroupByMemberAndTarget(Fight f, int side, EntityId member, EntityId target)
     {
         foreach (var g in f.GroupsOf(side))
             if (g.Target == target && g.Members.Contains(member)) return g;
@@ -567,24 +583,24 @@ public sealed class FightController : MilitaryPart
     /// <summary>
     /// <c>Fight::GetSoldierGroupTarget</c> S 00572020: the target of the group containing the soldier, null without.
     /// </summary>
-    internal Soldier? GroupTargetOf(Fight f, Soldier s) => GroupContaining(f, SideOf(f, s), s) is { } g ? SoldierById(g.Target) : null;
+    public Soldier? GroupTargetOf(Fight f, Soldier s) => GroupContaining(f, SideOf(f, s), s) is { } g ? SoldierById(g.Target) : null;
 
     /// <summary>
     /// <c>Fight::IsMeleeGroupNotOutnumbered</c> S 00572060.
     /// </summary>
-    internal bool IsMeleeGroupNotOutnumbered(Fight f, Soldier s)
+    public bool IsMeleeGroupNotOutnumbered(Fight f, Soldier s)
     {
         if (s.IsRanged) return false;
         int side = SideOf(f, s);
         if (GroupContaining(f, side, s) is not { } own) return false;
         var g = GroupByMemberAndTarget(f, 1 - side, own.Target, s.Id);
-        if (g is null || g.Kind != 0) return true;
+        if (g is null || !Military.IsMeleeKind(g.Kind)) return true;
         if (own.Members.Count < g.Members.Count) return false;
         if (own.Members.Count > g.Members.Count) return true;
         return side == 0;
     }
 
-    internal IEnumerable<Soldier> SideSoldiers(Fight f, int side)
+    public IEnumerable<Soldier> SideSoldiers(Fight f, int side)
     {
         foreach (var id in f.Sides[side].SoldierList.ToArray())
             if (SoldierById(id) is { } s) yield return s;
@@ -597,7 +613,7 @@ public sealed class FightController : MilitaryPart
     /// (<see cref="IGarrisonPolicy.CanEnter"/>, the original's test in <see cref="GarrisonPolicy.CanEnter"/>); false without a
     /// target.
     /// </summary>
-    internal bool CanSoldierEnterTargetBuilding(Fight f, Soldier s)
+    public bool CanSoldierEnterTargetBuilding(Fight f, Soldier s)
     {
         if (BuildingById(f.Target) is not { } target) return false;
         var (policy, g) = Garrisons.PolicyOf(target);
@@ -605,33 +621,13 @@ public sealed class FightController : MilitaryPart
     }
 
     /// <summary>
-    /// <c>Military_SoldierCaptureTargetBuilding</c> S 00571af0: the target of an enemy is destroyed when it is a headquarters
-    /// (<c>!Castle was destroyed!</c> to every other player with the owner's name, removed with spilling), else it changes owner
-    /// (<see cref="VillageSystem.TransferBuildingOwnership"/> with the messages) and its garrison policy keeps what it keeps of the
-    /// capturer (<see cref="IGarrisonPolicy.Captured"/>: its kind); then the
-    /// soldier is taken into the new building when it has room (<c>TryAssignSoldierToBuilding</c> S 00574c50).
+    /// <c>Military_SoldierCaptureTargetBuilding</c> S 00571af0: <c>military.fight</c>'s conquest of the soldier's fight's target
+    /// (<see cref="IFightTactics.Conquer"/>); nothing without a fight or a target.
     /// </summary>
-    internal void CaptureTargetBuilding(Soldier s)
+    public void CaptureTargetBuilding(Soldier s)
     {
         if (s.FightState.Fight is not { } f || BuildingById(f.Target) is not { } target) return;
-        if (PlayerTable.IsSlot(target.Owner) && PlayerTable.IsSlot(s.Player) && Players[s.Player].IsEnemyOf(Players[target.Owner]))
-        {
-            if (VillageSystem.IsHeadquartersType(target.Definition))
-            {
-                string name = Players[target.Owner].Name;
-                for (int p = 0; p < PlayerTable.SlotCount; p++)
-                    if (p != target.Owner && Players.IsActive(p))
-                        World.Emit(new MessagePosted(p, "!Castle was destroyed!", 1, target.Cell) { Args = new[] { name } });
-                Village.RemoveBuilding(target, true);
-                return;
-            }
-            var captured = Village.TransferBuildingOwnership(target, s.Player, true);
-            if (captured is null) return;
-            var (policy, g) = Garrisons.PolicyOf(captured);
-            policy.Captured(g, s);
-            target = captured;
-        }
-        if (target.Owner == s.Player) TryAssignSoldierToBuilding(target, s);
+        Military.Tactics.Conquer(new FightContext(Military, f), s, target);
     }
 
     /// <summary>
@@ -640,7 +636,8 @@ public sealed class FightController : MilitaryPart
     /// none left and still negative the soldier is not taken); a soldier taken leaves its old home, leaves the mission of
     /// the ship that brought it (<c>NavyLink_UnlinkMilitarySoldier</c> S 0053c0a0) and joins the garrison.
     /// </summary>
-    void TryAssignSoldierToBuilding(Building b, Soldier s)
+    [ModApi(Since = "0.4")]
+    public void TryAssignSoldierToBuilding(Building b, Soldier s)
     {
         var (policy, g) = Garrisons.PolicyOf(b);
         if (!policy.TakeIn(g, s)) return;
@@ -715,6 +712,7 @@ public sealed class FightController : MilitaryPart
 
     /// <summary>
     /// <c>FightGroupList::Update</c> S 005744c0: groups whose target is gone or that have no member are deleted.
+    /// [decision: closed — a step of the military's tick]
     /// </summary>
     internal void RemoveDeadGroups()
     {

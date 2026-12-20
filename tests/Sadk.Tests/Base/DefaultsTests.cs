@@ -32,7 +32,7 @@ public sealed class DefaultsTests
         var g = new GoodDef();
         Assert.Equal((GoodType.Ware, "unknown", "?", 1.0f, SettlerType.None), (g.Type, g.Name, g.ShortName, g.Value, g.SettlerType));
         var s = g.Soldier;
-        Assert.Equal((SoldierType.Sword, 0, 0, 17, 6, ProjectileType.None), (s.SoldierType, s.HitDamage, s.Health, s.AttackTime, s.BowRange, s.ProjectileType));
+        Assert.Equal((0, 0, 0, 17, 6, ProjectileType.None), (s.Kind, s.HitDamage, s.Health, s.AttackTime, s.BowRange, s.ProjectileType));
         Assert.True(g.Ai.NeedsCosts);
         Assert.Equal(0, g.Ai.RandomValue);
         Assert.Empty(g.Costs);

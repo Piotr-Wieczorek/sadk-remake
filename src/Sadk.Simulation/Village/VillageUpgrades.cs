@@ -28,7 +28,8 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// <item><description>4: the building's <c>variantKey</c> differs from its owner's tribe (a conquered building of another
     /// tribe);</description></item>
     /// <item><description>3: the building's own construction has work left or a builder still bound, or an upgrade runs;</description></item>
-    /// <item><description>1: the type has no <c>upgrade</c>;</description></item>
+    /// <item><description>1: the building has no upgrade target (the rule <c>village.upgradeTarget</c>, by default the type's
+    /// <c>upgrade</c>);</description></item>
     /// <item><description>2: the target's size mask differs and <c>CanPlaceBuildingTypeAt(target, anchor, owner,
     /// ignoreCentre = true)</c> S 005301c0 fails;</description></item>
     /// <item><description>0: the upgrade can start.</description></item>
@@ -48,9 +49,14 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     }
 
     /// <summary>
-    /// The type's <c>upgrade</c> (<c>BuildingProperty+0xe8</c>, <c>bp_setUpgrade</c>), or null for −1 or an unresolved reference.
+    /// The building's upgrade target, the rule <c>village.upgradeTarget</c> (<see cref="VillageSystem.UpgradeTargetOf"/>; the
+    /// base game's is the type's <c>upgrade</c>, <c>BuildingProperty+0xe8</c>, <c>bp_setUpgrade</c>), or null for none. An
+    /// answer that is no building type stops the match with the rule's name.
     /// </summary>
-    static RegistryEntry? TargetOf(Building b) => b.Definition.Military.Upgrade is { IsResolved: true } r ? r.Entry : null;
+    RegistryEntry? TargetOf(Building b) => village.UpgradeTargetOf(b) is { } target
+        ? target.Definition is BuildingDef ? target
+            : throw new InvalidOperationException($"village.upgradeTarget gave '{target.Key}' for a {b.Type.Key}: no building type")
+        : null;
 
     /// <inheritdoc/>
     public int GetUpgradeBlockReason(EntityId building) => village.ById(building) is { } b ? BlockReason(b) : -1;
@@ -58,7 +64,8 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// <summary>
     /// <c>NVillage::Upgrade::Start</c> S 005671a0 (command 0x2000f after a block reason of 0):
     /// <list type="number">
-    /// <item><description><c>bActive</c> set, the target taken from the type's <c>upgrade</c>;</description></item>
+    /// <item><description><c>bActive</c> set, the target taken from the type's <c>upgrade</c> (here the rule
+    /// <c>village.upgradeTarget</c>, whose base answer it is);</description></item>
     /// <item><description>a new construction (1/1, typed with the building's current type by its constructor S 0055e460) and a
     /// new bulldozing helper;</description></item>
     /// <item><description><c>Bulldozing::Begin(target)</c> S 00568040: the ground levelled for the target's size and
@@ -97,6 +104,7 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// <see cref="VillageSystem.UpdateConstructionSite"/>); once no work is left and no builder is bound any more, the completion
     /// (<see cref="Complete"/>). The builder finishes the last unit in the settlers' step and leaves the site in the same
     /// update, so the completion comes in the village step of the next tick.
+    /// [decision: closed — a step of Building::Update in the village's tick, one call per building per tick]
     /// </summary>
     internal void Update(Building b)
     {
@@ -115,6 +123,7 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// its site stock reset, the builder released) and the bulldozing helper; <c>bActive</c> cleared; the building's type
     /// replaced by the target (<see cref="SetType"/>); the hit points rescaled to the new type (<see cref="RescaleHitpoints"/>,
     /// done via <see cref="ChangeType"/>, which clamps the input stock, §3.19); the target cleared.
+    /// [decision: closed — a step of Update when the upgrade's work is done; the type change itself is ChangeType, open]
     /// </summary>
     void Complete(Building b)
     {
@@ -130,6 +139,7 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// The upgrade's construction and bulldozing deleted (<c>Construction::dtor</c> S 0055e8c0, while the upgrade is still the
     /// effective construction): the site stock reset (<c>Stock::Reset</c>: what is left in it is gone), the builder released
     /// (<see cref="VillageSystem.ReleaseBuilder"/>: a bound builder unlinked, else the open constructor orders cancelled).
+    /// [decision: closed — a step of the upgrade's completion and cancel (CancelUpgrade, open)]
     /// </summary>
     void DeleteSite(Building b)
     {
@@ -152,6 +162,7 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// category lists, its own construction (still typed with the old type) and its stocks. Last, the remake's components follow
     /// the new type (<see cref="VillageSystem.SyncComponents"/>, mods.md §14.2: kept by name, the new type's made, the ones it
     /// lacks dropped).
+    /// [decision: closed — a step of ChangeType, which a mod calls]
     /// </summary>
     void SetType(Building b, RegistryEntry type)
     {
@@ -175,6 +186,7 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// __ftol2_sse</c>): <c>hitpoints = trunc(float(hp / maxHitpoints) × newHealth)</c>, <c>maxHitpoints = newHealth</c>, then
     /// the change handler (<see cref="VillageSystem.OnHitpointsChanged"/>: input requests rebalanced, the input stock clamped to
     /// the new type's scaled stock limit without changing its total, a building below 1 hit point removed).
+    /// [decision: closed — a step of ChangeType, which a mod calls]
     /// </summary>
     void RescaleHitpoints(Building b)
     {
@@ -210,6 +222,7 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// <summary>
     /// <c>__ftol2_sse</c> S 006f2af0: truncation toward 0; NaN and values outside the 32-bit range give the integer indefinite
     /// 0x80000000 (a type without hit points divides by 0 here).
+    /// [decision: closed — algorithm: the C runtime's conversion as the upgrade's hit points use it]
     /// </summary>
     static int Ftol(float v) => float.IsNaN(v) || v >= 2147483648f || v < -2147483648f ? int.MinValue : (int)v;
 
@@ -246,7 +259,9 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
         {
             var goods = new SortedDictionary<RegistryEntry, int>(GoodOrder.Instance);
             foreach (var (good, n) in refund.Entries) goods[good] = n;
+            var collected = World.Wants<GoodsSpilled>() ? RemovalSpill.Amounts(goods) : null;
             RemovalSpill.Spill(goods, g => flag.Stacks.IsFullForGood(g), g => transport.PutPackageOnFlag(flag, g));
+            if (collected is not null) village.EmitSpilled(b, flag, collected, goods, true);
         }
         DeleteSite(b);
         RestoreBlocking(b);

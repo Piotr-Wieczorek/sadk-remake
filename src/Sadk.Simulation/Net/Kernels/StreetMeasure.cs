@@ -10,6 +10,7 @@ namespace Core.Game.Net.Kernels;
 /// <param name="ClassForward">The slope class from cell <c>a</c> to cell <c>b</c> (<c>GetSlopeClassFromHeight</c>).</param>
 /// <param name="ClassBackward">The slope class from <c>b</c> to <c>a</c>.</param>
 /// <param name="Water">Either cell is water.</param>
+[ModApi(Since = "0.4")]
 public readonly record struct StreetStep(int ClassForward, int ClassBackward, bool Water);
 
 /// <summary>
@@ -19,6 +20,8 @@ public readonly record struct StreetStep(int ClassForward, int ClassBackward, bo
 /// and each step's sum are stored as float32 (S 0052e320), the running total after every step (S 00668fbe, S 00669023),
 /// and the total is truncated to int once at the end. So a level step adds 2.0, a class-1 step 2.25, a class-3 or 4 step
 /// 3.5, and a class-2 step the float32 <c>0x402AAAAA</c> = 2.6666665…, below 8/3: three class-2 steps give 7, not 8.
+/// These are the original's factors; the street net measures with its world's <c>terrain.walk</c> table
+/// (<see cref="Core.Game.Map.Kernels.TerrainWalk.StepTerm"/>), the same numbers unless a mod layers the rule.
 /// </summary>
 public static class StreetLength
 {
@@ -119,7 +122,6 @@ public sealed class StreetTraffic
     /// <summary>
     /// The average above which a land street is upgraded (130.0, S 00668e10).
     /// </summary>
-    [ModApi]
     public static float UpgradeThreshold => 130f;
 
     /// <summary>
@@ -150,10 +152,11 @@ public sealed class StreetTraffic
     public StreetType Type { get; set; }
 
     /// <summary>
-    /// One update of an attached street: the measuring period counted, at its end the average recomputed and the street
-    /// upgraded when the rule says so (<see cref="IStreetUpgradeRule.Upgrades"/>; <c>upgraded</c>: it became type 1 in this
-    /// update, raise "street upgraded"), then the order the rule gives (<see cref="IStreetUpgradeRule.Order"/>).
-    /// <paramref name="query"/> carries the owner's and the slots' part; the type and the average are the traffic's own.
+    /// One update of an attached street: the measuring period counted, at its end the average recomputed and, for a kind that
+    /// upgrades (<see cref="StreetKind.UpgradesTo"/>), the street made that kind when the rule says so
+    /// (<see cref="IStreetUpgradeRule.Upgrades"/>; <c>upgraded</c>: it became the upgraded street in this update, raise "street
+    /// upgraded"), then the order the rule gives (<see cref="IStreetUpgradeRule.Order"/>). <paramref name="query"/> carries the
+    /// owner's and the slots' part and the kind of the traffic's type; the type and the average are the traffic's own.
     /// </summary>
     public StreetOrder Update(int length, IStreetUpgradeRule rule, StreetUpgradeQuery query, out bool upgraded)
     {
@@ -165,9 +168,10 @@ public sealed class StreetTraffic
             TickCounter = 0;
             TrafficCount = 0;
             AvgTraffic = (AvgTraffic + (float)(length * n)) * AverageWeight;
-            if (rule.Upgrades(query with { Type = Type, AverageTraffic = AvgTraffic }))
+            if (query.Kind?.UpgradesTo is { } target && rule.Upgrades(query with { Type = Type, AverageTraffic = AvgTraffic }))
             {
-                Type = StreetType.Upgraded;
+                Type = target.Type;
+                query = query with { Kind = target };
                 upgraded = true;
             }
         }

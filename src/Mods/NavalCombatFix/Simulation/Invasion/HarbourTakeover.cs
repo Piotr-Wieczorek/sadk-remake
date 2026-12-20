@@ -202,7 +202,7 @@ internal sealed class HarbourTakeover
             {
                 var cell = new MapPos(x, y);
                 if (!map.InMap(cell) || HexGrid.Distance(pos, cell) > KeepClearRadius) continue;
-                var id = map.ObjectAt(cell, CellLayer.Building);
+                var id = map.ObjectAt(cell, EntityKind.Building);
                 if (!id.IsValid || village?.ById(id) is not { } b) continue;
                 if (b.Definition.Military.TerritoryRange > 0 && !found.Contains(b)) found.Add(b);
             }
@@ -264,13 +264,13 @@ internal sealed class HarbourTakeover
 
     /// <summary>
     /// <c>takeover.cpp</c> <c>needed_land</c>: the building's footprint (<c>FootprintIter</c> S 0055abf0 / 0055ac80,
-    /// <see cref="Footprint.Cells"/>), then every cell of the street path with its 6 neighbours (the entrance flag and the
+    /// <see cref="PlacementClassSet.Footprint"/>), then every cell of the street path with its 6 neighbours (the entrance flag and the
     /// harbour cell included), around the harbour.
     /// </summary>
     Claim NeededLand(Colony c, MapPos pos, List<MapPos> path)
     {
         var claim = new Claim(c.Harbour.Cell);
-        foreach (var cell in Footprint.Cells(pos, c.Type.Size)) claim.Add(map, cell);
+        foreach (var cell in map.PlacementClasses.Footprint(pos, c.Type.Size)) claim.Add(map, cell);
         foreach (var cell in path) claim.AddWithRing(map, cell);
         return claim;
     }

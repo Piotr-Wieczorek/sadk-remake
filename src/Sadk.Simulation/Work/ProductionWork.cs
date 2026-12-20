@@ -1,3 +1,5 @@
+using Sadk.Engine;
+using Sadk.Engine.Simulation;
 using Core.Game.Settlers;
 using Core.Game.Statistics;
 using Core.Game.Village;
@@ -18,6 +20,7 @@ namespace Core.Game.Work;
 /// <item><term>GetWorkProgress, modes 4, 6, 10</term><description>S 0065ce80, complete (<see cref="Progress"/>)</description></item>
 /// </list>
 /// </summary>
+[ModApi(Since = "0.4")]
 public abstract class ProductionWork : WorkBehaviour
 {
     /// <summary>
@@ -61,8 +64,9 @@ public abstract class ProductionWork : WorkBehaviour
 /// Working mode 6 (<c>BuildingWorkingMode_Producing</c>): the product brought out after each cycle; the production time
 /// scaled by the production-speed factor; a mine when the type's size is 8.
 /// </summary>
-[WorkBehaviour(WorkBehaviourNames.Producing)]
-public sealed class ProducingWork : ProductionWork
+[ModApi(Since = "0.4")]
+[SlotImplementation(WorkBehaviourNames.Producing)]
+public class ProducingWork : ProductionWork
 {
     /// <summary>
     /// State 0x1d of S 0065d7f0, mode 6: <c>BringGoodOut</c> when the worker has the movie, else rest.
@@ -90,8 +94,9 @@ public sealed class ProducingWork : ProductionWork
 /// <summary>
 /// Working mode 4 (<c>BuildingWorkingMode_SettlerBreeding</c>): the produced settler good released after the cycle.
 /// </summary>
-[WorkBehaviour(WorkBehaviourNames.SettlerBreeding)]
-public sealed class SettlerBreedingWork : ProductionWork
+[ModApi(Since = "0.4")]
+[SlotImplementation(WorkBehaviourNames.SettlerBreeding)]
+public class SettlerBreedingWork : ProductionWork
 {
     /// <summary>
     /// State 0x24 of S 0065d7f0, mode 4: the produced settler good released one per spawn cooldown while the building can
@@ -124,8 +129,9 @@ public sealed class SettlerBreedingWork : ProductionWork
 /// Working mode 10 (<c>BuildingWorkingMode_AnimalBreeding</c>): the produced animal released after the cycle; no start with
 /// more than 19 animals in the block; the production time scaled by the production-speed factor.
 /// </summary>
-[WorkBehaviour(WorkBehaviourNames.AnimalBreeding)]
-public sealed class AnimalBreedingWork : ProductionWork
+[ModApi(Since = "0.4")]
+[SlotImplementation(WorkBehaviourNames.AnimalBreeding)]
+public class AnimalBreedingWork : ProductionWork
 {
     /// <summary>
     /// State 0x24 of S 0065d7f0, mode 10: with a produced animal, entry 0 of the goods list taken from the output stock and
