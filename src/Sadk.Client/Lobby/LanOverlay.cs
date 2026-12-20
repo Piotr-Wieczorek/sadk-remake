@@ -113,7 +113,8 @@ public sealed class LanOverlay : Overlay<LanParams>, IMapMode
             ctx.Settings,
             networkMatch,
             Intents,
-            bodySize);
+            bodySize,
+            rc.Registry);
         view.SetupDialog.Registry = rc.Registry;
         view.SetupDialog.AttachSavePicker(ui, rc.Document(Hud.LoadSavePanel.LayoutFile));
         view.SetupDialog.Palette = PlayerPalette.Of(rc);
@@ -148,6 +149,8 @@ public sealed partial class LanOverlayView : Control
     readonly CommandRegistry commands = new();
     readonly RoomEntry entry = null!;
     readonly ModSettings? settings;
+    // the set's registry: the slot column's choices of a registry kind's entries and the host's check of them
+    readonly Sadk.Engine.Registry.Registry? registry;
     readonly NetworkMatchBridge? networkMatch;
     readonly IntentEmitter? intents;
     readonly LobbyPasswordDialog? passwordDialog;
@@ -197,8 +200,10 @@ public sealed partial class LanOverlayView : Control
         ModSettings? settings,
         NetworkMatchBridge networkMatch,
         IntentEmitter intents,
-        int? bodySize)
+        int? bodySize,
+        Sadk.Engine.Registry.Registry? registry = null)
     {
+        this.registry = registry;
         this.ini = ini;
         this.maps = maps;
         this.loadMap = loadMap;
@@ -215,7 +220,7 @@ public sealed partial class LanOverlayView : Control
 
         BrowseDialog = new LanBrowseGameDialog(ui, browseLayout, bodySize);
         SetupDialog = new LobbySetupGameDialog(ui, setupLayout, selectMapLayout, setPasswordLayout, maps, loadMap, bodySize, entry,
-            settings is not null ? FreeGameOverlay.SlotColumnOf(settings) : null) { Visible = false };
+            settings is not null ? FreeGameOverlay.SlotColumnOf(settings, registry) : null) { Visible = false };
         joinIpDialog = new LanJoinIpDialog(ui, joinIpLayout, bodySize);
         passwordDialog = new LobbyPasswordDialog(ui, passwordLayout, bodySize);
         AddChild(BrowseDialog);
@@ -593,7 +598,7 @@ public sealed partial class LanOverlayView : Control
         {
             link = ListenOnHostPort(isPublic);
             var opts = new NetSessionOptions { Name = name, ProtocolVersion = NetSession.RemakeProtocolVersion, ContentHash = entry.ContentHash, Password = kept?.Password, Reconnector = ini.Reconnector, Tribe = SetupDialog.DefaultNation,
-                AcceptSlotValue = settings is not null ? SlotColumn.Accepts(settings) : null };
+                AcceptSlotValue = settings is not null ? SlotColumn.Accepts(settings, registry) : null, SlotSetting = settings is not null ? settings.Find : null };
             int maxPlayers = Math.Clamp(map.Players, 2, LobbySetupGameDialog.Rows);
             var guid = LobbySetupGameDialog.MapGuid(loadMap(map.Path).Map);
             var session = NetSession.HostRoom(link, commands, opts, map.Name, guid, maxPlayers,
@@ -883,7 +888,9 @@ public sealed class LanHandlers
         if (p.Map is { Length: > 0 } map) v.SetupDialog.TriggerMap(map);
         if (p.Save is { Length: > 0 } save) v.SetupDialog.TriggerSave(save);
         if (p.Picker) v.SetupDialog.TogglePicker();
+        if (p.Type >= 0) v.SetupDialog.TriggerType(p.Row, p.Type);
         if (p.Setting >= 0) v.SetupDialog.TriggerSlotSetting(p.Row, p.Setting, p.Entry, p.Text);
+        if (p.More) v.SetupDialog.TriggerSlotRest(p.Row);
         if (p.Leave) v.SetupDialog.TriggerLeave();
         if (p.Ready) v.SetupDialog.TriggerReady();
     }
@@ -892,8 +899,9 @@ public sealed class LanHandlers
 public sealed record LanBrowseParams(int Select = -1, bool Refresh = false, bool Join = false, string? JoinIp = null, bool Create = false);
 /// <summary>
 /// The LAN room's unattended steps: <c>ready</c>, <c>leave</c>, the host's <c>map</c>, the host's <c>save</c> (a name in the saves
-/// folder, docs/remake/multiplayer.md §9), <c>picker</c> (the Load save button: the save picker opened or closed) and a row's slot
-/// column control <c>setting</c> (its index in row <c>row</c>) with a combo's <c>entry</c> or an edit field's <c>text</c>.
+/// folder, docs/remake/multiplayer.md §9), <c>picker</c> (the Load save button: the save picker opened or closed), a row's type
+/// combo entry <c>type</c> (row <c>row</c>), a row's slot column control <c>setting</c> (its index) with a combo's <c>entry</c>
+/// or an edit field's <c>text</c>, and <c>more</c> the press of the row's opener of the column's rest.
 /// </summary>
 public sealed record LanRoomParams(bool Ready = false, bool Leave = false, string? Map = null, string? Save = null, bool Picker = false,
-    int Row = 0, int Setting = -1, int Entry = -1, string? Text = null);
+    int Row = 0, int Setting = -1, int Entry = -1, string? Text = null, int Type = -1, bool More = false);

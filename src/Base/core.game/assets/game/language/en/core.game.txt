@@ -39,6 +39,9 @@
 !core.game.freegame.godmode.on	On
 !core.game.freegame.tribefixed	The map sets the tribe of this start position.
 !core.game.freegame.maptribe	The map's tribe
+!core.game.aiProfile	AI profile
+!core.game.aiProfile.default	By level
+!core.game.slotcolumn.more	More ({0})
 // the options panel: core.game's user settings and the input actions' labels
 !core.game.camera.style	Camera
 !core.game.camera.style.Original	Original

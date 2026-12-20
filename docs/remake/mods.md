@@ -182,7 +182,10 @@ setting out of the options (stored and read as any). The base game declares its 
 added (`ISettingsStage`, `ctx.AddSettingsStage`: settings declared in code, tabs and sections), then declares what the
 mod's code declares by attribute, the classes in the order of their full names, a class's own before its properties' in
 source order, stably by `Order` (`ModSettings.DeclareMod`); a default of another type than its property's is a load error
-naming the property. An attribute without a default only names a setting declared elsewhere. Simulation code reads a
+naming the property. An attribute without a default only names a setting declared elsewhere. A simulation catalog declares
+the attribute settings of the code it is built from by the same path (`SimulationCatalog.Build`, each class once per mod): one
+built from a mod set finds them declared already, one built without its settings (the tests, the headless tools) takes them at
+their defaults, and a setting declared twice is an error of its source. Simulation code reads a
 setting through such a property, never by its name: the analyzer `SADK1003` (`src/Sadk.Analyzers/SettingReadAnalyzer.cs`)
 makes a call of `ModSettings.Get`/`Value`/`GetMatchDefault`/`MatchDefault`/`NextValue` or `MatchSettings.Get`/`Value` an error
 in a compilation that references the engine and not Godot: core.game's simulation, every mod built with the SDK's
@@ -211,13 +214,30 @@ set-up writes the values only when a slot holds one (`MatchSetup.Form` 8), a mat
 default in its identity (`MatchIdentity.SlotSettings`, form 6) and adds them to its checksum (`MatchSettings.SlotRecord`), and
 a rule's record names none of them; so a set-up, a save, a log and a session description without slot values keep their
 bytes, and an older set-up (forms 1 to 7) reads with none. A value for a setting no mod of the set declares, or one that does
-not fit, is a warning of the world's build, and the slot keeps the default. A room whose description carries the host's
+not fit, is a warning of the world's build, and the slot keeps the default. A slot setting may name the entries of a
+registry kind (`Entries = BaseKinds.AiProfile`): its default is a string, empty for none, its values the keys of the kind's
+entries, and a key the registry has no entry of is such a warning (`SettingDescriptor.Entries`); one marked `ComputerOnly`
+applies to a computer's slot alone (`SettingDescriptor.AppliesTo`): it is shown in a computer's row alone and never taken
+from a player, and a slot holds no value of it once it is no computer's. The free game drops it where a row's kind changes,
+a room's host before its description goes out (a join, the host's type combo, a leave, a save's seats), and a room's set-up
+and a world's set-up hold none (`MatchSlot.Applicable`): a stale one of an older room or save is left out of the match
+without a warning, so two set-ups that play alike have the same bytes and identity. A room whose description carries the host's
 set-up (`NetSession.Host`) gives its guests the values with it; the slot list of `core.game.match` carries them as
 `;name=value` after a slot's fields (`MatchSetups.ParseSlots`). A room that builds its set-up from the session's slots
 (`NetSession.BuildRoomSetup`: the online lobby's and the LAN's rooms) hands each slot's values (`SessionSlot.Values`) to its
 seat's `MatchSlot.Values`; the host takes a player's value of its own slot only as its declaration accepts it
-(`NetSessionOptions.AcceptSlotValue`, `SlotColumn.Accepts`: a declared slot setting, a value of its type within its choices or
-range) [implemented, 0.4.0].
+(`NetSessionOptions.AcceptSlotValue`, `SlotColumn.Accepts`: a declared slot setting not for computers only, a value of its
+type within its choices or range, a key of its registry kind) [implemented, 0.4.0].
+
+**core.game's AI profile per slot** [implemented, 0.4.0; mod-surface.md A3]. `core.game.aiProfile`, a slot setting of
+`ComputerPlayerSystem` (`ChosenProfiles`) for computers only, chooses the AI profile a computer slot plays: empty, the
+default, its level's (the original's rule, S 005abb60), else the key of an `aiProfile` entry. The base rule `ai.profile`
+(`CoreGameAiProfile`) answers the chosen profile, else the level's; a mod's layer hears the choice as
+`AiProfileQuery.Chosen`. The set-ups list every profile the data offers (`AiProfileDef.Offered`, true unless a mod withdraws
+one) by its title (`AiProfileDef.Title`, else its level's text, else its `ai_setName` name), the default first as
+`!core.game.aiProfile.default`. The setting sits on the system and not on the base rule: a rule with a slot parameter is
+match-bound and records its fingerprint in every match's checksum, which a system's parameter does not, so a match at the
+default keeps its identity, its set-up bytes and its checksum.
 
 **The slot column** [implemented, 0.4.0]. The free game's and a room's player rows show every listed slot setting of the set
 (`ModSettings.IsListed`: one declared `Unlisted` is left to the mod's own screens) as a control under the row's kind and tribe,
@@ -230,9 +250,17 @@ default takes the slot's own value away, so a set-up of the defaults keeps its b
 values (`NetSession.SetSlotValues`, a computer's too), a player its own (`SendSlotValues`); a save's room changes none. The
 column's place is data: core.game's layout patch (`patches/slot-settings.xml`) adds the templates `SlotSettingsTemplate` (the
 column at y 41 of a row, where the original's avatar stands, which the remake does not draw; `spacing` 19, the step of the
-row's kind and tribe combos), `SlotSettingCombo` and `SlotSettingEdit` to both layouts, and a set with slot settings puts a
-`SlotSettings` container into the row template of its copy of the layout; three controls fill the row, a fourth and more
-stand below it over the row's lower edge. A set without slot settings builds the rows as before.
+row's kind and tribe combos), `SlotSettingCombo` (the row's own combo, `MatchmakingCombobox`), `SlotSettingEdit`,
+`SlotSettingMore` and `SlotSettingsPanel` to both layouts, and a set with slot settings puts a `SlotSettings` container into
+the row template of its copy of the layout. The set-ups have no edit field of their own: a free text takes the look the room
+gives its own text fields, the password's and the bet's (`NormalDialog_Button` of `lobbySetupGameDialog.xml`, a framed field;
+the edit field's own sprite would stand unseen on the dark row). A row shows a setting for computers only in a computer's row
+alone and places its shown controls again when the slot's kind changes (`SlotColumnRow.Show`). The column holds as many
+controls as its template's height has steps of its spacing, three; a row with more to show holds two and in the third place
+the opener of the rest (`SlotSettingMore`, captioned `!core.game.slotcolumn.more` with their count), which opens them in a
+panel of the row's frame (`containerBlack`) under the opener, over the rows below, closed by a click beside it, as a combo box
+opens its list: the original's rows hold no more controls than they show, and a list that does not fit opens over what lies
+below. Nothing of a row stands over the next. A set without slot settings builds the rows as before.
 
 A setting's name is `<mod id>.<name>`: a mod declares only in its own namespace (a dotted name that starts with another
 id is refused at its settings stage). `ModSettings.Get`/`Value` read startup and user settings; a match setting read

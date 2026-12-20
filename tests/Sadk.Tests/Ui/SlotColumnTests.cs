@@ -97,6 +97,35 @@ public sealed class SlotColumnTests : IDisposable
         Assert.False(accepts("slotcolumnmod.unknown", "1"));
     }
 
+    /// <summary>
+    /// core.game's AI profile per slot (<c>core.game.aiProfile</c>): a list of its default (the level's profile) and every AI
+    /// profile the data offers, by their titles (a level's text, else the profile's name), in a computer's row alone; the host
+    /// takes none from a player, whose own slot is a human's.
+    /// </summary>
+    [Fact]
+    public void TheBaseGamesProfileListsTheDatasProfilesInAComputersRow()
+    {
+        if (!MatchKit.Available) return;
+        var settings = new ModSettings();
+        settings.DeclareMod("core.game", new[] { typeof(Core.Game.PlayerTable).Assembly });
+        var column = new SlotColumn(settings, key => key is "!core.game.aiProfile" or "!core.game.aiProfile.default", MatchKit.Registry);
+        var item = column.Items.Single(i => i.Descriptor.Name == "core.game.aiProfile");
+        Assert.Equal("!core.game.aiProfile", item.Label);
+        Assert.False(item.FreeText);
+        var expected = new[] { ("", "!core.game.aiProfile.default") }
+            .Concat(MatchKit.Registry.Entries(Sadk.Engine.Content.BaseKinds.AiProfile).Select(e => (e.Key, ((Sadk.Engine.Content.AiProfileDef)e.Definition) is { LevelText.Length: > 0 } p ? p.LevelText : ((Sadk.Engine.Content.AiProfileDef)e.Definition).Name)));
+        Assert.Equal(expected, item.Choices!.Select(c => ((string)c.Value, c.Text)));
+        Assert.Contains(("ai_strong", "!CPU Hard"), item.Choices!.Select(c => ((string)c.Value, c.Text)));
+        Assert.Contains(("ai_c5_pirates", "Pirates"), item.Choices!.Select(c => ((string)c.Value, c.Text)));
+        var built = column.Into(Layout())!.Root!.Element(SlotColumn.RowTemplate)!.Element(SlotColumn.ContainerName)!.Elements().ToList();
+        Assert.Equal("comboboxnew", (string?)built.Single(e => e.Name.LocalName == "slotcore_game_aiProfile").Attribute("controltype"));
+        Assert.True(SlotColumn.Shows(item.Descriptor, computer: true));
+        Assert.False(SlotColumn.Shows(item.Descriptor, computer: false));
+        Assert.False(SlotColumn.Accepts(settings, MatchKit.Registry)("core.game.aiProfile", "ai_strong"));
+        // without a registry it is a free text, and the world's check refuses a key no profile has
+        Assert.True(new SlotColumn(settings, _ => false).Items.Single(i => i.Descriptor.Name == "core.game.aiProfile").FreeText);
+    }
+
     [Fact]
     public void ASetWithoutSlotSettingsLeavesTheLayoutsAsTheyAre()
     {
@@ -122,10 +151,30 @@ public sealed class SlotColumnTests : IDisposable
         Assert.Equal("comboboxnew", Of("pick"));
         Assert.Equal("comboboxnew", Of("share"));
         Assert.Equal("editex", Of("name"));
-        // four controls: the fourth stands below the original row's room, in the same step
+        // four controls, a step apart, and for a row that shows more than the column's three places the opener of the rest and
+        // its panel (SlotColumnRow places them: the opener in the third place, the third and fourth control in the panel)
         Assert.Equal("0 57", (string?)built[3].Element("deployment")!.Attribute("offset"));
+        Assert.Equal(["PictureButton", "Picture"], built.Skip(4).Select(e => (string?)e.Attribute("controltype")));
+        Assert.Equal([SlotColumn.MoreName, SlotColumn.PanelName], built.Skip(4).Select(e => e.Name.LocalName));
+        Assert.Equal(SlotColumnPlace.MoreTemplate, (string?)built[4].Attribute("template"));
+        Assert.Equal(3, SlotColumn.Places(57, 19));
+        Assert.Equal(2, SlotColumn.InColumn(4, 3, canOpen: true));
+        Assert.Equal(3, SlotColumn.InColumn(3, 3, canOpen: true));
+        Assert.Equal(4, SlotColumn.InColumn(4, 3, canOpen: false));
+        // three settings fit: no opener
+        var three = new ModSettings();
+        three.DeclareMod("t", new[] { typeof(Three) });
+        var fitting = new SlotColumn(three, _ => false).Into(Layout())!.Root!.Element(SlotColumn.RowTemplate)!.Element(SlotColumn.ContainerName)!;
+        Assert.Equal(3, fitting.Elements().Count());
         // the switch offers off and on
         Assert.Equal(["!Off", "!On"], new[] { 0, 1 }.Select(i => (string?)built.Single(e => e.Name.LocalName == "slott_flag").Attribute($"string{i}")));
+    }
+
+    sealed class Three
+    {
+        [SlotSetting("a", Default = false)] public IReadOnlyList<bool> A { get; set; } = [];
+        [SlotSetting("b", Default = false)] public IReadOnlyList<bool> B { get; set; } = [];
+        [SlotSetting("c", Default = false)] public IReadOnlyList<bool> C { get; set; } = [];
     }
 
     sealed class Kinds
@@ -190,5 +239,53 @@ public sealed class SlotColumnTests : IDisposable
         Assert.Empty(setup.Slot(3).Values);
         Assert.DoesNotContain(";m.handicap", setup.SlotSpec(activeOnly: true));
         Assert.NotEqual(before, setup.SlotSpec(activeOnly: true));
+    }
+
+    /// <summary>
+    /// A computer's setting goes with the computer (<c>FreeGameSetup.SlotSetting</c>, <see cref="MatchSlot.Applicable"/>): a row
+    /// whose computer had a chosen profile and that turns human or closed holds no value, back to a computer it shows the default,
+    /// and the start's set-up and the match's identity are the plain ones byte for byte.
+    /// </summary>
+    [Fact]
+    public void AComputersValueGoesWhenItsRowStopsBeingAComputers()
+    {
+        if (!MatchKit.Available) return;
+        const string profile = "core.game.aiProfile";
+        var declared = new ModSettings();
+        declared.DeclareMod("core.game", new[] { typeof(Core.Game.PlayerTable).Assembly });
+        var setup = new FreeGameSetup(MatchKit.Registry) { SlotSetting = declared.Find };
+        var map = MatchKit.Map("MP_4P_icicles");
+        setup.SetMap(map.Ref.Path, map.Map);
+        MatchSetup Built() => new() { Map = map.Ref, Slots = setup.Slots(activeOnly: true) };
+        var plain = Built();
+        int level = setup.TypeEntry(1);
+        Assert.Equal(SlotKind.Computer, setup.Slot(1).Kind);
+        // row 0 a computer this machine watches, with a profile; row 1's computer with one
+        setup.SetType(0, 1);
+        setup.SetValue(0, profile, "ai_strong");
+        setup.SetValue(1, profile, "ai_c5_pirates");
+        Assert.Equal("ai_strong", Built().Slots[0].Values[profile]);
+        // the player's row again, row 1 closed: no value; row 1 a computer again: the default
+        setup.SetType(0, 0);
+        setup.SetType(1, 0);
+        Assert.Empty(setup.Slot(0).Values);
+        Assert.Empty(setup.Slot(1).Values);
+        setup.SetType(1, level);
+        Assert.Empty(setup.Slot(1).Values);
+        var after = Built();
+        Assert.Equal(Bytes(plain.Write), Bytes(after.Write));
+        var catalog = MatchKit.Catalog();
+        Assert.Equal(Bytes(MatchKit.Build(map, plain, catalog).Identity.Write), Bytes(MatchKit.Build(map, after, catalog).Identity.Write));
+        // a value whose setting is no computer's alone (here one this set does not declare) stays with the row
+        setup.SetValue(1, "m.handicap", "150");
+        setup.SetType(1, 0);
+        Assert.Equal("150", setup.Slot(1).Values["m.handicap"]);
+    }
+
+    static byte[] Bytes(Action<SimBinaryWriter> write)
+    {
+        var w = new SimBinaryWriter();
+        write(w);
+        return w.ToArray();
     }
 }

@@ -76,7 +76,7 @@ test, and no handover costs more as the world grows.
 | M7 | **Attached state** (components, mod states, grid layers) | keep state on anything that exists | built: components and mod states (api-13, api-14), declared grid layers (api-15) |
 | M8 | **Records, questions and the grid mirror** (the read model) | read the game from the main thread; stream its own state | built by pattern 3; the doors for mods [TODO] (§5) |
 | M9 | **Commands** | add a player action, or wrap one | built; one wire form [implemented, api-42]; ownership as a declaration [TODO] |
-| M10 | **Settings** (one declaration, one descriptor) | make a value a startup, match, slot or user choice | built (api-10 in part) |
+| M10 | **Settings** (one declaration, one descriptor) | make a value a startup, match, slot or user choice | built (api-10 in part: a mod's own section, the engine screen's rows) |
 | M11 | **Presentation registries and services** (scoped, owned) | add, replace or wrap a presentation part | built (api-11, api-12) |
 | M12 | **Layouts, widgets, intents and looks** | change or add UI elements and how kinds of things look | layouts, intents, widget kinds and theme data built (api-26); looks [TODO] |
 | M13 | **Lifecycle and packaging** | load, get ready, unload; ship code, data and assets | built (api-9, api-43) |
@@ -425,13 +425,24 @@ holds a value that is not the default (`MatchSettings.SlotRecord`). The settings
 control kinds (`OptionsItem`, `OptionsControlKinds.Registry`); core.game, core.mainmenu and core.mapeditor declare their user
 settings by attribute (`[OptionsTab]`, `Unlisted`), their options plan byte-equal (`SettingsDumpTests`) [implemented, 0.4.0].
 
+A simulation catalog declares the attribute settings of the code it is built from by the mod set's path
+(`SimulationCatalog.Build` through `ModSettings.DeclareMod`, each class once per mod): a catalog built without a mod set's
+settings (the tests, the headless tools) takes them at their defaults, one built with them finds them declared, and a setting
+declared twice is an error of its source [implemented, 0.4.0].
+
 The slot column of the free game's and a room's rows (`SlotColumn`, control kinds by `core.game.slotControls`), the room's
-set-up from the session's slots with their values and the host's check of a sent value [implemented, 0.4.0; mods.md §6.2].
+set-up from the session's slots with their values and the host's check of a sent value [implemented, 0.4.0; mods.md §6.2]. A
+slot setting names the entries of a registry kind (`SlotSettingAttribute.Entries`, `SettingDescriptor.Entries`): its choices
+are the entries the data offers (`ISetupChoice`, `SetupChoices`), a value no entry has is warned and the slot keeps the default;
+a setting for computers only (`ComputerOnly`, `SettingDescriptor.AppliesTo`) stands in a computer's row alone, is never taken
+from a player, and is dropped from a slot that stops being a computer's (`MatchSlot.Applicable`: the free game's rows, a
+room's description and set-ups, a world's set-up). The column
+holds as many controls as its template has places; a row that shows more holds in its last place the opener of the rest, a
+panel of the row's frame over the rows below [implemented, 0.4.0]. core.game's own slot setting `core.game.aiProfile` chooses
+a computer slot's AI profile from the data's (`ComputerPlayerSystem.ChosenProfiles`, `AiProfileQuery.Chosen`; mod-surface.md
+A3) [implemented, 0.4.0].
 
 **[TODO]** (`docs/known-bugs.md` "One settings model: what is left").
-- core.game's own slot setting (the base game's choice of an AI profile per slot, mod-surface.md A3): a setting core.game's
-  simulation code declares makes every catalog declare core.game's settings (a catalog built without the mod set's settings
-  refuses a setting property it does not know).
 - A settings section a mod registers is neither stored nor placed; the engine's own options screen builds its mod rows by
   type.
 
@@ -991,7 +1002,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-7 | B | generic slot-use check; base names out of the engine | M | api-5 | done, e7a44760 (with the spelling of decision 1) |
 | api-8 | B | systems: settings, periods, lifecycle, capabilities | M | api-5 | partly: `Every`, `[Capability]` 2cbe54e0, settings 2529c606; core.game's own counters surveyed (M4: none but the AI tick, which is the original's and not the world's phase); the services between systems by name built in api-29's lane (M2); left `OnWorldDropped`, after api-20 (M4) |
 | api-9 | B | mod lifecycle and services | M | — | done, 2529c606 |
-| api-10 | B | one settings model | L | api-5 | partly, 2529c606, the slot scope, settings on component states, the sections registry, typed options items, the base game's settings by attribute and the analyzer in the SDK 0.4.0; the slot column in the set-up screens and a room's set-up from the session's slots 0.4.0; left core.game's own slot setting (the AI profile per slot), a mod's own settings section, the engine screen's rows (M10) |
+| api-10 | B | one settings model | L | api-5 | partly, 2529c606, the slot scope, settings on component states, the sections registry, typed options items, the base game's settings by attribute and the analyzer in the SDK 0.4.0; the slot column in the set-up screens and a room's set-up from the session's slots 0.4.0; the catalog's own declarations, core.game's AI profile per slot, a slot setting of a registry kind's entries and for computers only, the column's opener of the rest 0.4.0; left a mod's own settings section, the engine screen's rows (M10) |
 | api-11 | B | one presentation registry with scopes and owners | L | — | done, 39f92e88; the remaining statics in M11 |
 | api-12 | B | service containers; presentation slots | M | api-5, api-11 | done: services 39f92e88; presentation rules (M2), first used by the audio (api-37) |
 | api-13 | C | components on every entity, player and the world | L | api-4 | done, 72621dd0; components on screen in §5.6 |
@@ -1150,7 +1161,8 @@ What each open gap changes (the review's findings, in short; the files are those
   policies [implemented: a mod's session messages, `SessionMessages.Registry` with `EventSender`, multiplayer.md §5; the
   session's own events keep their closed table, a format]; the slot's values (M10's slot scope) [implemented: the wire
   `SessionSlot.Values`, multiplayer.md §2; into `MatchSlot` by `BuildRoomSetup`; the host's check by the declarations,
-  `SlotColumn.Accepts`; the rows' slot column]; the slot's tribe as the
+  `SlotColumn.Accepts`, which takes no setting for computers only from a player and checks a registry kind's key; the rows' slot
+  column; a joined player's own value through two peers, `OwnSlotValueTests`]; the slot's tribe as the
   nation's id [implemented: `SessionSlot.Tribe`, `RoomTribes.Entries`] and the slot count from the set-up [implemented in the
   session, `SessionDescription.MaxSlots`; the room dialog's six rows a backlog row]; transport and link registries
   [implemented: `NetLinks.Registry`, `CommandTransports.Registry`, multiplayer.md §2 "Links"; the lobby's ladder stays UDP's];

@@ -4,6 +4,7 @@ using Godot;
 using Core.Game.Rendering.Options;
 using Sadk.Engine;
 using Sadk.Engine.Mods;
+using Sadk.Engine.Registry;
 using Sadk.Engine.Settings;
 
 namespace Core.Game.Rendering.FreeGame;
@@ -25,9 +26,22 @@ public sealed record SlotColumnPlace(float Spacing)
     public const string ComboTemplate = "SlotSettingCombo";
 
     /// <summary>
-    /// The template of an edit field of the column (106 × 18).
+    /// The template of an edit field of the column (106 × 18): the look of the room's own text fields, the password's and the
+    /// bet's (<c>PrivateGame</c>, <c>BetGame</c> of <c>lobbySetupGameDialog.xml</c>, template <c>NormalDialog_Button</c>: its
+    /// sprite, framed, where the original's edit sprite would stand unseen on the dark row).
     /// </summary>
     public const string EditTemplate = "SlotSettingEdit";
+
+    /// <summary>
+    /// The template of the control that opens the rest of a row's settings when the column holds more than fit
+    /// (<see cref="SlotColumn.MoreName"/>): the room's text field look, a button as the room's password field is.
+    /// </summary>
+    public const string MoreTemplate = "SlotSettingMore";
+
+    /// <summary>
+    /// The template of the panel the rest stand in (<see cref="SlotColumn.PanelName"/>): the row's own frame.
+    /// </summary>
+    public const string PanelTemplate = "SlotSettingsPanel";
 
     /// <summary>
     /// The control's place: <paramref name="index"/> steps below the column's top.
@@ -238,8 +252,12 @@ public static class SlotControlKinds
 /// The column's place is data: core.game's layout patch (<c>patches/slot-settings.xml</c>) adds the templates
 /// <see cref="Template"/>, <see cref="SlotColumnPlace.ComboTemplate"/> and <see cref="SlotColumnPlace.EditTemplate"/> to both
 /// layouts, and <see cref="Into"/> puts a container of <see cref="Template"/> into the row template of a copy of the layout,
-/// one element per setting. Three controls fill the room below the tribe in the original's rows; a fourth and more stand
-/// below them, over the row's lower edge.
+/// one element per setting. The column holds as many controls as its template's height has steps of its spacing (three below
+/// the tribe in the original's rows); a row with more settings to show holds one control less and in its last place the
+/// control <see cref="MoreName"/>, which opens the rest in a panel of the row's own frame over the rows below, built from the
+/// same control kinds (<see cref="SlotColumnRow"/>): the original's rows have no more controls than they show, its combo
+/// boxes open their lists over what lies below. A setting for computers only (<see cref="SettingDescriptor.ComputerOnly"/>)
+/// stands in a computer's row alone; the rows place what they show again when the slot's kind changes.
 /// </para>
 /// </summary>
 [ModApi(Since = "0.4")]
@@ -262,6 +280,21 @@ public sealed class SlotColumn
     public const string RowTemplate = "PlayerSetupTemplate";
 
     /// <summary>
+    /// The name of the control that opens the rest of a row's settings (<see cref="SlotColumnPlace.MoreTemplate"/>).
+    /// </summary>
+    public const string MoreName = "SlotSettingsMore";
+
+    /// <summary>
+    /// The name of the panel the rest stand in while it is open (<see cref="SlotColumnPlace.PanelTemplate"/>).
+    /// </summary>
+    public const string PanelName = "SlotSettingsPanel";
+
+    /// <summary>
+    /// The text key of <see cref="MoreName"/>'s caption, with the count of the settings behind it (<c>{0}</c>).
+    /// </summary>
+    public const string MoreText = "!core.game.slotcolumn.more";
+
+    /// <summary>
     /// The slot settings the column shows, in the order the mods declared them (the load order, then each mod's own order), each
     /// as the options would show it (<see cref="OptionsItem.OfMod"/>: its label and its choices' texts by their text keys where a
     /// table has them).
@@ -269,35 +302,67 @@ public sealed class SlotColumn
     public IReadOnlyList<OptionsItem> Items { get; }
 
     /// <summary>
-    /// The column of a mod set's listed slot settings.
+    /// The column of a mod set's listed slot settings; <paramref name="registry"/> gives a setting of a registry kind's entries
+    /// its choices (<see cref="ItemOf"/>).
     /// </summary>
-    public SlotColumn(ModSettings settings, Func<string, bool> hasText)
+    public SlotColumn(ModSettings settings, Func<string, bool> hasText, Registry? registry = null)
     {
         var order = settings.Declarations.Select((d, i) => (d, i)).ToDictionary(x => x.d.Name, x => x.i, StringComparer.Ordinal);
         Items = settings.OfScope(SettingScope.Slot).Where(d => settings.IsListed(d.Name)).OrderBy(d => order[d.Name])
-            .Select(d => ItemOf(d, hasText)).ToList();
+            .Select(d => ItemOf(d, hasText, registry)).ToList();
     }
 
     /// <summary>
     /// A slot setting as the column shows it: <see cref="OptionsItem.OfMod"/>'s label and choices, its control named
-    /// <c>slot&lt;name&gt;</c>.
+    /// <c>slot&lt;name&gt;</c>. A setting of a registry kind's entries (<see cref="SettingDescriptor.Entries"/>) lists its default
+    /// first, by the text key <c>!&lt;name&gt;.default</c> where a table has it, then the entries the data offers
+    /// (<see cref="SetupChoices.Of"/>) by their titles; without <paramref name="registry"/> it is a free text.
     /// </summary>
-    public static OptionsItem ItemOf(SettingDescriptor d, Func<string, bool> hasText)
+    public static OptionsItem ItemOf(SettingDescriptor d, Func<string, bool> hasText, Registry? registry = null)
     {
         var item = OptionsItem.OfMod(d, hasText);
+        var choices = item.Choices;
+        bool freeText = item.FreeText;
+        if (d.Entries is { } kind && registry is not null)
+        {
+            string none = hasText($"!{d.Name}.default") ? $"!{d.Name}.default" : d.Format(d.Default);
+            choices = SetupChoices.Of(registry, kind).Select(c => ((object)c.Key, c.Title)).Prepend((d.Default, none)).ToList();
+            freeText = false;
+        }
         return new OptionsItem
         {
-            Descriptor = d, ControlName = "slot" + OptionsLayout.KeyName(d.Name), Label = item.Label, Choices = item.Choices,
-            FreeText = item.FreeText,
+            Descriptor = d, ControlName = "slot" + OptionsLayout.KeyName(d.Name), Label = item.Label, Choices = choices,
+            FreeText = freeText,
         };
     }
 
     /// <summary>
     /// The host's check of a slot value a player sends for its own slot (<c>NetSessionOptions.AcceptSlotValue</c>): a slot
-    /// setting the mod set declares, a value of its type that its declaration accepts (a choice, a number within the range).
+    /// setting the mod set declares, a value of its type that its declaration accepts (a choice, a number within the range), for a
+    /// setting of a registry kind's entries a key <paramref name="registry"/> has (<see cref="SetupChoices.Accepts"/>); a setting
+    /// for computers only (<see cref="SettingDescriptor.ComputerOnly"/>) never, since a player's own slot is a human's.
     /// </summary>
-    public static Func<string, string, bool> Accepts(ModSettings settings) => (name, text) =>
-        settings.Find(name) is { Scope: SettingScope.Slot } d && d.Parse(text) is { } v && d.Accepts(v);
+    public static Func<string, string, bool> Accepts(ModSettings settings, Registry? registry = null) => (name, text) =>
+        settings.Find(name) is { Scope: SettingScope.Slot, ComputerOnly: false } d && d.Parse(text) is { } v && d.Accepts(v)
+        && (d.Entries is not { } kind || registry is null || SetupChoices.Accepts(registry, kind, d.Format(d.Default), text));
+
+    /// <summary>
+    /// How many controls the column holds: its template's height in steps of its spacing (at least one).
+    /// </summary>
+    public static int Places(float height, float spacing) => spacing > 0 ? Math.Max(1, (int)Math.Floor(height / spacing + 1e-4)) : 1;
+
+    /// <summary>
+    /// Whether a row of a computer (<paramref name="computer"/>) or of a human shows the setting: a setting for computers only
+    /// (<see cref="SettingDescriptor.ComputerOnly"/>) in a computer's row alone.
+    /// </summary>
+    public static bool Shows(SettingDescriptor d, bool computer) => !d.ComputerOnly || computer;
+
+    /// <summary>
+    /// How many of a row's <paramref name="shown"/> controls stand in the column of <paramref name="places"/>: all where they fit
+    /// or the column has no opener (<paramref name="canOpen"/>), else one less than the places, the last place the opener's
+    /// (<see cref="MoreName"/>), the rest in its panel.
+    /// </summary>
+    public static int InColumn(int shown, int places, bool canOpen) => shown > places && canOpen ? Math.Max(0, places - 1) : shown;
 
     /// <summary>
     /// Whether the column has a control to show.
@@ -319,13 +384,28 @@ public sealed class SlotColumn
             return layout;
         }
         var copy = new XDocument(layout);
-        var place = new SlotColumnPlace(float.TryParse((string?)templateOf.Attribute("spacing"), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) ? s : 19f);
+        var place = PlaceOf(templateOf);
         var container = new XElement(ContainerName, new XAttribute("controltype", "Picture"), new XAttribute("template", Template));
         for (int i = 0; i < Items.Count; i++)
             if (SlotControlKinds.Of(Items[i]) is { } kind) container.Add(kind.Element(Items[i], place, i));
+        // the opener of the rest and their panel, used by a row that shows more than its places (SlotColumnRow.Show)
+        if (Items.Count > Places(HeightOf(templateOf), place.Spacing))
+            container.Add(
+                new XElement(MoreName, new XAttribute("controltype", "PictureButton"), new XAttribute("template", SlotColumnPlace.MoreTemplate),
+                    new XAttribute("visible", "false"), place.Deployment(0), new XElement("text", new XAttribute("content", ""))),
+                new XElement(PanelName, new XAttribute("controltype", "Picture"), new XAttribute("template", SlotColumnPlace.PanelTemplate),
+                    new XAttribute("visible", "false")));
         copy.Root!.Element(RowTemplate)!.Add(container);
         return copy;
     }
+
+    static SlotColumnPlace PlaceOf(XElement template) =>
+        new(float.TryParse((string?)template.Attribute("spacing"), NumberStyles.Float, CultureInfo.InvariantCulture, out var s) ? s : 19f);
+
+    // the template's deployment height (57 in the set-ups' patch)
+    static float HeightOf(XElement template) =>
+        ((string?)template.Element("deployment")?.Attribute("size"))?.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [_, var h]
+        && float.TryParse(h, NumberStyles.Float, CultureInfo.InvariantCulture, out var height) ? height : 57f;
 
     /// <summary>
     /// Binds a built row's column: <paramref name="values"/> gives the slot's values as the set-up holds them, <paramref name="set"/>
@@ -337,6 +417,7 @@ public sealed class SlotColumn
         if (!Any || row.FindChild(ContainerName, false, false) is not Control container) return null;
         var refresh = new List<Action>();
         var controls = new List<Control>();
+        var shown = new List<OptionsItem>();
         foreach (var item in Items)
         {
             if (container.FindChild(item.ControlName, false, false) is not Control control || SlotControlKinds.Of(item) is not { } kind) continue;
@@ -349,14 +430,25 @@ public sealed class SlotColumn
             }
             if (kind.Bind(control, item, new OptionsValue(Get, Set)) is { } show) refresh.Add(show);
             controls.Add(control);
+            shown.Add(item);
         }
-        return new SlotColumnRow(container, controls, refresh);
+        // the step and the places as the layout built them (the template's spacing and height, at the screen's scale)
+        float spacing = controls.Count > 1 ? controls[1].Position.Y - controls[0].Position.Y : container.Size.Y;
+        return new SlotColumnRow(container, controls, refresh)
+        {
+            Items = shown,
+            Places = Places(container.Size.Y, spacing),
+            Spacing = spacing,
+        };
     }
 }
 
 /// <summary>
 /// A row's bound slot column (<see cref="SlotColumn.Bind"/>): <see cref="Refresh"/> shows the slot's values again,
-/// <see cref="Show"/> shows or hides the column and lets its controls be changed or not.
+/// <see cref="Show"/> shows or hides the column, lets its controls be changed or not and places what the slot's kind shows: a
+/// setting for computers only (<see cref="SettingDescriptor.ComputerOnly"/>) in a computer's row alone, and where more remain
+/// than the column has places (<see cref="Places"/>), the last place opens the rest (<see cref="SlotColumn.MoreName"/>) in a
+/// panel of the row's frame over the rows below (<see cref="PopupLayer"/>), closed by a click beside it.
 /// </summary>
 [ModApi(Since = "0.4")]
 public sealed class SlotColumnRow(Control container, IReadOnlyList<Control> controls, IReadOnlyList<Action> refresh)
@@ -367,6 +459,44 @@ public sealed class SlotColumnRow(Control container, IReadOnlyList<Control> cont
     public IReadOnlyList<Control> Controls => controls;
 
     /// <summary>
+    /// The settings of <see cref="Controls"/>, in the same order.
+    /// </summary>
+    public IReadOnlyList<OptionsItem> Items { get; init; } = Array.Empty<OptionsItem>();
+
+    /// <summary>
+    /// How many controls the column shows (<see cref="SlotColumn.Places"/>).
+    /// </summary>
+    public int Places { get; init; } = int.MaxValue;
+
+    /// <summary>
+    /// The step from one control to the next, as the layout built them.
+    /// </summary>
+    public float Spacing { get; init; } = 19f;
+
+    /// <summary>
+    /// Where the rest's panel opens: the screen's top control, as for the combo boxes' lists (the column itself when unset).
+    /// </summary>
+    public Control? PopupLayer { get; set; }
+
+    /// <summary>
+    /// The controls behind <see cref="SlotColumn.MoreName"/> in the row as it is placed now; none while every shown one has a
+    /// place.
+    /// </summary>
+    public IReadOnlyList<Control> Rest => rest;
+
+    /// <summary>
+    /// Whether the rest's panel is open.
+    /// </summary>
+    public bool Open => catcher is not null;
+
+    readonly List<Control> rest = new();
+    bool? placedFor;
+    Control? catcher;
+    UiButton? more;
+    Control? panel;
+    bool found;
+
+    /// <summary>
     /// Shows the slot's values again.
     /// </summary>
     public void Refresh()
@@ -375,16 +505,106 @@ public sealed class SlotColumnRow(Control container, IReadOnlyList<Control> cont
     }
 
     /// <summary>
-    /// The column is shown for a row that holds a player (<paramref name="visible"/>), and can be changed where the row's player may
-    /// be changed (<paramref name="editable"/>).
+    /// The column is shown for a row that holds a player (<paramref name="visible"/>), can be changed where the row's player may
+    /// be changed (<paramref name="editable"/>) and holds a computer's settings where the slot is a computer's
+    /// (<paramref name="computer"/>).
     /// </summary>
-    public void Show(bool visible, bool editable)
+    public void Show(bool visible, bool editable, bool computer = false)
     {
         if (container.Visible != visible) container.Visible = visible;
+        if (!visible) Close();
+        if (placedFor != computer) Place(computer);
         foreach (var c in controls)
         {
             if (c is UiCombo combo) combo.Enabled = editable;
             else c.MouseFilter = editable ? Control.MouseFilterEnum.Stop : Control.MouseFilterEnum.Ignore;
         }
+    }
+
+    void Find()
+    {
+        if (found) return;
+        found = true;
+        more = container.FindChild(SlotColumn.MoreName, false, false) as UiButton;
+        panel = container.FindChild(SlotColumn.PanelName, false, false) as Control;
+        if (more is not null) more.Pressed += Toggle;
+    }
+
+    // the shown controls at their places: those the slot's kind shows in order, the last place the opener of the rest where more
+    // remain than places (and the column holds the opener), the rest in its panel
+    void Place(bool computer)
+    {
+        Find();
+        Close();
+        placedFor = computer;
+        rest.Clear();
+        var shown = new List<Control>();
+        for (int i = 0; i < controls.Count; i++)
+        {
+            bool shows = i >= Items.Count || SlotColumn.Shows(Items[i].Descriptor, computer);
+            controls[i].Visible = shows;
+            if (shows) shown.Add(controls[i]);
+        }
+        int inColumn = SlotColumn.InColumn(shown.Count, Places, more is not null && panel is not null);
+        float pad = panel is null ? 0 : Math.Max(0, (container.Size.X - (shown.Count > 0 ? shown[0].Size.X : container.Size.X)) / 2 + 4);
+        for (int k = 0; k < shown.Count; k++)
+        {
+            var c = shown[k];
+            var parent = k < inColumn ? container : panel!;
+            if (c.GetParent() != parent) c.Reparent(parent, false);
+            c.Position = k < inColumn ? new Vector2(c.Position.X, k * Spacing) : new Vector2(pad, pad + (k - inColumn) * Spacing);
+            if (k >= inColumn) rest.Add(c);
+        }
+        if (more is not null)
+        {
+            more.Visible = rest.Count > 0;
+            more.Position = new Vector2(more.Position.X, inColumn * Spacing);
+            if (more.Label is { } caption)
+            {
+                caption.AutoTranslateMode = Control.AutoTranslateModeEnum.Disabled;
+                caption.Text = Sadk.Engine.Text.Locale.Format(SlotColumn.MoreText, rest.Count);
+            }
+        }
+        if (panel is not null && rest.Count > 0)
+            panel.Size = new Vector2(rest[0].Size.X + 2 * pad, 2 * pad + (rest.Count - 1) * Spacing + rest[^1].Size.Y);
+    }
+
+    /// <summary>
+    /// Opens the rest's panel, or closes it while it is open: the opener's press (<see cref="SlotColumn.MoreName"/>), and the
+    /// unattended runs' (<c>core.game.freegame.row?more=true</c>, <c>core.game.lan.room?more=true</c>).
+    /// </summary>
+    public void ToggleRest() => Toggle();
+
+    void Toggle()
+    {
+        if (catcher is not null) { Close(); return; }
+        if (panel is null || more is null || rest.Count == 0) return;
+        var layer = PopupLayer ?? container;
+        // a full-screen catcher under the panel: a click beside it closes the panel, as beside a combo box's list
+        catcher = new Control { Name = "SlotSettingsCatcher", MouseFilter = Control.MouseFilterEnum.Stop };
+        catcher.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        catcher.GuiInput += ev =>
+        {
+            if (ev is InputEventMouseButton { Pressed: true }) Close();
+        };
+        layer.AddChild(catcher);
+        var at = more.GetGlobalRect().Position - layer.GetGlobalRect().Position
+                 + new Vector2((more.Size.X - panel.Size.X) / 2, more.Size.Y);
+        panel.Reparent(catcher, false);
+        panel.Position = at;
+        panel.Visible = true;
+        UiCombo.LiftAboveScreenBottom(layer, new[] { panel });
+    }
+
+    void Close()
+    {
+        if (catcher is null) return;
+        if (panel is not null)
+        {
+            panel.Visible = false;
+            panel.Reparent(container, false);
+        }
+        catcher.QueueFree();
+        catcher = null;
     }
 }

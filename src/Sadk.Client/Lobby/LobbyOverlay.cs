@@ -95,7 +95,8 @@ public sealed class LobbyOverlay : Overlay<LobbyParams>, IMapMode
             ctx.Settings,
             networkMatch,
             Intents,
-            bodySize);
+            bodySize,
+            rc.Registry);
 
         view.SetupDialog.Registry = rc.Registry;
         view.SetupDialog.AttachSavePicker(ui, rc.Document(Hud.LoadSavePanel.LayoutFile));
@@ -179,6 +180,8 @@ public sealed partial class LobbyOverlayView : Control
     readonly CommandRegistry commands = new();
     readonly RoomEntry entry = null!;
     readonly ModSettings? settings;
+    // the set's registry: the slot column's choices of a registry kind's entries and the host's check of them
+    readonly Sadk.Engine.Registry.Registry? registry;
     readonly NetworkMatchBridge? networkMatch;
     readonly IntentEmitter? intents;
     readonly TinCatLobbyClient lobby;
@@ -236,8 +239,10 @@ public sealed partial class LobbyOverlayView : Control
         ModSettings? settings,
         NetworkMatchBridge networkMatch,
         IntentEmitter intents,
-        int? bodySize)
+        int? bodySize,
+        Sadk.Engine.Registry.Registry? registry = null)
     {
+        this.registry = registry;
         this.config = config;
         this.maps = maps;
         this.loadMap = loadMap;
@@ -259,7 +264,7 @@ public sealed partial class LobbyOverlayView : Control
         LoginDialog = new LobbyLoginDialog(ui, loginLayout, bodySize);
         BrowseDialog = new LobbyBrowseGameDialog(ui, browseLayout, passwordLayout, bodySize) { Visible = false };
         SetupDialog = new LobbySetupGameDialog(ui, setupLayout, selectMapLayout, setPasswordLayout, maps, loadMap, bodySize, entry,
-            settings is not null ? FreeGameOverlay.SlotColumnOf(settings) : null) { Visible = false };
+            settings is not null ? FreeGameOverlay.SlotColumnOf(settings, registry) : null) { Visible = false };
         AddChild(LoginDialog);
         AddChild(BrowseDialog);
         AddChild(SetupDialog);
@@ -726,7 +731,7 @@ public sealed partial class LobbyOverlayView : Control
             var opts = LobbyRooms.HostOptions(lobby.Username, lobby.PermId, entry.ContentHash) with
             {
                 Password = kept?.Password, Tribe = SetupDialog.DefaultNation,
-                AcceptSlotValue = settings is not null ? SlotColumn.Accepts(settings) : null,
+                AcceptSlotValue = settings is not null ? SlotColumn.Accepts(settings, registry) : null, SlotSetting = settings is not null ? settings.Find : null,
             };
             GD.Print($"core.game.lobby: hosting a room on port {link.Port}, map {map.Name}, content hash 0x{entry.ContentHash:x8}");
             int maxP = Math.Clamp(map.Players, 2, LobbySetupGameDialog.Rows);

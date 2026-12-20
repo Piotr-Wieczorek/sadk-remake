@@ -669,6 +669,7 @@ a property with the same attribute without a default. **Owner** is the built-in 
 
 | Setting | Kind | Default | Owner | Declared on |
 |---|---|---|---|---|
+| `aiProfile` | SlotSetting | `` | core.game | `ComputerPlayerSystem.ChosenProfiles` |
 | `core.game.autosave` | UserSetting | `600` | core.game | `CoreGameSettings` |
 | `core.game.camera.borderScrolling` | UserSetting | `true` | core.game | `CoreGameSettings` |
 | `core.game.camera.invertLook` | UserSetting | `false` | core.game | `CoreGameSettings` |
@@ -713,6 +714,8 @@ them).
 
 - `core.game.boxActions` (`SelectionActions.BoxActions`: `BoxAction`, since 0.4)
 - `core.game.buildingFlags` (`BuildingFlags.Providers`: `IMilitaryFlagProvider`, since 0.2)
+- `core.game.cameraModes` (`CameraModes.Registry`: `CameraModeKind`, since 0.4): `core.game.camera.standard`,
+  `core.game.camera.lookAround`, `core.game.camera.freeFlight`, `core.game.camera.cutscene`
 - `core.game.characterFamilies` (`CharacterFamilies.Registry`: `Func<CharacterLibrary, String, CharacterVisual>`, since 0.4):
   `animal`, `ox`, `settler`, `ship`
 - `core.game.editObjectKinds` (`EditObjectKinds.Registry`: `IEditObjectKind`, since 0.3): `spawnPoint`, `harbour`,
@@ -761,6 +764,7 @@ them).
   `Action_Production_Resume`, `Action_Sacrifice_AbortResearch`, `Action_Sacrifice_AbortSacrifice`,
   `Action_Sacrifice_Start`, `Action_ShipRoute_FinishExpedition`, `Action_ShipRoute_StartExpedition`,
   `Action_ShipRoute_StopExpedition`, `Action_Street_Destroy`, `Action_Upgrade_Cancel`
+- `core.game.slotControls` (`SlotControlKinds.Registry`: `SlotControlKind`, since 0.4)
 - `core.game.typedCommands` (`TypedCommands.Registry`: `Action<TypedCommandContext>`, since 0.4): `WhatTheHell`,
   `WhatCanEyeSee`, `DontWantToLose`, `ThatsANiceView`, `ItsLikeAJackpot`
 - `core.mainmenu.conditions` (`MainMenuConditions.Registry`: `Func<Boolean>`, since 0.2): `core.mainmenu.lastsave`
@@ -930,11 +934,12 @@ not marked); the signatures are `api/modapi.txt`.
 - `Core.Game.AI`: `AiData` (since 0.4), `AiPlayer.Deactivate`, `AiPlayer.RunSteps` (since 0.4), `AiPlayer.TryUpgrade`,
   `AiPlayer.Want`, `AiProfileLayer` (since 0.4), `AiProfileQuery` (since 0.4), `AiTask`,
   `AiTaskAfterAttribute` (since 0.4), `AiTaskAttribute`, `AiTaskContext`, `AiTaskNames`, `ComputerPlayerExtensions`,
-  `ComputerPlayerSystem.BaseOrderOwners` (since 0.4), `ComputerPlayerSystem.ExpansionProducers` (since 0.4),
-  `ComputerPlayerSystem.GoodPriorityRule`, `ComputerPlayerSystem.Of`, `ComputerPlayerSystem.ProducerRule`,
-  `ComputerPlayerSystem.ProfileFor` (since 0.4), `ComputerPlayerSystem.ScoreSite` (since 0.4),
-  `ComputerPlayerSystem.StreetKindFor` (since 0.4), `CoreGameAiProfile` (since 0.4), `GridPos` (since 0.4),
-  `IAiProfileRule` (since 0.4), `IAiTask`, `IAiTaskOrder` (since 0.3), `INavyAi` (since 0.4), `IVillageAi` (since 0.4)
+  `ComputerPlayerSystem.BaseOrderOwners` (since 0.4), `ComputerPlayerSystem.ChosenProfiles` (since 0.4),
+  `ComputerPlayerSystem.ExpansionProducers` (since 0.4), `ComputerPlayerSystem.GoodPriorityRule`,
+  `ComputerPlayerSystem.Of`, `ComputerPlayerSystem.ProducerRule`, `ComputerPlayerSystem.ProfileFor` (since 0.4),
+  `ComputerPlayerSystem.ScoreSite` (since 0.4), `ComputerPlayerSystem.StreetKindFor` (since 0.4),
+  `CoreGameAiProfile` (since 0.4), `GridPos` (since 0.4), `IAiProfileRule` (since 0.4), `IAiTask`,
+  `IAiTaskOrder` (since 0.3), `INavyAi` (since 0.4), `IVillageAi` (since 0.4)
 - `Core.Game.AI.Construction`: `AiOrderOwner` (since 0.4), `AiOrderOwnerNames` (since 0.4),
   `AiSiteScoreLayer` (since 0.4), `AiSiteScoreQuery` (since 0.4), `ConstructionOrder` (since 0.4),
   `CoreGameAiSiteScore` (since 0.4), `CoreGameCasernOrders` (since 0.4), `CoreGameCatapultOrders` (since 0.4),
@@ -1111,10 +1116,14 @@ not marked); the signatures are `api/modapi.txt`.
   `LockedBuildingsQuestion` (since 0.3), `PlotLift` (since 0.4), `PlotLook` (since 0.4), `PlotLookSet` (since 0.4),
   `PlotLooks` (since 0.4)
 - `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`
+- `Core.Game.Rendering.Camera`: `CameraInput` (since 0.4), `CameraModeKind` (since 0.4), `CameraModes` (since 0.4),
+  `CameraRules` (since 0.4), `CoreGameCameraMode` (since 0.4), `CursorRequest` (since 0.4), `ICameraTerrain` (since 0.4)
 - `Core.Game.Rendering.Characters`: `CharacterFamilies` (since 0.4), `CharacterRecord`, `ICharacterPlaces`
 - `Core.Game.Rendering.Cinematics`: `Cinematic`, `CinematicPage`, `CinematicScreen`, `CinematicSpeakerSlot`,
   `CutsceneFiles`, `CutscenePath`
 - `Core.Game.Rendering.FogOfWar`: `FogOfWarLayer.Suspend`, `IFogOfWar`
+- `Core.Game.Rendering.FreeGame`: `SlotColumn` (since 0.4), `SlotColumnPlace` (since 0.4), `SlotColumnRow` (since 0.4),
+  `SlotControlKind` (since 0.4), `SlotControlKinds` (since 0.4)
 - `Core.Game.Rendering.Hud`: `BookDialog`, `GameMenu` (since 0.4), `GameMenuEntry` (since 0.4),
   `GameMenuItem` (since 0.4), `GameMenuState` (since 0.4), `HudFrame.Need` (since 0.4), `HudFrame.Services` (since 0.4),
   `HudServices` (since 0.4), `HudWidgetAttribute` (since 0.4), `HudWidgetContext.Built`, `HudWidgetContext.Disable`,
@@ -1408,17 +1417,18 @@ not marked); the signatures are `api/modapi.txt`.
   `ModSetConsumer` (since 0.4), `ModSetConsumers` (since 0.4), `ModSettingAttribute` (since 0.4), `ModSettings.Bool`,
   `ModSettings.Changed`, `ModSettings.Choice`, `ModSettings.Double`, `ModSettings.Enum`, `ModSettings.Float`,
   `ModSettings.Get`, `ModSettings.GetMatchDefault` (since 0.3), `ModSettings.Has`, `ModSettings.Int`,
-  `ModSettings.MatchDefault` (since 0.3), `ModSettings.Section`, `ModSettings.Set`, `ModSettings.String`,
-  `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`, `NamedRegistry<T>`,
+  `ModSettings.IsListed` (since 0.4), `ModSettings.MatchDefault` (since 0.3), `ModSettings.Section`, `ModSettings.Set`,
+  `ModSettings.String`, `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`, `NamedRegistry<T>`,
   `OptionsSectionAttribute` (since 0.4), `OptionsTabAttribute` (since 0.4), `Registrar` (since 0.4),
   `Registry<T>` (since 0.4), `RegistryEntry<T>` (since 0.4), `RegistryEntryAttribute` (since 0.4),
   `RegistryKey<T>` (since 0.4), `RegistrySet` (since 0.4), `RegistryTie` (since 0.4),
   `ScopeService<TScope>` (since 0.4), `ServiceContainer` (since 0.4), `SetHandover` (since 0.3), `SettingScope`,
   `UserSettingAttribute` (since 0.4)
 - `Sadk.Engine.Registry`: `AttachedSection`, `CanonicalNameAttribute`, `Def`, `DefList<T>`, `DefSection`, `Freezable`,
-  `IDefCollection`, `IDefMap`, `OmitWhenDefaultAttribute` (since 0.4), `OmitWhenEmptyAttribute`,
-  `PresentationAttribute`, `Ref`, `Ref<T>`, `RefMap<TKey, TValue>`, `Registry`, `RegistryEntry`, `RegistryException`,
-  `RegistryIgnoreAttribute`, `RegistryKind`, `ValidationContext`
+  `IDefCollection`, `IDefMap`, `ISetupChoice` (since 0.4), `OmitWhenDefaultAttribute` (since 0.4),
+  `OmitWhenEmptyAttribute`, `PresentationAttribute`, `Ref`, `Ref<T>`, `RefMap<TKey, TValue>`, `Registry`,
+  `RegistryEntry`, `RegistryException`, `RegistryIgnoreAttribute`, `RegistryKind`, `SetupChoices` (since 0.4),
+  `ValidationContext`
 - `Sadk.Engine.Settings`: `SettingAttribute` (since 0.4), `SettingDescriptor` (since 0.4), `SettingInfo` (since 0.4),
   `SettingsSchema` (since 0.4), `SettingsSection` (since 0.4), `SettingsSectionAttribute` (since 0.4),
   `SettingsSectionEntry` (since 0.4), `SettingsSections` (since 0.4)

@@ -39,6 +39,9 @@
 !core.game.freegame.godmode.on	An
 !core.game.freegame.tribefixed	Das Volk dieser Startposition gibt die Karte vor.
 !core.game.freegame.maptribe	Volk der Karte
+!core.game.aiProfile	KI-Profil
+!core.game.aiProfile.default	Nach Stufe
+!core.game.slotcolumn.more	Weitere ({0})
 // the options panel: core.game's user settings and the input actions' labels
 !core.game.camera.style	Kamera
 !core.game.camera.style.Original	Original

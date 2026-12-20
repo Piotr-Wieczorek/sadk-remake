@@ -309,6 +309,15 @@ public sealed record NetSessionOptions
     /// value out. Null: every value with a name is taken. The match's per-slot settings name what a slot may carry.
     /// </summary>
     public Func<string, string, bool>? AcceptSlotValue { get; init; }
+
+    /// <summary>
+    /// The match's slot setting declarations by full name (the mod set's, <c>ModSettings.Find</c>): a slot keeps only the values
+    /// whose setting applies to its kind (<see cref="Sadk.Engine.Settings.SettingDescriptor.AppliesTo"/>, a computer's setting a
+    /// computer's slot alone). The host drops the others from its description before it goes out, so a slot that stops being a
+    /// computer's, a human's included, carries none; a peer's set-up (<see cref="NetSession.BuildRoomSetup"/>,
+    /// <see cref="NetSession.LocalSetup"/>) holds none for the kind it gives the seat. Null: every value stays.
+    /// </summary>
+    public Func<string, Sadk.Engine.Settings.SettingDescriptor?>? SlotSetting { get; init; }
 }
 
 /// <summary>

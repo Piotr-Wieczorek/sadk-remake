@@ -181,8 +181,12 @@ public sealed class SimulationCatalog
     /// The catalog of the engine and the given sources (in load order). <paramref name="settings"/> are the mod set's settings,
     /// which the switches of rules, named implementations and systems read (<see cref="RuleAttribute.Setting"/>,
     /// <see cref="NamedAttribute.Setting"/>, <see cref="SimSystemAttribute.Setting"/>) and the rules' and named
-    /// implementations' parameters (<see cref="StartupSettingAttribute"/>, <see cref="MatchSettingAttribute"/>); a source
-    /// without either needs none.
+    /// implementations' parameters (<see cref="StartupSettingAttribute"/>, <see cref="MatchSettingAttribute"/>,
+    /// <see cref="SlotSettingAttribute"/>). The settings the sources' own attributes declare are declared into them by the mod set's
+    /// path (<see cref="Mods.ModSettings.DeclareMod(string, IEnumerable{Type}, IEnumerable{Mods.ISettingsStage})"/>, each class once:
+    /// a mod set's settings hold them already), into new settings when none are given, so a catalog built without a mod set (the
+    /// tests, the tools) runs its sources' settings at their declared defaults; a declaration that fails is an error of its
+    /// source.
     /// <paramref name="matchSet"/> is the mod set's match set (<see cref="MatchSet"/>), <paramref name="contentHashes"/> the
     /// content hashes of its mods that are not built in (<see cref="ContentHashes"/>).
     /// </summary>
@@ -198,10 +202,21 @@ public sealed class SimulationCatalog
         var stateParameters = new Dictionary<Type, IReadOnlyList<RuleParameter>>();
         var modStates = new ModStates.Check();
         var sourceList = mods.ToList();
-        foreach (var source in new[] { Engine }.Concat(sourceList))
+        var sourceTypes = new[] { Engine }.Concat(sourceList).Select(source => (Source: source, Types:
+            (source.Types ?? source.Code.SelectMany(a => AssemblyTypes.LoadableTypes(a, p => diagnostics.Error(source.Owner, p))))
+                .OrderBy(t => t.FullName, StringComparer.Ordinal).ToList())).ToList();
+        // a setting is declared once, by its attribute on the code that reads it (mods.md §6.2): the catalog declares its sources'
+        // own as the mod set's settings stage does (ModSettings.DeclareMod), so a catalog built without a mod set's settings takes
+        // them at their defaults; the mod set's settings hold them already, and a class declared once is not declared again
+        settings ??= new Mods.ModSettings();
+        foreach (var (source, types) in sourceTypes)
+            try { settings.DeclareMod(source.Owner, types); }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+            {
+                diagnostics.Error(source.Owner, $"its settings: {e.Message}");
+            }
+        foreach (var (source, types) in sourceTypes)
         {
-            var types = (source.Types ?? source.Code.SelectMany(a => AssemblyTypes.LoadableTypes(a, p => diagnostics.Error(source.Owner, p))))
-                .OrderBy(t => t.FullName, StringComparer.Ordinal).ToList();
             ruleSources.Add((source.Owner, types));
             commands.Add(source.Owner, types, diagnostics);
             foreach (var t in types)

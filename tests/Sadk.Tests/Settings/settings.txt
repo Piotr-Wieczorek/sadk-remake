@@ -77,6 +77,7 @@ NetworkSettings.ConnectionType at=<Network connection> type=Int32 default=3 min=
 UpdateSettings.Mode at=<Update mode> type=UpdateMode default=Ask min=- max=- step=0.01 choices=- text=!engine.update.mode
 UpdateSettings.Skipped at=<Update skipped> type=String default= min=- max=- step=0.01 choices=- text=!engine.update.skipped
 [base game]
+core.game.aiProfile owner=core.game scope=Slot type=String default= min=- max=- choices=- description="AI profile" entries=aiProfile computerOnly
 core.game.autosave owner=core.game scope=User type=Int32 default=600 min=- max=- choices=- description="Autosave interval in seconds, 0 off"
 core.game.camera.borderScrolling owner=core.game scope=User type=Boolean default=true min=- max=- choices=- description="Border scrolling"
 core.game.camera.invertLook owner=core.game scope=User type=Boolean default=false min=- max=- choices=- description="Invert mouse"

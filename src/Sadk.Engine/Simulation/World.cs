@@ -155,8 +155,13 @@ public sealed partial class World : IWorldView
         MatchSettings = catalog.MatchSettings(defaults: recorded is not null);
         if (recorded is not null)
             foreach (var problem in MatchSettings.Apply(recorded)) warnings.Add(problem);
-        // the slot settings' values: the set-up's (a save's and a log's are their set-up's)
-        foreach (var problem in MatchSettings.TakeSlots(setup.Slots)) warnings.Add(problem);
+        // the slot settings' values: the set-up's (a save's and a log's are their set-up's), each slot holding only the values its
+        // kind takes (MatchSlot.Applicable: a computer's setting on a slot that is no computer's, which an older room or save may
+        // carry, is left out of the match's set-up, its identity and its saves, without a warning)
+        if (Setup.Slots.Select(s => s.Applicable(MatchSettings.SlotDeclaration)).ToArray() is var applicable
+            && !applicable.SequenceEqual(Setup.Slots))
+            Setup = Setup with { Slots = applicable };
+        foreach (var problem in MatchSettings.TakeSlots(Setup.Slots, Registry)) warnings.Add(problem);
         Rules = catalog.Rules.ForMatch(MatchSettings);
         Named = catalog.Named.ForMatch(MatchSettings);
         // the set's patches on simulation code now: those its mods made after the load too (mod-surface.md §3.2 P8)

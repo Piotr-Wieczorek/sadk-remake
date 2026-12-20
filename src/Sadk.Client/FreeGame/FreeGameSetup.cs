@@ -69,6 +69,14 @@ public sealed class FreeGameSetup
     }
 
     /// <summary>
+    /// The set's slot setting declarations by full name (<c>ModSettings.Find</c>): a row keeps only the values whose setting
+    /// applies to its slot's kind (<see cref="MatchSlot.Applicable"/>; a computer's setting goes when the row stops being a
+    /// computer's, so a row back to a computer shows the default), and the start's slots hold no other (<see cref="Slots"/>).
+    /// Null: every value stays.
+    /// </summary>
+    public Func<string, Sadk.Engine.Settings.SettingDescriptor?>? SlotSetting { get; init; }
+
+    /// <summary>
     /// The computer levels the type combos offer after <c>!Closed</c> (S 005e8820 adds the original's three by code): the
     /// registry's, the original's three and those of the mods (<see cref="AiLevels"/>).
     /// </summary>
@@ -266,14 +274,14 @@ public sealed class FreeGameSetup
         if (row < 0 || row >= Rows || entry < 0 || entry > Levels.Count) return;
         if (row == 0)
         {
-            slots[0] = entry == 0 ? slots[0] with { Kind = SlotKind.LocalHuman }
-                : slots[0] with { Kind = SlotKind.Computer, AiLevel = Levels[entry - 1].Level };
+            slots[0] = (entry == 0 ? slots[0] with { Kind = SlotKind.LocalHuman }
+                : slots[0] with { Kind = SlotKind.Computer, AiLevel = Levels[entry - 1].Level }).Applicable(SlotSetting);
             typeEntry[0] = entry;
             return;
         }
         var s = slots[row];
         s = entry == 0 ? s with { Kind = SlotKind.Closed } : s with { Kind = SlotKind.Computer, AiLevel = Levels[entry - 1].Level };
-        slots[row] = s;
+        slots[row] = s.Applicable(SlotSetting);
         start[row] = row;
         Refresh(row);
     }
@@ -361,7 +369,8 @@ public sealed class FreeGameSetup
     /// a slot no row names keeps what it held. A row on a start position whose tribe the map fixes has the map's. The original writes closed rows as well, so an active row that chose a
     /// closed row's position is overwritten by it or exists twice (frontend-screens.md §3.4); <paramref name="activeOnly"/>
     /// is the fix the document recommends, which the free game's start uses (core.game fixes the original's bugs): only rows
-    /// with a kind are written and every slot no active row names is closed.
+    /// with a kind are written and every slot no active row names is closed. Each slot holds only the values its kind takes
+    /// (<see cref="SlotSetting"/>).
     /// </summary>
     public IReadOnlyList<MatchSlot> Slots(bool activeOnly = false)
     {
@@ -375,6 +384,7 @@ public sealed class FreeGameSetup
             int p = start[r];
             if (p >= 0 && p < result.Length) result[p] = copies[r];
         }
+        for (int i = 0; i < result.Length; i++) result[i] = result[i].Applicable(SlotSetting);
         return result;
     }
 

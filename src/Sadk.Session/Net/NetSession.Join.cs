@@ -193,10 +193,34 @@ public sealed partial class NetSession
     /// </summary>
     SessionDescription WireDescription()
     {
+        KeepApplyingValues();
         var copy = description.Copy();
         copy.UpdateSettingsCrc();
         return copy;
     }
+
+    // the host's description before it goes out: each slot only with the values its kind takes (NetSessionOptions.SlotSetting),
+    // whichever way its kind changed (the host's type combo, a join, a leave, a save's seats); no player's change, so a ready
+    // player stays ready
+    void KeepApplyingValues()
+    {
+        if (options.SlotSetting is null) return;
+        foreach (var s in description.Slots)
+            if (s.Values.Count > 0)
+            {
+                var kind = KindOf(s.Kind);
+                if (s.Values.Any(v => options.SlotSetting(v.Name) is { } d && !d.AppliesTo(kind)))
+                    s.Values = s.Values.Where(v => options.SlotSetting(v.Name) is not { } d || d.AppliesTo(kind)).ToArray();
+            }
+    }
+
+    // the kind a slot of the room plays in the match (the seat's kind of BuildRoomSetup, a human as any human)
+    static SlotKind KindOf(SlotKindNet kind) => kind switch
+    {
+        SlotKindNet.Ai => SlotKind.Computer,
+        SlotKindNet.Human => SlotKind.RemoteHuman,
+        _ => SlotKind.Closed,
+    };
 
     /// <summary>
     /// <c>BroadcastGameInfo</c> S 004090e0: the whole description with a fresh settings CRC to every user, applied here too.
@@ -351,7 +375,7 @@ public sealed partial class NetSession
     /// by GUID and only logs a miss; the caller resolves it). A slot without a start position below the player count
     /// writes nothing [inferred: the original passes seat -1 to the <c>MapInfo</c> setters, outside the player table]. The
     /// slot's values (<see cref="SessionSlot.Values"/>, docs/remake/multiplayer.md §2) go into the seat's
-    /// <see cref="MatchSlot.Values"/>.
+    /// <see cref="MatchSlot.Values"/>, those whose setting applies to the seat's kind (<see cref="NetSessionOptions.SlotSetting"/>).
     /// </summary>
     /// <param name="map">the local map of the session's map</param>
     public MatchSetup BuildRoomSetup(MapRef map)
@@ -382,6 +406,7 @@ public sealed partial class NetSession
                     Name = string.IsNullOrEmpty(s.Name) ? slots[seat].Name : s.Name,
                 };
                 foreach (var (name, value) in s.Values) slots[seat] = slots[seat].WithValue(name, value);
+                slots[seat] = slots[seat].Applicable(options.SlotSetting);
             }
             return new MatchSetup
             {
@@ -419,6 +444,7 @@ public sealed partial class NetSession
                         SlotKindNet.Ai => slots[i] with { Kind = SlotKind.Computer },
                         _ => slots[i] with { Kind = SlotKind.Closed },
                     };
+                    slots[i] = slots[i].Applicable(options.SlotSetting);
                 }
                 return setup with { Slots = slots };
             }

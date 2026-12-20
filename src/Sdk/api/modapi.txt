@@ -35,6 +35,7 @@ System.Int32 Core.Game.AI.AiProfileQuery.Level { get; init; }
 System.Int32 Core.Game.AI.AiProfileQuery.MapType { get; init; }
 System.Int32 Core.Game.AI.AiProfileQuery.Slot { get; init; }
 System.Int32 Core.Game.AI.AiProfileQuery.Tribe { get; init; }
+System.String Core.Game.AI.AiProfileQuery.Chosen { get; init; }
 System.String Core.Game.AI.AiProfileQuery.LevelProfile { get; init; }
 type abstract class Core.Game.AI.AiTask : Sadk.Engine.Simulation.StackedPiece<Core.Game.AI.AiTask, Core.Game.AI.IAiTask>, Core.Game.AI.IAiTask, Sadk.Engine.Simulation.ISlotUseCheck
 protected Core.Game.AI.AiTask.ctor()
@@ -113,6 +114,7 @@ Core.Game.AI.Needs.IAiProducerRule Core.Game.AI.ComputerPlayerSystem.ProducerRul
 Sadk.Engine.Simulation.StreetType Core.Game.AI.ComputerPlayerSystem.StreetKindFor(System.Int32 player, Sadk.Engine.Simulation.MapPos from, Sadk.Engine.Simulation.MapPos target, Sadk.Engine.Simulation.StreetType type)
 System.Collections.Generic.IReadOnlyList<Core.Game.AI.Construction.IAiOrderOwner> Core.Game.AI.ComputerPlayerSystem.BaseOrderOwners { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.AI.Expansion.IExpansionProducer> Core.Game.AI.ComputerPlayerSystem.ExpansionProducers { get; }
+System.Collections.Generic.IReadOnlyList<System.String> Core.Game.AI.ComputerPlayerSystem.ChosenProfiles { get; set; } [SlotSetting("aiProfile", Entries = "aiProfile", ComputerOnly = true, Default = "", Description = "AI profile")]
 System.Int32 Core.Game.AI.ComputerPlayerSystem.ProfileFor(System.Int32 slot, System.Int32 level, System.Action<System.String>? warn = null)
 System.Single Core.Game.AI.ComputerPlayerSystem.ScoreSite(System.Int32 player, System.Int32 type, Sadk.Engine.Simulation.MapPos cell)
 System.Void Core.Game.AI.ComputerPlayerSystem.ActivateComputer(Core.Game.Player player, Sadk.Engine.Simulation.MapPos start, System.Int32 profile)
@@ -4299,27 +4301,42 @@ override System.Void Core.Game.Rendering.FreeGame.FreeGameOverlay.Closed()
 protected override System.Object? Core.Game.Rendering.FreeGame.FreeGameOverlay.Open(Core.Game.Rendering.FreeGame.FreeGameParams p)
 protected override System.Void Core.Game.Rendering.FreeGame.FreeGameOverlay.Reopen(Core.Game.Rendering.FreeGame.FreeGameParams p)
 type sealed class Core.Game.Rendering.FreeGame.SlotColumn
-Core.Game.Rendering.FreeGame.SlotColumn.ctor(Sadk.Engine.Mods.ModSettings settings, System.Func<System.String, System.Boolean> hasText)
+Core.Game.Rendering.FreeGame.SlotColumn.ctor(Sadk.Engine.Mods.ModSettings settings, System.Func<System.String, System.Boolean> hasText, Sadk.Engine.Registry.Registry? registry = null)
 Core.Game.Rendering.FreeGame.SlotColumnRow? Core.Game.Rendering.FreeGame.SlotColumn.Bind(Godot.Control row, System.Func<System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>> values, System.Action<System.String, System.String?> set)
 System.Boolean Core.Game.Rendering.FreeGame.SlotColumn.Any { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Rendering.Options.OptionsItem> Core.Game.Rendering.FreeGame.SlotColumn.Items { get; }
 System.Xml.Linq.XDocument? Core.Game.Rendering.FreeGame.SlotColumn.Into(System.Xml.Linq.XDocument? layout)
 const System.String Core.Game.Rendering.FreeGame.SlotColumn.ContainerName = "SlotSettings"
+const System.String Core.Game.Rendering.FreeGame.SlotColumn.MoreName = "SlotSettingsMore"
+const System.String Core.Game.Rendering.FreeGame.SlotColumn.MoreText = "!core.game.slotcolumn.more"
+const System.String Core.Game.Rendering.FreeGame.SlotColumn.PanelName = "SlotSettingsPanel"
 const System.String Core.Game.Rendering.FreeGame.SlotColumn.RowTemplate = "PlayerSetupTemplate"
 const System.String Core.Game.Rendering.FreeGame.SlotColumn.Template = "SlotSettingsTemplate"
-static Core.Game.Rendering.Options.OptionsItem Core.Game.Rendering.FreeGame.SlotColumn.ItemOf(Sadk.Engine.Settings.SettingDescriptor d, System.Func<System.String, System.Boolean> hasText)
-static System.Func<System.String, System.String, System.Boolean> Core.Game.Rendering.FreeGame.SlotColumn.Accepts(Sadk.Engine.Mods.ModSettings settings)
+static Core.Game.Rendering.Options.OptionsItem Core.Game.Rendering.FreeGame.SlotColumn.ItemOf(Sadk.Engine.Settings.SettingDescriptor d, System.Func<System.String, System.Boolean> hasText, Sadk.Engine.Registry.Registry? registry = null)
+static System.Boolean Core.Game.Rendering.FreeGame.SlotColumn.Shows(Sadk.Engine.Settings.SettingDescriptor d, System.Boolean computer)
+static System.Func<System.String, System.String, System.Boolean> Core.Game.Rendering.FreeGame.SlotColumn.Accepts(Sadk.Engine.Mods.ModSettings settings, Sadk.Engine.Registry.Registry? registry = null)
+static System.Int32 Core.Game.Rendering.FreeGame.SlotColumn.InColumn(System.Int32 shown, System.Int32 places, System.Boolean canOpen)
+static System.Int32 Core.Game.Rendering.FreeGame.SlotColumn.Places(System.Single height, System.Single spacing)
 type sealed record Core.Game.Rendering.FreeGame.SlotColumnPlace : System.IEquatable<Core.Game.Rendering.FreeGame.SlotColumnPlace>
 Core.Game.Rendering.FreeGame.SlotColumnPlace.ctor(System.Single Spacing)
 System.Single Core.Game.Rendering.FreeGame.SlotColumnPlace.Spacing { get; init; }
 System.Xml.Linq.XElement Core.Game.Rendering.FreeGame.SlotColumnPlace.Deployment(System.Int32 index)
 const System.String Core.Game.Rendering.FreeGame.SlotColumnPlace.ComboTemplate = "SlotSettingCombo"
 const System.String Core.Game.Rendering.FreeGame.SlotColumnPlace.EditTemplate = "SlotSettingEdit"
+const System.String Core.Game.Rendering.FreeGame.SlotColumnPlace.MoreTemplate = "SlotSettingMore"
+const System.String Core.Game.Rendering.FreeGame.SlotColumnPlace.PanelTemplate = "SlotSettingsPanel"
 type sealed class Core.Game.Rendering.FreeGame.SlotColumnRow
 Core.Game.Rendering.FreeGame.SlotColumnRow.ctor(Godot.Control container, System.Collections.Generic.IReadOnlyList<Godot.Control> controls, System.Collections.Generic.IReadOnlyList<System.Action> refresh)
+Godot.Control? Core.Game.Rendering.FreeGame.SlotColumnRow.PopupLayer { get; set; }
+System.Boolean Core.Game.Rendering.FreeGame.SlotColumnRow.Open { get; }
+System.Collections.Generic.IReadOnlyList<Core.Game.Rendering.Options.OptionsItem> Core.Game.Rendering.FreeGame.SlotColumnRow.Items { get; init; }
 System.Collections.Generic.IReadOnlyList<Godot.Control> Core.Game.Rendering.FreeGame.SlotColumnRow.Controls { get; }
+System.Collections.Generic.IReadOnlyList<Godot.Control> Core.Game.Rendering.FreeGame.SlotColumnRow.Rest { get; }
+System.Int32 Core.Game.Rendering.FreeGame.SlotColumnRow.Places { get; init; }
+System.Single Core.Game.Rendering.FreeGame.SlotColumnRow.Spacing { get; init; }
 System.Void Core.Game.Rendering.FreeGame.SlotColumnRow.Refresh()
-System.Void Core.Game.Rendering.FreeGame.SlotColumnRow.Show(System.Boolean visible, System.Boolean editable)
+System.Void Core.Game.Rendering.FreeGame.SlotColumnRow.Show(System.Boolean visible, System.Boolean editable, System.Boolean computer = false)
+System.Void Core.Game.Rendering.FreeGame.SlotColumnRow.ToggleRest()
 type abstract class Core.Game.Rendering.FreeGame.SlotControlKind
 abstract System.Action? Core.Game.Rendering.FreeGame.SlotControlKind.Bind(Godot.Control control, Core.Game.Rendering.Options.OptionsItem item, Core.Game.Rendering.Options.OptionsValue value)
 abstract System.Boolean Core.Game.Rendering.FreeGame.SlotControlKind.Shows(Core.Game.Rendering.Options.OptionsItem item)
@@ -12207,7 +12224,7 @@ System.Int32 Sadk.Engine.Content.AiPeriodsSection.Streets { get; set; }
 System.Int32 Sadk.Engine.Content.AiPeriodsSection.Upgrade { get; set; }
 System.Int32 Sadk.Engine.Content.AiPeriodsSection.Validator { get; set; }
 System.Int32 Sadk.Engine.Content.AiPeriodsSection.Weapons { get; set; }
-type class Sadk.Engine.Content.AiProfileDef : Sadk.Engine.Registry.Def
+type class Sadk.Engine.Content.AiProfileDef : Sadk.Engine.Registry.Def, Sadk.Engine.Registry.ISetupChoice
 Sadk.Engine.Content.AiAttackLimiterSection Sadk.Engine.Content.AiProfileDef.AttackLimiter { get; }
 Sadk.Engine.Content.AiBattleSection Sadk.Engine.Content.AiProfileDef.Battle { get; }
 Sadk.Engine.Content.AiBuildOrderSection Sadk.Engine.Content.AiProfileDef.BuildOrder { get; } [OmitWhenDefault()]
@@ -12223,6 +12240,7 @@ Sadk.Engine.Content.UseList Sadk.Engine.Content.AiProfileDef.OrderOwners { get; 
 Sadk.Engine.Content.UseList Sadk.Engine.Content.AiProfileDef.Tasks { get; } [OmitWhenEmpty(), SlotOf("aiTask", What = "task", Unique = true, Unknown = "unknown computer player task '{name}'")]
 System.Boolean Sadk.Engine.Content.AiProfileDef.Allocation { get; set; }
 System.Boolean Sadk.Engine.Content.AiProfileDef.CoinArrangement { get; set; }
+System.Boolean Sadk.Engine.Content.AiProfileDef.Offered { get; set; } [Presentation()]
 System.Boolean Sadk.Engine.Content.AiProfileDef.RouteOptimizing { get; set; }
 System.Boolean Sadk.Engine.Content.AiProfileDef.StreetOptimizing { get; set; }
 System.Boolean Sadk.Engine.Content.AiProfileDef.WaterStreets { get; set; }
@@ -12233,6 +12251,7 @@ System.Int32 Sadk.Engine.Content.AiProfileDef.MaximumSmithies { get; set; }
 System.Int32 Sadk.Engine.Content.AiProfileDef.StartFrameProducerCount { get; set; }
 System.String Sadk.Engine.Content.AiProfileDef.LevelText { get; set; } [OmitWhenEmpty()]
 System.String Sadk.Engine.Content.AiProfileDef.Name { get; set; }
+System.String Sadk.Engine.Content.AiProfileDef.Title { get; set; } [Presentation()]
 override System.Void Sadk.Engine.Content.AiProfileDef.Validate(Sadk.Engine.Registry.ValidationContext ctx)
 type class Sadk.Engine.Content.AiSacrificeSection : Sadk.Engine.Registry.DefSection
 Sadk.Engine.Content.AiSacrificeSection.ctor()
@@ -13334,6 +13353,9 @@ System.Type Sadk.Engine.Registry.IDefMap.KeyType { get; }
 System.Type Sadk.Engine.Registry.IDefMap.ValueType { get; }
 System.Void Sadk.Engine.Registry.IDefMap.Clear()
 System.Void Sadk.Engine.Registry.IDefMap.SetItem(Sadk.Engine.Registry.Ref key, System.Object? value)
+type interface Sadk.Engine.Registry.ISetupChoice
+System.Boolean Sadk.Engine.Registry.ISetupChoice.Offered { get; }
+System.String Sadk.Engine.Registry.ISetupChoice.ChoiceTitle { get; }
 type sealed class Sadk.Engine.Registry.OmitWhenDefaultAttribute : System.Attribute
 Sadk.Engine.Registry.OmitWhenDefaultAttribute.ctor()
 type sealed class Sadk.Engine.Registry.OmitWhenEmptyAttribute : System.Attribute
@@ -13431,6 +13453,9 @@ System.String Sadk.Engine.Registry.RegistryKind.Name { get; }
 System.String Sadk.Engine.Registry.RegistryKind.Owner { get; }
 System.Type Sadk.Engine.Registry.RegistryKind.DefinitionType { get; }
 override System.String Sadk.Engine.Registry.RegistryKind.ToString()
+type static class Sadk.Engine.Registry.SetupChoices
+static System.Boolean Sadk.Engine.Registry.SetupChoices.Accepts(Sadk.Engine.Registry.Registry registry, System.String kind, System.String default, System.String value)
+static System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.String>> Sadk.Engine.Registry.SetupChoices.Of(Sadk.Engine.Registry.Registry registry, System.String kind)
 type sealed class Sadk.Engine.Registry.ValidationContext
 Sadk.Engine.Registry.Registry Sadk.Engine.Registry.ValidationContext.Registry { get; }
 Sadk.Engine.Registry.RegistryEntry Sadk.Engine.Registry.ValidationContext.Entry { get; }
@@ -13449,6 +13474,8 @@ type sealed record Sadk.Engine.Settings.SettingDescriptor : System.IEquatable<Sa
 Sadk.Engine.Mods.SettingScope Sadk.Engine.Settings.SettingDescriptor.Scope { get; init; }
 Sadk.Engine.Settings.SettingDescriptor.ctor(System.String Owner, System.String Name, Sadk.Engine.Mods.SettingScope Scope, System.Object Default, System.String Description, System.Collections.Generic.IReadOnlyList<System.String>? Choices = null, System.Double Min = NaN, System.Double Max = NaN)
 System.Boolean Sadk.Engine.Settings.SettingDescriptor.Accepts(System.Object value)
+System.Boolean Sadk.Engine.Settings.SettingDescriptor.AppliesTo(Sadk.Engine.Simulation.SlotKind kind)
+System.Boolean Sadk.Engine.Settings.SettingDescriptor.ComputerOnly { get; init; }
 System.Boolean Sadk.Engine.Settings.SettingDescriptor.HasRange { get; }
 System.Boolean Sadk.Engine.Settings.SettingDescriptor.IsNumber { get; }
 System.Collections.Generic.IReadOnlyList<System.Double>? Sadk.Engine.Settings.SettingDescriptor.Offered { get; init; }
@@ -13467,6 +13494,7 @@ System.String Sadk.Engine.Settings.SettingDescriptor.Name { get; init; }
 System.String Sadk.Engine.Settings.SettingDescriptor.Owner { get; init; }
 System.String Sadk.Engine.Settings.SettingDescriptor.TextKey { get; init; }
 System.String? Sadk.Engine.Settings.SettingDescriptor.Check(System.Object value)
+System.String? Sadk.Engine.Settings.SettingDescriptor.Entries { get; init; }
 System.Type Sadk.Engine.Settings.SettingDescriptor.Type { get; }
 type sealed class Sadk.Engine.Settings.SettingInfo
 Sadk.Engine.Settings.SettingDescriptor Sadk.Engine.Settings.SettingInfo.Descriptor { get; }
@@ -14607,6 +14635,7 @@ Sadk.Engine.Simulation.MatchSettingAttribute.ctor(System.String name)
 override Sadk.Engine.Mods.SettingScope Sadk.Engine.Simulation.MatchSettingAttribute.Scope { get; }
 type sealed class Sadk.Engine.Simulation.MatchSettings
 Sadk.Engine.Settings.SettingDescriptor? Sadk.Engine.Simulation.MatchSettings.Find(System.String name)
+Sadk.Engine.Settings.SettingDescriptor? Sadk.Engine.Simulation.MatchSettings.SlotDeclaration(System.String name)
 System.Boolean Sadk.Engine.Simulation.MatchSettings.Has(System.String name)
 System.Collections.Generic.IEnumerable<Sadk.Engine.Settings.SettingDescriptor> Sadk.Engine.Simulation.MatchSettings.Declarations { get; }
 System.Collections.Generic.IEnumerable<Sadk.Engine.Settings.SettingDescriptor> Sadk.Engine.Simulation.MatchSettings.SlotDeclarations { get; }
@@ -14648,6 +14677,7 @@ static System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MatchSlot
 static System.Int32 Sadk.Engine.Simulation.MatchSetup.FormatVersion { get; }
 static System.Int32 Sadk.Engine.Simulation.MatchSetup.SlotCount { get; }
 type sealed record Sadk.Engine.Simulation.MatchSlot : System.IEquatable<Sadk.Engine.Simulation.MatchSlot>
+Sadk.Engine.Simulation.MatchSlot Sadk.Engine.Simulation.MatchSlot.Applicable(System.Func<System.String, Sadk.Engine.Settings.SettingDescriptor?>? declaration)
 Sadk.Engine.Simulation.MatchSlot Sadk.Engine.Simulation.MatchSlot.WithValue(System.String name, System.String? value)
 Sadk.Engine.Simulation.MatchSlot.ctor(Sadk.Engine.Simulation.SlotKind Kind = 0, System.Int32 Tribe = -1, System.Int32 Colour = 0, System.Int32 Team = -1, System.Int32 AiLevel = 0, System.String Name = "<invalid>")
 Sadk.Engine.Simulation.SlotKind Sadk.Engine.Simulation.MatchSlot.Kind { get; init; }
@@ -15356,6 +15386,8 @@ type static class Sadk.Engine.Simulation.SlotKinds
 static Sadk.Engine.Simulation.SlotKind Sadk.Engine.Simulation.SlotKinds.Shared(Sadk.Engine.Simulation.SlotKind kind)
 type sealed class Sadk.Engine.Simulation.SlotSettingAttribute : Sadk.Engine.Mods.ModSettingAttribute
 Sadk.Engine.Simulation.SlotSettingAttribute.ctor(System.String name)
+System.Boolean Sadk.Engine.Simulation.SlotSettingAttribute.ComputerOnly { get; set; }
+System.String? Sadk.Engine.Simulation.SlotSettingAttribute.Entries { get; set; }
 override Sadk.Engine.Mods.SettingScope Sadk.Engine.Simulation.SlotSettingAttribute.Scope { get; }
 type record struct Sadk.Engine.Simulation.SlotUseSite : System.IEquatable<Sadk.Engine.Simulation.SlotUseSite>
 Sadk.Engine.Content.SlotOfAttribute Sadk.Engine.Simulation.SlotUseSite.Slot { get; init; }

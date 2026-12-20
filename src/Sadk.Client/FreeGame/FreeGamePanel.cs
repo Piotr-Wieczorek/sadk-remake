@@ -305,6 +305,7 @@ public sealed partial class FreeGamePanel : Control
         row.Column = column?.Bind(container, () => setup.Slot(r).Values, (name, value) => Change(() => setup.SetValue(r, name, value)));
         if (row.Column is not null)
         {
+            row.Column.PopupLayer = this;
             foreach (var c in row.Column.Controls)
                 if (c is UiCombo combo) combo.PopupLayer = this;
             if (bodySize is { } size)
@@ -461,7 +462,7 @@ public sealed partial class FreeGamePanel : Control
             if (b is not null) b.Visible = active;
         if (row.Column is { } columnRow)
         {
-            columnRow.Show(active, active);
+            columnRow.Show(active, active, slot.Kind == SlotKind.Computer);
             columnRow.Refresh();
         }
     }
@@ -513,6 +514,14 @@ public sealed partial class FreeGamePanel : Control
         for (int i = 0; i < team; i++) rows[row].Team?.EmitSignal(BaseButton.SignalName.Pressed);
         for (int i = 0; i < colour; i++) rows[row].Colour?.EmitSignal(BaseButton.SignalName.Pressed);
         for (int i = 0; i < hq; i++) rows[row].Hq?.EmitSignal(BaseButton.SignalName.Pressed);
+    }
+
+    /// <summary>
+    /// The press of a row's opener of its slot column's rest (<c>core.game.freegame.row?more=true</c>).
+    /// </summary>
+    public void ToggleSlotRest(int row)
+    {
+        if (row >= 0 && row < rows.Length) rows[row].Column?.ToggleRest();
     }
 
     /// <summary>

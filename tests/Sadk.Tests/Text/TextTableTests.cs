@@ -134,13 +134,16 @@ public sealed partial class TextTableTests
                 if (s.Choices is { } choices) keys.UnionWith(choices.Select(s.ChoiceKey));
             }
         }
-        // the mods' declared settings the options panel lists: !<name> and !<name>.<choice> (core.game's)
+        // the mods' declared settings the options panel and the set-ups' slot column list: !<name> and !<name>.<choice>, a
+        // setting of a registry kind's entries its default's !<name>.default (core.game's, its client's and its simulation's)
         var mods = new ModSettings();
         Core.Game.Rendering.CoreGameSettings.DeclareAll(mods);
+        mods.DeclareMod("core.game", new[] { typeof(Core.Game.PlayerTable).Assembly });
         foreach (var d in mods.Declarations)
         {
             keys.Add("!" + d.Name);
             if (d.Choices is { } c) keys.UnionWith(c.Select(x => $"!{d.Name}.{x}"));
+            if (d.Entries is not null) keys.Add($"!{d.Name}.default");
         }
         keys.UnionWith(ModSettingKeys());
         return keys;

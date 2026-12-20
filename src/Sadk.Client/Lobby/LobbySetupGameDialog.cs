@@ -422,6 +422,7 @@ public sealed partial class LobbySetupGameDialog : Control
         if (row.Hq is not null) row.Hq.Pressed += () => CycleStart(slotIndex);
         if (row.Colour is not null) row.Colour.Pressed += () => CycleColour(slotIndex);
         row.Column = column?.Bind(container, () => SlotValuesOf(slotIndex), (name, value) => SetSlotValue(slotIndex, name, value));
+        if (row.Column is not null) row.Column.PopupLayer = this;
         foreach (var c in row.Column?.Controls ?? [])
             if (c is UiCombo combo)
             {
@@ -641,7 +642,7 @@ public sealed partial class LobbySetupGameDialog : Control
         // the slot column: a room's save keeps the save's values (the session takes none, docs/remake/multiplayer.md §9)
         if (row.Column is { } columnRow)
         {
-            columnRow.Show(active, canEdit && desc.Save is null);
+            columnRow.Show(active, canEdit && desc.Save is null, slot.Kind == SlotKindNet.Ai);
             columnRow.Refresh();
         }
     }
@@ -836,6 +837,23 @@ public sealed partial class LobbySetupGameDialog : Control
         if (c.Controls[setting] is UiCombo combo && entry >= 0) combo.Choose(entry);
         else if (c.Controls[setting] is UiEdit edit && text is not null) edit.SetText(text);
         GD.Print($"core.game.lobby: slot {row}'s values: {string.Join(", ", SlotValuesOf(row).Select(v => $"{v.Key}={v.Value}"))}");
+    }
+
+    /// <summary>
+    /// A row's type combo entry <paramref name="entry"/> (<c>core.game.lan.room?row=&amp;type=</c>, unattended runs): the host's
+    /// choice of a computer, open or closed slot.
+    /// </summary>
+    public void TriggerType(int row, int entry)
+    {
+        if (row >= 0 && row < rows.Length && rows[row].Type is { } combo && entry >= 0) combo.Choose(entry);
+    }
+
+    /// <summary>
+    /// The press of a row's opener of its slot column's rest (<c>core.game.lan.room?row=&amp;more=true</c>, unattended runs).
+    /// </summary>
+    public void TriggerSlotRest(int row)
+    {
+        if (row >= 0 && row < rows.Length) rows[row].Column?.ToggleRest();
     }
 
     /// <summary>

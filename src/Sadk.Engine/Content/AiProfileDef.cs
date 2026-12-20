@@ -14,7 +14,7 @@ public sealed record FavoriteSacrifice(Ref<SacrificeDef> Sacrifice, int Weight);
 /// read the fields are in ai-player.md.
 /// </summary>
 [ModApi]
-public class AiProfileDef : Def
+public class AiProfileDef : Def, ISetupChoice
 {
     string name = "unknown";
     AiMilitaryMode militaryMode = AiMilitaryMode.Normal;
@@ -159,6 +159,33 @@ public class AiProfileDef : Def
     [ModApi(Since = "0.3")]
     [OmitWhenEmpty]
     public string LevelText { get => levelText; set => Set(ref levelText, value); }
+
+    string title = "";
+    bool offered = true;
+
+    /// <summary>
+    /// The text key (or text) the set-ups show for the profile where a computer slot's profile is chosen (core.game's slot
+    /// setting <c>core.game.aiProfile</c>, <see cref="ISetupChoice"/>); empty, the default: its <see cref="LevelText"/> where it is
+    /// a level, else its <see cref="Name"/> (<c>ai_setName</c>). A remake addition: the original offers no such choice.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    [Presentation]
+    public string Title { get => title; set => Set(ref title, value); }
+
+    /// <summary>
+    /// Whether the set-ups offer the profile as a computer slot's choice (<see cref="ISetupChoice.Offered"/>); true, the default:
+    /// every profile the data defines. A mod withdraws a helper profile its map scripts start
+    /// (<c>&lt;Update kind="aiProfile" key="mymod.scripted" Offered="false"/&gt;</c>). A remake addition.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    [Presentation]
+    public bool Offered { get => offered; set => Set(ref offered, value); }
+
+    /// <summary>
+    /// <see cref="Title"/>, else <see cref="LevelText"/>, else <see cref="Name"/>.
+    /// </summary>
+    [RegistryIgnore]
+    string ISetupChoice.ChoiceTitle => title.Length > 0 ? title : levelText.Length > 0 ? levelText : name;
 
     /// <summary>
     /// A period is 0 or more (0: the work never runs); the build-order stages' times are numbers.

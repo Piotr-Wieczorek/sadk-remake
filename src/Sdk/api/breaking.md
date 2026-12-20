@@ -241,6 +241,40 @@ the marked surface removed, a mod built against 0.3 compiles unchanged).
 Release note: a setting may have a value per player slot (`[SlotSetting]`): its values are the match set-up's, a property
 takes them as an `IReadOnlyList<T>` by slot, and a set-up without them keeps its bytes.
 
+**A catalog's own settings, a slot setting of a registry kind's entries, core.game's AI profile per slot, the slot column's
+opener** (`SimulationCatalog.Build`, `SlotSettingAttribute.Entries`, `.ComputerOnly`, `ISetupChoice`, `SetupChoices`,
+`core.game.aiProfile`, docs/remake/mods.md §6.2; a match at the defaults keeps its identity, set-up bytes and checksum).
+
+- Changed within 0.4.0 (the line was never released):
+  `Core.Game.Rendering.FreeGame.SlotColumn.ctor(Sadk.Engine.Mods.ModSettings settings, System.Func<System.String, System.Boolean> hasText)`,
+  `static Core.Game.Rendering.Options.OptionsItem Core.Game.Rendering.FreeGame.SlotColumn.ItemOf(Sadk.Engine.Settings.SettingDescriptor d, System.Func<System.String, System.Boolean> hasText)`
+  and `static System.Func<System.String, System.String, System.Boolean> Core.Game.Rendering.FreeGame.SlotColumn.Accepts(Sadk.Engine.Mods.ModSettings settings)`
+  take an optional `Sadk.Engine.Registry.Registry? registry = null` last (a setting of a registry kind's entries lists them
+  and is checked against them);
+  `System.Void Core.Game.Rendering.FreeGame.SlotColumnRow.Show(System.Boolean visible, System.Boolean editable)` takes
+  `System.Boolean computer = false` last (a setting for computers only stands in a computer's row alone).
+- Changed, no break: `type class Sadk.Engine.Content.AiProfileDef : Sadk.Engine.Registry.Def` implements
+  `Sadk.Engine.Registry.ISetupChoice` (new in 0.4.0) and has `Title` and `Offered` (new, presentation fields).
+- Added: `SlotSettingAttribute.Entries`, `.ComputerOnly`, `SettingDescriptor.Entries`, `.ComputerOnly`, `ISetupChoice`,
+  `SetupChoices`, `AiProfileQuery.Chosen`, `ComputerPlayerSystem.ChosenProfiles`, `SlotColumn.Places`, `.Shows`,
+  `.InColumn`, `.MoreName`, `.PanelName`, `.MoreText`, `SlotColumnPlace.MoreTemplate`, `.PanelTemplate`,
+  `SlotColumnRow.Items`, `.Places`, `.Spacing`, `.PopupLayer`, `.Rest`, `.Open`, `.ToggleRest`, `SettingDescriptor.AppliesTo`,
+  `MatchSlot.Applicable`, `MatchSettings.SlotDeclaration`; unmarked: `NetSessionOptions.SlotSetting`, `FreeGameSetup.SlotSetting`.
+- Behaviour, no line changed: a slot holds only the values whose setting applies to its kind (`SettingDescriptor.AppliesTo`:
+  a setting for computers only a computer's slot alone). The free game drops the others where a row's kind changes, a room's
+  host before its description goes out, a room's set-up and a world's set-up hold none; a world leaves a stale one of an
+  older room or save out without a warning, so its set-up, its saves and its identity are the plain set-up's.
+- Behaviour, no line changed: `SimulationCatalog.Build` declares the attribute settings of its sources into the settings it
+  is given, or into new ones (`ModSettings.DeclareMod`, each class once per mod): a catalog built without a mod set's
+  settings takes them at their defaults where it refused a setting property before, and a setting a source declares twice is
+  its error. `ModSettings.DeclareMod` over classes passes over a class it declared for the mod before.
+- Behaviour, no line changed: `CoreGameAiProfile` plays the set-up's choice for the slot (`AiProfileQuery.Chosen`), else the
+  level's profile as before.
+
+Release note: a computer slot's AI profile is chosen in the free game's and a room's rows (core.game's slot setting
+`core.game.aiProfile`, every profile the data defines); a slot setting may offer a registry kind's entries and be for
+computers only.
+
 **The game's analyzers in the SDK** (`sdk/analyzers/Sadk.Analyzers.dll`, docs/remake/mods.md §6.2; no line of the marked
 surface changed).
 

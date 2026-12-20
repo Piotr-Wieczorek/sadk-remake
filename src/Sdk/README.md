@@ -922,8 +922,12 @@ has a role of the computer players' economy by name, `AiRoleNames`: `mine`, `shi
 `gatherer`, `fisher`, `planter`, `sacrifice`; the base game answers the original's tests, so a mod's building of its own
 placement class is the computer players' mine where its layer says so) and `ai.profile` (`Core.Game.AI.IAiProfileRule`, since
 0.4: which AI profile a computer slot of a new match plays, by its key; the query carries the slot, its level, the tribe, the
-map type and the level's profile, which the base game plays; a per-slot choice is a slot setting of the layer, the set-up's
-value for each slot; a key no profile has plays the level's, with a warning). Four pure rules carry the original's formulas
+map type, the level's profile and the set-up's choice for the slot (`Chosen`: core.game's slot setting `core.game.aiProfile`,
+which the free game's and a room's rows offer for a computer with every profile the data defines); the base game plays the
+choice, else the level's profile; a per-slot choice of your own is a slot setting of the layer, the set-up's value for each
+slot; a key no profile has plays the level's, with a warning). A profile of your data is offered by its `Title` (a text key),
+else its level's text, else its `ai_setName` name; `Offered="false"` keeps a helper profile your map scripts start out of the
+rows. Four pure rules carry the original's formulas
 (since 0.4, each asked only while a mod layers it, the base class's `Original` the formula the base game runs):
 `ai.constructionScore` (`Core.Game.AI.Needs.IAiConstructionScoreRule`: how much a computer player wants another producer of
 a good, S 00593190), `ai.militaryRanking` (`Core.Game.AI.Expansion.IAiMilitaryRankingRule`: which building types are its
@@ -2923,9 +2927,14 @@ section; a match records its values (in the identity and the checksum) only wher
 so a match without them keeps the bytes it had. The free game's and a room's player rows show your slot setting as a control
 under the row's kind and tribe (the slot column, `Core.Game.Rendering.FreeGame.SlotColumn`): a bool and a list as a combo
 box, a number with a range as a combo box of its steps, any other as an edit field, its label as the control's tip; in a
-room the host sets any slot's value and a player its own, which the host takes only as your declaration accepts it. Three
-fit a row. Declare it `Unlisted = true` to leave it out of the rows (a screen of your own sets it), or register a control
-kind of your own for it, tried before the base kinds:
+room the host sets any slot's value and a player its own, which the host takes only as your declaration accepts it. A
+string setting may offer the entries of a registry kind (`Entries = BaseKinds.AiProfile`, its default empty for none): its
+rows list the entries the data offers (`Sadk.Engine.Registry.ISetupChoice` on the kind's definition, `SetupChoices`), and a
+key no entry has is warned when the match starts and the slot keeps the default. `ComputerOnly = true` shows it in a
+computer's row alone, no player sets it for their own slot, and a slot that stops being a computer's drops it (a match
+never holds it for a slot that is no computer's). Three controls fit a row; a row with more holds two and an
+opener of the rest in the third, which shows them in a panel below it. Declare it `Unlisted = true` to leave it out of the
+rows (a screen of your own sets it), or register a control kind of your own for it, tried before the base kinds:
 
 ```csharp
 ctx.Register<SlotControlKind>(SlotControlKinds.Registry, "vikings.banner", new BannerControl());   // Shows, Element, Bind
