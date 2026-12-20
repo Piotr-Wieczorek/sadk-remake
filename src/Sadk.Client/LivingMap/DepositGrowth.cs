@@ -21,8 +21,9 @@ namespace Core.Game.Rendering.LivingMap;
 /// <item><description>the fall (<see cref="StartFalling"/>, <see cref="Tick"/>): turned in its model space about the fall
 /// axis by the fall angle (<c>TreeInstance::UpdateAnimation</c> state 3);</description></item>
 /// <item><description>removal (<c>MapObjLayer::AnimateMeshesAndLevelFades</c> S 0068d160): lowered by
-/// <c>depletedTicks / 20</c> of its model's height, so it sinks into the ground over its last 20 updates; a fallen tree
-/// sinks lying (the original lowers the instance's current matrix).</description></item>
+/// <c>depletedTicks / 20</c> of its model's height, so it sinks into the ground over its last 20 updates (the 20 is the
+/// executable's removal update, <see cref="RemovalTicks"/> the match's); a fallen tree sinks lying (the original lowers the
+/// instance's current matrix).</description></item>
 /// </list>
 /// A deposit stops being followed when it is grown and not disappearing, or gone; a fall is kept until the deposit goes or
 /// is shown anew. The original fades each change over 0.1 s; here the value steps once per tick [presentation only]
@@ -62,6 +63,13 @@ public sealed class DepositGrowth
     /// The element types' presentation data (<c>visuals/map-objects.xml</c>).
     /// </summary>
     public MapObjectVisuals Visuals => visuals;
+
+    /// <summary>
+    /// The update at which the world removes a depleted deposit, over which it sinks: the match's
+    /// <see cref="Sadk.Engine.Content.GathererLimitsSection.DepletedRemovalTicks"/> (<see cref="FeedTarget.RemovalTicksOf"/>), the
+    /// section's default, the executable's 20 (<see cref="FeedTarget.DefaultRemovalTicks"/>, S 00540340), by default.
+    /// </summary>
+    public int RemovalTicks { get; init; } = FeedTarget.DefaultRemovalTicks;
 
     /// <summary>
     /// <c>g_AnimTimeScale</c> S 00884a6c (<c>graphics.xml &lt;Animations globalSpeed&gt;</c>), which slows the start of a fall.
@@ -231,7 +239,7 @@ public sealed class DepositGrowth
             }
             float sink = 0;
             if (growth.DepletedTicks > 0 && record.Visual is { } v)
-                sink = Math.Min(1f, growth.DepletedTicks / (float)ResourceSystem.RemovalTicks) * v.Bounds.Size.Y * basis.Basis.Scale.Y;
+                sink = Math.Min(1f, growth.DepletedTicks / (float)Math.Max(1, RemovalTicks)) * v.Bounds.Size.Y * basis.Basis.Scale.Y;
             if (falls.TryGetValue(id, out var fall))
             {
                 // a felled one is drawn with its fall below, sunk as far

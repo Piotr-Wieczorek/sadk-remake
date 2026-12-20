@@ -196,6 +196,23 @@ public sealed partial class MatchCamera : Node
         if (Rules.Mode != CameraRules.CameraMode.Standard) Rules.ResetToStandardMode();
     }
 
+    /// <summary>
+    /// The name of the camera's mode (<see cref="CameraRules.ModeName"/>, <see cref="CameraModes"/>).
+    /// </summary>
+    public string ModeName => Rules.ModeName;
+
+    /// <summary>
+    /// Enters the mode of <paramref name="name"/> (<see cref="CameraRules.Enter"/>): the holds of the mode before end
+    /// (<see cref="Park"/>). False, and nothing changes, when the current scope has no mode of the name. The cutscene's name
+    /// enters it without a path (<see cref="PlayCutscene"/> plays one).
+    /// </summary>
+    public bool EnterMode(string name)
+    {
+        if (!CameraModes.Registry.Current.Contains(name)) return false;
+        Park();
+        return Rules.Enter(name);
+    }
+
     Cinematics.CutscenePath? cutscene;
 
     /// <summary>

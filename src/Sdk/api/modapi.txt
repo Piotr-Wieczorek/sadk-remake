@@ -3962,6 +3962,116 @@ System.Void Core.Game.Rendering.Buildings.PlotCoverLayer.Clear()
 System.Void Core.Game.Rendering.Buildings.PlotCoverLayer.Frame(System.Double delta)
 System.Void Core.Game.Rendering.Buildings.PlotCoverLayer.Report(System.Collections.Generic.List<System.String> lines)
 System.Void Core.Game.Rendering.Buildings.PlotCoverLayer.Show(Core.Game.Rendering.MapRenderer renderer, Core.Game.Rendering.MapData map)
+type struct Core.Game.Rendering.Camera.CameraInput
+Godot.Vector2 Core.Game.Rendering.Camera.CameraInput.Mouse
+Godot.Vector2 Core.Game.Rendering.Camera.CameraInput.MouseDelta
+Godot.Vector2 Core.Game.Rendering.Camera.CameraInput.MouseMove
+Godot.Vector2 Core.Game.Rendering.Camera.CameraInput.Screen
+System.Boolean Core.Game.Rendering.Camera.CameraInput.BorderScrolling
+System.Boolean Core.Game.Rendering.Camera.CameraInput.Down
+System.Boolean Core.Game.Rendering.Camera.CameraInput.Foreground
+System.Boolean Core.Game.Rendering.Camera.CameraInput.InvertLook
+System.Boolean Core.Game.Rendering.Camera.CameraInput.InvertScrolling
+System.Boolean Core.Game.Rendering.Camera.CameraInput.Left
+System.Boolean Core.Game.Rendering.Camera.CameraInput.Middle
+System.Boolean Core.Game.Rendering.Camera.CameraInput.MouseKnown
+System.Boolean Core.Game.Rendering.Camera.CameraInput.Right
+System.Boolean Core.Game.Rendering.Camera.CameraInput.RightButton
+System.Boolean Core.Game.Rendering.Camera.CameraInput.Shift
+System.Boolean Core.Game.Rendering.Camera.CameraInput.Up
+System.Single Core.Game.Rendering.Camera.CameraInput.CursorStep
+System.Single Core.Game.Rendering.Camera.CameraInput.Dt
+System.Single Core.Game.Rendering.Camera.CameraInput.ScrollSpeed
+type abstract class Core.Game.Rendering.Camera.CameraModeKind
+abstract Core.Game.Rendering.Camera.CursorRequest Core.Game.Rendering.Camera.CameraModeKind.Update(Core.Game.Rendering.Camera.CameraRules camera, in Core.Game.Rendering.Camera.CameraInput input)
+protected Core.Game.Rendering.Camera.CameraModeKind.ctor()
+virtual System.Void Core.Game.Rendering.Camera.CameraModeKind.Entered(Core.Game.Rendering.Camera.CameraRules camera)
+virtual System.Void Core.Game.Rendering.Camera.CameraModeKind.Wheel(Core.Game.Rendering.Camera.CameraRules camera, System.Boolean nearer, System.Single dt, System.Boolean shift)
+type static class Core.Game.Rendering.Camera.CameraModes
+const System.String Core.Game.Rendering.Camera.CameraModes.Cutscene = "core.game.camera.cutscene"
+const System.String Core.Game.Rendering.Camera.CameraModes.FreeFlight = "core.game.camera.freeFlight"
+const System.String Core.Game.Rendering.Camera.CameraModes.LookAround = "core.game.camera.lookAround"
+const System.String Core.Game.Rendering.Camera.CameraModes.Standard = "core.game.camera.standard"
+static System.String? Core.Game.Rendering.Camera.CameraModes.NameOf(Core.Game.Rendering.Camera.CameraRules+CameraMode mode)
+static System.Void Core.Game.Rendering.Camera.CameraModes.Register(Sadk.Engine.Mods.Registrar to)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Rendering.Camera.CameraModeKind> Core.Game.Rendering.Camera.CameraModes.Registry
+type sealed class Core.Game.Rendering.Camera.CameraRules
+Core.Game.Rendering.Camera.CameraRules+CameraMode Core.Game.Rendering.Camera.CameraRules.Mode { get; }
+Core.Game.Rendering.Camera.CameraRules.ctor(Core.Game.Rendering.Camera.ICameraTerrain terrain)
+Core.Game.Rendering.Camera.CursorRequest Core.Game.Rendering.Camera.CameraRules.OriginalStep(Core.Game.Rendering.Camera.CameraRules+CameraMode inMode, in Core.Game.Rendering.Camera.CameraInput input)
+Core.Game.Rendering.Camera.CursorRequest Core.Game.Rendering.Camera.CameraRules.Update(in Core.Game.Rendering.Camera.CameraInput input)
+Godot.Vector3 Core.Game.Rendering.Camera.CameraRules.CutsceneViewPoint(System.Single far = 300)
+Godot.Vector3 Core.Game.Rendering.Camera.CameraRules.Eye
+Godot.Vector3 Core.Game.Rendering.Camera.CameraRules.Focus
+Godot.Vector3 Core.Game.Rendering.Camera.CameraRules.LookDir
+Godot.Vector3 Core.Game.Rendering.Camera.CameraRules.LookDirTarget
+Godot.Vector3 Core.Game.Rendering.Camera.CameraRules.LookedAt()
+Godot.Vector3 Core.Game.Rendering.Camera.CameraRules.MoveDir
+Godot.Vector3 Core.Game.Rendering.Camera.CameraRules.SavedLookDir
+System.Boolean Core.Game.Rendering.Camera.CameraRules.Enter(System.String name)
+System.Boolean Core.Game.Rendering.Camera.CameraRules.SlowLookSmoothing { get; }
+System.Boolean Core.Game.Rendering.Camera.CameraRules.ToggleFreeFlight()
+System.Boolean Core.Game.Rendering.Camera.CameraRules.Unlocked { get; }
+System.Single Core.Game.Rendering.Camera.CameraRules.CachedFocusHeight { get; }
+System.Single Core.Game.Rendering.Camera.CameraRules.CurrentTilt { get; }
+System.Single Core.Game.Rendering.Camera.CameraRules.DistanceScale { get; set; }
+System.Single Core.Game.Rendering.Camera.CameraRules.SampleTerrainHeight(Godot.Vector3 p)
+System.Single Core.Game.Rendering.Camera.CameraRules.UnlockedZoomMax { get; }
+System.Single Core.Game.Rendering.Camera.CameraRules.YawCurrent { get; set; }
+System.Single Core.Game.Rendering.Camera.CameraRules.YawTarget { get; set; }
+System.Single Core.Game.Rendering.Camera.CameraRules.ZoomCurrent { get; set; }
+System.Single Core.Game.Rendering.Camera.CameraRules.ZoomMax { get; set; }
+System.Single Core.Game.Rendering.Camera.CameraRules.ZoomTarget { get; set; }
+System.String Core.Game.Rendering.Camera.CameraRules.ModeName { get; }
+System.Void Core.Game.Rendering.Camera.CameraRules.EnterCutscene()
+System.Void Core.Game.Rendering.Camera.CameraRules.FocusOn(Godot.Vector3 world)
+System.Void Core.Game.Rendering.Camera.CameraRules.MoveForward(System.Single d, System.Boolean flatten, System.Boolean fromEye)
+System.Void Core.Game.Rendering.Camera.CameraRules.MoveVertical(System.Single d)
+System.Void Core.Game.Rendering.Camera.CameraRules.OriginalWheel(Core.Game.Rendering.Camera.CameraRules+CameraMode inMode, System.Boolean nearer, System.Single dt, System.Boolean shift)
+System.Void Core.Game.Rendering.Camera.CameraRules.ResetOrientation()
+System.Void Core.Game.Rendering.Camera.CameraRules.ResetToStandardMode()
+System.Void Core.Game.Rendering.Camera.CameraRules.ResetView(Core.Game.Rendering.Camera.CameraRules+CameraMode mode = 0)
+System.Void Core.Game.Rendering.Camera.CameraRules.RotateLook(System.Single yaw, System.Single pitch)
+System.Void Core.Game.Rendering.Camera.CameraRules.SetCutscenePose(Godot.Vector3 eye, Godot.Vector3 look)
+System.Void Core.Game.Rendering.Camera.CameraRules.SetFocusClamped(Godot.Vector3 p)
+System.Void Core.Game.Rendering.Camera.CameraRules.SetZoomMode(System.Boolean unlocked)
+System.Void Core.Game.Rendering.Camera.CameraRules.Strafe(System.Single d, System.Boolean fromEye)
+System.Void Core.Game.Rendering.Camera.CameraRules.TakeOver(Godot.Vector3 lookedAt)
+System.Void Core.Game.Rendering.Camera.CameraRules.TurnDelete()
+System.Void Core.Game.Rendering.Camera.CameraRules.TurnInsert()
+System.Void Core.Game.Rendering.Camera.CameraRules.UpdateStandardView(System.Boolean keepOrientation, System.Single eyeLerp)
+System.Void Core.Game.Rendering.Camera.CameraRules.WheelDown(System.Single dt = 0, System.Boolean shift = false)
+System.Void Core.Game.Rendering.Camera.CameraRules.WheelUp(System.Single dt = 0, System.Boolean shift = false)
+const System.Single Core.Game.Rendering.Camera.CameraRules.UnlockedFactorIn = 0.88
+const System.Single Core.Game.Rendering.Camera.CameraRules.UnlockedFactorOut = 1.12
+const System.Single Core.Game.Rendering.Camera.CameraRules.UnlockedStep = 0.25
+static System.Single Core.Game.Rendering.Camera.CameraRules.PitchAt(System.Single eyeDistance, System.Single distanceScale = 70)
+static System.Single Core.Game.Rendering.Camera.CameraRules.ScrollStep(System.Single scrollSpeed, System.Single dt)
+static System.Single Core.Game.Rendering.Camera.CameraRules.StepTilt(System.Int32 zoom)
+static System.Single Core.Game.Rendering.Camera.CameraRules.TiltOf(System.Single zoom)
+type enum Core.Game.Rendering.Camera.CameraRules+CameraMode : System.Int32
+enum Core.Game.Rendering.Camera.CameraRules+CameraMode.Cutscene = 5
+enum Core.Game.Rendering.Camera.CameraRules+CameraMode.FreeFlight = 2
+enum Core.Game.Rendering.Camera.CameraRules+CameraMode.LookAround = 1
+enum Core.Game.Rendering.Camera.CameraRules+CameraMode.Named = -1
+enum Core.Game.Rendering.Camera.CameraRules+CameraMode.Standard = 0
+type sealed class Core.Game.Rendering.Camera.CoreGameCameraMode : Core.Game.Rendering.Camera.CameraModeKind
+Core.Game.Rendering.Camera.CameraRules+CameraMode Core.Game.Rendering.Camera.CoreGameCameraMode.Mode { get; }
+Core.Game.Rendering.Camera.CoreGameCameraMode.ctor(Core.Game.Rendering.Camera.CameraRules+CameraMode mode)
+override Core.Game.Rendering.Camera.CursorRequest Core.Game.Rendering.Camera.CoreGameCameraMode.Update(Core.Game.Rendering.Camera.CameraRules camera, in Core.Game.Rendering.Camera.CameraInput input)
+override System.Void Core.Game.Rendering.Camera.CoreGameCameraMode.Wheel(Core.Game.Rendering.Camera.CameraRules camera, System.Boolean nearer, System.Single dt, System.Boolean shift)
+type record struct Core.Game.Rendering.Camera.CursorRequest : System.IEquatable<Core.Game.Rendering.Camera.CursorRequest>
+Core.Game.Rendering.Camera.CursorRequest.ctor(System.Boolean? Show, System.Boolean Restore)
+System.Boolean Core.Game.Rendering.Camera.CursorRequest.Restore { get; init; }
+System.Boolean? Core.Game.Rendering.Camera.CursorRequest.Show { get; init; }
+type interface Core.Game.Rendering.Camera.ICameraTerrain
+System.Int32 Core.Game.Rendering.Camera.ICameraTerrain.VertexHeight { get; }
+System.Int32 Core.Game.Rendering.Camera.ICameraTerrain.VertexWidth { get; }
+System.Single Core.Game.Rendering.Camera.ICameraTerrain.GroundHeight(System.Single x, System.Single z)
+System.Single Core.Game.Rendering.Camera.ICameraTerrain.SeaLevelHeight { get; }
+System.ValueTuple<System.Int32, System.Int32> Core.Game.Rendering.Camera.ICameraTerrain.NearestVertex(Godot.Vector3 p)
+System.Single Core.Game.Rendering.Camera.MapCameraTerrain.GroundHeight(System.Single x, System.Single z)
+System.ValueTuple<System.Int32, System.Int32> Core.Game.Rendering.Camera.MapCameraTerrain.NearestVertex(Godot.Vector3 p)
 type static class Core.Game.Rendering.Characters.CharacterFamilies
 static System.Collections.Generic.IReadOnlyList<System.String> Core.Game.Rendering.Characters.CharacterFamilies.Names { get; }
 static readonly Sadk.Engine.Mods.RegistryKey<System.Func<Core.Game.Rendering.Characters.CharacterLibrary, System.String, Core.Game.Rendering.Characters.CharacterVisual?>> Core.Game.Rendering.Characters.CharacterFamilies.Registry
@@ -4188,6 +4298,40 @@ event System.Action? Core.Game.Rendering.FogOfWar.IFogOfWar.Changed
 override System.Void Core.Game.Rendering.FreeGame.FreeGameOverlay.Closed()
 protected override System.Object? Core.Game.Rendering.FreeGame.FreeGameOverlay.Open(Core.Game.Rendering.FreeGame.FreeGameParams p)
 protected override System.Void Core.Game.Rendering.FreeGame.FreeGameOverlay.Reopen(Core.Game.Rendering.FreeGame.FreeGameParams p)
+type sealed class Core.Game.Rendering.FreeGame.SlotColumn
+Core.Game.Rendering.FreeGame.SlotColumn.ctor(Sadk.Engine.Mods.ModSettings settings, System.Func<System.String, System.Boolean> hasText)
+Core.Game.Rendering.FreeGame.SlotColumnRow? Core.Game.Rendering.FreeGame.SlotColumn.Bind(Godot.Control row, System.Func<System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>> values, System.Action<System.String, System.String?> set)
+System.Boolean Core.Game.Rendering.FreeGame.SlotColumn.Any { get; }
+System.Collections.Generic.IReadOnlyList<Core.Game.Rendering.Options.OptionsItem> Core.Game.Rendering.FreeGame.SlotColumn.Items { get; }
+System.Xml.Linq.XDocument? Core.Game.Rendering.FreeGame.SlotColumn.Into(System.Xml.Linq.XDocument? layout)
+const System.String Core.Game.Rendering.FreeGame.SlotColumn.ContainerName = "SlotSettings"
+const System.String Core.Game.Rendering.FreeGame.SlotColumn.RowTemplate = "PlayerSetupTemplate"
+const System.String Core.Game.Rendering.FreeGame.SlotColumn.Template = "SlotSettingsTemplate"
+static Core.Game.Rendering.Options.OptionsItem Core.Game.Rendering.FreeGame.SlotColumn.ItemOf(Sadk.Engine.Settings.SettingDescriptor d, System.Func<System.String, System.Boolean> hasText)
+static System.Func<System.String, System.String, System.Boolean> Core.Game.Rendering.FreeGame.SlotColumn.Accepts(Sadk.Engine.Mods.ModSettings settings)
+type sealed record Core.Game.Rendering.FreeGame.SlotColumnPlace : System.IEquatable<Core.Game.Rendering.FreeGame.SlotColumnPlace>
+Core.Game.Rendering.FreeGame.SlotColumnPlace.ctor(System.Single Spacing)
+System.Single Core.Game.Rendering.FreeGame.SlotColumnPlace.Spacing { get; init; }
+System.Xml.Linq.XElement Core.Game.Rendering.FreeGame.SlotColumnPlace.Deployment(System.Int32 index)
+const System.String Core.Game.Rendering.FreeGame.SlotColumnPlace.ComboTemplate = "SlotSettingCombo"
+const System.String Core.Game.Rendering.FreeGame.SlotColumnPlace.EditTemplate = "SlotSettingEdit"
+type sealed class Core.Game.Rendering.FreeGame.SlotColumnRow
+Core.Game.Rendering.FreeGame.SlotColumnRow.ctor(Godot.Control container, System.Collections.Generic.IReadOnlyList<Godot.Control> controls, System.Collections.Generic.IReadOnlyList<System.Action> refresh)
+System.Collections.Generic.IReadOnlyList<Godot.Control> Core.Game.Rendering.FreeGame.SlotColumnRow.Controls { get; }
+System.Void Core.Game.Rendering.FreeGame.SlotColumnRow.Refresh()
+System.Void Core.Game.Rendering.FreeGame.SlotColumnRow.Show(System.Boolean visible, System.Boolean editable)
+type abstract class Core.Game.Rendering.FreeGame.SlotControlKind
+abstract System.Action? Core.Game.Rendering.FreeGame.SlotControlKind.Bind(Godot.Control control, Core.Game.Rendering.Options.OptionsItem item, Core.Game.Rendering.Options.OptionsValue value)
+abstract System.Boolean Core.Game.Rendering.FreeGame.SlotControlKind.Shows(Core.Game.Rendering.Options.OptionsItem item)
+abstract System.Xml.Linq.XElement Core.Game.Rendering.FreeGame.SlotControlKind.Element(Core.Game.Rendering.Options.OptionsItem item, Core.Game.Rendering.FreeGame.SlotColumnPlace place, System.Int32 index)
+protected Core.Game.Rendering.FreeGame.SlotControlKind.ctor()
+static System.Xml.Linq.XElement Core.Game.Rendering.FreeGame.SlotControlKind.Combo(System.String name, System.Collections.Generic.IReadOnlyList<System.String> entries, System.String tip, Core.Game.Rendering.FreeGame.SlotColumnPlace place, System.Int32 index)
+static System.Xml.Linq.XElement Core.Game.Rendering.FreeGame.SlotControlKind.Edit(System.String name, System.String tip, Core.Game.Rendering.FreeGame.SlotColumnPlace place, System.Int32 index)
+type static class Core.Game.Rendering.FreeGame.SlotControlKinds
+static Core.Game.Rendering.FreeGame.SlotControlKind? Core.Game.Rendering.FreeGame.SlotControlKinds.Of(Core.Game.Rendering.Options.OptionsItem item)
+static System.Collections.Generic.IReadOnlyList<Core.Game.Rendering.FreeGame.SlotControlKind> Core.Game.Rendering.FreeGame.SlotControlKinds.Base { get; }
+static System.Collections.Generic.IReadOnlyList<System.Double> Core.Game.Rendering.FreeGame.SlotControlKinds.Steps(Sadk.Engine.Settings.SettingDescriptor d)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Rendering.FreeGame.SlotControlKind> Core.Game.Rendering.FreeGame.SlotControlKinds.Registry
 type static class Core.Game.Rendering.GameSettingsSections
 static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Formats.Settings.GameSettingsSection> Core.Game.Rendering.GameSettingsSections.Registry
 System.Void Core.Game.Rendering.Goods.ItemLayer.Clear()
@@ -4531,6 +4675,9 @@ type interface Core.Game.Rendering.IMapLayer : Sadk.Presentation.Rendering.IWorl
 System.Void Core.Game.Rendering.IMapLayer.Show(Core.Game.Rendering.MapRenderer renderer, Core.Game.Rendering.MapData map)
 type interface Core.Game.Rendering.IMatchCamera
 System.Void Core.Game.Rendering.IMatchCamera.ToggleFreeFlight()
+default System.Boolean Core.Game.Rendering.IMatchCamera.EnterMode(System.String name)
+default System.String? Core.Game.Rendering.IMatchCamera.ModeName { get; }
+default System.Void Core.Game.Rendering.IMatchCamera.ToStandardMode()
 type interface Core.Game.Rendering.IMatchOutcome
 System.Boolean Core.Game.Rendering.IMatchOutcome.Ended { get; }
 System.Void Core.Game.Rendering.IMatchOutcome.CompleteLocally()
@@ -4680,6 +4827,7 @@ static readonly Sadk.Engine.Mods.RegistryKey<System.Func<Core.Game.Rendering.Mat
 type static class Core.Game.Rendering.MatchServices
 static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Engine.Mods.ScopeService<Core.Game.Rendering.MatchContext>> Core.Game.Rendering.MatchServices.Registry
 System.Boolean Core.Game.Rendering.MatchView.CutscenePlaying { get; }
+System.Boolean Core.Game.Rendering.MatchView.EnterMode(System.String name)
 System.Boolean Core.Game.Rendering.MatchView.HudShown { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Core.Game.Rendering.MatchView.HudHiddenBy { get; }
 System.IDisposable Core.Game.Rendering.MatchView.HideHud(System.String reason)
@@ -4687,6 +4835,7 @@ System.IDisposable Core.Game.Rendering.MatchView.TakeCamera(System.Object owner)
 System.Object? Core.Game.Rendering.MatchView.CameraOwner { get; }
 System.Void Core.Game.Rendering.MatchView.PlayCutscene(Core.Game.Rendering.Cinematics.CutscenePath path)
 System.Void Core.Game.Rendering.MatchView.StopCutscene()
+System.Void Core.Game.Rendering.MatchView.ToStandardMode()
 System.Void Core.Game.Rendering.MatchView.ToggleFreeFlight()
 event System.Action<System.Boolean>? Core.Game.Rendering.MatchView.HudChanged
 event System.Action? Core.Game.Rendering.MatchView.HudRevealed
@@ -13011,6 +13160,7 @@ System.String[]? Sadk.Engine.Mods.ModSettingAttribute.Choices { get; set; }
 abstract Sadk.Engine.Mods.SettingScope Sadk.Engine.Mods.ModSettingAttribute.Scope { get; }
 protected Sadk.Engine.Mods.ModSettingAttribute.ctor(System.String name)
 System.Boolean Sadk.Engine.Mods.ModSettings.Has(System.String name)
+System.Boolean Sadk.Engine.Mods.ModSettings.IsListed(System.String name)
 System.Object Sadk.Engine.Mods.ModSettings.MatchDefault(System.String name)
 System.Object Sadk.Engine.Mods.ModSettings.Value(System.String name)
 System.Void Sadk.Engine.Mods.ModSettings.Bool(System.String name, System.Boolean default, Sadk.Engine.Mods.SettingScope scope, System.String description = "")

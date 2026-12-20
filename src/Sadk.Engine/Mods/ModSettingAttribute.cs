@@ -71,7 +71,8 @@ public abstract class ModSettingAttribute(string name) : Attribute
 
     /// <summary>
     /// Stored and read as any, but shown in no section of the options (<see cref="ModSettings.Unlisted"/>): a value the mod's
-    /// own screens keep (a dialog's last choice, a list of recent files).
+    /// own screens keep (a dialog's last choice, a list of recent files). A slot setting declared so has no control in the match
+    /// set-ups' slot column (<see cref="ModSettings.IsListed"/>): the mod's own screen sets it.
     /// </summary>
     [ModApi(Since = "0.4")]
     public bool Unlisted { get; set; }

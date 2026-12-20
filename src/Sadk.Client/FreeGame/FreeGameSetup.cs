@@ -304,6 +304,17 @@ public sealed class FreeGameSetup
     public void CycleColour(int row) => slots[row] = slots[row] with { Colour = (slots[row].Colour + 1) % Colours };
 
     /// <summary>
+    /// The remake's slot column (<see cref="SlotColumn"/>): the slot setting <paramref name="name"/> (its full name) of the row's
+    /// slot at <paramref name="value"/>, as text; null takes the row's own value away (the declared default). The value goes with
+    /// the row to its start position (<see cref="Slots"/>).
+    /// </summary>
+    public void SetValue(int row, string name, string? value)
+    {
+        if (row < 0 || row >= Rows) return;
+        slots[row] = slots[row].WithValue(name, value);
+    }
+
+    /// <summary>
     /// <c>PlayerHQ</c>: <c>(start + 1) mod startPositionCount</c>. The original divides by a count of 0 unchecked; the remake
     /// leaves the start then.
     /// </summary>

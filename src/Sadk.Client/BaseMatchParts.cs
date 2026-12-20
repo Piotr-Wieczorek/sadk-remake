@@ -362,4 +362,24 @@ public interface IMatchCamera
     /// another owner has the camera.
     /// </summary>
     void ToggleFreeFlight();
+
+    /// <summary>
+    /// The name of the original camera's mode (<see cref="Camera.CameraModes"/>); null while the free camera shows the match or
+    /// another owner has the camera. A camera of the service's own without modes: null.
+    /// </summary>
+    string? ModeName => null;
+
+    /// <summary>
+    /// Puts the original camera in the mode of <paramref name="name"/> (<see cref="Camera.CameraModes.Registry"/>: one of the
+    /// original's names, or a mode a mod registers; <see cref="Camera.MatchCamera.EnterMode"/>). False while the free camera
+    /// shows the match, another owner has the camera, or the scope has no mode of the name. A camera of the service's own
+    /// without modes: false.
+    /// </summary>
+    bool EnterMode(string name) => false;
+
+    /// <summary>
+    /// The original camera back in its standard mode from any other (<c>ResetToStandardMode</c> S 00784eb0); nothing while
+    /// another owner has the camera.
+    /// </summary>
+    void ToStandardMode() { }
 }

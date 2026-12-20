@@ -182,12 +182,12 @@ public sealed partial class PlayerTools
     [ReadsWorld]
     static char CellChar(IWorldView w, IMapView m, MapPos c, uint grid, int local, SortedDictionary<string, int> deposits)
     {
-        if (m.ObjectAt(c, CellLayer.Building) is { IsValid: true } bid && w.TryGet<IBuildingView>(bid, out var b))
+        if (m.ObjectAt(c, EntityKind.Building) is { IsValid: true } bid && w.TryGet<IBuildingView>(bid, out var b))
             return b.UnderConstruction ? 'h' : 'H';
         if ((grid & GridBits.Building) != 0) return '#';
-        if (m.ObjectAt(c, CellLayer.Flag).IsValid) return 'F';
-        if ((grid & GridBits.Street) != 0 || m.ObjectAt(c, CellLayer.Street).IsValid) return '=';
-        if (m.ObjectAt(c, CellLayer.Deposit) is { IsValid: true } did && w.TryGet<IEntityView>(did, out var d) && d.Type is { } dt)
+        if (m.ObjectAt(c, EntityKind.Flag).IsValid) return 'F';
+        if ((grid & GridBits.Street) != 0 || m.ObjectAt(c, EntityKind.Street).IsValid) return '=';
+        if (m.ObjectAt(c, EntityKind.Deposit) is { IsValid: true } did && w.TryGet<IEntityView>(did, out var d) && d.Type is { } dt)
         {
             deposits[dt.Key] = deposits.GetValueOrDefault(dt.Key) + 1;
             var key = dt.Key.ToLowerInvariant();

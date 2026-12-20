@@ -1,3 +1,8 @@
+[core.game.cameraModes]
+core.game.camera.standard core.game 0
+core.game.camera.lookAround core.game 0
+core.game.camera.freeFlight core.game 0
+core.game.camera.cutscene core.game 0
 [core.game.characterFamilies]
 animal core.game 0
 ox core.game 0

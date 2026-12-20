@@ -6,6 +6,7 @@ namespace Core.Game.Rendering.Camera;
 /// The ground the original's match camera stands on, in the original's left-handed world (Y up, the map's z not negated):
 /// <c>ai::map::TerrainGrid</c> as <c>nGame::Camera</c> uses it.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public interface ICameraTerrain
 {
     /// <summary>
@@ -39,6 +40,7 @@ public interface ICameraTerrain
 /// which leaves the pointer where it is), the window's size and focus, the held arrow keys and Shift, the middle and right
 /// buttons held on the game screen, the frame's seconds and the user profile's options.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public struct CameraInput
 {
     public float Dt;
@@ -65,6 +67,7 @@ public struct CameraInput
 /// What the camera asks of the mouse cursor in a frame: hidden or shown, and put back to where it was (the middle-button drag
 /// and the look-around keep the pointer still, <c>Cursor::RestorePreviousPositionClamped</c> S 00492880).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public readonly record struct CursorRequest(bool? Show, bool Restore);
 
 /// <summary>
@@ -76,6 +79,12 @@ public readonly record struct CursorRequest(bool? Show, bool Restore);
 /// <c>UpdateCinematicMode</c> S 00786140) and frozen (4) are not built [TODO] S 00786140: no code of the shipped game is known
 /// to enter them.
 /// <para>
+/// The modes go by name (<see cref="CameraModes"/>, <c>core.game.cameraModes</c>): a frame and a notch of the wheel run the
+/// entry of the mode's name in the current scope, core.game's the original's step (<see cref="CoreGameCameraMode"/>), so a mod
+/// wraps or replaces one of the original's modes by its name; a mod's own mode is <see cref="CameraMode.Named"/> while the
+/// camera is in it (<see cref="Enter"/>, <see cref="ModeName"/>).
+/// </para>
+/// <para>
 /// The zoom is unlocked by default (<see cref="Unlocked"/>, the maintainer's choice of 2026-10-19; core.game's user setting
 /// <c>core.game.camera.zoom</c>): the wheel moves the zoom in small steps over a range from the original's nearest view to the
 /// free camera's farthest, and the tilt follows the original's tilt by zoom continuously (<see cref="TiltOf"/>). Locked, it is
@@ -86,9 +95,14 @@ public readonly record struct CursorRequest(bool? Show, bool Restore);
 /// eye's z), so the camera settles faster at higher frame rates, as the original's does. Presentation only.
 /// </para>
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class CameraRules
 {
-    public enum CameraMode { Standard = 0, LookAround = 1, FreeFlight = 2, Cutscene = 5 }
+    /// <summary>
+    /// The original's modes by its numbers (camera +0x14), and <see cref="Named"/>: a mode a mod registers by name
+    /// (<see cref="CameraModes.Registry"/>, the name <see cref="ModeName"/>), the remake's.
+    /// </summary>
+    public enum CameraMode { Named = -1, Standard = 0, LookAround = 1, FreeFlight = 2, Cutscene = 5 }
 
     readonly ICameraTerrain terrain;
 
@@ -99,7 +113,60 @@ public sealed class CameraRules
         ResetView();
     }
 
-    public CameraMode Mode { get; private set; }
+    CameraMode mode;
+    string? named;
+
+    /// <summary>
+    /// The mode the camera is in (camera +0x14); <see cref="CameraMode.Named"/> in a mod's mode (<see cref="ModeName"/>).
+    /// </summary>
+    public CameraMode Mode
+    {
+        get => mode;
+        private set
+        {
+            mode = value;
+            named = null;
+        }
+    }
+
+    /// <summary>
+    /// The name of the mode the camera is in (<see cref="CameraModes"/>): one of the original's names, or the name a mod's mode
+    /// was entered by.
+    /// </summary>
+    public string ModeName => named ?? CameraModes.NameOf(mode) ?? CameraModes.Standard;
+
+    /// <summary>
+    /// Enters the mode of <paramref name="name"/> (<see cref="CameraModes.Registry"/>): one of the original's names puts the
+    /// camera in that mode as it stands (the focus, the eye and the zoom kept; the original's own entries are
+    /// <see cref="ResetView"/>, the look-around's right button and <see cref="EnterCutscene"/>), any other name the camera in
+    /// <see cref="CameraMode.Named"/> under it, and the entry hears of it (<see cref="CameraModeKind.Entered"/>). False, and
+    /// nothing changes, when the current scope has no entry of the name.
+    /// </summary>
+    public bool Enter(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!CameraModes.Registry.Current.TryGet(name, out var kind)) return false;
+        Mode = name switch
+        {
+            CameraModes.Standard => CameraMode.Standard,
+            CameraModes.LookAround => CameraMode.LookAround,
+            CameraModes.FreeFlight => CameraMode.FreeFlight,
+            CameraModes.Cutscene => CameraMode.Cutscene,
+            _ => CameraMode.Named,
+        };
+        if (mode == CameraMode.Named) named = name;
+        kind.Entered(this);
+        return true;
+    }
+
+    // the entry of the mode's name in the current scope, or null: the original's step then (a scope without core.game's
+    // client), or for a mod's mode whose entry is gone the standard mode's
+    CameraModeKind? Kind()
+    {
+        if (CameraModes.Registry.Current.TryGet(ModeName, out var kind)) return kind;
+        if (mode == CameraMode.Named) ResetToStandardMode();
+        return null;
+    }
 
     /// <summary>
     /// <c>+0x18</c>: the zoom step asked for, 0 .. <see cref="ZoomMax"/>, whole numbers (unlocked, any value up to
@@ -372,21 +439,52 @@ public sealed class CameraRules
     }
 
     /// <summary>
+    /// A notch of the wheel towards the ground: the mode's entry (<see cref="CameraModeKind.Wheel"/>), core.game's
+    /// <see cref="OriginalWheel"/>.
+    /// </summary>
+    public void WheelUp(float dt = 0f, bool shift = false)
+    {
+        if (Kind() is { } kind) kind.Wheel(this, true, dt, shift);
+        else OriginalWheel(mode, true, dt, shift);
+    }
+
+    /// <summary>
+    /// A notch of the wheel away from the ground: the mode's entry (<see cref="CameraModeKind.Wheel"/>), core.game's
+    /// <see cref="OriginalWheel"/>.
+    /// </summary>
+    public void WheelDown(float dt = 0f, bool shift = false)
+    {
+        if (Kind() is { } kind) kind.Wheel(this, false, dt, shift);
+        else OriginalWheel(mode, false, dt, shift);
+    }
+
+    /// <summary>
+    /// The original's wheel in <paramref name="inMode"/>: towards the ground <see cref="OriginalWheelUp"/>, away from it
+    /// <see cref="OriginalWheelDown"/>; in a mode of the original's with no wheel, and in <see cref="CameraMode.Named"/>, nothing.
+    /// </summary>
+    public void OriginalWheel(CameraMode inMode, bool nearer, float dt, bool shift)
+    {
+        if (inMode != CameraMode.Standard && inMode != CameraMode.FreeFlight) return;
+        if (nearer) OriginalWheelUp(inMode, dt, shift);
+        else OriginalWheelDown(inMode, dt, shift);
+    }
+
+    /// <summary>
     /// <c>OnWheelUp</c> S 00786960: in the standard mode a step nearer; unlocked, by <see cref="UnlockedStep"/> or the factor
     /// <see cref="UnlockedFactorIn"/>, whichever is more, down to 0. In free flight down by <c>MoveVertical(−10 dt)</c>, five
     /// times that with Shift (<paramref name="dt"/>: the frame's seconds when the wheel turned).
     /// [TODO] S 00786960: mode 3 (the screensaver) goes back to the standard mode; the remake has no screensaver.
     /// </summary>
-    public void WheelUp(float dt = 0f, bool shift = false)
+    void OriginalWheelUp(CameraMode inMode, float dt, bool shift)
     {
-        if (Mode == CameraMode.FreeFlight)
+        if (inMode == CameraMode.FreeFlight)
         {
             float step = dt * 10f;
             if (shift) step *= 5f;
             MoveVertical(-step);
             return;
         }
-        if (Mode == CameraMode.Standard && ZoomTarget > 0f)
+        if (inMode == CameraMode.Standard && ZoomTarget > 0f)
         {
             SlowLookSmoothing = false;
             ZoomTarget = Unlocked ? MathF.Max(0f, MathF.Min(ZoomTarget - UnlockedStep, ZoomTarget * UnlockedFactorIn)) : ZoomTarget - 1f;
@@ -400,9 +498,9 @@ public sealed class CameraRules
     /// alone (<c>MoveVertical</c>'s rule, written out in the original).
     /// [TODO] S 00786a10: mode 3 (the screensaver) goes back to the standard mode; the remake has no screensaver.
     /// </summary>
-    public void WheelDown(float dt = 0f, bool shift = false)
+    void OriginalWheelDown(CameraMode inMode, float dt, bool shift)
     {
-        if (Mode == CameraMode.FreeFlight)
+        if (inMode == CameraMode.FreeFlight)
         {
             float step = dt * 10f;
             if (shift) step *= 5f;
@@ -410,7 +508,7 @@ public sealed class CameraRules
             return;
         }
         float max = Unlocked ? UnlockedZoomMax : ZoomMax;
-        if (Mode == CameraMode.Standard && ZoomTarget < max)
+        if (inMode == CameraMode.Standard && ZoomTarget < max)
         {
             SlowLookSmoothing = false;
             ZoomTarget = Unlocked ? MathF.Min(max, MathF.Max(ZoomTarget + UnlockedStep, ZoomTarget * UnlockedFactorOut)) : ZoomTarget + 1f;
@@ -481,7 +579,8 @@ public sealed class CameraRules
 
     /// <summary>
     /// <c>Camera::Update</c> S 00787530: the zoom eased (<c>(target − current) · dt · 3</c>, never past the target), then the mode's
-    /// handler. Returns what the cursor should do.
+    /// handler: the entry of its name (<see cref="CameraModeKind.Update"/>; core.game's <see cref="OriginalStep"/>). Returns what
+    /// the cursor should do.
     /// </summary>
     public CursorRequest Update(in CameraInput input)
     {
@@ -492,9 +591,20 @@ public sealed class CameraRules
             if (MathF.Abs(diff) < MathF.Abs(step)) step = diff;
             ZoomCurrent += step;
         }
-        return Mode switch
+        return Kind() is { } kind ? kind.Update(this, input) : OriginalStep(mode, input);
+    }
+
+    /// <summary>
+    /// The original's step of <paramref name="inMode"/> (<c>Camera::Update</c> S 00787530 after the zoom): the standard mode
+    /// <c>UpdateStandardMode</c> S 00786e70, the look-around <c>UpdateLookAroundMode</c> S 00787310, the cutscene nothing (its
+    /// path poses the camera from outside), free flight and any other <c>UpdateFreeFlyMode</c> S 00786ae0 (the original's
+    /// default branch); <see cref="CameraMode.Named"/> the standard mode's.
+    /// </summary>
+    public CursorRequest OriginalStep(CameraMode inMode, in CameraInput input)
+    {
+        return inMode switch
         {
-            CameraMode.Standard => UpdateStandardMode(input),
+            CameraMode.Standard or CameraMode.Named => UpdateStandardMode(input),
             CameraMode.LookAround => UpdateLookAroundMode(input),
             CameraMode.Cutscene => default,
             _ => UpdateFreeFlightMode(input),

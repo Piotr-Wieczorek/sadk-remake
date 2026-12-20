@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The slot column, a remake addition (docs/remake/mods.md §6.2, the slot scope): a mod's slot setting is chosen per player
+     row of the free game and of a room. The original's rows have no such control. A row (PlayerSetupTemplate, 114 × 114 in
+     menufreegame.xml, 114 × 112 in lobbySetupGameDialog.xml) holds its kind at y 3 and its tribe at y 22, each 106 × 18, so
+     19 apart; below them, where the original draws the row's avatar (avatar, 300 × 300 centred at 0 58 in the free game,
+     PlayerPreview 113 × 72 at the bottom in the room; the remake draws neither), the slot settings follow in the same step:
+     at y 41, 60 and 79, three to a row. Only templates are added here, so a set without slot settings builds the rows as
+     before: the screens put a SlotSettings container of SlotSettingsTemplate into the row template when a mod declares one
+     (Core.Game.Rendering.FreeGame.SlotColumn), one control of a kind's template per setting (SlotControlKinds). -->
+<Patches>
+  <Patch file="game/ui/layout/menufreegame.xml">
+    <Add xpath="/*">
+      <SlotSettingsTemplate spacing="19">
+        <deployment alignx="center" aligny="top" offset="0 41" size="106 57" />
+      </SlotSettingsTemplate>
+      <SlotSettingCombo template="MatchmakingCombobox">
+        <deployment alignx="center" aligny="top" size="106 18" />
+        <item checkbutton="false" />
+      </SlotSettingCombo>
+      <SlotSettingEdit>
+        <deployment alignx="center" aligny="top" size="106 18" />
+      </SlotSettingEdit>
+    </Add>
+  </Patch>
+  <Patch file="lobby/ui/layout/lobbySetupGameDialog.xml">
+    <Add xpath="/*">
+      <SlotSettingsTemplate spacing="19">
+        <deployment alignx="center" aligny="top" offset="0 41" size="106 57" />
+      </SlotSettingsTemplate>
+      <SlotSettingCombo template="MatchmakingCombobox">
+        <deployment alignx="center" aligny="top" size="106 18" />
+        <item checkbutton="false" />
+      </SlotSettingCombo>
+      <SlotSettingEdit>
+        <deployment alignx="center" aligny="top" size="106 18" />
+      </SlotSettingEdit>
+    </Add>
+  </Patch>
+</Patches>

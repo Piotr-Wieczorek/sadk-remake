@@ -2920,9 +2920,19 @@ set-up keeps them in its saves and logs and takes them to every guest of a room;
 A property of a game rule, a named piece, a system or a component's state takes every slot's value, by slot index, when the
 world is made: it is an `IReadOnlyList<T>` of the setting's type. A slot setting is no switch and stands in no options
 section; a match records its values (in the identity and the checksum) only where a slot holds one that is not the default,
-so a match without them keeps the bytes it had. The set-up screens do not show a mod's slot setting yet; the slot list of
-`core.game.match` carries values (`slots=human:bavarians;vikings.handicap=80,computer:scots`), and a mod or a map's code
-that builds a `MatchSetup` sets them on its slots.
+so a match without them keeps the bytes it had. The free game's and a room's player rows show your slot setting as a control
+under the row's kind and tribe (the slot column, `Core.Game.Rendering.FreeGame.SlotColumn`): a bool and a list as a combo
+box, a number with a range as a combo box of its steps, any other as an edit field, its label as the control's tip; in a
+room the host sets any slot's value and a player its own, which the host takes only as your declaration accepts it. Three
+fit a row. Declare it `Unlisted = true` to leave it out of the rows (a screen of your own sets it), or register a control
+kind of your own for it, tried before the base kinds:
+
+```csharp
+ctx.Register<SlotControlKind>(SlotControlKinds.Registry, "vikings.banner", new BannerControl());   // Shows, Element, Bind
+```
+
+The slot list of `core.game.match` carries values too (`slots=human:bavarians;vikings.handicap=80,computer:scots`), and a mod
+or a map's code that builds a `MatchSetup` sets them on its slots.
 
 ```csharp
 [SimSystem("vikings.handicap", After = "core.game.village")]
@@ -3515,6 +3525,17 @@ dispose to give back what you took:
 | `CursorMode.Request("mymod", CursorState.Captured)` | the mouse pointer hidden or captured (`Sadk.Presentation.Ui`); the strongest standing request wins, so nobody undoes another's; never set `Input.MouseMode` yourself |
 | `UiCursors.Select(3)` | the mouse pointer's picture: an index of `ui/layout/cursors.xml` (`Sadk.Presentation.Ui`; the original's 0 main, 1 busy, 2 over an own object, 3 the house, which its code never selects); bring your own pictures by patching that file in your mod's layer; `UiCursors.BusyWhile()` shows the clock around slow work |
 | `InputActions.Declare("mymod.key", events)` | your key on the keys tab under your mod's title (its text `!mymod.key` in your `assets/game/language/<lang>/`) |
+
+A camera that moves by its own rule but stays the original's (the HUD, the jumps and the camera setting keep working) is a
+**camera mode** (`Core.Game.Rendering.Camera`): a `CameraModeKind` in `CameraModes.Registry` (`core.game.cameraModes`) steps
+the camera's state (`CameraRules`: focus, eye, view direction, zoom, turn) each frame and takes the wheel. The original's four
+modes are entries by name (`CameraModes.Standard`, `LookAround`, `FreeFlight`, `Cutscene`), so you wrap or replace one, or
+register your own and enter it (`c.Services.Get<IMatchCamera>().EnterMode("mymod.orbit")`; `ToStandardMode()` back):
+
+```csharp
+ctx.Register<CameraModeKind>(CameraModes.Registry, "mymod.orbit", new Orbit());           // Update, Wheel, Entered
+ctx.Wrap<CameraModeKind>(CameraModes.Registry, CameraModes.Standard, below => new MyStandard(below));
+```
 
 The HUD toggle (F10, `core.game.hud.toggle`) is the base game's own `HideHud`. The mod `src/Mods/FirstPerson`
 walks the map in first person on these alone: its view node (`ProcessPriority = WorldRenderer.CameraProcessPriority`)

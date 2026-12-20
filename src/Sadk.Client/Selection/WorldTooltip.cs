@@ -120,7 +120,7 @@ public static class HoverTipRules
     public static HoverTip? FlagTip(in HoverTipQuery q)
     {
         if (q.World.Map is not { } map || !map.InMap(q.Cell)) return HoverTip.None;
-        var flag = map.ObjectAt(q.Cell, CellLayer.Flag);
+        var flag = map.ObjectAt(q.Cell, EntityKind.Flag);
         return flag.IsValid && q.World.TryGet<IFlagView>(flag, out var f) && f.Owner == q.Local ? new HoverTip(q.Text(Flag), true, EntityId.None) : null;
     }
 

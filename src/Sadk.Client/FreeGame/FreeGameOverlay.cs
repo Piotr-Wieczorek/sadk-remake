@@ -44,7 +44,8 @@ public sealed class FreeGameOverlay : Overlay<FreeGameParams>
         var setup = new FreeGameSetup(rc.Registry) { Colours = PlayerPalette.Of(rc).Count };
         panel = new FreeGamePanel(ui, rc.Document(FreeGamePanel.LayoutFile), rc.Document(SelectMapDialog.LayoutFile), setup, maps,
             MatchView.PlayerPalette(rc), path => Load(rc, maps, path), BodyFontSize(rc),
-            ctx.Simulation is { } simulation ? Core.Game.Victory.VictoryConditionNames.Added(simulation) : null, path => ctx.Maps?.Look(path));
+            ctx.Simulation is { } simulation ? Core.Game.Victory.VictoryConditionNames.Added(simulation) : null, path => ctx.Maps?.Look(path),
+            SlotColumnOf(ctx.Settings));
         panel.StartRequested += () =>
         {
             // the original's bug fixed (StartFreeGame S 005e7350 writes closed rows too): only the rows that play are laid out
@@ -75,6 +76,11 @@ public sealed class FreeGameOverlay : Overlay<FreeGameParams>
     /// <summary>
     /// The <c>size</c> of the original's <c>Body_Arial</c> bitmap font in the language's fonts (13 in the installation), or null.
     /// </summary>
+    /// <summary>
+    /// The mod set's slot column (<see cref="SlotColumn"/>: its listed slot settings), labelled by the current language's texts.
+    /// </summary>
+    public static SlotColumn SlotColumnOf(ModSettings settings) => new(settings, key => Locale.Current?.TryFetch(key, out _) == true);
+
     public static int? BodyFontSize(RenderContext rc)
     {
         foreach (var lang in new[] { Locale.Language, Locale.Current?.BaseLanguage ?? "" })
@@ -143,9 +149,11 @@ public sealed class FreeGameHandlers
     {
         if (screen.Panel is not { } panel) return;
         panel.ChangeRow(p.Row, p.Type, p.Tribe, p.Team, p.Colour, p.Hq);
+        if (p.Setting >= 0) panel.ChangeSlotSetting(p.Row, p.Setting, p.Entry, p.Text);
         var s = panel.Setup.Slot(p.Row);
         var tribe = $"{(uint)panel.Setup.TribeOfRow(p.Row):x8}{(panel.Setup.FixedTribe(p.Row) is not null ? " (fixed by the map)" : "")}";
-        GD.Print($"core.game.freegame: row {p.Row}: {s.Kind}, tribe {tribe}, team {s.Team}, colour {s.Colour}, level {s.AiLevel}, start {panel.Setup.StartOf(p.Row)}");
+        var values = string.Concat(s.Values.Select(v => $", {v.Key}={v.Value}"));
+        GD.Print($"core.game.freegame: row {p.Row}: {s.Kind}, tribe {tribe}, team {s.Team}, colour {s.Colour}, level {s.AiLevel}, start {panel.Setup.StartOf(p.Row)}{values}");
     }
 
     /// <summary>
@@ -187,7 +195,12 @@ public sealed record FreeGameMapParams(string Map);
 /// <summary>
 /// A row's changes: the type and tribe entries (−1 leaves them), clicks on the team, colour and start buttons.
 /// </summary>
-public sealed record FreeGameRowParams(int Row, int Type = -1, int Tribe = -1, int Team = 0, int Colour = 0, int Hq = 0);
+/// <summary>
+/// A free-game row's unattended step: the kind's and tribe's entries, the presses of team, colour and start position, and the slot
+/// column's control <c>setting</c> (its index) with a combo's <c>entry</c> or an edit field's <c>text</c>.
+/// </summary>
+public sealed record FreeGameRowParams(int Row, int Type = -1, int Tribe = -1, int Team = 0, int Colour = 0, int Hq = 0, int Setting = -1,
+    int Entry = -1, string? Text = null);
 
 /// <summary>
 /// The options' entries (−1 leaves one): start resources, win condition, fog of war, and the remake's god mode (0 off, 1 on).

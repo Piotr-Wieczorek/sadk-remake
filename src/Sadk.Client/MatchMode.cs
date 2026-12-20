@@ -1128,6 +1128,18 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         if (CameraOwner is null) original?.ToggleFreeFlight();
     }
 
+    /// <inheritdoc/>
+    public string? ModeName => CameraOwner is null ? original?.ModeName : null;
+
+    /// <inheritdoc/>
+    public bool EnterMode(string name) => CameraOwner is null && original is { } camera && camera.EnterMode(name);
+
+    /// <inheritdoc/>
+    public void ToStandardMode()
+    {
+        if (CameraOwner is null) original?.ToStandardMode();
+    }
+
     /// <summary>
     /// The players' colours in the world by colour index (<see cref="global::Core.Game.Rendering.PlayerPalette"/>: <c>g_PlayerColors</c>
     /// S 0087ead8 as <c>menu.cfg</c> sets it, then core.game's; the military flags' cloth).

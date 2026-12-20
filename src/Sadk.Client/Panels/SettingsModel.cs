@@ -274,11 +274,12 @@ public static class DiplomacyRules
         p.Active && IsShownInPlayerLists(p, mapType) && p.Kind != SlotKind.Closed && p.Index >= 0 && local.HasSpotted(p.Index);
 
     /// <summary>
-    /// The row's relation: <c>Player::IsEnemyOf</c> S 005be280 of the shown player towards the viewing one (another index and
-    /// another team, or no team): the viewer's own row is friendly.
+    /// The row's relation: <c>Player::IsEnemyOf</c> S 005be280 of the shown player towards the viewing one, as the player's own
+    /// answer gives it (<see cref="IPlayerView.IsEnemyOf"/>: <c>players.hostility</c>, the original's team formula in the base
+    /// game: another index and another team, or no team); the viewer's own row is friendly.
     /// </summary>
     [ReadsWorld]
-    public static bool IsEnemy(IPlayerView p, IPlayerView local) => p.Index != local.Index && (p.Team != local.Team || p.Team == -1);
+    public static bool IsEnemy(IPlayerView p, IPlayerView local) => p.Index != local.Index && p.IsEnemyOf(local.Index);
 
     /// <summary>
     /// <c>Player_GetDisplayName</c> S 00645da0: on a map of type 1 or 0x65 the name is a text key and is translated; offline,
@@ -307,9 +308,10 @@ public static class DiplomacyRules
         p.Active && IsShownInPlayerLists(p, mapType) && p.Kind != SlotKind.Closed && p.Index >= 0 && local.HasSpotted(p.Index);
 
     /// <summary>
-    /// <see cref="IsEnemy(IPlayerView, IPlayerView)"/> of two players' rows in the roster.
+    /// <see cref="IsEnemy(IPlayerView, IPlayerView)"/> of two players' rows in the roster: the shown row's enemies as the tick
+    /// answered them (<see cref="PlayerRow.IsEnemyOf"/>).
     /// </summary>
-    public static bool IsEnemy(in PlayerRow p, in PlayerRow local) => p.Index != local.Index && (p.Team != local.Team || p.Team == -1);
+    public static bool IsEnemy(in PlayerRow p, in PlayerRow local) => p.Index != local.Index && p.IsEnemyOf(local.Index);
 
     /// <summary>
     /// <see cref="DisplayName(IPlayerView, int, int, bool)"/> of a player's row in the roster.

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- a client mod over the set-ups' slot column (docs/remake/mods.md §6.2, the slot scope): slot settings of three kinds, one
+       unlisted, and a control kind of its own -->
+  <PropertyGroup>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Sadk.Presentation/Sadk.Presentation.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Sadk.Client/Sadk.Client.csproj" Private="false" />
+    <PackageReference Include="GodotSharp" Version="4.7.2" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

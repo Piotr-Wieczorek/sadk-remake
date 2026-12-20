@@ -62,6 +62,8 @@ public sealed partial class FreeGamePanel : Control
         public UiButton? Team, Colour, Hq;
         public Control? Blob;
         public Control[] Teams = Array.Empty<Control>();
+        // the remake's slot column (SlotColumn): the mods' slot settings of the row's slot
+        public SlotColumnRow? Column;
     }
 
     readonly UiBuilder ui = null!;
@@ -84,6 +86,7 @@ public sealed partial class FreeGamePanel : Control
     // the mods' victory conditions, entries of the win combo after the layout's own (the original's four)
     readonly IReadOnlyList<(string Name, string Title)> victories = Array.Empty<(string, string)>();
     int winEntries;
+    readonly SlotColumn? column;
 
     public FreeGamePanel() { }
 
@@ -99,11 +102,16 @@ public sealed partial class FreeGamePanel : Control
     /// <param name="victories">the victory conditions the mod set adds (<see cref="Core.Game.Victory.VictoryConditionNames.Added"/>),
     /// offered in the win condition combo after the original's four (a remake addition); none when null</param>
     /// <param name="look">what a map brings and needs of mods (<see cref="MapGate.Look(string)"/>); null: nothing is said of it</param>
+    /// <param name="column">the mod set's slot settings, a control each in every row (<see cref="SlotColumn"/>, the remake's); null
+    /// or empty: the rows are the original's</param>
     public FreeGamePanel(UiBuilder ui, XDocument? layout, XDocument? chooserLayout, FreeGameSetup setup, IReadOnlyList<FreeGameMap> maps,
                          Func<int, Color> palette, Func<string, (S2mMapOrError, byte[]?)> load, int? bodySize = null,
-                         IReadOnlyList<(string Name, string Title)>? victories = null, Func<string, MapOutlook?>? look = null)
+                         IReadOnlyList<(string Name, string Title)>? victories = null, Func<string, MapOutlook?>? look = null,
+                         SlotColumn? column = null)
     {
         if (look is not null) this.look = look;
+        this.column = column;
+        layout = column?.Into(layout) ?? layout;
         this.bodySize = bodySize;
         if (victories is not null) this.victories = victories;
         this.ui = ui;
@@ -294,6 +302,15 @@ public sealed partial class FreeGamePanel : Control
         if (row.Team is not null) row.Team.Pressed += () => Change(() => setup.CycleTeam(r));
         if (row.Colour is not null) row.Colour.Pressed += () => Change(() => setup.CycleColour(r));
         if (row.Hq is not null) row.Hq.Pressed += () => Change(() => setup.CycleStart(r));
+        row.Column = column?.Bind(container, () => setup.Slot(r).Values, (name, value) => Change(() => setup.SetValue(r, name, value)));
+        if (row.Column is not null)
+        {
+            foreach (var c in row.Column.Controls)
+                if (c is UiCombo combo) combo.PopupLayer = this;
+            if (bodySize is { } size)
+                foreach (var c in row.Column.Controls)
+                    if (c is UiCombo combo) combo.FontSize = size;
+        }
     }
 
     Control? Find(string name) => FindChild(name, true, false) as Control;
@@ -442,6 +459,11 @@ public sealed partial class FreeGamePanel : Control
         }
         foreach (var b in new[] { row.Team, row.Colour, row.Hq })
             if (b is not null) b.Visible = active;
+        if (row.Column is { } columnRow)
+        {
+            columnRow.Show(active, active);
+            columnRow.Refresh();
+        }
     }
 
     // MapPreview_PlaceStartMarkers S 005e7cc0: marker i at the start position scaled into the preview (y from the bottom),
@@ -491,6 +513,24 @@ public sealed partial class FreeGamePanel : Control
         for (int i = 0; i < team; i++) rows[row].Team?.EmitSignal(BaseButton.SignalName.Pressed);
         for (int i = 0; i < colour; i++) rows[row].Colour?.EmitSignal(BaseButton.SignalName.Pressed);
         for (int i = 0; i < hq; i++) rows[row].Hq?.EmitSignal(BaseButton.SignalName.Pressed);
+    }
+
+    /// <summary>
+    /// The slot column's control <paramref name="setting"/> of a row through the control (<c>core.game.freegame.row?setting=</c>):
+    /// a combo's entry <paramref name="entry"/>, an edit field's <paramref name="text"/>.
+    /// </summary>
+    public void ChangeSlotSetting(int row, int setting, int entry, string? text)
+    {
+        if (row < 0 || row >= rows.Length || rows[row].Column is not { } c || setting < 0 || setting >= c.Controls.Count) return;
+        switch (c.Controls[setting])
+        {
+            case UiCombo combo when entry >= 0:
+                combo.Choose(entry);
+                break;
+            case UiEdit edit when text is not null:
+                edit.SetText(text);
+                break;
+        }
     }
 
     // an entry of the win combo: the original's win condition number, or a mod's condition by its name (endless by the number,

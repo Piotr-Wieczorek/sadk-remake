@@ -118,6 +118,8 @@ public sealed class RendererMod : IClientMod
         Hud.TypedCommands.Register(to);
         // the message list's kinds of messages (Messages::SetupSlot S 005f75a0)
         Messages.MessageKinds.Register(to);
+        // the match camera's modes by name (Camera::Update S 00787530)
+        Camera.CameraModes.Register(to);
         // the map scripts' requests to the interface by function (menu.*)
         ScriptUiHandlers.Register(to);
         // the world hover tooltip's sources in the original's order (UpdateWorldHoverTooltip S 005ef740)

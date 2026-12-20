@@ -508,6 +508,20 @@ public sealed class LivingMapTests
         Assert.Equal(MapPos.None, map.FindNearestResourceCell(new MapPos(10, 10), 0x77, 3));
     }
 
+    /// <summary>
+    /// The presentation sinks a depleted deposit over the update the world removes it at: the registry's
+    /// <see cref="GathererLimitsSection.DepletedRemovalTicks"/> (the executable's 20 in the base data), and a mod's other value.
+    /// </summary>
+    [Fact]
+    public void TheDepositSinksOverTheMatchsRemovalUpdate()
+    {
+        Assert.Equal(ResourceSystem.RemovalTicks, Core.Game.Rendering.FeedTarget.RemovalTicksOf(null));
+        if (!MatchKit.Available) return;
+        var config = BaseKinds.ConfigOf<GameConfigDef>(MatchKit.Registry, BaseKinds.GameConfigKey)!;
+        Assert.Equal(config.Gatherers.DepletedRemovalTicks, Core.Game.Rendering.FeedTarget.RemovalTicksOf(MatchKit.Registry));
+        Assert.Equal(ResourceSystem.RemovalTicks, config.Gatherers.DepletedRemovalTicks);
+    }
+
     // ── The shipped maps ────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>

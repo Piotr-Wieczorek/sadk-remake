@@ -214,7 +214,8 @@ public sealed partial class LanOverlayView : Control
         MouseFilter = MouseFilterEnum.Stop;
 
         BrowseDialog = new LanBrowseGameDialog(ui, browseLayout, bodySize);
-        SetupDialog = new LobbySetupGameDialog(ui, setupLayout, selectMapLayout, setPasswordLayout, maps, loadMap, bodySize, entry) { Visible = false };
+        SetupDialog = new LobbySetupGameDialog(ui, setupLayout, selectMapLayout, setPasswordLayout, maps, loadMap, bodySize, entry,
+            settings is not null ? FreeGameOverlay.SlotColumnOf(settings) : null) { Visible = false };
         joinIpDialog = new LanJoinIpDialog(ui, joinIpLayout, bodySize);
         passwordDialog = new LobbyPasswordDialog(ui, passwordLayout, bodySize);
         AddChild(BrowseDialog);
@@ -591,7 +592,8 @@ public sealed partial class LanOverlayView : Control
         try
         {
             link = ListenOnHostPort(isPublic);
-            var opts = new NetSessionOptions { Name = name, ProtocolVersion = NetSession.RemakeProtocolVersion, ContentHash = entry.ContentHash, Password = kept?.Password, Reconnector = ini.Reconnector, Tribe = SetupDialog.DefaultNation };
+            var opts = new NetSessionOptions { Name = name, ProtocolVersion = NetSession.RemakeProtocolVersion, ContentHash = entry.ContentHash, Password = kept?.Password, Reconnector = ini.Reconnector, Tribe = SetupDialog.DefaultNation,
+                AcceptSlotValue = settings is not null ? SlotColumn.Accepts(settings) : null };
             int maxPlayers = Math.Clamp(map.Players, 2, LobbySetupGameDialog.Rows);
             var guid = LobbySetupGameDialog.MapGuid(loadMap(map.Path).Map);
             var session = NetSession.HostRoom(link, commands, opts, map.Name, guid, maxPlayers,
@@ -881,6 +883,7 @@ public sealed class LanHandlers
         if (p.Map is { Length: > 0 } map) v.SetupDialog.TriggerMap(map);
         if (p.Save is { Length: > 0 } save) v.SetupDialog.TriggerSave(save);
         if (p.Picker) v.SetupDialog.TogglePicker();
+        if (p.Setting >= 0) v.SetupDialog.TriggerSlotSetting(p.Row, p.Setting, p.Entry, p.Text);
         if (p.Leave) v.SetupDialog.TriggerLeave();
         if (p.Ready) v.SetupDialog.TriggerReady();
     }
@@ -889,6 +892,8 @@ public sealed class LanHandlers
 public sealed record LanBrowseParams(int Select = -1, bool Refresh = false, bool Join = false, string? JoinIp = null, bool Create = false);
 /// <summary>
 /// The LAN room's unattended steps: <c>ready</c>, <c>leave</c>, the host's <c>map</c>, the host's <c>save</c> (a name in the saves
-/// folder, docs/remake/multiplayer.md §9) and <c>picker</c> (the Load save button: the save picker opened or closed).
+/// folder, docs/remake/multiplayer.md §9), <c>picker</c> (the Load save button: the save picker opened or closed) and a row's slot
+/// column control <c>setting</c> (its index in row <c>row</c>) with a combo's <c>entry</c> or an edit field's <c>text</c>.
 /// </summary>
-public sealed record LanRoomParams(bool Ready = false, bool Leave = false, string? Map = null, string? Save = null, bool Picker = false);
+public sealed record LanRoomParams(bool Ready = false, bool Leave = false, string? Map = null, string? Save = null, bool Picker = false,
+    int Row = 0, int Setting = -1, int Entry = -1, string? Text = null);

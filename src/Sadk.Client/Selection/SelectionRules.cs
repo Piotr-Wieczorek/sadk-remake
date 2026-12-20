@@ -106,14 +106,14 @@ public static class SelectionRules
     public static SelectionTarget Pick(IWorldView world, int local, MapPos cell, WorldHits hits, Func<EntityId, bool>? drawn = null)
     {
         if (world.Map is not { } map || !map.InMap(cell)) return SelectionTarget.None;
-        var flag = map.ObjectAt(cell, CellLayer.Flag);
+        var flag = map.ObjectAt(cell, EntityKind.Flag);
         if (flag.IsValid && world.TryGet<IFlagView>(flag, out var f) && f.Owner == local) return new(GameSelection.Flag, flag);
         if (hits.Building.IsValid) return new(GameSelection.Building, hits.Building);
         var building = BuildingAtOrAdjacent(world, cell);
         if (building.IsValid && (drawn?.Invoke(building) ?? true)) return new(GameSelection.Building, building);
         if (hits.Ship.IsValid && world.TryGet<IShipView>(hits.Ship, out _)) return new(GameSelection.Ship, hits.Ship);
         if (hits.Route.IsValid && world.TryGet<IShipRouteView>(hits.Route, out _)) return new(GameSelection.ShipRoute, hits.Route);
-        var street = map.ObjectAt(cell, CellLayer.Street);
+        var street = map.ObjectAt(cell, EntityKind.Street);
         if (street.IsValid && world.View<IStreetNetView>()?.Street(street) is { } s && s.Owner == local)
             return new(GameSelection.Street, street);
         return SelectionTarget.None;
@@ -168,13 +168,13 @@ public static class SelectionRules
     {
         if (world.Map is not { } map || !map.InMap(cell)) return EntityId.None;
         uint bits = map.GridStates[cell.Y * map.Width + cell.X];
-        if ((bits & GridBits.Blocked) != 0) return map.ObjectAt(cell, CellLayer.Building);
+        if ((bits & GridBits.Blocked) != 0) return map.ObjectAt(cell, EntityKind.Building);
         if ((bits & GridBits.Building) == 0) return EntityId.None;
         for (int dir = 0; dir < 3; dir++)
         {
             var n = HexGrid.Step(cell, dir);
             if (!map.InMap(n) || (map.GridStates[n.Y * map.Width + n.X] & GridBits.Blocked) == 0) continue;
-            var id = map.ObjectAt(n, CellLayer.Building);
+            var id = map.ObjectAt(n, EntityKind.Building);
             if (id.IsValid && world.TryGet<IBuildingView>(id, out var b) && b.Type?.Definition is BuildingDef def
                 && BuildMode.PlotLooks.For(null).PickedFromExtent(def.Size))
                 return id;
@@ -252,12 +252,13 @@ public static class SelectionRules
     }
 
     /// <summary>
-    /// <c>Player::IsEnemyOf</c> S 005be280 of the local player towards <paramref name="owner"/> (another index and another team,
-    /// or no team); false when either is no player of the table.
+    /// <c>Player::IsEnemyOf</c> S 005be280 of the local player towards <paramref name="owner"/>, as the world answers it
+    /// (<see cref="IPlayerView.IsEnemyOf"/>: <c>players.hostility</c>, the original's team formula in the base game: another index
+    /// and another team, or no team); false when either is no player of the table.
     /// </summary>
     public static bool IsEnemy(IWorldView world, int local, int owner) =>
-        PlayerTable.IsSlot(local) && PlayerTable.IsSlot(owner) && world.View<IPlayersView>() is { } players
-        && Panels.DiplomacyRules.IsEnemy(players.PlayerOf(owner), players.PlayerOf(local));
+        PlayerTable.IsSlot(local) && PlayerTable.IsSlot(owner) && local != owner && world.View<IPlayersView>() is { } players
+        && players.PlayerOf(local).IsEnemyOf(owner);
 
     /// <summary>
     /// The fight a building is the target of (<c>Military+0x70</c>) when it is active (<c>Fight::IsActive</c> S 00571090), else

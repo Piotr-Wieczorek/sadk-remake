@@ -279,7 +279,7 @@ public sealed partial class PlayerTools
         while (site is null && time.Elapsed.TotalSeconds < 2)
         {
             await nextFrame();
-            site = await Seen(live => live.Map?.ObjectAt(c, CellLayer.Building) is { IsValid: true } id && live.TryGet<IBuildingView>(id, out var placed)
+            site = await Seen(live => live.Map?.ObjectAt(c, EntityKind.Building) is { IsValid: true } id && live.TryGet<IBuildingView>(id, out var placed)
                                       && placed.Owner == local ? BuildingJson(live, placed, local) : null);
         }
         if (site is null) throw new ToolException($"the game did not place {type.Key} at ({c.X}, {c.Y})");

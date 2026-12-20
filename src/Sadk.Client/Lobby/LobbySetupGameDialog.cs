@@ -54,6 +54,8 @@ public sealed partial class LobbySetupGameDialog : Control
         public UiButton? Team, Colour, Hq;
         public TextureRect? TeamIcon;
         public Control? ColourBlob;
+        // the remake's slot column (FreeGame.SlotColumn): the mods' slot settings of the slot
+        public SlotColumnRow? Column;
         public List<(SlotKindNet Kind, sbyte AiLevel)> TypeChoices { get; } = new();
     }
 
@@ -69,6 +71,7 @@ public sealed partial class LobbySetupGameDialog : Control
     readonly IReadOnlyList<FreeGameMap> maps = Array.Empty<FreeGameMap>();
     readonly Func<string, (S2mMap? Map, byte[]? Preview)> loadMap = _ => (null, null);
     readonly RoomEntry? entry;
+    readonly SlotColumn? column;
 
     Control? preview;
     Rect2? previewMapping;
@@ -106,9 +109,13 @@ public sealed partial class LobbySetupGameDialog : Control
         IReadOnlyList<FreeGameMap> maps,
         Func<string, (S2mMap? Map, byte[]? Preview)> loadMap,
         int? bodySize = null,
-        RoomEntry? entry = null)
+        RoomEntry? entry = null,
+        SlotColumn? column = null)
     {
         this.entry = entry;
+        this.column = column;
+        // the mods' slot settings in every row (the remake's; the rows are the original's without any)
+        layout = column?.Into(layout) ?? layout;
         this.maps = maps;
         this.loadMap = loadMap;
 
@@ -414,6 +421,34 @@ public sealed partial class LobbySetupGameDialog : Control
         if (row.Team is not null) row.Team.Pressed += () => CycleTeam(slotIndex);
         if (row.Hq is not null) row.Hq.Pressed += () => CycleStart(slotIndex);
         if (row.Colour is not null) row.Colour.Pressed += () => CycleColour(slotIndex);
+        row.Column = column?.Bind(container, () => SlotValuesOf(slotIndex), (name, value) => SetSlotValue(slotIndex, name, value));
+        foreach (var c in row.Column?.Controls ?? [])
+            if (c is UiCombo combo)
+            {
+                combo.PopupLayer = this;
+                if (bodySize is { } fs) combo.FontSize = fs;
+            }
+    }
+
+    // the slot's values as the session's description holds them (the slot column's)
+    IReadOnlyDictionary<string, string> SlotValuesOf(int slotIndex) =>
+        session is { } s && slotIndex < s.Description.Slots.Length
+            ? s.Description.Slots[slotIndex].Values.ToDictionary(v => v.Name, v => v.Value, StringComparer.Ordinal)
+            : new Dictionary<string, string>();
+
+    // a slot setting of the slot column: a player's own slot goes to the host (NetSession.SendSlotValues), the host sets any
+    // slot's (SetSlotValues, a computer's too); the slot's other values are kept
+    void SetSlotValue(int slotIndex, string name, string? value)
+    {
+        if (refreshing || session is null) return;
+        var values = SlotValuesOf(slotIndex).Where(v => v.Key != name).Select(v => (v.Key, v.Value)).ToList();
+        if (value is not null) values.Add((name, value));
+        if (session.IsHost)
+        {
+            if (session.SetSlotValues(slotIndex, values)) HostRoomChanged?.Invoke();
+        }
+        else if (slotIndex == session.LocalSlot) session.SendSlotValues(values);
+        Refresh();
     }
 
     void RefreshSettings(SessionDescription desc, bool isHost)
@@ -603,6 +638,12 @@ public sealed partial class LobbySetupGameDialog : Control
             if (row.ColourBlob?.GetNodeOrNull<Control>("Shape") is { } shape)
                 shape.SelfModulate = Swatch(slot.Colour);
         }
+        // the slot column: a room's save keeps the save's values (the session takes none, docs/remake/multiplayer.md §9)
+        if (row.Column is { } columnRow)
+        {
+            columnRow.Show(active, canEdit && desc.Save is null);
+            columnRow.Refresh();
+        }
     }
 
     void RefreshReadyAndStart(SessionDescription desc, bool isHost)
@@ -784,6 +825,18 @@ public sealed partial class LobbySetupGameDialog : Control
     /// The ready button's press (<c>core.game.lobby.room?ready=true</c>, unattended runs).
     /// </summary>
     public void TriggerReady() => OnReadyClicked();
+
+    /// <summary>
+    /// The slot column's control <paramref name="setting"/> of a row (<c>core.game.lan.room?row=&amp;setting=</c>, unattended runs):
+    /// a combo's entry, an edit field's text; the slot's values after it go to the log.
+    /// </summary>
+    public void TriggerSlotSetting(int row, int setting, int entry, string? text)
+    {
+        if (row < 0 || row >= rows.Length || rows[row].Column is not { } c || setting < 0 || setting >= c.Controls.Count) return;
+        if (c.Controls[setting] is UiCombo combo && entry >= 0) combo.Choose(entry);
+        else if (c.Controls[setting] is UiEdit edit && text is not null) edit.SetText(text);
+        GD.Print($"core.game.lobby: slot {row}'s values: {string.Join(", ", SlotValuesOf(row).Select(v => $"{v.Key}={v.Value}"))}");
+    }
 
     /// <summary>
     /// The leave button's press (<c>core.game.lan.room?leave=true</c>, unattended runs).

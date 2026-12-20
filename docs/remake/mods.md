@@ -213,9 +213,26 @@ a rule's record names none of them; so a set-up, a save, a log and a session des
 bytes, and an older set-up (forms 1 to 7) reads with none. A value for a setting no mod of the set declares, or one that does
 not fit, is a warning of the world's build, and the slot keeps the default. A room whose description carries the host's
 set-up (`NetSession.Host`) gives its guests the values with it; the slot list of `core.game.match` carries them as
-`;name=value` after a slot's fields (`MatchSetups.ParseSlots`). [TODO] the free game's and the room's slot rows show no
-control for a mod's slot setting, and a room that builds its set-up from the session's slots (`BuildRoomSetup`: the online
-lobby's and the LAN's rooms) carries none (`docs/known-bugs.md`).
+`;name=value` after a slot's fields (`MatchSetups.ParseSlots`). A room that builds its set-up from the session's slots
+(`NetSession.BuildRoomSetup`: the online lobby's and the LAN's rooms) hands each slot's values (`SessionSlot.Values`) to its
+seat's `MatchSlot.Values`; the host takes a player's value of its own slot only as its declaration accepts it
+(`NetSessionOptions.AcceptSlotValue`, `SlotColumn.Accepts`: a declared slot setting, a value of its type within its choices or
+range) [implemented, 0.4.0].
+
+**The slot column** [implemented, 0.4.0]. The free game's and a room's player rows show every listed slot setting of the set
+(`ModSettings.IsListed`: one declared `Unlisted` is left to the mod's own screens) as a control under the row's kind and tribe,
+in the mods' order (`Core.Game.Rendering.FreeGame.SlotColumn`): a switch and a list as a combo box, a number with a range as a
+combo box of its steps (its offered numbers, else a step of 1, 2, 2.5 or 5 times a power of ten that makes at most 16, the
+ends and the default always among them; `SlotControlKinds.Steps`), any other as an edit field; the setting's label is the
+control's tip. A mod registers a control kind of its own (`SlotControlKinds.Registry`, `core.game.slotControls`:
+`SlotControlKind` with `Shows`, `Element`, `Bind`), tried before the base kinds. A row sets the slot's value; one equal to the
+default takes the slot's own value away, so a set-up of the defaults keeps its bytes. In a room the host sets any slot's
+values (`NetSession.SetSlotValues`, a computer's too), a player its own (`SendSlotValues`); a save's room changes none. The
+column's place is data: core.game's layout patch (`patches/slot-settings.xml`) adds the templates `SlotSettingsTemplate` (the
+column at y 41 of a row, where the original's avatar stands, which the remake does not draw; `spacing` 19, the step of the
+row's kind and tribe combos), `SlotSettingCombo` and `SlotSettingEdit` to both layouts, and a set with slot settings puts a
+`SlotSettings` container into the row template of its copy of the layout; three controls fill the row, a fourth and more
+stand below it over the row's lower edge. A set without slot settings builds the rows as before.
 
 A setting's name is `<mod id>.<name>`: a mod declares only in its own namespace (a dotted name that starts with another
 id is refused at its settings stage). `ModSettings.Get`/`Value` read startup and user settings; a match setting read
@@ -1906,6 +1923,8 @@ The registries, each with its key:
 | `core.game.hoverTips` | `HoverTips.Registry` | the world hover tooltip's sources in order (`HoverTipSource`), the base game's five tests of `UpdateWorldHoverTooltip` S 005ef740 100..500; the first that answers gives the tip |
 | `core.game.plotLooks` | `PlotLooks.Registry` | a placement class's presentation by the class's name (`PlotLook`: build menu tab, overlay icon, help key, info overlay lift, demolition dust, picked from the extent), read through a `PlotLookSet` of the world's classes |
 | `core.game.messageKinds` | `MessageKinds.Registry` | the message list's kinds by type (`MessageKind`: icon, sound, minimap symbol, filter entry); a type without a kind is not shown |
+| `core.game.cameraModes` | `CameraModes.Registry` (`Core.Game.Rendering.Camera`) | the original match camera's modes by name (`CameraModeKind`: a frame's step, the wheel, the entry), the original's four under `core.game.camera.standard`, `.lookAround`, `.freeFlight`, `.cutscene` (`CoreGameCameraMode`, the ported steps); a mod wraps or replaces one, or registers its own and enters it (`IMatchCamera.EnterMode`, `CameraRules.Enter`); without an entry the camera runs the original's step, a mod's mode whose entry is gone falls back to the standard mode |
+| `core.game.slotControls` | `SlotControlKinds.Registry` (`Core.Game.Rendering.FreeGame`) | the set-ups' slot column's control kinds (`SlotControlKind`: which slot setting it shows, its layout element, its binding), a mod's tried before the base four (switch, list, range, text) |
 | `core.game.scriptUiHandlers` | `ScriptUiHandlers.Registry` | the map scripts' requests to the interface by function (`menu.startCinematic`, …), each a `ScriptUiHandler` |
 | `core.game.selectionActions`, `core.game.boxActions` | `SelectionActions.Registry`, `.BoxActions` | the actions by name; an action added to a box (`SelectionActions.Add(ctx.Registrar, action, boxes…)` registers both) |
 | `core.game.characterFamilies` | `CharacterFamilies.Registry` | what resolves a character type's visual |

@@ -25,7 +25,7 @@ public sealed class MinimapObjectsQuery : IWorldQuery<MinimapBuilding[]>
         foreach (var id in ids)
         {
             if (!live.TryGet<IEntityView>(id, out var b) || b.Type?.Definition is not BuildingDef def) continue;
-            if (map.ObjectAt(b.Cell, CellLayer.Building) != id) continue;
+            if (map.ObjectAt(b.Cell, EntityKind.Building) != id) continue;
             chests.Clear();
             live.Query(EntityKind.Chest, new GridRect(b.Cell.X, b.Cell.Y, b.Cell.X, b.Cell.Y), chests);
             found.Add(new MinimapBuilding(b.Cell.X, b.Cell.Y, def.Military.TerritoryBuilding, def.Depot,

@@ -58,7 +58,10 @@ public sealed class WorldFeeds : IDisposable
     /// <summary>
     /// Wires the feeds to the shown map's layers ("Finalizing world", <c>NLogic::System::PostLoad</c> S 005273d0).
     /// </summary>
-    public void Install(MatchContext c) => Install(new FeedTarget(c.Render, c.Renderer, c.Map, () => c.Grids, () => c.Host.Clock, c.TickSeconds));
+    public void Install(MatchContext c) => Install(new FeedTarget(c.Render, c.Renderer, c.Map, () => c.Grids, () => c.Host.Clock, c.TickSeconds)
+    {
+        DepositRemovalTicks = FeedTarget.RemovalTicksOf(c.Registry),
+    });
 
     /// <summary>
     /// Wires the feeds to a shown map's layers outside a match (the map editor's world, which runs no tick): what they draw into
@@ -87,7 +90,7 @@ public sealed class WorldFeeds : IDisposable
         }
         if (renderer.Services.Get<IBuildingEntrances>() is { } entrances) doors = new EntrancePasses { Buildings = entrances };
         if (renderer.Layer<Streets.StreetLayer>() is { } streetLayer) streetLayer.Source = streets;
-        growth = new DepositGrowth(MapObjectVisuals.Of(rc));
+        growth = new DepositGrowth(MapObjectVisuals.Of(rc)) { RemovalTicks = c.DepositRemovalTicks };
         // a tree's fall sound at the tree (TreeInstance::StartFalling S 006dd050)
         var treeSounds = Audio.WorldSounds.Of(rc);
         growth.FallStarted += (_, tree) => treeSounds.TreeFalls(tree);
@@ -139,10 +142,10 @@ public sealed class WorldFeeds : IDisposable
         };
         boatFrames = () => boats.Frame(id => characters.Get(id) is { Moving: true });
         characters.Framed += boatFrames;
-        // the route splines of the street walks (CharacterMovement::SetPath S 006c5160): the street in object layer 2 of a cell,
+        // the route splines of the street walks (CharacterMovement::SetPath S 006c5160): the street in a cell's object layer of its kind,
         // from the grid mirror
         feed.Evasion.StreetAt = cell => grids() is { } streetMap && cell.X >= 0 && cell.Y >= 0 && cell.X < streetMap.Width
-                                        && cell.Y < streetMap.Height && streetMap.ObjectAt(cell, CellLayer.Street) is { IsValid: true } street
+                                        && cell.Y < streetMap.Height && streetMap.ObjectAt(cell, EntityKind.Street) is { IsValid: true } street
             ? street.Value : -1;
         // a worker's work drives its workplace's animations (CharacterWorker::UpdateWorkplaceWork S 006c88c0)
         if (renderer.Services.Get<IWorkplaceAnimations>() is { } workplaces) feed.Workplaces = workplaces;
@@ -319,4 +322,23 @@ public sealed record FeedTarget(RenderContext Render, MapRenderer Renderer, MapD
     /// the sites' piles, the deposits' growth and removal, the buoys' fires.
     /// </summary>
     public bool Standing { get; init; }
+
+    /// <summary>
+    /// The update at which the world removes a depleted deposit, over which it sinks (<see cref="DepositGrowth.RemovalTicks"/>):
+    /// the registry's <see cref="Sadk.Engine.Content.GathererLimitsSection.DepletedRemovalTicks"/>, which the simulation removes at.
+    /// </summary>
+    public int DepositRemovalTicks { get; init; } = DefaultRemovalTicks;
+
+    /// <summary>
+    /// The section's default (the executable's 20, S 00540340): what a game config without its own value holds.
+    /// </summary>
+    public static readonly int DefaultRemovalTicks = new Sadk.Engine.Content.GathererLimitsSection().DepletedRemovalTicks;
+
+    /// <summary>
+    /// <see cref="Sadk.Engine.Content.GathererLimitsSection.DepletedRemovalTicks"/> of a mod set's game config; the section's
+    /// default (<see cref="DefaultRemovalTicks"/>) without one.
+    /// </summary>
+    public static int RemovalTicksOf(Sadk.Engine.Registry.Registry? registry) =>
+        Sadk.Engine.Content.BaseKinds.ConfigOf<Sadk.Engine.Content.GameConfigDef>(registry, Sadk.Engine.Content.BaseKinds.GameConfigKey) is { } config
+            ? config.Gatherers.DepletedRemovalTicks : DefaultRemovalTicks;
 }

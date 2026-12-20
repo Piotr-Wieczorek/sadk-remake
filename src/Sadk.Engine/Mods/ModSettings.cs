@@ -11,6 +11,9 @@ public sealed class ModSettings
 {
     readonly Dictionary<string, SettingDescriptor> declarations = new(StringComparer.Ordinal);
     readonly Dictionary<string, object> values = new(StringComparer.Ordinal);
+    // the settings declared while unlisted (Unlisted, ModSettingAttribute.Unlisted): stored, but in no options section and no
+    // set-up's slot column
+    readonly HashSet<string> unlistedNames = new(StringComparer.Ordinal);
     internal string CurrentMod { get; set; } = "";
 
     public IReadOnlyCollection<SettingDescriptor> Declarations => declarations.Values;
@@ -70,7 +73,8 @@ public sealed class ModSettings
 
     /// <summary>
     /// The settings the current mod declares next, up to the end of its settings stage or the next <see cref="Section"/>, are
-    /// stored and read as any but shown in no section of the options.
+    /// stored and read as any but shown in no section of the options, and a slot setting in no set-up's slot column
+    /// (<see cref="IsListed"/>).
     /// </summary>
     [ModApi]
     public void Unlisted()
@@ -107,6 +111,15 @@ public sealed class ModSettings
     /// A setting's declaration, or null.
     /// </summary>
     public SettingDescriptor? Find(string name) => declarations.GetValueOrDefault(name);
+
+    /// <summary>
+    /// Whether a declared setting is shown where its scope is chosen: a user, startup or match setting in an options section, a
+    /// slot setting in the match set-ups' slot column (the free game's and a room's rows). False for one declared
+    /// <see cref="Unlisted"/> (<see cref="ModSettingAttribute.Unlisted"/>), which the mod's own screens set, and for a name no mod
+    /// declares.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool IsListed(string name) => declarations.ContainsKey(name) && !unlistedNames.Contains(name);
 
     /// <summary>
     /// A mod's settings stage as the mod set runs it (mods.md §6.2, step 4 of §6.1): the stages the mod added in <c>OnLoad</c>
@@ -267,6 +280,7 @@ public sealed class ModSettings
         var d = new SettingDescriptor(CurrentMod, full, scope, @default, description, choices, min, max) { TextKey = "!" + full };
         if (!d.Accepts(@default)) throw new ArgumentException($"setting {full}: the default is outside its range");
         if (!declarations.TryAdd(full, d)) throw new InvalidOperationException($"setting {full} declared twice");
+        if (unlisted) unlistedNames.Add(full);
         // a slot setting is chosen slot by slot in the match set-up, not in the options
         if (scope != SettingScope.Slot) Place(CurrentMod, full);
     }

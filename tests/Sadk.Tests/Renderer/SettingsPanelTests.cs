@@ -3,6 +3,7 @@ using Core.Game;
 using Core.Game.Rendering;
 using Core.Game.Rendering.BuildMode;
 using Core.Game.Rendering.Panels;
+using Core.Game.ReadModel.Queries;
 using Godot;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -67,14 +68,15 @@ public sealed class SettingsPanelTests
     // ── the diplomacy rows ────────────────────────────────────────────────────────────────────────────────────────
 
     sealed record FakePlayer(int Index, bool Active = true, string Name = "", bool NameIsKey = false, SlotKind Kind = SlotKind.Computer,
-        int ColorIndex = 0, int Team = -1, int[]? Spotted = null) : IPlayerView
+        int ColorIndex = 0, int Team = -1, int[]? Spotted = null, int[]? Enemies = null) : IPlayerView
     {
         public RegistryEntry? Tribe => null;
         public int State => 0;
         public bool MinesNeedFood => false;
         public bool HasSpotted(int other) => Spotted?.Contains(other) ?? false;
         public bool HasReached(int other) => false;
-        public bool IsEnemyOf(int other) => other != Index;
+        // players.hostility's answer: the listed slots, else the original's team formula is not this fake's to know
+        public bool IsEnemyOf(int other) => Enemies?.Contains(other) ?? other != Index;
         public IMilitarySettingsView Military => throw new NotSupportedException();
     }
 
@@ -121,14 +123,39 @@ public sealed class SettingsPanelTests
     }
 
     [Fact]
-    public void EnemiesAreOtherPlayersOfAnotherTeamOrOfNone()
+    public void ARowsRelationIsThePlayersOwnAnswer()
     {
-        var local = new FakePlayer(0, Team: 1);
+        // players.hostility answers through the player (IPlayerView.IsEnemyOf, PlayerRow.IsEnemyOf): the rows do not compute the
+        // team formula themselves, so a mod's relation shows; the viewer's own row is friendly whatever the answer
+        var local = new FakePlayer(0, Team: 1, Enemies: new[] { 0 });
         Assert.False(DiplomacyRules.IsEnemy(local, local));
-        Assert.False(DiplomacyRules.IsEnemy(new FakePlayer(1, Team: 1), local));
-        Assert.True(DiplomacyRules.IsEnemy(new FakePlayer(1, Team: 2), local));
-        Assert.True(DiplomacyRules.IsEnemy(new FakePlayer(1, Team: -1), new FakePlayer(0, Team: -1)));
-        Assert.False(DiplomacyRules.IsEnemy(new FakePlayer(0, Team: -1), new FakePlayer(0, Team: -1)));
+        Assert.False(DiplomacyRules.IsEnemy(new FakePlayer(1, Team: 2, Enemies: Array.Empty<int>()), local));
+        Assert.True(DiplomacyRules.IsEnemy(new FakePlayer(1, Team: 1, Enemies: new[] { 0 }), local));
+        var row = PlayerRow.None(1) with { Active = true, Team = 2, Enemies = 0 };
+        var me = PlayerRow.None(0) with { Active = true, Team = 1, Enemies = 1u << 1 };
+        Assert.False(DiplomacyRules.IsEnemy(row, me));
+        Assert.True(DiplomacyRules.IsEnemy(row with { Enemies = 1u }, me));
+        Assert.False(DiplomacyRules.IsEnemy(me with { Enemies = 1u }, me));
+    }
+
+    [Fact]
+    public void TheBaseGamesRowsKeepTheTeamFormula()
+    {
+        // the base game's answer is the original's formula (S 005be280): another team or no team, never the player itself
+        if (!MatchKit.Available) return;
+        var map = MatchKit.Map("MP_6P_ship_ahoi");
+        int[] teams = [1, 1, 2, -1];
+        var world = MatchKit.Build(map, MatchKit.WithoutComputers(map) is var s
+            ? s with { Slots = [.. s.Slots.Select((slot, i) => i < teams.Length ? slot with { Team = teams[i] } : slot)] } : null);
+        var players = world.View<IPlayersView>()!;
+        var rows = Enumerable.Range(0, 4).Select(i => PlayerRow.Of(players.PlayerOf(i), null, 8)).ToArray();
+        for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++)
+        {
+            bool formula = i != j && (rows[i].Team != rows[j].Team || rows[i].Team == -1);
+            Assert.Equal(formula, DiplomacyRules.IsEnemy(rows[i], rows[j]));
+            Assert.Equal(formula, DiplomacyRules.IsEnemy(players.PlayerOf(i), players.PlayerOf(j)));
+        }
     }
 
     [Fact]

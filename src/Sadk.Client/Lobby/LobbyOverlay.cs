@@ -258,7 +258,8 @@ public sealed partial class LobbyOverlayView : Control
 
         LoginDialog = new LobbyLoginDialog(ui, loginLayout, bodySize);
         BrowseDialog = new LobbyBrowseGameDialog(ui, browseLayout, passwordLayout, bodySize) { Visible = false };
-        SetupDialog = new LobbySetupGameDialog(ui, setupLayout, selectMapLayout, setPasswordLayout, maps, loadMap, bodySize, entry) { Visible = false };
+        SetupDialog = new LobbySetupGameDialog(ui, setupLayout, selectMapLayout, setPasswordLayout, maps, loadMap, bodySize, entry,
+            settings is not null ? FreeGameOverlay.SlotColumnOf(settings) : null) { Visible = false };
         AddChild(LoginDialog);
         AddChild(BrowseDialog);
         AddChild(SetupDialog);
@@ -722,7 +723,11 @@ public sealed partial class LobbyOverlayView : Control
         try
         {
             var link = ListenOnHostPort();
-            var opts = LobbyRooms.HostOptions(lobby.Username, lobby.PermId, entry.ContentHash) with { Password = kept?.Password, Tribe = SetupDialog.DefaultNation };
+            var opts = LobbyRooms.HostOptions(lobby.Username, lobby.PermId, entry.ContentHash) with
+            {
+                Password = kept?.Password, Tribe = SetupDialog.DefaultNation,
+                AcceptSlotValue = settings is not null ? SlotColumn.Accepts(settings) : null,
+            };
             GD.Print($"core.game.lobby: hosting a room on port {link.Port}, map {map.Name}, content hash 0x{entry.ContentHash:x8}");
             int maxP = Math.Clamp(map.Players, 2, LobbySetupGameDialog.Rows);
             var guid = LobbySetupGameDialog.MapGuid(loadMap(map.Path).Map);
