@@ -31,12 +31,12 @@ public sealed class AiBuildingWeightTests(ITestOutputHelper output)
 
     // the first large type (four footprint cells) with an aiScore that is neither a territory building nor a catapult
     static RegistryEntry LargeType(World world) => world.Registry!.Entries(BaseKinds.Building).First(e => e.Definition is BuildingDef d
-        && GameQuery.IsLarge(d.Size) && Footprint.Cells(new MapPos(10, 10), d.Size).Count() == 4 && d.Ai.Score > 0
+        && GameQuery.IsLarge(d.Size) && PlacementClassSet.Base.Footprint(new MapPos(10, 10), d.Size).Count() == 4 && d.Ai.Score > 0
         && !d.Military.TerritoryBuilding && !d.Military.Catapult);
 
     // every footprint cell (and the entrance flag cell) inside the map, free of buildings, blocking, water, flags and streets
     static bool Free(MapSystem map, MapPos anchor, int size) =>
-        Footprint.Cells(anchor, size).Append(HexGrid.Step(anchor, 1)).All(c => map.InMap(c)
+        PlacementClassSet.Base.Footprint(anchor, size).Append(HexGrid.Step(anchor, 1)).All(c => map.InMap(c)
             && !map.HasBits(c, GridBits.Blocked | GridBits.Building | GridBits.Water)
             && !map.ObjectAt(c, CellLayer.Building).IsValid && !map.ObjectAt(c, CellLayer.Flag).IsValid
             && !map.ObjectAt(c, CellLayer.Street).IsValid);
@@ -60,11 +60,11 @@ public sealed class AiBuildingWeightTests(ITestOutputHelper output)
         var def = (BuildingDef)type.Definition;
         var castle = village.Buildings.First(b => b.Owner == 0);
         var anchor = HexGrid.Spiral(castle.Cell, 20).First(c => HexGrid.Distance(c, castle.Cell) >= 5 && Free(map, c, def.Size)
-            && Footprint.Cells(c, def.Size).Select(GridPos.LowResOf).Distinct().Count() >= 2);
-        var blocks = Footprint.Cells(anchor, def.Size).Select(GridPos.LowResOf).Distinct().ToList();
+            && PlacementClassSet.Base.Footprint(c, def.Size).Select(GridPos.LowResOf).Distinct().Count() >= 2);
+        var blocks = PlacementClassSet.Base.Footprint(anchor, def.Size).Select(GridPos.LowResOf).Distinct().ToList();
         var anchorBlock = GridPos.LowResOf(anchor);
         output.WriteLine($"type {type.Key} (size {def.Size}, aiScore {def.Ai.Score}) at {anchor}: footprint "
-            + string.Join(" ", Footprint.Cells(anchor, def.Size)) + $", blocks {string.Join(" ", blocks)}");
+            + string.Join(" ", PlacementClassSet.Base.Footprint(anchor, def.Size)) + $", blocks {string.Join(" ", blocks)}");
 
         Run(world, cells);
         var before = blocks.ToDictionary(p => p, p => mm.At(p).Score);
@@ -72,7 +72,7 @@ public sealed class AiBuildingWeightTests(ITestOutputHelper output)
         world.TakeEvents();
         Assert.Equal(anchor, placed.Cell);
         Assert.Same(placed, village.BuildingAt(anchor));
-        foreach (var c in Footprint.Cells(anchor, def.Size).Skip(1)) Assert.Null(village.BuildingAt(c));
+        foreach (var c in PlacementClassSet.Base.Footprint(anchor, def.Size).Skip(1)) Assert.Null(village.BuildingAt(c));
         Run(world, cells);
         foreach (var p in blocks)
         {
@@ -102,8 +102,8 @@ public sealed class AiBuildingWeightTests(ITestOutputHelper output)
         Assert.Equal((float)castle.Definition.Ai.Score, w0);
 
         var anchor = HexGrid.Ring(castle.Cell, 6).First(c => Free(map, c, def.Size)
-            && Footprint.Cells(c, def.Size).Any(f => HexGrid.Distance(f, castle.Cell) != 6));
-        var rings = Footprint.Cells(anchor, def.Size).Select(f => HexGrid.Distance(f, castle.Cell)).ToList();
+            && PlacementClassSet.Base.Footprint(c, def.Size).Any(f => HexGrid.Distance(f, castle.Cell) != 6));
+        var rings = PlacementClassSet.Base.Footprint(anchor, def.Size).Select(f => HexGrid.Distance(f, castle.Cell)).ToList();
         output.WriteLine($"type {type.Key} (aiScore {def.Ai.Score}) at {anchor}, footprint rings {string.Join(" ", rings)}");
         village.PlaceBuilding(world.System<PlayerTable>()[0], type, anchor);
         world.TakeEvents();

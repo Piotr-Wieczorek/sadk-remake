@@ -107,7 +107,7 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
         var hop = ComputeNextHop(p, target, false);
         if (hop.X == -1 || hop == target) return;
         if (Net.FindFlagAt(c.Player, hop) is not { } next || flag.FindLinkToFlag(next) is not { } other) return;
-        if (ReferenceEquals(other, street) || (other.StreetType == StreetType.Water) != (street.StreetType == StreetType.Water)) return;
+        if (ReferenceEquals(other, street) || other.StreetKind.OnWater != street.StreetKind.OnWater) return;
         bool second = street.SecondCarrier == c.Id;
         if (SettlerOf(second ? other.SecondCarrier : other.Carrier) is not Carrier partner) return;
         bool loaded = false;

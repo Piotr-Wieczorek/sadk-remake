@@ -282,7 +282,7 @@ public sealed class StreetConstruction
                     for (int li = 0; li < links.Count; li++)
                     {
                         var street = links[li].Street;
-                        if (street.StreetType is not (StreetType.Land or StreetType.Upgraded)) continue;
+                        if (!street.StreetKind.TakesFlags) continue;
                         int last = street.Path.Count - 1;
                         for (int i = 1; i < last; i++)
                         {

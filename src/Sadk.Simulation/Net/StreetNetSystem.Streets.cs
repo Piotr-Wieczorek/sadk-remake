@@ -37,6 +37,21 @@ public sealed partial class StreetNetSystem
     public int MaxWaterStreetDepth => Config.MaxWaterStreetWaterDepth;
 
     IWaterStreetRule? waterStreet;
+    StreetKindSet? streetKinds;
+
+    /// <summary>
+    /// The street kinds of the world (<see cref="StreetKindSet"/>, the pieces of <c>net.streetKind</c> and
+    /// <c>net.streetSearch</c>), read at the first question: a street's type names its kind, whose flags the net reads.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public StreetKindSet StreetKinds => streetKinds ?? ResolveStreetKinds();
+
+    // one set for every thread that asks first (the read is pure: two threads would make equal sets)
+    StreetKindSet ResolveStreetKinds()
+    {
+        var resolved = StreetKindSet.Resolve(World.Named);
+        return Interlocked.CompareExchange(ref streetKinds, resolved, null) ?? resolved;
+    }
 
     /// <summary>
     /// The match's <c>net.waterStreet</c> (<see cref="IWaterStreetRule"/>).
@@ -165,13 +180,14 @@ public sealed partial class StreetNetSystem
 
     /// <summary>
     /// <c>NNet::Street::ctor</c> S 00669cd0: owner and type, one id drawn, the first cell appended with notification,
-    /// <c>usable[0]</c> = a carrier slot valid or a sea street, <c>usable[1]</c> = 1. Not registered, not attached.
+    /// <c>usable[0]</c> = a carrier slot valid or a kind without carriers (<see cref="StreetKind.UsesCarriers"/>: the sea
+    /// street), <c>usable[1]</c> = 1. Not registered, not attached.
     /// </summary>
     Street NewStreet(int player, MapPos first, StreetType type)
     {
         var street = new Street(this, player, type) { Id = World.Ids.NewId() };
         AppendCell(street, first, true);
-        street.Usable[0] = street.Carrier.IsValid || street.SecondCarrier.IsValid || type == StreetType.Sea;
+        street.Usable[0] = street.Carrier.IsValid || street.SecondCarrier.IsValid || !StreetKinds.Of(type).UsesCarriers;
         street.Usable[1] = true;
         return street;
     }
@@ -185,12 +201,14 @@ public sealed partial class StreetNetSystem
     /// <summary>
     /// <c>Street::AppendCell(cell, notify)</c> S 006695a0: off the map, "removed" when notifying an attached street, the
     /// cell pushed, back on the map, the length and the middle cell, the terrain of a land street reshaped along the new
-    /// segment (<see cref="StreetTerrain.SetElevationAlongStreet"/>), "added" when notifying an attached street. Sea streets
-    /// never touch the map or raise events here.
+    /// segment (<see cref="StreetTerrain.SetElevationAlongStreet"/>; a kind that shapes the ground,
+    /// <see cref="StreetKind.ShapesGround"/>), "added" when notifying an attached street. A ship route
+    /// (<see cref="StreetKind.IsRoute"/>: the sea street) never touches the map or raises events here.
     /// </summary>
     internal void AppendCell(Street street, MapPos cell, bool notify)
     {
-        bool sea = street.StreetType == StreetType.Sea;
+        var kind = street.StreetKind;
+        bool sea = kind.IsRoute;
         if (!sea && street.Path.Count > 0) RemoveFromMap(street);
         if (notify && !sea && street.Attached) World.Emit(street.Removed(RemoveReason.Removed));
         street.PathList.Add(cell);
@@ -198,7 +216,7 @@ public sealed partial class StreetNetSystem
         UpdateLength(street);
         street.SetMid();
         int n = street.Path.Count;
-        if (n >= 2 && street.StreetType == StreetType.Land)
+        if (n >= 2 && kind.ShapesGround)
         {
             bool skipLast = Map.ObjectAt(cell, CellLayer.Flag).IsValid;
             StreetTerrain.SetElevationAlongStreet(Map, street.Path[n - 2], cell, n == 2, skipLast);
@@ -313,14 +331,14 @@ public sealed partial class StreetNetSystem
     /// </summary>
     internal void AddPoints(Street street, IReadOnlyList<MapPos> points)
     {
-        if (street.Attached && street.StreetType != StreetType.Sea) World.Emit(street.Removed(RemoveReason.Removed));
+        if (street.Attached && !street.StreetKind.IsRoute) World.Emit(street.Removed(RemoveReason.Removed));
         World.MapBatch.Begin();
         for (int i = 1; i < points.Count; i++)
         {
             AppendCell(street, points[i], false);
             ReportCell(points[i]);
         }
-        if (street.Attached && street.StreetType != StreetType.Sea) World.Emit(street.Added(AddReason.Placed));
+        if (street.Attached && !street.StreetKind.IsRoute) World.Emit(street.Added(AddReason.Placed));
         World.MapBatch.End();
     }
 
@@ -356,7 +374,7 @@ public sealed partial class StreetNetSystem
             ReportCell(path[i]);
         }
         AttachStreetToFlags(street);
-        if (street.Attached && street.StreetType != StreetType.Sea) World.Emit(street.Added(AddReason.Placed));
+        if (street.Attached && !street.StreetKind.IsRoute) World.Emit(street.Added(AddReason.Placed));
         World.MapBatch.End();
         return street;
     }
@@ -423,13 +441,13 @@ public sealed partial class StreetNetSystem
     /// </summary>
     void DestroyStreet(Street street)
     {
-        if (street.StreetType != StreetType.Sea && street.Attached) World.Emit(street.Removed(RemoveReason.Removed));
+        if (!street.StreetKind.IsRoute && street.Attached) World.Emit(street.Removed(RemoveReason.Removed));
         // [TODO] S 00669210: under batch editing (BatchEditing) the original removes both carriers from the game
         //        (NSettlers::System::RemoveSettler S 00654c20) instead of unlinking them; the editor is not built
         if (street.Carrier.IsValid) UnlinkCarrier(street, 1, discardPackage: true);
         if (street.SecondCarrier.IsValid) UnlinkCarrier(street, 2, discardPackage: true);
         if (street.Start is { } a) UnlinkFlags(a, street.End!, street);
-        if (street.StreetType != StreetType.Sea) RemoveFromMap(street);
+        if (!street.StreetKind.IsRoute) RemoveFromMap(street);
         while (street.Orders.Count > 0)
         {
             var order = street.Orders[0];

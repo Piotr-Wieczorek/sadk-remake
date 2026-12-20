@@ -180,7 +180,7 @@ public sealed class RenderInputMarkTests(ITestOutputHelper output)
         var castle = world.System<VillageSystem>().Buildings.First(b => b.Owner == 0);
         var map = world.System<MapSystem>();
         var tribe = world.System<PlayerTable>()[0].TribeDef!;
-        var type = MapEditing.BuildingTypes(tribe).First(e => e.Definition is BuildingDef { Size: 7 });
+        var type = MapEditing.BuildingTypes(tribe, Core.Game.Map.PlacementClassSet.Base).First(e => e.Definition is BuildingDef { Size: 7 });
         var at = HexGrid.Spiral(castle.Cell, 16).First(c => HexGrid.Distance(c, castle.Cell) >= 5 && edit.CheckBuilding(type, 0, c) == BuildingCheck.Ok);
         var animalType = world.Registry!.Entries(BaseKinds.Animal)[0];
         var grass = HexGrid.Spiral(at, 12).First(c => HexGrid.Distance(c, at) >= 4 && map.InMap(c) && !map.HasBits(c, GridBits.Blocked | GridBits.Building | GridBits.Water));

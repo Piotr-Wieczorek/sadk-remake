@@ -1,4 +1,5 @@
 using Core.Game.Logic;
+using Core.Game.Map;
 using Core.Game.Net;
 using Core.Game.Transport.Kernels;
 using Core.Game.Village;
@@ -31,11 +32,6 @@ public sealed partial class TransportSystem
     /// The start value of the free-package distance search (S 006502d0).
     /// </summary>
     public static int FreePackageDistanceLimit => 100000;
-
-    /// <summary>
-    /// The size of the ship site, which never counts as a building site in the goods distribution (S 00652b70).
-    /// </summary>
-    public static int ShipSiteSize => 0x10;
 
     /// <summary>
     /// <c>NeedSystem+0x37c</c>: every need in creation order.
@@ -569,8 +565,12 @@ public sealed partial class TransportSystem
     }
 
     // a site for the arrangement: the effective construction (Building::GetConstruction S 0055bf90, an upgrade's while one
-    // runs) has work left, and the type is no ship site (S 00652b70 reads it in both loops)
-    static bool IsSite(Building b) => b.EffectiveConstruction.IsUnderConstruction && b.Definition.Size != ShipSiteSize;
+    // runs) has work left, and the type is no ship site (S 00652b70 reads it in both loops: the size mask SizeShip 0x10; the
+    // placement class's ShipSite)
+    bool IsSite(Building b) => b.EffectiveConstruction.IsUnderConstruction && !PlacementClasses.ClassOf(b.Definition).ShipSite;
+
+    PlacementClassSet? placementClasses;
+    PlacementClassSet PlacementClasses => placementClasses ??= World.System<MapSystem>().PlacementClasses;
 
     IGroupMembershipRule? groupMembership;
 

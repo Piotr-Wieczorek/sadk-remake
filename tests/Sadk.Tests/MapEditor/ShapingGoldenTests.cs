@@ -155,7 +155,7 @@ public sealed class ShapingGoldenTests : IDisposable
         if (e.StartPositions.Count == 0 || e.TribeOf(0) is not { } tribe) return s;
         var start = StartOf(s);
         e.Begin("placed");
-        var hq = MapEditing.BuildingTypes(tribe).FirstOrDefault(t => Core.Game.Village.VillageSystem.IsHeadquartersType((BuildingDef)t.Definition!));
+        var hq = MapEditing.BuildingTypes(tribe, Core.Game.Map.PlacementClassSet.Base).FirstOrDefault(t => Core.Game.Village.VillageSystem.IsHeadquartersType((BuildingDef)t.Definition!));
         if (hq is not null && HexGrid.Spiral(start, 30).Cast<MapPos?>().FirstOrDefault(c => e.CheckBuilding(hq, 0, c!.Value) == BuildingCheck.Ok) is { } site)
             e.AddBuilding(hq, 0, site);
         var ware = MatchKit.Registry.EntriesById(BaseKinds.Good).First(g => g.Definition is GoodDef { Type: GoodType.Ware });

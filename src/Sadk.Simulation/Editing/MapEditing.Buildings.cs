@@ -80,12 +80,16 @@ public sealed partial class MapEditing
 
     /// <summary>
     /// The building types a tribe has for a map (<c>tp_addBuilding</c>'s order): those its players build, and the headquarters. Not a
-    /// ship's building site (size 0x10), whose ship only a constructor makes (a ship is placed as one), not the types without a
-    /// size, and not a sacrifice's own building (<see cref="SacrificeSystem.IsAutomaticClass"/>), which its sacrifice places.
+    /// ship's building site (<see cref="IPlacementClass.ShipSite"/>, the original's size 0x10), whose ship only a constructor makes
+    /// (a ship is placed as one), not the types without a placement class (<c>SizeInvalid</c> 0), and not a sacrifice's own
+    /// building (<see cref="SacrificeSystem.IsAutomaticClass"/>), which its sacrifice places.
     /// </summary>
-    [ModApi(Since = "0.3")]
-    public static IReadOnlyList<RegistryEntry> BuildingTypes(TribeDef tribe) => tribe.Buildings.Select(r => r.Entry).OfType<RegistryEntry>()
-        .Where(e => e.Definition is BuildingDef d && d.Size != 0 && d.Size != VillageConstructorJobs.ShipSiteSize && !SacrificeSystem.IsAutomaticClass(d))
+    /// <param name="tribe">the tribe</param>
+    /// <param name="classes">the map's placement classes (<see cref="MapSystem.PlacementClasses"/>)</param>
+    [ModApi(Since = "0.4")]
+    public static IReadOnlyList<RegistryEntry> BuildingTypes(TribeDef tribe, PlacementClassSet classes) => tribe.Buildings.Select(r => r.Entry)
+        .OfType<RegistryEntry>()
+        .Where(e => e.Definition is BuildingDef d && classes.ClassOf(d) is { Id: >= 0, ShipSite: false } && !SacrificeSystem.IsAutomaticClass(d))
         .ToList();
 
     /// <summary>
@@ -93,10 +97,13 @@ public sealed partial class MapEditing
     /// its type of the same name and size (each tribe has a <c>GuardHouse</c> of its own); null when it has none. For a building
     /// copied to another player.
     /// </summary>
-    [ModApi(Since = "0.3")]
-    public static RegistryEntry? BuildingTypeFor(TribeDef tribe, RegistryEntry type)
+    /// <param name="tribe">the other tribe</param>
+    /// <param name="type">the type that stands there</param>
+    /// <param name="classes">the map's placement classes (<see cref="MapSystem.PlacementClasses"/>)</param>
+    [ModApi(Since = "0.4")]
+    public static RegistryEntry? BuildingTypeFor(TribeDef tribe, RegistryEntry type, PlacementClassSet classes)
     {
-        var types = BuildingTypes(tribe);
+        var types = BuildingTypes(tribe, classes);
         if (types.Contains(type)) return type;
         return type.Definition is BuildingDef d
             ? types.FirstOrDefault(t => t.Definition is BuildingDef o && o.Name == d.Name && o.Size == d.Size)
@@ -131,9 +138,9 @@ public sealed partial class MapEditing
         FlushWater();
         if (!Map.InMap(cell)) return BuildingCheck.OutsideMap;
         if (TribeOf(slot) is not { } tribe) return BuildingCheck.NoTribe;
-        if (type.Definition is not BuildingDef d || !BuildingTypes(tribe).Contains(type)) return BuildingCheck.OtherTribe;
+        if (type.Definition is not BuildingDef d || !BuildingTypes(tribe, Map.PlacementClasses).Contains(type)) return BuildingCheck.OtherTribe;
         bool own = true, foreign = false;
-        foreach (var c in Footprint.Walk(cell, d.Size)) Land(c);
+        foreach (var c in Map.PlacementClasses.Footprint(cell, d.Size)) Land(c);
         Land(HexGrid.Step(cell, 1));
         if (foreign) return BuildingCheck.OtherPlayersLand;
         if (d.Military.TerritoryBuilding)

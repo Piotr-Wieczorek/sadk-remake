@@ -360,9 +360,9 @@ public sealed class UpgradeTests
         Assert.Equal(0x46, b.BlockingSize);
 
         var map = run.World.System<MapSystem>();
-        var added = Footprint.Cells(Guard, 0x44).Skip(1).ToArray();
+        var added = PlacementClassSet.Base.Footprint(Guard, 0x44).Skip(1).ToArray();
         Assert.Equal(3, added.Length);
-        Assert.Single(Footprint.Cells(Guard, 0x46));
+        Assert.Single(PlacementClassSet.Base.Footprint(Guard, 0x46));
         Assert.All(added, c => Assert.False(map.HasBits(c, GridBits.Building)));
         Assert.Equal(0, run.Village.UpgradeBlockReason(b));
 

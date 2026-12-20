@@ -11,11 +11,25 @@ namespace Core.Game.Map;
 public sealed partial class MapSystem
 {
     GameQuery? query;
+    PlacementClassSet? placementClasses;
 
     /// <summary>
     /// The placement predicates over this map (<c>ai::game::GameQuery</c>).
     /// </summary>
     public GameQuery Query => query ??= new GameQuery(this);
+
+    /// <summary>
+    /// The placement classes of the match (<see cref="IPlacementClass"/>, resolved once from its pieces): the original's five and
+    /// a mod's after them. The placement predicates, the construction flags and the footprints read them.
+    /// </summary>
+    public PlacementClassSet PlacementClasses => placementClasses ?? ResolvePlacementClasses();
+
+    // one set for every thread that asks first (the read is pure: two threads would make equal sets)
+    PlacementClassSet ResolvePlacementClasses()
+    {
+        var resolved = PlacementClassSet.Resolve(World.Named);
+        return Interlocked.CompareExchange(ref placementClasses, resolved, null) ?? resolved;
+    }
 
     /// <summary>
     /// <c>RecomputeConstructionMapRect</c> / <c>ConstructionMap_RecomputeAll</c> S 00675790 (S 00675880): the batch's dirty

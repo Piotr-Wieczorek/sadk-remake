@@ -32,7 +32,7 @@ public sealed class PlacedBuildingTests : IDisposable
     internal static IReadOnlyList<RegistryEntry> Tribes => MatchKit.Registry.EntriesById(BaseKinds.Tribe);
 
     internal static RegistryEntry TypeOf(RegistryEntry tribe, Func<BuildingDef, bool> is_) =>
-        MapEditing.BuildingTypes((TribeDef)tribe.Definition!).First(e => is_((BuildingDef)e.Definition!));
+        MapEditing.BuildingTypes((TribeDef)tribe.Definition!, PlacementClassSet.Base).First(e => is_((BuildingDef)e.Definition!));
 
     internal static RegistryEntry Headquarters(RegistryEntry tribe) => TypeOf(tribe, VillageSystem.IsHeadquartersType);
     internal static RegistryEntry Tower(RegistryEntry tribe) => TypeOf(tribe, d => d.Military.TerritoryBuilding && d.Military.SoldierLimit > 0);

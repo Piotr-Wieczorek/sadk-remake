@@ -42,9 +42,9 @@ public sealed partial class BuildingSection
     static bool Put(MapCarry carry, RegistryEntry type, int slot, MapPos target)
     {
         var edit = carry.Edit;
-        if (edit.TribeOf(slot) is not { } tribe || MapEditing.BuildingTypeFor(tribe, type) is not { } own) return false;
+        if (edit.TribeOf(slot) is not { } tribe || MapEditing.BuildingTypeFor(tribe, type, edit.Map.PlacementClasses) is not { } own) return false;
         if (carry.Plan.Stretch) return carry.Spiral(target, carry.Search + 2, c => edit.AddBuilding(own, slot, c).IsValid);
-        var footprint = Footprint.Cells(target, own.As<BuildingDef>().Size).Append(HexGrid.Step(target, 1));
+        var footprint = edit.Map.PlacementClasses.Footprint(target, own.As<BuildingDef>().Size).Append(HexGrid.Step(target, 1));
         if (!footprint.All(edit.Map.InMap)) return false;
         carry.NextEdit();
         return edit.PutBuilding(own, slot, target).IsValid;

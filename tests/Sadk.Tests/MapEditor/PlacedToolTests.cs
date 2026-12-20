@@ -103,7 +103,7 @@ public sealed class PlacedToolTests(ITestOutputHelper output)
         Assert.All(made, b => Assert.Equal(theirs, b.Owner));
         Assert.Equal(4, made.Count + report.LeftOut.Count(l => l.Text.StartsWith("!core.mapeditor.placed.left.building", StringComparison.Ordinal)));
         Assert.True(made.Count >= 2, "the headquarters and at least another");
-        Assert.All(edit.Buildings, b => Assert.Contains(b.Type!, MapEditing.BuildingTypes(edit.TribeOf(b.Owner)!)));
+        Assert.All(edit.Buildings, b => Assert.Contains(b.Type!, MapEditing.BuildingTypes(edit.TribeOf(b.Owner)!, edit.Map.PlacementClasses)));
         Assert.Contains(made, b => VillageSystem.IsHeadquartersType(b.Definition));
         Assert.Equal(2, edit.Chests.Count);
         Assert.All(edit.Chests, c => Assert.Equal(12, c.GoodCount));
@@ -140,7 +140,7 @@ public sealed class PlacedToolTests(ITestOutputHelper output)
         var made = edit.BuildingAt(to);
         Assert.NotNull(made);
         Assert.Equal((to, 1), (made!.Cell, made.Owner));
-        Assert.Contains(made.Type!, MapEditing.BuildingTypes(edit.TribeOf(1)!));
+        Assert.Contains(made.Type!, MapEditing.BuildingTypes(edit.TribeOf(1)!, edit.Map.PlacementClasses));
         foreach (var v in copy.Vertices)
             if (HexGrid.Distance(new FinePos(v.X, v.Y), new FinePos(0, 0)) < 8)
                 Assert.Equal(v.Height, map.HeightAt(new FinePos(to.SampleVertex.X + v.X, to.SampleVertex.Y + v.Y)));

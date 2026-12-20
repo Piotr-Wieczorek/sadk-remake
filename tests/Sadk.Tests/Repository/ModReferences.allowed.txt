@@ -13,8 +13,6 @@ BuilderProfession: Core.Game.Logic.Stock.AddList
 BuilderProfession: Core.Game.Logic.Stock.HasAll
 BuilderProfession: Core.Game.Logic.Stock.RemoveList
 BuilderProfession: Core.Game.Settlers.Constructor.Site
-BuilderProfession: Core.Game.Settlers.VillageConstructorJobs
-BuilderProfession: Core.Game.Settlers.VillageConstructorJobs.ShipSiteSize
 BuilderProfession: Core.Game.Transport.Kernels.FlagStacks`1.IsFullForGood
 BuilderProfession: Core.Game.Village.Kernels.RemovalSpill
 BuilderProfession: Core.Game.Village.Kernels.RemovalSpill.Spill
@@ -48,7 +46,6 @@ NavalCombatFix: Core.Game.Map.Kernels.AStar.FindPath
 NavalCombatFix: Core.Game.Map.Kernels.AStar.ctor
 NavalCombatFix: Core.Game.Map.Kernels.AStarState
 NavalCombatFix: Core.Game.Map.Kernels.GridCell
-NavalCombatFix: Core.Game.Map.Kernels.IAStarStepCost
 NavalCombatFix: Core.Game.Map.Kernels.IHexGrid
 NavalCombatFix: Core.Game.Map.MapGrid
 NavalCombatFix: Core.Game.Map.MapGrid.Of
@@ -58,10 +55,6 @@ NavalCombatFix: Core.Game.MilitarySettings.IgnoresDistanceTo
 NavalCombatFix: Core.Game.Net.Kernels.FlagLink`2
 NavalCombatFix: Core.Game.Net.Kernels.FlagLink`2.Other
 NavalCombatFix: Core.Game.Net.Kernels.FlagLink`2.Street
-NavalCombatFix: Core.Game.Net.StreetSearch
-NavalCombatFix: Core.Game.Net.StreetSearch.Clear
-NavalCombatFix: Core.Game.Net.StreetSearch.SetFrom
-NavalCombatFix: Core.Game.Net.StreetSearch.ctor
 NavalCombatFix: Core.Game.Settlers.Kernels.SettlerMovement
 SadkMcp: Core.Game.GoodRank
 SadkMcp: Core.Game.GoodRank.Good

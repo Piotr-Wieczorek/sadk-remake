@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Map.Kernels;
@@ -18,12 +19,14 @@ public enum AStarState
 /// The ends of a search: <see cref="From"/> is the walker's start, <see cref="To"/> its destination. The search itself runs
 /// from <see cref="To"/> toward <see cref="From"/> (map-resources.md §3.12).
 /// </summary>
+[ModApi(Since = "0.4")]
 public readonly record struct AStarQuery(GridCell From, GridCell To);
 
 /// <summary>
 /// The three virtual slots of <c>NMap::AStar</c> a derived search overrides (vtable S 007f89c8, map-resources.md §2.8):
 /// the free walkers' base cost (<see cref="FreeWalkStepCost"/>), animals, streets and ships each bring their own.
 /// </summary>
+[ModApi(Since = "0.4")]
 public interface IAStarStepCost
 {
     /// <summary>

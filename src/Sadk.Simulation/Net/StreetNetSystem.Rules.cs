@@ -24,13 +24,14 @@ public sealed partial class StreetNetSystem
     }
 
     /// <summary>
-    /// <c>GameQuery_CanSplitStreetWithFlagAt(cell, type, player)</c> S 0052f980: a land street type (0 or 1), an attached
-    /// street in layer 2 of the cell, and <see cref="GameQuery.CanPlaceFlagAt"/> without border.
+    /// <c>GameQuery_CanSplitStreetWithFlagAt(cell, type, player)</c> S 0052f980: a type whose kind takes flags
+    /// (<see cref="StreetKind.TakesFlags"/>: the original's land types 0 and 1), an attached street in layer 2 of the cell, and
+    /// <see cref="GameQuery.CanPlaceFlagAt"/> without border.
     /// </summary>
     [ModApi]
     public bool CanSplitStreetWithFlagAt(MapPos cell, StreetType type, int player)
     {
-        if (type is not (StreetType.Land or StreetType.Upgraded) || !Map.InMap(cell)) return false;
+        if (StreetKinds.Find(type) is not { TakesFlags: true } || !Map.InMap(cell)) return false;
         return FindStreet(Map.ObjectAt(cell, CellLayer.Street)) is { Attached: true } && Map.Query.CanPlaceFlagAt(cell, player, false);
     }
 

@@ -107,7 +107,7 @@ public sealed partial class StreetNetSystem
             for (int i = 0; i < streets.Count;)
             {
                 var s = streets[i];
-                if (s.StreetType != StreetType.Sea && s.Path.Any(c => Map.TerritoryAt(c) != s.Owner))
+                if (!s.StreetKind.IsRoute && s.Path.Any(c => Map.TerritoryAt(c) != s.Owner))
                 {
                     RemoveStreet(s.Id);
                     continue;
@@ -178,7 +178,10 @@ public sealed partial class StreetNetSystem
         var tribe = World.System<PlayerTable>()[street.Owner].TribeDef;
         var second = tribe?.SecondCarrier?.Entry;
         var order = street.Traffic.Update(street.Length, StreetUpgrade, new StreetUpgradeQuery(street.Owner, tribe, street.Traffic.Type,
-            street.Traffic.AvgTraffic, second, street.Carrier.IsValid, street.SecondCarrier.IsValid, street.Orders.Count > 0), out bool upgraded);
+            street.Traffic.AvgTraffic, second, street.Carrier.IsValid, street.SecondCarrier.IsValid, street.Orders.Count > 0)
+        {
+            Kind = street.StreetKind,
+        }, out bool upgraded);
         if (upgraded) World.Emit(new StreetUpgraded(street.Id, street.Owner));
         var good = order switch
         {

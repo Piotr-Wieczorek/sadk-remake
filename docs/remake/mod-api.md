@@ -833,7 +833,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-14 | C | mod states by name | M | api-6 | done, 72621dd0; the soldiers with api-30 |
 | api-15 | C | declared grid layers | XL | — (the grid patches exist) | open |
 | api-16 | C | the kinds pattern and the simple simulation kinds | L | api-1 | partly (6b8e9edb): order categories, sacrifice modifiers, building buffs, expansion producers; left: statistics series, projectile ends, chest contents |
-| api-17 | C | placement classes and street kinds | L | api-16 | open |
+| api-17 | C | placement classes and street kinds | L | api-16 | done in the simulation (`placement.class`, `net.streetKind`, `net.streetSearch`); left (backlog rows): the client's plot-class vocabulary and street looks, the size mask's bits still read in the AI and the work code |
 | api-18 | C | soldier kinds and ship types | XL | api-16 | done: soldier kinds, ship types; a mod type's look and the base interface's view of the kinds and types in known-bugs.md |
 | api-19 | C | defaults as data | L | api-16 | open |
 | api-20 | D | the match's host: `IMatchHost`, `IMatchDriver`, wiring off the surface | M | api-12, api-24 | open; §5.2 |

@@ -136,7 +136,7 @@ public sealed partial class VillageSystem
             if (map.ObjectAt(b.Cell, CellLayer.Building) == b.Id) map.ClearObject(b.Cell, CellLayer.Building);
             map.ClearBits(b.Cell, GridBits.Blocked);
         }
-        foreach (var c in Footprint.Walk(b.Cell, b.BlockingSize))
+        foreach (var c in map.PlacementClasses.Footprint(b.Cell, b.BlockingSize))
             if (map.InMap(c)) map.ClearBits(c, GridBits.Building);
         CancelAllOrders(b);
         Ai?.BuildingRemoved(b);
@@ -147,7 +147,7 @@ public sealed partial class VillageSystem
         b.Requests.Destroy();
         ReleaseBuilder(b);
         // NVillage::Construction::dtor S 0055e8c0: a ship-building site erases the ship it still references
-        if (b.Definition.Size == VillageConstructorJobs.ShipSiteSize) navy?.ShipSiteRemoved(b);
+        if (map.PlacementClasses.ClassOf(b.Definition).ShipSite) navy?.ShipSiteRemoved(b);
         foreach (var w in b.WorkerSlots.ToArray())
             if (w.IsValid) UnlinkWorker(b, w);
         RemoveTerritory(b, map);
@@ -204,7 +204,7 @@ public sealed partial class VillageSystem
             if (set) map.SetBits(cell, GridBits.Blocked);
             else map.ClearBits(cell, GridBits.Blocked);
         }
-        foreach (var c in Footprint.Walk(cell, size))
+        foreach (var c in map.PlacementClasses.Footprint(cell, size))
             if (map.InMap(c))
             {
                 if (set) map.SetBits(c, GridBits.Building);

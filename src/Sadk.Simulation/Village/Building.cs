@@ -225,9 +225,9 @@ public sealed partial class Building : MapEntity, IBuildingView
     }
 
     /// <summary>
-    /// The footprint cells (<see cref="Footprint"/>).
+    /// The footprint cells (<see cref="PlacementClassSet.Footprint"/> of the type's size mask).
     /// </summary>
-    public IEnumerable<MapPos> FootprintCells => Footprint.Cells(Cell, Definition.Size);
+    public IEnumerable<MapPos> FootprintCells => Village.World.System<MapSystem>().PlacementClasses.Footprint(Cell, Definition.Size);
 
     /// <summary>
     /// <c>NVillage::Military::GetTerritoryRange</c> S 0055fca0: 0 when the type's range is not above 0, else the range plus the

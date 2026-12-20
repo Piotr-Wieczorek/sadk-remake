@@ -863,6 +863,45 @@ read a buff by the enum):
 
 Release note: the building buffs are an open kind: a mod adds a test of a building over its owner's sacrifice modifiers and
 the effect shown while it holds (`IBuildingBuff`, `BuildingBuffKind`).
+
+**Placement classes are a kind** (api-17 of the mod API review, docs/remake/mods.md §14.6; a break in source for a mod or tool
+that walked a footprint or compared a size mask with the ship site's):
+
+- `static System.Collections.Generic.IEnumerable<Sadk.Engine.Simulation.MapPos> Core.Game.Map.Footprint.Cells(Sadk.Engine.Simulation.MapPos anchor, System.Int32 size)`
+  The footprint is the placement class's: `map.PlacementClasses.Footprint(anchor, size)` (`MapSystem.PlacementClasses`, a
+  `FootprintWalk` that `foreach` walks without allocating and LINQ reads as before); `PlacementClassSet.Base` holds the base
+  game's five for a tool without a world.
+- `static System.Int32 Core.Game.Transport.TransportSystem.ShipSiteSize { get; }`
+  A ship site is a type whose class builds ships: `map.PlacementClasses.ClassOf(type).ShipSite` (`IPlacementClass.ShipSite`;
+  the original's `SizeShip` 0x10).
+- `static System.Collections.Generic.IReadOnlyList<Sadk.Engine.Registry.RegistryEntry> Core.Game.Editing.MapEditing.BuildingTypes(Sadk.Engine.Content.TribeDef tribe)`
+  and `static Sadk.Engine.Registry.RegistryEntry? Core.Game.Editing.MapEditing.BuildingTypeFor(Sadk.Engine.Content.TribeDef tribe, Sadk.Engine.Registry.RegistryEntry type)`
+  Take the map's placement classes as their last argument (`edit.Map.PlacementClasses`), which say which types have a
+  class and which build ships.
+- Behaviour, no line changed: `GameQuery.CanPlaceBuildingAt(size, …)` and the predicates under it test a size mask by the
+  rules of its lowest placement class. For every mask of the original's data (0, 4, 6, 7, 8, 0x10, 0x44, 0x46, 0x47) and for
+  every mask of the land classes (bits 1, 2, 4 with or without 0x20 and 0x40) the answers are the original's; a mask that
+  mixes the mine's bit 8 or the ship site's 0x10 with another bit, which the original's data never has, is now tested as its
+  lowest class (before: as a mixture of both, through the exact compares `size == 8` and `size == 0x10`). A size mask's bits
+  above 0x40 are a mod's classes: the construction flags, `PlacementClassSet.FitsFlags` (the computer players' site test,
+  the build menu's, `logic.map_searchConstructionPlace`) and the footprints read them.
+
+Release note: the placement classes are an open kind: a mod adds a plot of its own, its footprint, ground, slopes and
+clearance (`IPlacementClass`, `PlacementClassKind`), and a building of it carries its bit in its size mask.
+
+**Street kinds are a kind** (api-17 of the mod API review, docs/remake/mods.md §14.6; no line of the marked surface changed,
+`StreetType` keeps its four numbers and a street saves its type as before):
+
+- Behaviour: `StreetTraffic.Update` asks `IStreetUpgradeRule.Upgrades` only for a street whose kind has an upgrade
+  (`StreetKind.UpgradesTo`: the land street) and makes the street that kind; before, a rule's yes made any street the
+  upgraded street. `CoreGameStreetUpgrade` reads the query's kind (`StreetUpgradeQuery.Kind`): `Upgrades` for a kind with an
+  upgrade, `Order` by `UsesCarriers` and `SecondCarrier`; `CoreGameStreetSplit.HalfType` keeps the kind of a street that
+  takes flags (`StreetSplitQuery.Kind`, `StreetKind.TakesFlags`), else the land street. For the base game's four types each
+  answer is the one before. A query made without its kind gets the base game's kind of its type, none for a mod's.
+
+Release note: the street kinds are an open kind: a mod adds a street of its own, carried, rowed or a route, with its upgrade,
+its carriers' speed and its search (`IStreetKind`, `StreetKindPiece`, `IStreetSearchRule`), and `StreetSearch`,
+`AStarQuery` and `IAStarStepCost` are marked.
 **Settings declared on the code that reads them** (docs/remake/mods.md §6.2; source compatible: an attribute as a mod
 writes it compiles unchanged, a mod built against 0.3 is built again).
 

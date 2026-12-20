@@ -24,7 +24,7 @@ public sealed partial class StreetNetSystem
         SetFlagRefByPosition(street, a);
         SetFlagRefByPosition(street, b);
         if (a.NetContinent(1) != b.NetContinent(1)) RecomputeFlagContinent(a, 1);
-        if (street.StreetType == StreetType.Sea && a.NetContinent(0) != b.NetContinent(0)) RecomputeFlagContinent(a, 0);
+        if (street.StreetKind.IsRoute && a.NetContinent(0) != b.NetContinent(0)) RecomputeFlagContinent(a, 0);
     }
 
     /// <summary>
@@ -39,7 +39,7 @@ public sealed partial class StreetNetSystem
         ClearFlagRef(street, a);
         ClearFlagRef(street, b);
         RecomputeFlagContinent(a, 1);
-        if (street.StreetType == StreetType.Sea) RecomputeFlagContinent(a, 0);
+        if (street.StreetKind.IsRoute) RecomputeFlagContinent(a, 0);
     }
 
     // NNet::Street::SetFlagRefByPosition S 00669050: the start reference for a flag on path[0], the end one on the last cell

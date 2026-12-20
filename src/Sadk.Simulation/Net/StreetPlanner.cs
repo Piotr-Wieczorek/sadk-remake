@@ -86,7 +86,7 @@ public sealed partial class StreetPlanner
     {
         var flag = net.FindFlagAt(Player, cell);
         if (flag is null) return;
-        if (kind == StreetType.Water && flag.WaterStreetBlockReason(net.Map) != 0) return;
+        if (net.StreetKinds.Of(kind).OnWater && flag.WaterStreetBlockReason(net.Map) != 0) return;
         var street = net.CreateStreetAtFlag(Player, cell, kind);
         if (street is null) return;
         StreetId = street.Id;
@@ -146,7 +146,7 @@ public sealed partial class StreetPlanner
         if (search.FindPath(MapGrid.Of(path[^1]), MapGrid.Of(cell), Costs, 0) == AStarState.Found)
         {
             search.BuildPath(route, false, net.World.Random);
-            if (StreetType == StreetType.Water && Street is { } s && !AllowsCrossing(s, route))
+            if (Street is { StreetKind.OnWater: true } s && !AllowsCrossing(s, route))
             {
                 State = 1;
                 return;
@@ -217,7 +217,7 @@ public sealed partial class StreetPlanner
     {
         if (Street is not { } s) return false;
         foreach (var cell in s.Path)
-            if (!StreetRules.IsOwnedCellFreeAllowWater(net.Map, cell, s.Owner, s.StreetType == StreetType.Water)) return false;
+            if (!StreetRules.IsOwnedCellFreeAllowWater(net.Map, cell, s.Owner, s.StreetKind.OnWater)) return false;
         return s.Path.Count > 0 && net.FindFlagAt(s.Owner, s.Path[0]) is not null;
     }
 

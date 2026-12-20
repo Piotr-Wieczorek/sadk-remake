@@ -123,7 +123,7 @@ public sealed partial class VillageSystem : IMapSectionSource
     {
         var map = World.System<MapSystem>();
         if (!map.InMap(cell) || !map.InMap(HexGrid.Step(cell, 1))) return Editing.BuildingCheck.OutsideMap;
-        foreach (var c in Footprint.Walk(cell, d.Size))
+        foreach (var c in map.PlacementClasses.Footprint(cell, d.Size))
             if (!map.InMap(c)) return Editing.BuildingCheck.OutsideMap;
         return GameQuery.AllOwnedBy(map, slot).CanPlaceBuildingTypeAt(d, cell, slot, allowBorder: d.Military.TerritoryBuilding)
             ? Editing.BuildingCheck.Ok : Editing.BuildingCheck.NoRoom;
@@ -153,7 +153,7 @@ public sealed partial class VillageSystem : IMapSectionSource
     {
         var map = World.System<MapSystem>();
         var d = (BuildingDef)type.Definition;
-        foreach (var c in Footprint.Walk(cell, d.Size))
+        foreach (var c in map.PlacementClasses.Footprint(cell, d.Size))
             if (map.InMap(c) && map.HasBits(c, GridBits.Building))
             {
                 Warn($"the map's building {type.Key} at {cell} stands on another one's cells: it is left out");

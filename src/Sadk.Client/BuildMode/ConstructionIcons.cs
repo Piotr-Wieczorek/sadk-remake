@@ -145,11 +145,8 @@ public static class ConstructionIcons
 
     /// <summary>
     /// <c>Building_TypeFitsConstructionFlags</c> S 0052e510 (properties-data.md §3.6): a type with the military bit (0x40)
-    /// needs a cell with it; otherwise the type fits when its size mask and the cell's flags share one of the six low bits.
+    /// needs a cell with it; otherwise the type fits when its size mask and the cell's flags share one of the six low bits (or a
+    /// mod's placement class bit above them: <see cref="Core.Game.Map.PlacementClassSet.FitsFlags"/>).
     /// </summary>
-    public static bool TypeFits(uint cellFlags, int size)
-    {
-        if ((size & 0x40) != 0 && (cellFlags & 0x40) == 0) return false;
-        return (cellFlags & (uint)size & 0x3f) != 0;
-    }
+    public static bool TypeFits(uint cellFlags, int size) => Core.Game.Map.PlacementClassSet.FitsFlags(cellFlags, size);
 }

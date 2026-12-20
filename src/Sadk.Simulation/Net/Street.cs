@@ -78,6 +78,12 @@ public sealed partial class Street : MapEntity, INetStreet, IStreetView
     public StreetType StreetType => Traffic.Type;
 
     /// <summary>
+    /// The kind of the street's type (<see cref="StreetNetSystem.StreetKinds"/>), whose flags say what the street is.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public StreetKind StreetKind => net.StreetKinds.Of(Traffic.Type);
+
+    /// <summary>
     /// +0xe8: the ship route of a sea street.
     /// </summary>
     public EntityId ShipRoute { get; internal set; } = EntityId.None;

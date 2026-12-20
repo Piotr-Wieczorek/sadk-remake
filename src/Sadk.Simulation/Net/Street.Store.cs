@@ -36,7 +36,8 @@ public sealed partial class Street
         w.Bool(Usable[0]);
         w.Bool(Usable[1]);
         w.Int32((int)StreetType);
-        if (StreetType == StreetType.Sea) w.Unique(ShipRoute);
+        // Find: a type no kind has (set by hand) is written, and refused at the load
+        if (net.StreetKinds.Find(StreetType) is { IsRoute: true }) w.Unique(ShipRoute);
     }
 
     /// <summary>
@@ -63,7 +64,7 @@ public sealed partial class Street
         float average = r.Single();
         bool goods = r.Bool(), walking = r.Bool();
         var type = (StreetType)r.Int32();
-        var route = type == StreetType.Sea ? r.Unique() : EntityId.None;
+        var route = net.StreetKinds.Of(type).IsRoute ? r.Unique() : EntityId.None;
         var s = new Street(net, owner, type) { Id = id };
         s.path.AddRange(cells);
         if (n > 0) s.SetMid();

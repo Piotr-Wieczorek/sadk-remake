@@ -51,7 +51,7 @@ public sealed class StreetOptimizer
         if (streets.Count == 0) return;
         if ((uint)streets.Count <= StreetCursor) StreetCursor = 0;
         var street = streets[(int)StreetCursor];
-        if (street.StreetType is not (StreetType.Water or StreetType.Sea))
+        if (street.StreetKind is { OnWater: false, IsRoute: false })
         {
             var q = player.Map.Query;
             // over the live path: the loop ends at the flag it places

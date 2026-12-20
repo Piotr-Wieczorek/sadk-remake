@@ -149,10 +149,11 @@ public sealed class StreetTraffic
     public StreetType Type { get; set; }
 
     /// <summary>
-    /// One update of an attached street: the measuring period counted, at its end the average recomputed and the street
-    /// upgraded when the rule says so (<see cref="IStreetUpgradeRule.Upgrades"/>; <c>upgraded</c>: it became type 1 in this
-    /// update, raise "street upgraded"), then the order the rule gives (<see cref="IStreetUpgradeRule.Order"/>).
-    /// <paramref name="query"/> carries the owner's and the slots' part; the type and the average are the traffic's own.
+    /// One update of an attached street: the measuring period counted, at its end the average recomputed and, for a kind that
+    /// upgrades (<see cref="StreetKind.UpgradesTo"/>), the street made that kind when the rule says so
+    /// (<see cref="IStreetUpgradeRule.Upgrades"/>; <c>upgraded</c>: it became the upgraded street in this update, raise "street
+    /// upgraded"), then the order the rule gives (<see cref="IStreetUpgradeRule.Order"/>). <paramref name="query"/> carries the
+    /// owner's and the slots' part and the kind of the traffic's type; the type and the average are the traffic's own.
     /// </summary>
     public StreetOrder Update(int length, IStreetUpgradeRule rule, StreetUpgradeQuery query, out bool upgraded)
     {
@@ -164,9 +165,10 @@ public sealed class StreetTraffic
             TickCounter = 0;
             TrafficCount = 0;
             AvgTraffic = (AvgTraffic + (float)(length * n)) * AverageWeight;
-            if (rule.Upgrades(query with { Type = Type, AverageTraffic = AvgTraffic }))
+            if (query.Kind?.UpgradesTo is { } target && rule.Upgrades(query with { Type = Type, AverageTraffic = AvgTraffic }))
             {
-                Type = StreetType.Upgraded;
+                Type = target.Type;
+                query = query with { Kind = target };
                 upgraded = true;
             }
         }

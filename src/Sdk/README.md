@@ -997,7 +997,8 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
 - `movement.stepSpeed` (`IStepSpeedRule`): a step's slope factor and speed, asked at every step start with the walker's
   owner, tribe, kind and, for a street carrier on his own street, that street's type;
 - `net.streetSplit` (`IStreetSplitRule`, base `CoreGameStreetSplit`): the type both halves get when a flag placed on a
-  street splits it; core.game keeps a paved street's halves paved (land in the original, S 00666900);
+  street splits it; core.game keeps the kind of a street that takes flags, so a paved street's halves are paved (land in the
+  original, S 00666900);
 - `net.waterStreet` (`IWaterStreetRule`, base `OriginalWaterStreet`): which water cells a water street crosses
   (`AllowsCell`, the original's shallow-water test) and how long its crossing may be (`AllowsLength`, any in the original);
 - `victory.condition` (`IVictoryConditionRule`): which victory condition a match runs (below, "Victory conditions");
@@ -1638,6 +1639,59 @@ public sealed class OnContinent : IPlacementRule
 A rule reads the world and changes nothing, draws no random number and keeps no state. A building that names a rule no
 loaded mod registers, or parameters its rule refuses, stops the load naming the building. A rule under a name another
 mod registers wraps it or replaces it (see "Named pieces stack"); a match records which mods' rules ran.
+
+### Placement classes (since 0.4)
+
+The shape of a plot and the ground it needs are its **placement class**, a kind (`placement.class`, `IPlacementClass`). A
+building type fits the classes whose bits its size mask (`BuildingDef.Size`, `bp_setSize`) carries; the base game's five are
+the original's: `placement.class.small` (bit 0x1), `medium` (0x2), `large` (0x4, four cells), `mine` (0x8) and `ship` (0x10,
+a ship site), so the original's `SizeSmall` 7 fits every land plot and `SizeLarge` 4 the large one; the military bit 0x40 keeps
+a type four cells from a territory building. A class of your own takes an id of 7 to 30, and your building carries its bit:
+
+```csharp
+[SlotImplementation("terraces.class.terrace")]                // <Building key="terraceHouse" size="128" .../>
+public sealed class Terrace : PlacementClassKind
+{
+    public override int Id => 7;                                // bit 0x80
+    public override IReadOnlyList<int> FootprintSteps => [3];   // the anchor and its west neighbour
+    public override int NeighbourAverageRadius => 1;            // the six neighbours' slopes against the average of radius 1
+    public override int SlopeLimit => 4;                        // any slope class
+}
+```
+
+A class says its footprint (a walk of directions from the anchor), the ground bits its cells and its entrance flag cell need
+or must not carry, its slope tests (the neighbours', a ring's, a levelled spiral's, each with its radius, and the limit), a
+clearance radius kept free of other cleared classes' anchors, the shore test, and whether its sites build ships. The
+construction flags of a cell carry its plot (its own bit) wherever it fits, the computer players and the build menu test a
+type against them (`PlacementClassSet.FitsFlags`), and the footprints come from the class (`map.PlacementClasses.Footprint(
+anchor, size)`). What a type needs beyond its class's ground is a placement rule. The build menu shows a class of your own on
+none of its five tabs yet.
+
+### Street kinds (since 0.4)
+
+What a street is comes from its **street kind**, a kind (`net.streetKind`, `IStreetKind`, `StreetKindPiece`). A street
+stores its kind's number as its `StreetType` (saved as that int); the base game's four are the original's:
+`net.streetKind.land` (0), `upgraded` (1, paved, a second carrier), `water` (2, rowed) and `sea` (3, a ship route). The net,
+the transport and the settlers read a street's kind (`street.StreetKind`, `net.StreetKinds`), never its number. A kind of your
+own takes an id of 4 to 255:
+
+```csharp
+[SlotImplementation("causeways.streetKind.causeway")]
+public sealed class Causeway : StreetKindPiece                  // a carried land street by default
+{
+    public override int Id => 4;                                // (StreetType)4
+    public override float SpeedFactor => 1.25f;                 // its carriers walk a quarter faster on it
+    public override string? UpgradesTo => StreetKindNames.Upgraded;
+}
+```
+
+A kind says whether it orders carriers and a second one, runs over water, is a ship route (off the map), levels the ground
+along it, takes flags (a flag on it splits it; `net.streetSplit` keeps the kind of a street that takes flags), what it becomes
+when it is busy (`net.streetUpgrade` asks only for a kind that has an upgrade), the factor on its carriers' speed, and the
+search it is built with: one of `net.streetSearch` (`IStreetSearchRule`, the base game's land, water and sea searches, or
+your own over `StreetSearch`'s parameters). Build one with `net.BuildStreet(player, path, (StreetType)4)` or the planner's
+`BuildStreet(cell, (StreetType)4)`; the player's street command builds land and water streets only, and the presentation
+draws a street of your kind as a land street.
 
 ### Work behaviours
 
@@ -3000,11 +3054,15 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ResourceSystem.RemoveDepositAt`, `ResourceSystem.SpawnAnimal`, `ResourceSystem.SpawnAnimalWalking`,
   `SpawnPointSystem.AddSpawn` (since 0.3), `SpawnPointSystem.DetachSpawn` (since 0.3),
   `SpawnPointSystem.FindSpawnAt` (since 0.3), `SpawnPointSystem.ReattachSpawn` (since 0.3)
-- `Core.Game.Map`: `EntityTurned` (since 0.3), `FixedTribes` (since 0.3), `Footprint.Cells`,
-  `GameQuery.AllOwnedBy` (since 0.3), `GameQuery.CanPlaceBuildingAt`, `GameQuery.CanPlaceBuildingTypeAt`,
-  `GameQuery.HasNoTerritoryBuildingWithinRadius4`, `GivenDirections` (since 0.3), `MapDirections` (since 0.3),
+- `Core.Game.Map`: `CoreGameLargePlot` (since 0.4), `CoreGameMediumPlot` (since 0.4), `CoreGameMinePlot` (since 0.4),
+  `CoreGameShipPlot` (since 0.4), `CoreGameSmallPlot` (since 0.4), `EntityTurned` (since 0.3),
+  `FixedTribes` (since 0.3), `FootprintWalk` (since 0.4), `GameQuery.AllOwnedBy` (since 0.3),
+  `GameQuery.CanPlaceBuildingAt`, `GameQuery.CanPlaceBuildingTypeAt`, `GameQuery.HasNoTerritoryBuildingWithinRadius4`,
+  `GivenDirections` (since 0.3), `IPlacementClass` (since 0.4), `MapDirections` (since 0.3),
   `MapInfoState.FixedTribeSlots` (since 0.3), `MapPoint` (since 0.3), `MapPoints` (since 0.3),
-  `MapPointsChanged` (since 0.3), `MapSystem`
+  `MapPointsChanged` (since 0.3), `MapSystem`, `PlacementClass` (since 0.4), `PlacementClassKind` (since 0.4),
+  `PlacementClassNames` (since 0.4), `PlacementClassSet` (since 0.4)
+- `Core.Game.Map.Kernels`: `AStarQuery` (since 0.4), `IAStarStepCost` (since 0.4)
 - `Core.Game.MapScript`: `MapComputer` (since 0.3), `MapQuest` (since 0.3), `MapScript` (since 0.3), `MapScriptLibrary`,
   `PlaceSize` (since 0.3), `QuestSlot`, `QuestSlots`, `Scene` (since 0.3)
 - `Core.Game.Military`: `AttackDispatch.CachedPathLength`, `AttackDispatch.CountAttackersByKind` (since 0.4),
@@ -3039,10 +3097,14 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ShipCargo.LoadAtHarbour`, `ShipCargo.UnassignPendingSettlers`, `ShipCargo.UnlinkCargoSettler`,
   `ShipCargo.UnloadOnePackage`, `ShipCargo.UnloadStep`, `ShipCompleted`, `ShipExpedition`, `ShipFerry`,
   `ShipMoveStates`, `ShipMovement`, `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`, `ShipType` (since 0.4)
-- `Core.Game.Net`: `CoreGameStreetSplit` (since 0.3), `CoreGameStreetUpgrade` (since 0.3), `Flag`, `IStreetSplitRule`,
-  `IStreetUpgradeRule`, `IWaterStreetRule`, `OriginalWaterStreet`, `Street`, `StreetNetSystem`, `StreetPlanner.ctor`,
-  `StreetSplitLayer`, `StreetSplitQuery`, `StreetUpgradeLayer`, `StreetUpgradeQuery`, `WaterStreetCellQuery`,
-  `WaterStreetLayer`, `WaterStreetLengthQuery`
+- `Core.Game.Net`: `CoreGameLandStreet` (since 0.4), `CoreGameLandStreetSearch` (since 0.4),
+  `CoreGameSeaStreet` (since 0.4), `CoreGameSeaStreetSearch` (since 0.4), `CoreGameStreetSplit` (since 0.3),
+  `CoreGameStreetUpgrade` (since 0.3), `CoreGameUpgradedStreet` (since 0.4), `CoreGameWaterStreet` (since 0.4),
+  `CoreGameWaterStreetSearch` (since 0.4), `Flag`, `IStreetKind` (since 0.4), `IStreetSearchRule` (since 0.4),
+  `IStreetSplitRule`, `IStreetUpgradeRule`, `IWaterStreetRule`, `OriginalWaterStreet`, `Street`,
+  `StreetKind` (since 0.4), `StreetKindNames` (since 0.4), `StreetKindPiece` (since 0.4), `StreetKindSet` (since 0.4),
+  `StreetNetSystem`, `StreetPlanner.ctor`, `StreetSearch` (since 0.4), `StreetSplitLayer`, `StreetSplitQuery`,
+  `StreetUpgradeLayer`, `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLayer`, `WaterStreetLengthQuery`
 - `Core.Game.Net.Kernels`: `StreetOrder`, `StreetTraffic`
 - `Core.Game.ReadModel.Queries`: `AttackAvailability`, `AttackerCounts`, `AttackerCountsAnswer`,
   `FlagOwnerAt` (since 0.3), `FlagRemoveBlockReason`, `HomeBuildingCell` (since 0.3), `NearestBuilding`,

@@ -1,3 +1,4 @@
+using Core.Game.Map;
 using Core.Game.Navy;
 using Core.Game.Village;
 using Sadk.Engine.Simulation;
@@ -12,11 +13,6 @@ namespace Core.Game.Settlers;
 public sealed class VillageConstructorJobs(VillageSystem village) : IConstructorJobs
 {
     World World => village.World;
-
-    /// <summary>
-    /// The size of a ship-building site (<c>SizeShip</c>, the constructor's routine test S 0065ea20).
-    /// </summary>
-    public static int ShipSiteSize => 0x10;
 
     /// <summary>
     /// Virtual slot 11, <c>Constructor</c> S 0065e450: the cell of the site's flag.
@@ -38,7 +34,7 @@ public sealed class VillageConstructorJobs(VillageSystem village) : IConstructor
     /// <c>Constructor::UpdateBuildingConstruction</c> S 0065e1d0: state 1 starts <c>GoToConstructionPlace</c> (state 4; a
     /// failed start sends the builder home); state 4 finished on the site's flag cell starts <c>ConstructBuilding</c> (0x1b),
     /// elsewhere home; state 0x1b finished asks <c>construction.builderFinished</c> (<see cref="IBuilderFinishedRule"/>; the
-    /// original's: the builder unlinked from the site, <c>VillageLink_UnlinkBuilder</c>, and sent home). Ship sites (size 0x10) take the ship routine (<see cref="NavySystem.UpdateShipConstruction"/>); without the navy the
+    /// original's: the builder unlinked from the site, <c>VillageLink_UnlinkBuilder</c>, and sent home). Ship sites (<see cref="IPlacementClass.ShipSite"/>) take the ship routine (<see cref="NavySystem.UpdateShipConstruction"/>); without the navy the
     /// builder goes home.
     /// </summary>
     public void Update(Constructor builder)
@@ -49,7 +45,8 @@ public sealed class VillageConstructorJobs(VillageSystem village) : IConstructor
             return;
         }
         var movies = MoviesOf(builder);
-        if (site.Definition.Size == ShipSiteSize)
+        // the constructor's routine test S 0065ea20 (the size mask SizeShip 0x10): the site's placement class builds a ship
+        if (World.System<MapSystem>().PlacementClasses.ClassOf(site.Definition).ShipSite)
         {
             if (World.TryGetSystem<NavySystem>(out var navy)) navy.UpdateShipConstruction(builder, site, movies.GoToConstructionPlace);
             else builder.StopAndSetState3();

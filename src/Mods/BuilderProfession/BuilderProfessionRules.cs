@@ -1,5 +1,6 @@
 using Core.Game;
 using Core.Game.Logic;
+using Core.Game.Map;
 using Core.Game.Net;
 using Core.Game.Settlers;
 using Core.Game.Transport;
@@ -65,7 +66,7 @@ public sealed class BuilderSentAsWorker : GameSystem
     {
         var village = World.System<VillageSystem>();
         if (village.ById(builder.Site) is not { } site || !site.UnderConstruction || site.Upgrade.Active) return;
-        if (site.Definition.Size == VillageConstructorJobs.ShipSiteSize || site.Owner != builder.Player) return;
+        if (World.System<MapSystem>().PlacementClasses.ClassOf(site.Definition).ShipSite || site.Owner != builder.Player) return;
         if (BuilderCosts.WorkerOf(site) is not { } worker) return;
         var settlers = World.System<SettlerSystem>();
         int promised = settlers.Of(SettlerType.Constructor)

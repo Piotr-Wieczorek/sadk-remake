@@ -146,28 +146,39 @@ public sealed partial class SettlerSystem
     /// </summary>
     public IStepSpeedRule StepSpeedRule => stepSpeed ??= World.Rules.TryGet<IStepSpeedRule>(out var r) ? r : new OriginalStepSpeed();
 
+    bool? kindsChangeSpeed;
+
+    // a street kind of the world has a speed factor other than 1 (Net.StreetKindSet.ChangesSpeed)
+    bool KindsChangeSpeed => kindsChangeSpeed ??= World.TryGetSystem<Net.StreetNetSystem>(out var net) && net.StreetKinds.ChangesSpeed;
+
     /// <summary>
-    /// A settler's step-speed question for his movement (<see cref="Kernels.Movement.StepSpeed"/>): the match's
-    /// <c>movement.stepSpeed</c> asked with his owner, tribe, kind and profession and, for a street carrier on a cell of his
-    /// street, that street's type.
+    /// A settler's step-speed question for his movement (<see cref="Kernels.Movement.StepSpeed"/>): for a street carrier on a
+    /// cell of his street, the speed times the factor of that street's kind (<see cref="Net.StreetKind.SpeedFactor"/>, float32;
+    /// 1 for the base game's kinds); then the match's <c>movement.stepSpeed</c> asked with his owner, tribe, kind and profession
+    /// and that street's type.
     /// </summary>
     internal Kernels.Movement.StepSpeedAdjust StepSpeedOf(Settler s)
     {
         var type = (s.Profession.Definition as GoodDef)?.SettlerType ?? SettlerType.None;
         return (fine, factor, speed) =>
         {
-            // core.game's rule unlayered answers the two it is given (OriginalStepSpeed): no query to build, no street to find
-            if (StepSpeedRule is OriginalStepSpeed) return (factor, speed);
+            // core.game's rule unlayered answers the two it is given (OriginalStepSpeed) and the base game's street kinds keep the
+            // speed: no query to build, no street to find
+            bool original = StepSpeedRule is OriginalStepSpeed;
+            if (original && !KindsChangeSpeed) return (factor, speed);
+            var own = OwnStreetOf(s);
+            if (own is not null && KindsChangeSpeed) speed *= own.StreetKind.SpeedFactor;
+            if (original) return (factor, speed);
             var tribe = PlayerTable.IsSlot(s.Player) ? World.System<PlayerTable>()[s.Player].TribeDef : null;
-            var answer = StepSpeedRule.Step(new StepSpeedQuery(s.Player, tribe, type, s.Profession, fine, factor, speed, OwnStreetOf(s)));
+            var answer = StepSpeedRule.Step(new StepSpeedQuery(s.Player, tribe, type, s.Profession, fine, factor, speed, own?.Traffic.Type));
             return (answer.SlopeFactor, answer.Speed);
         };
     }
 
-    // the type of a street carrier's own street while he stands on one of its cells
-    StreetType? OwnStreetOf(Settler s) =>
+    // a street carrier's own street while he stands on one of its cells
+    Net.Street? OwnStreetOf(Settler s) =>
         s is Carrier { Street.IsValid: true } c && World.TryGetSystem<Net.StreetNetSystem>(out var net) && net.FindStreet(c.Street) is { } street
-        && street.ContainsCell(c.Cell) ? street.Traffic.Type : null;
+        && street.ContainsCell(c.Cell) ? street : null;
 
     internal void Emit(SimEvent e) => World.Emit(e);
 

@@ -110,7 +110,7 @@ public sealed partial class Flag : INetFlag<Flag, Street>
         bool linked = false;
         foreach (var l in links)
         {
-            if (l.Street.StreetType == StreetType.Sea) sea++;
+            if (l.Street.StreetKind.IsRoute) sea++;
             if (ReferenceEquals(l.Street, street)) linked = true;
         }
         return sea + (linked ? 1 : 0) < links.Count;

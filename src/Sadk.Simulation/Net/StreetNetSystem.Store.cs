@@ -135,10 +135,10 @@ public sealed partial class StreetNetSystem : ISaveSection
         foreach (var list in streetsByPlayer)
             foreach (var s in list)
             {
-                if (s.StreetType != StreetType.Sea)
+                if (!s.StreetKind.IsRoute)
                     foreach (var cell in s.Path)
                         if (ShouldOwnStreetLayerCell(s, cell)) map.SetObject(cell, CellLayer.Street, s.Id);
-                if (s.Attached && s.StreetType != StreetType.Sea) World.Emit(s.Added(AddReason.Loaded));
+                if (s.Attached && !s.StreetKind.IsRoute) World.Emit(s.Added(AddReason.Loaded));
             }
         foreach (var list in streetsByPlayer)
             for (int i = 0; i < list.Count;)

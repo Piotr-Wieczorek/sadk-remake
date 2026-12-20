@@ -192,7 +192,7 @@ static class MapOperations
             foreach (var f in net.FlagsOf(from))
                 if (!f.Building.IsValid || village?.ById(f.Building) is not { } fb || fb.UnderConstruction) flagCells.Add(f.Cell);
             foreach (var s in net.Streets(from))
-                if (s.StreetType != StreetType.Water) streetPaths.Add(s.Path.ToList());
+                if (!s.StreetKind.OnWater) streetPaths.Add(s.Path.ToList());
         }
         village?.TransferAllBuildingsOfPlayer(from, to);
         if (settlers is not null)

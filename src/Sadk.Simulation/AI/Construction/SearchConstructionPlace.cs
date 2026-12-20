@@ -293,7 +293,8 @@ public sealed class SearchConstructionPlace
 
     /// <summary>
     /// <c>GameQuery_BuildingTypeFitsCellFlags</c> S 0052eab0: a type with the military bit (0x40 of its size) needs the
-    /// cell's 0x40; then the low six bits of the cell's construction flags and of the size must overlap. The remake adds the
+    /// cell's 0x40; then the low six bits of the cell's construction flags and of the size must overlap
+    /// (<see cref="PlacementClassSet.FitsFlags"/>, with a mod's class bits above them). The remake adds the
     /// type's placement rules (<see cref="PlacementRules.Allow"/>, docs/remake/mods.md §14.1), which the place command asks
     /// too (<c>GameQuery.CanPlaceBuildingTypeAt</c>), so the computer player never picks a site a rule refuses; a type without
     /// rules (every type of the original) takes the original's test alone.
@@ -302,10 +303,7 @@ public sealed class SearchConstructionPlace
     {
         var d = player.Data.Building(type);
         if (d is null || !player.Map.InMap(cell)) return false;
-        uint f = player.Map.ConstructionFlagsAt(cell, player.GamePlayer.Index);
-        uint size = (uint)d.Size;
-        if ((f & 0x40) == 0 && (size & 0x40) != 0) return false;
-        if ((f & size & 0x3f) == 0) return false;
+        if (!PlacementClassSet.FitsFlags(player.Map.ConstructionFlagsAt(cell, player.GamePlayer.Index), d.Size)) return false;
         return PlacementRules.Allow(player.World, d, cell, player.GamePlayer.Index);
     }
 

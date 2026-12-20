@@ -81,14 +81,15 @@ public sealed partial class BuildingSection
         var edit = paste.Edit;
         int slot = paste.OwnerAt(from.Slot, cell);
         if (edit.TribeOf(slot) is not { } tribe) return "!core.mapeditor.placed.left.notribe";
-        if (MapEditing.BuildingTypeFor(tribe, type) is not { } own) return "!core.mapeditor.placed.left.tribe";
+        if (MapEditing.BuildingTypeFor(tribe, type, edit.Map.PlacementClasses) is not { } own) return "!core.mapeditor.placed.left.tribe";
         int size = own.As<BuildingDef>().Size;
         // where the building's cells and its flag land; an offset on an even cell row, as every copy's centre is kept
         var anchor = HexGrid.CellOfVertex(new FinePos(from.X, from.Y));
         MapPos Landed(MapPos c) => HexGrid.CellOfVertex(paste.Target(c.SampleVertex.X + from.X - anchor.SampleVertex.X, c.SampleVertex.Y + from.Y - anchor.SampleVertex.Y));
-        var cells = Footprint.Cells(anchor, size).Select(Landed).ToHashSet();
+        var classes = edit.Map.PlacementClasses;
+        var cells = classes.Footprint(anchor, size).Select(Landed).ToHashSet();
         var flag = Landed(HexGrid.Step(anchor, 1));
-        int Matching(MapPos at) => Footprint.Cells(at, size).Count(cells.Contains) * 2 + (HexGrid.Step(at, 1) == flag ? 1 : 0);
+        int Matching(MapPos at) => classes.Footprint(at, size).Count(cells.Contains) * 2 + (HexGrid.Step(at, 1) == flag ? 1 : 0);
         foreach (var at in HexGrid.Spiral(cell, 1).OrderByDescending(Matching).ThenBy(c => HexGrid.Distance(c, cell)))
         {
             if (edit.CheckBuilding(own, slot, at) != BuildingCheck.Ok) continue;

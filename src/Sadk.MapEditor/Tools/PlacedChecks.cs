@@ -67,7 +67,7 @@ public static class PlacedChecks
         {
             var start = edit.StartPositions[i];
             if (HasHeadquarters(edit.World, i)) continue;
-            var cells = Footprint.Cells(start, HeadquartersSize(edit, registry, i)).Append(HexGrid.Step(start, 1)).ToHashSet();
+            var cells = edit.Map.PlacementClasses.Footprint(start, HeadquartersSize(edit, registry, i)).Append(HexGrid.Step(start, 1)).ToHashSet();
             foreach (var b in edit.Buildings)
                 if (b.FootprintCells.Any(cells.Contains))
                     yield return new MapProblem(ProblemLevel.Error, T("onstart", b.Type is { } t ? BuildingSection.NameOf(t) : "?", b.Cell.X, b.Cell.Y, i + 1), b.Cell);
@@ -79,7 +79,7 @@ public static class PlacedChecks
     // the size of the headquarters a player gets: the tribe's, or without one any tribe's
     static int HeadquartersSize(MapEditing edit, Registry registry, int slot) =>
         (edit.TribeOf(slot) is { } own ? [own] : registry.EntriesById(BaseKinds.Tribe).Select(e => e.Definition).OfType<TribeDef>())
-        .SelectMany(MapEditing.BuildingTypes).Select(e => e.Definition).OfType<BuildingDef>()
+        .SelectMany(t => MapEditing.BuildingTypes(t, edit.Map.PlacementClasses)).Select(e => e.Definition).OfType<BuildingDef>()
         .Where(VillageSystem.IsHeadquartersType).Select(d => d.Size).FirstOrDefault();
 
     /// <summary>

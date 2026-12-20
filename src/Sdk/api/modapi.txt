@@ -54,6 +54,9 @@ override System.Void Core.Game.AI.ComputerPlayerSystem.Update()
 override System.Void Core.Game.AI.ComputerPlayerSystem.WriteChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
 override System.Void Core.Game.AI.ComputerPlayerSystem.WriteStatePiece(System.Int32 piece, System.Int32 pieces, Sadk.Engine.Simulation.ChecksumWriter w)
 override System.Void Core.Game.AI.ConqueredTask.Run(in Core.Game.AI.AiTaskContext c)
+System.Boolean Core.Game.AI.Construction.ConstructionStepCost.CanSearch(Core.Game.Map.Kernels.AStarQuery query, System.Int32 arg)
+System.Int32 Core.Game.AI.Construction.ConstructionStepCost.GetStepCost(Core.Game.Map.Kernels.AStarQuery query, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
+System.Void Core.Game.AI.Construction.ConstructionStepCost.PrepareSearch(Core.Game.Map.Kernels.AStarQuery query)
 override System.Void Core.Game.AI.ConstructionTask.Run(in Core.Game.AI.AiTaskContext c)
 override System.Void Core.Game.AI.DestructionTask.Run(in Core.Game.AI.AiTaskContext c)
 override System.Void Core.Game.AI.EconomyTask.Run(in Core.Game.AI.AiTaskContext c)
@@ -203,6 +206,12 @@ System.Void Core.Game.AI.Sacrifices.AiSacrificeState.Refresh()
 static System.Boolean Core.Game.AI.Sacrifices.AiSacrificeState.IsReady(Core.Game.Navy.Ship ship)
 override System.Void Core.Game.AI.SacrificesTask.Run(in Core.Game.AI.AiTaskContext c)
 override System.Void Core.Game.AI.SelectionTask.Run(in Core.Game.AI.AiTaskContext c)
+System.Boolean Core.Game.AI.Streets.AiStreetPlan.CanSearch(Core.Game.Map.Kernels.AStarQuery q, System.Int32 arg)
+System.Int32 Core.Game.AI.Streets.AiStreetPlan.GetStepCost(Core.Game.Map.Kernels.AStarQuery q, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
+System.Void Core.Game.AI.Streets.AiStreetPlan.PrepareSearch(Core.Game.Map.Kernels.AStarQuery q)
+System.Boolean Core.Game.AI.Streets.StreetPathAnalyzer.CanSearch(Core.Game.Map.Kernels.AStarQuery query, System.Int32 arg)
+System.Int32 Core.Game.AI.Streets.StreetPathAnalyzer.GetStepCost(Core.Game.Map.Kernels.AStarQuery query, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
+System.Void Core.Game.AI.Streets.StreetPathAnalyzer.PrepareSearch(Core.Game.Map.Kernels.AStarQuery query)
 System.Void Core.Game.AiRemakeStateSystem.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.AiRemakeStateSystem.Save(Sadk.Engine.Simulation.SaveWriter w)
 override System.Void Core.Game.AiRemakeStateSystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
@@ -461,8 +470,8 @@ System.Void Core.Game.Editing.MapEditing.Show()
 System.Void Core.Game.Editing.MapEditing.Undo(Core.Game.Editing.EditRecord record)
 T? Core.Game.Editing.MapEditing.Track<T>(Sadk.Engine.Simulation.GridRect cells, System.Func<T?> edit)
 const System.Int32 Core.Game.Editing.MapEditing.AnchorageReach = 30
-static Sadk.Engine.Registry.RegistryEntry? Core.Game.Editing.MapEditing.BuildingTypeFor(Sadk.Engine.Content.TribeDef tribe, Sadk.Engine.Registry.RegistryEntry type)
-static System.Collections.Generic.IReadOnlyList<Sadk.Engine.Registry.RegistryEntry> Core.Game.Editing.MapEditing.BuildingTypes(Sadk.Engine.Content.TribeDef tribe)
+static Sadk.Engine.Registry.RegistryEntry? Core.Game.Editing.MapEditing.BuildingTypeFor(Sadk.Engine.Content.TribeDef tribe, Sadk.Engine.Registry.RegistryEntry type, Core.Game.Map.PlacementClassSet classes)
+static System.Collections.Generic.IReadOnlyList<Sadk.Engine.Registry.RegistryEntry> Core.Game.Editing.MapEditing.BuildingTypes(Sadk.Engine.Content.TribeDef tribe, Core.Game.Map.PlacementClassSet classes)
 type sealed class Core.Game.Editing.RouteCosts
 Core.Game.Editing.RouteCosts.ctor()
 System.Int32 Core.Game.Editing.RouteCosts.Base { get; set; }
@@ -631,6 +640,42 @@ protected System.Void Core.Game.GameSystem.OnShipCompleted(System.Action<Core.Ga
 type interface Core.Game.INewPlayerHandler
 default System.Void Core.Game.INewPlayerHandler.ActivateComputer(Core.Game.Player player, Sadk.Engine.Simulation.MapPos start, System.Int32 level)
 default System.Void Core.Game.INewPlayerHandler.PlaceStart(Core.Game.PlayerStart start)
+type sealed class Core.Game.Map.CoreGameLargePlot : Core.Game.Map.PlacementClassKind, Core.Game.Map.IPlacementClass [SlotImplementation("placement.class.large")]
+Core.Game.Map.CoreGameLargePlot.ctor()
+override System.Collections.Generic.IReadOnlyList<System.Int32> Core.Game.Map.CoreGameLargePlot.FootprintSteps { get; }
+override System.Int32 Core.Game.Map.CoreGameLargePlot.Clearance { get; }
+override System.Int32 Core.Game.Map.CoreGameLargePlot.Id { get; }
+override System.Int32 Core.Game.Map.CoreGameLargePlot.LevelRadius { get; }
+override System.Int32 Core.Game.Map.CoreGameLargePlot.Probe { get; }
+override System.Int32 Core.Game.Map.CoreGameLargePlot.SlopeRing { get; }
+override System.UInt32 Core.Game.Map.CoreGameLargePlot.Plot { get; }
+type sealed class Core.Game.Map.CoreGameMediumPlot : Core.Game.Map.PlacementClassKind, Core.Game.Map.IPlacementClass [SlotImplementation("placement.class.medium")]
+Core.Game.Map.CoreGameMediumPlot.ctor()
+override System.Int32 Core.Game.Map.CoreGameMediumPlot.Id { get; }
+override System.Int32 Core.Game.Map.CoreGameMediumPlot.LevelRadius { get; }
+override System.Int32 Core.Game.Map.CoreGameMediumPlot.Probe { get; }
+override System.UInt32 Core.Game.Map.CoreGameMediumPlot.Plot { get; }
+type sealed class Core.Game.Map.CoreGameMinePlot : Core.Game.Map.PlacementClassKind, Core.Game.Map.IPlacementClass [SlotImplementation("placement.class.mine")]
+Core.Game.Map.CoreGameMinePlot.ctor()
+override System.Boolean Core.Game.Map.CoreGameMinePlot.MiningAnchor { get; }
+override System.Int32 Core.Game.Map.CoreGameMinePlot.Id { get; }
+override System.Int32 Core.Game.Map.CoreGameMinePlot.NeighbourAverageRadius { get; }
+override System.Int32 Core.Game.Map.CoreGameMinePlot.Probe { get; }
+override System.UInt32 Core.Game.Map.CoreGameMinePlot.EntranceGround { get; }
+type sealed class Core.Game.Map.CoreGameShipPlot : Core.Game.Map.PlacementClassKind, Core.Game.Map.IPlacementClass [SlotImplementation("placement.class.ship")]
+Core.Game.Map.CoreGameShipPlot.ctor()
+override System.Boolean Core.Game.Map.CoreGameShipPlot.ShipSite { get; }
+override System.Boolean Core.Game.Map.CoreGameShipPlot.Shore { get; }
+override System.Int32 Core.Game.Map.CoreGameShipPlot.Id { get; }
+override System.Int32 Core.Game.Map.CoreGameShipPlot.Probe { get; }
+override System.UInt32 Core.Game.Map.CoreGameShipPlot.EntranceOtherwiseClear { get; }
+override System.UInt32 Core.Game.Map.CoreGameShipPlot.FootprintGround { get; }
+type sealed class Core.Game.Map.CoreGameSmallPlot : Core.Game.Map.PlacementClassKind, Core.Game.Map.IPlacementClass [SlotImplementation("placement.class.small")]
+Core.Game.Map.CoreGameSmallPlot.ctor()
+override System.Boolean Core.Game.Map.CoreGameSmallPlot.MarksMilitary { get; }
+override System.Int32 Core.Game.Map.CoreGameSmallPlot.Id { get; }
+override System.Int32 Core.Game.Map.CoreGameSmallPlot.NeighbourAverageRadius { get; }
+override System.Int32 Core.Game.Map.CoreGameSmallPlot.Probe { get; }
 type sealed record Core.Game.Map.EntityTurned : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Core.Game.Map.EntityTurned>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
 Core.Game.Map.EntityTurned.ctor(Sadk.Engine.Simulation.EntityId Id, Sadk.Engine.Simulation.EntityKind Kind, System.Int32? Direction)
 Sadk.Engine.Simulation.EntityId Core.Game.Map.EntityTurned.Id { get; init; }
@@ -640,13 +685,49 @@ override System.Type Core.Game.Map.EntityTurned.EqualityContract { protected get
 type static class Core.Game.Map.FixedTribes
 const System.String Core.Game.Map.FixedTribes.SectionId = "core.game.slots"
 static System.Collections.Generic.IReadOnlyDictionary<System.Int32, System.Int32> Core.Game.Map.FixedTribes.Of(Sadk.Formats.Map.S2mMap map)
-static System.Collections.Generic.IEnumerable<Sadk.Engine.Simulation.MapPos> Core.Game.Map.Footprint.Cells(Sadk.Engine.Simulation.MapPos anchor, System.Int32 size)
+type struct Core.Game.Map.FootprintWalk : System.Collections.Generic.IEnumerable<Sadk.Engine.Simulation.MapPos>, System.Collections.IEnumerable
+Core.Game.Map.FootprintWalk+Enumerator Core.Game.Map.FootprintWalk.GetEnumerator()
+type struct Core.Game.Map.FootprintWalk+Enumerator : System.Collections.Generic.IEnumerator<Sadk.Engine.Simulation.MapPos>, System.Collections.IEnumerator, System.IDisposable
+Sadk.Engine.Simulation.MapPos Core.Game.Map.FootprintWalk+Enumerator.Current { get; }
+System.Boolean Core.Game.Map.FootprintWalk+Enumerator.MoveNext()
+System.Void Core.Game.Map.FootprintWalk+Enumerator.Dispose()
+System.Void Core.Game.Map.FootprintWalk+Enumerator.Reset()
 System.Boolean Core.Game.Map.GameQuery.CanPlaceBuildingAt(System.Int32 size, Sadk.Engine.Simulation.MapPos cell, System.Int32 player, System.Boolean ignoreCentre = false, System.Int32 altPlayer = -1, System.Boolean allowBorder = false)
 System.Boolean Core.Game.Map.GameQuery.CanPlaceBuildingTypeAt(Sadk.Engine.Content.BuildingDef type, Sadk.Engine.Simulation.MapPos cell, System.Int32 player, System.Boolean ignoreCentre = false, System.Int32 altPlayer = -1, System.Boolean allowBorder = false)
 System.Boolean Core.Game.Map.GameQuery.HasNoTerritoryBuildingWithinRadius4(Sadk.Engine.Simulation.MapPos cell)
 static Core.Game.Map.GameQuery Core.Game.Map.GameQuery.AllOwnedBy(Core.Game.Map.MapSystem map, System.Int32 player)
 type sealed class Core.Game.Map.GivenDirections
 System.Int32? Core.Game.Map.GivenDirections.Find(Sadk.Engine.Simulation.EntityKind kind, System.String type, System.Int32 x, System.Int32 y)
+type interface Core.Game.Map.IPlacementClass [Slot("placement.class", Pieces = true)]
+System.Boolean Core.Game.Map.IPlacementClass.MarksMilitary { get; }
+System.Boolean Core.Game.Map.IPlacementClass.MiningAnchor { get; }
+System.Boolean Core.Game.Map.IPlacementClass.ShipSite { get; }
+System.Boolean Core.Game.Map.IPlacementClass.Shore { get; }
+System.Collections.Generic.IReadOnlyList<System.Int32> Core.Game.Map.IPlacementClass.FootprintSteps { get; }
+System.Int32 Core.Game.Map.IPlacementClass.Clearance { get; }
+System.Int32 Core.Game.Map.IPlacementClass.Id { get; }
+System.Int32 Core.Game.Map.IPlacementClass.LevelAverageRadius { get; }
+System.Int32 Core.Game.Map.IPlacementClass.LevelRadius { get; }
+System.Int32 Core.Game.Map.IPlacementClass.NeighbourAverageRadius { get; }
+System.Int32 Core.Game.Map.IPlacementClass.Probe { get; }
+System.Int32 Core.Game.Map.IPlacementClass.SlopeLimit { get; }
+System.Int32 Core.Game.Map.IPlacementClass.SlopeRing { get; }
+System.UInt32 Core.Game.Map.IPlacementClass.EntranceGround { get; }
+System.UInt32 Core.Game.Map.IPlacementClass.EntranceOtherwiseClear { get; }
+System.UInt32 Core.Game.Map.IPlacementClass.FootprintForbidden { get; }
+System.UInt32 Core.Game.Map.IPlacementClass.FootprintGround { get; }
+System.UInt32 Core.Game.Map.IPlacementClass.Plot { get; }
+type record struct Core.Game.Map.Kernels.AStarQuery : System.IEquatable<Core.Game.Map.Kernels.AStarQuery>
+Core.Game.Map.Kernels.AStarQuery.ctor(Core.Game.Map.Kernels.GridCell From, Core.Game.Map.Kernels.GridCell To)
+Core.Game.Map.Kernels.GridCell Core.Game.Map.Kernels.AStarQuery.From { get; init; }
+Core.Game.Map.Kernels.GridCell Core.Game.Map.Kernels.AStarQuery.To { get; init; }
+System.Boolean Core.Game.Map.Kernels.FreeWalkStepCost.CanSearch(Core.Game.Map.Kernels.AStarQuery query, System.Int32 arg)
+System.Int32 Core.Game.Map.Kernels.FreeWalkStepCost.GetStepCost(Core.Game.Map.Kernels.AStarQuery query, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
+System.Void Core.Game.Map.Kernels.FreeWalkStepCost.PrepareSearch(Core.Game.Map.Kernels.AStarQuery query)
+type interface Core.Game.Map.Kernels.IAStarStepCost
+System.Boolean Core.Game.Map.Kernels.IAStarStepCost.CanSearch(Core.Game.Map.Kernels.AStarQuery query, System.Int32 arg)
+System.Int32 Core.Game.Map.Kernels.IAStarStepCost.GetStepCost(Core.Game.Map.Kernels.AStarQuery query, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
+System.Void Core.Game.Map.Kernels.IAStarStepCost.PrepareSearch(Core.Game.Map.Kernels.AStarQuery query)
 type sealed class Core.Game.Map.MapDirections : Sadk.Engine.Simulation.SimSystem, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.ISaveSection [SaveSection(1), SimSystem("core.game.directions", After = "core.game.chests")]
 Core.Game.Map.MapDirections.ctor()
 System.Boolean Core.Game.Map.MapDirections.Turn(Core.Game.Entities.MapEntity entity, System.Int32? degrees)
@@ -684,6 +765,7 @@ Core.Game.Map.GameQuery Core.Game.Map.MapSystem.Query { get; }
 Core.Game.Map.MapGrid Core.Game.Map.MapSystem.Grid { get; }
 Core.Game.Map.MapInfoState Core.Game.Map.MapSystem.Info { get; }
 Core.Game.Map.MapSystem.ctor()
+Core.Game.Map.PlacementClassSet Core.Game.Map.MapSystem.PlacementClasses { get; }
 Sadk.Engine.Simulation.CellResource Core.Game.Map.MapSystem.ResourceAt(Sadk.Engine.Simulation.MapPos c)
 Sadk.Engine.Simulation.EntityId Core.Game.Map.MapSystem.ObjectAt(Sadk.Engine.Simulation.MapPos c, Sadk.Engine.Simulation.CellLayer layer)
 Sadk.Engine.Simulation.GridRect Core.Game.Map.MapSystem.All { get; }
@@ -753,6 +835,72 @@ override System.Void Core.Game.Map.MapSystem.WriteStatePiece(System.Int32 piece,
 static System.Int32 Core.Game.Map.MapSystem.ComputeCellOwner(Sadk.Engine.Simulation.MapPos cell, System.Collections.Generic.IReadOnlyList<Core.Game.Map.TerritorySource> sources)
 static System.Int32 Core.Game.Map.MapSystem.LostTerritoryMessageType { get; }
 static System.String Core.Game.Map.MapSystem.LostTerritoryMessage { get; }
+type sealed class Core.Game.Map.PlacementClass
+System.Boolean Core.Game.Map.PlacementClass.IsEntranceGround(System.UInt32 gridBits)
+System.Boolean Core.Game.Map.PlacementClass.MarksMilitary { get; }
+System.Boolean Core.Game.Map.PlacementClass.MiningAnchor { get; }
+System.Boolean Core.Game.Map.PlacementClass.ShipSite { get; }
+System.Boolean Core.Game.Map.PlacementClass.Shore { get; }
+System.Collections.Generic.IReadOnlyList<System.Int32> Core.Game.Map.PlacementClass.FootprintSteps { get; }
+System.Int32 Core.Game.Map.PlacementClass.Clearance { get; }
+System.Int32 Core.Game.Map.PlacementClass.Id { get; }
+System.Int32 Core.Game.Map.PlacementClass.LevelAverageRadius { get; }
+System.Int32 Core.Game.Map.PlacementClass.LevelRadius { get; }
+System.Int32 Core.Game.Map.PlacementClass.NeighbourAverageRadius { get; }
+System.Int32 Core.Game.Map.PlacementClass.Probe { get; }
+System.Int32 Core.Game.Map.PlacementClass.SlopeLimit { get; }
+System.Int32 Core.Game.Map.PlacementClass.SlopeRing { get; }
+System.String Core.Game.Map.PlacementClass.Name { get; }
+System.UInt32 Core.Game.Map.PlacementClass.Bit { get; }
+System.UInt32 Core.Game.Map.PlacementClass.EntranceGround { get; }
+System.UInt32 Core.Game.Map.PlacementClass.EntranceOtherwiseClear { get; }
+System.UInt32 Core.Game.Map.PlacementClass.FootprintForbidden { get; }
+System.UInt32 Core.Game.Map.PlacementClass.FootprintGround { get; }
+System.UInt32 Core.Game.Map.PlacementClass.Plot { get; }
+override System.String Core.Game.Map.PlacementClass.ToString()
+type abstract class Core.Game.Map.PlacementClassKind : Core.Game.Map.IPlacementClass
+abstract System.Int32 Core.Game.Map.PlacementClassKind.Id { get; }
+protected Core.Game.Map.PlacementClassKind.ctor()
+virtual System.Boolean Core.Game.Map.PlacementClassKind.MarksMilitary { get; }
+virtual System.Boolean Core.Game.Map.PlacementClassKind.MiningAnchor { get; }
+virtual System.Boolean Core.Game.Map.PlacementClassKind.ShipSite { get; }
+virtual System.Boolean Core.Game.Map.PlacementClassKind.Shore { get; }
+virtual System.Collections.Generic.IReadOnlyList<System.Int32> Core.Game.Map.PlacementClassKind.FootprintSteps { get; }
+virtual System.Int32 Core.Game.Map.PlacementClassKind.Clearance { get; }
+virtual System.Int32 Core.Game.Map.PlacementClassKind.LevelAverageRadius { get; }
+virtual System.Int32 Core.Game.Map.PlacementClassKind.LevelRadius { get; }
+virtual System.Int32 Core.Game.Map.PlacementClassKind.NeighbourAverageRadius { get; }
+virtual System.Int32 Core.Game.Map.PlacementClassKind.Probe { get; }
+virtual System.Int32 Core.Game.Map.PlacementClassKind.SlopeLimit { get; }
+virtual System.Int32 Core.Game.Map.PlacementClassKind.SlopeRing { get; }
+virtual System.UInt32 Core.Game.Map.PlacementClassKind.EntranceGround { get; }
+virtual System.UInt32 Core.Game.Map.PlacementClassKind.EntranceOtherwiseClear { get; }
+virtual System.UInt32 Core.Game.Map.PlacementClassKind.FootprintForbidden { get; }
+virtual System.UInt32 Core.Game.Map.PlacementClassKind.FootprintGround { get; }
+virtual System.UInt32 Core.Game.Map.PlacementClassKind.Plot { get; }
+type static class Core.Game.Map.PlacementClassNames
+const System.String Core.Game.Map.PlacementClassNames.Large = "placement.class.large"
+const System.String Core.Game.Map.PlacementClassNames.Medium = "placement.class.medium"
+const System.String Core.Game.Map.PlacementClassNames.Mine = "placement.class.mine"
+const System.String Core.Game.Map.PlacementClassNames.Registry = "placement.class"
+const System.String Core.Game.Map.PlacementClassNames.Ship = "placement.class.ship"
+const System.String Core.Game.Map.PlacementClassNames.Small = "placement.class.small"
+type sealed class Core.Game.Map.PlacementClassSet
+Core.Game.Map.FootprintWalk Core.Game.Map.PlacementClassSet.Footprint(Sadk.Engine.Simulation.MapPos anchor, System.Int32 size)
+Core.Game.Map.PlacementClass Core.Game.Map.PlacementClassSet.ClassOf(Sadk.Engine.Content.BuildingDef type)
+Core.Game.Map.PlacementClass Core.Game.Map.PlacementClassSet.ClassOf(System.Int32 size)
+Core.Game.Map.PlacementClass? Core.Game.Map.PlacementClassSet.Named(System.String name)
+Sadk.Engine.Simulation.GridRect Core.Game.Map.PlacementClassSet.FootprintBounds(Sadk.Engine.Simulation.MapPos anchor, System.Int32 size)
+System.Collections.Generic.IReadOnlyList<Core.Game.Map.PlacementClass> Core.Game.Map.PlacementClassSet.All { get; }
+System.UInt32 Core.Game.Map.PlacementClassSet.ClassBits { get; }
+System.UInt32 Core.Game.Map.PlacementClassSet.MilitaryMarks { get; }
+static Core.Game.Map.PlacementClassSet Core.Game.Map.PlacementClassSet.Base { get; }
+static Core.Game.Map.PlacementClassSet Core.Game.Map.PlacementClassSet.Resolve(Sadk.Engine.Simulation.NamedImplementations named)
+static System.Boolean Core.Game.Map.PlacementClassSet.FitsFlags(System.UInt32 cellFlags, System.Int32 size)
+static System.Int32 Core.Game.Map.PlacementClassSet.FirstModId { get; }
+static System.Int32 Core.Game.Map.PlacementClassSet.LastId { get; }
+static System.UInt32 Core.Game.Map.PlacementClassSet.FlagBit { get; }
+static System.UInt32 Core.Game.Map.PlacementClassSet.MilitaryBit { get; }
 override System.Void Core.Game.MapBatchBeginSystem.Update()
 override System.Void Core.Game.MapBatchEndSystem.Update()
 Sadk.Engine.Simulation.CommandResult Core.Game.MapScript.CinematicFinished.Validate(Sadk.Engine.Simulation.CommandContext ctx)
@@ -1902,6 +2050,9 @@ const System.Int32 Core.Game.Navy.ShipStates.Sinking = 6
 const System.Int32 Core.Game.Navy.ShipStates.Sunk = 7
 const System.Int32 Core.Game.Navy.ShipStates.Unloading = 3
 const System.Int32 Core.Game.Navy.ShipStates.WaitForPassengers = 1
+System.Boolean Core.Game.Navy.ShipStepCost.CanSearch(Core.Game.Map.Kernels.AStarQuery query, System.Int32 arg)
+System.Int32 Core.Game.Navy.ShipStepCost.GetStepCost(Core.Game.Map.Kernels.AStarQuery query, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
+System.Void Core.Game.Navy.ShipStepCost.PrepareSearch(Core.Game.Map.Kernels.AStarQuery query)
 type sealed class Core.Game.Navy.ShipType
 Sadk.Engine.Content.ShipConfigDef Core.Game.Navy.ShipType.Values { get; }
 System.Boolean Core.Game.Navy.ShipType.IsBase { get; }
@@ -1909,6 +2060,28 @@ System.Int32 Core.Game.Navy.ShipType.Number { get; }
 System.String Core.Game.Navy.ShipType.Name { get; }
 Sadk.Engine.Simulation.CommandResult Core.Game.Net.CancelStreet.Validate(Sadk.Engine.Simulation.CommandContext ctx)
 System.Void Core.Game.Net.CancelStreet.Execute(Sadk.Engine.Simulation.CommandContext ctx)
+type sealed class Core.Game.Net.CoreGameLandStreet : Core.Game.Net.StreetKindPiece, Core.Game.Net.IStreetKind [SlotImplementation("net.streetKind.land")]
+Core.Game.Net.CoreGameLandStreet.ctor()
+override System.Boolean Core.Game.Net.CoreGameLandStreet.ShapesGround { get; }
+override System.Int32 Core.Game.Net.CoreGameLandStreet.Id { get; }
+override System.String? Core.Game.Net.CoreGameLandStreet.UpgradesTo { get; }
+type sealed class Core.Game.Net.CoreGameLandStreetSearch : Core.Game.Net.IStreetSearchRule [SlotImplementation("net.streetSearch.land")]
+Core.Game.Net.CoreGameLandStreetSearch.ctor()
+System.Boolean Core.Game.Net.CoreGameLandStreetSearch.CanSearch(Core.Game.Net.StreetSearch search, Core.Game.Map.Kernels.AStarQuery query)
+System.Int32 Core.Game.Net.CoreGameLandStreetSearch.StepCost(Core.Game.Net.StreetSearch search, Core.Game.Map.Kernels.AStarQuery query, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
+System.Void Core.Game.Net.CoreGameLandStreetSearch.PrepareSearch(Core.Game.Net.StreetSearch search, Core.Game.Map.Kernels.AStarQuery query)
+type sealed class Core.Game.Net.CoreGameSeaStreet : Core.Game.Net.StreetKindPiece, Core.Game.Net.IStreetKind [SlotImplementation("net.streetKind.sea")]
+Core.Game.Net.CoreGameSeaStreet.ctor()
+override System.Boolean Core.Game.Net.CoreGameSeaStreet.IsRoute { get; }
+override System.Boolean Core.Game.Net.CoreGameSeaStreet.TakesFlags { get; }
+override System.Boolean Core.Game.Net.CoreGameSeaStreet.UsesCarriers { get; }
+override System.Int32 Core.Game.Net.CoreGameSeaStreet.Id { get; }
+override System.String Core.Game.Net.CoreGameSeaStreet.Search { get; }
+type sealed class Core.Game.Net.CoreGameSeaStreetSearch : Core.Game.Net.IStreetSearchRule [SlotImplementation("net.streetSearch.sea")]
+Core.Game.Net.CoreGameSeaStreetSearch.ctor()
+System.Boolean Core.Game.Net.CoreGameSeaStreetSearch.CanSearch(Core.Game.Net.StreetSearch search, Core.Game.Map.Kernels.AStarQuery query)
+System.Int32 Core.Game.Net.CoreGameSeaStreetSearch.StepCost(Core.Game.Net.StreetSearch search, Core.Game.Map.Kernels.AStarQuery query, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
+System.Void Core.Game.Net.CoreGameSeaStreetSearch.PrepareSearch(Core.Game.Net.StreetSearch search, Core.Game.Map.Kernels.AStarQuery query)
 type class Core.Game.Net.CoreGameStreetSplit : Core.Game.Net.IStreetSplitRule [SlotImplementation()]
 Core.Game.Net.CoreGameStreetSplit.ctor()
 virtual Sadk.Engine.Simulation.StreetType Core.Game.Net.CoreGameStreetSplit.HalfType(in Core.Game.Net.StreetSplitQuery query)
@@ -1916,6 +2089,21 @@ type class Core.Game.Net.CoreGameStreetUpgrade : Core.Game.Net.IStreetUpgradeRul
 Core.Game.Net.CoreGameStreetUpgrade.ctor()
 virtual Core.Game.Net.Kernels.StreetOrder Core.Game.Net.CoreGameStreetUpgrade.Order(in Core.Game.Net.StreetUpgradeQuery q)
 virtual System.Boolean Core.Game.Net.CoreGameStreetUpgrade.Upgrades(in Core.Game.Net.StreetUpgradeQuery q)
+type sealed class Core.Game.Net.CoreGameUpgradedStreet : Core.Game.Net.StreetKindPiece, Core.Game.Net.IStreetKind [SlotImplementation("net.streetKind.upgraded")]
+Core.Game.Net.CoreGameUpgradedStreet.ctor()
+override System.Boolean Core.Game.Net.CoreGameUpgradedStreet.SecondCarrier { get; }
+override System.Int32 Core.Game.Net.CoreGameUpgradedStreet.Id { get; }
+type sealed class Core.Game.Net.CoreGameWaterStreet : Core.Game.Net.StreetKindPiece, Core.Game.Net.IStreetKind [SlotImplementation("net.streetKind.water")]
+Core.Game.Net.CoreGameWaterStreet.ctor()
+override System.Boolean Core.Game.Net.CoreGameWaterStreet.OnWater { get; }
+override System.Boolean Core.Game.Net.CoreGameWaterStreet.TakesFlags { get; }
+override System.Int32 Core.Game.Net.CoreGameWaterStreet.Id { get; }
+override System.String Core.Game.Net.CoreGameWaterStreet.Search { get; }
+type sealed class Core.Game.Net.CoreGameWaterStreetSearch : Core.Game.Net.IStreetSearchRule [SlotImplementation("net.streetSearch.water")]
+Core.Game.Net.CoreGameWaterStreetSearch.ctor()
+System.Boolean Core.Game.Net.CoreGameWaterStreetSearch.CanSearch(Core.Game.Net.StreetSearch search, Core.Game.Map.Kernels.AStarQuery query)
+System.Int32 Core.Game.Net.CoreGameWaterStreetSearch.StepCost(Core.Game.Net.StreetSearch search, Core.Game.Map.Kernels.AStarQuery query, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
+System.Void Core.Game.Net.CoreGameWaterStreetSearch.PrepareSearch(Core.Game.Net.StreetSearch search, Core.Game.Map.Kernels.AStarQuery query)
 Sadk.Engine.Simulation.CommandResult Core.Game.Net.CreateFlag.Validate(Sadk.Engine.Simulation.CommandContext ctx)
 System.Void Core.Game.Net.CreateFlag.Execute(Sadk.Engine.Simulation.CommandContext ctx)
 Sadk.Engine.Simulation.CommandResult Core.Game.Net.ExtendStreet.Validate(Sadk.Engine.Simulation.CommandContext ctx)
@@ -1940,6 +2128,21 @@ System.Void Core.Game.Net.Flag.SetNetContinent(System.Int32 kind, Sadk.Engine.Si
 const System.Int32 Core.Game.Net.Flag.UnsavedMarksVersion = 6
 const System.String Core.Game.Net.Flag.TailKind = "flag"
 override Sadk.Engine.Simulation.EntityKind Core.Game.Net.Flag.Kind { get; }
+type interface Core.Game.Net.IStreetKind [Slot("net.streetKind", Pieces = true)]
+System.Boolean Core.Game.Net.IStreetKind.IsRoute { get; }
+System.Boolean Core.Game.Net.IStreetKind.OnWater { get; }
+System.Boolean Core.Game.Net.IStreetKind.SecondCarrier { get; }
+System.Boolean Core.Game.Net.IStreetKind.ShapesGround { get; }
+System.Boolean Core.Game.Net.IStreetKind.TakesFlags { get; }
+System.Boolean Core.Game.Net.IStreetKind.UsesCarriers { get; }
+System.Int32 Core.Game.Net.IStreetKind.Id { get; }
+System.Single Core.Game.Net.IStreetKind.SpeedFactor { get; }
+System.String Core.Game.Net.IStreetKind.Search { get; }
+System.String? Core.Game.Net.IStreetKind.UpgradesTo { get; }
+type interface Core.Game.Net.IStreetSearchRule [Slot("net.streetSearch", Pieces = true)]
+System.Boolean Core.Game.Net.IStreetSearchRule.CanSearch(Core.Game.Net.StreetSearch search, Core.Game.Map.Kernels.AStarQuery query)
+System.Int32 Core.Game.Net.IStreetSearchRule.StepCost(Core.Game.Net.StreetSearch search, Core.Game.Map.Kernels.AStarQuery query, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
+System.Void Core.Game.Net.IStreetSearchRule.PrepareSearch(Core.Game.Net.StreetSearch search, Core.Game.Map.Kernels.AStarQuery query)
 type interface Core.Game.Net.IStreetSplitRule [Slot("net.streetSplit")]
 Sadk.Engine.Simulation.StreetType Core.Game.Net.IStreetSplitRule.HalfType(in Core.Game.Net.StreetSplitQuery query)
 type interface Core.Game.Net.IStreetUpgradeRule [Slot("net.streetUpgrade")]
@@ -1978,6 +2181,7 @@ type sealed class Core.Game.Net.Street : Core.Game.Entities.MapEntity, Core.Game
 Core.Game.Net.Flag? Core.Game.Net.Street.End { get; }
 Core.Game.Net.Flag? Core.Game.Net.Street.Start { get; }
 Core.Game.Net.Kernels.StreetTraffic Core.Game.Net.Street.Traffic { get; }
+Core.Game.Net.StreetKind Core.Game.Net.Street.StreetKind { get; }
 Sadk.Engine.Simulation.EntityId Core.Game.Net.Street.Carrier { get; }
 Sadk.Engine.Simulation.EntityId Core.Game.Net.Street.EndFlag { get; }
 Sadk.Engine.Simulation.EntityId Core.Game.Net.Street.SecondCarrier { get; }
@@ -1996,6 +2200,53 @@ System.Int32 Core.Game.Net.Street.Length { get; }
 override Sadk.Engine.Simulation.EntityAdded Core.Game.Net.Street.Added(Sadk.Engine.Simulation.AddReason reason)
 override Sadk.Engine.Simulation.EntityKind Core.Game.Net.Street.Kind { get; }
 override System.String Core.Game.Net.Street.ToString()
+type sealed class Core.Game.Net.StreetKind
+Core.Game.Net.IStreetSearchRule Core.Game.Net.StreetKind.Search { get; }
+Core.Game.Net.StreetKind? Core.Game.Net.StreetKind.UpgradesTo { get; }
+Sadk.Engine.Simulation.StreetType Core.Game.Net.StreetKind.Type { get; }
+System.Boolean Core.Game.Net.StreetKind.IsRoute { get; }
+System.Boolean Core.Game.Net.StreetKind.OnWater { get; }
+System.Boolean Core.Game.Net.StreetKind.SecondCarrier { get; }
+System.Boolean Core.Game.Net.StreetKind.ShapesGround { get; }
+System.Boolean Core.Game.Net.StreetKind.TakesFlags { get; }
+System.Boolean Core.Game.Net.StreetKind.UsesCarriers { get; }
+System.Single Core.Game.Net.StreetKind.SpeedFactor { get; }
+System.String Core.Game.Net.StreetKind.Name { get; }
+System.String Core.Game.Net.StreetKind.SearchName { get; }
+System.String? Core.Game.Net.StreetKind.UpgradesToName { get; }
+override System.String Core.Game.Net.StreetKind.ToString()
+type static class Core.Game.Net.StreetKindNames
+const System.String Core.Game.Net.StreetKindNames.Land = "net.streetKind.land"
+const System.String Core.Game.Net.StreetKindNames.LandSearch = "net.streetSearch.land"
+const System.String Core.Game.Net.StreetKindNames.Registry = "net.streetKind"
+const System.String Core.Game.Net.StreetKindNames.Sea = "net.streetKind.sea"
+const System.String Core.Game.Net.StreetKindNames.SeaSearch = "net.streetSearch.sea"
+const System.String Core.Game.Net.StreetKindNames.SearchRegistry = "net.streetSearch"
+const System.String Core.Game.Net.StreetKindNames.Upgraded = "net.streetKind.upgraded"
+const System.String Core.Game.Net.StreetKindNames.Water = "net.streetKind.water"
+const System.String Core.Game.Net.StreetKindNames.WaterSearch = "net.streetSearch.water"
+type abstract class Core.Game.Net.StreetKindPiece : Core.Game.Net.IStreetKind
+abstract System.Int32 Core.Game.Net.StreetKindPiece.Id { get; }
+protected Core.Game.Net.StreetKindPiece.ctor()
+virtual System.Boolean Core.Game.Net.StreetKindPiece.IsRoute { get; }
+virtual System.Boolean Core.Game.Net.StreetKindPiece.OnWater { get; }
+virtual System.Boolean Core.Game.Net.StreetKindPiece.SecondCarrier { get; }
+virtual System.Boolean Core.Game.Net.StreetKindPiece.ShapesGround { get; }
+virtual System.Boolean Core.Game.Net.StreetKindPiece.TakesFlags { get; }
+virtual System.Boolean Core.Game.Net.StreetKindPiece.UsesCarriers { get; }
+virtual System.Single Core.Game.Net.StreetKindPiece.SpeedFactor { get; }
+virtual System.String Core.Game.Net.StreetKindPiece.Search { get; }
+virtual System.String? Core.Game.Net.StreetKindPiece.UpgradesTo { get; }
+type sealed class Core.Game.Net.StreetKindSet
+Core.Game.Net.StreetKind Core.Game.Net.StreetKindSet.Of(Sadk.Engine.Simulation.StreetType type)
+Core.Game.Net.StreetKind? Core.Game.Net.StreetKindSet.Find(Sadk.Engine.Simulation.StreetType type)
+Core.Game.Net.StreetKind? Core.Game.Net.StreetKindSet.Named(System.String name)
+System.Boolean Core.Game.Net.StreetKindSet.ChangesSpeed { get; }
+System.Collections.Generic.IReadOnlyList<Core.Game.Net.StreetKind> Core.Game.Net.StreetKindSet.All { get; }
+const System.Int32 Core.Game.Net.StreetKindSet.FirstModId = 4
+const System.Int32 Core.Game.Net.StreetKindSet.LastId = 255
+static Core.Game.Net.StreetKindSet Core.Game.Net.StreetKindSet.Base { get; }
+static Core.Game.Net.StreetKindSet Core.Game.Net.StreetKindSet.Resolve(Sadk.Engine.Simulation.NamedImplementations named)
 type sealed class Core.Game.Net.StreetNetSystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Settlers.ISettlerStreets, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.ISaveSection, Sadk.Engine.Simulation.IStreetNetQueries, Sadk.Engine.Simulation.IStreetNetView [SaveSection(0, After = "core.game.military"), SimSystem("core.game.streetnet", After = "core.game.village")]
 Core.Game.Map.MapSystem Core.Game.Net.StreetNetSystem.Map { get; }
 Core.Game.Navy.FlagQueue Core.Game.Net.StreetNetSystem.Queue { get; }
@@ -2015,6 +2266,7 @@ Core.Game.Net.NetContinentIndex Core.Game.Net.StreetNetSystem.NetContinents { ge
 Core.Game.Net.Street? Core.Game.Net.StreetNetSystem.BuildStreet(System.Int32 player, System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MapPos> path, Sadk.Engine.Simulation.StreetType type)
 Core.Game.Net.Street? Core.Game.Net.StreetNetSystem.CreateStreetAtFlag(System.Int32 player, Sadk.Engine.Simulation.MapPos cell, Sadk.Engine.Simulation.StreetType type)
 Core.Game.Net.Street? Core.Game.Net.StreetNetSystem.FindStreet(Sadk.Engine.Simulation.EntityId id)
+Core.Game.Net.StreetKindSet Core.Game.Net.StreetNetSystem.StreetKinds { get; }
 Core.Game.Net.StreetNetSystem.ctor()
 Core.Game.Settlers.Kernels.IStreetNetwork Core.Game.Net.StreetNetSystem.NetworkOf(System.Int32 player)
 Core.Game.Transport.IFlagOverflowRule Core.Game.Net.StreetNetSystem.FlagOverflow { get; }
@@ -2059,10 +2311,27 @@ System.Void Core.Game.Net.StreetPlannerSystem.Save(Sadk.Engine.Simulation.SaveWr
 override System.Void Core.Game.Net.StreetPlannerSystem.Start(Sadk.Engine.Simulation.MatchSetup setup)
 override System.Void Core.Game.Net.StreetPlannerSystem.Update()
 override System.Void Core.Game.Net.StreetPlannerSystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
+type sealed class Core.Game.Net.StreetSearch : Core.Game.Map.Kernels.IAStarStepCost
+Core.Game.Net.StreetKind Core.Game.Net.StreetSearch.Kind { get; }
+Core.Game.Net.StreetNetSystem Core.Game.Net.StreetSearch.Net { get; }
+Core.Game.Net.StreetSearch.ctor(Core.Game.Net.StreetNetSystem net)
+Sadk.Engine.Simulation.EntityId Core.Game.Net.StreetSearch.AllowedStreet { get; }
+Sadk.Engine.Simulation.StreetType Core.Game.Net.StreetSearch.Mode { get; }
+System.Boolean Core.Game.Net.StreetSearch.CanSearch(Core.Game.Map.Kernels.AStarQuery query, System.Int32 arg)
+System.Boolean Core.Game.Net.StreetSearch.InPath(Sadk.Engine.Simulation.MapPos cell)
+System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MapPos>? Core.Game.Net.StreetSearch.PathSoFar { get; }
+System.Int32 Core.Game.Net.StreetSearch.FreeWalkCost(Core.Game.Map.Kernels.AStarQuery query, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
+System.Int32 Core.Game.Net.StreetSearch.GetStepCost(Core.Game.Map.Kernels.AStarQuery query, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
+System.Int32 Core.Game.Net.StreetSearch.Player { get; }
+System.Int32 Core.Game.Net.StreetSearch.State { get; set; }
+System.Void Core.Game.Net.StreetSearch.Clear()
+System.Void Core.Game.Net.StreetSearch.PrepareSearch(Core.Game.Map.Kernels.AStarQuery query)
+System.Void Core.Game.Net.StreetSearch.SetFrom(System.Int32 player, Sadk.Engine.Simulation.StreetType mode, System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MapPos>? pathSoFar, Sadk.Engine.Simulation.EntityId allowedStreet)
 type abstract class Core.Game.Net.StreetSplitLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Net.IStreetSplitRule>, Core.Game.Net.IStreetSplitRule
 protected Core.Game.Net.StreetSplitLayer.ctor(Core.Game.Net.IStreetSplitRule below)
 virtual Sadk.Engine.Simulation.StreetType Core.Game.Net.StreetSplitLayer.HalfType(in Core.Game.Net.StreetSplitQuery query)
 type record struct Core.Game.Net.StreetSplitQuery : System.IEquatable<Core.Game.Net.StreetSplitQuery>
+Core.Game.Net.StreetKind? Core.Game.Net.StreetSplitQuery.Kind { get; init; }
 Core.Game.Net.StreetSplitQuery.ctor(System.Int32 Player, Sadk.Engine.Simulation.StreetType Type, System.Single AverageTraffic)
 Sadk.Engine.Simulation.StreetType Core.Game.Net.StreetSplitQuery.Type { get; init; }
 System.Int32 Core.Game.Net.StreetSplitQuery.Player { get; init; }
@@ -2072,6 +2341,7 @@ protected Core.Game.Net.StreetUpgradeLayer.ctor(Core.Game.Net.IStreetUpgradeRule
 virtual Core.Game.Net.Kernels.StreetOrder Core.Game.Net.StreetUpgradeLayer.Order(in Core.Game.Net.StreetUpgradeQuery query)
 virtual System.Boolean Core.Game.Net.StreetUpgradeLayer.Upgrades(in Core.Game.Net.StreetUpgradeQuery query)
 type record struct Core.Game.Net.StreetUpgradeQuery : System.IEquatable<Core.Game.Net.StreetUpgradeQuery>
+Core.Game.Net.StreetKind? Core.Game.Net.StreetUpgradeQuery.Kind { get; init; }
 Core.Game.Net.StreetUpgradeQuery.ctor(System.Int32 Player, Sadk.Engine.Content.TribeDef? Tribe, Sadk.Engine.Simulation.StreetType Type, System.Single AverageTraffic, Sadk.Engine.Registry.RegistryEntry? SecondCarrier, System.Boolean FirstCarrierValid, System.Boolean SecondCarrierValid, System.Boolean HasOpenOrders)
 Sadk.Engine.Content.TribeDef? Core.Game.Net.StreetUpgradeQuery.Tribe { get; init; }
 Sadk.Engine.Registry.RegistryEntry? Core.Game.Net.StreetUpgradeQuery.SecondCarrier { get; init; }
@@ -5128,7 +5398,6 @@ static System.Int32 Core.Game.Transport.TransportSystem.FlagBlockedMessageType {
 static System.Int32 Core.Game.Transport.TransportSystem.FreePackageDistanceLimit { get; }
 static System.Int32 Core.Game.Transport.TransportSystem.GiveUpLimit { get; }
 static System.Int32 Core.Game.Transport.TransportSystem.RevalidationLimit { get; }
-static System.Int32 Core.Game.Transport.TransportSystem.ShipSiteSize { get; }
 static System.Int32 Core.Game.Transport.TransportSystem.StockScoreFactor { get; }
 static System.String Core.Game.Transport.TransportSystem.FlagBlockedMessage { get; }
 static System.UInt32 Core.Game.Transport.TransportSystem.FreePackagePeriod { get; }

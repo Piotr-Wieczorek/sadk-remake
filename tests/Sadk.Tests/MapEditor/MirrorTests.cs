@@ -161,7 +161,7 @@ public sealed class MirrorTests(ITestOutputHelper output)
                     {
                         var t = plan.TargetOf(1, c);
                         Assert.Equal(HexGrid.Step(t, 1), plan.TargetOf(1, HexGrid.Step(c, 1)));
-                        Assert.Equal(Footprint.Cells(t, 4).ToHashSet(), Footprint.Cells(c, 4).Select(f => plan.TargetOf(1, f)).ToHashSet());
+                        Assert.Equal(PlacementClassSet.Base.Footprint(t, 4).ToHashSet(), PlacementClassSet.Base.Footprint(c, 4).Select(f => plan.TargetOf(1, f)).ToHashSet());
                     }
                 }
             for (int y = 0; y < 4 * height + 1; y += 3)

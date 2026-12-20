@@ -28,13 +28,10 @@ public sealed partial class LogicLibrary
 
     /// <summary>
     /// <c>ConstructionFlags_MatchesPlaceKind</c> S 0052dd80 (lua-runtime.md §3.6.2): no match when the cell lacks bit 6 (military)
-    /// and the mask asks for it; else a match when the mask and the cell share one of the size bits 0..5.
+    /// and the mask asks for it; else a match when the mask and the cell share one of the size bits 0..5 (or a mod's placement
+    /// class bit above them: <see cref="PlacementClassSet.FitsFlags"/>).
     /// </summary>
-    public static bool MatchesPlaceKind(uint cellFlags, uint mask)
-    {
-        if ((cellFlags & 0x40) == 0 && (mask & 0x40) != 0) return false;
-        return (mask & cellFlags & 0x3f) != 0;
-    }
+    public static bool MatchesPlaceKind(uint cellFlags, uint mask) => PlacementClassSet.FitsFlags(cellFlags, unchecked((int)mask));
 
     /// <summary>
     /// <c>logic.map_getTerritoryPlayerId(x, y)</c> S 005b25d0: the territory grid's owner of the cell (−1 for none).
