@@ -7,8 +7,9 @@ namespace Sadk.Engine.Simulation.ReadModel;
 /// thread that holds it, before the patches begin, then kept current by the records' grid patches in record order
 /// (<see cref="Apply"/>, <see cref="GridPatch"/>). Once the host mirrors the grids it is the map <see cref="ShownWorld.Map"/>
 /// returns, so the presentation's grid reads (picks, tooltips, the cursor's construction flags, the fog, the minimap) never reach
-/// the live map; it is as new as the last record the main thread took. A mod's own grid (<see cref="PublishedGrid"/>) is read
-/// with <see cref="Values{T}"/>.
+/// the live map; it is as new as the last record the main thread took. A declared grid layer
+/// (<see cref="IGridLayerType"/>) and a mod's own published grid are read by name (<see cref="Layer{T}"/>,
+/// <see cref="Values{T}"/>).
 /// <para>
 /// As an <see cref="IMapView"/> it answers from the grids of the well-known layers (<see cref="MapLayer.Heights"/>,
 /// <see cref="MapLayer.Patterns"/>, <see cref="MapLayer.GridStates"/>, <see cref="MapLayer.Territory"/>,
@@ -157,6 +158,19 @@ public sealed class GridMirror : IMapView
     public ReadOnlySpan<T> Values<T>(MapLayer layer, int player = -1) where T : unmanaged =>
         grids.TryGetValue(layer, out var m) ? MemoryMarshal.Cast<byte, T>(PlaneOf(m, player)) : ReadOnlySpan<T>.Empty;
 
+    /// <summary>
+    /// <see cref="Values{T}"/> with the size of <typeparamref name="T"/> checked against the grid's values (an exception when it
+    /// differs): the map view's read by name, of the map's own grids and the declared grid layers alike.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ReadOnlySpan<T> Layer<T>(MapLayer layer, int player = -1) where T : unmanaged
+    {
+        if (!grids.TryGetValue(layer, out var m)) return ReadOnlySpan<T>.Empty;
+        if (m.Grid.ElementBytes != System.Runtime.CompilerServices.Unsafe.SizeOf<T>())
+            throw new ArgumentException($"the grid {layer} holds {m.Grid.ElementBytes}-byte values, not {typeof(T).Name}", nameof(layer));
+        return MemoryMarshal.Cast<byte, T>(PlaneOf(m, player));
+    }
+
     ReadOnlySpan<T> Of<T>(Mirrored? m, int player = -1) where T : unmanaged =>
         m is null ? ReadOnlySpan<T>.Empty : MemoryMarshal.Cast<byte, T>(PlaneOf(m, player));
 
@@ -206,4 +220,23 @@ public sealed class GridMirror : IMapView
 
     public EntityId ObjectAt(MapPos c, CellLayer layer) =>
         (int)layer < objects.Length && objects[(int)layer] is { } m ? Of<EntityId>(m)[Index(c)] : EntityId.None;
+
+    // the object layers of the entity kinds asked for that are not the map's own (MapLayer.ObjectsOf), by the kind's name: null
+    // for a kind whose layer is not mirrored
+    readonly Dictionary<string, Mirrored?> kindObjects = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The entity a cell holds in an entity kind's object layer (<see cref="MapLayer.ObjectsOf"/>): the map's own kinds' from
+    /// their layers, another kind's from its declared layer; <see cref="EntityId.None"/> for a kind without one. A kind's layer
+    /// is looked up once.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public EntityId ObjectAt(MapPos c, EntityKind kind)
+    {
+        if (MapLayer.CellLayerOf(kind) is { } own) return ObjectAt(c, own);
+        int i = Index(c);
+        if (!kindObjects.TryGetValue(kind.Name, out var m))
+            kindObjects[kind.Name] = m = Find(MapLayer.ObjectsOf(kind)) is { Grid.ElementBytes: 8 } found ? found : null;
+        return m is null ? EntityId.None : Of<EntityId>(m)[i];
+    }
 }

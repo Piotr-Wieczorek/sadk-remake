@@ -305,7 +305,7 @@ public sealed partial class SimHost : ISimHost
         Log = new CommandLog(world.Setup) { Identity = world.Identity, StartTick = world.LoadedFromSave ? world.BuiltTick : 0 };
         shown = new ShownWorld(world);
         publication = new FramePublication(world, PublisherSet.Of(world.Catalog), options.Fences);
-        patcher = new GridPatcher(world.Catalog.Grids.Select(t => (PublishedGrid)Activator.CreateInstance(t, nonPublic: true)!));
+        patcher = new GridPatcher(world.GridLayers.Published);
         // what the world's build emitted is published with the first frame
         var events = world.TakeEvents();
         if (events.Length > 0) built = new TickRecord(-1, true, events, null, 0);

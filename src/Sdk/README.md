@@ -744,15 +744,55 @@ public sealed partial class RouteViewSnapshot
 A snapshot is valid for the frame it was read from: keep the id, not the view, across frames (in debug builds and tests a
 snapshot read after its frame moved on throws). Until a view's group is switched over, the game still reads it live.
 
-**Your own grid.** A per-cell layer of your simulation part travels to the interface as patches in the tick records, as the
-map's own grids do (heights, grid states, exploration, construction flags, the object layers): derive from `PublishedGrid` (or
-`MapSpanGrid<T>` for a span of `IMapView`), mark it `[PublishedGrid]` and give it a constructor without parameters. Its changes
+**Your own grid layer.** Per-cell state of the map is a declared grid layer: one value of an unmanaged type per cell (or per
+vertex of the height grid), for the map or per player slot. You declare it by name; the world keeps the values, sized to the
+map, saves them, writes them into the state hash and the lockstep's check, sends their changes as grid patches in the tick
+records and mirrors them on the main thread, as it does the map's own grids:
+
+```csharp
+[SlotImplementation("alchemy.heat")]                       // an int per cell
+public sealed class Heat : GridLayerType<int>;
+
+[SlotImplementation("alchemy.scent")]                      // a byte per cell and player
+public sealed class Scent : GridLayerType<byte> { public override bool PerPlayer => true; }
+
+[SimSystem("alchemy.fire")]
+public sealed class Fire : SimSystem
+{
+    GridLayer<int>? heat;
+
+    public override void Update()
+    {
+        heat ??= World.GridLayers.Layer<int>("alchemy.heat");   // fetched once, kept for the match
+        heat.Set(cell, heat.At(cell) + 1);                      // a write marks its cell for the patches
+        heat.Fill(GridRect.Around(cell, 3), 0);                 // and so does a rectangle
+    }
+}
+```
+
+A plane is made when it is first written and reads as zeros until then, so a per-player layer costs memory only for the
+players you write it for. A bulk write takes the plane with the rectangle it changes (`heat.Write(rect)`). The interface reads
+the mirror's copy by name, current with the frame shown: `c.World.Map.Layer<int>(new MapLayer("alchemy.heat"))` (a player's
+plane with `Layer<byte>(new MapLayer("alchemy.scent"), player)`); the same call on the live map in the simulation reads any grid
+of the map by name, the map's own (`MapLayer.Heights`, `MapLayer.ConstructionFlags`) among them. A save of a set without your
+mod skips your planes with a warning. Pick an unmanaged element type (no reference inside) and a name of your own: the load
+refuses a layer that takes a name of the map's grids.
+
+An entity kind of your own gets an object layer (one entity id per cell, as the map's flags, buildings, streets and deposits
+have theirs) by declaring a layer of `EntityId` under the kind's name: `[SlotImplementation("objects.wagons.wagon")]` for the
+kind `wagons.wagon` (`MapLayer.ObjectsOf(kind)` gives the name). Your system writes it through
+`World.GridLayers.ObjectsOf(kind)`; anyone reads it with `map.ObjectAt(cell, kind)`, which answers the map's own kinds from
+their layers.
+
+**A grid you keep yourself.** A grid whose values live elsewhere (derived from your own state, recomputed) can still travel
+to the interface as patches: derive from `PublishedGrid` (or `MapSpanGrid<T>` for a span of `IMapView`), mark it
+`[PublishedGrid]` and give it a constructor without parameters. Its saving and hashing are yours. Its changes
 come from a `MapChanged` of its layer, or, when your writers announce nothing, from `TakeChanges`, where you hand over the
-rectangles your own dirty tracking collected (no state of the game: neither saved nor in a checksum):
+rectangles your own dirty tracking collected (`DirtyTiles`; no state of the game: neither saved nor in a checksum):
 
 ```csharp
 [PublishedGrid]
-sealed class HeatGrid() : PublishedGrid(new MapLayer("alchemy.heat"), sizeof(int))
+sealed class RangeGrid() : PublishedGrid(new MapLayer("alchemy.range"), sizeof(int))
 {
     public override (int Width, int Height) Size(IWorldView live) => live.View<IAlchemyView>() is { } a ? (a.Width, a.Height) : (0, 0);
     public override void Copy(IWorldView live, GridRect rect, int player, Span<byte> into) => /* rect's values, row by row */;
@@ -760,8 +800,8 @@ sealed class HeatGrid() : PublishedGrid(new MapLayer("alchemy.heat"), sizeof(int
 }
 ```
 
-The interface reads its copy from the grid mirror, kept current record by record: `((ShownWorld)host.World).Grids?.Values<int>(new
-MapLayer("alchemy.heat"))`; `World.Map` in a match is that mirror too, so `ObjectAt`, `IsExplored` and `ConstructionFlagsAt` never
+The interface reads its copy from the grid mirror by name, as a declared layer's: `c.World.Map.Layer<int>(new
+MapLayer("alchemy.range"))`; `World.Map` in a match is that mirror, so `ObjectAt`, `IsExplored` and `ConstructionFlagsAt` never
 reach the live map.
 
 **Asking a question.** A rule evaluated against the world (may this be placed, why is this action blocked, where is the
@@ -4123,35 +4163,37 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ConstructionChanged`, `DepositDepleted`, `DepositGrowthChanged` (since 0.3), `DepositShown`, `EntityAdded`,
   `EntityId`, `EntityKind`, `EntityRemoved`, `EntityStateChanged`, `EventDispatcher` (since 0.4), `FightChanged`,
   `FightEnded`, `FightOutcome`, `FightPhase`, `FinePos`, `FlagLinkView`, `FlagStackView`, `GameCommandAttribute`,
-  `GameRuleAttribute`, `GarrisonChanged`, `GoodBalance`, `GoodFlagChanged`, `GridBits`, `GridRect`,
-  `GroupMembershipLayer`, `GroupMembershipQuery`, `HarbourLinked`, `HexGrid`, `HitpointsChanged`, `IActionTimerView`,
-  `IArrangementEntryView`, `IArrangementGroupView`, `IAttackQueries`, `IBuildingBuffsView`, `IBuildingPlacementQueries`,
-  `IBuildingView`, `ICommandHandler`, `IComponentKindOwner` (since 0.4), `IComponentStateView<TView>`, `IComponentType`,
-  `IComponentView`, `IEntityView`, `IEventSubscription` (since 0.4), `IFightListView`, `IFightView`, `IFlagView`,
-  `IGameCommand`, `IGroupMembershipRule`, `IGrowthView`, `IInspectable`, `IMapInfoView`, `IMapMove` (since 0.3),
-  `IMapScriptView`, `IMapSectionSource` (since 0.3), `IMapView`, `IMilitaryBuildingView`, `IMilitaryQueries`,
-  `IMotionView`, `INamedSlotUseCheck`, `INavyQueries`, `IPackageCargoView`, `IPackageView`, `IPlacementRule`,
-  `IPlayerBuildingsView`, `IPlayerContactsView`, `IPlayerSettingsView`, `IPlayerStockView`, `IProductAmountRule`,
-  `IRenderInputSource` (since 0.3), `ISacrificesView`, `ISaveSection`, `ISessionView` (since 0.3), `ISettlerView`,
-  `ISettlerWorkView`, `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`, `ISoldierView`,
-  `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`,
-  `IWorkBehaviourView`, `IWorldView`, `Layer<TContract>` (since 0.3), `MapChanged`, `MapContent` (since 0.3),
-  `MapContentRow` (since 0.3), `MapLayer`, `MapPos`, `MapRef` (since 0.3), `MapSectionType` (since 0.3), `MatchDecided`,
-  `MatchSettingAttribute`, `MatchSettings`, `MatchSetup` (since 0.3), `MatchSlot` (since 0.3), `MessagePosted`,
-  `MissingTribeException` (since 0.3), `ModState` (since 0.4), `ModStates` (since 0.4), `MotionSample.PathCount`,
-  `MotionSample.PathIndex`, `MotionSample.PathStart`, `MotionSample.PathTarget`, `NamedAttribute`,
-  `NamedContractAttribute`, `NamedImplementations`, `NetTickCheck` (since 0.3), `NetTickLengthChanged`,
-  `PackageHolderChanged` (since 0.3), `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`,
-  `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `PresentationRules` (since 0.4),
-  `ProductAmountLayer`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`,
-  `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RuleSlot<T>` (since 0.3), `RunningSacrificeInfo`,
-  `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`,
-  `SavePart` (since 0.3), `SaveReader`, `SaveSectionAttribute` (since 0.3), `SaveWriter`, `SavedAttribute`,
-  `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`, `SettlerLookChanged`, `SettlerPathChanged`,
-  `SettlerProfessionChanged`, `SettlerRenderInputs`, `SettlerRenderInputsChanged`, `SettlerRoute`,
-  `ShipRenderInputs` (since 0.3), `ShipRenderInputsChanged` (since 0.3), `ShipRouteServedChanged` (since 0.3),
-  `SimBinaryReader` (since 0.3), `SimBinaryWriter` (since 0.3), `SimEvent`, `SimRandom`, `SimSystem`,
-  `SimSystemAttribute`, `SiteStockChanged` (since 0.3), `SlotAttribute` (since 0.4),
+  `GameRuleAttribute`, `GarrisonChanged`, `GoodBalance`, `GoodFlagChanged`, `GridBits`, `GridExtent` (since 0.4),
+  `GridLayer` (since 0.4), `GridLayer<T>` (since 0.4), `GridLayerStore` (since 0.4), `GridLayerType<T>` (since 0.4),
+  `GridLayerTypes` (since 0.4), `GridRect`, `GroupMembershipLayer`, `GroupMembershipQuery`, `HarbourLinked`, `HexGrid`,
+  `HitpointsChanged`, `IActionTimerView`, `IArrangementEntryView`, `IArrangementGroupView`, `IAttackQueries`,
+  `IBuildingBuffsView`, `IBuildingPlacementQueries`, `IBuildingView`, `ICommandHandler`,
+  `IComponentKindOwner` (since 0.4), `IComponentStateView<TView>`, `IComponentType`, `IComponentView`, `IEntityView`,
+  `IEventSubscription` (since 0.4), `IFightListView`, `IFightView`, `IFlagView`, `IGameCommand`,
+  `IGridLayerType` (since 0.4), `IGroupMembershipRule`, `IGrowthView`, `IInspectable`, `IMapInfoView`,
+  `IMapMove` (since 0.3), `IMapScriptView`, `IMapSectionSource` (since 0.3), `IMapView`, `IMilitaryBuildingView`,
+  `IMilitaryQueries`, `IMotionView`, `INamedSlotUseCheck`, `INavyQueries`, `IPackageCargoView`, `IPackageView`,
+  `IPlacementRule`, `IPlayerBuildingsView`, `IPlayerContactsView`, `IPlayerSettingsView`, `IPlayerStockView`,
+  `IProductAmountRule`, `IRenderInputSource` (since 0.3), `ISacrificesView`, `ISaveSection`, `ISessionView` (since 0.3),
+  `ISettlerView`, `ISettlerWorkView`, `IShipRouteView`, `IShipView`, `ISlotUseCheck`, `ISoldierTrainingView`,
+  `ISoldierView`, `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`,
+  `IVictoryView`, `IWorkBehaviourView`, `IWorldView`, `Layer<TContract>` (since 0.3), `MapChanged`,
+  `MapContent` (since 0.3), `MapContentRow` (since 0.3), `MapLayer`, `MapPos`, `MapRef` (since 0.3),
+  `MapSectionType` (since 0.3), `MatchDecided`, `MatchSettingAttribute`, `MatchSettings`, `MatchSetup` (since 0.3),
+  `MatchSlot` (since 0.3), `MessagePosted`, `MissingTribeException` (since 0.3), `ModState` (since 0.4),
+  `ModStates` (since 0.4), `MotionSample.PathCount`, `MotionSample.PathIndex`, `MotionSample.PathStart`,
+  `MotionSample.PathTarget`, `NamedAttribute`, `NamedContractAttribute`, `NamedImplementations`,
+  `NetTickCheck` (since 0.3), `NetTickLengthChanged`, `PackageHolderChanged` (since 0.3), `PackagePile`,
+  `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`,
+  `PlayerRenamed`, `PresentationRules` (since 0.4), `ProductAmountLayer`, `ProductAmountQuery`, `ProductionChanged`,
+  `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`,
+  `RuleSlot<T>` (since 0.3), `RunningSacrificeInfo`, `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`,
+  `SacrificeStateKind`, `SaveLoad`, `SavePart` (since 0.3), `SaveReader`, `SaveSectionAttribute` (since 0.3),
+  `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`,
+  `SettlerLookChanged`, `SettlerPathChanged`, `SettlerProfessionChanged`, `SettlerRenderInputs`,
+  `SettlerRenderInputsChanged`, `SettlerRoute`, `ShipRenderInputs` (since 0.3), `ShipRenderInputsChanged` (since 0.3),
+  `ShipRouteServedChanged` (since 0.3), `SimBinaryReader` (since 0.3), `SimBinaryWriter` (since 0.3), `SimEvent`,
+  `SimRandom`, `SimSystem`, `SimSystemAttribute`, `SiteStockChanged` (since 0.3), `SlotAttribute` (since 0.4),
   `SlotImplementationAttribute` (since 0.4), `SlotKind` (since 0.3), `SlotKinds` (since 0.3),
   `SlotSettingAttribute` (since 0.4), `SlotUseSite` (since 0.4), `SlotUses` (since 0.4), `SoldierFightLinkChanged`,
   `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`, `SpawnTriggered`, `SpeedChanged`,
@@ -4159,13 +4201,13 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`, `TrainingChanged`, `UniqueIds`,
   `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`,
   `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`, `WorldBuildPhase`
-- `Sadk.Engine.Simulation.ReadModel`: `FramePublication`, `FrameSnapshot`, `GridChange`, `GridMirror`, `GridPatch`,
-  `GridPatcher`, `IWorldFrame`, `IWorldQuery<TResult>`, `IWorldRefill` (since 0.3), `IWorldRefill<TResult>` (since 0.3),
-  `MapSpanGrid<T>`, `PublishedAttribute`, `PublishedGrid`, `PublishedGridAttribute`, `PublishedOverAttribute`,
-  `PublisherSet`, `QueryTicket`, `QueryTicket<TResult>`, `ReadsWorldAttribute` (since 0.3), `SharedWithFramesAttribute`,
-  `ShownWorld`, `StandingQuery`, `StandingQuery<TResult>`, `ViewList<T>`, `ViewPublisher`,
-  `ViewPublisher<TView, TSnapshot>`, `ViewPublisherAttribute`, `WorldFrame`, `WorldQuery` (since 0.3),
-  `WorldRead<TResult>` (since 0.3)
+- `Sadk.Engine.Simulation.ReadModel`: `DirtyTiles` (since 0.4), `FramePublication`, `FrameSnapshot`, `GridChange`,
+  `GridMirror`, `GridPatch`, `GridPatcher`, `IWorldFrame`, `IWorldQuery<TResult>`, `IWorldRefill` (since 0.3),
+  `IWorldRefill<TResult>` (since 0.3), `MapSpanGrid<T>`, `PublishedAttribute`, `PublishedGrid`,
+  `PublishedGridAttribute`, `PublishedOverAttribute`, `PublisherSet`, `QueryTicket`, `QueryTicket<TResult>`,
+  `ReadsWorldAttribute` (since 0.3), `SharedWithFramesAttribute`, `ShownWorld`, `StandingQuery`,
+  `StandingQuery<TResult>`, `ViewList<T>`, `ViewPublisher`, `ViewPublisher<TView, TSnapshot>`, `ViewPublisherAttribute`,
+  `WorldFrame`, `WorldQuery` (since 0.3), `WorldRead<TResult>` (since 0.3)
 - `Sadk.Formats.Binary`: `LittleEndianReader` (since 0.3), `LittleEndianWriter` (since 0.3), `TaggedReader` (since 0.3),
   `TaggedWriter` (since 0.3)
 - `Sadk.Formats.Install`: `BareNameIndex` (since 0.4)

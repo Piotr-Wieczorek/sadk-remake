@@ -111,6 +111,25 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
     public EntityId ObjectAt(MapPos c, CellLayer layer) => layers[(int)layer][Index(c)];
 
     /// <summary>
+    /// The entity a cell holds in an entity kind's object layer (<see cref="MapLayer.ObjectsOf"/>): the map's own for its kinds,
+    /// a declared layer for a mod's (<see cref="GridLayerStore.ObjectsOf"/>); <see cref="EntityId.None"/> for a kind without one.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public EntityId ObjectAt(MapPos c, EntityKind kind)
+    {
+        if (MapLayer.CellLayerOf(kind) is { } own) return ObjectAt(c, own);
+        int i = Index(c);
+        return World.GridLayers.ObjectsOf(kind) is { } layer ? layer.Values()[i] : EntityId.None;
+    }
+
+    /// <summary>
+    /// A grid of the map by its name (<see cref="GridLayerStore.Read{T}"/>): one of the map's own or a declared layer
+    /// (<see cref="World.GridLayers"/>), a dictionary lookup.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ReadOnlySpan<T> Layer<T>(MapLayer layer, int player = -1) where T : unmanaged => World.GridLayers.Read<T>(layer, player);
+
+    /// <summary>
     /// The objects of a layer on the cells of one row, by column.
     /// </summary>
     public ReadOnlySpan<EntityId> ObjectsInRow(int y, CellLayer layer) => layers[(int)layer].AsSpan(y * Width, Width);

@@ -127,6 +127,13 @@ public sealed partial class World
             Components.Save(ext);
             extensions.Add((ComponentStore.SectionId, ext.ToArray()));
         }
+        // the declared grid layers' planes, only while one is held (GridLayerStore)
+        if (GridLayers.HasHeld)
+        {
+            var ext = new SaveWriter(0x400);
+            GridLayers.Save(ext);
+            extensions.Add((GridLayerStore.SectionId, ext.ToArray()));
+        }
         SaveGame.WriteRemakePart(w, this, extensions, tails);
         saveCapacity = SaveCapacityAfter(w.Length);
         return w.ToArray();
@@ -297,8 +304,13 @@ public sealed partial class World
             Components.Load(components, load);
             components.ExpectEnd($"the extension section {ComponentStore.SectionId}");
         }
+        if (save.Extension(GridLayerStore.SectionId, Registry) is { } grids)
+        {
+            GridLayers.Load(grids, load);
+            grids.ExpectEnd($"the extension section {GridLayerStore.SectionId}");
+        }
         foreach (var id in save.Extensions.Keys)
-            if (id != ComponentStore.SectionId && (SystemById(id) is not { } owner || !IsSection(owner, SavePart.Extension)))
+            if (id != ComponentStore.SectionId && id != GridLayerStore.SectionId && (SystemById(id) is not { } owner || !IsSection(owner, SavePart.Extension)))
                 load.Warn($"the save's section of {id} has no system in this mod set: skipped");
         // what the save ran with (its mods, systems, rules, startup settings): a mod set that differs plays on by its own,
         // which differs from the saved match from here on (docs/remake/mods.md §10, §14 item 7)
@@ -352,8 +364,9 @@ public sealed partial class World
     /// <summary>
     /// The state hash of the world's own values (<see cref="HeadPart"/>: the tick, the random generator, the session's values and the
     /// unique id counter; not what the match's mods and settings add, which the first part of the lockstep's check holds besides), then
-    /// of each system's whole state (<see cref="SimSystem.WriteState"/> with its <c>[Saved]</c> members) in tick order: where two worlds
-    /// that should be equal differ, also two of different rule layers that walk alike.
+    /// of each system's whole state (<see cref="SimSystem.WriteState"/> with its <c>[Saved]</c> members) in tick order, then, in a match
+    /// that declares grid layers, theirs (<see cref="GridLayerStore.CheckPart"/>): where two worlds that should be equal differ, also two
+    /// of different rule layers that walk alike.
     /// </summary>
     public IReadOnlyList<(string Id, uint Hash)> ComputeStateHashes()
     {
@@ -371,6 +384,10 @@ public sealed partial class World
             WriteSystemState(systems[i], w);
             result[i + 1] = (systems[i].Id, w.Value);
         }
-        return result;
+        if (!GridLayers.Active) return result;
+        // the declared grid layers' part, after the systems': a match without one has the parts it had
+        w.Reset();
+        GridLayers.Write(w);
+        return [.. result, (GridLayerStore.CheckPart, w.Value)];
     }
 }

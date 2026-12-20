@@ -248,6 +248,36 @@ public readonly record struct MapLayer(string Name)
     public static MapLayer Objects(CellLayer layer) => objectLayers[(int)layer];
 
     /// <summary>
+    /// The prefix of an object layer's name: <c>objects.</c> and the entity kind's name (<see cref="ObjectsOf"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public const string ObjectsPrefix = "objects.";
+
+    /// <summary>
+    /// The object layer of an entity kind (<c>objects.&lt;kind&gt;</c>, one entity id per cell): for the map's own kinds (flag,
+    /// building, street, deposit) the layer of <see cref="Objects(CellLayer)"/>, for a mod's kind the grid layer the mod declares
+    /// under that name with values of <see cref="EntityId"/> (<see cref="IGridLayerType"/>, <c>objects.wagons.wagon</c> for the
+    /// kind <c>wagons.wagon</c>). Read with <see cref="IMapView.ObjectAt(MapPos, EntityKind)"/>. A new name for another kind (a
+    /// string each call): fetch it once where it is asked often.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static MapLayer ObjectsOf(EntityKind kind) => CellLayerOf(kind) is { } layer ? objectLayers[(int)layer] : new(ObjectsPrefix + kind.Name);
+
+    /// <summary>
+    /// The map's own object layer of an entity kind (flag, building, street, deposit), null for any other kind (a geologist's
+    /// dig reservation has a layer but no kind).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static CellLayer? CellLayerOf(EntityKind kind) => kind.Name switch
+    {
+        "flag" => CellLayer.Flag,
+        "building" => CellLayer.Building,
+        "street" => CellLayer.Street,
+        "deposit" => CellLayer.Deposit,
+        _ => null,
+    };
+
+    /// <summary>
     /// The continent partition was computed anew (<c>NMap::Continents::Rebuild</c> S 00679430; announced over the whole map, a
     /// remake addition: the original notifies nobody).
     /// </summary>

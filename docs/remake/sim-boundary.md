@@ -434,7 +434,8 @@ answered at the simulation thread's next service point between two ticks and han
 pause, the local time scale, a save, the log's end.
 
 **Grid patches** [implemented]. A grid published as patches (`PublishedGrid`, `[PublishedGrid]`, an open registry the catalog
-fills) travels in the records: for each `MapChanged` of its layer, and for each rectangle its own dirty tracking reports
+fills, and each grid layer the mod set declares, mod-api.md M7: the world lists them by name, `GridLayerStore.Published`, which
+the host's patcher takes) travels in the records: for each `MapChanged` of its layer, and for each rectangle its own dirty tracking reports
 (`PublishedGrid.TakeChanges`, for writers that announce nothing), the host copies the changed rectangle's values into a rented
 buffer (`TickRecord.Grids`, `GridPatch`), returned to the pool two advances later as the motion samples' arrays are; a
 `MapChanged(Reinitialised)` sends every grid whole, a per-player grid's change for player −1 every slot's plane. Made only with
@@ -446,8 +447,8 @@ buffer (`TickRecord.Grids`, `GridPatch`), returned to the pool two advances late
   slot; the mirror holds a slot's plane only once it is not all zero: a slot no one plays reads as zeros from a buffer the
   mirror shares, `GridMirror.PlaneBytes`) and the five object layers (`MapLayer.Objects(CellLayer)`). Ground resources, continents, exploration and construction
   flags announce their changes with `MapChanged`; the grid states and the object layers are written a cell at a time without a
-  notice (the original's `MapModifier` writers), so the map marks the 16 × 16 tile of every write (`DirtyCells`) and hands the
-  changed tiles over after each record. The tracking is no state of the game: neither saved nor in the state hash, and the
+  notice (the original's `MapModifier` writers), so the map marks the 16 × 16 tile of every write (`DirtyTiles`) and hands the
+  changed tiles over after each record; a declared grid layer's writes mark theirs the same way. The tracking is no state of the game: neither saved nor in the state hash, and the
   simulation never reads it (`TheMirrorFollowsAFreeGameRecordByRecord` compares the state hash with a run without patches).
 - *The grid mirror* (`GridMirror`, an `IMapView`): `SimHost.MirrorGrids` copies every published grid from the world, turns the
   patches on and shows the mirror as `ShownWorld.Map`; the main thread applies each frame's records' patches in record order as
@@ -456,8 +457,8 @@ buffer (`TickRecord.Grids`, `GridPatch`), returned to the pool two advances late
   on each `MapChanged`, the grid states from their patches), `MinimapPixels` and `MinimapView`, `BuildOverlayBlocks` and the
   cursor's construction flags (`BuildController`), `ObjectAt` at picks, tooltips and the planner's start flag
   (`SelectionRules`, `WorldTooltip`, `StreetBuildMode.IsValid`), `IsExplored` at picks, the pointer and effects (`WorldPicks`,
-  `WorldPointer`, `SceneEffects`), the feeds' water cell and street lookups, and SadkMcp's map tools. A mod's own grid is read
-  with `GridMirror.Values<T>(layer, player)`. Measured [known] (Debug, the test machine): steinfjord with its computer players,
+  `WorldPointer`, `SceneEffects`), the feeds' water cell and street lookups, and SadkMcp's map tools. A declared grid layer and a
+  mod's own published grid are read by name (`IMapView.Layer<T>(layer, player)`, `GridMirror.Values<T>`). Measured [known] (Debug, the test machine): steinfjord with its computer players,
   178 patches in 1,500 ticks. The map editor's still world has no host: its relay reads the live map.
 - *Standing queries* (`Core.Game.ReadModel.Queries`): the action panel's availability and block reasons through
   `MenuSelection.Answer` (a question keyed by the static delegate that makes it, watched while the selection's target and game

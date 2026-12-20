@@ -82,6 +82,32 @@ public interface IMapView
     /// The entity a cell holds in one of its object layers, or <see cref="EntityId.None"/>.
     /// </summary>
     EntityId ObjectAt(MapPos c, CellLayer layer);
+
+    /// <summary>
+    /// A grid of the map by its name, row by row (cells, or vertices for a grid of the height grid): one of the map's own
+    /// (<see cref="MapLayer.Heights"/>, <see cref="MapLayer.GridStates"/>, <see cref="MapLayer.Exploration"/>, …) or a layer a mod
+    /// declares (<see cref="IGridLayerType"/>), <paramref name="player"/>'s plane of a per-player grid. On the live map the
+    /// world's values (<see cref="GridLayerStore.Read{T}"/>), on the main thread the grid mirror's copy. Empty for a name no grid
+    /// has and for a player outside a per-player grid's planes; an exception when the grid's values are not of
+    /// <typeparamref name="T"/>'s size. Empty by default.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    ReadOnlySpan<T> Layer<T>(MapLayer layer, int player = -1) where T : unmanaged => ReadOnlySpan<T>.Empty;
+
+    /// <summary>
+    /// The entity a cell holds in the object layer of an entity kind (<see cref="MapLayer.ObjectsOf"/>): the map's own for its
+    /// kinds (<see cref="ObjectAt(MapPos, CellLayer)"/>), a mod's declared layer for its kind; <see cref="EntityId.None"/> for a
+    /// kind without one. A cell outside the map is refused as by the read of a <see cref="CellLayer"/>.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    EntityId ObjectAt(MapPos c, EntityKind kind)
+    {
+        if (MapLayer.CellLayerOf(kind) is { } own) return ObjectAt(c, own);
+        if (!InMap(c)) throw new ArgumentOutOfRangeException(nameof(c), c, $"outside the {Width} × {Height} map");
+        var objects = Layer<EntityId>(MapLayer.ObjectsOf(kind));
+        int i = c.Y * Width + c.X;
+        return i < objects.Length ? objects[i] : EntityId.None;
+    }
 }
 
 /// <summary>

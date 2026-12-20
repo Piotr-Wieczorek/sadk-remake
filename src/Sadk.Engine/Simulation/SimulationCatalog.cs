@@ -68,7 +68,8 @@ public sealed class SimulationCatalog
     public IReadOnlyList<Type> Publishers { get; }
 
     /// <summary>
-    /// The grids the read model sends as patches (<see cref="ReadModel.PublishedGridAttribute"/>), in the same order.
+    /// The grids the read model sends as patches (<see cref="ReadModel.PublishedGridAttribute"/>), in the same order; a world
+    /// publishes one of each and its declared grid layers (<see cref="GridLayerStore.Published"/>).
     /// </summary>
     public IReadOnlyList<Type> Grids { get; }
 
@@ -259,6 +260,7 @@ public sealed class SimulationCatalog
             foreach (var (name, h) in handlers.Entries)
                 if (!commands.TryGet(name, out _))
                     diagnostics.Error(h.Owner, $"{h.Type.FullName} handles the command {name}, which no loaded mod declares");
+        GridLayerTypes.Check(named, grids, diagnostics);
         var builtIn = new HashSet<string>(sourceList.Where(m => m.BuiltIn).Select(m => m.Owner), StringComparer.Ordinal);
         var extendedBy = (matchSet ?? Array.Empty<(string, string)>()).Select(m => m.Id).Where(id => !builtIn.Contains(id)).ToList();
         return new SimulationCatalog(commands, ordered, diagnostics, PhaseOrders(ordered, diagnostics), rules, named,

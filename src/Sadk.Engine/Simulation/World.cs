@@ -179,6 +179,7 @@ public sealed partial class World : IWorldView
         }
         providers = CapabilityArray<IEntityProvider>();
         Components = new ComponentStore(this);
+        GridLayers = new GridLayerStore(this);
         inputMap = map;
         loading = inputs?.Save;
         Build(map, inputs?.Script);
@@ -549,6 +550,13 @@ public sealed partial class World : IWorldView
     public ComponentStore Components { get; }
 
     /// <summary>
+    /// The map's grid layers by name (docs/remake/mod-api.md M7): the map's own grids and the layers the mod set declares
+    /// (<see cref="IGridLayerType"/>), whose values the store keeps, saves, hashes and publishes as grid patches.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public GridLayerStore GridLayers { get; }
+
+    /// <summary>
     /// Builds the world: <c>NLogic::System::SetUp</c> S 005280a0, then, with a map, <c>Game_LoadWorldFromDescriptor</c>
     /// S 005ac770 as the build phases in their order. [TODO] S 005280a0, S 005ac770: completeness not audited.
     /// </summary>
@@ -573,6 +581,7 @@ public sealed partial class World : IWorldView
         Emit(new WorldBuildBegin(map.Info.Name, map.Width, map.Height));
         LoadLogic(map);
         Run(WorldBuildPhase.LoadMap, build);
+        GridLayers.EnsureSized();   // the declared grid layers take the map's size (nothing without one)
         Run(WorldBuildPhase.MapScript, build);
         LoadSaveLogic(build);
         Run(WorldBuildPhase.PostLoad, build);
@@ -717,15 +726,16 @@ public sealed partial class World : IWorldView
 
     /// <summary>
     /// The parts of the lockstep's check (<see cref="ComputeNetTickCheck"/>, docs/remake/multiplayer.md §6), in the order of their
-    /// turns: first <c>world</c>, the world's own values (<see cref="WriteHead"/>), then every system of the match by its id in
+    /// turns: first <c>world</c>, the world's own values (<see cref="WriteHead"/>), then, in a match that declares grid layers,
+    /// <c>world.grids</c> (<see cref="GridLayerStore.CheckPart"/>, in pieces by the map's area), then every system of the match by its id in
     /// ordinal order, a mod's as any other; a system whose state comes in pieces (<see cref="SimSystem.StatePieces"/>) has a part per
     /// piece, <c>&lt;id&gt;/0</c>, <c>&lt;id&gt;/1</c>, .. The order is the ids', not the tick's or the catalog's, so it is the same
     /// on every peer whatever order the mods were registered in; it is fixed for the match (the systems and their pieces are).
     /// </summary>
     public IReadOnlyList<string> CheckParts => checkParts ??= BuildCheckParts();
 
-    // the parts in their turns; per part its system (null for the world's own values), its piece (-1: the system's whole state)
-    // and the system's number of pieces
+    // the parts in their turns; per part its system (null for the world's own values and the declared grid layers), its piece
+    // (-1: the system's whole state, or the world's own values) and the number of pieces
     string[]? checkParts;
     (SimSystem? System, int Piece, int Pieces)[]? checkOwners;
 
@@ -733,6 +743,16 @@ public sealed partial class World : IWorldView
     {
         var parts = new List<string> { HeadPart };
         var owners = new List<(SimSystem?, int, int)> { (null, -1, 1) };
+        // the declared grid layers (GridLayerStore), in pieces by the map's area: no part while the match declares none
+        if (GridLayers.Active)
+        {
+            int layerPieces = GridLayers.Pieces;
+            for (int k = 0; k < layerPieces; k++)
+            {
+                parts.Add(layerPieces == 1 ? GridLayerStore.CheckPart : $"{GridLayerStore.CheckPart}/{k}");
+                owners.Add((null, k, layerPieces));
+            }
+        }
         foreach (var s in systems.OrderBy(s => s.Id, StringComparer.Ordinal))
         {
             int pieces = s.StatePieces;
@@ -786,8 +806,11 @@ public sealed partial class World : IWorldView
         w.Reset();
         switch (checkOwners![part])
         {
-            case (null, _, _):
+            case (null, < 0, _):
                 WriteHead(w);
+                break;
+            case (null, var piece, var pieces):
+                GridLayers.WritePiece(piece, pieces, w);
                 break;
             case ({ } system, < 0, _):
                 WriteSystemState(system, w);
@@ -853,7 +876,8 @@ public sealed partial class World : IWorldView
     /// The hash of the whole state in one value (sim-boundary.md §10, the state fence; a replay's end, the tests' determinism
     /// checks): the tick, the random generator, the session's values, what the match's mods and settings add, every system's
     /// <see cref="SimSystem.WriteState"/> with its <c>[Saved]</c> members in tick order (the map's grids and entities included), then
-    /// the unique id counter. <see cref="ComputeStateHashes"/> gives the same state per part.
+    /// the unique id counter, the components no system owns and the declared grid layers (<see cref="GridLayers"/>: nothing while
+    /// the match declares none). <see cref="ComputeStateHashes"/> gives the same state per part.
     /// </summary>
     public uint ComputeStateHash()
     {
@@ -865,6 +889,7 @@ public sealed partial class World : IWorldView
         foreach (var s in systems) WriteSystemState(s, w);
         Ids.WriteChecksum(w);
         Components.Write(w, state: true);
+        GridLayers.Write(w);
         return w.Value;
     }
 }

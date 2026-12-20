@@ -1109,6 +1109,7 @@ Core.Game.Map.MapSystem.ctor()
 Core.Game.Map.PlacementClassSet Core.Game.Map.MapSystem.PlacementClasses { get; }
 Sadk.Engine.Simulation.CellResource Core.Game.Map.MapSystem.ResourceAt(Sadk.Engine.Simulation.MapPos c)
 Sadk.Engine.Simulation.EntityId Core.Game.Map.MapSystem.ObjectAt(Sadk.Engine.Simulation.MapPos c, Sadk.Engine.Simulation.CellLayer layer)
+Sadk.Engine.Simulation.EntityId Core.Game.Map.MapSystem.ObjectAt(Sadk.Engine.Simulation.MapPos c, Sadk.Engine.Simulation.EntityKind kind)
 Sadk.Engine.Simulation.GridRect Core.Game.Map.MapSystem.All { get; }
 System.Boolean Core.Game.Map.MapSystem.HasBits(Sadk.Engine.Simulation.MapPos c, System.UInt32 mask)
 System.Boolean Core.Game.Map.MapSystem.HasUnexploredInRadius(Sadk.Engine.Simulation.MapPos cell, System.Int32 player, System.Int32 radius)
@@ -1136,6 +1137,7 @@ System.ReadOnlySpan<System.Int32> Core.Game.Map.MapSystem.Heights { get; }
 System.ReadOnlySpan<System.Int32> Core.Game.Map.MapSystem.Patterns { get; }
 System.ReadOnlySpan<System.Int32> Core.Game.Map.MapSystem.Territory { get; }
 System.ReadOnlySpan<System.UInt32> Core.Game.Map.MapSystem.GridStates { get; }
+System.ReadOnlySpan<T> Core.Game.Map.MapSystem.Layer<T>(Sadk.Engine.Simulation.MapLayer layer, System.Int32 player = -1)
 System.UInt32 Core.Game.Map.MapSystem.ConstructionFlagsAt(Sadk.Engine.Simulation.MapPos c, System.Int32 player)
 System.UInt32 Core.Game.Map.MapSystem.GridStateAt(Sadk.Engine.Simulation.MapPos c)
 System.UInt32 Core.Game.Map.MapSystem.LandCellCount { get; }
@@ -12771,6 +12773,51 @@ static System.UInt32 Sadk.Engine.Simulation.GridBits.ShipTile { get; }
 static System.UInt32 Sadk.Engine.Simulation.GridBits.Shore { get; }
 static System.UInt32 Sadk.Engine.Simulation.GridBits.Street { get; }
 static System.UInt32 Sadk.Engine.Simulation.GridBits.Water { get; }
+type enum Sadk.Engine.Simulation.GridExtent : System.Int32
+enum Sadk.Engine.Simulation.GridExtent.Cells = 0
+enum Sadk.Engine.Simulation.GridExtent.Vertices = 1
+type abstract class Sadk.Engine.Simulation.GridLayer
+Sadk.Engine.Simulation.GridExtent Sadk.Engine.Simulation.GridLayer.Extent { get; }
+Sadk.Engine.Simulation.IGridLayerType Sadk.Engine.Simulation.GridLayer.Type { get; }
+Sadk.Engine.Simulation.MapLayer Sadk.Engine.Simulation.GridLayer.Layer { get; }
+System.Boolean Sadk.Engine.Simulation.GridLayer.PerPlayer { get; }
+System.Int32 Sadk.Engine.Simulation.GridLayer.ElementBytes { get; }
+System.Int32 Sadk.Engine.Simulation.GridLayer.Height { get; }
+System.Int32 Sadk.Engine.Simulation.GridLayer.PlaneCount { get; }
+System.Int32 Sadk.Engine.Simulation.GridLayer.Width { get; }
+abstract System.Boolean Sadk.Engine.Simulation.GridLayer.Holds(System.Int32 player = -1)
+abstract System.ReadOnlySpan<System.Byte> Sadk.Engine.Simulation.GridLayer.Bytes(System.Int32 player = -1)
+override System.String Sadk.Engine.Simulation.GridLayer.ToString()
+type sealed class Sadk.Engine.Simulation.GridLayerStore
+Sadk.Engine.Simulation.GridLayer<Sadk.Engine.Simulation.EntityId>? Sadk.Engine.Simulation.GridLayerStore.ObjectsOf(Sadk.Engine.Simulation.EntityKind kind)
+Sadk.Engine.Simulation.GridLayer<T> Sadk.Engine.Simulation.GridLayerStore.Layer<T>(Sadk.Engine.Simulation.MapLayer layer)
+Sadk.Engine.Simulation.GridLayer<T> Sadk.Engine.Simulation.GridLayerStore.Layer<T>(System.String name)
+Sadk.Engine.Simulation.ReadModel.PublishedGrid? Sadk.Engine.Simulation.GridLayerStore.Find(Sadk.Engine.Simulation.MapLayer layer)
+System.Boolean Sadk.Engine.Simulation.GridLayerStore.Active { get; }
+System.Boolean Sadk.Engine.Simulation.GridLayerStore.TryLayer<T>(System.String name, out Sadk.Engine.Simulation.GridLayer<T> layer)
+System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.GridLayer> Sadk.Engine.Simulation.GridLayerStore.Declared { get; }
+System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ReadModel.PublishedGrid> Sadk.Engine.Simulation.GridLayerStore.Published { get; }
+System.ReadOnlySpan<T> Sadk.Engine.Simulation.GridLayerStore.Read<T>(Sadk.Engine.Simulation.MapLayer layer, System.Int32 player = -1)
+const System.String Sadk.Engine.Simulation.GridLayerStore.CheckPart = "world.grids"
+const System.String Sadk.Engine.Simulation.GridLayerStore.SectionId = "world.grids"
+type abstract class Sadk.Engine.Simulation.GridLayerType<T> : Sadk.Engine.Simulation.IGridLayerType
+System.Type Sadk.Engine.Simulation.GridLayerType<T>.ElementType { get; }
+protected Sadk.Engine.Simulation.GridLayerType<T>.ctor()
+virtual Sadk.Engine.Simulation.GridExtent Sadk.Engine.Simulation.GridLayerType<T>.Extent { get; }
+virtual System.Boolean Sadk.Engine.Simulation.GridLayerType<T>.PerPlayer { get; }
+type static class Sadk.Engine.Simulation.GridLayerTypes
+const System.String Sadk.Engine.Simulation.GridLayerTypes.Registry = "map.gridLayer"
+type sealed class Sadk.Engine.Simulation.GridLayer<T> : Sadk.Engine.Simulation.GridLayer
+System.ReadOnlySpan<T> Sadk.Engine.Simulation.GridLayer<T>.Values(System.Int32 player = -1)
+System.Span<T> Sadk.Engine.Simulation.GridLayer<T>.Write(Sadk.Engine.Simulation.GridRect changed, System.Int32 player = -1)
+System.Void Sadk.Engine.Simulation.GridLayer<T>.Fill(Sadk.Engine.Simulation.GridRect rect, T value, System.Int32 player = -1)
+System.Void Sadk.Engine.Simulation.GridLayer<T>.Set(Sadk.Engine.Simulation.MapPos c, T value, System.Int32 player = -1)
+System.Void Sadk.Engine.Simulation.GridLayer<T>.Set(System.Int32 x, System.Int32 y, T value, System.Int32 player = -1)
+T Sadk.Engine.Simulation.GridLayer<T>.At(Sadk.Engine.Simulation.MapPos c, System.Int32 player = -1)
+T Sadk.Engine.Simulation.GridLayer<T>.At(System.Int32 x, System.Int32 y, System.Int32 player = -1)
+T Sadk.Engine.Simulation.GridLayer<T>.Item[Sadk.Engine.Simulation.MapPos c] { get; }
+override System.Boolean Sadk.Engine.Simulation.GridLayer<T>.Holds(System.Int32 player = -1)
+override System.ReadOnlySpan<System.Byte> Sadk.Engine.Simulation.GridLayer<T>.Bytes(System.Int32 player = -1)
 type record struct Sadk.Engine.Simulation.GridRect : System.IEquatable<Sadk.Engine.Simulation.GridRect>
 Sadk.Engine.Simulation.GridRect Sadk.Engine.Simulation.GridRect.Clamp(System.Int32 width, System.Int32 height)
 Sadk.Engine.Simulation.GridRect Sadk.Engine.Simulation.GridRect.Include(Sadk.Engine.Simulation.MapPos p)
@@ -12936,6 +12983,10 @@ Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.IFlagView.Harbour { get; 
 type interface Sadk.Engine.Simulation.IGameCommand
 System.Void Sadk.Engine.Simulation.IGameCommand.Execute(Sadk.Engine.Simulation.CommandContext ctx)
 default Sadk.Engine.Simulation.CommandResult Sadk.Engine.Simulation.IGameCommand.Validate(Sadk.Engine.Simulation.CommandContext ctx)
+type interface Sadk.Engine.Simulation.IGridLayerType [Slot("map.gridLayer", Pieces = true)]
+System.Type Sadk.Engine.Simulation.IGridLayerType.ElementType { get; }
+default Sadk.Engine.Simulation.GridExtent Sadk.Engine.Simulation.IGridLayerType.Extent { get; }
+default System.Boolean Sadk.Engine.Simulation.IGridLayerType.PerPlayer { get; }
 type interface Sadk.Engine.Simulation.IGroupMembershipRule [Slot("transport.groupMembership")]
 System.Single? Sadk.Engine.Simulation.IGroupMembershipRule.Admit(in Sadk.Engine.Simulation.GroupMembershipQuery query)
 type interface Sadk.Engine.Simulation.IGrowthView
@@ -12982,6 +13033,8 @@ System.ReadOnlySpan<System.Int32> Sadk.Engine.Simulation.IMapView.Patterns { get
 System.ReadOnlySpan<System.Int32> Sadk.Engine.Simulation.IMapView.Territory { get; }
 System.ReadOnlySpan<System.UInt32> Sadk.Engine.Simulation.IMapView.GridStates { get; }
 System.UInt32 Sadk.Engine.Simulation.IMapView.ConstructionFlagsAt(Sadk.Engine.Simulation.MapPos c, System.Int32 player)
+default Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.IMapView.ObjectAt(Sadk.Engine.Simulation.MapPos c, Sadk.Engine.Simulation.EntityKind kind)
+default System.ReadOnlySpan<T> Sadk.Engine.Simulation.IMapView.Layer<T>(Sadk.Engine.Simulation.MapLayer layer, System.Int32 player = -1)
 type interface Sadk.Engine.Simulation.IMilitaryBuildingView
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.IMilitaryBuildingView.UnderAttackBy { get; }
 Sadk.Engine.Simulation.MapPos Sadk.Engine.Simulation.IMilitaryBuildingView.CatapultAim { get; }
@@ -13232,7 +13285,9 @@ System.String Sadk.Engine.Simulation.MapContentRow.Text { get; }
 type record struct Sadk.Engine.Simulation.MapLayer : System.IEquatable<Sadk.Engine.Simulation.MapLayer>
 Sadk.Engine.Simulation.MapLayer.ctor(System.String Name)
 System.String Sadk.Engine.Simulation.MapLayer.Name { get; init; }
+const System.String Sadk.Engine.Simulation.MapLayer.ObjectsPrefix = "objects."
 override System.String Sadk.Engine.Simulation.MapLayer.ToString()
+static Sadk.Engine.Simulation.CellLayer? Sadk.Engine.Simulation.MapLayer.CellLayerOf(Sadk.Engine.Simulation.EntityKind kind)
 static Sadk.Engine.Simulation.MapLayer Sadk.Engine.Simulation.MapLayer.ConstructionFlags { get; }
 static Sadk.Engine.Simulation.MapLayer Sadk.Engine.Simulation.MapLayer.Continents { get; }
 static Sadk.Engine.Simulation.MapLayer Sadk.Engine.Simulation.MapLayer.Exploration { get; }
@@ -13240,6 +13295,7 @@ static Sadk.Engine.Simulation.MapLayer Sadk.Engine.Simulation.MapLayer.GridState
 static Sadk.Engine.Simulation.MapLayer Sadk.Engine.Simulation.MapLayer.GroundResources { get; }
 static Sadk.Engine.Simulation.MapLayer Sadk.Engine.Simulation.MapLayer.Heights { get; }
 static Sadk.Engine.Simulation.MapLayer Sadk.Engine.Simulation.MapLayer.Objects(Sadk.Engine.Simulation.CellLayer layer)
+static Sadk.Engine.Simulation.MapLayer Sadk.Engine.Simulation.MapLayer.ObjectsOf(Sadk.Engine.Simulation.EntityKind kind)
 static Sadk.Engine.Simulation.MapLayer Sadk.Engine.Simulation.MapLayer.Patterns { get; }
 static Sadk.Engine.Simulation.MapLayer Sadk.Engine.Simulation.MapLayer.Reinitialised { get; }
 static Sadk.Engine.Simulation.MapLayer Sadk.Engine.Simulation.MapLayer.Territory { get; }
@@ -13498,6 +13554,12 @@ System.Int32 Sadk.Engine.Simulation.QuestChanged.TextTick { get; init; }
 System.String Sadk.Engine.Simulation.QuestChanged.Id { get; init; }
 System.String Sadk.Engine.Simulation.QuestChanged.Text { get; init; }
 override System.Type Sadk.Engine.Simulation.QuestChanged.EqualityContract { protected get; }
+type sealed class Sadk.Engine.Simulation.ReadModel.DirtyTiles
+Sadk.Engine.Simulation.ReadModel.DirtyTiles.ctor()
+System.Void Sadk.Engine.Simulation.ReadModel.DirtyTiles.Mark(Sadk.Engine.Simulation.GridRect r)
+System.Void Sadk.Engine.Simulation.ReadModel.DirtyTiles.Mark(System.Int32 x, System.Int32 y)
+System.Void Sadk.Engine.Simulation.ReadModel.DirtyTiles.Resize(System.Int32 width, System.Int32 height)
+System.Void Sadk.Engine.Simulation.ReadModel.DirtyTiles.Take(System.Collections.Generic.List<Sadk.Engine.Simulation.ReadModel.GridChange> into, System.Int32 player = -1)
 type sealed class Sadk.Engine.Simulation.ReadModel.FramePublication
 Sadk.Engine.Simulation.ReadModel.FramePublication.ctor(Sadk.Engine.Simulation.World world, Sadk.Engine.Simulation.ReadModel.PublisherSet publishers, System.Boolean fenced)
 Sadk.Engine.Simulation.ReadModel.PublisherSet Sadk.Engine.Simulation.ReadModel.FramePublication.Publishers { get; }
@@ -13526,6 +13588,7 @@ System.Int32 Sadk.Engine.Simulation.ReadModel.GridChange.Player { get; init; }
 type sealed class Sadk.Engine.Simulation.ReadModel.GridMirror : Sadk.Engine.Simulation.IMapView
 Sadk.Engine.Simulation.CellResource Sadk.Engine.Simulation.ReadModel.GridMirror.ResourceAt(Sadk.Engine.Simulation.MapPos c)
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.ReadModel.GridMirror.ObjectAt(Sadk.Engine.Simulation.MapPos c, Sadk.Engine.Simulation.CellLayer layer)
+Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.ReadModel.GridMirror.ObjectAt(Sadk.Engine.Simulation.MapPos c, Sadk.Engine.Simulation.EntityKind kind)
 Sadk.Engine.Simulation.ReadModel.GridMirror.ctor(Sadk.Engine.Simulation.IWorldView live, System.Collections.Generic.IEnumerable<Sadk.Engine.Simulation.ReadModel.PublishedGrid> grids)
 System.Boolean Sadk.Engine.Simulation.ReadModel.GridMirror.InMap(Sadk.Engine.Simulation.MapPos c)
 System.Boolean Sadk.Engine.Simulation.ReadModel.GridMirror.IsExplored(Sadk.Engine.Simulation.MapPos c, System.Int32 player)
@@ -13542,6 +13605,7 @@ System.ReadOnlySpan<System.Int32> Sadk.Engine.Simulation.ReadModel.GridMirror.He
 System.ReadOnlySpan<System.Int32> Sadk.Engine.Simulation.ReadModel.GridMirror.Patterns { get; }
 System.ReadOnlySpan<System.Int32> Sadk.Engine.Simulation.ReadModel.GridMirror.Territory { get; }
 System.ReadOnlySpan<System.UInt32> Sadk.Engine.Simulation.ReadModel.GridMirror.GridStates { get; }
+System.ReadOnlySpan<T> Sadk.Engine.Simulation.ReadModel.GridMirror.Layer<T>(Sadk.Engine.Simulation.MapLayer layer, System.Int32 player = -1)
 System.ReadOnlySpan<T> Sadk.Engine.Simulation.ReadModel.GridMirror.Values<T>(Sadk.Engine.Simulation.MapLayer layer, System.Int32 player = -1)
 System.UInt32 Sadk.Engine.Simulation.ReadModel.GridMirror.ConstructionFlagsAt(Sadk.Engine.Simulation.MapPos c, System.Int32 player)
 System.ValueTuple<System.Int32, System.Int32> Sadk.Engine.Simulation.ReadModel.GridMirror.SizeOf(Sadk.Engine.Simulation.MapLayer layer)
@@ -13572,6 +13636,8 @@ System.Object Sadk.Engine.Simulation.ReadModel.IWorldRefill.AnswerInto(Sadk.Engi
 type interface Sadk.Engine.Simulation.ReadModel.IWorldRefill<TResult> : Sadk.Engine.Simulation.ReadModel.IWorldQuery<TResult>, Sadk.Engine.Simulation.ReadModel.IWorldRefill
 TResult Sadk.Engine.Simulation.ReadModel.IWorldRefill<TResult>.Answer(Sadk.Engine.Simulation.IWorldView live, TResult? into)
 type abstract class Sadk.Engine.Simulation.ReadModel.MapSpanGrid<T> : Sadk.Engine.Simulation.ReadModel.PublishedGrid
+override System.ReadOnlySpan<System.Byte> Sadk.Engine.Simulation.ReadModel.MapSpanGrid<T>.Plane(Sadk.Engine.Simulation.IWorldView live, System.Int32 player)
+override System.Type? Sadk.Engine.Simulation.ReadModel.MapSpanGrid<T>.ElementType { get; }
 override System.ValueTuple<System.Int32, System.Int32> Sadk.Engine.Simulation.ReadModel.MapSpanGrid<T>.Size(Sadk.Engine.Simulation.IWorldView live)
 override System.Void Sadk.Engine.Simulation.ReadModel.MapSpanGrid<T>.Copy(Sadk.Engine.Simulation.IWorldView live, Sadk.Engine.Simulation.GridRect rect, System.Int32 player, System.Span<System.Byte> into)
 protected Sadk.Engine.Simulation.ReadModel.MapSpanGrid<T>.ctor(Sadk.Engine.Simulation.MapLayer layer)
@@ -13588,6 +13654,8 @@ System.Int32 Sadk.Engine.Simulation.ReadModel.PublishedGrid.ElementBytes { get; 
 abstract System.ValueTuple<System.Int32, System.Int32> Sadk.Engine.Simulation.ReadModel.PublishedGrid.Size(Sadk.Engine.Simulation.IWorldView live)
 abstract System.Void Sadk.Engine.Simulation.ReadModel.PublishedGrid.Copy(Sadk.Engine.Simulation.IWorldView live, Sadk.Engine.Simulation.GridRect rect, System.Int32 player, System.Span<System.Byte> into)
 protected Sadk.Engine.Simulation.ReadModel.PublishedGrid.ctor(Sadk.Engine.Simulation.MapLayer layer, System.Int32 elementBytes, System.Boolean perPlayer = false)
+virtual System.ReadOnlySpan<System.Byte> Sadk.Engine.Simulation.ReadModel.PublishedGrid.Plane(Sadk.Engine.Simulation.IWorldView live, System.Int32 player)
+virtual System.Type? Sadk.Engine.Simulation.ReadModel.PublishedGrid.ElementType { get; }
 virtual System.Void Sadk.Engine.Simulation.ReadModel.PublishedGrid.TakeChanges(Sadk.Engine.Simulation.IWorldView live, System.Collections.Generic.List<Sadk.Engine.Simulation.ReadModel.GridChange> into)
 type sealed class Sadk.Engine.Simulation.ReadModel.PublishedGridAttribute : System.Attribute
 Sadk.Engine.Simulation.ReadModel.PublishedGridAttribute.ctor()
@@ -14130,6 +14198,7 @@ type sealed class Sadk.Engine.Simulation.World : Sadk.Engine.Simulation.IWorldVi
 Sadk.Engine.Registry.Registry? Sadk.Engine.Simulation.World.Registry { get; }
 Sadk.Engine.Simulation.CommandResult Sadk.Engine.Simulation.World.Execute(Sadk.Engine.Simulation.IGameCommand command, System.Int32 sender)
 Sadk.Engine.Simulation.ComponentStore Sadk.Engine.Simulation.World.Components { get; }
+Sadk.Engine.Simulation.GridLayerStore Sadk.Engine.Simulation.World.GridLayers { get; }
 Sadk.Engine.Simulation.ICommandHandler Sadk.Engine.Simulation.World.HandlerOf(Sadk.Engine.Simulation.CommandType type)
 Sadk.Engine.Simulation.IEventSubscription Sadk.Engine.Simulation.World.On<T>(Sadk.Engine.Simulation.SimSystem owner, System.Action<T> handler)
 Sadk.Engine.Simulation.IMapView? Sadk.Engine.Simulation.World.Map { get; }

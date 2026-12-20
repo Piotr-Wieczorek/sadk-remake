@@ -36,6 +36,21 @@ Release note: a mod makes alliances, truces and vassals between players, gives a
 what a player is warned of running short of, hands a realm over, keeps its own systems still during a cinematic,
 brings or replaces a cheat and shows its own section's objects in the map editor.
 
+**Declared grid layers** (docs/remake/mod-api.md M7, api-15; no line removed or changed).
+
+- Behaviour, no line changed: the tick driver publishes the world's grid list (`World.GridLayers.Published`: one of each
+  `[PublishedGrid]` class, then the declared layers) instead of making the catalog's grids itself; a match without a declared
+  layer publishes, saves, hashes and checks what it did. `IMapView` gains `Layer<T>` with a default body (empty), so a mod's own
+  map view compiles unchanged; core.game's dirty tracking of the grid states and object layers is the engine's `DirtyTiles`.
+- Marked from 0.4.0 on: `IGridLayerType`, `GridLayerType<T>`, `GridLayerTypes`, `GridExtent`, `GridLayer`, `GridLayer<T>`,
+  `GridLayerStore`, `World.GridLayers`, `IMapView.Layer<T>`, `MapSystem.Layer<T>`, `GridMirror.Layer<T>`,
+  `PublishedGrid.ElementType`, `PublishedGrid.Plane`, `DirtyTiles`; the object layers by entity kind `MapLayer.ObjectsOf`,
+  `MapLayer.ObjectsPrefix`, `MapLayer.CellLayerOf`, `IMapView.ObjectAt(MapPos, EntityKind)` (a default body),
+  `MapSystem.ObjectAt(MapPos, EntityKind)`, `GridMirror.ObjectAt(MapPos, EntityKind)`, `GridLayerStore.ObjectsOf`.
+
+Release note: a mod keeps per-cell state of the map in a grid layer it declares by name; the game saves it, keeps it in
+lockstep, sends its changes to the interface and lets the interface read it by name, as the map's own grids.
+
 **The profile, the host and the main menu opened** (docs/remake/mod-api.md M11, M13, api-38; source compatible for a mod
 that declares its panels in `intents.xml`, which all of the shipped mods do).
 

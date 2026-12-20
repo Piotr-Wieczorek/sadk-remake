@@ -1479,6 +1479,24 @@ named implementations, the base game's code moves into its base implementation u
   `navalcombatfix.invasion.*`, Heralds' `heralds.walking` and `heralds.calling`. The soldier's states are dispatched through a
   table the match builds once from the piece (`SoldierStateTable`, the mod's states declared by name beside the base game's),
   and without a mod's piece the base game's switch runs directly (`MilitarySoldierStatesTests`).
+- **Grid layers** [implemented, 0.4.0; mod-api.md M7, api-15]. A mod's per-cell state of the map is a declared layer: a piece
+  of `map.gridLayer` (`IGridLayerType`, usually over `GridLayerType<T>`: an unmanaged element type, `PerPlayer`, `Extent`
+  cells or vertices), `[SlotImplementation("alchemy.heat")]`. The world keeps its values (`World.GridLayers`,
+  `GridLayerStore`; a system takes the handle `GridLayer<T>` once), sized to the map, a plane made when it is first written
+  (so a per-player layer costs memory only for the players it is written for); writes through the handle (`Set`, `Fill`,
+  `Write` with the changed rectangle) mark their 16 × 16 tiles (`DirtyTiles`). The store saves the held planes in its own
+  section (`world.grids`, only while one is held), writes the layers into the state hash and into parts of the lockstep's
+  check of their own (`world.grids`, in pieces of 65,536 cells as the map's grids), and publishes each layer beside the map's
+  grids (`GridLayerStore.Published`, which the tick driver's patcher takes), so its changes travel as grid patches and the
+  main thread reads the grid mirror's copy by name (`IMapView.Layer<T>(layer, player)`, which the live map answers too, for
+  the map's own grids as well). An entity kind's object layer is the grid of its name (`MapLayer.ObjectsOf(kind)`,
+  `objects.<kind>`): the map's own for flag, building, street and deposit, a layer of `EntityId` a mod declares under that
+  name for its kind, read by the kind with `IMapView.ObjectAt(cell, kind)`. A load skips a plane of a layer the set lacks, of another value size or map size, with a
+  warning. The catalog refuses a layer of a type with a reference inside, one that takes a map grid's name and an object layer
+  by its name that holds no `EntityId`. The listing is
+  one by name: the map's own grids (the `[PublishedGrid]` classes, their values the map system's, saved in the map part as the
+  original's) first, the declared layers after them. A match that declares none has no section, part or patch of them
+  (`GridLayerTests`).
 - **Panel sections** [implemented, sadk-remake s2-components]. A component state that implements `IInspectable`
   (`[ModApi]`) has a title (a text key) and describes rows: `ComponentText` (a text key), `ComponentBar` (a label, a value
   and its maximum, drawn as `value/maximum` and a bar), `ComponentGood` (a good and a count) and `ComponentButton` (a text

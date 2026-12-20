@@ -73,7 +73,7 @@ test, and no handover costs more as the world grows.
 | M4 | **Systems and capabilities** | run per tick; offer or find a capability | built (api-8 in part) |
 | M5 | **Events** (one dispatcher) | react to a moment, in the tick and on the main thread | built (api-4); the missing moments [TODO] (api-27) |
 | M6 | **Operations** | act: every transition the base game makes, with its event | opened area by area; the sweep [TODO] (api-27 to api-33) |
-| M7 | **Attached state** (components, mod states, grid layers) | keep state on anything that exists | components and mod states built (api-13, api-14); grid layers [TODO] (api-15) |
+| M7 | **Attached state** (components, mod states, grid layers) | keep state on anything that exists | built: components and mod states (api-13, api-14), declared grid layers (api-15) |
 | M8 | **Records, questions and the grid mirror** (the read model) | read the game from the main thread; stream its own state | built by pattern 3; the doors for mods [TODO] (§5) |
 | M9 | **Commands** | add a player action, or wrap one | built; one wire form [implemented, api-42]; ownership as a declaration [TODO] |
 | M10 | **Settings** (one declaration, one descriptor) | make a value a startup, match, slot or user choice | built (api-10 in part) |
@@ -292,14 +292,28 @@ fields.
   two names of one number as an error (`SimulationCatalog`, `ModStates.Check`). The design wanted numbers given at load
   from the sorted names and saved by name; the hash needs no record in the save and keeps the original's four bytes.
 - **`[Saved]`** keeps a mod's own match state on its system.
+- **Declared grid layers** [implemented, 0.4.0, api-15; mods.md §14.2]. A mod's per-cell state of the map is a piece of
+  `map.gridLayer` (`IGridLayerType`, `GridLayerType<T>`: an unmanaged element type, per player or for the map, on the cells
+  or the vertices; `Sadk.Engine/Simulation/GridLayers.cs`). The world's store (`World.GridLayers`, `GridLayerStore`) keeps the
+  values, sized to the map, each plane made at its first write (a player's plane only for the players a mod writes for: the
+  slices are the match's in use, not eight by default), behind a typed handle a system fetches once (`GridLayer<T>`: `Set`,
+  `Fill`, `Write` mark their tiles, `DirtyTiles`). It saves the held planes in its section `world.grids`, writes every declared
+  layer into the state hash and into check parts of its own (`world.grids/k`, by the map's area as the map's grids), and lists
+  every grid of the map by name in one place (`GridLayerStore.Published`: the original's grids first, each a
+  `[PublishedGrid]` whose values stay the map system's and the map part's, then the declared layers): the tick driver's
+  patcher takes that list, so a declared layer's changes travel as grid patches and the main thread's mirror holds it;
+  `IMapView.Layer<T>(layer, player)` reads any grid by name, on the live map and on the mirror. An entity kind's object layer
+  is named by the kind (`MapLayer.ObjectsOf(kind)`: `objects.<kind>`; the map's flag, building, street and deposit layers
+  for their kinds, a mod's kind's a layer of `EntityId` it declares under that name) and read by the kind
+  (`IMapView.ObjectAt(cell, kind)`, `GridLayerStore.ObjectsOf`). Without a declared layer nothing of this is written: no
+  section, no part, no patch (`GridLayerTests`).
 
 **[TODO].**
 - Components on screen (§5.6): the row kinds, a place for a player's and the world's components, a component's view on
   the main thread.
-- **Grid layers are declared** (api-15): one registry for the map's layers and the published grids (name, element type,
-  per player or global, saved, checksummed, published as patches); the original's grids its first entries; player
-  slices sized to the match. Today the map's grids are fixed fields of `MapSystem`; a mod can name a layer in
-  `MapChanged` but not own one.
+- What api-15 leaves (`docs/known-bugs.md` "Declared grid layers: what api-15 leaves"): core.game's own readers of the object
+  layers still ask by `CellLayer`, the base game's per-player grids still eight planes each, a declared layer's values in a
+  map file and through the editor's Resize, the client's drawing of a mod's layer.
 
 ### M8. Records, questions and the grid mirror: the read model
 
@@ -596,8 +610,9 @@ cannot do, and a target built on tick records, questions and the grid mirror.
   (diagnostics SADKRM001 to SADKRM005, SADKRM101, SADKRM102) is built and shipped in the SDK, with almost nothing to
   generate.
 - **Grid patches.** The grids marked `[PublishedGrid]` (three of the engine's in `ReadModel/PublishedGrid.cs`, ten of
-  core.game's in `Sadk.Simulation/Map/MapSystem.Publish.cs`) travel as `GridPatch`es with the tick records into the
-  `GridMirror` the driver sets up (`SimHost.MirrorGrids`).
+  core.game's in `Sadk.Simulation/Map/MapSystem.Publish.cs`) and the mod set's declared grid layers (M7,
+  `GridLayerStore.Published`) travel as `GridPatch`es with the tick records into the `GridMirror` the driver sets up
+  (`SimHost.MirrorGrids`), read by name with `IMapView.Layer<T>`.
 - **Change streams.** What the world's drawing needs beyond motion comes as change events: render inputs per settler,
   building and ship, announced by every system that implements `IRenderInputSource`
   (`Sadk.Engine/Simulation/Motion.cs`) after each tick, in tick order, comparing only marked entities; and
@@ -893,7 +908,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-12 | B | service containers; presentation slots | M | api-5, api-11 | done: services 39f92e88; presentation rules (M2), first used by the audio (api-37) |
 | api-13 | C | components on every entity, player and the world | L | api-4 | done, 72621dd0; components on screen in §5.6 |
 | api-14 | C | mod states by name | M | api-6 | done, 72621dd0; the soldiers with api-30 (`military.soldierJobs`) |
-| api-15 | C | declared grid layers | XL | — (the grid patches exist) | open |
+| api-15 | C | declared grid layers | XL | — (the grid patches exist) | done: `map.gridLayer`, the world's store (`World.GridLayers`), saved, hashed, in check parts and grid patches by declaration, the map's grids listed by name with the declared ones, `IMapView.Layer<T>`, object layers by entity kind (`MapLayer.ObjectsOf`, `IMapView.ObjectAt(cell, kind)`); left (backlog rows): the base game's player slices, a layer in a map file, its drawing (M7 [TODO]) |
 | api-16 | C | the kinds pattern and the simple simulation kinds | L | api-1 | partly (6b8e9edb): order categories, sacrifice modifiers, building buffs, expansion producers, statistics series, projectile ends, chest contents; left (backlog rows): the statistics screen's view of a mod's series, a mod's projectile end aimed at a settler or a building |
 | api-17 | C | placement classes and street kinds | L | api-16 | done in the simulation (`placement.class`, `net.streetKind`, `net.streetSearch`); left (backlog rows): the client's plot-class vocabulary and street looks, the size mask's bits still read in the AI and the work code |
 | api-18 | C | soldier kinds and ship types | XL | api-16 | done: soldier kinds, ship types; a mod type's look and the base interface's view of the kinds and types in known-bugs.md |
@@ -926,9 +941,13 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 What each open gap changes (the review's findings, in short; the files are those the gap owns):
 
 - **api-15** `MapSystem*.cs`, `MapGrid.cs`, `Sadk.Engine/Simulation/MapView.cs`, `WorldEvents.cs`,
-  `ReadModel/PublishedGrid.cs`, `Sadk.Client/MapChangeRelay.cs`: one layer registry shared with `[PublishedGrid]`;
-  `IMapView.Layer<T>(name)` as spans; object layers keyed by entity kind; player slices sized by the set-up. Proof: base
-  layers byte-identical in save and checksum; with no mod layer nothing is written.
+  `ReadModel/PublishedGrid.cs`, `Sadk.Client/MapChangeRelay.cs`: one layer registry shared with `[PublishedGrid]`
+  [implemented: `GridLayerStore.Published`, the map's grids by name with the declared layers; `World.GridLayers`];
+  `IMapView.Layer<T>(name)` as spans [implemented: on the live map and the mirror]; object layers keyed by entity kind
+  [implemented: `MapLayer.ObjectsOf`, `IMapView.ObjectAt(MapPos, EntityKind)`; core.game's readers keep `CellLayer`];
+  player slices sized by the set-up [implemented for declared layers, a plane per player in use; the base game's eight planes a
+  backlog row]. Proof: base layers byte-identical in save and checksum; with no mod layer nothing is written [the regression
+  capture equal, `GridLayerTests`].
 - **api-17** `Map/GameQuery.cs`, `Net/Street*.cs`, `Transport/TransportSystem.Needs.cs`, `BuildMode/*.cs`,
   `Streets/StreetLayer.cs`: placement classes (footprint, ground bits, slope, entrance, clearance) with one evaluator;
   street kinds (carriers, water, route, upgrade, speed, step cost) as M1's pattern; plot classes and street looks as
