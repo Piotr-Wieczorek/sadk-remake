@@ -2283,6 +2283,37 @@ public void OnLoad(ModContext ctx)
 `docs/remake/mods.md` §14.5 lists every registry with its key. What is not a registry entry (a shader global, an input
 action, an event subscription) is still handed to `ctx.Own`.
 
+### The map editor's kinds
+
+The map editor's kinds are entries too, core.mapeditor's registered as yours are (`tests/TestMods/EditorKindsMod` has one
+of each):
+
+- **A map format** (`MapFormats.Registry`, `MapFormat`): its flags say what it holds of the remake's additions (`Mods`,
+  `Scripts`, `OwnContent`, `EnvironmentAdditions`, `Sections`, `ModEntries`) and whether the original loads its maps
+  (`OriginalClients`); `Write` is what Save writes beside the package. File, Set map format offers it, greys out what it
+  cannot hold and takes that off the map.
+
+  ```csharp
+  ctx.Register(MapFormats.Registry, new MapFormat("mymod.dng", "!mymod.format.dng", 300)
+      { About = "!mymod.format.dng.about", Write = save => () => MyFiles.Write(save.Name, save.Package) });
+  ```
+- **An importer** of File, Import (`MapImporters.Registry`, `MapImporter`): a file to a new map (`MapImported`: the
+  session, the report's lines), chosen by a menu entry of yours that emits `core.mapeditor.import` with `id=<your
+  importer>`. Build the map with `NewMaps.Create` and `NewMaps.Session`.
+- **A brush form** (`BrushForms.Registry`, a class over `BrushForm`): a brush file names it in `form="mymod.ring"`; it says
+  whether it uses the tools' radius, the scatter distance and the strengths, draws its cursor and paints (`BrushPaint`: the
+  places in the circle with their shares, the original's draws, the brush's entries by category).
+- **A shortcut of "Make the map fair"** (`MirrorShortcuts.Registry`, `MirrorShortcut`): a symmetry the hex grid offers
+  (`MirrorSymmetry`, `IsValid`) as a picture button; **a row of what Mirror applies to** (`MirrorRowKinds.Registry`,
+  `MirrorRow`): a check box and what it does once the copies are down (`MirrorRowApply.PointTo` says where a point lands).
+- **A tab of Edit, Environment** (`EnvironmentTabs.Registry`, `EnvironmentTab`): its page, and what fills it after the dialog's own
+  rows (`EnvironmentTabParts`: the state, the chosen zone or hour, whether the format holds the remake's additions).
+- **A kind of parameters** of a generator or of the logical editor (`GeneratorParameterKinds.Registry`, `LogicParamKinds.Registry`):
+  its row; register one under core.mapeditor's id (`"toggle"`, `"choice"`, …) and every parameter of that kind gets your row.
+- **A mode or a dialog by attribute**: `[EditorMode("mymod.paint", "!mymod.paint", Order = 900, Icon = …)]` on a class over
+  `EditorMode`, `[EditorDialog("mymod.noise", "!mymod.noise.title", Order = 900)]` on a class over `EditDialog`, each with a
+  public constructor taking the `EditorContext`; registered for your mod when the mod set loads. A mode with a `Keep` (its options
+  kept between sessions) is registered in `OnLoad` with `MapEditorParts.Modes`.
 ### Assets and the conversion
 
 The player's installation is converted once into open formats (`docs/remake/assets.md` §4, §6.1). What you put into
@@ -3249,33 +3280,34 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `WorkBehaviourAttribute`, `WorkBehaviourNames`, `WorkContext`
 - `Core.MainMenu`: `CampaignMapChosen`, `MainMenuConditions`, `MenuItem`, `MenuPanel`
 - `Core.MapEditor`: `BlockOverlay` (since 0.3), `CellSelection` (since 0.3), `EditHistory` (since 0.3),
-  `EditorContext` (since 0.3), `EditorDialogType` (since 0.3), `EditorEntries` (since 0.4), `EditorHook` (since 0.4),
-  `EditorIcons` (since 0.3), `EditorKeyboard` (since 0.3), `EditorLook` (since 0.3), `EditorMaps` (since 0.3),
-  `EditorMode` (since 0.3), `EditorModeType` (since 0.3), `EditorOverlay` (since 0.3), `EditorOverlays` (since 0.3),
-  `EditorPick` (since 0.3), `EditorPoint` (since 0.3), `EditorRegion` (since 0.3), `EditorScreen` (since 0.3),
-  `EditorSession` (since 0.3), `EditorSettings` (since 0.3), `EditorStatus` (since 0.3), `EditorTab` (since 0.3),
-  `EditorVariations` (since 0.3), `EnvironmentDialog` (since 0.3), `EnvironmentFormat` (since 0.3),
-  `EnvironmentPresets` (since 0.3), `EnvironmentState` (since 0.3), `EnvironmentView` (since 0.3),
-  `FormatDialog` (since 0.3), `GroundMarks` (since 0.3), `HeightScope` (since 0.3), `HeightStatistics` (since 0.3),
-  `HistoryEntry` (since 0.3), `IEditorEntry` (since 0.3), `IEditorMode` (since 0.3), `IEditorOverlay` (since 0.3),
-  `IEditorReach` (since 0.3), `IHistoryStep` (since 0.3), `MapCheck` (since 0.3), `MapCheckInput` (since 0.3),
-  `MapChecks` (since 0.3), `MapContentKind` (since 0.4), `MapContentKinds` (since 0.4), `MapDataLayer` (since 0.4),
-  `MapDataLayers` (since 0.3), `MapEditorMod.RegisterEntries` (since 0.4),
-  `MapEditorMod.RegisterMapContent` (since 0.4), `MapEditorParts` (since 0.3), `MapFileObject` (since 0.4),
-  `MapFix` (since 0.3), `MapFormat` (since 0.3), `MapFormats` (since 0.3), `MapModUse` (since 0.3),
-  `MapMods` (since 0.3), `MapPackages` (since 0.3), `MapPlacer` (since 0.4), `MapProblem` (since 0.3),
-  `MapSectionPart` (since 0.3), `MapSectionParts` (since 0.3), `MapStatistics` (since 0.3), `MenuCheck` (since 0.4),
-  `MinimapMarks` (since 0.3), `ModChecks` (since 0.3), `ModRow` (since 0.3), `ModUses` (since 0.3),
-  `ModsDialog` (since 0.3), `ModsPlan` (since 0.3), `NewMaps` (since 0.3), `OptionRows` (since 0.3),
-  `OriginalChecks` (since 0.3), `OriginalFiles` (since 0.3), `OriginalRules` (since 0.3), `OverlayLabels` (since 0.3),
-  `OverlayLook` (since 0.3), `OverlayMesh` (since 0.3), `PlaceRule` (since 0.4), `PlacedChecks` (since 0.3),
-  `Preview` (since 0.3), `ProblemLevel` (since 0.3), `RemakeOnly` (since 0.3), `RemakeOnlyUse` (since 0.3),
-  `SacrificePresets` (since 0.3), `ScriptChecks` (since 0.3), `ScriptFiles` (since 0.3), `ScriptsDialog` (since 0.3),
-  `SectionChecks` (since 0.3), `SectionUse` (since 0.3), `SidecarPart` (since 0.3), `SnapshotOverlay` (since 0.3),
-  `StatisticsCount` (since 0.4), `StatisticsGroup` (since 0.4), `StatisticsRow` (since 0.3),
-  `StatisticsSource` (since 0.4), `StatusField` (since 0.3), `ToolMemory` (since 0.3), `ToolOptions` (since 0.3),
-  `TribeSetup` (since 0.3), `TribesDialog` (since 0.3), `WaterDialog` (since 0.3), `WholeDisc` (since 0.3),
-  `ZoneSpace` (since 0.3)
+  `EditorContext` (since 0.3), `EditorDialogAttribute` (since 0.4), `EditorDialogType` (since 0.3),
+  `EditorEntries` (since 0.4), `EditorHook` (since 0.4), `EditorIcons` (since 0.3), `EditorKeyboard` (since 0.3),
+  `EditorLook` (since 0.3), `EditorMaps` (since 0.3), `EditorMode` (since 0.3), `EditorModeAttribute` (since 0.4),
+  `EditorModeType` (since 0.3), `EditorOverlay` (since 0.3), `EditorOverlays` (since 0.3), `EditorPick` (since 0.3),
+  `EditorPoint` (since 0.3), `EditorRegion` (since 0.3), `EditorScreen` (since 0.3), `EditorSession` (since 0.3),
+  `EditorSettings` (since 0.3), `EditorStatus` (since 0.3), `EditorTab` (since 0.3), `EditorVariations` (since 0.3),
+  `EnvironmentDialog` (since 0.3), `EnvironmentFormat` (since 0.3), `EnvironmentPresets` (since 0.3),
+  `EnvironmentState` (since 0.3), `EnvironmentTab` (since 0.4), `EnvironmentTabParts` (since 0.4),
+  `EnvironmentTabs` (since 0.4), `EnvironmentView` (since 0.3), `FormatDialog` (since 0.3), `FormatSave` (since 0.4),
+  `GroundMarks` (since 0.3), `HeightScope` (since 0.3), `HeightStatistics` (since 0.3), `HistoryEntry` (since 0.3),
+  `IEditorEntry` (since 0.3), `IEditorMode` (since 0.3), `IEditorOverlay` (since 0.3), `IEditorReach` (since 0.3),
+  `IHistoryStep` (since 0.3), `MapCheck` (since 0.3), `MapCheckInput` (since 0.3), `MapChecks` (since 0.3),
+  `MapContentKind` (since 0.4), `MapContentKinds` (since 0.4), `MapDataLayer` (since 0.4), `MapDataLayers` (since 0.3),
+  `MapEditorMod.RegisterEntries` (since 0.4), `MapEditorMod.RegisterMapContent` (since 0.4),
+  `MapEditorParts` (since 0.3), `MapFileObject` (since 0.4), `MapFix` (since 0.3), `MapFormat` (since 0.4),
+  `MapFormats` (since 0.3), `MapModUse` (since 0.3), `MapMods` (since 0.3), `MapPackages` (since 0.3),
+  `MapPlacer` (since 0.4), `MapProblem` (since 0.3), `MapSectionPart` (since 0.3), `MapSectionParts` (since 0.3),
+  `MapStatistics` (since 0.3), `MenuCheck` (since 0.4), `MinimapMarks` (since 0.3), `ModChecks` (since 0.3),
+  `ModRow` (since 0.3), `ModUses` (since 0.3), `ModsDialog` (since 0.3), `ModsPlan` (since 0.3), `NewMaps` (since 0.3),
+  `OptionRows` (since 0.3), `OriginalChecks` (since 0.3), `OriginalFiles` (since 0.3), `OriginalRules` (since 0.3),
+  `OverlayLabels` (since 0.3), `OverlayLook` (since 0.3), `OverlayMesh` (since 0.3), `PlaceRule` (since 0.4),
+  `PlacedChecks` (since 0.3), `Preview` (since 0.3), `ProblemLevel` (since 0.3), `RemakeOnly` (since 0.3),
+  `RemakeOnlyUse` (since 0.3), `SacrificePresets` (since 0.3), `ScriptChecks` (since 0.3), `ScriptFiles` (since 0.3),
+  `ScriptsDialog` (since 0.3), `SectionChecks` (since 0.3), `SectionUse` (since 0.3), `SidecarPart` (since 0.3),
+  `SnapshotOverlay` (since 0.3), `StatisticsCount` (since 0.4), `StatisticsGroup` (since 0.4),
+  `StatisticsRow` (since 0.3), `StatisticsSource` (since 0.4), `StatusField` (since 0.3), `ToolMemory` (since 0.3),
+  `ToolOptions` (since 0.3), `TribeSetup` (since 0.3), `TribesDialog` (since 0.3), `WaterDialog` (since 0.3),
+  `WholeDisc` (since 0.3), `ZoneSpace` (since 0.3)
 - `Core.MapEditor.Brushes`: `BrushEditor` (since 0.3)
 - `Core.MapEditor.Content`: `ContentChecks` (since 0.3), `ContentDialog` (since 0.3), `ContentFiles` (since 0.3),
   `GroundLooks` (since 0.3), `GroundLooksDialog` (since 0.3), `LookWrapper` (since 0.3), `OwnContent` (since 0.3),
@@ -3287,41 +3319,46 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `EditScope` (since 0.3), `EditorPreset` (since 0.3), `EditorPresets` (since 0.3), `PresetSource` (since 0.3),
   `PreviewMarks` (since 0.3)
 - `Core.MapEditor.Generate`: `ArrayHeightField` (since 0.3), `GeneratorImages` (since 0.3),
-  `GeneratorParameter` (since 0.3), `GeneratorParameterKind` (since 0.3), `GeneratorRun` (since 0.3),
-  `GeneratorValues` (since 0.3), `Heightmap` (since 0.3), `IHeightField` (since 0.3), `InfomapGenerator` (since 0.3),
-  `MapGenerator` (since 0.3), `MapGeneratorType` (since 0.3), `MapGenerators` (since 0.3), `NoiseGenerator` (since 0.3),
+  `GeneratorParameter` (since 0.3), `GeneratorParameterKind` (since 0.4), `GeneratorParameterKinds` (since 0.4),
+  `GeneratorRow` (since 0.4), `GeneratorRun` (since 0.3), `GeneratorValues` (since 0.3), `Heightmap` (since 0.3),
+  `IHeightField` (since 0.3), `InfomapGenerator` (since 0.3), `MapGenerator` (since 0.3),
+  `MapGeneratorType` (since 0.3), `MapGenerators` (since 0.3), `NoiseGenerator` (since 0.3),
   `NoiseParameters` (since 0.3), `OriginalNoise` (since 0.3), `PngDecoder` (since 0.3), `RasterImage` (since 0.3),
   `TerrainBuffer` (since 0.3), `TerrainGenerator` (since 0.3), `TerrainMode` (since 0.3), `TerrainSettings` (since 0.3),
   `VertexFrame` (since 0.3)
 - `Core.MapEditor.Import`: `DngImport` (since 0.3), `DngImportCount` (since 0.3), `DngImportKinds` (since 0.3),
   `DngImportLeftOut` (since 0.3), `DngImportReasons` (since 0.3), `DngImportReport` (since 0.3),
   `DngImportResult` (since 0.3), `DngImportRules` (since 0.3), `DngImportSwap` (since 0.3),
+  `MapImportRequest` (since 0.4), `MapImported` (since 0.4), `MapImporter` (since 0.4), `MapImporters` (since 0.4),
   `MapInfoUpgrades` (since 0.3)
 - `Core.MapEditor.Logic`: `AnimalLogicKind` (since 0.3), `DepositLogicKind` (since 0.3), `DoodadLogicKind` (since 0.3),
   `GridFlag` (since 0.3), `ILogicCondition` (since 0.3), `ILogicMap` (since 0.3), `ILogicOperation` (since 0.3),
   `LogicBase` (since 0.3), `LogicCatalog` (since 0.3), `LogicCompile` (since 0.3), `LogicConditionType` (since 0.3),
   `LogicDialog` (since 0.3), `LogicEditor` (since 0.3), `LogicEngine` (since 0.3), `LogicGrid` (since 0.3),
   `LogicNoise` (since 0.3), `LogicObject` (since 0.3), `LogicObjectKind` (since 0.3), `LogicOperationType` (since 0.3),
-  `LogicOption` (since 0.3), `LogicParam` (since 0.3), `LogicParamKind` (since 0.3), `LogicParts` (since 0.3),
-  `LogicPlace` (since 0.3), `LogicPresetDialog` (since 0.3), `LogicResult` (since 0.3), `LogicRule` (since 0.3),
-  `LogicRuleList` (since 0.3), `LogicRun` (since 0.3), `LogicStep` (since 0.3), `ObjectFilter` (since 0.3),
-  `SpawnLogicKind` (since 0.3), `StepEditor` (since 0.3), `SwapDialog` (since 0.3), `SwapKind` (since 0.4),
-  `SwapLine` (since 0.3), `SwapResult` (since 0.3), `Swaps` (since 0.3)
+  `LogicOption` (since 0.3), `LogicParam` (since 0.3), `LogicParamKind` (since 0.4), `LogicParamKinds` (since 0.4),
+  `LogicParts` (since 0.3), `LogicPlace` (since 0.3), `LogicPresetDialog` (since 0.3), `LogicResult` (since 0.3),
+  `LogicRow` (since 0.4), `LogicRule` (since 0.3), `LogicRuleList` (since 0.3), `LogicRun` (since 0.3),
+  `LogicStep` (since 0.3), `ObjectFilter` (since 0.3), `SpawnLogicKind` (since 0.3), `StepEditor` (since 0.3),
+  `SwapDialog` (since 0.3), `SwapKind` (since 0.4), `SwapLine` (since 0.3), `SwapResult` (since 0.3),
+  `Swaps` (since 0.3)
 - `Core.MapEditor.Mirror`: `FitKind` (since 0.3), `LatticeMap` (since 0.3), `MirrorApply` (since 0.3),
   `MirrorCopy` (since 0.3), `MirrorFit` (since 0.3), `MirrorFits` (since 0.3), `MirrorPlan` (since 0.3),
-  `MirrorPreset` (since 0.3), `MirrorReport` (since 0.3), `MirrorRows` (since 0.3), `MirrorSeam` (since 0.3),
-  `MirrorSymmetry` (since 0.3), `MirrorZones` (since 0.3), `PartTurn` (since 0.3)
+  `MirrorPreset` (since 0.3), `MirrorReport` (since 0.3), `MirrorRow` (since 0.4), `MirrorRowApply` (since 0.4),
+  `MirrorRowKinds` (since 0.4), `MirrorRows` (since 0.3), `MirrorSeam` (since 0.3), `MirrorShortcut` (since 0.4),
+  `MirrorShortcuts` (since 0.4), `MirrorSymmetry` (since 0.3), `MirrorZones` (since 0.3), `PartTurn` (since 0.3)
 - `Core.MapEditor.Objects`: `AmbientSection` (since 0.3), `AnimalSection` (since 0.3), `Biome` (since 0.3),
-  `Brush` (since 0.3), `BrushEntry` (since 0.3), `BrushForm` (since 0.3), `BrushGroups` (since 0.3),
-  `BrushListing` (since 0.3), `BrushSource` (since 0.3), `BrushStore` (since 0.3), `BrushesTab` (since 0.3),
-  `BuildingSection` (since 0.3), `CellOutline` (since 0.3), `ChestSection` (since 0.3), `CopyCapture` (since 0.4),
-  `CopyClear` (since 0.4), `CopyKeys` (since 0.4), `CopyObject` (since 0.4), `CopyPaste` (since 0.4),
-  `DepositSection` (since 0.3), `DoodadSection` (since 0.3), `NamedPointSection` (since 0.3), `ObjectArea` (since 0.3),
-  `ObjectChoice` (since 0.3), `ObjectData` (since 0.3), `ObjectEntry` (since 0.3), `ObjectParts` (since 0.3),
-  `ObjectPictures` (since 0.3), `ObjectPlace` (since 0.3), `ObjectSection` (since 0.3), `ObjectTools` (since 0.3),
-  `ObjectTurner` (since 0.3), `ObjectsTab` (since 0.3), `PasteOrder` (since 0.4), `PictureKind` (since 0.4),
-  `PictureSubject` (since 0.4), `RegistrySection` (since 0.3), `ResourceSection` (since 0.3), `ShipSection` (since 0.3),
-  `SpawnSection` (since 0.3), `TextureSection` (since 0.3)
+  `Brush` (since 0.3), `BrushEntry` (since 0.3), `BrushForm` (since 0.4), `BrushForms` (since 0.4),
+  `BrushGroups` (since 0.3), `BrushListing` (since 0.3), `BrushPaint` (since 0.4), `BrushSource` (since 0.3),
+  `BrushStore` (since 0.3), `BrushesTab` (since 0.3), `BuildingSection` (since 0.3), `CellOutline` (since 0.3),
+  `ChestSection` (since 0.3), `CopyCapture` (since 0.4), `CopyClear` (since 0.4), `CopyKeys` (since 0.4),
+  `CopyObject` (since 0.4), `CopyPaste` (since 0.4), `DepositSection` (since 0.3), `DoodadSection` (since 0.3),
+  `NamedPointSection` (since 0.3), `ObjectArea` (since 0.3), `ObjectChoice` (since 0.3), `ObjectData` (since 0.3),
+  `ObjectEntry` (since 0.3), `ObjectParts` (since 0.3), `ObjectPictures` (since 0.3), `ObjectPlace` (since 0.3),
+  `ObjectSection` (since 0.3), `ObjectTools` (since 0.3), `ObjectTurner` (since 0.3), `ObjectsTab` (since 0.3),
+  `PasteOrder` (since 0.4), `PictureKind` (since 0.4), `PictureSubject` (since 0.4), `RegistrySection` (since 0.3),
+  `ResourceSection` (since 0.3), `ScatterForm` (since 0.4), `ShipSection` (since 0.3), `SpawnSection` (since 0.3),
+  `SpreadForm` (since 0.4), `TextureSection` (since 0.3)
 - `Core.MapEditor.Resize`: `MapCarry` (since 0.4), `MapResize` (since 0.3), `ObjectRule` (since 0.3),
   `ResizeNote` (since 0.3), `ResizeOutcome` (since 0.3), `ResizePlace` (since 0.3), `ResizePlan` (since 0.3),
   `ResizeStep` (since 0.3), `ResourceRule` (since 0.3)

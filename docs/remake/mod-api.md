@@ -856,7 +856,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-37 | G | audio | M | api-12 | open |
 | api-38 | G | profile, host and menu | L | api-11 | open |
 | api-39 | H | map content kinds and section capabilities | XL | api-11 | done, b1e11432 |
-| api-40 | H | editor registries, parts and statics | L | api-11 | partly, b1e11432; left in `docs/known-bugs.md` "The map editor's closed lists and statics" |
+| api-40 | H | editor registries, parts and statics | L | api-11 | partly, b1e11432; the formats, importers, brush forms, mirror shortcuts and rows, environment tabs, parameter kinds, `[EditorMode]`/`[EditorDialog]` for mods (0.4.0); left in `docs/known-bugs.md` "The map editor's closed lists and statics" |
 | api-41 | I | conversion and raw-file importers; asset kinds | L | api-11 | done; left (backlog rows): the game running a mod set's conversion kinds and mounting their output, `.npc`, Lua and the terrain's picture arrays through the importers, a cache on disk |
 | api-42 | I | session and network | L | api-10 | open (decision 7's one wire form among it) |
 | api-43 | I | SDK packaging, generated reference, guide by mechanism | M | api-1, api-6 | partly: the SDK's `Mod.props` copies `data/`; left one `Mod.props`, `sdk/surface.md`, the guide's order |

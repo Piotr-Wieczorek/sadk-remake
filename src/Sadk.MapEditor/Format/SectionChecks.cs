@@ -27,7 +27,7 @@ public static class SectionChecks
         var kept = input.World.KeptSections.Select(s => s.Id).ToHashSet();
         foreach (var s in input.Map.Sections)
         {
-            string? key = input.Format == MapFormat.Original
+            string? key = !input.Format.Sections
                 ? MapSectionParts.Registry.Get(s.Id) is { Drop: null } ? null : "!core.mapeditor.check.sections.original"
                 : !kept.Contains(s.Id) ? null
                 : input.World.SectionOwner(s.Id) is null ? "!core.mapeditor.check.sections.kept" : "!core.mapeditor.check.sections.newer";

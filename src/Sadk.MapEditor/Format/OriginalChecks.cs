@@ -72,7 +72,7 @@ public sealed record OriginalRules
 
 /// <summary>
 /// Check map's rules of the Original format (docs/remake/map-editor.md §6.4): what the original's loader needs of a map file, run
-/// only when the map is in the Original format (<see cref="MapCheck.Format"/>). The rules are map-format.md §7's cross-section
+/// only when the map is in a format the original loads (<see cref="MapCheck.RunsIn"/>, <see cref="MapFormat.OriginalClients"/>). The rules are map-format.md §7's cross-section
 /// rules and what DnG-AdK-Mapedit found:
 /// <list type="bullet">
 /// <item><description><b>The name</b> (X2): MapInfo's name is the file's base name (Save sets it, <see cref="MapPackages.Build"/>);
@@ -112,7 +112,7 @@ public static class OriginalChecks
     public static OriginalRules Rules { get; set; } = new();
 
     internal static void Register(Sadk.Engine.Mods.Registrar to) =>
-        to.Register(MapChecks.Registry, new MapCheck(Id, 500, Run) { Format = MapFormat.Original });
+        to.Register(MapChecks.Registry, new MapCheck(Id, 500, Run) { RunsIn = f => f.OriginalClients });
 
     /// <summary>
     /// Every rule over the map.

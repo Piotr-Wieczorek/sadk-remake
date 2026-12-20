@@ -29,7 +29,7 @@ public static class NamedPointSidecar
     /// <summary>
     /// The points as the part's element; null in the Remake format and without any.
     /// </summary>
-    public static XElement? ToXml(EditorSession s) => s.Format != MapFormat.Original || s.Edit.Points.All.Count == 0 ? null
+    public static XElement? ToXml(EditorSession s) => s.Format.Sections || s.Edit.Points.All.Count == 0 ? null
         : new XElement("Part", new XAttribute("id", PartId), s.Edit.Points.All.Select(p =>
             new XElement("Point", new XAttribute("name", p.Name), new XAttribute("x", p.Cell.X), new XAttribute("y", p.Cell.Y))));
 

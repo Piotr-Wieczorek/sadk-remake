@@ -21,6 +21,7 @@ public sealed partial class MapEditorMod
     partial void LoadObjects(Registrar to, List<IDisposable> registrations)
     {
         RegisterMapContent(to);
+        foreach (var f in BrushForms.Own) to.Register(BrushForms.Registry, f);
         to.Register(MapEditorParts.Tabs, new EditorTab(ObjectsTab.TabId, "!core.mapeditor.tab.objects", 100, c => new ObjectsTab(c)));
         to.Register(MapEditorParts.Tabs, new EditorTab(BrushesTab.TabId, "!core.mapeditor.tab.brushes", 200, c => new BrushesTab(c)));
         to.Register(MapEditorParts.Dialogs, new EditorDialogType(Brushes.BrushEditor.DialogId, "!core.mapeditor.brusheditor", 350,
@@ -66,6 +67,7 @@ public sealed partial class MapEditorMod
     [ModApi(Since = "0.4")]
     public static void RegisterMapContent(Registrar to)
     {
+        foreach (var f in MapFormats.Own) to.Register(MapFormats.Registry, f);
         foreach (var k in MapContentKinds.Own) to.Register(MapContentKinds.Registry, k);
         // the parts beside the map in the order the editor's file has them
         to.Register(MapEditorParts.Sidecar, NamedPointSidecar.Part());

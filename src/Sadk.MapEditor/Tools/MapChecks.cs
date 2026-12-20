@@ -60,9 +60,9 @@ public sealed record MapCheckInput(World World, S2mMap Map, Registry Registry)
     public MapSystem Grid => World.System<MapSystem>();
 
     /// <summary>
-    /// The map's format (map-editor.md §6.4): the checks of a format (<see cref="MapCheck.Format"/>) run only in it.
+    /// The map's format (map-editor.md §6.4): a check runs only in the formats it is for (<see cref="MapCheck.RunsIn"/>).
     /// </summary>
-    public MapFormat Format { get; init; } = MapFormat.Remake;
+    public MapFormat Format { get; init; } = MapFormats.Default;
 
     /// <summary>
     /// The name Save writes the map under (the file's base name), or null when it has none yet.
@@ -117,9 +117,14 @@ public sealed record MapCheckInput(World World, S2mMap Map, Registry Registry)
 public sealed record MapCheck(string Id, int Order, Func<MapCheckInput, IEnumerable<MapProblem>> Run) : IEditorEntry
 {
     /// <summary>
-    /// The format the check belongs to (the Original format's rules, map-editor.md §6.4), or null for a check of every format.
+    /// The formats the check is for (the original's rules in a format the original loads, map-editor.md §6.4; the mods' check in
+    /// one with mods), or null for a check of every format.
+    /// <code><![CDATA[
+    /// new MapCheck("mymod.check.wells", 900, MyWells) { RunsIn = f => f.OriginalClients }
+    /// ]]></code>
     /// </summary>
-    public MapFormat? Format { get; init; }
+    [ModApi(Since = "0.4")]
+    public Func<MapFormat, bool>? RunsIn { get; init; }
 }
 
 /// <summary>
@@ -166,7 +171,7 @@ public static class MapChecks
         var problems = new List<MapProblem>();
         foreach (var check in Registry.All())
         {
-            if (check.Format is { } format && format != input.Format) continue;
+            if (check.RunsIn is { } runs && !runs(input.Format)) continue;
             try { problems.AddRange(check.Run(input)); }
             catch (Exception e)
             {
@@ -263,7 +268,7 @@ public static class MapChecks
     public static IEnumerable<MapProblem> MapInfo(MapCheckInput input)
     {
         // the Original format's rules say it as an error (OriginalChecks.MapInfo: the original reads them as written)
-        if (input.Format == MapFormat.Original) yield break;
+        if (input.Format.OriginalClients) yield break;
         var info = input.Map.Info;
         foreach (var tribe in input.Registry.EntriesById(BaseKinds.Tribe).Where(e => e.Definition is TribeDef))
         {

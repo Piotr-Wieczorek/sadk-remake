@@ -219,20 +219,20 @@ public sealed class StepEditor
         }
     }
 
-    void DialogsRow(LogicParam p)
-    {
-        Control control = p.Kind switch
-        {
-            LogicParamKind.Number => NumberOf(p),
-            LogicParamKind.Choice => ChoiceOf(p),
-            LogicParamKind.Entries => EntriesOf(p),
-            _ => FlagOf(p),
-        };
-        Dialogs.DialogRows.Row(rows, p.Text, control);
-    }
+    void DialogsRow(LogicParam p) =>
+        Dialogs.DialogRows.Row(rows, p.Text, LogicParamKinds.Of(p.Kind).Row(new LogicRow(p, step, catalog, changed)));
+}
 
-    SpinBox NumberOf(LogicParam p)
+/// <summary>
+/// The rows of core.mapeditor's logic parameter kinds (<see cref="LogicParamKind"/>), each bound to its step's argument.
+/// </summary>
+public static class LogicRows
+{
+
+    /// <summary>The row of a <see cref="LogicParamKind.Number"/>: a spin box over the parameter's range.</summary>
+    public static Control Number(LogicRow r)
     {
+        var (p, step, catalog, changed) = (r.Param, r.Step, r.Catalog, r.Changed);
         double value = double.TryParse(step.Get(p.Name, p.Default), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
         return Dialogs.DialogRows.Number(p.Min, p.Max, p.Step, value, x =>
         {
@@ -241,8 +241,10 @@ public sealed class StepEditor
         });
     }
 
-    OptionButton ChoiceOf(LogicParam p)
+    /// <summary>The row of a <see cref="LogicParamKind.Choice"/>: a list of the options.</summary>
+    public static Control Choice(LogicRow r)
     {
+        var (p, step, catalog, changed) = (r.Param, r.Step, r.Catalog, r.Changed);
         var options = p.Options?.Invoke(catalog).ToList() ?? [];
         var now = step.Get(p.Name, p.Default);
         return Dialogs.DialogRows.Choice(options.Select(o => o.Text), options.FindIndex(o => o.Value == now), i =>
@@ -252,8 +254,10 @@ public sealed class StepEditor
         });
     }
 
-    CheckBox FlagOf(LogicParam p)
+    /// <summary>The row of a <see cref="LogicParamKind.Flag"/>: a check box.</summary>
+    public static Control Flag(LogicRow r)
     {
+        var (p, step, catalog, changed) = (r.Param, r.Step, r.Catalog, r.Changed);
         var box = new CheckBox { ButtonPressed = step.Bool(p.Name, p.Default == "true") };
         box.Toggled += on =>
         {
@@ -263,9 +267,12 @@ public sealed class StepEditor
         return box;
     }
 
-    // a list of entries: a menu of check items, grouped by kind; the button says what is chosen
-    MenuButton EntriesOf(LogicParam p)
+    /// <summary>
+    /// The row of a <see cref="LogicParamKind.Entries"/>: a menu of check items, grouped by kind; the button says what is chosen.
+    /// </summary>
+    public static Control Entries(LogicRow r)
     {
+        var (p, step, catalog, changed) = (r.Param, r.Step, r.Catalog, r.Changed);
         var options = p.Options?.Invoke(catalog).ToList() ?? [];
         var chosen = step.List(p.Name).ToHashSet();
         var button = new MenuButton { Flat = false, AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled, ClipText = true };

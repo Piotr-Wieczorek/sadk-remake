@@ -66,6 +66,19 @@ public static class DngImport
     public static DngMap Read(string path, Registry registry) => DngMapReader.Load(path, LifetimeOf(registry));
 
     /// <summary>
+    /// The DnG import as File, Import's entry (<see cref="MapImporters.DngId"/>): the file read and converted with the import's
+    /// data (<see cref="DngImportRules.Read"/>, the object list's obsolete entries left out) and the editor's starting goods; the
+    /// report's lines, and the swap presets the import's data offers.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static MapImported Run(MapImportRequest request)
+    {
+        var rules = DngImportRules.Read(request.Vfs, m => Godot.GD.PushWarning($"core.mapeditor: {m}")) with { Obsolete = request.Obsolete };
+        var result = Convert(Read(request.File, request.Registry), request.Name, request.Catalog, request.Registry, rules, request.TribeSetup);
+        return new MapImported(result.Session, result.Report.Name, result.Report.Lines().ToList()) { Offers = rules.Offers };
+    }
+
+    /// <summary>
     /// Makes the DnG map a new map of the editor named <paramref name="name"/>.
     /// </summary>
     /// <param name="dng">the map read</param>

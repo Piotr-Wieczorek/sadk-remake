@@ -57,7 +57,7 @@ public sealed class MirrorMode : EditorMode
     GridContainer? playersGrid;
     Label? fitLine, recommend, report, symmetryName, spotsLine;
     OptionButton? fitChoice, whatChoice;
-    readonly List<(MirrorPreset Preset, Button Button)> shortcuts = new();
+    readonly List<(MirrorShortcut Shortcut, Button Button)> shortcuts = new();
     readonly List<Control> pictures = new();
     readonly List<(int Parts, Button Button)> playerButtons = new();
     Button? mirroredButton, turnedButton;
@@ -92,7 +92,8 @@ public sealed class MirrorMode : EditorMode
         });
         m.Keep("mirror.starts", () => rows.Starts, v => rows.Starts = v);
         m.Keep("mirror.harbours", () => rows.Harbours, v => rows.Harbours = v);
-        m.Keep("mirror.zones", () => rows.Zones, v => rows.Zones = v);
+        foreach (var row in MirrorRowKinds.Registry.All())
+            m.Keep("mirror." + row.Id, () => rows.IsOn(row), v => rows.Set(row.Id, v));
         m.Keep("mirror.seam", () => rows.Seam, v => rows.Seam = Math.Min(v, MaxSeam));
         m.Keep("mirror.turn.flipx", () => part.FlipX, v => part.FlipX = v);
         m.Keep("mirror.turn.flipy", () => part.FlipY, v => part.FlipY = v);
@@ -147,10 +148,8 @@ public sealed class MirrorMode : EditorMode
     // the symmetry chosen, at first the half turn cut so it splits the map's longer side
     MirrorSymmetry Chosen => symmetry ??= MirrorSymmetry.Of(MirrorPreset.HalfTurn, MirrorPlan.SplitsAcross(Context.Map.Width, Context.Map.Height));
 
-    // the symmetry a shortcut chooses: the half turn keeps its cut when it is the half turn already
-    MirrorSymmetry ShortcutOf(MirrorPreset shown) =>
-        shown == MirrorPreset.HalfTurn && Chosen.Preset == MirrorPreset.HalfTurn ? Chosen
-            : MirrorSymmetry.Of(shown, MirrorPlan.SplitsAcross(Context.Map.Width, Context.Map.Height));
+    // the symmetry a shortcut chooses (MirrorShortcut.For: the half turn keeps its cut when it is the half turn already)
+    MirrorSymmetry ShortcutOf(MirrorShortcut shown) => shown.For(Chosen, Context.Map.Width, Context.Map.Height);
 
     // the plan a picture shows: the mode's own for the chosen symmetry, else the one choosing it would make
     MirrorPlan PictureOf(MirrorSymmetry shown)
@@ -193,7 +192,7 @@ public sealed class MirrorMode : EditorMode
             Changed();
         }));
         box.AddChild(OptionRows.Check("!core.mapeditor.mirror.harbours", rows.Harbours, on => rows.Harbours = on));
-        box.AddChild(OptionRows.Check("!core.mapeditor.mirror.zones", rows.Zones, on => rows.Zones = on));
+        foreach (var row in MirrorRowKinds.Registry.All()) box.AddChild(OptionRows.Check(row.Text, rows.IsOn(row), on => rows.Set(row.Id, on)));
         var seam = OptionRows.Slider("!core.mapeditor.mirror.seam", 0, MaxSeam, () => rows.Seam, v => rows.Seam = v);
         seam.TooltipText = "!core.mapeditor.mirror.seam.tip";
         box.AddChild(seam);
@@ -303,7 +302,7 @@ public sealed class MirrorMode : EditorMode
         grid.AddThemeConstantOverride("h_separation", 4);
         grid.AddThemeConstantOverride("v_separation", 2);
         var group = new ButtonGroup();
-        foreach (var shown in Enum.GetValues<MirrorPreset>())
+        foreach (var shown in MirrorShortcuts.Registry.All())
         {
             var cell = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             cell.AddThemeConstantOverride("separation", 0);
@@ -311,7 +310,7 @@ public sealed class MirrorMode : EditorMode
             {
                 ToggleMode = true, ButtonGroup = group, FocusMode = Control.FocusModeEnum.None,
                 CustomMinimumSize = new Vector2(0, 44), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                TooltipText = PresetText(shown), AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
+                TooltipText = string.Format(Locale.Fetch(shown.Text), shown.Players), AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
             };
             Framed(b);
             var small = new SymmetryPicture(() => PictureOf(ShortcutOf(shown)), large: false) { MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -321,7 +320,7 @@ public sealed class MirrorMode : EditorMode
             b.AddChild(small);
             b.Pressed += () => ChooseSymmetry(ShortcutOf(shown));
             cell.AddChild(b);
-            cell.AddChild(Caption($"!core.mapeditor.mirror.short.{KeyOf(shown)}"));
+            cell.AddChild(Caption(shown.Caption));
             grid.AddChild(cell);
             shortcuts.Add((shown, b));
             pictures.Add(small);
@@ -438,20 +437,9 @@ public sealed class MirrorMode : EditorMode
         }
     }
 
-    static string KeyOf(MirrorPreset p) => p switch
-    {
-        MirrorPreset.LeftRight => "leftright",
-        MirrorPreset.TopBottom => "topbottom",
-        MirrorPreset.HalfTurn => "halfturn",
-        MirrorPreset.QuartersMirrored => "quartersmirrored",
-        MirrorPreset.QuartersTurned => "quartersturned",
-        MirrorPreset.Tilted30 => "tilted30",
-        MirrorPreset.Tilted60 => "tilted60",
-        _ => "tiltedquarters",
-    };
-
+    // a preset's name for the recommendation (MirrorFits.Recommended: the presets that fit the lattice exactly)
     static string PresetText(MirrorPreset p) =>
-        string.Format(Locale.Fetch($"!core.mapeditor.mirror.preset.{KeyOf(p)}"), MirrorFits.Players(p));
+        string.Format(Locale.Fetch($"!core.mapeditor.mirror.preset.{MirrorShortcuts.IdOf(p)}"), MirrorSymmetry.Of(p).Parts);
 
     static string AngleName(int angle) => Locale.Fetch($"!core.mapeditor.mirror.angle.{(angle % 180 + 180) % 180}");
 
@@ -542,7 +530,7 @@ public sealed class MirrorMode : EditorMode
         if (turnedButton is not null && GodotObject.IsInstanceValid(turnedButton)) turnedButton.SetPressedNoSignal(s.Turned);
         FillLines();
         foreach (var (shown, b) in shortcuts)
-            if (GodotObject.IsInstanceValid(b)) b.SetPressedNoSignal(s.Preset == shown);
+            if (GodotObject.IsInstanceValid(b)) b.SetPressedNoSignal(shown.Is(s));
         if (symmetryName is not null) symmetryName.Text = NameOf(s);
         if (spotsLine is not null) spotsLine.Text = Locale.Fetch(s.KeepsSpots ? "!core.mapeditor.mirror.spots.kept" : "!core.mapeditor.mirror.spots.turned");
         if (centreX is not null && centreY is not null)
@@ -840,14 +828,12 @@ public sealed class MirrorMode : EditorMode
         if (!Stroke("!core.mapeditor.mode.mirror", () =>
         {
             result = MirrorApply.Run(edit, copies, Context.Shaping.Paste, rows, Context.Cliffs);
-            // the zones inside the edit, so the step joins it: one Undo
-            if (rows.Zones && Context.Session.Environment is { } env)
-            {
-                var plan = turning ? null : Plan;
-                var turn = part.Map;
-                MirrorZones.Run(env, Context.Geometry, map.Width, map.Height, copies,
-                    (c, x, y) => plan is null ? turn.ApplyPoint(x, y) : plan.TargetOf(c.Part, x, y));
-            }
+            // the rows that are entries (the environment zones, a mod's) inside the edit, so their steps join it: one Undo
+            var plan = turning ? null : Plan;
+            var turn = part.Map;
+            var applied = new MirrorRowApply(Context, copies, (c, x, y) => plan is null ? turn.ApplyPoint(x, y) : plan.TargetOf(c.Part, x, y), result);
+            foreach (var row in MirrorRowKinds.Registry.All())
+                if (rows.IsOn(row)) row.Put(applied);
         })) return;
         Context.Shaping.ContinentsStale = true;
         Context.Say(string.Format(Locale.Fetch("!core.mapeditor.mirror.done"), result.Done, result.LeftOut.Count));

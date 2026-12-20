@@ -226,7 +226,7 @@ public sealed partial class EditorView : Node3D
     bool SetMode(string id)
     {
         if (Context is not { } c || MapEditorParts.Modes.Get(id) is not { } type) return false;
-        if (type.RemakeOnly && c.Session.Format != MapFormat.Remake) return false;
+        if (type.RemakeOnly && !c.Session.Format.Full) return false;
         if (c.ModeId == id) return true;
         c.Mode?.Dispose();
         c.Mode = type.Create(c);

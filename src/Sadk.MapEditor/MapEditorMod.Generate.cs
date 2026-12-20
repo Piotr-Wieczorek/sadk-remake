@@ -13,6 +13,7 @@ public sealed partial class MapEditorMod
 {
     partial void LoadGenerate(Registrar to, List<IDisposable> registrations)
     {
+        foreach (var k in GeneratorParameterKinds.Own) to.Register(GeneratorParameterKinds.Registry, k);
         to.Register(MapGenerators.Registry, new MapGeneratorType(NoiseGenerator.Id, "!core.mapeditor.generate.noise", 100,
             () => new NoiseGenerator()) { Description = "!core.mapeditor.generate.noise.description" });
         to.Register(MapGenerators.Registry, new MapGeneratorType(InfomapGenerator.Id, "!core.mapeditor.generate.infomap", 200,

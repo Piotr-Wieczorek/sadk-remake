@@ -42,7 +42,7 @@ public sealed class BrushTests(ITestOutputHelper output) : IDisposable
     [Fact]
     public void ABrushFileRoundTrips()
     {
-        var b = new Brush("user.birches", "Birches", BrushSource.User) { Form = BrushForm.Spread, Size = 9 };
+        var b = new Brush("user.birches", "Birches", BrushSource.User) { Form = BrushForms.SpreadId, Size = 9 };
         b.Entries.Add(new BrushEntry(BaseKinds.Deposit, "tree_02", 2.5f));
         b.Entries.Add(new BrushEntry(BaseKinds.Pattern, "pattern_meadow", 1f));
         b.Strengths["core.mapeditor.objects.deposits"] = 6;
@@ -117,7 +117,7 @@ public sealed class BrushTests(ITestOutputHelper output) : IDisposable
         vfs.Mount(new DirectoryLayer("mymod", mod));
         var store = BrushStore.Load(vfs, new Sadk.Engine.Registry.Registry(), Path.Combine(folder, "user"), _ => { });
         var b = Assert.Single(store.All);
-        Assert.Equal(("mymod.rocks", BrushSource.Mod, BrushForm.Spread, 3f), (b.Id, b.Source, b.Form, b.Entries[0].Weight));
+        Assert.Equal(("mymod.rocks", BrushSource.Mod, BrushForms.SpreadId, 3f), (b.Id, b.Source, b.Form, b.Entries[0].Weight));
     }
 
     /// <summary>

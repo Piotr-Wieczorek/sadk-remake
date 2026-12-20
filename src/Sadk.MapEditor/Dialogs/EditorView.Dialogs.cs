@@ -27,7 +27,7 @@ public sealed partial class EditorView
             c.Say(string.Format(Locale.Fetch("!core.mapeditor.dialog.unknown"), id));
             return null;
         }
-        if (type.RemakeOnly && c.Session.Format != MapFormat.Remake)
+        if (type.RemakeOnly && !c.Session.Format.Full)
         {
             c.Say("!core.mapeditor.remakeonly");
             return null;

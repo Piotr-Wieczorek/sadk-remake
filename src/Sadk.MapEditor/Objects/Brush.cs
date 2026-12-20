@@ -7,26 +7,6 @@ using Sadk.Engine.Registry;
 namespace Core.MapEditor.Objects;
 
 /// <summary>
-/// How a brush paints (docs/remake/map-editor.md §4.3, Brushes).
-/// </summary>
-[ModApi(Since = "0.3")]
-public enum BrushForm
-{
-    /// <summary>
-    /// Over the tools' circle (the draft's brush): every place in it gets, with the tools' probability times the share of it the
-    /// circle covers, one entry of each category drawn by the entries' weights.
-    /// </summary>
-    Spread,
-
-    /// <summary>
-    /// The original editor's scatter (<c>ScatterAtCursor</c> S 00602f20): every object entry, in order and unless its weight
-    /// draws it out, at one of six points <see cref="Brush.Size"/> vertices from the cursor cell, with a ground entry drawn by
-    /// weight under each object placed.
-    /// </summary>
-    Scatter,
-}
-
-/// <summary>
 /// An entry of a brush: a registry entry by its kind and key, and its weight (Spread: its share of its category; Scatter: the
 /// original's weight, the chance that the element is left out and, for a ground entry, its share).
 /// </summary>
@@ -83,7 +63,11 @@ public sealed class Brush
     /// </summary>
     public List<string> Biomes { get; } = new();
 
-    public BrushForm Form { get; set; }
+    /// <summary>
+    /// The form it paints in: the id of an entry of <see cref="BrushForms.Registry"/> (<see cref="BrushForms.SpreadId"/>,
+    /// <see cref="BrushForms.ScatterId"/>, a mod's; <see cref="BrushForms.Of"/>).
+    /// </summary>
+    public string Form { get; set; } = BrushForms.SpreadId;
 
     /// <summary>
     /// The scatter distance in vertices (Scatter): <c>EditorSetting.size</c>, 7 at first (<c>EditorSetting::ConstructNamed</c>
@@ -140,7 +124,7 @@ public sealed class Brush
     public XElement ToXml() => new("Brush", new XAttribute("id", Id), new XAttribute("name", Name),
         Group is { Length: > 0 } g ? new XAttribute("group", g) : null,
         Biomes.Count > 0 ? new XAttribute("biomes", string.Join(' ', Biomes)) : null,
-        new XAttribute("form", Form.ToString().ToLowerInvariant()), new XAttribute("size", Size),
+        new XAttribute("form", Form), new XAttribute("size", Size),
         Entries.Select(e => new XElement("Entry", new XAttribute("kind", e.Kind), new XAttribute("key", e.Key),
             new XAttribute("weight", e.Weight.ToString(CultureInfo.InvariantCulture)))),
         Strengths.Select(s => new XElement("Category", new XAttribute("section", s.Key),
@@ -154,7 +138,7 @@ public sealed class Brush
         if (((string?)x.Attribute("id") ?? fallbackId) is not { Length: > 0 } id) return null;
         var b = new Brush(id, (string?)x.Attribute("name") ?? id, source)
         {
-            Form = Enum.TryParse<BrushForm>((string?)x.Attribute("form"), true, out var f) ? f : BrushForm.Spread,
+            Form = BrushForms.IdOf((string?)x.Attribute("form")),
             Size = (int?)x.Attribute("size") ?? DefaultSize,
             Group = (string?)x.Attribute("group") is { Length: > 0 } g ? g.Trim() : null,
         };

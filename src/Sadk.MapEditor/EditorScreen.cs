@@ -421,7 +421,7 @@ public sealed class EditorScreen : IDisposable
 
     // whether the open map's format leaves an entry out (map-editor.md §6.4): the entry is Remake-only, or opens a dialog or a mode
     // that is, while the map is in another format
-    bool RemakeOnly(MenuItem item) => context.Session.Format != MapFormat.Remake
+    bool RemakeOnly(MenuItem item) => !context.Session.Format.Full
         && (item.RemakeOnly || RemakeOnlyTarget(item.Emit, item.Params));
 
     static bool RemakeOnlyTarget(string? emit, string? query)
@@ -531,7 +531,7 @@ public sealed class EditorScreen : IDisposable
                 b.AddChild(marked);
             }
             // an entry the open map's format leaves out (map-editor.md §6.4): disabled, and its tooltip says why
-            bool remakeOnly = context.Session.Format != MapFormat.Remake && (RemakeOnlyTarget(item.Emit, item.Params)
+            bool remakeOnly = !context.Session.Format.Full && (RemakeOnlyTarget(item.Emit, item.Params)
                 || (item.Mode is not null && MapEditorParts.Modes.Get(item.Mode)?.RemakeOnly == true));
             if (remakeOnly) b.Disabled = true;
             if (EditorIcons.Load(context, item.Icon) is { } texture) b.Icon = texture;

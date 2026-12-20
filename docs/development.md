@@ -1061,7 +1061,7 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 | `core.mapeditor.help`, `.help.keys` | Help (F1): the handbook (below) as one HTML file in the user's cache folder, opened with the system's default program; Help, Keys and mouse buttons: the list of what is bound, in a window |
 | `core.mapeditor.speed {value?}`, `.cursor` | Game speed (0.1 … 10; presentation only), Hardware cursor |
 | `core.mapeditor.moveto {player?}` | the view to a start position (1, 2, …) or the map's centre (0) |
-| `core.mapeditor.format.set {format}` | File, Set map format without the dialog: `original` or `remake` (a mod's texture or object replaced by its default); Save then also writes the original files into `<user data>/maps/original/<name>/` (map-editor.md §6.4) |
+| `core.mapeditor.format.set {format}` | File, Set map format without the dialog: a format's id, `original`, `remake` or a mod's (a mod's texture or object replaced by its default where the format holds none); in the Original format Save then also writes the original files into `<user data>/maps/original/<name>/` (map-editor.md §6.4) |
 | `core.mapeditor.generate.use {id}`, `.value {id, value}` | Generate: the generator chosen (`core.mapeditor.noise`, `core.mapeditor.infomap`, a mod's) and one of its parameters, as the Settings dialog's rows set them |
 | `core.mapeditor.generate.target {new, width?, height?, elevation?, name?}` | the open Generate map dialog's target: the open map, or a new map of that size |
 | `core.mapeditor.heightmap.picture {file, black?, white?}` | the open Apply heightmap dialog's picture and the heights of black and white |
@@ -1092,7 +1092,7 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 | `core.mapeditor.environment.hour {hour, preset?}` | an hour of the day with an environment preset's values (`core.mapeditor.evening`, a DnG preset such as `Autumn`) or the light shown at that hour |
 | `core.mapeditor.environment.preset {id, zone?}` | an environment preset's values as the map's own (the zones stay), or with `zone` (from 0) as that zone's |
 | `core.mapeditor.environment.preview {minute}` | the minute of a match the view shows: the day's hour and the spells' weather then |
-| `core.mapeditor.import.dng {file?, format?}` | File, Import DnG map (map-editor.md §6.5): the DnG map `file` (`.s2m`, in DnG's container or decrypted) as a new unsaved map in the format `remake` (default) or `original`, then the report; without a file the file dialog; asks about unsaved changes first |
+| `core.mapeditor.import {id, file?, format?}` | File, Import (map-editor.md §6.5): the importer of the id (`core.mapeditor.dng`, File, Import DnG map: the DnG map `file`, `.s2m` in DnG's container or decrypted; a mod's) makes a new unsaved map of the file in the format of the id `format` (`remake`, the default; `original`; a mod's), then the report; without a file the file dialog; asks about unsaved changes first |
 
 ```
 # save, open again, test play and come back (a --script flow; times in seconds from the start)

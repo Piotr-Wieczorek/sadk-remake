@@ -1738,7 +1738,10 @@ public void OnLoad(ModContext ctx)
 - **By attribute.** A class that is one entry may say so: a `RegistryEntryAttribute` on it (`[WorldLayer(world,
   name)]`, `[MapLayer(name)]`, `[HudWidget(element)]`, each with `Order`) is registered for its mod when the set loads,
   after the client entry points ran, and the class is made through the mod's `ModObjects` (constructor injection). A
-  class that cannot be made is a load error naming it.
+  class that cannot be made is a load error naming it. The map editor's `[EditorMode(id, text)]` and
+  `[EditorDialog(id, text)]` make their class for each open editor with its constructor taking the `EditorContext`. The
+  attributes are for mods: a built-in mod registers its own entries in its entry point (`RendererMod.RegisterEntries`,
+  `MapEditorMod.RegisterEntries`), the one door a tool or a test without a mod set calls too.
 - **Services per scope.** What the parts of one renderer, one HUD frame or one match offer each other is a
   `ServiceContainer` (`Get<T>`, `Provide<T>`, `Wrap<T>`): `WorldRenderer.Services` (`RenderServices`),
   `HudFrame.Services`, `MatchContext.Services`. A mod wraps or replaces a service of every such scope with an entry of
@@ -1799,6 +1802,12 @@ The registries, each with its key:
 | `core.mapeditor.statisticsSources`, `.statisticsGroups` | `MapStatistics.Sources`, `MapStatistics.Groups` | what Tools, Statistics counts (`StatisticsSource`, into a `StatisticsCount`) and its rows' groups (`StatisticsGroup`: order, heading, card) |
 | `core.mapeditor.swapKinds` | `Swaps.Kinds` | the kinds of the cells' content Edit, Swap goes over beside the logical editor's object kinds (`SwapKind`: entries, rule, counts) |
 | `core.mapeditor.menuChecks` | `MapEditorParts.MenuChecks` | what a menu entry's check mark asks, by the kind before the colon of its `check` (`MenuCheck`) |
+| `core.mapeditor.formats` | `MapFormats.Registry` | the map formats File, Set map format offers (`MapFormat`: what it holds of the remake's additions by flags, whether the original loads it, what Save writes beside the package) |
+| `core.mapeditor.importers` | `MapImporters.Registry` | File, Import's importers (`MapImporter`: a file to a new map with its report; the DnG import its first), chosen by `core.mapeditor.import {id}` |
+| `core.mapeditor.brushForms` | `BrushForms.Registry` | the forms a brush paints in, named by a brush file's `form` (`BrushForm`: its flags, cursor and painting; `spread`, `scatter`, a mod's) |
+| `core.mapeditor.mirrorShortcuts`, `.mirrorRows` | `MirrorShortcuts.Registry`, `MirrorRowKinds.Registry` | Mirror's shortcuts of "Make the map fair" (`MirrorShortcut`: a symmetry the grid offers) and the rows of what it applies to that are entries (`MirrorRow`: the zones, a mod's) |
+| `core.mapeditor.environmentTabs` | `EnvironmentTabs.Registry` | the tabs of Edit, Environment (`EnvironmentTab`: its page and its filling) |
+| `core.mapeditor.generatorParameterKinds`, `.logicParamKinds` | `GeneratorParameterKinds.Registry`, `LogicParamKinds.Registry` | the kinds of the generators' and the logical editor's parameters, each building its row (a mod's kind, or core.mapeditor's row replaced by its id) |
 
 A helper that registers several entries takes a `Registrar` (`ctx.Registrar`: the scope and the owner) and returns
 nothing: `SelectionActions.Add`, `EditorOverlays.RegisterKind`, `MapDataLayers.Register`, `EditObjectKinds.Register`,

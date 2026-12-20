@@ -23,6 +23,7 @@ public sealed partial class MapEditorMod
     {
         to.Register(MapEditorParts.Dialogs, new EditorDialogType(EnvironmentDialog.DialogId, "!core.mapeditor.environment.title", 400,
             c => new EnvironmentDialog(c)));
+        foreach (var tab in EnvironmentTabs.Own) to.Register(EnvironmentTabs.Registry, tab);
         to.Register(MapEditorParts.Dialogs, new EditorDialogType(WaterDialog.DialogId, "!core.mapeditor.water.title", 500,
             c => new WaterDialog(c)));
         to.Register(MapEditorParts.Modes, new EditorModeType(ZonesMode.Id, "!core.mapeditor.mode.zones", 1900, c => new ZonesMode(c)));

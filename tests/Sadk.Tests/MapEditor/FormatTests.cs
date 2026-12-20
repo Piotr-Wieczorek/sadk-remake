@@ -198,7 +198,7 @@ public sealed class FormatTests(ITestOutputHelper output) : IDisposable
             ["script/a.lua"] = [3],
             ["world/environment.xml"] = System.Text.Encoding.UTF8.GetBytes(xml.ToString()),
         };
-        var kept = OriginalFiles.KeepOriginal(companions);
+        var kept = MapFormats.Kept(companions, MapFormat.Original);
         Assert.Equal(["script/a.lua", "world/environment.xml"], kept.Keys.ToArray());
         var back = XDocument.Parse(System.Text.Encoding.UTF8.GetString(kept["world/environment.xml"])).Root!;
         Assert.Null(back.Element("Weather"));
@@ -267,7 +267,7 @@ public sealed class FormatTests(ITestOutputHelper output) : IDisposable
     {
         if (!MatchKit.Available) return;
         var catalog = MatchKit.Catalog();
-        using var own = TestRegistrar.To.Register(MapChecks.Registry, new MapCheck("test.original", 500, OriginalChecks.Run) { Format = MapFormat.Original });
+        using var own = TestRegistrar.To.Register(MapChecks.Registry, new MapCheck("test.original", 500, OriginalChecks.Run) { RunsIn = f => f.OriginalClients });
         foreach (var name in MatchKit.FreeGameMaps)
         {
             var s = EditorSession.Open(catalog, MatchKit.Registry, MatchKit.Map(name));

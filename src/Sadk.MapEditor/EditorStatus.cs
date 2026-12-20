@@ -284,7 +284,7 @@ public static class EditorStatus
     {
         var s = c.Session;
         return string.Format(Locale.Fetch("!core.mapeditor.status.mapis"), s.Name, c.Map.Width, c.Map.Height,
-            Locale.Fetch($"!core.mapeditor.format.{s.Format.ToString().ToLowerInvariant()}"),
+            Locale.Fetch(s.Format.Text),
             s.History.Unsaved ? Locale.Fetch("!core.mapeditor.status.unsaved") : "");
     }
 }

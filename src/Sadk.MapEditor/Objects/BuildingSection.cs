@@ -87,7 +87,7 @@ public sealed partial class BuildingSection() : ObjectSection(SectionId, "!core.
     /// </summary>
     internal static bool OnlyRemake(EditorContext c)
     {
-        if (c.Session.Format == MapFormat.Remake) return true;
+        if (c.Session.Format.Full) return true;
         c.Say("!core.mapeditor.remakeonly");
         return false;
     }

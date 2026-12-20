@@ -118,6 +118,9 @@ ThatsANiceView core.game 400
 ItsLikeAJackpot core.game 500
 [core.mainmenu.conditions]
 core.mainmenu.lastsave core.mainmenu 0
+[core.mapeditor.brushForms]
+spread core.mapeditor 100
+scatter core.mapeditor 200
 [core.mapeditor.checks]
 core.mapeditor.check.starts core.mapeditor 100
 core.mapeditor.check.mapinfo core.mapeditor 200
@@ -184,6 +187,21 @@ core.mapeditor.logicpreset core.mapeditor 800
 core.mapeditor.content.texture core.mapeditor 900
 core.mapeditor.content.sound core.mapeditor 901
 core.mapeditor.content.remove core.mapeditor 902
+[core.mapeditor.environmentTabs]
+light core.mapeditor 100
+water core.mapeditor 200
+weather core.mapeditor 300
+day core.mapeditor 400
+[core.mapeditor.formats]
+remake core.mapeditor 100
+original core.mapeditor 200
+[core.mapeditor.generatorParameterKinds]
+number core.mapeditor 100
+integer core.mapeditor 200
+choice core.mapeditor 300
+file core.mapeditor 400
+seed core.mapeditor 500
+toggle core.mapeditor 600
 [core.mapeditor.generators]
 core.mapeditor.noise core.mapeditor 100
 core.mapeditor.infomap core.mapeditor 200
@@ -197,6 +215,8 @@ core.mapeditor.overlay.caves core.mapeditor 0
 core.mapeditor.format core.mapeditor 0
 core.mapeditor.resize core.mapeditor 0
 core.mapeditor.environment core.mapeditor 0
+[core.mapeditor.importers]
+core.mapeditor.dng core.mapeditor 100
 [core.mapeditor.logicConditions]
 core.mapeditor.logic.none core.mapeditor 100
 core.mapeditor.logic.object core.mapeditor 200
@@ -235,11 +255,27 @@ core.mapeditor.logic.turnobject core.mapeditor 850
 core.mapeditor.logic.settexture core.mapeditor 900
 core.mapeditor.logic.setresource core.mapeditor 1000
 core.mapeditor.logic.select core.mapeditor 1100
+[core.mapeditor.logicParamKinds]
+number core.mapeditor 100
+choice core.mapeditor 200
+entries core.mapeditor 300
+flag core.mapeditor 400
 [core.mapeditor.menuChecks]
 overlay core.mapeditor 100
 region core.mapeditor 200
 setting core.mapeditor 300
 interface core.mapeditor 400
+[core.mapeditor.mirrorRows]
+zones core.mapeditor 100
+[core.mapeditor.mirrorShortcuts]
+leftright core.mapeditor 100
+topbottom core.mapeditor 200
+halfturn core.mapeditor 300
+quartersmirrored core.mapeditor 400
+quartersturned core.mapeditor 500
+tilted30 core.mapeditor 600
+tilted60 core.mapeditor 700
+tiltedquarters core.mapeditor 800
 [core.mapeditor.modes]
 core.mapeditor.add core.mapeditor 100
 core.mapeditor.remove core.mapeditor 200

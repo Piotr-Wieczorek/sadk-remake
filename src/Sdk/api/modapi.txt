@@ -6794,6 +6794,12 @@ event System.Action<Sadk.Engine.Simulation.GridRect>? Core.MapEditor.EditorConte
 event System.Action<System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.SimEvent>>? Core.MapEditor.EditorContext.Announced
 event System.Action? Core.MapEditor.EditorContext.MessageChanged
 event System.Action? Core.MapEditor.EditorContext.ModeChanged
+type sealed class Core.MapEditor.EditorDialogAttribute : Sadk.Engine.Mods.RegistryEntryAttribute
+Core.MapEditor.EditorDialogAttribute.ctor(System.String id, System.String text)
+System.Boolean Core.MapEditor.EditorDialogAttribute.RemakeOnly { get; set; }
+System.String Core.MapEditor.EditorDialogAttribute.Id { get; }
+System.String Core.MapEditor.EditorDialogAttribute.Text { get; }
+override System.Void Core.MapEditor.EditorDialogAttribute.Register(Sadk.Engine.Mods.RegistrySet scope, System.Type type, System.String owner, System.Func<System.Object> create)
 type sealed record Core.MapEditor.EditorDialogType : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.EditorDialogType>
 Core.MapEditor.EditorDialogType.ctor(System.String Id, System.String Text, System.Int32 Order, System.Func<Core.MapEditor.EditorContext, Core.MapEditor.Dialogs.EditDialog> Create)
 System.Boolean Core.MapEditor.EditorDialogType.RemakeOnly { get; init; }
@@ -6860,6 +6866,14 @@ virtual System.Int32 Core.MapEditor.EditorMode.Radius { get; set; }
 virtual System.String Core.MapEditor.EditorMode.Help { get; }
 virtual System.Void Core.MapEditor.EditorMode.Dispose()
 virtual System.Void Core.MapEditor.EditorMode.Process(System.Double delta, Core.MapEditor.EditorPoint? at)
+type sealed class Core.MapEditor.EditorModeAttribute : Sadk.Engine.Mods.RegistryEntryAttribute
+Core.MapEditor.EditorModeAttribute.ctor(System.String id, System.String text)
+Godot.Key Core.MapEditor.EditorModeAttribute.Key { get; set; }
+System.Boolean Core.MapEditor.EditorModeAttribute.RemakeOnly { get; set; }
+System.String Core.MapEditor.EditorModeAttribute.Id { get; }
+System.String Core.MapEditor.EditorModeAttribute.Text { get; }
+System.String? Core.MapEditor.EditorModeAttribute.Icon { get; set; }
+override System.Void Core.MapEditor.EditorModeAttribute.Register(Sadk.Engine.Mods.RegistrySet scope, System.Type type, System.String owner, System.Func<System.Object> create)
 type sealed record Core.MapEditor.EditorModeType : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.EditorModeType>
 Core.MapEditor.EditorModeType.ctor(System.String Id, System.String Text, System.Int32 Order, System.Func<Core.MapEditor.EditorContext, Core.MapEditor.IEditorMode> Create)
 Godot.Key Core.MapEditor.EditorModeType.Key { get; init; }
@@ -7064,6 +7078,29 @@ const System.Int64 Core.MapEditor.EnvironmentState.MergeWindow = 1500
 const System.String Core.MapEditor.EnvironmentState.FilePath = "world/environment.xml"
 event System.Action? Core.MapEditor.EnvironmentState.Changed
 static System.Byte[] Core.MapEditor.EnvironmentState.Xml(System.Xml.Linq.XElement e)
+type sealed record Core.MapEditor.EnvironmentTab : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.EnvironmentTab>
+Core.MapEditor.EnvironmentTab.ctor(System.String Id, System.String Text, System.Int32 Order, System.Func<Core.MapEditor.EnvironmentTabParts, Godot.Control> Build)
+System.Action<Core.MapEditor.EnvironmentTabParts>? Core.MapEditor.EnvironmentTab.Fill { get; init; }
+System.Func<Core.MapEditor.EnvironmentTabParts, Godot.Control> Core.MapEditor.EnvironmentTab.Build { get; init; }
+System.Int32 Core.MapEditor.EnvironmentTab.Order { get; init; }
+System.String Core.MapEditor.EnvironmentTab.Id { get; init; }
+System.String Core.MapEditor.EnvironmentTab.Text { get; init; }
+type sealed record Core.MapEditor.EnvironmentTabParts : System.IEquatable<Core.MapEditor.EnvironmentTabParts>
+Core.MapEditor.EditorContext Core.MapEditor.EnvironmentTabParts.Context { get; }
+Core.MapEditor.EnvironmentDialog Core.MapEditor.EnvironmentTabParts.Dialog { get; init; }
+Core.MapEditor.EnvironmentState Core.MapEditor.EnvironmentTabParts.State { get; }
+Core.MapEditor.EnvironmentTabParts.ctor(Core.MapEditor.EnvironmentDialog Dialog, Core.MapEditor.EnvironmentView View)
+Core.MapEditor.EnvironmentView Core.MapEditor.EnvironmentTabParts.View { get; init; }
+System.Boolean Core.MapEditor.EnvironmentTabParts.Original { get; }
+System.Int32 Core.MapEditor.EnvironmentTabParts.Hour { get; }
+System.Int32 Core.MapEditor.EnvironmentTabParts.Zone { get; }
+type static class Core.MapEditor.EnvironmentTabs
+const System.String Core.MapEditor.EnvironmentTabs.DayId = "day"
+const System.String Core.MapEditor.EnvironmentTabs.LightId = "light"
+const System.String Core.MapEditor.EnvironmentTabs.WaterId = "water"
+const System.String Core.MapEditor.EnvironmentTabs.WeatherId = "weather"
+static System.Collections.Generic.IReadOnlyList<Core.MapEditor.EnvironmentTab> Core.MapEditor.EnvironmentTabs.Own { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.EnvironmentTab> Core.MapEditor.EnvironmentTabs.Registry
 type sealed class Core.MapEditor.EnvironmentView
 Core.Game.Rendering.MapEnvironmentLayer? Core.MapEditor.EnvironmentView.EnvironmentLayer { get; }
 Core.MapEditor.EditorContext Core.MapEditor.EnvironmentView.Context { get; }
@@ -7085,9 +7122,16 @@ override System.Boolean Core.MapEditor.FormatDialog.HasWhere { protected get; }
 override System.String Core.MapEditor.FormatDialog.ApplyText { protected get; }
 protected override Godot.Control Core.MapEditor.FormatDialog.BuildContent()
 protected override System.String? Core.MapEditor.FormatDialog.Apply(Core.MapEditor.Dialogs.EditScope where)
-static Core.MapEditor.RemakeOnly Core.MapEditor.FormatDialog.Survey(Core.MapEditor.EditorContext c)
+static Core.MapEditor.RemakeOnly Core.MapEditor.FormatDialog.Survey(Core.MapEditor.EditorContext c, Core.MapEditor.MapFormat? into = null)
 static Sadk.Engine.Registry.RegistryEntry? Core.MapEditor.FormatDialog.DefaultReplacement(Core.MapEditor.EditorContext c, Core.MapEditor.RemakeOnlyUse use)
 static System.String Core.MapEditor.FormatDialog.Set(Core.MapEditor.EditorContext c, Core.MapEditor.MapFormat format, System.Collections.Generic.IReadOnlyDictionary<Sadk.Engine.Registry.RegistryEntry, Sadk.Engine.Registry.RegistryEntry?>? swaps = null)
+type sealed record Core.MapEditor.FormatSave : System.IEquatable<Core.MapEditor.FormatSave>
+Core.MapEditor.EditorSession Core.MapEditor.FormatSave.Session { get; init; }
+Core.MapEditor.FormatSave.ctor(Core.MapEditor.EditorSession Session, System.String Name, System.Byte[] Package, Godot.Image? Picture, System.Action<System.String> Say)
+Godot.Image? Core.MapEditor.FormatSave.Picture { get; init; }
+System.Action<System.String> Core.MapEditor.FormatSave.Say { get; init; }
+System.Byte[] Core.MapEditor.FormatSave.Package { get; init; }
+System.String Core.MapEditor.FormatSave.Name { get; init; }
 type sealed class Core.MapEditor.Generate.ArrayHeightField : Core.MapEditor.Generate.IHeightField
 Core.MapEditor.Generate.ArrayHeightField.ctor(System.Int32 width, System.Int32 height, System.Int32[] heights)
 System.Int32 Core.MapEditor.Generate.ArrayHeightField.Get(System.Int32 x, System.Int32 y)
@@ -7113,13 +7157,28 @@ System.String Core.MapEditor.Generate.GeneratorParameter.Default { get; init; }
 System.String Core.MapEditor.Generate.GeneratorParameter.Id { get; init; }
 System.String Core.MapEditor.Generate.GeneratorParameter.Text { get; init; }
 System.String? Core.MapEditor.Generate.GeneratorParameter.Tooltip { get; init; }
-type enum Core.MapEditor.Generate.GeneratorParameterKind : System.Int32
-enum Core.MapEditor.Generate.GeneratorParameterKind.Choice = 2
-enum Core.MapEditor.Generate.GeneratorParameterKind.File = 3
-enum Core.MapEditor.Generate.GeneratorParameterKind.Integer = 1
-enum Core.MapEditor.Generate.GeneratorParameterKind.Number = 0
-enum Core.MapEditor.Generate.GeneratorParameterKind.Seed = 4
-enum Core.MapEditor.Generate.GeneratorParameterKind.Toggle = 5
+type sealed record Core.MapEditor.Generate.GeneratorParameterKind : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.Generate.GeneratorParameterKind>
+Core.MapEditor.Generate.GeneratorParameterKind.ctor(System.String Id, System.Int32 Order, System.Func<Core.MapEditor.Generate.GeneratorRow, Godot.Control> Row)
+System.Func<Core.MapEditor.Generate.GeneratorRow, Godot.Control> Core.MapEditor.Generate.GeneratorParameterKind.Row { get; init; }
+System.Int32 Core.MapEditor.Generate.GeneratorParameterKind.Order { get; init; }
+System.String Core.MapEditor.Generate.GeneratorParameterKind.Id { get; init; }
+override System.String Core.MapEditor.Generate.GeneratorParameterKind.ToString()
+static Core.MapEditor.Generate.GeneratorParameterKind Core.MapEditor.Generate.GeneratorParameterKind.Choice { get; }
+static Core.MapEditor.Generate.GeneratorParameterKind Core.MapEditor.Generate.GeneratorParameterKind.File { get; }
+static Core.MapEditor.Generate.GeneratorParameterKind Core.MapEditor.Generate.GeneratorParameterKind.Integer { get; }
+static Core.MapEditor.Generate.GeneratorParameterKind Core.MapEditor.Generate.GeneratorParameterKind.Number { get; }
+static Core.MapEditor.Generate.GeneratorParameterKind Core.MapEditor.Generate.GeneratorParameterKind.Seed { get; }
+static Core.MapEditor.Generate.GeneratorParameterKind Core.MapEditor.Generate.GeneratorParameterKind.Toggle { get; }
+type static class Core.MapEditor.Generate.GeneratorParameterKinds
+static Core.MapEditor.Generate.GeneratorParameterKind Core.MapEditor.Generate.GeneratorParameterKinds.Of(Core.MapEditor.Generate.GeneratorParameterKind kind)
+static System.Collections.Generic.IReadOnlyList<Core.MapEditor.Generate.GeneratorParameterKind> Core.MapEditor.Generate.GeneratorParameterKinds.Own { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.Generate.GeneratorParameterKind> Core.MapEditor.Generate.GeneratorParameterKinds.Registry
+type sealed record Core.MapEditor.Generate.GeneratorRow : System.IEquatable<Core.MapEditor.Generate.GeneratorRow>
+Core.MapEditor.EditorContext Core.MapEditor.Generate.GeneratorRow.Context { get; init; }
+Core.MapEditor.Generate.GeneratorParameter Core.MapEditor.Generate.GeneratorRow.Parameter { get; init; }
+Core.MapEditor.Generate.GeneratorRow.ctor(Core.MapEditor.EditorContext Context, System.Func<Godot.Node?> Owner, Core.MapEditor.Generate.GeneratorValues Values, Core.MapEditor.Generate.GeneratorParameter Parameter)
+Core.MapEditor.Generate.GeneratorValues Core.MapEditor.Generate.GeneratorRow.Values { get; init; }
+System.Func<Godot.Node?> Core.MapEditor.Generate.GeneratorRow.Owner { get; init; }
 type sealed class Core.MapEditor.Generate.GeneratorRun
 Core.Game.Editing.MapEditing Core.MapEditor.Generate.GeneratorRun.Edit { get; }
 Core.MapEditor.Dialogs.EditScope Core.MapEditor.Generate.GeneratorRun.Where { get; }
@@ -7322,6 +7381,7 @@ System.Void Core.MapEditor.IHistoryStep.Redo()
 System.Void Core.MapEditor.IHistoryStep.Undo()
 type static class Core.MapEditor.Import.DngImport
 static Core.MapEditor.Import.DngImportResult Core.MapEditor.Import.DngImport.Convert(Sadk.Formats.Map.DngMap dng, System.String name, Sadk.Engine.Simulation.SimulationCatalog catalog, Sadk.Engine.Registry.Registry registry, Core.MapEditor.Import.DngImportRules rules, Core.MapEditor.TribeSetup? setup = null)
+static Core.MapEditor.Import.MapImported Core.MapEditor.Import.DngImport.Run(Core.MapEditor.Import.MapImportRequest request)
 static Sadk.Formats.Map.DngMap Core.MapEditor.Import.DngImport.Read(System.String path, Sadk.Engine.Registry.Registry registry)
 static System.Boolean Core.MapEditor.Import.DngImport.HoldsResource(Core.Game.Map.MapSystem map, Sadk.Engine.Simulation.MapPos cell, Sadk.Engine.Registry.RegistryEntry good)
 static System.Func<System.Int32, System.Boolean> Core.MapEditor.Import.DngImport.LifetimeOf(Sadk.Engine.Registry.Registry registry)
@@ -7384,6 +7444,35 @@ System.Int32 Core.MapEditor.Import.DngImportSwap.Count { get; init; }
 System.String Core.MapEditor.Import.DngImportSwap.From { get; init; }
 System.String Core.MapEditor.Import.DngImportSwap.Kind { get; init; }
 System.String Core.MapEditor.Import.DngImportSwap.To { get; init; }
+type sealed record Core.MapEditor.Import.MapImportRequest : System.IEquatable<Core.MapEditor.Import.MapImportRequest>
+Core.MapEditor.Import.MapImportRequest.ctor(Sadk.Engine.Simulation.SimulationCatalog Catalog, Sadk.Engine.Registry.Registry Registry, Sadk.Engine.Assets.VirtualFileSystem Vfs, System.String File, System.String Name)
+Core.MapEditor.TribeSetup? Core.MapEditor.Import.MapImportRequest.TribeSetup { get; init; }
+Sadk.Engine.Assets.VirtualFileSystem Core.MapEditor.Import.MapImportRequest.Vfs { get; init; }
+Sadk.Engine.Registry.Registry Core.MapEditor.Import.MapImportRequest.Registry { get; init; }
+Sadk.Engine.Simulation.SimulationCatalog Core.MapEditor.Import.MapImportRequest.Catalog { get; init; }
+System.Collections.Generic.IReadOnlySet<System.ValueTuple<System.String, System.String>> Core.MapEditor.Import.MapImportRequest.Obsolete { get; init; }
+System.String Core.MapEditor.Import.MapImportRequest.File { get; init; }
+System.String Core.MapEditor.Import.MapImportRequest.Name { get; init; }
+type sealed record Core.MapEditor.Import.MapImported : System.IEquatable<Core.MapEditor.Import.MapImported>
+Core.MapEditor.EditorSession Core.MapEditor.Import.MapImported.Session { get; init; }
+Core.MapEditor.Import.MapImported.ctor(Core.MapEditor.EditorSession Session, System.String Name, System.Collections.Generic.IReadOnlyList<System.String> Report)
+System.Collections.Generic.IReadOnlyList<System.String> Core.MapEditor.Import.MapImported.Offers { get; init; }
+System.Collections.Generic.IReadOnlyList<System.String> Core.MapEditor.Import.MapImported.Report { get; init; }
+System.String Core.MapEditor.Import.MapImported.Name { get; init; }
+type sealed record Core.MapEditor.Import.MapImporter : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.Import.MapImporter>
+Core.MapEditor.Import.MapImporter.ctor(System.String Id, System.String Text, System.Int32 Order, System.Func<Core.MapEditor.Import.MapImportRequest, Core.MapEditor.Import.MapImported> Import)
+System.Collections.Generic.IReadOnlyList<System.String> Core.MapEditor.Import.MapImporter.Filters { get; init; }
+System.Func<Core.MapEditor.Import.MapImportRequest, Core.MapEditor.Import.MapImported> Core.MapEditor.Import.MapImporter.Import { get; init; }
+System.Int32 Core.MapEditor.Import.MapImporter.Order { get; init; }
+System.String Core.MapEditor.Import.MapImporter.Id { get; init; }
+System.String Core.MapEditor.Import.MapImporter.Text { get; init; }
+System.String? Core.MapEditor.Import.MapImporter.Done { get; init; }
+System.String? Core.MapEditor.Import.MapImporter.Pick { get; init; }
+System.String? Core.MapEditor.Import.MapImporter.Title { get; init; }
+type static class Core.MapEditor.Import.MapImporters
+const System.String Core.MapEditor.Import.MapImporters.DngId = "core.mapeditor.dng"
+static System.Collections.Generic.IReadOnlyList<Core.MapEditor.Import.MapImporter> Core.MapEditor.Import.MapImporters.Own { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.Import.MapImporter> Core.MapEditor.Import.MapImporters.Registry
 type static class Core.MapEditor.Import.MapInfoUpgrades
 static System.Void Core.MapEditor.Import.MapInfoUpgrades.Apply(Sadk.Formats.Map.MapInfo info, System.Int32 version, Sadk.Engine.Registry.Registry registry)
 static System.Void Core.MapEditor.Import.MapInfoUpgrades.NormalizeInitialGoods(Sadk.Formats.Map.MapInfo info, Sadk.Engine.Registry.Registry registry)
@@ -7544,11 +7633,20 @@ static Core.MapEditor.Logic.LogicParam Core.MapEditor.Logic.LogicParam.Choice(Sy
 static Core.MapEditor.Logic.LogicParam Core.MapEditor.Logic.LogicParam.Entries(System.String name, System.String text, System.Func<Core.MapEditor.Logic.LogicCatalog, System.Collections.Generic.IEnumerable<Core.MapEditor.Logic.LogicOption>> options)
 static Core.MapEditor.Logic.LogicParam Core.MapEditor.Logic.LogicParam.Flag(System.String name, System.String text, System.Boolean value = false)
 static Core.MapEditor.Logic.LogicParam Core.MapEditor.Logic.LogicParam.Number(System.String name, System.String text, System.Double min, System.Double max, System.Double value, System.Double step = 1)
-type enum Core.MapEditor.Logic.LogicParamKind : System.Int32
-enum Core.MapEditor.Logic.LogicParamKind.Choice = 1
-enum Core.MapEditor.Logic.LogicParamKind.Entries = 2
-enum Core.MapEditor.Logic.LogicParamKind.Flag = 3
-enum Core.MapEditor.Logic.LogicParamKind.Number = 0
+type sealed record Core.MapEditor.Logic.LogicParamKind : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.Logic.LogicParamKind>
+Core.MapEditor.Logic.LogicParamKind.ctor(System.String Id, System.Int32 Order, System.Func<Core.MapEditor.Logic.LogicRow, Godot.Control> Row)
+System.Func<Core.MapEditor.Logic.LogicRow, Godot.Control> Core.MapEditor.Logic.LogicParamKind.Row { get; init; }
+System.Int32 Core.MapEditor.Logic.LogicParamKind.Order { get; init; }
+System.String Core.MapEditor.Logic.LogicParamKind.Id { get; init; }
+override System.String Core.MapEditor.Logic.LogicParamKind.ToString()
+static Core.MapEditor.Logic.LogicParamKind Core.MapEditor.Logic.LogicParamKind.Choice { get; }
+static Core.MapEditor.Logic.LogicParamKind Core.MapEditor.Logic.LogicParamKind.Entries { get; }
+static Core.MapEditor.Logic.LogicParamKind Core.MapEditor.Logic.LogicParamKind.Flag { get; }
+static Core.MapEditor.Logic.LogicParamKind Core.MapEditor.Logic.LogicParamKind.Number { get; }
+type static class Core.MapEditor.Logic.LogicParamKinds
+static Core.MapEditor.Logic.LogicParamKind Core.MapEditor.Logic.LogicParamKinds.Of(Core.MapEditor.Logic.LogicParamKind kind)
+static System.Collections.Generic.IReadOnlyList<Core.MapEditor.Logic.LogicParamKind> Core.MapEditor.Logic.LogicParamKinds.Own { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.Logic.LogicParamKind> Core.MapEditor.Logic.LogicParamKinds.Registry
 type static class Core.MapEditor.Logic.LogicParts
 static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.Logic.LogicConditionType> Core.MapEditor.Logic.LogicParts.Conditions
 static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.Logic.LogicObjectKind> Core.MapEditor.Logic.LogicParts.ObjectKinds
@@ -7576,6 +7674,12 @@ Core.MapEditor.Logic.LogicResult.ctor()
 System.Collections.Generic.List<System.Collections.Generic.List<Core.MapEditor.Logic.LogicPlace>> Core.MapEditor.Logic.LogicResult.Changed { get; }
 System.Collections.Generic.List<System.String> Core.MapEditor.Logic.LogicResult.Problems { get; }
 System.Int32 Core.MapEditor.Logic.LogicResult.Count { get; }
+type sealed record Core.MapEditor.Logic.LogicRow : System.IEquatable<Core.MapEditor.Logic.LogicRow>
+Core.MapEditor.Logic.LogicCatalog Core.MapEditor.Logic.LogicRow.Catalog { get; init; }
+Core.MapEditor.Logic.LogicParam Core.MapEditor.Logic.LogicRow.Param { get; init; }
+Core.MapEditor.Logic.LogicRow.ctor(Core.MapEditor.Logic.LogicParam Param, Core.MapEditor.Logic.LogicStep Step, Core.MapEditor.Logic.LogicCatalog Catalog, System.Action Changed)
+Core.MapEditor.Logic.LogicStep Core.MapEditor.Logic.LogicRow.Step { get; init; }
+System.Action Core.MapEditor.Logic.LogicRow.Changed { get; init; }
 type sealed class Core.MapEditor.Logic.LogicRule
 Core.MapEditor.Logic.LogicRule Core.MapEditor.Logic.LogicRule.Clone()
 Core.MapEditor.Logic.LogicRule.ctor()
@@ -7705,8 +7809,8 @@ static System.Xml.Linq.XElement Core.MapEditor.Logic.Swaps.ToXml(System.Collecti
 static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.Logic.SwapKind> Core.MapEditor.Logic.Swaps.Kinds
 type sealed record Core.MapEditor.MapCheck : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.MapCheck>
 Core.MapEditor.MapCheck.ctor(System.String Id, System.Int32 Order, System.Func<Core.MapEditor.MapCheckInput, System.Collections.Generic.IEnumerable<Core.MapEditor.MapProblem>> Run)
-Core.MapEditor.MapFormat? Core.MapEditor.MapCheck.Format { get; init; }
 System.Func<Core.MapEditor.MapCheckInput, System.Collections.Generic.IEnumerable<Core.MapEditor.MapProblem>> Core.MapEditor.MapCheck.Run { get; init; }
+System.Func<Core.MapEditor.MapFormat, System.Boolean>? Core.MapEditor.MapCheck.RunsIn { get; init; }
 System.Int32 Core.MapEditor.MapCheck.Order { get; init; }
 System.String Core.MapEditor.MapCheck.Id { get; init; }
 type sealed record Core.MapEditor.MapCheckInput : System.IEquatable<Core.MapEditor.MapCheckInput>
@@ -7816,16 +7920,36 @@ Core.MapEditor.MapFix.ctor(System.String Text, System.Func<Core.Game.Editing.Map
 System.Func<Core.Game.Editing.MapEditing, System.Boolean> Core.MapEditor.MapFix.Apply { get; init; }
 System.String Core.MapEditor.MapFix.Text { get; init; }
 static Core.MapEditor.MapFix Core.MapEditor.MapFix.Remove(Sadk.Engine.Simulation.EntityId id)
-type enum Core.MapEditor.MapFormat : System.Int32
-enum Core.MapEditor.MapFormat.Original = 1
-enum Core.MapEditor.MapFormat.Remake = 0
+type sealed record Core.MapEditor.MapFormat : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.MapFormat>
+Core.MapEditor.MapFormat.ctor(System.String Id, System.String Text, System.Int32 Order)
+System.Boolean Core.MapEditor.MapFormat.EnvironmentAdditions { get; init; }
+System.Boolean Core.MapEditor.MapFormat.Full { get; }
+System.Boolean Core.MapEditor.MapFormat.ModEntries { get; init; }
+System.Boolean Core.MapEditor.MapFormat.Mods { get; init; }
+System.Boolean Core.MapEditor.MapFormat.OriginalClients { get; init; }
+System.Boolean Core.MapEditor.MapFormat.OwnContent { get; init; }
+System.Boolean Core.MapEditor.MapFormat.Scripts { get; init; }
+System.Boolean Core.MapEditor.MapFormat.Sections { get; init; }
+System.Func<Core.MapEditor.FormatSave, System.Action?>? Core.MapEditor.MapFormat.Write { get; init; }
+System.Int32 Core.MapEditor.MapFormat.Order { get; init; }
+System.String Core.MapEditor.MapFormat.Id { get; init; }
+System.String Core.MapEditor.MapFormat.Text { get; init; }
+System.String? Core.MapEditor.MapFormat.About { get; init; }
+static Core.MapEditor.MapFormat Core.MapEditor.MapFormat.Original { get; }
+static Core.MapEditor.MapFormat Core.MapEditor.MapFormat.Remake { get; }
 type static class Core.MapEditor.MapFormats
 const System.String Core.MapEditor.MapFormats.Attribute = "mapFormat"
+const System.String Core.MapEditor.MapFormats.OriginalId = "original"
+const System.String Core.MapEditor.MapFormats.RemakeId = "remake"
+static Core.MapEditor.MapFormat Core.MapEditor.MapFormats.Default { get; }
 static Core.MapEditor.MapFormat Core.MapEditor.MapFormats.Of(System.Xml.Linq.XElement? manifest)
 static Core.MapEditor.MapFormat Core.MapEditor.MapFormats.OfPackage(System.Byte[] package)
+static Core.MapEditor.MapFormat? Core.MapEditor.MapFormats.Find(System.String? id)
 static System.Boolean Core.MapEditor.MapFormats.InOriginal(Sadk.Engine.Registry.RegistryEntry entry, Sadk.Engine.Simulation.SimulationCatalog? catalog)
-static System.String Core.MapEditor.MapFormats.Name(Core.MapEditor.MapFormat format)
+static System.Collections.Generic.IReadOnlyList<Core.MapEditor.MapFormat> Core.MapEditor.MapFormats.Own { get; }
+static System.Collections.Generic.SortedDictionary<System.String, System.Byte[]> Core.MapEditor.MapFormats.Kept(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Byte[]> companions, Core.MapEditor.MapFormat format)
 static System.Xml.Linq.XElement? Core.MapEditor.MapFormats.Manifest(System.Byte[] package)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.MapFormat> Core.MapEditor.MapFormats.Registry
 type enum Core.MapEditor.MapModUse : System.Int32
 enum Core.MapEditor.MapModUse.Carried = 1
 enum Core.MapEditor.MapModUse.None = 0
@@ -7849,11 +7973,11 @@ static Core.MapEditor.MapMods Core.MapEditor.MapMods.Read(System.Byte[] package)
 type static class Core.MapEditor.MapPackages
 const System.String Core.MapEditor.MapPackages.EditorFile = "editor.xml"
 const System.String Core.MapEditor.MapPackages.S2mFormat = "s2m"
-static System.Byte[] Core.MapEditor.MapPackages.Build(System.String name, Sadk.Formats.Map.S2mMap map, System.Byte[]? preview, System.Xml.Linq.XElement? editor, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Byte[]> companions, System.Xml.Linq.XElement? previous, Core.MapEditor.MapFormat format = 0, System.Xml.Linq.XElement? requiredMods = null, Sadk.Engine.Simulation.MapContent? content = null)
+static System.Byte[] Core.MapEditor.MapPackages.Build(System.String name, Sadk.Formats.Map.S2mMap map, System.Byte[]? preview, System.Xml.Linq.XElement? editor, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Byte[]> companions, System.Xml.Linq.XElement? previous, Core.MapEditor.MapFormat? format = null, System.Xml.Linq.XElement? requiredMods = null, Sadk.Engine.Simulation.MapContent? content = null)
 static System.Collections.Generic.SortedDictionary<System.String, System.Byte[]> Core.MapEditor.MapPackages.Companions(System.Byte[] zip, System.String oldName, System.String newName)
 static System.String Core.MapEditor.MapPackages.ContentHash(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Byte[]> files)
 static System.Void Core.MapEditor.MapPackages.LoadEditorXml(Core.MapEditor.EditorContext c, System.Xml.Linq.XElement? root)
-static System.Xml.Linq.XElement Core.MapEditor.MapPackages.Manifest(System.String name, Sadk.Formats.Map.S2mMap map, System.Xml.Linq.XElement? previous, System.String contentHash, System.Boolean hasScript, Core.MapEditor.MapFormat format = 0, System.Xml.Linq.XElement? requiredMods = null, Sadk.Engine.Simulation.MapContent? content = null)
+static System.Xml.Linq.XElement Core.MapEditor.MapPackages.Manifest(System.String name, Sadk.Formats.Map.S2mMap map, System.Xml.Linq.XElement? previous, System.String contentHash, System.Boolean hasScript, Core.MapEditor.MapFormat? format = null, System.Xml.Linq.XElement? requiredMods = null, Sadk.Engine.Simulation.MapContent? content = null)
 static System.Xml.Linq.XElement? Core.MapEditor.MapPackages.EditorXml(Core.MapEditor.EditorContext c)
 static System.Xml.Linq.XElement? Core.MapEditor.MapPackages.ReadEditorXml(System.Byte[] zip)
 type sealed class Core.MapEditor.MapPlacer
@@ -8004,16 +8128,50 @@ type sealed class Core.MapEditor.Mirror.MirrorReport
 Core.MapEditor.Mirror.MirrorReport.ctor()
 System.Collections.Generic.List<System.ValueTuple<System.String, Sadk.Engine.Simulation.MapPos>> Core.MapEditor.Mirror.MirrorReport.LeftOut { get; }
 System.Int32 Core.MapEditor.Mirror.MirrorReport.Done { get; set; }
+type sealed record Core.MapEditor.Mirror.MirrorRow : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.Mirror.MirrorRow>
+Core.MapEditor.Mirror.MirrorRow.ctor(System.String Id, System.String Text, System.Int32 Order, System.Action<Core.MapEditor.Mirror.MirrorRowApply> Put)
+System.Action<Core.MapEditor.Mirror.MirrorRowApply> Core.MapEditor.Mirror.MirrorRow.Put { get; init; }
+System.Boolean Core.MapEditor.Mirror.MirrorRow.OnAtFirst { get; init; }
+System.Int32 Core.MapEditor.Mirror.MirrorRow.Order { get; init; }
+System.String Core.MapEditor.Mirror.MirrorRow.Id { get; init; }
+System.String Core.MapEditor.Mirror.MirrorRow.Text { get; init; }
+type sealed record Core.MapEditor.Mirror.MirrorRowApply : System.IEquatable<Core.MapEditor.Mirror.MirrorRowApply>
+Core.MapEditor.EditorContext Core.MapEditor.Mirror.MirrorRowApply.Context { get; init; }
+Core.MapEditor.Mirror.MirrorReport Core.MapEditor.Mirror.MirrorRowApply.Report { get; init; }
+Core.MapEditor.Mirror.MirrorRowApply.ctor(Core.MapEditor.EditorContext Context, System.Collections.Generic.IReadOnlyList<Core.MapEditor.Mirror.MirrorCopy> Copies, System.Func<Core.MapEditor.Mirror.MirrorCopy, System.Double, System.Double, System.ValueTuple<System.Double, System.Double>> PointTo, Core.MapEditor.Mirror.MirrorReport Report)
+System.Collections.Generic.IReadOnlyList<Core.MapEditor.Mirror.MirrorCopy> Core.MapEditor.Mirror.MirrorRowApply.Copies { get; init; }
+System.Func<Core.MapEditor.Mirror.MirrorCopy, System.Double, System.Double, System.ValueTuple<System.Double, System.Double>> Core.MapEditor.Mirror.MirrorRowApply.PointTo { get; init; }
+type static class Core.MapEditor.Mirror.MirrorRowKinds
+const System.String Core.MapEditor.Mirror.MirrorRowKinds.ZonesId = "zones"
+static System.Collections.Generic.IReadOnlyList<Core.MapEditor.Mirror.MirrorRow> Core.MapEditor.Mirror.MirrorRowKinds.Own { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.Mirror.MirrorRow> Core.MapEditor.Mirror.MirrorRowKinds.Registry
 type sealed class Core.MapEditor.Mirror.MirrorRows
 Core.MapEditor.Mirror.MirrorRows.ctor()
 System.Boolean Core.MapEditor.Mirror.MirrorRows.Harbours { get; set; }
+System.Boolean Core.MapEditor.Mirror.MirrorRows.IsOn(Core.MapEditor.Mirror.MirrorRow row)
 System.Boolean Core.MapEditor.Mirror.MirrorRows.Starts { get; set; }
-System.Boolean Core.MapEditor.Mirror.MirrorRows.Zones { get; set; }
 System.Collections.Generic.Dictionary<System.Int32, System.Int32> Core.MapEditor.Mirror.MirrorRows.Kept { get; }
 System.Int32 Core.MapEditor.Mirror.MirrorRows.Seam { get; set; }
+System.Void Core.MapEditor.Mirror.MirrorRows.Set(System.String row, System.Boolean value)
 type static class Core.MapEditor.Mirror.MirrorSeam
 static System.Int32 Core.MapEditor.Mirror.MirrorSeam.Smooth(Core.Game.Editing.MapEditing edit, System.Collections.Generic.IReadOnlyList<Core.MapEditor.Mirror.MirrorCopy> copies, System.Int32 cells)
 static System.Int32 Core.MapEditor.Mirror.MirrorSeam.StepsPerCell { get; set; }
+type sealed record Core.MapEditor.Mirror.MirrorShortcut : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.Mirror.MirrorShortcut>
+Core.MapEditor.Mirror.MirrorShortcut.ctor(System.String Id, System.String Text, System.String Caption, System.Int32 Order, Core.MapEditor.Mirror.MirrorSymmetry Symmetry)
+Core.MapEditor.Mirror.MirrorSymmetry Core.MapEditor.Mirror.MirrorShortcut.For(Core.MapEditor.Mirror.MirrorSymmetry chosen, System.Int32 width, System.Int32 height)
+Core.MapEditor.Mirror.MirrorSymmetry Core.MapEditor.Mirror.MirrorShortcut.Symmetry { get; init; }
+Core.MapEditor.Mirror.MirrorSymmetry? Core.MapEditor.Mirror.MirrorShortcut.Across { get; init; }
+System.Boolean Core.MapEditor.Mirror.MirrorShortcut.Is(Core.MapEditor.Mirror.MirrorSymmetry s)
+System.Int32 Core.MapEditor.Mirror.MirrorShortcut.Order { get; init; }
+System.Int32 Core.MapEditor.Mirror.MirrorShortcut.Players { get; }
+System.String Core.MapEditor.Mirror.MirrorShortcut.Caption { get; init; }
+System.String Core.MapEditor.Mirror.MirrorShortcut.Id { get; init; }
+System.String Core.MapEditor.Mirror.MirrorShortcut.Text { get; init; }
+type static class Core.MapEditor.Mirror.MirrorShortcuts
+static Core.MapEditor.Mirror.MirrorShortcut? Core.MapEditor.Mirror.MirrorShortcuts.Find(System.String? id)
+static System.Collections.Generic.IReadOnlyList<Core.MapEditor.Mirror.MirrorShortcut> Core.MapEditor.Mirror.MirrorShortcuts.Own { get; }
+static System.String Core.MapEditor.Mirror.MirrorShortcuts.IdOf(Core.MapEditor.Mirror.MirrorPreset preset)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.Mirror.MirrorShortcut> Core.MapEditor.Mirror.MirrorShortcuts.Registry
 type record struct Core.MapEditor.Mirror.MirrorSymmetry : System.IEquatable<Core.MapEditor.Mirror.MirrorSymmetry>
 Core.MapEditor.Mirror.MirrorPreset? Core.MapEditor.Mirror.MirrorSymmetry.Preset { get; }
 Core.MapEditor.Mirror.MirrorSymmetry.ctor(System.Int32 Parts, System.Boolean Turned, System.Int32 Angle)
@@ -8193,13 +8351,13 @@ System.String Core.MapEditor.Objects.Biome.Text { get; init; }
 type sealed class Core.MapEditor.Objects.Brush
 Core.MapEditor.Objects.Brush Core.MapEditor.Objects.Brush.Copy(System.String id, System.String name, Core.MapEditor.Objects.BrushSource source)
 Core.MapEditor.Objects.Brush.ctor(System.String id, System.String name, Core.MapEditor.Objects.BrushSource source)
-Core.MapEditor.Objects.BrushForm Core.MapEditor.Objects.Brush.Form { get; set; }
 Core.MapEditor.Objects.BrushSource Core.MapEditor.Objects.Brush.Source { get; set; }
 System.Collections.Generic.List<Core.MapEditor.Objects.BrushEntry> Core.MapEditor.Objects.Brush.Entries { get; }
 System.Collections.Generic.List<System.String> Core.MapEditor.Objects.Brush.Biomes { get; }
 System.Collections.Generic.SortedDictionary<System.String, System.Single> Core.MapEditor.Objects.Brush.Strengths { get; }
 System.Int32 Core.MapEditor.Objects.Brush.Size { get; set; }
 System.Single Core.MapEditor.Objects.Brush.StrengthOf(System.String section)
+System.String Core.MapEditor.Objects.Brush.Form { get; set; }
 System.String Core.MapEditor.Objects.Brush.Id { get; }
 System.String Core.MapEditor.Objects.Brush.Name { get; set; }
 System.String? Core.MapEditor.Objects.Brush.Group { get; set; }
@@ -8213,9 +8371,26 @@ Core.MapEditor.Objects.BrushEntry.ctor(System.String Kind, System.String Key, Sy
 System.Single Core.MapEditor.Objects.BrushEntry.Weight { get; init; }
 System.String Core.MapEditor.Objects.BrushEntry.Key { get; init; }
 System.String Core.MapEditor.Objects.BrushEntry.Kind { get; init; }
-type enum Core.MapEditor.Objects.BrushForm : System.Int32
-enum Core.MapEditor.Objects.BrushForm.Scatter = 1
-enum Core.MapEditor.Objects.BrushForm.Spread = 0
+type abstract class Core.MapEditor.Objects.BrushForm : Core.MapEditor.IEditorEntry
+abstract Godot.MeshInstance3D? Core.MapEditor.Objects.BrushForm.Cursor(Core.MapEditor.Objects.BrushPaint paint)
+abstract System.String Core.MapEditor.Objects.BrushForm.Id { get; }
+abstract System.String Core.MapEditor.Objects.BrushForm.Text { get; }
+abstract System.Void Core.MapEditor.Objects.BrushForm.Paint(Core.MapEditor.Objects.BrushPaint paint)
+protected Core.MapEditor.Objects.BrushForm.ctor()
+virtual System.Boolean Core.MapEditor.Objects.BrushForm.HasRadius { get; }
+virtual System.Boolean Core.MapEditor.Objects.BrushForm.HasStrengths { get; }
+virtual System.Boolean Core.MapEditor.Objects.BrushForm.UsesSize { get; }
+virtual System.Boolean Core.MapEditor.Objects.BrushForm.WeightLeavesOut { get; }
+virtual System.Int32 Core.MapEditor.Objects.BrushForm.Order { get; }
+virtual System.Single Core.MapEditor.Objects.BrushForm.NewWeight(Core.MapEditor.Objects.ObjectSection section)
+virtual System.String? Core.MapEditor.Objects.BrushForm.Note { get; }
+type static class Core.MapEditor.Objects.BrushForms
+const System.String Core.MapEditor.Objects.BrushForms.ScatterId = "scatter"
+const System.String Core.MapEditor.Objects.BrushForms.SpreadId = "spread"
+static Core.MapEditor.Objects.BrushForm Core.MapEditor.Objects.BrushForms.Of(System.String? id)
+static System.Collections.Generic.IReadOnlyList<Core.MapEditor.Objects.BrushForm> Core.MapEditor.Objects.BrushForms.Own { get; }
+static System.String Core.MapEditor.Objects.BrushForms.IdOf(System.String? text)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.Objects.BrushForm> Core.MapEditor.Objects.BrushForms.Registry
 type static class Core.MapEditor.Objects.BrushGroups
 static System.Collections.Generic.List<System.ValueTuple<Core.MapEditor.Objects.ObjectSection, System.Collections.Generic.List<System.ValueTuple<Core.MapEditor.Objects.ObjectEntry, System.Single>>>> Core.MapEditor.Objects.BrushGroups.Of(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.Brush brush)
 static System.ValueTuple<Core.MapEditor.Objects.ObjectSection, Core.MapEditor.Objects.ObjectEntry>? Core.MapEditor.Objects.BrushGroups.SectionOf(Core.MapEditor.EditorContext c, Sadk.Engine.Registry.RegistryEntry e)
@@ -8230,6 +8405,18 @@ static System.Collections.Generic.List<System.ValueTuple<System.String, System.S
 static System.String Core.MapEditor.Objects.BrushListing.GroupOf(Core.MapEditor.Objects.BrushStore store, Core.MapEditor.Objects.Brush b)
 static System.String Core.MapEditor.Objects.BrushListing.SortKey(System.String name)
 static System.String Core.MapEditor.Objects.BrushListing.SourceGroupOf(Core.MapEditor.Objects.BrushStore store, Core.MapEditor.Objects.Brush b)
+type sealed class Core.MapEditor.Objects.BrushPaint
+Core.MapEditor.EditorContext Core.MapEditor.Objects.BrushPaint.Context { get; }
+Core.MapEditor.EditorPoint Core.MapEditor.Objects.BrushPaint.At { get; }
+Core.MapEditor.Objects.Brush Core.MapEditor.Objects.BrushPaint.Brush { get; }
+Core.MapEditor.Objects.BrushPaint.ctor(Core.MapEditor.EditorContext context, Core.MapEditor.Objects.Brush brush, Core.MapEditor.EditorPoint at, System.Collections.Generic.IReadOnlyList<System.ValueTuple<Core.MapEditor.Objects.ObjectSection, System.Collections.Generic.List<System.ValueTuple<Core.MapEditor.Objects.ObjectEntry, System.Single>>>> groups)
+Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.BrushPaint.Weighted(System.Collections.Generic.List<System.ValueTuple<Core.MapEditor.Objects.ObjectEntry, System.Single>> entries)
+System.Collections.Generic.IEnumerable<System.ValueTuple<Core.MapEditor.Objects.ObjectSection, Core.MapEditor.Objects.ObjectEntry, System.Single>> Core.MapEditor.Objects.BrushPaint.Ordered()
+System.Collections.Generic.IEnumerable<System.ValueTuple<Sadk.Engine.Simulation.FinePos, System.Single>> Core.MapEditor.Objects.BrushPaint.Vertices()
+System.Collections.Generic.IEnumerable<System.ValueTuple<Sadk.Engine.Simulation.MapPos, System.Single>> Core.MapEditor.Objects.BrushPaint.Cells()
+System.Collections.Generic.IReadOnlyList<System.ValueTuple<Core.MapEditor.Objects.ObjectSection, System.Collections.Generic.List<System.ValueTuple<Core.MapEditor.Objects.ObjectEntry, System.Single>>>> Core.MapEditor.Objects.BrushPaint.Groups { get; }
+System.Single Core.MapEditor.Objects.BrushPaint.CircleRadius { get; }
+System.Single Core.MapEditor.Objects.BrushPaint.Rand01()
 type enum Core.MapEditor.Objects.BrushSource : System.Int32
 enum Core.MapEditor.Objects.BrushSource.Mod = 0
 enum Core.MapEditor.Objects.BrushSource.User = 1
@@ -8631,6 +8818,20 @@ override System.Int32 Core.MapEditor.Objects.ResourceSection.Take(Core.MapEditor
 override System.String? Core.MapEditor.Objects.ResourceSection.CopyText { get; }
 override System.Void Core.MapEditor.Objects.ResourceSection.Capture(Core.MapEditor.Objects.CopyCapture capture)
 protected override System.String? Core.MapEditor.Objects.ResourceSection.NameOf(Sadk.Engine.Registry.RegistryEntry e)
+type sealed class Core.MapEditor.Objects.ScatterForm : Core.MapEditor.Objects.BrushForm, Core.MapEditor.IEditorEntry
+Core.MapEditor.Objects.ScatterForm.ctor()
+override Godot.MeshInstance3D? Core.MapEditor.Objects.ScatterForm.Cursor(Core.MapEditor.Objects.BrushPaint p)
+override System.Boolean Core.MapEditor.Objects.ScatterForm.HasRadius { get; }
+override System.Boolean Core.MapEditor.Objects.ScatterForm.HasStrengths { get; }
+override System.Boolean Core.MapEditor.Objects.ScatterForm.UsesSize { get; }
+override System.Boolean Core.MapEditor.Objects.ScatterForm.WeightLeavesOut { get; }
+override System.Int32 Core.MapEditor.Objects.ScatterForm.Order { get; }
+override System.Single Core.MapEditor.Objects.ScatterForm.NewWeight(Core.MapEditor.Objects.ObjectSection section)
+override System.String Core.MapEditor.Objects.ScatterForm.Id { get; }
+override System.String Core.MapEditor.Objects.ScatterForm.Text { get; }
+override System.String? Core.MapEditor.Objects.ScatterForm.Note { get; }
+override System.Void Core.MapEditor.Objects.ScatterForm.Paint(Core.MapEditor.Objects.BrushPaint p)
+static Sadk.Engine.Simulation.FinePos Core.MapEditor.Objects.ScatterForm.Target(Sadk.Engine.Simulation.FinePos centre, System.Int32 k, System.Int32 size)
 type sealed class Core.MapEditor.Objects.ShipSection : Core.MapEditor.Objects.ObjectSection, Core.MapEditor.IEditorEntry
 Core.MapEditor.Objects.ShipSection.ctor()
 const System.String Core.MapEditor.Objects.ShipSection.SectionId = "core.mapeditor.objects.ships"
@@ -8667,6 +8868,13 @@ override System.String? Core.MapEditor.Objects.SpawnSection.CopyText { get; }
 override System.Void Core.MapEditor.Objects.SpawnSection.Capture(Core.MapEditor.Objects.CopyCapture capture)
 protected override System.Boolean Core.MapEditor.Objects.SpawnSection.Lists(Sadk.Engine.Registry.RegistryEntry e)
 protected override System.String? Core.MapEditor.Objects.SpawnSection.NameOf(Sadk.Engine.Registry.RegistryEntry e)
+type sealed class Core.MapEditor.Objects.SpreadForm : Core.MapEditor.Objects.BrushForm, Core.MapEditor.IEditorEntry
+Core.MapEditor.Objects.SpreadForm.ctor()
+override Godot.MeshInstance3D? Core.MapEditor.Objects.SpreadForm.Cursor(Core.MapEditor.Objects.BrushPaint p)
+override System.Int32 Core.MapEditor.Objects.SpreadForm.Order { get; }
+override System.String Core.MapEditor.Objects.SpreadForm.Id { get; }
+override System.String Core.MapEditor.Objects.SpreadForm.Text { get; }
+override System.Void Core.MapEditor.Objects.SpreadForm.Paint(Core.MapEditor.Objects.BrushPaint p)
 type sealed class Core.MapEditor.Objects.TextureSection : Core.MapEditor.Objects.RegistrySection, Core.MapEditor.IEditorEntry
 Core.MapEditor.Objects.TextureSection.ctor()
 const System.String Core.MapEditor.Objects.TextureSection.SectionId = "core.mapeditor.objects.textures"
@@ -8703,9 +8911,8 @@ static System.Collections.Generic.IEnumerable<Core.MapEditor.MapProblem> Core.Ma
 static System.Collections.Generic.IEnumerable<Core.MapEditor.MapProblem> Core.MapEditor.OriginalChecks.SaltAndGold(Core.MapEditor.MapCheckInput input)
 static System.Collections.Generic.List<System.ValueTuple<System.String, System.Guid>> Core.MapEditor.OriginalChecks.OtherMaps(Sadk.Engine.Assets.VirtualFileSystem vfs, System.String? own, System.String? skipLayer = null)
 type static class Core.MapEditor.OriginalFiles
-static System.Boolean Core.MapEditor.OriginalFiles.RemakeOnlyPath(System.String path)
+static System.Action Core.MapEditor.OriginalFiles.Saving(Core.MapEditor.FormatSave save)
 static System.Byte[] Core.MapEditor.OriginalFiles.Environment(System.Byte[] xml)
-static System.Collections.Generic.SortedDictionary<System.String, System.Byte[]> Core.MapEditor.OriginalFiles.KeepOriginal(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Byte[]> companions)
 static System.Collections.Generic.SortedDictionary<System.String, System.Byte[]> Core.MapEditor.OriginalFiles.Of(System.String name, System.Byte[] package, Core.MapEditor.Preview? preview, System.String? cutscenePrefix = null)
 static System.String Core.MapEditor.OriginalFiles.Folder(System.String name)
 static System.String Core.MapEditor.OriginalFiles.Write(System.String name, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Byte[]> files)
@@ -8763,7 +8970,7 @@ System.Boolean Core.MapEditor.RemakeOnly.IsEmpty { get; }
 System.Collections.Generic.List<Core.MapEditor.RemakeOnlyUse> Core.MapEditor.RemakeOnly.Uses { get; }
 System.Collections.Generic.List<Core.MapEditor.SectionUse> Core.MapEditor.RemakeOnly.Sections { get; }
 System.Collections.Generic.List<System.ValueTuple<System.String, System.String>> Core.MapEditor.RemakeOnly.Notes { get; }
-static Core.MapEditor.RemakeOnly Core.MapEditor.RemakeOnly.Survey(Core.Game.Editing.MapEditing edit, Sadk.Engine.Simulation.SimulationCatalog? catalog, System.Byte[]? package, Sadk.Formats.Map.S2mMap map, Core.MapEditor.MapMods? mods = null)
+static Core.MapEditor.RemakeOnly Core.MapEditor.RemakeOnly.Survey(Core.Game.Editing.MapEditing edit, Sadk.Engine.Simulation.SimulationCatalog? catalog, System.Byte[]? package, Sadk.Formats.Map.S2mMap map, Core.MapEditor.MapMods? mods = null, Core.MapEditor.MapFormat? into = null)
 static System.Collections.Generic.IEnumerable<Sadk.Engine.Registry.RegistryEntry> Core.MapEditor.RemakeOnly.Replacements(Sadk.Engine.Registry.Registry registry, Core.MapEditor.RemakeOnlyUse use, Sadk.Engine.Simulation.SimulationCatalog? catalog)
 static System.Collections.Generic.IEnumerable<System.Int32> Core.MapEditor.RemakeOnly.MapInfoReferences(Sadk.Formats.Map.S2mMap map, System.String kind)
 static System.Int32 Core.MapEditor.RemakeOnly.Replace(Core.Game.Editing.MapEditing edit, System.Collections.Generic.IReadOnlyDictionary<Sadk.Engine.Registry.RegistryEntry, Sadk.Engine.Registry.RegistryEntry?> swaps)

@@ -72,6 +72,7 @@ public sealed partial class MapEditorMod : IClientMod
         LoadShaping(to, own);
         LoadTools(to, own);
         LoadFormat(to, own);
+        LoadImport(to, own);
         LoadLogic(to, own);
         LoadGenerate(to, own);
         LoadMirror(to, own);
@@ -93,6 +94,8 @@ public sealed partial class MapEditorMod : IClientMod
     // version 2 (map-editor.md §9): the Original format (MapEditorMod.Format.cs), Swap objects and the logical editor
     // (MapEditorMod.Logic.cs), the Generate menu (MapEditorMod.Generate.cs)
     partial void LoadFormat(Registrar to, List<IDisposable> registrations);
+    // File, Import (MapEditorMod.Import.cs)
+    partial void LoadImport(Registrar to, List<IDisposable> registrations);
     partial void LoadLogic(Registrar to, List<IDisposable> registrations);
     partial void LoadGenerate(Registrar to, List<IDisposable> registrations);
     // version 2, round 2: the Mirror mode (MapEditorMod.Mirror.cs), Resize map (MapEditorMod.Resize.cs), Environment and the

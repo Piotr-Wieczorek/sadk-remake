@@ -55,7 +55,7 @@ public sealed class ToolChoicesTests
         bool flag = false;
         int radius = 3;
         float share = 0.5f;
-        var form = BrushForm.Spread;
+        var form = BrushSource.Mod;
         string? name = null;
         var m = new ToolMemory(s);
         m.Keep("t.flag", () => flag, v => flag = v);
@@ -67,14 +67,14 @@ public sealed class ToolChoicesTests
         Assert.Equal(1, writes);
         m.Flush();
         Assert.Equal(1, writes);
-        (flag, radius, share, form, name) = (true, 9, 0.25f, BrushForm.Scatter, "birches = tall");
+        (flag, radius, share, form, name) = (true, 9, 0.25f, BrushSource.User, "birches = tall");
         m.Flush();
         Assert.Equal(2, writes);
 
         bool flag2 = false;
         int radius2 = 1;
         float share2 = 1;
-        var form2 = BrushForm.Spread;
+        var form2 = BrushSource.Mod;
         string? name2 = null;
         var next = new ToolMemory(s);
         next.Keep("t.flag", () => flag2, v => flag2 = v);
@@ -82,18 +82,18 @@ public sealed class ToolChoicesTests
         next.Keep("t.share", () => share2, v => share2 = v);
         next.Keep("t.form", () => form2, v => form2 = v);
         next.Keep("t.name", () => name2, v => name2 = v);
-        Assert.Equal((true, 9, 0.25f, BrushForm.Scatter, "birches = tall"), (flag2, radius2, share2, form2, name2));
+        Assert.Equal((true, 9, 0.25f, BrushSource.User, "birches = tall"), (flag2, radius2, share2, form2, name2));
         Assert.Equal(["t.flag", "t.radius", "t.share", "t.form", "t.name"], next.Kept);
 
         next.Put("t.radius", "lots");
         next.Put("t.form", "Sideways");
         next.Flush();
         int radius3 = 4;
-        var form3 = BrushForm.Spread;
+        var form3 = BrushSource.Mod;
         var third = new ToolMemory(s);
         third.Keep("t.radius", () => radius3, v => radius3 = v);
         third.Keep("t.form", () => form3, v => form3 = v);
-        Assert.Equal((9, BrushForm.Scatter), (radius3, form3));
+        Assert.Equal((9, BrushSource.User), (radius3, form3));
     }
 
     /// <summary>

@@ -16,6 +16,7 @@ public sealed partial class MapEditorMod
         foreach (var c in LogicBase.Conditions()) to.Register(LogicParts.Conditions, c);
         foreach (var o in LogicBase.Operations()) to.Register(LogicParts.Operations, o);
         foreach (var k in LogicBase.Kinds()) to.Register(LogicParts.ObjectKinds, k);
+        foreach (var k in LogicParamKinds.Own) to.Register(LogicParamKinds.Registry, k);
         to.Register(MapEditorParts.Dialogs, new EditorDialogType(SwapDialog.DialogId, "!core.mapeditor.swap.title", 600,
             c => new SwapDialog(c)));
         to.Register(MapEditorParts.Dialogs, new EditorDialogType(LogicDialog.DialogId, "!core.mapeditor.logic.title", 700,

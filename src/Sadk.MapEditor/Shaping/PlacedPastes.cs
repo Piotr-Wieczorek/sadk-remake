@@ -10,7 +10,7 @@ static class PlacedPastes
     /// <summary>
     /// A paste on the open map: buildings, ships and chests only in the Remake format.
     /// </summary>
-    internal static PlacedPaste For(EditorContext c) => new() { Allowed = c.Session.Format == MapFormat.Remake };
+    internal static PlacedPaste For(EditorContext c) => new() { Allowed = c.Session.Format.Full };
 
     /// <summary>
     /// What a paste left out, in the status bar: how many, and why the first.

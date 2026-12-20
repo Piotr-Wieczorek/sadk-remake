@@ -21,6 +21,7 @@ public sealed partial class EditorSession
         Edit = new MapEditing(world);
         // the map's cliff marks by the editor's rule, as its save will make them (map-editor.md §5)
         Edit.RebuildCliffs();
+        Edit.CanTurn = format.Sections;
         History = new EditHistory(Edit);
         Selection = new CellSelection(Edit.Map.Width, Edit.Map.Height);
     }
@@ -51,8 +52,10 @@ public sealed partial class EditorSession
     public CellSelection Selection { get; }
 
     /// <summary>
-    /// The map's format: what Save writes and what the editor offers (map-editor.md §6.4): set from the package the map was read
-    /// from (<see cref="MapFormats.Of"/>) and by File, Set map format; <see cref="FormatChanged"/> tells the screen.
+    /// The map's format: what Save writes and what the editor offers (map-editor.md §6.4): at first the default
+    /// (<see cref="MapFormats.Default"/>), set from the package the map was read from (<see cref="MapFormats.Of"/>) and by File, Set
+    /// map format; <see cref="FormatChanged"/> tells the screen. The world's objects keep directions only in a format with sections
+    /// (<see cref="MapEditing.CanTurn"/>).
     /// </summary>
     public MapFormat Format
     {
@@ -61,12 +64,12 @@ public sealed partial class EditorSession
         {
             if (value == format) return;
             format = value;
-            Edit.CanTurn = value == MapFormat.Remake;
+            Edit.CanTurn = value.Sections;
             FormatChanged?.Invoke();
         }
     }
 
-    MapFormat format = MapFormat.Remake;
+    MapFormat format = MapFormats.Default;
 
     /// <summary>
     /// The map's format changed: what is offered as Remake format only is shown again.
@@ -75,21 +78,105 @@ public sealed partial class EditorSession
 }
 
 /// <summary>
-/// The map formats the editor writes (map-editor.md §6.4).
+/// A map format the editor saves in (docs/remake/map-editor.md §6.4; <see cref="MapFormats.Registry"/>): its id (what the package's
+/// manifest records as <c>mapFormat</c>, <see cref="MapFormats"/>), its name (a text key), its order in File, Set map format, what
+/// the dialog says of it (<see cref="About"/>), what it holds of the remake's additions (one flag each; a format without one greys
+/// out what needs it and says "Remake format only", and File, Set map format lists what of the map it would lose and takes that
+/// off: <see cref="RemakeOnly"/>), whether the original game loads its maps (<see cref="OriginalClients"/>), and what Save writes
+/// beside the package (<see cref="Write"/>). core.mapeditor's are <see cref="Remake"/> and <see cref="Original"/>; a mod adds one
+/// the same way:
+/// <code><![CDATA[
+/// ctx.Register(MapFormats.Registry, new MapFormat("mymod.dng", "!mymod.format.dng", 300)
+///     { About = "!mymod.format.dng.about", Write = save => MyDngFiles.Saving(save) });
+/// ]]></code>
 /// </summary>
-[ModApi(Since = "0.3")]
-public enum MapFormat
+[ModApi(Since = "0.4")]
+public sealed record MapFormat(string Id, string Text, int Order) : IEditorEntry
 {
     /// <summary>
-    /// A remake map package (<c>.sadkmap</c>).
+    /// What File, Set map format says of the format (a text key), or null.
     /// </summary>
-    Remake,
+    public string? About { get; init; }
 
     /// <summary>
-    /// The original's map files (<c>.s2m</c> with its companions), for the original game too.
+    /// Whether it holds the map's mods, carried and required (§6.1), and the note of what the map uses of mods' content.
     /// </summary>
-    Original,
+    public bool Mods { get; init; }
+
+    /// <summary>
+    /// Whether it holds C# map scripts (§6.2).
+    /// </summary>
+    public bool Scripts { get; init; }
+
+    /// <summary>
+    /// Whether it holds the map's own textures, sounds and ground looks (§4.4, §4.5) and the package's own assets.
+    /// </summary>
+    public bool OwnContent { get; init; }
+
+    /// <summary>
+    /// Whether it holds the environment's additions (partial zones, water colour, weather, time of day, §3.3); without them the
+    /// environment is what the original's <c>.bin</c> holds.
+    /// </summary>
+    public bool EnvironmentAdditions { get; init; }
+
+    /// <summary>
+    /// Whether it holds the map's sections (<see cref="Sadk.Formats.Map.MapSection"/>: the placed buildings, ships and chests, the
+    /// objects' directions, the fixed tribes, the named points, a mod's); without them the named points are kept in the editor's
+    /// file (<see cref="Objects.NamedPointSidecar"/>).
+    /// </summary>
+    public bool Sections { get; init; }
+
+    /// <summary>
+    /// Whether it holds registry entries only a mod brings (textures, objects: <see cref="MapFormats.InOriginal"/>).
+    /// </summary>
+    public bool ModEntries { get; init; }
+
+    /// <summary>
+    /// Whether the original game loads its maps: the manifest says <c>originalClients="true"</c> and Check map runs the original's
+    /// rules (<see cref="OriginalChecks"/>).
+    /// </summary>
+    public bool OriginalClients { get; init; }
+
+    /// <summary>
+    /// Whether it holds every addition of the remake: the parts flagged Remake-only (<see cref="EditorModeType.RemakeOnly"/>,
+    /// <see cref="EditorDialogType.RemakeOnly"/>, <see cref="MenuItem.RemakeOnly"/>, <see cref="Objects.ObjectSection.RemakeOnly"/>)
+    /// are offered only then.
+    /// </summary>
+    public bool Full => Mods && Scripts && OwnContent && EnvironmentAdditions && Sections && ModEntries;
+
+    /// <summary>
+    /// What Save writes beside the package (the Original format: the original's files, <see cref="OriginalFiles"/>): given the
+    /// package just made, the action that writes it, run with the package's own write (<see cref="EditorMaps.Write(string, string, byte[], Action?)"/>);
+    /// it may throw to refuse the save (an <see cref="IOException"/>, <see cref="InvalidDataException"/>); null writes nothing.
+    /// </summary>
+    public Func<FormatSave, Action?>? Write { get; init; }
+
+    /// <summary>
+    /// core.mapeditor's Remake format: a remake map package (<c>.sadkmap</c>) that holds everything (§6).
+    /// </summary>
+    public static MapFormat Remake { get; } = new(MapFormats.RemakeId, "!core.mapeditor.format.remake", 100)
+    {
+        About = "!core.mapeditor.format.remake.about",
+        Mods = true, Scripts = true, OwnContent = true, EnvironmentAdditions = true, Sections = true, ModEntries = true,
+    };
+
+    /// <summary>
+    /// core.mapeditor's Original format: the package without the remake's additions and the original's files beside it
+    /// (<c>.s2m</c> with its companions, <see cref="OriginalFiles"/>), for the original game too.
+    /// </summary>
+    public static MapFormat Original { get; } = new(MapFormats.OriginalId, "!core.mapeditor.format.original", 200)
+    {
+        About = "!core.mapeditor.format.original.about", OriginalClients = true, Write = OriginalFiles.Saving,
+    };
 }
+
+/// <summary>
+/// What a format's <see cref="MapFormat.Write"/> is given when the map is saved: the session, the name the map is saved under, the
+/// package's bytes as Save made them, the preview Save rendered (null when it failed) and how to tell the map maker something (the
+/// status bar; a text key or plain text).
+/// </summary>
+[ModApi(Since = "0.4")]
+public sealed record FormatSave(EditorSession Session, string Name, byte[] Package, Godot.Image? Picture, Action<string> Say);
 
 /// <summary>
 /// A step of the editor's history that is not an edit of the world through <see cref="MapEditing"/> (map-editor.md §5): the

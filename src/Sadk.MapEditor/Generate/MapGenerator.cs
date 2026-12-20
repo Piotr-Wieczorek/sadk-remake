@@ -9,29 +9,73 @@ using Sadk.Engine.Simulation;
 namespace Core.MapEditor.Generate;
 
 /// <summary>
-/// The kinds of a generator's parameters, each with its row in Generate, Settings (<see cref="GeneratorParameter"/>).
+/// A kind of a generator's parameters with its row in Generate, Settings (<see cref="GeneratorParameter"/>): an entry of
+/// <see cref="GeneratorParameterKinds.Registry"/>, its row built by the entry registered under its id (a mod that registers one of
+/// core.mapeditor's ids builds that kind's rows its own way). core.mapeditor's kinds are the static members; a mod's kind is
+/// registered and named by its parameters the same way:
+/// <code><![CDATA[
+/// public static readonly GeneratorParameterKind Colour = new("mymod.colour", 900, r => MyRows.Colour(r));
+/// // in OnLoad: ctx.Register(GeneratorParameterKinds.Registry, Colour);
+/// [new("tint", "!mymod.tint", Colour, "#ffffff")]
+/// ]]></code>
 /// </summary>
-[ModApi(Since = "0.3")]
-public enum GeneratorParameterKind
+[ModApi(Since = "0.4")]
+public sealed record GeneratorParameterKind(string Id, int Order, Func<GeneratorRow, Godot.Control> Row) : IEditorEntry
 {
     /// <summary>A number with a fraction (a float), between <see cref="GeneratorParameter.Min"/> and <see cref="GeneratorParameter.Max"/>.</summary>
-    Number,
+    public static GeneratorParameterKind Number { get; } = new("number", 100, GeneratorRows.Number);
 
     /// <summary>A whole number.</summary>
-    Integer,
+    public static GeneratorParameterKind Integer { get; } = new("integer", 200, GeneratorRows.Integer);
 
     /// <summary>One of <see cref="GeneratorParameter.Choices"/>; the value is its index.</summary>
-    Choice,
+    public static GeneratorParameterKind Choice { get; } = new("choice", 300, GeneratorRows.Choice);
 
     /// <summary>A picture file (its path), picked with a file dialog (<see cref="GeneratorParameter.Filters"/>).</summary>
-    File,
+    public static GeneratorParameterKind File { get; } = new("file", 400, GeneratorRows.File);
 
     /// <summary>A seed of random numbers (an unsigned 32-bit number), with a button that draws a new one.</summary>
-    Seed,
+    public static GeneratorParameterKind Seed { get; } = new("seed", 500, GeneratorRows.Seed);
 
     /// <summary>On or off.</summary>
-    Toggle,
+    public static GeneratorParameterKind Toggle { get; } = new("toggle", 600, GeneratorRows.Toggle);
+
+    public override string ToString() => Id;
 }
+
+/// <summary>
+/// The kinds of the generators' parameters by id (<see cref="GeneratorParameterKind"/>).
+/// </summary>
+[ModApi(Since = "0.4")]
+public static class GeneratorParameterKinds
+{
+    /// <summary>
+    /// The kinds by id, in their order.
+    /// </summary>
+    public static readonly Sadk.Engine.Mods.RegistryKey<GeneratorParameterKind> Registry =
+        EditorEntries.Key<GeneratorParameterKind>("core.mapeditor.generatorParameterKinds");
+
+    /// <summary>
+    /// core.mapeditor's kinds: a number, a whole number, a choice, a picture file, a seed, on or off.
+    /// </summary>
+    public static IReadOnlyList<GeneratorParameterKind> Own { get; } =
+    [
+        GeneratorParameterKind.Number, GeneratorParameterKind.Integer, GeneratorParameterKind.Choice, GeneratorParameterKind.File,
+        GeneratorParameterKind.Seed, GeneratorParameterKind.Toggle,
+    ];
+
+    /// <summary>
+    /// The kind whose row a parameter of <paramref name="kind"/> gets: the entry registered under its id, else the kind itself.
+    /// </summary>
+    public static GeneratorParameterKind Of(GeneratorParameterKind kind) => Registry.Get(kind.Id) ?? kind;
+}
+
+/// <summary>
+/// What a parameter's row is built from: the open editor, the window a file dialog opens over, the generator's values (read and set
+/// by the parameter's id) and the parameter.
+/// </summary>
+[ModApi(Since = "0.4")]
+public sealed record GeneratorRow(EditorContext Context, Func<Godot.Node?> Owner, GeneratorValues Values, GeneratorParameter Parameter);
 
 /// <summary>
 /// A parameter of a generator (docs/remake/map-editor.md §3, Generate: "Settings: the generator's parameters"): its id (the key of

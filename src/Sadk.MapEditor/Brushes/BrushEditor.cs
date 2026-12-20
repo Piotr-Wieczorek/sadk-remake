@@ -60,6 +60,7 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
     LineEdit? group;
     MenuButton? groupMenu;
     OptionButton? form;
+    IReadOnlyList<BrushForm> forms = [];
     SpinBox? size;
     Label? sizeLabel;
     Label? origin;
@@ -273,10 +274,11 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
         groupRow.AddChild(groupMenu);
         DialogRows.Row(grid, "!core.mapeditor.brusheditor.group", groupRow);
         form = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        foreach (var f in Enum.GetValues<BrushForm>()) form.AddItem(Locale.Fetch($"!core.mapeditor.brushes.form.{f.ToString().ToLowerInvariant()}"), (int)f);
+        forms = BrushForms.Registry.All();
+        foreach (var f in forms) form.AddItem(Locale.Fetch(f.Text));
         form.ItemSelected += i =>
         {
-            if (Chosen is { } b && !filling) Change(b, () => b.Form = (BrushForm)form.GetItemId((int)i), rebuild: true);
+            if (Chosen is { } b && !filling && i >= 0 && i < forms.Count) Change(b, () => b.Form = forms[(int)i].Id, rebuild: true);
         };
         DialogRows.Row(grid, "!core.mapeditor.brushes.form", form);
         size = new SpinBox { MinValue = 0, MaxValue = 64, Step = 1, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, TooltipText = Locale.Fetch("!core.mapeditor.brusheditor.size.tip") };
@@ -361,9 +363,10 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
                 return;
             }
             name.Text = b.Name;
-            form.Select(form.GetItemIndex((int)b.Form));
+            var bf = BrushForms.Of(b.Form);
+            form.Select(forms.ToList().FindIndex(f => f.Id == bf.Id));
             size.Value = b.Size;
-            size.Visible = b.Form == BrushForm.Scatter;
+            size.Visible = bf.UsesSize;
             if (sizeLabel is not null) sizeLabel.Visible = size.Visible;
             bool changedCopy = Context.Brushes.IsChangedCopy(b);
             if (deleteButton is not null)
@@ -373,7 +376,7 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
             }
             origin.Text = Locale.Fetch(changedCopy ? "!core.mapeditor.brusheditor.origin.changed"
                 : b.Source == BrushSource.User ? "!core.mapeditor.brusheditor.origin.user" : "!core.mapeditor.brusheditor.origin.base")
-                + (b.Form == BrushForm.Scatter ? "\n" + Locale.Fetch("!core.mapeditor.brusheditor.scatter.note") : "");
+                + (bf.Note is { } note ? "\n" + Locale.Fetch(note) : "");
             foreach (var (section, entries) in BrushGroups.Of(Context, b)) categories.AddChild(CategoryBox(b, section, entries));
             int missing = b.Entries.Count(e => Brush.Resolve(Context.Registry, e) is not { } re || BrushGroups.SectionOf(Context, re) is null);
             if (missing > 0)
@@ -400,8 +403,7 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
         AcceptDrops(box);
         var head = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Pass };
         head.AddChild(new Label { Text = Locale.Fetch(section.Text), Modulate = HeadingColour, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ClipText = true });
-        bool scatter = b.Form == BrushForm.Scatter;
-        if (!scatter)
+        if (BrushForms.Of(b.Form).HasStrengths)
         {
             head.AddChild(new Label { Text = Locale.Fetch("!core.mapeditor.brusheditor.strength"), TooltipText = Locale.Fetch("!core.mapeditor.brusheditor.strength.tip"), MouseFilter = Control.MouseFilterEnum.Stop });
             var value = new Label { CustomMinimumSize = new Vector2(48, 0), AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled, HorizontalAlignment = HorizontalAlignment.Right };
@@ -435,7 +437,7 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
             if (entry.Entry is not { } re) continue;
             var key = new BrushEntry(re.Kind.Name, re.Key, weight);
             var share = new Label { CustomMinimumSize = new Vector2(52, 0), AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled, HorizontalAlignment = HorizontalAlignment.Right };
-            box.AddChild(EntryRow(b, section, entry, re, weight, share, leftOut: scatter && section.IsObject));
+            box.AddChild(EntryRow(b, section, entry, re, weight, share, leftOut: BrushForms.Of(b.Form).WeightLeavesOut && section.IsObject));
             rows.Add((key, share));
         }
         shares.Add((section.Id, rows));
@@ -514,7 +516,7 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
     void ShowShares(Brush b, string section)
     {
         if (shares.Find(s => s.Section == section) is not { Rows: { } rows }) return;
-        bool leftOut = b.Form == BrushForm.Scatter && ObjectParts.Sections.Get(section)?.IsObject == true;
+        bool leftOut = BrushForms.Of(b.Form).WeightLeavesOut && ObjectParts.Sections.Get(section)?.IsObject == true;
         float WeightOf(BrushEntry e) => Math.Max(0, b.Entries.Find(x => x.Key == e.Key && x.Kind == e.Kind)?.Weight ?? 0);
         float total = rows.Sum(r => WeightOf(r.Entry));
         foreach (var (e, label) in rows)
@@ -581,7 +583,7 @@ public sealed class BrushEditor(EditorContext context) : EditDialog(context, "!c
             Say(string.Format(Locale.Fetch("!core.mapeditor.brusheditor.already"), hit.Entry.Name));
             return false;
         }
-        float weight = b.Form == BrushForm.Scatter && hit.Section.IsObject ? 0.2f : 1f;
+        float weight = BrushForms.Of(b.Form).NewWeight(hit.Section);
         Change(b, () => b.Entries.Add(new BrushEntry(re.Kind.Name, re.Key, weight)), rebuild: true);
         Say(string.Format(Locale.Fetch("!core.mapeditor.brusheditor.added"), hit.Entry.Name, b.Name));
         return true;

@@ -62,7 +62,7 @@ public sealed class SectionTests : IDisposable
 
     static EditorSession Open(SimulationCatalog catalog, LoadedMap map) => EditorSession.Open(catalog, MatchKit.Registry, map);
 
-    static byte[] Save(EditorSession s, string name, MapFormat format = MapFormat.Remake) =>
+    static byte[] Save(EditorSession s, string name, MapFormat? format = null) =>
         MapPackages.Build(name, EditorWorlds.ExportMap(s.World, s.Opened), null, null, new Dictionary<string, byte[]>(), null, format);
 
     LoadedMap Read(string name, byte[] package)

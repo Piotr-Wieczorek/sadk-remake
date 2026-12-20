@@ -104,28 +104,24 @@ public static class OriginalFiles
     }
 
     /// <summary>
-    /// What the package of an Original-format map keeps of the files it carries over (<see cref="MapPackages.Companions"/>):
-    /// everything but what only the Remake format holds, the map's own assets (<c>assets/</c>) and bundled mods (<c>mods/</c>);
-    /// its environment reduced to what the <c>.bin</c> holds (<see cref="EnvData"/>: the zones' and the remake's additions
-    /// dropped, §3.3), so the remake plays the map as the original does.
+    /// The Original format's <see cref="MapFormat.Write"/>: the original's files of the package just made, in memory first (a map
+    /// they cannot be made of refuses the save), written into <see cref="Folder"/> by the returned action with the package's own
+    /// write; the preview is Save's render (<see cref="EditorView.PreviewOf"/>), the cutscene paths the ones of the name the map was
+    /// opened under.
     /// </summary>
-    public static SortedDictionary<string, byte[]> KeepOriginal(IReadOnlyDictionary<string, byte[]> companions)
+    [ModApi(Since = "0.4")]
+    public static Action Saving(FormatSave save)
     {
-        var kept = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
-        foreach (var (path, bytes) in companions)
+        var preview = EditorView.PreviewOf(save.Picture);
+        if (preview is null) save.Say("!core.mapeditor.format.nopreview");
+        var files = Of(save.Name, save.Package, preview, save.Session.Opened.Info.Name);
+        return () =>
         {
-            if (RemakeOnlyPath(path)) continue;
-            kept[path] = path == "world/environment.xml" ? Environment(bytes) : bytes;
-        }
-        return kept;
+            var folder = Write(save.Name, files);
+            save.Say(string.Format(Sadk.Engine.Text.Locale.Fetch("!core.mapeditor.format.written"), save.Name, folder));
+            Godot.GD.Print($"core.mapeditor: wrote the original files of {save.Name} ({string.Join(", ", files.Keys)}) to {folder}");
+        };
     }
-
-    /// <summary>
-    /// Whether a package path holds what only the Remake format has: the map's own assets and its bundled mods (assets.md §7,
-    /// §7.1).
-    /// </summary>
-    public static bool RemakeOnlyPath(string path) =>
-        path.StartsWith("assets/", StringComparison.Ordinal) || path.StartsWith("mods/", StringComparison.Ordinal);
 
     /// <summary>
     /// An environment file as the <c>.bin</c> holds it: read and written again through <see cref="EnvData"/>, the remake's partial

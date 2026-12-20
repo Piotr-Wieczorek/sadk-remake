@@ -110,7 +110,9 @@ and never over a region in the window's corner on its side, and its options scro
 minimap [implemented]; `windowtopleft` and `windowtopright` stand flush in the window's corner, the top rows ending beside
 them), and each
 region, mode, left-panel tab, status field and overlay is an entry of an open registry (`Core.MapEditor.MapEditorParts`:
-`Regions`, `Modes`, `Tabs`, `StatusFields`, `Overlays`; registering returns the handle a mod disposes in `OnUnload`). The
+`Regions`, `Modes`, `Tabs`, `StatusFields`, `Overlays`; registering returns the handle a mod disposes in `OnUnload`; a mod
+declares a mode or a dialog by attribute too, `[EditorMode]`, `[EditorDialog]`, registered for it when the mod set loads, while
+core.mapeditor registers its own in `MapEditorMod.RegisterEntries`, the door a tool or a test without a mod set calls). The
 menus and the icon bar are declared through intents, as the main menu's entries are (`core.mapeditor.addmenu`,
 `.addmenuitem`, `.removemenuitem`, `.addicon`, `.removeicon` in a mod's `intents.xml`; an entry emits an intent, so a
 mod's entry is the same as the editor's own). The controls are Godot's, styled by the editor's look (below).
@@ -231,7 +233,9 @@ place of the shipped one, which comes back when the file is deleted.
 
 **The generators** are an open registry (`MapGenerators.Registry`, `MapGeneratorType`: id, name, description, a factory of
 the `MapGenerator`); a generator names its parameters (`GeneratorParameter`: number, whole number, choice, file, seed, switch,
-each with its range, text and tooltip), from which the Settings dialog builds its rows, and works on a `GeneratorRun`: the
+each with its range, text and tooltip), from which the Settings dialog builds its rows (the kinds are a registry,
+`GeneratorParameterKinds.Registry`, `GeneratorParameterKind`: a row built by the entry registered under the kind's id, so a mod
+adds a kind or replaces the row of one of core.mapeditor's by its id; 0.4.0), and works on a `GeneratorRun`: the
 world in set-up mode with its edit open, Where, the values, the registry, the terrain grid's frame and the pictures its file
 parameters name. A mod registers its own the same way. The settings stay while the game runs; presets keep them. Both of the
 original's generators are ported whole, their bugs fixed:
@@ -595,7 +599,8 @@ them (§6.1, SDK guide "Shaders for the world").
   `<Moon>` of `graphics.xml`, S 00684c38; renderer.md §11.3) [implemented]. [TODO] own sky textures, cloud layers, a grading table and the water's textures; height and volumetric fog
   and glow (the world's passes write their own fog, so a height fog needs the world position in `sadk_fog`).
 - **The dialog**: the tabs Light (the original's values, of the map, a zone or a chosen hour), Water and sky, Weather (with the
-  spells, map only) and Day; every value of a zone or the map has a **sets** box (unticked: the map's, or none). The list
+  spells, map only) and Day, entries of `EnvironmentTabs.Registry` (`EnvironmentTab`: a title, what builds its page and what
+  fills its rows after the dialog's own each time the state, the choice or the format changes; a mod adds a tab; 0.4.0); every value of a zone or the map has a **sets** box (unticked: the map's, or none). The list
   holds the hours of the day under the zones; a chosen hour is edited on the Light tab, Add hour takes the light shown at the
   preview's hour. **Show minute** sets the minute of a match the view shows (its hour, its spells' weather), and the line
   beside it names both. The editor shows the day and the weather whatever the player's options say (a quarter of the
@@ -671,7 +676,9 @@ tests `MirrorTests`]
   and, for two and four players, the recommended preset. [implemented]
 
   The presets are shortcuts below the centre, small picture buttons four to a row with their names, the chosen one framed (DnG's
-  mirroring tool shows its presets as pictures):
+  mirroring tool shows its presets as pictures). The shortcuts are a registry (`MirrorShortcuts.Registry`, `MirrorShortcut`: an
+  id, a tooltip and a caption, a symmetry, and a second form cut along the other axis, chosen where the map splits better so; a
+  mod adds one) [implemented, 0.4.0]:
 
   | Shortcut | The symmetry |
   |---|---|
@@ -711,7 +718,11 @@ tests `MirrorTests`]
   start positions move with it; put elsewhere, they are copied as new players after the last. [implemented]
 
 **2. What it applies to**: Copy's "What is copied" (§4.3: the layers, each with the types the original part or the rectangle
-holds), the height (Copy's off, copy, add, subtract), and the rows below, all on at first. In a layer that is on, a copy's
+holds), the height (Copy's off, copy, add, subtract), and the rows below, all on at first. The start positions and the
+harbours are the apply's own rows (their work lies inside its steps: the start list decides the owners of the copied buildings,
+the harbours are read before the copies' places are cleared and put down after the heights); the environment zones and a mod's
+rows are entries (`MirrorRowKinds.Registry`, `MirrorRow`: a check box, on at first or not, and what it does inside the Apply's
+undo step once the copies are down, given the copies and where a point of a copy's source lands) [implemented, 0.4.0]. In a layer that is on, a copy's
 part loses the objects of the types it takes and gets the original's (always: Copy's "Replace what is there" is no choice here);
 the original part, its border with the copies included, stays as it is; a type switched off stays as it is in the copies. An
 Apply that fails is taken back whole and says so (`EditorMode.Stroke`).
@@ -1025,8 +1036,8 @@ dialog. A rule is data, not code: it runs without the question of §6.3.
 
 [implemented] `Core.MapEditor.Logic`: the rule engine (`LogicRun`, `LogicEngine`) needs no window and runs on any world in
 set-up mode; the conditions, operations and kinds of objects are open registries (`LogicParts.Conditions`, `.Operations`,
-`.ObjectKinds`): each type has its id, its parameters (`LogicParam`: a number, a choice, a list of entries, a flag), from
-which the dialog builds its row, and its XML form, so a mod's condition needs no dialog code. A rule list in XML:
+`.ObjectKinds`): each type has its id, its parameters (`LogicParam`: a number, a choice, a list of entries, a flag; the kinds
+a registry, `LogicParamKinds.Registry`, as the generators' parameter kinds are), from which the dialog builds its row, and its XML form, so a mod's condition needs no dialog code. A rule list in XML:
 
 ```xml
 <Logic grid="cells" seed="1">
@@ -1375,7 +1386,11 @@ is the disc's vertex hexagon in red.
   times the share of it the circle covers, so a brush's edge thins out instead of ending in a jagged hexagon.
 - Left click and drag paint; right click and drag remove, inside the circle, what the brush paints (as Add's right
   click).
-- [implemented] `core.mapeditor.brushes`: a brush painting **over the circle** gives every place the tools reach (cells, or
+- [implemented] `core.mapeditor.brushes`: a brush paints in its form, an entry of `BrushForms.Registry` named by the brush
+  file's `form` (`BrushForm`: whether it has the tools' radius, uses the scatter distance and the categories' strengths, takes
+  an object's weight as the chance to leave it out, its note in the brush editor, the weight a new entry gets, its cursor and its
+  painting; core.mapeditor's `spread` and `scatter`, a mod's; a brush whose form nobody registered paints as `spread` and keeps
+  its form's id) [0.4.0]. A brush painting **over the circle** gives every place the tools reach (cells, or
   vertices for non-blocking doodads), per category, one entry drawn by the weights, with the probability times the
   category's strength (§4.2) times the share of the place the circle covers (a linear ramp across the place's width
   [inferred: an approximation of the covered area]); textures first, so the objects test the new ground; every placement through its section's rule, an object
@@ -2032,9 +2047,17 @@ The Remake format holds everything above; an original map opened in the editor k
 
 **As built** [implemented, version 2 round 1; `src/Sadk.MapEditor/Format/`]:
 
-- **The format of a map** (`MapFormats`): `map.xml` records it as `mapFormat="remake|original"`; an Original-format
-  package also says `originalClients="true"`. A package without the attribute is a converted map of the installation
-  (`originalClients="true"`), which opens in the Original format; a new map is a Remake one. The status bar shows it.
+- **The formats are a registry** (`MapFormats.Registry`, `MapFormat`) [implemented, 0.4.0]: core.mapeditor's Remake and
+  Original and a mod's, each with what it holds of the remake's additions, one flag each (`Mods`, `Scripts`, `OwnContent`,
+  `EnvironmentAdditions`, `Sections`, `ModEntries`; `Full` when it holds them all), whether the original loads its maps
+  (`OriginalClients`) and what Save writes beside the package (`Write`: the Original format's original files,
+  `OriginalFiles.Saving`). What is greyed out, what Set map format surveys and takes off, what the package keeps
+  (`MapFormats.Kept`), whether the objects keep directions, and which checks run (`MapCheck.RunsIn`) are read from the flags;
+  the parts flagged Remake-only are offered in a full format. File, Set map format lists the registered formats.
+- **The format of a map** (`MapFormats`): `map.xml` records its id as `mapFormat="remake|original|<a mod's>"`; a format the
+  original loads also says `originalClients="true"`. A package without the attribute is a converted map of the installation
+  (`originalClients="true"`), which opens in the Original format; a new map, and a package of a format nobody registered, is
+  in the default format (`MapFormats.Default`, the Remake format). The status bar shows it.
 - **Set map format** (`FormatDialog`, `core.mapeditor.format`; without the dialog `core.mapeditor.format.set {format}`):
   setting a map to Original surveys it (`RemakeOnly`): every registry entry its cells and objects use that only a mod
   brings (textures, ground resources, deposits, doodads, animals, spawn points, ambient sounds, harbours), with its count
@@ -2175,7 +2198,10 @@ start position, which Check map names.
 `src/Sadk.Formats/Map/DngMap.cs`, `src/Sadk.MapEditor/Import/`]: `ContainerGame` (`Adk`, `Dng`) and
 `SadkContainer.GameOf`/`Encrypt`/`Decrypt` with a game (AdK's path unchanged to the byte); `DngMapReader`;
 `Core.MapEditor.Import.DngImport` (`Read`, `Convert`, `HoldsResource`), `DngImportReport`, `DngImportRules`,
-`MapInfoUpgrades`; File, Import DnG map (a file dialog) and `core.mapeditor.import.dng {file?, format?}`; the report in a
+`MapInfoUpgrades`; File, Import DnG map (a file dialog) and `core.mapeditor.import {id=core.mapeditor.dng, file?, format?}`; the
+importers are a registry (`MapImporters.Registry`, `MapImporter`: an id, a name, the file dialog's filters and texts, and what
+makes a new map of a file with its report and the swap presets it offers; the DnG import, `DngImport.Run`, is core.mapeditor's
+entry, a mod's comes with a menu entry of its own); the report in a
 window and the log. Tests: `Formats/DngContainerTests` (round trip, the tag, AdK's path), `MapEditor/DngImportTests` over
 shipped maps written in DnG's layout (`DngTestMaps`: read to the end in map info versions 7 to 9, plain and in the
 container; converted with the pavement swapped, unknown ids and the trigger counted, the flags consistent; Check map, both

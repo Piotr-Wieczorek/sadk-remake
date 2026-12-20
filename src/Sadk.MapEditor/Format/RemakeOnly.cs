@@ -27,7 +27,8 @@ public sealed record RemakeOnlyUse(string Kind, RegistryEntry Entry, int Count)
 
 /// <summary>
 /// What a map has that only the Remake format holds (docs/remake/map-editor.md §6.4), as File, Set map format lists it before the
-/// map is set to Original: the registry entries only a mod brings that its cells and objects use, by the kinds of the map's content
+/// map is set to a format that lacks it (the Original format lacks all of it; a format's flags, <see cref="MapFormat"/>, say
+/// what it holds): the registry entries only a mod brings that its cells and objects use, by the kinds of the map's content
 /// (<see cref="MapContentKinds"/>; each replaced by a base entry
 /// or removed, <see cref="RemakeOnly.Replace"/>), and the package's parts the original files do not carry (<see cref="Notes"/>:
 /// bundled mods, the map's own assets, required mods, the environment's additions, a script that is not the original's; what
@@ -65,13 +66,17 @@ public sealed class RemakeOnly
     /// <param name="package">the package the map was read from, or null</param>
     /// <param name="map">the map's export</param>
     /// <param name="mods">the map's mods as the editor holds them; null: the package's</param>
-    public static RemakeOnly Survey(MapEditing edit, SimulationCatalog? catalog, byte[]? package, S2mMap map, MapMods? mods = null)
+    /// <param name="into">the format the map is to be set to: only what it lacks is listed (its flags, <see cref="MapFormat"/>);
+    /// null: a format without any of the remake's additions</param>
+    public static RemakeOnly Survey(MapEditing edit, SimulationCatalog? catalog, byte[]? package, S2mMap map, MapMods? mods = null,
+        MapFormat? into = null)
     {
         var registry = edit.World.Registry ?? throw new InvalidOperationException("the world has no registry");
         var result = new RemakeOnly();
         var counts = new Dictionary<RegistryEntry, int>();
         var kinds = MapContentKinds.All();
-        foreach (var kind in kinds)
+        bool entries = into?.ModEntries != true;
+        foreach (var kind in entries ? kinds : [])
             kind.Uses(edit, e =>
             {
                 if (!MapFormats.InOriginal(e, catalog)) counts[e] = counts.GetValueOrDefault(e) + 1;
@@ -80,21 +85,23 @@ public sealed class RemakeOnly
             .OrderBy(u => kinds.ToList().FindIndex(k => k.RegistryKind == u.Kind)).ThenBy(u => u.Entry.Key, StringComparer.Ordinal));
 
         // the map info's references (map-format.md §7 X16)
-        foreach (var id in MapInfoReferences(map, BaseKinds.Tribe))
+        foreach (var id in entries ? MapInfoReferences(map, BaseKinds.Tribe) : [])
             if (registry.TryGetById(BaseKinds.Tribe, id, out var e) && !MapFormats.InOriginal(e, catalog)) result.Notes.Add(("!core.mapeditor.format.note.tribe", e.Key));
-        foreach (var id in MapInfoReferences(map, BaseKinds.Good))
+        foreach (var id in entries ? MapInfoReferences(map, BaseKinds.Good) : [])
             if (registry.TryGetById(BaseKinds.Good, id, out var e) && !MapFormats.InOriginal(e, catalog)) result.Notes.Add(("!core.mapeditor.format.note.good", e.Key));
-        foreach (var id in MapInfoReferences(map, BaseKinds.Sacrifice))
+        foreach (var id in entries ? MapInfoReferences(map, BaseKinds.Sacrifice) : [])
             if (registry.TryGetById(BaseKinds.Sacrifice, id, out var e) && !MapFormats.InOriginal(e, catalog)) result.Notes.Add(("!core.mapeditor.format.note.sacrifice", e.Key));
 
         if (package is not null)
         {
             mods ??= MapMods.Read(package);
-            SurveyPackage(package, result);
+            SurveyPackage(package, result, into);
         }
         foreach (var mod in mods?.Brings.Mods ?? [])
-            result.Notes.Add(Content.OwnContent.IsOwnId(mod.Source.Id) ? ("!core.mapeditor.format.note.owncontent", "") : ("!core.mapeditor.format.note.bundledmod", mod.Source.Id));
-        foreach (var required in mods?.Brings.Required ?? []) result.Notes.Add(("!core.mapeditor.format.note.requiredmod", required.Id));
+            if (Content.OwnContent.IsOwnId(mod.Source.Id) ? into?.OwnContent != true : into?.Mods != true)
+                result.Notes.Add(Content.OwnContent.IsOwnId(mod.Source.Id) ? ("!core.mapeditor.format.note.owncontent", "") : ("!core.mapeditor.format.note.bundledmod", mod.Source.Id));
+        if (into?.Mods != true)
+            foreach (var required in mods?.Brings.Required ?? []) result.Notes.Add(("!core.mapeditor.format.note.requiredmod", required.Id));
         return result;
     }
 
@@ -120,17 +127,18 @@ public sealed class RemakeOnly
         return ids;
     }
 
-    // the package's parts the original files do not carry
-    static void SurveyPackage(byte[] package, RemakeOnly result)
+    // the package's parts the format does not carry: its own assets, the environment's additions, and for a format the original
+    // loads a script that is not the original's
+    static void SurveyPackage(byte[] package, RemakeOnly result, MapFormat? into)
     {
         using var zip = new ZipArchive(new MemoryStream(package), ZipArchiveMode.Read);
         var paths = zip.Entries.Where(e => !e.FullName.EndsWith('/')).Select(e => e.FullName.Replace('\\', '/')).ToList();
         int assets = paths.Count(p => p.StartsWith("assets/", StringComparison.Ordinal));
-        if (assets > 0) result.Notes.Add(("!core.mapeditor.format.note.assets", assets.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        if (assets > 0 && into?.OwnContent != true) result.Notes.Add(("!core.mapeditor.format.note.assets", assets.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         XElement? manifest = null;
         if (zip.GetEntry("map.xml") is { } m)
             using (var s = m.Open()) manifest = XDocument.Load(s).Root;
-        if (zip.GetEntry("world/environment.xml") is { } env)
+        if (into?.EnvironmentAdditions != true && zip.GetEntry("world/environment.xml") is { } env)
         {
             byte[] bytes;
             using (var s = env.Open())
@@ -142,6 +150,7 @@ public sealed class RemakeOnly
             if (!XNode.DeepEquals(Load(bytes), Load(OriginalFiles.Environment(bytes))))
                 result.Notes.Add(("!core.mapeditor.format.note.environment", ""));
         }
+        if (into is not null && !into.OriginalClients) return;
         if ((string?)manifest?.Attribute("scriptApi") is { } api && api is not ("original" or ScriptFiles.Api))
             result.Notes.Add(("!core.mapeditor.format.note.scriptapi", api));
         foreach (var script in paths.Where(p => p.StartsWith("script/", StringComparison.Ordinal) && p.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)))

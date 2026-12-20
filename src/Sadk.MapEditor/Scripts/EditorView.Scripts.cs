@@ -16,7 +16,7 @@ public sealed partial class EditorView
     static void OpenScripts(EditorContext c)
     {
         var s = c.Session;
-        if (s.ScriptFolder is not null || s.IsNew || s.Format != MapFormat.Remake) return;
+        if (s.ScriptFolder is not null || s.IsNew || !s.Format.Scripts) return;
         var folder = ScriptFiles.FolderOf(s.Name);
         try
         {
@@ -39,7 +39,7 @@ public sealed partial class EditorView
     // a test play of a script that does not compile would end on the loading screen: the errors are shown here
     bool ScriptsCompile(EditorContext c)
     {
-        if (c.Session.Format != MapFormat.Remake || CompileScripts(c) is not { } found || found.All(d => d.Severity != DiagnosticSeverity.Error)) return true;
+        if (!c.Session.Format.Scripts || CompileScripts(c) is not { } found || found.All(d => d.Severity != DiagnosticSeverity.Error)) return true;
         OpenDialog(ScriptsDialog.DialogId);
         c.Say("!core.mapeditor.scripts.notest");
         return false;
@@ -60,7 +60,7 @@ public sealed partial class EditorView
     internal static string? ScriptFolder(EditorContext c)
     {
         var s = c.Session;
-        if (s.Format != MapFormat.Remake)
+        if (!s.Format.Scripts)
         {
             c.Say("!core.mapeditor.remakeonly");
             return null;

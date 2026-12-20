@@ -25,7 +25,7 @@ public sealed partial class MapEditorMod
     {
         if (View is not { Context: { } c } view || !Enum.TryParse<MapModUse>(p.Use, ignoreCase: true, out var use)) return;
         // the original's files have no place for mods (map-editor.md §6.4)
-        if (c.Session.Format == MapFormat.Original) { c.Say("!core.mapeditor.remakeonly"); return; }
+        if (!c.Session.Format.Mods) { c.Say("!core.mapeditor.remakeonly"); return; }
         var plan = ModsDialog.PlanOf(c);
         plan.Choose(p.Mod, use);
         if (p.Accepts is { Length: > 0 } text)
@@ -43,7 +43,7 @@ public sealed partial class MapEditorMod
     void AddModFile(ModFileParams p)
     {
         if (View is not { Context: { } c } view) return;
-        if (c.Session.Format == MapFormat.Original) { c.Say("!core.mapeditor.remakeonly"); return; }
+        if (!c.Session.Format.Mods) { c.Say("!core.mapeditor.remakeonly"); return; }
         var plan = ModsDialog.PlanOf(c);
         c.Say(ModsDialog.AddFile(plan, p.File));
         if (!plan.Result.Same(c.Session.Mods)) c.Say(view.ApplyMods(plan, ask: false));

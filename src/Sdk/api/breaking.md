@@ -928,6 +928,88 @@ rules and pieces do. A settings stage stays for what no attribute says.
 
 Release note: engine and mod settings share one descriptor (`SettingDescriptor`) and one codec (`SettingValue`).
 
+**The map editor's formats and importers as registries** (`MapFormats.Registry`, `MapImporters.Registry`; docs/remake/map-editor.md
+§6.4, §6.5; mods.md §14.5; api-40). The closed format enum is a registry entry with capability flags and a writer; File, Import
+takes importers by id, the DnG import its first entry.
+
+- `type enum Core.MapEditor.MapFormat : System.Int32`
+  `MapFormat` is a registry entry (`sealed record MapFormat(Id, Text, Order)`, `MapFormats.Registry`): core.mapeditor's
+  `MapFormat.Remake` and `MapFormat.Original` keep their names; a comparison of formats reads a capability flag (`Mods`, `Scripts`,
+  `OwnContent`, `EnvironmentAdditions`, `Sections`, `ModEntries`, `OriginalClients`, `Full`) and a format by id is `MapFormats.Find(id)`.
+- `enum Core.MapEditor.MapFormat.Original = 1`
+- `enum Core.MapEditor.MapFormat.Remake = 0`
+- `static System.String Core.MapEditor.MapFormats.Name(Core.MapEditor.MapFormat format)`
+  `format.Id`.
+- `Core.MapEditor.MapFormat? Core.MapEditor.MapCheck.Format { get; init; }`
+  `MapCheck.RunsIn`: the formats a check runs in, `f => f.OriginalClients` for the original's rules.
+- `static System.Byte[] Core.MapEditor.MapPackages.Build(System.String name, Sadk.Formats.Map.S2mMap map, System.Byte[]? preview, System.Xml.Linq.XElement? editor, System.Collections.Generic.IReadOnlyDictionary<System.String, System.Byte[]> companions, System.Xml.Linq.XElement? previous, Core.MapEditor.MapFormat format = 0, System.Xml.Linq.XElement? requiredMods = null, Sadk.Engine.Simulation.MapContent? content = null)`
+  The format is `MapFormat? format = null` (null: `MapFormats.Default`).
+- `static System.Xml.Linq.XElement Core.MapEditor.MapPackages.Manifest(System.String name, Sadk.Formats.Map.S2mMap map, System.Xml.Linq.XElement? previous, System.String contentHash, System.Boolean hasScript, Core.MapEditor.MapFormat format = 0, System.Xml.Linq.XElement? requiredMods = null, Sadk.Engine.Simulation.MapContent? content = null)`
+  The format is `MapFormat? format = null`.
+- `static System.Collections.Generic.SortedDictionary<System.String, System.Byte[]> Core.MapEditor.OriginalFiles.KeepOriginal(System.Collections.Generic.IReadOnlyDictionary<System.String, System.Byte[]> companions)`
+  `MapFormats.Kept(companions, format)`, by the format's flags.
+- `static System.Boolean Core.MapEditor.OriginalFiles.RemakeOnlyPath(System.String path)`
+  `MapFormats.Kept` (`assets/` without own content, `mods/` without mods).
+- `static Core.MapEditor.RemakeOnly Core.MapEditor.FormatDialog.Survey(Core.MapEditor.EditorContext c)`
+  `FormatDialog.Survey(c, into)`: what the format `into` lacks (null: every addition).
+- `static Core.MapEditor.RemakeOnly Core.MapEditor.RemakeOnly.Survey(Core.Game.Editing.MapEditing edit, Sadk.Engine.Simulation.SimulationCatalog? catalog, System.Byte[]? package, Sadk.Formats.Map.S2mMap map, Core.MapEditor.MapMods? mods = null)`
+  `RemakeOnly.Survey(…, into)`: the same, by the target format's flags.
+- Intent: `core.mapeditor.import.dng {file?, format?}` is `core.mapeditor.import {id, file?, format?}` with
+  `id=core.mapeditor.dng` (`MapImporters.DngId`); a mod's importer is a `MapImporter` with a menu entry of its own.
+
+Release note: a mod adds a map format (with what Save writes beside the package) and an importer of File, Import.
+
+**The map editor's brush forms, mirror shortcuts and mirror rows as registries** (`BrushForms.Registry`,
+`MirrorShortcuts.Registry`, `MirrorRowKinds.Registry`; docs/remake/map-editor.md §3.4, §4.3; mods.md §14.5; api-40).
+
+- `type enum Core.MapEditor.Objects.BrushForm : System.Int32`
+  `BrushForm` is the abstract entry of `BrushForms.Registry` (`Id`, `Text`, `Order`, `HasRadius`, `UsesSize`, `HasStrengths`,
+  `WeightLeavesOut`, `Note`, `NewWeight`, `Cursor`, `Paint`); core.mapeditor's are `SpreadForm` and `ScatterForm`.
+- `enum Core.MapEditor.Objects.BrushForm.Scatter = 1`
+  `BrushForms.ScatterId` (`"scatter"`).
+- `enum Core.MapEditor.Objects.BrushForm.Spread = 0`
+  `BrushForms.SpreadId` (`"spread"`).
+- `Core.MapEditor.Objects.BrushForm Core.MapEditor.Objects.Brush.Form { get; set; }`
+  A `string`, the form's id; `BrushForms.Of(brush.Form)` is the form.
+- `System.Boolean Core.MapEditor.Mirror.MirrorRows.Zones { get; set; }`
+  `rows.IsOn(row)` / `rows.Set(MirrorRowKinds.ZonesId, on)`: the zones are a row of `MirrorRowKinds.Registry`.
+
+Release note: a mod adds a brush form, a shortcut of "Make the map fair" and a row of what Mirror applies to.
+
+**The Environment dialog's tabs and the parameter row kinds as registries** (`EnvironmentTabs.Registry`,
+`GeneratorParameterKinds.Registry`, `LogicParamKinds.Registry`; docs/remake/map-editor.md §3, §3.3, §3.7; mods.md §14.5;
+api-40). The two parameter kinds are records whose static members keep the enum members' names: a mod's source that names
+`GeneratorParameterKind.Integer` or `LogicParamKind.Choice` builds again unchanged; a `switch` over them compares the members
+(`kind == GeneratorParameterKind.Choice`) or their `Id`.
+
+- `type enum Core.MapEditor.Generate.GeneratorParameterKind : System.Int32`
+  `sealed record GeneratorParameterKind(Id, Order, Row)`, an entry of `GeneratorParameterKinds.Registry`; the row of a
+  parameter is built by the entry registered under its kind's id (`GeneratorParameterKinds.Of`).
+- `enum Core.MapEditor.Generate.GeneratorParameterKind.Choice = 2`
+  The static member `Choice` of the same name (id `choice`).
+- `enum Core.MapEditor.Generate.GeneratorParameterKind.File = 3`
+  The static member `File` of the same name (id `file`).
+- `enum Core.MapEditor.Generate.GeneratorParameterKind.Integer = 1`
+  The static member `Integer` of the same name (id `integer`).
+- `enum Core.MapEditor.Generate.GeneratorParameterKind.Number = 0`
+  The static member `Number` of the same name (id `number`).
+- `enum Core.MapEditor.Generate.GeneratorParameterKind.Seed = 4`
+  The static member `Seed` of the same name (id `seed`).
+- `enum Core.MapEditor.Generate.GeneratorParameterKind.Toggle = 5`
+  The static member `Toggle` of the same name (id `toggle`).
+- `type enum Core.MapEditor.Logic.LogicParamKind : System.Int32`
+  `sealed record LogicParamKind(Id, Order, Row)`, an entry of `LogicParamKinds.Registry` (`LogicParamKinds.Of`).
+- `enum Core.MapEditor.Logic.LogicParamKind.Choice = 1`
+  The static member `Choice` of the same name (id `choice`).
+- `enum Core.MapEditor.Logic.LogicParamKind.Entries = 2`
+  The static member `Entries` of the same name (id `entries`).
+- `enum Core.MapEditor.Logic.LogicParamKind.Flag = 3`
+  The static member `Flag` of the same name (id `flag`).
+- `enum Core.MapEditor.Logic.LogicParamKind.Number = 0`
+  The static member `Number` of the same name (id `number`).
+
+Release note: a mod adds a tab to Edit, Environment, and a kind of generator or logic parameters (or replaces the row of one
+of core.mapeditor's kinds by registering its id).
 **Soldier kinds are a kind** (api-18 of the mod API review, docs/remake/mods.md §14.6; a break in source for a mod that names
 a soldier's kind by the enum, reads the kind count as a constant or calls the group strike by kind number):
 

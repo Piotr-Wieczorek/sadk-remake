@@ -44,11 +44,13 @@ public static class ObjectTools
 
     /// <summary>
     /// Why an entry cannot be placed on this map (a text key), or null when it can: its section is not built yet
-    /// (<see cref="ObjectSection.Unavailable"/>), or the map is in the Original format, which has no place for the section's objects
-    /// (<see cref="ObjectSection.RemakeOnly"/>) or for an entry only a mod brings (map-editor.md §6.4).
+    /// (<see cref="ObjectSection.Unavailable"/>), or the map's format has no place for it: a format without every addition of the
+    /// remake for the section's objects (<see cref="ObjectSection.RemakeOnly"/>, <see cref="MapFormat.Full"/>), one without mods'
+    /// entries for an entry only a mod brings (<see cref="MapFormat.ModEntries"/>; map-editor.md §6.4).
     /// </summary>
     public static string? WhyNot(EditorContext c, ObjectSection section, ObjectEntry? entry) => section.Unavailable
-        ?? (c.Session.Format != MapFormat.Remake && (section.RemakeOnly || entry?.RemakeOnly == true || entry?.Entry is { } e && !MapFormats.InOriginal(e, c.Mod?.Simulation))
+        ?? (!c.Session.Format.Full && (section.RemakeOnly || entry?.RemakeOnly == true)
+            || !c.Session.Format.ModEntries && entry?.Entry is { } e && !MapFormats.InOriginal(e, c.Mod?.Simulation)
             ? "!core.mapeditor.remakeonly"
             : null);
 
