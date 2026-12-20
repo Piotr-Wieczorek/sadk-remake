@@ -20,7 +20,7 @@ public sealed class RegistryDumpTests
     /// core.mainmenu's condition and entries (<see cref="MainMenuMod.RegisterEntries"/>) and core.mapeditor's
     /// (<see cref="MapEditorMod.RegisterEntries"/>), as their entry points register them.
     /// </summary>
-    static IReadOnlyList<string> Dump()
+    internal static IReadOnlyList<string> Dump()
     {
         using var scope = new RegistrySet("test");
         using var used = RegistrySet.Use(scope);
@@ -39,7 +39,7 @@ public sealed class RegistryDumpTests
     /// layout interpreter builds itself, the original's fonts and button styles, the lobby's camera presets and object classes,
     /// and the game host's consumers of a mod set.
     /// </summary>
-    static IReadOnlyList<string> EngineOwn()
+    internal static IReadOnlyList<string> EngineOwn()
     {
         using var scope = new RegistrySet("test");
         using var used = RegistrySet.Use(scope);

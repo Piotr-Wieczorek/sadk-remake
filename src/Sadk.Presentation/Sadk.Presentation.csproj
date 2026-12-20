@@ -9,7 +9,7 @@
     <RootNamespace>Sadk.Presentation</RootNamespace>
     <!-- Godot's source generators, so classes that derive from Godot classes (VfsResourceLoader) have their overrides
          called by the engine; as a "tools project" the res:// script paths and the game's entry point stay off, as for
-         mods (Mods/Mod.props) -->
+         mods (src/Sdk/Mod.props) -->
     <IsGodotToolsProject>true</IsGodotToolsProject>
   </PropertyGroup>
   <ItemGroup>

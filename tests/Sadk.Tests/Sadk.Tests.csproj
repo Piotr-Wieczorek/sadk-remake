@@ -104,9 +104,6 @@
     </MSBuild>
     <Copy SourceFiles="@(TestModAssembly)" DestinationFolder="$(OutDir)testmods/%(Filename)/bin" />
   </Target>
-  <!-- the game's mods without code (the Salzfeld, src/Mods/Salzfeld, the step list's first user) into the game's mods/
-       folder, where the tests load them as the game does -->
-  <Import Project="../../src/Mods/DataMods.targets" />
   <ItemGroup>
     <!-- the coded Salzfeld behaviour: a source mod's file the Salzfeld tests compile, not the tests' code -->
     <Compile Remove="Simulation/SalzfeldSource/**" />

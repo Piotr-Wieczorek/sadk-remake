@@ -5,5 +5,5 @@
     <ModId>tools.assetbrowser</ModId>
     <RootNamespace>Tools.AssetBrowser</RootNamespace>
   </PropertyGroup>
-  <Import Project="../Mod.props" />
+  <Import Project="../../Sdk/Mod.props" />
 </Project>

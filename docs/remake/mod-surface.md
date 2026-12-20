@@ -76,7 +76,7 @@ Ids `P1`… are referred to from §4 and §6.
 ### 3.1 Keeping the marked surface stable
 
 What exists [known]: `[ModApi]` marks, with `Since`, the attribute declared in `Sadk.Formats` (the bottom of the engine, so
-format types can be marked) and forwarded from `Sadk.Engine`; `ModApiSurfaceTests` keeps the SDK guide's list equal to the
+format types can be marked) and forwarded from `Sadk.Engine`; `ModApiSurfaceTests` keeps the SDK reference's list (`src/Sdk/surface.md`) equal to the
 marks **by name** (`tests/Sadk.Tests/Repository/ModApiSurfaceTests.cs`) and keeps the signature closure: every type of the
 engine's or a built-in mod's assemblies that a marked member names (parameters, return, property and field types, base
 types) is marked or on `ModApiClosureExceptions.txt` with its reason, a list that only shrinks; `<Requires id="core.game" version="^0.2"/>` is checked

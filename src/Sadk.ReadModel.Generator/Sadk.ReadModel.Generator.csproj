@@ -2,7 +2,7 @@
   <!-- The read model's source generator (docs/remake/sim-boundary.md §4.4): a snapshot class and a publisher for every view
        interface marked [Published]. A Roslyn component, so netstandard2.0 against a Roslyn the .NET 10 compiler and the game's
        own (source mods, Sadk.Engine's SourceCompiler) both load. Referenced as an analyzer by the assemblies that declare views
-       (Sadk.Engine, Sadk.Simulation, the mods through src/Mods/Mod.props and the SDK's Mod.props); the game folder's
+       (Sadk.Engine, Sadk.Simulation, the mods through the SDK's Mod.props); the game folder's
        sdk/analyzers/ carries it (Sadk.Game.csproj's CopySourceGenerators, the export). -->
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>

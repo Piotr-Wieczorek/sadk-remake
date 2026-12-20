@@ -79,8 +79,8 @@ test, and no handover costs more as the world grows.
 | M10 | **Settings** (one declaration, one descriptor) | make a value a startup, match, slot or user choice | built (api-10 in part) |
 | M11 | **Presentation registries and services** (scoped, owned) | add, replace or wrap a presentation part | built (api-11, api-12) |
 | M12 | **Layouts, widgets, intents and looks** | change or add UI elements and how kinds of things look | layouts, intents, widget kinds and theme data built (api-26); looks [TODO] |
-| M13 | **Lifecycle and packaging** | load, get ready, unload; ship code, data and assets | built (api-9); one `Mod.props` [TODO] (api-43) |
-| M14 | **Surface stability and tooling** | know what is stable; be told when it breaks | built (api-1 to api-3); the generated reference [TODO] (api-43) |
+| M13 | **Lifecycle and packaging** | load, get ready, unload; ship code, data and assets | built (api-9, api-43) |
+| M14 | **Surface stability and tooling** | know what is stable; be told when it breaks | built (api-1 to api-3; the generated reference and the guide by mechanism, api-43) |
 
 Harmony stays the last resort, visible in the match identity (mod-surface.md P7 to P10).
 
@@ -517,8 +517,15 @@ api-26) builds every layout of every screen:
   the context, core.game registering its own.
 - `<FinalFixes>` in XML (M1).
 
-**[TODO].** One `Mod.props` for every mod (api-43): the copy logic stands three times (`src/Sdk/Mod.props`,
-`src/Mods/Mod.props`, `src/Mods/DataMods.targets`).
+**One `Mod.props`** [implemented, 0.4.0, api-43]: `src/Sdk/Mod.props` (the game's `sdk/Mod.props`) is the one set of
+build rules of every mod: a mod outside the game, the SDK's example, the mods that ship with the game (`src/Mods`) and a
+project kept in the game's `mods/<id>/` beside a source mod import it. It tells the source repository by
+`../Sadk.Engine/Sadk.Engine.csproj` beside it (the repository's projects, the analyzers and generators as project
+references) from a game folder (the exported assemblies, `sdk/analyzers/`). A project in a folder of the game's `mods/`
+copies nothing; every other one copies `mod.xml`, `intents.xml`, `assets/`, `patches/`, `defs/`, `data/`, `scripts/` and
+its build into `mods/<id>/`, a mod of data alone (`ModHasCode` false) without a `bin/`. Kept by `SdkCopyTests` (the
+example, a shipped mod, a mod of data alone, a project in the game's `mods/`) and `tools/check-sdk.sh` (the exported
+`sdk/` and its example).
 
 ### M14. Surface stability and tooling
 
@@ -538,9 +545,22 @@ api-26) builds every layout of every screen:
 properties (P3); marked enums append only. A generated surface is reachable and unmarked unless its source is marked. A
 break goes through `breaking.md`; in 0.x a break raises the minor.
 
-**[TODO]** (api-43). A generated surface reference (`sdk/surface.md` beside `definitions.md`: every slot with its
-contract, base class, layer and address, registry, event, operation, view and widget kind, with owner and `Since`), kept
-current by a test; the SDK guide ordered by mechanism (§3.1), Harmony last; a technique example mod per mechanism.
+**The generated reference** [implemented, 0.4.0, api-43]: `src/Sdk/surface.md` (the game's `sdk/surface.md`, beside
+`definitions.md`), made by `SurfaceReferenceTests` from the assemblies as the tests load them: every rule and presentation
+rule with its contract, generated layer, base implementation, `Since` and the original's addresses its doc comments cite;
+every piece registry with its contract and the base game's pieces by name; the services and capabilities with the systems
+that offer them; the base systems in tick order; the events by namespace (base type, made while wanted); the commands with
+their original numbers; the base systems' operations and the friendly forms; the definition classes; the base game's
+settings by attribute; every open registry with its key, entry type and the base game's entries; every mark by namespace
+(the list `ModApiSurfaceTests` keeps). `SADK_API_WRITE=1` writes it, as it writes `modapi.txt`.
+
+**The guide by mechanism** [implemented, 0.4.0, api-43]: `src/Sdk/README.md` goes in thirteen parts by mechanism (§3.1):
+start a mod; data (definitions and overlays); rules and layers; pieces and kinds; services and systems; events, operations
+and commands; state and saving; settings; the interface; the editor and maps; the session and the network; testing a mod;
+compatibility (the supported surface, versions, `api/breaking.md`, `api/migrating-0.4.md`), Harmony last. Every part
+starts with an example that is the text of a mod the solution builds and a test loads (`src/Mods`, `tests/TestMods`,
+`tests/SimTestTypes`, the SDK's `example`), marked `<!-- excerpt: <path> -->`; `GuideExcerptTests` keeps each block equal
+to its file and each part's lead with an example. The names each mechanism has are in `surface.md`, not in the guide.
 
 ---
 
@@ -992,7 +1012,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-40 | H | editor registries, parts and statics | L | api-11 | partly, b1e11432; the formats, importers, brush forms, mirror shortcuts and rows, environment tabs, parameter kinds, `[EditorMode]`/`[EditorDialog]` for mods (0.4.0); left in `docs/known-bugs.md` "The map editor's closed lists and statics" |
 | api-41 | I | conversion and raw-file importers; asset kinds | L | api-11 | done; left (backlog rows): the game running a mod set's conversion kinds and mounting their output, `.npc`, Lua and the terrain's picture arrays through the importers, a cache on disk |
 | api-42 | I | session and network | L | api-10 | partly: the session messages with sender policies (`SessionMessages`), the slot's values on the wire, the slot's tribe as the nation's id, the slot count from the set-up (the room dialog's rows 7 and 8 a backlog row), the link and transport registries, `session.playerLeft` as the leaver command's handler stack, one wire form, the sender from the link; open: the room dialog's rows 7 and 8, the slot values into `MatchSlot`, the lobby's ladder on a mod's link |
-| api-43 | I | SDK packaging, generated reference, guide by mechanism | M | api-1, api-6 | partly: the SDK's `Mod.props` copies `data/`; left one `Mod.props`, `sdk/surface.md`, the guide's order |
+| api-43 | I | SDK packaging, generated reference, guide by mechanism | M | api-1, api-6 | built: one `Mod.props` for every mod, `sdk/surface.md` generated, the guide by mechanism with examples the tests keep |
 
 What each open gap changes (the review's findings, in short; the files are those the gap owns):
 

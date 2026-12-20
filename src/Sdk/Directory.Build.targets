@@ -1,5 +1,0 @@
-<Project>
-  <!-- In the source repository only: an example's dependencies (the mods its mod.xml requires) as the repository's
-       projects; in an exported game the SDK takes them from the game's mods folder. The tribe example requires none:
-       the record types are the engine's. -->
-</Project>

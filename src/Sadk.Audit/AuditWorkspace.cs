@@ -26,7 +26,7 @@ public enum ProjectRole
     BaseGame,
 
     /// <summary>
-    /// The repository's mods (every project below src/Mods through <c>src/Mods/Mod.props</c>, below tests/TestMods through its
+    /// The repository's mods (every project below src/Mods through the SDK's <c>src/Sdk/Mod.props</c>, below tests/TestMods through its
     /// <c>Directory.Build.props</c>, tests/SimTestTypes, tests/Sadk.TestTargets, the SDK's example, and the Salzfeld test's
     /// source mod): what they call is the surface mods use.
     /// </summary>

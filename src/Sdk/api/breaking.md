@@ -9,6 +9,9 @@ minor while the game is 0.x (`docs/development.md` "Versions"); a member to be r
 
 ## 0.4.0
 
+What a mod written for 0.3 changes, ordered by what the author sees (the game refuses the mod, the build warns, the
+build fails, it behaves differently): [migrating-0.4.md](migrating-0.4.md). Every break of 0.4.0 in full:
+
 **The computer player's profile by the rule `ai.profile`** (`Core.Game`, `Core.Game.AI`, docs/remake/mod-api.md api-32; source
 compatible but for a named argument).
 

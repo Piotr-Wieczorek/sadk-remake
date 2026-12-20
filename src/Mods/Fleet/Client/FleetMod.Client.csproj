@@ -7,10 +7,8 @@
     <RootNamespace>Fleet</RootNamespace>
     <ModRoot>$(MSBuildProjectDirectory)/..</ModRoot>
   </PropertyGroup>
-  <Import Project="../../Mod.props" />
+  <Import Project="../../../Sdk/Mod.props" />
   <ItemGroup>
     <ProjectReference Include="../FleetMod.csproj" Private="false" />
-    <ProjectReference Include="../../../Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
-    <ProjectReference Include="../../../Sadk.Client/Sadk.Client.csproj" Private="false" />
   </ItemGroup>
 </Project>

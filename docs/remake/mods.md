@@ -185,8 +185,9 @@ source order, stably by `Order` (`ModSettings.DeclareMod`); a default of another
 naming the property. An attribute without a default only names a setting declared elsewhere. Simulation code reads a
 setting through such a property, never by its name: the analyzer `SADK1003` (`src/Sadk.Analyzers/SettingReadAnalyzer.cs`)
 makes a call of `ModSettings.Get`/`Value`/`GetMatchDefault`/`MatchDefault`/`NextValue` or `MatchSettings.Get`/`Value` an error
-in a compilation that references the engine and not Godot: core.game's simulation, the repository's mods
-(`src/Mods/Mod.props`), every mod built with the SDK (`sdk/analyzers/Sadk.Analyzers.dll` in `sdk/Mod.props`) and a source
+in a compilation that references the engine and not Godot: core.game's simulation, every mod built with the SDK's
+`Mod.props` (the repository's mods and the example through the repository's analyzer project, a mod outside it through
+`sdk/analyzers/Sadk.Analyzers.dll`) and a source
 mod's simulation part (the game runs the SDK's analyzers over every part; the open-by-default rule in the same assembly checks
 only a project that sets `SadkOpenByDefault`) [implemented, 0.4.0]. The check is per compilation and that is exact: the
 simulation runs only a mod's simulation code (`SimulationCatalog` reads `LoadedMod.SimulationCode`), which is an assembly
@@ -471,8 +472,8 @@ registration first:
   the game's project, and the paths of two mods would collide) and no game entry point. A mod's node type becomes a
   script without a path when its first object is made; such a script is reference-counted and leaves Godot's type map
   with its last object, so the mod's code unloads once its views are freed, in editor runs and exports alike
-  [tested 2026-10-15]. The shared build rules of the mods that ship with the game are `src/Mods/Mod.props` in sadk-remake; the base game's
-  projects (`Sadk.Simulation`, `Sadk.Client`, `Sadk.MainMenu`) are engine projects.
+  [tested 2026-10-15]. The mods that ship with the game build with the SDK's `Mod.props` (`src/Sdk/Mod.props`) as every
+  other mod does; the base game's projects (`Sadk.Simulation`, `Sadk.Client`, `Sadk.MainMenu`) are engine projects.
 - **A mod may use the types of the mods it depends on** [implemented]. Its reference to an assembly of a dependency
   (a mod's to a type another mod defines) resolves to the copy that mod loaded, so both share one type; only
   declared dependencies are searched (`Requires`, `Optional`, and theirs in turn), before the mod's own `bin/`. A mod
@@ -789,9 +790,16 @@ Simulation mods turn a match into a modded match (§9.1).
   copies the mod into `mods/<id>/`; `dotnet run` starts the game with the mod switched on for that run (the game's
   `--enable=<id>`; `GameArguments` and `GameEngineArguments` add the game's and Godot's options, for instance the
   installation and conversion folder when the game folder has no `settings.xml` yet). `sdk/README.md` is the guide
-  for mod authors. In the source repository the SDK builds against the repository's projects (a repository-only
-  `src/Sdk/Directory.Build.props`), and `dotnet run` starts the development game through the Godot editor. A mod
-  without a project is a source mod (§7.5); the guide's "Source mods" section describes it.
+  for mod authors, `sdk/surface.md` the generated reference of the marked surface by mechanism, `sdk/api/migrating-0.4.md` what a mod of 0.3 changes, by symptom. **One `Mod.props`** [implemented, 0.4.0]: the same file builds a mod outside the game, the
+  example, the mods that ship with the game (`src/Mods`) and a project kept in the game's `mods/<id>/` beside a source mod.
+  It tells the source repository by `../Sadk.Engine/Sadk.Engine.csproj` beside it: there it references the repository's
+  projects (and the game's project, so `dotnet run` builds the game first, except for the mods under `src/Mods`, which the
+  game builds itself) and `dotnet run` starts the development game through the Godot editor; in a game folder it
+  references the exported assemblies. A project whose folder is a folder of the game's `mods/` copies nothing (it is
+  the mod there, checked by its build); every other project copies `mod.xml`, `intents.xml`, `assets/`, `patches/`,
+  `defs/`, `data/`, `scripts/` and its build into `mods/<id>/`, and a project with `ModHasCode` false (a mod of data
+  alone) copies its folders without a `bin/`. A mod without a project is a source mod (§7.5); the guide's "Source
+  mods" section describes it.
   **The editor's view is checked** [implemented]: `tools/check-sdk.sh <game folder>` opens mod projects with Roslyn's
   `MSBuildWorkspace`, the loader of the editor's language server (a design-time build, then the compiler with the
   generators and analyzers), and compares references and diagnostics: the shipped example clean with the engine
@@ -804,7 +812,7 @@ Simulation mods turn a match into a modded match (§9.1).
   and Godot's descriptions; the check probes them. Checked with two mods built outside the repository: a tribe in C# with
   the engine's `TribeDef` (the example requires no mod since the content model moved into the engine), and a client mod
 with its own node type, an overlay and a menu entry. The mods in the
-  repository use `src/Mods/Mod.props`; the base game is built with the game (`src/Sadk.Simulation`,
+  repository use the same `src/Sdk/Mod.props`; the base game is built with the game (`src/Sadk.Simulation`,
   `src/Sadk.Client`, `src/Sadk.MainMenu`, data in `src/Base`). [planned] Typed constants and emit
   helpers for the intents of the required mods (a source generator over their declarations), XML schemas for
   `mod.xml` and `intents.xml`, the mods' XML doc files next to their assemblies, a `dotnet new` template.
@@ -1371,9 +1379,9 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
   `Consume`, `Act work 3500`, `Produce`, `Otherwise`, `Rest rest`),
   `patches/salzfeld.xml` (its descriptor `Bavarian_Saltworks` in `buildings.xml`: `Bavarian_Donkeybreeding`'s mesh,
   frame and doors without the oxen of its production and their sounds; its build-menu icon in `iconconfig.xml`, the Oxen
-  Breeding's) and its texts (`assets/game/language/{en,de}/salzfeld.txt`: "Salt Works", "Salzfeld"). The game's mods
-  without code are folders listed in `src/Mods/DataMods.targets` (none at present), which the game's and the tests'
-  builds import: it mirrors each into the game's `mods/<id>/` (the export copies that folder as for every mod). The same job as code,
+  Breeding's) and its texts (`assets/game/language/{en,de}/salzfeld.txt`: "Salt Works", "Salzfeld"). A mod of the game
+  without code is a project with `ModHasCode` false that imports the SDK's `Mod.props` (none at present): its build
+  mirrors the folder into the game's `mods/<id>/` (the export copies that folder as for every mod). The same job as code,
   `SaltWork : StepBehaviour` (`salzfeld.saltWork` with `handlingTicks` and `workTicks`), is the SDK guide's example of a
   coded behaviour and the tests' source-mod variant. Acceptance, in `SalzfeldTests` over the shipped package through the
   loader (MP_2P_ladybird_isle, player 0 Bavarian with god mode): placed only near water; one cycle (the shore cell, kinds 2

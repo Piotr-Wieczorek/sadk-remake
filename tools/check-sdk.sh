@@ -12,7 +12,11 @@
 #   3. a client mod with a node type of its own, an overlay and a dependency on core.mainmenu: no errors (the source
 #      generator ran), Godot, the presentation and core.mainmenu (Sadk.MainMenu, an engine assembly) among its references;
 #   4. that node type without `partial`: exactly Godot's GD0001;
-#   5. the example in the source repository (src/Sdk/example, built against the repository's projects): no errors.
+#   5. the example in the source repository (src/Sdk/example, built against the repository's projects): no errors;
+#   6. every source mod in the game's mods/ folder (a mod.xml with <SimulationSources> or <ClientSources>), built with
+#      `dotnet build` against the same sdk/Mod.props, a project per part as the game compiles them (the simulation part
+#      without Godot and without src/Client/, the client part with its simulation part and the parts of the source mods
+#      it requires): no errors.
 # Exit 0 when all hold. Needs the .NET SDK (10 for the checker).
 set -euo pipefail
 
@@ -95,5 +99,76 @@ check "a node type without partial" "$work/client-nopartial/Check.Client.csproj"
 # 5: the example in the source repository
 check "the example in the repository" "$repo/src/Sdk/example/Example.Tribe.csproj" --reference=Sadk.Engine \
   --doc=Sadk.Engine.Content.TribeDef,Sadk.Engine.Mods.ModContext
+
+# 6: the source mods, built against the game's SDK by projects outside the game folder (ModRoot names the mod's folder in
+# mods/, so a build copies nothing)
+sources=()
+shopt -s nullglob
+for manifest in "$game"/mods/*/mod.xml; do
+  if grep -q '<SimulationSources>\|<ClientSources' "$manifest"; then sources+=("$(basename "$(dirname "$manifest")")"); fi
+done
+shopt -u nullglob
+for id in "${sources[@]}"; do
+  mod="$game/mods/$id"
+  requires=$(grep -o '<Requires id="[^"]*"' "$mod/mod.xml" | sed 's/.*id="//; s/"$//' || true)
+  refs_sim="" refs_client=""
+  for dep in $requires; do
+    [ -f "$game/mods/$dep/mod.xml" ] || continue
+    if grep -q '<SimulationSources>' "$game/mods/$dep/mod.xml"; then
+      refs_sim+="    <ProjectReference Include=\"$work/sources/$dep/sim/$dep.csproj\" Private=\"false\" />"$'\n'
+    fi
+    if grep -q '<ClientSources' "$game/mods/$dep/mod.xml"; then
+      refs_client+="    <ProjectReference Include=\"$work/sources/$dep/client/$dep.Client.csproj\" Private=\"false\" />"$'\n'
+    fi
+  done
+  if grep -q '<SimulationSources>' "$mod/mod.xml"; then
+    mkdir -p "$work/sources/$id/sim"
+    cat > "$work/sources/$id/sim/$id.csproj" <<EOF
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ModId>$id</ModId>
+    <ModRoot>$mod/</ModRoot>
+    <ModUsesGodot>false</ModUsesGodot>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <Import Project="$game/sdk/Mod.props" />
+  <ItemGroup>
+    <Compile Include="$mod/src/**/*.cs" Exclude="$mod/src/Client/**" />
+$refs_sim  </ItemGroup>
+</Project>
+EOF
+  fi
+  if grep -q '<ClientSources' "$mod/mod.xml"; then
+    mkdir -p "$work/sources/$id/client"
+    own=""
+    if [ -f "$work/sources/$id/sim/$id.csproj" ]; then
+      own="    <ProjectReference Include=\"$work/sources/$id/sim/$id.csproj\" Private=\"false\" />"
+    fi
+    cat > "$work/sources/$id/client/$id.Client.csproj" <<EOF
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ModId>$id</ModId>
+    <ModRoot>$mod/</ModRoot>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <Import Project="$game/sdk/Mod.props" />
+  <ItemGroup>
+    <Compile Include="$mod/src/Client/**/*.cs" />
+$own
+$refs_sim$refs_client  </ItemGroup>
+</Project>
+EOF
+  fi
+done
+for id in "${sources[@]}"; do
+  for project in "$work/sources/$id"/*/*.csproj; do
+    echo "== source mod $id ($(basename "$(dirname "$project")"))"
+    if ! dotnet build "$project" -v quiet -nologo -clp:ErrorsOnly > "$work/source-build.log" 2>&1; then
+      sed "s|$work|…|g; s|^|   |" "$work/source-build.log"
+      failed=1
+    fi
+  done
+done
+[ ${#sources[@]} -gt 0 ] || echo "== no source mods in $game/mods"
 
 [ $failed -eq 0 ] && echo "sdk check: ok" || { echo "sdk check: FAILED" >&2; exit 1; }

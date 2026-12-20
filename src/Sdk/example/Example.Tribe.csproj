@@ -2,8 +2,6 @@
   <!-- An example mod: a tribe defined in C# with the engine's record types; it needs no other mod. Copy this folder
        anywhere, point the import at the game's sdk/Mod.props, and build: the mod lands in the game's mods/example.tribe/. -->
   <PropertyGroup>
-    <!-- what this project is to the accessibility audit (src/Sadk.Audit, docs/remake/mods.md §14.4) -->
-    <SadkAuditRole>Mod</SadkAuditRole>
     <ModId>example.tribe</ModId>
     <RootNamespace>Example.Tribe</RootNamespace>
     <!-- simulation code: runs headless too, so no Godot -->
