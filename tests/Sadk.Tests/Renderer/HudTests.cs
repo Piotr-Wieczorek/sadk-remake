@@ -486,6 +486,7 @@ public sealed class HudTests
     [Fact]
     public void ListFiltersTypesAndShowsTheNewestSevenUntilScrolledUp()
     {
+        BaseSelection.Ensure();
         var store = new MessageStore();
         var list = new MessageListModel(store);
         for (int i = 0; i < 9; i++) store.Post(Post($"!m{i}", 1 + i % 8, i, i));
@@ -509,10 +510,13 @@ public sealed class HudTests
         list.SetFilter(1, false);
         Assert.DoesNotContain(list.FilteredMessages, m => m.Type == 1);
         Assert.Contains(list.FilteredMessages, m => m.Type == 8);
-        Assert.Null(MessageTypes.FilterEntry(8));
-        Assert.Equal(0, MessageTypes.FilterEntry(1));
-        Assert.Equal(6, MessageTypes.FilterEntry(7));
-        // a type ≥ 9 is never listed
+        Assert.Null(MessageKinds.Of(8)!.FilterEntry);
+        Assert.Equal(0, MessageKinds.Of(1)!.FilterEntry);
+        Assert.Equal(6, MessageKinds.Of(7)!.FilterEntry);
+        Assert.Equal(1, MessageKinds.TypeOfFilterEntry(0));
+        Assert.Equal(7, MessageKinds.TypeOfFilterEntry(6));
+        Assert.Null(MessageKinds.TypeOfFilterEntry(7));
+        // a type without a kind (the original's ≥ 9) is never listed
         store.Post(Post("!odd", 9));
         list.Refresh();
         Assert.DoesNotContain(list.FilteredMessages, m => m.Key == "!odd");
@@ -531,12 +535,22 @@ public sealed class HudTests
     [InlineData(6, 320f, "message0", 0)]
     [InlineData(7, 80f, "message0", 0)]
     [InlineData(8, 0f, "message0", 0)]
-    [InlineData(12, 80f, "message0", 0)]
-    public void MessageTypesGiveTheirIconSoundAndSymbol(int type, float iconX, string sound, int symbol)
+    [InlineData(0, 80f, "message0", 0)]
+    public void MessageKindsGiveTheirIconSoundAndSymbol(int type, float iconX, string sound, int symbol)
     {
-        Assert.Equal((iconX, 800f, 40f, 37f), MessageTypes.Icon(type));
-        Assert.Equal(sound, MessageTypes.Sound(type));
-        Assert.Equal(symbol, MessageTypes.Symbol(type));
+        BaseSelection.Ensure();
+        var kind = MessageKinds.Of(type)!;
+        Assert.Equal("ui_ingame5", kind.IconTexture);
+        Assert.Equal(new Godot.Rect2(iconX, 800f, 40f, 37f), kind.Icon);
+        Assert.Equal(sound, kind.Sound);
+        Assert.Equal(symbol, kind.MinimapSymbol);
+    }
+
+    [Fact]
+    public void TheOriginalsNineTypesHaveKindsAndNoOther()
+    {
+        BaseSelection.Ensure();
+        for (int type = -1; type < 12; type++) Assert.Equal(type is >= 0 and <= 8, MessageKinds.Of(type) is not null);
     }
 
     [Fact]

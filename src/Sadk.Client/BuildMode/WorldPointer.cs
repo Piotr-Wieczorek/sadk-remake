@@ -18,6 +18,8 @@ public sealed class WorldPointer
     readonly Node owner;
     readonly MapRenderer renderer;
     readonly ISimHost host;
+    // the world's mod set, whose placement classes' looks (PlotLooks) give the cursor's icon
+    readonly NamedImplementations? named;
     readonly WatchedAnswer<StreetCursor, StreetCursorAnswer> streetCursor = new();
     readonly WatchedAnswer<HoverQuestion, HoverAnswer> hover = new();
     readonly CurrentMatch match;
@@ -39,6 +41,7 @@ public sealed class WorldPointer
         this.owner = owner;
         this.renderer = renderer;
         this.host = host;
+        named = (host as SimHost)?.Named;
         this.match = match;
         this.local = local;
         this.flags = flags;
@@ -202,7 +205,7 @@ public sealed class WorldPointer
         if (!hovered.IsNone && !placing && renderer.Map is { } map)
         {
             uint f = flags(hovered);
-            icon = f == 0 || HoverOverride.IsNone && BuildingAt(owner.GetViewport().GetMousePosition()).IsValid ? -1 : ConstructionIcons.IconIndex(f);
+            icon = f == 0 || HoverOverride.IsNone && BuildingAt(owner.GetViewport().GetMousePosition()).IsValid ? -1 : ConstructionIcons.IconIndex(f, PlotLooks.For(named));
             ground = map.Geometry.CellCenter(hovered);
             ground.Y = map.Geometry.HeightAt(ground.X, ground.Z);
         }

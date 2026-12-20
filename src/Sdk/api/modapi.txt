@@ -2846,6 +2846,7 @@ Sadk.Engine.Simulation.MapPos Core.Game.Rendering.BuildMode.IBuildOverlay.Exclud
 System.Func<Sadk.Engine.Simulation.MapPos, System.UInt32>? Core.Game.Rendering.BuildMode.IBuildOverlay.Flags { get; set; }
 System.Single Core.Game.Rendering.BuildMode.IBuildOverlay.Alpha { get; set; }
 System.Void Core.Game.Rendering.BuildMode.IBuildOverlay.Note(Sadk.Engine.Simulation.MapChanged e, System.Int32 player)
+default Core.Game.Rendering.BuildMode.PlotLookSet? Core.Game.Rendering.BuildMode.IBuildOverlay.Looks { get; set; }
 type sealed class Core.Game.Rendering.BuildMode.LockedBuildings
 Core.Game.Rendering.BuildMode.LockedBuildings.ctor()
 readonly System.Collections.Generic.HashSet<System.Int32> Core.Game.Rendering.BuildMode.LockedBuildings.Ids
@@ -2854,6 +2855,34 @@ Core.Game.Rendering.BuildMode.LockedBuildings Core.Game.Rendering.BuildMode.Lock
 Core.Game.Rendering.BuildMode.LockedBuildingsQuestion.ctor(System.Int32 Local, Sadk.Engine.Content.TribeDef Tribe)
 Sadk.Engine.Content.TribeDef Core.Game.Rendering.BuildMode.LockedBuildingsQuestion.Tribe { get; init; }
 System.Int32 Core.Game.Rendering.BuildMode.LockedBuildingsQuestion.Local { get; init; }
+type enum Core.Game.Rendering.BuildMode.PlotLift : System.Int32
+enum Core.Game.Rendering.BuildMode.PlotLift.Large = 3
+enum Core.Game.Rendering.BuildMode.PlotLift.Medium = 2
+enum Core.Game.Rendering.BuildMode.PlotLift.None = 0
+enum Core.Game.Rendering.BuildMode.PlotLift.Small = 1
+type sealed record Core.Game.Rendering.BuildMode.PlotLook : System.IEquatable<Core.Game.Rendering.BuildMode.PlotLook>
+Core.Game.Rendering.BuildMode.PlotLift Core.Game.Rendering.BuildMode.PlotLook.Lift { get; init; }
+Core.Game.Rendering.BuildMode.PlotLook.ctor()
+System.Boolean? Core.Game.Rendering.BuildMode.PlotLook.PickedFromExtent { get; init; }
+System.Int32 Core.Game.Rendering.BuildMode.PlotLook.Icon { get; init; }
+System.Int32 Core.Game.Rendering.BuildMode.PlotLook.Tab { get; init; }
+System.String? Core.Game.Rendering.BuildMode.PlotLook.Dust { get; init; }
+System.String? Core.Game.Rendering.BuildMode.PlotLook.HelpKey { get; init; }
+type sealed class Core.Game.Rendering.BuildMode.PlotLookSet
+Core.Game.Rendering.BuildMode.PlotLift Core.Game.Rendering.BuildMode.PlotLookSet.Lift(System.Int32 size)
+Core.Game.Rendering.BuildMode.PlotLook? Core.Game.Rendering.BuildMode.PlotLookSet.Of(System.Int32 bit)
+System.Boolean Core.Game.Rendering.BuildMode.PlotLookSet.PickedFromExtent(System.Int32 size)
+System.Int32 Core.Game.Rendering.BuildMode.PlotLookSet.Icon(System.UInt32 flags)
+System.Int32 Core.Game.Rendering.BuildMode.PlotLookSet.OpeningTab(System.UInt32 filter)
+System.Int32 Core.Game.Rendering.BuildMode.PlotLookSet.Tab(System.Int32 size)
+System.String Core.Game.Rendering.BuildMode.PlotLookSet.Dust(System.Int32 size)
+System.String Core.Game.Rendering.BuildMode.PlotLookSet.HelpKey(System.UInt32 filter)
+type static class Core.Game.Rendering.BuildMode.PlotLooks
+const System.String Core.Game.Rendering.BuildMode.PlotLooks.CreateBuildingHelp = "!Infobox_CreateBuilding_Help"
+const System.String Core.Game.Rendering.BuildMode.PlotLooks.SmallDust = "SmallDemolitionDust"
+static Core.Game.Rendering.BuildMode.PlotLookSet Core.Game.Rendering.BuildMode.PlotLooks.For(Sadk.Engine.Simulation.NamedImplementations? named)
+static System.Void Core.Game.Rendering.BuildMode.PlotLooks.Register(Sadk.Engine.Mods.Registrar to)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Rendering.BuildMode.PlotLook> Core.Game.Rendering.BuildMode.PlotLooks.Registry
 type static class Core.Game.Rendering.Buildings.BuildingFlags
 static Core.Game.Rendering.Buildings.MilitaryFlagState? Core.Game.Rendering.Buildings.BuildingFlags.FlagOf(Sadk.Engine.Content.BuildingDef type, Sadk.Engine.Simulation.BuildingRenderInputs inputs)
 static System.Boolean Core.Game.Rendering.Buildings.BuildingFlags.HasFlag(Sadk.Engine.Content.BuildingDef type)
@@ -3620,6 +3649,42 @@ System.Void Core.Game.Rendering.MatchView.StopCutscene()
 System.Void Core.Game.Rendering.MatchView.ToggleFreeFlight()
 event System.Action<System.Boolean>? Core.Game.Rendering.MatchView.HudChanged
 event System.Action? Core.Game.Rendering.MatchView.HudRevealed
+type sealed record Core.Game.Rendering.Messages.MessageKind : System.IEquatable<Core.Game.Rendering.Messages.MessageKind>
+Core.Game.Rendering.Messages.MessageKind.ctor(System.Int32 Type)
+Godot.Rect2 Core.Game.Rendering.Messages.MessageKind.Icon { get; init; }
+System.Int32 Core.Game.Rendering.Messages.MessageKind.MinimapSymbol { get; init; }
+System.Int32 Core.Game.Rendering.Messages.MessageKind.Type { get; init; }
+System.Int32? Core.Game.Rendering.Messages.MessageKind.FilterEntry { get; init; }
+System.String Core.Game.Rendering.Messages.MessageKind.IconTexture { get; init; }
+System.String Core.Game.Rendering.Messages.MessageKind.Sound { get; init; }
+type static class Core.Game.Rendering.Messages.MessageKinds
+const System.String Core.Game.Rendering.Messages.MessageKinds.Chest = "core.game.message.chest"
+const System.String Core.Game.Rendering.Messages.MessageKinds.Economic = "core.game.message.economic"
+const System.String Core.Game.Rendering.Messages.MessageKinds.IconTexture = "ui_ingame5"
+const System.String Core.Game.Rendering.Messages.MessageKinds.Letter = "core.game.message.letter"
+const System.String Core.Game.Rendering.Messages.MessageKinds.Military = "core.game.message.military"
+const System.String Core.Game.Rendering.Messages.MessageKinds.Misc = "core.game.message.misc"
+const System.String Core.Game.Rendering.Messages.MessageKinds.Navy = "core.game.message.navy"
+const System.String Core.Game.Rendering.Messages.MessageKinds.None = "core.game.message.none"
+const System.String Core.Game.Rendering.Messages.MessageKinds.Sacrifice = "core.game.message.sacrifice"
+const System.String Core.Game.Rendering.Messages.MessageKinds.Scholar = "core.game.message.scholar"
+static Core.Game.Rendering.Messages.MessageKind? Core.Game.Rendering.Messages.MessageKinds.Of(System.Int32 type)
+static Godot.Rect2 Core.Game.Rendering.Messages.MessageKinds.IconAt(System.Single x)
+static System.Int32? Core.Game.Rendering.Messages.MessageKinds.TypeOfFilterEntry(System.Int32 entry)
+static System.Void Core.Game.Rendering.Messages.MessageKinds.Register(Sadk.Engine.Mods.Registrar to)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Rendering.Messages.MessageKind> Core.Game.Rendering.Messages.MessageKinds.Registry
+type sealed record Core.Game.Rendering.Minimap.MapSymbolDef : System.IEquatable<Core.Game.Rendering.Minimap.MapSymbolDef>
+Core.Game.Rendering.Minimap.MapSymbolDef.ctor(System.Int32 Type, System.String Name, System.String Texture, System.Single X, System.Single Y, System.Single W, System.Single H, System.Single CenterX, System.Single CenterY, System.Int32 Lifetime)
+System.Int32 Core.Game.Rendering.Minimap.MapSymbolDef.Lifetime { get; init; }
+System.Int32 Core.Game.Rendering.Minimap.MapSymbolDef.Type { get; init; }
+System.Single Core.Game.Rendering.Minimap.MapSymbolDef.CenterX { get; init; }
+System.Single Core.Game.Rendering.Minimap.MapSymbolDef.CenterY { get; init; }
+System.Single Core.Game.Rendering.Minimap.MapSymbolDef.H { get; init; }
+System.Single Core.Game.Rendering.Minimap.MapSymbolDef.W { get; init; }
+System.Single Core.Game.Rendering.Minimap.MapSymbolDef.X { get; init; }
+System.Single Core.Game.Rendering.Minimap.MapSymbolDef.Y { get; init; }
+System.String Core.Game.Rendering.Minimap.MapSymbolDef.Name { get; init; }
+System.String Core.Game.Rendering.Minimap.MapSymbolDef.Texture { get; init; }
 type record struct Core.Game.Rendering.Minimap.MinimapBuilding : System.IEquatable<Core.Game.Rendering.Minimap.MinimapBuilding>
 Core.Game.Rendering.Minimap.MinimapBuilding.ctor(System.Int32 X, System.Int32 Y, System.Boolean TerritoryBuilding, System.Boolean Depot, System.Boolean Sacrifice, System.Boolean Chest)
 System.Boolean Core.Game.Rendering.Minimap.MinimapBuilding.Chest { get; init; }
@@ -3631,6 +3696,16 @@ System.Int32 Core.Game.Rendering.Minimap.MinimapBuilding.Y { get; init; }
 type sealed class Core.Game.Rendering.Minimap.MinimapObjectsQuery : Sadk.Engine.Simulation.ReadModel.IWorldQuery<Core.Game.Rendering.Minimap.MinimapBuilding[]>
 Core.Game.Rendering.Minimap.MinimapBuilding[] Core.Game.Rendering.Minimap.MinimapObjectsQuery.Answer(Sadk.Engine.Simulation.IWorldView live)
 Core.Game.Rendering.Minimap.MinimapObjectsQuery.ctor()
+type sealed class Core.Game.Rendering.Minimap.MinimapSymbols
+Core.Game.Rendering.Minimap.MinimapSymbols.ctor()
+System.Collections.Generic.IReadOnlyDictionary<System.Int32, Core.Game.Rendering.Minimap.MapSymbolDef> Core.Game.Rendering.Minimap.MinimapSymbols.Definitions { get; }
+System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Int32, System.Single, System.Single, System.Int32>> Core.Game.Rendering.Minimap.MinimapSymbols.Symbols { get; }
+System.Void Core.Game.Rendering.Minimap.MinimapSymbols.Add(System.Int32 type, System.Single x, System.Single y)
+System.Void Core.Game.Rendering.Minimap.MinimapSymbols.Clear()
+System.Void Core.Game.Rendering.Minimap.MinimapSymbols.Remove(System.Int32 type, System.Single x, System.Single y)
+System.Void Core.Game.Rendering.Minimap.MinimapSymbols.TickExpire()
+const System.String Core.Game.Rendering.Minimap.MinimapSymbols.File = "game/ui/layout/mapSymbols.xml"
+static Core.Game.Rendering.Minimap.MinimapSymbols Core.Game.Rendering.Minimap.MinimapSymbols.Read(System.Xml.Linq.XDocument? doc)
 type sealed record Core.Game.Rendering.Minimap.MinimapSymbolsQuestion : Sadk.Engine.Simulation.ReadModel.IWorldQuery<Core.Game.Rendering.Minimap.MinimapSymbolsShown>, Sadk.Engine.Simulation.ReadModel.IWorldRefill, Sadk.Engine.Simulation.ReadModel.IWorldRefill<Core.Game.Rendering.Minimap.MinimapSymbolsShown>, System.IEquatable<Core.Game.Rendering.Minimap.MinimapSymbolsQuestion>
 Core.Game.Rendering.Minimap.MinimapSymbolsQuestion.ctor(System.Int32 Local)
 Core.Game.Rendering.Minimap.MinimapSymbolsShown Core.Game.Rendering.Minimap.MinimapSymbolsQuestion.Answer(Sadk.Engine.Simulation.IWorldView live, Core.Game.Rendering.Minimap.MinimapSymbolsShown? into)
@@ -3777,6 +3852,39 @@ System.Void Core.Game.Rendering.PlayerRoster.Take(Sadk.Session.ISimHost? host, S
 System.Void Core.Game.Rendering.RendererMod.OnLoad(Sadk.Engine.Mods.ModContext ctx)
 System.Void Core.Game.Rendering.RendererMod.OnUnload(Sadk.Engine.Mods.ModContext ctx)
 static System.Void Core.Game.Rendering.RendererMod.RegisterEntries(Sadk.Engine.Mods.Registrar to)
+type delegate System.Void Core.Game.Rendering.ScriptUiHandler(Core.Game.Rendering.ScriptUiPresenter ui, Sadk.Engine.Simulation.ScriptUi request, System.Int32 tick)
+Core.Game.Rendering.ScriptUiHandler.ctor(System.Object object, System.IntPtr method)
+virtual System.IAsyncResult Core.Game.Rendering.ScriptUiHandler.BeginInvoke(Core.Game.Rendering.ScriptUiPresenter ui, Sadk.Engine.Simulation.ScriptUi request, System.Int32 tick, System.AsyncCallback callback, System.Object object)
+virtual System.Void Core.Game.Rendering.ScriptUiHandler.EndInvoke(System.IAsyncResult result)
+virtual System.Void Core.Game.Rendering.ScriptUiHandler.Invoke(Core.Game.Rendering.ScriptUiPresenter ui, Sadk.Engine.Simulation.ScriptUi request, System.Int32 tick)
+type static class Core.Game.Rendering.ScriptUiHandlers
+static System.Void Core.Game.Rendering.ScriptUiHandlers.AddCinematicPage(Core.Game.Rendering.ScriptUiPresenter ui, Sadk.Engine.Simulation.ScriptUi r, System.Int32 tick)
+static System.Void Core.Game.Rendering.ScriptUiHandlers.AddMinimapSymbol(Core.Game.Rendering.ScriptUiPresenter ui, Sadk.Engine.Simulation.ScriptUi r, System.Int32 tick)
+static System.Void Core.Game.Rendering.ScriptUiHandlers.AddPage(Core.Game.Rendering.ScriptUiPresenter ui, Sadk.Engine.Simulation.ScriptUi r, System.Int32 tick)
+static System.Void Core.Game.Rendering.ScriptUiHandlers.AddPicture(Core.Game.Rendering.ScriptUiPresenter ui, Sadk.Engine.Simulation.ScriptUi r, System.Int32 tick)
+static System.Void Core.Game.Rendering.ScriptUiHandlers.CreateLetter(Core.Game.Rendering.ScriptUiPresenter ui, Sadk.Engine.Simulation.ScriptUi r, System.Int32 tick)
+static System.Void Core.Game.Rendering.ScriptUiHandlers.OpenBookDialog(Core.Game.Rendering.ScriptUiPresenter ui, Sadk.Engine.Simulation.ScriptUi r, System.Int32 tick)
+static System.Void Core.Game.Rendering.ScriptUiHandlers.Register(Sadk.Engine.Mods.Registrar to)
+static System.Void Core.Game.Rendering.ScriptUiHandlers.RemoveMinimapSymbol(Core.Game.Rendering.ScriptUiPresenter ui, Sadk.Engine.Simulation.ScriptUi r, System.Int32 tick)
+static System.Void Core.Game.Rendering.ScriptUiHandlers.StartCinematic(Core.Game.Rendering.ScriptUiPresenter ui, Sadk.Engine.Simulation.ScriptUi r, System.Int32 tick)
+static System.Void Core.Game.Rendering.ScriptUiHandlers.UpdateCinematic(Core.Game.Rendering.ScriptUiPresenter ui, Sadk.Engine.Simulation.ScriptUi r, System.Int32 tick)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Rendering.ScriptUiHandler> Core.Game.Rendering.ScriptUiHandlers.Registry
+type sealed class Core.Game.Rendering.ScriptUiPresenter
+Core.Game.Rendering.Cinematics.CinematicScreen? Core.Game.Rendering.ScriptUiPresenter.Cinematics { get; }
+Core.Game.Rendering.Hud.BookDialog? Core.Game.Rendering.ScriptUiPresenter.Book { get; }
+Core.Game.Rendering.ScriptUiPresenter.ctor(System.Action<Sadk.Engine.Simulation.MessagePosted> post, System.Func<Sadk.Engine.Simulation.IGameCommand, System.Boolean> submit, System.Int32 localPlayer)
+System.Action Core.Game.Rendering.ScriptUiPresenter.Install(Core.Game.Rendering.MatchContext c, Sadk.Engine.Simulation.LoadedMap map)
+System.Boolean Core.Game.Rendering.ScriptUiPresenter.Submit(Sadk.Engine.Simulation.IGameCommand command)
+System.Func<Core.Game.Rendering.Minimap.MinimapSymbols?>? Core.Game.Rendering.ScriptUiPresenter.MinimapSymbols { get; set; }
+System.Int32 Core.Game.Rendering.ScriptUiPresenter.CinematicsSkipped { get; }
+System.Int32 Core.Game.Rendering.ScriptUiPresenter.LocalPlayer { get; }
+System.Single Core.Game.Rendering.ScriptUiPresenter.TickSeconds { get; }
+System.Void Core.Game.Rendering.ScriptUiPresenter.Apply(System.ReadOnlySpan<Sadk.Engine.Simulation.SimEvent> events, System.Int32 tick = 0)
+System.Void Core.Game.Rendering.ScriptUiPresenter.EndCinematicAtOnce()
+System.Void Core.Game.Rendering.ScriptUiPresenter.Post(System.String key, System.Int32 type, Sadk.Engine.Simulation.MapPos cell)
+static System.Int32 Core.Game.Rendering.ScriptUiPresenter.LetterMessageType { get; }
+static System.Int32 Core.Game.Rendering.ScriptUiPresenter.PageMessageType { get; }
+static System.Single Core.Game.Rendering.ScriptUiPresenter.Float(Sadk.Engine.Simulation.ScriptUi u, System.Int32 i)
 type record struct Core.Game.Rendering.Selection.ActionFact : System.IEquatable<Core.Game.Rendering.Selection.ActionFact>
 Core.Game.Rendering.Selection.ActionFact.ctor(System.String? Action, System.String? Shown, System.Boolean Available, System.Int32 Code)
 System.Boolean Core.Game.Rendering.Selection.ActionFact.Available { get; init; }
@@ -3853,6 +3961,12 @@ System.Single? Core.Game.Rendering.Selection.ConstructionBoxContent.Progress { g
 override System.Void Core.Game.Rendering.Selection.ConstructionBoxContent.Read(Sadk.Engine.Simulation.IWorldView world, Core.Game.Rendering.Selection.SelectionTarget target, System.Int32 local)
 override System.Void Core.Game.Rendering.Selection.ConstructionBoxPart.Build(Sadk.Presentation.Ui.UiElement own, Godot.Vector2 size)
 override System.Void Core.Game.Rendering.Selection.ConstructionBoxPart.Refresh()
+type class Core.Game.Rendering.Selection.CoreGameSelectionActions : Core.Game.Rendering.Selection.ISelectionActionsRule [SlotImplementation()]
+Core.Game.Rendering.Selection.CoreGameSelectionActions.ctor()
+virtual System.Collections.Generic.IReadOnlyList<System.String?> Core.Game.Rendering.Selection.CoreGameSelectionActions.Actions(in Core.Game.Rendering.Selection.SelectionActionsQuery query) [ReadsWorld()]
+type class Core.Game.Rendering.Selection.CoreGameSelectionBox : Core.Game.Rendering.Selection.ISelectionBoxRule [SlotImplementation()]
+Core.Game.Rendering.Selection.CoreGameSelectionBox.ctor()
+virtual System.String? Core.Game.Rendering.Selection.CoreGameSelectionBox.Box(in Core.Game.Rendering.Selection.SelectionBoxQuery query) [ReadsWorld()]
 type sealed class Core.Game.Rendering.Selection.DepotBoxContent : Core.Game.Rendering.Selection.BoxContent
 Core.Game.Rendering.Selection.DepotBoxContent.ctor()
 System.Boolean Core.Game.Rendering.Selection.DepotBoxContent.SoldiersTab { get; }
@@ -3949,6 +4063,29 @@ Sadk.Engine.Simulation.EntityId Core.Game.Rendering.Selection.HoverTip.Soldier {
 System.Boolean Core.Game.Rendering.Selection.HoverTip.OwnObject { get; init; }
 System.String Core.Game.Rendering.Selection.HoverTip.Text { get; init; }
 static Core.Game.Rendering.Selection.HoverTip Core.Game.Rendering.Selection.HoverTip.None { get; }
+type record struct Core.Game.Rendering.Selection.HoverTipQuery : System.IEquatable<Core.Game.Rendering.Selection.HoverTipQuery>
+Core.Game.Rendering.Selection.HoverTipQuery.ctor(Sadk.Engine.Simulation.IWorldView World, System.Int32 Local, Sadk.Engine.Simulation.MapPos Cell, Sadk.Engine.Simulation.EntityId Settler, Sadk.Engine.Simulation.EntityId Building, Sadk.Engine.Simulation.EntityId Ship, System.Func<Sadk.Engine.Simulation.EntityId, System.Boolean> Drawn, System.Func<System.String, System.String> Text)
+Sadk.Engine.Simulation.EntityId Core.Game.Rendering.Selection.HoverTipQuery.Building { get; init; }
+Sadk.Engine.Simulation.EntityId Core.Game.Rendering.Selection.HoverTipQuery.Settler { get; init; }
+Sadk.Engine.Simulation.EntityId Core.Game.Rendering.Selection.HoverTipQuery.Ship { get; init; }
+Sadk.Engine.Simulation.IWorldView Core.Game.Rendering.Selection.HoverTipQuery.World { get; init; }
+Sadk.Engine.Simulation.MapPos Core.Game.Rendering.Selection.HoverTipQuery.Cell { get; init; }
+System.Func<Sadk.Engine.Simulation.EntityId, System.Boolean> Core.Game.Rendering.Selection.HoverTipQuery.Drawn { get; init; }
+System.Func<System.String, System.String> Core.Game.Rendering.Selection.HoverTipQuery.Text { get; init; }
+System.Int32 Core.Game.Rendering.Selection.HoverTipQuery.Local { get; init; }
+type delegate Core.Game.Rendering.Selection.HoverTip? Core.Game.Rendering.Selection.HoverTipSource(in Core.Game.Rendering.Selection.HoverTipQuery query)
+Core.Game.Rendering.Selection.HoverTipSource.ctor(System.Object object, System.IntPtr method)
+virtual Core.Game.Rendering.Selection.HoverTip? Core.Game.Rendering.Selection.HoverTipSource.EndInvoke(in Core.Game.Rendering.Selection.HoverTipQuery query, System.IAsyncResult result)
+virtual Core.Game.Rendering.Selection.HoverTip? Core.Game.Rendering.Selection.HoverTipSource.Invoke(in Core.Game.Rendering.Selection.HoverTipQuery query)
+virtual System.IAsyncResult Core.Game.Rendering.Selection.HoverTipSource.BeginInvoke(in Core.Game.Rendering.Selection.HoverTipQuery query, System.AsyncCallback callback, System.Object object)
+type static class Core.Game.Rendering.Selection.HoverTips
+const System.String Core.Game.Rendering.Selection.HoverTips.Building = "core.game.hover.building"
+const System.String Core.Game.Rendering.Selection.HoverTips.Flag = "core.game.hover.flag"
+const System.String Core.Game.Rendering.Selection.HoverTips.Settler = "core.game.hover.settler"
+const System.String Core.Game.Rendering.Selection.HoverTips.Ship = "core.game.hover.ship"
+const System.String Core.Game.Rendering.Selection.HoverTips.Sign = "core.game.hover.sign"
+static System.Void Core.Game.Rendering.Selection.HoverTips.Register(Sadk.Engine.Mods.Registrar to)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Rendering.Selection.HoverTipSource> Core.Game.Rendering.Selection.HoverTips.Registry
 type interface Core.Game.Rendering.Selection.IInfoBox
 Core.Game.Rendering.Selection.InfoBoxPart? Core.Game.Rendering.Selection.IInfoBox.Open()
 System.Boolean Core.Game.Rendering.Selection.IInfoBox.Keeps(Core.Game.Rendering.Selection.MenuSelection selection) [ReadsWorld()]
@@ -3958,6 +4095,10 @@ System.Collections.Generic.IReadOnlyList<System.String?> Core.Game.Rendering.Sel
 System.String Core.Game.Rendering.Selection.IInfoBox.Name { get; }
 System.String? Core.Game.Rendering.Selection.IInfoBox.Element { get; }
 System.Void Core.Game.Rendering.Selection.IInfoBox.Selected(Core.Game.Rendering.Selection.MenuSelection selection)
+type interface Core.Game.Rendering.Selection.ISelectionActionsRule [ReadsWorld(), Slot("selection.actions", Presentation = true)]
+System.Collections.Generic.IReadOnlyList<System.String?> Core.Game.Rendering.Selection.ISelectionActionsRule.Actions(in Core.Game.Rendering.Selection.SelectionActionsQuery query) [ReadsWorld()]
+type interface Core.Game.Rendering.Selection.ISelectionBoxRule [ReadsWorld(), Slot("selection.box", Presentation = true)]
+System.String? Core.Game.Rendering.Selection.ISelectionBoxRule.Box(in Core.Game.Rendering.Selection.SelectionBoxQuery query) [ReadsWorld()]
 type class Core.Game.Rendering.Selection.InfoBox : Core.Game.Rendering.Selection.IInfoBox
 Core.Game.Rendering.Selection.InfoBox.ctor(System.String name, System.String? element, System.Func<Core.Game.Rendering.Selection.InfoBoxPart?>? open)
 System.Action<Core.Game.Rendering.Selection.MenuSelection>? Core.Game.Rendering.Selection.InfoBox.OnSelected { get; init; }
@@ -4020,11 +4161,9 @@ type static class Core.Game.Rendering.Selection.InfoBoxes
 static Core.Game.Rendering.Selection.IInfoBox? Core.Game.Rendering.Selection.InfoBoxes.Find(System.String? name)
 static Core.Game.Rendering.Selection.InfoBoxPart? Core.Game.Rendering.Selection.InfoBoxes.Read(Sadk.Engine.Simulation.IWorldView world, System.String? name, Core.Game.Rendering.Selection.SelectionTarget target, System.String layoutHeadline = "", System.Int32 local = -1, Core.Game.Rendering.Selection.MenuSelection? selection = null) [ReadsWorld()]
 static System.Collections.Generic.IReadOnlyList<System.String> Core.Game.Rendering.Selection.InfoBoxes.Names { get; }
-static System.String? Core.Game.Rendering.Selection.InfoBoxes.Choose(Sadk.Engine.Simulation.IWorldView world, System.Int32 local, Core.Game.Rendering.Selection.SelectionTarget target) [ReadsWorld()]
 static System.String? Core.Game.Rendering.Selection.InfoBoxes.ElementOf(System.String? name)
 static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Rendering.Selection.BoxExtension> Core.Game.Rendering.Selection.InfoBoxes.Extensions
 static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Rendering.Selection.IInfoBox> Core.Game.Rendering.Selection.InfoBoxes.Registry
-static readonly Sadk.Engine.Mods.RegistryKey<System.Func<Sadk.Engine.Simulation.IWorldView, System.Int32, Core.Game.Rendering.Selection.SelectionTarget, System.String?>> Core.Game.Rendering.Selection.InfoBoxes.Choices
 Core.Game.Rendering.Selection.IInfoBox? Core.Game.Rendering.Selection.MenuSelection.Box { get; }
 Core.Game.Rendering.Selection.SelectionTarget Core.Game.Rendering.Selection.MenuSelection.GameTarget { get; }
 Core.Game.Rendering.Selection.SelectionTarget Core.Game.Rendering.Selection.MenuSelection.Target { get; }
@@ -4136,6 +4275,21 @@ static System.String Core.Game.Rendering.Selection.SelectionActions.BoxActionNam
 static System.Void Core.Game.Rendering.Selection.SelectionActions.Add(Sadk.Engine.Mods.Registrar to, Core.Game.Rendering.Selection.SelectionAction action, params System.String[] boxes)
 static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Rendering.Selection.BoxAction> Core.Game.Rendering.Selection.SelectionActions.BoxActions
 static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Rendering.Selection.SelectionAction> Core.Game.Rendering.Selection.SelectionActions.Registry
+type abstract class Core.Game.Rendering.Selection.SelectionActionsLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Rendering.Selection.ISelectionActionsRule>, Core.Game.Rendering.Selection.ISelectionActionsRule
+protected Core.Game.Rendering.Selection.SelectionActionsLayer.ctor(Core.Game.Rendering.Selection.ISelectionActionsRule below)
+virtual System.Collections.Generic.IReadOnlyList<System.String?> Core.Game.Rendering.Selection.SelectionActionsLayer.Actions(in Core.Game.Rendering.Selection.SelectionActionsQuery query)
+type record struct Core.Game.Rendering.Selection.SelectionActionsQuery : System.IEquatable<Core.Game.Rendering.Selection.SelectionActionsQuery>
+Core.Game.Rendering.Selection.MenuSelection Core.Game.Rendering.Selection.SelectionActionsQuery.Selection { get; init; }
+Core.Game.Rendering.Selection.SelectionActionsQuery.ctor(System.String? Box, Core.Game.Rendering.Selection.MenuSelection Selection)
+System.String? Core.Game.Rendering.Selection.SelectionActionsQuery.Box { get; init; }
+type abstract class Core.Game.Rendering.Selection.SelectionBoxLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Rendering.Selection.ISelectionBoxRule>, Core.Game.Rendering.Selection.ISelectionBoxRule
+protected Core.Game.Rendering.Selection.SelectionBoxLayer.ctor(Core.Game.Rendering.Selection.ISelectionBoxRule below)
+virtual System.String? Core.Game.Rendering.Selection.SelectionBoxLayer.Box(in Core.Game.Rendering.Selection.SelectionBoxQuery query)
+type record struct Core.Game.Rendering.Selection.SelectionBoxQuery : System.IEquatable<Core.Game.Rendering.Selection.SelectionBoxQuery>
+Core.Game.Rendering.Selection.SelectionBoxQuery.ctor(Sadk.Engine.Simulation.IWorldView World, System.Int32 Local, Core.Game.Rendering.Selection.SelectionTarget Target)
+Core.Game.Rendering.Selection.SelectionTarget Core.Game.Rendering.Selection.SelectionBoxQuery.Target { get; init; }
+Sadk.Engine.Simulation.IWorldView Core.Game.Rendering.Selection.SelectionBoxQuery.World { get; init; }
+System.Int32 Core.Game.Rendering.Selection.SelectionBoxQuery.Local { get; init; }
 type sealed class Core.Game.Rendering.Selection.SelectionChoice
 Core.Game.Rendering.Selection.SelectionChoice.ctor()
 Core.Game.Rendering.Selection.SelectionTarget Core.Game.Rendering.Selection.SelectionChoice.Game { get; }
@@ -4143,6 +4297,12 @@ Core.Game.Rendering.Selection.SelectionTarget Core.Game.Rendering.Selection.Sele
 Core.Game.Rendering.Selection.SelectionTarget Core.Game.Rendering.Selection.SelectionChoice.Target { get; }
 System.Collections.Generic.List<Core.Game.Rendering.Selection.ActionFact> Core.Game.Rendering.Selection.SelectionChoice.Buttons { get; }
 System.String? Core.Game.Rendering.Selection.SelectionChoice.Kind { get; }
+type sealed class Core.Game.Rendering.Selection.SelectionDecisions
+Core.Game.Rendering.Selection.ISelectionActionsRule Core.Game.Rendering.Selection.SelectionDecisions.Actions { get; }
+Core.Game.Rendering.Selection.ISelectionBoxRule Core.Game.Rendering.Selection.SelectionDecisions.Box { get; }
+Core.Game.Rendering.Selection.SelectionDecisions.ctor(Core.Game.Rendering.Selection.ISelectionBoxRule box, Core.Game.Rendering.Selection.ISelectionActionsRule actions)
+static Core.Game.Rendering.Selection.SelectionDecisions Core.Game.Rendering.Selection.SelectionDecisions.Base { get; }
+static Core.Game.Rendering.Selection.SelectionDecisions Core.Game.Rendering.Selection.SelectionDecisions.From(Sadk.Engine.Simulation.PresentationRules rules)
 type sealed class Core.Game.Rendering.Selection.SelectionFacts
 Core.Game.Rendering.Selection.SelectionChoice Core.Game.Rendering.Selection.SelectionFacts.Rechoice { get; }
 Core.Game.Rendering.Selection.SelectionChoice Core.Game.Rendering.Selection.SelectionFacts.Refreshed { get; }

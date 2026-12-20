@@ -68,6 +68,9 @@ public sealed partial class InfoOverlayPanel : Control
     readonly IReadOnlyList<Color> playerColours = InfoMapRules.ImagePlayerColours;
     readonly Func<IWorldView> world = null!;
     readonly Func<ISimHost?> host = static () => null;
+
+    // the looks of the world's placement classes (the lift by a type's classes), the base game's without a world
+    BuildMode.PlotLookSet Looks => BuildMode.PlotLooks.OfHost(host());
     // the overlays' question of the world, one for the whole match, and the overlays it names now
     readonly OverlayQuestion question = new(-1);
     readonly WatchedAnswer<OverlayQuestion, OverlayContent> watched = new();
@@ -230,7 +233,7 @@ public sealed partial class InfoOverlayPanel : Control
         overlays[id] = new Entry
         {
             View = view, Kind = OverlayKind.Building, Category = InfoMapRules.BuildingCategory(def), Anchor = CellPoint(cell),
-            Lift = InfoMapRules.Lift(def.Size, layout.Lift.Small, layout.Lift.Medium, layout.Lift.Large),
+            Lift = InfoMapRules.Lift(def.Size, layout.Lift.Small, layout.Lift.Medium, layout.Lift.Large, Looks),
         };
     }
 
@@ -301,7 +304,7 @@ public sealed partial class InfoOverlayPanel : Control
                         if (f.Shown)
                         {
                             e.Anchor = CellPoint(f.Cell);
-                            e.Lift = f.TargetSize >= 0 ? InfoMapRules.Lift(f.TargetSize, fightLift.Small, fightLift.Medium, fightLift.Large) : 0f;
+                            e.Lift = f.TargetSize >= 0 ? InfoMapRules.Lift(f.TargetSize, fightLift.Small, fightLift.Medium, fightLift.Large, Looks) : 0f;
                         }
                     }
                     // UpdateWorldPosition S 0063e310: no cell or no target hides it at once

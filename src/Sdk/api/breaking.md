@@ -9,6 +9,34 @@ minor while the game is 0.x (`docs/development.md` "Versions"); a member to be r
 
 ## 0.4.0
 
+**The selection's decisions as presentation rules; the hover tips, the placement classes' looks, the message kinds and the
+map scripts' interface handlers as registries** (`Core.Game.Rendering.Selection`, `.BuildMode`, `.Messages`,
+docs/remake/mod-api.md api-34, api-36).
+
+- `static readonly Sadk.Engine.Mods.RegistryKey<System.Func<Sadk.Engine.Simulation.IWorldView, System.Int32, Core.Game.Rendering.Selection.SelectionTarget, System.String?>> Core.Game.Rendering.Selection.InfoBoxes.Choices`
+- `static System.String? Core.Game.Rendering.Selection.InfoBoxes.Choose(Sadk.Engine.Simulation.IWorldView world, System.Int32 local, Core.Game.Rendering.Selection.SelectionTarget target) [ReadsWorld()]`
+  a layer of the presentation rule `selection.box` (`[SlotImplementation] class MyBox(ISelectionBoxRule below) :
+  SelectionBoxLayer(below)`, returning the box's name or `base.Box(q)`); the box a selection opens is
+  `menuSelection.Decisions.Box.Box(new SelectionBoxQuery(world, local, target))`, the base game's alone
+  `SelectionDecisions.Base`.
+- Added: `ISelectionBoxRule` (`selection.box`), `ISelectionActionsRule` (`selection.actions`), their queries and core.game's
+  `CoreGameSelectionBox` and `CoreGameSelectionActions`, `SelectionDecisions`; `HoverTips`, `HoverTipSource`,
+  `HoverTipQuery`; `PlotLooks`, `PlotLook`, `PlotLift`, `PlotLookSet`; `IBuildOverlay.Looks` (a default member: an overlay
+  of a mod compiles unchanged); `MessageKinds`, `MessageKind`; `ScriptUiPresenter`, `ScriptUiHandler`, `ScriptUiHandlers`;
+  `MinimapSymbols` and `MapSymbolDef`.
+- Unmarked, changed: `MenuSelection` takes the set's decisions as its last constructor argument (null: the base game's);
+  `MessageTypes` is `MessageKinds` (`MessageKinds.Of(type)`, `MessageKinds.TypeOfFilterEntry(entry)`), and
+  `MessageListModel.Filter` is gone (`Shows(type)`, `SetFilter(type, on)`); `BuildMenuModel.For`, `.Tab`, `.FirstTab`,
+  `.HelpKey`, `ConstructionIcons.IconIndex`, `InfoMapRules.Lift` and `BuildingRules.DemolitionDust` take the looks of the
+  world's placement classes as a last argument (null: the base game's classes); `StreetPreview.OnWater` is the kind's.
+- Behaviour, no line changed: the world hover tooltip's tests, the build menu's tabs and help, the construction overlay's
+  icons, the info overlay's lift, the demolition's dust and the selection's pick of a large building read the registries;
+  core.game's entries are the original's tests, so the base game shows the same.
+
+Release note: a mod picks the info box of a selection and the actions of the base game's boxes as presentation rules
+(`selection.box`, `selection.actions`), adds hover tips, gives a placement class of its own a tab, an icon and a look,
+and adds message kinds and map script interface handlers by name.
+
 **The audio's decisions as presentation rules, its sounds as a typed event** (`Sadk.Presentation/Audio`, docs/remake/mod-api.md
 M2, api-37; the audio was not marked before 0.4.0, so a mod built against 0.3 that used it compiles against the lines below).
 
@@ -26,7 +54,7 @@ M2, api-37; the audio was not marked before 0.4.0, so a mod built against 0.3 th
 - Unmarked, changed: the constants of `UiSounds` are roles (`UiSounds.Click` is `"click"`, no longer `"uiClick0"`), whose
   sounds core.game's `audio/ui.xml` names; `UiSounds.Play` and `AudioService.PlayUi` take a role or, as before, a sound's
   name, so a mod built against 0.3 that played `UiSounds.Click` (compiled in as `"uiClick0"`) still sounds the same.
-  `MessageTypes.Sound` gives the roles `message1` / `message0`.
+  The message kinds' sounds (`MessageKind.Sound`) are the roles `message1` / `message0`.
 - Marked from 0.4.0 on: the whole audio system (`AudioService`, `MenuMusic`, `UiSounds`, `SoundSystem` and its players,
   `SoundLibrary`, `SoundEntry`, `AudioBuses`, `AudioMath`, `ISoundOutput`, `GodotSoundOutput`, `MatchAudio`,
   `GameMusicState`, …); `AudioService` is a service of the set (the host's `ModHost.ProvideServices`) and of a running

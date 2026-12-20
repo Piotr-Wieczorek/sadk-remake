@@ -41,7 +41,7 @@ public sealed class SelectionChoice
     public SelectionTarget Target { get; internal set; } = SelectionTarget.None;
 
     /// <summary>
-    /// The selection kind, the name of the info box (<see cref="InfoBoxes.Choose"/>), null for none.
+    /// The selection kind, the name of the info box (<see cref="ISelectionBoxRule"/>), null for none.
     /// </summary>
     public string? Kind { get; internal set; }
 
@@ -145,7 +145,7 @@ static class SelectionReads
         into.Scene = game;
         into.Game = resolved;
         into.Target = target;
-        KindOf(reader, target.IsNone ? SelectionKind.None : InfoBoxes.Choose(live, reader.Local, target), into);
+        KindOf(reader, target.IsNone ? SelectionKind.None : reader.Decisions.Box.Box(new SelectionBoxQuery(live, reader.Local, target)), into);
     }
 
     /// <summary>
@@ -195,9 +195,11 @@ static class SelectionReads
 /// The selection's standing question (<see cref="SelectionFacts"/>), watched while something is selected or a box is shown.
 /// A question is one state of the selection: it equals only itself.
 /// </summary>
-sealed class SelectionFactsQuery(SelectionState state) : IWorldRefill<SelectionFacts>, IEquatable<SelectionFactsQuery>
+sealed class SelectionFactsQuery(SelectionState state, SelectionDecisions decisions) : IWorldRefill<SelectionFacts>, IEquatable<SelectionFactsQuery>
 {
     public SelectionState State { get; } = state;
+
+    public SelectionDecisions Decisions { get; } = decisions;
 
     public bool Equals(SelectionFactsQuery? other) => ReferenceEquals(this, other);
 
@@ -208,7 +210,7 @@ sealed class SelectionFactsQuery(SelectionState state) : IWorldRefill<SelectionF
     public SelectionFacts Answer(IWorldView live, SelectionFacts? into)
     {
         var facts = into ?? new SelectionFacts();
-        var reader = facts.Reader ??= MenuSelection.Reader();
+        var reader = facts.Reader ??= MenuSelection.Reader(Decisions);
         reader.Load(live, State);
         var box = InfoBoxes.Find(State.Kind);
         facts.Exists = State.Target.IsNone || SelectionRules.Exists(live, State.Target);
@@ -223,7 +225,7 @@ sealed class SelectionFactsQuery(SelectionState state) : IWorldRefill<SelectionF
             SelectionReads.Choose(reader, State.GameTarget, facts.Refreshed);
         }
         else if (box is { Rechooses: true } && State.Target.Kind == GameSelection.Building
-                 && InfoBoxes.Choose(live, State.Local, State.Target) is var kind && kind != State.Kind)
+                 && Decisions.Box.Box(new SelectionBoxQuery(live, State.Local, State.Target)) is var kind && kind != State.Kind)
         {
             facts.Rechosen = true;
             facts.Rechoice.Scene = State.SceneTarget;
@@ -239,11 +241,11 @@ sealed class SelectionFactsQuery(SelectionState state) : IWorldRefill<SelectionF
 /// A world click's question (<see cref="SelectionPick"/>): <c>Cursor::SelectAtCursor</c> S 00788370 on the cell with what the
 /// mouse ray hit, then <c>RefreshFromGameSelection</c> S 00617800.
 /// </summary>
-sealed record SelectionPickQuery(SelectionState State, MapPos Cell, WorldHits Hits) : IWorldQuery<SelectionPick>
+sealed record SelectionPickQuery(SelectionState State, MapPos Cell, WorldHits Hits, SelectionDecisions Decisions) : IWorldQuery<SelectionPick>
 {
     public SelectionPick Answer(IWorldView live)
     {
-        var reader = MenuSelection.Reader();
+        var reader = MenuSelection.Reader(Decisions);
         var with = SelectionRules.Pick(live, State.Local, Cell, Hits, static _ => true);
         var without = SelectionRules.Pick(live, State.Local, Cell, Hits, static _ => false);
         var pick = new SelectionPick();
@@ -264,11 +266,11 @@ sealed record SelectionPickQuery(SelectionState State, MapPos Cell, WorldHits Hi
 /// <summary>
 /// <c>RefreshFromGameSelection</c> S 00617800 for the state's game selection.
 /// </summary>
-sealed record SelectionRefreshQuery(SelectionState State) : IWorldQuery<SelectionChoice>
+sealed record SelectionRefreshQuery(SelectionState State, SelectionDecisions Decisions) : IWorldQuery<SelectionChoice>
 {
     public SelectionChoice Answer(IWorldView live)
     {
-        var reader = MenuSelection.Reader();
+        var reader = MenuSelection.Reader(Decisions);
         reader.Load(live, State);
         var choice = new SelectionChoice();
         SelectionReads.Choose(reader, State.GameTarget, choice);
@@ -279,11 +281,11 @@ sealed record SelectionRefreshQuery(SelectionState State) : IWorldQuery<Selectio
 /// <summary>
 /// <c>SetSelectionKind</c> S 00616f40 for a kind given: the buttons of its box for the state's selection.
 /// </summary>
-sealed record SelectionKindQuery(SelectionState State, string? Kind) : IWorldQuery<SelectionChoice>
+sealed record SelectionKindQuery(SelectionState State, string? Kind, SelectionDecisions Decisions) : IWorldQuery<SelectionChoice>
 {
     public SelectionChoice Answer(IWorldView live)
     {
-        var reader = MenuSelection.Reader();
+        var reader = MenuSelection.Reader(Decisions);
         reader.Load(live, State);
         var choice = new SelectionChoice { Scene = State.SceneTarget, Game = State.GameTarget, Target = State.Target };
         SelectionReads.KindOf(reader, Kind, choice);
@@ -295,11 +297,11 @@ sealed record SelectionKindQuery(SelectionState State, string? Kind) : IWorldQue
 /// One button of the state's selection: what <paramref name="Action"/> shows and whether that can be pressed
 /// (<see cref="SelectionReads.Button"/>).
 /// </summary>
-sealed record SelectionButtonQuery(SelectionState State, string? Action) : IWorldQuery<ActionFact>
+sealed record SelectionButtonQuery(SelectionState State, string? Action, SelectionDecisions Decisions) : IWorldQuery<ActionFact>
 {
     public ActionFact Answer(IWorldView live)
     {
-        var reader = MenuSelection.Reader();
+        var reader = MenuSelection.Reader(Decisions);
         reader.Load(live, State);
         return SelectionReads.Button(reader, Action);
     }
@@ -309,11 +311,11 @@ sealed record SelectionButtonQuery(SelectionState State, string? Action) : IWorl
 /// Whether <paramref name="Action"/> itself can be pressed for the state's selection, with its failure code
 /// (<see cref="SelectionAction.Availability"/>; unavailable with code −1 when it is not registered).
 /// </summary>
-sealed record SelectionAvailabilityQuery(SelectionState State, string Action) : IWorldQuery<ActionFact>
+sealed record SelectionAvailabilityQuery(SelectionState State, string Action, SelectionDecisions Decisions) : IWorldQuery<ActionFact>
 {
     public ActionFact Answer(IWorldView live)
     {
-        var reader = MenuSelection.Reader();
+        var reader = MenuSelection.Reader(Decisions);
         reader.Load(live, State);
         var (available, code) = SelectionActions.Find(Action) is { } a ? a.AvailableFor(reader) : (false, -1);
         return new ActionFact(Action, Action, available, code);

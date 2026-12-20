@@ -167,7 +167,8 @@ public sealed partial class BuildController : Node
         this.local = local;
         this.hotkeyClick = hotkeyClick;
         flags = flagsOverride ?? (c => host.World.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, local) : 0);
-        selection = new MenuSelection(() => host.World, local, flags, Submit, () => host);
+        // the mod set's decisions of the box and the actions (selection.box, selection.actions), fetched once
+        selection = new MenuSelection(() => host.World, local, flags, Submit, () => host, SelectionDecisions.From(renderer.Context.Rules));
         Automation = new UiAutomation(this, renderer, host, intents, local, selection);
         Pointer = new WorldPointer(this, renderer, host, match, local, flags);
         var rc = renderer.Context;

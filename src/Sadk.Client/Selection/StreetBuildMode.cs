@@ -28,10 +28,17 @@ public enum StreetClick
 /// The street preview to draw: the shorter of the two planned paths as a street (<see cref="Street"/>, drawn like a built
 /// one), and the rest of the longer one from its end back to the shorter one's last cell (<see cref="Tail"/>) with the
 /// preview tint: alpha when the hovered extension is the longer one, red when the accepted plan is (the hovered cell lies on
-/// it and a click there would cut it back). Each needs at least 2 cells to be drawn; <see cref="Type"/> is the longer path's.
+/// it and a click there would cut it back). Each needs at least 2 cells to be drawn; <see cref="Type"/> is the longer path's,
+/// and <see cref="OnWater"/> says whether its kind lies on water (drawn as buoys).
 /// </summary>
 public readonly record struct StreetPreview(IReadOnlyList<MapPos> Street, IReadOnlyList<MapPos> Tail, bool TailRed, StreetType Type)
 {
+    /// <summary>
+    /// Whether the street kind of <see cref="Type"/> lies on water (<see cref="Core.Game.Net.StreetKind.OnWater"/>): the preview
+    /// is drawn as buoys, not as a street.
+    /// </summary>
+    public bool OnWater { get; init; }
+
     public static StreetPreview Empty => new(Array.Empty<MapPos>(), Array.Empty<MapPos>(), false, StreetType.Land);
 }
 
@@ -61,6 +68,16 @@ public sealed class StreetBuildMode
     readonly PointsPlanner planner0 = new(), planner1 = new();
     MapPos hovered = MapPos.None;
     StreetPreview preview = StreetPreview.Empty;
+    // the world's street kinds, read once: whether a planned type lies on water (the cursor's kind, the preview's buoys)
+    readonly Core.Game.Net.StreetKindSet kinds;
+
+    // the kinds of the host's mod set (without a host, a test's planning: the base game's)
+    static Core.Game.Net.StreetKindSet KindsOf(ISimHost? host) =>
+        host is SimHost { Named: var named } && named.Registry(Core.Game.Net.StreetKindNames.Registry) is not null
+            ? Core.Game.Net.StreetKindSet.Resolve(named) : Core.Game.Net.StreetKindSet.Base;
+
+    // whether a street type's kind lies on water (StreetKind.OnWater); a type no kind has is a land street's
+    bool OnWater(StreetType type) => kinds.Find(type)?.OnWater == true;
 
     /// <summary>
     /// <c>StreetBuildMode::Begin</c> S 0078b850: the start cell is the first waypoint; the mode is valid; the game cursor goes
@@ -71,6 +88,7 @@ public sealed class StreetBuildMode
     public StreetBuildMode(IWorldView world, IStreetNetQueries queries, int player, MapPos start)
     {
         this.world = world;
+        kinds = KindsOf(null);
         planAtOnce = question => question.Run(queries);
         Player = player;
         waypoints.Add(start);
@@ -87,6 +105,7 @@ public sealed class StreetBuildMode
     {
         this.world = world;
         this.host = host;
+        kinds = KindsOf(host);
         Player = player;
         waypoints.Add(start);
         Anchor = start;
@@ -215,7 +234,7 @@ public sealed class StreetBuildMode
         if (first)
         {
             send.Add(new StartStreet(waypoints[0].X, waypoints[0].Y, planner0.Type == StreetType.Water));
-            PlacementKind = planner0.Type == StreetType.Water ? 0 : 1;
+            PlacementKind = OnWater(planner0.Type) ? 0 : 1;
         }
         if (r != 4 || first)
         {
@@ -334,7 +353,7 @@ public sealed class StreetBuildMode
             planner1.Load(answer.Planner);
         }
         hovered = cursor;
-        preview = new StreetPreview(Array.Empty<MapPos>(), Array.Empty<MapPos>(), false, planner0.Type);
+        preview = new StreetPreview(Array.Empty<MapPos>(), Array.Empty<MapPos>(), false, planner0.Type) { OnWater = OnWater(planner0.Type) };
         if (waypoints.Count == 1 && !pushed) return true;
         if (!planner1.Active && !planner0.Active) return true;
         // CreatePreviewCasters: the shorter path as a street, the longer one's tail back to the shorter one's end
@@ -349,7 +368,8 @@ public sealed class StreetBuildMode
             tail.Add(longer[i]);
             if (longer[i] == anchor) break;
         }
-        preview = new StreetPreview(shorter.ToArray(), tail, red, red ? planner0.Type : planner1.Type);
+        var type = red ? planner0.Type : planner1.Type;
+        preview = new StreetPreview(shorter.ToArray(), tail, red, type) { OnWater = OnWater(type) };
         return true;
     }
 

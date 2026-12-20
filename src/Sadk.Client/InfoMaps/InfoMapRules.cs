@@ -49,10 +49,17 @@ public static class InfoMapRules
     /// <summary>
     /// The screen lift of a building overlay as a fraction of the screen height (S 0063e770): by the type's size mask, the
     /// first of bit 0 (<c>offsetSmall</c>), bit 1 (<c>offsetMedium</c>), bit 2 (<c>offsetLarge</c>); none for a mask without
-    /// these bits (mine, harbour).
+    /// these bits (mine, harbour). The lift is the placement classes' (<see cref="BuildMode.PlotLookSet.Lift"/>, the lowest
+    /// class that gives one; <paramref name="looks"/> null: the base game's classes alone, the order above).
     /// </summary>
-    public static float Lift(int size, float small, float medium, float large) =>
-        (size & 1) != 0 ? small : (size & 2) != 0 ? medium : (size & 4) != 0 ? large : 0f;
+    public static float Lift(int size, float small, float medium, float large, BuildMode.PlotLookSet? looks = null) =>
+        (looks ?? BuildMode.PlotLooks.For(null)).Lift(size) switch
+        {
+            BuildMode.PlotLift.Small => small,
+            BuildMode.PlotLift.Medium => medium,
+            BuildMode.PlotLift.Large => large,
+            _ => 0f,
+        };
 
     /// <summary>
     /// The lift's defaults when the template gives none (the <c>OverlayBuilding</c> constructor, S 0063ed74: small 0.04, medium

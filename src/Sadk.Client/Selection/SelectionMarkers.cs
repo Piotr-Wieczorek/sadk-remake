@@ -113,7 +113,7 @@ public sealed partial class StreetPreviewNode : Node3D
             return;
         }
         Cells = (p.Street.Count >= 2 ? p.Street.Count : 0, p.Tail.Count >= 2 ? p.Tail.Count : 0);
-        bool water = p.Type == StreetType.Water;
+        bool water = p.OnWater;
         Build(street, water ? Array.Empty<MapPos>() : p.Street, plain, map, gfx);
         Build(tail, water ? Array.Empty<MapPos>() : p.Tail, p.TailRed ? red : alpha, map, gfx);
         bool buoys = water && BuoyMaterials();

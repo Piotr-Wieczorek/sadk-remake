@@ -13,6 +13,12 @@ core.game.gamemenu.load core.game 200
 core.game.gamemenu.options core.game 300
 core.game.gamemenu.mainmenu core.game 400
 core.game.gamemenu.quit core.game 500
+[core.game.hoverTips]
+core.game.hover.settler core.game 100
+core.game.hover.flag core.game 200
+core.game.hover.building core.game 300
+core.game.hover.ship core.game 400
+core.game.hover.sign core.game 500
 [core.game.hudWidgets]
 selectionPicBG core.game 100
 selectionPicture core.game 110
@@ -79,6 +85,32 @@ core.game.hud core.game 700
 core.game.netInfo core.game 710
 core.game.gameEnd core.game 720
 core.game.environment core.game 800
+[core.game.messageKinds]
+core.game.message.chest core.game 0
+core.game.message.economic core.game 0
+core.game.message.letter core.game 0
+core.game.message.military core.game 0
+core.game.message.misc core.game 0
+core.game.message.navy core.game 0
+core.game.message.none core.game 0
+core.game.message.sacrifice core.game 0
+core.game.message.scholar core.game 0
+[core.game.plotLooks]
+placement.class.large core.game 0
+placement.class.medium core.game 0
+placement.class.mine core.game 0
+placement.class.ship core.game 0
+placement.class.small core.game 0
+[core.game.scriptUiHandlers]
+menu.addCinematicPage core.game 0
+menu.addMinimapSymbol core.game 0
+menu.addPage core.game 0
+menu.addPicture core.game 0
+menu.createLetter core.game 0
+menu.openBookDialog core.game 0
+menu.removeMinimapSymbol core.game 0
+menu.startCinematic core.game 0
+menu.updateCinematic core.game 0
 [core.game.selectionActions]
 Action_Attack_Begin core.game 0
 Action_Building_Destroy core.game 0

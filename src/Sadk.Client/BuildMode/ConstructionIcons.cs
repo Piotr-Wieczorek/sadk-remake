@@ -56,18 +56,14 @@ public static class ConstructionIcons
     /// else 1 medium (0x2), 2 small (0x1), 3 mine (0x8), 4 harbour (0x10); then +0 with only the flag bit (0x20), +5 with
     /// only the military bit (0x40), +8 with both, +11 with neither; 16 when none of the five base bits is set (a flag
     /// only, or the military bit alone), whatever the modifiers (S 006b36d0). The modifier ranges overlap (base 3 + 5 is
-    /// 8 = base 0 + 8): the original's table, kept.
+    /// 8 = base 0 + 8): the original's table, kept. The base is the placement classes' (<see cref="PlotLookSet.Icon"/>, the
+    /// lowest icon of the cell's classes; <paramref name="looks"/> null: the base game's classes alone, the order above).
     /// </summary>
-    public static int IconIndex(uint flags)
+    public static int IconIndex(uint flags, PlotLookSet? looks = null)
     {
         if (flags == 0) return -1;
-        int b;
-        if ((flags & 0x04) != 0) b = 0;
-        else if ((flags & 0x02) != 0) b = 1;
-        else if ((flags & 0x01) != 0) b = 2;
-        else if ((flags & 0x08) != 0) b = 3;
-        else if ((flags & 0x10) != 0) b = 4;
-        else return 16;
+        int b = (looks ?? PlotLooks.For(null)).Icon(flags);
+        if (b is < 0 or > 4) return 16;
         bool flag = (flags & 0x20) != 0, military = (flags & 0x40) != 0;
         return b + (flag && military ? 8 : military ? 5 : flag ? 0 : 11);
     }

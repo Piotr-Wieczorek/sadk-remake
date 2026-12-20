@@ -5,6 +5,7 @@ using Core.Game.Rendering.Buildings;
 using Core.Game.Rendering.Characters;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Content;
+using Sadk.Engine.Mods;
 using Sadk.Engine.Simulation;
 using Sadk.Engine.Simulation.ReadModel;
 using Sadk.Engine.Text;
@@ -24,22 +25,26 @@ public readonly record struct HoverTip(string Text, bool OwnObject, EntityId Sol
 
 /// <summary>
 /// The texts of the world hover tooltip (<c>nMenu::Game::UpdateWorldHoverTooltip</c> S 005ef740, read in the binary; ingame-ui.md
-/// §3.4), the first that applies:
+/// §3.4): the sources of <see cref="HoverTips.Registry"/> asked in their order, the first that answers gives the tip. The base
+/// game's sources, the original's tests in its order:
 /// <list type="number">
-/// <item><description>the local player's settler under the mouse (<c>Cursor_PickRayAtMousePixel</c> S 00787980, a foreign one
-/// counts as none): a worker, builder or specialist shows its profession's name, a carrier <c>!Carrier</c>, a soldier the
-/// soldier tooltip (<see cref="HoverTip.Soldier"/>), any other type nothing; nothing further is tested;</description></item>
-/// <item><description>a flag of the local player on the cursor cell (<c>NNet::System::FindFlagAt</c>): <c>!Flag</c>;</description></item>
-/// <item><description>a building under the mouse (<c>PickVisibleEntityAtMouse</c> S 00787cc0), else one on or next to the
-/// cursor cell that has a render instance (<c>PickSelectableEntityAtCell</c> S 00787f40), of any owner: its name, then a space
-/// and <c>!(Construction stopped)</c> or <c>!(Under construction)</c> while it is a site (paused or not), else, when its type
-/// has a productivity (<c>BuildingProperty::HasProductivity</c> S 005575e0: the flag set and the type plants or makes a good
-/// in slot 0), a space, the productivity in percent truncated and at least 0, and <c>%</c>;</description></item>
-/// <item><description>a ship under the mouse (<c>PickShipAtMouse</c> S 00787a30): the local player's names itself
-/// (<c>NNavy::Ship::GetNameKey</c> S 005bb8b0, translated; an own object), another player's gives no text, and the sign is then
-/// not looked for;</description></item>
-/// <item><description>else a sign on the cursor cell (<c>NDoodads::System::FindDoodadAtCell(cell, 1)</c> S 00543dc0: a temporary
-/// doodad of type 1 on the cell's sample vertex): its name.</description></item>
+/// <item><description><c>core.game.hover.settler</c> (100): the local player's settler under the mouse
+/// (<c>Cursor_PickRayAtMousePixel</c> S 00787980, a foreign one counts as none): a worker, builder or specialist shows its
+/// profession's name, a carrier <c>!Carrier</c>, a soldier the soldier tooltip (<see cref="HoverTip.Soldier"/>), any other type
+/// nothing; nothing further is tested;</description></item>
+/// <item><description><c>core.game.hover.flag</c> (200): a flag of the local player on the cursor cell
+/// (<c>NNet::System::FindFlagAt</c>): <c>!Flag</c>;</description></item>
+/// <item><description><c>core.game.hover.building</c> (300): a building under the mouse (<c>PickVisibleEntityAtMouse</c>
+/// S 00787cc0), else one on or next to the cursor cell that has a render instance (<c>PickSelectableEntityAtCell</c> S 00787f40),
+/// of any owner: its name, then a space and <c>!(Construction stopped)</c> or <c>!(Under construction)</c> while it is a site
+/// (paused or not), else, when its type has a productivity (<c>BuildingProperty::HasProductivity</c> S 005575e0: the flag set and
+/// the type plants or makes a good in slot 0), a space, the productivity in percent truncated and at least 0, and
+/// <c>%</c>;</description></item>
+/// <item><description><c>core.game.hover.ship</c> (400): a ship under the mouse (<c>PickShipAtMouse</c> S 00787a30): the local
+/// player's names itself (<c>NNavy::Ship::GetNameKey</c> S 005bb8b0, translated; an own object), another player's gives no text,
+/// and the sign is then not looked for;</description></item>
+/// <item><description><c>core.game.hover.sign</c> (500): a sign on the cursor cell (<c>NDoodads::System::FindDoodadAtCell(cell,
+/// 1)</c> S 00543dc0: a temporary doodad of type 1 on the cell's sample vertex): its name.</description></item>
 /// </list>
 /// Names go through the text tables (<c>Localization::GetText</c> S 00496070); the building's text is put together from
 /// translated parts, as the original's stream does.
@@ -74,42 +79,84 @@ public static class HoverTipRules
     /// The tip for the cursor cell <paramref name="cell"/>, the settler <paramref name="settler"/>, the building
     /// <paramref name="building"/> and the ship <paramref name="ship"/> the mouse ray hit (<see cref="EntityId.None"/> or null for
     /// none); <paramref name="drawn"/> says whether a building has a render instance; <paramref name="text"/> looks a key up in
-    /// the text tables.
+    /// the text tables. The sources of <see cref="HoverTips.Registry"/> in the current scope, in order; none for none.
     /// </summary>
     [ReadsWorld]
     public static HoverTip For(IWorldView world, int local, MapPos cell, EntityId settler, EntityId building, Func<EntityId, bool> drawn,
                                Func<string, string> text, EntityId? ship = null)
     {
-        if (settler.IsValid && world.TryGet<ISettlerView>(settler, out var s) && s.Owner == local)
-            return s.SettlerType switch
-            {
-                SettlerType.Worker or SettlerType.Constructor or SettlerType.Specialist =>
-                    new HoverTip(text((s.Profession?.Definition as GoodDef)?.Name ?? ""), false, EntityId.None),
-                SettlerType.Carrier => new HoverTip(text(Carrier), false, EntityId.None),
-                // an own soldier gets the rich soldier tooltip (provider kind 3, TooltipSoldier::ShowFor S 00648070, <tipSoldier>,
-                // description !Soldier, the settler's unique id as data; WorldTooltip)
-                SettlerType.Soldier => new HoverTip("", false, settler),
-                _ => HoverTip.None,
-            };
-        if (world.Map is not { } map || !map.InMap(cell)) return HoverTip.None;
-        var flag = map.ObjectAt(cell, CellLayer.Flag);
-        if (flag.IsValid && world.TryGet<IFlagView>(flag, out var f) && f.Owner == local) return new HoverTip(text(Flag), true, EntityId.None);
-        if (!building.IsValid)
-        {
-            var at = SelectionRules.BuildingAtOrAdjacent(world, cell);
-            if (at.IsValid && drawn(at)) building = at;
-        }
-        if (building.IsValid && world.TryGet<IBuildingView>(building, out var b) && b.Type?.Definition is BuildingDef def)
-            return new HoverTip(BuildingText(world, b, def, text), true, EntityId.None);
-        // the ship under the mouse (nGame::Cursor::PickShipAtMouse S 00787a30): the local player's names itself, any other blocks
-        // the sign
-        if (ship is { IsValid: true } s2 && world.TryGet<IShipView>(s2, out var hitShip))
-            return hitShip.Owner == local && world.View<INavyQueries>() is { } navy
-                ? new HoverTip(text(navy.ShipNameKey(s2)), true, EntityId.None) : HoverTip.None;
-        if (SignAt(world, cell) is { } sign)
-            return new HoverTip(text(sign.Name), false, EntityId.None);
+        var q = new HoverTipQuery(world, local, cell, settler, building, ship ?? EntityId.None, drawn, text);
+        var sources = RegistrySet.Current.Get(HoverTips.Registry).Entries;
+        for (int i = 0; i < sources.Count; i++)
+            if (sources[i].Value(in q) is { } tip) return tip;
         return HoverTip.None;
     }
+
+    /// <summary>
+    /// <c>core.game.hover.settler</c>: the local player's settler under the mouse by its type (S 005ef740 step 1); a settler of
+    /// another player is none, and so is no settler.
+    /// </summary>
+    [ReadsWorld]
+    public static HoverTip? SettlerTip(in HoverTipQuery q)
+    {
+        if (!q.Settler.IsValid || !q.World.TryGet<ISettlerView>(q.Settler, out var s) || s.Owner != q.Local) return null;
+        return s.SettlerType switch
+        {
+            SettlerType.Worker or SettlerType.Constructor or SettlerType.Specialist =>
+                new HoverTip(q.Text((s.Profession?.Definition as GoodDef)?.Name ?? ""), false, EntityId.None),
+            SettlerType.Carrier => new HoverTip(q.Text(Carrier), false, EntityId.None),
+            // an own soldier gets the rich soldier tooltip (provider kind 3, TooltipSoldier::ShowFor S 00648070, <tipSoldier>,
+            // description !Soldier, the settler's unique id as data; WorldTooltip)
+            SettlerType.Soldier => new HoverTip("", false, q.Settler),
+            _ => HoverTip.None,
+        };
+    }
+
+    /// <summary>
+    /// <c>core.game.hover.flag</c>: the local player's flag on the cursor cell (step 2). A cell outside the map ends the tests
+    /// with no tip, as the original's cursor has no cell there.
+    /// </summary>
+    [ReadsWorld]
+    public static HoverTip? FlagTip(in HoverTipQuery q)
+    {
+        if (q.World.Map is not { } map || !map.InMap(q.Cell)) return HoverTip.None;
+        var flag = map.ObjectAt(q.Cell, CellLayer.Flag);
+        return flag.IsValid && q.World.TryGet<IFlagView>(flag, out var f) && f.Owner == q.Local ? new HoverTip(q.Text(Flag), true, EntityId.None) : null;
+    }
+
+    /// <summary>
+    /// <c>core.game.hover.building</c>: the building the ray hit, else the drawn one on or next to the cursor cell (step 3).
+    /// </summary>
+    [ReadsWorld]
+    public static HoverTip? BuildingTip(in HoverTipQuery q)
+    {
+        var building = q.Building;
+        if (!building.IsValid)
+        {
+            var at = SelectionRules.BuildingAtOrAdjacent(q.World, q.Cell);
+            if (at.IsValid && q.Drawn(at)) building = at;
+        }
+        return building.IsValid && q.World.TryGet<IBuildingView>(building, out var b) && b.Type?.Definition is BuildingDef def
+            ? new HoverTip(BuildingText(q.World, b, def, q.Text), true, EntityId.None) : null;
+    }
+
+    /// <summary>
+    /// <c>core.game.hover.ship</c>: the ship the ray hit (step 4): the local player's names itself, any other blocks the sign.
+    /// </summary>
+    [ReadsWorld]
+    public static HoverTip? ShipTip(in HoverTipQuery q)
+    {
+        if (!q.Ship.IsValid || !q.World.TryGet<IShipView>(q.Ship, out var hitShip)) return null;
+        return hitShip.Owner == q.Local && q.World.View<INavyQueries>() is { } navy
+            ? new HoverTip(q.Text(navy.ShipNameKey(q.Ship)), true, EntityId.None) : HoverTip.None;
+    }
+
+    /// <summary>
+    /// <c>core.game.hover.sign</c>: the sign on the cursor cell (step 5).
+    /// </summary>
+    [ReadsWorld]
+    public static HoverTip? SignTip(in HoverTipQuery q) =>
+        SignAt(q.World, q.Cell) is { } sign ? new HoverTip(q.Text(sign.Name), false, EntityId.None) : null;
 
     /// <summary>
     /// A building's text: <c>"Ziegelei 100%"</c>, <c>"Ziegelei (Im Bau)"</c>, or the name alone (S 005ef740).
@@ -390,5 +437,67 @@ public sealed partial class WorldTooltip : Control
         {
             if (IsInstanceValid(p)) p.QueueFree();
         });
+    }
+}
+
+/// <summary>
+/// What a hover tip's source is asked (<see cref="HoverTipSource"/>), on the thread that holds the world: the cursor cell, what
+/// the mouse ray hit and how the tip's texts are looked up.
+/// </summary>
+/// <param name="World">the live world</param>
+/// <param name="Local">the local player</param>
+/// <param name="Cell">the cell under the mouse</param>
+/// <param name="Settler">the settler whose sphere the mouse ray hits, none without one</param>
+/// <param name="Building">the building the mouse ray hits, none without one</param>
+/// <param name="Ship">the ship the mouse ray hits, none without one</param>
+/// <param name="Drawn">whether a building has a render instance (the question asks once as if it had, once as if not)</param>
+/// <param name="Text">looks a text key up in the text tables</param>
+[ModApi(Since = "0.4")]
+public readonly record struct HoverTipQuery(IWorldView World, int Local, MapPos Cell, EntityId Settler, EntityId Building, EntityId Ship,
+                                            Func<EntityId, bool> Drawn, Func<string, string> Text);
+
+/// <summary>
+/// A source of the world hover tooltip, an entry of <see cref="HoverTips.Registry"/>: the tip when the thing it knows is under
+/// the mouse (<see cref="HoverTip.None"/> to show no tip and end the tests), null to leave it to the next source.
+/// </summary>
+[ModApi(Since = "0.4")]
+public delegate HoverTip? HoverTipSource(in HoverTipQuery query);
+
+/// <summary>
+/// The sources of the world hover tooltip in their order (docs/remake/mods.md §14.5; <see cref="HoverTipRules"/>): core.game
+/// registers the original's five tests (<see cref="Register"/>, orders 100 to 500); a mod puts its own source between them, or
+/// replaces or wraps one by name:
+/// <code><![CDATA[
+/// ctx.Register(HoverTips.Registry, "mymod.hover.well", (in HoverTipQuery q) => IsWell(q.World, q.Cell)
+///     ? new HoverTip(q.Text("!mymod.well"), false, EntityId.None) : null, before: HoverTips.Flag);
+/// ]]></code>
+/// Asked on the thread that holds the world (<see cref="HoverQuestion"/>), so a source reads the live world and touches nothing
+/// of Godot.
+/// </summary>
+[ModApi(Since = "0.4")]
+public static class HoverTips
+{
+    /// <summary>
+    /// The sources by name, lower order asked first.
+    /// </summary>
+    public static readonly RegistryKey<HoverTipSource> Registry = new("core.game.hoverTips");
+
+    /// <summary>
+    /// The names of the base game's sources (S 005ef740's tests in order).
+    /// </summary>
+    public const string Settler = "core.game.hover.settler", Flag = "core.game.hover.flag", Building = "core.game.hover.building",
+        Ship = "core.game.hover.ship", Sign = "core.game.hover.sign";
+
+    /// <summary>
+    /// Registers the base game's sources for <paramref name="to"/> (core.game's client entry point; a test or a tool without a
+    /// client mod set for an owner of its choice).
+    /// </summary>
+    public static void Register(Registrar to)
+    {
+        to.Register<HoverTipSource>(Registry, Settler, HoverTipRules.SettlerTip, 100);
+        to.Register<HoverTipSource>(Registry, Flag, HoverTipRules.FlagTip, 200);
+        to.Register<HoverTipSource>(Registry, Building, HoverTipRules.BuildingTip, 300);
+        to.Register<HoverTipSource>(Registry, Ship, HoverTipRules.ShipTip, 400);
+        to.Register<HoverTipSource>(Registry, Sign, HoverTipRules.SignTip, 500);
     }
 }

@@ -2559,9 +2559,9 @@ public sealed class ArcheryFlag : IMilitaryFlagProvider
 What a click on the world shows is an info box by name (`Core.Game.Rendering.Selection`): the base game's are the
 original's (`SelectionKind.Flag`, `SelectionKind.Depot`, ...), each built from its `menuingame.xml` element; the four
 action buttons hold actions by name (`GameActions.BuildingDestroy`, ...: the original's action names, which also key the
-failure texts `<Name>_<code>` of the layout). A mod registers a box of its own and a choice rule that picks it, asked
-before the original's rule (the last loaded mod first; null leaves the choice to the next rule), and actions that send
-their typed command:
+failure texts `<Name>_<code>` of the layout). A mod registers a box of its own, a layer of the presentation rule
+`selection.box` that picks it (`ISelectionBoxRule`; the base game's `CoreGameSelectionBox` is the original's rule), and
+actions that send their typed command:
 
 ```csharp
 ctx.Register<IInfoBox>(InfoBoxes.Registry, "mymod.well", new InfoBox("mymod.well", "infoboxBuildingDefault", () => new WellPart())
@@ -2569,12 +2569,37 @@ ctx.Register<IInfoBox>(InfoBoxes.Registry, "mymod.well", new InfoBox("mymod.well
     Members = new BoxMember[] { new("contWorker", "picture", null), new("worker", "goodbutton", "contWorker") },
     ActionsOf = _ => new[] { GameActions.BuildingDestroy, "mymod.refill", null, null },
 });
-ctx.Register(InfoBoxes.Choices, "mymod.well", (world, local, target) =>
-    world.TryGet<IBuildingView>(target.Id, out var b) && b.Owner == local && b.Type?.Key == "well" ? "mymod.well" : null);
 SelectionActions.Add(ctx.Registrar, new SelectionAction("mymod.refill")
 {
     Tooltip = "!mymod.refill", Icon = (5, 1), Command = s => new Refill(s.Target.Id.Value),
 }, SelectionKind.Depot);    // registered, and on the store box after its own actions
+
+[SlotImplementation]
+public sealed class Wells(ISelectionBoxRule below) : SelectionBoxLayer(below)
+{
+    public override string? Box(in SelectionBoxQuery q) =>
+        q.World.TryGet<IBuildingView>(q.Target.Id, out var b) && b.Owner == q.Local && b.Type?.Key == "well" ? "mymod.well" : base.Box(q);
+}
+```
+
+The actions a base game's box puts on its buttons are the presentation rule `selection.actions`
+(`ISelectionActionsRule`, `SelectionActionsQuery(Box, Selection)`; the base `CoreGameSelectionActions` is the original's
+table); a layer changes them for any box of the base game. Both rules run on the simulation thread with the live world
+(`[ReadsWorld]`), like the box's own functions. The world hover tooltip asks the sources of `HoverTips.Registry` in their
+order (the base game's five, `HoverTips.Settler` .. `HoverTips.Sign`, orders 100 to 500); a source gives a `HoverTip`, or
+null to leave it to the next:
+
+```csharp
+ctx.Register<HoverTipSource>(HoverTips.Registry, "mymod.hover.well", (in HoverTipQuery q) =>
+    IsWell(q.World, q.Cell) ? new HoverTip(q.Text("!mymod.well"), false, EntityId.None) : null, before: HoverTips.Flag);
+```
+
+A placement class's presentation (the build menu's tab, the construction overlay's icon, the menu's help text, the info
+overlay's lift, the demolition's dust, whether a click next to the anchor picks the building) is a `PlotLook` under the
+class's name in `PlotLooks.Registry`; a class of a mod without one shows nothing of its own:
+
+```csharp
+ctx.Register(PlotLooks.Registry, "terraces.class.terrace", new PlotLook { Tab = 1, Icon = 1, Lift = PlotLift.Medium });
 ```
 
 An action added to a box (`SelectionActions.Add(ctx.Registrar, action, boxes...)`, or an entry of
@@ -2679,6 +2704,18 @@ original's five cheats, and yours. A command gets the line, the local player's `
 
 ```csharp
 ctx.Register(TypedCommands.Registry, "ShowMeTheMoney", c => c.Submit(new MyGrant()));
+```
+
+The message list's kinds are `MessageKinds.Registry` (`Core.Game.Rendering.Messages`), one `MessageKind` per message
+type: its icon, the sound when a message of it arrives, the minimap symbol it places, and its entry in the filter's drop-down
+(the base game's: the original's eight types and the letter). A message of a type without a kind is not shown. A map
+script's request to the interface (`ScriptUi`, by its function name) is handled by the entry of that name in
+`ScriptUiHandlers.Registry`; a `ScriptUiHandler` gets the presenter (`Post`, `Submit`, `MinimapSymbols`, the cinematic's
+state), the request and its tick:
+
+```csharp
+ctx.Register(MessageKinds.Registry, "mymod.message.trade", new MessageKind(9) { Icon = MessageKinds.IconAt(360), FilterEntry = 7 });
+ctx.Register<ScriptUiHandler>(ScriptUiHandlers.Registry, "mymod.trade", (ui, u, tick) => ui.Post(u.Text(0), 9, MapPos.None));
 ```
 
 ### The match's screen: camera, HUD, mouse pointer and keys
@@ -3384,11 +3421,14 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `MatchView.CameraOwner`, `MatchView.CutscenePlaying`, `MatchView.HideHud`, `MatchView.HudChanged`,
   `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.PlayCutscene`,
   `MatchView.StopCutscene`, `MatchView.TakeCamera`, `PlayerPalette` (since 0.3), `PlayerRoster` (since 0.3),
-  `RendererMod.RegisterEntries` (since 0.4), `WeatherMix` (since 0.3)
+  `RendererMod.RegisterEntries` (since 0.4), `ScriptUiHandler` (since 0.4), `ScriptUiHandlers` (since 0.4),
+  `ScriptUiPresenter` (since 0.4), `WeatherMix` (since 0.3)
 - `Core.Game.Rendering.Audio`: `CoreGameAudible` (since 0.4), `CoreGameBattleMusic` (since 0.4),
   `CoreGameDucking` (since 0.4), `CoreGameEmitterTarget` (since 0.4), `CoreGameTrackPick` (since 0.4)
 - `Core.Game.Rendering.Avatars`: `AvatarModels`, `AvatarNames`, `AvatarView`
-- `Core.Game.Rendering.BuildMode`: `IBuildOverlay`, `LockedBuildings` (since 0.3), `LockedBuildingsQuestion` (since 0.3)
+- `Core.Game.Rendering.BuildMode`: `IBuildOverlay`, `LockedBuildings` (since 0.3),
+  `LockedBuildingsQuestion` (since 0.3), `PlotLift` (since 0.4), `PlotLook` (since 0.4), `PlotLookSet` (since 0.4),
+  `PlotLooks` (since 0.4)
 - `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`
 - `Core.Game.Rendering.Characters`: `CharacterFamilies` (since 0.4), `CharacterRecord`, `ICharacterPlaces`
 - `Core.Game.Rendering.Cinematics`: `Cinematic`, `CinematicPage`, `CinematicScreen`, `CinematicSpeakerSlot`,
@@ -3414,8 +3454,10 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `FightOverlayContent` (since 0.3), `OverlayContent` (since 0.3), `OverlayQuestion` (since 0.3),
   `OverlaySeed` (since 0.3), `OverlaySeedQuery` (since 0.3), `OverlayWanted` (since 0.3),
   `SoldierOverlayContent` (since 0.3)
-- `Core.Game.Rendering.Minimap`: `MinimapBuilding` (since 0.3), `MinimapObjectsQuery` (since 0.3),
-  `MinimapSymbolsQuestion` (since 0.3), `MinimapSymbolsShown` (since 0.3), `MinimapWorldSymbol` (since 0.3)
+- `Core.Game.Rendering.Messages`: `MessageKind` (since 0.4), `MessageKinds` (since 0.4)
+- `Core.Game.Rendering.Minimap`: `MapSymbolDef` (since 0.4), `MinimapBuilding` (since 0.3),
+  `MinimapObjectsQuery` (since 0.3), `MinimapSymbols` (since 0.4), `MinimapSymbolsQuestion` (since 0.3),
+  `MinimapSymbolsShown` (since 0.3), `MinimapWorldSymbol` (since 0.3)
 - `Core.Game.Rendering.Objects`: `IObjectPlaces`, `MapObjectRecord`, `ObjectLayer.Hide` (since 0.3),
   `ObjectLayer.NearFade`, `ObjectLayer.Records`, `ObjectVisual.Bounds`
 - `Core.Game.Rendering.Options`: `OptionsControlKind` (since 0.4), `OptionsControlKinds` (since 0.4),
@@ -3426,10 +3468,12 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.Rendering.Selection`: `ActionFact` (since 0.3), `BoxAction` (since 0.4), `BoxContent` (since 0.3),
   `BoxContentQuery` (since 0.3), `BoxContentReader` (since 0.3), `BoxExtension` (since 0.4), `BoxMember`,
   `BuildingDefaultBoxContent` (since 0.3), `CatapultBoxContent` (since 0.3), `CatapultShown` (since 0.3),
-  `ConstructionBoxContent` (since 0.3), `DepotBoxContent` (since 0.3), `DepotBoxPart.ClickGood`, `DepotBoxPart.Flags`,
-  `DepotBoxPart.List`, `FightBoxContent` (since 0.3), `FightShown` (since 0.3), `FlagBoxContent` (since 0.3),
-  `GameActions`, `GameSelection`, `GoodButtonCellQuery` (since 0.3), `HoverAnswer` (since 0.3),
-  `HoverQuestion` (since 0.3), `HoverTip` (since 0.3), `IInfoBox`, `InfoBox`, `InfoBoxExtension`,
+  `ConstructionBoxContent` (since 0.3), `CoreGameSelectionActions` (since 0.4), `CoreGameSelectionBox` (since 0.4),
+  `DepotBoxContent` (since 0.3), `DepotBoxPart.ClickGood`, `DepotBoxPart.Flags`, `DepotBoxPart.List`,
+  `FightBoxContent` (since 0.3), `FightShown` (since 0.3), `FlagBoxContent` (since 0.3), `GameActions`, `GameSelection`,
+  `GoodButtonCellQuery` (since 0.3), `HoverAnswer` (since 0.3), `HoverQuestion` (since 0.3), `HoverTip` (since 0.3),
+  `HoverTipQuery` (since 0.4), `HoverTipSource` (since 0.4), `HoverTips` (since 0.4), `IInfoBox`,
+  `ISelectionActionsRule` (since 0.4), `ISelectionBoxRule` (since 0.4), `InfoBox`, `InfoBoxExtension`,
   `InfoBoxMilitary.OrderEntry`, `InfoBoxMilitary.SoldierEntry`, `InfoBoxPart`, `InfoBoxPart<TContent>` (since 0.3),
   `InfoBoxView.AddMember`, `InfoBoxView.BuildMembers`, `InfoBoxView.Keep`, `InfoBoxView.Look`, `InfoBoxView.Member`,
   `InfoBoxView.Picture`, `InfoBoxView.SetEntries`, `InfoBoxView.SetHeadline`, `InfoBoxView.SetWorker`,
@@ -3439,11 +3483,12 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `MenuSelection.Send`, `MenuSelection.StreetClickPending`, `MenuSelection.Target`, `MenuSelection.World`,
   `MilitaryBoxContent`, `MilitaryBoxPart.Content`, `MilitaryShown` (since 0.3), `ProductSlot` (since 0.3),
   `ProductionBoxContent` (since 0.3), `SacrificeBoxContent` (since 0.3), `SacrificeButtonLook` (since 0.3),
-  `SacrificeShown` (since 0.3), `SelectionAction`, `SelectionActions` (since 0.4), `SelectionChoice` (since 0.3),
-  `SelectionFacts` (since 0.3), `SelectionKind`, `SelectionMarks` (since 0.3), `SelectionMarksQuery` (since 0.3),
-  `SelectionPick` (since 0.3), `SelectionState` (since 0.3), `SelectionTarget`, `ShipBoxContent`, `ShipBoxPart.Content`,
-  `ShipBoxPart.ShownShip`, `ShipShown` (since 0.3), `SoldierTipFacts` (since 0.3), `SoldierTipQuery` (since 0.3),
-  `WorldHits` (since 0.3)
+  `SacrificeShown` (since 0.3), `SelectionAction`, `SelectionActions` (since 0.4), `SelectionActionsLayer` (since 0.4),
+  `SelectionActionsQuery` (since 0.4), `SelectionBoxLayer` (since 0.4), `SelectionBoxQuery` (since 0.4),
+  `SelectionChoice` (since 0.3), `SelectionDecisions` (since 0.4), `SelectionFacts` (since 0.3), `SelectionKind`,
+  `SelectionMarks` (since 0.3), `SelectionMarksQuery` (since 0.3), `SelectionPick` (since 0.3),
+  `SelectionState` (since 0.3), `SelectionTarget`, `ShipBoxContent`, `ShipBoxPart.Content`, `ShipBoxPart.ShownShip`,
+  `ShipShown` (since 0.3), `SoldierTipFacts` (since 0.3), `SoldierTipQuery` (since 0.3), `WorldHits` (since 0.3)
 - `Core.Game.Rendering.Streets`: `IStreetBuoys`
 - `Core.Game.Rendering.Terrain`: `IGroundOcclusion`, `OccluderKey`, `TerrainPatternMaterial` (since 0.3)
 - `Core.Game.Sacrifices`: `ArcherAttackSpeedEffect`, `ArcherHitChanceEffect`, `BuildingArmorEffect`,

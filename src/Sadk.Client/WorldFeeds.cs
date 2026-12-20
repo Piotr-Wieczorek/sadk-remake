@@ -165,6 +165,8 @@ public sealed class WorldFeeds : IDisposable
     public void InstallEffects(MatchContext c)
     {
         int viewer = c.Local;
+        // the demolition's dust by the looks of the match's placement classes
+        if (c.Renderer.Layer<BuildingLayer>() is { } dust) dust.Looks = BuildMode.PlotLooks.For(c.Host.Named);
         effects = new Particles.SceneEffects(c.Renderer, c.Geometry, c.TickSeconds)
         {
             BuffEffects = Particles.BuildingBuffs.EffectsOf(Core.Game.Village.Kernels.BuildingBuffSet.Resolve(c.Host.Named)),

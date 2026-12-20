@@ -74,8 +74,9 @@ public sealed class RendererMod : IClientMod
 
     /// <summary>
     /// core.game's entries of the open registries (mods.md §14.5), as its client entry point registers them when the mod set
-    /// loads: the map's layers, the match's parts, the character families, the rich tips, the info boxes, the actions and
-    /// the HUD's widgets. A tool or a test that loads no client mod set registers them so, for an owner of its choice.
+    /// loads: the map's layers, the match's parts, the character families, the rich tips, the info boxes, the actions, the
+    /// HUD's widgets, the message kinds, the map scripts' interface handlers, the hover tips' sources and the placement classes'
+    /// looks. A tool or a test that loads no client mod set registers them so, for an owner of its choice.
     /// </summary>
     [Sadk.Engine.ModApi(Since = "0.4")]
     public static void RegisterEntries(Registrar to)
@@ -114,6 +115,14 @@ public sealed class RendererMod : IClientMod
         BaseMatchParts.Register(to);
         Hud.GameMenu.Register(to);
         Hud.TypedCommands.Register(to);
+        // the message list's kinds of messages (Messages::SetupSlot S 005f75a0)
+        Messages.MessageKinds.Register(to);
+        // the map scripts' requests to the interface by function (menu.*)
+        ScriptUiHandlers.Register(to);
+        // the world hover tooltip's sources in the original's order (UpdateWorldHoverTooltip S 005ef740)
+        Selection.HoverTips.Register(to);
+        // the presentation of the placement classes: tabs, icons, lifts, dust (the original's tests of the size mask's bits)
+        BuildMode.PlotLooks.Register(to);
     }
 
     static void Global(ModContext ctx, string name, RenderingServer.GlobalShaderParameterType type, Variant value) =>

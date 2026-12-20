@@ -91,6 +91,7 @@ public sealed class FrameGarbageTests
     [Fact]
     public void TheMessageListsShownRowsAreMadeOncePerRefresh()
     {
+        BaseSelection.Ensure();
         var store = new MessageStore();
         var list = new MessageListModel(store);
         for (int i = 0; i < 9; i++)

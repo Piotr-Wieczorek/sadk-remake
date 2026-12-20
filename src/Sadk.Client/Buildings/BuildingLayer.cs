@@ -119,6 +119,12 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     public Node3D? Root { get; private set; }
 
     /// <summary>
+    /// The looks of the match's placement classes (the demolition's dust by a type's classes, <see cref="BuildMode.PlotLooks"/>);
+    /// null: the base game's classes alone.
+    /// </summary>
+    public BuildMode.PlotLookSet? Looks { get; set; }
+
+    /// <summary>
     /// What feeds the layer. Set before or after a map is shown; the layer connects while a map is shown.
     /// </summary>
     public IBuildingSource? Source
@@ -492,7 +498,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         }
         // the dust (StartDemolition S 006ab840); the decal, the frame and the flag go, the building sinks with its fires
         if (r.Spawn is { } sp && map!.Registry.TryGet(BaseKinds.Building, sp.Type, out var entry) && entry.Definition is BuildingDef def)
-            particles?.OneShot(BuildingRules.DemolitionDust(def.Size), r.Base);
+            particles?.OneShot(BuildingRules.DemolitionDust(def.Size, Looks), r.Base);
         // the collapse at the building's position, unless it is hidden (vftable slot 1, S 006ab260; Hidden)
         if (!Hidden(r)) Sounds?.Play(WorldSounds.Collapse, WorldPosition(r));
         r.Construction.Drop();

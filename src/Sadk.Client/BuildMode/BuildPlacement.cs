@@ -21,6 +21,11 @@ public sealed class BuildPlacement
 {
     readonly MapRenderer renderer;
     readonly ISimHost host;
+    // the world's mod set, whose placement classes' looks (PlotLooks) the menu's tabs and help read
+    readonly NamedImplementations? named;
+
+    // the looks of the world's placement classes in the current registry (made once per set, then a lookup)
+    PlotLookSet Looks => PlotLooks.For(named);
     readonly IntentEmitter intents;
     readonly MenuSelection selection;
     readonly Func<MapPos, uint> flags;
@@ -73,6 +78,7 @@ public sealed class BuildPlacement
         this.players = players;
         this.renderer = renderer;
         this.host = host;
+        named = (host as SimHost)?.Named;
         this.intents = intents;
         this.selection = selection;
         this.flags = flags;
@@ -97,7 +103,10 @@ public sealed class BuildPlacement
         // AddCellsInRect S 006b36d0 draws nothing for a player whose active byte (+0x50) is clear. The byte changes only in
         // Player::Reset S 005bea50, before the map is shown, so no change of it needs to mark the overlay's blocks.
         if (overlay is not null)
+        {
+            overlay.Looks = Looks;
             overlay.Flags = c => players is not null && !players.IsActive(local) ? 0 : flags(c);
+        }
         else GD.PrintErr("core.game.build: the renderer has no build overlay layer; the info map shows nothing");
         markerMaterial.RenderPriority = 1;
         marker.Layers = RenderLayers.Overlays;
@@ -224,7 +233,7 @@ public sealed class BuildPlacement
         if (Entries(0) is not { } entries) return;
         selection.Mode = 2;
         direct = false;
-        menu.Open(entries, lastTab = BuildMenuModel.FirstTab(entries, 0, lastTab), BuildMenuModel.HelpKey(0));
+        menu.Open(entries, lastTab = BuildMenuModel.FirstTab(entries, 0, lastTab, Looks), BuildMenuModel.HelpKey(0, Looks));
     }
 
     /// <summary>
@@ -239,7 +248,7 @@ public sealed class BuildPlacement
         direct = true;
         cell = c;
         menuFilter = filter;
-        menu.Open(entries, lastTab = BuildMenuModel.FirstTab(entries, filter, lastTab), BuildMenuModel.HelpKey(filter));
+        menu.Open(entries, lastTab = BuildMenuModel.FirstTab(entries, filter, lastTab, Looks), BuildMenuModel.HelpKey(filter, Looks));
     }
 
     /// <summary>
@@ -260,7 +269,7 @@ public sealed class BuildPlacement
             locks.TryAnswer(host, host.World, locksQuestion, out var lockedNow) && lockedNow.Ids.Count > 0 ? type => lockedNow.Ids.Contains(type.Id) : null;
         var skipped = new List<Sadk.Engine.Registry.RegistryEntry>();
         ruled.Clear();
-        var list = BuildMenuModel.For(tribe, filter, locked, skipped, at is { } c ? b => RulesAllow(b, c) : null);
+        var list = BuildMenuModel.For(tribe, filter, locked, skipped, at is { } c ? b => RulesAllow(b, c) : null, Looks);
         rulesPending = false;
         if (at is { } cellAt && ruled.Count > 0)
         {
@@ -270,7 +279,7 @@ public sealed class BuildPlacement
             {
                 skipped.Clear();
                 ruled.Clear();
-                list = BuildMenuModel.For(tribe, filter, locked, skipped, b => RulesAllow(b, cellAt));
+                list = BuildMenuModel.For(tribe, filter, locked, skipped, b => RulesAllow(b, cellAt), Looks);
             }
             rulesPending = !known && !rules.Current;
         }
@@ -303,7 +312,7 @@ public sealed class BuildPlacement
         if (!rulesPending || !rules.Take()) return;
         rulesPending = false;
         if (!direct || !menu.Visible || cell.IsNone || Entries(menuFilter, cell) is not { } entries) return;
-        menu.Open(entries, lastTab, BuildMenuModel.HelpKey(menuFilter));
+        menu.Open(entries, lastTab, BuildMenuModel.HelpKey(menuFilter, Looks));
     }
 
     void Choose(BuildMenuEntry e)

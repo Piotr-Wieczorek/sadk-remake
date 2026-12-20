@@ -1524,9 +1524,12 @@ The in-match selection's closed sets become open registries, before the panel se
   `Refresh` writes them through the view, which writes a list or a picture only when it changed. The boxes register by
   name (`InfoBoxes.Registry`, §14.5) from core.game's client entry (`OriginalInfoBoxes`, the original's
   boxes moved as they are with their addresses); a mod's entry is its own and goes with it. The
-  choice stays the original's rule (`SelectionRules.Compute`, `MenuSelection_ComputeSelectionKind` S 006156a0, moved as it
-  is) and returns a name; a mod's choice rule (`InfoBoxes.Choices`) is asked first, the last registered first,
-  and gives a name or none to leave the choice to the next rule. Nothing changes on screen.
+  choice is the presentation rule `selection.box` (`ISelectionBoxRule`), whose base is the original's rule
+  (`SelectionRules.Compute`, `MenuSelection_ComputeSelectionKind` S 006156a0, moved as it is) and returns a name; a mod's
+  layer gives its own box's name or leaves the choice to the rule below it. The base game's boxes take their actions from
+  the presentation rule `selection.actions` (`ISelectionActionsRule`, base `SelectionRules.ActionsFor`). Both reach the menu
+  selection and its copies on the simulation thread as `SelectionDecisions`, fetched once per match. Nothing changes on
+  screen.
 - **Actions.** An action of the four buttons (`SelectionAction`, `[ModApi]`) has a name (the base game's are the original's
   `g_ActionNames`, `Action_Building_Destroy`, …, which also key the layout's failure texts `<Name>_<code>`), the
   original's number where it has one, its tooltip, its icon cell (or an own picture), red or green, whether it asks for
@@ -1835,7 +1838,11 @@ The registries, each with its key:
 | `core.game.typedCommands` | `TypedCommands.Registry` | the chat's typed commands by their line (offline), the base game's five cheats 100..500 |
 | `core.game.matchParts`, `core.game.matchServices` | `MatchParts.Registry`, `MatchServices.Registry` | a match's parts (the base game's `BaseMatchParts` below 1000, a mod's default order 1000); a match's services |
 | `core.game.matchRecords`, `core.game.matchFrames` | `MatchEvents.Records`, `MatchEvents.Frames` | a match's consumers of tick records and of frames, in the match's scope (the base game's `BaseRecordConsumers` below 1000) |
-| `core.game.infoBoxes`, `core.game.infoBoxChoices`, `core.game.infoBoxExtensions` | `InfoBoxes.Registry`, `.Choices`, `.Extensions` | the boxes by name; the choice rules, the last registered asked first; a box's extensions (`BoxExtension`: the shown part and the content's reader) |
+| `core.game.infoBoxes`, `core.game.infoBoxExtensions` | `InfoBoxes.Registry`, `.Extensions` | the boxes by name; a box's extensions (`BoxExtension`: the shown part and the content's reader); which box a selection opens is the presentation rule `selection.box` |
+| `core.game.hoverTips` | `HoverTips.Registry` | the world hover tooltip's sources in order (`HoverTipSource`), the base game's five tests of `UpdateWorldHoverTooltip` S 005ef740 100..500; the first that answers gives the tip |
+| `core.game.plotLooks` | `PlotLooks.Registry` | a placement class's presentation by the class's name (`PlotLook`: build menu tab, overlay icon, help key, info overlay lift, demolition dust, picked from the extent), read through a `PlotLookSet` of the world's classes |
+| `core.game.messageKinds` | `MessageKinds.Registry` | the message list's kinds by type (`MessageKind`: icon, sound, minimap symbol, filter entry); a type without a kind is not shown |
+| `core.game.scriptUiHandlers` | `ScriptUiHandlers.Registry` | the map scripts' requests to the interface by function (`menu.startCinematic`, …), each a `ScriptUiHandler` |
 | `core.game.selectionActions`, `core.game.boxActions` | `SelectionActions.Registry`, `.BoxActions` | the actions by name; an action added to a box (`SelectionActions.Add(ctx.Registrar, action, boxes…)` registers both) |
 | `core.game.characterFamilies` | `CharacterFamilies.Registry` | what resolves a character type's visual |
 | `core.game.buildingFlags` | `BuildingFlags.Providers` | military flag providers, the last registered asked first, then the original's rule |
@@ -1882,7 +1889,7 @@ A decision of the presentation (a query in, an answer out) is not a registry ent
 rule**: `[Slot("area.decision", Presentation = true)]` on its contract, `[SlotImplementation]` on a class of a client
 assembly, layered like a simulation rule, resolved once per mod set (`ModSet.PresentationRules`) and recorded nowhere
 ([mod-api.md](mod-api.md) M2, M11); the audio's are the first (`audio.audible`, `audio.emitterTarget`, `audio.ducking`,
-`audio.pickTrack`, `audio.battleMusic`). A moment of the presentation that mods hear is a registry of consumers read in the
+`audio.pickTrack`, `audio.battleMusic`), then the selection's (`selection.box`, `selection.actions`). A moment of the presentation that mods hear is a registry of consumers read in the
 current scope (the audio's `SoundEvents.Started`: every sound started, typed `SoundStarted`), so a consumer goes with its
 mod or scope and needs no `ctx.Own`. The registries' place among the other
 mechanisms, and what is left of them, is [mod-api.md](mod-api.md) M11.

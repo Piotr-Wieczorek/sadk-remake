@@ -159,7 +159,10 @@ public static class SelectionRules
     /// <c>NVillage::System::FindBuildingAtOrAdjacentCell</c> S 00558990: a cell with the grid bit <c>0x1</c> gives the building
     /// anchored on it; a cell with the bit <c>0x100</c> (part of a building's extent) gives the building anchored on one of its
     /// neighbours in directions 0, 1, 2 whose cell has the bit <c>0x1</c> and whose type's size has bit 2 set and bit 1 clear
-    /// (a large building).
+    /// (a large building): the placement classes' <see cref="BuildMode.PlotLook.PickedFromExtent"/>, read through the looks of
+    /// the base game's classes (<see cref="BuildMode.PlotLookSet.PickedFromExtent"/>; a mod's look of a base class counts).
+    /// [TODO] a class of a mod is not seen here: the simulation thread's code has the world as a view, which does not name its
+    /// mod set's classes.
     /// </summary>
     public static EntityId BuildingAtOrAdjacent(IWorldView world, MapPos cell)
     {
@@ -173,7 +176,7 @@ public static class SelectionRules
             if (!map.InMap(n) || (map.GridStates[n.Y * map.Width + n.X] & GridBits.Blocked) == 0) continue;
             var id = map.ObjectAt(n, CellLayer.Building);
             if (id.IsValid && world.TryGet<IBuildingView>(id, out var b) && b.Type?.Definition is BuildingDef def
-                && (def.Size & 2) == 0 && (def.Size & 4) != 0)
+                && BuildMode.PlotLooks.For(null).PickedFromExtent(def.Size))
                 return id;
         }
         return EntityId.None;

@@ -722,7 +722,7 @@ menu selection (`MenuSelection`) reads nothing of the live world on the main thr
 by the thread that holds the world with a copy of the selection (`MenuSelection.Reader`, loaded with the question's
 `SelectionState`), whose `World` is the live world: there the boxes' and the actions' reading functions run, the base game's
 and a mod's alike (`IInfoBox.Actions`, `IInfoBox.Keeps`, `SelectionAction.Availability`, `SelectionAction.Shown`,
-the rules of `InfoBoxes.Choices`; all marked `[ReadsWorld]`). The answers are plain data:
+the presentation rules `selection.box` and `selection.actions` (`SelectionDecisions`); all marked `[ReadsWorld]`). The answers are plain data:
 
 | Question | Kind | Answer | When the main thread has it |
 |---|---|---|---|

@@ -67,6 +67,23 @@ public sealed class BuildOverlayBlocks
     public int Count => blocks.Length;
 
     /// <summary>
+    /// The looks of the match's placement classes, which pick a cell's icon; null: the base game's classes alone. A new set marks
+    /// every block.
+    /// </summary>
+    public PlotLookSet? Looks
+    {
+        get => looks;
+        set
+        {
+            if (ReferenceEquals(looks, value)) return;
+            looks = value;
+            MarkAll();
+        }
+    }
+
+    PlotLookSet? looks;
+
+    /// <summary>
     /// The construction flags of a cell for the player whose overlay this is, or null: no icons. A new source marks every
     /// block.
     /// </summary>
@@ -193,7 +210,7 @@ public sealed class BuildOverlayBlocks
                 {
                     var c = new MapPos(x, y);
                     if (c == excluded) continue;
-                    int index = ConstructionIcons.IconIndex(source(c));
+                    int index = ConstructionIcons.IconIndex(source(c), looks);
                     if (index >= 0) b.Icons.Add(new Icon(c, index));
                 }
         }

@@ -47,8 +47,9 @@ public sealed class ScriptUiTests
     [Fact]
     public void ScriptSymbolsGoToTheMinimapsList()
     {
+        BaseSelection.Ensure();
         var symbols = MinimapSymbols.Read(null);
-        var p = new ScriptUiPresenter(new Core.Game.Rendering.Messages.MessageStore(), _ => true, 0) { MinimapSymbols = () => symbols };
+        var p = new ScriptUiPresenter(_ => { }, _ => true, 0) { MinimapSymbols = () => symbols };
         p.Apply(new SimEvent[] { Ui("menu.addMinimapSymbol", 2.0, 10.0, 20.0), Ui("menu.addMinimapSymbol", 2.0, -1.0, 5.0) });
         Assert.Equal(new[] { (2, 10f, 20f) }, symbols.Symbols.Select(s => (s.Type, s.X, s.Y)));
         p.Apply(new SimEvent[] { Ui("menu.removeMinimapSymbol", 2.0, 10.0, 20.0) });
@@ -58,8 +59,9 @@ public sealed class ScriptUiTests
     [Fact]
     public void WithoutAScreenACinematicEndsAtOnce()
     {
+        BaseSelection.Ensure();
         var sent = new List<IGameCommand>();
-        var p = new ScriptUiPresenter(new Core.Game.Rendering.Messages.MessageStore(), c => { sent.Add(c); return true; }, 0);
+        var p = new ScriptUiPresenter(_ => { }, c => { sent.Add(c); return true; }, 0);
         p.Apply(new SimEvent[] { Ui("menu.startCinematic"), Ui("menu.addCinematicPage", "B1_0", "B1_0_title", "1intro"), Ui("menu.updateCinematic") });
         Assert.IsType<CinematicFinished>(Assert.Single(sent));
         Assert.Equal(1, p.CinematicsSkipped);

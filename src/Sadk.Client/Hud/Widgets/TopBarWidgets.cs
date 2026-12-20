@@ -39,8 +39,8 @@ public sealed class GoodsBarWidget : IHudWidget, IGoodsBarHud
 
 /// <summary>
 /// <c>cbMessages</c> under the HUD root (<see cref="HudDropDown"/>, <c>Game::LoadFromXml</c> S 005ecaf0): the seven message
-/// filters, user values 1..7, all marked; a toggle sets the message list's filter byte of that type
-/// (<c>OnFilterButtonToggled</c> S 005f8e80).
+/// filters, user values 1..7, all marked; a toggle sets the message list's filter byte of the type whose kind names the entry
+/// (<see cref="Messages.MessageKind.FilterEntry"/>; <c>OnFilterButtonToggled</c> S 005f8e80).
 /// </summary>
 public sealed class MessageFilterWidget : IHudWidget, IMessageFilterHud
 {
@@ -55,7 +55,10 @@ public sealed class MessageFilterWidget : IHudWidget, IMessageFilterHud
     {
         var frame = hud.Frame;
         DropDown = GoodsBarWidget.DropDown(hud, checks: true);
-        DropDown.Chosen += (i, on) => frame.Need<IMessagesHud>(ElementName)?.View?.Model.SetFilter(i + 1, on);
+        DropDown.Chosen += (i, on) =>
+        {
+            if (Messages.MessageKinds.TypeOfFilterEntry(i) is int type) frame.Need<IMessagesHud>(ElementName)?.View?.Model.SetFilter(type, on);
+        };
         hud.Offer<IMessageFilterHud>(this);
     }
 }

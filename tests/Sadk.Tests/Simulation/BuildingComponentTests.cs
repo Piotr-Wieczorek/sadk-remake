@@ -105,7 +105,7 @@ public sealed class BuildingComponentTests
         // the info box of the selected building reads them through the view
         BaseSelection.Ensure();
         var target = new SelectionTarget(GameSelection.Building, s.Building.Id);
-        var kind = InfoBoxes.Choose(s.World, 0, target);
+        var kind = SelectionDecisions.Base.Box.Box(new SelectionBoxQuery(s.World, 0, target));
         var part = InfoBoxes.Read(s.World, kind, target)!;
         Assert.Equal(sections.Select(x => (x.Component, x.Title, x.Rows.Count)), part.Sections.Select(x => (x.Component, x.Title, x.Rows.Count)));
         Assert.Empty(((IWorldView)s.World).View<IComponentView>()!.SectionsOf(s.World.System<VillageSystem>().Buildings.First(b => b.Owner == 0).Id));

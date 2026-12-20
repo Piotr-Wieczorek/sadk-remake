@@ -11,7 +11,8 @@ namespace Core.Game.Rendering.Selection;
 /// <summary>
 /// An info box type of the in-match selection by name (mods.md §14.3; <c>nMenu::InfoBox</c> and its kinds, ingame-ui.md §3.6):
 /// what the selection of its name shows. The base game's are the original's boxes (<see cref="SelectionKind"/>); a mod
-/// registers its own (<see cref="InfoBoxes.Registry"/>) and a choice rule that picks it (<see cref="InfoBoxes.Choices"/>).
+/// registers its own (<see cref="InfoBoxes.Registry"/>) and a layer of <c>selection.box</c> that picks it
+/// (<see cref="ISelectionBoxRule"/>).
 /// <see cref="InfoBox"/> is a ready implementation to configure or derive from.
 /// </summary>
 [ModApi]
@@ -564,13 +565,12 @@ public sealed record BoxExtension(string Box, Func<InfoBoxPart, InfoBoxExtension
 public sealed record BoxAction(string Box, string Action);
 
 /// <summary>
-/// The info box types by name (mods.md §14.3, §14.5) and the rules that choose one for a selection: three registries. The base
-/// game's boxes (<see cref="OriginalInfoBoxes"/>) and their choice (<see cref="SelectionRules.Compute"/>) come from
-/// core.game's client entry; a mod's choice rules are asked first, the last registered first, and the original's rule answers
-/// when none of them does.
+/// The info box types by name (mods.md §14.3, §14.5) and their extensions: two registries. The base game's boxes
+/// (<see cref="OriginalInfoBoxes"/>) come from core.game's client entry; which box a selected object opens is the presentation
+/// rule <c>selection.box</c> (<see cref="ISelectionBoxRule"/>), whose base is the original's rule
+/// (<see cref="SelectionRules.Compute"/>).
 /// <code><![CDATA[
 /// ctx.Register(InfoBoxes.Registry, box.Name, box);
-/// ctx.Register(InfoBoxes.Choices, "mymod.wells", (world, local, target) => IsWell(world, target) ? "mymod.well" : null);
 /// ctx.Register(InfoBoxes.Extensions, "mymod.depotRefusals", new BoxExtension(SelectionKind.Depot, _ => new RefusalBox(), Read));
 /// ]]></code>
 /// </summary>
@@ -581,13 +581,6 @@ public static class InfoBoxes
     /// The boxes by name: an entry under a registered name replaces that box while it stands.
     /// </summary>
     public static readonly RegistryKey<IInfoBox> Registry = new("core.game.infoBoxes");
-
-    /// <summary>
-    /// The choice rules, by a name of the mod's: a rule gives the name of the box for the local player's selected object, or
-    /// null to leave the choice to the next rule (the one registered before it, at last the original's,
-    /// <see cref="SelectionRules.Compute"/>). Asked on the thread that holds the world.
-    /// </summary>
-    public static readonly RegistryKey<Func<IWorldView, int, SelectionTarget, string?>> Choices = new("core.game.infoBoxChoices", RegistryTie.Registration);
 
     /// <summary>
     /// The extensions of the boxes, by a name of the mod's (<see cref="BoxExtension"/>). Several extensions of a box stack in
@@ -644,20 +637,6 @@ public static class InfoBoxes
     /// The names registered.
     /// </summary>
     public static IReadOnlyList<string> Names => boxes.Names;
-
-    /// <summary>
-    /// The box for the local player's selected object (<c>MenuSelection_ComputeSelectionKind</c> S 006156a0): the first choice
-    /// rule that gives one, else the original's rule; null for none. On the thread that holds the world.
-    /// </summary>
-    [ReadsWorld]
-    public static string? Choose(IWorldView world, int local, SelectionTarget target)
-    {
-        var rules = RegistrySet.Current.Get(Choices).Entries;
-        for (int i = rules.Count - 1; i >= 0; i--)
-            if (rules[i].Value(world, local, target) is { } name)
-                return name;
-        return SelectionRules.Compute(world, local, target);
-    }
 
     /// <summary>
     /// The content of the box of <paramref name="name"/> for the selected object, read without a view on the thread that holds

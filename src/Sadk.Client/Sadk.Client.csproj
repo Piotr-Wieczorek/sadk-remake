@@ -17,6 +17,8 @@
     <PackageReference Include="Godot.SourceGenerators" Version="4.7.2" PrivateAssets="all" />
     <ProjectReference Include="../Sadk.Presentation/Sadk.Presentation.csproj" />
     <ProjectReference Include="../Sadk.Simulation/Sadk.Simulation.csproj" />
+    <!-- the layer classes of the presentation rules core.game's client declares (selection.box, selection.actions, …) -->
+    <ProjectReference Include="../Sadk.Slots.Generator/Sadk.Slots.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <!-- the engine's world renderer (Sadk.Presentation.Rendering): MapRenderer and the map layers build on it; the layout
        toolkit (Sadk.Presentation.Ui): every panel is built from the original's layouts with it -->

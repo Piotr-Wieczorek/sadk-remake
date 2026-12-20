@@ -8,9 +8,9 @@ namespace Core.Game.Rendering.Selection;
 
 /// <summary>
 /// The original's info boxes (<c>CreateInfoBoxes</c> S 006167b0, ingame-ui.md §3.6) as <see cref="IInfoBox"/>es: per selection
-/// kind (<see cref="SelectionKind"/>) its layout element, its members, its actions
-/// (<see cref="SelectionRules.Actions(string?, bool, bool, bool, int)"/>, <c>SetSelectionKind</c> S 00616f40) and its
-/// per-frame keep test; registered by core.game's client entry.
+/// kind (<see cref="SelectionKind"/>) its layout element, its members, its actions (<see cref="ISelectionActionsRule"/>,
+/// whose base is <see cref="SelectionRules.Actions(string?, bool, bool, bool, int)"/>, <c>SetSelectionKind</c> S 00616f40) and
+/// its per-frame keep test; registered by core.game's client entry.
 /// </summary>
 public static class OriginalInfoBoxes
 {
@@ -35,7 +35,7 @@ public static class OriginalInfoBoxes
         // kind 6 has no box: SetSelectionKind binds the attack slider to the selected building, updates its labels and shows it
         new InfoBox(SelectionKind.Attack, null, null)
         {
-            ActionsOf = s => SelectionRules.ActionsFor(SelectionKind.Attack, s),
+            ActionsOf = s => s.Decisions.Actions.Actions(new SelectionActionsQuery(SelectionKind.Attack, s)),
             OnSelected = s => s.AttackSlider.Bind(s.Target.Kind == GameSelection.Building ? s.Target.Id : EntityId.None),
         },
         // InfoBoxFight::Update S 006382e0: it stays while the selection is a building whose fight reference is valid and whose
@@ -50,7 +50,7 @@ public static class OriginalInfoBoxes
         // the build menu shows the create-building box (BuildMenuView)
         new InfoBox(SelectionKind.CreateBuilding, "infoboxCreateBuilding", null)
         {
-            ActionsOf = s => SelectionRules.ActionsFor(SelectionKind.CreateBuilding, s),
+            ActionsOf = s => s.Decisions.Actions.Actions(new SelectionActionsQuery(SelectionKind.CreateBuilding, s)),
         },
         Box(SelectionKind.Depot, "infoboxDepot", DepotBoxPart.Members, () => new DepotBoxPart()),
         // InfoBoxCatapult::Update S 006329f0: the type is no catapult (property +0xb0)
@@ -64,7 +64,7 @@ public static class OriginalInfoBoxes
         // kind 0x14 has no box of its own
         new InfoBox(SelectionKind.SacrificePanelSelect, null, null)
         {
-            ActionsOf = s => SelectionRules.ActionsFor(SelectionKind.SacrificePanelSelect, s),
+            ActionsOf = s => s.Decisions.Actions.Actions(new SelectionActionsQuery(SelectionKind.SacrificePanelSelect, s)),
         },
     };
 
@@ -83,7 +83,7 @@ public static class OriginalInfoBoxes
         new(name, element, open)
         {
             Members = members,
-            ActionsOf = s => SelectionRules.ActionsFor(name, s),
+            ActionsOf = s => s.Decisions.Actions.Actions(new SelectionActionsQuery(name, s)),
             KeepsWhen = keeps,
             Rechooses = rechooses,
         };

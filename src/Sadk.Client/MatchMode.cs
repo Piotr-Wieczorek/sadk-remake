@@ -405,7 +405,7 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         installs.Add(players, "players");
         var mapInfo = MapFacts.Of(world, PlayerTable.SlotCount);
         questions = new Questions(() => host, () => running.Shown);
-        scriptUi = new ScriptUiPresenter(messages, c => running.Submit(c).Queued, local);
+        scriptUi = new ScriptUiPresenter(m => messages.Post(m), c => running.Submit(c).Queued, local);
         // the local player's list of the view before a resync or a load into the match, its letters included (the host's world
         // brings only the host's list; a load's own list for the host replaces this one once its first record comes)
         if (activeNet?.Messages is { } kept)

@@ -712,7 +712,7 @@ api-20 and api-23, but api-23's feed registry is where a generated stream's stor
 ### 5.4 api-22: questions for availability, placement, the planner and the box choice
 
 **Built** [implemented, 395c3631, 2c766e60]. The selection's availability and shown state, the box's actions and kept
-choice, the box choice (`InfoBoxes.Choices`), placement (`PlacementRulesRefuse`), the street planner (`StreetPlan`,
+choice, the box choice (the presentation rule `selection.box`, api-34), placement (`PlacementRulesRefuse`), the street planner (`StreetPlan`,
 `StreetCursor`), the attack slider (`AttackerCounts`), the hover (`HoverQuestion`), the box contents (`BoxContentQuery`)
 and navalcombatfix's invasion button (`InvasionBlockReason`) are questions or `[ReadsWorld]` functions on the simulation
 thread. The design wanted availability as a query record; the build kept it a delegate, marked `[ReadsWorld]` and run by
@@ -882,9 +882,9 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-31 | F | world, transport and routing | L | api-17, api-13 | open |
 | api-32 | F | computer players | XL | api-3, api-19 | open |
 | api-33 | F | players, match, statistics, cheats, editor set-up | L | api-13, api-16 | open |
-| api-34 | G | selection and build mode | L | api-12, api-22 | open |
+| api-34 | G | selection and build mode | L | api-12, api-22 | partly: `selection.box` and `selection.actions` as presentation rules (`SelectionDecisions`); the hover tips' sources ordered in `core.game.hoverTips`; the placement classes' looks by name (`core.game.plotLooks`: tab, icon, help, lift, dust, the extent's pick) and the street preview by the kind's `OnWater`; left the selectable-kind registry (backlog row) |
 | api-35 | G | entities and world rendering | XL | api-23, api-21, api-12 | open |
-| api-36 | G | HUD content kinds and match screen rules | L | api-11, api-16, api-25 | open |
+| api-36 | G | HUD content kinds and match screen rules | L | api-11, api-16, api-25 | partly: message kinds (`core.game.messageKinds`), the map scripts' interface handlers (`core.game.scriptUiHandlers`); the match outcome a service (api-25) and the options sections (api-10); left the overlay kinds, the camera modes, the statistics over api-16's series and the graphics presets (backlog rows) |
 | api-37 | G | audio | M | api-12 | done: the audio system marked; `audio.audible`, `audio.emitterTarget`, `audio.ducking`, `audio.pickTrack`, `audio.battleMusic` as presentation rules (M2) with core.game's `CoreGame…` bases; `SoundStarted` through the registry `SoundEvents.Started`; the interface sounds by role (`audio/ui.xml`); `AudioService` in the set's services (`ModHost.ProvideServices`) and the match's |
 | api-38 | G | profile, host and menu | L | api-11 | open |
 | api-39 | H | map content kinds and section capabilities | XL | api-11 | done, b1e11432 |
@@ -932,7 +932,12 @@ What each open gap changes (the review's findings, in short; the files are those
   set-up capability.
 - **api-34** `Selection/*.cs`, `BuildMode/*.cs`: a selectable-kind registry (exists, owner, box, ring, bounds, ray test,
   hover tip, cell); slots `selection.box` and `selection.actions`; hover tips ordered in a registry; plot classes from
-  api-17; markers as pooled decals.
+  api-17. Built: the two slots as presentation rules (`ISelectionBoxRule`, `ISelectionActionsRule`, core.game's
+  `CoreGameSelectionBox` and `CoreGameSelectionActions`, handed to the menu selection as `SelectionDecisions`), the
+  hover tips' sources (`HoverTips.Registry`), the placement classes' looks (`PlotLooks.Registry`, read through a
+  `PlotLookSet` of the world's classes) and the street preview's water by the kind. The markers are drawn by the
+  selection ring's shader and the plots as meshes on the terrain (decided 2026-12-19), not as pooled decals. [TODO] the
+  selectable-kind registry.
 - **api-35** `Characters/*.cs`, `Buildings/*.cs`, `Clips/*.cs`, `Particles/*.cs`, `Objects/*.cs`, `Streets/*.cs`,
   `Borders/*.cs`, `Minimap/*.cs`, `FogOfWar/*.cs`, `Environment/*.cs`, `Terrain/*.cs`, `Sadk.Presentation/Rendering/*`:
   render classes and clip-event kinds as registries, building clips by name, looks as documents (M12), minimap
@@ -941,7 +946,10 @@ What each open gap changes (the review's findings, in short; the files are those
 - **api-36** `InfoMaps/*.cs`, `Messages/*.cs`, `Hud/Statistics*.cs`, `Cinematics/*.cs`, `ScriptUiPresenter.cs`,
   `MatchOutcome.cs`, `Camera/*.cs`, `Options/*.cs`: overlay kinds, message kinds, the statistics over api-16's series,
   the script interface's handlers, the match outcome as a service, camera modes, options sections and presets as
-  registries or documents.
+  registries or documents. Built: the message kinds (`MessageKinds.Registry`: icon, sound, minimap symbol, filter entry
+  per type) and the script interface's handlers (`ScriptUiHandlers.Registry`, by the request's function); the match
+  outcome is a service (api-25), the options sections a registry (api-10). [TODO] the overlay kinds, the camera modes,
+  the statistics over api-16's series (with the simulation's series), the graphics presets (the settings model).
 - **api-37** `Sadk.Presentation/Audio/*.cs`: the system marked whole; presentation slots for audibility, the emitter, the
   track and the battle music; a `SoundStarted` event; the interface sounds' names as data. Proof: a `--trace-audio` run
   before and after.
