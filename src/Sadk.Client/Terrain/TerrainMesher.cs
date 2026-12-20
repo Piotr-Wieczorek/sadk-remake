@@ -478,13 +478,48 @@ public sealed class TerrainMesher
     /// </summary>
     public IEnumerable<int> BlocksTouching(int vx0, int vy0, int vx1, int vy1)
     {
-        for (int i = 0; i < blocks.Length; i++)
+        var (c0, c1) = Run(true, vx0, vx1, open: false);
+        var (r0, r1) = Run(false, vy0, vy1, open: false);
+        return Blocks(c0, c1, r0, r1);
+    }
+
+    // the blocks of the columns c0 .. c1 - 1 and the rows r0 .. r1 - 1, row by row: the order of the blocks' array
+    IEnumerable<int> Blocks(int c0, int c1, int r0, int r1)
+    {
+        for (int row = r0; row < r1; row++)
+            for (int column = c0; column < c1; column++)
+                yield return row * Grid.Columns + column;
+    }
+
+    /// <summary>
+    /// The columns (<paramref name="alongX"/>) or rows whose blocks' lattice overlaps <paramref name="lo"/> .. <paramref name="hi"/>
+    /// along that axis, as first and end: a block overlaps a rectangle when its column and its row do, since its lattice is its
+    /// column's along x and its row's along z (the blocks lie row by row, <see cref="BuildPatches"/>). A block's lattice start and
+    /// end grow with its column and row, so those that lie wholly before make a run at the start and those wholly after one at
+    /// the end; a walk along the first row or column finds the run between them, and the blocks of the runs come out in the
+    /// order a walk of every block met them, at a cost of the columns and rows instead of the blocks (65,536 on a 1024 × 1024
+    /// map). <paramref name="open"/>: a lattice that only touches the interval at an end does not overlap.
+    /// </summary>
+    (int First, int End) Run(bool alongX, float lo, float hi, bool open)
+    {
+        int count = alongX ? Grid.Columns : Grid.Rows, stride = alongX ? 1 : Grid.Columns;
+        int first = 0;
+        while (first < count)
         {
-            var b = blocks[i];
-            int bx0 = 4 * b.X0, bx1 = 4 * b.X1 + 2, by0 = 4 * b.Y0, by1 = 4 * b.Y1;
-            if (bx1 < vx0 || bx0 > vx1 || by1 < vy0 || by0 > vy1) continue;
-            yield return i;
+            var b = blocks[first * stride];
+            float end = alongX ? 4 * b.X1 + 2 : 4 * b.Y1;
+            if (open ? end > lo : end >= lo) break;
+            first++;
         }
+        int last = first;
+        while (last < count)
+        {
+            var b = blocks[last * stride];
+            float start = alongX ? 4 * b.X0 : 4 * b.Y0;
+            if (open ? start >= hi : start > hi) break;
+            last++;
+        }
+        return (first, last);
     }
 
     /// <summary>
@@ -498,13 +533,9 @@ public sealed class TerrainMesher
         var q = Surface.ToGrid(area.MaxX, area.MinZ);
         // grid x of a vertex in an odd row is its column + 1/2: the box's columns reach half a step further down
         float u0 = MathF.Min(p.X, q.X) - 1.5f, u1 = MathF.Max(p.X, q.X) + 1, r0 = MathF.Min(p.Y, q.Y) - 1, r1 = MathF.Max(p.Y, q.Y) + 1;
-        for (int i = 0; i < blocks.Length; i++)
-        {
-            var b = blocks[i];
-            int bx0 = 4 * b.X0, bx1 = 4 * b.X1 + 2, by0 = 4 * b.Y0, by1 = 4 * b.Y1;
-            if (bx1 <= u0 || bx0 >= u1 || by1 <= r0 || by0 >= r1) continue;
-            yield return i;
-        }
+        var (c0, c1) = Run(true, u0, u1, open: true);
+        var (w0, w1) = Run(false, r0, r1, open: true);
+        return Blocks(c0, c1, w0, w1);
     }
 
     // ── One block at one level ─────────────────────────────────────────────────────────────────────────────────

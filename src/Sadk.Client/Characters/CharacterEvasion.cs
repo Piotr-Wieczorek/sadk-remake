@@ -435,6 +435,8 @@ public sealed class CharacterEvasion
         using (FrameProfile.Time("evasion.streets"))
             foreach (var (id, list) in streets)
             {
+                // a list of fewer than two figures has no pair (ResolveStreet): its street's box is not asked for
+                if (list.Count < 2) continue;
                 // [TODO] S 006ccdf0: a street without a drawn box here (a water street, drawn as buoys) counts as in view; the
                 // original tests its route spline (CStreet +8), not followed for water streets
                 if (culled && StreetBounds?.Invoke(id) is { } box && !InFrustum(box, planes)) continue;

@@ -238,12 +238,51 @@ public sealed class MapData : IDisposable
     }
 
     // a block's vertex rectangle: its cells' sample vertices and the next block's first ones
-    (int Vx0, int Vy0, int Vx1, int Vy1) BlockVertices(int bx, int by)
+    (int Vx0, int Vy0, int Vx1, int Vy1) BlockVertices(int bx, int by) =>
+        BlockVertices(Map.Width, Map.Height, Map.VertexWidth, Map.VertexHeight, bx, by);
+
+    /// <summary>
+    /// The inclusive rectangle of grid vertices of the block in column <paramref name="bx"/> and row <paramref name="by"/> of
+    /// <see cref="Blocks"/> on a map of <paramref name="width"/> × <paramref name="height"/> cells and
+    /// <paramref name="vertexWidth"/> × <paramref name="vertexHeight"/> vertices: its cells' sample vertices and the next
+    /// block's first ones.
+    /// </summary>
+    public static (int Vx0, int Vy0, int Vx1, int Vy1) BlockVertices(int width, int height, int vertexWidth, int vertexHeight, int bx, int by)
     {
-        var m = Map;
-        int x0 = bx * BlockCells, y0 = by * BlockCells, x1 = Math.Min(x0 + BlockCells, m.Width - 1), y1 = Math.Min(y0 + BlockCells, m.Height - 1);
-        return (4 * x0 + 2 * (y0 & 1), 4 * y0, Math.Min(4 * x1 + 2 * (y1 & 1), m.VertexWidth - 1), Math.Min(4 * y1, m.VertexHeight - 1));
+        int x0 = bx * BlockCells, y0 = by * BlockCells, x1 = Math.Min(x0 + BlockCells, width - 1), y1 = Math.Min(y0 + BlockCells, height - 1);
+        return (4 * x0 + 2 * (y0 & 1), 4 * y0, Math.Min(4 * x1 + 2 * (y1 & 1), vertexWidth - 1), Math.Min(4 * y1, vertexHeight - 1));
     }
+
+    /// <summary>
+    /// Fills <paramref name="into"/> (cleared first) with the indices into <see cref="Blocks"/> of the blocks whose vertex
+    /// rectangle (<see cref="BlockVertices(int, int, int, int, int, int)"/>) overlaps the inclusive rectangle of grid vertices
+    /// <paramref name="x0"/>, <paramref name="y0"/> .. <paramref name="x1"/>, <paramref name="y1"/>, ascending. A block's
+    /// vertex rectangle starts at least <c>4 × BlockCells</c> vertices per column and row further on and reaches at most two
+    /// past the next block's start, so only a band of rows and columns around the rectangle can overlap; each block of the band
+    /// is tested as a walk of every block tested it (65,536 on a 1,024 × 1,024 map, for each height change).
+    /// </summary>
+    public static void BlocksOverlapping(int width, int height, int vertexWidth, int vertexHeight, int x0, int y0, int x1, int y1,
+        List<int> into)
+    {
+        into.Clear();
+        if (x1 < 0 || y1 < 0) return;
+        const int span = 4 * BlockCells;
+        int columns = (width + BlockCells - 1) / BlockCells, rows = (height + BlockCells - 1) / BlockCells;
+        int c0 = Math.Max(0, FloorDiv(x0 - 2, span) - 1), c1 = Math.Min(columns - 1, x1 / span);
+        int r0 = Math.Max(0, FloorDiv(y0, span) - 1), r1 = Math.Min(rows - 1, y1 / span);
+        for (int by = r0; by <= r1; by++)
+            for (int bx = c0; bx <= c1; bx++)
+            {
+                var (vx0, vy0, vx1, vy1) = BlockVertices(width, height, vertexWidth, vertexHeight, bx, by);
+                if (vx1 < x0 || vx0 > x1 || vy1 < y0 || vy0 > y1) continue;
+                into.Add(by * columns + bx);
+            }
+    }
+
+    static int FloorDiv(int a, int b) => a >= 0 ? a / b : -((-a + b - 1) / b);
+
+    // the blocks a height change lays again (HeightsChanged, on the main thread): kept, filled per change
+    readonly List<int> overlapping = new();
 
     // a block's bounds, heights and the pattern ids of its cells, these refilled into the block's set before when it is given
     // (a height change makes no new set)
@@ -277,12 +316,8 @@ public sealed class MapData : IDisposable
     {
         var changed = Geometry.Surface.UpdateHeights(Map.Heights, x0, y0, x1, y1);
         if (blocks is null) return changed;
-        for (int i = 0; i < blocks.Count; i++)
-        {
-            var (vx0, vy0, vx1, vy1) = BlockVertices(blocks[i].X, blocks[i].Y);
-            if (vx1 < x0 || vx0 > x1 || vy1 < y0 || vy0 > y1) continue;
-            blocks[i] = ComputeBlock(blocks[i].X, blocks[i].Y, blocks[i].PatternIds);
-        }
+        BlocksOverlapping(Map.Width, Map.Height, Map.VertexWidth, Map.VertexHeight, x0, y0, x1, y1, overlapping);
+        foreach (int i in overlapping) blocks[i] = ComputeBlock(blocks[i].X, blocks[i].Y, blocks[i].PatternIds);
         return changed;
     }
 

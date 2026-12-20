@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Core.Game.Rendering.Buildings;
 using Core.Game.Rendering.Characters;
 using Core.Game.Rendering.LivingMap;
@@ -149,8 +150,7 @@ public sealed class WorldFeeds : IDisposable
         // the street evasion resolves only the streets in view (CCharacterMgr::Update S 00692a30)
         var frustum = new Sadk.Presentation.Rendering.FrustumPlanes();
         feed.Evasion.Frustum = () => frustum.Read(renderer.Camera);
-        if (renderer.Layer<Streets.StreetLayer>() is { } evasionStreets)
-            feed.Evasion.StreetBounds = id => evasionStreets.Node(id) is { } n ? n.GlobalTransform * n.GetAabb() : null;
+        if (renderer.Layer<Streets.StreetLayer>() is { } evasionStreets) feed.Evasion.StreetBounds = evasionStreets.WorldBounds;
         // the frames of the ships on the slipway stand beside the hulls (ShipMgr::RenderVisibleShips S 00697e70); the swell
         // phases go on from the process's last ship, as the original's global S 0088d9b0 does
         ships = new ShipFeed(characters, map.Geometry,
@@ -182,6 +182,7 @@ public sealed class WorldFeeds : IDisposable
     public void NoteMapChanges(TickRecord record)
     {
         if (record.Tick < 0 || mapChanges is not { } relay) return;
+        using var timed = FrameProfile.Time("feeds.mapNotes");
         foreach (var e in record.Events.Span)
             if (e is MapChanged mc) relay.Note(mc);
         relay.NotePatches(record.Grids.Span);
@@ -203,20 +204,9 @@ public sealed class WorldFeeds : IDisposable
         if (record.Tick >= 0 && !record.BetweenTicks && !standing)
             using (FrameProfile.Time("feeds.growth")) growth?.Step();
         using (FrameProfile.Time("feeds.objects")) Objects.Note(record.Events.Span);
-        foreach (var e in record.Events.Span)
-        {
-            using (FrameProfile.Time("feeds.objects"))
-            {
-                Objects.Apply(e);
-                buoyFires?.Apply(e);
-            }
-            using (FrameProfile.Time("feeds.buildings")) Buildings.Apply(e);
-            using (FrameProfile.Time("feeds.streets")) streets.Apply(e);
-            using (FrameProfile.Time("feeds.growth"))
-                if (!standing || e is not DepositGrowthChanged) growth?.Apply(e);
-            using (FrameProfile.Time("feeds.animals"))
-                if (characters is not null) animals.Apply(e, record.Tick, characters, map.Geometry);
-        }
+        if (FrameProfile.On) ApplyEventsTimed(record, characters);
+        else
+            foreach (var e in record.Events.Span) ApplyEvent(e, record.Tick, characters);
         using (FrameProfile.Time("feeds.buildingsLogicTick"))
             if (record.Tick >= 0 && tickSeconds > 0) renderer.Layer<BuildingLayer>()?.LogicTick(tickSeconds);
         if (record.Tick >= 0 && tickSeconds > 0) growth?.Tick(1f / tickSeconds);
@@ -232,6 +222,52 @@ public sealed class WorldFeeds : IDisposable
         using (FrameProfile.Time("feeds.growthObjects"))
             if (renderer.Layer<ObjectLayer>() is { } layer) growth?.Update(layer, map);
         using (FrameProfile.Time("feeds.buoys")) buoyFires?.Update();
+    }
+
+    // one event to the map objects, buildings, streets, deposits and animals, in that order
+    void ApplyEvent(SimEvent e, int tick, CharacterLayer? characters)
+    {
+        Objects.Apply(e);
+        buoyFires?.Apply(e);
+        Buildings.Apply(e);
+        streets.Apply(e);
+        if (!standing || e is not DepositGrowthChanged) growth?.Apply(e);
+        if (characters is not null) animals.Apply(e, tick, characters, map!.Geometry);
+    }
+
+    // ApplyEvent for every event of a record while a frame is timed (FrameProfile.On): each feed's share summed over the events
+    // and added to its part once (a scope per event and feed wrote a dictionary five times an event, some 7,500 times a frame
+    // on a late 1,024 × 1,024 match, and so slowed what it timed)
+    void ApplyEventsTimed(TickRecord record, CharacterLayer? characters)
+    {
+        long objects = 0, buildings = 0, streetTicks = 0, growthTicks = 0, animalTicks = 0;
+        int tick = record.Tick;
+        long t0 = Stopwatch.GetTimestamp();
+        foreach (var e in record.Events.Span)
+        {
+            Objects.Apply(e);
+            buoyFires?.Apply(e);
+            long t1 = Stopwatch.GetTimestamp();
+            Buildings.Apply(e);
+            long t2 = Stopwatch.GetTimestamp();
+            streets.Apply(e);
+            long t3 = Stopwatch.GetTimestamp();
+            if (!standing || e is not DepositGrowthChanged) growth?.Apply(e);
+            long t4 = Stopwatch.GetTimestamp();
+            if (characters is not null) animals.Apply(e, tick, characters, map!.Geometry);
+            long t5 = Stopwatch.GetTimestamp();
+            objects += t1 - t0;
+            buildings += t2 - t1;
+            streetTicks += t3 - t2;
+            growthTicks += t4 - t3;
+            animalTicks += t5 - t4;
+            t0 = t5;
+        }
+        FrameProfile.Add("feeds.objects", objects);
+        FrameProfile.Add("feeds.buildings", buildings);
+        FrameProfile.Add("feeds.streets", streetTicks);
+        FrameProfile.Add("feeds.growth", growthTicks);
+        FrameProfile.Add("feeds.animals", animalTicks);
     }
 
     /// <summary>

@@ -38,6 +38,23 @@ public static class FrameProfile
     /// </summary>
     public static Scope Time(object owner, string what) => new(On ? NameOf(owner.GetType(), what) : null);
 
+    /// <summary>
+    /// Adds <paramref name="ticks"/> (<see cref="Stopwatch"/> ticks the caller measured) to a part, as a scope of that length
+    /// would: for a step that runs many times a frame between other steps (a consumer's work per event of a record), which a
+    /// scope per run would time at the cost of a dictionary write each. Nothing while no frame is timed.
+    /// </summary>
+    public static void Add(string name, long ticks)
+    {
+        if (!On) return;
+        double ms = ticks * 1000.0 / Stopwatch.Frequency;
+        if (parts is { } p) p[name] = p.GetValueOrDefault(name) + ms;
+        if (watched is { } w)
+        {
+            w[name] = w.GetValueOrDefault(name) + ms;
+            if (depth == 0) watchedOuter += ms;
+        }
+    }
+
     static string NameOf(Type type, string what)
     {
         if (!names.TryGetValue((type, what), out var name)) names[(type, what)] = name = $"{type.Name}.{what}";

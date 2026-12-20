@@ -186,6 +186,25 @@ thread's exact bytes per frame, and a frame without records shows the nodes' own
 `FrameGarbageTests` count the bytes of the interface's Godot-free per-frame calls with `GC.GetAllocatedBytesForCurrentThread`,
 which stay at 0. What is still made per record is listed in `docs/known-bugs.md` ("GC: the client's garbage").
 
+### 3.5 Record consumers on the main thread
+
+The main thread takes a frame's tick records in their order (`SimDriver._Process`: `MatchEvents.Publish` for each record, then
+`PublishFrame` once); the frame log's `consumers_ms` is that time ([development.md](../development.md) "Game", `--frame-log`).
+A late match at speed 20 hands a frame several records with hundreds of events each, so what a consumer does per event or per
+record is multiplied by them, and what it does per frame is not.
+
+A consumer applies a record's own events and motion samples per record. What depends only on the state at the frame's end runs
+once, with the frame's last record (`TickRecord.MoreFollow` false: `SettlerFeed`, `EntrancePasses`, `CharacterEvasion.Tick`),
+and the earlier records keep only what that run needs (`SettlerFeed.Between`, `CharacterEvasion.CatchUp`). Mods' consumers
+(`MatchEvents`) get every record and event in order; coalescing is the consumer's own business, never the stream's.
+
+| Not per event, per record or per frame | Instead |
+|---|---|
+| a walk over every block, cell or entity of the map for one event (a plot's kept ground and a height change each tested all 65,536 terrain blocks of a 1,024 × 1,024 map) | the runs or the band of columns and rows a rectangle overlaps (`TerrainMesher.BlocksUnder`, `BlocksTouching`, `MapData.BlocksOverlapping`), or an index by cell |
+| a call into Godot for a value that changes only on an event (every street's world box, asked every frame by the street evasion) | kept and made again by the event that changes it (`StreetLayer.WorldBounds`: after a lay, or when the root moves) |
+| a lookup or a call for an item that cannot produce anything (the box of a street with fewer than two figures, which has no pair) | the cheap test first (`CharacterEvasion.Tick`) |
+| a profile scope per event (`FrameProfile.Time`: two timestamps and a dictionary write while a frame is timed) | the shares summed in locals and added once per record (`FrameProfile.Add`, `WorldFeeds.ApplyEventsTimed`) |
+
 ## 4. Decisions taken on 2026-10-15 [draft]
 
 From the maintainer's judgement during the viewer work, each recorded where it applies:
