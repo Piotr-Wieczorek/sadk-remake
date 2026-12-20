@@ -125,3 +125,20 @@ public sealed class EagerTowerUpgrades : AiTask
             }
     }
 }
+
+/// <summary>
+/// A mod's layer of the cells' validator step that counts its runs and leaves each to core.game's (AiTaskTests): the base game's
+/// direct path, taken while no mod layers a task or step, must not pass a layer by. The count is the test's (one object serves
+/// the test's one match).
+/// </summary>
+[SlotImplementation(AiTaskNames.CellValidator)]
+public sealed class CountingValidatorStep(IAiTask below) : AiTask(below)
+{
+    public int Runs { get; private set; }
+
+    public override void Run(in AiTaskContext c)
+    {
+        Runs++;
+        base.Run(c);
+    }
+}

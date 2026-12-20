@@ -1751,8 +1751,9 @@ A definition may name a group of its own in `TargetGroup` (`<Sacrifice TargetGro
 reads; `Target` still says whether the sacrifice is aimed at others (whose owner chooses a target and who is told). While a
 mod layers the rule, the order and start checks' `HasEnemy` is "has a player the rule allows", an automatic temple waits for
 an allowed target, the start command refuses another (`target-refused`) and the target chooser offers the players the rule
-allows; `SacrificeSystem.MayTarget(owner, entry, candidate)` asks it. The computer players still choose their targets
-among their enemies.
+allows; `SacrificeSystem.MayTarget(owner, entry, candidate)` asks it. The computer players' base policy
+(`ai.sacrificePolicy`) takes its candidates through the same rule (`AiSacrificeState.MayAimAt`, `HasTarget`): a player the
+rule allows in place of an enemy, so a computer player aims only where the start accepts.
 
 ### Ships
 
@@ -2188,8 +2189,12 @@ condition that should run whatever the lobby chose.
 What a projectile does where it lands is a kind (registry `military.projectileEnd`, `Core.Game.Military.IProjectileEnd`):
 the base game's three are the original's target kinds, a settler 0, a building 1 and a position 2 (`ProjectileEndNames`). A
 class derived from `ProjectileEndKind` under a name of your own, with an id of 3 or more, lands the projectiles shot with it
-(`military.ProjectileList.ShootAt(building, cell, damage, ProjectileType.Arrow, "firestorm.burn")`); it may reuse the base
-landings (`ProjectileList.LandOnSettler`, `LandOnBuilding`). The projectile is saved with its end's id.
+from a building at a cell, a settler or a building (`building.ShootAt(cell, damage, ProjectileType.Arrow, "firestorm.burn")`,
+`building.ShootAt(settler, …)`, `building.ShootAt(otherBuilding, …)`; `ProjectileList.ShootAt` with the source first); it may
+reuse the base landings (`ProjectileList.LandOnSettler`, `LandOnBuilding`). A projectile aimed at a soldier or a building is
+linked to it while it flies (the target's incoming projectiles) and unlinked as it is deleted (`ProjectileEndKind.Unlink`
+calls `ProjectileList.UnlinkTarget`); a target that goes first leaves it its end and the cell where the target stood, with
+no settler or building (`p.Target.Settler`, `p.Target.Building` none). The projectile is saved with its end's id.
 
 ```csharp
 [SlotImplementation("firestorm.burn")]
@@ -3566,6 +3571,9 @@ The moments made while wanted: the economy's `GoodDelivered`, `NeedServed`, `Dep
 village's `BuildingOccupied`, `BuildingTerritoryChanged`, `OrderUnserved` and `OrderSupplierFound`, `GoodsSpilled`,
 `ConstructionStroke`; the military's `SoldierKilled`, `AttackStarted`, `BuildingConquered`; the navy's
 `ShipConditionChanged`; the players' `PlayerLockChanged`. Each doc comment names the original's code path it comes from.
+The players' locks themselves (`PlayerTable.Locks`, the same maps as `MapScriptSystem.Locks`: `Lock`, `Unlock`, `IsLocked`
+per player, category and id) are saved with the players and in the state hash: a mod that locks a building type keeps no
+copy of its own, and a load announces no `PlayerLockChanged` for the locks it brings back.
 A moment is an edge, never a condition repeated: `OrderUnserved` comes once when an order begins to wait without a
 supplier, `OrderSupplierFound` (or the order's `SettlerOrderRemoved`) when it stops, so a view of the waiting orders keeps
 itself from the events; `VillageSystem.UnservedOrders` and `SettlerOrder.IsUnserved` hold the same state in the

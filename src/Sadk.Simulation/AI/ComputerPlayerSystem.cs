@@ -63,7 +63,10 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
 
     public VillageSystem Village => World.System<VillageSystem>();
 
-    public PlayerTable Players => World.System<PlayerTable>();
+    public PlayerTable Players => playerTable ??= World.System<PlayerTable>();
+
+    // held: the update asks it for every slot each tick (a world's systems are fixed)
+    PlayerTable? playerTable;
 
     public MilitaryConfigDef? MilitaryConfig => World.TryGetSystem<VillageSystem>(out var v) ? v.MilitaryConfig : null;
 

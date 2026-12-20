@@ -14,15 +14,15 @@ public sealed class MarkingEnd : ProjectileEndKind
 {
     public const string Name = "test.marking";
 
-    static readonly ConditionalWeakTable<World, List<(MapPos Cell, int Damage, int Tick)>> landed = new();
+    static readonly ConditionalWeakTable<World, List<(MapPos Cell, int Damage, int Tick, EntityId Target)>> landed = new();
 
-    public static List<(MapPos Cell, int Damage, int Tick)> Of(World world) => landed.GetOrCreateValue(world);
+    public static List<(MapPos Cell, int Damage, int Tick, EntityId Target)> Of(World world) => landed.GetOrCreateValue(world);
 
     public override int Id => 5;
 
     public override bool Land(MilitarySystem military, Projectile projectile)
     {
-        Of(military.World).Add((projectile.Target.Cell, projectile.Damage, military.World.Tick));
+        Of(military.World).Add((projectile.Target.Cell, projectile.Damage, military.World.Tick, TargetOf(projectile)));
         return true;
     }
 }

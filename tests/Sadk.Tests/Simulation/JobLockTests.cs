@@ -5,6 +5,7 @@ using Core.Game.Military;
 using Core.Game.Military.Barracks;
 using Core.Game.Village;
 using Sadk.Engine.Content;
+using Sadk.Engine.Simulation;
 
 namespace Sadk.Tests.Simulation;
 
@@ -62,5 +63,55 @@ public sealed class JobLockTests
         Assert.Equal(0, locks.Player);
         if (world.TryGetSystem<MapScriptSystem>(out var script)) Assert.Same(script.Locks, locks.Locks);
         else Assert.Null(locks.Locks);
+    }
+
+    /// <summary>
+    /// A mod's locks are saved with the players (the player's tail, only while the player has a lock) and are in the state hash:
+    /// a load has them back without announcing them, the reloaded save is byte-equal, and the hash of a world whose locks were all
+    /// lifted again equals the hash of one that never had one; a save without locks (as from before they were saved) loads with
+    /// none.
+    /// </summary>
+    [Fact]
+    public void AModsLocksAreSavedWithThePlayersAndHashed()
+    {
+        if (!MatchKit.Available) return;
+        var map = MatchKit.Map("MP_2P_steinfjord");
+        var world = MatchKit.Build(map, MatchKit.WithoutComputers(map));
+        var plain = MatchKit.Build(map, MatchKit.WithoutComputers(map));
+        var table = world.System<PlayerTable>();
+        var village = world.System<VillageSystem>();
+        var tower = village.Buildings.First(b => b.Owner == 0).Type!;
+        var soldier = SoldierTable.GetSoldier(village.MilitaryConfig, table[1].Tribe!, 0, 0)!.Entry!;
+        Assert.Equal(plain.ComputeStateHashes(), world.ComputeStateHashes());
+        byte[] unlocked = world.Save(world.CurrentClock);
+
+        table.Locks.Lock(0, PlayerLocks.Buildings, tower.Id);
+        table.Locks.Lock(1, PlayerLocks.Jobs, soldier.Id);
+        table.Locks.Lock(1, PlayerLocks.Buildings, tower.Id);
+        if (world.TryGetSystem<MapScriptSystem>(out var script)) Assert.Same(table.Locks, script.Locks);
+        Assert.NotEqual(plain.ComputeStateHashes(), world.ComputeStateHashes());
+
+        byte[] save = world.Save(world.CurrentClock);
+        var loaded = World.Load(world.Catalog, MatchKit.Registry, SaveGame.Parse(save, MatchKit.Registry));
+        var locks = loaded.System<PlayerTable>().Locks;
+        Assert.True(locks.IsLocked(0, PlayerLocks.Buildings, tower.Id));
+        Assert.True(locks.IsLocked(1, PlayerLocks.Jobs, soldier.Id));
+        Assert.True(locks.IsLocked(1, PlayerLocks.Buildings, tower.Id));
+        Assert.False(locks.IsLocked(0, PlayerLocks.Jobs, soldier.Id));
+        Assert.DoesNotContain(loaded.TakeEvents(), e => e is PlayerLockChanged);
+        Assert.Equal(save, loaded.Save(loaded.CurrentClock));
+        Assert.Equal(world.ComputeStateHashes(), loaded.ComputeStateHashes());
+
+        // every lock lifted: the world hashes and saves as one that never had a lock
+        locks.Unlock(0, PlayerLocks.Buildings, tower.Id);
+        locks.Unlock(1, PlayerLocks.Jobs, soldier.Id);
+        locks.Unlock(1, PlayerLocks.Buildings, tower.Id);
+        Assert.Equal(plain.ComputeStateHashes(), loaded.ComputeStateHashes());
+        Assert.Equal(unlocked, loaded.Save(loaded.CurrentClock));
+
+        // a save without locks loads with none
+        var none = World.Load(world.Catalog, MatchKit.Registry, SaveGame.Parse(unlocked, MatchKit.Registry));
+        Assert.Empty(none.System<PlayerTable>().Locks.Locked(0, PlayerLocks.Buildings));
+        Assert.Empty(none.System<PlayerTable>().Locks.Locked(1, PlayerLocks.Jobs));
     }
 }

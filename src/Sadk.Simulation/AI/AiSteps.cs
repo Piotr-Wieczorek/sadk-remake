@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.AI;
@@ -12,9 +13,13 @@ namespace Core.Game.AI;
 [SlotImplementation(AiTaskNames.CellFullMarks)]
 public sealed class CoreGameCellFullMarksStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.CellFullMarks)) c.Player.Cells.ExpireFullMarks();
+        if (AiPlayer.Due(t, p.Periods.CellFullMarks)) p.Cells.ExpireFullMarks();
     }
 }
 
@@ -24,9 +29,13 @@ public sealed class CoreGameCellFullMarksStep : AiTask
 [SlotImplementation(AiTaskNames.CellExpansion)]
 public sealed class CoreGameCellExpansionStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.CellExpansion)) c.Player.Cells.UpdateExpansion();
+        if (AiPlayer.Due(t, p.Periods.CellExpansion)) p.Cells.UpdateExpansion();
     }
 }
 
@@ -36,9 +45,13 @@ public sealed class CoreGameCellExpansionStep : AiTask
 [SlotImplementation(AiTaskNames.CellDepotCreation)]
 public sealed class CoreGameCellDepotCreationStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.DepotCreation)) c.Player.Cells.DepotCreation.Update();
+        if (AiPlayer.Due(t, p.Periods.DepotCreation)) p.Cells.DepotCreation.Update();
     }
 }
 
@@ -48,9 +61,13 @@ public sealed class CoreGameCellDepotCreationStep : AiTask
 [SlotImplementation(AiTaskNames.CellValidator)]
 public sealed class CoreGameCellValidatorStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Validator)) c.Player.Cells.UpdateValidator();
+        if (AiPlayer.Due(t, p.Periods.Validator)) p.Cells.UpdateValidator();
     }
 }
 
@@ -60,9 +77,13 @@ public sealed class CoreGameCellValidatorStep : AiTask
 [SlotImplementation(AiTaskNames.CellClearing)]
 public sealed class CoreGameCellClearingStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Clearing)) c.Player.Cells.Clearing.Update();
+        if (AiPlayer.Due(t, p.Periods.Clearing)) p.Cells.Clearing.Update();
     }
 }
 
@@ -73,9 +94,13 @@ public sealed class CoreGameCellClearingStep : AiTask
 [SlotImplementation(AiTaskNames.ExpansionResourceTarget)]
 public sealed class CoreGameExpansionResourceTargetStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.ExpansionTarget)) c.Player.ResourceAi.UpdateExpansionTarget();
+        if (AiPlayer.Due(t, p.Periods.ExpansionTarget)) p.ResourceAi.UpdateExpansionTarget();
     }
 }
 
@@ -86,7 +111,11 @@ public sealed class CoreGameExpansionResourceTargetStep : AiTask
 [SlotImplementation(AiTaskNames.ExpansionRequests)]
 public sealed class CoreGameExpansionRequestsStep : AiTask
 {
-    public override void Run(in AiTaskContext c) => c.Player.Expansion.Update(c.Tick);
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t) => p.Expansion.Update(t);
 }
 
 /// <summary>
@@ -96,9 +125,13 @@ public sealed class CoreGameExpansionRequestsStep : AiTask
 [SlotImplementation(AiTaskNames.MilitaryCreation)]
 public sealed class CoreGameMilitaryCreationStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.MilitaryCreation)) c.Player.Military.MilitaryCreation.Update();
+        if (AiPlayer.Due(t, p.Periods.MilitaryCreation)) p.Military.MilitaryCreation.Update();
     }
 }
 
@@ -108,9 +141,13 @@ public sealed class CoreGameMilitaryCreationStep : AiTask
 [SlotImplementation(AiTaskNames.MilitaryAllocation)]
 public sealed class CoreGameMilitaryAllocationStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Allocation)) c.Player.Military.Allocation.Update();
+        if (AiPlayer.Due(t, p.Periods.Allocation)) p.Military.Allocation.Update();
     }
 }
 
@@ -120,9 +157,13 @@ public sealed class CoreGameMilitaryAllocationStep : AiTask
 [SlotImplementation(AiTaskNames.MilitaryAttack)]
 public sealed class CoreGameMilitaryAttackStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.AttackSystem)) c.Player.Military.UpdateAttackSystem();
+        if (AiPlayer.Due(t, p.Periods.AttackSystem)) p.Military.UpdateAttackSystem();
     }
 }
 
@@ -132,9 +173,13 @@ public sealed class CoreGameMilitaryAttackStep : AiTask
 [SlotImplementation(AiTaskNames.MilitarySoldiers)]
 public sealed class CoreGameMilitarySoldiersStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Soldiers)) c.Player.Military.Soldiers.Update();
+        if (AiPlayer.Due(t, p.Periods.Soldiers)) p.Military.Soldiers.Update();
     }
 }
 
@@ -144,9 +189,13 @@ public sealed class CoreGameMilitarySoldiersStep : AiTask
 [SlotImplementation(AiTaskNames.MilitaryCatapults)]
 public sealed class CoreGameMilitaryCatapultsStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Catapults)) c.Player.Military.Catapults.Update();
+        if (AiPlayer.Due(t, p.Periods.Catapults)) p.Military.Catapults.Update();
     }
 }
 
@@ -157,9 +206,13 @@ public sealed class CoreGameMilitaryCatapultsStep : AiTask
 [SlotImplementation(AiTaskNames.MilitaryCatapultProduction)]
 public sealed class CoreGameMilitaryCatapultProductionStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.CatapultProduction)) c.Player.Military.Catapults.UpdateProductionEnabled();
+        if (AiPlayer.Due(t, p.Periods.CatapultProduction)) p.Military.Catapults.UpdateProductionEnabled();
     }
 }
 
@@ -169,9 +222,13 @@ public sealed class CoreGameMilitaryCatapultProductionStep : AiTask
 [SlotImplementation(AiTaskNames.MilitaryWeapons)]
 public sealed class CoreGameMilitaryWeaponsStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Weapons)) c.Player.Military.Weapons.Update();
+        if (AiPlayer.Due(t, p.Periods.Weapons)) p.Military.Weapons.Update();
     }
 }
 
@@ -181,9 +238,13 @@ public sealed class CoreGameMilitaryWeaponsStep : AiTask
 [SlotImplementation(AiTaskNames.MilitaryCoins)]
 public sealed class CoreGameMilitaryCoinsStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Coins)) c.Player.Military.Coins.Update();
+        if (AiPlayer.Due(t, p.Periods.Coins)) p.Military.Coins.Update();
     }
 }
 
@@ -193,9 +254,13 @@ public sealed class CoreGameMilitaryCoinsStep : AiTask
 [SlotImplementation(AiTaskNames.MilitaryUpgrade)]
 public sealed class CoreGameMilitaryUpgradeStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Upgrade)) c.Player.Military.Upgrade.Update();
+        if (AiPlayer.Due(t, p.Periods.Upgrade)) p.Military.Upgrade.Update();
     }
 }
 
@@ -205,9 +270,13 @@ public sealed class CoreGameMilitaryUpgradeStep : AiTask
 [SlotImplementation(AiTaskNames.MilitaryCasern)]
 public sealed class CoreGameMilitaryCasernStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Casern)) c.Player.Military.Casern.Update();
+        if (AiPlayer.Due(t, p.Periods.Casern)) p.Military.Casern.Update();
     }
 }
 
@@ -217,9 +286,13 @@ public sealed class CoreGameMilitaryCasernStep : AiTask
 [SlotImplementation(AiTaskNames.MilitaryAttackWatches)]
 public sealed class CoreGameMilitaryAttackWatchesStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.AttackWatches)) c.Player.Military.EvaluateAttackWatches();
+        if (AiPlayer.Due(t, p.Periods.AttackWatches)) p.Military.EvaluateAttackWatches();
     }
 }
 
@@ -229,9 +302,13 @@ public sealed class CoreGameMilitaryAttackWatchesStep : AiTask
 [SlotImplementation(AiTaskNames.MilitaryLimiter)]
 public sealed class CoreGameMilitaryLimiterStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Limiter)) c.Player.Military.UpdateLimiter(c.Tick);
+        if (AiPlayer.Due(t, p.Periods.Limiter)) p.Military.UpdateLimiter(t);
     }
 }
 
@@ -241,9 +318,13 @@ public sealed class CoreGameMilitaryLimiterStep : AiTask
 [SlotImplementation(AiTaskNames.ConstructionStreets)]
 public sealed class CoreGameConstructionStreetsStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Streets)) c.Player.Construction.Streets.Update();
+        if (AiPlayer.Due(t, p.Periods.Streets)) p.Construction.Streets.Update();
     }
 }
 
@@ -253,9 +334,13 @@ public sealed class CoreGameConstructionStreetsStep : AiTask
 [SlotImplementation(AiTaskNames.ConstructionStreetOptimizer)]
 public sealed class CoreGameConstructionStreetOptimizerStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.StreetOptimizer)) c.Player.Construction.StreetOptimizer.Update();
+        if (AiPlayer.Due(t, p.Periods.StreetOptimizer)) p.Construction.StreetOptimizer.Update();
     }
 }
 
@@ -265,9 +350,13 @@ public sealed class CoreGameConstructionStreetOptimizerStep : AiTask
 [SlotImplementation(AiTaskNames.ConstructionRouteOptimizer)]
 public sealed class CoreGameConstructionRouteOptimizerStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.RouteOptimizer)) c.Player.Construction.RouteOptimizer.Update();
+        if (AiPlayer.Due(t, p.Periods.RouteOptimizer)) p.Construction.RouteOptimizer.Update();
     }
 }
 
@@ -277,9 +366,13 @@ public sealed class CoreGameConstructionRouteOptimizerStep : AiTask
 [SlotImplementation(AiTaskNames.ConstructionForester)]
 public sealed class CoreGameConstructionForesterStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Forester)) c.Player.Construction.Forester.Update();
+        if (AiPlayer.Due(t, p.Periods.Forester)) p.Construction.Forester.Update();
     }
 }
 
@@ -289,9 +382,13 @@ public sealed class CoreGameConstructionForesterStep : AiTask
 [SlotImplementation(AiTaskNames.ConstructionShips)]
 public sealed class CoreGameConstructionShipsStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Ships)) c.Player.Construction.Ships.Update();
+        if (AiPlayer.Due(t, p.Periods.Ships)) p.Construction.Ships.Update();
     }
 }
 
@@ -301,9 +398,13 @@ public sealed class CoreGameConstructionShipsStep : AiTask
 [SlotImplementation(AiTaskNames.ConstructionSacrificeSite)]
 public sealed class CoreGameConstructionSacrificeSiteStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.SacrificeSite)) c.Player.Construction.SacrificeSite.Update();
+        if (AiPlayer.Due(t, p.Periods.SacrificeSite)) p.Construction.SacrificeSite.Update();
     }
 }
 
@@ -313,7 +414,11 @@ public sealed class CoreGameConstructionSacrificeSiteStep : AiTask
 [SlotImplementation(AiTaskNames.ConstructionOrders)]
 public sealed class CoreGameConstructionOrdersStep : AiTask
 {
-    public override void Run(in AiTaskContext c) => c.Player.Construction.UpdateOrders(c.Tick);
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t) => p.Construction.UpdateOrders(t);
 }
 
 /// <summary>
@@ -323,9 +428,13 @@ public sealed class CoreGameConstructionOrdersStep : AiTask
 [SlotImplementation(AiTaskNames.EconomyLockSmith)]
 public sealed class CoreGameLockSmithStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.LockSmith)) c.Player.LockSmith.Update();
+        if (AiPlayer.Due(t, p.Periods.LockSmith)) p.LockSmith.Update();
     }
 }
 
@@ -335,9 +444,13 @@ public sealed class CoreGameLockSmithStep : AiTask
 [SlotImplementation(AiTaskNames.EconomyFoodArrangement)]
 public sealed class CoreGameFoodArrangementStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Arrangements)) c.Player.FoodArrangement.Update();
+        if (AiPlayer.Due(t, p.Periods.Arrangements)) p.FoodArrangement.Update();
     }
 }
 
@@ -348,9 +461,13 @@ public sealed class CoreGameFoodArrangementStep : AiTask
 [SlotImplementation(AiTaskNames.EconomyGoodsArrangement)]
 public sealed class CoreGameGoodsArrangementStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.Arrangements)) c.Player.GoodsArrangement.Update();
+        if (AiPlayer.Due(t, p.Periods.Arrangements)) p.GoodsArrangement.Update();
     }
 }
 
@@ -360,8 +477,12 @@ public sealed class CoreGameGoodsArrangementStep : AiTask
 [SlotImplementation(AiTaskNames.EconomyProductionControl)]
 public sealed class CoreGameProductionControlStep : AiTask
 {
-    public override void Run(in AiTaskContext c)
+    public override void Run(in AiTaskContext c) => Step(c.Player, c.Tick);
+
+    // Run's work, which the direct path calls too (AiPlayer.RunBaseAlone)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void Step(AiPlayer p, uint t)
     {
-        if (c.Every(c.Player.Periods.ProductionControl)) c.Player.ProductionControl.Update();
+        if (AiPlayer.Due(t, p.Periods.ProductionControl)) p.ProductionControl.Update();
     }
 }

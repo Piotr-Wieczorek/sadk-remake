@@ -165,8 +165,8 @@ public abstract partial class MapScript
     public void AllowSoldier(int player, string soldier) => SetLock(player, PlayerLocks.Jobs, GoodEntry(soldier).Id, false);
 
     /// <summary>
-    /// The locks the script set: the player entries' own maps (<see cref="PlayerLocks"/>) are not saved, which the original's scripts
-    /// answer by setting them again in <c>onLoaded</c>; here the script's state brings them back.
+    /// The locks the script set, in the script's state: the player entries' own maps (<see cref="PlayerLocks"/>) are saved with the
+    /// players, so this list brings them back only after a load of a save from before they were.
     /// </summary>
     [Saved(Name = "core.locks")]
     List<MapScriptLock> locks = new();

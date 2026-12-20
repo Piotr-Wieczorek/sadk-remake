@@ -20,6 +20,19 @@ namespace Core.Game;
 public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContactsView
 {
     /// <summary>
+    /// The players' lock maps (<c>Player + 0x64</c>, players-victory.md §3.10): building and job types a map script or a mod
+    /// locked (<see cref="MapScript.PlayerLocks"/>, also <see cref="MapScript.MapScriptSystem.Locks"/>); saved in each player's
+    /// tail while the player has a lock, and in the state hash.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public MapScript.PlayerLocks Locks => locks ??= new MapScript.PlayerLocks(this);
+
+    MapScript.PlayerLocks? locks;
+
+    // the lock maps when made (a match without a lock makes none)
+    internal MapScript.PlayerLocks? HeldLocks => locks;
+
+    /// <summary>
     /// The simulation's player slots (<c>NLogic::System::ctor</c> S 00528360: street planners, player table and victory
     /// conditions are eight each).
     /// </summary>

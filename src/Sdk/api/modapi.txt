@@ -604,9 +604,11 @@ System.Boolean Core.Game.AI.Sacrifices.AiSacrificeState.CanUse(System.Int32 id)
 System.Boolean Core.Game.AI.Sacrifices.AiSacrificeState.EnemyShipReady { get; }
 System.Boolean Core.Game.AI.Sacrifices.AiSacrificeState.HasReadyShip(System.Boolean enemy)
 System.Boolean Core.Game.AI.Sacrifices.AiSacrificeState.HasSpottedEnemy { get; }
+System.Boolean Core.Game.AI.Sacrifices.AiSacrificeState.HasTarget(Sadk.Engine.Content.SacrificeDef def)
 System.Boolean Core.Game.AI.Sacrifices.AiSacrificeState.InvolvedInFight { get; }
 System.Boolean Core.Game.AI.Sacrifices.AiSacrificeState.IsCategoryConditionMet(System.Int32 id)
 System.Boolean Core.Game.AI.Sacrifices.AiSacrificeState.IsInProgress(System.Int32 id)
+System.Boolean Core.Game.AI.Sacrifices.AiSacrificeState.MayAimAt(Sadk.Engine.Content.SacrificeDef def, System.Int32 candidate)
 System.Boolean Core.Game.AI.Sacrifices.AiSacrificeState.NeedsResearch(System.Int32 id)
 System.Boolean Core.Game.AI.Sacrifices.AiSacrificeState.OwnShipReady { get; }
 System.Collections.Generic.IReadOnlyList<System.Int32> Core.Game.AI.Sacrifices.AiSacrificeState.InProgress { get; }
@@ -1940,7 +1942,9 @@ override System.Int32 Core.Game.Military.CoreGameBuildingEnd.Id { get; }
 override System.Void Core.Game.Military.CoreGameBuildingEnd.Unlink(Core.Game.Military.MilitarySystem military, Core.Game.Military.Projectile projectile)
 type sealed class Core.Game.Military.CoreGamePositionEnd : Core.Game.Military.ProjectileEndKind, Core.Game.Military.IProjectileEnd [SlotImplementation("military.projectileEnd.position")]
 Core.Game.Military.CoreGamePositionEnd.ctor()
+override Sadk.Engine.Simulation.EntityId Core.Game.Military.CoreGamePositionEnd.TargetOf(Core.Game.Military.Projectile projectile)
 override System.Int32 Core.Game.Military.CoreGamePositionEnd.Id { get; }
+override System.Void Core.Game.Military.CoreGamePositionEnd.Unlink(Core.Game.Military.MilitarySystem military, Core.Game.Military.Projectile projectile)
 type sealed class Core.Game.Military.CoreGameRegeneration : Core.Game.Military.IRegenerationRule [SlotImplementation()]
 Core.Game.Military.CoreGameRegeneration.ctor()
 Core.Game.Military.Regeneration Core.Game.Military.CoreGameRegeneration.Regenerate(in Core.Game.Military.RegenerationQuery query)
@@ -3478,6 +3482,7 @@ Core.Game.IHostilityRule? Core.Game.PlayerTable.Hostility { get; }
 Core.Game.IMilitarySettingsView Core.Game.PlayerTable.MilitaryOf(System.Int32 index)
 Core.Game.IPlayerView Core.Game.PlayerTable.PlayerOf(System.Int32 index)
 Core.Game.IStartLevelRule? Core.Game.PlayerTable.StartLevel { get; }
+Core.Game.MapScript.PlayerLocks Core.Game.PlayerTable.Locks { get; }
 Core.Game.Player Core.Game.PlayerTable.Item[System.Int32 index] { get; }
 Core.Game.Player Core.Game.PlayerTable.Neutral { get; }
 Core.Game.PlayerRelation Core.Game.PlayerTable.RelationOf(System.Int32 player, System.Int32 other)
@@ -7260,6 +7265,9 @@ Core.Game.Logic.Ticker Core.Game.Village.Building.Ticker { get; init; }
 Core.Game.Military.Barracks.SoldierTraining? Core.Game.Village.Building.Training { get; }
 Core.Game.Military.MilitaryComponent Core.Game.Village.Building.Military { get; }
 Core.Game.Military.Projectile Core.Game.Village.Building.ShootAt(Core.Game.Settlers.Settler target, System.Int32 damage, Sadk.Engine.Content.ProjectileType type)
+Core.Game.Military.Projectile Core.Game.Village.Building.ShootAt(Core.Game.Settlers.Settler target, System.Int32 damage, Sadk.Engine.Content.ProjectileType type, System.String end)
+Core.Game.Military.Projectile Core.Game.Village.Building.ShootAt(Core.Game.Village.Building target, System.Int32 damage, Sadk.Engine.Content.ProjectileType type, System.String end)
+Core.Game.Military.Projectile Core.Game.Village.Building.ShootAt(Sadk.Engine.Simulation.MapPos cell, System.Int32 damage, Sadk.Engine.Content.ProjectileType type, System.String end)
 Core.Game.Sacrifices.VillageSacrifice Core.Game.Village.Building.Sacrifice { get; }
 Core.Game.Settlers.Settler? Core.Game.Village.Building.SpawnWorker()
 Core.Game.Village.Building.ctor()

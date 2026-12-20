@@ -193,7 +193,7 @@ public sealed partial class VillageSystem
     /// </summary>
     public Flag? TargetFlag(SettlerOrder o)
     {
-        if (!World.TryGetSystem<StreetNetSystem>(out var net)) return null;
+        if (StreetNet is not { } net) return null;
         if (o.Flag.IsValid) return net.FlagById(o.Flag);
         if (o.Building is { } b) return net.FlagById(b.EntranceFlag);
         if (o.Street.IsValid) return net.FlagById(o.StreetFlag);
@@ -297,7 +297,7 @@ public sealed partial class VillageSystem
                 nodes.Add(f);
                 marks.Add(0);
             }
-            marks[k] |= (o.UnservedMarks & o.UnservedMarkOf(category)) != 0 ? NodeHasMarked : NodeHasUnmarked;
+            marks[k] |= o.UnservedMarks != 0 && (o.UnservedMarks & o.UnservedMarkOf(category)) != 0 ? NodeHasMarked : NodeHasUnmarked;
         }
         return nodes;
     }
@@ -500,10 +500,31 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>NNet::System::GetFlagPathCost(from, to, kind)</c> S 00667f30 (kind 0 goods, 1 walking).
     /// </summary>
-    public int FlagPathCost(Flag from, Flag to, int kind) => World.System<StreetNetSystem>().GetFlagPathCost(from, to, kind);
+    public int FlagPathCost(Flag from, Flag to, int kind) => (StreetNet ?? World.System<StreetNetSystem>()).GetFlagPathCost(from, to, kind);
 
+    /// <summary>
+    /// The building's entrance flag (<c>building +0x38</c>), null for none or without a street net.
+    /// </summary>
     public Flag? EntranceFlagOf(Building b) =>
-        b.EntranceFlag.IsValid && World.TryGetSystem<StreetNetSystem>(out var net) ? net.FlagById(b.EntranceFlag) : null;
+        b.EntranceFlag.IsValid && StreetNet is { } net ? net.FlagById(b.EntranceFlag) : null;
+
+    // the street net, held after the first question (a world's systems never change); asked per order and per supplier
+    // candidate every tick, so held as the other systems are (ResolveServices) but on first use, which may come before Start
+    StreetNetSystem? StreetNet
+    {
+        get
+        {
+            if (!streetNetAsked)
+            {
+                streetNet = World.TryGetSystem<StreetNetSystem>(out var net) ? net : null;
+                streetNetAsked = true;
+            }
+            return streetNet;
+        }
+    }
+
+    StreetNetSystem? streetNet;
+    bool streetNetAsked;
 
     /// <summary>
     /// <c>OrderSystem_CanBuildingSupply</c> S 00562440: not while the spawn cooldown runs; a store's category

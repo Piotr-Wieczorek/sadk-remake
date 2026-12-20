@@ -226,10 +226,19 @@ assignment), the base game alone does not pay for it:
   `military.soldierJobs` (`SoldierJobs.StateTable` null), `animal.wild` (`WildAnimal.UpdateAlone`),
   `military.regeneration` (`SoldierJobs.UpdateRegeneration`), `transport.goodsOrders` (the need dispatcher's
   `goodsOrdersAlone`: `GoodsOrderService`'s static steps), `net.streetUpgrade` (`StreetTraffic.UpdateAlone`: the rule's
-  answers over the parts of `StreetUpgradeQuery` they read, so the query is not built).
+  answers over the parts of `StreetUpgradeQuery` they read, so the query is not built), `ai.task` (`AiPlayer.RunBaseAlone`:
+  while every task and step of a computer player is the base game's class and its profile adds none, decided once per
+  schedule, their static steps in the schedule's order; `AiTaskTests` layers a counting step and compares every part of the
+  state hash).
+- **A search's predicate called per cell is a value type.** The flood fill (`FloodFill.Run<TPredicate>`) is compiled for a
+  predicate struct, so the computer players' flag search (`AiFlagSearch.Direct` over the sealed class) calls its tests
+  directly; a predicate of any other class goes through the interface as before (`FloodFill.Run(GridCell,
+  IFloodFillPredicate)`).
 - **A system or a configuration asked every tick is held.** `World.System<T>()` checks the thread and looks the type up
   in a dictionary on every call: a step run for every street, builder or need holds what it asks (the player table, the
-  placement classes), as the systems hold their configuration.
+  placement classes), as the systems hold their configuration; the village holds the street net for the order system's
+  target flags, its entrance flags and its path costs (`VillageSystem.StreetNet`), asked per order and per supplier
+  candidate every tick.
 - **A definition read per entity tests its exact class.** An `as` or `is` to a class that is not sealed calls the
   runtime's cast helper; a read asked for every animal of every tick (`ResourceSystem.DefOf`) tests the definition's exact
   class first and keeps the cast for any other.
@@ -264,6 +273,15 @@ by side, [measured] 2026-12-20:
 |---|---|---|---|
 | before the refactor (1d3667f9) | 35,705 | 656 | 1,751 |
 | with the direct paths of the goods orders, the street upgrade and the regeneration, the lookups held, the animal's type without the cast helper (cd48e6d0) | 35,082 (−1.7 %) | 632 | 1,895 |
+| the base of the computer players' direct path (2aff358e; a series of its own) | 35,701 | 597 | 1,849 |
+| with the computer players' direct path and the flag search's value-type predicate | 34,287 | 611 | 1,673 |
+| the base of the village's held street net (e9500f70; a series of its own) | 34,047 | 569 | 1,581 |
+| with the street net held for the order system's target and entrance flags and path costs | 33,479 | 633 | 1,645 |
+
+The held street net moves the order system's own lookups: `VillageSystem.EntranceFlagOf` 322 to 47 samples,
+`TargetFlag` 239 to 109, the soldier supplier search (`FindSoldierSupplier`, one path cost and one entrance flag per
+barracks) 1,209 to 663 (medians of three); `UpdateOrders` and `Nodes`, which gained the unserved marks in 0.4.0, stay at
+about 220 each (a byte test per order; the marks are the moments' state, not a dispatch).
 
 Single runs of one build vary by about 1,000 samples of game code and by 100 to 250 of the cast helpers (most of them
 reference stores into the settlers' lists).

@@ -48,11 +48,12 @@ public sealed class TransportTests(ITestOutputHelper output)
         }
     }
 
-    static Session? Open()
+    // the session over the shared registry, or over a registry of the test's own (its data changed, MatchKit.RegistryWith)
+    static Session? Open(Sadk.Engine.Registry.Registry? registry = null)
     {
         if (!MatchKit.Available) return null;
-        var map = MatchKit.Map(MapName);
-        var world = MatchKit.Build(map, MatchKit.WithoutComputers(map));
+        var map = registry is null ? MatchKit.Map(MapName) : MatchMaps.Load(MatchKit.Vfs, registry, MapName);
+        var world = new World(MatchKit.Catalog(), MatchKit.WithoutComputers(map), new WorldInputs(registry ?? MatchKit.Registry, map.Map));
         var net = world.System<StreetNetSystem>();
         var transport = world.System<TransportSystem>();
         var village = world.System<VillageSystem>();
@@ -137,9 +138,9 @@ public sealed class TransportTests(ITestOutputHelper output)
     }
 
     // the session with the site's requests withdrawn and the street's carrier waiting at its middle
-    static Session? OpenManned()
+    static Session? OpenManned(Sadk.Engine.Registry.Registry? registry = null)
     {
-        if (Open() is not { } s) return null;
+        if (Open(registry) is not { } s) return null;
         s.Site.Requests.ClearAll();
         for (int i = 0; i < 400 && !(s.World.System<SettlerSystem>().ById(s.Street.Carrier) is { } c && c.Cell == s.Street.Mid); i++) s.Tick();
         Assert.True(s.Street.Carrier.IsValid);
@@ -285,6 +286,31 @@ public sealed class TransportTests(ITestOutputHelper output)
         Assert.Null(p.TargetBuilding);
         Assert.False(p.HasTarget);
         Assert.True(s.Transport.IsFree(p));
+    }
+
+    /// <summary>
+    /// The carriers' look period as data (<c>GameConfigDef.Settlers.CarrierLookPeriod</c>, the executable's 20 in
+    /// <c>WaitForPackage::Update</c> S 0077ac50): with a mod's 7 the waiting carrier claims a package on its flag at its first
+    /// look in its id's phase of 7 (<c>PhaseSchedule.IsDue</c>), within 7 ticks.
+    /// </summary>
+    [Fact]
+    public void ACarrierLooksForAPackageAtTheConfiguredPeriod()
+    {
+        var registry = MatchKit.RegistryWith(r => r.Get(BaseKinds.Config, BaseKinds.GameConfigKey).As<GameConfigDef>().Settlers.CarrierLookPeriod = 7);
+        if (registry is null || OpenManned(registry) is not { } s) return;
+        var settlers = s.World.System<SettlerSystem>();
+        Assert.Equal(7, settlers.Config.Settlers.CarrierLookPeriod);
+        var carrier = settlers.ById(s.Street.Carrier)!;
+        var plank = s.Castle.OutputStock.Entries.Select(e => e.Key).First(g => g.Key.Contains("plank"));
+        var p = s.Transport.PutPackageOnFlag(s.Net.FlagById(s.Site.EntranceFlag)!, plank);
+        TickUntilAssigned(s, p);
+        Assert.NotNull(p.TargetBuilding);
+        int assigned = s.World.Tick;
+        for (int i = 0; i < 7 && !p.Carrier.IsValid; i++) s.Tick();
+        Assert.Equal(carrier.Id, p.Carrier);
+        int claimed = s.World.Tick;
+        Assert.InRange(claimed - assigned, 1, 7);
+        Assert.True(Core.Game.Settlers.Kernels.PhaseSchedule.IsDue(unchecked((uint)claimed), carrier.IdLo, 7), $"claimed at {claimed}, id phase {carrier.IdLo % 7}");
     }
 
     [Heavy]

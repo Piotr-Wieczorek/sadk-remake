@@ -9,10 +9,12 @@ namespace Core.Game.MapScript;
 /// <c>std::map&lt;int id, u8&gt;</c> per category at <c>Player + 0x64 + 12·c</c>. Category 0 holds building types
 /// (<c>menu.lockBuilding</c> / <c>unlockBuilding</c>), category 3 job types (<c>menu.lockJob</c> / <c>unlockJob</c>); categories 1 and 2
 /// are the sacrifice system's (<see cref="SacrificeSystem.LockSacrifice"/>, <see cref="SacrificeSystem.AddSacrificeOffer"/>). Map
-/// scripts are the base game's writers, a mod may write them too; the maps are neither saved nor in the checksum, and the shipped
-/// scripts set them again in <c>onLoaded</c> (the remake's map script keeps its own locks and restores them,
-/// <see cref="MapScript.ForbidBuilding"/>). Every lock or unlock that changes a map is announced as <see cref="PlayerLockChanged"/>,
-/// made while wanted.
+/// scripts are the base game's writers, a mod may write them too. The maps are the player table's (<see cref="PlayerTable.Locks"/>)
+/// and are saved with the player's remake state and in the state hash, not in the original's checksum: the original's
+/// <c>Player::Store</c> (S 005be240) writes none of them, so its locks are gone after a load until a script sets them again in
+/// <c>onLoaded</c>, as the shipped scripts do; a lock set elsewhere (a mod's, a script's in <c>onStarted</c>) was lost, and is
+/// kept here. Every lock or unlock that changes a map is announced as <see cref="PlayerLockChanged"/>, made while wanted; a
+/// loaded lock is not.
 /// </summary>
 [ModApi(Since = "0.4")]
 public sealed class PlayerLocks
@@ -96,6 +98,85 @@ public sealed class PlayerLocks
     void Changed(int player, int category, int id, bool locked)
     {
         if (Wanted) owner!.World.Emit(new PlayerLockChanged(player, category, id, locked));
+    }
+
+    /// <summary>
+    /// Whether the player has a lock in any map (what the player's tail and state hash write only then).
+    /// </summary>
+    internal bool Holds(int player)
+    {
+        for (int c = 0; c < 4; c++)
+            if (maps[player, c] is { } m)
+                foreach (var b in m.Values)
+                    if (b != 0) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The player's locks in the player's tail (<see cref="Player.Save"/>): the count of maps that hold one, per map in
+    /// category order the category, the count and the locked ids in ascending order.
+    /// </summary>
+    internal void Save(int player, SaveWriter w)
+    {
+        int held = 0;
+        for (int c = 0; c < 4; c++)
+            if (LockedCount(player, c) > 0) held++;
+        w.Count(held);
+        for (int c = 0; c < 4; c++)
+        {
+            int n = LockedCount(player, c);
+            if (n == 0) continue;
+            w.Int32(c);
+            w.Count(n);
+            foreach (var (id, b) in maps[player, c]!)
+                if (b != 0) w.Int32(id);
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Save"/>'s locks read back, set as <see cref="Restore"/> sets them (not announced).
+    /// </summary>
+    internal void Load(int player, SaveReader r)
+    {
+        for (int k = r.Count(8); k > 0; k--)
+        {
+            int c = r.Int32();
+            if ((uint)c >= 4) throw r.Fail($"player {player}: a lock map {c}");
+            for (int n = r.Count(4); n > 0; n--) Restore(player, c, r.Int32());
+        }
+    }
+
+    /// <summary>
+    /// The player's locks for the state hash, in <see cref="Save"/>'s form.
+    /// </summary>
+    internal void WriteState(int player, ChecksumWriter w)
+    {
+        for (int c = 0; c < 4; c++)
+        {
+            int n = LockedCount(player, c);
+            if (n == 0) continue;
+            w.Int32(c);
+            w.Int32(n);
+            foreach (var (id, b) in maps[player, c]!)
+                if (b != 0) w.Int32(id);
+        }
+    }
+
+    /// <summary>
+    /// Every map emptied without an announcement, for a load into the table.
+    /// </summary>
+    internal void ResetForLoad()
+    {
+        foreach (var m in maps) m?.Clear();
+    }
+
+    int LockedCount(int player, int category)
+    {
+        if (maps[player, category] is not { } m) return 0;
+        int n = 0;
+        foreach (var b in m.Values)
+            if (b != 0) n++;
+        return n;
     }
 
     /// <summary>

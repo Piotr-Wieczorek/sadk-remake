@@ -23,8 +23,9 @@ public sealed partial class Player
     /// new game), written as <c>NPlayer::Messages::Store</c> S 005c1900 writes them (<see cref="SaveMessages"/>). The remake's own
     /// <see cref="NameIsKey"/> (bool) goes into the player's tail (<see cref="TailKind"/>, keyed by the index), then the building
     /// counts (<see cref="BuildingCounts"/>: count, per type in ascending id the type id, the finished and the unfinished count),
-    /// then, only while the player has one, its relations other than <see cref="PlayerRelation.ByTeam"/> (count, per slot in
-    /// ascending order the slot and the relation's number; <see cref="PlayerTable.RelationOf"/>).
+    /// then, only while the player has one or a lock, its relations other than <see cref="PlayerRelation.ByTeam"/> (count, per
+    /// slot in ascending order the slot and the relation's number; <see cref="PlayerTable.RelationOf"/>), then, only while it
+    /// has one, its locks (<see cref="PlayerTable.Locks"/>, <c>PlayerLocks.Save</c>), which the original's record does not keep.
     /// </para>
     /// </summary>
     public void Save(SaveWriter w, IReadOnlyList<SavedMessage>? messages = null) => WriteRecord(w, messages, checksum: false);
@@ -86,8 +87,10 @@ public sealed partial class Player
             tail.Int32(unfinished);
         }
         // the relations table's row, only while the player has a relation other than by team (a match of the base game has none)
+        // or a lock follows
         int set = SetRelations();
-        if (set == 0) return;
+        bool locked = table?.HeldLocks is { } held && held.Holds(Index);
+        if (set == 0 && !locked) return;
         tail.Count(set);
         for (int i = 0; i < relations.Length; i++)
         {
@@ -95,6 +98,8 @@ public sealed partial class Player
             tail.Int32(i);
             tail.Int32(relations[i].Value);
         }
+        // the lock maps, only while the player has a lock
+        if (locked) table!.Locks.Save(Index, tail);
     }
 
     // how many slots the player has a relation to other than by team
@@ -165,6 +170,9 @@ public sealed partial class Player
             if (!PlayerTable.IsSlot(other)) throw r.Fail($"player {Index}: a relation to slot {other}");
             relations[other] = new PlayerRelation(tail.Int32());
         }
+        // the lock maps, written only while the player has a lock (a save from before has none)
+        if (tail.AtEnd || table is null) return;
+        table.Locks.Load(Index, tail);
     }
 
     /// <summary>
@@ -288,7 +296,9 @@ public sealed partial class Player
         w.Int32(Stock.TotalUnits);
         w.Int32(MobileStock.TotalUnits);
         // the relations table's row, only while one is set (a match of the base game hashes as before the table existed)
-        if (SetRelations() == 0) return;
-        foreach (var rel in relations) w.Int32(rel.Value);
+        if (SetRelations() != 0)
+            foreach (var rel in relations) w.Int32(rel.Value);
+        // the lock maps, only while the player has a lock
+        if (table?.HeldLocks is { } held && held.Holds(Index)) held.WriteState(Index, w);
     }
 }

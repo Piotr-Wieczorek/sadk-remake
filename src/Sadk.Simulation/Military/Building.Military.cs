@@ -95,6 +95,31 @@ public sealed partial class Building
         Village.World.System<MilitarySystem>().ShootAt(this, target, damage, type);
 
     /// <summary>
+    /// Shoots a projectile of <paramref name="type"/> from this building at <paramref name="cell"/> that lands with the mod's end
+    /// named <paramref name="end"/> (<see cref="ProjectileList.ShootAt(Building, MapPos, int, ProjectileType, string)"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public Projectile ShootAt(MapPos cell, int damage, ProjectileType type, string end) =>
+        Village.World.System<MilitarySystem>().ProjectileList.ShootAt(this, cell, damage, type, end);
+
+    /// <summary>
+    /// Shoots a projectile of <paramref name="type"/> from this building at <paramref name="target"/> that lands with the mod's
+    /// end named <paramref name="end"/> (<see cref="ProjectileList.ShootAt(Building, Settler, int, ProjectileType, string)"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public Projectile ShootAt(Settler target, int damage, ProjectileType type, string end) =>
+        Village.World.System<MilitarySystem>().ProjectileList.ShootAt(this, target, damage, type, end);
+
+    /// <summary>
+    /// Shoots a projectile of <paramref name="type"/> from this building at the building <paramref name="target"/> that lands
+    /// with the mod's end named <paramref name="end"/> (<see cref="ProjectileList.ShootAt(Building, Building, int,
+    /// ProjectileType, string)"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public Projectile ShootAt(Building target, int damage, ProjectileType type, string end) =>
+        Village.World.System<MilitarySystem>().ProjectileList.ShootAt(this, target, damage, type, end);
+
+    /// <summary>
     /// This building wants soldiers of the kind (a number of <see cref="MilitarySystem.Kinds"/>):
     /// <see cref="Garrisons.ChangeSoldierKind"/>.
     /// </summary>

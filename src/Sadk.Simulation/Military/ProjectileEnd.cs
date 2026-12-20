@@ -38,9 +38,10 @@ public static class ProjectileEndNames
 /// its flight time the projectile lands, then it is deleted and its links go); the end decides what landing does and which link
 /// at the target goes with the projectile. The base game's three are the original's kinds 0..2; a kind no end has lands as a
 /// position, as the original's <c>else</c> branch does. A mod adds an end under a name of its own with an id of 3 or more and
-/// shoots with it (<see cref="ProjectileList.ShootAt(Village.Building, MapPos, int, Sadk.Engine.Content.ProjectileType, string)"/>);
-/// a class with a parameterless constructor under a base name replaces that end (its id must stay the same). One object
-/// serves every match: an end keeps nothing of its own.
+/// shoots with it at a cell, a settler or a building (<see cref="ProjectileList.ShootAt(Village.Building, MapPos, int,
+/// Sadk.Engine.Content.ProjectileType, string)"/> and its overloads): the projectile then holds its target's link, and a target
+/// that goes before it lands leaves it the cell where it stood, the end kept. A class with a parameterless constructor under a
+/// base name replaces that end (its id must stay the same). One object serves every match: an end keeps nothing of its own.
 /// <code><![CDATA[
 /// [SlotImplementation("firestorm.burn")]
 /// public sealed class Burn : ProjectileEndKind
@@ -79,7 +80,8 @@ public interface IProjectileEnd
 }
 
 /// <summary>
-/// The base of a projectile end (<see cref="IProjectileEnd"/>): no target entity, lands as nothing, no link at the target.
+/// The base of a projectile end (<see cref="IProjectileEnd"/>): the target entity is the projectile's settler, else its building
+/// (none for a cell); it lands as nothing; the target forgets it as it is deleted (<see cref="ProjectileList.UnlinkTarget"/>).
 /// </summary>
 [ModApi(Since = "0.4")]
 public abstract class ProjectileEndKind : IProjectileEnd
@@ -88,13 +90,14 @@ public abstract class ProjectileEndKind : IProjectileEnd
     public abstract int Id { get; }
 
     /// <inheritdoc/>
-    public virtual EntityId TargetOf(Projectile projectile) => EntityId.None;
+    public virtual EntityId TargetOf(Projectile projectile) =>
+        projectile.Target.Settler.IsValid ? projectile.Target.Settler : projectile.Target.Building;
 
     /// <inheritdoc/>
     public virtual bool Land(MilitarySystem military, Projectile projectile) => false;
 
     /// <inheritdoc/>
-    public virtual void Unlink(MilitarySystem military, Projectile projectile) { }
+    public virtual void Unlink(MilitarySystem military, Projectile projectile) => military.ProjectileList.UnlinkTarget(projectile);
 }
 
 #pragma warning disable CS1591 // each is the original's target kind of its number (ProjectileEndNames)
@@ -120,6 +123,8 @@ public sealed class CoreGameBuildingEnd : ProjectileEndKind
 public sealed class CoreGamePositionEnd : ProjectileEndKind
 {
     public override int Id => 2;
+    public override EntityId TargetOf(Projectile projectile) => EntityId.None;
+    public override void Unlink(MilitarySystem military, Projectile projectile) { }
 }
 #pragma warning restore CS1591
 

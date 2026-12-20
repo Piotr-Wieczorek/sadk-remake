@@ -101,6 +101,31 @@ public sealed class AiSacrificeState
     }
 
     /// <summary>
+    /// Whether the player may aim the sacrifice <paramref name="def"/> at <paramref name="candidate"/>, the base policy's test of
+    /// a candidate (<see cref="AiSacrificePolicy.OriginalTargetCandidates"/>): the original's <see cref="AiPlayer.IsEnemy"/>
+    /// (<c>Player::IsEnemy</c> S 00583620: not in the script's exclusions, an enemy) with core.game's <c>sacrifice.targets</c>
+    /// alone; while a mod layers that rule (<see cref="SacrificeSystem.TargetRule"/>), a slot not in the exclusions that the rule
+    /// allows (<see cref="SacrificeSystem.MayTarget"/>), so a computer player aims only where the start lets it.
+    /// </summary>
+    public bool MayAimAt(SacrificeDef def, int candidate)
+    {
+        if (Sacrifices is not { TargetRule: not null } sacrifices || def.Entry is not { } entry) return player.IsEnemy(candidate);
+        return !player.EnemyExclusions.Contains(candidate) && sacrifices.MayTarget(player.GamePlayer.Index, entry, candidate);
+    }
+
+    /// <summary>
+    /// Whether the player has a player it may aim the sacrifice <paramref name="def"/> at: the original's
+    /// <see cref="PlayerTable.HasEnemyOf"/> (S 005bdf30) with core.game's <c>sacrifice.targets</c> alone, else the sacrifice
+    /// system's answer under the mod's rule (<see cref="SacrificeSystem.HasTarget"/>), which the order and start checks ask too.
+    /// </summary>
+    public bool HasTarget(SacrificeDef def)
+    {
+        int me = player.GamePlayer.Index;
+        if (Sacrifices is not { TargetRule: not null } sacrifices || def.Entry is not { } entry) return player.System.Players.HasEnemyOf(me);
+        return sacrifices.HasTarget(me, entry, def);
+    }
+
+    /// <summary>
     /// <c>AiSacrificeState::IsSacrificeInProgress</c> S 0059cde0: the definition is in <see cref="InProgress"/>.
     /// </summary>
     public bool IsInProgress(int id) => inProgress.Contains(id);

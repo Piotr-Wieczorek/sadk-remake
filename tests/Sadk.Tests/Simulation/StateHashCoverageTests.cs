@@ -86,6 +86,7 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
         (new(@"^AiPlayer\.Construction\.Streets\.(pathCells\[\]|plan\.)"), "the street construction's kept plan and path buffer: restarted before every use (AiStreetPlan.Restart; the original makes a new plan per call, S 005a9930), not saved"),
         (new(@"^AiPlayer\.Construction\.Building\.Search\.waterCost\.maxDepth$"), "the kept step cost's search depth, fixed when it is made"),
         (new(@"^AiPlayer\.NeedsArrangement\.(consumerSpans|holders)\[\]$"), "the need placement's kept buffers, cleared before every placement"),
+        (new(@"^AiPlayer\.schedule\.Alone$"), "the task schedule's cache, built from the profile and the slots' layers: whether the direct path runs"),
     };
 
     sealed class Probe(World world)
