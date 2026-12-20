@@ -1412,9 +1412,9 @@ named implementations, the base game's code moves into its base implementation u
     player: the ticks it held the hill). A victory condition keeps what it remembers of a player as a component of the
     player (`ComponentHolder.Player`), of the match as one of the world (`ComponentHolder.World`).
   - [TODO] the info box's rows are four closed records drawn by a closed switch (`ComponentSectionsView`): a row-kind
-    registry belongs to the presentation registries; a button's command for a player's or the world's component;
-    `IComponentStateView<TView>` snapshots published by the read model without a question (sim-boundary.md §4.4). Rows in
-    `docs/known-bugs.md`.
+    registry belongs to the presentation registries; a place in the interface and a button's command for a player's or
+    the world's component; a component's view stays a question a box asks on the simulation thread, a stream only where
+    the world's drawing needs it ([mod-api.md](mod-api.md) §5.6). Rows in `docs/known-bugs.md`.
 - **Mod states by name** [implemented, 0.4]. A state machine of the base game that a mod's piece extends (the ship's
   ferry `navy.ferry`, mission `navy.militaryMission` and expedition `navy.expedition`, the street carrier `carrier.street`,
   a mod's own settler class `NamedSettler`) takes states of the mod's own as `ModState`s: declared once by name, the mod's
@@ -1535,7 +1535,8 @@ definition, an implementation registered by name, the base game's code moved as 
   is a load error). An interface marked `[Capability]` is served by `World.Capabilities<T>()`: every system that implements
   it, in tick order, one list per world (the engine's `IEntityProvider` is one). core.game's systems still keep their own
   period counters, which are saved state, and still find each other's services with `Systems.OfType<T>()` [TODO]: each moves
-  in the round that owns its files, a counter only where the ticks it fires on are shown to be the same.
+  in the round that owns its files, a counter only where the ticks it fires on are shown to be the same
+  ([mod-api.md](mod-api.md) M2, M4).
 - **Combat and AI formulas as rules**: strike value, hit chance, reach, the attack decision and the strength estimate
   as named game rules (`MilitarySystem.Combat`, `AiPlayer` scoring), like `production.productAmount`. The sword group's
   superiority is one [implemented, sadk-remake 5778b7d]: `military.groupSuperiority` (S 005735b0), its query carrying
@@ -1792,7 +1793,9 @@ patch outside `ctx.Harmony`. The simulation's named implementations (`NamedRegis
 per catalog) are built per mod set from attributes and are not part of this.
 
 Presentation slots (a `[Slot]` rule of the presentation, layered like a simulation rule) are not built: the registries
-cover replacing and wrapping by name; a rule asked per frame with a typed query has no user yet. [TODO] with the first.
+cover replacing and wrapping by name; a rule asked per frame with a typed query has no user yet. [TODO] with the first
+([mod-api.md](mod-api.md) M2). The registries' place among the other mechanisms, and what is left of them, is
+[mod-api.md](mod-api.md) M11.
 
 ### 14.6 Kinds [implemented, 0.4.0]
 
@@ -1831,7 +1834,9 @@ The kinds built on this pattern:
 The statistics series, the projectile's ends and the chest's content are still closed numbers (docs/known-bugs.md, "Kinds
 still closed").
 
-## 15. Moddable by construction [draft, 2026-12-15: for the maintainer's talk]
+## 15. Moddable by construction [part 3 implemented; parts 1, 2 and 4 planned]
+
+The port pieces are mechanism M3 of [mod-api.md](mod-api.md), with their state; this section keeps the reasoning.
 
 **The problem.** The mod surface grows by demand. §14 and [mod-surface.md](mod-surface.md) open a choice when a mod
 needs it (the promotion order, navalcombatfix, the tester's AI mods), each as a small design of its own: a contract, its
@@ -1898,11 +1903,12 @@ layer above that floor.
 - The sweep: the generator makes a function cheap to open; the review of each one (its invariants, whether it is a hot
   path) is the work. Ordered by demand: the computer players, the village, the military first.
 
-**For the talk.**
-1. The default: open unless closed (the analyzer an error), or open when marked (the generator as a tool, the coverage a
-   report only)?
-2. Names: by what a piece does (`ai.lockSmith`) or by the original's function (`NAI::LockSmith::Update`)?
-3. Scope: the simulation first. The client's own track is the layout interpreter (§14 item 8); the same principle for
+**Decided** (the maintainer, 2026-12-17): open unless closed, the analyzer an error (mod-api.md §4, decision 3).
+
+**Open questions.**
+1. Names: by what a piece does (`ai.lockSmith`) or by the original's function (`NAI::LockSmith::Update`)? mod-api.md
+   §3.2 proposes the first, with the original's name and address in the doc comment.
+2. Scope: the simulation first. The client's own track is the layout interpreter (§14 item 8); the same principle for
    panels and widgets?
-4. A pilot: the computer players' tick (`Player::Update` S 00582af0), its eleven base tasks split into the original's
+3. A pilot: the computer players' tick (`Player::Update` S 00582af0), its eleven base tasks split into the original's
    functions with the free tool among them, as the first generated pieces, with the overhead measured?

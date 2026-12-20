@@ -1,0 +1,941 @@
+# Remake: the mod API, one mechanism per need
+
+Part of the remake design set ([README.md](README.md)). It fixes the mechanisms a mod uses to change the game, the rules
+for using them, and the plan that moves the code onto them: the design of the code review of 2026-12-17, as master builds
+it. Where the build took another shape than the design, this document states what was built. Each mechanism names what
+is still `[TODO]`; §6 is the migration plan, gap by gap (api-1 to api-43), with its state.
+
+Where the details live, so that this document does not repeat them: the mechanisms' reference for authors is
+[mods.md](mods.md) §14 (slots, components, mod states, the open registries) and §6 (settings); the openings area by area
+(military, navy, economy, computer players) are [mod-surface.md](mod-surface.md); the read model is
+[sim-boundary.md](sim-boundary.md) §4.3 and §4.4; the guide for authors is `src/Sdk/README.md`, the breaks of each version
+`src/Sdk/api/breaking.md`. This document says which mechanism serves which need, how far each is built and what comes
+next.
+
+Tags as in every document (`../design-principles.md` §9): **[implemented]** with the commit that built it, **[TODO]**,
+**[in work]** for a gap a lane is building now (its code is not on master and not described here), **[inferred]** for
+what was not checked in the code.
+
+The version: the refactor's result is **0.4.0** (master since 39f92e88). A break of the marked surface raises the minor
+in 0.x; a mod that requires `^0.3` is outside 0.4's range and is refused at load until its author raises the range
+(`LoadOrder`). 0.3.3 (f36844b2) already shipped pattern 3's breaks (§5.1).
+
+---
+
+## 1. Principles
+
+**U1. One mechanism per kind of need.** For every need there is one mechanism (§3.1), with one spelling, one stacking
+rule, one lifetime and one record in the match identity. Two mechanisms for the same job are merged; a third is a defect.
+
+**U2. Every extension has a scope and an owner; nothing is static.** A registration lives in a scope (the mod set, the
+world, the match, the editor session, a screen) and belongs to the mod that made it, by construction: found by attribute
+when the scope is built, or registered through the scope's own `Register`, which records the calling mod. Scopes drop
+their registrations when they end. No mod has to call `ctx.Own` to avoid a leak, and no registry is a mutable static.
+
+**U3. core.game uses only the front door.** The base game registers its rules, pieces, systems, kinds, components,
+parts, widgets, boxes, layers and services through the mechanisms a mod uses, at the same grain. A test fails when
+core.game constructs a registered part directly, calls a non-public member of another system, or the engine names a
+base-game thing.
+
+**U4. The base game records nothing.** A slot whose every layer is the base game's, a component nobody declares, a kind
+whose entries are all core.game's, a setting at its default: each writes nothing into the match identity, the save, the
+checksum or the state hash (`../design-principles.md` §4.3), so the base game's bytes do not change while the surface
+grows.
+
+**U5. Open by default, closed by reason.** Everything is public. A ported function is reachable unless it carries
+`[decision: closed — <reason>]` (an invariant, a format, a measured hot path). An analyzer enforces it (M14).
+
+**U6. Marked where stable, generated where regular.** The stable surface carries `[ModApi]` at class level and is kept by a
+signature baseline. Regular surfaces are written by source generators shipped in the SDK (the read model's snapshots and
+publishers, the rules' layer classes; port pieces, change streams and the surface reference to come). Hand-written code
+remains only where a generator cannot know the meaning.
+
+**U7. Hot paths pay nothing unless stacked.** A slot in a hot path is resolved once per world into a field; an unstacked
+slot is a direct call; a question asked per item in an inner loop is answered once per recompute into a table. An
+extension that costs garbage or a lookup per item in hot code is not accepted.
+
+**U8. The main thread reads records and asks questions.** The simulation runs on its own thread and clock (pattern 3,
+the maintainer, 2026-12-17; sim-boundary.md §4.3, §4.4), and nothing on the main thread reads the live world. What the
+presentation and a mod's match parts know of the game comes as tick records (events, motion samples, render inputs, grid
+patches into the grid mirror) or as answers to questions (`IWorldQuery<T>`, standing or one-shot); what they change goes
+as a command. Rules and pieces run on the simulation thread only. Every stream is proven complete by a differential
+test, and no handover costs more as the world grows.
+
+---
+
+## 2. The mechanisms
+
+| | Mechanism | A mod uses it to … | State on master |
+|---|---|---|---|
+| M1 | **Registry kinds and definitions** | define a thing or a kind of thing; set a number that belongs to content | built; closed kinds opened area by area (api-16 to api-19) |
+| M2 | **Named slots** (rules and pieces, one resolver, one layer base) | replace or wrap a decision or a behaviour by name | built (api-5 to api-7); presentation slots [TODO] |
+| M3 | **Port pieces** | reach a ported function of the original that no finer slot reaches | the analyzer built (api-3); the generator [TODO] |
+| M4 | **Systems and capabilities** | run per tick; offer or find a capability | built (api-8 in part) |
+| M5 | **Events** (one dispatcher) | react to a moment, in the tick and on the main thread | built (api-4); the missing moments [TODO] (api-27) |
+| M6 | **Operations** | act: every transition the base game makes, with its event | opened area by area; the sweep [TODO] (api-27 to api-33) |
+| M7 | **Attached state** (components, mod states, grid layers) | keep state on anything that exists | components and mod states built (api-13, api-14); grid layers [TODO] (api-15) |
+| M8 | **Records, questions and the grid mirror** (the read model) | read the game from the main thread; stream its own state | built by pattern 3; the doors for mods [TODO] (§5) |
+| M9 | **Commands** | add a player action, or wrap one | built; ownership as a declaration and one wire form [TODO] |
+| M10 | **Settings** (one declaration, one descriptor) | make a value a startup, match or user choice | built (api-10 in part); the slot scope [TODO] |
+| M11 | **Presentation registries and services** (scoped, owned) | add, replace or wrap a presentation part | built (api-11, api-12) |
+| M12 | **Layouts, widgets, intents and looks** | change or add UI elements and how kinds of things look | layouts and intents built; widget kinds in part; looks [TODO] |
+| M13 | **Lifecycle and packaging** | load, get ready, unload; ship code, data and assets | built (api-9); one `Mod.props` [TODO] (api-43) |
+| M14 | **Surface stability and tooling** | know what is stable; be told when it breaks | built (api-1 to api-3); the generated reference [TODO] (api-43) |
+
+Harmony stays the last resort, visible in the match identity (mod-surface.md P7 to P10).
+
+### M1. Registry kinds and definitions
+
+**Built.** The registry with its kinds and three data sub-stages in C#, XML and Lua (mods.md §6.3, §14.1): `defs/*.xml`
+with `parent` and `<Update>`, and `<FinalFixes>` [implemented, 0.4.0, 2529c606]; typed attached sections on a definition
+(`Def.Attached`); the registry frozen and checksummed. A definition names the pieces it uses by `SlotUse` fields, each
+marked with the piece registry it names (`[SlotOf]`: a building's work behaviour and placement rules, a sacrifice's
+effect, a computer player's tasks, a good's settler class, every definition's components; `Sadk.Engine/Registry/Def.cs`,
+`Sadk.Engine/Content/*Def.cs`). One check, `SlotUses.Check`, reports an unknown name, a duplicate or a contract's
+parameter problem for every definition of every kind, a mod's own kind included [implemented, e7a44760]. The base names
+(`work.*`, `settler.*`, the computer players' base tasks, the sacrifice effects) are core.game's: its final fixes write
+them into the definitions (`CoreGameMod.FinalFixes`, `Sadk.Simulation/CoreGameMod.cs`), so the engine names no base-game
+piece; the registry checksum changed with it (the maintainer, 2026-12-19), and a save of 0.3 loads with the match
+identity's warning.
+
+**Kinds of behaviour, as built.** The design proposed a kind entry per kind of thing (`StreetKindDef`, `SoldierKindDef`)
+carrying flags and slot names. Where the members of a kind differ by what they do, the build makes the kind a **piece
+registry**: the base game's members are core.game's pieces under their names, a mod's member is a piece of its own after
+them, and what a member needs as data are fields of the definitions that name it by `SlotUse`. Master has 22 piece
+registries beside 23 rules (`[Slot(…, Pieces = true)]`): the settler classes, work behaviours, job step kinds, sacrifice
+effects, victory conditions, garrison policies, placement rules, component types, command handlers, the computer
+players' tasks, the village's orders and production, and the transport's and the navy's pieces. A kind that is only
+data (no behaviour of its own) stays a registry kind with its definitions. The rules for a kind are mods.md §14.6; api-16 applied them to the
+order categories, the sacrifice modifiers, the building buffs and the expansion producers (6b8e9edb).
+
+**Rules.**
+- A new `enum` over content is a review finding; so is a literal id compared in code. Enums stay only for contracts
+  nobody extends (the original's state codes below `ModStates.First`, file formats, wire tags), and say so in their doc
+  comment (`[decision: closed — format]`).
+- Data on a type: a subclass (`type=`) when the kind is a different thing; an attached section when code adds facets to
+  existing kinds; a component (M7) when it is state per instance.
+- A tunable value is never `const` (`../design-principles.md` §4.7): an exe constant that belongs to content is a
+  definition or config field with the exe's value as its default and its address in the doc comment, written so that
+  the base checksum does not change; a policy number per match is a slot parameter or a setting (M10).
+
+**[TODO].**
+- The kinds still closed as enums or integer codes: api-16's remainder (statistics series, projectile ends, chest
+  contents, a full abstract order target) and api-17 to api-19 (placement classes, street kinds, soldier kinds, ship
+  types).
+- Defaults as data (api-19): the computer players', the military's, the gatherers', the homes' and the animals'
+  constants.
+- core.game's literal-id tables are C# (`GoodRulesDef.AttachOriginalRules`, `AiGoodRolesDef.AttachOriginalRoles`, called
+  from `CoreGameMod`): they become data-stage records keyed by key.
+
+### M2. Named slots: rules and pieces
+
+**Built** [implemented, 2cbe54e0, e7a44760; mods.md §14 item 7].
+- **One concept.** A slot is a name bound to a contract interface. `[Slot("area.decision")]` on the interface declares a
+  **rule**: one name, a pure contract, stacked in layers. `[Slot("registry", Pieces = true)]` declares a **piece
+  registry**: many names, chosen by data (a `SlotUse`) or used by name. `[SlotImplementation("name")]` on a class
+  registers an implementation (`Sadk.Engine/Simulation/Rules/SlotAttributes.cs`).
+- **One resolver**, `SlotSet` (`Rules/SlotSet.cs`), behind `RuleSet` and `NamedImplementations`: one discovery, one
+  `Setting=` switch, one per-match rebuild, one record in the match identity, one set of diagnostics. A class with both
+  constructors wraps when something is below and replaces otherwise (decision 2).
+- **One layer base**, `Layer<TContract>` (`Rules/Layer.cs`, `Below`); `StackedRule<T>`, `StackedPiece<…>` and
+  `CommandHandler<T>` derive from it.
+- **Generated layers.** `Sadk.Slots.Generator` writes every rule interface's layer class beside it (`FooLayer` for
+  `IFooRule`: one public virtual per member, each asking `Below`); a member a rule gains reaches below without an edit of
+  any layer. The SDK ships the generator (`src/Sdk/Mod.props`, `analyzers/`).
+- **Handles.** `world.Rules.Slot<T>()` gives a `RuleSlot<T>` (`Top`, `IsBase`), fetched once in a system's `Start`. A
+  piece is found by its name (`NamedImplementations.TryGet`) or by the `SlotUse` of the definition that names it.
+- **One spelling.** The old names (`[GameRule]`, `[Rule]`, `[NamedContract]`, `[Named]` and the attributes derived from
+  it) are deprecated: a mod using them loads and runs in 0.4, the load logs it, the game's start names it, and the
+  compiler warns (SADK0005; `Sadk.Engine/Mods/DeprecatedNames.cs`; the test mod `OldNamesMod`) [implemented, e7a44760].
+- **Base implementations** carry the prefix `CoreGame…` (decision 4).
+
+**Rules.** A rule over a piece when the input is computable before the choice without side effects; a piece when the
+choice reads the world, has steps or keeps an order of effects (mod-surface.md §2). A rule's query is a
+`readonly record struct` of ids, values and view interfaces; it holds no state and draws no number. A slot grows by a
+member only when it answers the same question more fully. Names: `area.decision` for the engine's and core.game's,
+`<mod id>.…` for a mod's.
+
+**[TODO].**
+- **Services between systems are slots.** core.game's systems still find each other's services by type, about thirty
+  sites of `OfType<T>().FirstOrDefault()` or `System<IFoo>()` (`Sadk.Simulation/Settlers/SettlerSystem.Services.cs` the
+  most): each becomes a named slot registered by the owning system (decision seams stack, event seams are events), in the
+  round that owns its files (api-28 to api-33).
+- **Presentation slots** (a `[Slot]` rule declared in a client assembly, resolved per mod set in the presentation
+  catalog, never in the match identity): not built, no user yet; with the first (mods.md §14.5).
+- Two rules' queries carry concrete simulation classes: `BuilderFinishedQuery(Building, Constructor, VillageSystem)`
+  (`Sadk.Simulation/Settlers/BuilderFinishedRule.cs`; the rule also acts: it unlinks or sends the builder) and
+  `AiAttackQuery(int, Building, AiProfileDef, float)` (`Sadk.Simulation/AI/Military/AiMilitaryRules.cs`). §5.3.
+
+### M3. Port pieces: the generated floor
+
+**Purpose.** Make every ported function of the original reachable at its own grain, so that no mod waits for someone to
+open it (mods.md §15).
+
+**Built.** The rule half [implemented, 527f81c8]: the analyzer `src/Sadk.Analyzers` reports, as the error SADK1001, a
+method of core.game's simulation that cites an `S` address and is neither visible to a mod nor marked
+`[decision: closed — <reason>]` (decision 3: open by default, the analyzer an error). The closed ports of the day it
+came are listed in `src/Sadk.Analyzers/OpenByDefault.suppressions.txt` (864 lines), a list that only shrinks; a line
+that names no closed port any more is the warning SADK1002.
+
+**[TODO].**
+- The generator: `[Port("ai.lockSmith", "S 0058d130")]` on a method of a system makes it a stackable piece; the
+  generator writes the contract, its layer, the registration and the call site's dispatch; unstacked, the call is
+  direct behind one test of a static field (U7). No `PortAttribute` exists on master.
+- Bundled tasks and systems split along the original's calls, keeping the order (proven on the regression capture);
+  the computer players' tick first (mods.md §15 "Open questions").
+- A coverage report per area of sadk-resurrected `docs/sim/`: cited functions, reachable, closed with a reason,
+  unreachable.
+
+**Rules.** One ported function, one piece, named by what it does, the original's name and address in the doc comment.
+Port pieces are reachable but unmarked by default; the ones mods use get `[ModApi]` and a baseline line. A finer slot is
+still built where a choice inside the function matters: the port piece is the floor, not the ceiling.
+
+### M4. Systems and capabilities
+
+**Built** [implemented, 2cbe54e0].
+- `[SimSystem(id, After, Before, Replaces, Setting)]` places a system in the tick; `Replaces` takes another's slot
+  (mods.md §14.4).
+- `Every = N` runs the update on the ticks whose number is a multiple of N (the phase from `World.Tick`, which a save
+  keeps; N below 1 is a load error).
+- A system's `[MatchSetting]` and `[StartupSetting]` properties take their values per match, as a slot's do (2529c606).
+- An interface marked `[Capability]` is served by `World.Capabilities<T>()`: every system that implements it, in tick
+  order, one cached list per world (`Sadk.Engine/Simulation/World.Capabilities.cs`; the engine's `IEntityProvider` is
+  one).
+
+**Rules.** A system's own decisions are slots (M2) or port pieces (M3), not virtual members of the system. A mod's own
+match state on its system is `[Saved]`.
+
+**[TODO].**
+- `OnWorldDropped`: no caller until the session drops a world in one place (today each maker of a `SimHost` lets its
+  world go: the match mode, the editor's worlds, replays, the headless commands).
+- core.game's systems still count their own periods (saved state) and find each other's services by type (M2): each
+  moves in the round that owns its files, a counter only where the ticks it fires on are shown to be the same.
+
+### M5. Events
+
+**Built** [implemented, 72621dd0; mods.md §14].
+- **One dispatcher**, `EventDispatcher` (`Sadk.Engine/Simulation/EventDispatcher.cs`), used by the world (`World.On`) and
+  the match (`MatchContext.Events`, `Sadk.Client/MatchEvents.cs`): a handler of a type also gets the events of its
+  derived types (a handler of `EntityRemoved` gets a `BuildingRemoved`), in subscription order; `On<T>` returns an
+  `IEventSubscription`; after the first delivery of a type a delivery allocates nothing (`EventDispatcherTests`).
+- **Three channels, three purposes.** `SimEvent`s are moments of the simulation, handled in the tick on the simulation
+  thread (`World.On`; a handler may change the world, never a Godot object). The same records reach the main thread
+  after their tick through `MatchContext.Events` (in record order, after the base game's consumers; a handler that
+  throws is reported and removed). Intents (`[On]` listeners) are the flow of screens and never carry a moment of the
+  game.
+- Events enter neither checksum nor save; emission never depends on listeners.
+- The render-input change events (`SettlerRenderInputsChanged`, `BuildingRenderInputsChanged`, …) reach only the tick
+  record's consumers, not the in-tick handlers: they state what the tick left, they are no moment of the game (M8).
+
+**Rules.** Every operation emits its event (mod-surface.md P16). Names: subject first, past tense (`BuildingCompleted`).
+A moment is vetoed by a rule's `Allows` or a piece step's `Accepts`, never by an event.
+
+**[TODO].** The missing moments, each with its address (api-27): `GoodDelivered`, `NeedServed`, `DepositHarvested`,
+`DepositSown`, `BuildingOccupied`, `TerritoryChanged`, `OrderUnserved`, `GoodsSpilled`, `ConstructionStroke`,
+`SoldierKilled`, `AttackStarted`, `BuildingConquered`, `PlayerRelationChanged`, `PlayerTeamChanged`, `PlayerLockChanged`,
+`ShipConditionChanged`. None exists on master.
+
+### M6. Operations
+
+**Built** where rounds opened them: `ChangeType`, `SendOut`, `ShootAt`, `TakeDamage`, the navy's mission and cargo
+operations, `ChangeProfession` (mod-surface.md §2, §4).
+
+**Rules** (`../design-principles.md` §4.7, mod-surface.md P14). Everything is public, with the state roles of P14: a
+**transition** is an operation that emits its event; a **link** is a pair of operations that set both sides; **free
+state** has a public setter; a **cache** is `[Derived]` and private; a **cursor** is readable, its order opened as a
+slot. An operation lives on the system that owns the state, with a friendly form on the object; static bags of
+operations (`MapOperations`) move onto their owners. Ambient modes become parameters (`PlaceOptions` for placing).
+
+**[TODO].** The sweep, area by area, removing lines from the analyzer's suppression file (api-27 to api-33): the
+editor's set-up operations and `MapOperations` (`Sadk.Simulation/MapScript/MapOperations.cs`) are still internal
+statics; placing keeps its ambient fields.
+
+### M7. Attached state
+
+**Built.**
+- **Components on every entity, player and the world** [implemented, 72621dd0; mods.md §14.2]. The world's component
+  store (`ComponentStore`, `World.Components`, `Sadk.Engine/Simulation/ComponentStore.cs`) keys a component's state by
+  its holder (`ComponentHolder.Entity(kind, id)`, `.Player(index)`, `.World`). A component type
+  (`[ComponentType("name")]`, `IComponentType`) is declared on a definition (`Def.Components`), attached to every entity
+  of a kind (`AttachTo`) or attached by operation (`Attach`, `Ensure`, `Detach`). States are ticked in a fixed order,
+  saved, checksummed and state-hashed by name in one block written only while one exists, removed with their entity.
+  The shipped mods keep their state on it (Archery, Guild, WarehouseBan, NavalCombatFix, BuilderProfession, Hill).
+- **Mod states by name** [implemented, 72621dd0]. A state machine a mod's piece extends (the ship's ferry, mission and
+  expedition, the street carrier, a mod's own settler class) takes states of the mod's own as `ModState`s
+  (`new ModState("fleet.docked")`), numbered by the name alone: `ModStates.First` (0x100) plus the low 30 bits of the
+  name's FNV-1a hash (`ModStates.IdOf`). A number is the same in every load order and mod set; the catalog's load reports
+  two names of one number as an error (`SimulationCatalog`, `ModStates.Check`). The design wanted numbers given at load
+  from the sorted names and saved by name; the hash needs no record in the save and keeps the original's four bytes.
+- **`[Saved]`** keeps a mod's own match state on its system.
+
+**[TODO].**
+- The soldiers' state machine has no handler a mod's piece extends, so no mod states: with the soldier kinds (api-30,
+  after api-18).
+- Components on screen (§5.6): the row kinds, a place for a player's and the world's components, a component's view on
+  the main thread.
+- **Grid layers are declared** (api-15): one registry for the map's layers and the published grids (name, element type,
+  per player or global, saved, checksummed, published as patches); the original's grids its first entries; player
+  slices sized to the match. Today the map's grids are fixed fields of `MapSystem`; a mod can name a layer in
+  `MapChanged` but not own one.
+
+### M8. Records, questions and the grid mirror: the read model
+
+**Built** by pattern 3 (sim-boundary.md §4.3, §4.4) and its review rounds; §5.1 lists the parts. The main thread reads
+the tick records, keeps its own copies of what it draws, reads the grids from the grid mirror and asks questions; the
+facade `ShownWorld` refuses a live read while the simulation thread runs. A mod has two doors today: `MatchContext.Events`
+for the records' events and `MatchContext.Ask` for a one-shot question; a mod's system that implements
+`IRenderInputSource` streams its own entities' state as change events by hand.
+
+**Rules.** A question is a record of plain data whose `Answer` is pure (no draw, no id, no cache the checksum covers);
+code that runs on the simulation thread for the interface is marked `[ReadsWorld]`; a stream has a differential test;
+nothing on the main thread names `SimHost`, `World` or a simulation entity class (`ClientBoundaryTests`).
+
+**[TODO].** The doors for mods and the generator for streams: §5.
+
+### M9. Commands
+
+**Built.** `[GameCommand]` records with `Validate` and `Execute`, the sender in the envelope, the sender taken from the
+connection and checked per event (R1); handler stacks by command id (`CommandHandler<T>` on the layer base, mods.md §14.4);
+`ISimHost.Submit` is a request: with the simulation thread on it posts the command, which that thread submits between two
+ticks (`Sadk.Session/SimHost.cs`, `Submit`).
+
+**[TODO].**
+- **Ownership as a declaration**: an `[Owned]` id field on the record, checked by the engine before `Validate`. Today each
+  command checks by hand (`VillageCommands.Owned`, `Sadk.Simulation/Village/VillageCommands.cs`); R1 added the checks the
+  base commands lacked.
+- **One wire form** (decision 7): a base command with an original id still travels in the original's per-command layout
+  (`CommandRegistry`, `OriginalLayout`), a mod's in the remake's; the original's goes (api-42), with a network match
+  carrying a mod's command as the proof.
+- A marked way for a match part to send a command (§5.2).
+
+### M10. Settings
+
+**Built** [implemented, 2529c606; mods.md §6.2]. A setting is declared once, by its attribute on the property that reads
+it: `ModSettingAttribute` and its kinds `[StartupSetting]`, `[MatchSetting]`, `[UserSetting]`, with `[OptionsSection]` for
+its place in the options. One descriptor (`SettingDescriptor`, `Sadk.Engine/Settings/SettingDescriptor.cs`) and one codec
+(`SettingValue`) stand behind the engine's sections and the mods' settings. Rules, pieces and systems take their setting
+properties' values per match. The analyzer SADK1003 forbids reading a setting by its name in simulation assemblies
+(`src/Sadk.Analyzers/SettingReadAnalyzer.cs`).
+
+**[TODO]** (`docs/known-bugs.md` "One settings model: what is left").
+- The **slot scope** (mod-surface.md P18): a value per player slot (`MatchSlot.Values`), carried from host to joiners, a
+  column in the free game and the room; `SettingScope` has `Startup`, `Match` and `User` today.
+- The engine's sections registered as a mod's are; typed options items bound to a descriptor; setting properties on
+  components.
+- The analyzer in the SDK's `analyzers/` for mods built outside the repository (today the repository's mods get it
+  through `src/Mods/Mod.props`).
+- core.game's, core.mainmenu's and core.mapeditor's own user settings still declared by settings stages.
+
+### M11. Presentation registries and services
+
+**Built** [implemented, 39f92e88; mods.md §14.5, which lists every registry with its key].
+- **One registry type**, `Registry<T>` (`Sadk.Engine/Mods/Registry.cs`), named by a `RegistryKey<T>`: entries by name,
+  each with its owner (the mod id), an order and optional `after:`/`before:` names; `Register` replaces while it stands,
+  `Wrap` puts a function over the value below; reads are immutable snapshots without locks; `Changed`.
+- **Scopes.** A loaded mod set's registries are one `RegistrySet` (scope `set`, `PresentationCatalog`); a match, an open
+  map editor and a screen open scopes inside it (`PresentationCatalog.OpenScope`: `match`, `editor`, `screen`), which go
+  when they close. Unloading a mod set takes every entry of a mod away by its owner (`RegistrySet.RemoveOwner`): a mod
+  keeps no handle and cannot leak a registration.
+- **By attribute**: `RegistryEntryAttribute` and its kinds (`[HudWidget]`, `[MapLayer]`, `[WorldLayer]`), registered when
+  the set loads, the class made through the mod's `ModObjects`.
+- **Services per scope**: `ServiceContainer` (`Get`, `Provide`, `Wrap`) for a world renderer, a HUD frame and a match
+  (`WorldRenderer.Services`, `HudFrame.Services`, `MatchContext.Services`), each wrapped or replaced by an entry of the
+  scope kind's registry (`ScopeService<TScope>`) [implemented, 39f92e88 (api-12)].
+- The static `Register` methods went at 0.4.0 without shims (decision 6).
+
+**Rules.** No mutable static registry, list, singleton or tunable. A helper that registers several entries takes a
+`Registrar` (`ctx.Registrar`). `ctx.Own` remains only for a mod's own disposables and for what is no registry (a shader
+global, an input action, a C# event subscription).
+
+**[TODO].**
+- The statics that still stand beside the registries, each with its reason (`docs/known-bugs.md` "Statics beside the open
+  registries"): `RenderGlobals.Declare`, `InputActions.Declare`, `AudioBuses.ByType`, `UiBuilder.Kinds`, the built-in
+  kinds under `EditObjectKinds`, `LogicBase`'s grid flags and `AssetKinds`, `CoreGameSettings.Current`,
+  `UserProfile.Current`.
+- Presentation slots (M2).
+- The match's parts and record consumers through the registries (api-24 [in work]); the HUD's services and the in-game
+  menu (api-25 [in work]); the feeds (§5.5).
+
+### M12. Layouts, widgets, intents and looks
+
+**Built.** Layouts are presentation documents a mod patches or ships (mods.md §6.6); intents are the request bus of
+screen flow, declared once (`intents.xml`). A mod's widget kind reaches every layout (`UiWidgetKinds.Registry`,
+`engine.widgetKinds`, `Sadk.Presentation/Ui/UiWidgets.cs`) after the kinds a screen builds itself (`UiBuilder.Kinds`) and
+before the engine's own.
+
+**[TODO].**
+- One layout interpreter (api-26): one widget-kind registry holding every original `controltype` (the engine's own are a
+  closed switch in `UiBuilder`, and the screens fill their own builders' `Kinds`: fourteen sites make a `UiBuilder`);
+  widgets with a public `Setup`;
+  an element's `action="…"` binding an intent; fonts and button styles as theme data (mods.md §14 item 8).
+- Looks as documents keyed by kind (api-35, api-36): message kinds, buffs, clip events, building clips by name, street
+  looks, border kinds, map-object kinds, minimap symbols. A kind the simulation adds (M1) gets its look from an entry of
+  the same name; an unknown kind falls back to a default look, never dropped.
+
+### M13. Lifecycle and packaging
+
+**Built** [implemented, 2529c606; mods.md §7].
+- `OnLoad(ctx)` (code: Harmony, registrations), `OnReady(ctx)` once the whole set is loaded (after the freeze, the
+  settings' values and the catalogs), `OnUnload(ctx)`, the last two default no-ops (`Sadk.Engine/Mods/IMod.cs`; the same
+  on `IClientMod`).
+- `ctx.Services`: the set's `ServiceContainer`, filled by the engine and by mods; the classes the engine makes for a mod
+  take its services as constructor parameters.
+- `<LoadBefore id="…"/>` orders without depending (mods.md §3).
+- `ctx.MapScripts` (`MapScriptSurface`): a map script's usings, base classes and forbidden members registered through
+  the context, core.game registering its own.
+- `<FinalFixes>` in XML (M1).
+
+**[TODO].** One `Mod.props` for every mod (api-43): the copy logic stands three times (`src/Sdk/Mod.props`,
+`src/Mods/Mod.props`, `src/Mods/DataMods.targets`).
+
+### M14. Surface stability and tooling
+
+**Built** [implemented, 527f81c8, e7a44760].
+- `[ModApi]` lives in the lowest assembly (`Sadk.Formats/ModApiAttribute.cs`), at class level, with `Since`.
+- **The signature closure** (`ModApiSurfaceTests`): every type a marked member names in its signature is marked or a
+  written exception (`tests/Sadk.Tests/Repository/ModApiClosureExceptions.txt`, 252 entries).
+- **The baseline** (mod-surface.md P4): `src/Sdk/api/modapi.txt` with `breaking.md` (`ModApiBaselineTests`); a change of a
+  marked signature fails until the baseline and the note are written.
+- **The shipped mods stay on the surface** (`ModReferenceTests`): a Cecil pass over the built mods fails on an unmarked
+  reference outside `ModReferences.allowed.txt` (254 entries, a list that only shrinks).
+- **The reference check at a mod's load** (P6, `Sadk.Engine/Mods/ModReferenceCheck.cs`): a reference the running game does
+  not have is a load error naming the member and the version; one off the surface is counted for the log.
+- **The analyzers** (`src/Sadk.Analyzers`): SADK1001 and SADK1002 (M3), SADK1003 (M10).
+
+**Rules** (stability). Marks at class level; a marked type's public members are stable. Marked records grow by init-only
+properties (P3); marked enums append only. A generated surface is reachable and unmarked unless its source is marked. A
+break goes through `breaking.md`; in 0.x a break raises the minor.
+
+**[TODO]** (api-43). A generated surface reference (`sdk/surface.md` beside `definitions.md`: every slot with its
+contract, base class, layer and address, registry, event, operation, view and widget kind, with owner and `Since`), kept
+current by a test; the SDK guide ordered by mechanism (§3.1), Harmony last; a technique example mod per mechanism.
+
+---
+
+## 3. Rules for using them
+
+### 3.1 Which mechanism for which need
+
+| A mod wants to … | Mechanism |
+|---|---|
+| add a thing (building, good, sacrifice, tribe) | M1 entry |
+| add a kind of thing | M1: a piece of the kind's registry with its data on definitions, or a kind entry; its look (M12) |
+| change a number that belongs to content | M1 definition field (the exe's default) |
+| change a policy number per match | M2 slot parameter or M10 setting |
+| change a pure decision (a threshold, an order, a pick among listed candidates, a filter) | M2 rule |
+| change a decision that reads the world, has steps or keeps an order of effects | M2 piece step |
+| change a ported function nothing finer reaches | M3 port piece (until built: Harmony) |
+| run something every tick or every N ticks | M4 system |
+| keep state on something that exists | M7 component |
+| keep its own state for the match | M7 `[Saved]` on its system |
+| add states to a state machine | M7 mod states by name, handled in a piece step |
+| react to a moment | M5 event (`World.On` in the tick, `MatchContext.Events` on the main thread) |
+| veto a moment | M2 rule `Allows` or piece step `Accepts`, never an event |
+| make the game do something | M6 operation, from the tick; from the interface a command (M9) |
+| add a player action | M9 command, M12 intent and widget |
+| show something from the simulation | M8: an event or a change stream, or a question |
+| add or replace a presentation part | M11 registry entry |
+| change a presentation decision | M11 service (a presentation slot once built) |
+| change a UI element | M12 layout patch, widget kind, intent |
+| change how a kind looks | M12 look document |
+| change anything else | Harmony, visible in the identity (P7, P8, P10) |
+
+### 3.2 Naming
+
+- Slots: `area.decision` (engine, core.game), `<mod id>.…` (a mod's). Port pieces: what the function does
+  (`ai.lockSmith`), the original's name and address in the doc comment.
+- Kind entries and pieces: keys as today, `<mod id>.…` for a mod's.
+- Events: subject first, past tense. Operations: a verb on the owning object.
+- Base implementations: the prefix `CoreGame…` (decision 4), because the base is the original's rule with its bugs fixed.
+
+### 3.3 Scope and ownership
+
+- No mutable static registry, list, singleton or tunable. A value that varies is a setting, a definition field or a
+  scope's member.
+- Every registration has a scope (mod set, world, match, editor session, screen) and an owner; the scope ends it.
+- A mod's object is never kept by another type's static field; a C# event subscription to engine code is replaced by a
+  registry entry or an `IDisposable` subscription.
+
+### 3.4 Lockstep
+
+- Simulation mechanisms (M1's simulation kinds, M2's slots, M3, M4, M7, M9, M10's startup and match scopes) enter the
+  match identity only when something beyond the base game is in play (U4); presentation mechanisms (M11, M12,
+  presentation slots) never do.
+- A piece holds no match state (P15); state is on the entity (M6, M7) or `[Saved]`.
+- Building a question's answer, a candidate list or a change record draws no number and takes no id (the fences).
+- Lockstep means equal results, not equal operations: states, checksums and saves per tick.
+
+### 3.5 Hot paths
+
+- A slot used per item in a hot loop is asked once per recompute into a table or called through a struct provider the
+  JIT specialises, with the base as the default.
+- An unstacked slot or port piece is a direct call behind one test.
+- A component store, event dispatcher or registry read in hot code allocates nothing in steady state, proven by
+  `GC.GetAllocatedBytesForCurrentThread` tests (`ComponentStoreTests`, `EventDispatcherTests`).
+- A change stream costs per change, not per entity: a system marks an entity where a source of its inputs is written and
+  compares only the marked ones (`IRenderInputSource.AnnounceMarkedRenderInputs`, `World.CheckRenderInputMarks`).
+
+### 3.6 Stability
+
+As M14's rules. The marked surface is the promise; the rest is reachable and may change between versions without a note.
+
+### 3.7 Docs and proof per opening
+
+Every opened slot, kind, event or operation has its doc comment (the original's address or "remake addition"), its line
+in the generated reference once it exists, a test, and, where it is a new mechanism or area, a technique example mod in
+`tests/TestMods` that builds without Harmony.
+
+---
+
+## 4. The maintainer's decisions
+
+Of 2026-12-17, with the additions of 2026-12-19.
+
+1. **Spellings.** One new spelling: `[Slot]` on the contract interface, `[SlotImplementation]` on the class, the registry
+   telling a rule from a piece (2026-12-19). The old spellings keep working in this version with a warning: at the start
+   the game names the installed mods that use deprecated attribute names and says that they will not work in a future
+   version. [implemented, e7a44760]
+2. **A class with both constructors** wraps when something is below, else replaces. [implemented, 2cbe54e0]
+3. **Port pieces are open by default**, the analyzer an error. [the analyzer implemented, 527f81c8; the generator TODO]
+4. **The base implementations' prefix is `CoreGame…`.**
+5. **Soldier kinds are opened** (api-18): the mechanism is built, the base data keeps two. The base game's interface,
+   barracks, buildings and guard posts know two kinds; what a mod's third kind needs there is the mod's work.
+6. **Static registrations: a clean break at 0.4.0**, no obsolete shims. [implemented, 39f92e88]
+7. **The command wire form: the original's per-command layout goes.** A mod's command already travels in the remake's
+   form, which becomes the one form; only the base commands change theirs. A network match with a mod's command keeps
+   the proof.
+8. **Order of work**: phase A and api-4 to api-6 first, beside the read model.
+9. (2026-12-19) **The base names of api-7 move into core.game's data stage**, and the registry checksum changes with
+   0.4.0. [implemented, e7a44760]
+10. (2026-12-19) **Phase D is surveyed again for pattern 3 before any of it is built**: its published frames no longer
+    exist. The survey is §5; its open decisions are §5.8.
+
+The version is 0.4.0; 0.3.3 already shipped pattern 3's breaks (`src/Sdk/api/breaking.md`).
+
+---
+
+## 5. Phase D under pattern 3
+
+The design's phase D (api-20 to api-23) was planned on published frames: every view published by the read model, rules
+evaluated on a frame, standing questions answered at each publication, feeds diffing snapshots. Pattern 3 took the other
+road, and this section surveys the four gaps again on it: what the code does today, what a mod on the main thread can and
+cannot do, and a target built on tick records, questions and the grid mirror.
+
+### 5.1 What is built
+
+- **The facade.** `ShownWorld` (`Sadk.Engine/Simulation/ReadModel/ShownWorld.cs`) is the `IWorldView` the main thread
+  holds. While the simulation thread runs, `View`, `TryGet` and `Query` throw, and `Map` reads the grid mirror.
+- **Frames carry answers, not views.** A `WorldFrame` (`FramePublication`, three rotating frames) carries the standing
+  questions' answers and the session view of its tick. Of the game's views only `IPlayerContactsView`
+  (`Sadk.Engine/Simulation/PlayerViews.cs`) and `ISessionView` carry `[Published]`, and the game switches none over:
+  `ShownWorld.SwitchOver` has no caller outside the engine and the tests; `IBuildingView` is not published (breaking.md,
+  "The buildings are not published to the read model's frames"). The snapshot generator `Sadk.ReadModel.Generator`
+  (diagnostics SADKRM001 to SADKRM005, SADKRM101, SADKRM102) is built and shipped in the SDK, with almost nothing to
+  generate.
+- **Grid patches.** The grids marked `[PublishedGrid]` (three of the engine's in `ReadModel/PublishedGrid.cs`, ten of
+  core.game's in `Sadk.Simulation/Map/MapSystem.Publish.cs`) travel as `GridPatch`es with the tick records into the
+  `GridMirror` the driver sets up (`SimHost.MirrorGrids`).
+- **Change streams.** What the world's drawing needs beyond motion comes as change events: render inputs per settler,
+  building and ship, announced by every system that implements `IRenderInputSource`
+  (`Sadk.Engine/Simulation/Motion.cs`) after each tick, in tick order, comparing only marked entities; and
+  `PackageHolderChanged`, `SiteStockChanged`, `ShipRouteServedChanged`, `DepositGrowthChanged`. Each stream has its
+  differential test (`SettlerStreamTests`, `WorldStreamTests`, `RenderInputMarkTests`).
+- **Questions.** Standing questions (`ISimHost.Watch`, `WatchedAnswer`, `StandingAnswers`), answered at every handover,
+  serve the base game's interface: the player roster, the selection's ring and facts, the street cursor, the hover, the
+  minimap's symbols, the info overlays, the goods bar, statistics and sacrifices. One-shot questions (`ISimHost.Ask`,
+  `Questions`, `MatchContext.Ask`) serve a click's check or a panel's opening. Code that runs on the simulation thread for
+  the interface is marked `[ReadsWorld]`: an info box's content (`BoxContent.Read`) and the selection's functions
+  (`SelectionAction.Availability`, `Shown`, a box's `Actions` and `Keeps`, run by `MenuSelection.Reader`).
+- **The fences.** `ClientBoundaryTests` keeps it: the presentation reads no concrete simulation class, the settlers' and
+  the world's drawing read only records, the interface and the mods' interface code read no live world.
+
+So phase D is about four doors for a mod: the host a match part talks to (api-20), the form in which a mod's state
+reaches the main thread (api-21), questions (api-22), and the consumers of the records (api-23).
+
+### 5.2 api-20: the match's host
+
+**Today.**
+- `MatchContext.Host` is the concrete `SimHost` (`Sadk.Client/MatchContext.cs:31`), not marked. `SimHost.World` is the
+  live `World` (`Sadk.Session/SimHost.cs:317`; only `ISimHost.World` gives the facade, line 318), so any match part can
+  reach the live world without the facade. `ClientBoundaryTests` keeps the repository's code from reading it; a mod built
+  outside the repository is not checked, and the mods' test does not flag a call such as `c.Host.World.System<T>()`
+  [inferred from the test's logic, not run against such a mod].
+- `MatchContext` is a record marked per member; among the unmarked are `Host`, `Events` (its class `MatchEvents` is
+  marked) and `Render`. `MatchContext`, `ISimHost` and `TickRecord` are signature-closure exceptions.
+- **No marked way for a match part to send a command or to watch a question.** `MenuSelection.Send(IGameCommand)`
+  (`Sadk.Client/Selection/MenuSelection.cs:836`) is the only marked send, for a selection's code; `MatchContext.Ask` exists,
+  but `Watch` is on `ISimHost` only, and the marked `WatchedAnswer`, `StandingAnswers` and `Questions` take the unmarked
+  `ISimHost`.
+- **What the shipped mods do about it.** SadkMcp finds the `SimDriver` in Godot's tree and takes its host
+  (`src/Mods/SadkMcp/GameScreen.cs:69`), sends commands with `ISimHost.Submit` (`PlayerTools.Settings.cs:144`) and reads
+  `ISimHost.Clock`: its references to `SimDriver.Host`, `ISimHost` and its members stand on
+  `ModReferences.allowed.txt`. FirstPerson's client reads `MatchContext.Render`. Fleet and the box mods send through
+  `MenuSelection.Send`; Fleet and SadkMcp ask one-shot questions; no mod watches a standing question.
+- **What the base game's parts need beyond `ISimHost`**: `RequestSave` and `World` for the save's file extension
+  (`Sadk.Client/CurrentMatch.Save.cs:121-123`), `SaveDue` and `Options.TickInterval` (`Autosave.cs:109-112`), `FinishLog`
+  (`MatchSession.cs`), `SetLocalTimeScale` (`Cinematics/CinematicScreen.cs:472`), `Owed` (`MatchPerformance.cs:52`, by a
+  cast).
+- **The host's wiring is on the stable surface.** `ShownWorld`'s `Seal`, `Show`, `ShowGrids`, `ShowTick`, `SwitchOver`
+  and `SwitchBack`, and `FramePublication`, `PublisherSet`, `GridPatcher`, `GridMirror`, are marked
+  (`src/Sdk/api/modapi.txt`): a mod could unseal the facade it is meant to be kept behind.
+- Built already: `Submit` is a request under the thread (M9).
+
+**Target.**
+- `MatchContext.Host` is a narrow marked interface, `IMatchHost` (`Sadk.Session`): `Clock`, `Local`, `Net` (read only),
+  `Commands`, `Submit`, `Ask`, `Watch`. `ISimHost` stays the driver's (`Advance`, `SetPaused`, `SetHeld` are no member a
+  part may call). `MatchContext` gains `Submit` and `Watch` beside `Ask`, so a part never needs the host itself.
+- What a base part needs beyond it is a service of the match, `IMatchDriver` (save now or when due, the save's extension,
+  finish the log, the local time scale, the ticks owed), provided by `MatchSession` in `MatchContext.Services` and marked:
+  a mod's autosave or cinematic uses it as the base game's do.
+- `MatchContext` marked whole as a class once its members are reviewed (`Render`, `Ui`, `Match`, `Params` name concrete
+  client types: each marked or replaced by a service).
+- The host's wiring leaves the stable surface: `ShownWorld`'s wiring members move to a control object only the driver
+  holds; `FramePublication`, `PublisherSet` and `GridPatcher` become unmarked (reachable, not stable); the mirror stays
+  readable as `MatchContext.Grids` (an `IMapView`). A break, written in `breaking.md`.
+- SadkMcp takes the match through a match part of its own (the context's `Submit`, `Clock`), and its references leave the
+  allow-list.
+
+**Steps, files, proof.**
+1. `IMatchHost` and `IMatchDriver` (`Sadk.Session/SimHost.cs`, `Sadk.Client/MatchSession.cs`); `MatchContext.Host`
+   retyped, `Submit`/`Watch` added (`Sadk.Client/MatchContext.cs`, `MatchMode.cs`, `MatchInstallers.cs`).
+2. The base parts on the service (`CurrentMatch.Save.cs`, `Autosave.cs`, `QuickSave.cs`, `Cinematics/CinematicScreen.cs`,
+   `MatchPerformance.cs`); the question helpers on `IMatchHost` (`Sadk.Session/QueryAnswers.cs`).
+3. `ShownWorld`'s wiring behind its control object (`Sadk.Engine/Simulation/ReadModel/ShownWorld.cs`, `SimHost.Thread.cs`).
+4. SadkMcp moved (`src/Mods/SadkMcp/*`).
+5. Proof: `ClientBoundaryTests` extended (no presentation or mod code names `SimHost`, `ISimHost` or `SimDriver.Host`, and
+   no expression of the concrete `World` type); a save through the service equal byte for byte to one made before;
+   `ModApiBaselineTests` with the breaks; `ModReferenceTests` with SadkMcp's lines gone.
+
+Size M. Depends on api-12 (done) and api-24 [in work], which reshapes `MatchView`'s installers in the same files: after it.
+
+### 5.3 api-21: what a mod's state streams with
+
+The design asked that every marked view be published and that rules be evaluable on frames. Under pattern 3 neither
+holds: nothing publishes views to the main thread, and no rule is evaluated there (the presentation reads only
+`world.Rules.Layered` and `Fingerprint` for the match's summary in the log, `MatchMode.cs`, and a placement rule's count,
+`BuildPlacement.cs`). What remains is the coverage the design wanted, restated, and the means for a mod to stream its own
+state.
+
+**Today.**
+- 44 view and query interfaces are marked (`I…View`, `I…Queries` in `modapi.txt`). Each reaches the main thread in one of
+  three ways, or none: a stream (the render inputs, the change events), a question answered on the simulation thread, or
+  not at all (simulation-only). Nothing states which, per view.
+- A mod's state reaches the main thread through its own events (`World.Emit` in the tick, `MatchContext.Events` on screen)
+  or by a system that implements `IRenderInputSource` and announces its own change events. That is the base game's
+  pattern, written by hand each time: a values record, the last announced values per entity, the event type, the marks,
+  the main thread's copy, the differential test. core.game has three of them (`SettlerRenderInputs`,
+  `BuildingRenderInputs`, `ShipRenderInputs`); no shipped mod has one.
+- `ISettlerWorkView` answers by type tests on the settler's class (`Sadk.Simulation/Settlers/SettlerSystem.WorkViews.cs`:
+  `is Worker`, `is Constructor`, `is Carrier`, a switch in `RenderInputsOf`): a mod's settler class (a `NamedSettler`) gets
+  no work target, site or street in its render inputs, since the three classes are sealed and it cannot be one of them.
+- The two rules' queries with concrete classes (M2): `BuilderFinishedQuery` is no pure rule (it acts on the builder) and
+  belongs to a piece; `AiAttackQuery` carries a `Building` where an id and the view would do.
+
+**Target.**
+- **A route per marked view**: every `[ModApi]` view interface is a stream, a question, or simulation-only, said by an
+  attribute (`[Streamed]`, `[Asked]`, `[SimulationOnly]` or one with a kind argument), checked by a test like the closure
+  test. A view a mod reads on the main thread is a stream or a question; nothing is "published" without a reader.
+- **Change streams from the generator** (the read model's source generator, which the maintainer asked for, aimed at
+  streams instead of frames). A mod declares the values it shows of an entity as a `readonly record struct` and the system
+  that computes them:
+  ```csharp
+  [Stream("archery.wounds", Kind = "settler")]          // the values the main thread keeps per settler
+  public readonly record struct WoundsShown(int Count, bool Bleeding);
+
+  public sealed class WoundsSystem : SimSystem, IStreamSource<WoundsShown>
+  {
+      public WoundsShown ValuesOf(EntityId settler) => …;   // reads only
+  }
+  ```
+  The generator writes the change event (`StreamChanged<WoundsShown>` or a named record), the announcer over the marks
+  (the last announced values per id, presentation bookkeeping outside save and hash; a mark method the system calls where
+  a source is written; the compare-all path for the world's build and a gap's commands), the main thread's store
+  (`StreamStore<WoundsShown>`: values by id, fed from the records, with a `Changed` callback), and the differential test
+  helper that compares the store with `ValuesOf` for every entity after every tick of a replay. core.game's three
+  render-input streams become its first users, so the generated code is proven against the hand-written before that is
+  deleted (§7).
+- **Work views as members**: the work target, deposit, site, street and animation speed become virtual members of the
+  settler classes (or a piece step of the settler class registry) every class answers, `NamedSettler` included; the type
+  tests go.
+- `BuilderFinishedQuery`'s rule becomes a piece step of the construction (its acting half) with a pure rule for the
+  choice if one remains; `AiAttackQuery` carries the target's id and `IBuildingView`.
+
+**Steps, files, proof.**
+1. The route attribute and its test (`Sadk.Engine/Simulation/*Views.cs`, `tests/Sadk.Tests/Repository/`).
+2. The stream generator in `Sadk.ReadModel.Generator`, its engine types (`IStreamSource<T>`, `StreamStore<T>`, the marks)
+   in `Sadk.Engine/Simulation/ReadModel/`, a test mod streaming a component's view.
+3. core.game's settler, building and ship render inputs on the generator
+   (`Sadk.Simulation/Settlers/SettlerSystem.WorkViews.cs`, the village's and navy's render inputs,
+   `Sadk.Client/Characters/SettlerFeed.cs`, `ShipFeed.cs`, `Buildings/SimulationBuildings.cs`); `SettlerStreamTests`,
+   `WorldStreamTests` and `RenderInputMarkTests` unchanged and green, the generated against the hand-written before the
+   hand-written goes.
+4. The work views as members (`Settlers/Settler.cs`, `SettlerClasses.cs`, `NamedSettlers.cs`).
+5. The two queries (`Settlers/BuilderFinishedRule.cs`, `AI/Military/AiMilitaryRules.cs`); regression capture equal.
+
+Size L (the generator M, the migration of the three streams M, the rest S). Depends on api-13 (done). Independent of
+api-20 and api-23, but api-23's feed registry is where a generated stream's store is installed: the store can stand on
+`MatchContext.Events` first.
+
+### 5.4 api-22: questions for availability, placement, the planner and the box choice
+
+**Built** [implemented, 395c3631, 2c766e60]. The selection's availability and shown state, the box's actions and kept
+choice, the box choice (`InfoBoxes.Choices`), placement (`PlacementRulesRefuse`), the street planner (`StreetPlan`,
+`StreetCursor`), the attack slider (`AttackerCounts`), the hover (`HoverQuestion`), the box contents (`BoxContentQuery`)
+and navalcombatfix's invasion button (`InvasionBlockReason`) are questions or `[ReadsWorld]` functions on the simulation
+thread. The design wanted availability as a query record; the build kept it a delegate, marked `[ReadsWorld]` and run by
+`MenuSelection.Reader` on the simulation thread, so a mod's action works as the base game's: no record type per action.
+
+**Left.** The standing question's door for a match part outside the selection: `MatchContext.Watch` (§5.2). Nothing
+else.
+
+### 5.5 api-23: the record consumers as a registry
+
+**Today.**
+- The feeds read only the records [implemented, 18831233]: `ClientBoundaryTests.TheWorldsDrawingReadsOnlyTheRecords`.
+- `WorldFeeds` (`Sadk.Client/WorldFeeds.cs`, unmarked) is a fixed list of private feeds (streets, animals, growth, map
+  changes, buoy fires, doors, settlers, ships, goods, effects; `Objects`, `Buildings`, `Ships` exposed), made and ordered by
+  itself, wired with about fifteen closures (`Install`), each profiled under its name in `Apply`. It sets the one source of
+  the building layer (`BuildingLayer.Source = Buildings`, an `IBuildingSource`) and of the street layer
+  (`StreetLayer.Source`). The instance is a private field of `MatchView` (`MatchMode.cs:219`), handed only to the base
+  game's build mode.
+- A mod gets the records' events through `MatchContext.Events`, after all base consumers (`MatchMode.cs:539`). It cannot
+  put a consumer of its own before or between the base game's, replace or wrap a feed, or give the building layer a
+  second source. It cannot read what a base feed keeps (a building's render inputs in `SimulationBuildings`): a mod that
+  draws on buildings keeps its own copy from the same events (Archery's flag reads only what `BuildingFlags` hands its
+  provider).
+- `MatchView.Apply` hand-wires the base consumers of the record (messages, quests, the HUD's note, the script interface,
+  the feeds, the outcome, the debug commands); api-24 [in work] registers them.
+
+**Target.**
+- **One registry of record consumers** in the match scope, of which the feeds are entries: `RecordConsumers.Registry`
+  (`Registry<IRecordConsumer>`, ordered, `after:`/`before:`), each entry `Apply(TickRecord)`, profiled under its name.
+  core.game's feeds are entries under `core.game.feeds.<name>`, in today's order; a mod inserts, replaces or wraps one.
+  This is api-24's registry, not a second one: api-23 adds the feeds as its entries.
+- **A feed's state as a service**: what a base feed keeps that a mod may want is offered in `MatchContext.Services`
+  through an interface (`IBuildingInputs`: a building's last render inputs by id; `ISettlerInputs`, `IShipInputs`), so no
+  mod mirrors it again. A generated stream store (§5.3) is installed the same way.
+- **Composable sources**: the building and street layers take a list of sources (or a source a mod wraps through the
+  services) instead of one property.
+- The design's "feeds diff snapshots" goes: feeds take change events (§5.3); one-shots (a strike, a projectile, a
+  sacrifice) stay events.
+
+**Steps, files, proof.**
+1. On api-24's registry: `WorldFeeds` splits into entries (`Sadk.Client/WorldFeeds.cs`, `Characters/SettlerFeed.cs`,
+   `Characters/ShipFeed.cs`, `Characters/EntrancePasses.cs`, `Buildings/SimulationBuildings.cs`, `Buildings/BuildingFeed.cs`,
+   `Particles/SceneEffects.cs`).
+2. The feed services (`MatchServices` entries) and the layers' sources (`Buildings/BuildingLayer.cs`,
+   `Streets/StreetLayer.cs`).
+3. Proof: the layer call log and the stream tests over the replays equal; the frame profile names the same feeds; a test
+   mod that inserts a consumer between two base feeds and one that wraps the building source; the registry dump.
+
+Size L (the design said XL with the snapshots; without them it is the split and the services). Depends on api-11 (done)
+and api-24 [in work]: after it, in the same files.
+
+### 5.6 Components on screen
+
+**Today.**
+- **Row kinds.** A component's rows are four sealed records under `ComponentRow` (`ComponentText`, `ComponentBar`,
+  `ComponentGood`, `ComponentButton`; `Sadk.Engine/Simulation/ComponentViews.cs`), drawn by a closed switch
+  (`Sadk.Client/Selection/ComponentSectionsView.cs`): a mod's own kind of row is not drawn.
+- **Holders without a place.** `BoxContent.Read` fills a box's component sections only for a building
+  (`Sadk.Client/Selection/InfoBox.cs:232`): a settler's, a ship's, a player's or the world's components show nowhere,
+  though `IComponentView.SectionsOf(ComponentHolder)` answers for every holder. A component's button sends
+  `ComponentAction(long Entity, string Component, int Action)`
+  (`Sadk.Simulation/Village/VillageSystem.Components.cs:140`), which names an entity only. Hill, whose state is a player
+  component, ships no client part.
+- **A component's typed view** (`IComponentStateView<TView>`) is made when it is asked for, on the simulation thread:
+  GarrisonSlots reads `StateOf<SlotsView>` in its box's content reader (`src/Mods/GarrisonSlots/Client/SlotsBox.cs`). That
+  works and costs nothing while no box is open.
+
+**Target.**
+- A row-kind registry in the match scope (`core.game.componentRows`: the row record's type to a drawer), the four base rows
+  its entries, `ComponentRow` open for a mod's record.
+- `BoxContent.Read` asks the sections of the selected target's holder whatever its kind; a player's and the world's
+  components get a place (§5.8 question 7); `ComponentAction` names a holder (kind and id) instead of an entity: a new
+  field on a base command, so its version rises (game-commands' record shapes).
+- A component's view stays a question while it is read by a box or a panel; a component whose state is drawn in the world
+  (a mark over a building) streams it through the generator of §5.3.
+
+**Steps, files, proof.** The registry and the drawer (`Selection/ComponentSectionsView.cs`, `ComponentViews.cs`); the holder
+in the box's read and the command (`Selection/InfoBox.cs`; `VillageSystem.Components.cs`, where the record carries its
+`Validate` and `Execute`); a test mod with its own row and a player component with a button; the
+registry dump; the command's save and replay round trip. Size M. Depends on api-13 (done), api-24 [in work] for the place
+of a player's panel.
+
+### 5.7 Order and dependencies
+
+| Gap | Size | Depends on | Files it owns |
+|---|---|---|---|
+| api-20 | M | api-12 (done), api-24 [in work] | `MatchContext.cs`, `MatchSession.cs`, the save and cinematic parts, `SimHost.cs`, `QueryAnswers.cs`, `ShownWorld.cs`, SadkMcp |
+| api-21 | L | api-13 (done) | `Sadk.ReadModel.Generator`, `ReadModel/`, the settlers' work views, the render-input feeds |
+| api-22 | — | done | (its last door is api-20's `Watch`) |
+| api-23 | L | api-11 (done), api-24 [in work]; the stores of api-21 when both are built | `WorldFeeds.cs`, the feeds, `BuildingLayer.cs`, `StreetLayer.cs` |
+| components on screen | M | api-13 (done), api-24 [in work] | `ComponentSectionsView.cs`, `ComponentViews.cs`, `InfoBox.cs`, `ComponentAction` |
+
+api-21 can start now: it touches no file of api-24's lane. api-20, api-23 and the components wait for api-24 to land,
+then run beside each other (their files are disjoint but for `MatchMode.cs`, which api-20 touches only where the context
+is built).
+
+### 5.8 Decisions for the maintainer
+
+1. **The host's shape.** (a) `MatchContext.Host` typed as `ISimHost` and `ISimHost` marked as it is, or (b) a narrow
+   `IMatchHost` for parts and the driver-only members kept off it. *Recommendation: (b)*: `ISimHost` carries `Advance`,
+   `SetPaused` and `SetHeld`, which a part must never call; a narrow interface is the surface a mod can rely on.
+2. **The host's wiring off the stable surface.** Unmark `ShownWorld`'s wiring members and `FramePublication`,
+   `PublisherSet`, `GridPatcher` (a break of 0.4.0, in `breaking.md`). *Recommendation: yes*: no mod uses them, and a mod
+   that calls `Seal(false, …)` undoes the boundary.
+3. **The generator's aim.** The read model's generator writes change streams (§5.3) rather than frame snapshots.
+   *Recommendation: yes*, with core.game's three render-input streams as its first users and proof.
+4. **The frame's future.** `WorldFrame` stays as the carrier of standing answers and the session view; the view
+   publication (`[Published]`, `SwitchOver`, the snapshot generator) is either kept for a later use or removed with its
+   two published views. *Recommendation: keep the frames as the answers' carrier and remove the view publication* once
+   the streams of §5.3 exist: it has no reader, costs a walk of every published view when switched on, and two ways to
+   reach the main thread contradict U1.
+5. **`construction.builderFinished`.** The rule acts on the builder; make its acting half a piece step and keep a pure rule
+   only for a choice. *Recommendation: yes*, in api-28 (settlers), where its files are.
+6. **The feed registry.** One registry of record consumers shared with api-24 (the feeds as entries), or a feed registry
+   of its own. *Recommendation: one registry*, built by api-24, with api-23 adding the feeds and their services after it.
+7. **Where a player's and the world's components show.** (a) a section in the statistics' player rows, (b) a panel of
+   the player's own from the top bar, (c) the quest log for the world's, (d) only through a mod's own part.
+   *Recommendation: (b) for a player's and (c) for the world's*, as registry entries a mod may replace, with (d) always
+   possible; a decision of the interface's look, so the maintainer's.
+8. **A component's view: question or stream.** *Recommendation: a question while a box or panel reads it (today's
+   behaviour, free while closed), a generated stream only when the world's drawing needs it.*
+9. **The route test.** The coverage of §5.3 (each marked view a stream, a question or simulation-only) as a build error or
+   a test that lists. *Recommendation: a test that fails*, like the closure test, with an exception list that only
+   shrinks.
+
+---
+
+## 6. The migration plan
+
+Phases: **A** instruments, **B** engine primitives, **C** state and kinds, **D** the read model's share, **E** core.game
+through the front door, **F** simulation areas, **G** presentation areas, **H** editor, **I** assets, session and SDK.
+Sizes: S an hour, M a day, L several days, XL a round. The dependencies are those of today's code, checked again on
+2026-12-20.
+
+| Gap | Ph | What | Size | Depends on | State |
+|---|---|---|---|---|---|
+| api-1 | A | `[ModApi]` in the lowest assembly, class marks, closure test | M | — | done, 527f81c8; 252 closure exceptions left |
+| api-2 | A | shipped mods on the surface; P4 baseline; P6 reference check | M | api-1 | done: tests and baseline 527f81c8, P6 e7a44760; 254 allowed references left |
+| api-3 | A | open-by-default analyzer and dispositions | M | api-1 | done, 527f81c8; 864 closed ports left (the sweep is api-27 to api-33) |
+| api-4 | B | one event dispatcher | M | — | done, 72621dd0 |
+| api-5 | B | one slot resolver | L | — | done, 2cbe54e0 |
+| api-6 | B | one layer base; generated layers and handles | M | api-5 | done, 2cbe54e0 (rule handles; pieces by name) |
+| api-7 | B | generic slot-use check; base names out of the engine | M | api-5 | done, e7a44760 (with the spelling of decision 1) |
+| api-8 | B | systems: settings, periods, lifecycle, capabilities | M | api-5 | partly: `Every`, `[Capability]` 2cbe54e0, settings 2529c606; left `OnWorldDropped`, core.game's own counters and services by type (M4) |
+| api-9 | B | mod lifecycle and services | M | — | done, 2529c606 |
+| api-10 | B | one settings model | L | api-5 | partly, 2529c606; left the slot scope, engine sections, typed items, settings on components, the SDK's analyzer (M10) |
+| api-11 | B | one presentation registry with scopes and owners | L | — | done, 39f92e88; the remaining statics in M11 |
+| api-12 | B | service containers; presentation slots | M | api-5, api-11 | partly, 39f92e88: services done; presentation slots open, no user |
+| api-13 | C | components on every entity, player and the world | L | api-4 | done, 72621dd0; components on screen in §5.6 |
+| api-14 | C | mod states by name | M | api-6 | done, 72621dd0; the soldiers with api-30 |
+| api-15 | C | declared grid layers | XL | — (the grid patches exist) | open |
+| api-16 | C | the kinds pattern and the simple simulation kinds | L | api-1 | partly (6b8e9edb): order categories, sacrifice modifiers, building buffs, expansion producers; left: statistics series, projectile ends, chest contents |
+| api-17 | C | placement classes and street kinds | L | api-16 | open |
+| api-18 | C | soldier kinds and ship types | XL | api-16 | open |
+| api-19 | C | defaults as data | L | api-16 | open |
+| api-20 | D | the match's host: `IMatchHost`, `IMatchDriver`, wiring off the surface | M | api-12, api-24 | open; §5.2 |
+| api-21 | D | a route per marked view; change streams from the generator; work views as members | L | api-13 | open; §5.3 |
+| api-22 | D | questions for availability, placement, planner, box choice | M | — | done, 395c3631, 2c766e60; the last door with api-20 |
+| api-23 | D | the record consumers' registry with the feeds; feed services | L | api-11, api-24 | open; §5.5 |
+| api-24 | E | every match part and record consumer registered | L | api-11, api-4 | in work |
+| api-25 | E | HUD services, in-game menu, typed commands | M | api-12 | in work |
+| api-26 | E | one layout interpreter: global widget kinds, open widgets, theme data | L | api-11 | partly: a mod's widget kinds (`UiWidgetKinds`, 39f92e88); left the rest (M12) |
+| api-27 | F | operations and events sweep | XL | api-3, api-4 | open |
+| api-28 | F | settlers | L | api-5, api-6 | open (with §5.8 question 5) |
+| api-29 | F | village and economy | XL | api-5, api-16 | open |
+| api-30 | F | military and navy | XL | api-18, api-14 | open |
+| api-31 | F | world, transport and routing | L | api-17, api-13 | open |
+| api-32 | F | computer players | XL | api-3, api-19 | open |
+| api-33 | F | players, match, statistics, cheats, editor set-up | L | api-13, api-16 | open |
+| api-34 | G | selection and build mode | L | api-12, api-22 | open |
+| api-35 | G | entities and world rendering | XL | api-23, api-21, api-12 | open |
+| api-36 | G | HUD content kinds and match screen rules | L | api-11, api-16, api-25 | open |
+| api-37 | G | audio | M | api-12 | open |
+| api-38 | G | profile, host and menu | L | api-11 | open |
+| api-39 | H | map content kinds and section capabilities | XL | api-11 | done, b1e11432 |
+| api-40 | H | editor registries, parts and statics | L | api-11 | partly, b1e11432; left in `docs/known-bugs.md` "The map editor's closed lists and statics" |
+| api-41 | I | conversion and raw-file importers; asset kinds | L | api-11 | open |
+| api-42 | I | session and network | L | api-10 | open (decision 7's one wire form among it) |
+| api-43 | I | SDK packaging, generated reference, guide by mechanism | M | api-1, api-6 | partly: the SDK's `Mod.props` copies `data/`; left one `Mod.props`, `sdk/surface.md`, the guide's order |
+
+What each open gap changes (the review's findings, in short; the files are those the gap owns):
+
+- **api-15** `MapSystem*.cs`, `MapGrid.cs`, `Sadk.Engine/Simulation/MapView.cs`, `WorldEvents.cs`,
+  `ReadModel/PublishedGrid.cs`, `Sadk.Client/MapChangeRelay.cs`: one layer registry shared with `[PublishedGrid]`;
+  `IMapView.Layer<T>(name)` as spans; object layers keyed by entity kind; player slices sized by the set-up. Proof: base
+  layers byte-identical in save and checksum; with no mod layer nothing is written.
+- **api-17** `Map/GameQuery.cs`, `Net/Street*.cs`, `Transport/TransportSystem.Needs.cs`, `BuildMode/*.cs`,
+  `Streets/StreetLayer.cs`: placement classes (footprint, ground bits, slope, entrance, clearance) with one evaluator;
+  street kinds (carriers, water, route, upgrade, speed, step cost) as M1's pattern; plot classes and street looks as
+  presentation data under the same names.
+- **api-18** `Military/*.cs`, `Navy/Ship*.cs`, `Content/ConfigDefs.cs`: soldier kinds by count, per-fight arrays sized by it,
+  allocation-free; ship types with `Ship.Type` (decision 5).
+- **api-19** `AI/**`, `Military/*.cs`, the gatherers' and homes' settlers, `Entities/ResourceSearches.cs`,
+  `Village/Kernels/BuildingTimings.cs`, `Content/ConfigDefs.cs`: the constants as definition sections with the exe's
+  defaults and addresses.
+- **api-27** `Sadk.Simulation/**`: M6 across core.game by P14 role; M5's missing moments.
+- **api-28** `Work/*.cs`, `Settlers/*.cs`, `Entities/ResourceSystem*.cs`: the built-in job steps registered as job step
+  kinds; a `work.targetQuery` registry; work behaviours on the layer base, the core ones unsealed, their traits declared
+  once; the gatherers' rules keeping the single draw; `settlers.home`; the settler classes unsealed; the services by slot
+  (M2).
+- **api-29** `Village/**`, `Transport/TransportSystem.Needs.cs`, `Sacrifices/*.cs`: `transport.goodsOrders` beside
+  `village.orders`; production per definition (`village.training` for barracks); sacrifice checks as rules;
+  `village.upgradeTargets`; `PlaceOptions`.
+- **api-30** `Military/**`, `Navy/**`, `Victory/**`: pieces `military.fight`, `military.attack`, `military.catapult`,
+  `military.soldierJobs` (with mod states), the rule `military.regeneration`, the military constants as data, `Ship` and
+  `Fight` state by P14 roles, `navy.seaStreet`, `navy.shipCapacity`.
+- **api-31** `Net/**`, `Map/Kernels/*.cs`, `Map/MapSystem.Territory.cs`, `Entities/GroundResources.cs`,
+  `Entities/ResourceSystem.Animals.cs`, `Settlers/Kernels/Paths.cs`: `net.routing` through a struct provider; one
+  `terrain.walk` table per world build; an animal behaviour piece with mod states; `map.siteTest`; package, flag and
+  street state as components.
+- **api-32** `AI/**`, `CoreGameMod.cs`: a schedule of named sub-tasks with the profile's periods (port pieces, M3);
+  `ai.siteRules`, `ai.streetRule`; building roles and good roles by name; order owners and expansion producers by name;
+  `ai.profile` with the slot scope.
+- **api-33** `Player.cs`, `PlayerTable*.cs`, `MapScript/GameCinematic.cs`, `Debug/*.cs`, `Editing/*.cs`, `Statistics/*.cs`:
+  `players.hostility` with the relations table, `players.startLevel`, `match.playerStart`, `players.lowStock`;
+  `PlayerTable.TransferAssets` (today `MapOperations`); a cinematic capability; cheats as a named contract; an editor
+  set-up capability.
+- **api-34** `Selection/*.cs`, `BuildMode/*.cs`: a selectable-kind registry (exists, owner, box, ring, bounds, ray test,
+  hover tip, cell); slots `selection.box` and `selection.actions`; hover tips ordered in a registry; plot classes from
+  api-17; markers as pooled decals.
+- **api-35** `Characters/*.cs`, `Buildings/*.cs`, `Clips/*.cs`, `Particles/*.cs`, `Objects/*.cs`, `Streets/*.cs`,
+  `Borders/*.cs`, `Minimap/*.cs`, `FogOfWar/*.cs`, `Environment/*.cs`, `Terrain/*.cs`, `Sadk.Presentation/Rendering/*`:
+  render classes and clip-event kinds as registries, building clips by name, looks as documents (M12), minimap
+  contributors, an exploration source, the environment's services, layers declaring their globals and order. It draws
+  from api-23's feeds and api-21's streams.
+- **api-36** `InfoMaps/*.cs`, `Messages/*.cs`, `Hud/Statistics*.cs`, `Cinematics/*.cs`, `ScriptUiPresenter.cs`,
+  `MatchOutcome.cs`, `Camera/*.cs`, `Options/*.cs`: overlay kinds, message kinds, the statistics over api-16's series,
+  the script interface's handlers, the match outcome as a service, camera modes, options sections and presets as
+  registries or documents.
+- **api-37** `Sadk.Presentation/Audio/*.cs`: the system marked whole; presentation slots for audibility, the emitter, the
+  track and the battle music; a `SoundStarted` event; the interface sounds' names as data. Proof: a `--trace-audio` run
+  before and after.
+- **api-38** `Sadk.Presentation/Campaign/*.cs`, `Sadk.Game/*.cs`, `Sadk.MainMenu/*.cs`, `Sadk.Presentation/Lobby/*.cs`: the
+  profile as a host service with sections for mods; an ordered registry of the mod set's consumers; the main menu's panel
+  controllers as named pieces; the lobby's rules and camera presets as data.
+- **api-41** `Sadk.Convert/**`, `Sadk.Engine/Assets/*.cs`, `Sadk.Presentation/AssetLoading/*.cs`,
+  `Sadk.Formats/Settings/*.cs`: a conversion registry; each job's import registered by extension and cached by content
+  hash; asset kinds owned with their extensions; one decoder table.
+- **api-42** `Sadk.Session/Net/*.cs`, `ICommandTransport.cs`, `Sadk.Client/Lobby/*.cs`: a session-event registry with sender
+  policies; the slot's values (M10's slot scope); the slot's tribe as the nation's id and the slot count from the set-up;
+  transport and link registries; `session.playerLeft`; one wire form; the sender from the link.
+
+---
+
+## 7. Proof
+
+The base game's behaviour, checksums and saves do not change. Each gap names its proof; the kinds:
+
+| Change | Proof |
+|---|---|
+| a merged mechanism (resolver, dispatcher, layer base, registry) | golden tests of the old and new paths over the same inputs (identity records and fingerprints, handler order, registry dumps: `RegistryDumpTests` over `tests/Sadk.Tests/Mods/registries.txt`, `SettingsDumpTests`); the regression capture |
+| a moved decision (a slot, a port piece) | the base implementation is the moved code; a forwarding layer changes nothing; the capture (checksums, state hashes, save sections) |
+| a kind made data | the registry checksum of the converted installation unchanged; entry ids equal to the enum numbers; per-kind property tests old against new |
+| attached state | with nothing attached, byte-identical saves and checksums on the three sessions of mods.md §14.2; a save round trip per migrated mod |
+| a change stream | the differential test: the main thread's copy against the simulation's values for every entity after every tick of a replay; with the marks checked (`World.CheckRenderInputMarks`) |
+| a presentation registry or service | dumps of registrations and of node trees equal; screenshot comparisons on the rig for looks |
+| generated code | the generator's output compiled in the test assembly and compared with the hand-written code it replaces before that code is deleted |
+| hot paths | allocation tests (`GC.GetAllocatedBytesForCurrentThread`) and the `--stats` line on the late Ship Ahoi save |
+| the surface | the closure test, the baseline and `breaking.md`, the shipped mods' reference test |

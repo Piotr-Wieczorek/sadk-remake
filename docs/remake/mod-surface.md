@@ -9,6 +9,10 @@ area; paths are in sadk-remake, addresses `S <address>` in `/sadk_noav.exe`.
 Contents: §1 why, §2 which surface for which choice, §3 the engine's mechanisms, §4 the areas (military, navy with
 navalcombatfix, economy, AI and match), §5 the mod ideas that need Harmony today, §6 the order of work, §7 the decisions.
 
+The mod API as a whole (one mechanism per need, the rules for using them, the 0.4.0 migration plan api-1 to api-43 with
+its state) is [mod-api.md](mod-api.md); this document keeps the openings area by area, which the migration's phase F
+(api-27 to api-33) carries out.
+
 ## 1. Why
 
 **The promotion case.** A community modder wanted barracks promotions to raise the highest soldier first instead of the
@@ -425,8 +429,8 @@ idea mods lands with one of them, built as its test mod, or waits.
 | 1, beside it | P17 (match-scope pieces and systems), the mechanism navalcombatfix and the piece-based fixes need | about 2 days |
 | 2. navalcombatfix | N1–N6 and M13's `military.attackReach`, the "ready" fix (decision 14) [implemented, sadk-remake a9cdf40, 99c5439, 3d6a419; in core.game's base, always on, 1ff850e]; then navalcombatfix itself (`src/Mods/NavalCombatFix`) [implemented, 0bbebb9] | about 2 weeks |
 | 3. Lockstep with mods | P7, P8, P10 (patch report, patches and content hashes in the identity, failure text) [implemented, sadk-remake 3a3d690]; P9 dropped with crossplay (2026-12-10) | about 4 days |
-| 4. Port-time obligation | P12, P13, P14, P6, so a choice found later opens in days | about 4 days |
-| before 1.0 | P4 (API baseline) | about 2 days |
+| 4. Port-time obligation | P12, P13, P14, P6 (P6 [implemented, e7a44760]), so a choice found later opens in days | about 4 days |
+| before 1.0 | P4 (API baseline) [implemented, 527f81c8] | about 2 days |
 | when a mod asks | the events and marks M6, M9, M16, E9, E11, A2; the economy (E1–E12); the AI and match (A1–A15 with P18); M4, M5, M7, M8, M10–M12, M13's other two rules, M14, M15; N7–N11; P1, P11. Each lands with the mod that asks, or an idea mod built as its test mod | — |
 
 Dependencies: P2 before any rule gains a member; P17 before navalcombatfix and before any base fix built on a piece;
