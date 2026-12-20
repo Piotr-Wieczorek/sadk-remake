@@ -80,13 +80,14 @@ public sealed partial class AvatarView : Control, IUiWidget
     public AvatarView(AvatarModels models) : this() => this.models = models;
 
     /// <summary>
-    /// Makes <paramref name="ui"/> build <c>controltype="avatar"</c> (and <see cref="Kind"/>) as an avatar of
-    /// <paramref name="rc"/>'s avatars.
+    /// Makes every layout of a scope build <c>controltype="avatar"</c> (<see cref="Kind"/>) as an avatar of <paramref name="rc"/>'s
+    /// avatars: an entry of <see cref="UiWidgetKinds.Registry"/> in the scope of <paramref name="to"/> (a match's, whose models
+    /// it holds; the match registers it, so its statistics, its diplomacy and its cinematics draw avatars).
     /// </summary>
-    public static void Register(UiBuilder ui, RenderContext rc)
+    public static void Register(Sadk.Engine.Mods.Registrar to, RenderContext rc)
     {
         var models = AvatarModels.Of(rc);
-        ui.Kinds.TryAdd(Kind, () => new AvatarView(models));
+        to.Register(UiWidgetKinds.Registry, Kind, () => new AvatarView(models));
     }
 
     /// <summary>

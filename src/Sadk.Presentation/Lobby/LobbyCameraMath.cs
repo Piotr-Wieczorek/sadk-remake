@@ -6,6 +6,7 @@ namespace Sadk.Presentation.Lobby;
 /// One of the main menu camera's fly-by presets (<c>CLobbyCamera</c> mode 5, S 004ff420): where it looks, how far up or down
 /// and the yaw it sways around. <c>Target</c> is in the original's engine axes, as the exe stores it.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public readonly record struct LobbyCameraPreset(Vector3 Target, float Pitch, float BaseYaw);
 
 /// <summary>
@@ -74,13 +75,17 @@ public static class LobbyCameraMath
         new(MathF.Sin(yaw) * MathF.Cos(pitch), -MathF.Sin(pitch), MathF.Cos(yaw) * MathF.Cos(pitch));
 
     /// <summary>
-    /// The pose of preset <paramref name="index"/> (0..2; others as 0) at <paramref name="seconds"/>, in Godot's axes.
+    /// The pose of preset <paramref name="index"/> (<see cref="LobbyCameraPresets.Of"/>) at <paramref name="seconds"/>, in Godot's
+    /// axes. Asks the registry: a camera that draws every frame resolves its preset once and calls the overload with it.
     /// </summary>
-    public static LobbyCameraPose Pose(int index, double seconds, float distance = Distance)
-    {
-        var preset = Presets[index is >= 0 and < 3 ? index : 0];
-        return Pose(preset.Target, preset.Pitch, Yaw(preset, seconds), distance);
-    }
+    public static LobbyCameraPose Pose(int index, double seconds, float distance = Distance) =>
+        Pose(LobbyCameraPresets.Of(index), seconds, distance);
+
+    /// <summary>
+    /// The pose of <paramref name="preset"/> at <paramref name="seconds"/>, in Godot's axes.
+    /// </summary>
+    public static LobbyCameraPose Pose(LobbyCameraPreset preset, double seconds, float distance = Distance) =>
+        Pose(preset.Target, preset.Pitch, Yaw(preset, seconds), distance);
 
     /// <summary>
     /// The pose of a camera aimed at <paramref name="engineTarget"/> (engine axes) with the given pitch and yaw.

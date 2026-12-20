@@ -126,7 +126,6 @@ public sealed class FightBoxPart : InfoBoxPart<FightShown>
     public override void Build(UiElement box, Vector2 size)
     {
         if (View is not { Builder: { } ui, Body: { } body } view) return;
-        ui.Kinds.TryAdd(UiFlash.Kind, () => new UiFlash());
         view.BuildMembers(box, Array.Empty<BoxMember>(), size);
         Control? Add(string key, string name, Control parent, Vector2 parentSize, string kind)
         {

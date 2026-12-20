@@ -19,6 +19,7 @@ namespace Sadk.Presentation.Lobby;
 public sealed partial class LobbyMenuCamera : Camera3D
 {
     int preset;
+    LobbyCameraPreset resolved = LobbyCameraPresets.Of(0);
 
     /// <summary>
     /// The preset (0..2) the camera looks from.
@@ -28,7 +29,9 @@ public sealed partial class LobbyMenuCamera : Camera3D
         get => preset;
         set
         {
-            preset = value is >= 0 and < 3 ? value : 0;
+            preset = LobbyCameraPresets.Has(value) ? value : 0;
+            // resolved once: the frames read no registry
+            resolved = LobbyCameraPresets.Of(preset);
             Override = null;
             Apply();
         }
@@ -68,7 +71,7 @@ public sealed partial class LobbyMenuCamera : Camera3D
     {
         Pose = Override is { } o
             ? LobbyCameraMath.Pose(o.Target, o.Pitch, o.Yaw, o.Distance)
-            : LobbyCameraMath.Pose(preset, Seconds);
+            : LobbyCameraMath.Pose(resolved, Seconds);
         var forward = new Vector3(Pose.Forward.X, Pose.Forward.Y, Pose.Forward.Z);
         var eye = new Vector3(Pose.Eye.X, Pose.Eye.Y, Pose.Eye.Z);
         var up = MathF.Abs(forward.Y) > 0.999f ? Vector3.Forward : Vector3.Up;

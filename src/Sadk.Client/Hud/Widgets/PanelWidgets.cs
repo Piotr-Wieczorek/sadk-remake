@@ -202,9 +202,7 @@ public sealed class ChatWidget : IHudWidget, IChatHud
         var root = hud.Frame.Root!;
         var host = c.Host;
         bool network = c.Setup.Network;
-        ui.Kinds.TryAdd("chat", () => new ChatPanel());
-        ui.Kinds.TryAdd("editex", () => new UiEdit());
-        var panel = (ChatPanel)hud.Top("chat");
+        var panel = (ChatPanel)hud.Top(ChatPanel.Kind);
         var commands = c.Registries.Get(TypedCommands.Registry);
         panel.TypedLine = line => TypedCommands.Run(commands, new TypedCommandContext(line, cmd => host.Submit(cmd), c.Services));
         float? fade = root.Attr(ChatPanel.FadeOutAttribute) is not null ? root.Float(ChatPanel.FadeOutAttribute, 15f) : null;

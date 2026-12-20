@@ -50,7 +50,7 @@ public sealed class OptionsOverlay : Overlay<OptionsParams>
     protected override object? Open(OptionsParams p)
     {
         var rc = new RenderContext(ctx);
-        var ui = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture);
+        var ui = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture) { Intents = Intents };
         var holder = new Control { Name = "Options", MouseFilter = Control.MouseFilterEnum.Ignore };
         holder.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         var window = WindowSettings.Current;

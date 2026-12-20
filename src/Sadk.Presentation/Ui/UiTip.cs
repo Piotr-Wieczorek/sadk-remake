@@ -22,6 +22,7 @@ public enum UiTipAlign
 /// §3.2.2): the frame (<c>picture</c>'s nine-slice shape of <c>ui_ingame5</c>), the text block's font and offset, and the
 /// <c>border</c> and <c>minsize</c> its size is made from (<c>TipListenerDefault::LoadFromXml</c> S 004c6320).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed record UiTipLayout(UiElement Picture, UiElement TextBlock, Vector2 Border, Vector2 MinSize)
 {
     /// <summary>
@@ -236,6 +237,7 @@ public static class UiTips
 /// its text (<see cref="Control.TooltipText"/>, a text key) or its rich tip (<see cref="UiTips.SetProvider"/>). Such a widget
 /// keeps Godot's own tooltip off (its <c>_GetTooltip</c> gives nothing).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public interface IUiTipOwner
 {
     /// <summary>

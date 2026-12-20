@@ -8,6 +8,7 @@ namespace Sadk.Presentation.Ui;
 /// The original's three Garamond roles (<c>menumain.xml</c> and the other layouts: <c>Head_Garamond</c> for headings,
 /// <c>Chapter_Garamond</c> for menu entries and chapters, <c>Subline_Garamond</c> for sublines).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public enum GaramondRole
 {
     Head,
@@ -90,19 +91,6 @@ public static class UiFonts
     /// </summary>
     public const string DefaultLayoutFont = "Body_Arial";
 
-    // the original's fonts by the names the layouts and the code give them (font=, matched without case as the original's
-    // UiResourceManager::GetFont does), with the theme variation each takes and its Garamond role; the plain ones are the
-    // theme's plain font after their bitmap font's size and line pitch (ingame-ui.md §3.10)
-    static readonly (string Name, string Variation, GaramondRole? Role)[] layoutFonts =
-    {
-        ("Head_Garamond", ThemeVariations.GaramondHead, GaramondRole.Head),
-        ("Chapter_Garamond", ThemeVariations.GaramondChapter, GaramondRole.Chapter),
-        ("Subline_Garamond", ThemeVariations.GaramondSubline, GaramondRole.Subline),
-        ("Body_Arial", ThemeVariations.BodyArial, null),
-        ("Mini_Silk", ThemeVariations.MiniSilk, null),
-        ("small_no_alias_white", ThemeVariations.SmallNoAliasWhite, null),
-    };
-
     /// <summary>
     /// The Garamond role of a font the original's layouts name (<c>font="Subline_Garamond"</c>), or null for another font.
     /// </summary>
@@ -133,13 +121,8 @@ public static class UiFonts
         return label;
     }
 
-    static (string Name, string Variation, GaramondRole? Role)? Find(string? font)
-    {
-        if (string.IsNullOrEmpty(font)) return null;
-        foreach (var f in layoutFonts)
-            if (f.Name.Equals(font, StringComparison.OrdinalIgnoreCase)) return f;
-        return null;
-    }
+    // the font of a name the layouts give (UiLayoutFonts: the registry's, else the original's six)
+    static UiLayoutFont? Find(string? font) => UiLayoutFonts.Find(font);
 
     /// <summary>
     /// The role's material, one object for the life of the game (<see cref="Apply"/> sets it up).
@@ -212,8 +195,9 @@ public static class UiFonts
         Font = font;
         var theme = UiTheme.Current;
         var shader = LoadShader();
-        // the plain roles: the theme's plain font at the bitmap font's size (unless a theme file sets one), or the bitmap font
-        foreach (var (name, variation, role) in layoutFonts)
+        // the plain roles (the original's and the mods' fonts, UiLayoutFonts): the theme's plain font at the bitmap font's size
+        // (unless a theme file sets one), or the bitmap font
+        foreach (var (name, (variation, role)) in UiLayoutFonts.All())
         {
             if (role is not null || bitmapFont($"fonts/{name}.fnt") is not { } plain) continue;
             if (font == InterfaceFont.Original)

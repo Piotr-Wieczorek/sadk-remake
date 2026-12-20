@@ -1231,8 +1231,8 @@ views [known, sources as cited]: the deposit display position (`Deposit::ctor_At
   ground occlusion's first bake), at most 10 s. The match runs meanwhile, as it runs under the fade.
 - **End**: `GameEndDialog` from `menuGameEnd.xml` (FS §3.10): `!Continue Game` goes on, `!Quit` leaves through
   the statistics to the main menu, as the back button does.
-- **UI**: `UiBuilder.Kinds` lets a screen own widget kinds (`UiCombo` for `comboboxnew`, `UiList` for
-  `listbox2`); shapes take borders per side.
+- **UI**: the set-up's lists and combo boxes are the interpreter's own kinds (`UiCombo` for `comboboxnew`, `UiList` for
+  `listbox2`, `UiWidgetKinds.Base`); shapes take borders per side.
 - **Not built**: the row portraits, the player previews, the picture slider.
 
 ### 6.17 The computer player's economy as built [implemented, sadk-remake 8ba0948]

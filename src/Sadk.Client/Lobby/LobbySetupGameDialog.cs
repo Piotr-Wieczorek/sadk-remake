@@ -114,7 +114,6 @@ public sealed partial class LobbySetupGameDialog : Control
 
         Name = "LobbySetupGameDialog";
         MouseFilter = MouseFilterEnum.Ignore;
-        LobbyDialogHelper.RegisterKinds(ui);
 
         var (dialog, dialogEl) = LobbyDialogHelper.BuildNormalDialog(ui, this, layout, bodySize);
         if (dialog is null)

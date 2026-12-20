@@ -5,15 +5,21 @@ using Sadk.Presentation.Settings;
 namespace Sadk.Presentation.Ui;
 
 /// <summary>
-/// Builds Godot controls from a layout's elements (ingame-ui.md §3.1): one control per widget, named after its element, placed
-/// by its deployment in its parent, with its shape, text and tooltip, and its children that carry a <c>controltype</c> built
-/// under it. The widget kinds the in-match panels use are built: <c>picture</c>, <c>label</c>, <c>container</c> (a plain control),
-/// <c>button</c>, <c>picturebutton</c>, <c>roundingamebutton</c> (<see cref="UiButton"/>), <c>goodbutton</c>
-/// (<see cref="UiGoodButton"/>), <c>slider2</c> (<see cref="UiSlider"/>), <c>tabcontrol</c> (<see cref="UiTabs"/>) and
-/// <c>progressbar</c> (<see cref="UiProgress"/>); any other
-/// kind is a plain control. A member that a class loads by name (no <c>controltype</c>) is built by its owner with
+/// The layout interpreter (ingame-ui.md §3.1; docs/remake/mods.md §14 item 8): builds Godot controls from a layout's elements, one
+/// control per widget, named after its element, placed by its deployment in its parent, with its shape, text and tooltip, and its
+/// children that carry a <c>controltype</c> built under it. What control an element becomes is its kind's entry
+/// (<see cref="UiWidgetKinds"/>: the registry in the current scope, then the engine's own kinds, else a plain control), the same
+/// for every screen; a control that is an <see cref="IUiWidget"/> sets itself up from the element, any other control gets the
+/// element's shape and text. An element's <c>action</c> attribute makes a button emit that intent when it is pressed
+/// (<see cref="Intents"/>). A member that a class loads by name (no <c>controltype</c>) is built by its owner with
 /// <see cref="Build"/> and the kind the class gives it.
+/// <code><![CDATA[
+/// var ui = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture) { Intents = ctx.Intents };
+/// var panel = ui.Build(ui.Templates.Element(layout.Root!), parent, parent.Size);
+/// // in the layout: <btHello controltype="picturebutton" template="t_button" action="mymod.hello?times=2"/>
+/// ]]></code>
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class UiBuilder
 {
     readonly Func<string, Texture2D?> texture;
@@ -29,6 +35,14 @@ public sealed class UiBuilder
     }
 
     public UiTemplates Templates { get; }
+
+    /// <summary>
+    /// What the widgets' <c>action</c> attributes emit through (the screen's mod's emitter); null: an element's action is not
+    /// bound, and the builder says so once.
+    /// </summary>
+    public Sadk.Engine.Intents.IntentEmitter? Intents { get; init; }
+
+    bool reportedNoIntents;
 
     /// <summary>
     /// The default tip popup of this builder's widgets (<c>templates.xml &lt;tipDefault&gt;</c>), drawn with this builder's
@@ -106,16 +120,7 @@ public sealed class UiBuilder
         // the widgets' tips are shown by the tip host (in place of Godot's tooltips)
         UiTipHost.Ensure();
         kind ??= e.ControlType;
-        Control c = made ?? (kind is not null && (Kinds.TryGetValue(kind, out var make) || UiWidgetKinds.Registry.Current.TryGet(kind, out make)) ? make() : kind switch
-        {
-            "button" or "picturebutton" or "roundingamebutton" => new UiButton(),
-            "goodbutton" => new UiGoodButton(),
-            "slider2" => new UiSlider(),
-            "tabcontrol" => new UiTabs(),
-            "progressbar" => new UiProgress(),
-            "sliderex" => new UiSliderEx(),
-            _ => new UiNode(),
-        });
+        Control c = made ?? UiWidgetKinds.Create(kind);
         c.Name = e.Attr("name") ?? e.Name;
         var r = e.Rect(parentSize, Screen);
         c.Position = r.Position;
@@ -127,19 +132,9 @@ public sealed class UiBuilder
         // <focus canReceiveFocus> (Focus::LoadFromXml; true from Focus::ctor S 004c1c30): whether the widget takes the hover
         if (!e.Child("focus").Bool("canReceiveFocus", true)) c.SetMeta(FocusMeta, false);
         parent.AddChild(c);
-        switch (c)
-        {
-            case IUiWidget w: w.Setup(this, e); break;
-            case UiGoodButton g: g.Setup(this, e); break;
-            case UiButton b: b.Setup(this, e); break;
-            case UiSlider s: s.Setup(this, e); break;
-            case UiTabs t: t.Setup(this, e); break;
-            case UiProgress p: p.Setup(this, e); break;
-            default:
-                Shape(c, e.Child("shape"), e);
-                if (e.Text(label: kind == "label") is { } text) Text(c, text, centred: false);
-                break;
-        }
+        if (c is IUiWidget w) w.Setup(this, e);
+        else SetupPlain(c, e, label: kind == "label");
+        if (e.Attr("action") is { Length: > 0 } action) BindAction(c, action);
         if (e.Tip is { Length: > 0 } tip)
         {
             c.TooltipText = tip;
@@ -168,12 +163,58 @@ public sealed class UiBuilder
     public static bool CanReceiveFocus(Control c) => !c.HasMeta(FocusMeta) || c.GetMeta(FocusMeta).AsBool();
 
     /// <summary>
-    /// Widget kinds a screen builds itself (a lower-case <c>controltype</c> → a new control implementing
-    /// <see cref="IUiWidget"/>), looked up before the kinds above and before the mods' (<see cref="UiWidgetKinds"/>); the
-    /// front end's combo boxes and list boxes (<see cref="UiCombo"/>, <see cref="UiList"/>) come so, which the in-match
-    /// panels draw in their own way.
+    /// A control that is no <see cref="IUiWidget"/> set up from its element as the original's plain object loads itself
+    /// (<c>ShapedObject::LoadFromXml</c> S 004b5230, <c>Object::LoadFromXml</c> S 004a76c0): its <c>&lt;shape&gt;</c> under it
+    /// and its <c>&lt;text&gt;</c> at its point, left-aligned in <c>Subline_Garamond</c> for a <paramref name="label"/>
+    /// (<see cref="UiElement.Text"/>). A picture, a label and a container (<see cref="UiNode"/>) are set up so, and so is a
+    /// mod's control of a kind that sets nothing up itself.
     /// </summary>
-    public Dictionary<string, Func<Control>> Kinds { get; } = new(StringComparer.Ordinal);
+    public void SetupPlain(Control c, UiElement e, bool label)
+    {
+        Shape(c, e.Child("shape"), e);
+        if (e.Text(label: label) is { } text) Text(c, text, centred: false);
+    }
+
+    /// <summary>
+    /// The meta key under which a control keeps the intent its element's <c>action</c> names.
+    /// </summary>
+    public const string ActionMeta = "ui_action";
+
+    /// <summary>
+    /// Binds an element's <c>action</c> (an intent: <c>key</c> or <c>key?name=value&amp;name=value</c>) to the control: a button
+    /// emits it through <see cref="Intents"/> when pressed; any control keeps it in <see cref="ActionMeta"/>, for a widget of a
+    /// mod's that emits it itself (<see cref="Emit"/>). An action that is no intent is reported and left unbound [the remake's
+    /// own: the original's layouts bind no behaviour, its classes wire their buttons in code].
+    /// </summary>
+    void BindAction(Control c, string action)
+    {
+        Sadk.Engine.Intents.Intent? intent = null;
+        try { intent = Sadk.Engine.Intents.Intent.Parse(action); }
+        catch (FormatException) { }
+        if (intent is not { Key.Length: > 0 })
+        {
+            GD.PrintErr($"ui: {c.Name}: action \"{action}\" is no intent; not bound");
+            return;
+        }
+        c.SetMeta(ActionMeta, action);
+        if (c is BaseButton button) button.Pressed += () => Emit(intent);
+    }
+
+    /// <summary>
+    /// Emits an intent through <see cref="Intents"/> (a widget's action); a builder without an emitter says so once and emits
+    /// nothing.
+    /// </summary>
+    public void Emit(Sadk.Engine.Intents.Intent intent)
+    {
+        if (Intents is { } emitter)
+        {
+            emitter.Emit(intent);
+            return;
+        }
+        if (reportedNoIntents) return;
+        reportedNoIntents = true;
+        GD.PrintErr($"ui: {intent.Key}: this screen's layout builder has no intent emitter (UiBuilder.Intents); its actions emit nothing");
+    }
 
     /// <summary>
     /// A picture of a texture of <c>game/gfx/</c>, or null for none or an empty region.
@@ -437,10 +478,24 @@ public sealed class UiBuilder
 }
 
 /// <summary>
-/// A picture, label or container of a layout: a plain control with its shape and text (<see cref="UiBuilder"/>).
+/// A picture, label or container of a layout (<c>picture</c>, <c>label</c>, <c>container</c>, and the kinds the remake builds as
+/// plain objects, <see cref="UiWidgetKinds.Base"/>): a plain control with its shape and text (<see cref="UiBuilder.SetupPlain"/>).
+/// A mod's kind may derive from it.
 /// </summary>
-public sealed partial class UiNode : Control, IUiTipOwner
+[Sadk.Engine.ModApi(Since = "0.4")]
+public partial class UiNode : Control, IUiWidget, IUiTipOwner
 {
+    /// <summary>
+    /// The widget's text is a label's (<c>controltype="label"</c>: left-aligned in <c>Subline_Garamond</c> when its layout names
+    /// neither, <see cref="UiElement.Text"/>).
+    /// </summary>
+    public bool IsLabel { get; init; }
+
+    /// <summary>
+    /// Sets the widget up from its element (<see cref="UiBuilder.SetupPlain"/>); a kind of its own adds its members after the base.
+    /// </summary>
+    public virtual void Setup(UiBuilder ui, UiElement e) => ui.SetupPlain(this, e, IsLabel);
+
     /// <summary>
     /// The text label, when the widget has a text.
     /// </summary>
@@ -462,7 +517,8 @@ public sealed partial class UiNode : Control, IUiTipOwner
 /// <c>mapping_cursoroverandpressed</c>, <c>mapping_marked</c>), the <c>&lt;background&gt;</c> drawn over it (the icon), and its
 /// text centred. <see cref="Marked"/> shows the marked picture, for style 12 also while hovered or pressed.
 /// </summary>
-public partial class UiButton : TextureButton, IUiTipOwner
+[Sadk.Engine.ModApi(Since = "0.4")]
+public partial class UiButton : TextureButton, IUiWidget, IUiTipOwner
 {
     Texture2D? normal, marked;
     // style 12: the marked picture wins over hover and press (Button::UpdateMapping S 004af080); the hover and pressed
@@ -560,32 +616,19 @@ public partial class UiButton : TextureButton, IUiTipOwner
     /// </summary>
     void Caption(UiBuilder ui, UiElement e, UiText text)
     {
-        var label = new Label { Name = "Text", Text = text.Content, MouseFilter = MouseFilterEnum.Ignore, Uppercase = text.Upper, Visible = Style != 6 };
+        // the style's look (UiButtonStyles: the original's numbers, or a mod's)
+        var style = UiButtonStyles.Of(Style);
+        var label = new Label { Name = "Text", Text = text.Content, MouseFilter = MouseFilterEnum.Ignore, Uppercase = text.Upper, Visible = !style.CaptionHidden };
         AddChild(label);
         Label = label;
-        string align = text.Align;
-        var standard = new Color(229 / 255f, 209 / 255f, 196 / 255f);
-        switch (Style)
+        string align = style.Align ?? text.Align;
+        if (style.Font is { } font) fontIdle = fontActive = font;
+        else
         {
-            case 1 or 2 or 3 or 7 or 8 or 9 or 10 or 11:
-                fontIdle = fontActive = "Subline_Garamond";
-                (colourIdle, colourActive) = (standard, Colors.White);
-                break;
-            case 4 or 5:
-                fontIdle = fontActive = "Subline_Garamond";
-                // SetAlignment(4) on the caption
-                align = "left";
-                (colourIdle, colourActive) = (Style == 4 ? new Color(0.75f, 0.75f, 0.75f) : standard, Colors.White);
-                break;
-            case 12:
-                fontIdle = e.Attr("font") ?? text.Font;
-                fontActive = e.Attr("font_cursorover") ?? fontIdle;
-                break;
-            default:
-                fontIdle = fontActive = UiFonts.DefaultLayoutFont;
-                (colourIdle, colourActive) = (standard, Colors.White);
-                break;
+            fontIdle = e.Attr("font") ?? text.Font;
+            fontActive = e.Attr("font_cursorover") ?? fontIdle;
         }
+        (colourIdle, colourActive) = (style.Colour, style.ColourActive);
         UiFonts.StyleLayout(label, fontIdle);
         // style 12 keeps the text's colour (and what code sets later, a good button's count colours)
         if ((colourIdle ?? (text.Colour is { } own ? UiBuilder.Clamped(own) : null)) is { } c) label.SelfModulate = c;
@@ -595,7 +638,6 @@ public partial class UiButton : TextureButton, IUiTipOwner
         // at x 0 and the caption's y; Button::Draw S 004afd10 draws only the caption, that second text only through
         // Object::Render for style 7, and the remake builds no such text for a button
         var size = Size;
-        int style = Style;
         UiBuilder.Anchor(label, screen => TextPlacement.CaptionPoint(size, style, text.Offset, screen), align, text.Wrap);
         void Lit() => SetCaptionState(GetDrawMode() is DrawMode.Hover or DrawMode.Pressed or DrawMode.HoverPressed);
         MouseEntered += Lit;
@@ -706,6 +748,7 @@ public readonly record struct GoodSlot(Sadk.Engine.Registry.RegistryEntry? Good,
 /// <summary>
 /// The colours of a good button's count (<c>GoodButton::ctor</c> S 0062fff0).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public enum CountColour
 {
     Normal,
@@ -718,7 +761,8 @@ public enum CountColour
 /// and the indicator pictures <c>arrow</c>, <c>notAvailable</c>, <c>moving</c>, <c>working</c> (<c>upgrading</c> and
 /// <c>fighting</c> are built and stay hidden here).
 /// </summary>
-public sealed partial class UiGoodButton : UiButton
+[Sadk.Engine.ModApi(Since = "0.4")]
+public partial class UiGoodButton : UiButton
 {
     /// <summary>
     /// The count colours (<c>GoodButton::ctor</c> S 0062fff0: full 0 1 0 1, empty 1 0 0 1, normal 1 0.81 0.62 1).
@@ -814,7 +858,6 @@ public sealed partial class UiGoodButton : UiButton
     /// <summary>
     /// Whether an indicator is shown.
     /// </summary>
-    [Sadk.Engine.ModApi]
     public bool Shows(string indicator) => indicators.TryGetValue(indicator, out var c) && c.Visible;
 
     /// <summary>
@@ -822,7 +865,6 @@ public sealed partial class UiGoodButton : UiButton
     /// <c>moving</c>, <c>fighting</c>, <c>working</c>, <c>health</c>) until the button is written again (<see cref="Set"/>,
     /// <see cref="Clear"/>); false when the template has no such indicator.
     /// </summary>
-    [Sadk.Engine.ModApi]
     public bool SetIndicator(string indicator, bool on)
     {
         if (!indicators.TryGetValue(indicator, out var c)) return false;
@@ -845,6 +887,7 @@ public sealed partial class UiGoodButton : UiButton
 /// place. <c>collapse</c> shows the counts (default on, a box's constructor may switch it off first), <c>sort</c> sorts the
 /// entries, <c>count</c> sets the number of buttons.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed partial class UiGoodList : Control
 {
     readonly List<UiGoodButton> items = new();
@@ -1012,7 +1055,7 @@ public sealed partial class UiGoodList : Control
 /// default <c>%.0f%%</c>) of <c>textValMin + (textValMax − textValMin) · v</c>.</description></item>
 /// </list>
 /// </summary>
-public sealed partial class UiSlider : Control
+public partial class UiSlider : Control, IUiWidget
 {
     TextureRect? track, throttle;
     UiButton? leftUp, rightDown;
@@ -1052,7 +1095,10 @@ public sealed partial class UiSlider : Control
     /// </summary>
     public event Action<float>? ValueChanged;
 
-    internal void Setup(UiBuilder ui, UiElement e)
+    /// <summary>
+    /// Sets the slider up from its element (<c>Slider2::LoadFromXml</c> S 004d04b0); a kind of its own adds its members after the base.
+    /// </summary>
+    public virtual void Setup(UiBuilder ui, UiElement e)
     {
         MouseFilter = MouseFilterEnum.Stop;
         track = ui.Shape(this, e.Child("shape"), e) as TextureRect;
@@ -1251,7 +1297,7 @@ public sealed partial class UiSlider : Control
 /// the old page fades out, the new one fades in from 0 (<c>ApplyTabState</c> S 004b9f60). A click on the shown page's button
 /// does nothing (<c>OnChildClicked</c> S 004ba120).
 /// </summary>
-public sealed partial class UiTabs : Control
+public partial class UiTabs : Control, IUiWidget
 {
     /// <summary>
     /// The layout's <c>defaultTab</c>, the page shown first (−1 without the attribute, and an index outside the pages: none).
@@ -1279,7 +1325,10 @@ public sealed partial class UiTabs : Control
     /// </summary>
     public event Action<int>? Selected;
 
-    internal void Setup(UiBuilder ui, UiElement e)
+    /// <summary>
+    /// Sets the tab control up from its element (<c>TabControl::LoadFromXml</c> S 004bad00); a kind of its own adds its members after the base.
+    /// </summary>
+    public virtual void Setup(UiBuilder ui, UiElement e)
     {
         int count = e.Int("count", 0);
         FadeTime = e.Float("fadetime", 0f);
@@ -1373,13 +1422,16 @@ public sealed partial class UiTabs : Control
 /// keeps it in pixels.
 /// </para>
 /// </summary>
-public sealed partial class UiProgress : Control
+public partial class UiProgress : Control, IUiWidget
 {
     Control? bar, tip;
     float barWidth, tipX;
     float value;
 
-    internal void Setup(UiBuilder ui, UiElement e)
+    /// <summary>
+    /// Sets the bar up from its element (<c>ProgressBar::LoadFromXml</c> S 004bd470); a kind of its own adds its members after the base.
+    /// </summary>
+    public virtual void Setup(UiBuilder ui, UiElement e)
     {
         ui.Shape(this, e.Child("shape"), e);
         var b = e.Child("bar");
@@ -1418,14 +1470,17 @@ public sealed partial class UiProgress : Control
 }
 
 /// <summary>
-/// The widget kinds mods add to every layout (docs/remake/mods.md §14.5): a lower-case <c>controltype</c> → a new control
-/// implementing <see cref="IUiWidget"/>, which every <see cref="UiBuilder"/> makes for an element of that type, after the
-/// kinds its screen builds itself (<see cref="UiBuilder.Kinds"/>) and before the engine's own. A layout a mod patches or
-/// ships can so name a control of the mod's; an entry under an engine kind's name replaces that kind in every screen that
-/// does not build it itself. They go with the mod.
+/// The widget kinds of every layout (docs/remake/mods.md §14.5): a lower-case <c>controltype</c> → a new control, which every
+/// <see cref="UiBuilder"/> makes for an element of that type, the same in every screen. The registry is asked first, in the current
+/// scope (<see cref="Sadk.Engine.Mods.RegistrySet.Current"/>: the mod set's, or a match's or a screen's inside it), then the
+/// engine's own kinds (<see cref="Base"/>, which no scope holds); an element of a kind neither knows is a plain control
+/// (<see cref="UiNode"/>). core.game registers the kinds of its screens' widgets (a key binding, a sacrifice button, a clock
+/// symbol, the chat; the avatars in a match's scope, which hold the match's models), core.mainmenu the main menu's (its
+/// buttons, the campaign's scroller). A mod's kind is a control of its own, set up from its element when it is an
+/// <see cref="IUiWidget"/>; an entry under another kind's name replaces that kind in every layout. They go with the mod.
 /// <code><![CDATA[
 /// ctx.Register(UiWidgetKinds.Registry, "mymod.dial", () => new DialWidget());
-/// // in a layout: <element name="speed" controltype="mymod.dial" … />
+/// // in a layout: <speed controltype="mymod.dial" template="t_dial" … />
 /// ]]></code>
 /// </summary>
 [Sadk.Engine.ModApi(Since = "0.4")]
@@ -1435,4 +1490,56 @@ public static class UiWidgetKinds
     /// The kinds by their lower-case <c>controltype</c>.
     /// </summary>
     public static readonly Sadk.Engine.Mods.RegistryKey<Func<Control>> Registry = new("engine.widgetKinds");
+
+    /// <summary>
+    /// The engine's own kinds, the original's <c>controltype</c>s whose widget lives in the engine (<c>nUi::Factory::CreateObject</c>
+    /// S 004c28a0 makes the toolkit's; ui-toolkit.md §3): <c>picture</c>, <c>label</c>, <c>container</c> (<see cref="UiNode"/>),
+    /// <c>button</c>, <c>picturebutton</c>, <c>roundingamebutton</c>, <c>overlaybutton</c> (<see cref="UiButton"/>),
+    /// <c>goodbutton</c> (<see cref="UiGoodButton"/>), <c>slider2</c> (<see cref="UiSlider"/>), <c>sliderex</c>
+    /// (<see cref="UiSliderEx"/>), <c>tabcontrol</c> (<see cref="UiTabs"/>), <c>progressbar</c> (<see cref="UiProgress"/>),
+    /// <c>comboboxnew</c> and <c>dropdownmenu</c> (<see cref="UiCombo"/>), <c>listbox2</c> (<see cref="UiList"/>), <c>editex</c>
+    /// (<see cref="UiEdit"/>), and the remake's <c>flash</c> (<see cref="UiFlash"/>, the fight box's members).
+    /// [TODO] the original's <c>textblock</c> (<see cref="UiTextBlock"/>, which the cinematic's mission text builds by name),
+    /// <c>shapedobject</c> and the lobby's <c>inventorybutton</c> are built as plain controls (<see cref="UiNode"/>), as the
+    /// screens that show them draw them today.
+    /// </summary>
+    public static IReadOnlyDictionary<string, Func<Control>> Base { get; } = new Dictionary<string, Func<Control>>(StringComparer.Ordinal)
+    {
+        ["picture"] = () => new UiNode(),
+        ["label"] = () => new UiNode { IsLabel = true },
+        ["container"] = () => new UiNode(),
+        ["textblock"] = () => new UiNode(),
+        ["shapedobject"] = () => new UiNode(),
+        ["inventorybutton"] = () => new UiNode(),
+        ["button"] = () => new UiButton(),
+        ["picturebutton"] = () => new UiButton(),
+        ["roundingamebutton"] = () => new UiButton(),
+        ["overlaybutton"] = () => new UiButton(),
+        ["goodbutton"] = () => new UiGoodButton(),
+        ["slider2"] = () => new UiSlider(),
+        ["sliderex"] = () => new UiSliderEx(),
+        ["tabcontrol"] = () => new UiTabs(),
+        ["progressbar"] = () => new UiProgress(),
+        ["comboboxnew"] = () => new UiCombo(),
+        ["dropdownmenu"] = () => new UiCombo(),
+        ["listbox2"] = () => new UiList(),
+        ["editex"] = () => new UiEdit(),
+        [UiFlash.Kind] = () => new UiFlash(),
+    };
+
+    /// <summary>
+    /// A new control of the kind: the registry's entry in the current scope, else the engine's (<see cref="Base"/>), else a plain
+    /// control (null or an unknown kind).
+    /// </summary>
+    public static Control Create(string? kind)
+    {
+        if (kind is null) return new UiNode();
+        if (Registry.Current.TryGet(kind, out var make) || Base.TryGetValue(kind, out make)) return make();
+        return new UiNode();
+    }
+
+    /// <summary>
+    /// Whether a kind is known: registered in the current scope or the engine's own.
+    /// </summary>
+    public static bool Knows(string kind) => Registry.Current.Contains(kind) || Base.ContainsKey(kind);
 }

@@ -240,7 +240,7 @@ glyph positions and `scaleW`/`scaleH` move by the border's width.
 original keeps in `users\settings.cfg` and `users\data.cfg` for the front end: the last save's name (the main menu's
 *Continue*), the campaign difficulty (the campaign panel's marked difficulty button) and one state per map ever loaded
 (the campaign's unlock rule and badges). It is presentation state, never simulation state, and is written after every
-change; elements the remake does not know (a mod's) are kept:
+change; elements the remake does not know are kept, and a mod's section (`UserProfile.Section`) is such an element:
 
 ```xml
 <Profile version="1">
@@ -249,6 +249,7 @@ change; elements the remake does not know (a mod's) are kept:
   <MapStates>                                                     <!-- +0xb0, by map name (MapInfo +0x24) -->
     <MapState name="C01" state="1" completed="true" difficulty="2" />
   </MapStates>
+  <mymod visits="3" />                                            <!-- a mod's section -->
 </Profile>
 ```
 

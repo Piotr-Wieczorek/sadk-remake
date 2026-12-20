@@ -78,7 +78,7 @@ test, and no handover costs more as the world grows.
 | M9 | **Commands** | add a player action, or wrap one | built; one wire form [implemented, api-42]; ownership as a declaration [TODO] |
 | M10 | **Settings** (one declaration, one descriptor) | make a value a startup, match, slot or user choice | built (api-10 in part) |
 | M11 | **Presentation registries and services** (scoped, owned) | add, replace or wrap a presentation part | built (api-11, api-12) |
-| M12 | **Layouts, widgets, intents and looks** | change or add UI elements and how kinds of things look | layouts and intents built; widget kinds in part; looks [TODO] |
+| M12 | **Layouts, widgets, intents and looks** | change or add UI elements and how kinds of things look | layouts, intents, widget kinds and theme data built (api-26); looks [TODO] |
 | M13 | **Lifecycle and packaging** | load, get ready, unload; ship code, data and assets | built (api-9); one `Mod.props` [TODO] (api-43) |
 | M14 | **Surface stability and tooling** | know what is stable; be told when it breaks | built (api-1 to api-3); the generated reference [TODO] (api-43) |
 
@@ -369,6 +369,13 @@ settings by attribute (`[OptionsTab]`, `Unlisted`), their options plan byte-equa
   (`WorldRenderer.Services`, `HudFrame.Services`, `MatchContext.Services`), each wrapped or replaced by an entry of the
   scope kind's registry (`ScopeService<TScope>`) [implemented, 39f92e88 (api-12)].
 - The static `Register` methods went at 0.4.0 without shims (decision 6).
+- **The profile, the main menu's panels and the lobby as data** [implemented, 0.4.0, api-38]. The player's profile is a
+  service of the set with sections for mods (`UserProfile.Section`: an element of the mod's own, kept while the mod is not
+  loaded). A main menu panel names its controller (`MenuPanel.Controller`, `core.mainmenu.panelControllers`,
+  `IMenuPanelController`: build, enter, leave, update, hover help, hotkey buttons); the campaign panel is core.mainmenu's
+  `core.mainmenu.campaign` (`CampaignPanelController`). The lobby village's camera presets (`engine.lobbyCameraPresets`,
+  the exe's three as the base, S 004ff420), `lod_class` categories (`engine.lobbyLodClasses`, S 0051d410) and drawn
+  `gfx_class`es (`engine.lobbyGfxClasses`, S 00502a90) are registries over the exe's values.
 - **A presentation decision is a presentation rule (M2), not a service** [implemented, 0.4.0]. A scope's service is an
   object the parts of one scope offer each other (the fog, the build mode, `IMatchOutcome`); a mod wraps it with a function
   (`ScopeService.Of`, `ServiceContainer.Wrap`) and the scope keeps no names, no load order of layers, no switches and no
@@ -384,23 +391,39 @@ global, an input action, a C# event subscription).
 
 **[TODO].**
 - The statics that still stand beside the registries, each with its reason (`docs/known-bugs.md` "Statics beside the open
-  registries"): `RenderGlobals.Declare`, `InputActions.Declare`, `AudioBuses.ByType`, `UiBuilder.Kinds`, the built-in
+  registries"): `RenderGlobals.Declare`, `InputActions.Declare`, `AudioBuses.ByType`, the built-in
   kinds under `EditObjectKinds`, `LogicBase`'s grid flags and `AssetKinds`, `CoreGameSettings.Current`,
-  `UserProfile.Current`.
+  `UserProfile.Current` (the host's profile, which core.game's match code reads where it has no mod context).
+- The lobby's object details (`LobbyObjectRules.CategoriesAtDetails`, the exe's switch over the option's three values,
+  S 005006e0) stay code: a level of a mod's own would need the option too.
 - The feeds as entries of the record consumers' registry (§5.5); the match view's own wiring after the parts.
 
 ### M12. Layouts, widgets, intents and looks
 
 **Built.** Layouts are presentation documents a mod patches or ships (mods.md §6.6); intents are the request bus of
-screen flow, declared once (`intents.xml`). A mod's widget kind reaches every layout (`UiWidgetKinds.Registry`,
-`engine.widgetKinds`, `Sadk.Presentation/Ui/UiWidgets.cs`) after the kinds a screen builds itself (`UiBuilder.Kinds`) and
-before the engine's own.
+screen flow, declared once (`intents.xml`). One layout interpreter (`UiBuilder`, `Sadk.Presentation/Ui/UiWidgets.cs`,
+api-26) builds every layout of every screen:
+- Every widget kind is global: an entry of `engine.widgetKinds` (`UiWidgetKinds.Registry`) in the current scope, then the
+  kinds the interpreter builds itself (`UiWidgetKinds.Base`: the original's `controltype`s from `label` to `listbox2`,
+  `editex` and `flash`), then a plain control. core.game registers its own (`sacrificebutton`, `clocksymbol`,
+  `keybinding`, `chat`; `avatar` in a match's scope), core.mainmenu its (`mainmenubutton`, `scroller`); no screen fills a
+  builder of its own.
+- Every widget is open: `IUiWidget.Setup(UiBuilder, UiElement)` is public and virtual on the engine's widgets (`UiNode`,
+  `UiButton`, `UiSlider`, `UiTabs`, `UiProgress`, `UiCombo`, `UiList`, `UiEdit`, …), which a mod's kind derives from.
+- An element's `action="intent"` emits the intent when the control is pressed (`UiBuilder.Intents`, the screen's
+  emitter): a layout patch adds a button that sends an intent without C#.
+- Fonts and button styles are theme data: `engine.layoutFonts` (`UiLayoutFonts`: a font name the layouts give → the UI
+  theme's variation and Garamond role, the original's six as the base) and `engine.buttonStyles` (`UiButtonStyles`: a
+  button's `type` → its caption's font, colours, alignment and place, the original's twelve as the base, from
+  `Button::LayoutCaption` S 004afa10 and `Button::Draw` S 004afd10).
 
 **[TODO].**
-- One layout interpreter (api-26): one widget-kind registry holding every original `controltype` (the engine's own are a
-  closed switch in `UiBuilder`, and the screens fill their own builders' `Kinds`: fourteen sites make a `UiBuilder`);
-  widgets with a public `Setup`;
-  an element's `action="…"` binding an intent; fonts and button styles as theme data (mods.md §14 item 8).
+- The theme data as a document: fonts and button styles are registered in C#; a mod without code changes a style only
+  through the UI theme (`ui/theme.tres`).
+- `textblock`, `shapedobject` and `inventorybutton` build a plain control (`UiNode`). The ported `UiTextBlock` is built
+  by name where a screen asks for it (the cinematic's mission text), not for the kind, and the tips lay their text blocks
+  out in Godot's rich text (`docs/ui-coverage.md` `tipGood/*`); `nUi::ShapedObject` and `nUi::InventoryButton` are not
+  read.
 - Looks as documents keyed by kind (api-35, api-36): message kinds, buffs, clip events, building clips by name, street
   looks, border kinds, map-object kinds, minimap symbols. A kind the simulation adds (M1) gets its look from an entry of
   the same name; an unknown kind falls back to a default look, never dropped.
@@ -411,8 +434,14 @@ before the engine's own.
 - `OnLoad(ctx)` (code: Harmony, registrations), `OnReady(ctx)` once the whole set is loaded (after the freeze, the
   settings' values and the catalogs), `OnUnload(ctx)`, the last two default no-ops (`Sadk.Engine/Mods/IMod.cs`; the same
   on `IClientMod`).
-- `ctx.Services`: the set's `ServiceContainer`, filled by the engine and by mods; the classes the engine makes for a mod
-  take its services as constructor parameters.
+- `ctx.Services`: the set's `ServiceContainer`, filled by the engine, the host (`ModHost.ProvideServices`: the game's audio
+  and the player's profile, `UserProfile`) and by mods; the classes the engine makes for a mod take its services as
+  constructor parameters.
+- The host's consumers of a loaded set as an ordered registry (`ModSetConsumers.Registry`, `engine.modSetConsumers`,
+  api-38): the game's host registers its own in the set's scope before the set loads (documents, text, theme, audio,
+  cursors, intents, settings at 100 to 700, `ModSetConsumers.Host`), walks them in order once the set is loaded, in the
+  reverse order before it unloads, and the ones still standing after it unloaded (`Released`: the text and the theme
+  built again). A mod adds one (order 1000 by default) or wraps the host's.
 - `<LoadBefore id="…"/>` orders without depending (mods.md §3).
 - `ctx.MapScripts` (`MapScriptSurface`): a map script's usings, base classes and forbidden members registered through
   the context, core.game registering its own.
@@ -874,7 +903,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-23 | D | the record consumers' registry with the feeds; feed services | L | api-11, api-24 | open; §5.5 |
 | api-24 | E | every match part and record consumer registered | L | api-11, api-4 | done; left: the match view's own wiring after the parts (backlog row) |
 | api-25 | E | HUD services, in-game menu, typed commands | M | api-12 | done |
-| api-26 | E | one layout interpreter: global widget kinds, open widgets, theme data | L | api-11 | partly: a mod's widget kinds (`UiWidgetKinds`, 39f92e88); left the rest (M12) |
+| api-26 | E | one layout interpreter: global widget kinds, open widgets, theme data | L | api-11 | done: every kind global, `IUiWidget` open, `action="intent"`, fonts and button styles as registries (M12); left: the theme data as a document, three original kinds unported (M12 [TODO]) |
 | api-27 | F | operations and events sweep | XL | api-3, api-4 | open |
 | api-28 | F | settlers | L | api-5, api-6 | open (with §5.8 question 5) |
 | api-29 | F | village and economy | XL | api-5, api-16 | open |
@@ -886,7 +915,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-35 | G | entities and world rendering | XL | api-23, api-21, api-12 | open |
 | api-36 | G | HUD content kinds and match screen rules | L | api-11, api-16, api-25 | partly: message kinds (`core.game.messageKinds`), the map scripts' interface handlers (`core.game.scriptUiHandlers`); the match outcome a service (api-25) and the options sections (api-10); left the overlay kinds, the camera modes, the statistics over api-16's series and the graphics presets (backlog rows) |
 | api-37 | G | audio | M | api-12 | done: the audio system marked; `audio.audible`, `audio.emitterTarget`, `audio.ducking`, `audio.pickTrack`, `audio.battleMusic` as presentation rules (M2) with core.game's `CoreGame…` bases; `SoundStarted` through the registry `SoundEvents.Started`; the interface sounds by role (`audio/ui.xml`); `AudioService` in the set's services (`ModHost.ProvideServices`) and the match's |
-| api-38 | G | profile, host and menu | L | api-11 | open |
+| api-38 | G | profile, host and menu | L | api-11 | done: the profile a service with sections, the set's consumers as a registry, panel controllers by name, the lobby's presets and classes as registries (M11, M13); left: the object details as data (M11 [TODO]) |
 | api-39 | H | map content kinds and section capabilities | XL | api-11 | done, b1e11432 |
 | api-40 | H | editor registries, parts and statics | L | api-11 | partly, b1e11432; the formats, importers, brush forms, mirror shortcuts and rows, environment tabs, parameter kinds, `[EditorMode]`/`[EditorDialog]` for mods (0.4.0); left in `docs/known-bugs.md` "The map editor's closed lists and statics" |
 | api-41 | I | conversion and raw-file importers; asset kinds | L | api-11 | done; left (backlog rows): the game running a mod set's conversion kinds and mounting their output, `.npc`, Lua and the terrain's picture arrays through the importers, a cache on disk |

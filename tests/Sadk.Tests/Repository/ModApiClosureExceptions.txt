@@ -6,6 +6,9 @@
 Sadk.Engine.Intents.IModObjects
 Sadk.Engine.Intents.IntentTable
 
+# reviewed, stays unmarked: the loaded set a host walks (ModSetConsumers); a mod's consumer gets it to hand on, and reads what it needs of the set through its marked ModContext (Services, Registries, Documents)
+Sadk.Engine.Mods.ModSet
+
 # reviewed, stays unmarked: the host's writable session state (game speed, net tick length); mods read it through the marked ISessionView
 Sadk.Engine.Simulation.SessionState
 
@@ -288,14 +291,6 @@ Sadk.Presentation.Rendering.OrbitCamera
 Sadk.Presentation.Rendering.RenderContext
 Sadk.Presentation.Rendering.RenderSettings
 Sadk.Presentation.Rendering.WorldRenderer
-
-# not reviewed: named by marked members in Sadk.Presentation.Ui; the API round of that area marks each or closes it with a reason
-Sadk.Presentation.Ui.CountColour
-Sadk.Presentation.Ui.IUiWidget
-Sadk.Presentation.Ui.UiBuilder
-Sadk.Presentation.Ui.UiElement
-Sadk.Presentation.Ui.UiGoodList
-Sadk.Presentation.Ui.UiPicture
 
 # not reviewed: named by marked members in Sadk.Session; the API round of that area marks each or closes it with a reason
 Sadk.Session.ISimHost

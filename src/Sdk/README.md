@@ -484,8 +484,12 @@ panel's last one. To take one of the base game's buttons away, remove the listen
 (`<On id="core.mainmenu.menu.credits" remove="true"/>`; the ids are in core.mainmenu's `intents.xml`), or emit
 `core.mainmenu.removemenuitem { id }`.
 
-A panel of your own is declared with `core.mainmenu.addmenupanel { id, back?, preset?, limit?, rows? }` (`back` the panel
-"Back" returns to, `PanelMain` by default; `preset` the lobby camera's preset, −1 none); give it a way there and a way back:
+A panel of your own is declared with `core.mainmenu.addmenupanel { id, back?, preset?, limit?, rows?, controller? }` (`back`
+the panel "Back" returns to, `PanelMain` by default; `preset` the lobby camera's preset, −1 none: the exe's 0 to 2 or one of
+yours, `ctx.Register(LobbyCameraPresets.Registry, "3", new LobbyCameraPreset(target, pitch, yaw))`; `controller` the
+panel's behaviour beyond its entries, an `IMenuPanelController` registered on `MenuPanelControllers.Registry`, which the menu
+makes at every build and tells when the panel is built, shown, left and drawn, as core.mainmenu's campaign panel is
+`core.mainmenu.campaign`); give it a way there and a way back:
 
 ```xml
 <On id="vikings.menu.panel" event="engine.start" emit="core.mainmenu.addmenupanel">
@@ -518,9 +522,11 @@ A mission tile's click is the event `core.mainmenu.campaignmap { map, resources,
 
 The campaign panel shows the campaign `menumain.xml` names (`campaignName="Main"`) from `game/ui/layout/campaigns.xml`
 (`Sadk.Presentation.Campaign.CampaignTable`; a mod changes it or adds a campaign of its own through the data stage), and
-reads the player's profile, `Sadk.Presentation.Campaign.UserProfile.Current`: the last save, the campaign difficulty and the state of
-every map ever played (`MapStates`: started, completed, the highest difficulty won with). A mod's campaign keeps its maps'
-states there too, so its prerequisites may name maps of any campaign.
+reads the player's profile, `Sadk.Presentation.Campaign.UserProfile` (a service of the set: `ctx.Services.Get<UserProfile>()`):
+the last save, the campaign difficulty and the state of every map ever played (`MapStates`: started, completed, the highest
+difficulty won with). A mod's campaign keeps its maps' states there too, so its prerequisites may name maps of any campaign.
+Anything else your mod keeps per player goes in a section of its own, `profile.Section("mymod")` (an XML element under the
+profile's root, written with `profile.Save()` and kept while your mod is not loaded).
 
 The difficulties are the buttons `DiffButton0` .. `DiffButton3` (their `data` 0 .. 3 is the match's start resources; 3, the
 diamond, is hardcore). The base game shows the diamond from the start (`patches/campaign.xml` of `base/core.mainmenu` takes the
@@ -2353,6 +2359,34 @@ Mods may define Godot node types: `public partial class RaidPanel : PanelContain
 signals and exported properties, as in a Godot project. A mode or overlay returns its view (a `Control`, or any node
 for 3D) from `Enter`/`Open`; the game shows it and frees it when the mode or overlay goes.
 
+### Layouts and widget kinds (since 0.4)
+
+Every screen builds its layout XML with one interpreter, `UiBuilder` (`Sadk.Presentation.Ui`). An element's `controltype`
+is a widget kind: the entries of `UiWidgetKinds.Registry` first (core.game's `sacrificebutton`, `chat`, `avatar` in a match;
+core.mainmenu's `mainmenubutton`, `scroller`; yours), then the interpreter's own (`UiWidgetKinds.Base`: `label`,
+`picture`, `button`, `comboboxnew`, `listbox2`, `editex`, …). A kind of yours reaches every layout, the original's
+included:
+
+```csharp
+ctx.Register(UiWidgetKinds.Registry, "mymod.dial", () => new DialWidget());
+
+public partial class DialWidget : UiNode   // or UiButton, UiSlider, UiCombo, … : every engine widget's Setup is virtual
+{
+    public override void Setup(UiBuilder ui, UiElement e)
+    {
+        base.Setup(ui, e);                  // its shape and text, as the original's frame
+        Notches = e.Int("notches", 0);      // an attribute of your own
+    }
+}
+```
+
+An element's `action="mymod.go?by=2"` sends that intent when the control is pressed (the builder's `Intents`, which the
+game's screens set), so a layout patch adds a working button without code. Button styles (a button's `type`) and the fonts
+the layouts name are theme data: `ctx.Register(UiButtonStyles.Registry, "40", UiButtonStyles.Default with { Font =
+"Chapter_Garamond" })` and `ctx.Register(UiLayoutFonts.Registry, "MyMod_Title", new UiLayoutFont("GaramondHead",
+GaramondRole.Head))`; an original number or name registered again replaces the original's in every layout.
+`tests/TestMods/UiKindsMod` has one of each, with a layout of its own and an entry of the main menu.
+
 ### The open registries
 
 Wherever the game takes parts by name (the map's layers, the HUD's widgets, the info boxes and their actions, a
@@ -3559,7 +3593,9 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.Work`: `IJobStepKind`, `ITargetQuery`, `IWorkBehaviour`, `Job`, `JobState`, `JobStep`, `JobStepKind`,
   `JobStepKindAttribute`, `JobStepKinds`, `JobTarget`, `StepBehaviour`, `StepOutcome`, `TargetQueries`, `WorkBehaviour`,
   `WorkBehaviourAttribute`, `WorkBehaviourNames`, `WorkContext`
-- `Core.MainMenu`: `CampaignMapChosen`, `MainMenuConditions`, `MenuItem`, `MenuPanel`
+- `Core.MainMenu`: `CampaignMapChosen`, `IMenuPanelController` (since 0.4), `MainMenuButton` (since 0.4),
+  `MainMenuConditions`, `MainMenuMod.RegisterEntries` (since 0.4), `MenuItem`, `MenuPanel`,
+  `MenuPanelContext` (since 0.4), `MenuPanelControllers` (since 0.4)
 - `Core.MapEditor`: `BlockOverlay` (since 0.3), `CellSelection` (since 0.3), `EditHistory` (since 0.3),
   `EditorContext` (since 0.3), `EditorDialogAttribute` (since 0.4), `EditorDialogType` (since 0.3),
   `EditorEntries` (since 0.4), `EditorHook` (since 0.4), `EditorIcons` (since 0.3), `EditorKeyboard` (since 0.3),
@@ -3689,9 +3725,9 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ILoadCheck` (since 0.4), `IMod`, `ISettingsStage`, `LoadCheckContext` (since 0.4), `MapAdmission` (since 0.3),
   `MapGate` (since 0.3), `MapOutlook` (since 0.3), `MapScriptSurface` (since 0.4), `ModContentKind` (since 0.3),
   `ModContentKinds` (since 0.3), `ModContext`, `ModPack` (since 0.3), `ModReferenceCheck` (since 0.4),
-  `ModSettingAttribute` (since 0.4), `ModSettings.Bool`, `ModSettings.Changed`, `ModSettings.Choice`,
-  `ModSettings.Double`, `ModSettings.Enum`, `ModSettings.Float`, `ModSettings.Get`,
-  `ModSettings.GetMatchDefault` (since 0.3), `ModSettings.Has`, `ModSettings.Int`,
+  `ModSetConsumer` (since 0.4), `ModSetConsumers` (since 0.4), `ModSettingAttribute` (since 0.4), `ModSettings.Bool`,
+  `ModSettings.Changed`, `ModSettings.Choice`, `ModSettings.Double`, `ModSettings.Enum`, `ModSettings.Float`,
+  `ModSettings.Get`, `ModSettings.GetMatchDefault` (since 0.3), `ModSettings.Has`, `ModSettings.Int`,
   `ModSettings.MatchDefault` (since 0.3), `ModSettings.Section`, `ModSettings.Set`, `ModSettings.String`,
   `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`, `NamedRegistry<T>`,
   `OptionsSectionAttribute` (since 0.4), `OptionsTabAttribute` (since 0.4), `Registrar` (since 0.4),
@@ -3788,10 +3824,11 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `MapStateKind`, `UserMapState`, `UserMapStates`, `UserProfile`
 - `Sadk.Presentation.Diagnostics`: `IPerformanceSource` (since 0.4), `MemorySweep`,
   `PerformanceHud.Sources` (since 0.4), `PerformanceRow` (since 0.4)
-- `Sadk.Presentation.Lobby`: `ILobbyMaterials`, `LobbyFadePart`, `LobbyGraphics`, `LobbyLightMapBox`,
-  `LobbyMaterialPassSlot`, `LobbyMaterialPlan`, `LobbyMaterialProviders`, `LobbyMaterialVariants`, `LobbyPassMask`,
-  `LobbyPassSlot`, `LobbyPlannedPass`, `LobbyRenderOptions`, `LobbyTechnique`, `LobbyZoneLight`,
-  `OriginalLobbyMaterials`
+- `Sadk.Presentation.Lobby`: `ILobbyMaterials`, `LobbyCameraPreset` (since 0.4), `LobbyCameraPresets` (since 0.4),
+  `LobbyFadePart`, `LobbyGfxClass` (since 0.4), `LobbyGfxClasses` (since 0.4), `LobbyGraphics`, `LobbyLightMapBox`,
+  `LobbyLodClasses` (since 0.4), `LobbyMaterialPassSlot`, `LobbyMaterialPlan`, `LobbyMaterialProviders`,
+  `LobbyMaterialVariants`, `LobbyPassMask`, `LobbyPassSlot`, `LobbyPlannedPass`, `LobbyRenderCategory` (since 0.4),
+  `LobbyRenderOptions`, `LobbyTechnique`, `LobbyZoneLight`, `OriginalLobbyMaterials`
 - `Sadk.Presentation.Rendering`: `IWorldLayer`, `MeshSurfaces`, `PipelineWarmup` (since 0.3), `RenderGlobals.Declare`,
   `RenderServices`, `WorldLayerAttribute` (since 0.4), `WorldLayers` (since 0.4), `WorldRenderer.Camera`,
   `WorldRenderer.CameraProcessPriority`, `WorldRenderer.Focus`, `WorldRenderer.Preparing`,
@@ -3799,8 +3836,12 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `WorldRenderer.Warmup` (since 0.3), `WorldServices` (since 0.4)
 - `Sadk.Presentation.Settings`: `EngineOptions.Sections` (since 0.4), `InputActions.Declare`, `InputActions.Remove`
 - `Sadk.Presentation.Simulation`: `SimDriver.Hold` (since 0.3)
-- `Sadk.Presentation.Ui`: `CursorMode`, `CursorState`, `GoodSlot`, `IPreparingView` (since 0.3), `UiCursor`,
-  `UiCursorDef`, `UiCursors`, `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`, `UiRadialMenu`, `UiTextBlock`,
+- `Sadk.Presentation.Ui`: `CountColour` (since 0.4), `CursorMode`, `CursorState`, `GaramondRole` (since 0.4),
+  `GoodSlot`, `IPreparingView` (since 0.3), `IUiTipOwner` (since 0.4), `IUiWidget` (since 0.4), `UiBuilder` (since 0.4),
+  `UiButton` (since 0.4), `UiButtonStyle` (since 0.4), `UiButtonStyles` (since 0.4), `UiCursor`, `UiCursorDef`,
+  `UiCursors`, `UiElement` (since 0.4), `UiGoodButton` (since 0.4), `UiGoodList` (since 0.4),
+  `UiLayoutFont` (since 0.4), `UiLayoutFonts` (since 0.4), `UiNode` (since 0.4), `UiPicture` (since 0.4),
+  `UiRadialMenu`, `UiTemplates` (since 0.4), `UiText` (since 0.4), `UiTextBlock`, `UiTipLayout` (since 0.4),
   `UiTips.Providers` (since 0.4), `UiWidgetKinds` (since 0.4)
 - `Sadk.Session`: `AskedAnswer<TQuery, TResult>`, `CommandTransportKind` (since 0.4),
   `CommandTransportRequest` (since 0.4), `CommandTransportWrapper` (since 0.4), `CommandTransports` (since 0.4),

@@ -1183,6 +1183,10 @@ Work, in this order:
    Acceptance: a mod without C# moves the minimap, adds a button that sends an intent and replaces a panel's layout. A
    mod with C# replaces the minimap's view by its id.
 
+   Built (0.4.0, mod-api.md M12): the one interpreter (`UiBuilder`) with every widget kind global (`engine.widgetKinds`),
+   open widgets (`IUiWidget`), an element's `action="intent"`, fonts and button styles as registries. Open: the panels'
+   own readers (`BuildMenuLayout`, `SelectionLayout`, `OptionsLayout`) still pick their elements out in code.
+
 Constraint: the registered original behaviours run in the original's order with the original's random draws (the
 regression capture holds them; every difference is a named, intended change); a mod that adds a behaviour makes the
 match a modded match (§9.1).
@@ -1823,7 +1827,13 @@ The registries, each with its key:
 | `engine.worldLayers.<world>` | `WorldLayers.Of(world)`; the map's `MapLayers.Registry` (`core.game.map`) | layer factories, lower order shown first |
 | `engine.worldServices.<world>` | `WorldServices.Of(world)`, `MapServices.Registry` | services over a world's layers' |
 | `engine.uiTips` | `UiTips.Providers` | the rich tips' providers by kind |
-| `engine.widgetKinds` | `UiWidgetKinds.Registry` | a layout's `controltype` → a control, for every `UiBuilder` after the kinds its screen builds itself |
+| `engine.widgetKinds` | `UiWidgetKinds.Registry` | a layout's `controltype` → a control, for every `UiBuilder`, before the interpreter's own (`UiWidgetKinds.Base`) |
+| `engine.layoutFonts` | `UiLayoutFonts.Registry` | a font name the layouts give → the UI theme's variation and Garamond role, before the original's six |
+| `engine.buttonStyles` | `UiButtonStyles.Registry` | a button's `type` (as text) → its caption's font, colours, alignment and place, before the original's |
+| `engine.modSetConsumers` | `ModSetConsumers.Registry` (`Sadk.Engine.Mods`) | what takes a loaded set, in order (the host's at 100 to 700, a mod's at 1000 by default); released in the reverse order |
+| `engine.lobbyCameraPresets` | `LobbyCameraPresets.Registry` (`Sadk.Presentation.Lobby`) | the main menu camera's presets by index (as text), before the exe's three |
+| `engine.lobbyLodClasses`, `engine.lobbyGfxClasses` | `LobbyLodClasses.Registry`, `LobbyGfxClasses.Registry` | a `lod_class` → its render category, a `gfx_class` → whether it is drawn as a static mesh, before the exe's |
+| `core.mainmenu.panelControllers` | `MenuPanelControllers.Registry` (`Core.MainMenu`) | the main menu panels' controllers by the name a panel declares (`controller`) |
 | `engine.lobbyMaterials` | `LobbyMaterialProviders.Registry` | the lobby village's materials; the last registered is used |
 | `engine.performanceSources` | `PerformanceHud.Sources` | the rows of the performance display (F3) |
 | `engine.conversionKinds`, `engine.conversionIgnored` | `ConversionKinds.Registry`, `ConversionKinds.Ignored` (`Sadk.Convert`) | kinds of conversion jobs and ignore rules after the engine's own (assets.md §4.2) |

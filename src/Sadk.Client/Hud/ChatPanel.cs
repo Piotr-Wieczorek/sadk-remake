@@ -49,6 +49,12 @@ namespace Core.Game.Rendering.Hud;
 public sealed partial class ChatPanel : Control, IUiWidget
 {
     /// <summary>
+    /// The widget kind of the HUD's <c>chat</c> element (the remake's own name: <c>Game::SetupHud</c> builds the chat by its
+    /// class, not from a <c>controltype</c>).
+    /// </summary>
+    public const string Kind = "chat";
+
+    /// <summary>
     /// The layout's attribute of the fade's length (<c>menuingame.xml</c> root, <c>Game +0xb098</c>, read by
     /// <c>Game::LoadFromXml</c> S 005ecaf0). <c>chatFadeInTime</c> (+0xb09c) is read too and used nowhere.
     /// </summary>

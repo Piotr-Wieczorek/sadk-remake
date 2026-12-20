@@ -130,9 +130,6 @@ public sealed partial class OptionsPanel : Control
         this.intents = intents;
         Name = "OptionsPanel";
         MouseFilter = MouseFilterEnum.Stop;
-        ui.Kinds["comboboxnew"] = () => new UiCombo();
-        ui.Kinds["keybinding"] = () => new KeyBindingBox();
-        ui.Kinds["editex"] = () => new UiEdit();
         if (layout?.Root is null)
         {
             GD.PrintErr($"core.game.options: {LayoutFile} missing; no options panel");

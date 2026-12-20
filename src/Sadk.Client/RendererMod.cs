@@ -1,5 +1,6 @@
 using Godot;
 using Sadk.Engine.Mods;
+using Sadk.Presentation.Ui;
 
 namespace Core.Game.Rendering;
 
@@ -123,6 +124,23 @@ public sealed class RendererMod : IClientMod
         Selection.HoverTips.Register(to);
         // the presentation of the placement classes: tabs, icons, lifts, dust (the original's tests of the size mask's bits)
         BuildMode.PlotLooks.Register(to);
+        RegisterWidgetKinds(to);
+    }
+
+    /// <summary>
+    /// core.game's widget kinds of every layout (<see cref="UiWidgetKinds"/>): its screens' own widgets. The avatars are the
+    /// match's (<see cref="Avatars.AvatarView.Register"/>, in its scope).
+    /// </summary>
+    static void RegisterWidgetKinds(Registrar to)
+    {
+        // the options' key binding rows (the remake's own controltype)
+        to.Register(UiWidgetKinds.Registry, Options.KeyBindingBox.Kind, () => new Options.KeyBindingBox());
+        // the temple box's sacrifice buttons (nMenu::SacrificeButton)
+        to.Register(UiWidgetKinds.Registry, Selection.UiSacrificeButton.Kind, () => new Selection.UiSacrificeButton());
+        // the info maps' clock (nMenu::ClockSymbol, templates.xml clock)
+        to.Register(UiWidgetKinds.Registry, InfoMaps.UiClockSymbol.Kind, () => new InfoMaps.UiClockSymbol());
+        // the HUD's chat (the remake's own controltype of its chat element)
+        to.Register(UiWidgetKinds.Registry, Hud.ChatPanel.Kind, () => new Hud.ChatPanel());
     }
 
     static void Global(ModContext ctx, string name, RenderingServer.GlobalShaderParameterType type, Variant value) =>

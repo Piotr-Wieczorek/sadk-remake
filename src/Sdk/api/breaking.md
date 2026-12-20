@@ -9,6 +9,50 @@ minor while the game is 0.x (`docs/development.md` "Versions"); a member to be r
 
 ## 0.4.0
 
+**The profile, the host and the main menu opened** (docs/remake/mod-api.md M11, M13, api-38; source compatible for a mod
+that declares its panels in `intents.xml`, which all of the shipped mods do).
+
+- `Core.MainMenu.MenuPanel.ctor(System.String Id, System.String Back = "PanelMain", System.Int32 Preset = -1, System.String Limit = "LogoSettlers", System.Boolean Rows = true)`
+  takes a sixth parameter, `string? Controller = null`: the panel's controller by name (`MenuPanelControllers.Registry`). A
+  mod that builds the record in C# compiles unchanged and is built again; a declaration in `intents.xml` sets
+  `<Set name="controller" value="…"/>` or leaves it out.
+- Behaviour, no line changed: the campaign panel's behaviour is core.mainmenu's controller `core.mainmenu.campaign`
+  (`CampaignPanelController`), no longer code of the menu by the panel's name; the game's host provides the player's
+  `UserProfile` as a service of the set and walks its consumers of a set (`ModSetConsumers`) in the order it called them
+  before, except that the mouse cursors are released before the sounds; the lobby camera takes a preset the registry has
+  (`LobbyCameraPresets`) beside the exe's three.
+- Marked from 0.4.0 on: `UserProfile.Section`, `HasSection`, `RemoveSection`, `OwnElements`; `ModSetConsumer`,
+  `ModSetConsumers`; `IMenuPanelController`, `MenuPanelContext`, `MenuPanelControllers`, `CampaignPanelController`,
+  `MainMenuButton`; `LobbyCameraPresets`, `LobbyCameraPreset`, `LobbyLodClasses`, `LobbyRenderCategory`, `LobbyGfxClasses`,
+  `LobbyGfxClass`.
+
+Release note: a mod keeps per-player data in its section of the profile, takes the loaded set in the host's order, gives its
+main menu panel a controller and a camera preset of its own, and names how the lobby village draws a class of its own.
+
+**One layout interpreter: every widget kind global, the widgets open, fonts and button styles as theme data**
+(`Sadk.Presentation/Ui`, docs/remake/mod-api.md M12, api-26; a break in source for a mod that registered the avatar kind or
+filled a builder's own kinds).
+
+- `static System.Void Core.Game.Rendering.Avatars.AvatarView.Register(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Rendering.RenderContext rc)`
+  `AvatarView.Register(Registrar to, RenderContext rc)`: the kind is an entry of `UiWidgetKinds.Registry` in a match's
+  scope, which core.game registers when the match opens; a mod's layout in a match builds `avatar` elements without it.
+- Unmarked, removed: `UiBuilder.Kinds` (the kinds of one builder). Every kind is an entry of `UiWidgetKinds.Registry`
+  (`ctx.Register(UiWidgetKinds.Registry, "mykind", () => new MyWidget())`) and reaches every layout of its scope; the kinds the interpreter builds itself are `UiWidgetKinds.Base` (also `comboboxnew`, `listbox2`,
+  `editex`, `dropdownmenu`, `overlaybutton`, `flash`, which screens added to their own builders before).
+- Unmarked, changed: `UiSlider`, `UiTabs`, `UiProgress` and `UiGoodButton` are no longer sealed, and the `Setup` of the
+  first three is `public virtual` (it was internal); `UiNode`, `UiButton`, `UiSlider`, `UiTabs`, `UiProgress` implement
+  `IUiWidget`, which the builder calls for every kind.
+- Marked from 0.4.0 on: `UiBuilder` (with `Intents`, `SetupPlain`, `Emit`, `ActionMeta`: an element's `action="intent"`
+  emits the intent when the control is pressed), `UiElement`, `UiTemplates`, `UiText`, `UiPicture`, `UiTipLayout`,
+  `IUiWidget`, `IUiTipOwner`, `UiNode`, `UiButton`, `UiGoodButton`, `UiGoodList`, `CountColour`; the theme data
+  `UiButtonStyles` with `UiButtonStyle` (`engine.buttonStyles`) and `UiLayoutFonts` with `UiLayoutFont`
+  (`engine.layoutFonts`); the kinds' constants (`MainMenuButton.Kind`, `MenuScroller.Kind`, `KeyBindingBox.Kind`,
+  `UiClockSymbol.Kind`, `ChatPanel.Kind`) and `MainMenuMod.RegisterEntries`.
+- Behaviour, no line changed: `UiFonts` and `TextPlacement.CaptionPoint(Vector2, int, Vector2, Vector2I)` read the theme
+  data; with no entry of a mod's they give what they gave before.
+
+Release note: a mod adds a widget kind once and every layout of its scope builds it, binds a button to an intent in its
+layout (`action="mymod.go"`), and adds or replaces a button style or a font the layouts name.
 **The selection's decisions as presentation rules; the hover tips, the placement classes' looks, the message kinds and the
 map scripts' interface handlers as registries** (`Core.Game.Rendering.Selection`, `.BuildMode`, `.Messages`,
 docs/remake/mod-api.md api-34, api-36).

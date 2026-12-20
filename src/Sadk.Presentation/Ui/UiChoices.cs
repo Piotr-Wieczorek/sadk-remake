@@ -3,10 +3,28 @@ using Godot;
 namespace Sadk.Presentation.Ui;
 
 /// <summary>
-/// A widget a screen builds itself through <see cref="UiBuilder.Kinds"/>: set up from its element once it stands in its parent.
+/// A widget of a layout that sets itself up from its element (a kind of <see cref="UiWidgetKinds"/>, or a control a screen
+/// builds by name with <see cref="UiBuilder.Build{T}"/>): <see cref="UiBuilder"/> calls <see cref="Setup"/> once the control
+/// stands in its parent, named and placed by its deployment, before its children are built. The engine's widgets are each one
+/// (<see cref="UiNode"/>, <see cref="UiButton"/>, …), and a mod's kind may derive from one of them and add its members after
+/// the base's <c>Setup</c>.
+/// <code><![CDATA[
+/// public partial class DialWidget : UiNode
+/// {
+///     public override void Setup(UiBuilder ui, UiElement e)
+///     {
+///         base.Setup(ui, e);                                   // the shape and the text
+///         var needle = ui.Build(e.Child("needle"), this, Size, "picture");
+///     }
+/// }
+/// ]]></code>
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public interface IUiWidget
 {
+    /// <summary>
+    /// Sets the widget up from its element, through the builder that made it (its pictures, members and actions).
+    /// </summary>
     void Setup(UiBuilder ui, UiElement e);
 }
 
@@ -128,10 +146,10 @@ public sealed partial class UiCombo : Control, IUiWidget
     bool enabled = true;
 
     /// <summary>
-    /// The caption's x in a button of <paramref name="type"/> and <paramref name="width"/> (<c>LayoutCaption</c> S 004afa10): 32
-    /// pixels for the types 4 and 5, else half the width.
+    /// The caption's x in a button of <paramref name="type"/> and <paramref name="width"/> (<c>LayoutCaption</c> S 004afa10): the
+    /// style's (<see cref="UiButtonStyle.CaptionX"/>: 32 pixels for the original's types 4 and 5), else half the width.
     /// </summary>
-    public static float CaptionX(int type, float width) => type is 4 or 5 ? 32f : width * 0.5f;
+    public static float CaptionX(int type, float width) => UiButtonStyles.Of(type).CaptionX ?? width * 0.5f;
 
     /// <summary>
     /// The width the chosen entry is fitted to (<c>SetSelectedIndex</c> S 004cb350, 004cb3a4-004cb45d): each term truncated
@@ -168,8 +186,10 @@ public sealed partial class UiCombo : Control, IUiWidget
         var caption = button.Text();
         // the header button's caption at the button's place in the box, at the caption's point of its type
         // (TextPlacement.CaptionPoint: LayoutCaption S 004afa10, then Text::Draw S 004b43c0)
-        int style = button.Int("type", 12);
-        float captionX = CaptionX(style, br.Size.X);
+        int type = button.Int("type", 12);
+        float captionX = CaptionX(type, br.Size.X);
+        // resolved once: the anchor places the caption again whenever the screen or the font changes
+        var style = UiButtonStyles.Of(type);
         var offset = caption?.Offset ?? Vector2.Zero;
         UiBuilder.Anchor(text, screen => TextPlacement.Point(br.Position, Vector2.Zero, screen) + TextPlacement.CaptionPoint(br.Size, style, offset, screen),
             caption?.Align ?? "left");

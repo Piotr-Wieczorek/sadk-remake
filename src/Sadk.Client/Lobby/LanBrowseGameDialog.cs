@@ -33,7 +33,6 @@ public sealed partial class LanBrowseGameDialog : Control
     {
         Name = "LanBrowseGameDialog";
         MouseFilter = MouseFilterEnum.Ignore;
-        LobbyDialogHelper.RegisterKinds(ui);
 
         var (dialog, _) = LobbyDialogHelper.BuildNormalDialog(ui, this, layout, bodySize);
         if (dialog is null)

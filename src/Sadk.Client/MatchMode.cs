@@ -480,14 +480,14 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             Registries = scope.Registries,
             Render = rc, Intents = intents, Params = p, View = this, Match = match, Handlers = handlers, Host = running, World = running.Shown,
             Setup = setup, Seat = seat, Registry = world.Registry, Renderer = renderer, Map = shownMap, Ui = ui,
-            PanelUi = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture),
+            PanelUi = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture) { Intents = intents },
             Icons = Panels.IconConfig.Read(rc.Document(UiLayout.IconConfigFile)),
             Colours = colours, Messages = messages, TickSeconds = tickSeconds, Chat = netChat,
             Players = players, MapInfo = mapInfo, Questions = questions,
             Loaded = loaded, Quests = quests, ScriptUi = scriptUi, Feeds = feeds, Network = netSession,
         };
         // the layouts' in-game avatars (controltype="avatar": the statistics' and the diplomacy's player rows)
-        Avatars.AvatarView.Register(c.PanelUi, rc);
+        Avatars.AvatarView.Register(c.Registries.For("core.game"), rc);
         // the context's own consumers of the records and frames (BaseRecordConsumers): the messages, the quests, the map script's
         // requests; after a frame's ticks, before every other consumer, the players' rows and the answers
         c.Events.OnRecord(BaseRecordConsumers.Messages, TakeMessages, "core.game", BaseRecordConsumers.Order.Messages);

@@ -39,7 +39,7 @@ public sealed class FreeGameOverlay : Overlay<FreeGameParams>
     protected override object? Open(FreeGameParams p)
     {
         var rc = new RenderContext(ctx);
-        var ui = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture);
+        var ui = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture) { Intents = Intents };
         var maps = FreeGameMaps.List(rc.Vfs, Locale.Language, Locale.Current?.BaseLanguage ?? "", Locale.Fetch);
         var setup = new FreeGameSetup(rc.Registry) { Colours = PlayerPalette.Of(rc).Count };
         panel = new FreeGamePanel(ui, rc.Document(FreeGamePanel.LayoutFile), rc.Document(SelectMapDialog.LayoutFile), setup, maps,

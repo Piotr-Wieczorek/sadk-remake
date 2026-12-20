@@ -8,6 +8,7 @@ namespace Sadk.Presentation.Ui;
 /// A picture of the layout: a texture of <c>game/gfx/</c> and a region of it in pixels (ingame-ui.md §3.1.6), with the
 /// nine-patch border a <c>&lt;shape border&gt;</c> gives.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed record UiPicture(string Texture, Rect2 Region, int Border = 0);
 
 /// <summary>

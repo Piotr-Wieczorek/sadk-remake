@@ -1,41 +1,47 @@
 using Godot;
+using Sadk.Engine.Intents;
 using Sadk.Presentation.Campaign;
 using Sadk.Presentation.Ui;
 
 namespace Core.MainMenu;
 
 /// <summary>
-/// The campaign panel (<c>PanelCampaign</c>; frontend-screens.md §3.3, app-shell.md §3.8): the mission tiles <c>Campaign0..10</c>
-/// in the cursor-driven <c>CampaignScroller</c>, the difficulty buttons <c>DiffButton0..3</c>, the mission box
-/// <c>CampaignDesc</c> and <c>blackarea</c> behind it.
+/// The campaign panel's controller (<c>PanelCampaign</c>, <see cref="MenuPanelControllers.Campaign"/>; frontend-screens.md §3.3,
+/// app-shell.md §3.8): the mission tiles <c>Campaign0..10</c> in the cursor-driven <c>CampaignScroller</c>, the difficulty buttons
+/// <c>DiffButton0..3</c>, the mission box <c>CampaignDesc</c> and <c>blackarea</c> behind it (the layout's parts beside the
+/// banner, <see cref="MenuPanelContext.Parts"/>). The campaign is the one the layout's root names (<c>campaignName</c>,
+/// <c>OnInitLoadXml</c> S 005e0bb0) in <c>campaigns.xml</c>.
 /// </summary>
-public partial class MainMenuView
+public sealed class CampaignPanelController : IMenuPanelController
 {
     MainMenuButton?[] tiles = Array.Empty<MainMenuButton?>();
     readonly UiButton?[] difficultyButtons = new UiButton?[4];
     CampaignData? campaign;
     MenuScroller? scroller;
     int hoveredTile = -1;
+    MenuPanelContext c = null!;
+    Control? campaignDesc, blackarea;
 
     /// <summary>
     /// The campaign the panel shows (the table's campaign of the layout's <c>campaignName</c>), or null.
     /// </summary>
     public CampaignData? Campaign => campaign;
 
-    void CampaignClear()
-    {
-        tiles = Array.Empty<MainMenuButton?>();
-        Array.Clear(difficultyButtons);
-        campaign = null;
-        scroller = null;
-        hoveredTile = -1;
-    }
+    UserProfile Profile => c.Profile;
 
-    void CampaignBuild(UiElement root, string? name)
+    /// <inheritdoc/>
+    public IEnumerable<MainMenuButton> Buttons => tiles.OfType<MainMenuButton>();
+
+    /// <inheritdoc/>
+    public void Build(MenuPanelContext panel)
     {
-        // the campaign panel stands when it is declared (core.mainmenu's intents.xml)
-        var panelElement = root.Child("Banner").Child(MainMenuRules.PanelCampaign);
-        if (!panels.TryGetValue(MainMenuRules.PanelCampaign, out var panelCampaign)) return;
+        c = panel;
+        campaignDesc = panel.Part("CampaignDesc");
+        blackarea = panel.Part("blackarea");
+        var ui = panel.Ui;
+        var name = panel.Root.Attr("campaignName");
+        var panelElement = panel.Element;
+        var panelCampaign = panel.Node;
         scroller = panelCampaign.FindChild("CampaignScroller", true, false) as MenuScroller;
         scroller?.Setup(ui, panelElement.Child("CampaignScroller"));
         tiles = new MainMenuButton?[CampaignRules.MaxTiles];
@@ -63,7 +69,7 @@ public partial class MainMenuView
         // RefreshCampaignTiles only when the layout names a campaign
         if (name is not null)
         {
-            var table = CampaignTable.Read(rc.Document(CampaignTable.LayoutFile));
+            var table = CampaignTable.Read(panel.Render.Document(CampaignTable.LayoutFile));
             campaign = table.Find(name);
             if (campaign is null) GD.PrintErr($"core.mainmenu: {CampaignTable.LayoutFile} has no campaign \"{name}\"");
             else RefreshCampaignTiles();
@@ -129,19 +135,25 @@ public partial class MainMenuView
     {
         if (campaign is null || index >= campaign.Maps.Count) return;
         // S 005df2c0 starts with System::ClearWorldActive
-        WriteWorld(MainMenuRules.WorldWrite.CampaignMapStarted);
+        c.Menu?.WriteWorld(MainMenuRules.WorldWrite.CampaignMapStarted);
         var marked = difficultyButtons.Select(b => b is { Marked: true }).ToArray();
-        CloseCredits();
-        intents.Emit(new CampaignMapChosen(campaign.Maps[index].FileName, CampaignRules.MarkedDifficulty(marked), campaign.Name, index));
+        c.Menu?.CloseCredits();
+        c.Intents.Emit(new CampaignMapChosen(campaign.Maps[index].FileName, CampaignRules.MarkedDifficulty(marked), campaign.Name, index));
     }
 
-    void CampaignEnter(float seconds)
+    /// <summary>
+    /// Entering the panel forgets the hovered tile and fades <c>blackarea</c> in (<c>SwitchPanel</c> S 005df8b0).
+    /// </summary>
+    public void Enter(float seconds)
     {
         hoveredTile = -1;
         if (blackarea is not null) UiFader.Of(blackarea).In(seconds, from: 0f);
     }
 
-    void CampaignLeave(float seconds)
+    /// <summary>
+    /// Leaving it forgets the hovered tile, hides <c>CampaignDesc</c>, snaps the scroller and fades <c>blackarea</c> out.
+    /// </summary>
+    public void Leave(float seconds)
     {
         hoveredTile = -1;
         if (campaignDesc is not null) campaignDesc.Visible = false;
@@ -155,7 +167,7 @@ public partial class MainMenuView
     /// its <c>name</c>, and of the pictures <c>CampaignNumberPic&lt;n&gt;</c> only the tile's. The box shows while a tile is
     /// hovered; the remembered tile is kept when none is.
     /// </summary>
-    void UpdateCampaignMapHover()
+    public void Update()
     {
         if (campaignDesc is null || campaign is null) return;
         int hovered = -1;
@@ -174,8 +186,10 @@ public partial class MainMenuView
         campaignDesc.Visible = hovered >= 0;
     }
 
-    // the hover help of the campaign panel (S 005dfc40): the highest-numbered hovered difficulty button's caption and tip
-    (string, string)? DifficultyHelp()
+    /// <summary>
+    /// The hover help of the campaign panel (S 005dfc40): the highest-numbered hovered difficulty button's caption and tip.
+    /// </summary>
+    public (string Caption, string Description)? Help()
     {
         for (int n = difficultyButtons.Length - 1; n >= 0; n--)
             if (difficultyButtons[n] is { } b && b.IsHovered() && b.IsVisibleInTree())

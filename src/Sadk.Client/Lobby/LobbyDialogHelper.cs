@@ -6,19 +6,11 @@ namespace Core.Game.Rendering.Lobby;
 /// <summary>
 /// Shared builder helpers for the original lobby XML dialogs (<c>NormalDialog_Dialog</c> in <c>templates.xml</c>):
 /// builds the <c>&lt;Dialog&gt;</c> container with its <c>&lt;background&gt;</c> nine-slice, <c>&lt;Title&gt;</c>,
-/// <c>&lt;description&gt;</c> child labels, and configures <see cref="UiBuilder.Kinds"/> for lobby controls.
+/// <c>&lt;description&gt;</c> child labels. The lobby's controls (<c>editex</c>, <c>listbox2</c>, <c>comboboxnew</c>,
+/// <c>dropdownmenu</c>, <c>overlaybutton</c>) are the engine's widget kinds of every layout (<see cref="UiWidgetKinds.Base"/>).
 /// </summary>
 internal static class LobbyDialogHelper
 {
-    public static void RegisterKinds(UiBuilder ui)
-    {
-        ui.Kinds["editex"] = () => new UiEdit();
-        ui.Kinds["listbox2"] = () => new UiList();
-        ui.Kinds["comboboxnew"] = () => new UiCombo();
-        ui.Kinds["dropdownmenu"] = () => new UiCombo();
-        ui.Kinds["overlaybutton"] = () => new UiButton();
-    }
-
     /// <summary>
     /// Builds a <c>NormalDialog_Dialog</c>-based layout centred on screen: <c>Dialog</c> (with its <c>&lt;background&gt;</c>
     /// nine-slice), its children, and <c>Title</c>. Returns the built <c>Dialog</c> control and its <see cref="UiElement"/>.

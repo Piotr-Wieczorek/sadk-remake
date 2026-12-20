@@ -150,6 +150,8 @@ ThatsANiceView core.game 400
 ItsLikeAJackpot core.game 500
 [core.mainmenu.conditions]
 core.mainmenu.lastsave core.mainmenu 0
+[core.mainmenu.panelControllers]
+core.mainmenu.campaign core.mainmenu 0
 [core.mapeditor.brushForms]
 spread core.mapeditor 100
 scatter core.mapeditor 200
@@ -447,6 +449,13 @@ tipGood core.game 0
 tipInfoboxBuilding core.game 0
 tipSacrifice core.game 0
 tipSoldier core.game 0
+[engine.widgetKinds]
+chat core.game 0
+clocksymbol core.game 0
+keybinding core.game 0
+mainmenubutton core.mainmenu 0
+sacrificebutton core.game 0
+scroller core.mainmenu 0
 [engine.worldLayers.core.game.map]
 core.game.fogofwar core.game 50
 core.game.environment core.game 100
@@ -532,3 +541,66 @@ text Translation
 xml Resource
 lua Resource
 map Resource
+[engine.widgetKinds (engine)]
+button
+comboboxnew
+container
+dropdownmenu
+editex
+flash
+goodbutton
+inventorybutton
+label
+listbox2
+overlaybutton
+picture
+picturebutton
+progressbar
+roundingamebutton
+shapedobject
+slider2
+sliderex
+tabcontrol
+textblock
+[engine.layoutFonts (engine)]
+Head_Garamond GaramondHead Head
+Chapter_Garamond GaramondChapter Chapter
+Subline_Garamond GaramondSubline Subline
+Body_Arial BodyArial -
+Mini_Silk MiniSilk -
+small_no_alias_white SmallNoAliasWhite -
+[engine.buttonStyles (engine)]
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+[engine.lobbyCameraPresets (engine)]
+0
+1
+2
+[engine.lobbyLodClasses (engine)]
+building_major BuildingMajor
+building_minor BuildingMinor
+vegetation_major VegetationMajor
+vegetation_minor VegetationMinor
+terrain Terrain
+character Character
+[engine.lobbyGfxClasses (engine)]
+std
+skydome
+[engine.modSetConsumers (host)]
+engine.documents engine 100
+engine.text engine 200
+engine.theme engine 300
+engine.audio engine 400
+engine.cursors engine 500
+engine.intents engine 600
+engine.settings engine 700

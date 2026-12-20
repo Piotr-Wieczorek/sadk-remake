@@ -132,7 +132,6 @@ public sealed partial class InfoOverlayPanel : Control
         this.geometry = geometry;
         this.local = local;
         this.characterTop = characterTop;
-        ui.Kinds.TryAdd("clocksymbol", () => new UiClockSymbol());
         layout = new BuildingOverlayLayout(ui.Templates, templates);
         var root = templates?.Root;
         soldierTemplate = ui.Templates.Element(root?.Element(SoldierTemplate) ?? new XElement(SoldierTemplate));

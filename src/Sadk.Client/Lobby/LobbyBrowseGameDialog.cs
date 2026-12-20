@@ -57,7 +57,6 @@ public sealed partial class LobbyBrowseGameDialog : Control
     {
         Name = "LobbyBrowseGameDialog";
         MouseFilter = MouseFilterEnum.Ignore;
-        LobbyDialogHelper.RegisterKinds(ui);
 
         var (dialog, _) = LobbyDialogHelper.BuildNormalDialog(ui, this, layout, bodySize);
         if (dialog is null)

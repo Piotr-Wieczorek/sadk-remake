@@ -9,6 +9,7 @@ namespace Sadk.Presentation.Ui;
 /// itself. <c>X</c> is the top-level element of <c>templates.xml</c> of that name, else the first ancestor of the element (from
 /// its parent up to the document root) with a child named <c>X</c>; a template may carry a template of its own.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class UiTemplates
 {
     /// <summary>
@@ -63,6 +64,7 @@ public sealed class UiTemplates
 /// attribute as the last layer that sets it gives it, the named members (<see cref="Child"/>), the children that create widgets
 /// (<see cref="Created"/>), the place (<see cref="Rect"/>) and the text (<see cref="Text"/>).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class UiElement
 {
     readonly XElement[] layers;
@@ -307,5 +309,6 @@ public sealed class UiElement
 /// (<c>left</c>, <c>center</c>, <c>right</c>), position and offset in pixels, upper case, and the box of wrapped text
 /// (<c>wrapSize</c>: width and height in pixels; null for a single line).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed record UiText(string Content, string? Font, Color? Colour, string Align, Vector2 Pos, Vector2 Offset, bool Upper,
     Vector2? Wrap = null);

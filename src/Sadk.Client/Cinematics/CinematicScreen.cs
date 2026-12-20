@@ -165,7 +165,6 @@ public sealed partial class CinematicScreen : CanvasLayer, ICinematicView
         if (minimap is not null) minimap.GetParent()?.RemoveChild(minimap);
         foreach (var child in root.GetChildren()) child.QueueFree();
         var ui = new UiBuilder(rc.Document(UiLayout.TemplatesFile), rc.Texture) { Screen = screen };
-        AvatarView.Register(ui, rc);
         var layout = ui.Templates.Element(xml);
         black = ui.Build(layout.Child("blackDesktop"), root, screen, "picture");
         black.Visible = false;

@@ -2733,7 +2733,7 @@ protected override System.Void Core.Game.Rendering.Avatars.AvatarView.RestoreGod
 protected override System.Void Core.Game.Rendering.Avatars.AvatarView.SaveGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
 static Godot.Rect2 Core.Game.Rendering.Avatars.AvatarView.Region(Godot.Vector2 point, System.Single dist, System.Single reach, Godot.Vector2 screen, Godot.Rect2? clip)
 static System.ValueTuple<Godot.Transform3D, System.Single, Godot.Vector2> Core.Game.Rendering.Avatars.AvatarView.Frame(Godot.Vector2 point, System.Single dist, System.Int32 heading, System.Int32 elevation, Godot.Vector3 target, Godot.Vector2 screen, Godot.Rect2 region)
-static System.Void Core.Game.Rendering.Avatars.AvatarView.Register(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Rendering.RenderContext rc)
+static System.Void Core.Game.Rendering.Avatars.AvatarView.Register(Sadk.Engine.Mods.Registrar to, Sadk.Presentation.Rendering.RenderContext rc)
 type class Core.Game.Rendering.Avatars.AvatarView+MethodName : Godot.Control+MethodName
 Core.Game.Rendering.Avatars.AvatarView+MethodName.ctor()
 static readonly Godot.StringName Core.Game.Rendering.Avatars.AvatarView+MethodName.Ensure
@@ -3202,6 +3202,7 @@ static readonly Godot.StringName Core.Game.Rendering.Hud.BookDialog+PropertyName
 static readonly Godot.StringName Core.Game.Rendering.Hud.BookDialog+PropertyName.title
 type class Core.Game.Rendering.Hud.BookDialog+SignalName : Godot.Control+SignalName
 Core.Game.Rendering.Hud.BookDialog+SignalName.ctor()
+System.Void Core.Game.Rendering.Hud.ChatPanel.Setup(Sadk.Presentation.Ui.UiBuilder builder, Sadk.Presentation.Ui.UiElement e)
 System.Void Core.Game.Rendering.Hud.ChatWidget.Build(Core.Game.Rendering.Hud.HudWidgetContext hud)
 type static class Core.Game.Rendering.Hud.GameMenu
 const System.String Core.Game.Rendering.Hud.GameMenu.Load = "core.game.gamemenu.load"
@@ -3564,6 +3565,7 @@ type record struct Core.Game.Rendering.InfoMaps.SoldierOverlayContent : System.I
 Core.Game.Rendering.InfoMaps.SoldierOverlayContent.ctor(System.Single? Health, System.Int32 Colour)
 System.Int32 Core.Game.Rendering.InfoMaps.SoldierOverlayContent.Colour { get; init; }
 System.Single? Core.Game.Rendering.InfoMaps.SoldierOverlayContent.Health { get; init; }
+System.Void Core.Game.Rendering.InfoMaps.UiClockSymbol.Setup(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Ui.UiElement e)
 Sadk.Engine.Intents.MapUse? Core.Game.Rendering.Lobby.LanOverlay.MapOf(Sadk.Engine.Intents.Intent args)
 override System.Void Core.Game.Rendering.Lobby.LanOverlay.Closed()
 protected override System.Object? Core.Game.Rendering.Lobby.LanOverlay.Open(Core.Game.Rendering.Lobby.LanParams p)
@@ -3756,6 +3758,7 @@ System.Void Core.Game.Rendering.Objects.ObjectLayer.ReleaseAll()
 System.Void Core.Game.Rendering.Objects.ObjectLayer.Report(System.Collections.Generic.List<System.String> lines)
 System.Void Core.Game.Rendering.Objects.ObjectLayer.Show(Core.Game.Rendering.MapRenderer renderer, Core.Game.Rendering.MapData map)
 Godot.Aabb Core.Game.Rendering.Objects.ObjectVisual.Bounds { get; init; }
+System.Void Core.Game.Rendering.Options.KeyBindingBox.Setup(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Ui.UiElement e)
 type abstract class Core.Game.Rendering.Options.OptionsControlKind
 abstract System.Action? Core.Game.Rendering.Options.OptionsControlKind.Bind(Godot.Control control, Core.Game.Rendering.Options.OptionsItem item, Core.Game.Rendering.Options.OptionsValue value)
 abstract System.Boolean Core.Game.Rendering.Options.OptionsControlKind.Shows(Core.Game.Rendering.Options.OptionsItem item)
@@ -4406,6 +4409,14 @@ type sealed record Core.Game.Rendering.Selection.SoldierTipQuery : Sadk.Engine.S
 Core.Game.Rendering.Selection.SoldierTipFacts Core.Game.Rendering.Selection.SoldierTipQuery.Answer(Sadk.Engine.Simulation.IWorldView live)
 Core.Game.Rendering.Selection.SoldierTipQuery.ctor(Sadk.Engine.Simulation.EntityId Id)
 Sadk.Engine.Simulation.EntityId Core.Game.Rendering.Selection.SoldierTipQuery.Id { get; init; }
+override Godot.Control? Core.Game.Rendering.Selection.UiSacrificeButton.MakeTip()
+override System.Void Core.Game.Rendering.Selection.UiSacrificeButton.Setup(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Ui.UiElement e)
+protected override System.Boolean Core.Game.Rendering.Selection.UiSacrificeButton.GetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, out Godot.NativeInterop.godot_variant value)
+protected override System.Boolean Core.Game.Rendering.Selection.UiSacrificeButton.HasGodotClassMethod(in Godot.NativeInterop.godot_string_name method)
+protected override System.Boolean Core.Game.Rendering.Selection.UiSacrificeButton.InvokeGodotClassMethod(in Godot.NativeInterop.godot_string_name method, Godot.NativeInterop.NativeVariantPtrArgs args, out Godot.NativeInterop.godot_variant ret)
+protected override System.Boolean Core.Game.Rendering.Selection.UiSacrificeButton.SetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, in Godot.NativeInterop.godot_variant value)
+protected override System.Void Core.Game.Rendering.Selection.UiSacrificeButton.RestoreGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+protected override System.Void Core.Game.Rendering.Selection.UiSacrificeButton.SaveGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
 type record struct Core.Game.Rendering.Selection.WorldHits : System.IEquatable<Core.Game.Rendering.Selection.WorldHits>
 Core.Game.Rendering.Selection.WorldHits.ctor(Sadk.Engine.Simulation.EntityId Building, Sadk.Engine.Simulation.EntityId Ship, Sadk.Engine.Simulation.EntityId Route)
 Sadk.Engine.Simulation.EntityId Core.Game.Rendering.Selection.WorldHits.Building { get; init; }
@@ -6630,14 +6641,63 @@ System.Int32 Core.MainMenu.CampaignMapChosen.Index { get; init; }
 System.Int32 Core.MainMenu.CampaignMapChosen.Resources { get; init; }
 System.String Core.MainMenu.CampaignMapChosen.Campaign { get; init; }
 System.String Core.MainMenu.CampaignMapChosen.Map { get; init; }
+System.ValueTuple<System.String, System.String>? Core.MainMenu.CampaignPanelController.Help()
+System.Void Core.MainMenu.CampaignPanelController.Build(Core.MainMenu.MenuPanelContext panel)
+System.Void Core.MainMenu.CampaignPanelController.Enter(System.Single seconds)
+System.Void Core.MainMenu.CampaignPanelController.Leave(System.Single seconds)
+System.Void Core.MainMenu.CampaignPanelController.Update()
+type interface Core.MainMenu.IMenuPanelController
+System.Void Core.MainMenu.IMenuPanelController.Build(Core.MainMenu.MenuPanelContext panel)
+default System.Collections.Generic.IEnumerable<Core.MainMenu.MainMenuButton> Core.MainMenu.IMenuPanelController.Buttons { get; }
+default System.ValueTuple<System.String, System.String>? Core.MainMenu.IMenuPanelController.Help()
+default System.Void Core.MainMenu.IMenuPanelController.Enter(System.Single seconds)
+default System.Void Core.MainMenu.IMenuPanelController.Leave(System.Single seconds)
+default System.Void Core.MainMenu.IMenuPanelController.Update()
 override System.Void Core.MainMenu.LobbyViewMode.Exit()
 protected override System.Object? Core.MainMenu.LobbyViewMode.Enter(Core.MainMenu.LobbyViewParams p)
+type class Core.MainMenu.MainMenuButton : Sadk.Presentation.Ui.UiButton, Sadk.Presentation.Ui.IUiTipOwner, Sadk.Presentation.Ui.IUiWidget, System.IDisposable
+Core.MainMenu.MainMenuButton.ctor()
+System.Int32 Core.MainMenu.MainMenuButton.Hotkey { get; }
+System.String Core.MainMenu.MainMenuButton.Caption { get; }
+System.String Core.MainMenu.MainMenuButton.Description { get; }
+System.Void Core.MainMenu.MainMenuButton.SetEnabled(System.Boolean enabled)
+System.Void Core.MainMenu.MainMenuButton.SetTextColour(Godot.Color c)
+const System.String Core.MainMenu.MainMenuButton.Kind = "mainmenubutton"
+override System.Void Core.MainMenu.MainMenuButton.Setup(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Ui.UiElement e)
+override System.Void Core.MainMenu.MainMenuButton._Process(System.Double delta)
+protected override System.Boolean Core.MainMenu.MainMenuButton.GetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, out Godot.NativeInterop.godot_variant value)
+protected override System.Boolean Core.MainMenu.MainMenuButton.HasGodotClassMethod(in Godot.NativeInterop.godot_string_name method)
+protected override System.Boolean Core.MainMenu.MainMenuButton.InvokeGodotClassMethod(in Godot.NativeInterop.godot_string_name method, Godot.NativeInterop.NativeVariantPtrArgs args, out Godot.NativeInterop.godot_variant ret)
+protected override System.Boolean Core.MainMenu.MainMenuButton.SetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, in Godot.NativeInterop.godot_variant value)
+protected override System.Void Core.MainMenu.MainMenuButton.RestoreGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+protected override System.Void Core.MainMenu.MainMenuButton.SaveGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+type class Core.MainMenu.MainMenuButton+MethodName : Sadk.Presentation.Ui.UiButton+MethodName
+Core.MainMenu.MainMenuButton+MethodName.ctor()
+static readonly Godot.StringName Core.MainMenu.MainMenuButton+MethodName.Apply
+static readonly Godot.StringName Core.MainMenu.MainMenuButton+MethodName.SetEnabled
+static readonly Godot.StringName Core.MainMenu.MainMenuButton+MethodName.SetTextColour
+static readonly Godot.StringName Core.MainMenu.MainMenuButton+MethodName._Process
+type class Core.MainMenu.MainMenuButton+PropertyName : Sadk.Presentation.Ui.UiButton+PropertyName
+Core.MainMenu.MainMenuButton+PropertyName.ctor()
+static readonly Godot.StringName Core.MainMenu.MainMenuButton+PropertyName.Caption
+static readonly Godot.StringName Core.MainMenu.MainMenuButton+PropertyName.Description
+static readonly Godot.StringName Core.MainMenu.MainMenuButton+PropertyName.Hotkey
+static readonly Godot.StringName Core.MainMenu.MainMenuButton+PropertyName.fadeIn
+static readonly Godot.StringName Core.MainMenu.MainMenuButton+PropertyName.fadeOut
+static readonly Godot.StringName Core.MainMenu.MainMenuButton+PropertyName.idleText
+static readonly Godot.StringName Core.MainMenu.MainMenuButton+PropertyName.normalBlend
+static readonly Godot.StringName Core.MainMenu.MainMenuButton+PropertyName.overShape
+static readonly Godot.StringName Core.MainMenu.MainMenuButton+PropertyName.overText
+static readonly Godot.StringName Core.MainMenu.MainMenuButton+PropertyName.textColour
+type class Core.MainMenu.MainMenuButton+SignalName : Sadk.Presentation.Ui.UiButton+SignalName
+Core.MainMenu.MainMenuButton+SignalName.ctor()
 type static class Core.MainMenu.MainMenuConditions
 const System.String Core.MainMenu.MainMenuConditions.LastSave = "core.mainmenu.lastsave"
 static System.Boolean Core.MainMenu.MainMenuConditions.Enables(System.String? name)
 static System.Boolean? Core.MainMenu.MainMenuConditions.Holds(System.String name)
 static readonly Sadk.Engine.Mods.RegistryKey<System.Func<System.Boolean>> Core.MainMenu.MainMenuConditions.Registry
 System.Void Core.MainMenu.MainMenuMod.OnLoad(Sadk.Engine.Mods.ModContext ctx)
+static System.Void Core.MainMenu.MainMenuMod.RegisterEntries(Sadk.Engine.Mods.Registrar to)
 override System.Void Core.MainMenu.MainMenuMode.Exit()
 protected override System.Object? Core.MainMenu.MainMenuMode.Enter(Core.MainMenu.MainMenuParams p)
 type sealed record Core.MainMenu.MenuItem : System.IEquatable<Core.MainMenu.MenuItem>
@@ -6656,12 +6716,30 @@ System.String? Core.MainMenu.MenuItem.Text { get; init; }
 System.String? Core.MainMenu.MenuItem.Tip { get; init; }
 const System.String Core.MainMenu.MenuItem.DefaultPanel = "PanelMain"
 type sealed record Core.MainMenu.MenuPanel : System.IEquatable<Core.MainMenu.MenuPanel>
-Core.MainMenu.MenuPanel.ctor(System.String Id, System.String Back = "PanelMain", System.Int32 Preset = -1, System.String Limit = "LogoSettlers", System.Boolean Rows = true)
+Core.MainMenu.MenuPanel.ctor(System.String Id, System.String Back = "PanelMain", System.Int32 Preset = -1, System.String Limit = "LogoSettlers", System.Boolean Rows = true, System.String? Controller = null)
 System.Boolean Core.MainMenu.MenuPanel.Rows { get; init; }
 System.Int32 Core.MainMenu.MenuPanel.Preset { get; init; }
 System.String Core.MainMenu.MenuPanel.Back { get; init; }
 System.String Core.MainMenu.MenuPanel.Id { get; init; }
 System.String Core.MainMenu.MenuPanel.Limit { get; init; }
+System.String? Core.MainMenu.MenuPanel.Controller { get; init; }
+type sealed class Core.MainMenu.MenuPanelContext
+Core.MainMenu.MenuPanelContext.ctor() [obsolete ]
+Godot.Control Core.MainMenu.MenuPanelContext.Node { get; init; }
+Godot.Control Core.MainMenu.MenuPanelContext.View { get; init; }
+Godot.Control? Core.MainMenu.MenuPanelContext.Part(System.String name)
+Sadk.Engine.Intents.IntentEmitter Core.MainMenu.MenuPanelContext.Intents { get; init; }
+Sadk.Presentation.Campaign.UserProfile Core.MainMenu.MenuPanelContext.Profile { get; init; }
+Sadk.Presentation.Rendering.RenderContext Core.MainMenu.MenuPanelContext.Render { get; init; }
+Sadk.Presentation.Ui.UiBuilder Core.MainMenu.MenuPanelContext.Ui { get; init; }
+Sadk.Presentation.Ui.UiElement Core.MainMenu.MenuPanelContext.Element { get; init; }
+Sadk.Presentation.Ui.UiElement Core.MainMenu.MenuPanelContext.Root { get; init; }
+System.Collections.Generic.IReadOnlyDictionary<System.String, Godot.Control> Core.MainMenu.MenuPanelContext.Parts { get; init; }
+System.String Core.MainMenu.MenuPanelContext.Id { get; init; }
+type static class Core.MainMenu.MenuPanelControllers
+const System.String Core.MainMenu.MenuPanelControllers.Campaign = "core.mainmenu.campaign"
+static Core.MainMenu.IMenuPanelController? Core.MainMenu.MenuPanelControllers.Make(System.String? name)
+static readonly Sadk.Engine.Mods.RegistryKey<System.Func<Core.MainMenu.IMenuPanelController>> Core.MainMenu.MenuPanelControllers.Registry
 type abstract class Core.MapEditor.BlockOverlay : Core.MapEditor.IEditorOverlay, System.IDisposable
 Core.MapEditor.EditorContext Core.MapEditor.BlockOverlay.Context { protected get; }
 Godot.Node3D Core.MapEditor.BlockOverlay.Node { get; }
@@ -11021,6 +11099,25 @@ type sealed record Sadk.Engine.Mods.ModReferenceCheck+Result : System.IEquatable
 Sadk.Engine.Mods.ModReferenceCheck+Result.ctor(System.Collections.Generic.IReadOnlyList<System.String> Missing, System.Collections.Generic.IReadOnlyList<System.String> Unmarked)
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Mods.ModReferenceCheck+Result.Missing { get; init; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Mods.ModReferenceCheck+Result.Unmarked { get; init; }
+type sealed record Sadk.Engine.Mods.ModSetConsumer : System.IEquatable<Sadk.Engine.Mods.ModSetConsumer>
+Sadk.Engine.Mods.ModSetConsumer.ctor(System.Action<Sadk.Engine.Mods.ModSet> Use, System.Action<Sadk.Engine.Mods.ModSet>? Release = null, System.Action? Released = null)
+System.Action<Sadk.Engine.Mods.ModSet> Sadk.Engine.Mods.ModSetConsumer.Use { get; init; }
+System.Action<Sadk.Engine.Mods.ModSet>? Sadk.Engine.Mods.ModSetConsumer.Release { get; init; }
+System.Action? Sadk.Engine.Mods.ModSetConsumer.Released { get; init; }
+type static class Sadk.Engine.Mods.ModSetConsumers
+static System.Void Sadk.Engine.Mods.ModSetConsumers.ReleaseAll(Sadk.Engine.Mods.Registry<Sadk.Engine.Mods.ModSetConsumer> consumers, Sadk.Engine.Mods.ModSet set)
+static System.Void Sadk.Engine.Mods.ModSetConsumers.ReleasedAll(Sadk.Engine.Mods.Registry<Sadk.Engine.Mods.ModSetConsumer> consumers)
+static System.Void Sadk.Engine.Mods.ModSetConsumers.UseAll(Sadk.Engine.Mods.Registry<Sadk.Engine.Mods.ModSetConsumer> consumers, Sadk.Engine.Mods.ModSet set)
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Engine.Mods.ModSetConsumer> Sadk.Engine.Mods.ModSetConsumers.Registry
+type static class Sadk.Engine.Mods.ModSetConsumers+Host
+const System.String Sadk.Engine.Mods.ModSetConsumers+Host.Audio = "engine.audio"
+const System.String Sadk.Engine.Mods.ModSetConsumers+Host.Cursors = "engine.cursors"
+const System.String Sadk.Engine.Mods.ModSetConsumers+Host.Documents = "engine.documents"
+const System.String Sadk.Engine.Mods.ModSetConsumers+Host.Intents = "engine.intents"
+const System.String Sadk.Engine.Mods.ModSetConsumers+Host.Settings = "engine.settings"
+const System.String Sadk.Engine.Mods.ModSetConsumers+Host.Text = "engine.text"
+const System.String Sadk.Engine.Mods.ModSetConsumers+Host.Theme = "engine.theme"
+static System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.Int32>> Sadk.Engine.Mods.ModSetConsumers+Host.Orders { get; }
 type abstract class Sadk.Engine.Mods.ModSettingAttribute : System.Attribute
 System.Boolean Sadk.Engine.Mods.ModSettingAttribute.Unlisted { get; set; }
 System.Double Sadk.Engine.Mods.ModSettingAttribute.Max { get; set; }
@@ -14029,11 +14126,14 @@ System.Void Sadk.Presentation.Campaign.UserMapStates.RecordCompleted(System.Stri
 event System.Action? Sadk.Presentation.Campaign.UserMapStates.Changed
 type sealed class Sadk.Presentation.Campaign.UserProfile
 Sadk.Presentation.Campaign.UserMapStates Sadk.Presentation.Campaign.UserProfile.MapStates { get; }
+System.Boolean Sadk.Presentation.Campaign.UserProfile.HasSection(System.String name)
+System.Boolean Sadk.Presentation.Campaign.UserProfile.RemoveSection(System.String name)
 System.Int32 Sadk.Presentation.Campaign.UserProfile.Difficulty { get; set; }
 System.String Sadk.Presentation.Campaign.UserProfile.LastSaveName { get; set; }
 System.String? Sadk.Presentation.Campaign.UserProfile.Path { get; }
 System.Void Sadk.Presentation.Campaign.UserProfile.Save()
 System.Xml.Linq.XDocument Sadk.Presentation.Campaign.UserProfile.ToXml()
+System.Xml.Linq.XElement Sadk.Presentation.Campaign.UserProfile.Section(System.String name)
 const System.Int32 Sadk.Presentation.Campaign.UserProfile.DefaultDifficulty = 2
 const System.String Sadk.Presentation.Campaign.UserProfile.FileName = "profile.xml"
 event System.Action? Sadk.Presentation.Campaign.UserProfile.Changed
@@ -14041,6 +14141,7 @@ static Sadk.Presentation.Campaign.UserProfile Sadk.Presentation.Campaign.UserPro
 static Sadk.Presentation.Campaign.UserProfile Sadk.Presentation.Campaign.UserProfile.InMemory()
 static Sadk.Presentation.Campaign.UserProfile Sadk.Presentation.Campaign.UserProfile.Load(System.String path)
 static Sadk.Presentation.Campaign.UserProfile Sadk.Presentation.Campaign.UserProfile.Parse(System.String xml)
+static System.Collections.Generic.IReadOnlyList<System.String> Sadk.Presentation.Campaign.UserProfile.OwnElements { get; }
 static System.Void Sadk.Presentation.Campaign.UserProfile.SetCurrent(Sadk.Presentation.Campaign.UserProfile? profile)
 type interface Sadk.Presentation.Diagnostics.IPerformanceSource
 System.String Sadk.Presentation.Diagnostics.IPerformanceSource.Title { get; }
@@ -14067,10 +14168,27 @@ default System.Boolean Sadk.Presentation.Lobby.ILobbyMaterials.NeedsTangents { g
 default System.Void Sadk.Presentation.Lobby.ILobbyMaterials.Frame(Godot.Camera3D camera, System.Double delta)
 default System.Void Sadk.Presentation.Lobby.ILobbyMaterials.ViewFreed(Sadk.Presentation.Lobby.LobbyZoneEnvironment environment)
 default System.Void Sadk.Presentation.Lobby.ILobbyMaterials.ZoneShown(Sadk.Presentation.Lobby.LobbyZoneContext zone)
+type record struct Sadk.Presentation.Lobby.LobbyCameraPreset : System.IEquatable<Sadk.Presentation.Lobby.LobbyCameraPreset>
+Sadk.Presentation.Lobby.LobbyCameraPreset.ctor(System.Numerics.Vector3 Target, System.Single Pitch, System.Single BaseYaw)
+System.Numerics.Vector3 Sadk.Presentation.Lobby.LobbyCameraPreset.Target { get; init; }
+System.Single Sadk.Presentation.Lobby.LobbyCameraPreset.BaseYaw { get; init; }
+System.Single Sadk.Presentation.Lobby.LobbyCameraPreset.Pitch { get; init; }
+type static class Sadk.Presentation.Lobby.LobbyCameraPresets
+static Sadk.Presentation.Lobby.LobbyCameraPreset Sadk.Presentation.Lobby.LobbyCameraPresets.Of(System.Int32 index)
+static System.Boolean Sadk.Presentation.Lobby.LobbyCameraPresets.Has(System.Int32 index)
+static System.Collections.Generic.IReadOnlyList<Sadk.Presentation.Lobby.LobbyCameraPreset> Sadk.Presentation.Lobby.LobbyCameraPresets.Base { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Presentation.Lobby.LobbyCameraPreset> Sadk.Presentation.Lobby.LobbyCameraPresets.Registry
 type enum Sadk.Presentation.Lobby.LobbyFadePart : System.Int32
 enum Sadk.Presentation.Lobby.LobbyFadePart.All = 0
 enum Sadk.Presentation.Lobby.LobbyFadePart.Fading = 2
 enum Sadk.Presentation.Lobby.LobbyFadePart.Opaque = 1
+type sealed record Sadk.Presentation.Lobby.LobbyGfxClass : System.IEquatable<Sadk.Presentation.Lobby.LobbyGfxClass>
+Sadk.Presentation.Lobby.LobbyGfxClass.ctor(System.Boolean StaticMesh)
+System.Boolean Sadk.Presentation.Lobby.LobbyGfxClass.StaticMesh { get; init; }
+type static class Sadk.Presentation.Lobby.LobbyGfxClasses
+static Sadk.Presentation.Lobby.LobbyGfxClass? Sadk.Presentation.Lobby.LobbyGfxClasses.Find(System.String? gfxClass)
+static System.Collections.Generic.IReadOnlyDictionary<System.String, Sadk.Presentation.Lobby.LobbyGfxClass> Sadk.Presentation.Lobby.LobbyGfxClasses.Base { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Presentation.Lobby.LobbyGfxClass> Sadk.Presentation.Lobby.LobbyGfxClasses.Registry
 type static class Sadk.Presentation.Lobby.LobbyGraphics
 static System.Boolean Sadk.Presentation.Lobby.LobbyGraphics.Fog(Sadk.Presentation.Rendering.RenderSettings s)
 static System.Boolean Sadk.Presentation.Lobby.LobbyGraphics.HighShaderDetail(Sadk.Presentation.Rendering.RenderSettings s)
@@ -14087,6 +14205,10 @@ System.Numerics.Vector3 Sadk.Presentation.Lobby.LobbyLightMapBox.Min { get; init
 System.Numerics.Vector3 Sadk.Presentation.Lobby.LobbyLightMapBox.Size { get; init; }
 System.ValueTuple<System.Numerics.Vector4, System.Numerics.Vector4> Sadk.Presentation.Lobby.LobbyLightMapBox.Planes()
 static Sadk.Presentation.Lobby.LobbyLightMapBox Sadk.Presentation.Lobby.LobbyLightMapBox.FromGodotBounds(System.Numerics.Vector3 godotMin, System.Numerics.Vector3 godotMax, Sadk.Formats.Lobby.LobbyVector3 position, Sadk.Formats.Lobby.LobbyQuaternion rotation)
+type static class Sadk.Presentation.Lobby.LobbyLodClasses
+static Sadk.Presentation.Lobby.LobbyRenderCategory? Sadk.Presentation.Lobby.LobbyLodClasses.Find(System.String? lodClass)
+static System.Collections.Generic.IReadOnlyDictionary<System.String, Sadk.Presentation.Lobby.LobbyRenderCategory> Sadk.Presentation.Lobby.LobbyLodClasses.Base { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Presentation.Lobby.LobbyRenderCategory> Sadk.Presentation.Lobby.LobbyLodClasses.Registry
 type sealed record Sadk.Presentation.Lobby.LobbyMaterialPassSlot : System.IEquatable<Sadk.Presentation.Lobby.LobbyMaterialPassSlot>
 Sadk.Presentation.Lobby.LobbyMaterialPassSlot.ctor(Sadk.Presentation.Lobby.LobbyTechnique? Normal, Sadk.Presentation.Lobby.LobbyTechnique? Transparent, System.Boolean AlphaSorting)
 Sadk.Presentation.Lobby.LobbyTechnique? Sadk.Presentation.Lobby.LobbyMaterialPassSlot.Normal { get; init; }
@@ -14120,6 +14242,17 @@ Sadk.Presentation.Lobby.LobbyFadePart Sadk.Presentation.Lobby.LobbyPlannedPass.P
 Sadk.Presentation.Lobby.LobbyPassMask Sadk.Presentation.Lobby.LobbyPlannedPass.Passes { get; init; }
 Sadk.Presentation.Lobby.LobbyPlannedPass.ctor(Sadk.Presentation.Lobby.LobbyTechnique Technique, Sadk.Presentation.Lobby.LobbyPassMask Passes, Sadk.Presentation.Lobby.LobbyFadePart Part)
 Sadk.Presentation.Lobby.LobbyTechnique Sadk.Presentation.Lobby.LobbyPlannedPass.Technique { get; init; }
+type enum Sadk.Presentation.Lobby.LobbyRenderCategory : System.Int32
+enum Sadk.Presentation.Lobby.LobbyRenderCategory.All = 255
+enum Sadk.Presentation.Lobby.LobbyRenderCategory.BuildingMajor = 8
+enum Sadk.Presentation.Lobby.LobbyRenderCategory.BuildingMinor = 16
+enum Sadk.Presentation.Lobby.LobbyRenderCategory.Character = 4
+enum Sadk.Presentation.Lobby.LobbyRenderCategory.Default = 1
+enum Sadk.Presentation.Lobby.LobbyRenderCategory.MiniGame = 128
+enum Sadk.Presentation.Lobby.LobbyRenderCategory.None = 0
+enum Sadk.Presentation.Lobby.LobbyRenderCategory.Terrain = 2
+enum Sadk.Presentation.Lobby.LobbyRenderCategory.VegetationMajor = 32
+enum Sadk.Presentation.Lobby.LobbyRenderCategory.VegetationMinor = 64
 type sealed record Sadk.Presentation.Lobby.LobbyRenderOptions : System.IEquatable<Sadk.Presentation.Lobby.LobbyRenderOptions>
 Sadk.Presentation.Lobby.LobbyRenderOptions.ctor(System.Boolean Shadows = true, System.Boolean PerPixelLighting = true, System.Boolean Mirror = true, System.Boolean ReflectionShadows = true, System.Boolean Fog = true)
 System.Boolean Sadk.Presentation.Lobby.LobbyRenderOptions.Fog { get; init; }
@@ -14222,6 +14355,10 @@ static System.Void Sadk.Presentation.Settings.InputActions.Remove(System.String 
 protected override System.Void Sadk.Presentation.Settings.InputSettings.ReadElement(System.Xml.Linq.XElement? element, System.Collections.Generic.ICollection<System.String> problems)
 protected override System.Void Sadk.Presentation.Settings.InputSettings.WriteElement(System.Xml.Linq.XElement element)
 System.Boolean Sadk.Presentation.Simulation.SimDriver.Hold { get; set; }
+type enum Sadk.Presentation.Ui.CountColour : System.Int32
+enum Sadk.Presentation.Ui.CountColour.Empty = 2
+enum Sadk.Presentation.Ui.CountColour.Full = 1
+enum Sadk.Presentation.Ui.CountColour.Normal = 0
 type static class Sadk.Presentation.Ui.CursorMode
 static Sadk.Presentation.Ui.CursorState Sadk.Presentation.Ui.CursorMode.Current { get; }
 static System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, Sadk.Presentation.Ui.CursorState>> Sadk.Presentation.Ui.CursorMode.Standing { get; }
@@ -14230,6 +14367,10 @@ type enum Sadk.Presentation.Ui.CursorState : System.Int32
 enum Sadk.Presentation.Ui.CursorState.Captured = 2
 enum Sadk.Presentation.Ui.CursorState.Hidden = 1
 enum Sadk.Presentation.Ui.CursorState.Visible = 0
+type enum Sadk.Presentation.Ui.GaramondRole : System.Int32
+enum Sadk.Presentation.Ui.GaramondRole.Chapter = 1
+enum Sadk.Presentation.Ui.GaramondRole.Head = 0
+enum Sadk.Presentation.Ui.GaramondRole.Subline = 2
 type record struct Sadk.Presentation.Ui.GoodSlot : System.IEquatable<Sadk.Presentation.Ui.GoodSlot>
 Sadk.Engine.Registry.RegistryEntry? Sadk.Presentation.Ui.GoodSlot.Good { get; init; }
 Sadk.Engine.Simulation.EntityId? Sadk.Presentation.Ui.GoodSlot.Unit { get; init; }
@@ -14249,6 +14390,103 @@ System.String Sadk.Presentation.Ui.GoodSlot.TipKind { get; init; }
 System.ValueTuple<System.String, Sadk.Presentation.Ui.CountColour> Sadk.Presentation.Ui.GoodSlot.Count()
 type interface Sadk.Presentation.Ui.IPreparingView
 System.Boolean Sadk.Presentation.Ui.IPreparingView.Preparing { get; }
+type interface Sadk.Presentation.Ui.IUiTipOwner
+Godot.Control? Sadk.Presentation.Ui.IUiTipOwner.MakeTip()
+type interface Sadk.Presentation.Ui.IUiWidget
+System.Void Sadk.Presentation.Ui.IUiWidget.Setup(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Ui.UiElement e)
+type sealed class Sadk.Presentation.Ui.UiBuilder
+Godot.AtlasTexture? Sadk.Presentation.Ui.UiBuilder.Picture(Sadk.Presentation.Ui.UiPicture? p)
+Godot.AtlasTexture? Sadk.Presentation.Ui.UiBuilder.Picture(System.String? textureName, System.String? mapping)
+Godot.Control Sadk.Presentation.Ui.UiBuilder.Build(Sadk.Presentation.Ui.UiElement e, Godot.Control parent, Godot.Vector2 parentSize, System.String? kind = null)
+Godot.Control? Sadk.Presentation.Ui.UiBuilder.Shape(Godot.Control c, Sadk.Presentation.Ui.UiElement shape, Sadk.Presentation.Ui.UiElement owner)
+Godot.Texture2D? Sadk.Presentation.Ui.UiBuilder.Texture(System.String? textureName)
+Godot.Vector2 Sadk.Presentation.Ui.UiBuilder.Screen { get; set; }
+Sadk.Engine.Intents.IntentEmitter? Sadk.Presentation.Ui.UiBuilder.Intents { get; init; }
+Sadk.Presentation.Ui.UiBuilder.ctor(System.Xml.Linq.XDocument? templates, System.Func<System.String, Godot.Texture2D?> texture)
+Sadk.Presentation.Ui.UiTemplates Sadk.Presentation.Ui.UiBuilder.Templates { get; }
+Sadk.Presentation.Ui.UiTipLayout? Sadk.Presentation.Ui.UiBuilder.TipLayout { get; }
+System.Void Sadk.Presentation.Ui.UiBuilder.Adopt(Godot.Control root)
+System.Void Sadk.Presentation.Ui.UiBuilder.Emit(Sadk.Engine.Intents.Intent intent)
+System.Void Sadk.Presentation.Ui.UiBuilder.FitToChildren(Godot.Control c, Sadk.Presentation.Ui.UiElement e, Godot.Vector2 parentSize)
+System.Void Sadk.Presentation.Ui.UiBuilder.SetupPlain(Godot.Control c, Sadk.Presentation.Ui.UiElement e, System.Boolean label)
+T Sadk.Presentation.Ui.UiBuilder.Build<T>(Sadk.Presentation.Ui.UiElement e, Godot.Control parent, Godot.Vector2 parentSize)
+const System.String Sadk.Presentation.Ui.UiBuilder.ActionMeta = "ui_action"
+const System.String Sadk.Presentation.Ui.UiBuilder.FocusMeta = "ui_focus"
+const System.String Sadk.Presentation.Ui.UiBuilder.KeyActionMeta = "ui_key_action"
+const System.String Sadk.Presentation.Ui.UiBuilder.LayoutMeta = "ui_element"
+static Godot.AtlasTexture Sadk.Presentation.Ui.UiBuilder.Atlas(Godot.Texture2D atlas, Godot.Rect2 mapping)
+static Godot.Color Sadk.Presentation.Ui.UiBuilder.Clamped(Godot.Color c)
+static Godot.Control? Sadk.Presentation.Ui.UiBuilder.TipFor(Godot.Control owner, System.String text)
+static Godot.Label Sadk.Presentation.Ui.UiBuilder.Text(Godot.Control c, Sadk.Presentation.Ui.UiText text, System.Boolean centred)
+static Godot.Rect2 Sadk.Presentation.Ui.UiBuilder.FileRegion(Godot.Vector2 fileSize, Godot.Rect2 mapping)
+static Godot.Vector2I Sadk.Presentation.Ui.UiBuilder.ScreenOf(Godot.Control c)
+static Sadk.Presentation.Ui.UiBuilder? Sadk.Presentation.Ui.UiBuilder.Of(Godot.Control c)
+static System.Action Sadk.Presentation.Ui.UiBuilder.Anchor(Godot.Label label, Godot.Vector2 pos, Godot.Vector2 offset, System.String align, Godot.Vector2? wrap = null)
+static System.Action Sadk.Presentation.Ui.UiBuilder.Anchor(Godot.Label label, System.Func<Godot.Vector2I, Godot.Vector2I> point, System.String align, Godot.Vector2? wrap = null)
+static System.Boolean Sadk.Presentation.Ui.UiBuilder.CanReceiveFocus(Godot.Control c)
+static System.Single Sadk.Presentation.Ui.UiBuilder.WrappedStartX(System.Single at, System.String align, System.Single wholeWidth)
+static System.String Sadk.Presentation.Ui.UiBuilder.KeyHint(Godot.Control owner, System.String text)
+static System.Void Sadk.Presentation.Ui.UiBuilder.SetKeyAction(Godot.Control c, System.String action)
+type class Sadk.Presentation.Ui.UiButton : Godot.TextureButton, Sadk.Presentation.Ui.IUiTipOwner, Sadk.Presentation.Ui.IUiWidget, System.IDisposable
+Godot.Label? Sadk.Presentation.Ui.UiButton.Label { get; }
+Godot.Texture2D? Sadk.Presentation.Ui.UiButton.DefaultIcon { get; }
+Godot.TextureRect? Sadk.Presentation.Ui.UiButton.Icon { get; }
+Sadk.Presentation.Ui.UiButton.ctor()
+System.Boolean Sadk.Presentation.Ui.UiButton.ClickSound { get; set; }
+System.Boolean Sadk.Presentation.Ui.UiButton.Marked { get; set; }
+System.Int32 Sadk.Presentation.Ui.UiButton.Style { get; }
+System.Void Sadk.Presentation.Ui.UiButton.SetPictures(Godot.Texture2D? normalPicture, Godot.Texture2D? markedPicture)
+override System.String Sadk.Presentation.Ui.UiButton._GetTooltip(Godot.Vector2 atPosition)
+protected override System.Boolean Sadk.Presentation.Ui.UiButton.GetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, out Godot.NativeInterop.godot_variant value)
+protected override System.Boolean Sadk.Presentation.Ui.UiButton.HasGodotClassMethod(in Godot.NativeInterop.godot_string_name method)
+protected override System.Boolean Sadk.Presentation.Ui.UiButton.InvokeGodotClassMethod(in Godot.NativeInterop.godot_string_name method, Godot.NativeInterop.NativeVariantPtrArgs args, out Godot.NativeInterop.godot_variant ret)
+protected override System.Boolean Sadk.Presentation.Ui.UiButton.SetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, in Godot.NativeInterop.godot_variant value)
+protected override System.Void Sadk.Presentation.Ui.UiButton.RestoreGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+protected override System.Void Sadk.Presentation.Ui.UiButton.SaveGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+virtual Godot.Control? Sadk.Presentation.Ui.UiButton.MakeTip()
+virtual System.Void Sadk.Presentation.Ui.UiButton.Setup(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Ui.UiElement e)
+type class Sadk.Presentation.Ui.UiButton+MethodName : Godot.TextureButton+MethodName
+Sadk.Presentation.Ui.UiButton+MethodName.ctor()
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+MethodName.MakeTip
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+MethodName.SetCaptionState
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+MethodName.SetPictures
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+MethodName._GetTooltip
+type class Sadk.Presentation.Ui.UiButton+PropertyName : Godot.TextureButton+PropertyName
+Sadk.Presentation.Ui.UiButton+PropertyName.ctor()
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+PropertyName.ClickSound
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+PropertyName.DefaultIcon
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+PropertyName.Icon
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+PropertyName.Label
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+PropertyName.Marked
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+PropertyName.Style
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+PropertyName.captionActive
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+PropertyName.fontActive
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+PropertyName.fontIdle
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+PropertyName.idleHover
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+PropertyName.idlePressed
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+PropertyName.isMarked
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+PropertyName.marked
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+PropertyName.markedOverAll
+static readonly Godot.StringName Sadk.Presentation.Ui.UiButton+PropertyName.normal
+type class Sadk.Presentation.Ui.UiButton+SignalName : Godot.TextureButton+SignalName
+Sadk.Presentation.Ui.UiButton+SignalName.ctor()
+type sealed record Sadk.Presentation.Ui.UiButtonStyle : System.IEquatable<Sadk.Presentation.Ui.UiButtonStyle>
+Godot.Color? Sadk.Presentation.Ui.UiButtonStyle.Colour { get; init; }
+Godot.Color? Sadk.Presentation.Ui.UiButtonStyle.ColourActive { get; init; }
+Sadk.Presentation.Ui.UiButtonStyle.ctor()
+System.Boolean Sadk.Presentation.Ui.UiButtonStyle.CaptionHidden { get; init; }
+System.Single Sadk.Presentation.Ui.UiButtonStyle.CaptionDown { get; init; }
+System.Single Sadk.Presentation.Ui.UiButtonStyle.CaptionRaise { get; init; }
+System.Single? Sadk.Presentation.Ui.UiButtonStyle.CaptionX { get; init; }
+System.String? Sadk.Presentation.Ui.UiButtonStyle.Align { get; init; }
+System.String? Sadk.Presentation.Ui.UiButtonStyle.Font { get; init; }
+type static class Sadk.Presentation.Ui.UiButtonStyles
+static Godot.Color Sadk.Presentation.Ui.UiButtonStyles.Standard { get; }
+static Sadk.Presentation.Ui.UiButtonStyle Sadk.Presentation.Ui.UiButtonStyles.Default { get; }
+static Sadk.Presentation.Ui.UiButtonStyle Sadk.Presentation.Ui.UiButtonStyles.Of(System.Int32 style)
+static System.Collections.Generic.IReadOnlyDictionary<System.Int32, Sadk.Presentation.Ui.UiButtonStyle> Sadk.Presentation.Ui.UiButtonStyles.Base { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Presentation.Ui.UiButtonStyle> Sadk.Presentation.Ui.UiButtonStyles.Registry
+System.Void Sadk.Presentation.Ui.UiCombo.Setup(Sadk.Presentation.Ui.UiBuilder builder, Sadk.Presentation.Ui.UiElement e)
 type sealed class Sadk.Presentation.Ui.UiCursor : Godot.Node, System.IDisposable
 Sadk.Presentation.Ui.UiCursor.ctor()
 System.Int32 Sadk.Presentation.Ui.UiCursor.Count { get; }
@@ -14301,8 +14539,137 @@ const System.Int32 Sadk.Presentation.Ui.UiCursors.OwnObject = 2
 static Sadk.Presentation.Ui.UiCursor? Sadk.Presentation.Ui.UiCursors.Current { get; }
 static System.IDisposable Sadk.Presentation.Ui.UiCursors.BusyWhile()
 static System.Void Sadk.Presentation.Ui.UiCursors.Select(System.Int32 index)
+System.Void Sadk.Presentation.Ui.UiEdit.Setup(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Ui.UiElement e)
+type sealed class Sadk.Presentation.Ui.UiElement
+Godot.Rect2 Sadk.Presentation.Ui.UiElement.Rect(Godot.Vector2 parent, Godot.Vector2 screen, Godot.Vector2? size = null)
+Godot.Vector2? Sadk.Presentation.Ui.UiElement.DeploymentPair(System.String name)
+Godot.Vector2? Sadk.Presentation.Ui.UiElement.Pair(System.String name)
+Sadk.Presentation.Ui.UiElement Sadk.Presentation.Ui.UiElement.Child(System.String name)
+Sadk.Presentation.Ui.UiElement Sadk.Presentation.Ui.UiElement.Then(Sadk.Presentation.Ui.UiElement over)
+Sadk.Presentation.Ui.UiText? Sadk.Presentation.Ui.UiElement.Text(System.Boolean label = false)
+System.Boolean Sadk.Presentation.Ui.UiElement.Bool(System.String name, System.Boolean fallback)
+System.Boolean Sadk.Presentation.Ui.UiElement.Exists { get; }
+System.Collections.Generic.IEnumerable<Sadk.Presentation.Ui.UiElement> Sadk.Presentation.Ui.UiElement.Created()
+System.Collections.Generic.IReadOnlyList<System.Xml.Linq.XElement> Sadk.Presentation.Ui.UiElement.Layers { get; }
+System.Int32 Sadk.Presentation.Ui.UiElement.Int(System.String name, System.Int32 fallback)
+System.Single Sadk.Presentation.Ui.UiElement.Float(System.String name, System.Single fallback)
+System.String Sadk.Presentation.Ui.UiElement.Name { get; }
+System.String? Sadk.Presentation.Ui.UiElement.Attr(System.String name)
+System.String? Sadk.Presentation.Ui.UiElement.ControlType { get; }
+System.String? Sadk.Presentation.Ui.UiElement.DeploymentAttr(System.String name)
+System.String? Sadk.Presentation.Ui.UiElement.DeploymentWord(System.String name, System.Collections.Generic.IReadOnlyList<System.String> words)
+System.String? Sadk.Presentation.Ui.UiElement.Tip { get; }
+const System.String Sadk.Presentation.Ui.UiElement.LabelFont = "Subline_Garamond"
+static Godot.Rect2 Sadk.Presentation.Ui.UiElement.Resolve(Godot.Vector2 pos, Godot.Vector2 offset, Godot.Vector2 size, System.String? anchor, System.String? alignX, System.String? alignY, Godot.Vector2 parent)
+static Godot.Vector2? Sadk.Presentation.Ui.UiElement.FitToChildren(System.Collections.Generic.IReadOnlyList<System.ValueTuple<Godot.Rect2, System.Boolean>> children)
+static readonly System.String[] Sadk.Presentation.Ui.UiElement.AlignXWords
+static readonly System.String[] Sadk.Presentation.Ui.UiElement.AlignYWords
+static readonly System.String[] Sadk.Presentation.Ui.UiElement.AnchorWords
+System.Void Sadk.Presentation.Ui.UiFlash.Setup(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Ui.UiElement e)
+type class Sadk.Presentation.Ui.UiGoodButton : Sadk.Presentation.Ui.UiButton, Sadk.Presentation.Ui.IUiTipOwner, Sadk.Presentation.Ui.IUiWidget, System.IDisposable
+Godot.Texture2D? Sadk.Presentation.Ui.UiGoodButton.EmptyIcon { get; set; }
+Sadk.Presentation.Ui.GoodSlot? Sadk.Presentation.Ui.UiGoodButton.Entry { get; }
+Sadk.Presentation.Ui.UiGoodButton.ctor()
 System.Boolean Sadk.Presentation.Ui.UiGoodButton.SetIndicator(System.String indicator, System.Boolean on)
 System.Boolean Sadk.Presentation.Ui.UiGoodButton.Shows(System.String indicator)
+System.Void Sadk.Presentation.Ui.UiGoodButton.Clear()
+System.Void Sadk.Presentation.Ui.UiGoodButton.Set(Sadk.Presentation.Ui.GoodSlot entry, System.Boolean showCount, Godot.Texture2D? icon, System.String? tooltip)
+System.Void Sadk.Presentation.Ui.UiGoodButton.SetArrow(System.Boolean on)
+override System.Void Sadk.Presentation.Ui.UiGoodButton.Setup(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Ui.UiElement e)
+protected override System.Boolean Sadk.Presentation.Ui.UiGoodButton.GetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, out Godot.NativeInterop.godot_variant value)
+protected override System.Boolean Sadk.Presentation.Ui.UiGoodButton.HasGodotClassMethod(in Godot.NativeInterop.godot_string_name method)
+protected override System.Boolean Sadk.Presentation.Ui.UiGoodButton.InvokeGodotClassMethod(in Godot.NativeInterop.godot_string_name method, Godot.NativeInterop.NativeVariantPtrArgs args, out Godot.NativeInterop.godot_variant ret)
+protected override System.Boolean Sadk.Presentation.Ui.UiGoodButton.SetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, in Godot.NativeInterop.godot_variant value)
+protected override System.Void Sadk.Presentation.Ui.UiGoodButton.RestoreGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+protected override System.Void Sadk.Presentation.Ui.UiGoodButton.SaveGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+static Godot.Color Sadk.Presentation.Ui.UiGoodButton.EmptyColour { get; }
+static Godot.Color Sadk.Presentation.Ui.UiGoodButton.FullColour { get; }
+static Godot.Color Sadk.Presentation.Ui.UiGoodButton.NormalColour { get; }
+type class Sadk.Presentation.Ui.UiGoodButton+MethodName : Sadk.Presentation.Ui.UiButton+MethodName
+Sadk.Presentation.Ui.UiGoodButton+MethodName.ctor()
+static readonly Godot.StringName Sadk.Presentation.Ui.UiGoodButton+MethodName.Clear
+static readonly Godot.StringName Sadk.Presentation.Ui.UiGoodButton+MethodName.SetArrow
+static readonly Godot.StringName Sadk.Presentation.Ui.UiGoodButton+MethodName.SetIndicator
+static readonly Godot.StringName Sadk.Presentation.Ui.UiGoodButton+MethodName.Show
+static readonly Godot.StringName Sadk.Presentation.Ui.UiGoodButton+MethodName.Shows
+type class Sadk.Presentation.Ui.UiGoodButton+PropertyName : Sadk.Presentation.Ui.UiButton+PropertyName
+Sadk.Presentation.Ui.UiGoodButton+PropertyName.ctor()
+static readonly Godot.StringName Sadk.Presentation.Ui.UiGoodButton+PropertyName.EmptyIcon
+type class Sadk.Presentation.Ui.UiGoodButton+SignalName : Sadk.Presentation.Ui.UiButton+SignalName
+Sadk.Presentation.Ui.UiGoodButton+SignalName.ctor()
+type sealed class Sadk.Presentation.Ui.UiGoodList : Godot.Control, System.IDisposable
+Godot.Rect2 Sadk.Presentation.Ui.UiGoodList.VisibleBounds()
+Godot.Texture2D? Sadk.Presentation.Ui.UiGoodList.EmptyIcon { get; set; }
+Sadk.Presentation.Ui.UiGoodList.ctor()
+System.Boolean Sadk.Presentation.Ui.UiGoodList.ShowCounts { get; set; }
+System.Collections.Generic.IReadOnlyList<Sadk.Presentation.Ui.UiGoodButton> Sadk.Presentation.Ui.UiGoodList.Items { get; }
+System.Void Sadk.Presentation.Ui.UiGoodList.LayoutItems()
+System.Void Sadk.Presentation.Ui.UiGoodList.SetCount(System.Int32 n, System.Boolean layout = true)
+System.Void Sadk.Presentation.Ui.UiGoodList.SetEntries(System.Collections.Generic.IReadOnlyList<Sadk.Presentation.Ui.GoodSlot> entries, System.Func<Sadk.Presentation.Ui.GoodSlot, System.ValueTuple<Godot.Texture2D?, System.String?>> look)
+event System.Action<System.Int32>? Sadk.Presentation.Ui.UiGoodList.Clicked
+protected override System.Boolean Sadk.Presentation.Ui.UiGoodList.GetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, out Godot.NativeInterop.godot_variant value)
+protected override System.Boolean Sadk.Presentation.Ui.UiGoodList.HasGodotClassMethod(in Godot.NativeInterop.godot_string_name method)
+protected override System.Boolean Sadk.Presentation.Ui.UiGoodList.InvokeGodotClassMethod(in Godot.NativeInterop.godot_string_name method, Godot.NativeInterop.NativeVariantPtrArgs args, out Godot.NativeInterop.godot_variant ret)
+protected override System.Boolean Sadk.Presentation.Ui.UiGoodList.SetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, in Godot.NativeInterop.godot_variant value)
+protected override System.Void Sadk.Presentation.Ui.UiGoodList.RestoreGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+protected override System.Void Sadk.Presentation.Ui.UiGoodList.SaveGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+static Sadk.Presentation.Ui.UiGoodList Sadk.Presentation.Ui.UiGoodList.Build(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Ui.UiElement e, Godot.Control parent, Godot.Vector2 parentSize, System.Boolean showCounts, System.Int32 count)
+type class Sadk.Presentation.Ui.UiGoodList+MethodName : Godot.Control+MethodName
+Sadk.Presentation.Ui.UiGoodList+MethodName.ctor()
+static readonly Godot.StringName Sadk.Presentation.Ui.UiGoodList+MethodName.LayoutItems
+static readonly Godot.StringName Sadk.Presentation.Ui.UiGoodList+MethodName.Resize
+static readonly Godot.StringName Sadk.Presentation.Ui.UiGoodList+MethodName.SetCount
+static readonly Godot.StringName Sadk.Presentation.Ui.UiGoodList+MethodName.VisibleBounds
+type class Sadk.Presentation.Ui.UiGoodList+PropertyName : Godot.Control+PropertyName
+Sadk.Presentation.Ui.UiGoodList+PropertyName.ctor()
+static readonly Godot.StringName Sadk.Presentation.Ui.UiGoodList+PropertyName.EmptyIcon
+static readonly Godot.StringName Sadk.Presentation.Ui.UiGoodList+PropertyName.ShowCounts
+static readonly Godot.StringName Sadk.Presentation.Ui.UiGoodList+PropertyName.emptyIcon
+static readonly Godot.StringName Sadk.Presentation.Ui.UiGoodList+PropertyName.offset
+static readonly Godot.StringName Sadk.Presentation.Ui.UiGoodList+PropertyName.perLine
+static readonly Godot.StringName Sadk.Presentation.Ui.UiGoodList+PropertyName.spread
+type class Sadk.Presentation.Ui.UiGoodList+SignalName : Godot.Control+SignalName
+Sadk.Presentation.Ui.UiGoodList+SignalName.ctor()
+type sealed record Sadk.Presentation.Ui.UiLayoutFont : System.IEquatable<Sadk.Presentation.Ui.UiLayoutFont>
+Sadk.Presentation.Ui.GaramondRole? Sadk.Presentation.Ui.UiLayoutFont.Role { get; init; }
+Sadk.Presentation.Ui.UiLayoutFont.ctor(System.String Variation, Sadk.Presentation.Ui.GaramondRole? Role = null)
+System.String Sadk.Presentation.Ui.UiLayoutFont.Variation { get; init; }
+type static class Sadk.Presentation.Ui.UiLayoutFonts
+static Sadk.Presentation.Ui.UiLayoutFont? Sadk.Presentation.Ui.UiLayoutFonts.Find(System.String? name)
+static System.Collections.Generic.IReadOnlyDictionary<System.String, Sadk.Presentation.Ui.UiLayoutFont> Sadk.Presentation.Ui.UiLayoutFonts.Base { get; }
+static System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, Sadk.Presentation.Ui.UiLayoutFont>> Sadk.Presentation.Ui.UiLayoutFonts.All()
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Presentation.Ui.UiLayoutFont> Sadk.Presentation.Ui.UiLayoutFonts.Registry
+System.Void Sadk.Presentation.Ui.UiList.Setup(Sadk.Presentation.Ui.UiBuilder builder, Sadk.Presentation.Ui.UiElement e)
+type class Sadk.Presentation.Ui.UiNode : Godot.Control, Sadk.Presentation.Ui.IUiTipOwner, Sadk.Presentation.Ui.IUiWidget, System.IDisposable
+Godot.Control? Sadk.Presentation.Ui.UiNode.MakeTip()
+Godot.Control? Sadk.Presentation.Ui.UiNode.ShapeNode { get; }
+Godot.Label? Sadk.Presentation.Ui.UiNode.Label { get; }
+Sadk.Presentation.Ui.UiNode.ctor()
+System.Boolean Sadk.Presentation.Ui.UiNode.IsLabel { get; init; }
+override System.String Sadk.Presentation.Ui.UiNode._GetTooltip(Godot.Vector2 atPosition)
+protected override System.Boolean Sadk.Presentation.Ui.UiNode.GetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, out Godot.NativeInterop.godot_variant value)
+protected override System.Boolean Sadk.Presentation.Ui.UiNode.HasGodotClassMethod(in Godot.NativeInterop.godot_string_name method)
+protected override System.Boolean Sadk.Presentation.Ui.UiNode.InvokeGodotClassMethod(in Godot.NativeInterop.godot_string_name method, Godot.NativeInterop.NativeVariantPtrArgs args, out Godot.NativeInterop.godot_variant ret)
+protected override System.Void Sadk.Presentation.Ui.UiNode.RestoreGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+protected override System.Void Sadk.Presentation.Ui.UiNode.SaveGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+virtual System.Void Sadk.Presentation.Ui.UiNode.Setup(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Ui.UiElement e)
+type class Sadk.Presentation.Ui.UiNode+MethodName : Godot.Control+MethodName
+Sadk.Presentation.Ui.UiNode+MethodName.ctor()
+static readonly Godot.StringName Sadk.Presentation.Ui.UiNode+MethodName.MakeTip
+static readonly Godot.StringName Sadk.Presentation.Ui.UiNode+MethodName._GetTooltip
+type class Sadk.Presentation.Ui.UiNode+PropertyName : Godot.Control+PropertyName
+Sadk.Presentation.Ui.UiNode+PropertyName.ctor()
+static readonly Godot.StringName Sadk.Presentation.Ui.UiNode+PropertyName.IsLabel
+static readonly Godot.StringName Sadk.Presentation.Ui.UiNode+PropertyName.Label
+static readonly Godot.StringName Sadk.Presentation.Ui.UiNode+PropertyName.ShapeNode
+type class Sadk.Presentation.Ui.UiNode+SignalName : Godot.Control+SignalName
+Sadk.Presentation.Ui.UiNode+SignalName.ctor()
+type sealed record Sadk.Presentation.Ui.UiPicture : System.IEquatable<Sadk.Presentation.Ui.UiPicture>
+Godot.Rect2 Sadk.Presentation.Ui.UiPicture.Region { get; init; }
+Sadk.Presentation.Ui.UiPicture.ctor(System.String Texture, Godot.Rect2 Region, System.Int32 Border = 0)
+System.Int32 Sadk.Presentation.Ui.UiPicture.Border { get; init; }
+System.String Sadk.Presentation.Ui.UiPicture.Texture { get; init; }
+virtual System.Void Sadk.Presentation.Ui.UiProgress.Setup(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Ui.UiElement e)
 type sealed class Sadk.Presentation.Ui.UiRadialMenu : Godot.Control, System.IDisposable
 Godot.Vector2 Sadk.Presentation.Ui.UiRadialMenu.Centre { get; }
 Sadk.Presentation.Ui.UiRadialMenu.ctor()
@@ -14344,6 +14711,25 @@ static readonly Godot.StringName Sadk.Presentation.Ui.UiRadialMenu+PropertyName.
 static readonly Godot.StringName Sadk.Presentation.Ui.UiRadialMenu+PropertyName.closed
 type class Sadk.Presentation.Ui.UiRadialMenu+SignalName : Godot.Control+SignalName
 Sadk.Presentation.Ui.UiRadialMenu+SignalName.ctor()
+virtual System.Void Sadk.Presentation.Ui.UiSlider.Setup(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Ui.UiElement e)
+System.Void Sadk.Presentation.Ui.UiSliderEx.Setup(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Ui.UiElement e)
+virtual System.Void Sadk.Presentation.Ui.UiTabs.Setup(Sadk.Presentation.Ui.UiBuilder ui, Sadk.Presentation.Ui.UiElement e)
+type sealed class Sadk.Presentation.Ui.UiTemplates
+Sadk.Presentation.Ui.UiElement Sadk.Presentation.Ui.UiTemplates.Element(System.Xml.Linq.XElement e)
+Sadk.Presentation.Ui.UiElement? Sadk.Presentation.Ui.UiTemplates.Template(System.String name)
+Sadk.Presentation.Ui.UiTemplates.ctor(System.Xml.Linq.XDocument? templates)
+System.Collections.Generic.IEnumerable<System.Xml.Linq.XElement> Sadk.Presentation.Ui.UiTemplates.Layers(System.Xml.Linq.XElement e, System.Int32 depth)
+const System.Int32 Sadk.Presentation.Ui.UiTemplates.MaxDepth = 16
+type sealed record Sadk.Presentation.Ui.UiText : System.IEquatable<Sadk.Presentation.Ui.UiText>
+Godot.Color? Sadk.Presentation.Ui.UiText.Colour { get; init; }
+Godot.Vector2 Sadk.Presentation.Ui.UiText.Offset { get; init; }
+Godot.Vector2 Sadk.Presentation.Ui.UiText.Pos { get; init; }
+Godot.Vector2? Sadk.Presentation.Ui.UiText.Wrap { get; init; }
+Sadk.Presentation.Ui.UiText.ctor(System.String Content, System.String? Font, Godot.Color? Colour, System.String Align, Godot.Vector2 Pos, Godot.Vector2 Offset, System.Boolean Upper, Godot.Vector2? Wrap = null)
+System.Boolean Sadk.Presentation.Ui.UiText.Upper { get; init; }
+System.String Sadk.Presentation.Ui.UiText.Align { get; init; }
+System.String Sadk.Presentation.Ui.UiText.Content { get; init; }
+System.String? Sadk.Presentation.Ui.UiText.Font { get; init; }
 type sealed class Sadk.Presentation.Ui.UiTextBlock : Godot.Control, Sadk.Presentation.Ui.IUiWidget, System.IDisposable
 Sadk.Presentation.Ui.UiTextBlock.ctor()
 System.Collections.Generic.IReadOnlyList<Godot.Label> Sadk.Presentation.Ui.UiTextBlock.Segments { get; }
@@ -14381,8 +14767,25 @@ System.String Sadk.Presentation.Ui.UiTextBlock+Segment.Font { get; init; }
 System.String Sadk.Presentation.Ui.UiTextBlock+Segment.Text { get; init; }
 type class Sadk.Presentation.Ui.UiTextBlock+SignalName : Godot.Control+SignalName
 Sadk.Presentation.Ui.UiTextBlock+SignalName.ctor()
+virtual Godot.Control? Sadk.Presentation.Ui.UiTipButton.MakeTip()
+type sealed record Sadk.Presentation.Ui.UiTipLayout : System.IEquatable<Sadk.Presentation.Ui.UiTipLayout>
+Godot.Rect2 Sadk.Presentation.Ui.UiTipLayout.TextRect(Godot.Vector2 text)
+Godot.Vector2 Sadk.Presentation.Ui.UiTipLayout.Border { get; init; }
+Godot.Vector2 Sadk.Presentation.Ui.UiTipLayout.MinSize { get; init; }
+Godot.Vector2 Sadk.Presentation.Ui.UiTipLayout.SizeFor(Godot.Vector2 text)
+Godot.Vector2 Sadk.Presentation.Ui.UiTipLayout.TextOffset { get; }
+Sadk.Presentation.Ui.UiElement Sadk.Presentation.Ui.UiTipLayout.Picture { get; init; }
+Sadk.Presentation.Ui.UiElement Sadk.Presentation.Ui.UiTipLayout.TextBlock { get; init; }
+Sadk.Presentation.Ui.UiTipLayout.ctor(Sadk.Presentation.Ui.UiElement Picture, Sadk.Presentation.Ui.UiElement TextBlock, Godot.Vector2 Border, Godot.Vector2 MinSize)
+System.String? Sadk.Presentation.Ui.UiTipLayout.Font { get; }
+const System.Single Sadk.Presentation.Ui.UiTipLayout.WrapWidth = 200
+const System.String Sadk.Presentation.Ui.UiTipLayout.Template = "tipDefault"
+static Sadk.Presentation.Ui.UiTipLayout? Sadk.Presentation.Ui.UiTipLayout.Read(System.Xml.Linq.XDocument? templates, Sadk.Presentation.Ui.UiTemplates resolver)
 static readonly Sadk.Engine.Mods.RegistryKey<System.Func<Godot.Control, System.Object?, Godot.Control?>> Sadk.Presentation.Ui.UiTips.Providers
 type static class Sadk.Presentation.Ui.UiWidgetKinds
+static Godot.Control Sadk.Presentation.Ui.UiWidgetKinds.Create(System.String? kind)
+static System.Boolean Sadk.Presentation.Ui.UiWidgetKinds.Knows(System.String kind)
+static System.Collections.Generic.IReadOnlyDictionary<System.String, System.Func<Godot.Control>> Sadk.Presentation.Ui.UiWidgetKinds.Base { get; }
 static readonly Sadk.Engine.Mods.RegistryKey<System.Func<Godot.Control>> Sadk.Presentation.Ui.UiWidgetKinds.Registry
 type sealed class Sadk.Session.AskedAnswer<TQuery, TResult>
 Sadk.Session.AskedAnswer<TQuery, TResult>.ctor()

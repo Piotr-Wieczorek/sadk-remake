@@ -33,12 +33,6 @@ FleetMod.Client: Sadk.Engine.Text.Locale.Fetch
 GarrisonSlotsMod.Client: Core.Game.Rendering.Selection.GoodIcons
 GarrisonSlotsMod.Client: Core.Game.Rendering.Selection.GoodIcons.Of
 GarrisonSlotsMod.Client: Core.Game.Rendering.Selection.InfoBoxView.Goods
-GarrisonSlotsMod.Client: Sadk.Presentation.Ui.UiButton
-GarrisonSlotsMod.Client: Sadk.Presentation.Ui.UiButton.Icon
-GarrisonSlotsMod.Client: Sadk.Presentation.Ui.UiGoodButton.Clear
-GarrisonSlotsMod.Client: Sadk.Presentation.Ui.UiGoodList
-GarrisonSlotsMod.Client: Sadk.Presentation.Ui.UiGoodList.Items
-GarrisonSlotsMod.Client: Sadk.Presentation.Ui.UiPicture
 HillMod: Core.Game.AI.AiNeed
 NavalCombatFix: Core.Game.Map.Kernels.AStar
 NavalCombatFix: Core.Game.Map.Kernels.AStar.BuildPath

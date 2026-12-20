@@ -54,7 +54,6 @@ public sealed partial class InfoBoxView : Control
         this.fadeIn = fadeIn;
         Name = "InfoBox";
         Visible = false;
-        ui?.Kinds.TryAdd(UiSacrificeButton.Kind, () => new UiSacrificeButton());
         ui?.Adopt(this);
         MouseFilter = MouseFilterEnum.Stop;
     }

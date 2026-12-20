@@ -59,26 +59,23 @@ public static class TextPlacement
     /// </list>
     /// The text's <c>offset</c> (<paramref name="offset"/>, pixels) is added as in <see cref="Point"/>.
     /// </summary>
-    public static Vector2I CaptionPoint(Vector2 size, int style, Vector2 offset, Vector2I screen)
+    public static Vector2I CaptionPoint(Vector2 size, int style, Vector2 offset, Vector2I screen) =>
+        CaptionPoint(size, UiButtonStyles.Of(style), offset, screen);
+
+    /// <summary>
+    /// The draw point of a button's caption in a style (<see cref="UiButtonStyles"/>): half the button's size with 0.001 of the
+    /// screen height taken from y, then the style's x in pixels (<see cref="UiButtonStyle.CaptionX"/>), its pixels down
+    /// (<see cref="UiButtonStyle.CaptionDown"/>) and its fraction of the screen's height up (<see cref="UiButtonStyle.CaptionRaise"/>,
+    /// widened to double as the original's constant is), then the text's offset (<see cref="CaptionPoint(Vector2, int, Vector2, Vector2I)"/>).
+    /// </summary>
+    public static Vector2I CaptionPoint(Vector2 size, UiButtonStyle style, Vector2 offset, Vector2I screen)
     {
         // GetHalfSize: the deployment's size (a fraction of the screen) times 0.5
         float x = Relative(size.X, screen.X) * 0.5f;
         float y = (float)(Relative(size.Y, screen.Y) * 0.5f - (double)0.001f);
-        switch (style)
-        {
-            case 1 or 2 or 3 or 7 or 8 or 9 or 10 or 11:
-                y = Relative(1f, screen.Y) + y;
-                break;
-            case 4 or 5:
-                x = Relative(32f, screen.X);
-                y = Relative(4f, screen.Y) + y;
-                break;
-            case 12:
-                break;
-            default:
-                y = (float)(y - (double)0.002f);
-                break;
-        }
+        if (style.CaptionX is { } px) x = Relative(px, screen.X);
+        if (style.CaptionDown != 0f) y = Relative(style.CaptionDown, screen.Y) + y;
+        if (style.CaptionRaise != 0f) y = (float)(y - (double)style.CaptionRaise);
         return new(Pixels(Relative(offset.X, screen.X) + x, screen.X), Pixels(Relative(offset.Y, screen.Y) + y, screen.Y));
     }
 

@@ -14,6 +14,12 @@ namespace Core.MainMenu;
 /// </summary>
 public partial class MenuScroller : Control
 {
+    /// <summary>
+    /// The widget kind (<c>controltype="Scroller"</c>, lower case). The builder makes the scroller; its content is built by
+    /// <see cref="Setup"/>, which the screen that shows it calls (the main menu's campaign panel).
+    /// </summary>
+    public const string Kind = "scroller";
+
     Vector2 scroll, target;
     double carry;
     float smoothing = 0.02f;
