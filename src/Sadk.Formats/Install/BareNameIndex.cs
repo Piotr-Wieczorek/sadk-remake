@@ -19,6 +19,7 @@ namespace Sadk.Formats.Install;
 /// folder by folder. It only matters when two candidates pass the test, which no shipped reference does.
 /// </para>
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class BareNameIndex
 {
     readonly Dictionary<string, List<string>> byName = new(StringComparer.Ordinal);

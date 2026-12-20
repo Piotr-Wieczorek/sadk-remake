@@ -83,9 +83,10 @@ public sealed class ModHost
     internal VfsLayer? AssetsLayerOf(ModSource source, VfsLayer files)
     {
         if (!files.Entries.Any(e => e.Key.StartsWith("assets/", StringComparison.Ordinal))) return null;
-        if (source.Files is not null) return new FolderLayer($"mod:{source.Id}", files.Entries, "assets");
-        return source.IsZip ? new ZipLayer($"mod:{source.Id}", source.Location, "assets/")
-                            : new DirectoryLayer($"mod:{source.Id}", Path.Combine(source.Location, "assets"));
+        // a mod's files may be in the original's formats: the asset cache imports them (VfsLayer.Imports)
+        if (source.Files is not null) return new FolderLayer($"mod:{source.Id}", files.Entries, "assets") { Imports = true };
+        return source.IsZip ? new ZipLayer($"mod:{source.Id}", source.Location, "assets/") { Imports = true }
+                            : new DirectoryLayer($"mod:{source.Id}", Path.Combine(source.Location, "assets")) { Imports = true };
     }
 }
 
@@ -365,6 +366,7 @@ public sealed partial class ModSet : IModObjects
         {
             foreach (var (context, library) in m.Context.LuaLibraries) LuaLibraries.Add(context, library);
             foreach (var loader in m.Context.AssetLoaders) host.AssetLoaders.Register(loader, m.Id);
+            foreach (var importer in m.Context.AssetImporters) host.AssetLoaders.RegisterImporter(importer, m.Id);
         }
         host.AssetCache?.Clear();
         // step 4: settings stage — the stages each mod added, then what its code declares by attribute (mods.md §6.2)

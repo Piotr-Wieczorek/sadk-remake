@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- a client mod that opens the asset side: a kind of asset, an extension to a base kind, an importer and a loader of its
+       format, a kind of conversion job with an ignore rule, a settings section reader and a vfs:// resource factory -->
+  <PropertyGroup>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Sadk.Convert/Sadk.Convert.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Sadk.Presentation/Sadk.Presentation.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Sadk.Client/Sadk.Client.csproj" Private="false" />
+    <PackageReference Include="GodotSharp" Version="4.7.2" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

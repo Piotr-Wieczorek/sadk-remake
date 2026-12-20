@@ -27,17 +27,20 @@ public sealed record CheckResult(CheckState State, IReadOnlySet<string> JobsToRu
 /// The check at every start (docs/remake/assets.md §4.1 step 2): the recorded source list against the disk by
 /// size and modification time; a file that differs is hashed, and only a changed hash makes its jobs stale, so a
 /// copied or moved installation stays valid. Also stale: jobs that are new, whose kind version changed, that failed
-/// last time (a transient failure does not leave a lasting hole), or whose outputs are gone.
+/// last time (a transient failure does not leave a lasting hole), or whose outputs are gone. The check covers the jobs of
+/// the owners a registry plans (the engine's alone without one, <see cref="ConversionRegistry"/>): a mod's recorded jobs are
+/// neither stale nor gone for a check without it.
 /// </summary>
 public static class StartCheck
 {
     static readonly IReadOnlyList<string> NoConversionYet = ["no conversion yet"];
 
-    public static CheckResult Run(Installation install, string outputRoot)
+    public static CheckResult Run(Installation install, string outputRoot, ConversionRegistry? registry = null)
     {
+        registry ??= ConversionRegistry.Base;
         var record = ConversionRecord.Load(outputRoot);
-        var jobs = Converter.Plan(install);
-        if (record is null || record.Jobs.Count == 0)
+        var jobs = Converter.Plan(install, registry: registry);
+        if (record is null || !record.Jobs.Any(j => j.OwnerOrEngine == Sadk.Engine.EngineIds.Owner))
             return new CheckResult(CheckState.FirstStart, jobs.Select(j => j.Name).ToHashSet(), NoConversionYet);
 
         var reasons = new List<string>();
@@ -60,7 +63,7 @@ public static class StartCheck
         {
             string? why = null;
             if (!recordedJobs.TryGetValue(j.Name, out var r)) why = "new";
-            else if (r.Version != JobKinds.Version(j.Kind)) why = $"{j.Kind} converter version {r.Version} → {JobKinds.Version(j.Kind)}";
+            else if (r.Version != registry.Version(j.Kind)) why = $"{j.Kind} converter version {r.Version} → {registry.Version(j.Kind)}";
             // a job that failed recorded no outputs, so nothing of it is missing: it runs again at every start until it succeeds
             else if (r.Error is { } error) why = $"failed last time: {error}";
             else if (j.Sources.Concat(j.Dependencies).FirstOrDefault(changed.Contains) is { } src) why = $"source changed: {src}";
@@ -72,7 +75,7 @@ public static class StartCheck
         if (stale.Count > 50) reasons.Add($"... {stale.Count - 50} more");
         // Jobs that vanished (a source deleted) count as a change too: the run removes their outputs.
         var planned = jobs.Select(j => j.Name).ToHashSet(StringComparer.Ordinal);
-        bool vanished = record.Jobs.Any(r => !planned.Contains(r.Name));
+        bool vanished = record.Jobs.Any(r => registry.Plans(r.OwnerOrEngine) && !planned.Contains(r.Name));
         if (vanished) reasons.Add("jobs without sources: their outputs are removed");
         return new CheckResult(stale.Count > 0 || vanished ? CheckState.Stale : CheckState.UpToDate, stale, reasons);
     }

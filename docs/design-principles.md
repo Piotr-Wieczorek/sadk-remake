@@ -218,10 +218,12 @@ them takes responsibility for that.
 An arrow points from an assembly to the assemblies that reference it:
 
 ```
-Sadk.Formats ──► Sadk.Convert                                            (no Godot)
+Sadk.Formats
      │
      ▼
 Sadk.Engine ──► Sadk.Session ──► Sadk.Simulation (core.game)             (no Godot)
+     │               │                  │
+     └──► Sadk.Convert (no Godot; the conversion's kinds and the importers it shares with mods' raw files)
                      │                  │
                      ▼                  ▼
               Sadk.Presentation ──► Sadk.Client (core.game) ──► Sadk.MainMenu (core.mainmenu)

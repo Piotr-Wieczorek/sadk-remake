@@ -202,6 +202,15 @@ public sealed class ModContext
     public void AddAssetLoader(IAssetLoader loader) => AssetLoaders.Add(loader);
 
     /// <summary>
+    /// An importer of a format of the original's (assets.md §5.2): the files of mods' <c>assets/</c> with its extensions go
+    /// through it before they are loaded. It goes with the mod.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void AddAssetImporter(IAssetImporter importer) => AssetImporters.Add(importer);
+
+    internal readonly List<IAssetImporter> AssetImporters = new();
+
+    /// <summary>
     /// The mod set's registries (docs/remake/mods.md §14.5): every open registry of the presentation, the engine's, core.game's
     /// and the mods' alike, by its key. A mod registers with <see cref="Register{T}"/>; it reads here what the set holds.
     /// </summary>

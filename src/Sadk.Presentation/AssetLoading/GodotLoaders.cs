@@ -12,16 +12,24 @@ namespace Sadk.Presentation.Assets;
 /// </summary>
 public static class GodotLoaders
 {
+    /// <summary>
+    /// The picture formats Godot decodes from a buffer, by extension: the one table behind the texture loaders and
+    /// <see cref="DecodePicture"/> (a <c>.dds</c> is <c>DecodeDds</c>'s, for its cube maps). A raw <c>.tga</c> or <c>.bmp</c> of a mod's
+    /// reaches the <c>.png</c> loader imported (<c>PictureImporter</c>, the conversion's rule); this table's <c>.tga</c> is for a
+    /// layer of the remake's formats.
+    /// </summary>
+    static readonly (string Extension, Func<Image, byte[], Error> Load)[] Pictures =
+    {
+        (".png", (i, b) => i.LoadPngFromBuffer(b)), (".jpg", (i, b) => i.LoadJpgFromBuffer(b)),
+        (".webp", (i, b) => i.LoadWebpFromBuffer(b)), (".tga", (i, b) => i.LoadTgaFromBuffer(b)),
+        (".ktx2", (i, b) => i.LoadKtxFromBuffer(b)),
+    };
+
     public static void Register(AssetLoaders loaders)
     {
         loaders.Register(new AssetLoader<object>(AssetKinds.Texture, ".dds", s => DecodeDds(s.ReadAllBytes()), FinishTexture));
-        foreach (var (ext, load) in new (string, Func<Image, byte[], Error>)[]
-                 {
-                     (".png", (i, b) => i.LoadPngFromBuffer(b)), (".jpg", (i, b) => i.LoadJpgFromBuffer(b)),
-                     (".webp", (i, b) => i.LoadWebpFromBuffer(b)), (".tga", (i, b) => i.LoadTgaFromBuffer(b)),
-                     (".ktx2", (i, b) => i.LoadKtxFromBuffer(b)),
-                 })
-            loaders.Register(new AssetLoader<object>(AssetKinds.Texture, ext, s => DecodeImage(s, load), FinishTexture));
+        foreach (var (ext, load) in Pictures)
+            loaders.Register(new AssetLoader<object>(AssetKinds.Texture, ext, s => Decode(load, s.ReadAllBytes()), FinishTexture));
 
         loaders.Register(new AssetLoader<AudioStream>(AssetKinds.Sound, ".ogg",
             s => AudioStreamOggVorbis.LoadFromBuffer(s.ReadAllBytes()) ?? throw new InvalidDataException("Ogg Vorbis stream not readable")));
@@ -54,23 +62,10 @@ public static class GodotLoaders
     /// </summary>
     public static Image? DecodePicture(string extension, byte[] bytes)
     {
-        Image Load(Func<Image, byte[], Error> load)
-        {
-            var img = new Image();
-            var err = load(img, bytes);
-            if (err != Error.Ok) throw new InvalidDataException($"image not readable: {err}");
-            return img;
-        }
-        return extension switch
-        {
-            ".dds" => DecodeDds(bytes) as Image ?? throw new InvalidDataException("a cube map, not a 2D picture"),
-            ".png" => Load((i, b) => i.LoadPngFromBuffer(b)),
-            ".jpg" => Load((i, b) => i.LoadJpgFromBuffer(b)),
-            ".webp" => Load((i, b) => i.LoadWebpFromBuffer(b)),
-            ".tga" => Load((i, b) => i.LoadTgaFromBuffer(b)),
-            ".ktx2" => Load((i, b) => i.LoadKtxFromBuffer(b)),
-            _ => null,
-        };
+        if (extension == ".dds") return DecodeDds(bytes) as Image ?? throw new InvalidDataException("a cube map, not a 2D picture");
+        foreach (var (ext, load) in Pictures)
+            if (ext == extension) return Decode(load, bytes);
+        return null;
     }
 
     /// <summary>
@@ -126,10 +121,10 @@ public static class GodotLoaders
         return all;
     }
 
-    static Image DecodeImage(AssetSource s, Func<Image, byte[], Error> load)
+    static Image Decode(Func<Image, byte[], Error> load, byte[] bytes)
     {
         var img = new Image();
-        var err = load(img, s.ReadAllBytes());
+        var err = load(img, bytes);
         if (err != Error.Ok) throw new InvalidDataException($"image not readable: {err}");
         return img;
     }
@@ -157,11 +152,12 @@ public static class GodotLoaders
     static FontFile DecodeBitmapFont(AssetSource s)
     {
         var bmf = BmFont.Parse(System.Text.Encoding.UTF8.GetString(s.ReadAllBytes()));
-        var pageEntry = (bmf.PageFile is null ? null : s.Sibling(bmf.PageFile))
+        // the page beside it: the import's own for a raw font a mod ships (FontImporter), else the file system's
+        var pageBytes = (bmf.PageFile is null ? null : s.ReadSibling(bmf.PageFile))
                         ?? throw new InvalidDataException($"font page {bmf.PageFile} not found");
         var page = new Image();
-        var err = page.LoadPngFromBuffer(s.Vfs.ReadAllBytes(pageEntry));
-        if (err != Error.Ok) throw new InvalidDataException($"font page {pageEntry}: {err}");
+        var err = page.LoadPngFromBuffer(pageBytes);
+        if (err != Error.Ok) throw new InvalidDataException($"font page {bmf.PageFile}: {err}");
 
         int baseSize = Math.Abs(bmf.Size) > 0 ? Math.Abs(bmf.Size) : bmf.LineHeight;
         var size = new Vector2I(baseSize, 0);

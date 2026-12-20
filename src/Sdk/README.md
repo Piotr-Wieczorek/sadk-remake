@@ -2187,6 +2187,57 @@ public void OnLoad(ModContext ctx)
 `docs/remake/mods.md` §14.5 lists every registry with its key. What is not a registry entry (a shader global, an input
 action, an event subscription) is still handed to `ctx.Own`.
 
+### Assets and the conversion
+
+The player's installation is converted once into open formats (`docs/remake/assets.md` §4, §6.1). What you put into
+`assets\` may be in those formats or in the original's: a raw `.tga` or `.bmp` (read as the `.png` the conversion makes
+of it), `.kex` (as its `.glb`, textures found by the original's bare-name rule), `.dds` (BC1 with one-bit alpha becomes
+BC7, missing mip levels are completed), ADPCM or float `.wav`, a `.fnt` with its `_00.tga` page, a Windows-1252 text table
+under `game\language\<lang>\`, a `.pfx`. Each goes through the same importer the conversion runs (`BaseImporters`), once
+per content, so a mod made for the original works as the converted game does. A format of your own gets an importer the
+same way: `ctx.AddAssetImporter(new MyImporter())` (an `IAssetImporter`: the extensions it takes, `Import` returning the
+files it makes, the asset's own first, which the loader of its extension reads).
+
+The conversion's kinds of jobs are a registry too: a kind of your own converts files
+of the installation the base game leaves (or ignores on purpose) into your mod's folder of the conversion (reference
+`Sadk.Convert.dll`):
+
+```csharp
+sealed class PresetJob(string path) : ConversionJob("mymod.presets:" + path, new[] { path })
+{
+    public override string Kind => "mymod.presets";
+    public override void Run(ConversionContext ctx) => ctx.Write(this, "mods/mymod/" + path + ".xml", ToXml(ctx.Read(path)));
+}
+
+ctx.Register(ConversionKinds.Registry, "mymod.presets", new ConversionKind("mymod.presets", 1,
+    new PerFileFactory(p => PerFileFactory.HasExtension(p, ".lep"), (_, p) => new PresetJob(p))));
+ctx.Register(ConversionKinds.Ignored, "mymod.backups", new IgnoreRule("*.bak", "backup copies"));
+```
+
+- Your kinds claim after the base game's, from what those left and from what the base game ignores (`*.lep`, `*.psd`, …:
+  `ConversionKinds.BaseIgnored`), less what your own ignore rules take; a kind under a base game's name is left out.
+- Raise the version when your kind's output changes: the next conversion runs its jobs again and nothing else.
+- Your outputs go to `mods/<your id>/` beside the conversion's `data/`; the record (`conversion.json`) names your mod as
+  their owner, and a conversion without your mod leaves them alone.
+- Not yet: the game itself runs only the base game's kinds at its start; a loaded mod set's kinds run through
+  `Converter.RunAsync(…, registry: ConversionRegistry.Of(scope, mods))` (tools, tests) and their folder is not yet laid
+  over the installation (`docs/known-bugs.md`).
+
+A kind of asset of your own, an extension to one of the engine's kinds, what Godot gets for your kind through
+`ResourceLoader.Load("vfs://…")`, and an element of your own in the settings files are registrations too:
+
+```csharp
+var track = new AssetKind("mymod.track", ".trk");
+ctx.Register(AssetKinds.Registry, track.Name, track);
+ctx.AddAssetLoader(new AssetLoader<Track>(track, ".trk", s => Track.Read(s.ReadAllBytes())));
+AssetKinds.AddExtension(ctx.Registrar, AssetKinds.Texture, ".basis");        // after the kind's own extensions
+ctx.Register(VfsResourceFactories.Registry, track.Name,
+    new VfsResourceFactory("AudioStream", r => ((Track)r.Asset).Stream));
+ctx.Register(GameSettingsSections.Registry, "mymod.mist",
+    new GameSettingsSection("mymod.mist", "graphics.xml", doc => doc.Root?.Element("MyModMist") is { } e ? new Mist(e) : null));
+// in a layer: rc.GameSettings().Section<Mist>("mymod.mist")
+```
+
 ### Military flags
 
 Which buildings carry a military flag and what it shows is the original's rule (a building with soldiers and a territory,
@@ -2956,17 +3007,18 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `StreetCursor`, `StreetCursorAnswer`, `StreetPlan`, `StreetPlanAnswer`, `StreetPlanStep`, `StreetPlanning`,
   `ToggleSoldierKindBlockReason`, `UpgradeBlockReason`
 - `Core.Game.Rendering`: `BaseMatchParts` (since 0.4), `BaseRecordConsumers` (since 0.4), `ExtraValues` (since 0.3),
-  `IMapEnvironment` (since 0.3), `IMapLayer`, `IMatchCamera` (since 0.4), `IMatchOutcome` (since 0.4),
-  `MapFacts` (since 0.3), `MapGeometry.CellAt`, `MapGeometry.CellCenter`, `MapGeometry.Extent`, `MapGeometry.HeightAt`,
-  `MapGeometry.WaterY`, `MapLayerAttribute` (since 0.4), `MapLayers` (since 0.4), `MapServices` (since 0.4),
-  `MatchContext.Ask` (since 0.3), `MatchContext.Events` (since 0.4), `MatchContext.Geometry`,
-  `MatchContext.Grids` (since 0.3), `MatchContext.Intents`, `MatchContext.Local`, `MatchContext.MapInfo` (since 0.3),
-  `MatchContext.Players` (since 0.3), `MatchContext.Questions` (since 0.3), `MatchContext.Registries` (since 0.4),
-  `MatchContext.Renderer`, `MatchContext.Services` (since 0.4), `MatchContext.View`, `MatchContext.World`,
-  `MatchEvents`, `MatchParts`, `MatchServices` (since 0.4), `MatchView.CameraOwner`, `MatchView.CutscenePlaying`,
-  `MatchView.HideHud`, `MatchView.HudChanged`, `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`,
-  `MatchView.PlayCutscene`, `MatchView.StopCutscene`, `MatchView.TakeCamera`, `PlayerPalette` (since 0.3),
-  `PlayerRoster` (since 0.3), `RendererMod.RegisterEntries` (since 0.4), `WeatherMix` (since 0.3)
+  `GameSettingsSections` (since 0.4), `IMapEnvironment` (since 0.3), `IMapLayer`, `IMatchCamera` (since 0.4),
+  `IMatchOutcome` (since 0.4), `MapFacts` (since 0.3), `MapGeometry.CellAt`, `MapGeometry.CellCenter`,
+  `MapGeometry.Extent`, `MapGeometry.HeightAt`, `MapGeometry.WaterY`, `MapLayerAttribute` (since 0.4),
+  `MapLayers` (since 0.4), `MapServices` (since 0.4), `MatchContext.Ask` (since 0.3), `MatchContext.Events` (since 0.4),
+  `MatchContext.Geometry`, `MatchContext.Grids` (since 0.3), `MatchContext.Intents`, `MatchContext.Local`,
+  `MatchContext.MapInfo` (since 0.3), `MatchContext.Players` (since 0.3), `MatchContext.Questions` (since 0.3),
+  `MatchContext.Registries` (since 0.4), `MatchContext.Renderer`, `MatchContext.Services` (since 0.4),
+  `MatchContext.View`, `MatchContext.World`, `MatchEvents`, `MatchParts`, `MatchServices` (since 0.4),
+  `MatchView.CameraOwner`, `MatchView.CutscenePlaying`, `MatchView.HideHud`, `MatchView.HudChanged`,
+  `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.PlayCutscene`,
+  `MatchView.StopCutscene`, `MatchView.TakeCamera`, `PlayerPalette` (since 0.3), `PlayerRoster` (since 0.3),
+  `RendererMod.RegisterEntries` (since 0.4), `WeatherMix` (since 0.3)
 - `Core.Game.Rendering.Avatars`: `AvatarModels`, `AvatarNames`, `AvatarView`
 - `Core.Game.Rendering.BuildMode`: `IBuildOverlay`, `LockedBuildings` (since 0.3), `LockedBuildingsQuestion` (since 0.3)
 - `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`
@@ -3173,9 +3225,21 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `MapTurn` (since 0.3), `NavyMarks` (since 0.3), `NavyOverlay` (since 0.3), `PasteOptions` (since 0.3),
   `PasteOptionsPanel` (since 0.3), `PastePresets` (since 0.3), `PlacedPaste` (since 0.3), `ShapingState` (since 0.3),
   `StartMarks` (since 0.3)
+- `Sadk.Convert`: `ConversionContext` (since 0.4), `ConversionJob` (since 0.4), `ConversionKind` (since 0.4),
+  `ConversionKinds` (since 0.4), `ConversionRegistry` (since 0.4), `ConversionReport` (since 0.4),
+  `IJobFactory` (since 0.4), `IgnoreRule` (since 0.4), `InstallIdentity` (since 0.4), `Installation` (since 0.4),
+  `OutputRecord` (since 0.4), `PerFileFactory` (since 0.4), `RegisteredConversionKind` (since 0.4),
+  `RegisteredIgnoreRule` (since 0.4), `SourceFile` (since 0.4)
 - `Sadk.Engine`: `Diagnostic`, `DiagnosticSeverity`, `EngineIds`, `ModApiAttribute`
-- `Sadk.Engine.Assets`: `AssetKind`, `AssetKinds.Registry` (since 0.4), `AssetLoader<TDecoded>`, `AssetLoaders`,
-  `AssetSource`, `IAssetLoader`
+- `Sadk.Engine.Assets`: `AssetCache.ImportSourceOf` (since 0.4), `AssetCache.Imports` (since 0.4),
+  `AssetExtension` (since 0.4), `AssetKind`, `AssetKinds.AddExtension` (since 0.4), `AssetKinds.Extensions` (since 0.4),
+  `AssetKinds.Registry` (since 0.4), `AssetLoader<TDecoded>`, `AssetLoaders`, `AssetSource`,
+  `BaseImporters` (since 0.4), `EffectImporter` (since 0.4), `FontImporter` (since 0.4), `IAssetImporter` (since 0.4),
+  `IAssetLoader`, `ImportCache` (since 0.4), `ImportNote` (since 0.4), `ImportResult` (since 0.4),
+  `ImportSource` (since 0.4), `ImportedFile` (since 0.4), `LuaImporter` (since 0.4), `ModelImporter` (since 0.4),
+  `NpcImporter` (since 0.4), `PictureImporter` (since 0.4), `SoundImporter` (since 0.4),
+  `TextTableImporter` (since 0.4), `TextureImporter` (since 0.4), `TextureRules` (since 0.4),
+  `VfsLayer.Imports` (since 0.4)
 - `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiCatapultSection`, `AiLevel` (since 0.3),
   `AiLevels` (since 0.3), `AiMilitaryMode`, `AiProfileDef`, `AiSacrificeSection`, `AiSpecialSection`, `AnimalDef`,
   `BaseKinds`, `BuildingAiSection`, `BuildingDef`, `BuildingWorkingMode`, `ConstructionSection`, `DepositDef`,
@@ -3269,8 +3333,13 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `WorldRead<TResult>` (since 0.3)
 - `Sadk.Formats.Binary`: `LittleEndianReader` (since 0.3), `LittleEndianWriter` (since 0.3), `TaggedReader` (since 0.3),
   `TaggedWriter` (since 0.3)
+- `Sadk.Formats.Install`: `BareNameIndex` (since 0.4)
 - `Sadk.Formats.Map`: `Cell` (since 0.3)
+- `Sadk.Formats.Settings`: `GameSettings.Section` (since 0.4), `GameSettings.Sections` (since 0.4),
+  `GameSettingsSection` (since 0.4)
 - `Sadk.Presentation`: `PresentationCatalog` (since 0.4), `PresentationScope` (since 0.4)
+- `Sadk.Presentation.Assets`: `VfsResourceFactories` (since 0.4), `VfsResourceFactory` (since 0.4),
+  `VfsResourceRequest` (since 0.4)
 - `Sadk.Presentation.Audio`: `MusicFacts` (since 0.3), `MusicQuestion` (since 0.3)
 - `Sadk.Presentation.Campaign`: `CampaignData`, `CampaignMap`, `CampaignRules`, `CampaignTable`, `CampaignTile`,
   `MapStateKind`, `UserMapState`, `UserMapStates`, `UserProfile`

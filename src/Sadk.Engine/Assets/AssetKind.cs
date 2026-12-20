@@ -3,18 +3,50 @@ namespace Sadk.Engine.Assets;
 /// <summary>
 /// What a reference asks for. A kind lists the extensions it accepts in order of preference; the lookup treats the
 /// extension a reference carries as a hint only (docs/remake/assets.md §5.2), so a mod replaces a <c>.kex</c> model by a
-/// <c>.glb</c> or a <c>.dds</c> texture by a <c>.png</c> at the same path.
+/// <c>.glb</c> or a <c>.dds</c> texture by a <c>.png</c> at the same path. A mod adds an extension to a kind with
+/// <see cref="AssetKinds.AddExtension"/>: it comes after the kind's own and goes with the mod.
 /// </summary>
 [ModApi]
 public sealed class AssetKind
 {
     public string Name { get; }
-    public IReadOnlyList<string> Extensions { get; }
+
+    /// <summary>
+    /// The extensions the kind was made with, in order of preference.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IReadOnlyList<string> OwnExtensions { get; }
+
+    // the extensions in effect with the registry listing they were made from, made again when that listing changes
+    sealed record Effective(object? Entries, IReadOnlyList<string> Extensions);
+    volatile Effective effective;
 
     public AssetKind(string name, params string[] extensions)
     {
         Name = name;
-        Extensions = extensions;
+        OwnExtensions = extensions;
+        effective = new Effective(null, extensions);
+    }
+
+    /// <summary>
+    /// The extensions the kind accepts, in order of preference: its own, then those registered for it in the current scope
+    /// (<see cref="AssetKinds.Extensions"/>), in the order registered.
+    /// </summary>
+    public IReadOnlyList<string> Extensions
+    {
+        get
+        {
+            var entries = AssetKinds.Extensions.Current.Entries;
+            var e = effective;
+            if (ReferenceEquals(e.Entries, entries)) return e.Extensions;
+            if (entries.Count == 0 && e.Entries is null) return e.Extensions;
+            var all = new List<string>(OwnExtensions);
+            foreach (var x in entries)
+                if (x.Value.Kind == Name && !all.Contains(x.Value.Extension, StringComparer.OrdinalIgnoreCase)) all.Add(x.Value.Extension);
+            var list = all.Count == OwnExtensions.Count ? OwnExtensions : all.ToArray();
+            effective = new Effective(entries, list);
+            return list;
+        }
     }
 
     public bool Accepts(string extension) => Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
@@ -23,12 +55,20 @@ public sealed class AssetKind
 }
 
 /// <summary>
-/// The kinds of the engine. Mods add kinds of their own through <see cref="Registry"/>.
+/// An extension registered for a kind (<see cref="AssetKinds.Extensions"/>): the kind's name and the extension, lower case,
+/// with the dot.
+/// </summary>
+[ModApi(Since = "0.4")]
+public sealed record AssetExtension(string Kind, string Extension);
+
+/// <summary>
+/// The kinds of the engine. Mods add kinds of their own through <see cref="Registry"/>, and extensions to a kind through
+/// <see cref="AddExtension"/>.
 /// </summary>
 public static class AssetKinds
 {
     public static readonly AssetKind Model = new("model", ".glb", ".gltf", ".kex");
-    public static readonly AssetKind Texture = new("texture", ".dds", ".ktx2", ".png", ".webp", ".jpg", ".tga");
+    public static readonly AssetKind Texture = new("texture", ".dds", ".ktx2", ".png", ".webp", ".jpg", ".tga", ".bmp");
     public static readonly AssetKind Sound = new("sound", ".ogg", ".wav", ".mp3");
     public static readonly AssetKind Shader = new("shader", ".gdshader");
     public static readonly AssetKind ShaderInclude = new("shader-include", ".gdshaderinc");
@@ -55,6 +95,30 @@ public static class AssetKinds
     /// </summary>
     [ModApi(Since = "0.4")]
     public static readonly Mods.RegistryKey<AssetKind> Registry = new("engine.assetKinds", Mods.RegistryTie.Registration);
+
+    /// <summary>
+    /// The extensions mods add to kinds, the engine's or a mod's (docs/remake/mods.md §14.5), each under the name
+    /// <c>&lt;kind&gt;&lt;extension&gt;</c> (<c>texture.basis</c>), in the order registered; they come after the kind's own
+    /// (<see cref="AssetKind.Extensions"/>) and go with the mod. <see cref="AddExtension"/> registers one.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static readonly Mods.RegistryKey<AssetExtension> Extensions = new("engine.assetExtensions", Mods.RegistryTie.Registration);
+
+    /// <summary>
+    /// Adds an extension to a kind for the registrar's owner (a mod's <c>ctx.Registrar</c>), after the kind's own; a loader
+    /// (or an importer) for the pair is the mod's to register too.
+    /// <code><![CDATA[
+    /// AssetKinds.AddExtension(ctx.Registrar, AssetKinds.Texture, ".basis");
+    /// ctx.AddAssetLoader(new AssetLoader<object>(AssetKinds.Texture, ".basis", DecodeBasis, ...));
+    /// ]]></code>
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static IDisposable AddExtension(Mods.Registrar registrar, AssetKind kind, string extension)
+    {
+        var ext = extension.ToLowerInvariant();
+        if (!ext.StartsWith('.')) throw new ArgumentException($"an extension starts with a dot: {extension}", nameof(extension));
+        return registrar.Register(Extensions, kind.Name + ext, new AssetExtension(kind.Name, ext));
+    }
 
     /// <summary>
     /// The engine's kinds, then the registered ones.

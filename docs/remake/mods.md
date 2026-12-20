@@ -408,7 +408,7 @@ registration first:
 | systems | ordered by "before / after named system" constraints; ambiguous or cyclic orders are refused [binding §7] |
 | game commands | the original's commands keep their wire ids [binding §6]; a mod's commands get ids from a hash of `<mod id>.<command name>`, checked for collisions |
 | Lua libraries | registered per context (data stage, simulation, UI) — [lua.md](lua.md) §10 |
-| render kinds, asset format loaders, UI parts with code | by name; a later mod replacing a name logs it |
+| render kinds, asset format loaders and importers (assets.md §5.2), UI parts with code | by name; a later mod replacing a name logs it |
 
 ## 7. Code mods
 
@@ -1772,7 +1772,10 @@ The registries, each with its key:
 | `engine.widgetKinds` | `UiWidgetKinds.Registry` | a layout's `controltype` → a control, for every `UiBuilder` after the kinds its screen builds itself |
 | `engine.lobbyMaterials` | `LobbyMaterialProviders.Registry` | the lobby village's materials; the last registered is used |
 | `engine.performanceSources` | `PerformanceHud.Sources` | the rows of the performance display (F3) |
-| `engine.assetKinds` | `AssetKinds.Registry` | asset kinds after the engine's own |
+| `engine.conversionKinds`, `engine.conversionIgnored` | `ConversionKinds.Registry`, `ConversionKinds.Ignored` (`Sadk.Convert`) | kinds of conversion jobs and ignore rules after the engine's own (assets.md §4.2) |
+| `engine.assetKinds`, `engine.assetExtensions` | `AssetKinds.Registry`, `AssetKinds.Extensions` (`AssetKinds.AddExtension`) | asset kinds of a mod's own; extensions after a kind's own (assets.md §5.2) |
+| `engine.vfsResourceFactories` | `VfsResourceFactories.Registry` (`Sadk.Presentation.Assets`) | what a `vfs://` load of a kind gives Godot (assets.md §5.3b) |
+| `core.game.gameSettingsSections` | `GameSettingsSections.Registry` (`Core.Game.Rendering`) | readers of a mod's own elements of the settings files (assets.md §6.1) |
 | `core.game.hudWidgets`, `core.game.hudServices` | `HudWidgets.Registry`, `HudServices.Registry` | the HUD's widgets by layout element; a frame's services |
 | `core.game.gameMenu` | `GameMenu.Registry` | the in-game menu `cbMenu`'s entries (text, intent, conditions), the base game's 100..500, a mod's default 1000 |
 | `core.game.typedCommands` | `TypedCommands.Registry` | the chat's typed commands by their line (offline), the base game's five cheats 100..500 |

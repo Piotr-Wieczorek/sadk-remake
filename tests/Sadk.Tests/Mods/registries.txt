@@ -395,3 +395,72 @@ core.game.buildings core.game 500
 core.game.characters core.game 600
 core.game.items core.game 650
 core.game.buildoverlay core.game 700
+[engine.assetKinds (engine)]
+model .glb .gltf .kex
+texture .dds .ktx2 .png .webp .jpg .tga .bmp
+sound .ogg .wav .mp3
+shader .gdshader
+shader-include .gdshaderinc
+glsl .glsl
+effect .pfx.json .pfx
+font .fnt .ttf .otf
+text .txt
+xml .xml
+lua .lua
+map .sadkmap
+[engine.conversionKinds (engine)]
+map 3
+font 2
+texture 3
+image 1
+model 1
+sound 1
+text 1
+effect 1
+npc 1
+xml 1
+copy 1
+lua 1
+selfcheck 1
+[engine.conversionIgnored (engine)]
+*.fx
+*.inc
+*.psd
+*.lep
+*.ico
+*.html
+*.sav
+uninstall/*
+s2008_devnews.txt
+lobby/web/*
+game/language/*/info.txt
+game/language/*/dialogs.txt
+game/language/crashmsg.ini
+game/settings/properties_filterlist.ini
+game/settings/network - Copy.ini
+lobby/config/LobbySettings - Copy.ini
+game/language/*/fonts/Kopie von system_00.tga
+game/map/Presentation.s2m
+game/map/X_MediterranDemo.s2m
+[engine.assetImporters (engine)]
+.bmp image 1
+.dds texture 3
+.fnt font 2
+.kex model 1
+.pfx effect 1
+.tga image 1
+.txt text 1
+.wav sound 1
+[engine.vfsResourceFactories (engine)]
+model PackedScene
+texture Texture2D
+sound AudioStream
+shader Resource
+shader-include Resource
+glsl Resource
+effect Resource
+font FontFile
+text Translation
+xml Resource
+lua Resource
+map Resource

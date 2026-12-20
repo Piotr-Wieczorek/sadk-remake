@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using Sadk.Engine.Assets;
 
 namespace Sadk.Convert;
 
@@ -7,6 +8,7 @@ namespace Sadk.Convert;
 /// What a job sees: the installation to read from, the output tree to write to, and the report. Shared by all
 /// jobs of a run; thread-safe.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class ConversionContext
 {
     public Installation Install { get; }
@@ -39,6 +41,31 @@ public sealed class ConversionContext
     /// </summary>
     public byte[] Read(string path) => Install.Read(path);
 
+    /// <summary>
+    /// A source file as an importer gets it (<see cref="IAssetImporter"/>): its plain bytes, the installation's other files
+    /// by logical path (ignoring case) and the original's bare-name lookup over the installation (<see cref="Names"/>).
+    /// </summary>
+    public ImportSource Source(string path, IReadOnlyDictionary<string, string>? options = null) =>
+        new(path, Read(path), p => Install.Get(p) is { } f ? (f.Path, Read(f.Path)) : null, () => Names, options);
+
+    /// <summary>
+    /// Runs an importer over a source file and writes what it made (<see cref="Write(ConversionJob, ImportResult)"/>): the step
+    /// the conversion shares with a mod's raw files.
+    /// </summary>
+    public void Import(ConversionJob job, IAssetImporter importer, string path, IReadOnlyDictionary<string, string>? options = null) =>
+        Write(job, importer.Import(Source(path, options)));
+
+    /// <summary>
+    /// Writes an import's files (<see cref="Write(ConversionJob, string, ReadOnlySpan{byte})"/>) and puts its notes into the report.
+    /// </summary>
+    public void Write(ConversionJob job, ImportResult result)
+    {
+        foreach (var f in result.Files) Write(job, f.Path, f.Bytes);
+        foreach (var n in result.Notes)
+            if (n.Tally) Report.Tally(n.Topic, n.Line);
+            else Report.Add(n.Topic, n.Line);
+    }
+
     readonly ConcurrentDictionary<string, Lazy<object>> shared = new();
 
     /// <summary>
@@ -48,11 +75,13 @@ public sealed class ConversionContext
         (T)shared.GetOrAdd(key, _ => new Lazy<object>(() => make(), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
 
     /// <summary>
-    /// Writes a file of the converted tree at a logical path (<c>game/buildings/x.glb</c>). Written to a temporary
-    /// file and renamed, so an interrupted run never leaves a half file under the real name.
+    /// Writes a file of the converted tree at a logical path (<c>game/buildings/x.glb</c>): the engine's jobs into
+    /// <c>data/</c>, a mod's into its own folder (<see cref="ConversionRegistry.OwnerFolder"/>). Written to a temporary file and
+    /// renamed, so an interrupted run never leaves a half file under the real name.
     /// </summary>
     public void Write(ConversionJob job, string logicalPath, ReadOnlySpan<byte> data) =>
-        WriteFile(job, "data/" + logicalPath, Path.Combine(DataRoot, logicalPath), data);
+        WriteFile(job, ConversionRegistry.OwnerPrefix(job.Owner) + logicalPath,
+            Path.Combine(ConversionRegistry.OwnerFolder(OutputRoot, job.Owner), logicalPath), data);
 
     readonly ConcurrentDictionary<ConversionJob, List<OutputRecord>> outputs = new();
 
@@ -101,6 +130,7 @@ public static class CompatRecord
 /// <summary>
 /// Warnings and notes of a run, grouped by topic, for the report file and the log.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class ConversionReport
 {
     readonly ConcurrentDictionary<string, ConcurrentBag<string>> lines = new();

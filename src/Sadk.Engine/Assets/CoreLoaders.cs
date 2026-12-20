@@ -21,12 +21,14 @@ public sealed class TextTableAsset
 }
 
 /// <summary>
-/// The loaders that need no engine: XML documents, text tables, Lua source, particle effects, shader text.
+/// The loaders that need no engine: XML documents, text tables, Lua source, particle effects, shader text; and the
+/// importers of the original's formats (<see cref="BaseImporters.Runtime"/>), which every host applies to mods' raw files.
 /// </summary>
 public static class CoreLoaders
 {
     public static void Register(AssetLoaders loaders)
     {
+        BaseImporters.Register(loaders);
         loaders.Register(new AssetLoader<XDocument>(AssetKinds.Xml, ".xml", s =>
         {
             using var stream = s.Open();

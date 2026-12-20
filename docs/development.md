@@ -229,8 +229,8 @@ folder. It then converts the installation into its user folder (`%APPDATA%\sadk-
 `~/.local/share/sadk-remake` on Linux): `converted/<install id>/` holds `data/` (the bottom layer of the virtual file
 system), `maps/` (map packages, `.sadkmap`), `conversion.json` (sources and outputs) and `report.md` (what was
 converted, skipped, rewritten or failed). Later starts compare the installation with the record and convert only what
-changed (milliseconds when nothing did). Each kind of job has a version (`JobKinds.Versions` in
-`src/Sadk.Convert/ConversionJob.cs`), raised whenever that kind's output changes; the next start then converts that
+changed (milliseconds when nothing did). Each kind of job has a version (the engine's in `src/Sadk.Convert/BuiltInJobs.cs`,
+a mod's with its `ConversionKind`), raised whenever that kind's output changes; the next start then converts that
 kind's jobs again and nothing else, so a converted folder never needs a manual reconversion. Fonts are at version 2: a
 glyph whose padded rectangle reaches past its page's edge reads the opposite edge in the original (its font passes in
 `ui_shader.fx` wrap), so the converted page carries a border holding what that wrap reads (`BmFont.WrapBorder`), and the
@@ -270,7 +270,7 @@ Unattended (Linux, compatibility renderer, no window manager needed):
 
 ```
 xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
-    -- --install=$HOME/sadk_game --check-assets --quit
+    -- --install=$HOME/sadk_game "--emit=tools.assetbrowser.check?quit=true" --quit
 ```
 
 On a Linux machine with a graphics processor and no desktop the same runs go through a headless Weston, which gives Godot the
@@ -283,7 +283,7 @@ WAYLAND_DISPLAY=wayland-sadk godot --display-driver wayland --path src/Sadk.Game
     -- --install=$HOME/sadk_game --no-border-scroll --script=flow.txt
 ```
 
-The exit code of `--check-assets` is 0 when every asset loaded. The mode `core.game.match` builds a free game's world from a map in the tick
+The exit code of the check (`tools.assetbrowser.check?quit=true`) is 0 when every asset loaded. The mode `core.game.match` builds a free game's world from a map in the tick
 driver (the map's own slots, or `slots=human:bavarians,computer:egyptians::2`; `resources`, `reveal`, `win`; `seed=N` a network
 match's game seed, which distributes the map's chests) and shows it,
 the map objects coming from the world's events. Its ticks run on a thread of their own, paced by that thread's own clock and

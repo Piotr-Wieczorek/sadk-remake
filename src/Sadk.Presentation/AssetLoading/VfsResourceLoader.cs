@@ -35,6 +35,8 @@ namespace Sadk.Presentation.Assets;
 /// <item><term>every other kind (XML, Lua, effects, map packages, GLSL, a mod's own kinds)</term><description>a
 /// <see cref="VfsAsset"/> around the cached object</description></item>
 /// </list>
+/// What a kind gives is its <see cref="VfsResourceFactory"/> (<see cref="VfsResourceFactories"/>): the table above is the
+/// engine's own; a mod registers one for its own kind or over an engine's.
 /// <para>
 /// Godot's own loaders read only real files. A directory layer's <c>.tres</c>, <c>.res</c>, <c>.tscn</c> or <c>.scn</c> is read in
 /// place; any other layer's (a zipped mod, a map package) from a copy in <c>user://vfs-cache/&lt;layer&gt;/</c> named by its
@@ -172,12 +174,8 @@ public partial class VfsResourceLoader : ResourceFormatLoader
         if (ext == ".gdshader") return "Shader";
         if (ext == ".gdshaderinc") return "ShaderInclude";
         if (ext is ".tres" or ".res") return "Resource";
-        if (ext is ".tscn" or ".scn" || AssetKinds.Model.Accepts(ext)) return "PackedScene";
-        if (AssetKinds.Texture.Accepts(ext)) return "Texture2D";
-        if (AssetKinds.Sound.Accepts(ext)) return "AudioStream";
-        if (AssetKinds.Font.Accepts(ext)) return "FontFile";
-        if (AssetKinds.TextTable.Accepts(ext)) return "Translation";
-        return AssetKinds.ForExtension(ext).Any() ? "Resource" : "";
+        if (ext is ".tscn" or ".scn") return "PackedScene";
+        return AssetKinds.ForExtension(ext).FirstOrDefault() is { } kind ? VfsResourceFactories.ResourceType(kind) : "";
     }
 
     public override bool _Exists(string path)
@@ -244,13 +242,7 @@ public partial class VfsResourceLoader : ResourceFormatLoader
         var kind = AssetKinds.ForExtension(ext).FirstOrDefault();
         if (kind is null) return (int)Error.FileUnrecognized;
         var asset = cache.Load<object>(entry.Path, kind);
-        return asset switch
-        {
-            ModelAsset model => ModelScene(model, path),
-            TextTableAsset table => new VfsTextTable(table, entry.Path),
-            Resource resource => resource,
-            _ => new VfsAsset(asset, entry.Path, kind.Name),
-        };
+        return VfsResourceFactories.Make(new VfsResourceRequest(asset, entry, kind, path, cache));
     }
 
     /// <summary>
@@ -316,8 +308,17 @@ public partial class VfsResourceLoader : ResourceFormatLoader
     /// A model as a scene: its node tree (meshes and bones as named nodes, <c>ModelLoader.Instantiate</c>) with its
     /// textures from the cache, packed.
     /// </summary>
-    PackedScene ModelScene(ModelAsset model, string path)
+    internal static PackedScene ModelScene(ModelAsset model, string path, AssetCache cache)
     {
+        Texture2D? Texture(string reference)
+        {
+            try { return cache.Load<object>(reference, AssetKinds.Texture) as Texture2D; }
+            catch (AssetLoadException e)
+            {
+                GD.PushWarning($"{reference}: {e.Message}");
+                return null;
+            }
+        }
         var root = ModelLoader.Instantiate(model, Texture);
         Own(root, root);
         var scene = new PackedScene();
@@ -333,16 +334,6 @@ public partial class VfsResourceLoader : ResourceFormatLoader
         {
             child.Owner = owner;
             Own(child, owner);
-        }
-    }
-
-    Texture2D? Texture(string reference)
-    {
-        try { return cache.Load<object>(reference, AssetKinds.Texture) as Texture2D; }
-        catch (AssetLoadException e)
-        {
-            GD.PushWarning($"{reference}: {e.Message}");
-            return null;
         }
     }
 

@@ -203,7 +203,6 @@ SadkMcp: Sadk.Session.SimClock.TimeScale
 SadkMcp: Sadk.Session.SubmitResult
 SadkMcp: Sadk.Session.SubmitResult.Queued
 SadkMcp: Sadk.Session.SubmitResult.Reason
-Tools.AssetBrowser: Sadk.Engine.Assets.AssetCache
 Tools.AssetBrowser: Sadk.Engine.Assets.AssetCache.Decode
 Tools.AssetBrowser: Sadk.Engine.Assets.AssetCache.Load
 Tools.AssetBrowser: Sadk.Engine.Assets.AssetCache.LoaderFor
@@ -234,7 +233,6 @@ Tools.AssetBrowser: Sadk.Engine.Assets.VfsEntry
 Tools.AssetBrowser: Sadk.Engine.Assets.VfsEntry.Key
 Tools.AssetBrowser: Sadk.Engine.Assets.VfsEntry.Path
 Tools.AssetBrowser: Sadk.Engine.Assets.VfsEntry.Size
-Tools.AssetBrowser: Sadk.Engine.Assets.VfsLayer
 Tools.AssetBrowser: Sadk.Engine.Assets.VirtualFileSystem
 Tools.AssetBrowser: Sadk.Engine.Assets.VirtualFileSystem.Enumerate
 Tools.AssetBrowser: Sadk.Engine.Assets.VirtualFileSystem.EnumerateFiles

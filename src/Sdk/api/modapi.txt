@@ -2706,6 +2706,8 @@ event System.Action? Core.Game.Rendering.FogOfWar.IFogOfWar.Changed
 override System.Void Core.Game.Rendering.FreeGame.FreeGameOverlay.Closed()
 protected override System.Object? Core.Game.Rendering.FreeGame.FreeGameOverlay.Open(Core.Game.Rendering.FreeGame.FreeGameParams p)
 protected override System.Void Core.Game.Rendering.FreeGame.FreeGameOverlay.Reopen(Core.Game.Rendering.FreeGame.FreeGameParams p)
+type static class Core.Game.Rendering.GameSettingsSections
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Formats.Settings.GameSettingsSection> Core.Game.Rendering.GameSettingsSections.Registry
 System.Void Core.Game.Rendering.Goods.ItemLayer.Clear()
 System.Void Core.Game.Rendering.Goods.ItemLayer.Frame(System.Double delta)
 System.Void Core.Game.Rendering.Goods.ItemLayer.ProvideServices(Sadk.Presentation.Rendering.RenderServices services)
@@ -8887,12 +8889,127 @@ type static class Core.MapEditor.ZoneSpace
 static System.ValueTuple<System.Single, System.Single> Core.MapEditor.ZoneSpace.FromGodot(Godot.Vector3 at)
 static System.ValueTuple<System.Single, System.Single> Core.MapEditor.ZoneSpace.FromVertex(Core.Game.Rendering.MapGeometry g, System.Single vx, System.Single vy)
 static System.ValueTuple<System.Single, System.Single> Core.MapEditor.ZoneSpace.ToVertex(Core.Game.Rendering.MapGeometry g, System.Single x, System.Single z)
+type sealed class Sadk.Convert.ConversionContext
+Sadk.Convert.ConversionContext.ctor(Sadk.Convert.Installation install, System.String outputRoot, Sadk.Convert.ConversionReport report)
+Sadk.Convert.ConversionReport Sadk.Convert.ConversionContext.Report { get; }
+Sadk.Convert.Installation Sadk.Convert.ConversionContext.Install { get; }
+Sadk.Engine.Assets.ImportSource Sadk.Convert.ConversionContext.Source(System.String path, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>? options = null)
+Sadk.Formats.Install.BareNameIndex Sadk.Convert.ConversionContext.Names { get; }
+System.Byte[] Sadk.Convert.ConversionContext.Read(System.String path)
+System.Collections.Generic.IReadOnlyList<Sadk.Convert.OutputRecord> Sadk.Convert.ConversionContext.OutputsOf(Sadk.Convert.ConversionJob job)
+System.String Sadk.Convert.ConversionContext.DataRoot { get; }
+System.String Sadk.Convert.ConversionContext.OutputRoot { get; }
+System.Void Sadk.Convert.ConversionContext.DiscardOutputs(Sadk.Convert.ConversionJob job)
+System.Void Sadk.Convert.ConversionContext.Import(Sadk.Convert.ConversionJob job, Sadk.Engine.Assets.IAssetImporter importer, System.String path, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>? options = null)
+System.Void Sadk.Convert.ConversionContext.Write(Sadk.Convert.ConversionJob job, Sadk.Engine.Assets.ImportResult result)
+System.Void Sadk.Convert.ConversionContext.Write(Sadk.Convert.ConversionJob job, System.String logicalPath, System.ReadOnlySpan<System.Byte> data)
+T Sadk.Convert.ConversionContext.Shared<T>(System.String key, System.Func<T> make)
+type abstract class Sadk.Convert.ConversionJob
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Convert.ConversionJob.Dependencies { get; init; }
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Convert.ConversionJob.Sources { get; }
+System.Int64 Sadk.Convert.ConversionJob.Weight { get; set; }
+System.String Sadk.Convert.ConversionJob.Name { get; }
+System.String Sadk.Convert.ConversionJob.Owner { get; }
+abstract System.String Sadk.Convert.ConversionJob.Kind { get; }
+abstract System.Void Sadk.Convert.ConversionJob.Run(Sadk.Convert.ConversionContext ctx)
+override System.String Sadk.Convert.ConversionJob.ToString()
+protected Sadk.Convert.ConversionJob.ctor(System.String name, System.Collections.Generic.IReadOnlyList<System.String> sources)
+type sealed record Sadk.Convert.ConversionKind : System.IEquatable<Sadk.Convert.ConversionKind>
+Sadk.Convert.ConversionKind.ctor(System.String Name, System.Int32 Version, Sadk.Convert.IJobFactory Factory)
+Sadk.Convert.IJobFactory Sadk.Convert.ConversionKind.Factory { get; init; }
+System.Int32 Sadk.Convert.ConversionKind.Version { get; init; }
+System.String Sadk.Convert.ConversionKind.Name { get; init; }
+type static class Sadk.Convert.ConversionKinds
+static System.Collections.Generic.IReadOnlyList<Sadk.Convert.ConversionKind> Sadk.Convert.ConversionKinds.Base { get; }
+static System.Collections.Generic.IReadOnlyList<Sadk.Convert.IgnoreRule> Sadk.Convert.ConversionKinds.BaseIgnored { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Convert.ConversionKind> Sadk.Convert.ConversionKinds.Registry
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Convert.IgnoreRule> Sadk.Convert.ConversionKinds.Ignored
+type sealed class Sadk.Convert.ConversionRegistry
+Sadk.Convert.RegisteredConversionKind? Sadk.Convert.ConversionRegistry.Find(System.String kind)
+System.Boolean Sadk.Convert.ConversionRegistry.Plans(System.String owner)
+System.Collections.Generic.IReadOnlyList<Sadk.Convert.RegisteredConversionKind> Sadk.Convert.ConversionRegistry.Kinds { get; }
+System.Collections.Generic.IReadOnlyList<Sadk.Convert.RegisteredIgnoreRule> Sadk.Convert.ConversionRegistry.Ignored { get; }
+System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<System.String, System.Int32>> Sadk.Convert.ConversionRegistry.Versions { get; }
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Convert.ConversionRegistry.Problems { get; }
+System.Collections.Generic.IReadOnlySet<System.String> Sadk.Convert.ConversionRegistry.Owners { get; }
+System.Int32 Sadk.Convert.ConversionRegistry.Version(System.String kind)
+static Sadk.Convert.ConversionRegistry Sadk.Convert.ConversionRegistry.Base { get; }
+static Sadk.Convert.ConversionRegistry Sadk.Convert.ConversionRegistry.Of(Sadk.Engine.Mods.RegistrySet? scope, System.Collections.Generic.IEnumerable<System.String>? mods = null)
+static System.String Sadk.Convert.ConversionRegistry.OwnerFolder(System.String outputRoot, System.String owner)
+static System.String Sadk.Convert.ConversionRegistry.OwnerPrefix(System.String owner)
+type sealed class Sadk.Convert.ConversionReport
+Sadk.Convert.ConversionReport.ctor()
+System.Collections.Generic.IEnumerable<System.ValueTuple<System.String, System.Collections.Generic.IReadOnlyList<System.String>>> Sadk.Convert.ConversionReport.Topics { get; }
+System.Int32 Sadk.Convert.ConversionReport.Count(System.String topic)
+System.String Sadk.Convert.ConversionReport.Format()
+System.Void Sadk.Convert.ConversionReport.Add(System.String topic, System.String line)
+System.Void Sadk.Convert.ConversionReport.Tally(System.String topic, System.String key, System.Int32 n = 1)
+type interface Sadk.Convert.IJobFactory
+System.Collections.Generic.IEnumerable<Sadk.Convert.ConversionJob> Sadk.Convert.IJobFactory.Claim(Sadk.Convert.Installation install, System.Collections.Generic.ISet<System.String> unclaimed)
+type sealed record Sadk.Convert.IgnoreRule : System.IEquatable<Sadk.Convert.IgnoreRule>
+Sadk.Convert.IgnoreRule.ctor(System.String Pattern, System.String Reason)
+System.Boolean Sadk.Convert.IgnoreRule.Matches(System.String path)
+System.String Sadk.Convert.IgnoreRule.Pattern { get; init; }
+System.String Sadk.Convert.IgnoreRule.Reason { get; init; }
+type sealed record Sadk.Convert.InstallIdentity : System.IEquatable<Sadk.Convert.InstallIdentity>
+Sadk.Convert.InstallIdentity.ctor(System.String PatchLevel, System.String Language, System.String Executable, System.String Build)
+System.Boolean Sadk.Convert.InstallIdentity.IsKnown { get; }
+System.String Sadk.Convert.InstallIdentity.Build { get; init; }
+System.String Sadk.Convert.InstallIdentity.Executable { get; init; }
+System.String Sadk.Convert.InstallIdentity.Language { get; init; }
+System.String Sadk.Convert.InstallIdentity.PatchLevel { get; init; }
+override System.String Sadk.Convert.InstallIdentity.ToString()
+type sealed class Sadk.Convert.Installation
+Sadk.Convert.InstallIdentity Sadk.Convert.Installation.Identity { get; }
+Sadk.Convert.SourceFile? Sadk.Convert.Installation.Get(System.String path)
+System.Byte[] Sadk.Convert.Installation.Read(System.String path)
+System.Collections.Generic.IReadOnlyList<Sadk.Convert.SourceFile> Sadk.Convert.Installation.Files { get; }
+System.String Sadk.Convert.Installation.Data { get; }
+System.String Sadk.Convert.Installation.FullPath(System.String path)
+System.String Sadk.Convert.Installation.InstallId { get; }
+System.String Sadk.Convert.Installation.Root { get; }
+const System.String Sadk.Convert.Installation.KnownBuild = "34688"
+const System.String Sadk.Convert.Installation.KnownPatchLevel = "9212"
+static Sadk.Convert.Installation Sadk.Convert.Installation.Open(System.String root)
+static Sadk.Convert.Installation? Sadk.Convert.Installation.Find(params System.String?[] candidates)
+static System.Boolean Sadk.Convert.Installation.LooksLikeInstall(System.String? root)
+static System.Collections.Generic.IEnumerable<System.String> Sadk.Convert.Installation.KnownLocations()
+type sealed record Sadk.Convert.OutputRecord : System.IEquatable<Sadk.Convert.OutputRecord>
+Sadk.Convert.OutputRecord.ctor(System.String Path, System.String Sha256)
+System.String Sadk.Convert.OutputRecord.Path { get; init; }
+System.String Sadk.Convert.OutputRecord.Sha256 { get; init; }
+type sealed class Sadk.Convert.PerFileFactory : Sadk.Convert.IJobFactory
+Sadk.Convert.PerFileFactory.ctor(System.Func<System.String, System.Boolean> match, System.Func<Sadk.Convert.Installation, System.String, Sadk.Convert.ConversionJob?> make)
+System.Collections.Generic.IEnumerable<Sadk.Convert.ConversionJob> Sadk.Convert.PerFileFactory.Claim(Sadk.Convert.Installation install, System.Collections.Generic.ISet<System.String> unclaimed)
+static System.Boolean Sadk.Convert.PerFileFactory.HasExtension(System.String path, params System.String[] extensions)
+type sealed record Sadk.Convert.RegisteredConversionKind : System.IEquatable<Sadk.Convert.RegisteredConversionKind>
+Sadk.Convert.ConversionKind Sadk.Convert.RegisteredConversionKind.Kind { get; init; }
+Sadk.Convert.RegisteredConversionKind.ctor(Sadk.Convert.ConversionKind Kind, System.String Owner)
+System.String Sadk.Convert.RegisteredConversionKind.Owner { get; init; }
+type sealed record Sadk.Convert.RegisteredIgnoreRule : System.IEquatable<Sadk.Convert.RegisteredIgnoreRule>
+Sadk.Convert.IgnoreRule Sadk.Convert.RegisteredIgnoreRule.Rule { get; init; }
+Sadk.Convert.RegisteredIgnoreRule.ctor(Sadk.Convert.IgnoreRule Rule, System.String Owner)
+System.String Sadk.Convert.RegisteredIgnoreRule.Owner { get; init; }
+type sealed record Sadk.Convert.SourceFile : System.IEquatable<Sadk.Convert.SourceFile>
+Sadk.Convert.SourceFile.ctor(System.String Path, System.Int64 Size, System.DateTime ModifiedUtc)
+System.DateTime Sadk.Convert.SourceFile.ModifiedUtc { get; init; }
+System.Int64 Sadk.Convert.SourceFile.Size { get; init; }
+System.String Sadk.Convert.SourceFile.Path { get; init; }
+Sadk.Engine.Assets.ImportCache Sadk.Engine.Assets.AssetCache.Imports { get; }
+Sadk.Engine.Assets.ImportSource Sadk.Engine.Assets.AssetCache.ImportSourceOf(Sadk.Engine.Assets.VfsEntry entry)
+type sealed record Sadk.Engine.Assets.AssetExtension : System.IEquatable<Sadk.Engine.Assets.AssetExtension>
+Sadk.Engine.Assets.AssetExtension.ctor(System.String Kind, System.String Extension)
+System.String Sadk.Engine.Assets.AssetExtension.Extension { get; init; }
+System.String Sadk.Engine.Assets.AssetExtension.Kind { get; init; }
 type sealed class Sadk.Engine.Assets.AssetKind
 Sadk.Engine.Assets.AssetKind.ctor(System.String name, params System.String[] extensions)
 System.Boolean Sadk.Engine.Assets.AssetKind.Accepts(System.String extension)
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Assets.AssetKind.Extensions { get; }
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Assets.AssetKind.OwnExtensions { get; }
 System.String Sadk.Engine.Assets.AssetKind.Name { get; }
 override System.String Sadk.Engine.Assets.AssetKind.ToString()
+static System.IDisposable Sadk.Engine.Assets.AssetKinds.AddExtension(Sadk.Engine.Mods.Registrar registrar, Sadk.Engine.Assets.AssetKind kind, System.String extension)
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Engine.Assets.AssetExtension> Sadk.Engine.Assets.AssetKinds.Extensions
 static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Engine.Assets.AssetKind> Sadk.Engine.Assets.AssetKinds.Registry
 type sealed class Sadk.Engine.Assets.AssetLoader<TDecoded> : Sadk.Engine.Assets.IAssetLoader
 Sadk.Engine.Assets.AssetKind Sadk.Engine.Assets.AssetLoader<TDecoded>.Kind { get; }
@@ -8902,25 +9019,156 @@ System.Object Sadk.Engine.Assets.AssetLoader<TDecoded>.Finish(System.Object deco
 System.String Sadk.Engine.Assets.AssetLoader<TDecoded>.Extension { get; }
 type sealed class Sadk.Engine.Assets.AssetLoaders
 Sadk.Engine.Assets.AssetLoaders.ctor()
+Sadk.Engine.Assets.IAssetImporter? Sadk.Engine.Assets.AssetLoaders.Importer(System.String extension)
 Sadk.Engine.Assets.IAssetLoader? Sadk.Engine.Assets.AssetLoaders.Get(Sadk.Engine.Assets.AssetKind kind, System.String extension)
 System.Collections.Generic.IEnumerable<Sadk.Engine.Assets.IAssetLoader> Sadk.Engine.Assets.AssetLoaders.All { get; }
+System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, Sadk.Engine.Assets.IAssetImporter, System.String>> Sadk.Engine.Assets.AssetLoaders.Importers { get; }
 System.Void Sadk.Engine.Assets.AssetLoaders.Register(Sadk.Engine.Assets.IAssetLoader loader, System.String owner = "engine")
+System.Void Sadk.Engine.Assets.AssetLoaders.RegisterImporter(Sadk.Engine.Assets.IAssetImporter importer, System.String owner = "engine")
 System.Void Sadk.Engine.Assets.AssetLoaders.RemoveOwner(System.String owner)
 event System.Action<System.String>? Sadk.Engine.Assets.AssetLoaders.Log
 type sealed class Sadk.Engine.Assets.AssetSource
 Sadk.Engine.Assets.AssetKind Sadk.Engine.Assets.AssetSource.Kind { get; }
 Sadk.Engine.Assets.AssetSource.ctor(Sadk.Engine.Assets.VirtualFileSystem vfs, Sadk.Engine.Assets.VfsEntry entry, Sadk.Engine.Assets.AssetKind kind)
+Sadk.Engine.Assets.AssetSource.ctor(Sadk.Engine.Assets.VirtualFileSystem vfs, Sadk.Engine.Assets.VfsEntry entry, Sadk.Engine.Assets.AssetKind kind, Sadk.Engine.Assets.ImportResult imported)
+Sadk.Engine.Assets.ImportResult? Sadk.Engine.Assets.AssetSource.Imported { get; }
 Sadk.Engine.Assets.VfsEntry Sadk.Engine.Assets.AssetSource.Entry { get; }
 Sadk.Engine.Assets.VfsEntry? Sadk.Engine.Assets.AssetSource.Sibling(System.String name)
 Sadk.Engine.Assets.VirtualFileSystem Sadk.Engine.Assets.AssetSource.Vfs { get; }
 System.Byte[] Sadk.Engine.Assets.AssetSource.ReadAllBytes()
+System.Byte[]? Sadk.Engine.Assets.AssetSource.ReadSibling(System.String name)
 System.IO.Stream Sadk.Engine.Assets.AssetSource.Open()
 System.String Sadk.Engine.Assets.AssetSource.Path { get; }
+type static class Sadk.Engine.Assets.BaseImporters
+static System.Collections.Generic.IReadOnlyList<Sadk.Engine.Assets.IAssetImporter> Sadk.Engine.Assets.BaseImporters.Runtime { get; }
+static System.Void Sadk.Engine.Assets.BaseImporters.Register(Sadk.Engine.Assets.AssetLoaders loaders)
+static readonly Sadk.Engine.Assets.EffectImporter Sadk.Engine.Assets.BaseImporters.Effect
+static readonly Sadk.Engine.Assets.FontImporter Sadk.Engine.Assets.BaseImporters.Font
+static readonly Sadk.Engine.Assets.LuaImporter Sadk.Engine.Assets.BaseImporters.Lua
+static readonly Sadk.Engine.Assets.ModelImporter Sadk.Engine.Assets.BaseImporters.Model
+static readonly Sadk.Engine.Assets.NpcImporter Sadk.Engine.Assets.BaseImporters.Npc
+static readonly Sadk.Engine.Assets.PictureImporter Sadk.Engine.Assets.BaseImporters.Picture
+static readonly Sadk.Engine.Assets.SoundImporter Sadk.Engine.Assets.BaseImporters.Sound
+static readonly Sadk.Engine.Assets.TextTableImporter Sadk.Engine.Assets.BaseImporters.TextTable
+static readonly Sadk.Engine.Assets.TextureImporter Sadk.Engine.Assets.BaseImporters.Texture
+type sealed class Sadk.Engine.Assets.EffectImporter : Sadk.Engine.Assets.IAssetImporter
+Sadk.Engine.Assets.EffectImporter.ctor()
+Sadk.Engine.Assets.ImportResult Sadk.Engine.Assets.EffectImporter.Import(Sadk.Engine.Assets.ImportSource source)
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Assets.EffectImporter.Extensions { get; }
+System.Int32 Sadk.Engine.Assets.EffectImporter.Version { get; }
+System.String Sadk.Engine.Assets.EffectImporter.Name { get; }
+type sealed class Sadk.Engine.Assets.FontImporter : Sadk.Engine.Assets.IAssetImporter
+Sadk.Engine.Assets.FontImporter.ctor()
+Sadk.Engine.Assets.ImportResult Sadk.Engine.Assets.FontImporter.Import(Sadk.Engine.Assets.ImportSource source)
+System.Boolean Sadk.Engine.Assets.FontImporter.Applies(Sadk.Engine.Assets.ImportSource source)
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Assets.FontImporter.Extensions { get; }
+System.Int32 Sadk.Engine.Assets.FontImporter.Version { get; }
+System.String Sadk.Engine.Assets.FontImporter.Name { get; }
+type interface Sadk.Engine.Assets.IAssetImporter
+Sadk.Engine.Assets.ImportResult Sadk.Engine.Assets.IAssetImporter.Import(Sadk.Engine.Assets.ImportSource source)
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Assets.IAssetImporter.Extensions { get; }
+System.Int32 Sadk.Engine.Assets.IAssetImporter.Version { get; }
+System.String Sadk.Engine.Assets.IAssetImporter.Name { get; }
+default System.Boolean Sadk.Engine.Assets.IAssetImporter.Applies(Sadk.Engine.Assets.ImportSource source)
 type interface Sadk.Engine.Assets.IAssetLoader
 Sadk.Engine.Assets.AssetKind Sadk.Engine.Assets.IAssetLoader.Kind { get; }
 System.Object Sadk.Engine.Assets.IAssetLoader.Decode(Sadk.Engine.Assets.AssetSource source)
 System.String Sadk.Engine.Assets.IAssetLoader.Extension { get; }
 default System.Object Sadk.Engine.Assets.IAssetLoader.Finish(System.Object decoded)
+type sealed class Sadk.Engine.Assets.ImportCache
+Sadk.Engine.Assets.ImportCache.ctor()
+Sadk.Engine.Assets.ImportResult Sadk.Engine.Assets.ImportCache.Import(Sadk.Engine.Assets.IAssetImporter importer, Sadk.Engine.Assets.ImportSource source)
+System.Int32 Sadk.Engine.Assets.ImportCache.Count { get; }
+System.Int32 Sadk.Engine.Assets.ImportCache.Imports { get; }
+System.Void Sadk.Engine.Assets.ImportCache.Clear()
+type sealed record Sadk.Engine.Assets.ImportNote : System.IEquatable<Sadk.Engine.Assets.ImportNote>
+Sadk.Engine.Assets.ImportNote.ctor(System.String Topic, System.String Line, System.Boolean Tally = false)
+System.Boolean Sadk.Engine.Assets.ImportNote.Tally { get; init; }
+System.String Sadk.Engine.Assets.ImportNote.Line { get; init; }
+System.String Sadk.Engine.Assets.ImportNote.Topic { get; init; }
+type sealed class Sadk.Engine.Assets.ImportResult
+Sadk.Engine.Assets.ImportResult.ctor(System.Collections.Generic.IReadOnlyList<Sadk.Engine.Assets.ImportedFile> files, System.Collections.Generic.IReadOnlyList<Sadk.Engine.Assets.ImportNote>? notes = null)
+Sadk.Engine.Assets.ImportResult.ctor(System.String path, System.Byte[] bytes, System.Collections.Generic.IReadOnlyList<Sadk.Engine.Assets.ImportNote>? notes = null)
+Sadk.Engine.Assets.ImportedFile Sadk.Engine.Assets.ImportResult.Main { get; }
+System.Collections.Generic.IReadOnlyList<Sadk.Engine.Assets.ImportNote> Sadk.Engine.Assets.ImportResult.Notes { get; }
+System.Collections.Generic.IReadOnlyList<Sadk.Engine.Assets.ImportedFile> Sadk.Engine.Assets.ImportResult.Files { get; }
+type sealed class Sadk.Engine.Assets.ImportSource
+Sadk.Engine.Assets.ImportSource.ctor(System.String path, System.Byte[] bytes, System.Func<System.String, System.ValueTuple<System.String, System.Byte[]>?>? open = null, System.Func<Sadk.Formats.Install.BareNameIndex?>? names = null, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>? options = null)
+System.Byte[] Sadk.Engine.Assets.ImportSource.Bytes { get; }
+System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> Sadk.Engine.Assets.ImportSource.Options { get; }
+System.String Sadk.Engine.Assets.ImportSource.Path { get; }
+System.String? Sadk.Engine.Assets.ImportSource.Option(System.String name)
+System.String? Sadk.Engine.Assets.ImportSource.Resolve(System.String request, out System.Int32 candidates)
+System.ValueTuple<System.String, System.Byte[]>? Sadk.Engine.Assets.ImportSource.Open(System.String logicalPath)
+type sealed record Sadk.Engine.Assets.ImportedFile : System.IEquatable<Sadk.Engine.Assets.ImportedFile>
+Sadk.Engine.Assets.ImportedFile.ctor(System.String Path, System.Byte[] Bytes)
+System.Byte[] Sadk.Engine.Assets.ImportedFile.Bytes { get; init; }
+System.String Sadk.Engine.Assets.ImportedFile.Path { get; init; }
+type sealed class Sadk.Engine.Assets.LuaImporter : Sadk.Engine.Assets.IAssetImporter
+Sadk.Engine.Assets.ImportResult Sadk.Engine.Assets.LuaImporter.Import(Sadk.Engine.Assets.ImportSource source)
+Sadk.Engine.Assets.LuaImporter.ctor()
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Assets.LuaImporter.Extensions { get; }
+System.Int32 Sadk.Engine.Assets.LuaImporter.Version { get; }
+System.String Sadk.Engine.Assets.LuaImporter.Name { get; }
+const System.String Sadk.Engine.Assets.LuaImporter.TopicRewrites = "lua rewrites"
+static System.Byte[] Sadk.Engine.Assets.LuaImporter.Convert(System.Byte[] plain, System.String path, System.Collections.Generic.List<Sadk.Engine.Assets.ImportNote> notes)
+type sealed class Sadk.Engine.Assets.ModelImporter : Sadk.Engine.Assets.IAssetImporter
+Sadk.Engine.Assets.ImportResult Sadk.Engine.Assets.ModelImporter.Import(Sadk.Engine.Assets.ImportSource source)
+Sadk.Engine.Assets.ModelImporter.ctor()
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Assets.ModelImporter.Extensions { get; }
+System.Int32 Sadk.Engine.Assets.ModelImporter.Version { get; }
+System.String Sadk.Engine.Assets.ModelImporter.Name { get; }
+const System.String Sadk.Engine.Assets.ModelImporter.TopicDuplicate = "model textures: resolved through a duplicate file name"
+const System.String Sadk.Engine.Assets.ModelImporter.TopicMissing = "model textures: not found"
+const System.String Sadk.Engine.Assets.ModelImporter.TopicRepaired = "model: repaired for glTF"
+const System.String Sadk.Engine.Assets.ModelImporter.TopicReplaced = "model textures: not found, replaced at run time by other data (references per folder)"
+const System.String Sadk.Engine.Assets.ModelImporter.TopicSwapped = "model textures: resolved with the extension swapped to .dds"
+type sealed class Sadk.Engine.Assets.NpcImporter : Sadk.Engine.Assets.IAssetImporter
+Sadk.Engine.Assets.ImportResult Sadk.Engine.Assets.NpcImporter.Import(Sadk.Engine.Assets.ImportSource source)
+Sadk.Engine.Assets.NpcImporter.ctor()
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Assets.NpcImporter.Extensions { get; }
+System.Int32 Sadk.Engine.Assets.NpcImporter.Version { get; }
+System.String Sadk.Engine.Assets.NpcImporter.Name { get; }
+type sealed class Sadk.Engine.Assets.PictureImporter : Sadk.Engine.Assets.IAssetImporter
+Sadk.Engine.Assets.ImportResult Sadk.Engine.Assets.PictureImporter.Import(Sadk.Engine.Assets.ImportSource source)
+Sadk.Engine.Assets.PictureImporter.ctor()
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Assets.PictureImporter.Extensions { get; }
+System.Int32 Sadk.Engine.Assets.PictureImporter.Version { get; }
+System.String Sadk.Engine.Assets.PictureImporter.Name { get; }
+type sealed class Sadk.Engine.Assets.SoundImporter : Sadk.Engine.Assets.IAssetImporter
+Sadk.Engine.Assets.ImportResult Sadk.Engine.Assets.SoundImporter.Import(Sadk.Engine.Assets.ImportSource source)
+Sadk.Engine.Assets.SoundImporter.ctor()
+System.Boolean Sadk.Engine.Assets.SoundImporter.Applies(Sadk.Engine.Assets.ImportSource source)
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Assets.SoundImporter.Extensions { get; }
+System.Int32 Sadk.Engine.Assets.SoundImporter.Version { get; }
+System.String Sadk.Engine.Assets.SoundImporter.Name { get; }
+const System.String Sadk.Engine.Assets.SoundImporter.TopicPcm16 = "sound: converted to PCM16"
+type sealed class Sadk.Engine.Assets.TextTableImporter : Sadk.Engine.Assets.IAssetImporter
+Sadk.Engine.Assets.ImportResult Sadk.Engine.Assets.TextTableImporter.Import(Sadk.Engine.Assets.ImportSource source)
+Sadk.Engine.Assets.TextTableImporter.ctor()
+System.Boolean Sadk.Engine.Assets.TextTableImporter.Applies(Sadk.Engine.Assets.ImportSource source)
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Assets.TextTableImporter.Extensions { get; }
+System.Int32 Sadk.Engine.Assets.TextTableImporter.Version { get; }
+System.String Sadk.Engine.Assets.TextTableImporter.Name { get; }
+static System.Boolean Sadk.Engine.Assets.TextTableImporter.IsTextTable(System.String path)
+type sealed class Sadk.Engine.Assets.TextureImporter : Sadk.Engine.Assets.IAssetImporter
+Sadk.Engine.Assets.ImportResult Sadk.Engine.Assets.TextureImporter.Import(Sadk.Engine.Assets.ImportSource source)
+Sadk.Engine.Assets.TextureImporter.ctor()
+System.Boolean Sadk.Engine.Assets.TextureImporter.Applies(Sadk.Engine.Assets.ImportSource source)
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Assets.TextureImporter.Extensions { get; }
+System.Int32 Sadk.Engine.Assets.TextureImporter.Version { get; }
+System.String Sadk.Engine.Assets.TextureImporter.Name { get; }
+const System.String Sadk.Engine.Assets.TextureImporter.TopicBc7 = "texture: BC1 with alpha → BC7"
+const System.String Sadk.Engine.Assets.TextureImporter.TopicBmp = "texture: BMP inside a .dds → .png"
+const System.String Sadk.Engine.Assets.TextureImporter.TopicChain = "texture: mip chain completed"
+const System.String Sadk.Engine.Assets.TextureImporter.TopicCube = "texture: cube map kept"
+const System.String Sadk.Engine.Assets.TextureImporter.TopicExpanded = "texture: expanded to A8R8G8B8"
+const System.String Sadk.Engine.Assets.TextureImporter.TopicNormalBc5 = "texture: normal map → BC5"
+const System.String Sadk.Engine.Assets.TextureImporter.TopicNormalKept = "texture: normal map kept as A8R8G8B8"
+type static class Sadk.Engine.Assets.TextureRules
+static System.Boolean Sadk.Engine.Assets.TextureRules.IsColourIndexMap(System.String path)
+static System.Boolean Sadk.Engine.Assets.TextureRules.IsUiTexture(System.String path)
+System.Boolean Sadk.Engine.Assets.VfsLayer.Imports { get; init; }
 type class Sadk.Engine.Content.AiAttackLimiterSection : Sadk.Engine.Registry.DefSection
 Sadk.Engine.Content.AiAttackLimiterSection.ctor()
 System.Int32 Sadk.Engine.Content.AiAttackLimiterSection.AttackCount { get; set; }
@@ -9785,6 +10033,7 @@ System.IDisposable Sadk.Engine.Mods.ModContext.Register<T>(Sadk.Engine.Mods.Regi
 System.IDisposable Sadk.Engine.Mods.ModContext.Wrap<T>(Sadk.Engine.Mods.RegistryKey<T?> key, System.String name, System.Func<T?, T?> wrap)
 System.String Sadk.Engine.Mods.ModContext.Folder { get; }
 System.String Sadk.Engine.Mods.ModContext.Id { get; }
+System.Void Sadk.Engine.Mods.ModContext.AddAssetImporter(Sadk.Engine.Assets.IAssetImporter importer)
 System.Void Sadk.Engine.Mods.ModContext.AddAssetLoader(Sadk.Engine.Assets.IAssetLoader loader)
 System.Void Sadk.Engine.Mods.ModContext.AddDataStage(Sadk.Engine.Data.IDataStage stage)
 System.Void Sadk.Engine.Mods.ModContext.AddLoadCheck(Sadk.Engine.Mods.ILoadCheck check)
@@ -12062,12 +12311,40 @@ System.Void Sadk.Formats.Binary.TaggedWriter.PatternCursors(System.Collections.G
 System.Void Sadk.Formats.Binary.TaggedWriter.Section(System.String name, System.Int32 version)
 System.Void Sadk.Formats.Binary.TaggedWriter.String(System.String? s)
 System.Void Sadk.Formats.Binary.TaggedWriter.UniqueId(System.Int64 id)
+type sealed class Sadk.Formats.Install.BareNameIndex
+Sadk.Formats.Install.BareNameIndex.ctor(System.Collections.Generic.IEnumerable<System.String> paths)
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Formats.Install.BareNameIndex.Candidates(System.String request)
+System.String? Sadk.Formats.Install.BareNameIndex.Resolve(System.String request)
+System.String? Sadk.Formats.Install.BareNameIndex.Resolve(System.String request, out System.Int32 candidates)
 type record struct Sadk.Formats.Map.Cell : System.IEquatable<Sadk.Formats.Map.Cell>
 Sadk.Formats.Map.Cell.ctor(System.Int32 X, System.Int32 Y)
 System.Int32 Sadk.Formats.Map.Cell.X { get; init; }
 System.Int32 Sadk.Formats.Map.Cell.Y { get; init; }
 override System.String Sadk.Formats.Map.Cell.ToString()
 static readonly Sadk.Formats.Map.Cell Sadk.Formats.Map.Cell.None
+System.Collections.Generic.IReadOnlyDictionary<System.String, System.Object> Sadk.Formats.Settings.GameSettings.Sections { get; }
+T? Sadk.Formats.Settings.GameSettings.Section<T>(System.String name)
+type sealed record Sadk.Formats.Settings.GameSettingsSection : System.IEquatable<Sadk.Formats.Settings.GameSettingsSection>
+Sadk.Formats.Settings.GameSettingsSection.ctor(System.String Name, System.String File, System.Func<System.Xml.Linq.XDocument, System.Object?> Read)
+System.Func<System.Xml.Linq.XDocument, System.Object?> Sadk.Formats.Settings.GameSettingsSection.Read { get; init; }
+System.String Sadk.Formats.Settings.GameSettingsSection.File { get; init; }
+System.String Sadk.Formats.Settings.GameSettingsSection.Name { get; init; }
+type static class Sadk.Presentation.Assets.VfsResourceFactories
+static Godot.Resource Sadk.Presentation.Assets.VfsResourceFactories.Make(Sadk.Presentation.Assets.VfsResourceRequest request)
+static Sadk.Presentation.Assets.VfsResourceFactory? Sadk.Presentation.Assets.VfsResourceFactories.For(Sadk.Engine.Assets.AssetKind kind)
+static System.String Sadk.Presentation.Assets.VfsResourceFactories.ResourceType(Sadk.Engine.Assets.AssetKind kind)
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Presentation.Assets.VfsResourceFactory> Sadk.Presentation.Assets.VfsResourceFactories.Registry
+type sealed record Sadk.Presentation.Assets.VfsResourceFactory : System.IEquatable<Sadk.Presentation.Assets.VfsResourceFactory>
+Sadk.Presentation.Assets.VfsResourceFactory.ctor(System.String ResourceType, System.Func<Sadk.Presentation.Assets.VfsResourceRequest, Godot.Resource?> Make)
+System.Func<Sadk.Presentation.Assets.VfsResourceRequest, Godot.Resource?> Sadk.Presentation.Assets.VfsResourceFactory.Make { get; init; }
+System.String Sadk.Presentation.Assets.VfsResourceFactory.ResourceType { get; init; }
+type sealed record Sadk.Presentation.Assets.VfsResourceRequest : System.IEquatable<Sadk.Presentation.Assets.VfsResourceRequest>
+Sadk.Engine.Assets.AssetCache Sadk.Presentation.Assets.VfsResourceRequest.Cache { get; init; }
+Sadk.Engine.Assets.AssetKind Sadk.Presentation.Assets.VfsResourceRequest.Kind { get; init; }
+Sadk.Engine.Assets.VfsEntry Sadk.Presentation.Assets.VfsResourceRequest.Entry { get; init; }
+Sadk.Presentation.Assets.VfsResourceRequest.ctor(System.Object Asset, Sadk.Engine.Assets.VfsEntry Entry, Sadk.Engine.Assets.AssetKind Kind, System.String Path, Sadk.Engine.Assets.AssetCache Cache)
+System.Object Sadk.Presentation.Assets.VfsResourceRequest.Asset { get; init; }
+System.String Sadk.Presentation.Assets.VfsResourceRequest.Path { get; init; }
 type sealed class Sadk.Presentation.Audio.MusicFacts
 Sadk.Presentation.Audio.MusicFacts.ctor()
 System.Boolean Sadk.Presentation.Audio.MusicFacts.Fighting

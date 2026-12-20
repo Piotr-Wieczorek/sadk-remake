@@ -21,13 +21,13 @@ public class ModApiSurfaceTests
 
     /// <summary>
     /// The assemblies whose marks the guide lists: the engine's (<c>Sadk.Formats</c>, which declares
-    /// <see cref="ModApiAttribute"/>, <c>Sadk.Engine</c>, <c>Sadk.Session</c>), the presentation, core.game's, core.mainmenu's
-    /// and core.mapeditor's. <c>Sadk.Lua</c> (the MoonSharp fork) and <c>Sadk.Net</c> reference none of them and carry no marks.
+    /// <see cref="ModApiAttribute"/>, <c>Sadk.Engine</c>, <c>Sadk.Session</c>, <c>Sadk.Convert</c>), the presentation, core.game's,
+    /// core.mainmenu's and core.mapeditor's. <c>Sadk.Lua</c> (the MoonSharp fork) and <c>Sadk.Net</c> reference none of them and carry no marks.
     /// </summary>
     internal static IReadOnlyList<Assembly> Assemblies() => new[]
     {
         typeof(ModApiAttribute).Assembly, typeof(Sadk.Engine.Mods.ModApiSurface).Assembly, typeof(Sadk.Session.SimHost).Assembly,
-        typeof(Sadk.Presentation.Rendering.WorldLayers).Assembly,
+        typeof(Sadk.Convert.ConversionRegistry).Assembly, typeof(Sadk.Presentation.Rendering.WorldLayers).Assembly,
         typeof(Core.Game.CoreGameMod).Assembly, typeof(Core.Game.Rendering.MapLayers).Assembly,
         typeof(Core.MainMenu.MainMenuMod).Assembly, typeof(Core.MapEditor.MapEditorMod).Assembly,
     };

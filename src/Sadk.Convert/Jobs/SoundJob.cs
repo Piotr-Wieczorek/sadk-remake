@@ -1,10 +1,10 @@
-using Sadk.Formats.Audio;
+using Sadk.Engine.Assets;
 
 namespace Sadk.Convert.Jobs;
 
 /// <summary>
 /// <c>.ogg</c> and PCM16 <c>.wav</c> unchanged; IMA ADPCM and float <c>.wav</c> (16 and 7 files, audio.md §6) as PCM16 <c>.wav</c>,
-/// which every loader reads (assets.md §6.1).
+/// which every loader reads (assets.md §6.1, <see cref="SoundImporter"/>).
 /// </summary>
 sealed class SoundJob : ConversionJob
 {
@@ -26,10 +26,8 @@ sealed class SoundJob : ConversionJob
             ctx.Write(this, path, bytes);
             return;
         }
-        var wav = WavFile.Parse(bytes);
-        if (wav.FormatTag == WavFile.Pcm && wav.BitsPerSample == 16) { ctx.Write(this, path, bytes); return; }
-        var pcm = wav.ToPcm16();
-        ctx.Write(this, path, WavFile.WritePcm16(pcm, wav.Channels, wav.SampleRate));
-        ctx.Report.Add("sound: converted to PCM16", $"{path} (format {wav.FormatTag}, {wav.Channels} ch, {wav.SampleRate} Hz, {pcm.Length / wav.Channels} samples)");
+        var source = ctx.Source(path);
+        if (!BaseImporters.Sound.Applies(source)) { ctx.Write(this, path, bytes); return; }
+        ctx.Write(this, BaseImporters.Sound.Import(source));
     }
 }

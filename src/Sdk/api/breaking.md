@@ -888,3 +888,40 @@ rules and pieces do. A settings stage stays for what no attribute says.
   new. The two members return it.
 
 Release note: engine and mod settings share one descriptor (`SettingDescriptor`) and one codec (`SettingValue`).
+
+**The conversion's kinds and a mod's raw files** (docs/remake/assets.md §4.2, §5.2; additions to the marked surface, no
+marked line changed: `Sadk.Convert` carried no marks before 0.4).
+
+- The conversion's closed tables are gone (unmarked): `Sadk.Convert.JobKinds` (`Versions`, `Version`) is
+  `ConversionKinds.Base` with each kind's version, and `ConversionRegistry.Version(kind)`; `Converter.Factories` and
+  `Converter.Ignored` are `ConversionKinds.Base` and `ConversionKinds.BaseIgnored` (`IgnoreRule`); the texture job's
+  `TextureJobRules` is `Sadk.Engine.Assets.TextureRules`. `Converter.Plan`, `Converter.RunAsync` and `StartCheck.Run` take
+  a `ConversionRegistry` (the engine's kinds alone without one).
+- Behaviour, no line changed: a file of a mod's `assets/` in one of the original's formats is imported before it is
+  loaded (`IAssetImporter`, `BaseImporters`): a raw `.tga` or `.bmp` is read as its `.png`, a `.kex` as its `.glb` (its
+  textures by the original's bare-name rule, as the conversion resolves them; before, a raw `.kex` was read with its
+  textures beside it only), a `.dds` with one-bit alpha as BC7 with its chain completed, an ADPCM or float `.wav` as
+  PCM16, a raw `.fnt` (before: misread as a converted one) and a Windows-1252 text table as the conversion makes them, a
+  `.pfx` as its `.pfx.json`. A file already in the remake's form is read as before. The texture kind accepts `.bmp` (after
+  its other extensions), so a reference to `x.png` finds a mod's raw `x.bmp`. `AssetSource.Path` is the import's
+  path for such a file (`x.png` for `x.tga`); a loader that reads a file beside it uses `AssetSource.ReadSibling`.
+
+Release note: a mod's files in the original's formats (`.tga`, `.bmp`, `.kex`, `.dds`, `.wav`, `.fnt`, text tables, `.pfx`)
+load as the converted game's do, through the conversion's own importers (`ctx.AddAssetImporter` adds one); a mod adds a
+kind of conversion job (`ConversionKinds.Registry`) or an ignore rule (`ConversionKinds.Ignored`).
+
+**Asset kinds open by extension, `vfs://` resources by factory, settings by section** (docs/remake/assets.md §5.2, §5.3b,
+§6.1; additions, source compatible).
+
+- `System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Assets.AssetKind.Extensions { get; }`
+  The kind's own extensions (now also `OwnExtensions`), then those registered for it in the current scope
+  (`AssetKinds.AddExtension`, registry `engine.assetExtensions`), in the order registered. A mod that read the list keeps
+  working; it now sees a mod's extensions too.
+- Behaviour, no line changed: what a `vfs://` load gives Godot comes from the kind's `VfsResourceFactory`
+  (`VfsResourceFactories`, registry `engine.vfsResourceFactories`); the engine's own give what the closed switch gave
+  (a model a `PackedScene`, a text table a `Translation`, a texture, a sound, a font the resource the cache holds, every
+  other kind its asset or a `VfsAsset`).
+
+Release note: a mod adds an extension to a kind (`AssetKinds.AddExtension`), says what Godot gets for its own kind of
+asset through `ResourceLoader.Load("vfs://…")` (`VfsResourceFactories.Registry`), and reads elements of its own from the
+settings files (`GameSettingsSections.Registry`, `rc.GameSettings().Section<T>(name)`).
