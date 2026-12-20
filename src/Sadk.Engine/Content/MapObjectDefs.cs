@@ -244,11 +244,21 @@ public class AnimalDef : Def
     int range = -1, moveDistance = 3, dyingTime = 55, disappearingTime = 20;
     float movementSpeed = 0.1f, idleTimeFactor = 3.0f;
     bool avoidBuildings = true, respawn = true;
+    SlotUse behaviour = new();
 
     /// <summary>
     /// <c>an_setName</c>.
     /// </summary>
     public string Name { get => name; set => Set(ref name, value); }
+
+    /// <summary>
+    /// The behaviour an animal of the type runs (core.game's <c>IAnimalBehaviour</c>, registry <c>animalBehaviour</c>), with
+    /// its parameters: <c>&lt;Behaviour use="mymod.herd"/&gt;</c>. Empty (the original's data) runs <c>animal.wild</c>, the
+    /// original's state machine. A remake field: the original has one animal behaviour.
+    /// </summary>
+    [OmitWhenEmpty]
+    [SlotOf("animalBehaviour", What = "animal behaviour", Problem = "animal behaviour {name}: {problem}")]
+    public SlotUse Behaviour { get => behaviour; set => Set(ref behaviour, value); }
 
     /// <summary>
     /// <c>an_setGfxName</c>.

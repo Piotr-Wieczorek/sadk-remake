@@ -22,7 +22,7 @@ public sealed partial class ComputerPlayerSystem
     readonly StreetPlanner?[] aiStreetPlanners = new StreetPlanner?[PlayerTable.SlotCount];
     FloodFill? streetFlagFill;
     AStar? mapSearch;
-    FlagPathFinder<Flag, Street>? flagPathFinder;
+    FlagPathFinder<Flag, Street, NetLinkCosts>? flagPathFinder;
 
     /// <summary>
     /// <c>NAI::System+0x58</c>: the street path analyzer every AI street plan uses.
@@ -43,7 +43,7 @@ public sealed partial class ComputerPlayerSystem
 
     internal AStar MapSearch => mapSearch ??= new AStar(Map.Grid);
 
-    internal FlagPathFinder<Flag, Street> FlagPathFinder => flagPathFinder ??= new FlagPathFinder<Flag, Street>(p => StreetNet.FlagsOf(p));
+    internal FlagPathFinder<Flag, Street, NetLinkCosts> FlagPathFinder => flagPathFinder ??= new FlagPathFinder<Flag, Street, NetLinkCosts>(p => StreetNet.FlagsOf(p), StreetNet.LinkCosts);
 
     /// <summary>
     /// <c>AIStreetConstruction_BuildStreetTo(fromFlag, target, type)</c> S 005a3050 (read 2026-10-16): the AI's street planner

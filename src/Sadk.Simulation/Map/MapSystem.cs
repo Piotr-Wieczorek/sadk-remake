@@ -1,3 +1,4 @@
+using Core.Game.Map.Kernels;
 using Sadk.Engine;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
@@ -49,6 +50,15 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
     /// The geometry and grids as the kernels read them (<see cref="MapGrid"/>).
     /// </summary>
     public MapGrid Grid => grid ??= new MapGrid(this);
+
+    TerrainWalk? walk;
+
+    /// <summary>
+    /// The world's walking table (<c>terrain.walk</c>, <see cref="TerrainWalks.Of"/>), taken at its first read: the
+    /// settlers' steps, the streets' lengths and the free walkers' path searches read it.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public TerrainWalk Walk => walk ??= TerrainWalks.Of(World);
 
     /// <summary>
     /// The per-cell grid the map's A* searches share (<see cref="Kernels.AStarNodes"/>): the free walks, the animals, the ships, the

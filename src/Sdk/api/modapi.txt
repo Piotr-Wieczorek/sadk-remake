@@ -568,9 +568,20 @@ System.UInt32 Core.Game.Entities.Animal.StackIndex { get; set; }
 override Sadk.Engine.Simulation.EntityAdded Core.Game.Entities.Animal.Added(Sadk.Engine.Simulation.AddReason reason)
 override Sadk.Engine.Simulation.EntityKind Core.Game.Entities.Animal.Kind { get; }
 override System.Int32? Core.Game.Entities.Animal.Direction { get; }
+type static class Core.Game.Entities.AnimalBehaviourNames
+const System.String Core.Game.Entities.AnimalBehaviourNames.Registry = "animalBehaviour"
+const System.String Core.Game.Entities.AnimalBehaviourNames.Wild = "animal.wild"
+type record struct Core.Game.Entities.AnimalContext : System.IEquatable<Core.Game.Entities.AnimalContext>
+Core.Game.Entities.Animal Core.Game.Entities.AnimalContext.Animal { get; init; }
+Core.Game.Entities.AnimalContext.ctor(Core.Game.Entities.ResourceSystem Resources, Core.Game.Entities.Animal Animal, Sadk.Engine.Content.AnimalDef Definition)
+Core.Game.Entities.ResourceSystem Core.Game.Entities.AnimalContext.Resources { get; init; }
+Sadk.Engine.Content.AnimalDef Core.Game.Entities.AnimalContext.Definition { get; init; }
 type class Core.Game.Entities.CoreGamePatternFlush : Core.Game.Entities.IPatternFlushRule [SlotImplementation()]
 Core.Game.Entities.CoreGamePatternFlush.ctor()
 virtual Sadk.Engine.Simulation.GridRect Core.Game.Entities.CoreGamePatternFlush.ConstructionRect(in Core.Game.Entities.PatternFlushQuery query)
+type class Core.Game.Entities.CoreGameResourceConsume : Core.Game.Entities.IResourceConsumeRule [SlotImplementation()]
+Core.Game.Entities.CoreGameResourceConsume.ctor()
+virtual Sadk.Engine.Simulation.CellResource Core.Game.Entities.CoreGameResourceConsume.After(in Core.Game.Entities.ResourceConsumeQuery q)
 override Sadk.Engine.Simulation.EntityAdded Core.Game.Entities.Deposit.Added(Sadk.Engine.Simulation.AddReason reason)
 Core.Game.Entities.Doodad Core.Game.Entities.DoodadSystem.Add(Sadk.Engine.Registry.RegistryEntry type, Sadk.Engine.Simulation.FinePos at, Sadk.Engine.Simulation.AddReason reason = 0)
 Core.Game.Entities.Doodad? Core.Game.Entities.DoodadSystem.ById(Sadk.Engine.Simulation.EntityId id)
@@ -583,6 +594,7 @@ override System.Void Core.Game.Entities.DoodadSystem.Build(Sadk.Engine.Simulatio
 override System.Void Core.Game.Entities.DoodadSystem.Update()
 override System.Void Core.Game.Entities.DoodadSystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
 override System.Void Core.Game.Entities.DoodadSystem.WriteStatePiece(System.Int32 piece, System.Int32 pieces, Sadk.Engine.Simulation.ChecksumWriter w)
+static Sadk.Engine.Simulation.CellResource Core.Game.Entities.GroundResources.OriginalConsume(Sadk.Engine.Simulation.CellResource r)
 static Sadk.Engine.Simulation.MapPos Core.Game.Entities.GroundResources.FindNearestResourceCell(Core.Game.Map.MapSystem map, Sadk.Engine.Simulation.MapPos start, System.Int32 type, System.Int32 radius)
 static System.Boolean Core.Game.Entities.GroundResources.CanHoldResourceAt(Core.Game.Map.MapSystem map, Sadk.Engine.Simulation.MapPos cell, System.Int32 type)
 static System.Boolean Core.Game.Entities.GroundResources.ConsumeAnyResourceAt(Core.Game.Map.MapSystem map, Sadk.Engine.Simulation.MapPos cell)
@@ -590,8 +602,12 @@ static System.Int32 Core.Game.Entities.GroundResources.Cap { get; }
 static System.Int32 Core.Game.Entities.GroundResources.Unlimited { get; }
 static System.Void Core.Game.Entities.GroundResources.AddResourceAt(Core.Game.Map.MapSystem map, Sadk.Engine.Simulation.MapPos cell, System.Int32 type, System.Int32 n)
 static System.Void Core.Game.Entities.GroundResources.ConsumeResourceAt(Core.Game.Map.MapSystem map, Sadk.Engine.Simulation.MapPos cell, System.Int32 type)
+type interface Core.Game.Entities.IAnimalBehaviour [Slot("animalBehaviour", Pieces = true)]
+System.Boolean Core.Game.Entities.IAnimalBehaviour.Update(in Core.Game.Entities.AnimalContext animal)
 type interface Core.Game.Entities.IPatternFlushRule [Slot("map.patternFlush")]
 Sadk.Engine.Simulation.GridRect Core.Game.Entities.IPatternFlushRule.ConstructionRect(in Core.Game.Entities.PatternFlushQuery query)
+type interface Core.Game.Entities.IResourceConsumeRule [Slot("map.resourceConsume")]
+Sadk.Engine.Simulation.CellResource Core.Game.Entities.IResourceConsumeRule.After(in Core.Game.Entities.ResourceConsumeQuery query)
 type abstract class Core.Game.Entities.MapEntity : Sadk.Engine.Simulation.IEntityView
 Sadk.Engine.Registry.RegistryEntry? Core.Game.Entities.MapEntity.Type { get; }
 Sadk.Engine.Simulation.EntityId Core.Game.Entities.MapEntity.Id { get; }
@@ -613,6 +629,13 @@ Core.Game.Entities.PatternFlushQuery.ctor(Sadk.Engine.Simulation.GridRect Dirty,
 Sadk.Engine.Simulation.GridRect Core.Game.Entities.PatternFlushQuery.Dirty { get; init; }
 System.Int32 Core.Game.Entities.PatternFlushQuery.Height { get; init; }
 System.Int32 Core.Game.Entities.PatternFlushQuery.Width { get; init; }
+type abstract class Core.Game.Entities.ResourceConsumeLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Entities.IResourceConsumeRule>, Core.Game.Entities.IResourceConsumeRule
+protected Core.Game.Entities.ResourceConsumeLayer.ctor(Core.Game.Entities.IResourceConsumeRule below)
+virtual Sadk.Engine.Simulation.CellResource Core.Game.Entities.ResourceConsumeLayer.After(in Core.Game.Entities.ResourceConsumeQuery query)
+type record struct Core.Game.Entities.ResourceConsumeQuery : System.IEquatable<Core.Game.Entities.ResourceConsumeQuery>
+Core.Game.Entities.ResourceConsumeQuery.ctor(Sadk.Engine.Simulation.MapPos Cell, Sadk.Engine.Simulation.CellResource Before)
+Sadk.Engine.Simulation.CellResource Core.Game.Entities.ResourceConsumeQuery.Before { get; init; }
+Sadk.Engine.Simulation.MapPos Core.Game.Entities.ResourceConsumeQuery.Cell { get; init; }
 Core.Game.Entities.Animal Core.Game.Entities.ResourceSystem.SpawnAnimal(Sadk.Engine.Registry.RegistryEntry type, Sadk.Engine.Simulation.MapPos cell, Sadk.Engine.Simulation.AddReason reason = 4)
 Core.Game.Entities.Animal Core.Game.Entities.ResourceSystem.SpawnAnimalWalking(Sadk.Engine.Registry.RegistryEntry type, Sadk.Engine.Simulation.MapPos cell)
 Core.Game.Entities.Animal? Core.Game.Entities.ResourceSystem.AnimalById(Sadk.Engine.Simulation.EntityId id)
@@ -623,12 +646,15 @@ Core.Game.Entities.Deposit? Core.Game.Entities.ResourceSystem.DepositAt(Sadk.Eng
 Core.Game.Entities.Deposit? Core.Game.Entities.ResourceSystem.DepositById(Sadk.Engine.Simulation.EntityId id)
 Core.Game.Entities.Deposit? Core.Game.Entities.ResourceSystem.FindNearestFreeDeposit(Sadk.Engine.Simulation.MapPos start, Sadk.Engine.Registry.RegistryEntry good, System.Int32 radius)
 Core.Game.Entities.Deposit? Core.Game.Entities.ResourceSystem.HarvestDepositAt(Sadk.Engine.Simulation.MapPos cell)
+Core.Game.Entities.IAnimalBehaviour Core.Game.Entities.ResourceSystem.BehaviourOf(Sadk.Engine.Content.AnimalDef type)
 System.Boolean Core.Game.Entities.ResourceSystem.CanPlaceDepositAt(Sadk.Engine.Simulation.MapPos cell, Sadk.Engine.Content.DepositDef type)
 System.Boolean Core.Game.Entities.ResourceSystem.CanPlaceDepositWithClearance(Sadk.Engine.Simulation.MapPos cell, Sadk.Engine.Content.DepositDef type)
 System.Boolean Core.Game.Entities.ResourceSystem.IsDiggable(Sadk.Engine.Simulation.MapPos cell)
+System.Boolean Core.Game.Entities.ResourceSystem.UpdateAnimal(Core.Game.Entities.Animal a)
 System.Collections.Generic.IReadOnlyList<Core.Game.Entities.Animal> Core.Game.Entities.ResourceSystem.AnimalsAt(Sadk.Engine.Simulation.MapPos cell)
 System.Int32 Core.Game.Entities.ResourceSystem.DetachAnimal(Core.Game.Entities.Animal a)
 System.Int32 Core.Game.Entities.ResourceSystem.DetachDeposit(Core.Game.Entities.Deposit d)
+System.Single Core.Game.Entities.ResourceSystem.AnimalTime { get; }
 System.ValueTuple<System.Single, System.Int32> Core.Game.Entities.ResourceSystem.PerTickOf(Core.Game.Entities.Deposit d)
 System.Void Core.Game.Entities.ResourceSystem.AfterPostLoad(Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.Entities.ResourceSystem.AnnounceRenderInputs()
@@ -639,7 +665,11 @@ System.Void Core.Game.Entities.ResourceSystem.Load(Sadk.Engine.Simulation.SaveRe
 System.Void Core.Game.Entities.ResourceSystem.ReattachAnimal(Core.Game.Entities.Animal a, System.Int32 state)
 System.Void Core.Game.Entities.ResourceSystem.ReattachDeposit(Core.Game.Entities.Deposit d, System.Int32 index)
 System.Void Core.Game.Entities.ResourceSystem.RemoveDepositAt(Sadk.Engine.Simulation.MapPos cell)
+System.Void Core.Game.Entities.ResourceSystem.Roam(Core.Game.Entities.Animal a, Sadk.Engine.Content.AnimalDef def)
 System.Void Core.Game.Entities.ResourceSystem.Save(Sadk.Engine.Simulation.SaveWriter w)
+System.Void Core.Game.Entities.ResourceSystem.SetAnimalState(Core.Game.Entities.Animal a, System.Int32 state)
+System.Void Core.Game.Entities.ResourceSystem.StartWalk(Core.Game.Entities.Animal a, Sadk.Engine.Simulation.MapPos target)
+System.Void Core.Game.Entities.ResourceSystem.UpdateMovement(Core.Game.Entities.Animal a)
 override System.Void Core.Game.Entities.ResourceSystem.Build(Sadk.Engine.Simulation.WorldBuildPhase phase, Sadk.Engine.Simulation.WorldBuild build)
 override System.Void Core.Game.Entities.ResourceSystem.Update()
 override System.Void Core.Game.Entities.ResourceSystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
@@ -651,6 +681,18 @@ System.Void Core.Game.Entities.SpawnPointSystem.ReattachSpawn(Core.Game.Entities
 override System.Void Core.Game.Entities.SpawnPointSystem.Build(Sadk.Engine.Simulation.WorldBuildPhase phase, Sadk.Engine.Simulation.WorldBuild build)
 override System.Void Core.Game.Entities.SpawnPointSystem.Update()
 override System.Void Core.Game.Entities.SpawnPointSystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
+type class Core.Game.Entities.WildAnimal : Sadk.Engine.Simulation.StackedPiece<Core.Game.Entities.WildAnimal, Core.Game.Entities.IAnimalBehaviour>, Core.Game.Entities.IAnimalBehaviour [SlotImplementation("animal.wild")]
+Core.Game.Entities.WildAnimal.ctor()
+protected Core.Game.Entities.WildAnimal.ctor(Core.Game.Entities.IAnimalBehaviour below)
+protected virtual System.Boolean Core.Game.Entities.WildAnimal.OnDisappearing(in Core.Game.Entities.AnimalContext c)
+protected virtual System.Boolean Core.Game.Entities.WildAnimal.UpdateState(in Core.Game.Entities.AnimalContext c, System.Int32 state)
+protected virtual System.Void Core.Game.Entities.WildAnimal.OnDying(in Core.Game.Entities.AnimalContext c)
+protected virtual System.Void Core.Game.Entities.WildAnimal.OnIdle(in Core.Game.Entities.AnimalContext c)
+protected virtual System.Void Core.Game.Entities.WildAnimal.OnJustSpawned(in Core.Game.Entities.AnimalContext c)
+protected virtual System.Void Core.Game.Entities.WildAnimal.OnWalking(in Core.Game.Entities.AnimalContext c)
+protected virtual System.Void Core.Game.Entities.WildAnimal.OnWantsToRoam(in Core.Game.Entities.AnimalContext c)
+protected virtual System.Void Core.Game.Entities.WildAnimal.Roam(in Core.Game.Entities.AnimalContext c)
+virtual System.Boolean Core.Game.Entities.WildAnimal.Update(in Core.Game.Entities.AnimalContext c)
 type abstract class Core.Game.GameSystem : Sadk.Engine.Simulation.SimSystem
 Core.Game.Village.VillageSystem Core.Game.GameSystem.Village { protected get; }
 protected Core.Game.GameSystem.ctor()
@@ -666,6 +708,16 @@ protected System.Void Core.Game.GameSystem.OnShipCompleted(System.Action<Core.Ga
 type interface Core.Game.INewPlayerHandler
 default System.Void Core.Game.INewPlayerHandler.ActivateComputer(Core.Game.Player player, Sadk.Engine.Simulation.MapPos start, System.Int32 level)
 default System.Void Core.Game.INewPlayerHandler.PlaceStart(Core.Game.PlayerStart start)
+type abstract class Core.Game.Map.CellOwnerLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Map.ICellOwnerRule>, Core.Game.Map.ICellOwnerRule
+protected Core.Game.Map.CellOwnerLayer.ctor(Core.Game.Map.ICellOwnerRule below)
+virtual System.Int32 Core.Game.Map.CellOwnerLayer.Owner(in Core.Game.Map.CellOwnerQuery query)
+type record struct Core.Game.Map.CellOwnerQuery : System.IEquatable<Core.Game.Map.CellOwnerQuery>
+Core.Game.Map.CellOwnerQuery.ctor(Sadk.Engine.Simulation.MapPos Cell, System.Collections.Generic.IReadOnlyList<Core.Game.Map.TerritorySource> Sources)
+Sadk.Engine.Simulation.MapPos Core.Game.Map.CellOwnerQuery.Cell { get; init; }
+System.Collections.Generic.IReadOnlyList<Core.Game.Map.TerritorySource> Core.Game.Map.CellOwnerQuery.Sources { get; init; }
+type class Core.Game.Map.CoreGameCellOwner : Core.Game.Map.ICellOwnerRule [SlotImplementation()]
+Core.Game.Map.CoreGameCellOwner.ctor()
+virtual System.Int32 Core.Game.Map.CoreGameCellOwner.Owner(in Core.Game.Map.CellOwnerQuery q)
 type sealed class Core.Game.Map.CoreGameLargePlot : Core.Game.Map.PlacementClassKind, Core.Game.Map.IPlacementClass [SlotImplementation("placement.class.large")]
 Core.Game.Map.CoreGameLargePlot.ctor()
 override System.Collections.Generic.IReadOnlyList<System.Int32> Core.Game.Map.CoreGameLargePlot.FootprintSteps { get; }
@@ -696,12 +748,20 @@ override System.Int32 Core.Game.Map.CoreGameShipPlot.Id { get; }
 override System.Int32 Core.Game.Map.CoreGameShipPlot.Probe { get; }
 override System.UInt32 Core.Game.Map.CoreGameShipPlot.EntranceOtherwiseClear { get; }
 override System.UInt32 Core.Game.Map.CoreGameShipPlot.FootprintGround { get; }
+type class Core.Game.Map.CoreGameSiteTest : Core.Game.Map.ISiteTestRule [SlotImplementation()]
+Core.Game.Map.CoreGameSiteTest.ctor()
+virtual System.Boolean Core.Game.Map.CoreGameSiteTest.Waives(in Core.Game.Map.SiteTestQuery q)
 type sealed class Core.Game.Map.CoreGameSmallPlot : Core.Game.Map.PlacementClassKind, Core.Game.Map.IPlacementClass [SlotImplementation("placement.class.small")]
 Core.Game.Map.CoreGameSmallPlot.ctor()
 override System.Boolean Core.Game.Map.CoreGameSmallPlot.MarksMilitary { get; }
 override System.Int32 Core.Game.Map.CoreGameSmallPlot.Id { get; }
 override System.Int32 Core.Game.Map.CoreGameSmallPlot.NeighbourAverageRadius { get; }
 override System.Int32 Core.Game.Map.CoreGameSmallPlot.Probe { get; }
+type class Core.Game.Map.CoreGameTerrainWalk : Core.Game.Map.ITerrainWalkRule [SlotImplementation()]
+Core.Game.Map.CoreGameTerrainWalk.ctor()
+static System.Int32 Core.Game.Map.CoreGameTerrainWalk.DepositSurcharge { get; }
+virtual System.Int32 Core.Game.Map.CoreGameTerrainWalk.StepCost(in Core.Game.Map.TerrainWalkQuery q)
+virtual System.Single Core.Game.Map.CoreGameTerrainWalk.SpeedFactor(in Core.Game.Map.TerrainWalkQuery q)
 type sealed record Core.Game.Map.EntityTurned : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Core.Game.Map.EntityTurned>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
 Core.Game.Map.EntityTurned.ctor(Sadk.Engine.Simulation.EntityId Id, Sadk.Engine.Simulation.EntityKind Kind, System.Int32? Direction)
 Sadk.Engine.Simulation.EntityId Core.Game.Map.EntityTurned.Id { get; init; }
@@ -724,6 +784,8 @@ System.Boolean Core.Game.Map.GameQuery.HasNoTerritoryBuildingWithinRadius4(Sadk.
 static Core.Game.Map.GameQuery Core.Game.Map.GameQuery.AllOwnedBy(Core.Game.Map.MapSystem map, System.Int32 player)
 type sealed class Core.Game.Map.GivenDirections
 System.Int32? Core.Game.Map.GivenDirections.Find(Sadk.Engine.Simulation.EntityKind kind, System.String type, System.Int32 x, System.Int32 y)
+type interface Core.Game.Map.ICellOwnerRule [Slot("map.cellOwner")]
+System.Int32 Core.Game.Map.ICellOwnerRule.Owner(in Core.Game.Map.CellOwnerQuery query)
 type interface Core.Game.Map.IPlacementClass [Slot("placement.class", Pieces = true)]
 System.Boolean Core.Game.Map.IPlacementClass.MarksMilitary { get; }
 System.Boolean Core.Game.Map.IPlacementClass.MiningAnchor { get; }
@@ -743,6 +805,11 @@ System.UInt32 Core.Game.Map.IPlacementClass.EntranceOtherwiseClear { get; }
 System.UInt32 Core.Game.Map.IPlacementClass.FootprintForbidden { get; }
 System.UInt32 Core.Game.Map.IPlacementClass.FootprintGround { get; }
 System.UInt32 Core.Game.Map.IPlacementClass.Plot { get; }
+type interface Core.Game.Map.ISiteTestRule [Slot("map.siteTest")]
+System.Boolean Core.Game.Map.ISiteTestRule.Waives(in Core.Game.Map.SiteTestQuery query)
+type interface Core.Game.Map.ITerrainWalkRule [Slot("terrain.walk")]
+System.Int32 Core.Game.Map.ITerrainWalkRule.StepCost(in Core.Game.Map.TerrainWalkQuery query)
+System.Single Core.Game.Map.ITerrainWalkRule.SpeedFactor(in Core.Game.Map.TerrainWalkQuery query)
 type record struct Core.Game.Map.Kernels.AStarQuery : System.IEquatable<Core.Game.Map.Kernels.AStarQuery>
 Core.Game.Map.Kernels.AStarQuery.ctor(Core.Game.Map.Kernels.GridCell From, Core.Game.Map.Kernels.GridCell To)
 Core.Game.Map.Kernels.GridCell Core.Game.Map.Kernels.AStarQuery.From { get; init; }
@@ -754,6 +821,17 @@ type interface Core.Game.Map.Kernels.IAStarStepCost
 System.Boolean Core.Game.Map.Kernels.IAStarStepCost.CanSearch(Core.Game.Map.Kernels.AStarQuery query, System.Int32 arg)
 System.Int32 Core.Game.Map.Kernels.IAStarStepCost.GetStepCost(Core.Game.Map.Kernels.AStarQuery query, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
 System.Void Core.Game.Map.Kernels.IAStarStepCost.PrepareSearch(Core.Game.Map.Kernels.AStarQuery query)
+type sealed class Core.Game.Map.Kernels.TerrainWalk
+Core.Game.Map.Kernels.TerrainWalk.ctor(System.Func<System.Int32, System.Single> speedFactor, System.Func<System.Int32, System.Boolean, System.Int32> stepCost)
+System.Int32 Core.Game.Map.Kernels.TerrainWalk.MaxStepCost { get; }
+System.Int32 Core.Game.Map.Kernels.TerrainWalk.MinStepCost { get; }
+System.Int32 Core.Game.Map.Kernels.TerrainWalk.StepCost(System.Int32 slopeClass, System.Boolean deposit)
+System.Single Core.Game.Map.Kernels.TerrainWalk.CellStepFactor(Core.Game.Map.Kernels.IHexGrid grid, Core.Game.Map.Kernels.IWalkTerrain terrain, Core.Game.Map.Kernels.GridCell from, Core.Game.Map.Kernels.GridCell to)
+System.Single Core.Game.Map.Kernels.TerrainWalk.FineStepFactor(Core.Game.Map.Kernels.IWalkTerrain terrain, Core.Game.Map.Kernels.FinePoint from, Core.Game.Map.Kernels.FinePoint to)
+System.Single Core.Game.Map.Kernels.TerrainWalk.SpeedFactor(System.Int32 slopeClass)
+System.Single Core.Game.Map.Kernels.TerrainWalk.StepTerm(Core.Game.Net.Kernels.StreetStep step)
+static Core.Game.Map.Kernels.TerrainWalk Core.Game.Map.Kernels.TerrainWalk.Original { get; }
+static System.Int32 Core.Game.Map.Kernels.TerrainWalk.FreeWalkCost(System.Int32 slopeClass)
 type sealed class Core.Game.Map.MapDirections : Sadk.Engine.Simulation.SimSystem, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.ISaveSection [SaveSection(1), SimSystem("core.game.directions", After = "core.game.chests")]
 Core.Game.Map.MapDirections.ctor()
 System.Boolean Core.Game.Map.MapDirections.Turn(Core.Game.Entities.MapEntity entity, System.Int32? degrees)
@@ -788,6 +866,7 @@ Core.Game.Map.MapPointsChanged.ctor()
 override System.Type Core.Game.Map.MapPointsChanged.EqualityContract { protected get; }
 type sealed class Core.Game.Map.MapSystem : Sadk.Engine.Simulation.SimSystem, Sadk.Engine.Simulation.IBuildingPlacementQueries, Sadk.Engine.Simulation.IMapBatchHandler, Sadk.Engine.Simulation.IMapInfoView, Sadk.Engine.Simulation.IMapPartSource, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.IMapView [BuildOrder(2, After = "core.game.military"), SimSystem("core.game.map", Before = "core.game.streetplanners")]
 Core.Game.Map.GameQuery Core.Game.Map.MapSystem.Query { get; }
+Core.Game.Map.Kernels.TerrainWalk Core.Game.Map.MapSystem.Walk { get; }
 Core.Game.Map.MapGrid Core.Game.Map.MapSystem.Grid { get; }
 Core.Game.Map.MapInfoState Core.Game.Map.MapSystem.Info { get; }
 Core.Game.Map.MapSystem.ctor()
@@ -927,6 +1006,37 @@ static System.Int32 Core.Game.Map.PlacementClassSet.FirstModId { get; }
 static System.Int32 Core.Game.Map.PlacementClassSet.LastId { get; }
 static System.UInt32 Core.Game.Map.PlacementClassSet.FlagBit { get; }
 static System.UInt32 Core.Game.Map.PlacementClassSet.MilitaryBit { get; }
+type abstract class Core.Game.Map.SiteTestLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Map.ISiteTestRule>, Core.Game.Map.ISiteTestRule
+protected Core.Game.Map.SiteTestLayer.ctor(Core.Game.Map.ISiteTestRule below)
+virtual System.Boolean Core.Game.Map.SiteTestLayer.Waives(in Core.Game.Map.SiteTestQuery query)
+type record struct Core.Game.Map.SiteTestQuery : System.IEquatable<Core.Game.Map.SiteTestQuery>
+Core.Game.Map.PlacementClass Core.Game.Map.SiteTestQuery.Class { get; init; }
+Core.Game.Map.SiteTestQuery.ctor(System.Int32 Player, Sadk.Engine.Simulation.MapPos Cell, System.Int32 Size, Core.Game.Map.PlacementClass Class, System.Int32 Test)
+Sadk.Engine.Simulation.MapPos Core.Game.Map.SiteTestQuery.Cell { get; init; }
+System.Int32 Core.Game.Map.SiteTestQuery.Player { get; init; }
+System.Int32 Core.Game.Map.SiteTestQuery.Size { get; init; }
+System.Int32 Core.Game.Map.SiteTestQuery.Test { get; init; }
+type static class Core.Game.Map.SiteTests
+const System.Int32 Core.Game.Map.SiteTests.Clearance = 8
+const System.Int32 Core.Game.Map.SiteTests.Entrance = 3
+const System.Int32 Core.Game.Map.SiteTests.Footprint = 7
+const System.Int32 Core.Game.Map.SiteTests.LevelSlope = 9
+const System.Int32 Core.Game.Map.SiteTests.MilitarySpacing = 2
+const System.Int32 Core.Game.Map.SiteTests.MiningAnchor = 6
+const System.Int32 Core.Game.Map.SiteTests.NeighbourSlope = 5
+const System.Int32 Core.Game.Map.SiteTests.OpenAround = 4
+const System.Int32 Core.Game.Map.SiteTests.Shore = 10
+const System.Int32 Core.Game.Map.SiteTests.Territory = 1
+type abstract class Core.Game.Map.TerrainWalkLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Map.ITerrainWalkRule>, Core.Game.Map.ITerrainWalkRule
+protected Core.Game.Map.TerrainWalkLayer.ctor(Core.Game.Map.ITerrainWalkRule below)
+virtual System.Int32 Core.Game.Map.TerrainWalkLayer.StepCost(in Core.Game.Map.TerrainWalkQuery query)
+virtual System.Single Core.Game.Map.TerrainWalkLayer.SpeedFactor(in Core.Game.Map.TerrainWalkQuery query)
+type record struct Core.Game.Map.TerrainWalkQuery : System.IEquatable<Core.Game.Map.TerrainWalkQuery>
+Core.Game.Map.TerrainWalkQuery.ctor(System.Int32 SlopeClass, System.Boolean Deposit)
+System.Boolean Core.Game.Map.TerrainWalkQuery.Deposit { get; init; }
+System.Int32 Core.Game.Map.TerrainWalkQuery.SlopeClass { get; init; }
+type static class Core.Game.Map.TerrainWalks
+static Core.Game.Map.Kernels.TerrainWalk Core.Game.Map.TerrainWalks.Of(Sadk.Engine.Simulation.World world)
 override System.Void Core.Game.MapBatchBeginSystem.Update()
 override System.Void Core.Game.MapBatchEndSystem.Update()
 Sadk.Engine.Simulation.CommandResult Core.Game.MapScript.CinematicFinished.Validate(Sadk.Engine.Simulation.CommandContext ctx)
@@ -2125,6 +2235,11 @@ Core.Game.Net.CoreGameLandStreetSearch.ctor()
 System.Boolean Core.Game.Net.CoreGameLandStreetSearch.CanSearch(Core.Game.Net.StreetSearch search, Core.Game.Map.Kernels.AStarQuery query)
 System.Int32 Core.Game.Net.CoreGameLandStreetSearch.StepCost(Core.Game.Net.StreetSearch search, Core.Game.Map.Kernels.AStarQuery query, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
 System.Void Core.Game.Net.CoreGameLandStreetSearch.PrepareSearch(Core.Game.Net.StreetSearch search, Core.Game.Map.Kernels.AStarQuery query)
+type class Core.Game.Net.CoreGameRouting : Core.Game.Net.IRoutingRule [SlotImplementation()]
+Core.Game.Net.CoreGameRouting.ctor()
+static System.Int32 Core.Game.Net.CoreGameRouting.BusyFactor { get; }
+virtual System.Boolean Core.Game.Net.CoreGameRouting.Usable(in Core.Game.Net.LinkUsableQuery q)
+virtual System.Int32 Core.Game.Net.CoreGameRouting.LinkCost(in Core.Game.Net.LinkCostQuery q)
 type sealed class Core.Game.Net.CoreGameSeaStreet : Core.Game.Net.StreetKindPiece, Core.Game.Net.IStreetKind [SlotImplementation("net.streetKind.sea")]
 Core.Game.Net.CoreGameSeaStreet.ctor()
 override System.Boolean Core.Game.Net.CoreGameSeaStreet.IsRoute { get; }
@@ -2171,6 +2286,7 @@ Core.Game.Transport.Kernels.FlagStacks<Core.Game.Transport.Package> Core.Game.Ne
 Sadk.Engine.Simulation.EntityId Core.Game.Net.Flag.Building { get; }
 Sadk.Engine.Simulation.EntityId Core.Game.Net.Flag.Harbour { get; }
 Sadk.Engine.Simulation.EntityId Core.Game.Net.Flag.NetContinent(System.Int32 kind)
+System.Boolean Core.Game.Net.Flag.HasOtherNonSeaLink(Core.Game.Net.Street street)
 System.Collections.Generic.IReadOnlyList<Core.Game.Net.Kernels.FlagLink<Core.Game.Net.Flag, Core.Game.Net.Street>> Core.Game.Net.Flag.Links { get; }
 System.Collections.Generic.List<Sadk.Engine.Simulation.EntityId> Core.Game.Net.Flag.Orders { get; }
 System.Collections.Generic.List<Sadk.Engine.Simulation.EntityId> Core.Game.Net.Flag.Specialists { get; }
@@ -2183,6 +2299,9 @@ System.Void Core.Game.Net.Flag.SetNetContinent(System.Int32 kind, Sadk.Engine.Si
 const System.Int32 Core.Game.Net.Flag.UnsavedMarksVersion = 6
 const System.String Core.Game.Net.Flag.TailKind = "flag"
 override Sadk.Engine.Simulation.EntityKind Core.Game.Net.Flag.Kind { get; }
+type interface Core.Game.Net.IRoutingRule [Slot("net.routing")]
+System.Boolean Core.Game.Net.IRoutingRule.Usable(in Core.Game.Net.LinkUsableQuery query)
+System.Int32 Core.Game.Net.IRoutingRule.LinkCost(in Core.Game.Net.LinkCostQuery query)
 type interface Core.Game.Net.IStreetKind [Slot("net.streetKind", Pieces = true)]
 System.Boolean Core.Game.Net.IStreetKind.IsRoute { get; }
 System.Boolean Core.Game.Net.IStreetKind.OnWater { get; }
@@ -2206,10 +2325,20 @@ System.Boolean Core.Game.Net.IStreetUpgradeRule.Upgrades(in Core.Game.Net.Street
 type interface Core.Game.Net.IWaterStreetRule [Slot("net.waterStreet")]
 System.Boolean Core.Game.Net.IWaterStreetRule.AllowsCell(in Core.Game.Net.WaterStreetCellQuery query)
 System.Boolean Core.Game.Net.IWaterStreetRule.AllowsLength(in Core.Game.Net.WaterStreetLengthQuery query)
+type interface Core.Game.Net.Kernels.ILinkCosts<TFlag, TStreet>
+System.Boolean Core.Game.Net.Kernels.ILinkCosts<TFlag, TStreet>.Usable(TFlag from, TFlag to, TStreet street, System.Int32 netKind)
+System.Int32 Core.Game.Net.Kernels.ILinkCosts<TFlag, TStreet>.Cost(TFlag from, TFlag to, TStreet street, System.Int32 netKind, System.Boolean carrierPenalty, System.UInt64? preferredStreet)
+System.Boolean Core.Game.Net.Kernels.OriginalLinkCosts<TFlag, TStreet>.Usable(TFlag from, TFlag to, TStreet street, System.Int32 netKind)
+System.Int32 Core.Game.Net.Kernels.OriginalLinkCosts<TFlag, TStreet>.Cost(TFlag from, TFlag to, TStreet street, System.Int32 netKind, System.Boolean carrierPenalty, System.UInt64? preferredStreet)
 type enum Core.Game.Net.Kernels.StreetOrder : System.Int32
 enum Core.Game.Net.Kernels.StreetOrder.FirstCarrier = 1
 enum Core.Game.Net.Kernels.StreetOrder.None = 0
 enum Core.Game.Net.Kernels.StreetOrder.SecondCarrier = 2
+type record struct Core.Game.Net.Kernels.StreetStep : System.IEquatable<Core.Game.Net.Kernels.StreetStep>
+Core.Game.Net.Kernels.StreetStep.ctor(System.Int32 ClassForward, System.Int32 ClassBackward, System.Boolean Water)
+System.Boolean Core.Game.Net.Kernels.StreetStep.Water { get; init; }
+System.Int32 Core.Game.Net.Kernels.StreetStep.ClassBackward { get; init; }
+System.Int32 Core.Game.Net.Kernels.StreetStep.ClassForward { get; init; }
 type sealed class Core.Game.Net.Kernels.StreetTraffic
 Core.Game.Net.Kernels.StreetOrder Core.Game.Net.Kernels.StreetTraffic.Update(System.Int32 length, Core.Game.Net.IStreetUpgradeRule rule, Core.Game.Net.StreetUpgradeQuery query, out System.Boolean upgraded)
 Core.Game.Net.Kernels.StreetTraffic.ctor()
@@ -2220,6 +2349,28 @@ System.Single Core.Game.Net.Kernels.StreetTraffic.AvgTraffic { get; set; }
 static System.Int32 Core.Game.Net.Kernels.StreetTraffic.MeasuringLimit { get; }
 static System.Single Core.Game.Net.Kernels.StreetTraffic.AverageWeight { get; }
 static System.Single Core.Game.Net.Kernels.StreetTraffic.UpgradeThreshold { get; }
+type record struct Core.Game.Net.LinkCostQuery : System.IEquatable<Core.Game.Net.LinkCostQuery>
+Core.Game.Net.LinkCostQuery.ctor(Sadk.Engine.Simulation.IStreetView Street, Sadk.Engine.Simulation.EntityId From, Sadk.Engine.Simulation.EntityId To, System.Int32 NetKind, System.Boolean CarrierPenalty, System.Boolean Preferred, System.Boolean Busy)
+Sadk.Engine.Simulation.EntityId Core.Game.Net.LinkCostQuery.From { get; init; }
+Sadk.Engine.Simulation.EntityId Core.Game.Net.LinkCostQuery.To { get; init; }
+Sadk.Engine.Simulation.IStreetView Core.Game.Net.LinkCostQuery.Street { get; init; }
+System.Boolean Core.Game.Net.LinkCostQuery.Busy { get; init; }
+System.Boolean Core.Game.Net.LinkCostQuery.CarrierPenalty { get; init; }
+System.Boolean Core.Game.Net.LinkCostQuery.Preferred { get; init; }
+System.Int32 Core.Game.Net.LinkCostQuery.NetKind { get; init; }
+type record struct Core.Game.Net.LinkUsableQuery : System.IEquatable<Core.Game.Net.LinkUsableQuery>
+Core.Game.Net.LinkUsableQuery.ctor(Sadk.Engine.Simulation.IStreetView Street, Sadk.Engine.Simulation.EntityId From, Sadk.Engine.Simulation.EntityId To, System.Int32 NetKind, System.Boolean Usable)
+Sadk.Engine.Simulation.EntityId Core.Game.Net.LinkUsableQuery.From { get; init; }
+Sadk.Engine.Simulation.EntityId Core.Game.Net.LinkUsableQuery.To { get; init; }
+Sadk.Engine.Simulation.IStreetView Core.Game.Net.LinkUsableQuery.Street { get; init; }
+System.Boolean Core.Game.Net.LinkUsableQuery.Usable { get; init; }
+System.Int32 Core.Game.Net.LinkUsableQuery.NetKind { get; init; }
+type struct Core.Game.Net.NetLinkCosts : Core.Game.Net.Kernels.ILinkCosts<Core.Game.Net.Flag, Core.Game.Net.Street>
+Core.Game.Net.NetLinkCosts.ctor(Core.Game.Net.IRoutingRule? rule)
+System.Boolean Core.Game.Net.NetLinkCosts.Layered { get; }
+System.Boolean Core.Game.Net.NetLinkCosts.Usable(Core.Game.Net.Flag from, Core.Game.Net.Flag to, Core.Game.Net.Street street, System.Int32 netKind)
+System.Int32 Core.Game.Net.NetLinkCosts.Cost(Core.Game.Net.Flag from, Core.Game.Net.Flag to, Core.Game.Net.Street street, System.Int32 netKind, System.Boolean carrierPenalty, System.UInt64? preferredStreet)
+static Core.Game.Net.NetLinkCosts Core.Game.Net.NetLinkCosts.Of(Sadk.Engine.Simulation.World world)
 Sadk.Engine.Simulation.CommandResult Core.Game.Net.OrderScholar.Validate(Sadk.Engine.Simulation.CommandContext ctx)
 System.Void Core.Game.Net.OrderScholar.Execute(Sadk.Engine.Simulation.CommandContext ctx)
 type class Core.Game.Net.OriginalWaterStreet : Core.Game.Net.IWaterStreetRule [SlotImplementation()]
@@ -2230,6 +2381,10 @@ Sadk.Engine.Simulation.CommandResult Core.Game.Net.RemoveFlag.Validate(Sadk.Engi
 System.Void Core.Game.Net.RemoveFlag.Execute(Sadk.Engine.Simulation.CommandContext ctx)
 Sadk.Engine.Simulation.CommandResult Core.Game.Net.RemoveStreet.Validate(Sadk.Engine.Simulation.CommandContext ctx)
 System.Void Core.Game.Net.RemoveStreet.Execute(Sadk.Engine.Simulation.CommandContext ctx)
+type abstract class Core.Game.Net.RoutingLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Net.IRoutingRule>, Core.Game.Net.IRoutingRule
+protected Core.Game.Net.RoutingLayer.ctor(Core.Game.Net.IRoutingRule below)
+virtual System.Boolean Core.Game.Net.RoutingLayer.Usable(in Core.Game.Net.LinkUsableQuery query)
+virtual System.Int32 Core.Game.Net.RoutingLayer.LinkCost(in Core.Game.Net.LinkCostQuery query)
 Sadk.Engine.Simulation.CommandResult Core.Game.Net.StartStreet.Validate(Sadk.Engine.Simulation.CommandContext ctx)
 System.Void Core.Game.Net.StartStreet.Execute(Sadk.Engine.Simulation.CommandContext ctx)
 type sealed class Core.Game.Net.Street : Core.Game.Entities.MapEntity, Core.Game.Net.Kernels.INetStreet, Sadk.Engine.Simulation.IEntityView, Sadk.Engine.Simulation.IStreetView
@@ -2318,6 +2473,7 @@ Core.Game.Net.IWaterStreetRule Core.Game.Net.StreetNetSystem.WaterStreet { get; 
 Core.Game.Net.Kernels.FlagSearchStamps Core.Game.Net.StreetNetSystem.SearchStamps { get; }
 Core.Game.Net.Kernels.PathCostCache Core.Game.Net.StreetNetSystem.PathCosts { get; }
 Core.Game.Net.NetContinentIndex Core.Game.Net.StreetNetSystem.NetContinents { get; }
+Core.Game.Net.NetLinkCosts Core.Game.Net.StreetNetSystem.LinkCosts { get; }
 Core.Game.Net.Street? Core.Game.Net.StreetNetSystem.BuildStreet(System.Int32 player, System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MapPos> path, Sadk.Engine.Simulation.StreetType type)
 Core.Game.Net.Street? Core.Game.Net.StreetNetSystem.CreateStreetAtFlag(System.Int32 player, Sadk.Engine.Simulation.MapPos cell, Sadk.Engine.Simulation.StreetType type)
 Core.Game.Net.Street? Core.Game.Net.StreetNetSystem.FindStreet(Sadk.Engine.Simulation.EntityId id)
@@ -2355,6 +2511,7 @@ System.Void Core.Game.Net.StreetNetSystem.RemoveForeignStreetsInRadius(Sadk.Engi
 System.Void Core.Game.Net.StreetNetSystem.RemoveStreetsOutsideTerritory()
 System.Void Core.Game.Net.StreetNetSystem.Save(Sadk.Engine.Simulation.SaveWriter w)
 System.Void Core.Game.Net.StreetNetSystem.UnlinkCarrier(Core.Game.Net.Street street, System.Int32 slot, System.Boolean discardPackage)
+System.Void Core.Game.Net.StreetNetSystem.UpdateLength(Core.Game.Net.Street street)
 override System.Void Core.Game.Net.StreetNetSystem.Start(Sadk.Engine.Simulation.MatchSetup setup)
 override System.Void Core.Game.Net.StreetNetSystem.Update()
 override System.Void Core.Game.Net.StreetNetSystem.WriteChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
@@ -10229,6 +10386,7 @@ System.Single Sadk.Engine.Content.AiSpecialSection.DefenseFactor { get; set; }
 type class Sadk.Engine.Content.AnimalDef : Sadk.Engine.Registry.Def
 Sadk.Engine.Content.AnimalDef.ctor()
 Sadk.Engine.Content.AnimalLimitsSection Sadk.Engine.Content.AnimalDef.Limits { get; } [OmitWhenDefault()]
+Sadk.Engine.Content.SlotUse Sadk.Engine.Content.AnimalDef.Behaviour { get; set; } [OmitWhenEmpty(), SlotOf("animalBehaviour", What = "animal behaviour", Problem = "animal behaviour {name}: {problem}")]
 Sadk.Engine.Registry.RefMap<Sadk.Engine.Content.TribeDef, Sadk.Engine.Registry.DefList<Sadk.Engine.Registry.Ref<Sadk.Engine.Content.GoodDef>>> Sadk.Engine.Content.AnimalDef.StackGoods { get; }
 System.Boolean Sadk.Engine.Content.AnimalDef.AvoidBuildings { get; set; }
 System.Boolean Sadk.Engine.Content.AnimalDef.Respawn { get; set; }

@@ -270,22 +270,35 @@ public sealed class GameQuery
     public bool CanPlaceBuildingAt(int size, MapPos cell, int player, bool ignoreCentre = false, int altPlayer = -1, bool allowBorder = false)
     {
         if (!map.InMap(cell)) return false;
+        var c = Classes.ClassOf(size);
         // 1
         int anchorOwner = OwnerAt(cell);
-        if (anchorOwner != player && (altPlayer < 0 || anchorOwner != altPlayer)) return false;
+        if (anchorOwner != player && (altPlayer < 0 || anchorOwner != altPlayer) && !Waived(SiteTests.Territory, c, cell, player, size)) return false;
         // 2
-        if (((uint)size & PlacementClassSet.MilitaryBit) != 0 && !ignoreCentre && !HasNoTerritoryBuildingWithinRadius4(cell)) return false;
+        if (((uint)size & PlacementClassSet.MilitaryBit) != 0 && !ignoreCentre && !HasNoTerritoryBuildingWithinRadius4(cell)
+            && !Waived(SiteTests.MilitarySpacing, c, cell, player, size)) return false;
         // 3
-        var c = Classes.ClassOf(size);
         var flagCell = HexGrid.Step(cell, 1);
-        if (!map.InMap(flagCell) || !c.IsEntranceGround(map.GridStateAt(flagCell))
+        if (!map.InMap(flagCell)) return false;
+        if ((!c.IsEntranceGround(map.GridStateAt(flagCell))
             || !HasOrTakesFlag(flagCell, player, allowBorder) && (altPlayer < 0 || !HasOrTakesFlag(flagCell, altPlayer, allowBorder)))
+            && !Waived(SiteTests.Entrance, c, cell, player, size))
             return false;
         // 4
-        if (!IsOpenAround(cell, ignoreCentre)) return false;
+        if (!IsOpenAround(cell, ignoreCentre) && !Waived(SiteTests.OpenAround, c, cell, player, size)) return false;
         Averages averages = default;
-        return FitsGround(c, cell, player, ignoreCentre, altPlayer, allowBorder, ref averages);
+        return FitsGround(c, cell, player, ignoreCentre, altPlayer, allowBorder, ref averages, size);
     }
+
+    ISiteTestRule? siteTest;
+    bool siteTestResolved;
+
+    /// <summary>
+    /// A failed sub-test of a site is waived by the match's <c>map.siteTest</c> (<see cref="ISiteTestRule"/>): never while the
+    /// rule is the base game's alone, which costs one test of a field per failed sub-test.
+    /// </summary>
+    bool Waived(int test, PlacementClass c, MapPos cell, int player, int size) =>
+        WaiverPossible && siteTest!.Waives(new SiteTestQuery(player, cell, size, c, test));
 
     // rule 4 of CanPlaceBuildingAt, the same for every class
     bool IsOpenAround(MapPos cell, bool ignoreCentre)
@@ -325,54 +338,109 @@ public sealed class GameQuery
         }
     }
 
-    // rules 5 to 10 of CanPlaceBuildingAt over a class's values
-    bool FitsGround(PlacementClass c, MapPos cell, int player, bool ignoreCentre, int altPlayer, bool allowBorder, ref Averages averages)
+    // rules 5 to 10 of CanPlaceBuildingAt over a class's values; a failed rule ends the test unless map.siteTest waives it
+    // (size: the size mask the site is asked for, for the rule's query)
+    bool FitsGround(PlacementClass c, MapPos cell, int player, bool ignoreCentre, int altPlayer, bool allowBorder, ref Averages averages, int size)
     {
         int limit = c.SlopeLimit;
         // 5
-        if (c.NeighbourAverageRadius > 0)
-        {
-            int average = averages.Of(map, cell, c.NeighbourAverageRadius);
-            for (int dir = 0; dir < 6; dir++)
-            {
-                var n = HexGrid.Step(cell, dir);
-                if (!map.InMap(n) || map.HasBits(n, GridBits.Water)) continue;
-                int slope = map.SlopeClassFrom(average, n);
-                if (slope > limit || slope < -limit) return false;
-            }
-        }
+        if (c.NeighbourAverageRadius > 0 && !NeighbourSlopeWithin(cell, averages.Of(map, cell, c.NeighbourAverageRadius), limit)
+            && !Waived(SiteTests.NeighbourSlope, c, cell, player, size)) return false;
         // 6
         if (c.MiningAnchor)
-            return IsFreeMiningCell(cell, player, false) || (altPlayer >= 0 && IsFreeMiningCell(cell, altPlayer, allowBorder));
+            return IsFreeMiningCell(cell, player, false) || (altPlayer >= 0 && IsFreeMiningCell(cell, altPlayer, allowBorder))
+                || Waived(SiteTests.MiningAnchor, c, cell, player, size);
         // 7
-        if (!IsFootprintFree(c, cell, player, ignoreCentre, altPlayer, allowBorder)) return false;
+        if (!IsFootprintFree(c, cell, player, ignoreCentre, altPlayer, allowBorder) && !Waived(SiteTests.Footprint, c, cell, player, size)) return false;
         // 8
         if (c.Clearance > 0)
         {
-            bool skip = ignoreCentre;
-            foreach (var n in HexGrid.SpiralWalk(cell, c.Clearance))
-            {
-                if (skip) { skip = false; continue; }
-                if (!map.InMap(n)) return false;
-                if (BuildingTypeAt(n) is { } other && Classes.ClassOf(other.Size).Clearance > 0) return false;
-            }
+            var clear = HasClearance(c, cell, ignoreCentre);
+            if (clear is null) return false;                // a cell of the spiral outside the map
+            if (clear == false && !Waived(SiteTests.Clearance, c, cell, player, size)) return false;
         }
-        if (c.SlopeRing > 0 && !RingSlopeWithin(cell, c.SlopeRing, averages.Of(map, cell, c.LevelAverageRadius), limit)) return false;
+        if (c.SlopeRing > 0)
+        {
+            var ring = RingSlopeWithin(cell, c.SlopeRing, averages.Of(map, cell, c.LevelAverageRadius), limit);
+            if (ring is null) return false;
+            if (ring == false && !Waived(SiteTests.Clearance, c, cell, player, size)) return false;
+        }
         // 9
         if (c.LevelRadius > 0)
         {
-            int average = averages.Of(map, cell, c.LevelAverageRadius);
-            bool centre = true;
-            foreach (var n in HexGrid.SpiralWalk(cell, c.LevelRadius))
-            {
-                if (centre) { centre = false; continue; }
-                if (!map.InMap(n)) return false;
-                int slope = map.SlopeClassFrom(average, n);
-                if (slope > limit || slope < -limit) return false;
-            }
+            var level = LevelSlopeWithin(c, cell, averages.Of(map, cell, c.LevelAverageRadius), limit);
+            if (level is null) return false;
+            if (level == false && !Waived(SiteTests.LevelSlope, c, cell, player, size)) return false;
         }
         // 10
-        return !c.Shore || HasShoreAndFreeWaterNeighbour(cell);
+        return !c.Shore || HasShoreAndFreeWaterNeighbour(cell) || Waived(SiteTests.Shore, c, cell, player, size);
+    }
+
+    // rule 5: the in-map land neighbours' slope classes against the average within the limit
+    bool NeighbourSlopeWithin(MapPos cell, int average, int limit)
+    {
+        for (int dir = 0; dir < 6; dir++)
+        {
+            var n = HexGrid.Step(cell, dir);
+            if (!map.InMap(n) || map.HasBits(n, GridBits.Water)) continue;
+            int slope = map.SlopeClassFrom(average, n);
+            if (slope > limit || slope < -limit) return false;
+        }
+        return true;
+    }
+
+    // rule 8's spacing: null when a cell of the spiral lies outside the map, false when one is the anchor of a building whose
+    // class has a clearance too
+    bool? HasClearance(PlacementClass c, MapPos cell, bool ignoreCentre)
+    {
+        bool skip = ignoreCentre;
+        bool clear = true;
+        foreach (var n in HexGrid.SpiralWalk(cell, c.Clearance))
+        {
+            if (skip) { skip = false; continue; }
+            if (!map.InMap(n)) return null;
+            if (clear && BuildingTypeAt(n) is { } other && Classes.ClassOf(other.Size).Clearance > 0)
+            {
+                if (!WaiverPossible) return false;
+                clear = false;
+            }
+        }
+        return clear;
+    }
+
+    // rule 9: null when a cell of the spiral lies outside the map, false when one's slope class is beyond the limit
+    bool? LevelSlopeWithin(PlacementClass c, MapPos cell, int average, int limit)
+    {
+        bool centre = true;
+        bool within = true;
+        foreach (var n in HexGrid.SpiralWalk(cell, c.LevelRadius))
+        {
+            if (centre) { centre = false; continue; }
+            if (!map.InMap(n)) return null;
+            int slope = map.SlopeClassFrom(average, n);
+            if (within && (slope > limit || slope < -limit))
+            {
+                if (!WaiverPossible) return false;
+                within = false;
+            }
+        }
+        return within;
+    }
+
+    // a layer of map.siteTest may waive a failed rule, so a rule whose failure would end the test with the original's
+    // verdict reads on to tell a cell outside the map (never waived) from the failure
+    bool WaiverPossible
+    {
+        get
+        {
+            if (!siteTestResolved)
+            {
+                var slot = map.World.Rules.Slot<ISiteTestRule>();
+                siteTest = slot.IsBase ? null : slot.Top;
+                siteTestResolved = true;
+            }
+            return siteTest is not null;
+        }
     }
 
     /// <summary>
@@ -380,18 +448,23 @@ public sealed class GameQuery
     /// <paramref name="ring"/> times in each direction 0..5; the first step happens before the loop and the last (back onto the
     /// corner) ends it untested, so <c>6 · ring − 1</c> cells are tested (17 of ring 3).
     /// </summary>
-    bool RingSlopeWithin(MapPos cell, int ring, int average, int limit)
+    bool? RingSlopeWithin(MapPos cell, int ring, int average, int limit)
     {
         var p = HexGrid.Step(cell, 4, ring);
         int steps = 6 * ring - 1;
+        bool within = true;
         for (int step = 0; step < steps; step++)
         {
             p = HexGrid.Step(p, step / ring);
-            if (!map.InMap(p)) return false;
+            if (!map.InMap(p)) return null;
             int slope = map.SlopeClassFrom(average, p);
-            if (slope > limit || slope < -limit) return false;
+            if (within && (slope > limit || slope < -limit))
+            {
+                if (!WaiverPossible) return false;
+                within = false;
+            }
         }
-        return true;
+        return within;
     }
 
     /// <summary>
@@ -406,6 +479,7 @@ public sealed class GameQuery
     /// </summary>
     public uint ComputeCellFlags(MapPos cell, int player)
     {
+        if (WaiverPossible) return ComputeCellFlagsWaived(cell, player);
         if (OwnerAt(cell) != player) return 0;
         uint flags = 0;
         var classes = Classes;
@@ -415,16 +489,55 @@ public sealed class GameQuery
             uint entrance = map.GridStateAt(flagCell);
             Averages averages = default;
             foreach (var c in classes.Probed)
-                if (c.IsEntranceGround(entrance) && FitsGround(c, cell, player, false, -1, false, ref averages))
+                if (c.IsEntranceGround(entrance) && FitsGround(c, cell, player, false, -1, false, ref averages, (int)c.Plot))
                 {
                     flags = c.Plot;
                     break;
                 }
             foreach (var c in classes.OnTheirOwn)
-                if (c.IsEntranceGround(entrance) && FitsGround(c, cell, player, false, -1, false, ref averages)) flags |= c.Plot;
+                if (c.IsEntranceGround(entrance) && FitsGround(c, cell, player, false, -1, false, ref averages, (int)c.Plot)) flags |= c.Plot;
         }
         if (CanPlaceFlagAt(cell, player)) flags += PlacementClassSet.FlagBit;
         if ((flags & classes.MilitaryMarks) != 0 && HasNoTerritoryBuildingWithinRadius4(cell)) flags += PlacementClassSet.MilitaryBit;
         return flags;
+    }
+
+    // ComputeCellFlags while a layer of map.siteTest may waive a failed sub-test: the shared rules 1, 3 and 4 asked per
+    // class (a waiver names the class), the military mark's spacing too; the same flags as the original's pass otherwise
+    uint ComputeCellFlagsWaived(MapPos cell, int player)
+    {
+        bool owner = OwnerAt(cell) == player;
+        uint flags = 0;
+        var classes = Classes;
+        var flagCell = HexGrid.Step(cell, 1);
+        if (map.InMap(flagCell))
+        {
+            uint entrance = map.GridStateAt(flagCell);
+            bool open = IsOpenAround(cell, false), takes = HasOrTakesFlag(flagCell, player, false);
+            Averages averages = default;
+            foreach (var c in classes.Probed)
+                if (FitsSharedRules(c, cell, player, owner, open, takes, entrance) && FitsGround(c, cell, player, false, -1, false, ref averages, (int)c.Plot))
+                {
+                    flags = c.Plot;
+                    break;
+                }
+            foreach (var c in classes.OnTheirOwn)
+                if (FitsSharedRules(c, cell, player, owner, open, takes, entrance) && FitsGround(c, cell, player, false, -1, false, ref averages, (int)c.Plot))
+                    flags |= c.Plot;
+        }
+        if (owner && CanPlaceFlagAt(cell, player)) flags += PlacementClassSet.FlagBit;
+        if ((flags & classes.MilitaryMarks) != 0
+            && (HasNoTerritoryBuildingWithinRadius4(cell) || Waived(SiteTests.MilitarySpacing, classes.ClassOf((int)flags), cell, player, (int)flags)))
+            flags += PlacementClassSet.MilitaryBit;
+        return flags;
+    }
+
+    // rules 1, 3 and 4 of a class with their waivers
+    bool FitsSharedRules(PlacementClass c, MapPos cell, int player, bool owner, bool open, bool takes, uint entrance)
+    {
+        int size = (int)c.Plot;
+        if (!owner && !Waived(SiteTests.Territory, c, cell, player, size)) return false;
+        if ((!c.IsEntranceGround(entrance) || !takes) && !Waived(SiteTests.Entrance, c, cell, player, size)) return false;
+        return open || Waived(SiteTests.OpenAround, c, cell, player, size);
     }
 }

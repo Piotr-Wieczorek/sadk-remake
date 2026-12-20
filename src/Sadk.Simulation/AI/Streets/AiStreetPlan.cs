@@ -283,20 +283,12 @@ public sealed class AiStreetPlan : IAStarStepCost
     {
         if (arg == 0 && !grid.IsWalkable(b) && b != q.From) return -1;
         int ha = grid.VertexHeight(grid.CenterOf(a)), hb = grid.VertexHeight(grid.CenterOf(b));
-        int ab = WalkCost(SlopeRules.SlopeClass(hb - ha)) + (grid.HasDepositBit(b) ? 2 : 0);
+        var walk = grid.Walk;
+        int ab = walk.StepCost(SlopeRules.SlopeClass(hb - ha), grid.HasDepositBit(b));
         // the way back adds its −1 as a cost (S 005894a0 adds the second answer unchecked)
         if (arg == 0 && !grid.IsWalkable(a) && a != q.From) return ab - 1;
-        return ab + WalkCost(SlopeRules.SlopeClass(ha - hb)) + (grid.HasDepositBit(a) ? 2 : 0);
+        return ab + walk.StepCost(SlopeRules.SlopeClass(ha - hb), grid.HasDepositBit(a));
     }
-
-    // FreeWalkStepCost's cost of a slope class
-    static int WalkCost(int slopeClass) => slopeClass switch
-    {
-        -3 => 7,
-        -2 => 5,
-        -1 => 4,
-        _ => 3,
-    };
 
     /// <summary>
     /// <c>GetStepCostWaterCell</c> S 005896d0: of the six neighbours of the cell (from the direction-4 neighbour, then one step
@@ -443,7 +435,7 @@ public sealed class AiStreetPlan : IAStarStepCost
         {
             var step = new StreetStep(SlopeRules.CellSlopeClass(grid, grid, a, b), SlopeRules.CellSlopeClass(grid, grid, b, a),
                 grid.IsWater(a) || grid.IsWater(b));
-            total += StreetLength.StepTerm(step);
+            total += grid.Walk.StepTerm(step);
         }
         // a valid plan's walk reached its end (PlanPath walked it first)
         if (!walk.Reached) throw new InvalidOperationException("the AI street path walk did not reach its end");

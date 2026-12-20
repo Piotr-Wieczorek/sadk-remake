@@ -78,13 +78,21 @@ public sealed partial class StreetNetSystem
     /// </summary>
     public FlagSearchStamps SearchStamps { get; } = new();
 
+    /// <summary>
+    /// The match's link answers (<c>net.routing</c>, <see cref="NetLinkCosts"/>), taken when the net starts: every search of
+    /// the net and the computer players' route estimates ask them.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public NetLinkCosts LinkCosts { get; private set; }
+
     // the flag graph changed (a link, a street's length, a continent re-flood): a repeated plan is planned anew
     void TopologyChanged() => topologyVersion++;
 
     public override void Start(MatchSetup setup)
     {
         SetHooks(World.Systems.OfType<IStreetNetHooks>().ToArray());
-        finder = new FlagPathFinder<Flag, Street>(SearchStamps.Reset);
+        LinkCosts = NetLinkCosts.Of(World);
+        finder = new FlagPathFinder<Flag, Street, NetLinkCosts>(SearchStamps.Reset, LinkCosts);
         // NNet::System::InitPathFinder S 00663d10 creates the finder, sets the initialised byte (+0x04 = 1), clears +0x1cc and
         // marks the continent index in use (NetContinentIds +4 = 1)
         Initialised = true;
@@ -182,6 +190,7 @@ public sealed partial class StreetNetSystem
     /// <c>NNet::Street::ctor</c> S 00669cd0: owner and type, one id drawn, the first cell appended with notification,
     /// <c>usable[0]</c> = a carrier slot valid or a kind without carriers (<see cref="StreetKind.UsesCarriers"/>: the sea
     /// street), <c>usable[1]</c> = 1. Not registered, not attached.
+    /// [decision: closed — a step of BuildStreet and the split, which a mod calls]
     /// </summary>
     Street NewStreet(int player, MapPos first, StreetType type)
     {
@@ -204,6 +213,7 @@ public sealed partial class StreetNetSystem
     /// segment (<see cref="StreetTerrain.SetElevationAlongStreet"/>; a kind that shapes the ground,
     /// <see cref="StreetKind.ShapesGround"/>), "added" when notifying an attached street. A ship route
     /// (<see cref="StreetKind.IsRoute"/>: the sea street) never touches the map or raises events here.
+    /// [decision: closed — a step of BuildStreet, which a mod calls]
     /// </summary>
     internal void AppendCell(Street street, MapPos cell, bool notify)
     {
@@ -226,12 +236,16 @@ public sealed partial class StreetNetSystem
 
     /// <summary>
     /// <c>Street::UpdateLength</c> S 00668f90 (<see cref="StreetLength"/>): the float32 sum over consecutive cells of
-    /// <c>1 / f(a→b) + 1 / f(b→a)</c>, truncated once.
+    /// <c>1 / f(a→b) + 1 / f(b→a)</c>, truncated once; the factors are the world's walking table (<c>terrain.walk</c>,
+    /// <see cref="MapSystem.Walk"/>). The net measures a street when it is built or split; a mod that changes the ground under
+    /// a street measures it again with this (the length is a cache of its path and the ground, saved with it).
     /// </summary>
-    void UpdateLength(Street street)
+    [ModApi(Since = "0.4")]
+    public void UpdateLength(Street street)
     {
         TopologyChanged();
         var grid = Map.Grid;
+        var walk = Map.Walk;
         var path = street.Path;
         float total = 0f;
         for (int i = 1; i < path.Count; i++)
@@ -240,7 +254,7 @@ public sealed partial class StreetNetSystem
             var b = MapGrid.Of(path[i]);
             var step = new StreetStep(SlopeRules.CellSlopeClass(grid, grid, a, b), SlopeRules.CellSlopeClass(grid, grid, b, a),
                 grid.IsWater(a) || grid.IsWater(b));
-            total += StreetLength.StepTerm(step);
+            total += walk.StepTerm(step);
         }
         street.Length = (int)total;
     }
@@ -251,6 +265,7 @@ public sealed partial class StreetNetSystem
     /// <c>StreetMapUpdater::AddToMap</c> S 006710a0: for every path cell the street bit 0x2 where
     /// <see cref="ShouldUpdateCellGridState"/> holds and the id in object layer 2 where <see cref="ShouldOwnStreetLayerCell"/>
     /// holds.
+    /// [decision: closed — a step of BuildStreet and the split, which a mod calls]
     /// </summary>
     void AddToMap(Street street)
     {
@@ -263,6 +278,7 @@ public sealed partial class StreetNetSystem
 
     /// <summary>
     /// <c>StreetMapUpdater::RemoveFromMap</c> S 00670fe0: the same cells cleared.
+    /// [decision: closed — a step of RemoveStreet and the split, which a mod calls]
     /// </summary>
     void RemoveFromMap(Street street)
     {
@@ -277,6 +293,7 @@ public sealed partial class StreetNetSystem
     /// <c>StreetMapUpdater::ShouldUpdateCellGridState</c> S 00670d40: on the first cell, with no start flag the cell's
     /// current bit; not when the start flag has another non-sea street or another owner; on the last cell not when the end
     /// flag has another non-sea street; never when layer 2 holds another valid street.
+    /// [decision: closed — a step of the street's map writes under BuildStreet and RemoveStreet]
     /// </summary>
     bool ShouldUpdateCellGridState(Street street, MapPos cell)
     {
@@ -294,6 +311,7 @@ public sealed partial class StreetNetSystem
     /// <summary>
     /// <c>StreetMapUpdater::ShouldOwnStreetLayerCell</c> S 00670e80: never the first cell, always an inner cell, the last cell
     /// only while there is no end flag and no other street holds it.
+    /// [decision: closed — a step of the street's map writes under BuildStreet and RemoveStreet]
     /// </summary>
     bool ShouldOwnStreetLayerCell(Street street, MapPos cell)
     {
@@ -304,10 +322,16 @@ public sealed partial class StreetNetSystem
         return MapEndFlag(street) is null && !other;
     }
 
-    // StreetMapUpdater::GetStartFlag S 00670cb0: the reference, else the flag on path[0] whoever owns it
+    /// <summary>
+    /// StreetMapUpdater::GetStartFlag S 00670cb0: the reference, else the flag on path[0] whoever owns it.
+    /// [decision: closed — a step of the street's map writes under BuildStreet and RemoveStreet]
+    /// </summary>
     Flag? MapStartFlag(Street street) => street.Start ?? FlagAt(street.Path[0]);
 
-    // StreetMapUpdater::GetEndFlag S 00670d00: the reference, else the owner's flag on the last cell
+    /// <summary>
+    /// StreetMapUpdater::GetEndFlag S 00670d00: the reference, else the owner's flag on the last cell.
+    /// [decision: closed — a step of the street's map writes under BuildStreet and RemoveStreet]
+    /// </summary>
     Flag? MapEndFlag(Street street) => street.End ?? FindFlagAt(street.Owner, street.LastCell);
 
     // ── Building a street (§3.2) ───────────────────────────────────────────────────────────────────────────────────
@@ -328,6 +352,7 @@ public sealed partial class StreetNetSystem
     /// <summary>
     /// <c>StreetConstructorStreet::AddPoints</c> S 006688d0: the cells after the first appended to the street under
     /// construction without notification, inside one map-update batch, each reported to it.
+    /// [decision: closed — a step of BuildStreet, which a mod calls]
     /// </summary>
     internal void AddPoints(Street street, IReadOnlyList<MapPos> points)
     {
@@ -382,6 +407,7 @@ public sealed partial class StreetNetSystem
     /// <summary>
     /// <c>NNet::System::AttachStreetToFlags</c> S 006662f0: the owner's flags on the first and the last cell (a missing one
     /// made with the flag constructor and registered: no split, no harbour link), then <see cref="LinkFlags"/>.
+    /// [decision: closed — one side of the street-flag link that BuildStreet and RemoveStreet set whole]
     /// </summary>
     void AttachStreetToFlags(Street street)
     {
@@ -402,7 +428,10 @@ public sealed partial class StreetNetSystem
         //        its carrier at once); the editor is not built, so the branch is not ported
     }
 
-    // MapUpdateBatch::RemoveObstructedDoodadsAtCell S 00532280 and InvalidateConstructionAroundCell S 00532400
+    /// <summary>
+    /// MapUpdateBatch::RemoveObstructedDoodadsAtCell S 00532280 and InvalidateConstructionAroundCell S 00532400.
+    /// [decision: closed — a step of the street's map writes under BuildStreet]
+    /// </summary>
     void ReportCell(MapPos cell)
     {
         World.MapBatch.MarkDoodads(new GridRect(cell.X, cell.Y, cell.X, cell.Y));
@@ -438,6 +467,7 @@ public sealed partial class StreetNetSystem
     /// the second unlinked with their packages discarded (batch editing removes the settlers instead: a <c>[TODO]</c>); both flags
     /// unlinked when the start flag reference is valid; off the map (not a sea street); every pending order removed; the
     /// ship route unlinked (<see cref="IStreetNetHooks.SeaStreetRemoved"/>).
+    /// [decision: closed — the last step of RemoveStreet, which a mod calls]
     /// </summary>
     void DestroyStreet(Street street)
     {

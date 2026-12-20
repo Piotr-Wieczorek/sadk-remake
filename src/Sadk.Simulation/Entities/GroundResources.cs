@@ -62,16 +62,39 @@ public static class GroundResources
     }
 
     /// <summary>
-    /// <c>MapModifier::ConsumeResourceAtCell</c> S 00674650: only when the cell holds the type and is not unlimited: one unit
-    /// less while the amount is positive (capped at 7), and at 0 the cell is empty.
+    /// <c>MapModifier::ConsumeResourceAtCell</c> S 00674650: only when the cell holds the type, one unit is taken: the cell
+    /// holds what <c>map.resourceConsume</c> answers (<see cref="IResourceConsumeRule"/>; the original's: not when it is
+    /// unlimited, else one unit less while the amount is positive (capped at 7), and at 0 the cell is empty).
     /// </summary>
     [ModApi]
     public static void ConsumeResourceAt(this MapSystem map, MapPos cell, int type)
     {
         var r = map.ResourceAt(cell);
-        if (r.Type == -1 || r.Type != type || r.Amount == Unlimited) return;
+        if (r.Type == -1 || r.Type != type) return;
+        var slot = map.World.Rules.Slot<IResourceConsumeRule>();
+        if (slot.IsBase)
+        {
+            if (r.Amount == Unlimited) return;
+            Set(map, cell, OriginalConsume(r));
+            return;
+        }
+        var after = slot.Top.After(new ResourceConsumeQuery(cell, r));
+        bool empty = after.Amount == 0 && after.Type == -1;
+        if (!empty && (after.Type == -1 || after.Amount != Unlimited && (after.Amount < 1 || after.Amount > Cap)))
+            throw new InvalidOperationException($"map.resourceConsume answered {after} for cell {cell}: empty is {{0, -1}}, else an amount of 1..{Cap} or {Unlimited} with a type");
+        if (after != r) Set(map, cell, after);
+    }
+
+    /// <summary>
+    /// The original's consume of one unit (S 00674650, <see cref="CoreGameResourceConsume"/>): an unlimited cell unchanged;
+    /// one unit less while the amount is positive (capped at <see cref="Cap"/>); at 0 the cell is empty.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static CellResource OriginalConsume(CellResource r)
+    {
+        if (r.Amount == Unlimited) return r;
         int amount = r.Amount > 0 ? Math.Min(Cap, r.Amount - 1) : r.Amount;
-        Set(map, cell, new CellResource(amount, amount == 0 ? -1 : r.Type));
+        return new CellResource(amount, amount == 0 ? -1 : r.Type);
     }
 
     /// <summary>

@@ -1015,6 +1015,20 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
   or upgrade also levels the anchor's six neighbour cells to the anchor's height; core.game levels them for every large
   type (the original for the size mask 4 alone, not the fortresses' 0x44, S 00567f70); a layer that answers yes for a mine
   levels the ground its house stands on, the neighbour cells' with it;
+- `map.cellOwner` (`ICellOwnerRule`, base `CoreGameCellOwner`, layer `CellOwnerLayer`; since 0.4): which player owns a
+  cell after a territory source came or went (`CellOwnerQuery`: the cell and the sources in the original's order; the
+  original's formula is `MapSystem.ComputeCellOwner`). An area's and the whole map's recomputation resolve it once and ask
+  it for every cell they recompute; an answer is −1 or a player slot;
+- `map.resourceConsume` (`IResourceConsumeRule`, base `CoreGameResourceConsume`, layer `ResourceConsumeLayer`; since
+  0.4): what a cell of ground resources holds after one unit was taken (a mine's or a fisher's product; the original's is
+  `GroundResources.OriginalConsume`: an unlimited cell unchanged, else one unit less, empty at 0), so a cell can last
+  longer, never run dry or turn into another resource;
+- `map.siteTest` (`ISiteTestRule`, base `CoreGameSiteTest`, layer `SiteTestLayer`; since 0.4): whether a building site that
+  fails one of the original's sub-tests (`SiteTests`: territory, the territory buildings' spacing of 4 cells, the entrance,
+  the open neighbours, the neighbours' slope, the mine's anchor, the footprint, the clearance and its ring, the levelling
+  slope, the shore) is good all the same (`Waives`); the placement test and the construction flags ask it alike, only for a
+  sub-test that failed and only while a mod layers the rule. It widens what the original allows; a type's placement rules
+  forbid more, and a class's own values (footprint, slope limit, clearance) are its placement class's;
 - `map.patternFlush` (`IPatternFlushRule`, base `CoreGamePatternFlush`): the cells whose construction flags are recomputed
   after a map script exchanged patterns: 4 cells on every side in core.game (the original reaches 4 cells towards the
   origin only, S 006730e0);
@@ -1025,11 +1039,26 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
   and its running traffic average;
 - `movement.stepSpeed` (`IStepSpeedRule`): a step's slope factor and speed, asked at every step start with the walker's
   owner, tribe, kind and, for a street carrier on his own street, that street's type;
+- `terrain.walk` (`ITerrainWalkRule`, base `CoreGameTerrainWalk`, layer `TerrainWalkLayer`; since 0.4): the speed factor of
+  a step of each slope class (`SpeedFactor`: 0.8, 0.6, 0.4 uphill in the original) and the free walkers' path search cost of
+  one (`StepCost`: 3, 4, 5, 7 for the walker going up, 2 more onto a deposit cell), asked once when a world is built into its
+  table (`MapSystem.Walk`, a `TerrainWalk`). One table for everything that walks: the settlers' steps (their
+  `movement.stepSpeed` gets the table's factor), a street's length (so its route cost follows), and every path search on the
+  free walkers' cost (settlers, soldiers, animals, the street search, the computer players' estimates). The slope classes
+  stay the original's thresholds;
 - `net.streetSplit` (`IStreetSplitRule`, base `CoreGameStreetSplit`): the type both halves get when a flag placed on a
   street splits it; core.game keeps the kind of a street that takes flags, so a paved street's halves are paved (land in the
   original, S 00666900);
 - `net.waterStreet` (`IWaterStreetRule`, base `OriginalWaterStreet`): which water cells a water street crosses
   (`AllowsCell`, the original's shallow-water test) and how long its crossing may be (`AllowsLength`, any in the original);
+- `net.routing` (`IRoutingRule`, base `CoreGameRouting`, layer `RoutingLayer`; since 0.4): which streets the flag graph
+  search may step over (`Usable`) and what a step costs (`LinkCost`) for every search of the street net: a package's next
+  hop, the path costs the dispatcher ranks suppliers by, a settler's street walk, the computer players' route estimates.
+  The query names the street (`IStreetView`) and the step's two flags in its direction, so a layer can make a street
+  one-way, a toll street dearer or a busy street dearer still; `Busy` is the original's carrier penalty (the goods net,
+  every carrier with a package in hand: three times the length), `Preferred` the walker's own street (cost 1). A cost is
+  never negative and must not change while nothing it reads changes (the route is walked back by asking again). While no mod
+  layers it, the searches ask the original's answers directly (`NetLinkCosts`, `StreetNetSystem.LinkCosts`);
 - `victory.condition` (`IVictoryConditionRule`): which victory condition a match runs (below, "Victory conditions");
 - `ai.goodPriority`, `ai.producer`, `ai.attack`, `ai.strength`: the computer players' (below, "Computer players");
 - `transport.flagOverflow` (`IFlagOverflowRule`): how many packages a flag holds beyond its six stacks (0 in the original):
@@ -1988,6 +2017,42 @@ events above. The operations the other systems call are the village's marked sur
 `CancelOrdersForGood`, `FindSupplierBuilding`, `GetSupplyStatus`, `SpawnSettlerOfGood`, `SpawnStockedSoldier`,
 `LinkWorker`, `UnlinkWorker`, `LinkBuilder`, `SpawnWorker`, `SetProductionEnabled`, `PostMessage`, `PostMilitaryMessage`;
 a command about a building checks it with `VillageCommandChecks.Exists`.
+
+### Animals
+
+What an animal does each tick is a named piece of core.game (`Core.Game.Entities`, since 0.4): `animal.wild` (`WildAnimal`,
+registry `animalBehaviour`, `AnimalBehaviourNames`), the original's state machine (`NResources::Animal::Update` S 005420c0)
+with one virtual handler per state: `OnIdle`, `OnWantsToRoam` (the roam scheduler, then `Roam`, the roam search),
+`OnWalking`, `OnDying`, `OnJustSpawned`, `OnDisappearing` (true: the animal is erased). Register a class under
+`animal.wild` to change every animal of the original's data (with a constructor taking `IAnimalBehaviour` it wraps the one
+before it and keeps that one's steps), or under a name of your own that an animal type names in its definition
+(`<Behaviour use="mymod.herd"/>`, `AnimalDef.Behaviour`). A state of your own is a `ModState`: enter it from an overridden
+handler (`ResourceSystem.SetAnimalState` announces it as a state change), handle it in an override of `UpdateState` and pass
+every other state to the base; what it needs to count lives on the animal (`Counter`, `TimeStamp`) or in a component of
+the animal. What the steps call is the resource system's marked surface: `UpdateMovement`, `StartWalk`, `Roam`,
+`AnimalsAt`, `AnimalTime`, `Kill`, `SpawnAnimal`, `EraseAnimal`, the roam scheduler's `RoamTurn` and
+`RoamSearchesThisTick`.
+
+```csharp
+[SlotImplementation(AnimalBehaviourNames.Wild)]                         // an animal grazes where its walk ended
+public sealed class GrazingAnimal(IAnimalBehaviour below) : WildAnimal(below)
+{
+    public static readonly ModState Grazing = new("mymod.grazing");
+
+    protected override void OnWalking(in AnimalContext c)
+    {
+        base.OnWalking(c);
+        if (c.Animal.State == AnimalStates.Idle) c.Resources.SetAnimalState(c.Animal, Grazing);
+    }
+
+    protected override bool UpdateState(in AnimalContext c, int state)
+    {
+        if (state != Grazing) return base.UpdateState(c, state);
+        if (--c.Animal.Counter < 0) (c.Animal.Counter, c.Animal.State) = (0, AnimalStates.Idle);
+        return false;
+    }
+}
+```
 
 ### Carriers
 
@@ -3366,31 +3431,41 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `RouteLeg` (since 0.3), `RouteSearch` (since 0.3), `SpawnPointEditKind` (since 0.3)
 - `Core.Game.Entities`: `AmbientAdded` (since 0.3), `AmbientRemoved` (since 0.3), `AmbientSystem.Add` (since 0.3),
   `AmbientSystem.FindAt` (since 0.3), `AmbientSystem.Insert` (since 0.3), `AmbientSystem.RemoveAt` (since 0.3),
-  `AmbientSystem.RemoveIndex` (since 0.3), `Animal`, `CoreGamePatternFlush` (since 0.3), `DoodadSystem.Add`,
-  `DoodadSystem.ById`, `DoodadSystem.FindAt`, `DoodadSystem.FindAtCell`, `DoodadSystem.Obstructed` (since 0.3),
+  `AmbientSystem.RemoveIndex` (since 0.3), `Animal`, `AnimalBehaviourNames` (since 0.4), `AnimalContext` (since 0.4),
+  `CoreGamePatternFlush` (since 0.3), `CoreGameResourceConsume` (since 0.4), `DoodadSystem.Add`, `DoodadSystem.ById`,
+  `DoodadSystem.FindAt`, `DoodadSystem.FindAtCell`, `DoodadSystem.Obstructed` (since 0.3),
   `DoodadSystem.Reattach` (since 0.3), `DoodadSystem.Remove`, `GroundResources.AddResourceAt`,
   `GroundResources.CanHoldResourceAt`, `GroundResources.Cap`, `GroundResources.ConsumeAnyResourceAt`,
-  `GroundResources.ConsumeResourceAt`, `GroundResources.FindNearestResourceCell`, `GroundResources.Unlimited`,
-  `IPatternFlushRule`, `MapEntity`, `PatternFlushLayer`, `PatternFlushQuery`, `ResourceSystem.AnimalById`,
-  `ResourceSystem.AnimalsAt`, `ResourceSystem.CanPlaceDepositAt`, `ResourceSystem.CanPlaceDepositWithClearance`,
-  `ResourceSystem.CreateDeposit`, `ResourceSystem.DepositAt`, `ResourceSystem.DepositById`,
-  `ResourceSystem.DetachAnimal` (since 0.3), `ResourceSystem.DetachDeposit` (since 0.3), `ResourceSystem.EraseAnimal`,
-  `ResourceSystem.FindHuntableAnimalAt`, `ResourceSystem.FindNearestFreeDeposit`,
-  `ResourceSystem.FindNearestHuntableAnimal`, `ResourceSystem.HarvestDepositAt`, `ResourceSystem.IsDiggable`,
-  `ResourceSystem.Kill`, `ResourceSystem.KillDepositAt`, `ResourceSystem.PerTickOf` (since 0.3),
-  `ResourceSystem.ReattachAnimal` (since 0.3), `ResourceSystem.ReattachDeposit` (since 0.3),
-  `ResourceSystem.RemoveDepositAt`, `ResourceSystem.SpawnAnimal`, `ResourceSystem.SpawnAnimalWalking`,
-  `SpawnPointSystem.AddSpawn` (since 0.3), `SpawnPointSystem.DetachSpawn` (since 0.3),
-  `SpawnPointSystem.FindSpawnAt` (since 0.3), `SpawnPointSystem.ReattachSpawn` (since 0.3)
-- `Core.Game.Map`: `CoreGameLargePlot` (since 0.4), `CoreGameMediumPlot` (since 0.4), `CoreGameMinePlot` (since 0.4),
-  `CoreGameShipPlot` (since 0.4), `CoreGameSmallPlot` (since 0.4), `EntityTurned` (since 0.3),
-  `FixedTribes` (since 0.3), `FootprintWalk` (since 0.4), `GameQuery.AllOwnedBy` (since 0.3),
-  `GameQuery.CanPlaceBuildingAt`, `GameQuery.CanPlaceBuildingTypeAt`, `GameQuery.HasNoTerritoryBuildingWithinRadius4`,
-  `GivenDirections` (since 0.3), `IPlacementClass` (since 0.4), `MapDirections` (since 0.3),
-  `MapInfoState.FixedTribeSlots` (since 0.3), `MapPoint` (since 0.3), `MapPoints` (since 0.3),
-  `MapPointsChanged` (since 0.3), `MapSystem`, `PlacementClass` (since 0.4), `PlacementClassKind` (since 0.4),
-  `PlacementClassNames` (since 0.4), `PlacementClassSet` (since 0.4)
-- `Core.Game.Map.Kernels`: `AStarQuery` (since 0.4), `IAStarStepCost` (since 0.4)
+  `GroundResources.ConsumeResourceAt`, `GroundResources.FindNearestResourceCell`,
+  `GroundResources.OriginalConsume` (since 0.4), `GroundResources.Unlimited`, `IAnimalBehaviour` (since 0.4),
+  `IPatternFlushRule`, `IResourceConsumeRule` (since 0.4), `MapEntity`, `PatternFlushLayer`, `PatternFlushQuery`,
+  `ResourceConsumeLayer` (since 0.4), `ResourceConsumeQuery` (since 0.4), `ResourceSystem.AnimalById`,
+  `ResourceSystem.AnimalTime` (since 0.4), `ResourceSystem.AnimalsAt`, `ResourceSystem.BehaviourOf` (since 0.4),
+  `ResourceSystem.CanPlaceDepositAt`, `ResourceSystem.CanPlaceDepositWithClearance`, `ResourceSystem.CreateDeposit`,
+  `ResourceSystem.DepositAt`, `ResourceSystem.DepositById`, `ResourceSystem.DetachAnimal` (since 0.3),
+  `ResourceSystem.DetachDeposit` (since 0.3), `ResourceSystem.EraseAnimal`, `ResourceSystem.FindHuntableAnimalAt`,
+  `ResourceSystem.FindNearestFreeDeposit`, `ResourceSystem.FindNearestHuntableAnimal`,
+  `ResourceSystem.HarvestDepositAt`, `ResourceSystem.IsDiggable`, `ResourceSystem.Kill`, `ResourceSystem.KillDepositAt`,
+  `ResourceSystem.PerTickOf` (since 0.3), `ResourceSystem.ReattachAnimal` (since 0.3),
+  `ResourceSystem.ReattachDeposit` (since 0.3), `ResourceSystem.RemoveDepositAt`, `ResourceSystem.Roam` (since 0.4),
+  `ResourceSystem.SetAnimalState` (since 0.4), `ResourceSystem.SpawnAnimal`, `ResourceSystem.SpawnAnimalWalking`,
+  `ResourceSystem.StartWalk` (since 0.4), `ResourceSystem.UpdateAnimal` (since 0.4),
+  `ResourceSystem.UpdateMovement` (since 0.4), `SpawnPointSystem.AddSpawn` (since 0.3),
+  `SpawnPointSystem.DetachSpawn` (since 0.3), `SpawnPointSystem.FindSpawnAt` (since 0.3),
+  `SpawnPointSystem.ReattachSpawn` (since 0.3), `WildAnimal` (since 0.4)
+- `Core.Game.Map`: `CellOwnerLayer` (since 0.4), `CellOwnerQuery` (since 0.4), `CoreGameCellOwner` (since 0.4),
+  `CoreGameLargePlot` (since 0.4), `CoreGameMediumPlot` (since 0.4), `CoreGameMinePlot` (since 0.4),
+  `CoreGameShipPlot` (since 0.4), `CoreGameSiteTest` (since 0.4), `CoreGameSmallPlot` (since 0.4),
+  `CoreGameTerrainWalk` (since 0.4), `EntityTurned` (since 0.3), `FixedTribes` (since 0.3), `FootprintWalk` (since 0.4),
+  `GameQuery.AllOwnedBy` (since 0.3), `GameQuery.CanPlaceBuildingAt`, `GameQuery.CanPlaceBuildingTypeAt`,
+  `GameQuery.HasNoTerritoryBuildingWithinRadius4`, `GivenDirections` (since 0.3), `ICellOwnerRule` (since 0.4),
+  `IPlacementClass` (since 0.4), `ISiteTestRule` (since 0.4), `ITerrainWalkRule` (since 0.4),
+  `MapDirections` (since 0.3), `MapInfoState.FixedTribeSlots` (since 0.3), `MapPoint` (since 0.3),
+  `MapPoints` (since 0.3), `MapPointsChanged` (since 0.3), `MapSystem`, `PlacementClass` (since 0.4),
+  `PlacementClassKind` (since 0.4), `PlacementClassNames` (since 0.4), `PlacementClassSet` (since 0.4),
+  `SiteTestLayer` (since 0.4), `SiteTestQuery` (since 0.4), `SiteTests` (since 0.4), `TerrainWalkLayer` (since 0.4),
+  `TerrainWalkQuery` (since 0.4), `TerrainWalks` (since 0.4)
+- `Core.Game.Map.Kernels`: `AStarQuery` (since 0.4), `IAStarStepCost` (since 0.4), `TerrainWalk` (since 0.4)
 - `Core.Game.MapScript`: `MapComputer` (since 0.3), `MapQuest` (since 0.3), `MapScript` (since 0.3), `MapScriptLibrary`,
   `PlaceSize` (since 0.3), `QuestSlot`, `QuestSlots`, `Scene` (since 0.3)
 - `Core.Game.Military`: `AttackDispatch.CachedPathLength`, `AttackDispatch.CountAttackersByKind` (since 0.4),
@@ -3428,14 +3503,17 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ShipCargo.UnloadOnePackage`, `ShipCargo.UnloadStep`, `ShipCompleted`, `ShipExpedition`, `ShipFerry`,
   `ShipMoveStates`, `ShipMovement`, `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`, `ShipType` (since 0.4)
 - `Core.Game.Net`: `CoreGameLandStreet` (since 0.4), `CoreGameLandStreetSearch` (since 0.4),
-  `CoreGameSeaStreet` (since 0.4), `CoreGameSeaStreetSearch` (since 0.4), `CoreGameStreetSplit` (since 0.3),
-  `CoreGameStreetUpgrade` (since 0.3), `CoreGameUpgradedStreet` (since 0.4), `CoreGameWaterStreet` (since 0.4),
-  `CoreGameWaterStreetSearch` (since 0.4), `Flag`, `IStreetKind` (since 0.4), `IStreetSearchRule` (since 0.4),
-  `IStreetSplitRule`, `IStreetUpgradeRule`, `IWaterStreetRule`, `OriginalWaterStreet`, `Street`,
-  `StreetKind` (since 0.4), `StreetKindNames` (since 0.4), `StreetKindPiece` (since 0.4), `StreetKindSet` (since 0.4),
-  `StreetNetSystem`, `StreetPlanner.ctor`, `StreetSearch` (since 0.4), `StreetSplitLayer`, `StreetSplitQuery`,
-  `StreetUpgradeLayer`, `StreetUpgradeQuery`, `WaterStreetCellQuery`, `WaterStreetLayer`, `WaterStreetLengthQuery`
-- `Core.Game.Net.Kernels`: `StreetOrder`, `StreetTraffic`
+  `CoreGameRouting` (since 0.4), `CoreGameSeaStreet` (since 0.4), `CoreGameSeaStreetSearch` (since 0.4),
+  `CoreGameStreetSplit` (since 0.3), `CoreGameStreetUpgrade` (since 0.3), `CoreGameUpgradedStreet` (since 0.4),
+  `CoreGameWaterStreet` (since 0.4), `CoreGameWaterStreetSearch` (since 0.4), `Flag`, `IRoutingRule` (since 0.4),
+  `IStreetKind` (since 0.4), `IStreetSearchRule` (since 0.4), `IStreetSplitRule`, `IStreetUpgradeRule`,
+  `IWaterStreetRule`, `LinkCostQuery` (since 0.4), `LinkUsableQuery` (since 0.4), `NetLinkCosts` (since 0.4),
+  `OriginalWaterStreet`, `RoutingLayer` (since 0.4), `Street`, `StreetKind` (since 0.4), `StreetKindNames` (since 0.4),
+  `StreetKindPiece` (since 0.4), `StreetKindSet` (since 0.4), `StreetNetSystem`, `StreetPlanner.ctor`,
+  `StreetSearch` (since 0.4), `StreetSplitLayer`, `StreetSplitQuery`, `StreetUpgradeLayer`, `StreetUpgradeQuery`,
+  `WaterStreetCellQuery`, `WaterStreetLayer`, `WaterStreetLengthQuery`
+- `Core.Game.Net.Kernels`: `ILinkCosts<TFlag, TStreet>` (since 0.4), `StreetOrder`, `StreetStep` (since 0.4),
+  `StreetTraffic`
 - `Core.Game.ReadModel.Queries`: `AttackAvailability`, `AttackerCounts`, `AttackerCountsAnswer`,
   `FlagOwnerAt` (since 0.3), `FlagRemoveBlockReason`, `HomeBuildingCell` (since 0.3), `NearestBuilding`,
   `NearestBuildingPlace` (since 0.3), `NearestPlaceableCell` (since 0.3), `PlacementRulesRefuse`, `PlannerState`,

@@ -13,7 +13,7 @@ namespace Core.Game.Net;
 /// </summary>
 public sealed partial class StreetNetSystem
 {
-    FlagPathFinder<Flag, Street> finder = null!;
+    FlagPathFinder<Flag, Street, NetLinkCosts> finder = null!;
     readonly PathCostCache cache = new();
 
     /// <summary>
@@ -33,7 +33,7 @@ public sealed partial class StreetNetSystem
     /// <summary>
     /// <see cref="GetFlagPathCost"/> from one flag to each of <paramref name="targets"/> in order, with what those calls leave
     /// (the costs, the cache, the search marks), in one search for all the targets the cache does not answer
-    /// (<see cref="FlagPathFinder{TFlag, TStreet}.GetFlagPathCosts"/>): a building list's nearest building
+    /// (<see cref="FlagPathFinder{TFlag, TStreet, TCosts}.GetFlagPathCosts"/>): a building list's nearest building
     /// (<c>BuildingList_FindNearestConnected</c> S 00557ef0 and its kin) asks it for its candidates. Simulation code only, as
     /// <see cref="GetFlagPathCost"/>.
     /// </summary>
@@ -81,7 +81,10 @@ public sealed partial class StreetNetSystem
 
     // ── StreetRoutePlan::Plan S 007735b0 ───────────────────────────────────────────────────────────────────────────
 
-    // an end of a route: the owner's flag on the cell, or the attached street on the cell represented by its start flag
+    /// <summary>
+    /// An end of a route: the owner's flag on the cell, or the attached street on the cell represented by its start flag.
+    /// [decision: closed — a step of the street route planner; its costs are net.routing's]
+    /// </summary>
     (Flag? Flag, Street? Street) ResolveEnd(int player, MapPos cell)
     {
         if (FindFlagAt(player, cell) is { } f) return (f, null);
@@ -99,13 +102,14 @@ public sealed partial class StreetNetSystem
     /// target-first flag vector: the start flag popped from the back when element <c>n−2</c> is the start street's end flag
     /// <c>+0x58</c>; the target flag erased from the front when the size is above 1 and element 1 is the end street's end flag).
     /// <para>
-    /// The route is read in the finder's target-first list (<see cref="FlagPathFinder{TFlag, TStreet}.CollectPathShared"/>)
+    /// The route is read in the finder's target-first list (<see cref="FlagPathFinder{TFlag, TStreet, TCosts}.CollectPathShared"/>)
     /// from both ends, without a copy. A street walk plans a leg to its route target and then the leg's cells, which plans
     /// again: when that second plan has the same ends and current street and no search ran, no mark was written and the flag
-    /// graph did not change since (<see cref="FlagPathFinder{TFlag, TStreet}.SearchCount"/>,
+    /// graph did not change since (<see cref="FlagPathFinder{TFlag, TStreet, TCosts}.SearchCount"/>,
     /// <see cref="FlagSearchStamps.Version"/>, the net's topology version, the flag count), the search would find the same
     /// route and leave the same marks, so the last plan is returned (the ends are resolved again and must be the same).
     /// </para>
+    /// [decision: closed — a step of the street route planner; its costs are net.routing's]
     /// </summary>
     LegPlan PlanLeg(int player, MapPos from, MapPos to, long currentStreet)
     {
@@ -136,7 +140,7 @@ public sealed partial class StreetNetSystem
         if (fromFlag is null || toFlag is null) return StreetRoutePlan.None;
         if (ReferenceEquals(fromFlag, toFlag)) return PlanSameFlag(fromFlag, fromStreet, toStreet, to);
         var preferred = currentStreet >= 0 ? (ulong?)currentStreet : null;
-        if (!finder.Search(fromFlag, toFlag, FlagPathFinder<Flag, Street>.WalkingNet, false, preferred)) return StreetRoutePlan.None;
+        if (!finder.Search(fromFlag, toFlag, FlagPathFinder<Flag, Street, NetLinkCosts>.WalkingNet, false, preferred)) return StreetRoutePlan.None;
         // target first: the walk starts at route[first] and ends at route[last]
         var route = finder.CollectPathShared();
         int first = route.Count - 1, last = 0;
@@ -152,7 +156,9 @@ public sealed partial class StreetNetSystem
     static bool IsStreetBetween(Street s, Flag a, Flag b) =>
         (ReferenceEquals(s.Start, a) && ReferenceEquals(s.End, b)) || (ReferenceEquals(s.Start, b) && ReferenceEquals(s.End, a));
 
-    // PlanSameFlag S 00773520
+    /// <summary>
+    /// PlanSameFlag S 00773520. [decision: closed — a step of the street route planner; its costs are net.routing's]
+    /// </summary>
     static StreetRoutePlan PlanSameFlag(Flag flag, Street? fromStreet, Street? toStreet, MapPos to)
     {
         if (fromStreet is not null && toStreet is not null && ReferenceEquals(fromStreet, toStreet)) return new(true, 0, MapGrid.Of(to));
@@ -166,6 +172,7 @@ public sealed partial class StreetNetSystem
     /// leg's end. Kind 0 along the shared street; 1 along the start street to the planned flag; 2 along the end street from
     /// its flag to the cell; 3 along the street from the start flag to the next flag, the walker's current street when it
     /// joins the two, else the shortest link (<see cref="Flag.FindShortestLinkToFlag"/>).
+    /// [decision: closed — a step of the street route planner; its costs are net.routing's]
     /// </summary>
     bool ComputeLeg(int player, MapPos from, MapPos waypoint, long currentStreet, List<GridCell> cells)
     {

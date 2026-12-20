@@ -16,6 +16,7 @@ public sealed partial class Street
     /// references; the map updater (only its tag <c>Net Street Map Updater</c> v0, S 00670b90); the orders (an order
     /// container); the i32 traffic count and tick counter; the float32 average; the two <c>usable</c> bools; the i32 type;
     /// for a sea street (type 3) the ship route reference.
+    /// [decision: closed — the save format; a mod's state on a street is a component]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -44,6 +45,7 @@ public sealed partial class Street
     /// <c>NNet::Street::Load</c> S 00669b30 for the street net's load: a street of the owner with the stored id and fields,
     /// its middle cell recomputed; the flag references resolved through <paramref name="flagById"/> (the flags are read
     /// before the streets).
+    /// [decision: closed — the load path; a mod's state on a street is a component]
     /// </summary>
     internal static Street Load(SaveReader r, StreetNetSystem net, int owner, Func<EntityId, Flag?> flagById, Action<string> warn)
     {

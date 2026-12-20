@@ -21,6 +21,7 @@ public sealed partial class StreetNetSystem
     /// (so the cell's bit and layer are decided again).</item>
     /// </list>
     /// Returns the flag; null without a street (the flag is then left to <see cref="PlaceFlag"/>).
+    /// [decision: closed — a step of PlaceFlag, which a mod calls]
     /// </summary>
     Flag? PlaceFlagOnStreet(int player, MapPos cell)
     {
@@ -64,6 +65,7 @@ public sealed partial class StreetNetSystem
     /// player, or both ends the same flag; <c>PlaceFlag</c> S 00666900 passes the results straight in). [deviation: crash]
     /// S 00664fb0: the fallback to the other half, and a carrier without a cell, are the remake's own (the original would
     /// crash).
+    /// [decision: closed — a step of the split under PlaceFlag, which a mod calls]
     /// </summary>
     void AssignCarrierToSplitStreet(Street? a, Street? b, EntityId carrier)
     {

@@ -136,7 +136,7 @@ public sealed partial class StreetPath
     /// <summary>
     /// <c>NMovement::StreetPath::Store</c> S 007743c0: the tag <c>Movement Street Path</c> v0, bytes active, route valid,
     /// finished, uint index, the target cell, the cell vector, the current street reference, bytes replan pending and no
-    /// replan at flags. The leg buffer is scratch.
+    /// replan at flags. The leg buffer is scratch. [decision: closed — the save format of a settler's path]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -153,6 +153,9 @@ public sealed partial class StreetPath
         w.Bool(NoReplanAtFlags);
     }
 
+    /// <summary>
+    /// [decision: closed — the load path of a settler's path]
+    /// </summary>
     internal void Load(SaveReader r)
     {
         r.Section("Movement Street Path", 0);

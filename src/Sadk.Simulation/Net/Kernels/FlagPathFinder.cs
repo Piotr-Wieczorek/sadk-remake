@@ -68,6 +68,87 @@ public interface INetFlag<TFlag, TStreet> where TFlag : class, INetFlag<TFlag, T
 public readonly record struct FlagLink<TFlag, TStreet>(TFlag Other, TStreet Street) where TFlag : class where TStreet : class;
 
 /// <summary>
+/// What the flag graph search asks of a link it would step over: whether the street may be used and what the step costs
+/// (<c>GetLinkCost</c> S 0066b9e0 and the usable test of <c>Step</c> S 0066cc30). A finder takes it as a struct type, so a
+/// search over the original's answers (<see cref="OriginalLinkCosts{TFlag, TStreet}"/>) makes no interface call per link;
+/// the street net's (<c>Core.Game.Net.NetLinkCosts</c>) asks the match's <c>net.routing</c> when a mod layers it.
+/// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
+public interface ILinkCosts<TFlag, TStreet> where TFlag : class where TStreet : class
+{
+    /// <summary>
+    /// The search may step from <paramref name="from"/> over <paramref name="street"/> to <paramref name="to"/> in the net
+    /// of <paramref name="netKind"/>.
+    /// </summary>
+    bool Usable(TFlag from, TFlag to, TStreet street, int netKind);
+
+    /// <summary>
+    /// The cost of that step: never negative.
+    /// </summary>
+    int Cost(TFlag from, TFlag to, TStreet street, int netKind, bool carrierPenalty, ulong? preferredStreet);
+}
+
+/// <summary>
+/// The original's link answers: <c>usable[netKind]</c> (+0x30) and <c>GetLinkCost</c> S 0066b9e0 (<see cref="LinkCost"/>).
+/// </summary>
+public readonly struct OriginalLinkCosts<TFlag, TStreet> : ILinkCosts<TFlag, TStreet> where TFlag : class where TStreet : class, INetStreet
+{
+    /// <summary>
+    /// The factor of a goods street whose every carrier has a package in hand (S 0066b9e0).
+    /// </summary>
+    public static int BusyFactor => 3;
+
+    /// <summary>
+    /// <c>GetLinkCost</c> S 0066b9e0: 1 for the preferred street; else the street's length, times 3 for the goods net
+    /// with the carrier penalty when no carrier slot holds a carrier with free hands (a sea street, which has no
+    /// carriers, too).
+    /// </summary>
+    public static int LinkCost(TStreet street, int netKind, bool carrierPenalty, ulong? preferredStreet)
+    {
+        if (preferredStreet is { } preferred && street.Id == preferred) return 1;
+        int cost = street.Length;
+        if (netKind == 0 && carrierPenalty && !street.HasCarrierWithFreeHands) cost *= BusyFactor;
+        return cost;
+    }
+
+    /// <summary>
+    /// <c>usable[netKind]</c> (+0x30).
+    /// </summary>
+    public bool Usable(TFlag from, TFlag to, TStreet street, int netKind) => street.IsUsable(netKind);
+
+    /// <summary>
+    /// <see cref="LinkCost"/>.
+    /// </summary>
+    public int Cost(TFlag from, TFlag to, TStreet street, int netKind, bool carrierPenalty, ulong? preferredStreet) =>
+        LinkCost(street, netKind, carrierPenalty, preferredStreet);
+}
+
+/// <summary>
+/// The flag graph search over the original's link answers (<see cref="OriginalLinkCosts{TFlag, TStreet}"/>): the
+/// computer players' own estimates and the tests.
+/// </summary>
+public sealed class FlagPathFinder<TFlag, TStreet> : FlagPathFinder<TFlag, TStreet, OriginalLinkCosts<TFlag, TStreet>>
+    where TFlag : class, INetFlag<TFlag, TStreet> where TStreet : class, INetStreet
+{
+    /// <summary>
+    /// A finder over the flags <c>flagsOfPlayer(player)</c> returns (every flag of the player; their search marks are
+    /// set to −1 one by one before each search).
+    /// </summary>
+    public FlagPathFinder(Func<int, IEnumerable<TFlag>> flagsOfPlayer) : base(flagsOfPlayer, default) { }
+
+    /// <summary>
+    /// A finder whose search resets the marks of the start flag's owner with <paramref name="resetMarks"/>.
+    /// </summary>
+    public FlagPathFinder(Action<int> resetMarks) : base(resetMarks, default) { }
+
+    /// <summary>
+    /// <see cref="OriginalLinkCosts{TFlag, TStreet}.LinkCost"/>.
+    /// </summary>
+    public static int LinkCost(TStreet street, int netKind, bool carrierPenalty, ulong? preferredStreet) =>
+        OriginalLinkCosts<TFlag, TStreet>.LinkCost(street, netKind, carrierPenalty, preferredStreet);
+}
+
+/// <summary>
 /// <c>ai::nnet::StreetPathFinder</c> (0x40 bytes, S 0066cd20; streets-transport.md §2.7, §3.6): Dijkstra over the flag
 /// graph of one player with an exit at the target, the open list served ascending by search mark with equal marks served
 /// first in, first out, and the route read back through the predecessor rule. One finder serves every search; searches
@@ -83,13 +164,18 @@ public readonly record struct FlagLink<TFlag, TStreet>(TFlag Other, TStreet Stre
 /// the reset the net gives the finder (<see cref="FlagPathFinder{TFlag, TStreet}(Action{int})"/>, a new stamp for the
 /// owner), not flag by flag.
 /// </para>
+/// <para>
+/// What a link costs and whether it may be used the finder asks its <typeparamref name="TCosts"/>, a struct, so the call is
+/// direct and the JIT makes a search of its own for each kind of answers.
+/// </para>
 /// </summary>
-public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag<TFlag, TStreet> where TStreet : class, INetStreet
+public class FlagPathFinder<TFlag, TStreet, TCosts> where TFlag : class, INetFlag<TFlag, TStreet> where TStreet : class, INetStreet
+    where TCosts : struct, ILinkCosts<TFlag, TStreet>
 {
     /// <summary>
     /// The factor of a goods street whose every carrier has a package in hand (S 0066b9e0).
     /// </summary>
-    public static int BusyFactor => 3;
+    public static int BusyFactor => OriginalLinkCosts<TFlag, TStreet>.BusyFactor;
 
     /// <summary>
     /// The goods net (streets with a carrier, and sea streets).
@@ -103,6 +189,7 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
 
     readonly Func<int, IEnumerable<TFlag>>? flagsOfPlayer;
     readonly Action<int>? resetMarks;
+    readonly TCosts costs;
     readonly OpenList open = new();
     readonly List<TFlag> route = new();
     int netKind;
@@ -111,15 +198,23 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
 
     /// <summary>
     /// A finder over the flags <c>flagsOfPlayer(player)</c> returns (every flag of the player; their search marks are
-    /// set to −1 one by one before each search).
+    /// set to −1 one by one before each search), asking <paramref name="costs"/> about the links.
     /// </summary>
-    public FlagPathFinder(Func<int, IEnumerable<TFlag>> flagsOfPlayer) => this.flagsOfPlayer = flagsOfPlayer;
+    public FlagPathFinder(Func<int, IEnumerable<TFlag>> flagsOfPlayer, TCosts costs)
+    {
+        this.flagsOfPlayer = flagsOfPlayer;
+        this.costs = costs;
+    }
 
     /// <summary>
     /// A finder whose search resets the marks of the start flag's owner with <paramref name="resetMarks"/>: afterwards every
     /// flag of that player reads −1 (the street net's stamps, <see cref="FlagSearchStamps"/>).
     /// </summary>
-    public FlagPathFinder(Action<int> resetMarks) => this.resetMarks = resetMarks;
+    public FlagPathFinder(Action<int> resetMarks, TCosts costs)
+    {
+        this.resetMarks = resetMarks;
+        this.costs = costs;
+    }
 
     /// <summary>
     /// The start flag of the last search.
@@ -142,19 +237,10 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
     public long SearchCount { get; private set; }
 
     /// <summary>
-    /// <c>GetLinkCost</c> S 0066b9e0: 1 for the preferred street; else the street's length, times 3 for the goods net
-    /// with the carrier penalty when no carrier slot holds a carrier with free hands (a sea street, which has no
-    /// carriers, too).
+    /// The cost of the link's step from <paramref name="from"/> to the link's other flag (<c>GetLinkCost</c> S 0066b9e0, the
+    /// finder's answers). [decision: closed — a step of the search; the answers are the finder's <typeparamref name="TCosts"/>]
     /// </summary>
-    public static int LinkCost(TStreet street, int netKind, bool carrierPenalty, ulong? preferredStreet)
-    {
-        if (preferredStreet is { } preferred && street.Id == preferred) return 1;
-        int cost = street.Length;
-        if (netKind == GoodsNet && carrierPenalty && !street.HasCarrierWithFreeHands) cost *= BusyFactor;
-        return cost;
-    }
-
-    int Cost(FlagLink<TFlag, TStreet> link) => LinkCost(link.Street, netKind, carrierPenalty, preferredStreet);
+    int Cost(TFlag from, FlagLink<TFlag, TStreet> link) => costs.Cost(from, link.Other, link.Street, netKind, carrierPenalty, preferredStreet);
 
     /// <summary>
     /// <c>StreetPathFinder::Search</c> S 0066cd20: when the two flags' net continents of <c>netKind</c> differ, not found
@@ -204,13 +290,13 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
         for (int i = 0; i < links.Count; i++)
         {
             var link = links[i];
-            if (!link.Street.IsUsable(netKind)) continue;
             var next = link.Other;
+            if (!costs.Usable(current, next, link.Street, netKind)) continue;
             int before = next.SearchMark;
             // a neighbour marked at no more than this flag's mark keeps its mark whatever the link costs (no cost is
             // negative): its cost, which asks the street's carriers, is not asked
             if (before != -1 && before <= mark) continue;
-            int d = mark + Cost(link);
+            int d = mark + Cost(current, link);
             if (before != -1 && d >= before) continue;
             next.SearchMark = d;
             open.Push(next, d);
@@ -239,9 +325,10 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
         for (int i = 0; i < links.Count; i++)
         {
             var link = links[i];
-            if (!link.Street.IsUsable(netKind)) continue;
+            // the step that reached `current` went from the neighbour over this link: asked in that direction
+            if (!costs.Usable(link.Other, current, link.Street, netKind)) continue;
             int mark = link.Other.SearchMark;
-            if (mark > -1 && mark < best && Cost(link) == best - mark)
+            if (mark > -1 && mark < best && costs.Cost(link.Other, current, link.Street, netKind, carrierPenalty, preferredStreet) == best - mark)
             {
                 previous = link.Other;
                 best = mark;

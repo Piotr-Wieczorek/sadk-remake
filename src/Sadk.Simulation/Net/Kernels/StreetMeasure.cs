@@ -10,6 +10,7 @@ namespace Core.Game.Net.Kernels;
 /// <param name="ClassForward">The slope class from cell <c>a</c> to cell <c>b</c> (<c>GetSlopeClassFromHeight</c>).</param>
 /// <param name="ClassBackward">The slope class from <c>b</c> to <c>a</c>.</param>
 /// <param name="Water">Either cell is water.</param>
+[ModApi(Since = "0.4")]
 public readonly record struct StreetStep(int ClassForward, int ClassBackward, bool Water);
 
 /// <summary>
@@ -19,6 +20,8 @@ public readonly record struct StreetStep(int ClassForward, int ClassBackward, bo
 /// and each step's sum are stored as float32 (S 0052e320), the running total after every step (S 00668fbe, S 00669023),
 /// and the total is truncated to int once at the end. So a level step adds 2.0, a class-1 step 2.25, a class-3 or 4 step
 /// 3.5, and a class-2 step the float32 <c>0x402AAAAA</c> = 2.6666665…, below 8/3: three class-2 steps give 7, not 8.
+/// These are the original's factors; the street net measures with its world's <c>terrain.walk</c> table
+/// (<see cref="Core.Game.Map.Kernels.TerrainWalk.StepTerm"/>), the same numbers unless a mod layers the rule.
 /// </summary>
 public static class StreetLength
 {

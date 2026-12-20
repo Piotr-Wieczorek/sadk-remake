@@ -101,10 +101,10 @@ identity's warning.
 **Kinds of behaviour, as built.** The design proposed a kind entry per kind of thing (`StreetKindDef`, `SoldierKindDef`)
 carrying flags and slot names. Where the members of a kind differ by what they do, the build makes the kind a **piece
 registry**: the base game's members are core.game's pieces under their names, a mod's member is a piece of its own after
-them, and what a member needs as data are fields of the definitions that name it by `SlotUse`. Master has 22 piece
-registries beside 23 rules (`[Slot(…, Pieces = true)]`): the settler classes, work behaviours, job step kinds, sacrifice
+them, and what a member needs as data are fields of the definitions that name it by `SlotUse`. Master has 23 piece
+registries beside 25 rules (`[Slot(…, Pieces = true)]`): the settler classes, work behaviours, job step kinds, sacrifice
 effects, victory conditions, garrison policies, placement rules, component types, command handlers, the computer
-players' tasks, the village's orders and production, and the transport's and the navy's pieces. A kind that is only
+players' tasks, the village's orders and production, the animals' behaviours, and the transport's and the navy's pieces. A kind that is only
 data (no behaviour of its own) stays a registry kind with its definitions. The rules for a kind are mods.md §14.6; api-16 applied them to the
 order categories, the sacrifice modifiers, the building buffs and the expansion producers (6b8e9edb), api-18 to the soldier kinds
 (`military.soldierKind`: the fight's per-kind counts sized by the match's kinds, a mod's kind trained, garrisoned, sent and
@@ -283,7 +283,7 @@ statics; placing keeps its ambient fields.
   saved, checksummed and state-hashed by name in one block written only while one exists, removed with their entity.
   The shipped mods keep their state on it (Archery, Guild, WarehouseBan, NavalCombatFix, BuilderProfession, Hill).
 - **Mod states by name** [implemented, 72621dd0]. A state machine a mod's piece extends (the ship's ferry, mission and
-  expedition, the street carrier, a mod's own settler class) takes states of the mod's own as `ModState`s
+  expedition, the street carrier, an animal's behaviour, a mod's own settler class) takes states of the mod's own as `ModState`s
   (`new ModState("fleet.docked")`), numbered by the name alone: `ModStates.First` (0x100) plus the low 30 bits of the
   name's FNV-1a hash (`ModStates.IdOf`). A number is the same in every load order and mod set; the catalog's load reports
   two names of one number as an error (`SimulationCatalog`, `ModStates.Check`). The design wanted numbers given at load
@@ -908,7 +908,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-28 | F | settlers | L | api-5, api-6 | open (with §5.8 question 5) |
 | api-29 | F | village and economy | XL | api-5, api-16 | open |
 | api-30 | F | military and navy | XL | api-18, api-14 | open |
-| api-31 | F | world, transport and routing | L | api-17, api-13 | open |
+| api-31 | F | world, transport and routing | L | api-17, api-13 | done: `net.routing` (the street net's searches over a struct provider), `terrain.walk` (one table per world), the animals' behaviour piece, `map.siteTest`, `map.cellOwner`, `map.resourceConsume`, the flag's and street's state by role, the files' suppression lines gone; left in other areas' files: docs/known-bugs.md |
 | api-32 | F | computer players | XL | api-3, api-19 | open |
 | api-33 | F | players, match, statistics, cheats, editor set-up | L | api-13, api-16 | open |
 | api-34 | G | selection and build mode | L | api-12, api-22 | partly: `selection.box` and `selection.actions` as presentation rules (`SelectionDecisions`); the hover tips' sources ordered in `core.game.hoverTips`; the placement classes' looks by name (`core.game.plotLooks`: tab, icon, help, lift, dust, the extent's pick) and the street preview by the kind's `OnWater`; left the selectable-kind registry (backlog row) |
@@ -949,9 +949,15 @@ What each open gap changes (the review's findings, in short; the files are those
   `military.soldierJobs` (with mod states), the rule `military.regeneration`, the military constants as data, `Ship` and
   `Fight` state by P14 roles, `navy.seaStreet`, `navy.shipCapacity`.
 - **api-31** `Net/**`, `Map/Kernels/*.cs`, `Map/MapSystem.Territory.cs`, `Entities/GroundResources.cs`,
-  `Entities/ResourceSystem.Animals.cs`, `Settlers/Kernels/Paths.cs`: `net.routing` through a struct provider; one
-  `terrain.walk` table per world build; an animal behaviour piece with mod states; `map.siteTest`; package, flag and
-  street state as components.
+  `Entities/ResourceSystem.Animals.cs`, `Settlers/Kernels/Paths.cs`: `net.routing` through a struct provider [implemented,
+  0.4.0: `IRoutingRule`, the flag graph search generic over its link answers `ILinkCosts`, `NetLinkCosts`]; one
+  `terrain.walk` table per world build [implemented, 0.4.0: `ITerrainWalkRule`, `TerrainWalk` read by the steps, the
+  streets' lengths and the free walkers' step cost]; an animal behaviour piece with mod states [implemented, 0.4.0: `animal.wild`, `WildAnimal`,
+  `AnimalDef.Behaviour`]; `map.siteTest` [implemented, 0.4.0: `ISiteTestRule.Waives` over the sub-tests `SiteTests`]; E7 and E8 in its files [implemented, 0.4.0:
+  `map.cellOwner` resolved once per recomputation, `map.resourceConsume`]; package, flag and
+  street state as components [implemented: components on every entity since api-13; the flag's and the street's state
+  by P14 role, `StreetNetSystem.UpdateLength`; `Package` left, docs/known-bugs.md]; the files' ported steps open or
+  closed with reasons [implemented].
 - **api-32** `AI/**`, `CoreGameMod.cs`: a schedule of named sub-tasks with the profile's periods (port pieces, M3);
   `ai.siteRules`, `ai.streetRule`; building roles and good roles by name; order owners and expansion producers by name;
   `ai.profile` with the slot scope.

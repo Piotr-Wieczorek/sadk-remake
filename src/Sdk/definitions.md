@@ -186,6 +186,7 @@ All a mod's `defs/*.xml` can state, made from the code's own types. How the file
 | Field | Takes | Default | Meaning |
 |---|---|---|---|
 | `Name` | text | `unknown` | `an_setName`. |
+| `Behaviour` | a use of code by name: `use="…"` with its parameters |  | The behaviour an animal of the type runs (core.game's `IAnimalBehaviour`, registry `animalBehaviour`), with its parameters: `<Behaviour use="mymod.herd"/>`. Empty (the original's data) runs `animal.wild`, the original's state machine. A remake field: the original has one animal behaviour. |
 | `GfxName` | text | `unknown` | `an_setGfxName`. |
 | `Range` | whole number | `-1` | `an_setRange`: cells; default -1. |
 | `MoveDistance` | whole number | `3` | `an_setMoveDistance`: cells; default 3. |

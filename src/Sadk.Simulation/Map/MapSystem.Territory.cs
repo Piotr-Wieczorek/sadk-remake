@@ -107,16 +107,39 @@ public sealed partial class MapSystem
 
     /// <summary>
     /// <c>NMap::Territory::RecalcArea</c> S 00679960 (read 2026-10-16): every in-map cell of the spiral of <c>radius</c>, in
-    /// spiral order, takes the owner <see cref="ComputeCellOwner"/> gives. A player who owned a cell that now has another owner
-    /// is flagged (<c>TerritoryLostFlags</c>; a cell without an owner before, or with the same owner, flags no one); then
-    /// <see cref="NotifyLostTerritory"/> at <c>center</c>.
+    /// spiral order, takes the owner <c>map.cellOwner</c> gives (<see cref="ICellOwnerRule"/>, the original's
+    /// <see cref="ComputeCellOwner"/>). A player who owned a cell that now has another owner is flagged
+    /// (<c>TerritoryLostFlags</c>; a cell without an owner before, or with the same owner, flags no one); then
+    /// <see cref="NotifyLostTerritory"/> at <c>center</c>. A step of <see cref="AddTerritorySource"/> and
+    /// <see cref="RemoveTerritorySource"/>: [decision: closed — a step of the source operations; a cell's owner is the rule's]
     /// </summary>
     void RecalcArea(MapPos center, int radius, List<TerritorySource> sources, bool notify)
     {
         Span<bool> lost = stackalloc bool[PlayerTable.SlotCount];
+        var rule = CellOwnerRule();
         foreach (var c in HexGrid.SpiralWalk(center, radius))
-            if (InMap(c)) SetCellOwner(c, ComputeCellOwner(c, sources), lost);
+            if (InMap(c)) SetCellOwner(c, OwnerOf(rule, c, sources), lost);
         NotifyLostTerritory(lost, notify, center);
+    }
+
+    /// <summary>
+    /// The match's <c>map.cellOwner</c> when a mod layers it, null while it is the base game's alone: resolved once per
+    /// recomputation.
+    /// </summary>
+    ICellOwnerRule? CellOwnerRule()
+    {
+        var slot = World.Rules.Slot<ICellOwnerRule>();
+        return slot.IsBase ? null : slot.Top;
+    }
+
+    // a cell's owner by the rule (null: the original's formula), a mod's answer checked
+    static int OwnerOf(ICellOwnerRule? rule, MapPos c, List<TerritorySource> sources)
+    {
+        if (rule is null) return ComputeCellOwner(c, sources);
+        int owner = rule.Owner(new CellOwnerQuery(c, sources));
+        if (owner != -1 && !PlayerTable.IsSlot(owner))
+            throw new InvalidOperationException($"map.cellOwner answered {owner} for cell {c}: an owner is -1 or a player slot 0..{PlayerTable.SlotCount - 1}");
+        return owner;
     }
 
     /// <summary>

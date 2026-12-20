@@ -113,7 +113,10 @@ public sealed partial class StreetPlanner
         StreetId = EntityId.None;
     }
 
-    // StreetConstructorStreet::AddPoints S 006688d0
+    /// <summary>
+    /// StreetConstructorStreet::AddPoints S 006688d0.
+    /// [decision: closed — a step of the planner's BuildStreet, which a mod calls]
+    /// </summary>
     bool AddPoints(IReadOnlyList<MapPos> points)
     {
         if (Street is not { } s) return false;

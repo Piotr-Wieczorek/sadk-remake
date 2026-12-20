@@ -301,6 +301,8 @@ Sadk.Session.TickRecord
 # not reviewed: the ported kernels below core.game's systems (settler movies, street net search state, grid and path cells), reached through public members of marked systems; marked or closed with a reason by the open-by-default sweep (mod-api.md api-28 to api-31)
 Core.Game.Map.Kernels.FinePoint
 Core.Game.Map.Kernels.GridCell
+Core.Game.Map.Kernels.IHexGrid
+Core.Game.Map.Kernels.IWalkTerrain
 Core.Game.Net.Kernels.FlagLink`2
 Core.Game.Net.Kernels.FlagSearchStamps
 Core.Game.Net.Kernels.INetFlag`2

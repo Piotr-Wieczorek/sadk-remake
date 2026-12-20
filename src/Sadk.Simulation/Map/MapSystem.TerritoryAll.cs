@@ -18,7 +18,7 @@ public sealed partial class MapSystem
     /// collects every territory source anew (<c>Territory_CollectSources</c> from cell (0, 0) with radius 0x7fffffff: every
     /// building with an active territory updater and a range above 0, at its current range, in the building vector's order; a
     /// building anchored on (0, 0) is left out), then <c>RecalcFullMap</c> S 00679ac0 gives every cell (x outer, y inner) the
-    /// owner <see cref="ComputeCellOwner"/> finds. A player who owned a cell that now has another owner is flagged, and with
+    /// owner <c>map.cellOwner</c> gives (<see cref="ICellOwnerRule"/>, the original's <see cref="ComputeCellOwner"/>). A player who owned a cell that now has another owner is flagged, and with
     /// <c>notify</c> <see cref="NotifyLostTerritory"/> posts <c>!Lost Territory.</c> at <c>anchor</c>, as <see cref="RecalcArea"/>
     /// does. Then <see cref="RefreshTerritoryAll"/>.
     /// </summary>
@@ -27,9 +27,10 @@ public sealed partial class MapSystem
         sourceScratch.Clear();
         if (World.TryGetSystem<VillageSystem>(out var village)) village.CollectTerritorySources(new MapPos(0, 0), int.MaxValue, sourceScratch);
         Span<bool> lost = stackalloc bool[PlayerTable.SlotCount];
+        var rule = CellOwnerRule();
         for (int x = 0; x < Width; x++)
             for (int y = 0; y < Height; y++)
-                SetCellOwner(new MapPos(x, y), ComputeCellOwner(new MapPos(x, y), sourceScratch), lost);
+                SetCellOwner(new MapPos(x, y), OwnerOf(rule, new MapPos(x, y), sourceScratch), lost);
         NotifyLostTerritory(lost, notify, anchor);
         RefreshTerritoryAll();
     }
