@@ -189,8 +189,10 @@ public sealed class AttackDispatch : MilitaryPart
     /// fraction copied into the target, the attackers dispatched with <c>g_bSeaAttackDispatch</c> set and the fight as the one being
     /// dispatched (<see cref="SeaLinkContext"/>; <c>DispatchAttackers</c> S 00576320: <see cref="ScaledAttackerCount"/> of the
     /// available soldiers and the fraction per territory building of the attacker in list order, by sea when
-    /// <see cref="ISeaLink.GoesBySea"/>, else overland), <c>!You are under attack!</c> to the defender.
+    /// <see cref="ISeaLink.GoesBySea"/>, else overland), <c>!You are under attack!</c> to the defender; then
+    /// <see cref="AttackStarted"/>, made while wanted.
     /// </summary>
+    [ModApi(Since = "0.4")]
     public Fight StartAttack(int attacker, Building target, float fraction)
     {
         var f = FightController.CreateFight(attacker);
@@ -207,6 +209,7 @@ public sealed class AttackDispatch : MilitaryPart
             (dispatching, missionShipsReady) = (wasDispatching, wasReady);
         }
         Village.PostMilitaryMessage(target.Owner, "!You are under attack!", target);
+        if (World.Wants<AttackStarted>()) World.Emit(new AttackStarted(f.Id, target.Id, attacker, target.Owner, fraction));
         return f;
     }
 

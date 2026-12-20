@@ -47,6 +47,12 @@ public sealed class EventDispatcher
     public IReadOnlyList<IEventSubscription> Subscriptions => subscriptions;
 
     /// <summary>
+    /// A number that changes with every subscription made or ended: an answer of <see cref="HasHandlers"/> kept by a caller
+    /// (<see cref="World.Wants{T}"/>) holds while it is the same.
+    /// </summary>
+    public int Version { get; private set; }
+
+    /// <summary>
     /// <paramref name="handler"/> receives every event of the type <typeparamref name="T"/> and of every type derived from
     /// it (the delivery rule); dispose the result to stop.
     /// </summary>
@@ -58,6 +64,7 @@ public sealed class EventDispatcher
         var s = new Subscription<T>(this, handler, owner);
         subscriptions.Add(s);
         resolved.Clear();
+        Version++;
         return s;
     }
 
@@ -120,7 +127,9 @@ public sealed class EventDispatcher
 
     void End(Subscription s)
     {
-        if (subscriptions.Remove(s)) resolved.Clear();
+        if (!subscriptions.Remove(s)) return;
+        resolved.Clear();
+        Version++;
     }
 
     abstract class Subscription(EventDispatcher dispatcher, object? owner) : IEventSubscription

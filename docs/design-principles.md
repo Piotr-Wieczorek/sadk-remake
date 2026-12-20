@@ -395,8 +395,11 @@ or it stays and the reason is written beside it.
   A world without handlers ticks byte-identically.
 - **In the presentation:** subscribe through the match's `MatchContext.Events`, which runs on the main thread after the
   ticks, by the same dispatcher and rule.
-- **Emission never depends on listeners.** Whether anyone listens never changes what is emitted, and events enter
-  neither the checksum nor the save.
+- **What a listener receives never depends on other listeners.** Events enter neither the checksum nor the save. A
+  moment that happens often (a good delivered, a need served) makes its event only while it is wanted
+  (`World.Wants<T>`: a handler of the world for its type or a base type, or an interest declared in `World.Interest`, which
+  the main thread's `MatchContext.Events` declares for its handlers), so a base match pays nothing for it; every listener
+  of such a moment receives every one of them while it listens, and its doc comment says "made while wanted".
 - **Ask which event announces each new state change.** A change nobody can observe is a hole.
 
 ### 4.6 Every action is an opened operation

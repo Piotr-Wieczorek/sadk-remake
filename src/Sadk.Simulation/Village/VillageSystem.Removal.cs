@@ -230,7 +230,7 @@ public sealed partial class VillageSystem
     /// still references a ship, <c>CollectReturnedGoods</c> S 0055e510 takes the ship's remaining values, <c>+0x48</c> for the cost
     /// list and <c>+0x4c</c> for the frame cost, <see cref="SiteShip"/>), the unused site stock of an effective construction with
     /// work left, every plain ware of the output and then the input stock, spilled onto the flag until a good finds it full
-    /// (<see cref="RemovalSpill.Spill"/>).
+    /// (<see cref="RemovalSpill.Spill"/>); then <see cref="GoodsSpilled"/>, made while wanted.
     /// </summary>
     void SpillGoods(Building b)
     {
@@ -241,7 +241,26 @@ public sealed partial class VillageSystem
         var site = b.EffectiveConstruction;
         var tribe = OwnerTribeDef(b) ?? new TribeDef();
         var goods = RemovalSpill.CollectGoods(refund, tribe, site.IsUnderConstruction ? site.Stock : null, b.OutputStock, b.InputStock);
+        var collected = World.Wants<GoodsSpilled>() ? RemovalSpill.Amounts(goods) : null;
         RemovalSpill.Spill(goods, g => TransportSys is null || flag.Stacks.IsFullForGood(g), g => TransportSys!.PutPackageOnFlag(flag, g));
+        if (collected is not null) EmitSpilled(b, flag, collected, goods, false);
+    }
+
+    /// <summary>
+    /// <see cref="GoodsSpilled"/> of a spill: <paramref name="collected"/> the counts before it, <paramref name="left"/> what
+    /// <see cref="RemovalSpill.Spill"/> left in the map (lost).
+    /// </summary>
+    internal void EmitSpilled(Building b, Flag flag, IReadOnlyList<(RegistryEntry Good, int Amount)> collected, SortedDictionary<RegistryEntry, int> left, bool upgrade)
+    {
+        var placed = new List<(RegistryEntry, int)>();
+        var lost = new List<(RegistryEntry, int)>();
+        foreach (var (good, n) in collected)
+        {
+            int rest = left.TryGetValue(good, out int r) ? r : 0;
+            if (n - rest > 0) placed.Add((good, n - rest));
+            if (rest > 0) lost.Add((good, rest));
+        }
+        World.Emit(new GoodsSpilled(b.Id, b.Owner, flag.Id, placed, lost, upgrade));
     }
 
     /// <summary>

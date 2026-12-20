@@ -216,7 +216,8 @@ public sealed partial class TransportSystem
     /// The package given to a need (<c>NeedSystem::Update</c> S 00652170 and <c>DispatchPackageFromBuilding</c> S 00651770): a
     /// free package unregistered (<c>PackageNeedSystem::UnregisterPackage</c> S 00650990), <see cref="LinkToOrder"/>, the need
     /// served by it and taken out of the open index. The route follows from the 3-tick revalidation. Both sides of the link
-    /// (the package's target and the need's <see cref="NeedGood.Serving"/>); a mod gives a package to a need with it.
+    /// (the package's target and the need's <see cref="NeedGood.Serving"/>); a mod gives a package to a need with it. Then
+    /// <see cref="NeedServed"/>, made while wanted.
     /// </summary>
     [ModApi(Since = "0.4")]
     public void AssignToNeed(Package p, NeedGood n)
@@ -226,6 +227,8 @@ public sealed partial class TransportSystem
         n.Serving = p;
         servedBy[p] = n;
         if (n.IndexedCategory >= 0) Close(n);
+        if (World.Wants<NeedServed>())
+            World.Emit(new NeedServed(p.Id, n.Good, OwnerOf(n), n.Building?.Id ?? EntityId.None, n.Ship, CategoryOf(n), n.Stamp));
     }
 
     // ── the dispatcher (§3.11) ──────────────────────────────────────────────────────────────────────────────────────
@@ -681,11 +684,13 @@ public sealed partial class TransportSystem
     /// <c>NTransport::System::DeliverPackage</c> S 0064cc60: a package that serves a need (<c>NeedSystem::DeliverPackage</c>
     /// S 00651bc0): the carrier unlinked, target and serving package cleared, the need back into the open index (the
     /// building removes it when it takes the good), <c>Depot::CollectGoods</c> on the building, the package destroyed. A free
-    /// package with a return building (S 006509a0): one unit into that building's stock, the package destroyed.
+    /// package with a return building (S 006509a0): one unit into that building's stock, the package destroyed. Each with
+    /// <see cref="GoodDelivered"/> before the package's removal, made while wanted.
     /// </summary>
     [ModApi]
     public void DeliverPackage(Package p)
     {
+        var carrier = p.Carrier;
         if (servedBy.TryGetValue(p, out var n))
         {
             UnlinkCarrierOf(p);
@@ -695,6 +700,8 @@ public sealed partial class TransportSystem
             servedBy.Remove(p);
             Open(n);
             if (b is not null) Village.CollectGoods(b, p.Good);
+            if (World.Wants<GoodDelivered>())
+                World.Emit(new GoodDelivered(p.Id, p.Good, p.Owner, b?.Id ?? EntityId.None, n.Ship, carrier, false));
             RemovePackage(p);
             return;
         }
@@ -703,6 +710,7 @@ public sealed partial class TransportSystem
             UnlinkCarrierOf(p);
             UnregisterFree(p);
             Village.AddToStock(rb, p.Good);
+            if (World.Wants<GoodDelivered>()) World.Emit(new GoodDelivered(p.Id, p.Good, p.Owner, rb.Id, EntityId.None, carrier, true));
             RemovePackage(p);
         }
     }

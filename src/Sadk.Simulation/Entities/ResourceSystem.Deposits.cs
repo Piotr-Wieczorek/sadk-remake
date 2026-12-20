@@ -203,7 +203,14 @@ public sealed partial class ResourceSystem
     /// deposit's cell (the original's pick is a signed <c>IDIV</c>, S 0077ec58 / S 0077ecbf; <c>LogicRandom_Next</c> never
     /// exceeds 0x7ffffffe, so the unsigned modulo here gives the same index); then the growth starts at the type's start size (<c>ResetAmountFromProperty</c>, "deposit shown").
     /// </summary>
-    public void Sow(Deposit d)
+    public void Sow(Deposit d) => Sow(d, EntityId.None);
+
+    /// <summary>
+    /// <see cref="Sow(Deposit)"/> by the worker of <paramref name="by"/> (the forester's or the farmer's building), then
+    /// <see cref="DepositSown"/>, made while wanted.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void Sow(Deposit d, EntityId by)
     {
         var def = DefOf(d);
         if (def.UndergroundPatterns.Count > 0)
@@ -212,6 +219,7 @@ public sealed partial class ResourceSystem
             if (pick.Entry?.Id is { } pattern) SetCellPattern(d.Cell, pattern);
         }
         ResetAmountFromProperty(d);
+        if (World.Wants<DepositSown>()) World.Emit(new DepositSown(d.Id, d.Type, d.Cell, by));
     }
 
     /// <summary>
@@ -347,7 +355,14 @@ public sealed partial class ResourceSystem
     /// the construction flags around the cell invalidated. Returns the next stage, or null.
     /// </summary>
     [ModApi]
-    public Deposit? HarvestDepositAt(MapPos cell)
+    public Deposit? HarvestDepositAt(MapPos cell) => HarvestDepositAt(cell, EntityId.None);
+
+    /// <summary>
+    /// <see cref="HarvestDepositAt(MapPos)"/> by the worker of <paramref name="by"/> (the gatherer's building), then
+    /// <see cref="DepositHarvested"/>, made while wanted.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public Deposit? HarvestDepositAt(MapPos cell, EntityId by)
     {
         var d = DepositAt(cell) ?? throw new InvalidOperationException($"no deposit at {cell} to harvest");
         var def = DefOf(d);
@@ -357,6 +372,7 @@ public sealed partial class ResourceSystem
             MarkDepleted(d);
             if (!listed) active.Add(d);
             if (def.DoodadAfterDestruction?.Entry is { } doodad) World.System<DoodadSystem>().Add(doodad, d.FinePos);
+            if (World.Wants<DepositHarvested>()) World.Emit(new DepositHarvested(d.Id, d.Type, d.Cell, EntityId.None, by));
             return null;
         }
         active.Remove(d);
@@ -368,6 +384,7 @@ public sealed partial class ResourceSystem
         var stage = AddDepositFull(next, d.Cell, d.FinePos);
         World.MapBatch.InvalidateConstructionAround(d.Cell, map.Width, map.Height);
         World.MapBatch.End();
+        if (World.Wants<DepositHarvested>()) World.Emit(new DepositHarvested(d.Id, d.Type, d.Cell, stage.Id, by));
         return stage;
     }
 

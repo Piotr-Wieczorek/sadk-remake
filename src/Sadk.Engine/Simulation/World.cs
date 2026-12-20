@@ -518,6 +518,48 @@ public sealed partial class World : IWorldView
     public IReadOnlyList<IEventSubscription> EventSubscriptions => eventHandlers.Subscriptions;
 
     /// <summary>
+    /// The event types something outside the world's handlers wants made (<see cref="EventInterest"/>): the main thread's
+    /// handlers, a record consumer, a tool or a test declare them here, from any thread.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public EventInterest Interest { get; } = new();
+
+    /// <summary>
+    /// Whether an event of <typeparamref name="T"/> would reach anyone (docs/remake/mod-api.md M5, "Moments made while wanted"):
+    /// a handler of the world for it or a base type of it (<see cref="On{T}"/>, the delivery rule), or a declared interest
+    /// (<see cref="Interest"/>). A moment that happens often makes its event only while it is wanted:
+    /// <code><![CDATA[
+    /// if (World.Wants<GoodDelivered>()) World.Emit(new GoodDelivered(...));
+    /// ]]></code>
+    /// The answer is kept per type until a subscription or an interest changes: a question is a dictionary read and allocates
+    /// nothing after the type's first.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool Wants<T>() where T : SimEvent => Wants(typeof(T));
+
+    /// <summary>
+    /// <see cref="Wants{T}"/> for the runtime type <paramref name="type"/>.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool Wants(Type type)
+    {
+        CheckThread();
+        if (eventHandlers.IsEmpty && Interest.IsEmpty) return false;
+        int handlersVersion = eventHandlers.Version, interestVersion = Interest.Version;
+        if (handlersVersion != wantedHandlers || interestVersion != wantedInterest)
+        {
+            wanted.Clear();
+            (wantedHandlers, wantedInterest) = (handlersVersion, interestVersion);
+        }
+        if (!wanted.TryGetValue(type, out bool w)) wanted[type] = w = eventHandlers.HasHandlers(type) || Interest.Wants(type);
+        return w;
+    }
+
+    // Wants' answers per type, valid while the dispatcher's and the interest's versions are these
+    readonly Dictionary<Type, bool> wanted = new();
+    int wantedHandlers = -1, wantedInterest = -1;
+
+    /// <summary>
     /// The events emitted since the last delivery to their handlers (<see cref="On{T}"/>), in emission order.
     /// </summary>
     void DeliverEvents()

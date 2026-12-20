@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Military;
 using Core.Game.Net;
 using Core.Game.Village.Kernels;
@@ -71,7 +72,16 @@ public sealed partial class VillageSystem
     /// final stroke after the fourth position completes a site with no work left (<see cref="CompleteConstruction"/>, the site
     /// stock cleared).
     /// </summary>
-    public ConstructStep UpdateConstructWork(Building b, ConstructWork work, bool hammerEnded)
+    public ConstructStep UpdateConstructWork(Building b, ConstructWork work, bool hammerEnded) =>
+        UpdateConstructWork(b, work, hammerEnded, EntityId.None);
+
+    /// <summary>
+    /// <see cref="UpdateConstructWork(Building, ConstructWork, bool)"/> by <paramref name="builder"/>: a stroke (the final one
+    /// after the fourth position included) is announced as <see cref="ConstructionStroke"/> after the site's change, made while
+    /// wanted.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ConstructStep UpdateConstructWork(Building b, ConstructWork work, bool hammerEnded, EntityId builder)
     {
         var site = b.EffectiveConstruction;
         bool wasUnderConstruction = site.IsUnderConstruction;
@@ -87,6 +97,8 @@ public sealed partial class VillageSystem
         }
         if (step.Kind is ConstructStepKind.Stroke or ConstructStepKind.Finished && (wasUnderConstruction || step.SiteCompleted))
             AnnounceConstruction(b);
+        if (step.Kind is ConstructStepKind.Stroke or ConstructStepKind.Finished && World.Wants<ConstructionStroke>())
+            World.Emit(new ConstructionStroke(b.Id, b.Owner, builder, work.WorkPerStroke, step.SiteCompleted));
         return step;
     }
 

@@ -56,7 +56,7 @@ public sealed record MatchContext
     [ModApi(Since = "0.4")]
     public MatchEvents Events
     {
-        get => events ??= new MatchEvents(Registries);
+        get => events ??= new MatchEvents(Registries) { Interest = (World as Sadk.Engine.Simulation.ReadModel.ShownWorld)?.Interest };
         init => events = value;
     }
 

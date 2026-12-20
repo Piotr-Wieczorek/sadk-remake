@@ -158,13 +158,57 @@ public sealed partial class NavySystem
     public bool SailToHarbour(Ship s, Harbour h) => Navigation.MoveToHarbour(s, h);
 
     /// <summary>
+    /// The ship's condition changed by <paramref name="change"/> (the ferry's step <c>NavyCondition::Update</c> S 005bdc30 changes
+    /// it by one; <see cref="Damage"/> and <see cref="Repair"/> are a mod's), announced as <see cref="ShipConditionChanged"/>,
+    /// made while wanted. Nothing else: the ferry's step sinks a ship whose condition it leaves below 1.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void ChangeCondition(Ship s, int change, EntityId source)
+    {
+        if (change != 0) SetCondition(s, s.Condition + change, source);
+    }
+
+    /// <summary>
+    /// The remake's damage to a ship (mod-surface.md N7; the original's ships lose condition only by lying still without an
+    /// anchorage tile and a route, S 005bdc30): its condition lowered by <paramref name="points"/> (<see cref="ChangeCondition"/>),
+    /// and a ship below 1 that is not sinking already begins to sink (<see cref="BeginSinking"/>). Nothing for no points.
+    /// <paramref name="source"/> names who damaged it (<see cref="EntityId.None"/> for nobody in particular).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void Damage(Ship s, int points, EntityId source)
+    {
+        if (points <= 0) return;
+        ChangeCondition(s, -points, source);
+        if (s.Condition < 1 && s.State is not (ShipStates.Sinking or ShipStates.Sunk)) BeginSinking(s);
+    }
+
+    /// <summary>
+    /// The remake's repair of a ship (mod-surface.md N7): its condition raised by <paramref name="points"/>, to 100 at most (where
+    /// the ferry's own repair stops, S 005bdc30); nothing for a ship that sinks or is whole. <paramref name="source"/> names who
+    /// repaired it (<see cref="EntityId.None"/> for nobody in particular).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void Repair(Ship s, int points, EntityId source)
+    {
+        if (points <= 0 || s.State is ShipStates.Sinking or ShipStates.Sunk || s.Condition >= 100) return;
+        ChangeCondition(s, Math.Min(points, 100 - s.Condition), source);
+    }
+
+    void SetCondition(Ship s, int condition, EntityId source)
+    {
+        int change = condition - s.Condition;
+        s.Condition = condition;
+        if (change != 0 && World.Wants<ShipConditionChanged>()) World.Emit(new ShipConditionChanged(s.Id, s.Owner, condition, change, source));
+    }
+
+    /// <summary>
     /// <c>Ship::BeginSinking</c> S 005bb010: condition −100; lying still → state 6 with the sinking timer at <c>sinkingTime</c>
     /// (the ship's type's, <see cref="Ship.Type"/>); otherwise the stop request (retried on the next still tick, since the
     /// condition stays below 1).
     /// </summary>
     public void BeginSinking(Ship s)
     {
-        s.Condition = -100;
+        SetCondition(s, -100, EntityId.None);
         if (s.Movement.LyingStill)
         {
             int time = s.Type.Values.SinkingTime;

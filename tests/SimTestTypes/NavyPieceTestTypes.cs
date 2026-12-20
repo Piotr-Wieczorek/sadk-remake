@@ -169,3 +169,13 @@ public sealed class HalfHolds(IShipCapacityRule below) : ShipCapacityLayer(below
 {
     public override int Capacity(in ShipCapacityQuery q) => q.Soldiers ? 3 : base.Capacity(q) / 2;
 }
+
+/// <summary>
+/// A ferry over the base game's whose ships keep their condition: its step of <c>NavyCondition::Update</c> S 005bdc30 changes
+/// nothing and lets every ship's state run (<c>NavyPieceTests</c>).
+/// </summary>
+[SlotImplementation(NavyNames.Ferry)]
+public sealed class SteadyConditionFerry(IShipFerry below) : ShipFerry(below)
+{
+    protected override bool UpdateCondition(in FerryContext c) => true;
+}

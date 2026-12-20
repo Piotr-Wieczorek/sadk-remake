@@ -140,3 +140,47 @@ public sealed record GarrisonChanged(EntityId Building, int FlagSoldiers, int Zo
 /// </summary>
 [ModApi]
 public sealed record SoldierLifeChanged(EntityId Soldier, int LifePoints, float Ratio) : SimEvent;
+
+/// <summary>
+/// A soldier fell (docs/remake/mod-api.md M5, api-27; <c>Soldier::TakeDamage</c> S 00659260 at its credit): a hit left it below 1
+/// life point, the attacker's player is credited a kill and its fight state released. The original credits a hit on a soldier
+/// that had fallen already again (<see cref="Overkill"/>). Emitted after its <see cref="SoldierLifeChanged"/>. Made while wanted
+/// (<see cref="World.Wants{T}"/>).
+/// </summary>
+/// <param name="Victim">the soldier</param>
+/// <param name="VictimPlayer">its owner</param>
+/// <param name="VictimGood">its soldier good (kind and level)</param>
+/// <param name="Killer">the striking soldier or the projectile's source; none where the caller named none</param>
+/// <param name="KillerPlayer">the player credited (−1 for none)</param>
+/// <param name="Overkill">the soldier had no life point left before the hit</param>
+[ModApi(Since = "0.4")]
+public sealed record SoldierKilled(EntityId Victim, int VictimPlayer, RegistryEntry? VictimGood, EntityId Killer, int KillerPlayer, bool Overkill)
+    : SimEvent;
+
+/// <summary>
+/// An attack started (docs/remake/mod-api.md M5, api-27; <c>NMilitary::Attack::StartAttack</c> S 00576500): the fight made and bound
+/// to its target, the attackers dispatched, the defender told (<c>!You are under attack!</c>). Made while wanted
+/// (<see cref="World.Wants{T}"/>).
+/// </summary>
+/// <param name="Fight">the new fight</param>
+/// <param name="Target">the attacked building</param>
+/// <param name="Attacker">the attacking player</param>
+/// <param name="Defender">the target's owner</param>
+/// <param name="Fraction">the share of each building's available soldiers sent</param>
+[ModApi(Since = "0.4")]
+public sealed record AttackStarted(EntityId Fight, EntityId Target, int Attacker, int Defender, float Fraction) : SimEvent;
+
+/// <summary>
+/// A soldier conquered its fight's target (docs/remake/mod-api.md M5, api-27; <c>Military_SoldierCaptureTargetBuilding</c>
+/// S 00571af0, the base game's step of <c>military.fight</c>): an enemy's building changed owner (a new building of the capturer
+/// on the same cell, <see cref="New"/>), or an enemy's headquarters was destroyed (<see cref="New"/> none). Emitted after the
+/// transfer or the removal, before the capturer is taken in. Made while wanted (<see cref="World.Wants{T}"/>).
+/// </summary>
+/// <param name="Old">the conquered building</param>
+/// <param name="New">the capturer's building in its place; none for a destroyed headquarters</param>
+/// <param name="Type">the conquered building's type</param>
+/// <param name="OldOwner">its owner before</param>
+/// <param name="NewOwner">the capturer's player</param>
+/// <param name="Capturer">the soldier that conquered it</param>
+[ModApi(Since = "0.4")]
+public sealed record BuildingConquered(EntityId Old, EntityId New, RegistryEntry? Type, int OldOwner, int NewOwner, EntityId Capturer) : SimEvent;

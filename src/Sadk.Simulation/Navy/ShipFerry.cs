@@ -109,8 +109,8 @@ public sealed class FerryAttribute(string name) : NamedAttribute(name);
 /// the routes (docked) answers false there. What a state needs to remember lives in the mod's own system.
 /// </para>
 /// <para>
-/// Completeness: S 005bb500 complete; <c>NavyCondition::Update</c> S 005bdc30 complete; S 005b6370, S 005b4c50 and S 005bc060
-/// complete.
+/// Completeness: S 005bb500 complete; <c>NavyCondition::Update</c> S 005bdc30 complete (the step <see cref="UpdateCondition"/>);
+/// S 005b6370, S 005b4c50 and S 005bc060 complete.
 /// </para>
 /// </summary>
 [ModApi]
@@ -169,15 +169,27 @@ public class ShipFerry : StackedPiece<ShipFerry, IShipFerry>, IShipFerry
             if (s.StateCountdown < 1) navy.BeginSinking(s);
             return;
         }
-        // ai::navy::NavyCondition::Update S 005bdc30
-        if (m.MarkedTile.IsNone && !m.Route.IsValid) s.Condition--;
-        else if (s.Condition < 100) s.Condition++;
-        if (s.Condition < 1)
-        {
-            navy.BeginSinking(s);
-            return;
-        }
+        if (!Top.UpdateCondition(c)) return;
         Top.UpdateState(c, s.State);
+    }
+
+    /// <summary>
+    /// <c>ai::navy::NavyCondition::Update</c> S 005bdc30, for a finished ship lying still and afloat: without an anchorage tile and
+    /// a route it loses one point of condition, otherwise it gains one up to 100 (<see cref="NavySystem.ChangeCondition"/>, which
+    /// announces it); below 1 it begins to sink (<see cref="NavySystem.BeginSinking"/>) and the state's handler does not run
+    /// (false).
+    /// </summary>
+    protected virtual bool UpdateCondition(in FerryContext c)
+    {
+        if (Lower is { } lower) return lower.UpdateCondition(c);
+        var navy = c.Navy;
+        var s = c.Ship;
+        var m = s.Movement;
+        if (m.MarkedTile.IsNone && !m.Route.IsValid) navy.ChangeCondition(s, -1, EntityId.None);
+        else if (s.Condition < 100) navy.ChangeCondition(s, 1, EntityId.None);
+        if (s.Condition >= 1) return true;
+        navy.BeginSinking(s);
+        return false;
     }
 
     /// <summary>

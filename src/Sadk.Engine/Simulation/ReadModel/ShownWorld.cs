@@ -169,6 +169,14 @@ public sealed class ShownWorld : IWorldView
 
     public RuleSet Rules => live.Rules;
 
+    /// <summary>
+    /// The live world's declared event interest (<see cref="World.Interest"/>), which any thread may use while the simulation
+    /// runs: the main thread's handlers declare the types they want made (docs/remake/mod-api.md M5); null for a view that is
+    /// no world.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public EventInterest? Interest => (live as World)?.Interest;
+
     public MatchSettings MatchSettings => live.MatchSettings;
 
     public IMapView? Map => grids ?? (isSealed ? throw LiveRead("Map, before the grids are mirrored") : live.Map);

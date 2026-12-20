@@ -304,7 +304,7 @@ public sealed partial class VillageSystem
     /// and workers activates at placement); otherwise, for a type that is not a headquarters type (<see cref="IsHeadquartersType"/>),
     /// a message to the owner (type 1, the type's name, at the anchor; posted, not refreshed): <c>!Military building occupied!</c>
     /// for a territory range of 1 or more, else <c>!Watchtower occupied!</c> for an explore radius of 1 or more, else none; then
-    /// <see cref="ActivateTerritory"/>.
+    /// <see cref="BuildingOccupied"/> (made while wanted) and <see cref="ActivateTerritory"/>.
     /// A mod places through <c>PlaceBuilding(owner, type, cell, options)</c>, whose options choose this step's branch.
     /// [decision: closed — invariant: a step of PlaceBuilding]
     /// </summary>
@@ -317,6 +317,7 @@ public sealed partial class VillageSystem
             if (d.Military.TerritoryRange >= 1) PostMessage(b.Owner, "!Military building occupied!", 1, b);
             else if (d.Military.ExploreRadius >= 1) PostMessage(b.Owner, "!Watchtower occupied!", 1, b);
         }
+        if (World.Wants<BuildingOccupied>()) World.Emit(new BuildingOccupied(b.Id, b.Owner, b.Type));
         ActivateTerritory(b, map, notify);
     }
 
@@ -342,7 +343,8 @@ public sealed partial class VillageSystem
     /// source of <see cref="Building.TerritoryRange"/> at the anchor (<see cref="MapSystem.AddTerritorySource"/>, notifying)
     /// and detects border contacts (<see cref="DetectBorderContacts"/>); then the sight (<c>RevealSightArea(0)</c>
     /// S 00565100: for a type with an explore radius above 0, <c>ExploreArea(anchor, territory range)</c> when the range is
-    /// larger, else <c>ExploreArea(anchor, explore radius)</c>); the updater is active.
+    /// larger, else <c>ExploreArea(anchor, explore radius)</c>); the updater is active. The land taken is announced as
+    /// <see cref="BuildingTerritoryChanged"/>, made while wanted.
     /// </summary>
     public void ActivateTerritory(Building b, MapSystem map) => ActivateTerritory(b, map, notify: true);
 
@@ -354,6 +356,7 @@ public sealed partial class VillageSystem
         if (d.Military.TerritoryRange > 0)
         {
             map.AddTerritorySource(b.Cell, b.TerritoryRange, b.Owner, notify);
+            if (World.Wants<BuildingTerritoryChanged>()) World.Emit(new BuildingTerritoryChanged(b.Id, b.Owner, b.Cell, b.TerritoryRange, true));
             DetectBorderContacts(b, map);
         }
         if (d.Military.ExploreRadius > 0)
@@ -396,12 +399,14 @@ public sealed partial class VillageSystem
     /// production and the settler spawn: an active updater of a type with a territory range above 0 gives its territory back
     /// (<see cref="MapSystem.RemoveTerritorySource"/> at the anchor with <see cref="Building.TerritoryRange"/>: the owner grid
     /// recomputed from the remaining sources without notification, then the border bits, the construction flags, the foreign
-    /// streets and the buildings now outside their owner's territory marked, which the village's next update removes).
+    /// streets and the buildings now outside their owner's territory marked, which the village's next update removes); then
+    /// <see cref="BuildingTerritoryChanged"/>, made while wanted.
     /// </summary>
     void RemoveTerritory(Building b, MapSystem map)
     {
         if (!b.TerritoryActive || b.Definition.Military.TerritoryRange <= 0) return;
         map.RemoveTerritorySource(b.Cell, b.TerritoryRange);
+        if (World.Wants<BuildingTerritoryChanged>()) World.Emit(new BuildingTerritoryChanged(b.Id, b.Owner, b.Cell, b.TerritoryRange, false));
     }
 
     /// <summary>

@@ -148,3 +148,41 @@ public interface IPackageCargoView
 {
     EntityId CargoShip { get; }
 }
+
+/// <summary>
+/// A good reached the building or ship it was carried to (docs/remake/mod-api.md M5, api-27;
+/// <c>NTransport::System::DeliverPackage</c> S 0064cc60): a package that served a need delivered (<c>NeedSystem::DeliverPackage</c>
+/// S 00651bc0: the building collects the good, <c>Depot::CollectGoods</c>), or a free package brought back into its return
+/// building's stock (S 006509a0, <see cref="Returned"/>). Emitted once the good is in the building, before the package's
+/// removal. Made while wanted (<see cref="World.Wants{T}"/>): a match in which nothing listens for it makes none.
+/// </summary>
+/// <param name="Package">the package, removed right after</param>
+/// <param name="Good">its good</param>
+/// <param name="Owner">the player whose package it was</param>
+/// <param name="Building">the building that took the good; none for a ship's need</param>
+/// <param name="Ship">the ship whose need it served; none for a building's</param>
+/// <param name="Carrier">the carrier that brought it in; none for a package delivered where it lay on the target's flag
+/// (<c>NeedSystem::SettleIdlePackages</c> S 00651f10)</param>
+/// <param name="Returned">a free package brought back into its return building, which served no need</param>
+[ModApi(Since = "0.4")]
+public sealed record GoodDelivered(EntityId Package, RegistryEntry Good, int Owner, EntityId Building, EntityId Ship, EntityId Carrier,
+    bool Returned) : SimEvent;
+
+/// <summary>
+/// A need for one unit of a good got the package that serves it (docs/remake/mod-api.md M5, api-27): the dispatcher's choice
+/// (<c>NeedSystem::Update</c> S 00652170: a free package, or a new one a supplier sends out, <c>DispatchPackageFromBuilding</c>
+/// S 00651770) or a mod's (<c>TransportSystem.AssignToNeed</c>): the package's target set, the need served by it and out of the
+/// open index. The good arrives later (<see cref="GoodDelivered"/>), or the need is open again when the package is released
+/// or lost. Made while wanted (<see cref="World.Wants{T}"/>).
+/// </summary>
+/// <param name="Package">the serving package</param>
+/// <param name="Good">the good needed</param>
+/// <param name="Owner">the player whose need it is</param>
+/// <param name="Building">the building that needs it; none for a ship's need</param>
+/// <param name="Ship">the ship that needs it; none for a building's</param>
+/// <param name="Category">the need's order category (<c>GoodOrder_GetCategory</c> S 006541e0: 0 production and construction,
+/// 1 a ship's, 2 a store's)</param>
+/// <param name="RequestedAt">the tick the need was made (its stamp)</param>
+[ModApi(Since = "0.4")]
+public sealed record NeedServed(EntityId Package, RegistryEntry Good, int Owner, EntityId Building, EntityId Ship, int Category,
+    int RequestedAt) : SimEvent;

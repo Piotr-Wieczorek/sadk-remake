@@ -130,7 +130,7 @@ public class ForestingWork : GatheringWork
     /// </summary>
     public override void FinishWorking(in WorkContext job)
     {
-        if (job.Village.GathererJobs.LinkedDeposit(job.Worker) is { } d) job.Village.ResourceSys!.Sow(d);
+        if (job.Village.GathererJobs.LinkedDeposit(job.Worker) is { } d) job.Village.ResourceSys!.Sow(d, job.Building.Id);
     }
 
     protected override MoviePackage JobMovie(GathererMovies g) => g.GoAfforest;
@@ -179,7 +179,7 @@ public class MiningWork : GatheringWork
     {
         if (job.Village.GathererJobs.LinkedDeposit(job.Worker) is not { } d) return;
         job.Village.GathererJobs.UnlinkDeposit(job.Building, d);
-        job.Village.ResourceSys!.HarvestDepositAt(d.Cell);
+        job.Village.ResourceSys!.HarvestDepositAt(d.Cell, job.Building.Id);
     }
 
     protected override MoviePackage JobMovie(GathererMovies g) => g.GoMining;
@@ -251,9 +251,9 @@ public class FarmingWork : GatheringWork
         if (d.IsAvailable)
         {
             job.Village.GathererJobs.UnlinkDeposit(job.Building, d);
-            resources.HarvestDepositAt(d.Cell);
+            resources.HarvestDepositAt(d.Cell, job.Building.Id);
         }
-        else resources.Sow(d);
+        else resources.Sow(d, job.Building.Id);
     }
 
     protected override MoviePackage JobMovie(GathererMovies g) => g.GoMining;

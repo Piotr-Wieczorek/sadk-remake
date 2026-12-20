@@ -207,7 +207,7 @@ public sealed partial class VillageSystem
     /// (<c>OrderIterator::AddUniqueNode</c> S 005695b0). For each node: the supplier for the node's flag; when it can supply
     /// and its spawn cooldown is 0, an order of the entry is selected for the node, the supplier is searched again for that
     /// order's own flag, and when it can still supply it releases the settler, which is linked to the order's destination,
-    /// and the order is deleted.
+    /// and the order is deleted. A node without a supplier is announced as <see cref="OrderUnserved"/>, made while wanted.
     /// </summary>
     void UpdateOrders()
     {
@@ -231,6 +231,7 @@ public sealed partial class VillageSystem
                         var supplier = service.FindSupplier(at, node.Cell);
                         if (supplier is null)
                         {
+                            if (World.Wants<OrderUnserved>()) World.Emit(new OrderUnserved(node.Owner, entry.Good, category.Id, node.Id, entry.Orders.Count));
                             if (category.ReleasesUnsupplied) ReleaseUnsuppliedExchange(entry, node, category);
                             continue;
                         }

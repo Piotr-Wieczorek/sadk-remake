@@ -253,7 +253,9 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
         {
             var goods = new SortedDictionary<RegistryEntry, int>(GoodOrder.Instance);
             foreach (var (good, n) in refund.Entries) goods[good] = n;
+            var collected = World.Wants<GoodsSpilled>() ? RemovalSpill.Amounts(goods) : null;
             RemovalSpill.Spill(goods, g => flag.Stacks.IsFullForGood(g), g => transport.PutPackageOnFlag(flag, g));
+            if (collected is not null) village.EmitSpilled(b, flag, collected, goods, true);
         }
         DeleteSite(b);
         RestoreBlocking(b);

@@ -192,7 +192,8 @@ public class FightTactics : StackedPiece<FightTactics, IFightTactics>, IFightTac
     /// (<c>!Castle was destroyed!</c> to every other player with the owner's name, removed with spilling), else it changes owner
     /// (<see cref="VillageSystem.TransferBuildingOwnership"/> with the messages) and its garrison policy keeps what it keeps of
     /// the capturer (<see cref="IGarrisonPolicy.Captured"/>: its kind); then the soldier is taken into the new building when it
-    /// has room (<see cref="FightController.TryAssignSoldierToBuilding"/>, S 00574c50).
+    /// has room (<see cref="FightController.TryAssignSoldierToBuilding"/>, S 00574c50). The conquest is announced as
+    /// <see cref="BuildingConquered"/> after the removal or the transfer, made while wanted.
     /// </summary>
     public virtual void Conquer(in FightContext c, Soldier s, Building target)
     {
@@ -203,6 +204,7 @@ public class FightTactics : StackedPiece<FightTactics, IFightTactics>, IFightTac
         }
         var military = c.Military;
         var players = military.Players;
+        int oldOwner = target.Owner;
         if (PlayerTable.IsSlot(target.Owner) && PlayerTable.IsSlot(s.Player) && players[s.Player].IsEnemyOf(players[target.Owner]))
         {
             if (VillageSystem.IsHeadquartersType(target.Definition))
@@ -212,10 +214,14 @@ public class FightTactics : StackedPiece<FightTactics, IFightTactics>, IFightTac
                     if (p != target.Owner && players.IsActive(p))
                         military.World.Emit(new MessagePosted(p, "!Castle was destroyed!", 1, target.Cell) { Args = new[] { name } });
                 military.Village.RemoveBuilding(target, true);
+                if (military.World.Wants<BuildingConquered>())
+                    military.World.Emit(new BuildingConquered(target.Id, EntityId.None, target.Type, oldOwner, s.Player, s.Id));
                 return;
             }
             var captured = military.Village.TransferBuildingOwnership(target, s.Player, true);
             if (captured is null) return;
+            if (military.World.Wants<BuildingConquered>())
+                military.World.Emit(new BuildingConquered(target.Id, captured.Id, target.Type, oldOwner, s.Player, s.Id));
             var (policy, g) = military.Garrisons.PolicyOf(captured);
             policy.Captured(g, s);
             target = captured;

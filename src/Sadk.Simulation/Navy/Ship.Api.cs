@@ -18,6 +18,30 @@ public sealed partial class Ship
     NavySystem OwnNavy => Navy ?? throw new InvalidOperationException($"the ship {Id} belongs to no navy");
 
     /// <summary>
+    /// <see cref="NavySystem.Damage"/> by <paramref name="source"/>: its condition lowered, below 1 it sinks.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void Damage(int points, EntityId source) => OwnNavy.Damage(this, points, source);
+
+    /// <summary>
+    /// <see cref="NavySystem.Damage"/> by nobody in particular.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void Damage(int points) => OwnNavy.Damage(this, points, EntityId.None);
+
+    /// <summary>
+    /// <see cref="NavySystem.Repair"/> by <paramref name="source"/>: its condition raised, to 100 at most.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void Repair(int points, EntityId source) => OwnNavy.Repair(this, points, source);
+
+    /// <summary>
+    /// <see cref="NavySystem.Repair"/> by nobody in particular.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void Repair(int points) => OwnNavy.Repair(this, points, EntityId.None);
+
+    /// <summary>
     /// <see cref="NavySystem.TakeOffRoute"/>: off its sea route, its service ended.
     /// </summary>
     [ModApi]

@@ -68,6 +68,9 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
         Assert.NotNull(net.BuildStreet(0, new[] { castleFlag.Cell }.Concat(path).ToList(), StreetType.Land));
         var s = new Session(world, site, type, new List<SimEvent>(), new List<int>(), new List<uint>()) { MapName = mapName };
         Take(s);
+        // the gatherers' moments, made while wanted (docs/remake/mod-api.md M5): a harvest, a sowing
+        world.Interest.Want<DepositHarvested>();
+        world.Interest.Want<DepositSown>();
         return s;
     }
 
@@ -168,6 +171,9 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
         Assert.Equal(51, linkedAt - completed);
         Assert.NotEqual(first, second?.Id ?? EntityId.None);
         Assert.True(Delivered(s));
+        // the harvest of the linked deposit, by this building (mod-api.md M5, api-27)
+        var harvest = Assert.Single(s.Events.OfType<DepositHarvested>());
+        Assert.Equal((first, s.Site.Id), (harvest.Deposit, harvest.By));
         var product = s.Site.Definition.Production.Product.Good!.Entry!;
         Assert.Contains(s.Events, e => e is CarriedPackageChanged c && c.Settler == s.Worker && ReferenceEquals(c.Good, product));
         // the package was put down on the building's flag
@@ -198,6 +204,10 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
         var sapling = s.World.System<ResourceSystem>().DepositById(shown[0].Id)!;
         output.WriteLine($"sapling {sapling.Id} ({sapling.Type?.Key}) at {sapling.Cell}: growth {sapling.Growth}, sown at {s.TickOf(e => e == shown[0])}");
         Assert.True(sapling.Growth > shown[0].Growth);       // the living map grows it
+        // the sowing, by this building, after the deposit was shown (mod-api.md M5, api-27)
+        var sown = Assert.Single(s.Events.OfType<DepositSown>());
+        Assert.Equal((sapling.Id, s.Site.Id, sapling.Cell), (sown.Deposit, sown.By, sown.Cell));
+        Assert.True(s.Events.IndexOf(shown[0]) < s.Events.IndexOf(sown));
         Assert.False(sapling.ReservingBuilding.IsValid);    // unlinked at the end of GoAfforest
         Assert.Contains(s.Events, e => e is EntityStateChanged { State: SettlerStates.ReturnHome } c && c.Entity == s.Worker);
     }

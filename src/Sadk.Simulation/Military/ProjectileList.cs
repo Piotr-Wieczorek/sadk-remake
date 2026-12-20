@@ -171,13 +171,13 @@ public sealed class ProjectileList : MilitaryPart
     {
         if (SoldierById(p.Target.Settler) is { } victim)
         {
-            int dealt = StrikeRules.TakeDamage(victim, p.Source.Player, p.Damage);
+            int dealt = StrikeRules.TakeDamage(victim, p.Source.Player, p.Damage, p.Source.Settler);
             World.Emit(new StrikeLanded(p.Source.Settler, victim.Id, p.Source.Cell.SampleVertex, dealt));
             return true;
         }
         if (SettlerById(p.Target.Settler) is { } settler)
         {
-            int dealt = StrikeRules.HitSettler(settler, p.Source.Player, p.Damage);
+            int dealt = StrikeRules.HitSettler(settler, p.Source.Player, p.Damage, p.Source.Settler);
             World.Emit(new StrikeLanded(p.Source.Settler, settler.Id, p.Source.Cell.SampleVertex, dealt));
             return true;
         }

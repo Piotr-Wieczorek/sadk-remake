@@ -85,7 +85,7 @@ public sealed class StrikeRules : MilitaryPart
         {
             if (!s.FightState.StrikeHits || s.FightState.Fight is not { } f) return;
             int value = StrikeValue(f, s);
-            int dealt = TakeDamage(o, s.Player, value);
+            int dealt = TakeDamage(o, s.Player, value, s.Id);
             World.Emit(new StrikeLanded(s.Id, o.Id, s.FinePos, dealt));
             return;
         }
@@ -236,15 +236,25 @@ public sealed class StrikeRules : MilitaryPart
     /// fight state is released. Returns the net damage.
     /// </summary>
     [ModApi]
-    public int TakeDamage(Soldier victim, int attackerPlayer, int value)
+    public int TakeDamage(Soldier victim, int attackerPlayer, int value) => TakeDamage(victim, attackerPlayer, value, EntityId.None);
+
+    /// <summary>
+    /// <see cref="TakeDamage(Soldier, int, int)"/> by <paramref name="attacker"/> (the striking soldier or the projectile's
+    /// source): a fall is announced as <see cref="SoldierKilled"/> at the credit, made while wanted.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public int TakeDamage(Soldier victim, int attackerPlayer, int value, EntityId attacker)
     {
         int armor = ArmorOf(victim);
         int net = DamageOf(new DamageQuery(attackerPlayer, victim.Player, value, armor));
+        bool fallen = victim.HitPoints < 1;
         victim.Damage(net);
         LifeChanged(victim);
         if (victim.HitPoints < 1)
         {
             if (PlayerTable.IsSlot(attackerPlayer) && World.TryGetSystem<StatisticsSystem>(out var stats)) stats.AddKill(attackerPlayer);
+            if (World.Wants<SoldierKilled>())
+                World.Emit(new SoldierKilled(victim.Id, victim.Player, victim.Profession, attacker, attackerPlayer, fallen));
             if (victim.FightState.IsInFight) FightController.ReleaseAll(victim);
         }
         return net;
@@ -258,9 +268,16 @@ public sealed class StrikeRules : MilitaryPart
     /// <paramref name="value"/> when it killed, else 0.
     /// </summary>
     [ModApi]
-    public int HitSettler(Settler victim, int attackerPlayer, int value)
+    public int HitSettler(Settler victim, int attackerPlayer, int value) => HitSettler(victim, attackerPlayer, value, EntityId.None);
+
+    /// <summary>
+    /// <see cref="HitSettler(Settler, int, int)"/> by <paramref name="attacker"/>, which a soldier's fall names
+    /// (<see cref="TakeDamage(Soldier, int, int, EntityId)"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public int HitSettler(Settler victim, int attackerPlayer, int value, EntityId attacker)
     {
-        if (victim is Soldier soldier) return TakeDamage(soldier, attackerPlayer, value);
+        if (victim is Soldier soldier) return TakeDamage(soldier, attackerPlayer, value, attacker);
         if (value <= 0 || CinematicActive || !victim.Kill()) return 0;
         return value;
     }

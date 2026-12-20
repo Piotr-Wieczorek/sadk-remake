@@ -51,3 +51,35 @@ public sealed class EventListener : SimSystem
 
     public override void Update() => Log.Add("listener");
 }
+
+/// <summary>
+/// The event of a moment made only while wanted (<c>EventInterestTests</c>, <see cref="World.Wants{T}"/>).
+/// </summary>
+public sealed record Pang(int N) : SimEvent;
+
+/// <summary>
+/// Emits a <see cref="Pang"/> every tick while one is wanted, and counts the ticks it was not.
+/// </summary>
+[SimSystem("ev.wanted")]
+public sealed class WantedEmitter : SimSystem
+{
+    public int Skipped { get; private set; }
+
+    public override void Update()
+    {
+        if (World.Wants<Pang>()) World.Emit(new Pang(World.Tick));
+        else Skipped++;
+    }
+}
+
+/// <summary>
+/// Listens to every event in the tick (a handler of <see cref="SimEvent"/>, which wants every moment) once
+/// <see cref="Listen"/> is called.
+/// </summary>
+[SimSystem("ev.everything", After = "ev.wanted")]
+public sealed class EverythingListener : SimSystem
+{
+    public List<SimEvent> Heard { get; } = new();
+
+    public IEventSubscription Listen() => On<SimEvent>(Heard.Add);
+}

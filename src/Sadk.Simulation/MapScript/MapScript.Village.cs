@@ -183,7 +183,7 @@ public abstract partial class MapScript
     internal void RestoreLocks()
     {
         locks ??= new();
-        foreach (var l in locks) Script.Locks.Lock(l.Player, l.Category, l.Id);
+        foreach (var l in locks) Script.Locks.Restore(l.Player, l.Category, l.Id);
     }
 
     // ── Goods ───────────────────────────────────────────────────────────────────────────────────────────────────────

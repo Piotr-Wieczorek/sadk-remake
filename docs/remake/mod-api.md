@@ -71,7 +71,7 @@ test, and no handover costs more as the world grows.
 | M2 | **Named slots** (rules and pieces, one resolver, one layer base) | replace or wrap a decision or a behaviour by name | built (api-5 to api-7); presentation rules built (api-12, first user the audio, api-37) |
 | M3 | **Port pieces** | reach a ported function of the original that no finer slot reaches | the analyzer built (api-3); the generator [TODO] |
 | M4 | **Systems and capabilities** | run per tick; offer or find a capability | built (api-8 in part) |
-| M5 | **Events** (one dispatcher) | react to a moment, in the tick and on the main thread | built (api-4); the missing moments [TODO] (api-27) |
+| M5 | **Events** (one dispatcher) | react to a moment, in the tick and on the main thread | built (api-4); the missing moments built, made while wanted (api-27) |
 | M6 | **Operations** | act: every transition the base game makes, with its event | opened area by area; the sweep [TODO] (api-27 to api-33) |
 | M7 | **Attached state** (components, mod states, grid layers) | keep state on anything that exists | built: components and mod states (api-13, api-14), declared grid layers (api-15) |
 | M8 | **Records, questions and the grid mirror** (the read model) | read the game from the main thread; stream its own state | built by pattern 3; the doors for mods [TODO] (§5) |
@@ -246,17 +246,50 @@ match state on its system is `[Saved]`.
   after their tick through `MatchContext.Events` (in record order, after the base game's consumers; a handler that
   throws is reported and removed). Intents (`[On]` listeners) are the flow of screens and never carry a moment of the
   game.
-- Events enter neither checksum nor save; emission never depends on listeners.
+- Events enter neither checksum nor save; what a listener receives never depends on other listeners.
+- **Moments made while wanted** [implemented, 0.4.0, api-27]. A moment that happens often makes its event only while it is
+  wanted (`World.Wants<T>`): a handler of the world for its type or a base type of it, or an interest declared in
+  `World.Interest` (`EventInterest`, any thread; the main thread's `MatchEvents.On<T>` declares its handler's type, a record
+  consumer `MatchEvents.Want<T>`, a tool or a test `World.Interest.Want<T>`). The answer is kept per type until a
+  subscription or an interest changes (`EventDispatcher.Version`, `EventInterest.Version`) and allocates nothing
+  (`EventInterestTests`); a base match makes none of these events, so its tick records, its garbage and its tick time are
+  what they were. Every moment of api-27 is one (its doc comment says "made while wanted"); wanting one changes no state of
+  the world.
 - The render-input change events (`SettlerRenderInputsChanged`, `BuildingRenderInputsChanged`, …) reach only the tick
   record's consumers, not the in-tick handlers: they state what the tick left, they are no moment of the game (M8).
 
 **Rules.** Every operation emits its event (mod-surface.md P16). Names: subject first, past tense (`BuildingCompleted`).
 A moment is vetoed by a rule's `Allows` or a piece step's `Accepts`, never by an event.
 
-**[TODO].** The missing moments, each with its address (api-27): `GoodDelivered`, `NeedServed`, `DepositHarvested`,
-`DepositSown`, `BuildingOccupied`, `TerritoryChanged`, `OrderUnserved`, `GoodsSpilled`, `ConstructionStroke`,
-`SoldierKilled`, `AttackStarted`, `BuildingConquered`, `PlayerLockChanged`, `ShipConditionChanged`. None exists on master;
+**The moments of api-27** [implemented, 0.4.0], each made while wanted and emitted where the original's code path makes the
+transition, after its changes:
+- the economy: `GoodDelivered` (`TransportSystem.DeliverPackage`, S 0064cc60: a need's good collected by its building, or a
+  free package brought back, `Returned`), `NeedServed` (`TransportSystem.AssignToNeed`: the dispatcher's choice, S 00652170,
+  S 00651770, or a mod's), `DepositHarvested` (`ResourceSystem.HarvestDepositAt(cell, by)`, S 00540c40, with the next stage),
+  `DepositSown` (`ResourceSystem.Sow(deposit, by)`, the sowing of S 0077ebf0); the gatherers' work names its building as `by`.
+- the village: `BuildingOccupied` (`TerritoryUpdater::ActivateIfOccupied` S 005653d0, before the land is taken; a building
+  placed whole activates without the test and raises none), `BuildingTerritoryChanged` (the list's `TerritoryChanged`: a
+  building's territory source added, S 00565350, or removed, S 00565270; the map's change of owners stays `MapChanged` of
+  `MapLayer.Territory`), `OrderUnserved` (`OrderSystem::Update` S 005626c0 without a supplier for a node: the original changes
+  nothing there and visits every node every tick, so the event comes at every visit while the orders wait, not once per
+  order; a mod that wants one per order keeps what it saw itself), `GoodsSpilled` (S 005594e0 at a removal, S 00567320 at an
+  upgrade's cancel, through S 0064d9d0: the goods placed and the goods lost), `ConstructionStroke`
+  (`VillageSystem.UpdateConstructWork(…, builder)`, S 0077fb50 with S 0055eff0, the final stroke included). The map editor's
+  set-up gives land back without them (its world is no match).
+- the military: `SoldierKilled` (`StrikeRules.TakeDamage(…, attacker)` at the credit, S 00659260, with the striking soldier or
+  the projectile's source; a hit on a soldier that had fallen already is credited again, `Overkill`), `AttackStarted`
+  (`AttackDispatch.StartAttack`, S 00576500, now marked), `BuildingConquered` (the base step of `military.fight`'s conquest,
+  S 00571af0: the capturer's building in place of the enemy's, or a destroyed headquarters).
+- the navy: `ShipConditionChanged` (the ferry's step `UpdateCondition`, `NavyCondition::Update` S 005bdc30, and the sinking's
+  drop to −100, S 005bb010; the remake's operations `NavySystem.ChangeCondition`, `Damage` and `Repair`, mod-surface.md N7).
+- the players: `PlayerLockChanged` (`PlayerLocks.Lock` S 005bfeb0, `Unlock` S 005bf040, `Clear` S 005be9e0, now marked with
+  `MapScriptSystem.Locks`): a lock or unlock that changes a map; a loaded world's restored locks raise none.
+
 `PlayerRelationChanged` and `PlayerTeamChanged` came with api-33 [implemented, 0.4.0].
+
+**[TODO].** A mod's player locks are not saved: the lock maps stay unsaved, as the original's, and only the map script keeps its
+own (mod-surface.md A10's remake section is not built); a mod that locks keeps its locks in its own saved state and sets them
+again after a load.
 
 ### M6. Operations
 
@@ -925,7 +958,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-24 | E | every match part and record consumer registered | L | api-11, api-4 | done; left: the match view's own wiring after the parts (backlog row) |
 | api-25 | E | HUD services, in-game menu, typed commands | M | api-12 | done |
 | api-26 | E | one layout interpreter: global widget kinds, open widgets, theme data | L | api-11 | done: every kind global, `IUiWidget` open, `action="intent"`, fonts and button styles as registries (M12); left: the theme data as a document, three original kinds unported (M12 [TODO]) |
-| api-27 | F | operations and events sweep | XL | api-3, api-4 | open |
+| api-27 | F | operations and events sweep | XL | api-3, api-4 | partly: moments made while wanted (`World.Wants`, `EventInterest`); M5's list of moments, each at its address (M5); open: M6's leftovers in the area rows (api-28 to api-33, M6's [TODO]), a mod's player locks saved (M5, A10) |
 | api-28 | F | settlers | L | api-5, api-6 | partly (with §5.8 question 5 open; the leftovers in docs/known-bugs.md, "what api-28 leaves": the services by slot, the working mode read beside the traits, the closed ports of `Settlers/**`): the step library's steps as step kinds (`work.step.*`, `LibrarySteps`) and its queries as the piece registry `work.targetQuery` (E10); work behaviours on the layer base (`WorkBehaviourLayer`), the base game's unsealed (E5); `work.area` over the original's five searches and `work.restTime` (E6); the rule `settlers.home` over the settler code's five home searches; the six settler classes open, a derived class's state saved in a block after its base's; `resources.depositGrowth` (E7) and the carriers' periods and the deposit removal as data; `Package`'s state by P14 role (`AssignToNeed` opened); the resource system's closed ports opened or closed with a reason |
 | api-29 | F | village and economy | XL | api-5, api-16 | partly: the production cycle per building type (`ProductionSection.Cycle`, the barracks' `village.training`), the sacrifice checks as rules, `village.upgradeTarget`, `PlaceOptions`; the closed ports' sweep begun (the format, the placement's steps); `transport.goodsOrders` built in api-28's lane (`IGoodsOrders`, `GoodsOrderService`, E1); not built: the rest of the sweep |
 | api-30 | F | military and navy | XL | api-18, api-14 | partly: `military.fight` (`FightTactics`: target kind, score, group plan, cells, leaving, conquest; `Retreat`, `LinkToFight`), `military.attack` (`AttackPolicy`: target state, availability, who provides, who goes), `military.catapult` (`CatapultPolicy`: target, candidates, choice, hit; event `BuildingHit`), `military.soldierJobs` (`SoldierStateMachine`: a handler per state, mod states, the match's state table), the rule `military.regeneration`, `navy.seaStreet` (`SeaStreet`), the rule `navy.shipCapacity`, `Fight` and `Ship` state by P14 role (their links and transitions public); the menu's path cache out of the state hash; left (known-bugs.md "The military and the navy: what api-30 leaves"): the remaining closed ports of `Military/**`, `Navy/**` and `Victory/**`, the base game's look of the new events and states |

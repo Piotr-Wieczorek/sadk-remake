@@ -1343,7 +1343,10 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
   (sim-boundary.md §4.3) and touch no Godot object; the main thread's twin [implemented, sadk-remake 3cc8402] is the match's
   events, `MatchContext.Events.On<T>` (`MatchEvents`): every event of the published tick records after the ticks, in order,
   after the base game's consumers, where a match part changes nodes from what the events say. A mod shows what it did in the
-  tick by emitting an event of its own there and handling it here. What a part needs of the world beyond its events it
+  tick by emitting an event of its own there and handling it here. The moments that happen often (a good delivered, a need
+  served, a stroke on a site) are made only while they are wanted [implemented, 0.4.0]: a handler of either side wants its
+  type, a record consumer declares it (`MatchEvents.Want<T>`, `World.Interest`), and a base match makes none of them
+  (mod-api.md M5). What a part needs of the world beyond its events it
   asks (`MatchContext.Ask`, a standing `ISimHost.Watch`) or takes from what the main thread has (the fixed values, the
   grid mirror, the roster `MatchContext.Players`): the main thread of a match reads no live world (sim-boundary.md §4.4;
   the SDK guide's "What a part reads of the world"; `ClientBoundaryTests.TheModsInterfaceCodeReadsNoLiveWorld` keeps the

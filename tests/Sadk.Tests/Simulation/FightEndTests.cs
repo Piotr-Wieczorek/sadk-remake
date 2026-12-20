@@ -103,6 +103,10 @@ public sealed class FightEndTests(ITestOutputHelper output)
         var m = new Match(MatchKit.Build(loaded, MatchKit.WithoutComputers(loaded) with { GodPlayers = variant == "castle" ? new[] { 0 } : new[] { 0, 1 } }));
         const string type = "guardHouse";
         m.World.TakeEvents();
+        // the military's moments, made while wanted (docs/remake/mod-api.md M5, api-27)
+        m.World.Interest.Want<AttackStarted>();
+        m.World.Interest.Want<SoldierKilled>();
+        m.World.Interest.Want<BuildingConquered>();
         var net = m.World.System<StreetNetSystem>();
         var castle0 = m.Village.Buildings.First(b => b.Owner == 0);
         var castle1 = m.Village.Buildings.First(b => b.Owner == 1);
@@ -213,6 +217,32 @@ public sealed class FightEndTests(ITestOutputHelper output)
         };
         Assert.Equal(outcome, end.Outcome);
         Assert.Equal(outcome == FightOutcome.NoTarget ? EntityId.None : target!.Id, end.Target);
+
+        // the military's moments: the attack's start; every fall right after the life change that took the last life point; the
+        // conquest of the target where the attackers won it
+        var events = m.Events.Select(e => e.Event).ToList();
+        Assert.Contains(events.OfType<AttackStarted>(), a => a == new AttackStarted(fight.Id, guard1.Id, 0, 1, 1f));
+        Assert.All(events.OfType<AttackStarted>(), a => Assert.Contains(ends, e => e.Ended.Fight == a.Fight));
+        int falls = 0;
+        for (int i = 0; i < events.Count; i++)
+        {
+            if (events[i] is SoldierLifeChanged { LifePoints: < 1 } life)
+            {
+                falls++;
+                var killed = Assert.IsType<SoldierKilled>(events.Skip(i + 1).First(e => e is SoldierKilled));
+                Assert.Equal(life.Soldier, killed.Victim);
+                Assert.True(killed.Killer.IsValid);
+                Assert.Equal(1 - killed.VictimPlayer, killed.KillerPlayer);
+            }
+        }
+        Assert.Equal(falls, events.OfType<SoldierKilled>().Count());
+        output.WriteLine($"moments: {events.OfType<AttackStarted>().Count()} attacks, {falls} falls, {events.OfType<BuildingConquered>().Count()} conquests");
+        var conquests = events.OfType<BuildingConquered>().ToList();
+        if (outcome == FightOutcome.Won)
+            Assert.Contains(conquests, c => (c.Old, c.New, c.OldOwner, c.NewOwner) == (guard1.Id, target!.Id, 1, 0) && c.Capturer.IsValid);
+        else if (variant == "castle" && target is null)
+            Assert.Equal((guard1.Id, EntityId.None, 1, 0), conquests.Select(c => (c.Old, c.New, c.OldOwner, c.NewOwner)).Single());
+        else Assert.DoesNotContain(conquests, c => c.Old == guard1.Id);
     }
 
     // every FightEnded of the match, each checked to come right before the EntityRemoved of its fight

@@ -1,4 +1,6 @@
 using Core.Game.Sacrifices;
+using Sadk.Engine;
+using Sadk.Engine.Simulation;
 
 namespace Core.Game.MapScript;
 
@@ -7,9 +9,12 @@ namespace Core.Game.MapScript;
 /// <c>std::map&lt;int id, u8&gt;</c> per category at <c>Player + 0x64 + 12·c</c>. Category 0 holds building types
 /// (<c>menu.lockBuilding</c> / <c>unlockBuilding</c>), category 3 job types (<c>menu.lockJob</c> / <c>unlockJob</c>); categories 1 and 2
 /// are the sacrifice system's (<see cref="SacrificeSystem.LockSacrifice"/>, <see cref="SacrificeSystem.AddSacrificeOffer"/>). Map
-/// scripts are the only writers; the maps are neither saved nor in the checksum, and the shipped scripts set them again in
-/// <c>onLoaded</c>.
+/// scripts are the base game's writers, a mod may write them too; the maps are neither saved nor in the checksum, and the shipped
+/// scripts set them again in <c>onLoaded</c> (the remake's map script keeps its own locks and restores them,
+/// <see cref="MapScript.ForbidBuilding"/>). Every lock or unlock that changes a map is announced as <see cref="PlayerLockChanged"/>,
+/// made while wanted.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class PlayerLocks
 {
     /// <summary>
@@ -25,6 +30,17 @@ public sealed class PlayerLocks
     public const int Jobs = 3;
 
     readonly SortedDictionary<int, byte>[,] maps = new SortedDictionary<int, byte>[PlayerTable.SlotCount, 4];
+    readonly SimSystem? owner;
+
+    /// <summary>
+    /// Lock maps that announce nothing (no world).
+    /// </summary>
+    public PlayerLocks() { }
+
+    /// <summary>
+    /// The lock maps of <paramref name="owner"/>'s world: its changes are announced in it.
+    /// </summary>
+    internal PlayerLocks(SimSystem owner) => this.owner = owner;
 
     SortedDictionary<int, byte> Map(int player, int category) => maps[player, category] ??= new SortedDictionary<int, byte>();
 
@@ -35,21 +51,51 @@ public sealed class PlayerLocks
         PlayerTable.IsSlot(player) && (uint)category < 4 && maps[player, category] is { } m && m.TryGetValue(id, out byte b) && b != 0;
 
     /// <summary>
-    /// <c>Player::SetLockFlag(c, id)</c> S 005bfeb0: the byte set to 1.
+    /// <c>Player::SetLockFlag(c, id)</c> S 005bfeb0: the byte set to 1; announced when it was not locked.
     /// </summary>
-    public void Lock(int player, int category, int id) => Map(player, category)[id] = 1;
+    public void Lock(int player, int category, int id)
+    {
+        bool was = IsLocked(player, category, id);
+        Map(player, category)[id] = 1;
+        if (!was) Changed(player, category, id, true);
+    }
 
     /// <summary>
-    /// <c>Player::Unlock(c, id)</c> S 005bf040: the entry erased.
+    /// <c>Player::Unlock(c, id)</c> S 005bf040: the entry erased; announced when it was locked.
     /// </summary>
-    public void Unlock(int player, int category, int id) => maps[player, category]?.Remove(id);
+    public void Unlock(int player, int category, int id)
+    {
+        bool was = IsLocked(player, category, id);
+        maps[player, category]?.Remove(id);
+        if (was) Changed(player, category, id, false);
+    }
 
     /// <summary>
-    /// <c>ai::player::Player::ClearLockMaps</c> S 005be9e0 (from <c>Player::Reset</c>): every map of the player emptied.
+    /// A lock a loaded world gets back (the map script's own, <see cref="MapScript.ForbidBuilding"/>): the byte set as
+    /// <see cref="Lock"/> does, not announced, since the match that was saved had it already.
+    /// </summary>
+    internal void Restore(int player, int category, int id) => Map(player, category)[id] = 1;
+
+    /// <summary>
+    /// <c>ai::player::Player::ClearLockMaps</c> S 005be9e0 (from <c>Player::Reset</c>): every map of the player emptied; each lock
+    /// it held announced as lifted, by category and id.
     /// </summary>
     public void Clear(int player)
     {
-        for (int c = 0; c < 4; c++) maps[player, c]?.Clear();
+        for (int c = 0; c < 4; c++)
+        {
+            if (maps[player, c] is not { Count: > 0 } m) continue;
+            int[]? lifted = Wanted ? m.Where(kv => kv.Value != 0).Select(kv => kv.Key).ToArray() : null;
+            m.Clear();
+            if (lifted is not null) foreach (int id in lifted) Changed(player, c, id, false);
+        }
+    }
+
+    bool Wanted => owner?.World is { } w && w.Wants<PlayerLockChanged>();
+
+    void Changed(int player, int category, int id, bool locked)
+    {
+        if (Wanted) owner!.World.Emit(new PlayerLockChanged(player, category, id, locked));
     }
 
     /// <summary>
@@ -73,3 +119,18 @@ public readonly record struct JobLocks(PlayerLocks? Locks, int Player)
     /// </summary>
     public bool IsLocked(Sadk.Engine.Registry.RegistryEntry good) => Locks?.IsLocked(Player, PlayerLocks.Jobs, good.Id) == true;
 }
+
+/// <summary>
+/// A player's lock changed (docs/remake/mod-api.md M5, api-27; mod-surface.md A10): a building type or a job type (soldier good)
+/// locked (<c>Player::SetLockFlag</c> S 005bfeb0) or unlocked (<c>Player::Unlock</c> S 005bf040, <c>ClearLockMaps</c> S 005be9e0) in
+/// the player's lock maps (<see cref="PlayerLocks"/>), by a map script's <c>menu.lock*</c> / <c>menu.unlock*</c> or a mod. A lock
+/// set again or a lock lifted that was not set changes nothing and is not announced; a loaded world's restored locks neither.
+/// Made while wanted (<see cref="World.Wants{T}"/>).
+/// </summary>
+/// <param name="Player">the player</param>
+/// <param name="Category">the lock map: <see cref="PlayerLocks.Buildings"/> or <see cref="PlayerLocks.Jobs"/> (1 and 2 are the
+/// sacrifice system's, which keeps them itself)</param>
+/// <param name="Id">the building type's or the good's registry id</param>
+/// <param name="Locked">locked now; false: lifted</param>
+[ModApi(Since = "0.4")]
+public sealed record PlayerLockChanged(int Player, int Category, int Id, bool Locked) : SimEvent;

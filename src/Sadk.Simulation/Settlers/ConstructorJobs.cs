@@ -143,7 +143,7 @@ public sealed partial class Construct : Movie
     public override bool Update()
     {
         if (Owner.Movement.IsBusy || Work is null || village.ById(builder.Site) is not { } site) return false;
-        var step = village.UpdateConstructWork(site, Work, Owner.Timer.RanOut);
+        var step = village.UpdateConstructWork(site, Work, Owner.Timer.RanOut, builder.Id);
         switch (step.Kind)
         {
             case ConstructStepKind.Stroke:

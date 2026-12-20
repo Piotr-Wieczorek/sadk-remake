@@ -72,6 +72,48 @@ public sealed class NavyPieceTests(ITestOutputHelper output)
         return ship;
     }
 
+    /// <summary>
+    /// The ship's condition (mod-surface.md N7, mod-api.md M5): the ferry's step <c>NavyCondition::Update</c> S 005bdc30 raises an
+    /// anchored ship's by one a tick up to 100, and every change is announced while wanted (<see cref="ShipConditionChanged"/>):
+    /// a mod's damage with its source, the step's repair without; a damage below 1 sinks the ship (its drop to −100 announced
+    /// too), which a repair then does not reach. A ferry layer that overrides the step keeps the condition where the damage left it. Nothing is made while nothing
+    /// wants it.
+    /// </summary>
+    [Fact]
+    public void AShipsConditionChangesAreAnnouncedAndItsStepIsAPiecesStep()
+    {
+        if (Open() is not { } run) return;
+        var ship = AnchoredShip(run);
+        Assert.Equal(100, ship.Condition);
+        var source = new EntityId(424242);
+        ship.Damage(30, source);
+        Assert.Empty(run.StepWithEvents().OfType<ShipConditionChanged>());   // nothing wanted: none made, the step repaired one
+        Assert.Equal(71, ship.Condition);
+        using (run.World.Interest.Want<ShipConditionChanged>())
+        {
+            ship.Damage(30, source);
+            var damaged = Assert.Single(run.World.TakeEvents().OfType<ShipConditionChanged>());
+            Assert.Equal(new ShipConditionChanged(ship.Id, 0, 41, -30, source), damaged);
+            var repaired = Enumerable.Range(0, 5).SelectMany(_ => run.StepWithEvents().OfType<ShipConditionChanged>()).ToList();
+            Assert.Equal(Enumerable.Range(42, 5).Select(c => new ShipConditionChanged(ship.Id, 0, c, 1, EntityId.None)), repaired);
+            ship.Repair(1000);
+            Assert.Equal(new ShipConditionChanged(ship.Id, 0, 100, 54, EntityId.None), Assert.Single(run.World.TakeEvents().OfType<ShipConditionChanged>()));
+            ship.Damage(150, source);
+            Assert.Equal(ShipStates.Sinking, ship.State);
+            // the damage, then the sinking's drop to −100 (S 005bb010), each announced
+            Assert.Equal(new[] { (-50, -150, source), (-100, -50, EntityId.None) },
+                run.World.TakeEvents().OfType<ShipConditionChanged>().Select(e => (e.Condition, e.Change, e.Source)));
+            ship.Repair(10);
+            Assert.Equal(-100, ship.Condition);
+        }
+
+        if (Open(typeof(SteadyConditionFerry)) is not { } steady) return;
+        var kept = AnchoredShip(steady);
+        kept.Damage(30);
+        steady.Step(10);
+        Assert.Equal(70, kept.Condition);
+    }
+
     [Fact]
     public void CoreGameRegistersTheMissionAndTheExpeditionAndRecordsNothing()
     {

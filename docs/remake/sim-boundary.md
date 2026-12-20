@@ -850,7 +850,12 @@ types to handlers, so a mod brings render and audio behaviour for its own events
   A handler runs between systems, never inside one, so it may change the world; the order is the same on every machine.
   Nothing is held across a tick, so saves carry nothing new, and a world without handlers ticks byte-identically (the
   base game registers none). This is how mods react to the game (mods.md §14.1).
-- Emission never depends on whether anyone listens, and nothing about events enters the checksum or the save.
+- What a listener receives never depends on whether anyone else listens, and nothing about events enters the checksum or
+  the save. A moment that happens often makes its event only while it is wanted [implemented, 0.4.0]
+  (`World.Wants<T>`: a handler of the world for the type or a base type of it, or an interest declared in `World.Interest`
+  from any thread: the main thread's `MatchEvents.On<T>` declares its handler's type, a record consumer `MatchEvents.Want<T>`,
+  a tool or a test `World.Interest.Want<T>`); a base match then makes none, and its tick records carry what they carried.
+  Such a moment's doc comment says "made while wanted" (docs/remake/mod-api.md M5).
 - An event and the array of a tick's events (`TickRecord.Events`) are immutable once published and live as long as anyone
   keeps them: the presentation reads them in the frame that receives the record, and a mod may keep an event
   (`MatchEvents.On<T>`) or a whole record (`MatchEvents.OnRecord`, `OnFrame`) for as long as it likes. So the host pools

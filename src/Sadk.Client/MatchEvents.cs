@@ -104,7 +104,43 @@ public sealed class MatchEvents
     /// <see cref="BuildingAdded"/>), in the records' order, after the record's consumers; one event's handlers in the order they
     /// subscribed. Dispose the result to stop.
     /// </summary>
-    public IDisposable On<T>(Action<T> handler) where T : SimEvent => handlers.On(handler);
+    public IDisposable On<T>(Action<T> handler) where T : SimEvent
+    {
+        var subscription = handlers.On(handler);
+        return Interest is { } interest ? new Both(subscription, interest.Want(typeof(T))) : subscription;
+    }
+
+    /// <summary>
+    /// The world's declared event interest (<see cref="World.Interest"/>, docs/remake/mod-api.md M5): every handler of
+    /// <see cref="On{T}"/> declares its type there while it is subscribed, so the moments the simulation makes only while they are
+    /// wanted (a good delivered, a need served, ...) are made for it; null for a match of a tool or a test, whose moments are
+    /// then made only for the world's own handlers.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public EventInterest? Interest { get; init; }
+
+    /// <summary>
+    /// Declares that a record consumer of the match (<see cref="OnRecord(string, Action{TickRecord}, string, int?, string?, string?)"/>)
+    /// reads the events of <typeparamref name="T"/> from the records, so the simulation makes them while they are wanted only
+    /// (<see cref="Interest"/>); dispose the result to stop. A handler of <see cref="On{T}"/> needs no declaration.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IDisposable Want<T>() where T : SimEvent => Interest?.Want(typeof(T)) ?? Nothing.Instance;
+
+    sealed class Both(IDisposable first, IDisposable second) : IDisposable
+    {
+        public void Dispose()
+        {
+            first.Dispose();
+            second.Dispose();
+        }
+    }
+
+    sealed class Nothing : IDisposable
+    {
+        public static readonly Nothing Instance = new();
+        public void Dispose() { }
+    }
 
     /// <summary>
     /// <paramref name="handler"/> receives every published tick record whole (its events, motion samples, checksum), after the
