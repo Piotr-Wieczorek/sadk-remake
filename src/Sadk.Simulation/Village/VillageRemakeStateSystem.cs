@@ -23,6 +23,12 @@ namespace Core.Game.Village;
 /// some building has one a third record follows with them, and they enter the checksum and the state hash. Without one (every
 /// match of the base game) nothing of them is written.
 /// </para>
+/// <para>
+/// While some settler order waits without a supplier (<see cref="VillageSystem.UnservedOrders"/>, the marks of
+/// <see cref="OrderUnserved"/>), a fourth record follows with their ids and marks, and they enter the checksum and the
+/// state hash; a save without the record (one written before the marks, or while no order waited) loads with every mark
+/// clear, and the next visit of a waiting order's node announces it again.
+/// </para>
 /// </summary>
 [SimSystem(SystemId, After = "core.game.village", Before = "core.game.streetnet")]
 [SaveSection(SavePart.Extension)]
@@ -75,6 +81,57 @@ public sealed class VillageRemakeStateSystem : SimSystem, ISaveSection
         foreach (var b in buildings) b.SaveRemakeState(w, Village!.WorkOf(b));
         SaveJobs(w);
         SaveComponents(w);
+        SaveUnservedOrders(w);
+    }
+
+    /// <summary>
+    /// The record <c>Remake Unserved Orders</c> v0, only while some order waits without a supplier: the count, then per order in
+    /// the list's order (<see cref="VillageSystem.UnservedOrders"/>) its id and its marks (an i32: bit 0 under its category, bit 1
+    /// under the one it is also indexed under).
+    /// </summary>
+    void SaveUnservedOrders(SaveWriter w)
+    {
+        if (Village is not { UnservedOrders: { Count: > 0 } list }) return;
+        w.Section("Remake Unserved Orders", 0);
+        w.Count(list.Count);
+        for (int i = 0; i < list.Count; i++)
+        {
+            w.Unique(list[i].Id);
+            w.Int32(list[i].UnservedMarks);
+        }
+    }
+
+    // the waiting orders as the record holds them, without the section and the count; nothing while none waits
+    void WriteUnservedOrders(ChecksumWriter w)
+    {
+        if (Village is not { UnservedOrders: { Count: > 0 } list }) return;
+        for (int i = 0; i < list.Count; i++)
+        {
+            w.Int64(list[i].Id.Value);
+            w.Int32(list[i].UnservedMarks);
+        }
+    }
+
+    /// <summary>
+    /// The record <c>Remake Unserved Orders</c>: each order's marks restored in the saved order; an order the village does not
+    /// hold is skipped with a warning.
+    /// </summary>
+    void LoadUnservedOrders(SaveReader r, SaveLoad load, VillageSystem? village)
+    {
+        r.Section("Remake Unserved Orders", 0);
+        // the id record (12 + 8), the marks (4)
+        for (int n = r.Count(24); n > 0; n--)
+        {
+            var id = r.Unique();
+            int marks = r.Int32();
+            if (village is null) continue;
+            if (village.OrderById(id) is not { } order)
+            {
+                load.Warn($"the order {id} waiting without a supplier is not in the village");
+                continue;
+            }
+            village.SetUnservedMarks(order, (byte)(marks & 3));
+        }
     }
 
     /// <summary>
@@ -129,12 +186,13 @@ public sealed class VillageRemakeStateSystem : SimSystem, ISaveSection
 
     /// <summary>
     /// The step jobs (the record <c>Remake Work Jobs</c> of <see cref="Save"/>, without the section), only while a worker has
-    /// one; then the components (<see cref="WriteComponents"/>).
+    /// one; then the components (<see cref="WriteComponents"/>); then the orders that wait without a supplier, while some does.
     /// </summary>
     public override void WriteChecksum(ChecksumWriter w)
     {
         WriteJobs(w);
         WriteComponents(w, state: false);
+        WriteUnservedOrders(w);
     }
 
     /// <summary>
@@ -144,6 +202,7 @@ public sealed class VillageRemakeStateSystem : SimSystem, ISaveSection
     {
         WriteJobs(w);
         WriteComponents(w, state: true);
+        WriteUnservedOrders(w);
     }
 
     /// <summary>
@@ -199,6 +258,7 @@ public sealed class VillageRemakeStateSystem : SimSystem, ISaveSection
         for (int n = r.Count(28); n > 0; n--) Building.LoadRemakeState(r, id => village?.ById(id), load);
         if (r.AtSection("Remake Work Jobs")) LoadJobs(r, load, village);
         if (r.AtSection("Remake Components")) LoadComponents(r, load, village);
+        if (r.AtSection("Remake Unserved Orders")) LoadUnservedOrders(r, load, village);
     }
 
     /// <summary>

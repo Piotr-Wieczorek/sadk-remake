@@ -2,6 +2,7 @@ using Core.Game.Entities;
 using Core.Game.MapScript;
 using Core.Game.Village;
 using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 using Xunit.Abstractions;
 
@@ -20,7 +21,8 @@ public sealed class MomentEventsTests(ITestOutputHelper output)
     static readonly Type[] Moments =
     [
         typeof(GoodDelivered), typeof(NeedServed), typeof(DepositHarvested), typeof(DepositSown),
-        typeof(BuildingOccupied), typeof(BuildingTerritoryChanged), typeof(OrderUnserved), typeof(GoodsSpilled), typeof(ConstructionStroke),
+        typeof(BuildingOccupied), typeof(BuildingTerritoryChanged), typeof(OrderUnserved), typeof(OrderSupplierFound), typeof(GoodsSpilled),
+        typeof(ConstructionStroke),
         typeof(SoldierKilled), typeof(AttackStarted), typeof(BuildingConquered), typeof(ShipConditionChanged), typeof(PlayerLockChanged),
     ];
 
@@ -212,29 +214,163 @@ public sealed class MomentEventsTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>
-    /// A settler order for a good no building holds or makes waits (<c>OrderSystem::Update</c> S 005626c0 finds no supplier for
-    /// its node): every visit announces it while it is wanted, with its node and the entry's orders, and none before.
-    /// </summary>
-    [Fact]
-    public void AnOrderWithoutASupplierIsAnnouncedAtEveryVisitWhileWanted()
+    // a store's order for a good no depot holds: the castle's order (a store's category) waits for a hermit
+    static (World World, VillageSystem Village, Building Castle, RegistryEntry Hermit) Hermits()
     {
         var types = PlacementTests.Types(h => h.Create("hermit", "gp_create", "00000399"));
         var world = PlacementTests.Build(types);
         var village = world.System<VillageSystem>();
-        var castle = Assert.Single(village.Buildings);
-        var hermit = world.Registry!.Get(BaseKinds.Good, "hermit");
-        var order = village.CreateBuildingOrder(castle, hermit);
-        Assert.Empty(Tick(world, 3).OfType<OrderUnserved>());
-        using (world.Interest.Want<OrderUnserved>())
-        {
-            var unserved = Tick(world, 3).OfType<OrderUnserved>().ToList();
-            Assert.Equal(3, unserved.Count);
-            Assert.All(unserved, u => Assert.Equal(new OrderUnserved(0, hermit, village.CategoryOf(order).Id, castle.EntranceFlag, 1), u));
-        }
-        Assert.Empty(Tick(world, 3).OfType<OrderUnserved>());
-        Assert.Contains(order, village.Orders);
+        return (world, village, Assert.Single(village.Buildings), world.Registry!.Get(BaseKinds.Good, "hermit"));
     }
+
+    /// <summary>
+    /// A settler order whose node finds no supplier (<c>OrderSystem::Update</c> S 005626c0) is announced once per spell
+    /// (<see cref="OrderUnserved"/>), not at every visit; the first visit that finds a supplier ends the spell
+    /// (<see cref="OrderSupplierFound"/>), and the order served then ends with its removal. An order left waiting after another
+    /// took the only unit begins a second spell. The marks are kept whether anything wants the events or not: a twin world that
+    /// wants nothing keeps the same state, tick for tick.
+    /// </summary>
+    [Fact]
+    public void AnOrderWithoutASupplierIsAnnouncedOncePerSpellAndAgainAfterItsSupplierWasFound()
+    {
+        var (world, village, castle, hermit) = Hermits();
+        var (plain, plainVillage, plainCastle, _) = Hermits();
+        using var unserved = world.Interest.Want<OrderUnserved>();
+        using var found = world.Interest.Want<OrderSupplierFound>();
+        var a = village.CreateBuildingOrder(castle, hermit);
+        var b = village.CreateBuildingOrder(castle, hermit);
+        plainVillage.CreateBuildingOrder(plainCastle, hermit);
+        plainVillage.CreateBuildingOrder(plainCastle, hermit);
+        int category = village.CategoryOf(a).Id;
+        var events = new List<SimEvent>();
+        void Run(int ticks)
+        {
+            for (int i = 0; i < ticks; i++)
+            {
+                events.AddRange(Tick(world));
+                Assert.Empty(Tick(plain).OfType<OrderUnserved>());
+                Assert.Equal(plain.ComputeStateHash(), world.ComputeStateHash());
+            }
+        }
+        Run(10);
+        Assert.Equal(new[] { new OrderUnserved(a.Id, 0, hermit, category, castle.EntranceFlag), new OrderUnserved(b.Id, 0, hermit, category, castle.EntranceFlag) },
+            events.OfType<OrderUnserved>());
+        Assert.Empty(events.OfType<OrderSupplierFound>());
+        Assert.True(a.IsUnserved && b.IsUnserved && a.IsUnservedUnder(village.CategoryOf(a)));
+        Assert.Equal(new[] { a, b }, village.UnservedOrders);
+
+        // one hermit in the castle: both orders find it, the older is served, the younger waits again for the next one
+        events.Clear();
+        village.AddToStock(castle, hermit, 1);
+        plainVillage.AddToStock(plainCastle, hermit, 1);
+        Run(10);
+        var spells = events.Where(e => e is OrderUnserved or OrderSupplierFound or SettlerOrderServed).ToList();
+        Assert.Equal(new SimEvent[]
+            {
+                new OrderSupplierFound(a.Id, 0, hermit, category, castle.EntranceFlag, castle.Id),
+                new OrderSupplierFound(b.Id, 0, hermit, category, castle.EntranceFlag, castle.Id),
+            }, spells.Take(2));
+        Assert.IsType<SettlerOrderServed>(spells[2]);
+        Assert.Equal(a.Id, ((SettlerOrderServed)spells[2]).Order);
+        Assert.Equal(new OrderUnserved(b.Id, 0, hermit, category, castle.EntranceFlag), Assert.Single(spells.Skip(3)));
+        Assert.DoesNotContain(a, village.Orders);
+        Assert.False(a.IsUnserved);
+        Assert.Equal(new[] { b }, village.UnservedOrders);
+
+        // a cancelled order ends its spell with its removal
+        village.RemoveOrder(b);
+        plainVillage.RemoveOrder(plainVillage.Orders.Single());
+        Assert.Empty(village.UnservedOrders);
+        Run(3);
+    }
+
+    /// <summary>
+    /// A spell outlives a save: a world loaded in the middle of one keeps the mark (the remake section's record
+    /// <c>Remake Unserved Orders</c>), announces nothing again, and has the state hash of the world that ran on. A save written
+    /// before the marks (the same save without the record) loads with them clear, and the next visit announces the order once.
+    /// </summary>
+    [Fact]
+    public void AWaitingOrderKeepsItsSpellThroughASaveAndASaveWithoutTheMarksAnnouncesItAgain()
+    {
+        if (!MatchKit.Available) return;
+        var loaded = MatchKit.Map("MP_2P_steinfjord");
+        var world = MatchKit.Build(loaded, MatchKit.WithoutComputers(loaded));
+        var village = world.System<VillageSystem>();
+        var castle = village.DepotBuildings.First(b => b.Owner == 0);
+        var good = world.Registry!.Entries(BaseKinds.Good)
+            .First(g => g.Definition is GoodDef && !village.DepotBuildings.Any(d => d.OutputStock.HasGood(g)));
+        var order = village.CreateBuildingOrder(castle, good);
+        using (world.Interest.Want<OrderUnserved>())
+            Assert.Equal(order.Id, Assert.Single(Tick(world, 5).OfType<OrderUnserved>()).Order);
+        var bytes = world.Save(world.CurrentClock);
+
+        World Load(byte[] save)
+        {
+            var w = World.Load(world.Catalog, MatchKit.Registry, SaveGame.Parse(save, MatchKit.Registry));
+            w.TakeEvents();
+            return w;
+        }
+        var again = Load(bytes);
+        Assert.Equal(world.ComputeStateHash(), again.ComputeStateHash());
+        Assert.True(again.Save(again.CurrentClock).AsSpan().SequenceEqual(bytes), "saved again, the bytes differ");
+        Assert.True(again.System<VillageSystem>().OrderById(order.Id)!.IsUnserved);
+        using (again.Interest.Want<OrderUnserved>())
+            Assert.Empty(Tick(again, 5).OfType<OrderUnserved>());
+        Tick(world, 5);
+        Assert.Equal(world.ComputeStateHash(), again.ComputeStateHash());
+
+        var old = Load(WithoutRecord(bytes, "core.game.village.remakestate", "Remake Unserved Orders"));
+        Assert.False(old.System<VillageSystem>().OrderById(order.Id)!.IsUnserved);
+        Assert.Empty(old.System<VillageSystem>().UnservedOrders);
+        using (old.Interest.Want<OrderUnserved>())
+            Assert.Equal(order.Id, Assert.Single(Tick(old, 5).OfType<OrderUnserved>()).Order);
+    }
+
+    // the save without one record of an extension section (its last), as a save written before that record was
+    static byte[] WithoutRecord(byte[] save, string section, string record)
+    {
+        var (offset, length) = SaveGame.Parse(save, MatchKit.Registry).Extensions[section];
+        var name = System.Text.Encoding.ASCII.GetBytes(record);
+        var tag = new byte[12];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(tag.AsSpan(4), Sadk.Formats.Container.Crc32.Compute(name));
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(tag.AsSpan(8), (uint)name.Length);
+        int at = save.AsSpan(offset, length).IndexOf(tag);
+        Assert.True(at >= 0, $"no record {record} in {section}");
+        var stripped = new List<byte>(save.Length);
+        stripped.AddRange(save.AsSpan(0, offset - 4).ToArray());
+        stripped.AddRange(BitConverter.GetBytes(at));
+        stripped.AddRange(save.AsSpan(offset, at).ToArray());
+        stripped.AddRange(save.AsSpan(offset + length).ToArray());
+        return stripped.ToArray();
+    }
+
+    /// <summary>
+    /// The marks cost a base match nothing: a world whose order waits allocates nothing more per tick than the same world
+    /// without the order, when nothing wants the events.
+    /// </summary>
+    [Fact]
+    public void AWaitingOrdersVisitsAllocateNothing()
+    {
+        long PerTicks(bool order)
+        {
+            var (world, village, castle, hermit) = Hermits();
+            if (order) village.CreateBuildingOrder(castle, hermit);
+            Tick(world, 20);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 200; i++)
+            {
+                world.BeginTick();
+                world.UpdateSystems();
+                world.TakeEvents();
+            }
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        PerTicks(true);
+        long without = PerTicks(false), with = PerTicks(true);
+        output.WriteLine($"200 ticks: {without} bytes without the order, {with} with it");
+        Assert.Equal(without, with);
+    }
+
     /// <summary>
     /// The player's lock maps (mod-surface.md A10): a lock (S 005bfeb0) and an unlock (S 005bf040) that change a map are announced
     /// while wanted, a lock set again and a lock lifted that was not set are not; <c>ClearLockMaps</c> (S 005be9e0) announces each

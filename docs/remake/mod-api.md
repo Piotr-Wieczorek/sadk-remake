@@ -268,12 +268,16 @@ transition, after its changes:
   S 00651770, or a mod's), `DepositHarvested` (`ResourceSystem.HarvestDepositAt(cell, by)`, S 00540c40, with the next stage),
   `DepositSown` (`ResourceSystem.Sow(deposit, by)`, the sowing of S 0077ebf0); the gatherers' work names its building as `by`.
 - the village: `BuildingOccupied` (`TerritoryUpdater::ActivateIfOccupied` S 005653d0, before the land is taken; a building
-  placed whole activates without the test and raises none), `BuildingTerritoryChanged` (the list's `TerritoryChanged`: a
+  placed whole, at the map's start or by batch editing, raises none: `Building::ctor_Place` S 0055d980 calls
+  `TerritoryUpdater::Activate` S 00565350 there without the occupancy test, so its first sign is `BuildingTerritoryChanged`
+  with `Active`, for a type with a territory range), `BuildingTerritoryChanged` (the list's `TerritoryChanged`: a
   building's territory source added, S 00565350, or removed, S 00565270; the map's change of owners stays `MapChanged` of
-  `MapLayer.Territory`), `OrderUnserved` (`OrderSystem::Update` S 005626c0 without a supplier for a node: the original changes
-  nothing there and visits every node every tick, so the event comes at every visit while the orders wait, not once per
-  order; a mod that wants one per order keeps what it saw itself), `GoodsSpilled` (S 005594e0 at a removal, S 00567320 at an
-  upgrade's cancel, through S 0064d9d0: the goods placed and the goods lost), `ConstructionStroke`
+  `MapLayer.Territory`; an upgrade adds its new type's source again), `OrderUnserved` and `OrderSupplierFound`
+  (`OrderSystem::Update` S 005626c0: an order's node without a supplier, then with one again; the original visits every node
+  every tick and changes nothing there, so the remake keeps a mark per order and category, `SettlerOrder.IsUnserved` and
+  `VillageSystem.UnservedOrders`, saved in `core.game.village.remakestate` and hashed: the events mark the edges, once per
+  spell, and a spell ends with `OrderSupplierFound` or the order's `SettlerOrderRemoved`), `GoodsSpilled` (S 005594e0 at a
+  removal, S 00567320 at an upgrade's cancel, through S 0064d9d0: the goods placed and the goods lost), `ConstructionStroke`
   (`VillageSystem.UpdateConstructWork(…, builder)`, S 0077fb50 with S 0055eff0, the final stroke included). The map editor's
   set-up gives land back without them (its world is no match).
 - the military: `SoldierKilled` (`StrikeRules.TakeDamage(…, attacker)` at the credit, S 00659260, with the striking soldier or

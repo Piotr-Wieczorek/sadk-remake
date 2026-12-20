@@ -7040,12 +7040,21 @@ Core.Game.Village.VillageSystem Core.Game.Village.OrderContext.Village { get; in
 Sadk.Engine.Registry.RegistryEntry Core.Game.Village.OrderContext.Good { get; init; }
 Sadk.Engine.Simulation.World Core.Game.Village.OrderContext.World { get; }
 System.Int32 Core.Game.Village.OrderContext.Player { get; init; }
+type sealed record Core.Game.Village.OrderSupplierFound : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Core.Game.Village.OrderSupplierFound>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
+Core.Game.Village.OrderSupplierFound.ctor(Sadk.Engine.Simulation.EntityId Order, System.Int32 Player, Sadk.Engine.Registry.RegistryEntry Good, System.Int32 Category, Sadk.Engine.Simulation.EntityId Node, Sadk.Engine.Simulation.EntityId Supplier)
+Sadk.Engine.Registry.RegistryEntry Core.Game.Village.OrderSupplierFound.Good { get; init; }
+Sadk.Engine.Simulation.EntityId Core.Game.Village.OrderSupplierFound.Node { get; init; }
+Sadk.Engine.Simulation.EntityId Core.Game.Village.OrderSupplierFound.Order { get; init; }
+Sadk.Engine.Simulation.EntityId Core.Game.Village.OrderSupplierFound.Supplier { get; init; }
+System.Int32 Core.Game.Village.OrderSupplierFound.Category { get; init; }
+System.Int32 Core.Game.Village.OrderSupplierFound.Player { get; init; }
+override System.Type Core.Game.Village.OrderSupplierFound.EqualityContract { protected get; }
 type sealed record Core.Game.Village.OrderUnserved : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Core.Game.Village.OrderUnserved>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
-Core.Game.Village.OrderUnserved.ctor(System.Int32 Player, Sadk.Engine.Registry.RegistryEntry Good, System.Int32 Category, Sadk.Engine.Simulation.EntityId Node, System.Int32 Orders)
+Core.Game.Village.OrderUnserved.ctor(Sadk.Engine.Simulation.EntityId Order, System.Int32 Player, Sadk.Engine.Registry.RegistryEntry Good, System.Int32 Category, Sadk.Engine.Simulation.EntityId Node)
 Sadk.Engine.Registry.RegistryEntry Core.Game.Village.OrderUnserved.Good { get; init; }
 Sadk.Engine.Simulation.EntityId Core.Game.Village.OrderUnserved.Node { get; init; }
+Sadk.Engine.Simulation.EntityId Core.Game.Village.OrderUnserved.Order { get; init; }
 System.Int32 Core.Game.Village.OrderUnserved.Category { get; init; }
-System.Int32 Core.Game.Village.OrderUnserved.Orders { get; init; }
 System.Int32 Core.Game.Village.OrderUnserved.Player { get; init; }
 override System.Type Core.Game.Village.OrderUnserved.EqualityContract { protected get; }
 type sealed class Core.Game.Village.Orders.CoreGameCommonOrders : Core.Game.Village.Orders.OrderCategoryKind, Core.Game.Village.Orders.IOrderCategory [SlotImplementation("village.order.common")]
@@ -7125,6 +7134,8 @@ Sadk.Engine.Simulation.EntityId Core.Game.Village.Orders.SettlerOrder.Ship { get
 Sadk.Engine.Simulation.EntityId Core.Game.Village.Orders.SettlerOrder.SlotSoldier { get; }
 Sadk.Engine.Simulation.EntityId Core.Game.Village.Orders.SettlerOrder.Street { get; }
 Sadk.Engine.Simulation.EntityId Core.Game.Village.Orders.SettlerOrder.StreetFlag { get; }
+System.Boolean Core.Game.Village.Orders.SettlerOrder.IsUnserved { get; }
+System.Boolean Core.Game.Village.Orders.SettlerOrder.IsUnservedUnder(Core.Game.Village.Orders.OrderCategory category)
 System.Int32 Core.Game.Village.Orders.SettlerOrder.Category { get; }
 System.Int32 Core.Game.Village.Orders.SettlerOrder.SoldierSlot { get; }
 System.Int32 Core.Game.Village.Orders.SettlerOrder.Tick { get; }
@@ -7349,6 +7360,7 @@ System.Collections.Generic.IReadOnlyList<Core.Game.Village.Building> Core.Game.V
 System.Collections.Generic.IReadOnlyList<Core.Game.Village.MapBuilding> Core.Game.Village.VillageSystem.UnknownMapBuildings { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Village.Orders.OrderCategory> Core.Game.Village.VillageSystem.Categories { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Village.Orders.SettlerOrder> Core.Game.Village.VillageSystem.Orders { get; }
+System.Collections.Generic.IReadOnlyList<Core.Game.Village.Orders.SettlerOrder> Core.Game.Village.VillageSystem.UnservedOrders { get; }
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ComponentSection> Core.Game.Village.VillageSystem.SectionsOf(Sadk.Engine.Simulation.ComponentHolder holder)
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ComponentSection> Core.Game.Village.VillageSystem.SectionsOf(Sadk.Engine.Simulation.EntityId entity)
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<Sadk.Engine.Registry.RegistryEntry, System.Int32>> Core.Game.Village.VillageSystem.OnProductionFinished(Core.Game.Village.Building b)

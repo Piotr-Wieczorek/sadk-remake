@@ -3296,10 +3296,13 @@ c.Events.OnRecord("mymod.deliveries", r => { foreach (var e in r.Events.Span) if
 ```
 
 The moments made while wanted: the economy's `GoodDelivered`, `NeedServed`, `DepositHarvested`, `DepositSown`; the
-village's `BuildingOccupied`, `BuildingTerritoryChanged`, `OrderUnserved` (at every visit of a node whose orders find no
-supplier, while they wait), `GoodsSpilled`, `ConstructionStroke`; the military's `SoldierKilled`, `AttackStarted`,
-`BuildingConquered`; the navy's `ShipConditionChanged`; the players' `PlayerLockChanged`. Each doc comment names the
-original's code path it comes from.
+village's `BuildingOccupied`, `BuildingTerritoryChanged`, `OrderUnserved` and `OrderSupplierFound`, `GoodsSpilled`,
+`ConstructionStroke`; the military's `SoldierKilled`, `AttackStarted`, `BuildingConquered`; the navy's
+`ShipConditionChanged`; the players' `PlayerLockChanged`. Each doc comment names the original's code path it comes from.
+A moment is an edge, never a condition repeated: `OrderUnserved` comes once when an order begins to wait without a
+supplier, `OrderSupplierFound` (or the order's `SettlerOrderRemoved`) when it stops, so a view of the waiting orders keeps
+itself from the events; `VillageSystem.UnservedOrders` and `SettlerOrder.IsUnserved` hold the same state in the
+simulation, saved with the match (read them after a load).
 
 `c.Events.OnFrame(name, f => …, owner)` runs once a frame after the frame's records (`MatchEvents.Frames`: the base
 game's answers 100, map changes 200, HUD 300). Everything registered there goes when the match closes. The match's own
@@ -4121,11 +4124,11 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `CoreGameLevelPlot` (since 0.3), `CoreGamePlaceBuilding` (since 0.3), `CoreGameUpgradeTarget` (since 0.4),
   `GoodsSpilled` (since 0.4), `ILevelPlotRule`, `IPlaceBuildingRule`, `IProductionCycle`, `ISettlerOrders`,
   `IUpgradeTargetRule` (since 0.4), `LevelPlotLayer`, `LevelPlotQuery`, `MapBuilding` (since 0.3),
-  `MapBuildings` (since 0.3), `OrderContext`, `OrderUnserved` (since 0.4), `PlaceBuildingLayer`, `PlaceBuildingQuery`,
-  `PlaceOptions` (since 0.4), `ProductionContext`, `ProductionCycle`, `ProductionCycleAttribute`, `ProductsDelivered`,
-  `SettlerOrderCreated`, `SettlerOrderRemoved`, `SettlerOrderServed`, `SettlerOrderService`, `SettlerOrdersAttribute`,
-  `TrainingCycle` (since 0.4), `UpgradeTargetLayer` (since 0.4), `UpgradeTargetQuery` (since 0.4),
-  `VillageCommandChecks`, `VillageNames`, `VillageSystem`, `WareRequests`
+  `MapBuildings` (since 0.3), `OrderContext`, `OrderSupplierFound` (since 0.4), `OrderUnserved` (since 0.4),
+  `PlaceBuildingLayer`, `PlaceBuildingQuery`, `PlaceOptions` (since 0.4), `ProductionContext`, `ProductionCycle`,
+  `ProductionCycleAttribute`, `ProductsDelivered`, `SettlerOrderCreated`, `SettlerOrderRemoved`, `SettlerOrderServed`,
+  `SettlerOrderService`, `SettlerOrdersAttribute`, `TrainingCycle` (since 0.4), `UpgradeTargetLayer` (since 0.4),
+  `UpgradeTargetQuery` (since 0.4), `VillageCommandChecks`, `VillageNames`, `VillageSystem`, `WareRequests`
 - `Core.Game.Village.Kernels`: `BuffInputs` (since 0.4), `BuildingBuffKind` (since 0.4),
   `BuildingBuffNames` (since 0.4), `BuildingBuffSet` (since 0.4), `CoreGameArmorBuff` (since 0.4),
   `CoreGameMinersFedBuff` (since 0.4), `CoreGameProductBuff` (since 0.4), `CoreGameProductionTimeBuff` (since 0.4),

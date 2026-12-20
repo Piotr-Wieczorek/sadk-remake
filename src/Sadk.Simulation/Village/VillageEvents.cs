@@ -39,8 +39,11 @@ public sealed record SettlerOrderRemoved(EntityId Order, RegistryEntry Good) : S
 /// <c>TerritoryUpdater::ActivateIfOccupied</c> S 005653d0, <c>Building::IsOccupied</c> S 0055c400): a soldier stands in a
 /// building with a soldier limit, or a worker has arrived in one with workers, or a building with neither is placed. Emitted
 /// after the owner's message (<c>!Military building occupied!</c>, <c>!Watchtower occupied!</c>) and before the land is taken
-/// (<see cref="BuildingTerritoryChanged"/>). A building placed whole (a map's, a script's, batch editing) activates without the
-/// test and raises none. Made while wanted (<see cref="World.Wants{T}"/>).
+/// (<see cref="BuildingTerritoryChanged"/>). A building placed whole (a map's at its start, a script's, batch editing) raises
+/// none: there <c>Building::ctor_Place</c> S 0055d980 calls <c>TerritoryUpdater::Activate</c> S 00565350 directly, without the
+/// occupancy test, and its later updates (<c>Building::Update</c> S 0055e2f0) find the updater active; its first sign is
+/// <see cref="BuildingTerritoryChanged"/> with <c>Active</c> (for a type with a territory range). Made while wanted
+/// (<see cref="World.Wants{T}"/>).
 /// </summary>
 /// <param name="Building">the building</param>
 /// <param name="Owner">its owner</param>
@@ -64,19 +67,38 @@ public sealed record BuildingOccupied(EntityId Building, int Owner, RegistryEntr
 public sealed record BuildingTerritoryChanged(EntityId Building, int Owner, MapPos Cell, int Radius, bool Active) : SimEvent;
 
 /// <summary>
-/// A visit of the settler orders found no supplier for an entry's orders at one of their nodes (docs/remake/mod-api.md M5,
-/// api-27; <c>OrderSystem::Update</c> S 005626c0 without a supplier, <c>OrderSystem_FindSupplierBuilding</c> S 00562280): the
-/// orders of the good wait. The original changes nothing there and visits every node every tick, so this comes every tick
-/// while the orders wait; a mod that wants a moment per order keeps what it saw in state of its own. Made while wanted
-/// (<see cref="World.Wants{T}"/>).
+/// A settler order began to wait without a supplier (docs/remake/mod-api.md M5, api-27): the first visit of its node by
+/// <c>OrderSystem::Update</c> S 005626c0 that found no supplier for it (<c>OrderSystem_FindSupplierBuilding</c> S 00562280). The
+/// original visits every node every tick and changes nothing there; the remake keeps a mark on the order
+/// (<see cref="Core.Game.Village.Orders.SettlerOrder.IsUnserved"/>, saved and hashed), so the event comes once per spell: not
+/// again while the order waits, again after <see cref="OrderSupplierFound"/> when its node once more finds none. The spell
+/// ends with <see cref="OrderSupplierFound"/> or with the order's <see cref="SettlerOrderRemoved"/>. An order indexed under two
+/// categories (the original's promotion, 1 also under 2) is visited under each with its own search and has a spell under each.
+/// Made while wanted (<see cref="World.Wants{T}"/>); the mark is kept whether anything wants it or not.
 /// </summary>
-/// <param name="Player">the player whose orders they are (the node's owner)</param>
-/// <param name="Good">the settler good the orders want</param>
-/// <param name="Category">the order category's id (<see cref="Core.Game.Village.Orders.OrderCategory.Id"/>)</param>
-/// <param name="Node">the node: the target flag of the first of the entry's orders in its goods network</param>
-/// <param name="Orders">the entry's orders, all nodes together</param>
+/// <param name="Order">the order (<see cref="VillageSystem.OrderById"/>)</param>
+/// <param name="Player">the node's owner, whose supplier search found none</param>
+/// <param name="Good">the settler good the order wants</param>
+/// <param name="Category">the id of the category it was visited under (<see cref="Core.Game.Village.Orders.OrderCategory.Id"/>)</param>
+/// <param name="Node">the node: the target flag of the first of the entry's orders in the order's goods network</param>
 [ModApi(Since = "0.4")]
-public sealed record OrderUnserved(int Player, RegistryEntry Good, int Category, EntityId Node, int Orders) : SimEvent;
+public sealed record OrderUnserved(EntityId Order, int Player, RegistryEntry Good, int Category, EntityId Node) : SimEvent;
+
+/// <summary>
+/// A settler order that waited without a supplier (<see cref="OrderUnserved"/>) has one again (docs/remake/mod-api.md M5,
+/// api-27): the first visit of its node under the same category that found a supplier (<c>OrderSystem::Update</c> S 005626c0),
+/// before that supplier is asked whether it can supply and releases the settler (<see cref="SettlerOrderServed"/>, which may
+/// follow in the same visit). Made while wanted (<see cref="World.Wants{T}"/>).
+/// </summary>
+/// <param name="Order">the order</param>
+/// <param name="Player">the node's owner</param>
+/// <param name="Good">the settler good the order wants</param>
+/// <param name="Category">the id of the category it was visited under</param>
+/// <param name="Node">the node</param>
+/// <param name="Supplier">the supplier the search found</param>
+[ModApi(Since = "0.4")]
+public sealed record OrderSupplierFound(EntityId Order, int Player, RegistryEntry Good, int Category, EntityId Node, EntityId Supplier)
+    : SimEvent;
 
 /// <summary>
 /// A building's goods were spilled onto its entrance flag (docs/remake/mod-api.md M5, api-27): at its removal

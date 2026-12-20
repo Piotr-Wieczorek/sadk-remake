@@ -84,6 +84,17 @@ brings or replaces a cheat and shows its own section's objects in the map editor
 Release note: a mod keeps per-cell state of the map in a grid layer it declares by name; the game saves it, keeps it in
 lockstep, sends its changes to the interface and lets the interface read it by name, as the map's own grids.
 
+**A waiting order announced once per spell** (`Core.Game.Village`, docs/remake/mod-api.md M5, api-27; `OrderUnserved` is new in
+0.4.0, so no released mod used the removed lines).
+
+- `Core.Game.Village.OrderUnserved.ctor(System.Int32 Player, Sadk.Engine.Registry.RegistryEntry Good, System.Int32 Category, Sadk.Engine.Simulation.EntityId Node, System.Int32 Orders)`
+  becomes `OrderUnserved(EntityId Order, int Player, RegistryEntry Good, int Category, EntityId Node)`: one event per order,
+  once when it begins to wait without a supplier, instead of one per node at every visit.
+- `System.Int32 Core.Game.Village.OrderUnserved.Orders { get; init; }`: gone; the waiting orders are
+  `VillageSystem.UnservedOrders`, and `OrderSupplierFound` (or the order's `SettlerOrderRemoved`) ends a spell.
+
+Release note: a mod hears when a settler order starts and stops waiting for a supplier, once each.
+
 **The profile, the host and the main menu opened** (docs/remake/mod-api.md M11, M13, api-38; source compatible for a mod
 that declares its panels in `intents.xml`, which all of the shipped mods do).
 

@@ -72,6 +72,37 @@ public sealed partial class SettlerOrder
     internal OrderCategory? IndexCategory { get; set; }
 
     /// <summary>
+    /// The remake's marks of an order that waits without a supplier (<see cref="OrderUnserved"/>, docs/remake/mod-api.md M5): bit 0
+    /// under <see cref="IndexCategory"/>, bit 1 under its <see cref="OrderCategory.AlsoIndexedUnder"/> (an order indexed twice is
+    /// visited in both buckets, each with its own supplier search, <c>OrderSystem::Update</c> S 005626c0). Set at the first visit of
+    /// the order's node that finds no supplier, cleared at the first that finds one; kept, saved and hashed by the village's list
+    /// of such orders (<see cref="VillageSystem.UnservedOrders"/>, the extension section <c>core.game.village.remakestate</c>), not
+    /// by the original's record.
+    /// </summary>
+    internal byte UnservedMarks { get; set; }
+
+    /// <summary>
+    /// The order's mark for its visit under <paramref name="category"/>: 1 for <see cref="IndexCategory"/>, 2 for the category it is
+    /// also indexed under, 0 for any other.
+    /// </summary>
+    internal byte UnservedMarkOf(OrderCategory category) =>
+        ReferenceEquals(category, IndexCategory) ? (byte)1 : ReferenceEquals(category, IndexCategory?.AlsoIndexedUnder) ? (byte)2 : (byte)0;
+
+    /// <summary>
+    /// Whether the order waits without a supplier: the last visit of its node found none (<see cref="OrderUnserved"/>), under any
+    /// category it is indexed under, and none has found one since (<see cref="OrderSupplierFound"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool IsUnserved => UnservedMarks != 0;
+
+    /// <summary>
+    /// <see cref="IsUnserved"/> for the visit under <paramref name="category"/> (the order's own, or the one it is also indexed
+    /// under); false for any other category.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool IsUnservedUnder(OrderCategory category) => (UnservedMarks & UnservedMarkOf(category)) != 0;
+
+    /// <summary>
     /// <c>+0xa0 + slot × 0x40</c>: the military exchange slot (0 promotion, 1 kind exchange, 2 replacement) the order serves; −1 for
     /// none.
     /// </summary>

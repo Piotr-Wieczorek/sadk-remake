@@ -151,6 +151,11 @@ public sealed partial class VillageSystem
     public void RemoveOrder(SettlerOrder o)
     {
         if (!orders.Remove(o)) return;
+        if (o.UnservedMarks != 0)
+        {
+            o.UnservedMarks = 0;
+            unservedOrders.Remove(o);
+        }
         o.Building?.Orders.Remove(o);
         if (o.Street.IsValid) World.System<StreetNetSystem>().FindStreet(o.Street)?.Orders.Remove(o.Id);
         if (o.IndexPlayer >= 0 && o.IndexCategory is { } category)
@@ -207,7 +212,10 @@ public sealed partial class VillageSystem
     /// (<c>OrderIterator::AddUniqueNode</c> S 005695b0). For each node: the supplier for the node's flag; when it can supply
     /// and its spawn cooldown is 0, an order of the entry is selected for the node, the supplier is searched again for that
     /// order's own flag, and when it can still supply it releases the settler, which is linked to the order's destination,
-    /// and the order is deleted. A node without a supplier is announced as <see cref="OrderUnserved"/>, made while wanted.
+    /// and the order is deleted. The remake marks the orders of a node without a supplier (<see cref="SettlerOrder.IsUnserved"/>):
+    /// an order's mark set is announced as <see cref="OrderUnserved"/>, cleared at the first visit that finds a supplier as
+    /// <see cref="OrderSupplierFound"/>, each made while wanted; while the node's orders are all marked, or none is, a visit
+    /// tests the node's summary and walks no order.
     /// </summary>
     void UpdateOrders()
     {
@@ -225,16 +233,19 @@ public sealed partial class VillageSystem
                 for (int e = 0; e < entries.Count; e++)
                 {
                     var entry = entries[e];
-                    foreach (var node in Nodes(entry))
+                    var nodes = Nodes(entry, category);
+                    for (int k = 0; k < nodes.Count; k++)
                     {
+                        var node = nodes[k];
                         var at = new OrderContext(this, node.Owner, entry.Good, category);
                         var supplier = service.FindSupplier(at, node.Cell);
                         if (supplier is null)
                         {
-                            if (World.Wants<OrderUnserved>()) World.Emit(new OrderUnserved(node.Owner, entry.Good, category.Id, node.Id, entry.Orders.Count));
+                            if ((orderNodeMarks[k] & NodeHasUnmarked) != 0) MarkUnserved(entry, node, category);
                             if (category.ReleasesUnsupplied) ReleaseUnsuppliedExchange(entry, node, category);
                             continue;
                         }
+                        if ((orderNodeMarks[k] & NodeHasMarked) != 0) MarkSupplied(entry, node, category, supplier);
                         if (!service.CanSupply(at, supplier) || supplier.SpawnCooldown != 0) continue;
                         var order = service.Select(at, entry.Orders, node);
                         if (order is null || TargetFlag(order) is not { } flag) continue;
@@ -254,18 +265,96 @@ public sealed partial class VillageSystem
 
     // the scratch list of Nodes, refilled for every entry (the orders are served every tick); it grows with the goods networks
     readonly List<Flag> orderNodes = new();
-    // the networks of orderNodes; asked only whether one is in it, never walked
-    readonly HashSet<EntityId> orderNetworks = new();
+    // per node of orderNodes, whether some of its orders are marked unserved under the entry's category and whether some are not
+    readonly List<byte> orderNodeMarks = new();
+    const byte NodeHasMarked = 1, NodeHasUnmarked = 2;
+    // the networks of orderNodes with each one's place in it; asked, never walked
+    readonly Dictionary<EntityId, int> orderNetworks = new();
 
-    // the entry's nodes (AddUniqueNode S 005695b0) in a list of the system's own, which the next entry refills
-    List<Flag> Nodes(OrderEntry entry)
+    /// <summary>
+    /// The entry's nodes (<c>OrderIterator::AddUniqueNode</c> S 005695b0): the target flags of its orders, one per goods network in
+    /// order of first occurrence, in a list of the system's own that the next entry refills, with each node's marks under the
+    /// category (whether some of its orders wait without a supplier, whether some do not).
+    /// A mod chooses the order through the settler orders' piece.
+    /// [decision: closed — invariant: the scratch of one visit of UpdateOrders]
+    /// </summary>
+    List<Flag> Nodes(OrderEntry entry, OrderCategory category)
     {
         var nodes = orderNodes;
+        var marks = orderNodeMarks;
         nodes.Clear();
+        marks.Clear();
         orderNetworks.Clear();
         foreach (var o in entry.Orders)
-            if (TargetFlag(o) is { } f && orderNetworks.Add(f.NetContinent(0))) nodes.Add(f);
+        {
+            if (TargetFlag(o) is not { } f) continue;
+            var network = f.NetContinent(0);
+            if (!orderNetworks.TryGetValue(network, out int k))
+            {
+                k = nodes.Count;
+                orderNetworks.Add(network, k);
+                nodes.Add(f);
+                marks.Add(0);
+            }
+            marks[k] |= (o.UnservedMarks & o.UnservedMarkOf(category)) != 0 ? NodeHasMarked : NodeHasUnmarked;
+        }
         return nodes;
+    }
+
+    // the orders marked unserved, in the order of their first mark: saved, hashed and checked by the remake's section
+    readonly List<SettlerOrder> unservedOrders = new();
+
+    /// <summary>
+    /// The orders that wait without a supplier (<see cref="SettlerOrder.IsUnserved"/>) in the order they began to: the remake's
+    /// state (saved in the extension section <c>core.game.village.remakestate</c>, in the state hash and the checksum), which the
+    /// original does not keep.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IReadOnlyList<SettlerOrder> UnservedOrders => unservedOrders;
+
+    // a visit of the node without a supplier: each of the entry's orders in the node's goods network not yet marked under the
+    // category is marked and announced
+    void MarkUnserved(OrderEntry entry, Flag node, OrderCategory category)
+    {
+        var network = node.NetContinent(0);
+        var list = entry.Orders;
+        for (int i = 0; i < list.Count; i++)
+        {
+            var o = list[i];
+            byte mark = o.UnservedMarkOf(category);
+            if ((o.UnservedMarks & mark) != 0 || TargetFlag(o) is not { } f || f.NetContinent(0) != network) continue;
+            SetUnservedMarks(o, (byte)(o.UnservedMarks | mark));
+            if (World.Wants<OrderUnserved>()) World.Emit(new OrderUnserved(o.Id, node.Owner, o.Good, category.Id, node.Id));
+        }
+    }
+
+    // a visit of the node with a supplier: each of the entry's orders in the node's goods network marked under the category is
+    // cleared and announced
+    void MarkSupplied(OrderEntry entry, Flag node, OrderCategory category, Building supplier)
+    {
+        var network = node.NetContinent(0);
+        var list = entry.Orders;
+        for (int i = 0; i < list.Count; i++)
+        {
+            var o = list[i];
+            byte mark = o.UnservedMarkOf(category);
+            if ((o.UnservedMarks & mark) == 0 || TargetFlag(o) is not { } f || f.NetContinent(0) != network) continue;
+            SetUnservedMarks(o, (byte)(o.UnservedMarks & ~mark));
+            if (World.Wants<OrderSupplierFound>())
+                World.Emit(new OrderSupplierFound(o.Id, node.Owner, o.Good, category.Id, node.Id, supplier.Id));
+        }
+    }
+
+    /// <summary>
+    /// The order's unserved marks set to <paramref name="marks"/>, the list of such orders kept with them: an order joins it at
+    /// its first mark and leaves it at its last. The load restores the saved marks through it.
+    /// </summary>
+    internal void SetUnservedMarks(SettlerOrder o, byte marks)
+    {
+        if (o.UnservedMarks == marks) return;
+        if (o.UnservedMarks == 0) unservedOrders.Add(o);
+        else if (marks == 0) unservedOrders.Remove(o);
+        o.UnservedMarks = marks;
     }
 
     /// <summary>
