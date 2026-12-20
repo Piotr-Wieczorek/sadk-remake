@@ -95,7 +95,8 @@ public sealed class NeedCreation
         }
     }
 
-    // the goods of a stage the build order names (AiBuildOrder.StageNeeds), kept between updates
+    // the goods of a stage the build order names (AiBuildOrder.StageNeeds): scratch, cleared before each use and read
+    // only in the same call; the list is kept so the call allocates nothing; not state, not saved, not hashed
     readonly List<int> stageGoods = new();
 
     /// <summary>
