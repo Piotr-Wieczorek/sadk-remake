@@ -1,6 +1,7 @@
 using Godot;
 using Sadk.Engine.Content;
 using Sadk.Presentation.Settings;
+using Sadk.Engine;
 
 namespace Sadk.Presentation.Audio;
 
@@ -10,6 +11,7 @@ namespace Sadk.Presentation.Audio;
 /// the voice-over. A bus's volume is its slider's linear gain (<see cref="AudioSettings"/>); a mod may add buses of its own
 /// (<see cref="Ensure(string)"/>) and route a sound type to one (<see cref="ByType"/>), and put Godot's bus effects on any.
 /// </summary>
+[ModApi(Since = "0.4")]
 public static class AudioBuses
 {
     /// <summary>

@@ -523,15 +523,15 @@ public sealed class HudTests
     }
 
     [Theory]
-    [InlineData(1, 240f, "uiMessage1", 1)]
-    [InlineData(2, 280f, "uiMessage0", 0)]
-    [InlineData(3, 360f, "uiMessage0", 0)]
-    [InlineData(4, 160f, "uiMessage0", 0)]
-    [InlineData(5, 200f, "uiMessage0", 5)]
-    [InlineData(6, 320f, "uiMessage0", 0)]
-    [InlineData(7, 80f, "uiMessage0", 0)]
-    [InlineData(8, 0f, "uiMessage0", 0)]
-    [InlineData(12, 80f, "uiMessage0", 0)]
+    [InlineData(1, 240f, "message1", 1)]
+    [InlineData(2, 280f, "message0", 0)]
+    [InlineData(3, 360f, "message0", 0)]
+    [InlineData(4, 160f, "message0", 0)]
+    [InlineData(5, 200f, "message0", 5)]
+    [InlineData(6, 320f, "message0", 0)]
+    [InlineData(7, 80f, "message0", 0)]
+    [InlineData(8, 0f, "message0", 0)]
+    [InlineData(12, 80f, "message0", 0)]
     public void MessageTypesGiveTheirIconSoundAndSymbol(int type, float iconX, string sound, int symbol)
     {
         Assert.Equal((iconX, 800f, 40f, 37f), MessageTypes.Icon(type));

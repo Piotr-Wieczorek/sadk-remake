@@ -229,7 +229,7 @@ public sealed partial class MessageListView : Control
         // new messages: the newest decides the symbol and the sound, once per poll
         if (store.Count > lastCount && IsVisibleInTree() && store.Messages[^1] is { } newest)
         {
-            // the notification: uiMessage1 for type 1, else uiMessage0 (GUI records, on the interface bus)
+            // the notification: the role message1 for type 1, else message0 (uiMessage1, uiMessage0 in core.game's audio/ui.xml)
             Sadk.Presentation.Audio.UiSounds.Play(MessageTypes.Sound(newest.Type));
             if (newest.HasCell) Symbol?.Invoke(MessageTypes.Symbol(newest.Type), newest.Cell);
             dirty = true;

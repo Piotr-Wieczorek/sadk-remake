@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- a stand-in for core.game's audio rules in tests, which cannot load core.game's client code without Godot: the base the
+       audio test mod (AudioMod) wraps -->
+  <PropertyGroup>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Sadk.Presentation/Sadk.Presentation.csproj" Private="false" />
+    <PackageReference Include="GodotSharp" Version="4.7.2" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

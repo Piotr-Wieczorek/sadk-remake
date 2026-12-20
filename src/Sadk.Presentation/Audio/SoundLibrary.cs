@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 
@@ -8,6 +9,7 @@ namespace Sadk.Presentation.Audio;
 /// S 00555a80; audio.md §2.1), which the original's <c>sounds.lua</c> and any mod's data stage write with the <c>sn_*</c>
 /// setters. A mod adds or replaces sounds there, never here.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed record SoundRecord
 {
     /// <summary>
@@ -107,6 +109,7 @@ public sealed record SoundRecord
 /// <param name="Stream">a music record's file: streamed (<c>type == 1</c>)</param>
 /// <param name="Positional">loaded as 3D (<c>is3D</c>)</param>
 /// <param name="Looping">the loop mode is not "off" (<c>loopMode</c> 0 or 1)</param>
+[ModApi(Since = "0.4")]
 public sealed record SoundEntry(string Reference, string? Path, bool Stream, bool Positional, bool Looping)
 {
     /// <summary>
@@ -125,6 +128,7 @@ public sealed record SoundEntry(string Reference, string? Path, bool Stream, boo
 /// iterates) and the loaded files with the variants of each record, as <c>Sound_LoadSoundsFromProperties</c> S 0056b190 makes
 /// them (audio.md §3.1). Built from the registry's <c>sound</c> kind, so whatever a mod adds or replaces there plays.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class SoundLibrary
 {
     readonly List<SoundRecord> records = new();

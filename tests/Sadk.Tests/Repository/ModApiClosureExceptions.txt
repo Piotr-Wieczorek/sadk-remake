@@ -277,6 +277,9 @@ Sadk.Presentation.Lobby.LobbyMaterialRequest
 Sadk.Presentation.Lobby.LobbyZoneContext
 Sadk.Presentation.Lobby.LobbyZoneEnvironment
 
+# not reviewed: the engine's volume settings (AudioBuses.Apply applies them to the buses); the settings model's round of 0.4.0 marks it or closes it with a reason
+Sadk.Presentation.Settings.AudioSettings
+
 # not reviewed: named by marked members in Sadk.Presentation.Rendering; the API round of that area marks each or closes it with a reason
 Sadk.Presentation.Rendering.OrbitCamera
 Sadk.Presentation.Rendering.RenderContext
@@ -294,6 +297,7 @@ Sadk.Presentation.Ui.UiPicture
 # not reviewed: named by marked members in Sadk.Session; the API round of that area marks each or closes it with a reason
 Sadk.Session.ISimHost
 Sadk.Session.FrameTicks
+Sadk.Session.SimClock
 Sadk.Session.TickRecord
 
 # not reviewed: the ported kernels below core.game's systems (settler movies, street net search state, grid and path cells), reached through public members of marked systems; marked or closed with a reason by the open-by-default sweep (mod-api.md api-28 to api-31)

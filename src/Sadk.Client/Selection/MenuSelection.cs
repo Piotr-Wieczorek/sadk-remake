@@ -293,7 +293,8 @@ public sealed class MenuSelection
     public event Action<SelectionTarget>? PreviewRequested;
 
     /// <summary>
-    /// A sound of the interface (<c>uiClick0</c>, <c>uiCancel</c>), by name; the match plays it on the interface bus
+    /// A sound of the interface by role (<see cref="Sadk.Presentation.Audio.UiSounds.Click"/>, <see cref="Sadk.Presentation.Audio.UiSounds.Cancel"/>:
+    /// <c>uiClick0</c>, <c>uiCancel</c> in core.game's <c>audio/ui.xml</c>); the match plays it on the interface bus
     /// (<c>UiResourceManager::PlaySoundByName</c> S 00494180).
     /// </summary>
     public event Action<string>? Sound;
@@ -493,12 +494,12 @@ public sealed class MenuSelection
     }
 
     /// <summary>
-    /// <c>MenuSelection::Cancel</c> S 006162e0: the sound <c>uiCancel</c> unless silent, mode 1, the street mode cancelled when
+    /// <c>MenuSelection::Cancel</c> S 006162e0: the sound <c>uiCancel</c> (the role <see cref="Sadk.Presentation.Audio.UiSounds.Cancel"/>) unless silent, mode 1, the street mode cancelled when
     /// it has waypoints and is not cancelled yet (deferred when silent), the selection reset.
     /// </summary>
     public void Cancel(bool silent)
     {
-        if (!silent) Sound?.Invoke("uiCancel");
+        if (!silent) Sound?.Invoke(Sadk.Presentation.Audio.UiSounds.Cancel);
         Mode = 1;
         if (Street is { Cancelled: false, Ended: false } s && s.Waypoints.Count > 0)
         {
@@ -559,11 +560,11 @@ public sealed class MenuSelection
             switch (r)
             {
                 case StreetClick.Accepted:
-                    Sound?.Invoke("uiClick0");
+                    Sound?.Invoke(Sadk.Presentation.Audio.UiSounds.Click);
                     PanelClosed?.Invoke();
                     break;
                 case StreetClick.Refused:
-                    Sound?.Invoke("uiCancel");
+                    Sound?.Invoke(Sadk.Presentation.Audio.UiSounds.Cancel);
                     break;
                 case StreetClick.LastWaypoint:
                     Reset();

@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine;
 
 namespace Sadk.Presentation.Audio;
 
@@ -10,6 +11,7 @@ namespace Sadk.Presentation.Audio;
 /// record effect on a bus the game did not end (2026-12-18, Godot 4.7.2, the Dummy driver), even with the effect taken off
 /// the bus first. The capture holds ten seconds, so a frame of the main thread longer than that loses audio (logged).
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed partial class BusRecorder : Node
 {
     readonly string bus, path;

@@ -141,18 +141,25 @@ public static class BaseMatchParts
     /// listener, the game speed, the pause (<see cref="CurrentMatch.PauseChanged"/>), the music and the map's ambient emitters
     /// (<c>Ambients::PostLoad</c> S 005366f0 → <c>Sound_AddEmitterAtCell</c> S 0078c320). Its undo closes it: the playlist reset, the
     /// emitters gone; a pause still on is ended by the close itself (<c>MatchAudio.Close</c> resumes the sounds first), so the
-    /// game screen's end (<see cref="CurrentMatch.End"/>), undone later, finds the sounds resumed either way.
+    /// game screen's end (<see cref="CurrentMatch.End"/>), undone later, finds the sounds resumed either way. The match's
+    /// audio and the run's are the match's services (<c>c.Services.Get&lt;MatchAudio&gt;()</c>, <c>Get&lt;AudioService&gt;()</c>)
+    /// while it runs.
     /// </summary>
     public static IDisposable? InstallAudio(MatchContext c)
     {
         var geometry = c.Geometry;
-        var audio = new Sadk.Presentation.Audio.MatchAudio(Sadk.Presentation.Audio.AudioService.Current, c.Host, c.Renderer.Camera,
+        var service = Sadk.Presentation.Audio.AudioService.Current;
+        var audio = new Sadk.Presentation.Audio.MatchAudio(service, c.Host, c.Renderer.Camera,
             (x, z) => geometry.HeightAt(x, z), c.Local);
         c.View.AddChild(audio);
         c.Match.PauseChanged += audio.SetPaused;
         audio.PlaceEmitters(Rendering.Audio.MapAmbients.Emitters((c.Loaded?.Map ?? c.Map.Map).Ambients, cell => geometry.CellCenter(cell)));
+        var offered = c.Services.Provide(audio);
+        var run = service is null ? null : c.Services.Provide(service);
         return new Undo(() =>
         {
+            run?.Dispose();
+            offered.Dispose();
             c.Match.PauseChanged -= audio.SetPaused;
             audio.Close();
         });

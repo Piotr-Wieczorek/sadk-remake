@@ -48,6 +48,13 @@ public sealed class ModHost
     public IntentBus? Intents { get; init; }
 
     /// <summary>
+    /// The host's own services, offered in the set's services with the engine's before any mod loads, so a mod's
+    /// <c>OnLoad</c> and its classes' constructors find them: the game's run-wide audio (<c>AudioService</c>), which the
+    /// engine does not know. Null in a run without them.
+    /// </summary>
+    public Action<ServiceContainer>? ProvideServices { get; init; }
+
+    /// <summary>
     /// The game's texts (docs/remake/assets.md §8), handed to every mod's context; the host reads the tables again after
     /// the set is loaded or unloaded, since the mods' layers hold tables of their own.
     /// </summary>
@@ -181,6 +188,13 @@ public sealed partial class ModSet : IModObjects
     /// the systems of the tick in their order. Null after unloading.
     /// </summary>
     public SimulationCatalog? Simulation { get; private set; }
+
+    /// <summary>
+    /// The presentation rules of the set (docs/remake/mod-api.md M2, <see cref="Sadk.Engine.Simulation.PresentationRules"/>): resolved from
+    /// the mods' client code in load order with the startup settings, after the simulation's code; also a service of the set
+    /// (<see cref="Services"/>). Never part of a match's identity, save or checksum. Empty until the set is loaded.
+    /// </summary>
+    public PresentationRules PresentationRules { get; private set; } = PresentationRules.Empty;
 
     /// <summary>
     /// The match set (docs/remake/mods.md §9.1): the mods whose content reaches the simulation in load order, as id and version;
@@ -318,6 +332,7 @@ public sealed partial class ModSet : IModObjects
         if (host.Text is { } text) Services.Provide(text);
         if (host.Maps is { } maps) Services.Provide(maps);
         if (host.EnteredMap is { } entered) Services.Provide(entered);
+        host.ProvideServices?.Invoke(Services);
         // step 2: files, layers, contexts
         foreach (var source in order)
         {
@@ -391,6 +406,10 @@ public sealed partial class ModSet : IModObjects
         // simulation assemblies; client code declares none (sim-boundary.md §7)
         BuildSimulation(diagnostics);
         if (diagnostics.HasErrors) return;
+        // step 6c: the presentation rules ([Slot(…, Presentation = true)]) from every mod's client code, with the startup
+        // settings; simulation code declares none (mod-api.md M2)
+        BuildPresentationRules(diagnostics);
+        if (diagnostics.HasErrors) return;
         // step 7: presentation documents, every patched one built now so that a patch's errors are the load's
         Documents = new PresentationDocuments(host.Vfs, mods.Select(m => (m.Id, m.Files)), host.Log);
         Documents.BuildPatched();
@@ -463,6 +482,24 @@ public sealed partial class ModSet : IModObjects
             m.Context.MatchSet = matchSet;
             m.Context.MatchScripts = MatchScripts;
         }
+    }
+
+    void BuildPresentationRules(Diagnostics diagnostics)
+    {
+        foreach (var m in mods)
+            foreach (var asm in m.SimulationCode)
+                foreach (var t in AssemblyTypes.LoadableTypes(asm))
+                    if (SlotSpelling.PresentationMark(t) is not null)
+                        diagnostics.Error(m.Id, $"{t.FullName} implements a presentation rule in simulation code ({asm.GetName().Name}); presentation rules belong in a client assembly");
+        var found = new Diagnostics();
+        var rules = PresentationRules.Resolve(mods.Select(m => (m.Id, (IReadOnlyList<Type>)m.Code.Except(m.SimulationCode)
+            .SelectMany(a => AssemblyTypes.LoadableTypes(a)).OrderBy(t => t.FullName, StringComparer.Ordinal).ToList())), Settings, found);
+        diagnostics.AddRange(found);
+        // a rule layer that silences the one below, in the log, validate-mods and the mods screen
+        foreach (var w in found.Warnings) host.Log($"presentation: warning: {w}");
+        if (found.HasErrors) return;
+        PresentationRules = rules;
+        Services.Provide(rules);
     }
 
     static System.Xml.Linq.XDocument? ReadIntents(LoadedMod m, Diagnostics diagnostics)
@@ -880,6 +917,8 @@ public sealed partial class ModSet : IModObjects
         Registry = new Registry.Registry();
         if (Simulation is { } catalog) catalog.PatchSource = null;
         Simulation = null;
+        // the rules' objects are the mods' classes: let them go with the code
+        PresentationRules = PresentationRules.Empty;
         MatchScripts = null;
         LuaLibraries = new LuaLibraries();
         Settings = new ModSettings();

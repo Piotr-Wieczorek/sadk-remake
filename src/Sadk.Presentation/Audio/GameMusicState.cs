@@ -9,10 +9,11 @@ namespace Sadk.Presentation.Audio;
 /// The music of a match, <c>GameMusicState</c> (<c>nGame::System +0x61c</c>, 0x14; sadk-resurrected <c>docs/sim/audio.md</c> §3.6):
 /// the playlist gets the local player's tribe's tracks at the start, and another tribe's when the local player first sees one
 /// of its players; while the local player is involved in a fight the battle loop is forced over the playlist, and released 20
-/// seconds of simulation time after the last involvement. It reads the simulation only through the engine's views
+/// seconds after the last involvement (<c>audio.battleMusic</c>, <see cref="IBattleMusicRule"/>). It reads the simulation only through the engine's views
 /// (<see cref="IPlayerContactsView"/>, <see cref="IFightListView"/>) and runs in the presentation's frame (<see cref="MatchAudio"/>);
 /// the battle loop and its hold are data (the music document's <c>&lt;Battle&gt;</c>).
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class GameMusicState
 {
     /// <summary>
@@ -133,26 +134,19 @@ public sealed class GameMusicState
     public void UpdateBattleMusic(int local, IFightListView? fights, float now) => UpdateBattleMusic(fights?.IsPlayerInvolved(local) == true, now);
 
     /// <summary>
-    /// <see cref="UpdateBattleMusic(int, IFightListView, float)"/> from whether the local player is involved in a fight.
+    /// <see cref="UpdateBattleMusic(int, IFightListView, float)"/> from whether the local player is involved in a fight: the
+    /// frame's step is <c>audio.battleMusic</c>'s (<see cref="IBattleMusicRule"/>), the forced group set or released and the
+    /// state kept as it says.
     /// </summary>
     public void UpdateBattleMusic(bool involved, float now)
     {
         if (!sound.Enabled) return;
-        if (involved)
-        {
-            if (BattleMusicUntil < now && sound.Playlist.ForcedGroup == -1)
-            {
-                sound.Playlist.SetForcedGroup(BattleSound);
-                BattleMusicActive = true;
-            }
-            BattleMusicUntil = now + Hold;
-            return;
-        }
-        if (BattleMusicActive && BattleMusicUntil < now)
-        {
-            if (sound.Playlist.ForcedGroup == BattleSound) sound.Playlist.ClearForcedGroup();
-            BattleMusicActive = false;
-        }
+        var step = sound.Rules.BattleMusic.Step(new BattleMusicQuery(involved, now, BattleMusicUntil, BattleMusicActive,
+            sound.Playlist.ForcedGroup, BattleSound, Hold));
+        if (step.Force) sound.Playlist.SetForcedGroup(BattleSound);
+        if (step.Release) sound.Playlist.ClearForcedGroup();
+        BattleMusicActive = step.Active;
+        BattleMusicUntil = step.Until;
     }
 
     /// <summary>

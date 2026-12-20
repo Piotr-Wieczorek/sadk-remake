@@ -629,7 +629,11 @@ for it.
 - **Render kinds**: new drawing techniques as C# classes registered from a client assembly
   ([renderer.md](renderer.md) §4.4). This is code registration, not a registry entry, in line with [binding] §3.
 - **UI**: layouts and UI parts (XML plus patches), component panels through `IInspectable` [binding §6].
-- **Audio, localisation, fonts**: assets and merged tables; texts per key in a game and a map scope
+- **Audio**: sounds are assets and `sound` records; the music tables, the remake's own sounds and the interface sounds by
+  role are presentation documents (`audio/music.xml`, `audio/sounds.xml`, `audio/ui.xml`); the decisions (audibility,
+  emitter volume, ducking, the playlist's pick, the battle music) are presentation rules and every sound started a
+  `SoundStarted` (§14.5); the audio (`AudioService`) is a service of the set and of a running match.
+- **Localisation, fonts**: assets and merged tables; texts per key in a game and a map scope
   ([assets.md](assets.md) §8), maps' texts and files through overlay folders (assets.md §5.6).
 
 ### 8.3 The simulation never reads an asset [draft]
@@ -1871,10 +1875,14 @@ rendering server), an input action (`InputActions.Declare`, Godot's input map), 
 patch outside `ctx.Harmony`. The simulation's named implementations (`NamedRegistry<T>` in `NamedImplementations`, one
 per catalog) are built per mod set from attributes and are not part of this.
 
-Presentation slots (a `[Slot]` rule of the presentation, layered like a simulation rule) are not built: the registries
-cover replacing and wrapping by name; a rule asked per frame with a typed query has no user yet. [TODO] with the first
-([mod-api.md](mod-api.md) M2). The registries' place among the other mechanisms, and what is left of them, is
-[mod-api.md](mod-api.md) M11.
+A decision of the presentation (a query in, an answer out) is not a registry entry or a service but a **presentation
+rule**: `[Slot("area.decision", Presentation = true)]` on its contract, `[SlotImplementation]` on a class of a client
+assembly, layered like a simulation rule, resolved once per mod set (`ModSet.PresentationRules`) and recorded nowhere
+([mod-api.md](mod-api.md) M2, M11); the audio's are the first (`audio.audible`, `audio.emitterTarget`, `audio.ducking`,
+`audio.pickTrack`, `audio.battleMusic`). A moment of the presentation that mods hear is a registry of consumers read in the
+current scope (the audio's `SoundEvents.Started`: every sound started, typed `SoundStarted`), so a consumer goes with its
+mod or scope and needs no `ctx.Own`. The registries' place among the other
+mechanisms, and what is left of them, is [mod-api.md](mod-api.md) M11.
 
 ### 14.6 Kinds [implemented, 0.4.0]
 

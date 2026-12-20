@@ -68,7 +68,7 @@ test, and no handover costs more as the world grows.
 | | Mechanism | A mod uses it to … | State on master |
 |---|---|---|---|
 | M1 | **Registry kinds and definitions** | define a thing or a kind of thing; set a number that belongs to content | built; closed kinds opened area by area (api-16 to api-19) |
-| M2 | **Named slots** (rules and pieces, one resolver, one layer base) | replace or wrap a decision or a behaviour by name | built (api-5 to api-7); presentation slots [TODO] |
+| M2 | **Named slots** (rules and pieces, one resolver, one layer base) | replace or wrap a decision or a behaviour by name | built (api-5 to api-7); presentation rules built (api-12, first user the audio, api-37) |
 | M3 | **Port pieces** | reach a ported function of the original that no finer slot reaches | the analyzer built (api-3); the generator [TODO] |
 | M4 | **Systems and capabilities** | run per tick; offer or find a capability | built (api-8 in part) |
 | M5 | **Events** (one dispatcher) | react to a moment, in the tick and on the main thread | built (api-4); the missing moments [TODO] (api-27) |
@@ -150,6 +150,17 @@ fought with; decision 5) and, as data, to the ship types (`ShipTypeDef` entries 
   it) are deprecated: a mod using them loads and runs in 0.4, the load logs it, the game's start names it, and the
   compiler warns (SADK0005; `Sadk.Engine/Mods/DeprecatedNames.cs`; the test mod `OldNamesMod`) [implemented, e7a44760].
 - **Base implementations** carry the prefix `CoreGame…` (decision 4).
+- **Presentation rules** [implemented, 0.4.0]: `[Slot("area.decision", Presentation = true)]` on a contract of a presentation
+  assembly declares a decision of the presentation; its implementations are `[SlotImplementation]` classes of the mods'
+  client assemblies, the base game's `CoreGame…` in core.game's client code. The set resolves them once, after its
+  simulation code, through `SlotSet` with a presentation flavour of the rules' discovery (`RuleSet.RuleKind.Presentation`):
+  one spelling, the two constructors, the generated layer classes, the startup switches and parameters, the same
+  diagnostics. The result is `PresentationRules` (`ModSet.PresentationRules`, a service of the set), which no match's identity,
+  save or checksum holds: the simulation's catalog never sees a presentation contract, the
+  presentation's resolve never sees a simulation rule, a presentation rule in simulation code is a load error and a match
+  setting cannot switch one. The first user is the audio (api-37: `audio.audible`, `audio.emitterTarget`, `audio.ducking`,
+  `audio.pickTrack`, `audio.battleMusic` in `Sadk.Presentation/Audio/AudioRules.cs`, their bases core.game's `CoreGame…`
+  classes in `Sadk.Client/Audio/CoreGameAudioRules.cs`).
 
 **Rules.** A rule over a piece when the input is computable before the choice without side effects; a piece when the
 choice reads the world, has steps or keeps an order of effects (mod-surface.md §2). A rule's query is a
@@ -162,8 +173,6 @@ member only when it answers the same question more fully. Names: `area.decision`
   sites of `OfType<T>().FirstOrDefault()` or `System<IFoo>()` (`Sadk.Simulation/Settlers/SettlerSystem.Services.cs` the
   most): each becomes a named slot registered by the owning system (decision seams stack, event seams are events), in the
   round that owns its files (api-28 to api-33).
-- **Presentation slots** (a `[Slot]` rule declared in a client assembly, resolved per mod set in the presentation
-  catalog, never in the match identity): not built, no user yet; with the first (mods.md §14.5).
 - Two rules' queries carry concrete simulation classes: `BuilderFinishedQuery(Building, Constructor, VillageSystem)`
   (`Sadk.Simulation/Settlers/BuilderFinishedRule.cs`; the rule also acts: it unlinks or sends the builder) and
   `AiAttackQuery(int, Building, AiProfileDef, float)` (`Sadk.Simulation/AI/Military/AiMilitaryRules.cs`). §5.3.
@@ -349,6 +358,14 @@ settings by attribute (`[OptionsTab]`, `Unlisted`), their options plan byte-equa
   (`WorldRenderer.Services`, `HudFrame.Services`, `MatchContext.Services`), each wrapped or replaced by an entry of the
   scope kind's registry (`ScopeService<TScope>`) [implemented, 39f92e88 (api-12)].
 - The static `Register` methods went at 0.4.0 without shims (decision 6).
+- **A presentation decision is a presentation rule (M2), not a service** [implemented, 0.4.0]. A scope's service is an
+  object the parts of one scope offer each other (the fog, the build mode, `IMatchOutcome`); a mod wraps it with a function
+  (`ScopeService.Of`, `ServiceContainer.Wrap`) and the scope keeps no names, no load order of layers, no switches and no
+  diagnostics. A decision (a query in, an answer out, asked per call) needs exactly what M2 already gives the simulation's
+  decisions: a name, layers stacked in load order, the two constructors (decision 2), a generated layer class, a setting
+  switch and the resolver's errors. So the presentation's decisions reuse M2's resolver (`SlotSet`) over client code
+  instead of a second mechanism of wrap-and-replace: one spelling for every decision, simulation or presentation, and no
+  resolver that depends on the simulation's catalog.
 
 **Rules.** No mutable static registry, list, singleton or tunable. A helper that registers several entries takes a
 `Registrar` (`ctx.Registrar`). `ctx.Own` remains only for a mod's own disposables and for what is no registry (a shader
@@ -359,7 +376,6 @@ global, an input action, a C# event subscription).
   registries"): `RenderGlobals.Declare`, `InputActions.Declare`, `AudioBuses.ByType`, `UiBuilder.Kinds`, the built-in
   kinds under `EditObjectKinds`, `LogicBase`'s grid flags and `AssetKinds`, `CoreGameSettings.Current`,
   `UserProfile.Current`.
-- Presentation slots (M2).
 - The feeds as entries of the record consumers' registry (§5.5); the match view's own wiring after the parts.
 
 ### M12. Layouts, widgets, intents and looks
@@ -441,7 +457,7 @@ current by a test; the SDK guide ordered by mechanism (§3.1), Harmony last; a t
 | add a player action | M9 command, M12 intent and widget |
 | show something from the simulation | M8: an event or a change stream, or a question |
 | add or replace a presentation part | M11 registry entry |
-| change a presentation decision | M11 service (a presentation slot once built) |
+| change a presentation decision | M2 presentation rule (`[Slot(…, Presentation = true)]`); what a scope's parts offer each other: M11 service |
 | change a UI element | M12 layout patch, widget kind, intent |
 | change how a kind looks | M12 look document |
 | change anything else | Harmony, visible in the identity (P7, P8, P10) |
@@ -833,7 +849,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-9 | B | mod lifecycle and services | M | — | done, 2529c606 |
 | api-10 | B | one settings model | L | api-5 | partly, 2529c606, the slot scope, settings on component states, the sections registry, typed options items, the base game's settings by attribute and the analyzer in the SDK 0.4.0; left the slot column in the set-up screens, a room built from the session's slots, a mod's own settings section, the engine screen's rows (M10) |
 | api-11 | B | one presentation registry with scopes and owners | L | — | done, 39f92e88; the remaining statics in M11 |
-| api-12 | B | service containers; presentation slots | M | api-5, api-11 | partly, 39f92e88: services done; presentation slots open, no user |
+| api-12 | B | service containers; presentation slots | M | api-5, api-11 | done: services 39f92e88; presentation rules (M2), first used by the audio (api-37) |
 | api-13 | C | components on every entity, player and the world | L | api-4 | done, 72621dd0; components on screen in §5.6 |
 | api-14 | C | mod states by name | M | api-6 | done, 72621dd0; the soldiers with api-30 |
 | api-15 | C | declared grid layers | XL | — (the grid patches exist) | open |
@@ -858,7 +874,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-34 | G | selection and build mode | L | api-12, api-22 | open |
 | api-35 | G | entities and world rendering | XL | api-23, api-21, api-12 | open |
 | api-36 | G | HUD content kinds and match screen rules | L | api-11, api-16, api-25 | open |
-| api-37 | G | audio | M | api-12 | open |
+| api-37 | G | audio | M | api-12 | done: the audio system marked; `audio.audible`, `audio.emitterTarget`, `audio.ducking`, `audio.pickTrack`, `audio.battleMusic` as presentation rules (M2) with core.game's `CoreGame…` bases; `SoundStarted` through the registry `SoundEvents.Started`; the interface sounds by role (`audio/ui.xml`); `AudioService` in the set's services (`ModHost.ProvideServices`) and the match's |
 | api-38 | G | profile, host and menu | L | api-11 | open |
 | api-39 | H | map content kinds and section capabilities | XL | api-11 | done, b1e11432 |
 | api-40 | H | editor registries, parts and statics | L | api-11 | partly, b1e11432; the formats, importers, brush forms, mirror shortcuts and rows, environment tabs, parameter kinds, `[EditorMode]`/`[EditorDialog]` for mods (0.4.0); left in `docs/known-bugs.md` "The map editor's closed lists and statics" |

@@ -1,3 +1,5 @@
+using Sadk.Engine;
+
 namespace Sadk.Presentation.Audio;
 
 /// <summary>
@@ -6,6 +8,7 @@ namespace Sadk.Presentation.Audio;
 /// loop is a record's random variant on the bus of the record's type, not positional, at the record's volume times the owner's
 /// share, paused with the effects (<see cref="SoundSystem.PauseAll"/>) and stopped with everything (<see cref="SoundSystem.StopAll"/>).
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class SoundLoops
 {
     readonly SoundSystem system;
@@ -40,7 +43,7 @@ public sealed class SoundLoops
         loops[handle] = (channel, record);
         output.SetGain(channel, Gain(record, share));
         output.SetPaused(channel, paused);
-        system.NoteStarted("loop", id, entry);
+        system.NoteStarted(SoundPlayerKind.Loop, id, entry);
         return handle;
     }
 

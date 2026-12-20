@@ -330,7 +330,8 @@ the map objects and the info overlays (which fade in over 0.2 s) are there, so a
 `--trace-audio` logs every sound and music track started (a track with its length), a channel the mixer refuses, the mute
 on focus loss, each door that opens or closes (its building, cell and position), each change of mod set with the music
 channels it hands over, and the music's channels and volumes while they fade (every 200 ms, each line ending in
-`(at <ms> ms)`, the engine's clock); Godot's own `--audio-driver Dummy` (before the `--`) runs the audio without a sound
+`(at <ms> ms)`, the engine's clock); `--audio-seed=<n>` seeds the sound systems' variant and playlist draws, so two runs of
+one flow pick the same variants and tracks while their sounds are asked for in the same order; Godot's own `--audio-driver Dummy` (before the `--`) runs the audio without a sound
 device, as on the build machine. `--record-audio=<wav file>` records the Master bus (`--record-bus=Music` another) into a
 16-bit WAV until the game ends, its first line `audio: recording the <bus> bus … from <ms> ms` on the same clock: what the
 mixer made, not the device's underruns. `tools/audio-probe/music-levels.py <wav> <log>` reads such a recording beside the

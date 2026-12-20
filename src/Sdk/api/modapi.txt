@@ -2621,6 +2621,22 @@ type sealed record Core.Game.ReadModel.Queries.UpgradeBlockReason : Sadk.Engine.
 Core.Game.ReadModel.Queries.UpgradeBlockReason.ctor(Sadk.Engine.Simulation.EntityId Building)
 Sadk.Engine.Simulation.EntityId Core.Game.ReadModel.Queries.UpgradeBlockReason.Building { get; init; }
 System.Int32 Core.Game.ReadModel.Queries.UpgradeBlockReason.Answer(Sadk.Engine.Simulation.IWorldView live)
+type class Core.Game.Rendering.Audio.CoreGameAudible : Sadk.Presentation.Audio.IAudibleRule [SlotImplementation()]
+Core.Game.Rendering.Audio.CoreGameAudible.ctor()
+virtual System.Boolean Core.Game.Rendering.Audio.CoreGameAudible.Audible(in Sadk.Presentation.Audio.AudibleQuery query)
+type class Core.Game.Rendering.Audio.CoreGameBattleMusic : Sadk.Presentation.Audio.IBattleMusicRule [SlotImplementation()]
+Core.Game.Rendering.Audio.CoreGameBattleMusic.ctor()
+virtual Sadk.Presentation.Audio.BattleMusicStep Core.Game.Rendering.Audio.CoreGameBattleMusic.Step(in Sadk.Presentation.Audio.BattleMusicQuery query)
+type class Core.Game.Rendering.Audio.CoreGameDucking : Sadk.Presentation.Audio.IDuckingRule [SlotImplementation()]
+Core.Game.Rendering.Audio.CoreGameDucking.ctor()
+virtual System.Single Core.Game.Rendering.Audio.CoreGameDucking.Factor { protected get; }
+virtual System.Single Core.Game.Rendering.Audio.CoreGameDucking.Volume(in Sadk.Presentation.Audio.DuckingQuery query)
+type class Core.Game.Rendering.Audio.CoreGameEmitterTarget : Sadk.Presentation.Audio.IEmitterTargetRule [SlotImplementation()]
+Core.Game.Rendering.Audio.CoreGameEmitterTarget.ctor()
+virtual System.Single Core.Game.Rendering.Audio.CoreGameEmitterTarget.Target(in Sadk.Presentation.Audio.EmitterTargetQuery query)
+type class Core.Game.Rendering.Audio.CoreGameTrackPick : Sadk.Presentation.Audio.ITrackPickRule [SlotImplementation()]
+Core.Game.Rendering.Audio.CoreGameTrackPick.ctor()
+virtual Sadk.Presentation.Audio.TrackPick Core.Game.Rendering.Audio.CoreGameTrackPick.Pick(in Sadk.Presentation.Audio.TrackPickQuery query)
 type sealed class Core.Game.Rendering.Avatars.AvatarModels
 Core.Game.Rendering.Avatars.AvatarModel? Core.Game.Rendering.Avatars.AvatarModels.Load(System.String name)
 Core.Game.Rendering.Avatars.AvatarModels.ctor(Sadk.Presentation.Rendering.RenderContext rc)
@@ -12137,6 +12153,16 @@ System.Boolean Sadk.Engine.Simulation.PlayerRenamed.NameIsKey { get; init; }
 System.Int32 Sadk.Engine.Simulation.PlayerRenamed.Index { get; init; }
 System.String Sadk.Engine.Simulation.PlayerRenamed.Name { get; init; }
 override System.Type Sadk.Engine.Simulation.PlayerRenamed.EqualityContract { protected get; }
+type sealed class Sadk.Engine.Simulation.PresentationRules
+Sadk.Engine.Simulation.ResolvedRule? Sadk.Engine.Simulation.PresentationRules.Find(System.String name)
+Sadk.Engine.Simulation.RuleSlot<T> Sadk.Engine.Simulation.PresentationRules.Slot<T>()
+System.Boolean Sadk.Engine.Simulation.PresentationRules.TryGet<T>(out T rule)
+System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ResolvedRule> Sadk.Engine.Simulation.PresentationRules.Rules { get; }
+System.String Sadk.Engine.Simulation.PresentationRules.Fingerprint { get; }
+T Sadk.Engine.Simulation.PresentationRules.Get<T>()
+static Sadk.Engine.Simulation.PresentationRules Sadk.Engine.Simulation.PresentationRules.Empty { get; }
+static Sadk.Engine.Simulation.PresentationRules Sadk.Engine.Simulation.PresentationRules.Resolve(System.Collections.Generic.IEnumerable<System.ValueTuple<System.String, System.Collections.Generic.IReadOnlyList<System.Type>>> sources, Sadk.Engine.Mods.ModSettings? settings, Sadk.Engine.Diagnostics diagnostics)
+static System.String? Sadk.Engine.Simulation.PresentationRules.NameOf(System.Type contract)
 type abstract class Sadk.Engine.Simulation.ProductAmountLayer : Sadk.Engine.Simulation.StackedRule<Sadk.Engine.Simulation.IProductAmountRule>, Sadk.Engine.Simulation.IProductAmountRule
 protected Sadk.Engine.Simulation.ProductAmountLayer.ctor(Sadk.Engine.Simulation.IProductAmountRule below)
 virtual System.Int32 Sadk.Engine.Simulation.ProductAmountLayer.Amount(in Sadk.Engine.Simulation.ProductAmountQuery query)
@@ -12653,6 +12679,7 @@ override System.Type Sadk.Engine.Simulation.SiteStockChanged.EqualityContract { 
 type sealed class Sadk.Engine.Simulation.SlotAttribute : System.Attribute
 Sadk.Engine.Simulation.SlotAttribute.ctor(System.String name)
 System.Boolean Sadk.Engine.Simulation.SlotAttribute.Pieces { get; init; }
+System.Boolean Sadk.Engine.Simulation.SlotAttribute.Presentation { get; init; }
 System.String Sadk.Engine.Simulation.SlotAttribute.Name { get; }
 type sealed class Sadk.Engine.Simulation.SlotImplementationAttribute : System.Attribute
 Sadk.Engine.Simulation.SlotImplementationAttribute.ctor()
@@ -13007,6 +13034,371 @@ Sadk.Engine.Assets.VfsEntry Sadk.Presentation.Assets.VfsResourceRequest.Entry { 
 Sadk.Presentation.Assets.VfsResourceRequest.ctor(System.Object Asset, Sadk.Engine.Assets.VfsEntry Entry, Sadk.Engine.Assets.AssetKind Kind, System.String Path, Sadk.Engine.Assets.AssetCache Cache)
 System.Object Sadk.Presentation.Assets.VfsResourceRequest.Asset { get; init; }
 System.String Sadk.Presentation.Assets.VfsResourceRequest.Path { get; init; }
+type abstract class Sadk.Presentation.Audio.AudibleLayer : Sadk.Engine.Simulation.StackedRule<Sadk.Presentation.Audio.IAudibleRule>, Sadk.Presentation.Audio.IAudibleRule
+protected Sadk.Presentation.Audio.AudibleLayer.ctor(Sadk.Presentation.Audio.IAudibleRule below)
+virtual System.Boolean Sadk.Presentation.Audio.AudibleLayer.Audible(in Sadk.Presentation.Audio.AudibleQuery query)
+type record struct Sadk.Presentation.Audio.AudibleQuery : System.IEquatable<Sadk.Presentation.Audio.AudibleQuery>
+Godot.Vector3 Sadk.Presentation.Audio.AudibleQuery.Listener { get; init; }
+Godot.Vector3 Sadk.Presentation.Audio.AudibleQuery.Position { get; init; }
+Sadk.Presentation.Audio.AudibleQuery.ctor(Sadk.Presentation.Audio.SoundRecord Record, Godot.Vector3 Listener, Godot.Vector3 Position, System.Single GameSpeed)
+Sadk.Presentation.Audio.SoundRecord Sadk.Presentation.Audio.AudibleQuery.Record { get; init; }
+System.Single Sadk.Presentation.Audio.AudibleQuery.GameSpeed { get; init; }
+type static class Sadk.Presentation.Audio.AudioBuses
+const System.String Sadk.Presentation.Audio.AudioBuses.Ambience = "Ambience"
+const System.String Sadk.Presentation.Audio.AudioBuses.Effects = "Effects"
+const System.String Sadk.Presentation.Audio.AudioBuses.Interface = "Interface"
+const System.String Sadk.Presentation.Audio.AudioBuses.Master = "Master"
+const System.String Sadk.Presentation.Audio.AudioBuses.Music = "Music"
+const System.String Sadk.Presentation.Audio.AudioBuses.Voice = "Voice"
+static System.Collections.Generic.Dictionary<Sadk.Engine.Content.SoundType, System.String> Sadk.Presentation.Audio.AudioBuses.ByType { get; }
+static System.Collections.Generic.IReadOnlyList<System.String> Sadk.Presentation.Audio.AudioBuses.All { get; }
+static System.Int32 Sadk.Presentation.Audio.AudioBuses.Ensure(System.String name)
+static System.String Sadk.Presentation.Audio.AudioBuses.OfType(Sadk.Engine.Content.SoundType type)
+static System.Void Sadk.Presentation.Audio.AudioBuses.Apply(Sadk.Presentation.Settings.AudioSettings s)
+static System.Void Sadk.Presentation.Audio.AudioBuses.Ensure()
+static System.Void Sadk.Presentation.Audio.AudioBuses.SetGain(System.String bus, System.Single gain)
+static System.Void Sadk.Presentation.Audio.AudioBuses.SetMuted(System.Boolean muted)
+type static class Sadk.Presentation.Audio.AudioMath
+const System.Single Sadk.Presentation.Audio.AudioMath.EmitterHeightFade = 80
+const System.Single Sadk.Presentation.Audio.AudioMath.EmitterRamp = 255
+const System.Single Sadk.Presentation.Audio.AudioMath.FastSpeedCutoff = 3
+const System.Single Sadk.Presentation.Audio.AudioMath.ListenerHeightShare = 0.8
+const System.Single Sadk.Presentation.Audio.AudioMath.MaxFadeStep = 0.033333335
+const System.Single Sadk.Presentation.Audio.AudioMath.MusicRamp = 256
+const System.Single Sadk.Presentation.Audio.AudioMath.Rolloff = 4
+const System.Single Sadk.Presentation.Audio.AudioMath.VolumeSteps = 255
+static System.Boolean Sadk.Presentation.Audio.AudioMath.Audible(Sadk.Presentation.Audio.SoundRecord record, Godot.Vector3 listener, Godot.Vector3 position, System.Single gameSpeed)
+static System.Single Sadk.Presentation.Audio.AudioMath.Attenuation(System.Single minDistance, System.Single maxDistance, System.Single distance)
+static System.Single Sadk.Presentation.Audio.AudioMath.EmitterTarget(System.Single distance2D, System.Int32 volume, Godot.Vector3 listener, Godot.Vector3 emitter)
+static System.Single Sadk.Presentation.Audio.AudioMath.FadeStep(System.Single dt)
+static System.Single Sadk.Presentation.Audio.AudioMath.MasterGain(System.Single master)
+static System.Single Sadk.Presentation.Audio.AudioMath.MusicGain(System.Single current)
+static System.Single Sadk.Presentation.Audio.AudioMath.Ramp(System.Single current, System.Single target, System.Single rate, System.Single dt)
+static System.Single Sadk.Presentation.Audio.AudioMath.Trunc(System.Single v)
+static System.ValueTuple<Godot.Vector3, Godot.Vector3, Godot.Vector3> Sadk.Presentation.Audio.AudioMath.Listener(Godot.Vector3 eye, Godot.Vector3 look, System.Single ground)
+type sealed class Sadk.Presentation.Audio.AudioRules
+Sadk.Presentation.Audio.AudioRules.ctor(Sadk.Presentation.Audio.IAudibleRule audible, Sadk.Presentation.Audio.IEmitterTargetRule emitterTarget, Sadk.Presentation.Audio.IDuckingRule ducking, Sadk.Presentation.Audio.ITrackPickRule pickTrack, Sadk.Presentation.Audio.IBattleMusicRule battleMusic)
+Sadk.Presentation.Audio.IAudibleRule Sadk.Presentation.Audio.AudioRules.Audible { get; }
+Sadk.Presentation.Audio.IBattleMusicRule Sadk.Presentation.Audio.AudioRules.BattleMusic { get; }
+Sadk.Presentation.Audio.IDuckingRule Sadk.Presentation.Audio.AudioRules.Ducking { get; }
+Sadk.Presentation.Audio.IEmitterTargetRule Sadk.Presentation.Audio.AudioRules.EmitterTarget { get; }
+Sadk.Presentation.Audio.ITrackPickRule Sadk.Presentation.Audio.AudioRules.PickTrack { get; }
+static Sadk.Presentation.Audio.AudioRules Sadk.Presentation.Audio.AudioRules.From(Sadk.Engine.Simulation.PresentationRules rules, System.Action<System.String>? missing = null)
+static Sadk.Presentation.Audio.AudioRules Sadk.Presentation.Audio.AudioRules.None { get; }
+type sealed class Sadk.Presentation.Audio.AudioService : Godot.Node, Sadk.Presentation.Audio.IEffectSounds, System.IDisposable
+Godot.Vector3 Sadk.Presentation.Audio.AudioService.ListenerPosition { get; }
+Sadk.Presentation.Audio.AudioService.ctor()
+Sadk.Presentation.Audio.MatchAudio? Sadk.Presentation.Audio.AudioService.Match { get; }
+Sadk.Presentation.Audio.MenuMusic Sadk.Presentation.Audio.AudioService.MenuMusic { get; }
+Sadk.Presentation.Audio.SoundPlaylist Sadk.Presentation.Audio.AudioService.Playlist { get; }
+Sadk.Presentation.Audio.SoundRecord? Sadk.Presentation.Audio.AudioService.Record(System.Int32 id)
+Sadk.Presentation.Audio.SoundSystem Sadk.Presentation.Audio.AudioService.System { get; }
+System.Boolean Sadk.Presentation.Audio.AudioService.AmbientsHeld { get; set; }
+System.Func<System.Single> Sadk.Presentation.Audio.AudioService.GameSpeed { get; set; }
+System.Int32 Sadk.Presentation.Audio.AudioService.IdOf(System.String name)
+System.Int32 Sadk.Presentation.Audio.AudioService.IdOfSound(System.String keyOrName)
+System.Int32 Sadk.Presentation.Audio.AudioService.UiSoundId(System.String roleOrName)
+System.Void Sadk.Presentation.Audio.AudioService.AddEmitter(System.Int32 id, Godot.Vector3 position)
+System.Void Sadk.Presentation.Audio.AudioService.ClearListener()
+System.Void Sadk.Presentation.Audio.AudioService.PauseAll()
+System.Void Sadk.Presentation.Audio.AudioService.Play3D(System.Int32 id, Godot.Vector3 position, Sadk.Presentation.Audio.ISoundSource? source = null)
+System.Void Sadk.Presentation.Audio.AudioService.Play3D(System.String name, Godot.Vector3 position, Sadk.Presentation.Audio.ISoundSource? source = null)
+System.Void Sadk.Presentation.Audio.AudioService.PlayUi(System.Int32 id)
+System.Void Sadk.Presentation.Audio.AudioService.PlayUi(System.String roleOrName)
+System.Void Sadk.Presentation.Audio.AudioService.Release()
+System.Void Sadk.Presentation.Audio.AudioService.RemoveEmitter(System.Int32 id, Godot.Vector3 position)
+System.Void Sadk.Presentation.Audio.AudioService.RemoveSource(Sadk.Presentation.Audio.ISoundSource source)
+System.Void Sadk.Presentation.Audio.AudioService.ResumeAll()
+System.Void Sadk.Presentation.Audio.AudioService.SetListener(Godot.Vector3 position, Godot.Vector3 forward, Godot.Vector3 up)
+System.Void Sadk.Presentation.Audio.AudioService.StopSourceSound(System.Int32 id, Sadk.Presentation.Audio.ISoundSource source)
+System.Void Sadk.Presentation.Audio.AudioService.Use(Sadk.Engine.Assets.VirtualFileSystem vfs, Sadk.Engine.Assets.AssetCache assets, Sadk.Engine.Registry.Registry registry, Sadk.Engine.Mods.PresentationDocuments? documents, Sadk.Engine.Simulation.PresentationRules rules)
+System.Xml.Linq.XDocument? Sadk.Presentation.Audio.AudioService.Music { get; }
+const System.String Sadk.Presentation.Audio.AudioService.MusicDocument = "audio/music.xml"
+const System.String Sadk.Presentation.Audio.AudioService.SoundsDocument = "audio/sounds.xml"
+const System.String Sadk.Presentation.Audio.AudioService.UiDocument = "audio/ui.xml"
+override System.Void Sadk.Presentation.Audio.AudioService._EnterTree()
+override System.Void Sadk.Presentation.Audio.AudioService._ExitTree()
+override System.Void Sadk.Presentation.Audio.AudioService._Notification(System.Int32 what)
+override System.Void Sadk.Presentation.Audio.AudioService._Process(System.Double delta)
+protected override System.Boolean Sadk.Presentation.Audio.AudioService.GetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, out Godot.NativeInterop.godot_variant value)
+protected override System.Boolean Sadk.Presentation.Audio.AudioService.HasGodotClassMethod(in Godot.NativeInterop.godot_string_name method)
+protected override System.Boolean Sadk.Presentation.Audio.AudioService.InvokeGodotClassMethod(in Godot.NativeInterop.godot_string_name method, Godot.NativeInterop.NativeVariantPtrArgs args, out Godot.NativeInterop.godot_variant ret)
+protected override System.Boolean Sadk.Presentation.Audio.AudioService.SetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, in Godot.NativeInterop.godot_variant value)
+protected override System.Void Sadk.Presentation.Audio.AudioService.RestoreGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+protected override System.Void Sadk.Presentation.Audio.AudioService.SaveGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+static Sadk.Presentation.Audio.AudioService? Sadk.Presentation.Audio.AudioService.Current { get; }
+static System.Boolean Sadk.Presentation.Audio.AudioService.Trace { get; set; }
+static System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> Sadk.Presentation.Audio.AudioService.ReadUiRoles(System.Xml.Linq.XDocument? document)
+static System.Int32? Sadk.Presentation.Audio.AudioService.Seed { get; set; }
+static System.String Sadk.Presentation.Audio.AudioService.RecordBus { get; set; }
+static System.String? Sadk.Presentation.Audio.AudioService.RecordTo { get; set; }
+type class Sadk.Presentation.Audio.AudioService+MethodName : Godot.Node+MethodName
+Sadk.Presentation.Audio.AudioService+MethodName.ctor()
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName.AddEmitter
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName.ClearListener
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName.Closing
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName.IdOf
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName.IdOfSound
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName.Opened
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName.PauseAll
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName.PlayUi
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName.Release
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName.RemoveEmitter
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName.ResumeAll
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName.SetListener
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName.SettingsChanged
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName.TraceMusic
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName.TraceName
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName.UiSoundId
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName._EnterTree
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName._ExitTree
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName._Notification
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+MethodName._Process
+type class Sadk.Presentation.Audio.AudioService+PropertyName : Godot.Node+PropertyName
+Sadk.Presentation.Audio.AudioService+PropertyName.ctor()
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+PropertyName.AmbientsHeld
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+PropertyName.ListenerPosition
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+PropertyName.Match
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+PropertyName.focused
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+PropertyName.musicFading
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+PropertyName.musicShape
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+PropertyName.nextMusicLine
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+PropertyName.output
+static readonly Godot.StringName Sadk.Presentation.Audio.AudioService+PropertyName.recorder
+type class Sadk.Presentation.Audio.AudioService+SignalName : Godot.Node+SignalName
+Sadk.Presentation.Audio.AudioService+SignalName.ctor()
+type abstract class Sadk.Presentation.Audio.BattleMusicLayer : Sadk.Engine.Simulation.StackedRule<Sadk.Presentation.Audio.IBattleMusicRule>, Sadk.Presentation.Audio.IBattleMusicRule
+protected Sadk.Presentation.Audio.BattleMusicLayer.ctor(Sadk.Presentation.Audio.IBattleMusicRule below)
+virtual Sadk.Presentation.Audio.BattleMusicStep Sadk.Presentation.Audio.BattleMusicLayer.Step(in Sadk.Presentation.Audio.BattleMusicQuery query)
+type record struct Sadk.Presentation.Audio.BattleMusicQuery : System.IEquatable<Sadk.Presentation.Audio.BattleMusicQuery>
+Sadk.Presentation.Audio.BattleMusicQuery.ctor(System.Boolean Involved, System.Single Now, System.Single Until, System.Boolean Active, System.Int32 ForcedGroup, System.Int32 BattleSound, System.Single Hold)
+System.Boolean Sadk.Presentation.Audio.BattleMusicQuery.Active { get; init; }
+System.Boolean Sadk.Presentation.Audio.BattleMusicQuery.Involved { get; init; }
+System.Int32 Sadk.Presentation.Audio.BattleMusicQuery.BattleSound { get; init; }
+System.Int32 Sadk.Presentation.Audio.BattleMusicQuery.ForcedGroup { get; init; }
+System.Single Sadk.Presentation.Audio.BattleMusicQuery.Hold { get; init; }
+System.Single Sadk.Presentation.Audio.BattleMusicQuery.Now { get; init; }
+System.Single Sadk.Presentation.Audio.BattleMusicQuery.Until { get; init; }
+type record struct Sadk.Presentation.Audio.BattleMusicStep : System.IEquatable<Sadk.Presentation.Audio.BattleMusicStep>
+Sadk.Presentation.Audio.BattleMusicStep.ctor(System.Boolean Force, System.Boolean Release, System.Boolean Active, System.Single Until)
+System.Boolean Sadk.Presentation.Audio.BattleMusicStep.Active { get; init; }
+System.Boolean Sadk.Presentation.Audio.BattleMusicStep.Force { get; init; }
+System.Boolean Sadk.Presentation.Audio.BattleMusicStep.Release { get; init; }
+System.Single Sadk.Presentation.Audio.BattleMusicStep.Until { get; init; }
+type sealed class Sadk.Presentation.Audio.BusRecorder : Godot.Node, System.IDisposable
+Sadk.Presentation.Audio.BusRecorder.ctor()
+Sadk.Presentation.Audio.BusRecorder.ctor(System.String bus, System.String path)
+override System.Void Sadk.Presentation.Audio.BusRecorder._ExitTree()
+override System.Void Sadk.Presentation.Audio.BusRecorder._Process(System.Double delta)
+override System.Void Sadk.Presentation.Audio.BusRecorder._Ready()
+protected override System.Boolean Sadk.Presentation.Audio.BusRecorder.GetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, out Godot.NativeInterop.godot_variant value)
+protected override System.Boolean Sadk.Presentation.Audio.BusRecorder.HasGodotClassMethod(in Godot.NativeInterop.godot_string_name method)
+protected override System.Boolean Sadk.Presentation.Audio.BusRecorder.InvokeGodotClassMethod(in Godot.NativeInterop.godot_string_name method, Godot.NativeInterop.NativeVariantPtrArgs args, out Godot.NativeInterop.godot_variant ret)
+protected override System.Boolean Sadk.Presentation.Audio.BusRecorder.SetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, in Godot.NativeInterop.godot_variant value)
+protected override System.Void Sadk.Presentation.Audio.BusRecorder.RestoreGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+protected override System.Void Sadk.Presentation.Audio.BusRecorder.SaveGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+type class Sadk.Presentation.Audio.BusRecorder+MethodName : Godot.Node+MethodName
+Sadk.Presentation.Audio.BusRecorder+MethodName.ctor()
+static readonly Godot.StringName Sadk.Presentation.Audio.BusRecorder+MethodName.Drain
+static readonly Godot.StringName Sadk.Presentation.Audio.BusRecorder+MethodName.Sample
+static readonly Godot.StringName Sadk.Presentation.Audio.BusRecorder+MethodName._ExitTree
+static readonly Godot.StringName Sadk.Presentation.Audio.BusRecorder+MethodName._Process
+static readonly Godot.StringName Sadk.Presentation.Audio.BusRecorder+MethodName._Ready
+type class Sadk.Presentation.Audio.BusRecorder+PropertyName : Godot.Node+PropertyName
+Sadk.Presentation.Audio.BusRecorder+PropertyName.ctor()
+static readonly Godot.StringName Sadk.Presentation.Audio.BusRecorder+PropertyName.bus
+static readonly Godot.StringName Sadk.Presentation.Audio.BusRecorder+PropertyName.capture
+static readonly Godot.StringName Sadk.Presentation.Audio.BusRecorder+PropertyName.frames
+static readonly Godot.StringName Sadk.Presentation.Audio.BusRecorder+PropertyName.lostLogged
+static readonly Godot.StringName Sadk.Presentation.Audio.BusRecorder+PropertyName.path
+type class Sadk.Presentation.Audio.BusRecorder+SignalName : Godot.Node+SignalName
+Sadk.Presentation.Audio.BusRecorder+SignalName.ctor()
+type abstract class Sadk.Presentation.Audio.DuckingLayer : Sadk.Engine.Simulation.StackedRule<Sadk.Presentation.Audio.IDuckingRule>, Sadk.Presentation.Audio.IDuckingRule
+protected Sadk.Presentation.Audio.DuckingLayer.ctor(Sadk.Presentation.Audio.IDuckingRule below)
+virtual System.Single Sadk.Presentation.Audio.DuckingLayer.Volume(in Sadk.Presentation.Audio.DuckingQuery query)
+type record struct Sadk.Presentation.Audio.DuckingQuery : System.IEquatable<Sadk.Presentation.Audio.DuckingQuery>
+Sadk.Presentation.Audio.DuckingQuery.ctor(Sadk.Presentation.Audio.SoundPlayerKind Player, Sadk.Presentation.Audio.SoundRecord? Record, System.Single Volume)
+Sadk.Presentation.Audio.SoundPlayerKind Sadk.Presentation.Audio.DuckingQuery.Player { get; init; }
+Sadk.Presentation.Audio.SoundRecord? Sadk.Presentation.Audio.DuckingQuery.Record { get; init; }
+System.Single Sadk.Presentation.Audio.DuckingQuery.Volume { get; init; }
+type sealed class Sadk.Presentation.Audio.EffectChannels
+System.Collections.Generic.IReadOnlyList<Sadk.Presentation.Audio.EffectChannels+Entry> Sadk.Presentation.Audio.EffectChannels.Entries { get; }
+type sealed class Sadk.Presentation.Audio.EffectChannels+Entry
+Sadk.Presentation.Audio.EffectChannels+Entry.ctor()
+Sadk.Presentation.Audio.ISoundSource? Sadk.Presentation.Audio.EffectChannels+Entry.Source { get; }
+Sadk.Presentation.Audio.SoundRecord Sadk.Presentation.Audio.EffectChannels+Entry.Record { get; init; }
+System.Int32 Sadk.Presentation.Audio.EffectChannels+Entry.Channel { get; init; }
+type abstract class Sadk.Presentation.Audio.EmitterTargetLayer : Sadk.Engine.Simulation.StackedRule<Sadk.Presentation.Audio.IEmitterTargetRule>, Sadk.Presentation.Audio.IEmitterTargetRule
+protected Sadk.Presentation.Audio.EmitterTargetLayer.ctor(Sadk.Presentation.Audio.IEmitterTargetRule below)
+virtual System.Single Sadk.Presentation.Audio.EmitterTargetLayer.Target(in Sadk.Presentation.Audio.EmitterTargetQuery query)
+type record struct Sadk.Presentation.Audio.EmitterTargetQuery : System.IEquatable<Sadk.Presentation.Audio.EmitterTargetQuery>
+Godot.Vector3 Sadk.Presentation.Audio.EmitterTargetQuery.Emitter { get; init; }
+Godot.Vector3 Sadk.Presentation.Audio.EmitterTargetQuery.Listener { get; init; }
+Sadk.Presentation.Audio.EmitterTargetQuery.ctor(Sadk.Presentation.Audio.SoundRecord Record, Godot.Vector3 Listener, Godot.Vector3 Emitter)
+Sadk.Presentation.Audio.SoundRecord Sadk.Presentation.Audio.EmitterTargetQuery.Record { get; init; }
+type sealed class Sadk.Presentation.Audio.GameMusicState
+Sadk.Presentation.Audio.GameMusicState.ctor(Sadk.Presentation.Audio.SoundSystem sound, System.Int32 battleSound, System.Single hold)
+System.Boolean Sadk.Presentation.Audio.GameMusicState.BattleMusicActive { get; }
+System.Boolean Sadk.Presentation.Audio.GameMusicState.Initialized { get; }
+System.Boolean[] Sadk.Presentation.Audio.GameMusicState.TribeTracksAdded { get; }
+System.Int32 Sadk.Presentation.Audio.GameMusicState.BattleSound { get; }
+System.Single Sadk.Presentation.Audio.GameMusicState.BattleMusicUntil { get; }
+System.Single Sadk.Presentation.Audio.GameMusicState.Hold { get; }
+System.Void Sadk.Presentation.Audio.GameMusicState.AddEveryTribe()
+System.Void Sadk.Presentation.Audio.GameMusicState.Init(Sadk.Engine.Simulation.IPlayerContactsView players, System.Int32 local, Sadk.Engine.Simulation.IFightListView? fights, System.Single now) [ReadsWorld()]
+System.Void Sadk.Presentation.Audio.GameMusicState.Init(Sadk.Presentation.Audio.MusicFacts facts, System.Int32 local, System.Single now)
+System.Void Sadk.Presentation.Audio.GameMusicState.Update(Sadk.Engine.Simulation.IPlayerContactsView players, System.Int32 local, Sadk.Engine.Simulation.IFightListView? fights, System.Single now) [ReadsWorld()]
+System.Void Sadk.Presentation.Audio.GameMusicState.Update(Sadk.Presentation.Audio.MusicFacts facts, System.Int32 local, System.Single now)
+System.Void Sadk.Presentation.Audio.GameMusicState.UpdateBattleMusic(System.Boolean involved, System.Single now)
+System.Void Sadk.Presentation.Audio.GameMusicState.UpdateBattleMusic(System.Int32 local, Sadk.Engine.Simulation.IFightListView? fights, System.Single now) [ReadsWorld()]
+const System.Int32 Sadk.Presentation.Audio.GameMusicState.Slots = 8
+type sealed class Sadk.Presentation.Audio.GodotSoundOutput : Godot.Node, Sadk.Presentation.Audio.ISoundOutput, System.IDisposable
+Godot.Vector3 Sadk.Presentation.Audio.GodotSoundOutput.ListenerPosition { get; }
+Sadk.Engine.Assets.AssetCache? Sadk.Presentation.Audio.GodotSoundOutput.Assets { get; set; }
+Sadk.Presentation.Audio.GodotSoundOutput.ctor()
+Sadk.Presentation.Audio.SoundLibrary Sadk.Presentation.Audio.GodotSoundOutput.Library { get; set; }
+System.Boolean Sadk.Presentation.Audio.GodotSoundOutput.IsFresh(System.Int32 channel)
+System.Boolean Sadk.Presentation.Audio.GodotSoundOutput.IsPlaying(System.Int32 channel)
+System.Collections.Generic.IReadOnlySet<System.Int32> Sadk.Presentation.Audio.GodotSoundOutput.Reset(System.Collections.Generic.IEnumerable<System.Int32> keep)
+System.Int32 Sadk.Presentation.Audio.GodotSoundOutput.PlayEntry(System.Int32 entry, System.String bus)
+System.Int32 Sadk.Presentation.Audio.GodotSoundOutput.PlayFile(System.String path, System.String bus)
+System.Single Sadk.Presentation.Audio.GodotSoundOutput.Duration(System.Int32 entry)
+System.Void Sadk.Presentation.Audio.GodotSoundOutput.ClearListener()
+System.Void Sadk.Presentation.Audio.GodotSoundOutput.SetGain(System.Int32 channel, System.Single gain)
+System.Void Sadk.Presentation.Audio.GodotSoundOutput.SetListener(Godot.Vector3 position, Godot.Vector3 forward, Godot.Vector3 up)
+System.Void Sadk.Presentation.Audio.GodotSoundOutput.SetLoopOff(System.Int32 channel)
+System.Void Sadk.Presentation.Audio.GodotSoundOutput.SetPaused(System.Int32 channel, System.Boolean paused)
+System.Void Sadk.Presentation.Audio.GodotSoundOutput.SetPosition(System.Int32 channel, Godot.Vector3 position)
+System.Void Sadk.Presentation.Audio.GodotSoundOutput.Stop(System.Int32 channel)
+const System.Int32 Sadk.Presentation.Audio.GodotSoundOutput.MaxChannels = 32
+event System.Action<System.String>? Sadk.Presentation.Audio.GodotSoundOutput.Problem
+override System.Void Sadk.Presentation.Audio.GodotSoundOutput._Process(System.Double delta)
+override System.Void Sadk.Presentation.Audio.GodotSoundOutput._Ready()
+protected override System.Boolean Sadk.Presentation.Audio.GodotSoundOutput.GetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, out Godot.NativeInterop.godot_variant value)
+protected override System.Boolean Sadk.Presentation.Audio.GodotSoundOutput.HasGodotClassMethod(in Godot.NativeInterop.godot_string_name method)
+protected override System.Boolean Sadk.Presentation.Audio.GodotSoundOutput.InvokeGodotClassMethod(in Godot.NativeInterop.godot_string_name method, Godot.NativeInterop.NativeVariantPtrArgs args, out Godot.NativeInterop.godot_variant ret)
+protected override System.Boolean Sadk.Presentation.Audio.GodotSoundOutput.SetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, in Godot.NativeInterop.godot_variant value)
+protected override System.Void Sadk.Presentation.Audio.GodotSoundOutput.RestoreGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+protected override System.Void Sadk.Presentation.Audio.GodotSoundOutput.SaveGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+type class Sadk.Presentation.Audio.GodotSoundOutput+MethodName : Godot.Node+MethodName
+Sadk.Presentation.Audio.GodotSoundOutput+MethodName.ctor()
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.ClearListener
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.Duration
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.Ended
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.IsFresh
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.IsPlaying
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.Looped
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.New2D
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.New3D
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.Open
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.PlayEntry
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.PlayFile
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.Report
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.SetGain
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.SetListener
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.SetLoopOff
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.SetPaused
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.SetPosition
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.Stop
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName.Stream
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName._Process
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+MethodName._Ready
+type class Sadk.Presentation.Audio.GodotSoundOutput+PropertyName : Godot.Node+PropertyName
+Sadk.Presentation.Audio.GodotSoundOutput+PropertyName.ctor()
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+PropertyName.ListenerPosition
+static readonly Godot.StringName Sadk.Presentation.Audio.GodotSoundOutput+PropertyName.listener
+type class Sadk.Presentation.Audio.GodotSoundOutput+SignalName : Godot.Node+SignalName
+Sadk.Presentation.Audio.GodotSoundOutput+SignalName.ctor()
+type interface Sadk.Presentation.Audio.IAudibleRule [Slot("audio.audible", Presentation = true)]
+System.Boolean Sadk.Presentation.Audio.IAudibleRule.Audible(in Sadk.Presentation.Audio.AudibleQuery query)
+type interface Sadk.Presentation.Audio.IBattleMusicRule [Slot("audio.battleMusic", Presentation = true)]
+Sadk.Presentation.Audio.BattleMusicStep Sadk.Presentation.Audio.IBattleMusicRule.Step(in Sadk.Presentation.Audio.BattleMusicQuery query)
+type interface Sadk.Presentation.Audio.IDuckingRule [Slot("audio.ducking", Presentation = true)]
+System.Single Sadk.Presentation.Audio.IDuckingRule.Volume(in Sadk.Presentation.Audio.DuckingQuery query)
+type interface Sadk.Presentation.Audio.IEffectSounds
+Sadk.Presentation.Audio.SoundRecord? Sadk.Presentation.Audio.IEffectSounds.Record(System.Int32 id)
+System.Int32 Sadk.Presentation.Audio.IEffectSounds.IdOf(System.String name)
+System.Int32 Sadk.Presentation.Audio.IEffectSounds.IdOfSound(System.String keyOrName)
+System.Void Sadk.Presentation.Audio.IEffectSounds.Play3D(System.Int32 id, Godot.Vector3 position, Sadk.Presentation.Audio.ISoundSource? source = null)
+System.Void Sadk.Presentation.Audio.IEffectSounds.RemoveSource(Sadk.Presentation.Audio.ISoundSource source)
+System.Void Sadk.Presentation.Audio.IEffectSounds.StopSourceSound(System.Int32 id, Sadk.Presentation.Audio.ISoundSource source)
+type interface Sadk.Presentation.Audio.IEmitterTargetRule [Slot("audio.emitterTarget", Presentation = true)]
+System.Single Sadk.Presentation.Audio.IEmitterTargetRule.Target(in Sadk.Presentation.Audio.EmitterTargetQuery query)
+type interface Sadk.Presentation.Audio.ISoundOutput
+Godot.Vector3 Sadk.Presentation.Audio.ISoundOutput.ListenerPosition { get; }
+System.Boolean Sadk.Presentation.Audio.ISoundOutput.IsFresh(System.Int32 channel)
+System.Boolean Sadk.Presentation.Audio.ISoundOutput.IsPlaying(System.Int32 channel)
+System.Int32 Sadk.Presentation.Audio.ISoundOutput.PlayEntry(System.Int32 entry, System.String bus)
+System.Int32 Sadk.Presentation.Audio.ISoundOutput.PlayFile(System.String path, System.String bus)
+System.Single Sadk.Presentation.Audio.ISoundOutput.Duration(System.Int32 entry)
+System.Void Sadk.Presentation.Audio.ISoundOutput.SetGain(System.Int32 channel, System.Single gain)
+System.Void Sadk.Presentation.Audio.ISoundOutput.SetListener(Godot.Vector3 position, Godot.Vector3 forward, Godot.Vector3 up)
+System.Void Sadk.Presentation.Audio.ISoundOutput.SetLoopOff(System.Int32 channel)
+System.Void Sadk.Presentation.Audio.ISoundOutput.SetPaused(System.Int32 channel, System.Boolean paused)
+System.Void Sadk.Presentation.Audio.ISoundOutput.SetPosition(System.Int32 channel, Godot.Vector3 position)
+System.Void Sadk.Presentation.Audio.ISoundOutput.Stop(System.Int32 channel)
+type interface Sadk.Presentation.Audio.ISoundSource
+Godot.Vector3 Sadk.Presentation.Audio.ISoundSource.SoundPosition { get; }
+type interface Sadk.Presentation.Audio.ITrackPickRule [Slot("audio.pickTrack", Presentation = true)]
+Sadk.Presentation.Audio.TrackPick Sadk.Presentation.Audio.ITrackPickRule.Pick(in Sadk.Presentation.Audio.TrackPickQuery query)
+type sealed class Sadk.Presentation.Audio.MatchAudio : Godot.Node, System.IDisposable
+Sadk.Presentation.Audio.GameMusicState? Sadk.Presentation.Audio.MatchAudio.Music { get; }
+Sadk.Presentation.Audio.MatchAudio.ctor()
+Sadk.Presentation.Audio.MatchAudio.ctor(Sadk.Presentation.Audio.AudioService? audio, Sadk.Engine.Simulation.IWorldView world, System.Func<Sadk.Session.SimClock> clock, Godot.Camera3D camera, System.Func<System.Single, System.Single, System.Single> ground, System.Int32 local)
+Sadk.Presentation.Audio.MatchAudio.ctor(Sadk.Presentation.Audio.AudioService? audio, Sadk.Session.ISimHost host, Godot.Camera3D camera, System.Func<System.Single, System.Single, System.Single> ground, System.Int32 local)
+System.Boolean Sadk.Presentation.Audio.MatchAudio.Closed { get; }
+System.Int32 Sadk.Presentation.Audio.MatchAudio.Emitters { get; }
+System.Void Sadk.Presentation.Audio.MatchAudio.AddEmitter(System.Int32 sound, Godot.Vector3 at)
+System.Void Sadk.Presentation.Audio.MatchAudio.Close()
+System.Void Sadk.Presentation.Audio.MatchAudio.PlaceEmitters(System.Collections.Generic.IEnumerable<System.ValueTuple<System.Int32, Godot.Vector3>> emitters)
+System.Void Sadk.Presentation.Audio.MatchAudio.RemoveEmitter(System.Int32 sound, Godot.Vector3 at)
+System.Void Sadk.Presentation.Audio.MatchAudio.SetPaused(System.Boolean on)
+System.Void Sadk.Presentation.Audio.MatchAudio.StopMusic()
+override System.Void Sadk.Presentation.Audio.MatchAudio._ExitTree()
+override System.Void Sadk.Presentation.Audio.MatchAudio._Process(System.Double delta)
+protected override System.Boolean Sadk.Presentation.Audio.MatchAudio.GetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, out Godot.NativeInterop.godot_variant value)
+protected override System.Boolean Sadk.Presentation.Audio.MatchAudio.HasGodotClassMethod(in Godot.NativeInterop.godot_string_name method)
+protected override System.Boolean Sadk.Presentation.Audio.MatchAudio.InvokeGodotClassMethod(in Godot.NativeInterop.godot_string_name method, Godot.NativeInterop.NativeVariantPtrArgs args, out Godot.NativeInterop.godot_variant ret)
+protected override System.Boolean Sadk.Presentation.Audio.MatchAudio.SetGodotClassPropertyValue(in Godot.NativeInterop.godot_string_name name, in Godot.NativeInterop.godot_variant value)
+protected override System.Void Sadk.Presentation.Audio.MatchAudio.RestoreGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+protected override System.Void Sadk.Presentation.Audio.MatchAudio.SaveGodotObjectData(Godot.Bridge.GodotSerializationInfo info)
+type class Sadk.Presentation.Audio.MatchAudio+MethodName : Godot.Node+MethodName
+Sadk.Presentation.Audio.MatchAudio+MethodName.ctor()
+static readonly Godot.StringName Sadk.Presentation.Audio.MatchAudio+MethodName.AddEmitter
+static readonly Godot.StringName Sadk.Presentation.Audio.MatchAudio+MethodName.Close
+static readonly Godot.StringName Sadk.Presentation.Audio.MatchAudio+MethodName.RemoveEmitter
+static readonly Godot.StringName Sadk.Presentation.Audio.MatchAudio+MethodName.SetPaused
+static readonly Godot.StringName Sadk.Presentation.Audio.MatchAudio+MethodName.StopMusic
+static readonly Godot.StringName Sadk.Presentation.Audio.MatchAudio+MethodName._ExitTree
+static readonly Godot.StringName Sadk.Presentation.Audio.MatchAudio+MethodName._Process
+type class Sadk.Presentation.Audio.MatchAudio+PropertyName : Godot.Node+PropertyName
+Sadk.Presentation.Audio.MatchAudio+PropertyName.ctor()
+static readonly Godot.StringName Sadk.Presentation.Audio.MatchAudio+PropertyName.Closed
+static readonly Godot.StringName Sadk.Presentation.Audio.MatchAudio+PropertyName.Emitters
+static readonly Godot.StringName Sadk.Presentation.Audio.MatchAudio+PropertyName.audio
+static readonly Godot.StringName Sadk.Presentation.Audio.MatchAudio+PropertyName.camera
+static readonly Godot.StringName Sadk.Presentation.Audio.MatchAudio+PropertyName.closed
+static readonly Godot.StringName Sadk.Presentation.Audio.MatchAudio+PropertyName.local
+static readonly Godot.StringName Sadk.Presentation.Audio.MatchAudio+PropertyName.paused
+type class Sadk.Presentation.Audio.MatchAudio+SignalName : Godot.Node+SignalName
+Sadk.Presentation.Audio.MatchAudio+SignalName.ctor()
+type sealed class Sadk.Presentation.Audio.MenuMusic
+System.Boolean Sadk.Presentation.Audio.MenuMusic.GameScreenOpen { get; set; }
+System.Int32 Sadk.Presentation.Audio.MenuMusic.IdOf(System.String name)
+System.String? Sadk.Presentation.Audio.MenuMusic.Current { get; }
+System.Void Sadk.Presentation.Audio.MenuMusic.Play(System.String name)
+System.Void Sadk.Presentation.Audio.MenuMusic.Stop()
+type sealed class Sadk.Presentation.Audio.MixerChannels<T>
+Sadk.Presentation.Audio.MixerChannels<T>.ctor(System.Int32 capacity, System.Action<T> free)
+System.Boolean Sadk.Presentation.Audio.MixerChannels<T>.IsPlaying(System.Int32 id)
+System.Boolean Sadk.Presentation.Audio.MixerChannels<T>.Stop(System.Int32 id)
+System.Boolean Sadk.Presentation.Audio.MixerChannels<T>.TryGet(System.Int32 id, out T value)
+System.Collections.Generic.IEnumerable<System.ValueTuple<System.Int32, T>> Sadk.Presentation.Audio.MixerChannels<T>.All { get; }
+System.Int32 Sadk.Presentation.Audio.MixerChannels<T>.Capacity { get; }
+System.Int32 Sadk.Presentation.Audio.MixerChannels<T>.Count { get; }
+System.Int32 Sadk.Presentation.Audio.MixerChannels<T>.FreeEnded()
+System.Int32 Sadk.Presentation.Audio.MixerChannels<T>.Open(T value, System.Action<System.Int32>? refused = null)
+System.Void Sadk.Presentation.Audio.MixerChannels<T>.MarkEnded(System.Int32 id)
 type sealed class Sadk.Presentation.Audio.MusicFacts
 Sadk.Presentation.Audio.MusicFacts.ctor()
 System.Boolean Sadk.Presentation.Audio.MusicFacts.Fighting
@@ -13016,10 +13408,194 @@ System.Boolean[] Sadk.Presentation.Audio.MusicFacts.Spotted
 System.Int32 Sadk.Presentation.Audio.MusicFacts.Slots
 System.Int32[] Sadk.Presentation.Audio.MusicFacts.Tribes
 static Sadk.Presentation.Audio.MusicFacts Sadk.Presentation.Audio.MusicFacts.Read(Sadk.Engine.Simulation.IPlayerContactsView players, System.Int32 local, Sadk.Engine.Simulation.IFightListView? fights, Sadk.Presentation.Audio.MusicFacts? into) [ReadsWorld()]
+type sealed class Sadk.Presentation.Audio.MusicPlayer
+System.Collections.Generic.IReadOnlyCollection<Sadk.Presentation.Audio.MusicPlayer+MusicChannel> Sadk.Presentation.Audio.MusicPlayer.Channels { get; }
+System.Int32 Sadk.Presentation.Audio.MusicPlayer.CurrentSoundId { get; }
+System.Void Sadk.Presentation.Audio.MusicPlayer.FadeOut(System.Collections.Generic.IEnumerable<Sadk.Presentation.Audio.MusicPlayer+MusicChannel> leaving)
+type sealed class Sadk.Presentation.Audio.MusicPlayer+MusicChannel
+Sadk.Presentation.Audio.MusicPlayer+MusicChannel.ctor()
+System.Int32 Sadk.Presentation.Audio.MusicPlayer+MusicChannel.Channel { get; init; }
+System.Int32 Sadk.Presentation.Audio.MusicPlayer+MusicChannel.SoundId { get; init; }
+System.Single Sadk.Presentation.Audio.MusicPlayer+MusicChannel.Current { get; }
+System.Single Sadk.Presentation.Audio.MusicPlayer+MusicChannel.Target { get; }
 type sealed record Sadk.Presentation.Audio.MusicQuestion : Sadk.Engine.Simulation.ReadModel.IWorldQuery<Sadk.Presentation.Audio.MusicFacts>, Sadk.Engine.Simulation.ReadModel.IWorldRefill, Sadk.Engine.Simulation.ReadModel.IWorldRefill<Sadk.Presentation.Audio.MusicFacts>, System.IEquatable<Sadk.Presentation.Audio.MusicQuestion>
 Sadk.Presentation.Audio.MusicFacts Sadk.Presentation.Audio.MusicQuestion.Answer(Sadk.Engine.Simulation.IWorldView live, Sadk.Presentation.Audio.MusicFacts? into)
 Sadk.Presentation.Audio.MusicQuestion.ctor(System.Int32 Local)
 System.Int32 Sadk.Presentation.Audio.MusicQuestion.Local { get; init; }
+type sealed class Sadk.Presentation.Audio.SoundEmitterManager
+System.Boolean Sadk.Presentation.Audio.SoundEmitterManager.Held { get; set; }
+System.Collections.Generic.IReadOnlyCollection<Sadk.Presentation.Audio.SoundEmitterManager+ChannelRecord> Sadk.Presentation.Audio.SoundEmitterManager.Channels { get; }
+System.Collections.Generic.IReadOnlyCollection<Sadk.Presentation.Audio.SoundEmitterManager+Emitter> Sadk.Presentation.Audio.SoundEmitterManager.Emitters { get; }
+System.Void Sadk.Presentation.Audio.SoundEmitterManager.Add(System.Int32 id, Godot.Vector3 position)
+System.Void Sadk.Presentation.Audio.SoundEmitterManager.Clear()
+System.Void Sadk.Presentation.Audio.SoundEmitterManager.Remove(System.Int32 id, Godot.Vector3 position)
+const System.Int32 Sadk.Presentation.Audio.SoundEmitterManager.Nearest = 4
+const System.Single Sadk.Presentation.Audio.SoundEmitterManager.SamePlaceSq = 0.1
+type sealed class Sadk.Presentation.Audio.SoundEmitterManager+ChannelRecord
+Sadk.Presentation.Audio.SoundEmitterManager+ChannelRecord.ctor()
+System.Boolean Sadk.Presentation.Audio.SoundEmitterManager+ChannelRecord.Keep { get; }
+System.Int32 Sadk.Presentation.Audio.SoundEmitterManager+ChannelRecord.Channel { get; init; }
+System.Int32 Sadk.Presentation.Audio.SoundEmitterManager+ChannelRecord.EmitterKey { get; }
+System.Single Sadk.Presentation.Audio.SoundEmitterManager+ChannelRecord.Current { get; }
+System.Single Sadk.Presentation.Audio.SoundEmitterManager+ChannelRecord.Target { get; }
+type sealed class Sadk.Presentation.Audio.SoundEmitterManager+Emitter
+Godot.Vector3 Sadk.Presentation.Audio.SoundEmitterManager+Emitter.Position { get; init; }
+Sadk.Presentation.Audio.SoundEmitterManager+Emitter.ctor()
+Sadk.Presentation.Audio.SoundRecord Sadk.Presentation.Audio.SoundEmitterManager+Emitter.Record { get; init; }
+System.Int32 Sadk.Presentation.Audio.SoundEmitterManager+Emitter.Channel { get; }
+System.Int32 Sadk.Presentation.Audio.SoundEmitterManager+Emitter.Key { get; init; }
+System.Int32 Sadk.Presentation.Audio.SoundEmitterManager+Emitter.SoundId { get; }
+type sealed record Sadk.Presentation.Audio.SoundEntry : System.IEquatable<Sadk.Presentation.Audio.SoundEntry>
+Sadk.Presentation.Audio.SoundEntry.ctor(System.String Reference, System.String? Path, System.Boolean Stream, System.Boolean Positional, System.Boolean Looping)
+System.Boolean Sadk.Presentation.Audio.SoundEntry.Looping { get; init; }
+System.Boolean Sadk.Presentation.Audio.SoundEntry.Positional { get; init; }
+System.Boolean Sadk.Presentation.Audio.SoundEntry.Stream { get; init; }
+System.Single Sadk.Presentation.Audio.SoundEntry.MaxDistance { get; }
+System.Single Sadk.Presentation.Audio.SoundEntry.MinDistance { get; }
+System.String Sadk.Presentation.Audio.SoundEntry.Reference { get; init; }
+System.String? Sadk.Presentation.Audio.SoundEntry.Path { get; init; }
+type static class Sadk.Presentation.Audio.SoundEvents
+static readonly Sadk.Engine.Mods.RegistryKey<System.Action<Sadk.Presentation.Audio.SoundStarted>> Sadk.Presentation.Audio.SoundEvents.Started
+type sealed class Sadk.Presentation.Audio.SoundLibrary
+Sadk.Presentation.Audio.SoundLibrary.ctor()
+Sadk.Presentation.Audio.SoundLibrary.ctor(System.Collections.Generic.IEnumerable<Sadk.Presentation.Audio.SoundRecord> recordsInIdOrder, System.Func<System.String, System.String?> resolve)
+Sadk.Presentation.Audio.SoundRecord? Sadk.Presentation.Audio.SoundLibrary.Get(System.Int32 id)
+Sadk.Presentation.Audio.SoundRecord? Sadk.Presentation.Audio.SoundLibrary.RecordOfEntry(System.Int32 entry)
+System.Collections.Generic.IReadOnlyList<Sadk.Presentation.Audio.SoundEntry> Sadk.Presentation.Audio.SoundLibrary.Entries { get; }
+System.Collections.Generic.IReadOnlyList<Sadk.Presentation.Audio.SoundRecord> Sadk.Presentation.Audio.SoundLibrary.Records { get; }
+System.Collections.Generic.IReadOnlyList<System.Int32> Sadk.Presentation.Audio.SoundLibrary.Variants(System.Int32 id)
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Presentation.Audio.SoundLibrary.Problems { get; }
+System.Int32 Sadk.Presentation.Audio.SoundLibrary.FindIdByKey(System.String key)
+System.Int32 Sadk.Presentation.Audio.SoundLibrary.FindIdByName(System.String name)
+static Sadk.Presentation.Audio.SoundLibrary Sadk.Presentation.Audio.SoundLibrary.FromRegistry(Sadk.Engine.Registry.Registry registry, System.Func<System.String, System.String?> resolve, System.Collections.Generic.IEnumerable<Sadk.Presentation.Audio.SoundRecord>? presentation = null)
+static System.Collections.Generic.IReadOnlyList<Sadk.Presentation.Audio.SoundRecord> Sadk.Presentation.Audio.SoundLibrary.ReadDocument(System.Xml.Linq.XDocument? document)
+type sealed class Sadk.Presentation.Audio.SoundLoops
+System.Boolean Sadk.Presentation.Audio.SoundLoops.IsPlaying(System.Int32 handle)
+System.Int32 Sadk.Presentation.Audio.SoundLoops.Count { get; }
+System.Int32 Sadk.Presentation.Audio.SoundLoops.Start(System.Int32 id, System.Single share)
+System.Void Sadk.Presentation.Audio.SoundLoops.SetShare(System.Int32 handle, System.Single share)
+System.Void Sadk.Presentation.Audio.SoundLoops.Stop(System.Int32 handle)
+type enum Sadk.Presentation.Audio.SoundPlayerKind : System.Int32
+enum Sadk.Presentation.Audio.SoundPlayerKind.Effect = 0
+enum Sadk.Presentation.Audio.SoundPlayerKind.Emitter = 1
+enum Sadk.Presentation.Audio.SoundPlayerKind.Interface = 2
+enum Sadk.Presentation.Audio.SoundPlayerKind.Loop = 5
+enum Sadk.Presentation.Audio.SoundPlayerKind.Music = 3
+enum Sadk.Presentation.Audio.SoundPlayerKind.Voice = 4
+type sealed class Sadk.Presentation.Audio.SoundPlaylist
+System.Boolean Sadk.Presentation.Audio.SoundPlaylist.Enabled { get; set; }
+System.Boolean Sadk.Presentation.Audio.SoundPlaylist.PickNewGroup { get; }
+System.Collections.Generic.IReadOnlyDictionary<System.Int32, System.Collections.Generic.List<System.Int32>> Sadk.Presentation.Audio.SoundPlaylist.Melodies { get; }
+System.Collections.Generic.IReadOnlyDictionary<System.Int32, System.Collections.Generic.List<System.Int32>> Sadk.Presentation.Audio.SoundPlaylist.Percussion { get; }
+System.Int32 Sadk.Presentation.Audio.SoundPlaylist.CurrentGroup { get; }
+System.Int32 Sadk.Presentation.Audio.SoundPlaylist.ForcedGroup { get; }
+System.Single Sadk.Presentation.Audio.SoundPlaylist.Elapsed { get; }
+System.Single Sadk.Presentation.Audio.SoundPlaylist.NextStartTime { get; }
+System.Void Sadk.Presentation.Audio.SoundPlaylist.AddTrack(System.Int32 id)
+System.Void Sadk.Presentation.Audio.SoundPlaylist.ClearForcedGroup()
+System.Void Sadk.Presentation.Audio.SoundPlaylist.Reset()
+System.Void Sadk.Presentation.Audio.SoundPlaylist.SetForcedGroup(System.Int32 id)
+const System.Single Sadk.Presentation.Audio.SoundPlaylist.Overlap = 2
+type sealed record Sadk.Presentation.Audio.SoundRecord : System.IEquatable<Sadk.Presentation.Audio.SoundRecord>
+Sadk.Engine.Content.SoundType Sadk.Presentation.Audio.SoundRecord.Type { get; init; }
+Sadk.Presentation.Audio.SoundRecord.ctor()
+System.Boolean Sadk.Presentation.Audio.SoundRecord.Is3D { get; init; }
+System.Boolean Sadk.Presentation.Audio.SoundRecord.Looping { get; init; }
+System.Boolean Sadk.Presentation.Audio.SoundRecord.Percussion { get; init; }
+System.Collections.Generic.IReadOnlyList<System.String> Sadk.Presentation.Audio.SoundRecord.Files { get; init; }
+System.Int32 Sadk.Presentation.Audio.SoundRecord.Id { get; init; }
+System.Int32 Sadk.Presentation.Audio.SoundRecord.MusicTribe { get; init; }
+System.Int32 Sadk.Presentation.Audio.SoundRecord.Priority { get; init; }
+System.Int32 Sadk.Presentation.Audio.SoundRecord.Volume { get; init; }
+System.Single Sadk.Presentation.Audio.SoundRecord.AudibleDistanceSq { get; init; }
+System.Single Sadk.Presentation.Audio.SoundRecord.Distance2D { get; init; }
+System.Single Sadk.Presentation.Audio.SoundRecord.MaxDistance3D { get; init; }
+System.Single Sadk.Presentation.Audio.SoundRecord.MinDistance3D { get; init; }
+System.String Sadk.Presentation.Audio.SoundRecord.Key { get; init; }
+System.String Sadk.Presentation.Audio.SoundRecord.Name { get; init; }
+static Sadk.Presentation.Audio.SoundRecord Sadk.Presentation.Audio.SoundRecord.From(Sadk.Engine.Content.SoundDef d, System.Int32 id, System.String key = "")
+type record struct Sadk.Presentation.Audio.SoundStarted : System.IEquatable<Sadk.Presentation.Audio.SoundStarted>
+Godot.Vector3? Sadk.Presentation.Audio.SoundStarted.Position { get; init; }
+Sadk.Presentation.Audio.SoundPlayerKind Sadk.Presentation.Audio.SoundStarted.Player { get; init; }
+Sadk.Presentation.Audio.SoundStarted.ctor(Sadk.Presentation.Audio.SoundPlayerKind Player, System.Int32 Record, System.Int32 Sound, System.String Name, System.String? File, Godot.Vector3? Position)
+System.Int32 Sadk.Presentation.Audio.SoundStarted.Record { get; init; }
+System.Int32 Sadk.Presentation.Audio.SoundStarted.Sound { get; init; }
+System.String Sadk.Presentation.Audio.SoundStarted.Name { get; init; }
+System.String? Sadk.Presentation.Audio.SoundStarted.File { get; init; }
+type sealed class Sadk.Presentation.Audio.SoundSystem : Sadk.Presentation.Audio.IEffectSounds
+Sadk.Presentation.Audio.AudioRules Sadk.Presentation.Audio.SoundSystem.Rules { get; }
+Sadk.Presentation.Audio.EffectChannels Sadk.Presentation.Audio.SoundSystem.Effects { get; }
+Sadk.Presentation.Audio.MusicPlayer Sadk.Presentation.Audio.SoundSystem.Music { get; }
+Sadk.Presentation.Audio.SoundEmitterManager Sadk.Presentation.Audio.SoundSystem.Emitters { get; }
+Sadk.Presentation.Audio.SoundLibrary Sadk.Presentation.Audio.SoundSystem.Library { get; }
+Sadk.Presentation.Audio.SoundLoops Sadk.Presentation.Audio.SoundSystem.Loops { get; }
+Sadk.Presentation.Audio.SoundPlaylist Sadk.Presentation.Audio.SoundSystem.Playlist { get; }
+Sadk.Presentation.Audio.SoundRecord? Sadk.Presentation.Audio.SoundSystem.Record(System.Int32 id)
+Sadk.Presentation.Audio.SoundSystem.ctor(Sadk.Presentation.Audio.SoundLibrary library, Sadk.Presentation.Audio.ISoundOutput output, Sadk.Presentation.Audio.AudioRules rules, System.Random? random = null)
+Sadk.Presentation.Audio.UiSoundPlayer Sadk.Presentation.Audio.SoundSystem.Ui { get; }
+Sadk.Presentation.Audio.VoiceOverPlayer Sadk.Presentation.Audio.SoundSystem.Voice { get; }
+System.Action<System.String>? Sadk.Presentation.Audio.SoundSystem.Problem { get; set; }
+System.Boolean Sadk.Presentation.Audio.SoundSystem.Ducked { get; }
+System.Boolean Sadk.Presentation.Audio.SoundSystem.Enabled { get; set; }
+System.Collections.Generic.IReadOnlyList<Sadk.Presentation.Audio.MusicPlayer+MusicChannel> Sadk.Presentation.Audio.SoundSystem.StopAllButMusic()
+System.Func<System.Single> Sadk.Presentation.Audio.SoundSystem.GameSpeed { get; set; }
+System.IDisposable Sadk.Presentation.Audio.SoundSystem.OnStarted(System.Action<Sadk.Presentation.Audio.SoundStarted> handler)
+System.Int32 Sadk.Presentation.Audio.SoundSystem.IdOf(System.String name)
+System.Int32 Sadk.Presentation.Audio.SoundSystem.IdOfSound(System.String keyOrName)
+System.Int32 Sadk.Presentation.Audio.SoundSystem.PickRandomVariant(System.Int32 id)
+System.Random Sadk.Presentation.Audio.SoundSystem.Random { get; }
+System.Void Sadk.Presentation.Audio.SoundSystem.PauseAll()
+System.Void Sadk.Presentation.Audio.SoundSystem.Play3D(System.Int32 id, Godot.Vector3 position, Sadk.Presentation.Audio.ISoundSource? source = null)
+System.Void Sadk.Presentation.Audio.SoundSystem.PlayMusic(System.Int32 entry)
+System.Void Sadk.Presentation.Audio.SoundSystem.PlayMusicGroup(System.Int32 id)
+System.Void Sadk.Presentation.Audio.SoundSystem.PlayUiSound(System.Int32 id)
+System.Void Sadk.Presentation.Audio.SoundSystem.RemoveSource(Sadk.Presentation.Audio.ISoundSource source)
+System.Void Sadk.Presentation.Audio.SoundSystem.ResumeAll()
+System.Void Sadk.Presentation.Audio.SoundSystem.SetDucking(System.Boolean ducked)
+System.Void Sadk.Presentation.Audio.SoundSystem.StopAll()
+System.Void Sadk.Presentation.Audio.SoundSystem.StopMusic()
+System.Void Sadk.Presentation.Audio.SoundSystem.StopSourceSound(System.Int32 id, Sadk.Presentation.Audio.ISoundSource source)
+System.Void Sadk.Presentation.Audio.SoundSystem.Update(System.Single dt)
+type record struct Sadk.Presentation.Audio.TrackPick : System.IEquatable<Sadk.Presentation.Audio.TrackPick>
+Sadk.Presentation.Audio.TrackPick.ctor(System.Int32 Record, System.Int32 Tribe)
+System.Int32 Sadk.Presentation.Audio.TrackPick.Record { get; init; }
+System.Int32 Sadk.Presentation.Audio.TrackPick.Tribe { get; init; }
+static Sadk.Presentation.Audio.TrackPick Sadk.Presentation.Audio.TrackPick.None { get; }
+type abstract class Sadk.Presentation.Audio.TrackPickLayer : Sadk.Engine.Simulation.StackedRule<Sadk.Presentation.Audio.ITrackPickRule>, Sadk.Presentation.Audio.ITrackPickRule
+protected Sadk.Presentation.Audio.TrackPickLayer.ctor(Sadk.Presentation.Audio.ITrackPickRule below)
+virtual Sadk.Presentation.Audio.TrackPick Sadk.Presentation.Audio.TrackPickLayer.Pick(in Sadk.Presentation.Audio.TrackPickQuery query)
+type record struct Sadk.Presentation.Audio.TrackPickQuery : System.IEquatable<Sadk.Presentation.Audio.TrackPickQuery>
+Sadk.Presentation.Audio.TrackPickQuery.ctor(System.Boolean Melody, System.Int32 Group, System.Collections.Generic.IReadOnlyDictionary<System.Int32, System.Collections.Generic.List<System.Int32>> Melodies, System.Collections.Generic.IReadOnlyDictionary<System.Int32, System.Collections.Generic.List<System.Int32>> Percussion, System.Random Random)
+System.Boolean Sadk.Presentation.Audio.TrackPickQuery.Melody { get; init; }
+System.Collections.Generic.IReadOnlyDictionary<System.Int32, System.Collections.Generic.List<System.Int32>> Sadk.Presentation.Audio.TrackPickQuery.Melodies { get; init; }
+System.Collections.Generic.IReadOnlyDictionary<System.Int32, System.Collections.Generic.List<System.Int32>> Sadk.Presentation.Audio.TrackPickQuery.Percussion { get; init; }
+System.Int32 Sadk.Presentation.Audio.TrackPickQuery.Group { get; init; }
+System.Random Sadk.Presentation.Audio.TrackPickQuery.Random { get; init; }
+type sealed class Sadk.Presentation.Audio.UiSoundPlayer
+System.Boolean Sadk.Presentation.Audio.UiSoundPlayer.Enabled { get; set; }
+System.Collections.Generic.IReadOnlyList<System.Int32> Sadk.Presentation.Audio.UiSoundPlayer.Listed { get; }
+System.Void Sadk.Presentation.Audio.UiSoundPlayer.Play(System.Int32 id)
+System.Void Sadk.Presentation.Audio.UiSoundPlayer.StopAll()
+type static class Sadk.Presentation.Audio.UiSounds
+const System.String Sadk.Presentation.Audio.UiSounds.Cancel = "cancel"
+const System.String Sadk.Presentation.Audio.UiSounds.Click = "click"
+const System.String Sadk.Presentation.Audio.UiSounds.Dialog = "dialog"
+const System.String Sadk.Presentation.Audio.UiSounds.IconClick = "iconClick"
+const System.String Sadk.Presentation.Audio.UiSounds.Key = "key"
+const System.String Sadk.Presentation.Audio.UiSounds.Message0 = "message0"
+const System.String Sadk.Presentation.Audio.UiSounds.Message1 = "message1"
+const System.String Sadk.Presentation.Audio.UiSounds.Remove = "remove"
+static System.Boolean Sadk.Presentation.Audio.UiSounds.HotkeyClick(Godot.BaseButton? button)
+static System.Void Sadk.Presentation.Audio.UiSounds.Play(System.String roleOrName)
+static T Sadk.Presentation.Audio.UiSounds.Clicks<T>(T button)
+type sealed class Sadk.Presentation.Audio.VoiceOverPlayer
+System.Boolean Sadk.Presentation.Audio.VoiceOverPlayer.Paused { get; }
+System.Int32 Sadk.Presentation.Audio.VoiceOverPlayer.Channel { get; }
+System.Single Sadk.Presentation.Audio.VoiceOverPlayer.Delay { get; }
+System.String Sadk.Presentation.Audio.VoiceOverPlayer.Path { get; }
+System.Void Sadk.Presentation.Audio.VoiceOverPlayer.Play(System.String path)
+System.Void Sadk.Presentation.Audio.VoiceOverPlayer.Stop()
+const System.Single Sadk.Presentation.Audio.VoiceOverPlayer.StartDelay = 0.2
 type sealed record Sadk.Presentation.Campaign.CampaignData : System.IEquatable<Sadk.Presentation.Campaign.CampaignData>
 Sadk.Presentation.Campaign.CampaignData.ctor(System.String Name, System.Collections.Generic.IReadOnlyList<Sadk.Presentation.Campaign.CampaignMap> Maps)
 System.Collections.Generic.IReadOnlyList<Sadk.Presentation.Campaign.CampaignMap> Sadk.Presentation.Campaign.CampaignData.Maps { get; init; }

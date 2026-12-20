@@ -353,9 +353,11 @@ public static class MessageTypes
     }, 800f, 40f, 37f);
 
     /// <summary>
-    /// The sound of a new message of the type: <c>uiMessage1</c> for type 1, else <c>uiMessage0</c> (S 005f73e0).
+    /// The interface sound's role of a new message of the type (S 005f73e0): <see cref="Sadk.Presentation.Audio.UiSounds.Message1"/>
+    /// (<c>uiMessage1</c> in core.game's <c>audio/ui.xml</c>) for type 1, else <see cref="Sadk.Presentation.Audio.UiSounds.Message0"/>
+    /// (<c>uiMessage0</c>).
     /// </summary>
-    public static string Sound(int type) => type == 1 ? "uiMessage1" : "uiMessage0";
+    public static string Sound(int type) => type == 1 ? Sadk.Presentation.Audio.UiSounds.Message1 : Sadk.Presentation.Audio.UiSounds.Message0;
 
     /// <summary>
     /// The minimap symbol of a new message of the type: 1 for type 1, 5 for type 5, else 0 (S 005f73e0).

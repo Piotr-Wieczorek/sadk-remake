@@ -121,6 +121,11 @@ public static class GameMods
                                      }),
         // the values of the mods' settings the player changed (on the options' tabs)
         SettingValues = Profile.SettingValues,
+        // the run's audio, reachable by every mod of the set (ModContext.Services), the menus and the editor included
+        ProvideServices = services =>
+        {
+            if (Sadk.Presentation.Audio.AudioService.Current is { } audio) services.Provide(audio);
+        },
     };
 
     /// <summary>
@@ -168,8 +173,8 @@ public static class GameMods
             // the mods' layers bring text tables and UI themes of their own
             GameText.Reload();
             GameAssets.RebuildTheme();
-            // the set's sounds: the registry's records, the files of the layers, the music tables
-            Sadk.Presentation.Audio.AudioService.Current?.Use(GameAssets.Vfs, GameAssets.Cache, Current.Registry, Current.Documents);
+            // the set's sounds: the registry's records, the files of the layers, the music tables, the audio rules
+            Sadk.Presentation.Audio.AudioService.Current?.Use(GameAssets.Vfs, GameAssets.Cache, Current.Registry, Current.Documents, Current.PresentationRules);
             // the set's mouse cursors (cursors.xml of its layers)
             Sadk.Presentation.Ui.UiCursors.Current?.Use(GameAssets.Vfs, GameAssets.Cache, Current.Registry, Current.Documents);
             Intents.Use(Current.Intents!, Current);

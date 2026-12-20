@@ -109,8 +109,25 @@ public sealed class RuleSet
     RuleSet(SlotSet slots)
     {
         this.slots = slots;
+        var rules = Chains(slots, out bool layered, out bool bound);
+        Rules = rules;
+        Layered = layered;
+        matchBoundRuns = bound;
+        Fingerprint = string.Join(";", Rules.Select(r => r.ToString()));
+        byContract = rules.ToDictionary(r => r.Contract);
+        byName = rules.ToDictionary(r => r.Name, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Every rule of a resolved set of slots with the chain its top reaches, in name order: what <see cref="RuleSet"/> and
+    /// <see cref="PresentationRules"/> list. <paramref name="layered"/>: some chain has more than one layer;
+    /// <paramref name="bound"/>: a layer of a chain reads a match setting.
+    /// </summary>
+    internal static List<ResolvedRule> Chains(SlotSet slots, out bool layered, out bool bound)
+    {
         var rules = new List<ResolvedRule>();
-        bool layered = false, bound = false;
+        layered = false;
+        bound = false;
         foreach (var name in slots.Layers.Select(l => l.Name).Distinct().Order(StringComparer.Ordinal))
         {
             var top = slots.Top(RuleKind.Registry, name)!;
@@ -127,12 +144,7 @@ public sealed class RuleSet
             layered |= chain.Count > 1;
             bound |= chain.Exists(m => m.Layer.MatchBound);
         }
-        Rules = rules;
-        Layered = layered;
-        matchBoundRuns = bound;
-        Fingerprint = string.Join(";", Rules.Select(r => r.ToString()));
-        byContract = rules.ToDictionary(r => r.Contract);
-        byName = rules.ToDictionary(r => r.Name, StringComparer.Ordinal);
+        return rules;
     }
 
     /// <summary>
@@ -253,21 +265,28 @@ public sealed class RuleSet
     /// The game rules' kind of slot: <see cref="SlotImplementationAttribute"/> on the class, <see cref="SlotAttribute"/>
     /// (not <see cref="SlotAttribute.Pieces"/>) on the contract, or their deprecated names; one slot per rule name, a mod's
     /// classes stacking over its own; a wrapping layer that leaves a member to the interface's default while a layer below
-    /// answers it is warned of.
+    /// answers it is warned of. Its presentation flavour (<see cref="Presentation"/>) is the same over the contracts with
+    /// <see cref="SlotAttribute.Presentation"/>, in the new spelling only (<see cref="PresentationRules"/>).
     /// </summary>
-    sealed class RuleKind : SlotDiscovery
+    internal sealed class RuleKind : SlotDiscovery
     {
         public const string Registry = "";
 
-        public static RuleKind Instance { get; } = new();
+        public static RuleKind Instance { get; } = new(false);
+
+        public static RuleKind Presentation { get; } = new(true);
+
+        readonly bool presentation;
+
+        RuleKind(bool presentation) => this.presentation = presentation;
 
         public override bool Marks(Type t, out Attribute attribute)
         {
-            attribute = SlotSpelling.RuleMark(t)!;
+            attribute = presentation ? SlotSpelling.PresentationMark(t)! : SlotSpelling.RuleMark(t)!;
             return attribute is not null;
         }
 
-        public override string? KeyOf(Type contract) => NameOf(contract);
+        public override string? KeyOf(Type contract) => presentation ? SlotSpelling.PresentationRuleName(contract) : NameOf(contract);
 
         public override (string Registry, string Name) Slot(string key, Attribute attribute) => (Registry, key);
 
@@ -278,10 +297,10 @@ public sealed class RuleSet
         public override bool CheckName(string owner, string where, Type t, Attribute attribute, Diagnostics diagnostics)
         {
             if (attribute is not SlotImplementationAttribute slot) return true;
-            var (rules, pieces) = SlotSpelling.Contracts(t);
-            if (rules > 0 && pieces > 0)
+            var (rules, pieces, presentation) = SlotSpelling.Contracts(t);
+            if (rules > 0 && pieces + presentation > 0)
             {
-                diagnostics.Error(owner, $"a [SlotImplementation] implements exactly one slot interface (one with [Slot]); it implements {rules + pieces}", where);
+                diagnostics.Error(owner, $"a [SlotImplementation] implements exactly one slot interface (one with [Slot]); it implements {rules + pieces + presentation}", where);
                 return false;
             }
             if (rules > 0 && slot.Name is not null)

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The interface's sounds of the base game by role, a presentation document (Sadk.Presentation.Audio.AudioService.UiDocument):
+     the widgets and panels play a role (Sadk.Presentation.Audio.UiSounds), this names the sound each plays, by its registry key
+     or its sn_setName name as the music tables do. A mod replaces the document, patches a role's sound or adds roles of its own;
+     sound="" silences a role. A name that is no role here plays the sound of that name (UiSounds.Play("uiClick0")).
+     The roles are the original's callers of UiResourceManager::PlaySoundByName S 00494180, the names its code constants. -->
+<UiSounds>
+  <!-- nUi::Button::OnClicked S 004b12d0, nUi::Item::WasClicked S 004c6da0 -->
+  <Sound role="click" sound="uiClick0"/>
+  <!-- nUi::Icon::PlayClickSound S 004cf3a0 -->
+  <Sound role="iconClick" sound="uiClick1"/>
+  <!-- nMenu::Overlapped::OnShow S 0062e750 -->
+  <Sound role="dialog" sound="uiDialog0"/>
+  <!-- MenuSelection::Cancel S 006162e0, IngameSettingsPanel::CancelSlotDrag S 00620c90 -->
+  <Sound role="cancel" sound="uiCancel"/>
+  <!-- the message list's right click, nMenu::Messages::Update S 005f86a0 -->
+  <Sound role="remove" sound="uiRemove"/>
+  <!-- a key typed into a text input, nUi_TextInput_InsertChar S 004c07e0, nUi_TextInput_HandleKey S 004c0a40 -->
+  <Sound role="key" sound="uiKey0"/>
+  <!-- a new message of type 1, and of every other type (S 005f73e0) -->
+  <Sound role="message1" sound="uiMessage1"/>
+  <Sound role="message0" sound="uiMessage0"/>
+</UiSounds>

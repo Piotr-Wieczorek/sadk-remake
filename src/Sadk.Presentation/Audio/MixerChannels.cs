@@ -1,3 +1,5 @@
+using Sadk.Engine;
+
 namespace Sadk.Presentation.Audio;
 
 /// <summary>
@@ -9,6 +11,7 @@ namespace Sadk.Presentation.Audio;
 /// (<see cref="FreeEnded"/>).
 /// </summary>
 /// <typeparam name="T">what the mixer keeps per channel (its player)</typeparam>
+[ModApi(Since = "0.4")]
 public sealed class MixerChannels<T> where T : class
 {
     readonly Dictionary<int, Slot> slots = new();

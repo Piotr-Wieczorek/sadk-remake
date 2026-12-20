@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine;
 using Sadk.Engine.Content;
 
 namespace Sadk.Presentation.Audio;
@@ -15,20 +16,23 @@ namespace Sadk.Presentation.Audio;
 /// original's <c>SetCategoryVolume</c> S 00569f80 is a bus volume here.
 /// </para>
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class SoundSystem : IEffectSounds
 {
     readonly ISoundOutput output;
-    readonly Random random;
 
     /// <param name="library">the sound table</param>
     /// <param name="output">the mixer</param>
+    /// <param name="rules">the mod set's audio rules (<see cref="AudioRules.From"/>; <see cref="AudioRules.None"/> without a
+    /// set)</param>
     /// <param name="random">the variant and playlist draws (the original's C <c>rand()</c>, a presentation stream: not the
     /// simulation's generator, audio.md §8)</param>
-    public SoundSystem(SoundLibrary library, ISoundOutput output, Random? random = null)
+    public SoundSystem(SoundLibrary library, ISoundOutput output, AudioRules rules, Random? random = null)
     {
         Library = library;
+        Rules = rules;
         this.output = output;
-        this.random = random ?? new Random();
+        Random = random ?? new Random();
         Effects = new EffectChannels(this, output);
         Emitters = new SoundEmitterManager(this, output);
         Ui = new UiSoundPlayer(this, output);
@@ -42,6 +46,17 @@ public sealed class SoundSystem : IEffectSounds
     /// The sound table.
     /// </summary>
     public SoundLibrary Library { get; }
+
+    /// <summary>
+    /// The mod set's audio rules (docs/remake/mod-api.md M2): what the players ask where a mod may decide otherwise.
+    /// </summary>
+    public AudioRules Rules { get; }
+
+    /// <summary>
+    /// The variant and playlist draws (the original's C <c>rand()</c>), a presentation stream: <see cref="PickRandomVariant"/>
+    /// and <c>audio.pickTrack</c> (<see cref="TrackPickQuery.Random"/>) draw from it.
+    /// </summary>
+    public Random Random { get; }
 
     /// <summary>
     /// <c>+0x00</c>: the play, stop, pause and update entry points do nothing while it is false (no audio device).
@@ -93,12 +108,60 @@ public sealed class SoundSystem : IEffectSounds
     /// </summary>
     public SoundLoops Loops { get; }
 
-    /// <summary>
-    /// Each sound the system starts, for <c>--trace-audio</c> and tests: <c>(player, record id, sound id)</c>.
-    /// </summary>
-    public event Action<string, int, int>? Started;
+    // the handlers of OnStarted, in subscription order
+    Action<SoundStarted>? started;
 
-    internal void NoteStarted(string player, int id, int entry) => Started?.Invoke(player, id, entry);
+    /// <summary>
+    /// <paramref name="handler"/> hears each sound this system starts, before the consumers of <see cref="SoundEvents.Started"/>;
+    /// dispose the result to stop. For the run's <c>--trace-audio</c>, a tool or a test, which hold this system (one per mod
+    /// set); a mod registers a consumer instead, which reaches every set's system and goes with the mod.
+    /// </summary>
+    public IDisposable OnStarted(Action<SoundStarted> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        started += handler;
+        return new Unsubscribe(() => started -= handler);
+    }
+
+    sealed class Unsubscribe(Action undo) : IDisposable
+    {
+        Action? undo = undo;
+
+        public void Dispose()
+        {
+            undo?.Invoke();
+            undo = null;
+        }
+    }
+
+    /// <summary>
+    /// Where a consumer of <see cref="SoundEvents.Started"/> that threw is reported (nowhere by default; the game's log in the
+    /// run's audio).
+    /// </summary>
+    public Action<string>? Problem { get; set; }
+
+    // the consumers that threw, left out from then on (an entry under the name with another value takes its place again)
+    readonly HashSet<object> failedConsumers = new(ReferenceEqualityComparer.Instance);
+
+    // a sound started: the trace, then the consumers of the current scope in their order
+    internal void NoteStarted(SoundPlayerKind player, int id, int entry, Vector3? at = null, string? file = null)
+    {
+        var consumers = SoundEvents.Started.Current.Entries;
+        if (started is null && consumers.Count == 0) return;
+        var e = new SoundStarted(player, id, entry, Library.Get(id)?.Name ?? "",
+            file ?? (entry >= 0 && entry < Library.Entries.Count ? Library.Entries[entry].Path : null), at);
+        started?.Invoke(e);
+        foreach (var c in consumers)
+        {
+            if (failedConsumers.Contains(c.Value)) continue;
+            try { c.Value(e); }
+            catch (Exception ex)
+            {
+                failedConsumers.Add(c.Value);
+                Problem?.Invoke($"the sound consumer {c.Name} of {c.Owner} failed and is left out: {ex.Message}");
+            }
+        }
+    }
 
     /// <summary>
     /// <c>SoundSystem::PickRandomVariant</c> S 0056a2a0: <c>variants[rand() % count]</c>, repeats allowed; −1 for a record without
@@ -107,25 +170,20 @@ public sealed class SoundSystem : IEffectSounds
     public int PickRandomVariant(int id)
     {
         var group = Library.Variants(id);
-        return group.Count == 0 ? -1 : group[random.Next(group.Count)];
+        return group.Count == 0 ? -1 : group[Random.Next(group.Count)];
     }
 
     /// <summary>
-    /// A draw of <c>rand() % count</c> (the playlist's).
-    /// </summary>
-    internal int Draw(int count) => random.Next(count);
-
-    /// <summary>
     /// <c>SoundSystem::Play3D</c> S 0056a2f0: a positional effect of a record at a place, or following <paramref name="source"/>.
-    /// Not started while the game runs faster than 3 (unless it loops) or when the listener is at or beyond the record's
-    /// cut-off (<see cref="AudioMath.Audible"/>; tested once, at the start); then a random variant on the bus of the record's
-    /// type, at the record's volume (a quarter for a <c>Sound</c> record while ducked), fixed at <paramref name="position"/> or
-    /// tracked.
+    /// Started only when <c>audio.audible</c> says so (<see cref="IAudibleRule"/>; the base game's: not while the game runs
+    /// faster than 3 unless it loops, nor when the listener is at or beyond the record's cut-off; tested once, at the start);
+    /// then a random variant on the bus of the record's type, at the record's volume (a quarter for a <c>Sound</c> record while
+    /// ducked), fixed at <paramref name="position"/> or tracked.
     /// </summary>
     public void Play3D(int id, Vector3 position, ISoundSource? source = null)
     {
         if (!Enabled || Library.Get(id) is not { } record) return;
-        if (!AudioMath.Audible(record, output.ListenerPosition, position, GameSpeed())) return;
+        if (!Rules.Audible.Audible(new AudibleQuery(record, output.ListenerPosition, position, GameSpeed()))) return;
         int entry = PickRandomVariant(id);
         if (entry < 0) return;
         int channel = output.PlayEntry(entry, AudioBuses.OfType(record.Type));
@@ -134,10 +192,11 @@ public sealed class SoundSystem : IEffectSounds
         // a fixed place once (Set3DAttributes); a source is polled every frame and placed at once: [known] SoundManager::
         // Set3DTracking S 005c6b30 asks the source (ActiveChannels::GetChannelPositionAndVelocity S 0056dca0) and calls
         // FSOUND_3D_SetAttributes when it registers the channel
-        output.SetPosition(channel, source?.SoundPosition ?? position);
-        output.SetGain(channel, AudioMath.EffectGain(record, Ducked));
+        var at = source?.SoundPosition ?? position;
+        output.SetPosition(channel, at);
+        output.SetGain(channel, (Ducked ? Rules.Ducking.Volume(new DuckingQuery(SoundPlayerKind.Effect, record, record.Volume)) : record.Volume) / AudioMath.VolumeSteps);
         output.SetPaused(channel, false);
-        NoteStarted("3d", id, entry);
+        NoteStarted(SoundPlayerKind.Effect, id, entry, at);
     }
 
     /// <inheritdoc/>
@@ -206,8 +265,9 @@ public sealed class SoundSystem : IEffectSounds
 
     /// <summary>
     /// <c>SoundSystem::SetDucking</c> S 0056a0b0 (the cinematic screen): the emitters and the music take the new volume at once;
-    /// effects already playing keep theirs, effects started while ducked get a quarter. Voice-over and interface sounds are not
-    /// ducked. It does not test <c>Enabled</c>.
+    /// effects already playing keep theirs, effects started while ducked take <c>audio.ducking</c>'s (<see cref="IDuckingRule"/>;
+    /// the base game's: a quarter for a <c>Sound</c> record). Voice-over, interface sounds and loops are not ducked. It does not
+    /// test <c>Enabled</c>.
     /// </summary>
     public void SetDucking(bool ducked)
     {
@@ -290,6 +350,7 @@ public sealed class SoundSystem : IEffectSounds
 /// <c>NSound::ActiveChannels</c> (0x18, S 0056dd70): the effects <c>Play3D</c> started, each with its source (or none), channel,
 /// record id and record.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class EffectChannels
 {
     readonly ISoundOutput output;

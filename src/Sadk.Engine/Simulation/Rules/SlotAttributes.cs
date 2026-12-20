@@ -42,12 +42,28 @@ public sealed class SlotAttribute(string name) : Attribute
     /// (<see cref="SlotImplementationAttribute.Name"/>). False: the slot is a rule.
     /// </summary>
     public bool Pieces { get; init; }
+
+    /// <summary>
+    /// The slot is a <b>presentation rule</b> (docs/remake/mod-api.md M2): a decision of the presentation (what is audible,
+    /// which track plays next) that a mod replaces or wraps by name as it does a simulation rule, with the same attribute on
+    /// its class, the same two constructors, the same switches and a generated layer class. Its contract is declared in a
+    /// presentation assembly and its implementations are classes of the mods' client assemblies; it is resolved once per mod
+    /// set into the set's <see cref="PresentationRules"/>, never into a simulation catalog, so it is part of no match
+    /// identity, save, checksum or state hash, and no simulation code asks it. A presentation slot is a rule:
+    /// <see cref="Pieces"/> is not read with it.
+    /// <code><![CDATA[
+    /// [Slot("audio.audible", Presentation = true)]
+    /// public interface IAudibleRule { bool Audible(in AudibleQuery query); }
+    /// ]]></code>
+    /// </summary>
+    public bool Presentation { get; init; }
 }
 
 /// <summary>
 /// An implementation of a slot (<see cref="SlotAttribute"/>): a concrete class that implements exactly one slot interface,
 /// found, as systems and commands are, in the simulation assemblies of the engine and of every mod
-/// (<see cref="SimulationCatalog"/>). A rule's implementation gives no name; a piece gives the name it registers under in its
+/// (<see cref="SimulationCatalog"/>); a presentation rule's (<see cref="SlotAttribute.Presentation"/>) in the mods' client
+/// assemblies (<see cref="PresentationRules"/>). A rule's implementation gives no name; a piece gives the name it registers under in its
 /// contract's registry. One object of the class serves every match of the mod set (or one match, when a match setting
 /// decides it), so it keeps no state of a match.
 /// <para>
@@ -122,7 +138,7 @@ internal static class SlotSpelling
     public static string? RuleName(Type contract)
     {
         if (!contract.IsInterface) return null;
-        if (contract.GetCustomAttribute<SlotAttribute>(false) is { } slot) return slot.Pieces ? null : slot.Name;
+        if (contract.GetCustomAttribute<SlotAttribute>(false) is { } slot) return slot.Pieces || slot.Presentation ? null : slot.Name;
         return contract.GetCustomAttribute<GameRuleAttribute>(false)?.Name;
     }
 
@@ -132,45 +148,71 @@ internal static class SlotSpelling
     public static string? PieceRegistry(Type contract)
     {
         if (!contract.IsInterface) return null;
-        if (contract.GetCustomAttribute<SlotAttribute>(false) is { } slot) return slot.Pieces ? slot.Name : null;
+        if (contract.GetCustomAttribute<SlotAttribute>(false) is { } slot) return slot.Pieces && !slot.Presentation ? slot.Name : null;
         return contract.GetCustomAttribute<NamedContractAttribute>(false)?.Registry;
     }
 
     /// <summary>
-    /// How many rule interfaces and how many piece registries' interfaces <paramref name="t"/> implements.
+    /// The name of the presentation rule <paramref name="contract"/> declares (<see cref="SlotAttribute.Presentation"/>), or
+    /// null for a type that declares none.
     /// </summary>
-    public static (int Rules, int Pieces) Contracts(Type t)
+    public static string? PresentationRuleName(Type contract)
     {
-        int rules = 0, pieces = 0;
+        if (!contract.IsInterface) return null;
+        return contract.GetCustomAttribute<SlotAttribute>(false) is { Presentation: true } slot ? slot.Name : null;
+    }
+
+    /// <summary>
+    /// How many simulation rule interfaces, piece registries' interfaces and presentation rule interfaces <paramref name="t"/>
+    /// implements.
+    /// </summary>
+    public static (int Rules, int Pieces, int Presentation) Contracts(Type t)
+    {
+        int rules = 0, pieces = 0, presentation = 0;
         foreach (var i in t.GetInterfaces())
             if (RuleName(i) is not null) rules++;
             else if (PieceRegistry(i) is not null) pieces++;
-        return (rules, pieces);
+            else if (PresentationRuleName(i) is not null) presentation++;
+        return (rules, pieces, presentation);
     }
 
     /// <summary>
     /// The attribute that marks <paramref name="t"/> as a rule's implementation: <see cref="RuleAttribute"/>, or
-    /// <see cref="SlotImplementationAttribute"/> on a class that does not implement piece registries' interfaces only (such a
-    /// class is a piece, <see cref="PieceMark"/>; one that implements no slot interface at all is reported as a rule's).
+    /// <see cref="SlotImplementationAttribute"/> on a class that implements a rule interface or no slot interface at all (one
+    /// that implements piece registries' interfaces only is a piece, <see cref="PieceMark"/>; one that implements presentation
+    /// rules only is a presentation rule's, <see cref="PresentationMark"/>; one that implements no slot interface is reported as
+    /// a rule's).
     /// </summary>
     public static Attribute? RuleMark(Type t)
     {
         if (t.GetCustomAttribute<RuleAttribute>(false) is { } rule) return rule;
         if (t.GetCustomAttribute<SlotImplementationAttribute>(false) is not { } slot) return null;
-        var (rules, pieces) = Contracts(t);
-        return pieces > 0 && rules == 0 ? null : slot;
+        var (rules, pieces, presentation) = Contracts(t);
+        return rules == 0 && (pieces > 0 || presentation > 0) ? null : slot;
     }
 
     /// <summary>
     /// The attribute that marks <paramref name="t"/> as a piece: <see cref="NamedAttribute"/> (or one derived from it), or
-    /// <see cref="SlotImplementationAttribute"/> on a class that implements piece registries' interfaces only.
+    /// <see cref="SlotImplementationAttribute"/> on a class that implements piece registries' interfaces and no rule's.
     /// </summary>
     public static Attribute? PieceMark(Type t)
     {
         if (t.GetCustomAttribute<NamedAttribute>(false) is { } named) return named;
         if (t.GetCustomAttribute<SlotImplementationAttribute>(false) is not { } slot) return null;
-        var (rules, pieces) = Contracts(t);
+        var (rules, pieces, _) = Contracts(t);
         return pieces > 0 && rules == 0 ? slot : null;
+    }
+
+    /// <summary>
+    /// The attribute that marks <paramref name="t"/> as a presentation rule's implementation: <see cref="SlotImplementationAttribute"/>
+    /// on a class that implements a presentation rule's interface (<see cref="SlotAttribute.Presentation"/>) and no simulation
+    /// rule's or piece registry's.
+    /// </summary>
+    public static SlotImplementationAttribute? PresentationMark(Type t)
+    {
+        if (t.GetCustomAttribute<SlotImplementationAttribute>(false) is not { } slot) return null;
+        var (rules, pieces, presentation) = Contracts(t);
+        return presentation > 0 && rules == 0 && pieces == 0 ? slot : null;
     }
 
     /// <summary>

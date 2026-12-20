@@ -9,6 +9,31 @@ minor while the game is 0.x (`docs/development.md` "Versions"); a member to be r
 
 ## 0.4.0
 
+**The audio's decisions as presentation rules, its sounds as a typed event** (`Sadk.Presentation/Audio`, docs/remake/mod-api.md
+M2, api-37; the audio was not marked before 0.4.0, so a mod built against 0.3 that used it compiles against the lines below).
+
+- Changed within 0.4.0 (the line was never released): `Sadk.Presentation.Audio.AudioRules.ctor(Sadk.Presentation.Audio.IAudibleRule audible)`
+  takes all five rules, `AudioRules(IAudibleRule, IEmitterTargetRule, IDuckingRule, ITrackPickRule, IBattleMusicRule)`; a mod
+  does not build one, it asks `SoundSystem.Rules` or `AudioRules.From`.
+- Unmarked, changed: `SoundSystem(SoundLibrary, ISoundOutput, Random?)` takes the set's rules,
+  `SoundSystem(SoundLibrary, ISoundOutput, AudioRules, Random?)` (`AudioRules.None` without a set); the event
+  `SoundSystem.Started` (`player, id, entry` as strings and ids) is `SoundSystem.OnStarted(Action<SoundStarted>)`, and a mod
+  registers a consumer of `SoundEvents.Started` instead; `AudioMath.Duck`, `.EffectGain`, `.EmitterGain` and `.MusicTarget`
+  are core.game's `CoreGameDucking`.
+- Behaviour, no line changed: the audibility of an effect, an emitter channel's target, the ducking, the playlist's next
+  track and the battle music are the mod set's presentation rules (`audio.audible`, `audio.emitterTarget`, `audio.ducking`,
+  `audio.pickTrack`, `audio.battleMusic`), core.game's the original's as before; a set without core.game stands silent.
+- Unmarked, changed: the constants of `UiSounds` are roles (`UiSounds.Click` is `"click"`, no longer `"uiClick0"`), whose
+  sounds core.game's `audio/ui.xml` names; `UiSounds.Play` and `AudioService.PlayUi` take a role or, as before, a sound's
+  name, so a mod built against 0.3 that played `UiSounds.Click` (compiled in as `"uiClick0"`) still sounds the same.
+  `MessageTypes.Sound` gives the roles `message1` / `message0`.
+- Marked from 0.4.0 on: the whole audio system (`AudioService`, `MenuMusic`, `UiSounds`, `SoundSystem` and its players,
+  `SoundLibrary`, `SoundEntry`, `AudioBuses`, `AudioMath`, `ISoundOutput`, `GodotSoundOutput`, `MatchAudio`,
+  `GameMusicState`, …); `AudioService` is a service of the set (the host's `ModHost.ProvideServices`) and of a running
+  match beside `MatchAudio`.
+
+Release note: a mod changes how the game sounds by name (a presentation rule over `audio.pickTrack`, `audio.audible`, …) and
+hears every sound that starts (`SoundEvents.Started`).
 **The slot scope of settings** (`[SlotSetting]`, `SettingScope.Slot`, `MatchSlot.Values`, docs/remake/mods.md §6.2; no line of
 the marked surface removed, a mod built against 0.3 compiles unchanged).
 

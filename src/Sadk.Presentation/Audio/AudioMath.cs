@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine;
 
 namespace Sadk.Presentation.Audio;
 
@@ -13,6 +14,7 @@ namespace Sadk.Presentation.Audio;
 /// truncation of <c>trunc(volume × category)</c> to whole volume steps is not reproduced (at most 1/255 apart).
 /// </para>
 /// </summary>
+[ModApi(Since = "0.4")]
 public static partial class AudioMath
 {
     /// <summary>
@@ -24,12 +26,6 @@ public static partial class AudioMath
     /// <c>Play3D</c> S 0056a2f0: a non-looping effect is not started while the game speed (<c>UserProfile +0x24</c>) is above 3.0.
     /// </summary>
     public const float FastSpeedCutoff = 3f;
-
-    /// <summary>
-    /// The ducking factor of effects and emitters during a cinematic (0.25 at S 007e5df8; S 0056d8d0, S 0056bab0); music is
-    /// ducked by an integer division by 4 (S 0056ec40).
-    /// </summary>
-    public const float Duck = 0.25f;
 
     /// <summary>
     /// The emitters' height fade: 80.0 at S 007e9978 (S 0056bab0).
@@ -92,27 +88,6 @@ public static partial class AudioMath
         if (!(0f <= height)) height = 0f;
         return Trunc(near * height * volume);
     }
-
-    /// <summary>
-    /// The music target, <c>MusicPlayer::UpdateChannelVolume</c> S 0056ec40: the record's volume for the current track
-    /// (integer-divided by 4 while ducked), else 0.
-    /// </summary>
-    public static float MusicTarget(bool current, int volume, bool ducked) => current ? (ducked ? volume / 4 : volume) : 0f;
-
-    /// <summary>
-    /// An effect's channel gain, <c>SoundChannelEntry_ApplyVolume</c> S 0056d8d0: the record's volume, a quarter of it for a
-    /// <c>Sound</c> record while ducked (the category is the bus's). [known] The original truncates once, after the category:
-    /// <c>ftol(volume × (category[type] × 0.25 when type 3 and ducked))</c>, the factor stored as float, 0.25 the double at
-    /// 007e5df8. The remake truncates <c>volume × 0.25</c> and multiplies the category on the bus: a documented
-    /// presentation-only deviation of less than one step in 255.
-    /// </summary>
-    public static float EffectGain(SoundRecord record, bool ducked) =>
-        Trunc(record.Volume * (ducked && record.Type == Sadk.Engine.Content.SoundType.Sound ? Duck : 1f)) / VolumeSteps;
-
-    /// <summary>
-    /// An emitter channel's gain (S 0056bab0): the ramped volume truncated, a quarter of it while ducked.
-    /// </summary>
-    public static float EmitterGain(float current, bool ducked) => Trunc(Trunc(current) * (ducked ? Duck : 1f)) / VolumeSteps;
 
     /// <summary>
     /// The master volume as FMOD keeps it: <c>trunc(v × 255)</c> steps (<c>SetSfxVolume</c> S 0056a050).

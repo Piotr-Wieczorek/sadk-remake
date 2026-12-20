@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine;
 
 namespace Sadk.Presentation.Audio;
 
@@ -13,6 +14,7 @@ namespace Sadk.Presentation.Audio;
 /// sounds?.Play3D(id, buildingPosition);
 /// ]]></code>
 /// </summary>
+[ModApi(Since = "0.4")]
 public interface IEffectSounds
 {
     /// <summary>

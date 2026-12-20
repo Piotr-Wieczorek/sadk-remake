@@ -1020,6 +1020,13 @@ public sealed class ScotsCarriersRun(IStepSpeedRule below) : StepSpeedLayer(belo
 }
 ```
 
+**Presentation rules** (since 0.4) are the same mechanism for a decision of the presentation: the contract carries
+`[Slot("area.decision", Presentation = true)]`, your class `[SlotImplementation]` with the same two constructors and the
+generated `…Layer` base, but the class lives in your **client** assembly. They are resolved once per mod set
+(`ModSet.PresentationRules`, also `ctx.Services.Get<PresentationRules>()`) with the startup settings, never by a match
+setting, and they are part of no match identity, save or checksum: two players of one network match may hear different
+things. A presentation rule in a simulation assembly is a load error. The audio's are listed under "Sounds and music".
+
 ### Named pieces stack
 
 Many decisions of core.game are **named pieces**: a class registered by name in a named contract's registry
@@ -2689,6 +2696,60 @@ simulation's thread anyway, a mod's code reads the live world only in a question
 function that is handed the world. `src/Mods/SadkMcp` shows the pattern for a tool that waits for its answer
 (`PlayerTools.Seen`), `src/Mods/Fleet` a box content and a selection action.
 
+### Sounds and music
+
+The run's audio is `AudioService`, a service of the set (`ctx.Services.Get<AudioService>()` from `OnLoad` on, a constructor
+parameter of your classes) and of a running match (`c.Services.Get<AudioService>()`, beside the match's `MatchAudio`); the
+mod set's `SoundSystem` is under it once the set has loaded (`AudioService.System`). Play by name or record id (`PlayUi`,
+`Play3D`, `AddEmitter`, `MenuMusic`, the `Playlist`); the sounds themselves are `sound` records of the data stage (`sn_*` in
+Lua) and their files assets. The whole audio system is marked: the players (`EffectChannels`, `SoundEmitterManager`,
+`UiSoundPlayer`, `MusicPlayer`, `SoundPlaylist`, `VoiceOverPlayer`, `SoundLoops`), the table (`SoundLibrary`), the buses
+(`AudioBuses`), the original's arithmetic (`AudioMath`) and the output (`ISoundOutput`, `GodotSoundOutput`). Its decisions are presentation rules (above, "Game rules") whose base is the
+original's, core.game's `CoreGame…` classes:
+
+- `audio.audible` (`IAudibleRule`, base `CoreGameAudible`): whether a positional effect starts at all (`Play3D` S 0056a2f0:
+  not above game speed 3 unless it loops, only within the record's cut-off of the listener). Asked once per effect, before
+  its variant is drawn.
+- `audio.emitterTarget` (`IEmitterTargetRule`, base `CoreGameEmitterTarget`): the volume an ambient emitter's channel fades
+  to (S 0056bab0: full within the record's `distance2D`, nothing at twice that, faded over 80 units of height). Which
+  emitters play (the four nearest distinct sounds) stays the sound system's.
+- `audio.ducking` (`IDuckingRule`, base `CoreGameDucking`): a channel's volume while a cinematic ducks the sound (S 0056a0b0:
+  a `Sound` effect and the emitters at a quarter, the music at its volume divided by 4); interface sounds, voice and loops
+  are never asked.
+- `audio.pickTrack` (`ITrackPickRule`, base `CoreGameTrackPick`): the playlist's next track, a melody (its tribe becomes the
+  group) or the group's percussion (S 0056e190: a random tribe's melody, then that tribe's percussion), drawn from
+  `TrackPickQuery.Random`, the sound system's presentation stream.
+- `audio.battleMusic` (`IBattleMusicRule`, base `CoreGameBattleMusic`): when the battle loop is forced over the playlist
+  and when it lets go (S 0078c0e0: forced at the first fight, released 20 real seconds after the last).
+
+```csharp
+[SlotImplementation]                                    // in your client assembly
+public sealed class NearOnly(IAudibleRule below) : AudibleLayer(below)
+{
+    public override bool Audible(in AudibleQuery q) => base.Audible(q) && q.Listener.DistanceTo(q.Position) < 120f;
+}
+
+[SlotImplementation]                                    // no constructor taking the contract: it replaces the pick
+public sealed class OnlyMyTribe : ITrackPickRule
+{
+    public TrackPick Pick(in TrackPickQuery q) =>
+        q.Melody ? (q.Melodies.TryGetValue(4, out var m) ? new TrackPick(m[q.Random.Next(m.Count)], 4) : TrackPick.None)
+                 : (q.Percussion.TryGetValue(4, out var p) ? new TrackPick(p[q.Random.Next(p.Count)], 4) : TrackPick.None);
+}
+```
+
+The interface's sounds are roles (`UiSounds.Click`, `.Dialog`, `.Cancel`, `.Message0`, …; `UiSounds.Play(role)`), whose sounds
+core.game's `audio/ui.xml` names (`<Sound role="click" sound="uiClick0"/>`): patch a role there to change what every button
+sounds, or add a role of your own; `sound=""` silences one, and a string that is no role plays the sound of that name.
+
+Every sound that starts is a `SoundStarted` (the player, the record, the file, the place) for the consumers of
+`SoundEvents.Started`, a registry: one registered in `OnLoad` hears the menus, the matches and the editor, one registered in
+a match's scope only that match; both go with their mod.
+
+```csharp
+ctx.Register(SoundEvents.Started, "mymod.captions", e => { if (e.Player == SoundPlayerKind.Effect) Caption(e.Name); });
+```
+
 ### The UI's look
 
 Every screen takes its look from one Godot theme, merged from each layer's `ui/theme.tres`: the engine's first, then
@@ -3191,6 +3252,8 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.PlayCutscene`,
   `MatchView.StopCutscene`, `MatchView.TakeCamera`, `PlayerPalette` (since 0.3), `PlayerRoster` (since 0.3),
   `RendererMod.RegisterEntries` (since 0.4), `WeatherMix` (since 0.3)
+- `Core.Game.Rendering.Audio`: `CoreGameAudible` (since 0.4), `CoreGameBattleMusic` (since 0.4),
+  `CoreGameDucking` (since 0.4), `CoreGameEmitterTarget` (since 0.4), `CoreGameTrackPick` (since 0.4)
 - `Core.Game.Rendering.Avatars`: `AvatarModels`, `AvatarNames`, `AvatarView`
 - `Core.Game.Rendering.BuildMode`: `IBuildOverlay`, `LockedBuildings` (since 0.3), `LockedBuildingsQuestion` (since 0.3)
 - `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`
@@ -3490,23 +3553,23 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `MotionSample.PathIndex`, `MotionSample.PathStart`, `MotionSample.PathTarget`, `NamedAttribute`,
   `NamedContractAttribute`, `NamedImplementations`, `NetTickCheck` (since 0.3), `NetTickLengthChanged`,
   `PackageHolderChanged` (since 0.3), `PackagePile`, `PlacementRuleAttribute`, `PlacementRules`, `PlacementSite`,
-  `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `ProductAmountLayer`, `ProductAmountQuery`,
-  `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`,
-  `RuleAttribute`, `RuleSet`, `RuleSlot<T>` (since 0.3), `RunningSacrificeInfo`, `SacrificeEffectApplied`,
-  `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SavePart` (since 0.3), `SaveReader`,
-  `SaveSectionAttribute` (since 0.3), `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`,
-  `ScriptReport`, `ScriptUi`, `SettlerLookChanged`, `SettlerPathChanged`, `SettlerProfessionChanged`,
-  `SettlerRenderInputs`, `SettlerRenderInputsChanged`, `SettlerRoute`, `ShipRenderInputs` (since 0.3),
-  `ShipRenderInputsChanged` (since 0.3), `ShipRouteServedChanged` (since 0.3), `SimBinaryReader` (since 0.3),
-  `SimBinaryWriter` (since 0.3), `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`,
-  `SiteStockChanged` (since 0.3), `SlotAttribute` (since 0.4), `SlotImplementationAttribute` (since 0.4),
-  `SlotKind` (since 0.3), `SlotKinds` (since 0.3), `SlotSettingAttribute` (since 0.4), `SlotUseSite` (since 0.4),
-  `SlotUses` (since 0.4), `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`,
-  `SpawnTriggered`, `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`, `StartupSettingAttribute`,
-  `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`,
-  `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`,
-  `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`,
-  `WorldBuildPhase`
+  `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `PresentationRules` (since 0.4),
+  `ProductAmountLayer`, `ProductAmountQuery`, `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`,
+  `RemainsAdded`, `RemoveReason`, `RuleAttribute`, `RuleSet`, `RuleSlot<T>` (since 0.3), `RunningSacrificeInfo`,
+  `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`,
+  `SavePart` (since 0.3), `SaveReader`, `SaveSectionAttribute` (since 0.3), `SaveWriter`, `SavedAttribute`,
+  `SavedComponentState`, `SavedFields`, `ScriptReport`, `ScriptUi`, `SettlerLookChanged`, `SettlerPathChanged`,
+  `SettlerProfessionChanged`, `SettlerRenderInputs`, `SettlerRenderInputsChanged`, `SettlerRoute`,
+  `ShipRenderInputs` (since 0.3), `ShipRenderInputsChanged` (since 0.3), `ShipRouteServedChanged` (since 0.3),
+  `SimBinaryReader` (since 0.3), `SimBinaryWriter` (since 0.3), `SimEvent`, `SimRandom`, `SimSystem`,
+  `SimSystemAttribute`, `SiteStockChanged` (since 0.3), `SlotAttribute` (since 0.4),
+  `SlotImplementationAttribute` (since 0.4), `SlotKind` (since 0.3), `SlotKinds` (since 0.3),
+  `SlotSettingAttribute` (since 0.4), `SlotUseSite` (since 0.4), `SlotUses` (since 0.4), `SoldierFightLinkChanged`,
+  `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`, `SpawnTriggered`, `SpeedChanged`,
+  `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`, `StartupSettingAttribute`, `StatisticsSampled`, `StreetAdded`,
+  `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`, `TrainingChanged`, `UniqueIds`,
+  `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`, `WorkBehaviourTraits`, `WorkplaceChanged`,
+  `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`, `WorldBuildPhase`
 - `Sadk.Engine.Simulation.ReadModel`: `FramePublication`, `FrameSnapshot`, `GridChange`, `GridMirror`, `GridPatch`,
   `GridPatcher`, `IWorldFrame`, `IWorldQuery<TResult>`, `IWorldRefill` (since 0.3), `IWorldRefill<TResult>` (since 0.3),
   `MapSpanGrid<T>`, `PublishedAttribute`, `PublishedGrid`, `PublishedGridAttribute`, `PublishedOverAttribute`,
@@ -3523,7 +3586,19 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Sadk.Presentation`: `PresentationCatalog` (since 0.4), `PresentationScope` (since 0.4)
 - `Sadk.Presentation.Assets`: `VfsResourceFactories` (since 0.4), `VfsResourceFactory` (since 0.4),
   `VfsResourceRequest` (since 0.4)
-- `Sadk.Presentation.Audio`: `MusicFacts` (since 0.3), `MusicQuestion` (since 0.3)
+- `Sadk.Presentation.Audio`: `AudibleLayer` (since 0.4), `AudibleQuery` (since 0.4), `AudioBuses` (since 0.4),
+  `AudioMath` (since 0.4), `AudioRules` (since 0.4), `AudioService` (since 0.4), `BattleMusicLayer` (since 0.4),
+  `BattleMusicQuery` (since 0.4), `BattleMusicStep` (since 0.4), `BusRecorder` (since 0.4), `DuckingLayer` (since 0.4),
+  `DuckingQuery` (since 0.4), `EffectChannels` (since 0.4), `EmitterTargetLayer` (since 0.4),
+  `EmitterTargetQuery` (since 0.4), `GameMusicState` (since 0.4), `GodotSoundOutput` (since 0.4),
+  `IAudibleRule` (since 0.4), `IBattleMusicRule` (since 0.4), `IDuckingRule` (since 0.4), `IEffectSounds` (since 0.4),
+  `IEmitterTargetRule` (since 0.4), `ISoundOutput` (since 0.4), `ISoundSource` (since 0.4),
+  `ITrackPickRule` (since 0.4), `MatchAudio` (since 0.4), `MenuMusic` (since 0.4), `MixerChannels<T>` (since 0.4),
+  `MusicFacts` (since 0.3), `MusicPlayer` (since 0.4), `MusicQuestion` (since 0.3), `SoundEmitterManager` (since 0.4),
+  `SoundEntry` (since 0.4), `SoundEvents` (since 0.4), `SoundLibrary` (since 0.4), `SoundLoops` (since 0.4),
+  `SoundPlayerKind` (since 0.4), `SoundPlaylist` (since 0.4), `SoundRecord` (since 0.4), `SoundStarted` (since 0.4),
+  `SoundSystem` (since 0.4), `TrackPick` (since 0.4), `TrackPickLayer` (since 0.4), `TrackPickQuery` (since 0.4),
+  `UiSoundPlayer` (since 0.4), `UiSounds` (since 0.4), `VoiceOverPlayer` (since 0.4)
 - `Sadk.Presentation.Campaign`: `CampaignData`, `CampaignMap`, `CampaignRules`, `CampaignTable`, `CampaignTile`,
   `MapStateKind`, `UserMapState`, `UserMapStates`, `UserProfile`
 - `Sadk.Presentation.Diagnostics`: `IPerformanceSource` (since 0.4), `MemorySweep`,

@@ -18,5 +18,7 @@
     <ProjectReference Include="../Sadk.Engine/Sadk.Engine.csproj" />
     <!-- the tick driver the presentation advances every frame (Simulation/SimDriver) -->
     <ProjectReference Include="../Sadk.Session/Sadk.Session.csproj" />
+    <!-- the presentation rules' layer classes (Audio/AudioRules.cs), as the engine's simulation rules get theirs -->
+    <ProjectReference Include="../Sadk.Slots.Generator/Sadk.Slots.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

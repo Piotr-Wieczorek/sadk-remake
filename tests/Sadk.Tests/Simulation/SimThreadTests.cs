@@ -694,16 +694,17 @@ public sealed class SimThreadTests
         Assert.Equal(expected.Count, taken.Count);
         Assert.Equal(expectedLast.Count, last.Count);
         foreach (var (id, sample) in expectedLast) Assert.Equal(sample, last[id]);
-        // the grid mirror, fed the taken records' patches, is the stopped world's grids
-        while (again.Tick < world.Tick) sync.Step();
+        // the grid mirror, fed the taken records' patches, is the grids of the world at the last taken record: the replay's,
+        // since the thread may have run a tick more between the last take and its stop, whose record the stop discards
+        Assert.Equal(end, again.Tick);
         var grids = world.Catalog.Grids.Select(t => (Sadk.Engine.Simulation.ReadModel.PublishedGrid)Activator.CreateInstance(t, nonPublic: true)!).ToList();
         foreach (var grid in grids)
         {
-            var (w, h) = grid.Size(world);
+            var (w, h) = grid.Size(again);
             var live = new byte[w * h * grid.ElementBytes];
             for (int p = 0; p < (grid.PerPlayer ? MatchSetup.SlotCount : 1); p++)
             {
-                grid.Copy(world, new GridRect(0, 0, w - 1, h - 1), grid.PerPlayer ? p : -1, live);
+                grid.Copy(again, new GridRect(0, 0, w - 1, h - 1), grid.PerPlayer ? p : -1, live);
                 Assert.True(live.AsSpan().SequenceEqual(mirror.Values<byte>(grid.Layer, grid.PerPlayer ? p : -1)), $"{grid.Layer} of player {p}");
             }
         }

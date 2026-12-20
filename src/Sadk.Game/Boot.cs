@@ -34,7 +34,8 @@ namespace Sadk.Game;
 /// checks every asset and ends the game with the result); <c>--press=&lt;button text&gt;[;...]</c> then presses those buttons one
 /// after the other, as the player would (each must be visible; the text or its start; a check box is ticked or
 /// unticked); <c>--trace-intents</c> logs every intent and the mods' intent
-/// table; <c>--trace-audio</c> logs every sound started and the music's fades; <c>--record-audio=&lt;wav file&gt;</c> records the
+/// table; <c>--trace-audio</c> logs every sound started and the music's fades (<c>--audio-seed=&lt;n&gt;</c> seeds its draws for a
+/// repeatable run); <c>--record-audio=&lt;wav file&gt;</c> records the
 /// mixer's Master bus (or <c>--record-bus=&lt;name&gt;</c>) into that file when the game ends; <c>--quit</c> ends right after the start unless <c>--emit</c> or a picture is asked for; <c>--shot=&lt;png file&gt;</c> saves a
 /// picture of the window once the intents have settled (then quits with <c>--quit</c>); with <c>--shot-after=&lt;seconds&gt;</c> the
 /// picture is taken after that time whatever shows (the next frame drawn after it), and the game ends;
@@ -155,6 +156,7 @@ public partial class Boot : Node
         Sadk.Presentation.Audio.AudioService.Trace = Args.ContainsKey("trace-audio");
         Sadk.Presentation.Audio.AudioService.RecordTo = Args.GetValueOrDefault("record-audio") is { Length: > 0 } recordTo ? recordTo : null;
         if (Args.GetValueOrDefault("record-bus") is { Length: > 0 } recordBus) Sadk.Presentation.Audio.AudioService.RecordBus = recordBus;
+        if (int.TryParse(Args.GetValueOrDefault("audio-seed"), out int audioSeed)) Sadk.Presentation.Audio.AudioService.Seed = audioSeed;
         AddChild(new Sadk.Presentation.Audio.AudioService());
         // the mouse cursor of the whole run (nUi::Cursor, cursors.xml): its pictures once the mod set is loaded
         AddChild(new Sadk.Presentation.Ui.UiCursor());

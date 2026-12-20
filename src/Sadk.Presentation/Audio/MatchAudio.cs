@@ -1,6 +1,7 @@
 using Godot;
 using Sadk.Engine.Simulation;
 using Sadk.Session;
+using Sadk.Engine;
 
 namespace Sadk.Presentation.Audio;
 
@@ -27,6 +28,7 @@ namespace Sadk.Presentation.Audio;
 /// audio.Close();
 /// ]]></code>
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed partial class MatchAudio : Node
 {
     readonly AudioService? audio;

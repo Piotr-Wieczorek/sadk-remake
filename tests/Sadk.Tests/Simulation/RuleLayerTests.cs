@@ -17,9 +17,19 @@ namespace Sadk.Tests.Simulation;
 public sealed class RuleLayerTests
 {
     /// <summary>
-    /// The assemblies that declare the game's rules: the engine's and core.game's.
+    /// The assemblies that declare the game's rules: the engine's and core.game's, the presentation rules' too (the engine's
+    /// presentation and core.game's client code).
     /// </summary>
-    static IEnumerable<Assembly> RuleAssemblies() => new[] { typeof(RuleSet).Assembly, typeof(Core.Game.CoreGameMod).Assembly };
+    static IEnumerable<Assembly> RuleAssemblies() => new[]
+    {
+        typeof(RuleSet).Assembly, typeof(Core.Game.CoreGameMod).Assembly,
+        typeof(Sadk.Presentation.Audio.AudioService).Assembly, typeof(Core.Game.Rendering.Audio.CoreGameAudible).Assembly,
+    };
+
+    /// <summary>
+    /// The name of the simulation or presentation rule a type declares, or null.
+    /// </summary>
+    static string? RuleName(Type t) => RuleSet.NameOf(t) ?? PresentationRules.NameOf(t);
 
     /// <summary>
     /// The rule a layer class is for: <c>TRule</c> when the class derives from <see cref="StackedRule{TRule}"/> directly.
@@ -40,7 +50,7 @@ public sealed class RuleLayerTests
     public void EveryGameRuleHasExactlyOneLayerClass()
     {
         var types = RuleAssemblies().SelectMany(a => a.GetTypes()).ToList();
-        var contracts = types.Where(t => RuleSet.NameOf(t) is not null).ToList();
+        var contracts = types.Where(t => RuleName(t) is not null).ToList();
         Assert.True(contracts.Count >= 20, $"{contracts.Count} rules");
         var layers = types.Where(t => t.IsClass && RuleOf(t) is not null).ToList();
         var problems = new List<string>();
@@ -49,7 +59,7 @@ public sealed class RuleLayerTests
             var mine = layers.Where(l => RuleOf(l) == contract).ToList();
             if (mine.Count != 1)
             {
-                problems.Add($"{RuleSet.NameOf(contract)} ({contract.Name}) has {mine.Count} layer classes: {string.Join(", ", mine.Select(l => l.FullName))}");
+                problems.Add($"{RuleName(contract)} ({contract.Name}) has {mine.Count} layer classes: {string.Join(", ", mine.Select(l => l.FullName))}");
                 continue;
             }
             var layer = mine[0];
