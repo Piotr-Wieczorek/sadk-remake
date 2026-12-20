@@ -13,7 +13,7 @@ namespace Sadk.Session.Net;
 /// TinCat does. The remake's own framing, for tests and tools (<c>Sadk.Headless host --transport=tcp</c>); the match transport is
 /// <see cref="UdpLink"/>.
 /// </summary>
-public sealed class TcpLink : INetLink
+public sealed class TcpLink : IListeningLink
 {
     const int HeaderBytes = 2 + 4 + 4;
     const int MaxFrame = 16 << 20;

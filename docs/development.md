@@ -816,7 +816,9 @@ dotnet run --project src/Sadk.Headless -- join --game-folder=src/Sadk.Game --com
   is held, the host loads it, the players get the loaded world as a resync's, and the match goes on from the save's tick.
   With the game as the joined player (`core.game.lan?address=127.0.0.1:<port>&join=true`) this runs the host's load against
   the game.
-- `--transport=tcp` carries the session over the plain TCP link of the tests instead of UDP; `--host=<ip>` is the address
+- `--transport=tcp` carries the session over the plain TCP link of the tests instead of UDP; any other name opens that link
+  of the registry (`engine.udp`, `engine.tcp` or a mod's, `NetLinks`, docs/remake/multiplayer.md §2 "Links"), without the
+  runner's loss options; `--host=<ip>` is the address
   the host binds and the joiner connects to (127.0.0.1). `--loss=<percent>` (`--loss-seed=<n>`) drops that share of the
   datagrams that arrive at this side's socket.
 - `--lan` (both sides) runs the LAN game: the host listens on every network (unless `--host` says) and announces its room

@@ -11,9 +11,9 @@ using SimTestTypes;
 namespace Sadk.Tests.Simulation;
 
 /// <summary>
-/// The player's transport settings commands (game-commands.md §3.4 "Goods"): the priority list <c>0x20021</c> as the
-/// original's <c>EventData</c> of 8-byte <c>{good, rank}</c> entries, its reset <c>0x20022</c>, the distribution weight
-/// <c>0x2001F</c> and its reset <c>0x20020</c>; their codecs, what they change and where the original would not survive them.
+/// The player's transport settings commands (game-commands.md §3.4 "Goods"): the priority list <c>0x20021</c> of
+/// <c>{good, rank}</c> entries, its reset <c>0x20022</c>, the distribution weight <c>0x2001F</c> and its reset <c>0x20020</c>; their
+/// codecs (the remake's form, on the wire too), what they change and where the original would not survive them.
 /// </summary>
 public sealed class TransportSettingsCommandTests
 {
@@ -23,26 +23,24 @@ public sealed class TransportSettingsCommandTests
     static SetTransportPriorities List(params (int Good, int Rank)[] entries) =>
         new(entries.Select(e => new GoodRank(e.Good, e.Rank)).ToArray());
 
-    static byte[] Original(IGameCommand command, uint netId = 0xEFFFFFCC, int slot = 1)
-    {
-        var w = new SimBinaryWriter();
-        Commands.WriteOriginal(w, command, netId, slot);
-        return w.ToArray();
-    }
+    static byte[] OnTheWire(IGameCommand command, uint netId = 0xEFFFFFCC, int slot = 1) =>
+        new Sadk.Session.Net.NetCodec(Commands).Encode(new Sadk.Session.Net.CommandEvent(command) { SenderId = netId, SenderSlot = slot });
+
+    static IGameCommand FromTheWire(byte[] bytes) => ((Sadk.Session.Net.CommandEvent)new Sadk.Session.Net.NetCodec(Commands).Decode(bytes)).Command;
 
     // ── codec ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public void TheFourCommandsTakeTheOriginalsIdsAndEventClasses()
+    public void TheFourCommandsTakeTheOriginalsIds()
     {
         var set = Commands.Of(typeof(SetTransportPriorities));
-        Assert.Equal((0x20021u, OriginalEventClass.EventData), (set.WireId, set.OriginalLayout!.EventClass));
+        Assert.Equal(0x20021u, set.WireId);
         Assert.Equal("Entries:[{Good:i32,Rank:i32}]", set.Shape.Signature);
-        Assert.Equal(OriginalEventClass.EventBase, Commands.Of(typeof(ResetTransportPriorities)).OriginalLayout!.EventClass);
+        Assert.Equal(0x20022u, Commands.Of(typeof(ResetTransportPriorities)).WireId);
         var weight = Commands.Of(typeof(SetDistributionWeight));
-        Assert.Equal(OriginalEventClass.Event3Integer, weight.OriginalLayout!.EventClass);
+        Assert.Equal(0x2001Fu, weight.WireId);
         Assert.Equal("Good:i32,Entry:i32,Weight:f32", weight.Shape.Signature);
-        Assert.Equal(OriginalEventClass.Event1Integer, Commands.Of(typeof(ResetDistribution)).OriginalLayout!.EventClass);
+        Assert.Equal(0x20020u, Commands.Of(typeof(ResetDistribution)).WireId);
         foreach (uint id in new uint[] { 0x2001F, 0x20020, 0x20021, 0x20022 }) Assert.True(Commands.TryGetByOriginal(id, out _));
     }
 
@@ -64,57 +62,47 @@ public sealed class TransportSettingsCommandTests
             Assert.Equal(c, Commands.Decode(Commands.Encode(c)));
     }
 
+    /// <summary>
+    /// The priority list on the wire: the remake's header with the original's id, then the list in the remake's form (a count,
+    /// then each entry's two values), so a ragged list cannot come in (the original's <c>EventData</c> could, and its
+    /// executor S 007844b0 then copied past its vector's end).
+    /// </summary>
     [Fact]
-    public void ThePriorityListIsAnEventDataOfEightBytesPerEntry()
+    public void ThePriorityListTravelsInTheRemakesForm()
     {
-        var bytes = Original(List((0x55e952d3, 4), (0x0c5c945a, 18)));
+        var list = List((0x55e952d3, 4), (0x0c5c945a, 18));
+        var bytes = OnTheWire(list);
         var expected = new byte[]
         {
-            0x10, 0x10, 0x33, 0x33,     // EventData
+            0x01, 0x01, 0xDC, 0x5A,     // the remake's command
             0x21, 0x00, 0x02, 0x00,     // 0x20021
             0xCC, 0xFF, 0xFF, 0xEF,     // sender net id
             0x01, 0x00, 0x00, 0x00,     // sender slot
-            0x00, 0x00, 0x00, 0x00,     // link id
-            0x10, 0x00, 0x00, 0x00,     // byte count: 2 × 8
+            0x15,                       // the block: 21 bytes
+            0xA1, 0x80, 0x08,           // wire id as a varint
+            0x11, 0x02,                 // the fields' block: 17 bytes, two entries
             0xD3, 0x52, 0xE9, 0x55, 0x04, 0x00, 0x00, 0x00,
             0x5A, 0x94, 0x5C, 0x0C, 0x12, 0x00, 0x00, 0x00,
         };
         Assert.Equal(expected, bytes);
-        var back = Commands.ReadOriginal(new SimBinaryReader(bytes));
-        Assert.Equal(List((0x55e952d3, 4), (0x0c5c945a, 18)), back.Command);
-        Assert.Equal((0xEFFFFFCCu, 1), (back.SenderNetId, back.SenderSlot));
-
-        // the empty list: a byte count of 0 and nothing after it
-        var empty = Original(List());
-        Assert.Equal(24, empty.Length);
-        Assert.Equal(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0 }, empty[16..]);
-        Assert.Equal(List(), Commands.ReadOriginal(new SimBinaryReader(empty)).Command);
-
-        // a byte count that is no whole number of entries, or more than there is, is refused
-        var ragged = (byte[])bytes.Clone();
-        ragged[20] = 12;
-        Assert.Throws<InvalidDataException>(() => Commands.ReadOriginal(new SimBinaryReader(ragged)));
-        Assert.Throws<InvalidDataException>(() => Commands.ReadOriginal(new SimBinaryReader(bytes[..^8])));
+        Assert.Equal(list, FromTheWire(bytes));
+        Assert.Equal(List(), FromTheWire(OnTheWire(List())));
+        // a list cut short is refused
+        Assert.Throws<InvalidDataException>(() => FromTheWire(bytes[..^8]));
     }
 
     [Fact]
-    public void TheDistributionCommandsAreIntegerEventsAndTheResetsCarryNoPayload()
+    public void TheDistributionCommandsAndTheResetsRoundTripOnTheWire()
     {
-        Assert.Equal(new byte[]
+        foreach (var c in new IGameCommand[]
+                 {
+                     new SetDistributionWeight(unchecked((int)0xff351463), 1, 0.75f), new ResetDistribution(unchecked((int)0xff351463)),
+                     new ResetTransportPriorities(), new SetDistributionWeight(5, 0, float.NaN),
+                 })
         {
-            0x30, 0x30, 0x11, 0x11, 0x1F, 0x00, 0x02, 0x00, 0x07, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
-            0x63, 0x14, 0x35, 0xFF,     // good id 0xff351463
-            0x01, 0x00, 0x00, 0x00,     // entry 1
-            0x00, 0x00, 0x40, 0x3F,     // 0.75f
-        }, Original(new SetDistributionWeight(unchecked((int)0xff351463), 1, 0.75f), 7, 2));
-        Assert.Equal(new byte[] { 0x10, 0x10, 0x11, 0x11, 0x20, 0x00, 0x02, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0x63, 0x14, 0x35, 0xFF },
-                     Original(new ResetDistribution(unchecked((int)0xff351463)), 0, 0));
-        Assert.Equal(new byte[] { 0x01, 0x01, 0x00, 0x00, 0x22, 0x00, 0x02, 0x00, 0, 0, 0, 0, 0, 0, 0, 0 },
-                     Original(new ResetTransportPriorities(), 0, 0));
-        foreach (var c in new IGameCommand[] { new SetDistributionWeight(5, 0, float.NaN), new ResetDistribution(5), new ResetTransportPriorities() })
-        {
-            var back = Commands.ReadOriginal(new SimBinaryReader(Original(c))).Command;
-            Assert.Equal(Commands.Encode(c), Commands.Encode(back));
+            var bytes = OnTheWire(c, 7, 2);
+            Assert.Equal(Commands.Of(c).WireId, BitConverter.ToUInt32(bytes, 4));
+            Assert.Equal(Commands.Encode(c), Commands.Encode(FromTheWire(bytes)));
         }
     }
 

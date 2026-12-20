@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- a mod that opens the network session: a session message of its own (more in later items of api-42) -->
+  <PropertyGroup>
+    <TargetFramework>$(SadkTargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- the engine and the session come from the game: a mod never ships them -->
+    <ProjectReference Include="../../../src/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Sadk.Session/Sadk.Session.csproj" Private="false" />
+  </ItemGroup>
+</Project>

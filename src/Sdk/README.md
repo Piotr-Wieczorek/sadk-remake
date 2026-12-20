@@ -2324,6 +2324,64 @@ public void OnLoad(ModContext ctx)
 `docs/remake/mods.md` §14.5 lists every registry with its key. What is not a registry entry (a shader global, an input
 action, an event subscription) is still handed to `ctx.Own`.
 
+### The network session (since 0.4)
+
+What changes the game in a network match is a command (above); the session around it opens for mods as well
+(`docs/remake/multiplayer.md` §5).
+
+**Session messages.** A room's or a match's talk outside the lockstep (a vote, a pause request, a ready check of your
+own) is a session message: a record of yours, registered with who may send it, that reaches the other players at once
+and changes no simulation state.
+
+```csharp
+public sealed record PauseVote(bool Yes);
+
+public void OnLoad(ModContext ctx) =>
+    ctx.Register(SessionMessages.Registry, "mymod.pauseVote", SessionMessageType.Of<PauseVote>(EventSender.SlotOwner));
+
+// a match part of yours: the network match offers the messages as a service (none offline); the part's undo ends the
+// subscription
+ctx.Register(MatchParts.Registry, "mymod.votes", c =>
+    c.Services.Get<ISessionMessages>()?.On<PauseVote>((vote, slot) => Count(vote.Yes, slot)));
+
+// to everyone, yourself included; Send(message, slot) to one player
+c.Services.Get<ISessionMessages>()?.Send(new PauseVote(true));
+```
+
+- The record is written by its fields as a command's are (numbers, strings, enums, lists, nested records); a field added
+  at the end with a default reads from a peer that does not have it yet.
+- `EventSender.SlotOwner`: a player who holds a slot sends it, and the handler gets that slot, taken from the
+  connection, never from what the peer wrote. `EventSender.Host`: only the host. `EventSender.Connection`: anyone
+  connected. A message its sender may not send, or of a name a peer does not know, is dropped with a notice.
+- Handlers run on the main thread in the order the messages arrived. The name is the message's identity on the wire
+  (its hash), so start it with your mod's id.
+
+**Links and transports.** A session runs on a link (`INetLink`: the host in the middle, every message stamped with the
+connection it came on). The engine's are `NetLinks.Udp` and `NetLinks.Tcp`; yours (another platform's relay, a test
+network) is a `NetLinkKind` in `NetLinks.Registry`. Registered under `engine.udp`, it carries the LAN's rooms; under a name
+of its own, the headless runner opens it with `--transport=<name>`. Implement `IListeningLink` to name your port and
+`IRejoinLink` to give your matches the reconnect and the host change.
+
+```csharp
+ctx.Register(NetLinks.Registry, NetLinks.Udp, new NetLinkKind(
+    l => MyLink.Listen(l.Address, l.Port, l.AcceptRemote),
+    c => MyLink.Connect(c.Host)));
+```
+
+A match's commands reach the simulation through a transport (`ICommandTransport`: offline, a replay's, the network
+session). Every entry of `CommandTransports.Registry` gets the one chosen and returns the one the match runs on: derive from
+`CommandTransportWrapper` to record, filter or delay, return `r.Transport` to stay out of a match.
+
+```csharp
+ctx.Register(CommandTransports.Registry, "mymod.recorder", new CommandTransportKind(r => new Recorder(r.Transport)));
+
+sealed class Recorder(ICommandTransport inner) : CommandTransportWrapper(inner)
+{
+    public override SubmitResult Submit(int sender, IGameCommand command) { Write(sender, command); return base.Submit(sender, command); }
+}
+```
+
+
 ### The map editor's kinds
 
 The map editor's kinds are entries too, core.mapeditor's registered as yours are (`tests/TestMods/EditorKindsMod` has one
@@ -3617,8 +3675,15 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Sadk.Presentation.Ui`: `CursorMode`, `CursorState`, `GoodSlot`, `IPreparingView` (since 0.3), `UiCursor`,
   `UiCursorDef`, `UiCursors`, `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`, `UiRadialMenu`, `UiTextBlock`,
   `UiTips.Providers` (since 0.4), `UiWidgetKinds` (since 0.4)
-- `Sadk.Session`: `AskedAnswer<TQuery, TResult>`, `Questions` (since 0.3), `StandingAnswers`,
-  `WatchedAnswer<TQuery, TResult>`
+- `Sadk.Session`: `AskedAnswer<TQuery, TResult>`, `CommandTransportKind` (since 0.4),
+  `CommandTransportRequest` (since 0.4), `CommandTransportWrapper` (since 0.4), `CommandTransports` (since 0.4),
+  `ICommandTransport` (since 0.4), `NetTickState` (since 0.4), `Questions` (since 0.3), `ScheduledCommand` (since 0.4),
+  `StandingAnswers`, `SubmitResult` (since 0.4), `WatchedAnswer<TQuery, TResult>`
+- `Sadk.Session.Net`: `EventSender` (since 0.4), `IListeningLink` (since 0.4), `INetLink` (since 0.4),
+  `IRejoinLink` (since 0.4), `ISessionMessages` (since 0.4), `LinkPath` (since 0.4), `NetChannel` (since 0.4),
+  `NetIds` (since 0.4), `NetLinkConnect` (since 0.4), `NetLinkEvent` (since 0.4), `NetLinkEventKind` (since 0.4),
+  `NetLinkKind` (since 0.4), `NetLinkListen` (since 0.4), `NetLinks` (since 0.4), `SessionMessageReceived` (since 0.4),
+  `SessionMessageType` (since 0.4), `SessionMessages` (since 0.4)
 
 ## Rules that keep the game stable
 

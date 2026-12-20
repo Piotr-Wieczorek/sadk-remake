@@ -68,6 +68,12 @@ public static class NetEventIds
     public const uint RejoinKeys = 0x3f007;
 
     /// <summary>
+    /// The remake's (docs/remake/multiplayer.md §2 "The slot's values"): a player's values of its own slot
+    /// (<see cref="SlotValuesEvent"/>) to the host.
+    /// </summary>
+    public const uint SlotValues = 0x3f008;
+
+    /// <summary>
     /// Whether the id is a session event (handled by the session, <c>HandleEvent</c> S 0040e560), not a game command.
     /// </summary>
     public static bool IsSession(uint type) => type is >= 0x30001 and <= 0x3ffff;
@@ -124,6 +130,16 @@ public static class NetClassTags
     /// The remake's: <see cref="RejoinKeysEvent"/>.
     /// </summary>
     public const uint RemakeRejoinKeys = 0x5adc0205;
+
+    /// <summary>
+    /// The remake's: <see cref="SlotValuesEvent"/>.
+    /// </summary>
+    public const uint RemakeSlotValues = 0x5adc0206;
+
+    /// <summary>
+    /// The remake's: a mod's session message (<see cref="SessionMessageEvent"/>); the header's type is the message name's wire id.
+    /// </summary>
+    public const uint RemakeSessionMessage = 0x5adc0301;
 }
 
 /// <summary>
@@ -313,7 +329,7 @@ public sealed class GameInformationEvent(uint type, SessionDescription descripti
     public SessionDescription Description = description;
 
     public override uint ClassTag => Description.Setup is null && Description.MatchSettings is null && Description.Needs is null
-        && Description.Save is null && Description.AutosaveSeconds == 0
+        && Description.Save is null && Description.AutosaveSeconds == 0 && !Description.HasSlotValues
         ? NetClassTags.EventGameInformation : NetClassTags.RemakeGameInformation;
 
     internal override void WritePayload(SimBinaryWriter w)
@@ -417,10 +433,40 @@ public sealed class RejoinKeysEvent(uint type, IReadOnlyList<(NetGuid Guid, byte
     internal static RejoinKeysEvent Read(uint type, SimBinaryReader r)
     {
         int count = r.Count(20 + KeyBytes);
-        if (count > SessionDescription.SlotCount) throw r.Fail($"{count} rejoin keys for {SessionDescription.SlotCount} slots");
+        if (count > SessionDescription.MaxSlots) throw r.Fail($"{count} rejoin keys for at most {SessionDescription.MaxSlots} slots");
         var keys = new List<(NetGuid, byte[])>(count);
         for (int i = 0; i < count; i++) keys.Add((NetWire.Guid(r), r.Bytes(KeyBytes)));
         return new RejoinKeysEvent(type, keys);
+    }
+}
+
+/// <summary>
+/// The remake's slot values (<see cref="NetEventIds.SlotValues"/>, docs/remake/multiplayer.md §2 "The slot's values"): a player's
+/// values of its own slot, by name, to the host, which sets them on the sender's slot (taken from the link) and sends the
+/// description.
+/// </summary>
+public sealed class SlotValuesEvent(IReadOnlyList<(string Name, string Value)> values) : NetEvent(NetEventIds.SlotValues)
+{
+    public IReadOnlyList<(string Name, string Value)> Values = values;
+    public override uint ClassTag => NetClassTags.RemakeSlotValues;
+
+    internal override void WritePayload(SimBinaryWriter w)
+    {
+        w.VarUInt((ulong)Values.Count);
+        foreach (var (name, value) in Values)
+        {
+            w.String(name);
+            w.String(value);
+        }
+    }
+
+    internal static SlotValuesEvent Read(SimBinaryReader r)
+    {
+        int count = r.Count(2);
+        if (count > SessionDescription.MaxSlotValues) throw r.Fail($"{count} values in one slot (at most {SessionDescription.MaxSlotValues})");
+        var values = new (string, string)[count];
+        for (int i = 0; i < count; i++) values[i] = (r.String() ?? "", r.String() ?? "");
+        return new SlotValuesEvent(values);
     }
 }
 
@@ -483,9 +529,10 @@ public enum StateHashKind : byte
 }
 
 /// <summary>
-/// A game command on the wire: in the original's form of its event class (<see cref="CommandRegistry.WriteOriginal"/>)
-/// when it has an original id, else in the remake's (<see cref="NetClassTags.RemakeCommand"/>: the header, then the
-/// remake's encoding as a block).
+/// A game command on the wire, every one in the remake's form (<see cref="NetClassTags.RemakeCommand"/>: the header with the
+/// command's wire id, then <see cref="CommandRegistry.Write"/> as a block), whether the original has it or a mod adds it
+/// (docs/remake/multiplayer.md §2 "One wire form"; the original's per-class layouts of game-commands.md §2.2 are gone with
+/// crossplay).
 /// </summary>
 public sealed class CommandEvent(IGameCommand command) : NetEvent(0)
 {
@@ -498,9 +545,14 @@ public sealed class CommandEvent(IGameCommand command) : NetEvent(0)
 /// The event codec: <c>NComm_Event_WriteToStream</c> S 004201f0 and the factory <c>NComm_Event_CreateFromStream</c>
 /// S 00420540.
 /// </summary>
-public sealed class NetCodec(CommandRegistry commands)
+public sealed class NetCodec(CommandRegistry commands, SessionMessageTable? messages = null)
 {
     public CommandRegistry Commands => commands;
+
+    /// <summary>
+    /// The session message types this codec writes and reads (<see cref="SessionMessages"/>).
+    /// </summary>
+    public SessionMessageTable Messages { get; } = messages ?? SessionMessageTable.Empty;
 
     /// <summary>
     /// Writes an event: class tag, type id, sender net id, sender slot, payload.
@@ -510,16 +562,24 @@ public sealed class NetCodec(CommandRegistry commands)
         if (e is CommandEvent c)
         {
             var type = commands.Of(c.Command);
-            if (type.Original is not null && type.OriginalLayout is not null)
-            {
-                commands.WriteOriginal(w, c.Command, c.SenderId, c.SenderSlot);
-                return;
-            }
             w.UInt32(NetClassTags.RemakeCommand);
             w.UInt32(type.WireId);
             w.UInt32(c.SenderId);
             w.Int32(c.SenderSlot);
             w.Block(commands.Encode(c.Command));
+            return;
+        }
+        if (e is SessionMessageEvent m)
+        {
+            if (!Messages.TryGet(m.Message.GetType(), out _, out uint wire) || !Messages.TryGet(wire, out _, out _, out var shape))
+                throw new InvalidOperationException($"{m.Message.GetType().FullName} is no session message of this session (SessionMessages.Registry)");
+            w.UInt32(NetClassTags.RemakeSessionMessage);
+            w.UInt32(wire);
+            w.UInt32(m.SenderId);
+            w.Int32(m.SenderSlot);
+            var fields = new SimBinaryWriter();
+            shape.Write(fields, m.Message);
+            w.Block(fields.Written);
             return;
         }
         w.UInt32(e.ClassTag);
@@ -557,11 +617,19 @@ public sealed class NetCodec(CommandRegistry commands)
             if (commands.Of(command).WireId != wire) throw r.Fail($"command 0x{wire:x8} decodes as another command");
             return new CommandEvent(command) { Type = wire, SenderId = sender, SenderSlot = slot };
         }
-        if (!NetEventIds.IsSession(type))
+        if (tag == NetClassTags.RemakeSessionMessage)
         {
-            var original = commands.ReadOriginal(r);
-            return new CommandEvent(original.Command) { Type = type, SenderId = original.SenderNetId, SenderSlot = original.SenderSlot };
+            r.Skip(8);
+            uint sender = r.UInt32();
+            int slot = r.Int32();
+            var fields = r.Block();
+            if (!Messages.TryGet(type, out var name, out var kind, out var shape))
+                throw r.Fail($"no session message has the wire id 0x{type:x8} (a mod this peer does not have?)");
+            return new SessionMessageEvent(name, shape.Read(fields, versioned: true)) { SenderId = sender, SenderSlot = slot, Sender = kind.Sender };
         }
+        // a game command in an original class (protocol 5 and before): refused, commands travel in the remake's form
+        if (!NetEventIds.IsSession(type))
+            throw r.Fail($"a command in the original's form (class 0x{tag:x8}, id 0x{type:x5}); commands travel in the remake's form");
         r.Skip(8);
         uint senderId = r.UInt32();
         int senderSlot = r.Int32();
@@ -582,6 +650,7 @@ public sealed class NetCodec(CommandRegistry commands)
             NetClassTags.RemakeUserReJoinGame => new RejoinEvent(NetWire.Guid(r), r.Int32(), r.Int32(), NetTickCheck.Read(r), r.Bytes(RejoinEvent.SecretBytes)),
             NetClassTags.RemakeRejoinKeys => RejoinKeysEvent.Read(type, r),
             NetClassTags.RemakePeerAddresses => ReadPeerAddresses(r),
+            NetClassTags.RemakeSlotValues => SlotValuesEvent.Read(r),
             _ => throw new InvalidDataException($"unknown event class 0x{tag:x8} (type 0x{type:x5})"),
         };
         e.Type = type;

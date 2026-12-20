@@ -14013,6 +14013,180 @@ System.Void Sadk.Session.AskedAnswer<TQuery, TResult>.Clear()
 TQuery? Sadk.Session.AskedAnswer<TQuery, TResult>.Answered { get; }
 TQuery? Sadk.Session.AskedAnswer<TQuery, TResult>.Question { get; }
 TResult? Sadk.Session.AskedAnswer<TQuery, TResult>.Last { get; }
+type sealed record Sadk.Session.CommandTransportKind : System.IEquatable<Sadk.Session.CommandTransportKind>
+Sadk.Session.CommandTransportKind.ctor(System.Func<Sadk.Session.CommandTransportRequest, Sadk.Session.ICommandTransport> Wrap)
+System.Func<Sadk.Session.CommandTransportRequest, Sadk.Session.ICommandTransport> Sadk.Session.CommandTransportKind.Wrap { get; init; }
+type sealed record Sadk.Session.CommandTransportRequest : System.IEquatable<Sadk.Session.CommandTransportRequest>
+Sadk.Engine.Simulation.MatchSetup Sadk.Session.CommandTransportRequest.Setup { get; init; }
+Sadk.Session.CommandTransportRequest.ctor(Sadk.Session.ICommandTransport Transport, Sadk.Engine.Simulation.MatchSetup Setup, System.Int32 LocalSlot)
+Sadk.Session.ICommandTransport Sadk.Session.CommandTransportRequest.Transport { get; init; }
+System.Int32 Sadk.Session.CommandTransportRequest.LocalSlot { get; init; }
+type abstract class Sadk.Session.CommandTransportWrapper : Sadk.Session.ICommandTransport
+Sadk.Session.ICommandTransport Sadk.Session.CommandTransportWrapper.Inner { get; }
+protected Sadk.Session.CommandTransportWrapper.ctor(Sadk.Session.ICommandTransport inner)
+virtual Sadk.Session.SubmitResult Sadk.Session.CommandTransportWrapper.Submit(System.Int32 sender, Sadk.Engine.Simulation.IGameCommand command)
+virtual System.Boolean Sadk.Session.CommandTransportWrapper.CanAdvance(Sadk.Session.NetTickState state)
+virtual System.Boolean Sadk.Session.CommandTransportWrapper.Local { get; }
+virtual System.String? Sadk.Session.CommandTransportWrapper.Hang { get; }
+virtual System.String? Sadk.Session.CommandTransportWrapper.Waiting { get; }
+virtual System.Void Sadk.Session.CommandTransportWrapper.EndNetTick(Sadk.Session.NetTickState state, Sadk.Engine.Simulation.NetTickCheck check)
+virtual System.Void Sadk.Session.CommandTransportWrapper.Pump(Sadk.Session.NetTickState state)
+virtual System.Void Sadk.Session.CommandTransportWrapper.Start(Sadk.Session.NetTickState state, Sadk.Engine.Simulation.NetTickCheck check)
+virtual System.Void Sadk.Session.CommandTransportWrapper.TakeBoundaryCommands(Sadk.Session.NetTickState state, System.Collections.Generic.ICollection<Sadk.Session.ScheduledCommand> into)
+virtual System.Void Sadk.Session.CommandTransportWrapper.TakeGapCommands(Sadk.Session.NetTickState state, System.Collections.Generic.ICollection<Sadk.Session.ScheduledCommand> into)
+type static class Sadk.Session.CommandTransports
+static Sadk.Session.ICommandTransport Sadk.Session.CommandTransports.Apply(Sadk.Session.ICommandTransport transport, Sadk.Engine.Simulation.MatchSetup setup, System.Int32 localSlot)
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Session.CommandTransportKind> Sadk.Session.CommandTransports.Registry
+type interface Sadk.Session.ICommandTransport
+Sadk.Session.SubmitResult Sadk.Session.ICommandTransport.Submit(System.Int32 sender, Sadk.Engine.Simulation.IGameCommand command)
+System.Boolean Sadk.Session.ICommandTransport.CanAdvance(Sadk.Session.NetTickState state)
+System.Boolean Sadk.Session.ICommandTransport.Local { get; }
+System.String? Sadk.Session.ICommandTransport.Hang { get; }
+System.String? Sadk.Session.ICommandTransport.Waiting { get; }
+System.Void Sadk.Session.ICommandTransport.EndNetTick(Sadk.Session.NetTickState state, Sadk.Engine.Simulation.NetTickCheck check)
+System.Void Sadk.Session.ICommandTransport.Pump(Sadk.Session.NetTickState state)
+System.Void Sadk.Session.ICommandTransport.Start(Sadk.Session.NetTickState state, Sadk.Engine.Simulation.NetTickCheck check)
+System.Void Sadk.Session.ICommandTransport.TakeBoundaryCommands(Sadk.Session.NetTickState state, System.Collections.Generic.ICollection<Sadk.Session.ScheduledCommand> into)
+System.Void Sadk.Session.ICommandTransport.TakeGapCommands(Sadk.Session.NetTickState state, System.Collections.Generic.ICollection<Sadk.Session.ScheduledCommand> into)
+type enum Sadk.Session.Net.EventSender : System.Byte
+enum Sadk.Session.Net.EventSender.Connection = 1
+enum Sadk.Session.Net.EventSender.Host = 0
+enum Sadk.Session.Net.EventSender.SlotOwner = 2
+type interface Sadk.Session.Net.IListeningLink : Sadk.Session.Net.INetLink, System.IDisposable
+System.Int32 Sadk.Session.Net.IListeningLink.Port { get; }
+type interface Sadk.Session.Net.INetLink : System.IDisposable
+System.Boolean Sadk.Session.Net.INetLink.IsHost { get; }
+System.Boolean Sadk.Session.Net.INetLink.TryReceive(out Sadk.Session.Net.NetLinkEvent report)
+System.Collections.Generic.IReadOnlyCollection<System.UInt32> Sadk.Session.Net.INetLink.Users { get; }
+System.Int32 Sadk.Session.Net.INetLink.LatencyMs(System.UInt32 user)
+System.UInt32 Sadk.Session.Net.INetLink.LocalId { get; }
+System.Void Sadk.Session.Net.INetLink.Disconnect(System.UInt32 user)
+System.Void Sadk.Session.Net.INetLink.Ping()
+System.Void Sadk.Session.Net.INetLink.Send(System.UInt32 to, Sadk.Session.Net.NetChannel channel, System.ReadOnlySpan<System.Byte> data)
+default System.Void Sadk.Session.Net.INetLink.CloseSession()
+type interface Sadk.Session.Net.IRejoinLink : Sadk.Session.Net.INetLink, System.IDisposable
+Sadk.Session.Net.INetLink Sadk.Session.Net.IRejoinLink.BecomeHost()
+Sadk.Session.Net.LinkPath Sadk.Session.Net.IRejoinLink.HostPath { get; }
+System.Net.IPEndPoint? Sadk.Session.Net.IRejoinLink.HostEndPoint { get; }
+System.Net.IPEndPoint? Sadk.Session.Net.IRejoinLink.OutsideEndPoint { get; }
+System.Void Sadk.Session.Net.IRejoinLink.Rejoin(System.Net.IPEndPoint host, Sadk.Session.Net.LinkPath path)
+type interface Sadk.Session.Net.ISessionMessages
+System.Boolean Sadk.Session.Net.ISessionMessages.Send(System.Object message)
+System.Boolean Sadk.Session.Net.ISessionMessages.Send(System.Object message, System.Int32 slot)
+System.IDisposable Sadk.Session.Net.ISessionMessages.On<T>(System.Action<T, System.Int32> handler)
+System.IDisposable Sadk.Session.Net.ISessionMessages.OnAny(System.Action<Sadk.Session.Net.SessionMessageReceived> handler)
+Sadk.Session.Net.INetLink Sadk.Session.Net.LadderLink.BecomeHost()
+System.Boolean Sadk.Session.Net.LadderLink.TryReceive(out Sadk.Session.Net.NetLinkEvent e)
+System.Int32 Sadk.Session.Net.LadderLink.LatencyMs(System.UInt32 user)
+System.Void Sadk.Session.Net.LadderLink.CloseSession()
+System.Void Sadk.Session.Net.LadderLink.Disconnect(System.UInt32 user)
+System.Void Sadk.Session.Net.LadderLink.Ping()
+System.Void Sadk.Session.Net.LadderLink.Rejoin(System.Net.IPEndPoint host, Sadk.Session.Net.LinkPath path)
+System.Void Sadk.Session.Net.LadderLink.Send(System.UInt32 to, Sadk.Session.Net.NetChannel channel, System.ReadOnlySpan<System.Byte> data)
+type enum Sadk.Session.Net.LinkPath : System.Byte
+enum Sadk.Session.Net.LinkPath.Direct = 2
+enum Sadk.Session.Net.LinkPath.Lan = 1
+enum Sadk.Session.Net.LinkPath.Punched = 3
+enum Sadk.Session.Net.LinkPath.Relayed = 4
+enum Sadk.Session.Net.LinkPath.Unknown = 0
+System.Boolean Sadk.Session.Net.LoopbackLink.TryReceive(out Sadk.Session.Net.NetLinkEvent report)
+System.Int32 Sadk.Session.Net.LoopbackLink.LatencyMs(System.UInt32 user)
+System.Void Sadk.Session.Net.LoopbackLink.Disconnect(System.UInt32 user)
+System.Void Sadk.Session.Net.LoopbackLink.Ping()
+System.Void Sadk.Session.Net.LoopbackLink.Send(System.UInt32 to, Sadk.Session.Net.NetChannel channel, System.ReadOnlySpan<System.Byte> data)
+type enum Sadk.Session.Net.NetChannel : System.UInt16
+enum Sadk.Session.Net.NetChannel.ClientPackage = 1001
+enum Sadk.Session.Net.NetChannel.File = 1003
+enum Sadk.Session.Net.NetChannel.Immediate = 1000
+enum Sadk.Session.Net.NetChannel.MergedPackage = 1002
+enum Sadk.Session.Net.NetChannel.Redundant = 1004
+type static class Sadk.Session.Net.NetIds
+const System.UInt32 Sadk.Session.Net.NetIds.All = 4026531805
+const System.UInt32 Sadk.Session.Net.NetIds.Host = 4026531788
+const System.UInt32 Sadk.Session.Net.NetIds.None = 4026531822
+type sealed record Sadk.Session.Net.NetLinkConnect : System.IEquatable<Sadk.Session.Net.NetLinkConnect>
+Sadk.Session.Net.LinkPath Sadk.Session.Net.NetLinkConnect.Path { get; init; }
+Sadk.Session.Net.NetLinkConnect.ctor(System.Net.IPEndPoint Host, Sadk.Session.Net.LinkPath Path = 0, System.TimeSpan? Wait = null)
+System.Net.IPEndPoint Sadk.Session.Net.NetLinkConnect.Host { get; init; }
+System.TimeSpan? Sadk.Session.Net.NetLinkConnect.Wait { get; init; }
+type record struct Sadk.Session.Net.NetLinkEvent : System.IEquatable<Sadk.Session.Net.NetLinkEvent>
+Sadk.Session.Net.NetChannel Sadk.Session.Net.NetLinkEvent.Channel { get; init; }
+Sadk.Session.Net.NetLinkEvent.ctor(Sadk.Session.Net.NetLinkEventKind Kind, System.UInt32 From, Sadk.Session.Net.NetChannel Channel = 0, System.Byte[]? Data = null, System.String? Reason = null)
+Sadk.Session.Net.NetLinkEventKind Sadk.Session.Net.NetLinkEvent.Kind { get; init; }
+System.Byte[]? Sadk.Session.Net.NetLinkEvent.Data { get; init; }
+System.String? Sadk.Session.Net.NetLinkEvent.Reason { get; init; }
+System.UInt32 Sadk.Session.Net.NetLinkEvent.From { get; init; }
+type enum Sadk.Session.Net.NetLinkEventKind : System.Byte
+enum Sadk.Session.Net.NetLinkEventKind.Connected = 1
+enum Sadk.Session.Net.NetLinkEventKind.Disconnected = 2
+enum Sadk.Session.Net.NetLinkEventKind.Received = 0
+type sealed record Sadk.Session.Net.NetLinkKind : System.IEquatable<Sadk.Session.Net.NetLinkKind>
+Sadk.Session.Net.NetLinkKind.ctor(System.Func<Sadk.Session.Net.NetLinkListen, Sadk.Session.Net.INetLink> Listen, System.Func<Sadk.Session.Net.NetLinkConnect, Sadk.Session.Net.INetLink> Connect)
+System.Func<Sadk.Session.Net.NetLinkConnect, Sadk.Session.Net.INetLink> Sadk.Session.Net.NetLinkKind.Connect { get; init; }
+System.Func<Sadk.Session.Net.NetLinkListen, Sadk.Session.Net.INetLink> Sadk.Session.Net.NetLinkKind.Listen { get; init; }
+type sealed record Sadk.Session.Net.NetLinkListen : System.IEquatable<Sadk.Session.Net.NetLinkListen>
+Sadk.Session.Net.NetLinkListen.ctor(System.Net.IPAddress Address, System.Int32 Port, System.Func<System.Net.IPEndPoint, System.Boolean>? AcceptRemote = null)
+System.Func<System.Net.IPEndPoint, System.Boolean>? Sadk.Session.Net.NetLinkListen.AcceptRemote { get; init; }
+System.Int32 Sadk.Session.Net.NetLinkListen.Port { get; init; }
+System.Net.IPAddress Sadk.Session.Net.NetLinkListen.Address { get; init; }
+type static class Sadk.Session.Net.NetLinks
+const System.String Sadk.Session.Net.NetLinks.Tcp = "engine.tcp"
+const System.String Sadk.Session.Net.NetLinks.Udp = "engine.udp"
+static Sadk.Session.Net.NetLinkKind? Sadk.Session.Net.NetLinks.BuiltIn(System.String name)
+static Sadk.Session.Net.NetLinkKind? Sadk.Session.Net.NetLinks.For(System.String name)
+static System.Collections.Generic.IReadOnlyList<System.String> Sadk.Session.Net.NetLinks.Names { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Session.Net.NetLinkKind> Sadk.Session.Net.NetLinks.Registry
+Sadk.Session.SubmitResult Sadk.Session.Net.NetSession.Submit(System.Int32 sender, Sadk.Engine.Simulation.IGameCommand command)
+System.Boolean Sadk.Session.Net.NetSession.CanAdvance(Sadk.Session.NetTickState tick)
+System.Boolean Sadk.Session.Net.NetSession.Send(System.Object message)
+System.Boolean Sadk.Session.Net.NetSession.Send(System.Object message, System.Int32 slot)
+System.IDisposable Sadk.Session.Net.NetSession.On<T>(System.Action<T, System.Int32> handler)
+System.IDisposable Sadk.Session.Net.NetSession.OnAny(System.Action<Sadk.Session.Net.SessionMessageReceived> handler)
+System.Void Sadk.Session.Net.NetSession.EndNetTick(Sadk.Session.NetTickState tick, Sadk.Engine.Simulation.NetTickCheck checksum)
+System.Void Sadk.Session.Net.NetSession.Pump(Sadk.Session.NetTickState tick)
+System.Void Sadk.Session.Net.NetSession.Start(Sadk.Session.NetTickState tick, Sadk.Engine.Simulation.NetTickCheck checksum)
+System.Void Sadk.Session.Net.NetSession.TakeBoundaryCommands(Sadk.Session.NetTickState tick, System.Collections.Generic.ICollection<Sadk.Session.ScheduledCommand> into)
+System.Void Sadk.Session.Net.NetSession.TakeGapCommands(Sadk.Session.NetTickState tick, System.Collections.Generic.ICollection<Sadk.Session.ScheduledCommand> into)
+type sealed record Sadk.Session.Net.SessionMessageReceived : System.IEquatable<Sadk.Session.Net.SessionMessageReceived>
+Sadk.Session.Net.SessionMessageReceived.ctor(System.String Name, System.Object Message, System.Int32 SenderSlot, System.Int32 SenderPlayer)
+System.Int32 Sadk.Session.Net.SessionMessageReceived.SenderPlayer { get; init; }
+System.Int32 Sadk.Session.Net.SessionMessageReceived.SenderSlot { get; init; }
+System.Object Sadk.Session.Net.SessionMessageReceived.Message { get; init; }
+System.String Sadk.Session.Net.SessionMessageReceived.Name { get; init; }
+type sealed class Sadk.Session.Net.SessionMessageType
+Sadk.Session.Net.EventSender Sadk.Session.Net.SessionMessageType.Sender { get; }
+System.Type Sadk.Session.Net.SessionMessageType.Record { get; }
+static Sadk.Session.Net.SessionMessageType Sadk.Session.Net.SessionMessageType.Of<T>(Sadk.Session.Net.EventSender sender = 2)
+type static class Sadk.Session.Net.SessionMessages
+static System.UInt32 Sadk.Session.Net.SessionMessages.WireId(System.String name)
+static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Session.Net.SessionMessageType> Sadk.Session.Net.SessionMessages.Registry
+System.Boolean Sadk.Session.Net.TcpLink.TryReceive(out Sadk.Session.Net.NetLinkEvent report)
+System.Int32 Sadk.Session.Net.TcpLink.LatencyMs(System.UInt32 user)
+System.Void Sadk.Session.Net.TcpLink.Disconnect(System.UInt32 user)
+System.Void Sadk.Session.Net.TcpLink.Ping()
+System.Void Sadk.Session.Net.TcpLink.Send(System.UInt32 to, Sadk.Session.Net.NetChannel channel, System.ReadOnlySpan<System.Byte> data)
+Sadk.Session.Net.INetLink Sadk.Session.Net.UdpLink.BecomeHost()
+System.Boolean Sadk.Session.Net.UdpLink.TryReceive(out Sadk.Session.Net.NetLinkEvent report)
+System.Int32 Sadk.Session.Net.UdpLink.LatencyMs(System.UInt32 user)
+System.Void Sadk.Session.Net.UdpLink.CloseSession()
+System.Void Sadk.Session.Net.UdpLink.Disconnect(System.UInt32 user)
+System.Void Sadk.Session.Net.UdpLink.Ping()
+System.Void Sadk.Session.Net.UdpLink.Rejoin(System.Net.IPEndPoint host, Sadk.Session.Net.LinkPath path)
+System.Void Sadk.Session.Net.UdpLink.Send(System.UInt32 to, Sadk.Session.Net.NetChannel channel, System.ReadOnlySpan<System.Byte> data)
+type record struct Sadk.Session.NetTickState : System.IEquatable<Sadk.Session.NetTickState>
+Sadk.Session.NetTickState.ctor(System.Int32 Tick, System.Int32 NetTick, System.Int32 SubTick, System.Int32 TicksPerNetTick)
+System.Boolean Sadk.Session.NetTickState.NextTickClosesNetTick { get; }
+System.Int32 Sadk.Session.NetTickState.NetTick { get; init; }
+System.Int32 Sadk.Session.NetTickState.SubTick { get; init; }
+System.Int32 Sadk.Session.NetTickState.Tick { get; init; }
+System.Int32 Sadk.Session.NetTickState.TicksPerNetTick { get; init; }
+Sadk.Session.SubmitResult Sadk.Session.OfflineTransport.Submit(System.Int32 sender, Sadk.Engine.Simulation.IGameCommand command)
+System.Boolean Sadk.Session.OfflineTransport.CanAdvance(Sadk.Session.NetTickState state)
+System.Void Sadk.Session.OfflineTransport.EndNetTick(Sadk.Session.NetTickState state, Sadk.Engine.Simulation.NetTickCheck check)
+System.Void Sadk.Session.OfflineTransport.Pump(Sadk.Session.NetTickState state)
+System.Void Sadk.Session.OfflineTransport.Start(Sadk.Session.NetTickState state, Sadk.Engine.Simulation.NetTickCheck check)
+System.Void Sadk.Session.OfflineTransport.TakeBoundaryCommands(Sadk.Session.NetTickState state, System.Collections.Generic.ICollection<Sadk.Session.ScheduledCommand> into)
+System.Void Sadk.Session.OfflineTransport.TakeGapCommands(Sadk.Session.NetTickState state, System.Collections.Generic.ICollection<Sadk.Session.ScheduledCommand> into)
 type sealed class Sadk.Session.Questions
 Sadk.Session.Questions.ctor(System.Func<Sadk.Session.ISimHost?> host, System.Func<Sadk.Engine.Simulation.IWorldView> world)
 System.Int32 Sadk.Session.Questions.Waiting { get; }
@@ -14020,6 +14194,17 @@ System.Void Sadk.Session.Questions.Ask<TResult>(Sadk.Engine.Simulation.ReadModel
 System.Void Sadk.Session.Questions.Ask<TResult>(System.Func<Sadk.Engine.Simulation.IWorldView, TResult?> read, System.Action<TResult?> then)
 System.Void Sadk.Session.Questions.Clear()
 System.Void Sadk.Session.Questions.Take()
+Sadk.Session.SubmitResult Sadk.Session.ReplayTransport.Submit(System.Int32 sender, Sadk.Engine.Simulation.IGameCommand command)
+System.Boolean Sadk.Session.ReplayTransport.CanAdvance(Sadk.Session.NetTickState state)
+System.Void Sadk.Session.ReplayTransport.EndNetTick(Sadk.Session.NetTickState state, Sadk.Engine.Simulation.NetTickCheck check)
+System.Void Sadk.Session.ReplayTransport.Pump(Sadk.Session.NetTickState state)
+System.Void Sadk.Session.ReplayTransport.Start(Sadk.Session.NetTickState state, Sadk.Engine.Simulation.NetTickCheck check)
+System.Void Sadk.Session.ReplayTransport.TakeBoundaryCommands(Sadk.Session.NetTickState state, System.Collections.Generic.ICollection<Sadk.Session.ScheduledCommand> into)
+System.Void Sadk.Session.ReplayTransport.TakeGapCommands(Sadk.Session.NetTickState state, System.Collections.Generic.ICollection<Sadk.Session.ScheduledCommand> into)
+type record struct Sadk.Session.ScheduledCommand : System.IEquatable<Sadk.Session.ScheduledCommand>
+Sadk.Engine.Simulation.IGameCommand Sadk.Session.ScheduledCommand.Command { get; init; }
+Sadk.Session.ScheduledCommand.ctor(System.Int32 Sender, Sadk.Engine.Simulation.IGameCommand Command)
+System.Int32 Sadk.Session.ScheduledCommand.Sender { get; init; }
 type sealed class Sadk.Session.StandingAnswers : System.IDisposable
 Sadk.Session.ISimHost? Sadk.Session.StandingAnswers.Host { get; }
 Sadk.Session.StandingAnswers.ctor(System.Func<Sadk.Session.ISimHost?> host, System.Func<Sadk.Engine.Simulation.IWorldView> world)
@@ -14028,6 +14213,13 @@ System.Int32 Sadk.Session.StandingAnswers.Count { get; }
 System.Void Sadk.Session.StandingAnswers.Dispose()
 System.Void Sadk.Session.StandingAnswers.Reset()
 TResult? Sadk.Session.StandingAnswers.Answer<TOwner, TResult>(TOwner? owner, System.Func<TOwner?, Sadk.Engine.Simulation.ReadModel.IWorldQuery<TResult?>> ask)
+type record struct Sadk.Session.SubmitResult : System.IEquatable<Sadk.Session.SubmitResult>
+Sadk.Session.SubmitResult.ctor(System.Boolean Queued, System.String? Reason)
+System.Boolean Sadk.Session.SubmitResult.Queued { get; init; }
+System.String? Sadk.Session.SubmitResult.Reason { get; init; }
+override System.String Sadk.Session.SubmitResult.ToString()
+static Sadk.Session.SubmitResult Sadk.Session.SubmitResult.Dropped(System.String reason)
+static Sadk.Session.SubmitResult Sadk.Session.SubmitResult.Ok { get; }
 type sealed class Sadk.Session.WatchedAnswer<TQuery, TResult> : System.IDisposable
 Sadk.Session.WatchedAnswer<TQuery, TResult>.ctor()
 System.Boolean Sadk.Session.WatchedAnswer<TQuery, TResult>.TryAnswer(Sadk.Session.ISimHost? host, Sadk.Engine.Simulation.IWorldView world, TQuery question, out TResult? answer)

@@ -1330,15 +1330,16 @@ and emits `CommandResolved(sender, id, result)` for every command. `SimulationCa
 mod's simulation assemblies at mod-set load; ids are namespaced, a client assembly declaring one is a load error, the
 wire id is the original id or an FNV-1a hash of the id with the top bit set (collisions refused). The codec writes the
 record's constructor parameters (little endian, floats as raw bits, varint counts, UTF-8, enums, nullables, lists,
-nested record structs); fields may be added at the end with defaults. A command with an original id also maps to the
-original's event layout (GC §2.2; verified byte for byte for 0x20023, 0x20011, 0x20013–0x20016). The UI path: a
+nested record structs); fields may be added at the end with defaults. Every command travels in that form, under its
+wire id, a base command as a mod's (multiplayer.md §2 "One wire form"); the original's per-class event layout (GC §2.2)
+went with crossplay. The UI path: a
 button emits an intent (`core.game.cyclespeed`), its handler submits the command.
 
 **As built, the transport settings commands** [implemented, sadk-remake 0e3771f]: `core.game.transportpriorities`
 (0x20021), `core.game.transportprioritiesreset` (0x20022), `core.game.distributionweight` (0x2001F) and
-`core.game.distributionreset` (0x20020) run as the original's executors (GC §3.4, PV §2.6). A list of 32-bit elements
-maps to the original's `EventData`: link id (u32, 0), byte count (u32, count × element size), the elements as raw
-little-endian values; a ragged or overlong byte count is refused, and 64-bit elements have no mapping. The refusals
+`core.game.distributionreset` (0x20020) run as the original's executors (GC §3.4, PV §2.6). The priority list travels as
+a count and its entries (the remake's form), so the original's ragged `EventData` byte count, on which its executor
+S 007844b0 copies past its vector's end, cannot come in. The refusals
 are `no-such-player`, `no-such-good`, `no-such-group`, `no-such-entry` and `empty-priorities`, the cases in which the
 original does not survive (§11 item 4).
 

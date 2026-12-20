@@ -216,8 +216,8 @@ public static class BaseMatchParts
     /// The match's clock: the tick driver (<see cref="MatchSession"/>), whose records and frames go to the match's events
     /// (<see cref="MatchEvents.Publish"/>, <see cref="MatchEvents.PublishFrame"/>) and through them to the consumers in their
     /// order, and the debug panel that shows the session (its close button hides it, the match runs on), with the session's
-    /// node right after the panel under the HUD's root. Offered as the match's <see cref="MatchSession"/>. Its undo stops the
-    /// driver.
+    /// node right after the panel under the HUD's root. Offered as the match's <see cref="MatchSession"/>, and in a network match
+    /// the session's messages as its <see cref="Sadk.Session.Net.ISessionMessages"/>. Its undo stops the driver.
     /// </summary>
     public static IDisposable? InstallSession(MatchContext c)
     {
@@ -232,8 +232,11 @@ public static class BaseMatchParts
         c.Ui.AddChild(debug);
         c.Ui.AddChild(running);
         var offered = c.Services.Provide(running);
+        // a network match's session messages for the mods' parts (docs/remake/multiplayer.md §5 "Session messages")
+        var messages = c.Network is { } net ? c.Services.Provide<Sadk.Session.Net.ISessionMessages>(net.Messages) : null;
         return new Undo(() =>
         {
+            messages?.Dispose();
             offered.Dispose();
             running.Driver.Published -= events.Publish;
             running.Driver.Advanced -= events.PublishFrame;

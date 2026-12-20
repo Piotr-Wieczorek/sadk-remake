@@ -20,13 +20,19 @@ public sealed partial class NetSession
         {
             joined = true;
             var d = new SessionDescription { GameName = options.Name, PasswordMd5 = (byte[])passwordMd5.Clone() };
+            // the setup's slots up to its last player, at least the original's six
+            int used = 0;
+            for (int i = 0; i < setup.Slots.Count; i++)
+                if (setup.Slots[i].Kind != SlotKind.Closed) used = i + 1;
+            if (used > SessionDescription.MaxSlots) throw new ArgumentException($"the setup has players beyond the session's {SessionDescription.MaxSlots} slots", nameof(setup));
+            d.EnsureSlots(used);
             int last = -1;
-            for (int i = 0; i < SessionDescription.SlotCount; i++)
+            for (int i = 0; i < d.Slots.Length; i++)
             {
                 var slot = d.Slots[i];
                 var source = i < setup.Slots.Count ? setup.Slots[i] : new MatchSlot();
                 slot.PlayerIndex = (byte)i;
-                slot.Tribe = (sbyte)source.Tribe;
+                slot.Tribe = source.Tribe;
                 slot.Colour = (sbyte)source.Colour;
                 slot.Team = (sbyte)source.Team;
                 switch (source.Kind)
@@ -53,8 +59,6 @@ public sealed partial class NetSession
                         break;
                 }
             }
-            if (setup.Slots.Skip(SessionDescription.SlotCount).Any(s => s.Kind != SlotKind.Closed))
-                throw new ArgumentException("a session has six slots; the setup has players beyond them", nameof(setup));
             if (hostSlot < 0) throw new ArgumentException("the host's setup has no local human slot", nameof(setup));
             d.MaxPlayers = (sbyte)(last + 1);
             d.StartResources = (sbyte)setup.StartResources;
@@ -117,7 +121,7 @@ public sealed partial class NetSession
         // the host's own join compares its own digest (the original resets the session's to zero before it, §3.5)
         if (!local && !join.PasswordMd5.AsSpan().SequenceEqual(description.PasswordMd5)) { Refuse(join, "!PASSWORD_MISMATCH"); return; }
         int index = -1;
-        for (int i = 0; i < SessionDescription.SlotCount && index < 0; i++)
+        for (int i = 0; i < description.Slots.Length && index < 0; i++)
             if (description.Slots[i].Kind != SlotKindNet.Open && description.Slots[i].Kind != SlotKindNet.Closed && description.Slots[i].Owner == join.Guid && join.Guid.IsValid)
                 index = i;
         bool reused = index >= 0;
@@ -150,7 +154,7 @@ public sealed partial class NetSession
             // keeps the host setup's index, tribe, colour and team.
             if (slot.PlayerIndex == 0xff)
             {
-                slot.Tribe = (sbyte)join.Tribe;
+                slot.Tribe = join.Tribe;
                 slot.Colour = description.FindFreeColor();
                 var free = description.GetFreePlayerIndices();
                 slot.PlayerIndex = free.Count > 0 ? free[0] : (byte)0xff;
@@ -219,7 +223,7 @@ public sealed partial class NetSession
         {
             if (!IsHost && !InGame)
             {
-                for (int i = 0; i < SessionDescription.SlotCount; i++)
+                for (int i = 0; i < description.Slots.Length; i++)
                 {
                     var before = description.Slots[i];
                     var after = d.Slots[i];
@@ -340,21 +344,23 @@ public sealed partial class NetSession
     /// session; no random start positions (the setup has none to turn off). Then the six slots in slot order, each written
     /// into the seat of its start position (a slot without one at or above the player count into the seat of its slot
     /// index), so a later slot overwrites an earlier one of the same seat: the colour, the controller (open and closed:
-    /// closed, AI: computer, human: local when the slot's GUID is this peer's, else remote), the nation of the tribe
-    /// (<see cref="NationForTribe"/>), the team, the AI level, and the name when it is not empty. The network flag is set
+    /// closed, AI: computer, human: local when the slot's GUID is this peer's, else remote), the nation (the slot's
+    /// <see cref="SessionSlot.Tribe"/>, a nation's id where the original keeps its room tribe 0..2 and looks the nation up by
+    /// <c>NComm_GetNationIdForTribe</c> S 004538b0), the team, the AI level, and the name when it is not empty. The network flag is set
     /// (<c>NComm_Manager_IsRole0</c> is false in a session). The map is the peer's own (step 2 of the original looks it up
     /// by GUID and only logs a miss; the caller resolves it). A slot without a start position below the player count
-    /// writes nothing [inferred: the original passes seat -1 to the <c>MapInfo</c> setters, outside the player table].
+    /// writes nothing [inferred: the original passes seat -1 to the <c>MapInfo</c> setters, outside the player table]. The
+    /// slot's values (<see cref="SessionSlot.Values"/>, docs/remake/multiplayer.md §2) go into the seat's
+    /// <see cref="MatchSlot.Values"/>.
     /// </summary>
     /// <param name="map">the local map of the session's map</param>
-    /// <param name="nationForTribe">the nation of a room tribe index (<see cref="NationForTribe"/> over the registry)</param>
-    public MatchSetup BuildRoomSetup(MapRef map, Func<sbyte, int> nationForTribe)
+    public MatchSetup BuildRoomSetup(MapRef map)
     {
         lock (sync)
         {
             var slots = MatchSetup.DefaultSlots.ToArray();
             int maxPlayers = description.MaxPlayers;
-            for (int i = 0; i < SessionDescription.SlotCount; i++)
+            for (int i = 0; i < description.Slots.Length; i++)
             {
                 var s = description.Slots[i];
                 int seat = s.PlayerIndex == 0xff ? -1 : s.PlayerIndex;
@@ -370,11 +376,12 @@ public sealed partial class NetSession
                 {
                     Colour = s.Colour,
                     Kind = kind,
-                    Tribe = nationForTribe(s.Tribe),
+                    Tribe = s.Tribe,
                     Team = s.Team,
                     AiLevel = s.AiLevel,
                     Name = string.IsNullOrEmpty(s.Name) ? slots[seat].Name : s.Name,
                 };
+                foreach (var (name, value) in s.Values) slots[seat] = slots[seat].WithValue(name, value);
             }
             return new MatchSetup
             {
@@ -392,20 +399,6 @@ public sealed partial class NetSession
     }
 
     /// <summary>
-    /// <c>NComm_GetNationIdForTribe</c> S 004538b0: the nation whose name is <c>Bavarian</c>, <c>Scots</c> or
-    /// <c>Egyptian</c> (exact) for the room's tribe 0, 1 or 2, -1 for any other tribe or when no nation has the name.
-    /// </summary>
-    public static int NationForTribe(Sadk.Engine.Registry.Registry registry, sbyte tribe)
-    {
-        string? name = tribe switch { 0 => "Bavarian", 1 => "Scots", 2 => "Egyptian", _ => null };
-        if (name is null) return -1;
-        foreach (var entry in registry.Entries(Sadk.Engine.Content.BaseKinds.Tribe))
-            if (entry.Definition is Sadk.Engine.Content.TribeDef def && string.Equals(def.Name, name, StringComparison.Ordinal))
-                return entry.Id;
-        return -1;
-    }
-
-    /// <summary>
     /// The setup this peer builds its world from: the host's, with this peer's own human slot local, the other humans remote
     /// and the players' names from the session.
     /// </summary>
@@ -417,7 +410,7 @@ public sealed partial class NetSession
             {
                 var setup = description.Setup ?? throw new InvalidOperationException("the session has no match setup yet");
                 var slots = setup.Slots.ToArray();
-                for (int i = 0; i < Math.Min(slots.Length, SessionDescription.SlotCount); i++)
+                for (int i = 0; i < Math.Min(slots.Length, description.Slots.Length); i++)
                 {
                     var s = description.Slots[i];
                     slots[i] = s.Kind switch
@@ -447,7 +440,7 @@ public sealed partial class NetSession
     void HandleGameLoaded(IntEvent loaded)
     {
         int slot = loaded.SenderSlot;
-        if (slot < 0 || slot >= SessionDescription.SlotCount) return;
+        if (slot < 0 || slot >= description.Slots.Length) return;
         if (description.Slots[slot].PlayerId != loaded.SenderId) return;
         description.Slots[slot].ReadyState = (sbyte)(loaded.Value != 0 ? 2 : 0);
         BroadcastGameInfo();

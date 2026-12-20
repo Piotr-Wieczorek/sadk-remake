@@ -1,5 +1,6 @@
 using Core.Game;
 using Sadk.Engine.Simulation;
+using Sadk.Session.Net;
 using SimTestTypes;
 
 namespace Sadk.Tests.Simulation;
@@ -92,69 +93,65 @@ public sealed class CommandCodecTests
         Assert.True(Commands.TryGetByOriginal(0x20011, out var defense) && defense.Type == typeof(SetDefenseFactor));
     }
 
+    /// <summary>
+    /// One wire form (docs/remake/multiplayer.md §2): a base command travels as a mod's does, the remake's header with its wire
+    /// id (the original's id), then its fields as a block; the original's <c>Event1Integer</c> with the float's bits is gone.
+    /// </summary>
     [Fact]
-    public void TheDefenseFactorIsAnEvent1IntegerWithTheFloatsBits()
+    public void TheDefenseFactorTravelsInTheRemakesFormUnderTheOriginalsId()
     {
-        var w = new SimBinaryWriter();
-        Commands.WriteOriginal(w, new SetDefenseFactor(0.75f), 0xEFFFFFCC, 2);
+        var codec = new NetCodec(Commands);
+        var bytes = codec.Encode(new CommandEvent(new SetDefenseFactor(0.75f)) { SenderId = 0xEFFFFFCC, SenderSlot = 2 });
         var expected = new byte[]
         {
-            0x10, 0x10, 0x11, 0x11,     // Event1Integer
-            0x11, 0x00, 0x02, 0x00,     // 0x20011
+            0x01, 0x01, 0xDC, 0x5A,     // the remake's command
+            0x11, 0x00, 0x02, 0x00,     // wire id 0x20011, the original's
             0xCC, 0xFF, 0xFF, 0xEF,     // sender net id: the host
             0x02, 0x00, 0x00, 0x00,     // sender slot
-            0x00, 0x00, 0x40, 0x3F,     // 0.75f
+            0x08,                       // the block: 8 bytes
+            0x91, 0x80, 0x08,           // wire id as a varint
+            0x04, 0x00, 0x00, 0x40, 0x3F, // the fields' block: 0.75f
         };
-        Assert.Equal(expected, w.ToArray());
-        var back = Commands.ReadOriginal(new SimBinaryReader(expected));
+        Assert.Equal(expected, bytes);
+        var back = (CommandEvent)codec.Decode(bytes);
         Assert.Equal(new SetDefenseFactor(0.75f), back.Command);
-        Assert.Equal((0xEFFFFFCCu, 2), (back.SenderNetId, back.SenderSlot));
+        Assert.Equal((0xEFFFFFCCu, 2), (back.SenderId, back.SenderSlot));
     }
 
     [Fact]
-    public void TheOriginalLayoutsOfTheCommandsAdded()
+    public void EveryBaseCommandTravelsInTheRemakesFormAndTheOriginalsIsRefused()
     {
-        Assert.Equal(OriginalEventClass.Event1Integer, Commands.Of(typeof(SetGameSpeed)).OriginalLayout!.EventClass);
-        Assert.Equal(OriginalEventClass.Event1Integer, Commands.Of(typeof(SetNearAllocationFactor)).OriginalLayout!.EventClass);
-        Assert.Equal(OriginalEventClass.Event1Integer, Commands.Of(typeof(SetNetTickLength)).OriginalLayout!.EventClass);
-        Assert.Equal(OriginalEventClass.EventBase, Commands.Of(typeof(ResetMilitarySettings)).OriginalLayout!.EventClass);
+        var codec = new NetCodec(Commands);
         foreach (var command in new IGameCommand[]
                  {
                      new SetGameSpeed(2), new SetNearAllocationFactor(0.25f), new SetMediumAllocationFactor(0.5f), new SetFarAllocationFactor(2f),
-                     new ResetMilitarySettings(), new SetNetTickLength(3),
+                     new ResetMilitarySettings(), new SetNetTickLength(3), new Core.Game.Victory.PlayerLeft(4),
                  })
         {
-            var w = new SimBinaryWriter();
-            Commands.WriteOriginal(w, command, 0x1234, 1);
-            var bytes = w.ToArray();
-            Assert.Equal(16 + 4 * Commands.Of(command).OriginalLayout!.Slots.Count, bytes.Length);
-            Assert.Equal(command, Commands.ReadOriginal(new SimBinaryReader(bytes)).Command);
+            var bytes = codec.Encode(new CommandEvent(command) { SenderId = 0x1234, SenderSlot = 1 });
+            Assert.Equal(NetClassTags.RemakeCommand, BitConverter.ToUInt32(bytes, 0));
+            Assert.Equal(Commands.Of(command).Original, BitConverter.ToUInt32(bytes, 4));
+            Assert.Equal(command, ((CommandEvent)codec.Decode(bytes)).Command);
         }
-        // the speed: Event1Integer 0x20023 with the value as i32
-        var speed = new SimBinaryWriter();
-        Commands.WriteOriginal(speed, new SetGameSpeed(3), 0, 0);
-        Assert.Equal(new byte[] { 0x10, 0x10, 0x11, 0x11, 0x23, 0x00, 0x02, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0 }, speed.ToArray());
-        // a class tag that is not the command's is refused
-        var wrong = speed.ToArray();
-        wrong[0] = 0x02;
-        wrong[1] = 0x02;
-        Assert.Throws<InvalidDataException>(() => Commands.ReadOriginal(new SimBinaryReader(wrong)));
+        // the speed as protocol 5 wrote it: Event1Integer 0x20023 with the value as i32
+        var speed = new byte[] { 0x10, 0x10, 0x11, 0x11, 0x23, 0x00, 0x02, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0 };
+        Assert.Throws<InvalidDataException>(() => codec.Decode(speed));
     }
 
-
+    /// <summary>
+    /// An original id is the command's wire id and nothing more: any fields carry it (a string, a 64-bit id after an int),
+    /// where the original's event classes took only some.
+    /// </summary>
     [Fact]
-    public void TheEventClassFollowsFromTheFields()
+    public void AnOriginalIdTakesAnyFields()
     {
         var c = SimulationCatalog.Build(new[] { SimulationSource.Of("x", typeof(Attack), typeof(Place), typeof(Rename), typeof(WrongOrder)) });
-        Assert.Equal(OriginalEventClass.EventInt64_1Integer, c.Commands.Of(typeof(Attack)).OriginalLayout!.EventClass);
-        Assert.Equal(OriginalEventClass.Event3Integer, c.Commands.Of(typeof(Place)).OriginalLayout!.EventClass);
-        // a string fits no class; the 64-bit id must come first
-        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("x.rename") && e.Contains("fit no event class"));
-        Assert.Contains(c.Diagnostics.Errors.Texts(), e => e.Contains("x.wrongorder") && e.Contains("fit no event class"));
-        var w = new SimBinaryWriter();
-        c.Commands.WriteOriginal(w, new Attack(0x1122334455667788, 0.5f), 7, 1);
-        // the id low dword first, then the fraction's bits
-        Assert.Equal(new byte[] { 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, 0x00, 0x00, 0x00, 0x3F }, w.ToArray()[16..]);
-        Assert.Equal(new Attack(0x1122334455667788, 0.5f), c.Commands.ReadOriginal(new SimBinaryReader(w.ToArray())).Command);
+        Assert.Empty(c.Diagnostics.Errors.Texts());
+        var codec = new NetCodec(c.Commands);
+        foreach (var command in new IGameCommand[] { new Attack(0x1122334455667788, 0.5f), new Rename("Ü"), new WrongOrder(3, 9) })
+        {
+            Assert.NotNull(c.Commands.Of(command).Original);
+            Assert.Equal(command, ((CommandEvent)codec.Decode(codec.Encode(new CommandEvent(command) { SenderId = 7, SenderSlot = 1 }))).Command);
+        }
     }
 }

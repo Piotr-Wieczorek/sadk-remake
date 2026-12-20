@@ -75,7 +75,7 @@ test, and no handover costs more as the world grows.
 | M6 | **Operations** | act: every transition the base game makes, with its event | opened area by area; the sweep [TODO] (api-27 to api-33) |
 | M7 | **Attached state** (components, mod states, grid layers) | keep state on anything that exists | components and mod states built (api-13, api-14); grid layers [TODO] (api-15) |
 | M8 | **Records, questions and the grid mirror** (the read model) | read the game from the main thread; stream its own state | built by pattern 3; the doors for mods [TODO] (§5) |
-| M9 | **Commands** | add a player action, or wrap one | built; ownership as a declaration and one wire form [TODO] |
+| M9 | **Commands** | add a player action, or wrap one | built; one wire form [implemented, api-42]; ownership as a declaration [TODO] |
 | M10 | **Settings** (one declaration, one descriptor) | make a value a startup, match, slot or user choice | built (api-10 in part) |
 | M11 | **Presentation registries and services** (scoped, owned) | add, replace or wrap a presentation part | built (api-11, api-12) |
 | M12 | **Layouts, widgets, intents and looks** | change or add UI elements and how kinds of things look | layouts and intents built; widget kinds in part; looks [TODO] |
@@ -314,9 +314,9 @@ ticks (`Sadk.Session/SimHost.cs`, `Submit`).
 - **Ownership as a declaration**: an `[Owned]` id field on the record, checked by the engine before `Validate`. Today each
   command checks by hand (`VillageCommands.Owned`, `Sadk.Simulation/Village/VillageCommands.cs`); R1 added the checks the
   base commands lacked.
-- **One wire form** (decision 7): a base command with an original id still travels in the original's per-command layout
-  (`CommandRegistry`, `OriginalLayout`), a mod's in the remake's; the original's goes (api-42), with a network match
-  carrying a mod's command as the proof.
+- **One wire form** (decision 7) [implemented, api-42]: every command travels in the remake's form, a base command under
+  its original id as its wire id (multiplayer.md §2 "One wire form"); the original's per-command layout (`OriginalLayout`,
+  `CommandRegistry.WriteOriginal`) is gone, the lockstep tests carry a mod's command between peers.
 - A marked way for a match part to send a command (§5.2).
 
 ### M10. Settings
@@ -879,7 +879,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-39 | H | map content kinds and section capabilities | XL | api-11 | done, b1e11432 |
 | api-40 | H | editor registries, parts and statics | L | api-11 | partly, b1e11432; the formats, importers, brush forms, mirror shortcuts and rows, environment tabs, parameter kinds, `[EditorMode]`/`[EditorDialog]` for mods (0.4.0); left in `docs/known-bugs.md` "The map editor's closed lists and statics" |
 | api-41 | I | conversion and raw-file importers; asset kinds | L | api-11 | done; left (backlog rows): the game running a mod set's conversion kinds and mounting their output, `.npc`, Lua and the terrain's picture arrays through the importers, a cache on disk |
-| api-42 | I | session and network | L | api-10 | open (decision 7's one wire form among it) |
+| api-42 | I | session and network | L | api-10 | partly: the session messages with sender policies (`SessionMessages`), the slot's values on the wire, the slot's tribe as the nation's id, the slot count from the set-up (the room dialog's rows 7 and 8 a backlog row), the link and transport registries, `session.playerLeft` as the leaver command's handler stack, one wire form, the sender from the link; open: the room dialog's rows 7 and 8, the slot values into `MatchSlot`, the lobby's ladder on a mod's link |
 | api-43 | I | SDK packaging, generated reference, guide by mechanism | M | api-1, api-6 | partly: the SDK's `Mod.props` copies `data/`; left one `Mod.props`, `sdk/surface.md`, the guide's order |
 
 What each open gap changes (the review's findings, in short; the files are those the gap owns):
@@ -941,8 +941,16 @@ What each open gap changes (the review's findings, in short; the files are those
   `Sadk.Formats/Settings/*.cs`: a conversion registry; each job's import registered by extension and cached by content
   hash; asset kinds owned with their extensions; one decoder table.
 - **api-42** `Sadk.Session/Net/*.cs`, `ICommandTransport.cs`, `Sadk.Client/Lobby/*.cs`: a session-event registry with sender
-  policies; the slot's values (M10's slot scope); the slot's tribe as the nation's id and the slot count from the set-up;
-  transport and link registries; `session.playerLeft`; one wire form; the sender from the link.
+  policies [implemented: a mod's session messages, `SessionMessages.Registry` with `EventSender`, multiplayer.md §5; the
+  session's own events keep their closed table, a format]; the slot's values (M10's slot scope) [the wire implemented:
+  `SessionSlot.Values`, multiplayer.md §2; into `MatchSlot` with the slot scope]; the slot's tribe as the
+  nation's id [implemented: `SessionSlot.Tribe`, `RoomTribes.Entries`] and the slot count from the set-up [implemented in the
+  session, `SessionDescription.MaxSlots`; the room dialog's six rows a backlog row]; transport and link registries
+  [implemented: `NetLinks.Registry`, `CommandTransports.Registry`, multiplayer.md §2 "Links"; the lobby's ladder stays UDP's];
+  `session.playerLeft` [implemented as the rule slot `core.game.playerleft`, the leaver command's handler stack; the host's
+  session makes the command by its type, multiplayer.md §5 "A player who leaves"]; one wire form [implemented: protocol
+  6, multiplayer.md §2 "One wire form"]; the sender from the link [implemented with R1: multiplayer.md §5 "Who may send
+  what", the session message's slot too].
 
 ---
 

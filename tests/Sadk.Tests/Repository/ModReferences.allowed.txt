@@ -193,9 +193,6 @@ SadkMcp: Sadk.Session.SimClock
 SadkMcp: Sadk.Session.SimClock.Tick
 SadkMcp: Sadk.Session.SimClock.TickInterval
 SadkMcp: Sadk.Session.SimClock.TimeScale
-SadkMcp: Sadk.Session.SubmitResult
-SadkMcp: Sadk.Session.SubmitResult.Queued
-SadkMcp: Sadk.Session.SubmitResult.Reason
 Tools.AssetBrowser: Sadk.Engine.Assets.AssetCache.Decode
 Tools.AssetBrowser: Sadk.Engine.Assets.AssetCache.Load
 Tools.AssetBrowser: Sadk.Engine.Assets.AssetCache.LoaderFor

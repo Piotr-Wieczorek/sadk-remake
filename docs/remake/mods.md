@@ -1826,6 +1826,9 @@ The registries, each with its key:
 | `engine.conversionKinds`, `engine.conversionIgnored` | `ConversionKinds.Registry`, `ConversionKinds.Ignored` (`Sadk.Convert`) | kinds of conversion jobs and ignore rules after the engine's own (assets.md §4.2) |
 | `engine.assetKinds`, `engine.assetExtensions` | `AssetKinds.Registry`, `AssetKinds.Extensions` (`AssetKinds.AddExtension`) | asset kinds of a mod's own; extensions after a kind's own (assets.md §5.2) |
 | `engine.vfsResourceFactories` | `VfsResourceFactories.Registry` (`Sadk.Presentation.Assets`) | what a `vfs://` load of a kind gives Godot (assets.md §5.3b) |
+| `engine.sessionMessages` | `SessionMessages.Registry` (`Sadk.Session.Net`) | a mod's session messages by name: the record and who may send it (multiplayer.md §5 "Session messages"); a session takes the entries when it is made |
+| `engine.netLinks` | `NetLinks.Registry` (`Sadk.Session.Net`) | the links a session runs on by name (multiplayer.md §2 "Links"): a host's listen and a joiner's connect; an entry under `engine.udp` or `engine.tcp` takes the engine's place, the LAN's rooms open `engine.udp` |
+| `engine.commandTransports` | `CommandTransports.Registry` (`Sadk.Session`) | the mods' transports of a match's commands, in order: each wraps or replaces the transport chosen so far before the tick driver takes it (multiplayer.md §2 "Links") |
 | `core.game.gameSettingsSections` | `GameSettingsSections.Registry` (`Core.Game.Rendering`) | readers of a mod's own elements of the settings files (assets.md §6.1) |
 | `core.game.hudWidgets`, `core.game.hudServices` | `HudWidgets.Registry`, `HudServices.Registry` | the HUD's widgets by layout element; a frame's services |
 | `core.game.gameMenu` | `GameMenu.Registry` | the in-game menu `cbMenu`'s entries (text, intent, conditions), the base game's 100..500, a mod's default 1000 |

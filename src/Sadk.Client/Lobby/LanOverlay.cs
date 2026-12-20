@@ -587,12 +587,12 @@ public sealed partial class LanOverlayView : Control
         reopens = null;
         string name = Callsign;
         bool isPublic = PublicGame;
-        UdpLink? link = null;
+        INetLink? link = null;
         try
         {
             link = ListenOnHostPort(isPublic);
-            var opts = new NetSessionOptions { Name = name, ProtocolVersion = NetSession.RemakeProtocolVersion, ContentHash = entry.ContentHash, Password = kept?.Password, Reconnector = ini.Reconnector };
-            int maxPlayers = Math.Clamp(map.Players, 2, SessionDescription.SlotCount);
+            var opts = new NetSessionOptions { Name = name, ProtocolVersion = NetSession.RemakeProtocolVersion, ContentHash = entry.ContentHash, Password = kept?.Password, Reconnector = ini.Reconnector, Tribe = SetupDialog.DefaultNation };
+            int maxPlayers = Math.Clamp(map.Players, 2, LobbySetupGameDialog.Rows);
             var guid = LobbySetupGameDialog.MapGuid(loadMap(map.Path).Map);
             var session = NetSession.HostRoom(link, commands, opts, map.Name, guid, maxPlayers,
                 kept?.StartResources ?? 2, kept?.WinCondition ?? 1, kept?.FogOfWar ?? 0,
@@ -621,25 +621,27 @@ public sealed partial class LanOverlayView : Control
         }
     }
 
-    static int PortOf(NetSession session) => session.Link is UdpLink u ? u.Port : 0;
+    static int PortOf(NetSession session) => session.Link is IListeningLink l ? l.Port : 0;
 
     /// <summary>
     /// The host's UDP link on the host port (<see cref="HostPort"/>); when that port is taken, on a free one (the LAN record
     /// carries the port the players connect to, so the room is found all the same). Not <paramref name="isPublic"/>: only the
     /// peers of the host's own networks get in (<see cref="LanNetworks"/>).
     /// </summary>
-    UdpLink ListenOnHostPort(bool isPublic)
+    INetLink ListenOnHostPort(bool isPublic)
     {
         Func<IPEndPoint, bool>? accept = isPublic ? null : LocalPeerOnly;
         int port = HostPort;
+        // the LAN's link by name: the engine's UDP link, or a mod's in its place (docs/remake/multiplayer.md §2 "Links")
+        var kind = NetLinks.For(NetLinks.Udp)!;
         try
         {
-            return UdpLink.Listen(IPAddress.Any, port, acceptRemote: accept);
+            return kind.Listen(new NetLinkListen(IPAddress.Any, port, accept));
         }
         catch (SocketException e)
         {
             GD.Print($"core.game.lan: UDP port {port} is taken ({e.SocketErrorCode}): hosting on a free port");
-            return UdpLink.Listen(IPAddress.Any, 0, acceptRemote: accept);
+            return kind.Listen(new NetLinkListen(IPAddress.Any, 0, accept));
         }
     }
 
@@ -703,7 +705,7 @@ public sealed partial class LanOverlayView : Control
         {
             GD.Print($"core.game.lan: joining {host}:{port} as '{name}'");
             var address = IPAddress.Parse(host);
-            var link = UdpLink.Connect(new IPEndPoint(address, port), new UdpHello(LanNetworks.IsLocal(address) ? LinkPath.Lan : LinkPath.Direct));
+            var link = NetLinks.For(NetLinks.Udp)!.Connect(new NetLinkConnect(new IPEndPoint(address, port), LanNetworks.IsLocal(address) ? LinkPath.Lan : LinkPath.Direct));
             var opts = new NetSessionOptions
             {
                 Name = name,
@@ -712,6 +714,7 @@ public sealed partial class LanOverlayView : Control
                 Password = password,
                 FindMap = (guid, hash) => findMap(guid.Value, hash)?.Name,
                 Reconnector = ini.Reconnector,
+                Tribe = SetupDialog.DefaultNation,
             };
             AttachSession(NetSession.Join(link, commands, opts));
             pendingJoin = (host, port);

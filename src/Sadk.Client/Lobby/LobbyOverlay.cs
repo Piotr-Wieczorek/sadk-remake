@@ -697,7 +697,7 @@ public sealed partial class LobbyOverlayView : Control
             GD.Print($"core.game.lobby: joining '{game.Name}' ({game.Ip}:{game.Port}), content hash 0x{entry.ContentHash:x8}");
             // the connection ladder (docs/remake/multiplayer.md §3): the listed address, then punched through the lobby's rendezvous, then its relay
             var link = LadderLink.Connect(new IPEndPoint(NetAddress.Resolve(game.Ip), (int)game.Port), RendezvousServer(), (int)game.ServerId);
-            var opts = LobbyRooms.JoinOptions(lobby.Username, lobby.PermId, entry.ContentHash, password, (guid, hash) => findMap(guid.Value, hash)?.Name);
+            var opts = LobbyRooms.JoinOptions(lobby.Username, lobby.PermId, entry.ContentHash, password, (guid, hash) => findMap(guid.Value, hash)?.Name) with { Tribe = SetupDialog.DefaultNation };
             AttachSession(NetSession.Join(link, commands, opts));
             joinedAt = (game, password);
             OpenRoomView($"Connecting to '{game.Name}' ({game.Ip}:{game.Port})...");
@@ -722,9 +722,9 @@ public sealed partial class LobbyOverlayView : Control
         try
         {
             var link = ListenOnHostPort();
-            var opts = LobbyRooms.HostOptions(lobby.Username, lobby.PermId, entry.ContentHash) with { Password = kept?.Password };
+            var opts = LobbyRooms.HostOptions(lobby.Username, lobby.PermId, entry.ContentHash) with { Password = kept?.Password, Tribe = SetupDialog.DefaultNation };
             GD.Print($"core.game.lobby: hosting a room on port {link.Port}, map {map.Name}, content hash 0x{entry.ContentHash:x8}");
-            int maxP = Math.Clamp(map.Players, 2, SessionDescription.SlotCount);
+            int maxP = Math.Clamp(map.Players, 2, LobbySetupGameDialog.Rows);
             var guid = LobbySetupGameDialog.MapGuid(loadMap(map.Path).Map);
             var session = NetSession.HostRoom(link, commands, opts, map.Name, guid, maxP,
                 kept?.StartResources ?? 2, kept?.WinCondition ?? 1, kept?.FogOfWar ?? 0,

@@ -381,6 +381,8 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
                     summary.Add($"replay {replay}: {e.Message}");
                 }
         }
+        // the mods' transports wrap the one chosen (docs/remake/multiplayer.md §2 "Links")
+        transport = CommandTransports.Apply(transport, setup, local);
         var options = SimHostOptions.For(ctx, local) with { Watching = !seat.Plays };
         // guard=true: the fences, and the main thread reads nothing of the live world while the match runs (sim-boundary.md §10)
         if (p.Guard) options = options with { Fences = true };
@@ -700,7 +702,7 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             if (save is not null && netSession is not null && !roomSave)
             {
                 var own = netSession.Description.Setup is not null ? netSession.LocalSetup
-                    : netSession.BuildRoomSetup(loaded.Ref, tribe => NetSession.NationForTribe(registry, tribe));
+                    : netSession.BuildRoomSetup(loaded.Ref);
                 save.Seats = own.Slots.Select(s => s.Kind).ToArray();
             }
             mapContent = loaded.Content;
@@ -711,7 +713,7 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             {
                 setup = netSession.Description.Setup is not null
                     ? netSession.LocalSetup
-                    : netSession.BuildRoomSetup(loaded.Ref, tribe => NetSession.NationForTribe(registry, tribe));
+                    : netSession.BuildRoomSetup(loaded.Ref);
                 matchSettings = netSession.MatchSettings;
             }
             else if (save is null)

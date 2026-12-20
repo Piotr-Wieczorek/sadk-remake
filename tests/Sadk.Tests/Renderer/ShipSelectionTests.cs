@@ -165,25 +165,22 @@ public sealed class ShipSelectionTests
     }
 
     [Fact]
-    public void TheRouteCommandsHaveTheOriginalsEvent()
+    public void TheRouteCommandsTravelUnderTheOriginalsIds()
     {
-        // EventInt64_1Integer (class tag 0x22222020): the type, the sender's net id and slot, the route's unique (low, high), the
-        // player (S 00782d80, S 00782e40, S 00782f00)
+        // the original's ids 0x2001A..0x2001C (S 00782d80, S 00782e40, S 00782f00), in the remake's form: the route's unique
+        // as an i64, the player as an i32
         var commands = SimKit.Catalog(SimKit.CoreGame).Commands;
-        foreach (var (command, type) in new (IGameCommand, byte)[]
+        var codec = new Sadk.Session.Net.NetCodec(commands);
+        foreach (var (command, type) in new (IGameCommand, uint)[]
                  {
-                     (new AssignShipToRoute(0x0000_0001_0002_AB2AL, 3), 0x1A), (new AbortExpedition(0x0000_0001_0002_AB2AL, 3), 0x1B),
-                     (new FoundColony(0x0000_0001_0002_AB2AL, 3), 0x1C),
+                     (new AssignShipToRoute(0x0000_0001_0002_AB2AL, 3), 0x2001A), (new AbortExpedition(0x0000_0001_0002_AB2AL, 3), 0x2001B),
+                     (new FoundColony(0x0000_0001_0002_AB2AL, 3), 0x2001C),
                  })
         {
-            var w = new SimBinaryWriter();
-            commands.WriteOriginal(w, command, 0xEFFFFFCC, 2);
-            Assert.Equal(new byte[]
-            {
-                0x20, 0x20, 0x22, 0x22, type, 0x00, 0x02, 0x00, 0xCC, 0xFF, 0xFF, 0xEF, 0x02, 0x00, 0x00, 0x00,
-                0x2A, 0xAB, 0x02, 0x00, 0x01, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
-            }, w.ToArray());
-            Assert.Equal(command, commands.ReadOriginal(new SimBinaryReader(w.ToArray())).Command);
+            var bytes = codec.Encode(new Sadk.Session.Net.CommandEvent(command) { SenderId = 0xEFFFFFCC, SenderSlot = 2 });
+            Assert.Equal(type, BitConverter.ToUInt32(bytes, 4));
+            Assert.Equal(new byte[] { 0x0C, 0x2A, 0xAB, 0x02, 0x00, 0x01, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00 }, bytes[^13..]);
+            Assert.Equal(command, ((Sadk.Session.Net.CommandEvent)codec.Decode(bytes)).Command);
         }
     }
 

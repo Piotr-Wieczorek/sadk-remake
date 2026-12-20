@@ -68,20 +68,17 @@ public sealed partial class NetSession
     }
 
     /// <summary>
-    /// The host's 0x2002B: written in the original's form (<c>Event1Integer</c>, the player index; sender the host), which
-    /// every peer's command registry reads as its <c>PlayerLeft</c> command. Without a command of that id in the registry
-    /// nothing is queued.
+    /// The host's leaver command (<see cref="PlayerLeftCommand"/>, the original's 0x2002B; sender the host): the registry's
+    /// command of that id made with the player index as its one field, written as every command is. What the world does for a
+    /// leaver is that command's handler stack (<c>[SlotImplementation("core.game.playerleft")]</c>, the rule slot of a leaver,
+    /// docs/remake/multiplayer.md §5 "A player who leaves"). Without a command of that id, or with one whose fields are not the
+    /// one player index, nothing is queued.
     /// </summary>
     void QueuePlayerLeft(int playerIndex)
     {
-        if (!codec.Commands.TryGetByOriginal(PlayerLeftCommand, out _)) return;
-        var w = new SimBinaryWriter();
-        w.UInt32(NetClassTags.Event1Integer);
-        w.UInt32(PlayerLeftCommand);
-        w.UInt32(LocalId);
-        w.Int32(LocalSlotIndex);
-        w.Int32(playerIndex);
-        outgoing.AddEvent(w.Written);
+        if (!codec.Commands.TryGetByOriginal(PlayerLeftCommand, out var type)) return;
+        if (type.Shape.Fields is not [{ Type: var field }] || field != typeof(int)) return;
+        AddOutgoing(new CommandEvent((IGameCommand)type.Shape.Constructor.Invoke([playerIndex])));
     }
 
     /// <summary>
@@ -175,7 +172,7 @@ public sealed partial class NetSession
     {
         lock (sync)
         {
-            if (!IsHost || state < NetSessionState.SessionStarted || slot < 0 || slot >= SessionDescription.SlotCount) return false;
+            if (!IsHost || state < NetSessionState.SessionStarted || slot < 0 || slot >= description.Slots.Length) return false;
             uint id = description.Slots[slot].PlayerId;
             if (id == NetIds.None || id == NetIds.Host) return false;
             SendEvent(new KickUserEvent(reason) { SenderSlot = 0 }, id);
@@ -196,7 +193,7 @@ public sealed partial class NetSession
     /// </summary>
     public void CloseRoom(string reason)
     {
-        for (int i = 0; i < SessionDescription.SlotCount; i++) Kick(i, reason);
+        for (int i = 0; i < description.Slots.Length; i++) Kick(i, reason);
         Dispose();
     }
 
@@ -263,12 +260,12 @@ public sealed partial class NetSession
     {
         int slot = text.SenderSlot;
         int sender = description.SlotPlayerIndex(slot);
-        string name = slot >= 0 && slot < SessionDescription.SlotCount ? description.Slots[slot].Name : "";
+        string name = slot >= 0 && slot < description.Slots.Length ? description.Slots[slot].Name : "";
         var scope = text.Type == NetEventIds.ChatToAll ? ChatScope.All : ChatScope.Team;
         if (scope == ChatScope.Team)
         {
             int own = LocalSlotIndex;
-            if (own < 0 || slot < 0 || slot >= SessionDescription.SlotCount) return;
+            if (own < 0 || slot < 0 || slot >= description.Slots.Length) return;
             bool allied = own == slot || description.Slots[own].Team >= 0 && description.Slots[own].Team == description.Slots[slot].Team;
             if (!allied) return;
         }
