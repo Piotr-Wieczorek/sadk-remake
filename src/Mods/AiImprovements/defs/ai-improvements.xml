@@ -14,6 +14,7 @@
       <aiimprovements.productionLimits />
       <aiimprovements.minerStarve />
       <aiimprovements.fasterSacrifices />
+      <aiimprovements.goldFirst />
     </Tasks>
   </AiProfile>
 
@@ -32,6 +33,7 @@
       <aiimprovements.productionLimits />
       <aiimprovements.minerStarve />
       <aiimprovements.fasterSacrifices />
+      <aiimprovements.goldFirst />
     </Tasks>
   </AiProfile>
 

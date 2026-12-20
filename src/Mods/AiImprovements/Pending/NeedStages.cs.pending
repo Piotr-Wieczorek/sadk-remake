@@ -1,0 +1,23 @@
+// Rename to NeedStages.cs and move next to NoBackoff.cs ONLY after the NeedCreation patch (see the chat) is applied to
+// src/Sadk.Simulation/AI/Needs/NeedCreation.cs; without it the mod does not compile.
+using Core.Game.AI;
+using Sadk.Engine.Content;
+
+namespace AiImprovements;
+
+/// <summary>
+/// Sets the stage times of the player's need creation (seconds of game time): smithies' stage 1 → 2 (base 300), the second
+/// carrier's 2 → 3 (base 800), the coin stage 3 → 4 (base 1200: the mints) and the growth period (base 600).
+/// </summary>
+[AiTask("aiimprovements.needStages", After = AiTaskNames.NeedCreation)]
+public sealed class NeedStages : AiTask
+{
+    public override void Run(in AiTaskContext c)
+    {
+        var n = c.Player.NeedCreation;
+        n.SmithyStageTime = c.Use.Int("smithies", 150);
+        n.CarrierStageTime = c.Use.Int("carrier", 500);
+        n.MintStageTime = c.Use.Int("mints", 600);
+        n.GrowthPeriod = c.Use.Int("growth", 600);
+    }
+}

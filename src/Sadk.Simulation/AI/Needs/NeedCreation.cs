@@ -26,6 +26,13 @@ public sealed class NeedCreation
     /// </summary>
     public int PeriodMultiplier { get; internal set; } = 1;
 
+    /// <summary>The game time of the stage changes and the growth period, in seconds; the original's constants by default,
+    /// for a mod's task to set (not saved: the task sets them every tick).</summary>
+    public float SmithyStageTime { get; set; } = 300f;   // stage 1 → 2
+    public float CarrierStageTime { get; set; } = 800f;  // stage 2 → 3
+    public float MintStageTime { get; set; } = 1200f;    // stage 3 → 4
+    public float GrowthPeriod { get; set; } = 600f;
+
     /// <summary>
     /// <c>NeedCreation::Init_10One_0CZero_Activate</c>.
     /// </summary>
@@ -42,11 +49,11 @@ public sealed class NeedCreation
     /// <list type="bullet">
     /// <item><description>0 → 1 at a game time above 0: <c>max(1, startFrameProducerCount)</c> needs for <c>C[0]</c>, one for
     /// <c>C[1]</c>;</description></item>
-    /// <item><description>1 → 2 above 300 s when the cells hold a production of every good of <c>C</c>: with
+    /// <item><description>1 → 2 above {SmithyStageTime} s when the cells hold a production of every good of <c>C</c>: with
     /// <c>maximumSmithies</c> ≠ 0 a need per input of the level-0 soldier good of kinds 0 and 1; the casern placement
     /// enabled;</description></item>
-    /// <item><description>2 → 3 from 800 s: a need per input of the tribe's second carrier;</description></item>
-    /// <item><description>3 → 4 above 1200 s: with coin production and <c>maximumMints</c> ≠ 0, a need for the coin
+    /// <item><description>2 → 3 from {CarrierStageTime} s: a need per input of the tribe's second carrier;</description></item>
+    /// <item><description>3 → 4 above {MintStageTime} s: with coin production and <c>maximumMints</c> ≠ 0, a need for the coin
     /// good;</description></item>
     /// <item><description>above <c>periodMultiplier · 600</c> s (then doubled): for <c>C[0]</c> and <c>C[1]</c> a need when the
     /// stock is below <c>trunc(territory / 32)</c> resp. <c>trunc(territory / 16)</c> divided by <c>max(1, needs of the
@@ -74,7 +81,7 @@ public sealed class NeedCreation
             for (int i = 0; i < count || i == 0; i++) Add(c[0]);
             Add(c[1]);
         }
-        if (now > 300.0f && Stage == 1)
+        if (now > SmithyStageTime && Stage == 1)
         {
             var produced = new HashSet<int>();
             foreach (var cell in player.Cells.All)
@@ -90,18 +97,18 @@ public sealed class NeedCreation
                 EnableCasernPlacement();
             }
         }
-        if (now >= 800.0f && Stage == 2)
+        if (now >= CarrierStageTime && Stage == 2)
         {
             Stage = 3;
             if (tribe.SecondCarrier?.Entry?.Definition is Sadk.Engine.Content.GoodDef carrier && carrier.Costs.Count > 0)
                 foreach (int input in AiData.InputsOf(carrier)) Add(input);
         }
-        if (now > 1200.0f && Stage == 3)
+        if (now >= MintStageTime && Stage == 3)
         {
             Stage = 4;
             if (player.CoinProductionEnabled && (player.Profile?.MaximumMints ?? 100) != 0) Add(AiData.IdOf(tribe.SoldierUpgradeGood));
         }
-        if (PeriodMultiplier * 600.0f < now && c.Count >= 2)
+        if (PeriodMultiplier * GrowthPeriod < now && c.Count >= 2)
         {
             float territory = player.Territory;
             int quota0 = (int)(territory * (1f / 32f));

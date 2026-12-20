@@ -69,6 +69,9 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     /// </summary>
     public int CooldownTicks { get; private set; }
 
+    /// <summary>The updates skipped after a placement (the original's 3).</summary>
+    public int CooldownAfterPlacement { get; set; } = 3;
+
     /// <summary>
     /// +0x54: the retry index, the rank bias of the next order.
     /// </summary>
@@ -230,7 +233,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
         var e = player.TerritoryMap.At(GridPos.LowResOf(OrderPos));
         e.Counters[TerritoryMapElement.FailedMilitaryOrders] >>= 1;
         Order.Invalidate();
-        CooldownTicks = 3;
+        CooldownTicks = CooldownAfterPlacement;
     }
 
     /// <summary>
