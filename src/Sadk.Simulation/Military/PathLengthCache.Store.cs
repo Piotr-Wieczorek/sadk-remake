@@ -42,18 +42,4 @@ public sealed partial class PathLengthCache
             lengths[key] = r.Int32();
         }
     }
-
-    /// <summary>
-    /// The checksum part: the stamp, the count, per entry its key and length.
-    /// </summary>
-    internal void WriteChecksum(ChecksumWriter w)
-    {
-        w.UInt32(Stamp);
-        w.UInt32((uint)lengths.Count);
-        foreach (var (key, length) in lengths)
-        {
-            w.UInt32(key);
-            w.Int32(length);
-        }
-    }
 }

@@ -146,3 +146,26 @@ public sealed class HoldingExpedition(IShipExpedition below) : ShipExpedition(be
         return base.PlaceColonyBuilding(c, pos, type);
     }
 }
+
+/// <summary>
+/// A mod's sea street over core.game's (Simulation/NavySeaStreetTests): player 2 serves every route, player 3 none, and player
+/// 1's sea streets always stay.
+/// </summary>
+[SlotImplementation(NavyNames.SeaStreet)]
+public sealed class ClosedSeaStreets(ISeaStreet below) : SeaStreet(below)
+{
+    public override bool CanServe(in SeaStreetContext c, ShipRoute route, int player) =>
+        player == 2 || player != 3 && base.CanServe(c, route, player);
+
+    public override bool IsValidFor(in SeaStreetContext c, ShipRoute route, int player) => player == 1 || base.IsValidFor(c, route, player);
+}
+
+/// <summary>
+/// A mod's <c>navy.shipCapacity</c> over core.game's (Simulation/NavySeaStreetTests): half the stock limit in packages, three
+/// soldiers of a mission.
+/// </summary>
+[SlotImplementation]
+public sealed class HalfHolds(IShipCapacityRule below) : ShipCapacityLayer(below)
+{
+    public override int Capacity(in ShipCapacityQuery q) => q.Soldiers ? 3 : base.Capacity(q) / 2;
+}

@@ -1452,8 +1452,9 @@ since program start); the better look gives every peer, every load and every ses
   read with what they record, their match settings at the declared defaults (remake part v3 and command log format 6:
   without the engine version and the match settings; remake part v2: the checksum, the systems, the rules; command log
   format 5: the checksum, the mods, the rules). The military's transient
-  path cache is empty with stamp 0 after a load (the original
-  stamps it with the load tick, `Attack::PostLoad` S 00575800, MI §7). The saved next-tick time is the float32 sum.
+  path cache is emptied and stamped with the load tick, as the original's `Attack::PostLoad` S 00575800 does (MI §7); it is
+  in neither the checksum nor the state hash, since only the attack menu's questions fill it. The saved next-tick time is
+  the float32 sum.
 - **Open**: the AI's military half (§6.17); a loaded game parts from the uninterrupted one where the village order
   index is rebuilt (§6.17, as the original); reading the original's saves of older
   versions (the shipped `C02.sav` is plaintext from an older build, SF); ships, expeditions, the catapult, the

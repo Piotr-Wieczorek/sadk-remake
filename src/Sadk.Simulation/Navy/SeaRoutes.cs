@@ -64,21 +64,21 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
 
     /// <summary>
     /// <c>NavyShipRoute::CanPlayerAssignShip</c> S 005b6d30: the player has fewer ships on the route than the route takes
-    /// (<see cref="IRouteCapacityRule"/>, the original's one: no ship, <c>HasPlayerEntry</c> S 005b6bb0) and owns at least one
-    /// end. <paramref name="ferry"/>: the ship would take up ferry service (<c>Harbor::FindOwnRouteForShip</c> S 005b4c50).
+    /// (<see cref="IRouteCapacityRule"/>, the original's one: no ship, <c>HasPlayerEntry</c> S 005b6bb0) and may serve it
+    /// (<c>navy.seaStreet</c>'s <see cref="ISeaStreet.CanServe"/>: the original's owns at least one end). <paramref name="ferry"/>:
+    /// the ship would take up ferry service (<c>Harbor::FindOwnRouteForShip</c> S 005b4c50).
     /// </summary>
     [ModApi]
     public bool CanPlayerAssignShip(ShipRoute r, int player, bool ferry = false) =>
         CountPlayerShips(r, player) < Navy.RouteCapacity.Capacity(new RouteCapacityQuery(r, player, ferry))
-        && (HarbourById(r.HarbourA)?.Owner == player || HarbourById(r.HarbourB)?.Owner == player);
+        && Navy.SeaStreet.CanServe(new SeaStreetContext(Navy), r, player);
 
     /// <summary>
-    /// <c>NavyShipRoute::IsStreetValidForPlayer</c> S 005b6d80: a street exists, both ends belong to the player and the player has a
-    /// ship on the route.
+    /// <c>NavyShipRoute::IsStreetValidForPlayer</c> S 005b6d80: <c>navy.seaStreet</c>'s answer (<see cref="ISeaStreet.IsValidFor"/>:
+    /// a street exists, both ends belong to the player and the player has a ship on the route).
     /// </summary>
-    public bool IsStreetValidForPlayer(ShipRoute r, int player) =>
-        Net?.FindStreet(r.Street) is not null && HarbourById(r.HarbourA)?.Owner == player && HarbourById(r.HarbourB)?.Owner == player
-        && HasPlayerShip(r, player);
+    [ModApi(Since = "0.4")]
+    public bool IsStreetValidForPlayer(ShipRoute r, int player) => Navy.SeaStreet.IsValidFor(new SeaStreetContext(Navy), r, player);
 
     /// <summary>
     /// Both ends of the route belong to the player (the owner test of <see cref="IsStreetValidForPlayer"/> and

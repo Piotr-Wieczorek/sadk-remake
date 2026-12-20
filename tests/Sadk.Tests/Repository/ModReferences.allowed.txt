@@ -43,7 +43,6 @@ NavalCombatFix: Core.Game.Map.Kernels.GridCell
 NavalCombatFix: Core.Game.Map.Kernels.IHexGrid
 NavalCombatFix: Core.Game.Map.MapGrid
 NavalCombatFix: Core.Game.Map.MapGrid.Of
-NavalCombatFix: Core.Game.Military.FightController.PhaseOf
 NavalCombatFix: Core.Game.MilitarySettings
 NavalCombatFix: Core.Game.MilitarySettings.IgnoresDistanceTo
 NavalCombatFix: Core.Game.Net.Kernels.FlagLink`2

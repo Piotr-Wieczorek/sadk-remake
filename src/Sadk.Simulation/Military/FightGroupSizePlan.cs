@@ -1,3 +1,5 @@
+using Sadk.Engine;
+
 namespace Core.Game.Military;
 
 /// <summary>
@@ -8,6 +10,7 @@ namespace Core.Game.Military;
 /// ask only with both sides above 0, <see cref="FightAssigner"/>; a mod's caller gets an empty plan where the ratio would be an
 /// infinity or NaN).
 /// </summary>
+[ModApi(Since = "0.4")]
 public readonly record struct FightGroupSizePlan(int Floor, int Ceil, int CeilGroups, int FloorGroups)
 {
     /// <summary>

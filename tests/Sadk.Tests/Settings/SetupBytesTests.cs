@@ -11,7 +11,8 @@ namespace Sadk.Tests.Settings;
 /// the session description that carries it to a room's guests, a world's match identity and a command log of a short session,
 /// byte for byte (length and SHA-256) the kept file <c>Settings/setup-bytes.txt</c>, which was written before the slot scope
 /// existed; its <c>wire</c> line is the session description of protocol <c>0x5adc0006</c> (docs/remake/multiplayer.md: a slot
-/// count byte and each of the six slots' tribe as an Int32 where it was an SByte, 19 bytes more than before). Run with <c>SADK_SETUP_BYTES_DUMP=&lt;file&gt;</c> it writes the lines to that file.
+/// count byte and each of the six slots' tribe as an Int32 where it was an SByte, 19 bytes more than before), and its <c>log</c> line
+/// holds the lockstep checks of the session's net ticks, whose military part leaves the menu's transient path cache out (0.4.0). Run with <c>SADK_SETUP_BYTES_DUMP=&lt;file&gt;</c> it writes the lines to that file.
 /// </summary>
 public sealed class SetupBytesTests
 {

@@ -117,7 +117,7 @@ public sealed class HarbourLinks(NavySystem navy) : NavyPart(navy)
     /// for it (<see cref="FindDockingPositionForShip"/>) takes the ship. The original writes through the result without a test
     /// (navy.md §3.1 rule 3); the game's rules do not reach the empty case, the remake reserves nothing then.
     /// </summary>
-    internal void LinkMovementDocking(Ship ship, Harbour h)
+    public void LinkMovementDocking(Ship ship, Harbour h)
     {
         ship.Movement.TargetHarbour = h.Id;
         if (FindDockingPositionForShip(h, ship) is { } d) d.Ship = ship.Id;
@@ -126,7 +126,7 @@ public sealed class HarbourLinks(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// <c>NavyLink_UnlinkMovementDocking</c> S 0053c300: the ship's harbour reference and its docking position cleared.
     /// </summary>
-    internal static void UnlinkMovementDocking(Ship ship, Harbour h)
+    public static void UnlinkMovementDocking(Ship ship, Harbour h)
     {
         ship.Movement.TargetHarbour = EntityId.None;
         if (FindDockingPositionOf(h, ship) is { } d) d.Ship = EntityId.None;

@@ -38,6 +38,17 @@ public static class NavyNames
     /// The ships' expedition, <c>NNavy::Expedition::Update</c> S 005b8ac0 (<see cref="ShipExpedition"/>).
     /// </summary>
     public const string Expedition = "navy.expedition";
+
+    /// <summary>
+    /// The registry of the sea routes' street and service tests (<see cref="ISeaStreet"/>).
+    /// </summary>
+    public const string SeaStreetRegistry = "seaStreet";
+
+    /// <summary>
+    /// Who a sea route serves, <c>NavyShipRoute::IsStreetValidForPlayer</c> S 005b6d80 and the end test of S 005b6d30
+    /// (<see cref="SeaStreet"/>).
+    /// </summary>
+    public const string SeaStreet = "navy.seaStreet";
 }
 
 /// <summary>

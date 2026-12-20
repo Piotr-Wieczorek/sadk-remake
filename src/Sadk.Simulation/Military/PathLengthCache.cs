@@ -23,12 +23,18 @@ public sealed partial class PathLengthCache
 
     internal int Get(int tick, int lifetime, uint key, Func<int> compute)
     {
-        if ((uint)tick > Stamp + (uint)lifetime)
-        {
-            lengths.Clear();
-            Stamp = (uint)tick;
-        }
+        if ((uint)tick > Stamp + (uint)lifetime) Flush(tick);
         if (lengths.TryGetValue(key, out int n)) return n;
         return lengths[key] = compute();
+    }
+
+    /// <summary>
+    /// The cache emptied and stamped with the tick (the lifetime's flush of S 00575b70; the transient cache's at a load,
+    /// S 00575800).
+    /// </summary>
+    public void Flush(int tick)
+    {
+        lengths.Clear();
+        Stamp = unchecked((uint)tick);
     }
 }

@@ -253,8 +253,8 @@ public sealed class RuleLayerTests
     }
 
     // the stacks as master recorded them before the layers moved onto their layer classes (5dd7098; military.promotionOrder
-    // from 90ee462, military.attackReach from the sea link; the fixes once in the retired Refined mod are
-    // core.game's own rules since 0.3, its long water streets core.game's match setting)
+    // from 90ee462, military.attackReach from the sea link, military.regeneration and navy.shipCapacity from api-30; the fixes
+    // once in the retired Refined mod are core.game's own rules since 0.3, its long water streets core.game's match setting)
     static readonly string[] ExpectedStacks =
     {
         "ai.attack=core.game:Core.Game.AI.Military.OriginalAiAttack>hill:Hill.CarefulAttackers",
@@ -270,10 +270,12 @@ public sealed class RuleLayerTests
         "military.attackReach=core.game:Core.Game.Military.OriginalAttackReach",
         "military.groupSuperiority=core.game:Core.Game.Military.OriginalGroupSuperiority>humanwave:HumanWaveMod.HumanWave",
         "military.promotionOrder=core.game:Core.Game.Military.Barracks.OriginalPromotionOrder>highestfirst:HighestFirst.HighestFirst",
+        "military.regeneration=core.game:Core.Game.Military.CoreGameRegeneration",
         "military.soldierUpgrade=core.game:Core.Game.Military.Barracks.CoreGameSoldierUpgrade",
         "military.strike=core.game:Core.Game.Military.CoreGameStrike",
         "movement.stepSpeed=core.game:Core.Game.Settlers.OriginalStepSpeed>scotsroads:ScotsRoadsMod.ScotsCarriersRun",
         "navy.routeCapacity=core.game:Core.Game.Navy.OriginalRouteCapacity>fleet:Fleet.FerriesPerRoute[ferriesPerRoute=2]",
+        "navy.shipCapacity=core.game:Core.Game.Navy.CoreGameShipCapacity",
         "net.routing=core.game:Core.Game.Net.CoreGameRouting",
         "net.streetSplit=core.game:Core.Game.Net.CoreGameStreetSplit",
         "net.streetUpgrade=core.game:Core.Game.Net.CoreGameStreetUpgrade>scotsroads:ScotsRoadsMod.ScotsUpgradeTheirStreets",

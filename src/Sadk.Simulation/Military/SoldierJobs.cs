@@ -23,8 +23,6 @@ public sealed class SoldierJobs : MilitaryPart
     internal SoldierJobs(MilitarySystem military) : base(military) { }
 
     // the sibling parts it uses
-    FightCellSearch FightCellSearch => Military.FightCellSearch;
-
     FightController FightController => Military.FightController;
 
     Garrisons Garrisons => Military.Garrisons;
@@ -62,10 +60,27 @@ public sealed class SoldierJobs : MilitaryPart
     /// <summary>
     /// <c>Livepoints::UpdateRegeneration</c> S 0065dbc0: present in its building and in no fight, the counter climbs while it is not
     /// above <c>mi_setRegenerationRate</c>; past it one life point is added (up to <c>health</c>, not while the cinematic flag is
-    /// set) and the counter restarts; elsewhere the counter is 0. One point every 102 ticks with the shipped rate of 100.
+    /// set) and the counter restarts; elsewhere the counter is 0. One point every 102 ticks with the shipped rate of 100. With a
+    /// mod's <c>military.regeneration</c> (<see cref="IRegenerationRule"/>) the period and the points are its answer; without
+    /// one this runs directly and asks nothing (U7).
     /// </summary>
     public void UpdateRegeneration(Soldier soldier)
     {
+        if (regeneration is { } rule)
+        {
+            if (ReferenceEquals(rule, UnresolvedRegeneration))
+            {
+                var resolved = Military.Regeneration;
+                regeneration = resolved is CoreGameRegeneration ? null : resolved;
+                UpdateRegeneration(soldier);
+                return;
+            }
+            bool present = Garrisons.IsPresentInBuilding(soldier, false);
+            var r = rule.Regenerate(new RegenerationQuery(soldier.Player, soldier.Building, present, soldier.HitPoints, soldier.MaxHealth,
+                Config.RegenerationRate));
+            Regenerate(soldier, r.Period, r.Points);
+            return;
+        }
         if (Garrisons.IsPresentInBuilding(soldier, false))
         {
             if (soldier.RegenCounter <= Config.RegenerationRate)
@@ -76,6 +91,40 @@ public sealed class SoldierJobs : MilitaryPart
             if (!CinematicActive && soldier.HitPoints < soldier.MaxHealth)
             {
                 soldier.HitPoints++;
+                StrikeRules.LifeChanged(soldier);
+            }
+        }
+        soldier.RegenCounter = 0;
+    }
+
+    // the match's regeneration rule: null for core.game's alone (the direct code), resolved at the first soldier's tick
+    IRegenerationRule? regeneration = UnresolvedRegeneration;
+    static readonly IRegenerationRule UnresolvedRegeneration = new CoreGameRegeneration();
+
+    /// <summary>
+    /// A regeneration answer (<see cref="Regeneration"/>; <c>Livepoints::UpdateRegeneration</c> S 0065dbc0 with the rule's period
+    /// and points): the counter, then the points up to the health (a negative number down to 0), not while the cinematic flag is
+    /// set.
+    /// </summary>
+    public void Regenerate(Soldier soldier, int period, int points)
+    {
+        if (points == 0)
+        {
+            soldier.RegenCounter = 0;
+            return;
+        }
+        if (soldier.RegenCounter <= period)
+        {
+            soldier.RegenCounter++;
+            return;
+        }
+        if (!CinematicActive)
+        {
+            int life = soldier.HitPoints;
+            int next = points > 0 ? (life < soldier.MaxHealth ? Math.Min(life + points, soldier.MaxHealth) : life) : Math.Max(0, life + points);
+            if (next != life)
+            {
+                soldier.HitPoints = next;
                 StrikeRules.LifeChanged(soldier);
             }
         }
@@ -151,7 +200,7 @@ public sealed class SoldierJobs : MilitaryPart
     /// <c>Soldier::TryStartGoToWorkplace</c> S 00658d40: a ship goes first (state 0x26); without a home and an order building it
     /// fails; else <c>GoToWorkingPlace</c> in state 4.
     /// </summary>
-    bool TryStartGoToWorkplace(Soldier s)
+    public bool TryStartGoToWorkplace(Soldier s)
     {
         if (s.Ship.IsValid) return StartMoveToShip(s, ShipBoarding);
         if (!s.Building.IsValid && !s.OrderBuilding.IsValid) return false;
@@ -159,102 +208,208 @@ public sealed class SoldierJobs : MilitaryPart
     }
 
     /// <summary>
-    /// The state switch of <c>Soldier::Update</c> S 006594a0.
+    /// The state switch of <c>Soldier::Update</c> S 006594a0: <c>military.soldierJobs</c>'s handler of the soldier's state
+    /// (<see cref="ISoldierStateMachine"/>, through the match's state table) when a mod stacks the piece, else the base game's
+    /// handler called directly (U7). A state without a handler does nothing.
     /// </summary>
     public void Update(Soldier s)
     {
-        var fs = s.FightState;
-        switch (s.State)
+        if (table is { } t)
         {
-            case States.Created:
-                if (BuildingById(s.Building) is { } home && VillageSystem.IsHeadquartersType(home.Definition)) s.State = States.InBuilding;
-                else s.SetStateAndStartMovie(s.OwnLeaveBuilding, States.LeavingSupplier);
+            if (ReferenceEquals(t, Unresolved))
+            {
+                ResolveTable();
+                Update(s);
                 return;
-            case States.ToBuilding:
-                if (!s.GoToWorkingPlaceMovie.Update()) return;
-                if (!Garrisons.IsOnHomeBuildingCell(s))
-                {
-                    s.StopAndSetState3();
-                    return;
-                }
-                s.State = States.InBuilding;
-                if (BuildingById(s.Building) is { } arrived) Garrisons.GarrisonChangedOf(arrived);
-                return;
-            case States.LeaveToFight:
-                if (!s.OwnLeaveBuilding.Update()) return;
-                if (fs.Fight is { } leaving && leaving.Target.IsValid)
-                {
-                    FightController.EnterFight(s);
-                    s.State = States.EnteredFight;
-                    return;
-                }
-                s.State = States.GoHome;
-                return;
-            case States.InBuilding:
-                UpdateInBuilding(s);
-                return;
-            case States.ToTargetFlag:
-                if (fs.Fight is not { } attackFight)
-                {
-                    s.State = States.LeavingFight;
-                    return;
-                }
-                if (!s.MoveToAttackBuildingMovie.Update()) return;
-                if (BuildingById(attackFight.Target) is { } target && s.Cell == Garrisons.EntranceFlagCell(target.Id) && FightController.CanSoldierEnterTargetBuilding(attackFight, s))
-                    FightController.CaptureTargetBuilding(s);
-                s.State = States.LeavingFight;
-                return;
-            case States.WalkingHome:
-                if (!s.ReturnToMilitaryBuildingMovie.Update()) return;
-                if (Garrisons.IsPresentInBuilding(s, true))
-                {
-                    s.State = States.InBuilding;
-                    return;
-                }
-                if (fs.IsInFight) FightController.ReleaseAll(s);
-                s.StopAndSetState3();
-                return;
-            case States.WaitingToLeave:
-                UpdateWaitingToLeave(s);
-                return;
-            case States.LeavingSupplier:
-                if (s.OwnLeaveBuilding.Update() && !TryStartGoToWorkplace(s)) s.StopAndSetState3();
-                return;
-            case States.GoHome:
-                if (s.Ship.IsValid)
-                {
-                    // the ship's harbour ([deviation: crash] S 006594a0: read unchecked in the original)
-                    var harbour = Navy?.ShipTargetHarbourCell(s.Ship) ?? MapPos.None;
-                    if (harbour.X >= 0 && s.SetStateAndStartMovie(s.MoveToPositionMovie, MapGrid.Of(harbour), States.HomeToShip)) return;
-                }
-                else if (s.Building.IsValid && s.SetStateAndStartMovie(s.ReturnToMilitaryBuildingMovie, States.WalkingHome)) return;
-                if (fs.IsInFight) FightController.ReleaseAll(s);
-                s.StopAndSetState3();
-                return;
-            case States.HomeToShip:
-                if (IsAboardShip(s)) s.State = States.HomeAboard;
-                else if (!s.Ship.IsValid) s.State = States.GoHome;
-                return;
-            case States.HomeAboard:
-                if (IsAboardShip(s)) return;
-                if (s.Ship.IsValid) Navy?.UnlinkMilitarySoldier(s);
-                s.State = States.GoHome;
-                return;
-            case States.ShipArrived:
-                UpdateShipBoarding(s);
-                return;
-            case ShipBoardingAlt:
-                s.State = States.ShipArrived;
-                return;
-            default:
-                UpdateFightState(s);
-                return;
+            }
+            if (t.TryGet(s.State, out var handler)) handler(new SoldierContext(Military, s));
+            return;
+        }
+        UpdateState(s);
+    }
+
+    // the match's state table: null for the base game's alone (the direct switch), built from the piece at the first update
+    SoldierStateTable? table = Unresolved;
+    static readonly SoldierStateTable Unresolved = new();
+
+    /// <summary>
+    /// The match's state table (<see cref="SoldierStateTable"/>) as <c>military.soldierJobs</c> declared it, <c>null</c> when the
+    /// base game's handlers are called directly (no mod stacks the piece).
+    /// </summary>
+    public SoldierStateTable? StateTable
+    {
+        get
+        {
+            if (ReferenceEquals(table, Unresolved)) ResolveTable();
+            return table;
         }
     }
 
-    // state 0xc: bound to a started fight → 0xf; else a headquarters home takes it back into stock (2); a home under attack
-    // whose fight has started and whose enemy side has an engageable soldier binds it
-    void UpdateInBuilding(Soldier s)
+    void ResolveTable()
+    {
+        var piece = Military.SoldierStates;
+        // the base game's alone: its own class at the top (a mod's layer derives from it)
+        if (piece.GetType() == typeof(SoldierStateMachine))
+        {
+            table = null;
+            return;
+        }
+        var t = new SoldierStateTable();
+        piece.Declare(t);
+        table = t;
+    }
+
+    /// <summary>
+    /// The base game's switch of <c>Soldier::Update</c> S 006594a0 over the soldier's state, each state's handler called directly.
+    /// </summary>
+    public void UpdateState(Soldier s)
+    {
+        switch (s.State)
+        {
+            case States.Created: UpdateCreated(s); return;
+            case States.ToBuilding: UpdateToBuilding(s); return;
+            case States.LeaveToFight: UpdateLeaveToFight(s); return;
+            case States.InBuilding: UpdateInBuilding(s); return;
+            case States.ToTargetFlag: UpdateToTargetFlag(s); return;
+            case States.WalkingHome: UpdateWalkingHome(s); return;
+            case States.WaitingToLeave: UpdateWaitingToLeave(s); return;
+            case States.LeavingSupplier: UpdateLeavingSupplier(s); return;
+            case States.GoHome: UpdateGoHome(s); return;
+            case States.HomeToShip: UpdateHomeToShip(s); return;
+            case States.HomeAboard: UpdateHomeAboard(s); return;
+            case States.ShipArrived: UpdateShipBoarding(s); return;
+            case ShipBoardingAlt: UpdateShipBoardingAlt(s); return;
+            default: UpdateFightState(s); return;
+        }
+    }
+
+    /// <summary>
+    /// State 1 (S 006594a0): a headquarters home takes the soldier in (0xc); else it leaves its supplier (0x11).
+    /// </summary>
+    public void UpdateCreated(Soldier s)
+    {
+        if (BuildingById(s.Building) is { } home && VillageSystem.IsHeadquartersType(home.Definition)) s.State = States.InBuilding;
+        else s.SetStateAndStartMovie(s.OwnLeaveBuilding, States.LeavingSupplier);
+    }
+
+    /// <summary>
+    /// State 4 (S 006594a0): at the end of <c>GoToWorkingPlace</c>, on its home's cell it is in (0xc, the garrison changed); else
+    /// it stops (3).
+    /// </summary>
+    public void UpdateToBuilding(Soldier s)
+    {
+        if (!s.GoToWorkingPlaceMovie.Update()) return;
+        if (!Garrisons.IsOnHomeBuildingCell(s))
+        {
+            s.StopAndSetState3();
+            return;
+        }
+        s.State = States.InBuilding;
+        if (BuildingById(s.Building) is { } arrived) Garrisons.GarrisonChangedOf(arrived);
+    }
+
+    /// <summary>
+    /// State 7 (S 006594a0): out of its building, into the fight when it still has a target (0x28); else home (0x21).
+    /// </summary>
+    public void UpdateLeaveToFight(Soldier s)
+    {
+        if (!s.OwnLeaveBuilding.Update()) return;
+        if (s.FightState.Fight is { } leaving && leaving.Target.IsValid)
+        {
+            FightController.EnterFight(s);
+            s.State = States.EnteredFight;
+            return;
+        }
+        s.State = States.GoHome;
+    }
+
+    /// <summary>
+    /// State 0xd (S 006594a0): an attacker walks to the target's flag; there, let in by the target's garrison policy, it takes
+    /// the target (<see cref="FightController.CaptureTargetBuilding"/>); then it leaves the fight (0x2d).
+    /// </summary>
+    public void UpdateToTargetFlag(Soldier s)
+    {
+        if (s.FightState.Fight is not { } attackFight)
+        {
+            s.State = States.LeavingFight;
+            return;
+        }
+        if (!s.MoveToAttackBuildingMovie.Update()) return;
+        if (BuildingById(attackFight.Target) is { } target && s.Cell == Garrisons.EntranceFlagCell(target.Id) && FightController.CanSoldierEnterTargetBuilding(attackFight, s))
+            FightController.CaptureTargetBuilding(s);
+        s.State = States.LeavingFight;
+    }
+
+    /// <summary>
+    /// State 0xe (S 006594a0): at the end of the walk home, present in its building it is in (0xc); else its fight state is
+    /// released and it stops (3).
+    /// </summary>
+    public void UpdateWalkingHome(Soldier s)
+    {
+        if (!s.ReturnToMilitaryBuildingMovie.Update()) return;
+        if (Garrisons.IsPresentInBuilding(s, true))
+        {
+            s.State = States.InBuilding;
+            return;
+        }
+        if (s.FightState.IsInFight) FightController.ReleaseAll(s);
+        s.StopAndSetState3();
+    }
+
+    /// <summary>
+    /// State 0x11 (S 006594a0): out of its supplier, to its workplace (<see cref="TryStartGoToWorkplace"/>), else it stops (3).
+    /// </summary>
+    public void UpdateLeavingSupplier(Soldier s)
+    {
+        if (s.OwnLeaveBuilding.Update() && !TryStartGoToWorkplace(s)) s.StopAndSetState3();
+    }
+
+    /// <summary>
+    /// State 0x21 (S 006594a0): with a ship link to the ship's harbour (0x31); else with a home back to it (0xe); else its fight
+    /// state released and it stops (3).
+    /// </summary>
+    public void UpdateGoHome(Soldier s)
+    {
+        if (s.Ship.IsValid)
+        {
+            // the ship's harbour ([deviation: crash] S 006594a0: read unchecked in the original)
+            var harbour = Navy?.ShipTargetHarbourCell(s.Ship) ?? MapPos.None;
+            if (harbour.X >= 0 && s.SetStateAndStartMovie(s.MoveToPositionMovie, MapGrid.Of(harbour), States.HomeToShip)) return;
+        }
+        else if (s.Building.IsValid && s.SetStateAndStartMovie(s.ReturnToMilitaryBuildingMovie, States.WalkingHome)) return;
+        if (s.FightState.IsInFight) FightController.ReleaseAll(s);
+        s.StopAndSetState3();
+    }
+
+    /// <summary>
+    /// State 0x31 (S 006594a0): aboard its ship it rides (0x32); without a ship link home (0x21).
+    /// </summary>
+    public void UpdateHomeToShip(Soldier s)
+    {
+        if (IsAboardShip(s)) s.State = States.HomeAboard;
+        else if (!s.Ship.IsValid) s.State = States.GoHome;
+    }
+
+    /// <summary>
+    /// State 0x32 (S 006594a0): off the ship, unlinked from its mission and home (0x21).
+    /// </summary>
+    public void UpdateHomeAboard(Soldier s)
+    {
+        if (IsAboardShip(s)) return;
+        if (s.Ship.IsValid) Navy?.UnlinkMilitarySoldier(s);
+        s.State = States.GoHome;
+    }
+
+    /// <summary>
+    /// State 0x36 (S 006594a0): it becomes 0x26.
+    /// </summary>
+    public void UpdateShipBoardingAlt(Soldier s) => s.State = States.ShipArrived;
+
+    /// <summary>
+    /// State 0xc (S 006594a0): bound to a started fight → 0xf; else a headquarters home takes it back into stock (2); a home
+    /// under attack whose fight has started and whose enemy side has an engageable soldier binds it.
+    /// </summary>
+    public void UpdateInBuilding(Soldier s)
     {
         var fs = s.FightState;
         if (fs.IsInFight)
@@ -271,9 +426,12 @@ public sealed class SoldierJobs : MilitaryPart
         if (FightController.FightOf(home) is { StartCountdown: 0 } f && FightController.OpposingSideHasEngageable(f, s)) FightController.LinkToFight(s, f);
     }
 
-    // state 0xf: without a home, or once the home's cooldown is 0 (then 10), leave (7); while waiting, unbind back to 0xc when
-    // this soldier or an attacker has left, or the enemy side has no engageable soldier while the defenders ever had one
-    void UpdateWaitingToLeave(Soldier s)
+    /// <summary>
+    /// State 0xf (S 006594a0): without a home, or once the home's cooldown is 0 (then 10), leave (7); while waiting, unbind back
+    /// to 0xc when this soldier or an attacker has left, or the enemy side has no engageable soldier while the defenders ever had
+    /// one.
+    /// </summary>
+    public void UpdateWaitingToLeave(Soldier s)
     {
         var fs = s.FightState;
         if (BuildingById(s.Building) is not { } home)
@@ -315,7 +473,7 @@ public sealed class SoldierJobs : MilitaryPart
     /// there (step 0x16). [deviation: crash] S 00776980: the original resolves each link unchecked; a missing one fails the
     /// start here.
     /// </summary>
-    bool StartMoveToShip(Soldier s, int state)
+    public bool StartMoveToShip(Soldier s, int state)
     {
         s.State = state;
         if (!World.TryGetSystem<NavySystem>(out var navy) || navy.HarbourFlagOf(s.Ship) is not { } flag) return false;
@@ -328,7 +486,7 @@ public sealed class SoldierJobs : MilitaryPart
     /// the queue at the harbour flag, the voyage and the landing) the soldier goes to its home building (<c>GoToWorkingPlace</c>,
     /// state 4), or home without one.
     /// </summary>
-    void UpdateShipBoarding(Soldier s)
+    public void UpdateShipBoarding(Soldier s)
     {
         if (s.MoveToShipStep != MoveToShipWalkStep || s.Movement.IsBusy) return;
         if (s.Building.IsValid) s.SetStateAndStartMovie(s.GoToWorkingPlaceMovie, States.ToBuilding);
@@ -338,11 +496,13 @@ public sealed class SoldierJobs : MilitaryPart
     /// <summary>
     /// <c>SettlerMovement::IsAboardShip</c> S 005b9d00: a cargo link, no flag it waits at, wait state 4.
     /// </summary>
-    static bool IsAboardShip(Soldier s) => s.Movement.IsAboard && !s.Movement.IsQueued;
+    public static bool IsAboardShip(Soldier s) => s.Movement.IsAboard && !s.Movement.IsQueued;
 
-    // states 0x28..0x37 of Soldier::Update (0x28 with its ship branch, 0x33, 0x34 and 0x37 the sea transport into the fight:
-    // navy-and-military.md §5.3), one method per state in the switch's order
-    void UpdateFightState(Soldier s)
+    /// <summary>
+    /// States 0x28..0x37 of <c>Soldier::Update</c> S 006594a0 (0x28 with its ship branch, 0x33, 0x34 and 0x37 the sea transport
+    /// into the fight: navy-and-military.md §5.3), one method per state in the switch's order; another state does nothing.
+    /// </summary>
+    public void UpdateFightState(Soldier s)
     {
         switch (s.State)
         {
@@ -385,8 +545,11 @@ public sealed class SoldierJobs : MilitaryPart
         }
     }
 
-    // state 0x28: bound to the fight outside: the gathering cell; without a ship link decide, with one walk to the ship's harbour
-    void UpdateEnteredFight(Soldier s)
+    /// <summary>
+    /// State 0x28 (S 006594a0): bound to the fight outside: the gathering cell; without a ship link decide, with one walk to the
+    /// ship's harbour.
+    /// </summary>
+    public void UpdateEnteredFight(Soldier s)
     {
         var fs = s.FightState;
         if (fs.Fight is not { } entered)
@@ -406,15 +569,19 @@ public sealed class SoldierJobs : MilitaryPart
             s.State = States.LeavingFight;
     }
 
-    // state 0x34: walking to the ship's harbour
-    void UpdateFightToShip(Soldier s)
+    /// <summary>
+    /// State 0x34 (S 006594a0): walking to the ship's harbour.
+    /// </summary>
+    public void UpdateFightToShip(Soldier s)
     {
         var fs = s.FightState;
         if (s.MoveToPositionMovie.Update() || IsAboardShip(s) || fs.LeftFight || fs.Fight is null) s.State = States.FightAtShip;
     }
 
-    // state 0x37: at the harbour, waiting to board
-    void UpdateFightAtShip(Soldier s)
+    /// <summary>
+    /// State 0x37 (S 006594a0): at the harbour, waiting to board.
+    /// </summary>
+    public void UpdateFightAtShip(Soldier s)
     {
         var fs = s.FightState;
         if ((fs.LeftFight || fs.Fight is null) && !IsAboardShip(s))
@@ -426,14 +593,18 @@ public sealed class SoldierJobs : MilitaryPart
         if (IsAboardShip(s)) s.State = States.FightAboard;
     }
 
-    // state 0x33: aboard, until landed
-    void UpdateFightAboard(Soldier s)
+    /// <summary>
+    /// State 0x33 (S 006594a0): aboard, until landed.
+    /// </summary>
+    public void UpdateFightAboard(Soldier s)
     {
         if (!IsAboardShip(s)) s.State = States.Decide;
     }
 
-    // state 0x2a: walking to its fight cell
-    void UpdateWalkToCell(Soldier s)
+    /// <summary>
+    /// State 0x2a (S 006594a0): walking to its fight cell.
+    /// </summary>
+    public void UpdateWalkToCell(Soldier s)
     {
         var fs = s.FightState;
         if (fs.Fight is not { } walking)
@@ -457,8 +628,10 @@ public sealed class SoldierJobs : MilitaryPart
             s.Movement.HoldStep = true;
     }
 
-    // state 0x2b: at its fight cell
-    void UpdateAtCell(Soldier s)
+    /// <summary>
+    /// State 0x2b (S 006594a0): at its fight cell.
+    /// </summary>
+    public void UpdateAtCell(Soldier s)
     {
         var fs = s.FightState;
         if (s.Movement.HasStopDistance) s.Movement.ClearStopDistance();
@@ -474,7 +647,7 @@ public sealed class SoldierJobs : MilitaryPart
         }
         if (FightController.IsMeleeGroupNotOutnumbered(standing, s))
         {
-            var slot = FightCellSearch.PickSoldierFightSlot(standing, s);
+            var slot = Military.Tactics.FightSlot(new FightContext(Military, standing), s);
             fs.CellC = slot;
             s.SetStateAndStartMovie(s.MoveToFinePositionMovie, MapGrid.Of(slot), States.StepToSlot);
             return;
@@ -491,8 +664,10 @@ public sealed class SoldierJobs : MilitaryPart
         }
     }
 
-    // state 0x2c: stepping to its fight slot
-    void UpdateStepToSlot(Soldier s)
+    /// <summary>
+    /// State 0x2c (S 006594a0): stepping to its fight slot.
+    /// </summary>
+    public void UpdateStepToSlot(Soldier s)
     {
         var fs = s.FightState;
         if (fs.Fight is not { } stepping)
@@ -507,8 +682,10 @@ public sealed class SoldierJobs : MilitaryPart
         }
     }
 
-    // state 0x2d: leaving the fight, then home
-    void UpdateLeavingFight(Soldier s)
+    /// <summary>
+    /// State 0x2d (S 006594a0): leaving the fight, then home.
+    /// </summary>
+    public void UpdateLeavingFight(Soldier s)
     {
         if (s.Movement.IsBusy)
         {
@@ -524,8 +701,10 @@ public sealed class SoldierJobs : MilitaryPart
         s.State = States.GoHome;
     }
 
-    // state 0x2f: back onto the logic grid
-    void UpdateBackToGrid(Soldier s)
+    /// <summary>
+    /// State 0x2f (S 006594a0): back onto the logic grid.
+    /// </summary>
+    public void UpdateBackToGrid(Soldier s)
     {
         var fs = s.FightState;
         if (!s.ReturnToLogicGridMovie.Update()) return;
@@ -538,8 +717,10 @@ public sealed class SoldierJobs : MilitaryPart
         if (!s.SetStateAndStartMovie(s.MoveToPositionMovie, MapGrid.Of(fs.CellB), States.WalkToCell)) s.State = States.LeavingFight;
     }
 
-    // state 0x30: the strike movie, then the pause
-    void UpdateStriking(Soldier s)
+    /// <summary>
+    /// State 0x30 (S 006594a0): the strike movie, then the pause.
+    /// </summary>
+    public void UpdateStriking(Soldier s)
     {
         if (!s.StrikeMovie.Update()) return;
         s.State = States.Fighting;
@@ -547,8 +728,10 @@ public sealed class SoldierJobs : MilitaryPart
         s.Timer.Start(ActionKinds.AlternativeWork, pause);
     }
 
-    // state 0x29 (military.md §3.6.2 "Soldier decisions")
-    void Decide(Soldier s)
+    /// <summary>
+    /// State 0x29 (S 006594a0, military.md §3.6.2 "Soldier decisions").
+    /// </summary>
+    public void Decide(Soldier s)
     {
         var fs = s.FightState;
         if (fs.Fight is not { } f || FightController.ShouldLeaveFight(s))
@@ -564,15 +747,17 @@ public sealed class SoldierJobs : MilitaryPart
             return;
         }
         var old = fs.CellB;
+        var tactics = Military.Tactics;
+        var fc = new FightContext(Military, f);
         if (FightController.GroupTargetOf(f, s) is not { } target)
         {
             fs.CellB = MapPos.None;
-            fs.CellB = FightCellSearch.FindFreeGatheringCell(f, FightController.SideOf(f, s), s, MapPos.None);
+            fs.CellB = tactics.GatheringCell(fc, FightController.SideOf(f, s), s, MapPos.None);
         }
         else
         {
             FightController.LinkOpponent(s, target);
-            fs.CellB = FightCellSearch.ComputeSoldierFightCell(f, s);
+            fs.CellB = tactics.FightCell(fc, s);
             if (FightController.IsMeleeGroupNotOutnumbered(f, s)) s.Movement.SetStopDistance(1);
         }
         if (fs.CellB == old)
@@ -589,8 +774,10 @@ public sealed class SoldierJobs : MilitaryPart
         if (!s.SetStateAndStartMovie(s.MoveToPositionMovie, MapGrid.Of(fs.CellB), States.WalkToCell)) s.State = States.LeavingFight;
     }
 
-    // state 0x2e (military.md §3.7)
-    void UpdateFighting(Soldier s)
+    /// <summary>
+    /// State 0x2e (S 006594a0, military.md §3.7).
+    /// </summary>
+    public void UpdateFighting(Soldier s)
     {
         var fs = s.FightState;
         if (fs.Fight is not { } f)
@@ -636,6 +823,6 @@ public sealed class SoldierJobs : MilitaryPart
     /// <c>Soldier::IsMeleeOutnumberedAndNotCentered</c> S 00658db0: the melee group is outnumbered and the movement is not on a
     /// cell centre (the test stops the movement).
     /// </summary>
-    bool IsMeleeOutnumberedAndNotCentered(Soldier s) =>
+    public bool IsMeleeOutnumberedAndNotCentered(Soldier s) =>
         s.FightState.Fight is { } f && !FightController.IsMeleeGroupNotOutnumbered(f, s) && !s.Movement.StopAndIsCellCentered();
 }

@@ -209,7 +209,8 @@ public sealed class Garrisons : MilitaryPart
     /// <summary>
     /// <c>Soldiers::AllSoldiersOfKind</c>: every garrison soldier is of the kind.
     /// </summary>
-    internal bool AllSoldiersOfKind(Building b, int kind)
+    [ModApi(Since = "0.4")]
+    public bool AllSoldiersOfKind(Building b, int kind)
     {
         var garrison = b.Military.Garrison;
         for (int i = 0; i < garrison.Count; i++)

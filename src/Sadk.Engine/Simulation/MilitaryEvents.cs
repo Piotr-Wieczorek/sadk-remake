@@ -110,6 +110,20 @@ public sealed record FightEnded(EntityId Fight, int Attacker, int Defender, Enti
 public sealed record StrikeLanded(EntityId Attacker, EntityId Target, FinePos At, int Damage) : SimEvent;
 
 /// <summary>
+/// A catapult's stone hit a building (<c>Building::OnCatapultHit</c> S 0055e080; the remake's event, emitted by core.game's
+/// <c>military.catapult</c> right before the damage is applied): the building's <c>HitpointsChanged</c> and, when the hit
+/// destroyed it, its removal come after it.
+/// </summary>
+/// <param name="Building">The building hit.</param>
+/// <param name="Owner">Its owner.</param>
+/// <param name="Catapult">The catapult that shot the stone; it may be gone.</param>
+/// <param name="Attacker">The catapult's owner when it shot.</param>
+/// <param name="Damage">The hit points it takes (0 while a cinematic runs: no damage then).</param>
+/// <param name="Destroyed">Whether it takes the building's last hit points.</param>
+[ModApi(Since = "0.4")]
+public sealed record BuildingHit(EntityId Building, int Owner, EntityId Catapult, int Attacker, int Damage, bool Destroyed) : SimEvent;
+
+/// <summary>
 /// A catapult's direction, pending direction or aim changed (<c>NVillage::Catapult</c>, military.md §2.7).
 /// </summary>
 [ModApi]

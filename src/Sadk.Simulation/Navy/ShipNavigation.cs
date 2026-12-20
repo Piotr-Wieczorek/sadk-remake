@@ -289,7 +289,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// <c>Movement::SetRoute</c> S 005b92e0: the route stored, a reserved anchorage released, state 4.
     /// </summary>
-    internal void SetRoute(Ship s, ShipRoute r)
+    public void SetRoute(Ship s, ShipRoute r)
     {
         s.Movement.Route = r.Id;
         if (!s.Movement.MarkedTile.IsNone) UnmarkTile(s);
@@ -300,7 +300,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     /// <c>Movement::ClearRoute</c> S 005b9340: the route cleared, a referenced harbour's docking position released, the anchorage
     /// cooldown 0, the stop request set when the ship is under way or in a route state other than 0 and 4, state 0.
     /// </summary>
-    internal void ClearRoute(Ship s)
+    public void ClearRoute(Ship s)
     {
         var m = s.Movement;
         m.Route = EntityId.None;

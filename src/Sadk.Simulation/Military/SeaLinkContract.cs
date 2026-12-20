@@ -20,6 +20,46 @@ public static class MilitaryNames
     /// How soldiers reach a target across the water (<see cref="Navy.SeaLink"/>, navy-and-military.md §5).
     /// </summary>
     public const string SeaLink = "military.seaLink";
+
+    /// <summary>
+    /// The registry of the fights' decisions (<see cref="IFightTactics"/>).
+    /// </summary>
+    public const string FightRegistry = "fight";
+
+    /// <summary>
+    /// The decisions of a fight once its soldiers are bound (<see cref="FightTactics"/>, military.md §3.6, §3.8).
+    /// </summary>
+    public const string Fight = "military.fight";
+
+    /// <summary>
+    /// The registry of the attacks' decisions (<see cref="IAttackPolicy"/>).
+    /// </summary>
+    public const string AttackRegistry = "attack";
+
+    /// <summary>
+    /// Who goes to an attack and whether one can start (<see cref="AttackPolicy"/>, military.md §3.3, §3.4).
+    /// </summary>
+    public const string Attack = "military.attack";
+
+    /// <summary>
+    /// The registry of the catapults' decisions (<see cref="ICatapultPolicy"/>).
+    /// </summary>
+    public const string CatapultRegistry = "catapult";
+
+    /// <summary>
+    /// What a catapult shoots at and what its stone does (<see cref="CatapultPolicy"/>, military.md §3.10).
+    /// </summary>
+    public const string Catapult = "military.catapult";
+
+    /// <summary>
+    /// The registry of the soldiers' state machines (<see cref="ISoldierStateMachine"/>).
+    /// </summary>
+    public const string SoldierJobsRegistry = "soldierJobs";
+
+    /// <summary>
+    /// What a soldier does each tick in its state, <c>NSettlers::Soldier::Update</c> S 006594a0 (<see cref="SoldierStateMachine"/>).
+    /// </summary>
+    public const string SoldierJobs = "military.soldierJobs";
 }
 
 /// <summary>

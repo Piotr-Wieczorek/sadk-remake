@@ -162,7 +162,7 @@ public sealed partial class NavySystem
     /// (the ship's type's, <see cref="Ship.Type"/>); otherwise the stop request (retried on the next still tick, since the
     /// condition stays below 1).
     /// </summary>
-    internal void BeginSinking(Ship s)
+    public void BeginSinking(Ship s)
     {
         s.Condition = -100;
         if (s.Movement.LyingStill)

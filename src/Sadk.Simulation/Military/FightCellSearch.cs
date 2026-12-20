@@ -25,7 +25,7 @@ public sealed class FightCellSearch : MilitaryPart
     /// <summary>
     /// <c>Fight::ComputeSoldierFightCell</c> S 005728e0 (military.md §3.6.2 step 3).
     /// </summary>
-    internal MapPos ComputeSoldierFightCell(Fight f, Soldier s)
+    public MapPos ComputeSoldierFightCell(Fight f, Soldier s)
     {
         int side = FightController.SideOf(f, s);
         var own = FightController.GroupOf(f, side, s);
@@ -47,7 +47,7 @@ public sealed class FightCellSearch : MilitaryPart
     /// neighbours of the soldier's <c>cellB</c> as a fine position in direction order, those that are the <c>cellC</c> of a
     /// member of its group skipped (unless it is its own), the nearest to the soldier's fine position, the first on a tie.
     /// </summary>
-    internal FinePos PickSoldierFightSlot(Fight f, Soldier s)
+    public FinePos PickSoldierFightSlot(Fight f, Soldier s)
     {
         var centre = s.FightState.CellB.SampleVertex;
         var own = FightController.GroupContaining(f, FightController.SideOf(f, s), s);
@@ -81,14 +81,14 @@ public sealed class FightCellSearch : MilitaryPart
 
     FloodFill Flood => flood ??= new FloodFill(Map.Grid);
 
-    bool IsFightCellUsable(MapPos n) =>
+    public bool IsFightCellUsable(MapPos n) =>
         Map.InMap(n) && (Map.GridStateAt(n) & GridBits.Street) == 0 && !Map.ObjectAt(n, CellLayer.Flag).IsValid;
 
     /// <summary>
     /// <c>Fight::IsCellFree</c> S 005711e0: no soldier of either side has <c>cellB</c> on it and no sword group (a group of a kind that
     /// fights at close quarters) has its cell on it.
     /// </summary>
-    bool IsCellFree(Fight f, MapPos n)
+    public bool IsCellFree(Fight f, MapPos n)
     {
         for (int side = 0; side < 2; side++)
         {
@@ -104,7 +104,7 @@ public sealed class FightCellSearch : MilitaryPart
     /// <c>Fight::IsCellFreeForGroup</c> S 00571300: no group has its cell on it and no member of a bow group (a group of a kind that
     /// fights from afar) has <c>cellB</c> on it.
     /// </summary>
-    bool IsCellFreeForGroup(Fight f, MapPos n)
+    public bool IsCellFreeForGroup(Fight f, MapPos n)
     {
         for (int side = 0; side < 2; side++)
             foreach (var g in f.GroupsOf(side))
@@ -151,7 +151,7 @@ public sealed class FightCellSearch : MilitaryPart
     /// <c>Fight::FindFreeGatheringCellForGroup</c> S 00572ab0: from the slot of a group of the kind (the original passes
     /// <c>kind != 0</c>, the bow's, as whether it fights from afar: <see cref="ISoldierKind.Ranged"/>).
     /// </summary>
-    internal MapPos FindFreeGroupCell(Fight f, int side, int kind, MapPos exempt)
+    public MapPos FindFreeGroupCell(Fight f, int side, int kind, MapPos exempt)
     {
         int slot = FightController.PickGatheringSlot(f, side, kind, Military.KindTable[kind].Ranged);
         var start = slot is >= 0 and < 3 ? f.Gathering[slot] : MapPos.None;
@@ -194,7 +194,7 @@ public sealed class FightCellSearch : MilitaryPart
     /// <c>Fight::ComputeSoldierFightCell</c>'s archer ring (<c>FightRingSearch</c> S 00578650 / S 00578600 / S 005786a0): the
     /// cell about half the range from the anchor, preferring one near the archer when it is already within range.
     /// </summary>
-    MapPos RingSearch(Fight f, MapPos start, MapPos anchor, int range, MapPos own)
+    public MapPos RingSearch(Fight f, MapPos start, MapPos anchor, int range, MapPos own)
     {
         if (!Map.InMap(start)) return start;
         var search = new RingPredicate(this, f, anchor, range, own);
@@ -214,7 +214,7 @@ public sealed class FightCellSearch : MilitaryPart
     /// whose kind fights from afar; with no such soldier far = <c>d</c>, near = 0). [deviation: crash] S 00576fb0: where the original dereferences a null harbour (no
     /// path and no water-body harbour) the positions are left as they are.
     /// </summary>
-    internal void ComputeGatheringPositions(Fight f)
+    public void ComputeGatheringPositions(Fight f)
     {
         var flag = Garrisons.EntranceFlagCell(f.Target);
         if (flag.X == -1) return;
@@ -258,7 +258,7 @@ public sealed class FightCellSearch : MilitaryPart
     /// [deviation: crash] S 00576d00: the original reads the first attacker unchecked (an empty list gives none here) and,
     /// with a harbour, no building and the soldier at least as close, the null building (here: the soldier's cell).
     /// </summary>
-    MapPos AttackOriginCell(Fight f, MapPos flag)
+    public MapPos AttackOriginCell(Fight f, MapPos flag)
     {
         var map = Map;
         int continent = map.InMap(flag) ? map.ContinentAt(flag) : -1;

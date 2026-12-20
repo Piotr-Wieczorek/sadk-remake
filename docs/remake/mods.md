@@ -1468,7 +1468,7 @@ named implementations, the base game's code moves into its base implementation u
     the world's drawing needs it ([mod-api.md](mod-api.md) §5.6). Rows in `docs/known-bugs.md`.
 - **Mod states by name** [implemented, 0.4]. A state machine of the base game that a mod's piece extends (the ship's
   ferry `navy.ferry`, mission `navy.militaryMission` and expedition `navy.expedition`, the street carrier `carrier.street`,
-  a mod's own settler class `NamedSettler`) takes states of the mod's own as `ModState`s: declared once by name, the mod's
+  the soldier `military.soldierJobs`, a mod's own settler class `NamedSettler`) takes states of the mod's own as `ModState`s: declared once by name, the mod's
   id first (`new ModState("fleet.docked")`), numbered by the name alone (`ModStates.IdOf`: 0x100 plus the low 30 bits of the
   name's FNV-1a hash), so a state's number is the same in every load order and every mod set, two mods extending one piece
   never share one, and the ship's or settler's own state field saves it in the original's four bytes with no record of
@@ -1476,8 +1476,9 @@ named implementations, the base game's code moves into its base implementation u
   reads every static `ModState` field of a mod's simulation types and refuses a name two mods declare and two names with
   one number (`ModStateTests`); a save holding a mod state loads in it under the other load order (`NavyPieceTests`). The
   shipped mods' states: Fleet's `fleet.docked`, NavalCombatFix's `navalcombatfix.pickup` and its invasion's eight
-  `navalcombatfix.invasion.*`, Heralds' `heralds.walking` and `heralds.calling`. [TODO] the soldiers' state machine has no
-  mod states yet (with its kinds, the review's api-30).
+  `navalcombatfix.invasion.*`, Heralds' `heralds.walking` and `heralds.calling`. The soldier's states are dispatched through a
+  table the match builds once from the piece (`SoldierStateTable`, the mod's states declared by name beside the base game's),
+  and without a mod's piece the base game's switch runs directly (`MilitarySoldierStatesTests`).
 - **Panel sections** [implemented, sadk-remake s2-components]. A component state that implements `IInspectable`
   (`[ModApi]`) has a title (a text key) and describes rows: `ComponentText` (a text key), `ComponentBar` (a label, a value
   and its maximum, drawn as `value/maximum` and a bar), `ComponentGood` (a good and a count) and `ComponentButton` (a text

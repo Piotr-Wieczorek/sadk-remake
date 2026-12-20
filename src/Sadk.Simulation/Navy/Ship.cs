@@ -131,6 +131,20 @@ public sealed class ShipMovement
 /// (+0x20, §2.5), the movement (+0x24), the state and its counter, the expedition (+0x30, §2.8), the name number, the cargo
 /// (+0x38, §2.7), the condition (+0x3c) and the military mission (+0x40, §2.9), and the sinking timer (+0x44, not saved). Its cell
 /// is the movement's cell.
+/// <para>
+/// Its state by role (mod-surface.md P14): <see cref="ShipNumber"/> and <see cref="Type"/> are identity; the route and the
+/// harbour it docks at are links (<see cref="ShipNavigation.SetRoute"/>, <see cref="ShipNavigation.ClearRoute"/>,
+/// <see cref="HarbourLinks.LinkMovementDocking"/>, <see cref="HarbourLinks.UnlinkMovementDocking"/>), as are its builder and
+/// shipyard and its mission's fight (<see cref="NavySystem.LinkMilitaryFight"/>, <see cref="NavySystem.UnlinkMilitaryFight"/>);
+/// <see cref="State"/>, <see cref="ExpeditionState"/> and <see cref="MilitaryState"/> are transitions
+/// (<see cref="FerryContext.Enter"/>, <see cref="ExpeditionContext.Enter"/>, <see cref="MissionContext.Enter"/>), as are
+/// <see cref="ExpeditionActive"/> and <see cref="MilitaryActive"/> (<see cref="Expeditions.AssignNearestIdleShip"/>,
+/// <see cref="Expeditions.ReleaseAndDeactivate"/>, <see cref="NavySystem.ActivateMilitary"/>, <see cref="NavySystem.FinishMilitary"/>)
+/// and the sinking with its timer (<see cref="NavySystem.BeginSinking"/>, the type's <c>SinkingTime</c>);
+/// <see cref="StateCountdown"/> and <see cref="Condition"/> are counters of the ferry's states (<c>navy.ferry</c>'s handlers run
+/// them); the movement's cells and path flags are the navigation's (<see cref="ShipNavigation"/>). None is free state, so none
+/// has a public setter.
+/// </para>
 /// </summary>
 [ModApi]
 public sealed partial class Ship : MapEntity, IShipView

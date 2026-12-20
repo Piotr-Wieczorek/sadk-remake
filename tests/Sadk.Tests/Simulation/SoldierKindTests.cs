@@ -157,7 +157,7 @@ public sealed class SoldierKindTests(ITestOutputHelper output)
         Assert.True(training.Trained > 0);
 
         // the attack: only pikemen can go, so the base game's counts see them (the availability counts every kind); asked with the
-        // attack's own cache, which a save keeps (the menu's transient cache is in the state hash, not in a save)
+        // attack's own cache, which a save keeps (the menu's transient cache is in neither a save nor the state hash)
         Assert.Equal(0, military.AttackDispatch.Availability(0, target, true));
         Span<int> counts = stackalloc int[military.KindCount];
         Assert.True(military.AttackDispatch.CountAttackersByKind(0, target, 1f, true, true, counts) > 0);

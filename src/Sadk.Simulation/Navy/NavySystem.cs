@@ -185,6 +185,35 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     IRouteCapacityRule? routeCapacity;
 
     /// <summary>
+    /// The game rule <c>navy.shipCapacity</c> (<see cref="IShipCapacityRule"/>; the original's without a rule set that holds it).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IShipCapacityRule ShipCapacity => shipCapacity ??= World.Rules.TryGet<IShipCapacityRule>(out var r) ? r : CoreGameShipCapacity.Instance;
+    IShipCapacityRule? shipCapacity;
+
+    /// <summary>
+    /// The packages (or, with <paramref name="soldiers"/>, the mission's soldiers) the ship takes: <c>navy.shipCapacity</c>'s
+    /// answer, the original's (the type's stock limit; no limit for soldiers) without a mod's layer.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public int CapacityOf(Ship s, bool soldiers)
+    {
+        var rule = ShipCapacity;
+        if (rule is CoreGameShipCapacity) return soldiers ? int.MaxValue : s.Type.Values.StockLimit;
+        var tribe = PlayerTable.IsSlot(s.Owner) ? Players[s.Owner].TribeDef : null;
+        return rule.Capacity(new ShipCapacityQuery(s, s.Owner, tribe, s.Type, s.Type.Values.StockLimit, soldiers));
+    }
+
+    /// <summary>
+    /// The match's sea street, <see cref="NavyNames.SeaStreet"/> (the original's, <see cref="Navy.SeaStreet"/>, when no mod of the
+    /// set registers one): who a sea route serves. Resolved once per world.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ISeaStreet SeaStreet => seaStreet ??= World.Named.TryGet<ISeaStreet>(NavyNames.SeaStreetRegistry, NavyNames.SeaStreet, out var s)
+        ? s : Navy.SeaStreet.Base;
+    ISeaStreet? seaStreet;
+
+    /// <summary>
     /// The ships' state machine, the named piece <c>navy.ferry</c> (<see cref="ShipFerry"/>, a mod's class under the name).
     /// </summary>
     public IShipFerry Ferry => ferry ??= World.Named.TryGet<IShipFerry>(NavyNames.FerryRegistry, NavyNames.Ferry, out var f)

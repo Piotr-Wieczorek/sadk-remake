@@ -97,10 +97,10 @@ public sealed class FightBenchmarkTests(ITestOutputHelper output)
         Assert.True(strike, "no strike landed");
         int startTick = world.Tick;
 
-        // the assignment pass on the scene at the first strike: the internal FightAssigner.Assign(Fight), bound once
+        // the assignment pass on the scene at the first strike: FightAssigner.Assign(Fight), bound once
         var fight = military.Fights[0];
         int soldiers = fight.Sides[0].Soldiers.Count + fight.Sides[1].Soldiers.Count, groups = military.Groups.Count;
-        var assign = (Action<Fight>)typeof(FightAssigner).GetMethod("Assign", BindingFlags.Instance | BindingFlags.NonPublic, new[] { typeof(Fight) })!
+        var assign = (Action<Fight>)typeof(FightAssigner).GetMethod("Assign", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, new[] { typeof(Fight) })!
             .CreateDelegate(typeof(Action<Fight>), military.FightAssigner);
         for (int i = 0; i < 200; i++) assign(fight);
         long bytesBefore = GC.GetAllocatedBytesForCurrentThread();

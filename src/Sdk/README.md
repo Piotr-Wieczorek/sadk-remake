@@ -1008,6 +1008,10 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
   can send against a target at a distance (1 up to 12 cells, 0 from 24 in the original, S 00574fe0), overland or by sea
   (`AttackReachQuery.BySea`, with the sea link's harbours); every count of attackers and defenders asks it (below,
   "Attacks across the water");
+- `military.regeneration` (`IRegenerationRule`, base `CoreGameRegeneration`): how a soldier regains its life points
+  (`RegenerationQuery`: its owner, home, whether it is in its building outside every fight, its life points, health and the
+  military's rate → `Regeneration(Period, Points)`; the original's one point per 102 ticks in its building, S 0065dbc0);
+  asked for every soldier every tick, so keep it free of allocations; without a mod's layer nothing is asked;
 - `village.placeBuilding` (`IPlaceBuildingRule`, base `CoreGamePlaceBuilding`): whether a place command may place its type
   for its sender at all, before the site check; the query carries the sender's tribe and whether the map script locked the
   type; core.game allows only what the build menu offers (the original allows every type, S 00781980);
@@ -1036,6 +1040,10 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
 - `map.patternFlush` (`IPatternFlushRule`, base `CoreGamePatternFlush`): the cells whose construction flags are recomputed
   after a map script exchanged patterns: 4 cells on every side in core.game (the original reaches 4 cells towards the
   origin only, S 006730e0);
+- `navy.shipCapacity` (`IShipCapacityRule`, base `CoreGameShipCapacity`): how much a ship takes (`ShipCapacityQuery`: the
+  ship, its owner and tribe, its type, the type's `StockLimit`, goods or a mission's soldiers; the original's the stock limit
+  in packages and no limit for soldiers, S 005bcc30, S 005b9f30); the cargo's `IsFull` and a mission's boarding ask it
+  (`navy.CapacityOf(ship, soldiers)`);
 - `navy.routeCapacity` (`IRouteCapacityRule`): how many ships of one player a sea route takes (one in the original), the
   query saying whether the ship would be a ferry;
 - `net.streetUpgrade` (`IStreetUpgradeRule`, base `CoreGameStreetUpgrade`): when a busy street is upgraded (`Upgrades`) and
@@ -1095,7 +1103,8 @@ Many decisions of core.game are **named pieces**: a class registered by name in 
 (`[SlotImplementation("name")]` on a class that implements an interface with `[Slot("registry", Pieces = true)]`: the
 registries `shipFerry`, `militaryMission`, `shipExpedition`, `carrierBehaviour`, `flagAdmission`, `nextHop`,
 `packageChooser`, `returnDepot`, `sacrificeEffect`, `garrisonPolicy`, `placement`, `workBehaviour`, `productionCycle`,
-`settlerOrders`, `victoryCondition`, `settlerClass`, `homelessSettler`, `seaLink`). Your class under a name core.game or another mod registers decides by its public
+`settlerOrders`, `victoryCondition`, `settlerClass`, `homelessSettler`, `seaLink`, `fight`, `attack`, `catapult`,
+`soldierJobs`, `seaStreet`). Your class under a name core.game or another mod registers decides by its public
 constructor how it stands to the one before it, as a rule does:
 
 - a constructor that takes the contract **wraps** it: your class gets that object and builds on it. Mods stack in load
@@ -1310,6 +1319,11 @@ public sealed class WaitingSoldiers(IHomelessSettler below) : HomelessSettler(be
 }
 ```
 
+Who a sea route serves is the named piece `navy.seaStreet` (`Core.Game.Navy.SeaStreet`, contract `ISeaStreet`, registry
+`seaStreet`, `navy.SeaStreet`): `IsValidFor` (whether a route's sea street stays a player's: the original's a street, both
+ends the player's, one of its ships on the route) and `CanServe` (whether a player may assign a ship at all: the original's
+owns an end; how many is `navy.routeCapacity`). `navy.SeaRoutes.IsStreetValidForPlayer` and `CanPlayerAssignShip` ask it.
+
 ### Sea missions and expeditions
 
 A ship in state 5 runs its **military mission**, the named piece `navy.militaryMission` (`MilitaryMission`,
@@ -1488,6 +1502,74 @@ that replaced it), `Lost` (the target stands and the attackers fell or left), `C
 retreat, peace time) or `NoTarget` (the target was gone, a destroyed one or a castle the attackers took down). A running
 fight's outcome so far is `military.FightController.OutcomeOf(fight)`, and the fight itself (`Fight`: its sides and
 soldiers, its groups, its ships, its phase and target) can be read.
+
+The decisions of a fight once its soldiers are bound are the named piece `military.fight` (`Core.Game.Military.FightTactics`,
+`[SlotImplementation]`, contract `IFightTactics`, registry `fight`, `military.Tactics`), one step each: `TargetKind` (the
+enemy's kind a side fights: the swords, else the bows), `Score` (how a soldier rates an enemy as its target, lower is better:
+life, distance, inside a building), `GroupPlan` (the group sizes for so many soldiers against so many targets,
+`FightGroupSizePlan`), the cells (`GatheringCell`, `GroupCell`, `FightCell` and the fine `FightSlot` beside it),
+`ShouldLeave` (whether a soldier walks home) and `Conquer` (what an attacker at the target's flag does with it: the castle
+falls, any other building changes owner). The links, the side lists and the groups stay the military's
+(`military.FightController`: `LinkToFight(soldier, fight)` binds a soldier, `Retreat(soldier)` sends one home,
+`RequestCancel(fight)` the whole attack). A step is asked in the assignment pass's inner loops: keep it free of allocations.
+
+```csharp
+[SlotImplementation(MilitaryNames.Fight)]
+public sealed class WoundedFirst(IFightTactics below) : FightTactics(below)
+{
+    public override int Score(in FightContext c, Soldier candidate, MapPos from) =>
+        base.Score(c, candidate, from) - (candidate.HitPoints < candidate.MaxHealth / 2 ? 1000 : 0);
+}
+```
+
+Who goes to an attack and whether one can start is the named piece `military.attack` (`Core.Game.Military.AttackPolicy`,
+contract `IAttackPolicy`, registry `attack`, `military.Attack`): `TargetState` (whether a building can be attacked at all:
+`AttackDispatch.AttackTargetStates`), `Availability` (the attack menu's code; 0 lets the attack start, and the base game's asks
+your `TargetState`), `ProvidesAttackers` (whether a building sends soldiers) and `PickAttacker` (the next soldier of a level a
+building sends, to an attack or a defence; the dispatch asks the levels from the highest down). The reach stays the rule
+`military.attackReach` and the water's questions the piece `military.seaLink`; `military.AttackDispatch.AvailableAttackers`,
+`CountAttackersByKind` and `Availability` ask your piece, so the menu, the computer players and the attack itself see it.
+
+What a catapult shoots at and what its stone does is the named piece `military.catapult` (`Core.Game.Military.CatapultPolicy`,
+contract `ICatapultPolicy`, registry `catapult`, `military.Catapult`): `IsValidTarget` (an enemy's finished, explored, active
+military building), `Candidates` (the targets around the catapult in the original's order, asking your `IsValidTarget`),
+`Select` (the one it takes: the original's turns through the candidates with each shot) and `OnHit` (the stone lands: the
+messages, the damage after the armour). Every hit of the base game's emits `BuildingHit(Building, Owner, Catapult, Attacker,
+Damage, Destroyed)` before the damage is applied; an `OnHit` of yours that does not ask the one below emits it itself. The aim,
+the rotation and the shot stay the catapults' (`military.Catapults`).
+
+What a soldier does each tick in its state is the named piece `military.soldierJobs` (`Core.Game.Military.SoldierStateMachine`,
+contract `ISoldierStateMachine`, registry `soldierJobs`): one protected handler per state of the original's switch
+(`OnInBuilding`, `OnDecide`, `OnFighting`, …, each calling the base game's code in `military.SoldierJobs`). States of your own
+are `ModState`s: declare their handlers in `Declare` (the base's first), enter one with `c.Enter(state)` from a handler you
+override, and leave it for a base state; the soldier's state saves it. The match builds the table of every state's handler
+once (`military.SoldierJobs.StateTable`), so a soldier's tick is one lookup and one call; without a mod's piece the base
+game's switch runs directly.
+
+```csharp
+[SlotImplementation(MilitaryNames.SoldierJobs)]
+public sealed class Sentries(ISoldierStateMachine below) : SoldierStateMachine(below)
+{
+    static readonly ModState OnWatch = new("sentries.onWatch");
+
+    public override void Declare(SoldierStateTable table)
+    {
+        base.Declare(table);
+        table.Set(OnWatch, Watch);
+    }
+
+    protected override void OnInBuilding(in SoldierContext c)
+    {
+        if (!c.Soldier.FightState.IsInFight && IsNight(c)) c.Enter(OnWatch);   // your own test
+        else base.OnInBuilding(c);
+    }
+
+    void Watch(in SoldierContext c)
+    {
+        if (c.Soldier.FightState.IsInFight || !IsNight(c)) c.Enter(MilitarySystem.States.InBuilding);
+    }
+}
+```
 
 ### Barracks
 
@@ -3496,40 +3578,54 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.Map.Kernels`: `AStarQuery` (since 0.4), `IAStarStepCost` (since 0.4), `TerrainWalk` (since 0.4)
 - `Core.Game.MapScript`: `MapComputer` (since 0.3), `MapQuest` (since 0.3), `MapScript` (since 0.3), `MapScriptLibrary`,
   `PlaceSize` (since 0.3), `QuestSlot`, `QuestSlots`, `Scene` (since 0.3)
-- `Core.Game.Military`: `AttackDispatch.CachedPathLength`, `AttackDispatch.CountAttackersByKind` (since 0.4),
-  `AttackDispatch.CountDefendersByKind` (since 0.4), `AttackDispatch.DispatchAttackers`,
-  `AttackDispatch.DispatchDefenders`, `AttackDispatch.OverlandReach`, `AttackDispatch.Reach`,
-  `AttackDispatch.SeaContext`, `AttackReachLayer`, `AttackReachQuery`, `CoreGameBowSoldiers` (since 0.4),
-  `CoreGameBuildingEnd` (since 0.4), `CoreGamePositionEnd` (since 0.4), `CoreGameSettlerEnd` (since 0.4),
-  `CoreGameSwordSoldiers` (since 0.4), `DamageQuery`, `EnemyDistances.UpdateBuildingDistances`, `Fight`,
-  `FightController.OutcomeOf`, `FightController.Rebind`, `FightController.UnlinkFromFight`, `FightGroup`,
-  `FightSoldierList`, `GarrisonContext`, `GarrisonOrder`, `GarrisonPolicies`, `GarrisonPolicy`,
-  `GarrisonPolicyAttribute`, `Garrisons`, `GroupStrikeQuery` (since 0.4), `GroupSuperiorityLayer`,
-  `GroupSuperiorityQuery`, `HitThresholdQuery`, `IAttackReachRule`, `IGarrisonPolicy`, `IGroupSuperiorityRule`,
-  `IMilitarySacrifices`, `IProjectileEnd` (since 0.4), `ISeaLink`, `ISoldierKind` (since 0.4), `IStrikeRule`,
+- `Core.Game.Military`: `AttackContext` (since 0.4), `AttackDispatch` (since 0.4),
+  `AttackDispatch.AssignBestSoldiers` (since 0.4), `AttackDispatch.AttackTargetState` (since 0.4),
+  `AttackDispatch.AttackTargetStates` (since 0.4), `AttackDispatch.Availability` (since 0.4),
+  `AttackDispatch.AvailableAttackers` (since 0.4), `AttackDispatch.CachedPathLength`,
+  `AttackDispatch.CountAttackersByKind` (since 0.4), `AttackDispatch.CountDefendersByKind` (since 0.4),
+  `AttackDispatch.DispatchAttackers`, `AttackDispatch.DispatchDefenders`, `AttackDispatch.OverlandReach`,
+  `AttackDispatch.Reach`, `AttackDispatch.SeaContext`, `AttackPolicy` (since 0.4), `AttackReachLayer`,
+  `AttackReachQuery`, `CatapultContext` (since 0.4), `CatapultPolicy` (since 0.4), `CoreGameBowSoldiers` (since 0.4),
+  `CoreGameBuildingEnd` (since 0.4), `CoreGamePositionEnd` (since 0.4), `CoreGameRegeneration` (since 0.4),
+  `CoreGameSettlerEnd` (since 0.4), `CoreGameSwordSoldiers` (since 0.4), `DamageQuery`,
+  `EnemyDistances.UpdateBuildingDistances`, `Fight`, `FightContext` (since 0.4),
+  `FightController.LinkToFight` (since 0.4), `FightController.OutcomeOf`, `FightController.PhaseOf` (since 0.4),
+  `FightController.Rebind`, `FightController.Retreat` (since 0.4),
+  `FightController.TryAssignSoldierToBuilding` (since 0.4), `FightController.UnlinkFromFight`, `FightGroup`,
+  `FightGroupSizePlan` (since 0.4), `FightSoldierList`, `FightTactics` (since 0.4), `GarrisonContext`, `GarrisonOrder`,
+  `GarrisonPolicies`, `GarrisonPolicy`, `GarrisonPolicyAttribute`, `Garrisons`, `GroupStrikeQuery` (since 0.4),
+  `GroupSuperiorityLayer`, `GroupSuperiorityQuery`, `HitThresholdQuery`, `IAttackPolicy` (since 0.4),
+  `IAttackReachRule`, `ICatapultPolicy` (since 0.4), `IFightTactics` (since 0.4), `IGarrisonPolicy`,
+  `IGroupSuperiorityRule`, `IMilitarySacrifices`, `IProjectileEnd` (since 0.4), `IRegenerationRule` (since 0.4),
+  `ISeaLink`, `ISoldierKind` (since 0.4), `ISoldierStateMachine` (since 0.4), `IStrikeRule`,
   `MilitaryComponent.EnemyDistanceA`, `MilitaryNames`, `MilitarySystem`, `OriginalAttackReach`, `Projectile`,
-  `ProjectileEndKind` (since 0.4), `ProjectileEndNames` (since 0.4), `ProjectileOwner`, `SeaLinkAttribute`,
-  `SeaLinkContext`, `SeaLinkPair`, `SoldierKind` (since 0.4), `SoldierKindBase` (since 0.4),
-  `SoldierKindNames` (since 0.4), `SoldierTable`, `StrikeLayer`, `StrikeRules.ArmorOf`, `StrikeRules.DamageOf`,
+  `ProjectileEndKind` (since 0.4), `ProjectileEndNames` (since 0.4), `ProjectileOwner`, `Regeneration` (since 0.4),
+  `RegenerationLayer` (since 0.4), `RegenerationQuery` (since 0.4), `SeaLinkAttribute`, `SeaLinkContext`, `SeaLinkPair`,
+  `SoldierContext` (since 0.4), `SoldierKind` (since 0.4), `SoldierKindBase` (since 0.4),
+  `SoldierKindNames` (since 0.4), `SoldierStateHandler` (since 0.4), `SoldierStateMachine` (since 0.4),
+  `SoldierStateTable` (since 0.4), `SoldierTable`, `StrikeLayer`, `StrikeRules.ArmorOf`, `StrikeRules.DamageOf`,
   `StrikeRules.HitDamageOf`, `StrikeRules.HitSettler`, `StrikeRules.HitThreshold`, `StrikeRules.HitThresholdOf`,
   `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`, `StrikeRules.StrikeValueOf`, `StrikeRules.SuperiorityOf`,
   `StrikeRules.TakeDamage`, `StrikeValueQuery`
 - `Core.Game.Military.Barracks`: `CoreGameSoldierUpgrade` (since 0.3), `IPromotionOrderRule`, `ISoldierUpgradeRule`,
   `OriginalPromotionOrder`, `PromotionOrderLayer`, `PromotionOrderQuery`, `SoldierTraining.SetSlotGood`,
   `SoldierUpgrade.LevelsTried`, `SoldierUpgradeLayer`, `SoldierUpgradeQuery`
-- `Core.Game.Navy`: `AbortExpedition`, `AssignShipToRoute`, `DockingPosition`, `ExpeditionArrival`,
-  `ExpeditionAttribute`, `ExpeditionContext`, `ExpeditionStates`, `Expeditions`, `FerryAttribute`, `FerryContext`,
-  `FoundColony`, `Harbour`, `HarbourExit`, `HarbourLinks.PlaceFlagAndRevealExitsForCellOwner`, `IMilitaryMission`,
-  `IRouteCapacityRule`, `IShipExpedition`, `IShipFerry`, `MapShip` (since 0.3), `MapShips` (since 0.3),
-  `MilitaryMission`, `MilitaryMissionAttribute`, `MissionContext`, `MissionStates`, `NavyNames`, `NavySystem`,
-  `RouteCapacityLayer`, `RouteCapacityQuery`, `SeaLink`, `SeaRoutes.CanPlayerAssignShip`, `SeaRoutes.CountPlayerShips`,
-  `SeaRoutes.HasPlayerShip`, `SeaRoutes.LinkMovementRoute`, `SeaRoutes.OwnsBothEnds`, `SeaRoutes.PlayerShipOn`,
-  `SeaRoutes.UnlinkMovementRoute`, `SeaRoutes.UpdateSeaStreet`, `Ship`, `ShipCargo.AssignWaitingSettlers`,
-  `ShipCargo.DisembarkAt`, `ShipCargo.DisembarkOneSettler`, `ShipCargo.EnterShip`, `ShipCargo.HasPendingCargoFor`,
-  `ShipCargo.IsAboard`, `ShipCargo.IsEmpty`, `ShipCargo.IsFull`, `ShipCargo.LinkCargoSettler`,
-  `ShipCargo.LoadAtHarbour`, `ShipCargo.UnassignPendingSettlers`, `ShipCargo.UnlinkCargoSettler`,
-  `ShipCargo.UnloadOnePackage`, `ShipCargo.UnloadStep`, `ShipCompleted`, `ShipExpedition`, `ShipFerry`,
-  `ShipMoveStates`, `ShipMovement`, `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`, `ShipType` (since 0.4)
+- `Core.Game.Navy`: `AbortExpedition`, `AssignShipToRoute`, `CoreGameShipCapacity` (since 0.4), `DockingPosition`,
+  `ExpeditionArrival`, `ExpeditionAttribute`, `ExpeditionContext`, `ExpeditionStates`, `Expeditions`, `FerryAttribute`,
+  `FerryContext`, `FoundColony`, `Harbour`, `HarbourExit`, `HarbourLinks.PlaceFlagAndRevealExitsForCellOwner`,
+  `IMilitaryMission`, `IRouteCapacityRule`, `ISeaStreet` (since 0.4), `IShipCapacityRule` (since 0.4),
+  `IShipExpedition`, `IShipFerry`, `MapShip` (since 0.3), `MapShips` (since 0.3), `MilitaryMission`,
+  `MilitaryMissionAttribute`, `MissionContext`, `MissionStates`, `NavyNames`, `NavySystem`, `RouteCapacityLayer`,
+  `RouteCapacityQuery`, `SeaLink`, `SeaRoutes.CanPlayerAssignShip`, `SeaRoutes.CountPlayerShips`,
+  `SeaRoutes.HasPlayerShip`, `SeaRoutes.IsStreetValidForPlayer` (since 0.4), `SeaRoutes.LinkMovementRoute`,
+  `SeaRoutes.OwnsBothEnds`, `SeaRoutes.PlayerShipOn`, `SeaRoutes.UnlinkMovementRoute`, `SeaRoutes.UpdateSeaStreet`,
+  `SeaStreet` (since 0.4), `SeaStreetContext` (since 0.4), `Ship`, `ShipCapacityLayer` (since 0.4),
+  `ShipCapacityQuery` (since 0.4), `ShipCargo.AssignWaitingSettlers`, `ShipCargo.DisembarkAt`,
+  `ShipCargo.DisembarkOneSettler`, `ShipCargo.EnterShip`, `ShipCargo.HasPendingCargoFor`, `ShipCargo.IsAboard`,
+  `ShipCargo.IsEmpty`, `ShipCargo.IsFull`, `ShipCargo.LinkCargoSettler`, `ShipCargo.LoadAtHarbour`,
+  `ShipCargo.UnassignPendingSettlers`, `ShipCargo.UnlinkCargoSettler`, `ShipCargo.UnloadOnePackage`,
+  `ShipCargo.UnloadStep`, `ShipCompleted`, `ShipExpedition`, `ShipFerry`, `ShipMoveStates`, `ShipMovement`,
+  `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`, `ShipType` (since 0.4)
 - `Core.Game.Net`: `CoreGameLandStreet` (since 0.4), `CoreGameLandStreetSearch` (since 0.4),
   `CoreGameRouting` (since 0.4), `CoreGameSeaStreet` (since 0.4), `CoreGameSeaStreetSearch` (since 0.4),
   `CoreGameStreetSplit` (since 0.3), `CoreGameStreetUpgrade` (since 0.3), `CoreGameUpgradedStreet` (since 0.4),
@@ -3856,10 +3952,10 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `SettingsSchema` (since 0.4), `SettingsSection` (since 0.4), `SettingsSectionAttribute` (since 0.4),
   `SettingsSectionEntry` (since 0.4), `SettingsSections` (since 0.4)
 - `Sadk.Engine.Simulation`: `ActionTimerStarted`, `AddReason`, `BuildOrderAttribute`, `BuildingAdded`,
-  `BuildingBuffState`, `BuildingCompleted`, `BuildingRemoved`, `BuildingRenderInputs` (since 0.3),
-  `BuildingRenderInputsChanged` (since 0.3), `BuildingRequest`, `BuildingStockChanged`,
-  `CapabilityAttribute` (since 0.3), `CarriedPackageChanged`, `CatapultChanged`, `CellLayer`, `CellResource`,
-  `ChecksumWriter`, `CommandContext`, `CommandHandler<T>`, `CommandHandlerAttribute`, `CommandHandlers`,
+  `BuildingBuffState`, `BuildingCompleted`, `BuildingHit` (since 0.4), `BuildingRemoved`,
+  `BuildingRenderInputs` (since 0.3), `BuildingRenderInputsChanged` (since 0.3), `BuildingRequest`,
+  `BuildingStockChanged`, `CapabilityAttribute` (since 0.3), `CarriedPackageChanged`, `CatapultChanged`, `CellLayer`,
+  `CellResource`, `ChecksumWriter`, `CommandContext`, `CommandHandler<T>`, `CommandHandlerAttribute`, `CommandHandlers`,
   `CommandRecordHandler`, `CommandResolved`, `CommandResult`, `ComponentAttached` (since 0.4), `ComponentBar`,
   `ComponentButton`, `ComponentContext`, `ComponentDetached` (since 0.4), `ComponentGood`,
   `ComponentHolder` (since 0.4), `ComponentInstance` (since 0.4), `ComponentOrigin` (since 0.4), `ComponentRow`,

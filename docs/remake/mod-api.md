@@ -282,8 +282,9 @@ statics; placing keeps its ambient fields.
   of a kind (`AttachTo`) or attached by operation (`Attach`, `Ensure`, `Detach`). States are ticked in a fixed order,
   saved, checksummed and state-hashed by name in one block written only while one exists, removed with their entity.
   The shipped mods keep their state on it (Archery, Guild, WarehouseBan, NavalCombatFix, BuilderProfession, Hill).
-- **Mod states by name** [implemented, 72621dd0]. A state machine a mod's piece extends (the ship's ferry, mission and
-  expedition, the street carrier, an animal's behaviour, a mod's own settler class) takes states of the mod's own as `ModState`s
+- **Mod states by name** [implemented, 72621dd0; the soldiers api-30]. A state machine a mod's piece extends (the ship's
+  ferry, mission and expedition, the street carrier, the soldier `military.soldierJobs`, an animal's behaviour, a mod's own
+  settler class) takes states of the mod's own as `ModState`s
   (`new ModState("fleet.docked")`), numbered by the name alone: `ModStates.First` (0x100) plus the low 30 bits of the
   name's FNV-1a hash (`ModStates.IdOf`). A number is the same in every load order and mod set; the catalog's load reports
   two names of one number as an error (`SimulationCatalog`, `ModStates.Check`). The design wanted numbers given at load
@@ -291,8 +292,6 @@ statics; placing keeps its ambient fields.
 - **`[Saved]`** keeps a mod's own match state on its system.
 
 **[TODO].**
-- The soldiers' state machine has no handler a mod's piece extends, so no mod states: with the soldier kinds (api-30,
-  after api-18).
 - Components on screen (§5.6): the row kinds, a place for a player's and the world's components, a component's view on
   the main thread.
 - **Grid layers are declared** (api-15): one registry for the map's layers and the published grids (name, element type,
@@ -891,7 +890,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-11 | B | one presentation registry with scopes and owners | L | — | done, 39f92e88; the remaining statics in M11 |
 | api-12 | B | service containers; presentation slots | M | api-5, api-11 | done: services 39f92e88; presentation rules (M2), first used by the audio (api-37) |
 | api-13 | C | components on every entity, player and the world | L | api-4 | done, 72621dd0; components on screen in §5.6 |
-| api-14 | C | mod states by name | M | api-6 | done, 72621dd0; the soldiers with api-30 |
+| api-14 | C | mod states by name | M | api-6 | done, 72621dd0; the soldiers with api-30 (`military.soldierJobs`) |
 | api-15 | C | declared grid layers | XL | — (the grid patches exist) | open |
 | api-16 | C | the kinds pattern and the simple simulation kinds | L | api-1 | partly (6b8e9edb): order categories, sacrifice modifiers, building buffs, expansion producers, statistics series, projectile ends, chest contents; left (backlog rows): the statistics screen's view of a mod's series, a mod's projectile end aimed at a settler or a building |
 | api-17 | C | placement classes and street kinds | L | api-16 | done in the simulation (`placement.class`, `net.streetKind`, `net.streetSearch`); left (backlog rows): the client's plot-class vocabulary and street looks, the size mask's bits still read in the AI and the work code |
@@ -907,7 +906,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-27 | F | operations and events sweep | XL | api-3, api-4 | open |
 | api-28 | F | settlers | L | api-5, api-6 | open (with §5.8 question 5) |
 | api-29 | F | village and economy | XL | api-5, api-16 | partly: the production cycle per building type (`ProductionSection.Cycle`, the barracks' `village.training`), the sacrifice checks as rules, `village.upgradeTarget`, `PlaceOptions`; the closed ports' sweep begun (the format, the placement's steps); not built: `transport.goodsOrders` (the transport's lane), the rest of the sweep |
-| api-30 | F | military and navy | XL | api-18, api-14 | open |
+| api-30 | F | military and navy | XL | api-18, api-14 | partly: `military.fight` (`FightTactics`: target kind, score, group plan, cells, leaving, conquest; `Retreat`, `LinkToFight`), `military.attack` (`AttackPolicy`: target state, availability, who provides, who goes), `military.catapult` (`CatapultPolicy`: target, candidates, choice, hit; event `BuildingHit`), `military.soldierJobs` (`SoldierStateMachine`: a handler per state, mod states, the match's state table), the rule `military.regeneration`, `navy.seaStreet` (`SeaStreet`), the rule `navy.shipCapacity`, `Fight` and `Ship` state by P14 role (their links and transitions public); the menu's path cache out of the state hash; left (known-bugs.md "The military and the navy: what api-30 leaves"): the remaining closed ports of `Military/**`, `Navy/**` and `Victory/**`, the base game's look of the new events and states |
 | api-31 | F | world, transport and routing | L | api-17, api-13 | done: `net.routing` (the street net's searches over a struct provider), `terrain.walk` (one table per world), the animals' behaviour piece, `map.siteTest`, `map.cellOwner`, `map.resourceConsume`, the flag's and street's state by role, the files' suppression lines gone; left in other areas' files: docs/known-bugs.md |
 | api-32 | F | computer players | XL | api-3, api-19 | open |
 | api-33 | F | players, match, statistics, cheats, editor set-up | L | api-13, api-16 | open |

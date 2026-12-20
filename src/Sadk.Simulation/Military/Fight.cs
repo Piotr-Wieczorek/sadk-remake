@@ -8,6 +8,19 @@ namespace Core.Game.Military;
 /// (0 attackers, 1 defenders), their groups, the gathering positions and the end countdown. Its state is read here and
 /// changed by the military (<see cref="FightController"/>); its end is announced by <see cref="FightEnded"/>, its outcome so far
 /// is <see cref="FightController.OutcomeOf"/>.
+/// <para>
+/// Its state by role (mod-surface.md P14): <see cref="DefenderPlayer"/> and <see cref="TargetCell"/> are identity, written when
+/// the target is bound; <see cref="Target"/> is a link (<see cref="FightController.LinkFightToTarget"/>,
+/// <see cref="FightController.ReleaseTargetBuilding"/>), as are the sides' soldiers (<see cref="FightController.LinkToFight"/>,
+/// <see cref="FightController.UnlinkFromFight"/>) and the groups (<see cref="FightController.CreateGroup"/>,
+/// <see cref="FightController.LinkMember"/>, <see cref="FightController.LinkGroupTarget"/>); <see cref="Phase"/>,
+/// <see cref="Ending"/> and <see cref="EndCountdown"/> are transitions (the controller's update,
+/// <see cref="FightController.RequestCancel"/>, <see cref="FightEnded"/> at the end); <see cref="AssignDirty"/> is a request
+/// (<see cref="FightController.RequestReassign"/>); <see cref="StartCountdown"/> is a timer whose duration is data
+/// (<c>mi_setWaitForTacticTime</c>); <see cref="GatheringMode"/> and the gathering slots are cursors
+/// (<see cref="FightController.UpdateGatheringSlots"/>, the kinds' <c>GatheringSlot</c>). None is free state, so none has a
+/// public setter.
+/// </para>
 /// </summary>
 [ModApi]
 public sealed partial class Fight : IFightView
