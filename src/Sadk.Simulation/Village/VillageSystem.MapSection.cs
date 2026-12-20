@@ -140,7 +140,7 @@ public sealed partial class VillageSystem : IMapSectionSource
         if (mapBuildings.Count == 0) return;
         var players = World.System<PlayerTable>();
         foreach (var (b, type) in mapBuildings)
-            if (players.IsActive(b.Slot)) PlaceOfMap(players[b.Slot], type, b.Cell, Placing.MapStart);
+            if (players.IsActive(b.Slot)) PlaceOfMap(players[b.Slot], type, b.Cell, PlaceOptions.MapStart);
         // a building placed before its player's land reached it is judged by the land as it is now
         foreach (var b in buildings) b.MarkedOutsideTerritory = false;
         MarkBuildingsOutsideTerritoryNear(new MapPos(0, 0), int.MaxValue);
@@ -149,7 +149,7 @@ public sealed partial class VillageSystem : IMapSectionSource
 
     // a building of the map's section on the ground as it is; null when another stands on its cells or the ground does not
     // take it (CheckGround: a map edited elsewhere, or ground changed under it)
-    Building? PlaceOfMap(Player owner, RegistryEntry type, MapPos cell, Placing how)
+    Building? PlaceOfMap(Player owner, RegistryEntry type, MapPos cell, in PlaceOptions how)
     {
         var map = World.System<MapSystem>();
         var d = (BuildingDef)type.Definition;
@@ -164,8 +164,6 @@ public sealed partial class VillageSystem : IMapSectionSource
             Warn($"the map's building {type.Key} at {cell} of player slot {owner.Index} does not fit the ground ({check}): it is left out");
             return null;
         }
-        (placing, map.KeepsGround) = (how, true);
-        try { return PlaceBuilding(owner, type, cell); }
-        finally { (placing, map.KeepsGround) = (Placing.Play, false); }
+        return PlaceBuilding(owner, type, cell, how);
     }
 }

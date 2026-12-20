@@ -14,42 +14,23 @@ namespace Core.Game.Village;
 public sealed partial class VillageSystem
 {
     /// <summary>
-    /// How <see cref="PlaceBuilding"/> places now.
-    /// </summary>
-    enum Placing
-    {
-        /// <summary>As a match does.</summary>
-        Play,
-
-        /// <summary>A building of the map at a new game's start: as batch editing does, complete and staffed.</summary>
-        MapStart,
-
-        /// <summary>In the map editor's world: complete, with its land, and nobody in it.</summary>
-        SetUp,
-    }
-
-    Placing placing;
-
-    /// <summary>
     /// The map's buildings placed in the map editor's world when it is made, on the ground as the map has it.
     /// </summary>
     internal void PlaceMapBuildingsForEditing()
     {
         var players = World.System<PlayerTable>();
         foreach (var (b, type) in mapBuildings)
-            World.Ids.ForSetUp(() => PlaceOfMap(players[b.Slot], type, b.Cell, Placing.SetUp));
+            World.Ids.ForSetUp(() => PlaceOfMap(players[b.Slot], type, b.Cell, PlaceOptions.ForSetUp(keepGround: true)));
     }
 
     /// <summary>
-    /// A building placed in the map editor's world (<see cref="PlaceBuilding"/> in batch editing), the ground levelled for it as a
-    /// match levels it. Its id and its flag's are of the range the map does not count (<see cref="UniqueIds.ForSetUp"/>).
+    /// A building placed in the map editor's world (<see cref="PlaceBuilding(Player, RegistryEntry, MapPos, in PlaceOptions)"/>
+    /// with <see cref="PlaceOptions.ForSetUp"/>), the ground levelled for it as a match levels it unless the editor keeps it
+    /// (<c>MapSystem.KeepsGround</c>, set by the caller). Its id and its flag's are of the range the map does not count
+    /// (<see cref="UniqueIds.ForSetUp"/>).
     /// </summary>
-    internal Building PlaceForEditing(int slot, RegistryEntry type, MapPos cell)
-    {
-        placing = Placing.SetUp;
-        try { return World.Ids.ForSetUp(() => PlaceBuilding(World.System<PlayerTable>()[slot], type, cell)); }
-        finally { placing = Placing.Play; }
-    }
+    internal Building PlaceForEditing(int slot, RegistryEntry type, MapPos cell) =>
+        World.Ids.ForSetUp(() => PlaceBuilding(World.System<PlayerTable>()[slot], type, cell, PlaceOptions.ForSetUp(keepGround: false)));
 
     /// <summary>
     /// The set-up's part of <see cref="PlaceBatchEdited"/>: the land (<c>TerritoryUpdater::Activate</c> S 00565350 without the

@@ -42,4 +42,12 @@ public interface IUpgradeQueries
     /// size that cannot be placed on the anchor; −1 when there is no such building.
     /// </summary>
     int GetUpgradeBlockReason(EntityId building);
+
+    /// <summary>
+    /// The building type the building is upgraded to (core.game's rule <c>village.upgradeTarget</c>: by default its type's
+    /// <c>upgrade</c>), null for none or when there is no such building. Since 0.4; an implementation of its own that leaves
+    /// it out answers null.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    RegistryEntry? GetUpgradeTarget(EntityId building) => null;
 }

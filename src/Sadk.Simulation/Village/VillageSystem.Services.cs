@@ -93,6 +93,21 @@ public sealed partial class VillageSystem : IWorkerJobs, IConstructorJobs, ISpec
     /// </summary>
     public int UpgradeBlockReason(Building b) => Upgrades.BlockReason(b);
 
+    IUpgradeTargetRule? upgradeTargetRule;
+
+    /// <summary>
+    /// The match's <c>village.upgradeTarget</c> (<see cref="IUpgradeTargetRule"/>), core.game's
+    /// <see cref="CoreGameUpgradeTarget"/> unless a mod layers it.
+    /// </summary>
+    public IUpgradeTargetRule UpgradeTargetRule => upgradeTargetRule ??= World.Rules.TryGet<IUpgradeTargetRule>(out var r) ? r : new CoreGameUpgradeTarget();
+
+    /// <summary>
+    /// The building type <paramref name="b"/> is upgraded to (<see cref="UpgradeTargetRule"/>; by default its type's
+    /// <c>upgrade</c>), null for none. A running upgrade's own target is <c>b.Upgrade.Target</c>.
+    /// </summary>
+    public RegistryEntry? UpgradeTargetOf(Building b) =>
+        UpgradeTargetRule.Target(new UpgradeTargetQuery(b, b.Definition, b.Definition.Military.Upgrade is { IsResolved: true } r ? r.Entry : null));
+
     /// <summary>
     /// The building's upgrade started (<see cref="VillageUpgrades.Start"/>).
     /// </summary>
@@ -143,4 +158,6 @@ public sealed partial class VillageSystem : IWorkerJobs, IConstructorJobs, ISpec
     int IStreetNetHooks.BuildingRemoveBlockReason(EntityId building) => StreetNetHooks.BuildingRemoveBlockReason(building);
 
     int IUpgradeQueries.GetUpgradeBlockReason(EntityId building) => Upgrades.GetUpgradeBlockReason(building);
+
+    RegistryEntry? IUpgradeQueries.GetUpgradeTarget(EntityId building) => ById(building) is { } b ? UpgradeTargetOf(b) : null;
 }

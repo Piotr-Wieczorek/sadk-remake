@@ -54,13 +54,17 @@ public sealed class SlotOfAttribute(string registry) : Attribute
 /// <summary>
 /// The keys of the piece registries that the engine's definition types name (<see cref="SlotOfAttribute"/>) without
 /// declaring their contracts: the contracts, the base pieces and their names are the base game's (core.game's
-/// <c>IWorkBehaviour</c> and <c>WorkBehaviourNames</c>, <c>ISacrificeEffect</c>, <c>IAiTask</c>, <c>ISettlerClass</c>).
+/// <c>IWorkBehaviour</c> and <c>WorkBehaviourNames</c>, <c>ISacrificeEffect</c>, <c>IAiTask</c>, <c>ISettlerClass</c>,
+/// <c>IProductionCycle</c>).
 /// </summary>
 [ModApi(Since = "0.4")]
 public static class SlotRegistries
 {
     /// <summary>The work behaviours (<see cref="ProductionSection.Behaviour"/>).</summary>
     public const string WorkBehaviour = "workBehaviour";
+
+    /// <summary>The production cycles (<see cref="ProductionSection.Cycle"/>).</summary>
+    public const string ProductionCycle = "productionCycle";
 
     /// <summary>The sacrifice effects (<see cref="SacrificeDef.NamedEffects"/>).</summary>
     public const string SacrificeEffect = "sacrificeEffect";

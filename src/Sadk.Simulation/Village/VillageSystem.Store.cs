@@ -45,6 +45,7 @@ public sealed partial class VillageSystem : ISaveSection
     /// The remains (<c>StoreRemains</c> S 00557b60; <c>StoreRemainsBody</c> S 00557c10 in the checksum writes the same): the
     /// count, per remains in ascending id the remains type's and the building type's property ids and the record
     /// (<see cref="Remains.Save"/>).
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void WriteRemains(SaveWriter w)
     {
@@ -61,6 +62,7 @@ public sealed partial class VillageSystem : ISaveSection
     /// <c>OrderSystem::Store</c> S 00561f90 (<c>Order System</c> v1): the enabled flag (the remake has none: always set), the
     /// count, each order's record (<see cref="SettlerOrder.Save"/>). The order index follows in the order system's tail
     /// (<see cref="OrderIndexTail"/>).
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void SaveOrders(SaveWriter w)
     {
@@ -443,6 +445,7 @@ public sealed partial class VillageSystem : ISaveSection
     /// <c>StoreRemainsBody</c> S 00557c10 (the remains as the save writes them, <c>Remains::StoreBody</c> S 005641c0 being
     /// <c>Remains::Store</c> S 005640e0 without its tag); <c>OrderSystem::WriteOrders</c> S 00562030 (the orders without the
     /// enabled flag).
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     void WriteChecksumRecord(SaveWriter w, ulong next)
     {

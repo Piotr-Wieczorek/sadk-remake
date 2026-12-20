@@ -145,6 +145,35 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
 
     bool HasEnemy(int player) => Players.HasEnemyOf(player);
 
+    ISacrificeOrderRule? orderRule;
+    ISacrificeStartRule? startRule;
+    ISacrificeAbortRule? abortRule;
+    ISacrificeResearchRule? researchRule;
+
+    /// <summary>
+    /// The match's <c>sacrifice.order</c> rule (<see cref="CheckCanOrder"/>), core.game's <see cref="CoreGameSacrificeOrder"/>
+    /// unless a mod layers it.
+    /// </summary>
+    public ISacrificeOrderRule OrderRule => orderRule ??= World.Rules.TryGet<ISacrificeOrderRule>(out var r) ? r : new CoreGameSacrificeOrder();
+
+    /// <summary>
+    /// The match's <c>sacrifice.start</c> rule (<see cref="CheckCanStart"/>), core.game's <see cref="CoreGameSacrificeStart"/>
+    /// unless a mod layers it.
+    /// </summary>
+    public ISacrificeStartRule StartRule => startRule ??= World.Rules.TryGet<ISacrificeStartRule>(out var r) ? r : new CoreGameSacrificeStart();
+
+    /// <summary>
+    /// The match's <c>sacrifice.abort</c> rule (<see cref="AbortOrCancelBlockReason"/>), core.game's
+    /// <see cref="CoreGameSacrificeAbort"/> unless a mod layers it.
+    /// </summary>
+    public ISacrificeAbortRule AbortRule => abortRule ??= World.Rules.TryGet<ISacrificeAbortRule>(out var r) ? r : new CoreGameSacrificeAbort();
+
+    /// <summary>
+    /// The match's <c>sacrifice.research</c> rule (<see cref="ResearchState"/>), core.game's
+    /// <see cref="CoreGameSacrificeResearch"/> unless a mod layers it.
+    /// </summary>
+    public ISacrificeResearchRule ResearchRule => researchRule ??= World.Rules.TryGet<ISacrificeResearchRule>(out var r) ? r : new CoreGameSacrificeResearch();
+
     // ---- the modifier queries (properties-data.md §3.9): every reader indexes the table of the acting unit's or building's owner
 
     /// <summary>

@@ -103,7 +103,7 @@ public class ProductionSection : DefSection
 {
     GoodAmount product = new(null, 0), secondProduct = new(null, 0);
     BuildingWorkingMode workingMode = BuildingWorkingMode.Producing;
-    SlotUse behaviour = new();
+    SlotUse behaviour = new(), cycle = new();
     int workingRadius = 4, workerLimit = 1, stockLimit = -1, restTime;
     Ref<GoodDef>? worker;
     float productionTime, arrangementValue = -1.0f;
@@ -137,6 +137,18 @@ public class ProductionSection : DefSection
     [OmitWhenEmpty]
     [SlotOf(SlotRegistries.WorkBehaviour, What = "work behaviour", Problem = "work behaviour {name}: {problem}")]
     public SlotUse Behaviour { get => behaviour; set => Set(ref behaviour, value); }
+
+    /// <summary>
+    /// The production cycle the building runs, by its registered name (core.game's <c>IProductionCycle</c>, registry
+    /// <see cref="SlotRegistries.ProductionCycle"/>): whether its worker can start a cycle, what the start takes, how long it
+    /// runs and what its end delivers (<c>&lt;Cycle use="mymod.brewery"/&gt;</c>). An empty use (the original's data) runs
+    /// the base game's choice: the soldier training (<c>village.training</c>) for a type that trains soldiers
+    /// (<see cref="MilitarySection.Casern"/>), the production (<c>village.production</c>) for every other. A remake field: left
+    /// out of the registry checksum while empty.
+    /// </summary>
+    [OmitWhenEmpty]
+    [SlotOf(SlotRegistries.ProductionCycle, What = "production cycle")]
+    public SlotUse Cycle { get => cycle; set => Set(ref cycle, value); }
 
     /// <summary>
     /// The building's own recipe, in place of its product's costs (<c>&lt;Recipe&gt;&lt;Item Good="water" Amount="1"/&gt;&lt;/Recipe&gt;</c>):

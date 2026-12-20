@@ -16,6 +16,7 @@ public sealed partial class Remains
     /// <summary>
     /// <c>Remains::Store</c> S 005640e0 (<c>VillageRemains</c> v0): unique, the anchor, the burning ticks, the blocking
     /// (<c>Blocking</c> v1: set, the anchor, the size), <c>variantKey</c>.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -33,6 +34,7 @@ public sealed partial class Remains
     /// <summary>
     /// The record of <see cref="Save"/> (S 00563fc0) into new remains of the stored types: <c>Blocking</c> v0 has the old size
     /// codes; the tribe from <c>variantKey</c>.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     internal static Remains Load(SaveReader r, RegistryEntry type, RegistryEntry? buildingType, Sadk.Engine.Registry.Registry registry)
     {

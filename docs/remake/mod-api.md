@@ -906,7 +906,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-26 | E | one layout interpreter: global widget kinds, open widgets, theme data | L | api-11 | done: every kind global, `IUiWidget` open, `action="intent"`, fonts and button styles as registries (M12); left: the theme data as a document, three original kinds unported (M12 [TODO]) |
 | api-27 | F | operations and events sweep | XL | api-3, api-4 | open |
 | api-28 | F | settlers | L | api-5, api-6 | open (with §5.8 question 5) |
-| api-29 | F | village and economy | XL | api-5, api-16 | open |
+| api-29 | F | village and economy | XL | api-5, api-16 | partly: the production cycle per building type (`ProductionSection.Cycle`, the barracks' `village.training`), the sacrifice checks as rules, `village.upgradeTarget`, `PlaceOptions`; the closed ports' sweep begun (the format, the placement's steps); not built: `transport.goodsOrders` (the transport's lane), the rest of the sweep |
 | api-30 | F | military and navy | XL | api-18, api-14 | open |
 | api-31 | F | world, transport and routing | L | api-17, api-13 | done: `net.routing` (the street net's searches over a struct provider), `terrain.walk` (one table per world), the animals' behaviour piece, `map.siteTest`, `map.cellOwner`, `map.resourceConsume`, the flag's and street's state by role, the files' suppression lines gone; left in other areas' files: docs/known-bugs.md |
 | api-32 | F | computer players | XL | api-3, api-19 | open |
@@ -943,8 +943,11 @@ What each open gap changes (the review's findings, in short; the files are those
   once; the gatherers' rules keeping the single draw; `settlers.home`; the settler classes unsealed; the services by slot
   (M2).
 - **api-29** `Village/**`, `Transport/TransportSystem.Needs.cs`, `Sacrifices/*.cs`: `transport.goodsOrders` beside
-  `village.orders`; production per definition (`village.training` for barracks); sacrifice checks as rules;
-  `village.upgradeTargets`; `PlaceOptions`.
+  `village.orders`; production per definition (`village.training` for barracks) [implemented: `ProductionSection.Cycle`,
+  `VillageSystem.CycleOf`, `TrainingCycle`]; sacrifice checks as rules [implemented: `sacrifice.order`, `sacrifice.start`,
+  `sacrifice.abort`, `sacrifice.research`]; `village.upgradeTargets` [implemented as `village.upgradeTarget`: the command
+  names no target, so a building has one, the rule's answer]; `PlaceOptions` [implemented: `VillageSystem.PlaceBuilding(owner,
+  type, cell, in PlaceOptions)`, the village's placing state gone].
 - **api-30** `Military/**`, `Navy/**`, `Victory/**`: pieces `military.fight`, `military.attack`, `military.catapult`,
   `military.soldierJobs` (with mod states), the rule `military.regeneration`, the military constants as data, `Ship` and
   `Fight` state by P14 roles, `navy.seaStreet`, `navy.shipCapacity`.

@@ -16,6 +16,7 @@ public sealed partial class SettlerOrder
     /// <c>Order::Store</c> S 00568f00 (<c>Village Order</c> v2): unique, flag, street, 3 and per soldier slot its building and
     /// old soldier, then the <c>NLogic::Need</c> base (<c>Need::Store</c> S 00775740, <c>Logic Need</c> v0: building, ship, good
     /// id, creation tick).
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -41,6 +42,7 @@ public sealed partial class SettlerOrder
     /// <c>Order::Load</c> S 00568f90: <c>Village Order</c> v1 has one slot without a count, v0 none; the first slot with a
     /// building is the order's. The buildings are resolved through <paramref name="byId"/>; one the save does not hold is
     /// reported.
+    /// [decision: closed — format: the original's record, written and read in its layout]
     /// </summary>
     internal static SettlerOrder Load(SaveReader r, Func<EntityId, Building?> byId, SaveLoad load)
     {

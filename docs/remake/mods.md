@@ -1703,7 +1703,10 @@ definition, an implementation registered by name, the base game's code moved as 
   - navy, sacrifices and map: the rule `navy.routeCapacity` (S 005b6d30), the ship state machine as the named piece
     `navy.ferry` (S 005bb500), `ship.TakeOffRoute`, `SailTo`, `MoveTo`, `ReturnToOwnHarbour`, the event `ShipCompleted`,
     the sacrifice effects by name (above; the sink sacrifice's `Sinks` replaces the planned `sacrifice.sinksShip`),
-    `MapSystem.ChangeResource(s)` announcing `MapChanged(GroundResources)`. Mods `Fleet` (3), `Alchemy` (5).
+    `MapSystem.ChangeResource(s)` announcing `MapChanged(GroundResources)`. Mods `Fleet` (3), `Alchemy` (5). Since 0.4.0
+    the sacrifice checks are rules over the facts the original reads: `sacrifice.order` (S 00561240), `sacrifice.start`
+    (S 00560f20), `sacrifice.abort` (S 00560ed0) and `sacrifice.research` (S 005610c0), every caller asking through the
+    sacrifice system.
   A save's or log's identity lists every rule; a rule one side does not record compares as equal while it runs its base
   implementation alone (`MatchIdentity.Compare`), so files from before a new rule load without a warning. Left in these
   areas: the remaining fixed decisions (the supplier search S 00557da0, the stack and swap tests, the catapults, the fight
@@ -1716,9 +1719,15 @@ definition, an implementation registered by name, the base game's code moved as 
     part, loaded (an older or newer version of the state still loads) and in the checksum and state hash (`SavedFields`);
   - the village: the production cycle as the stacked named piece `village.production` (`ProductionCycle`: `CanStart`
     S 00565bd0, `Start` S 005657c0, `Duration` S 00565ed0, `Finish` S 00565f80 with `Products` S 00565990, `RequestInputs`
-    S 00565a70, `RebalanceInputs` S 00565f00; the context's recipe lets a mod run the base rules over an alternative input)
+    S 00565a70, `RebalanceInputs` S 00565f00; the context's recipe lets a mod run the base rules over an alternative input;
+    since 0.4.0 a building type names its cycle, `ProductionSection.Cycle`, and the casern branches of the same calls are
+    the piece `village.training`, `TrainingCycle`, the cycle of a type that trains soldiers and names none)
     and the settler orders as `village.orders` (`SettlerOrderService`: `FindSupplier` S 00562280, `CanSupply` S 00562440,
     `Select` S 00569430 / S 00569290, `Spawn` S 005624f0, `Deliver` S 00561e20; the loop S 005626c0 stays the village's);
+    since 0.4.0 the upgrade target is the rule `village.upgradeTarget` (the type's `upgrade` in core.game; asked by the
+    block reason S 005670c0 and the start S 005671a0);
+    since 0.4.0 a placement chooses the original's branches by its `PlaceOptions` (batch editing, the land taken quietly,
+    the ground kept, the set-up; `VillageSystem.PlaceBuilding(owner, type, cell, options)`, S 0055a090, S 0055d980);
     the events `ProductsDelivered`, `SettlerOrderCreated`, `SettlerOrderServed`, `SettlerOrderRemoved`; the operations other
     systems called privately opened (construction, territory, damage and healing, stock in and out, orders, settler spawns,
     messages) with friendly forms on the building. The mod `src/Mods/Guild`. The step list's vocabulary is open: a mod's

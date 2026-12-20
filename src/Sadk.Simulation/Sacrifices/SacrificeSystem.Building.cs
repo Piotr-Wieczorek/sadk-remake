@@ -56,25 +56,28 @@ public sealed partial class SacrificeSystem
     }
 
     /// <summary>
-    /// <c>VillageSacrifice::CheckCanOrder(defId)</c> S 00561240: the first matching code (§3.2.3): 1 not ready; 5 the owner's
-    /// research runs at this building; 4 the definition needs research not done; 7 it is cooling down; 3 a building dependence
-    /// is not met (no definition has one in this build: <c>sf_addBuildingDependence</c> discards its arguments); 2 it targets an
-    /// enemy and the owner has none; 6 it is locked for the owner; 0 can be ordered. The offer is not tested. A definition the
-    /// registry lacks gives −1.
+    /// <c>VillageSacrifice::CheckCanOrder(defId)</c> S 00561240: the rule <c>sacrifice.order</c> (<see cref="OrderRule"/>; the
+    /// base game's <see cref="CoreGameSacrificeOrder"/> gives the original's codes, §3.2.3) over the facts the original reads: 1
+    /// not ready; 5 the owner's research runs at this building; 4 the definition needs research not done; 7 it is cooling down;
+    /// 2 it targets an enemy and the owner has none; 6 it is locked for the owner; 0 can be ordered. The offer is not tested. A
+    /// definition the registry lacks, or an owner that is no player slot, gives −1 (1 when the building is not ready, as the
+    /// original tests the state first); the rule is not asked then.
     /// </summary>
     public int CheckCanOrder(Building b, int defId)
     {
         var s = b.Sacrifice;
-        if (s.State != VillageSacrifice.Ready) return 1;
-        if (Definition(defId) is not { } entry || !PlayerTable.IsSlot(b.Owner)) return -1;
-        var def = DefOf(entry);
+        bool ready = s.State == VillageSacrifice.Ready;
+        if (Definition(defId) is not { } entry || !PlayerTable.IsSlot(b.Owner)) return ready ? -1 : 1;
         var owner = players[b.Owner];
-        if (owner.Research.IsAtBuilding(b.Id)) return 5;
-        if (def.ResearchDuration > 0 && !owner.Research.Researched.ContainsKey(defId)) return 4;
-        if (owner.Regenerations.ContainsKey(defId)) return 7;
-        if (def.Target == SacrificeTarget.Enemies && !HasEnemy(b.Owner)) return 2;
-        if (owner.IsLocked(defId)) return 6;
-        return 0;
+        return OrderRule.CanOrder(new SacrificeOrderQuery(b.Id, b.Owner, entry, DefOf(entry))
+        {
+            Ready = ready,
+            ResearchHere = owner.Research.IsAtBuilding(b.Id),
+            Researched = owner.Research.Researched.ContainsKey(defId),
+            CoolingDown = owner.Regenerations.ContainsKey(defId),
+            HasEnemy = HasEnemy(b.Owner),
+            Locked = owner.IsLocked(defId),
+        });
     }
 
     /// <summary>
@@ -110,25 +113,31 @@ public sealed partial class SacrificeSystem
     }
 
     /// <summary>
-    /// <c>VillageSacrifice::CheckCanStart</c> S 00560f20: 1 nothing ordered; 2 a sacrifice runs here; 4 spent; 3 the input stock
-    /// lacks a cost entry (unless a free ticket was used); 6 cooling down; 5 the owner already runs one of this definition; 7 it
-    /// targets an enemy and the owner has none; 8 locked for the owner; 0 can start. The state need not be 3.
+    /// <c>VillageSacrifice::CheckCanStart</c> S 00560f20: 1 nothing ordered, before anything else; then the rule
+    /// <c>sacrifice.start</c> (<see cref="StartRule"/>; the base game's <see cref="CoreGameSacrificeStart"/> gives the original's
+    /// codes, §3.2.4) over the facts the original reads: 2 a sacrifice runs here; 4 spent; 3 the input stock lacks a cost entry
+    /// (unless a free ticket was used); 6 cooling down; 5 the owner already runs one of this definition; 7 it targets an enemy
+    /// and the owner has none; 8 locked for the owner; 0 can start. The state need not be 3. A definition the registry lacks, or
+    /// an owner that is no player slot, gives 2 or 4 as the original's first tests do, else −1; the rule is not asked then.
     /// </summary>
     public int CheckCanStart(Building b)
     {
         var s = b.Sacrifice;
         if (s.SacrificeDefId == -1) return 1;
-        if (s.Active.IsValid) return 2;
-        if (s.State == VillageSacrifice.Spent) return 4;
-        if (Definition(s.SacrificeDefId) is not { } entry || !PlayerTable.IsSlot(b.Owner)) return -1;
+        bool running = s.Active.IsValid, spent = s.State == VillageSacrifice.Spent;
+        if (Definition(s.SacrificeDefId) is not { } entry || !PlayerTable.IsSlot(b.Owner)) return running ? 2 : spent ? 4 : -1;
         var def = DefOf(entry);
         var owner = players[b.Owner];
-        if (!s.FreeTicket && !b.InputStock.HasAll(def.Costs)) return 3;
-        if (owner.Regenerations.ContainsKey(s.SacrificeDefId)) return 6;
-        if (owner.HasSacrificeOf(s.SacrificeDefId)) return 5;
-        if (def.Target == SacrificeTarget.Enemies && !HasEnemy(b.Owner)) return 7;
-        if (owner.IsLocked(s.SacrificeDefId)) return 8;
-        return 0;
+        return StartRule.CanStart(new SacrificeStartQuery(b.Id, b.Owner, entry, def)
+        {
+            Running = running,
+            Spent = spent,
+            Paid = s.FreeTicket || b.InputStock.HasAll(def.Costs),
+            CoolingDown = owner.Regenerations.ContainsKey(s.SacrificeDefId),
+            RunsOne = owner.HasSacrificeOf(s.SacrificeDefId),
+            HasEnemy = HasEnemy(b.Owner),
+            Locked = owner.IsLocked(s.SacrificeDefId),
+        });
     }
 
     /// <summary>
@@ -188,16 +197,22 @@ public sealed partial class SacrificeSystem
     }
 
     /// <summary>
-    /// <c>VillageSacrifice::GetAbortOrCancelBlockReason</c> S 00560ed0: running, 0 when the definition is abortable, else 3;
-    /// otherwise 1 nothing ordered, 2 spent, 3 a building of the automatic class, else 0.
+    /// <c>VillageSacrifice::GetAbortOrCancelBlockReason</c> S 00560ed0: the rule <c>sacrifice.abort</c> (<see cref="AbortRule"/>;
+    /// the base game's <see cref="CoreGameSacrificeAbort"/> gives the original's codes, §3.2.8): running, 0 when the definition
+    /// is abortable, else 3; otherwise 1 nothing ordered, 2 spent, 3 a building of the automatic class, else 0.
     /// </summary>
     public int AbortOrCancelBlockReason(Building b)
     {
         var s = b.Sacrifice;
-        if (s.State == VillageSacrifice.Running) return ActiveOf(b) is { } running && running.Def.Abortable ? 0 : 3;
-        if (s.SacrificeDefId == -1) return 1;
-        if (s.State == VillageSacrifice.Spent) return 2;
-        return IsAutomaticClass(b.Definition) ? 3 : 0;
+        bool running = s.State == VillageSacrifice.Running;
+        return AbortRule.CanAbortOrCancel(new SacrificeAbortQuery(b.Id, b.Owner, b.Definition, Definition(s.SacrificeDefId))
+        {
+            Running = running,
+            Ordered = s.SacrificeDefId != -1,
+            Abortable = running && ActiveOf(b) is { } active && active.Def.Abortable,
+            Spent = s.State == VillageSacrifice.Spent,
+            Automatic = IsAutomaticClass(b.Definition),
+        });
     }
 
     /// <summary>

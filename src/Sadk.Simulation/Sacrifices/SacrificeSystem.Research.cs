@@ -13,15 +13,20 @@ namespace Core.Game.Sacrifices;
 public sealed partial class SacrificeSystem
 {
     /// <summary>
-    /// <c>VillageSacrifice::GetResearchState(defId)</c> S 005610c0 for the building's owner: 2 the definition needs no research,
-    /// 1 the owner's research runs (any definition, any building), 3 already researched, 0 can be started.
+    /// <c>VillageSacrifice::GetResearchState(defId)</c> S 005610c0 for the building's owner: the rule <c>sacrifice.research</c>
+    /// (<see cref="ResearchRule"/>; the base game's <see cref="CoreGameSacrificeResearch"/> gives the original's states,
+    /// §3.2.10): 2 the definition needs no research, 1 the owner's research runs (any definition, any building), 3 already
+    /// researched, 0 can be started. A definition the registry lacks gives 2; the rule is not asked then.
     /// </summary>
     public int ResearchState(Building b, int defId)
     {
-        if (Definition(defId) is not { } entry || DefOf(entry).ResearchDuration <= 0) return 2;
+        if (Definition(defId) is not { } entry) return 2;
         var research = players[b.Owner].Research;
-        if (research.Running) return 1;
-        return research.Researched.ContainsKey(defId) ? 3 : 0;
+        return ResearchRule.ResearchState(new SacrificeResearchQuery(b.Id, b.Owner, entry, DefOf(entry))
+        {
+            ResearchRunning = research.Running,
+            Researched = research.Researched.ContainsKey(defId),
+        });
     }
 
     /// <summary>

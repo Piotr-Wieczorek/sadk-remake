@@ -279,11 +279,16 @@ public sealed class RuleLayerTests
         "net.streetUpgrade=core.game:Core.Game.Net.CoreGameStreetUpgrade>scotsroads:ScotsRoadsMod.ScotsUpgradeTheirStreets",
         "net.waterStreet=core.game:Core.Game.Net.OriginalWaterStreet>rulelayers:RuleLayers.ShortWaterStreets[streetLength=6]",
         "production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount>rulelayers:RuleLayers.DoubleHarvest",
+        "sacrifice.abort=core.game:Core.Game.Sacrifices.CoreGameSacrificeAbort",
+        "sacrifice.order=core.game:Core.Game.Sacrifices.CoreGameSacrificeOrder",
+        "sacrifice.research=core.game:Core.Game.Sacrifices.CoreGameSacrificeResearch",
+        "sacrifice.start=core.game:Core.Game.Sacrifices.CoreGameSacrificeStart",
         "terrain.walk=core.game:Core.Game.Map.CoreGameTerrainWalk",
         "transport.flagOverflow=core.game:Core.Game.Transport.OriginalFlagOverflow>antistall:AntiStallMod.OneOverflowPlace",
         "transport.groupMembership=core.game:Core.Game.Rules.CoreGameGroupMembership",
         "victory.condition=core.game:Core.Game.Victory.OriginalVictoryCondition>hill:Hill.HillMatches",
         "village.levelPlot=core.game:Core.Game.Village.CoreGameLevelPlot",
         "village.placeBuilding=core.game:Core.Game.Village.CoreGamePlaceBuilding",
+        "village.upgradeTarget=core.game:Core.Game.Village.CoreGameUpgradeTarget",
     };
 }

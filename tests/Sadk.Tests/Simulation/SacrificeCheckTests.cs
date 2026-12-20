@@ -1,0 +1,112 @@
+using Core.Game.Sacrifices;
+using Core.Game.Village;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+using SimTestTypes;
+
+namespace Sadk.Tests.Simulation;
+
+/// <summary>
+/// The sacrifice checks as rules (<c>sacrifice.order</c>, <c>sacrifice.start</c>, <c>sacrifice.abort</c>,
+/// <c>sacrifice.research</c>): the base game's give the first of the original's reasons in the original's order, and a mod's
+/// layers decide what the system, the commands and the automatic start do.
+/// </summary>
+public sealed class SacrificeCheckTests
+{
+    static readonly SacrificeDef ForEnemies = new() { Target = SacrificeTarget.Enemies, ResearchDuration = 100 };
+
+    /// <summary>
+    /// Each base rule over facts that all refuse gives the original's first reason, and taking that fact away gives the next
+    /// one: the order of S 00561240, S 00560f20, S 00560ed0 and S 005610c0.
+    /// </summary>
+    [Fact]
+    public void TheBaseRulesGiveTheFirstReasonInTheOriginalsOrder()
+    {
+        var order = new CoreGameSacrificeOrder();
+        var q = new SacrificeOrderQuery(new EntityId(1), 0, null!, ForEnemies)
+            { Ready = false, ResearchHere = true, Researched = false, CoolingDown = true, HasEnemy = false, Locked = true };
+        var codes = new List<int>();
+        codes.Add(order.CanOrder(q)); q = q with { Ready = true };
+        codes.Add(order.CanOrder(q)); q = q with { ResearchHere = false };
+        codes.Add(order.CanOrder(q)); q = q with { Researched = true };
+        codes.Add(order.CanOrder(q)); q = q with { CoolingDown = false };
+        codes.Add(order.CanOrder(q)); q = q with { HasEnemy = true };
+        codes.Add(order.CanOrder(q)); q = q with { Locked = false };
+        codes.Add(order.CanOrder(q));
+        Assert.Equal(new[] { 1, 5, 4, 7, 2, 6, 0 }, codes);
+
+        var start = new CoreGameSacrificeStart();
+        var s = new SacrificeStartQuery(new EntityId(1), 0, null!, ForEnemies)
+            { Running = true, Spent = true, Paid = false, CoolingDown = true, RunsOne = true, HasEnemy = false, Locked = true };
+        codes.Clear();
+        codes.Add(start.CanStart(s)); s = s with { Running = false };
+        codes.Add(start.CanStart(s)); s = s with { Spent = false };
+        codes.Add(start.CanStart(s)); s = s with { Paid = true };
+        codes.Add(start.CanStart(s)); s = s with { CoolingDown = false };
+        codes.Add(start.CanStart(s)); s = s with { RunsOne = false };
+        codes.Add(start.CanStart(s)); s = s with { HasEnemy = true };
+        codes.Add(start.CanStart(s)); s = s with { Locked = false };
+        codes.Add(start.CanStart(s));
+        Assert.Equal(new[] { 2, 4, 3, 6, 5, 7, 8, 0 }, codes);
+
+        var abort = new CoreGameSacrificeAbort();
+        var a = new SacrificeAbortQuery(new EntityId(1), 0, new BuildingDef(), null) { Running = true, Abortable = false, Spent = true, Automatic = true };
+        codes.Clear();
+        codes.Add(abort.CanAbortOrCancel(a)); codes.Add(abort.CanAbortOrCancel(a with { Abortable = true })); a = a with { Running = false };
+        codes.Add(abort.CanAbortOrCancel(a)); a = a with { Ordered = true };
+        codes.Add(abort.CanAbortOrCancel(a)); a = a with { Spent = false };
+        codes.Add(abort.CanAbortOrCancel(a)); a = a with { Automatic = false };
+        codes.Add(abort.CanAbortOrCancel(a));
+        Assert.Equal(new[] { 3, 0, 1, 2, 3, 0 }, codes);
+
+        var research = new CoreGameSacrificeResearch();
+        var r = new SacrificeResearchQuery(new EntityId(1), 0, null!, new SacrificeDef()) { ResearchRunning = true, Researched = true };
+        codes.Clear();
+        codes.Add(research.ResearchState(r)); r = r with { Def = ForEnemies };
+        codes.Add(research.ResearchState(r)); r = r with { ResearchRunning = false };
+        codes.Add(research.ResearchState(r)); r = r with { Researched = false };
+        codes.Add(research.ResearchState(r));
+        Assert.Equal(new[] { 2, 1, 3, 0 }, codes);
+    }
+
+    /// <summary>
+    /// A match with a mod's four layers: the system's checks are the layers' answers, the order command refuses the mod's code
+    /// as <c>sacrifice-refused</c>, an olympic flame (the automatic class) may cancel, and its ordered sacrifice starts by
+    /// itself on the next tick without its cost delivered.
+    /// </summary>
+    [Fact]
+    public void AModsLayersDecideTheChecksTheCommandsAndTheAutomaticStart()
+    {
+        if (!MatchKit.Available) return;
+        var map = MatchKit.Map("MP_2P_steinfjord");
+        var world = MatchKit.Build(map, MatchKit.WithoutComputers(map), MatchKit.Catalog(SimulationSource.Of("test",
+            typeof(PeacefulSacrifices), typeof(FreeSacrifices), typeof(CancellableFlames), typeof(NoResearch))));
+        world.TakeEvents();
+        var sacrifices = world.System<SacrificeSystem>();
+        Assert.IsType<PeacefulSacrifices>(sacrifices.OrderRule);
+        Assert.IsType<FreeSacrifices>(sacrifices.StartRule);
+        Assert.IsType<CancellableFlames>(sacrifices.AbortRule);
+        Assert.IsType<NoResearch>(sacrifices.ResearchRule);
+        var flame = SacrificeTests.PlaceFlame(world, 0);
+        static int Id(RegistryEntry e) => e.OriginalId!.Value;
+        static SacrificeDef D(RegistryEntry e) => (SacrificeDef)e.Definition;
+        var all = world.Registry!.Entries(BaseKinds.Sacrifice).Where(e => e.Definition is SacrificeDef).ToList();
+
+        var war = all.First(e => D(e).Target == SacrificeTarget.Enemies);
+        Assert.Equal(PeacefulSacrifices.NoWar, sacrifices.CheckCanOrder(flame, Id(war)));
+        Assert.Equal("sacrifice-refused", world.Execute(new OrderSacrifice(flame.Id.Value, Id(war)), 0).Reason);
+        var needsResearch = all.First(e => D(e).ResearchDuration > 0 && D(e).Target == SacrificeTarget.Owner);
+        Assert.Equal(1, sacrifices.ResearchState(flame, Id(needsResearch)));
+
+        var fish = world.Registry.Get(BaseKinds.Sacrifice, "sacrifice_GE_fishScots");
+        Assert.True(world.Execute(new OrderSacrifice(flame.Id.Value, Id(fish)), 0).Accepted);
+        Assert.Equal(0, sacrifices.AbortOrCancelBlockReason(flame));              // the base game's: 3, the automatic class
+        Assert.True(flame.InputStock.EntryCount == 0);
+        Assert.Equal(0, sacrifices.CheckCanStart(flame));                         // the base game's: 3, goods missing
+        world.BeginTick();
+        world.UpdateSystems();
+        Assert.Equal(VillageSacrifice.Running, flame.Sacrifice.State);
+        Assert.Single(sacrifices.RunningOf(0));
+    }
+}

@@ -1015,6 +1015,10 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
   or upgrade also levels the anchor's six neighbour cells to the anchor's height; core.game levels them for every large
   type (the original for the size mask 4 alone, not the fortresses' 0x44, S 00567f70); a layer that answers yes for a mine
   levels the ground its house stands on, the neighbour cells' with it;
+- `village.upgradeTarget` (`IUpgradeTargetRule`, base `CoreGameUpgradeTarget`, since 0.4): the building type a building is
+  upgraded to, null for none; core.game answers its type's `upgrade` (`UpgradeTargetQuery.Upgrade`). The block reason (1:
+  none), the upgrade's start and the read model's `UpgradeTargetOf` ask it, so a layer upgrades one building of a type and
+  not another, or skips a step of a chain (`base.Target(q)`'s own `upgrade`); `village.UpgradeTargetOf(b)` answers it;
 - `map.cellOwner` (`ICellOwnerRule`, base `CoreGameCellOwner`, layer `CellOwnerLayer`; since 0.4): which player owns a
   cell after a territory source came or went (`CellOwnerQuery`: the cell and the sources in the original's order; the
   original's formula is `MapSystem.ComputeCellOwner`). An area's and the whole map's recomputation resolve it once and ask
@@ -1218,6 +1222,18 @@ replaces it (see "Named pieces stack"): `SpareDockedShips(ISacrificeEffect below
 that names an effect no loaded mod registers, or parameters it refuses (`CheckParameters`), stops the load. A mod's
 sacrifice is offered at the temples of the tribes whose `OfferedSacrifices` name it (the original offers the map file's
 list only), or in code with `sacrifice.OfferTo(World, player)`.
+
+Whether a temple may order, start, abort or research a sacrifice are four rules (since 0.4), each over the facts the
+original's test reads, read before the rule is asked: `sacrifice.order` (`SacrificeOrderQuery`: `Ready`, `ResearchHere`,
+`Researched`, `CoolingDown`, `HasEnemy`, `Locked`; S 00561240), `sacrifice.start` (`SacrificeStartQuery`: `Running`, `Spent`,
+`Paid`, `CoolingDown`, `RunsOne`, `HasEnemy`, `Locked`; S 00560f20), `sacrifice.abort` (`SacrificeAbortQuery`: `Running`,
+`Ordered`, `Abortable`, `Spent`, `Automatic`; S 00560ed0) and `sacrifice.research` (`SacrificeResearchQuery`:
+`ResearchRunning`, `Researched`; S 005610c0). Each answers 0 for yes or the original's first reason (the codes in the
+interface's doc comment); a layer refuses with a code of its own above 100 (the commands refuse it as `sacrifice-refused`)
+or asks the base game's rule with a fact changed: `FreeSacrifices(ISacrificeStartRule below) : SacrificeStartLayer(below)`
+with `base.CanStart(q with { Paid = true })` starts an order without its cost. Every caller asks through the sacrifice
+system (`CheckCanOrder`, `CheckCanStart`, `AbortOrCancelBlockReason`, `ResearchState`): the commands, the automatic start
+of an ordered olympic flame, the computer players, the map scripts and the interface's buttons.
 
 ### Ships
 
@@ -1957,11 +1973,18 @@ code in a base class with virtual steps; derive from it and register your class 
 that takes the contract to wrap the piece before it (see "Named pieces stack"):
 
 - `village.production` (`ProductionCycle`, `[SlotImplementation]`): the production cycle of every building whose worker
-  produces (the barracks' cycle is the soldier training's): `CanStart` (S 00565bd0), `Start` (S 005657c0: the recipe leaves
-  the input stock and is requested again), `Duration` (S 00565ed0), `Finish` (S 00565f80) with `Products` (what a finished
-  cycle delivers, S 00565990: product slots 0 and 1), `RequestInputs` (S 00565a70) and `RebalanceInputs` (S 00565f00). The
-  context carries the building and the recipe the cycle works with (the type's): ask the steps below with another recipe
-  (`base.CanStart(c with { Recipe = other })`) to run the base game's rules over an alternative input;
+  produces: `CanStart` (S 00565bd0), `Start` (S 005657c0: the recipe leaves the input stock and is requested again),
+  `Duration` (S 00565ed0), `Finish` (S 00565f80) with `Products` (what a finished cycle delivers, S 00565990: product slots 0
+  and 1), `RequestInputs` (S 00565a70) and `RebalanceInputs` (S 00565f00). The context carries the building and the recipe
+  the cycle works with (the type's): ask the steps below with another recipe (`base.CanStart(c with { Recipe = other })`)
+  to run the base game's rules over an alternative input;
+- `village.training` (`TrainingCycle`, since 0.4): the cycle of a building that trains soldiers (the barracks, the castle:
+  the casern branches of the same calls, handed to the building's soldier training); its duration and its input rebalance
+  are `village.production`'s, as the original asks the one function of every type. A building type names its cycle
+  (`<Production><Cycle use="mymod.brewery"/></Production>`, `ProductionSection.Cycle`); a type that names none runs
+  `village.training` when it is a `Casern` and `village.production` otherwise, and `village.CycleOf(b)` is the cycle a
+  building runs. A cycle of your own is a piece of the `productionCycle` registry, usually derived from `ProductionCycle`
+  with a parameterless constructor (the bottom of its own name's stack);
 - `village.orders` (`SettlerOrderService`, `[SlotImplementation]`): how the village serves its settler orders (a worker for a
   workplace, a builder for a site, a soldier for a garrison, a carrier for a street): `FindSupplier` (S 00562280, the
   military and the expeditions ask it too), `CanSupply` (S 00562440), `Select` (which waiting order the supplier serves
@@ -2016,7 +2039,12 @@ events above. The operations the other systems call are the village's marked sur
 `KeepStock`, `ToggleGoodFlag`, `CreateBuildingOrder`, `CreateSlotOrder`, `RemoveOrder`, `CancelAllOrders`,
 `CancelOrdersForGood`, `FindSupplierBuilding`, `GetSupplyStatus`, `SpawnSettlerOfGood`, `SpawnStockedSoldier`,
 `LinkWorker`, `UnlinkWorker`, `LinkBuilder`, `SpawnWorker`, `SetProductionEnabled`, `PostMessage`, `PostMilitaryMessage`;
-a command about a building checks it with `VillageCommandChecks.Exists`.
+a command about a building checks it with `VillageCommandChecks.Exists`. `PlaceBuilding(owner, type, cell, options)` (since
+0.4) chooses the original's branches by its `PlaceOptions`: `BatchEditing` (the editor's and the scripts' placement:
+complete at once, its worker inside, a depot's initial stock or a territory building's first soldier), `QuietTerritory`
+(its land taken without telling anybody, as the map's own buildings take theirs), `KeepGround` (neither the plot nor the
+flag's cell levelled) and `SetUp` (the map editor's world); `PlaceOptions.MapStart` is how a map's own buildings are
+placed. The three-argument form places as a match does, and neither tests the site (`type.CanPlaceAt` does).
 
 ### Animals
 
@@ -3520,7 +3548,7 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `PlayerGoodBalance` (since 0.3), `PlayerRow` (since 0.3), `PlayerRows` (since 0.3), `PointsPlanner`,
   `SacrificeActionCodes`, `SacrificeActions`, `SacrificeOrderCheck`, `SeaRouteActionCodes`, `SeaRouteActions`,
   `StreetCursor`, `StreetCursorAnswer`, `StreetPlan`, `StreetPlanAnswer`, `StreetPlanStep`, `StreetPlanning`,
-  `ToggleSoldierKindBlockReason`, `UpgradeBlockReason`
+  `ToggleSoldierKindBlockReason`, `UpgradeBlockReason`, `UpgradeTargetOf` (since 0.4)
 - `Core.Game.Rendering`: `BaseMatchParts` (since 0.4), `BaseRecordConsumers` (since 0.4), `ExtraValues` (since 0.3),
   `GameSettingsSections` (since 0.4), `IMapEnvironment` (since 0.3), `IMapLayer`, `IMatchCamera` (since 0.4),
   `IMatchOutcome` (since 0.4), `MapFacts` (since 0.3), `MapGeometry.CellAt`, `MapGeometry.CellCenter`,
@@ -3609,19 +3637,24 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `CoreGameCornDoubleProductionModifier` (since 0.4), `CoreGameExpandTerritoryModifier` (since 0.4),
   `CoreGameMinerNeedNoFoodModifier` (since 0.4), `CoreGameNoEffectModifier` (since 0.4),
   `CoreGamePeaceTimeModifier` (since 0.4), `CoreGameProductionSpeedModifier` (since 0.4),
-  `CoreGameShipSpeedModifier` (since 0.4), `CoreGameSoldierArmorModifier` (since 0.4),
-  `CoreGameSoldierDamageModifier` (since 0.4), `CoreGameSoldierSpeedModifier` (since 0.4),
-  `CoreGameWorkerPauseModifier` (since 0.4), `CornDoubleProductionEffect`, `DestroyShipsEffect`,
-  `ExpandTerritoryEffect`, `ExploreEnemyEffect`, `ExploreHarborsEffect`, `ExploreMapEffect`,
-  `FlagValueModifier` (since 0.4), `GoodExchangeEffect`, `ISacrificeEffect`, `ISacrificeModifier` (since 0.4),
-  `InversePercentModifier` (since 0.4), `LoweredPercentModifier` (since 0.4), `MinerNeedNoFoodEffect`, `ModifierEffect`,
-  `NamedSacrificeEffect`, `NoEffectModifier`, `PeaceTimeEffect`, `ProductionSpeedEffect`,
-  `RaisedPercentModifier` (since 0.4), `RaisedValueModifier` (since 0.4), `RunScriptEffect`, `RunningSacrifice`,
-  `SacrificeEffectAttribute`, `SacrificeEffectContext`, `SacrificeEffectNames`, `SacrificeExtensions`,
-  `SacrificeModifier` (since 0.4), `SacrificeModifierContext`, `SacrificeModifierKind` (since 0.4),
-  `SacrificeModifierNames` (since 0.4), `SacrificeModifierSet` (since 0.4), `SacrificeModifierValue` (since 0.4),
-  `SacrificeModifiers`, `SacrificeSystem`, `ShipSpeedEffect`, `SoldierArmorEffect`, `SoldierDamageEffect`,
-  `SoldierHealEffect`, `SoldierSpeedEffect`, `SpawnSoldierEffect`, `SwitchModifier` (since 0.4), `WorkerPauseEffect`
+  `CoreGameSacrificeAbort` (since 0.4), `CoreGameSacrificeOrder` (since 0.4), `CoreGameSacrificeResearch` (since 0.4),
+  `CoreGameSacrificeStart` (since 0.4), `CoreGameShipSpeedModifier` (since 0.4),
+  `CoreGameSoldierArmorModifier` (since 0.4), `CoreGameSoldierDamageModifier` (since 0.4),
+  `CoreGameSoldierSpeedModifier` (since 0.4), `CoreGameWorkerPauseModifier` (since 0.4), `CornDoubleProductionEffect`,
+  `DestroyShipsEffect`, `ExpandTerritoryEffect`, `ExploreEnemyEffect`, `ExploreHarborsEffect`, `ExploreMapEffect`,
+  `FlagValueModifier` (since 0.4), `GoodExchangeEffect`, `ISacrificeAbortRule` (since 0.4), `ISacrificeEffect`,
+  `ISacrificeModifier` (since 0.4), `ISacrificeOrderRule` (since 0.4), `ISacrificeResearchRule` (since 0.4),
+  `ISacrificeStartRule` (since 0.4), `InversePercentModifier` (since 0.4), `LoweredPercentModifier` (since 0.4),
+  `MinerNeedNoFoodEffect`, `ModifierEffect`, `NamedSacrificeEffect`, `NoEffectModifier`, `PeaceTimeEffect`,
+  `ProductionSpeedEffect`, `RaisedPercentModifier` (since 0.4), `RaisedValueModifier` (since 0.4), `RunScriptEffect`,
+  `RunningSacrifice`, `SacrificeAbortLayer` (since 0.4), `SacrificeAbortQuery` (since 0.4), `SacrificeEffectAttribute`,
+  `SacrificeEffectContext`, `SacrificeEffectNames`, `SacrificeExtensions`, `SacrificeModifier` (since 0.4),
+  `SacrificeModifierContext`, `SacrificeModifierKind` (since 0.4), `SacrificeModifierNames` (since 0.4),
+  `SacrificeModifierSet` (since 0.4), `SacrificeModifierValue` (since 0.4), `SacrificeModifiers`,
+  `SacrificeOrderLayer` (since 0.4), `SacrificeOrderQuery` (since 0.4), `SacrificeResearchLayer` (since 0.4),
+  `SacrificeResearchQuery` (since 0.4), `SacrificeStartLayer` (since 0.4), `SacrificeStartQuery` (since 0.4),
+  `SacrificeSystem`, `ShipSpeedEffect`, `SoldierArmorEffect`, `SoldierDamageEffect`, `SoldierHealEffect`,
+  `SoldierSpeedEffect`, `SpawnSoldierEffect`, `SwitchModifier` (since 0.4), `WorkerPauseEffect`
 - `Core.Game.Settlers`: `BuilderFinishedLayer`, `BuilderFinishedQuery`, `HomeBuilding`, `HomeList`, `HomeSearch`,
   `HomelessSettler`, `IBuilderFinishedRule`, `IHomelessSettler`, `ISettlerClass`, `ISettlerHomes`, `IStepSpeedRule`,
   `LeaveMap.StrayRetries`, `NamedSettler`, `NoHomeAttribute`, `NoHomeContext`, `Npc`, `Settler`,
@@ -3652,11 +3685,13 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `VictorySystem.ConditionName`, `VictorySystem.Context`, `VictorySystem.DeclareLoser` (since 0.3),
   `VictorySystem.DeclareWinner`, `WinConditions`
 - `Core.Game.Village`: `Building`, `BuildingExtensions`, `ComponentAction`, `CoreGameLevelPlot` (since 0.3),
-  `CoreGamePlaceBuilding` (since 0.3), `ILevelPlotRule`, `IPlaceBuildingRule`, `IProductionCycle`, `ISettlerOrders`,
-  `LevelPlotLayer`, `LevelPlotQuery`, `MapBuilding` (since 0.3), `MapBuildings` (since 0.3), `OrderContext`,
-  `PlaceBuildingLayer`, `PlaceBuildingQuery`, `ProductionContext`, `ProductionCycle`, `ProductionCycleAttribute`,
-  `ProductsDelivered`, `SettlerOrderCreated`, `SettlerOrderRemoved`, `SettlerOrderServed`, `SettlerOrderService`,
-  `SettlerOrdersAttribute`, `VillageCommandChecks`, `VillageNames`, `VillageSystem`, `WareRequests`
+  `CoreGamePlaceBuilding` (since 0.3), `CoreGameUpgradeTarget` (since 0.4), `ILevelPlotRule`, `IPlaceBuildingRule`,
+  `IProductionCycle`, `ISettlerOrders`, `IUpgradeTargetRule` (since 0.4), `LevelPlotLayer`, `LevelPlotQuery`,
+  `MapBuilding` (since 0.3), `MapBuildings` (since 0.3), `OrderContext`, `PlaceBuildingLayer`, `PlaceBuildingQuery`,
+  `PlaceOptions` (since 0.4), `ProductionContext`, `ProductionCycle`, `ProductionCycleAttribute`, `ProductsDelivered`,
+  `SettlerOrderCreated`, `SettlerOrderRemoved`, `SettlerOrderServed`, `SettlerOrderService`, `SettlerOrdersAttribute`,
+  `TrainingCycle` (since 0.4), `UpgradeTargetLayer` (since 0.4), `UpgradeTargetQuery` (since 0.4),
+  `VillageCommandChecks`, `VillageNames`, `VillageSystem`, `WareRequests`
 - `Core.Game.Village.Kernels`: `BuffInputs` (since 0.4), `BuildingBuffKind` (since 0.4),
   `BuildingBuffNames` (since 0.4), `BuildingBuffSet` (since 0.4), `CoreGameArmorBuff` (since 0.4),
   `CoreGameMinersFedBuff` (since 0.4), `CoreGameProductBuff` (since 0.4), `CoreGameProductionTimeBuff` (since 0.4),

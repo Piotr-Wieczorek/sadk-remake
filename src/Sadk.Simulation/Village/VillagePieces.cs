@@ -16,14 +16,22 @@ namespace Core.Game.Village;
 public static class VillageNames
 {
     /// <summary>
-    /// The registry of <see cref="IProductionCycle"/>.
+    /// The registry of <see cref="IProductionCycle"/> (<see cref="SlotRegistries.ProductionCycle"/>), whose pieces a building
+    /// type names (<see cref="ProductionSection.Cycle"/>).
     /// </summary>
-    public const string ProductionRegistry = "productionCycle";
+    public const string ProductionRegistry = SlotRegistries.ProductionCycle;
 
     /// <summary>
-    /// The production cycle of a building whose worker produces (<see cref="ProductionCycle"/>).
+    /// The production cycle of a building whose worker produces (<see cref="ProductionCycle"/>): the cycle of every type that
+    /// names none and trains no soldiers.
     /// </summary>
     public const string Production = "village.production";
+
+    /// <summary>
+    /// The production cycle of a building that trains soldiers (<see cref="TrainingCycle"/>, the barracks and the castle): the
+    /// cycle of every type that names none and is a <see cref="MilitarySection.Casern"/>.
+    /// </summary>
+    public const string Training = "village.training";
 
     /// <summary>
     /// The registry of <see cref="ISettlerOrders"/>.
@@ -37,11 +45,12 @@ public static class VillageNames
 }
 
 /// <summary>
-/// The production cycle of a finished building (<c>NVillage::Production</c>, village-buildings.md §3.7, §3.8), registered as
-/// <see cref="VillageNames.Production"/> (<see cref="ProductionCycleAttribute"/>): whether the worker can start a cycle, what
-/// the start takes, how long it runs, what its end delivers, and the input requests around it. The village asks it for every
-/// building but the barracks, whose cycle is the soldier training's (it asks <see cref="IProductionCycle.Duration"/> and
-/// <see cref="IProductionCycle.RebalanceInputs"/> for the barracks too, as the original does).
+/// The production cycle of a finished building (<c>NVillage::Production</c>, village-buildings.md §3.7, §3.8): whether the
+/// worker can start a cycle, what the start takes, how long it runs, what its end delivers, and the input requests around it.
+/// A building type names its cycle (<see cref="ProductionSection.Cycle"/>, a piece of this registry); one that names none runs
+/// <see cref="VillageNames.Production"/> (<see cref="ProductionCycle"/>), or <see cref="VillageNames.Training"/>
+/// (<see cref="TrainingCycle"/>, the soldier training) when it trains soldiers. The village resolves each type's cycle once per
+/// world (<see cref="VillageSystem.CycleOf(BuildingDef)"/>) and asks it every production call of the building.
 /// </summary>
 [ModApi]
 [Slot(VillageNames.ProductionRegistry, Pieces = true)]

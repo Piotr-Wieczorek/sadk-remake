@@ -28,7 +28,8 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// <item><description>4: the building's <c>variantKey</c> differs from its owner's tribe (a conquered building of another
     /// tribe);</description></item>
     /// <item><description>3: the building's own construction has work left or a builder still bound, or an upgrade runs;</description></item>
-    /// <item><description>1: the type has no <c>upgrade</c>;</description></item>
+    /// <item><description>1: the building has no upgrade target (the rule <c>village.upgradeTarget</c>, by default the type's
+    /// <c>upgrade</c>);</description></item>
     /// <item><description>2: the target's size mask differs and <c>CanPlaceBuildingTypeAt(target, anchor, owner,
     /// ignoreCentre = true)</c> S 005301c0 fails;</description></item>
     /// <item><description>0: the upgrade can start.</description></item>
@@ -48,9 +49,14 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     }
 
     /// <summary>
-    /// The type's <c>upgrade</c> (<c>BuildingProperty+0xe8</c>, <c>bp_setUpgrade</c>), or null for −1 or an unresolved reference.
+    /// The building's upgrade target, the rule <c>village.upgradeTarget</c> (<see cref="VillageSystem.UpgradeTargetOf"/>; the
+    /// base game's is the type's <c>upgrade</c>, <c>BuildingProperty+0xe8</c>, <c>bp_setUpgrade</c>), or null for none. An
+    /// answer that is no building type stops the match with the rule's name.
     /// </summary>
-    static RegistryEntry? TargetOf(Building b) => b.Definition.Military.Upgrade is { IsResolved: true } r ? r.Entry : null;
+    RegistryEntry? TargetOf(Building b) => village.UpgradeTargetOf(b) is { } target
+        ? target.Definition is BuildingDef ? target
+            : throw new InvalidOperationException($"village.upgradeTarget gave '{target.Key}' for a {b.Type.Key}: no building type")
+        : null;
 
     /// <inheritdoc/>
     public int GetUpgradeBlockReason(EntityId building) => village.ById(building) is { } b ? BlockReason(b) : -1;
@@ -58,7 +64,8 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// <summary>
     /// <c>NVillage::Upgrade::Start</c> S 005671a0 (command 0x2000f after a block reason of 0):
     /// <list type="number">
-    /// <item><description><c>bActive</c> set, the target taken from the type's <c>upgrade</c>;</description></item>
+    /// <item><description><c>bActive</c> set, the target taken from the type's <c>upgrade</c> (here the rule
+    /// <c>village.upgradeTarget</c>, whose base answer it is);</description></item>
     /// <item><description>a new construction (1/1, typed with the building's current type by its constructor S 0055e460) and a
     /// new bulldozing helper;</description></item>
     /// <item><description><c>Bulldozing::Begin(target)</c> S 00568040: the ground levelled for the target's size and
