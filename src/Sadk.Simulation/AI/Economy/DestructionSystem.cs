@@ -57,7 +57,7 @@ public sealed class DestructionSystem
     /// (<c>NNet::System::RemoveFlag</c>) when <see cref="IsFlagRemovable"/>; the cursor advances either way.</description></item>
     /// </list>
     /// </summary>
-    internal void Update(uint t)
+    public void Update(uint t)
     {
         if (AiPlayer.Due(t, player.Periods.Demolition))
         {
@@ -120,14 +120,14 @@ public sealed class DestructionSystem
         var g = player.Data.Good(product);
         if (!(g is { EnableDeposits: true } || g is { EnableFields: true } || hunting)) return false;
         if (v.Finished && v.WorkerCount <= 0) return false;
-        float score = SiteScore.Score(player.System, player.Slot, AiData.IdOf(d), v.Cell);
+        float score = player.System.ScoreSite(player.Slot, AiData.IdOf(d), v.Cell);
         if (!(score <= 0f))
         {
             if (d.Production.WorkingMode != BuildingWorkingMode.Fishing) return false;
             float productivity = player.World.TryGetSystem<StatisticsSystem>(out var stats) && stats.Productivity.TryGet((ulong)v.Id.Value, out float p) ? p : 0f;
             if (productivity != 0f) return false;
         }
-        if (EconomyTribe.Roles(player.Data, product)?.Timber == true && b.Cell is { } cell && cell.Consumers.Count > 0 && cell.CountObjectsOfType(product) == 1)
+        if (EconomyTribe.HasRole(player.Data, product, AiRoleNames.Timber) && b.Cell is { } cell && cell.Consumers.Count > 0 && cell.CountObjectsOfType(product) == 1)
             return false;
         return true;
     }

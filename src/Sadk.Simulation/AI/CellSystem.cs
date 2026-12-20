@@ -181,25 +181,22 @@ public sealed partial class CellSystem
     }
 
     /// <summary>
-    /// <c>CellSystem::Update(t)</c> S 0058aac0.
+    /// The full marks of every cell expired (<see cref="AiCell.ExpireFullMarks"/>) at the game time, a step of
+    /// <c>CellSystem::Update(t)</c> S 0058aac0 (<see cref="AiTaskNames.CellFullMarks"/>); the update's other steps are
+    /// <see cref="UpdateExpansion"/>, <see cref="Economy.CellDepotCreation.Update"/>, <see cref="UpdateValidator"/> and
+    /// <see cref="Economy.CellClearing.Update"/>.
     /// </summary>
-    internal void Update(uint t)
+    public void ExpireFullMarks()
     {
-        var p = Player.Periods;
-        if (AiPlayer.Due(t, p.CellFullMarks))
-            foreach (var c in cells) c.ExpireFullMarks(Player.Now);
-        if (AiPlayer.Due(t, p.CellExpansion)) UpdateExpansion();
-        if (AiPlayer.Due(t, p.DepotCreation)) UpdateDepotCreation();
-        if (AiPlayer.Due(t, p.Validator)) UpdateValidator();
-        if (AiPlayer.Due(t, p.Clearing)) UpdateClearing();
+        foreach (var c in cells) c.ExpireFullMarks(Player.Now);
     }
 
     /// <summary>
     /// <c>CellValidator::Update</c> S 0059df90 (read 2026-10-16): the cursor advanced; no cell there and a corner owned
     /// (<see cref="AnyCornerOwned"/>): a connected perimeter position (<see cref="FindConnectedPos"/>) makes a new cell with that
-    /// centre; an empty cell whose corners are no longer owned is removed.
+    /// centre; an empty cell whose corners are no longer owned is removed (<see cref="AiTaskNames.CellValidator"/>).
     /// </summary>
-    void UpdateValidator()
+    public void UpdateValidator()
     {
         Validator.Advance();
         var pos = Validator.Pos;

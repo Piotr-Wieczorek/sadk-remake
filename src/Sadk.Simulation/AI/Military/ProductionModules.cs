@@ -109,7 +109,7 @@ public sealed class WeaponProduction : ProductionModule
     /// double constant) or the stocked soldiers are fewer than <c>trunc(territory / 48) / max(1, needs of the good)</c>, one
     /// more and a need of the good at the first depot.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (Player.NeedCreation.Stage == 1) return;
         var config = Player.Village.MilitaryConfig;
@@ -155,7 +155,7 @@ public sealed class CoinProduction : ProductionModule
     /// step taken: one need counted, and when the average productivity is 0.9 or more, one more and a need of the coin good at
     /// the first depot.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (Player.NeedCreation.Stage < 4 || !Player.CoinProductionEnabled) return;
         if (Player.Profile is not { } profile) return;   // [deviation: crash] S 00598640: no profile faults in the original

@@ -72,7 +72,7 @@ public sealed class ProductionControl
         secondCarrierId = AiData.IdOf(tribe.SecondCarrier);
         secondCarrier = player.Data.Good(secondCarrierId);
         plantedGood = player.NeedsArrangement.PlantedResourceType;
-        int fisher = EconomyTribe.FindProducerOfResource(player.Data, tribe, BuildingWorkingMode.Fishing, r => r.Fish);
+        int fisher = EconomyTribe.FindProducerOfResource(player.Data, tribe, AiRoleNames.Fisher, AiRoleNames.Fish);
         fishingProduct = player.Data.Building(fisher) is { } f ? AiData.Product0(f) : -1;
     }
 
@@ -83,7 +83,7 @@ public sealed class ProductionControl
     /// on the good after the handled one. A cursor that is not in the list (the original's checked iterator fails there)
     /// moves to the first good. With no controllable good the original loops forever; here one round ends the update.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (player.Tribe is not { } tribe) return;
         var goods = player.Data.GoodsOf(tribe);

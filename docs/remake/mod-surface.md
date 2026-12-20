@@ -343,7 +343,7 @@ range, and four missing events.
 
 **Open today** [known]: victory conditions by name with the lobby entry; sacrifice effects by name; `IChestOpenedRule`;
 statistics series in the simulation (`statistics.series`); map-script functions (`ExtendLuaTable`); `ChangeTeam`, `Rename`; the AI rules
-`ai.goodPriority`, `ai.producer`, `ai.attack`, `ai.strength`, profile `AiTask`s, `Want`, `TryUpgrade`, `Deactivate`; game
+`ai.goodPriority`, `ai.producer`, `ai.attack`, `ai.strength`, `ai.siteScore`, `ai.streetKind`, profile `AiTask`s and their steps, `Want`, `TryUpgrade`, `Deactivate`; game
 commands replaceable by id (`[SlotImplementation]`), so trade between allies and owner checks need nothing new. A computer
 player already builds a mod's producer of a good. **Closed:** diplomacy is one formula, `Player.IsEnemyOf` =
 `Index != other.Index && (Team != other.Team || Team == −1)` (`src/Sadk.Simulation/Player.cs:129`, S 005be280, 18 callers),

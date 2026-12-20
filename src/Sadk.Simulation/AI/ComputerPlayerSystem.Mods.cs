@@ -1,4 +1,7 @@
+using Core.Game.AI.Construction;
 using Core.Game.AI.Needs;
+using Core.Game.AI.Streets;
+using Core.Game.Net;
 using Sadk.Engine;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -28,6 +31,47 @@ public sealed partial class ComputerPlayerSystem
     [ModApi]
     public IAiProducerRule ProducerRule => producerRule ??=
         World.Rules.TryGet<IAiProducerRule>(out var r) ? r : OriginalAiProducer.Instance;
+
+    // ai.siteScore and ai.streetKind, held only while a mod layers them (asked once per world)
+    IAiSiteScoreRule? siteScoreRule;
+    IAiStreetKindRule? streetKindRule;
+    bool siteRulesResolved;
+
+    void ResolveSiteRules()
+    {
+        if (siteRulesResolved) return;
+        var site = World.Rules.Slot<IAiSiteScoreRule>();
+        siteScoreRule = site.IsBase ? null : site.Top;
+        var street = World.Rules.Slot<IAiStreetKindRule>();
+        streetKindRule = street.IsBase ? null : street.Top;
+        siteRulesResolved = true;
+    }
+
+    /// <summary>
+    /// The score of a site for a building type in a computer player's eyes: the original's (<see cref="SiteScore.Score"/>,
+    /// <c>ScoreSite</c> S 00534830), then the match's <c>ai.siteScore</c> while a mod layers it
+    /// (<see cref="IAiSiteScoreRule"/>). The place search and the demolition ask it.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public float ScoreSite(int player, int type, MapPos cell)
+    {
+        float score = SiteScore.Score(this, player, type, cell);
+        ResolveSiteRules();
+        if (siteScoreRule is null || Data.Building(type)?.Entry is not { } entry) return score;
+        return siteScoreRule.Score(new AiSiteScoreQuery(player, entry, cell, score));
+    }
+
+    /// <summary>
+    /// The kind of street a computer player lays from <paramref name="from"/> to <paramref name="target"/> where its plan names
+    /// <paramref name="type"/>: the plan's, or the match's <c>ai.streetKind</c> while a mod layers it
+    /// (<see cref="IAiStreetKindRule"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public StreetType StreetKindFor(int player, MapPos from, MapPos target, StreetType type)
+    {
+        ResolveSiteRules();
+        return streetKindRule is null ? type : streetKindRule.Kind(new AiStreetKindQuery(player, from, target, type));
+    }
 
     /// <summary>
     /// The computer player of a slot, null for a slot outside 0..7 or one no computer plays (not activated).

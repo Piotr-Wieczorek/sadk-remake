@@ -112,7 +112,7 @@ public sealed class StreetConstruction
     /// (after the cursor moved on and the search was reset, when retries or tried targets were pending) and its cell goes on
     /// the list. Then the search from the flag.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         var flags = Net.FlagsOf(Owner);
         if (flags.Count == 0) return;

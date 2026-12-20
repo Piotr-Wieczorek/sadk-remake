@@ -40,9 +40,10 @@ public sealed partial class CellSystem
     /// <summary>
     /// <c>CellExpansion::Update</c> S 0059e1c0 (every 19 ticks): only without an open request; among the cells (vector order) with
     /// an armed threat trigger the strictly highest <c>(now − startTime) · value</c> above 0; its trigger restarted
-    /// (<c>Trigger::ResetStartTime</c> S 005a7980: only the start time) and a kind-2 request at <c>(16 x, 16 y)</c> of the cell.
+    /// (<c>Trigger::ResetStartTime</c> S 005a7980: only the start time) and a kind-2 request at <c>(16 x, 16 y)</c> of the cell
+    /// (<see cref="AiTaskNames.CellExpansion"/>).
     /// </summary>
-    void UpdateExpansion()
+    public void UpdateExpansion()
     {
         if (CellExpansionTarget.Kind != 0) return;
         float now = Player.Now, best = 0f;

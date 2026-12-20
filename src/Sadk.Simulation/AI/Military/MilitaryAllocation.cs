@@ -51,7 +51,7 @@ public sealed class MilitaryAllocation
     /// Either case sets the countdown back to <see cref="Pause"/> and writes the two factors as the commands 0x20013 and 0x20014
     /// do (<c>NPlayer::Military::SetDistanceAllocationFactor</c> S 005c0980, indices 2 and 1); the far zone is never written.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (player.Profile is not { Allocation: true }) return;
         if (!player.Cells.All.Any(c => c.Depots.Count > 0)) return;

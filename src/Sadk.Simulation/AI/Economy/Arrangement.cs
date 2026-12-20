@@ -33,7 +33,7 @@ public sealed class FoodArrangement
     }
 
     void ResolveStoneMine() =>
-        StoneMine = player.Tribe is { } t ? EconomyTribe.FindMine(player.Data, t, g => EconomyTribe.Roles(player.Data, g)?.Stone == true) : -1;
+        StoneMine = player.Tribe is { } t ? EconomyTribe.FindMine(player.Data, t, g => EconomyTribe.HasRole(player.Data, g, AiRoleNames.Stone)) : -1;
 
     /// <summary>
     /// <c>FoodArrangement::Store</c> S 0058cbf0: the tag <c>AI FoodArrangement</c> v0, active.
@@ -66,7 +66,7 @@ public sealed class FoodArrangement
     /// [deviation: crash] S 0058ced0: the original reads the mine, its product's first input, the group and the entry
     /// unchecked; a missing one ends the update here.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         var data = player.Data;
         if (data.Building(StoneMine) is not { } mine || Group(mine) is not { } group) return;
@@ -75,7 +75,7 @@ public sealed class FoodArrangement
         for (int i = 0; i < group.Entries.Count; i++)
         {
             var type = data.Building(group.Entries[i].BuildingType);
-            if (type is null || type.Size != 8 || type.Production.WorkingMode != BuildingWorkingMode.Producing || AiData.IdOf(type) == StoneMine) continue;
+            if (type is null || !data.HasRole(type, AiRoleNames.Mine) || type.Production.WorkingMode != BuildingWorkingMode.Producing || AiData.IdOf(type) == StoneMine) continue;
             UpdateProducerPriority(AiData.Product0(type));
         }
     }
@@ -223,7 +223,7 @@ public sealed class GoodsArrangement
     /// <c>GoodsArrangement::Update</c> S 0058cb70: step 0 balance the depots, step 1 clear the three flags everywhere, steps 2
     /// and 7 arrange the soldiers; the others do nothing; the step then advances and wraps at 10.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         switch (Step)
         {

@@ -258,8 +258,11 @@ public sealed class RuleLayerTests
     static readonly string[] ExpectedStacks =
     {
         "ai.attack=core.game:Core.Game.AI.Military.OriginalAiAttack>hill:Hill.CarefulAttackers",
+        "ai.buildingRole=core.game:Core.Game.AI.Economy.CoreGameAiBuildingRole",
         "ai.goodPriority=core.game:Core.Game.AI.Needs.OriginalAiGoodPriority>hill:Hill.BannersMatter",
         "ai.producer=core.game:Core.Game.AI.Needs.OriginalAiProducer",
+        "ai.siteScore=core.game:Core.Game.AI.Construction.CoreGameAiSiteScore",
+        "ai.streetKind=core.game:Core.Game.AI.Streets.CoreGameAiStreetKind",
         "ai.strength=core.game:Core.Game.AI.Military.OriginalAiStrength",
         "chests.opened=core.game:Core.Game.Chests.OriginalChestOpened",
         "construction.builderFinished=core.game:Core.Game.Settlers.OriginalBuilderFinished>builderprofession:BuilderProfession.BuilderBecomesWorker",

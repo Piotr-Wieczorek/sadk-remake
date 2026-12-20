@@ -114,7 +114,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     /// type of the site's rank; 3 the site search without a target, radius 20. No site: the expansion failed. The target is
     /// remembered.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (Order.IsValid) return;
         if (CooldownTicks > 0)

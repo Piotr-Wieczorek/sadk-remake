@@ -28,7 +28,7 @@ public sealed class CellDepotCreation : IOrderOwner
     public ConstructionOrder Order { get; } = new();
 
     /// <summary>
-    /// +0x3c: the tribe's plain depot type (<see cref="EconomyTribe.FindPlainDepot"/>), −1 for none. Not saved: looked up again
+    /// +0x3c: the tribe's plain depot type (<see cref="EconomyTribe.FindBuildingWithRole"/>, <see cref="AiRoleNames.PlainDepot"/>), −1 for none. Not saved: looked up again
     /// by <c>Activate</c>.
     /// </summary>
     public int DepotType { get; private set; } = -1;
@@ -49,7 +49,7 @@ public sealed class CellDepotCreation : IOrderOwner
     /// <summary>
     /// <c>AiTribe_FindPlainDepotBuilding</c>, from <c>Activate</c> and from <c>Load</c> S 0059e380 (the type is not saved).
     /// </summary>
-    void ResolveDepotType() => DepotType = cells.Player.Tribe is { } t ? EconomyTribe.FindPlainDepot(t) : -1;
+    void ResolveDepotType() => DepotType = cells.Player.Tribe is { } t ? EconomyTribe.FindBuildingWithRole(cells.Player.Data, t, AiRoleNames.PlainDepot) : -1;
 
     /// <summary>
     /// <c>CellDepotCreation::Update</c> S 0059e4c0: only while no order is pending. Among the cells (creation order) whose
@@ -166,8 +166,8 @@ public sealed class CellClearing : IOrderOwner
     {
         var player = cells.Player;
         if (player.Tribe is not { } t) return;
-        ProducerA = EconomyTribe.FindProducerOfResource(player.Data, t, BuildingWorkingMode.Mining, r => r.Timber);
-        ProducerB = EconomyTribe.FindProducerOfResource(player.Data, t, BuildingWorkingMode.Mining, r => r.Stone);
+        ProducerA = EconomyTribe.FindProducerOfResource(player.Data, t, AiRoleNames.Gatherer, AiRoleNames.Timber);
+        ProducerB = EconomyTribe.FindProducerOfResource(player.Data, t, AiRoleNames.Gatherer, AiRoleNames.Stone);
     }
 
     /// <summary>

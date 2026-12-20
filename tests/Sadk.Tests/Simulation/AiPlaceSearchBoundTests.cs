@@ -91,4 +91,25 @@ public sealed class AiPlaceSearchBoundTests(ITestOutputHelper output)
         Assert.Equal(0, SearchConstructionPlace.SearchLimit(0, 3, 9));
         Assert.Equal(int.MaxValue, SearchConstructionPlace.SearchLimit(int.MaxValue, 3, 9));
     }
+
+    /// <summary>
+    /// The bound follows the world's walking table (<c>terrain.walk</c>): the original's gives the numbers of the original's step
+    /// costs (the free walk 3 to 9, the water streets' analyzer 1 to 9); a dearer table bounds the search farther out, so a
+    /// mod's dearer walking does not cut the place search short; a table with a free step leaves it unbounded.
+    /// </summary>
+    [Fact]
+    public void TheLimitTakesTheWorldsWalkingTable()
+    {
+        var original = TerrainWalk.Original;
+        Assert.Equal(SearchConstructionPlace.SearchLimit(8, FreeWalkStepCost.MinStepCost, FreeWalkStepCost.MaxStepCost),
+            SearchConstructionPlace.SearchLimit(original, false, 8));
+        Assert.Equal(SearchConstructionPlace.SearchLimit(8, ConstructionStepCost.MinStepCost, ConstructionStepCost.MaxStepCost),
+            SearchConstructionPlace.SearchLimit(original, true, 8));
+        var dearer = new TerrainWalk(SlopeRules.SpeedFactor, (c, deposit) => 2 * (SlopeRules.FreeWalkCost(c) + (deposit ? 2 : 0)));
+        Assert.Equal(SearchConstructionPlace.SearchLimit(8, 6, 18), SearchConstructionPlace.SearchLimit(dearer, false, 8));
+        Assert.Equal(SearchConstructionPlace.SearchLimit(8, 1, 18), SearchConstructionPlace.SearchLimit(dearer, true, 8));
+        var free = new TerrainWalk(SlopeRules.SpeedFactor, (c, deposit) => c == 0 && !deposit ? 0 : 3);
+        Assert.Equal(int.MaxValue, SearchConstructionPlace.SearchLimit(free, false, 8));
+        Assert.Equal(int.MaxValue, SearchConstructionPlace.SearchLimit(free, true, 8));
+    }
 }

@@ -177,7 +177,7 @@ public sealed class SearchConstructionPlace
         var map = player.Map;
         if (!map.InMap(cell)) return true;
         if (!FitsCellFlags(player, BuildingType, cell) || !HasFreeNeighbourAtFlag(cell)) return true;
-        float s = SiteScore.Score(player.System, player.GamePlayer.Index, BuildingType, cell);
+        float s = player.System.ScoreSite(player.GamePlayer.Index, BuildingType, cell);
         if (!(BestScore < s)) return false;
         int length = 0;
         if (PathOrigin != cell) length = PathLength(PathOrigin, cell);
@@ -203,24 +203,16 @@ public sealed class SearchConstructionPlace
     /// the whole land (the original searches to the end: on a 1024 × 1024 map about 600,000 cells a candidate). The decisions
     /// are the original's. The search is the system's (<see cref="ComputerPlayerSystem.MapSearch"/>, as the original uses the
     /// map's one A*), not one of its own: a construction makes a new place search, and a map-sized node grid each was garbage.
+    /// The bound takes its step costs from the world's walking table (<c>terrain.walk</c>, <see cref="MapSystem.Walk"/>), which
+    /// the step costs read too, so a mod's dearer table bounds the search as far out as the original's.
     /// </summary>
     int PathLength(MapPos from, MapPos to)
     {
         var map = player.Map;
         if (!map.InMap(from)) return 1000000;
         var search = player.System.MapSearch;
-        int limit;
-        IAStarStepCost cost;
-        if (player.WaterStreets)
-        {
-            cost = WaterCost();
-            limit = SearchLimit(MaxDistance, ConstructionStepCost.MinStepCost, ConstructionStepCost.MaxStepCost);
-        }
-        else
-        {
-            cost = walkCost ??= new FreeWalkStepCost(map.Grid, map.Grid);
-            limit = SearchLimit(MaxDistance, FreeWalkStepCost.MinStepCost, FreeWalkStepCost.MaxStepCost);
-        }
+        IAStarStepCost cost = player.WaterStreets ? WaterCost() : walkCost ??= new FreeWalkStepCost(map.Grid, map.Grid);
+        int limit = SearchLimit(map.Walk, player.WaterStreets, MaxDistance);
         if (search.FindPath(MapGrid.Of(from), MapGrid.Of(to), cost, 0, limit) != AStarState.Found) return 1000000;
         return PathStepCount(search, map.Grid);
     }
@@ -244,12 +236,27 @@ public sealed class SearchConstructionPlace
     /// <c>G / cMax</c> steps. A search past the bound ends, if at all, with <c>f(P) ≥ B</c>, so
     /// <c>G ≥ B − 1 + cMin = cMax × (2D − 1) + 1</c> and the count is <c>2D</c> or more.
     /// </para>
+    /// <para>
+    /// A cheapest step below 1 (a mod's walking table that makes a step free) leaves the search unbounded
+    /// (<see cref="int.MaxValue"/>): the bound rests on steps of 1 or more.
+    /// </para>
     /// </summary>
     public static int SearchLimit(int maxDistance, int minStepCost, int maxStepCost)
     {
+        if (minStepCost < 1) return int.MaxValue;
         long bound = (long)maxStepCost * (2L * maxDistance - 1) + 2 - minStepCost;
         return (int)Math.Clamp(bound, 0, int.MaxValue);
     }
+
+    /// <summary>
+    /// The bound of the place search's A* (<see cref="SearchLimit(int, int, int)"/>) for the world's walking table
+    /// (<c>terrain.walk</c>, <see cref="TerrainWalk"/>): the free walk's cheapest and dearest steps, or with
+    /// <paramref name="waterStreets"/> those of the construction analyzer (<see cref="ConstructionStepCost"/>: shallow water
+    /// costs 1, land the table's, its deposit cells blocked). With the original's table 3 and 9, or 1 and 9.
+    /// </summary>
+    public static int SearchLimit(TerrainWalk walk, bool waterStreets, int maxDistance) => waterStreets
+        ? SearchLimit(maxDistance, Math.Min(ConstructionStepCost.MinStepCost, walk.MinStepCost), Math.Max(ConstructionStepCost.MinStepCost, walk.MaxStepCost))
+        : SearchLimit(maxDistance, walk.MinStepCost, walk.MaxStepCost);
 
     // the step costs of the place search, kept (both are stateless but for the water depth the street net gives)
     FreeWalkStepCost? walkCost;

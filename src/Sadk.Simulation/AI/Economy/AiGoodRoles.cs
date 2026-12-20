@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 
@@ -18,10 +19,35 @@ namespace Core.Game.AI.Economy;
 /// <item><see cref="Ship"/>: <c>ship</c> 0x1d66b4ae in <c>ShipConstruction::Update</c> S 005a5d00 and its order callback
 /// S 005a59d0 (the CellFull mark and the free-production test).</item>
 /// </list>
+/// <para>
+/// The roles go by name (<see cref="AiRoleNames"/>, <see cref="Has"/>): the four of the original as their flags, a mod's own
+/// in <see cref="Names"/>.
+/// </para>
 /// </summary>
 public sealed class AiGoodRolesDef : AttachedSection
 {
     bool timber, stone, fish, ship;
+
+    /// <summary>
+    /// A mod's own roles of the good, by name, beside the original's four flags (empty in the base game).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    [OmitWhenEmpty]
+    public DefList<string> Names { get; } = new();
+
+    /// <summary>
+    /// The good has the role: one of the original's four (<see cref="AiRoleNames.Timber"/>, <see cref="AiRoleNames.Stone"/>,
+    /// <see cref="AiRoleNames.Fish"/>, <see cref="AiRoleNames.Ship"/>) by its flag, any other name by <see cref="Names"/>.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool Has(string role) => role switch
+    {
+        AiRoleNames.Timber => Timber,
+        AiRoleNames.Stone => Stone,
+        AiRoleNames.Fish => Fish,
+        AiRoleNames.Ship => Ship,
+        _ => Names.Contains(role),
+    };
 
     /// <summary>
     /// The resource the AI's woodcutters gather and its foresters plant.
@@ -95,74 +121,75 @@ public static class EconomyTribe
     public static AiGoodRolesDef? Roles(AiData data, int good) => AiGoodRolesDef.Of(data.Good(good));
 
     /// <summary>
+    /// The good has the role (<see cref="AiGoodRolesDef.Has"/>); false for a good without roles or none (−1).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static bool HasRole(AiData data, int good, string role) => Roles(data, good)?.Has(role) == true;
+
+    /// <summary>
+    /// The first tribe building (script order) with the building role (<see cref="AiData.HasRole"/>, <c>ai.buildingRole</c>), −1
+    /// for none: the finders S 0059f580 (<see cref="AiRoleNames.Shipyard"/>), S 0059f940 (<see cref="AiRoleNames.PlainDepot"/>),
+    /// S 0059f5f0 (<see cref="AiRoleNames.Hunter"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static int FindBuildingWithRole(AiData data, TribeDef tribe, string role)
+    {
+        foreach (var b in AiData.BuildingsOf(tribe))
+            if (data.HasRole(b, role)) return AiData.IdOf(b);
+        return -1;
+    }
+
+    /// <summary>
     /// <c>GoodProperty.miningGood</c> (+0xbc, <c>gp_setMiningGood</c>) of a good, −1 without one.
     /// </summary>
     public static int MiningGood(AiData data, int good) => AiData.IdOf(data.Good(good)?.MiningGood);
 
     /// <summary>
     /// <c>AiTribe_FindMode1ProducerOfResource…</c> S 0059f9d0 / S 0059fa60 and <c>…Mode3…</c> S 0059fb80: the first tribe
-    /// building with a slot-0 product, the working mode, and a product whose mining good has the role.
+    /// building with the building role (<see cref="AiRoleNames.Gatherer"/>: a slot-0 product and working mode 1;
+    /// <see cref="AiRoleNames.Fisher"/>: working mode 3) whose slot-0 product's mining good has the good role.
     /// </summary>
-    public static int FindProducerOfResource(AiData data, TribeDef tribe, BuildingWorkingMode mode, Func<AiGoodRolesDef, bool> role)
+    [ModApi(Since = "0.4")]
+    public static int FindProducerOfResource(AiData data, TribeDef tribe, string buildingRole, string resourceRole)
     {
         foreach (var b in AiData.BuildingsOf(tribe))
         {
-            if (!AiData.HasProduct(b, 0) || b.Production.WorkingMode != mode) continue;
-            if (Roles(data, MiningGood(data, AiData.Product(b, 0).Good)) is { } r && role(r)) return AiData.IdOf(b);
+            if (!data.HasRole(b, buildingRole) || !AiData.HasProduct(b, 0)) continue;
+            if (HasRole(data, MiningGood(data, AiData.Product(b, 0).Good), resourceRole)) return AiData.IdOf(b);
         }
         return -1;
     }
 
     /// <summary>
-    /// <c>AiTribe_FindBuildingPlantingResourceCD6EC133</c> S 0059f6f0: the first tribe building whose planting deposit's good
-    /// (<c>BuildingProperty</c> +0xd4 → <c>DepositProperty</c> +0x3c) has the role.
+    /// <c>AiTribe_FindBuildingPlantingResourceCD6EC133</c> S 0059f6f0: the first tribe building with the
+    /// <see cref="AiRoleNames.Planter"/> role whose planting deposit's good (<c>BuildingProperty</c> +0xd4 →
+    /// <c>DepositProperty</c> +0x3c) has the good role.
     /// </summary>
-    public static int FindPlanterOf(AiData data, TribeDef tribe, Func<AiGoodRolesDef, bool> role)
+    [ModApi(Since = "0.4")]
+    public static int FindPlanterOf(AiData data, TribeDef tribe, string resourceRole)
     {
         foreach (var b in AiData.BuildingsOf(tribe))
-            if (Roles(data, AiData.PlantedGood(b)) is { } r && role(r)) return AiData.IdOf(b);
+            if (data.HasRole(b, AiRoleNames.Planter) && HasRole(data, AiData.PlantedGood(b), resourceRole)) return AiData.IdOf(b);
         return -1;
     }
 
     /// <summary>
-    /// <c>AiTribe_FindBuildingWithSizeBit10</c> S 0059f580: the first tribe building whose <c>size</c> (+0x3c) has bit 0x10
-    /// (the shipyard).
-    /// </summary>
-    public static int FindSizeBit10Building(TribeDef tribe) =>
-        AiData.BuildingsOf(tribe).FirstOrDefault(b => (b.Size & 0x10) != 0) is { } s ? AiData.IdOf(s) : -1;
-
-    /// <summary>
-    /// <c>AiTribe_FindPlainDepotBuilding</c> S 0059f940: the first tribe building with <c>depot</c> (+0x54) that is not both a
-    /// casern (+0xf1) and a territory building (+0xf5).
-    /// </summary>
-    public static int FindPlainDepot(TribeDef tribe) =>
-        AiData.BuildingsOf(tribe).FirstOrDefault(b => b.Depot && !(b.Military.Casern && b.Military.TerritoryBuilding)) is { } d ? AiData.IdOf(d) : -1;
-
-    /// <summary>
-    /// <c>AiTribe_FindProducerWithWorkingMode7</c> S 0059f5f0 [known]: the first tribe building in the
-    /// tribe's building-id order with <c>HasGoods(0)</c> (S 00552f40: slot-0 good id != −1) and working mode (+0x80) 7 (the
-    /// hunter); its id, else −1.
-    /// </summary>
-    public static int FindHunter(TribeDef tribe) =>
-        AiData.BuildingsOf(tribe).FirstOrDefault(b => AiData.HasProduct(b, 0) && b.Production.WorkingMode == BuildingWorkingMode.Hunting) is { } h
-            ? AiData.IdOf(h) : -1;
-
-    /// <summary>
     /// <c>AiTribe_GetGoodOfWorkingMode9Building</c> S 0059f670 (ai-player.md §3.15) [known]: the first tribe building (tribe
-    /// building-id order) with working mode (+0x80) 9 returns its slot-0 good id (<c>GetGoods</c> S 00552f30, no amount test;
-    /// −1 = empty slot), −1 without such a building.
+    /// building-id order) with the <see cref="AiRoleNames.Sacrifice"/> role (working mode 9) returns its slot-0 good id
+    /// (<c>GetGoods</c> S 00552f30, no amount test; −1 = empty slot), −1 without such a building.
     /// </summary>
-    public static int SacrificeGood(TribeDef tribe) =>
-        AiData.BuildingsOf(tribe).FirstOrDefault(b => b.Production.WorkingMode == BuildingWorkingMode.Sacrifice) is { } s ? AiData.Product(s, 0).Good : -1;
+    public static int SacrificeGood(AiData data, TribeDef tribe) =>
+        AiData.BuildingsOf(tribe).FirstOrDefault(b => data.HasRole(b, AiRoleNames.Sacrifice)) is { } s ? AiData.Product(s, 0).Good : -1;
 
     /// <summary>
-    /// <c>AiTribe_FindMode6Size8BuildingForResource(resource)</c> S 0059f850: among the tribe's mines (<c>size</c> 8, working
-    /// mode 6) the first whose slot-0 product's mining good is the resource; failing that the first whose slot-0 product is the
-    /// resource; −1 otherwise. <paramref name="isResource"/> tests a good id.
+    /// <c>AiTribe_FindMode6Size8BuildingForResource(resource)</c> S 0059f850: among the tribe's mines (the
+    /// <see cref="AiRoleNames.Mine"/> role, <c>size</c> 8, and working mode 6) the first whose slot-0 product's mining good is
+    /// the resource; failing that the first whose slot-0 product is the resource; −1 otherwise. <paramref name="isResource"/>
+    /// tests a good id.
     /// </summary>
     public static int FindMine(AiData data, TribeDef tribe, Func<int, bool> isResource)
     {
-        var mines = AiData.BuildingsOf(tribe).Where(b => b.Size == 8 && b.Production.WorkingMode == BuildingWorkingMode.Producing).ToList();
+        var mines = AiData.BuildingsOf(tribe).Where(b => data.HasRole(b, AiRoleNames.Mine) && b.Production.WorkingMode == BuildingWorkingMode.Producing).ToList();
         foreach (var b in mines)
             if (isResource(MiningGood(data, AiData.Product(b, 0).Good))) return AiData.IdOf(b);
         foreach (var b in mines)
@@ -173,11 +200,12 @@ public static class EconomyTribe
     /// <summary>
     /// The first good of the registry (ascending original id) with the role, −1 for none: the id the original names literally.
     /// </summary>
-    public static int FirstGoodWithRole(Registry? registry, Func<AiGoodRolesDef, bool> role)
+    [ModApi(Since = "0.4")]
+    public static int FirstGoodWithRole(Registry? registry, string role)
     {
         if (registry is null || !registry.TryGetKind(BaseKinds.Good, out _)) return -1;
         foreach (var e in registry.EntriesById(BaseKinds.Good))
-            if (AiGoodRolesDef.Of(e.Definition as GoodDef) is { } r && role(r)) return e.Id;
+            if (AiGoodRolesDef.Of(e.Definition as GoodDef) is { } r && r.Has(role)) return e.Id;
         return -1;
     }
 }

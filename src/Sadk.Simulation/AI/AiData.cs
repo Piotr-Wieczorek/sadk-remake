@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -9,16 +10,32 @@ namespace Core.Game.AI;
 /// The registry lookups of the computer players (ai-player.md §6): goods and building types by their original id, as the
 /// original's <c>PropertiesDb::GetGoodProperty</c> / <c>GetBuildingProperty</c> resolve the ids the AI keeps, and the tribe's
 /// "first building with property X" searches (S 0059f580 .. S 0059fb80, S 00592c40), which walk the tribe's building list in
-/// script order.
+/// script order. A mod's computer player task reads the registry through it (the player's <see cref="AiPlayer.Data"/>).
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class AiData
 {
     readonly Registry? registry;
+    readonly Economy.IAiBuildingRoleRule buildingRoles;
     // the entries by original id as the registry answers them (definitions are read-only after the data stage); a miss is
     // kept too
     readonly Dictionary<int, RegistryEntry?> goods = new(), buildings = new();
 
-    public AiData(Registry? registry) => this.registry = registry;
+    /// <summary>
+    /// The lookups over a registry; the building roles of the match's <c>ai.buildingRole</c> (<paramref name="buildingRoles"/>),
+    /// the original's without one.
+    /// </summary>
+    public AiData(Registry? registry, Economy.IAiBuildingRoleRule? buildingRoles = null)
+    {
+        this.registry = registry;
+        this.buildingRoles = buildingRoles ?? Economy.CoreGameAiBuildingRole.Instance;
+    }
+
+    /// <summary>
+    /// The building type has the role (<see cref="Economy.AiRoleNames"/>) by the match's <c>ai.buildingRole</c>
+    /// (<see cref="Economy.IAiBuildingRoleRule"/>).
+    /// </summary>
+    public bool HasRole(BuildingDef type, string role) => buildingRoles.Has(new Economy.AiBuildingRoleQuery(type, role));
 
     /// <summary>
     /// The original id of a reference (<c>-1</c> for none).

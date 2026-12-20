@@ -1072,7 +1072,8 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
   never negative and must not change while nothing it reads changes (the route is walked back by asking again). While no mod
   layers it, the searches ask the original's answers directly (`NetLinkCosts`, `StreetNetSystem.LinkCosts`);
 - `victory.condition` (`IVictoryConditionRule`): which victory condition a match runs (below, "Victory conditions");
-- `ai.goodPriority`, `ai.producer`, `ai.attack`, `ai.strength`: the computer players' (below, "Computer players");
+- `ai.goodPriority`, `ai.producer`, `ai.attack`, `ai.strength`, `ai.siteScore`, `ai.streetKind`, `ai.buildingRole`: the
+  computer players' (below, "Computer players");
 - `transport.flagOverflow` (`IFlagOverflowRule`): how many packages a flag holds beyond its six stacks (0 in the original):
   a package no stack takes goes there, the default chooser and the flag's view see it, a carrier lets go of it there; a
   package registered there on its carrier's way counts as on the flag, as one on a stack does (admitted, let go).
@@ -1665,8 +1666,18 @@ The computer players' decisions a mod changes are game rules of `Core.Game.AI` (
 (`IAiGoodPriorityRule`, how much a good is worth building: the good's `gp_setAiPriority` weight for the tribe, a good with 0
 is never built), `ai.producer` (`IAiProducerRule`, which building type builds a good: the first of the tribe that produces
 it), `ai.attack` (`IAiAttackRule`: `TooWeak`, then after the mode's draw `Attacks`, with the strength ratio, the mode
-factor and both players' strengths) and `ai.strength` (`IAiStrengthRule`: one soldier's worth and the ratio of two tallied
-sides). A computer player builds a mod's building when its tribe lists the type and the good, the good has a priority and
+factor and both players' strengths), `ai.strength` (`IAiStrengthRule`: one soldier's worth and the ratio of two tallied
+sides), `ai.siteScore` (`Core.Game.AI.Construction.IAiSiteScoreRule`, since 0.4: how good a site is for a building type,
+the score the place search ranks its candidates by and the demolition tests; the query carries the original's score,
+`ComputerPlayerSystem.ScoreSite`) and `ai.streetKind` (`Core.Game.AI.Streets.IAiStreetKindRule`, since 0.4: the kind of
+street a computer player lays, the plan's land or water street in the base game; a mod's `net.streetKind` laid by the
+computer players) and `ai.buildingRole` (`Core.Game.AI.Economy.IAiBuildingRoleRule`, since 0.4: whether a building type
+has a role of the computer players' economy by name, `AiRoleNames`: `mine`, `shipyard`, `plainDepot`, `hunter`,
+`gatherer`, `fisher`, `planter`, `sacrifice`; the base game answers the original's tests, so a mod's building of its own
+placement class is the computer players' mine where its layer says so). A good's roles go by name as well
+(`AiGoodRolesDef.Has`: the original's `timber`, `stone`, `fish`, `ship` by their flags, a mod's own in `Names`), and the
+tribe finders take both names (`EconomyTribe.FindBuildingWithRole`, `FindProducerOfResource`, `FindPlanterOf`,
+`FirstGoodWithRole`) over the registry view `AiData` (`AiPlayer.Data`). A computer player builds a mod's building when its tribe lists the type and the good, the good has a priority and
 the player wants it: `World.ComputerPlayer(i)` (null without a computer player in the slot) and `ai.Want(good)`, a need as
 the build order makes one; its producer's inputs become needs in turn. `ai.Deactivate()` stops a computer player, as the map
 scripts' `logic.ai_disable`. The mod `src/Mods/Hill` makes the computer players build its banner weaver.
@@ -1682,9 +1693,19 @@ mod state). The match's producers are `ComputerPlayerSystem.ExpansionProducers`.
 What a computer player does each AI tick is a list of **tasks** (`Core.Game.AI.IAiTask`), the original's steps as
 core.game registers them, in this order: `ai.arrangement`, `ai.selection`, `ai.cells` (a player without cells stops here),
 `ai.expansion`, `ai.military`, `ai.construction`, `ai.destruction`, `ai.needCreation`, `ai.economy`, `ai.conquered`,
-`ai.sacrifices` (`AiTaskNames`). A class with `[SlotImplementation("name")]` under one of them wraps it (its constructor takes
-`IAiTask`; derive from `AiTask` and call `base.Run`) or replaces it. A task of your own runs for the computer players whose
-**profile** names it, right after the base task its attribute names (`After = AiTaskNames.Military`; after the last
+`ai.sacrifices` (`AiTaskNames`). Five of them run several of the original's functions, each as a **step** of its own
+(`AiTaskNames.StepsOf`), in the original's order and with its period from the profile (`AiProfileDef.Periods`):
+`ai.cells` runs `ai.cells.fullMarks`, `.expansion`, `.depotCreation`, `.validator`, `.clearing`; `ai.expansion` runs
+`ai.expansion.resourceTarget`, `.requests`; `ai.military` runs `ai.military.creation`, `.allocation`, `.attack`, `.soldiers`,
+`.catapults`, `.catapultProduction`, `.weapons`, `.coins`, `.upgrade`, `.casern`, `.attackWatches`, `.limiter`;
+`ai.construction` runs `ai.construction.streets`, `.streetOptimizer`, `.routeOptimizer`, `.forester`, `.ships`,
+`.sacrificeSite`, `.orders`; `ai.economy` runs `ai.economy.lockSmith`, `.foodArrangement`, `.goodsArrangement`,
+`.productionControl`. A class with `[SlotImplementation("name")]` under a task or a step wraps it (its constructor takes
+`IAiTask`; derive from `AiTask` and call `base.Run`) or replaces it: a mod leaves out the free tool by replacing
+`ai.economy.lockSmith` alone, and the other economy steps go on. A task that replaces a whole bundled task runs its steps
+only when it calls `c.Player.RunSteps(task, c)`. A task of your own runs for the computer players whose **profile** names
+it, right after the base task or step its attribute names (`AiTaskAfter(AiTaskNames.Military)`, or
+`AiTaskAfter(AiTaskNames.MilitaryAttack)` to run inside the military right after its attack; after the last base task
 without one), with the element's attributes as that profile's preferences, so each AI personality decides in data what it
 does and how eagerly:
 
@@ -3518,10 +3539,19 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 
 <!-- ModApi list: kept by ModApiSurfaceTests -->
 - `Core.Game`: `GameSystem`, `INewPlayerHandler`, `Player`, `PlayerStart`, `PlayerTable`
-- `Core.Game.AI`: `AiPlayer.Deactivate`, `AiPlayer.TryUpgrade`, `AiPlayer.Want`, `AiTask`,
-  `AiTaskAfterAttribute` (since 0.4), `AiTaskAttribute`, `AiTaskContext`, `AiTaskNames`, `ComputerPlayerExtensions`,
-  `ComputerPlayerSystem.ExpansionProducers` (since 0.4), `ComputerPlayerSystem.GoodPriorityRule`,
-  `ComputerPlayerSystem.Of`, `ComputerPlayerSystem.ProducerRule`, `IAiTask`, `IAiTaskOrder` (since 0.3)
+- `Core.Game.AI`: `AiData` (since 0.4), `AiPlayer.Deactivate`, `AiPlayer.RunSteps` (since 0.4), `AiPlayer.TryUpgrade`,
+  `AiPlayer.Want`, `AiTask`, `AiTaskAfterAttribute` (since 0.4), `AiTaskAttribute`, `AiTaskContext`, `AiTaskNames`,
+  `ComputerPlayerExtensions`, `ComputerPlayerSystem.ExpansionProducers` (since 0.4),
+  `ComputerPlayerSystem.GoodPriorityRule`, `ComputerPlayerSystem.Of`, `ComputerPlayerSystem.ProducerRule`,
+  `ComputerPlayerSystem.ScoreSite` (since 0.4), `ComputerPlayerSystem.StreetKindFor` (since 0.4), `IAiTask`,
+  `IAiTaskOrder` (since 0.3)
+- `Core.Game.AI.Construction`: `AiSiteScoreLayer` (since 0.4), `AiSiteScoreQuery` (since 0.4),
+  `CoreGameAiSiteScore` (since 0.4), `IAiSiteScoreRule` (since 0.4)
+- `Core.Game.AI.Economy`: `AiBuildingRoleLayer` (since 0.4), `AiBuildingRoleQuery` (since 0.4),
+  `AiGoodRolesDef.Has` (since 0.4), `AiGoodRolesDef.Names` (since 0.4), `AiRoleNames` (since 0.4),
+  `CoreGameAiBuildingRole` (since 0.4), `EconomyTribe.FindBuildingWithRole` (since 0.4),
+  `EconomyTribe.FindPlanterOf` (since 0.4), `EconomyTribe.FindProducerOfResource` (since 0.4),
+  `EconomyTribe.FirstGoodWithRole` (since 0.4), `EconomyTribe.HasRole` (since 0.4), `IAiBuildingRoleRule` (since 0.4)
 - `Core.Game.AI.Expansion`: `CoreGameAttackFallbackProducer` (since 0.4), `CoreGameCellsProducer` (since 0.4),
   `CoreGameNeedsArrangementProducer` (since 0.4), `CoreGameResourcesProducer` (since 0.4),
   `ExpansionProducerNames` (since 0.4), `IExpansionProducer` (since 0.4)
@@ -3531,6 +3561,8 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.AI.Needs`: `AiGoodPriorityLayer`, `AiGoodPriorityQuery`, `AiProducerLayer`, `AiProducerQuery`,
   `ExpansionTarget` (since 0.4), `IAiGoodPriorityRule`, `IAiProducerRule`
 - `Core.Game.AI.Sacrifices`: `AiSacrificeManager`, `AiSacrificeState`
+- `Core.Game.AI.Streets`: `AiStreetKindLayer` (since 0.4), `AiStreetKindQuery` (since 0.4),
+  `CoreGameAiStreetKind` (since 0.4), `IAiStreetKindRule` (since 0.4)
 - `Core.Game.Chests`: `Chest`, `ChestContentKind` (since 0.4), `ChestContentNames` (since 0.4), `ChestOpened`,
   `ChestOpenedLayer`, `ChestOpenedQuery`, `ChestSystem`, `CoreGameGoodsContent` (since 0.4),
   `CoreGameRefereeContent` (since 0.4), `IChestContent` (since 0.4), `IChestOpenedRule`, `MapChest` (since 0.3),

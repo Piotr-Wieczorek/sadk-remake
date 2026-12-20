@@ -1,7 +1,30 @@
 # The marked surface (ModApiBaselineTests; written with SADK_API_WRITE=1): one line per signature.
+type sealed class Core.Game.AI.AiData
+Core.Game.AI.AiData.ctor(Sadk.Engine.Registry.Registry? registry, Core.Game.AI.Economy.IAiBuildingRoleRule? buildingRoles = null)
+Sadk.Engine.Content.AiProfileDef? Core.Game.AI.AiData.Profile(System.Int32 id)
+Sadk.Engine.Content.BuildingDef? Core.Game.AI.AiData.Building(System.Int32 id)
+Sadk.Engine.Content.GoodDef? Core.Game.AI.AiData.Good(System.Int32 id)
+Sadk.Engine.Registry.RegistryEntry? Core.Game.AI.AiData.BuildingEntry(System.Int32 id)
+Sadk.Engine.Registry.RegistryEntry? Core.Game.AI.AiData.GoodEntry(System.Int32 id)
+System.Boolean Core.Game.AI.AiData.HasRole(Sadk.Engine.Content.BuildingDef type, System.String role)
+System.Int32[] Core.Game.AI.AiData.GoodsOf(Sadk.Engine.Content.TribeDef tribe)
+static Sadk.Engine.Content.BuildingDef? Core.Game.AI.AiData.FindProducer(Sadk.Engine.Content.TribeDef tribe, System.Int32 good, System.Func<Sadk.Engine.Content.BuildingDef, System.Boolean>? filter = null)
+static System.Boolean Core.Game.AI.AiData.HasProduct(Sadk.Engine.Content.BuildingDef b, System.Int32 slot)
+static System.Boolean Core.Game.AI.AiData.IsMilitary(Sadk.Engine.Content.BuildingDef b)
+static System.Collections.Generic.Dictionary<System.Int32, System.Int32> Core.Game.AI.AiData.CostSet(Sadk.Engine.Content.BuildingDef b, System.Int32 times)
+static System.Collections.Generic.IEnumerable<Sadk.Engine.Content.BuildingDef> Core.Game.AI.AiData.BuildingsOf(Sadk.Engine.Content.TribeDef tribe)
+static System.Collections.Generic.IReadOnlyList<System.Int32> Core.Game.AI.AiData.ConstructionInputs(Sadk.Engine.Content.TribeDef tribe)
+static System.Int32 Core.Game.AI.AiData.IdOf(Sadk.Engine.Registry.Def? d)
+static System.Int32 Core.Game.AI.AiData.IdOf(Sadk.Engine.Registry.Ref? r)
+static System.Int32 Core.Game.AI.AiData.PlantedGood(Sadk.Engine.Content.BuildingDef b)
+static System.Int32 Core.Game.AI.AiData.Product0(Sadk.Engine.Content.BuildingDef b)
+static System.Int32[] Core.Game.AI.AiData.InputsOf(Sadk.Engine.Content.BuildingDef b)
+static System.Int32[] Core.Game.AI.AiData.InputsOf(Sadk.Engine.Content.GoodDef? good)
+static System.ValueTuple<System.Int32, System.Int32> Core.Game.AI.AiData.Product(Sadk.Engine.Content.BuildingDef b, System.Int32 slot)
 Core.Game.AI.AiNeed? Core.Game.AI.AiPlayer.Want(System.Int32 good)
 System.Boolean Core.Game.AI.AiPlayer.TryUpgrade(Core.Game.Village.Building b)
 System.Void Core.Game.AI.AiPlayer.Deactivate()
+System.Void Core.Game.AI.AiPlayer.RunSteps(System.String task, in Core.Game.AI.AiTaskContext c)
 type abstract class Core.Game.AI.AiTask : Sadk.Engine.Simulation.StackedPiece<Core.Game.AI.AiTask, Core.Game.AI.IAiTask>, Core.Game.AI.IAiTask, Sadk.Engine.Simulation.ISlotUseCheck
 protected Core.Game.AI.AiTask.ctor()
 protected Core.Game.AI.AiTask.ctor(Core.Game.AI.IAiTask below)
@@ -21,18 +44,51 @@ System.Boolean Core.Game.AI.AiTaskContext.Every(System.Int32 ticks)
 System.UInt32 Core.Game.AI.AiTaskContext.Tick { get; init; }
 type static class Core.Game.AI.AiTaskNames
 const System.String Core.Game.AI.AiTaskNames.Arrangement = "ai.arrangement"
+const System.String Core.Game.AI.AiTaskNames.CellClearing = "ai.cells.clearing"
+const System.String Core.Game.AI.AiTaskNames.CellDepotCreation = "ai.cells.depotCreation"
+const System.String Core.Game.AI.AiTaskNames.CellExpansion = "ai.cells.expansion"
+const System.String Core.Game.AI.AiTaskNames.CellFullMarks = "ai.cells.fullMarks"
+const System.String Core.Game.AI.AiTaskNames.CellValidator = "ai.cells.validator"
 const System.String Core.Game.AI.AiTaskNames.Cells = "ai.cells"
 const System.String Core.Game.AI.AiTaskNames.Conquered = "ai.conquered"
 const System.String Core.Game.AI.AiTaskNames.Construction = "ai.construction"
+const System.String Core.Game.AI.AiTaskNames.ConstructionForester = "ai.construction.forester"
+const System.String Core.Game.AI.AiTaskNames.ConstructionOrders = "ai.construction.orders"
+const System.String Core.Game.AI.AiTaskNames.ConstructionRouteOptimizer = "ai.construction.routeOptimizer"
+const System.String Core.Game.AI.AiTaskNames.ConstructionSacrificeSite = "ai.construction.sacrificeSite"
+const System.String Core.Game.AI.AiTaskNames.ConstructionShips = "ai.construction.ships"
+const System.String Core.Game.AI.AiTaskNames.ConstructionStreetOptimizer = "ai.construction.streetOptimizer"
+const System.String Core.Game.AI.AiTaskNames.ConstructionStreets = "ai.construction.streets"
 const System.String Core.Game.AI.AiTaskNames.Destruction = "ai.destruction"
 const System.String Core.Game.AI.AiTaskNames.Economy = "ai.economy"
+const System.String Core.Game.AI.AiTaskNames.EconomyFoodArrangement = "ai.economy.foodArrangement"
+const System.String Core.Game.AI.AiTaskNames.EconomyGoodsArrangement = "ai.economy.goodsArrangement"
+const System.String Core.Game.AI.AiTaskNames.EconomyLockSmith = "ai.economy.lockSmith"
+const System.String Core.Game.AI.AiTaskNames.EconomyProductionControl = "ai.economy.productionControl"
 const System.String Core.Game.AI.AiTaskNames.Expansion = "ai.expansion"
+const System.String Core.Game.AI.AiTaskNames.ExpansionRequests = "ai.expansion.requests"
+const System.String Core.Game.AI.AiTaskNames.ExpansionResourceTarget = "ai.expansion.resourceTarget"
 const System.String Core.Game.AI.AiTaskNames.Military = "ai.military"
+const System.String Core.Game.AI.AiTaskNames.MilitaryAllocation = "ai.military.allocation"
+const System.String Core.Game.AI.AiTaskNames.MilitaryAttack = "ai.military.attack"
+const System.String Core.Game.AI.AiTaskNames.MilitaryAttackWatches = "ai.military.attackWatches"
+const System.String Core.Game.AI.AiTaskNames.MilitaryCasern = "ai.military.casern"
+const System.String Core.Game.AI.AiTaskNames.MilitaryCatapultProduction = "ai.military.catapultProduction"
+const System.String Core.Game.AI.AiTaskNames.MilitaryCatapults = "ai.military.catapults"
+const System.String Core.Game.AI.AiTaskNames.MilitaryCoins = "ai.military.coins"
+const System.String Core.Game.AI.AiTaskNames.MilitaryCreation = "ai.military.creation"
+const System.String Core.Game.AI.AiTaskNames.MilitaryLimiter = "ai.military.limiter"
+const System.String Core.Game.AI.AiTaskNames.MilitarySoldiers = "ai.military.soldiers"
+const System.String Core.Game.AI.AiTaskNames.MilitaryUpgrade = "ai.military.upgrade"
+const System.String Core.Game.AI.AiTaskNames.MilitaryWeapons = "ai.military.weapons"
 const System.String Core.Game.AI.AiTaskNames.NeedCreation = "ai.needCreation"
 const System.String Core.Game.AI.AiTaskNames.Registry = "aiTask"
 const System.String Core.Game.AI.AiTaskNames.Sacrifices = "ai.sacrifices"
 const System.String Core.Game.AI.AiTaskNames.Selection = "ai.selection"
+static System.Boolean Core.Game.AI.AiTaskNames.IsStep(System.String name)
 static System.Collections.Generic.IReadOnlyList<System.String> Core.Game.AI.AiTaskNames.Base { get; }
+static System.Collections.Generic.IReadOnlyList<System.String> Core.Game.AI.AiTaskNames.StepsOf(System.String task)
+static System.String? Core.Game.AI.AiTaskNames.StepOwner(System.String name)
 static System.Void Core.Game.AI.AiTaskNames.Check(Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.NamedImplementations named, Sadk.Engine.Diagnostics diagnostics)
 override System.Void Core.Game.AI.ArrangementTask.Run(in Core.Game.AI.AiTaskContext c)
 override System.Void Core.Game.AI.CellsTask.Run(in Core.Game.AI.AiTaskContext c)
@@ -43,7 +99,9 @@ static Core.Game.AI.AiPlayer? Core.Game.AI.ComputerPlayerExtensions.ComputerPlay
 Core.Game.AI.AiPlayer? Core.Game.AI.ComputerPlayerSystem.Of(System.Int32 player)
 Core.Game.AI.Needs.IAiGoodPriorityRule Core.Game.AI.ComputerPlayerSystem.GoodPriorityRule { get; }
 Core.Game.AI.Needs.IAiProducerRule Core.Game.AI.ComputerPlayerSystem.ProducerRule { get; }
+Sadk.Engine.Simulation.StreetType Core.Game.AI.ComputerPlayerSystem.StreetKindFor(System.Int32 player, Sadk.Engine.Simulation.MapPos from, Sadk.Engine.Simulation.MapPos target, Sadk.Engine.Simulation.StreetType type)
 System.Collections.Generic.IReadOnlyList<Core.Game.AI.Expansion.IExpansionProducer> Core.Game.AI.ComputerPlayerSystem.ExpansionProducers { get; }
+System.Single Core.Game.AI.ComputerPlayerSystem.ScoreSite(System.Int32 player, System.Int32 type, Sadk.Engine.Simulation.MapPos cell)
 System.Void Core.Game.AI.ComputerPlayerSystem.ActivateComputer(Core.Game.Player player, Sadk.Engine.Simulation.MapPos start, System.Int32 level)
 System.Void Core.Game.AI.ComputerPlayerSystem.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.AI.ComputerPlayerSystem.Relink(Sadk.Engine.Simulation.SaveLoad load)
@@ -54,11 +112,89 @@ override System.Void Core.Game.AI.ComputerPlayerSystem.Update()
 override System.Void Core.Game.AI.ComputerPlayerSystem.WriteChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
 override System.Void Core.Game.AI.ComputerPlayerSystem.WriteStatePiece(System.Int32 piece, System.Int32 pieces, Sadk.Engine.Simulation.ChecksumWriter w)
 override System.Void Core.Game.AI.ConqueredTask.Run(in Core.Game.AI.AiTaskContext c)
+type abstract class Core.Game.AI.Construction.AiSiteScoreLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.AI.Construction.IAiSiteScoreRule>, Core.Game.AI.Construction.IAiSiteScoreRule
+protected Core.Game.AI.Construction.AiSiteScoreLayer.ctor(Core.Game.AI.Construction.IAiSiteScoreRule below)
+virtual System.Single Core.Game.AI.Construction.AiSiteScoreLayer.Score(in Core.Game.AI.Construction.AiSiteScoreQuery q)
+type record struct Core.Game.AI.Construction.AiSiteScoreQuery : System.IEquatable<Core.Game.AI.Construction.AiSiteScoreQuery>
+Core.Game.AI.Construction.AiSiteScoreQuery.ctor(System.Int32 Player, Sadk.Engine.Registry.RegistryEntry Type, Sadk.Engine.Simulation.MapPos Cell, System.Single Score)
+Sadk.Engine.Registry.RegistryEntry Core.Game.AI.Construction.AiSiteScoreQuery.Type { get; init; }
+Sadk.Engine.Simulation.MapPos Core.Game.AI.Construction.AiSiteScoreQuery.Cell { get; init; }
+System.Int32 Core.Game.AI.Construction.AiSiteScoreQuery.Player { get; init; }
+System.Single Core.Game.AI.Construction.AiSiteScoreQuery.Score { get; init; }
 System.Boolean Core.Game.AI.Construction.ConstructionStepCost.CanSearch(Core.Game.Map.Kernels.AStarQuery query, System.Int32 arg)
 System.Int32 Core.Game.AI.Construction.ConstructionStepCost.GetStepCost(Core.Game.Map.Kernels.AStarQuery query, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
 System.Void Core.Game.AI.Construction.ConstructionStepCost.PrepareSearch(Core.Game.Map.Kernels.AStarQuery query)
+type class Core.Game.AI.Construction.CoreGameAiSiteScore : Core.Game.AI.Construction.IAiSiteScoreRule [SlotImplementation()]
+Core.Game.AI.Construction.CoreGameAiSiteScore.ctor()
+virtual System.Single Core.Game.AI.Construction.CoreGameAiSiteScore.Score(in Core.Game.AI.Construction.AiSiteScoreQuery q)
+type interface Core.Game.AI.Construction.IAiSiteScoreRule [Slot("ai.siteScore")]
+System.Single Core.Game.AI.Construction.IAiSiteScoreRule.Score(in Core.Game.AI.Construction.AiSiteScoreQuery q)
 override System.Void Core.Game.AI.ConstructionTask.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameCellClearingStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameCellDepotCreationStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameCellExpansionStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameCellFullMarksStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameCellValidatorStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameConstructionForesterStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameConstructionOrdersStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameConstructionRouteOptimizerStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameConstructionSacrificeSiteStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameConstructionShipsStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameConstructionStreetOptimizerStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameConstructionStreetsStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameExpansionRequestsStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameExpansionResourceTargetStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameFoodArrangementStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameGoodsArrangementStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameLockSmithStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameMilitaryAllocationStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameMilitaryAttackStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameMilitaryAttackWatchesStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameMilitaryCasernStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameMilitaryCatapultProductionStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameMilitaryCatapultsStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameMilitaryCoinsStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameMilitaryCreationStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameMilitaryLimiterStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameMilitarySoldiersStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameMilitaryUpgradeStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameMilitaryWeaponsStep.Run(in Core.Game.AI.AiTaskContext c)
+override System.Void Core.Game.AI.CoreGameProductionControlStep.Run(in Core.Game.AI.AiTaskContext c)
 override System.Void Core.Game.AI.DestructionTask.Run(in Core.Game.AI.AiTaskContext c)
+type abstract class Core.Game.AI.Economy.AiBuildingRoleLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.AI.Economy.IAiBuildingRoleRule>, Core.Game.AI.Economy.IAiBuildingRoleRule
+protected Core.Game.AI.Economy.AiBuildingRoleLayer.ctor(Core.Game.AI.Economy.IAiBuildingRoleRule below)
+virtual System.Boolean Core.Game.AI.Economy.AiBuildingRoleLayer.Has(in Core.Game.AI.Economy.AiBuildingRoleQuery q)
+type record struct Core.Game.AI.Economy.AiBuildingRoleQuery : System.IEquatable<Core.Game.AI.Economy.AiBuildingRoleQuery>
+Core.Game.AI.Economy.AiBuildingRoleQuery.ctor(Sadk.Engine.Content.BuildingDef Type, System.String Role)
+Sadk.Engine.Content.BuildingDef Core.Game.AI.Economy.AiBuildingRoleQuery.Type { get; init; }
+System.String Core.Game.AI.Economy.AiBuildingRoleQuery.Role { get; init; }
+Sadk.Engine.Registry.DefList<System.String> Core.Game.AI.Economy.AiGoodRolesDef.Names { get; } [OmitWhenEmpty()]
+System.Boolean Core.Game.AI.Economy.AiGoodRolesDef.Has(System.String role)
+type static class Core.Game.AI.Economy.AiRoleNames
+const System.String Core.Game.AI.Economy.AiRoleNames.Fish = "fish"
+const System.String Core.Game.AI.Economy.AiRoleNames.Fisher = "fisher"
+const System.String Core.Game.AI.Economy.AiRoleNames.Gatherer = "gatherer"
+const System.String Core.Game.AI.Economy.AiRoleNames.Hunter = "hunter"
+const System.String Core.Game.AI.Economy.AiRoleNames.Mine = "mine"
+const System.String Core.Game.AI.Economy.AiRoleNames.PlainDepot = "plainDepot"
+const System.String Core.Game.AI.Economy.AiRoleNames.Planter = "planter"
+const System.String Core.Game.AI.Economy.AiRoleNames.Sacrifice = "sacrifice"
+const System.String Core.Game.AI.Economy.AiRoleNames.Ship = "ship"
+const System.String Core.Game.AI.Economy.AiRoleNames.Shipyard = "shipyard"
+const System.String Core.Game.AI.Economy.AiRoleNames.Stone = "stone"
+const System.String Core.Game.AI.Economy.AiRoleNames.Timber = "timber"
+type class Core.Game.AI.Economy.CoreGameAiBuildingRole : Core.Game.AI.Economy.IAiBuildingRoleRule [SlotImplementation()]
+Core.Game.AI.Economy.CoreGameAiBuildingRole.ctor()
+static Core.Game.AI.Economy.CoreGameAiBuildingRole Core.Game.AI.Economy.CoreGameAiBuildingRole.Instance { get; }
+static System.Boolean Core.Game.AI.Economy.CoreGameAiBuildingRole.Original(Sadk.Engine.Content.BuildingDef b, System.String role)
+virtual System.Boolean Core.Game.AI.Economy.CoreGameAiBuildingRole.Has(in Core.Game.AI.Economy.AiBuildingRoleQuery q)
+static System.Boolean Core.Game.AI.Economy.EconomyTribe.HasRole(Core.Game.AI.AiData data, System.Int32 good, System.String role)
+static System.Int32 Core.Game.AI.Economy.EconomyTribe.FindBuildingWithRole(Core.Game.AI.AiData data, Sadk.Engine.Content.TribeDef tribe, System.String role)
+static System.Int32 Core.Game.AI.Economy.EconomyTribe.FindPlanterOf(Core.Game.AI.AiData data, Sadk.Engine.Content.TribeDef tribe, System.String resourceRole)
+static System.Int32 Core.Game.AI.Economy.EconomyTribe.FindProducerOfResource(Core.Game.AI.AiData data, Sadk.Engine.Content.TribeDef tribe, System.String buildingRole, System.String resourceRole)
+static System.Int32 Core.Game.AI.Economy.EconomyTribe.FirstGoodWithRole(Sadk.Engine.Registry.Registry? registry, System.String role)
+type interface Core.Game.AI.Economy.IAiBuildingRoleRule [Slot("ai.buildingRole")]
+System.Boolean Core.Game.AI.Economy.IAiBuildingRoleRule.Has(in Core.Game.AI.Economy.AiBuildingRoleQuery q)
 override System.Void Core.Game.AI.EconomyTask.Run(in Core.Game.AI.AiTaskContext c)
 type sealed class Core.Game.AI.Expansion.CoreGameAttackFallbackProducer : Core.Game.AI.Expansion.IExpansionProducer [SlotImplementation("ai.expansion.attackFallback")]
 Core.Game.AI.Expansion.CoreGameAttackFallbackProducer.ctor()
@@ -206,9 +342,23 @@ System.Void Core.Game.AI.Sacrifices.AiSacrificeState.Refresh()
 static System.Boolean Core.Game.AI.Sacrifices.AiSacrificeState.IsReady(Core.Game.Navy.Ship ship)
 override System.Void Core.Game.AI.SacrificesTask.Run(in Core.Game.AI.AiTaskContext c)
 override System.Void Core.Game.AI.SelectionTask.Run(in Core.Game.AI.AiTaskContext c)
+type abstract class Core.Game.AI.Streets.AiStreetKindLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.AI.Streets.IAiStreetKindRule>, Core.Game.AI.Streets.IAiStreetKindRule
+protected Core.Game.AI.Streets.AiStreetKindLayer.ctor(Core.Game.AI.Streets.IAiStreetKindRule below)
+virtual Sadk.Engine.Simulation.StreetType Core.Game.AI.Streets.AiStreetKindLayer.Kind(in Core.Game.AI.Streets.AiStreetKindQuery q)
+type record struct Core.Game.AI.Streets.AiStreetKindQuery : System.IEquatable<Core.Game.AI.Streets.AiStreetKindQuery>
+Core.Game.AI.Streets.AiStreetKindQuery.ctor(System.Int32 Player, Sadk.Engine.Simulation.MapPos From, Sadk.Engine.Simulation.MapPos Target, Sadk.Engine.Simulation.StreetType Type)
+Sadk.Engine.Simulation.MapPos Core.Game.AI.Streets.AiStreetKindQuery.From { get; init; }
+Sadk.Engine.Simulation.MapPos Core.Game.AI.Streets.AiStreetKindQuery.Target { get; init; }
+Sadk.Engine.Simulation.StreetType Core.Game.AI.Streets.AiStreetKindQuery.Type { get; init; }
+System.Int32 Core.Game.AI.Streets.AiStreetKindQuery.Player { get; init; }
 System.Boolean Core.Game.AI.Streets.AiStreetPlan.CanSearch(Core.Game.Map.Kernels.AStarQuery q, System.Int32 arg)
 System.Int32 Core.Game.AI.Streets.AiStreetPlan.GetStepCost(Core.Game.Map.Kernels.AStarQuery q, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
 System.Void Core.Game.AI.Streets.AiStreetPlan.PrepareSearch(Core.Game.Map.Kernels.AStarQuery q)
+type class Core.Game.AI.Streets.CoreGameAiStreetKind : Core.Game.AI.Streets.IAiStreetKindRule [SlotImplementation()]
+Core.Game.AI.Streets.CoreGameAiStreetKind.ctor()
+virtual Sadk.Engine.Simulation.StreetType Core.Game.AI.Streets.CoreGameAiStreetKind.Kind(in Core.Game.AI.Streets.AiStreetKindQuery q)
+type interface Core.Game.AI.Streets.IAiStreetKindRule [Slot("ai.streetKind")]
+Sadk.Engine.Simulation.StreetType Core.Game.AI.Streets.IAiStreetKindRule.Kind(in Core.Game.AI.Streets.AiStreetKindQuery q)
 System.Boolean Core.Game.AI.Streets.StreetPathAnalyzer.CanSearch(Core.Game.Map.Kernels.AStarQuery query, System.Int32 arg)
 System.Int32 Core.Game.AI.Streets.StreetPathAnalyzer.GetStepCost(Core.Game.Map.Kernels.AStarQuery query, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
 System.Void Core.Game.AI.Streets.StreetPathAnalyzer.PrepareSearch(Core.Game.Map.Kernels.AStarQuery query)

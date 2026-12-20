@@ -81,7 +81,7 @@ public sealed class AiVerifyTests
         tribe.Buildings.Add(Ref<BuildingDef>.To(templeEntry));
         registry.Define(BaseKinds.Tribe, "tribe", tribe, "test", 0x3001);
         registry.Freeze();
-        Assert.Equal(0x1234, EconomyTribe.SacrificeGood(tribe));
+        Assert.Equal(0x1234, EconomyTribe.SacrificeGood(new AiData(registry), tribe));
     }
 
     /// <summary>

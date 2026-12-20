@@ -42,7 +42,7 @@ public sealed class StreetOptimizer
     /// moves on. [deviation: crash] S 005a4550: the original reads the profile unguarded; without one the switch counts as on
     /// (the profile default).
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (!(player.Profile?.StreetOptimizing ?? true)) return;
         var net = player.World.System<StreetNetSystem>();
@@ -160,7 +160,7 @@ public sealed class StreetRouteOptimizer
     /// the next); the current key is processed (<see cref="ProcessEntry"/>) and, when that building is done, the next one
     /// follows; a higher key is adopted and processed on the next update. Past the end the key restarts at −1 and moves on.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (!(player.Profile?.RouteOptimizing ?? true)) return;
         AiBuilding? entry = null;

@@ -57,17 +57,6 @@ public sealed partial class ConstructionSystem
         RegisterOrderOwner(Hunter);
     }
 
-    /// <summary>
-    /// The economy rows of S 00592210: foresters every 3 ticks, ships every 673, the sacrifice site every 389.
-    /// </summary>
-    void UpdateEconomyModules(uint t)
-    {
-        var p = Player.Periods;
-        if (AiPlayer.Due(t, p.Forester)) Forester.Update();
-        if (AiPlayer.Due(t, p.Ships)) Ships.Update();
-        if (AiPlayer.Due(t, p.SacrificeSite)) SacrificeSite.Update();
-    }
-
     void SaveForester(SaveWriter w) => Forester.Save(w);
 
     void LoadForester(SaveReader r) => Forester.Load(r);

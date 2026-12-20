@@ -33,14 +33,4 @@ public sealed partial class CellSystem
         DepotCreation.Activate();
         Clearing.Activate();
     }
-
-    /// <summary>
-    /// <c>CellDepotCreation::Update</c> S 0059e4c0.
-    /// </summary>
-    void UpdateDepotCreation() => DepotCreation.Update();
-
-    /// <summary>
-    /// <c>CellClearing::Update</c> S 0059d500.
-    /// </summary>
-    void UpdateClearing() => Clearing.Update();
 }

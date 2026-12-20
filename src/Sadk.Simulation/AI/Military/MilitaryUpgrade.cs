@@ -60,11 +60,12 @@ public sealed class MilitaryUpgrade
     /// no depot (<c>BuildingProperty+0x54</c>): when its upgrade can start (<c>Upgrade::GetBlockReason</c> 0, S 00567190) and the
     /// rank of its type (<see cref="MilitaryBuildingRanking.FindRankOfType"/>) is below the rank its site wants
     /// (<see cref="MilitaryBuildingRanking.ComputeSiteRank"/>, aggressive, no bias), the upgrade starts if the stock holds the
-    /// upgrade type's frame cost and cost twice (<c>Upgrade::Start</c> S 005671a0); then, when the building may toggle its soldier
+    /// upgrade type's frame cost and cost twice (<c>Upgrade::Start</c> S 005671a0; the type the village answers,
+    /// <see cref="VillageSystem.UpgradeTargetOf"/>); then, when the building may toggle its soldier
     /// kind (<c>Military::CanToggleSoldierKind</c> S 00560390), it toggles to the kind <see cref="ChooseSoldierKind"/> picks when
     /// that differs (<c>ToggleSoldierKind</c> S 005600d0). The index goes on by one either way.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         var village = player.Village;
         var buildings = village.TerritoryBuildings;
@@ -77,8 +78,9 @@ public sealed class MilitaryUpgrade
             {
                 int current = Ranking.FindRankOfType(AiData.IdOf(b.Definition));
                 int wanted = Ranking.ComputeSiteRank(b.Cell, true, 0);
-                // the block reason 0 means the type names an upgrade
-                if (current < wanted && b.Definition.Military.Upgrade?.Entry?.Definition is BuildingDef target
+                // the block reason 0 means the building has an upgrade target (village.upgradeTarget: the type's upgrade in the
+                // base game)
+                if (current < wanted && village.UpgradeTargetOf(b)?.Definition is BuildingDef target
                     && player.StockHasCost(target, 2))
                     village.StartUpgrade(b);
             }

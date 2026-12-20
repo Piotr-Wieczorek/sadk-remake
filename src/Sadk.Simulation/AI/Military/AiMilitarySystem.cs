@@ -100,29 +100,6 @@ public sealed partial class AiMilitarySystem
     public ExpansionTarget AttackExpansionTarget { get; } = new();
 
     /// <summary>
-    /// Row 6 of §4, <c>MilitarySystem::Update</c> S 00585380, in its order: MilitaryBuildingCreation (311), MilitarySettings (53,
-    /// <see cref="MilitaryAllocation.Update"/>), the AttackSystem (141), SoldierCreation (409), CatapultConstruction (5) and its
-    /// production (141), WeaponProduction (631), CoinProduction (647), MilitaryUpgrade (37), Casern (3), the attack watches (127,
-    /// ascending fight Unique), the MilitaryLimiter (53).
-    /// </summary>
-    internal void Update(uint t)
-    {
-        var p = Player.Periods;
-        if (AiPlayer.Due(t, p.MilitaryCreation)) MilitaryCreation.Update();
-        if (AiPlayer.Due(t, p.Allocation)) Allocation.Update();
-        if (AiPlayer.Due(t, p.AttackSystem)) UpdateAttackSystem();
-        if (AiPlayer.Due(t, p.Soldiers)) Soldiers.Update();
-        if (AiPlayer.Due(t, p.Catapults)) Catapults.Update();
-        if (AiPlayer.Due(t, p.CatapultProduction)) Catapults.UpdateProductionEnabled();
-        if (AiPlayer.Due(t, p.Weapons)) Weapons.Update();
-        if (AiPlayer.Due(t, p.Coins)) Coins.Update();
-        if (AiPlayer.Due(t, p.Upgrade)) Upgrade.Update();
-        if (AiPlayer.Due(t, p.Casern)) Casern.Update();
-        if (AiPlayer.Due(t, p.AttackWatches)) EvaluateAttackWatches();
-        if (AiPlayer.Due(t, p.Limiter)) UpdateLimiter(t);
-    }
-
-    /// <summary>
     /// <c>MilitarySystem::SumOwnGridValue3x3(k, p)</c> S 00584d80: the player's own military map, <c>value[k]</c> over the 3 x 3
     /// cells around <c>p</c> inside the grid (dx outer, dy inner), weight 0.5, except 1.0 at offset (+1, +1)
     /// ([original-bug] S 00584d80: the original's quirk, §3.11, which the remake keeps: a fix candidate).
@@ -361,8 +338,10 @@ public sealed partial class AiMilitarySystem
     /// <c>MilitaryLimiter::Update(tick)</c> S 00597c80 [known: disassembly]: with a limiter delay in the profile and
     /// <c>nextTick &lt; t</c> (unsigned): the budget = <c>attackCount + rand % attackCountRandom</c> (the draw only when that range
     /// is above 0, signed), then <c>nextTick += delay + rand % delayRandom</c> (the draw only when that range is not 0, unsigned).
+    /// The last step of <c>MilitarySystem::Update</c> S 00585380 (<see cref="AiTaskNames.MilitaryLimiter"/>; row 6 of
+    /// <c>Player::Update</c> runs the military as the steps of <see cref="AiTaskNames.StepsOf"/>).
     /// </summary>
-    void UpdateLimiter(uint t)
+    public void UpdateLimiter(uint t)
     {
         if (Player.Profile is not { } p || p.AttackLimiter.Delay == 0 || !(Limiter.NextTick < t)) return;
         int count = p.AttackLimiter.AttackCount;
@@ -376,9 +355,10 @@ public sealed partial class AiMilitarySystem
 
     /// <summary>
     /// <c>AttackSystem::Update</c> S 00599a90: nothing without <see cref="AiPlayer.AttackAllowed"/> (+0x9c); a budget of 0 or more
-    /// returns at 0 and is lowered by one otherwise (−1 is unlimited); then the target choice and the execution.
+    /// returns at 0 and is lowered by one otherwise (−1 is unlimited); then the target choice and the execution
+    /// (<see cref="AiTaskNames.MilitaryAttack"/>).
     /// </summary>
-    void UpdateAttackSystem()
+    public void UpdateAttackSystem()
     {
         if (!Player.AttackAllowed) return;
         if (Attack.Budget > -1)
@@ -1000,9 +980,9 @@ public sealed partial class AiMilitarySystem
 
     /// <summary>
     /// The 127-tick step of <c>MilitarySystem::Update</c> S 00585380: <c>AiAttackWatch_Evaluate</c> S 0059b2f0 for every watch in
-    /// the map's order (ascending fight Unique).
+    /// the map's order (ascending fight Unique) (<see cref="AiTaskNames.MilitaryAttackWatches"/>).
     /// </summary>
-    void EvaluateAttackWatches()
+    public void EvaluateAttackWatches()
     {
         foreach (var w in AttackWatches.Values.ToArray()) EvaluateAttackWatch(w);
     }

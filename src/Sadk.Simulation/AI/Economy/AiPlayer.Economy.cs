@@ -72,24 +72,4 @@ public sealed partial class AiPlayer
         GoodsArrangement.Deactivate();
         ProductionControl.Deactivate();
     }
-
-    /// <summary>
-    /// Row 8 of §4: <c>DestructionSystem::Update</c>.
-    /// </summary>
-    internal void UpdateDestruction(uint t) => Destruction.Update(t);
-
-    /// <summary>
-    /// Rows 10 to 12 of §4 (S 00582af0): LockSmith every 337 ticks, FoodArrangement then GoodsArrangement every 643,
-    /// ProductionControl every 67.
-    /// </summary>
-    internal void UpdateEconomy(uint t)
-    {
-        if (Due(t, Periods.LockSmith)) LockSmith.Update();
-        if (Due(t, Periods.Arrangements))
-        {
-            FoodArrangement.Update();
-            GoodsArrangement.Update();
-        }
-        if (Due(t, Periods.ProductionControl)) ProductionControl.Update();
-    }
 }

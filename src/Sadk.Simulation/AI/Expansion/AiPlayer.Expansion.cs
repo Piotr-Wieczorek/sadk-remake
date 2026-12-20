@@ -112,23 +112,6 @@ public sealed partial class AiPlayer
     }
 
     /// <summary>
-    /// Rows 4 and 5 of §4 (<c>Player::Update</c> S 00582af0): the resource system every 23 ticks, then the expansion system.
-    /// </summary>
-    internal void UpdateExpansion(uint t)
-    {
-        if (Due(t, Periods.ExpansionTarget)) ResourceAi.UpdateExpansionTarget();
-        Expansion.Update(t);
-    }
-
-    /// <summary>
-    /// Row 13 of §4: <c>ConqueredContinents::Rebuild</c> S 0058b600 every 1323 ticks.
-    /// </summary>
-    internal void UpdateConquered(uint t)
-    {
-        if (Due(t, Periods.Conquered)) Conquered.Rebuild(Cells);
-    }
-
-    /// <summary>
     /// <c>NAI::Player::Refresh</c> S 005830d0 [known], after a map script changed the continents
     /// (<see cref="ComputerPlayerSystem.RefreshPlayersAndResourceMap"/>): the start continent read again from the start cell, the
     /// conquered continents cleared and deactivated (<c>ClearList10_ResetFlag8</c> S 0058b5c0), set active again and rebuilt
@@ -136,7 +119,7 @@ public sealed partial class AiPlayer
     /// <c>EnsureContinentId</c>).
     /// <para>
     /// [original-bug] S 005830d0: the conquered continents are rebuilt before the cells read their new continents, so the set
-    /// holds the cells' old ids until its next periodic rebuild (every 1323 AI ticks, <see cref="UpdateConquered"/>). The remake
+    /// holds the cells' old ids until its next periodic rebuild (every 1323 AI ticks, <see cref="AiTaskNames.Conquered"/>). The remake
     /// keeps the order: a fix candidate.
     /// </para>
     /// <para>

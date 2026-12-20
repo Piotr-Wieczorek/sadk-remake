@@ -1612,8 +1612,9 @@ definition, an implementation registered by name, the base game's code moved as 
   wrappable or replaceable by its name; a mod's task runs for the profiles that name it in `AiProfileDef.Tasks` (a use with
   its parameters as the profile's preferences), after the base task its attribute names, inside the tick on the world's
   random stream; `AiPlayer.TryUpgrade` is the original's per-building upgrade test. The original's `MilitaryUpgrade`
-  (S 005982a0, with `AiMilitary_ChooseSoldierKind` S 0059f370) is ported with it. Open: the AI's role finders and its
-  scoring by working mode (a building-role section like `AiGoodRolesDef` when a mod needs one), the build order's stages. The strike is [implemented, sadk-remake 5e5ea68]: `military.strike`
+  (S 005982a0, with `AiMilitary_ChooseSoldierKind` S 0059f370) is ported with it. The AI's role finders ask
+  `ai.buildingRole` by name (`AiRoleNames`, a good's roles by `AiGoodRolesDef.Has`) [implemented, 0.4.0, api-32]; open: its
+  scoring by working mode, the build order's stages. The strike is [implemented, sadk-remake 5e5ea68]: `military.strike`
   (`IStrikeRule`: `HitThreshold` S 007798d0, the query carrying the opponent's blocking chance as well as the striker's;
   `StrikeValue` S 005721a0; `Damage` S 00659260, a projectile's too); a mod's own shot asks it
   (`StrikeRules.HitThresholdOf`, `DamageOf`). Open: the reach (where a soldier may fight from).
@@ -1980,11 +1981,11 @@ needs it (the promotion order, navalcombatfix, the tester's AI mods), each as a 
 layer class, a registration, the SDK guide, tests, a version bump. What comes out is an uneven map: core.game's
 simulation cites about 2,800 distinct addresses of the original (functions and data); the engine and core.game declare
 45 named contracts (rules and pieces); and 652 methods of core.game's simulation are `internal`, against
-`../design-principles.md` §4.7 ("Everything is public"). Example (2026-12-15): the computer players' free tool
-(`LockSmith.Update`, `NAI::LockSmith::Update` S 0058d130) is ported completely, but it runs inside the base task
-`ai.economy` together with food and goods arrangement and production control, whose `Update` methods are `internal`. A
-mod can wrap the task, but it cannot leave the free tool out without losing the other three; only Harmony reaches it.
-Whether a rule is moddable depends on whether someone asked for it.
+`../design-principles.md` §4.7 ("Everything is public"). Whether a rule is moddable depends on whether someone asked for
+it. The computer players' tick shows the floor written by hand: its bundled base tasks run the original's functions as
+named steps (`ai.economy.lockSmith` for `NAI::LockSmith::Update` S 0058d130 beside the food and goods arrangement and the
+production control, mod-api.md api-32), so a mod leaves out the free tool alone; a generator would make every ported
+function such a piece.
 
 **The goal.** Invert the default: every ported rule is reachable by a mod unless it is closed on purpose, with the reason
 written down. The surfaces of mod-surface.md §2 (data, rules, pieces, events, operations) stay the fine-grained, stable
@@ -2047,5 +2048,5 @@ layer above that floor.
    §3.2 proposes the first, with the original's name and address in the doc comment.
 2. Scope: the simulation first. The client's own track is the layout interpreter (§14 item 8); the same principle for
    panels and widgets?
-3. A pilot: the computer players' tick (`Player::Update` S 00582af0), its eleven base tasks split into the original's
-   functions with the free tool among them, as the first generated pieces, with the overhead measured?
+3. A pilot of the generator: the computer players' tick (`Player::Update` S 00582af0) is split by hand into the original's
+   functions (the steps of `AiTaskNames.StepsOf`, api-32); the generator would reach the functions below the steps.

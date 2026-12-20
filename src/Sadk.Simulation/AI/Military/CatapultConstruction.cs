@@ -122,7 +122,7 @@ public sealed class CatapultConstruction : IOrderOwner
     /// (<see cref="ScoreSite"/>), the best kept; when the sweep wraps, the best cell (if any) gets the order at its map position
     /// (cell · 8, radius 8, priority 20), and the best is reset to the profile's <c>constructCatapultRating</c>.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (player.Profile is not { } profile || !profile.Catapult.Enabled || BuildingType == -1 || !player.CatapultsLocalEnabled) return;
         // pure tests, the cheap ones first
@@ -214,7 +214,7 @@ public sealed class CatapultConstruction : IOrderOwner
     /// short; a stopped one works again when the input is not short and an enemy is in range (<c>Production::SetEnabled</c>
     /// S 00565ff0).
     /// </summary>
-    internal void UpdateProductionEnabled()
+    public void UpdateProductionEnabled()
     {
         bool short_ = player.IsGoodStockBelowMargin(ProductGood, 0);
         var village = player.Village;

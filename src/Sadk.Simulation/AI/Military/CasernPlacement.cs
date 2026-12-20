@@ -104,7 +104,7 @@ public sealed class CasernPlacement : IOrderOwner
     /// found, the casern is ordered there (by cell, priority <see cref="OrderPriority"/>) and the best is reset. Then the
     /// position under the sweep is scored (<see cref="Score"/>) and becomes the best when it beats it.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (CasernType == -1 || !player.CasernPlacementEnabled || Order.IsValid || player.Stock(player.ToolGood) < 10) return;
         if (Cursor.Advance() && BestPos.X >= 0)

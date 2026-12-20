@@ -129,48 +129,49 @@ public sealed class SelectionTask : AiTask
 }
 
 /// <summary>
-/// Row 3 of S 00582af0: the cells, every tick; a player without cells runs nothing after them.
+/// Row 3 of S 00582af0: the cells (<c>CellSystem::Update</c> S 0058aac0), every tick, as its steps
+/// (<see cref="AiTaskNames.StepsOf"/>); a player without cells runs nothing after them.
 /// </summary>
 [SlotImplementation(AiTaskNames.Cells)]
 public sealed class CellsTask : AiTask
 {
-    public override void Run(in AiTaskContext c) => c.Player.Cells.Update(c.Tick);
+    public override void Run(in AiTaskContext c) => c.Player.RunSteps(AiTaskNames.Cells, c);
 }
 
 /// <summary>
-/// Rows 4 and 5 of S 00582af0: the resource target every 23 ticks and the expansion.
+/// Rows 4 and 5 of S 00582af0: the resource target every 23 ticks and the expansion, as its steps.
 /// </summary>
 [SlotImplementation(AiTaskNames.Expansion)]
 public sealed class ExpansionTask : AiTask
 {
-    public override void Run(in AiTaskContext c) => c.Player.UpdateExpansion(c.Tick);
+    public override void Run(in AiTaskContext c) => c.Player.RunSteps(AiTaskNames.Expansion, c);
 }
 
 /// <summary>
-/// Row 6 of S 00582af0: the military.
+/// Row 6 of S 00582af0: the military (<c>MilitarySystem::Update</c> S 00585380), as its twelve steps.
 /// </summary>
 [SlotImplementation(AiTaskNames.Military)]
 public sealed class MilitaryTask : AiTask
 {
-    public override void Run(in AiTaskContext c) => c.Player.Military.Update(c.Tick);
+    public override void Run(in AiTaskContext c) => c.Player.RunSteps(AiTaskNames.Military, c);
 }
 
 /// <summary>
-/// Row 7 of S 00582af0: the construction pipeline.
+/// Row 7 of S 00582af0: the construction pipeline (<c>ConstructionSystem::Tick</c> S 00592210), as its steps.
 /// </summary>
 [SlotImplementation(AiTaskNames.Construction)]
 public sealed class ConstructionTask : AiTask
 {
-    public override void Run(in AiTaskContext c) => c.Player.Construction.Tick(c.Tick);
+    public override void Run(in AiTaskContext c) => c.Player.RunSteps(AiTaskNames.Construction, c);
 }
 
 /// <summary>
-/// Row 8 of S 00582af0: the destruction of buildings.
+/// Row 8 of S 00582af0: the destruction of buildings (<c>DestructionSystem::Update</c> S 0058de80).
 /// </summary>
 [SlotImplementation(AiTaskNames.Destruction)]
 public sealed class DestructionTask : AiTask
 {
-    public override void Run(in AiTaskContext c) => c.Player.UpdateDestruction(c.Tick);
+    public override void Run(in AiTaskContext c) => c.Player.Destruction.Update(c.Tick);
 }
 
 /// <summary>
@@ -186,21 +187,24 @@ public sealed class NeedCreationTask : AiTask
 }
 
 /// <summary>
-/// Rows 10 to 12 of S 00582af0: the lock smith, the food and goods arrangement and the production control.
+/// Rows 10 to 12 of S 00582af0: the lock smith, the food and goods arrangement and the production control, as its steps.
 /// </summary>
 [SlotImplementation(AiTaskNames.Economy)]
 public sealed class EconomyTask : AiTask
 {
-    public override void Run(in AiTaskContext c) => c.Player.UpdateEconomy(c.Tick);
+    public override void Run(in AiTaskContext c) => c.Player.RunSteps(AiTaskNames.Economy, c);
 }
 
 /// <summary>
-/// Row 13 of S 00582af0: the conquered continents every 1323 ticks.
+/// Row 13 of S 00582af0: the conquered continents (<c>ConqueredContinents::Rebuild</c> S 0058b600) every 1323 ticks.
 /// </summary>
 [SlotImplementation(AiTaskNames.Conquered)]
 public sealed class ConqueredTask : AiTask
 {
-    public override void Run(in AiTaskContext c) => c.Player.UpdateConquered(c.Tick);
+    public override void Run(in AiTaskContext c)
+    {
+        if (c.Every(c.Player.Periods.Conquered)) c.Player.Conquered.Rebuild(c.Player.Cells);
+    }
 }
 
 /// <summary>

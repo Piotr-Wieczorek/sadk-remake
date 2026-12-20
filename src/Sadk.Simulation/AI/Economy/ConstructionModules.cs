@@ -53,7 +53,7 @@ public sealed class ForesterConstruction : IOrderOwner
     /// <summary>
     /// <c>AiTribe_FindBuildingPlantingResourceCD6EC133</c>, from <c>Activate</c> and from <c>Load</c> S 005a4080 (not saved).
     /// </summary>
-    void ResolveType() => ForesterType = player.Tribe is { } t ? EconomyTribe.FindPlanterOf(player.Data, t, r => r.Timber) : -1;
+    void ResolveType() => ForesterType = player.Tribe is { } t ? EconomyTribe.FindPlanterOf(player.Data, t, AiRoleNames.Timber) : -1;
 
     /// <summary>
     /// The thresholds of S 005a41d0: 10 when the stock of the forester's frame good and its input together reach 40, else 40
@@ -71,7 +71,7 @@ public sealed class ForesterConstruction : IOrderOwner
     /// request by cell, priority 50. The cursor then advances. [deviation: crash] S 005a41d0: the original reads the cost lists
     /// unchecked; an empty one ends the update here.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (Order.IsValid || ForesterType == -1 || !player.ForestingEnabled) return;
         var cells = player.Cells.All;
@@ -151,7 +151,7 @@ public sealed class ShipConstruction : IOrderOwner
     public ConstructionOrder Order { get; } = new();
 
     /// <summary>
-    /// +0x3c: the tribe's shipyard (<see cref="EconomyTribe.FindSizeBit10Building"/>), −1 for none. Not saved.
+    /// +0x3c: the tribe's shipyard (<see cref="EconomyTribe.FindBuildingWithRole"/>, <see cref="AiRoleNames.Shipyard"/>), −1 for none. Not saved.
     /// </summary>
     public int ShipyardType { get; private set; } = -1;
 
@@ -184,8 +184,8 @@ public sealed class ShipConstruction : IOrderOwner
     /// </summary>
     void ResolveTypes()
     {
-        ShipyardType = player.Tribe is { } t ? EconomyTribe.FindSizeBit10Building(t) : -1;
-        ShipGood = EconomyTribe.FirstGoodWithRole(player.World.Registry, r => r.Ship);
+        ShipyardType = player.Tribe is { } t ? EconomyTribe.FindBuildingWithRole(player.Data, t, AiRoleNames.Shipyard) : -1;
+        ShipGood = EconomyTribe.FirstGoodWithRole(player.World.Registry, AiRoleNames.Ship);
     }
 
     /// <summary>
@@ -217,7 +217,7 @@ public sealed class ShipConstruction : IOrderOwner
     /// position (the harbour flag, radius 16) for the shipyard, priority 10, and the update ends. [deviation: crash] S 005a5d00:
     /// the original reads the AI cell at the flag unchecked; a flag outside every AI cell is skipped here.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (Order.IsValid || !player.ShipConstructionEnabled) return;
         foreach (var cell in player.Cells.All)
@@ -310,7 +310,7 @@ public sealed class ConstructionHunter : IOrderOwner
     public uint RequestPriority { get; private set; }
 
     /// <summary>
-    /// +0x40: the tribe's hunter (<see cref="EconomyTribe.FindHunter"/>). Not saved.
+    /// +0x40: the tribe's hunter (<see cref="EconomyTribe.FindBuildingWithRole"/>, <see cref="AiRoleNames.Hunter"/>). Not saved.
     /// </summary>
     public int HunterType { get; private set; } = -1;
 
@@ -320,7 +320,7 @@ public sealed class ConstructionHunter : IOrderOwner
 
     internal void Activate()
     {
-        HunterType = player.Tribe is { } t ? EconomyTribe.FindHunter(t) : -1;
+        HunterType = player.Tribe is { } t ? EconomyTribe.FindBuildingWithRole(player.Data, t, AiRoleNames.Hunter) : -1;
         Active = true;
     }
 
@@ -345,7 +345,7 @@ public sealed class ConstructionHunter : IOrderOwner
         Active = r.Bool();
         AiSave.Order(r, Order);
         RequestPriority = r.UInt32();
-        HunterType = player.Tribe is { } t ? EconomyTribe.FindHunter(t) : -1;
+        HunterType = player.Tribe is { } t ? EconomyTribe.FindBuildingWithRole(player.Data, t, AiRoleNames.Hunter) : -1;
     }
 
     public void OnPlaced(MapPos pos) => Order.Invalidate();
@@ -377,7 +377,7 @@ public sealed class SacrificeSitePlanner
     /// </summary>
     internal void Activate()
     {
-        SacrificeGood = player.Tribe is { } t ? EconomyTribe.SacrificeGood(t) : -1;
+        SacrificeGood = player.Tribe is { } t ? EconomyTribe.SacrificeGood(player.Data, t) : -1;
         Active = true;
     }
 
@@ -397,7 +397,7 @@ public sealed class SacrificeSitePlanner
     {
         r.Section("AI ConstructionSacrificeSite");
         Active = r.Bool();
-        SacrificeGood = player.Tribe is { } t ? EconomyTribe.SacrificeGood(t) : -1;
+        SacrificeGood = player.Tribe is { } t ? EconomyTribe.SacrificeGood(player.Data, t) : -1;
     }
 
     /// <summary>
@@ -410,7 +410,7 @@ public sealed class SacrificeSitePlanner
     /// construction pipeline builds it. [deviation: crash] S 005a1e30: without a profile, or with the switch on and no sacrifice
     /// good (<c>Player::AddNeed</c> S 005841e0 reads the property of good −1 unchecked), the original faults; nothing here.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         if (SacrificeGood == -1 && !player.SacrificesEnabled) return;
         if (player.NeedCreation.Stage != 4 || player.Stock(player.ToolGood) < 10) return;

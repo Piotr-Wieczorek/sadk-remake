@@ -159,16 +159,16 @@ public sealed partial class ConstructionSystem
     }
 
     /// <summary>
-    /// <c>ConstructionSystem::Tick(t)</c> S 00592210: streets (7), street optimiser (67), route optimiser (37), foresters (3),
-    /// ships (673), sacrifice site (389); every 600 the back-off reset; without an active order, every 50: a back-off step, or,
-    /// with the tool in stock, every owner polled (<see cref="ConsiderRequest"/>) and the winner started; with an active order,
-    /// every <c>constructionTicker</c>: one step of <see cref="BuildingConstruction.Update"/>, states 4 and 5 report
-    /// <c>OnOrderFinished(state != 5)</c>, state 6 reports the position and raises the back-off limit to <c>2n + 2</c>.
+    /// The orders of <c>ConstructionSystem::Tick(t)</c> S 00592210, after its modules (the streets (7), street optimiser (67),
+    /// route optimiser (37), foresters (3), ships (673) and sacrifice site (389), each a step of its own: row 7 of
+    /// <c>Player::Update</c> runs the construction as the steps of <see cref="AiTaskNames.StepsOf"/>): every 600 the back-off
+    /// reset; without an active order, every 50: a back-off step, or, with the tool in stock, every owner polled
+    /// (<see cref="ConsiderRequest"/>) and the winner started; with an active order, every <c>constructionTicker</c>: one step of
+    /// <see cref="BuildingConstruction.Update"/>, states 4 and 5 report <c>OnOrderFinished(state != 5)</c>, state 6 reports the
+    /// position and raises the back-off limit to <c>2n + 2</c> (<see cref="AiTaskNames.ConstructionOrders"/>).
     /// </summary>
-    internal void Tick(uint t)
+    public void UpdateOrders(uint t)
     {
-        UpdateStreets(t);
-        UpdateEconomyModules(t);
         if (AiPlayer.Due(t, Player.Periods.ConstructionBackoffReset)) BackoffCounter = BackoffLimit = 0;
         if (ActiveOwnerId == 0)
         {

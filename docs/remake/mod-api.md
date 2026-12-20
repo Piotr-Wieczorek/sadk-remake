@@ -203,8 +203,9 @@ that names no closed port any more is the warning SADK1002.
 - The generator: `[Port("ai.lockSmith", "S 0058d130")]` on a method of a system makes it a stackable piece; the
   generator writes the contract, its layer, the registration and the call site's dispatch; unstacked, the call is
   direct behind one test of a static field (U7). No `PortAttribute` exists on master.
-- Bundled tasks and systems split along the original's calls, keeping the order (proven on the regression capture);
-  the computer players' tick first (mods.md §15 "Open questions").
+- Bundled systems split along the original's calls, keeping the order (proven on the regression capture). The computer
+  players' tick is split by hand [implemented, api-32]: its bundled base tasks run the original's functions as named steps
+  (`AiTaskNames.StepsOf`, `AiPlayer.RunSteps`).
 - A coverage report per area of sadk-resurrected `docs/sim/`: cited functions, reachable, closed with a reason,
   unreachable.
 
@@ -908,7 +909,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-29 | F | village and economy | XL | api-5, api-16 | partly: the production cycle per building type (`ProductionSection.Cycle`, the barracks' `village.training`), the sacrifice checks as rules, `village.upgradeTarget`, `PlaceOptions`; the closed ports' sweep begun (the format, the placement's steps); not built: `transport.goodsOrders` (the transport's lane), the rest of the sweep |
 | api-30 | F | military and navy | XL | api-18, api-14 | partly: `military.fight` (`FightTactics`: target kind, score, group plan, cells, leaving, conquest; `Retreat`, `LinkToFight`), `military.attack` (`AttackPolicy`: target state, availability, who provides, who goes), `military.catapult` (`CatapultPolicy`: target, candidates, choice, hit; event `BuildingHit`), `military.soldierJobs` (`SoldierStateMachine`: a handler per state, mod states, the match's state table), the rule `military.regeneration`, `navy.seaStreet` (`SeaStreet`), the rule `navy.shipCapacity`, `Fight` and `Ship` state by P14 role (their links and transitions public); the menu's path cache out of the state hash; left (known-bugs.md "The military and the navy: what api-30 leaves"): the remaining closed ports of `Military/**`, `Navy/**` and `Victory/**`, the base game's look of the new events and states |
 | api-31 | F | world, transport and routing | L | api-17, api-13 | done: `net.routing` (the street net's searches over a struct provider), `terrain.walk` (one table per world), the animals' behaviour piece, `map.siteTest`, `map.cellOwner`, `map.resourceConsume`, the flag's and street's state by role, the files' suppression lines gone; left in other areas' files: docs/known-bugs.md |
-| api-32 | F | computer players | XL | api-3, api-19 | open |
+| api-32 | F | computer players | XL | api-3, api-19 | partly: the bundled base tasks as named steps with the profile's periods (`AiTaskNames.StepsOf`, `AiPlayer.RunSteps`, a profile's task after a step); `ai.siteScore`, `ai.streetKind`; `ai.buildingRole` and good roles by name; the upgrade target by `village.upgradeTarget`, the site search's bound by the world's walking table; left: order owners by name, `ai.profile`, A5–A8, the AI's constants, the sweep (`docs/known-bugs.md` "Computer players: what api-32 left") |
 | api-33 | F | players, match, statistics, cheats, editor set-up | L | api-13, api-16 | open |
 | api-34 | G | selection and build mode | L | api-12, api-22 | partly: `selection.box` and `selection.actions` as presentation rules (`SelectionDecisions`); the hover tips' sources ordered in `core.game.hoverTips`; the placement classes' looks by name (`core.game.plotLooks`: tab, icon, help, lift, dust, the extent's pick) and the street preview by the kind's `OnWater`; left the selectable-kind registry (backlog row) |
 | api-35 | G | entities and world rendering | XL | api-23, api-21, api-12 | open |
@@ -960,9 +961,17 @@ What each open gap changes (the review's findings, in short; the files are those
   street state as components [implemented: components on every entity since api-13; the flag's and the street's state
   by P14 role, `StreetNetSystem.UpdateLength`; `Package` left, docs/known-bugs.md]; the files' ported steps open or
   closed with reasons [implemented].
-- **api-32** `AI/**`, `CoreGameMod.cs`: a schedule of named sub-tasks with the profile's periods (port pieces, M3);
-  `ai.siteRules`, `ai.streetRule`; building roles and good roles by name; order owners and expansion producers by name;
-  `ai.profile` with the slot scope.
+- **api-32** `AI/**`, `CoreGameMod.cs`: a schedule of named sub-tasks with the profile's periods (port pieces, M3)
+  [implemented, 0.4.0: the steps of the cells, the expansion, the military, the construction and the economy, each a task of
+  `ai.task` under its name (`ai.military.attack`, `ai.economy.lockSmith`, …) run by its base task in the original's order];
+  `ai.siteRules`, `ai.streetRule` [implemented, 0.4.0, as `ai.siteScore` (`IAiSiteScoreRule`: the site's score over the
+  original's, S 00534830, for the place search and the demolition) and `ai.streetKind` (`IAiStreetKindRule`: the kind of
+  every street a computer player lays, S 005a3050), each asked only while layered]; building roles and good roles by name
+  [implemented, 0.4.0: `ai.buildingRole` (`IAiBuildingRoleRule`, `AiRoleNames`: the original's tests of the tribe finders
+  S 0059f580 .. S 0059fb80 and of the mine size) and `AiGoodRolesDef.Has`/`Names`; the producer rule's normal map still
+  tests the mine size itself]; order owners and expansion producers by name [expansion producers implemented (6b8e9edb);
+  order owners [TODO]]; `ai.profile` with the slot scope [TODO] (`docs/known-bugs.md` "Computer players: what api-32
+  left").
 - **api-33** `Player.cs`, `PlayerTable*.cs`, `MapScript/GameCinematic.cs`, `Debug/*.cs`, `Editing/*.cs`, `Statistics/*.cs`:
   `players.hostility` with the relations table, `players.startLevel`, `match.playerStart`, `players.lowStock`;
   `PlayerTable.TransferAssets` (today `MapOperations`); a cinematic capability; cheats as a named contract; an editor

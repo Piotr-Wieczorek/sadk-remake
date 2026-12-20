@@ -77,7 +77,7 @@ public sealed class ExpansionSystem
     /// older), else a set candidate is promoted to <see cref="Current"/> and its kind cleared (only the kind:
     /// <c>Generic_SetMode04_0</c> S 00774b90). The source stays until the result is reported.
     /// </summary>
-    internal void Update(uint t)
+    public void Update(uint t)
     {
         if (!player.ExpansionEnabled) return;
         if (AiPlayer.Due(t, player.Periods.ShipRoutes)) Expedition.UpdateShipRoutes(player);
@@ -304,7 +304,7 @@ public sealed class AiResourceSystem
     /// (x outer, y inner) from <c>4 · best</c> to <c>4 · best + 4</c> <b>inclusive</b> (5 x 5 cells: the end comes from the next
     /// low-res cell's origin) that holds <c>G</c>; none, no request.
     /// </summary>
-    internal void UpdateExpansionTarget()
+    public void UpdateExpansionTarget()
     {
         if (Target.Kind != 0 || queue.Count == 0) return;
         var need = queue[0];
@@ -471,7 +471,7 @@ public sealed class ConqueredContinents
 
     public bool Contains(int id) => ids.BinarySearch(id) >= 0;
 
-    internal void Rebuild(CellSystem cells)
+    public void Rebuild(CellSystem cells)
     {
         ids.Clear();
         foreach (var c in cells.All) Add(c.ContinentId);

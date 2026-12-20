@@ -51,10 +51,13 @@ public sealed partial class ComputerPlayerSystem
     /// it to the target (<see cref="StreetPlanner.ExtendTo"/>, the planner's own search, no random draw). When it can be
     /// completed the path is taken (the construction cancelled) and, when its cell count − 1 is at most 2 · the hex distance
     /// of the flag and the target (<see cref="AiStreetPlan.AcceptCells"/>), built through <see cref="StreetNetSystem.BuildStreet"/>
-    /// (one more id): true, whatever the net answers. Otherwise the construction is cancelled and the answer is false.
+    /// (one more id): true, whatever the net answers. Otherwise the construction is cancelled and the answer is false. The kind
+    /// laid is the one <see cref="StreetKindFor"/> answers for <paramref name="type"/> (<c>ai.streetKind</c>; the plan's in the
+    /// base game).
     /// </summary>
     public bool BuildStreetTo(Flag from, MapPos target, StreetType type)
     {
+        type = StreetKindFor(from.Owner, from.Cell, target, type);
         var planner = aiStreetPlanners[from.Owner] ??= new StreetPlanner(StreetNet, from.Owner);
         planner.BuildStreet(from.Cell, type);
         if (!planner.IsActive) return false;

@@ -1,3 +1,4 @@
+using Core.Game.AI.Economy;
 using Core.Game.Entities;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
@@ -29,6 +30,7 @@ public static class SiteScore
         var map = ai.Map;
         float score = 1.0f;
         bool hunting = bp.Production.WorkingMode == BuildingWorkingMode.Hunting;
+        bool notMine = !data.HasRole(bp, AiRoleNames.Mine);
         if (!AiData.HasProduct(bp, 0) || hunting)
         {
             int planted = AiData.PlantedGood(bp);
@@ -37,7 +39,7 @@ public static class SiteScore
         else
         {
             var g = data.Good(AiData.Product(bp, 0).Good);
-            if (g is not null && g.EnableDeposits && bp.Size != 8) score = CountDepositsInRange(ai, pos, g, bp.Production.WorkingRadius);
+            if (g is not null && g.EnableDeposits && notMine) score = CountDepositsInRange(ai, pos, g, bp.Production.WorkingRadius);
             else if (g is not null && !g.EnableFields)
             {
                 if (g.Costs.Count > 0)
@@ -48,7 +50,6 @@ public static class SiteScore
             }
             else if (g is not null) score = SumMapResourceInRange(ai, pos, g, bp.Production.WorkingRadius);
         }
-        bool notMine = bp.Size != 8;
         bool planter = bp.Production.WorkingMode == BuildingWorkingMode.Farming;
         bool territory = bp.Military.TerritoryBuilding;
         if (hunting) score = HuntingGrounds(ai, player, pos, bp);

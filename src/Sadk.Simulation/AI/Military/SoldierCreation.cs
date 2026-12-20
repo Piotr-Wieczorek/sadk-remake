@@ -36,7 +36,7 @@ public sealed class SoldierCreation
     /// (<c>SoldierUpgrade::HasUpgradableSoldier</c> S 00569940), then is scored (<see cref="Score"/>); the first with the highest
     /// score above <c>−FLT_MAX</c> (strictly) gets each slot back on where <see cref="ShouldEnableSlot"/> says so.
     /// </summary>
-    internal void Update()
+    public void Update()
     {
         var village = player.Village;
         float best = -float.MaxValue;

@@ -47,18 +47,6 @@ public sealed partial class ConstructionSystem
         RouteOptimizer.Activate();
     }
 
-    /// <summary>
-    /// <c>ConstructionSystem::Tick</c> S 00592210: StreetConstruction every 7, StreetOptimizer every 67, StreetRouteOptimizer
-    /// every 37 (the two optimisers test their profile switches themselves), in this order.
-    /// </summary>
-    void UpdateStreets(uint t)
-    {
-        var p = Player.Periods;
-        if (AiPlayer.Due(t, p.Streets)) Streets.Update();
-        if (AiPlayer.Due(t, p.StreetOptimizer)) StreetOptimizer.Update();
-        if (AiPlayer.Due(t, p.RouteOptimizer)) RouteOptimizer.Update();
-    }
-
     void SaveStreetConstruction(SaveWriter w) => Streets.Save(w);
 
     void LoadStreetConstruction(SaveReader r) => Streets.Load(r);

@@ -416,6 +416,25 @@ public sealed class UpgradeTests
         Assert.Equal("blocked-1", none.World.Execute(new StartUpgrade(guard.Id.Value), 0).Reason);
     }
 
+    /// <summary>
+    /// A computer player's upgrade asks the village's target (<c>village.upgradeTarget</c>, <see cref="VillageSystem.UpgradeTargetOf"/>)
+    /// for the cost it checks: with a mod's rule that skips the tower, the stock that holds the fortress's cost but not the
+    /// tower's is enough, and the fortress is what starts (<see cref="Core.Game.AI.AiPlayer.TryUpgrade"/>, the test of
+    /// <c>TryUpgradeNearbyBuilding</c> S 0059adc0).
+    /// </summary>
+    [Fact]
+    public void AComputerPlayersUpgradeChecksTheCostOfTheVillagesTarget()
+    {
+        var run = Make(fortress: true, catalog: MatchKit.Catalog(SimulationSource.Of("test", typeof(SimTestTypes.SkipAStep))));
+        var b = run.FinishedGuardHouse();
+        var ai = run.World.System<Core.Game.AI.ComputerPlayerSystem>().AiPlayers[0];
+        ai.GamePlayer.Stock.Add(run.Good("plank").Id, 1);
+        ai.GamePlayer.Stock.Add(run.Good("stoneBav").Id, 1);
+        run.World.TakeEvents();
+        Assert.True(ai.TryUpgrade(b));
+        Assert.Equal("fortressTest", Assert.Single(run.World.TakeEvents().OfType<UpgradeStarted>()).Target!.Key);
+    }
+
     [Fact]
     public void CancelOfAPausedUpgradeSpillsOnlyTheRefundAtTheFullRate()
     {

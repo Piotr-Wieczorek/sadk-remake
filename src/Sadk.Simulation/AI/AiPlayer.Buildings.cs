@@ -1,3 +1,4 @@
+using Core.Game.AI.Economy;
 using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
@@ -67,14 +68,14 @@ public sealed partial class AiPlayer
     /// <summary>
     /// <c>NAI::Building::UpdateTypeFlags</c> S 00596700.
     /// </summary>
-    static void UpdateTypeFlags(AiBuilding b, BuildingDef d)
+    void UpdateTypeFlags(AiBuilding b, BuildingDef d)
     {
         if (AiData.IsMilitary(d)) b.IsMilitary = true;
         if (d.Depot) b.IsDepot = true;
         if (!AiData.HasProduct(d, 0) && AiData.PlantedGood(d) != -1) b.IsConsumer = true;
         if (d.Military.Casern) b.IsCasern = true;
-        if (d.Production.WorkingMode == BuildingWorkingMode.Sacrifice) b.IsKind9 = true;
-        if (d.Size == 8 && d.Production.WorkingMode == BuildingWorkingMode.Producing) b.IsMine = true;
+        if (Data.HasRole(d, AiRoleNames.Sacrifice)) b.IsKind9 = true;
+        if (Data.HasRole(d, AiRoleNames.Mine) && d.Production.WorkingMode == BuildingWorkingMode.Producing) b.IsMine = true;
     }
 
     /// <summary>
