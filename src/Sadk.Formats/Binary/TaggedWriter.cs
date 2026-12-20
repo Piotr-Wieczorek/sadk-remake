@@ -39,7 +39,14 @@ public class TaggedWriter : LittleEndianWriter
     /// </summary>
     public void Section(string name, int version)
     {
+        // The untagged test stays a method of its own, small enough to inline: the checksum's writers call this per element,
+        // and a method with a stackalloc is never inlined.
         if (Untagged) return;
+        WriteTag(name, version);
+    }
+
+    void WriteTag(string name, int version)
+    {
         // the name's bytes on the stack (a save writes millions of tags); a long name on the heap
         int max = Encoding.ASCII.GetMaxByteCount(name.Length);
         Span<byte> bytes = max <= 256 ? stackalloc byte[256] : new byte[max];
