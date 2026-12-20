@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.AI;
 using Core.Game.Net;
 using Core.Game.Sacrifices;
@@ -9,8 +10,10 @@ namespace Core.Game.Navy;
 
 /// <summary>
 /// The navy's side of the village (<c>NVillage::Construction::dtor</c> S 0055e8c0): removing a ship-building site erases the ship it
-/// still references. The village asks the first system in tick order that implements it.
+/// still references. The village asks the service <c>village.navy</c> (<see cref="World.Service{T}"/>).
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("village.navy")]
 public interface IVillageNavy
 {
     /// <summary>

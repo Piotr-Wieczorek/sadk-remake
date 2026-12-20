@@ -20,7 +20,7 @@ public sealed record SacrificeEffect(SacrificeEffectType Type, int Arg1, int Arg
 [ModApi]
 public class SacrificeDef : Def
 {
-    string name = "unknown", gfxName = "unknown", buffGfxName = "unknown", iconTexture = "", iconRegion = "";
+    string name = "unknown", gfxName = "unknown", buffGfxName = "unknown", iconTexture = "", iconRegion = "", targetGroup = "";
     int duration = 1, researchDuration, regenerationDelay = 1;
     SacrificeTarget target = SacrificeTarget.Owner;
     bool abortable = true, forCampaign;
@@ -91,6 +91,14 @@ public class SacrificeDef : Def
     /// record sets it. The remake starts at <c>Owner</c> (0).
     /// </summary>
     public SacrificeTarget Target { get => target; set => Set(ref target, value); }
+
+    /// <summary>
+    /// The group of players a sacrifice aimed at others is aimed at [the remake's own, mod-surface.md A14]: a name a mod's
+    /// <c>sacrifice.targets</c> rule reads (<c>"allies"</c>, <c>"everyone"</c>); empty, as every original sacrifice, for the
+    /// original's groups of <see cref="Target"/>. core.game's rule does not read it.
+    /// </summary>
+    [OmitWhenEmpty]
+    public string TargetGroup { get => targetGroup; set => Set(ref targetGroup, value); }
 
     /// <summary>
     /// <c>sf_setAbortable</c>; default true.

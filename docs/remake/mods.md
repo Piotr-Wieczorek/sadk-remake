@@ -1739,7 +1739,8 @@ definition, an implementation registered by name, the base game's code moved as 
     `MapSystem.ChangeResource(s)` announcing `MapChanged(GroundResources)`. Mods `Fleet` (3), `Alchemy` (5). Since 0.4.0
     the sacrifice checks are rules over the facts the original reads: `sacrifice.order` (S 00561240), `sacrifice.start`
     (S 00560f20), `sacrifice.abort` (S 00560ed0) and `sacrifice.research` (S 005610c0), every caller asking through the
-    sacrifice system.
+    sacrifice system; who a sacrifice may be aimed at is `sacrifice.targets` (the original's two branches of
+    `SacrificeDef.Target`, a definition's own group in `SacrificeDef.TargetGroup`), asked only while a mod layers it.
   A save's or log's identity lists every rule; a rule one side does not record compares as equal while it runs its base
   implementation alone (`MatchIdentity.Compare`), so files from before a new rule load without a warning. Left in these
   areas: the remaining fixed decisions (the supplier search S 00557da0, a step of `transport.goodsOrders` since 0.4.0; the stack and swap tests, the catapults, the fight

@@ -197,7 +197,7 @@ public sealed partial class TransportSystem : ISaveSection
     /// </summary>
     public void Relink(SaveLoad load)
     {
-        var village = World.Systems.OfType<ITransportVillage>().FirstOrDefault();
+        var village = World.Service<ITransportVillage>();
         int flagsMissing = 0, buildingsMissing = 0;
         Building? BuildingOf(EntityId id)
         {

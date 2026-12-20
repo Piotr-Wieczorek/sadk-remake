@@ -11,7 +11,7 @@ namespace Core.Game.Village;
 /// <summary>
 /// The services the village owns, each a class of its own with its dependencies, made at the set-up (<see cref="Start"/>, once
 /// the systems beside the village are resolved), and the interfaces through which the other systems find them on the village
-/// (the first system in tick order that implements a side serves it): the village delegates each to its service.
+/// (each a named service, <see cref="World.Service{T}"/>): the village delegates each to its service.
 /// </summary>
 public sealed partial class VillageSystem : IWorkerJobs, IConstructorJobs, ISpecialistJobs, ISettlerHomes, ISettlerBuildings,
     ISettlerWorkplaces, ITransportVillage, IStreetNetHooks, IUpgradeQueries

@@ -33,16 +33,21 @@ compatible).
 
 Release note: a mod's building that is the computer players' mine is built as a mine for its goods, not as a normal producer.
 
-**A fall credited once** (`Sadk.Engine.Simulation`, `Core.Game.Military`, docs/known-bugs.md "Bugs of the original that core.game
-fixes"; the event was added within 0.4.0).
+**Services between systems by name** (`Sadk.Engine.Simulation`, `Core.Game.Settlers`, `Core.Game.Village`, `Core.Game.Military`,
+`Core.Game.Navy`, `Core.Game.Sacrifices`, `Core.Game.Transport`; docs/remake/mod-api.md M2; source compatible, a change of
+which system serves a side).
 
-- Removed: `SoldierKilled.Overkill`, so the record's constructor changed:
-  `Sadk.Engine.Simulation.SoldierKilled.ctor(Sadk.Engine.Simulation.EntityId Victim, System.Int32 VictimPlayer, Sadk.Engine.Registry.RegistryEntry? VictimGood, Sadk.Engine.Simulation.EntityId Killer, System.Int32 KillerPlayer, System.Boolean Overkill)`
-  and `System.Boolean Sadk.Engine.Simulation.SoldierKilled.Overkill { get; init; }`. Instead: the constructor without it.
-  `StrikeRules.TakeDamage` credits a kill and announces `SoldierKilled` only for the hit that takes a soldier's last life point;
-  a hit on a soldier down already shows only as its `SoldierLifeChanged`.
+- The sides one system offers the others carry `[Service("area.side")]`, and every system asks `World.Service<T>()` once at
+  its start. A side was the first system in tick order that implemented it; it is now the implementer of the mod loaded
+  last, core.game's first. A mod's system that implements a side therefore serves it wherever it stands in the tick (before:
+  only one ordered before core.game's), and reaches core.game's with `World.ServiceBelow<T>(this)`. The two marked lines that
+  gained the attribute: `type interface Core.Game.Military.IMilitarySacrifices` and
+  `type interface Core.Game.Settlers.ISettlerHomes`; the other service interfaces are marked from 0.4 (added).
+- `PlaceBuilding` asks the one service `village.animalRemover` per footprint cell instead of every system that implements
+  `IAnimalRemover`.
 
-Release note: a soldier felled by one arrow is no longer counted as killed again by a second arrow of the same moment.
+Release note: a mod's system that implements one of the base game's service interfaces now takes that service over, and can
+pass on to the base game's.
 
 **A mod's grid layers in the map file** (`Sadk.Engine.Simulation`, docs/remake/mod-api.md api-15; no line removed or changed).
 
@@ -118,17 +123,6 @@ brings or replaces a cheat and shows its own section's objects in the map editor
 
 Release note: a mod keeps per-cell state of the map in a grid layer it declares by name; the game saves it, keeps it in
 lockstep, sends its changes to the interface and lets the interface read it by name, as the map's own grids.
-
-**A waiting order announced once per spell** (`Core.Game.Village`, docs/remake/mod-api.md M5, api-27; `OrderUnserved` is new in
-0.4.0, so no released mod used the removed lines).
-
-- `Core.Game.Village.OrderUnserved.ctor(System.Int32 Player, Sadk.Engine.Registry.RegistryEntry Good, System.Int32 Category, Sadk.Engine.Simulation.EntityId Node, System.Int32 Orders)`
-  becomes `OrderUnserved(EntityId Order, int Player, RegistryEntry Good, int Category, EntityId Node)`: one event per order,
-  once when it begins to wait without a supplier, instead of one per node at every visit.
-- `System.Int32 Core.Game.Village.OrderUnserved.Orders { get; init; }`: gone; the waiting orders are
-  `VillageSystem.UnservedOrders`, and `OrderSupplierFound` (or the order's `SettlerOrderRemoved`) ends a spell.
-
-Release note: a mod hears when a settler order starts and stops waiting for a supplier, once each.
 
 **The profile, the host and the main menu opened** (docs/remake/mod-api.md M11, M13, api-38; source compatible for a mod
 that declares its panels in `intents.xml`, which all of the shipped mods do).

@@ -74,10 +74,10 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
             p.Initialized = true;
         }
         Initialized = true;
-        // the systems beside the sacrifices, each the first of the world's systems that is one (null: none)
-        Village = World.Systems.OfType<VillageSystem>().FirstOrDefault();
-        scriptSide = World.Systems.OfType<ISacrificeScript>().FirstOrDefault();
-        navySide = World.Systems.OfType<ISacrificeNavy>().FirstOrDefault();
+        // the systems beside the sacrifices: the village, and the named services of the map script and the navy (null: none)
+        Village = World.TryGetSystem<VillageSystem>(out var village) ? village : null;
+        scriptSide = World.Service<ISacrificeScript>();
+        navySide = World.Service<ISacrificeNavy>();
     }
 
     /// <summary>
@@ -144,6 +144,56 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     PlayerTable Players => World.System<PlayerTable>();
 
     bool HasEnemy(int player) => Players.HasEnemyOf(player);
+
+    /// <summary>
+    /// The owner has a player it may aim the sacrifice at: with core.game's <c>sacrifice.targets</c> alone the original's
+    /// <c>PlayerTable::HasEnemyOf</c> S 005bdf30; while a mod layers the rule, an active player slot the rule allows.
+    /// </summary>
+    public bool HasTarget(int owner, RegistryEntry entry, SacrificeDef def)
+    {
+        if (TargetRule is not { } rule) return HasEnemy(owner);
+        var table = Players;
+        if (!PlayerTable.IsSlot(owner)) return false;
+        var me = table[owner];
+        for (int i = 0; i < PlayerTable.SlotCount; i++)
+            if (table[i].Active && rule.MayTarget(new SacrificeTargetQuery(entry, def, owner, i, table[i].IsEnemyOf(me)))) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the owner may aim the sacrifice at <paramref name="candidate"/> (<c>sacrifice.targets</c>,
+    /// <see cref="ISacrificeTargetRule"/>): core.game's answer (<see cref="CoreGameSacrificeTargets.Original"/>) unless a mod
+    /// layers the rule; false for a candidate or an owner that is no player slot.
+    /// </summary>
+    public bool MayTarget(int owner, RegistryEntry entry, int candidate)
+    {
+        if (!PlayerTable.IsSlot(owner) || !PlayerTable.IsSlot(candidate) || DefOf(entry) is not { } def) return false;
+        var table = Players;
+        bool enemy = table[candidate].IsEnemyOf(table[owner]);
+        return TargetRule is { } rule ? rule.MayTarget(new SacrificeTargetQuery(entry, def, owner, candidate, enemy))
+            : CoreGameSacrificeTargets.Original(def, owner, candidate, enemy);
+    }
+
+    ISacrificeTargetRule? targetRule;
+    bool targetRuleResolved;
+
+    /// <summary>
+    /// The match's <c>sacrifice.targets</c> while a mod layers it (<see cref="ISacrificeTargetRule"/>), null with core.game's
+    /// alone (the checks compute the original's answers then).
+    /// </summary>
+    public ISacrificeTargetRule? TargetRule
+    {
+        get
+        {
+            if (!targetRuleResolved)
+            {
+                var slot = World.Rules.Slot<ISacrificeTargetRule>();
+                targetRule = slot.IsBase ? null : slot.Top;
+                targetRuleResolved = true;
+            }
+            return targetRule;
+        }
+    }
 
     ISacrificeOrderRule? orderRule;
     ISacrificeStartRule? startRule;

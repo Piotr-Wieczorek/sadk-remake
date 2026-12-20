@@ -23,42 +23,22 @@ namespace Core.Game.Village;
 public sealed partial class VillageSystem
 {
     /// <summary>
-    /// The systems beside the village it asks, each the first of the world's systems that is one (null: none), taken once at
-    /// the set-up (<see cref="Start"/>, when every system of the world exists): the seams of VillageSeams.cs and the systems
-    /// the village calls directly.
+    /// The systems beside the village it asks, taken once at the set-up (<see cref="Start"/>, which a loaded world runs too,
+    /// when every system of the world exists): the named services of VillageSeams.cs (<see cref="World.Service{T}"/>: the
+    /// sacrifices, the computer players, the batch editing, the navy, the animal removal; a mod's system that offers one
+    /// replaces or wraps core.game's) and core.game's own systems the village calls directly.
     /// </summary>
     void ResolveServices()
     {
-        // one walk, each service the first system that is one (the update asks every tick: no LINQ iterators)
-        IVillageSacrifices? sacrifices = null;
-        IVillageAi? ai = null;
-        IVillageBatchEditing? batch = null;
-        IVillageNavy? navySeam = null;
-        TransportSystem? transport = null;
-        ResourceSystem? resources = null;
-        SettlerSystem? settlers = null;
-        MilitarySystem? military = null;
-        var systems = World.Systems;
-        for (int i = 0; i < systems.Count; i++)
-        {
-            var s = systems[i];
-            sacrifices ??= s as IVillageSacrifices;
-            ai ??= s as IVillageAi;
-            batch ??= s as IVillageBatchEditing;
-            navySeam ??= s as IVillageNavy;
-            transport ??= s as TransportSystem;
-            resources ??= s as ResourceSystem;
-            settlers ??= s as SettlerSystem;
-            military ??= s as MilitarySystem;
-        }
-        Sacrifices = sacrifices;
-        Ai = ai;
-        batchEditing = batch;
-        navy = navySeam;
-        TransportSys = transport;
-        ResourceSys = resources;
-        SettlerSys = settlers;
-        MilitarySys = military;
+        Sacrifices = World.Service<IVillageSacrifices>();
+        Ai = World.Service<IVillageAi>();
+        batchEditing = World.Service<IVillageBatchEditing>();
+        navy = World.Service<IVillageNavy>();
+        animalRemover = World.Service<IAnimalRemover>();
+        TransportSys = World.TryGetSystem<TransportSystem>(out var transport) ? transport : null;
+        ResourceSys = World.TryGetSystem<ResourceSystem>(out var resources) ? resources : null;
+        SettlerSys = World.TryGetSystem<SettlerSystem>(out var settlers) ? settlers : null;
+        MilitarySys = World.TryGetSystem<MilitarySystem>(out var military) ? military : null;
     }
 
     /// <summary>
@@ -135,7 +115,6 @@ public sealed partial class VillageSystem
     /// </summary>
     public override void Update()
     {
-        ResolveServices();
         for (int i = 0; i < buildings.Count;)
         {
             var b = buildings[i];

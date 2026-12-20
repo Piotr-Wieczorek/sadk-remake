@@ -961,7 +961,8 @@ views [known, sources as cited]: the deposit display position (`Deposit::ctor_At
 
 ### 6.4 The settler core as built [implemented, sadk-remake a2bd808]
 
-- **Services**: the settler services and job interfaces resolve to the first system that implements them.
+- **Services**: the settler services and job interfaces are named services (`[Service]`, `World.Service<T>()`, mod-api.md
+  M2), asked once at the start: core.game's systems serve them unless a mod's system that implements one replaces them.
 - **Debug command** `core.game.debug.spawnsettlers`: no original id; refused in a session that has a game seed.
 - **Measured** in the remake's tests, against SJ: ticks per cell on flat ground 18, 17, 17, 17, 18, 17, 17, 17; fine
   steps 5, 4, 4; factor 0.8: 22, 22, 21, 22, 21, 22; 0.6: 29, 29, 29, 28, 29, 29; 0.4: 44, 43, 43, 43, 43, 43; downhill

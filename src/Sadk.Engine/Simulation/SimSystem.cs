@@ -233,3 +233,36 @@ public sealed record SystemType(string Id, string Owner, Type Type, string? Afte
 [ModApi(Since = "0.3")]
 [AttributeUsage(AttributeTargets.Interface, Inherited = false)]
 public sealed class CapabilityAttribute : Attribute;
+
+/// <summary>
+/// Declares a service (docs/remake/mod-api.md M2): a named side that one system offers the others (the village's sacrifice
+/// factors, the placement's animal removal), which they ask for once at the match's start with <see cref="World.Service{T}"/>
+/// instead of looking for the first system of a type. The service is the system that implements the interface of the mod
+/// loaded last (the base game's first), so a mod's system that implements it <b>replaces</b> core.game's for every system
+/// that asks; one that <b>wraps</b> it asks <see cref="World.ServiceBelow{T}(T)"/> for the one it covers and passes on what it
+/// does not change. The name says what the side is (<c>area.side</c>, a mod's own <c>&lt;mod id&gt;.…</c>) in
+/// <see cref="World.ServiceProviders"/>.
+/// <code><![CDATA[
+/// [Service("village.sacrifices")]
+/// public interface IVillageSacrifices { float ProductionSpeedFactor(int player); … }
+///
+/// [SimSystem("mymod.boom")]
+/// public sealed class Boom : SimSystem, IVillageSacrifices          // over core.game's sacrifices
+/// {
+///     IVillageSacrifices below = null!;
+///     public override void Start(MatchSetup setup) => below = World.ServiceBelow<IVillageSacrifices>(this)!;
+///     public float ProductionSpeedFactor(int player) => 2 * below.ProductionSpeedFactor(player);
+///     …
+/// }
+/// ]]></code>
+/// </summary>
+/// <param name="name">the service's name</param>
+[ModApi(Since = "0.4")]
+[AttributeUsage(AttributeTargets.Interface, Inherited = false)]
+public sealed class ServiceAttribute(string name) : Attribute
+{
+    /// <summary>
+    /// The service's name.
+    /// </summary>
+    public string Name { get; } = name;
+}

@@ -299,6 +299,7 @@ public sealed class RuleLayerTests
         "sacrifice.order=core.game:Core.Game.Sacrifices.CoreGameSacrificeOrder",
         "sacrifice.research=core.game:Core.Game.Sacrifices.CoreGameSacrificeResearch",
         "sacrifice.start=core.game:Core.Game.Sacrifices.CoreGameSacrificeStart",
+        "sacrifice.targets=core.game:Core.Game.Sacrifices.CoreGameSacrificeTargets",
         "settlers.home=core.game:Core.Game.Settlers.CoreGameSettlerHome",
         "terrain.walk=core.game:Core.Game.Map.CoreGameTerrainWalk",
         "transport.flagOverflow=core.game:Core.Game.Transport.OriginalFlagOverflow>antistall:AntiStallMod.OneOverflowPlace",

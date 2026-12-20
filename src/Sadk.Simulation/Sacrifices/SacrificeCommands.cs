@@ -101,9 +101,12 @@ public sealed record StartOrderedSacrifice(long Building, int Target) : IGameCom
             _ => CommandResult.Refused("sacrifice-refused"),
         };
         if (!result.Accepted) return result;
-        if (sacrifices.Definition(b.Sacrifice.SacrificeDefId) is { Definition: Sadk.Engine.Content.SacrificeDef { Target: Sadk.Engine.Content.SacrificeTarget.Enemies } }
-            && !PlayerTable.IsSlot(Target))
-            return CommandResult.Refused("no-such-target");
+        if (sacrifices.Definition(b.Sacrifice.SacrificeDefId) is { Definition: Sadk.Engine.Content.SacrificeDef { Target: Sadk.Engine.Content.SacrificeTarget.Enemies } } entry)
+        {
+            if (!PlayerTable.IsSlot(Target)) return CommandResult.Refused("no-such-target");
+            // sacrifice.targets, asked only while a mod layers it: a target the rule refuses
+            if (sacrifices.TargetRule is not null && !sacrifices.MayTarget(b.Owner, entry, Target)) return CommandResult.Refused("target-refused");
+        }
         return CommandResult.Ok;
     }
 

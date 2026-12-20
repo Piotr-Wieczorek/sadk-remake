@@ -177,6 +177,19 @@ fought with; decision 5) and, as data, to the ship types (`ShipTypeDef` entries 
   setting cannot switch one. The first user is the audio (api-37: `audio.audible`, `audio.emitterTarget`, `audio.ducking`,
   `audio.pickTrack`, `audio.battleMusic` in `Sadk.Presentation/Audio/AudioRules.cs`, their bases core.game's `CoreGame…`
   classes in `Sadk.Client/Audio/CoreGameAudioRules.cs`).
+- **Services between systems** [implemented, 0.4.0]: a side one system offers the others is an interface marked
+  `[Service("area.side")]` (`Sadk.Engine/Simulation/SimSystem.cs`); a system asks `World.Service<T>()` once, in its `Start`
+  (which a loaded world runs too), and keeps the answer, so no tick looks a service up. The service is the implementing
+  system of the mod loaded last (the base game's first, within a mod the last in tick order): a mod's system that implements
+  the interface replaces core.game's for every system that asks, and `World.ServiceBelow<T>(self)` gives the one it covers,
+  to wrap (the test mod `FastProduction`). `World.ServiceProviders` lists each service's name and system. core.game's
+  services: the settlers' twelve sides (`settlers.homes`, `.buildings`, `.streets`, `.transport`, `.ships`, `.workplaces`,
+  `.workerJobs`, `.carrierJobs`, `.constructorJobs`, `.specialistJobs`, `.soldierJobs`), the village's (`village.sacrifices`,
+  `.ai`, `.batchEditing`, `.navy`, `.animalRemover`), the sacrifices' (`sacrifice.navy`, `.script`), the military's
+  (`military.sacrifices`, `.navy`, `.ai`), the navy's `navy.ai` and the transport's `transport.village`. A side that is
+  core.game's own system (the transport, the settlers, the military, the navy, the village beside one another) is that
+  system, found with `World.TryGetSystem<T>` once at the start; a mod takes its place with `[SimSystem(Replaces = …)]`. The
+  hooks many systems answer (`INewPlayerHandler`, `IStreetNetHooks`) stay a list of every implementer, in tick order.
 
 **Rules.** A rule over a piece when the input is computable before the choice without side effects; a piece when the
 choice reads the world, has steps or keeps an order of effects (mod-surface.md §2). A rule's query is a
@@ -185,10 +198,6 @@ member only when it answers the same question more fully. Names: `area.decision`
 `<mod id>.…` for a mod's.
 
 **[TODO].**
-- **Services between systems are slots.** core.game's systems still find each other's services by type, about thirty
-  sites of `OfType<T>().FirstOrDefault()` or `System<IFoo>()` (`Sadk.Simulation/Settlers/SettlerSystem.Services.cs` the
-  most): each becomes a named slot registered by the owning system (decision seams stack, event seams are events), in the
-  round that owns its files (api-28 to api-33).
 - Two rules' queries carry concrete simulation classes: `BuilderFinishedQuery(Building, Constructor, VillageSystem)`
   (`Sadk.Simulation/Settlers/BuilderFinishedRule.cs`; the rule also acts: it unlinks or sends the builder) and
   `AiAttackQuery(int, Building, AiProfileDef, float)` (`Sadk.Simulation/AI/Military/AiMilitaryRules.cs`). §5.3.
@@ -236,8 +245,8 @@ match state on its system is `[Saved]`.
 **[TODO].**
 - `OnWorldDropped`: no caller until the session drops a world in one place (today each maker of a `SimHost` lets its
   world go: the match mode, the editor's worlds, replays, the headless commands).
-- core.game's systems still count their own periods (saved state) and find each other's services by type (M2): each
-  moves in the round that owns its files, a counter only where the ticks it fires on are shown to be the same.
+- core.game's systems still count their own periods (saved state): each moves in the round that owns its files, a counter
+  only where the ticks it fires on are shown to be the same.
 
 ### M5. Events
 
@@ -941,14 +950,14 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 
 | Gap | Ph | What | Size | Depends on | State |
 |---|---|---|---|---|---|
-| api-1 | A | `[ModApi]` in the lowest assembly, class marks, closure test | M | — | done, 527f81c8; 252 closure exceptions left |
+| api-1 | A | `[ModApi]` in the lowest assembly, class marks, closure test | M | — | done, 527f81c8; 244 closure exceptions left |
 | api-2 | A | shipped mods on the surface; P4 baseline; P6 reference check | M | api-1 | done: tests and baseline 527f81c8, P6 e7a44760; 254 allowed references left |
 | api-3 | A | open-by-default analyzer and dispositions | M | api-1 | done, 527f81c8; 864 closed ports left (the sweep is api-27 to api-33) |
 | api-4 | B | one event dispatcher | M | — | done, 72621dd0 |
 | api-5 | B | one slot resolver | L | — | done, 2cbe54e0 |
 | api-6 | B | one layer base; generated layers and handles | M | api-5 | done, 2cbe54e0 (rule handles; pieces by name) |
 | api-7 | B | generic slot-use check; base names out of the engine | M | api-5 | done, e7a44760 (with the spelling of decision 1) |
-| api-8 | B | systems: settings, periods, lifecycle, capabilities | M | api-5 | partly: `Every`, `[Capability]` 2cbe54e0, settings 2529c606; left `OnWorldDropped`, core.game's own counters and services by type (M4) |
+| api-8 | B | systems: settings, periods, lifecycle, capabilities | M | api-5 | partly: `Every`, `[Capability]` 2cbe54e0, settings 2529c606; left `OnWorldDropped` and core.game's own counters (M4); the services between systems by name built in api-29's lane (M2) |
 | api-9 | B | mod lifecycle and services | M | — | done, 2529c606 |
 | api-10 | B | one settings model | L | api-5 | partly, 2529c606, the slot scope, settings on component states, the sections registry, typed options items, the base game's settings by attribute and the analyzer in the SDK 0.4.0; left the slot column in the set-up screens, a room built from the session's slots, a mod's own settings section, the engine screen's rows (M10) |
 | api-11 | B | one presentation registry with scopes and owners | L | — | done, 39f92e88; the remaining statics in M11 |
@@ -969,7 +978,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-26 | E | one layout interpreter: global widget kinds, open widgets, theme data | L | api-11 | done: every kind global, `IUiWidget` open, `action="intent"`, fonts and button styles as registries (M12); left: the theme data as a document, three original kinds unported (M12 [TODO]) |
 | api-27 | F | operations and events sweep | XL | api-3, api-4 | partly: moments made while wanted (`World.Wants`, `EventInterest`); M5's list of moments, each at its address (M5); open: M6's leftovers in the area rows (api-28 to api-33, M6's [TODO]), a mod's player locks saved (M5, A10) |
 | api-28 | F | settlers | L | api-5, api-6 | partly (with §5.8 question 5 open; the leftovers in docs/known-bugs.md, "what api-28 leaves": the services by slot, the working mode read beside the traits, the closed ports of `Settlers/**`): the step library's steps as step kinds (`work.step.*`, `LibrarySteps`) and its queries as the piece registry `work.targetQuery` (E10); work behaviours on the layer base (`WorkBehaviourLayer`), the base game's unsealed (E5); `work.area` over the original's five searches and `work.restTime` (E6); the rule `settlers.home` over the settler code's five home searches; the six settler classes open, a derived class's state saved in a block after its base's; `resources.depositGrowth` (E7) and the carriers' periods and the deposit removal as data; `Package`'s state by P14 role (`AssignToNeed` opened); the resource system's closed ports opened or closed with a reason |
-| api-29 | F | village and economy | XL | api-5, api-16 | partly: the production cycle per building type (`ProductionSection.Cycle`, the barracks' `village.training`), the sacrifice checks as rules, `village.upgradeTarget`, `production.mustEat` (`IMustEatRule`, asked only while layered and only for a mine), `PlaceOptions`; the closed ports swept (the format and the placement's steps closed; the sacrifices': their effects' operations and `RemoveSacrifice` open; the village's: the order code's original selectors, the soldier counts, the building's places and `RemoveRemains` open; the tick's steps and caches closed with reasons); `transport.goodsOrders` built in api-28's lane (`IGoodsOrders`, `GoodsOrderService`, E1); not built: the services found by type as slots (M2) |
+| api-29 | F | village and economy | XL | api-5, api-16 | partly: the production cycle per building type (`ProductionSection.Cycle`, the barracks' `village.training`), the sacrifice checks as rules, `village.upgradeTarget`, `production.mustEat` (`IMustEatRule`, asked only while layered and only for a mine), `PlaceOptions`; the closed ports swept (the format and the placement's steps closed; the sacrifices': their effects' operations and `RemoveSacrifice` open; the village's: the order code's original selectors, the soldier counts, the building's places and `RemoveRemains` open; the tick's steps and caches closed with reasons); `transport.goodsOrders` built in api-28's lane (`IGoodsOrders`, `GoodsOrderService`, E1); the services between the systems by name, asked once at the start (M2 "Services between systems"); `sacrifice.targets` with `SacrificeDef.TargetGroup` (mod-surface.md A14) |
 | api-30 | F | military and navy | XL | api-18, api-14 | partly: `military.fight` (`FightTactics`: target kind, score, group plan, cells, leaving, conquest; `Retreat`, `LinkToFight`), `military.attack` (`AttackPolicy`: target state, availability, who provides, who goes), `military.catapult` (`CatapultPolicy`: target, candidates, choice, hit; event `BuildingHit`), `military.soldierJobs` (`SoldierStateMachine`: a handler per state, mod states, the match's state table), the rule `military.regeneration`, `navy.seaStreet` (`SeaStreet`), the rule `navy.shipCapacity`, `Fight` and `Ship` state by P14 role (their links and transitions public); the menu's path cache out of the state hash; the victory system marked whole (`VictorySystem`, `VictoryConditions`, `VictoryEntry`; `CheckPlayerEliminated` opened, the tick's progress step closed); the military's and the navy's closed ports swept (the garrison's links, `ReleaseAttackers`, `Shoot`, the ship's movement operations, the route links and the harbour queries open; the format, the tick's steps and the one-sided links closed with reasons); left (known-bugs.md "The military and the navy: what api-30 leaves"): the lobby's gate by a condition's sides (mod-surface.md A11, the client's), the base game's look of the new events and states |
 | api-31 | F | world, transport and routing | L | api-17, api-13 | done: `net.routing` (the street net's searches over a struct provider), `terrain.walk` (one table per world), the animals' behaviour piece, `map.siteTest`, `map.cellOwner`, `map.resourceConsume`, the flag's and street's state by role, the files' suppression lines gone; left in other areas' files: docs/known-bugs.md |
 | api-32 | F | computer players | XL | api-3, api-19 | partly: the bundled base tasks as named steps with the profile's periods (`AiTaskNames.StepsOf`, `AiPlayer.RunSteps`, a profile's task after a step); `ai.siteScore`, `ai.streetKind`; `ai.buildingRole` and good roles by name; the upgrade target by `village.upgradeTarget`, the site search's bound by the world's walking table; the construction's order owners by name (`aiOrderOwner`, `IAiOrderOwner`, `AiProfileDef.OrderOwners`); the tasks' priorities, radii and limits as data (`AiProfileDef.Orders`, `.Limits`); `ai.profile` (a mod's choice; the base game's per-slot choice waits for the room's column); the pure rules of A8 (`ai.constructionScore`, `ai.militaryRanking`, `ai.siteRank`, `ai.soldierKind`); the closed ports of `AI/**` swept (71 opened, 221 closed with a reason); the pieces A5–A7 (`ai.buildOrder`, `ai.attackTargeting`, `ai.sacrificePolicy`); left: the other formulas' constants (`docs/known-bugs.md` "Computer players: what api-32 left") |

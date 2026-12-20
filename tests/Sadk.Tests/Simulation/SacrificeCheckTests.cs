@@ -111,6 +111,42 @@ public sealed class SacrificeCheckTests
     }
 
     /// <summary>
+    /// <c>sacrifice.targets</c> (mod-surface.md A14), asked only while a mod layers it: a layer that gives a sacrifice aimed at
+    /// enemies no target makes the order check's "no enemy" (code 2) answer, refuses its start command's target, and holds in a
+    /// loaded world; without the layer the original's answers (an enemy is a target, code 0).
+    /// </summary>
+    [Fact]
+    public void AModsTargetRuleDecidesWhoASacrificeMayBeAimedAt()
+    {
+        if (!MatchKit.Available) return;
+        var map = MatchKit.Map("MP_2P_steinfjord");
+        var plain = MatchKit.Build(map);
+        var catalog = MatchKit.Catalog(SimulationSource.Of("test", typeof(NoSacrificeTargets)));
+        var world = MatchKit.Build(map, catalog: catalog);
+        var pause = world.Registry!.Get(BaseKinds.Sacrifice, "sacrifice_workerPause");
+        Assert.Equal(SacrificeTarget.Enemies, ((SacrificeDef)pause.Definition).Target);
+        Assert.True(string.IsNullOrEmpty(((SacrificeDef)pause.Definition).TargetGroup));
+
+        var basic = plain.System<SacrificeSystem>();
+        Assert.Null(basic.TargetRule);
+        Assert.True(basic.MayTarget(0, pause, 1));
+        Assert.False(basic.MayTarget(0, pause, 0));
+        Assert.Equal(0, basic.CheckCanOrder(SacrificeTests.PlaceFlame(plain, 0), pause.OriginalId!.Value));
+
+        var sacrifices = world.System<SacrificeSystem>();
+        Assert.IsType<NoSacrificeTargets>(sacrifices.TargetRule);
+        Assert.False(sacrifices.MayTarget(0, pause, 1));
+        var flame = SacrificeTests.PlaceFlame(world, 0);
+        Assert.Equal(2, sacrifices.CheckCanOrder(flame, pause.OriginalId!.Value));
+        Assert.Equal("no-enemy", world.Execute(new OrderSacrifice(flame.Id.Value, pause.OriginalId!.Value), 0).Reason);
+
+        var loaded = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(world.Save(world.CurrentClock), MatchKit.Registry));
+        var again = loaded.System<SacrificeSystem>();
+        Assert.IsType<NoSacrificeTargets>(again.TargetRule);
+        Assert.Equal(2, again.CheckCanOrder(loaded.System<VillageSystem>().ById(flame.Id)!, pause.OriginalId!.Value));
+    }
+
+    /// <summary>
     /// The effects' operations a mod's effect calls (S 0065ffc0, S 00660020) and the end of a running sacrifice
     /// (S 006620a0): goods into the building, the map explored, the sacrifice removed as its expiry removes it.
     /// </summary>

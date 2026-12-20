@@ -652,6 +652,27 @@ section and its checksum, so every other system (and yours) calls it as before; 
 system; a later mod replaces the replacement. A replacement names no `After` or `Before`. To change one decision of a system,
 a game rule or a named piece is the smaller tool; replace the tick when the whole schedule is yours.
 
+**Serving a side of the base game (since 0.4).** The sides the base game's systems offer one another are services, each an
+interface with a name (`[Service("village.sacrifices")]` on `IVillageSacrifices`; the settlers' `settlers.homes` …
+`settlers.soldierJobs`, the village's `village.ai`, `.batchEditing`, `.navy`, `.animalRemover`, the military's
+`military.sacrifices`, `.navy`, `.ai`, `navy.ai`, `sacrifice.navy`, `sacrifice.script`, `transport.village`). Every system
+asks `World.Service<T>()` once in its `Start` and keeps the answer: the implementer of the mod loaded last, the base game's
+first. So your system that implements the interface serves the side for every system that asks, wherever it stands in the
+tick; `World.ServiceBelow<T>(this)` gives the one you cover, to pass on what you do not change. `World.ServiceProviders`
+lists which system serves each name. Declare your own with `[Service("<your mod id>.side")]`; `World.Service<T>()` throws for
+an interface without it.
+
+```csharp
+[SimSystem("mymod.boom")]
+public sealed class Boom : SimSystem, IVillageSacrifices
+{
+    IVillageSacrifices? below;
+    public override void Start(MatchSetup setup) => below = World.ServiceBelow<IVillageSacrifices>(this);
+    public float ProductionSpeedFactor(int player) => 2 * (below?.ProductionSpeedFactor(player) ?? 1f);
+    // … the other members pass on to below
+}
+```
+
 `Sadk.Headless validate-mods` lists every command and the order of the systems. The base game's systems, in their
 order:
 
@@ -1330,6 +1351,16 @@ or asks the base game's rule with a fact changed: `FreeSacrifices(ISacrificeStar
 with `base.CanStart(q with { Paid = true })` starts an order without its cost. Every caller asks through the sacrifice
 system (`CheckCanOrder`, `CheckCanStart`, `AbortOrCancelBlockReason`, `ResearchState`): the commands, the automatic start
 of an ordered olympic flame, the computer players, the map scripts and the interface's buttons.
+
+Who a sacrifice may be aimed at is the rule `sacrifice.targets` (since 0.4; `ISacrificeTargetRule.MayTarget` over
+`SacrificeTargetQuery`: `Entry`, `Def`, `Owner`, `Candidate`, `IsEnemy`). The base game's (`CoreGameSacrificeTargets`) is
+the original's: a sacrifice aimed at enemies (`Target="Enemies"`) at any enemy of the owner, one aimed at the owner at the owner.
+A definition may name a group of its own in `TargetGroup` (`<Sacrifice TargetGroup="allies" …>`), which only your layer
+reads; `Target` still says whether the sacrifice is aimed at others (whose owner chooses a target and who is told). While a
+mod layers the rule, the order and start checks' `HasEnemy` is "has a player the rule allows", an automatic temple waits for
+an allowed target, the start command refuses another (`target-refused`) and the target chooser offers the players the rule
+allows; `SacrificeSystem.MayTarget(owner, entry, candidate)` asks it. The computer players still choose their targets
+among their enemies.
 
 ### Ships
 
@@ -4014,17 +4045,18 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `GarrisonPolicies`, `GarrisonPolicy`, `GarrisonPolicyAttribute`, `Garrisons`, `GroupStrikeQuery` (since 0.4),
   `GroupSuperiorityLayer`, `GroupSuperiorityQuery`, `HitThresholdQuery`, `IAttackPolicy` (since 0.4),
   `IAttackReachRule`, `ICatapultPolicy` (since 0.4), `IFightTactics` (since 0.4), `IGarrisonPolicy`,
-  `IGroupSuperiorityRule`, `IMilitarySacrifices`, `IProjectileEnd` (since 0.4), `IRegenerationRule` (since 0.4),
-  `ISeaLink`, `ISoldierKind` (since 0.4), `ISoldierStateMachine` (since 0.4), `IStrikeRule`,
-  `MilitaryComponent.EnemyDistanceA`, `MilitaryNames`, `MilitarySystem`, `OriginalAttackReach`, `Projectile`,
-  `ProjectileEndKind` (since 0.4), `ProjectileEndNames` (since 0.4), `ProjectileOwner`, `Regeneration` (since 0.4),
-  `RegenerationLayer` (since 0.4), `RegenerationQuery` (since 0.4), `SeaLinkAttribute`, `SeaLinkContext`, `SeaLinkPair`,
-  `SoldierContext` (since 0.4), `SoldierKind` (since 0.4), `SoldierKindBase` (since 0.4),
-  `SoldierKindNames` (since 0.4), `SoldierStateHandler` (since 0.4), `SoldierStateMachine` (since 0.4),
-  `SoldierStateTable` (since 0.4), `SoldierTable`, `StrikeLayer`, `StrikeRules.ArmorOf`, `StrikeRules.DamageOf`,
-  `StrikeRules.HitDamageOf`, `StrikeRules.HitSettler` (since 0.4), `StrikeRules.HitThreshold`,
-  `StrikeRules.HitThresholdOf`, `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`, `StrikeRules.StrikeValueOf`,
-  `StrikeRules.SuperiorityOf`, `StrikeRules.TakeDamage` (since 0.4), `StrikeValueQuery`
+  `IGroupSuperiorityRule`, `IMilitaryAi` (since 0.4), `IMilitaryNavy` (since 0.4), `IMilitarySacrifices`,
+  `IProjectileEnd` (since 0.4), `IRegenerationRule` (since 0.4), `ISeaLink`, `ISoldierKind` (since 0.4),
+  `ISoldierStateMachine` (since 0.4), `IStrikeRule`, `MilitaryComponent.EnemyDistanceA`, `MilitaryNames`,
+  `MilitarySystem`, `OriginalAttackReach`, `Projectile`, `ProjectileEndKind` (since 0.4),
+  `ProjectileEndNames` (since 0.4), `ProjectileOwner`, `Regeneration` (since 0.4), `RegenerationLayer` (since 0.4),
+  `RegenerationQuery` (since 0.4), `SeaLinkAttribute`, `SeaLinkContext`, `SeaLinkPair`, `SoldierContext` (since 0.4),
+  `SoldierKind` (since 0.4), `SoldierKindBase` (since 0.4), `SoldierKindNames` (since 0.4),
+  `SoldierStateHandler` (since 0.4), `SoldierStateMachine` (since 0.4), `SoldierStateTable` (since 0.4), `SoldierTable`,
+  `StrikeLayer`, `StrikeRules.ArmorOf`, `StrikeRules.DamageOf`, `StrikeRules.HitDamageOf`,
+  `StrikeRules.HitSettler` (since 0.4), `StrikeRules.HitThreshold`, `StrikeRules.HitThresholdOf`,
+  `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`, `StrikeRules.StrikeValueOf`, `StrikeRules.SuperiorityOf`,
+  `StrikeRules.TakeDamage` (since 0.4), `StrikeValueQuery`
 - `Core.Game.Military.Barracks`: `CoreGameSoldierUpgrade` (since 0.3), `IPromotionOrderRule`, `ISoldierUpgradeRule`,
   `OriginalPromotionOrder`, `PromotionOrderLayer`, `PromotionOrderQuery`, `SoldierTraining.SetSlotGood`,
   `SoldierUpgrade.LevelsTried`, `SoldierUpgradeLayer`, `SoldierUpgradeQuery`
@@ -4032,9 +4064,9 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ExpeditionArrival`, `ExpeditionAttribute`, `ExpeditionContext`, `ExpeditionStates`, `Expeditions`, `FerryAttribute`,
   `FerryContext`, `FoundColony`, `Harbour`, `HarbourExit`, `HarbourLinks.PlaceFlagAndRevealExitsForCellOwner`,
   `IMilitaryMission`, `IRouteCapacityRule`, `ISeaStreet` (since 0.4), `IShipCapacityRule` (since 0.4),
-  `IShipExpedition`, `IShipFerry`, `MapShip` (since 0.3), `MapShips` (since 0.3), `MilitaryMission`,
-  `MilitaryMissionAttribute`, `MissionContext`, `MissionStates`, `NavyNames`, `NavySystem`, `RouteCapacityLayer`,
-  `RouteCapacityQuery`, `SeaLink`, `SeaRoutes.CanPlayerAssignShip`, `SeaRoutes.CountPlayerShips`,
+  `IShipExpedition`, `IShipFerry`, `IVillageNavy` (since 0.4), `MapShip` (since 0.3), `MapShips` (since 0.3),
+  `MilitaryMission`, `MilitaryMissionAttribute`, `MissionContext`, `MissionStates`, `NavyNames`, `NavySystem`,
+  `RouteCapacityLayer`, `RouteCapacityQuery`, `SeaLink`, `SeaRoutes.CanPlayerAssignShip`, `SeaRoutes.CountPlayerShips`,
   `SeaRoutes.HasPlayerShip`, `SeaRoutes.IsStreetValidForPlayer` (since 0.4), `SeaRoutes.LinkMovementRoute`,
   `SeaRoutes.OwnsBothEnds`, `SeaRoutes.PlayerShipOn`, `SeaRoutes.UnlinkMovementRoute`, `SeaRoutes.UpdateSeaStreet`,
   `SeaStreet` (since 0.4), `SeaStreetContext` (since 0.4), `Ship`, `ShipCapacityLayer` (since 0.4),
@@ -4152,13 +4184,14 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `CoreGameMinerNeedNoFoodModifier` (since 0.4), `CoreGameNoEffectModifier` (since 0.4),
   `CoreGamePeaceTimeModifier` (since 0.4), `CoreGameProductionSpeedModifier` (since 0.4),
   `CoreGameSacrificeAbort` (since 0.4), `CoreGameSacrificeOrder` (since 0.4), `CoreGameSacrificeResearch` (since 0.4),
-  `CoreGameSacrificeStart` (since 0.4), `CoreGameShipSpeedModifier` (since 0.4),
+  `CoreGameSacrificeStart` (since 0.4), `CoreGameSacrificeTargets` (since 0.4), `CoreGameShipSpeedModifier` (since 0.4),
   `CoreGameSoldierArmorModifier` (since 0.4), `CoreGameSoldierDamageModifier` (since 0.4),
   `CoreGameSoldierSpeedModifier` (since 0.4), `CoreGameWorkerPauseModifier` (since 0.4), `CornDoubleProductionEffect`,
   `DestroyShipsEffect`, `ExpandTerritoryEffect`, `ExploreEnemyEffect`, `ExploreHarborsEffect`, `ExploreMapEffect`,
   `FlagValueModifier` (since 0.4), `GoodExchangeEffect`, `ISacrificeAbortRule` (since 0.4), `ISacrificeEffect`,
-  `ISacrificeModifier` (since 0.4), `ISacrificeOrderRule` (since 0.4), `ISacrificeResearchRule` (since 0.4),
-  `ISacrificeStartRule` (since 0.4), `InversePercentModifier` (since 0.4), `LoweredPercentModifier` (since 0.4),
+  `ISacrificeModifier` (since 0.4), `ISacrificeNavy` (since 0.4), `ISacrificeOrderRule` (since 0.4),
+  `ISacrificeResearchRule` (since 0.4), `ISacrificeScript` (since 0.4), `ISacrificeStartRule` (since 0.4),
+  `ISacrificeTargetRule` (since 0.4), `InversePercentModifier` (since 0.4), `LoweredPercentModifier` (since 0.4),
   `MinerNeedNoFoodEffect`, `ModifierEffect`, `NamedSacrificeEffect`, `NoEffectModifier`, `PeaceTimeEffect`,
   `ProductionSpeedEffect`, `RaisedPercentModifier` (since 0.4), `RaisedValueModifier` (since 0.4), `RunScriptEffect`,
   `RunningSacrifice`, `SacrificeAbortLayer` (since 0.4), `SacrificeAbortQuery` (since 0.4), `SacrificeEffectAttribute`,
@@ -4167,12 +4200,16 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `SacrificeModifierSet` (since 0.4), `SacrificeModifierValue` (since 0.4), `SacrificeModifiers`,
   `SacrificeOrderLayer` (since 0.4), `SacrificeOrderQuery` (since 0.4), `SacrificeResearchLayer` (since 0.4),
   `SacrificeResearchQuery` (since 0.4), `SacrificeStartLayer` (since 0.4), `SacrificeStartQuery` (since 0.4),
-  `SacrificeSystem`, `ShipSpeedEffect`, `SoldierArmorEffect`, `SoldierDamageEffect`, `SoldierHealEffect`,
-  `SoldierSpeedEffect`, `SpawnSoldierEffect`, `SwitchModifier` (since 0.4), `WorkerPauseEffect`
+  `SacrificeSystem`, `SacrificeTargetLayer` (since 0.4), `SacrificeTargetQuery` (since 0.4), `ShipSpeedEffect`,
+  `SoldierArmorEffect`, `SoldierDamageEffect`, `SoldierHealEffect`, `SoldierSpeedEffect`, `SpawnSoldierEffect`,
+  `SwitchModifier` (since 0.4), `WorkerPauseEffect`
 - `Core.Game.Settlers`: `BuilderFinishedLayer`, `BuilderFinishedQuery`, `Carrier` (since 0.4),
   `Constructor` (since 0.4), `CoreGameSettlerHome` (since 0.4), `HomeBuilding`, `HomeList`, `HomeSearch`,
-  `HomeSearchSite` (since 0.4), `HomelessSettler`, `IBuilderFinishedRule`, `IHomelessSettler`, `ISettlerClass`,
-  `ISettlerHomeRule` (since 0.4), `ISettlerHomes`, `IStepSpeedRule`, `LeaveMap.StrayRetries`, `NamedSettler`,
+  `HomeSearchSite` (since 0.4), `HomelessSettler`, `IBuilderFinishedRule`, `ICarrierJobs` (since 0.4),
+  `IConstructorJobs` (since 0.4), `IHomelessSettler`, `ISettlerBuildings` (since 0.4), `ISettlerClass`,
+  `ISettlerHomeRule` (since 0.4), `ISettlerHomes`, `ISettlerShips` (since 0.4), `ISettlerStreets` (since 0.4),
+  `ISettlerTransport` (since 0.4), `ISettlerWorkplaces` (since 0.4), `ISoldierJobs` (since 0.4),
+  `ISpecialistJobs` (since 0.4), `IStepSpeedRule`, `IWorkerJobs` (since 0.4), `LeaveMap.StrayRetries`, `NamedSettler`,
   `NoHomeAttribute`, `NoHomeContext`, `Npc`, `Settler`, `SettlerClassAttribute`, `SettlerClassNames`,
   `SettlerExtensions`, `SettlerHomeLayer` (since 0.4), `SettlerHomeQuery` (since 0.4), `SettlerInit`, `SettlerNames`,
   `SettlerStates`, `SettlerSystem`, `Soldier`, `Specialist` (since 0.4), `StepSpeed`, `StepSpeedLayer`,
@@ -4191,9 +4228,10 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `FlagAdmissionAttribute`, `FlagAdmissionContext`, `FlagOverflowLayer`, `FlagOverflowQuery`,
   `GoodsOrderContext` (since 0.4), `GoodsOrderService` (since 0.4), `ICarrierBehaviour`, `IFlagAdmission`,
   `IFlagOverflowRule`, `IGoodsOrders` (since 0.4), `INextHop`, `IPackageChooser`, `IReturnDepot`,
-  `NeedGood` (since 0.4), `NetNextHop`, `NextHopAttribute`, `NextHopContext`, `NextHopPurpose`, `Package`,
-  `PackageChooser`, `PackageChooserAttribute`, `RefusedAtFlagContext`, `ReturnDepotAttribute`, `ReturnDepotChooser`,
-  `ReturnDepotContext`, `StreetCarrier`, `StreetChoiceContext`, `TransportNames`, `TransportSystem`
+  `ITransportVillage` (since 0.4), `NeedGood` (since 0.4), `NetNextHop`, `NextHopAttribute`, `NextHopContext`,
+  `NextHopPurpose`, `Package`, `PackageChooser`, `PackageChooserAttribute`, `RefusedAtFlagContext`,
+  `ReturnDepotAttribute`, `ReturnDepotChooser`, `ReturnDepotContext`, `StreetCarrier`, `StreetChoiceContext`,
+  `TransportNames`, `TransportSystem`
 - `Core.Game.Transport.Kernels`: `FlagStacks<TPackage>.HasOverflowRoom`, `FlagStacks<TPackage>.Overflow`,
   `FlagStacks<TPackage>.OverflowCapacity`, `NeedBucket<TNeed>` (since 0.4)
 - `Core.Game.Victory`: `CoinVictory`, `ConquerVictory`, `DestroyAllEnemiesVictory`, `EndlessVictory`,
@@ -4204,9 +4242,10 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.Village`: `Building`, `BuildingExtensions`, `BuildingOccupied` (since 0.4),
   `BuildingTerritoryChanged` (since 0.4), `ComponentAction`, `ConstructionStroke` (since 0.4),
   `CoreGameLevelPlot` (since 0.3), `CoreGameMustEat` (since 0.4), `CoreGamePlaceBuilding` (since 0.3),
-  `CoreGameUpgradeTarget` (since 0.4), `GoodsSpilled` (since 0.4), `ILevelPlotRule`, `IMustEatRule` (since 0.4),
-  `IPlaceBuildingRule`, `IProductionCycle`, `ISettlerOrders`, `IUpgradeTargetRule` (since 0.4), `LevelPlotLayer`,
-  `LevelPlotQuery`, `MapBuilding` (since 0.3), `MapBuildings` (since 0.3), `MustEatLayer` (since 0.4),
+  `CoreGameUpgradeTarget` (since 0.4), `GoodsSpilled` (since 0.4), `IAnimalRemover` (since 0.4), `ILevelPlotRule`,
+  `IMustEatRule` (since 0.4), `IPlaceBuildingRule`, `IProductionCycle`, `ISettlerOrders`,
+  `IUpgradeTargetRule` (since 0.4), `IVillageBatchEditing` (since 0.4), `IVillageSacrifices` (since 0.4),
+  `LevelPlotLayer`, `LevelPlotQuery`, `MapBuilding` (since 0.3), `MapBuildings` (since 0.3), `MustEatLayer` (since 0.4),
   `MustEatQuery` (since 0.4), `OrderContext`, `OrderSupplierFound` (since 0.4), `OrderUnserved` (since 0.4),
   `PlaceBuildingLayer`, `PlaceBuildingQuery`, `PlaceOptions` (since 0.4), `ProductionContext`, `ProductionCycle`,
   `ProductionCycleAttribute`, `ProductsDelivered`, `SettlerOrderCreated`, `SettlerOrderRemoved`, `SettlerOrderServed`,
@@ -4429,11 +4468,11 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `RuleAttribute`, `RuleSet`, `RuleSlot<T>` (since 0.3), `RunningSacrificeInfo`, `SacrificeEffectApplied`,
   `SacrificeEffectKind`, `SacrificeState`, `SacrificeStateKind`, `SaveLoad`, `SavePart` (since 0.3), `SaveReader`,
   `SaveSectionAttribute` (since 0.3), `SaveWriter`, `SavedAttribute`, `SavedComponentState`, `SavedFields`,
-  `ScriptReport`, `ScriptUi`, `SettlerLookChanged`, `SettlerPathChanged`, `SettlerProfessionChanged`,
-  `SettlerRenderInputs`, `SettlerRenderInputsChanged`, `SettlerRoute`, `ShipConditionChanged` (since 0.4),
-  `ShipRenderInputs` (since 0.3), `ShipRenderInputsChanged` (since 0.3), `ShipRouteServedChanged` (since 0.3),
-  `SimBinaryReader` (since 0.3), `SimBinaryWriter` (since 0.3), `SimEvent`, `SimRandom`, `SimSystem`,
-  `SimSystemAttribute`, `SiteStockChanged` (since 0.3), `SlotAttribute` (since 0.4),
+  `ScriptReport`, `ScriptUi`, `ServiceAttribute` (since 0.4), `SettlerLookChanged`, `SettlerPathChanged`,
+  `SettlerProfessionChanged`, `SettlerRenderInputs`, `SettlerRenderInputsChanged`, `SettlerRoute`,
+  `ShipConditionChanged` (since 0.4), `ShipRenderInputs` (since 0.3), `ShipRenderInputsChanged` (since 0.3),
+  `ShipRouteServedChanged` (since 0.3), `SimBinaryReader` (since 0.3), `SimBinaryWriter` (since 0.3), `SimEvent`,
+  `SimRandom`, `SimSystem`, `SimSystemAttribute`, `SiteStockChanged` (since 0.3), `SlotAttribute` (since 0.4),
   `SlotImplementationAttribute` (since 0.4), `SlotKind` (since 0.3), `SlotKinds` (since 0.3),
   `SlotSettingAttribute` (since 0.4), `SlotUseSite` (since 0.4), `SlotUses` (since 0.4), `SoldierFightLinkChanged`,
   `SoldierKilled` (since 0.4), `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`, `SpawnTriggered`,

@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
 
@@ -11,11 +12,13 @@ namespace Core.Game.Settlers;
 /// The jobs of the settler classes need buildings, streets, transport and the military, which are built elsewhere. Each class
 /// runs the generic part of its state machine itself (the active test, the invalid-reference rule that sends it home, the
 /// walk to its working place where that is a plain street walk) and hands the rest to the system that implements its job
-/// interface, found like the other services (the first system in tick order). Each method names the original's function whose
+/// interface, found like the other services (<see cref="World.Service{T}"/>). Each method names the original's function whose
 /// part it is; the job's movies keep the original's step numbers and records, which the class's save record writes, and its
 /// checksum record through the checksum's stream (<see cref="ChecksumWriter.Record{T}"/>).
 /// </para>
 /// </remarks>
+[ModApi(Since = "0.4")]
+[Service("settlers.workerJobs")]
 public interface IWorkerJobs
 {
     /// <summary>
@@ -62,6 +65,8 @@ public interface IWorkerJobs
 /// <summary>
 /// The carrier's job (<c>NSettlers::Carrier</c>, settlers-jobs.md §3.6), implemented with the transport.
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("settlers.carrierJobs")]
 public interface ICarrierJobs
 {
     /// <summary>
@@ -100,6 +105,8 @@ public interface ICarrierJobs
 /// <summary>
 /// The builder's job (<c>NSettlers::Constructor</c>, settlers-jobs.md §3.9), implemented with the construction sites.
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("settlers.constructorJobs")]
 public interface IConstructorJobs
 {
     /// <summary>
@@ -117,6 +124,8 @@ public interface IConstructorJobs
 /// <summary>
 /// The scholar's job (<c>NSettlers::Specialist</c>, settlers-jobs.md §3.10).
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("settlers.specialistJobs")]
 public interface ISpecialistJobs
 {
     /// <summary>
@@ -144,6 +153,8 @@ public interface ISpecialistJobs
 /// The soldier's life outside the settler base (<c>Soldier::Update</c> S 006594a0; military.md §3.5.1, navy-and-military.md),
 /// implemented with the military. The soldier's own fields and movies are in <c>Military/Soldier.Military.cs</c>.
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("settlers.soldierJobs")]
 public interface ISoldierJobs
 {
     /// <summary>

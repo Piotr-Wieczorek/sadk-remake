@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Settlers;
 using Core.Game.Village;
 using Sadk.Engine.Content;
@@ -11,6 +12,8 @@ namespace Core.Game.Transport;
 /// and settler spawn, the carrier a building sends out with a ware, and the delivery into a building. The first system in
 /// tick order that implements it serves it: core.game's <see cref="VillageSystem"/>.
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("transport.village")]
 public interface ITransportVillage
 {
     /// <summary>

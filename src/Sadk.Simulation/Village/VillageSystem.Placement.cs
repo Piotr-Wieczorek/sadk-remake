@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.AI;
 using Core.Game.Map;
 using Core.Game.Military;
@@ -11,10 +12,12 @@ using Sadk.Engine.Simulation;
 namespace Core.Game.Village;
 
 /// <summary>
-/// The systems that remove the animals standing on a new building's footprint (<c>NResources::System::RemoveAllAnimalsAt</c>
-/// S 0053f840, the last step of <c>NVillage::System::PlaceBuilding</c>): the village calls every system that implements it, in
-/// tick order, per footprint cell.
+/// The service that removes the animals standing on a new building's footprint (<c>NResources::System::RemoveAllAnimalsAt</c>
+/// S 0053f840, the last step of <c>NVillage::System::PlaceBuilding</c>): the village calls it per footprint cell; core.game's
+/// resources serve it, a mod's system that implements it replaces or wraps them (<see cref="World.Service{T}"/>).
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("village.animalRemover")]
 public interface IAnimalRemover
 {
     /// <summary>
@@ -35,6 +38,9 @@ public interface IAnimalRemover
 public sealed partial class VillageSystem
 {
     IVillageBatchEditing? batchEditing;
+
+    // the service village.animalRemover (core.game's resources), null without one
+    IAnimalRemover? animalRemover;
 
     /// <summary>
     /// The batch-editing query: true when the placement asks for it (<see cref="PlaceOptions.BatchEditing"/>,
@@ -94,9 +100,8 @@ public sealed partial class VillageSystem
             && World.TryGetSystem<StatisticsSystem>(out var statistics))
             statistics.Productivity.Reset(Unique(b));
         IndexBuilding(b);
-        foreach (var c in b.FootprintCells)
-            foreach (var s in World.Systems)
-                if (s is IAnimalRemover r) r.RemoveAllAnimalsAt(c);
+        if (animalRemover is { } remover)
+            foreach (var c in b.FootprintCells) remover.RemoveAllAnimalsAt(c);
         return b;
     }
 

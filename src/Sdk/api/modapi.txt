@@ -117,8 +117,15 @@ System.Int32 Core.Game.AI.ComputerPlayerSystem.ProfileFor(System.Int32 slot, Sys
 System.Single Core.Game.AI.ComputerPlayerSystem.ScoreSite(System.Int32 player, System.Int32 type, Sadk.Engine.Simulation.MapPos cell)
 System.Void Core.Game.AI.ComputerPlayerSystem.ActivateComputer(Core.Game.Player player, Sadk.Engine.Simulation.MapPos start, System.Int32 profile)
 System.Void Core.Game.AI.ComputerPlayerSystem.BeginCinematic()
+System.Void Core.Game.AI.ComputerPlayerSystem.BuildingAdded(Core.Game.Village.Building b)
+System.Void Core.Game.AI.ComputerPlayerSystem.BuildingRemoved(Core.Game.Village.Building b)
 System.Void Core.Game.AI.ComputerPlayerSystem.EndCinematic()
+System.Void Core.Game.AI.ComputerPlayerSystem.FightCreated(Core.Game.Military.Fight fight)
+System.Void Core.Game.AI.ComputerPlayerSystem.FightRemoved(Core.Game.Military.Fight fight)
+System.Void Core.Game.AI.ComputerPlayerSystem.HarborAdded(Core.Game.Net.Flag flag)
+System.Void Core.Game.AI.ComputerPlayerSystem.HarborRemoved(Core.Game.Net.Flag flag)
 System.Void Core.Game.AI.ComputerPlayerSystem.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
+System.Void Core.Game.AI.ComputerPlayerSystem.RecordFight(Core.Game.Military.Fight fight)
 System.Void Core.Game.AI.ComputerPlayerSystem.Relink(Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.AI.ComputerPlayerSystem.Save(Sadk.Engine.Simulation.SaveWriter w)
 override System.Void Core.Game.AI.ComputerPlayerSystem.Build(Sadk.Engine.Simulation.WorldBuildPhase phase, Sadk.Engine.Simulation.WorldBuild build)
@@ -397,6 +404,12 @@ type interface Core.Game.AI.IAiTask : Sadk.Engine.Simulation.ISlotUseCheck [Slot
 System.Void Core.Game.AI.IAiTask.Run(in Core.Game.AI.AiTaskContext c)
 type interface Core.Game.AI.IAiTaskOrder
 System.String? Core.Game.AI.IAiTaskOrder.After { get; }
+type interface Core.Game.AI.INavyAi [Service("navy.ai")]
+System.Void Core.Game.AI.INavyAi.HarborAdded(Core.Game.Net.Flag flag)
+System.Void Core.Game.AI.INavyAi.HarborRemoved(Core.Game.Net.Flag flag)
+type interface Core.Game.AI.IVillageAi [Service("village.ai")]
+System.Void Core.Game.AI.IVillageAi.BuildingAdded(Core.Game.Village.Building b)
+System.Void Core.Game.AI.IVillageAi.BuildingRemoved(Core.Game.Village.Building b)
 type abstract class Core.Game.AI.Military.AiAttackLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.AI.Military.IAiAttackRule>, Core.Game.AI.Military.IAiAttackRule
 protected Core.Game.AI.Military.AiAttackLayer.ctor(Core.Game.AI.Military.IAiAttackRule below)
 virtual System.Boolean Core.Game.AI.Military.AiAttackLayer.Attacks(in Core.Game.AI.Military.AiAttackQuery query, in Core.Game.AI.Military.AiAttackWeights weights)
@@ -1152,6 +1165,7 @@ System.Void Core.Game.Entities.ResourceSystem.KillDepositAt(Sadk.Engine.Simulati
 System.Void Core.Game.Entities.ResourceSystem.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.Entities.ResourceSystem.ReattachAnimal(Core.Game.Entities.Animal a, System.Int32 state)
 System.Void Core.Game.Entities.ResourceSystem.ReattachDeposit(Core.Game.Entities.Deposit d, System.Int32 index)
+System.Void Core.Game.Entities.ResourceSystem.RemoveAllAnimalsAt(Sadk.Engine.Simulation.MapPos cell)
 System.Void Core.Game.Entities.ResourceSystem.RemoveDeposit(Core.Game.Entities.Deposit d, Sadk.Engine.Simulation.RemoveReason reason)
 System.Void Core.Game.Entities.ResourceSystem.RemoveDepositAt(Sadk.Engine.Simulation.MapPos cell)
 System.Void Core.Game.Entities.ResourceSystem.Roam(Core.Game.Entities.Animal a, Sadk.Engine.Content.AnimalDef def)
@@ -1747,6 +1761,7 @@ static Sadk.Engine.Simulation.World Core.Game.MapScript.MapScriptLibrary.World {
 Core.Game.MapScript.PlayerLocks Core.Game.MapScript.MapScriptSystem.Locks { get; }
 System.Void Core.Game.MapScript.MapScriptSystem.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.MapScript.MapScriptSystem.PostLoad(Sadk.Engine.Simulation.SaveLoad load)
+System.Void Core.Game.MapScript.MapScriptSystem.SacrificeExecute(System.Int32 definitionId)
 System.Void Core.Game.MapScript.MapScriptSystem.Save(Sadk.Engine.Simulation.SaveWriter w)
 override System.Void Core.Game.MapScript.MapScriptSystem.Build(Sadk.Engine.Simulation.WorldBuildPhase phase, Sadk.Engine.Simulation.WorldBuild build)
 override System.Void Core.Game.MapScript.MapScriptSystem.Start(Sadk.Engine.Simulation.MatchSetup setup)
@@ -2158,7 +2173,16 @@ System.ValueTuple<Core.Game.Settlers.Soldier, Sadk.Engine.Registry.RegistryEntry
 System.Void Core.Game.Military.IGarrisonPolicy.Captured(in Core.Game.Military.GarrisonContext g, Core.Game.Settlers.Soldier capturer)
 type interface Core.Game.Military.IGroupSuperiorityRule [Slot("military.groupSuperiority")]
 System.Double Core.Game.Military.IGroupSuperiorityRule.Superiority(in Core.Game.Military.GroupSuperiorityQuery query)
-type interface Core.Game.Military.IMilitarySacrifices
+type interface Core.Game.Military.IMilitaryAi [Service("military.ai")]
+default System.Void Core.Game.Military.IMilitaryAi.FightCreated(Core.Game.Military.Fight fight)
+default System.Void Core.Game.Military.IMilitaryAi.FightRemoved(Core.Game.Military.Fight fight)
+default System.Void Core.Game.Military.IMilitaryAi.RecordFight(Core.Game.Military.Fight fight)
+type interface Core.Game.Military.IMilitaryNavy [Service("military.navy")]
+default Sadk.Engine.Simulation.MapPos Core.Game.Military.IMilitaryNavy.ShipTargetHarbourCell(Sadk.Engine.Simulation.EntityId ship)
+default System.Void Core.Game.Military.IMilitaryNavy.FightDeleted(Core.Game.Military.Fight fight)
+default System.Void Core.Game.Military.IMilitaryNavy.LinkMilitarySoldier(Core.Game.Settlers.Soldier soldier, Sadk.Engine.Simulation.EntityId ship)
+default System.Void Core.Game.Military.IMilitaryNavy.UnlinkMilitarySoldier(Core.Game.Settlers.Soldier soldier)
+type interface Core.Game.Military.IMilitarySacrifices [Service("military.sacrifices")]
 System.Boolean Core.Game.Military.IMilitarySacrifices.CinematicActive { get; }
 System.Boolean Core.Game.Military.IMilitarySacrifices.IsPeaceTime(System.Int32 player)
 default System.Single Core.Game.Military.IMilitarySacrifices.ArcherAttackSpeedFactor(System.Int32 player)
@@ -2600,6 +2624,9 @@ type interface Core.Game.Navy.IShipFerry [Slot("shipFerry", Pieces = true)]
 Core.Game.Navy.DockingPosition? Core.Game.Navy.IShipFerry.FindDock(in Core.Game.Navy.FerryContext c, Core.Game.Navy.HarbourExit exit)
 System.ValueTuple<Core.Game.Navy.Harbour, Core.Game.Navy.ShipRoute>? Core.Game.Navy.IShipFerry.FindHomeRoute(in Core.Game.Navy.FerryContext c)
 System.Void Core.Game.Navy.IShipFerry.Update(in Core.Game.Navy.FerryContext c)
+type interface Core.Game.Navy.IVillageNavy [Service("village.navy")]
+System.ValueTuple<System.Single, System.Single>? Core.Game.Navy.IVillageNavy.SiteShip(Core.Game.Village.Building site)
+System.Void Core.Game.Navy.IVillageNavy.ShipSiteRemoved(Core.Game.Village.Building site)
 type record struct Core.Game.Navy.MapShip : System.IEquatable<Core.Game.Navy.MapShip>
 Core.Game.Navy.MapShip.ctor(System.Int32 Slot, Sadk.Engine.Simulation.MapPos Cell)
 Sadk.Engine.Simulation.MapPos Core.Game.Navy.MapShip.Cell { get; init; }
@@ -5542,6 +5569,10 @@ virtual System.Int32 Core.Game.Sacrifices.CoreGameSacrificeResearch.ResearchStat
 type class Core.Game.Sacrifices.CoreGameSacrificeStart : Core.Game.Sacrifices.ISacrificeStartRule [SlotImplementation()]
 Core.Game.Sacrifices.CoreGameSacrificeStart.ctor()
 virtual System.Int32 Core.Game.Sacrifices.CoreGameSacrificeStart.CanStart(in Core.Game.Sacrifices.SacrificeStartQuery q)
+type class Core.Game.Sacrifices.CoreGameSacrificeTargets : Core.Game.Sacrifices.ISacrificeTargetRule [SlotImplementation()]
+Core.Game.Sacrifices.CoreGameSacrificeTargets.ctor()
+static System.Boolean Core.Game.Sacrifices.CoreGameSacrificeTargets.Original(Sadk.Engine.Content.SacrificeDef def, System.Int32 owner, System.Int32 candidate, System.Boolean isEnemy)
+virtual System.Boolean Core.Game.Sacrifices.CoreGameSacrificeTargets.MayTarget(in Core.Game.Sacrifices.SacrificeTargetQuery q)
 type sealed class Core.Game.Sacrifices.CoreGameShipSpeedModifier : Core.Game.Sacrifices.RaisedPercentModifier, Core.Game.Sacrifices.ISacrificeModifier [SlotImplementation("sacrifice.shipSpeed")]
 Core.Game.Sacrifices.CoreGameShipSpeedModifier.ctor()
 override System.Int32 Core.Game.Sacrifices.CoreGameShipSpeedModifier.Id { get; }
@@ -5598,12 +5629,20 @@ type interface Core.Game.Sacrifices.ISacrificeModifier [Slot("sacrifice.modifier
 System.Int32 Core.Game.Sacrifices.ISacrificeModifier.Id { get; }
 System.Void Core.Game.Sacrifices.ISacrificeModifier.Hostile(ref Core.Game.Sacrifices.SacrificeModifierValue value, System.Int32 arg1)
 System.Void Core.Game.Sacrifices.ISacrificeModifier.Own(ref Core.Game.Sacrifices.SacrificeModifierValue value, System.Int32 arg1)
+type interface Core.Game.Sacrifices.ISacrificeNavy [Service("sacrifice.navy")]
+System.Collections.Generic.IReadOnlyList<System.ValueTuple<Sadk.Engine.Simulation.EntityId, Sadk.Engine.Simulation.MapPos>> Core.Game.Sacrifices.ISacrificeNavy.CompletedShipsOf(System.Int32 player)
+System.Collections.Generic.IReadOnlyList<System.ValueTuple<Sadk.Engine.Simulation.EntityId, Sadk.Engine.Simulation.MapPos>> Core.Game.Sacrifices.ISacrificeNavy.Harbours()
+System.Void Core.Game.Sacrifices.ISacrificeNavy.ScheduleSinking(Sadk.Engine.Simulation.EntityId ship)
 type interface Core.Game.Sacrifices.ISacrificeOrderRule [Slot("sacrifice.order")]
 System.Int32 Core.Game.Sacrifices.ISacrificeOrderRule.CanOrder(in Core.Game.Sacrifices.SacrificeOrderQuery q)
 type interface Core.Game.Sacrifices.ISacrificeResearchRule [Slot("sacrifice.research")]
 System.Int32 Core.Game.Sacrifices.ISacrificeResearchRule.ResearchState(in Core.Game.Sacrifices.SacrificeResearchQuery q)
+type interface Core.Game.Sacrifices.ISacrificeScript [Service("sacrifice.script")]
+System.Void Core.Game.Sacrifices.ISacrificeScript.SacrificeExecute(System.Int32 definitionId)
 type interface Core.Game.Sacrifices.ISacrificeStartRule [Slot("sacrifice.start")]
 System.Int32 Core.Game.Sacrifices.ISacrificeStartRule.CanStart(in Core.Game.Sacrifices.SacrificeStartQuery q)
+type interface Core.Game.Sacrifices.ISacrificeTargetRule [Slot("sacrifice.targets")]
+System.Boolean Core.Game.Sacrifices.ISacrificeTargetRule.MayTarget(in Core.Game.Sacrifices.SacrificeTargetQuery q)
 type abstract class Core.Game.Sacrifices.InversePercentModifier : Core.Game.Sacrifices.SacrificeModifierKind, Core.Game.Sacrifices.ISacrificeModifier
 override System.Void Core.Game.Sacrifices.InversePercentModifier.Hostile(ref Core.Game.Sacrifices.SacrificeModifierValue value, System.Int32 arg1)
 protected Core.Game.Sacrifices.InversePercentModifier.ctor()
@@ -5804,6 +5843,7 @@ Core.Game.Sacrifices.ISacrificeAbortRule Core.Game.Sacrifices.SacrificeSystem.Ab
 Core.Game.Sacrifices.ISacrificeOrderRule Core.Game.Sacrifices.SacrificeSystem.OrderRule { get; }
 Core.Game.Sacrifices.ISacrificeResearchRule Core.Game.Sacrifices.SacrificeSystem.ResearchRule { get; }
 Core.Game.Sacrifices.ISacrificeStartRule Core.Game.Sacrifices.SacrificeSystem.StartRule { get; }
+Core.Game.Sacrifices.ISacrificeTargetRule? Core.Game.Sacrifices.SacrificeSystem.TargetRule { get; }
 Core.Game.Sacrifices.RunningSacrifice? Core.Game.Sacrifices.SacrificeSystem.ActiveOf(Core.Game.Village.Building b)
 Core.Game.Sacrifices.RunningSacrifice? Core.Game.Sacrifices.SacrificeSystem.FindRunning(Sadk.Engine.Simulation.EntityId id)
 Core.Game.Sacrifices.SacrificeModifierSet Core.Game.Sacrifices.SacrificeSystem.ModifierKinds { get; }
@@ -5812,10 +5852,12 @@ Core.Game.Sacrifices.SacrificePlayerData Core.Game.Sacrifices.SacrificeSystem.Pl
 Core.Game.Sacrifices.SacrificeSystem.ctor()
 Sadk.Engine.Registry.RegistryEntry? Core.Game.Sacrifices.SacrificeSystem.Definition(System.Int32 id)
 System.Boolean Core.Game.Sacrifices.SacrificeSystem.CinematicActive { get; }
+System.Boolean Core.Game.Sacrifices.SacrificeSystem.HasTarget(System.Int32 owner, Sadk.Engine.Registry.RegistryEntry entry, Sadk.Engine.Content.SacrificeDef def)
 System.Boolean Core.Game.Sacrifices.SacrificeSystem.Initialized { get; }
 System.Boolean Core.Game.Sacrifices.SacrificeSystem.IsPeaceTime(System.Int32 player)
 System.Boolean Core.Game.Sacrifices.SacrificeSystem.IsResearched(System.Int32 player, Sadk.Engine.Registry.RegistryEntry definition)
 System.Boolean Core.Game.Sacrifices.SacrificeSystem.IsSacrificeBuilding(Core.Game.Village.Building b)
+System.Boolean Core.Game.Sacrifices.SacrificeSystem.MayTarget(System.Int32 owner, Sadk.Engine.Registry.RegistryEntry entry, System.Int32 candidate)
 System.Boolean Core.Game.Sacrifices.SacrificeSystem.Paused { get; }
 System.Boolean Core.Game.Sacrifices.SacrificeSystem.SacrificeStarted(System.Int32 player, System.Int32 defId)
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.RunningSacrificeInfo> Core.Game.Sacrifices.SacrificeSystem.IncomingOf(System.Int32 player)
@@ -5879,6 +5921,16 @@ override System.Void Core.Game.Sacrifices.SacrificeSystem.WriteState(Sadk.Engine
 static System.Boolean Core.Game.Sacrifices.SacrificeSystem.IsAutomaticClass(Sadk.Engine.Content.BuildingDef d)
 static System.Int32 Core.Game.Sacrifices.SacrificeSystem.OneShotTypeAbove { get; }
 static System.Int32 Core.Game.Sacrifices.SacrificeSystem.RevealMapRadius { get; }
+type abstract class Core.Game.Sacrifices.SacrificeTargetLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Sacrifices.ISacrificeTargetRule>, Core.Game.Sacrifices.ISacrificeTargetRule
+protected Core.Game.Sacrifices.SacrificeTargetLayer.ctor(Core.Game.Sacrifices.ISacrificeTargetRule below)
+virtual System.Boolean Core.Game.Sacrifices.SacrificeTargetLayer.MayTarget(in Core.Game.Sacrifices.SacrificeTargetQuery q)
+type record struct Core.Game.Sacrifices.SacrificeTargetQuery : System.IEquatable<Core.Game.Sacrifices.SacrificeTargetQuery>
+Core.Game.Sacrifices.SacrificeTargetQuery.ctor(Sadk.Engine.Registry.RegistryEntry Entry, Sadk.Engine.Content.SacrificeDef Def, System.Int32 Owner, System.Int32 Candidate, System.Boolean IsEnemy)
+Sadk.Engine.Content.SacrificeDef Core.Game.Sacrifices.SacrificeTargetQuery.Def { get; init; }
+Sadk.Engine.Registry.RegistryEntry Core.Game.Sacrifices.SacrificeTargetQuery.Entry { get; init; }
+System.Boolean Core.Game.Sacrifices.SacrificeTargetQuery.IsEnemy { get; init; }
+System.Int32 Core.Game.Sacrifices.SacrificeTargetQuery.Candidate { get; init; }
+System.Int32 Core.Game.Sacrifices.SacrificeTargetQuery.Owner { get; init; }
 type class Core.Game.Sacrifices.ShipSpeedEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("sacrifice.shipSpeed")]
 Core.Game.Sacrifices.ShipSpeedEffect.ctor()
 type class Core.Game.Sacrifices.SoldierArmorEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("sacrifice.soldierArmor")]
@@ -6030,23 +6082,70 @@ virtual System.Boolean Core.Game.Settlers.HomelessSettler.AfterStray(in Core.Gam
 virtual System.Boolean Core.Game.Settlers.HomelessSettler.OnNoHome(in Core.Game.Settlers.NoHomeContext c)
 type interface Core.Game.Settlers.IBuilderFinishedRule [Slot("construction.builderFinished")]
 System.Void Core.Game.Settlers.IBuilderFinishedRule.Finish(in Core.Game.Settlers.BuilderFinishedQuery query)
+type interface Core.Game.Settlers.ICarrierJobs [Service("settlers.carrierJobs")]
+Sadk.Engine.Simulation.MapPos Core.Game.Settlers.ICarrierJobs.WaitingCell(Core.Game.Settlers.Carrier carrier)
+System.Boolean Core.Game.Settlers.ICarrierJobs.HoldsDeliverablePackage(Core.Game.Settlers.Carrier carrier)
+System.Void Core.Game.Settlers.ICarrierJobs.ReleaseLinks(Core.Game.Settlers.Carrier carrier)
+System.Void Core.Game.Settlers.ICarrierJobs.UpdateDropOff(Core.Game.Settlers.Carrier carrier)
+System.Void Core.Game.Settlers.ICarrierJobs.UpdateStreetTransport(Core.Game.Settlers.Carrier carrier)
+default System.Void Core.Game.Settlers.ICarrierJobs.Destroyed(Core.Game.Settlers.Carrier carrier)
+type interface Core.Game.Settlers.IConstructorJobs [Service("settlers.constructorJobs")]
+Sadk.Engine.Simulation.MapPos Core.Game.Settlers.IConstructorJobs.SiteFlagCell(Core.Game.Settlers.Constructor builder)
+System.Void Core.Game.Settlers.IConstructorJobs.Update(Core.Game.Settlers.Constructor builder)
 type interface Core.Game.Settlers.IHomelessSettler [Slot("homelessSettler", Pieces = true)]
 System.Boolean Core.Game.Settlers.IHomelessSettler.AfterStray(in Core.Game.Settlers.NoHomeContext c)
 System.Boolean Core.Game.Settlers.IHomelessSettler.OnNoHome(in Core.Game.Settlers.NoHomeContext c)
+type interface Core.Game.Settlers.ISettlerBuildings [Service("settlers.buildings")]
+Sadk.Engine.Simulation.EntityId Core.Game.Settlers.ISettlerBuildings.FlagOfBuilding(Sadk.Engine.Simulation.EntityId building)
+System.Int32 Core.Game.Settlers.ISettlerBuildings.EntranceDirection(Sadk.Engine.Simulation.EntityId building)
 type interface Core.Game.Settlers.ISettlerClass [Slot("settlerClass", Pieces = true)]
 Core.Game.Settlers.Settler Core.Game.Settlers.ISettlerClass.Create(in Core.Game.Settlers.SettlerInit init)
 default System.Boolean Core.Game.Settlers.ISettlerClass.AlwaysLeavesBuilding { get; }
 default System.Boolean Core.Game.Settlers.ISettlerClass.LeavesBuilding { get; }
 type interface Core.Game.Settlers.ISettlerHomeRule [Slot("settlers.home")]
 Core.Game.Settlers.HomeBuilding Core.Game.Settlers.ISettlerHomeRule.Find(in Core.Game.Settlers.SettlerHomeQuery query)
-type interface Core.Game.Settlers.ISettlerHomes
+type interface Core.Game.Settlers.ISettlerHomes [Service("settlers.homes")]
 Core.Game.Settlers.HomeBuilding Core.Game.Settlers.ISettlerHomes.FindNearest(System.Int32 player, Sadk.Engine.Simulation.MapPos pos, Core.Game.Settlers.HomeList list, System.Int32 maxDistance, Core.Game.Settlers.HomeSearch mode)
 Core.Game.Settlers.HomeBuilding Core.Game.Settlers.ISettlerHomes.Resolve(Sadk.Engine.Simulation.EntityId building)
 System.Boolean Core.Game.Settlers.ISettlerHomes.CanAcceptSettler(Sadk.Engine.Simulation.MapPos cell, Core.Game.Settlers.Settler settler)
 System.Void Core.Game.Settlers.ISettlerHomes.OnSettlerEntered(Sadk.Engine.Simulation.EntityId building, Core.Game.Settlers.Settler settler)
 System.Void Core.Game.Settlers.ISettlerHomes.UnlinkHome(Core.Game.Settlers.Settler settler)
+type interface Core.Game.Settlers.ISettlerShips [Service("settlers.ships")]
+System.Void Core.Game.Settlers.ISettlerShips.UnlinkShipConstructor(Core.Game.Settlers.Constructor builder)
+type interface Core.Game.Settlers.ISettlerStreets [Service("settlers.streets")]
+Core.Game.Settlers.Kernels.IFlagQueue? Core.Game.Settlers.ISettlerStreets.FlagQueue { get; }
+Core.Game.Settlers.Kernels.IStreetNetwork? Core.Game.Settlers.ISettlerStreets.StreetsOf(System.Int32 player)
+Sadk.Engine.Simulation.EntityId Core.Game.Settlers.ISettlerStreets.OwnFlagAt(System.Int32 player, Sadk.Engine.Simulation.MapPos cell)
+Sadk.Engine.Simulation.MapPos Core.Game.Settlers.ISettlerStreets.FindNearestFlagWithLink(System.Int32 player, Sadk.Engine.Simulation.MapPos pos, Sadk.Engine.Simulation.EntityId flag)
+type interface Core.Game.Settlers.ISettlerTransport [Service("settlers.transport")]
+System.Void Core.Game.Settlers.ISettlerTransport.DiscardPackage(Core.Game.Settlers.Settler settler)
+type interface Core.Game.Settlers.ISettlerWorkplaces [Service("settlers.workplaces")]
+System.Void Core.Game.Settlers.ISettlerWorkplaces.SettlerDestroyed(Core.Game.Settlers.Settler settler)
+type interface Core.Game.Settlers.ISoldierJobs [Service("settlers.soldierJobs")]
+System.Boolean Core.Game.Settlers.ISoldierJobs.HasLinks(Core.Game.Settlers.Soldier soldier)
+System.Boolean Core.Game.Settlers.ISoldierJobs.TryCompleteOrderAtCurrentPos(Core.Game.Settlers.Soldier soldier)
+System.Void Core.Game.Settlers.ISoldierJobs.ReleaseHomeAndProjectiles(Core.Game.Settlers.Soldier soldier)
+System.Void Core.Game.Settlers.ISoldierJobs.ReleaseLinks(Core.Game.Settlers.Soldier soldier)
+System.Void Core.Game.Settlers.ISoldierJobs.Update(Core.Game.Settlers.Soldier soldier)
+default System.Boolean Core.Game.Settlers.ISoldierJobs.CinematicActive { get; }
+default System.Void Core.Game.Settlers.ISoldierJobs.Destroyed(Core.Game.Settlers.Soldier soldier)
+default System.Void Core.Game.Settlers.ISoldierJobs.Explore(Core.Game.Settlers.Soldier soldier, Sadk.Engine.Simulation.MapPos previousCell)
+default System.Void Core.Game.Settlers.ISoldierJobs.UpdateRegeneration(Core.Game.Settlers.Soldier soldier)
+type interface Core.Game.Settlers.ISpecialistJobs [Service("settlers.specialistJobs")]
+Sadk.Engine.Simulation.MapPos Core.Game.Settlers.ISpecialistJobs.TargetFlagCell(Core.Game.Settlers.Specialist scholar)
+System.Boolean Core.Game.Settlers.ISpecialistJobs.StartDigging(Core.Game.Settlers.Specialist scholar)
+System.Void Core.Game.Settlers.ISpecialistJobs.ReleaseLinks(Core.Game.Settlers.Specialist scholar)
+System.Void Core.Game.Settlers.ISpecialistJobs.Update(Core.Game.Settlers.Specialist scholar)
 type interface Core.Game.Settlers.IStepSpeedRule [Slot("movement.stepSpeed")]
 Core.Game.Settlers.StepSpeed Core.Game.Settlers.IStepSpeedRule.Step(in Core.Game.Settlers.StepSpeedQuery query)
+type interface Core.Game.Settlers.IWorkerJobs [Service("settlers.workerJobs")]
+Core.Game.Settlers.Kernels.Movie Core.Game.Settlers.IWorkerJobs.CreateLeaveFromIdle(Core.Game.Settlers.Worker worker)
+Sadk.Engine.Simulation.MapPos Core.Game.Settlers.IWorkerJobs.WorkCell(Core.Game.Settlers.Worker worker)
+Sadk.Engine.Simulation.MapPos Core.Game.Settlers.IWorkerJobs.WorkplaceFlagCell(Core.Game.Settlers.Worker worker)
+System.Boolean Core.Game.Settlers.IWorkerJobs.IsAtIdlePosition(Core.Game.Settlers.Worker worker)
+System.Void Core.Game.Settlers.IWorkerJobs.ChooseNextWork(Core.Game.Settlers.Worker worker)
+System.Void Core.Game.Settlers.IWorkerJobs.ReleaseLinks(Core.Game.Settlers.Worker worker)
+System.Void Core.Game.Settlers.IWorkerJobs.Update(Core.Game.Settlers.Worker worker)
 override System.Boolean Core.Game.Settlers.IdleWalk.Start()
 override System.Boolean Core.Game.Settlers.IdleWalk.Update()
 type static class Core.Game.Settlers.Kernels.ActionKinds
@@ -6518,15 +6617,28 @@ override System.Boolean Core.Game.Settlers.Stray.Start()
 override System.Boolean Core.Game.Settlers.Stray.Update()
 override System.Void Core.Game.Settlers.Stray.Load(Sadk.Engine.Simulation.SaveReader r)
 override System.Void Core.Game.Settlers.Stray.Save(Sadk.Engine.Simulation.SaveWriter w)
+Sadk.Engine.Simulation.MapPos Core.Game.Settlers.VillageConstructorJobs.SiteFlagCell(Core.Game.Settlers.Constructor builder)
+System.Void Core.Game.Settlers.VillageConstructorJobs.Update(Core.Game.Settlers.Constructor builder)
 Core.Game.Entities.Deposit? Core.Game.Settlers.VillageGathererJobs.LinkedDeposit(Core.Game.Settlers.Worker w)
 Core.Game.Settlers.GathererMovies? Core.Game.Settlers.VillageGathererJobs.GatherersOf(Core.Game.Settlers.Worker w)
 System.Void Core.Game.Settlers.VillageGathererJobs.RegisterProductionEvent(Core.Game.Village.Building b, System.Int32 events = 1)
 System.Void Core.Game.Settlers.VillageGathererJobs.Stamp(Core.Game.Settlers.Worker w)
 System.Void Core.Game.Settlers.VillageGathererJobs.UnlinkDeposit(Core.Game.Village.Building b, Core.Game.Entities.Deposit d)
+Sadk.Engine.Simulation.MapPos Core.Game.Settlers.VillageScholarJobs.TargetFlagCell(Core.Game.Settlers.Specialist scholar)
+System.Boolean Core.Game.Settlers.VillageScholarJobs.StartDigging(Core.Game.Settlers.Specialist scholar)
 System.Boolean Core.Game.Settlers.VillageScholarJobs.TryStartDigging(Core.Game.Settlers.Worker w)
 System.Boolean Core.Game.Settlers.VillageScholarJobs.UpdateDigging(Core.Game.Settlers.Worker w)
+System.Void Core.Game.Settlers.VillageScholarJobs.ReleaseLinks(Core.Game.Settlers.Specialist scholar)
+System.Void Core.Game.Settlers.VillageScholarJobs.Update(Core.Game.Settlers.Specialist scholar)
+Core.Game.Settlers.Kernels.Movie Core.Game.Settlers.VillageWorkerJobs.CreateLeaveFromIdle(Core.Game.Settlers.Worker worker)
 Core.Game.Settlers.WorkerMovies Core.Game.Settlers.VillageWorkerJobs.MoviesOf(Core.Game.Settlers.Worker w)
+Sadk.Engine.Simulation.MapPos Core.Game.Settlers.VillageWorkerJobs.WorkCell(Core.Game.Settlers.Worker worker)
+Sadk.Engine.Simulation.MapPos Core.Game.Settlers.VillageWorkerJobs.WorkplaceFlagCell(Core.Game.Settlers.Worker worker)
+System.Boolean Core.Game.Settlers.VillageWorkerJobs.IsAtIdlePosition(Core.Game.Settlers.Worker worker)
 System.Boolean Core.Game.Settlers.VillageWorkerJobs.TryStartCatapultAttack(Core.Game.Settlers.Worker worker, Core.Game.Village.Building b, Core.Game.Settlers.WorkerMovies movies)
+System.Void Core.Game.Settlers.VillageWorkerJobs.ChooseNextWork(Core.Game.Settlers.Worker worker)
+System.Void Core.Game.Settlers.VillageWorkerJobs.ReleaseLinks(Core.Game.Settlers.Worker worker)
+System.Void Core.Game.Settlers.VillageWorkerJobs.Update(Core.Game.Settlers.Worker worker)
 override System.Boolean Core.Game.Settlers.WaitForPackage.Start()
 override System.Boolean Core.Game.Settlers.WaitForPackage.Update()
 override System.Void Core.Game.Settlers.WaitForPackage.Load(Sadk.Engine.Simulation.SaveReader r)
@@ -6759,6 +6871,19 @@ Core.Game.Transport.Package? Core.Game.Transport.IPackageChooser.ChooseExchange(
 Core.Game.Transport.Package? Core.Game.Transport.IPackageChooser.ChooseOnStreet(in Core.Game.Transport.StreetChoiceContext choice)
 type interface Core.Game.Transport.IReturnDepot [Slot("returnDepot", Pieces = true)]
 Core.Game.Village.Building? Core.Game.Transport.IReturnDepot.Choose(in Core.Game.Transport.ReturnDepotContext choice)
+type interface Core.Game.Transport.ITransportVillage [Service("transport.village")]
+Core.Game.Settlers.Carrier? Core.Game.Transport.ITransportVillage.SpawnCarrier(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry carrierGood)
+Core.Game.Village.Building? Core.Game.Transport.ITransportVillage.BuildingById(Sadk.Engine.Simulation.EntityId id)
+Core.Game.Work.IWorkBehaviour Core.Game.Transport.ITransportVillage.WorkOf(Core.Game.Village.Building b)
+System.Boolean Core.Game.Transport.ITransportVillage.IsGoodFlagEnabled(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good)
+System.Boolean Core.Game.Transport.ITransportVillage.IsReadyToSpawn(Core.Game.Village.Building b)
+System.Collections.Generic.IReadOnlyList<Core.Game.Village.Building> Core.Game.Transport.ITransportVillage.Depots { get; }
+System.Int32 Core.Game.Transport.ITransportVillage.SpawnCooldown(Core.Game.Village.Building b)
+System.Void Core.Game.Transport.ITransportVillage.AddToStock(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good)
+System.Void Core.Game.Transport.ITransportVillage.CollectGoods(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good)
+System.Void Core.Game.Transport.ITransportVillage.LinkSettlerToDepot(Core.Game.Village.Building b, Sadk.Engine.Simulation.EntityId carrier)
+System.Void Core.Game.Transport.ITransportVillage.TakeFromStock(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good)
+System.Void Core.Game.Transport.ITransportVillage.UnlinkSettlerFromDepot(Core.Game.Village.Building b, Sadk.Engine.Simulation.EntityId carrier)
 System.Boolean Core.Game.Transport.Kernels.FlagStacks<TPackage>.HasOverflowRoom { get; }
 System.Collections.Generic.IReadOnlyList<TPackage> Core.Game.Transport.Kernels.FlagStacks<TPackage>.Overflow { get; }
 System.Int32 Core.Game.Transport.Kernels.FlagStacks<TPackage>.OverflowCapacity { get; set; }
@@ -7289,6 +7414,8 @@ System.Collections.Generic.IReadOnlyList<System.ValueTuple<Sadk.Engine.Registry.
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<Sadk.Engine.Registry.RegistryEntry, System.Int32>> Core.Game.Village.GoodsSpilled.Placed { get; init; }
 System.Int32 Core.Game.Village.GoodsSpilled.Owner { get; init; }
 override System.Type Core.Game.Village.GoodsSpilled.EqualityContract { protected get; }
+type interface Core.Game.Village.IAnimalRemover [Service("village.animalRemover")]
+System.Void Core.Game.Village.IAnimalRemover.RemoveAllAnimalsAt(Sadk.Engine.Simulation.MapPos cell)
 type interface Core.Game.Village.ILevelPlotRule [Slot("village.levelPlot")]
 System.Boolean Core.Game.Village.ILevelPlotRule.LevelsNeighbours(in Core.Game.Village.LevelPlotQuery query)
 type interface Core.Game.Village.IMustEatRule [Slot("production.mustEat")]
@@ -7310,6 +7437,17 @@ System.Boolean Core.Game.Village.ISettlerOrders.CanSupply(in Core.Game.Village.O
 System.Void Core.Game.Village.ISettlerOrders.Deliver(in Core.Game.Village.OrderContext c, Sadk.Engine.Simulation.EntityId settler, Core.Game.Village.Orders.SettlerOrder order)
 type interface Core.Game.Village.IUpgradeTargetRule [Slot("village.upgradeTarget")]
 Sadk.Engine.Registry.RegistryEntry? Core.Game.Village.IUpgradeTargetRule.Target(in Core.Game.Village.UpgradeTargetQuery q)
+type interface Core.Game.Village.IVillageBatchEditing [Service("village.batchEditing")]
+System.Boolean Core.Game.Village.IVillageBatchEditing.IsBatchEditing(System.Int32 owner, Sadk.Engine.Content.BuildingDef type)
+type interface Core.Game.Village.IVillageSacrifices [Service("village.sacrifices")]
+System.Boolean Core.Game.Village.IVillageSacrifices.CinematicActive { get; }
+System.Int32 Core.Game.Village.IVillageSacrifices.CornDoublingFlag(System.Int32 player)
+System.Int32 Core.Game.Village.IVillageSacrifices.MinerNeedNoFoodFlag(System.Int32 player)
+System.Int32 Core.Game.Village.IVillageSacrifices.TerritoryBonus(System.Int32 player)
+System.Single Core.Game.Village.IVillageSacrifices.ProductionSpeedFactor(System.Int32 player)
+System.Single Core.Game.Village.IVillageSacrifices.WorkerPauseFactor(System.Int32 player)
+System.Void Core.Game.Village.IVillageSacrifices.OnBuildingDestroyed(Core.Game.Village.Building b)
+System.Void Core.Game.Village.IVillageSacrifices.UpdateBuilding(Core.Game.Village.Building b)
 type record struct Core.Game.Village.Kernels.BuffInputs : System.IEquatable<Core.Game.Village.Kernels.BuffInputs>
 Core.Game.Sacrifices.SacrificeModifierSet Core.Game.Village.Kernels.BuffInputs.Modifiers { get; }
 Core.Game.Village.Kernels.BuffInputs.ctor(Core.Game.Sacrifices.SacrificeModifierSet modifiers, Sadk.Engine.Simulation.ISacrificesView sacrifices, System.Int32 owner, System.Boolean activeMilitary, Sadk.Engine.Simulation.IProductAmountRule? productAmount = null)
@@ -7640,7 +7778,9 @@ static Sadk.Engine.Simulation.CommandResult Core.Game.Village.VillageCommandChec
 static Sadk.Engine.Simulation.CommandResult Core.Game.Village.VillageCommandChecks.Owned(Sadk.Engine.Simulation.CommandContext ctx, System.Int64 building, out Core.Game.Village.Building found)
 Core.Game.Settlers.HomeBuilding Core.Game.Village.VillageHomes.FindNearest(System.Int32 player, Sadk.Engine.Simulation.MapPos pos, Core.Game.Settlers.HomeList list, System.Int32 maxDistance, Core.Game.Settlers.HomeSearch mode)
 Core.Game.Settlers.HomeBuilding Core.Game.Village.VillageHomes.Resolve(Sadk.Engine.Simulation.EntityId building)
+Sadk.Engine.Simulation.EntityId Core.Game.Village.VillageHomes.FlagOfBuilding(Sadk.Engine.Simulation.EntityId building)
 System.Boolean Core.Game.Village.VillageHomes.CanAcceptSettler(Sadk.Engine.Simulation.MapPos cell, Core.Game.Settlers.Settler settler)
+System.Int32 Core.Game.Village.VillageHomes.EntranceDirection(Sadk.Engine.Simulation.EntityId building)
 System.Void Core.Game.Village.VillageHomes.OnSettlerEntered(Sadk.Engine.Simulation.EntityId building, Core.Game.Settlers.Settler settler)
 System.Void Core.Game.Village.VillageHomes.UnlinkHome(Core.Game.Settlers.Settler settler)
 type static class Core.Game.Village.VillageNames
@@ -7860,7 +8000,19 @@ static System.Int32 Core.Game.Village.VillageSystem.OrderStockScoreFactor { get;
 static System.Int32 Core.Game.Village.VillageSystem.SearchCounterLimit { get; }
 static System.String Core.Game.Village.VillageSystem.CycleNameOf(Sadk.Engine.Content.BuildingDef type)
 static System.UInt64 Core.Game.Village.VillageSystem.Unique(Core.Game.Village.Building b)
+Core.Game.Settlers.Carrier? Core.Game.Village.VillageTransport.SpawnCarrier(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry carrierGood)
+Core.Game.Village.Building? Core.Game.Village.VillageTransport.BuildingById(Sadk.Engine.Simulation.EntityId id)
+Core.Game.Work.IWorkBehaviour Core.Game.Village.VillageTransport.WorkOf(Core.Game.Village.Building b)
+System.Boolean Core.Game.Village.VillageTransport.IsGoodFlagEnabled(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good)
+System.Boolean Core.Game.Village.VillageTransport.IsReadyToSpawn(Core.Game.Village.Building b)
+System.Int32 Core.Game.Village.VillageTransport.SpawnCooldown(Core.Game.Village.Building b)
+System.Void Core.Game.Village.VillageTransport.AddToStock(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good)
+System.Void Core.Game.Village.VillageTransport.CollectGoods(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good)
+System.Void Core.Game.Village.VillageTransport.LinkSettlerToDepot(Core.Game.Village.Building b, Sadk.Engine.Simulation.EntityId carrier)
+System.Void Core.Game.Village.VillageTransport.TakeFromStock(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good)
+System.Void Core.Game.Village.VillageTransport.UnlinkSettlerFromDepot(Core.Game.Village.Building b, Sadk.Engine.Simulation.EntityId carrier)
 System.Int32 Core.Game.Village.VillageUpgrades.GetUpgradeBlockReason(Sadk.Engine.Simulation.EntityId building)
+System.Void Core.Game.Village.VillageWorkplaces.SettlerDestroyed(Core.Game.Settlers.Settler settler)
 type sealed class Core.Game.Village.WareRequests : Core.Game.Village.Kernels.IWareRequests
 System.Boolean Core.Game.Village.WareRequests.CancelRequest(Sadk.Engine.Registry.RegistryEntry good)
 System.Boolean Core.Game.Village.WareRequests.CancelUnassigned(Sadk.Engine.Registry.RegistryEntry good)
@@ -12278,6 +12430,7 @@ System.String Sadk.Engine.Content.SacrificeDef.GfxName { get; set; } [Presentati
 System.String Sadk.Engine.Content.SacrificeDef.IconRegion { get; set; } [OmitWhenEmpty(), Presentation()]
 System.String Sadk.Engine.Content.SacrificeDef.IconTexture { get; set; } [OmitWhenEmpty(), Presentation()]
 System.String Sadk.Engine.Content.SacrificeDef.Name { get; set; }
+System.String Sadk.Engine.Content.SacrificeDef.TargetGroup { get; set; } [OmitWhenEmpty()]
 override System.Void Sadk.Engine.Content.SacrificeDef.Validate(Sadk.Engine.Registry.ValidationContext ctx)
 type sealed record Sadk.Engine.Content.SacrificeEffect : System.IEquatable<Sadk.Engine.Content.SacrificeEffect>
 Sadk.Engine.Content.SacrificeEffect.ctor(Sadk.Engine.Content.SacrificeEffectType Type, System.Int32 Arg1, System.Int32 Arg2, System.Int32 Threshold)
@@ -14896,6 +15049,9 @@ System.Int32 Sadk.Engine.Simulation.ScriptUi.Player { get; init; }
 System.String Sadk.Engine.Simulation.ScriptUi.Function { get; init; }
 System.String Sadk.Engine.Simulation.ScriptUi.Text(System.Int32 i)
 override System.Type Sadk.Engine.Simulation.ScriptUi.EqualityContract { protected get; }
+type sealed class Sadk.Engine.Simulation.ServiceAttribute : System.Attribute
+Sadk.Engine.Simulation.ServiceAttribute.ctor(System.String name)
+System.String Sadk.Engine.Simulation.ServiceAttribute.Name { get; }
 Sadk.Engine.Simulation.CommandResult Sadk.Engine.Simulation.SetNetTickLength.Validate(Sadk.Engine.Simulation.CommandContext ctx)
 System.Void Sadk.Engine.Simulation.SetNetTickLength.Execute(Sadk.Engine.Simulation.CommandContext ctx)
 type sealed record Sadk.Engine.Simulation.SettlerLookChanged : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.SettlerLookChanged>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
@@ -15243,8 +15399,10 @@ System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.W
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.MissingMods { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.World.RunWarnings { get; }
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<Sadk.Engine.Simulation.SimSystem, Sadk.Engine.Simulation.SaveSectionAttribute>> Sadk.Engine.Simulation.World.SaveOrder { get; }
+System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.Type, System.String>> Sadk.Engine.Simulation.World.ServiceProviders { get; }
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.UInt32>> Sadk.Engine.Simulation.World.ComputeStateHashes()
 System.Collections.Generic.IReadOnlyList<T> Sadk.Engine.Simulation.World.Capabilities<T>()
+System.Collections.Generic.IReadOnlyList<T> Sadk.Engine.Simulation.World.ServiceOffers<T>()
 System.Int32 Sadk.Engine.Simulation.World.BuiltTick { get; }
 System.Int32 Sadk.Engine.Simulation.World.GuardedThread { get; }
 System.Int32 Sadk.Engine.Simulation.World.Tick { get; }
@@ -15262,6 +15420,8 @@ System.Void Sadk.Engine.Simulation.World.Save(System.IO.Stream stream, Sadk.Engi
 System.Void Sadk.Engine.Simulation.World.UpdateSystems()
 T Sadk.Engine.Simulation.World.System<T>()
 T? Sadk.Engine.Simulation.World.Config<T>(System.String key)
+T? Sadk.Engine.Simulation.World.Service<T>()
+T? Sadk.Engine.Simulation.World.ServiceBelow<T>(T self)
 TView? Sadk.Engine.Simulation.World.View<TView>()
 const System.String Sadk.Engine.Simulation.World.HeadPart = "world"
 static Sadk.Engine.Simulation.World Sadk.Engine.Simulation.World.Load(Sadk.Engine.Simulation.SimulationCatalog catalog, Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.SaveGame save)

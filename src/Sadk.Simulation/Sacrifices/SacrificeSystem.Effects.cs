@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Map;
 using Core.Game.MapScript;
 using Core.Game.Navy;
@@ -16,6 +17,8 @@ namespace Core.Game.Sacrifices;
 /// system in tick order that implements it (<see cref="NavySystem"/>); without one (a mod that removes the navy) the two
 /// effects do nothing but set their fired bit.
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("sacrifice.navy")]
 public interface ISacrificeNavy
 {
     /// <summary>
@@ -36,9 +39,11 @@ public interface ISacrificeNavy
 
 /// <summary>
 /// The map script's side of <c>FunctionRunScript</c> (1006, S 005b2410): the script global <c>sacrifice_execute(definition
-/// id)</c> called when a map script is loaded. The sacrifice system uses the first system that implements it
+/// id)</c> called when a map script is loaded. The sacrifice system asks the service <c>sacrifice.script</c>
 /// (<see cref="MapScriptSystem"/>); without one the effect does nothing.
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("sacrifice.script")]
 public interface ISacrificeScript
 {
     /// <summary>

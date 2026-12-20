@@ -92,20 +92,21 @@ public sealed partial class SacrificeTargetPanel : Control
 
     /// <summary>
     /// <see cref="Eligible(IPlayersView, IVictoryView, Func{int, bool}, bool, int)"/> from the match's player roster (the rows
-    /// carry each slot's victory state).
+    /// carry each slot's victory state and its enemies as <c>players.hostility</c> answers, the original's team formula
+    /// S 005be280 in the base game); with <paramref name="mayTarget"/> (a mod's <c>sacrifice.targets</c>) the players it allows
+    /// instead of the enemies.
     /// </summary>
-    public static IReadOnlyList<int> Eligible(PlayerRoster players, Func<int, bool> slotUsed, bool campaign, int local)
+    public static IReadOnlyList<int> Eligible(PlayerRoster players, Func<int, bool> slotUsed, bool campaign, int local,
+        Func<int, bool>? mayTarget = null)
     {
         var result = new List<int>();
         if (!players.IsActive(local)) return result;
-        var me = players.Of(local);
         for (int i = 0; i < 8; i++)
         {
             if (!slotUsed(i) || !players.IsActive(i)) continue;
             var p = players.Of(i);
             if (campaign && p.Name.Length == 0) continue;
-            // Player::IsEnemyOf S 005be280: another index and another team, or no team
-            if (p.Index == me.Index || p.Team == me.Team && p.Team != -1) continue;
+            if (mayTarget is null ? !p.IsEnemyOf(local) : !mayTarget(i)) continue;
             if (p.VictoryState != 0) continue;
             result.Add(i);
         }

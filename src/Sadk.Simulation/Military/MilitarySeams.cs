@@ -14,12 +14,14 @@ namespace Core.Game.Military;
 /// <remarks>
 /// <para>
 /// What the military asks of the systems that are built beside it (military.md §3.9, §4: the spec's seams). Each side is an
-/// interface; the military uses the first system in tick order that implements it, as the village does with its seams.
+/// interface, a named service the military asks the world for once at the start (<see cref="World.Service{T}"/>), as the
+/// village does with its seams.
 /// Without one the military behaves as the original in a world without that subsystem: every factor 1.0, no peace time, no
 /// cinematic, no harbour.
 /// </para>
 /// </remarks>
 [ModApi]
+[Service("military.sacrifices")]
 public interface IMilitarySacrifices
 {
     /// <summary>
@@ -64,6 +66,8 @@ public interface IMilitarySacrifices
 /// one nothing is linked. The questions of a sea attack (which harbour, which ship, how many soldiers) are the sea link's,
 /// <see cref="ISeaLink"/>.
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("military.navy")]
 public interface IMilitaryNavy
 {
     /// <summary>
@@ -93,6 +97,8 @@ public interface IMilitaryNavy
 /// bound and removed with the fight, the fight is recorded in the history at its start. <see cref="ComputerPlayerSystem"/>
 /// implements it; without one nothing happens.
 /// </summary>
+[ModApi(Since = "0.4")]
+[Service("military.ai")]
 public interface IMilitaryAi
 {
     /// <summary>
@@ -114,15 +120,15 @@ public interface IMilitaryAi
 public sealed partial class MilitarySystem
 {
     /// <summary>
-    /// The seams, each the first of the world's systems that implements it (null: none), taken once at the set-up
-    /// (<see cref="Start"/>, when every system of the world exists).
+    /// The seams, each a named service (<see cref="World.Service{T}"/>, null: none), and core.game's navy, taken once at the
+    /// set-up (<see cref="Start"/>, when every system of the world exists).
     /// </summary>
     void ResolveSeams()
     {
-        Sacrifices = World.Systems.OfType<IMilitarySacrifices>().FirstOrDefault();
-        Navy = World.Systems.OfType<IMilitaryNavy>().FirstOrDefault();
-        NavySystem = World.Systems.OfType<NavySystem>().FirstOrDefault();
-        Ai = World.Systems.OfType<IMilitaryAi>().FirstOrDefault();
+        Sacrifices = World.Service<IMilitarySacrifices>();
+        Navy = World.Service<IMilitaryNavy>();
+        NavySystem = World.TryGetSystem<NavySystem>(out var navy) ? navy : null;
+        Ai = World.Service<IMilitaryAi>();
     }
 
     /// <summary>

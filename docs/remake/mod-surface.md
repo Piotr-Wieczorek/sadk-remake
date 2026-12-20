@@ -370,7 +370,7 @@ statistics graph's eight fixed series. The AI's two soldier kinds stay (the deci
 | A11 | `VictoryConditionAttribute.MinimumSides` (default 2, `victory.endless` 0) read by the lobby's gate (`src/Sadk.Client/FreeGame/FreeGameSetup.cs:239`, S 005e77c0) | the original's gate | idea 15 | S |
 | A12 | statistics graph: a series' title, the filter lists a mod's series (`statistics.series`, ids from 8) after the eight (today `Series = 8`, `src/Sadk.Client/Hud/StatisticsPanel.cs:19`) | the eight first | idea 16 | S–M |
 | A13 | `MapScriptSystem.Call(name, args)` marked; the UI-callback names as an open set | — | ideas 9, 14 | S |
-| A14 | rule `sacrifice.targets` (`Def, Owner, Candidate, IsEnemy` → may target) and `SacrificeDef.TargetGroup` (`[OmitWhenEmpty]`); the client's target panel asks the same rule's view | the five enum branches of `SacrificeSystem.Building.cs` | idea 9 | M |
+| A14 | [implemented, 0.4.0: `ISacrificeTargetRule`, `CoreGameSacrificeTargets`, `SacrificeDef.TargetGroup`, `SacrificeSystem.MayTarget`; asked only while layered, by the checks, the automatic start, the start command and the target chooser; the computer players' own choice is api-32's] rule `sacrifice.targets` (`Def, Owner, Candidate, IsEnemy` → may target) and `SacrificeDef.TargetGroup` (`[OmitWhenEmpty]`); the client's target panel asks the same rule's view | the five enum branches of `SacrificeSystem.Building.cs` | idea 9 | M |
 | A15 | data: a chest's content kind as a name with a component; kinds other than 0/1 saved in a remake section (today saved as kind 0, `src/Sadk.Simulation/Chests/Chest.cs:37`) | kinds 0/1 unchanged | obvious next | S |
 
 **Proposal: street strategies and route planning by street kind** [proposal, for the maintainer's decision; not built].

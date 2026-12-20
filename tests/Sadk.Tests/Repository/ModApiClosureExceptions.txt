@@ -47,7 +47,6 @@ Core.Game.Military.FightAssigner
 Core.Game.Military.FightCellSearch
 Core.Game.Military.FightController
 Core.Game.Military.GarrisonAllocation
-Core.Game.Military.IMilitaryNavy
 Core.Game.Military.MilitaryComponent
 Core.Game.Military.MilitaryPart
 Core.Game.Military.MoveToAttackBuilding
@@ -62,7 +61,6 @@ Core.Game.Military.StrikeRules
 Core.Game.Navy.CoastQueries
 Core.Game.Navy.FlagQueue
 Core.Game.Navy.HarbourLinks
-Core.Game.Navy.IVillageNavy
 Core.Game.Navy.NavyPart
 Core.Game.Navy.SeaRoutes
 Core.Game.Navy.ShipCargo
@@ -115,7 +113,6 @@ Core.Game.Rendering.SimDebugParams
 Core.Game.Rendering.Terrain.Occluder
 
 # not reviewed: named by marked members in Core.Game.Sacrifices; the API round of that area marks each or closes it with a reason
-Core.Game.Sacrifices.ISacrificeNavy
 Core.Game.Sacrifices.SacrificePlayerData
 Core.Game.Sacrifices.VillageSacrifice
 
@@ -124,16 +121,6 @@ Core.Game.Settlers.BuilderMovies
 Core.Game.Settlers.CarrierMovies
 Core.Game.Settlers.GathererMovies
 Core.Game.Settlers.GoToConstructionPlace
-Core.Game.Settlers.ICarrierJobs
-Core.Game.Settlers.IConstructorJobs
-Core.Game.Settlers.ISettlerBuildings
-Core.Game.Settlers.ISettlerShips
-Core.Game.Settlers.ISettlerStreets
-Core.Game.Settlers.ISettlerTransport
-Core.Game.Settlers.ISettlerWorkplaces
-Core.Game.Settlers.ISoldierJobs
-Core.Game.Settlers.ISpecialistJobs
-Core.Game.Settlers.IWorkerJobs
 Core.Game.Settlers.LeaveMap
 Core.Game.Settlers.SpecialistMovies
 Core.Game.Settlers.VillageConstructorJobs
@@ -144,10 +131,8 @@ Core.Game.Settlers.WorkerMovies
 
 # not reviewed: named by marked members in Core.Game.Transport; the API round of that area marks each or closes it with a reason
 Core.Game.Transport.FreePackage
-Core.Game.Transport.ITransportVillage
 
 # not reviewed: named by marked members in Core.Game.Village; the API round of that area marks each or closes it with a reason
-Core.Game.Village.IVillageSacrifices
 Core.Game.Village.Remains
 Core.Game.Village.Upgrade
 Core.Game.Village.VillageHomes
