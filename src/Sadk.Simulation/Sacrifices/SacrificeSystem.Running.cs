@@ -108,6 +108,7 @@ public sealed partial class SacrificeSystem
     /// </summary>
     void RecomputeModifiers()
     {
+        _ = ModifierKinds;
         foreach (var p in players) p.Modifiers.Reset();
         foreach (var p in players)
             foreach (var s in p.Sacrifices)

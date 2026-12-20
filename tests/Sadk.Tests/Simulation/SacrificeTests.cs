@@ -125,7 +125,7 @@ public sealed class SacrificeTests(ITestOutputHelper output)
         {
             ("sacrifice_carrierSpeed", 0, -1, (s, p) =>
             {
-                Assert.Equal(3f, s.Modifiers(p).Effective(SacrificeEffectType.CarrierSpeed));
+                Assert.Equal(3f, s.Modifiers(p).Effective(s.ModifierKinds.CarrierSpeed));
                 Assert.Equal(3f, s.SettlerSpeedFactor(p, SettlerType.Carrier));
                 Assert.Equal(1f, s.SettlerSpeedFactor(p, SettlerType.Soldier));
             }),
@@ -133,7 +133,7 @@ public sealed class SacrificeTests(ITestOutputHelper output)
             ("sacrifice_strongerSoldierScots", 0, -1, (s, p) =>
             {
                 Assert.Equal(1.4f, s.SoldierDamageFactor(p));
-                Assert.Equal(1.4f, s.Modifiers(p).Effective(SacrificeEffectType.SoldierDamage));
+                Assert.Equal(1.4f, s.Modifiers(p).Effective(s.ModifierKinds.SoldierDamage));
             }),
             ("sacrifice_minerStarve", 0, -1, (s, p) => Assert.Equal(1, s.MinerNeedNoFoodFlag(p))),
             ("sacrifice_nilflood", 1, -1, (s, p) => Assert.Equal(1, s.CornDoublingFlag(p))),     // arg1 400 has no influence
@@ -145,7 +145,7 @@ public sealed class SacrificeTests(ITestOutputHelper output)
             ("sacrifice_soldierArmorBav", 1, -1, (s, p) => Assert.Equal(1.2f, s.SoldierArmorFactor(p))),
             ("sacrifice_workerPause", 1, 0, (s, p) =>                                                // aimed at player 0
             {
-                Assert.Equal(1f / (300f / 100f), s.Modifiers(0).HostileDivisor(SacrificeEffectType.WorkerPause));
+                Assert.Equal(1f / (300f / 100f), s.Modifiers(0).HostileDivisor(s.ModifierKinds.WorkerPause));
                 Assert.Equal(3f, s.WorkerPauseFactor(0));
                 Assert.Equal(1f, s.WorkerPauseFactor(1));
             }),
@@ -188,10 +188,10 @@ public sealed class SacrificeTests(ITestOutputHelper output)
         // abortable definitions announce their end to the owner
         Assert.Contains(r.Of<MessagePosted>(), m => m.Event.MessageKey == "!Sacrifice expired!" && m.Event.Player == 0);
         for (int p = 0; p < PlayerTable.SlotCount; p++)
-            for (int t = 0; t < SacrificeModifiers.TypeCount; t++)
+            for (int t = 0; t < SacrificeModifierSet.BaseCount; t++)
             {
-                Assert.Equal(1f, r.Sacrifices.Modifiers(p).Effective((SacrificeEffectType)t));
-                Assert.Equal(0, r.Sacrifices.Modifiers(p).Flag((SacrificeEffectType)t));
+                Assert.Equal(1f, r.Sacrifices.Modifiers(p).Effective(t));
+                Assert.Equal(0, r.Sacrifices.Modifiers(p).Flag(t));
             }
     }
 

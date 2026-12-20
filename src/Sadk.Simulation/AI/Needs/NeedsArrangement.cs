@@ -1,4 +1,5 @@
 using Core.Game.AI.Save;
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
@@ -8,6 +9,7 @@ namespace Core.Game.AI.Needs;
 /// <c>ExpansionTarget</c> (ai-player.md §3.8, §7; <c>Store</c> S 005a0180): an expansion request of one producer, kind 0 = none,
 /// 1 towards, 2 at, 3 anywhere, with its position and time.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class ExpansionTarget
 {
     public int Kind { get; set; }

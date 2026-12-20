@@ -1510,8 +1510,9 @@ definition, an implementation registered by name, the base game's code moved as 
 - **Sacrifice effects** [implemented, sadk-remake 5778b7d]: effects by name (`ISacrificeEffect`, `[SlotImplementation]`,
   `NamedSacrificeEffect` with `Fire`, `Modify`, `Started`, `Ended`); core.game registers the original's effect types under
   names (`sacrifice.soldierDamage`, … `SacrificeEffectNames`, S 00660960, S 00660500, S 00663560, S 006630b0,
-  S 006631e0), a definition names more in `NamedEffects`; a modifier table holds named values a mod's effect sets and its
-  rules read; a tribe's `OfferedSacrifices` offer a mod's sacrifice at its temples.
+  S 006631e0), a definition names more in `NamedEffects`; the modifiers of the tables are a kind (§14.6): a mod's
+  modifier is set by its effect and read by its rules; a tribe's `OfferedSacrifices` offer a mod's sacrifice at its
+  temples.
 - **Victory conditions** [implemented, sadk-remake 6f69bbb]: `IVictoryCondition` (`[SlotImplementation]`, a stacked piece:
   `Begin`, `IsEliminated`, `UpdateProgress`, `IsReached`, `Progress`, `ShowsProgress`, `UpdateLocalQuest`; S 00535d70 and its
   callees, the scenario's S 0052da20, S 0052da60, S 00535fd0); the original's modes are `victory.endless`,
@@ -1792,6 +1793,43 @@ per catalog) are built per mod set from attributes and are not part of this.
 
 Presentation slots (a `[Slot]` rule of the presentation, layered like a simulation rule) are not built: the registries
 cover replacing and wrapping by name; a rule asked per frame with a typed query has no user yet. [TODO] with the first.
+
+### 14.6 Kinds [implemented, 0.4.0]
+
+A **kind** is a set of things of one sort that the original keeps as numbers in its code: the order categories 0..6, the
+sacrifice modifier types 0..14, the building buffs, the statistics series. Where a mod could add one, the kind is an open
+registry, and the rules for it are these:
+
+- **An entry per member.** Each member is an entry of the kind's registry under a name (`village.order.restock`); the
+  base game's members are core.game's entries, registered as any mod registers its own.
+- **The original's number is the entry's id.** Saves, the wire, checksums and the original's tables keep their numbers:
+  the base entries carry them (`Id`), keep their save order and their places in arrays; a mod's entry takes a number above
+  the base game's, refused when two entries share one.
+- **Code reads flags and slot names, never an id.** What the original's code decides by comparing a number
+  (`category == 3`) is a flag or a slot name on the entry (`OrderCategory.Restock`), so a mod's entry chooses the base
+  game's behaviour by its flags and brings its own by name. Where the original passes a number as a constant argument the
+  port indexes the entry by it, with a comment that names the number.
+- **Behaviour is a piece; data is a definition.** A kind whose entries are behaviour (a test, a sampler, an effect) is a
+  piece registry (`[Slot(…, Pieces = true)]`): its entries are `[SlotImplementation(name)]` classes, found in every world's
+  catalog, recorded in the match identity only when a mod registers one, out of the registry checksum. A kind whose
+  entries are content data a mod could write in XML is a registry kind (`Def`), checksummed. A world resolves a kind once,
+  into fields and arrays: a hot loop reads a field, never a dictionary.
+- **An enum stays only for a contract nobody extends**: the original's state codes, file formats, wire tags. Its doc
+  comment says so.
+- **The base game records nothing.** With only the base entries, saves, state hashes and the match identity are the bytes
+  they were; a mod's entry adds its part after the base game's (a record tail, a hash part), and only while it exists.
+
+The kinds built on this pattern:
+
+| Kind | Registry | Base entries | What a mod's entry does |
+|---|---|---|---|
+| Order categories | `village.orderCategory` (`IOrderCategory`, base class `OrderCategoryKind`; resolved: `VillageSystem.Categories`, `OrderCategory`) | `village.order.common` 0, `promotionNear` 1, `promotionFar` 2, `restock` 3, `kindExchange` 4, `replacement` 5, `expedition` 6 (`CoreGame…Orders`) | a bucket of the order index served after the base game's (id 7 or more), its orders made with `VillageSystem.CreateBuildingOrder(b, good, category)` (`SettlerOrder.OwnCategory`); its flags (`AlsoIndexedUnder`, `Restock`, `PromotionZone`, `ReleasesUnsupplied`, `Replacement`, `EverySoldierKind`) choose the original's rules; its buckets and its orders' categories go into the order system's second record tail (`VillageSystem.OrderCategoriesTail`) |
+| Sacrifice modifiers | `sacrifice.modifier` (`ISacrificeModifier`, base class `SacrificeModifierKind` and the original's combiners `RaisedPercentModifier`, `LoweredPercentModifier`, `RaisedValueModifier`, `SwitchModifier`, `FlagValueModifier`, `InversePercentModifier`; resolved: `SacrificeSystem.ModifierKinds`, `SacrificeModifierSet`, `SacrificeModifier`) | the original's types 0..14 under their effects' names (`sacrifice.carrierSpeed` …, `CoreGame…Modifier`), the typed handles `SacrificeModifierSet.CarrierSpeed` … that the base rules read | a value of every player's table (id 15 or more) with its own and hostile combiner, set by an effect (`ModifierEffect("mymod.x")` or `c.Table.Apply(modifier, c)` in `Modify`) and read through its handle (`table.Effective(modifier)`); it enters the state hash after the base game's part, only while it exists (the tables are rebuilt from the running sacrifices at a load, so nothing is saved) |
+| Building buffs | `village.buildingBuff` (`IBuildingBuff`, base class `BuildingBuffKind`; resolved: `VillageSystem.BuffKinds`, `BuildingBuffSet`; the client resolves the same from `SimHost.Named`) | `village.buff.minersFed` 0, `armor` 1, `territory` 2, `product` 3, `productionTime` 4, `workerPause` 5 (`CoreGame…Buff`), the tests of `Building::Update` S 006abcf0 over the modifiers' handles, each with its effect name (`ShipSpeedUp`, `BuildingArmor`, `WorkerPause`) as data | a test of a building over its owner's modifiers (id 6 or more, at most 32 in a mod set: the tests travel as the bits of `BuildingBuffState`) and the particle effect the presentation plays while it holds (`IBuildingBuff.Effect`) |
+| Expansion producers | `ai.expansionProducer` (`IExpansionProducer`; resolved: `ComputerPlayerSystem.ExpansionProducers`) | `ai.expansion.resources` 1, `cells` 2, `needsArrangement` 3, `attackFallback` 4 (`CoreGame…Producer`), the sources `ExpansionSystem::Update` S 00590fd0 asks in this order and drops on the result (S 00590c30, S 00590cd0) | a source of a computer player's expansion requests (id 5 or more, asked after the base game's; its request kept per player by the mod), saved as its id in `ExpansionSystem.Source` |
+
+The statistics series, the projectile's ends and the chest's content are still closed numbers (docs/known-bugs.md, "Kinds
+still closed").
 
 ## 15. Moddable by construction [draft, 2026-12-15: for the maintainer's talk]
 

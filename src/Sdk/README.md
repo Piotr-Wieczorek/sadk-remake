@@ -856,7 +856,7 @@ the operation it names (the original's code path, cited in its description) and 
 | a ship | `ship.IsEmpty()`, `ship.IsFull()`, `ship.LoadAtHarbour()`, `ship.UnloadStep()`, `ship.UnloadOnePackage(throttled)`, `ship.AssignWaitingPassengers()`, `ship.UnassignPendingPassengers()` | the cargo's tests and its harbour steps (`ShipCargo`, `NavyCargo` S 005bd4e0 and the others) |
 | a ship | `ship.LinkRoute(route)`, `ship.UnlinkRoute(route)`, `ship.LeaveService()` | `SeaRoutes.LinkMovementRoute` (S 0053c3d0), `UnlinkMovementRoute` (S 0053c3f0), `NavySystem.LeaveService` (S 005bb500) |
 | a sacrifice definition | `sacrifice.OfferTo(World, player)` | `SacrificeSystem.AddSacrificeOffer` (`menu.addSacrifice` S 005dac60) |
-| the world | `World.SacrificeModifiers(player)` | `SacrificeSystem.Modifiers`: the player's table, the named values of your effects |
+| the world | `World.SacrificeModifiers(player)` | `SacrificeSystem.Modifiers`: the player's table, the modifiers your effects set |
 | the map | `map.ChangeResource(cell, resource)`, `ChangeResources(changes)` | a cell's ground resource written and announced (`MapChanged` with `GroundResources`) |
 | a building | `b.ShootAt(settler, damage, type)` | `MilitarySystem.ShootAt`: a projectile from the building; a soldier takes the damage, another settler dies |
 | a building | `b.SetTrainingSlot(slot, on)`, `b.SetTrainingUpgrade(on)` | `VillageSystem.SetTrainingSlot` (S 00566db0), `SetTrainingUpgrade` (S 00566dd0): a part of its soldier training switched, the requests following |
@@ -1133,10 +1133,14 @@ its own:
 - `Fire`: once, on the first tick the sacrifice's progress reaches the effect's `threshold` (a fraction of the duration,
   0 by default: its first tick), while `FiresOnce` (true by default); the original's one-shots (goods, heal, reveal, sink);
 - `Modify`: whenever the modifier tables are rebuilt (the sacrifice's start and end, every other sacrifice's), for the
-  table of the sacrifice's target, as long as it runs (`c.Own`: the table is the owner's). Besides the original's arrays
-  (`Flag`, `OwnBonus`, `Effective` by type) a table holds **named values**: `c.Table.RaiseValue("humanWave.superiority",
-  0.5f)` sets one while the sacrifice runs, and your rule or system reads it with
-  `World.SacrificeModifiers(player).Value("humanWave.superiority", 0.2f)` (the second argument when no sacrifice set it);
+  table of the sacrifice's target, as long as it runs (`c.Own`: the table is the owner's). The table's values are
+  **modifiers**, a kind (docs/remake/mods.md §14.6): the original's fifteen types and yours. Declare one with an id of 15
+  or more and a combiner (`[SlotImplementation("humanWave.superiority")] class Superiority : RaisedPercentModifier
+  { public override int Id => 15; }`: the stronger of two running ones, divided by an enemy's), set it from your effect
+  (`class SuperiorityEffect() : ModifierEffect("humanWave.superiority")`, or `c.Table.Apply(modifier, c)` in your own
+  `Modify`), and read it in your rule or system through its handle, found once:
+  `var m = world.System<SacrificeSystem>().ModifierKinds.Named("humanWave.superiority")` and
+  `World.SacrificeModifiers(player).Effective(m)` (1.0 while no sacrifice sets it);
 - `Started` and `Ended`: when the sacrifice starts (its costs delivered) and when it ends (`c.Expired`: it ran out; else
   it was aborted or its building lost), after the tables were rebuilt; the original's territory toggle.
 
@@ -1461,6 +1465,14 @@ the player wants it: `World.ComputerPlayer(i)` (null without a computer player i
 the build order makes one; its producer's inputs become needs in turn. `ai.Deactivate()` stops a computer player, as the map
 scripts' `logic.ai_disable`. The mod `src/Mods/Hill` makes the computer players build its banner weaver.
 
+Where a computer player expands is the oldest request of its **expansion producers** (`ai.expansionProducer`,
+`Core.Game.AI.Expansion.IExpansionProducer`, a kind: docs/remake/mods.md §14.6): core.game's four are the original's sources
+1 resources, 2 cells, 3 need arrangement, 4 the attack's fallback (`ExpansionProducerNames`). A producer of your own takes an
+id of 5 or more, is asked after them every 29 ticks (`TargetOf(player)`: its request for the player, kind 0 none, 1 towards,
+2 at, 3 anywhere, with its position and time; strictly older wins) and is told the result of its request
+(`Finish(player, succeeded)`, where it drops the request); it keeps its requests per player where it likes (a component, a
+mod state). The match's producers are `ComputerPlayerSystem.ExpansionProducers`.
+
 What a computer player does each AI tick is a list of **tasks** (`Core.Game.AI.IAiTask`), the original's steps as
 core.game registers them, in this order: `ai.arrangement`, `ai.selection`, `ai.cells` (a player without cells stops here),
 `ai.expansion`, `ai.military`, `ai.construction`, `ai.destruction`, `ai.needCreation`, `ai.economy`, `ai.conquered`,
@@ -1747,7 +1759,11 @@ that takes the contract to wrap the piece before it (see "Named pieces stack"):
   first, S 00569430 and for the promotions S 00569290), `Spawn` (S 005624f0) and `Deliver` (where the settler goes,
   S 00561e20: a settler of a kind of your own goes nowhere until your `Deliver` links him). The order system's loop around
   them stays the village's: per player, category, good and goods network one order a tick, the supplier's `SpawnCooldown`
-  between two.
+  between two. The categories are a kind (docs/remake/mods.md §14.6): `OrderContext.Category` is the match's
+  `OrderCategory`, whose flags (`Restock`, `PromotionZone`, …) and name say what the original's number said;
+- `village.orderCategory` (`OrderCategoryKind`, `[SlotImplementation]`): a category of orders of your own, a bucket of the
+  order index served after the base game's seven (`Id` 7 or more), its flags choosing the base game's rules; order a settler
+  under it with `village.CreateBuildingOrder(b, good, village.CategoryNamed("mymod.urgent"))`. A save keeps its orders.
 
 The mod `src/Mods/Guild` changes two production chains and the order rules, its counters in `[Saved]` members of
 its system and each sawmill's planks in a component of the sawmill ("Components and panel sections"):
@@ -1773,7 +1789,7 @@ public sealed class GuildWorkshopsFirst(ISettlerOrders below) : SettlerOrderServ
 {
     public override SettlerOrder? Select(in OrderContext c, IReadOnlyList<SettlerOrder> orders, Flag node)
     {
-        if (c.Category == 0)                                                // a workshop's builder or worker first
+        if (c.Category.Name == OrderCategoryNames.Common)                   // a workshop's builder or worker first
         {
             var workshops = orders.Where(o => o.Building is { } b && Guilds.IsWorkshop(b)).ToList();
             if (workshops.Count > 0 && base.Select(c, workshops, node) is { } first) return first;
@@ -2805,13 +2821,16 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game`: `GameSystem`, `INewPlayerHandler`, `Player`, `PlayerStart`, `PlayerTable`
 - `Core.Game.AI`: `AiPlayer.Deactivate`, `AiPlayer.TryUpgrade`, `AiPlayer.Want`, `AiTask`,
   `AiTaskAfterAttribute` (since 0.4), `AiTaskAttribute`, `AiTaskContext`, `AiTaskNames`, `ComputerPlayerExtensions`,
-  `ComputerPlayerSystem.GoodPriorityRule`, `ComputerPlayerSystem.Of`, `ComputerPlayerSystem.ProducerRule`, `IAiTask`,
-  `IAiTaskOrder` (since 0.3)
+  `ComputerPlayerSystem.ExpansionProducers` (since 0.4), `ComputerPlayerSystem.GoodPriorityRule`,
+  `ComputerPlayerSystem.Of`, `ComputerPlayerSystem.ProducerRule`, `IAiTask`, `IAiTaskOrder` (since 0.3)
+- `Core.Game.AI.Expansion`: `CoreGameAttackFallbackProducer` (since 0.4), `CoreGameCellsProducer` (since 0.4),
+  `CoreGameNeedsArrangementProducer` (since 0.4), `CoreGameResourcesProducer` (since 0.4),
+  `ExpansionProducerNames` (since 0.4), `IExpansionProducer` (since 0.4)
 - `Core.Game.AI.Military`: `AiAttackLayer`, `AiAttackQuery`, `AiAttackWeights`, `AiMilitarySystem.AttackRule`,
   `AiMilitarySystem.StrengthOf`, `AiMilitarySystem.StrengthRule`, `AiSoldierStrengthQuery`, `AiStrengthLayer`,
   `AiStrengthRatioQuery`, `IAiAttackRule`, `IAiStrengthRule`, `StrengthTally`
 - `Core.Game.AI.Needs`: `AiGoodPriorityLayer`, `AiGoodPriorityQuery`, `AiProducerLayer`, `AiProducerQuery`,
-  `IAiGoodPriorityRule`, `IAiProducerRule`
+  `ExpansionTarget` (since 0.4), `IAiGoodPriorityRule`, `IAiProducerRule`
 - `Core.Game.AI.Sacrifices`: `AiSacrificeManager`, `AiSacrificeState`
 - `Core.Game.Chests`: `Chest`, `ChestOpened`, `ChestOpenedLayer`, `ChestOpenedQuery`, `ChestSystem`, `IChestOpenedRule`,
   `MapChest` (since 0.3), `MapChests` (since 0.3)
@@ -2947,13 +2966,24 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.Rendering.Streets`: `IStreetBuoys`
 - `Core.Game.Rendering.Terrain`: `IGroundOcclusion`, `OccluderKey`, `TerrainPatternMaterial` (since 0.3)
 - `Core.Game.Sacrifices`: `ArcherAttackSpeedEffect`, `ArcherHitChanceEffect`, `BuildingArmorEffect`,
-  `CarrierSpeedEffect`, `CornDoubleProductionEffect`, `DestroyShipsEffect`, `ExpandTerritoryEffect`,
-  `ExploreEnemyEffect`, `ExploreHarborsEffect`, `ExploreMapEffect`, `GoodExchangeEffect`, `ISacrificeEffect`,
-  `MinerNeedNoFoodEffect`, `ModifierEffect`, `NamedSacrificeEffect`, `NoEffectModifier`, `PeaceTimeEffect`,
-  `ProductionSpeedEffect`, `RunScriptEffect`, `RunningSacrifice`, `SacrificeEffectAttribute`, `SacrificeEffectContext`,
-  `SacrificeEffectNames`, `SacrificeExtensions`, `SacrificeModifierContext`, `SacrificeModifiers`, `SacrificeSystem`,
-  `ShipSpeedEffect`, `SoldierArmorEffect`, `SoldierDamageEffect`, `SoldierHealEffect`, `SoldierSpeedEffect`,
-  `SpawnSoldierEffect`, `WorkerPauseEffect`
+  `CarrierSpeedEffect`, `CoreGameArcherAttackSpeedModifier` (since 0.4), `CoreGameArcherHitChanceModifier` (since 0.4),
+  `CoreGameBuildingArmorModifier` (since 0.4), `CoreGameCarrierSpeedModifier` (since 0.4),
+  `CoreGameCornDoubleProductionModifier` (since 0.4), `CoreGameExpandTerritoryModifier` (since 0.4),
+  `CoreGameMinerNeedNoFoodModifier` (since 0.4), `CoreGameNoEffectModifier` (since 0.4),
+  `CoreGamePeaceTimeModifier` (since 0.4), `CoreGameProductionSpeedModifier` (since 0.4),
+  `CoreGameShipSpeedModifier` (since 0.4), `CoreGameSoldierArmorModifier` (since 0.4),
+  `CoreGameSoldierDamageModifier` (since 0.4), `CoreGameSoldierSpeedModifier` (since 0.4),
+  `CoreGameWorkerPauseModifier` (since 0.4), `CornDoubleProductionEffect`, `DestroyShipsEffect`,
+  `ExpandTerritoryEffect`, `ExploreEnemyEffect`, `ExploreHarborsEffect`, `ExploreMapEffect`,
+  `FlagValueModifier` (since 0.4), `GoodExchangeEffect`, `ISacrificeEffect`, `ISacrificeModifier` (since 0.4),
+  `InversePercentModifier` (since 0.4), `LoweredPercentModifier` (since 0.4), `MinerNeedNoFoodEffect`, `ModifierEffect`,
+  `NamedSacrificeEffect`, `NoEffectModifier`, `PeaceTimeEffect`, `ProductionSpeedEffect`,
+  `RaisedPercentModifier` (since 0.4), `RaisedValueModifier` (since 0.4), `RunScriptEffect`, `RunningSacrifice`,
+  `SacrificeEffectAttribute`, `SacrificeEffectContext`, `SacrificeEffectNames`, `SacrificeExtensions`,
+  `SacrificeModifier` (since 0.4), `SacrificeModifierContext`, `SacrificeModifierKind` (since 0.4),
+  `SacrificeModifierNames` (since 0.4), `SacrificeModifierSet` (since 0.4), `SacrificeModifierValue` (since 0.4),
+  `SacrificeModifiers`, `SacrificeSystem`, `ShipSpeedEffect`, `SoldierArmorEffect`, `SoldierDamageEffect`,
+  `SoldierHealEffect`, `SoldierSpeedEffect`, `SpawnSoldierEffect`, `SwitchModifier` (since 0.4), `WorkerPauseEffect`
 - `Core.Game.Settlers`: `BuilderFinishedLayer`, `BuilderFinishedQuery`, `HomeBuilding`, `HomeList`, `HomeSearch`,
   `HomelessSettler`, `IBuilderFinishedRule`, `IHomelessSettler`, `ISettlerClass`, `ISettlerHomes`, `IStepSpeedRule`,
   `LeaveMap.StrayRetries`, `NamedSettler`, `NoHomeAttribute`, `NoHomeContext`, `Npc`, `Settler`,
@@ -2985,9 +3015,17 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `PlaceBuildingLayer`, `PlaceBuildingQuery`, `ProductionContext`, `ProductionCycle`, `ProductionCycleAttribute`,
   `ProductsDelivered`, `SettlerOrderCreated`, `SettlerOrderRemoved`, `SettlerOrderServed`, `SettlerOrderService`,
   `SettlerOrdersAttribute`, `VillageCommandChecks`, `VillageNames`, `VillageSystem`, `WareRequests`
-- `Core.Game.Village.Kernels`: `IWareRequests`, `ProductionRules.GroupMembers`, `ProductionRules.HpScaledStockLimit`,
-  `ProductionRules.RecipeOf`, `ProductionRules.RequestMissingInput`
-- `Core.Game.Village.Orders`: `SettlerOrder`
+- `Core.Game.Village.Kernels`: `BuffInputs` (since 0.4), `BuildingBuffKind` (since 0.4),
+  `BuildingBuffNames` (since 0.4), `BuildingBuffSet` (since 0.4), `CoreGameArmorBuff` (since 0.4),
+  `CoreGameMinersFedBuff` (since 0.4), `CoreGameProductBuff` (since 0.4), `CoreGameProductionTimeBuff` (since 0.4),
+  `CoreGameTerritoryBuff` (since 0.4), `CoreGameWorkerPauseBuff` (since 0.4), `IBuildingBuff` (since 0.4),
+  `IWareRequests`, `ProductionRules.GroupMembers`, `ProductionRules.HpScaledStockLimit`, `ProductionRules.RecipeOf`,
+  `ProductionRules.RequestMissingInput`
+- `Core.Game.Village.Orders`: `CoreGameCommonOrders` (since 0.4), `CoreGameExpeditionOrders` (since 0.4),
+  `CoreGameKindExchangeOrders` (since 0.4), `CoreGamePromotionFarOrders` (since 0.4),
+  `CoreGamePromotionNearOrders` (since 0.4), `CoreGameReplacementOrders` (since 0.4),
+  `CoreGameRestockOrders` (since 0.4), `IOrderCategory` (since 0.4), `OrderCategory` (since 0.4),
+  `OrderCategoryKind` (since 0.4), `OrderCategoryNames` (since 0.4), `SettlerOrder`
 - `Core.Game.Work`: `IJobStepKind`, `ITargetQuery`, `IWorkBehaviour`, `Job`, `JobState`, `JobStep`, `JobStepKind`,
   `JobStepKindAttribute`, `JobStepKinds`, `JobTarget`, `StepBehaviour`, `StepOutcome`, `TargetQueries`, `WorkBehaviour`,
   `WorkBehaviourAttribute`, `WorkBehaviourNames`, `WorkContext`
@@ -3114,7 +3152,7 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `RefMap<TKey, TValue>`, `Registry`, `RegistryEntry`, `RegistryException`, `RegistryIgnoreAttribute`, `RegistryKind`,
   `ValidationContext`
 - `Sadk.Engine.Settings`: `SettingDescriptor` (since 0.4)
-- `Sadk.Engine.Simulation`: `ActionTimerStarted`, `AddReason`, `BuildOrderAttribute`, `BuildingAdded`, `BuildingBuff`,
+- `Sadk.Engine.Simulation`: `ActionTimerStarted`, `AddReason`, `BuildOrderAttribute`, `BuildingAdded`,
   `BuildingBuffState`, `BuildingCompleted`, `BuildingRemoved`, `BuildingRenderInputs` (since 0.3),
   `BuildingRenderInputsChanged` (since 0.3), `BuildingRequest`, `BuildingStockChanged`,
   `CapabilityAttribute` (since 0.3), `CarriedPackageChanged`, `CatapultChanged`, `CellLayer`, `CellResource`,

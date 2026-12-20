@@ -5,6 +5,7 @@ using Core.Game.Net;
 using Core.Game.Rendering.Buildings;
 using Core.Game.Sacrifices;
 using Core.Game.Village;
+using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -89,7 +90,7 @@ public sealed class RenderInputMarkTests(ITestOutputHelper output)
         {
             run.Step();
             Assert.False(tower.UnderConstruction, "the guard house of a god player is finished at once");
-            bool holds = (village.BuffsOf(tower).Holds & (1 << (int)BuildingBuff.Territory)) != 0;
+            bool holds = village.BuffsOf(tower)[village.BuffKinds.IndexOf(BuildingBuffNames.Territory)] == true;
             if (world.Tick < TickedSacrifices.From) before |= holds;
             else if (world.Tick < TickedSacrifices.To) during |= holds;
             else after |= holds;
@@ -137,7 +138,7 @@ public sealed class RenderInputMarkTests(ITestOutputHelper output)
         var farm = Place(world, d => d.Production.WorkingMode == BuildingWorkingMode.Farming);
         var buildings = new WorldStreamTests.BuildingsProbe();
         var (_, entry, held, over) = Sacrifice(world, SacrificeEffectType.CornDoubleProduction, [buildings], compareSettlers: false,
-            () => (village.BuffsOf(farm).Holds & (1 << (int)BuildingBuff.Product)) != 0, farm);
+            () => village.BuffsOf(farm)[village.BuffKinds.IndexOf(BuildingBuffNames.Product)] == true, farm);
         output.WriteLine($"MP_2P_steinfjord: {entry.Key}: {buildings}");
         Assert.True(held && over, $"{entry.Key}: held {held}, over {over}");
     }

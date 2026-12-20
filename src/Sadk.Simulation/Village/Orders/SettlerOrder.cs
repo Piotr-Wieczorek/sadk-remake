@@ -56,17 +56,20 @@ public sealed partial class SettlerOrder
     public EntityId StreetFlag { get; internal set; } = EntityId.None;
 
     /// <summary>
-    /// The player whose index block holds the order, and the category it was registered under (both fixed when it was
-    /// linked).
-    /// </summary>
-    /// <summary>
     /// The ship whose expedition asked for the settler (<c>OrderLink_LinkShip</c> S 0053cd20); none otherwise.
     /// </summary>
     public EntityId Ship { get; internal set; } = EntityId.None;
 
+    /// <summary>
+    /// The category a mod ordered the settler under (<see cref="VillageSystem.CreateBuildingOrder(Building, RegistryEntry,
+    /// OrderCategory)"/>), or null: the order's target decides it (<see cref="Category"/>).
+    /// </summary>
+    public OrderCategory? OwnCategory { get; internal set; }
+
+    // the player whose index block holds the order, and the category it was registered under (both fixed when it was linked)
     internal int IndexPlayer { get; set; } = -1;
 
-    internal int IndexCategory { get; set; } = -1;
+    internal OrderCategory? IndexCategory { get; set; }
 
     /// <summary>
     /// <c>+0xa0 + slot × 0x40</c>: the military exchange slot (0 promotion, 1 kind exchange, 2 replacement) the order serves; −1 for
@@ -85,14 +88,17 @@ public sealed partial class SettlerOrder
     public EntityId SlotSoldier { get; internal set; } = EntityId.None;
 
     /// <summary>
-    /// <c>VillageOrder_GetCategory</c> S 005686a0, tested in this order: 4 soldier slot 1; 1 soldier slot 0 (also registered under
-    /// 2); 5 soldier slot 2; 3 a finished building whose type is <c>depot</c>, or <c>casern</c> with a soldier good; 0 any other
-    /// building; 6 a ship (an expedition's soldier); 0 a street or a flag.
+    /// The id of the order's category (<see cref="IOrderCategory.Id"/>): the mod's (<see cref="OwnCategory"/>), else the
+    /// target's by <c>VillageOrder_GetCategory</c> S 005686a0, the original's numbers (<see cref="OrderCategoryNames"/>) tested
+    /// in this order: 4 soldier slot 1; 1 soldier slot 0 (also registered under 2); 5 soldier slot 2; 3 a finished building
+    /// whose type is <c>depot</c>, or <c>casern</c> with a soldier good; 0 any other building; 6 a ship (an expedition's
+    /// soldier); 0 a street or a flag. Computed each time: a building's category changes when it is finished.
     /// </summary>
     public int Category
     {
         get
         {
+            if (OwnCategory is { } own) return own.Id;
             switch (SoldierSlot)
             {
                 case 1: return 4;

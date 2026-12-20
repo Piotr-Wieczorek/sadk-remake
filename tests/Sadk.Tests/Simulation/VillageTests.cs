@@ -182,10 +182,10 @@ public sealed class VillageTests
         public string[] NewPackages() => World.TakeEvents().OfType<EntityAdded>().Where(e => e.Kind == EntityKind.Package).Select(e => e.Type!.Key).ToArray();
     }
 
-    static Run Make(int startResources = 1, int flagPackageLimit = 8)
+    static Run Make(int startResources = 1, int flagPackageLimit = 8, params SimulationSource[] mods)
     {
         FlagPackageLimit = flagPackageLimit;
-        var world = new World(MatchKit.Catalog(), new MatchSetup
+        var world = new World(MatchKit.Catalog(mods), new MatchSetup
         {
             Map = new MapRef("maps/fixture.sadkmap", ""), StartResources = startResources,
             Slots = Enumerable.Range(0, 8).Select(i => i == 0 ? new MatchSlot(SlotKind.LocalHuman, 0x101, Name: "p0") : new MatchSlot(Colour: i)).ToArray(),
@@ -568,8 +568,74 @@ public sealed class VillageTests
     }
 
     /// <summary>
-    /// The neutral sacrifice modifiers of an index that is no slot are shared by every world, so they refuse writes; a
-    /// player's own table takes them.
+    /// The order categories are a kind (<see cref="OrderCategory"/>): the base game's seven are the original's buckets under its
+    /// numbers 0..6, each bucket at its number's place, and each flag says what the literal compares of the original's code said
+    /// of that number (S 00568620, S 005626c0, S 00562280, S 00562440, S 005619d0, S 00569290, S 00569430, S 00561e20).
+    /// </summary>
+    [Fact]
+    public void TheBaseOrderCategoriesAreTheOriginalsBucketsAndTheirFlagsItsLiterals()
+    {
+        var categories = Make().Village.Categories;
+        Assert.Equal(new[] { OrderCategoryNames.Common, OrderCategoryNames.PromotionNear, OrderCategoryNames.PromotionFar,
+            OrderCategoryNames.Restock, OrderCategoryNames.KindExchange, OrderCategoryNames.Replacement, OrderCategoryNames.Expedition },
+            categories.Select(c => c.Name));
+        for (int c = 0; c < categories.Count; c++)
+        {
+            var k = categories[c];
+            Assert.Equal(c, k.Id);
+            Assert.Equal(c, k.Index);
+            Assert.Equal(c == 1 ? 2 : null, k.AlsoIndexedUnder?.Id);               // IndexOrder: category 1 also under 2
+            Assert.Equal(c == 3, k.Restock);                                        // category == 3
+            Assert.Equal(c == 1 ? 2 : c == 2 ? 1 : 0, k.PromotionZone);             // case 1 or 2; zone = category == 1 ? 2 : 1
+            Assert.Equal(c == 4, k.ReleasesUnsupplied);                             // category == 4
+            Assert.Equal(c == 5, k.Replacement);                                    // category == 5
+            Assert.Equal(c == 6, k.EverySoldierKind);                               // case 6
+        }
+    }
+
+    /// <summary>
+    /// A mod's order category (<see cref="SimTestTypes.UrgentOrders"/>, id 7): resolved after the base game's seven, an order
+    /// placed under it is indexed and announced under it, kept by a save and load (the order index's second tail) with equal
+    /// state hashes in the live and the loaded world as both run on, and removed; a mod's category under a base game's number
+    /// is refused. <see cref="OrderCategoryMatchTests"/> serves such an order in a match.
+    /// </summary>
+    [Fact]
+    public void AModsOrderCategoryIsServedAfterTheBaseGamesAndKeptByASave()
+    {
+        var run = Make(mods: SimulationSource.Of("test", typeof(SimTestTypes.UrgentOrders)));
+        var urgent = Assert.IsType<OrderCategory>(run.Village.CategoryNamed(SimTestTypes.UrgentOrders.Name));
+        Assert.Equal((7, 7), (urgent.Id, urgent.Index));
+        Assert.Same(urgent, run.Village.Categories[^1]);
+
+        var hut = run.Place("woodcutterNow", new MapPos(14, 10));
+        var order = run.Village.CreateBuildingOrder(hut, run.Good("good_baker"), urgent);
+        Assert.Same(urgent, order.OwnCategory);
+        Assert.Equal(7, order.Category);
+        Assert.Same(urgent, run.Village.CategoryOf(order));
+        Assert.Equal(7, Assert.Single(run.World.TakeEvents().OfType<SettlerOrderCreated>()).Category);
+
+        var bytes = run.World.Save(run.World.CurrentClock);
+        var loaded = new Run(World.Load(run.World.Catalog, run.World.Registry!, SaveGame.Parse(bytes, run.World.Registry!)));
+        var again = Assert.Single(loaded.Village.Orders, o => o.Id == order.Id);
+        Assert.Equal(SimTestTypes.UrgentOrders.Name, again.OwnCategory?.Name);
+        Assert.Equal(run.World.ComputeStateHash(), loaded.World.ComputeStateHash());
+
+        for (int t = 0; t < 200; t++)
+        {
+            run.Tick();
+            loaded.Tick();
+            Assert.Equal(run.World.ComputeStateHash(), loaded.World.ComputeStateHash());
+        }
+        run.Village.RemoveOrder(order);
+        Assert.DoesNotContain(run.Village.Orders, o => o.Id == order.Id);
+
+        var clash = Make(mods: SimulationSource.Of("test", typeof(SimTestTypes.ClashingOrders)));
+        Assert.Contains("share the id 3", Assert.Throws<InvalidOperationException>(() => clash.Village.Categories).Message);
+    }
+
+    /// <summary>
+    /// The neutral sacrifice modifiers of an index that is no slot are the world's own and read-only, every modifier
+    /// neutral; a player's own table is writable.
     /// </summary>
     [Fact]
     public void TheNeutralSacrificeModifiersAreReadOnly()
@@ -577,13 +643,21 @@ public sealed class VillageTests
         var sacrifices = Make().World.System<Core.Game.Sacrifices.SacrificeSystem>();
         var neutral = sacrifices.Modifiers(-1);
         Assert.True(neutral.ReadOnly);
-        Assert.Throws<InvalidOperationException>(() => neutral.SetValue("test.value", 2f));
-        Assert.Throws<InvalidOperationException>(() => neutral.RaiseValue("test.value", 2f));
-        Assert.Equal(1f, neutral.Value("test.value"));
-        var own = sacrifices.Modifiers(0);
-        Assert.False(own.ReadOnly);
-        own.SetValue("test.value", 2f);
-        Assert.Equal(2f, own.Value("test.value"));
+        Assert.Same(sacrifices.ModifierKinds, neutral.Kinds);
+        foreach (var m in sacrifices.ModifierKinds.All) Assert.Equal((1f, 0), (neutral.Effective(m), neutral.Flag(m)));
+        Assert.False(sacrifices.Modifiers(0).ReadOnly);
+
+        // the rules' readers, asked per settler step and production cycle, allocate nothing (a field and an array read)
+        float sum = 0;
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100_000; i++)
+        {
+            int p = i & 7;
+            sum += sacrifices.SettlerSpeedFactor(p, SettlerType.Carrier) + sacrifices.ProductionSpeedFactor(p) + sacrifices.SoldierDamageFactor(p)
+                + sacrifices.TerritoryBonus(p) + (sacrifices.IsPeaceTime(p) ? 1 : 0) + sacrifices.Modifiers(-1).Effective(sacrifices.ModifierKinds.ShipSpeed);
+        }
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(100_000 * 4f, sum);
     }
 
     /// <summary>

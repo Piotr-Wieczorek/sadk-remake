@@ -151,10 +151,28 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     /// A player's modifier table; a neutral, read-only one (<see cref="SacrificeModifiers.ReadOnly"/>) for an index that is
     /// not a slot.
     /// </summary>
-    public SacrificeModifiers Modifiers(int player) => PlayerTable.IsSlot(player) ? players[player].Modifiers : Neutral;
+    public SacrificeModifiers Modifiers(int player)
+    {
+        var kinds = ModifierKinds;
+        return PlayerTable.IsSlot(player) ? players[player].Modifiers : neutral ??= new SacrificeModifiers(-1, kinds, readOnly: true);
+    }
 
-    // one for every world and thread: read-only, so nothing a world does to it reaches another
-    static readonly SacrificeModifiers Neutral = new(-1, readOnly: true);
+    // the world's read-only table of the indexes that are no slot
+    SacrificeModifiers? neutral;
+    SacrificeModifierSet? modifierKinds;
+
+    /// <summary>
+    /// The sacrifice modifiers of the match (<see cref="ISacrificeModifier"/>, resolved once): the original's fifteen types
+    /// and a mod's after them, the order of every table's arrays.
+    /// </summary>
+    public SacrificeModifierSet ModifierKinds => modifierKinds ?? BindModifierKinds();
+
+    SacrificeModifierSet BindModifierKinds()
+    {
+        var kinds = modifierKinds = SacrificeModifierSet.Resolve(World.Named);
+        foreach (var p in players) p.Modifiers.Bind(kinds);
+        return kinds;
+    }
 
     /// <summary>
     /// <see cref="ISacrificesView.ModifiersVersion"/>: the sum of the modifier tables' write counts
@@ -166,6 +184,7 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     {
         get
         {
+            _ = ModifierKinds;
             int v = 0;
             foreach (var p in players) v += p.Modifiers.Version;
             return v;
@@ -175,27 +194,27 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     /// <summary>
     /// <c>effective[4]</c> (<c>Effect_ProductionSpeed</c>, S 00663390).
     /// </summary>
-    public float ProductionSpeedFactor(int player) => Modifiers(player).Effective(SacrificeEffectType.ProductionSpeed);
+    public float ProductionSpeedFactor(int player) => Modifiers(player).Effective(ModifierKinds.ProductionSpeed);
 
     /// <summary>
     /// <c>effective[13]</c> (<c>Effect_WorkerPause</c>, S 00663410).
     /// </summary>
-    public float WorkerPauseFactor(int player) => Modifiers(player).Effective(SacrificeEffectType.WorkerPause);
+    public float WorkerPauseFactor(int player) => Modifiers(player).Effective(ModifierKinds.WorkerPause);
 
     /// <summary>
     /// <c>flags[12]</c> (<c>Effect_CornDoubleProduction</c>, S 00663450).
     /// </summary>
-    public int CornDoublingFlag(int player) => Modifiers(player).Flag(SacrificeEffectType.CornDoubleProduction);
+    public int CornDoublingFlag(int player) => Modifiers(player).Flag(ModifierKinds.CornDoubleProduction);
 
     /// <summary>
     /// <c>flags[7]</c> (<c>Effect_MinerNeedNoFood</c>, S 00663430).
     /// </summary>
-    public int MinerNeedNoFoodFlag(int player) => Modifiers(player).Flag(SacrificeEffectType.MinerNeedNoFood);
+    public int MinerNeedNoFoodFlag(int player) => Modifiers(player).Flag(ModifierKinds.MinerNeedNoFood);
 
     /// <summary>
     /// <c>flags[14]</c> (<c>Effect_ExpandTerritory</c>, S 006634d0).
     /// </summary>
-    public int TerritoryBonus(int player) => Modifiers(player).Flag(SacrificeEffectType.ExpandTerritory);
+    public int TerritoryBonus(int player) => Modifiers(player).Flag(ModifierKinds.ExpandTerritory);
 
     /// <summary>
     /// <c>SacrificeModifiers::GetScaledValueForUnitKind</c> S 00663310 without the base speed: <c>effective[1]</c> for a carrier
@@ -203,8 +222,8 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     /// </summary>
     public float SettlerSpeedFactor(int player, SettlerType type) => type switch
     {
-        SettlerType.Carrier => Modifiers(player).Effective(SacrificeEffectType.CarrierSpeed),
-        SettlerType.Soldier => Modifiers(player).Effective(SacrificeEffectType.SoldierSpeed),
+        SettlerType.Carrier => Modifiers(player).Effective(ModifierKinds.CarrierSpeed),
+        SettlerType.Soldier => Modifiers(player).Effective(ModifierKinds.SoldierSpeed),
         _ => 1f,
     };
 
@@ -213,37 +232,37 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     /// <c>NVillage::Military::GetAttackTargetState</c> (attack target state 5), <c>NMilitary::Attack::GetAttackAvailability</c>
     /// and <c>NMilitary::Fight::Update</c> (military.md §3.5, §3.6).
     /// </summary>
-    public bool IsPeaceTime(int player) => Modifiers(player).Flag(SacrificeEffectType.PeaceTime) > 0;
+    public bool IsPeaceTime(int player) => Modifiers(player).Flag(ModifierKinds.PeaceTime) > 0;
 
     /// <summary>
     /// <c>effective[2]</c> (<c>Effect_SoldierArmor</c>, S 00663370): armor = round(<c>armor</c> × factor).
     /// </summary>
-    public float SoldierArmorFactor(int player) => Modifiers(player).Effective(SacrificeEffectType.SoldierArmor);
+    public float SoldierArmorFactor(int player) => Modifiers(player).Effective(ModifierKinds.SoldierArmor);
 
     /// <summary>
     /// <c>ownBonus[3]</c> (<c>Effect_SoldierDamage</c>, S 00663610, S 006632b0): damage = round(<c>hitDamage</c> × bonus). The
     /// <b>own bonus</b>, not the effective factor: the hostile divisor of type 3 is not read.
     /// </summary>
-    public float SoldierDamageFactor(int player) => Modifiers(player).OwnBonus(SacrificeEffectType.SoldierDamage);
+    public float SoldierDamageFactor(int player) => Modifiers(player).OwnBonus(ModifierKinds.SoldierDamage);
 
     /// <summary>
     /// <c>effective[5]</c> (<c>Effect_ArcherAttackSpeed</c>, S 006633b0): strike length = trunc(<c>attackTime</c> × factor) for
     /// bow soldiers.
     /// </summary>
-    public float ArcherAttackSpeedFactor(int player) => Modifiers(player).Effective(SacrificeEffectType.ArcherAttackSpeed);
+    public float ArcherAttackSpeedFactor(int player) => Modifiers(player).Effective(ModifierKinds.ArcherAttackSpeed);
 
     /// <summary>
     /// <c>effective[6]</c> (<c>Effect_ArcherHitChance</c>, S 006633d0): threshold' = threshold − trunc(factor × 100) + 100.
     /// </summary>
-    public float ArcherHitChanceFactor(int player) => Modifiers(player).Effective(SacrificeEffectType.ArcherHitChance);
+    public float ArcherHitChanceFactor(int player) => Modifiers(player).Effective(ModifierKinds.ArcherHitChance);
 
     /// <summary>
     /// <c>effective[9]</c> (<c>Effect_ShipSpeed</c>, S 006632d0).
     /// </summary>
-    public float ShipSpeedFactor(int player) => Modifiers(player).Effective(SacrificeEffectType.ShipSpeed);
+    public float ShipSpeedFactor(int player) => Modifiers(player).Effective(ModifierKinds.ShipSpeed);
 
     /// <summary>
     /// <c>effective[11]</c> (<c>Effect_BuildingArmor</c>, S 006633f0): catapult damage = trunc(v / factor).
     /// </summary>
-    public float BuildingArmorFactor(int player) => Modifiers(player).Effective(SacrificeEffectType.BuildingArmor);
+    public float BuildingArmorFactor(int player) => Modifiers(player).Effective(ModifierKinds.BuildingArmor);
 }

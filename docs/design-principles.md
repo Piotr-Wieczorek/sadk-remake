@@ -300,6 +300,11 @@ Harmony is for what the first two cannot express. It is never the plan for an or
   - `[Presentation]` marks a field only the presentation reads, which leaves it out of the registry checksum;
   - `[OmitWhenEmpty]` marks a field the remake adds to an original definition. While it is empty the base registry's
     checksum stays as it was.
+- **Kinds are entries, not enums.** A sort of thing the original keeps as numbers in its code (order categories,
+  sacrifice modifier types, building buffs) is an open registry whose entries carry the original's number as their id
+  and say by flags and slot names what the original's code decided by comparing the number; code reads the flags, never
+  an id. An enum stays only for a contract nobody extends (a state code, a file format, a wire tag). The rules are in
+  mods.md §14.6; a new enum over content, or a literal id in a comparison, is a review finding.
 
 ### 4.3 Decisions are named slots
 

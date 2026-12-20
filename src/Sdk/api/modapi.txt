@@ -43,6 +43,7 @@ static Core.Game.AI.AiPlayer? Core.Game.AI.ComputerPlayerExtensions.ComputerPlay
 Core.Game.AI.AiPlayer? Core.Game.AI.ComputerPlayerSystem.Of(System.Int32 player)
 Core.Game.AI.Needs.IAiGoodPriorityRule Core.Game.AI.ComputerPlayerSystem.GoodPriorityRule { get; }
 Core.Game.AI.Needs.IAiProducerRule Core.Game.AI.ComputerPlayerSystem.ProducerRule { get; }
+System.Collections.Generic.IReadOnlyList<Core.Game.AI.Expansion.IExpansionProducer> Core.Game.AI.ComputerPlayerSystem.ExpansionProducers { get; }
 System.Void Core.Game.AI.ComputerPlayerSystem.ActivateComputer(Core.Game.Player player, Sadk.Engine.Simulation.MapPos start, System.Int32 level)
 System.Void Core.Game.AI.ComputerPlayerSystem.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.AI.ComputerPlayerSystem.Relink(Sadk.Engine.Simulation.SaveLoad load)
@@ -56,6 +57,36 @@ override System.Void Core.Game.AI.ConqueredTask.Run(in Core.Game.AI.AiTaskContex
 override System.Void Core.Game.AI.ConstructionTask.Run(in Core.Game.AI.AiTaskContext c)
 override System.Void Core.Game.AI.DestructionTask.Run(in Core.Game.AI.AiTaskContext c)
 override System.Void Core.Game.AI.EconomyTask.Run(in Core.Game.AI.AiTaskContext c)
+type sealed class Core.Game.AI.Expansion.CoreGameAttackFallbackProducer : Core.Game.AI.Expansion.IExpansionProducer [SlotImplementation("ai.expansion.attackFallback")]
+Core.Game.AI.Expansion.CoreGameAttackFallbackProducer.ctor()
+Core.Game.AI.Needs.ExpansionTarget Core.Game.AI.Expansion.CoreGameAttackFallbackProducer.TargetOf(Core.Game.AI.AiPlayer player)
+System.Int32 Core.Game.AI.Expansion.CoreGameAttackFallbackProducer.Id { get; }
+System.Void Core.Game.AI.Expansion.CoreGameAttackFallbackProducer.Finish(Core.Game.AI.AiPlayer player, System.Boolean succeeded)
+type sealed class Core.Game.AI.Expansion.CoreGameCellsProducer : Core.Game.AI.Expansion.IExpansionProducer [SlotImplementation("ai.expansion.cells")]
+Core.Game.AI.Expansion.CoreGameCellsProducer.ctor()
+Core.Game.AI.Needs.ExpansionTarget Core.Game.AI.Expansion.CoreGameCellsProducer.TargetOf(Core.Game.AI.AiPlayer player)
+System.Int32 Core.Game.AI.Expansion.CoreGameCellsProducer.Id { get; }
+System.Void Core.Game.AI.Expansion.CoreGameCellsProducer.Finish(Core.Game.AI.AiPlayer player, System.Boolean succeeded)
+type sealed class Core.Game.AI.Expansion.CoreGameNeedsArrangementProducer : Core.Game.AI.Expansion.IExpansionProducer [SlotImplementation("ai.expansion.needsArrangement")]
+Core.Game.AI.Expansion.CoreGameNeedsArrangementProducer.ctor()
+Core.Game.AI.Needs.ExpansionTarget Core.Game.AI.Expansion.CoreGameNeedsArrangementProducer.TargetOf(Core.Game.AI.AiPlayer player)
+System.Int32 Core.Game.AI.Expansion.CoreGameNeedsArrangementProducer.Id { get; }
+System.Void Core.Game.AI.Expansion.CoreGameNeedsArrangementProducer.Finish(Core.Game.AI.AiPlayer player, System.Boolean succeeded)
+type sealed class Core.Game.AI.Expansion.CoreGameResourcesProducer : Core.Game.AI.Expansion.IExpansionProducer [SlotImplementation("ai.expansion.resources")]
+Core.Game.AI.Expansion.CoreGameResourcesProducer.ctor()
+Core.Game.AI.Needs.ExpansionTarget Core.Game.AI.Expansion.CoreGameResourcesProducer.TargetOf(Core.Game.AI.AiPlayer player)
+System.Int32 Core.Game.AI.Expansion.CoreGameResourcesProducer.Id { get; }
+System.Void Core.Game.AI.Expansion.CoreGameResourcesProducer.Finish(Core.Game.AI.AiPlayer player, System.Boolean succeeded)
+type static class Core.Game.AI.Expansion.ExpansionProducerNames
+const System.String Core.Game.AI.Expansion.ExpansionProducerNames.AttackFallback = "ai.expansion.attackFallback"
+const System.String Core.Game.AI.Expansion.ExpansionProducerNames.Cells = "ai.expansion.cells"
+const System.String Core.Game.AI.Expansion.ExpansionProducerNames.NeedsArrangement = "ai.expansion.needsArrangement"
+const System.String Core.Game.AI.Expansion.ExpansionProducerNames.Registry = "ai.expansionProducer"
+const System.String Core.Game.AI.Expansion.ExpansionProducerNames.Resources = "ai.expansion.resources"
+type interface Core.Game.AI.Expansion.IExpansionProducer [Slot("ai.expansionProducer", Pieces = true)]
+Core.Game.AI.Needs.ExpansionTarget Core.Game.AI.Expansion.IExpansionProducer.TargetOf(Core.Game.AI.AiPlayer player)
+System.Int32 Core.Game.AI.Expansion.IExpansionProducer.Id { get; }
+System.Void Core.Game.AI.Expansion.IExpansionProducer.Finish(Core.Game.AI.AiPlayer player, System.Boolean succeeded)
 override System.Void Core.Game.AI.ExpansionTask.Run(in Core.Game.AI.AiTaskContext c)
 type interface Core.Game.AI.IAiTask : Sadk.Engine.Simulation.ISlotUseCheck [Slot("aiTask", Pieces = true)]
 System.Void Core.Game.AI.IAiTask.Run(in Core.Game.AI.AiTaskContext c)
@@ -128,6 +159,15 @@ Core.Game.AI.Needs.AiProducerQuery.ctor(Sadk.Engine.Content.TribeDef Tribe, Syst
 Sadk.Engine.Content.TribeDef Core.Game.AI.Needs.AiProducerQuery.Tribe { get; init; }
 System.Boolean Core.Game.AI.Needs.AiProducerQuery.Special { get; init; }
 System.Int32 Core.Game.AI.Needs.AiProducerQuery.Good { get; init; }
+type sealed class Core.Game.AI.Needs.ExpansionTarget
+Core.Game.AI.Needs.ExpansionTarget.ctor()
+Sadk.Engine.Simulation.MapPos Core.Game.AI.Needs.ExpansionTarget.Pos { get; set; }
+System.Boolean Core.Game.AI.Needs.ExpansionTarget.IsSet { get; }
+System.Int32 Core.Game.AI.Needs.ExpansionTarget.Kind { get; set; }
+System.Single Core.Game.AI.Needs.ExpansionTarget.Time { get; set; }
+System.Void Core.Game.AI.Needs.ExpansionTarget.Clear()
+System.Void Core.Game.AI.Needs.ExpansionTarget.CopyFrom(Core.Game.AI.Needs.ExpansionTarget o)
+System.Void Core.Game.AI.Needs.ExpansionTarget.Set(System.Int32 kind, Sadk.Engine.Simulation.MapPos pos, System.Single now)
 type interface Core.Game.AI.Needs.IAiGoodPriorityRule [Slot("ai.goodPriority")]
 System.Int32 Core.Game.AI.Needs.IAiGoodPriorityRule.Priority(in Core.Game.AI.Needs.AiGoodPriorityQuery query)
 type interface Core.Game.AI.Needs.IAiProducerRule [Slot("ai.producer")]
@@ -3665,6 +3705,51 @@ type class Core.Game.Sacrifices.BuildingArmorEffect : Core.Game.Sacrifices.Modif
 Core.Game.Sacrifices.BuildingArmorEffect.ctor()
 type class Core.Game.Sacrifices.CarrierSpeedEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("sacrifice.carrierSpeed")]
 Core.Game.Sacrifices.CarrierSpeedEffect.ctor()
+type sealed class Core.Game.Sacrifices.CoreGameArcherAttackSpeedModifier : Core.Game.Sacrifices.LoweredPercentModifier, Core.Game.Sacrifices.ISacrificeModifier [SlotImplementation("sacrifice.archerAttackSpeed")]
+Core.Game.Sacrifices.CoreGameArcherAttackSpeedModifier.ctor()
+override System.Int32 Core.Game.Sacrifices.CoreGameArcherAttackSpeedModifier.Id { get; }
+type sealed class Core.Game.Sacrifices.CoreGameArcherHitChanceModifier : Core.Game.Sacrifices.RaisedValueModifier, Core.Game.Sacrifices.ISacrificeModifier [SlotImplementation("sacrifice.archerHitChance")]
+Core.Game.Sacrifices.CoreGameArcherHitChanceModifier.ctor()
+override System.Int32 Core.Game.Sacrifices.CoreGameArcherHitChanceModifier.Id { get; }
+type sealed class Core.Game.Sacrifices.CoreGameBuildingArmorModifier : Core.Game.Sacrifices.RaisedPercentModifier, Core.Game.Sacrifices.ISacrificeModifier [SlotImplementation("sacrifice.buildingArmor")]
+Core.Game.Sacrifices.CoreGameBuildingArmorModifier.ctor()
+override System.Int32 Core.Game.Sacrifices.CoreGameBuildingArmorModifier.Id { get; }
+type sealed class Core.Game.Sacrifices.CoreGameCarrierSpeedModifier : Core.Game.Sacrifices.RaisedPercentModifier, Core.Game.Sacrifices.ISacrificeModifier [SlotImplementation("sacrifice.carrierSpeed")]
+Core.Game.Sacrifices.CoreGameCarrierSpeedModifier.ctor()
+override System.Int32 Core.Game.Sacrifices.CoreGameCarrierSpeedModifier.Id { get; }
+type sealed class Core.Game.Sacrifices.CoreGameCornDoubleProductionModifier : Core.Game.Sacrifices.SwitchModifier, Core.Game.Sacrifices.ISacrificeModifier [SlotImplementation("sacrifice.cornDoubleProduction")]
+Core.Game.Sacrifices.CoreGameCornDoubleProductionModifier.ctor()
+override System.Int32 Core.Game.Sacrifices.CoreGameCornDoubleProductionModifier.Id { get; }
+type sealed class Core.Game.Sacrifices.CoreGameExpandTerritoryModifier : Core.Game.Sacrifices.FlagValueModifier, Core.Game.Sacrifices.ISacrificeModifier [SlotImplementation("sacrifice.expandTerritory")]
+Core.Game.Sacrifices.CoreGameExpandTerritoryModifier.ctor()
+override System.Int32 Core.Game.Sacrifices.CoreGameExpandTerritoryModifier.Id { get; }
+type sealed class Core.Game.Sacrifices.CoreGameMinerNeedNoFoodModifier : Core.Game.Sacrifices.SwitchModifier, Core.Game.Sacrifices.ISacrificeModifier [SlotImplementation("sacrifice.minerNeedNoFood")]
+Core.Game.Sacrifices.CoreGameMinerNeedNoFoodModifier.ctor()
+override System.Int32 Core.Game.Sacrifices.CoreGameMinerNeedNoFoodModifier.Id { get; }
+type sealed class Core.Game.Sacrifices.CoreGameNoEffectModifier : Core.Game.Sacrifices.SacrificeModifierKind, Core.Game.Sacrifices.ISacrificeModifier [SlotImplementation("sacrifice.noEffect")]
+Core.Game.Sacrifices.CoreGameNoEffectModifier.ctor()
+override System.Int32 Core.Game.Sacrifices.CoreGameNoEffectModifier.Id { get; }
+type sealed class Core.Game.Sacrifices.CoreGamePeaceTimeModifier : Core.Game.Sacrifices.SwitchModifier, Core.Game.Sacrifices.ISacrificeModifier [SlotImplementation("sacrifice.peaceTime")]
+Core.Game.Sacrifices.CoreGamePeaceTimeModifier.ctor()
+override System.Int32 Core.Game.Sacrifices.CoreGamePeaceTimeModifier.Id { get; }
+type sealed class Core.Game.Sacrifices.CoreGameProductionSpeedModifier : Core.Game.Sacrifices.LoweredPercentModifier, Core.Game.Sacrifices.ISacrificeModifier [SlotImplementation("sacrifice.productionSpeed")]
+Core.Game.Sacrifices.CoreGameProductionSpeedModifier.ctor()
+override System.Int32 Core.Game.Sacrifices.CoreGameProductionSpeedModifier.Id { get; }
+type sealed class Core.Game.Sacrifices.CoreGameShipSpeedModifier : Core.Game.Sacrifices.RaisedPercentModifier, Core.Game.Sacrifices.ISacrificeModifier [SlotImplementation("sacrifice.shipSpeed")]
+Core.Game.Sacrifices.CoreGameShipSpeedModifier.ctor()
+override System.Int32 Core.Game.Sacrifices.CoreGameShipSpeedModifier.Id { get; }
+type sealed class Core.Game.Sacrifices.CoreGameSoldierArmorModifier : Core.Game.Sacrifices.RaisedPercentModifier, Core.Game.Sacrifices.ISacrificeModifier [SlotImplementation("sacrifice.soldierArmor")]
+Core.Game.Sacrifices.CoreGameSoldierArmorModifier.ctor()
+override System.Int32 Core.Game.Sacrifices.CoreGameSoldierArmorModifier.Id { get; }
+type sealed class Core.Game.Sacrifices.CoreGameSoldierDamageModifier : Core.Game.Sacrifices.RaisedPercentModifier, Core.Game.Sacrifices.ISacrificeModifier [SlotImplementation("sacrifice.soldierDamage")]
+Core.Game.Sacrifices.CoreGameSoldierDamageModifier.ctor()
+override System.Int32 Core.Game.Sacrifices.CoreGameSoldierDamageModifier.Id { get; }
+type sealed class Core.Game.Sacrifices.CoreGameSoldierSpeedModifier : Core.Game.Sacrifices.RaisedPercentModifier, Core.Game.Sacrifices.ISacrificeModifier [SlotImplementation("sacrifice.soldierSpeed")]
+Core.Game.Sacrifices.CoreGameSoldierSpeedModifier.ctor()
+override System.Int32 Core.Game.Sacrifices.CoreGameSoldierSpeedModifier.Id { get; }
+type sealed class Core.Game.Sacrifices.CoreGameWorkerPauseModifier : Core.Game.Sacrifices.InversePercentModifier, Core.Game.Sacrifices.ISacrificeModifier [SlotImplementation("sacrifice.workerPause")]
+Core.Game.Sacrifices.CoreGameWorkerPauseModifier.ctor()
+override System.Int32 Core.Game.Sacrifices.CoreGameWorkerPauseModifier.Id { get; }
 type class Core.Game.Sacrifices.CornDoubleProductionEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("sacrifice.cornDoubleProduction")]
 Core.Game.Sacrifices.CornDoubleProductionEffect.ctor()
 type class Core.Game.Sacrifices.DestroyShipsEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("sacrifice.functionDestroyShips")]
@@ -3685,6 +3770,9 @@ override System.Void Core.Game.Sacrifices.ExploreHarborsEffect.Fire(in Core.Game
 type class Core.Game.Sacrifices.ExploreMapEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("sacrifice.functionExploreMap")]
 Core.Game.Sacrifices.ExploreMapEffect.ctor()
 override System.Void Core.Game.Sacrifices.ExploreMapEffect.Fire(in Core.Game.Sacrifices.SacrificeEffectContext c)
+type abstract class Core.Game.Sacrifices.FlagValueModifier : Core.Game.Sacrifices.SacrificeModifierKind, Core.Game.Sacrifices.ISacrificeModifier
+override System.Void Core.Game.Sacrifices.FlagValueModifier.Own(ref Core.Game.Sacrifices.SacrificeModifierValue value, System.Int32 arg1)
+protected Core.Game.Sacrifices.FlagValueModifier.ctor()
 type class Core.Game.Sacrifices.GoodExchangeEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("sacrifice.functionGoodExchange")]
 Core.Game.Sacrifices.GoodExchangeEffect.ctor()
 override System.Collections.Generic.IEnumerable<System.String> Core.Game.Sacrifices.GoodExchangeEffect.CheckParameters(Sadk.Engine.Content.SlotUse use, Sadk.Engine.Registry.Registry registry)
@@ -3695,13 +3783,24 @@ System.Void Core.Game.Sacrifices.ISacrificeEffect.Ended(in Core.Game.Sacrifices.
 System.Void Core.Game.Sacrifices.ISacrificeEffect.Fire(in Core.Game.Sacrifices.SacrificeEffectContext c)
 System.Void Core.Game.Sacrifices.ISacrificeEffect.Modify(in Core.Game.Sacrifices.SacrificeModifierContext c)
 System.Void Core.Game.Sacrifices.ISacrificeEffect.Started(in Core.Game.Sacrifices.SacrificeEffectContext c)
+type interface Core.Game.Sacrifices.ISacrificeModifier [Slot("sacrifice.modifier", Pieces = true)]
+System.Int32 Core.Game.Sacrifices.ISacrificeModifier.Id { get; }
+System.Void Core.Game.Sacrifices.ISacrificeModifier.Hostile(ref Core.Game.Sacrifices.SacrificeModifierValue value, System.Int32 arg1)
+System.Void Core.Game.Sacrifices.ISacrificeModifier.Own(ref Core.Game.Sacrifices.SacrificeModifierValue value, System.Int32 arg1)
+type abstract class Core.Game.Sacrifices.InversePercentModifier : Core.Game.Sacrifices.SacrificeModifierKind, Core.Game.Sacrifices.ISacrificeModifier
+override System.Void Core.Game.Sacrifices.InversePercentModifier.Hostile(ref Core.Game.Sacrifices.SacrificeModifierValue value, System.Int32 arg1)
+protected Core.Game.Sacrifices.InversePercentModifier.ctor()
+type abstract class Core.Game.Sacrifices.LoweredPercentModifier : Core.Game.Sacrifices.SacrificeModifierKind, Core.Game.Sacrifices.ISacrificeModifier
+override System.Void Core.Game.Sacrifices.LoweredPercentModifier.Hostile(ref Core.Game.Sacrifices.SacrificeModifierValue value, System.Int32 arg1)
+override System.Void Core.Game.Sacrifices.LoweredPercentModifier.Own(ref Core.Game.Sacrifices.SacrificeModifierValue value, System.Int32 arg1)
+protected Core.Game.Sacrifices.LoweredPercentModifier.ctor()
 type class Core.Game.Sacrifices.MinerNeedNoFoodEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("sacrifice.minerNeedNoFood")]
 Core.Game.Sacrifices.MinerNeedNoFoodEffect.ctor()
 type abstract class Core.Game.Sacrifices.ModifierEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck
-Sadk.Engine.Content.SacrificeEffectType Core.Game.Sacrifices.ModifierEffect.Type { get; }
+System.String Core.Game.Sacrifices.ModifierEffect.Modifier { get; }
 override System.Boolean Core.Game.Sacrifices.ModifierEffect.FiresOnce { get; }
 override System.Void Core.Game.Sacrifices.ModifierEffect.Modify(in Core.Game.Sacrifices.SacrificeModifierContext c)
-protected Core.Game.Sacrifices.ModifierEffect.ctor(Sadk.Engine.Content.SacrificeEffectType type)
+protected Core.Game.Sacrifices.ModifierEffect.ctor(System.String modifier)
 type abstract class Core.Game.Sacrifices.NamedSacrificeEffect : Sadk.Engine.Simulation.StackedPiece<Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect>, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck
 protected Core.Game.Sacrifices.NamedSacrificeEffect.ctor()
 protected Core.Game.Sacrifices.NamedSacrificeEffect.ctor(Core.Game.Sacrifices.ISacrificeEffect below)
@@ -3719,6 +3818,14 @@ type class Core.Game.Sacrifices.PeaceTimeEffect : Core.Game.Sacrifices.ModifierE
 Core.Game.Sacrifices.PeaceTimeEffect.ctor()
 type class Core.Game.Sacrifices.ProductionSpeedEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("sacrifice.productionSpeed")]
 Core.Game.Sacrifices.ProductionSpeedEffect.ctor()
+type abstract class Core.Game.Sacrifices.RaisedPercentModifier : Core.Game.Sacrifices.SacrificeModifierKind, Core.Game.Sacrifices.ISacrificeModifier
+override System.Void Core.Game.Sacrifices.RaisedPercentModifier.Hostile(ref Core.Game.Sacrifices.SacrificeModifierValue value, System.Int32 arg1)
+override System.Void Core.Game.Sacrifices.RaisedPercentModifier.Own(ref Core.Game.Sacrifices.SacrificeModifierValue value, System.Int32 arg1)
+protected Core.Game.Sacrifices.RaisedPercentModifier.ctor()
+type abstract class Core.Game.Sacrifices.RaisedValueModifier : Core.Game.Sacrifices.SacrificeModifierKind, Core.Game.Sacrifices.ISacrificeModifier
+override System.Void Core.Game.Sacrifices.RaisedValueModifier.Hostile(ref Core.Game.Sacrifices.SacrificeModifierValue value, System.Int32 arg1)
+override System.Void Core.Game.Sacrifices.RaisedValueModifier.Own(ref Core.Game.Sacrifices.SacrificeModifierValue value, System.Int32 arg1)
+protected Core.Game.Sacrifices.RaisedValueModifier.ctor()
 type class Core.Game.Sacrifices.RunScriptEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("sacrifice.functionRunScript")]
 Core.Game.Sacrifices.RunScriptEffect.ctor()
 override System.Void Core.Game.Sacrifices.RunScriptEffect.Fire(in Core.Game.Sacrifices.SacrificeEffectContext c)
@@ -3757,6 +3864,12 @@ static System.String? Core.Game.Sacrifices.SacrificeEffectNames.Of(Sadk.Engine.C
 type static class Core.Game.Sacrifices.SacrificeExtensions
 static Core.Game.Sacrifices.SacrificeModifiers Core.Game.Sacrifices.SacrificeExtensions.SacrificeModifiers(Sadk.Engine.Simulation.World world, System.Int32 player)
 static System.Void Core.Game.Sacrifices.SacrificeExtensions.OfferTo(Sadk.Engine.Content.SacrificeDef sacrifice, Sadk.Engine.Simulation.World world, System.Int32 player, System.Boolean notify = false)
+type sealed class Core.Game.Sacrifices.SacrificeModifier
+Core.Game.Sacrifices.ISacrificeModifier Core.Game.Sacrifices.SacrificeModifier.Kind { get; }
+System.Int32 Core.Game.Sacrifices.SacrificeModifier.Id { get; }
+System.Int32 Core.Game.Sacrifices.SacrificeModifier.Index { get; }
+System.String Core.Game.Sacrifices.SacrificeModifier.Name { get; }
+override System.String Core.Game.Sacrifices.SacrificeModifier.ToString()
 type record struct Core.Game.Sacrifices.SacrificeModifierContext : System.IEquatable<Core.Game.Sacrifices.SacrificeModifierContext>
 Core.Game.Sacrifices.RunningSacrifice Core.Game.Sacrifices.SacrificeModifierContext.Sacrifice { get; init; }
 Core.Game.Sacrifices.SacrificeModifierContext.ctor(Core.Game.Sacrifices.SacrificeModifiers Table, Core.Game.Sacrifices.RunningSacrifice Sacrifice, Sadk.Engine.Content.SacrificeEffect? Row, Sadk.Engine.Content.SlotUse? Use)
@@ -3765,21 +3878,57 @@ Sadk.Engine.Content.SacrificeEffect? Core.Game.Sacrifices.SacrificeModifierConte
 Sadk.Engine.Content.SlotUse? Core.Game.Sacrifices.SacrificeModifierContext.Use { get; init; }
 System.Boolean Core.Game.Sacrifices.SacrificeModifierContext.Own { get; }
 System.Int32 Core.Game.Sacrifices.SacrificeModifierContext.Arg1 { get; }
+type abstract class Core.Game.Sacrifices.SacrificeModifierKind : Core.Game.Sacrifices.ISacrificeModifier
+abstract System.Int32 Core.Game.Sacrifices.SacrificeModifierKind.Id { get; }
+protected Core.Game.Sacrifices.SacrificeModifierKind.ctor()
+protected static System.Void Core.Game.Sacrifices.SacrificeModifierKind.LowerToInversePercent(ref System.Single v, System.Int32 a)
+protected static System.Void Core.Game.Sacrifices.SacrificeModifierKind.LowerToPercent(ref System.Single v, System.Int32 a)
+protected static System.Void Core.Game.Sacrifices.SacrificeModifierKind.RaiseTo(ref System.Single v, System.Int32 a)
+protected static System.Void Core.Game.Sacrifices.SacrificeModifierKind.RaiseToPercent(ref System.Single v, System.Int32 a)
+virtual System.Void Core.Game.Sacrifices.SacrificeModifierKind.Hostile(ref Core.Game.Sacrifices.SacrificeModifierValue value, System.Int32 arg1)
+virtual System.Void Core.Game.Sacrifices.SacrificeModifierKind.Own(ref Core.Game.Sacrifices.SacrificeModifierValue value, System.Int32 arg1)
+type static class Core.Game.Sacrifices.SacrificeModifierNames
+const System.String Core.Game.Sacrifices.SacrificeModifierNames.Registry = "sacrifice.modifier"
+static System.String? Core.Game.Sacrifices.SacrificeModifierNames.Of(Sadk.Engine.Content.SacrificeEffectType type)
+type sealed class Core.Game.Sacrifices.SacrificeModifierSet
+Core.Game.Sacrifices.SacrificeModifier Core.Game.Sacrifices.SacrificeModifierSet.ArcherAttackSpeed { get; }
+Core.Game.Sacrifices.SacrificeModifier Core.Game.Sacrifices.SacrificeModifierSet.ArcherHitChance { get; }
+Core.Game.Sacrifices.SacrificeModifier Core.Game.Sacrifices.SacrificeModifierSet.BuildingArmor { get; }
+Core.Game.Sacrifices.SacrificeModifier Core.Game.Sacrifices.SacrificeModifierSet.CarrierSpeed { get; }
+Core.Game.Sacrifices.SacrificeModifier Core.Game.Sacrifices.SacrificeModifierSet.CornDoubleProduction { get; }
+Core.Game.Sacrifices.SacrificeModifier Core.Game.Sacrifices.SacrificeModifierSet.ExpandTerritory { get; }
+Core.Game.Sacrifices.SacrificeModifier Core.Game.Sacrifices.SacrificeModifierSet.MinerNeedNoFood { get; }
+Core.Game.Sacrifices.SacrificeModifier Core.Game.Sacrifices.SacrificeModifierSet.PeaceTime { get; }
+Core.Game.Sacrifices.SacrificeModifier Core.Game.Sacrifices.SacrificeModifierSet.ProductionSpeed { get; }
+Core.Game.Sacrifices.SacrificeModifier Core.Game.Sacrifices.SacrificeModifierSet.ShipSpeed { get; }
+Core.Game.Sacrifices.SacrificeModifier Core.Game.Sacrifices.SacrificeModifierSet.SoldierArmor { get; }
+Core.Game.Sacrifices.SacrificeModifier Core.Game.Sacrifices.SacrificeModifierSet.SoldierDamage { get; }
+Core.Game.Sacrifices.SacrificeModifier Core.Game.Sacrifices.SacrificeModifierSet.SoldierSpeed { get; }
+Core.Game.Sacrifices.SacrificeModifier Core.Game.Sacrifices.SacrificeModifierSet.WorkerPause { get; }
+Core.Game.Sacrifices.SacrificeModifier? Core.Game.Sacrifices.SacrificeModifierSet.Named(System.String name)
+System.Collections.Generic.IReadOnlyList<Core.Game.Sacrifices.SacrificeModifier> Core.Game.Sacrifices.SacrificeModifierSet.All { get; }
+System.Int32 Core.Game.Sacrifices.SacrificeModifierSet.Count { get; }
+const System.Int32 Core.Game.Sacrifices.SacrificeModifierSet.BaseCount = 15
+static Core.Game.Sacrifices.SacrificeModifierSet Core.Game.Sacrifices.SacrificeModifierSet.Resolve(Sadk.Engine.Simulation.NamedImplementations named)
+type struct Core.Game.Sacrifices.SacrificeModifierValue
+System.Int32 Core.Game.Sacrifices.SacrificeModifierValue.Flag
+System.Single Core.Game.Sacrifices.SacrificeModifierValue.HostileDivisor
+System.Single Core.Game.Sacrifices.SacrificeModifierValue.OwnBonus
 type sealed class Core.Game.Sacrifices.SacrificeModifiers
-System.Boolean Core.Game.Sacrifices.SacrificeModifiers.HasValue(System.String name)
+Core.Game.Sacrifices.SacrificeModifierSet? Core.Game.Sacrifices.SacrificeModifiers.Kinds { get; }
 System.Boolean Core.Game.Sacrifices.SacrificeModifiers.ReadOnly { get; }
-System.Int32 Core.Game.Sacrifices.SacrificeModifiers.Flag(Sadk.Engine.Content.SacrificeEffectType type)
+System.Int32 Core.Game.Sacrifices.SacrificeModifiers.Flag(Core.Game.Sacrifices.SacrificeModifier modifier)
+System.Int32 Core.Game.Sacrifices.SacrificeModifiers.Flag(System.Int32 index)
 System.Int32 Core.Game.Sacrifices.SacrificeModifiers.Player { get; }
-System.Single Core.Game.Sacrifices.SacrificeModifiers.Effective(Sadk.Engine.Content.SacrificeEffectType type)
-System.Single Core.Game.Sacrifices.SacrificeModifiers.HostileDivisor(Sadk.Engine.Content.SacrificeEffectType type)
-System.Single Core.Game.Sacrifices.SacrificeModifiers.OwnBonus(Sadk.Engine.Content.SacrificeEffectType type)
-System.Single Core.Game.Sacrifices.SacrificeModifiers.Value(System.String name, System.Single neutral = 1)
-System.Void Core.Game.Sacrifices.SacrificeModifiers.RaiseValue(System.String name, System.Single value)
-System.Void Core.Game.Sacrifices.SacrificeModifiers.SetValue(System.String name, System.Single value)
-static System.Int32 Core.Game.Sacrifices.SacrificeModifiers.TypeCount { get; }
+System.Single Core.Game.Sacrifices.SacrificeModifiers.Effective(Core.Game.Sacrifices.SacrificeModifier modifier)
+System.Single Core.Game.Sacrifices.SacrificeModifiers.Effective(System.Int32 index)
+System.Single Core.Game.Sacrifices.SacrificeModifiers.HostileDivisor(Core.Game.Sacrifices.SacrificeModifier modifier)
+System.Single Core.Game.Sacrifices.SacrificeModifiers.OwnBonus(Core.Game.Sacrifices.SacrificeModifier modifier)
+System.Void Core.Game.Sacrifices.SacrificeModifiers.Apply(Core.Game.Sacrifices.SacrificeModifier modifier, in Core.Game.Sacrifices.SacrificeModifierContext c)
 type sealed class Core.Game.Sacrifices.SacrificeSystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Military.IMilitarySacrifices, Core.Game.Village.IVillageSacrifices, Sadk.Engine.Simulation.ISacrificesView, Sadk.Engine.Simulation.ISaveSection [SaveSection(0, After = "core.game.mapscript"), SimSystem("core.game.sacrifices", After = "core.game.ai")]
 Core.Game.Sacrifices.RunningSacrifice? Core.Game.Sacrifices.SacrificeSystem.ActiveOf(Core.Game.Village.Building b)
 Core.Game.Sacrifices.RunningSacrifice? Core.Game.Sacrifices.SacrificeSystem.FindRunning(Sadk.Engine.Simulation.EntityId id)
+Core.Game.Sacrifices.SacrificeModifierSet Core.Game.Sacrifices.SacrificeSystem.ModifierKinds { get; }
 Core.Game.Sacrifices.SacrificeModifiers Core.Game.Sacrifices.SacrificeSystem.Modifiers(System.Int32 player)
 Core.Game.Sacrifices.SacrificePlayerData Core.Game.Sacrifices.SacrificeSystem.PlayerData(System.Int32 player)
 Core.Game.Sacrifices.SacrificeSystem.ctor()
@@ -3861,6 +4010,9 @@ Sadk.Engine.Simulation.CommandResult Core.Game.Sacrifices.StartOrderedSacrifice.
 System.Void Core.Game.Sacrifices.StartOrderedSacrifice.Execute(Sadk.Engine.Simulation.CommandContext ctx)
 Sadk.Engine.Simulation.CommandResult Core.Game.Sacrifices.StartSacrificeResearch.Validate(Sadk.Engine.Simulation.CommandContext ctx)
 System.Void Core.Game.Sacrifices.StartSacrificeResearch.Execute(Sadk.Engine.Simulation.CommandContext ctx)
+type abstract class Core.Game.Sacrifices.SwitchModifier : Core.Game.Sacrifices.SacrificeModifierKind, Core.Game.Sacrifices.ISacrificeModifier
+override System.Void Core.Game.Sacrifices.SwitchModifier.Own(ref Core.Game.Sacrifices.SacrificeModifierValue value, System.Int32 arg1)
+protected Core.Game.Sacrifices.SwitchModifier.ctor()
 type class Core.Game.Sacrifices.WorkerPauseEffect : Core.Game.Sacrifices.ModifierEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("sacrifice.workerPause")]
 Core.Game.Sacrifices.WorkerPauseEffect.ctor()
 Sadk.Engine.Simulation.CommandResult Core.Game.SetDefenseFactor.Validate(Sadk.Engine.Simulation.CommandContext ctx)
@@ -4978,6 +5130,68 @@ Core.Game.Village.Orders.SettlerOrder? Core.Game.Village.ISettlerOrders.Select(i
 Sadk.Engine.Simulation.EntityId Core.Game.Village.ISettlerOrders.Spawn(in Core.Game.Village.OrderContext c, Core.Game.Village.Building supplier, Core.Game.Village.Orders.SettlerOrder order)
 System.Boolean Core.Game.Village.ISettlerOrders.CanSupply(in Core.Game.Village.OrderContext c, Core.Game.Village.Building supplier)
 System.Void Core.Game.Village.ISettlerOrders.Deliver(in Core.Game.Village.OrderContext c, Sadk.Engine.Simulation.EntityId settler, Core.Game.Village.Orders.SettlerOrder order)
+type record struct Core.Game.Village.Kernels.BuffInputs : System.IEquatable<Core.Game.Village.Kernels.BuffInputs>
+Core.Game.Sacrifices.SacrificeModifierSet Core.Game.Village.Kernels.BuffInputs.Modifiers { get; }
+Core.Game.Village.Kernels.BuffInputs.ctor(Core.Game.Sacrifices.SacrificeModifierSet modifiers, Sadk.Engine.Simulation.ISacrificesView sacrifices, System.Int32 owner, System.Boolean activeMilitary, Sadk.Engine.Simulation.IProductAmountRule? productAmount = null)
+Core.Game.Village.Kernels.BuffInputs.ctor(Core.Game.Sacrifices.SacrificeModifierSet modifiers, System.Func<System.Int32, System.Single> effective, System.Func<System.Int32, System.Int32> flag, System.Boolean activeMilitary, System.Int32 owner = 0, Sadk.Engine.Simulation.IProductAmountRule? productAmount = null)
+Sadk.Engine.Simulation.IProductAmountRule? Core.Game.Village.Kernels.BuffInputs.ProductAmount { get; }
+System.Boolean Core.Game.Village.Kernels.BuffInputs.ActiveMilitary { get; }
+System.Int32 Core.Game.Village.Kernels.BuffInputs.Flag(Core.Game.Sacrifices.SacrificeModifier modifier)
+System.Int32 Core.Game.Village.Kernels.BuffInputs.Owner { get; }
+System.Single Core.Game.Village.Kernels.BuffInputs.Effective(Core.Game.Sacrifices.SacrificeModifier modifier)
+type abstract class Core.Game.Village.Kernels.BuildingBuffKind : Core.Game.Village.Kernels.IBuildingBuff
+abstract System.Boolean? Core.Game.Village.Kernels.BuildingBuffKind.Runs(Sadk.Engine.Content.BuildingDef def, Core.Game.Work.IWorkBehaviour work, in Core.Game.Village.Kernels.BuffInputs at)
+abstract System.Int32 Core.Game.Village.Kernels.BuildingBuffKind.Id { get; }
+protected Core.Game.Village.Kernels.BuildingBuffKind.ctor()
+virtual System.String Core.Game.Village.Kernels.BuildingBuffKind.Effect { get; }
+type static class Core.Game.Village.Kernels.BuildingBuffNames
+const System.String Core.Game.Village.Kernels.BuildingBuffNames.Armor = "village.buff.armor"
+const System.String Core.Game.Village.Kernels.BuildingBuffNames.ArmorEffect = "BuildingArmor"
+const System.String Core.Game.Village.Kernels.BuildingBuffNames.MinersFed = "village.buff.minersFed"
+const System.String Core.Game.Village.Kernels.BuildingBuffNames.PauseEffect = "WorkerPause"
+const System.String Core.Game.Village.Kernels.BuildingBuffNames.Product = "village.buff.product"
+const System.String Core.Game.Village.Kernels.BuildingBuffNames.ProductionTime = "village.buff.productionTime"
+const System.String Core.Game.Village.Kernels.BuildingBuffNames.Registry = "village.buildingBuff"
+const System.String Core.Game.Village.Kernels.BuildingBuffNames.SpeedUpEffect = "ShipSpeedUp"
+const System.String Core.Game.Village.Kernels.BuildingBuffNames.Territory = "village.buff.territory"
+const System.String Core.Game.Village.Kernels.BuildingBuffNames.WorkerPause = "village.buff.workerPause"
+type sealed class Core.Game.Village.Kernels.BuildingBuffSet
+Core.Game.Village.Kernels.IBuildingBuff Core.Game.Village.Kernels.BuildingBuffSet.Item[System.Int32 index] { get; }
+Sadk.Engine.Simulation.BuildingBuffState Core.Game.Village.Kernels.BuildingBuffSet.All(Sadk.Engine.Content.BuildingDef def, Core.Game.Work.IWorkBehaviour work, in Core.Game.Village.Kernels.BuffInputs at)
+System.Int32 Core.Game.Village.Kernels.BuildingBuffSet.Count { get; }
+System.Int32 Core.Game.Village.Kernels.BuildingBuffSet.IndexOf(System.String name)
+System.String Core.Game.Village.Kernels.BuildingBuffSet.NameAt(System.Int32 index)
+static Core.Game.Village.Kernels.BuildingBuffSet Core.Game.Village.Kernels.BuildingBuffSet.Resolve(Sadk.Engine.Simulation.NamedImplementations named)
+type sealed class Core.Game.Village.Kernels.CoreGameArmorBuff : Core.Game.Village.Kernels.BuildingBuffKind, Core.Game.Village.Kernels.IBuildingBuff [SlotImplementation("village.buff.armor")]
+Core.Game.Village.Kernels.CoreGameArmorBuff.ctor()
+override System.Boolean? Core.Game.Village.Kernels.CoreGameArmorBuff.Runs(Sadk.Engine.Content.BuildingDef def, Core.Game.Work.IWorkBehaviour work, in Core.Game.Village.Kernels.BuffInputs at)
+override System.Int32 Core.Game.Village.Kernels.CoreGameArmorBuff.Id { get; }
+override System.String Core.Game.Village.Kernels.CoreGameArmorBuff.Effect { get; }
+type sealed class Core.Game.Village.Kernels.CoreGameMinersFedBuff : Core.Game.Village.Kernels.BuildingBuffKind, Core.Game.Village.Kernels.IBuildingBuff [SlotImplementation("village.buff.minersFed")]
+Core.Game.Village.Kernels.CoreGameMinersFedBuff.ctor()
+override System.Boolean? Core.Game.Village.Kernels.CoreGameMinersFedBuff.Runs(Sadk.Engine.Content.BuildingDef def, Core.Game.Work.IWorkBehaviour work, in Core.Game.Village.Kernels.BuffInputs at)
+override System.Int32 Core.Game.Village.Kernels.CoreGameMinersFedBuff.Id { get; }
+type sealed class Core.Game.Village.Kernels.CoreGameProductBuff : Core.Game.Village.Kernels.BuildingBuffKind, Core.Game.Village.Kernels.IBuildingBuff [SlotImplementation("village.buff.product")]
+Core.Game.Village.Kernels.CoreGameProductBuff.ctor()
+override System.Boolean? Core.Game.Village.Kernels.CoreGameProductBuff.Runs(Sadk.Engine.Content.BuildingDef def, Core.Game.Work.IWorkBehaviour work, in Core.Game.Village.Kernels.BuffInputs at)
+override System.Int32 Core.Game.Village.Kernels.CoreGameProductBuff.Id { get; }
+type sealed class Core.Game.Village.Kernels.CoreGameProductionTimeBuff : Core.Game.Village.Kernels.BuildingBuffKind, Core.Game.Village.Kernels.IBuildingBuff [SlotImplementation("village.buff.productionTime")]
+Core.Game.Village.Kernels.CoreGameProductionTimeBuff.ctor()
+override System.Boolean? Core.Game.Village.Kernels.CoreGameProductionTimeBuff.Runs(Sadk.Engine.Content.BuildingDef def, Core.Game.Work.IWorkBehaviour work, in Core.Game.Village.Kernels.BuffInputs at)
+override System.Int32 Core.Game.Village.Kernels.CoreGameProductionTimeBuff.Id { get; }
+type sealed class Core.Game.Village.Kernels.CoreGameTerritoryBuff : Core.Game.Village.Kernels.BuildingBuffKind, Core.Game.Village.Kernels.IBuildingBuff [SlotImplementation("village.buff.territory")]
+Core.Game.Village.Kernels.CoreGameTerritoryBuff.ctor()
+override System.Boolean? Core.Game.Village.Kernels.CoreGameTerritoryBuff.Runs(Sadk.Engine.Content.BuildingDef def, Core.Game.Work.IWorkBehaviour work, in Core.Game.Village.Kernels.BuffInputs at)
+override System.Int32 Core.Game.Village.Kernels.CoreGameTerritoryBuff.Id { get; }
+type sealed class Core.Game.Village.Kernels.CoreGameWorkerPauseBuff : Core.Game.Village.Kernels.BuildingBuffKind, Core.Game.Village.Kernels.IBuildingBuff [SlotImplementation("village.buff.workerPause")]
+Core.Game.Village.Kernels.CoreGameWorkerPauseBuff.ctor()
+override System.Boolean? Core.Game.Village.Kernels.CoreGameWorkerPauseBuff.Runs(Sadk.Engine.Content.BuildingDef def, Core.Game.Work.IWorkBehaviour work, in Core.Game.Village.Kernels.BuffInputs at)
+override System.Int32 Core.Game.Village.Kernels.CoreGameWorkerPauseBuff.Id { get; }
+override System.String Core.Game.Village.Kernels.CoreGameWorkerPauseBuff.Effect { get; }
+type interface Core.Game.Village.Kernels.IBuildingBuff [Slot("village.buildingBuff", Pieces = true)]
+System.Boolean? Core.Game.Village.Kernels.IBuildingBuff.Runs(Sadk.Engine.Content.BuildingDef def, Core.Game.Work.IWorkBehaviour work, in Core.Game.Village.Kernels.BuffInputs at)
+System.Int32 Core.Game.Village.Kernels.IBuildingBuff.Id { get; }
+System.String Core.Game.Village.Kernels.IBuildingBuff.Effect { get; }
 type interface Core.Game.Village.Kernels.IWareRequests
 System.Int32 Core.Game.Village.Kernels.IWareRequests.CountRequested(Sadk.Engine.Registry.RegistryEntry good)
 System.Void Core.Game.Village.Kernels.IWareRequests.AddRequest(Sadk.Engine.Registry.RegistryEntry good)
@@ -5002,15 +5216,82 @@ type static class Core.Game.Village.MapBuildings
 const System.String Core.Game.Village.MapBuildings.SectionId = "core.game.buildings"
 static System.Collections.Generic.IReadOnlyList<Core.Game.Village.MapBuilding> Core.Game.Village.MapBuildings.Of(Sadk.Formats.Map.S2mMap map)
 type record struct Core.Game.Village.OrderContext : System.IEquatable<Core.Game.Village.OrderContext>
-Core.Game.Village.OrderContext.ctor(Core.Game.Village.VillageSystem Village, System.Int32 Player, Sadk.Engine.Registry.RegistryEntry Good, System.Int32 Category)
+Core.Game.Village.OrderContext.ctor(Core.Game.Village.VillageSystem Village, System.Int32 Player, Sadk.Engine.Registry.RegistryEntry Good, Core.Game.Village.Orders.OrderCategory Category)
+Core.Game.Village.Orders.OrderCategory Core.Game.Village.OrderContext.Category { get; init; }
 Core.Game.Village.VillageSystem Core.Game.Village.OrderContext.Village { get; init; }
 Sadk.Engine.Registry.RegistryEntry Core.Game.Village.OrderContext.Good { get; init; }
 Sadk.Engine.Simulation.World Core.Game.Village.OrderContext.World { get; }
-System.Int32 Core.Game.Village.OrderContext.Category { get; init; }
 System.Int32 Core.Game.Village.OrderContext.Player { get; init; }
+type sealed class Core.Game.Village.Orders.CoreGameCommonOrders : Core.Game.Village.Orders.OrderCategoryKind, Core.Game.Village.Orders.IOrderCategory [SlotImplementation("village.order.common")]
+Core.Game.Village.Orders.CoreGameCommonOrders.ctor()
+override System.Int32 Core.Game.Village.Orders.CoreGameCommonOrders.Id { get; }
+type sealed class Core.Game.Village.Orders.CoreGameExpeditionOrders : Core.Game.Village.Orders.OrderCategoryKind, Core.Game.Village.Orders.IOrderCategory [SlotImplementation("village.order.expedition")]
+Core.Game.Village.Orders.CoreGameExpeditionOrders.ctor()
+override System.Boolean Core.Game.Village.Orders.CoreGameExpeditionOrders.EverySoldierKind { get; }
+override System.Int32 Core.Game.Village.Orders.CoreGameExpeditionOrders.Id { get; }
+type sealed class Core.Game.Village.Orders.CoreGameKindExchangeOrders : Core.Game.Village.Orders.OrderCategoryKind, Core.Game.Village.Orders.IOrderCategory [SlotImplementation("village.order.kindExchange")]
+Core.Game.Village.Orders.CoreGameKindExchangeOrders.ctor()
+override System.Boolean Core.Game.Village.Orders.CoreGameKindExchangeOrders.ReleasesUnsupplied { get; }
+override System.Int32 Core.Game.Village.Orders.CoreGameKindExchangeOrders.Id { get; }
+type sealed class Core.Game.Village.Orders.CoreGamePromotionFarOrders : Core.Game.Village.Orders.OrderCategoryKind, Core.Game.Village.Orders.IOrderCategory [SlotImplementation("village.order.promotionFar")]
+Core.Game.Village.Orders.CoreGamePromotionFarOrders.ctor()
+override System.Int32 Core.Game.Village.Orders.CoreGamePromotionFarOrders.Id { get; }
+override System.Int32 Core.Game.Village.Orders.CoreGamePromotionFarOrders.PromotionZone { get; }
+type sealed class Core.Game.Village.Orders.CoreGamePromotionNearOrders : Core.Game.Village.Orders.OrderCategoryKind, Core.Game.Village.Orders.IOrderCategory [SlotImplementation("village.order.promotionNear")]
+Core.Game.Village.Orders.CoreGamePromotionNearOrders.ctor()
+override System.Int32 Core.Game.Village.Orders.CoreGamePromotionNearOrders.Id { get; }
+override System.Int32 Core.Game.Village.Orders.CoreGamePromotionNearOrders.PromotionZone { get; }
+override System.String? Core.Game.Village.Orders.CoreGamePromotionNearOrders.AlsoIndexedUnder { get; }
+type sealed class Core.Game.Village.Orders.CoreGameReplacementOrders : Core.Game.Village.Orders.OrderCategoryKind, Core.Game.Village.Orders.IOrderCategory [SlotImplementation("village.order.replacement")]
+Core.Game.Village.Orders.CoreGameReplacementOrders.ctor()
+override System.Boolean Core.Game.Village.Orders.CoreGameReplacementOrders.Replacement { get; }
+override System.Int32 Core.Game.Village.Orders.CoreGameReplacementOrders.Id { get; }
+type sealed class Core.Game.Village.Orders.CoreGameRestockOrders : Core.Game.Village.Orders.OrderCategoryKind, Core.Game.Village.Orders.IOrderCategory [SlotImplementation("village.order.restock")]
+Core.Game.Village.Orders.CoreGameRestockOrders.ctor()
+override System.Boolean Core.Game.Village.Orders.CoreGameRestockOrders.Restock { get; }
+override System.Int32 Core.Game.Village.Orders.CoreGameRestockOrders.Id { get; }
+type interface Core.Game.Village.Orders.IOrderCategory [Slot("village.orderCategory", Pieces = true)]
+System.Boolean Core.Game.Village.Orders.IOrderCategory.EverySoldierKind { get; }
+System.Boolean Core.Game.Village.Orders.IOrderCategory.ReleasesUnsupplied { get; }
+System.Boolean Core.Game.Village.Orders.IOrderCategory.Replacement { get; }
+System.Boolean Core.Game.Village.Orders.IOrderCategory.Restock { get; }
+System.Int32 Core.Game.Village.Orders.IOrderCategory.Id { get; }
+System.Int32 Core.Game.Village.Orders.IOrderCategory.PromotionZone { get; }
+System.String? Core.Game.Village.Orders.IOrderCategory.AlsoIndexedUnder { get; }
+type sealed class Core.Game.Village.Orders.OrderCategory
+Core.Game.Village.Orders.OrderCategory? Core.Game.Village.Orders.OrderCategory.AlsoIndexedUnder { get; }
+System.Boolean Core.Game.Village.Orders.OrderCategory.EverySoldierKind { get; }
+System.Boolean Core.Game.Village.Orders.OrderCategory.ReleasesUnsupplied { get; }
+System.Boolean Core.Game.Village.Orders.OrderCategory.Replacement { get; }
+System.Boolean Core.Game.Village.Orders.OrderCategory.Restock { get; }
+System.Int32 Core.Game.Village.Orders.OrderCategory.Id { get; }
+System.Int32 Core.Game.Village.Orders.OrderCategory.Index { get; }
+System.Int32 Core.Game.Village.Orders.OrderCategory.PromotionZone { get; }
+System.String Core.Game.Village.Orders.OrderCategory.Name { get; }
+override System.String Core.Game.Village.Orders.OrderCategory.ToString()
+static System.Int32 Core.Game.Village.Orders.OrderCategory.BaseCount { get; }
+type abstract class Core.Game.Village.Orders.OrderCategoryKind : Core.Game.Village.Orders.IOrderCategory
+abstract System.Int32 Core.Game.Village.Orders.OrderCategoryKind.Id { get; }
+protected Core.Game.Village.Orders.OrderCategoryKind.ctor()
+virtual System.Boolean Core.Game.Village.Orders.OrderCategoryKind.EverySoldierKind { get; }
+virtual System.Boolean Core.Game.Village.Orders.OrderCategoryKind.ReleasesUnsupplied { get; }
+virtual System.Boolean Core.Game.Village.Orders.OrderCategoryKind.Replacement { get; }
+virtual System.Boolean Core.Game.Village.Orders.OrderCategoryKind.Restock { get; }
+virtual System.Int32 Core.Game.Village.Orders.OrderCategoryKind.PromotionZone { get; }
+virtual System.String? Core.Game.Village.Orders.OrderCategoryKind.AlsoIndexedUnder { get; }
+type static class Core.Game.Village.Orders.OrderCategoryNames
+const System.String Core.Game.Village.Orders.OrderCategoryNames.Common = "village.order.common"
+const System.String Core.Game.Village.Orders.OrderCategoryNames.Expedition = "village.order.expedition"
+const System.String Core.Game.Village.Orders.OrderCategoryNames.KindExchange = "village.order.kindExchange"
+const System.String Core.Game.Village.Orders.OrderCategoryNames.PromotionFar = "village.order.promotionFar"
+const System.String Core.Game.Village.Orders.OrderCategoryNames.PromotionNear = "village.order.promotionNear"
+const System.String Core.Game.Village.Orders.OrderCategoryNames.Registry = "village.orderCategory"
+const System.String Core.Game.Village.Orders.OrderCategoryNames.Replacement = "village.order.replacement"
+const System.String Core.Game.Village.Orders.OrderCategoryNames.Restock = "village.order.restock"
 type sealed class Core.Game.Village.Orders.SettlerOrder
 Core.Game.Village.Building? Core.Game.Village.Orders.SettlerOrder.Building { get; }
 Core.Game.Village.Building? Core.Game.Village.Orders.SettlerOrder.SlotBuilding { get; }
+Core.Game.Village.Orders.OrderCategory? Core.Game.Village.Orders.SettlerOrder.OwnCategory { get; }
 Sadk.Engine.Registry.RegistryEntry Core.Game.Village.Orders.SettlerOrder.Good { get; }
 Sadk.Engine.Simulation.EntityId Core.Game.Village.Orders.SettlerOrder.Flag { get; }
 Sadk.Engine.Simulation.EntityId Core.Game.Village.Orders.SettlerOrder.Id { get; }
@@ -5138,7 +5419,7 @@ Core.Game.Village.Building? Core.Game.Village.VillageSystem.FindCompletedDepotOf
 Core.Game.Village.Building? Core.Game.Village.VillageSystem.FindNearestConnected(System.Collections.Generic.IReadOnlyList<Core.Game.Village.Building> list, Core.Game.Net.Flag from, System.Int32 netKind)
 Core.Game.Village.Building? Core.Game.Village.VillageSystem.FindNearestConnectedWithGood(Core.Game.Net.Flag from, Sadk.Engine.Registry.RegistryEntry? good, System.Boolean ignoreGoodFlags)
 Core.Game.Village.Building? Core.Game.Village.VillageSystem.FindNearestSupplierWithAllGoods(Core.Game.Net.Flag from, System.Collections.Generic.IReadOnlyList<Sadk.Engine.Content.GoodAmount> goods, System.Boolean ignoreGoodFlags)
-Core.Game.Village.Building? Core.Game.Village.VillageSystem.FindSupplierBuilding(System.Int32 player, Sadk.Engine.Registry.RegistryEntry good, Sadk.Engine.Simulation.MapPos pos, System.Int32 category)
+Core.Game.Village.Building? Core.Game.Village.VillageSystem.FindSupplierBuilding(System.Int32 player, Sadk.Engine.Registry.RegistryEntry good, Sadk.Engine.Simulation.MapPos pos, Core.Game.Village.Orders.OrderCategory category)
 Core.Game.Village.Building? Core.Game.Village.VillageSystem.FirstFinishedDepot(System.Int32 player)
 Core.Game.Village.Building? Core.Game.Village.VillageSystem.NearestBuildingOfType(System.Int32 player, Sadk.Engine.Simulation.MapPos from, Sadk.Engine.Content.BuildingDef type, System.Int32 maxDist, System.Boolean completedOnly)
 Core.Game.Village.Building? Core.Game.Village.VillageSystem.PlaceExpeditionBuilding(System.Int32 player, Sadk.Engine.Simulation.MapPos cell, Sadk.Engine.Registry.RegistryEntry type)
@@ -5148,11 +5429,15 @@ Core.Game.Village.IPlaceBuildingRule Core.Game.Village.VillageSystem.PlaceRule {
 Core.Game.Village.IProductionCycle Core.Game.Village.VillageSystem.Production { get; }
 Core.Game.Village.ISettlerOrders Core.Game.Village.VillageSystem.OrderService { get; }
 Core.Game.Village.IVillageSacrifices? Core.Game.Village.VillageSystem.Sacrifices { get; }
+Core.Game.Village.Kernels.BuildingBuffSet Core.Game.Village.VillageSystem.BuffKinds { get; }
 Core.Game.Village.Kernels.ConstructStep Core.Game.Village.VillageSystem.UpdateConstructWork(Core.Game.Village.Building b, Core.Game.Village.Kernels.ConstructWork work, System.Boolean hammerEnded)
 Core.Game.Village.Kernels.ConstructWork Core.Game.Village.VillageSystem.StartConstructWork(Core.Game.Village.Building b)
 Core.Game.Village.Kernels.MineOwner Core.Game.Village.VillageSystem.MineOwnerOf(Core.Game.Village.Building b)
 Core.Game.Village.Kernels.ProductivityTable Core.Game.Village.VillageSystem.Productivity { get; }
+Core.Game.Village.Orders.OrderCategory Core.Game.Village.VillageSystem.CategoryOf(Core.Game.Village.Orders.SettlerOrder o)
+Core.Game.Village.Orders.OrderCategory? Core.Game.Village.VillageSystem.CategoryNamed(System.String name)
 Core.Game.Village.Orders.SettlerOrder Core.Game.Village.VillageSystem.CreateBuildingOrder(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good)
+Core.Game.Village.Orders.SettlerOrder Core.Game.Village.VillageSystem.CreateBuildingOrder(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good, Core.Game.Village.Orders.OrderCategory? category)
 Core.Game.Village.Orders.SettlerOrder Core.Game.Village.VillageSystem.CreateShipOrder(Core.Game.Navy.Ship ship, Sadk.Engine.Registry.RegistryEntry good)
 Core.Game.Village.Orders.SettlerOrder Core.Game.Village.VillageSystem.CreateSlotOrder(Core.Game.Village.Building b, System.Int32 slot, Sadk.Engine.Simulation.EntityId oldSoldier, Sadk.Engine.Registry.RegistryEntry good)
 Core.Game.Village.Orders.SettlerOrder Core.Game.Village.VillageSystem.CreateStreetOrder(Sadk.Engine.Simulation.EntityId street, Core.Game.Net.Flag streetFlag, Sadk.Engine.Registry.RegistryEntry good)
@@ -5202,6 +5487,7 @@ System.Collections.Generic.IReadOnlyList<Core.Game.Village.Building> Core.Game.V
 System.Collections.Generic.IReadOnlyList<Core.Game.Village.Building> Core.Game.Village.VillageSystem.SacrificeBuildings { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Village.Building> Core.Game.Village.VillageSystem.TerritoryBuildings { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Village.MapBuilding> Core.Game.Village.VillageSystem.UnknownMapBuildings { get; }
+System.Collections.Generic.IReadOnlyList<Core.Game.Village.Orders.OrderCategory> Core.Game.Village.VillageSystem.Categories { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Village.Orders.SettlerOrder> Core.Game.Village.VillageSystem.Orders { get; }
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ComponentSection> Core.Game.Village.VillageSystem.SectionsOf(Sadk.Engine.Simulation.ComponentHolder holder)
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ComponentSection> Core.Game.Village.VillageSystem.SectionsOf(Sadk.Engine.Simulation.EntityId entity)
@@ -5274,6 +5560,7 @@ System.Void Core.Game.Village.VillageSystem.UnlinkBuilder(Core.Game.Village.Buil
 System.Void Core.Game.Village.VillageSystem.UnlinkWorker(Core.Game.Village.Building b, Sadk.Engine.Simulation.EntityId settler)
 TView? Core.Game.Village.VillageSystem.StateOf<TView>(Sadk.Engine.Simulation.ComponentHolder holder, System.String? component = null)
 TView? Core.Game.Village.VillageSystem.StateOf<TView>(Sadk.Engine.Simulation.EntityId entity, System.String? component = null)
+const System.String Core.Game.Village.VillageSystem.OrderCategoriesTail = "village.ordercategories"
 const System.String Core.Game.Village.VillageSystem.OrderIndexTail = "village.orderindex"
 override System.Void Core.Game.Village.VillageSystem.Build(Sadk.Engine.Simulation.WorldBuildPhase phase, Sadk.Engine.Simulation.WorldBuild build)
 override System.Void Core.Game.Village.VillageSystem.Start(Sadk.Engine.Simulation.MatchSetup setup)
@@ -5285,7 +5572,6 @@ static System.Boolean Core.Game.Village.VillageSystem.CanSupplyGood(Core.Game.Vi
 static System.Boolean Core.Game.Village.VillageSystem.HasHealthySettler(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good)
 static System.Boolean Core.Game.Village.VillageSystem.IsHeadquartersType(Sadk.Engine.Content.BuildingDef d)
 static System.Boolean Core.Game.Village.VillageSystem.ProducesGoods(Sadk.Engine.Content.BuildingDef d)
-static System.Int32 Core.Game.Village.VillageSystem.OrderCategories { get; }
 static System.Int32 Core.Game.Village.VillageSystem.OrderStockScoreFactor { get; }
 static System.Int32 Core.Game.Village.VillageSystem.SearchCounterLimit { get; }
 static System.UInt64 Core.Game.Village.VillageSystem.Unique(Core.Game.Village.Building b)
@@ -9672,19 +9958,12 @@ Sadk.Engine.Simulation.MapPos Sadk.Engine.Simulation.BuildingAdded.Entrance { ge
 System.Single Sadk.Engine.Simulation.BuildingAdded.RemainingA { get; init; }
 System.Single Sadk.Engine.Simulation.BuildingAdded.RemainingB { get; init; }
 override System.Type Sadk.Engine.Simulation.BuildingAdded.EqualityContract { protected get; }
-type enum Sadk.Engine.Simulation.BuildingBuff : System.Byte
-enum Sadk.Engine.Simulation.BuildingBuff.Armor = 1
-enum Sadk.Engine.Simulation.BuildingBuff.MinersFed = 0
-enum Sadk.Engine.Simulation.BuildingBuff.Product = 3
-enum Sadk.Engine.Simulation.BuildingBuff.ProductionTime = 4
-enum Sadk.Engine.Simulation.BuildingBuff.Territory = 2
-enum Sadk.Engine.Simulation.BuildingBuff.WorkerPause = 5
 type record struct Sadk.Engine.Simulation.BuildingBuffState : System.IEquatable<Sadk.Engine.Simulation.BuildingBuffState>
-Sadk.Engine.Simulation.BuildingBuffState.ctor(System.Byte Applies, System.Byte Holds)
-System.Boolean? Sadk.Engine.Simulation.BuildingBuffState.Item[Sadk.Engine.Simulation.BuildingBuff buff] { get; }
-System.Byte Sadk.Engine.Simulation.BuildingBuffState.Applies { get; init; }
-System.Byte Sadk.Engine.Simulation.BuildingBuffState.Holds { get; init; }
-const System.Int32 Sadk.Engine.Simulation.BuildingBuffState.Count = 6
+Sadk.Engine.Simulation.BuildingBuffState.ctor(System.UInt32 Applies, System.UInt32 Holds)
+System.Boolean? Sadk.Engine.Simulation.BuildingBuffState.Item[System.Int32 place] { get; }
+System.UInt32 Sadk.Engine.Simulation.BuildingBuffState.Applies { get; init; }
+System.UInt32 Sadk.Engine.Simulation.BuildingBuffState.Holds { get; init; }
+const System.Int32 Sadk.Engine.Simulation.BuildingBuffState.MaxBuffs = 32
 type sealed record Sadk.Engine.Simulation.BuildingCompleted : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.BuildingCompleted>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
 Sadk.Engine.Simulation.BuildingCompleted.ctor(Sadk.Engine.Simulation.EntityId Id)
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.BuildingCompleted.Id { get; init; }

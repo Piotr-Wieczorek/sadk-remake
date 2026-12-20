@@ -72,11 +72,13 @@ public sealed class DivisorRuleTests
 
         var tower = new KernelContent().Tower;
         var e = Enumerable.Repeat(1f, 15).ToArray();
-        var at = new BuffInputs(t => e[t], _ => 0, activeMilitary: true);
+        var named = SimKit.Catalog(SimKit.CoreGame).Named;
+        var at = new BuffInputs(Core.Game.Sacrifices.SacrificeModifierSet.Resolve(named), t => e[t], _ => 0, activeMilitary: true);
+        Assert.True(named.TryGet<IBuildingBuff>(BuildingBuffNames.Registry, BuildingBuffNames.Armor, out var armor));
         foreach (float factor in new[] { 0f, -1f, float.NaN })
         {
             e[(int)SacrificeEffectType.BuildingArmor] = factor;
-            Assert.Equal(false, BuildingBuffRules.Runs(BuildingBuff.Armor, tower, SimKit.WorkOf(tower), at));
+            Assert.Equal(false, armor.Runs(tower, SimKit.WorkOf(tower), at));
         }
     }
 

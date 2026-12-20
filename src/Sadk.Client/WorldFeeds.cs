@@ -167,6 +167,7 @@ public sealed class WorldFeeds : IDisposable
         int viewer = c.Local;
         effects = new Particles.SceneEffects(c.Renderer, c.Geometry, c.TickSeconds)
         {
+            BuffEffects = Particles.BuildingBuffs.EffectsOf(Core.Game.Village.Kernels.BuildingBuffSet.Resolve(c.Host.Named)),
             // a revealed harbour's effect plays on a cell the viewing player has explored: the grid mirror
             Explored = cell => c.Grids is { } grids && grids.InMap(cell) && grids.IsExplored(cell, viewer),
         };

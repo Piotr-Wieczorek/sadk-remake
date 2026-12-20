@@ -50,19 +50,20 @@ public class SettlerOrderService : StackedPiece<SettlerOrderService, ISettlerOrd
     /// <summary>
     /// <c>OrderSystem_CanBuildingSupply</c> S 00562440 (<see cref="VillageSystem.CanBuildingSupplyOriginal"/>): not while the
     /// spawn cooldown runs; the output stock holds the good (a soldier good: an acceptable level of it), or can afford its cost
-    /// list unless the category is 3.
+    /// list unless the category is a store's (<see cref="Orders.OrderCategory.Restock"/>).
     /// </summary>
     public virtual bool CanSupply(in OrderContext c, Building supplier) =>
         Below is { } below ? below.CanSupply(c, supplier) : c.Village.CanBuildingSupplyOriginal(supplier, c.Good, c.Category);
 
     /// <summary>
-    /// The order served at the node (<see cref="ISettlerOrders.Select"/>): categories 1 and 2 the least loaded promotion slot
-    /// (S 00569290), category 3 the highest <c>(now − tick) − 10 × units already in the store</c>, the others the oldest order,
-    /// each among the orders whose target flag is in the node's network (S 00569430).
+    /// The order served at the node (<see cref="ISettlerOrders.Select"/>): a promotion's category (the original's 1 and 2,
+    /// <see cref="Orders.OrderCategory.PromotionZone"/>) the least loaded promotion slot (S 00569290), a store's (3,
+    /// <see cref="Orders.OrderCategory.Restock"/>) the highest <c>(now − tick) − 10 × units already in the store</c>, the others
+    /// the oldest order, each among the orders whose target flag is in the node's network (S 00569430).
     /// </summary>
     public virtual SettlerOrder? Select(in OrderContext c, IReadOnlyList<SettlerOrder> orders, Flag node) =>
         Below is { } below ? below.Select(c, orders, node)
-            : c.Category is 1 or 2 ? c.Village.SelectPromotionOrderOriginal(orders, node, c.Category)
+            : c.Category.PromotionZone != 0 ? c.Village.SelectPromotionOrderOriginal(orders, node, c.Category)
             : c.Village.SelectOrderOriginal(orders, c.Good, node, c.Category);
 
     /// <summary>

@@ -111,7 +111,7 @@ public sealed partial class Building
     public void SetProduction(bool enabled) => Village.SetProductionEnabled(this, enabled);
 
     /// <summary>
-    /// <see cref="VillageSystem.CreateBuildingOrder"/> (<c>OrderSystem::CreateOrder</c> S 00562940): an order of a settler of
+    /// <see cref="VillageSystem.CreateBuildingOrder(Building, RegistryEntry)"/> (<c>OrderSystem::CreateOrder</c> S 00562940): an order of a settler of
     /// the good for the building.
     /// </summary>
     [ModApi]

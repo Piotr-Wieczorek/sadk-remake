@@ -50,13 +50,19 @@ public sealed class SceneEffects
     /// </summary>
     public const string StrikeEffect = "HitDamage";
 
-    sealed class Site
+    sealed class Site(int buffs)
     {
         public bool Scaffold, Upgrading;
         // the building's buff tests as the records last gave them (BuildingRenderInputs.Buffs)
         public BuildingBuffState Tests;
-        public readonly IEffectHandle?[] Buffs = new IEffectHandle?[6];
+        public readonly IEffectHandle?[] Buffs = new IEffectHandle?[buffs];
     }
+
+    /// <summary>
+    /// The effects of the match's building buffs by their places (<see cref="BuildingBuffs.EffectsOf"/>; the bits of
+    /// <see cref="BuildingBuffState"/>).
+    /// </summary>
+    public required string[] BuffEffects { get; init; }
 
     sealed class Flight
     {
@@ -116,7 +122,7 @@ public sealed class SceneEffects
         {
             case BuildingAdded a when a.Type?.Definition is BuildingDef:
                 Remove(a.Id.Value);
-                sites[a.Id.Value] = new Site { Scaffold = a.RemainingA > 0 || a.RemainingB > 0 };
+                sites[a.Id.Value] = new Site(BuffEffects.Length) { Scaffold = a.RemainingA > 0 || a.RemainingB > 0 };
                 break;
             case ConstructionChanged c when sites.TryGetValue(c.Id.Value, out var s):
                 s.Scaffold = c.RemainingA > 0 || c.RemainingB > 0;
@@ -347,13 +353,12 @@ public sealed class SceneEffects
             var tests = s.Tests;
             for (int i = 0; i < s.Buffs.Length; i++)
             {
-                var buff = (BuildingBuff)i;
-                if (tests[buff] is not { } runs) continue;
+                if (tests[i] is not { } runs) continue;
                 var e = s.Buffs[i];
                 bool live = e is { Alive: true, Emits: true };
                 if (runs && !live)
                 {
-                    s.Buffs[i] = particles.Start(BuildingBuffs.EffectOf(buff), node, Vector3.Zero);
+                    s.Buffs[i] = particles.Start(BuffEffects[i], node, Vector3.Zero);
                     if (s.Buffs[i] is not null) buffs++;
                 }
                 else if (!runs && e is not null)

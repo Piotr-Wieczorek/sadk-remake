@@ -11,8 +11,10 @@ namespace Core.Game.AI.Expansion;
 
 /// <summary>
 /// <c>NAI::ExpansionSystem</c> (<c>Player+0x2c</c>; ai-player.md §3.8; read 2026-10-16): the arbiter of the expansion requests.
-/// Four producers each hold one <see cref="ExpansionTarget"/>: 1 the <see cref="AiResourceSystem"/>, 2 the cells' CellExpansion,
-/// 3 <see cref="NeedsArrangement"/>, 4 the attack execution's fallback (<see cref="Military.AiMilitarySystem.AttackExpansionTarget"/>).
+/// The producers (<see cref="IExpansionProducer"/>, the match's <see cref="ComputerPlayerSystem.ExpansionProducers"/>) each
+/// hold one <see cref="ExpansionTarget"/> per player: the original's four, 1 the <see cref="AiResourceSystem"/>, 2 the cells'
+/// CellExpansion, 3 <see cref="NeedsArrangement"/>, 4 the attack execution's fallback
+/// (<see cref="Military.AiMilitarySystem.AttackExpansionTarget"/>), and a mod's after them.
 /// <see cref="MilitaryBuildingCreation"/> consumes the current target and reports the result.
 /// </summary>
 public sealed class ExpansionSystem
@@ -34,7 +36,8 @@ public sealed class ExpansionSystem
     public ExpansionTarget Candidate { get; } = new();
 
     /// <summary>
-    /// +0x34: the producer of the request in work (0 none, 1 resources, 2 cells, 3 need arrangement, 4 attack execution).
+    /// +0x34: the producer of the request in work, its <see cref="IExpansionProducer.Id"/> (0 none, 1 resources, 2 cells,
+    /// 3 need arrangement, 4 attack execution, a mod's above).
     /// </summary>
     public int Source { get; private set; }
 
@@ -69,9 +72,10 @@ public sealed class ExpansionSystem
 
     /// <summary>
     /// <c>ExpansionSystem::Update(t)</c> S 00590fd0: only with the player's <c>expansionEnabled</c>; every 211 ticks the expedition;
-    /// every 29 ticks, without a source, the oldest of the four requests becomes the candidate (<see cref="ConsiderCandidate"/>,
-    /// the best time from <c>FLT_MAX</c>, strictly older), else a set candidate is promoted to <see cref="Current"/> and its kind
-    /// cleared (only the kind: <c>Generic_SetMode04_0</c> S 00774b90). The source stays until the result is reported.
+    /// every 29 ticks, without a source, the oldest of the producers' requests (the original's four, in the order of their
+    /// ids, then a mod's) becomes the candidate (<see cref="ConsiderCandidate"/>, the best time from <c>FLT_MAX</c>, strictly
+    /// older), else a set candidate is promoted to <see cref="Current"/> and its kind cleared (only the kind:
+    /// <c>Generic_SetMode04_0</c> S 00774b90). The source stays until the result is reported.
     /// </summary>
     internal void Update(uint t)
     {
@@ -81,10 +85,8 @@ public sealed class ExpansionSystem
         if (Source == 0)
         {
             float best = float.MaxValue;
-            ConsiderCandidate(1, player.ResourceAi.Target, ref best);
-            ConsiderCandidate(2, player.Cells.CellExpansionTarget, ref best);
-            ConsiderCandidate(3, player.NeedsArrangement.Target, ref best);
-            ConsiderCandidate(4, player.Military.AttackExpansionTarget, ref best);
+            foreach (var producer in player.System.ExpansionProducerTable)
+                ConsiderCandidate(producer.Id, producer.TargetOf(player), ref best);
             return;
         }
         if (Candidate.Kind != 0)
@@ -106,9 +108,10 @@ public sealed class ExpansionSystem
     }
 
     /// <summary>
-    /// <c>ExpansionSystem::OnExpansionSucceeded</c> S 00590c30: the resource system halves its failure counter of the target's
-    /// low-res resource cell and drops its request; the cells and the need arrangement drop theirs (kind 0); the attack execution
-    /// clears its fallback; then no source and the current target's kind 0.
+    /// <c>ExpansionSystem::OnExpansionSucceeded</c> S 00590c30: the source's producer drops its request
+    /// (<see cref="IExpansionProducer.Finish"/>: the resource system halves its failure counter of the target's low-res resource
+    /// cell and drops its request; the cells and the need arrangement drop theirs, kind 0; the attack execution clears its
+    /// fallback); then no source and the current target's kind 0.
     /// </summary>
     internal void OnExpansionSucceeded() => Finish(true);
 
@@ -120,21 +123,12 @@ public sealed class ExpansionSystem
 
     void Finish(bool succeeded)
     {
-        switch (Source)
-        {
-            case 1:
-                player.ResourceAi.ClearTarget(succeeded);
+        foreach (var producer in player.System.ExpansionProducerTable)
+            if (producer.Id == Source)
+            {
+                producer.Finish(player, succeeded);
                 break;
-            case 2:
-                player.Cells.CellExpansionTarget.Kind = 0;
-                break;
-            case 3:
-                player.NeedsArrangement.Target.Kind = 0;
-                break;
-            case 4:
-                player.Military.AttackExpansionTarget.Kind = 0;
-                break;
-        }
+            }
         Source = 0;
         Current.Kind = 0;
     }

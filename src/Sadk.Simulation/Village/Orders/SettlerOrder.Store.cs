@@ -76,12 +76,15 @@ public sealed partial class SettlerOrder
     }
 
     /// <summary>
-    /// What the save keeps (<c>Village Order</c> v2) and the checksum leaves out: the soldier slot, its building and soldier.
+    /// What the save keeps (<c>Village Order</c> v2) and the checksum leaves out: the soldier slot, its building and soldier;
+    /// and a mod's category of the order (<see cref="OwnCategory"/>, nothing without one), which the save keeps in the order
+    /// index's tail.
     /// </summary>
     internal void WriteState(ChecksumWriter w)
     {
         w.Int32(SoldierSlot);
         w.Int64(SlotBuilding?.Id.Value ?? -1);
         w.Int64(SlotSoldier.Value);
+        if (OwnCategory is { } own) w.String(own.Name);
     }
 }

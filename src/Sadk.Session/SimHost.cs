@@ -332,6 +332,12 @@ public sealed partial class SimHost : ISimHost
     public bool Local => transport.Local;
     public CommandRegistry Commands => world.Catalog.Commands;
 
+    /// <summary>
+    /// The match's pieces (<see cref="World.Named"/>, fixed for the match): the kinds the presentation resolves as the
+    /// simulation does (the building buffs' effects).
+    /// </summary>
+    public NamedImplementations Named => world.Named;
+
     NetTickState State => new(world.Tick, netTick, subTick, world.Session.TicksPerNetTick);
 
     /// <summary>

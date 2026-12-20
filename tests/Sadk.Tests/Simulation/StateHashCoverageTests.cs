@@ -101,8 +101,10 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
             || typeof(SimSystem).IsAssignableFrom(t) || typeof(Delegate).IsAssignableFrom(t) || typeof(Type).IsAssignableFrom(t)
             || typeof(Sadk.Engine.Registry.Registry).IsAssignableFrom(t) || t.IsInterface || t.IsPointer
             || t.Name is "WalkWorld" or "AStar"    // the movement's services and the searches' scratch
-            || t.Name is "FlagSearchStamps";       // the street net's search stamps: a flag's effective mark is hashed, its
+            || t.Name is "FlagSearchStamps"        // the street net's search stamps: a flag's effective mark is hashed, its
                                                    // stamp table and change counter are the searches' bookkeeping
+            || t == typeof(Core.Game.Village.Orders.OrderCategory);   // a kind's resolved entry (mods.md §14.6), fixed
+                                                   // for the match as a definition is; an order hashes its category's id
 
         /// <summary>
         /// An entity of its own: a field that references one is a link, and the entity's fields are named from its own type.

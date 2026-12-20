@@ -156,7 +156,8 @@ public sealed class GuildWorkshops(IProductionCycle below) : ProductionCycle(bel
 }
 
 /// <summary>
-/// The guild workshops first: among the waiting orders of a building or street (category 0), the oldest of a guild workshop
+/// The guild workshops first: among the waiting orders of a building or street (<see cref="OrderCategoryNames.Common"/>, the
+/// original's category 0), the oldest of a guild workshop
 /// is served before any other; the base game's choice among them, and among the others when no workshop waits.
 /// </summary>
 [SlotImplementation(VillageNames.Orders)]
@@ -164,7 +165,7 @@ public sealed class GuildWorkshopsFirst(ISettlerOrders below) : SettlerOrderServ
 {
     public override SettlerOrder? Select(in OrderContext c, IReadOnlyList<SettlerOrder> orders, Flag node)
     {
-        if (c.Category == 0)
+        if (c.Category.Name == OrderCategoryNames.Common)
         {
             var workshops = orders.Where(o => o.Building is { } b && Guilds.IsWorkshop(b)).ToList();
             if (workshops.Count > 0 && base.Select(c, workshops, node) is { } first) return first;

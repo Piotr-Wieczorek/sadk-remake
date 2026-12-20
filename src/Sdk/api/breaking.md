@@ -760,6 +760,70 @@ differs.
 
 Release note: the members 0.3 marked obsolete (SADK0001 to SADK0004) are removed.
 
+**Order categories are a kind** (api-16 of the mod API review, docs/remake/mods.md §14.6; a break in source for a layer of
+`village.orders` that read the category's number):
+
+- `Core.Game.Village.OrderContext.ctor(Core.Game.Village.VillageSystem Village, System.Int32 Player, Sadk.Engine.Registry.RegistryEntry Good, System.Int32 Category)`
+  and `System.Int32 Core.Game.Village.OrderContext.Category { get; init; }`
+  The category is the match's `OrderCategory` (`Core.Game.Village.Orders`): read its flags (`Restock`, `PromotionZone`,
+  `ReleasesUnsupplied`, `Replacement`, `EverySoldierKind`, `AlsoIndexedUnder`) or its `Name` (`OrderCategoryNames`), not its
+  number: `c.Category == 0` becomes `c.Category.Name == OrderCategoryNames.Common`, `c.Category == 3` becomes
+  `c.Category.Restock`. `c.Category.Id` is the original's number where a mod needs it.
+- `Core.Game.Village.Building? Core.Game.Village.VillageSystem.FindSupplierBuilding(System.Int32 player, Sadk.Engine.Registry.RegistryEntry good, Sadk.Engine.Simulation.MapPos pos, System.Int32 category)`
+  Takes the `OrderCategory` (`village.Categories[…]`, `village.CategoryNamed(name)`).
+- `static System.Int32 Core.Game.Village.VillageSystem.OrderCategories { get; }`
+  `village.Categories.Count` (the base game's seven, `OrderCategory.BaseCount`, and a mod's).
+
+Release note: the order categories are an open kind: a mod adds one (`IOrderCategory`, `OrderCategoryKind`) and orders a
+settler under it (`VillageSystem.CreateBuildingOrder(b, good, category)`); `OrderContext.Category` is the category, not its
+number.
+
+**Sacrifice modifiers are a kind** (api-16 of the mod API review, docs/remake/mods.md §14.6; a break in source for a mod that
+read the table by effect type or used its named values):
+
+- `System.Int32 Core.Game.Sacrifices.SacrificeModifiers.Flag(Sadk.Engine.Content.SacrificeEffectType type)`,
+  `System.Single Core.Game.Sacrifices.SacrificeModifiers.OwnBonus(Sadk.Engine.Content.SacrificeEffectType type)`,
+  `System.Single Core.Game.Sacrifices.SacrificeModifiers.HostileDivisor(Sadk.Engine.Content.SacrificeEffectType type)`,
+  `System.Single Core.Game.Sacrifices.SacrificeModifiers.Effective(Sadk.Engine.Content.SacrificeEffectType type)`
+  Take the modifier (`SacrificeModifier`): the base game's through the handles of `SacrificeSystem.ModifierKinds`
+  (`table.Effective(sacrifices.ModifierKinds.CarrierSpeed)`), a mod's from `ModifierKinds.Named(name)`; `Flag(int)` and
+  `Effective(int)` read by the modifier's place (`SacrificeModifier.Index`).
+- `static System.Int32 Core.Game.Sacrifices.SacrificeModifiers.TypeCount { get; }`
+  `SacrificeModifierSet.BaseCount` (the original's fifteen); `ModifierKinds.Count` with a mod's.
+- `System.Single Core.Game.Sacrifices.SacrificeModifiers.Value(System.String name, System.Single neutral = 1)`,
+  `System.Boolean Core.Game.Sacrifices.SacrificeModifiers.HasValue(System.String name)`,
+  `System.Void Core.Game.Sacrifices.SacrificeModifiers.SetValue(System.String name, System.Single value)`,
+  `System.Void Core.Game.Sacrifices.SacrificeModifiers.RaiseValue(System.String name, System.Single value)`
+  A mod's value is a modifier of its own (`ISacrificeModifier`, an id of 15 or more, a combiner such as
+  `RaisedPercentModifier`, whose own rule is what `RaiseValue(name, arg1 / 100)` did), set with `table.Apply(modifier, c)`
+  or a `ModifierEffect(name)`, read with `table.Effective(modifier)` (1.0 unset, as `Value`'s default was).
+- `protected Core.Game.Sacrifices.ModifierEffect.ctor(Sadk.Engine.Content.SacrificeEffectType type)` and
+  `Sadk.Engine.Content.SacrificeEffectType Core.Game.Sacrifices.ModifierEffect.Type { get; }`
+  `ModifierEffect(string modifier)` and `Modifier`: the effect names the modifier it sets (`SacrificeModifierNames.Of(type)`
+  for the original's).
+
+Release note: the sacrifice modifiers are an open kind: a mod declares one with its combiner (`ISacrificeModifier`) and
+reads it as the base game reads its fifteen; the named values of a table are replaced by it.
+
+**Building buffs are a kind** (api-16 of the mod API review, docs/remake/mods.md §14.6; a break in source for a mod or tool that
+read a buff by the enum):
+
+- `type enum Sadk.Engine.Simulation.BuildingBuff : System.Byte` and its members
+  `enum Sadk.Engine.Simulation.BuildingBuff.MinersFed = 0`, `enum Sadk.Engine.Simulation.BuildingBuff.Armor = 1`,
+  `enum Sadk.Engine.Simulation.BuildingBuff.Territory = 2`, `enum Sadk.Engine.Simulation.BuildingBuff.Product = 3`,
+  `enum Sadk.Engine.Simulation.BuildingBuff.ProductionTime = 4`, `enum Sadk.Engine.Simulation.BuildingBuff.WorkerPause = 5`
+  The buffs are core.game's kind `village.buildingBuff` (`IBuildingBuff`, `BuildingBuffNames`, the match's
+  `VillageSystem.BuffKinds`); a buff's place is `BuffKinds.IndexOf(name)`, its effect `IBuildingBuff.Effect`.
+- `Sadk.Engine.Simulation.BuildingBuffState.ctor(System.Byte Applies, System.Byte Holds)`,
+  `System.Byte Sadk.Engine.Simulation.BuildingBuffState.Applies { get; init; }`,
+  `System.Byte Sadk.Engine.Simulation.BuildingBuffState.Holds { get; init; }`,
+  `System.Boolean? Sadk.Engine.Simulation.BuildingBuffState.Item[Sadk.Engine.Simulation.BuildingBuff buff] { get; }`,
+  `const System.Int32 Sadk.Engine.Simulation.BuildingBuffState.Count = 6`
+  The bits are a `uint` (`MaxBuffs` 32 a mod set may have), the indexer takes the buff's place (`state[index]`); the
+  number of buffs is the match's `BuffKinds.Count`.
+
+Release note: the building buffs are an open kind: a mod adds a test of a building over its owner's sacrifice modifiers and
+the effect shown while it holds (`IBuildingBuff`, `BuildingBuffKind`).
 **Settings declared on the code that reads them** (docs/remake/mods.md §6.2; source compatible: an attribute as a mod
 writes it compiles unchanged, a mod built against 0.3 is built again).
 

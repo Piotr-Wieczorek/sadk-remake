@@ -41,7 +41,8 @@ public sealed partial class VillageSystem
     /// </summary>
     public int GetSupplyStatus(int player, RegistryEntry good, MapPos pos)
     {
-        var supplier = IsSoldierGood(good) ? FindSoldierSupplier(player, good, pos, 0) : FindSupplierBuilding(player, good, pos, 0);
+        var common = CategoryTable[0];              // the original asks with category 0 (OrderCategoryNames.Common)
+        var supplier = IsSoldierGood(good) ? FindSoldierSupplier(player, good, pos, common) : FindSupplierBuilding(player, good, pos, common);
         if (supplier is not null) return 0;
         return Homes.FindNearest(player, pos, HomeList.Depot, -2, HomeSearch.Connected).Id.IsValid ? 2 : 1;
     }

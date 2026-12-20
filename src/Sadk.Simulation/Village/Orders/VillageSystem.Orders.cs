@@ -2,6 +2,7 @@ using Core.Game.Navy;
 using Core.Game.Net;
 using Core.Game.Settlers;
 using Core.Game.Village.Orders;
+using Sadk.Engine;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -15,13 +16,15 @@ namespace Core.Game.Village;
 /// BuildingList_FindNearestConnectedWithGood S 00557da0, FindNearestSupplierWithAllGoods S 00558510, CanBuildingSupply S
 /// 00562440, SpawnSettlerForOrder S 005624f0, SpawnSettlerOfGood S 00564e00, ConsumeSettlerGood S 00564360, AssignOrderToSettler
 /// S 00562580, LinkSettlerToDestination S 00561e20. Soldier goods (categories 1, 2, 4, 5 and the soldier branches of the supplier
-/// search) and ships (category 6) come with the military and the navy: no such order is made yet.
+/// search) and ships (category 6) come with the military and the navy. The categories are a kind (<see cref="OrderCategory"/>):
+/// their flags, not their numbers, decide.
 /// </para>
 /// </remarks>
 public sealed partial class VillageSystem
 {
     readonly List<SettlerOrder> orders = new();
-    readonly List<OrderEntry>[,] orderIndex = NewOrderIndex();
+    OrderCategory[]? categories;
+    List<OrderEntry>[,]? orderIndex;
 
     /// <summary>
     /// One bucket entry of the order index (<c>ai::village::OrderIndex</c>, S 0055fa90): a good and its open orders, in order of
@@ -33,11 +36,14 @@ public sealed partial class VillageSystem
         public List<SettlerOrder> Orders { get; } = new();
     }
 
-    static List<OrderEntry>[,] NewOrderIndex()
+    // the order index (S 00568620): per player 0..7 a bucket per category, in the categories' order
+    List<OrderEntry>[,] OrderIndex => orderIndex ??= NewOrderIndex(CategoryTable.Length);
+
+    static List<OrderEntry>[,] NewOrderIndex(int categories)
     {
-        var index = new List<OrderEntry>[8, OrderCategories];
+        var index = new List<OrderEntry>[8, categories];
         for (int p = 0; p < 8; p++)
-            for (int c = 0; c < OrderCategories; c++) index[p, c] = new();
+            for (int c = 0; c < categories; c++) index[p, c] = new();
         return index;
     }
 
@@ -49,10 +55,25 @@ public sealed partial class VillageSystem
         return null;
     }
 
+    OrderCategory[] CategoryTable => categories ??= OrderCategory.Resolve(World.Named);
+
     /// <summary>
-    /// The categories of the order index (7 buckets per player, S 00568620).
+    /// The order categories of the match (<see cref="IOrderCategory"/>, resolved once): the base game's seven buckets of the
+    /// order index (S 00568620, the original's numbers 0..6 as their places) and a mod's after them, in the order of their ids,
+    /// which is the order they are served in.
     /// </summary>
-    public static int OrderCategories => 7;
+    public IReadOnlyList<OrderCategory> Categories => CategoryTable;
+
+    /// <summary>
+    /// The category registered under <paramref name="name"/> (<see cref="OrderCategoryNames"/>, a mod's own), or null.
+    /// </summary>
+    public OrderCategory? CategoryNamed(string name) => Array.Find(CategoryTable, c => c.Name == name);
+
+    /// <summary>
+    /// The order's category: the mod's (<see cref="SettlerOrder.OwnCategory"/>), else the target's
+    /// (<see cref="SettlerOrder.Category"/>, a base game's number, which is its place).
+    /// </summary>
+    public OrderCategory CategoryOf(SettlerOrder o) => o.OwnCategory ?? CategoryTable[o.Category];
 
     /// <summary>
     /// <c>OrderSystem+0x0c</c>: every open order in creation order.
@@ -63,9 +84,19 @@ public sealed partial class VillageSystem
     /// <c>OrderSystem::CreateOrder(good)</c> S 00562940 with <c>OrderLink_LinkBuilding</c>: a new order (its id drawn by
     /// <c>Order::ctor</c>) appended to the order vector, linked to the building (its order container and the index).
     /// </summary>
-    public SettlerOrder CreateBuildingOrder(Building b, RegistryEntry good)
+    public SettlerOrder CreateBuildingOrder(Building b, RegistryEntry good) => CreateBuildingOrder(b, good, null);
+
+    /// <summary>
+    /// <see cref="CreateBuildingOrder(Building, RegistryEntry)"/> under a category of the match's (<see cref="Categories"/>,
+    /// a mod's own, <see cref="SettlerOrder.OwnCategory"/>); null: the building's own (<see cref="SettlerOrder.Category"/>).
+    /// </summary>
+    /// <exception cref="ArgumentException">the category is not one of this match's</exception>
+    [ModApi(Since = "0.4")]
+    public SettlerOrder CreateBuildingOrder(Building b, RegistryEntry good, OrderCategory? category)
     {
-        var o = new SettlerOrder(World.Ids.NewId(), good, World.Tick);
+        if (category is not null && Array.IndexOf(CategoryTable, category) < 0)
+            throw new ArgumentException($"the order category {category} is not one of this match's", nameof(category));
+        var o = new SettlerOrder(World.Ids.NewId(), good, World.Tick) { OwnCategory = category };
         orders.Add(o);
         o.Building = b;
         b.Orders.Add(o);
@@ -90,22 +121,23 @@ public sealed partial class VillageSystem
     }
 
     // a new order announced (not one a save brings back)
-    void Announce(SettlerOrder o) => World.Emit(new SettlerOrderCreated(o.Id, o.Good, o.IndexCategory));
+    void Announce(SettlerOrder o) => World.Emit(new SettlerOrderCreated(o.Id, o.Good, o.IndexCategory?.Id ?? -1));
 
     void IndexOrder(SettlerOrder o, int player)
     {
         if (player is < 0 or >= 8) return;
-        int category = o.Category;
+        var category = CategoryOf(o);
         AddToBucket(o, player, category);
-        if (category == 1) AddToBucket(o, player, 2);
+        if (category.AlsoIndexedUnder is { } also) AddToBucket(o, player, also);
         o.IndexPlayer = player;
         o.IndexCategory = category;
     }
 
-    // a category-1 order is registered under category 2 as well (village-buildings.md §2.6)
-    void AddToBucket(SettlerOrder o, int player, int category)
+    // an order of a category that is also indexed under another (the original's 1 under 2, village-buildings.md §2.6) is
+    // registered in both buckets
+    void AddToBucket(SettlerOrder o, int player, OrderCategory category)
     {
-        var entries = orderIndex[player, category];
+        var entries = OrderIndex[player, category.Index];
         var entry = EntryOf(entries, o.Good);
         if (entry is null) entries.Add(entry = new OrderEntry(o.Good));
         entry.Orders.Add(o);
@@ -121,10 +153,10 @@ public sealed partial class VillageSystem
         if (!orders.Remove(o)) return;
         o.Building?.Orders.Remove(o);
         if (o.Street.IsValid) World.System<StreetNetSystem>().FindStreet(o.Street)?.Orders.Remove(o.Id);
-        if (o.IndexPlayer >= 0)
+        if (o.IndexPlayer >= 0 && o.IndexCategory is { } category)
         {
-            EntryOf(orderIndex[o.IndexPlayer, o.IndexCategory], o.Good)?.Orders.Remove(o);
-            if (o.IndexCategory == 1) EntryOf(orderIndex[o.IndexPlayer, 2], o.Good)?.Orders.Remove(o);
+            EntryOf(OrderIndex[o.IndexPlayer, category.Index], o.Good)?.Orders.Remove(o);
+            if (category.AlsoIndexedUnder is { } also) EntryOf(OrderIndex[o.IndexPlayer, also.Index], o.Good)?.Orders.Remove(o);
         }
         if (o.SoldierSlot >= 0) MilitarySys?.Garrisons.OnSlotOrderRemoved(o);
         if (o.Ship.IsValid && World.TryGetSystem<NavySystem>(out var navy)) navy.ShipById(o.Ship)?.ExpeditionOrders.Remove(o);
@@ -168,7 +200,9 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>OrderSystem::Update</c> S 005626c0 (§3.12), its decisions asked of the match's settler orders (<see cref="OrderService"/>:
     /// the supplier, whether it can supply, the order, the spawn, the link), each served order announced
-    /// (<see cref="SettlerOrderServed"/>): players 0..7, categories 0..6, each bucket entry in creation order, and per
+    /// (<see cref="SettlerOrderServed"/>): players 0..7, the categories in their order (<see cref="Categories"/>: the original's
+    /// 0..6, a mod's after them; a bucket another category's orders are also indexed under is skipped once one of those was
+    /// served in the player's pass, the original's 2 after 1), each bucket entry in creation order, and per
     /// entry its nodes: the target flags of its orders, one per goods network (net continent 0) in order of first occurrence
     /// (<c>OrderIterator::AddUniqueNode</c> S 005695b0). For each node: the supplier for the node's flag; when it can supply
     /// and its spawn cooldown is 0, an order of the entry is selected for the node, the supplier is searched again for that
@@ -178,13 +212,16 @@ public sealed partial class VillageSystem
     void UpdateOrders()
     {
         var service = OrderService;
+        var table = CategoryTable;
+        var index = OrderIndex;
         for (int player = 0; player < 8; player++)
         {
-            bool promotionServed = false;
-            for (int category = 0; category < OrderCategories; category++)
+            OrderCategory? skipped = null;
+            for (int c = 0; c < table.Length; c++)
             {
-                if (category == 2 && promotionServed) continue;
-                var entries = orderIndex[player, category];
+                var category = table[c];
+                if (ReferenceEquals(category, skipped)) continue;
+                var entries = index[player, c];
                 for (int e = 0; e < entries.Count; e++)
                 {
                     var entry = entries[e];
@@ -194,7 +231,7 @@ public sealed partial class VillageSystem
                         var supplier = service.FindSupplier(at, node.Cell);
                         if (supplier is null)
                         {
-                            if (category == 4) ReleaseUnsuppliedExchange(entry, node);
+                            if (category.ReleasesUnsupplied) ReleaseUnsuppliedExchange(entry, node, category);
                             continue;
                         }
                         if (!service.CanSupply(at, supplier) || supplier.SpawnCooldown != 0) continue;
@@ -207,7 +244,7 @@ public sealed partial class VillageSystem
                         service.Deliver(to, settler, order);
                         World.Emit(new SettlerOrderServed(order.Id, order.Good, order.Building?.Id ?? EntityId.None, supplier.Id, settler));
                         RemoveOrder(order);
-                        if (category == 1) promotionServed = true;
+                        if (category.AlsoIndexedUnder is { } also) skipped = also;
                     }
                 }
             }
@@ -231,19 +268,20 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// <c>OrderIterator::SelectOrderForNode</c> S 00569430 (§3.12): category 3, among the orders whose building's entrance flag
-    /// is in the node's goods network, the highest <c>(now − tick) − 10 × units of the good in that building's output stock</c>
-    /// (a later order wins only when strictly greater; S 00652ab0, S 00651330); categories 0, 4, 5 and 6, the oldest order
-    /// (smallest tick) whose target flag is in the node's goods network, the earlier on a tie.
+    /// <c>OrderIterator::SelectOrderForNode</c> S 00569430 (§3.12): a store's category (<see cref="OrderCategory.Restock"/>, the
+    /// original's 3), among the orders whose building's entrance flag is in the node's goods network, the highest
+    /// <c>(now − tick) − 10 × units of the good in that building's output stock</c> (a later order wins only when strictly
+    /// greater; S 00652ab0, S 00651330); the others (the original's 0, 4, 5 and 6), the oldest order (smallest tick) whose target
+    /// flag is in the node's goods network, the earlier on a tie.
     /// </summary>
-    internal SettlerOrder? SelectOrderOriginal(IReadOnlyList<SettlerOrder> candidates, RegistryEntry good, Flag node, int category)
+    internal SettlerOrder? SelectOrderOriginal(IReadOnlyList<SettlerOrder> candidates, RegistryEntry good, Flag node, OrderCategory category)
     {
         SettlerOrder? best = null;
         int bestScore = 0;
         foreach (var o in candidates)
         {
             if (TargetFlag(o) is not { } f || f.NetContinent(0) != node.NetContinent(0)) continue;
-            if (category == 3)
+            if (category.Restock)
             {
                 int score = (World.Tick - o.Tick) - OrderStockScoreFactor * (o.Building?.OutputStock.GetCount(good) ?? 0);
                 if (best is null || score > bestScore) (best, bestScore) = (o, score);
@@ -264,7 +302,7 @@ public sealed partial class VillageSystem
             : throw new InvalidOperationException($"the village asks for {VillageNames.Orders}, which no mod of the set registers");
 
     /// <summary>
-    /// The weight of a unit already in the requesting store in the category-3 score (S 00652ab0).
+    /// The weight of a unit already in the requesting store in the restock score (S 00652ab0).
     /// </summary>
     public static int OrderStockScoreFactor => 10;
 
@@ -272,27 +310,28 @@ public sealed partial class VillageSystem
     /// <c>OrderSystem_FindSupplierBuilding(player, good, pos, 0, category)</c> S 00562280, asked through the match's settler
     /// orders (<see cref="ISettlerOrders.FindSupplier"/>; core.game's runs <see cref="FindSupplierOriginal"/>), for a non-soldier
     /// good: candidate 1,
-    /// the nearest connected finished depot holding the good (its good flags ignored unless the category is 3); candidate 2
-    /// (not for category 3 unless the good is the owner tribe's second carrier): with a cost list the nearest depot holding
+    /// the nearest connected finished depot holding the good (its good flags ignored unless the category is a store's,
+    /// <see cref="OrderCategory.Restock"/>); candidate 2
+    /// (not for a store's category unless the good is the owner tribe's second carrier): with a cost list the nearest depot holding
     /// every cost good, else the nearest connected depot at all. Both found and different: the one nearer by hex distance to
     /// the position, candidate 1 on a tie. Soldier goods come with the military (none found).
     /// </summary>
-    public Building? FindSupplierBuilding(int player, RegistryEntry good, MapPos pos, int category) =>
+    public Building? FindSupplierBuilding(int player, RegistryEntry good, MapPos pos, OrderCategory category) =>
         OrderService.FindSupplier(new OrderContext(this, player, good, category), pos);
 
     /// <summary>
     /// The base game's supplier search (<see cref="SettlerOrderService.FindSupplier"/>), S 00562280 as
     /// <see cref="FindSupplierBuilding"/> describes it.
     /// </summary>
-    internal Building? FindSupplierOriginal(int player, RegistryEntry good, MapPos pos, int category)
+    internal Building? FindSupplierOriginal(int player, RegistryEntry good, MapPos pos, OrderCategory category)
     {
         if (good.Definition is not GoodDef def) return null;
         if (IsSoldierGood(good)) return FindSoldierSupplier(player, good, pos, category);
         if (!World.TryGetSystem<StreetNetSystem>(out var net) || net.FindFlagAt(player, pos) is not { } from) return null;
-        bool ignoreFlags = category != 3;
+        bool ignoreFlags = !category.Restock;
         var first = FindNearestConnectedWithGood(from, good, ignoreFlags);
         Building? second = null;
-        if (category != 3 || ReferenceEquals(SecondCarrierOf(player), good))
+        if (!category.Restock || ReferenceEquals(SecondCarrierOf(player), good))
             second = def.Costs.Count > 0 ? FindNearestSupplierWithAllGoods(from, def.Costs, ignoreFlags) : FindNearestConnectedWithGood(from, null, ignoreFlags);
         if (first is null) return second;
         if (second is null || second == first) return first;
@@ -376,11 +415,12 @@ public sealed partial class VillageSystem
         b.EntranceFlag.IsValid && World.TryGetSystem<StreetNetSystem>(out var net) ? net.FlagById(b.EntranceFlag) : null;
 
     /// <summary>
-    /// <c>OrderSystem_CanBuildingSupply</c> S 00562440: not while the spawn cooldown runs; category 3 with a good other than the
-    /// owner tribe's second carrier: the output stock holds it; otherwise <c>SettlerSpawn::CanSupplyGood</c> S 005643c0 (the
+    /// <c>OrderSystem_CanBuildingSupply</c> S 00562440: not while the spawn cooldown runs; a store's category
+    /// (<see cref="OrderCategory.Restock"/>, the original's 3) with a good other than the owner tribe's second carrier: the
+    /// output stock holds it; otherwise <c>SettlerSpawn::CanSupplyGood</c> S 005643c0 (the
     /// output stock holds it or can afford its cost list, an empty list always). Soldier goods come with the military.
     /// </summary>
-    internal bool CanBuildingSupplyOriginal(Building b, RegistryEntry good, int category)
+    internal bool CanBuildingSupplyOriginal(Building b, RegistryEntry good, OrderCategory category)
     {
         if (b.SpawnCooldown != 0) return false;
         if (IsSoldierGood(good))
@@ -390,7 +430,7 @@ public sealed partial class VillageSystem
                 if (b.OutputStock.HasGood(g)) return true;
             return false;
         }
-        if (category == 3 && !ReferenceEquals(SecondCarrierOf(b.Owner), good)) return b.OutputStock.HasGood(good);
+        if (category.Restock && !ReferenceEquals(SecondCarrierOf(b.Owner), good)) return b.OutputStock.HasGood(good);
         return CanSupplyGood(b, good);
     }
 
@@ -404,8 +444,7 @@ public sealed partial class VillageSystem
     /// </summary>
     internal EntityId SpawnSettlerForOrderOriginal(Building supplier, SettlerOrder order)
     {
-        int category = order.Category;
-        if ((category != 3 || ReferenceEquals(SecondCarrierOf(supplier.Owner), order.Good)) && IsSoldierGood(order.Good))
+        if ((!CategoryOf(order).Restock || ReferenceEquals(SecondCarrierOf(supplier.Owner), order.Good)) && IsSoldierGood(order.Good))
             return SpawnSoldierForOrder(supplier, order, (int)((GoodDef)order.Good.Definition!).Soldier.SoldierType);
         return SpawnSettlerOfGood(supplier, order.Good);
     }
@@ -433,7 +472,8 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// <c>VillageOrder_LinkSettlerToDestination</c> S 00561e20: category 3, the building becomes the settler's destination;
+    /// <c>VillageOrder_LinkSettlerToDestination</c> S 00561e20: a store's category (<see cref="OrderCategory.Restock"/>, the
+    /// original's 3), the building becomes the settler's destination;
     /// otherwise by settler type, a worker joins the building's worker slots, a builder is bound to the site.
     /// </summary>
     internal void LinkSettlerToDestinationOriginal(EntityId settler, SettlerOrder order)
@@ -457,7 +497,7 @@ public sealed partial class VillageSystem
                 World.System<StreetNetSystem>().LinkCarrier(street, settler, street.Carrier.IsValid ? 2 : 1);
             return;
         }
-        if (order.Category == 3)
+        if (CategoryOf(order).Restock)
         {
             Homes.SetDestination(settler, b.Id);
             return;

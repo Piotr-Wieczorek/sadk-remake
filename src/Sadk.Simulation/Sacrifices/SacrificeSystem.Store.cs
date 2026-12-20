@@ -339,6 +339,7 @@ public sealed partial class SacrificeSystem : ISaveSection
     /// </summary>
     public override void WriteState(ChecksumWriter w)
     {
+        _ = ModifierKinds;                                  // a mod's modifiers in the tables before they are hashed
         w.Bool(Initialized);
         foreach (var p in players)
         {

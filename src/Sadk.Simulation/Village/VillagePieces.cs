@@ -152,11 +152,11 @@ public interface ISettlerOrders
 
 /// <summary>
 /// The order system's question: the player searched for (the order's network's owner), the settler good and the category of
-/// the order bucket (<see cref="SettlerOrder.Category"/>: 0 a building's or street's settler, 1 and 2 promotions, 3 a store's
-/// settler, 4 and 5 soldier exchanges, 6 an expedition's).
+/// the order bucket (<see cref="OrderCategory"/>; the original's <see cref="OrderCategoryNames"/>: 0 a building's or street's
+/// settler, 1 and 2 promotions, 3 a store's settler, 4 and 5 soldier exchanges, 6 an expedition's; a mod's after them).
 /// </summary>
 [ModApi]
-public readonly record struct OrderContext(VillageSystem Village, int Player, RegistryEntry Good, int Category)
+public readonly record struct OrderContext(VillageSystem Village, int Player, RegistryEntry Good, OrderCategory Category)
 {
     /// <summary>
     /// The world of the match.

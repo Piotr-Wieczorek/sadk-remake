@@ -98,13 +98,13 @@ public sealed class MatchViewTests
             var b = village.ById(id)!;
             var def = b.Definition;
             bool military = VillageSystem.IsHeadquartersType(def) || def.Military.Catapult || def.Military.SoldierLimit != 0 && zones.GetValueOrDefault(id, -1) >= 0;
-            var inputs = new BuffInputs(t => sacrifices.Effective(b.Owner, t), t => sacrifices.Flag(b.Owner, t), military, b.Owner);
+            var inputs = new BuffInputs(world.System<Core.Game.Sacrifices.SacrificeSystem>().ModifierKinds,
+                t => sacrifices.Effective(b.Owner, t), t => sacrifices.Flag(b.Owner, t), military, b.Owner);
             var state = view.BuffsOf(id);
-            for (int i = 0; i < BuildingBuffState.Count; i++)
+            for (int i = 0; i < village.BuffKinds.Count; i++)
             {
-                var buff = (BuildingBuff)i;
-                Assert.Equal(BuildingBuffRules.Runs(buff, def, village.WorkOf(def), inputs), state[buff]);
-                if (state[buff] is not null) applied++;
+                Assert.Equal(village.BuffKinds[i].Runs(def, village.WorkOf(def), inputs), state[i]);
+                if (state[i] is not null) applied++;
             }
         }
         Assert.True(applied > 0);

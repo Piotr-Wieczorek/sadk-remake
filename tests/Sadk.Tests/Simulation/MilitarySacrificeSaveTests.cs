@@ -87,7 +87,7 @@ public sealed class MilitarySacrificeSaveTests(ITestOutputHelper output)
         var flame = PlaceFlame(world, 0);
         var second = PlaceFlame(world, 0);
         var run = world.Registry!.Entries(BaseKinds.Sacrifice).First(e => e.Definition is SacrificeDef { ResearchDuration: <= 0, Duration: > 400 } d
-            && d.Effects.Any(x => (int)x.Type < SacrificeModifiers.TypeCount));
+            && d.Effects.Any(x => (int)x.Type < SacrificeModifierSet.BaseCount));
         var research = world.Registry!.Entries(BaseKinds.Sacrifice).First(e => e.Definition is SacrificeDef { ResearchDuration: > 400 });
         Assert.True(world.Execute(new OrderSacrifice(flame.Id.Value, run.OriginalId!.Value), 0).Accepted);
         flame.Requests.ClearAll();

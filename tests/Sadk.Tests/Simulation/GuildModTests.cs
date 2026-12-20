@@ -23,7 +23,7 @@ public sealed class GuildModTests(ITestOutputHelper output)
 
     static SimulationCatalog Guild() => MatchKit.Catalog(new SimulationSource("guild", new[] { typeof(GuildLedger).Assembly }));
 
-    static SimEvent[] Step(World world)
+    internal static SimEvent[] Step(World world)
     {
         world.BeginTick();
         world.UpdateSystems();
@@ -31,7 +31,7 @@ public sealed class GuildModTests(ITestOutputHelper output)
     }
 
     // player 0 a Bavarian (a god when asked: a building is finished when placed), no computer players
-    static World? Match(SimulationCatalog catalog, bool god)
+    internal static World? Match(SimulationCatalog catalog, bool god)
     {
         if (!MatchKit.Available) return null;
         var map = MatchKit.Map(MapName);
@@ -42,7 +42,7 @@ public sealed class GuildModTests(ITestOutputHelper output)
 
     // the type placed by player 0 near its castle, at the first site within 4..9 cells that takes it (and not on a cell in avoid)
     // connect: a street from its flag to the castle's (another site when none can be built)
-    static Building Place(World world, string key, ICollection<MapPos>? avoid = null, bool connect = false)
+    internal static Building Place(World world, string key, ICollection<MapPos>? avoid = null, bool connect = false)
     {
         var village = world.System<VillageSystem>();
         var net = world.System<StreetNetSystem>();
