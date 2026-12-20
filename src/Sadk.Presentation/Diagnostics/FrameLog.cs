@@ -36,6 +36,9 @@ public struct FrameSample
     public int KeepBacks, Thinned, ThinnedAgain, CompactedArrays, Releases;
     /// <summary>The motion samples the compaction copied since the sample before.</summary>
     public long SamplesCopied;
+    /// <summary>The bytes the main thread allocated since the sample before (<see cref="GC.GetAllocatedBytesForCurrentThread"/>,
+    /// exact: the frame's own garbage, without the simulation's and the workers').</summary>
+    public long MainAllocated;
 }
 
 /// <summary>
@@ -58,7 +61,7 @@ public sealed class FrameLog : IDisposable
     /// </summary>
     public const string Header = "seq,process_frame,timestamp,interval_ms,real_ms,gc_ms,gen0,gen1,gen2,alloc_kb,jit_ms,drawing_ms,"
         + "driver_frame,waiting_before,kept_back_before,records,ticks,owed,advance_ms,consumers_ms,"
-        + "keep_backs,thinned,thinned_again,compacted_arrays,samples_copied,releases";
+        + "keep_backs,thinned,thinned_again,compacted_arrays,samples_copied,releases,main_alloc_b";
 
     readonly FrameSample[] ring = new FrameSample[Capacity];
     readonly string path;
@@ -155,7 +158,7 @@ public sealed class FrameLog : IDisposable
                 line.Append(c, $"{written},{s.ProcessFrame},{s.Timestamp},{interval:0.###},{s.RealMs:0.###},{s.GcMs:0.###},{s.Gen0},{s.Gen1},{s.Gen2},");
                 line.Append(c, $"{s.Allocated / 1024.0:0.#},{s.JitMs:0.###},{s.DrawingMs:0.###},{s.DriverFrame},{s.WaitingBefore},{s.KeptBackBefore},");
                 line.Append(c, $"{s.Records},{s.Ticks},{s.Owed},{s.AdvanceMs:0.###},{s.ConsumersMs:0.###},");
-                line.Append(c, $"{s.KeepBacks},{s.Thinned},{s.ThinnedAgain},{s.CompactedArrays},{s.SamplesCopied},{s.Releases}");
+                line.Append(c, $"{s.KeepBacks},{s.Thinned},{s.ThinnedAgain},{s.CompactedArrays},{s.SamplesCopied},{s.Releases},{s.MainAllocated}");
                 file.WriteLine(line);
             }
             file.Flush();

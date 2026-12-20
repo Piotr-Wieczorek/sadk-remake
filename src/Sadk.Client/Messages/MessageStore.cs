@@ -261,6 +261,7 @@ public sealed class MessageListModel
     public void Refresh()
     {
         filtered = store.Filtered(filter);
+        shown = null;
         int count = filtered.Count;
         if (StickToNewest) ScrollIndex = count - Rows;
         if (ScrollIndex < 0 || count < Rows) ScrollIndex = 0;
@@ -270,7 +271,11 @@ public sealed class MessageListModel
     /// <summary>
     /// The rows shown: up to seven messages from the scroll index.
     /// </summary>
-    public IReadOnlyList<PlayerMessage> Shown => filtered.Skip(ScrollIndex).Take(Rows).ToList();
+    public IReadOnlyList<PlayerMessage> Shown => shown ??= filtered.Skip(ScrollIndex).Take(Rows).ToList();
+
+    // the rows shown, made once after each Refresh (the only place the filtered list and the scroll index change): the list
+    // view reads them every frame
+    List<PlayerMessage>? shown;
 
     /// <summary>
     /// <c>down</c> is shown while rows lie below the window, <c>up</c> while rows lie above it.

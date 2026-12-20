@@ -144,12 +144,18 @@ public sealed class NotifierSet<TKey> where TKey : class
         }
         if (unsettled.Count == 0) return;
         ulong drawn = (ulong)Godot.Engine.GetFramesDrawn();
-        unsettled.RemoveAll(u =>
+        // the settled and the stale ones taken out in order, the rest kept in theirs (RemoveAll's walk, without the closure a
+        // lambda would make at every call of this method)
+        int kept = 0;
+        for (int i = 0; i < unsettled.Count; i++)
         {
-            if (!Current(u.Key, u.Entry)) return true;
+            var u = unsettled[i];
+            if (!Current(u.Key, u.Entry)) continue;
             changed(u.Key, u.Entry.View.Settle(drawn));
-            return u.Entry.View.Settled;
-        });
+            if (u.Entry.View.Settled) continue;
+            unsettled[kept++] = u;
+        }
+        unsettled.RemoveRange(kept, unsettled.Count - kept);
     }
 
     /// <summary>

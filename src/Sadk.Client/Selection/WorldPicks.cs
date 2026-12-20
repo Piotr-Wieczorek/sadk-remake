@@ -159,11 +159,32 @@ public static class WorldPicks
     public static MapObjectPickList.Entry? MapObject(MapObjectPickList list, Func<MapObjectPickList.Entry, Aabb?> bounds,
         Func<MapObjectPickList.Entry, bool> ownTest, Vector3 origin, Vector3 dir)
     {
-        foreach (var e in list.Entries)
+        var entries = list.Entries;
+        for (int i = 0; i < entries.Count; i++)
         {
+            var e = entries[i];
             if (e.Kind is not (MapObjectPickList.BuildingKind or MapObjectPickList.BuoyKind)) continue;
             if (bounds(e) is not { } box || !RayHitsBox(origin, dir, box)) continue;
             if (!ownTest(e)) continue;
+            return e;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// <see cref="MapObject(MapObjectPickList, Func{MapObjectPickList.Entry, Aabb?}, Func{MapObjectPickList.Entry, bool}, Vector3, Vector3)"/>
+    /// with the renderer's boxes and own tests (<see cref="Bounds"/>, <see cref="OwnTest"/>), as the cursor's pick asks it
+    /// every frame: without the two delegates and their closure.
+    /// </summary>
+    internal static MapObjectPickList.Entry? MapObject(MapObjectPickList list, MapRenderer renderer, Vector3 origin, Vector3 dir)
+    {
+        var entries = list.Entries;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var e = entries[i];
+            if (e.Kind is not (MapObjectPickList.BuildingKind or MapObjectPickList.BuoyKind)) continue;
+            if (Bounds(renderer, e) is not { } box || !RayHitsBox(origin, dir, box)) continue;
+            if (!OwnTest(renderer, e, origin, dir)) continue;
             return e;
         }
         return null;

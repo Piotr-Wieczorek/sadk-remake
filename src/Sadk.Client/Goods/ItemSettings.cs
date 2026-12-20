@@ -75,7 +75,13 @@ public sealed class ItemSettings
     /// The item type that draws a good, by the good's name (<c>gp_setName</c>), or null: the original indexes its table with
     /// -1 then (world-objects-rendering.md §3.1); the remake skips the visual.
     /// </summary>
-    public ItemType? TypeOf(string goodName) => types.FirstOrDefault(t => string.Equals(t.Name, goodName, StringComparison.Ordinal));
+    public ItemType? TypeOf(string goodName)
+    {
+        // a loop, not FirstOrDefault with a lambda over the name: that made a closure and a delegate for every package added
+        foreach (var t in types)
+            if (string.Equals(t.Name, goodName, StringComparison.Ordinal)) return t;
+        return null;
+    }
 
     /// <summary>
     /// The six slot offsets of a good's stacks (<c>ItemPileLayoutTable::GetSlotOffsets</c> S 006d0cb0): its bound layout,

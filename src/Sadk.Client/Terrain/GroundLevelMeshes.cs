@@ -17,12 +17,23 @@ public static class GroundLevelMeshes
     public static (float Below, float Above) Add(Godot.Collections.Array arrays, GroundLevelArrays levels, ref Mesh.ArrayFormat flags)
     {
         if (levels.Vertices == 0) return (0, 0);
-        arrays[(int)Mesh.ArrayType.Custom0] = levels.Custom0;
-        arrays[(int)Mesh.ArrayType.Custom1] = levels.Custom1;
-        arrays[(int)Mesh.ArrayType.Custom2] = levels.Custom2;
-        arrays[(int)Mesh.ArrayType.Custom3] = levels.Custom3;
+        Put(arrays, Mesh.ArrayType.Custom0, levels.Custom0);
+        Put(arrays, Mesh.ArrayType.Custom1, levels.Custom1);
+        Put(arrays, Mesh.ArrayType.Custom2, levels.Custom2);
+        Put(arrays, Mesh.ArrayType.Custom3, levels.Custom3);
         foreach (var shift in Shifts) flags |= (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)shift);
         return (levels.Below, levels.Above);
+    }
+
+    /// <summary>
+    /// A packed array into a slot of a mesh's arrays: Godot copies it into the slot, and the <see cref="Variant"/> made for it
+    /// is released at once. A packed array's <see cref="Variant"/> is a tracked object with a finalizer, left alone it outlives a
+    /// young collection (its bookkeeping in Godot's binding), and every street lay makes several.
+    /// </summary>
+    internal static void Put(Godot.Collections.Array arrays, Mesh.ArrayType slot, Variant value)
+    {
+        arrays[(int)slot] = value;
+        value.Dispose();
     }
 
     static readonly Mesh.ArrayFormat[] Shifts =

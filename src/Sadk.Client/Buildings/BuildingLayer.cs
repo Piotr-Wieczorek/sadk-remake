@@ -432,7 +432,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         r.Node.ColourOffset = r.Parts.ColourOffset;
         r.Construction.Frame = FrameNode(r.Node, v, "Frame");
         r.Clips = new BuildingClips(r.Node, r.Parts, v, animationSpeed,
-            clip => ClipEventRunner.Of(clip.Events, Sounds, particles, r.Clips!.PlaceOf));
+            clip => ClipEventRunner.Of(clip.Events, Sounds, particles, r.Clips!.Places));
         r.Construction.Begin(spawn.State);
         Apply(r, spawn.State, clock.Game);
         added++;
@@ -888,9 +888,10 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
 
     // ── hidden ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-    // the planes of this frame's camera, facing out, read once a frame when first asked for; null without a camera
-    Plane[]? frustum;
-    bool frustumRead;
+    // the planes of this frame's camera, facing out, read once a frame when first asked for (Godot is asked again only when
+    // the camera moved, FrustumPlanes); none without a camera
+    readonly Sadk.Presentation.Rendering.FrustumPlanes frustum = new();
+    bool frustumRead, frustumKnown;
 
     // The building's hidden flag (Building +0xc0, written by Building::SetHidden S 006aa320, vftable slot 0, read back by slot 1
     // S 006ab260) [known]: its only writer is TerrainCell::SetVisible S 006b4f80, which hides every object attached to a terrain
@@ -907,21 +908,17 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     {
         var c = r.Node.Cell;
         if (fog is not null && !fog.ShowsBlockOf(c.X, c.Y)) return true;
-        if (Frustum() is not { } planes || map is null) return false;
-        return !Sadk.Presentation.Rendering.MirrorRequests.InFrustum(planes, BlockBox(r));
+        if (!FrustumKnown() || map is null) return false;
+        return !Sadk.Presentation.Rendering.MirrorRequests.InFrustum(frustum.Planes, BlockBox(r));
     }
 
-    Plane[]? Frustum()
+    bool FrustumKnown()
     {
-        if (frustumRead) return frustum;
+        if (frustumRead) return frustumKnown;
         frustumRead = true;
-        if (renderer?.Camera is not { } camera || !camera.IsInsideTree()) return frustum = null;
-        var planes = camera.GetFrustum();
-        // the typed array wraps an untyped one with a finalizer: released here, not left to the collector
-        using var native = (Godot.Collections.Array)planes;
-        if (frustum?.Length != planes.Count) frustum = new Plane[planes.Count];
-        for (int i = 0; i < frustum.Length; i++) frustum[i] = planes[i];
-        return frustum;
+        if (renderer?.Camera is not { } camera || !camera.IsInsideTree()) return frustumKnown = false;
+        frustum.Read(camera);
+        return frustumKnown = true;
     }
 
     // the anchor block's box: its cells' vertices, merged with the building's own box at rest

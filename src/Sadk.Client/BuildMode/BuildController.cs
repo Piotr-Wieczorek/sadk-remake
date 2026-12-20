@@ -483,7 +483,7 @@ public sealed partial class BuildController : Node
         Automation.Step();
         using (UiFrameProfile.Time("selection.Update")) selection.Update();
         using (UiFrameProfile.Time("infoBox")) SelectionUi.RefreshBox();
-        using (UiFrameProfile.Time("streetPreview")) Placement.UpdateStreetPreview(Pointer.CursorCell);
+        using (UiFrameProfile.Time("streetPreview")) Placement.UpdateStreetPreview(cursorCell ??= Pointer.CursorCell);
         // the world's pictures stay under the HUD widgets added later
         if (worldUi.GetParent() is { } uiRoot && worldUi.GetIndex() != 0) uiRoot.MoveChild(worldUi, 0);
         MapPos hovered;
@@ -494,6 +494,9 @@ public sealed partial class BuildController : Node
         using (UiFrameProfile.Time("cursorMarker")) Pointer.UpdateCursorMarker(selection.Street);
         Placement.MarkChosenType(hovered);
     }
+
+    // the pointer's cursor cell as the street preview reads it, made once (a method group passed on makes a delegate per frame)
+    Func<MapPos>? cursorCell;
 
     bool Submit(Sadk.Engine.Simulation.IGameCommand c)
     {

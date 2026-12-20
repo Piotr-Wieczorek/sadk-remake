@@ -16,7 +16,7 @@ namespace Core.Game.Rendering.Hud;
 /// wheel zooms, <c>Game::OnMouseWheel</c> S 005eb140); its height is <c>MaxHeight</c>, or <c>MinHeight</c> while minimised
 /// (<c>Deployment::SetHeight</c>, the bottom edge kept);</description></item>
 /// <item><description><c>ChatOutput</c>: the active channel's log (<see cref="ChatLog"/>) in <c>small_no_alias_white</c>
-/// (loaded by name in <c>Create</c>), left at the output's x, newest line at the bottom (<see cref="ChatRules.Placement"/>,
+/// (loaded by name in <c>Create</c>), left at the output's x, newest line at the bottom (<see cref="ChatRules.Placement(int, int, int, int, int, int)"/>,
 /// <c>ChatLog::Draw</c> S 004ac430), each line in its colour times the panel's opacity; the output reaches from its y down to
 /// 2 pixels above the input field (<c>UpdateLayout</c> S 004acdd0), lines wrap at its width; 1024 lines are kept;</description></item>
 /// <item><description><c>ChatInput</c>: an edit field (<see cref="UiEdit"/>, <c>EditEx</c>: <c>maxLength</c> 255, <c>clearonesc</c>):
@@ -253,16 +253,20 @@ public sealed partial class ChatPanel : Control, IUiWidget
 
     int Advance(char c)
     {
-        var font = probe.GetThemeFont("font");
-        int size = probe.GetThemeFontSize("font_size");
+        var font = probe.GetThemeFont(FontName);
+        int size = probe.GetThemeFontSize(FontSizeName);
         return font is null ? 0 : (int)MathF.Round(font.GetCharSize(c, size).X);
     }
 
     int LineHeight()
     {
-        var font = probe.GetThemeFont("font");
-        return font is null ? 0 : (int)MathF.Round(font.GetHeight(probe.GetThemeFontSize("font_size")));
+        var font = probe.GetThemeFont(FontName);
+        return font is null ? 0 : (int)MathF.Round(font.GetHeight(probe.GetThemeFontSize(FontSizeName)));
     }
+
+    // the theme items' names as Godot's StringName, made once: a string passed where Godot takes a StringName makes a new one
+    // (a tracked object with a finalizer) per call, and the log asks for its line height every frame
+    static readonly StringName FontName = "font", FontSizeName = "font_size";
 
     /// <summary>
     /// Enter on the game screen (<c>Game::OnKeyDown</c> S 005ec340): with the field focused the line is sent, else the field
@@ -429,11 +433,15 @@ public sealed partial class ChatPanel : Control, IUiWidget
         c.TabActive = active;
     }
 
+    // the lines DrawLog places, kept between frames
+    readonly List<(int Index, int Top)> shown = new();
+
     void DrawLog()
     {
         var log = ActiveLog;
-        var shown = log is null ? new List<(int Index, int Top)>()
-            : ChatRules.Placement(log.Lines.Count, log.ScrolledBack ? log.ScrollBack : 0, outputY, outputHeight, LineHeight(), lineSpacing);
+        shown.Clear();
+        if (log is not null)
+            ChatRules.Placement(shown, log.Lines.Count, log.ScrolledBack ? log.ScrollBack : 0, outputY, outputHeight, LineHeight(), lineSpacing);
         while (rows.Count < shown.Count)
         {
             var row = new Label { Name = "Line" + rows.Count, MouseFilter = MouseFilterEnum.Ignore, AutoTranslateMode = AutoTranslateModeEnum.Disabled };

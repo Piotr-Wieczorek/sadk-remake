@@ -158,6 +158,34 @@ interface, which then keeps the periods as a table for the original's staggered 
 | Nagle's algorithm left on for the host's sockets | `../sim/lan-and-transport.md` §3.4 | no delay on every socket (the wire format is unchanged) |
 | frame-rate dependent smoothing and sinking | `../sim/camera-input-cutscenes.md` §8, AM §4 | time-based |
 
+### 3.4 Garbage on the main thread
+
+The main thread draws while the simulation runs on its own thread; a collection stops both, and a gen1 collection costs what
+survived gen0. Godot's C# binding tracks every wrapper of a native value (each `GodotObject`, `StringName`, `NodePath`,
+`Callable`, `Godot.Collections.Array` and `Dictionary`, and each `Variant` holding anything but a bool, a number, a vector, a
+rectangle, a plane, a quaternion, a colour or a `Rid`: a matrix, a basis, a transform, a box, a string, an object, a packed
+array) with a disposer, a `WeakReference<IDisposable>` and a node of a `ConcurrentDictionary`. The weak reference has a
+finalizer of its own, so it survives one collection even when the wrapper was disposed: such an object made every frame is
+promoted to gen1 whatever its user does. In a heap census of a late Ship Ahoi match at speed 20 on the game PC (2026-12-20)
+gen1 held 17,331 of those dictionary nodes and weak references, 9,662 variant disposers and 6,799 `StringName`s.
+
+Code that runs every frame or for every tick record on the main thread, and a worker's code per job, makes none of these:
+
+| Not per frame or per record | Instead |
+|---|---|
+| a `StringName` from a string: `GetThemeFont("font")`, `Play(clip)`, `SetShaderParameter("x", v)`, `SetMeta("x", v)`, `Input.IsActionPressed(action)` | `static readonly StringName X = "x";`, or a dictionary of names made once (`BuildingClips.NameOf`, `MatchCamera.ActionName`) |
+| a Godot collection: `camera.GetFrustum()`, the empty lists an API wants | read and kept (`FrustumPlanes` asks again only when the camera's projection or camera transform changed); empty collections shared (`MeshSurfaces`) |
+| a heap `Variant`: a matrix global every frame, a packed array into a mesh's arrays | an unchanged value not set again (`RenderGlobals.Set(string, Projection)`); an unavoidable one released at once (`GroundLevelMeshes.Put`) |
+| a lambda's closure, which is made where the scope of its captured variables begins, on every path through it, also when the lambda is never reached | the lambda in its own method, called only when it is needed (`TerrainNormals.StartPatch`); state passed instead of captured (`ItemPile.Add<TState>`); fields read by a delegate made once (`MapEnvironmentLayer.ExtrasAt`) |
+| a delegate from a method group passed every frame | made once in a field (`f ??= Method`) |
+| LINQ, `Skip`/`Take`/`ToList`, `string.Split`, a new list per call | loops; lists kept and refilled in place; results kept until their inputs change (`MessageListModel.Shown`, `QuestBook.Lines`); spans (`UiLayout.NextToken`) |
+| `foreach` over an interface (`IReadOnlyList<T>`, `IEnumerable<T>`), which boxes the enumerator | an index loop, or `foreach` over the concrete `List<T>` |
+
+How it is checked: the frame log's `main_alloc_b` ([development.md](../development.md) "Game", `--frame-log`) holds the main
+thread's exact bytes per frame, and a frame without records shows the nodes' own garbage; an allocation trace names the sites;
+`FrameGarbageTests` count the bytes of the interface's Godot-free per-frame calls with `GC.GetAllocatedBytesForCurrentThread`,
+which stay at 0. What is still made per record is listed in `docs/known-bugs.md` ("GC: the client's garbage").
+
 ## 4. Decisions taken on 2026-10-15 [draft]
 
 From the maintainer's judgement during the viewer work, each recorded where it applies:

@@ -182,7 +182,26 @@ internal sealed class BuildingClips
     /// Where an event of a slot is: under its bone's node when the skeleton has the bone (made on first use), else under the
     /// building's node; null once the node is gone.
     /// </summary>
-    public Func<ClipPlace?> PlaceOf(string? slot) => () =>
+    public Func<ClipPlace?> PlaceOf(string? slot)
+    {
+        // one function per slot for the building's life: a clip's events are made at every play, and each asked for its place
+        string key = slot ?? "";
+        places ??= new Dictionary<string, Func<ClipPlace?>>(StringComparer.Ordinal);
+        if (!places.TryGetValue(key, out var place)) places[key] = place = MakePlace(slot);
+        return place;
+    }
+
+    // the building's place functions by slot (null and empty: the building's node; both look up the same way in Slot)
+    Dictionary<string, Func<ClipPlace?>>? places;
+
+    /// <summary>
+    /// <see cref="PlaceOf"/> as a function, made once: what a clip's events are placed by.
+    /// </summary>
+    public Func<string?, Func<ClipPlace?>> Places => placesOf ??= PlaceOf;
+
+    Func<string?, Func<ClipPlace?>>? placesOf;
+
+    Func<ClipPlace?> MakePlace(string? slot) => () =>
     {
         var n = Slot(slot);
         return GodotObject.IsInstanceValid(n) ? new ClipPlace(n, Transform3D.Identity) : null;
@@ -210,12 +229,13 @@ internal sealed class BuildingClips
         bool door = player == DoorPlayer;
         if (door) EndDoorEvents();
         else EndWorkEvents();
-        if (!player.HasAnimation(clip)) return;
+        var name = NameOf(clip);
+        if (!player.HasAnimation(name)) return;
         var events = (clip switch { "DoorOpen" => descriptor.DoorOpen, "DoorClose" => descriptor.DoorClose, _ => descriptor.Working }) is { } c
             ? eventsOf(c) : null;
         player.Stop(true);
         player.SpeedScale = globalSpeed * speed;
-        player.Play(clip);
+        player.Play(name);
         player.Seek(globalSpeed * offset, true);
         if (door)
         {
@@ -229,6 +249,17 @@ internal sealed class BuildingClips
             workEvents = events;
         }
         player.Active = node.InView;
+    }
+
+    // the clips' names as Godot's StringName, made once per name (main thread): a string passed where Godot takes a StringName
+    // makes a new one per call, a tracked object with a finalizer, and doors open and close all the time. As many as there are
+    // names played.
+    static readonly Dictionary<string, StringName> names = new(StringComparer.Ordinal);
+
+    static StringName NameOf(string clip)
+    {
+        if (!names.TryGetValue(clip, out var name)) names[clip] = name = new StringName(clip);
+        return name;
     }
 
     void EndDoorEvents()

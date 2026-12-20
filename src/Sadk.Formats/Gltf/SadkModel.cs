@@ -140,7 +140,15 @@ public sealed class SadkSkeleton
     /// <summary>
     /// The first bone of that name, as KexSkeleton.FindBone. Six shipped skeletons hold a name twice.
     /// </summary>
-    public int FindBone(string name) => Bones.FindIndex(b => b.Name == name);
+    public int FindBone(string name)
+    {
+        // a loop, not FindIndex with a lambda over the name: that made a closure and a delegate at every call, and the renderer
+        // asks a carrier's link bone for every good it picks up
+        var bones = Bones;
+        for (int i = 0; i < bones.Count; i++)
+            if (bones[i].Name == name) return i;
+        return -1;
+    }
 
     /// <summary>
     /// Model-space rest matrices: world[b] = local[b] * world[parent].

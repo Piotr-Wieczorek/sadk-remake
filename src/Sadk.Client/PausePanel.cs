@@ -122,7 +122,7 @@ public sealed record PausePanelLayout(string? DimTexture, Rect2 DimRegion, strin
     }
 
     /// <summary>
-    /// A deployment token on a screen axis (<see cref="UiLayout.Measure"/>), 0 when it is no number.
+    /// A deployment token on a screen axis (<see cref="UiLayout.Measure(string, float)"/>), 0 when it is no number.
     /// </summary>
     public static float Measure(string token, float axis) => UiLayout.Measure(token, axis) ?? 0;
 }

@@ -111,7 +111,15 @@ public sealed class KexSkeleton
 {
     public string Name = "", ExportName = "";
     public List<KexBone> Bones { get; } = new();
-    public int FindBone(string name) => Bones.FindIndex(b => b.Name == name);
+    public int FindBone(string name)
+    {
+        // a loop, not FindIndex with a lambda over the name: that made a closure and a delegate at every call, and the renderer
+        // asks a carrier's link bone for every good it picks up
+        var bones = Bones;
+        for (int i = 0; i < bones.Count; i++)
+            if (bones[i].Name == name) return i;
+        return -1;
+    }
 }
 
 public sealed class KexBone

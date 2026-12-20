@@ -26,7 +26,7 @@ and why: [design-principles.md](design-principles.md).
 | `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
 | `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`, `replay`, `world`, `audit`, `defs` (the reference for modders, mods.md §14.1; `--guide=src/Sdk/definitions.md` after a change to a definition type). |
 | `src/Sadk.Audit/` | The accessibility audit (`Sadk.Headless audit [--out=<file>] [--format=md\|json]`, `docs/remake/mods.md` §14.4): compiles the repository's projects from their sources with Roslyn and lists where the base game does something a mod could not (cross-system non-public calls, closed dispatch over content, sealed and static extension points, entity state, fixed limits, unmarked members the repository's mods use, the events with their emitters and handlers); `tests/Sadk.Tests/Repository/AuditTests.cs` checks known cases. A project's role comes from its MSBuild property `SadkAuditRole` (`Engine`: read for marks, events and as callees; `BaseGame`: audited; `Mod`: what it calls is the surface mods use), set in its project file, in `src/Mods/Mod.props` for the shipped mods or in `tests/TestMods/Directory.Build.props`; a project without one is not read. Its Roslyn is the source-mod compiler's (5.9); the Roslyn components stay on 4.12. |
-| `src/Sadk.Analyzers/` | The game's analyzers, build time only: `OpenByDefaultAnalyzer` (error SADK1001, docs/remake/mods.md §15) over the projects that set `SadkOpenByDefault` (core.game's simulation), with its suppression file `OpenByDefault.suppressions.txt` ("Code"); `SettingReadAnalyzer` (error SADK1003, mods.md §6.2) over every simulation compilation: the repository's mods (src/Mods/Mod.props), mods built with the SDK (its Mod.props) and source mods' simulation parts. The game's `sdk/analyzers/` carries it (Sadk.Game.csproj's CopySourceGenerators, the export). |
+| `src/Sadk.Analyzers/` | The repository's analyzers, build time only: `OpenByDefaultAnalyzer` (error SADK1001, docs/remake/mods.md §15) over the projects that set `SadkOpenByDefault` (core.game's simulation), with its suppression file `OpenByDefault.suppressions.txt` ("Code"). |
 | `src/Sadk.Viewer/` | Godot project: the testbed model viewer. |
 | `tests/Sadk.Tests/` | xunit tests; the integration tests run over `~/sadk_game` when it exists. |
 | `docs/ui-coverage.md` | Every element of the original's UI layout files and what the remake builds of it (built, partial, missing); `tests/Sadk.Tests/Renderer/UiCoverageTests.cs` keeps it complete against the layouts. |
@@ -330,8 +330,7 @@ the map objects and the info overlays (which fade in over 0.2 s) are there, so a
 `--trace-audio` logs every sound and music track started (a track with its length), a channel the mixer refuses, the mute
 on focus loss, each door that opens or closes (its building, cell and position), each change of mod set with the music
 channels it hands over, and the music's channels and volumes while they fade (every 200 ms, each line ending in
-`(at <ms> ms)`, the engine's clock); `--audio-seed=<n>` seeds the sound systems' variant and playlist draws, so two runs of
-one flow pick the same variants and tracks while their sounds are asked for in the same order; Godot's own `--audio-driver Dummy` (before the `--`) runs the audio without a sound
+`(at <ms> ms)`, the engine's clock); Godot's own `--audio-driver Dummy` (before the `--`) runs the audio without a sound
 device, as on the build machine. `--record-audio=<wav file>` records the Master bus (`--record-bus=Music` another) into a
 16-bit WAV until the game ends, its first line `audio: recording the <bus> bus … from <ms> ms` on the same clock: what the
 mixer made, not the device's underruns. `tools/audio-probe/music-levels.py <wav> <log>` reads such a recording beside the
@@ -403,8 +402,10 @@ Godot's `process_frame`, `timestamp`, `interval_ms`, `real_ms` (the presentation
 compiling), `drawing_ms` (the last drawing, Godot's frame signals), `driver_frame` (the process frame the driver's columns
 come from; -1 outside a match), `waiting_before` and `kept_back_before` (the records waiting for the main thread and those
 kept back on the simulation's side, read before the advance takes any), `records`, `ticks`, `owed`, `advance_ms`,
-`consumers_ms`, and the host's hand-over counts since the sample before (`keep_backs`, `thinned`, `thinned_again`,
-`compacted_arrays`, `samples_copied`, `releases`: `SimHost.Handovers`). The host counts the hand-over always
+`consumers_ms`, the host's hand-over counts since the sample before (`keep_backs`, `thinned`, `thinned_again`,
+`compacted_arrays`, `samples_copied`, `releases`: `SimHost.Handovers`), and `main_alloc_b`, the bytes the main thread
+allocated since the sample before (`GC.GetAllocatedBytesForCurrentThread`: exact, the frame's own garbage without the
+simulation's and the workers'; a frame without records shows the per-frame garbage of the nodes alone). The host counts the hand-over always
 (`Sadk.Session.HandoverCounts`): the turns that handed records over, those kept back behind a full queue
 (`SimHostOptions.RecordQueueLimit`, sim-boundary.md §4.3), the kept-back records whose superseded motion samples were dropped
 (and of those the ones compacted before), the arrays and samples the compaction made and copied, the lists of pooled arrays
@@ -933,9 +934,7 @@ match settings with their values (`World.MatchSettings`: fixed for the match, as
 content hash of each mod of the match set that is not built in (`SimulationCatalog.ContentHashes`, `ModSource.ContentHashOf`) and the
 Harmony patches on simulation code (target, owner, kind: `World.SimulationPatches`, taken when the world is made, so a patch
 made after the load is in it; they also enter the world's checksum); it is written only when one of them has an entry, so
-the base game alone writes form 3 with the bytes it always had. Form 5 adds the hash of the map's C# script the match runs,
-form 6 the slot settings' values that are not their defaults (`MatchIdentity.SlotSettings`; the values are the set-up's,
-`MatchSlot.Values`, which writes them as its form 8), each written only when there is one. A mod whose client code patches simulation code is in the
+the base game alone writes form 3 with the bytes it always had. A mod whose client code patches simulation code is in the
 match set (`ModSet.MatchSet`), its client code in its content hash, and its saves are `.aavx`. A load or a replay takes the
 recorded match settings rather than the profile's, makes its rules, pieces and systems from them, and warns of each other
 part that differs from the running mod set's (of the match settings only names declared on one side; a missing patch part
@@ -1064,7 +1063,7 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 | `core.mapeditor.help`, `.help.keys` | Help (F1): the handbook (below) as one HTML file in the user's cache folder, opened with the system's default program; Help, Keys and mouse buttons: the list of what is bound, in a window |
 | `core.mapeditor.speed {value?}`, `.cursor` | Game speed (0.1 … 10; presentation only), Hardware cursor |
 | `core.mapeditor.moveto {player?}` | the view to a start position (1, 2, …) or the map's centre (0) |
-| `core.mapeditor.format.set {format}` | File, Set map format without the dialog: a format's id, `original`, `remake` or a mod's (a mod's texture or object replaced by its default where the format holds none); in the Original format Save then also writes the original files into `<user data>/maps/original/<name>/` (map-editor.md §6.4) |
+| `core.mapeditor.format.set {format}` | File, Set map format without the dialog: `original` or `remake` (a mod's texture or object replaced by its default); Save then also writes the original files into `<user data>/maps/original/<name>/` (map-editor.md §6.4) |
 | `core.mapeditor.generate.use {id}`, `.value {id, value}` | Generate: the generator chosen (`core.mapeditor.noise`, `core.mapeditor.infomap`, a mod's) and one of its parameters, as the Settings dialog's rows set them |
 | `core.mapeditor.generate.target {new, width?, height?, elevation?, name?}` | the open Generate map dialog's target: the open map, or a new map of that size |
 | `core.mapeditor.heightmap.picture {file, black?, white?}` | the open Apply heightmap dialog's picture and the heights of black and white |
@@ -1095,7 +1094,7 @@ The File, View, Tools, Move to and Help menus as intents (each one a menu entry;
 | `core.mapeditor.environment.hour {hour, preset?}` | an hour of the day with an environment preset's values (`core.mapeditor.evening`, a DnG preset such as `Autumn`) or the light shown at that hour |
 | `core.mapeditor.environment.preset {id, zone?}` | an environment preset's values as the map's own (the zones stay), or with `zone` (from 0) as that zone's |
 | `core.mapeditor.environment.preview {minute}` | the minute of a match the view shows: the day's hour and the spells' weather then |
-| `core.mapeditor.import {id, file?, format?}` | File, Import (map-editor.md §6.5): the importer of the id (`core.mapeditor.dng`, File, Import DnG map: the DnG map `file`, `.s2m` in DnG's container or decrypted; a mod's) makes a new unsaved map of the file in the format of the id `format` (`remake`, the default; `original`; a mod's), then the report; without a file the file dialog; asks about unsaved changes first |
+| `core.mapeditor.import.dng {file?, format?}` | File, Import DnG map (map-editor.md §6.5): the DnG map `file` (`.s2m`, in DnG's container or decrypted) as a new unsaved map in the format `remake` (default) or `original`, then the report; without a file the file dialog; asks about unsaved changes first |
 
 ```
 # save, open again, test play and come back (a --script flow; times in seconds from the start)

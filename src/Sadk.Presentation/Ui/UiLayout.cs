@@ -84,11 +84,54 @@ public static class UiLayout
     /// A deployment token on a screen axis (ingame-ui.md §3.1.5): <c>N%</c> a fraction of the axis, <c>Npx</c> or a bare number
     /// pixels (the original's are real pixels: it has no virtual resolution); null when it is no number.
     /// </summary>
-    public static float? Measure(string token, float axis)
+    public static float? Measure(string token, float axis) => Measure(token.AsSpan(), axis);
+
+    /// <summary>
+    /// <see cref="Measure(string, float)"/> of a token in a longer text: a widget is placed every frame, so its attributes are
+    /// read without strings.
+    /// </summary>
+    public static float? Measure(ReadOnlySpan<char> token, float axis)
     {
         if (token.EndsWith('%') && float.TryParse(token[..^1], NumberStyles.Float, CultureInfo.InvariantCulture, out var p)) return p / 100f * axis;
         if (token.EndsWith("px", StringComparison.Ordinal)) token = token[..^2];
         return float.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
+    }
+
+    /// <summary>
+    /// The next token of a text split at <see cref="Blanks"/> (empty tokens skipped) from <paramref name="at"/>, which moves past
+    /// it; false when none is left. The tokens are those of <c>Split(Blanks, RemoveEmptyEntries)</c>, without strings.
+    /// </summary>
+    internal static bool NextToken(ReadOnlySpan<char> text, ref int at, out ReadOnlySpan<char> token)
+    {
+        while (at < text.Length && IsBlank(text[at])) at++;
+        int start = at;
+        while (at < text.Length && !IsBlank(text[at])) at++;
+        token = text[start..at];
+        return token.Length > 0;
+    }
+
+    static bool IsBlank(char c) => c is ' ' or '\t' or '\n' or '\r';
+
+    /// <summary>
+    /// The first two numbers of <see cref="Numbers"/> when it holds exactly two, without the array: the pair a widget's own
+    /// <c>pos</c> attribute gives as its place is read every frame.
+    /// </summary>
+    internal static bool TryNumberPair(string? text, out Vector2 pair)
+    {
+        pair = default;
+        if (text is null) return false;
+        int at = 0, count = 0;
+        float x = 0, y = 0;
+        while (NextToken(text, ref at, out var token))
+        {
+            if (!float.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || float.IsNaN(v)) continue;
+            if (count == 0) x = v;
+            else if (count == 1) y = v;
+            count++;
+        }
+        if (count != 2) return false;
+        pair = new Vector2(x, y);
+        return true;
     }
 
     /// <summary>

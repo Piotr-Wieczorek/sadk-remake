@@ -437,8 +437,15 @@ public sealed partial class UiTipHost : CanvasLayer
             owner = hovered;
         }
         if (owner is null) return;
-        state.Update(Active(owner), true, moved, down, (float)delta, Open, () => Place(mouse), Close);
+        // the steps as delegates made once: the update runs every frame while a widget with a tip is hovered, and a method group
+        // or a lambda over the mouse passed on would make new ones each time (the place reads the mouse kept above)
+        state.Update(Active(owner), true, moved, down, (float)delta, open ??= Open, placeAtMouse ??= PlaceAtMouse, close ??= Close);
     }
+
+    Func<bool>? open;
+    Action? placeAtMouse, close;
+
+    void PlaceAtMouse() => Place(lastMouse);
 
     // the hovered widget (Object::UpdateMouseOver S 004a1b00): exactly one, the topmost hit widget that can receive the focus
     // (Focus +0x18 canReceiveFocus, default true, Focus::ctor S 004c1c30); its tip shows if it has one (Tip::Update S 004b5a70),

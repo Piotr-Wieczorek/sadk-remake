@@ -122,6 +122,7 @@ public static class RenderGlobals
         foreach (var name in declared.Keys.ToArray()) RenderingServer.GlobalShaderParameterRemove(name);
         declared.Clear();
         heldObjects.Clear();
+        heldProjections.Clear();
     }
 
     /// <summary>
@@ -136,6 +137,7 @@ public static class RenderGlobals
         {
             declared[name] = 1;
             heldObjects.Remove(name);
+            heldProjections.Remove(name);
             RenderingServer.GlobalShaderParameterAdd(name, type, value);
         }
         return new Declaration(name);
@@ -173,6 +175,7 @@ public static class RenderGlobals
         {
             declared.Remove(name);
             heldObjects.Remove(name);
+            heldProjections.Remove(name);
             RenderingServer.GlobalShaderParameterRemove(name);
         }
     }
@@ -187,6 +190,7 @@ public static class RenderGlobals
     /// </summary>
     public static void Set(string name, Variant value)
     {
+        heldProjections.Remove(name);
         if (value.VariantType == Variant.Type.Object)
         {
             var held = HeldObject.Of(value.AsGodotObject());
@@ -196,6 +200,23 @@ public static class RenderGlobals
         else heldObjects.Remove(name);
         RenderingServer.GlobalShaderParameterSet(names.GetOrAdd(name, static n => new StringName(n)), value);
     }
+
+    /// <summary>
+    /// Sets a matrix global (<c>mat4</c>). A matrix the global holds already is not set again: Godot keeps a matrix of a
+    /// <see cref="Variant"/> outside it, so each one passed is a tracked object with a finalizer whose bookkeeping outlives a
+    /// young collection, and the mirror's matrix is set every frame (unchanged while the camera stands). The one passed is
+    /// released at once.
+    /// </summary>
+    public static void Set(string name, Projection value)
+    {
+        if (heldProjections.TryGetValue(name, out var before) && before == value) return;
+        using (var v = Variant.From(value)) Set(name, v);
+        heldProjections[name] = value;
+    }
+
+    // the matrix each matrix global was last set to through Set(string, Projection), by name; any other setting of the global, and
+    // a declaration made again, forget it
+    static readonly Dictionary<string, Projection> heldProjections = new(StringComparer.Ordinal);
 
     // which object a global holds: the object and, for a texture, the rendering server's texture behind it (the same object
     // with another texture behind it is another value)

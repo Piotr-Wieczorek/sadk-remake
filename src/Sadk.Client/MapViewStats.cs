@@ -111,6 +111,7 @@ public sealed partial class MapViewStats : Node
                 frameLog = new Sadk.Presentation.Diagnostics.FrameLog(path);
                 (sampleGen0, sampleGen1, sampleGen2) = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2));
                 (sampleAllocated, sampleJit) = (GC.GetTotalAllocatedBytes(), System.Runtime.JitInfo.GetCompilationTime(currentThread: true));
+                sampleMainAllocated = GC.GetAllocatedBytesForCurrentThread();
                 if (driver?.Host is Sadk.Session.SimHost host) sampleHandovers = host.Handovers;
                 GD.Print($"core.game.stats: every frame recorded to {path}");
             }
@@ -326,7 +327,7 @@ public sealed partial class MapViewStats : Node
     // the values at the last sample: collections per generation, bytes allocated, the main thread's compile time, the host's
     // hand-over counts
     int sampleGen0, sampleGen1, sampleGen2;
-    long sampleAllocated;
+    long sampleAllocated, sampleMainAllocated;
     TimeSpan sampleJit;
     Sadk.Session.HandoverCounts sampleHandovers;
 
@@ -336,6 +337,7 @@ public sealed partial class MapViewStats : Node
     {
         int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
         long bytes = GC.GetTotalAllocatedBytes();
+        long mainBytes = GC.GetAllocatedBytesForCurrentThread();
         var jit = System.Runtime.JitInfo.GetCompilationTime(currentThread: true);
         var s = new Sadk.Presentation.Diagnostics.FrameSample
         {
@@ -345,11 +347,12 @@ public sealed partial class MapViewStats : Node
             GcMs = (float)gcMs,
             Gen0 = g0 - sampleGen0, Gen1 = g1 - sampleGen1, Gen2 = g2 - sampleGen2,
             Allocated = bytes - sampleAllocated,
+            MainAllocated = mainBytes - sampleMainAllocated,
             JitMs = (float)(jit - sampleJit).TotalMilliseconds,
             DrawingMs = (float)drawingFrame,
             DriverFrame = -1,
         };
-        (sampleGen0, sampleGen1, sampleGen2, sampleAllocated, sampleJit) = (g0, g1, g2, bytes, jit);
+        (sampleGen0, sampleGen1, sampleGen2, sampleAllocated, sampleMainAllocated, sampleJit) = (g0, g1, g2, bytes, mainBytes, jit);
         if (driver is not null)
         {
             var d = driver.LastFrame;

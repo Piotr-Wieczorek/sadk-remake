@@ -346,11 +346,25 @@ public sealed partial class MatchCamera : Node
     /// </summary>
     public static bool NoBorderScrolling { get; } = OS.GetCmdlineUserArgs().Contains("--no-border-scroll");
 
+    // the display server's name, which cannot change while the game runs, asked once: a string from Godot is made anew per call
+    static bool? headless;
+    static bool Headless => headless ??= DisplayServer.GetName() == "headless";
+
+    // the held actions' names as Godot's StringName, made once per name (main thread): a string passed where Godot takes a
+    // StringName makes a new one per call, a tracked object with a finalizer, and a held action is tested every frame
+    static readonly Dictionary<string, StringName> actionNames = new(StringComparer.Ordinal);
+
+    static StringName ActionName(string action)
+    {
+        if (!actionNames.TryGetValue(action, out var name)) actionNames[action] = name = new StringName(action);
+        return name;
+    }
+
     public override void _Process(double delta)
     {
         using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         // a release the interface took ends the hold as well
-        held.RemoveWhere(a => !Input.IsActionPressed(a));
+        held.RemoveWhere(static a => !Input.IsActionPressed(ActionName(a)));
         if (!Input.IsKeyPressed(Key.Shift)) shift = false;
         var viewport = GetViewport();
         var screen = viewport.GetVisibleRect().Size;
@@ -369,7 +383,7 @@ public sealed partial class MatchCamera : Node
         {
             Dt = lastDt,
             Mouse = mouse, MouseDelta = deltaMouse, MouseMove = moved, Shift = shift, Screen = screen,
-            Foreground = DisplayServer.GetName() != "headless" && DisplayServer.WindowIsFocused(), MouseKnown = mouseKnown,
+            Foreground = !Headless && DisplayServer.WindowIsFocused(), MouseKnown = mouseKnown,
             Up = held.Contains(Up), Down = held.Contains(Down), Left = held.Contains(Left), Right = held.Contains(Right),
             Middle = held.Contains(Drag), RightButton = held.Contains(Look),
             ScrollSpeed = CoreGameSettings.ScrollSpeed, BorderScrolling = CoreGameSettings.BorderScrolling && !NoBorderScrolling,
@@ -392,7 +406,7 @@ public sealed partial class MatchCamera : Node
             // RestorePreviousPositionClamped S 00492880: back to where it was, within 1 % .. 99 % of the window
             var to = new Vector2(Math.Clamp(anchor.X, 0.01f * screen.X, 0.99f * screen.X), Math.Clamp(anchor.Y, 0.01f * screen.Y, 0.99f * screen.Y));
             anchor = to;
-            if (DisplayServer.GetName() != "headless") viewport.WarpMouse(to);
+            if (!Headless) viewport.WarpMouse(to);
         }
         if (!dragging) anchored = false;
         lastMouse = viewport.GetMousePosition();

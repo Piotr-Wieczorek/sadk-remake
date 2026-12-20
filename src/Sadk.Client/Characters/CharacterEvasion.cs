@@ -666,14 +666,27 @@ public sealed class CharacterEvasion
             else if (m.Moving && w.RouteCells is { } free) vector = free;
             if (w.Spline is null && vector is { Count: > 2 } && Geometry is { } g)
             {
-                var points = vector.Select(c => g.CellCenter(c)).ToArray();
-                w.Spline = new RouteSpline(points, points.Select(_ => Vector3.Up).ToArray());
+                w.Spline = SplineOf(vector, g);
                 w.SplineCells = vector;
             }
             if (w.Spline is not null && w.SplineCells is { } cells && m.Moving && m.PathCount > 0)
                 (w.StartSeg, w.EndSeg) = SegmentRange(cells, m.PathStart, m.PathTarget);
         }
         if (route != w.Street) Assign(w, route);
+    }
+
+    // a free walk's spline through its cells' centres, every up vector straight up. Without a lambda: one over the geometry would
+    // make its closure where SetPath begins, at every path change
+    static RouteSpline SplineOf(IReadOnlyList<MapPos> cells, MapGeometry g)
+    {
+        var points = new Vector3[cells.Count];
+        var ups = new Vector3[cells.Count];
+        for (int i = 0; i < points.Length; i++)
+        {
+            points[i] = g.CellCenter(cells[i]);
+            ups[i] = Vector3.Up;
+        }
+        return RouteSpline.Over(points, ups);
     }
 
     // NNet::System::GetStreetAtEitherPos S 00665160 at the rough step's cell and its target cell (movement +0x28, +0x30);

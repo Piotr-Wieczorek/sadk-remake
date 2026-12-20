@@ -928,17 +928,7 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
                 HostingChanged?.Invoke(hosts);
             }
         }
-        if (netSession.ResyncSaveWanted is { } at && !resyncSaveAsked && driver.Net == at)
-        {
-            resyncSaveAsked = true;
-            var session = netSession;
-            driver.RequestSave(null, null, ticket =>
-            {
-                resyncSaveAsked = false;
-                if (ticket.Error is { } error) GD.PrintErr($"core.game.match: the resync's save failed: {error.Message}");
-                else if (ticket.Net == at) session.ProvideResyncSave(at, ticket.Bytes!);
-            });
-        }
+        if (netSession.ResyncSaveWanted is { } at && !resyncSaveAsked && driver.Net == at) RequestResyncSave(driver, netSession, at);
         if (netSession.ResyncWanted is { } load && !resyncAsked && network is not null && network.Resync?.Round != load.Round)
         {
             resyncAsked = true;
@@ -950,6 +940,19 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             matchLoadAsked = true;
             MatchLoadRequested?.Invoke(network, new ResyncLoad(0, wanted.Save, wanted.At));
         }
+    }
+
+    // the host's save for a resync, asked once; a method of its own: its lambda makes its closure where the method that holds it
+    // begins, and PumpResync runs every frame
+    void RequestResyncSave(SimHost driver, NetSession session, NetTickState at)
+    {
+        resyncSaveAsked = true;
+        driver.RequestSave(null, null, ticket =>
+        {
+            resyncSaveAsked = false;
+            if (ticket.Error is { } error) GD.PrintErr($"core.game.match: the resync's save failed: {error.Message}");
+            else if (ticket.Net == at) session.ProvideResyncSave(at, ticket.Bytes!);
+        });
     }
 
     /// <summary>

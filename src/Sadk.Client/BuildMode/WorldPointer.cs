@@ -114,13 +114,14 @@ public sealed class WorldPointer
         var camera = renderer.Camera;
         var origin = camera.ProjectRayOrigin(screen);
         var dir = camera.ProjectRayNormal(screen);
-        var hit = WorldPicks.MapObject(picks, e => WorldPicks.Bounds(renderer, e), e => WorldPicks.OwnTest(renderer, e, origin, dir), origin, dir);
+        var hit = WorldPicks.MapObject(picks, renderer, origin, dir);
         return WorldPicks.Building(hit, picks, host.World.Map);
     }
 
     WorldHits Hits(Vector3 origin, Vector3 dir)
     {
-        var hit = WorldPicks.MapObject(picks, e => WorldPicks.Bounds(renderer, e), e => WorldPicks.OwnTest(renderer, e, origin, dir), origin, dir);
+        // every frame (the hover tooltip's probe): the pick without delegates
+        var hit = WorldPicks.MapObject(picks, renderer, origin, dir);
         var ship = renderer.Services.Get<Characters.ICharacterPlaces>() is { } characters
             ? WorldPicks.Ship(characters, Ships, origin, dir, Sadk.Presentation.Rendering.PresentationClock.Current.Game) : EntityId.None;
         return new WorldHits(WorldPicks.Building(hit, picks, host.World.Map), ship, WorldPicks.Route(hit));
@@ -158,13 +159,18 @@ public sealed class WorldPointer
         var origin = camera.ProjectRayOrigin(mouse);
         var dir = camera.ProjectRayNormal(mouse);
         var settler = renderer.Services.Get<Characters.ICharacterPlaces>() is { } characters ? HoverPicks.Character(characters, origin, dir) : EntityId.None;
-        var buildings = renderer.Services.Get<Buildings.IBuildingPlaces>();
         var hits = Hits(origin, dir);
         // a standing question of what the mouse is over, made anew only when that changes
         var q = hover.Question;
         if (q is null || q.Local != local || q.Cell != hovered || q.Settler != settler || q.Hits != hits) q = new HoverQuestion(local, hovered, settler, hits);
-        return hover.TryAnswer(host, w, q, out var answer) ? answer.Pick(id => buildings?.Node(id.Value) is not null) : null;
+        return hover.TryAnswer(host, w, q, out var answer) ? answer.Pick(buildingDrawn ??= BuildingDrawn) : null;
     }
+
+    // whether the building layer draws a building, as the hover answer's pick asks it: one delegate for every frame (a lambda
+    // over a local would make its closure where Probe begins)
+    Func<EntityId, bool>? buildingDrawn;
+
+    bool BuildingDrawn(EntityId id) => renderer.Services.Get<Buildings.IBuildingPlaces>()?.Node(id.Value) is not null;
 
     /// <summary>
     /// The cursor's pictures after the frame's pick (<c>Cursor::Update</c> S 0078a2b0): in street placement the slope markers
