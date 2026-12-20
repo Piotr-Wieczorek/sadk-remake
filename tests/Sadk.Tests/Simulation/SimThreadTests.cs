@@ -445,9 +445,12 @@ public sealed class SimThreadTests
         Assert.True(stalled.Out >= 60, $"{stalled.Out} arrays out while the main thread stood still");
         // within the keep time the arrays stay for a need that comes back
         Frames((int)(keep / 2 / SimKit.Interval));
+        // the readout is read while the simulation thread is idle: after a frame it still takes the frame's arrays back
+        host.AwaitIdle();
         var kept = host.MotionPool;
         Assert.True(kept.Free + kept.Out >= 60, $"{kept.Free} arrays free, {kept.Out} out half the keep time after the stall");
         Frames((int)(keep / SimKit.Interval) + 10);
+        host.AwaitIdle();
         var after = host.MotionPool;
         Assert.True(after.Free <= 4, $"{after.Free} arrays free, {after.Out} out after the stall (were {stalled.Out} out)");
         host.StopThread();
