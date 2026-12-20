@@ -15,7 +15,7 @@ namespace SimTestTypes;
 [SlotImplementation(TransportNames.GoodsOrders)]
 public sealed class CountedGoodsOrders(IGoodsOrders below) : GoodsOrderService(below)
 {
-    public int Selects, Suppliers;
+    public int Selects, Suppliers, FreeTests;
 
     public IGoodsOrders? Next => Below;
 
@@ -23,6 +23,12 @@ public sealed class CountedGoodsOrders(IGoodsOrders below) : GoodsOrderService(b
     {
         Selects++;
         return base.SelectNeed(c, bucket, node);
+    }
+
+    public override bool HasFreePackage(in GoodsOrderContext c, Flag node)
+    {
+        FreeTests++;
+        return base.HasFreePackage(c, node);
     }
 
     public override Building? FindSupplier(in GoodsOrderContext c, Flag from, bool ignoreGoodFlags)

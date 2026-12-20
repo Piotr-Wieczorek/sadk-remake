@@ -30,6 +30,9 @@ public sealed class VillageConstructorJobs(VillageSystem village) : IConstructor
 
     BuilderMovies MoviesOf(Constructor builder) => builder.Movies ??= new BuilderMovies(builder, village);
 
+    // the match's placement classes (MapSystem.PlacementClasses, resolved once for the match), asked in every builder's update
+    PlacementClassSet? placementClasses;
+
     /// <summary>
     /// <c>Constructor::UpdateBuildingConstruction</c> S 0065e1d0: state 1 starts <c>GoToConstructionPlace</c> (state 4; a
     /// failed start sends the builder home); state 4 finished on the site's flag cell starts <c>ConstructBuilding</c> (0x1b),
@@ -46,7 +49,7 @@ public sealed class VillageConstructorJobs(VillageSystem village) : IConstructor
         }
         var movies = MoviesOf(builder);
         // the constructor's routine test S 0065ea20 (the size mask SizeShip 0x10): the site's placement class builds a ship
-        if (World.System<MapSystem>().PlacementClasses.ClassOf(site.Definition).ShipSite)
+        if ((placementClasses ??= World.System<MapSystem>().PlacementClasses).ClassOf(site.Definition).ShipSite)
         {
             if (World.TryGetSystem<NavySystem>(out var navy)) navy.UpdateShipConstruction(builder, site, movies.GoToConstructionPlace);
             else builder.StopAndSetState3();

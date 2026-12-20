@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Core.Game.Navy;
@@ -66,19 +67,9 @@ public sealed class SoldierJobs : MilitaryPart
     /// </summary>
     public void UpdateRegeneration(Soldier soldier)
     {
-        if (regeneration is { } rule)
+        if (regeneration is not null)
         {
-            if (ReferenceEquals(rule, UnresolvedRegeneration))
-            {
-                var resolved = Military.Regeneration;
-                regeneration = resolved is CoreGameRegeneration ? null : resolved;
-                UpdateRegeneration(soldier);
-                return;
-            }
-            bool present = Garrisons.IsPresentInBuilding(soldier, false);
-            var r = rule.Regenerate(new RegenerationQuery(soldier.Player, soldier.Building, present, soldier.HitPoints, soldier.MaxHealth,
-                Config.RegenerationRate));
-            Regenerate(soldier, r.Period, r.Points);
+            UpdateRegenerationByRule(soldier);
             return;
         }
         if (Garrisons.IsPresentInBuilding(soldier, false))
@@ -100,6 +91,25 @@ public sealed class SoldierJobs : MilitaryPart
     // the match's regeneration rule: null for core.game's alone (the direct code), resolved at the first soldier's tick
     IRegenerationRule? regeneration = UnresolvedRegeneration;
     static readonly IRegenerationRule UnresolvedRegeneration = new CoreGameRegeneration();
+
+    // UpdateRegeneration with a mod's rule, and the resolve at the first soldier's tick; out of line, so the direct code
+    // stays small enough to be inlined
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void UpdateRegenerationByRule(Soldier soldier)
+    {
+        var rule = regeneration!;
+        if (ReferenceEquals(rule, UnresolvedRegeneration))
+        {
+            var resolved = Military.Regeneration;
+            regeneration = resolved is CoreGameRegeneration ? null : resolved;
+            UpdateRegeneration(soldier);
+            return;
+        }
+        bool present = Garrisons.IsPresentInBuilding(soldier, false);
+        var r = rule.Regenerate(new RegenerationQuery(soldier.Player, soldier.Building, present, soldier.HitPoints, soldier.MaxHealth,
+            Config.RegenerationRate));
+        Regenerate(soldier, r.Period, r.Points);
+    }
 
     /// <summary>
     /// A regeneration answer (<see cref="Regeneration"/>; <c>Livepoints::UpdateRegeneration</c> S 0065dbc0 with the rule's period

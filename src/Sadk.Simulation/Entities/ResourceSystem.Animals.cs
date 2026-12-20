@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Sadk.Engine;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
@@ -19,7 +20,11 @@ public sealed partial class ResourceSystem
     AStar? animalSearch;
     AnimalStepCost? animalCost;
 
-    static AnimalDef DefOf(Animal a) => a.Definition ?? DefaultAnimal;
+    // the animal's type, asked for every animal of every tick: an animal type's definition is of exactly this class, tested
+    // first (Animal.Definition's `as` of an open class leaves the JIT to call the runtime's cast helper for it); any other
+    // definition as before
+    static AnimalDef DefOf(Animal a) =>
+        a.Type?.Definition is { } d && d.GetType() == typeof(AnimalDef) ? Unsafe.As<AnimalDef>(d) : a.Definition ?? DefaultAnimal;
 
     // ── The state machine ───────────────────────────────────────────────────────────────────────────────────────────
 

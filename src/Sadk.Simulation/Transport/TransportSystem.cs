@@ -78,6 +78,8 @@ public sealed partial class TransportSystem : SimSystem
         streetCarrier = Named<ICarrierBehaviour>(TransportNames.CarrierBehaviourRegistry, TransportNames.StreetCarrier);
         returnDepot = Named<IReturnDepot>(TransportNames.ReturnDepotRegistry, TransportNames.ReturnDepot);
         goodsOrders = Named<IGoodsOrders>(TransportNames.GoodsOrdersRegistry, TransportNames.GoodsOrders);
+        // the base game's alone (its exact class has no piece below it): the dispatcher runs the original's code directly
+        goodsOrdersAlone = goodsOrders.GetType() == typeof(GoodsOrderService);
     }
 
     IVillageSacrifices? sacrifices;
@@ -87,6 +89,7 @@ public sealed partial class TransportSystem : SimSystem
     ICarrierBehaviour streetCarrier = null!;
     IReturnDepot returnDepot = null!;
     IGoodsOrders goodsOrders = null!;
+    bool goodsOrdersAlone;
 
     /// <summary>
     /// The match's flag admission, <see cref="TransportNames.FlagAdmission"/>.

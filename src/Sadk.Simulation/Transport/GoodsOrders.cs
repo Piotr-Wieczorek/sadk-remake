@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Core.Game.Net;
 using Core.Game.Transport.Kernels;
 using Core.Game.Village;
@@ -75,8 +76,8 @@ public readonly record struct GoodsOrderContext(TransportSystem Transport, int P
 /// <para>
 /// A mod that serves a good's needs in another order, takes packages from farther away or prefers one depot derives from it,
 /// wraps the service before it (a constructor taking <see cref="IGoodsOrders"/>, <see cref="StackedPiece{TSelf, TContract}"/>)
-/// and overrides the steps it changes, asking the base for the rest. While only the base game's is registered, the transport
-/// runs the original's code without asking it.
+/// and overrides the steps it changes, asking the base for the rest. While only the base game's is registered (the service is of
+/// exactly this class, so no piece lies below it), the transport's dispatcher runs the original's code without asking it.
 /// </para>
 /// <list type="table">
 /// <listheader><term>Function</term><description>Address, state</description></listheader>
@@ -110,17 +111,33 @@ public class GoodsOrderService : StackedPiece<GoodsOrderService, IGoodsOrders>, 
 
     /// <inheritdoc/>
     public virtual bool HasFreePackage(in GoodsOrderContext c, Flag node) =>
-        Below is { } below ? below.HasFreePackage(c, node) : c.Transport.HasFreePackageInNetwork(c.Good, node);
+        Below is { } below ? below.HasFreePackage(c, node) : HasFreePackageAlone(c, node);
 
     /// <inheritdoc/>
     public virtual Package? FindFreePackage(in GoodsOrderContext c, Flag target) =>
-        Below is { } below ? below.FindFreePackage(c, target) : c.Transport.FindNearestFreePackage(c.Good, target);
+        Below is { } below ? below.FindFreePackage(c, target) : FindFreePackageAlone(c, target);
 
     /// <inheritdoc/>
     public virtual Building? FindSupplier(in GoodsOrderContext c, Flag from, bool ignoreGoodFlags) =>
-        Below is { } below ? below.FindSupplier(c, from, ignoreGoodFlags) : c.Transport.NearestConnectedSupplier(from, c.Good, ignoreGoodFlags);
+        Below is { } below ? below.FindSupplier(c, from, ignoreGoodFlags) : FindSupplierAlone(c, from, ignoreGoodFlags);
 
     /// <inheritdoc/>
     public virtual bool PreferPackage(in GoodsOrderContext c, NeedGood need, Package package, Building? supplier) =>
-        Below is { } below ? below.PreferPackage(c, need, package, supplier) : c.Transport.PrefersPackageOriginal(need, package, supplier);
+        Below is { } below ? below.PreferPackage(c, need, package, supplier) : PreferPackageAlone(c, need, package, supplier);
+
+    // the steps without a piece below: the steps above at the bottom of the stack, and the transport's dispatcher while the
+    // match's service is of exactly this class (no piece below it; TransportSystem's direct path), so both run the same code
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool HasFreePackageAlone(in GoodsOrderContext c, Flag node) => c.Transport.HasFreePackageInNetwork(c.Good, node);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Package? FindFreePackageAlone(in GoodsOrderContext c, Flag target) => c.Transport.FindNearestFreePackage(c.Good, target);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Building? FindSupplierAlone(in GoodsOrderContext c, Flag from, bool ignoreGoodFlags) =>
+        c.Transport.NearestConnectedSupplier(from, c.Good, ignoreGoodFlags);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool PreferPackageAlone(in GoodsOrderContext c, NeedGood need, Package package, Building? supplier) =>
+        c.Transport.PrefersPackageOriginal(need, package, supplier);
 }

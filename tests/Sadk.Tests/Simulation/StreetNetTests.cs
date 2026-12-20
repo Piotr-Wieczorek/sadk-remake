@@ -42,11 +42,11 @@ public sealed class StreetNetTests
         }
     }
 
-    static Session? Open(Func<int, MatchSlot, MatchSlot>? slot = null)
+    static Session? Open(Func<int, MatchSlot, MatchSlot>? slot = null, SimulationCatalog? catalog = null)
     {
         if (!MatchKit.Available) return null;
         var map = MatchKit.Map(MapName);
-        var world = MatchKit.Build(map, MatchKit.Setup(map, slot));
+        var world = MatchKit.Build(map, MatchKit.Setup(map, slot), catalog);
         var net = world.System<StreetNetSystem>();
         var hands = new Hands();
         net.AddHooks(hands);
@@ -306,6 +306,36 @@ public sealed class StreetNetTests
         }
         // the shipped tribes include both: some with a second carrier, one without
         Assert.Equal(2, seen.Count);
+    }
+
+    /// <summary>
+    /// <c>net.streetUpgrade</c>: a layer over the base game's rule is asked for the order in every update of a street and for
+    /// the upgrade at the end of its measuring period, and the match ends as without it; the base game's rule alone runs its
+    /// answers directly, without the query.
+    /// </summary>
+    [Heavy]
+    [Fact]
+    public void AStreetUpgradeLayerIsAskedInEveryUpdateAndLeavesTheMatchAsItWas()
+    {
+        if (Open() is not { } plain) return;
+        var counted = Open(catalog: MatchKit.Catalog(SimulationSource.Of("streettest", typeof(SimTestTypes.CountedStreetUpgrade))))!;
+        var layer = Assert.IsType<SimTestTypes.CountedStreetUpgrade>(counted.Net.StreetUpgrade);
+        foreach (var s in new[] { plain, counted })
+        {
+            var street = Build(s, s.Castle, Targets(s, s.Castle, 6).First());
+            s.Net.LinkCarrier(street, new EntityId(1L << 40), 1);
+            street.Traffic.TrafficCount = 131 / Math.Max(1, street.Length) * 2 + 2;
+            s.World.TakeEvents();
+        }
+        for (int t = 0; t <= StreetTraffic.MeasuringLimit; t++)
+        {
+            plain.Tick();
+            counted.Tick();
+        }
+        Assert.True(layer.OrderAsks > StreetTraffic.MeasuringLimit && layer.UpgradeAsks > 0, $"{layer.OrderAsks} {layer.UpgradeAsks}");
+        Assert.Equal(plain.World.TakeEvents().OfType<StreetUpgraded>().Count(), counted.World.TakeEvents().OfType<StreetUpgraded>().Count());
+        // the systems' states (the world's own part records the mod set, which differs)
+        Assert.Equal(plain.World.ComputeStateHashes().Where(h => h.Id != World.HeadPart), counted.World.ComputeStateHashes().Where(h => h.Id != World.HeadPart));
     }
 
     [Fact]

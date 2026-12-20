@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Core.Game.Net.Kernels;
 using Sadk.Engine;
 using Sadk.Engine.Content;
@@ -71,8 +72,7 @@ public class CoreGameStreetUpgrade : IStreetUpgradeRule
     /// A street whose kind upgrades (<see cref="StreetKind.UpgradesTo"/>: the land street) of a tribe with a second carrier
     /// whose average is above <see cref="StreetTraffic.UpgradeThreshold"/>.
     /// </summary>
-    public virtual bool Upgrades(in StreetUpgradeQuery q) =>
-        q.SecondCarrier is not null && q.Kind is { UpgradesTo: not null } && q.AverageTraffic > StreetTraffic.UpgradeThreshold;
+    public virtual bool Upgrades(in StreetUpgradeQuery q) => UpgradesAlone(q.SecondCarrier, q.Kind, q.AverageTraffic);
 
     /// <summary>
     /// A street whose kind uses carriers (<see cref="StreetKind.UsesCarriers"/>: the land, the upgraded and the water street)
@@ -86,10 +86,19 @@ public class CoreGameStreetUpgrade : IStreetUpgradeRule
     /// would leave the other half so. The remake orders the first carrier.
     /// </para>
     /// </summary>
-    public virtual StreetOrder Order(in StreetUpgradeQuery q)
+    public virtual StreetOrder Order(in StreetUpgradeQuery q) => OrderAlone(q.HasOpenOrders, q.Kind, q.FirstCarrierValid, q.SecondCarrierValid);
+
+    // the two answers over the query's parts they read: the steps above and the street net's direct path while this rule is
+    // the match's alone (StreetTraffic.UpdateAlone), so both give the same by construction
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool UpgradesAlone(RegistryEntry? secondCarrier, StreetKind? kind, float averageTraffic) =>
+        secondCarrier is not null && kind is { UpgradesTo: not null } && averageTraffic > StreetTraffic.UpgradeThreshold;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static StreetOrder OrderAlone(bool hasOpenOrders, StreetKind? kind, bool firstCarrierValid, bool secondCarrierValid)
     {
-        if (q.HasOpenOrders || q.Kind is not { UsesCarriers: true } kind) return StreetOrder.None;
-        if (!q.FirstCarrierValid) return StreetOrder.FirstCarrier;
-        return kind.SecondCarrier && !q.SecondCarrierValid ? StreetOrder.SecondCarrier : StreetOrder.None;
+        if (hasOpenOrders || kind is not { UsesCarriers: true } k) return StreetOrder.None;
+        if (!firstCarrierValid) return StreetOrder.FirstCarrier;
+        return k.SecondCarrier && !secondCarrierValid ? StreetOrder.SecondCarrier : StreetOrder.None;
     }
 }

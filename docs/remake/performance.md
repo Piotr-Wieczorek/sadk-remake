@@ -223,7 +223,16 @@ assignment), the base game alone does not pay for it:
   virtual handlers run at the bottom of the stack (shared static steps), so the results are the same by construction; a
   mod's piece is asked through the contract and gets every call. A test layers a piece that counts its calls and compares
   its ticks with the direct path's (`AnimalBehaviourTests`). In the base game: `military.fight` (`FightAssigner.Assign`),
-  `military.soldierJobs` (`SoldierJobs.StateTable` null), `animal.wild` (`WildAnimal.UpdateAlone`).
+  `military.soldierJobs` (`SoldierJobs.StateTable` null), `animal.wild` (`WildAnimal.UpdateAlone`),
+  `military.regeneration` (`SoldierJobs.UpdateRegeneration`), `transport.goodsOrders` (the need dispatcher's
+  `goodsOrdersAlone`: `GoodsOrderService`'s static steps), `net.streetUpgrade` (`StreetTraffic.UpdateAlone`: the rule's
+  answers over the parts of `StreetUpgradeQuery` they read, so the query is not built).
+- **A system or a configuration asked every tick is held.** `World.System<T>()` checks the thread and looks the type up
+  in a dictionary on every call: a step run for every street, builder or need holds what it asks (the player table, the
+  placement classes), as the systems hold their configuration.
+- **A definition read per entity tests its exact class.** An `as` or `is` to a class that is not sealed calls the
+  runtime's cast helper; a read asked for every animal of every tick (`ResourceSystem.DefOf`) tests the definition's exact
+  class first and keeps the cast for any other.
 - **A hot method stays inlinable.** The JIT does not inline a method with a `stackalloc` (`TaggedWriter.Section`, called
   per element by the checksum's writers, keeps its untagged test and leaves the tag to `WriteTag`), a `try`, or a
   lambda's closure, and it stops at its size budget: a lazily resolved field keeps its first resolve out of line
@@ -244,6 +253,24 @@ loop's user instructions, median of three:
 | the refactor (b88baaed; the benchmark's series of the same day) | 104.1 G | +9.0 % (cycles +4.5 %) |
 | with `Section` inlined again (6a1ba4de; measured on 9c9b6539) | 97.8 G | +2.2 % |
 | with the wild animal's direct path | 94.9 G | −0.7 % |
+| with the direct paths of the goods orders, the street upgrade and the regeneration, the lookups held, the animal's type without the cast helper (cd48e6d0; a series of its own against the before's 95.3 G) | 94.0 G | −1.4 % |
+
+On `MP_6P_ship_ahoi` (the same set-up) the simulation thread's instructions by method, `perf record -e instructions:u -c
+500009`, the samples of the game's managed code (the headless runner's report left out; the JIT's and the runtime's native
+code is not counted, it is mostly the start-up's compiling), median of three runs per build, the builds of a round run side
+by side, [measured] 2026-12-20:
+
+| Build | Game code | Cast helpers | Dispatch stubs |
+|---|---|---|---|
+| before the refactor (1d3667f9) | 35,705 | 656 | 1,751 |
+| with the direct paths of the goods orders, the street upgrade and the regeneration, the lookups held, the animal's type without the cast helper (cd48e6d0) | 35,082 (−1.7 %) | 632 | 1,895 |
+
+Single runs of one build vary by about 1,000 samples of game code and by 100 to 250 of the cast helpers (most of them
+reference stores into the settlers' lists).
+
+A per-method comparison has to add up what moved: the JIT inlines by profile, so a method's samples move into its caller
+in one build and out of it in the other (the settlers' update sat inside `World.UpdateSystems` in the before's runs), and a
+first call compiles under whichever caller runs it.
 
 ## 4. Decisions taken on 2026-10-15 [draft]
 
