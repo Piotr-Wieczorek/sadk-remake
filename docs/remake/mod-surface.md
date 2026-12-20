@@ -47,7 +47,7 @@ A choice is opened at the **smallest unit that holds the decision**: a rule befo
 | a pick whose predicate reads the map, draws random numbers or has side effects | **piece steps** with a context (`Candidates`, `Accepts`, `Better`), as `ReturnDepotChooser.Accepts` (`src/Sadk.Simulation/Transport/ReturnDepotChooser.cs:50`) | `Accepts`: AND with base; `Better`: base on ties |
 | a filter (who may, which cell) | rule `Allows(q)` when the query suffices, else piece step `Accepts` | AND with below |
 | a threshold that depends on who or what | rule returning the number | below first, then adjust |
-| an exe constant that is a property of content | **data**: a definition field with the exe default and its address (`[OmitWhenEmpty]`) | data stages in load order |
+| an exe constant that is a property of content | **data**: a definition field with the exe default and its address (`[OmitWhenDefault]`) | data stages in load order |
 | an exe constant that is a per-match policy | a parameter of the base rule (`[MatchSetting]`/`[StartupSetting]`) | recorded with the layer |
 | an exe constant that is a format, protocol or identity | `const` with `[decision: closed — format]` | — |
 | a multi-step behaviour with state | **named piece** with virtual steps; its state on the entity (opened operations) or in a mod's `[Saved]` component | `base.Step` |
@@ -342,7 +342,7 @@ range, and four missing events.
 ### 4.4 AI and match
 
 **Open today** [known]: victory conditions by name with the lobby entry; sacrifice effects by name; `IChestOpenedRule`;
-statistics categories in the simulation; map-script functions (`ExtendLuaTable`); `ChangeTeam`, `Rename`; the AI rules
+statistics series in the simulation (`statistics.series`); map-script functions (`ExtendLuaTable`); `ChangeTeam`, `Rename`; the AI rules
 `ai.goodPriority`, `ai.producer`, `ai.attack`, `ai.strength`, profile `AiTask`s, `Want`, `TryUpgrade`, `Deactivate`; game
 commands replaceable by id (`[SlotImplementation]`), so trade between allies and owner checks need nothing new. A computer
 player already builds a mod's producer of a good. **Closed:** diplomacy is one formula, `Player.IsEnemyOf` =
@@ -368,7 +368,7 @@ statistics graph's eight fixed series. The AI's two soldier kinds stay (the deci
 | A9 | rules `match.playerStart` (start building, initial goods, bonus; S 005abb60 step 7, S 0055b020) and `players.startLevel` (start bonus, "mines need food"; S 005be350, S 005be330), event `PlayerStarted` | the query's own values | ideas 11, 14 | S |
 | A10 | player locks: `Lock`/`Unlock`/`IsLocked` marked, `PlayerLockChanged`, a mod's locks saved in a remake section (map-script locks stay unsaved, as the original's) | S 005be970 | idea 14 | S–M |
 | A11 | `VictoryConditionAttribute.MinimumSides` (default 2, `victory.endless` 0) read by the lobby's gate (`src/Sadk.Client/FreeGame/FreeGameSetup.cs:239`, S 005e77c0) | the original's gate | idea 15 | S |
-| A12 | statistics graph: `StatisticCategory.Title`, `IStatisticsView.Categories`, the filter lists a mod's categories after the eight (today `Series = 8`, `src/Sadk.Client/Hud/StatisticsPanel.cs:19`) | the eight first | idea 16 | S–M |
+| A12 | statistics graph: a series' title, the filter lists a mod's series (`statistics.series`, ids from 8) after the eight (today `Series = 8`, `src/Sadk.Client/Hud/StatisticsPanel.cs:19`) | the eight first | idea 16 | S–M |
 | A13 | `MapScriptSystem.Call(name, args)` marked; the UI-callback names as an open set | — | ideas 9, 14 | S |
 | A14 | rule `sacrifice.targets` (`Def, Owner, Candidate, IsEnemy` → may target) and `SacrificeDef.TargetGroup` (`[OmitWhenEmpty]`); the client's target panel asks the same rule's view | the five enum branches of `SacrificeSystem.Building.cs` | idea 9 | M |
 | A15 | data: a chest's content kind as a name with a component; kinds other than 0/1 saved in a remake section (today saved as kind 0, `src/Sadk.Simulation/Chests/Chest.cs:37`) | kinds 0/1 unchanged | obvious next | S |

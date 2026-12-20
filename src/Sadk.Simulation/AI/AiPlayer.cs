@@ -54,7 +54,34 @@ public sealed partial class AiPlayer
     /// <summary>
     /// +0x0c: the profile; null when the registry has none with the key.
     /// </summary>
-    public AiProfileDef? Profile { get; private set; }
+    public AiProfileDef? Profile
+    {
+        get => profile;
+        private set
+        {
+            profile = value;
+            Periods = value?.Periods ?? new AiPeriodsSection();
+            BuildOrder = value?.BuildOrder ?? new AiBuildOrderSection();
+        }
+    }
+
+    AiProfileDef? profile;
+
+    /// <summary>
+    /// The periods of this player's work (<see cref="AiProfileDef.Periods"/>; the executable's without a profile).
+    /// </summary>
+    public AiPeriodsSection Periods { get; private set; } = new();
+
+    /// <summary>
+    /// The times of this player's build-order stages (<see cref="AiProfileDef.BuildOrder"/>; the executable's without a profile).
+    /// </summary>
+    public AiBuildOrderSection BuildOrder { get; private set; } = new();
+
+    /// <summary>
+    /// Whether work of <paramref name="period"/> ticks falls on the player's tick <paramref name="t"/> (the original's
+    /// <c>t % n == 0</c>; a period of 0 or less never).
+    /// </summary>
+    internal static bool Due(uint t, int period) => period > 0 && t % (uint)period == 0;
 
     /// <summary>
     /// The profile's original id (the stored <c>profile id</c>, −1 for none).

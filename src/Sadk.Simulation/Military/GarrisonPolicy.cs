@@ -195,7 +195,7 @@ public class GarrisonPolicy : StackedPiece<GarrisonPolicy, IGarrisonPolicy>, IGa
     {
         if (Below is { } below) return below.WantedSize(g);
         var b = g.Building;
-        int zone = Garrisons.Zone(b.Military.EnemyDistanceA);
+        int zone = g.Garrisons.Zone(b.Military.EnemyDistanceA);
         int wanted = (int)(Top.Capacity(g) * (double)g.Garrisons.Fraction(b.Owner, zone) + 0.5);
         int minimum = b.TerritoryActive ? 0 : 1;
         return minimum <= wanted ? wanted : minimum;

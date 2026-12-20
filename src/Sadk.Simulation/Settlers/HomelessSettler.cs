@@ -158,17 +158,19 @@ public class HomelessSettler : StackedPiece<HomelessSettler, IHomelessSettler>, 
     /// <summary>
     /// S 00776bd0 step 0x19: a soldier loses one life point (<see cref="Soldier.Damage"/>) and tries again while it has life
     /// points left; any other settler tries again while <see cref="LeaveMap.StrayRetries"/> is below 26 (0x1a), counting one, so
-    /// it strays at most 27 times.
+    /// it strays at most 27 times (the 1 and the 26: <see cref="Sadk.Engine.Content.SettlerLimitsSection.StrayDamage"/>,
+    /// <see cref="Sadk.Engine.Content.SettlerLimitsSection.StrayRetries"/>).
     /// </summary>
     public virtual bool AfterStray(in NoHomeContext c)
     {
         if (Below is { } below) return below.AfterStray(c);
+        var limits = c.Settlers.Config.Settlers;
         if (c.Settler is Soldier soldier)
         {
-            soldier.Damage(1);
+            soldier.Damage(limits.StrayDamage);
             return soldier.HitPoints > 0;
         }
-        if (c.Movie.StrayRetries < 0x1a)
+        if (c.Movie.StrayRetries < limits.StrayRetries)
         {
             c.Movie.StrayRetries++;
             return true;

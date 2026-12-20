@@ -185,12 +185,13 @@ public sealed partial class CellSystem
     /// </summary>
     internal void Update(uint t)
     {
-        if (t % 37 == 0)
+        var p = Player.Periods;
+        if (AiPlayer.Due(t, p.CellFullMarks))
             foreach (var c in cells) c.ExpireFullMarks(Player.Now);
-        if (t % 19 == 0) UpdateExpansion();
-        if (t % 1423 == 0) UpdateDepotCreation();
-        if (t % 5 == 0) UpdateValidator();
-        if (t % 53 == 0) UpdateClearing();
+        if (AiPlayer.Due(t, p.CellExpansion)) UpdateExpansion();
+        if (AiPlayer.Due(t, p.DepotCreation)) UpdateDepotCreation();
+        if (AiPlayer.Due(t, p.Validator)) UpdateValidator();
+        if (AiPlayer.Due(t, p.Clearing)) UpdateClearing();
     }
 
     /// <summary>

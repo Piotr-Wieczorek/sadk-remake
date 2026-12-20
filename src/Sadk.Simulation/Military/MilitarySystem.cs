@@ -168,6 +168,9 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
         Initialised = true;
         ResolveSeams();
         _ = KindTable;
+        // the constructors' countdowns (S 00574e40: 10, S 00574a00: 0x14) are the periods of the data
+        EnemyDistances.Countdown = Config.Limits.EnemyDistancePeriod;
+        GarrisonAllocation.Countdown = Config.Limits.GarrisonAllocationPeriod;
     }
 
     // ── the soldier kinds ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -182,6 +185,44 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     public IReadOnlyList<SoldierKind> Kinds => KindTable;
 
     internal SoldierKind[] KindTable => kinds ??= SoldierKind.Resolve(World.Named, World.Registry);
+
+    IProjectileEnd[]? projectileEnds;
+    Dictionary<string, int>? projectileEndIds;
+
+    /// <summary>
+    /// The world's projectile ends (<see cref="IProjectileEnd"/>, docs/remake/mods.md §14.6), in the order of their ids: the base
+    /// game's three (the original's target kinds 0..2), then a mod's. Resolved once per world.
+    /// </summary>
+    public IReadOnlyList<IProjectileEnd> ProjectileEnds => projectileEnds ??= Core.Game.Military.ProjectileEnds.Resolve(World.Named);
+
+    /// <summary>
+    /// The end a projectile's target kind names; a kind no end has lands as a position (the original's <c>else</c>,
+    /// S 00572fa0).
+    /// </summary>
+    public IProjectileEnd ProjectileEndOf(int kind)
+    {
+        var ends = projectileEnds ??= Core.Game.Military.ProjectileEnds.Resolve(World.Named);
+        if (kind >= 0 && kind < Core.Game.Military.ProjectileEnds.BaseCount) return ends[kind];
+        foreach (var e in ends)
+            if (e.Id == kind) return e;
+        return ends[2];
+    }
+
+    /// <summary>
+    /// The id of the end registered under the name, or null.
+    /// </summary>
+    public int? ProjectileEndId(string name)
+    {
+        if (projectileEndIds is null)
+        {
+            var ids = new Dictionary<string, int>();
+            if (World.Named.Registry(ProjectileEndNames.Registry) is { } registry)
+                foreach (var e in registry.Entries)
+                    if (World.Named.TryGet<IProjectileEnd>(ProjectileEndNames.Registry, e.Name, out var end)) ids[e.Name] = end.Id;
+            projectileEndIds = ids;
+        }
+        return projectileEndIds.TryGetValue(name, out int id) ? id : null;
+    }
 
     /// <summary>
     /// The number of soldier kinds of the match (2 with the base game alone).
@@ -282,7 +323,7 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
         return attackers;
     }
 
-    /// <inheritdoc cref="ProjectileList.ShootAt"/>
+    /// <inheritdoc cref="ProjectileList.ShootAt(Village.Building, Settlers.Settler, int, Sadk.Engine.Content.ProjectileType)"/>
     public Projectile ShootAt(Building source, Settler target, int damage, ProjectileType type) => ProjectileList.ShootAt(source, target, damage, type);
 
     /// <inheritdoc cref="Garrisons.IsPresentInBuilding"/>

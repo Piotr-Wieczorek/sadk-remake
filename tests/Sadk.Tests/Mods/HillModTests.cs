@@ -56,10 +56,11 @@ public sealed class HillModTests : IDisposable
         Assert.InRange(held, 140, 151);
         Assert.Equal((held, 300), victory.ProgressOf(1));
 
-        // the statistics category sampled the hold at tick 4 of the period, before the victory tick counted tick 4's hold
-        var category = Assert.Single(world.System<StatisticsSystem>().Categories);
-        Assert.Equal("hill.heldStat", category.Id);
-        Assert.Equal(4, category.LatestValue(1));
+        // the statistics series sampled the hold at tick 4 of the period, before the victory tick counted tick 4's hold
+        var stats = world.System<StatisticsSystem>();
+        var series = Assert.Single(stats.Series, s => s.Id >= StatisticSeries.BaseCount);
+        Assert.Equal(("hill.held", 8, 8), (series.Name, series.Id, series.Index));
+        Assert.Equal(4, ((IStatisticsView)stats).LatestValue(1, 8));
 
         // saved and loaded mid-way, the match goes on as the uninterrupted one and is decided at the same tick
         var save = world.Save(world.CurrentClock);

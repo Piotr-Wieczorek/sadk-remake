@@ -1,0 +1,6 @@
+<Defs>
+    <!-- scholars search for a place to dig a little farther from their flag: 5 -> 8 -->
+    <Update kind="config" key="game">
+        <Gatherers DigSearchRadius="8"/>
+    </Update>
+</Defs>

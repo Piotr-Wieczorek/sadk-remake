@@ -72,7 +72,7 @@ public sealed partial class Building : IMilitaryBuildingView, ISoldierTrainingVi
     List<(RegistryEntry Good, int Amount)>? upgradeCostView;
     // a headquarters counts its store live (S 0055fd40): its stock changes without a garrison change
     int IMilitaryBuildingView.FlagSoldierCount =>
-        VillageSystem.IsHeadquartersType(Definition) ? Math.Min(Garrisons.FlagSoldierCap, Garrisons.StoredSoldiers(this)) : ViewFlagSoldiers;
+        VillageSystem.IsHeadquartersType(Definition) ? Math.Min(Village.MilitaryConfig.Limits.FlagSoldierCap, Garrisons.StoredSoldiers(this)) : ViewFlagSoldiers;
     IReadOnlyList<EntityId> IMilitaryBuildingView.Garrison => Military.Garrison;
     EntityId IMilitaryBuildingView.UnderAttackBy => Fight;
     int IMilitaryBuildingView.CatapultDirection => Military.Catapult.Direction;

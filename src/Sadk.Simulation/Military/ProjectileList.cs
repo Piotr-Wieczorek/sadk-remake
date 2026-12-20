@@ -85,6 +85,33 @@ public sealed class ProjectileList : MilitaryPart
     }
 
     /// <summary>
+    /// A projectile from a building at a cell that lands with a mod's end (<see cref="IProjectileEnd"/>, a remake addition): the
+    /// flight as a bow's (<c>trunc(hexDistance × cfg_setBowFlightTimeFactor)</c>), the building its source as the catapult is
+    /// (kind 1, its anchor and owner, the kill credit), the target the cell with the end's id as its kind and no player;
+    /// <paramref name="damage"/> is the end's to read. At its flight time the end lands it.
+    /// </summary>
+    /// <exception cref="ArgumentException">no end of the match has the name</exception>
+    public Projectile ShootAt(Building source, MapPos cell, int damage, Sadk.Engine.Content.ProjectileType type, string end)
+    {
+        int kind = Military.ProjectileEndId(end) ?? throw new ArgumentException($"no projectile end is named {end}", nameof(end));
+        var p = new Projectile(World.Ids.NewId())
+        {
+            Type = (int)type,
+            FlightTicks = BowFlightTicks(HexGrid.Distance(cell, source.Cell), GameConfig.BowFlightTimeFactor),
+            Damage = damage,
+        };
+        p.Target.Kind = kind;
+        p.Target.Cell = cell;
+        p.Source.Kind = 1;
+        p.Source.Building = source.Id;
+        p.Source.Cell = source.Cell;
+        p.Source.Player = source.Owner;
+        List.Add(p);
+        Launched(p, source.Id, source.Owner, source.Cell, source.FinePos, EntityId.None);
+        return p;
+    }
+
+    /// <summary>
     /// The flight ticks of a projectile: the integer distance times the f32 factor, truncated (S 0065f2cd, S 005679b5).
     /// </summary>
     public static int BowFlightTicks(int distance, float factor) => (int)(distance * factor);
@@ -111,9 +138,10 @@ public sealed class ProjectileList : MilitaryPart
     }
 
     /// <summary>
-    /// <c>MilitaryProjectile::Update</c> S 00572fa0 per projectile in list order: <c>elapsed += 1</c>; at the flight time a
-    /// soldier target takes the damage (the source's player credited) with a strike event at the source's fine cell, a building
-    /// target takes the catapult hit, a position nothing; the projectile is deleted.
+    /// <c>MilitaryProjectile::Update</c> S 00572fa0 per projectile in list order: <c>elapsed += 1</c>; at the flight time its
+    /// target's end lands it (<see cref="IProjectileEnd"/>: the original's kind 0 a soldier takes the damage, the source's player
+    /// credited, with a strike event at the source's fine cell; kind 1 a building takes the catapult hit; else a position,
+    /// nothing); the projectile is deleted.
     /// </summary>
     internal void Update()
     {
@@ -126,39 +154,70 @@ public sealed class ProjectileList : MilitaryPart
                 i++;
                 continue;
             }
-            bool hit = false;
-            if (p.Target.Kind == 0 && SoldierById(p.Target.Settler) is { } victim)
-            {
-                int dealt = StrikeRules.TakeDamage(victim, p.Source.Player, p.Damage);
-                World.Emit(new StrikeLanded(p.Source.Settler, victim.Id, p.Source.Cell.SampleVertex, dealt));
-                hit = true;
-            }
-            else if (p.Target.Kind == 0 && SettlerById(p.Target.Settler) is { } settler)
-            {
-                // a settler without life points (ShootAt; the original's projectiles fly only at soldiers)
-                int dealt = StrikeRules.HitSettler(settler, p.Source.Player, p.Damage);
-                World.Emit(new StrikeLanded(p.Source.Settler, settler.Id, p.Source.Cell.SampleVertex, dealt));
-                hit = true;
-            }
-            else if (p.Target.Kind == 1 && BuildingById(p.Target.Building) is { } building)
-            {
-                Catapults.OnCatapultHit(building, p);
-                hit = true;
-            }
+            bool hit = Military.ProjectileEndOf(p.Target.Kind).Land(Military, p);
             List.RemoveAt(i);
             DeleteProjectile(p);
             World.Emit(new ProjectileEnded(p.Id, hit));
         }
     }
 
+    /// <summary>
+    /// The landing of the settler end (<see cref="CoreGameSettlerEnd"/>, kind 0, S 00572fa0): a soldier target takes the damage
+    /// (the source's player credited), another settler, which has no life points, is killed (<see cref="ShootAt(Building,
+    /// Settler, int, Sadk.Engine.Content.ProjectileType)"/>; the original's projectiles fly only at soldiers), each with a strike
+    /// event at the source's fine cell; a target gone lands as nothing.
+    /// </summary>
+    public bool LandOnSettler(Projectile p)
+    {
+        if (SoldierById(p.Target.Settler) is { } victim)
+        {
+            int dealt = StrikeRules.TakeDamage(victim, p.Source.Player, p.Damage);
+            World.Emit(new StrikeLanded(p.Source.Settler, victim.Id, p.Source.Cell.SampleVertex, dealt));
+            return true;
+        }
+        if (SettlerById(p.Target.Settler) is { } settler)
+        {
+            int dealt = StrikeRules.HitSettler(settler, p.Source.Player, p.Damage);
+            World.Emit(new StrikeLanded(p.Source.Settler, settler.Id, p.Source.Cell.SampleVertex, dealt));
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The landing of the building end (<see cref="CoreGameBuildingEnd"/>, kind 1, S 00572fa0): the building takes the
+    /// catapult's hit (<see cref="Catapults.OnCatapultHit"/>); a building gone lands as nothing.
+    /// </summary>
+    public bool LandOnBuilding(Projectile p)
+    {
+        if (BuildingById(p.Target.Building) is not { } building) return false;
+        Catapults.OnCatapultHit(building, p);
+        return true;
+    }
+
+    /// <summary>
+    /// The settler end's link (<c>MilitaryProjectile::Destruct</c> S 00572ca0): the target soldier forgets the projectile.
+    /// </summary>
+    public void UnlinkTargetSettler(Projectile p)
+    {
+        if (SoldierById(p.Target.Settler) is { } t) RemoveReference(t.IncomingProjectiles, p);
+    }
+
+    /// <summary>
+    /// The building end's link (S 00572ca0): the target building forgets the projectile.
+    /// </summary>
+    public void UnlinkTargetBuilding(Projectile p)
+    {
+        if (BuildingById(p.Target.Building) is { } target) RemoveReference(target.IncomingProjectiles, p.Id);
+    }
+
     Settler? SettlerById(EntityId id) => id.IsValid && World.TryGetSystem<SettlerSystem>(out var s) ? s.ById(id) : null;
 
-    // the projectile's destructor (MilitaryProjectile::Destruct S 00572ca0): its links to the target soldier or building, the
-    // shooter's bow and the catapult go
+    // the projectile's destructor (MilitaryProjectile::Destruct S 00572ca0): its link at the target (its end's), the shooter's
+    // bow and the catapult go
     void DeleteProjectile(Projectile p)
     {
-        if (p.Target.Kind == 0 && SoldierById(p.Target.Settler) is { } t) RemoveReference(t.IncomingProjectiles, p);
-        else if (p.Target.Kind == 1 && BuildingById(p.Target.Building) is { } target) RemoveReference(target.IncomingProjectiles, p.Id);
+        Military.ProjectileEndOf(p.Target.Kind).Unlink(Military, p);
         if (SoldierById(p.Source.Settler) is { } s && s.LastProjectile == p) s.LastProjectile = null;
         if (BuildingById(p.Source.Building) is { } c && c.Military.Catapult.Projectile == p.Id) c.Military.Catapult.Projectile = EntityId.None;
     }

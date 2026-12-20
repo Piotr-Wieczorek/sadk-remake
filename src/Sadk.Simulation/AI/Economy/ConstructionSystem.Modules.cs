@@ -62,9 +62,10 @@ public sealed partial class ConstructionSystem
     /// </summary>
     void UpdateEconomyModules(uint t)
     {
-        if (t % 3 == 0) Forester.Update();
-        if (t % 673 == 0) Ships.Update();
-        if (t % 389 == 0) SacrificeSite.Update();
+        var p = Player.Periods;
+        if (AiPlayer.Due(t, p.Forester)) Forester.Update();
+        if (AiPlayer.Due(t, p.Ships)) Ships.Update();
+        if (AiPlayer.Due(t, p.SacrificeSite)) SacrificeSite.Update();
     }
 
     void SaveForester(SaveWriter w) => Forester.Save(w);

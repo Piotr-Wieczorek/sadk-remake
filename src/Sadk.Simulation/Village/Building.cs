@@ -134,9 +134,10 @@ public sealed partial class Building : MapEntity, IBuildingView
     int soldierKind;
 
     /// <summary>
-    /// +0x28: the worker-request ticker (period 100).
+    /// +0x28: the worker-request ticker (period 100 from the constructor; a placed building's is
+    /// <see cref="BuildingTimingsSection.WorkerTickerPeriod"/>, a loaded one's the saved period).
     /// </summary>
-    public Ticker Ticker { get; } = new(100);
+    public Ticker Ticker { get; init; } = new(100);
 
     VillageSacrifice? sacrifice;
 

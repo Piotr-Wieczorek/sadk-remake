@@ -440,7 +440,6 @@ M:Core.Game.Military.EnemyDistances.Update
 M:Core.Game.Military.FightAssigner.Assign(Core.Game.Military.Fight)
 M:Core.Game.Military.FightAssigner.FindJoinableGroup(Core.Game.Military.Fight,System.Int32,System.Int32,Core.Game.Military.FightGroupSizePlan,Core.Game.Settlers.Soldier)
 M:Core.Game.Military.FightAssigner.RetargetToAttackers(Core.Game.Military.Fight)
-M:Core.Game.Military.FightAssigner.Score(Core.Game.Settlers.Soldier,Sadk.Engine.Simulation.MapPos)
 M:Core.Game.Military.FightAssigner.Trim(Core.Game.Military.Fight)
 M:Core.Game.Military.FightCellSearch.AttackOriginCell(Core.Game.Military.Fight,Sadk.Engine.Simulation.MapPos)
 M:Core.Game.Military.FightCellSearch.ComputeGatheringPositions(Core.Game.Military.Fight)

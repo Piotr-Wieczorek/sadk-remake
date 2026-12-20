@@ -21,7 +21,11 @@ public sealed class MilitaryTests(ITestOutputHelper output)
     [InlineData(25, 0)]
     [InlineData(-1, 2)]
     [InlineData(1000, 0)]
-    public void ZonesFollowTheLimits19And24(int distance, int zone) => Assert.Equal(zone, Garrisons.Zone(distance));
+    public void ZonesFollowTheLimits19And24(int distance, int zone)
+    {
+        var world = new World(SimKit.Catalog(SimKit.CoreGame), new MatchSetup { Players = new[] { 0, 1 } });
+        Assert.Equal(zone, world.System<MilitarySystem>().Garrisons.Zone(distance));
+    }
 
     [Fact]
     public void WantedGarrisonWithTheDefaultFractionsMatchesTheTable()

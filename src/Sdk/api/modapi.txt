@@ -227,6 +227,15 @@ System.Void Core.Game.Chests.Chest.SetContentGood(System.Int32 goodId, System.In
 const System.Int32 Core.Game.Chests.Chest.GoodsContent = 1
 const System.Int32 Core.Game.Chests.Chest.RefereeContent = 0
 override Sadk.Engine.Simulation.EntityKind Core.Game.Chests.Chest.Kind { get; }
+type abstract class Core.Game.Chests.ChestContentKind : Core.Game.Chests.IChestContent
+abstract System.Int32 Core.Game.Chests.ChestContentKind.Id { get; }
+protected Core.Game.Chests.ChestContentKind.ctor()
+virtual System.Boolean Core.Game.Chests.ChestContentKind.HoldsGoods { get; }
+virtual System.Void Core.Game.Chests.ChestContentKind.Open(in Core.Game.Chests.ChestOpenedQuery query)
+type static class Core.Game.Chests.ChestContentNames
+const System.String Core.Game.Chests.ChestContentNames.Goods = "chests.content.goods"
+const System.String Core.Game.Chests.ChestContentNames.Referee = "chests.content.referee"
+const System.String Core.Game.Chests.ChestContentNames.Registry = "chests.content"
 type sealed record Core.Game.Chests.ChestOpened : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Core.Game.Chests.ChestOpened>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
 Core.Game.Chests.ChestOpened.ctor(Sadk.Engine.Simulation.EntityId Chest, System.Int32 Player, System.Int32 ContentKind, Sadk.Engine.Simulation.MapPos Cell)
 Sadk.Engine.Simulation.EntityId Core.Game.Chests.ChestOpened.Chest { get; init; }
@@ -243,15 +252,19 @@ Core.Game.Chests.ChestOpenedQuery.ctor(Core.Game.Chests.Chest Chest, Core.Game.C
 Core.Game.Chests.ChestSystem Core.Game.Chests.ChestOpenedQuery.Chests { get; init; }
 type sealed class Core.Game.Chests.ChestSystem : Sadk.Engine.Simulation.SimSystem, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.ISaveSection [BuildOrder(2, Before = "core.game.spawns"), SaveSection(0, After = "core.game.sacrifices"), SimSystem("core.game.chests", After = "core.game.spawns")]
 Core.Game.Chests.Chest Core.Game.Chests.ChestSystem.AddChest(System.Int32 contentKind, Sadk.Engine.Simulation.MapPos cell)
+Core.Game.Chests.Chest Core.Game.Chests.ChestSystem.AddChest(System.String content, Sadk.Engine.Simulation.MapPos cell)
 Core.Game.Chests.Chest? Core.Game.Chests.ChestSystem.ById(Sadk.Engine.Simulation.EntityId id)
 Core.Game.Chests.Chest? Core.Game.Chests.ChestSystem.FindAt(Sadk.Engine.Simulation.MapPos cell)
 Core.Game.Chests.ChestSystem.ctor()
+Core.Game.Chests.IChestContent? Core.Game.Chests.ChestSystem.ContentOf(System.Int32 kind)
 System.Boolean Core.Game.Chests.ChestSystem.Enabled { get; set; }
 System.Boolean Core.Game.Chests.ChestSystem.Initialized { get; }
 System.Boolean Core.Game.Chests.ChestSystem.TryGetEntity(Sadk.Engine.Simulation.EntityId id, out System.Object entity)
 System.Collections.Generic.IReadOnlyList<Core.Game.Chests.Chest> Core.Game.Chests.ChestSystem.Chests { get; }
+System.Collections.Generic.IReadOnlyList<Core.Game.Chests.IChestContent> Core.Game.Chests.ChestSystem.Contents { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Chests.MapChest> Core.Game.Chests.ChestSystem.UnknownMapChests { get; }
 System.Int32 Core.Game.Chests.ChestSystem.OwningTime { get; }
+System.Int32? Core.Game.Chests.ChestSystem.ContentId(System.String name)
 System.Void Core.Game.Chests.ChestSystem.DistributeForNetworkMatch(Sadk.Engine.Simulation.WorldBuild build)
 System.Void Core.Game.Chests.ChestSystem.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.Chests.ChestSystem.Query(Sadk.Engine.Simulation.EntityKind kind, Sadk.Engine.Simulation.GridRect cells, System.Collections.Generic.ICollection<Sadk.Engine.Simulation.EntityId> into)
@@ -260,6 +273,19 @@ const System.Int32 Core.Game.Chests.ChestSystem.MessageType = 5
 override System.Void Core.Game.Chests.ChestSystem.Build(Sadk.Engine.Simulation.WorldBuildPhase phase, Sadk.Engine.Simulation.WorldBuild build)
 override System.Void Core.Game.Chests.ChestSystem.Update()
 override System.Void Core.Game.Chests.ChestSystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
+static System.Int32 Core.Game.Chests.ChestSystem.BaseContentCount { get; }
+type sealed class Core.Game.Chests.CoreGameGoodsContent : Core.Game.Chests.ChestContentKind, Core.Game.Chests.IChestContent [SlotImplementation("chests.content.goods")]
+Core.Game.Chests.CoreGameGoodsContent.ctor()
+override System.Boolean Core.Game.Chests.CoreGameGoodsContent.HoldsGoods { get; }
+override System.Int32 Core.Game.Chests.CoreGameGoodsContent.Id { get; }
+override System.Void Core.Game.Chests.CoreGameGoodsContent.Open(in Core.Game.Chests.ChestOpenedQuery query)
+type sealed class Core.Game.Chests.CoreGameRefereeContent : Core.Game.Chests.ChestContentKind, Core.Game.Chests.IChestContent [SlotImplementation("chests.content.referee")]
+Core.Game.Chests.CoreGameRefereeContent.ctor()
+override System.Int32 Core.Game.Chests.CoreGameRefereeContent.Id { get; }
+type interface Core.Game.Chests.IChestContent [Slot("chests.content", Pieces = true)]
+System.Boolean Core.Game.Chests.IChestContent.HoldsGoods { get; }
+System.Int32 Core.Game.Chests.IChestContent.Id { get; }
+System.Void Core.Game.Chests.IChestContent.Open(in Core.Game.Chests.ChestOpenedQuery query)
 type interface Core.Game.Chests.IChestOpenedRule [Slot("chests.opened")]
 System.Void Core.Game.Chests.IChestOpenedRule.Open(in Core.Game.Chests.ChestOpenedQuery query)
 type record struct Core.Game.Chests.MapChest : System.IEquatable<Core.Game.Chests.MapChest>
@@ -1190,6 +1216,21 @@ type sealed class Core.Game.Military.CoreGameBowSoldiers : Core.Game.Military.So
 Core.Game.Military.CoreGameBowSoldiers.ctor()
 override System.Boolean Core.Game.Military.CoreGameBowSoldiers.Ranged { get; }
 override System.Int32 Core.Game.Military.CoreGameBowSoldiers.Id { get; }
+type sealed class Core.Game.Military.CoreGameBuildingEnd : Core.Game.Military.ProjectileEndKind, Core.Game.Military.IProjectileEnd [SlotImplementation("military.projectileEnd.building")]
+Core.Game.Military.CoreGameBuildingEnd.ctor()
+override Sadk.Engine.Simulation.EntityId Core.Game.Military.CoreGameBuildingEnd.TargetOf(Core.Game.Military.Projectile projectile)
+override System.Boolean Core.Game.Military.CoreGameBuildingEnd.Land(Core.Game.Military.MilitarySystem military, Core.Game.Military.Projectile projectile)
+override System.Int32 Core.Game.Military.CoreGameBuildingEnd.Id { get; }
+override System.Void Core.Game.Military.CoreGameBuildingEnd.Unlink(Core.Game.Military.MilitarySystem military, Core.Game.Military.Projectile projectile)
+type sealed class Core.Game.Military.CoreGamePositionEnd : Core.Game.Military.ProjectileEndKind, Core.Game.Military.IProjectileEnd [SlotImplementation("military.projectileEnd.position")]
+Core.Game.Military.CoreGamePositionEnd.ctor()
+override System.Int32 Core.Game.Military.CoreGamePositionEnd.Id { get; }
+type sealed class Core.Game.Military.CoreGameSettlerEnd : Core.Game.Military.ProjectileEndKind, Core.Game.Military.IProjectileEnd [SlotImplementation("military.projectileEnd.settler")]
+Core.Game.Military.CoreGameSettlerEnd.ctor()
+override Sadk.Engine.Simulation.EntityId Core.Game.Military.CoreGameSettlerEnd.TargetOf(Core.Game.Military.Projectile projectile)
+override System.Boolean Core.Game.Military.CoreGameSettlerEnd.Land(Core.Game.Military.MilitarySystem military, Core.Game.Military.Projectile projectile)
+override System.Int32 Core.Game.Military.CoreGameSettlerEnd.Id { get; }
+override System.Void Core.Game.Military.CoreGameSettlerEnd.Unlink(Core.Game.Military.MilitarySystem military, Core.Game.Military.Projectile projectile)
 type sealed class Core.Game.Military.CoreGameSwordSoldiers : Core.Game.Military.SoldierKindBase, Core.Game.Military.ISoldierKind [SlotImplementation("military.soldier.sword")]
 Core.Game.Military.CoreGameSwordSoldiers.ctor()
 override System.Int32 Core.Game.Military.CoreGameSwordSoldiers.DepotSpawnsPerRound { get; }
@@ -1293,6 +1334,7 @@ System.Int32 Core.Game.Military.Garrisons.LevelOf(Core.Game.Settlers.Soldier s)
 System.Int32 Core.Game.Military.Garrisons.ThreatOf(Core.Game.Village.Building b, System.Int32 typeThreat)
 System.Int32 Core.Game.Military.Garrisons.ToggleSoldierKindBlockReason(Core.Game.Village.Building b)
 System.Int32 Core.Game.Military.Garrisons.WantedGarrison(Core.Game.Village.Building b)
+System.Int32 Core.Game.Military.Garrisons.Zone(System.Int32 distance)
 System.Single Core.Game.Military.Garrisons.Fraction(System.Int32 player, System.Int32 zone)
 System.ValueTuple<Core.Game.Military.IGarrisonPolicy, Core.Game.Military.GarrisonContext> Core.Game.Military.Garrisons.PolicyOf(Core.Game.Village.Building b)
 System.Void Core.Game.Military.Garrisons.ChangeSoldierKind(Core.Game.Village.Building b, System.Int32 kind)
@@ -1304,18 +1346,12 @@ System.Void Core.Game.Military.Garrisons.StartDestroyCountdown(Core.Game.Village
 System.Void Core.Game.Military.Garrisons.ToggleSoldierKind(Core.Game.Village.Building b)
 System.Void Core.Game.Military.Garrisons.UnlinkSoldier(Core.Game.Village.Building b, Core.Game.Settlers.Soldier s)
 System.Void Core.Game.Military.Garrisons.UpdateBuilding(Core.Game.Village.Building b)
-const System.Int32 Core.Game.Military.Garrisons.FlagSoldierCap = 10
-const System.Int32 Core.Game.Military.Garrisons.MediumLimit = 24
-const System.Int32 Core.Game.Military.Garrisons.NearLimit = 19
-const System.Int32 Core.Game.Military.Garrisons.ReleaseCooldown = 10
-const System.Int32 Core.Game.Military.Garrisons.UnconnectedPeriod = 600
-const System.Int32 Core.Game.Military.Garrisons.UpkeepPeriod = 20
 static System.Int32 Core.Game.Military.Garrisons.Capacity(Core.Game.Village.Building b)
 static System.Int32 Core.Game.Military.Garrisons.Capacity(System.Single hitpointRatio, System.Int32 soldierLimit)
 static System.Int32 Core.Game.Military.Garrisons.ProximityZoneA(Core.Game.Village.Building b)
 static System.Int32 Core.Game.Military.Garrisons.ProximityZoneB(Core.Game.Village.Building b)
 static System.Int32 Core.Game.Military.Garrisons.WantedGarrison(System.Int32 capacity, System.Single fraction, System.Boolean occupied)
-static System.Int32 Core.Game.Military.Garrisons.Zone(System.Int32 distance)
+static System.Int32 Core.Game.Military.Garrisons.Zone(Sadk.Engine.Content.MilitaryLimitsSection limits, System.Int32 distance)
 type record struct Core.Game.Military.GroupStrikeQuery : System.IEquatable<Core.Game.Military.GroupStrikeQuery>
 Core.Game.Military.GroupStrikeQuery.ctor(System.Int32 Player, System.Boolean Ranged, System.Int32 Standing, System.Int32 HitDamage, System.Int32? TargetArmor, System.Boolean TargetValid, System.Double Superiority)
 System.Boolean Core.Game.Military.GroupStrikeQuery.Ranged { get; init; }
@@ -1366,6 +1402,11 @@ default System.Single Core.Game.Military.IMilitarySacrifices.ArcherHitChanceFact
 default System.Single Core.Game.Military.IMilitarySacrifices.BuildingArmorFactor(System.Int32 player)
 default System.Single Core.Game.Military.IMilitarySacrifices.SoldierArmorFactor(System.Int32 player)
 default System.Single Core.Game.Military.IMilitarySacrifices.SoldierDamageFactor(System.Int32 player)
+type interface Core.Game.Military.IProjectileEnd [Slot("military.projectileEnd", Pieces = true)]
+Sadk.Engine.Simulation.EntityId Core.Game.Military.IProjectileEnd.TargetOf(Core.Game.Military.Projectile projectile)
+System.Boolean Core.Game.Military.IProjectileEnd.Land(Core.Game.Military.MilitarySystem military, Core.Game.Military.Projectile projectile)
+System.Int32 Core.Game.Military.IProjectileEnd.Id { get; }
+System.Void Core.Game.Military.IProjectileEnd.Unlink(Core.Game.Military.MilitarySystem military, Core.Game.Military.Projectile projectile)
 type interface Core.Game.Military.ISeaLink [Slot("seaLink", Pieces = true)]
 Core.Game.Military.SeaLinkPair? Core.Game.Military.ISeaLink.FindSeaLink(in Core.Game.Military.SeaLinkContext c, Core.Game.Village.Building building, Core.Game.Village.Building target)
 Core.Game.Navy.Harbour? Core.Game.Military.ISeaLink.FindLanding(in Core.Game.Military.SeaLinkContext c, Core.Game.Village.Building target, System.Int32 player)
@@ -1406,6 +1447,7 @@ Core.Game.Military.GarrisonAllocation Core.Game.Military.MilitarySystem.Garrison
 Core.Game.Military.Garrisons Core.Game.Military.MilitarySystem.Garrisons { get; }
 Core.Game.Military.IAttackReachRule Core.Game.Military.MilitarySystem.AttackReach { get; }
 Core.Game.Military.IMilitarySacrifices? Core.Game.Military.MilitarySystem.Sacrifices { get; }
+Core.Game.Military.IProjectileEnd Core.Game.Military.MilitarySystem.ProjectileEndOf(System.Int32 kind)
 Core.Game.Military.ISeaLink Core.Game.Military.MilitarySystem.SeaLink { get; }
 Core.Game.Military.MilitarySystem.ctor()
 Core.Game.Military.Projectile Core.Game.Military.MilitarySystem.ShootAt(Core.Game.Village.Building source, Core.Game.Settlers.Settler target, System.Int32 damage, Sadk.Engine.Content.ProjectileType type)
@@ -1426,6 +1468,7 @@ System.Boolean Core.Game.Military.MilitarySystem.IsPresentInBuilding(Core.Game.S
 System.Boolean Core.Game.Military.MilitarySystem.TryGetEntity(Sadk.Engine.Simulation.EntityId id, out System.Object entity)
 System.Collections.Generic.IReadOnlyList<Core.Game.Military.Fight> Core.Game.Military.MilitarySystem.Fights { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Military.FightGroup> Core.Game.Military.MilitarySystem.Groups { get; }
+System.Collections.Generic.IReadOnlyList<Core.Game.Military.IProjectileEnd> Core.Game.Military.MilitarySystem.ProjectileEnds { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Military.Projectile> Core.Game.Military.MilitarySystem.Projectiles { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Military.SoldierKind> Core.Game.Military.MilitarySystem.Kinds { get; }
 System.Collections.Generic.IReadOnlyList<System.Int32> Core.Game.Military.MilitarySystem.MeleeKinds { get; }
@@ -1435,6 +1478,7 @@ System.Int32 Core.Game.Military.MilitarySystem.Availability(System.Int32 player,
 System.Int32 Core.Game.Military.MilitarySystem.KindCount { get; }
 System.Int32 Core.Game.Military.MilitarySystem.LevelOf(Core.Game.Settlers.Soldier s)
 System.Int32 Core.Game.Military.MilitarySystem.TargetKindAgainst(Core.Game.Military.FightSoldierList enemy)
+System.Int32? Core.Game.Military.MilitarySystem.ProjectileEndId(System.String name)
 System.Single Core.Game.Military.MilitarySystem.MinAttackerFraction(System.Int32 player, Sadk.Engine.Simulation.EntityId target)
 System.ValueTuple<System.Int32, System.Int32> Core.Game.Military.MilitarySystem.CountAttackersByKind(System.Int32 player, Sadk.Engine.Simulation.EntityId target, System.Single scale, System.Boolean checkAvailability)
 System.Void Core.Game.Military.MilitarySystem.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
@@ -1489,6 +1533,17 @@ System.Int32 Core.Game.Military.Projectile.Damage { get; }
 System.Int32 Core.Game.Military.Projectile.ElapsedTicks { get; }
 System.Int32 Core.Game.Military.Projectile.FlightTicks { get; }
 System.Int32 Core.Game.Military.Projectile.Type { get; }
+type abstract class Core.Game.Military.ProjectileEndKind : Core.Game.Military.IProjectileEnd
+abstract System.Int32 Core.Game.Military.ProjectileEndKind.Id { get; }
+protected Core.Game.Military.ProjectileEndKind.ctor()
+virtual Sadk.Engine.Simulation.EntityId Core.Game.Military.ProjectileEndKind.TargetOf(Core.Game.Military.Projectile projectile)
+virtual System.Boolean Core.Game.Military.ProjectileEndKind.Land(Core.Game.Military.MilitarySystem military, Core.Game.Military.Projectile projectile)
+virtual System.Void Core.Game.Military.ProjectileEndKind.Unlink(Core.Game.Military.MilitarySystem military, Core.Game.Military.Projectile projectile)
+type static class Core.Game.Military.ProjectileEndNames
+const System.String Core.Game.Military.ProjectileEndNames.Building = "military.projectileEnd.building"
+const System.String Core.Game.Military.ProjectileEndNames.Position = "military.projectileEnd.position"
+const System.String Core.Game.Military.ProjectileEndNames.Registry = "military.projectileEnd"
+const System.String Core.Game.Military.ProjectileEndNames.Settler = "military.projectileEnd.settler"
 type sealed class Core.Game.Military.ProjectileOwner
 Core.Game.Military.ProjectileOwner.ctor()
 Sadk.Engine.Simulation.EntityId Core.Game.Military.ProjectileOwner.Building { get; }
@@ -5156,20 +5211,77 @@ protected override System.Void Core.Game.Settlers.Worker.ReleaseLinks()
 protected override System.Void Core.Game.Settlers.Worker.UpdateClass()
 override System.Boolean Core.Game.Settlers.Working.Start()
 override System.Boolean Core.Game.Settlers.Working.Update()
-type abstract class Core.Game.Statistics.StatisticCategory : Sadk.Engine.Simulation.SimSystem
-System.Collections.Generic.List<System.Int32>[] Core.Game.Statistics.StatisticCategory.Samples [Saved()]
-System.Int32 Core.Game.Statistics.StatisticCategory.LatestValue(System.Int32 player)
-override System.Void Core.Game.Statistics.StatisticCategory.Update()
-protected Core.Game.Statistics.StatisticCategory.ctor()
-protected abstract System.Int32 Core.Game.Statistics.StatisticCategory.Sample(System.Int32 player)
-virtual System.Int32 Core.Game.Statistics.StatisticCategory.Phase { get; }
-type sealed record Core.Game.Statistics.StatisticCategorySampled : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Core.Game.Statistics.StatisticCategorySampled>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
-Core.Game.Statistics.StatisticCategorySampled.ctor(System.String Category, System.Int32 Player, System.Int32 Value)
-System.Int32 Core.Game.Statistics.StatisticCategorySampled.Player { get; init; }
-System.Int32 Core.Game.Statistics.StatisticCategorySampled.Value { get; init; }
-System.String Core.Game.Statistics.StatisticCategorySampled.Category { get; init; }
-override System.Type Core.Game.Statistics.StatisticCategorySampled.EqualityContract { protected get; }
-System.Collections.Generic.IEnumerable<Core.Game.Statistics.StatisticCategory> Core.Game.Statistics.StatisticsSystem.Categories { get; }
+type sealed class Core.Game.Statistics.CoreGameBuildingsSeries : Core.Game.Statistics.StatisticSeriesKind, Core.Game.Statistics.IStatisticSeries [SlotImplementation("statistics.buildings")]
+Core.Game.Statistics.CoreGameBuildingsSeries.ctor()
+override System.Int32 Core.Game.Statistics.CoreGameBuildingsSeries.Id { get; }
+override System.Int32 Core.Game.Statistics.CoreGameBuildingsSeries.Phase { get; }
+override System.Void Core.Game.Statistics.CoreGameBuildingsSeries.Sample(Core.Game.Statistics.StatisticsSystem statistics, System.Int32[] values)
+type sealed class Core.Game.Statistics.CoreGameCoinsSeries : Core.Game.Statistics.StatisticSeriesKind, Core.Game.Statistics.IStatisticSeries [SlotImplementation("statistics.coins")]
+Core.Game.Statistics.CoreGameCoinsSeries.ctor()
+override System.Int32 Core.Game.Statistics.CoreGameCoinsSeries.Id { get; }
+override System.Int32 Core.Game.Statistics.CoreGameCoinsSeries.Phase { get; }
+override System.Void Core.Game.Statistics.CoreGameCoinsSeries.Sample(Core.Game.Statistics.StatisticsSystem statistics, System.Int32[] values)
+type sealed class Core.Game.Statistics.CoreGameKillsSeries : Core.Game.Statistics.StatisticSeriesKind, Core.Game.Statistics.IStatisticSeries [SlotImplementation("statistics.kills")]
+Core.Game.Statistics.CoreGameKillsSeries.ctor()
+override System.Boolean Core.Game.Statistics.CoreGameKillsSeries.AtCommit { get; }
+override System.Int32 Core.Game.Statistics.CoreGameKillsSeries.Id { get; }
+override System.Void Core.Game.Statistics.CoreGameKillsSeries.Sample(Core.Game.Statistics.StatisticsSystem statistics, System.Int32[] values)
+type sealed class Core.Game.Statistics.CoreGamePopulationSeries : Core.Game.Statistics.StatisticSeriesKind, Core.Game.Statistics.IStatisticSeries [SlotImplementation("statistics.population")]
+Core.Game.Statistics.CoreGamePopulationSeries.ctor()
+override System.Int32 Core.Game.Statistics.CoreGamePopulationSeries.Id { get; }
+override System.Int32 Core.Game.Statistics.CoreGamePopulationSeries.Phase { get; }
+override System.Void Core.Game.Statistics.CoreGamePopulationSeries.Sample(Core.Game.Statistics.StatisticsSystem statistics, System.Int32[] values)
+type sealed class Core.Game.Statistics.CoreGameProductivitySeries : Core.Game.Statistics.StatisticSeriesKind, Core.Game.Statistics.IStatisticSeries [SlotImplementation("statistics.productivity")]
+Core.Game.Statistics.CoreGameProductivitySeries.ctor()
+override System.Int32 Core.Game.Statistics.CoreGameProductivitySeries.Id { get; }
+override System.Int32 Core.Game.Statistics.CoreGameProductivitySeries.Phase { get; }
+override System.Void Core.Game.Statistics.CoreGameProductivitySeries.Sample(Core.Game.Statistics.StatisticsSystem statistics, System.Int32[] values)
+type sealed class Core.Game.Statistics.CoreGameStoredGoodsSeries : Core.Game.Statistics.StatisticSeriesKind, Core.Game.Statistics.IStatisticSeries [SlotImplementation("statistics.storedGoods")]
+Core.Game.Statistics.CoreGameStoredGoodsSeries.ctor()
+override System.Int32 Core.Game.Statistics.CoreGameStoredGoodsSeries.Id { get; }
+override System.Int32 Core.Game.Statistics.CoreGameStoredGoodsSeries.Phase { get; }
+override System.Void Core.Game.Statistics.CoreGameStoredGoodsSeries.Sample(Core.Game.Statistics.StatisticsSystem statistics, System.Int32[] values)
+type sealed class Core.Game.Statistics.CoreGameStrengthSeries : Core.Game.Statistics.StatisticSeriesKind, Core.Game.Statistics.IStatisticSeries [SlotImplementation("statistics.strength")]
+Core.Game.Statistics.CoreGameStrengthSeries.ctor()
+override System.Int32 Core.Game.Statistics.CoreGameStrengthSeries.Id { get; }
+override System.Int32 Core.Game.Statistics.CoreGameStrengthSeries.Phase { get; }
+override System.Void Core.Game.Statistics.CoreGameStrengthSeries.Sample(Core.Game.Statistics.StatisticsSystem statistics, System.Int32[] values)
+type sealed class Core.Game.Statistics.CoreGameTerritorySeries : Core.Game.Statistics.StatisticSeriesKind, Core.Game.Statistics.IStatisticSeries [SlotImplementation("statistics.territory")]
+Core.Game.Statistics.CoreGameTerritorySeries.ctor()
+override System.Int32 Core.Game.Statistics.CoreGameTerritorySeries.Id { get; }
+override System.Void Core.Game.Statistics.CoreGameTerritorySeries.Sample(Core.Game.Statistics.StatisticsSystem statistics, System.Int32[] values)
+type interface Core.Game.Statistics.IStatisticSeries [Slot("statistics.series", Pieces = true)]
+System.Boolean Core.Game.Statistics.IStatisticSeries.AtCommit { get; }
+System.Int32 Core.Game.Statistics.IStatisticSeries.Id { get; }
+System.Int32 Core.Game.Statistics.IStatisticSeries.Phase { get; }
+System.Void Core.Game.Statistics.IStatisticSeries.Sample(Core.Game.Statistics.StatisticsSystem statistics, System.Int32[] values)
+type sealed class Core.Game.Statistics.StatisticSeries
+Core.Game.Statistics.IStatisticSeries Core.Game.Statistics.StatisticSeries.Kind { get; }
+System.Boolean Core.Game.Statistics.StatisticSeries.AtCommit { get; }
+System.Int32 Core.Game.Statistics.StatisticSeries.Id { get; }
+System.Int32 Core.Game.Statistics.StatisticSeries.Index { get; }
+System.Int32 Core.Game.Statistics.StatisticSeries.Phase { get; }
+System.String Core.Game.Statistics.StatisticSeries.Name { get; }
+override System.String Core.Game.Statistics.StatisticSeries.ToString()
+static Core.Game.Statistics.StatisticSeries[] Core.Game.Statistics.StatisticSeries.Resolve(Sadk.Engine.Simulation.NamedImplementations named)
+static System.Int32 Core.Game.Statistics.StatisticSeries.BaseCount { get; }
+type abstract class Core.Game.Statistics.StatisticSeriesKind : Core.Game.Statistics.IStatisticSeries
+abstract System.Int32 Core.Game.Statistics.StatisticSeriesKind.Id { get; }
+protected Core.Game.Statistics.StatisticSeriesKind.ctor()
+protected virtual System.Int32 Core.Game.Statistics.StatisticSeriesKind.Sample(Sadk.Engine.Simulation.World world, System.Int32 player)
+virtual System.Boolean Core.Game.Statistics.StatisticSeriesKind.AtCommit { get; }
+virtual System.Int32 Core.Game.Statistics.StatisticSeriesKind.Phase { get; }
+virtual System.Void Core.Game.Statistics.StatisticSeriesKind.Sample(Core.Game.Statistics.StatisticsSystem statistics, System.Int32[] values)
+type static class Core.Game.Statistics.StatisticSeriesNames
+const System.String Core.Game.Statistics.StatisticSeriesNames.Buildings = "statistics.buildings"
+const System.String Core.Game.Statistics.StatisticSeriesNames.Coins = "statistics.coins"
+const System.String Core.Game.Statistics.StatisticSeriesNames.Kills = "statistics.kills"
+const System.String Core.Game.Statistics.StatisticSeriesNames.Population = "statistics.population"
+const System.String Core.Game.Statistics.StatisticSeriesNames.Productivity = "statistics.productivity"
+const System.String Core.Game.Statistics.StatisticSeriesNames.Registry = "statistics.series"
+const System.String Core.Game.Statistics.StatisticSeriesNames.StoredGoods = "statistics.storedGoods"
+const System.String Core.Game.Statistics.StatisticSeriesNames.Strength = "statistics.strength"
+const System.String Core.Game.Statistics.StatisticSeriesNames.Territory = "statistics.territory"
 System.Void Core.Game.Statistics.StatisticsSystem.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.Statistics.StatisticsSystem.Save(Sadk.Engine.Simulation.SaveWriter w)
 override System.Void Core.Game.Statistics.StatisticsSystem.Start(Sadk.Engine.Simulation.MatchSetup setup)
@@ -5555,7 +5667,7 @@ const System.Int32 Core.Game.Victory.WinConditions.Scenario = 5
 type sealed class Core.Game.Village.Building : Core.Game.Entities.MapEntity, Sadk.Engine.Simulation.IBuildingView, Sadk.Engine.Simulation.IEntityView, Sadk.Engine.Simulation.IMilitaryBuildingView, Sadk.Engine.Simulation.ISoldierTrainingView
 Core.Game.Logic.Stock Core.Game.Village.Building.InputStock { get; }
 Core.Game.Logic.Stock Core.Game.Village.Building.OutputStock { get; }
-Core.Game.Logic.Ticker Core.Game.Village.Building.Ticker { get; }
+Core.Game.Logic.Ticker Core.Game.Village.Building.Ticker { get; init; }
 Core.Game.Military.Barracks.SoldierTraining? Core.Game.Village.Building.Training { get; }
 Core.Game.Military.MilitaryComponent Core.Game.Village.Building.Military { get; }
 Core.Game.Military.Projectile Core.Game.Village.Building.ShootAt(Core.Game.Settlers.Settler target, System.Int32 damage, Sadk.Engine.Content.ProjectileType type)
@@ -9771,6 +9883,12 @@ Sadk.Engine.Registry.DefList<System.Single> Sadk.Engine.Content.AiBattleSection.
 System.Int32 Sadk.Engine.Content.AiBattleSection.DestroyLostBuildingChance { get; set; }
 System.Int32 Sadk.Engine.Content.AiBattleSection.RetreatChance { get; set; }
 System.Single Sadk.Engine.Content.AiBattleSection.SwordBowRatio { get; set; }
+type class Sadk.Engine.Content.AiBuildOrderSection : Sadk.Engine.Registry.DefSection
+Sadk.Engine.Content.AiBuildOrderSection.ctor()
+System.Single Sadk.Engine.Content.AiBuildOrderSection.FourthStageAfter { get; set; }
+System.Single Sadk.Engine.Content.AiBuildOrderSection.RestockPeriod { get; set; }
+System.Single Sadk.Engine.Content.AiBuildOrderSection.SecondStageAfter { get; set; }
+System.Single Sadk.Engine.Content.AiBuildOrderSection.ThirdStageAfter { get; set; }
 type class Sadk.Engine.Content.AiCatapultSection : Sadk.Engine.Registry.DefSection
 Sadk.Engine.Content.AiCatapultSection.ctor()
 System.Boolean Sadk.Engine.Content.AiCatapultSection.Enabled { get; set; }
@@ -9794,11 +9912,53 @@ type enum Sadk.Engine.Content.AiMilitaryMode : System.Int32
 enum Sadk.Engine.Content.AiMilitaryMode.Aggressive = 2
 enum Sadk.Engine.Content.AiMilitaryMode.Normal = 1
 enum Sadk.Engine.Content.AiMilitaryMode.Safe = 0
+type class Sadk.Engine.Content.AiPeriodsSection : Sadk.Engine.Registry.DefSection
+Sadk.Engine.Content.AiPeriodsSection.ctor()
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Allocation { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Arrangement { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Arrangements { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.AttackSystem { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.AttackWatches { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Casern { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.CatapultProduction { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Catapults { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.CellDemolition { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.CellExpansion { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.CellFullMarks { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Clearing { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Coins { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Conquered { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Construction { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.ConstructionBackoffReset { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Demolition { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.DepotCreation { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Expansion { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.ExpansionTarget { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Forester { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Limiter { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.LockSmith { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.MilitaryCreation { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.NeedCreation { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.ProductionControl { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.RouteOptimizer { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.SacrificeSite { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Sacrifices { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Selection { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.ShipRoutes { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Ships { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Soldiers { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.StreetOptimizer { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Streets { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Upgrade { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Validator { get; set; }
+System.Int32 Sadk.Engine.Content.AiPeriodsSection.Weapons { get; set; }
 type class Sadk.Engine.Content.AiProfileDef : Sadk.Engine.Registry.Def
 Sadk.Engine.Content.AiAttackLimiterSection Sadk.Engine.Content.AiProfileDef.AttackLimiter { get; }
 Sadk.Engine.Content.AiBattleSection Sadk.Engine.Content.AiProfileDef.Battle { get; }
+Sadk.Engine.Content.AiBuildOrderSection Sadk.Engine.Content.AiProfileDef.BuildOrder { get; } [OmitWhenDefault()]
 Sadk.Engine.Content.AiCatapultSection Sadk.Engine.Content.AiProfileDef.Catapult { get; }
 Sadk.Engine.Content.AiMilitaryMode Sadk.Engine.Content.AiProfileDef.MilitaryMode { get; set; }
+Sadk.Engine.Content.AiPeriodsSection Sadk.Engine.Content.AiProfileDef.Periods { get; } [OmitWhenDefault()]
 Sadk.Engine.Content.AiProfileDef.ctor()
 Sadk.Engine.Content.AiSacrificeSection Sadk.Engine.Content.AiProfileDef.Sacrifices { get; }
 Sadk.Engine.Content.AiSpecialSection Sadk.Engine.Content.AiProfileDef.Special { get; }
@@ -9815,6 +9975,7 @@ System.Int32 Sadk.Engine.Content.AiProfileDef.MaximumSmithies { get; set; }
 System.Int32 Sadk.Engine.Content.AiProfileDef.StartFrameProducerCount { get; set; }
 System.String Sadk.Engine.Content.AiProfileDef.LevelText { get; set; } [OmitWhenEmpty()]
 System.String Sadk.Engine.Content.AiProfileDef.Name { get; set; }
+override System.Void Sadk.Engine.Content.AiProfileDef.Validate(Sadk.Engine.Registry.ValidationContext ctx)
 type class Sadk.Engine.Content.AiSacrificeSection : Sadk.Engine.Registry.DefSection
 Sadk.Engine.Content.AiSacrificeSection.ctor()
 Sadk.Engine.Registry.DefList<Sadk.Engine.Content.FavoriteSacrifice> Sadk.Engine.Content.AiSacrificeSection.Favorites { get; }
@@ -9829,6 +9990,7 @@ System.Single Sadk.Engine.Content.AiSpecialSection.AttackMinFactor { get; set; }
 System.Single Sadk.Engine.Content.AiSpecialSection.DefenseFactor { get; set; }
 type class Sadk.Engine.Content.AnimalDef : Sadk.Engine.Registry.Def
 Sadk.Engine.Content.AnimalDef.ctor()
+Sadk.Engine.Content.AnimalLimitsSection Sadk.Engine.Content.AnimalDef.Limits { get; } [OmitWhenDefault()]
 Sadk.Engine.Registry.RefMap<Sadk.Engine.Content.TribeDef, Sadk.Engine.Registry.DefList<Sadk.Engine.Registry.Ref<Sadk.Engine.Content.GoodDef>>> Sadk.Engine.Content.AnimalDef.StackGoods { get; }
 System.Boolean Sadk.Engine.Content.AnimalDef.AvoidBuildings { get; set; }
 System.Boolean Sadk.Engine.Content.AnimalDef.Respawn { get; set; }
@@ -9841,6 +10003,22 @@ System.Single Sadk.Engine.Content.AnimalDef.MovementSpeed { get; set; }
 System.String Sadk.Engine.Content.AnimalDef.GfxName { get; set; } [Presentation()]
 System.String Sadk.Engine.Content.AnimalDef.Name { get; set; }
 override System.Void Sadk.Engine.Content.AnimalDef.Validate(Sadk.Engine.Registry.ValidationContext ctx)
+type class Sadk.Engine.Content.AnimalLimitsSection : Sadk.Engine.Registry.DefSection
+Sadk.Engine.Content.AnimalLimitsSection.ctor()
+System.Int32 Sadk.Engine.Content.AnimalLimitsSection.BareStreetStepCost { get; set; }
+System.Int32 Sadk.Engine.Content.AnimalLimitsSection.BuildingStepCost { get; set; }
+System.Int32 Sadk.Engine.Content.AnimalLimitsSection.BuildingStepRadius { get; set; }
+System.Int32 Sadk.Engine.Content.AnimalLimitsSection.FlagStepCost { get; set; }
+System.Int32 Sadk.Engine.Content.AnimalLimitsSection.MiningStepCost { get; set; }
+System.Int32 Sadk.Engine.Content.AnimalLimitsSection.OccupiedStepCost { get; set; }
+System.Int32 Sadk.Engine.Content.AnimalLimitsSection.RoamBuildingRadius { get; set; }
+System.Int32 Sadk.Engine.Content.AnimalLimitsSection.RoamRetryTicks { get; set; }
+System.Int32 Sadk.Engine.Content.AnimalLimitsSection.StreetStepCost { get; set; }
+type class Sadk.Engine.Content.AnimalScheduleSection : Sadk.Engine.Registry.DefSection
+Sadk.Engine.Content.AnimalScheduleSection.ctor()
+System.Int32 Sadk.Engine.Content.AnimalScheduleSection.BreedingBlockLimit { get; set; }
+System.Int32 Sadk.Engine.Content.AnimalScheduleSection.RoamSearchesPerTick { get; set; }
+System.Int32 Sadk.Engine.Content.AnimalScheduleSection.SpawnBlockLimit { get; set; }
 type static class Sadk.Engine.Content.BaseKinds
 const System.String Sadk.Engine.Content.BaseKinds.AiProfile = "aiProfile"
 const System.String Sadk.Engine.Content.BaseKinds.Animal = "animal"
@@ -9883,6 +10061,11 @@ System.Int32 Sadk.Engine.Content.BuildingDef.Size { get; set; }
 System.String Sadk.Engine.Content.BuildingDef.GfxName { get; set; } [Presentation()]
 System.String Sadk.Engine.Content.BuildingDef.Name { get; set; }
 override System.Void Sadk.Engine.Content.BuildingDef.Validate(Sadk.Engine.Registry.ValidationContext ctx)
+type class Sadk.Engine.Content.BuildingTimingsSection : Sadk.Engine.Registry.DefSection
+Sadk.Engine.Content.BuildingTimingsSection.ctor()
+System.Int32 Sadk.Engine.Content.BuildingTimingsSection.SpawnCooldown { get; set; }
+System.Int32 Sadk.Engine.Content.BuildingTimingsSection.StockKeepingPeriod { get; set; }
+System.Int32 Sadk.Engine.Content.BuildingTimingsSection.WorkerTickerPeriod { get; set; }
 type enum Sadk.Engine.Content.BuildingWorkingMode : System.Int32
 enum Sadk.Engine.Content.BuildingWorkingMode.AnimalBreeding = 10
 enum Sadk.Engine.Content.BuildingWorkingMode.Catapult = 5
@@ -9938,7 +10121,11 @@ Sadk.Engine.Content.FavoriteSacrifice.ctor(Sadk.Engine.Registry.Ref<Sadk.Engine.
 Sadk.Engine.Registry.Ref<Sadk.Engine.Content.SacrificeDef> Sadk.Engine.Content.FavoriteSacrifice.Sacrifice { get; init; }
 System.Int32 Sadk.Engine.Content.FavoriteSacrifice.Weight { get; init; }
 type class Sadk.Engine.Content.GameConfigDef : Sadk.Engine.Registry.Def
+Sadk.Engine.Content.AnimalScheduleSection Sadk.Engine.Content.GameConfigDef.Animals { get; } [OmitWhenDefault()]
+Sadk.Engine.Content.BuildingTimingsSection Sadk.Engine.Content.GameConfigDef.Buildings { get; } [OmitWhenDefault()]
 Sadk.Engine.Content.GameConfigDef.ctor()
+Sadk.Engine.Content.GathererLimitsSection Sadk.Engine.Content.GameConfigDef.Gatherers { get; } [OmitWhenDefault()]
+Sadk.Engine.Content.SettlerLimitsSection Sadk.Engine.Content.GameConfigDef.Settlers { get; } [OmitWhenDefault()]
 Sadk.Engine.Registry.Ref<Sadk.Engine.Content.DoodadDef>? Sadk.Engine.Content.GameConfigDef.ChestDoodad { get; set; }
 Sadk.Engine.Registry.Ref<Sadk.Engine.Content.DoodadDef>? Sadk.Engine.Content.GameConfigDef.OpenChestDoodad { get; set; }
 Sadk.Engine.Registry.Ref<Sadk.Engine.Content.DoodadDef>? Sadk.Engine.Content.GameConfigDef.SettlerSkeletonDoodad { get; set; }
@@ -9962,6 +10149,15 @@ System.Single Sadk.Engine.Content.GameConfigDef.SettlerDyingTime { get; set; }
 System.Single Sadk.Engine.Content.GameConfigDef.SettlerSpeed { get; set; }
 System.UInt32 Sadk.Engine.Content.GameConfigDef.IdleOutsideDelay { get; set; }
 override System.Void Sadk.Engine.Content.GameConfigDef.Validate(Sadk.Engine.Registry.ValidationContext ctx)
+type class Sadk.Engine.Content.GathererLimitsSection : Sadk.Engine.Registry.DefSection
+Sadk.Engine.Content.GathererLimitsSection.ctor()
+System.Int32 Sadk.Engine.Content.GathererLimitsSection.DigSearchRadius { get; set; }
+System.Int32 Sadk.Engine.Content.GathererLimitsSection.DigsPerStart { get; set; }
+System.Int32 Sadk.Engine.Content.GathererLimitsSection.FellingTtlMargin { get; set; }
+System.Int32 Sadk.Engine.Content.GathererLimitsSection.FoundResourceMessageDistance { get; set; }
+System.Int32 Sadk.Engine.Content.GathererLimitsSection.PlantingCandidates { get; set; }
+System.Int32 Sadk.Engine.Content.GathererLimitsSection.PlantingOverreach { get; set; }
+System.Single Sadk.Engine.Content.GathererLimitsSection.DigDuration { get; set; }
 type class Sadk.Engine.Content.GoodAiSection : Sadk.Engine.Registry.DefSection
 Sadk.Engine.Content.GoodAiSection.ctor()
 Sadk.Engine.Registry.RefMap<Sadk.Engine.Content.TribeDef, System.Int32> Sadk.Engine.Content.GoodAiSection.Priority { get; }
@@ -10015,6 +10211,7 @@ System.String Sadk.Engine.Content.HarbourDef.GfxName { get; set; } [Presentation
 System.String Sadk.Engine.Content.HarbourDef.Name { get; set; }
 type class Sadk.Engine.Content.MilitaryConfigDef : Sadk.Engine.Registry.Def
 Sadk.Engine.Content.MilitaryConfigDef.ctor()
+Sadk.Engine.Content.MilitaryLimitsSection Sadk.Engine.Content.MilitaryConfigDef.Limits { get; } [OmitWhenDefault()]
 Sadk.Engine.Registry.DefList<Sadk.Engine.Content.SoldierKindTable> Sadk.Engine.Content.MilitaryConfigDef.SoldierKinds { get; }
 System.Int32 Sadk.Engine.Content.MilitaryConfigDef.ActionsInFightDelayTime { get; set; }
 System.Int32 Sadk.Engine.Content.MilitaryConfigDef.HealthExchangeDistance { get; set; }
@@ -10022,6 +10219,23 @@ System.Int32 Sadk.Engine.Content.MilitaryConfigDef.RegenerationRate { get; set; 
 System.Int32 Sadk.Engine.Content.MilitaryConfigDef.WaitForTacticTime { get; set; }
 System.Void Sadk.Engine.Content.MilitaryConfigDef.SetSoldier(Sadk.Engine.Registry.Ref<Sadk.Engine.Content.TribeDef> tribe, System.Int32 kind, System.Int32 level, Sadk.Engine.Registry.Ref<Sadk.Engine.Content.GoodDef> good, System.Int32 health)
 override System.Void Sadk.Engine.Content.MilitaryConfigDef.Validate(Sadk.Engine.Registry.ValidationContext ctx)
+type class Sadk.Engine.Content.MilitaryLimitsSection : Sadk.Engine.Registry.DefSection
+Sadk.Engine.Content.MilitaryLimitsSection.ctor()
+System.Int32 Sadk.Engine.Content.MilitaryLimitsSection.EnemyDistancePeriod { get; set; }
+System.Int32 Sadk.Engine.Content.MilitaryLimitsSection.FlagSoldierCap { get; set; }
+System.Int32 Sadk.Engine.Content.MilitaryLimitsSection.GarrisonAllocationPeriod { get; set; }
+System.Int32 Sadk.Engine.Content.MilitaryLimitsSection.MediumZone { get; set; }
+System.Int32 Sadk.Engine.Content.MilitaryLimitsSection.NearZone { get; set; }
+System.Int32 Sadk.Engine.Content.MilitaryLimitsSection.PathLengthLifetime { get; set; }
+System.Int32 Sadk.Engine.Content.MilitaryLimitsSection.ReleaseCooldown { get; set; }
+System.Int32 Sadk.Engine.Content.MilitaryLimitsSection.ReplacementHealthDivisor { get; set; }
+System.Int32 Sadk.Engine.Content.MilitaryLimitsSection.SeaReach { get; set; }
+System.Int32 Sadk.Engine.Content.MilitaryLimitsSection.StrikePauseRandom { get; set; }
+System.Int32 Sadk.Engine.Content.MilitaryLimitsSection.TargetScoreDistance { get; set; }
+System.Int32 Sadk.Engine.Content.MilitaryLimitsSection.TargetScoreHealth { get; set; }
+System.Int32 Sadk.Engine.Content.MilitaryLimitsSection.TargetScoreInBuilding { get; set; }
+System.Int32 Sadk.Engine.Content.MilitaryLimitsSection.UnconnectedMessagePeriod { get; set; }
+System.Int32 Sadk.Engine.Content.MilitaryLimitsSection.UpkeepPeriod { get; set; }
 type class Sadk.Engine.Content.MilitarySection : Sadk.Engine.Registry.DefSection
 Sadk.Engine.Content.MilitarySection.ctor()
 Sadk.Engine.Content.SlotUse Sadk.Engine.Content.MilitarySection.Garrison { get; set; } [OmitWhenEmpty()]
@@ -10147,6 +10361,10 @@ enum Sadk.Engine.Content.SacrificeEffectType.WorkerPause = 13
 type enum Sadk.Engine.Content.SacrificeTarget : System.Int32
 enum Sadk.Engine.Content.SacrificeTarget.Enemies = 1
 enum Sadk.Engine.Content.SacrificeTarget.Owner = 0
+type class Sadk.Engine.Content.SettlerLimitsSection : Sadk.Engine.Registry.DefSection
+Sadk.Engine.Content.SettlerLimitsSection.ctor()
+System.Int32 Sadk.Engine.Content.SettlerLimitsSection.StrayDamage { get; set; }
+System.Int32 Sadk.Engine.Content.SettlerLimitsSection.StrayRetries { get; set; }
 type enum Sadk.Engine.Content.SettlerType : System.Int32
 enum Sadk.Engine.Content.SettlerType.Carrier = 2
 enum Sadk.Engine.Content.SettlerType.Constructor = 1
@@ -10829,6 +11047,8 @@ System.Type Sadk.Engine.Registry.IDefMap.KeyType { get; }
 System.Type Sadk.Engine.Registry.IDefMap.ValueType { get; }
 System.Void Sadk.Engine.Registry.IDefMap.Clear()
 System.Void Sadk.Engine.Registry.IDefMap.SetItem(Sadk.Engine.Registry.Ref key, System.Object? value)
+type sealed class Sadk.Engine.Registry.OmitWhenDefaultAttribute : System.Attribute
+Sadk.Engine.Registry.OmitWhenDefaultAttribute.ctor()
 type sealed class Sadk.Engine.Registry.OmitWhenEmptyAttribute : System.Attribute
 Sadk.Engine.Registry.OmitWhenEmptyAttribute.ctor()
 type sealed class Sadk.Engine.Registry.PresentationAttribute : System.Attribute

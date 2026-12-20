@@ -318,6 +318,29 @@ Every reference must name an entry that exists by the end of your XML of that su
 your mod, the file, the line and the member: `[salzfeld] defs/salzfeld.xml:3: building 'salzfeld.saltworks':
 Production.Prodcut: no such member of ProductionSection`.
 
+### The executable's constants (since 0.4)
+
+The numbers the original keeps in its code rather than in its data are definition fields too, with the executable's values
+as defaults and the address that holds each in its doc comment (`sdk/definitions.md` lists them): the military's zone limits,
+cooldowns, periods and target weights (`MilitaryConfigDef.Limits`, the `config` entry `military`), the gatherers' radii and
+counts (`GameConfigDef.Gatherers`, entry `game`), the homeless settlers' strays (`GameConfigDef.Settlers`), the buildings'
+timings (`GameConfigDef.Buildings`), the animals' block limits and roam searches (`GameConfigDef.Animals`), an animal
+type's step costs and roaming (`AnimalDef.Limits`), and a computer-player profile's periods of work and build-order stages
+(`AiProfileDef.Periods`, `.BuildOrder`; a period of 0 turns that work off). Change them as any other field:
+
+```xml
+<Defs>
+  <Update kind="config" key="military"><Limits UpkeepPeriod="10" NearZone="15"/></Update>
+  <Update kind="config" key="game"><Gatherers DigSearchRadius="8"/><Animals BreedingBlockLimit="30"/></Update>
+  <Update kind="animal" key="deer"><Limits StreetStepCost="0"/></Update>
+  <Update kind="aiProfile" key="ai_strong"><Periods MilitaryCreation="150"/><BuildOrder SecondStageAfter="200"/></Update>
+</Defs>
+```
+
+Such a section stays out of the registry checksum while it holds the executable's values (`[OmitWhenDefault]`, for a
+section of your own kind too), so the base game's checksum does not change; once your mod changes a value, it is in. A
+value the game cannot use (a period of 0) stops the load naming the field.
+
 ### Your own kinds of definitions
 
 A mod may bring a kind of content the game does not have: a definition type of its own (a class derived from `Def`,
@@ -1599,7 +1622,7 @@ public void Updates(DataStageContext ctx)
 }
 ```
 
-### Map-script functions and statistics categories
+### Map-script functions and statistics series
 
 A mod adds functions the map scripts call to a table of core.game with `ctx.ExtendLuaTable(LuaContext.Match, library)` in
 its `OnLoad`: a class derived from `Core.Game.MapScript.MapScriptLibrary` with `[LuaLibrary("logic")]` and `[LuaFunction]`
@@ -1617,10 +1640,58 @@ public sealed class HillFunctions : MapScriptLibrary
 }
 ```
 
-A statistics category is a system of the mod derived from `Core.Game.Statistics.StatisticCategory`: it samples
-`Sample(player)` for every player with active statistics once per 600-tick period at its `Phase`, keeps the samples as the
-original keeps its series (`Samples`, `LatestValue`, saved with the match) and announces each one
-(`StatisticCategorySampled`). Place it `After = "core.game.statistics"`; `StatisticsSystem.Categories` lists a match's.
+A statistics series is a kind of the statistics (registry `statistics.series`, `Core.Game.Statistics.IStatisticSeries`):
+a class derived from `StatisticSeriesKind` under a name of your own, with an id of 8 or more (the base game's eight are the
+original's 0..7, `StatisticSeriesNames`). Once per 600-tick period at its `Phase` the statistics sample it for every player
+with active statistics, keep the samples beside the original's series (saved in the records' tail, so the base game's saves
+do not change) and announce each one (`StatisticsSampled` with the series' id). `StatisticsSystem.Series` lists a match's
+series, `IStatisticsView.Series(player, id)` reads one.
+
+```csharp
+[SlotImplementation("hill.held")]
+public sealed class HeldTicksStatistic : StatisticSeriesKind
+{
+    public override int Id => 8;
+    public override int Phase => 4;                       // with the productivity
+    protected override int Sample(World world, int player) => Held.Of(world, player);
+}
+```
+
+The statistics screen draws the original's eight; a mod's series is in the simulation and its view, not yet on the screen.
+
+### Projectile ends
+
+What a projectile does where it lands is a kind (registry `military.projectileEnd`, `Core.Game.Military.IProjectileEnd`):
+the base game's three are the original's target kinds, a settler 0, a building 1 and a position 2 (`ProjectileEndNames`). A
+class derived from `ProjectileEndKind` under a name of your own, with an id of 3 or more, lands the projectiles shot with it
+(`military.ProjectileList.ShootAt(building, cell, damage, ProjectileType.Arrow, "firestorm.burn")`); it may reuse the base
+landings (`ProjectileList.LandOnSettler`, `LandOnBuilding`). The projectile is saved with its end's id.
+
+```csharp
+[SlotImplementation("firestorm.burn")]
+public sealed class Burn : ProjectileEndKind
+{
+    public override int Id => 3;
+    public override bool Land(MilitarySystem military, Projectile p) => Fires.Start(military.World, p.Target.Cell);
+}
+```
+
+### Chest contents
+
+What a chest gives when it opens is a kind (registry `chests.content`, `Core.Game.Chests.IChestContent`): the base game's two
+are the original's content kinds, the referee's 0 and goods 1 (`ChestContentNames`). A class derived from `ChestContentKind`
+under a name of your own, with an id of 2 or more, pays its chest (`Open`) on the tick its owner opens it; place a chest
+with it by name (`chests.AddChest("treasure.map", cell)`). The chest's record holds the chest number (`HoldsGoods` false) or
+the good and its count; anything more per chest goes into your mod's own state.
+
+```csharp
+[SlotImplementation("treasure.map")]
+public sealed class TreasureMap : ChestContentKind
+{
+    public override int Id => 2;
+    public override void Open(in ChestOpenedQuery query) => Explore.Reveal(query.Chests.World, query.Chest.Owner);
+}
+```
 
 ### Placement rules
 
@@ -3214,8 +3285,10 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.AI.Needs`: `AiGoodPriorityLayer`, `AiGoodPriorityQuery`, `AiProducerLayer`, `AiProducerQuery`,
   `ExpansionTarget` (since 0.4), `IAiGoodPriorityRule`, `IAiProducerRule`
 - `Core.Game.AI.Sacrifices`: `AiSacrificeManager`, `AiSacrificeState`
-- `Core.Game.Chests`: `Chest`, `ChestOpened`, `ChestOpenedLayer`, `ChestOpenedQuery`, `ChestSystem`, `IChestOpenedRule`,
-  `MapChest` (since 0.3), `MapChests` (since 0.3)
+- `Core.Game.Chests`: `Chest`, `ChestContentKind` (since 0.4), `ChestContentNames` (since 0.4), `ChestOpened`,
+  `ChestOpenedLayer`, `ChestOpenedQuery`, `ChestSystem`, `CoreGameGoodsContent` (since 0.4),
+  `CoreGameRefereeContent` (since 0.4), `IChestContent` (since 0.4), `IChestOpenedRule`, `MapChest` (since 0.3),
+  `MapChests` (since 0.3)
 - `Core.Game.Editing`: `BuildingCheck` (since 0.3), `CliffRule` (since 0.3), `EditObjectKinds` (since 0.3),
   `EditRecord` (since 0.3), `EditorWorlds` (since 0.3), `GridBitPasses` (since 0.3), `HarbourCheck` (since 0.3),
   `IEditChange` (since 0.3), `IEditObjectKind` (since 0.3), `MapEditing` (since 0.3), `RouteCosts` (since 0.3),
@@ -3253,13 +3326,15 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `AttackDispatch.CountDefendersByKind` (since 0.4), `AttackDispatch.DispatchAttackers`,
   `AttackDispatch.DispatchDefenders`, `AttackDispatch.OverlandReach`, `AttackDispatch.Reach`,
   `AttackDispatch.SeaContext`, `AttackReachLayer`, `AttackReachQuery`, `CoreGameBowSoldiers` (since 0.4),
+  `CoreGameBuildingEnd` (since 0.4), `CoreGamePositionEnd` (since 0.4), `CoreGameSettlerEnd` (since 0.4),
   `CoreGameSwordSoldiers` (since 0.4), `DamageQuery`, `EnemyDistances.UpdateBuildingDistances`, `Fight`,
   `FightController.OutcomeOf`, `FightController.Rebind`, `FightController.UnlinkFromFight`, `FightGroup`,
   `FightSoldierList`, `GarrisonContext`, `GarrisonOrder`, `GarrisonPolicies`, `GarrisonPolicy`,
   `GarrisonPolicyAttribute`, `Garrisons`, `GroupStrikeQuery` (since 0.4), `GroupSuperiorityLayer`,
   `GroupSuperiorityQuery`, `HitThresholdQuery`, `IAttackReachRule`, `IGarrisonPolicy`, `IGroupSuperiorityRule`,
-  `IMilitarySacrifices`, `ISeaLink`, `ISoldierKind` (since 0.4), `IStrikeRule`, `MilitaryComponent.EnemyDistanceA`,
-  `MilitaryNames`, `MilitarySystem`, `OriginalAttackReach`, `Projectile`, `ProjectileOwner`, `SeaLinkAttribute`,
+  `IMilitarySacrifices`, `IProjectileEnd` (since 0.4), `ISeaLink`, `ISoldierKind` (since 0.4), `IStrikeRule`,
+  `MilitaryComponent.EnemyDistanceA`, `MilitaryNames`, `MilitarySystem`, `OriginalAttackReach`, `Projectile`,
+  `ProjectileEndKind` (since 0.4), `ProjectileEndNames` (since 0.4), `ProjectileOwner`, `SeaLinkAttribute`,
   `SeaLinkContext`, `SeaLinkPair`, `SoldierKind` (since 0.4), `SoldierKindBase` (since 0.4),
   `SoldierKindNames` (since 0.4), `SoldierTable`, `StrikeLayer`, `StrikeRules.ArmorOf`, `StrikeRules.DamageOf`,
   `StrikeRules.HitDamageOf`, `StrikeRules.HitSettler`, `StrikeRules.HitThreshold`, `StrikeRules.HitThresholdOf`,
@@ -3400,7 +3475,11 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `VillageWorkerJobs.MoviesOf`, `VillageWorkerJobs.TryStartCatapultAttack`
 - `Core.Game.Settlers.Kernels`: `ActionKinds`, `ActionTimer`, `IArgMovie<T>`, `MoveToFinePosition`, `MoveToPosition`,
   `Movie`, `MoviePackage`, `MovieSteps`, `ReturnToLogicGrid`, `SettlerCore`
-- `Core.Game.Statistics`: `StatisticCategory`, `StatisticCategorySampled`, `StatisticsSystem.Categories`
+- `Core.Game.Statistics`: `CoreGameBuildingsSeries` (since 0.4), `CoreGameCoinsSeries` (since 0.4),
+  `CoreGameKillsSeries` (since 0.4), `CoreGamePopulationSeries` (since 0.4), `CoreGameProductivitySeries` (since 0.4),
+  `CoreGameStoredGoodsSeries` (since 0.4), `CoreGameStrengthSeries` (since 0.4), `CoreGameTerritorySeries` (since 0.4),
+  `IStatisticSeries` (since 0.4), `StatisticSeries` (since 0.4), `StatisticSeriesKind` (since 0.4),
+  `StatisticSeriesNames` (since 0.4)
 - `Core.Game.Transport`: `CarrierBehaviourAttribute`, `CarrierContext`, `ExchangeChoiceContext`, `FlagAdmission`,
   `FlagAdmissionAttribute`, `FlagAdmissionContext`, `FlagOverflowLayer`, `FlagOverflowQuery`, `ICarrierBehaviour`,
   `IFlagAdmission`, `IFlagOverflowRule`, `INextHop`, `IPackageChooser`, `IReturnDepot`, `NetNextHop`,
@@ -3541,13 +3620,16 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `NpcImporter` (since 0.4), `PictureImporter` (since 0.4), `SoundImporter` (since 0.4),
   `TextTableImporter` (since 0.4), `TextureImporter` (since 0.4), `TextureRules` (since 0.4),
   `VfsLayer.Imports` (since 0.4)
-- `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiCatapultSection`, `AiLevel` (since 0.3),
-  `AiLevels` (since 0.3), `AiMilitaryMode`, `AiProfileDef`, `AiSacrificeSection`, `AiSpecialSection`, `AnimalDef`,
-  `BaseKinds`, `BuildingAiSection`, `BuildingDef`, `BuildingWorkingMode`, `ConstructionSection`, `DepositDef`,
-  `DoodadDef`, `DoodadType`, `FavoriteSacrifice`, `GameConfigDef`, `GoodAiSection`, `GoodAmount`, `GoodAmountList`,
-  `GoodDef`, `GoodType`, `HarbourDef`, `MilitaryConfigDef`, `MilitarySection`, `PatternDef`, `PlacementSection`,
-  `Position`, `ProductionSection`, `ProjectileType`, `RemainsDef`, `Rgba`, `SacrificeCategory`, `SacrificeDef`,
-  `SacrificeEffect`, `SacrificeEffectType`, `SacrificeTarget`, `SettlerType`, `ShipConfigDef`,
+- `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiBuildOrderSection` (since 0.4),
+  `AiCatapultSection`, `AiLevel` (since 0.3), `AiLevels` (since 0.3), `AiMilitaryMode`, `AiPeriodsSection` (since 0.4),
+  `AiProfileDef`, `AiSacrificeSection`, `AiSpecialSection`, `AnimalDef`, `AnimalLimitsSection` (since 0.4),
+  `AnimalScheduleSection` (since 0.4), `BaseKinds`, `BuildingAiSection`, `BuildingDef`,
+  `BuildingTimingsSection` (since 0.4), `BuildingWorkingMode`, `ConstructionSection`, `DepositDef`, `DoodadDef`,
+  `DoodadType`, `FavoriteSacrifice`, `GameConfigDef`, `GathererLimitsSection` (since 0.4), `GoodAiSection`,
+  `GoodAmount`, `GoodAmountList`, `GoodDef`, `GoodType`, `HarbourDef`, `MilitaryConfigDef`,
+  `MilitaryLimitsSection` (since 0.4), `MilitarySection`, `PatternDef`, `PlacementSection`, `Position`,
+  `ProductionSection`, `ProjectileType`, `RemainsDef`, `Rgba`, `SacrificeCategory`, `SacrificeDef`, `SacrificeEffect`,
+  `SacrificeEffectType`, `SacrificeTarget`, `SettlerLimitsSection` (since 0.4), `SettlerType`, `ShipConfigDef`,
   `ShipTypeDef` (since 0.4), `SignDoodad`, `SignList`, `SignTableDef`, `SlotOfAttribute` (since 0.4), `SlotParameter`,
   `SlotRegistries` (since 0.4), `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`, `SoldierReach`, `SoldierSection`,
   `SoundDef`, `SoundType`, `SpawnPointTypeDef`, `SpawnType`, `TribeDef`, `UseList`
@@ -3573,9 +3655,9 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ScopeService<TScope>` (since 0.4), `ServiceContainer` (since 0.4), `SetHandover` (since 0.3), `SettingScope`,
   `UserSettingAttribute` (since 0.4)
 - `Sadk.Engine.Registry`: `AttachedSection`, `CanonicalNameAttribute`, `Def`, `DefList<T>`, `DefSection`, `Freezable`,
-  `IDefCollection`, `IDefMap`, `OmitWhenEmptyAttribute`, `PresentationAttribute`, `Ref`, `Ref<T>`,
-  `RefMap<TKey, TValue>`, `Registry`, `RegistryEntry`, `RegistryException`, `RegistryIgnoreAttribute`, `RegistryKind`,
-  `ValidationContext`
+  `IDefCollection`, `IDefMap`, `OmitWhenDefaultAttribute` (since 0.4), `OmitWhenEmptyAttribute`,
+  `PresentationAttribute`, `Ref`, `Ref<T>`, `RefMap<TKey, TValue>`, `Registry`, `RegistryEntry`, `RegistryException`,
+  `RegistryIgnoreAttribute`, `RegistryKind`, `ValidationContext`
 - `Sadk.Engine.Settings`: `SettingAttribute` (since 0.4), `SettingDescriptor` (since 0.4), `SettingInfo` (since 0.4),
   `SettingsSchema` (since 0.4), `SettingsSection` (since 0.4), `SettingsSectionAttribute` (since 0.4),
   `SettingsSectionEntry` (since 0.4), `SettingsSections` (since 0.4)

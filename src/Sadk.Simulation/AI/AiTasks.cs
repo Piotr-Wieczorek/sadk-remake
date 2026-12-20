@@ -112,7 +112,7 @@ public sealed class ArrangementTask : AiTask
 {
     public override void Run(in AiTaskContext c)
     {
-        if (c.Tick % 13 == 0) c.Player.NeedsArrangement.Update();
+        if (c.Every(c.Player.Periods.Arrangement)) c.Player.NeedsArrangement.Update();
     }
 }
 
@@ -124,7 +124,7 @@ public sealed class SelectionTask : AiTask
 {
     public override void Run(in AiTaskContext c)
     {
-        if (c.Tick % 17 == 0) c.Player.NeedsConstruction.SelectConstruction();
+        if (c.Every(c.Player.Periods.Selection)) c.Player.NeedsConstruction.SelectConstruction();
     }
 }
 
@@ -181,7 +181,7 @@ public sealed class NeedCreationTask : AiTask
 {
     public override void Run(in AiTaskContext c)
     {
-        if (c.Tick % 47 == 0) c.Player.NeedCreation.Update();
+        if (c.Every(c.Player.Periods.NeedCreation)) c.Player.NeedCreation.Update();
     }
 }
 
@@ -212,6 +212,6 @@ public sealed class SacrificesTask : AiTask
 {
     public override void Run(in AiTaskContext c)
     {
-        if (c.Player.SacrificesEnabled && c.Every(647)) c.Player.SacrificeManager.Update();
+        if (c.Player.SacrificesEnabled && c.Every(c.Player.Periods.Sacrifices)) c.Player.SacrificeManager.Update();
     }
 }

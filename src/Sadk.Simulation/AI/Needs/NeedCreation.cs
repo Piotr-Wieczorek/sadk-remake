@@ -74,7 +74,8 @@ public sealed class NeedCreation
             for (int i = 0; i < count || i == 0; i++) Add(c[0]);
             Add(c[1]);
         }
-        if (now > 300.0f && Stage == 1)
+        var order = player.BuildOrder;
+        if (now > order.SecondStageAfter && Stage == 1)
         {
             var produced = new HashSet<int>();
             foreach (var cell in player.Cells.All)
@@ -90,18 +91,18 @@ public sealed class NeedCreation
                 EnableCasernPlacement();
             }
         }
-        if (now >= 800.0f && Stage == 2)
+        if (now >= order.ThirdStageAfter && Stage == 2)
         {
             Stage = 3;
             if (tribe.SecondCarrier?.Entry?.Definition is Sadk.Engine.Content.GoodDef carrier && carrier.Costs.Count > 0)
                 foreach (int input in AiData.InputsOf(carrier)) Add(input);
         }
-        if (now > 1200.0f && Stage == 3)
+        if (now > order.FourthStageAfter && Stage == 3)
         {
             Stage = 4;
             if (player.CoinProductionEnabled && (player.Profile?.MaximumMints ?? 100) != 0) Add(AiData.IdOf(tribe.SoldierUpgradeGood));
         }
-        if (PeriodMultiplier * 600.0f < now && c.Count >= 2)
+        if (PeriodMultiplier * order.RestockPeriod < now && c.Count >= 2)
         {
             float territory = player.Territory;
             int quota0 = (int)(territory * (1f / 32f));

@@ -107,18 +107,19 @@ public sealed partial class AiMilitarySystem
     /// </summary>
     internal void Update(uint t)
     {
-        if (t % 311 == 0) MilitaryCreation.Update();
-        if (t % 53 == 0) Allocation.Update();
-        if (t % 141 == 0) UpdateAttackSystem();
-        if (t % 409 == 0) Soldiers.Update();
-        if (t % 5 == 0) Catapults.Update();
-        if (t % 141 == 0) Catapults.UpdateProductionEnabled();
-        if (t % 631 == 0) Weapons.Update();
-        if (t % 647 == 0) Coins.Update();
-        if (t % 37 == 0) Upgrade.Update();
-        if (t % 3 == 0) Casern.Update();
-        if (t % 127 == 0) EvaluateAttackWatches();
-        if (t % 53 == 0) UpdateLimiter(t);
+        var p = Player.Periods;
+        if (AiPlayer.Due(t, p.MilitaryCreation)) MilitaryCreation.Update();
+        if (AiPlayer.Due(t, p.Allocation)) Allocation.Update();
+        if (AiPlayer.Due(t, p.AttackSystem)) UpdateAttackSystem();
+        if (AiPlayer.Due(t, p.Soldiers)) Soldiers.Update();
+        if (AiPlayer.Due(t, p.Catapults)) Catapults.Update();
+        if (AiPlayer.Due(t, p.CatapultProduction)) Catapults.UpdateProductionEnabled();
+        if (AiPlayer.Due(t, p.Weapons)) Weapons.Update();
+        if (AiPlayer.Due(t, p.Coins)) Coins.Update();
+        if (AiPlayer.Due(t, p.Upgrade)) Upgrade.Update();
+        if (AiPlayer.Due(t, p.Casern)) Casern.Update();
+        if (AiPlayer.Due(t, p.AttackWatches)) EvaluateAttackWatches();
+        if (AiPlayer.Due(t, p.Limiter)) UpdateLimiter(t);
     }
 
     /// <summary>

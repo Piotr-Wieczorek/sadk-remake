@@ -28,14 +28,10 @@ public sealed class EnemyDistances : MilitaryPart
     public const int NoEnemyDistance = 1000;
 
     /// <summary>
-    /// <c>Distances+4</c>: 10 from the constructor; a pass runs when it is 0, then it is 10 again (S 00574e40).
+    /// <c>Distances+4</c>: 10 from the constructor (<see cref="MilitaryLimitsSection.EnemyDistancePeriod"/> when the military
+    /// starts); a pass runs when it is 0, then it is the period again (S 00574e40).
     /// </summary>
-    public int Countdown { get; internal set; } = Period;
-
-    /// <summary>
-    /// The distances' countdown reset (S 00574e40).
-    /// </summary>
-    public const int Period = 10;
+    public int Countdown { get; internal set; } = 10;
 
     // ── distances (every 11th update) ──────────────────────────────────────────────────────────────────────────────────
 
@@ -65,7 +61,7 @@ public sealed class EnemyDistances : MilitaryPart
             if (b.Definition.Depot) continue;
             UpdateBuildingDistancesIndexed(b);
         }
-        Countdown = Period;
+        Countdown = Config.Limits.EnemyDistancePeriod;
     }
 
     // the pass's index: the occupied territory buildings of the slots, sorted by row; enmity [player × slots + owner] without

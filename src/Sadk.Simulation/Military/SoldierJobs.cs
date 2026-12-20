@@ -283,7 +283,7 @@ public sealed class SoldierJobs : MilitaryPart
         }
         if (home.Military.CooldownTicks == 0)
         {
-            home.Military.CooldownTicks = Garrisons.ReleaseCooldown;
+            home.Military.CooldownTicks = Config.Limits.ReleaseCooldown;
             s.SetStateAndStartMovie(s.OwnLeaveBuilding, States.LeaveToFight);
             return;
         }
@@ -538,18 +538,12 @@ public sealed class SoldierJobs : MilitaryPart
         if (!s.SetStateAndStartMovie(s.MoveToPositionMovie, MapGrid.Of(fs.CellB), States.WalkToCell)) s.State = States.LeavingFight;
     }
 
-    /// <summary>
-    /// The random part of the pause after a strike, <c>rand % 10</c> on the good's attack wait time (<c>MOV ECX,0xa; IDIV</c> at
-    /// S 0065a1e1).
-    /// </summary>
-    public const int StrikePauseRandom = 10;
-
     // state 0x30: the strike movie, then the pause
     void UpdateStriking(Soldier s)
     {
         if (!s.StrikeMovie.Update()) return;
         s.State = States.Fighting;
-        int pause = (s.SoldierGood?.AttackWaitTime ?? 0) + (int)(World.Random.Next() % StrikePauseRandom);
+        int pause = (s.SoldierGood?.AttackWaitTime ?? 0) + (int)(World.Random.Next() % (uint)Config.Limits.StrikePauseRandom);
         s.Timer.Start(ActionKinds.AlternativeWork, pause);
     }
 

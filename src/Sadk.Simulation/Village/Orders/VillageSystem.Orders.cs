@@ -464,7 +464,7 @@ public sealed partial class VillageSystem
     void ConsumeSettlerGood(Building b, RegistryEntry good)
     {
         if (b.SpawnBusy) return;
-        b.SpawnCooldown = Village.Kernels.BuildingTimings.SpawnCooldown;
+        b.SpawnCooldown = GameConfig.Buildings.SpawnCooldown;
         if (!b.OutputStock.HasGood(good))
             b.OutputStock.ExchangeCostForGood(good, (good.Definition as GoodDef)?.Costs ?? (IReadOnlyList<GoodAmount>)Array.Empty<GoodAmount>());
         b.OutputStock.RemoveOne(good);

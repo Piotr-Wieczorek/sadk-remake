@@ -298,8 +298,10 @@ Harmony is for what the first two cannot express. It is never the plan for an or
   deterministic id from a hash of its key; a collision is a load error.
 - **Mods define entries in C# or XML.** An XML entry may name a parent by key and state only what differs. Lua stays
   the format of the original's property scripts.
-- **Two attributes keep the base checksum stable:**
+- **Three attributes keep the base checksum stable:**
   - `[Presentation]` marks a field only the presentation reads, which leaves it out of the registry checksum;
+  - `[OmitWhenDefault]` marks a field or section of the executable's constants (mod-api.md M1, "defaults as data"): its
+    initial values are the original's, and while it holds them it is left out of the checksum;
   - `[OmitWhenEmpty]` marks a field the remake adds to an original definition. While it is empty the base registry's
     checksum stays as it was.
 - **Kinds are entries, not enums.** A sort of thing the original keeps as numbers in its code (order categories,

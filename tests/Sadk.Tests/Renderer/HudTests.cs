@@ -445,7 +445,7 @@ public sealed class HudTests
     // the posters as the simulation emits them: a geologist's find (S 0077b2f0, refreshed within 7 cells) and a blocked flag
     // (S 0064dae0 → PlayerMessages_SendOrRefreshToPlayer S 005c0270: an empty argument, refreshed on the same cell)
     static MessagePosted Found(int x, int y, string good) =>
-        Post("!Found Resource", 2, x, y, good, refresh: true, distance: Core.Game.Settlers.GoDigging.FoundResourceMessageDistance);
+        Post("!Found Resource", 2, x, y, good, refresh: true, distance: 7);    // S 0077b2f0 (GameConfigDef.Gatherers)
 
     static MessagePosted Blocked(int x, int y) => Post("!flag blocked", 3, x, y, "", refresh: true);
 

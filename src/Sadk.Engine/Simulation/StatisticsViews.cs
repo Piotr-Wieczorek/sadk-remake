@@ -4,9 +4,9 @@ namespace Sadk.Engine.Simulation;
 
 /// <summary>
 /// What the statistics panel, the end-of-match dialogs and the scripts read of the statistics (<c>NLogic::Statistics</c>,
-/// players-victory.md §2.5, §3.11; quests-sacrifices-stats.md §3.3): per player the eight sampled series (0 territory
-/// percent, 1 buildings, 2 population, 3 stored goods, 4 military strength, 5 coin counter, 6 average productivity percent,
-/// 7 kills), the cumulative history of each good and job of the tribe, and the counters; per building its productivity.
+/// players-victory.md §2.5, §3.11; quests-sacrifices-stats.md §3.3): per player the sampled series by their id (the original's
+/// eight: 0 territory percent, 1 buildings, 2 population, 3 stored goods, 4 military strength, 5 coin counter, 6 average
+/// productivity percent, 7 kills; a mod's series from 8 on), the cumulative history of each good and job of the tribe, and the counters; per building its productivity.
 /// </summary>
 [ModApi]
 public interface IStatisticsView
@@ -17,7 +17,7 @@ public interface IStatisticsView
     bool IsActive(int player);
 
     /// <summary>
-    /// A series' samples, oldest first (one per 600 ticks, at most 960).
+    /// A series' samples by the series' id, oldest first (one per 600 ticks, at most 960); empty for an id the match has not.
     /// </summary>
     IReadOnlyList<int> Series(int player, int series);
 
@@ -61,7 +61,7 @@ public interface IStatisticsView
 /// redraws the curve.
 /// </summary>
 /// <param name="Player">The player 0..7.</param>
-/// <param name="Series">The series 0..7.</param>
+/// <param name="Series">The series' id (0..7 the original's, a mod's from 8).</param>
 /// <param name="Value">The sample.</param>
 [ModApi]
 public sealed record StatisticsSampled(int Player, int Series, int Value) : SimEvent;

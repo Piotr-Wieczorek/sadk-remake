@@ -56,7 +56,7 @@ public sealed partial class VillageSystem
     /// </summary>
     void UpdateStockKeeping(Building b)
     {
-        if (b.Finished && BuildingTimings.IsStockKeepingTick(World.Tick, Unique(b))) KeepStock(b);
+        if (b.Finished && BuildingTimings.IsStockKeepingTick(World.Tick, Unique(b), GameConfig.Buildings.StockKeepingPeriod)) KeepStock(b);
     }
 
     /// <summary>

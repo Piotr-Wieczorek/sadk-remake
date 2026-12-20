@@ -35,9 +35,14 @@ public sealed partial class StatisticsSystem : SimSystem, IStatisticsView
     public PlayerStatistics this[int player] => players[player];
 
     /// <summary>
-    /// <c>Statistics::Init</c> S 00537a60: the eight records exist, the productivity map is empty, initialised.
+    /// <c>Statistics::Init</c> S 00537a60: the eight records exist, the productivity map is empty, initialised; the records keep
+    /// the match's series (<see cref="Series"/>).
     /// </summary>
-    public override void Start(MatchSetup setup) => Initialized = true;
+    public override void Start(MatchSetup setup)
+    {
+        Initialized = true;
+        ResolveSeries();
+    }
 
     /// <summary>
     /// The phase of a tick within the sampling period as <c>Statistics::Update</c> computes it: the counter converted to a
@@ -45,21 +50,57 @@ public sealed partial class StatisticsSystem : SimSystem, IStatisticsView
     /// </summary>
     public static uint PhaseOf(int tick) => unchecked((uint)(long)(float)tick) % (uint)Period;
 
+    StatisticSeries[]? series;
+    StatisticSeries[]?[]? byPhase;
+    StatisticSeries[] atCommit = Array.Empty<StatisticSeries>();
+    int[][] values = Array.Empty<int[]>();
+
+    /// <summary>
+    /// The match's statistics series (<see cref="IStatisticSeries"/>, registry <see cref="StatisticSeriesNames.Registry"/>) in
+    /// the order of their ids: the base game's eight, then a mod's.
+    /// </summary>
+    public IReadOnlyList<StatisticSeries> Series => ResolveSeries();
+
+    /// <summary>
+    /// The series with the id, or null.
+    /// </summary>
+    public StatisticSeries? SeriesOf(int id)
+    {
+        var all = ResolveSeries();
+        if (id >= 0 && id < StatisticSeries.BaseCount) return all[id];
+        foreach (var s in all)
+            if (s.Id == id) return s;
+        return null;
+    }
+
+    StatisticSeries[] ResolveSeries()
+    {
+        if (series is not null) return series;
+        var all = StatisticSeries.Resolve(World.Named);
+        byPhase = new StatisticSeries[Period][];
+        foreach (var group in all.Where(s => !s.AtCommit).GroupBy(s => s.Phase)) byPhase[group.Key] = group.ToArray();
+        atCommit = all.Where(s => s.AtCommit).ToArray();
+        values = all.Select(_ => new int[PlayerTable.SlotCount]).ToArray();
+        foreach (var p in players) p.EnsureSeries(all.Length);
+        return series = all;
+    }
+
     /// <summary>
     /// <c>Statistics::Update</c> S 00537ba0, step 15 of the logic tick, while <see cref="Initialized"/>:
     /// <list type="number">
     /// <item><description>at tick 0 (the float counter equal to 0): for every active player slot, a record that is still active
     /// is deactivated, then activated (<see cref="PlayerStatistics.Activate"/>: counters 0, every good and job of the tribe
     /// seeded with <c>[0]</c>);</description></item>
-    /// <item><description>phase 0: the productivity decay (<see cref="Village.Kernels.ProductivityTable.Decay"/>), then the
-    /// territory sample: series 0 = the territory percent and <see cref="PlayerStatistics.RegionSize"/> = the owned land cells,
-    /// then <see cref="PlayerStatistics.CommitSamplePeriod"/> for every active record;</description></item>
-    /// <item><description>phase 1: series 3 = the stored goods, series 5 = the coin counter;</description></item>
-    /// <item><description>phase 2: series 1 = the buildings;</description></item>
-    /// <item><description>phase 3: series 2 = the population, series 4 = the military strength;</description></item>
-    /// <item><description>phase 4: series 6 = the average productivity.</description></item>
+    /// <item><description>at every tick of the period, the series of its phase (<see cref="Series"/>): each samples every
+    /// player (in the order of the ids), then each active record appends its samples, series by series; the base game's are
+    /// phase 0 the territory (series 0, with <see cref="PlayerStatistics.RegionSize"/>), phase 1 the stored goods (3) and the
+    /// coin counter (5), phase 2 the buildings (1), phase 3 the population (2) and the military strength (4), phase 4 the
+    /// average productivity (6);</description></item>
+    /// <item><description>phase 0 begins with the productivity decay (<see cref="Village.Kernels.ProductivityTable.Decay"/>)
+    /// and ends with <see cref="PlayerStatistics.CommitSamplePeriod"/> for every active record, each followed by the series
+    /// sampled at the commit (the kills, series 7).</description></item>
     /// </list>
-    /// Only active records are sampled; the samplers are in <c>StatisticsSystem.Samplers.cs</c>.
+    /// Only active records are sampled; the base game's samplers are in <c>StatisticsSystem.Samplers.cs</c>.
     /// </summary>
     public override void Update()
     {
@@ -75,61 +116,34 @@ public sealed partial class StatisticsSystem : SimSystem, IStatisticsView
                 players[i].Activate(table[i].TribeDef);
             }
         }
-        switch (PhaseOf(tick))
+        ResolveSeries();
+        uint phase = PhaseOf(tick);
+        if (phase == 0) DecayProductivity();
+        if (byPhase![phase] is { } group) SampleGroup(group);
+        if (phase != 0) return;
+        foreach (var s in atCommit) s.Kind.Sample(this, values[s.Index]);
+        for (int i = 0; i < players.Length; i++)
         {
-            case 0:
-                DecayProductivity();
-                var cells = new int[PlayerTable.SlotCount];
-                var percent = ComputeTerritoryShare(cells);
-                for (int i = 0; i < players.Length; i++)
-                {
-                    if (!players[i].Active) continue;
-                    Sample(i, 0, percent[i]);
-                    players[i].RegionSize = cells[i];
-                }
-                for (int i = 0; i < players.Length; i++)
-                    if (players[i].Active)
-                    {
-                        players[i].CommitSamplePeriod();
-                        World.Emit(new StatisticsSampled(i, 7, players[i].KillCount));
-                    }
-                break;
-            case 1:
-                var stored = SumStoredGoodsPerPlayer();
-                for (int i = 0; i < players.Length; i++)
-                    if (players[i].Active)
-                    {
-                        Sample(i, 3, stored[i]);
-                        Sample(i, 5, players[i].CoinCount);
-                    }
-                break;
-            case 2:
-                var buildings = CountBuildingsPerPlayer();
-                for (int i = 0; i < players.Length; i++)
-                    if (players[i].Active) Sample(i, 1, buildings[i]);
-                break;
-            case 3:
-                var population = CountPopulationPerPlayer();
-                var strength = ComputeMilitaryStrengthPerPlayer();
-                for (int i = 0; i < players.Length; i++)
-                    if (players[i].Active)
-                    {
-                        Sample(i, 2, population[i]);
-                        Sample(i, 4, strength[i]);
-                    }
-                break;
-            case 4:
-                var productivity = ComputeAverageProductivityPerPlayer();
-                for (int i = 0; i < players.Length; i++)
-                    if (players[i].Active) Sample(i, 6, productivity[i]);
-                break;
+            if (!players[i].Active) continue;
+            players[i].CommitSamplePeriod();
+            foreach (var s in atCommit) Sample(i, s, values[s.Index][i]);
         }
     }
 
-    void Sample(int player, int series, int value)
+    void SampleGroup(StatisticSeries[] group)
     {
-        players[player].AddSample(series, value);
-        World.Emit(new StatisticsSampled(player, series, value));
+        foreach (var s in group) s.Kind.Sample(this, values[s.Index]);
+        for (int i = 0; i < players.Length; i++)
+        {
+            if (!players[i].Active) continue;
+            foreach (var s in group) Sample(i, s, values[s.Index][i]);
+        }
+    }
+
+    void Sample(int player, StatisticSeries series, int value)
+    {
+        players[player].AddSample(series.Index, value);
+        World.Emit(new StatisticsSampled(player, series.Id, value));
     }
 
     /// <summary>
@@ -145,10 +159,10 @@ public sealed partial class StatisticsSystem : SimSystem, IStatisticsView
     bool IStatisticsView.IsActive(int player) => PlayerTable.IsSlot(player) && players[player].Active;
 
     IReadOnlyList<int> IStatisticsView.Series(int player, int series) =>
-        PlayerTable.IsSlot(player) && series is >= 0 and < 8 ? players[player].Series(series) : Array.Empty<int>();
+        PlayerTable.IsSlot(player) && SeriesOf(series) is { } s ? players[player].Series(s.Index) : Array.Empty<int>();
 
     int IStatisticsView.LatestValue(int player, int series) =>
-        PlayerTable.IsSlot(player) && series is >= 0 and < 8 ? players[player].LatestValue(series) : 0;
+        PlayerTable.IsSlot(player) && SeriesOf(series) is { } s ? players[player].LatestValue(s.Index) : 0;
 
     IReadOnlyList<int>? IStatisticsView.History(int player, RegistryEntry good) => PlayerTable.IsSlot(player) ? players[player].History(good) : null;
 

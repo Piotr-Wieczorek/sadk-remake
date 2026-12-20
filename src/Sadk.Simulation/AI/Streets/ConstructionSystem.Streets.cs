@@ -53,9 +53,10 @@ public sealed partial class ConstructionSystem
     /// </summary>
     void UpdateStreets(uint t)
     {
-        if (t % 7 == 0) Streets.Update();
-        if (t % 67 == 0) StreetOptimizer.Update();
-        if (t % 37 == 0) RouteOptimizer.Update();
+        var p = Player.Periods;
+        if (AiPlayer.Due(t, p.Streets)) Streets.Update();
+        if (AiPlayer.Due(t, p.StreetOptimizer)) StreetOptimizer.Update();
+        if (AiPlayer.Due(t, p.RouteOptimizer)) RouteOptimizer.Update();
     }
 
     void SaveStreetConstruction(SaveWriter w) => Streets.Save(w);

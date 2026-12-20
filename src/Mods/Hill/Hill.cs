@@ -127,14 +127,17 @@ public sealed class HoldTheHill : VictoryCondition
 }
 
 /// <summary>
-/// A statistics category: the ticks each player has held the hill, sampled with the productivity.
+/// A statistics series: the ticks each player has held the hill, sampled with the productivity (series 8, saved in the
+/// statistics records' tail).
 /// </summary>
-[SimSystem("hill.heldStat", After = "core.game.statistics")]
-public sealed class HeldTicksStatistic : StatisticCategory
+[SlotImplementation("hill.held")]
+public sealed class HeldTicksStatistic : StatisticSeriesKind
 {
+    public override int Id => 8;
+
     public override int Phase => 4;
 
-    protected override int Sample(int player) => Held.Of(World, player);
+    protected override int Sample(World world, int player) => Held.Of(world, player);
 }
 
 /// <summary>

@@ -120,12 +120,23 @@ fought with; decision 5) and, as data, to the ship types (`ShipTypeDef` entries 
 - A tunable value is never `const` (`../design-principles.md` §4.7): an exe constant that belongs to content is a
   definition or config field with the exe's value as its default and its address in the doc comment, written so that
   the base checksum does not change; a policy number per match is a slot parameter or a setting (M10).
+- **Defaults as data** [implemented, api-19]: the executable's constants are sections of the definitions they belong to,
+  each field's initial value the original's with its address: `MilitaryConfigDef.Limits` (the zone limits, the release
+  cooldown, the upkeep, message, distance and allocation periods, the flag's soldier cap, the replacement's health divisor,
+  the path cache's lifetime, the fight's target weights, the sea reach, the strike pause), `GameConfigDef.Gatherers`,
+  `.Settlers`, `.Buildings`, `.Animals`, `AnimalDef.Limits`, and per computer-player profile `AiProfileDef.Periods` (the
+  period of every piece of the player's work; 0 turns it off) and `AiProfileDef.BuildOrder` (the needs' stage times). `[OmitWhenDefault]` (`Sadk.Engine/Registry/Def.cs`) leaves
+  a field or section out of the registry checksum while it equals a new instance's, so the base checksum stays; a mod's
+  change enters it. A constant that is part of a rule's formula stays in the rule's base implementation (the strike's
+  moving penalty and superiority, `military.hitThreshold`, `military.groupSuperiority`; the attack reach's falloff,
+  `military.attackReach`); roundings, sentinels and the fine grid's geometry stay code
+  (`[decision: closed — algorithm]`).
 
 **[TODO].**
-- The kinds still closed as enums or integer codes: api-16's remainder (statistics series, projectile ends, chest
-  contents, a full abstract order target) and api-17 (placement classes, street kinds).
-- Defaults as data (api-19): the computer players', the military's, the gatherers', the homes' and the animals'
-  constants.
+- The kinds still closed as enums or integer codes: api-16's remainder (a full abstract order target); the statistics
+  screen's view of a mod's series; a mod's projectile end aimed at a settler or a building of its own.
+- Defaults as data (api-19): the computer players' radii, priorities and limits inside their tasks are still code; their
+  scoring formulas' constants go to the rules of api-32.
 - core.game's literal-id tables are C# (`GoodRulesDef.AttachOriginalRules`, `AiGoodRolesDef.AttachOriginalRoles`, called
   from `CoreGameMod`): they become data-stage records keyed by key.
 
@@ -853,10 +864,10 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-13 | C | components on every entity, player and the world | L | api-4 | done, 72621dd0; components on screen in §5.6 |
 | api-14 | C | mod states by name | M | api-6 | done, 72621dd0; the soldiers with api-30 |
 | api-15 | C | declared grid layers | XL | — (the grid patches exist) | open |
-| api-16 | C | the kinds pattern and the simple simulation kinds | L | api-1 | partly (6b8e9edb): order categories, sacrifice modifiers, building buffs, expansion producers; left: statistics series, projectile ends, chest contents |
+| api-16 | C | the kinds pattern and the simple simulation kinds | L | api-1 | partly (6b8e9edb): order categories, sacrifice modifiers, building buffs, expansion producers, statistics series, projectile ends, chest contents; left (backlog rows): the statistics screen's view of a mod's series, a mod's projectile end aimed at a settler or a building |
 | api-17 | C | placement classes and street kinds | L | api-16 | done in the simulation (`placement.class`, `net.streetKind`, `net.streetSearch`); left (backlog rows): the client's plot-class vocabulary and street looks, the size mask's bits still read in the AI and the work code |
 | api-18 | C | soldier kinds and ship types | XL | api-16 | done: soldier kinds, ship types; a mod type's look and the base interface's view of the kinds and types in known-bugs.md |
-| api-19 | C | defaults as data | L | api-16 | open |
+| api-19 | C | defaults as data | L | api-16 | done: `[OmitWhenDefault]`, the military's, gatherers', settlers', buildings' and animals' constants, the computer players' periods and build-order stages; left (backlog): the computer players' radii, priorities and limits inside their tasks |
 | api-20 | D | the match's host: `IMatchHost`, `IMatchDriver`, wiring off the surface | M | api-12, api-24 | open; §5.2 |
 | api-21 | D | a route per marked view; change streams from the generator; work views as members | L | api-13 | open; §5.3 |
 | api-22 | D | questions for availability, placement, planner, box choice | M | — | done, 395c3631, 2c766e60; the last door with api-20 |

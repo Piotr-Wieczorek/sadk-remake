@@ -84,12 +84,12 @@ public sealed partial class AiPlayer
     /// </summary>
     internal void UpdateEconomy(uint t)
     {
-        if (t % 337 == 0) LockSmith.Update();
-        if (t % 643 == 0)
+        if (Due(t, Periods.LockSmith)) LockSmith.Update();
+        if (Due(t, Periods.Arrangements))
         {
             FoodArrangement.Update();
             GoodsArrangement.Update();
         }
-        if (t % 67 == 0) ProductionControl.Update();
+        if (Due(t, Periods.ProductionControl)) ProductionControl.Update();
     }
 }

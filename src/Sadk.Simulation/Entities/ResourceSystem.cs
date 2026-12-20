@@ -110,6 +110,14 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     MapSystem? map;
     MapSystem Map => map ??= World.System<MapSystem>();
 
+    GameConfigDef? config;
+
+    /// <summary>
+    /// The registry's game configuration (<c>cfg_*</c> and the executable's constants: <see cref="GameConfigDef.Gatherers"/>,
+    /// <see cref="GameConfigDef.Animals"/>); its constructor defaults without one.
+    /// </summary>
+    public GameConfigDef Config => config ??= World.Config<GameConfigDef>(BaseKinds.GameConfigKey) ?? new GameConfigDef();
+
     /// <summary>
     /// The resources' flood fill (the map's shared <c>VisitedGrid</c>, map-resources.md §2.9).
     /// </summary>
@@ -148,10 +156,10 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
 
     /// <summary>
     /// The breeding test of <c>NVillage::Production::CanStartProduction</c> S 00565bd0 (village-buildings.md §3.7): a building in
-    /// the animal-breeding mode (10) may start a cycle only while at most 19 animals have their home in the 16 × 16 block of
-    /// its anchor (the compare <c>count &gt; 0x13</c>).
+    /// the animal-breeding mode (10) may start a cycle only while at most 19 animals (<see cref="AnimalScheduleSection.BreedingBlockLimit"/>)
+    /// have their home in the 16 × 16 block of its anchor (the compare <c>count &gt; 0x13</c>).
     /// </summary>
-    public bool BreedingAllowedAt(MapPos anchor) => AnimalsInBlock(anchor) <= 19;
+    public bool BreedingAllowedAt(MapPos anchor) => AnimalsInBlock(anchor) <= Config.Animals.BreedingBlockLimit;
 
     void AreaAdd(Animal a)
     {

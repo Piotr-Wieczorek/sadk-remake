@@ -21,14 +21,10 @@ public sealed class GarrisonAllocation : MilitaryPart
     Garrisons Garrisons => Military.Garrisons;
 
     /// <summary>
-    /// <c>Allocation+4</c>: 20 from the constructor; a pass runs when it is 0, then it is 20 again (S 00574a00).
+    /// <c>Allocation+4</c>: 20 from the constructor (<see cref="MilitaryLimitsSection.GarrisonAllocationPeriod"/> when the military
+    /// starts); a pass runs when it is 0, then it is the period again (S 00574a00).
     /// </summary>
-    public int Countdown { get; internal set; } = Period;
-
-    /// <summary>
-    /// The allocation's countdown reset (S 00574a00: <c>0x14</c>).
-    /// </summary>
-    public const int Period = 20;
+    public int Countdown { get; internal set; } = 20;
 
     // ── allocation (every 21st update) ─────────────────────────────────────────────────────────────────────────────────
 
@@ -57,7 +53,7 @@ public sealed class GarrisonAllocation : MilitaryPart
             if (b.Definition.Depot || !b.Finished || b.Fight.IsValid) continue;
             AllocateBuilding(b);
         }
-        Countdown = Period;
+        Countdown = Config.Limits.GarrisonAllocationPeriod;
     }
 
     void AllocateBuilding(Building b)

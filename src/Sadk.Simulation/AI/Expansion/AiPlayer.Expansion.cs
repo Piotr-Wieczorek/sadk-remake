@@ -116,7 +116,7 @@ public sealed partial class AiPlayer
     /// </summary>
     internal void UpdateExpansion(uint t)
     {
-        if (t % 23 == 0) ResourceAi.UpdateExpansionTarget();
+        if (Due(t, Periods.ExpansionTarget)) ResourceAi.UpdateExpansionTarget();
         Expansion.Update(t);
     }
 
@@ -125,7 +125,7 @@ public sealed partial class AiPlayer
     /// </summary>
     internal void UpdateConquered(uint t)
     {
-        if (t % 1323 == 0) Conquered.Rebuild(Cells);
+        if (Due(t, Periods.Conquered)) Conquered.Rebuild(Cells);
     }
 
     /// <summary>

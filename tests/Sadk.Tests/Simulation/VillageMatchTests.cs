@@ -193,7 +193,7 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
         int completedTick = TickOf(e => e is BuildingCompleted c && c.Id == site.Id);
         // the builder's order is older: it takes the first spawn once the street connects the site, the carrier the next one
         Assert.Equal(extendTick + 1, builderTick);
-        Assert.Equal(builderTick + Core.Game.Village.Kernels.BuildingTimings.SpawnCooldown, carrierTick);
+        Assert.Equal(builderTick + 10, carrierTick);    // the spawn cooldown, S 00564360
         // every unit of the construction leaves the castle as a package and is taken off the map at the site before completion
         var made = events.Where(e => e.Event is EntityAdded { Kind.Name: "package" }).ToList();
         var gone = events.Where(e => e.Event is EntityRemoved { Kind.Name: "package" }).ToList();

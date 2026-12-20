@@ -155,7 +155,7 @@ public sealed class SlotPolicy : GarrisonPolicy
             else defaults++;
         // a default slot of a kind with a single level holds four: the fraction is of those places
         int perDefault = SingleLevel(g) ? PerSlot(0) : 1;
-        n += (int)(defaults * perDefault * (double)g.Garrisons.Fraction(b.Owner, Garrisons.Zone(b.Military.EnemyDistanceA)) + 0.5);
+        n += (int)(defaults * perDefault * (double)g.Garrisons.Fraction(b.Owner, g.Garrisons.Zone(b.Military.EnemyDistanceA)) + 0.5);
         return !b.TerritoryActive && n < 1 ? 1 : n;
     }
 

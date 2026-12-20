@@ -164,7 +164,7 @@ public sealed partial class MilitarySystem : ISaveSection
                 _ => p.Source.Cell.IsNone ? new FinePos(-1, -1) : p.Source.Cell.SampleVertex,
             };
             var source = p.Source.Kind == 1 ? p.Source.Building : p.Source.Settler;
-            var target = p.Target.Kind switch { 0 => p.Target.Settler, 1 => p.Target.Building, _ => EntityId.None };
+            var target = ProjectileEndOf(p.Target.Kind).TargetOf(p);
             int launch = World.Tick - p.ElapsedTicks;
             World.Emit(new ProjectileAdded(p.Id, p.Source.Player, p.Source.Cell, fine, p.Type, source, target, p.Target.Cell, launch,
                 launch + p.FlightTicks) { Reason = AddReason.Loaded });

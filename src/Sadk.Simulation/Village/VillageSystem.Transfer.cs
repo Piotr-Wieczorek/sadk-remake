@@ -44,6 +44,7 @@ public sealed partial class VillageSystem
         var b = new Building
         {
             Village = this, Type = type, TypeId = type.Id, Owner = newOwner, Cell = cell, FinePos = cell.SampleVertex, VariantKey = variant, Tribe = tribe,
+            Ticker = new(GameConfig.Buildings.WorkerTickerPeriod),
         };
         b.Id = World.Ids.NewId();
         b.DepotFlag08 = true;

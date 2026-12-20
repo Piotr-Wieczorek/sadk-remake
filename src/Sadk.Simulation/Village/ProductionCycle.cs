@@ -55,7 +55,7 @@ public class ProductionCycle : StackedPiece<ProductionCycle, IProductionCycle>, 
         var (v, b) = (c.Village, c.Building);
         var d = b.Definition;
         return ProductionRules.CanStart(d, v.WorkOf(d), b.Production, b.WorkerCount, b.InputStock, v.MineOwnerOf(b), !b.FieldConnection.IsNone,
-            v.AnimalsInBlock(b), c.Recipe);
+            v.AnimalsInBlock(b), v.GameConfig.Animals.BreedingBlockLimit, c.Recipe);
     }
 
     /// <summary>

@@ -97,7 +97,7 @@ public sealed partial class VillageSystem
         var b = new Building
         {
             Village = this, Type = type, TypeId = type.Id, Owner = owner.Index, Cell = cell, FinePos = cell.SampleVertex,
-            VariantKey = owner.TribeId, Tribe = owner.Tribe,
+            VariantKey = owner.TribeId, Tribe = owner.Tribe, Ticker = new(GameConfig.Buildings.WorkerTickerPeriod),
         };
         CreateTraining(b, owner);
         b.Id = World.Ids.NewId();

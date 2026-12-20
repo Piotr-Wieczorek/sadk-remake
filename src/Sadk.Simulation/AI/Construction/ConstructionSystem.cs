@@ -161,10 +161,10 @@ public sealed partial class ConstructionSystem
     {
         UpdateStreets(t);
         UpdateEconomyModules(t);
-        if (t % 600 == 0) BackoffCounter = BackoffLimit = 0;
+        if (AiPlayer.Due(t, Player.Periods.ConstructionBackoffReset)) BackoffCounter = BackoffLimit = 0;
         if (ActiveOwnerId == 0)
         {
-            if (t % 50 != 0) return;
+            if (!AiPlayer.Due(t, Player.Periods.Construction)) return;
             if (BackoffCounter < BackoffLimit)
             {
                 BackoffCounter++;

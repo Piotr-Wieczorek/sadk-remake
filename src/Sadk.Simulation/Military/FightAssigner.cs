@@ -1,3 +1,4 @@
+using Sadk.Engine.Content;
 using Core.Game.Settlers;
 using Sadk.Engine.Simulation;
 
@@ -20,27 +21,25 @@ public sealed class FightAssigner : MilitaryPart
     Garrisons Garrisons => Military.Garrisons;
 
     /// <summary>
-    /// The score weights of <c>MilitaryFightAssign_PickBestTargetInGroup</c> S 00577340.
-    /// </summary>
-    public const int ScoreHealth = 100, ScoreDistance = 50, ScoreInBuilding = 100;
-
-    /// <summary>
     /// The target score (S 00577340, S 00577420): <c>life × 100 / health + 50 × (distance + (present in a building ? 100 : 0))</c>,
-    /// lower is better.
+    /// lower is better; the weights are <see cref="MilitaryLimitsSection.TargetScoreHealth"/>,
+    /// <see cref="MilitaryLimitsSection.TargetScoreDistance"/> and <see cref="MilitaryLimitsSection.TargetScoreInBuilding"/>.
     /// </summary>
-    int Score(Soldier c, MapPos p)
+    public int Score(Soldier c, MapPos p, MilitaryLimitsSection limits)
     {
         int health = c.MaxHealth <= 0 ? 1 : c.MaxHealth;
-        return c.HitPoints * ScoreHealth / health + ScoreDistance * (HexGrid.Distance(c.Cell, p) + (Garrisons.IsPresentInBuilding(c, true) ? ScoreInBuilding : 0));
+        return c.HitPoints * limits.TargetScoreHealth / health
+            + limits.TargetScoreDistance * (HexGrid.Distance(c.Cell, p) + (Garrisons.IsPresentInBuilding(c, true) ? limits.TargetScoreInBuilding : 0));
     }
 
     Soldier? PickBest(IEnumerable<Soldier> candidates, MapPos p)
     {
         Soldier? best = null;
         int bestScore = 0;
+        var limits = Config.Limits;
         foreach (var c in candidates)
         {
-            int score = Score(c, p);
+            int score = Score(c, p, limits);
             if (best is null || score < bestScore)
             {
                 best = c;

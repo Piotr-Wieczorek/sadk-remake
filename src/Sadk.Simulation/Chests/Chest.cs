@@ -32,7 +32,8 @@ public sealed class Chest : MapEntity
     public override EntityKind Kind => EntityKind.Chest;
 
     /// <summary>
-    /// <c>+0x1c</c>: <see cref="GoodsContent"/> or <see cref="RefereeContent"/>; a save stores every kind but 1 as kind 0's record.
+    /// <c>+0x1c</c>: the content's id (<see cref="IChestContent"/>): <see cref="GoodsContent"/> or <see cref="RefereeContent"/> in the
+    /// base game, a mod's from 2; the record holds the good and its count for a content that holds goods, else the chest number.
     /// </summary>
     public int ContentKind { get; internal set; } = -1;
 
@@ -107,12 +108,10 @@ public interface IChestOpenedRule
 }
 
 /// <summary>
-/// core.game's <c>chests.opened</c> (<see cref="IChestOpenedRule"/>), <c>NVillage::System::AddGoodsToPlayerStoreBuilding</c>
-/// S 005587c0: a chest with goods puts them into the output stock of the owner's headquarters (the first building of the
-/// village's depot list owned by the player whose type is a headquarters type, finished or not:
-/// <c>FindPlayerBuildingWithDefFlags</c> S 005579a0); without one the goods are lost. A network match's chest gives nothing
-/// here: its content is the referee's (<c>Referee_OnChestOpened_SendClaimChest</c> S 00782a60, the second observer, sends
-/// <c>ClaimChest</c> 0xDAC with the chest number; [TODO] S 00782a60: the referee is not built).
+/// core.game's <c>chests.opened</c> (<see cref="IChestOpenedRule"/>), the chest system's observers (S 0052d660): the chest's
+/// content pays itself (<see cref="IChestContent.Open"/>): goods go into the owner's headquarters
+/// (<see cref="CoreGameGoodsContent"/>, <c>NVillage::System::AddGoodsToPlayerStoreBuilding</c> S 005587c0), a network match's
+/// chest gives nothing here (<see cref="CoreGameRefereeContent"/>), a mod's content what it gives.
 /// </summary>
 [SlotImplementation]
 public sealed class OriginalChestOpened : IChestOpenedRule
@@ -124,16 +123,6 @@ public sealed class OriginalChestOpened : IChestOpenedRule
 
     public void Open(in ChestOpenedQuery query)
     {
-        var c = query.Chest;
-        var world = query.Chests.World;
-        if (c.ContentKind != Chest.GoodsContent || !world.TryGetSystem<Village.VillageSystem>(out var village)) return;
-        Village.Building? hq = null;
-        foreach (var b in village.DepotBuildings)
-            if (b.Owner == c.Owner && Village.VillageSystem.IsHeadquartersType(b.Definition)) { hq = b; break; }
-        if (hq is null) return;
-        // Stock::AddEntry S 00539e10 with the chest's GoodAmount; a good id the registry does not know has no stock entry
-        // [deviation: the original adds an entry for any id] S 005587c0
-        if (world.Registry is { } registry && registry.TryGetById(Sadk.Engine.Content.BaseKinds.Good, c.GoodId, out var good))
-            village.AddToStock(hq, good, c.GoodCount);
+        query.Chests.ContentOf(query.Chest.ContentKind)?.Open(query);
     }
 }

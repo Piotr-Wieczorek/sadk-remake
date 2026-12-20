@@ -167,7 +167,7 @@ public sealed partial class LogicLibrary
 
     /// <summary>
     /// <c>logic.map_createChest(x, y, good, amount)</c> S 005ad740: for a cell in the map and <c>good != −1</c>,
-    /// <c>LogicChestSystem::AddChest(kind 1, cell)</c> (<see cref="ChestSystem.AddChest"/>) and <c>SetContentGood(good, amount)</c>
+    /// <c>LogicChestSystem::AddChest(kind 1, cell)</c> (<see cref="ChestSystem.AddChest(int, Sadk.Engine.Simulation.MapPos)"/>) and <c>SetContentGood(good, amount)</c>
     /// (<see cref="Chest.SetContentGood"/>), neither checked further; returns nothing.
     /// </summary>
     [LuaFunction("map_createChest", Class = BindingClass.Sim)]

@@ -28,8 +28,8 @@ public sealed partial class ResourceSystem
     /// movement first (<see cref="UpdateMovement"/>, in every state), then by state:
     /// <list type="bullet">
     /// <item>0 idle: the counter goes down; below 0 it is −1 and the state 1.</item>
-    /// <item>1 wants to roam: the scheduler (at most 2 searches per tick, the animal that waited longest first), then the roam
-    /// search (<see cref="Roam"/>).</item>
+    /// <item>1 wants to roam: the scheduler (at most 2 searches per tick, <see cref="AnimalScheduleSection.RoamSearchesPerTick"/>,
+    /// the animal that waited longest first), then the roam search (<see cref="Roam"/>).</item>
     /// <item>2 walking: once the step progress is below 0 (at rest): alone on its cell the counter is
     /// <c>(int)((float)(tick / 10 − timeStamp) · idleTimeFactor · 10)</c>, else 0; state 0.</item>
     /// <item>5 dying: the counter goes up; at <c>dyingTime</c> state 7.</item>
@@ -52,7 +52,7 @@ public sealed partial class ResourceSystem
                 }
                 break;
             case AnimalStates.WantsToRoam:
-                if (RoamSearchesThisTick > 1)
+                if (RoamSearchesThisTick >= Config.Animals.RoamSearchesPerTick)
                 {
                     a.Counter++;
                     break;
@@ -119,7 +119,7 @@ public sealed partial class ResourceSystem
         Flood.Run(MapGrid.Of(start), search);
         var to = !search.Target.IsNone ? search.Target : search.Fallback;
         if (to.X != -1) StartWalk(a, to);
-        else a.Counter = 100;
+        else a.Counter = def.Limits.RoamRetryTicks;
     }
 
     /// <summary>

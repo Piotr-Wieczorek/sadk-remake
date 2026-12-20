@@ -87,6 +87,22 @@ public class AiProfileDef : Def
     public AiSacrificeSection Sacrifices { get; } = new();
 
     /// <summary>
+    /// The periods of the computer player's work in ticks (the executable's constants, docs/remake/mod-api.md M1); left out of
+    /// the registry checksum while they are the executable's.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    [OmitWhenDefault]
+    public AiPeriodsSection Periods { get; } = new();
+
+    /// <summary>
+    /// The times of the needs' build-order stages in game seconds (the executable's constants); left out of the registry
+    /// checksum while they are the executable's.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    [OmitWhenDefault]
+    public AiBuildOrderSection BuildOrder { get; } = new();
+
+    /// <summary>
     /// The tasks a mod adds that this profile's computer players run beside the base ones (core.game's <c>AiTaskNames</c>), each
     /// named by its element with its parameters as the profile's preferences (<c>&lt;Tasks&gt;&lt;towers.upgrade every="31"
     /// nearEnemy="12"/&gt;&lt;/Tasks&gt;</c>). A remake addition: none in the original's profiles.
@@ -117,6 +133,16 @@ public class AiProfileDef : Def
     [ModApi(Since = "0.3")]
     [OmitWhenEmpty]
     public string LevelText { get => levelText; set => Set(ref levelText, value); }
+
+    /// <summary>
+    /// A period is 0 or more (0: the work never runs); the build-order stages' times are numbers.
+    /// </summary>
+    public override void Validate(ValidationContext ctx)
+    {
+        base.Validate(ctx);
+        Periods.Check(ctx);
+        BuildOrder.Check(ctx);
+    }
 }
 
 /// <summary>
@@ -290,4 +316,259 @@ public class AiSacrificeSection : DefSection
     /// the weight of the first match or 0.
     /// </summary>
     public DefList<FavoriteSacrifice> Favorites { get; } = new();
+}
+
+/// <summary>
+/// The periods of a computer player's work in ticks (docs/remake/mod-api.md M1, "defaults as data"): each runs on the player's
+/// ticks <c>t</c> with <c>t % period == 0</c> (<c>t</c> the match tick plus five per slot, as the original staggers the players),
+/// each default the executable's constant at the address its field names. 0 turns the work off.
+/// </summary>
+[ModApi(Since = "0.4")]
+public class AiPeriodsSection : DefSection
+{
+    int arrangement = 13, selection = 17, needCreation = 47, sacrifices = 647, expansionTarget = 23, conquered = 1323, lockSmith = 337;
+    int arrangements = 643, productionControl = 67, cellFullMarks = 37, cellExpansion = 19, depotCreation = 1423, validator = 5, clearing = 53;
+    int militaryCreation = 311, allocation = 53, attackSystem = 141, soldiers = 409, catapults = 5, catapultProduction = 141, weapons = 631;
+    int coins = 647, upgrade = 37, casern = 3, attackWatches = 127, limiter = 53, construction = 50, constructionBackoffReset = 600;
+    int streets = 7, streetOptimizer = 67, routeOptimizer = 37, forester = 3, ships = 673, sacrificeSite = 389, expansion = 29;
+    int shipRoutes = 211, demolition = 41, cellDemolition = 59;
+
+    /// <summary>
+    /// The needs' arrangement (<c>NeedsArrangement</c>), a row of <c>Player::Update</c> S 00582af0; default 13.
+    /// </summary>
+    public int Arrangement { get => arrangement; set => Set(ref arrangement, value); }
+
+    /// <summary>
+    /// The selection of the next construction (<c>NeedsConstruction</c>), S 00582af0; default 17.
+    /// </summary>
+    public int Selection { get => selection; set => Set(ref selection, value); }
+
+    /// <summary>
+    /// The needs' creation (the build order, <see cref="AiBuildOrderSection"/>), S 00582af0; default 47.
+    /// </summary>
+    public int NeedCreation { get => needCreation; set => Set(ref needCreation, value); }
+
+    /// <summary>
+    /// The sacrifice manager, S 00582af0; default 647.
+    /// </summary>
+    public int Sacrifices { get => sacrifices; set => Set(ref sacrifices, value); }
+
+    /// <summary>
+    /// The resource system's expansion target, S 00582af0; default 23.
+    /// </summary>
+    public int ExpansionTarget { get => expansionTarget; set => Set(ref expansionTarget, value); }
+
+    /// <summary>
+    /// The conquered continents' rebuild (<c>ConqueredContinents::Rebuild</c> S 0058b600), S 00582af0; default 1323.
+    /// </summary>
+    public int Conquered { get => conquered; set => Set(ref conquered, value); }
+
+    /// <summary>
+    /// The lock smith, S 00582af0; default 337.
+    /// </summary>
+    public int LockSmith { get => lockSmith; set => Set(ref lockSmith, value); }
+
+    /// <summary>
+    /// The food and goods arrangements, S 00582af0; default 643.
+    /// </summary>
+    public int Arrangements { get => arrangements; set => Set(ref arrangements, value); }
+
+    /// <summary>
+    /// The production control, S 00582af0; default 67.
+    /// </summary>
+    public int ProductionControl { get => productionControl; set => Set(ref productionControl, value); }
+
+    /// <summary>
+    /// The cells' full marks expiring, <c>CellSystem::Update</c> S 0058aac0; default 37.
+    /// </summary>
+    public int CellFullMarks { get => cellFullMarks; set => Set(ref cellFullMarks, value); }
+
+    /// <summary>
+    /// The cells' expansion, S 0058aac0; default 19.
+    /// </summary>
+    public int CellExpansion { get => cellExpansion; set => Set(ref cellExpansion, value); }
+
+    /// <summary>
+    /// The cells' depot creation, S 0058aac0; default 1423.
+    /// </summary>
+    public int DepotCreation { get => depotCreation; set => Set(ref depotCreation, value); }
+
+    /// <summary>
+    /// The cells' validator, S 0058aac0; default 5.
+    /// </summary>
+    public int Validator { get => validator; set => Set(ref validator, value); }
+
+    /// <summary>
+    /// The cells' clearing, S 0058aac0; default 53.
+    /// </summary>
+    public int Clearing { get => clearing; set => Set(ref clearing, value); }
+
+    /// <summary>
+    /// The military building creation, the military system's update S 00585380; default 311.
+    /// </summary>
+    public int MilitaryCreation { get => militaryCreation; set => Set(ref militaryCreation, value); }
+
+    /// <summary>
+    /// The military settings (allocation), S 00585380; default 53.
+    /// </summary>
+    public int Allocation { get => allocation; set => Set(ref allocation, value); }
+
+    /// <summary>
+    /// The attack system, S 00585380; default 141.
+    /// </summary>
+    public int AttackSystem { get => attackSystem; set => Set(ref attackSystem, value); }
+
+    /// <summary>
+    /// The soldier management, S 00585380; default 409.
+    /// </summary>
+    public int Soldiers { get => soldiers; set => Set(ref soldiers, value); }
+
+    /// <summary>
+    /// The catapults, S 00585380; default 5.
+    /// </summary>
+    public int Catapults { get => catapults; set => Set(ref catapults, value); }
+
+    /// <summary>
+    /// The catapult production switch, S 00585380; default 141.
+    /// </summary>
+    public int CatapultProduction { get => catapultProduction; set => Set(ref catapultProduction, value); }
+
+    /// <summary>
+    /// The weapon production, S 00585380; default 631.
+    /// </summary>
+    public int Weapons { get => weapons; set => Set(ref weapons, value); }
+
+    /// <summary>
+    /// The coin production, S 00585380; default 647.
+    /// </summary>
+    public int Coins { get => coins; set => Set(ref coins, value); }
+
+    /// <summary>
+    /// The military upgrade, S 00585380; default 37.
+    /// </summary>
+    public int Upgrade { get => upgrade; set => Set(ref upgrade, value); }
+
+    /// <summary>
+    /// The casern, S 00585380; default 3.
+    /// </summary>
+    public int Casern { get => casern; set => Set(ref casern, value); }
+
+    /// <summary>
+    /// The attack watches, S 00585380; default 127.
+    /// </summary>
+    public int AttackWatches { get => attackWatches; set => Set(ref attackWatches, value); }
+
+    /// <summary>
+    /// The military limiter, S 00585380; default 53.
+    /// </summary>
+    public int Limiter { get => limiter; set => Set(ref limiter, value); }
+
+    /// <summary>
+    /// The construction system's building step, its update S 00592210; default 50.
+    /// </summary>
+    public int Construction { get => construction; set => Set(ref construction, value); }
+
+    /// <summary>
+    /// The construction system's back-off reset, S 00592210; default 600.
+    /// </summary>
+    public int ConstructionBackoffReset { get => constructionBackoffReset; set => Set(ref constructionBackoffReset, value); }
+
+    /// <summary>
+    /// The street construction, S 00592210; default 7.
+    /// </summary>
+    public int Streets { get => streets; set => Set(ref streets, value); }
+
+    /// <summary>
+    /// The street optimiser, S 00592210; default 67.
+    /// </summary>
+    public int StreetOptimizer { get => streetOptimizer; set => Set(ref streetOptimizer, value); }
+
+    /// <summary>
+    /// The route optimiser, S 00592210; default 37.
+    /// </summary>
+    public int RouteOptimizer { get => routeOptimizer; set => Set(ref routeOptimizer, value); }
+
+    /// <summary>
+    /// The forester construction, S 00592210; default 3.
+    /// </summary>
+    public int Forester { get => forester; set => Set(ref forester, value); }
+
+    /// <summary>
+    /// The ship construction, S 00592210; default 673.
+    /// </summary>
+    public int Ships { get => ships; set => Set(ref ships, value); }
+
+    /// <summary>
+    /// The sacrifice site construction, S 00592210; default 389.
+    /// </summary>
+    public int SacrificeSite { get => sacrificeSite; set => Set(ref sacrificeSite, value); }
+
+    /// <summary>
+    /// The expansion system, its update S 00590fd0; default 29.
+    /// </summary>
+    public int Expansion { get => expansion; set => Set(ref expansion, value); }
+
+    /// <summary>
+    /// The expedition's ship routes, S 00590fd0; default 211.
+    /// </summary>
+    public int ShipRoutes { get => shipRoutes; set => Set(ref shipRoutes, value); }
+
+    /// <summary>
+    /// The destruction system's demolition of one building, its update S 0058de80; default 41.
+    /// </summary>
+    public int Demolition { get => demolition; set => Set(ref demolition, value); }
+
+    /// <summary>
+    /// The destruction system's pass over the cells (on a tick the demolition did not take), S 0058de80; default 59.
+    /// </summary>
+    public int CellDemolition { get => cellDemolition; set => Set(ref cellDemolition, value); }
+
+    internal void Check(ValidationContext ctx)
+    {
+        foreach (var (name, value) in new[] { (nameof(Arrangement), Arrangement), (nameof(Selection), Selection), (nameof(NeedCreation), NeedCreation), (nameof(Sacrifices), Sacrifices), (nameof(ExpansionTarget), ExpansionTarget), (nameof(Conquered), Conquered), (nameof(LockSmith), LockSmith), (nameof(Arrangements), Arrangements), (nameof(ProductionControl), ProductionControl), (nameof(CellFullMarks), CellFullMarks), (nameof(CellExpansion), CellExpansion), (nameof(DepotCreation), DepotCreation), (nameof(Validator), Validator), (nameof(Clearing), Clearing), (nameof(MilitaryCreation), MilitaryCreation), (nameof(Allocation), Allocation), (nameof(AttackSystem), AttackSystem), (nameof(Soldiers), Soldiers), (nameof(Catapults), Catapults), (nameof(CatapultProduction), CatapultProduction), (nameof(Weapons), Weapons), (nameof(Coins), Coins), (nameof(Upgrade), Upgrade), (nameof(Casern), Casern), (nameof(AttackWatches), AttackWatches), (nameof(Limiter), Limiter), (nameof(Construction), Construction), (nameof(ConstructionBackoffReset), ConstructionBackoffReset), (nameof(Streets), Streets), (nameof(StreetOptimizer), StreetOptimizer), (nameof(RouteOptimizer), RouteOptimizer), (nameof(Forester), Forester), (nameof(Ships), Ships), (nameof(SacrificeSite), SacrificeSite), (nameof(Expansion), Expansion), (nameof(ShipRoutes), ShipRoutes), (nameof(Demolition), Demolition), (nameof(CellDemolition), CellDemolition) })
+            if (value < 0) ctx.Error($"Periods.{name} is {value}: it must be 0 or more");
+    }
+}
+
+/// <summary>
+/// The needs' build-order stages of a computer player (<c>NeedCreation::Update</c> S 0058d370, docs/remake/mod-api.md M1): the
+/// game seconds after which a stage's needs are added. Stage 1 (the construction goods) comes at the first update after the
+/// start; stage 2 (the soldiers' inputs and the casern) after <see cref="SecondStageAfter"/> once every construction good is
+/// produced; stage 3 (the second carrier's inputs) at <see cref="ThirdStageAfter"/>; stage 4 (the coins) after
+/// <see cref="FourthStageAfter"/>; the construction goods are restocked after <see cref="RestockPeriod"/>, then after each
+/// doubling of it.
+/// </summary>
+[ModApi(Since = "0.4")]
+public class AiBuildOrderSection : DefSection
+{
+    float secondStageAfter = 300f, thirdStageAfter = 800f, fourthStageAfter = 1200f, restockPeriod = 600f;
+
+    /// <summary>
+    /// Stage 2 comes when the game time is above this (S 0058d370); default 300.
+    /// </summary>
+    public float SecondStageAfter { get => secondStageAfter; set => Set(ref secondStageAfter, value); }
+
+    /// <summary>
+    /// Stage 3 comes when the game time reaches this (S 0058d370); default 800.
+    /// </summary>
+    public float ThirdStageAfter { get => thirdStageAfter; set => Set(ref thirdStageAfter, value); }
+
+    /// <summary>
+    /// Stage 4 comes when the game time is above this (S 0058d370); default 1200.
+    /// </summary>
+    public float FourthStageAfter { get => fourthStageAfter; set => Set(ref fourthStageAfter, value); }
+
+    /// <summary>
+    /// The first restock of the construction goods comes when the game time is above this, each next one above twice the last
+    /// (S 0058d370: <c>PeriodMultiplier · 600 &lt; now</c>); default 600, 0 or more.
+    /// </summary>
+    public float RestockPeriod { get => restockPeriod; set => Set(ref restockPeriod, value); }
+
+    internal void Check(ValidationContext ctx)
+    {
+        foreach (var (name, value) in new[] { (nameof(SecondStageAfter), SecondStageAfter), (nameof(ThirdStageAfter), ThirdStageAfter),
+            (nameof(FourthStageAfter), FourthStageAfter) })
+            if (float.IsNaN(value)) ctx.Error($"BuildOrder.{name} is not a number");
+        if (!(RestockPeriod >= 0f)) ctx.Error($"BuildOrder.RestockPeriod is {RestockPeriod}: it must be 0 or more");
+    }
 }

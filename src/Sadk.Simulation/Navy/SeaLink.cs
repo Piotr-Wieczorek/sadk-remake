@@ -220,7 +220,8 @@ public class SeaLink : StackedPiece<SeaLink, ISeaLink>, ISeaLink
     {
         if (Below is { } below) return below.IsReachableBySea(c, target, building);
         // S 00575cb0: the own harbour closer than 24 to the building (CMP EAX,0x18; JL at S 00575dab)
-        return Top.FindSeaLink(c, building, target) is { } link && HexGrid.Distance(link.Home.Cell, building.Cell) < AttackDispatch.SeaReach;
+        return Top.FindSeaLink(c, building, target) is { } link && HexGrid.Distance(link.Home.Cell, building.Cell)
+            < c.Military.Config.Limits.SeaReach;
     }
 
     /// <inheritdoc/>

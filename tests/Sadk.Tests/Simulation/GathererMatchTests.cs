@@ -388,7 +388,7 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
     public void AScholarDigsAndLeavesASign()
     {
         if (MatchKit.FreeGameMaps.Select(m => Open(BuildingWorkingMode.Scholar, (w, d, c) =>
-                w.System<ResourceSystem>().FindDigPlace(HexGrid.Step(c, 1), SearchScholarDiggingPosition.Radius, 0, new List<MapPos>()), null, m))
+                w.System<ResourceSystem>().FindDigPlace(HexGrid.Step(c, 1), 5, 0, new List<MapPos>()), null, m))
             .FirstOrDefault(x => x is not null) is not { } s)
         {
             output.WriteLine("no place for a scholar hut near mining ground");

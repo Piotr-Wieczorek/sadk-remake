@@ -25,29 +25,10 @@ public sealed class Garrisons : MilitaryPart
     FightController FightController => Military.FightController;
 
     /// <summary>
-    /// The zone limits of <c>ClassifyIndex_0_1_2</c> S 00553f20: below 19 near (2), up to 24 medium (1), beyond far (0).
+    /// The military's constants (<see cref="MilitaryConfigDef.Limits"/>: the zone limits, the release cooldown, the upkeep and
+    /// message periods, the flag's soldier cap, the replacement's health divisor).
     /// </summary>
-    public const int NearLimit = 19, MediumLimit = 24;
-
-    /// <summary>
-    /// The release cooldown (<c>Military::ReleaseSoldier</c> S 0055fc40, <c>StartSoldierLeaveCooldown</c> S 0055fc30).
-    /// </summary>
-    public const int ReleaseCooldown = 10;
-
-    /// <summary>
-    /// The upkeep period of the promotion and replacement (S 005609b0: <c>(tick + unique) mod 0x14</c>).
-    /// </summary>
-    public const int UpkeepPeriod = 20;
-
-    /// <summary>
-    /// The period of the "not connected" message (S 005609b0).
-    /// </summary>
-    public const int UnconnectedPeriod = 600;
-
-    /// <summary>
-    /// The flag's soldier cap (S 0055fd40).
-    /// </summary>
-    public const int FlagSoldierCap = 10;
+    MilitaryLimitsSection Limits => Config.Limits;
 
     readonly Dictionary<BuildingDef, IGarrisonPolicy> policies = new(ReferenceEqualityComparer.Instance);
 
@@ -262,19 +243,26 @@ public sealed class Garrisons : MilitaryPart
     }
 
     /// <summary>
-    /// <c>ClassifyIndex_0_1_2</c> S 00553f20: <c>d &lt; 19</c> → 2, <c>19..24</c> → 1, above → 0 (−1 classifies as 2).
+    /// <c>ClassifyIndex_0_1_2</c> S 00553f20: below <see cref="MilitaryLimitsSection.NearZone"/> (19) → 2, up to
+    /// <see cref="MilitaryLimitsSection.MediumZone"/> (24) → 1, above → 0 (−1 classifies as 2).
     /// </summary>
-    public static int Zone(int distance) => distance < NearLimit ? 2 : distance <= MediumLimit ? 1 : 0;
+    public int Zone(int distance) => Zone(Limits, distance);
+
+    /// <summary>
+    /// <see cref="Zone(int)"/> by the limits of a military configuration.
+    /// </summary>
+    public static int Zone(MilitaryLimitsSection limits, int distance) =>
+        distance < limits.NearZone ? 2 : distance <= limits.MediumZone ? 1 : 0;
 
     /// <summary>
     /// <c>GetProximityZoneA</c>: −1 for a building that is not occupied, else the zone of <c>enemyDistanceA</c>.
     /// </summary>
-    public static int ProximityZoneA(Building b) => b.TerritoryActive ? Zone(b.Military.EnemyDistanceA) : -1;
+    public static int ProximityZoneA(Building b) => b.TerritoryActive ? Zone(b.Village.MilitaryConfig.Limits, b.Military.EnemyDistanceA) : -1;
 
     /// <summary>
     /// <c>GetProximityZoneB</c>.
     /// </summary>
-    public static int ProximityZoneB(Building b) => b.TerritoryActive ? Zone(b.Military.EnemyDistanceB) : -1;
+    public static int ProximityZoneB(Building b) => b.TerritoryActive ? Zone(b.Village.MilitaryConfig.Limits, b.Military.EnemyDistanceB) : -1;
 
     /// <summary>
     /// The owner's garrison fraction of a zone (<c>NPlayer::Military+0x08</c>: far, medium, near).
@@ -330,7 +318,7 @@ public sealed class Garrisons : MilitaryPart
     public void ReleaseSoldier(Building b, Soldier s)
     {
         UnlinkSoldier(b, s);
-        b.Military.CooldownTicks = ReleaseCooldown;
+        b.Military.CooldownTicks = Limits.ReleaseCooldown;
     }
 
     // ── per-building upkeep (village step) ─────────────────────────────────────────────────────────────────────────────
@@ -360,12 +348,12 @@ public sealed class Garrisons : MilitaryPart
             ExchangeWrongKindSoldiers(policy, g);
             return;
         }
-        if (((ulong)b.Id.Value + (uint)World.Tick) % UpkeepPeriod == 0 && ProximityZoneA(b) != 0)
+        if (((ulong)b.Id.Value + (uint)World.Tick) % (ulong)Limits.UpkeepPeriod == 0 && ProximityZoneA(b) != 0)
         {
             UpgradeLowestSoldier(policy, g);
             ReplaceSoldiers(b);
         }
-        if (m.Garrison.Count == 0 && b.Orders.Count != 0 && ++m.UnconnectedTicks % UnconnectedPeriod == 0
+        if (m.Garrison.Count == 0 && b.Orders.Count != 0 && ++m.UnconnectedTicks % Limits.UnconnectedMessagePeriod == 0
             && Village.GetSupplyStatus(b, b.Orders[0].Good) == 1)
             Village.PostMilitaryMessage(b.Owner, "!Building is not connected", b, refresh: true);
     }
@@ -436,7 +424,8 @@ public sealed class Garrisons : MilitaryPart
     }
 
     /// <summary>
-    /// <c>Military::ReplaceSoldiers</c> S 00560110: per garrison soldier at or below half its health (<c>max / 2</c>, S 0065da50) for
+    /// <c>Military::ReplaceSoldiers</c> S 00560110: per garrison soldier at or below half its health (<c>max / 2</c>, S 0065da50; the divisor
+    /// <see cref="MilitaryLimitsSection.ReplacementHealthDivisor"/>) for
     /// which <see cref="IsPairedSettlerTypeEqualSoldierType"/> is false: a pending promotion order without pairing is dissolved
     /// first (<c>HasUnpairedUpgradeOrder</c> S 00659390), then an idle soldier gets the same good ordered through slot 2.
     /// </summary>
@@ -444,7 +433,7 @@ public sealed class Garrisons : MilitaryPart
     {
         foreach (var s in GarrisonOf(b).ToArray())
         {
-            if (s.HitPoints > s.MaxHealth / 2 || IsPairedSettlerTypeEqualSoldierType(s)) continue;
+            if (s.HitPoints > s.MaxHealth / Limits.ReplacementHealthDivisor || IsPairedSettlerTypeEqualSoldierType(s)) continue;
             if (!s.PairedSoldier.IsValid && !s.OrderBuilding.IsValid && s.Order is { SoldierSlot: 0 }) UnlinkOrderAndPairing(s);
             if (IsIdleInBuilding(s)) CreateSoldierOrder(b, 2, s, s.Profession);
         }
@@ -568,7 +557,7 @@ public sealed class Garrisons : MilitaryPart
         int count;
         if (VillageSystem.IsHeadquartersType(b.Definition)) count = StoredSoldiers(b);
         else count = GarrisonOf(b).Count(s => IsPresentInBuilding(s, true));
-        if (count > FlagSoldierCap) count = FlagSoldierCap;
+        if (count > Limits.FlagSoldierCap) count = Limits.FlagSoldierCap;
         int zone = ProximityZoneA(b);
         if (count == b.ViewFlagSoldiers && zone == b.ViewZone) return;
         b.ViewFlagSoldiers = count;

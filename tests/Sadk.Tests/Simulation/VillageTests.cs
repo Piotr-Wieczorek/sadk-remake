@@ -553,7 +553,7 @@ public sealed class VillageTests
         Assert.True(run.World.Execute(new ToggleGoodFlag(store.Id.Value, unchecked((int)PlankId)), 0).Accepted);
         Assert.True(store.GoodFlags[plank]);
         Assert.Empty(store.NeedGoods);
-        while (!BuildingTimings.IsStockKeepingTick(run.World.Tick + 1, (ulong)store.Id.Value))
+        while (!BuildingTimings.IsStockKeepingTick(run.World.Tick + 1, (ulong)store.Id.Value, 30))
         {
             run.Tick();
             Assert.Empty(store.NeedGoods);

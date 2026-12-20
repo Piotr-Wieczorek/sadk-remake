@@ -80,8 +80,8 @@ public sealed class ExpansionSystem
     internal void Update(uint t)
     {
         if (!player.ExpansionEnabled) return;
-        if (t % 211 == 0) Expedition.UpdateShipRoutes(player);
-        if (t % 29 != 0) return;
+        if (AiPlayer.Due(t, player.Periods.ShipRoutes)) Expedition.UpdateShipRoutes(player);
+        if (!AiPlayer.Due(t, player.Periods.Expansion)) return;
         if (Source == 0)
         {
             float best = float.MaxValue;

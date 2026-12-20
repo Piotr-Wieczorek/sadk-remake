@@ -404,11 +404,12 @@ public sealed partial class ResourceSystem
     /// §3.9 "Planting"): breadth-first from the building's anchor through walkable cells the player explored, collecting the
     /// cells within <paramref name="radius"/> where <see cref="CanPlaceDepositWithClearance"/> holds for <paramref name="type"/>,
     /// into <paramref name="candidates"/> in visiting order. True only when the search was stopped (11 candidates, or a
-    /// visited cell farther than <c>radius + 4</c>); an exhausted area gives false whatever it collected.
+    /// visited cell farther than <c>radius + 4</c>: <see cref="GathererLimitsSection.PlantingCandidates"/>,
+    /// <see cref="GathererLimitsSection.PlantingOverreach"/>); an exhausted area gives false whatever it collected.
     /// </summary>
     public bool FindEmptyPlaces(MapPos anchor, int radius, DepositDef type, int player, List<MapPos> candidates)
     {
-        var search = new EmptyPlaceSearch(Map, this, anchor, radius, type, player, candidates);
+        var search = new EmptyPlaceSearch(Map, this, anchor, radius, type, player, candidates, Config.Gatherers);
         return Flood.Run(MapGrid.Of(anchor), search);
     }
 

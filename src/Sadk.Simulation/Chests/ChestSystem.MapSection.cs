@@ -96,7 +96,7 @@ public sealed partial class ChestSystem : IMapSectionSource
 
     /// <summary>
     /// A new game's chests of the map, after its buildings and before a network match distributes its own: in the section's order,
-    /// each as <c>logic.map_createChest</c> makes one (S 005ad740: <see cref="AddChest"/> S 0052d560,
+    /// each as <c>logic.map_createChest</c> makes one (S 005ad740: <see cref="AddChest(int, MapPos)"/> S 0052d560,
     /// <see cref="Chest.SetContentGood"/> S 005391e0). One under a building, or on another's cell, is left out.
     /// </summary>
     void PlaceMapChests(WorldBuild? build)

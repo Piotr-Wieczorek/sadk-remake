@@ -1150,3 +1150,80 @@ kind of conversion job (`ConversionKinds.Registry`) or an ignore rule (`Conversi
 Release note: a mod adds an extension to a kind (`AssetKinds.AddExtension`), says what Godot gets for its own kind of
 asset through `ResourceLoader.Load("vfs://…")` (`VfsResourceFactories.Registry`), and reads elements of its own from the
 settings files (`GameSettingsSections.Registry`, `rc.GameSettings().Section<T>(name)`).
+
+**The executable's constants as data** (api-19 of the mod API review, docs/remake/mod-api.md M1 "defaults as data"; a break in
+source for a mod that read the military's constants as `const`s or the zone by the static call):
+
+- `const System.Int32 Core.Game.Military.Garrisons.NearLimit = 19`, `const System.Int32 Core.Game.Military.Garrisons.MediumLimit = 24`,
+  `const System.Int32 Core.Game.Military.Garrisons.ReleaseCooldown = 10`, `const System.Int32 Core.Game.Military.Garrisons.UpkeepPeriod = 20`,
+  `const System.Int32 Core.Game.Military.Garrisons.UnconnectedPeriod = 600`, `const System.Int32 Core.Game.Military.Garrisons.FlagSoldierCap = 10`
+  The values are the military configuration's: `MilitaryConfigDef.Limits` (`MilitaryLimitsSection`: `NearZone`, `MediumZone`,
+  `ReleaseCooldown`, `UpkeepPeriod`, `UnconnectedMessagePeriod`, `FlagSoldierCap`), the executable's values by default; read
+  them from the match's config (`military.Config.Limits`), change them in the data stage
+  (`<Update kind="config" key="military"><Limits UpkeepPeriod="10"/></Update>`).
+- `static System.Int32 Core.Game.Military.Garrisons.Zone(System.Int32 distance)`
+  `garrisons.Zone(distance)` (an instance method: the match's limits) or `Garrisons.Zone(limits, distance)`.
+- `Core.Game.Logic.Ticker Core.Game.Village.Building.Ticker { get; }`
+  The same property with an `init` accessor: a placed building's ticker takes the game configuration's
+  `Buildings.WorkerTickerPeriod`.
+- Unmarked, removed: `EnemyDistances.Period`, `EnemyDistances.Countdown`'s initial `Period`, `GarrisonAllocation.Period`,
+  `PathLengthCache.Lifetime`, `FightAssigner.ScoreHealth`, `.ScoreDistance`, `.ScoreInBuilding`, `AttackDispatch.SeaReach`,
+  `SoldierJobs.StrikePauseRandom` (`MilitaryConfigDef.Limits`); `SearchScholarDiggingPosition.Radius`,
+  `DigForResources.Duration`, `GoDigging.Digs`, `GoDigging.FoundResourceMessageDistance`, `VillageGathererJobs.FellingTtlMargin`,
+  the planters' search limits (`GameConfigDef.Gatherers`); `BuildingTimings.WorkerTickerPeriod`, `.SpawnCooldown`,
+  `.StockKeepingPeriod`, `.NewWorkerTicker` (`GameConfigDef.Buildings`; `BuildingTimings.IsStockKeepingTick` takes the
+  period); `ProductionRules.AnimalBreedingLimit` (`GameConfigDef.Animals.BreedingBlockLimit`; `ProductionRules.CanStart`
+  takes the limit). `FightAssigner.Score` is public.
+
+Release note: the military's, the gatherers', the homes', the buildings' and the animals' constants of the executable are
+data a mod changes in XML (`MilitaryConfigDef.Limits`, `GameConfigDef.Gatherers`, `.Settlers`, `.Buildings`, `.Animals`,
+`AnimalDef.Limits`), and so are a computer-player profile's periods of work and build-order stages (`AiProfileDef.Periods`,
+`.BuildOrder`); a section at the executable's values stays out of the registry checksum (`[OmitWhenDefault]`).
+
+**Statistics series are a kind** (api-16 of the mod API review, docs/remake/mods.md §14.6; a break in source for a mod with a
+statistics category):
+
+- `type abstract class Core.Game.Statistics.StatisticCategory : Sadk.Engine.Simulation.SimSystem` and its members
+  `System.Collections.Generic.List<System.Int32>[] Core.Game.Statistics.StatisticCategory.Samples [Saved()]`,
+  `System.Int32 Core.Game.Statistics.StatisticCategory.LatestValue(System.Int32 player)`,
+  `override System.Void Core.Game.Statistics.StatisticCategory.Update()`, `protected Core.Game.Statistics.StatisticCategory.ctor()`,
+  `protected abstract System.Int32 Core.Game.Statistics.StatisticCategory.Sample(System.Int32 player)`,
+  `virtual System.Int32 Core.Game.Statistics.StatisticCategory.Phase { get; }`
+  A statistics series is a kind (`statistics.series`): a class derived from `StatisticSeriesKind` with
+  `[SlotImplementation("<name>")]` (not a system), an `Id` of 8 or more, its `Phase`, and
+  `protected override int Sample(World world, int player)`. Its samples are kept beside the original's eight
+  (`IStatisticsView.Series(player, id)`, `IStatisticsView.LatestValue(player, id)`), saved in the statistics records' tail.
+- `type sealed record Core.Game.Statistics.StatisticCategorySampled : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Core.Game.Statistics.StatisticCategorySampled>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>`
+  and its members `Core.Game.Statistics.StatisticCategorySampled.ctor(System.String Category, System.Int32 Player, System.Int32 Value)`,
+  `System.Int32 Core.Game.Statistics.StatisticCategorySampled.Player { get; init; }`,
+  `System.Int32 Core.Game.Statistics.StatisticCategorySampled.Value { get; init; }`,
+  `System.String Core.Game.Statistics.StatisticCategorySampled.Category { get; init; }`,
+  `override System.Type Core.Game.Statistics.StatisticCategorySampled.EqualityContract { protected get; }`
+  A mod's sample is a `StatisticsSampled` with the series' id, as the base game's.
+- `System.Collections.Generic.IEnumerable<Core.Game.Statistics.StatisticCategory> Core.Game.Statistics.StatisticsSystem.Categories { get; }`
+  `StatisticsSystem.Series` (every series of the match, the base game's eight first), `StatisticsSystem.SeriesOf(id)`.
+- Behaviour, no line changed: `IStatisticsView.Series` and `.LatestValue` take a series' id, a mod's from 8 (before: 0..7 only).
+- Unmarked: `PlayerStatistics.SeriesCount` is the record's count of series (an instance property, before a static 8);
+  `PlayerStatistics.CommitSamplePeriod` commits the histories only (the kills are appended by the statistics right after, as
+  the series sampled at the commit); `PlayerStatistics.Save` and `.Load` take the player slot and the match's series.
+
+Release note: the statistics series are an open kind: a mod adds one (`IStatisticSeries`, `StatisticSeriesKind`, an id of 8 or
+more) and the statistics sample, keep, save and announce it beside the original's eight; the statistics screen draws the
+eight.
+
+**Projectile ends are a kind** (api-16 of the mod API review, docs/remake/mods.md §14.6; additions, source compatible).
+
+- Behaviour, no line changed: a projectile lands by its target's end (`IProjectileEnd`, registry `military.projectileEnd`):
+  the base game's three are the original's target kinds 0..2 and land as before; a kind no end has lands as a position.
+
+Release note: a mod adds what a projectile does where it lands (`IProjectileEnd`, `ProjectileEndKind`, an id of 3 or more)
+and shoots with it from a building at a cell (`ProjectileList.ShootAt(source, cell, damage, type, end)`).
+
+**Chest contents are a kind** (api-16 of the mod API review, docs/remake/mods.md §14.6; additions, source compatible).
+
+- Behaviour, no line changed: `OriginalChestOpened` (`chests.opened`) asks the chest's content to pay itself
+  (`IChestContent.Open`; goods into the headquarters as before); `ChestSystem.AddChest(int, MapPos)` throws for a kind no
+  content of the match has; a save whose chest names such a kind is refused.
+
+Release note: a mod adds what a chest gives (`IChestContent`, `ChestContentKind`, an id of 2 or more) and places a chest with
+it (`ChestSystem.AddChest(name, cell)`).

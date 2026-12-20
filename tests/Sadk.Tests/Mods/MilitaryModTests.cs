@@ -275,7 +275,7 @@ public sealed class MilitaryModTests : IDisposable
         int wanted = military.Garrisons.WantedGarrison(b);
         Assert.True(wanted > wantedBefore, $"wanted {wanted}, before {wantedBefore}");
         var host = MatchKit.Host(world);
-        host.Step(30 * (GarrisonAllocation.Period + 1));
+        host.Step(30 * (military.Config.Limits.GarrisonAllocationPeriod + 1));
         Assert.Equal(wanted, b.Military.Garrison.Count + b.Orders.Count);
         var tribe = military.Garrisons.TribeOf(0)!;
         int levelZero = b.Military.Garrison.Count(id => military.SoldierById(id) is { } s && military.LevelOf(s) == 0)
@@ -458,7 +458,7 @@ public sealed class MilitaryModTests : IDisposable
         var s = Renderer.BaseSelection.Selection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
             c => world.Execute(c, 0).Accepted);
         var host = MatchKit.Host(world);
-        host.Step(GarrisonAllocation.Period + 1);
+        host.Step(world.System<MilitarySystem>().Config.Limits.GarrisonAllocationPeriod + 1);
         Assert.True(s.SelectAt(b.Cell));
         Assert.Equal(SelectionKind.TerritoryBuilding, s.Kind);
         MilitaryBoxPart Read() =>

@@ -59,7 +59,7 @@ public sealed class DestructionSystem
     /// </summary>
     internal void Update(uint t)
     {
-        if (t % 41 == 0)
+        if (AiPlayer.Due(t, player.Periods.Demolition))
         {
             AiBuilding? next = null;
             foreach (var (id, b) in player.Buildings)
@@ -76,7 +76,7 @@ public sealed class DestructionSystem
             BuildingCursor = next.Id.Value + 1;
             if (!next.IsMilitary && !next.IsDepot && !next.IsConsumer && !next.IsCasern && !next.IsKind9 && CanDemolish(next)) Demolish(next);
         }
-        else if (t % 59 == 0)
+        else if (AiPlayer.Due(t, player.Periods.CellDemolition))
         {
             foreach (var cell in player.Cells.All.ToList())
             {

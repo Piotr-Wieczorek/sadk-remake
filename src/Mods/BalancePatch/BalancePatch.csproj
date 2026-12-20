@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- balance-patch: new values for buildings, soldiers and sacrifices (data/data-updates.lua, defs/) and a wider search for the
-       scholars' digging (ScholarRadius.cs). Simulation only, without Godot. -->
+       scholars' digging (defs/gatherers.xml); its assembly holds only the entry point. Simulation only, without Godot. -->
   <PropertyGroup>
     <ModId>balance-patch</ModId>
     <RootNamespace>BalancePatch</RootNamespace>

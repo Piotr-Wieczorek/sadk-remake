@@ -62,6 +62,10 @@ public class GameConfigDef : Def
     {
         base.Validate(ctx);
         if (!(ConstructTime >= 0f)) ctx.Error($"ConstructTime (cfg_setConstructTime) is {ConstructTime}: it must be 0 or more");
+        Gatherers.Check(ctx);
+        Settlers.Check(ctx);
+        Buildings.Check(ctx);
+        Animals.Check(ctx);
     }
 
     /// <summary>
@@ -138,6 +142,192 @@ public class GameConfigDef : Def
     /// <c>cfg_setChestOwningTime</c>: ticks; default 3000; not set by the data (logic-core.md §6).
     /// </summary>
     public int ChestOwningTime { get => chestOwningTime; set => Set(ref chestOwningTime, value); }
+
+    /// <summary>
+    /// The gatherers' constants the executable keeps in its code (settlers-jobs.md), its values as defaults: left out of the
+    /// registry checksum while they are the executable's.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    [OmitWhenDefault]
+    public GathererLimitsSection Gatherers { get; } = new();
+
+    /// <summary>
+    /// The settlers' and homes' constants of the executable (settlers-jobs.md §6), its values as defaults.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    [OmitWhenDefault]
+    public SettlerLimitsSection Settlers { get; } = new();
+
+    /// <summary>
+    /// The buildings' timings of the executable (village-buildings.md §3.2), its values as defaults.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    [OmitWhenDefault]
+    public BuildingTimingsSection Buildings { get; } = new();
+
+    /// <summary>
+    /// The animals' shared constants of the executable (map-resources.md §3.10), its values as defaults; an animal type's own
+    /// are <c>AnimalDef.Limits</c>.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    [OmitWhenDefault]
+    public AnimalScheduleSection Animals { get; } = new();
+}
+
+/// <summary>
+/// The gatherers' constants of the executable (settlers-jobs.md; docs/remake/mod-api.md M1, "defaults as data"): each field's
+/// initial value is the original's, with the address that holds it. A mod changes them in the data stage
+/// (<c>&lt;Update kind="config" key="game"&gt;&lt;Gatherers DigsPerStart="5"/&gt;&lt;/Update&gt;</c>).
+/// </summary>
+[ModApi(Since = "0.4")]
+public class GathererLimitsSection : DefSection
+{
+    int digSearchRadius = 5, digsPerStart = 10, foundResourceMessageDistance = 7, fellingTtlMargin = 5, plantingCandidates = 11;
+    int plantingOverreach = 4;
+    float digDuration = 80.0f;
+
+    /// <summary>
+    /// The radius in which a geologist looks for a place to dig (<c>SearchScholarDiggingPosition</c>, the constant S 007794b0
+    /// passes); default 5.
+    /// </summary>
+    public int DigSearchRadius { get => digSearchRadius; set => Set(ref digSearchRadius, value); }
+
+    /// <summary>
+    /// The ticks of one dig (<c>DigForResources</c>, <c>80.0f</c> at S 0077e840); default 80.
+    /// </summary>
+    public float DigDuration { get => digDuration; set => Set(ref digDuration, value); }
+
+    /// <summary>
+    /// The digs a geologist's start allows before he walks home (<c>GoDigging::Start</c> S 0077b170); default 10.
+    /// </summary>
+    public int DigsPerStart { get => digsPerStart; set => Set(ref digsPerStart, value); }
+
+    /// <summary>
+    /// The distance below which a find refreshes a listed <c>!Found Resource</c> message of the same good instead of adding one
+    /// (the <c>maxDist</c> 7 that <c>PlaceResourceSignAndNotify</c> S 0077b2f0 pushes at 0077b430 for
+    /// <c>PlayerMessages_FindNearWithArgForPlayer</c> S 005c01f0); default 7.
+    /// </summary>
+    public int FoundResourceMessageDistance { get => foundResourceMessageDistance; set => Set(ref foundResourceMessageDistance, value); }
+
+    /// <summary>
+    /// The ticks a felled tree's time-to-live runs beyond the work's duration (<c>Working::Start</c> S 0077eda0:
+    /// <c>trunc(duration) + 5</c>); default 5.
+    /// </summary>
+    public int FellingTtlMargin { get => fellingTtlMargin; set => Set(ref fellingTtlMargin, value); }
+
+    /// <summary>
+    /// The candidate cells a planter's search collects before it stops (S 0077e660); default 11, at least 1.
+    /// </summary>
+    public int PlantingCandidates { get => plantingCandidates; set => Set(ref plantingCandidates, value); }
+
+    /// <summary>
+    /// How far beyond the working radius a planter's search runs before it stops (S 0077e660); default 4.
+    /// </summary>
+    public int PlantingOverreach { get => plantingOverreach; set => Set(ref plantingOverreach, value); }
+
+    internal void Check(ValidationContext ctx)
+    {
+        foreach (var (name, value) in new[] { (nameof(DigSearchRadius), DigSearchRadius), (nameof(DigsPerStart), DigsPerStart),
+            (nameof(FoundResourceMessageDistance), FoundResourceMessageDistance), (nameof(PlantingCandidates), PlantingCandidates),
+            (nameof(PlantingOverreach), PlantingOverreach) })
+            if (value < 0) ctx.Error($"Gatherers.{name} is {value}: it must be 0 or more");
+        if (!(DigDuration >= 0f)) ctx.Error($"Gatherers.DigDuration is {DigDuration}: it must be 0 or more");
+    }
+}
+
+/// <summary>
+/// The settlers' and homes' constants of the executable (settlers-jobs.md §6; docs/remake/mod-api.md M1, "defaults as data"),
+/// each field's initial value the original's.
+/// </summary>
+[ModApi(Since = "0.4")]
+public class SettlerLimitsSection : DefSection
+{
+    int strayRetries = 0x1a, strayDamage = 1;
+
+    /// <summary>
+    /// The strays a settler without a home makes before it gives up (<c>LeaveMap</c> S 00776bd0, step 0x19: <c>CMP 0x1a</c>);
+    /// default 26.
+    /// </summary>
+    public int StrayRetries { get => strayRetries; set => Set(ref strayRetries, value); }
+
+    /// <summary>
+    /// The life points a homeless soldier loses per stray (S 00776bd0); default 1.
+    /// </summary>
+    public int StrayDamage { get => strayDamage; set => Set(ref strayDamage, value); }
+
+    internal void Check(ValidationContext ctx)
+    {
+        if (StrayRetries < 0) ctx.Error($"Settlers.StrayRetries is {StrayRetries}: it must be 0 or more");
+    }
+}
+
+/// <summary>
+/// The buildings' timings of the executable (village-buildings.md §3.2; docs/remake/mod-api.md M1, "defaults as data"), each
+/// field's initial value the original's.
+/// </summary>
+[ModApi(Since = "0.4")]
+public class BuildingTimingsSection : DefSection
+{
+    int workerTickerPeriod = 100, spawnCooldown = 10, stockKeepingPeriod = 30;
+
+    /// <summary>
+    /// The period of a new building's worker-request ticker (<c>Building</c> ctor, <c>Ticker(100)</c>; S 0055d980, S 0055c8b0,
+    /// S 0055d4e0): it fires on every <c>n + 1</c>th update; a building keeps the period it was made with (the ticker saves it).
+    /// Default 100.
+    /// </summary>
+    public int WorkerTickerPeriod { get => workerTickerPeriod; set => Set(ref workerTickerPeriod, value); }
+
+    /// <summary>
+    /// The ticks after a settler leaves a building before the next may (<c>ConsumeSettlerGood</c> S 00564360); default 10.
+    /// </summary>
+    public int SpawnCooldown { get => spawnCooldown; set => Set(ref spawnCooldown, value); }
+
+    /// <summary>
+    /// The period of a finished store's or barracks' stock keeping (S 00563f40: <c>(tick + unique) mod 30</c>); default 30, at
+    /// least 1.
+    /// </summary>
+    public int StockKeepingPeriod { get => stockKeepingPeriod; set => Set(ref stockKeepingPeriod, value); }
+
+    internal void Check(ValidationContext ctx)
+    {
+        if (WorkerTickerPeriod < 1) ctx.Error($"Buildings.WorkerTickerPeriod is {WorkerTickerPeriod}: it must be 1 or more");
+        if (StockKeepingPeriod < 1) ctx.Error($"Buildings.StockKeepingPeriod is {StockKeepingPeriod}: it must be 1 or more");
+        if (SpawnCooldown < 0) ctx.Error($"Buildings.SpawnCooldown is {SpawnCooldown}: it must be 0 or more");
+    }
+}
+
+/// <summary>
+/// The animals' shared constants of the executable (map-resources.md §3.10; docs/remake/mod-api.md M1, "defaults as data"),
+/// each field's initial value the original's.
+/// </summary>
+[ModApi(Since = "0.4")]
+public class AnimalScheduleSection : DefSection
+{
+    int roamSearchesPerTick = 2, breedingBlockLimit = 0x13, spawnBlockLimit = 4;
+
+    /// <summary>
+    /// An animal-breeding building (working mode 10) starts a cycle only while at most this many animals have their home in
+    /// the 16 × 16 block of its anchor (<c>NVillage::Production::CanStartProduction</c> S 00565bd0: <c>0x13 &lt; count</c>);
+    /// default 19.
+    /// </summary>
+    public int BreedingBlockLimit { get => breedingBlockLimit; set => Set(ref breedingBlockLimit, value); }
+
+    /// <summary>
+    /// A spawn point makes an animal only while at most this many animals have their home in its 16 × 16 block
+    /// (<c>AnimalAreas::IsCrowdedAt</c> S 00542440, from <c>SpawnAnimal::Spawn</c> S 00538f40); default 4.
+    /// </summary>
+    public int SpawnBlockLimit { get => spawnBlockLimit; set => Set(ref spawnBlockLimit, value); }
+
+    /// <summary>
+    /// The roam searches the animals may start in one tick (<c>Animal::Update</c> S 005420c0: a search is started only while
+    /// fewer than 2 ran this tick); default 2.
+    /// </summary>
+    public int RoamSearchesPerTick { get => roamSearchesPerTick; set => Set(ref roamSearchesPerTick, value); }
+
+    internal void Check(ValidationContext ctx)
+    {
+        if (RoamSearchesPerTick < 0) ctx.Error($"Animals.RoamSearchesPerTick is {RoamSearchesPerTick}: it must be 0 or more");
+    }
 }
 
 /// <summary>
@@ -179,6 +369,14 @@ public class MilitaryConfigDef : Def
     public int HealthExchangeDistance { get => healthExchangeDistance; set => Set(ref healthExchangeDistance, value); }
 
     /// <summary>
+    /// The military's constants the executable keeps in its code (military.md §3), with its values as defaults: left out of
+    /// the registry checksum while they are the executable's.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    [OmitWhenDefault]
+    public MilitaryLimitsSection Limits { get; } = new();
+
+    /// <summary>
     /// <c>MilitaryConfig::SetSoldierId</c> S 00554290 (§3.3): stores the soldier good, caches its health <b>as it is now</b>
     /// (a later <c>gp_setHealth</c> does not update it), and raises the tribe's maximum level of the kind.
     /// </summary>
@@ -203,6 +401,118 @@ public class MilitaryConfigDef : Def
             for (int kind = 0; kind < SoldierKinds.Count; kind++)
                 if (!SoldierKinds[kind].Levels[0].Soldier.ContainsKey(Ref<TribeDef>.To(t)))
                     ctx.Warning($"tribe '{t.Key}' has no level 0 soldier of kind {kind}");
+        Limits.Check(ctx);
+    }
+}
+
+/// <summary>
+/// The military's constants of the executable (military.md §3; docs/remake/mod-api.md M1, "defaults as data"): each field's
+/// initial value is the original's, with the address that holds it. A mod changes them in the data stage
+/// (<c>&lt;Update kind="config" key="military"&gt;&lt;Limits UpkeepPeriod="10"/&gt;&lt;/Update&gt;</c>); the section enters the
+/// registry checksum only then.
+/// </summary>
+[ModApi(Since = "0.4")]
+public class MilitaryLimitsSection : DefSection
+{
+    int nearZone = 19, mediumZone = 24, releaseCooldown = 10, upkeepPeriod = 20, unconnectedMessagePeriod = 600, flagSoldierCap = 10;
+    int replacementHealthDivisor = 2, enemyDistancePeriod = 10, garrisonAllocationPeriod = 20, pathLengthLifetime = 111;
+    int targetScoreHealth = 100, targetScoreDistance = 50, targetScoreInBuilding = 100, seaReach = 24, strikePauseRandom = 10;
+
+    /// <summary>
+    /// The enemy distance below which a building is in the near zone 2 (<c>ClassifyIndex_0_1_2</c> S 00553f20: <c>CMP 0x13</c>);
+    /// default 19.
+    /// </summary>
+    public int NearZone { get => nearZone; set => Set(ref nearZone, value); }
+
+    /// <summary>
+    /// The enemy distance up to which a building is in the medium zone 1, farther the far zone 0 (S 00553f20: <c>CMP 0x18</c>);
+    /// default 24.
+    /// </summary>
+    public int MediumZone { get => mediumZone; set => Set(ref mediumZone, value); }
+
+    /// <summary>
+    /// The ticks between two soldiers leaving a building (<c>Military::ReleaseSoldier</c> S 0055fc40,
+    /// <c>StartSoldierLeaveCooldown</c> S 0055fc30); default 10.
+    /// </summary>
+    public int ReleaseCooldown { get => releaseCooldown; set => Set(ref releaseCooldown, value); }
+
+    /// <summary>
+    /// The period of a military building's promotion and replacement upkeep (<c>Military::Update</c> S 005609b0:
+    /// <c>(tick + unique) mod 0x14</c>); default 20, at least 1.
+    /// </summary>
+    public int UpkeepPeriod { get => upkeepPeriod; set => Set(ref upkeepPeriod, value); }
+
+    /// <summary>
+    /// The period of the "not connected" message of a building without garrison and with open orders (S 005609b0); default 600,
+    /// at least 1.
+    /// </summary>
+    public int UnconnectedMessagePeriod { get => unconnectedMessagePeriod; set => Set(ref unconnectedMessagePeriod, value); }
+
+    /// <summary>
+    /// The soldiers a headquarters shows and sends at its flag at most (S 0055fd40); default 10.
+    /// </summary>
+    public int FlagSoldierCap { get => flagSoldierCap; set => Set(ref flagSoldierCap, value); }
+
+    /// <summary>
+    /// A garrison soldier is replaced at or below its health divided by this (<c>Military::ReplaceSoldiers</c> S 00560110 over
+    /// <c>max / 2</c>, S 0065da50); default 2, at least 1.
+    /// </summary>
+    public int ReplacementHealthDivisor { get => replacementHealthDivisor; set => Set(ref replacementHealthDivisor, value); }
+
+    /// <summary>
+    /// The countdown of the buildings' enemy distances: a pass every <c>n + 1</c>th update (<c>Distances::UpdateBuildingEnemyDistances</c>
+    /// S 00574e40); default 10.
+    /// </summary>
+    public int EnemyDistancePeriod { get => enemyDistancePeriod; set => Set(ref enemyDistancePeriod, value); }
+
+    /// <summary>
+    /// The countdown of the garrisons' allocation: a pass every <c>n + 1</c>th update (<c>Allocation::Update</c> S 00574a00:
+    /// <c>0x14</c>); default 20.
+    /// </summary>
+    public int GarrisonAllocationPeriod { get => garrisonAllocationPeriod; set => Set(ref garrisonAllocationPeriod, value); }
+
+    /// <summary>
+    /// The ticks a cached path length of an attack lives (<c>MilitaryAttack_GetCachedPathLength</c> S 00575b70: <c>0x6f</c>);
+    /// default 111.
+    /// </summary>
+    public int PathLengthLifetime { get => pathLengthLifetime; set => Set(ref pathLengthLifetime, value); }
+
+    /// <summary>
+    /// The weight of a candidate's life ratio in a fight's target score (<c>MilitaryFightAssign_PickBestTargetInGroup</c>
+    /// S 00577340: <c>life × 100 / health</c>); default 100.
+    /// </summary>
+    public int TargetScoreHealth { get => targetScoreHealth; set => Set(ref targetScoreHealth, value); }
+
+    /// <summary>
+    /// The weight of a candidate's distance in the target score (S 00577340, S 00577420); default 50.
+    /// </summary>
+    public int TargetScoreDistance { get => targetScoreDistance; set => Set(ref targetScoreDistance, value); }
+
+    /// <summary>
+    /// The distance a candidate inside a building counts beyond its own in the target score (S 00577340); default 100.
+    /// </summary>
+    public int TargetScoreInBuilding { get => targetScoreInBuilding; set => Set(ref targetScoreInBuilding, value); }
+
+    /// <summary>
+    /// An attack by sea reaches a building when the attacker's harbour lies closer than this to it (<c>CMP EAX,0x18; JL</c> at
+    /// S 00575dab); default 24.
+    /// </summary>
+    public int SeaReach { get => seaReach; set => Set(ref seaReach, value); }
+
+    /// <summary>
+    /// The random part of a soldier's pause after a strike, <c>rand % n</c> on the good's attack wait time (<c>MOV ECX,0xa; IDIV</c>
+    /// at S 0065a1e1); default 10, at least 1.
+    /// </summary>
+    public int StrikePauseRandom { get => strikePauseRandom; set => Set(ref strikePauseRandom, value); }
+
+    internal void Check(ValidationContext ctx)
+    {
+        foreach (var (name, value) in new[] { (nameof(UpkeepPeriod), UpkeepPeriod), (nameof(UnconnectedMessagePeriod), UnconnectedMessagePeriod),
+            (nameof(ReplacementHealthDivisor), ReplacementHealthDivisor), (nameof(StrikePauseRandom), StrikePauseRandom) })
+            if (value < 1) ctx.Error($"Limits.{name} is {value}: it must be 1 or more");
+        foreach (var (name, value) in new[] { (nameof(EnemyDistancePeriod), EnemyDistancePeriod), (nameof(GarrisonAllocationPeriod), GarrisonAllocationPeriod),
+            (nameof(PathLengthLifetime), PathLengthLifetime), (nameof(ReleaseCooldown), ReleaseCooldown), (nameof(FlagSoldierCap), FlagSoldierCap) })
+            if (value < 0) ctx.Error($"Limits.{name} is {value}: it must be 0 or more");
     }
 }
 

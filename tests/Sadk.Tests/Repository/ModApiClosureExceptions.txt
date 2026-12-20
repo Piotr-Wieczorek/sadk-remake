@@ -140,6 +140,9 @@ Core.Game.Settlers.VillageWorkerJobs
 Core.Game.Settlers.Worker
 Core.Game.Settlers.WorkerMovies
 
+# not reviewed: named by marked members in Core.Game.Statistics; the API round of that area marks each or closes it with a reason
+Core.Game.Statistics.StatisticsSystem
+
 # not reviewed: named by marked members in Core.Game.Transport; the API round of that area marks each or closes it with a reason
 Core.Game.Transport.FreePackage
 Core.Game.Transport.ITransportVillage

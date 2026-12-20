@@ -23,13 +23,13 @@ public sealed class GeologistMessageTests(ITestOutputHelper output)
     static MessagePosted Find(int x, int y, string good = "Coal") =>
         new(0, "!Found Resource", 2, new MapPos(x, y))
         {
-            Args = new[] { good }, Refresh = true, RefreshDistance = GoDigging.FoundResourceMessageDistance,
+            Args = new[] { good }, Refresh = true, RefreshDistance = 7,
         };
 
     [Fact]
     public void FindsOfOneGroupRaiseOneMessageAndAnotherGroupAnother()
     {
-        Assert.Equal(7, GoDigging.FoundResourceMessageDistance);
+        Assert.Equal(7, new GameConfigDef().Gatherers.FoundResourceMessageDistance);    // S 0077b2f0 pushes 7
         var store = new MessageStore();
         var first = store.Post(Find(40, 40));
         // cells of the same deposit: each within 6 of the first find's cell refreshes its message
@@ -113,7 +113,7 @@ public sealed class GeologistMessageTests(ITestOutputHelper output)
         var resources = world.System<ResourceSystem>();
         var cell = HexGrid.Spiral(castle.Cell, 14).FirstOrDefault(c => HexGrid.Distance(c, castle.Cell) >= 4
             && world.System<MapSystem>().Query.CanPlaceBuildingTypeAt(def, c, 0)
-            && resources.FindDigPlace(HexGrid.Step(c, 1), SearchScholarDiggingPosition.Radius, 0, new List<MapPos>()), MapPos.None);
+            && resources.FindDigPlace(HexGrid.Step(c, 1), 5, 0, new List<MapPos>()), MapPos.None);
         if (cell.IsNone) return null;
         Assert.True(world.Execute(new PlaceBuilding(type.OriginalId!.Value, cell.X, cell.Y), 0).Accepted);
         output.WriteLine($"{mapName}: {type.Key} at {cell}");

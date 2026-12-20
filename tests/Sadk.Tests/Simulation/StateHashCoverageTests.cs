@@ -103,8 +103,10 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
             || t.Name is "WalkWorld" or "AStar"    // the movement's services and the searches' scratch
             || t.Name is "FlagSearchStamps"        // the street net's search stamps: a flag's effective mark is hashed, its
                                                    // stamp table and change counter are the searches' bookkeeping
-            || t == typeof(Core.Game.Village.Orders.OrderCategory);   // a kind's resolved entry (mods.md §14.6), fixed
+            || t == typeof(Core.Game.Village.Orders.OrderCategory)    // a kind's resolved entry (mods.md §14.6), fixed
                                                    // for the match as a definition is; an order hashes its category's id
+            || typeof(Sadk.Engine.Registry.DefSection).IsAssignableFrom(t);   // a definition's section (a computer player's
+                                                   // periods, AiPlayer.Periods): registry data, in the registry checksum
 
         /// <summary>
         /// An entity of its own: a field that references one is a link, and the entity's fields are named from its own type.

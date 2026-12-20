@@ -251,7 +251,7 @@ public sealed class StrikeRules : MilitaryPart
     }
 
     /// <summary>
-    /// A hit on a settler that is no soldier (a remake addition for mods, <see cref="ProjectileList.ShootAt"/>): it has no life
+    /// A hit on a settler that is no soldier (a remake addition for mods, <see cref="ProjectileList.ShootAt(Village.Building, Settlers.Settler, int, Sadk.Engine.Content.ProjectileType)"/>): it has no life
     /// points, so a hit with damage kills it through the dying path (<see cref="Settler.Kill"/>), one without (0: a miss, or a
     /// wound a mod counts itself) harms nothing; not while the cinematic flag is set, as <c>Livepoints::Damage</c> S 0065dc20
     /// takes no damage then. No kill is credited (the statistics count soldiers). Returns the damage dealt:

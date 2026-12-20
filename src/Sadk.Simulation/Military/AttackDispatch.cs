@@ -62,12 +62,6 @@ public sealed class AttackDispatch : MilitaryPart
     public const int FalloffFull = 12, FalloffEnd = 24, FalloffBase = 36;
 
     /// <summary>
-    /// The sea branch of <see cref="IsTargetReachable"/> (<see cref="ISeaLink.IsReachableBySea"/>): the own harbour lies closer
-    /// than 24 to the building (<c>CMP EAX,0x18; JL</c> at S 00575dab).
-    /// </summary>
-    public const int SeaReach = 24;
-
-    /// <summary>
     /// <c>falloff(a, b)</c> S 00574fe0: <c>d &gt;= 24</c> → 0, else <c>min(36 − d, 24) / 24</c> (f32); core.game's
     /// <c>military.attackReach</c> (<see cref="OriginalAttackReach"/>), which the counts ask (<see cref="MilitarySystem.AttackReach"/>).
     /// </summary>
@@ -84,7 +78,7 @@ public sealed class AttackDispatch : MilitaryPart
     {
         int w = Map.Width;
         uint key = unchecked((uint)(from.Y * w - 1 + from.X) * 0x10000u + (uint)(to.Y * w - 1 + to.X));
-        return (persistent ? PersistentCache : TransientCache).Get(World.Tick, key, () => PathStepCount(from, to));
+        return (persistent ? PersistentCache : TransientCache).Get(World.Tick, Config.Limits.PathLengthLifetime, key, () => PathStepCount(from, to));
     }
 
     int PathStepCount(MapPos from, MapPos to)

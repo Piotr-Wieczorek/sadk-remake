@@ -94,7 +94,8 @@ public sealed partial class SpawnPointSystem : SimSystem, IEntityProvider
 
     /// <summary>
     /// <c>NLogic::SpawnAnimal::Spawn</c> S 00538f40: only when the 16 × 16 block of the point holds at most 4 animals by home
-    /// (<c>AnimalAreas::IsCrowdedAt</c> S 00542440: crowded above 4; a crowded block draws nothing); <b>one draw</b> picks the type
+    /// (<c>AnimalAreas::IsCrowdedAt</c> S 00542440: crowded above 4, <see cref="AnimalScheduleSection.SpawnBlockLimit"/>; a
+    /// crowded block draws nothing); <b>one draw</b> picks the type
     /// <c>rnd % count</c> of the point's list, the animal is made at the point's cell in state 6
     /// (<see cref="ResourceSystem.SpawnAnimalWalking"/>, one more draw), and the point is announced
     /// (<see cref="SpawnTriggered"/>).
@@ -102,7 +103,7 @@ public sealed partial class SpawnPointSystem : SimSystem, IEntityProvider
     void SpawnAnimal(SpawnPoint s, SpawnPointTypeDef def)
     {
         var resources = World.System<ResourceSystem>();
-        if (resources.AnimalsInBlock(s.Cell) > 4) return;
+        if (resources.AnimalsInBlock(s.Cell) > resources.Config.Animals.SpawnBlockLimit) return;
         uint rnd = World.Random.Next();
         // the original divides by the list's length with no test; the type's validation requires animals in the list
         if (def.UniqueIds.Count == 0) return;
