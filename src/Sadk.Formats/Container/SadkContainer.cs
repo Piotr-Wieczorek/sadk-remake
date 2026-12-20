@@ -74,7 +74,9 @@ public static partial class SadkContainer
     }
 
     // FileCrypt_XorScramble S 006ee6b0: two XOR passes, symmetric.
-    static void XorScramble(byte[] data, byte[] key)
+    static void XorScramble(byte[] data, byte[] key) => XorScramble(data.AsSpan(), key);
+
+    static void XorScramble(Span<byte> data, byte[] key)
     {
         int size = data.Length;
         var rng = new ParkMiller(Crc32.Compute(key));
@@ -88,7 +90,7 @@ public static partial class SadkContainer
         long pos = size > 0 ? rng.Next() % (uint)size : 0;
         long step = (rng.Next() & 0x1FFF) + 0x2000;
         for (; pos < size; pos += step)
-            data[pos] ^= table[(key[pos % 16] ^ pos) % tableLen];
+            data[(int)pos] ^= table[(key[pos % 16] ^ pos) % tableLen];
     }
 
     // Lzss_Decode S 007630a0 (Okumura): 1024-byte ring of spaces, write position 0x3f0, matches of 3-18 bytes.

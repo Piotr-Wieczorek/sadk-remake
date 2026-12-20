@@ -569,6 +569,36 @@ public sealed partial class AiPlayer
     public bool StockHasAll(Dictionary<int, int> set) => set.All(kv => kv.Key == -1 || Stock(kv.Key) >= kv.Value);
 
     /// <summary>
+    /// <see cref="StockHasAll"/> of <see cref="AiData.CostSet"/>(<paramref name="type"/>, <paramref name="times"/>) without the
+    /// set: every good of the two cost lists has in stock its amounts of both lists summed, times <paramref name="times"/>. The
+    /// AI asks it each step of a construction order and of an expansion.
+    /// </summary>
+    public bool StockHasCost(BuildingDef type, int times)
+    {
+        var frame = type.Construction.FrameCost;
+        var cost = type.Construction.Cost;
+        return HasAllOf(frame) && HasAllOf(cost);
+
+        bool HasAllOf(GoodAmountList list)
+        {
+            foreach (var c in list)
+            {
+                int id = AiData.IdOf(c.Good);
+                if (id != -1 && Stock(id) < (AmountOf(frame, id) + AmountOf(cost, id)) * times) return false;
+            }
+            return true;
+        }
+
+        static int AmountOf(GoodAmountList list, int id)
+        {
+            int sum = 0;
+            foreach (var c in list)
+                if (AiData.IdOf(c.Good) == id) sum += c.Amount;
+            return sum;
+        }
+    }
+
+    /// <summary>
     /// The tribe's worker tool (<c>workerToolGoodId</c>, +0xbc).
     /// </summary>
     public int ToolGood => Tribe is { } t ? AiData.IdOf(t.WorkerToolGood) : -1;

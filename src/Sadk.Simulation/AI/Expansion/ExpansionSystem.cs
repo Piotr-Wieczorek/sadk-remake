@@ -214,7 +214,7 @@ public sealed class Expedition
         if (game.Tribe is not { } tribe || !navy.Config.ExpeditionBuilding.TryGetValue((TribeDef)tribe.Definition, out var building)
             || building.Entry?.Definition is not BuildingDef def)
             return;
-        if (!player.StockHasAll(AiData.CostSet(def, 1))) return;
+        if (!player.StockHasCost(def, 1)) return;
         int pi = game.Index;
         var map = player.Map;
         foreach (var cell in player.Cells.All)

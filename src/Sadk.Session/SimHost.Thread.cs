@@ -166,7 +166,8 @@ public sealed partial class SimHost
         foreach (var h in takenLast) Return(h);
         takenNow.Clear();
         takenLast.Clear();
-        while (motionBack.TryDequeue(out var array)) FreeMotion(array);
+        long t = timestamp();
+        while (motionBack.TryDequeue(out var array)) FreeMotion(array, t);
         Volatile.Write(ref waiting, 0);
         published.Clear();
         // the requests still waiting are served, and the reads are live again: no thread publishes (the match's teardown)
@@ -223,7 +224,7 @@ public sealed partial class SimHost
     {
         long asked = Interlocked.Read(ref idleAsked);
         Interlocked.Increment(ref turns);
-        while (motionBack.TryDequeue(out var array)) FreeMotion(array);
+        while (motionBack.TryDequeue(out var array)) FreeMotion(array, t);
         ServeInbox();
         bool stands = paused || held;
         float scale = TimeScaleOver(world.Session.GameSpeed);
@@ -388,7 +389,7 @@ public sealed partial class SimHost
             published.Clear();
             Raise(ref counts.Handovers);
             if (backlog.Count == 0 && Volatile.Read(ref waiting) < options.RecordQueueLimit) Send(h);
-            else KeepBack(h);
+            else KeepBack(h, t);
         }
         // the main thread has taken records since the first was kept back: all of them follow, in order
         if (backlog.Count > 0 && Volatile.Read(ref takes) != backlogTakes)
@@ -407,7 +408,7 @@ public sealed partial class SimHost
         Volatile.Write(ref keptRecords, backlog.Count == 0 ? 0 : backlog.Sum(static h => h.Records.Length));
         Volatile.Write(ref keptSamples, newest.Count);
         RaiseTo(ref counts.KeptBackMost, keptRecords);
-        MeasureMotionOut();
+        TrimMotion(t);
         stamp = s;
     }
 
@@ -421,7 +422,7 @@ public sealed partial class SimHost
     // superseded (a position at a tick nobody will draw) and goes; a sample without a newer one stays in its record (an
     // animal that stopped, a settler that went in). The records that lost samples keep the rest in an array of their own and
     // give their pooled one back at once, so what is kept back holds one sample per entity at most.
-    void KeepBack(Handover h)
+    void KeepBack(Handover h, long t)
     {
         Raise(ref counts.KeepBacks);
         if (backlog.Count == 0) backlogTakes = Volatile.Read(ref takes);
@@ -473,7 +474,7 @@ public sealed partial class SimHost
                     again = false;
                     if (kept.Motion.Length > 1) Raise(ref counts.PoolRebuilds);
                     kept.Motion = kept.Motion.Length == 1 ? Array.Empty<MotionSample[]>() : kept.Motion.Where((_, k) => k != index).ToArray();
-                    FreeMotion(array);
+                    FreeMotion(array, t);
                 }
             }
             // a record thinned before holds an own array already: its samples were copied once more

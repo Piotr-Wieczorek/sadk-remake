@@ -40,10 +40,13 @@ public class TaggedWriter : LittleEndianWriter
     public void Section(string name, int version)
     {
         if (Untagged) return;
-        var bytes = Encoding.ASCII.GetBytes(name);
+        // the name's bytes on the stack (a save writes millions of tags); a long name on the heap
+        int max = Encoding.ASCII.GetMaxByteCount(name.Length);
+        Span<byte> bytes = max <= 256 ? stackalloc byte[256] : new byte[max];
+        int n = Encoding.ASCII.GetBytes(name, bytes);
         Int32(version);
-        UInt32(Crc32.Compute(bytes));
-        UInt32((uint)bytes.Length);
+        UInt32(Crc32.Compute(bytes[..n]));
+        UInt32((uint)n);
     }
 
     /// <summary>

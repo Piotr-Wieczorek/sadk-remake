@@ -35,7 +35,8 @@ public sealed partial class PlayerStatistics
     {
         while (series.Count < count) series.Add(new List<int>());
     }
-    readonly SortedDictionary<RegistryEntry, List<int>> histories = new(GoodOrder.Instance);
+    // a sorted list, read by index: the state hash and the sample period walk it without an enumerator object
+    readonly SortedList<RegistryEntry, List<int>> histories = new(GoodOrder.Instance);
 
     /// <summary>
     /// +0x04: sampled only while set.
@@ -128,8 +129,9 @@ public sealed partial class PlayerStatistics
     /// </summary>
     public void CommitSamplePeriod()
     {
-        foreach (var h in histories.Values)
-            if (h.Count > 0) Append(h, h[^1]);
+        var all = histories.Values;
+        for (int i = 0; i < all.Count; i++)
+            if (all[i] is { Count: > 0 } h) Append(h, h[^1]);
     }
 
     static void Append(List<int> list, int value)

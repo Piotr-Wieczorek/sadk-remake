@@ -411,8 +411,9 @@ public sealed class SimThreadTests
 
     /// <summary>
     /// The motion arrays after the main thread stood still: while it takes nothing, the waiting records hold an array each
-    /// (up to the queue's limit); once it takes again they come back, and when a stretch of turns has passed the free list
-    /// keeps no more than the frames since need, not one array per record that once waited.
+    /// (up to the queue's limit); once it takes again they come back, and when the keep time
+    /// (<see cref="SimHostOptions.MotionKeepSeconds"/>) has passed without a need for them the free list keeps no more than
+    /// the frames since need, not one array per record that once waited.
     /// </summary>
     [Fact]
     public void AfterAStallTheMotionArraysGoBackToWhatTheFramesNeed()
@@ -420,7 +421,9 @@ public sealed class SimThreadTests
         if (!MatchKit.Available) return;
         var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
         var clock = new ManualClock();
-        var host = new SimHost(world, new OfflineTransport(world.Catalog.Commands), SimKit.Options(clock) with { RecordQueueLimit = 64 });
+        const double keep = 20;
+        var host = new SimHost(world, new OfflineTransport(world.Catalog.Commands),
+            SimKit.Options(clock) with { RecordQueueLimit = 64, MotionKeepSeconds = keep });
         host.StartThread();
         void Frames(int n)
         {
@@ -440,10 +443,59 @@ public sealed class SimThreadTests
         }
         var stalled = host.MotionPool;
         Assert.True(stalled.Out >= 60, $"{stalled.Out} arrays out while the main thread stood still");
-        Frames(2 * 256 + 10);
+        // within the keep time the arrays stay for a need that comes back
+        Frames((int)(keep / 2 / SimKit.Interval));
+        var kept = host.MotionPool;
+        Assert.True(kept.Free + kept.Out >= 60, $"{kept.Free} arrays free, {kept.Out} out half the keep time after the stall");
+        Frames((int)(keep / SimKit.Interval) + 10);
         var after = host.MotionPool;
         Assert.True(after.Free <= 4, $"{after.Free} arrays free, {after.Out} out after the stall (were {stalled.Out} out)");
         host.StopThread();
+    }
+
+    /// <summary>
+    /// A larger frame that comes back now and then, many turns of the simulation thread apart but within the keep time
+    /// (<see cref="SimHostOptions.MotionKeepSeconds"/>): it finds the arrays the last one used, and after the first the pool
+    /// makes none. A pool sized by the most arrays out in the last stretches of 256 turns forgot such a frame (at speed 20 a
+    /// stretch lasts about a second) and made its arrays again every time: 55 MB of large arrays a minute on a 1024 x 1024 map
+    /// (the maintainer's rig, 2026-12-20).
+    /// </summary>
+    [Fact]
+    public void ALargeFrameNowAndThenFindsItsArraysAgain()
+    {
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        var clock = new ManualClock();
+        var host = new SimHost(world, new OfflineTransport(world.Catalog.Commands), SimKit.Options(clock));
+        host.StartThread();
+        // frames of one tick, and every 24 s of the clock (192 frames, several stretches of 256 turns) one of six
+        const int every = 192, large = 6;
+        long madeAfterFirst = -1;
+        int leastBefore = int.MaxValue;
+        for (int frame = 1; frame <= 5 * every; frame++)
+        {
+            int ticks = frame % every == 0 ? large : 1;
+            if (ticks == large && madeAfterFirst >= 0)
+            {
+                var pool = host.MotionPool;
+                leastBefore = Math.Min(leastBefore, pool.Free + pool.Out);
+            }
+            SimKit.Frame(host, clock, SimKit.Interval * ticks);
+            if (ticks == large && madeAfterFirst < 0)
+            {
+                // the arrays of the first large frame come back two frames later
+                SimKit.Frame(host, clock, SimKit.Interval);
+                SimKit.Frame(host, clock, SimKit.Interval);
+                frame += 2;
+                host.AwaitIdle();
+                madeAfterFirst = host.MotionPool.Made;
+            }
+        }
+        host.AwaitIdle();
+        var end = host.MotionPool;
+        host.StopThread();
+        Assert.True(leastBefore >= large, $"the pool held {leastBefore} arrays before a frame of {large} ticks");
+        Assert.True(end.Made == madeAfterFirst, $"{end.Made - madeAfterFirst} arrays made after the first large frame");
     }
 
     /// <summary>

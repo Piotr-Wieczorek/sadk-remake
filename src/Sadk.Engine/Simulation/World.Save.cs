@@ -108,8 +108,8 @@ public sealed partial class World
     byte[] SaveParts(LogicClock clock, bool inline = false)
     {
         var tails = inline ? null : new RecordTails();
-        var w = new SaveWriter(0x40000) { Tails = tails, RemakeVersion = inline ? 4 : SaveGame.RemakeVersion };
-        w.Bytes(S2mWriter.Write(ExportMapPart(clock)));
+        var w = new SaveWriter(saveCapacity) { Tails = tails, RemakeVersion = inline ? 4 : SaveGame.RemakeVersion };
+        S2mWriter.Write(w, ExportMapPart(clock));
         SaveLogicPart(w);
         var extensions = new List<(string, byte[])>();
         foreach (var (s, where) in SaveOrder)
@@ -128,8 +128,17 @@ public sealed partial class World
             extensions.Add((ComponentStore.SectionId, ext.ToArray()));
         }
         SaveGame.WriteRemakePart(w, this, extensions, tails);
+        saveCapacity = SaveCapacityAfter(w.Length);
         return w.ToArray();
     }
+
+    // the capacity the next save's writer starts with: this world's last save (or the save it was loaded from) and a sixteenth
+    // more, so the save of a big world does not grow its buffer through every power of two below its size; the writer's own
+    // bookkeeping, neither saved nor hashed
+    int saveCapacity = MinSaveCapacity;
+    const int MinSaveCapacity = 0x40000;
+
+    static int SaveCapacityAfter(int length) => (int)Math.Clamp(length + (long)length / 16, MinSaveCapacity, Array.MaxLength);
 
     /// <summary>
     /// <see cref="Save(LogicClock, IMessageArchive)"/> into a stream.
@@ -331,6 +340,7 @@ public sealed partial class World
         if (loading is not { } save) return;
         Emit(new LoadRebuildEnd());
         LoadedFromSave = true;
+        saveCapacity = SaveCapacityAfter(save.Data.Length);
         if (Ids.Next != unchecked((ulong)save.Map.UidCounter))
             throw new SaveFormatException($"the load took {Ids.Next - unchecked((ulong)save.Map.UidCounter)} unique ids: a section's Load or PostLoad assigned new ids");
         if ((Random.State, Random.Seed) != loadedRandom)

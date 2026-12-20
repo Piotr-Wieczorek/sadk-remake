@@ -170,6 +170,16 @@ public sealed record SimHostOptions
     public int RecordQueueLimit { get; init; } = 256;
 
     /// <summary>
+    /// How long a motion sample array that no tick has taken stays on the host's free list, in seconds of its time source
+    /// (<see cref="Timestamp"/>; sim-boundary.md §4.3, SimHost.Motion.cs). The free list keeps what the ticks used within that
+    /// time, so a need that comes back within it (the larger frames of a high game speed, a frame held up by the collector)
+    /// finds its arrays and a steady match allocates none; after a stall of the main thread the arrays its waiting records
+    /// held go once that time has passed without a need for them. A rule about memory, not a limit of the game: the arrays a
+    /// tick needs are always made.
+    /// </summary>
+    public double MotionKeepSeconds { get; init; } = 60;
+
+    /// <summary>
     /// The monotonic time source of the simulation thread's pacing and of the main thread's shown clock, in
     /// <see cref="System.Diagnostics.Stopwatch"/> ticks; null: <see cref="System.Diagnostics.Stopwatch.GetTimestamp"/>. Tests
     /// set a clock they move themselves (<see cref="SimHost.AwaitIdle"/>).

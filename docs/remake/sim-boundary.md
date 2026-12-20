@@ -280,11 +280,16 @@ at speed 1 and about 1.3 s at speed 20, so only a stall is thinned, and nothing 
 the thinning costs: a consumer that steps per record with the record's samples (a figure's door pass, the evasion's
 catch-up, an animal's heading) sees, for the ticks of a stall beyond the limit, only each entity's newest sample; those
 ticks were never drawn. The records' motion arrays come back to the simulation thread's free list when the main thread is
-done with them, and the free list keeps only as many as the most arrays out at once in the current stretch of 256 turns
-and the stretch before it leave room for (`SimHost.MotionPool`, `AfterAStallTheMotionArraysGoBackToWhatTheFramesNeed`):
-after a stall the arrays its waiting records held go to the collector, not one per record that once waited, and a steady
-match allocates none (`OverManyStretchesTheMotionPoolKeepsWhatTheFramesNeed`; a peak measured anew at each stretch's
-start let the list go there and made it again).
+done with them. The free list is a stack (a tick takes the topmost array that fits), and an array that no tick has taken
+for `SimHostOptions.MotionKeepSeconds` (60 s of the host's clock) goes to the collector (`SimHost.MotionPool`): a larger
+frame that comes back within that time (the frames of speed 20 vary from one to fourteen ticks, a collection holds one
+up) finds its arrays, so a steady match allocates none (`ALargeFrameNowAndThenFindsItsArraysAgain`,
+`OverManyStretchesTheMotionPoolKeepsWhatTheFramesNeed`), and after a stall the arrays its waiting records held go once that
+time has passed without a need for them, not one kept per record that once waited
+(`AfterAStallTheMotionArraysGoBackToWhatTheFramesNeed`). Measured with a late save on the free-running thread at speed 20,
+its main thread taking the records at the frame times of a rig run: on the second megagrid from tick 300,000 (arrays of
+1.3 MB) 23 arrays are made in 64 s of frames, all in the first 500 frames while the pool fills, none after them; on Ship
+Ahoi 6 in 28 s, all at the start.
 
 **The lockstep** keeps its rules. The tick stays the unit; the gate is asked before each due tick on the simulation
 thread, a refusal rolls the accumulator back and owes nothing, and the thread then pumps the transport every 2 ms until
@@ -845,6 +850,13 @@ types to handlers, so a mod brings render and audio behaviour for its own events
   Nothing is held across a tick, so saves carry nothing new, and a world without handlers ticks byte-identically (the
   base game registers none). This is how mods react to the game (mods.md §14.1).
 - Emission never depends on whether anyone listens, and nothing about events enters the checksum or the save.
+- An event and the array of a tick's events (`TickRecord.Events`) are immutable once published and live as long as anyone
+  keeps them: the presentation reads them in the frame that receives the record, and a mod may keep an event
+  (`MatchEvents.On<T>`) or a whole record (`MatchEvents.OnRecord`, `OnFrame`) for as long as it likes. So the host pools
+  neither, unlike the motion arrays (valid through the receiving frame and the next, §4.3). They are the larger part of
+  the tick thread's garbage: on a late 1,024 × 1,024 match (tick 300,000) 306 events a tick, 11.5 KB of event objects and
+  2.5 KB of the tick's array of 24.0 KB a tick; on a late Ship Ahoi 1.2 and 0.3 KB of 3.3 KB (headless `world --census
+  --gc`, 2026-12-20).
 - After a load the simulation publishes `LoadRebuildBegin`, an `EntityAdded(reason = Loaded)` for every entity in
   the original's post-load order (SF §3.6: buildings, remains and orders, flags and streets, the navy, ..., chests,
   then spawn points; a fresh map has only navy routes and harbours, deposits with growth ≥ 0, animals, doodads and

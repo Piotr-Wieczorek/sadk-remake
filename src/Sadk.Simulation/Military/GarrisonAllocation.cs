@@ -48,13 +48,25 @@ public sealed class GarrisonAllocation : MilitaryPart
             Countdown--;
             return;
         }
-        foreach (var b in Village.TerritoryBuildings.ToArray())
+        // the buildings as they were at the start (an allocation may remove one), in a list of its own
+        var buildings = updateBuildings;
+        buildings.AddRange(Village.TerritoryBuildings);
+        try
         {
-            if (b.Definition.Depot || !b.Finished || b.Fight.IsValid) continue;
-            AllocateBuilding(b);
+            foreach (var b in buildings)
+            {
+                if (b.Definition.Depot || !b.Finished || b.Fight.IsValid) continue;
+                AllocateBuilding(b);
+            }
+        }
+        finally
+        {
+            buildings.Clear();
         }
         Countdown = Config.Limits.GarrisonAllocationPeriod;
     }
+
+    readonly List<Building> updateBuildings = new();
 
     void AllocateBuilding(Building b)
     {

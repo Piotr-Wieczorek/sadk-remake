@@ -135,14 +135,19 @@ public sealed partial class NeedIndex<TNeed> where TNeed : class
     /// becomes its entries sorted ascending by <c>rank(good)</c>, equal ranks in entry order; when inactive, nothing
     /// changes.
     /// </summary>
-    public void RebuildVisitOrder(int player, bool active, Func<RegistryEntry, int> rank)
+    public void RebuildVisitOrder(int player, bool active, Func<RegistryEntry, int> rank) =>
+        RebuildVisitOrder(player, active, static (rank, _, good) => rank(good), rank);
+
+    // the rebuild with the rank as a state and a static function of it, so the dispatcher's visit passes its player without a
+    // closure per player
+    void RebuildVisitOrder<TState>(int player, bool active, Func<TState, int, RegistryEntry, int> rank, TState state)
     {
         if (!active) return;
         for (int c = 0; c < CategoryCount; c++)
         {
             var list = entries[player, c];
             if (rankKeys.Length < list.Count) rankKeys = new (int, int)[Math.Max(list.Count, 2 * rankKeys.Length)];
-            for (int i = 0; i < list.Count; i++) rankKeys[i] = (rank(list[i].Good), i);
+            for (int i = 0; i < list.Count; i++) rankKeys[i] = (rank(state, player, list[i].Good), i);
             // (rank, entry index) is a total order: the sort gives the stable order by rank
             Array.Sort(rankKeys, 0, list.Count);
             var order = sorted[player, c];
@@ -182,7 +187,7 @@ public sealed partial class NeedIndex<TNeed> where TNeed : class
         for (int p = 0; p < PlayerCount; p++)
         {
             int player = p;
-            RebuildVisitOrder(player, isActive(player), g => rank(player, g));
+            RebuildVisitOrder(player, isActive(player), static (rank, player, good) => rank(player, good), rank);
             for (int c = 0; c < CategoryCount; c++)
             {
                 buckets.Clear();

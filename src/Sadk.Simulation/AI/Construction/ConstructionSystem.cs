@@ -150,6 +150,14 @@ public sealed partial class ConstructionSystem
 
     public void RegisterOrderOwner(IOrderOwner owner) => owners.Add(owner);
 
+    // the first owner with the active order's id
+    IOrderOwner? ActiveOwner()
+    {
+        foreach (var o in owners)
+            if (o.OwnerId == ActiveOwnerId) return o;
+        return null;
+    }
+
     /// <summary>
     /// <c>ConstructionSystem::Tick(t)</c> S 00592210: streets (7), street optimiser (67), route optimiser (37), foresters (3),
     /// ships (673), sacrifice site (389); every 600 the back-off reset; without an active order, every 50: a back-off step, or,
@@ -183,12 +191,12 @@ public sealed partial class ConstructionSystem
         int state = Building.State;
         if (state is BuildingConstruction.States.CannotAfford or BuildingConstruction.States.NoPlace)
         {
-            owners.FirstOrDefault(o => o.OwnerId == ActiveOwnerId)?.OnOrderFinished(state != BuildingConstruction.States.NoPlace);
+            ActiveOwner()?.OnOrderFinished(state != BuildingConstruction.States.NoPlace);
             Finish();
         }
         else if (state == BuildingConstruction.States.Placed)
         {
-            owners.FirstOrDefault(o => o.OwnerId == ActiveOwnerId)?.OnPlaced(Building.Result);
+            ActiveOwner()?.OnPlaced(Building.Result);
             Finish();
             BackoffLimit = BackoffLimit * 2 + 2;
         }
@@ -336,7 +344,7 @@ public sealed class BuildingConstruction
             case States.CheckCost:
             {
                 var type = player.Data.Building(Order.BuildingType);
-                if (type is null || !player.StockHasAll(AiData.CostSet(type, 2)))
+                if (type is null || !player.StockHasCost(type, 2))
                 {
                     State = States.CannotAfford;
                     return;

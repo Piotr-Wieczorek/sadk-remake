@@ -176,7 +176,9 @@ public abstract partial class Settler
         w.Int32(m.Rough.RequestedCell.X); w.Int32(m.Rough.RequestedCell.Y);
         w.Int32((int)m.Rough.Path.Mode); w.Bool(m.Rough.Path.Free.AstarMode);
         w.Int32(m.Rough.Path.Free.Index);
-        foreach (var c in m.Rough.Path.Free.Cells) { w.Int32(c.X); w.Int32(c.Y); }
+        // by index: the path's cells are an interface, whose enumerator would be an object a settler a state hash
+        var free = m.Rough.Path.Free.Cells;
+        for (int i = 0; i < free.Count; i++) { w.Int32(free[i].X); w.Int32(free[i].Y); }
         w.Int32(m.Fine.CurrentPos.X); w.Int32(m.Fine.CurrentPos.Y);
         w.Int32(m.Fine.RequestedPos.X); w.Int32(m.Fine.RequestedPos.Y);
         w.Int32(m.Fine.Path.Index);

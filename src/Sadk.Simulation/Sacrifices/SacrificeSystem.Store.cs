@@ -356,11 +356,13 @@ public sealed partial class SacrificeSystem : ISaveSection
                 w.Int32(s.Target);
             }
             w.Int32(p.Regenerations.Count);
-            foreach (var (id, start) in p.Regenerations)
-            {
-                w.Int32(id);
-                w.Int32(start);
-            }
+            // a sorted map's enumerator allocates even when the map is empty: the loops over them only when they hold something
+            if (p.Regenerations.Count > 0)
+                foreach (var (id, start) in p.Regenerations)
+                {
+                    w.Int32(id);
+                    w.Int32(start);
+                }
             var r = p.Research;
             w.Bool(r.Running);
             if (r.Running)
@@ -370,15 +372,17 @@ public sealed partial class SacrificeSystem : ISaveSection
                 w.Int32(r.Definition?.Id ?? -1);
             }
             w.Int32(r.Researched.Count);
-            foreach (int id in r.Researched.Keys) w.Int32(id);
+            if (r.Researched.Count > 0)
+                foreach (int id in r.Researched.Keys) w.Int32(id);
             w.Int32(r.PlayerIndex);
             w.Bool(p.DependenciesFlag0D);
             w.Int32(p.Dependencies.Count);
-            foreach (var (id, flag) in p.Dependencies)
-            {
-                w.Int32(id);
-                w.Bool(flag);
-            }
+            if (p.Dependencies.Count > 0)
+                foreach (var (id, flag) in p.Dependencies)
+                {
+                    w.Int32(id);
+                    w.Bool(flag);
+                }
             w.Int32(p.FreeTickets);
         }
         w.Bool(Paused);
@@ -388,13 +392,15 @@ public sealed partial class SacrificeSystem : ISaveSection
         {
             p.Modifiers.WriteState(w);
             w.Int32(p.Locks.Count);
-            foreach (var (id, locked) in p.Locks)
-            {
-                w.Int32(id);
-                w.Bool(locked);
-            }
+            if (p.Locks.Count > 0)
+                foreach (var (id, locked) in p.Locks)
+                {
+                    w.Int32(id);
+                    w.Bool(locked);
+                }
             w.Int32(p.AddedOffers.Count);
-            foreach (int id in p.AddedOffers.Keys) w.Int32(id);
+            if (p.AddedOffers.Count > 0)
+                foreach (int id in p.AddedOffers.Keys) w.Int32(id);
         }
     }
 }

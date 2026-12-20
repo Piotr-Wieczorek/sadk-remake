@@ -195,8 +195,9 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
     public Building? FindHeadquarters(int player)
     {
         if (!World.TryGetSystem<VillageSystem>(out var village)) return null;
-        foreach (var b in village.DepotBuildings)
-            if (b.Owner == player && VillageSystem.IsHeadquartersType(b.Definition)) return b;
+        var depots = village.DepotBuildings;
+        for (int i = 0; i < depots.Count; i++)
+            if (depots[i] is var b && b.Owner == player && VillageSystem.IsHeadquartersType(b.Definition)) return b;
         return null;
     }
 

@@ -638,21 +638,39 @@ public sealed partial class PathCostCache
     public void Store(int player, int netKind, ulong from, ulong to, int cost)
     {
         var cache = caches[Index(player, netKind)];
-        if (!cache.TryGetValue(from, out var inner)) cache[from] = inner = new SortedList<ulong, int>();
+        if (!cache.TryGetValue(from, out var inner)) cache[from] = inner = NewInner();
         inner[to] = cost;
     }
 
     /// <summary>
     /// Empties the cache of one player and kind (<c>RecomputeFlagContinent</c> S 00667a30, step 1).
     /// </summary>
-    public void Clear(int player, int netKind) => caches[Index(player, netKind)].Clear();
+    public void Clear(int player, int netKind) => Empty(caches[Index(player, netKind)]);
 
     /// <summary>
     /// Empties every cache (<c>NNet::System::Clear</c>).
     /// </summary>
     public void ClearAll()
     {
-        foreach (var c in caches) c.Clear();
+        foreach (var c in caches) Empty(c);
+    }
+
+    // The inner maps of emptied caches, kept for the next stores: a player's cache is emptied at every continent recompute
+    // and filled again, and a new map grew through every capacity again (4 MB a minute of a late 1024 x 1024 match). The
+    // spare maps are empty; neither saved nor hashed. They are at most the inner maps the caches held at their fullest.
+    readonly Stack<SortedList<ulong, int>> spare = new();
+
+    SortedList<ulong, int> NewInner() => spare.TryPop(out var inner) ? inner : new SortedList<ulong, int>();
+
+    void Empty(SortedList<ulong, SortedList<ulong, int>> cache)
+    {
+        for (int i = 0; i < cache.Count; i++)
+        {
+            var inner = cache.GetValueAtIndex(i);
+            inner.Clear();
+            spare.Push(inner);
+        }
+        cache.Clear();
     }
 
     /// <summary>

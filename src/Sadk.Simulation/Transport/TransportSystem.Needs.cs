@@ -236,9 +236,22 @@ public sealed partial class TransportSystem
     {
         SettleIdlePackages();
         var players = World.System<PlayerTable>();
-        foreach (var visit in openNeeds.Visit(players.IsActive, RankOf, n => TargetFlagOf(n)?.NetContinent(0) ?? EntityId.None))
+        if (!ReferenceEquals(visitPlayers, players))
+        {
+            visitPlayers = players;
+            visitActive = players.IsActive;
+        }
+        visitRank ??= RankOf;
+        visitNetwork ??= n => TargetFlagOf(n)?.NetContinent(0) ?? EntityId.None;
+        foreach (var visit in openNeeds.Visit(visitActive!, visitRank, visitNetwork))
             Dispatch(visit);
     }
+
+    // the dispatcher's delegates, made once (it visits every tick): the slots' activity, the ranks, a need's goods network
+    PlayerTable? visitPlayers;
+    Func<int, bool>? visitActive;
+    Func<int, RegistryEntry, int>? visitRank;
+    Func<NeedGood, EntityId>? visitNetwork;
 
     /// <summary>
     /// <c>NeedSystem::SettleIdlePackages</c> S 00651f10: of the needs whose package has neither a carrier nor a ship, those whose

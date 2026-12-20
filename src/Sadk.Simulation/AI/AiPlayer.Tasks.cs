@@ -80,7 +80,7 @@ public sealed partial class AiPlayer
     {
         if (b.Owner != GamePlayer.Index || !b.Definition.Military.TerritoryBuilding || Village.UpgradeBlockReason(b) != 0) return false;
         if (b.Definition.Military.Upgrade?.Entry?.Definition is not BuildingDef target) return false;
-        if (!StockHasAll(AiData.CostSet(target, 1))) return false;
+        if (!StockHasCost(target, 1)) return false;
         Village.StartUpgrade(b);
         return true;
     }

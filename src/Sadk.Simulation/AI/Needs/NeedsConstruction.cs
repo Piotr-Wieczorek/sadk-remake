@@ -65,6 +65,11 @@ public sealed partial class NeedsConstruction : IOrderOwner
     /// </summary>
     public int ProducerType(int good, bool special) => typeMaps[special ? 1 : 0].GetValueOrDefault(good, -1);
 
+    // the scratch of SelectConstruction: the productions per good and the placed needs per good, ascending (the order of the
+    // sorted map it was); emptied at each call
+    readonly Dictionary<int, int> existingScratch = new();
+    readonly SortedList<int, int> plannedScratch = new();
+
     /// <summary>
     /// <c>NeedsConstruction::SelectConstruction</c> S 00593190, only while its order is free: the productions per good
     /// (existing) and the placed needs of <c>needsA</c> per good (planned); for each planned good in ascending signed id that
@@ -79,15 +84,24 @@ public sealed partial class NeedsConstruction : IOrderOwner
     internal void SelectConstruction()
     {
         if (Order.IsValid) return;
-        var existing = new Dictionary<int, int>();
-        foreach (var p in player.Productions.Values) existing[p.GoodId] = existing.GetValueOrDefault(p.GoodId) + 1;
-        var planned = new SortedDictionary<int, int>();
-        foreach (var n in player.NeedsA.Values)
-            if (n.Cell is not null) planned[n.GoodId] = planned.GetValueOrDefault(n.GoodId) + 1;
+        var existing = existingScratch;
+        var planned = plannedScratch;
+        existing.Clear();
+        planned.Clear();
+        var productions = player.Productions;
+        for (int i = 0; i < productions.Count; i++)
+        {
+            int id = productions.GetValueAtIndex(i).GoodId;
+            existing[id] = existing.GetValueOrDefault(id) + 1;
+        }
+        var needs = player.NeedsA;
+        for (int i = 0; i < needs.Count; i++)
+            if (needs.GetValueAtIndex(i) is { Cell: not null } n) planned[n.GoodId] = planned.GetValueOrDefault(n.GoodId) + 1;
         float bestScore = 0f;
         int bestType = -1;
-        foreach (var (good, count) in planned)
+        for (int i = 0; i < planned.Count; i++)
         {
+            int good = planned.GetKeyAtIndex(i), count = planned.GetValueAtIndex(i);
             var g = player.Data.Good(good);
             if (g is null || !IsProductionWanted(g) || !CanStaffProducer(good)) continue;
             int priority = player.Tribe is { } t ? player.System.GoodPriorityRule.Priority(new AiGoodPriorityQuery(player.Slot, t, g)) : 0;
@@ -107,7 +121,9 @@ public sealed partial class NeedsConstruction : IOrderOwner
             bestScore = score;
         }
         if (bestType == -1) return;
-        var need = player.NeedsA.Values.FirstOrDefault(n => n.Cell is not null && n.GoodId == bestType && n.Production is null);
+        AiNeed? need = null;
+        for (int i = 0; i < needs.Count && need is null; i++)
+            if (needs.GetValueAtIndex(i) is { Cell: not null, Production: null } n && n.GoodId == bestType) need = n;
         if (need?.Cell is not { } cell) return;
         if (!TryStartRequest(cell, need))
         {
@@ -132,8 +148,10 @@ public sealed partial class NeedsConstruction : IOrderOwner
     {
         float count = 0f, sum = 0f;
         var stats = player.World.TryGetSystem<StatisticsSystem>(out var s) ? s : null;
-        foreach (var p in player.Productions.Values)
+        var productions = player.Productions;
+        for (int i = 0; i < productions.Count; i++)
         {
+            var p = productions.GetValueAtIndex(i);
             if (p.GoodId != good) continue;
             count += 1.0f;
             float v = -1.0f;

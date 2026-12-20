@@ -431,13 +431,29 @@ public sealed class Garrisons : MilitaryPart
     /// </summary>
     void ReplaceSoldiers(Building b)
     {
-        foreach (var s in GarrisonOf(b).ToArray())
+        // the garrison's soldiers as they were at the start (GarrisonOf), in a list of its own; a nested call takes a new one
+        var soldiers = replaceSoldiers ?? new List<Soldier>();
+        replaceSoldiers = null;
+        var garrison = b.Military.Garrison;
+        for (int i = 0; i < garrison.Count; i++)
+            if (SoldierById(garrison[i]) is { } soldier) soldiers.Add(soldier);
+        try
         {
-            if (s.HitPoints > s.MaxHealth / Limits.ReplacementHealthDivisor || IsPairedSettlerTypeEqualSoldierType(s)) continue;
-            if (!s.PairedSoldier.IsValid && !s.OrderBuilding.IsValid && s.Order is { SoldierSlot: 0 }) UnlinkOrderAndPairing(s);
-            if (IsIdleInBuilding(s)) CreateSoldierOrder(b, 2, s, s.Profession);
+            foreach (var s in soldiers)
+            {
+                if (s.HitPoints > s.MaxHealth / Limits.ReplacementHealthDivisor || IsPairedSettlerTypeEqualSoldierType(s)) continue;
+                if (!s.PairedSoldier.IsValid && !s.OrderBuilding.IsValid && s.Order is { SoldierSlot: 0 }) UnlinkOrderAndPairing(s);
+                if (IsIdleInBuilding(s)) CreateSoldierOrder(b, 2, s, s.Profession);
+            }
+        }
+        finally
+        {
+            soldiers.Clear();
+            replaceSoldiers = soldiers;
         }
     }
+
+    List<Soldier>? replaceSoldiers = new();
 
     /// <summary>
     /// <c>MilitaryOrderSlot::CreateSoldierOrder(oldSoldier, good)</c> S 00568970 → <c>OrderLink_LinkMilitarySlotSoldier</c>

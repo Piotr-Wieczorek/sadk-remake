@@ -31,7 +31,10 @@ public static class S2mWriter
         into.Write(bytes);
     }
 
-    static void Write(TaggedWriter w, S2mMap m)
+    /// <summary>
+    /// Appends the map part to <paramref name="w"/> (a save writes it first into its own writer, without a copy of its own).
+    /// </summary>
+    public static void Write(TaggedWriter w, S2mMap m)
     {
         w.Section("Game File Map", 1);
         WriteMapInfo(w, m.Info);

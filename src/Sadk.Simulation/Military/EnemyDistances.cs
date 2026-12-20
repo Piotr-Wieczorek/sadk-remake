@@ -56,8 +56,10 @@ public sealed class EnemyDistances : MilitaryPart
             return;
         }
         BuildIndex();
-        foreach (var b in Village.TerritoryBuildings)
+        var buildings = Village.TerritoryBuildings;
+        for (int i = 0; i < buildings.Count; i++)        // by index: an interface's enumerator is an object
         {
+            var b = buildings[i];
             if (b.Definition.Depot) continue;
             UpdateBuildingDistancesIndexed(b);
         }
@@ -183,8 +185,10 @@ public sealed class EnemyDistances : MilitaryPart
         int best = NoEnemyDistance;
         if (!PlayerTable.IsSlot(player)) return best;
         var me = Players[player];
-        foreach (var other in Village.TerritoryBuildings)
+        var buildings = Village.TerritoryBuildings;
+        for (int i = 0; i < buildings.Count; i++)
         {
+            var other = buildings[i];
             if (!PlayerTable.IsSlot(other.Owner) || !me.IsEnemyOf(Players[other.Owner]) || !other.TerritoryActive) continue;
             if (useIgnoreFlags && me.Military.IgnoresDistanceTo(other.Owner)) continue;
             int d = HexGrid.Distance(cell, other.Cell);

@@ -30,9 +30,10 @@ public sealed partial class PlayerStatistics
             foreach (int v in s) w.Int32(v);
         }
         w.Count(histories.Count);
-        foreach (var (good, h) in histories)
+        for (int i = 0; i < histories.Count; i++)
         {
-            w.Entry(good);
+            var h = histories.Values[i];
+            w.Entry(histories.Keys[i]);
             w.Count(h.Count);
             foreach (int v in h) w.Int32(v);
         }
@@ -106,9 +107,10 @@ public sealed partial class PlayerStatistics
             foreach (int v in series[k]) w.Int32(v);
         }
         w.Int32(histories.Count);
-        foreach (var (good, h) in histories)
+        for (int i = 0; i < histories.Count; i++)
         {
-            GoodOrder.WriteId(w, good);
+            var h = histories.Values[i];
+            GoodOrder.WriteId(w, histories.Keys[i]);
             w.Int32(h.Count);
             foreach (int v in h) w.Int32(v);
         }

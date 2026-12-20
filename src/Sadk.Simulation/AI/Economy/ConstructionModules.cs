@@ -255,7 +255,13 @@ public sealed class ShipConstruction : IOrderOwner
         return count;
     }
 
-    bool OwnsHarbour(NavySystem navy, EntityId id) => navy.Harbours.FirstOrDefault(h => h.Id == id) is { } h && h.Owner == player.Slot;
+    bool OwnsHarbour(NavySystem navy, EntityId id)
+    {
+        var harbours = navy.Harbours;
+        for (int i = 0; i < harbours.Count; i++)
+            if (harbours[i].Id == id) return harbours[i].Owner == player.Slot;
+        return false;
+    }
 
     /// <summary>
     /// <c>ShipConstruction::CountOwnShipsOnContinent</c> S 005a5a80: the navy's ships of the player whose cell lies on the

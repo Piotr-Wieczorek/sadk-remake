@@ -71,6 +71,7 @@ public sealed class StateHashCoverageTests(ITestOutputHelper output)
         (new(@"^Soldier\.Order\.StreetFlag$"), "the street's start flag; the load derives it"),
         (new(@"^Soldier\.pending$|^Package\.Loaded(Flag|TargetBuilding)$"), "load scratch, cleared by the relink"),
         (new(@"^Player\.Arrangement\.groups\[\]\.Entries\[\]\.Used$"), "scratch within one order selection, false between ticks"),
+        (new(@"^AiPlayer\.NeedsConstruction\.(existingScratch|plannedScratch)\{\}$"), "the construction choice's scratch, emptied at each call"),
         (new(@"^Player\.BuildingCounts\{\}$"), "the count cache the player update refills"),
         (new(@"^Player\.(Stock|MobileStock)\.ChangeStamp$"), "a change counter the original never reads"),
         (new(@"^AiBuilding\.Is\w+$"), "from the building's type"),

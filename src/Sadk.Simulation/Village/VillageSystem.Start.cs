@@ -89,8 +89,12 @@ public sealed partial class VillageSystem : INewPlayerHandler
 
         static void AddStock(Player player, Building b)
         {
-            foreach (var (good, n) in b.OutputStock.Entries)
+            var stock = b.OutputStock;
+            for (int i = 0; i < stock.EntryCount; i++)
+            {
+                var (good, n) = stock.EntryAt(i);
                 player.Stock.Add(good.Id, n);
+            }
         }
     }
 

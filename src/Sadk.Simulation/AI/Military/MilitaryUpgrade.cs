@@ -79,7 +79,7 @@ public sealed class MilitaryUpgrade
                 int wanted = Ranking.ComputeSiteRank(b.Cell, true, 0);
                 // the block reason 0 means the type names an upgrade
                 if (current < wanted && b.Definition.Military.Upgrade?.Entry?.Definition is BuildingDef target
-                    && player.StockHasAll(AiData.CostSet(target, 2)))
+                    && player.StockHasCost(target, 2))
                     village.StartUpgrade(b);
             }
             if (player.World.TryGetSystem<MilitarySystem>(out var military) && military.Garrisons.CanToggleSoldierKind(b)
