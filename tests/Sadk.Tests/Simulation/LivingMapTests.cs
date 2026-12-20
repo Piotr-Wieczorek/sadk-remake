@@ -16,7 +16,7 @@ namespace Sadk.Tests.Simulation;
 /// </summary>
 public sealed class LivingMapTests
 {
-    static PropertiesHarness Types()
+    internal static PropertiesHarness Types()
     {
         var h = new PropertiesHarness();
         h.Create("tree", "dp_create", "00000011");                          // defaults: start 0.1, speed 0.0009
@@ -63,14 +63,14 @@ public sealed class LivingMapTests
         return m;
     }
 
-    static World Flat(PropertiesHarness types, S2mMap? map = null, params Type[] mod) =>
+    internal static World Flat(PropertiesHarness types, S2mMap? map = null, params Type[] mod) =>
         new(mod.Length == 0 ? MatchKit.Catalog() : MatchKit.Catalog(SimulationSource.Of("test", mod)), new MatchSetup
         {
             Map = new MapRef("maps/flat.sadkmap", ""),
             Slots = Enumerable.Range(0, 8).Select(i => new MatchSlot(Colour: i)).ToArray(),
         }, new WorldInputs(types.Registry, map ?? FlatMap()));
 
-    static void Tick(World w, int n = 1)
+    internal static void Tick(World w, int n = 1)
     {
         for (int i = 0; i < n; i++)
         {
@@ -79,7 +79,7 @@ public sealed class LivingMapTests
         }
     }
 
-    static Sadk.Engine.Registry.RegistryEntry Entry(PropertiesHarness h, string kind, int id) => h.Registry.GetById(kind, id);
+    internal static Sadk.Engine.Registry.RegistryEntry Entry(PropertiesHarness h, string kind, int id) => h.Registry.GetById(kind, id);
 
     // ── Deposits ────────────────────────────────────────────────────────────────────────────────────────────────────
 

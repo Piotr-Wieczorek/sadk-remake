@@ -26,16 +26,24 @@ public sealed partial class ResourceSystem
     /// <summary>
     /// <c>NResources::Animal::Update</c> S 005420c0, once per tick: the animal's behaviour (<see cref="BehaviourOf"/>; the
     /// original's, <see cref="WildAnimal"/>, unless its type names another) runs it; true when the animal is to be erased.
+    /// While no mod layers or replaces <see cref="AnimalBehaviourNames.Wild"/> (the stack's top is <see cref="WildAnimal"/>
+    /// itself), its steps are called directly, without the virtual chain (<c>WildAnimal.UpdateAlone</c>).
     /// </summary>
     [ModApi(Since = "0.4")]
     public bool UpdateAnimal(Animal a)
     {
         var def = DefOf(a);
-        return BehaviourOf(def).Update(new AnimalContext(this, a, def));
+        var behaviour = BehaviourOf(def);
+        if (ReferenceEquals(behaviour, wildAlone)) return WildAnimal.UpdateAlone(this, a, def);
+        return behaviour.Update(new AnimalContext(this, a, def));
     }
 
     IAnimalBehaviour? wild;
+    // the wild animal's stack when it is the base game's class alone (no mod's piece to ask), else null
+    IAnimalBehaviour? wildAlone;
     Dictionary<AnimalDef, IAnimalBehaviour>? named;
+    // every animal runs the base game's class alone (no type names a behaviour of its own): Update calls its steps directly
+    bool allWildAlone;
 
     /// <summary>
     /// The behaviour an animal of the type runs (<see cref="AnimalDef.Behaviour"/>, the top of its stack): the match's
@@ -53,10 +61,13 @@ public sealed partial class ResourceSystem
     void ResolveBehaviours()
     {
         wild = Behaviour(AnimalBehaviourNames.Wild);
-        if (World.Registry is not { } registry) return;
-        foreach (var entry in registry.EntriesById(BaseKinds.Animal))
-            if (entry.Definition is AnimalDef { Behaviour.Use.Length: > 0 } def)
-                (named ??= new())[def] = Behaviour(def.Behaviour.Use);
+        // a mod's layer derives from WildAnimal or replaces it: only the exact class is the base game's alone
+        wildAlone = wild.GetType() == typeof(WildAnimal) ? wild : null;
+        if (World.Registry is { } registry)
+            foreach (var entry in registry.EntriesById(BaseKinds.Animal))
+                if (entry.Definition is AnimalDef { Behaviour.Use.Length: > 0 } def)
+                    (named ??= new())[def] = Behaviour(def.Behaviour.Use);
+        allWildAlone = wildAlone is not null && named is null;
     }
 
     IAnimalBehaviour Behaviour(string name) =>

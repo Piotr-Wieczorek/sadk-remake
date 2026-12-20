@@ -26,6 +26,48 @@ public class AnimalBehaviourTests
         Assert.IsType<SimTestTypes.GrazingAnimal>(wrapped.System<ResourceSystem>().BehaviourOf(new AnimalDef()));
     }
 
+    /// <summary>
+    /// The base game's animal alone runs its steps directly (<c>WildAnimal.UpdateAlone</c>); a mod's layer gets every call
+    /// (each animal's update and state switch every tick, its handlers), and over the layer the animals walk, idle and draw as
+    /// on the direct path.
+    /// </summary>
+    [Fact]
+    public void AModsLayerIsAskedEveryTickAndTheDirectPathTicksAsTheChain()
+    {
+        var plain = Animals();
+        var counted = Animals(typeof(SimTestTypes.CountingAnimal));
+        var resources = counted.System<ResourceSystem>();
+        var layer = Assert.IsType<SimTestTypes.CountingAnimal>(resources.BehaviourOf(new AnimalDef()));
+        Assert.IsType<WildAnimal>(plain.System<ResourceSystem>().BehaviourOf(new AnimalDef()));
+        int expected = 0;
+        for (int tick = 0; tick < 400; tick++)
+        {
+            expected += resources.Animals.Count;
+            LivingMapTests.Tick(plain);
+            LivingMapTests.Tick(counted);
+            Assert.Equal(State(plain), State(counted));
+        }
+        Assert.Equal(expected, layer.Updates);
+        Assert.Equal(expected, layer.States);
+        Assert.True(layer.Idles > 0);
+        Assert.Equal(plain.Random.Draws, counted.Random.Draws);
+        Assert.Contains(resources.Animals, a => a.State == AnimalStates.Walking);
+
+        static World Animals(params Type[] mod)
+        {
+            var types = LivingMapTests.Types();
+            var world = LivingMapTests.Flat(types, null, mod);
+            var r = world.System<ResourceSystem>();
+            var deer = LivingMapTests.Entry(types, "animal", 0x21);
+            for (int i = 0; i < 6; i++) r.SpawnAnimal(deer, new MapPos(8 + 3 * i, 8 + 2 * i));
+            r.SpawnAnimalWalking(deer, new MapPos(20, 12));
+            return world;
+        }
+
+        static string State(World w) => string.Join(";", w.System<ResourceSystem>().Animals
+            .Select(a => $"{a.Id} {a.Cell} {a.State} {a.Counter} {a.TimeStamp} {a.Interpolator.Progress}"));
+    }
+
     [Fact, Trait("Category", "Heavy")]
     public void AForwardingLayerChangesNothingAndAModsStateKeepsThroughASave()
     {

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Sadk.Engine;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
@@ -117,7 +118,11 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     /// The registry's game configuration (<c>cfg_*</c> and the executable's constants: <see cref="GameConfigDef.Gatherers"/>,
     /// <see cref="GameConfigDef.Animals"/>); its constructor defaults without one.
     /// </summary>
-    public GameConfigDef Config => config ??= World.Config<GameConfigDef>(BaseKinds.GameConfigKey) ?? new GameConfigDef();
+    public GameConfigDef Config => config ?? ResolveConfig();
+
+    // the first read, out of line: the getter stays small enough to inline into the per-animal and per-deposit paths
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    GameConfigDef ResolveConfig() => config = World.Config<GameConfigDef>(BaseKinds.GameConfigKey) ?? new GameConfigDef();
 
     /// <summary>
     /// The resources' flood fill (the map's shared <c>VisitedGrid</c>, map-resources.md §2.9).
@@ -203,7 +208,9 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     /// past it, so it is updated a second time (its counter becomes 21) and kept; one that is not depleting, grown and
     /// without a countdown leaves the list (order-preserving); then the queued deposits are removed, the last queued
     /// first. Unless the map editor's batch editing is on (the remake has none): the roam searches of the tick are reset
-    /// and every animal by ascending id runs <see cref="UpdateAnimal"/>; one that returns true is erased.
+    /// and every animal by ascending id runs <see cref="UpdateAnimal"/>; one that returns true is erased. While every animal
+    /// runs the base game's <see cref="WildAnimal"/> alone (no mod's piece), its steps are called directly, decided once per
+    /// tick.
     /// </summary>
     public override void Update()
     {
@@ -225,10 +232,13 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
         var updating = animalsOfTick;
         updating.Clear();
         foreach (var a in animals.Values) updating.Add(a);
+        // the base game's animal alone runs its steps directly, decided once per tick (UpdateAnimal decides it per animal)
+        if (wild is null) ResolveBehaviours();
+        bool alone = allWildAlone;
         foreach (var a in updating)
         {
             if (!animals.TryGetValue(a.Id, out var still) || still != a) continue;
-            if (UpdateAnimal(a)) EraseAnimal(a, RemoveReason.Removed);
+            if (alone ? WildAnimal.UpdateAlone(this, a, DefOf(a)) : UpdateAnimal(a)) EraseAnimal(a, RemoveReason.Removed);
         }
         updating.Clear();
     }

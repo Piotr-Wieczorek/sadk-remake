@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Core.Game.Transport;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
@@ -31,7 +32,14 @@ public sealed partial class StreetNetSystem
     [ModApi]
     public IFlagOverflowRule FlagOverflow => flagOverflow ??= World.Rules.TryGet<IFlagOverflowRule>(out var r) ? r : new OriginalFlagOverflow();
 
-    GameConfigDef Config => World.Config<GameConfigDef>(BaseKinds.GameConfigKey) ?? DefaultConfig;
+    GameConfigDef? config;
+
+    // resolved once (the registry's definitions are read-only after the data stage): the computer players' street plans
+    // read the water depth through it for every cell they search; the first read out of line, so the getter inlines
+    GameConfigDef Config => config ?? ResolveConfig();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    GameConfigDef ResolveConfig() => config = World.Config<GameConfigDef>(BaseKinds.GameConfigKey) ?? DefaultConfig;
 
     static readonly GameConfigDef DefaultConfig = new();
 }

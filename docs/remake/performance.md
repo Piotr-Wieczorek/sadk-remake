@@ -205,6 +205,40 @@ and the earlier records keep only what that run needs (`SettlerFeed.Between`, `C
 | a lookup or a call for an item that cannot produce anything (the box of a street with fewer than two figures, which has no pair) | the cheap test first (`CharacterEvasion.Tick`) |
 | a profile scope per event (`FrameProfile.Time`: two timestamps and a dictionary write while a frame is timed) | the shares summed in locals and added once per record (`FrameProfile.Add`, `WorldFeeds.ApplyEventsTimed`) |
 
+### 3.6 Pieces and rules on the simulation's hot paths
+
+A piece or rule that mods may layer ([mods.md](mods.md) §14) costs an interface call and a chain of virtual steps, each
+testing for the piece below. Where it runs for every entity every tick (an animal's update, a soldier's state, a fight's
+assignment), the base game alone does not pay for it:
+
+- **A direct path while only the base game's class is there.** When the piece is resolved, the exact class is tested
+  (`piece.GetType() == typeof(WildAnimal)`; a mod's layer derives from it or replaces it, so a subclass is never taken for
+  the base), and the per-entity loop decides once per tick, not per entity. The direct path calls the same base steps the
+  virtual handlers run at the bottom of the stack (shared static steps), so the results are the same by construction; a
+  mod's piece is asked through the contract and gets every call. A test layers a piece that counts its calls and compares
+  its ticks with the direct path's (`AnimalBehaviourTests`). In the base game: `military.fight` (`FightAssigner.Assign`),
+  `military.soldierJobs` (`SoldierJobs.StateTable` null), `animal.wild` (`WildAnimal.UpdateAlone`).
+- **A hot method stays inlinable.** The JIT does not inline a method with a `stackalloc` (`TaggedWriter.Section`, called
+  per element by the checksum's writers, keeps its untagged test and leaves the tag to `WriteTag`), a `try`, or a
+  lambda's closure, and it stops at its size budget: a lazily resolved field keeps its first resolve out of line
+  (`config ?? ResolveConfig()`, the resolve `NoInlining`), and the small steps a direct path calls are
+  `AggressiveInlining` where the budget stopped at them. Checked with `DOTNET_JitDisasm` (the method's Tier1 listing
+  holds no call to the step).
+
+How it is measured: `perf stat -e instructions:u,cycles:u` of a headless world run of `MP_6P_megagrid` (12,000 ticks, six
+computer players, seed 12345) minus a run with `--ticks=0` (the start-up), builds alternating in one series; per method
+`perf record -e instructions:u` with `DOTNET_PerfMapEnabled=1` and `DOTNET_EnableWriteXorExecute=0` (the double mapping
+hides the JIT's code from the map). On a machine shared with other jobs the instructions repeat within half a percent,
+the cycles do not. The 0.4.0 mod API refactor against the build before it (1d3667f9), [measured] 2026-12-20, the tick
+loop's user instructions, median of three:
+
+| Build | Megagrid, 12,000 ticks | |
+|---|---|---|
+| before the refactor (1d3667f9) | 95.6 G | |
+| the refactor (b88baaed; the benchmark's series of the same day) | 104.1 G | +9.0 % (cycles +4.5 %) |
+| with `Section` inlined again (6a1ba4de; measured on 9c9b6539) | 97.8 G | +2.2 % |
+| with the wild animal's direct path | 94.9 G | −0.7 % |
+
 ## 4. Decisions taken on 2026-10-15 [draft]
 
 From the maintainer's judgement during the viewer work, each recorded where it applies:

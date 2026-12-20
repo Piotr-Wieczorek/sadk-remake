@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Core.Game.Map;
 using Sadk.Engine;
 using Sadk.Engine.Content;
@@ -63,6 +64,11 @@ public interface IAnimalBehaviour
 /// the animal's counter and time stamp lives in a component of the animal (<c>World.Components</c>).
 /// </para>
 /// <para>
+/// While the stack is this class alone (no mod layers or replaces the name), the resource system runs the same base steps
+/// directly, without the virtual chain (<see cref="UpdateAlone"/>); a mod's piece is asked through <see cref="Update"/> and
+/// gets every call.
+/// </para>
+/// <para>
 /// Completeness: S 005420c0 complete; the roam search of state 1 (<see cref="ResourceSystem.Roam"/>, map-resources.md
 /// §3.10) complete.
 /// </para>
@@ -87,6 +93,30 @@ public class WildAnimal : StackedPiece<WildAnimal, IAnimalBehaviour>, IAnimalBeh
         if (Below is { } below) return below.Update(c);
         c.Resources.UpdateMovement(c.Animal);
         return Top.UpdateState(c, c.Animal.State);
+    }
+
+    /// <summary>
+    /// <see cref="Update"/> of this class alone, without the virtual chain: the movement, then each state's base step called
+    /// directly, the steps the handlers run at the bottom of the stack, so the results are the same. The resource system calls
+    /// it while no mod layers or replaces <see cref="AnimalBehaviourNames.Wild"/> (the stack's top is this class itself,
+    /// <see cref="ResourceSystem.UpdateAnimal"/>); a mod's piece is asked through <see cref="Update"/>.
+    /// [decision: closed — hot path, one call per animal per tick; a mod's layer goes through Update]
+    /// </summary>
+    internal static bool UpdateAlone(ResourceSystem r, Animal a, AnimalDef def)
+    {
+        r.UpdateMovement(a);
+        switch (a.State)
+        {
+            case AnimalStates.Idle: Idle(a); return false;
+            case AnimalStates.WantsToRoam:
+                if (TakesRoamTurn(r, a)) r.Roam(a, def);
+                return false;
+            case AnimalStates.Walking: Walking(r, a, def); return false;
+            case AnimalStates.Dying: Dying(r, a, def); return false;
+            case AnimalStates.JustSpawned: JustSpawned(r, a, def); return false;
+            case AnimalStates.Disappearing: return Disappeared(a, def);
+        }
+        return false;
     }
 
     /// <summary>
@@ -118,7 +148,13 @@ public class WildAnimal : StackedPiece<WildAnimal, IAnimalBehaviour>, IAnimalBeh
             lower.OnIdle(c);
             return;
         }
-        var a = c.Animal;
+        Idle(c.Animal);
+    }
+
+    // OnIdle's base step (UpdateAlone calls it directly; inlined there)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static void Idle(Animal a)
+    {
         if (--a.Counter < 0)
         {
             a.Counter = -1;
@@ -137,26 +173,32 @@ public class WildAnimal : StackedPiece<WildAnimal, IAnimalBehaviour>, IAnimalBeh
             lower.OnWantsToRoam(c);
             return;
         }
-        var r = c.Resources;
-        var a = c.Animal;
+        if (TakesRoamTurn(c.Resources, c.Animal)) Top.Roam(c);
+    }
+
+    // OnWantsToRoam's scheduler (UpdateAlone calls it directly; inlined there, most animals wait in state 1): true when the
+    // animal's roam search runs now
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static bool TakesRoamTurn(ResourceSystem r, Animal a)
+    {
         if (r.RoamSearchesThisTick >= r.Config.Animals.RoamSearchesPerTick)
         {
             a.Counter++;
-            return;
+            return false;
         }
         if (r.RoamTurn < a.Counter)
         {
             r.RoamTurn = a.Counter;
-            return;
+            return false;
         }
         if (r.RoamTurn != a.Counter)
         {
             a.Counter++;
-            return;
+            return false;
         }
         r.RoamTurn = 0;
         r.RoamSearchesThisTick++;
-        Top.Roam(c);
+        return true;
     }
 
     /// <summary>
@@ -183,14 +225,20 @@ public class WildAnimal : StackedPiece<WildAnimal, IAnimalBehaviour>, IAnimalBeh
             lower.OnWalking(c);
             return;
         }
-        var a = c.Animal;
+        Walking(c.Resources, c.Animal, c.Definition);
+    }
+
+    // OnWalking's base step (UpdateAlone calls it directly; inlined there)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static void Walking(ResourceSystem r, Animal a, AnimalDef def)
+    {
         // FLDZ; FCOMP progress; TEST AH,0x41; JNP: at rest when the progress is below 0 (or NaN)
         if (!(a.Interpolator.Progress >= 0f))
         {
-            if (c.Resources.AnimalsAt(a.Cell).Count == 1)
+            if (r.AnimalsAt(a.Cell).Count == 1)
             {
-                float diff = c.Resources.AnimalTime / 10.0f - a.TimeStamp;
-                a.Counter = (int)(diff * c.Definition.IdleTimeFactor * 10.0f);
+                float diff = r.AnimalTime / 10.0f - a.TimeStamp;
+                a.Counter = (int)(diff * def.IdleTimeFactor * 10.0f);
             }
             else a.Counter = 0;
             a.State = AnimalStates.Idle;
@@ -207,7 +255,14 @@ public class WildAnimal : StackedPiece<WildAnimal, IAnimalBehaviour>, IAnimalBeh
             lower.OnDying(c);
             return;
         }
-        if (++c.Animal.Counter >= c.Definition.DyingTime) c.Resources.SetAnimalState(c.Animal, AnimalStates.Dead);
+        Dying(c.Resources, c.Animal, c.Definition);
+    }
+
+    // OnDying's base step (UpdateAlone calls it directly; inlined there)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static void Dying(ResourceSystem r, Animal a, AnimalDef def)
+    {
+        if (++a.Counter >= def.DyingTime) r.SetAnimalState(a, AnimalStates.Dead);
     }
 
     /// <summary>
@@ -220,10 +275,18 @@ public class WildAnimal : StackedPiece<WildAnimal, IAnimalBehaviour>, IAnimalBeh
             lower.OnJustSpawned(c);
             return;
         }
-        var a = c.Animal;
-        c.Resources.StartWalk(a, HexGrid.Step(a.Cell, 1));
+        JustSpawned(c.Resources, c.Animal, c.Definition);
+    }
+
+    /// <summary>
+    /// <see cref="OnJustSpawned"/>'s base step (<see cref="UpdateAlone"/> calls it directly).
+    /// [decision: closed — a step of OnJustSpawned, which a mod overrides]
+    /// </summary>
+    static void JustSpawned(ResourceSystem r, Animal a, AnimalDef def)
+    {
+        r.StartWalk(a, HexGrid.Step(a.Cell, 1));
         // the constant at S 007db630 is the double of 0.1f, so this is float arithmetic
-        a.TimeStamp = 0.1f / c.Definition.MovementSpeed + a.TimeStamp;
+        a.TimeStamp = 0.1f / def.MovementSpeed + a.TimeStamp;
     }
 
     /// <summary>
@@ -232,6 +295,10 @@ public class WildAnimal : StackedPiece<WildAnimal, IAnimalBehaviour>, IAnimalBeh
     protected virtual bool OnDisappearing(in AnimalContext c)
     {
         if (Lower is { } lower) return lower.OnDisappearing(c);
-        return ++c.Animal.Counter >= c.Definition.DisappearingTime;
+        return Disappeared(c.Animal, c.Definition);
     }
+
+    // OnDisappearing's base step (UpdateAlone calls it directly; inlined there)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static bool Disappeared(Animal a, AnimalDef def) => ++a.Counter >= def.DisappearingTime;
 }
