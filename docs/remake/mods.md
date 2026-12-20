@@ -1765,12 +1765,25 @@ The registries, each with its key:
 | `core.mapeditor.checks`, `.generators`, `.sectionParts`, `.objectSections` | `MapChecks.Registry`, `MapGenerators.Registry`, `MapSectionParts.Registry`, `ObjectParts.Sections` | Check map's checks, the generators, the sections' parts, the object list's sections |
 | `core.mapeditor.dataLayers` | `MapDataLayers.Registry` (`MapDataLayers.Register` adds the layer and its overlay) | the Map data window's layers |
 | `core.mapeditor.presetReaders` | `EditorPresets.Readers` | readers of preset files that are not XML, by `<kind>/<extension>` |
-| `core.mapeditor.remakeOnlyKinds` | `RemakeOnly.Kinds` | registry kinds the format survey looks at beside its own |
+| `core.mapeditor.contentKinds` | `MapContentKinds.Registry` | the kinds of a map's content (`MapContentKind`: a registry kind and the entity kind its objects are under), which the format survey and its replacement, a map's mod uses, Check map's original rules, the status bar, Resize (`MapContentKind.Carry`, through a `MapPlacer`) and the DnG import go over |
+| `core.mapeditor.pictureKinds` | `ObjectPictures.Kinds` | what the object list's picture of a registry entry shows (`PictureKind`: a definition to a `PictureSubject`) |
+| `core.mapeditor.statisticsSources`, `.statisticsGroups` | `MapStatistics.Sources`, `MapStatistics.Groups` | what Tools, Statistics counts (`StatisticsSource`, into a `StatisticsCount`) and its rows' groups (`StatisticsGroup`: order, heading, card) |
+| `core.mapeditor.swapKinds` | `Swaps.Kinds` | the kinds of the cells' content Edit, Swap goes over beside the logical editor's object kinds (`SwapKind`: entries, rule, counts) |
+| `core.mapeditor.menuChecks` | `MapEditorParts.MenuChecks` | what a menu entry's check mark asks, by the kind before the colon of its `check` (`MenuCheck`) |
 
 A helper that registers several entries takes a `Registrar` (`ctx.Registrar`: the scope and the owner) and returns
 nothing: `SelectionActions.Add`, `EditorOverlays.RegisterKind`, `MapDataLayers.Register`, `EditObjectKinds.Register`,
 and the base game's own (`RendererMod.RegisterEntries`, `MapEditorMod.RegisterEntries`, which a tool or a test without
-a client mod set calls for an owner of its choice).
+a client mod set calls for an owner of its choice; `MapEditorMod.RegisterMapContent` registers only what copying, mirroring,
+resizing and surveying a map need: the object list's sections, the content kinds, the picture kinds, the parts beside the
+map).
+
+A mode keeps its own options between sessions (`EditorModeType.Keep`), so a mod's mode is remembered as core.mapeditor's are.
+
+An object list section (`ObjectSection`) carries its objects through the shaping tools itself: Copy, Rotate and Mirror
+capture and put down what it holds (`CopyText`, `Capture`, `PasteOrder`, `Put`, `Clear`, `TypeOf`, over the generic
+`MapCopy.Parts`), File, Set map format counts it (`Count`), Resize carries it and lists what its edge cuts off (`Carry`,
+`Cut`), and its pictures go through `Subject`. A sidecar part moves with a resized map (`SidecarPart.Move`).
 
 Not registries, and still handed to `ctx.Own`: a shader global (`RenderGlobals.Declare`, counted per name in Godot's
 rendering server), an input action (`InputActions.Declare`, Godot's input map), a C# event subscription, a Harmony

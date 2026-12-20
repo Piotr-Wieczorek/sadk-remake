@@ -312,7 +312,7 @@ public sealed class DirectionTests : IDisposable
         int? DirectionAt(FinePos v) => edit.DoodadAt(v) is { } d ? edit.DirectionOf(d.Id) : -1;
 
         var copy = MapCopy.FromXml(XElement.Parse(MapCopy.Capture(world, WholeDisc.Instance, centre.SampleVertex, 8).ToXml().ToString()));
-        Assert.Equal(40, Assert.Single(copy.Vertices, v => v.Direction is not null).Direction);
+        Assert.Equal(40, Assert.Single(copy.ObjectsOf(DoodadSection.SectionId).Concat(copy.ObjectsOf(DoodadSection.BlockingId)), o => o.Direction is not null).Direction);
         var options = new PasteOptions { Height = HeightPaste.Off, Patterns = false, Deposits = false, Animals = false, FlipX = true };
         edit.Begin("copy");
         copy.Paste(edit, WholeDisc.Instance, centre, options);

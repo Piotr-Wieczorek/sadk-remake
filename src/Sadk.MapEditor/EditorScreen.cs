@@ -791,20 +791,38 @@ public sealed class EditorScreen : IDisposable
         ShowTool();
     }
 
+    // a menu entry's check mark: "<kind>:<id>" asked of the kind's provider (MapEditorParts.MenuChecks), a bare id an overlay's
     bool IsChecked(string check)
     {
-        var (kind, id) = check.IndexOf(':') is int at and > 0 ? (check[..at], check[(at + 1)..]) : ("overlay", check);
-        return kind switch
-        {
-            "region" => regions.TryGetValue(id, out var r) && r.Visible,
-            "setting" => id.IndexOf('=') is int eq and > 0 && EditorSettings.Text(context.Mod.Settings, id[..eq]) == id[(eq + 1)..],
-            "interface" => id.IndexOf('=') is int eq and > 0 && InterfaceValue(id[..eq]) == id[(eq + 1)..],
-            _ => context.Screen is not null && mod.View?.OverlaysShown.Contains(id) == true,
-        };
+        var (kind, id) = check.IndexOf(':') is int at and > 0 ? (check[..at], check[(at + 1)..]) : (MenuCheck.Overlay, check);
+        return MapEditorParts.MenuChecks.Get(kind)?.IsChecked(context, id) == true;
     }
 
-    // a value of the game's interface settings by its attribute in the settings file ("interface:size=200": View, Interface
-    // size), as the file writes it
+    /// <summary>
+    /// Whether a region of the screen is shown (<see cref="MapEditorParts.Regions"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool RegionShown(string id) => regions.TryGetValue(id, out var r) && r.Visible;
+
+    /// <summary>
+    /// Whether an overlay is shown over the map (<see cref="MapEditorParts.Overlays"/>, the View menu).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool OverlayShown(string id) => mod.View?.OverlaysShown.Contains(id) == true;
+
+    /// <summary>
+    /// core.mapeditor's menu checks (<see cref="MapEditorParts.MenuChecks"/>): an overlay shown, a region shown, an editor setting of
+    /// a value (<c>setting:key=value</c>), a value of the game's interface settings (<c>interface:size=200</c>: View, Interface size).
+    /// </summary>
+    internal static IReadOnlyList<MenuCheck> OwnChecks { get; } =
+    [
+        new(MenuCheck.Overlay, 100, (c, id) => c.Screen?.OverlayShown(id) == true),
+        new("region", 200, (c, id) => c.Screen?.RegionShown(id) == true),
+        new("setting", 300, (c, id) => id.IndexOf('=') is int eq and > 0 && EditorSettings.Text(c.Mod.Settings, id[..eq]) == id[(eq + 1)..]),
+        new("interface", 400, (_, id) => id.IndexOf('=') is int eq and > 0 && InterfaceValue(id[..eq]) == id[(eq + 1)..]),
+    ];
+
+    // a value of the game's interface settings by its attribute in the settings file, as the file writes it
     static string? InterfaceValue(string attribute) =>
         SettingsSchema.Of<InterfaceSettings>().Settings.FirstOrDefault(s => s.Attribute == attribute) is { } setting
             ? SettingValue.Format(setting.Get(InterfaceSettings.Current))

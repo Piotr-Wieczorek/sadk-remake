@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Mods;
 using Core.Game.Editing;
 using Core.MapEditor.Modes;
@@ -19,7 +20,7 @@ public sealed partial class MapEditorMod
     /// </summary>
     partial void LoadObjects(Registrar to, List<IDisposable> registrations)
     {
-        foreach (var s in CoreSections()) to.Register(ObjectParts.Sections, s);
+        RegisterMapContent(to);
         to.Register(MapEditorParts.Tabs, new EditorTab(ObjectsTab.TabId, "!core.mapeditor.tab.objects", 100, c => new ObjectsTab(c)));
         to.Register(MapEditorParts.Tabs, new EditorTab(BrushesTab.TabId, "!core.mapeditor.tab.brushes", 200, c => new BrushesTab(c)));
         to.Register(MapEditorParts.Dialogs, new EditorDialogType(Brushes.BrushEditor.DialogId, "!core.mapeditor.brusheditor", 350,
@@ -34,18 +35,18 @@ public sealed partial class MapEditorMod
         });
         to.Register(MapEditorParts.Modes, new EditorModeType(BrushesMode.Id, "!core.mapeditor.mode.brushes", 500, c => new BrushesMode(c))
         {
-            Key = Key.B, Icon = "mapeditor/icons/brushes.svg",
+            Key = Key.B, Icon = "mapeditor/icons/brushes.svg", Keep = BrushesMode.Keep,
         });
         to.Register(MapEditorParts.Modes, new EditorModeType(FillMode.Id, "!core.mapeditor.mode.fill", 700, c => new FillMode(c))
         {
             Key = Key.F, Icon = "mapeditor/icons/fill.svg",
+            Keep = c => c.Memory.Keep("fill.checktexture", () => FillMode.CheckTexture, v => FillMode.CheckTexture = v),
         });
         to.Register(MapEditorParts.Modes, new EditorModeType(SelectMode.Id, "!core.mapeditor.mode.select", 800, c => new SelectMode(c))
         {
             Key = Key.M, Icon = "mapeditor/icons/select.svg",
         });
         EditObjectKinds.Register(to, new SpawnPointEditKind());
-        to.Register(MapEditorParts.Sidecar, NamedPointSidecar.Part());
         to.Register(MapEditorParts.Hooks, "core.mapeditor.objects", new EditorHook(OpenObjects, CloseObjects));
         registrations.Add(new Unsubscribe(() =>
         {
@@ -53,6 +54,29 @@ public sealed partial class MapEditorMod
                 foreach (var m in marks) m.Dispose();
             objectMarks.Clear();
         }));
+    }
+
+    /// <summary>
+    /// What core.mapeditor knows of a map's content (docs/remake/map-editor.md §4.2, §6): its sections of the object list, the kinds
+    /// of the map's content (<see cref="MapContentKinds"/>), the kinds of the list's pictures, the statistics' sources and groups
+    /// (<see cref="MapStatistics"/>), the swap kinds (<see cref="Logic.Swaps.Kinds"/>), and the parts beside the map (the named points of an Original map, the drawn cliffs,
+    /// <see cref="Shaping.CliffMarks"/>). Its entry point registers them with the rest; a tool or a test that copies, mirrors,
+    /// resizes, surveys or counts a map without the editor's mod set registers them for an owner of its choice.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static void RegisterMapContent(Registrar to)
+    {
+        foreach (var k in MapContentKinds.Own) to.Register(MapContentKinds.Registry, k);
+        // the parts beside the map in the order the editor's file has them
+        to.Register(MapEditorParts.Sidecar, NamedPointSidecar.Part());
+        to.Register(MapEditorParts.Sidecar, new SidecarPart(Shaping.CliffMarks.SidecarId, c => c.Cliffs.ToXml(),
+            (c, part) => c.Cliffs.FromXml(part)) { Move = (from, plan, into) => Resize.MapResize.MoveCliffs(from.Cliffs, plan, into.Cliffs) });
+        foreach (var s in CoreSections()) to.Register(ObjectParts.Sections, s);
+        foreach (var s in new ObjectSection[] { new BuildingSection(), new ShipSection(), new ChestSection() }) to.Register(ObjectParts.Sections, s);
+        foreach (var k in ObjectPictures.Own) to.Register(ObjectPictures.Kinds, k);
+        foreach (var source in MapStatistics.OwnSources) to.Register(MapStatistics.Sources, source);
+        foreach (var group in MapStatistics.OwnGroups) to.Register(MapStatistics.Groups, group);
+        foreach (var kind in Logic.Swaps.Own) to.Register(Logic.Swaps.Kinds, kind);
     }
 
     /// <summary>

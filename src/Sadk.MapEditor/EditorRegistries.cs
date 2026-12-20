@@ -131,6 +131,16 @@ public static class MapEditorParts
     /// </summary>
     public static readonly RegistryKey<EditorHook> Hooks = new("core.mapeditor.hooks", RegistryTie.Registration);
 
+    /// <summary>
+    /// What a menu entry's check mark asks (the layout's <c>check="&lt;kind&gt;:&lt;id&gt;"</c>, a bare id an overlay's), by the
+    /// kind (<see cref="MenuCheck"/>): core.mapeditor's <c>overlay</c>, <c>region</c>, <c>setting</c> and <c>interface</c>, a mod's.
+    /// <code><![CDATA[
+    /// ctx.Register(MapEditorParts.MenuChecks, new MenuCheck("mymod.beacons", 1000, (c, id) => Beacons.Shown(c, id)));
+    /// ]]></code>
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static readonly RegistryKey<MenuCheck> MenuChecks = EditorEntries.Key<MenuCheck>("core.mapeditor.menuChecks");
+
     internal static void RaiseOpened(EditorContext c)
     {
         foreach (var hook in Hooks.Current.Entries) hook.Value.Opened?.Invoke(c);
@@ -145,13 +155,24 @@ public static class MapEditorParts
 /// <summary>
 /// A part of the editor's file beside the map (<see cref="MapEditorParts.Sidecar"/>): its id (the element's name is
 /// <c>Part</c> with this id), what it writes for an open editor (null: nothing to keep) and what it reads back when the map is
-/// opened (only when the file has the part).
+/// opened (only when the file has the part); and how what it keeps moves when the map is resized (<see cref="Move"/>).
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed record SidecarPart(string Id, Func<EditorContext, System.Xml.Linq.XElement?> Save, Action<EditorContext, System.Xml.Linq.XElement> Load)
     : IEditorEntry
 {
     public int Order => 0;
+
+    /// <summary>
+    /// What Resize map does with the part (<see cref="Resize.MapResize.Run"/>): given the old session, the plan and the new session
+    /// (with the old one's history), puts what the old one keeps into the new one, moved or scaled with the map; null: the part
+    /// starts empty on the new map.
+    /// <code><![CDATA[
+    /// new SidecarPart("mymod.marks", Save, Load) { Move = (from, plan, into) => Marks(into).MoveFrom(Marks(from), plan.CellToNew) };
+    /// ]]></code>
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public Action<EditorSession, Resize.ResizePlan, EditorSession>? Move { get; init; }
 }
 
 /// <summary>
@@ -215,6 +236,16 @@ public sealed record EditorModeType(string Id, string Text, int Order, Func<Edit
     /// Whether only the Remake format offers the mode (map-editor.md §6.4).
     /// </summary>
     public bool RemakeOnly { get; init; }
+
+    /// <summary>
+    /// What the mode keeps of its options between sessions (map-editor.md §2, "The user's choices"), called once for every open
+    /// editor before any of its modes is made (<see cref="EditorContext.Memory"/>); null: nothing.
+    /// <code><![CDATA[
+    /// Keep = c => c.Memory.Keep("mymod.beacons.height", () => Height, v => Height = v),
+    /// ]]></code>
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public Action<EditorContext>? Keep { get; init; }
 }
 
 /// <summary>
@@ -278,4 +309,15 @@ public interface IEditorOverlay : IDisposable
     /// The edited map changed in these cells (an edit, an undo); the overlay draws them again.
     /// </summary>
     void MapChanged(Sadk.Engine.Simulation.GridRect cells) { }
+}
+
+/// <summary>
+/// A kind of menu check mark (<see cref="MapEditorParts.MenuChecks"/>): its id (the part of the layout's <c>check</c> before the
+/// colon), its order, and whether an entry of an id is checked in an open editor.
+/// </summary>
+[ModApi(Since = "0.4")]
+public sealed record MenuCheck(string Id, int Order, Func<EditorContext, string, bool> IsChecked) : IEditorEntry
+{
+    /// <summary>The kind of a check without a colon: an overlay shown.</summary>
+    public const string Overlay = "overlay";
 }

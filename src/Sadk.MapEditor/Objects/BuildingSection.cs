@@ -17,7 +17,7 @@ namespace Core.MapEditor.Objects;
 /// away. Only the Remake format holds them (<see cref="MapBuildings"/>); a match on the map starts with them.
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed class BuildingSection() : ObjectSection(SectionId, "!core.mapeditor.objects.buildings", 900)
+public sealed partial class BuildingSection() : ObjectSection(SectionId, "!core.mapeditor.objects.buildings", 900)
 {
     public const string SectionId = "core.mapeditor.objects.buildings";
 

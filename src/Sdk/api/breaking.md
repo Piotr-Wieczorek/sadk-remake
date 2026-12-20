@@ -216,13 +216,80 @@ its entries go with it by its id: no handle, no `ctx.Own`, no `OnUnload` for the
 Not marked before, changed the same way: `AssetKinds.Register(kind)` (`ctx.Register(AssetKinds.Registry, kind.Name, kind)`),
 `PerformanceHud.Register(source)` (`ctx.Register(PerformanceHud.Sources, name, source)`; for one match
 `c.Registries.Register(PerformanceHud.Sources, name, source, owner)`), `RemakeOnly.ObjectKinds.Add(…)`
-(`ctx.Register(RemakeOnly.Kinds, kind, new RemakeOnlyKind(kind, entities))`), and the helpers that returned handles
+(`ctx.Register(MapContentKinds.Registry, new MapContentKind(id, order, kind, entities))`, below), and the helpers that returned handles
 (`OriginalInfoBoxes.Register()`, `BaseHudWidgets.Register()`, `RichTips.Register()`,
 `CharacterLibrary.RegisterOriginalFamilies()`), which take a `Registrar` now.
 
 Release note: every registry of the presentation is one shape with entries by name, owner and order; mods register
 with `ctx.Register` and keep no handle. The static `Register` methods are gone; the SDK guide's "The open registries"
 shows the new calls.
+
+**The map editor's content by kind and by section** (docs/remake/map-editor.md §4.3, §6.4; a clean break: a mod that reads a
+copy's fields or lists the survey's kinds is changed and built again).
+
+- `static System.Collections.Generic.List<System.ValueTuple<System.String, Sadk.Engine.Simulation.EntityKind?>> Core.MapEditor.RemakeOnly.ObjectKinds { get; }`
+  `MapContentKinds.All()`: the kinds of a map's content (`MapContentKind`, its `RegistryKind` and `Entities`).
+- `static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.RemakeOnlyKind> Core.MapEditor.RemakeOnly.Kinds`
+- `type sealed record Core.MapEditor.RemakeOnlyKind : System.IEquatable<Core.MapEditor.RemakeOnlyKind>`
+- `Core.MapEditor.RemakeOnlyKind.ctor(System.String Kind, Sadk.Engine.Simulation.EntityKind? Entities)`
+- `Sadk.Engine.Simulation.EntityKind? Core.MapEditor.RemakeOnlyKind.Entities { get; init; }`
+- `System.String Core.MapEditor.RemakeOnlyKind.Kind { get; init; }`
+  `ctx.Register(MapContentKinds.Registry, new MapContentKind(id, order, kind, entities))`; the kind is asked by the survey, the
+  replacement, the mod uses, Check map, the status bar, Resize and the import.
+- `Core.MapEditor.Shaping.CopyCell.ctor(System.Int32 X, System.Int32 Y, System.Int32 Pattern, System.String? Deposit, System.String? Animal, Sadk.Engine.Simulation.CellResource? Resource, System.String? Ambient = null, System.String? Cave = null)`
+- `Sadk.Engine.Simulation.CellResource? Core.MapEditor.Shaping.CopyCell.Resource { get; init; }`
+- `System.Int32 Core.MapEditor.Shaping.CopyCell.Pattern { get; init; }`
+- `System.Int32? Core.MapEditor.Shaping.CopyCell.AnimalDirection { get; init; }`
+- `System.Int32? Core.MapEditor.Shaping.CopyCell.CaveDirection { get; init; }`
+- `System.Int32? Core.MapEditor.Shaping.CopyCell.DepositDirection { get; init; }`
+- `System.String? Core.MapEditor.Shaping.CopyCell.Ambient { get; init; }`
+- `System.String? Core.MapEditor.Shaping.CopyCell.Animal { get; init; }`
+- `System.String? Core.MapEditor.Shaping.CopyCell.Cave { get; init; }`
+- `System.String? Core.MapEditor.Shaping.CopyCell.Deposit { get; init; }`
+- `Core.MapEditor.Shaping.CopyVertex.ctor(System.Int32 X, System.Int32 Y, System.Int32 Height, System.String? Doodad, System.Int32? Direction = null)`
+- `System.Int32? Core.MapEditor.Shaping.CopyVertex.Direction { get; init; }`
+- `System.String? Core.MapEditor.Shaping.CopyVertex.Doodad { get; init; }`
+  `CopyCell(X, Y)` and `CopyVertex(X, Y, Height)` are places only; what lies there is in the sections' parts:
+  `copy.ObjectsOf(DepositSection.SectionId)` and the like (`MapCopy.Parts`, `CopyObject`: offset, key, direction, slot, amount,
+  the section's own values).
+- `type record struct Core.MapEditor.Shaping.CopyPlaced : System.IEquatable<Core.MapEditor.Shaping.CopyPlaced>`
+- `Core.MapEditor.Shaping.CopyPlaced.ctor(Core.MapEditor.Shaping.PasteLayer Layer, System.Int32 X, System.Int32 Y, System.String Key, System.Int32 Slot = -1, System.Int32 Amount = 0)`
+- `Core.MapEditor.Shaping.PasteLayer Core.MapEditor.Shaping.CopyPlaced.Layer { get; init; }`
+- `System.Int32 Core.MapEditor.Shaping.CopyPlaced.Amount { get; init; }`
+- `System.Int32 Core.MapEditor.Shaping.CopyPlaced.Slot { get; init; }`
+- `System.Int32 Core.MapEditor.Shaping.CopyPlaced.X { get; init; }`
+- `System.Int32 Core.MapEditor.Shaping.CopyPlaced.Y { get; init; }`
+- `System.String Core.MapEditor.Shaping.CopyPlaced.Key { get; init; }`
+- `System.Collections.Generic.List<Core.MapEditor.Shaping.CopyPlaced> Core.MapEditor.Shaping.MapCopy.Placed { get; }`
+  `copy.ObjectsOf(BuildingSection.SectionId)` (and `ShipSection`, `ChestSection`): `CopyObject` with the same fields.
+- `Core.MapEditor.Shaping.CopyContent.ctor(Core.MapEditor.Shaping.PasteLayer Layer, Sadk.Engine.Registry.RegistryEntry Entry, System.Int32 Count)`
+- `Core.MapEditor.Shaping.PasteLayer Core.MapEditor.Shaping.CopyContent.Layer { get; init; }`
+  `CopyContent(string Section, RegistryEntry Entry, int Count)`: the section's id in place of the layer.
+- `static Core.MapEditor.Shaping.MapCopy Core.MapEditor.Shaping.MapCopy.FromXml(System.Xml.Linq.XElement root)`
+  `MapCopy.FromXml(root, registry = null)`; it reads the files of version 1 too (a registry tells their blocking doodads).
+- `type enum Core.MapEditor.Shaping.PasteLayer : System.Int32`
+- `enum Core.MapEditor.Shaping.PasteLayer.Ambients = 6`
+- `enum Core.MapEditor.Shaping.PasteLayer.Animals = 2`
+- `enum Core.MapEditor.Shaping.PasteLayer.BlockingDoodads = 4`
+- `enum Core.MapEditor.Shaping.PasteLayer.Buildings = 8`
+- `enum Core.MapEditor.Shaping.PasteLayer.Caves = 7`
+- `enum Core.MapEditor.Shaping.PasteLayer.Chests = 10`
+- `enum Core.MapEditor.Shaping.PasteLayer.Deposits = 1`
+- `enum Core.MapEditor.Shaping.PasteLayer.Doodads = 3`
+- `enum Core.MapEditor.Shaping.PasteLayer.Patterns = 0`
+- `enum Core.MapEditor.Shaping.PasteLayer.Resources = 5`
+- `enum Core.MapEditor.Shaping.PasteLayer.Ships = 9`
+- `System.Boolean Core.MapEditor.Shaping.PasteOptions.Puts(Core.MapEditor.Shaping.PasteLayer layer, Sadk.Engine.Registry.RegistryEntry type)`
+- `System.Boolean Core.MapEditor.Shaping.PasteOptions.Uses(Core.MapEditor.Shaping.PasteLayer layer)`
+- `System.Void Core.MapEditor.Shaping.PasteOptions.Use(Core.MapEditor.Shaping.PasteLayer layer, System.Boolean on)`
+  A layer is a section of the object list that copies (`ObjectSection.CopyText`): `Puts(section, type)`, `Uses(section)`,
+  `Use(section, on)` by the section's id (`DepositSection.SectionId`, …); the bool properties (`Deposits`, `Buildings`, …) stay.
+  The kept choices of Copy, Rotate and Mirror are kept under the section's id (`copy.paste.core.mapeditor.objects.deposits`
+  in place of `copy.paste.deposits`): a choice kept before starts at its default once.
+
+Release note: the map editor's Copy, Rotate and Mirror carry what each section of the object list holds, a mod's included;
+a map's content goes by registered kinds (`MapContentKinds`) everywhere the editor lists it; kept copies are written as
+version 2 and the old files still read.
 
 **Ground looks by name** (data, an addition: every file that loaded before loads unchanged; no marked line changed).
 

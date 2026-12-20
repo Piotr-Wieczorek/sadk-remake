@@ -380,7 +380,8 @@ position) or the selection. For it: the heights' distribution as a histogram (be
 logarithmic at first, linear on demand; a bar's tooltip names its heights and vertices) with the lowest, highest and mean
 height and the water level; the usable area (land, water, building spots by size, mine and harbour spots, each with its
 share of the scope's cells); and a card per kind (doodads, blocking doodads, deposits, animals, caves, ground resources,
-ambient sounds, textures, other objects) listing its types by count with their share; a ground resource's share is among
+ambient sounds, textures, buildings, other objects; the registered groups that have a card, `MapStatistics.Groups`, counted by
+the registered sources, `MapStatistics.Sources`, so a mod's objects get a card of their own) listing its types by count with their share; a ground resource's share is among
 the goods on its ground (water or land) and its amount is the count's tooltip. Refresh counts anew; Save to file writes
 every scope as CSV to `<user data>/mapeditor/statistics/<map>.csv` and shows the file (`MapStatistics.Compute`,
 `MapStatistics.Heights`, `StatisticsWindow`). **Game speed** sets the clock the presentation's feeds read; the
@@ -736,7 +737,7 @@ changed; two start positions with the same number are refused. Start positions o
 order after the numbered ones. Harbours belong to no player (their flag is placed in a match). [implemented]
 
 **Buildings, ships and chests** (§6) are layers of Copy's "What is copied", so they are mirrored with the ground [implemented:
-`MirrorOwners`, `MapCopy.Placed`]. A copied building or ship belongs to the player whom the copy's start position makes of its
+`MirrorOwners`, the sections' parts of `MapCopy.Parts`]. A copied building or ship belongs to the player whom the copy's start position makes of its
 own; what a player has in the original part without starting there goes to the counterpart (with two players, what player 2 has
 in player 1's half is mirrored for player 1), and when the table changes an original player's number, the originals change hands
 with it. A building of another tribe becomes that tribe's of the same name. A building stands with its cells and flag on fixed
@@ -885,7 +886,8 @@ the creation order from where it stood last (`ResourceSystem.PlaceOf`), never by
 One ground texture or kind of object is replaced by another wherever it is, as DnG-AdK-Mapedit's swapping does
 (the maintainer, 2026-12-10): the user picks an entry from a list and its replacement from a second list.
 
-- **The lists**, by kind: ground textures, resources, trees, stones (the deposits of `wood` and of `stone`, as the
+- **The lists**, by kind (the registered swap kinds of the cells' content, `Swaps.Kinds`, then the logical editor's object
+  kinds, `LogicParts.ObjectKinds`): ground textures, resources, trees, stones (the deposits of `wood` and of `stone`, as the
   original's Trees and Stones tools list them, S 00608160 modes 2, 3), the other deposits, blocking doodads, non-blocking
   doodads (listed apart: they lie on the finer grid, not on the cells), animals, animal caves, the other spawn points. Each
   entry shows its picture (the object list's, where it has one) and how often Where has it; the entries Where has come first.
@@ -1392,9 +1394,10 @@ original's CopyPaste tool (map-editor-devtools.md §3.7: `PasteCopyBuffer` S 006
 - **Copy the selection** (a check box; the maintainer, 2026-12-10): with a selection, the first click copies the selected
   cells instead of the hexagon, kept as they lie around the clicked cell [implemented].
 
-- **What is copied** [implemented]: a tree of the layers **textures, deposits, animals, doodads, blocking doodads,
-  resources, ambient sounds, caves**, each with the types the copy in hand holds and how often (cells; vertices for the
-  doodads), named as the object list names them; each layer and each type has its check box (the maintainer's tester,
+- **What is copied** [implemented]: a tree of the object list's sections that copy (`ObjectSection.CopyText`), in the list's
+  order: **textures, deposits, resources, doodads, blocking doodads, caves, animals, ambient sounds, buildings, ships,
+  chests** and a mod's, each with the types the copy in hand holds and how often (cells; vertices for the doodads), named as
+  the object list names them; each layer and each type has its check box (the maintainer's tester,
   2026-12-11: a very fine choice of what is copied over). A layer is on when it takes all its types, half on when it takes
   some; switching a type on in a layer that is off takes that type alone. A type switched off stays off for the next copy,
   in the next session too (`PasteOptions.Skipped`; §2, "The user's choices"); the presets set the layers only. An ambient sound is put down where the
@@ -1429,7 +1432,16 @@ original's CopyPaste tool (map-editor-devtools.md §3.7: `PasteCopyBuffer` S 006
   taken off inside the edit, so an undo puts it back.
 - **Kept copies** [implemented]: a copy is kept under a name (an XML file in the user folder's `mapeditor/copies`) and
   taken up again later; the original's copy buffer `copypaste.dat` is the first kept copy when there is one (the
-  installation ships none). `copypaste.lua`'s paste presets set the check boxes and the height.
+  installation ships none). `copypaste.lua`'s paste presets set the check boxes and the height. The file (version 2): the
+  vertices with their heights (`<V x y h/>`), the cells (`<C x y/>`), a `<Part section>` per section with its objects
+  (`<O x y key direction? slot? amount?/>` and the section's own values), the drawn cliffs; a file of version 1 (the layers'
+  values on the cells and vertices) is read into core.mapeditor's sections.
+- **The sections carry their objects** [implemented]: a copy is the vertices, the cells and one part per section
+  (`MapCopy.Parts`); each section reads what it holds on the copied places (`ObjectSection.Capture`) and puts it down by its
+  own rule (`Put`), in passes (`PasteOrder`): the textures, then the buildings, ships and chests, then cell by cell the
+  deposit, first animal, ground resource, ambient sound and cave (the original's order of a cell's objects, S 00601300), then
+  vertex by vertex the doodads; with Replace each section clears first (`Clear`, by `ClearOrder`). Rotate and Mirror go through
+  the same parts, so a mod's section is copied, turned and mirrored with the ground.
 
 **Fill** (F): fills like a paint program's bucket, with the selected entry of the object list, from the clicked cell
 over the cells connected to it.
@@ -2077,6 +2089,13 @@ The Remake format holds everything above; an original map opened in the editor k
   start positions without the `MP_` name (the original's multiplayer lobby offers only `MP_` maps, S 00459f40); an
   environment of its own (found only below `data`); DnG-AdK-Mapedit's limits as data (`mapeditor/original.xml`: the
   name's length, 20; more salt than gold). Every shipped free-game map passes without an error.
+- **The kinds of a map's content** [implemented: `MapContentKinds`, `MapContentKind`]: the survey, its replacement, a map's mod
+  uses, Check map's property ids, the status bar's Objects field, Resize (what it carries and what its edge cuts off) and the
+  DnG import (§6.5) go over one registry of kinds instead of each its own list: core.mapeditor's textures, ground resources,
+  deposits, doodads, animals, spawn points, ambient sounds and harbours, and a mod's (its registry kind and the entity kind its
+  objects are found under; what a replacement puts down, what the map file holds, how Resize and the import place one through
+  a `MapPlacer`). Resize and the import share the placement: Resize placed freely puts an object where it lay, stretched where
+  the tools' rules allow it; the import where no object of the kind stands yet.
 
 ### 6.5 Importing DnG maps
 

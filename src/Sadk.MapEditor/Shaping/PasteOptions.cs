@@ -3,6 +3,7 @@ using Sadk.Engine;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Registry;
+using Core.MapEditor.Objects;
 
 namespace Core.MapEditor.Shaping;
 
@@ -27,58 +28,19 @@ public enum HeightPaste
 }
 
 /// <summary>
-/// The layers of what a copy puts down (docs/remake/map-editor.md §4.3, Copy: "What is copied"), each a category of
-/// <see cref="PasteOptions"/>, in the tool panel's order.
+/// A type a copy holds (<see cref="MapCopy.Contents"/>): its section (<see cref="ObjectSection.Id"/>), its registry entry and how
+/// often it is there (cells; vertices for the doodads).
 /// </summary>
 [ModApi(Since = "0.3")]
-public enum PasteLayer
-{
-    /// <summary><see cref="PasteOptions.Patterns"/>.</summary>
-    Patterns,
-
-    /// <summary><see cref="PasteOptions.Deposits"/>.</summary>
-    Deposits,
-
-    /// <summary><see cref="PasteOptions.Animals"/>.</summary>
-    Animals,
-
-    /// <summary><see cref="PasteOptions.Doodads"/>.</summary>
-    Doodads,
-
-    /// <summary><see cref="PasteOptions.BlockingDoodads"/>.</summary>
-    BlockingDoodads,
-
-    /// <summary><see cref="PasteOptions.Resources"/>.</summary>
-    Resources,
-
-    /// <summary><see cref="PasteOptions.Ambients"/>.</summary>
-    Ambients,
-
-    /// <summary><see cref="PasteOptions.Caves"/>.</summary>
-    Caves,
-
-    /// <summary><see cref="PasteOptions.Buildings"/>.</summary>
-    Buildings,
-
-    /// <summary><see cref="PasteOptions.Ships"/>.</summary>
-    Ships,
-
-    /// <summary><see cref="PasteOptions.Chests"/>.</summary>
-    Chests,
-}
-
-/// <summary>
-/// A type a copy holds (<see cref="MapCopy.Contents"/>): its layer, its registry entry and how often it is there (cells; vertices for
-/// the doodads).
-/// </summary>
-[ModApi(Since = "0.3")]
-public readonly record struct CopyContent(PasteLayer Layer, RegistryEntry Entry, int Count);
+public readonly record struct CopyContent(string Section, RegistryEntry Entry, int Count);
 
 /// <summary>
 /// What a copy puts down (docs/remake/map-editor.md §4.3, Copy), the original's paste preset (<c>ai::editor::EditorListItem</c>,
 /// 0x28 bytes, map-editor-devtools.md §2.4: <c>usePattern</c>, <c>useDeposit</c>, <c>useAnimal</c>, <c>useBuilding</c>,
-/// <c>useDoodad</c>, <c>useAmbient</c>, <c>invertX</c>, <c>invertY</c>, <c>heightMode</c>). The remake splits the doodads into
-/// blocking and other ones and adds the ground resources, the animal caves, the ships and the chests.
+/// <c>useDoodad</c>, <c>useAmbient</c>, <c>invertX</c>, <c>invertY</c>, <c>heightMode</c>). Each section of the object list that copies
+/// (<see cref="ObjectSection.CopyText"/>) is switched on or off (<see cref="Uses"/>); the original's flags are the switches of
+/// core.mapeditor's sections. The remake splits the doodads into blocking and other ones and adds the ground resources, the animal
+/// caves, the ships, the chests and every mod's section.
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed partial class PasteOptions
@@ -87,28 +49,28 @@ public sealed partial class PasteOptions
     public string Name { get; set; } = "";
 
     /// <summary><c>usePattern</c>: the cells' ground patterns (textures).</summary>
-    public bool Patterns { get; set; } = true;
+    public bool Patterns { get => Uses(TextureSection.SectionId); set => Use(TextureSection.SectionId, value); }
 
     /// <summary><c>useDeposit</c>: the cells' deposits.</summary>
-    public bool Deposits { get; set; } = true;
+    public bool Deposits { get => Uses(DepositSection.SectionId); set => Use(DepositSection.SectionId, value); }
 
     /// <summary><c>useAnimal</c>: the cells' first animals.</summary>
-    public bool Animals { get; set; } = true;
+    public bool Animals { get => Uses(AnimalSection.SectionId); set => Use(AnimalSection.SectionId, value); }
 
     /// <summary><c>useDoodad</c> for the doodads that do not block.</summary>
-    public bool Doodads { get; set; } = true;
+    public bool Doodads { get => Uses(DoodadSection.SectionId); set => Use(DoodadSection.SectionId, value); }
 
     /// <summary><c>useDoodad</c> for the blocking doodads (the remake's split).</summary>
-    public bool BlockingDoodads { get; set; } = true;
+    public bool BlockingDoodads { get => Uses(DoodadSection.BlockingId); set => Use(DoodadSection.BlockingId, value); }
 
     /// <summary>The cells' ground resources (the remake's: the original's copy keeps none).</summary>
-    public bool Resources { get; set; } = true;
+    public bool Resources { get => Uses(ResourceSection.SectionId); set => Use(ResourceSection.SectionId, value); }
 
     /// <summary><c>useAmbient</c>: the cells' ambient sounds.</summary>
-    public bool Ambients { get; set; } = true;
+    public bool Ambients { get => Uses(AmbientSection.SectionId); set => Use(AmbientSection.SectionId, value); }
 
     /// <summary>The cells' animal caves (spawn points of animals; the remake's).</summary>
-    public bool Caves { get; set; } = true;
+    public bool Caves { get => Uses(SpawnSection.CavesId); set => Use(SpawnSection.CavesId, value); }
 
     /// <summary>
     /// The cliffs drawn between the copied cells (the remake's Cliff mode, docs/remake/map-editor.md §4.3; <see cref="MapCopy.Edges"/>):
@@ -141,48 +103,30 @@ public sealed partial class PasteOptions
     /// </summary>
     public HashSet<string> Skipped { get; private set; } = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// Whether a layer is on.
-    /// </summary>
-    public bool Uses(PasteLayer layer) => layer switch
-    {
-        PasteLayer.Patterns => Patterns,
-        PasteLayer.Deposits => Deposits,
-        PasteLayer.Animals => Animals,
-        PasteLayer.Doodads => Doodads,
-        PasteLayer.BlockingDoodads => BlockingDoodads,
-        PasteLayer.Resources => Resources,
-        PasteLayer.Ambients => Ambients,
-        PasteLayer.Caves => Caves,
-        PasteLayer.Buildings => Buildings,
-        PasteLayer.Ships => Ships,
-        PasteLayer.Chests => Chests,
-        _ => false,
-    };
+    // the sections switched otherwise than OnAtFirst, by their id
+    Dictionary<string, bool> switches = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Switches a layer on or off.
+    /// Whether a section that is not switched (<see cref="Use"/>) is put down: on for the mode's own options, off for a preset of
+    /// <c>copypaste.lua</c> (<see cref="Preset"/>).
     /// </summary>
-    public void Use(PasteLayer layer, bool on)
-    {
-        switch (layer)
-        {
-            case PasteLayer.Patterns: Patterns = on; break;
-            case PasteLayer.Deposits: Deposits = on; break;
-            case PasteLayer.Animals: Animals = on; break;
-            case PasteLayer.Doodads: Doodads = on; break;
-            case PasteLayer.BlockingDoodads: BlockingDoodads = on; break;
-            case PasteLayer.Resources: Resources = on; break;
-            case PasteLayer.Ambients: Ambients = on; break;
-            case PasteLayer.Caves: Caves = on; break;
-            case PasteLayer.Buildings: Buildings = on; break;
-            case PasteLayer.Ships: Ships = on; break;
-            case PasteLayer.Chests: Chests = on; break;
-        }
-    }
+    [ModApi(Since = "0.4")]
+    public bool OnAtFirst { get; set; } = true;
 
     /// <summary>
-    /// Whether a type is taken (not <see cref="Skipped"/>); its layer decides on its own.
+    /// Whether a section's objects are put down (<see cref="ObjectSection.Id"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool Uses(string section) => switches.TryGetValue(section, out bool on) ? on : OnAtFirst;
+
+    /// <summary>
+    /// Switches a section on or off.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void Use(string section, bool on) => switches[section] = on;
+
+    /// <summary>
+    /// Whether a type is taken (not <see cref="Skipped"/>); its section decides on its own.
     /// </summary>
     public bool Takes(RegistryEntry type) => !Skipped.Contains(SkipKey(type));
 
@@ -196,9 +140,10 @@ public sealed partial class PasteOptions
     }
 
     /// <summary>
-    /// Whether a type of a layer is put down: the layer is on and takes the type.
+    /// Whether a type of a section is put down: the section is on and the type is taken.
     /// </summary>
-    public bool Puts(PasteLayer layer, RegistryEntry type) => Uses(layer) && Takes(type);
+    [ModApi(Since = "0.4")]
+    public bool Puts(string section, RegistryEntry type) => Uses(section) && Takes(type);
 
     /// <summary>
     /// A type's key in <see cref="Skipped"/>: its registry kind and key.
@@ -209,11 +154,7 @@ public sealed partial class PasteOptions
     /// The options of a preset of <c>copypaste.lua</c>: everything off and the heights left, as
     /// <c>nMenu::Debug::FindOrAddPasteSetting</c> S 00608f50 makes a preset, until the script's calls set them.
     /// </summary>
-    public static PasteOptions Preset(string name) => new()
-    {
-        Name = name, Patterns = false, Deposits = false, Animals = false, Doodads = false, BlockingDoodads = false, Resources = false,
-        Ambients = false, Caves = false, Buildings = false, Ships = false, Chests = false, Height = HeightPaste.Off,
-    };
+    public static PasteOptions Preset(string name) => new() { Name = name, OnAtFirst = false, Height = HeightPaste.Off };
 
     /// <summary>
     /// A copy of the options.
@@ -222,6 +163,7 @@ public sealed partial class PasteOptions
     {
         var c = (PasteOptions)MemberwiseClone();
         c.Skipped = new HashSet<string>(Skipped, StringComparer.Ordinal);
+        c.switches = new Dictionary<string, bool>(switches, StringComparer.Ordinal);
         return c;
     }
 
@@ -375,7 +317,7 @@ public static class KeptCopies
         {
             try
             {
-                copies.Add(MapCopy.FromXml(XElement.Load(file)));
+                copies.Add(MapCopy.FromXml(XElement.Load(file), registry));
             }
             catch (Exception ex) when (ex is IOException or System.Xml.XmlException or UnauthorizedAccessException)
             {

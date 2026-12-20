@@ -67,6 +67,7 @@ public sealed partial class MapEditorMod : IClientMod
         });
         EditorScreen.RegisterRegions(to);
         EditorStatus.RegisterFields(to);
+        foreach (var check in EditorScreen.OwnChecks) to.Register(MapEditorParts.MenuChecks, check);
         LoadObjects(to, own);
         LoadShaping(to, own);
         LoadTools(to, own);

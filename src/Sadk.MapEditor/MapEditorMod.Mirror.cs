@@ -16,7 +16,7 @@ public sealed partial class MapEditorMod
     {
         to.Register(MapEditorParts.Modes, new EditorModeType(MirrorMode.Id, "!core.mapeditor.mode.mirror", 950, c => new MirrorMode(c))
         {
-            Key = Key.I, Icon = "mapeditor/icons/mirror.svg",
+            Key = Key.I, Icon = "mapeditor/icons/mirror.svg", Keep = MirrorMode.Keep,
         });
     }
 

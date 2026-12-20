@@ -52,8 +52,10 @@ public sealed record ResizeOutcome(EditorSession Session, IReadOnlyList<ResizeNo
 /// on the shore and fish away from it, which the tools would refuse, and a resize does not take away what the map's author
 /// put there.</item>
 /// <item>The map's sections move with it, each by its owner (<see cref="World.MoveSections"/>: the named points, a mod's layer);
-/// one whose mod is not loaded is kept as it is and noted. The buildings, ships and chests are placed again instead
-/// (<see cref="Carry.Placed"/>), by their rules, for the numbers their players have on the new map.</item>
+/// one whose mod is not loaded is kept as it is and noted. The buildings, ships and chests are placed again instead, by their
+/// sections (<see cref="ObjectSection.Carry"/>), by their rules, for the numbers their players have on the new map; so is every
+/// kind of the map's content (<see cref="MapContentKind.Carry"/>), and each part of the editor's file beside the map moves with it
+/// (<see cref="SidecarPart.Move"/>: the drawn cliffs).</item>
 /// </list>
 /// What the map file keeps beside these (the map info, the slots, the starting goods and sacrifices, the id counter) is taken
 /// over as it was. The environment goes along when the history moves to the new session, its zones moved and scaled with the map
@@ -148,7 +150,7 @@ public static partial class MapResize
         edit.Bits.RefreshPatternBitsAll();
         edit.Bits.RefreshWaterAndCliffsAll();
         edit.Map.RebuildContinents();
-        var carry = new Carry(old, plan, edit, registry, notes);
+        var carry = new MapCarry(from, old, plan, edit, registry, notes);
         edit.Begin("!core.mapeditor.resize.title");
         try
         {
@@ -166,7 +168,7 @@ public static partial class MapResize
         finally { edit.End(); }
         edit.Map.RebuildContinents();
         session.Follow(from);
-        MoveCliffs(from.Cliffs, plan, session.Cliffs);
+        foreach (var part in MapEditorParts.Sidecar.All()) part.Move?.Invoke(from, plan, session);
         foreach (var p in from.Edit.Points.All)
             if (!plan.InNew(plan.CellToNew(p.Cell))) notes.Add(new ResizeNote("point", F("!core.mapeditor.resize.note.point", p.Name), p.Cell));
         notes.AddRange(ScriptNotes(from.Loaded, from.Scripts));
@@ -193,8 +195,9 @@ public static partial class MapResize
 
     /// <summary>
     /// Placed freely: what the new edge cuts off (map-editor.md §3.5, listed before Apply, start positions first): the start
-    /// positions, harbours, routes, named points and chest positions outside the new map one by one, the other objects counted.
-    /// Nothing for a stretch, which cuts nothing.
+    /// positions, the sections' objects (<see cref="ObjectSection.Cut"/>: the buildings, ships and chests), harbours, routes, named
+    /// points and chest positions outside the new map one by one, the other objects counted by kind (<see cref="MapContentKind"/>:
+    /// core.mapeditor's five in one note, a mod's in one each). Nothing for a stretch, which cuts nothing.
     /// </summary>
     public static IReadOnlyList<ResizeNote> Cut(S2mMap old, IReadOnlyList<MapPoint> points, ResizePlan plan, Registry? registry = null)
     {
@@ -204,7 +207,7 @@ public static partial class MapResize
         for (int i = 0; i < old.Info.StartPositions.Count; i++)
             if (Out(old.Info.StartPositions[i]))
                 notes.Add(new ResizeNote("start", F("!core.mapeditor.resize.note.startcut", i + 1), Pos(old.Info.StartPositions[i])));
-        notes.AddRange(PlacedCut(old, plan, registry));
+        foreach (var section in ObjectParts.Sections.All()) notes.AddRange(section.Cut(old, plan, registry));
         var cutHarbours = new HashSet<long>();
         foreach (var h in old.Harbors)
             if (Out(h.Cell))
@@ -220,22 +223,33 @@ public static partial class MapResize
                 notes.Add(new ResizeNote("point", F("!core.mapeditor.resize.note.point", p.Name), p.Cell));
         foreach (var c in old.Info.ChestPositions)
             if (Out(c)) notes.Add(new ResizeNote("chest", F("!core.mapeditor.resize.note.chestcut", c.X, c.Y), Pos(c)));
-        int deposits = old.Deposits.Count(d => Out(d.Cell)), animals = old.Animals.Count(a => Out(a.Home)), caves = old.Spawns.Count(s => Out(s.Cell)),
-            ambients = old.Ambients.Count(a => Out(a.Cell)), doodads = 0;
-        foreach (var list in old.Doodads)
-            foreach (var d in list)
-            {
-                var v = plan.VertexToNew(new FinePos(d.FinePos.X, d.FinePos.Y));
-                if (v.X < 0 || v.Y < 0 || v.X >= plan.VertexWidth || v.Y >= plan.VertexHeight) doodads++;
-            }
-        if (deposits + animals + caves + ambients + doodads > 0)
-            notes.Add(new ResizeNote("objects", F("!core.mapeditor.resize.note.objectscut", deposits, doodads, animals, caves, ambients)));
+        // core.mapeditor's five kinds in one note, each other kind with a count in a note of its own
+        string[] five = [MapContentKinds.Deposits, MapContentKinds.Doodads, MapContentKinds.Animals, MapContentKinds.Spawns, MapContentKinds.Ambients];
+        var counts = MapContentKinds.All().Select(k => (k.Id, k.Name, Count: CutOf(k, old, plan))).ToList();
+        int[] core = five.Select(id => counts.FirstOrDefault(c => c.Id == id).Count).ToArray();
+        if (core.Sum() > 0)
+            notes.Add(new ResizeNote("objects", F("!core.mapeditor.resize.note.objectscut", core.Cast<object>().ToArray())));
+        foreach (var (id, name, count) in counts)
+            if (count > 0 && !five.Contains(id)) notes.Add(new ResizeNote("objects", F("!core.mapeditor.resize.note.kindcut", count, name)));
         return notes;
     }
 
+    // how many objects of a kind the new edge cuts off; the cells' patterns and resources and the harbours (listed one by one) are
+    // not counted
+    static int CutOf(MapContentKind kind, S2mMap old, ResizePlan plan)
+    {
+        if (kind.Carries is false) return 0;
+        int n = 0;
+        foreach (var o in kind.Objects(old))
+            if (kind.OnVertices ? !InVertices(plan, plan.VertexToNew(o.Vertex)) : !plan.InNew(plan.CellToNew(o.Cell))) n++;
+        return n;
+    }
+
+    static bool InVertices(ResizePlan plan, FinePos v) => v.X >= 0 && v.Y >= 0 && v.X < plan.VertexWidth && v.Y < plan.VertexHeight;
+
     static MapPos Pos(Cell c) => new(c.X, c.Y);
 
-    static string F(string key, params object[] args) => string.Format(Locale.Fetch(key), args);
+    internal static string F(string key, params object[] args) => string.Format(Locale.Fetch(key), args);
 
     // ── Map scripts ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -423,384 +437,438 @@ public static partial class MapResize
     static double CatmullRom(double p0, double p1, double p2, double p3, double t) =>
         p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
 
-    // ── The carry-over through set-up mode ───────────────────────────────────────────────────────────────────────────
+}
 
-    sealed partial class Carry(S2mMap old, ResizePlan plan, MapEditing edit, Registry registry, List<ResizeNote> notes)
+/// <summary>
+/// Resize's carry-over through set-up mode (<see cref="MapResize"/>, docs/remake/map-editor.md §3.5): the old map's content put
+/// down on the new world, in this order: the ground resources, the harbours and their routes, what the object list's sections carry
+/// (<see cref="ObjectSection.Carry"/>: the buildings, ships and chests), the kinds of the cells' objects
+/// (<see cref="MapContentKind.Carry"/> by <see cref="MapContentKind.CarryOrder"/>: deposits, caves, animals, ambient sounds), then
+/// in an edit of its own when placed freely the kinds of the vertices (the doodads) and the start positions. A stretch draws its
+/// random numbers (<see cref="ResizePlan.Seed"/>) in this order, so the same plan gives the same map.
+/// </summary>
+[ModApi(Since = "0.4")]
+public sealed class MapCarry
+{
+    readonly S2mMap old;
+    readonly ResizePlan plan;
+    readonly MapEditing edit;
+    readonly Registry registry;
+    readonly List<ResizeNote> notes;
+    readonly MapSystem map;
+    readonly Random random;
+    readonly Dictionary<long, EntityId> harbours = new();
+    readonly bool[] stays;
+    int notPlaced, cut, thinned, added;
+
+    internal MapCarry(EditorSession from, S2mMap old, ResizePlan plan, MapEditing edit, Registry registry, List<ResizeNote> notes)
     {
-        readonly MapSystem map = edit.Map;
-        readonly Random random = new(plan.Seed);
-        readonly Dictionary<long, EntityId> harbours = new();
-        readonly GivenDirections directions = MapDirections.Of(old);
-        int notPlaced, cut, thinned, added;
+        (From, this.old, this.plan, this.edit, this.registry, this.notes) = (from, old, plan, edit, registry, notes);
+        map = edit.Map;
+        random = new Random(plan.Seed);
+        Placer = new MapPlacer(edit, registry, plan.Stretch ? PlaceRule.Checked : PlaceRule.AsGiven, MapDirections.Of(old));
+        stays = old.Info.StartPositions.Select(p => plan.InNew(plan.CellToNew(new MapPos(p.X, p.Y)))).ToArray();
+    }
 
-        // an object put down keeps the direction the old map gives it (a stretch turns nothing); whether it was put down
-        bool Keep(EntityId made, EntityKind kind, RegistryEntry type, Cell from)
-        {
-            if (made.IsValid && directions.Find(kind, type.Key, from.X, from.Y) is { } d) edit.Turn(made, d);
-            return made.IsValid;
-        }
+    /// <summary>The old session, unchanged: its world for what a section keeps outside the map file.</summary>
+    public EditorSession From { get; }
 
-        // placed freely an object goes back where it lay, as the map's author put it (the shipped maps keep deposits on the shore
-        // and fish away from it, where the editor's own tools would refuse them); stretched it takes a new place by the rules
-        bool Rule(bool allowed) => !plan.Stretch || allowed;
+    /// <summary>The old map's part, the source.</summary>
+    public S2mMap Old => old;
 
-        // how far a stretched object looks for a place (cells): the gap between scaled places, and one more
-        int Search => plan.Stretch ? (int)Math.Ceiling(Math.Max(1 / plan.Factor.X, 1 / plan.Factor.Y)) + 1 : 0;
+    /// <summary>The resize.</summary>
+    public ResizePlan Plan => plan;
 
-        public void Objects()
-        {
-            Resources();
-            Harbours();
-            Routes();
-            Placed();
-            Cells(old.Deposits.Select(d => (d.PropertyId, d.Cell, (object)d)), BaseKinds.Deposit, (type, c, src) =>
-                Rule(edit.CanPlaceDeposit(c, type)) && src is Sadk.Formats.Map.Deposit d
-                && Keep(edit.AddDeposit(type, c, d.Growth >= 1), EntityKind.Deposit, type, d.Cell));
-            Cells(old.Spawns.Select(s => (s.PropertyId, s.Cell, (object)s)), BaseKinds.SpawnPointType, (type, c, src) =>
-                Rule(edit.CanPlaceSpawn(c)) && Keep(edit.AddSpawn(type, c), EntityKind.SpawnPoint, type, ((Sadk.Formats.Map.Spawn)src).Cell));
-            Cells(old.Animals.Select(a => (a.PropertyId, a.Home, (object)a)), BaseKinds.Animal, (type, c, src) =>
-                Rule(edit.CanPlaceAnimal(c)) && Keep(edit.AddAnimal(type, c), EntityKind.Animal, type, ((Sadk.Formats.Map.Animal)src).CurrentCell));
-            Cells(old.Ambients.Select(a => (a.Type, a.Cell, (object)a)), BaseKinds.Sound, (type, c, _) =>
+    /// <summary>The new world in set-up mode, with an edit open.</summary>
+    public MapEditing Edit => edit;
+
+    /// <summary>The registry the types come from.</summary>
+    public Registry Registry => registry;
+
+    /// <summary>
+    /// What puts an object down: placed freely where it lay, as the map's author put it (the shipped maps keep deposits on the shore
+    /// and fish away from it, where the editor's own tools would refuse them); stretched where the tools' rules allow it
+    /// (<see cref="PlaceRule"/>). An object keeps the direction the old map gives it (a stretch turns nothing).
+    /// </summary>
+    public MapPlacer Placer { get; }
+
+    /// <summary>
+    /// How far a stretched object looks for a place (cells): the gap between scaled places, and one more; none placed freely.
+    /// </summary>
+    public int Search => plan.Stretch ? (int)Math.Ceiling(Math.Max(1 / plan.Factor.X, 1 / plan.Factor.Y)) + 1 : 0;
+
+    /// <summary>
+    /// Adds a note of what was left out.
+    /// </summary>
+    public void Note(ResizeNote note) => notes.Add(note);
+
+    /// <summary>
+    /// A player's slot on the new map: those after a start position that is cut off move up a number, and the one cut off has no
+    /// player any more (null); a slot without a start position keeps its own.
+    /// </summary>
+    public int? SlotOf(int slot) => slot >= stays.Length ? slot : stays[slot] ? stays.Take(slot).Count(s => s) : null;
+
+    /// <summary>
+    /// Closes the open edit and opens the next (one object's bracket never looks at what the next puts down).
+    /// </summary>
+    public void NextEdit()
+    {
+        edit.End();
+        edit.Begin("!core.mapeditor.resize.title");
+    }
+
+    /// <summary>
+    /// The first cell of the hex spiral of <paramref name="radius"/> around <paramref name="target"/>, in the map, where
+    /// <paramref name="place"/> puts the object down; whether one did.
+    /// </summary>
+    public bool Spiral(MapPos target, int radius, Func<MapPos, bool> place)
+    {
+        foreach (var c in HexGrid.Spiral(target, radius))
+            if (map.InMap(c) && place(c)) return true;
+        return false;
+    }
+
+    internal void Objects()
+    {
+        Resources();
+        Harbours();
+        Routes();
+        foreach (var section in ObjectParts.Sections.All()) section.Carry(this);
+        foreach (var kind in MapContentKinds.All().Where(k => k.Carries && !k.OnVertices).OrderBy(k => k.CarryOrder)) kind.Carry(this);
+    }
+
+    internal void Rest()
+    {
+        foreach (var kind in MapContentKinds.All().Where(k => k.Carries && k.OnVertices).OrderBy(k => k.CarryOrder)) kind.Carry(this);
+        Starts();
+        if (notPlaced + cut + thinned + added > 0)
+            notes.Add(new ResizeNote("objects", F("!core.mapeditor.resize.note.objects", cut, notPlaced, thinned, added)));
+    }
+
+    static MapPos Pos(Cell c) => new(c.X, c.Y);
+
+    static string F(string key, params object[] args) => MapResize.F(key, args);
+
+    // ── Ground resources ─────────────────────────────────────────────────────────────────────────────────────────
+
+    void Resources()
+    {
+        Fields? fields = null;
+        Dictionary<int, List<MapPos>>? byField = null;
+        bool keepTotal = plan.Stretch && plan.Resources == ResourceRule.Total;
+        if (keepTotal) fields = FindFields();
+        int lost = 0;
+        for (int y = 0; y < plan.Height; y++)
+            for (int x = 0; x < plan.Width; x++)
             {
-                if (!Rule(edit.CanPlaceAmbient(c))) return false;
-                edit.AddAmbient(type.Id, c);
-                return true;
-            });
-        }
-
-        public void Rest()
-        {
-            Doodads();
-            Starts();
-            if (notPlaced + cut + thinned + added > 0)
-                notes.Add(new ResizeNote("objects", F("!core.mapeditor.resize.note.objects", cut, notPlaced, thinned, added)));
-        }
-
-        // ── Ground resources ─────────────────────────────────────────────────────────────────────────────────────────
-
-        void Resources()
-        {
-            Fields? fields = null;
-            Dictionary<int, List<MapPos>>? byField = null;
-            bool keepTotal = plan.Stretch && plan.Resources == ResourceRule.Total;
-            if (keepTotal) fields = FindFields();
-            int lost = 0;
-            for (int y = 0; y < plan.Height; y++)
-                for (int x = 0; x < plan.Width; x++)
+                var c = new MapPos(x, y);
+                if (plan.CellToOld(c) is not { } o) continue;
+                var r = old.GroundResources[o.Y * old.Width + o.X];
+                if (r.Type == -1) continue;
+                if (!Holds(c, o) && !map.CanHoldResourceAt(c, r.Type))
                 {
-                    var c = new MapPos(x, y);
-                    if (plan.CellToOld(c) is not { } o) continue;
-                    var r = old.GroundResources[o.Y * old.Width + o.X];
-                    if (r.Type == -1) continue;
-                    if (!Holds(c, o) && !map.CanHoldResourceAt(c, r.Type))
-                    {
-                        lost++;
-                        continue;
-                    }
-                    if (fields is not null && fields.Of[o.Y * old.Width + o.X] is var f and >= 0 && fields.Total[f] >= 0)
-                    {
-                        byField ??= new();
-                        if (!byField.TryGetValue(f, out var list)) byField[f] = list = new();
-                        list.Add(c);
-                        continue;
-                    }
-                    edit.SetResource(c, new CellResource(r.Amount, r.Type));
-                }
-            // each field's total spread evenly over the cells it covers now, at most what a cell holds
-            int spilled = 0;
-            if (byField is not null)
-                foreach (var (f, list) in byField.OrderBy(kv => kv.Key))
-                {
-                    long t = fields!.Total[f];
-                    int type = fields.Type[f];
-                    int cap = Math.Max(GroundResources.Cap, fields.Max[f]);
-                    long placed = 0;
-                    for (int i = 0; i < list.Count; i++)
-                    {
-                        long a = (i + 1) * t / list.Count - i * t / list.Count;
-                        int amount = (int)Math.Min(a, cap);
-                        placed += amount;
-                        if (amount > 0) edit.SetResource(list[i], new CellResource(amount, type));
-                    }
-                    spilled += (int)(t - placed);
-                }
-            if (lost > 0 || spilled > 0)
-                notes.Add(new ResizeNote("resources", F("!core.mapeditor.resize.note.resources", lost, spilled)));
-        }
-
-        // whether a new cell may take the ground resource of the old cell it comes from: placed freely always (the cell is the
-        // same; the shipped maps keep fish on water cells without a shore beside them, which the editor's own tool,
-        // CanHoldResourceAtCell S 00674210, would refuse); stretched when it is water or land as the old cell was, and land
-        // with the mining bit as it had; else where the editor's tool would put it (CanHoldResourceAtCell S 00674210)
-        bool Holds(MapPos c, MapPos o)
-        {
-            if (!plan.Stretch) return true;
-            uint was = old.GridStates[o.Y * old.Width + o.X] & (GridBits.Water | GridBits.Mining);
-            return (map.GridStateAt(c) & (GridBits.Water | GridBits.Mining)) == was;
-        }
-
-        // the old map's resource fields (connected cells of one good): each cell's field, and per field its total (−1: a field
-        // with an unlimited cell, which keeps its amounts per cell), its good and its largest amount
-        sealed record Fields(int[] Of, long[] Total, int[] Type, int[] Max);
-
-        Fields FindFields()
-        {
-            int n = old.Width * old.Height;
-            var of = Enumerable.Repeat(-1, n).ToArray();
-            var totals = new List<long>();
-            var types = new List<int>();
-            var maxima = new List<int>();
-            var queue = new Queue<MapPos>();
-            for (int i = 0; i < n; i++)
-            {
-                if (of[i] >= 0 || old.GroundResources[i].Type == -1) continue;
-                int type = old.GroundResources[i].Type, id = totals.Count, max = 0;
-                long sum = 0;
-                of[i] = id;
-                queue.Enqueue(new MapPos(i % old.Width, i / old.Width));
-                while (queue.Count > 0)
-                {
-                    var c = queue.Dequeue();
-                    var r = old.GroundResources[c.Y * old.Width + c.X];
-                    sum = sum < 0 || r.Amount >= GroundResources.Unlimited ? -1 : sum + r.Amount;
-                    max = Math.Max(max, r.Amount);
-                    foreach (var nb in HexGrid.Neighbours(c))
-                    {
-                        if (!old.InMap(nb.X, nb.Y)) continue;
-                        int k = nb.Y * old.Width + nb.X;
-                        if (of[k] >= 0 || old.GroundResources[k].Type != type) continue;
-                        of[k] = id;
-                        queue.Enqueue(nb);
-                    }
-                }
-                totals.Add(sum);
-                types.Add(type);
-                maxima.Add(max);
-            }
-            return new Fields(of, totals.ToArray(), types.ToArray(), maxima.ToArray());
-        }
-
-        // ── Harbours and routes ──────────────────────────────────────────────────────────────────────────────────────
-
-        void Harbours()
-        {
-            foreach (var h in old.Harbors)
-            {
-                var target = plan.CellToNew(Pos(h.Cell));
-                if (!plan.InNew(target))
-                {
-                    notes.Add(new ResizeNote("harbour", F("!core.mapeditor.resize.note.harbourcut", h.Cell.X, h.Cell.Y), Pos(h.Cell)));
+                    lost++;
                     continue;
                 }
-                registry.TryGetById(BaseKinds.Harbour, unchecked((int)h.PropertyId), out var type);
-                EntityId id = EntityId.None;
-                foreach (var c in HexGrid.Spiral(target, plan.Stretch ? 4 : 0))
+                if (fields is not null && fields.Of[o.Y * old.Width + o.X] is var f and >= 0 && fields.Total[f] >= 0)
                 {
-                    if (!map.InMap(c)) continue;
-                    // its own facing first, else the facing that fits the shore there (HarbourFacing): a harbour's exits and docks
-                    // lie at fixed cell offsets (Harbor::CreateExits S 005b5850 adds harbors.lua's offsets to the cell, whatever
-                    // the row), so after a move by an odd number of rows or a stretch they may point elsewhere
-                    if (type is not null && edit.CanPlaceHarbour(type, c)) id = edit.AddHarbour(type, c);
-                    else if (edit.HarbourFacing(c) is { } facing) id = edit.AddHarbour(facing, c);
-                    if (id.IsValid) break;
+                    byField ??= new();
+                    if (!byField.TryGetValue(f, out var list)) byField[f] = list = new();
+                    list.Add(c);
+                    continue;
                 }
-                if (id.IsValid && h.Id is { } oldId) harbours[oldId] = id;
-                else if (!id.IsValid)
-                    notes.Add(new ResizeNote("harbour", F("!core.mapeditor.resize.note.harbourmisfit", h.Cell.X, h.Cell.Y), Pos(h.Cell)));
+                edit.SetResource(c, new CellResource(r.Amount, r.Type));
             }
-        }
-
-        void Routes()
-        {
-            foreach (var r in old.Routes)
+        // each field's total spread evenly over the cells it covers now, at most what a cell holds
+        int spilled = 0;
+        if (byField is not null)
+            foreach (var (f, list) in byField.OrderBy(kv => kv.Key))
             {
-                if (r.Path.Count < 2) continue;
-                var at = Pos(r.Path[0]);
-                if (r.HarborA is not { } a || r.HarborB is not { } b || !harbours.TryGetValue(a, out var ha) || !harbours.TryGetValue(b, out var hb))
+                long t = fields!.Total[f];
+                int type = fields.Type[f];
+                int cap = Math.Max(GroundResources.Cap, fields.Max[f]);
+                long placed = 0;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    long a = (i + 1) * t / list.Count - i * t / list.Count;
+                    int amount = (int)Math.Min(a, cap);
+                    placed += amount;
+                    if (amount > 0) edit.SetResource(list[i], new CellResource(amount, type));
+                }
+                spilled += (int)(t - placed);
+            }
+        if (lost > 0 || spilled > 0)
+            notes.Add(new ResizeNote("resources", F("!core.mapeditor.resize.note.resources", lost, spilled)));
+    }
+
+    // whether a new cell may take the ground resource of the old cell it comes from: placed freely always (the cell is the
+    // same; the shipped maps keep fish on water cells without a shore beside them, which the editor's own tool,
+    // CanHoldResourceAtCell S 00674210, would refuse); stretched when it is water or land as the old cell was, and land
+    // with the mining bit as it had; else where the editor's tool would put it (CanHoldResourceAtCell S 00674210)
+    bool Holds(MapPos c, MapPos o)
+    {
+        if (!plan.Stretch) return true;
+        uint was = old.GridStates[o.Y * old.Width + o.X] & (GridBits.Water | GridBits.Mining);
+        return (map.GridStateAt(c) & (GridBits.Water | GridBits.Mining)) == was;
+    }
+
+    // the old map's resource fields (connected cells of one good): each cell's field, and per field its total (−1: a field
+    // with an unlimited cell, which keeps its amounts per cell), its good and its largest amount
+    sealed record Fields(int[] Of, long[] Total, int[] Type, int[] Max);
+
+    Fields FindFields()
+    {
+        int n = old.Width * old.Height;
+        var of = Enumerable.Repeat(-1, n).ToArray();
+        var totals = new List<long>();
+        var types = new List<int>();
+        var maxima = new List<int>();
+        var queue = new Queue<MapPos>();
+        for (int i = 0; i < n; i++)
+        {
+            if (of[i] >= 0 || old.GroundResources[i].Type == -1) continue;
+            int type = old.GroundResources[i].Type, id = totals.Count, max = 0;
+            long sum = 0;
+            of[i] = id;
+            queue.Enqueue(new MapPos(i % old.Width, i / old.Width));
+            while (queue.Count > 0)
+            {
+                var c = queue.Dequeue();
+                var r = old.GroundResources[c.Y * old.Width + c.X];
+                sum = sum < 0 || r.Amount >= GroundResources.Unlimited ? -1 : sum + r.Amount;
+                max = Math.Max(max, r.Amount);
+                foreach (var nb in HexGrid.Neighbours(c))
+                {
+                    if (!old.InMap(nb.X, nb.Y)) continue;
+                    int k = nb.Y * old.Width + nb.X;
+                    if (of[k] >= 0 || old.GroundResources[k].Type != type) continue;
+                    of[k] = id;
+                    queue.Enqueue(nb);
+                }
+            }
+            totals.Add(sum);
+            types.Add(type);
+            maxima.Add(max);
+        }
+        return new Fields(of, totals.ToArray(), types.ToArray(), maxima.ToArray());
+    }
+
+    // ── Harbours and routes ──────────────────────────────────────────────────────────────────────────────────────
+
+    void Harbours()
+    {
+        foreach (var h in old.Harbors)
+        {
+            var target = plan.CellToNew(Pos(h.Cell));
+            if (!plan.InNew(target))
+            {
+                notes.Add(new ResizeNote("harbour", F("!core.mapeditor.resize.note.harbourcut", h.Cell.X, h.Cell.Y), Pos(h.Cell)));
+                continue;
+            }
+            registry.TryGetById(BaseKinds.Harbour, unchecked((int)h.PropertyId), out var type);
+            EntityId id = EntityId.None;
+            foreach (var c in HexGrid.Spiral(target, plan.Stretch ? 4 : 0))
+            {
+                if (!map.InMap(c)) continue;
+                // its own facing first, else the facing that fits the shore there (HarbourFacing): a harbour's exits and docks
+                // lie at fixed cell offsets (Harbor::CreateExits S 005b5850 adds harbors.lua's offsets to the cell, whatever
+                // the row), so after a move by an odd number of rows or a stretch they may point elsewhere
+                if (type is not null && edit.CanPlaceHarbour(type, c)) id = edit.AddHarbour(type, c);
+                else if (edit.HarbourFacing(c) is { } facing) id = edit.AddHarbour(facing, c);
+                if (id.IsValid) break;
+            }
+            if (id.IsValid && h.Id is { } oldId) harbours[oldId] = id;
+            else if (!id.IsValid)
+                notes.Add(new ResizeNote("harbour", F("!core.mapeditor.resize.note.harbourmisfit", h.Cell.X, h.Cell.Y), Pos(h.Cell)));
+        }
+    }
+
+    void Routes()
+    {
+        foreach (var r in old.Routes)
+        {
+            if (r.Path.Count < 2) continue;
+            var at = Pos(r.Path[0]);
+            if (r.HarborA is not { } a || r.HarborB is not { } b || !harbours.TryGetValue(a, out var ha) || !harbours.TryGetValue(b, out var hb))
+            {
+                notes.Add(new ResizeNote("route", F("!core.mapeditor.resize.note.routecut", r.Path.Count), at));
+                continue;
+            }
+            // placed freely the path moves whole (by an odd number of rows the harbours' exits may lie elsewhere, see
+            // Harbours); else, or when that fails, found anew through the moved or scaled waypoints
+            if (!plan.Stretch)
+            {
+                var moved = r.Path.Select(c => plan.CellToNew(Pos(c))).ToList();
+                if (moved.All(plan.InNew) && edit.PutRouteBack(moved).IsValid) continue;
+                if (!moved.All(plan.InNew))
                 {
                     notes.Add(new ResizeNote("route", F("!core.mapeditor.resize.note.routecut", r.Path.Count), at));
                     continue;
                 }
-                // placed freely the path moves whole (by an odd number of rows the harbours' exits may lie elsewhere, see
-                // Harbours); else, or when that fails, found anew through the moved or scaled waypoints
-                if (!plan.Stretch)
-                {
-                    var moved = r.Path.Select(c => plan.CellToNew(Pos(c))).ToList();
-                    if (moved.All(plan.InNew) && edit.PutRouteBack(moved).IsValid) continue;
-                    if (!moved.All(plan.InNew))
-                    {
-                        notes.Add(new ResizeNote("route", F("!core.mapeditor.resize.note.routecut", r.Path.Count), at));
-                        continue;
-                    }
-                }
-                if (!Refind(r, ha, hb)) notes.Add(new ResizeNote("route", F("!core.mapeditor.resize.note.routemisfit", r.Path.Count), at));
             }
+            if (!Refind(r, ha, hb)) notes.Add(new ResizeNote("route", F("!core.mapeditor.resize.note.routemisfit", r.Path.Count), at));
         }
+    }
 
-        // a route between the new harbours: from the free exit nearest each old end, through the old path's turns scaled
-        bool Refind(Sadk.Formats.Map.ShipRoute r, EntityId a, EntityId b)
+    // a route between the new harbours: from the free exit nearest each old end, through the old path's turns scaled
+    bool Refind(Sadk.Formats.Map.ShipRoute r, EntityId a, EntityId b)
+    {
+        var hA = edit.Harbours.FirstOrDefault(h => h.Id == a);
+        var hB = edit.Harbours.FirstOrDefault(h => h.Id == b);
+        if (hA is null || hB is null) return false;
+        var ends = (Start: plan.CellToNew(Pos(r.Path[0])), End: plan.CellToNew(Pos(r.Path[^1])));
+        var ea = hA.Exits.Where(e => edit.IsFreeHarbourExit(e.Cell)).OrderBy(e => HexGrid.Distance(e.Cell, ends.Start)).Select(e => (MapPos?)e.Cell).FirstOrDefault();
+        var eb = hB.Exits.Where(e => edit.IsFreeHarbourExit(e.Cell)).OrderBy(e => HexGrid.Distance(e.Cell, ends.End)).Select(e => (MapPos?)e.Cell).FirstOrDefault();
+        if (ea is { } x && eb is { } y && edit.CheckHarbourExitPair(x, y))
         {
-            var hA = edit.Harbours.FirstOrDefault(h => h.Id == a);
-            var hB = edit.Harbours.FirstOrDefault(h => h.Id == b);
-            if (hA is null || hB is null) return false;
-            var ends = (Start: plan.CellToNew(Pos(r.Path[0])), End: plan.CellToNew(Pos(r.Path[^1])));
-            var ea = hA.Exits.Where(e => edit.IsFreeHarbourExit(e.Cell)).OrderBy(e => HexGrid.Distance(e.Cell, ends.Start)).Select(e => (MapPos?)e.Cell).FirstOrDefault();
-            var eb = hB.Exits.Where(e => edit.IsFreeHarbourExit(e.Cell)).OrderBy(e => HexGrid.Distance(e.Cell, ends.End)).Select(e => (MapPos?)e.Cell).FirstOrDefault();
-            if (ea is { } x && eb is { } y && edit.CheckHarbourExitPair(x, y))
+            var waypoints = Turns(r.Path).Select(c => plan.CellToNew(Pos(c)))
+                .Where(c => map.InMap(c) && map.HasBits(c, GridBits.Water) && HexGrid.Distance(c, x) > 1 && HexGrid.Distance(c, y) > 1)
+                .Distinct().ToList();
+            var path = edit.FindRoute(x, y, waypoints) ?? edit.FindRoute(x, y, []);
+            if (path is not null && edit.AddRoute(path).IsValid) return true;
+        }
+        return edit.FindRouteBetween(hA, hB) is { } between && edit.AddRoute(between).IsValid;
+    }
+
+    // the cells where the old path turns, at least four cells apart, without its ends
+    static List<Cell> Turns(List<Cell> path)
+    {
+        var turns = new List<Cell>();
+        var last = path[0];
+        for (int i = 1; i < path.Count - 1; i++)
+        {
+            int before = HexGrid.DirectionTo(Pos(path[i - 1]), Pos(path[i])), after = HexGrid.DirectionTo(Pos(path[i]), Pos(path[i + 1]));
+            if (before == after || HexGrid.Distance(Pos(last), Pos(path[i])) < 4 || HexGrid.Distance(Pos(path[i]), Pos(path[^1])) < 4) continue;
+            turns.Add(path[i]);
+            last = path[i];
+        }
+        return turns;
+    }
+
+    // ── Objects on cells and vertices ────────────────────────────────────────────────────────────────────────────
+
+    // how many of an object the new map gets: one, or (keeping the density) the area ratio rounded at random
+    int Copies()
+    {
+        if (!plan.Stretch || plan.Objects == ObjectRule.Number) return 1;
+        double a = plan.AreaRatio;
+        int k = (int)Math.Floor(a);
+        if (random.NextDouble() < a - k) k++;
+        if (k == 0) thinned++;
+        else added += k - 1;
+        return k;
+    }
+
+    // a random lattice position within the area an old cell covers on the new map, around its scaled centre
+    (double X, double Y) Jitter(double gx, double gy)
+    {
+        var (fx, fy) = plan.Factor;
+        return (gx + (random.NextDouble() - 0.5) * 4 / fx, gy + (random.NextDouble() - 0.5) * 4 / fy);
+    }
+
+    /// <summary>
+    /// Each object of a kind in the old map file (<see cref="MapContentKind.Objects"/>) to its new place: placed freely the place it
+    /// lay on, moved (one the new edge cuts off is counted); stretched the nearest place the rules allow around its scaled one, and as
+    /// many copies as keep the density when the plan keeps it (<see cref="ObjectRule.Density"/>), each on a random place of the area
+    /// its old place covers now (four tries). The kind puts each down (<see cref="MapContentKind.Put"/>); a type the registry lacks
+    /// is skipped.
+    /// </summary>
+    public void Objects(MapContentKind kind)
+    {
+        foreach (var o in kind.Objects(old))
+        {
+            if (!registry.TryGetById(kind.RegistryKind, o.Type, out var type)) continue;
+            if (kind.OnVertices) Vertex(kind, type, o);
+            else Cell(kind, type, o);
+        }
+    }
+
+    void Cell(MapContentKind kind, RegistryEntry type, MapFileObject o)
+    {
+        bool Put(MapPos c) => kind.Put(Placer, type, o, c, c.SampleVertex);
+        var target = plan.CellToNew(o.Cell);
+        if (!plan.InNew(target))
+        {
+            cut++;
+            return;
+        }
+        int copies = Copies();
+        if (copies == 0) return;
+        if (!Spiral(target, Search, Put)) notPlaced++;
+        var (gx, gy) = plan.ToNew(ResizePlan.Lattice(o.Cell.SampleVertex).X, ResizePlan.Lattice(o.Cell.SampleVertex).Y);
+        for (int i = 1; i < copies; i++)
+            for (int attempt = 0; attempt < 4; attempt++)
             {
-                var waypoints = Turns(r.Path).Select(c => plan.CellToNew(Pos(c)))
-                    .Where(c => map.InMap(c) && map.HasBits(c, GridBits.Water) && HexGrid.Distance(c, x) > 1 && HexGrid.Distance(c, y) > 1)
-                    .Distinct().ToList();
-                var path = edit.FindRoute(x, y, waypoints) ?? edit.FindRoute(x, y, []);
-                if (path is not null && edit.AddRoute(path).IsValid) return true;
+                var (jx, jy) = Jitter(gx, gy);
+                if (Put(ResizePlan.NearestCell(jx, jy, plan.Width, plan.Height))) break;
             }
-            return edit.FindRouteBetween(hA, hB) is { } between && edit.AddRoute(between).IsValid;
-        }
+    }
 
-        // the cells where the old path turns, at least four cells apart, without its ends
-        static List<Cell> Turns(List<Cell> path)
+    void Vertex(MapContentKind kind, RegistryEntry type, MapFileObject o)
+    {
+        bool Put(FinePos v) => kind.Put(Placer, type, o, HexGrid.NearestCell(v, plan.Width, plan.Height), v);
+        FinePos target;
+        if (!plan.Stretch)
         {
-            var turns = new List<Cell>();
-            var last = path[0];
-            for (int i = 1; i < path.Count - 1; i++)
+            target = plan.VertexToNew(o.Vertex);
+            if (target.X < 0 || target.Y < 0 || target.X >= plan.VertexWidth || target.Y >= plan.VertexHeight)
             {
-                int before = HexGrid.DirectionTo(Pos(path[i - 1]), Pos(path[i])), after = HexGrid.DirectionTo(Pos(path[i]), Pos(path[i + 1]));
-                if (before == after || HexGrid.Distance(Pos(last), Pos(path[i])) < 4 || HexGrid.Distance(Pos(path[i]), Pos(path[^1])) < 4) continue;
-                turns.Add(path[i]);
-                last = path[i];
+                cut++;
+                return;
             }
-            return turns;
         }
-
-        // ── Objects on cells and vertices ────────────────────────────────────────────────────────────────────────────
-
-        // how many of an object the new map gets: one, or (keeping the density) the area ratio rounded at random
-        int Copies()
+        else
         {
-            if (!plan.Stretch || plan.Objects == ObjectRule.Number) return 1;
-            double a = plan.AreaRatio;
-            int k = (int)Math.Floor(a);
-            if (random.NextDouble() < a - k) k++;
-            if (k == 0) thinned++;
-            else added += k - 1;
-            return k;
+            var (gx, gy) = plan.ToNew(ResizePlan.Lattice(o.Vertex).X, ResizePlan.Lattice(o.Vertex).Y);
+            target = ResizePlan.NearestVertex(gx, gy, plan.VertexWidth, plan.VertexHeight);
         }
-
-        // a random lattice position within the area an old cell covers on the new map, around its scaled centre
-        (double X, double Y) Jitter(double gx, double gy)
-        {
-            var (fx, fy) = plan.Factor;
-            return (gx + (random.NextDouble() - 0.5) * 4 / fx, gy + (random.NextDouble() - 0.5) * 4 / fy);
-        }
-
-        void Cells(IEnumerable<(int Type, Cell Cell, object Source)> objects, string kind, Func<RegistryEntry, MapPos, object, bool> place)
-        {
-            foreach (var (typeId, cell, source) in objects)
+        int copies = Copies();
+        if (copies == 0) return;
+        bool done = false;
+        foreach (var v in HexGrid.Spiral(target, plan.Stretch ? 2 * Search : 0))
+            if (map.InVertexGrid(v) && Put(v))
             {
-                if (!registry.TryGetById(kind, typeId, out var type)) continue;
-                var target = plan.CellToNew(Pos(cell));
-                if (!plan.InNew(target))
-                {
-                    cut++;
-                    continue;
-                }
-                int copies = Copies();
-                if (copies == 0) continue;
-                if (!Spiral(target, Search, c => place(type, c, source))) notPlaced++;
-                var (gx, gy) = plan.ToNew(ResizePlan.Lattice(Pos(cell).SampleVertex).X, ResizePlan.Lattice(Pos(cell).SampleVertex).Y);
-                for (int i = 1; i < copies; i++)
-                    for (int attempt = 0; attempt < 4; attempt++)
-                    {
-                        var (jx, jy) = Jitter(gx, gy);
-                        var c = ResizePlan.NearestCell(jx, jy, plan.Width, plan.Height);
-                        if (place(type, c, source)) break;
-                    }
+                done = true;
+                break;
             }
-        }
-
-        bool Spiral(MapPos target, int radius, Func<MapPos, bool> place)
-        {
-            foreach (var c in HexGrid.Spiral(target, radius))
-                if (map.InMap(c) && place(c)) return true;
-            return false;
-        }
-
-        void Doodads()
-        {
-            foreach (var list in old.Doodads)
-                foreach (var d in list)
-                {
-                    if (!registry.TryGetById(BaseKinds.Doodad, d.PropertyId, out var type)) continue;
-                    var from = new FinePos(d.FinePos.X, d.FinePos.Y);
-                    FinePos target;
-                    if (!plan.Stretch)
-                    {
-                        target = plan.VertexToNew(from);
-                        if (target.X < 0 || target.Y < 0 || target.X >= plan.VertexWidth || target.Y >= plan.VertexHeight)
-                        {
-                            cut++;
-                            continue;
-                        }
-                    }
-                    else
-                    {
-                        var (gx, gy) = plan.ToNew(ResizePlan.Lattice(from).X, ResizePlan.Lattice(from).Y);
-                        target = ResizePlan.NearestVertex(gx, gy, plan.VertexWidth, plan.VertexHeight);
-                    }
-                    bool Put(FinePos v)
-                    {
-                        if (!Rule(edit.CanPlaceDoodad(type, v))) return false;
-                        return Keep(edit.AddDoodad(type, v), EntityKind.Doodad, type, d.FinePos);
-                    }
-                    int copies = Copies();
-                    if (copies == 0) continue;
-                    bool done = false;
-                    foreach (var v in HexGrid.Spiral(target, plan.Stretch ? 2 * Search : 0))
-                        if (map.InVertexGrid(v) && Put(v))
-                        {
-                            done = true;
-                            break;
-                        }
-                    if (!done) notPlaced++;
-                    var (tx, ty) = ResizePlan.Lattice(target);
-                    for (int i = 1; i < copies; i++)
-                        for (int attempt = 0; attempt < 4; attempt++)
-                        {
-                            var (jx, jy) = Jitter(tx, ty);
-                            if (Put(ResizePlan.NearestVertex(jx, jy, plan.VertexWidth, plan.VertexHeight))) break;
-                        }
-                }
-        }
-
-        // ── Start positions ──────────────────────────────────────────────────────────────────────────────────────────
-
-        // in their order, so every player keeps the number; stretched, on the nearest cell where a start fits (the checks of
-        // Check map: land, not blocked, room for a building), else where it landed, listed
-        void Starts()
-        {
-            var query = GameQuery.AllOwnedBy(map, EditorOverlays.AskedPlayer);
-            bool Fits(MapPos c) => !map.HasBits(c, GridBits.Water | GridBits.Blocked) && (EditorOverlays.SpotFlags(query, c) & 0x1f) is not (0 or 0x10);
-            for (int i = 0; i < old.Info.StartPositions.Count; i++)
+        if (!done) notPlaced++;
+        var (tx, ty) = ResizePlan.Lattice(target);
+        for (int i = 1; i < copies; i++)
+            for (int attempt = 0; attempt < 4; attempt++)
             {
-                var from = Pos(old.Info.StartPositions[i]);
-                var target = plan.CellToNew(from);
-                if (!plan.InNew(target))
-                {
-                    notes.Add(new ResizeNote("start", F("!core.mapeditor.resize.note.startcut", i + 1), from));
-                    continue;
-                }
-                bool placed = false;
-                if (plan.Stretch)
-                    foreach (var c in HexGrid.Spiral(target, StartSearch))
-                        if (map.InMap(c) && !edit.StartPositions.Contains(c) && Fits(c) && edit.AddStartPosition(c) >= 0)
-                        {
-                            placed = true;
-                            break;
-                        }
-                if (placed) continue;
-                if (edit.AddStartPosition(target) < 0) notes.Add(new ResizeNote("start", F("!core.mapeditor.resize.note.startcut", i + 1), from));
-                else if (plan.Stretch) notes.Add(new ResizeNote("start", F("!core.mapeditor.resize.note.startmisfit", i + 1, target.X, target.Y), from));
+                var (jx, jy) = Jitter(tx, ty);
+                if (Put(ResizePlan.NearestVertex(jx, jy, plan.VertexWidth, plan.VertexHeight))) break;
             }
+    }
+
+    // ── Start positions ──────────────────────────────────────────────────────────────────────────────────────────
+
+    // in their order, so every player keeps the number; stretched, on the nearest cell where a start fits (the checks of
+    // Check map: land, not blocked, room for a building), else where it landed, listed
+    void Starts()
+    {
+        var query = GameQuery.AllOwnedBy(map, EditorOverlays.AskedPlayer);
+        bool Fits(MapPos c) => !map.HasBits(c, GridBits.Water | GridBits.Blocked) && (EditorOverlays.SpotFlags(query, c) & 0x1f) is not (0 or 0x10);
+        for (int i = 0; i < old.Info.StartPositions.Count; i++)
+        {
+            var from = Pos(old.Info.StartPositions[i]);
+            var target = plan.CellToNew(from);
+            if (!plan.InNew(target))
+            {
+                notes.Add(new ResizeNote("start", F("!core.mapeditor.resize.note.startcut", i + 1), from));
+                continue;
+            }
+            bool placed = false;
+            if (plan.Stretch)
+                foreach (var c in HexGrid.Spiral(target, MapResize.StartSearch))
+                    if (map.InMap(c) && !edit.StartPositions.Contains(c) && Fits(c) && edit.AddStartPosition(c) >= 0)
+                    {
+                        placed = true;
+                        break;
+                    }
+            if (placed) continue;
+            if (edit.AddStartPosition(target) < 0) notes.Add(new ResizeNote("start", F("!core.mapeditor.resize.note.startcut", i + 1), from));
+            else if (plan.Stretch) notes.Add(new ResizeNote("start", F("!core.mapeditor.resize.note.startmisfit", i + 1, target.X, target.Y), from));
         }
     }
 }

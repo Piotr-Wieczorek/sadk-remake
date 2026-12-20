@@ -72,22 +72,8 @@ public static class Swaps
         var rule = new LogicRule { Name = line.From + " → " + line.To };
         var list = new LogicRuleList { Grid = LogicGrid.Cells };
         list.Rules.Add(rule);
-        if (line.FromKind == Textures)
-        {
-            if (line.ToKind != Textures) return null;
-            rule.Conditions.Add(new LogicStep(LogicBase.Prefix + "texture").Set("textures", line.From));
-            rule.Operations.Add(new LogicStep(LogicBase.Prefix + "settexture").Set("textures", line.To));
-            return line.To.Length > 0 ? list : null;
-        }
-        if (line.FromKind == Resources)
-        {
-            if (line.ToKind != Resources) return null;
-            rule.Conditions.Add(new LogicStep(LogicBase.Prefix + "resource").Set("good", line.From).Set("min", 0).Set("max", 100000));
-            rule.Operations.Add(line.To.Length == 0
-                ? new LogicStep(LogicBase.Prefix + "setresource").Set("good", line.From).Set("mode", "clear")
-                : new LogicStep(LogicBase.Prefix + "setresource").Set("good", line.To).Set("mode", "retype"));
-            return list;
-        }
+        if (Kinds.Get(line.FromKind) is { } kind)
+            return line.ToKind == kind.Id && kind.Rule(line, rule) ? list : null;
         if (catalog.Kind(line.FromKind) is not { } from) return null;
         list.Grid = from.Grid;
         var what = line.FromKind + ":" + line.From;
@@ -118,11 +104,7 @@ public static class Swaps
             var r = LogicEngine.Run(run, list);
             result.Problems.AddRange(r.Problems);
             result.Changed.Add(r.Changed[0]);
-            int lost = 0;
-            if (line.FromKind == Textures)
-                foreach (var p in r.Changed[0])
-                    if (run.Before.ResourceAt(p.Cell).Type != -1 && edit.Map.ResourceAt(p.Cell).Type == -1) lost++;
-            result.ResourcesLost.Add(lost);
+            result.ResourcesLost.Add(Kinds.Get(line.FromKind)?.Lost?.Invoke(run, edit, r.Changed[0]) ?? 0);
         }
         return result;
     }
@@ -135,14 +117,9 @@ public static class Swaps
     {
         var counts = new Dictionary<(string, string), int>();
         void Add(string kind, string key) => counts[(kind, key)] = counts.GetValueOrDefault((kind, key)) + 1;
-        var map = edit.Map;
         var registry = catalog.Registry;
-        foreach (var c in where.Cells())
-        {
-            if (registry.TryGetById(BaseKinds.Pattern, map.PatternAt(c), out var p)) Add(Textures, p.Key);
-            var r = map.ResourceAt(c);
-            if (r.Type != -1 && registry.TryGetById(BaseKinds.Good, r.Type, out var g)) Add(Resources, g.Key);
-        }
+        foreach (var kind in Kinds.All())
+            kind.Count(edit, registry, where, key => Add(kind.Id, key));
         var objects = new List<LogicObject>();
         foreach (var k in catalog.Kinds) k.Collect(edit, where.Bounds, objects);
         foreach (var o in objects)
@@ -150,10 +127,83 @@ public static class Swaps
         return counts;
     }
 
+    /// <summary>
+    /// The kinds of the cells' content a swap goes over besides the logical editor's object kinds (<see cref="LogicParts.ObjectKinds"/>,
+    /// which swap through the logic's object steps): core.mapeditor's textures and ground resources, a mod's. The dialog lists them
+    /// first, in their order.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static readonly Sadk.Engine.Mods.RegistryKey<SwapKind> Kinds = EditorEntries.Key<SwapKind>("core.mapeditor.swapKinds");
+
+    /// <summary>
+    /// core.mapeditor's swap kinds (<see cref="Kinds"/>): the textures (a cell's texture is only replaced, and a ground resource the
+    /// new texture cannot hold is counted as lost) and the ground resources (retyped or cleared).
+    /// </summary>
+    public static IReadOnlyList<SwapKind> Own { get; } =
+    [
+        new(Textures, 100, "!core.mapeditor.swap.kind.textures", Objects.TextureSection.SectionId,
+            c => c.Registry.Entries(BaseKinds.Pattern).Select(e => (e.Key, (e.Definition as PatternDef)?.Name is { Length: > 0 } n ? n : e.Key, e)),
+            (line, rule) =>
+            {
+                rule.Conditions.Add(new LogicStep(LogicBase.Prefix + "texture").Set("textures", line.From));
+                rule.Operations.Add(new LogicStep(LogicBase.Prefix + "settexture").Set("textures", line.To));
+                return line.To.Length > 0;
+            },
+            (edit, registry, where, add) =>
+            {
+                foreach (var c in where.Cells())
+                    if (registry.TryGetById(BaseKinds.Pattern, edit.Map.PatternAt(c), out var p)) add(p.Key);
+            })
+        {
+            Removable = false,
+            Lost = (run, edit, changed) => changed.Count(p => run.Before.ResourceAt(p.Cell).Type != -1 && edit.Map.ResourceAt(p.Cell).Type == -1),
+        },
+        new(Resources, 200, "!core.mapeditor.swap.kind.resources", Objects.ResourceSection.SectionId,
+            c => c.ObjectData.Resources.Where(k => c.Registry.TryGet(BaseKinds.Good, k, out _))
+                .Select(k => c.Registry.TryGet(BaseKinds.Good, k, out var e) ? (k, (e.Definition as GoodDef)?.Name is { Length: > 0 } n ? n : k, e) : default),
+            (line, rule) =>
+            {
+                rule.Conditions.Add(new LogicStep(LogicBase.Prefix + "resource").Set("good", line.From).Set("min", 0).Set("max", 100000));
+                rule.Operations.Add(line.To.Length == 0
+                    ? new LogicStep(LogicBase.Prefix + "setresource").Set("good", line.From).Set("mode", "clear")
+                    : new LogicStep(LogicBase.Prefix + "setresource").Set("good", line.To).Set("mode", "retype"));
+                return true;
+            },
+            (edit, registry, where, add) =>
+            {
+                foreach (var c in where.Cells())
+                    if (edit.Map.ResourceAt(c) is { Type: not -1 } r && registry.TryGetById(BaseKinds.Good, r.Type, out var g)) add(g.Key);
+            }),
+    ];
+
     public static XElement ToXml(IEnumerable<SwapLine> lines) => new("Swaps", lines.Select(l => l.ToXml()));
 
     /// <summary>
     /// The lines of the <c>&lt;Swap&gt;</c> elements in <paramref name="x"/> (a preset's body), in their order.
     /// </summary>
     public static List<SwapLine> FromXml(XElement x) => x.Descendants("Swap").Select(SwapLine.FromXml).ToList();
+}
+
+/// <summary>
+/// A kind of the cells' content Edit, Swap goes over (<see cref="Swaps.Kinds"/>): its id (the swap line's kind), order and name (a
+/// text key); the object list's section its pictures come from; its entries as the dialog lists them (key, name, entry); how a
+/// line of it becomes a logical rule (its condition and operation added to the rule; false: the line does nothing); and how
+/// often each entry lies where the swap applies. A swap stays within its kind.
+/// </summary>
+[ModApi(Since = "0.4")]
+public sealed record SwapKind(string Id, int Order, string Text, string? Section,
+    Func<EditorContext, IEnumerable<(string Key, string Name, Sadk.Engine.Registry.RegistryEntry Entry)>> Entries,
+    Func<SwapLine, LogicRule, bool> Rule,
+    Action<MapEditing, Sadk.Engine.Registry.Registry, EditScope, Action<string>> Count) : IEditorEntry
+{
+    /// <summary>
+    /// Whether an entry may be swapped for nothing (taken away); a texture may not: every cell has one.
+    /// </summary>
+    public bool Removable { get; init; } = true;
+
+    /// <summary>
+    /// How many ground resources a line's changes cost (<see cref="SwapResult.ResourcesLost"/>), from the run's copy of the map
+    /// before and the places it changed; null: none.
+    /// </summary>
+    public Func<LogicRun, MapEditing, IReadOnlyList<LogicPlace>, int>? Lost { get; init; }
 }

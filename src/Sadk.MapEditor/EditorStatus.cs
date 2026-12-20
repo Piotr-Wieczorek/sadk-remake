@@ -37,15 +37,6 @@ public static class EditorStatus
     ];
 
     /// <summary>
-    /// The kinds of objects the Objects field names, in this order.
-    /// </summary>
-    static readonly (EntityKind Kind, string Registry)[] ObjectKinds =
-    [
-        (EntityKind.Deposit, BaseKinds.Deposit), (EntityKind.Doodad, BaseKinds.Doodad), (EntityKind.Animal, BaseKinds.Animal),
-        (EntityKind.SpawnPoint, BaseKinds.SpawnPointType), (EntityKind.Harbour, BaseKinds.Harbour),
-    ];
-
-    /// <summary>
     /// The fields the bar shows, in their order: the user's choice (<see cref="EditorSettings.StatusFields"/>, the ids the
     /// registry still has), or without one the fields on at first in the registry's order.
     /// </summary>
@@ -191,7 +182,8 @@ public static class EditorStatus
     }
 
     /// <summary>
-    /// Objects: the deposits, doodads, animals, spawn points and harbours of the world on the cell, by name, each with the direction
+    /// Objects: the objects of the world on the cell by the kinds of the map's content that are entities (<see cref="MapContentKinds"/>:
+    /// the deposits, doodads, animals, spawn points and harbours, a mod's), by name, each with the direction
     /// the map gives it, and the building, ship and chest with their player or content (<see cref="PlacedNames.At"/>).
     /// </summary>
     static string? Objects(EditorContext c, EditorPoint? at)
@@ -200,8 +192,10 @@ public static class EditorStatus
         var world = c.Session.World;
         var ids = new List<EntityId>();
         var names = new List<string>();
-        foreach (var (kind, registry) in ObjectKinds)
+        foreach (var content in MapContentKinds.All())
         {
+            if (content.Entities is not { } kind) continue;
+            string registry = content.RegistryKind;
             ids.Clear();
             world.Query(kind, new GridRect(p.Cell.X, p.Cell.Y, p.Cell.X, p.Cell.Y), ids);
             foreach (var id in ids)

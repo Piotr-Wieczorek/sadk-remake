@@ -103,6 +103,15 @@ core.mapeditor.check.scripts core.mapeditor 495
 core.mapeditor.check.content core.mapeditor 495
 core.mapeditor.check.original core.mapeditor 500
 core.mapeditor.check.sections core.mapeditor 500
+[core.mapeditor.contentKinds]
+core.mapeditor.content.patterns core.mapeditor 100
+core.mapeditor.content.resources core.mapeditor 200
+core.mapeditor.content.deposits core.mapeditor 300
+core.mapeditor.content.doodads core.mapeditor 400
+core.mapeditor.content.animals core.mapeditor 500
+core.mapeditor.content.spawns core.mapeditor 600
+core.mapeditor.content.ambients core.mapeditor 700
+core.mapeditor.content.harbours core.mapeditor 800
 [core.mapeditor.dataLayers]
 blocked core.mapeditor 0
 water core.mapeditor 1
@@ -200,6 +209,11 @@ core.mapeditor.logic.turnobject core.mapeditor 850
 core.mapeditor.logic.settexture core.mapeditor 900
 core.mapeditor.logic.setresource core.mapeditor 1000
 core.mapeditor.logic.select core.mapeditor 1100
+[core.mapeditor.menuChecks]
+overlay core.mapeditor 100
+region core.mapeditor 200
+setting core.mapeditor 300
+interface core.mapeditor 400
 [core.mapeditor.modes]
 core.mapeditor.add core.mapeditor 100
 core.mapeditor.remove core.mapeditor 200
@@ -273,6 +287,11 @@ core.mapeditor.overlay.data.chests core.mapeditor 5022
 core.mapeditor.overlay.data.ambients core.mapeditor 5023
 core.mapeditor.overlay.data.continents core.mapeditor 5024
 core.mapeditor.overlay.data.patterns core.mapeditor 5025
+[core.mapeditor.pictureKinds]
+core.mapeditor.picture.deposit core.mapeditor 100
+core.mapeditor.picture.doodad core.mapeditor 200
+core.mapeditor.picture.spawnpoint core.mapeditor 300
+core.mapeditor.picture.animal core.mapeditor 400
 [core.mapeditor.presetReaders]
 environment/.bin core.mapeditor 0
 [core.mapeditor.regions]
@@ -289,6 +308,24 @@ core.game.directions core.mapeditor 300
 [core.mapeditor.sidecar]
 core.mapeditor.namedpoints core.mapeditor 0
 core.mapeditor.cliffs core.mapeditor 0
+[core.mapeditor.statisticsGroups]
+cells core.mapeditor 100
+resources core.mapeditor 200
+resources.water core.mapeditor 300
+amounts core.mapeditor 400
+textures core.mapeditor 500
+deposits core.mapeditor 600
+doodads core.mapeditor 700
+blockingdoodads core.mapeditor 800
+animals core.mapeditor 900
+caves core.mapeditor 1000
+ambients core.mapeditor 1100
+buildings core.mapeditor 1200
+objects core.mapeditor 1300
+[core.mapeditor.statisticsSources]
+core.mapeditor.statistics.cells core.mapeditor 100
+core.mapeditor.statistics.objects core.mapeditor 200
+core.mapeditor.statistics.placed core.mapeditor 300
 [core.mapeditor.statusFields]
 core.mapeditor.status.coordinates core.mapeditor 100
 core.mapeditor.status.height core.mapeditor 200
@@ -304,6 +341,9 @@ core.mapeditor.status.tool core.mapeditor 1100
 core.mapeditor.status.selection core.mapeditor 1200
 core.mapeditor.status.map core.mapeditor 1300
 core.mapeditor.status.messages core.mapeditor 1400
+[core.mapeditor.swapKinds]
+core.mapeditor.logic.textures core.mapeditor 100
+core.mapeditor.logic.resources core.mapeditor 200
 [core.mapeditor.tabs]
 core.mapeditor.objects core.mapeditor 100
 core.mapeditor.brushes core.mapeditor 200

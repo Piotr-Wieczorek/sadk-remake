@@ -227,15 +227,8 @@ public static class OriginalChecks
             var key = (kind, id);
             found[key] = found.TryGetValue(key, out var was) ? (was.Count + 1, was.At ?? at) : (1, at);
         }
-        for (int i = 0; i < m.Patterns.Length; i++) Use(BaseKinds.Pattern, m.Patterns[i], new MapPos(i % m.Width, i / m.Width));
-        for (int i = 0; i < m.GroundResources.Length; i++)
-            if (m.GroundResources[i] is { Amount: > 0 } r) Use(BaseKinds.Good, r.Type, new MapPos(i % m.Width, i / m.Width));
-        foreach (var d in m.Deposits) Use(BaseKinds.Deposit, d.PropertyId, MapDataLayers.Pos(d.Cell));
-        foreach (var d in m.Doodads.SelectMany(l => l)) Use(BaseKinds.Doodad, d.PropertyId, MapDataLayers.DoodadCell(m, d));
-        foreach (var a in m.Animals) Use(BaseKinds.Animal, a.PropertyId, MapDataLayers.Pos(a.Home));
-        foreach (var s in m.Spawns) Use(BaseKinds.SpawnPointType, s.PropertyId, MapDataLayers.Pos(s.Cell));
-        foreach (var a in m.Ambients) Use(BaseKinds.Sound, a.Type, MapDataLayers.Pos(a.Cell));
-        foreach (var h in m.Harbors) Use(BaseKinds.Harbour, unchecked((int)h.PropertyId), MapDataLayers.Pos(h.Cell));
+        foreach (var kind in MapContentKinds.All())
+            foreach (var o in kind.Objects(m)) Use(kind.RegistryKind, o.Type, o.Cell);
         foreach (var kind in new[] { BaseKinds.Tribe, BaseKinds.Good, BaseKinds.Sacrifice })
             foreach (var id in RemakeOnly.MapInfoReferences(m, kind)) Use(kind, id, null);
         foreach (var ((kind, id), (count, at)) in found)

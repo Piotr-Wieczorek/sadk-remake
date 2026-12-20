@@ -213,7 +213,7 @@ public sealed class FormatTests(ITestOutputHelper output) : IDisposable
     {
         if (!MatchKit.Available) return;
         var catalog = MatchKit.Catalog();
-        foreach (var kind in RemakeOnly.ObjectKinds.Select(k => k.Kind).Append(BaseKinds.Tribe))
+        foreach (var kind in MapContentKinds.All().Select(k => k.RegistryKind).Append(BaseKinds.Tribe))
             Assert.All(MatchKit.Registry.Entries(kind), e => Assert.True(MapFormats.InOriginal(e, catalog), $"{e} of {e.Owner}"));
         var registry = MatchKit.RegistryWith(r => r.Define(BaseKinds.Pattern, "testmod.lava", new PatternDef { Name = "Lava", Blocked = true }, "testmod"))!;
         var lava = registry.Get(BaseKinds.Pattern, "testmod.lava");

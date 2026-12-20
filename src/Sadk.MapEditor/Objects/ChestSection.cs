@@ -16,7 +16,7 @@ namespace Core.MapEditor.Objects;
 /// which the original's tool cannot. Only the Remake format holds them (<see cref="MapChests"/>).
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed class ChestSection() : RegistrySection(SectionId, "!core.mapeditor.objects.chests", 1100, BaseKinds.Good)
+public sealed partial class ChestSection() : RegistrySection(SectionId, "!core.mapeditor.objects.chests", 1100, BaseKinds.Good)
 {
     public const string SectionId = "core.mapeditor.objects.chests";
 

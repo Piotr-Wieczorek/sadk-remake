@@ -32,7 +32,7 @@ public sealed partial class PasteOptionsPanel
     void FillOwner(PasteOptions o)
     {
         if (owner is null || ownerRow is null) return;
-        ownerRow.Visible = shown?.Placed.Exists(p => p.Slot >= 0) == true;
+        ownerRow.Visible = shown?.Parts.Exists(p => p.Objects.Exists(o => o.Slot >= 0)) == true;
         int players = Context?.Edit.StartPositions.Count ?? 0;
         if (owner.ItemCount != players + 2)
         {

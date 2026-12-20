@@ -22,7 +22,8 @@ internal sealed partial class StatisticsWindow : Window
     static readonly Color Dim = new(1f, 1f, 1f, 0.6f);
 
     // the object cards in their order, by their group
-    static readonly string[] Cards = ["doodads", "blockingdoodads", "deposits", "animals", "caves", "resources", "ambients", "textures", "buildings", "objects"];
+    // the groups shown as cards, in their cards' order
+    static IEnumerable<StatisticsGroup> Cards => MapStatistics.Groups.All().Where(g => g.Card is not null).OrderBy(g => g.Card);
 
     readonly EditorContext c = null!;
     List<StatisticsRow> rows = new();
@@ -228,13 +229,13 @@ internal sealed partial class StatisticsWindow : Window
         }
 
         foreach (var child in cards.GetChildren()) child.QueueFree();
-        foreach (var group in Cards) cards.AddChild(ListCard(group));
+        foreach (var group in Cards) cards.AddChild(ListCard(group.Id, group.Text));
     }
 
     // a kind's card: its types by count, largest first, with their share
-    PanelContainer ListCard(string group)
+    PanelContainer ListCard(string group, string text)
     {
-        var (card, body) = Card($"!core.mapeditor.stats.group.{group}", out var total);
+        var (card, body) = Card(text, out var total);
         card.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         var listed = rows.Where(r => r.Group == group && r.Counts[scope] > 0).OrderByDescending(r => r.Counts[scope])
             .ThenBy(r => r.Name, StringComparer.Ordinal).ToList();

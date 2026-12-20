@@ -175,7 +175,6 @@ Core.MainMenu.LobbyViewParams
 Core.MainMenu.MainMenuParams
 
 # not reviewed: named by marked members in Core.MapEditor.Objects; the API round of that area marks each or closes it with a reason
-Core.MapEditor.Objects.PictureSubject
 
 # not reviewed: named by marked members in Core.MapEditor; the API round of that area marks each or closes it with a reason
 Core.MapEditor.MapDataDraw

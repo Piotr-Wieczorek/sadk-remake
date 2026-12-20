@@ -85,9 +85,10 @@ public static class MapSectionParts
     ];
 
     /// <summary>
-    /// What the open map's sections hold that the Original format does not: the object sections by how many objects they have (counted
-    /// by taking them off and undoing it, the one thing every <see cref="ObjectSection"/> can do; only when the map has sections no
-    /// entry of <see cref="Registry"/> answers for), the registered ones, the others by their id, and those nobody reads. Between edits.
+    /// What the open map's sections hold that the Original format does not: the object sections by how many objects they have
+    /// (<see cref="ObjectSection.Count"/>; only when the map has sections no entry of <see cref="Registry"/> answers for), the
+    /// registered ones, the others by their id (those the objects' sections leave once their objects are taken off), and those
+    /// nobody reads. Between edits.
     /// </summary>
     public static IReadOnlyList<SectionUse> Survey(EditorContext c)
     {
@@ -97,10 +98,13 @@ public static class MapSectionParts
         var others = c.Snapshot.Sections.Where(s => Registry.Get(s.Id) is null && kept.All(k => k.Id != s.Id)).ToList();
         if (others.Count > 0)
         {
+            foreach (var section in ObjectParts.Sections.All())
+                if (section.RemakeOnly && section.Unavailable is null && section.Count(c) is > 0 and var n)
+                    uses.Add(new SectionUse(ObjectsText, n, section.Text, ""));
             edit.Begin("!core.mapeditor.format.title");
             try
             {
-                uses.AddRange(TakeObjects(c).Select(t => new SectionUse(ObjectsText, t.Count, t.Section.Text, "")));
+                TakeObjects(c);
                 var left = new S2mMap();
                 edit.World.ExportSections(left);
                 others.RemoveAll(s => left.Sections.Find(s.Id) is null);

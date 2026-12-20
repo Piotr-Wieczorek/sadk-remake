@@ -6052,6 +6052,7 @@ virtual System.Void Core.MapEditor.EditorMode.Process(System.Double delta, Core.
 type sealed record Core.MapEditor.EditorModeType : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.EditorModeType>
 Core.MapEditor.EditorModeType.ctor(System.String Id, System.String Text, System.Int32 Order, System.Func<Core.MapEditor.EditorContext, Core.MapEditor.IEditorMode> Create)
 Godot.Key Core.MapEditor.EditorModeType.Key { get; init; }
+System.Action<Core.MapEditor.EditorContext>? Core.MapEditor.EditorModeType.Keep { get; init; }
 System.Boolean Core.MapEditor.EditorModeType.RemakeOnly { get; init; }
 System.Func<Core.MapEditor.EditorContext, Core.MapEditor.IEditorMode> Core.MapEditor.EditorModeType.Create { get; init; }
 System.Int32 Core.MapEditor.EditorModeType.Order { get; init; }
@@ -6104,6 +6105,8 @@ System.String Core.MapEditor.EditorRegion.Id { get; init; }
 type sealed class Core.MapEditor.EditorScreen : System.IDisposable
 Core.MapEditor.EditorLook Core.MapEditor.EditorScreen.Look { get; }
 Godot.Control? Core.MapEditor.EditorScreen.Region(System.String id)
+System.Boolean Core.MapEditor.EditorScreen.OverlayShown(System.String id)
+System.Boolean Core.MapEditor.EditorScreen.RegionShown(System.String id)
 System.Void Core.MapEditor.EditorScreen.Dispose()
 System.Void Core.MapEditor.EditorScreen.Rebuild()
 System.Void Core.MapEditor.EditorScreen.Refresh()
@@ -6855,6 +6858,17 @@ protected override System.String? Core.MapEditor.Logic.SwapDialog.Apply(Core.Map
 protected override System.Void Core.MapEditor.Logic.SwapDialog.LoadPreset(System.Xml.Linq.XElement body)
 protected override System.Void Core.MapEditor.Logic.SwapDialog.OnClosing()
 protected override System.Xml.Linq.XElement? Core.MapEditor.Logic.SwapDialog.SavePreset()
+type sealed record Core.MapEditor.Logic.SwapKind : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.Logic.SwapKind>
+Core.MapEditor.Logic.SwapKind.ctor(System.String Id, System.Int32 Order, System.String Text, System.String? Section, System.Func<Core.MapEditor.EditorContext, System.Collections.Generic.IEnumerable<System.ValueTuple<System.String, System.String, Sadk.Engine.Registry.RegistryEntry>>> Entries, System.Func<Core.MapEditor.Logic.SwapLine, Core.MapEditor.Logic.LogicRule, System.Boolean> Rule, System.Action<Core.Game.Editing.MapEditing, Sadk.Engine.Registry.Registry, Core.MapEditor.Dialogs.EditScope, System.Action<System.String>> Count)
+System.Action<Core.Game.Editing.MapEditing, Sadk.Engine.Registry.Registry, Core.MapEditor.Dialogs.EditScope, System.Action<System.String>> Core.MapEditor.Logic.SwapKind.Count { get; init; }
+System.Boolean Core.MapEditor.Logic.SwapKind.Removable { get; init; }
+System.Func<Core.MapEditor.EditorContext, System.Collections.Generic.IEnumerable<System.ValueTuple<System.String, System.String, Sadk.Engine.Registry.RegistryEntry>>> Core.MapEditor.Logic.SwapKind.Entries { get; init; }
+System.Func<Core.MapEditor.Logic.LogicRun, Core.Game.Editing.MapEditing, System.Collections.Generic.IReadOnlyList<Core.MapEditor.Logic.LogicPlace>, System.Int32>? Core.MapEditor.Logic.SwapKind.Lost { get; init; }
+System.Func<Core.MapEditor.Logic.SwapLine, Core.MapEditor.Logic.LogicRule, System.Boolean> Core.MapEditor.Logic.SwapKind.Rule { get; init; }
+System.Int32 Core.MapEditor.Logic.SwapKind.Order { get; init; }
+System.String Core.MapEditor.Logic.SwapKind.Id { get; init; }
+System.String Core.MapEditor.Logic.SwapKind.Text { get; init; }
+System.String? Core.MapEditor.Logic.SwapKind.Section { get; init; }
 type sealed record Core.MapEditor.Logic.SwapLine : System.IEquatable<Core.MapEditor.Logic.SwapLine>
 Core.MapEditor.Logic.SwapLine.ctor(System.String FromKind, System.String From, System.String ToKind, System.String To)
 System.String Core.MapEditor.Logic.SwapLine.From { get; init; }
@@ -6874,8 +6888,10 @@ const System.String Core.MapEditor.Logic.Swaps.Textures = "core.mapeditor.logic.
 static Core.MapEditor.Logic.LogicRuleList? Core.MapEditor.Logic.Swaps.RuleOf(Core.MapEditor.Logic.SwapLine line, Core.MapEditor.Logic.LogicCatalog catalog)
 static Core.MapEditor.Logic.SwapResult Core.MapEditor.Logic.Swaps.Run(Core.Game.Editing.MapEditing edit, Core.MapEditor.Logic.LogicCatalog catalog, System.Collections.Generic.IReadOnlyList<Core.MapEditor.Logic.SwapLine> lines, Core.MapEditor.Dialogs.EditScope where)
 static System.Collections.Generic.Dictionary<System.ValueTuple<System.String, System.String>, System.Int32> Core.MapEditor.Logic.Swaps.Counts(Core.Game.Editing.MapEditing edit, Core.MapEditor.Logic.LogicCatalog catalog, Core.MapEditor.Dialogs.EditScope where)
+static System.Collections.Generic.IReadOnlyList<Core.MapEditor.Logic.SwapKind> Core.MapEditor.Logic.Swaps.Own { get; }
 static System.Collections.Generic.List<Core.MapEditor.Logic.SwapLine> Core.MapEditor.Logic.Swaps.FromXml(System.Xml.Linq.XElement x)
 static System.Xml.Linq.XElement Core.MapEditor.Logic.Swaps.ToXml(System.Collections.Generic.IEnumerable<Core.MapEditor.Logic.SwapLine> lines)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.Logic.SwapKind> Core.MapEditor.Logic.Swaps.Kinds
 type sealed record Core.MapEditor.MapCheck : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.MapCheck>
 Core.MapEditor.MapCheck.ctor(System.String Id, System.Int32 Order, System.Func<Core.MapEditor.MapCheckInput, System.Collections.Generic.IEnumerable<Core.MapEditor.MapProblem>> Run)
 Core.MapEditor.MapFormat? Core.MapEditor.MapCheck.Format { get; init; }
@@ -6910,6 +6926,39 @@ static System.Collections.Generic.List<Core.MapEditor.MapProblem> Core.MapEditor
 static System.Int32 Core.MapEditor.MapChecks.Fix(Core.Game.Editing.MapEditing edit, System.Collections.Generic.IEnumerable<Core.MapEditor.MapProblem> problems, System.Action begin, System.Action end)
 static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.MapCheck> Core.MapEditor.MapChecks.Registry
 static readonly System.UInt32 Core.MapEditor.MapChecks.AnimalBlockingBits
+type class Core.MapEditor.MapContentKind : Core.MapEditor.IEditorEntry
+Core.MapEditor.MapContentKind.ctor(System.String id, System.Int32 order, System.String registryKind, Sadk.Engine.Simulation.EntityKind? entities = null)
+Sadk.Engine.Simulation.EntityKind? Core.MapEditor.MapContentKind.Entities { get; }
+System.Int32 Core.MapEditor.MapContentKind.Order { get; }
+System.String Core.MapEditor.MapContentKind.Id { get; }
+System.String Core.MapEditor.MapContentKind.RegistryKind { get; }
+virtual Sadk.Engine.Simulation.EntityId Core.MapEditor.MapContentKind.Add(Core.Game.Editing.MapEditing edit, Sadk.Engine.Registry.RegistryEntry type, Sadk.Engine.Simulation.MapPos cell, Sadk.Engine.Simulation.FinePos vertex)
+virtual System.Boolean Core.MapEditor.MapContentKind.Carries { get; }
+virtual System.Boolean Core.MapEditor.MapContentKind.Imported { get; }
+virtual System.Boolean Core.MapEditor.MapContentKind.NeedsReplacement { get; }
+virtual System.Boolean Core.MapEditor.MapContentKind.OnVertices { get; }
+virtual System.Boolean Core.MapEditor.MapContentKind.Put(Core.MapEditor.MapPlacer placer, Sadk.Engine.Registry.RegistryEntry type, Core.MapEditor.MapFileObject from, Sadk.Engine.Simulation.MapPos cell, Sadk.Engine.Simulation.FinePos vertex)
+virtual System.Boolean Core.MapEditor.MapContentKind.Remove(Core.Game.Editing.MapEditing edit, Sadk.Engine.Simulation.EntityId id)
+virtual System.Boolean Core.MapEditor.MapContentKind.Replaces(Sadk.Engine.Registry.RegistryEntry use, Sadk.Engine.Registry.RegistryEntry by)
+virtual System.Collections.Generic.IEnumerable<Core.MapEditor.MapFileObject> Core.MapEditor.MapContentKind.Objects(Sadk.Formats.Map.S2mMap map)
+virtual System.Int32 Core.MapEditor.MapContentKind.CarryOrder { get; }
+virtual System.Int32 Core.MapEditor.MapContentKind.Replace(Core.Game.Editing.MapEditing edit, System.Collections.Generic.IReadOnlyDictionary<Sadk.Engine.Registry.RegistryEntry, Sadk.Engine.Registry.RegistryEntry?> swaps)
+virtual System.String Core.MapEditor.MapContentKind.Name { get; }
+virtual System.Void Core.MapEditor.MapContentKind.Carry(Core.MapEditor.Resize.MapCarry carry)
+virtual System.Void Core.MapEditor.MapContentKind.Uses(Core.Game.Editing.MapEditing edit, System.Action<Sadk.Engine.Registry.RegistryEntry> use)
+type static class Core.MapEditor.MapContentKinds
+const System.String Core.MapEditor.MapContentKinds.Ambients = "core.mapeditor.content.ambients"
+const System.String Core.MapEditor.MapContentKinds.Animals = "core.mapeditor.content.animals"
+const System.String Core.MapEditor.MapContentKinds.Deposits = "core.mapeditor.content.deposits"
+const System.String Core.MapEditor.MapContentKinds.Doodads = "core.mapeditor.content.doodads"
+const System.String Core.MapEditor.MapContentKinds.Harbours = "core.mapeditor.content.harbours"
+const System.String Core.MapEditor.MapContentKinds.Patterns = "core.mapeditor.content.patterns"
+const System.String Core.MapEditor.MapContentKinds.Resources = "core.mapeditor.content.resources"
+const System.String Core.MapEditor.MapContentKinds.Spawns = "core.mapeditor.content.spawns"
+static Core.MapEditor.MapContentKind? Core.MapEditor.MapContentKinds.Of(System.String registryKind)
+static System.Collections.Generic.IReadOnlyList<Core.MapEditor.MapContentKind> Core.MapEditor.MapContentKinds.All()
+static System.Collections.Generic.IReadOnlyList<Core.MapEditor.MapContentKind> Core.MapEditor.MapContentKinds.Own { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.MapContentKind> Core.MapEditor.MapContentKinds.Registry
 type sealed record Core.MapEditor.MapDataLayer : System.IEquatable<Core.MapEditor.MapDataLayer>
 Core.MapEditor.MapDataDraw Core.MapEditor.MapDataLayer.Draw { get; init; }
 Core.MapEditor.MapDataLayer.ctor(System.String Key, System.String Group, Core.MapEditor.MapDataDraw Draw)
@@ -6931,6 +6980,7 @@ static readonly System.ValueTuple<System.UInt32, System.String, Godot.Color>[] C
 System.Void Core.MapEditor.MapEditorMod.OnLoad(Sadk.Engine.Mods.ModContext ctx)
 System.Void Core.MapEditor.MapEditorMod.OnUnload(Sadk.Engine.Mods.ModContext ctx)
 System.Void Core.MapEditor.MapEditorMod.RegisterEntries(Sadk.Engine.Mods.Registrar to)
+static System.Void Core.MapEditor.MapEditorMod.RegisterMapContent(Sadk.Engine.Mods.Registrar to)
 Sadk.Engine.Intents.MapUse? Core.MapEditor.MapEditorMode.MapOf(Sadk.Engine.Intents.Intent args)
 override System.Void Core.MapEditor.MapEditorMode.Exit()
 protected override System.Object? Core.MapEditor.MapEditorMode.Enter(Core.MapEditor.MapEditorParams p)
@@ -6941,8 +6991,15 @@ static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.EditorModeType> Core
 static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.EditorOverlay> Core.MapEditor.MapEditorParts.Overlays
 static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.EditorRegion> Core.MapEditor.MapEditorParts.Regions
 static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.EditorTab> Core.MapEditor.MapEditorParts.Tabs
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.MenuCheck> Core.MapEditor.MapEditorParts.MenuChecks
 static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.SidecarPart> Core.MapEditor.MapEditorParts.Sidecar
 static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.StatusField> Core.MapEditor.MapEditorParts.StatusFields
+type record struct Core.MapEditor.MapFileObject : System.IEquatable<Core.MapEditor.MapFileObject>
+Core.MapEditor.MapFileObject.ctor(System.Int32 Type, Sadk.Engine.Simulation.MapPos Cell, Sadk.Engine.Simulation.FinePos Vertex, System.Object? Source = null)
+Sadk.Engine.Simulation.FinePos Core.MapEditor.MapFileObject.Vertex { get; init; }
+Sadk.Engine.Simulation.MapPos Core.MapEditor.MapFileObject.Cell { get; init; }
+System.Int32 Core.MapEditor.MapFileObject.Type { get; init; }
+System.Object? Core.MapEditor.MapFileObject.Source { get; init; }
 type sealed record Core.MapEditor.MapFix : System.IEquatable<Core.MapEditor.MapFix>
 Core.MapEditor.MapFix.ctor(System.String Text, System.Func<Core.Game.Editing.MapEditing, System.Boolean> Apply)
 System.Func<Core.Game.Editing.MapEditing, System.Boolean> Core.MapEditor.MapFix.Apply { get; init; }
@@ -6988,6 +7045,13 @@ static System.Void Core.MapEditor.MapPackages.LoadEditorXml(Core.MapEditor.Edito
 static System.Xml.Linq.XElement Core.MapEditor.MapPackages.Manifest(System.String name, Sadk.Formats.Map.S2mMap map, System.Xml.Linq.XElement? previous, System.String contentHash, System.Boolean hasScript, Core.MapEditor.MapFormat format = 0, System.Xml.Linq.XElement? requiredMods = null, Sadk.Engine.Simulation.MapContent? content = null)
 static System.Xml.Linq.XElement? Core.MapEditor.MapPackages.EditorXml(Core.MapEditor.EditorContext c)
 static System.Xml.Linq.XElement? Core.MapEditor.MapPackages.ReadEditorXml(System.Byte[] zip)
+type sealed class Core.MapEditor.MapPlacer
+Core.Game.Editing.MapEditing Core.MapEditor.MapPlacer.Edit { get; }
+Core.MapEditor.MapPlacer.ctor(Core.Game.Editing.MapEditing edit, Sadk.Engine.Registry.Registry registry, Core.MapEditor.PlaceRule rule, Core.Game.Map.GivenDirections? directions = null)
+Core.MapEditor.PlaceRule Core.MapEditor.MapPlacer.Rule { get; }
+Sadk.Engine.Registry.Registry Core.MapEditor.MapPlacer.Registry { get; }
+System.Boolean Core.MapEditor.MapPlacer.Allows(System.Boolean allowed)
+System.Boolean Core.MapEditor.MapPlacer.Keep(Sadk.Engine.Simulation.EntityId made, Sadk.Engine.Simulation.EntityKind kind, Sadk.Engine.Registry.RegistryEntry type, System.Int32 x, System.Int32 y)
 type sealed record Core.MapEditor.MapProblem : System.IEquatable<Core.MapEditor.MapProblem>
 Core.MapEditor.MapFix? Core.MapEditor.MapProblem.Fix { get; init; }
 Core.MapEditor.MapProblem.ctor(Core.MapEditor.ProblemLevel Level, System.String Text, Sadk.Engine.Simulation.MapPos? Cell)
@@ -7012,7 +7076,17 @@ static System.Int32 Core.MapEditor.MapSectionParts.Drop(Core.MapEditor.EditorCon
 static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.MapSectionPart> Core.MapEditor.MapSectionParts.Registry
 type static class Core.MapEditor.MapStatistics
 static Core.MapEditor.HeightStatistics Core.MapEditor.MapStatistics.Heights(Sadk.Formats.Map.S2mMap m, Core.Game.Map.MapSystem map, System.Int32 bins, System.Func<Sadk.Engine.Simulation.MapPos, System.Boolean>? selected = null)
+static System.Collections.Generic.IReadOnlyList<Core.MapEditor.StatisticsGroup> Core.MapEditor.MapStatistics.OwnGroups { get; }
+static System.Collections.Generic.IReadOnlyList<Core.MapEditor.StatisticsSource> Core.MapEditor.MapStatistics.OwnSources { get; }
 static System.Collections.Generic.List<Core.MapEditor.StatisticsRow> Core.MapEditor.MapStatistics.Compute(Sadk.Formats.Map.S2mMap m, Core.Game.Map.MapSystem map, Sadk.Engine.Registry.Registry registry, System.Func<Sadk.Engine.Simulation.MapPos, System.Boolean>? selected = null)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.StatisticsGroup> Core.MapEditor.MapStatistics.Groups
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.StatisticsSource> Core.MapEditor.MapStatistics.Sources
+type sealed record Core.MapEditor.MenuCheck : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.MenuCheck>
+Core.MapEditor.MenuCheck.ctor(System.String Id, System.Int32 Order, System.Func<Core.MapEditor.EditorContext, System.String, System.Boolean> IsChecked)
+System.Func<Core.MapEditor.EditorContext, System.String, System.Boolean> Core.MapEditor.MenuCheck.IsChecked { get; init; }
+System.Int32 Core.MapEditor.MenuCheck.Order { get; init; }
+System.String Core.MapEditor.MenuCheck.Id { get; init; }
+const System.String Core.MapEditor.MenuCheck.Overlay = "overlay"
 type sealed class Core.MapEditor.MinimapMarks
 Core.MapEditor.MinimapMarks.ctor()
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<Godot.Vector2[], Godot.Color>> Core.MapEditor.MinimapMarks.Shapes { get; }
@@ -7274,10 +7348,16 @@ Core.MapEditor.Objects.AmbientSection.ctor()
 const System.String Core.MapEditor.Objects.AmbientSection.SectionId = "core.mapeditor.objects.ambients"
 override Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.AmbientSection.At(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectPlace at)
 override Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.AmbientSection.Find(Core.MapEditor.EditorContext c, System.String id)
+override Core.MapEditor.Objects.PasteOrder Core.MapEditor.Objects.AmbientSection.PasteOrder { get; }
 override Godot.Control? Core.MapEditor.Objects.AmbientSection.Options(Core.MapEditor.EditorContext c)
+override Godot.Texture2D? Core.MapEditor.Objects.AmbientSection.Picture(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry)
 override System.Boolean Core.MapEditor.Objects.AmbientSection.Place(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry, Core.MapEditor.Objects.ObjectPlace at, System.Boolean replace)
+override System.Boolean Core.MapEditor.Objects.AmbientSection.Put(Core.MapEditor.Objects.CopyPaste paste, Core.MapEditor.Objects.CopyObject o)
 override System.Collections.Generic.IEnumerable<Core.MapEditor.Objects.ObjectEntry> Core.MapEditor.Objects.AmbientSection.Entries(Core.MapEditor.EditorContext c)
+override System.Int32 Core.MapEditor.Objects.AmbientSection.Clear(Core.MapEditor.Objects.CopyClear clear)
 override System.Int32 Core.MapEditor.Objects.AmbientSection.Take(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectArea area, System.Predicate<System.String>? only)
+override System.String? Core.MapEditor.Objects.AmbientSection.CopyText { get; }
+override System.Void Core.MapEditor.Objects.AmbientSection.Capture(Core.MapEditor.Objects.CopyCapture capture)
 override System.Void Core.MapEditor.Objects.AmbientSection.Preview(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry)
 protected override System.Boolean Core.MapEditor.Objects.AmbientSection.Lists(Sadk.Engine.Registry.RegistryEntry e)
 protected override System.String? Core.MapEditor.Objects.AmbientSection.NameOf(Sadk.Engine.Registry.RegistryEntry e)
@@ -7285,8 +7365,13 @@ type sealed class Core.MapEditor.Objects.AnimalSection : Core.MapEditor.Objects.
 Core.MapEditor.Objects.AnimalSection.ctor()
 const System.String Core.MapEditor.Objects.AnimalSection.SectionId = "core.mapeditor.objects.animals"
 override Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.AnimalSection.At(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectPlace at)
+override Core.MapEditor.Objects.PasteOrder Core.MapEditor.Objects.AnimalSection.PasteOrder { get; }
 override System.Boolean Core.MapEditor.Objects.AnimalSection.Place(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry, Core.MapEditor.Objects.ObjectPlace at, System.Boolean replace)
+override System.Boolean Core.MapEditor.Objects.AnimalSection.Put(Core.MapEditor.Objects.CopyPaste paste, Core.MapEditor.Objects.CopyObject o)
+override System.Int32 Core.MapEditor.Objects.AnimalSection.Clear(Core.MapEditor.Objects.CopyClear clear)
 override System.Int32 Core.MapEditor.Objects.AnimalSection.Take(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectArea area, System.Predicate<System.String>? only)
+override System.String? Core.MapEditor.Objects.AnimalSection.CopyText { get; }
+override System.Void Core.MapEditor.Objects.AnimalSection.Capture(Core.MapEditor.Objects.CopyCapture capture)
 protected override System.String? Core.MapEditor.Objects.AnimalSection.NameOf(Sadk.Engine.Registry.RegistryEntry e)
 type sealed record Core.MapEditor.Objects.Biome : System.IEquatable<Core.MapEditor.Objects.Biome>
 Core.MapEditor.Objects.Biome.ctor(System.String Id, System.String Text, System.Collections.Generic.IReadOnlyList<System.String> Prefixes, System.Boolean Default)
@@ -7394,48 +7479,119 @@ const System.String Core.MapEditor.Objects.BuildingSection.SectionId = "core.map
 override Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.BuildingSection.At(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectPlace at)
 override Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.BuildingSection.Find(Core.MapEditor.EditorContext c, System.String id)
 override Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.BuildingSection.ForPlayer(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry)
+override Core.MapEditor.Objects.PasteOrder Core.MapEditor.Objects.BuildingSection.PasteOrder { get; }
 override Godot.Texture2D? Core.MapEditor.Objects.BuildingSection.Picture(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry)
+override Sadk.Engine.Registry.RegistryEntry? Core.MapEditor.Objects.BuildingSection.TypeOf(Sadk.Engine.Registry.Registry registry, Core.MapEditor.Objects.CopyObject o)
 override System.Boolean Core.MapEditor.Objects.BuildingSection.HasPlayer { get; }
 override System.Boolean Core.MapEditor.Objects.BuildingSection.OnePerClick { get; }
 override System.Boolean Core.MapEditor.Objects.BuildingSection.Place(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry, Core.MapEditor.Objects.ObjectPlace at, System.Boolean replace)
+override System.Boolean Core.MapEditor.Objects.BuildingSection.Put(Core.MapEditor.Objects.CopyPaste paste, Core.MapEditor.Objects.CopyObject o)
 override System.Boolean Core.MapEditor.Objects.BuildingSection.RemakeOnly { get; }
+override System.Collections.Generic.IEnumerable<Core.MapEditor.Objects.CopyObject> Core.MapEditor.Objects.BuildingSection.PutOrder(Core.MapEditor.Objects.CopyPaste paste, System.Collections.Generic.IReadOnlyList<Core.MapEditor.Objects.CopyObject> objects)
 override System.Collections.Generic.IEnumerable<Core.MapEditor.Objects.ObjectEntry> Core.MapEditor.Objects.BuildingSection.Entries(Core.MapEditor.EditorContext c)
+override System.Collections.Generic.IEnumerable<Core.MapEditor.Resize.ResizeNote> Core.MapEditor.Objects.BuildingSection.Cut(Sadk.Formats.Map.S2mMap old, Core.MapEditor.Resize.ResizePlan plan, Sadk.Engine.Registry.Registry? registry)
+override System.Int32 Core.MapEditor.Objects.BuildingSection.Clear(Core.MapEditor.Objects.CopyClear clear)
+override System.Int32 Core.MapEditor.Objects.BuildingSection.ClearOrder { get; }
+override System.Int32 Core.MapEditor.Objects.BuildingSection.Count(Core.MapEditor.EditorContext c)
 override System.Int32 Core.MapEditor.Objects.BuildingSection.Take(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectArea area, System.Predicate<System.String>? only)
+override System.String? Core.MapEditor.Objects.BuildingSection.CopyText { get; }
 override System.ValueTuple<System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MapPos>, System.Boolean>? Core.MapEditor.Objects.BuildingSection.Outline(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry, Core.MapEditor.Objects.ObjectPlace at)
+override System.Void Core.MapEditor.Objects.BuildingSection.Capture(Core.MapEditor.Objects.CopyCapture capture)
+override System.Void Core.MapEditor.Objects.BuildingSection.Carry(Core.MapEditor.Resize.MapCarry carry)
 type static class Core.MapEditor.Objects.CellOutline
 static Godot.MeshInstance3D? Core.MapEditor.Objects.CellOutline.Make(Core.MapEditor.EditorContext c, Sadk.Engine.Simulation.GridRect bounds, System.Func<Sadk.Engine.Simulation.MapPos, System.Boolean> inside, Godot.Color colour)
 type sealed class Core.MapEditor.Objects.ChestSection : Core.MapEditor.Objects.RegistrySection, Core.MapEditor.IEditorEntry
 Core.MapEditor.Objects.ChestSection.ctor()
 const System.String Core.MapEditor.Objects.ChestSection.SectionId = "core.mapeditor.objects.chests"
 override Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.ChestSection.At(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectPlace at)
+override Core.MapEditor.Objects.PasteOrder Core.MapEditor.Objects.ChestSection.PasteOrder { get; }
 override Godot.Control? Core.MapEditor.Objects.ChestSection.Options(Core.MapEditor.EditorContext c)
 override Godot.Texture2D? Core.MapEditor.Objects.ChestSection.Picture(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry)
 override System.Boolean Core.MapEditor.Objects.ChestSection.OnePerClick { get; }
 override System.Boolean Core.MapEditor.Objects.ChestSection.Place(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry, Core.MapEditor.Objects.ObjectPlace at, System.Boolean replace)
+override System.Boolean Core.MapEditor.Objects.ChestSection.Put(Core.MapEditor.Objects.CopyPaste paste, Core.MapEditor.Objects.CopyObject o)
 override System.Boolean Core.MapEditor.Objects.ChestSection.RemakeOnly { get; }
 override System.Collections.Generic.IEnumerable<Core.MapEditor.Objects.ObjectEntry> Core.MapEditor.Objects.ChestSection.Entries(Core.MapEditor.EditorContext c)
+override System.Collections.Generic.IEnumerable<Core.MapEditor.Resize.ResizeNote> Core.MapEditor.Objects.ChestSection.Cut(Sadk.Formats.Map.S2mMap old, Core.MapEditor.Resize.ResizePlan plan, Sadk.Engine.Registry.Registry? registry)
+override System.Int32 Core.MapEditor.Objects.ChestSection.Clear(Core.MapEditor.Objects.CopyClear clear)
+override System.Int32 Core.MapEditor.Objects.ChestSection.ClearOrder { get; }
+override System.Int32 Core.MapEditor.Objects.ChestSection.Count(Core.MapEditor.EditorContext c)
 override System.Int32 Core.MapEditor.Objects.ChestSection.Take(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectArea area, System.Predicate<System.String>? only)
+override System.String? Core.MapEditor.Objects.ChestSection.CopyText { get; }
 override System.ValueTuple<System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MapPos>, System.Boolean>? Core.MapEditor.Objects.ChestSection.Outline(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry, Core.MapEditor.Objects.ObjectPlace at)
+override System.Void Core.MapEditor.Objects.ChestSection.Capture(Core.MapEditor.Objects.CopyCapture capture)
+override System.Void Core.MapEditor.Objects.ChestSection.Carry(Core.MapEditor.Resize.MapCarry carry)
 protected override System.Boolean Core.MapEditor.Objects.ChestSection.Lists(Sadk.Engine.Registry.RegistryEntry e)
 protected override System.String? Core.MapEditor.Objects.ChestSection.NameOf(Sadk.Engine.Registry.RegistryEntry e)
+type sealed class Core.MapEditor.Objects.CopyCapture
+Core.Game.Editing.MapEditing Core.MapEditor.Objects.CopyCapture.Edit { get; }
+Sadk.Engine.Registry.Registry? Core.MapEditor.Objects.CopyCapture.Registry { get; }
+Sadk.Engine.Simulation.World Core.MapEditor.Objects.CopyCapture.World { get; }
+System.Collections.Generic.IReadOnlyList<System.ValueTuple<Sadk.Engine.Simulation.FinePos, System.Int32, System.Int32>> Core.MapEditor.Objects.CopyCapture.Vertices { get; }
+System.Collections.Generic.IReadOnlyList<System.ValueTuple<Sadk.Engine.Simulation.MapPos, System.Int32, System.Int32>> Core.MapEditor.Objects.CopyCapture.Cells { get; }
+System.Void Core.MapEditor.Objects.CopyCapture.Add(Core.MapEditor.Objects.CopyObject o)
+type sealed class Core.MapEditor.Objects.CopyClear
+Core.Game.Editing.MapEditing Core.MapEditor.Objects.CopyClear.Edit { get; }
+Core.MapEditor.Shaping.PasteOptions Core.MapEditor.Objects.CopyClear.Options { get; }
+Sadk.Engine.Registry.Registry? Core.MapEditor.Objects.CopyClear.Registry { get; }
+System.Boolean Core.MapEditor.Objects.CopyClear.Whole { get; }
+System.Collections.Generic.IReadOnlyCollection<Sadk.Engine.Simulation.FinePos> Core.MapEditor.Objects.CopyClear.Vertices { get; }
+System.Collections.Generic.IReadOnlyCollection<Sadk.Engine.Simulation.MapPos> Core.MapEditor.Objects.CopyClear.Cells { get; }
+System.Func<Sadk.Engine.Simulation.MapPos, System.Boolean> Core.MapEditor.Objects.CopyClear.Holds { get; }
+T Core.MapEditor.Objects.CopyClear.Shared<T>(System.String key, System.Func<T> make)
+type static class Core.MapEditor.Objects.CopyKeys
+static Sadk.Engine.Registry.RegistryEntry? Core.MapEditor.Objects.CopyKeys.Entry(Sadk.Engine.Registry.Registry? registry, System.String kind, System.String key)
+static System.Int32? Core.MapEditor.Objects.CopyKeys.Id(Sadk.Engine.Registry.Registry? registry, System.String kind, System.String key)
+static System.String Core.MapEditor.Objects.CopyKeys.OfId(Sadk.Engine.Registry.Registry? registry, System.String kind, System.Int32 id)
+type sealed record Core.MapEditor.Objects.CopyObject : System.IEquatable<Core.MapEditor.Objects.CopyObject>
+Core.MapEditor.Objects.CopyObject.ctor(System.Int32 X, System.Int32 Y, System.String Key)
+System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>? Core.MapEditor.Objects.CopyObject.Values { get; init; }
+System.Int32 Core.MapEditor.Objects.CopyObject.Amount { get; init; }
+System.Int32 Core.MapEditor.Objects.CopyObject.Slot { get; init; }
+System.Int32 Core.MapEditor.Objects.CopyObject.X { get; init; }
+System.Int32 Core.MapEditor.Objects.CopyObject.Y { get; init; }
+System.Int32? Core.MapEditor.Objects.CopyObject.Direction { get; init; }
+System.String Core.MapEditor.Objects.CopyObject.Key { get; init; }
+type sealed class Core.MapEditor.Objects.CopyPaste
+Core.Game.Editing.MapEditing Core.MapEditor.Objects.CopyPaste.Edit { get; }
+Core.MapEditor.Shaping.DirectionTurn Core.MapEditor.Objects.CopyPaste.Turn { get; }
+Core.MapEditor.Shaping.MapCopy Core.MapEditor.Objects.CopyPaste.Copy { get; }
+Core.MapEditor.Shaping.PasteOptions Core.MapEditor.Objects.CopyPaste.Options { get; }
+Core.MapEditor.Shaping.PlacedPaste Core.MapEditor.Objects.CopyPaste.Placed { get; }
+Sadk.Engine.Registry.Registry? Core.MapEditor.Objects.CopyPaste.Registry { get; }
+Sadk.Engine.Simulation.FinePos Core.MapEditor.Objects.CopyPaste.Target(System.Int32 x, System.Int32 y)
+Sadk.Engine.Simulation.FinePos? Core.MapEditor.Objects.CopyPaste.VertexOf(Core.MapEditor.Objects.CopyObject o)
+Sadk.Engine.Simulation.MapPos? Core.MapEditor.Objects.CopyPaste.CellOf(Core.MapEditor.Objects.CopyObject o)
+System.Boolean Core.MapEditor.Objects.CopyPaste.Reaches(Sadk.Engine.Simulation.MapPos cell)
+System.Int32 Core.MapEditor.Objects.CopyPaste.OwnerAt(System.Int32 slot, Sadk.Engine.Simulation.MapPos cell)
 type sealed class Core.MapEditor.Objects.DepositSection : Core.MapEditor.Objects.RegistrySection, Core.MapEditor.IEditorEntry
 Core.MapEditor.Objects.DepositSection.ctor()
 const System.String Core.MapEditor.Objects.DepositSection.SectionId = "core.mapeditor.objects.deposits"
 override Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.DepositSection.At(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectPlace at)
+override Core.MapEditor.Objects.PasteOrder Core.MapEditor.Objects.DepositSection.PasteOrder { get; }
 override Godot.Control? Core.MapEditor.Objects.DepositSection.Options(Core.MapEditor.EditorContext c)
 override System.Boolean Core.MapEditor.Objects.DepositSection.HasBiomes { get; }
 override System.Boolean Core.MapEditor.Objects.DepositSection.Place(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry, Core.MapEditor.Objects.ObjectPlace at, System.Boolean replace)
+override System.Boolean Core.MapEditor.Objects.DepositSection.Put(Core.MapEditor.Objects.CopyPaste paste, Core.MapEditor.Objects.CopyObject o)
+override System.Int32 Core.MapEditor.Objects.DepositSection.Clear(Core.MapEditor.Objects.CopyClear clear)
 override System.Int32 Core.MapEditor.Objects.DepositSection.Take(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectArea area, System.Predicate<System.String>? only)
+override System.String? Core.MapEditor.Objects.DepositSection.CopyText { get; }
+override System.Void Core.MapEditor.Objects.DepositSection.Capture(Core.MapEditor.Objects.CopyCapture capture)
 protected override System.String? Core.MapEditor.Objects.DepositSection.NameOf(Sadk.Engine.Registry.RegistryEntry e)
 type sealed class Core.MapEditor.Objects.DoodadSection : Core.MapEditor.Objects.RegistrySection, Core.MapEditor.IEditorEntry
 Core.MapEditor.Objects.DoodadSection.ctor(System.Boolean blocking)
 const System.String Core.MapEditor.Objects.DoodadSection.BlockingId = "core.mapeditor.objects.blockingdoodads"
 const System.String Core.MapEditor.Objects.DoodadSection.SectionId = "core.mapeditor.objects.doodads"
 override Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.DoodadSection.At(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectPlace at)
+override Core.MapEditor.Objects.PasteOrder Core.MapEditor.Objects.DoodadSection.PasteOrder { get; }
 override System.Boolean Core.MapEditor.Objects.DoodadSection.HasBiomes { get; }
 override System.Boolean Core.MapEditor.Objects.DoodadSection.OnVertices { get; }
 override System.Boolean Core.MapEditor.Objects.DoodadSection.Place(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry, Core.MapEditor.Objects.ObjectPlace at, System.Boolean replace)
+override System.Boolean Core.MapEditor.Objects.DoodadSection.Put(Core.MapEditor.Objects.CopyPaste paste, Core.MapEditor.Objects.CopyObject o)
+override System.Int32 Core.MapEditor.Objects.DoodadSection.Clear(Core.MapEditor.Objects.CopyClear clear)
 override System.Int32 Core.MapEditor.Objects.DoodadSection.Take(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectArea area, System.Predicate<System.String>? only)
+override System.String? Core.MapEditor.Objects.DoodadSection.CopyText { get; }
+override System.Void Core.MapEditor.Objects.DoodadSection.Capture(Core.MapEditor.Objects.CopyCapture capture)
 protected override System.Boolean Core.MapEditor.Objects.DoodadSection.Lists(Sadk.Engine.Registry.RegistryEntry e)
 protected override System.String? Core.MapEditor.Objects.DoodadSection.NameOf(Sadk.Engine.Registry.RegistryEntry e)
 type sealed class Core.MapEditor.Objects.NamedPointSection : Core.MapEditor.Objects.ObjectSection, Core.MapEditor.IEditorEntry
@@ -7456,6 +7612,7 @@ System.Boolean Core.MapEditor.Objects.ObjectArea.Contains(Sadk.Engine.Simulation
 System.Collections.Generic.HashSet<Sadk.Engine.Simulation.FinePos>? Core.MapEditor.Objects.ObjectArea.Vertices { get; }
 System.Collections.Generic.HashSet<Sadk.Engine.Simulation.MapPos> Core.MapEditor.Objects.ObjectArea.Cells { get; }
 static Core.MapEditor.Objects.ObjectArea Core.MapEditor.Objects.ObjectArea.OfVertices(System.Collections.Generic.IEnumerable<Sadk.Engine.Simulation.FinePos> vertices, System.Int32 width, System.Int32 height)
+static Core.MapEditor.Objects.ObjectArea Core.MapEditor.Objects.ObjectArea.Whole(System.Int32 width, System.Int32 height)
 type sealed class Core.MapEditor.Objects.ObjectChoice
 Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.ObjectChoice.Entry { get; }
 Core.MapEditor.Objects.ObjectSection? Core.MapEditor.Objects.ObjectChoice.Section { get; }
@@ -7465,6 +7622,9 @@ System.Int32 Core.MapEditor.Objects.ObjectChoice.ChestAmount { get; set; }
 System.Int32 Core.MapEditor.Objects.ObjectChoice.Player { get; set; }
 System.String? Core.MapEditor.Objects.ObjectChoice.Biome { get; set; }
 System.Void Core.MapEditor.Objects.ObjectChoice.Choose(Core.MapEditor.Objects.ObjectSection? section, Core.MapEditor.Objects.ObjectEntry? entry)
+System.Void Core.MapEditor.Objects.ObjectChoice.SetValue<T>(System.String section, System.String name, T? value)
+T? Core.MapEditor.Objects.ObjectChoice.Value<T>(System.String section, System.String name, T? initial)
+const System.String Core.MapEditor.Objects.ObjectChoice.AmountValue = "amount"
 event System.Action? Core.MapEditor.Objects.ObjectChoice.BiomeChanged
 event System.Action? Core.MapEditor.Objects.ObjectChoice.Changed
 type sealed class Core.MapEditor.Objects.ObjectData
@@ -7495,13 +7655,16 @@ type sealed class Core.MapEditor.Objects.ObjectPictures
 Core.MapEditor.Objects.ObjectPictures.ctor(Core.MapEditor.EditorContext c)
 Godot.Texture2D? Core.MapEditor.Objects.ObjectPictures.ConstructionIcon(System.Int32 index)
 Godot.Texture2D? Core.MapEditor.Objects.ObjectPictures.Ground(Sadk.Engine.Registry.RegistryEntry pattern)
+Godot.Texture2D? Core.MapEditor.Objects.ObjectPictures.Model(Core.MapEditor.Objects.PictureSubject subject)
 Godot.Texture2D? Core.MapEditor.Objects.ObjectPictures.Model(Sadk.Engine.Registry.RegistryEntry entry)
 System.Boolean Core.MapEditor.Objects.ObjectPictures.IsModel(Godot.Texture2D? picture)
 System.String? Core.MapEditor.Objects.ObjectPictures.CacheName(Core.MapEditor.Objects.PictureSubject s)
 System.Void Core.MapEditor.Objects.ObjectPictures.Want(Godot.Texture2D? picture)
 const System.String Core.MapEditor.Objects.ObjectPictures.SoundIcon = "mapeditor/icons/sound.svg"
 event System.Action? Core.MapEditor.Objects.ObjectPictures.Drawn
+static Core.MapEditor.Objects.PictureSubject? Core.MapEditor.Objects.ObjectPictures.SubjectOf(Sadk.Engine.Registry.RegistryEntry entry)
 static Godot.Texture2D Core.MapEditor.Objects.ObjectPictures.Swatch(Sadk.Engine.Content.Rgba colour)
+static System.Collections.Generic.IReadOnlyList<Core.MapEditor.Objects.PictureKind> Core.MapEditor.Objects.ObjectPictures.Own { get; }
 static System.Int32 Core.MapEditor.Objects.ObjectPictures.ModelShown { get; set; }
 static System.Int32 Core.MapEditor.Objects.ObjectPictures.ModelSide { get; set; }
 static System.Int32 Core.MapEditor.Objects.ObjectPictures.ReadsPerFrame { get; set; }
@@ -7509,6 +7672,7 @@ static System.Int32 Core.MapEditor.Objects.ObjectPictures.Size { get; set; }
 static System.String Core.MapEditor.Objects.ObjectPictures.CacheFolder { get; }
 static System.String Core.MapEditor.Objects.ObjectPictures.CacheNameOf(System.String description)
 static System.String Core.MapEditor.Objects.ObjectPictures.Identity(Sadk.Engine.Assets.VfsEntry e)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.Objects.PictureKind> Core.MapEditor.Objects.ObjectPictures.Kinds
 type record struct Core.MapEditor.Objects.ObjectPlace : System.IEquatable<Core.MapEditor.Objects.ObjectPlace>
 Core.MapEditor.Objects.ObjectPlace.ctor(Sadk.Engine.Simulation.MapPos Cell, Sadk.Engine.Simulation.FinePos Vertex)
 Sadk.Engine.Simulation.FinePos Core.MapEditor.Objects.ObjectPlace.Vertex { get; init; }
@@ -7524,19 +7688,31 @@ protected Core.MapEditor.Objects.ObjectSection.ctor(System.String id, System.Str
 virtual Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.ObjectSection.At(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectPlace at)
 virtual Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.ObjectSection.Find(Core.MapEditor.EditorContext c, System.String id)
 virtual Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.ObjectSection.ForPlayer(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry)
+virtual Core.MapEditor.Objects.PasteOrder Core.MapEditor.Objects.ObjectSection.PasteOrder { get; }
+virtual Core.MapEditor.Objects.PictureSubject? Core.MapEditor.Objects.ObjectSection.Subject(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry)
 virtual Godot.Control? Core.MapEditor.Objects.ObjectSection.Options(Core.MapEditor.EditorContext c)
 virtual Godot.Texture2D? Core.MapEditor.Objects.ObjectSection.Picture(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry)
+virtual Sadk.Engine.Registry.RegistryEntry? Core.MapEditor.Objects.ObjectSection.TypeOf(Sadk.Engine.Registry.Registry registry, Core.MapEditor.Objects.CopyObject o)
 virtual System.Boolean Core.MapEditor.Objects.ObjectSection.HasBiomes { get; }
 virtual System.Boolean Core.MapEditor.Objects.ObjectSection.HasPlayer { get; }
 virtual System.Boolean Core.MapEditor.Objects.ObjectSection.IsObject { get; }
 virtual System.Boolean Core.MapEditor.Objects.ObjectSection.OnVertices { get; }
 virtual System.Boolean Core.MapEditor.Objects.ObjectSection.OnePerClick { get; }
 virtual System.Boolean Core.MapEditor.Objects.ObjectSection.Pickable { get; }
+virtual System.Boolean Core.MapEditor.Objects.ObjectSection.Put(Core.MapEditor.Objects.CopyPaste paste, Core.MapEditor.Objects.CopyObject o)
 virtual System.Boolean Core.MapEditor.Objects.ObjectSection.RemakeOnly { get; }
+virtual System.Collections.Generic.IEnumerable<Core.MapEditor.Objects.CopyObject> Core.MapEditor.Objects.ObjectSection.PutOrder(Core.MapEditor.Objects.CopyPaste paste, System.Collections.Generic.IReadOnlyList<Core.MapEditor.Objects.CopyObject> objects)
+virtual System.Collections.Generic.IEnumerable<Core.MapEditor.Resize.ResizeNote> Core.MapEditor.Objects.ObjectSection.Cut(Sadk.Formats.Map.S2mMap old, Core.MapEditor.Resize.ResizePlan plan, Sadk.Engine.Registry.Registry? registry)
 virtual System.Collections.Generic.IEnumerable<System.ValueTuple<Godot.Texture2D, System.String>> Core.MapEditor.Objects.ObjectSection.Badges(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry)
+virtual System.Int32 Core.MapEditor.Objects.ObjectSection.Clear(Core.MapEditor.Objects.CopyClear clear)
+virtual System.Int32 Core.MapEditor.Objects.ObjectSection.ClearOrder { get; }
+virtual System.Int32 Core.MapEditor.Objects.ObjectSection.Count(Core.MapEditor.EditorContext c)
 virtual System.Int32 Core.MapEditor.Objects.ObjectSection.Take(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectArea area, System.Predicate<System.String>? only)
+virtual System.String? Core.MapEditor.Objects.ObjectSection.CopyText { get; }
 virtual System.String? Core.MapEditor.Objects.ObjectSection.Unavailable { get; }
 virtual System.ValueTuple<System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MapPos>, System.Boolean>? Core.MapEditor.Objects.ObjectSection.Outline(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry, Core.MapEditor.Objects.ObjectPlace at)
+virtual System.Void Core.MapEditor.Objects.ObjectSection.Capture(Core.MapEditor.Objects.CopyCapture capture)
+virtual System.Void Core.MapEditor.Objects.ObjectSection.Carry(Core.MapEditor.Resize.MapCarry carry)
 virtual System.Void Core.MapEditor.Objects.ObjectSection.Preview(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry)
 type static class Core.MapEditor.Objects.ObjectTools
 static Core.MapEditor.Objects.ObjectArea Core.MapEditor.Objects.ObjectTools.Area(Core.MapEditor.EditorContext c, Core.MapEditor.EditorPoint at, System.Int32 radius, System.Boolean onVertices = true)
@@ -7600,9 +7776,25 @@ static readonly Godot.StringName Core.MapEditor.Objects.ObjectsTab+PropertyName.
 static readonly Godot.StringName Core.MapEditor.Objects.ObjectsTab+PropertyName.unseen
 type class Core.MapEditor.Objects.ObjectsTab+SignalName : Godot.VBoxContainer+SignalName
 Core.MapEditor.Objects.ObjectsTab+SignalName.ctor()
+type record struct Core.MapEditor.Objects.PasteOrder : System.IEquatable<Core.MapEditor.Objects.PasteOrder>
+Core.MapEditor.Objects.PasteOrder.ctor(System.Int32 Pass, System.Int32 Within = 0, System.Boolean ByVertex = false)
+System.Boolean Core.MapEditor.Objects.PasteOrder.ByVertex { get; init; }
+System.Int32 Core.MapEditor.Objects.PasteOrder.Pass { get; init; }
+System.Int32 Core.MapEditor.Objects.PasteOrder.Within { get; init; }
+type sealed record Core.MapEditor.Objects.PictureKind : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.Objects.PictureKind>
+Core.MapEditor.Objects.PictureKind.ctor(System.String Id, System.Int32 Order, System.Func<Sadk.Engine.Registry.RegistryEntry, Core.MapEditor.Objects.PictureSubject?> Subject)
+System.Func<Sadk.Engine.Registry.RegistryEntry, Core.MapEditor.Objects.PictureSubject?> Core.MapEditor.Objects.PictureKind.Subject { get; init; }
+System.Int32 Core.MapEditor.Objects.PictureKind.Order { get; init; }
+System.String Core.MapEditor.Objects.PictureKind.Id { get; init; }
+type record struct Core.MapEditor.Objects.PictureSubject : System.IEquatable<Core.MapEditor.Objects.PictureSubject>
+Core.MapEditor.Objects.PictureSubject.ctor(System.Boolean Animal, System.String Name)
+System.Boolean Core.MapEditor.Objects.PictureSubject.Animal { get; init; }
+System.String Core.MapEditor.Objects.PictureSubject.Name { get; init; }
+override System.String Core.MapEditor.Objects.PictureSubject.ToString()
 type abstract class Core.MapEditor.Objects.RegistrySection : Core.MapEditor.Objects.ObjectSection, Core.MapEditor.IEditorEntry
 System.String Core.MapEditor.Objects.RegistrySection.Kind { get; }
 override Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.RegistrySection.Find(Core.MapEditor.EditorContext c, System.String id)
+override Sadk.Engine.Registry.RegistryEntry? Core.MapEditor.Objects.RegistrySection.TypeOf(Sadk.Engine.Registry.Registry registry, Core.MapEditor.Objects.CopyObject o)
 override System.Collections.Generic.IEnumerable<Core.MapEditor.Objects.ObjectEntry> Core.MapEditor.Objects.RegistrySection.Entries(Core.MapEditor.EditorContext c)
 protected Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.RegistrySection.EntryOf(Core.MapEditor.EditorContext c, Sadk.Engine.Registry.RegistryEntry? e)
 protected Core.MapEditor.Objects.RegistrySection.ctor(System.String id, System.String text, System.Int32 order, System.String kind)
@@ -7615,33 +7807,53 @@ Core.MapEditor.Objects.ResourceSection.ctor()
 const System.String Core.MapEditor.Objects.ResourceSection.SectionId = "core.mapeditor.objects.resources"
 override Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.ResourceSection.At(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectPlace at)
 override Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.ResourceSection.Find(Core.MapEditor.EditorContext c, System.String id)
+override Core.MapEditor.Objects.PasteOrder Core.MapEditor.Objects.ResourceSection.PasteOrder { get; }
 override Godot.Control? Core.MapEditor.Objects.ResourceSection.Options(Core.MapEditor.EditorContext c)
 override Godot.Texture2D? Core.MapEditor.Objects.ResourceSection.Picture(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry)
 override System.Boolean Core.MapEditor.Objects.ResourceSection.IsObject { get; }
 override System.Boolean Core.MapEditor.Objects.ResourceSection.Pickable { get; }
 override System.Boolean Core.MapEditor.Objects.ResourceSection.Place(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry, Core.MapEditor.Objects.ObjectPlace at, System.Boolean replace)
+override System.Boolean Core.MapEditor.Objects.ResourceSection.Put(Core.MapEditor.Objects.CopyPaste paste, Core.MapEditor.Objects.CopyObject o)
 override System.Collections.Generic.IEnumerable<Core.MapEditor.Objects.ObjectEntry> Core.MapEditor.Objects.ResourceSection.Entries(Core.MapEditor.EditorContext c)
+override System.Int32 Core.MapEditor.Objects.ResourceSection.Clear(Core.MapEditor.Objects.CopyClear clear)
 override System.Int32 Core.MapEditor.Objects.ResourceSection.Take(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectArea area, System.Predicate<System.String>? only)
+override System.String? Core.MapEditor.Objects.ResourceSection.CopyText { get; }
+override System.Void Core.MapEditor.Objects.ResourceSection.Capture(Core.MapEditor.Objects.CopyCapture capture)
 protected override System.String? Core.MapEditor.Objects.ResourceSection.NameOf(Sadk.Engine.Registry.RegistryEntry e)
 type sealed class Core.MapEditor.Objects.ShipSection : Core.MapEditor.Objects.ObjectSection, Core.MapEditor.IEditorEntry
 Core.MapEditor.Objects.ShipSection.ctor()
 const System.String Core.MapEditor.Objects.ShipSection.SectionId = "core.mapeditor.objects.ships"
 override Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.ShipSection.At(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectPlace at)
+override Core.MapEditor.Objects.PasteOrder Core.MapEditor.Objects.ShipSection.PasteOrder { get; }
+override Sadk.Engine.Registry.RegistryEntry? Core.MapEditor.Objects.ShipSection.TypeOf(Sadk.Engine.Registry.Registry registry, Core.MapEditor.Objects.CopyObject o)
 override System.Boolean Core.MapEditor.Objects.ShipSection.HasPlayer { get; }
 override System.Boolean Core.MapEditor.Objects.ShipSection.OnePerClick { get; }
 override System.Boolean Core.MapEditor.Objects.ShipSection.Place(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry, Core.MapEditor.Objects.ObjectPlace at, System.Boolean replace)
+override System.Boolean Core.MapEditor.Objects.ShipSection.Put(Core.MapEditor.Objects.CopyPaste paste, Core.MapEditor.Objects.CopyObject o)
 override System.Boolean Core.MapEditor.Objects.ShipSection.RemakeOnly { get; }
 override System.Collections.Generic.IEnumerable<Core.MapEditor.Objects.ObjectEntry> Core.MapEditor.Objects.ShipSection.Entries(Core.MapEditor.EditorContext c)
+override System.Collections.Generic.IEnumerable<Core.MapEditor.Resize.ResizeNote> Core.MapEditor.Objects.ShipSection.Cut(Sadk.Formats.Map.S2mMap old, Core.MapEditor.Resize.ResizePlan plan, Sadk.Engine.Registry.Registry? registry)
+override System.Int32 Core.MapEditor.Objects.ShipSection.Clear(Core.MapEditor.Objects.CopyClear clear)
+override System.Int32 Core.MapEditor.Objects.ShipSection.ClearOrder { get; }
+override System.Int32 Core.MapEditor.Objects.ShipSection.Count(Core.MapEditor.EditorContext c)
 override System.Int32 Core.MapEditor.Objects.ShipSection.Take(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectArea area, System.Predicate<System.String>? only)
+override System.String? Core.MapEditor.Objects.ShipSection.CopyText { get; }
 override System.ValueTuple<System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MapPos>, System.Boolean>? Core.MapEditor.Objects.ShipSection.Outline(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry, Core.MapEditor.Objects.ObjectPlace at)
+override System.Void Core.MapEditor.Objects.ShipSection.Capture(Core.MapEditor.Objects.CopyCapture capture)
+override System.Void Core.MapEditor.Objects.ShipSection.Carry(Core.MapEditor.Resize.MapCarry carry)
 type sealed class Core.MapEditor.Objects.SpawnSection : Core.MapEditor.Objects.RegistrySection, Core.MapEditor.IEditorEntry
 Core.MapEditor.Objects.SpawnSection.ctor(System.Boolean animals)
 const System.String Core.MapEditor.Objects.SpawnSection.CavesId = "core.mapeditor.objects.caves"
 const System.String Core.MapEditor.Objects.SpawnSection.SectionId = "core.mapeditor.objects.spawns"
 override Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.SpawnSection.At(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectPlace at)
+override Core.MapEditor.Objects.PasteOrder Core.MapEditor.Objects.SpawnSection.PasteOrder { get; }
 override System.Boolean Core.MapEditor.Objects.SpawnSection.HasBiomes { get; }
 override System.Boolean Core.MapEditor.Objects.SpawnSection.Place(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry, Core.MapEditor.Objects.ObjectPlace at, System.Boolean replace)
+override System.Boolean Core.MapEditor.Objects.SpawnSection.Put(Core.MapEditor.Objects.CopyPaste paste, Core.MapEditor.Objects.CopyObject o)
+override System.Int32 Core.MapEditor.Objects.SpawnSection.Clear(Core.MapEditor.Objects.CopyClear clear)
 override System.Int32 Core.MapEditor.Objects.SpawnSection.Take(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectArea area, System.Predicate<System.String>? only)
+override System.String? Core.MapEditor.Objects.SpawnSection.CopyText { get; }
+override System.Void Core.MapEditor.Objects.SpawnSection.Capture(Core.MapEditor.Objects.CopyCapture capture)
 protected override System.Boolean Core.MapEditor.Objects.SpawnSection.Lists(Sadk.Engine.Registry.RegistryEntry e)
 protected override System.String? Core.MapEditor.Objects.SpawnSection.NameOf(Sadk.Engine.Registry.RegistryEntry e)
 type sealed class Core.MapEditor.Objects.TextureSection : Core.MapEditor.Objects.RegistrySection, Core.MapEditor.IEditorEntry
@@ -7649,13 +7861,17 @@ Core.MapEditor.Objects.TextureSection.ctor()
 const System.String Core.MapEditor.Objects.TextureSection.SectionId = "core.mapeditor.objects.textures"
 override Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.TextureSection.At(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectPlace at)
 override Core.MapEditor.Objects.ObjectEntry? Core.MapEditor.Objects.TextureSection.Find(Core.MapEditor.EditorContext c, System.String id)
+override Core.MapEditor.Objects.PasteOrder Core.MapEditor.Objects.TextureSection.PasteOrder { get; }
 override Godot.Control? Core.MapEditor.Objects.TextureSection.Options(Core.MapEditor.EditorContext c)
 override Godot.Texture2D? Core.MapEditor.Objects.TextureSection.Picture(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry)
 override System.Boolean Core.MapEditor.Objects.TextureSection.HasBiomes { get; }
 override System.Boolean Core.MapEditor.Objects.TextureSection.IsObject { get; }
 override System.Boolean Core.MapEditor.Objects.TextureSection.Place(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry, Core.MapEditor.Objects.ObjectPlace at, System.Boolean replace)
+override System.Boolean Core.MapEditor.Objects.TextureSection.Put(Core.MapEditor.Objects.CopyPaste paste, Core.MapEditor.Objects.CopyObject o)
 override System.Collections.Generic.IEnumerable<Core.MapEditor.Objects.ObjectEntry> Core.MapEditor.Objects.TextureSection.Entries(Core.MapEditor.EditorContext c)
 override System.Collections.Generic.IEnumerable<System.ValueTuple<Godot.Texture2D, System.String>> Core.MapEditor.Objects.TextureSection.Badges(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry)
+override System.String? Core.MapEditor.Objects.TextureSection.CopyText { get; }
+override System.Void Core.MapEditor.Objects.TextureSection.Capture(Core.MapEditor.Objects.CopyCapture capture)
 override System.Void Core.MapEditor.Objects.TextureSection.Preview(Core.MapEditor.EditorContext c, Core.MapEditor.Objects.ObjectEntry entry)
 protected override System.String? Core.MapEditor.Objects.TextureSection.NameOf(Sadk.Engine.Registry.RegistryEntry e)
 type static class Core.MapEditor.OptionRows
@@ -7714,6 +7930,10 @@ const System.Int32 Core.MapEditor.OverlayMesh.StartLabelSize = 34
 const System.Single Core.MapEditor.OverlayMesh.Lift = 0.12
 static Godot.Color Core.MapEditor.OverlayMesh.Hashed(System.String key, System.Single alpha = 0.6)
 static Godot.Label3D Core.MapEditor.OverlayMesh.Label(Godot.Vector3 at, System.String text, Godot.Color colour, System.Int32 size = 24)
+type enum Core.MapEditor.PlaceRule : System.Int32
+enum Core.MapEditor.PlaceRule.AsGiven = 0
+enum Core.MapEditor.PlaceRule.Checked = 1
+enum Core.MapEditor.PlaceRule.WhereFree = 2
 type static class Core.MapEditor.PlacedChecks
 const System.String Core.MapEditor.PlacedChecks.Id = "core.mapeditor.check.placed"
 static System.Collections.Generic.IEnumerable<Core.MapEditor.MapProblem> Core.MapEditor.PlacedChecks.Run(Core.MapEditor.MapCheckInput input)
@@ -7735,19 +7955,26 @@ System.Collections.Generic.List<System.ValueTuple<System.String, System.String>>
 static Core.MapEditor.RemakeOnly Core.MapEditor.RemakeOnly.Survey(Core.Game.Editing.MapEditing edit, Sadk.Engine.Simulation.SimulationCatalog? catalog, System.Byte[]? package, Sadk.Formats.Map.S2mMap map, Core.MapEditor.MapMods? mods = null)
 static System.Collections.Generic.IEnumerable<Sadk.Engine.Registry.RegistryEntry> Core.MapEditor.RemakeOnly.Replacements(Sadk.Engine.Registry.Registry registry, Core.MapEditor.RemakeOnlyUse use, Sadk.Engine.Simulation.SimulationCatalog? catalog)
 static System.Collections.Generic.IEnumerable<System.Int32> Core.MapEditor.RemakeOnly.MapInfoReferences(Sadk.Formats.Map.S2mMap map, System.String kind)
-static System.Collections.Generic.List<System.ValueTuple<System.String, Sadk.Engine.Simulation.EntityKind?>> Core.MapEditor.RemakeOnly.ObjectKinds { get; }
 static System.Int32 Core.MapEditor.RemakeOnly.Replace(Core.Game.Editing.MapEditing edit, System.Collections.Generic.IReadOnlyDictionary<Sadk.Engine.Registry.RegistryEntry, Sadk.Engine.Registry.RegistryEntry?> swaps)
-static readonly Sadk.Engine.Mods.RegistryKey<Core.MapEditor.RemakeOnlyKind> Core.MapEditor.RemakeOnly.Kinds
-type sealed record Core.MapEditor.RemakeOnlyKind : System.IEquatable<Core.MapEditor.RemakeOnlyKind>
-Core.MapEditor.RemakeOnlyKind.ctor(System.String Kind, Sadk.Engine.Simulation.EntityKind? Entities)
-Sadk.Engine.Simulation.EntityKind? Core.MapEditor.RemakeOnlyKind.Entities { get; init; }
-System.String Core.MapEditor.RemakeOnlyKind.Kind { get; init; }
 type sealed record Core.MapEditor.RemakeOnlyUse : System.IEquatable<Core.MapEditor.RemakeOnlyUse>
 Core.MapEditor.RemakeOnlyUse.ctor(System.String Kind, Sadk.Engine.Registry.RegistryEntry Entry, System.Int32 Count)
 Sadk.Engine.Registry.RegistryEntry Core.MapEditor.RemakeOnlyUse.Entry { get; init; }
 System.Boolean Core.MapEditor.RemakeOnlyUse.NeedsReplacement { get; }
 System.Int32 Core.MapEditor.RemakeOnlyUse.Count { get; init; }
 System.String Core.MapEditor.RemakeOnlyUse.Kind { get; init; }
+type sealed class Core.MapEditor.Resize.MapCarry
+Core.Game.Editing.MapEditing Core.MapEditor.Resize.MapCarry.Edit { get; }
+Core.MapEditor.EditorSession Core.MapEditor.Resize.MapCarry.From { get; }
+Core.MapEditor.MapPlacer Core.MapEditor.Resize.MapCarry.Placer { get; }
+Core.MapEditor.Resize.ResizePlan Core.MapEditor.Resize.MapCarry.Plan { get; }
+Sadk.Engine.Registry.Registry Core.MapEditor.Resize.MapCarry.Registry { get; }
+Sadk.Formats.Map.S2mMap Core.MapEditor.Resize.MapCarry.Old { get; }
+System.Boolean Core.MapEditor.Resize.MapCarry.Spiral(Sadk.Engine.Simulation.MapPos target, System.Int32 radius, System.Func<Sadk.Engine.Simulation.MapPos, System.Boolean> place)
+System.Int32 Core.MapEditor.Resize.MapCarry.Search { get; }
+System.Int32? Core.MapEditor.Resize.MapCarry.SlotOf(System.Int32 slot)
+System.Void Core.MapEditor.Resize.MapCarry.NextEdit()
+System.Void Core.MapEditor.Resize.MapCarry.Note(Core.MapEditor.Resize.ResizeNote note)
+System.Void Core.MapEditor.Resize.MapCarry.Objects(Core.MapEditor.MapContentKind kind)
 type static class Core.MapEditor.Resize.MapResize
 static Core.MapEditor.Resize.ResizeOutcome Core.MapEditor.Resize.MapResize.Run(Core.MapEditor.EditorSession from, Core.MapEditor.Resize.ResizePlan plan, Sadk.Engine.Simulation.SimulationCatalog catalog, Sadk.Engine.Registry.Registry registry)
 static System.Collections.Generic.IEnumerable<Core.MapEditor.Resize.ResizeNote> Core.MapEditor.Resize.MapResize.ScriptNotes(Sadk.Engine.Simulation.LoadedMap map, System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MapScriptFile>? code = null)
@@ -7915,44 +8142,29 @@ System.Boolean Core.MapEditor.Shaping.CliffReach.Joins(Sadk.Engine.Simulation.Fi
 System.Collections.Generic.IEnumerable<Sadk.Engine.Simulation.FinePos> Core.MapEditor.Shaping.CliffReach.Vertices(Sadk.Engine.Simulation.FinePos centre, System.Int32 radius)
 System.Collections.Generic.IEnumerable<Sadk.Engine.Simulation.MapPos> Core.MapEditor.Shaping.CliffReach.Cells(Sadk.Engine.Simulation.MapPos centre, System.Int32 radius)
 type record struct Core.MapEditor.Shaping.CopyCell : System.IEquatable<Core.MapEditor.Shaping.CopyCell>
-Core.MapEditor.Shaping.CopyCell.ctor(System.Int32 X, System.Int32 Y, System.Int32 Pattern, System.String? Deposit, System.String? Animal, Sadk.Engine.Simulation.CellResource? Resource, System.String? Ambient = null, System.String? Cave = null)
-Sadk.Engine.Simulation.CellResource? Core.MapEditor.Shaping.CopyCell.Resource { get; init; }
-System.Int32 Core.MapEditor.Shaping.CopyCell.Pattern { get; init; }
+Core.MapEditor.Shaping.CopyCell.ctor(System.Int32 X, System.Int32 Y)
 System.Int32 Core.MapEditor.Shaping.CopyCell.X { get; init; }
 System.Int32 Core.MapEditor.Shaping.CopyCell.Y { get; init; }
-System.Int32? Core.MapEditor.Shaping.CopyCell.AnimalDirection { get; init; }
-System.Int32? Core.MapEditor.Shaping.CopyCell.CaveDirection { get; init; }
-System.Int32? Core.MapEditor.Shaping.CopyCell.DepositDirection { get; init; }
-System.String? Core.MapEditor.Shaping.CopyCell.Ambient { get; init; }
-System.String? Core.MapEditor.Shaping.CopyCell.Animal { get; init; }
-System.String? Core.MapEditor.Shaping.CopyCell.Cave { get; init; }
-System.String? Core.MapEditor.Shaping.CopyCell.Deposit { get; init; }
 type record struct Core.MapEditor.Shaping.CopyContent : System.IEquatable<Core.MapEditor.Shaping.CopyContent>
-Core.MapEditor.Shaping.CopyContent.ctor(Core.MapEditor.Shaping.PasteLayer Layer, Sadk.Engine.Registry.RegistryEntry Entry, System.Int32 Count)
-Core.MapEditor.Shaping.PasteLayer Core.MapEditor.Shaping.CopyContent.Layer { get; init; }
+Core.MapEditor.Shaping.CopyContent.ctor(System.String Section, Sadk.Engine.Registry.RegistryEntry Entry, System.Int32 Count)
 Sadk.Engine.Registry.RegistryEntry Core.MapEditor.Shaping.CopyContent.Entry { get; init; }
 System.Int32 Core.MapEditor.Shaping.CopyContent.Count { get; init; }
+System.String Core.MapEditor.Shaping.CopyContent.Section { get; init; }
 type record struct Core.MapEditor.Shaping.CopyEdge : System.IEquatable<Core.MapEditor.Shaping.CopyEdge>
 Core.MapEditor.Shaping.CopyEdge.ctor(System.Int32 AX, System.Int32 AY, System.Int32 BX, System.Int32 BY)
 System.Int32 Core.MapEditor.Shaping.CopyEdge.AX { get; init; }
 System.Int32 Core.MapEditor.Shaping.CopyEdge.AY { get; init; }
 System.Int32 Core.MapEditor.Shaping.CopyEdge.BX { get; init; }
 System.Int32 Core.MapEditor.Shaping.CopyEdge.BY { get; init; }
-type record struct Core.MapEditor.Shaping.CopyPlaced : System.IEquatable<Core.MapEditor.Shaping.CopyPlaced>
-Core.MapEditor.Shaping.CopyPlaced.ctor(Core.MapEditor.Shaping.PasteLayer Layer, System.Int32 X, System.Int32 Y, System.String Key, System.Int32 Slot = -1, System.Int32 Amount = 0)
-Core.MapEditor.Shaping.PasteLayer Core.MapEditor.Shaping.CopyPlaced.Layer { get; init; }
-System.Int32 Core.MapEditor.Shaping.CopyPlaced.Amount { get; init; }
-System.Int32 Core.MapEditor.Shaping.CopyPlaced.Slot { get; init; }
-System.Int32 Core.MapEditor.Shaping.CopyPlaced.X { get; init; }
-System.Int32 Core.MapEditor.Shaping.CopyPlaced.Y { get; init; }
-System.String Core.MapEditor.Shaping.CopyPlaced.Key { get; init; }
+type sealed record Core.MapEditor.Shaping.CopyPart : System.IEquatable<Core.MapEditor.Shaping.CopyPart>
+Core.MapEditor.Shaping.CopyPart.ctor(System.String Section, System.Collections.Generic.List<Core.MapEditor.Objects.CopyObject> Objects)
+System.Collections.Generic.List<Core.MapEditor.Objects.CopyObject> Core.MapEditor.Shaping.CopyPart.Objects { get; init; }
+System.String Core.MapEditor.Shaping.CopyPart.Section { get; init; }
 type record struct Core.MapEditor.Shaping.CopyVertex : System.IEquatable<Core.MapEditor.Shaping.CopyVertex>
-Core.MapEditor.Shaping.CopyVertex.ctor(System.Int32 X, System.Int32 Y, System.Int32 Height, System.String? Doodad, System.Int32? Direction = null)
+Core.MapEditor.Shaping.CopyVertex.ctor(System.Int32 X, System.Int32 Y, System.Int32 Height)
 System.Int32 Core.MapEditor.Shaping.CopyVertex.Height { get; init; }
 System.Int32 Core.MapEditor.Shaping.CopyVertex.X { get; init; }
 System.Int32 Core.MapEditor.Shaping.CopyVertex.Y { get; init; }
-System.Int32? Core.MapEditor.Shaping.CopyVertex.Direction { get; init; }
-System.String? Core.MapEditor.Shaping.CopyVertex.Doodad { get; init; }
 type record struct Core.MapEditor.Shaping.DirectionTurn : System.IEquatable<Core.MapEditor.Shaping.DirectionTurn>
 Core.MapEditor.Shaping.DirectionTurn.ctor(System.Boolean Mirrored, System.Int32 Degrees)
 System.Boolean Core.MapEditor.Shaping.DirectionTurn.Mirrored { get; init; }
@@ -7981,10 +8193,11 @@ static System.Void Core.MapEditor.Shaping.KeptCopies.Keep(Core.MapEditor.Shaping
 type sealed class Core.MapEditor.Shaping.MapCopy
 Core.MapEditor.Shaping.MapCopy.ctor()
 System.Collections.Generic.IEnumerable<Sadk.Engine.Simulation.MapPos> Core.MapEditor.Shaping.MapCopy.CellsAt(Sadk.Engine.Simulation.MapPos at, Core.MapEditor.Shaping.PasteOptions o, System.Int32 width, System.Int32 height)
+System.Collections.Generic.IReadOnlyList<Core.MapEditor.Objects.CopyObject> Core.MapEditor.Shaping.MapCopy.ObjectsOf(System.String section)
 System.Collections.Generic.List<Core.MapEditor.Shaping.CopyCell> Core.MapEditor.Shaping.MapCopy.Cells { get; }
 System.Collections.Generic.List<Core.MapEditor.Shaping.CopyContent> Core.MapEditor.Shaping.MapCopy.Contents(Sadk.Engine.Registry.Registry? registry)
 System.Collections.Generic.List<Core.MapEditor.Shaping.CopyEdge> Core.MapEditor.Shaping.MapCopy.Edges { get; }
-System.Collections.Generic.List<Core.MapEditor.Shaping.CopyPlaced> Core.MapEditor.Shaping.MapCopy.Placed { get; }
+System.Collections.Generic.List<Core.MapEditor.Shaping.CopyPart> Core.MapEditor.Shaping.MapCopy.Parts { get; }
 System.Collections.Generic.List<Core.MapEditor.Shaping.CopyVertex> Core.MapEditor.Shaping.MapCopy.Vertices { get; }
 System.Int32 Core.MapEditor.Shaping.MapCopy.BaseHeight { get; }
 System.Int32 Core.MapEditor.Shaping.MapCopy.Paste(Core.Game.Editing.MapEditing edit, Core.MapEditor.IEditorReach reach, Sadk.Engine.Simulation.MapPos at, Core.MapEditor.Shaping.PasteOptions o, Core.MapEditor.Shaping.PlacedPaste? placed = null, Core.MapEditor.Shaping.CliffMarks? cliffs = null)
@@ -7993,12 +8206,14 @@ System.Int32 Core.MapEditor.Shaping.MapCopy.PasteTurned(Core.Game.Editing.MapEdi
 System.Int32 Core.MapEditor.Shaping.MapCopy.Radius { get; set; }
 System.String Core.MapEditor.Shaping.MapCopy.Name { get; set; }
 System.Xml.Linq.XElement Core.MapEditor.Shaping.MapCopy.ToXml()
+const System.Int32 Core.MapEditor.Shaping.MapCopy.FileVersion = 2
 static Core.MapEditor.Shaping.MapCopy Core.MapEditor.Shaping.MapCopy.Capture(Sadk.Engine.Simulation.World world, Core.MapEditor.IEditorReach reach, Sadk.Engine.Simulation.FinePos centre, System.Int32 radius, Core.MapEditor.Shaping.CliffMarks? cliffs = null)
 static Core.MapEditor.Shaping.MapCopy Core.MapEditor.Shaping.MapCopy.Capture(Sadk.Engine.Simulation.World world, Sadk.Engine.Simulation.FinePos centre, System.Collections.Generic.IEnumerable<Sadk.Engine.Simulation.FinePos> vertices, System.Int32 radius, System.Boolean cellsBySample, Core.MapEditor.Shaping.CliffMarks? cliffs = null)
 static Core.MapEditor.Shaping.MapCopy Core.MapEditor.Shaping.MapCopy.CaptureCells(Sadk.Engine.Simulation.World world, Sadk.Engine.Simulation.FinePos centre, System.Collections.Generic.IEnumerable<Sadk.Engine.Simulation.MapPos> cells, Core.MapEditor.Shaping.CliffMarks? cliffs = null)
 static Core.MapEditor.Shaping.MapCopy Core.MapEditor.Shaping.MapCopy.CapturePairs(Sadk.Engine.Simulation.World world, System.Collections.Generic.IEnumerable<System.ValueTuple<Sadk.Engine.Simulation.FinePos, Sadk.Engine.Simulation.FinePos>> vertices, System.Collections.Generic.IEnumerable<System.ValueTuple<Sadk.Engine.Simulation.MapPos, Sadk.Engine.Simulation.MapPos>> cells, Core.MapEditor.Shaping.CliffMarks? cliffs = null)
-static Core.MapEditor.Shaping.MapCopy Core.MapEditor.Shaping.MapCopy.FromXml(System.Xml.Linq.XElement root)
+static Core.MapEditor.Shaping.MapCopy Core.MapEditor.Shaping.MapCopy.FromXml(System.Xml.Linq.XElement root, Sadk.Engine.Registry.Registry? registry = null)
 static Core.MapEditor.Shaping.MapCopy? Core.MapEditor.Shaping.MapCopy.FromCopyPasteDat(System.Byte[] data, Sadk.Engine.Registry.Registry registry, System.String name)
+static System.Int32 Core.MapEditor.Shaping.MapCopy.Clear(System.Collections.Generic.IEnumerable<Core.MapEditor.Objects.ObjectSection> sections, Core.MapEditor.Objects.CopyClear clear)
 static System.Int32 Core.MapEditor.Shaping.MapCopy.ClearCliffs(Core.Game.Editing.MapEditing edit, Core.MapEditor.Shaping.CliffMarks marks, System.Collections.Generic.IReadOnlySet<Sadk.Engine.Simulation.MapPos> cells)
 static System.Int32 Core.MapEditor.Shaping.MapCopy.DirectionTo(Sadk.Engine.Simulation.MapPos from, Sadk.Engine.Simulation.MapPos to)
 static System.ValueTuple<System.Int32, System.Int32> Core.MapEditor.Shaping.MapCopy.Turned(System.Int32 x, System.Int32 y, Core.MapEditor.Shaping.PasteOptions o)
@@ -8034,18 +8249,6 @@ Godot.Node3D Core.MapEditor.Shaping.NavyOverlay.Node { get; }
 System.Void Core.MapEditor.Shaping.NavyOverlay.Dispose()
 System.Void Core.MapEditor.Shaping.NavyOverlay.MapChanged(Sadk.Engine.Simulation.GridRect cells)
 const System.String Core.MapEditor.Shaping.NavyOverlay.Id = "core.mapeditor.overlay.navy"
-type enum Core.MapEditor.Shaping.PasteLayer : System.Int32
-enum Core.MapEditor.Shaping.PasteLayer.Ambients = 6
-enum Core.MapEditor.Shaping.PasteLayer.Animals = 2
-enum Core.MapEditor.Shaping.PasteLayer.BlockingDoodads = 4
-enum Core.MapEditor.Shaping.PasteLayer.Buildings = 8
-enum Core.MapEditor.Shaping.PasteLayer.Caves = 7
-enum Core.MapEditor.Shaping.PasteLayer.Chests = 10
-enum Core.MapEditor.Shaping.PasteLayer.Deposits = 1
-enum Core.MapEditor.Shaping.PasteLayer.Doodads = 3
-enum Core.MapEditor.Shaping.PasteLayer.Patterns = 0
-enum Core.MapEditor.Shaping.PasteLayer.Resources = 5
-enum Core.MapEditor.Shaping.PasteLayer.Ships = 9
 type sealed class Core.MapEditor.Shaping.PasteOptions
 Core.MapEditor.Shaping.HeightPaste Core.MapEditor.Shaping.PasteOptions.Height { get; set; }
 Core.MapEditor.Shaping.PasteOptions Core.MapEditor.Shaping.PasteOptions.Clone()
@@ -8061,19 +8264,20 @@ System.Boolean Core.MapEditor.Shaping.PasteOptions.Deposits { get; set; }
 System.Boolean Core.MapEditor.Shaping.PasteOptions.Doodads { get; set; }
 System.Boolean Core.MapEditor.Shaping.PasteOptions.FlipX { get; set; }
 System.Boolean Core.MapEditor.Shaping.PasteOptions.FlipY { get; set; }
+System.Boolean Core.MapEditor.Shaping.PasteOptions.OnAtFirst { get; set; }
 System.Boolean Core.MapEditor.Shaping.PasteOptions.Patterns { get; set; }
-System.Boolean Core.MapEditor.Shaping.PasteOptions.Puts(Core.MapEditor.Shaping.PasteLayer layer, Sadk.Engine.Registry.RegistryEntry type)
+System.Boolean Core.MapEditor.Shaping.PasteOptions.Puts(System.String section, Sadk.Engine.Registry.RegistryEntry type)
 System.Boolean Core.MapEditor.Shaping.PasteOptions.Replace { get; set; }
 System.Boolean Core.MapEditor.Shaping.PasteOptions.Resources { get; set; }
 System.Boolean Core.MapEditor.Shaping.PasteOptions.Ships { get; set; }
 System.Boolean Core.MapEditor.Shaping.PasteOptions.Takes(Sadk.Engine.Registry.RegistryEntry type)
-System.Boolean Core.MapEditor.Shaping.PasteOptions.Uses(Core.MapEditor.Shaping.PasteLayer layer)
+System.Boolean Core.MapEditor.Shaping.PasteOptions.Uses(System.String section)
 System.Collections.Generic.HashSet<System.String> Core.MapEditor.Shaping.PasteOptions.Skipped { get; }
 System.Int32 Core.MapEditor.Shaping.PasteOptions.OwnerOf(Core.Game.Editing.MapEditing edit, System.Int32 slot, Sadk.Engine.Simulation.MapPos cell)
 System.Int32? Core.MapEditor.Shaping.PasteOptions.Owner { get; set; }
 System.String Core.MapEditor.Shaping.PasteOptions.Name { get; set; }
 System.Void Core.MapEditor.Shaping.PasteOptions.Take(Sadk.Engine.Registry.RegistryEntry type, System.Boolean on)
-System.Void Core.MapEditor.Shaping.PasteOptions.Use(Core.MapEditor.Shaping.PasteLayer layer, System.Boolean on)
+System.Void Core.MapEditor.Shaping.PasteOptions.Use(System.String section, System.Boolean on)
 const System.Int32 Core.MapEditor.Shaping.PasteOptions.NearestStart = -2
 static Core.MapEditor.Shaping.HeightPaste Core.MapEditor.Shaping.PasteOptions.HeightOf(System.Int32 mode)
 static Core.MapEditor.Shaping.PasteOptions Core.MapEditor.Shaping.PasteOptions.Preset(System.String name)
@@ -8108,6 +8312,7 @@ static System.Int32 Core.MapEditor.Shaping.StartMarks.At(Core.MapEditor.EditorCo
 type sealed record Core.MapEditor.SidecarPart : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.SidecarPart>
 Core.MapEditor.SidecarPart.ctor(System.String Id, System.Func<Core.MapEditor.EditorContext, System.Xml.Linq.XElement?> Save, System.Action<Core.MapEditor.EditorContext, System.Xml.Linq.XElement> Load)
 System.Action<Core.MapEditor.EditorContext, System.Xml.Linq.XElement> Core.MapEditor.SidecarPart.Load { get; init; }
+System.Action<Core.MapEditor.EditorSession, Core.MapEditor.Resize.ResizePlan, Core.MapEditor.EditorSession>? Core.MapEditor.SidecarPart.Move { get; init; }
 System.Func<Core.MapEditor.EditorContext, System.Xml.Linq.XElement?> Core.MapEditor.SidecarPart.Save { get; init; }
 System.Int32 Core.MapEditor.SidecarPart.Order { get; }
 System.String Core.MapEditor.SidecarPart.Id { get; init; }
@@ -8119,11 +8324,28 @@ System.Int32 Core.MapEditor.SnapshotOverlay.Draws { get; }
 System.Void Core.MapEditor.SnapshotOverlay.Dispose()
 System.Void Core.MapEditor.SnapshotOverlay.MapChanged(Sadk.Engine.Simulation.GridRect cells)
 const System.Double Core.MapEditor.SnapshotOverlay.Delay = 0.4
+type sealed class Core.MapEditor.StatisticsCount
+Core.Game.Map.MapSystem Core.MapEditor.StatisticsCount.Grid { get; }
+Sadk.Engine.Registry.Registry Core.MapEditor.StatisticsCount.Registry { get; }
+Sadk.Formats.Map.S2mMap Core.MapEditor.StatisticsCount.Map { get; }
+System.Void Core.MapEditor.StatisticsCount.Add(System.String group, System.String name, Sadk.Engine.Simulation.MapPos cell, System.Int64 count = 1)
+type sealed record Core.MapEditor.StatisticsGroup : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.StatisticsGroup>
+Core.MapEditor.StatisticsGroup.ctor(System.String Id, System.Int32 Order, System.String Text)
+System.Collections.Generic.IReadOnlyList<System.String>? Core.MapEditor.StatisticsGroup.First { get; init; }
+System.Int32 Core.MapEditor.StatisticsGroup.Order { get; init; }
+System.Int32? Core.MapEditor.StatisticsGroup.Card { get; init; }
+System.String Core.MapEditor.StatisticsGroup.Id { get; init; }
+System.String Core.MapEditor.StatisticsGroup.Text { get; init; }
 type sealed record Core.MapEditor.StatisticsRow : System.IEquatable<Core.MapEditor.StatisticsRow>
 Core.MapEditor.StatisticsRow.ctor(System.String Group, System.String Name, System.Int64[] Counts)
 System.Int64[] Core.MapEditor.StatisticsRow.Counts { get; init; }
 System.String Core.MapEditor.StatisticsRow.Group { get; init; }
 System.String Core.MapEditor.StatisticsRow.Name { get; init; }
+type sealed record Core.MapEditor.StatisticsSource : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.StatisticsSource>
+Core.MapEditor.StatisticsSource.ctor(System.String Id, System.Int32 Order, System.Action<Core.MapEditor.StatisticsCount> Count)
+System.Action<Core.MapEditor.StatisticsCount> Core.MapEditor.StatisticsSource.Count { get; init; }
+System.Int32 Core.MapEditor.StatisticsSource.Order { get; init; }
+System.String Core.MapEditor.StatisticsSource.Id { get; init; }
 type sealed record Core.MapEditor.StatusField : Core.MapEditor.IEditorEntry, System.IEquatable<Core.MapEditor.StatusField>
 Core.MapEditor.StatusField.ctor(System.String Id, System.String Text, System.Int32 Order, System.Boolean OnAtFirst, System.Func<Core.MapEditor.EditorContext, Core.MapEditor.EditorPoint?, System.String?> Value)
 System.Boolean Core.MapEditor.StatusField.OnAtFirst { get; init; }

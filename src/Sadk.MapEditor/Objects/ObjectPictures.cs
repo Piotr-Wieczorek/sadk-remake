@@ -15,13 +15,14 @@ namespace Core.MapEditor.Objects;
 /// render context's texture cache, drawn small with its mipmaps; a pattern without one shows a swatch of its minimap colour
 /// (<c>PatternDef.MiniMapColor</c>).
 /// <para>
-/// The objects (deposits, doodads, caves, animals: <see cref="Model"/>) are drawn by the game's renderer, once each, in the editor's
+/// The objects (deposits, doodads, caves, animals: <see cref="Model(PictureSubject)"/>) are drawn by the game's renderer, once each, in the editor's
 /// studio (<see cref="PictureStudio"/>), <see cref="ModelSide"/> pixels square, in the map's own light, and only when their row is
 /// seen (<see cref="Want"/>): until then, and while it is drawn, the row shows the picture's empty texture, which takes the picture
-/// when it comes (<see cref="Drawn"/>). A drawn picture is kept in the user folder (<c>cache/mapeditor/pictures/</c>: a PNG and the
-/// files it was drawn from) and read from there in the next session, unless one of those files now resolves to another one (a
-/// mod's, a changed one), the subject's definition changed or the map's light differs; then it is drawn again. An ambient sound
-/// shows the editor's sound icon (<see cref="SoundIcon"/>).
+/// when it comes (<see cref="Drawn"/>). What an entry's picture shows comes from the picture kinds (<see cref="Kinds"/>). A drawn
+/// picture is kept in the user folder (<c>cache/mapeditor/pictures/</c>: a PNG and the files it was drawn from) and read from
+/// there in the next session, unless one of those files now resolves to another one (a mod's, a changed one), the subject's
+/// definition changed or the map's light differs; then it is drawn again. An ambient sound shows the editor's sound icon
+/// (<see cref="SoundIcon"/>, <see cref="AmbientSection"/>).
 /// </para>
 /// </summary>
 [ModApi(Since = "0.3")]
@@ -87,21 +88,54 @@ public sealed class ObjectPictures
     public static string CacheFolder => System.IO.Path.Combine(UserData.Root, "cache", "mapeditor", "pictures");
 
     /// <summary>
-    /// An entry's picture drawn by the game's renderer, the empty texture until it is drawn (<see cref="Want"/>): a deposit's, a
-    /// doodad's or a cave's landscape element, an animal; the sound icon for an ambient sound; null for other entries and for one
+    /// What draws the pictures of the registry's entries (docs/remake/map-editor.md §4.2): by a name, the subject the game's renderer
+    /// draws for an entry's definition, or null when the kind is not the entry's; asked in their order, the first answer counts.
+    /// core.mapeditor's: a deposit's, a doodad's and a spawn point's landscape element, an animal. A mod whose definitions have a
+    /// visual adds its kind.
+    /// <code><![CDATA[
+    /// ctx.Register(ObjectPictures.Kinds, new PictureKind("mymod.beacon", 900, e => e.Definition is BeaconDef b ? new PictureSubject(false, b.GfxName) : null));
+    /// ]]></code>
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static readonly Sadk.Engine.Mods.RegistryKey<PictureKind> Kinds = EditorEntries.Key<PictureKind>("core.mapeditor.pictureKinds");
+
+    /// <summary>
+    /// core.mapeditor's picture kinds, which it registers when it loads: the landscape elements of deposits, doodads and spawn points
+    /// (their <c>GfxName</c> in <c>map_objects.xml</c>) and the animals of <c>animals.xml</c>.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static IReadOnlyList<PictureKind> Own { get; } =
+    [
+        new("core.mapeditor.picture.deposit", 100, e => e.Definition is DepositDef d ? new PictureSubject(false, d.GfxName) : null),
+        new("core.mapeditor.picture.doodad", 200, e => e.Definition is DoodadDef d ? new PictureSubject(false, d.GfxName) : null),
+        new("core.mapeditor.picture.spawnpoint", 300, e => e.Definition is SpawnPointTypeDef d ? new PictureSubject(false, d.GfxName) : null),
+        new("core.mapeditor.picture.animal", 400, e => e.Definition is AnimalDef a ? new PictureSubject(true, a.GfxName) : null),
+    ];
+
+    /// <summary>
+    /// The subject of an entry's picture: the first answer of the picture kinds (<see cref="Kinds"/>), or null.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static PictureSubject? SubjectOf(RegistryEntry entry)
+    {
+        foreach (var kind in Kinds.All())
+            if (kind.Subject(entry) is { } subject) return subject;
+        return null;
+    }
+
+    /// <summary>
+    /// An entry's picture drawn by the game's renderer (<see cref="SubjectOf"/>), the empty texture until it is drawn
+    /// (<see cref="Want"/>); null for an entry without a subject or a visual's name.
+    /// </summary>
+    public Texture2D? Model(RegistryEntry entry) => SubjectOf(entry) is { } subject ? Model(subject) : null;
+
+    /// <summary>
+    /// A subject's picture drawn by the game's renderer, the empty texture until it is drawn (<see cref="Want"/>); null for one
     /// without a visual's name.
     /// </summary>
-    public Texture2D? Model(RegistryEntry entry)
+    [ModApi(Since = "0.4")]
+    public Texture2D? Model(PictureSubject subject)
     {
-        var subject = entry.Definition switch
-        {
-            DepositDef d => new PictureSubject(false, d.GfxName),
-            DoodadDef d => new PictureSubject(false, d.GfxName),
-            SpawnPointTypeDef d => new PictureSubject(false, d.GfxName),
-            AnimalDef a => new PictureSubject(true, a.GfxName),
-            _ => default,
-        };
-        if (entry.Definition is SoundDef) return EditorIcons.Load(c, SoundIcon);
         if (subject.Name is not { Length: > 0 }) return null;
         if (models.TryGetValue(subject, out var known)) return known.Texture;
         var texture = ImageTexture.CreateFromImage(Image.CreateEmpty(ModelSide, ModelSide, false, Image.Format.Rgba8));
@@ -112,7 +146,7 @@ public sealed class ObjectPictures
     }
 
     /// <summary>
-    /// Whether a picture is an object's (<see cref="Model"/>), shown at <see cref="ModelShown"/>.
+    /// Whether a picture is an object's (<see cref="Model(PictureSubject)"/>), shown at <see cref="ModelShown"/>.
     /// </summary>
     public bool IsModel(Texture2D? picture) => picture is not null && byTexture.ContainsKey(picture);
 
@@ -318,3 +352,10 @@ public sealed class ObjectPictures
         }
     }
 }
+
+/// <summary>
+/// A kind of picture of the object list (<see cref="ObjectPictures.Kinds"/>): its id, its order, and the subject the game's renderer
+/// draws for a registry entry, or null when the entry is not of the kind.
+/// </summary>
+[ModApi(Since = "0.4")]
+public sealed record PictureKind(string Id, int Order, Func<RegistryEntry, PictureSubject?> Subject) : IEditorEntry;

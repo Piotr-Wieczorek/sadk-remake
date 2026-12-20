@@ -14,9 +14,6 @@ public sealed partial class MapEditorMod
 {
     partial void LoadPlaced(Registrar to, List<IDisposable> registrations)
     {
-        to.Register(ObjectParts.Sections, new BuildingSection());
-        to.Register(ObjectParts.Sections, new ShipSection());
-        to.Register(ObjectParts.Sections, new ChestSection());
         PlacedChecks.Register(to);
     }
 

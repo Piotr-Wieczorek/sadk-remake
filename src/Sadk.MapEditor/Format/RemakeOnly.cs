@@ -19,14 +19,16 @@ namespace Core.MapEditor;
 public sealed record RemakeOnlyUse(string Kind, RegistryEntry Entry, int Count)
 {
     /// <summary>
-    /// Whether the use must be replaced (a texture: every cell has one) rather than removed.
+    /// Whether the use must be replaced (a texture: every cell has one) rather than removed: as its kind says
+    /// (<see cref="MapContentKind.NeedsReplacement"/>).
     /// </summary>
-    public bool NeedsReplacement => Kind == BaseKinds.Pattern;
+    public bool NeedsReplacement => MapContentKinds.Of(Kind)?.NeedsReplacement == true;
 }
 
 /// <summary>
 /// What a map has that only the Remake format holds (docs/remake/map-editor.md §6.4), as File, Set map format lists it before the
-/// map is set to Original: the registry entries only a mod brings that its cells and objects use (each replaced by a base entry
+/// map is set to Original: the registry entries only a mod brings that its cells and objects use, by the kinds of the map's content
+/// (<see cref="MapContentKinds"/>; each replaced by a base entry
 /// or removed, <see cref="RemakeOnly.Replace"/>), and the package's parts the original files do not carry (<see cref="Notes"/>:
 /// bundled mods, the map's own assets, required mods, the environment's additions, a script that is not the original's; what
 /// becomes of each is said in the note). <see cref="Sections"/>: what the map's sections hold (<see cref="MapSectionParts"/>). The map
@@ -37,50 +39,6 @@ public sealed record RemakeOnlyUse(string Kind, RegistryEntry Entry, int Count)
 [ModApi(Since = "0.3")]
 public sealed class RemakeOnly
 {
-    // core.mapeditor's own kinds, under every registered one
-    static readonly (string Kind, EntityKind? Entities)[] ownKinds =
-    [
-        (BaseKinds.Pattern, null),
-        (BaseKinds.Good, null),
-        (BaseKinds.Deposit, EntityKind.Deposit),
-        (BaseKinds.Doodad, EntityKind.Doodad),
-        (BaseKinds.Animal, EntityKind.Animal),
-        (BaseKinds.SpawnPointType, EntityKind.SpawnPoint),
-        (BaseKinds.Sound, null),
-        (BaseKinds.Harbour, EntityKind.Harbour),
-    ];
-
-    /// <summary>
-    /// The registry kinds of a mod's map objects the survey looks at beside core.mapeditor's own (docs/remake/mods.md §14.5),
-    /// by the registry kind's name: a mod whose objects lie in another registry kind registers it with the entity kind they
-    /// are found under.
-    /// <code><![CDATA[
-    /// ctx.Register(RemakeOnly.Kinds, "mymod.beacon", new RemakeOnlyKind("mymod.beacon", new EntityKind("mymod.beacon")));
-    /// ]]></code>
-    /// </summary>
-    [ModApi(Since = "0.4")]
-    public static readonly Sadk.Engine.Mods.RegistryKey<RemakeOnlyKind> Kinds = new("core.mapeditor.remakeOnlyKinds", Sadk.Engine.Mods.RegistryTie.Registration);
-
-    /// <summary>
-    /// The registry kinds of the map's objects the survey looks at, with the entity kind they are found under (null: on the
-    /// cells, not an entity): core.mapeditor's own, then the registered ones (<see cref="Kinds"/>; one of a name of
-    /// core.mapeditor's own takes its place).
-    /// </summary>
-    public static List<(string Kind, EntityKind? Entities)> ObjectKinds
-    {
-        get
-        {
-            var all = ownKinds.ToList();
-            foreach (var e in Kinds.Current.Entries)
-            {
-                int at = all.FindIndex(k => k.Kind == e.Value.Kind);
-                if (at >= 0) all[at] = (e.Value.Kind, e.Value.Entities);
-                else all.Add((e.Value.Kind, e.Value.Entities));
-            }
-            return all;
-        }
-    }
-
     /// <summary>
     /// The entries only the Remake format holds, by kind and then by key.
     /// </summary>
@@ -112,29 +70,14 @@ public sealed class RemakeOnly
         var registry = edit.World.Registry ?? throw new InvalidOperationException("the world has no registry");
         var result = new RemakeOnly();
         var counts = new Dictionary<RegistryEntry, int>();
-        void Count(string kind, int id)
-        {
-            if (registry.TryGetById(kind, id, out var e) && !MapFormats.InOriginal(e, catalog))
-                counts[e] = counts.GetValueOrDefault(e) + 1;
-        }
-        var grid = edit.Map;
-        for (int y = 0; y < grid.Height; y++)
-            for (int x = 0; x < grid.Width; x++)
+        var kinds = MapContentKinds.All();
+        foreach (var kind in kinds)
+            kind.Uses(edit, e =>
             {
-                var c = new MapPos(x, y);
-                Count(BaseKinds.Pattern, grid.PatternAt(c));
-                if (grid.ResourceAt(c) is { Amount: > 0 } r) Count(BaseKinds.Good, r.Type);
-            }
-        foreach (var (kind, entities) in ObjectKinds)
-        {
-            if (entities is not { } ek) continue;
-            foreach (var v in edit.ObjectsIn(ek, grid.All))
-                if (v.Type is { } t && !MapFormats.InOriginal(t, catalog)) counts[t] = counts.GetValueOrDefault(t) + 1;
-        }
-        foreach (var a in edit.Ambients) Count(BaseKinds.Sound, a.Sound);
-        var kindOrder = ObjectKinds;
+                if (!MapFormats.InOriginal(e, catalog)) counts[e] = counts.GetValueOrDefault(e) + 1;
+            });
         result.Uses.AddRange(counts.Select(kv => new RemakeOnlyUse(kv.Key.Kind.Name, kv.Key, kv.Value))
-            .OrderBy(u => kindOrder.FindIndex(k => k.Kind == u.Kind)).ThenBy(u => u.Entry.Key, StringComparer.Ordinal));
+            .OrderBy(u => kinds.ToList().FindIndex(k => k.RegistryKind == u.Kind)).ThenBy(u => u.Entry.Key, StringComparer.Ordinal));
 
         // the map info's references (map-format.md §7 X16)
         foreach (var id in MapInfoReferences(map, BaseKinds.Tribe))
@@ -212,76 +155,22 @@ public sealed class RemakeOnly
     }
 
     /// <summary>
-    /// The base entries that may replace a use: the entries of its kind the Original format holds, in the registry's order.
-    /// For a doodad, those of its class (blocking or not), so a replacement stands where the old one stood; for a sound, those of
-    /// its type (an ambient sound by an ambient sound).
+    /// The base entries that may replace a use: the entries of its kind the Original format holds, in the registry's order, that its
+    /// content kind lets replace it (<see cref="MapContentKind.Replaces"/>: a doodad by one of its class, blocking or not, so a
+    /// replacement stands where the old one stood; a sound by one of its type, an ambient sound by an ambient sound).
     /// </summary>
-    public static IEnumerable<RegistryEntry> Replacements(Registry registry, RemakeOnlyUse use, SimulationCatalog? catalog) =>
-        registry.Entries(use.Kind).Where(e => MapFormats.InOriginal(e, catalog)
-            && (use.Entry.Definition is not DoodadDef d || e.Definition is DoodadDef od && od.Blocking == d.Blocking)
-            && (use.Entry.Definition is not SoundDef sd || e.Definition is SoundDef os && os.Type == sd.Type));
+    public static IEnumerable<RegistryEntry> Replacements(Registry registry, RemakeOnlyUse use, SimulationCatalog? catalog)
+    {
+        var kind = MapContentKinds.Of(use.Kind);
+        return registry.Entries(use.Kind).Where(e => MapFormats.InOriginal(e, catalog) && kind?.Replaces(use.Entry, e) != false);
+    }
 
     /// <summary>
-    /// Replaces the uses inside the open edit: each entry of <paramref name="swaps"/> by its replacement, or removed where the
-    /// replacement is null (a texture keeps its cell's pattern then; give one). An object is taken away and its replacement put
-    /// on the same place through the game's placement rule; where the rule refuses it (the new one is bigger), the place stays
-    /// empty. Returns how many places changed.
+    /// Replaces the uses inside the open edit, kind by kind (<see cref="MapContentKind.Replace"/>): each entry of
+    /// <paramref name="swaps"/> by its replacement, or removed where the replacement is null (a texture keeps its cell's pattern then;
+    /// give one). An object is taken away and its replacement put on the same place through the game's placement rule; where the
+    /// rule refuses it (the new one is bigger), the place stays empty. Returns how many places changed.
     /// </summary>
-    public static int Replace(MapEditing edit, IReadOnlyDictionary<RegistryEntry, RegistryEntry?> swaps)
-    {
-        if (swaps.Count == 0) return 0;
-        var byKindId = swaps.ToDictionary(kv => (kv.Key.Kind.Name, kv.Key.Id), kv => kv.Value);
-        RegistryEntry? Swap(string kind, int id, out bool found) => (found = byKindId.TryGetValue((kind, id), out var r)) ? r : null;
-        int changed = 0;
-        var grid = edit.Map;
-        for (int y = 0; y < grid.Height; y++)
-            for (int x = 0; x < grid.Width; x++)
-            {
-                var c = new MapPos(x, y);
-                if (Swap(BaseKinds.Pattern, grid.PatternAt(c), out bool f) is { } p)
-                {
-                    edit.SetPattern(c, p.Id);
-                    changed++;
-                }
-                if (grid.ResourceAt(c) is { Amount: > 0 } r && Swap(BaseKinds.Good, r.Type, out f) is var g && f)
-                {
-                    edit.SetResource(c, g is null ? CellResource.None : new CellResource(r.Amount, g.Id));
-                    changed++;
-                }
-            }
-        foreach (var (kind, entities) in ObjectKinds)
-        {
-            if (entities is not { } ek) continue;
-            foreach (var v in edit.ObjectsIn(ek, grid.All))
-            {
-                if (v.Type is not { } t || !swaps.TryGetValue(t, out var to)) continue;
-                var (cell, fine) = (v.Cell, v.FinePos);
-                bool removed = kind == BaseKinds.Harbour ? edit.RemoveHarbour(v.Id) : edit.Remove(v.Id);
-                if (!removed) continue;
-                changed++;
-                if (to is null) continue;
-                if (kind == BaseKinds.Deposit) edit.AddDeposit(to, cell);
-                else if (kind == BaseKinds.Doodad) edit.AddDoodad(to, fine);
-                else if (kind == BaseKinds.Animal) edit.AddAnimal(to, cell);
-                else if (kind == BaseKinds.SpawnPointType) edit.AddSpawn(to, cell);
-                else if (kind == BaseKinds.Harbour) edit.AddHarbour(to, cell);
-            }
-        }
-        foreach (var a in edit.Ambients.ToList())
-        {
-            if (Swap(BaseKinds.Sound, a.Sound, out bool f) is var s && !f) continue;
-            if (!edit.RemoveAmbientAt(a.Cell)) continue;
-            changed++;
-            if (s is not null) edit.AddAmbient(s.Id, a.Cell);
-        }
-        return changed;
-    }
+    public static int Replace(MapEditing edit, IReadOnlyDictionary<RegistryEntry, RegistryEntry?> swaps) =>
+        swaps.Count == 0 ? 0 : MapContentKinds.All().Sum(kind => kind.Replace(edit, swaps));
 }
-
-/// <summary>
-/// A registry kind of map objects the format survey looks at (<see cref="RemakeOnly.Kinds"/>).
-/// </summary>
-/// <param name="Kind">the registry kind's name</param>
-/// <param name="Entities">the entity kind its objects are found under; null: on the cells, not an entity</param>
-[ModApi(Since = "0.4")]
-public sealed record RemakeOnlyKind(string Kind, EntityKind? Entities);

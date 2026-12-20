@@ -6,6 +6,7 @@ using Core.Game.Village;
 using Core.MapEditor;
 using Core.MapEditor.Mirror;
 using Core.MapEditor.Resize;
+using Core.MapEditor.Objects;
 using Core.MapEditor.Shaping;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -125,8 +126,8 @@ public sealed class PlacedToolTests(ITestOutputHelper output)
         var (edit, map) = (s.Edit, s.Edit.Map);
         var hq = edit.Buildings[0];
         var copy = MapCopy.FromXml(MapCopy.Capture(s.World, WholeDisc.Instance, hq.Cell.SampleVertex, 14).ToXml());
-        Assert.Contains(copy.Placed, p => p is { Layer: PasteLayer.Buildings, X: 0, Y: 0, Slot: 0 } && p.Key == hq.Type!.Key);
-        Assert.Contains(copy.Contents(MatchKit.Registry), c => c.Layer == PasteLayer.Buildings && c.Entry == hq.Type);
+        Assert.Contains(copy.ObjectsOf(BuildingSection.SectionId), p => p is { X: 0, Y: 0, Slot: 0 } && p.Key == hq.Type!.Key);
+        Assert.Contains(copy.Contents(MatchKit.Registry), c => c.Section == BuildingSection.SectionId && c.Entry == hq.Type);
         // another even row of dry land far from everybody's land
         var to = PlacedBuildingTests.Cells(map).First(c => (c.Y & 1) == 0 && HexGrid.Spiral(c, 6).All(n => map.InMap(n) && !map.HasBits(n, GridBits.Water)
             && map.TerritoryAt(n) == -1) && HexGrid.Distance(c, hq.Cell) > 25);

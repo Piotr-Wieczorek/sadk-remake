@@ -63,9 +63,66 @@ public static class MapStatistics
     }
 
     /// <summary>
+    /// What counts the rows (<see cref="StatisticsSource"/>), each source asked in its order: core.mapeditor's the cells (water and
+    /// land, building spots, textures, ground resources and their amounts), the objects of the map file (deposits, doodads, animals,
+    /// caves and other spawn points, harbours, chest positions, ambient sounds, routes) and the buildings, ships and chests.
+    /// <code><![CDATA[
+    /// ctx.Register(MapStatistics.Sources, new StatisticsSource("mymod.beacons", 1000, n =>
+    /// {
+    ///     foreach (var b in Beacons.Of(n.Map)) n.Add("mymod.beacons", b.Name, b.Cell);
+    /// }));
+    /// ctx.Register(MapStatistics.Groups, new StatisticsGroup("mymod.beacons", 1000, "!mymod.stats.beacons") { Card = 1000 });
+    /// ]]></code>
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static readonly Sadk.Engine.Mods.RegistryKey<StatisticsSource> Sources = EditorEntries.Key<StatisticsSource>("core.mapeditor.statisticsSources");
+
+    /// <summary>
+    /// The groups of the rows (<see cref="StatisticsGroup"/>): their order, their names and which the window shows as a card. A row of
+    /// a group not registered comes after the registered ones and has no card.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public static readonly Sadk.Engine.Mods.RegistryKey<StatisticsGroup> Groups = EditorEntries.Key<StatisticsGroup>("core.mapeditor.statisticsGroups");
+
+    /// <summary>
+    /// core.mapeditor's sources (<see cref="Sources"/>).
+    /// </summary>
+    public static IReadOnlyList<StatisticsSource> OwnSources { get; } =
+    [
+        new("core.mapeditor.statistics.cells", 100, CountCells),
+        new("core.mapeditor.statistics.objects", 200, CountObjects),
+        new("core.mapeditor.statistics.placed", 300, n =>
+        {
+            foreach (var (group, name, cell) in PlacedNames.Count(n.Map, n.Registry)) n.Add(group, name, cell);
+        }),
+    ];
+
+    /// <summary>
+    /// core.mapeditor's groups (<see cref="Groups"/>) in the rows' order; the window's cards in the order of
+    /// <see cref="StatisticsGroup.Card"/>.
+    /// </summary>
+    public static IReadOnlyList<StatisticsGroup> OwnGroups { get; } =
+    [
+        new("cells", 100, "!core.mapeditor.stats.group.cells") { First = ["land", "water", "spot.large", "spot.medium", "spot.small", "spot.mine", "spot.harbour"] },
+        new("resources", 200, "!core.mapeditor.stats.group.resources") { Card = 600 },
+        new("resources.water", 300, "!core.mapeditor.stats.group.resources.water"),
+        new("amounts", 400, "!core.mapeditor.stats.group.amounts"),
+        new("textures", 500, "!core.mapeditor.stats.group.textures") { Card = 800 },
+        new("deposits", 600, "!core.mapeditor.stats.group.deposits") { Card = 300 },
+        new("doodads", 700, "!core.mapeditor.stats.group.doodads") { Card = 100 },
+        new("blockingdoodads", 800, "!core.mapeditor.stats.group.blockingdoodads") { Card = 200 },
+        new("animals", 900, "!core.mapeditor.stats.group.animals") { Card = 400 },
+        new("caves", 1000, "!core.mapeditor.stats.group.caves") { Card = 500 },
+        new("ambients", 1100, "!core.mapeditor.stats.group.ambients") { Card = 700 },
+        new("buildings", 1200, "!core.mapeditor.stats.group.buildings") { Card = 900 },
+        new("objects", 1300, "!core.mapeditor.stats.group.objects") { Card = 1000 },
+    ];
+
+    /// <summary>
     /// The figures of a map as Save would write it (<paramref name="m"/>) over the world's grids (<paramref name="map"/>): the
-    /// groups of <see cref="StatisticsRow"/>. With <paramref name="selected"/> the counts get one more column, last: what lies in
-    /// the selection (the maintainer, 2026-12-10).
+    /// rows every source counts (<see cref="Sources"/>), by their groups' order (<see cref="Groups"/>), within a group the names it
+    /// puts first, then by name. With <paramref name="selected"/> the counts get one more column, last: what lies in the selection
+    /// (the maintainer, 2026-12-10).
     /// </summary>
     public static List<StatisticsRow> Compute(S2mMap m, MapSystem map, Registry registry, Func<MapPos, bool>? selected = null)
     {
@@ -74,14 +131,28 @@ public static class MapStatistics
         int AreaOf(MapPos c) => map.InMap(c) ? area[c.Y * map.Width + c.X] : 0;
 
         var rows = new Dictionary<(string Group, string Name), long[]>();
-        void Add(string group, string name, MapPos cell, long count = 1)
+        void Add(string group, string name, MapPos cell, long count)
         {
             if (!rows.TryGetValue((group, name), out var counts)) rows[(group, name)] = counts = new long[columns];
             counts[0] += count;
             if (AreaOf(cell) is var a and > 0) counts[a] += count;
             if (selected is not null && map.InMap(cell) && selected(cell)) counts[^1] += count;
         }
+        var counter = new StatisticsCount(m, map, registry, Add);
+        foreach (var source in Sources.All()) source.Count(counter);
 
+        var groups = Groups.All().ToList();
+        int GroupOrder(string group) => groups.FindIndex(g => g.Id == group) is var i and >= 0 ? i : groups.Count;
+        int NameOrder(string group, string name) => groups.Find(g => g.Id == group)?.First is { } first ? Array.IndexOf(first.ToArray(), name) : -1;
+        return rows.OrderBy(r => GroupOrder(r.Key.Group)).ThenBy(r => NameOrder(r.Key.Group, r.Key.Name))
+            .ThenBy(r => r.Key.Name, StringComparer.Ordinal)
+            .Select(r => new StatisticsRow(r.Key.Group, r.Key.Name, r.Value)).ToList();
+    }
+
+    // the cells: water or land, the building spots, the textures, the ground resources and their amounts
+    static void CountCells(StatisticsCount n)
+    {
+        var (map, registry) = (n.Grid, n.Registry);
         var query = GameQuery.AllOwnedBy(map, EditorOverlays.AskedPlayer);
         var patternNames = new Dictionary<int, string>();
         for (int y = 0; y < map.Height; y++)
@@ -89,48 +160,46 @@ public static class MapStatistics
             {
                 var cell = new MapPos(x, y);
                 bool water = map.HasBits(cell, GridBits.Water);
-                Add("cells", water ? "water" : "land", cell);
+                n.Add("cells", water ? "water" : "land", cell);
                 string spot = EditorStatus.SpotKey(EditorOverlays.SpotFlags(query, cell));
-                if (spot is not ("none" or "flag")) Add("cells", "spot." + spot, cell);
+                if (spot is not ("none" or "flag")) n.Add("cells", "spot." + spot, cell);
                 int pattern = map.PatternAt(cell);
                 if (!patternNames.TryGetValue(pattern, out var patternName))
                     patternNames[pattern] = patternName = MapDataLayers.Name(registry, BaseKinds.Pattern, pattern);
-                Add("textures", patternName, cell);
+                n.Add("textures", patternName, cell);
                 var r = map.ResourceAt(cell);
                 if (r.Type == -1 || r.Amount == 0) continue;
                 string good = MapDataLayers.GoodName(registry, r.Type);
-                Add("resources", good, cell);
-                if (water) Add("resources.water", good, cell);
-                Add("amounts", good, cell, r.Amount >= 1000 ? 1 : r.Amount);
+                n.Add("resources", good, cell);
+                if (water) n.Add("resources.water", good, cell);
+                n.Add("amounts", good, cell, r.Amount >= 1000 ? 1 : r.Amount);
             }
-        foreach (var d in m.Deposits) Add("deposits", MapDataLayers.Name(registry, BaseKinds.Deposit, d.PropertyId), MapDataLayers.Pos(d.Cell));
+    }
+
+    // the objects of the map file
+    static void CountObjects(StatisticsCount n)
+    {
+        var (m, registry) = (n.Map, n.Registry);
+        foreach (var d in m.Deposits) n.Add("deposits", MapDataLayers.Name(registry, BaseKinds.Deposit, d.PropertyId), MapDataLayers.Pos(d.Cell));
         foreach (var list in m.Doodads)
             foreach (var d in list)
             {
                 bool blocking = MapDataLayers.Def<DoodadDef>(registry, BaseKinds.Doodad, d.PropertyId) is { Blocking: true };
-                Add(blocking ? "blockingdoodads" : "doodads", MapDataLayers.Name(registry, BaseKinds.Doodad, d.PropertyId), MapDataLayers.DoodadCell(m, d));
+                n.Add(blocking ? "blockingdoodads" : "doodads", MapDataLayers.Name(registry, BaseKinds.Doodad, d.PropertyId), MapDataLayers.DoodadCell(m, d));
             }
         foreach (var a in m.Animals)
-            Add("animals", MapDataLayers.Name(registry, BaseKinds.Animal, a.PropertyId), MapDataLayers.Pos(a.CurrentCell.X >= 0 ? a.CurrentCell : a.Home));
+            n.Add("animals", MapDataLayers.Name(registry, BaseKinds.Animal, a.PropertyId), MapDataLayers.Pos(a.CurrentCell.X >= 0 ? a.CurrentCell : a.Home));
         foreach (var s in m.Spawns)
         {
             string name = MapDataLayers.Name(registry, BaseKinds.SpawnPointType, s.PropertyId);
             if (MapDataLayers.Def<SpawnPointTypeDef>(registry, BaseKinds.SpawnPointType, s.PropertyId) is { Type: SpawnType.Animal })
-                Add("caves", name, MapDataLayers.Pos(s.Cell));
-            else Add("objects", "spawn." + name, MapDataLayers.Pos(s.Cell));
+                n.Add("caves", name, MapDataLayers.Pos(s.Cell));
+            else n.Add("objects", "spawn." + name, MapDataLayers.Pos(s.Cell));
         }
-        foreach (var h in m.Harbors) Add("objects", "harbour", MapDataLayers.Pos(h.Cell));
-        foreach (var c in m.Info.ChestPositions.Distinct()) Add("objects", "chest", MapDataLayers.Pos(c));
-        foreach (var a in m.Ambients) Add("ambients", MapDataLayers.Name(registry, BaseKinds.Sound, a.Type), MapDataLayers.Pos(a.Cell));
-        Add("objects", "route", new MapPos(-1, -1), m.Routes.Count);
-        foreach (var (group, name, cell) in PlacedNames.Count(m, registry)) Add(group, name, cell);
-
-        string[] order = ["cells", "resources", "resources.water", "amounts", "textures", "deposits", "doodads", "blockingdoodads",
-            "animals", "caves", "ambients", "buildings", "objects"];
-        string[] cells = ["land", "water", "spot.large", "spot.medium", "spot.small", "spot.mine", "spot.harbour"];
-        return rows.OrderBy(r => Array.IndexOf(order, r.Key.Group)).ThenBy(r => Array.IndexOf(cells, r.Key.Name))
-            .ThenBy(r => r.Key.Name, StringComparer.Ordinal)
-            .Select(r => new StatisticsRow(r.Key.Group, r.Key.Name, r.Value)).ToList();
+        foreach (var h in m.Harbors) n.Add("objects", "harbour", MapDataLayers.Pos(h.Cell));
+        foreach (var c in m.Info.ChestPositions.Distinct()) n.Add("objects", "chest", MapDataLayers.Pos(c));
+        foreach (var a in m.Ambients) n.Add("ambients", MapDataLayers.Name(registry, BaseKinds.Sound, a.Type), MapDataLayers.Pos(a.Cell));
+        n.Add("objects", "route", new MapPos(-1, -1), m.Routes.Count);
     }
 
     /// <summary>
@@ -181,4 +250,54 @@ public static class MapStatistics
             : new HeightScope(min[i], max[i], sum[i] / count[i], count[i], counts[i])).ToList();
         return new HeightStatistics(low, high, map.WaterLevel, scopes);
     }
+}
+
+/// <summary>
+/// A source of Tools, Statistics' rows (<see cref="MapStatistics.Sources"/>): its id, its order, and what it counts on a map.
+/// </summary>
+[ModApi(Since = "0.4")]
+public sealed record StatisticsSource(string Id, int Order, Action<StatisticsCount> Count) : IEditorEntry;
+
+/// <summary>
+/// A group of Tools, Statistics' rows (<see cref="MapStatistics.Groups"/>): its id (the rows' <see cref="StatisticsRow.Group"/>),
+/// its order among the rows, the text key of its card's heading, the names put first within it, and where the window shows its
+/// card (null: no card).
+/// </summary>
+[ModApi(Since = "0.4")]
+public sealed record StatisticsGroup(string Id, int Order, string Text) : IEditorEntry
+{
+    /// <summary>The names put first within the group, in this order.</summary>
+    public IReadOnlyList<string>? First { get; init; }
+
+    /// <summary>The card's place among the window's cards; null: the group has no card.</summary>
+    public int? Card { get; init; }
+}
+
+/// <summary>
+/// What a statistics source counts into (<see cref="StatisticsSource.Count"/>): the map as Save would write it, the world's grids,
+/// the registry, and the rows' counter, by group, name and the cell it lies on (the start area and the selection it counts for).
+/// </summary>
+[ModApi(Since = "0.4")]
+public sealed class StatisticsCount
+{
+    readonly Action<string, string, MapPos, long> add;
+
+    internal StatisticsCount(S2mMap map, MapSystem grid, Registry registry, Action<string, string, MapPos, long> add)
+    {
+        (Map, Grid, Registry, this.add) = (map, grid, registry, add);
+    }
+
+    /// <summary>The map as Save would write it.</summary>
+    public S2mMap Map { get; }
+
+    /// <summary>The world's grids.</summary>
+    public MapSystem Grid { get; }
+
+    /// <summary>The registry the names come from.</summary>
+    public Registry Registry { get; }
+
+    /// <summary>
+    /// Counts <paramref name="count"/> of a row (a group and a name) on a cell (one outside the map counts for the whole map only).
+    /// </summary>
+    public void Add(string group, string name, MapPos cell, long count = 1) => add(group, name, cell, count);
 }

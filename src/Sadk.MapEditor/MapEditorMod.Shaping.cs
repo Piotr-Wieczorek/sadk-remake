@@ -17,7 +17,7 @@ public sealed partial class MapEditorMod
     {
         to.Register(MapEditorParts.Modes, new EditorModeType(CliffMode.Id, "!core.mapeditor.mode.cliffs", 1200, c => new CliffMode(c))
         {
-            Key = Key.K, Icon = "mapeditor/icons/cliffs.svg",
+            Key = Key.K, Icon = "mapeditor/icons/cliffs.svg", Keep = CliffMode.Keep,
         });
         to.Register(MapEditorParts.Modes, new EditorModeType(StartsMode.Id, "!core.mapeditor.mode.starts", 800, c => new StartsMode(c))
         {
@@ -34,18 +34,16 @@ public sealed partial class MapEditorMod
         });
         to.Register(MapEditorParts.Modes, new EditorModeType(CopyMode.Id, "!core.mapeditor.mode.copy", 600, c => new CopyMode(c))
         {
-            Key = Key.C, Icon = "mapeditor/icons/copy.svg",
+            Key = Key.C, Icon = "mapeditor/icons/copy.svg", Keep = CopyMode.Keep,
         });
         to.Register(MapEditorParts.Modes, new EditorModeType(RotateMode.Id, "!core.mapeditor.mode.rotate", 900, c => new RotateMode(c))
         {
-            Key = Key.O, Icon = "mapeditor/icons/rotate.svg",
+            Key = Key.O, Icon = "mapeditor/icons/rotate.svg", Keep = RotateMode.Keep,
         });
         to.Register(MapEditorParts.Overlays, new EditorOverlay(CliffOverlay.Id, "!core.mapeditor.overlay.cliffs", 50, true,
             c => new CliffOverlay(c)));
         to.Register(MapEditorParts.Overlays, new EditorOverlay(NavyOverlay.Id, "!core.mapeditor.overlay.navy", 60, true,
             c => new NavyOverlay(c)));
-        to.Register(MapEditorParts.Sidecar, new SidecarPart(CliffMarks.SidecarId, c => c.Cliffs.ToXml(),
-            (c, part) => c.Cliffs.FromXml(part)));
         EditObjectKinds.Register(to, EditObjectKinds.Harbours);
         EditObjectKinds.Register(to, EditObjectKinds.ShipRoutes);
         to.Register(MapEditorParts.Hooks, "core.mapeditor.shaping", new EditorHook(c =>

@@ -1,6 +1,7 @@
 using Core.Game.Rendering.Characters;
 using Core.Game.Rendering.Objects;
 using Godot;
+using Sadk.Engine;
 using Sadk.Engine.Assets;
 using Sadk.Formats.Gltf;
 using Sadk.Presentation.Assets;
@@ -9,11 +10,12 @@ using Sadk.Presentation.Rendering;
 namespace Core.MapEditor.Objects;
 
 /// <summary>
-/// What a picture of the object list shows (<see cref="ObjectPictures.Model"/>): a landscape element of <c>map_objects.xml</c> (a
+/// What a picture of the object list shows (<see cref="ObjectPictures.Model(PictureSubject)"/>): a landscape element of <c>map_objects.xml</c> (a
 /// deposit, a doodad, a cave: their <c>GfxName</c>) or an animal of <c>animals.xml</c>.
 /// </summary>
 /// <param name="Animal">an animal (a character), else a landscape element</param>
 /// <param name="Name">the element's or the animal's name</param>
+[ModApi(Since = "0.4")]
 public readonly record struct PictureSubject(bool Animal, string Name)
 {
     public override string ToString() => (Animal ? "animal:" : "element:") + Name;

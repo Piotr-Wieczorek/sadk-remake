@@ -2,6 +2,7 @@ using Core.Game.Editing;
 using Core.Game.Entities;
 using Core.Game.Map;
 using Core.MapEditor;
+using Core.MapEditor.Objects;
 using Core.MapEditor.Shaping;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -74,7 +75,7 @@ public sealed class ShapingCopyTests
         var from = resources.Deposits.First(d => d.Definition?.TreeTypes.Count > 0).Cell;
         var copy = MapCopy.Capture(world, WholeDisc.Instance, from.SampleVertex, 8);
         Assert.Equal(HexGrid.SpiralCount(8), copy.Vertices.Count);
-        Assert.Contains(copy.Cells, c => c.Deposit is not null);
+        Assert.NotEmpty(copy.ObjectsOf(DepositSection.SectionId));
         Assert.Equal(copy.Cells.Count, copy.Cells.Select(c => (c.X, c.Y)).Distinct().Count());
 
         // a place on land far enough away
@@ -85,8 +86,8 @@ public sealed class ShapingCopyTests
         Assert.True(done > 0);
         foreach (var v in copy.Vertices)
             Assert.Equal(v.Height, map.HeightAt(new FinePos(to.SampleVertex.X + v.X, to.SampleVertex.Y + v.Y)));
-        foreach (var c in copy.Cells)
-            Assert.Equal(c.Pattern, map.PatternAt(HexGrid.CellOfVertex(new FinePos(to.SampleVertex.X + c.X, to.SampleVertex.Y + c.Y))));
+        foreach (var c in copy.ObjectsOf(TextureSection.SectionId))
+            Assert.Equal(CopyKeys.Id(MatchKit.Registry, BaseKinds.Pattern, c.Key), map.PatternAt(HexGrid.CellOfVertex(new FinePos(to.SampleVertex.X + c.X, to.SampleVertex.Y + c.Y))));
         Assert.Contains(copy.CellsAt(to, new PasteOptions(), map.Width, map.Height), c => resources.DepositAt(c) is not null);
         var after = Export(world);
 
@@ -136,7 +137,8 @@ public sealed class ShapingCopyTests
         var o = new PasteOptions { Height = HeightPaste.Off, Patterns = false, Animals = false, Doodads = false, BlockingDoodads = false,
             Resources = false, Ambients = false, Caves = false };
         var target = copy.CellsAt(to, o, map.Width, map.Height).ToList();
-        var source = copy.Cells.ToDictionary(c => HexGrid.CellOfVertex(new FinePos(to.SampleVertex.X + c.X, to.SampleVertex.Y + c.Y)), c => c.Deposit);
+        var deposits = copy.ObjectsOf(DepositSection.SectionId).ToDictionary(o => (o.X, o.Y), o => (string?)o.Key);
+        var source = copy.Cells.ToDictionary(c => HexGrid.CellOfVertex(new FinePos(to.SampleVertex.X + c.X, to.SampleVertex.Y + c.Y)), c => deposits.GetValueOrDefault((c.X, c.Y)));
         string? DepositAt(MapPos c) => resources.DepositAt(c)?.Type?.Key;
         var before = LogicTests.Export(world);
         var kept = target.Select(DepositAt).OfType<string>().First();
@@ -208,10 +210,10 @@ public sealed class ShapingCopyTests
         var from = resources.Deposits.First(d => d.Definition?.TreeTypes.Count > 0).Cell;
         var copy = MapCopy.Capture(world, WholeDisc.Instance, from.SampleVertex, 8);
         var contents = copy.Contents(registry);
-        Assert.Equal(copy.Cells.Count(c => c.Pattern >= 0), contents.Where(c => c.Layer == PasteLayer.Patterns).Sum(c => c.Count));
-        Assert.Equal(copy.Cells.Count(c => c.Deposit is not null), contents.Where(c => c.Layer == PasteLayer.Deposits).Sum(c => c.Count));
-        Assert.Equal(copy.Vertices.Count(v => v.Doodad is not null),
-            contents.Where(c => c.Layer is PasteLayer.Doodads or PasteLayer.BlockingDoodads).Sum(c => c.Count));
+        Assert.Equal(copy.ObjectsOf(TextureSection.SectionId).Count, contents.Where(c => c.Section == TextureSection.SectionId).Sum(c => c.Count));
+        Assert.Equal(copy.ObjectsOf(DepositSection.SectionId).Count, contents.Where(c => c.Section == DepositSection.SectionId).Sum(c => c.Count));
+        Assert.Equal(copy.ObjectsOf(DoodadSection.SectionId).Count + copy.ObjectsOf(DoodadSection.BlockingId).Count,
+            contents.Where(c => c.Section is DoodadSection.SectionId or DoodadSection.BlockingId).Sum(c => c.Count));
         var o = new PasteOptions { Height = HeightPaste.Off, Patterns = false, Animals = false, Doodads = false, BlockingDoodads = false,
             Resources = false, Ambients = false, Caves = false };
         var to = new MapPos(from.X > map.Width / 2 ? from.X - 25 : from.X + 25, from.Y);
@@ -230,10 +232,10 @@ public sealed class ShapingCopyTests
         edit.Undo(all);
         Assert.NotEmpty(landed);
         var tree = landed.Keys.OrderBy(t => t.Key, StringComparer.Ordinal).First();
-        Assert.Contains(contents, c => c.Layer == PasteLayer.Deposits && c.Entry == tree);
+        Assert.Contains(contents, c => c.Section == DepositSection.SectionId && c.Entry == tree);
 
         o.Take(tree, false);
-        Assert.False(o.Puts(PasteLayer.Deposits, tree));
+        Assert.False(o.Puts(DepositSection.SectionId, tree));
         var other = o.Clone();
         Assert.True(other.Skipped.SetEquals(o.Skipped));
         other.Take(tree, true);
@@ -248,7 +250,9 @@ public sealed class ShapingCopyTests
         edit.Undo(skipped);
 
         // a layer's switch and its types are apart: the layer off puts nothing of it down, whatever its types
-        foreach (var layer in Enum.GetValues<PasteLayer>())
+        var layers = ObjectParts.Sections.All().Where(s => s.CopyText is not null).Select(s => s.Id).ToList();
+        Assert.Equal(11, layers.Count);
+        foreach (var layer in layers)
         {
             var p = new PasteOptions();
             Assert.True(p.Uses(layer));
@@ -286,8 +290,8 @@ public sealed class ShapingCopyTests
         edit.End();
         var copy = MapCopy.Capture(world, WholeDisc.Instance, from.SampleVertex, 4);
         var centre = copy.Cells.Single(c => c.X == 0 && c.Y == 0);
-        Assert.Equal(sound.Key, centre.Ambient);
-        Assert.Equal(cave.Key, centre.Cave);
+        Assert.Equal(sound.Key, copy.ObjectsOf(AmbientSection.SectionId).Single(o => o.X == 0 && o.Y == 0).Key);
+        Assert.Equal(cave.Key, copy.ObjectsOf(SpawnSection.CavesId).Single(o => o.X == 0 && o.Y == 0).Key);
 
         var only = new PasteOptions { Height = HeightPaste.Off, Patterns = false, Deposits = false, Animals = false, Doodads = false,
             BlockingDoodads = false, Resources = false };
@@ -357,9 +361,10 @@ public sealed class ShapingCopyTests
         Assert.Equal(records.Count, copy.Vertices.Count);
         Assert.Equal(2, copy.Radius);
         Assert.All(copy.Vertices, v => Assert.Equal(100 + v.X, v.Height));
-        Assert.Equal(tree.Key, copy.Cells.Single(c => c.X == 0 && c.Y == 0).Deposit);
-        Assert.Equal(sound.Key, copy.Cells.Single(c => c.X == 0 && c.Y == 0).Ambient);
-        Assert.All(copy.Cells, c => Assert.Equal(5, c.Pattern));
+        Assert.Equal(tree.Key, copy.ObjectsOf(DepositSection.SectionId).Single(o => o.X == 0 && o.Y == 0).Key);
+        Assert.Equal(sound.Key, copy.ObjectsOf(AmbientSection.SectionId).Single(o => o.X == 0 && o.Y == 0).Key);
+        Assert.Equal(copy.Cells.Count, copy.ObjectsOf(TextureSection.SectionId).Count);
+        Assert.All(copy.ObjectsOf(TextureSection.SectionId), o => Assert.Equal(5, CopyKeys.Id(registry, BaseKinds.Pattern, o.Key)));
         Assert.Null(MapCopy.FromCopyPasteDat([1, 0, 0], registry, "short"));
     }
 

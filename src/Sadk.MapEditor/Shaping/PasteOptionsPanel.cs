@@ -8,7 +8,8 @@ namespace Core.MapEditor.Shaping;
 
 /// <summary>
 /// The tool panel's rows for what a copy puts down (<see cref="PasteOptions"/>; Copy and Rotate, docs/remake/map-editor.md
-/// §4.3): "What is copied", a tree with a check box per layer and, under each layer, one per type the copy in hand holds
+/// §4.3): "What is copied", a tree with a check box per section that copies (<see cref="ObjectSection.CopyText"/>, in the object
+/// list's order) and, under each, one per type the copy in hand holds
 /// (<see cref="Show"/>, <see cref="MapCopy.Contents"/>) with how often it is there; flip x and y where the mode turns copies over;
 /// and the height.
 /// <para>
@@ -21,26 +22,14 @@ namespace Core.MapEditor.Shaping;
 [ModApi(Since = "0.3")]
 public sealed partial class PasteOptionsPanel
 {
-    static readonly (PasteLayer Layer, string Text, string Section)[] Layers =
-    [
-        (PasteLayer.Patterns, "!core.mapeditor.copy.patterns", TextureSection.SectionId),
-        (PasteLayer.Deposits, "!core.mapeditor.copy.deposits", DepositSection.SectionId),
-        (PasteLayer.Animals, "!core.mapeditor.copy.animals", AnimalSection.SectionId),
-        (PasteLayer.Doodads, "!core.mapeditor.copy.doodads", DoodadSection.SectionId),
-        (PasteLayer.BlockingDoodads, "!core.mapeditor.copy.blocking", DoodadSection.BlockingId),
-        (PasteLayer.Resources, "!core.mapeditor.copy.resources", ResourceSection.SectionId),
-        (PasteLayer.Ambients, "!core.mapeditor.copy.ambients", AmbientSection.SectionId),
-        (PasteLayer.Caves, "!core.mapeditor.copy.caves", SpawnSection.CavesId),
-        (PasteLayer.Buildings, "!core.mapeditor.objects.buildings", BuildingSection.SectionId),
-        (PasteLayer.Ships, "!core.mapeditor.objects.ships", ShipSection.SectionId),
-        (PasteLayer.Chests, "!core.mapeditor.objects.chests", ChestSection.SectionId),
-    ];
+    // the sections that copy, in the object list's order: a row each
+    static IEnumerable<ObjectSection> Layers => ObjectParts.Sections.All().Where(s => s.CopyText is not null);
 
     readonly Func<PasteOptions> options;
     readonly Action changed;
     readonly List<(CheckBox Box, Func<PasteOptions, bool> Get)> checks = new();
-    readonly Dictionary<TreeItem, (PasteLayer Layer, RegistryEntry? Type)> rows = new();
-    readonly HashSet<PasteLayer> open = new();
+    readonly Dictionary<TreeItem, (string Layer, RegistryEntry? Type)> rows = new();
+    readonly HashSet<string> open = new(StringComparer.Ordinal);
     List<CopyContent> contents = new();
     MapCopy? shown;
     bool listed;
@@ -161,9 +150,9 @@ public sealed partial class PasteOptionsPanel
     }
 
     // a layer's box: on when it takes every listed type, off when none, half on between; a layer with no types listed shows its switch
-    void SetLayer(TreeItem item, PasteLayer layer, PasteOptions o)
+    void SetLayer(TreeItem item, string layer, PasteOptions o)
     {
-        var listed = contents.Where(c => c.Layer == layer).ToList();
+        var listed = contents.Where(c => c.Section == layer).ToList();
         int taken = listed.Count(c => o.Puts(layer, c.Entry));
         bool on = listed.Count == 0 ? o.Uses(layer) : taken == listed.Count;
         item.SetChecked(0, on);
@@ -178,9 +167,10 @@ public sealed partial class PasteOptionsPanel
         tree.Clear();
         rows.Clear();
         var root = tree.CreateItem();
-        foreach (var (layer, text, section) in Layers)
+        foreach (var s in Layers)
         {
-            var listed = contents.Where(c => c.Layer == layer).ToList();
+            string layer = s.Id, text = s.CopyText!, section = s.Id;
+            var listed = contents.Where(c => c.Section == layer).ToList();
             var item = tree.CreateItem(root);
             item.SetCellMode(0, TreeItem.TreeCellMode.Check);
             item.SetEditable(0, true);
@@ -226,7 +216,7 @@ public sealed partial class PasteOptionsPanel
         if (filling || tree?.GetEdited() is not { } item || !rows.TryGetValue(item, out var row)) return;
         bool on = item.IsChecked(0);
         var o = options();
-        var listed = contents.Where(c => c.Layer == row.Layer).Select(c => c.Entry).ToList();
+        var listed = contents.Where(c => c.Section == row.Layer).Select(c => c.Entry).ToList();
         if (row.Type is not { } type)
         {
             o.Use(row.Layer, on);

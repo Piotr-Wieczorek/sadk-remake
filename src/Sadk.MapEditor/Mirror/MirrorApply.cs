@@ -2,6 +2,7 @@ using Core.Game.Editing;
 using Core.Game.Entities;
 using Core.Game.Map;
 using Core.Game.Navy;
+using Core.MapEditor.Objects;
 using Core.MapEditor.Shaping;
 using Sadk.Engine;
 using Sadk.Engine.Content;
@@ -33,7 +34,7 @@ namespace Core.MapEditor.Mirror;
 /// another part (map-editor.md §3.4) is not copied and is listed.</item>
 /// <item>The start positions: those on a copy's part give way, each copy puts one down where each start position of the source part
 /// lands, and the list is sorted by the players' numbers (<see cref="MirrorCopy.Numbers"/>, <see cref="MirrorRows.Kept"/>).</item>
-/// <item>The buildings, ships and chests of the source part go down with the copies' ground (<see cref="MapCopy.Placed"/>), each
+/// <item>The buildings, ships and chests of the source part go down with the copies' ground (their sections, <see cref="MapCopy.Parts"/>), each
 /// for the player its copy's start position becomes (<see cref="MirrorOwners"/>); one that does not fit, or whose player's tribe has
 /// no such building, is left out and listed.</item>
 /// </list>
@@ -74,10 +75,12 @@ public static class MirrorApply
         if (rows.Harbours)
             foreach (var h in edit.Harbours.ToList())
                 if (copies.Any(c => c.InTarget(h.Cell))) edit.RemoveHarbour(h.Id);
+        var sections = ObjectParts.Sections.All().Where(s => s.CopyText is not null).ToList();
         foreach (var c in copies)
         {
-            Clear(edit, c, o);
-            MapCopy.ClearPlaced(edit, o, c.InTarget);
+            // what the part holds goes, as much as the sections' rules say a mirror's part loses (CopyClear.Whole); not counted
+            MapCopy.Clear(sections, new CopyClear(edit, o, c.Cells.Select(p => p.Target).ToList(), c.Vertices.Select(p => p.Target).ToList(),
+                c.InTarget, whole: true));
             if (cliffs is not null) report.Done += MapCopy.ClearCliffs(edit, cliffs, c.Cells.Select(p => p.Target).ToHashSet());
         }
         var list = rows.Starts && copies.Any(c => c.Numbers is not null) ? MirrorStarts.List(edit, starts, copies, rows, report) : null;
@@ -125,43 +128,6 @@ public static class MirrorApply
         // 5. start positions
         if (list is not null && edit.SetStartPositions(list.Select(s => s.Cell).ToList())) report.Done++;
         return report;
-    }
-
-    // the copy's places cleared of what it brings: the taken types of the layers that are on
-    static void Clear(MapEditing edit, MirrorCopy copy, PasteOptions o)
-    {
-        var world = edit.World;
-        var map = edit.Map;
-        var resources = world.System<ResourceSystem>();
-        var doodads = world.System<DoodadSystem>();
-        var ambients = world.System<AmbientSystem>();
-        var spawns = world.System<SpawnPointSystem>();
-        var registry = world.Registry;
-        bool Takes(RegistryEntry? type) => type is not null && o.Takes(type);
-        foreach (var (t, _) in copy.Cells)
-        {
-            if (o.Deposits && resources.DepositAt(t) is { } d && Takes(d.Type)) edit.Remove(d.Id);
-            if (o.Animals)
-                foreach (var a in resources.AnimalsAt(t).ToList())
-                    if (Takes(a.Type)) edit.Remove(a.Id);
-            if (o.Resources && map.ResourceAt(t) is { Type: not -1 } r
-                && (registry is null || !registry.TryGetById(BaseKinds.Good, r.Type, out var good) || o.Takes(good)))
-                edit.SetResource(t, CellResource.None);
-            if (o.Ambients)
-                for (int guard = 0; guard < 16 && ambients.FindAt(t) is var i and >= 0; guard++)
-                {
-                    if (registry is not null && registry.TryGetById(BaseKinds.Sound, ambients.Ambients[i].Sound, out var sound)
-                        && !o.Takes(sound)) break;
-                    edit.RemoveAmbientAt(t);
-                }
-            if (o.Caves && spawns.FindSpawnAt(t) is { Type: { Definition: SpawnPointTypeDef { Type: SpawnType.Animal } } cave } s
-                && o.Takes(cave)) edit.Remove(s.Id);
-        }
-        if (o.Doodads || o.BlockingDoodads)
-            foreach (var (t, _) in copy.Vertices)
-                // a vertex may hold a doodad of each class (DoodadSystem.FindAt): all of them go, up to one that stays
-                while (doodads.FindAt(t) is { Type: { } type } d && Takes(type)
-                       && (type.Definition is DoodadDef { Blocking: true } ? o.BlockingDoodads : o.Doodads) && edit.Remove(d.Id)) { }
     }
 
     /// <summary>
