@@ -660,7 +660,9 @@ public sealed class SimThreadTests
         var seen = new List<int>();
         int posted = 0;
         var watch = Stopwatch.StartNew();
-        while (host.Clock.Tick < ticks)
+        // Until the ticks are run and enough commands are posted: a fast simulation thread reaches the ticks in fewer
+        // turns of this loop than the random posts need.
+        while (host.Clock.Tick < ticks || posted <= 3)
         {
             Assert.True(watch.Elapsed.TotalMinutes < 10, $"tick {host.Clock.Tick} after ten minutes");
             if (r.Next(4) == 0) Thread.Sleep(r.Next(0, 6));
