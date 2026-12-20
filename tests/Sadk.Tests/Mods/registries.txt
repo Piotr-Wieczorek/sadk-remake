@@ -7,6 +7,12 @@ ship core.game 0
 spawnPoint core.mapeditor 0
 harbour core.mapeditor 0
 shipRoute core.mapeditor 0
+[core.game.gameMenu]
+core.game.gamemenu.save core.game 100
+core.game.gamemenu.load core.game 200
+core.game.gamemenu.options core.game 300
+core.game.gamemenu.mainmenu core.game 400
+core.game.gamemenu.quit core.game 500
 [core.game.hudWidgets]
 selectionPicBG core.game 100
 selectionPicture core.game 110
@@ -58,7 +64,21 @@ core.game.shipRoute core.game 0
 core.game.street core.game 0
 core.game.territoryBuilding core.game 0
 [core.game.matchParts]
-core.game.environment core.game 0
+core.game.feeds core.game 100
+core.game.effects core.game 110
+core.game.audio core.game 200
+core.game.scriptUi core.game 210
+core.game.debugCommands core.game 300
+core.game.camera core.game 310
+core.game.autosave core.game 400
+core.game.quickSave core.game 410
+core.game.session core.game 420
+core.game.build core.game 500
+core.game.settings core.game 600
+core.game.hud core.game 700
+core.game.netInfo core.game 710
+core.game.gameEnd core.game 720
+core.game.environment core.game 800
 [core.game.selectionActions]
 Action_Attack_Begin core.game 0
 Action_Building_Destroy core.game 0
@@ -90,6 +110,12 @@ Action_ShipRoute_StartExpedition core.game 0
 Action_ShipRoute_StopExpedition core.game 0
 Action_Street_Destroy core.game 0
 Action_Upgrade_Cancel core.game 0
+[core.game.typedCommands]
+WhatTheHell core.game 100
+WhatCanEyeSee core.game 200
+DontWantToLose core.game 300
+ThatsANiceView core.game 400
+ItsLikeAJackpot core.game 500
 [core.mainmenu.conditions]
 core.mainmenu.lastsave core.mainmenu 0
 [core.mapeditor.checks]

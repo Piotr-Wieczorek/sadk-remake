@@ -274,7 +274,7 @@ public sealed partial class TutorialPanel : Control
 /// <c>tutorial</c> under the HUD root (<see cref="TutorialPanel"/>), hidden at the start; it takes the map script's tutorial pages
 /// from the match's records.
 /// </summary>
-public sealed class TutorialWidget : IHudWidget
+public sealed class TutorialWidget : IHudWidget, ITutorialHud
 {
     public const string ElementName = "tutorial";
 
@@ -303,7 +303,8 @@ public sealed class TutorialWidget : IHudWidget
             if (f.Chat is { Visible: true } chat) chat.CloseInput();
         });
         // the chat does not open on Enter while the panel is shown (Game::OnKeyDown S 005ec340)
-        if (f.Chat is { } c) c.TutorialShown = () => Panel?.Shown == true;
+        if (f.Need<IChatHud>(ElementName)?.Panel is { } c) c.TutorialShown = () => Panel?.Shown == true;
+        hud.Offer<ITutorialHud>(this);
     }
 
     public void Note(SimEvent e, int tick)
@@ -331,7 +332,7 @@ public sealed class TutorialButtonWidget : IHudWidget
     public void Build(HudWidgetContext hud)
     {
         var f = hud.Frame;
-        hud.Press(() => f.Widget<TutorialWidget>(TutorialWidget.ElementName)?.Panel?.Toggle());
+        hud.Press(() => f.Need<ITutorialHud>(TutorialWidget.ButtonName)?.Panel?.Toggle());
         hud.KeyAction(TutorialPanel.Action);
         // [inferred] over the selection's ring (selectionBorder, a later child of selectionPicture), where the original shows it
         hud.Built?.MoveToFront();

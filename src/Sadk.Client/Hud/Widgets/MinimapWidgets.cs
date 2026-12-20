@@ -8,7 +8,7 @@ namespace Core.Game.Rendering.Hud;
 /// <c>miniMap</c> under the HUD root (<c>Game::SetupHud</c> S 005ed700): the minimap (<see cref="MinimapView"/>, bottom right),
 /// which takes the records' changes (not the build's record) and draws them after a frame's ticks.
 /// </summary>
-public sealed class MinimapWidget : IHudWidget
+public sealed class MinimapWidget : IHudWidget, IMinimapHud
 {
     public const string ElementName = "miniMap";
 
@@ -26,6 +26,7 @@ public sealed class MinimapWidget : IHudWidget
         hud.Frame.AddChild(minimap);
         hud.Frame.AnchorAt(minimap, hud.Element);
         hud.Frame.Keep(ElementName, minimap);
+        hud.Offer<IMinimapHud>(this);
     }
 
     public void Note(SimEvent e, int tick)

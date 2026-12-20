@@ -12,18 +12,20 @@ public sealed class MatchHandlers
     readonly Selection.SacrificeHandlers sacrifice;
     readonly Panels.SettingsHandlers settings;
     readonly Hud.HudHandlers hud;
+    readonly Hud.HudTestHandlers hudTest;
     readonly Hud.Sacrifices.SacrificeBarHandlers sacrificeBar;
     readonly Hud.GameEndHandlers gameEnd;
 
     public MatchHandlers(Selection.SelectionHandlers selection, BuildMode.BuildHandlers build, Selection.SacrificeHandlers sacrifice,
-                         Panels.SettingsHandlers settings, Hud.HudHandlers hud, Hud.Sacrifices.SacrificeBarHandlers sacrificeBar,
-                         Hud.GameEndHandlers gameEnd)
+                         Panels.SettingsHandlers settings, Hud.HudHandlers hud, Hud.HudTestHandlers hudTest,
+                         Hud.Sacrifices.SacrificeBarHandlers sacrificeBar, Hud.GameEndHandlers gameEnd)
     {
         this.selection = selection;
         this.build = build;
         this.sacrifice = sacrifice;
         this.settings = settings;
         this.hud = hud;
+        this.hudTest = hudTest;
         this.sacrificeBar = sacrificeBar;
         this.gameEnd = gameEnd;
     }
@@ -40,9 +42,10 @@ public sealed class MatchHandlers
     public IDisposable BindSettings(Panels.IngameSettingsPanel target) => settings.Panel.Bind(target);
 
     /// <summary>
-    /// The game screen's frame as the target of the frame's and the sacrifice bar's intents.
+    /// The game screen's frame as the target of the frame's, its test clicks' and the sacrifice bar's intents.
     /// </summary>
-    public IDisposable BindHud(Hud.HudFrame target) => Undo.All(hud.Frame.Bind(target), sacrificeBar.Frame.Bind(target));
+    public IDisposable BindHud(Hud.HudFrame target) =>
+        Undo.All(hud.Frame.Bind(target), hudTest.Frame.Bind(target), sacrificeBar.Frame.Bind(target));
 
     /// <summary>
     /// The end-of-game dialogs as the target of <c>core.game.gameend…</c>.

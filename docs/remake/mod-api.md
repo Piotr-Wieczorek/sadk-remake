@@ -353,8 +353,7 @@ global, an input action, a C# event subscription).
   kinds under `EditObjectKinds`, `LogicBase`'s grid flags and `AssetKinds`, `CoreGameSettings.Current`,
   `UserProfile.Current`.
 - Presentation slots (M2).
-- The match's parts and record consumers through the registries (api-24 [in work]); the HUD's services and the in-game
-  menu (api-25 [in work]); the feeds (§5.5).
+- The feeds as entries of the record consumers' registry (§5.5); the match view's own wiring after the parts.
 
 ### M12. Layouts, widgets, intents and looks
 
@@ -606,7 +605,7 @@ reaches the main thread (api-21), questions (api-22), and the consumers of the r
    no expression of the concrete `World` type); a save through the service equal byte for byte to one made before;
    `ModApiBaselineTests` with the breaks; `ModReferenceTests` with SadkMcp's lines gone.
 
-Size M. Depends on api-12 (done) and api-24 [in work], which reshapes `MatchView`'s installers in the same files: after it.
+Size M. Depends on api-12 (done) and api-24 (done), which reshapes `MatchView`'s installers in the same files: after it.
 
 ### 5.3 api-21: what a mod's state streams with
 
@@ -704,7 +703,7 @@ else.
   draws on buildings keeps its own copy from the same events (Archery's flag reads only what `BuildingFlags` hands its
   provider).
 - `MatchView.Apply` hand-wires the base consumers of the record (messages, quests, the HUD's note, the script interface,
-  the feeds, the outcome, the debug commands); api-24 [in work] registers them.
+  the feeds, the outcome, the debug commands); api-24 (done) registers them.
 
 **Target.**
 - **One registry of record consumers** in the match scope, of which the feeds are entries: `RecordConsumers.Registry`
@@ -729,7 +728,7 @@ else.
    mod that inserts a consumer between two base feeds and one that wraps the building source; the registry dump.
 
 Size L (the design said XL with the snapshots; without them it is the split and the services). Depends on api-11 (done)
-and api-24 [in work]: after it, in the same files.
+and api-24 (done): after it, in the same files.
 
 ### 5.6 Components on screen
 
@@ -759,18 +758,18 @@ and api-24 [in work]: after it, in the same files.
 **Steps, files, proof.** The registry and the drawer (`Selection/ComponentSectionsView.cs`, `ComponentViews.cs`); the holder
 in the box's read and the command (`Selection/InfoBox.cs`; `VillageSystem.Components.cs`, where the record carries its
 `Validate` and `Execute`); a test mod with its own row and a player component with a button; the
-registry dump; the command's save and replay round trip. Size M. Depends on api-13 (done), api-24 [in work] for the place
+registry dump; the command's save and replay round trip. Size M. Depends on api-13 (done), api-24 (done) for the place
 of a player's panel.
 
 ### 5.7 Order and dependencies
 
 | Gap | Size | Depends on | Files it owns |
 |---|---|---|---|
-| api-20 | M | api-12 (done), api-24 [in work] | `MatchContext.cs`, `MatchSession.cs`, the save and cinematic parts, `SimHost.cs`, `QueryAnswers.cs`, `ShownWorld.cs`, SadkMcp |
+| api-20 | M | api-12 (done), api-24 (done) | `MatchContext.cs`, `MatchSession.cs`, the save and cinematic parts, `SimHost.cs`, `QueryAnswers.cs`, `ShownWorld.cs`, SadkMcp |
 | api-21 | L | api-13 (done) | `Sadk.ReadModel.Generator`, `ReadModel/`, the settlers' work views, the render-input feeds |
 | api-22 | — | done | (its last door is api-20's `Watch`) |
-| api-23 | L | api-11 (done), api-24 [in work]; the stores of api-21 when both are built | `WorldFeeds.cs`, the feeds, `BuildingLayer.cs`, `StreetLayer.cs` |
-| components on screen | M | api-13 (done), api-24 [in work] | `ComponentSectionsView.cs`, `ComponentViews.cs`, `InfoBox.cs`, `ComponentAction` |
+| api-23 | L | api-11 (done), api-24 (done); the stores of api-21 when both are built | `WorldFeeds.cs`, the feeds, `BuildingLayer.cs`, `StreetLayer.cs` |
+| components on screen | M | api-13 (done), api-24 (done) | `ComponentSectionsView.cs`, `ComponentViews.cs`, `InfoBox.cs`, `ComponentAction` |
 
 api-21 can start now: it touches no file of api-24's lane. api-20, api-23 and the components wait for api-24 to land,
 then run beside each other (their files are disjoint but for `MatchMode.cs`, which api-20 touches only where the context
@@ -839,8 +838,8 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-21 | D | a route per marked view; change streams from the generator; work views as members | L | api-13 | open; §5.3 |
 | api-22 | D | questions for availability, placement, planner, box choice | M | — | done, 395c3631, 2c766e60; the last door with api-20 |
 | api-23 | D | the record consumers' registry with the feeds; feed services | L | api-11, api-24 | open; §5.5 |
-| api-24 | E | every match part and record consumer registered | L | api-11, api-4 | in work |
-| api-25 | E | HUD services, in-game menu, typed commands | M | api-12 | in work |
+| api-24 | E | every match part and record consumer registered | L | api-11, api-4 | done; left: the match view's own wiring after the parts (backlog row) |
+| api-25 | E | HUD services, in-game menu, typed commands | M | api-12 | done |
 | api-26 | E | one layout interpreter: global widget kinds, open widgets, theme data | L | api-11 | partly: a mod's widget kinds (`UiWidgetKinds`, 39f92e88); left the rest (M12) |
 | api-27 | F | operations and events sweep | XL | api-3, api-4 | open |
 | api-28 | F | settlers | L | api-5, api-6 | open (with §5.8 question 5) |

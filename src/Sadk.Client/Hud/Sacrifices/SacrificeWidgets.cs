@@ -7,7 +7,7 @@ namespace Core.Game.Rendering.Hud.Sacrifices;
 /// <c>sacrificePanel</c> under the HUD root after the goods bar (<c>Game::SetupHud</c> S 005ed700): the sacrifice bar top
 /// right (<see cref="SacrificeBar"/>, ingame-ui.md §3.8.9); a click on a bar button selects its building.
 /// </summary>
-public sealed class SacrificeBarWidget : IHudWidget
+public sealed class SacrificeBarWidget : IHudWidget, ISacrificeBarHud
 {
     public const string ElementName = "sacrificePanel";
 
@@ -23,6 +23,7 @@ public sealed class SacrificeBarWidget : IHudWidget
         var build = hud.Build;
         var bar = Bar = new SacrificeBar(hud.Ui, hud.Top("picture"), hud.Element, c.Icons.Goods, host, c.Local);
         bar.BuildingClicked += (id, cursor) => SacrificeBar.SelectBuilding(build, id, cursor);
+        hud.Offer<ISacrificeBarHud>(this);
     }
 }
 
@@ -34,7 +35,7 @@ public sealed class SacrificeBarWidget : IHudWidget
 /// <c>BuildWorld</c> S 00784d40, inside which a load's PostLoad (<c>GameFile_FinishLoad</c> S 005aa1b0 → S 0065f540) raises the
 /// sacrifices' start. The minimap still hears it (S 005eb2e0 forwards to it first).
 /// </summary>
-public sealed class SacrificeEffectWidget : IHudWidget
+public sealed class SacrificeEffectWidget : IHudWidget, ISacrificeEffectHud
 {
     public const string ElementName = "sacrificestartedeffect";
 
@@ -43,7 +44,11 @@ public sealed class SacrificeEffectWidget : IHudWidget
     /// </summary>
     public SacrificeStartedEffect? Effect { get; private set; }
 
-    public void Build(HudWidgetContext hud) => Effect = new SacrificeStartedEffect(hud.Top("picture"), hud.Match.Local);
+    public void Build(HudWidgetContext hud)
+    {
+        Effect = new SacrificeStartedEffect(hud.Top("picture"), hud.Match.Local);
+        hud.Offer<ISacrificeEffectHud>(this);
+    }
 
     public void Note(SimEvent e, int tick)
     {

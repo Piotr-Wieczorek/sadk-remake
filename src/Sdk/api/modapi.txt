@@ -2341,6 +2341,78 @@ static readonly Godot.StringName Core.Game.Rendering.Avatars.AvatarView+Property
 static readonly Godot.StringName Core.Game.Rendering.Avatars.AvatarView+PropertyName.widget
 type class Core.Game.Rendering.Avatars.AvatarView+SignalName : Godot.Control+SignalName
 Core.Game.Rendering.Avatars.AvatarView+SignalName.ctor()
+type static class Core.Game.Rendering.BaseMatchParts
+const System.String Core.Game.Rendering.BaseMatchParts.Audio = "core.game.audio"
+const System.String Core.Game.Rendering.BaseMatchParts.Autosave = "core.game.autosave"
+const System.String Core.Game.Rendering.BaseMatchParts.Build = "core.game.build"
+const System.String Core.Game.Rendering.BaseMatchParts.Camera = "core.game.camera"
+const System.String Core.Game.Rendering.BaseMatchParts.DebugCommands = "core.game.debugCommands"
+const System.String Core.Game.Rendering.BaseMatchParts.Effects = "core.game.effects"
+const System.String Core.Game.Rendering.BaseMatchParts.Environment = "core.game.environment"
+const System.String Core.Game.Rendering.BaseMatchParts.Feeds = "core.game.feeds"
+const System.String Core.Game.Rendering.BaseMatchParts.GameEnd = "core.game.gameEnd"
+const System.String Core.Game.Rendering.BaseMatchParts.Hud = "core.game.hud"
+const System.String Core.Game.Rendering.BaseMatchParts.NetInfo = "core.game.netInfo"
+const System.String Core.Game.Rendering.BaseMatchParts.QuickSave = "core.game.quickSave"
+const System.String Core.Game.Rendering.BaseMatchParts.ScriptUi = "core.game.scriptUi"
+const System.String Core.Game.Rendering.BaseMatchParts.Session = "core.game.session"
+const System.String Core.Game.Rendering.BaseMatchParts.Settings = "core.game.settings"
+static System.IDisposable? Core.Game.Rendering.BaseMatchParts.InstallAudio(Core.Game.Rendering.MatchContext c)
+static System.IDisposable? Core.Game.Rendering.BaseMatchParts.InstallAutosave(Core.Game.Rendering.MatchContext c)
+static System.IDisposable? Core.Game.Rendering.BaseMatchParts.InstallBuild(Core.Game.Rendering.MatchContext c)
+static System.IDisposable? Core.Game.Rendering.BaseMatchParts.InstallCamera(Core.Game.Rendering.MatchContext c)
+static System.IDisposable? Core.Game.Rendering.BaseMatchParts.InstallDebugCommands(Core.Game.Rendering.MatchContext c)
+static System.IDisposable? Core.Game.Rendering.BaseMatchParts.InstallEffects(Core.Game.Rendering.MatchContext c)
+static System.IDisposable? Core.Game.Rendering.BaseMatchParts.InstallFeeds(Core.Game.Rendering.MatchContext c)
+static System.IDisposable? Core.Game.Rendering.BaseMatchParts.InstallGameEnd(Core.Game.Rendering.MatchContext c)
+static System.IDisposable? Core.Game.Rendering.BaseMatchParts.InstallHud(Core.Game.Rendering.MatchContext c)
+static System.IDisposable? Core.Game.Rendering.BaseMatchParts.InstallNetInfo(Core.Game.Rendering.MatchContext c)
+static System.IDisposable? Core.Game.Rendering.BaseMatchParts.InstallQuickSave(Core.Game.Rendering.MatchContext c)
+static System.IDisposable? Core.Game.Rendering.BaseMatchParts.InstallScriptUi(Core.Game.Rendering.MatchContext c)
+static System.IDisposable? Core.Game.Rendering.BaseMatchParts.InstallSession(Core.Game.Rendering.MatchContext c)
+static System.IDisposable? Core.Game.Rendering.BaseMatchParts.InstallSettings(Core.Game.Rendering.MatchContext c)
+static System.Void Core.Game.Rendering.BaseMatchParts.Register(Sadk.Engine.Mods.Registrar to)
+type static class Core.Game.Rendering.BaseMatchParts+Order
+const System.Int32 Core.Game.Rendering.BaseMatchParts+Order.Audio = 200
+const System.Int32 Core.Game.Rendering.BaseMatchParts+Order.Autosave = 400
+const System.Int32 Core.Game.Rendering.BaseMatchParts+Order.Build = 500
+const System.Int32 Core.Game.Rendering.BaseMatchParts+Order.Camera = 310
+const System.Int32 Core.Game.Rendering.BaseMatchParts+Order.DebugCommands = 300
+const System.Int32 Core.Game.Rendering.BaseMatchParts+Order.Effects = 110
+const System.Int32 Core.Game.Rendering.BaseMatchParts+Order.Environment = 800
+const System.Int32 Core.Game.Rendering.BaseMatchParts+Order.Feeds = 100
+const System.Int32 Core.Game.Rendering.BaseMatchParts+Order.GameEnd = 720
+const System.Int32 Core.Game.Rendering.BaseMatchParts+Order.Hud = 700
+const System.Int32 Core.Game.Rendering.BaseMatchParts+Order.NetInfo = 710
+const System.Int32 Core.Game.Rendering.BaseMatchParts+Order.QuickSave = 410
+const System.Int32 Core.Game.Rendering.BaseMatchParts+Order.ScriptUi = 210
+const System.Int32 Core.Game.Rendering.BaseMatchParts+Order.Session = 420
+const System.Int32 Core.Game.Rendering.BaseMatchParts+Order.Settings = 600
+type static class Core.Game.Rendering.BaseRecordConsumers
+const System.String Core.Game.Rendering.BaseRecordConsumers.Answers = "core.game.answers"
+const System.String Core.Game.Rendering.BaseRecordConsumers.Build = "core.game.build"
+const System.String Core.Game.Rendering.BaseRecordConsumers.DebugCommands = "core.game.debugCommands"
+const System.String Core.Game.Rendering.BaseRecordConsumers.Feeds = "core.game.feeds"
+const System.String Core.Game.Rendering.BaseRecordConsumers.Hud = "core.game.hud"
+const System.String Core.Game.Rendering.BaseRecordConsumers.MapChanges = "core.game.mapChanges"
+const System.String Core.Game.Rendering.BaseRecordConsumers.Messages = "core.game.messages"
+const System.String Core.Game.Rendering.BaseRecordConsumers.Outcome = "core.game.outcome"
+const System.String Core.Game.Rendering.BaseRecordConsumers.Quests = "core.game.quests"
+const System.String Core.Game.Rendering.BaseRecordConsumers.ScriptUi = "core.game.scriptUi"
+type static class Core.Game.Rendering.BaseRecordConsumers+FrameOrder
+const System.Int32 Core.Game.Rendering.BaseRecordConsumers+FrameOrder.Answers = 100
+const System.Int32 Core.Game.Rendering.BaseRecordConsumers+FrameOrder.Hud = 300
+const System.Int32 Core.Game.Rendering.BaseRecordConsumers+FrameOrder.MapChanges = 200
+type static class Core.Game.Rendering.BaseRecordConsumers+Order
+const System.Int32 Core.Game.Rendering.BaseRecordConsumers+Order.Build = 900
+const System.Int32 Core.Game.Rendering.BaseRecordConsumers+Order.DebugCommands = 800
+const System.Int32 Core.Game.Rendering.BaseRecordConsumers+Order.Feeds = 600
+const System.Int32 Core.Game.Rendering.BaseRecordConsumers+Order.Hud = 400
+const System.Int32 Core.Game.Rendering.BaseRecordConsumers+Order.MapChanges = 100
+const System.Int32 Core.Game.Rendering.BaseRecordConsumers+Order.Messages = 200
+const System.Int32 Core.Game.Rendering.BaseRecordConsumers+Order.Outcome = 700
+const System.Int32 Core.Game.Rendering.BaseRecordConsumers+Order.Quests = 300
+const System.Int32 Core.Game.Rendering.BaseRecordConsumers+Order.ScriptUi = 500
 System.Void Core.Game.Rendering.Borders.BorderLayer.Clear()
 System.Void Core.Game.Rendering.Borders.BorderLayer.Frame(System.Double delta)
 System.Void Core.Game.Rendering.Borders.BorderLayer.Report(System.Collections.Generic.List<System.String> lines)
@@ -2684,10 +2756,45 @@ static readonly Godot.StringName Core.Game.Rendering.Hud.BookDialog+PropertyName
 type class Core.Game.Rendering.Hud.BookDialog+SignalName : Godot.Control+SignalName
 Core.Game.Rendering.Hud.BookDialog+SignalName.ctor()
 System.Void Core.Game.Rendering.Hud.ChatWidget.Build(Core.Game.Rendering.Hud.HudWidgetContext hud)
+type static class Core.Game.Rendering.Hud.GameMenu
+const System.String Core.Game.Rendering.Hud.GameMenu.Load = "core.game.gamemenu.load"
+const System.String Core.Game.Rendering.Hud.GameMenu.MainMenu = "core.game.gamemenu.mainmenu"
+const System.String Core.Game.Rendering.Hud.GameMenu.Options = "core.game.gamemenu.options"
+const System.String Core.Game.Rendering.Hud.GameMenu.Quit = "core.game.gamemenu.quit"
+const System.String Core.Game.Rendering.Hud.GameMenu.Save = "core.game.gamemenu.save"
+static System.Collections.Generic.IReadOnlyList<Core.Game.Rendering.Hud.GameMenuItem> Core.Game.Rendering.Hud.GameMenu.Offered(Sadk.Engine.Mods.Registry<Core.Game.Rendering.Hud.GameMenuEntry> registry, System.Collections.Generic.IReadOnlyList<System.String> layout, Core.Game.Rendering.Hud.GameMenuState state)
+static System.Void Core.Game.Rendering.Hud.GameMenu.Register(Sadk.Engine.Mods.Registrar to)
+static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Rendering.Hud.GameMenuEntry> Core.Game.Rendering.Hud.GameMenu.Registry
+type static class Core.Game.Rendering.Hud.GameMenu+Order
+const System.Int32 Core.Game.Rendering.Hud.GameMenu+Order.Load = 200
+const System.Int32 Core.Game.Rendering.Hud.GameMenu+Order.MainMenu = 400
+const System.Int32 Core.Game.Rendering.Hud.GameMenu+Order.Options = 300
+const System.Int32 Core.Game.Rendering.Hud.GameMenu+Order.Quit = 500
+const System.Int32 Core.Game.Rendering.Hud.GameMenu+Order.Save = 100
+type sealed record Core.Game.Rendering.Hud.GameMenuEntry : System.IEquatable<Core.Game.Rendering.Hud.GameMenuEntry>
+Core.Game.Rendering.Hud.GameMenuEntry.ctor(System.String Intent)
+System.Func<Core.Game.Rendering.Hud.GameMenuState, System.Boolean>? Core.Game.Rendering.Hud.GameMenuEntry.EnabledWhen { get; init; }
+System.Func<Core.Game.Rendering.Hud.GameMenuState, System.Boolean>? Core.Game.Rendering.Hud.GameMenuEntry.OfferedWhen { get; init; }
+System.Int32? Core.Game.Rendering.Hud.GameMenuEntry.LayoutString { get; init; }
+System.String Core.Game.Rendering.Hud.GameMenuEntry.Intent { get; init; }
+System.String? Core.Game.Rendering.Hud.GameMenuEntry.Text { get; init; }
+type record struct Core.Game.Rendering.Hud.GameMenuItem : System.IEquatable<Core.Game.Rendering.Hud.GameMenuItem>
+Core.Game.Rendering.Hud.GameMenuItem.ctor(System.String Name, System.String Text, System.Boolean Enabled, System.String Intent)
+System.Boolean Core.Game.Rendering.Hud.GameMenuItem.Enabled { get; init; }
+System.String Core.Game.Rendering.Hud.GameMenuItem.Intent { get; init; }
+System.String Core.Game.Rendering.Hud.GameMenuItem.Name { get; init; }
+System.String Core.Game.Rendering.Hud.GameMenuItem.Text { get; init; }
+type sealed record Core.Game.Rendering.Hud.GameMenuState : System.IEquatable<Core.Game.Rendering.Hud.GameMenuState>
+Core.Game.Rendering.Hud.GameMenuState.ctor(System.Boolean Offline, System.Boolean HostsNetworkMatch, Core.Game.Rendering.MatchContext? Match = null)
+Core.Game.Rendering.MatchContext? Core.Game.Rendering.Hud.GameMenuState.Match { get; init; }
+System.Boolean Core.Game.Rendering.Hud.GameMenuState.HostsNetworkMatch { get; init; }
+System.Boolean Core.Game.Rendering.Hud.GameMenuState.Offline { get; init; }
 System.Void Core.Game.Rendering.Hud.GameMenuWidget.Build(Core.Game.Rendering.Hud.HudWidgetContext hud)
+System.Void Core.Game.Rendering.Hud.GameMenuWidget.Refresh()
 System.Void Core.Game.Rendering.Hud.GoodsBarWidget.Build(Core.Game.Rendering.Hud.HudWidgetContext hud)
 System.Void Core.Game.Rendering.Hud.HudButtonWidget.Build(Core.Game.Rendering.Hud.HudWidgetContext hud)
 Sadk.Engine.Mods.ServiceContainer Core.Game.Rendering.Hud.HudFrame.Services { get; }
+T? Core.Game.Rendering.Hud.HudFrame.Need<T>(System.String who)
 type static class Core.Game.Rendering.Hud.HudServices
 static readonly Sadk.Engine.Mods.RegistryKey<Sadk.Engine.Mods.ScopeService<Core.Game.Rendering.Hud.HudFrame>> Core.Game.Rendering.Hud.HudServices.Registry
 type sealed class Core.Game.Rendering.Hud.HudWidgetAttribute : Sadk.Engine.Mods.RegistryEntryAttribute
@@ -2705,17 +2812,53 @@ Sadk.Presentation.Ui.UiElement Core.Game.Rendering.Hud.HudWidgetContext.Element 
 System.String Core.Game.Rendering.Hud.HudWidgetContext.Name { get; }
 System.Void Core.Game.Rendering.Hud.HudWidgetContext.Disable()
 System.Void Core.Game.Rendering.Hud.HudWidgetContext.KeyAction(System.String action)
+System.Void Core.Game.Rendering.Hud.HudWidgetContext.Offer<T>(T service)
 System.Void Core.Game.Rendering.Hud.HudWidgetContext.Press(System.Action pressed)
 type static class Core.Game.Rendering.Hud.HudWidgets
 static System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, Core.Game.Rendering.Hud.IHudWidget>> Core.Game.Rendering.Hud.HudWidgets.CreateAll()
 static System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.Int32>> Core.Game.Rendering.Hud.HudWidgets.Registered { get; }
 static readonly Sadk.Engine.Mods.RegistryKey<System.Func<Core.Game.Rendering.Hud.IHudWidget>> Core.Game.Rendering.Hud.HudWidgets.Registry
+type interface Core.Game.Rendering.Hud.IChatHud
+Core.Game.Rendering.Hud.ChatPanel? Core.Game.Rendering.Hud.IChatHud.Panel { get; }
+type interface Core.Game.Rendering.Hud.IGameMenuHud
+Core.Game.Rendering.Hud.HudDropDown? Core.Game.Rendering.Hud.IGameMenuHud.DropDown { get; }
+Core.Game.Rendering.Hud.LoadSavePanel? Core.Game.Rendering.Hud.IGameMenuHud.LoadPanel { get; }
+Core.Game.Rendering.Hud.LoadSavePanel? Core.Game.Rendering.Hud.IGameMenuHud.SavePanel { get; }
+Core.Game.Rendering.Hud.Requester? Core.Game.Rendering.Hud.IGameMenuHud.Requester { get; }
+System.Collections.Generic.IReadOnlyList<System.String> Core.Game.Rendering.Hud.IGameMenuHud.Offered { get; }
+System.Void Core.Game.Rendering.Hud.IGameMenuHud.Refresh()
+type interface Core.Game.Rendering.Hud.IGoodsBarHud
+Core.Game.Rendering.Hud.GoodsBar? Core.Game.Rendering.Hud.IGoodsBarHud.Bar { get; }
 type interface Core.Game.Rendering.Hud.IHudWidget
 System.Void Core.Game.Rendering.Hud.IHudWidget.Build(Core.Game.Rendering.Hud.HudWidgetContext hud)
 default System.Boolean Core.Game.Rendering.Hud.IHudWidget.Key(Godot.InputEvent e)
 default System.Void Core.Game.Rendering.Hud.IHudWidget.Flush()
 default System.Void Core.Game.Rendering.Hud.IHudWidget.Note(Sadk.Engine.Simulation.SimEvent e, System.Int32 tick)
 default System.Void Core.Game.Rendering.Hud.IHudWidget.Process(System.Double delta)
+type interface Core.Game.Rendering.Hud.IMessageFilterHud
+Core.Game.Rendering.Hud.HudDropDown? Core.Game.Rendering.Hud.IMessageFilterHud.DropDown { get; }
+type interface Core.Game.Rendering.Hud.IMessagesHud
+Core.Game.Rendering.Messages.MessageListView? Core.Game.Rendering.Hud.IMessagesHud.View { get; }
+type interface Core.Game.Rendering.Hud.IMinimapHud
+Core.Game.Rendering.Minimap.MinimapView? Core.Game.Rendering.Hud.IMinimapHud.View { get; }
+type interface Core.Game.Rendering.Hud.IQuestLinesHud
+Core.Game.Rendering.Hud.QuestInfoPanel? Core.Game.Rendering.Hud.IQuestLinesHud.Panel { get; }
+type interface Core.Game.Rendering.Hud.IQuestLogHud
+Core.Game.Rendering.Hud.QuestLogPanel? Core.Game.Rendering.Hud.IQuestLogHud.Panel { get; }
+System.Void Core.Game.Rendering.Hud.IQuestLogHud.Toggle()
+type interface Core.Game.Rendering.Hud.ISacrificeBarHud
+Core.Game.Rendering.Hud.Sacrifices.SacrificeBar? Core.Game.Rendering.Hud.ISacrificeBarHud.Bar { get; }
+type interface Core.Game.Rendering.Hud.ISacrificeEffectHud
+Core.Game.Rendering.Hud.Sacrifices.SacrificeStartedEffect? Core.Game.Rendering.Hud.ISacrificeEffectHud.Effect { get; }
+type interface Core.Game.Rendering.Hud.ISacrificeTargetsHud
+Core.Game.Rendering.Hud.SacrificeTargetPanel? Core.Game.Rendering.Hud.ISacrificeTargetsHud.Panel { get; }
+System.Void Core.Game.Rendering.Hud.ISacrificeTargetsHud.Open(Sadk.Engine.Simulation.EntityId site)
+type interface Core.Game.Rendering.Hud.ISelectionPictureHud
+Core.Game.Rendering.Hud.SelectionPreview? Core.Game.Rendering.Hud.ISelectionPictureHud.Render { get; }
+type interface Core.Game.Rendering.Hud.IStatisticsHud
+Core.Game.Rendering.Hud.StatisticsPanel? Core.Game.Rendering.Hud.IStatisticsHud.Panel { get; }
+type interface Core.Game.Rendering.Hud.ITutorialHud
+Core.Game.Rendering.Hud.TutorialPanel? Core.Game.Rendering.Hud.ITutorialHud.Panel { get; }
 override System.Void Core.Game.Rendering.Hud.LoadGameOverlay.Closed()
 protected override System.Object? Core.Game.Rendering.Hud.LoadGameOverlay.Open(Core.Game.Rendering.Hud.LoadGameParams p)
 System.Void Core.Game.Rendering.Hud.MessageFilterWidget.Build(Core.Game.Rendering.Hud.HudWidgetContext hud)
@@ -2728,9 +2871,11 @@ System.Boolean Core.Game.Rendering.Hud.OptionsButtonWidget.Key(Godot.InputEvent 
 System.Void Core.Game.Rendering.Hud.OptionsButtonWidget.Build(Core.Game.Rendering.Hud.HudWidgetContext hud)
 System.Void Core.Game.Rendering.Hud.QuestLinesWidget.Build(Core.Game.Rendering.Hud.HudWidgetContext hud)
 System.Void Core.Game.Rendering.Hud.QuestLogWidget.Build(Core.Game.Rendering.Hud.HudWidgetContext hud)
+System.Void Core.Game.Rendering.Hud.QuestLogWidget.Toggle()
 System.Boolean Core.Game.Rendering.Hud.QuestsButtonWidget.Key(Godot.InputEvent e)
 System.Void Core.Game.Rendering.Hud.QuestsButtonWidget.Build(Core.Game.Rendering.Hud.HudWidgetContext hud)
 System.Void Core.Game.Rendering.Hud.SacrificeTargetsWidget.Build(Core.Game.Rendering.Hud.HudWidgetContext hud)
+System.Void Core.Game.Rendering.Hud.SacrificeTargetsWidget.Open(Sadk.Engine.Simulation.EntityId site)
 type sealed class Core.Game.Rendering.Hud.Sacrifices.SacrificeBarFrame
 Core.Game.Rendering.Hud.Sacrifices.SacrificeBarFrame.ctor()
 System.Boolean Core.Game.Rendering.Hud.Sacrifices.SacrificeBarFrame.Visible { get; }
@@ -2876,6 +3021,22 @@ Core.Game.Rendering.Hud.TutorialPanel+SignalName.ctor()
 System.Boolean Core.Game.Rendering.Hud.TutorialWidget.Key(Godot.InputEvent e)
 System.Void Core.Game.Rendering.Hud.TutorialWidget.Build(Core.Game.Rendering.Hud.HudWidgetContext hud)
 System.Void Core.Game.Rendering.Hud.TutorialWidget.Note(Sadk.Engine.Simulation.SimEvent e, System.Int32 tick)
+type sealed record Core.Game.Rendering.Hud.TypedCommandContext : System.IEquatable<Core.Game.Rendering.Hud.TypedCommandContext>
+Core.Game.Rendering.Hud.TypedCommandContext.ctor(System.String Line, System.Action<Sadk.Engine.Simulation.IGameCommand> Submit, Sadk.Engine.Mods.ServiceContainer Services)
+Sadk.Engine.Mods.ServiceContainer Core.Game.Rendering.Hud.TypedCommandContext.Services { get; init; }
+System.Action<Sadk.Engine.Simulation.IGameCommand> Core.Game.Rendering.Hud.TypedCommandContext.Submit { get; init; }
+System.String Core.Game.Rendering.Hud.TypedCommandContext.Line { get; init; }
+type static class Core.Game.Rendering.Hud.TypedCommands
+const System.Int32 Core.Game.Rendering.Hud.TypedCommands.WhatTheHellSpeed = 20
+const System.String Core.Game.Rendering.Hud.TypedCommands.DontWantToLose = "DontWantToLose"
+const System.String Core.Game.Rendering.Hud.TypedCommands.ItsLikeAJackpot = "ItsLikeAJackpot"
+const System.String Core.Game.Rendering.Hud.TypedCommands.ThatsANiceView = "ThatsANiceView"
+const System.String Core.Game.Rendering.Hud.TypedCommands.WhatCanEyeSee = "WhatCanEyeSee"
+const System.String Core.Game.Rendering.Hud.TypedCommands.WhatTheHell = "WhatTheHell"
+static System.Boolean Core.Game.Rendering.Hud.TypedCommands.Run(Sadk.Engine.Mods.Registry<System.Action<Core.Game.Rendering.Hud.TypedCommandContext>> registry, Core.Game.Rendering.Hud.TypedCommandContext c)
+static System.Collections.Generic.IReadOnlyList<System.String> Core.Game.Rendering.Hud.TypedCommands.Lines(Sadk.Engine.Mods.Registry<System.Action<Core.Game.Rendering.Hud.TypedCommandContext>> registry)
+static System.Void Core.Game.Rendering.Hud.TypedCommands.Register(Sadk.Engine.Mods.Registrar to)
+static readonly Sadk.Engine.Mods.RegistryKey<System.Action<Core.Game.Rendering.Hud.TypedCommandContext>> Core.Game.Rendering.Hud.TypedCommands.Registry
 type interface Core.Game.Rendering.IMapEnvironment
 Core.Game.Rendering.ExtraValues Core.Game.Rendering.IMapEnvironment.Extras { get; }
 System.Boolean Core.Game.Rendering.IMapEnvironment.ShowAll { get; }
@@ -2883,6 +3044,11 @@ System.Func<System.Double>? Core.Game.Rendering.IMapEnvironment.Clock { get; set
 System.UInt64 Core.Game.Rendering.IMapEnvironment.WeatherSeed { get; set; }
 type interface Core.Game.Rendering.IMapLayer : Sadk.Presentation.Rendering.IWorldLayer
 System.Void Core.Game.Rendering.IMapLayer.Show(Core.Game.Rendering.MapRenderer renderer, Core.Game.Rendering.MapData map)
+type interface Core.Game.Rendering.IMatchCamera
+System.Void Core.Game.Rendering.IMatchCamera.ToggleFreeFlight()
+type interface Core.Game.Rendering.IMatchOutcome
+System.Boolean Core.Game.Rendering.IMatchOutcome.Ended { get; }
+System.Void Core.Game.Rendering.IMatchOutcome.CompleteLocally()
 type record struct Core.Game.Rendering.InfoMaps.BuildingOverlayContent : System.IEquatable<Core.Game.Rendering.InfoMaps.BuildingOverlayContent>
 Core.Game.Rendering.InfoMaps.BuildingOverlayContent.ctor(Core.Game.Rendering.InfoMaps.BuildingOverlayInput Input, System.Int32 GoodsStart, System.Int32 GoodsCount)
 Core.Game.Rendering.InfoMaps.BuildingOverlayInput Core.Game.Rendering.InfoMaps.BuildingOverlayContent.Input { get; init; }
@@ -2989,6 +3155,7 @@ protected override System.Object? Core.Game.Rendering.MapViewMode.Enter(Core.Gam
 Core.Game.Rendering.MapFacts Core.Game.Rendering.MatchContext.MapInfo { get; init; }
 Core.Game.Rendering.MapGeometry Core.Game.Rendering.MatchContext.Geometry { get; }
 Core.Game.Rendering.MapRenderer Core.Game.Rendering.MatchContext.Renderer { get; init; }
+Core.Game.Rendering.MatchEvents Core.Game.Rendering.MatchContext.Events { get; init; }
 Core.Game.Rendering.MatchView Core.Game.Rendering.MatchContext.View { get; init; }
 Core.Game.Rendering.PlayerRoster Core.Game.Rendering.MatchContext.Players { get; init; }
 Sadk.Engine.Intents.IntentEmitter Core.Game.Rendering.MatchContext.Intents { get; init; }
@@ -3002,13 +3169,22 @@ System.Void Core.Game.Rendering.MatchContext.Ask<TResult>(Sadk.Engine.Simulation
 System.Void Core.Game.Rendering.MatchContext.Ask<TResult>(System.Func<Sadk.Engine.Simulation.IWorldView, TResult?> read, System.Action<TResult?> then)
 type sealed class Core.Game.Rendering.MatchEvents
 Core.Game.Rendering.MatchEvents.ctor()
+Core.Game.Rendering.MatchEvents.ctor(Sadk.Engine.Mods.RegistrySet scope)
+Sadk.Engine.Mods.RegistrySet Core.Game.Rendering.MatchEvents.Scope { get; }
+System.Action<System.String> Core.Game.Rendering.MatchEvents.Log { get; init; }
 System.IDisposable Core.Game.Rendering.MatchEvents.On<T>(System.Action<T> handler)
+System.IDisposable Core.Game.Rendering.MatchEvents.OnFrame(System.String name, System.Action<Sadk.Session.FrameTicks> handler, System.String owner, System.Int32? order = null, System.String? after = null, System.String? before = null)
 System.IDisposable Core.Game.Rendering.MatchEvents.OnRecord(System.Action<Sadk.Session.TickRecord> handler)
+System.IDisposable Core.Game.Rendering.MatchEvents.OnRecord(System.String name, System.Action<Sadk.Session.TickRecord> handler, System.String owner, System.Int32? order = null, System.String? after = null, System.String? before = null)
 System.Int32 Core.Game.Rendering.MatchEvents.Tick { get; }
 System.Void Core.Game.Rendering.MatchEvents.Publish(Sadk.Session.TickRecord record)
+System.Void Core.Game.Rendering.MatchEvents.PublishFrame(Sadk.Session.FrameTicks frame)
+static readonly Sadk.Engine.Mods.RegistryKey<System.Action<Sadk.Session.FrameTicks>> Core.Game.Rendering.MatchEvents.Frames
+static readonly Sadk.Engine.Mods.RegistryKey<System.Action<Sadk.Session.TickRecord>> Core.Game.Rendering.MatchEvents.Records
 Sadk.Engine.Intents.MapUse? Core.Game.Rendering.MatchMode.MapOf(Sadk.Engine.Intents.Intent args)
 override System.Void Core.Game.Rendering.MatchMode.Exit()
 protected override System.Object? Core.Game.Rendering.MatchMode.Enter(Core.Game.Rendering.MatchParams p)
+System.Void Core.Game.Rendering.MatchOutcome.CompleteLocally()
 type static class Core.Game.Rendering.MatchParts
 static System.Collections.Generic.IReadOnlyList<System.String> Core.Game.Rendering.MatchParts.Registered { get; }
 static System.Int32 Core.Game.Rendering.MatchParts.DefaultOrder { get; }
@@ -3023,6 +3199,7 @@ System.IDisposable Core.Game.Rendering.MatchView.TakeCamera(System.Object owner)
 System.Object? Core.Game.Rendering.MatchView.CameraOwner { get; }
 System.Void Core.Game.Rendering.MatchView.PlayCutscene(Core.Game.Rendering.Cinematics.CutscenePath path)
 System.Void Core.Game.Rendering.MatchView.StopCutscene()
+System.Void Core.Game.Rendering.MatchView.ToggleFreeFlight()
 event System.Action<System.Boolean>? Core.Game.Rendering.MatchView.HudChanged
 event System.Action? Core.Game.Rendering.MatchView.HudRevealed
 type record struct Core.Game.Rendering.Minimap.MinimapBuilding : System.IEquatable<Core.Game.Rendering.Minimap.MinimapBuilding>

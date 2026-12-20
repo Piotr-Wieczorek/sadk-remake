@@ -85,8 +85,6 @@ public sealed class RendererMod : IClientMod
         to.Register(MapLayers.Registry, "core.game.environment", () => new MapEnvironmentLayer(), 100);
         // the map's weather around the camera, after the environment that blends it (renderer.md §11.3)
         to.Register(MapLayers.Registry, "core.game.weather", () => new Weather.WeatherLayer(), 110);
-        // the match's clock and weather seed for the map's day and weather
-        to.Register(MatchParts.Registry, MatchEnvironment.PartName, MatchEnvironment.Install, 0);
         to.Register(MapLayers.Registry, "core.game.terrain", () => new Terrain.TerrainLayer(), 200);
         // after the terrain, which sets the surface it bakes; before the objects and buildings, which report their occluders
         to.Register(MapLayers.Registry, "core.game.occlusion", () => new Terrain.GroundOcclusionLayer(), 210);
@@ -111,6 +109,11 @@ public sealed class RendererMod : IClientMod
         Selection.GameActions.Register(to);
         // the game screen's HUD widgets by their layout elements (Game::SetupHud S 005ed700)
         Hud.BaseHudWidgets.Register(to);
+        // the match's parts (the feeds, the audio, the session, the build mode, the HUD, the end of the game, the map's day and
+        // weather, …) in the order the match installs them
+        BaseMatchParts.Register(to);
+        Hud.GameMenu.Register(to);
+        Hud.TypedCommands.Register(to);
     }
 
     static void Global(ModContext ctx, string name, RenderingServer.GlobalShaderParameterType type, Variant value) =>

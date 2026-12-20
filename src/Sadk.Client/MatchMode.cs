@@ -178,22 +178,16 @@ public sealed record MatchParams(string? Map = null, string? Slots = null, int R
 /// the world and, with <c>debug</c>, the build's report and the debug panel that shows the session (hidden otherwise). Each
 /// published tick record goes to the map objects in order.
 /// <para>
-/// The view is the composition of the match's parts (<see cref="Load"/>): its own nodes (the renderer, the HUD's layer and
-/// root, the debug box, the back button) and the camera, then the installed parts, each made from the shared
-/// <see cref="MatchContext"/> and undone by <see cref="Close"/> in the reverse order of installation: the game screen's
-/// begin (<see cref="CurrentMatch.Begin"/>) and the message archive, the renderer's feeds (<see cref="WorldFeeds"/>), the
-/// audio, the session, the build mode, the settings panel, the HUD (<see cref="MatchHud"/>) and the end-of-game dialogs.
-/// </para>
-/// <para>
-/// The order of installation is load-bearing where the parts share the tree or a feed: the HUD's root keeps its children in
-/// the order they come (the debug box, the back button, the debug panel, the session's node, the build menu, the info box,
-/// the action panel, the world tooltip, the settings panel, the end-of-game dialogs; the build mode's world pictures and then
-/// the frame are moved to the back), which is the order they draw and take the mouse in; the session's records reach the view
-/// first (<see cref="Apply"/>) and the build mode after it; the feeds are wired before the build mode reads their ship feed,
-/// and the build mode before the HUD shows its selection.
+/// The view builds the match's context (<see cref="Load"/>): its own nodes (the renderer, the HUD's layer and root, the debug
+/// box, the back button), the world and its host, the players, the questions, the shown map, the match's scope of registries
+/// and the <see cref="MatchContext"/> with the context's own record consumers (the messages, the quests, the map script's
+/// requests; the players' rows and the answers after a frame). Then it installs every registered match part
+/// (<see cref="MatchParts"/>; the base game's are <see cref="BaseMatchParts"/>) in order, each with the context, and
+/// <see cref="Close"/> undoes them, and the context, in the reverse order. A record goes to its consumers through the match's
+/// events (<see cref="MatchEvents"/>, <see cref="BaseRecordConsumers"/>), in their order.
 /// </para>
 /// </summary>
-public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingView
+public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingView, IMatchCamera
 {
     MapRenderer renderer = null!;
 
@@ -219,8 +213,9 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
     WorldFeeds feeds = null!;
     readonly List<string> summary = new();
     MapViewStats? stats;
-    MatchDebugCommands? debugCommands;
     ISimHost? host;
+    // the match's context, once built
+    MatchContext? context;
 
     /// <summary>
     /// The launch option <c>--stats</c> (after Godot's <c>--</c>): every match runs as with <c>stats=true</c>, a free game started
@@ -274,9 +269,9 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
     // the map script's requests the presentation shows (texts in the message list, cinematics skipped)
     ScriptUiPresenter? scriptUi;
     Sadk.Engine.Text.TextService? mapTexts;
-    MatchHud? hud;
     CanvasLayer? hudLayer;
     PanelContainer? debugBox;
+    Button? back;
     bool showDebug;
     float tickSeconds = 0.1f;
     // the world's build on its worker thread (Load), and whether the match was closed
@@ -320,7 +315,7 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
     /// </summary>
     IEnumerable<LoadStep> Load(RenderContext rc, ModContext ctx, IntentEmitter intents, string? mapPath, MatchParams p, ActiveNetworkMatch? activeNet)
     {
-        if (activeNet is not null) installs.Add(activeNet);
+        if (activeNet is not null) installs.Add(activeNet, "network");
         network = activeNet;
         yield return LoadStages.Scene;
         renderer = new MapRenderer(rc, rc.Settings);
@@ -331,10 +326,10 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             renderer.Clear();
             map?.Dispose();
             map = null;
-        });
+        }, "renderer");
         feeds = new WorldFeeds(PlayerPalette(rc));
         loadPath = p.Load is { Length: > 0 } saveFile ? saveFile : null;
-        var (ui, back) = BuildScreen(intents, p);
+        var ui = BuildScreen(intents, p);
         if (mapPath is null && p.Load is not { Length: > 0 }) { report.Text = "!core.game.match.nomap"; yield break; }
         report.AutoTranslateMode = AutoTranslateModeEnum.Disabled;      // the report is data, not text keys
 
@@ -373,7 +368,7 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             activeNet.Session.CheckParts = world.CheckParts;
             transport = activeNet.Session;
             var chat = new NetChat(activeNet.Session);
-            installs.Add(chat);
+            installs.Add(chat, "chat");
             netChat = chat;
         }
         else
@@ -405,7 +400,7 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         // the players and the map's info as the main thread reads them from here on (sim-boundary.md §4.4): read now, at the
         // set-up, and the players kept by a standing question once the simulation runs on its own thread
         players = new PlayerRoster(world);
-        installs.Add(players);
+        installs.Add(players, "players");
         var mapInfo = MapFacts.Of(world, PlayerTable.SlotCount);
         questions = new Questions(() => host, () => running.Shown);
         scriptUi = new ScriptUiPresenter(messages, c => running.Submit(c).Queued, local);
@@ -430,9 +425,9 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         tickSeconds = (float)running.Clock.TickInterval;
         // the game screen opens with the world (its end, undone late, comes after the parts installed below are gone)
         match.Begin(running, mapInfo);
-        installs.Add(() => match.End(running));
-        installs.Add(match.MessageArchive.Bind(new Messages.LocalMessageArchive(messages, local)));
-        installs.Add(match.View.Bind(this));
+        installs.Add(() => match.End(running), "begin");
+        installs.Add(match.MessageArchive.Bind(new Messages.LocalMessageArchive(messages, local)), "messageArchive");
+        installs.Add(match.View.Bind(this), "viewBinding");
         Summarise(loaded, world);
         // the players' colours for flags and borders, known before their events reach the renderer
         var colours = new PlayerColours(global::Core.Game.Rendering.PlayerPalette.Of(rc));
@@ -465,11 +460,20 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
                 foreach (var _ in itemLayer.Prepare())
                     if (++prepared % PreparedPerFrame == 0) yield return new LoadStep(LoadStages.Characters.Key, 0f);
         }
+        // the quest log's slots as the world has them now (the victory code's slot 0 is filled before the first record); later
+        // changes come with the records (QuestChanged)
+        if (world.View<IMapScriptView>() is { } questScript)
+            foreach (var quest in questScript.Quests) quests.Note(quest, world.Tick);
+        // a loaded save made with mods that are off now: the message list says which (the match runs on without them), after
+        // the save's own list has come back (MessagesLoaded, which replaces the list)
+        if (p.Load is { Length: > 0 }) NoteLoad(loaded, world.MissingMods, world.ChangedMods);
+        else if (loaded.Content.LeftOut(world) is { Count: > 0 } left) loadNotes.Add((LeftOutKey, string.Join(", ", left.Select(r => r.Text))));
+        startCell = mapInfo.StartOf(local) ?? MapPos.None;
         // the match's scope of registries: what is registered from here on goes with the match (mods.md §14.5)
         var scope = Sadk.Presentation.PresentationCatalog.OpenScope(Sadk.Presentation.PresentationCatalog.Match);
-        installs.Add(scope);
+        installs.Add(scope, "scope");
         // what the parts installed from here on share
-        var c = new MatchContext
+        var c = context = new MatchContext
         {
             Registries = scope.Registries,
             Render = rc, Intents = intents, Params = p, View = this, Match = match, Handlers = handlers, Host = running, World = running.Shown,
@@ -478,70 +482,46 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             Icons = Panels.IconConfig.Read(rc.Document(UiLayout.IconConfigFile)),
             Colours = colours, Messages = messages, TickSeconds = tickSeconds, Chat = netChat,
             Players = players, MapInfo = mapInfo, Questions = questions,
+            Loaded = loaded, Quests = quests, ScriptUi = scriptUi, Feeds = feeds, Network = netSession,
         };
         // the layouts' in-game avatars (controltype="avatar": the statistics' and the diplomacy's player rows)
         Avatars.AvatarView.Register(c.PanelUi, rc);
-        // NLogic::System::PostLoad S 005273d0 ("Finalizing world"): ten steps of a tenth, the feeds and the game screen
+        // the context's own consumers of the records and frames (BaseRecordConsumers): the messages, the quests, the map script's
+        // requests; after a frame's ticks, before every other consumer, the players' rows and the answers
+        c.Events.OnRecord(BaseRecordConsumers.Messages, TakeMessages, "core.game", BaseRecordConsumers.Order.Messages);
+        c.Events.OnRecord(BaseRecordConsumers.Quests, TakeQuests, "core.game", BaseRecordConsumers.Order.Quests);
+        c.Events.OnRecord(BaseRecordConsumers.ScriptUi, r => scriptUi.Apply(r.Events.Span, r.Tick), "core.game", BaseRecordConsumers.Order.ScriptUi);
+        c.Events.OnFrame(BaseRecordConsumers.Answers, TakeAnswers, "core.game", BaseRecordConsumers.FrameOrder.Answers);
+        // NLogic::System::PostLoad S 005273d0 ("Finalizing world"): ten steps of a tenth, the first before the parts, the last
+        // at the end, the eight between them shared among the parts
         yield return LoadStages.Finalizing;
-        feeds.Install(c);
-        installs.Add(feeds);
-        yield return LoadStages.Finalizing;
-        feeds.InstallEffects(c);
-        yield return LoadStages.Finalizing;
-        installs.Add(MatchInstallers.Audio(c, loaded));
-        // the map script's screens: the cinematic with the map's camera paths
-        if (scriptUi is not null) installs.Add(scriptUi.Install(c, loaded));
-        yield return LoadStages.Finalizing;
-        debugCommands = new MatchDebugCommands(c.Registry, local, p, mapInfo.StartOf(local), questions);
-        startCell = mapInfo.StartOf(local) ?? MapPos.None;
-        PoseCamera(p);
-        yield return LoadStages.Finalizing;
-        // the match's tick driver; its records feed the map objects (the build's record comes first)
-        installs.Add(MatchInstallers.Session(c, Apply, new Action<FrameTicks>[] { TakeAnswers, FlushMapChanges }, showDebug, out var session));
-        session.Finished += ok => Finished?.Invoke(ok);
-        // a simulation that throws names the mods whose patches may have caused it, in the log and on the screen (P10)
-        session.Driver.Patchers = ctx.PatchersOf;
-        simDriver = session.Driver;
-        session.Driver.Failed += e => ShowFailure(session.Host.Clock.Tick, e, session.Driver.FailureBlame);
-        yield return LoadStages.Finalizing;
-        // the build menu, the placement clicks and the info-map overlay
-        installs.Add(MatchInstallers.Build(c, session, feeds, out var build));
-        yield return LoadStages.Finalizing;
-        installs.Add(MatchInstallers.Settings(c));
-        yield return LoadStages.Finalizing;
-        // the game screen's frame behind every panel: the selection picture's buttons, the minimap, the message list
-        var frame = hud = installs.Add(new MatchHud(c, build));
-        if (scriptUi is not null) scriptUi.MinimapSymbols = () => hud?.Frame.Minimap?.Symbols;
-        yield return LoadStages.Finalizing;
-        // the quest log's slots as the world has them now (the victory code's slot 0 is filled before the first record); later
-        // changes come with the records (QuestChanged)
-        if (world.View<IMapScriptView>() is { } questScript)
-            foreach (var quest in questScript.Quests) quests.Note(quest, world.Tick);
-        frame.AttachPanels(build, quests);
-        // a loaded save made with mods that are off now: the message list says which (the match runs on without them), after
-        // the save's own list has come back (MessagesLoaded, which replaces the list)
-        if (p.Load is { Length: > 0 }) NoteLoad(loaded, world.MissingMods, world.ChangedMods);
-        else if (loaded.Content.LeftOut(world) is { Count: > 0 } left) loadNotes.Add((LeftOutKey, string.Join(", ", left.Select(r => r.Text))));
-        // cbMenu takes the back button's place
-        if (frame.Frame.Menu is not null) back.Visible = false;
-        // the network info dialog (key x) in a network match
-        if (netSession is not null)
+        var parts = c.Registries.Get(MatchParts.Registry).Entries;
+        float share = LoadStages.Finalizing.Weight * 8 / Math.Max(1, parts.Count);
+        bool servicesApplied = false;
+        foreach (var part in parts)
         {
-            var info = netInfo = new Hud.NetInfoDialog(c.PanelUi, rc.Document(Hud.NetInfoDialog.LayoutFile), netSession, players, colours);
-            ui.AddChild(info);
-            installs.Add(() => { netInfo = null; if (IsInstanceValid(info)) info.QueueFree(); });
+            yield return new LoadStep(LoadStages.Finalizing.Key, share);
+            // the mods' match services over the base game's, once the base game's range of parts is installed
+            if (!servicesApplied && part.Order >= MatchParts.DefaultOrder)
+            {
+                MatchServices.ApplyAll(c);
+                servicesApplied = true;
+            }
+            if (MatchParts.Install(part, c) is { } undo) installs.Add(undo, part.Name);
         }
-        installs.Add(InstallGameEnd(c, frame.Frame.Statistics));
-        // the mods' parts that need the running match but no layout element (MatchParts), after the base game's
-        MatchServices.ApplyAll(c);
-        installs.Add(MatchParts.InstallAll(c));
-        // the match's events on the main thread (MatchEvents): each record after every consumer of the base game's
-        session.Driver.Published += c.Events.Publish;
-        installs.Add(() => session.Driver.Published -= c.Events.Publish);
-        // the match's rows in the performance display (F3)
-        c.Registries.Register(Sadk.Presentation.Diagnostics.PerformanceHud.Sources, "core.game.match", new MatchPerformance(session.Driver, renderer), "core.game");
+        if (!servicesApplied) MatchServices.ApplyAll(c);
+        // the session's ends: an unattended run's, a simulation that throws (it names the mods whose patches may have caused it,
+        // in the log and on the screen: P10); the match's rows in the performance display (F3)
         bool withStats = p.Stats || StatsFromLaunch;
-        if (withStats) { stats = new MapViewStats(renderer, session.Driver, p.Missed) { Passes = p.Passes }; session.Driver.Profile = true; }
+        if (c.Services.Get<MatchSession>() is { } session)
+        {
+            session.Finished += ok => Finished?.Invoke(ok);
+            session.Driver.Patchers = ctx.PatchersOf;
+            simDriver = session.Driver;
+            session.Driver.Failed += e => ShowFailure(session.Host.Clock.Tick, e, session.Driver.FailureBlame);
+            c.Registries.Register(Sadk.Presentation.Diagnostics.PerformanceHud.Sources, "core.game.match", new MatchPerformance(session.Driver, renderer), "core.game");
+            if (withStats) { stats = new MapViewStats(renderer, session.Driver, p.Missed) { Passes = p.Passes }; session.Driver.Profile = true; }
+        }
         BuildMode.UiFrameProfile.Enabled = withStats;
         // hide: the named render layers left out of the views, for measuring what a kind of content costs (renderer.md §20)
         if (p.Hide is { } hide)
@@ -550,7 +530,7 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             // objects' render layer (the ground decals, borders, goods and flags)
             var names = hide.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (names.Contains("mapobjects", StringComparer.OrdinalIgnoreCase) && renderer.Layer<Objects.ObjectLayer>() is { } mapObjects)
-                installs.Add(mapObjects.Hide(_ => true).Dispose);
+                installs.Add(mapObjects.Hide(_ => true).Dispose, "hide");
             hide = string.Join(',', names.Where(n => !n.Equals("mapobjects", StringComparison.OrdinalIgnoreCase)));
             uint hidden = Sadk.Presentation.Rendering.RenderLayers.Parse(hide);
             // the minimap's layer too: the terrain, the water and some objects carry it beside their own, and the main
@@ -576,7 +556,7 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             // the simulation's thread pumps the session from here on: its events stay the main thread's
             if (activeNet is not null) activeNet.Session.EventThread = System.Environment.CurrentManagedThreadId;
             running.StartThread();
-            installs.Add(running.StopThread);
+            installs.Add(running.StopThread, "thread");
         }
         // the last of the ten reports stands before the view enters the tree: the renderer's first picture (the terrain's blocks
         // at their levels, TerrainMesh::UpdateVertexPositions S 006bec70 in the remake) is built then
@@ -585,10 +565,10 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
 
     /// <summary>
     /// The view's own screen: the HUD's layer (hidden by <c>hud=false</c> for unattended pictures of the world) with its root,
-    /// the debug box with the outcome and the build's report (shown by <c>debug=true</c>) and the way back. The HUD's root and the
-    /// back button.
+    /// the debug box with the outcome and the build's report (shown by <c>debug=true</c>) and the way back
+    /// (<see cref="BackButton"/>). The HUD's root.
     /// </summary>
-    (Control Ui, Button Back) BuildScreen(IntentEmitter intents, MatchParams p)
+    Control BuildScreen(IntentEmitter intents, MatchParams p)
     {
         var hudLayer = this.hudLayer = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always };
         AddChild(hudLayer);
@@ -603,7 +583,7 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         showDebug = p.Debug;
         // the way back: at the place of the original's game menu cbMenu (top right, 124 × 32, offset −428 0; its "Main Menu"
         // entry, ingame-ui.md §3.8.8), which the remake does not build yet
-        var back = new Button { Name = "Back", Text = "!core.game.match.back" };
+        var back = this.back = new Button { Name = "Back", Text = "!core.game.match.back" };
         back.SetAnchorsPreset(Control.LayoutPreset.TopRight);
         back.OffsetLeft = -428 - 124;
         back.OffsetRight = -428;
@@ -615,8 +595,26 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         box.AddChild(report);
         report.Visible = showDebug;
         panel.Visible = showDebug;
-        return (ui, back);
+        return ui;
     }
+
+    /// <summary>
+    /// The way back out of the match at the place of the original's game menu <c>cbMenu</c>, which hides it once the HUD has
+    /// that menu (<see cref="BaseMatchParts.Hud"/>); null before the view's screen is built.
+    /// </summary>
+    public Button? BackButton => back;
+
+    /// <summary>
+    /// The debug box's line of the match's end (<see cref="MatchOutcome"/>): the text key shown.
+    /// </summary>
+    public void ShowOutcome(string key)
+    {
+        outcome.Text = key;
+        outcome.Visible = true;
+    }
+
+    // the debug box's line of the match's end
+    readonly Label outcome = new() { Visible = false };
 
     /// <summary>
     /// The renderer reads the grids as the world holds them after its build (the start buildings levelled the ground), and the
@@ -636,9 +634,10 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
     }
 
     /// <summary>
-    /// The camera of the run (<see cref="CoreGameSettings.Camera"/>, the free one for a posed run) at the run's point and pose.
+    /// The camera of the run (<see cref="CoreGameSettings.Camera"/>, the free one for a posed run) at the run's point and pose
+    /// (the part <see cref="BaseMatchParts.Camera"/>).
     /// </summary>
-    void PoseCamera(MatchParams p)
+    public void StartCamera(MatchParams p)
     {
         posed = p.Yaw is not null || p.Pitch is not null || p.Distance is not null;
         if (posed && CoreGameSettings.Camera == MatchCameraStyle.Original)
@@ -734,7 +733,7 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
             bool runCode = ctx.EnteredMap is { ScriptAllowed: true } entered && string.Equals(entered.Map, loaded.Ref.Path, StringComparison.OrdinalIgnoreCase);
             if (netSession is not null && loaded.CodeFiles.Count > 0 && !runCode)
                 throw new InvalidDataException(Sadk.Engine.Text.Locale.Fetch("!core.game.mapscript.notallowed"));
-            installs.Add(EndMapScript);
+            installs.Add(EndMapScript, "mapScript");
             return () =>
             {
                 // compiled and loaded here, on the world's worker thread: a script that does not compile is a map that does not read
@@ -843,7 +842,7 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
 
     /// <summary>
     /// This machine came to host the network match, or stopped hosting it (a host change, docs/remake/multiplayer.md §5): the match
-    /// menu's <c>!Load</c> follows (<see cref="Hud.GameMenuWidget.OfferLoad"/>). Told on the main thread, in the frame that sees it.
+    /// menu's entries are asked again (<see cref="Hud.IGameMenuHud.Refresh"/>: <c>!Load</c> for the host). Told on the main thread, in the frame that sees it.
     /// </summary>
     public event Action<bool>? HostingChanged;
 
@@ -892,18 +891,16 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
     // the view keeps the list it carried from the view before (a resync), not the loaded world's record of it
     bool keepsMessages;
 
-    // the network info dialog (key x), in a network match
-    Hud.NetInfoDialog? netInfo;
-
     /// <summary>
-    /// The network info dialog of a network match (<see cref="Hud.NetInfoDialog"/>), null offline.
+    /// The network info dialog of a network match (<see cref="Hud.NetInfoDialog"/>, the part <see cref="BaseMatchParts.NetInfo"/>),
+    /// null offline.
     /// </summary>
-    public Hud.NetInfoDialog? NetInfo => netInfo;
+    public Hud.NetInfoDialog? NetInfo => context?.Services.Get<Hud.NetInfoDialog>();
 
     /// <summary>
     /// The key <c>x</c>: the network info dialog opened or closed (network roles only, <c>nMenu::Game::OnChar</c> S 005eb180).
     /// </summary>
-    public void ToggleNetInfo() => netInfo?.Toggle();
+    public void ToggleNetInfo() => NetInfo?.Toggle();
 
     // the network match this view drives, its simulation's driver
     ActiveNetworkMatch? network;
@@ -961,18 +958,14 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
     public event Action<bool>? Finished;
 
     /// <summary>
-    /// A tick record to the match, in this order: the map's changes first, so the entity events of the records see the new
-    /// ground (the build's record is in the shown map already); the local player's messages (their time falls per tick), the
-    /// quests and the HUD's panels; the map script's requests; the sacrifice effect; the renderer's feeds
-    /// (<see cref="WorldFeeds.Apply"/>); the match's outcome; the run's debug commands. The build mode gets the record after
-    /// the view (<see cref="MatchInstallers.Build"/>).
+    /// A tick record's part of the local player's messages (the record consumer <see cref="BaseRecordConsumers.Messages"/>):
+    /// their time falls per tick; a posted message of the local player, the list a loaded save brings for it (with the load's
+    /// notes after it) and what is wrong with a map's C# script, in the record's order; a save without the local player's list
+    /// gets the notes once the ticks run.
     /// </summary>
-    void Apply(TickRecord record)
+    void TakeMessages(TickRecord record)
     {
-        feeds.NoteMapChanges(record);
         if (record.Tick >= 0) messages.Tick(tickSeconds);
-        // the tick the quest lines compare the quests' start with
-        if (record.Tick >= 0) quests.Advance(record.Tick);
         foreach (var e in record.Events.Span)
         {
             if (e is MessagePosted m && m.Player == seat.Slot) messages.Post(m);
@@ -981,38 +974,34 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
                 if (!keepsMessages) messages.Restore(ml.Messages);
                 PostLoadNotes();
             }
-            if (e is QuestChanged q) quests.Note(q, record.Tick);
             // what is wrong with a map's C# script, where its author and the player see it; the original discards a Lua script's errors
             if (e is ScriptReport wrong && host?.World.Setup.RunsMapScript == true)
                 messages.Post(new MessagePosted(seat.Slot, "!core.game.mapscript.failed", ScriptUiPresenter.LetterMessageType, MapPos.None) { Args = [wrong.Message] });
-            hud?.Note(e, record.Tick);
         }
-        // a save without the local player's list: once the ticks run
         if (record.Tick >= 0) PostLoadNotes();
-        scriptUi?.Apply(record.Events.Span, record.Tick);
-        if (host is null) return;
-        feeds.Apply(record);
-        foreach (var e in record.Events.Span) ApplyOutcome(e);
-        debugCommands?.Apply(record, host);
+    }
+
+    /// <summary>
+    /// A tick record's part of the quest slots (the record consumer <see cref="BaseRecordConsumers.Quests"/>): the tick the quest
+    /// lines compare the quests' start with, and the changed quests.
+    /// </summary>
+    void TakeQuests(TickRecord record)
+    {
+        if (record.Tick >= 0) quests.Advance(record.Tick);
+        foreach (var e in record.Events.Span)
+            if (e is QuestChanged q) quests.Note(q, record.Tick);
     }
 
     PlayerRoster? players;
     Questions? questions;
 
-    // after a frame's ticks, before every other consumer: the players' rows of the frame shown now, and the continuations of
-    // the one-shot questions answered since (sim-boundary.md §4.4)
+    // after a frame's ticks, before every other consumer (BaseRecordConsumers.Answers): the players' rows of the frame shown now,
+    // and the continuations of the one-shot questions answered since (sim-boundary.md §4.4)
     void TakeAnswers(FrameTicks frame)
     {
         if (host is null) return;
         players?.Take(host, host.World);
         questions?.Take();
-    }
-
-    // after a frame's ticks: the world's map changes to the shown map's layers, then the minimap's
-    void FlushMapChanges(FrameTicks frame)
-    {
-        feeds.Flush();
-        hud?.Flush();
     }
 
     /// <summary>
@@ -1128,11 +1117,8 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         FocusCell(cell);
     }
 
-    /// <summary>
-    /// The typed cheat's view toggle: the original's camera in or out of free flight; nothing while another owner has the
-    /// camera.
-    /// </summary>
-    internal void ToggleFreeFlight()
+    /// <inheritdoc/>
+    public void ToggleFreeFlight()
     {
         if (CameraOwner is null) original?.ToggleFreeFlight();
     }
@@ -1290,5 +1276,7 @@ public sealed partial class MatchView : Node3D, Sadk.Presentation.Ui.IPreparingV
         }
         LeaveMapTexts();
         installs.Dispose();
+        // what was undone, in its order: the parts by their names (the view's own steps by theirs)
+        GD.Print($"core.game.match: closed: {string.Join(", ", installs.Undone)}");
     }
 }

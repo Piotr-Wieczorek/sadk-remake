@@ -307,7 +307,8 @@ times, bars and fans, a click selects the site; the sacrifices aimed at the loca
 minimap, and the sacrifice target chooser of action 22; `hud=false` hides it for pictures, `debug=true` adds the build's
 report and the debug panel. The intents `core.game.statistics {series, tab}`, `core.game.statistics.click {list, row}` (0 goods, 1 soldiers, 2 players, 3 buildings), `core.game.messages.goto {row}`,
 `.messages.delete {row}`, `core.game.minimap {u, v}` (a left click), `.minimap.wheel {u, v, notches}`, `.minimap.pan {dx, dy}`
-(the middle-button drag), `core.game.quests`, `core.game.topbar {menu, entry}`, `core.game.requester {yes}`,
+(the middle-button drag), `core.game.quests`, `core.game.topbar {menu, entry}` (an entry of `cbMenu` emits its own intent,
+`core.game.gamemenu.save` .. `.quit`), `core.game.requester {yes}`,
 `core.game.loadpanel {row, load}` (the match's load panel; the main menu's opens with `core.game.loadgame {back?}`), `core.game.sacrificetarget {player}` and `core.game.sacrificebar {button, mouse}`
 (`mouse=true`: a real click through the viewport's input) drive them unattended. The tick driver also runs a world without
 a map in the overlay `core.game.simdebug`. Both have the debug panel (in the match with `debug=true`; its speed button goes
@@ -496,7 +497,7 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
 the line (Shift+Enter to the team) and closes it, Esc empties it. Lines travel through the session's chat seam
 (`Sadk.Session/ChatTransport.cs`: `IChatTransport`; offline `OfflineChat` sends each line back at once as the local player's,
 `default (All): text`, as the original's offline manager does). Offline, the line is first compared with the original's five
-cheats (`Hud/TypedCheats.cs`, exact and case-sensitive; the line is still shown): `WhatTheHell` (game speed 20, the command
+cheats (`Hud/TypedCommands.cs`, the registry `core.game.typedCommands` by line, exact and case-sensitive; the line is still shown): `WhatTheHell` (game speed 20, the command
 `core.game.speed`), `WhatCanEyeSee` (the map explored, `core.game.cheat.explore`), `ItsLikeAJackpot` (10 of each good into the
 first finished depot, `core.game.cheat.jackpot`), `ThatsANiceView` (the original camera's free flight on and off, arrows
 and middle-button look, the wheel moves up and down) and `DontWantToLose` (the victory dialog). The world's cheats are commands

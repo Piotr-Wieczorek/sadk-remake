@@ -50,9 +50,17 @@ public sealed record MatchContext
 
     /// <summary>
     /// The match's events on the main thread, after the ticks ran (<see cref="MatchEvents"/>): where a part reacts to what the
-    /// simulation did and shows it.
+    /// simulation did and shows it, and where the record's consumers stand in order (their entries are the scope's,
+    /// <see cref="Registries"/>).
     /// </summary>
-    public MatchEvents Events { get; init; } = new();
+    [ModApi(Since = "0.4")]
+    public MatchEvents Events
+    {
+        get => events ??= new MatchEvents(Registries);
+        init => events = value;
+    }
+
+    MatchEvents? events;
 
     /// <summary>
     /// The world as the main thread may read it (sim-boundary.md §4.4): the host's
@@ -139,6 +147,34 @@ public sealed record MatchContext
     public required Control Ui { get; init; }
 
     /// <summary>
+    /// The map or save as loaded: its package, its map script and the script's files (the cinematics' camera paths).
+    /// </summary>
+    public LoadedMap? Loaded { get; init; }
+
+    /// <summary>
+    /// The quest slots the quest log and lines list, filled at the match's set-up and then by the records
+    /// (<see cref="BaseRecordConsumers.Quests"/>).
+    /// </summary>
+    public Hud.QuestBook Quests { get; init; } = new();
+
+    /// <summary>
+    /// The presentation of the map script's requests (<see cref="ScriptUiPresenter"/>); its screens are the part
+    /// <see cref="BaseMatchParts.ScriptUi"/>'s.
+    /// </summary>
+    public ScriptUiPresenter? ScriptUi { get; init; }
+
+    /// <summary>
+    /// The renderer's feeds of the world's records (<see cref="WorldFeeds"/>); installed by the part
+    /// <see cref="BaseMatchParts.Feeds"/>.
+    /// </summary>
+    public WorldFeeds? Feeds { get; init; }
+
+    /// <summary>
+    /// The session of a network match; null offline.
+    /// </summary>
+    public Sadk.Session.Net.NetSession? Network { get; init; }
+
+    /// <summary>
     /// The panels' builder (<c>templates.xml</c>), shared by the settings panel and the HUD's panels.
     /// </summary>
     public required UiBuilder PanelUi { get; init; }
@@ -216,29 +252,46 @@ public sealed class MatchBinding<T> where T : class
 }
 
 /// <summary>
-/// What a match installed, undone in the reverse order of installation (<see cref="MatchView.Close"/>).
+/// What a match installed, undone in the reverse order of installation (<see cref="MatchView.Close"/>), each undo under the
+/// name of what it undoes.
 /// </summary>
 public sealed class MatchInstalls : IDisposable
 {
-    readonly Stack<IDisposable> installed = new();
+    readonly Stack<(IDisposable Undo, string Name)> installed = new();
+    readonly List<string> undone = new();
 
     /// <summary>
     /// The installed part's undo, run before every part installed earlier.
     /// </summary>
-    public T Add<T>(T undo) where T : IDisposable
+    public T Add<T>(T undo, string name) where T : IDisposable
     {
-        installed.Push(undo);
+        installed.Push((undo, name));
         return undo;
     }
 
     /// <summary>
     /// <see cref="Add{T}"/> for an action.
     /// </summary>
-    public void Add(Action undo) => installed.Push(new Undo(undo));
+    public void Add(Action undo, string name) => installed.Push((new Undo(undo), name));
+
+    /// <summary>
+    /// The names of what is installed, in the order it is undone (the latest first).
+    /// </summary>
+    public IReadOnlyList<string> Names => installed.Select(i => i.Name).ToList();
+
+    /// <summary>
+    /// The names of what was undone, in the order it was.
+    /// </summary>
+    public IReadOnlyList<string> Undone => undone;
 
     public void Dispose()
     {
-        while (installed.Count > 0) installed.Pop().Dispose();
+        while (installed.Count > 0)
+        {
+            var (undo, name) = installed.Pop();
+            undone.Add(name);
+            undo.Dispose();
+        }
     }
 }
 

@@ -147,7 +147,7 @@ public sealed partial class MatchView
     /// <summary>
     /// Shows the HUD for a dialog the player must answer: every hiding ends (<see cref="HudRevealed"/>).
     /// </summary>
-    internal void RevealHud()
+    public void RevealHud()
     {
         if (hidings.Count == 0) return;
         foreach (var h in hidings.ToList()) h.Dispose();

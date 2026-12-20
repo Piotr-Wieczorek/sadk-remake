@@ -9,6 +9,45 @@ minor while the game is 0.x (`docs/development.md` "Versions"); a member to be r
 
 ## 0.4.0
 
+**The HUD's services, the in-game menu and the typed commands as registries** (`HudFrame.Services`, `GameMenu`,
+`TypedCommands`, docs/remake/mods.md §14.5; no line of the marked surface removed, a mod built against 0.3 compiles
+unchanged unless it used the unmarked classes below).
+
+- Behaviour, no line changed: the base HUD widgets offer what the others reach as interfaces in `HudFrame.Services`
+  (`IMinimapHud`, `IMessagesHud`, `IStatisticsHud`, `ISelectionPictureHud`, `IGoodsBarHud`, `IMessageFilterHud`,
+  `IGameMenuHud`, `IQuestLogHud`, `IQuestLinesHud`, `ISacrificeTargetsHud`, `ISacrificeBarHud`, `ISacrificeEffectHud`,
+  `IChatHud`, `ITutorialHud`); the frame's accessors (`HudFrame.Minimap`, `.Messages`, `.Menu`, …) read them there. A
+  widget registered under a base element's name that does not offer the base one's interface leaves out what the others
+  showed through it, with one line in the log per widget that needs it.
+- Behaviour, no line changed: the base widgets name what they need built first as `after:` anchors (their orders stay).
+- Unmarked, removed: `HudFrame.Widget<T>(element)` (ask the frame's services for the interface), `GameMenuWidget.Choose`,
+  `.OfferLoad`, `.OffersLoad` (the menu's entries are `GameMenu.Registry`, each emitting its intent
+  `core.game.gamemenu.save` .. `.quit`; `IGameMenuHud.Refresh` asks the entries again), the class `TypedCheats` and
+  `ChatPanel.Cheats` (`TypedCommands.Registry`; `ChatPanel.TypedLine`). The intents that click a widget's parts for
+  unattended runs (`core.game.topbar`, `core.game.requester`, `core.game.loadpanel`, …) are handled by `HudTestHandlers`;
+  their ids and parameters did not change. `MatchView.ToggleFreeFlight` is public (`IMatchCamera`).
+- Behaviour, no line changed: the match part `core.game.camera` offers `IMatchCamera` in the match's services, so it is
+  named among the parts the close undoes.
+
+Release note: the in-game menu and the chat's typed commands are registries a mod adds to (`GameMenu.Registry`,
+`TypedCommands.Registry`); the HUD's widgets reach one another through interfaces in `HudFrame.Services`.
+
+**The match's parts and record consumers through the open registries** (`BaseMatchParts`, `BaseRecordConsumers`,
+docs/remake/mods.md §14.5; no line of the marked surface removed, a mod built against 0.3 compiles unchanged).
+
+- Behaviour, no line changed: `MatchParts.Registry` holds the base game's parts too, under `core.game.<name>` with the
+  orders 100 to 800 (`BaseMatchParts`); `core.game.environment` moved from the order 0 to 800, so it is still installed
+  after the end-of-game dialogs. A mod's part registered with an order below 1000 is now installed between the base game's
+  parts of that order (before: after all of them); without an order (1000) it comes after them as before.
+- Behaviour, no line changed: `MatchServices` entries are put over the match's services once the parts below 1000 are
+  installed (before: once the base game's hand-wired parts were), still before a mod's part of the default order.
+- Behaviour, no line changed: `MatchEvents.OnRecord(handler)` is an entry of `MatchEvents.Records` at the order 1000, so it
+  still gets each record after the base game's consumers; the base game's consumers are named entries below it
+  (`BaseRecordConsumers`) that a mod's part replaces, wraps, leaves out or goes between.
+
+Release note: the match's base parts and the consumers of its tick records are named, ordered registry entries; a mod
+replaces one, leaves it out or puts its own between two (`BaseMatchParts`, `BaseRecordConsumers`).
+
 **One event dispatcher, delivery to base types** (`EventDispatcher`, design-principles §4.5; source compatible unless a
 handler of a base event relied on not seeing the derived ones; a mod built against 0.3 is built again).
 

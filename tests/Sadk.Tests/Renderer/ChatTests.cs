@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Core.Game;
 using Core.Game.Debug;
+using Core.Game.Rendering;
 using Core.Game.Rendering.BuildMode;
 using Core.Game.Rendering.Hud;
 using Core.Game.Rendering.Panels;
@@ -114,22 +115,74 @@ public sealed class ChatTests
         Assert.Equal("!ALL", ChatRules.ScopeKey(ChatScope.All));
     }
 
+    sealed class Outcome : IMatchOutcome
+    {
+        public int Completions;
+        public bool Ended => Completions > 0;
+        public void CompleteLocally() => Completions++;
+    }
+
+    sealed class Camera : IMatchCamera
+    {
+        public int Toggles;
+        public void ToggleFreeFlight() => Toggles++;
+    }
+
+    /// <summary>
+    /// The typed commands as the chat runs them: the base game's five lines from the registry, each whole line exact and
+    /// case-sensitive, the world's as the local player's commands, the end and the view through the match's services.
+    /// </summary>
+    static (List<IGameCommand> Sent, Outcome Outcome, Camera Camera, Func<string, bool> Type) TypedCommandsOfAMatch(
+        Sadk.Engine.Mods.RegistrySet scope)
+    {
+        var sent = new List<IGameCommand>();
+        var outcome = new Outcome();
+        var camera = new Camera();
+        scope.Services.Provide<IMatchOutcome>(outcome);
+        scope.Services.Provide<IMatchCamera>(camera);
+        var commands = scope.Get(TypedCommands.Registry);
+        return (sent, outcome, camera, line => TypedCommands.Run(commands, new TypedCommandContext(line, sent.Add, scope.Services)));
+    }
+
     [Fact]
     public void TheCheatsAreTheWholeLineCaseSensitive()
     {
-        var sent = new List<IGameCommand>();
-        int views = 0, completions = 0;
-        var cheats = new TypedCheats { Submit = sent.Add, ToggleView = () => views++, MapCompleted = () => completions++ };
-        foreach (var miss in new[] { "whatthehell", "WhatTheHell ", " ItsLikeAJackpot", "ItsLikeAJackpot!", "hello", "" }) cheats.Test(miss);
+        using var scope = new Sadk.Engine.Mods.RegistrySet("match");
+        TypedCommands.Register(scope.For("core.game"));
+        var (sent, outcome, camera, type) = TypedCommandsOfAMatch(scope);
+        foreach (var miss in new[] { "whatthehell", "WhatTheHell ", " ItsLikeAJackpot", "ItsLikeAJackpot!", "hello", "" }) Assert.False(type(miss));
         Assert.Empty(sent);
-        cheats.Test("WhatTheHell");
-        cheats.Test("WhatCanEyeSee");
-        cheats.Test("ItsLikeAJackpot");
-        cheats.Test("ThatsANiceView");
-        cheats.Test("DontWantToLose");
+        Assert.True(type("WhatTheHell"));
+        Assert.True(type("WhatCanEyeSee"));
+        Assert.True(type("ItsLikeAJackpot"));
+        Assert.True(type("ThatsANiceView"));
+        Assert.True(type("DontWantToLose"));
         Assert.Equal(new IGameCommand[] { new SetGameSpeed(20), new CheatExplore(), new CheatJackpot() }, sent);
-        Assert.Equal((1, 1), (views, completions));
-        Assert.Equal(new[] { "WhatTheHell", "WhatCanEyeSee", "DontWantToLose", "ThatsANiceView", "ItsLikeAJackpot" }, TypedCheats.Lines);
+        Assert.Equal((1, 1), (camera.Toggles, outcome.Completions));
+        Assert.Equal(new[] { "WhatTheHell", "WhatCanEyeSee", "DontWantToLose", "ThatsANiceView", "ItsLikeAJackpot" },
+            TypedCommands.Lines(scope.Get(TypedCommands.Registry)));
+    }
+
+    [Fact]
+    public void AModsTypedCommandRunsAndAReplacedOneRunsTheMods()
+    {
+        using var scope = new Sadk.Engine.Mods.RegistrySet("match");
+        TypedCommands.Register(scope.For("core.game"));
+        var (sent, outcome, _, type) = TypedCommandsOfAMatch(scope);
+        int mine = 0;
+        var mod = scope.For("mymod");
+        using (mod.Register(TypedCommands.Registry, "ShowMeTheMoney", _ => mine++))
+        using (mod.Register(TypedCommands.Registry, TypedCommands.DontWantToLose, c => c.Submit(new CheatExplore())))
+        {
+            Assert.True(type("ShowMeTheMoney"));
+            Assert.True(type("DontWantToLose"));
+            Assert.Equal((1, 0), (mine, outcome.Completions));
+            Assert.Equal(new IGameCommand[] { new CheatExplore() }, sent);
+        }
+        // gone with its registration: the line is chat again, the base game's line is back
+        Assert.False(type("ShowMeTheMoney"));
+        Assert.True(type("DontWantToLose"));
+        Assert.Equal(1, outcome.Completions);
     }
 
     static XDocument? Converted(string path) =>

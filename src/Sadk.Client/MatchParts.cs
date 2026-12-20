@@ -5,14 +5,17 @@ using Sadk.Engine.Mods;
 namespace Core.Game.Rendering;
 
 /// <summary>
-/// The client parts a match installs after its own (mods.md §14, §14.5): a registry. A mod's part that needs the running match
-/// but no element of the layout (a camera of its own, a key, a picture over the world) registers here when the mod loads;
-/// every match that starts afterwards calls it once its HUD is built, with the match's <see cref="MatchContext"/>, and
-/// disposes what it returns when the match closes (before the match's own parts are undone). A lower <c>order</c> is installed
-/// first (the base game's are below 1000; a part registered without an order takes <see cref="DefaultOrder"/>); an entry under a name
-/// already registered replaces that part while it stands. A part that throws is reported and left out; the match goes on.
+/// The match's parts (mods.md §14, §14.5): a registry. Every match installs every registered part once its context is built
+/// (<see cref="MatchView"/>), in order (lower first), with the match's <see cref="MatchContext"/>, and disposes what each returns
+/// when the match closes, in the reverse order. The base game's parts are entries like any mod's, under their names and orders
+/// (<see cref="BaseMatchParts"/>: the feeds, the audio, the session, the build mode, the HUD, the end of the game, …, below 1000);
+/// a part registered without an order takes <see cref="DefaultOrder"/>, after them. An entry under a name already registered
+/// replaces that part while it stands (an entry that returns null leaves it out); <c>ctx.Wrap</c> wraps it; an order between
+/// two, or <c>after:</c> / <c>before:</c>, puts a part between them. A part that throws is reported and left out; the match
+/// goes on.
 /// <code><![CDATA[
 /// ctx.Register(MatchParts.Registry, "mymod.view", c => new MyView(c));   // MyView : IDisposable
+/// ctx.Register(MatchParts.Registry, "mymod.early", c => Early(c), after: BaseMatchParts.Build);
 /// ]]></code>
 /// A match started before a registration does not get the part.
 /// </summary>
@@ -35,23 +38,20 @@ public static class MatchParts
     public static IReadOnlyList<string> Registered => RegistrySet.Current.Get(Registry).Entries.Select(e => e.Name).ToList();
 
     /// <summary>
-    /// Installs every registered part in a match, in order; the result undoes them in the reverse order.
+    /// Installs one part in a match: its undo (reported when it throws, so the other parts are still undone), or null when it
+    /// returned none or failed (reported).
     /// </summary>
-    internal static IDisposable InstallAll(MatchContext c)
+    internal static IDisposable? Install(RegistryEntry<Func<MatchContext, IDisposable?>> part, MatchContext c)
     {
-        var installed = new MatchInstalls();
-        foreach (var e in c.Registries.Get(Registry).Entries)
+        try
         {
-            try
-            {
-                if (e.Value(c) is { } undo) installed.Add(new Guarded(e.Name, undo));
-            }
-            catch (Exception ex)
-            {
-                GD.PrintErr($"core.game.match: the part {e.Name} failed to install: {ex.GetType().Name}: {ex.Message}");
-            }
+            return part.Value(c) is { } undo ? new Guarded(part.Name, undo) : null;
         }
-        return installed;
+        catch (Exception ex)
+        {
+            GD.PrintErr($"core.game.match: the part {part.Name} failed to install: {ex.GetType().Name}: {ex.Message}");
+            return null;
+        }
     }
 
     // a part's undo that throws is reported, and the other parts are still undone
@@ -67,8 +67,9 @@ public static class MatchParts
 
 /// <summary>
 /// The services a mod puts over a match's own (<see cref="MatchContext.Services"/>, mods.md §14.5): each entry is asked once
-/// per match, after the base game's parts are installed and before the mods' parts (<see cref="MatchParts"/>), for its service
-/// and handed the one in place to wrap or replace. Entries are asked in the order registered.
+/// per match, after the parts below <see cref="MatchParts.DefaultOrder"/> (the base game's range) are installed and before the
+/// others (<see cref="MatchParts"/>), for its service and handed the one in place to wrap or replace. Entries are asked in the
+/// order registered.
 /// <code><![CDATA[
 /// ctx.Register(MatchServices.Registry, "mymod.clock", ScopeService<MatchContext>.Of<IMyClock>((c, below) => new MyClock(c)));
 /// // a part of any mod, in its match: c.Services.Get<IMyClock>()

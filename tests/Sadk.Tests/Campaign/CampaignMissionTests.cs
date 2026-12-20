@@ -64,20 +64,21 @@ public sealed class CampaignMissionTests
             profile.MapStates.MarkStarted("C01");
             Assert.Equal(new CampaignTile(Unlocked: false, Badge: -1), CampaignRules.Tile(c02, profile.MapStates));
 
-            var cheats = new TypedCheats
+            using var scope = new Sadk.Engine.Mods.RegistrySet("match");
+            TypedCommands.Register(scope.For("core.game"));
+            scope.Services.Provide<Core.Game.Rendering.IMatchOutcome>(new Completion(() =>
             {
-                MapCompleted = () =>
-                {
-                    profile.MapStates.RecordCompleted("C01", profile.Difficulty, winCondition: 4);
-                    if (profile.MapStates.IsCompletionPending("C01"))
-                        profile.MapStates.MarkCompletionShown("C01");
-                }
-            };
+                profile.MapStates.RecordCompleted("C01", profile.Difficulty, winCondition: 4);
+                if (profile.MapStates.IsCompletionPending("C01"))
+                    profile.MapStates.MarkCompletionShown("C01");
+            }));
+            var commands = scope.Get(TypedCommands.Registry);
+            void Type(string line) => TypedCommands.Run(commands, new TypedCommandContext(line, _ => { }, scope.Services));
 
-            cheats.Test("dontwanttolose");
+            Type("dontwanttolose");
             Assert.False(profile.MapStates.IsCompleted("C01"));
 
-            cheats.Test("DontWantToLose");
+            Type("DontWantToLose");
 
             var reloaded = UserProfile.Load(profilePath);
             Assert.Equal(1, reloaded.Difficulty);
@@ -150,5 +151,17 @@ public sealed class CampaignMissionTests
         Assert.Equal(0, script.ErrorCount);
         Assert.Empty(script.Reports);
         Assert.DoesNotContain(log, line => line.Contains("Lua error", StringComparison.Ordinal) || line.Contains("Lua internal error", StringComparison.Ordinal));
+    }
+
+    // the match's end as the typed DontWantToLose reaches it
+    sealed class Completion(Action complete) : Core.Game.Rendering.IMatchOutcome
+    {
+        public bool Ended { get; private set; }
+
+        public void CompleteLocally()
+        {
+            Ended = true;
+            complete();
+        }
     }
 }

@@ -156,6 +156,14 @@ public sealed class HudWidgetContext
     /// </summary>
     [ModApi]
     public void Disable() => Frame.Disable(Name);
+
+    /// <summary>
+    /// Offers <paramref name="service"/> to the frame's other parts as its <typeparamref name="T"/> (<see cref="HudFrame.Services"/>),
+    /// for the frame's life: what a widget that others depend on does in its <c>Build</c>, so a replacement of it by name can
+    /// offer the same.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void Offer<T>(T service) where T : class => Frame.Services.Provide(service);
 }
 
 /// <summary>

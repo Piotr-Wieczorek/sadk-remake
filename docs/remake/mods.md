@@ -1495,7 +1495,14 @@ The in-match selection's closed sets become open registries, before the panel se
   order is the drawing order; the base game's follow `SetupHud`'s attach order); the elements under a widget's element
   are built with it, and an element of the layout's root without a widget is left to its owner (the selection's info
   boxes, the pause bar). The base widgets are the frame's former code moved as it is; a mod adds a widget for an
-  element its layout patch adds, or replaces one by name.
+  element its layout patch adds, or replaces one by name. A base widget that needs another built first names it as its
+  anchor (`after:`); what the widgets reach of one another at run time they offer and ask for by interface in the
+  frame's services (`HudFrame.Services`: `IMinimapHud`, `IMessagesHud`, `IGameMenuHud`, `IQuestLogHud`, `IChatHud`, …;
+  `HudWidgetContext.Offer`, `HudFrame.Need`), so a replacement that offers the same interface keeps them working. The
+  in-game menu's entries are a registry (`GameMenu.Registry`: text, intent, order, `OfferedWhen`, `EnabledWhen`; the base
+  game's five emit `core.game.gamemenu.*`), the chat's typed commands too (`TypedCommands.Registry` by line); the intents
+  that click a widget's parts for unattended runs are a handler class of their own (`HudTestHandlers`), apart from the
+  frame's real intents (`HudHandlers`).
 
 ### 14.4 TODO after the refactor [the maintainer, 2026-10-27: to be done, not deferred]
 
@@ -1736,8 +1743,21 @@ public void OnLoad(ModContext ctx)
   `HudFrame.Services`, `MatchContext.Services`. A mod wraps or replaces a service of every such scope with an entry of
   the scope kind's registry (`ScopeService<TScope>.Of<T>((scope, below) => …)`, returning null to leave the one in
   place): `MapServices.Registry` / `WorldServices.Of(world)` after a world's layers offered theirs, `HudServices.Registry`
-  after a frame's widgets are built, `MatchServices.Registry` after the base game's parts are installed and before the
-  mods' parts.
+  after a frame's widgets are built, `MatchServices.Registry` after the match's parts below 1000 (the base game's range)
+  are installed and before the others.
+- **The match through the same door.** A match is its view's context (`MatchContext`: the renderer, the HUD's root, the
+  world's host, the players, the shown map) and the registered match parts, installed in order and undone in reverse: the
+  base game's are entries of `MatchParts.Registry` like any mod's (`BaseMatchParts`: `core.game.feeds` 100, `.effects`
+  110, `.audio` 200, `.scriptUi` 210, `.debugCommands` 300, `.camera` 310, `.autosave` 400, `.quickSave` 410,
+  `.session` 420, `.build` 500, `.settings` 600, `.hud` 700, `.netInfo` 710, `.gameEnd` 720, `.environment` 800), sharing
+  what they make through `MatchContext.Services` (the session's `MatchSession`, the build mode, the `MatchHud`, the
+  `IMatchOutcome`). A tick record goes to its consumers in the order of `MatchEvents.Records` (`BaseRecordConsumers`:
+  `core.game.mapChanges` 100, `.messages` 200, `.quests` 300, `.hud` 400, `.scriptUi` 500, `.feeds` 600, `.outcome` 700,
+  `.debugCommands` 800, `.build` 900, a mod's at 1000), then to the typed handlers of `MatchEvents.On<T>`; after a frame's
+  records come `MatchEvents.Frames` (`core.game.answers` 100, `.mapChanges` 200, `.hud` 300). The consumers are entries of
+  the match's scope, registered by the parts that make them: a mod's part replaces one by name, wraps it, leaves it out
+  or puts its own between two (`c.Events.OnRecord(name, handler, owner, after: …)`). The view's log names the parts in
+  the order a close undid them (`core.game.match: closed: …`).
 - **The dump.** `RegistrySet.Dump()` lists every registry with its entries as `name owner order`. The base game's is
   kept in `tests/Sadk.Tests/Mods/registries.txt` and compared by `RegistryDumpTests`; `RegistryTests` keeps the shape,
   `HudWidgetTests` and `SelectionModTests` that a mod which keeps no handle unloads cleanly with its entries gone.
@@ -1754,7 +1774,10 @@ The registries, each with its key:
 | `engine.performanceSources` | `PerformanceHud.Sources` | the rows of the performance display (F3) |
 | `engine.assetKinds` | `AssetKinds.Registry` | asset kinds after the engine's own |
 | `core.game.hudWidgets`, `core.game.hudServices` | `HudWidgets.Registry`, `HudServices.Registry` | the HUD's widgets by layout element; a frame's services |
-| `core.game.matchParts`, `core.game.matchServices` | `MatchParts.Registry`, `MatchServices.Registry` | a match's parts (a mod's default order 1000, after the base game's); a match's services |
+| `core.game.gameMenu` | `GameMenu.Registry` | the in-game menu `cbMenu`'s entries (text, intent, conditions), the base game's 100..500, a mod's default 1000 |
+| `core.game.typedCommands` | `TypedCommands.Registry` | the chat's typed commands by their line (offline), the base game's five cheats 100..500 |
+| `core.game.matchParts`, `core.game.matchServices` | `MatchParts.Registry`, `MatchServices.Registry` | a match's parts (the base game's `BaseMatchParts` below 1000, a mod's default order 1000); a match's services |
+| `core.game.matchRecords`, `core.game.matchFrames` | `MatchEvents.Records`, `MatchEvents.Frames` | a match's consumers of tick records and of frames, in the match's scope (the base game's `BaseRecordConsumers` below 1000) |
 | `core.game.infoBoxes`, `core.game.infoBoxChoices`, `core.game.infoBoxExtensions` | `InfoBoxes.Registry`, `.Choices`, `.Extensions` | the boxes by name; the choice rules, the last registered asked first; a box's extensions (`BoxExtension`: the shown part and the content's reader) |
 | `core.game.selectionActions`, `core.game.boxActions` | `SelectionActions.Registry`, `.BoxActions` | the actions by name; an action added to a box (`SelectionActions.Add(ctx.Registrar, action, boxes…)` registers both) |
 | `core.game.characterFamilies` | `CharacterFamilies.Registry` | what resolves a character type's visual |

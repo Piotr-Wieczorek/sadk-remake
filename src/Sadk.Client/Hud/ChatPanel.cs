@@ -31,7 +31,7 @@ namespace Core.Game.Rendering.Hud;
 /// </list>
 /// Opening and sending are the game screen's (<c>nMenu::Game::OnKeyDown</c> S 005ec340): Enter with the field not focused
 /// shows the panel opaque and focuses the field with an empty line; Enter with it focused tests the typed cheats (offline
-/// only, <see cref="TypedCheats"/>), sends the line (to the team while Shift is held, else to all) through the session's chat
+/// only, <see cref="TypedCommands"/>), sends the line (to the team while Shift is held, else to all) through the session's chat
 /// (<see cref="IChatTransport"/>) and closes the field (<c>CloseChatInput</c> S 005eaed0: emptied, focus released, the panel
 /// fading out). A received line (<c>Game::OnChatToAll</c> S 005ef320, <c>OnChatToAllied</c> S 005ef530) is added white as
 /// <c>name (!ALL): text</c> or <c>name (!TEAM): text</c> and shows the panel opaque, fading out unless the field is focused.
@@ -101,9 +101,9 @@ public sealed partial class ChatPanel : Control, IUiWidget
     public Func<bool> TutorialShown { get; set; } = () => false;
 
     /// <summary>
-    /// The typed cheats tested before a line is sent, offline only (null: none).
+    /// The typed commands, given each line before it is sent, offline only (<see cref="TypedCommands"/>; null: none).
     /// </summary>
-    public TypedCheats? Cheats { get; set; }
+    public Action<string>? TypedLine { get; set; }
 
     /// <summary>
     /// The panel is minimised (<c>+0x3344</c>).
@@ -287,8 +287,8 @@ public sealed partial class ChatPanel : Control, IUiWidget
     void Send(ChatScope scope)
     {
         string text = Input?.Text ?? "";
-        // the cheats are tested first, in the offline role only; the line is sent in any case
-        if (offline()) Cheats?.Test(text);
+        // the typed commands first, in the offline role only; the line is sent in any case
+        if (offline()) TypedLine?.Invoke(text);
         transport?.Send(scope, text);
         CloseInput();
     }

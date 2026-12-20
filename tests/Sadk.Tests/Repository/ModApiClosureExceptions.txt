@@ -293,6 +293,7 @@ Sadk.Presentation.Ui.UiPicture
 
 # not reviewed: named by marked members in Sadk.Session; the API round of that area marks each or closes it with a reason
 Sadk.Session.ISimHost
+Sadk.Session.FrameTicks
 Sadk.Session.TickRecord
 
 # not reviewed: the ported kernels below core.game's systems (settler movies, street net search state, grid and path cells), reached through public members of marked systems; marked or closed with a reason by the open-by-default sweep (mod-api.md api-28 to api-31)
@@ -325,3 +326,19 @@ Core.Game.Village.Kernels.ConstructionSite
 Core.Game.Village.Kernels.MineOwner
 Core.Game.Village.Kernels.ProductionState
 Core.Game.Village.Kernels.ProductivityTable
+
+# reviewed, stays unmarked: the base game's HUD panels that the frame's services hand out (HudFrame.Services: IMinimapHud, IGameMenuHud, ...); a mod asks for the marked interface, replaces the widget that offers it or wraps the service, and uses the panel behind it as the base game's class, not as stable surface
+Core.Game.Rendering.Hud.ChatPanel
+Core.Game.Rendering.Hud.GoodsBar
+Core.Game.Rendering.Hud.HudDropDown
+Core.Game.Rendering.Hud.LoadSavePanel
+Core.Game.Rendering.Hud.QuestInfoPanel
+Core.Game.Rendering.Hud.QuestLogPanel
+Core.Game.Rendering.Hud.Requester
+Core.Game.Rendering.Hud.SacrificeTargetPanel
+Core.Game.Rendering.Hud.Sacrifices.SacrificeBar
+Core.Game.Rendering.Hud.Sacrifices.SacrificeStartedEffect
+Core.Game.Rendering.Hud.SelectionPreview
+Core.Game.Rendering.Hud.StatisticsPanel
+Core.Game.Rendering.Messages.MessageListView
+Core.Game.Rendering.Minimap.MinimapView

@@ -10,7 +10,7 @@ namespace Core.Game.Rendering;
 public static class MatchEnvironment
 {
     /// <summary>
-    /// The part's name (<see cref="MatchParts.Register(string, int, Func{MatchContext, IDisposable?})"/>).
+    /// The part's name (<see cref="MatchParts.Registry"/>; <see cref="BaseMatchParts.Order.Environment"/>).
     /// </summary>
     public const string PartName = "core.game.environment";
 

@@ -2302,16 +2302,56 @@ ctx.Register(HudWidgets.Registry, "mymod.btHello", () => new HelloButton(), orde
 ```
 
 Widgets are built in the order of their registrations, lower numbers first, so a later widget is drawn above an
-earlier one. The base game's widgets use 100 to 430, in the order the original attaches them. A widget can also take
-a hotkey (`Key`), update each frame (`Process`) and read the match's events (`Note`, `Flush`). If you register under
-a base element's name (`btSpeed`), your widget replaces the base game's until your mod unloads.
+earlier one. The base game's widgets use 100 to 440, in the order the original attaches them; one that needs another
+built first names it as its anchor (`after: "miniMapBorder"` for the buttons on the minimap's border), so a widget of
+yours that goes between two by order cannot split a button from its border. A widget can also take a hotkey (`Key`),
+update each frame (`Process`) and read the match's events (`Note`, `Flush`). If you register under a base element's name
+(`btSpeed`), your widget replaces the base game's until your mod unloads.
+
+What the base widgets reach of one another goes through the frame's services by interface (`HudFrame.Services`):
+the minimap is `IMinimapHud`, the message list `IMessagesHud`, the in-game menu `IGameMenuHud`, the quest log
+`IQuestLogHud`, the chat `IChatHud`, and so on (`hud.Offer<IMinimapHud>(this)` in a widget's `Build`). A widget that
+replaces a base one and offers its interface keeps the others working; one that does not is reported once by each widget
+that needs it (`frame.Need<T>(who)`), and what that widget shows through it is left out.
+
+The in-game menu (`cbMenu`) lists the entries of `GameMenu.Registry`, each emitting an intent: the base game's five are
+the layout's strings (`!Save`, `!Load`, `!Options`, `!Main Menu`, `!Quit`, orders 100 to 500, `GameMenu.Order`). Add an
+entry with its text and intent, replace one by name (give its order), or leave one out with a condition:
+
+```csharp
+ctx.Register(GameMenu.Registry, "mymod.report",
+    new GameMenuEntry("mymod.report") { Text = "!mymod.report", EnabledWhen = s => s.Offline }, order: 350);
+ctx.Register(GameMenu.Registry, GameMenu.Quit,
+    new GameMenuEntry(GameMenu.Quit) { LayoutString = 4, OfferedWhen = _ => false }, GameMenu.Order.Quit);
+```
+
+The chat's typed commands (offline, the whole line, case-sensitive) are `TypedCommands.Registry` by their line: the
+original's five cheats, and yours. A command gets the line, the local player's `Submit` and the match's services
+(`IMatchOutcome`, `IMatchCamera`, …):
+
+```csharp
+ctx.Register(TypedCommands.Registry, "ShowMeTheMoney", c => c.Submit(new MyGrant()));
+```
 
 ### The match's screen: camera, HUD, mouse pointer and keys
 
 A client part that needs the running match but no element of the layout registers a **match part**
-(`Core.Game.Rendering.MatchParts`): every match calls it once its HUD is built, with the match (`MatchContext`: `World`,
-`Renderer`, `Geometry`, `Local`, `View`, `Intents`), and disposes what it returns when the match closes. The match's
-screen is shared through handles you dispose to give back what you took:
+(`Core.Game.Rendering.MatchParts`): every match calls it once, with the match (`MatchContext`: `World`, `Renderer`,
+`Geometry`, `Local`, `View`, `Intents`, `Services`), and disposes what it returns when the match closes. The base game's
+own parts are entries of the same registry (`BaseMatchParts`, orders 100 to 800: the feeds, the audio, the map script's
+screens, the camera, the autosave and quick save, the session, the build mode, the settings panel, the HUD, the network
+info, the end of the game, the day and weather); yours takes the order 1000 unless you give one, so it runs after
+theirs. Give an order between two of theirs, or `after:`, to run between them; register under one of their names to
+replace that part (an entry that returns null leaves it out):
+
+```csharp
+ctx.Register(MatchParts.Registry, "mymod.early", c => Early(c), after: BaseMatchParts.Build);   // before the settings panel
+ctx.Register(MatchParts.Registry, BaseMatchParts.QuickSave, _ => null);                           // no F5 and F9
+```
+
+The parts share what they make through the match's services: `c.Services.Get<MatchSession>()` (the tick driver),
+`Get<BuildController>()`, `Get<MatchHud>()`, `Get<IMatchOutcome>()`. The match's screen is shared through handles you
+dispose to give back what you took:
 
 | You write | It is |
 |---|---|
@@ -2351,8 +2391,19 @@ ctx.Register(MatchParts.Registry, "guild.blessing", c => c.Events.On<GuildHallBl
 ```
 
 `c.Events.OnRecord(r => …)` hands over each tick record whole (its events, motion samples, tick), and `c.Events.Tick` is
-the tick of the record being handed out. The match's own panels and widgets read their events the same way (`Note`,
-`Flush` above).
+the tick of the record being handed out. The base game's own consumers of a record are named entries in the same line
+(`MatchEvents.Records`, `BaseRecordConsumers`: the map's changes 100, the messages 200, the quests 300, the HUD 400, the
+map script's requests 500, the renderer's feeds 600, the outcome 700, the debug commands 800, the build mode 900); yours
+come after them unless you name a place. From your part, put a consumer between two of theirs, wrap one, or replace one:
+
+```csharp
+c.Events.OnRecord("mymod.tally", r => Tally(r), "mymod", after: BaseRecordConsumers.Messages);
+c.Registries.Wrap(MatchEvents.Records, BaseRecordConsumers.Messages, below => r => { if (!muted) below(r); }, "mymod");
+```
+
+`c.Events.OnFrame(name, f => …, owner)` runs once a frame after the frame's records (`MatchEvents.Frames`: the base
+game's answers 100, map changes 200, HUD 300). Everything registered there goes when the match closes. The match's own
+panels and widgets read their events the same way (`Note`, `Flush` above).
 
 The settlers are drawn from the records alone, never from a read of the world per frame (docs/remake/sim-boundary.md
 §4.4), and a mod that draws or follows settlers can do the same. A settler's `MotionSample` carries, while its step runs,
@@ -2904,17 +2955,18 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `SacrificeActionCodes`, `SacrificeActions`, `SacrificeOrderCheck`, `SeaRouteActionCodes`, `SeaRouteActions`,
   `StreetCursor`, `StreetCursorAnswer`, `StreetPlan`, `StreetPlanAnswer`, `StreetPlanStep`, `StreetPlanning`,
   `ToggleSoldierKindBlockReason`, `UpgradeBlockReason`
-- `Core.Game.Rendering`: `ExtraValues` (since 0.3), `IMapEnvironment` (since 0.3), `IMapLayer`, `MapFacts` (since 0.3),
-  `MapGeometry.CellAt`, `MapGeometry.CellCenter`, `MapGeometry.Extent`, `MapGeometry.HeightAt`, `MapGeometry.WaterY`,
-  `MapLayerAttribute` (since 0.4), `MapLayers` (since 0.4), `MapServices` (since 0.4), `MatchContext.Ask` (since 0.3),
-  `MatchContext.Geometry`, `MatchContext.Grids` (since 0.3), `MatchContext.Intents`, `MatchContext.Local`,
-  `MatchContext.MapInfo` (since 0.3), `MatchContext.Players` (since 0.3), `MatchContext.Questions` (since 0.3),
-  `MatchContext.Registries` (since 0.4), `MatchContext.Renderer`, `MatchContext.Services` (since 0.4),
-  `MatchContext.View`, `MatchContext.World`, `MatchEvents`, `MatchParts`, `MatchServices` (since 0.4),
-  `MatchView.CameraOwner`, `MatchView.CutscenePlaying`, `MatchView.HideHud`, `MatchView.HudChanged`,
-  `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`, `MatchView.PlayCutscene`,
-  `MatchView.StopCutscene`, `MatchView.TakeCamera`, `PlayerPalette` (since 0.3), `PlayerRoster` (since 0.3),
-  `RendererMod.RegisterEntries` (since 0.4), `WeatherMix` (since 0.3)
+- `Core.Game.Rendering`: `BaseMatchParts` (since 0.4), `BaseRecordConsumers` (since 0.4), `ExtraValues` (since 0.3),
+  `IMapEnvironment` (since 0.3), `IMapLayer`, `IMatchCamera` (since 0.4), `IMatchOutcome` (since 0.4),
+  `MapFacts` (since 0.3), `MapGeometry.CellAt`, `MapGeometry.CellCenter`, `MapGeometry.Extent`, `MapGeometry.HeightAt`,
+  `MapGeometry.WaterY`, `MapLayerAttribute` (since 0.4), `MapLayers` (since 0.4), `MapServices` (since 0.4),
+  `MatchContext.Ask` (since 0.3), `MatchContext.Events` (since 0.4), `MatchContext.Geometry`,
+  `MatchContext.Grids` (since 0.3), `MatchContext.Intents`, `MatchContext.Local`, `MatchContext.MapInfo` (since 0.3),
+  `MatchContext.Players` (since 0.3), `MatchContext.Questions` (since 0.3), `MatchContext.Registries` (since 0.4),
+  `MatchContext.Renderer`, `MatchContext.Services` (since 0.4), `MatchContext.View`, `MatchContext.World`,
+  `MatchEvents`, `MatchParts`, `MatchServices` (since 0.4), `MatchView.CameraOwner`, `MatchView.CutscenePlaying`,
+  `MatchView.HideHud`, `MatchView.HudChanged`, `MatchView.HudHiddenBy`, `MatchView.HudRevealed`, `MatchView.HudShown`,
+  `MatchView.PlayCutscene`, `MatchView.StopCutscene`, `MatchView.TakeCamera`, `PlayerPalette` (since 0.3),
+  `PlayerRoster` (since 0.3), `RendererMod.RegisterEntries` (since 0.4), `WeatherMix` (since 0.3)
 - `Core.Game.Rendering.Avatars`: `AvatarModels`, `AvatarNames`, `AvatarView`
 - `Core.Game.Rendering.BuildMode`: `IBuildOverlay`, `LockedBuildings` (since 0.3), `LockedBuildingsQuestion` (since 0.3)
 - `Core.Game.Rendering.Buildings`: `BuildingFlags`, `IBuildingPlaces`, `IMilitaryFlagProvider`, `MilitaryFlagState`
@@ -2922,12 +2974,19 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.Rendering.Cinematics`: `Cinematic`, `CinematicPage`, `CinematicScreen`, `CinematicSpeakerSlot`,
   `CutsceneFiles`, `CutscenePath`
 - `Core.Game.Rendering.FogOfWar`: `FogOfWarLayer.Suspend`, `IFogOfWar`
-- `Core.Game.Rendering.Hud`: `BookDialog`, `HudFrame.Services` (since 0.4), `HudServices` (since 0.4),
-  `HudWidgetAttribute` (since 0.4), `HudWidgetContext.Built`, `HudWidgetContext.Disable`, `HudWidgetContext.Element`,
-  `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.KeyAction`, `HudWidgetContext.Match`,
-  `HudWidgetContext.Name`, `HudWidgetContext.Press`, `HudWidgetContext.Top`, `HudWidgetContext.Ui`,
-  `HudWidgetContext.Under`, `HudWidgets` (since 0.4), `IHudWidget`, `StatisticsQuestion` (since 0.3),
-  `StatisticsShown` (since 0.3), `StatsBuildingRow` (since 0.3), `TutorialPages`, `TutorialPanel`
+- `Core.Game.Rendering.Hud`: `BookDialog`, `GameMenu` (since 0.4), `GameMenuEntry` (since 0.4),
+  `GameMenuItem` (since 0.4), `GameMenuState` (since 0.4), `HudFrame.Need` (since 0.4), `HudFrame.Services` (since 0.4),
+  `HudServices` (since 0.4), `HudWidgetAttribute` (since 0.4), `HudWidgetContext.Built`, `HudWidgetContext.Disable`,
+  `HudWidgetContext.Element`, `HudWidgetContext.Frame`, `HudWidgetContext.Intents`, `HudWidgetContext.KeyAction`,
+  `HudWidgetContext.Match`, `HudWidgetContext.Name`, `HudWidgetContext.Offer` (since 0.4), `HudWidgetContext.Press`,
+  `HudWidgetContext.Top`, `HudWidgetContext.Ui`, `HudWidgetContext.Under`, `HudWidgets` (since 0.4),
+  `IChatHud` (since 0.4), `IGameMenuHud` (since 0.4), `IGoodsBarHud` (since 0.4), `IHudWidget`,
+  `IMessageFilterHud` (since 0.4), `IMessagesHud` (since 0.4), `IMinimapHud` (since 0.4), `IQuestLinesHud` (since 0.4),
+  `IQuestLogHud` (since 0.4), `ISacrificeBarHud` (since 0.4), `ISacrificeEffectHud` (since 0.4),
+  `ISacrificeTargetsHud` (since 0.4), `ISelectionPictureHud` (since 0.4), `IStatisticsHud` (since 0.4),
+  `ITutorialHud` (since 0.4), `StatisticsQuestion` (since 0.3), `StatisticsShown` (since 0.3),
+  `StatsBuildingRow` (since 0.3), `TutorialPages`, `TutorialPanel`, `TypedCommandContext` (since 0.4),
+  `TypedCommands` (since 0.4)
 - `Core.Game.Rendering.Hud.Sacrifices`: `SacrificeBarFrame` (since 0.3), `SacrificeBarLayout` (since 0.3),
   `SacrificeBarQuestion` (since 0.3), `SacrificeGauge` (since 0.3), `SacrificeSlot` (since 0.3),
   `SacrificeSlotState` (since 0.3)
