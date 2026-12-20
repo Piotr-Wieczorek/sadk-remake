@@ -1492,8 +1492,13 @@ named implementations, the base game's code moves into its base implementation u
   main thread reads the grid mirror's copy by name (`IMapView.Layer<T>(layer, player)`, which the live map answers too, for
   the map's own grids as well). An entity kind's object layer is the grid of its name (`MapLayer.ObjectsOf(kind)`,
   `objects.<kind>`): the map's own for flag, building, street and deposit, a layer of `EntityId` a mod declares under that
-  name for its kind, read by the kind with `IMapView.ObjectAt(cell, kind)`. A load skips a plane of a layer the set lacks, of another value size or map size, with a
-  warning. The catalog refuses a layer of a type with a reference inside, one that takes a map grid's name and an object layer
+  name for its kind, read by the kind with `IMapView.ObjectAt(cell, kind)` (on the live map also `MapSystem.ObjectsInRow(y,
+  kind)`) and written with `MapSystem.SetObject(cell, kind, id)` and `ClearObject(cell, kind)`; core.game's own readers ask
+  by the kind they mean (each the one base kind the original's code path reads; a geologist's dig reservation, which has a
+  layer but no kind, stays `CellLayer.DigReservation`). A load skips a plane of a layer the set lacks, of another value size or map size, with a
+  warning. A map of the remake's format keeps each layer's held planes in a section of its own (`world.grids.<layer>`, owned by
+  the declaring mod), which a world built from the map starts with and the map editor's Resize moves (docs/remake/map-editor.md
+  §6). The catalog refuses a layer of a type with a reference inside, one that takes a map grid's name and an object layer
   by its name that holds no `EntityId`. The listing is
   one by name: the map's own grids (the `[PublishedGrid]` classes, their values the map system's, saved in the map part as the
   original's) first, the declared layers after them. A match that declares none has no section, part or patch of them

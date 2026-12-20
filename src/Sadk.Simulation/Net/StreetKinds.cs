@@ -528,12 +528,12 @@ public sealed class CoreGameLandStreetSearch : IStreetSearchRule
         {
             if (map.HasBits(cell, GridBits.Street))
             {
-                var id = map.ObjectAt(cell, CellLayer.Street);
+                var id = map.ObjectAt(cell, EntityKind.Street);
                 if (!id.IsValid || id != search.AllowedStreet) return -1;
             }
             if (search.InPath(cell)) return -1;
         }
-        if (map.ObjectAt(cell, CellLayer.Flag).IsValid && !isFrom) return -1;
+        if (map.ObjectAt(cell, EntityKind.Flag).IsValid && !isFrom) return -1;
         int cost = search.FreeWalkCost(query, a, b, arg);
         if (cost != -1) cost += search.FreeWalkCost(query, b, a, arg);
         return cost;
@@ -570,12 +570,12 @@ public sealed class CoreGameWaterStreetSearch : IStreetSearchRule
         {
             if ((bits & GridBits.Street) != 0)
             {
-                var id = map.ObjectAt(to, CellLayer.Street);
+                var id = map.ObjectAt(to, EntityKind.Street);
                 if (!id.IsValid || id != search.AllowedStreet) return -1;
             }
             if (search.InPath(to)) return -1;
         }
-        if (map.ObjectAt(to, CellLayer.Flag).IsValid && !isFrom) return -1;
+        if (map.ObjectAt(to, EntityKind.Flag).IsValid && !isFrom) return -1;
         uint fromBits = map.GridStateAt(from);
         bool toWater = (bits & GridBits.Water) != 0, fromWater = (fromBits & GridBits.Water) != 0;
         if (!(isFrom || (toWater && (a == query.To || fromWater)))) return -1;

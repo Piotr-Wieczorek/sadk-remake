@@ -19,7 +19,7 @@ public sealed partial class StreetNetSystem
         flagById[flag.Owner].Remove(flag.Id);
         flags.Remove(flag.Id);
         World.Emit(flag.Removed(RemoveReason.Detached));
-        if (map.ObjectAt(flag.Cell, CellLayer.Flag) == flag.Id) map.ClearObject(flag.Cell, CellLayer.Flag);
+        if (map.ObjectAt(flag.Cell, EntityKind.Flag) == flag.Id) map.ClearObject(flag.Cell, EntityKind.Flag);
     }
 
     /// <summary>
@@ -29,7 +29,7 @@ public sealed partial class StreetNetSystem
     {
         RegisterFlag(flag);
         World.Emit(flag.Added(AddReason.Reattached));
-        World.System<MapSystem>().SetObject(flag.Cell, CellLayer.Flag, flag.Id);
+        World.System<MapSystem>().SetObject(flag.Cell, EntityKind.Flag, flag.Id);
     }
 
     /// <summary>

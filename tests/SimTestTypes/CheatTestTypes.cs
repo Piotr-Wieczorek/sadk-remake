@@ -34,3 +34,28 @@ public sealed class NoJackpot : ICheat
 
     public void Apply(World world, int player) { }
 }
+
+/// <summary>
+/// A mod's <c>WhatCanEyeSee</c> in core.game's place (GodModeTests): the player explores the cells around the map's centre only,
+/// radius 3; the god mode's sight is this cheat then.
+/// </summary>
+[SlotImplementation(CheatNames.Explore)]
+public sealed class NearSightCheat : CoreGameExploreCheat
+{
+    public override void Apply(World world, int player)
+    {
+        var map = world.System<Core.Game.Map.MapSystem>();
+        map.ExploreArea(new MapPos(map.Width / 2, map.Height / 2), 3, player);
+    }
+}
+
+/// <summary>
+/// A mod's <c>ItsLikeAJackpot</c> in core.game's place (GodModeTests): core.game's cheat whose goods are only the first ware of the
+/// tribe's list; the god mode tops up only that good then.
+/// </summary>
+[SlotImplementation(CheatNames.Jackpot)]
+public sealed class OneWareJackpot : CoreGameJackpotCheat
+{
+    public override IEnumerable<(Sadk.Engine.Registry.RegistryEntry Entry, Sadk.Engine.Content.GoodDef Good)> Goods(World world, int player) =>
+        base.Goods(world, player).Where(g => g.Good.Type == Sadk.Engine.Content.GoodType.Ware).Take(1);
+}

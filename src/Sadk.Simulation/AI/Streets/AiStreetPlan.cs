@@ -215,7 +215,7 @@ public sealed class AiStreetPlan : IAStarStepCost
         var to = MapGrid.Of(q.To);
         if (!map.InMap(to)) return false;
         if (query.CanPlaceFlagAt(to, flag.Owner, false) && map.HasBits(to, GridBits.Street)) return true;
-        return map.ObjectAt(to, CellLayer.Flag).IsValid;
+        return map.ObjectAt(to, EntityKind.Flag).IsValid;
     }
 
     /// <summary>
@@ -261,7 +261,7 @@ public sealed class AiStreetPlan : IAStarStepCost
         var cell = MapGrid.Of(b);
         if (!query.IsOwnedCellFree(cell, flag.Owner, false)) return -1;
         bool street = map.HasBits(cell, GridBits.Street);
-        var onCell = map.ObjectAt(cell, CellLayer.Street);
+        var onCell = map.ObjectAt(cell, EntityKind.Street);
         if (LatchEnabled && street && onCell.IsValid && !TargetStreet.IsValid)
         {
             // [deviation: crash] S 005894a0: FindStreetById is dereferenced unguarded in the original; a street bit always comes
@@ -269,7 +269,7 @@ public sealed class AiStreetPlan : IAStarStepCost
             if (net.FindStreet(onCell) is { } s && (s.StartFlag == flag.Id || s.EndFlag == flag.Id)) TargetStreet = onCell;
         }
         if (street && !(TargetStreet.IsValid && onCell.IsValid && TargetStreet == onCell) && !isStart) return -1;
-        if (map.ObjectAt(cell, CellLayer.Flag).IsValid && !isStart) return -1;
+        if (map.ObjectAt(cell, EntityKind.Flag).IsValid && !isStart) return -1;
         return WalkBothWays(q, a, b, arg);
     }
 
@@ -305,11 +305,11 @@ public sealed class AiStreetPlan : IAStarStepCost
         for (int dir = 0; dir < 6; dir++)
         {
             if (map.InMap(probe) && !map.HasBits(probe, GridBits.Water)
-                && (map.ObjectAt(probe, CellLayer.Flag).IsValid || query.CanPlaceFlagAt(probe, player, false)))
+                && (map.ObjectAt(probe, EntityKind.Flag).IsValid || query.CanPlaceFlagAt(probe, player, false)))
             {
                 uint bits = map.GridStateAt(cell);
                 if ((bits & GridBits.Street) != 0) return -1;
-                if ((!map.ObjectAt(cell, CellLayer.Flag).IsValid || isStart) && (bits & GridBits.Border) == 0
+                if ((!map.ObjectAt(cell, EntityKind.Flag).IsValid || isStart) && (bits & GridBits.Border) == 0
                     && ((bits & GridBits.LogicObject) == 0 || arg != 0) && (bits & GridBits.ShipTile) == 0 && map.TerritoryAt(cell) == player)
                 {
                     if ((bits & GridBits.Shore) != 0) return 8;

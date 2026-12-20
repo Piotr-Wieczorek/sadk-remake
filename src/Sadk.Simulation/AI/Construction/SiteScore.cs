@@ -289,7 +289,7 @@ sealed class DepositCountSearch(MapSystem map, ResourceSystem resources, MapPos 
     {
         if (from == to) return true;
         var c = MapGrid.Of(to);
-        if (!map.ObjectAt(c, CellLayer.Deposit).IsValid && !map.Grid.IsWalkable(to)) return false;
+        if (!map.ObjectAt(c, EntityKind.Deposit).IsValid && !map.Grid.IsWalkable(to)) return false;
         return HexGrid.Distance(c, centre) <= radius;
     }
 

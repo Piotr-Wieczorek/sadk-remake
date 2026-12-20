@@ -25,7 +25,7 @@ public sealed partial class StreetNetSystem
     /// </summary>
     Flag? PlaceFlagOnStreet(int player, MapPos cell)
     {
-        if (!Map.InMap(cell) || FindStreet(Map.ObjectAt(cell, CellLayer.Street)) is not { } street) return null;
+        if (!Map.InMap(cell) || FindStreet(Map.ObjectAt(cell, EntityKind.Street)) is not { } street) return null;
         if (!street.Attached)
         {
             RemoveFromMap(street);

@@ -109,7 +109,7 @@ public sealed partial class MapEditing
     /// <param name="type">the deposit's type, or null for one of any type (every vertex it could be drawn at is tested)</param>
     public bool CanPlaceDepositOnLand(MapPos cell, DepositDef? type)
     {
-        if (!Settle() || !Map.InMap(cell) || Map.ObjectAt(cell, CellLayer.Flag).IsValid) return false;
+        if (!Settle() || !Map.InMap(cell) || Map.ObjectAt(cell, EntityKind.Flag).IsValid) return false;
         uint taken = GridBits.Street | GridBits.Deposit | GridBits.Building | GridBits.LogicObject | GridBits.Harbour;
         return (Map.GridStateAt(cell) & taken) == 0 && WhyNotDeposit(cell, type) is null;
     }

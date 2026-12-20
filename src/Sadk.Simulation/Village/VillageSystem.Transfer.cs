@@ -59,7 +59,7 @@ public sealed partial class VillageSystem
         b.BulldozingType = type;   // Bulldozing::ctor S 00567de0 in ctor_Transfer S 0055d4e0: the type transferred
         GiveComponents(b, components);
         ActivateTerritory(b, map);
-        if (map.InMap(cell)) map.SetObject(cell, CellLayer.Building, b.Id);
+        if (map.InMap(cell)) map.SetObject(cell, EntityKind.Building, b.Id);
         World.Emit(b.Added(AddReason.Transferred));
         Ai?.BuildingAdded(b);
         byId[b.Id] = b;

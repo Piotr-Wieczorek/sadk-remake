@@ -882,7 +882,8 @@ mode ports. [implemented: `core.mapeditor.resize`, `Core.MapEditor.Resize`; test
 data computed as a new map's (the pattern bits S 00673050, the water, shore and cliff bits and the construction flags
 S 00672f30, the continents), and puts everything on it through set-up mode (`MapResize.Run`); the map info, the slots, the
 starting goods and sacrifices and the id counter are taken over, and so are the map's package, name, format and companions
-(its environment file and script; the map's sections, §6, and the editor's sidecar with the drawn cliffs moved). The editor then
+(its environment file and script; the map's sections, §6, a mod's grid layers among them, and the editor's sidecar with the drawn
+cliffs moved). The editor then
 opens on the new world as
 File, New opens a map, the camera over the same place of the map, and the dialog opens again listing what was left out or
 moved. Apply is one undoable step (§5).
@@ -1832,6 +1833,19 @@ it, so another map or another start position frees it again. A slot with buildin
 the buildings are that tribe's.
 
 **Directions** [implemented: `MapDirections`, the section `core.game.directions`]: what §3.7 says of them.
+
+**A mod's grid layers** [implemented, 0.4.0: `GridLayerStore`, the sections `world.grids.<layer>`; test
+`SectionTests.DeclaredLayersAreKeptInTheMapAndMoveWithAResize`]: each grid layer a mod declares (docs/remake/mod-api.md M7,
+`map.gridLayer`) is a section of its own, `world.grids.` and the layer's name, owned by the declaring mod, its held planes as
+`Plane` elements (the player, −1 for a layer of the map, the size of a value, the width and height, the bytes row by row in base
+64). The editor's save writes what the editor's world holds; a world built from the map (the editor's, a match's, a replay's)
+starts with it, before a save's own planes; a plane of another value size or map size is skipped with a build warning, and
+the section of a mod that is not loaded is kept as every such section is. Resize moves each plane with the map: each value of the
+new map is that of the old cell or vertex it comes from (placed freely the one it lay on, stretched the one nearest to its scaled
+place, as the patterns are: `IMapMove.SourceCell`, `SourceVertex`), zero on the added land; its undo goes back to the old map's
+world with the layers as they were. The editor's tools do not draw a mod's layer, and Copy and Mirror leave the layers as they
+are ([TODO], docs/known-bugs.md). An Original-format map has no sections: Check map lists each layer's section by its id with
+its planes among what the Original format drops, and an Original save of the map keeps none of them.
 
 **Buildings, ships and chests** [implemented; PROVEN: `PlacedBuildingTests`, `PlacedObjectTests`, `PlacedToolTests`]: three
 sections of core.game hold what stands on the map from the start, in the order it was placed: `core.game.buildings`

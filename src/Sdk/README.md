@@ -782,8 +782,15 @@ refuses a layer that takes a name of the map's grids.
 An entity kind of your own gets an object layer (one entity id per cell, as the map's flags, buildings, streets and deposits
 have theirs) by declaring a layer of `EntityId` under the kind's name: `[SlotImplementation("objects.wagons.wagon")]` for the
 kind `wagons.wagon` (`MapLayer.ObjectsOf(kind)` gives the name). Your system writes it through
-`World.GridLayers.ObjectsOf(kind)`; anyone reads it with `map.ObjectAt(cell, kind)`, which answers the map's own kinds from
-their layers.
+`World.GridLayers.ObjectsOf(kind)` or the map's `SetObject(cell, kind, id)` and `ClearObject(cell, kind)`; anyone reads it
+with `map.ObjectAt(cell, kind)` (the live map also gives a row, `ObjectsInRow(y, kind)`), which answers the map's own kinds
+from their layers. core.game's systems read the map's objects the same way, by the kind they mean.
+
+**In the map file.** A map the editor saves in the remake's format keeps each of your layers' planes in a section of its own
+(`world.grids.<your layer's name>`, owned by your mod; `GridLayerStore.MapSectionOf`), and a world built from that map (the
+editor's, a match's) starts with them. The editor's Resize moves them with the map; a map opened without your mod keeps the
+section as it is, and an Original-format map has none (Check map lists them). A layer whose name has characters other than
+letters, digits, `.`, `-` and `_` is not kept in the map file.
 
 **A grid you keep yourself.** A grid whose values live elsewhere (derived from your own state, recomputed) can still travel
 to the interface as patches: derive from `PublishedGrid` (or `MapSpanGrid<T>` for a span of `IMapView`), mark it
@@ -3175,7 +3182,10 @@ What a cheat does in the simulation is a named piece (`ICheat`, `Core.Game.Debug
 command `CheatCommand(name)` runs the cheat of the name for its sender, after the checks all cheats share (offline, an
 active sender: `Cheats.Allowed`) and the cheat's own `Validate`. core.game's are `CheatNames.Explore` (`WhatCanEyeSee`) and
 `CheatNames.Jackpot` (`ItsLikeAJackpot`), which the commands `CheatExplore` and `CheatJackpot` run; a piece of the same name
-replaces one, a piece of a new name adds one. A piece keeps no state (one object serves every match of the mod set):
+replaces one, a piece of a new name adds one. The god mode goes through the same two pieces: its sight is the explore cheat,
+and its depots are kept topped up with the goods of the jackpot cheat (`IGoodsCheat.Goods`; a jackpot that is no
+`IGoodsCheat` tops up nothing), so a replaced cheat applies to it too. A piece keeps no state (one object serves every match
+of the mod set):
 
 ```csharp
 [SlotImplementation("mymod.cheat.peace")]
@@ -3338,7 +3348,7 @@ see where it may be called:
 
 ```csharp
 // a match part, on the main thread: the walls near the walker from the grid mirror, a building's owner by a question
-if (c.World.Map is { } map && map.ObjectAt(cell, CellLayer.Building) is { IsValid: true } id)
+if (c.World.Map is { } map && map.ObjectAt(cell, EntityKind.Building) is { IsValid: true } id)
     c.Ask(world => world.TryGet<IBuildingView>(id, out var b) ? b.Owner : -1, owner => label.Text = OwnerName(owner));
 ```
 
@@ -3831,7 +3841,8 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `CoreGameRefereeContent` (since 0.4), `IChestContent` (since 0.4), `IChestOpenedRule`, `MapChest` (since 0.3),
   `MapChests` (since 0.3)
 - `Core.Game.Debug`: `CheatCommand` (since 0.4), `CheatNames` (since 0.4), `Cheats` (since 0.4),
-  `CoreGameExploreCheat` (since 0.4), `CoreGameJackpotCheat` (since 0.4), `ICheat` (since 0.4)
+  `CoreGameExploreCheat` (since 0.4), `CoreGameJackpotCheat` (since 0.4), `ICheat` (since 0.4),
+  `IGoodsCheat` (since 0.4)
 - `Core.Game.Editing`: `BuildingCheck` (since 0.3), `CliffRule` (since 0.3), `EditObjectKinds` (since 0.3),
   `EditRecord` (since 0.3), `EditorWorlds` (since 0.3), `GridBitPasses` (since 0.3), `HarbourCheck` (since 0.3),
   `IEditChange` (since 0.3), `IEditObjectKind` (since 0.3), `IEditorSetUp` (since 0.4), `MapEditing` (since 0.3),

@@ -38,7 +38,7 @@ static class MapOperations
         map.RebuildContinents();
         Sys<ComputerPlayerSystem>(world)?.RefreshPlayersAndResourceMap();
         world.MapBatch.InvalidateConstructionAround(cell, map.Width, map.Height);
-        if (Sys<StreetNetSystem>(world) is { } net && map.ObjectAt(cell, CellLayer.Street) is { IsValid: true } street) net.RemoveStreet(street);
+        if (Sys<StreetNetSystem>(world) is { } net && map.ObjectAt(cell, EntityKind.Street) is { IsValid: true } street) net.RemoveStreet(street);
     }
 
     /// <summary>

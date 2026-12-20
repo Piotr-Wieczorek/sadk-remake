@@ -88,7 +88,7 @@ public sealed partial class StreetNetSystem
     (Flag? Flag, Street? Street) ResolveEnd(int player, MapPos cell)
     {
         if (FindFlagAt(player, cell) is { } f) return (f, null);
-        if (Map.InMap(cell) && FindStreet(Map.ObjectAt(cell, CellLayer.Street)) is { Attached: true } s) return (s.Start, s);
+        if (Map.InMap(cell) && FindStreet(Map.ObjectAt(cell, EntityKind.Street)) is { Attached: true } s) return (s.Start, s);
         return (null, null);
     }
 

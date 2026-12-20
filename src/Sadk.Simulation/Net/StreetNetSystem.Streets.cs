@@ -228,7 +228,7 @@ public sealed partial class StreetNetSystem
         int n = street.Path.Count;
         if (n >= 2 && kind.ShapesGround)
         {
-            bool skipLast = Map.ObjectAt(cell, CellLayer.Flag).IsValid;
+            bool skipLast = Map.ObjectAt(cell, EntityKind.Flag).IsValid;
             StreetTerrain.SetElevationAlongStreet(Map, street.Path[n - 2], cell, n == 2, skipLast);
         }
         if (notify && !sea && street.Attached) World.Emit(street.Added(AddReason.Placed));
@@ -272,7 +272,7 @@ public sealed partial class StreetNetSystem
         foreach (var cell in street.Path)
         {
             if (ShouldUpdateCellGridState(street, cell)) Map.SetBits(cell, GridBits.Street);
-            if (ShouldOwnStreetLayerCell(street, cell)) Map.SetObject(cell, CellLayer.Street, street.Id);
+            if (ShouldOwnStreetLayerCell(street, cell)) Map.SetObject(cell, EntityKind.Street, street.Id);
         }
     }
 
@@ -285,7 +285,7 @@ public sealed partial class StreetNetSystem
         foreach (var cell in street.Path)
         {
             if (ShouldUpdateCellGridState(street, cell)) Map.ClearBits(cell, GridBits.Street);
-            if (ShouldOwnStreetLayerCell(street, cell)) Map.ClearObject(cell, CellLayer.Street);
+            if (ShouldOwnStreetLayerCell(street, cell)) Map.ClearObject(cell, EntityKind.Street);
         }
     }
 
@@ -304,7 +304,7 @@ public sealed partial class StreetNetSystem
             if (start.HasOtherNonSeaLink(street) || start.Owner != street.Owner) return false;
         }
         else if (cell == street.LastCell && MapEndFlag(street) is { } end && end.HasOtherNonSeaLink(street)) return false;
-        var id = Map.ObjectAt(cell, CellLayer.Street);
+        var id = Map.ObjectAt(cell, EntityKind.Street);
         return !id.IsValid || id == street.Id;
     }
 
@@ -317,7 +317,7 @@ public sealed partial class StreetNetSystem
     {
         if (cell == street.Path[0]) return false;
         if (cell != street.LastCell) return true;
-        var id = Map.ObjectAt(cell, CellLayer.Street);
+        var id = Map.ObjectAt(cell, EntityKind.Street);
         bool other = id.IsValid && id != street.Id;
         return MapEndFlag(street) is null && !other;
     }

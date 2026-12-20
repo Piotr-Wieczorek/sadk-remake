@@ -1,6 +1,8 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Xml.Linq;
 using Sadk.Engine.Simulation.ReadModel;
+using Sadk.Formats.Map;
 
 namespace Sadk.Engine.Simulation;
 
@@ -408,6 +410,13 @@ public sealed class GridLayer<T> : GridLayer where T : unmanaged
 /// changes travel as grid patches and the main thread's grid mirror holds them as it holds the map's. While the match declares
 /// no layer none of this exists: a match of the base game has the bytes, parts and patches it had without the store.
 /// </para>
+/// <para>
+/// <b>In the map file.</b> A map of the remake's format keeps each declared layer's held planes in a map section of its own
+/// (<see cref="MapSectionOf"/>, <c>world.grids.&lt;name&gt;</c>, owned by the mod that declares the layer; docs/remake/map-editor.md
+/// §6): the map editor's save writes them (<see cref="World.ExportSections"/>), a world built from the map starts with them,
+/// and the editor's Resize moves them with the map (<see cref="IMapMove.SourceCell"/>). A map of the Original format has no
+/// sections: its layers start empty.
+/// </para>
 /// </summary>
 [ModApi(Since = "0.4")]
 public sealed class GridLayerStore
@@ -422,6 +431,24 @@ public sealed class GridLayerStore
     /// <c>world.grids</c>, or <c>world.grids/0</c>, <c>world.grids/1</c>, .. in pieces).
     /// </summary>
     public const string CheckPart = "world.grids";
+
+    /// <summary>
+    /// The beginning of a declared layer's map section id (<see cref="MapSectionOf"/>).
+    /// </summary>
+    public const string MapSectionPrefix = "world.grids.";
+
+    /// <summary>
+    /// The version of a declared layer's map section: <c>Plane</c> elements with the player (−1 for a layer of the map), the size of
+    /// a value, the width and height, and the plane's bytes row by row in base 64.
+    /// </summary>
+    public const int MapSectionVersion = 1;
+
+    /// <summary>
+    /// The id of the map section that keeps a declared layer in a map file (<c>world.grids.&lt;name&gt;</c>); null for a layer whose
+    /// name is no section name (letters, digits, '.', '-', '_'), which a map file does not keep.
+    /// </summary>
+    public static string? MapSectionOf(MapLayer layer) =>
+        layer.Name.Length > 0 && layer.Name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_') ? MapSectionPrefix + layer.Name : null;
 
     // the lockstep's check hashes the layers in a piece per this many cells, as the map's grids (MapSystem)
     const int CellsPerPiece = 1 << 16;
@@ -628,6 +655,122 @@ public sealed class GridLayerStore
             }
             r.Peek((int)length).CopyTo(layer!.MakeBytes(player));
             r.Skip((int)length);
+        }
+    }
+
+    // ── Map sections ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The map sections of the declared layers, one per layer that has a section name (<see cref="MapSectionOf"/>), each owned by
+    /// the mod that declares the layer: the world takes them with its systems' (<see cref="IMapSectionSource"/>).
+    /// </summary>
+    internal IEnumerable<(IMapSectionSource Source, MapSectionType Type, string Owner)> MapSectionSources()
+    {
+        var types = world.Named.Registry(GridLayerTypes.Registry);
+        foreach (var layer in declared)
+            if (MapSectionOf(layer.Layer) is { } id)
+            {
+                string owner = types is not null && types.TryGet(layer.Layer.Name, out var entry) ? entry.Owner : "";
+                var type = new MapSectionType(id, MapSectionVersion);
+                yield return (new LayerSection(this, layer, type), type, owner);
+            }
+    }
+
+    /// <summary>
+    /// Reads the declared layers' map sections into their planes, once the layers have the map's size (the world's build after
+    /// <see cref="WorldBuildPhase.LoadMap"/>): a plane of a layer of another value size, another size than the map's or a player
+    /// outside its planes is skipped with a warning (<paramref name="warn"/>). A save's own planes are read later, over these.
+    /// </summary>
+    internal void ReadMapSections(Func<string, MapSection?> section, Action<string> warn)
+    {
+        if (!Active) return;
+        EnsureSized();
+        foreach (var layer in declared)
+        {
+            if (MapSectionOf(layer.Layer) is not { } id || section(id) is not { } s) continue;
+            foreach (var e in s.Root.Elements("Plane"))
+            {
+                int player = (int?)e.Attribute("player") ?? -1, bytes = (int?)e.Attribute("bytes") ?? 0;
+                int width = (int?)e.Attribute("width") ?? 0, height = (int?)e.Attribute("height") ?? 0;
+                string? problem = Problem(layer, player, bytes, width, height);
+                byte[]? data = null;
+                if (problem is null)
+                {
+                    try { data = Convert.FromBase64String(e.Value.Trim()); }
+                    catch (FormatException) { problem = "not base 64"; }
+                    if (data is not null && data.Length != (long)bytes * width * height) problem = $"of {data.Length} bytes, not {(long)bytes * width * height}";
+                }
+                if (problem is not null)
+                {
+                    warn($"the map's grid layer {layer.Layer} (player {player}) is {problem}: skipped");
+                    continue;
+                }
+                data.CopyTo(layer.MakeBytes(player));
+            }
+        }
+    }
+
+    // why a stored plane does not fit a declared layer, or null
+    static string? Problem(GridLayer layer, int player, int bytes, int width, int height) =>
+        layer.ElementBytes != bytes ? $"of {bytes}-byte values, which this set's are {layer.ElementBytes} bytes"
+        : layer.Width != width || layer.Height != height ? $"of {width} × {height}, the map's is {layer.Width} × {layer.Height}"
+        : layer.PerPlayer ? (uint)player >= (uint)layer.PlaneCount ? $"for player {player}, outside its planes" : null
+        : player != -1 ? $"for player {player}, but it is a layer of the map" : null;
+
+    // a plane as the map section keeps it
+    static XElement PlaneElement(GridLayer layer, int player, int width, int height, ReadOnlySpan<byte> bytes) =>
+        new("Plane", new XAttribute("player", player), new XAttribute("bytes", layer.ElementBytes), new XAttribute("width", width),
+            new XAttribute("height", height), Convert.ToBase64String(bytes));
+
+    /// <summary>
+    /// A declared layer as a map section's source: its held planes as the world stands, and the section's planes moved to a map
+    /// of another size, each value of the new map that of the old cell (or vertex) it comes from (<see cref="IMapMove.SourceCell"/>,
+    /// <see cref="IMapMove.SourceVertex"/>; a move that names none: each old value to where its cell goes, <see cref="IMapMove.Cell"/>),
+    /// zero on the land the map gains.
+    /// </summary>
+    sealed class LayerSection(GridLayerStore store, GridLayer layer, MapSectionType type) : IMapSectionSource
+    {
+        public IReadOnlyList<MapSectionType> SectionTypes => [type];
+
+        public IEnumerable<XElement> ExportSection(MapSectionType t)
+        {
+            store.EnsureSized();
+            for (int p = 0; p < layer.PlaneCount; p++)
+            {
+                int player = layer.PerPlayer ? p : -1;
+                if (layer.Holds(player)) yield return PlaneElement(layer, player, layer.Width, layer.Height, layer.Bytes(player));
+            }
+        }
+
+        public IEnumerable<XElement> MoveSection(MapSection section, IMapMove move)
+        {
+            bool vertices = layer.Extent == GridExtent.Vertices;
+            int nw = vertices ? 4 * move.Width + 1 : move.Width, nh = vertices ? 4 * move.Height + 1 : move.Height, eb = layer.ElementBytes;
+            (int X, int Y)? To(int x, int y) => vertices
+                ? move.Vertex(new FinePos(x, y)) is { } v ? (v.X, v.Y) : null
+                : move.Cell(new MapPos(x, y)) is { } c ? (c.X, c.Y) : null;
+            (int X, int Y)? From(int x, int y) => vertices
+                ? move.SourceVertex(new FinePos(x, y)) is { } v ? (v.X, v.Y) : null
+                : move.SourceCell(new MapPos(x, y)) is { } c ? (c.X, c.Y) : null;
+            foreach (var e in section.Root.Elements("Plane"))
+            {
+                int player = (int?)e.Attribute("player") ?? -1, bytes = (int?)e.Attribute("bytes") ?? 0;
+                int ow = (int?)e.Attribute("width") ?? 0, oh = (int?)e.Attribute("height") ?? 0;
+                byte[] old;
+                try { old = Convert.FromBase64String(e.Value.Trim()); }
+                catch (FormatException) { continue; }
+                if (bytes != eb || ow <= 0 || oh <= 0 || old.Length != (long)eb * ow * oh) continue;
+                var moved = new byte[(long)eb * nw * nh];
+                void Copy(int from, int to) => old.AsSpan(from * eb, eb).CopyTo(moved.AsSpan(to * eb, eb));
+                // each old value to where its cell goes, then each new value from the cell it comes from where the move names one
+                for (int y = 0; y < oh; y++)
+                    for (int x = 0; x < ow; x++)
+                        if (To(x, y) is { } n && n.X >= 0 && n.Y >= 0 && n.X < nw && n.Y < nh) Copy(y * ow + x, n.Y * nw + n.X);
+                for (int y = 0; y < nh; y++)
+                    for (int x = 0; x < nw; x++)
+                        if (From(x, y) is { } o && o.X >= 0 && o.Y >= 0 && o.X < ow && o.Y < oh) Copy(o.Y * ow + o.X, y * nw + x);
+                yield return PlaneElement(layer, player, nw, nh, moved);
+            }
         }
     }
 

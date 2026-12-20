@@ -104,31 +104,40 @@ public sealed partial class GodModeSystem : SimSystem, IVillageBatchEditing
     }
 
     /// <summary>
-    /// <c>WhatCanEyeSee</c> (S 005ec340), <see cref="Cheats.Explore"/>.
-    /// [decision: closed — a step of Set; the sight is Cheats.Explore's, open]
+    /// <c>WhatCanEyeSee</c> (S 005ec340): the cheat <see cref="CheatNames.Explore"/> of the mod set (core.game's
+    /// <see cref="CoreGameExploreCheat"/>, <see cref="Cheats.Explore"/>; a mod's piece of that name in its place) applied for the
+    /// player when it accepts the player (<see cref="ICheat.Validate"/>).
+    /// [decision: closed — a step of Set; the sight is the cheat piece's, open]
     /// </summary>
-    void Reveal(int player) => Cheats.Explore(World, player);
+    void Reveal(int player)
+    {
+        if (Cheats.Of(World, CheatNames.Explore) is { } sight && sight.Validate(World, player).Accepted) sight.Apply(World, player);
+    }
 
     /// <summary>
-    /// Every completed depot of a god player, in the village's depot order, topped up (<see cref="TopUp"/>).
+    /// Every completed depot of a god player, in the village's depot order, topped up (<see cref="TopUp"/>) with the goods of the
+    /// cheat <see cref="CheatNames.Jackpot"/> of the mod set (<see cref="IGoodsCheat.Goods"/>: core.game's
+    /// <see cref="CoreGameJackpotCheat"/>, a mod's piece of that name in its place), while it accepts the player; a piece of
+    /// that name that is no <see cref="IGoodsCheat"/> tops up nothing.
     /// </summary>
     public override void Update()
     {
         if (Array.IndexOf(gods, true) < 0 || !World.TryGetSystem<VillageSystem>(out var village)) return;
-        var table = World.System<PlayerTable>();
+        if (Cheats.Of(World, CheatNames.Jackpot) is not IGoodsCheat stock) return;
         foreach (var b in village.DepotBuildings)
-            if (IsGod(b.Owner) && b.Finished && table[b.Owner].TribeDef is { } tribe) TopUp(village, b, tribe);
+            if (IsGod(b.Owner) && b.Finished && stock.Validate(World, b.Owner).Accepted) TopUp(village, b, stock.Goods(World, b.Owner));
     }
 
     /// <summary>
-    /// The goods of <c>Cheat_FillStoreWithGoods</c> S 005eba50 (<see cref="Cheats.JackpotGoods"/>: the tribe's goods, then its
-    /// jobs; good types 2 and 3 skipped) brought up to <see cref="StockLevel"/> in the building's output stock; a settler good only where the building takes it.
+    /// The jackpot's goods (core.game's: those of <c>Cheat_FillStoreWithGoods</c> S 005eba50, <see cref="Cheats.JackpotGoods"/>:
+    /// the tribe's goods, then its jobs; good types 2 and 3 skipped) brought up to <see cref="StockLevel"/> in the building's
+    /// output stock; a settler good only where the building takes it.
     /// [decision: closed — a step of the god mode's tick]
     /// </summary>
-    void TopUp(VillageSystem village, Building b, TribeDef tribe)
+    void TopUp(VillageSystem village, Building b, IEnumerable<(RegistryEntry Entry, GoodDef Good)> goods)
     {
         bool changed = false;
-        foreach (var (entry, good) in Cheats.JackpotGoods(tribe))
+        foreach (var (entry, good) in goods)
         {
             if (good.Type == GoodType.Settler && !village.CanAcceptSettler(b, entry)) continue;
             int missing = StockLevel - b.OutputStock.GetCount(entry);

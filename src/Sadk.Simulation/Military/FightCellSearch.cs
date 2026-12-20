@@ -82,7 +82,7 @@ public sealed class FightCellSearch : MilitaryPart
     FloodFill Flood => flood ??= new FloodFill(Map.Grid);
 
     public bool IsFightCellUsable(MapPos n) =>
-        Map.InMap(n) && (Map.GridStateAt(n) & GridBits.Street) == 0 && !Map.ObjectAt(n, CellLayer.Flag).IsValid;
+        Map.InMap(n) && (Map.GridStateAt(n) & GridBits.Street) == 0 && !Map.ObjectAt(n, EntityKind.Flag).IsValid;
 
     /// <summary>
     /// <c>Fight::IsCellFree</c> S 005711e0: no soldier of either side has <c>cellB</c> on it and no sword group (a group of a kind that

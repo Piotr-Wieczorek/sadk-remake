@@ -133,7 +133,7 @@ public sealed partial class VillageSystem
         if (EntranceFlagOf(b) is { } flag && flag.Building == b.Id) flag.Building = EntityId.None;
         if (map.InMap(b.Cell))
         {
-            if (map.ObjectAt(b.Cell, CellLayer.Building) == b.Id) map.ClearObject(b.Cell, CellLayer.Building);
+            if (map.ObjectAt(b.Cell, EntityKind.Building) == b.Id) map.ClearObject(b.Cell, EntityKind.Building);
             map.ClearBits(b.Cell, GridBits.Blocked);
         }
         foreach (var c in map.PlacementClasses.Footprint(b.Cell, b.BlockingSize))

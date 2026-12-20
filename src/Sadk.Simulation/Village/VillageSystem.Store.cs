@@ -359,7 +359,7 @@ public sealed partial class VillageSystem : ISaveSection
         var transport = TransportSys;
         foreach (var (b, links) in loaded ?? new())
         {
-            if (map.InMap(b.Cell)) map.SetObject(b.Cell, CellLayer.Building, b.Id);
+            if (map.InMap(b.Cell)) map.SetObject(b.Cell, EntityKind.Building, b.Id);
             PairRequests(b, links, transport, load);
             IndexBuilding(b);
         }

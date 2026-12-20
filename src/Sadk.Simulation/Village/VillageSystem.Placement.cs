@@ -136,7 +136,7 @@ public sealed partial class VillageSystem
         if (IsBatchEditing(owner.Index, d, how)) PlaceBatchEdited(b, owner, map, how);
         else ActivateIfOccupied(b, map, notify: !how.QuietTerritory);
         SwitchOffHeadquartersTraining(b);
-        if (map.InMap(cell)) map.SetObject(cell, CellLayer.Building, b.Id);
+        if (map.InMap(cell)) map.SetObject(cell, EntityKind.Building, b.Id);
         World.Emit(b.Added(AddReason.Placed));
         Ai?.BuildingAdded(b);
         SyncComponents(b);

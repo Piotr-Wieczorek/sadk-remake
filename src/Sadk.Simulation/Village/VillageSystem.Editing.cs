@@ -58,7 +58,7 @@ public sealed partial class VillageSystem
         UnindexBuilding(b);
         World.Emit(Removal(b, RemoveReason.Detached));
         if (EntranceFlagOf(b) is { } flag && World.TryGetSystem<StreetNetSystem>(out var net)) net.DetachFlag(flag);
-        if (map.ObjectAt(b.Cell, CellLayer.Building) == b.Id) map.ClearObject(b.Cell, CellLayer.Building);
+        if (map.ObjectAt(b.Cell, EntityKind.Building) == b.Id) map.ClearObject(b.Cell, EntityKind.Building);
         SetBlocking(b.Cell, b.Definition.Size, map, false);
         // the pattern under the anchor may be a blocked one by now
         if (IsPatternBlocked(map, b.Cell)) map.SetBits(b.Cell, GridBits.Blocked);
@@ -74,7 +74,7 @@ public sealed partial class VillageSystem
         var map = World.System<MapSystem>();
         SetBlocking(b.Cell, b.Definition.Size, map, true);
         if (b.TerritoryRange > 0) map.AddTerritorySource(b.Cell, b.TerritoryRange, b.Owner, false);
-        map.SetObject(b.Cell, CellLayer.Building, b.Id);
+        map.SetObject(b.Cell, EntityKind.Building, b.Id);
         byId[b.Id] = b;
         buildings.Insert(Math.Clamp(index, 0, buildings.Count), b);
         foreach (var list in new[] { depotBuildings, territoryBuildings, catapultBuildings, casernBuildings, sacrificeBuildings }) list.Clear();

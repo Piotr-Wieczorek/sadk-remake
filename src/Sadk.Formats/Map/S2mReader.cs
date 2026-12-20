@@ -179,9 +179,14 @@ public static partial class S2mReader
         m.GroundResources = new GroundResource[r.Cells(r.Int32(), r.Int32(), 8, m.Width, m.Height)];
         for (int k = 0; k < m.GroundResources.Length; k++) m.GroundResources[k] = new GroundResource(r.Int32(), r.Int32());
         r.Section("Map Territory", 0); r.Bool(); m.Territory = r.Int32s(r.Cells(r.Int32(), r.Int32(), 4, m.Width, m.Height));
-        r.Section("Map Exploration", 0, 1); r.Bool();   // a byte flag widened to 4 bytes, per player
-        int cells = r.Cells(r.Int32(), r.Int32(), 4 * 8, m.Width, m.Height);
-        for (int p = 0; p < 8; p++) m.Exploration[p] = Array.ConvertAll(r.Int32s(cells), v => v != 0 ? (byte)1 : (byte)0);
+        int explorationVersion = r.Section("Map Exploration", 0, 1, 2); r.Bool();
+        if (explorationVersion < 2)
+        {
+            // the original's: a byte flag widened to 4 bytes, for each of the eight player slots
+            int cells = r.Cells(r.Int32(), r.Int32(), 4 * 8, m.Width, m.Height);
+            for (int p = 0; p < 8; p++) m.Exploration[p] = Array.ConvertAll(r.Int32s(cells), v => v != 0 ? (byte)1 : (byte)0);
+        }
+        else ReadHeldExploration(r, m);
         r.Section("Map Continents", 1); r.Bool();   // Continents::Load S 006791b0
         m.Continent = r.Int32s(r.Cells(r.Int32(), r.Int32(), 4, m.Width, m.Height));
         for (int n = r.Count(24); n > 0; n--)
@@ -246,6 +251,29 @@ public static partial class S2mReader
                 else if (hasLifetime(d.PropertyId)) d.Lifetime = r.Int32();
                 m.Doodads[list].Add(d);
             }
+    }
+
+    /// <summary>
+    /// <c>Map Exploration</c> v2, the remake's save form (<see cref="S2mWriter.Write(TaggedWriter, S2mMap, bool)"/>): the width
+    /// and height, the count of the planes held, then per plane its player slot and one byte (0 or 1) per cell. A slot without a
+    /// plane has explored nothing (an empty plane); <see cref="S2mMap.Exploration"/> keeps at least the original's eight slots.
+    /// </summary>
+    static void ReadHeldExploration(TaggedReader r, S2mMap m)
+    {
+        int cells = r.Cells(r.Int32(), r.Int32(), 0, m.Width, m.Height);
+        for (int n = r.Count(4); n > 0; n--)
+        {
+            int slot = r.Int32();
+            if (slot < 0 || slot > 0xffff) throw r.Fail($"an exploration plane of player slot {slot}");
+            if (cells > r.Remaining) throw r.Fail($"an exploration plane of {cells} cells cannot fit in {r.Remaining} bytes");
+            if (slot >= m.Exploration.Length)
+            {
+                int had = m.Exploration.Length;
+                Array.Resize(ref m.Exploration, slot + 1);
+                for (int p = had; p <= slot; p++) m.Exploration[p] = Array.Empty<byte>();
+            }
+            m.Exploration[slot] = r.Bytes(cells);
+        }
     }
 
     static void ReadNavy(TaggedReader r, S2mMap m)                             // NNavy::System::Load S 005b4650

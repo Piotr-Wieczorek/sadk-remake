@@ -144,7 +144,7 @@ public sealed class FlagQueue : IFlagQueue
     public bool IsCellFreeOfObjectsAndStreets(MapPos cell)
     {
         var map = Map;
-        if (map.ObjectAt(cell, CellLayer.Flag).IsValid) return false;
+        if (map.ObjectAt(cell, EntityKind.Flag).IsValid) return false;
         uint blocking = GridBits.Blocked | GridBits.Street | GridBits.Water | GridBits.Cliff | GridBits.Deposit | GridBits.Building
             | GridBits.LogicObject | GridBits.ShipGround;
         return (map.GridStateAt(cell) & blocking) == 0;

@@ -15,7 +15,7 @@ public sealed partial class StreetNetSystem
     /// </summary>
     [ModApi]
     public Flag? FlagAt(MapPos cell) =>
-        Map.InMap(cell) && Map.ObjectAt(cell, CellLayer.Flag) is { IsValid: true } id ? FlagById(id) : null;
+        Map.InMap(cell) && Map.ObjectAt(cell, EntityKind.Flag) is { IsValid: true } id ? FlagById(id) : null;
 
     /// <summary>
     /// <c>cfg_setFlagPackageLimit</c> (<c>GameConfig+0x20</c>): the capacity of each of a flag's six stacks.

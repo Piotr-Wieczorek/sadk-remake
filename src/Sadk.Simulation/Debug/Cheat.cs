@@ -1,6 +1,8 @@
 using Core.Game.Map;
 using Core.Game.Village;
 using Sadk.Engine;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Debug;
@@ -50,7 +52,24 @@ public interface ICheat
 }
 
 /// <summary>
-/// <c>WhatCanEyeSee</c> (<see cref="Cheats.Explore"/>); refused without a map.
+/// A cheat that hands out goods (core.game's <c>ItsLikeAJackpot</c>, <see cref="CoreGameJackpotCheat"/>): beside what
+/// <see cref="ICheat.Apply"/> does when it is typed, the goods it gives a player, which the god mode keeps every finished depot
+/// of a god player topped up with (<see cref="GodModeSystem"/>). A piece of the jackpot's name that is no goods cheat gives the
+/// god mode nothing to top up.
+/// </summary>
+[ModApi(Since = "0.4")]
+public interface IGoodsCheat : ICheat
+{
+    /// <summary>
+    /// The goods the cheat gives <paramref name="player"/>, in its order; an entry listed twice is given twice. Asked on the
+    /// simulation thread, every tick for each finished depot of a god player.
+    /// </summary>
+    IEnumerable<(RegistryEntry Entry, GoodDef Good)> Goods(World world, int player);
+}
+
+/// <summary>
+/// <c>WhatCanEyeSee</c> (<see cref="Cheats.Explore"/>); refused without a map. The god mode's sight is this cheat
+/// (<see cref="GodModeSystem"/>).
 /// </summary>
 [ModApi(Since = "0.4")]
 [SlotImplementation(CheatNames.Explore)]
@@ -64,16 +83,23 @@ public class CoreGameExploreCheat : ICheat
 
 /// <summary>
 /// <c>ItsLikeAJackpot</c> (<see cref="Cheats.Jackpot"/>); refused without a village, accepted and without effect without a
-/// finished depot, as the original's call.
+/// finished depot, as the original's call. Its goods (<see cref="Goods"/>) are the god mode's stock.
 /// </summary>
 [ModApi(Since = "0.4")]
 [SlotImplementation(CheatNames.Jackpot)]
-public class CoreGameJackpotCheat : ICheat
+public class CoreGameJackpotCheat : IGoodsCheat
 {
     public virtual CommandResult Validate(World world, int player) =>
         world.TryGetSystem<VillageSystem>(out _) ? CommandResult.Ok : CommandResult.Refused("no-village");
 
     public virtual void Apply(World world, int player) => Cheats.Jackpot(world, player);
+
+    /// <summary>
+    /// <see cref="Cheats.JackpotGoods"/> of the player's tribe (S 005eba50); none for a player without a tribe.
+    /// </summary>
+    public virtual IEnumerable<(RegistryEntry Entry, GoodDef Good)> Goods(World world, int player) =>
+        PlayerTable.IsSlot(player) && world.System<PlayerTable>()[player].TribeDef is { } tribe
+            ? Cheats.JackpotGoods(tribe) : [];
 }
 
 /// <summary>

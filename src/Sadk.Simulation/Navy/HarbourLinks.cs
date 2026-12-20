@@ -32,7 +32,7 @@ public sealed class HarbourLinks(NavySystem navy) : NavyPart(navy)
         int owner = -1;
         if (!map.HasBits(h.Cell, GridBits.Border)) owner = map.TerritoryAt(h.Cell);
         if (owner == -1 || !PlayerTable.IsSlot(owner)) return;
-        if (!map.ObjectAt(h.Cell, CellLayer.Flag).IsValid) Net?.LogicPlaceFlag(owner, h.Cell);
+        if (!map.ObjectAt(h.Cell, EntityKind.Flag).IsValid) Net?.LogicPlaceFlag(owner, h.Cell);
         foreach (var e in h.Exits)
             if (e.Route.IsValid) map.ExploreArea(e.Cell, 1, owner);
     }

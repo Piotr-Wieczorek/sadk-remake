@@ -63,10 +63,10 @@ sealed class AnimalStepCost : IAStarStepCost
         if (resources.AnimalsAt(cell).Count > 0) cost += l.OccupiedStepCost;
         if (animal.AvoidBuildings)
         {
-            if (map.ObjectAt(cell, CellLayer.Flag).IsValid) cost += l.FlagStepCost;
+            if (map.ObjectAt(cell, EntityKind.Flag).IsValid) cost += l.FlagStepCost;
             else if (street) cost += l.BareStreetStepCost;
             foreach (var c in HexGrid.SpiralWalk(cell, l.BuildingStepRadius))
-                if (map.InMap(c) && map.ObjectAt(c, CellLayer.Building).IsValid) cost += l.BuildingStepCost;
+                if (map.InMap(c) && map.ObjectAt(c, EntityKind.Building).IsValid) cost += l.BuildingStepCost;
         }
         return cost;
     }
@@ -131,7 +131,7 @@ sealed class AnimalRoamSearch : IFloodFillPredicate
             {
                 Fallback = cell;
                 foreach (var s in HexGrid.SpiralWalk(cell, animal.Limits.RoamBuildingRadius))
-                    if (map.InMap(s) && map.ObjectAt(s, CellLayer.Building).IsValid) return false;
+                    if (map.InMap(s) && map.ObjectAt(s, EntityKind.Building).IsValid) return false;
             }
             Target = cell;
             countdown--;
@@ -173,7 +173,7 @@ sealed class FreeDepositSearch : IFloodFillPredicate
     {
         if (from == to) return true;
         var cell = MapGrid.Of(to);
-        if (map.ObjectAt(cell, CellLayer.Deposit).IsValid && !map.HasBits(cell, GridBits.Cliff)
+        if (map.ObjectAt(cell, EntityKind.Deposit).IsValid && !map.HasBits(cell, GridBits.Cliff)
             && (map.Grid.IsWalkable(from) || MapGrid.Of(from) == centre))
             return true;
         return map.Grid.IsWalkable(to) && HexGrid.Distance(cell, centre) <= radius;

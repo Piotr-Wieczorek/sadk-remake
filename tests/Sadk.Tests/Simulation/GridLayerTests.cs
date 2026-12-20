@@ -124,6 +124,46 @@ public sealed class GridLayerTests
     }
 
     /// <summary>
+    /// The map's object layers by entity kind (core.game's readers ask by the kind): a base kind's reads, rows and writes are its
+    /// <see cref="CellLayer"/>'s; a mod's kind's go to its declared layer, marked for the patches and kept by a save; a kind
+    /// without a layer reads as empty and refuses a write.
+    /// </summary>
+    [Fact]
+    public void TheMapsObjectsAreReadAndWrittenByKind()
+    {
+        if (!MatchKit.Available) return;
+        var map = MatchKit.Map(MapName);
+        var world = Build(map);
+        var host = MatchKit.Host(world);
+        host.Step(30);
+        var live = world.System<Core.Game.Map.MapSystem>();
+        var kinds = new[] { (EntityKind.Flag, CellLayer.Flag), (EntityKind.Building, CellLayer.Building), (EntityKind.Street, CellLayer.Street), (EntityKind.Deposit, CellLayer.Deposit) };
+        for (int y = 0; y < live.Height; y++)
+            foreach (var (kind, layer) in kinds)
+                Assert.True(live.ObjectsInRow(y, kind).SequenceEqual(live.ObjectsInRow(y, layer)), $"{kind}, row {y}");
+        // a base kind's write is its layer's
+        var cell = new MapPos(3, 4);
+        var before = live.ObjectAt(cell, CellLayer.Deposit);
+        live.SetObject(cell, EntityKind.Deposit, new EntityId(77));
+        Assert.Equal(new EntityId(77), live.ObjectAt(cell, CellLayer.Deposit));
+        live.ClearObject(cell, EntityKind.Deposit);
+        Assert.Equal(EntityId.None, live.ObjectAt(cell, CellLayer.Deposit));
+        live.SetObject(cell, CellLayer.Deposit, before);
+        // a mod's kind's: its declared layer, a row of it, kept by the save
+        var carts = world.GridLayers.ObjectsOf(CartObjects.Kind)!;
+        live.SetObject(new MapPos(7, 9), CartObjects.Kind, new EntityId(4242));
+        Assert.Equal(new EntityId(4242), carts.At(7, 9));
+        Assert.Equal(new EntityId(4242), live.ObjectsInRow(9, CartObjects.Kind)[7]);
+        var none = new EntityKind("gridtest.none");
+        Assert.True(live.ObjectsInRow(9, none).IsEmpty);
+        Assert.Throws<InvalidOperationException>(() => live.SetObject(cell, none, new EntityId(1)));
+        var loaded = World.Load(world.Catalog, MatchKit.Registry, SaveGame.Parse(host.Save(), MatchKit.Registry));
+        Assert.Equal(new EntityId(4242), loaded.System<Core.Game.Map.MapSystem>().ObjectAt(new MapPos(7, 9), CartObjects.Kind));
+        live.ClearObject(new MapPos(7, 9), CartObjects.Kind);
+        Assert.Equal(EntityId.None, live.ObjectAt(new MapPos(7, 9), CartObjects.Kind));
+    }
+
+    /// <summary>
     /// A save in the middle of the writes loads to the same world, part by part of the state hash, the layers' planes as they
     /// were (the planes not held still not held); both run on alike. A mod set without the layers loads the save with a warning
     /// per plane.

@@ -136,7 +136,7 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     public Deposit? DepositAt(MapPos cell)
     {
         var map = Map;
-        return map.InMap(cell) ? DepositById(map.ObjectAt(cell, CellLayer.Deposit)) : null;
+        return map.InMap(cell) ? DepositById(map.ObjectAt(cell, EntityKind.Deposit)) : null;
     }
 
     int CellKey(MapPos cell) => cell.Y * Map.Width + cell.X;
@@ -313,7 +313,7 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
         var map = Map;
         foreach (var d in deposits)
         {
-            if (map.InMap(d.Cell)) map.SetObject(d.Cell, CellLayer.Deposit, d.Id);
+            if (map.InMap(d.Cell)) map.SetObject(d.Cell, EntityKind.Deposit, d.Id);
             if (d.Shown) World.Emit(d.Added(AddReason.Loaded));
         }
         foreach (var a in animals.Values)

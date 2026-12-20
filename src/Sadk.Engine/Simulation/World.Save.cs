@@ -109,7 +109,7 @@ public sealed partial class World
     {
         var tails = inline ? null : new RecordTails();
         var w = new SaveWriter(saveCapacity) { Tails = tails, RemakeVersion = inline ? 4 : SaveGame.RemakeVersion };
-        S2mWriter.Write(w, ExportMapPart(clock));
+        S2mWriter.Write(w, ExportMapPart(clock), save: true);
         SaveLogicPart(w);
         var extensions = new List<(string, byte[])>();
         foreach (var (s, where) in SaveOrder)

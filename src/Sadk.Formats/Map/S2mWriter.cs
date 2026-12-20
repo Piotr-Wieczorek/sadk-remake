@@ -32,16 +32,25 @@ public static class S2mWriter
     }
 
     /// <summary>
-    /// Appends the map part to <paramref name="w"/> (a save writes it first into its own writer, without a copy of its own).
+    /// Appends the map part to <paramref name="w"/> in the map file's form (the original's: what <see cref="Write(S2mMap)"/>
+    /// writes).
     /// </summary>
-    public static void Write(TaggedWriter w, S2mMap m)
+    public static void Write(TaggedWriter w, S2mMap m) => Write(w, m, save: false);
+
+    /// <summary>
+    /// Appends the map part to <paramref name="w"/> (a save writes it first into its own writer, without a copy of its own). In
+    /// the remake's save form (<paramref name="save"/>) the exploration is <c>Map Exploration</c> v2: only the planes held, one
+    /// byte a cell, any number of player slots; in the map file's form v1, the original's eight planes of four bytes a cell
+    /// (an empty plane as zeros; a slot beyond the eighth is not in a map file).
+    /// </summary>
+    public static void Write(TaggedWriter w, S2mMap m, bool save)
     {
         w.Section("Game File Map", 1);
         WriteMapInfo(w, m.Info);
         w.Section("LogicSystem", 8);                                   // NLogic::System::Save S 005275c0
         w.Int64(m.UidCounter); w.Bool(m.Running); w.Single(m.FrameDelta); w.Single(m.NextTickTime); w.Single(m.AccumulatedTime);
         w.UInt32(m.TickCounter);
-        WriteMapSystem(w, m);
+        WriteMapSystem(w, m, save);
         WriteResources(w, m);
         w.Section("DoodadsSystem", 0); w.Bool(true);                     // NDoodads::System::Store S 00543bf0
         foreach (var list in m.Doodads)
@@ -101,7 +110,7 @@ public static class S2mWriter
         }
     }
 
-    static void WriteMapSystem(TaggedWriter w, S2mMap m)                       // NMap::System::Store S 00671930
+    static void WriteMapSystem(TaggedWriter w, S2mMap m, bool save)            // NMap::System::Store S 00671930
     {
         int cells = checked(m.Width * m.Height);
         w.Section("MapSystem", 0); w.Bool(true); w.Int32(m.Width); w.Int32(m.Height);
@@ -118,11 +127,17 @@ public static class S2mWriter
         w.Section("Map Territory", 0); w.Bool(true); w.Int32(m.Width); w.Int32(m.Height);
         Same(m.Territory.Length, cells, "territory");
         w.Int32s(m.Territory);
-        w.Section("Map Exploration", 1); w.Bool(true); w.Int32(m.Width); w.Int32(m.Height);
-        for (int p = 0; p < 8; p++)
+        if (save) WriteHeldExploration(w, m, cells);
+        else
         {
-            Same(m.Exploration[p].Length, cells, "exploration");
-            foreach (var e in m.Exploration[p]) w.Int32(e != 0 ? 1 : 0);
+            w.Section("Map Exploration", 1); w.Bool(true); w.Int32(m.Width); w.Int32(m.Height);
+            for (int p = 0; p < 8; p++)
+            {
+                var plane = p < m.Exploration.Length ? m.Exploration[p] : [];
+                if (plane.Length == 0) { for (int i = 0; i < cells; i++) w.Int32(0); continue; }
+                Same(plane.Length, cells, "exploration");
+                foreach (var e in plane) w.Int32(e != 0 ? 1 : 0);
+            }
         }
         w.Section("Map Continents", 1); w.Bool(true); w.Int32(m.Width); w.Int32(m.Height);   // Continents::Store
         Same(m.Continent.Length, cells, "continent");
@@ -137,6 +152,23 @@ public static class S2mWriter
             w.Count(c.Neighbours.Length); w.Int32s(c.Neighbours);
         }
         w.UInt32(m.LandCellCount);
+    }
+
+    // Map Exploration v2 (the remake's save form, S2mReader.ReadHeldExploration): the planes held, by slot, a byte a cell
+    static void WriteHeldExploration(TaggedWriter w, S2mMap m, int cells)
+    {
+        w.Section("Map Exploration", 2); w.Bool(true); w.Int32(m.Width); w.Int32(m.Height);
+        int held = 0;
+        foreach (var plane in m.Exploration) if (plane.Length > 0) held++;
+        w.Count(held);
+        for (int p = 0; p < m.Exploration.Length; p++)
+        {
+            var plane = m.Exploration[p];
+            if (plane.Length == 0) continue;
+            Same(plane.Length, cells, "exploration");
+            w.Int32(p);
+            w.Bytes(plane);
+        }
     }
 
     static void Same(int length, int cells, string what)

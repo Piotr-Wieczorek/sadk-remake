@@ -90,7 +90,7 @@ public sealed partial class ResourceSystem
         var map = Map;
         if (map.InMap(d.Cell))
         {
-            if (map.ObjectAt(d.Cell, CellLayer.Deposit) == d.Id) map.ClearObject(d.Cell, CellLayer.Deposit);
+            if (map.ObjectAt(d.Cell, EntityKind.Deposit) == d.Id) map.ClearObject(d.Cell, EntityKind.Deposit);
             map.ClearBits(d.Cell, GridBits.Deposit);
             if (DefOf(d).Blocking) map.ClearBits(d.Cell, GridBits.Blocked);
         }
@@ -118,7 +118,7 @@ public sealed partial class ResourceSystem
     void Place(Deposit d)
     {
         var map = Map;
-        map.SetObject(d.Cell, CellLayer.Deposit, d.Id);
+        map.SetObject(d.Cell, EntityKind.Deposit, d.Id);
         map.SetBits(d.Cell, GridBits.Deposit);
         if (DefOf(d).Blocking) map.SetBits(d.Cell, GridBits.Blocked);
     }
@@ -455,7 +455,7 @@ public sealed partial class ResourceSystem
         bool sign = World.System<DoodadSystem>().FindAtCell(cell, DoodadType.Sign) is not null;
         uint bits = map.GridStateAt(cell);
         return !sign && (bits & GridBits.Blocked) == 0 && (bits & GridBits.Deposit) == 0 && (bits & GridBits.LogicObject) == 0
-               && (bits & GridBits.Mining) != 0 && !map.ObjectAt(cell, CellLayer.Flag).IsValid
+               && (bits & GridBits.Mining) != 0 && !map.ObjectAt(cell, EntityKind.Flag).IsValid
                && !map.ObjectAt(cell, CellLayer.DigReservation).IsValid;
     }
 
@@ -497,7 +497,7 @@ public sealed partial class ResourceSystem
     public bool CanPlaceDepositAt(MapPos cell, DepositDef type)
     {
         var map = Map;
-        if (!map.InMap(cell) || map.ObjectAt(cell, CellLayer.Flag).IsValid) return false;
+        if (!map.InMap(cell) || map.ObjectAt(cell, EntityKind.Flag).IsValid) return false;
         uint forbidden = GridBits.Street | GridBits.Water | GridBits.Shore | GridBits.Cliff | GridBits.Deposit | GridBits.Building
                          | GridBits.LogicObject | GridBits.Harbour;
         if ((map.GridStateAt(cell) & forbidden) != 0) return false;

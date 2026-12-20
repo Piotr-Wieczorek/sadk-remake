@@ -41,7 +41,8 @@ public sealed partial class MapSystem
 
     /// <summary>
     /// Recomputes the construction flags of a rectangle of cells for every active player, row by row (the original: column by
-    /// column; the order does not change the result: the predicate does not read the construction map).
+    /// column; the order does not change the result: the predicate does not read the construction map); a player's plane is
+    /// made at its first computation.
     /// </summary>
     public void RecomputeConstruction(GridRect rect)
     {
@@ -50,7 +51,7 @@ public sealed partial class MapSystem
         var q = Query;
         foreach (var p in players.ActivePlayers)
         {
-            var grid = construction[p.Index];
+            var grid = PlaneToWrite(ref construction, p.Index);
             for (int y = rect.Y0; y <= rect.Y1; y++)
                 for (int x = rect.X0; x <= rect.X1; x++)
                     grid[y * Width + x] = q.ComputeCellFlags(new MapPos(x, y), p.Index);

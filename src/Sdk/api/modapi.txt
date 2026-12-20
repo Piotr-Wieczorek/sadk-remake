@@ -499,9 +499,10 @@ type class Core.Game.Debug.CoreGameExploreCheat : Core.Game.Debug.ICheat [SlotIm
 Core.Game.Debug.CoreGameExploreCheat.ctor()
 virtual Sadk.Engine.Simulation.CommandResult Core.Game.Debug.CoreGameExploreCheat.Validate(Sadk.Engine.Simulation.World world, System.Int32 player)
 virtual System.Void Core.Game.Debug.CoreGameExploreCheat.Apply(Sadk.Engine.Simulation.World world, System.Int32 player)
-type class Core.Game.Debug.CoreGameJackpotCheat : Core.Game.Debug.ICheat [SlotImplementation("debug.cheat.jackpot")]
+type class Core.Game.Debug.CoreGameJackpotCheat : Core.Game.Debug.ICheat, Core.Game.Debug.IGoodsCheat [SlotImplementation("debug.cheat.jackpot")]
 Core.Game.Debug.CoreGameJackpotCheat.ctor()
 virtual Sadk.Engine.Simulation.CommandResult Core.Game.Debug.CoreGameJackpotCheat.Validate(Sadk.Engine.Simulation.World world, System.Int32 player)
+virtual System.Collections.Generic.IEnumerable<System.ValueTuple<Sadk.Engine.Registry.RegistryEntry, Sadk.Engine.Content.GoodDef>> Core.Game.Debug.CoreGameJackpotCheat.Goods(Sadk.Engine.Simulation.World world, System.Int32 player)
 virtual System.Void Core.Game.Debug.CoreGameJackpotCheat.Apply(Sadk.Engine.Simulation.World world, System.Int32 player)
 Sadk.Engine.Simulation.CommandResult Core.Game.Debug.DebugGodMode.Validate(Sadk.Engine.Simulation.CommandContext ctx)
 System.Void Core.Game.Debug.DebugGodMode.Execute(Sadk.Engine.Simulation.CommandContext ctx)
@@ -514,6 +515,8 @@ override System.Void Core.Game.Debug.GodModeSystem.WriteChecksum(Sadk.Engine.Sim
 type interface Core.Game.Debug.ICheat [Slot("debug.cheat", Pieces = true)]
 System.Void Core.Game.Debug.ICheat.Apply(Sadk.Engine.Simulation.World world, System.Int32 player)
 default Sadk.Engine.Simulation.CommandResult Core.Game.Debug.ICheat.Validate(Sadk.Engine.Simulation.World world, System.Int32 player)
+type interface Core.Game.Debug.IGoodsCheat : Core.Game.Debug.ICheat
+System.Collections.Generic.IEnumerable<System.ValueTuple<Sadk.Engine.Registry.RegistryEntry, Sadk.Engine.Content.GoodDef>> Core.Game.Debug.IGoodsCheat.Goods(Sadk.Engine.Simulation.World world, System.Int32 player)
 type enum Core.Game.Editing.BuildingCheck : System.Int32
 enum Core.Game.Editing.BuildingCheck.NoRoom = 7
 enum Core.Game.Editing.BuildingCheck.NoTribe = 2
@@ -1133,6 +1136,8 @@ System.Boolean Core.Game.Map.MapSystem.InVertexGrid(Sadk.Engine.Simulation.FineP
 System.Boolean Core.Game.Map.MapSystem.IsExplored(Sadk.Engine.Simulation.MapPos c, System.Int32 player)
 System.Boolean Core.Game.Map.MapSystem.IsForEditing { get; }
 System.Boolean Core.Game.Map.MapSystem.IsTerritoryBorderCell(Sadk.Engine.Simulation.MapPos cell)
+System.Collections.Generic.IEnumerable<System.Int32> Core.Game.Map.MapSystem.ConstructionSlots { get; }
+System.Collections.Generic.IEnumerable<System.Int32> Core.Game.Map.MapSystem.ExplorationSlots { get; }
 System.Collections.Generic.IReadOnlyList<Sadk.Formats.Map.ContinentInfo> Core.Game.Map.MapSystem.Continents { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Core.Game.Map.MapSystem.MapSections { get; }
 System.Int32 Core.Game.Map.MapSystem.AverageHeightInRadius(Sadk.Engine.Simulation.MapPos cell, System.Int32 radius)
@@ -1148,6 +1153,7 @@ System.Int32 Core.Game.Map.MapSystem.VertexWidth { get; }
 System.Int32 Core.Game.Map.MapSystem.WaterLevel { get; }
 System.Int32 Core.Game.Map.MapSystem.Width { get; }
 System.ReadOnlySpan<Sadk.Engine.Simulation.EntityId> Core.Game.Map.MapSystem.ObjectsInRow(System.Int32 y, Sadk.Engine.Simulation.CellLayer layer)
+System.ReadOnlySpan<Sadk.Engine.Simulation.EntityId> Core.Game.Map.MapSystem.ObjectsInRow(System.Int32 y, Sadk.Engine.Simulation.EntityKind kind)
 System.ReadOnlySpan<System.Int32> Core.Game.Map.MapSystem.Heights { get; }
 System.ReadOnlySpan<System.Int32> Core.Game.Map.MapSystem.Patterns { get; }
 System.ReadOnlySpan<System.Int32> Core.Game.Map.MapSystem.Territory { get; }
@@ -1161,6 +1167,7 @@ System.Void Core.Game.Map.MapSystem.ChangeResource(Sadk.Engine.Simulation.MapPos
 System.Void Core.Game.Map.MapSystem.ChangeResources(System.Collections.Generic.IEnumerable<System.ValueTuple<Sadk.Engine.Simulation.MapPos, Sadk.Engine.Simulation.CellResource>> changes)
 System.Void Core.Game.Map.MapSystem.ClearBits(Sadk.Engine.Simulation.MapPos c, System.UInt32 mask)
 System.Void Core.Game.Map.MapSystem.ClearObject(Sadk.Engine.Simulation.MapPos c, Sadk.Engine.Simulation.CellLayer layer)
+System.Void Core.Game.Map.MapSystem.ClearObject(Sadk.Engine.Simulation.MapPos c, Sadk.Engine.Simulation.EntityKind kind)
 System.Void Core.Game.Map.MapSystem.DetectTerritoryContacts(Sadk.Engine.Simulation.MapPos center, System.Int32 radius, System.Int32 player)
 System.Void Core.Game.Map.MapSystem.ExploreArea(Sadk.Engine.Simulation.MapPos center, System.Int32 radius, System.Int32 player)
 System.Void Core.Game.Map.MapSystem.ExportMap(Sadk.Formats.Map.S2mMap m)
@@ -1183,6 +1190,7 @@ System.Void Core.Game.Map.MapSystem.SetConstructionFlags(Sadk.Engine.Simulation.
 System.Void Core.Game.Map.MapSystem.SetGridState(Sadk.Engine.Simulation.MapPos c, System.UInt32 state)
 System.Void Core.Game.Map.MapSystem.SetHeight(Sadk.Engine.Simulation.FinePos v, System.Int32 height)
 System.Void Core.Game.Map.MapSystem.SetObject(Sadk.Engine.Simulation.MapPos c, Sadk.Engine.Simulation.CellLayer layer, Sadk.Engine.Simulation.EntityId id)
+System.Void Core.Game.Map.MapSystem.SetObject(Sadk.Engine.Simulation.MapPos c, Sadk.Engine.Simulation.EntityKind kind, Sadk.Engine.Simulation.EntityId id)
 System.Void Core.Game.Map.MapSystem.SetPattern(Sadk.Engine.Simulation.MapPos c, System.Int32 pattern)
 System.Void Core.Game.Map.MapSystem.SetResource(Sadk.Engine.Simulation.MapPos c, Sadk.Engine.Simulation.CellResource r)
 System.Void Core.Game.Map.MapSystem.SetTerritory(Sadk.Engine.Simulation.MapPos c, System.Int32 owner)
@@ -13144,8 +13152,11 @@ System.Boolean Sadk.Engine.Simulation.GridLayerStore.TryLayer<T>(System.String n
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.GridLayer> Sadk.Engine.Simulation.GridLayerStore.Declared { get; }
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ReadModel.PublishedGrid> Sadk.Engine.Simulation.GridLayerStore.Published { get; }
 System.ReadOnlySpan<T> Sadk.Engine.Simulation.GridLayerStore.Read<T>(Sadk.Engine.Simulation.MapLayer layer, System.Int32 player = -1)
+const System.Int32 Sadk.Engine.Simulation.GridLayerStore.MapSectionVersion = 1
 const System.String Sadk.Engine.Simulation.GridLayerStore.CheckPart = "world.grids"
+const System.String Sadk.Engine.Simulation.GridLayerStore.MapSectionPrefix = "world.grids."
 const System.String Sadk.Engine.Simulation.GridLayerStore.SectionId = "world.grids"
+static System.String? Sadk.Engine.Simulation.GridLayerStore.MapSectionOf(Sadk.Engine.Simulation.MapLayer layer)
 type abstract class Sadk.Engine.Simulation.GridLayerType<T> : Sadk.Engine.Simulation.IGridLayerType
 System.Type Sadk.Engine.Simulation.GridLayerType<T>.ElementType { get; }
 protected Sadk.Engine.Simulation.GridLayerType<T>.ctor()
@@ -13351,6 +13362,8 @@ Sadk.Engine.Simulation.FinePos? Sadk.Engine.Simulation.IMapMove.Vertex(Sadk.Engi
 Sadk.Engine.Simulation.MapPos? Sadk.Engine.Simulation.IMapMove.Cell(Sadk.Engine.Simulation.MapPos cell)
 System.Int32 Sadk.Engine.Simulation.IMapMove.Height { get; }
 System.Int32 Sadk.Engine.Simulation.IMapMove.Width { get; }
+default Sadk.Engine.Simulation.FinePos? Sadk.Engine.Simulation.IMapMove.SourceVertex(Sadk.Engine.Simulation.FinePos vertex)
+default Sadk.Engine.Simulation.MapPos? Sadk.Engine.Simulation.IMapMove.SourceCell(Sadk.Engine.Simulation.MapPos cell)
 type interface Sadk.Engine.Simulation.IMapScriptView
 System.Boolean Sadk.Engine.Simulation.IMapScriptView.HasScript { get; }
 System.Collections.Generic.IReadOnlyDictionary<System.String, System.Int32> Sadk.Engine.Simulation.IMapScriptView.ScriptData { get; }

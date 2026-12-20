@@ -91,7 +91,7 @@ public sealed partial class VillageSystem : IEntityProvider
     public Building? BuildingAt(MapPos cell)
     {
         var map = World.System<MapSystem>();
-        return map.InMap(cell) ? ById(map.ObjectAt(cell, CellLayer.Building)) : null;
+        return map.InMap(cell) ? ById(map.ObjectAt(cell, EntityKind.Building)) : null;
     }
 
     /// <summary>

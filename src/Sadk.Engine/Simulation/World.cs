@@ -582,6 +582,7 @@ public sealed partial class World : IWorldView
         LoadLogic(map);
         Run(WorldBuildPhase.LoadMap, build);
         GridLayers.EnsureSized();   // the declared grid layers take the map's size (nothing without one)
+        GridLayers.ReadMapSections(id => ReadableSection(map, id), AddBuildWarning);   // and the map's planes of them
         Run(WorldBuildPhase.MapScript, build);
         LoadSaveLogic(build);
         Run(WorldBuildPhase.PostLoad, build);

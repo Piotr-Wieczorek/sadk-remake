@@ -297,7 +297,9 @@ fields.
   or the vertices; `Sadk.Engine/Simulation/GridLayers.cs`). The world's store (`World.GridLayers`, `GridLayerStore`) keeps the
   values, sized to the map, each plane made at its first write (a player's plane only for the players a mod writes for: the
   slices are the match's in use, not eight by default), behind a typed handle a system fetches once (`GridLayer<T>`: `Set`,
-  `Fill`, `Write` mark their tiles, `DirtyTiles`). It saves the held planes in its section `world.grids`, writes every declared
+  `Fill`, `Write` mark their tiles, `DirtyTiles`). A map of the remake's format keeps each layer's held planes in a map section
+  of its own (`world.grids.<layer>`, owned by the declaring mod; the editor's Resize moves them, `IMapMove.SourceCell`)
+  [implemented, 0.4.0]. It saves the held planes in its section `world.grids`, writes every declared
   layer into the state hash and into check parts of its own (`world.grids/k`, by the map's area as the map's grids), and lists
   every grid of the map by name in one place (`GridLayerStore.Published`: the original's grids first, each a
   `[PublishedGrid]` whose values stay the map system's and the map part's, then the declared layers): the tick driver's
@@ -305,15 +307,17 @@ fields.
   `IMapView.Layer<T>(layer, player)` reads any grid by name, on the live map and on the mirror. An entity kind's object layer
   is named by the kind (`MapLayer.ObjectsOf(kind)`: `objects.<kind>`; the map's flag, building, street and deposit layers
   for their kinds, a mod's kind's a layer of `EntityId` it declares under that name) and read by the kind
-  (`IMapView.ObjectAt(cell, kind)`, `GridLayerStore.ObjectsOf`). Without a declared layer nothing of this is written: no
+  (`IMapView.ObjectAt(cell, kind)`, `GridLayerStore.ObjectsOf`) and written by it (`MapSystem.SetObject(cell, kind, id)`,
+  `ClearObject`, `ObjectsInRow(y, kind)`); core.game's readers ask by the kind they mean [implemented, 0.4.0], each the base
+  kind its original code path reads (the dig reservation, a layer without a kind, stays a `CellLayer`), so the regression
+  capture is identical. Without a declared layer nothing of this is written: no
   section, no part, no patch (`GridLayerTests`).
 
 **[TODO].**
 - Components on screen (§5.6): the row kinds, a place for a player's and the world's components, a component's view on
   the main thread.
-- What api-15 leaves (`docs/known-bugs.md` "Declared grid layers: what api-15 leaves"): core.game's own readers of the object
-  layers still ask by `CellLayer`, the base game's per-player grids still eight planes each, a declared layer's values in a
-  map file and through the editor's Resize, the client's drawing of a mod's layer.
+- What api-15 leaves (`docs/known-bugs.md` "Declared grid layers: what api-15 leaves"): the editor's Copy and Mirror of a
+  declared layer, the client's drawing of a mod's layer.
 
 ### M8. Records, questions and the grid mirror: the read model
 
@@ -909,7 +913,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-12 | B | service containers; presentation slots | M | api-5, api-11 | done: services 39f92e88; presentation rules (M2), first used by the audio (api-37) |
 | api-13 | C | components on every entity, player and the world | L | api-4 | done, 72621dd0; components on screen in §5.6 |
 | api-14 | C | mod states by name | M | api-6 | done, 72621dd0; the soldiers with api-30 (`military.soldierJobs`) |
-| api-15 | C | declared grid layers | XL | — (the grid patches exist) | done: `map.gridLayer`, the world's store (`World.GridLayers`), saved, hashed, in check parts and grid patches by declaration, the map's grids listed by name with the declared ones, `IMapView.Layer<T>`, object layers by entity kind (`MapLayer.ObjectsOf`, `IMapView.ObjectAt(cell, kind)`); left (backlog rows): the base game's player slices, a layer in a map file, its drawing (M7 [TODO]) |
+| api-15 | C | declared grid layers | XL | — (the grid patches exist) | done: `map.gridLayer`, the world's store (`World.GridLayers`), saved, hashed, in check parts and grid patches by declaration, the map's grids listed by name with the declared ones, `IMapView.Layer<T>`, object layers by entity kind (`MapLayer.ObjectsOf`, `IMapView.ObjectAt(cell, kind)`, core.game's readers by kind); the base game's per-player grids sized to the match (a plane per slot that holds one, the save's `Map Exploration` v2), a layer in a map file (a section per layer) and through the editor's Resize; left (backlog rows): the editor's Copy and Mirror of a layer, its drawing (M7 [TODO]) |
 | api-16 | C | the kinds pattern and the simple simulation kinds | L | api-1 | partly (6b8e9edb): order categories, sacrifice modifiers, building buffs, expansion producers, statistics series, projectile ends, chest contents; left (backlog rows): the statistics screen's view of a mod's series, a mod's projectile end aimed at a settler or a building |
 | api-17 | C | placement classes and street kinds | L | api-16 | done in the simulation (`placement.class`, `net.streetKind`, `net.streetSearch`); left (backlog rows): the client's plot-class vocabulary and street looks, the size mask's bits still read in the AI and the work code |
 | api-18 | C | soldier kinds and ship types | XL | api-16 | done: soldier kinds, ship types; a mod type's look and the base interface's view of the kinds and types in known-bugs.md |
@@ -927,7 +931,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-30 | F | military and navy | XL | api-18, api-14 | partly: `military.fight` (`FightTactics`: target kind, score, group plan, cells, leaving, conquest; `Retreat`, `LinkToFight`), `military.attack` (`AttackPolicy`: target state, availability, who provides, who goes), `military.catapult` (`CatapultPolicy`: target, candidates, choice, hit; event `BuildingHit`), `military.soldierJobs` (`SoldierStateMachine`: a handler per state, mod states, the match's state table), the rule `military.regeneration`, `navy.seaStreet` (`SeaStreet`), the rule `navy.shipCapacity`, `Fight` and `Ship` state by P14 role (their links and transitions public); the menu's path cache out of the state hash; left (known-bugs.md "The military and the navy: what api-30 leaves"): the remaining closed ports of `Military/**`, `Navy/**` and `Victory/**`, the base game's look of the new events and states |
 | api-31 | F | world, transport and routing | L | api-17, api-13 | done: `net.routing` (the street net's searches over a struct provider), `terrain.walk` (one table per world), the animals' behaviour piece, `map.siteTest`, `map.cellOwner`, `map.resourceConsume`, the flag's and street's state by role, the files' suppression lines gone; left in other areas' files: docs/known-bugs.md |
 | api-32 | F | computer players | XL | api-3, api-19 | partly: the bundled base tasks as named steps with the profile's periods (`AiTaskNames.StepsOf`, `AiPlayer.RunSteps`, a profile's task after a step); `ai.siteScore`, `ai.streetKind`; `ai.buildingRole` and good roles by name; the upgrade target by `village.upgradeTarget`, the site search's bound by the world's walking table; left: order owners by name, `ai.profile`, A5–A8, the AI's constants, the sweep (`docs/known-bugs.md` "Computer players: what api-32 left") |
-| api-33 | F | players, match, statistics, cheats, editor set-up | L | api-13, api-16 | done: `players.hostility` with the relations table, `players.startLevel`, `match.playerStart`, `players.lowStock`, `PlayerTable.TransferAssets`, the capabilities `ICinematicPause` and `IEditorSetUp`, the cheats as the piece registry `debug.cheat`; the area's ports open or closed; left: known-bugs.md's api-33 row (the client's copies of the hostility formula, the mines' food decision, the statistics and god mode unmarked, the rest of `MapOperations`, the player locks) |
+| api-33 | F | players, match, statistics, cheats, editor set-up | L | api-13, api-16 | done: `players.hostility` with the relations table, `players.startLevel`, `match.playerStart`, `players.lowStock`, `PlayerTable.TransferAssets`, the capabilities `ICinematicPause` and `IEditorSetUp`, the cheats as the piece registry `debug.cheat`, which the god mode's sight and top-up go through (`IGoodsCheat`); the area's ports open or closed; left: known-bugs.md's api-33 row (the client's copies of the hostility formula, the mines' food decision, the statistics and god mode unmarked, the rest of `MapOperations`, the player locks) |
 | api-34 | G | selection and build mode | L | api-12, api-22 | partly: `selection.box` and `selection.actions` as presentation rules (`SelectionDecisions`); the hover tips' sources ordered in `core.game.hoverTips`; the placement classes' looks by name (`core.game.plotLooks`: tab, icon, help, lift, dust, the extent's pick) and the street preview by the kind's `OnWater`; left the selectable-kind registry (backlog row) |
 | api-35 | G | entities and world rendering | XL | api-23, api-21, api-12 | open |
 | api-36 | G | HUD content kinds and match screen rules | L | api-11, api-16, api-25 | partly: message kinds (`core.game.messageKinds`), the map scripts' interface handlers (`core.game.scriptUiHandlers`); the match outcome a service (api-25) and the options sections (api-10); left the overlay kinds, the camera modes, the statistics over api-16's series and the graphics presets (backlog rows) |
@@ -945,9 +949,9 @@ What each open gap changes (the review's findings, in short; the files are those
   `ReadModel/PublishedGrid.cs`, `Sadk.Client/MapChangeRelay.cs`: one layer registry shared with `[PublishedGrid]`
   [implemented: `GridLayerStore.Published`, the map's grids by name with the declared layers; `World.GridLayers`];
   `IMapView.Layer<T>(name)` as spans [implemented: on the live map and the mirror]; object layers keyed by entity kind
-  [implemented: `MapLayer.ObjectsOf`, `IMapView.ObjectAt(MapPos, EntityKind)`; core.game's readers keep `CellLayer`];
-  player slices sized by the set-up [implemented for declared layers, a plane per player in use; the base game's eight planes a
-  backlog row]. Proof: base layers byte-identical in save and checksum; with no mod layer nothing is written [the regression
+  [implemented: `MapLayer.ObjectsOf`, `IMapView.ObjectAt(MapPos, EntityKind)`; core.game's readers by kind];
+  player slices sized by the set-up [implemented: a declared layer's plane per player in use; the base game's exploration and
+  construction flags a plane per slot that holds one, `MapSystem.ExplorationSlots`, the save's `Map Exploration` v2]. Proof: base layers byte-identical in save and checksum; with no mod layer nothing is written [the regression
   capture equal, `GridLayerTests`].
 - **api-17** `Map/GameQuery.cs`, `Net/Street*.cs`, `Transport/TransportSystem.Needs.cs`, `BuildMode/*.cs`,
   `Streets/StreetLayer.cs`: placement classes (footprint, ground bits, slope, entrance, clearance) with one evaluator;

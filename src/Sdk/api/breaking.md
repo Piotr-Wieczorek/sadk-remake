@@ -9,6 +9,39 @@ minor while the game is 0.x (`docs/development.md` "Versions"); a member to be r
 
 ## 0.4.0
 
+**A mod's grid layers in the map file** (`Sadk.Engine.Simulation`, docs/remake/mod-api.md api-15; no line removed or changed).
+
+- Added: `IMapMove.SourceCell` and `SourceVertex` (default members: none), which the map editor's Resize answers;
+  `GridLayerStore.MapSectionOf`, `MapSectionPrefix`, `MapSectionVersion`. A map of the remake's format keeps each declared
+  layer's held planes in a section `world.grids.<layer>` owned by the declaring mod; a world built from the map starts with them.
+  An `IMapMove` of a mod's own needs nothing new: a layer then moves each old value to where its cell goes.
+
+Release note: a mod's map layer is saved with the map in the editor and moves with Resize.
+
+**The base game's per-player grids sized to the match** (`Core.Game.Map`, docs/remake/mod-api.md api-15; source compatible).
+
+- Behaviour, no line changed: `MapSystem` holds a plane of exploration for a player slot once a cell is explored for it and a
+  plane of construction flags once they are computed for it (an active player); `IsExplored` and `ConstructionFlagsAt` of a
+  slot without one, a slot beyond eight included, give false and 0 (before: the all-zero plane of slots 0 to 7, an exception
+  beyond); `RevealHexArea` and `SetConstructionFlags` take any slot from 0. `IMapView.Layer<byte>(MapLayer.Exploration,
+  player)` of a slot without a plane is empty.
+- Marked from 0.4.0 on: `MapSystem.ExplorationSlots`, `ConstructionSlots` (the slots that hold a plane).
+- Saves: the remake writes the exploration as `Map Exploration` v2 (the planes held, a byte a cell, any slot); earlier builds
+  do not read a 0.4.0 save; a 0.4.0 build reads every earlier save and the original's (v1). A map file keeps v1.
+
+Release note: a big map's match holds less memory and its saves are smaller (the player slots nobody sits in keep no grids).
+
+**The god mode through the cheat pieces** (`Core.Game.Debug`, docs/remake/mod-api.md api-33; source compatible).
+
+- `type class Core.Game.Debug.CoreGameJackpotCheat : Core.Game.Debug.ICheat [SlotImplementation("debug.cheat.jackpot")]`
+  implements `Core.Game.Debug.IGoodsCheat` now (new in 0.4.0: a cheat that hands out goods, `Goods(world, player)`; the base
+  one gives `Cheats.JackpotGoods` of the player's tribe); nothing else of it changed.
+- Behaviour, no line changed: the god mode's sight is the mod set's cheat `CheatNames.Explore` (at the start and when the mode
+  is switched on, when it accepts the player) and its depots are topped up with the goods of the cheat `CheatNames.Jackpot`
+  (an `IGoodsCheat`; a piece of that name that is none tops up nothing). With the base game's pieces it does what it did.
+
+Release note: a mod's replaced `WhatCanEyeSee` and `ItsLikeAJackpot` apply to the god mode too.
+
 **The players and the match opened** (`Core.Game`, `Core.Game.MapScript`, docs/remake/mod-api.md api-33; source compatible).
 
 - `type sealed class Core.Game.Chests.ChestSystem : Sadk.Engine.Simulation.SimSystem, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.ISaveSection [BuildOrder(2, Before = "core.game.spawns"), SaveSection(0, After = "core.game.sacrifices"), SimSystem("core.game.chests", After = "core.game.spawns")]`

@@ -151,7 +151,7 @@ public sealed class GridBitPasses
         if (blocked == p.Blocked) return;
         if (blocked)
         {
-            if (!map.ObjectAt(c, CellLayer.Building).IsValid) map.ClearBits(c, GridBits.Blocked);
+            if (!map.ObjectAt(c, EntityKind.Building).IsValid) map.ClearBits(c, GridBits.Blocked);
         }
         else map.SetBits(c, GridBits.Blocked);
     }

@@ -7,8 +7,9 @@ using Xunit.Abstractions;
 namespace Sadk.Tests.Simulation;
 
 /// <summary>
-/// A <c>.aav</c> the remake writes is the original's save up to the end of its logic part (save-format.md §2.5): the original's
-/// reader takes it and stops after the chests, where the remake part begins. Three proofs, since the original cannot run here:
+/// A <c>.aav</c> the remake writes is the original's save up to the end of its logic part (save-format.md §2.5), but for the
+/// exploration, which it writes in its own form (<c>Map Exploration</c> v2: the planes held, a byte a cell; <see cref="RemakeTags"/>);
+/// the original's reader would stop after the chests, where the remake part begins. Three proofs, since the original cannot run here:
 /// <list type="number">
 /// <item>Structural: the save's original part, read by the remake's reader in the original's mode (no remake part, no
 /// record tails), reads every record to its last byte (<see cref="SaveGame.LogicUnread"/> 0), and every section tag in it has
@@ -35,7 +36,11 @@ public class OriginalLayoutTests(ITestOutputHelper output)
         return (world, tags);
     }
 
-    // the tags (name, version) the original's saves carry: every one a remake save writes must be among them
+    // the remake's own forms of sections of the original's part: the exploration's planes held (MapSystem, S2mWriter; the
+    // remake's saves are not for the original's game, docs/known-bugs.md, 2026-12-10)
+    static readonly HashSet<(string, int)> RemakeTags = [("Map Exploration", 2)];
+
+    // the tags (name, version) the original's saves carry: every one a remake save writes must be among them or the remake's own
     static readonly Lazy<HashSet<(string, int)>> OriginalTags = new(() =>
     {
         var set = new HashSet<(string, int)>();
@@ -70,6 +75,8 @@ public class OriginalLayoutTests(ITestOutputHelper output)
         // 0xBAADF00D); the reader never reads them (save-format.md §2.5)
         ("Logic ChestSystem", "the container's padding after the last section", ContainerPadding),
         ("PatternCursor", "the container's padding after the last section", ContainerPadding),
+        // the exploration in the remake's form (the planes held, a byte a cell): its cells are the source's (PlayerPlaneTests)
+        ("Map Territory", "the exploration in the remake's form", d => d.Kind == "tags [Map Exploration v1] | [Map Exploration v2]"),
         // a walking animal's time stamp: Animal::PostLoad S 00541bf0 clamps it to the tick / 10, as the remake's post-load does
         ("logic UniqueId", "an animal's time stamp clamped by the post-load", d => d.Path.EndsWith("Resources Animal > logic UniqueId")
             && d.Kind == "values" && d.A.Length == 24 && d.A.AsSpan(0, 20).SequenceEqual(d.B.AsSpan(0, 20))
@@ -158,7 +165,7 @@ public class OriginalLayoutTests(ITestOutputHelper output)
         Assert.Equal(world.System<SettlerSystem>().All.Count(), asOriginal.System<SettlerSystem>().All.Count());
         if (OriginalSaveTests.Folder is not null && OriginalTags.Value.Count > 0)
         {
-            var foreign = tags.Select(t => (t.Name, t.Version)).Distinct().Where(t => !OriginalTags.Value.Contains(t)).ToList();
+            var foreign = tags.Select(t => (t.Name, t.Version)).Distinct().Where(t => !OriginalTags.Value.Contains(t) && !RemakeTags.Contains(t)).ToList();
             Assert.True(foreign.Count == 0, "tags no save of the original carries: " + string.Join(", ", foreign));
         }
 

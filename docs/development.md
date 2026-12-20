@@ -921,7 +921,9 @@ A save whose mods are off now either fails to load with a message naming them or
 (`World.MissingMods`). Remake saves from before `core.game.village.remakestate` (2026-10-26) load as well: their building
 records still carry that state. `RemakeSaveFileTests` runs over every save of the folder `SADK_REMAKE_SAVES` names, or of
 `~/sadk_saves_remake`. A `.aav` is the original's save layout up to the end of its logic part, so one reader loads the
-original's saves and the remake's (the original's game is not meant to load the remake's): the ships in the map part's
+original's saves and the remake's (the original's game is not meant to load the remake's), but for the exploration, which the
+remake writes in its own form: `Map Exploration` v2, the planes of the player slots that hold one, a byte a cell, any number
+of slots (the original's v1, eight planes of four bytes a cell, loads as before; a map file keeps v1): the ships in the map part's
 `Navy System`, every record of the logic part as the original's `Store` writes it, and what the remake keeps beyond
 those records in its own part (the record tails,
 `RecordTails`: a record asks `SaveWriter.Tail(kind, key)` for its own fields and its load `SaveReader.Tail`, null for a

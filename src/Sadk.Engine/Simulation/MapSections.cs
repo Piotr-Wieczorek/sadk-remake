@@ -84,6 +84,20 @@ public interface IMapMove
     /// The vertex on the new map, or null outside it.
     /// </summary>
     FinePos? Vertex(FinePos vertex);
+
+    /// <summary>
+    /// The cell of the old map whose value a cell of the new map takes (a grid moved with the map: a declared grid layer,
+    /// <see cref="GridLayerStore"/>), or null for land the old map did not have. None by default: such a grid then takes each old
+    /// value to where its cell goes (<see cref="Cell"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    MapPos? SourceCell(MapPos cell) => null;
+
+    /// <summary>
+    /// The vertex of the old map whose value a vertex of the new map takes, as <see cref="SourceCell"/>; none by default.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    FinePos? SourceVertex(FinePos vertex) => null;
 }
 
 public sealed partial class World
@@ -128,8 +142,12 @@ public sealed partial class World
             if (systems[i] is not IMapSectionSource source) continue;
             foreach (var type in source.SectionTypes)
                 if (!sectionOwners.TryAdd(type.Id, (source, type, systemTypes[i].Owner)))
-                    throw new InvalidOperationException($"two systems own the map section {type.Id}: {((SimSystem)sectionOwners[type.Id].Source).Id} and {systems[i].Id}");
+                    throw new InvalidOperationException($"two systems own the map section {type.Id}: {OwnerName(sectionOwners[type.Id].Source)} and {systems[i].Id}");
         }
+        // the declared grid layers' sections, one per layer (GridLayerStore.MapSectionOf)
+        foreach (var (source, type, owner) in GridLayers.MapSectionSources())
+            if (!sectionOwners.TryAdd(type.Id, (source, type, owner)))
+                throw new InvalidOperationException($"the map section {type.Id} of a declared grid layer is owned by {OwnerName(sectionOwners[type.Id].Source)} too");
         foreach (var s in map.Sections)
         {
             if (Reads(s)) continue;
@@ -141,6 +159,8 @@ public sealed partial class World
     }
 
     bool Reads(MapSection s) => sectionOwners.TryGetValue(s.Id, out var o) && s.Version <= o.Type.Version;
+
+    static string OwnerName(IMapSectionSource source) => source is SimSystem s ? s.Id : "a declared grid layer";
 
     /// <summary>
     /// The section of the map the world is built from that a system asks for (<see cref="WorldBuild.Section"/>).

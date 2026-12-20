@@ -206,16 +206,16 @@ public sealed partial class SettlerSystem
     // what the kernels ask: the map's object layers 0 (flags) and 1 (buildings on their anchors), and the services
     sealed class Adapter(SettlerSystem system) : IBuildingFlagLookup, IFlagWorld, IBuildingWorld
     {
-        long At(GridCell c, CellLayer layer)
+        long At(GridCell c, EntityKind kind)
         {
             var map = system.World.System<MapSystem>();
             var p = MapGrid.Of(c);
-            return map.InMap(p) ? map.ObjectAt(p, layer).Value : -1;
+            return map.InMap(p) ? map.ObjectAt(p, kind).Value : -1;
         }
 
-        public long BuildingAt(GridCell c) => At(c, CellLayer.Building);
+        public long BuildingAt(GridCell c) => At(c, EntityKind.Building);
 
-        public long FlagAt(GridCell c) => At(c, CellLayer.Flag);
+        public long FlagAt(GridCell c) => At(c, EntityKind.Flag);
 
         public long FlagOfBuilding(long building) => system.BuildingsOfVillage?.FlagOfBuilding(new EntityId(building)).Value ?? -1;
 

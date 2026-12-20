@@ -268,14 +268,29 @@ public readonly record struct MapLayer(string Name)
     /// dig reservation has a layer but no kind).
     /// </summary>
     [ModApi(Since = "0.4")]
-    public static CellLayer? CellLayerOf(EntityKind kind) => kind.Name switch
+    public static CellLayer? CellLayerOf(EntityKind kind) => OwnLayerOf(kind) is var l and >= 0 ? (CellLayer)l : null;
+
+    /// <summary>
+    /// <see cref="CellLayerOf"/> as the layer's number, −1 for none: the kinds' own names (<see cref="EntityKind.Flag"/>, …, the
+    /// interned literals) by reference first, so a reader that asks by a base kind in a hot path pays a few compares, then by
+    /// value.
+    /// </summary>
+    static int OwnLayerOf(EntityKind kind)
     {
-        "flag" => CellLayer.Flag,
-        "building" => CellLayer.Building,
-        "street" => CellLayer.Street,
-        "deposit" => CellLayer.Deposit,
-        _ => null,
-    };
+        string? name = kind.Name;
+        if (ReferenceEquals(name, "flag")) return (int)CellLayer.Flag;
+        if (ReferenceEquals(name, "building")) return (int)CellLayer.Building;
+        if (ReferenceEquals(name, "street")) return (int)CellLayer.Street;
+        if (ReferenceEquals(name, "deposit")) return (int)CellLayer.Deposit;
+        return name switch
+        {
+            "flag" => (int)CellLayer.Flag,
+            "building" => (int)CellLayer.Building,
+            "street" => (int)CellLayer.Street,
+            "deposit" => (int)CellLayer.Deposit,
+            _ => -1,
+        };
+    }
 
     /// <summary>
     /// The continent partition was computed anew (<c>NMap::Continents::Rebuild</c> S 00679430; announced over the whole map, a

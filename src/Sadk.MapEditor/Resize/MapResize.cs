@@ -183,6 +183,23 @@ public static partial class MapResize
         public MapPos? Cell(MapPos cell) => plan.CellToNew(cell) is var c && plan.InNew(c) ? c : null;
         public FinePos? Vertex(FinePos vertex) =>
             plan.VertexToNew(vertex) is var v && v.X >= 0 && v.Y >= 0 && v.X < plan.VertexWidth && v.Y < plan.VertexHeight ? v : null;
+
+        // a grid moved with the map (a declared grid layer) as the map's patterns and heights are: placed freely the cell or vertex
+        // it came from, stretched the old one nearest to its scaled place
+        public MapPos? SourceCell(MapPos cell) => plan.CellToOld(cell);
+
+        public FinePos? SourceVertex(FinePos vertex)
+        {
+            int ow = 4 * plan.OldWidth + 1, oh = 4 * plan.OldHeight + 1;
+            if (plan.Stretch)
+            {
+                var (gx, gy) = ResizePlan.Lattice(vertex);
+                var (fx, fy) = plan.Factor;
+                return ResizePlan.NearestVertex(gx * fx, gy * fy, ow, oh);
+            }
+            var v = plan.VertexToOld(vertex);
+            return v.X >= 0 && v.Y >= 0 && v.X < ow && v.Y < oh ? v : null;
+        }
     }
 
     static readonly string[] KindOrder = ["start", "building", "ship", "goodschest", "harbour", "route", "point", "chest", "objects", "resources", "section", "script"];

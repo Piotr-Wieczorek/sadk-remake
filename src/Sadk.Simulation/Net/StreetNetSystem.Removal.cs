@@ -56,7 +56,7 @@ public sealed partial class StreetNetSystem
     void DestroyFlag(Flag flag)
     {
         World.Emit(flag.Removed(RemoveReason.Removed));
-        if (Map.ObjectAt(flag.Cell, CellLayer.Flag) == flag.Id) Map.ClearObject(flag.Cell, CellLayer.Flag);
+        if (Map.ObjectAt(flag.Cell, EntityKind.Flag) == flag.Id) Map.ClearObject(flag.Cell, EntityKind.Flag);
         flag.Building = EntityId.None;
         while (flag.Links.Count > 0)
         {
@@ -92,7 +92,7 @@ public sealed partial class StreetNetSystem
         foreach (var c in HexGrid.SpiralWalk(cell, radius))
         {
             if (!Map.InMap(c)) continue;
-            if (FindStreet(Map.ObjectAt(c, CellLayer.Street)) is not { } street) continue;
+            if (FindStreet(Map.ObjectAt(c, EntityKind.Street)) is not { } street) continue;
             if (Map.HasBits(c, GridBits.Border) || Map.TerritoryAt(c) != street.Owner) RemoveStreet(street.Id);
         }
     }

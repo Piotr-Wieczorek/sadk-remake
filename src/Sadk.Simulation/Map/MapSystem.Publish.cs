@@ -28,6 +28,7 @@ public sealed partial class MapSystem
 
     internal ReadOnlySpan<CellResource> ResourceCells => resources;
     internal ReadOnlySpan<int> ContinentCells => continents;
+    // a slot's plane, empty for one without
     internal ReadOnlySpan<byte> ExplorationOf(int player) => (uint)player < (uint)exploration.Length ? exploration[player] : default;
     internal ReadOnlySpan<uint> ConstructionOf(int player) => (uint)player < (uint)construction.Length ? construction[player] : default;
     internal ReadOnlySpan<EntityId> ObjectCells(CellLayer layer) => layers[(int)layer];

@@ -202,7 +202,7 @@ internal sealed class HarbourTakeover
             {
                 var cell = new MapPos(x, y);
                 if (!map.InMap(cell) || HexGrid.Distance(pos, cell) > KeepClearRadius) continue;
-                var id = map.ObjectAt(cell, CellLayer.Building);
+                var id = map.ObjectAt(cell, EntityKind.Building);
                 if (!id.IsValid || village?.ById(id) is not { } b) continue;
                 if (b.Definition.Military.TerritoryRange > 0 && !found.Contains(b)) found.Add(b);
             }

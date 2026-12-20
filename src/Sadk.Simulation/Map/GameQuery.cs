@@ -84,11 +84,11 @@ public sealed class GameQuery
     public bool CanPlaceFlagAt(MapPos cell, int player, bool allowBorder = false)
     {
         if (!IsOwnedCellFree(cell, player, allowBorder)) return false;
-        if (map.ObjectAt(cell, CellLayer.Flag).IsValid) return false;
+        if (map.ObjectAt(cell, EntityKind.Flag).IsValid) return false;
         for (int dir = 0; dir < 6; dir++)
         {
             var n = HexGrid.Step(cell, dir);
-            if (map.InMap(n) && map.ObjectAt(n, CellLayer.Flag).IsValid) return false;
+            if (map.InMap(n) && map.ObjectAt(n, EntityKind.Flag).IsValid) return false;
         }
         for (int dir = 0; dir < 6; dir++)
         {
@@ -109,7 +109,7 @@ public sealed class GameQuery
 
     // the half of CanUseEntranceFlagCell that does not depend on the class
     bool HasOrTakesFlag(MapPos cell, int player, bool allowBorder) =>
-        map.ObjectAt(cell, CellLayer.Flag).IsValid ? Net?.FindFlagAt(player, cell) is not null : CanPlaceFlagAt(cell, player, allowBorder);
+        map.ObjectAt(cell, EntityKind.Flag).IsValid ? Net?.FindFlagAt(player, cell) is not null : CanPlaceFlagAt(cell, player, allowBorder);
 
     /// <summary>
     /// <c>HasNoTerritoryBuildingWithinRadius4</c> S 0052dc30: no in-map cell of the spiral of radius 4 is the anchor of a
@@ -121,7 +121,7 @@ public sealed class GameQuery
         // the spiral's cells row by row: whether there is one does not depend on the order
         for (int y = Math.Max(0, cell.Y - 4); y <= Math.Min(map.Height - 1, cell.Y + 4); y++)
         {
-            var row = map.ObjectsInRow(y, CellLayer.Building);
+            var row = map.ObjectsInRow(y, EntityKind.Building);
             var (x0, x1) = HexGrid.RowWithin(cell, 4, y);
             for (int x = Math.Max(0, x0); x <= x1 && x < row.Length; x++)
                 if (row[x].IsValid && BuildingTypeAt(new MapPos(x, y)) is { Military.TerritoryRange: > 0 }) return false;
@@ -135,7 +135,7 @@ public sealed class GameQuery
     /// </summary>
     BuildingDef? BuildingTypeAt(MapPos c)
     {
-        var id = map.ObjectAt(c, CellLayer.Building);
+        var id = map.ObjectAt(c, EntityKind.Building);
         return id.IsValid ? Village?.ById(id)?.Definition : null;
     }
 
@@ -202,7 +202,7 @@ public sealed class GameQuery
 
     bool IsFootprintCellFree(PlacementClass c, MapPos cell, int player, int altPlayer, bool allowBorder)
     {
-        if (!map.InMap(cell) || map.ObjectAt(cell, CellLayer.Flag).IsValid) return false;
+        if (!map.InMap(cell) || map.ObjectAt(cell, EntityKind.Flag).IsValid) return false;
         if (!IsOwnedCellFree(cell, player, allowBorder) && (altPlayer < 0 || !IsOwnedCellFree(cell, altPlayer, allowBorder))) return false;
         uint s = map.GridStateAt(cell);
         return (s & c.FootprintForbidden) == 0 && (s & c.FootprintGround) != 0;
