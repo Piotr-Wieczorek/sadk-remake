@@ -387,8 +387,29 @@ cpu=<ms> pipelines draw/surface/mesh/background=<n>/<n>/<n>/<n> gc=<ms>` (`MapVi
 `RenderingServer.RenderingInfo.PipelineCompilations*`, also in the `STATS` line per window). `gc` is the collector's pause
 time since the frame before (`GC.GetTotalPauseDuration`), so the line says whether a long frame was the collector's; the
 `STATS` line has the window's longest pause as `gc` and the pause inside its longest frame as `gc in worst frame`, which
-can be two different frames. A look that builds pipelines
+can be two different frames (`Sadk.Presentation.Diagnostics.FrameWindow`). A look that builds pipelines
 in the middle of play belongs into the warm-up (renderer.md §8.7).
+
+`--frame-log=<file>` beside `--stats` (or a match's `stats=true`) records every frame of the match, from the stats' start
+on (its first three seconds settle, as for the `STATS` lines, but are recorded), into a ring of numbers made at the start
+(`Sadk.Presentation.Diagnostics.FrameLog`: no strings and no printing in a frame); a thread of its own writes them as
+comma-separated lines after every `STATS` window and at the match's end. The sample is taken in the stats node's update,
+which runs after every other node's (`ProcessPriority`), so `interval_ms` (the time since the sample before, from
+`timestamp`, the `Stopwatch` clock that the runtime's event traces use too) and `gc_ms` (the collector's pause time since
+the sample before) cover the same interval, and the driver's hand-over of that frame belongs to it. The columns: `seq`,
+Godot's `process_frame`, `timestamp`, `interval_ms`, `real_ms` (the presentation clock's step), `gc_ms`, `gen0`..`gen2`
+(collections since the sample before), `alloc_kb` (the whole process's allocations), `jit_ms` (the main thread's
+compiling), `drawing_ms` (the last drawing, Godot's frame signals), `driver_frame` (the process frame the driver's columns
+come from; -1 outside a match), `waiting_before` and `kept_back_before` (the records waiting for the main thread and those
+kept back on the simulation's side, read before the advance takes any), `records`, `ticks`, `owed`, `advance_ms`,
+`consumers_ms`, and the host's hand-over counts since the sample before (`keep_backs`, `thinned`, `thinned_again`,
+`compacted_arrays`, `samples_copied`, `releases`: `SimHost.Handovers`). The host counts the hand-over always
+(`Sadk.Session.HandoverCounts`): the turns that handed records over, those kept back behind a full queue
+(`SimHostOptions.RecordQueueLimit`, sim-boundary.md §4.3), the kept-back records whose superseded motion samples were dropped
+(and of those the ones compacted before), the arrays and samples the compaction made and copied, the lists of pooled arrays
+made again, the releases of the kept-back records and the most released at once, the most records waiting and kept back,
+and the main thread's takes, their records and the most in one; each count is written by one thread only and is no part of
+the simulation's state (not hashed, not saved, in no record).
 
 A quit that has not ended 10 s after it began (`SADK_QUIT_WATCH=<seconds>` sets the time) writes a report to the standard
 error and to `<user data>/logs/quit-hang-<time>.txt` (`Sadk.Game.QuitWatch`): the quit's last step, every thread of the process
@@ -719,7 +740,14 @@ dotnet run --project src/Sadk.Headless -- world --load=<file.aav> --ticks=3000 -
     # slow tick's time went; a tick far above the sum of its systems lost the time outside them, to the collector or to
     # another process); --census prints at the end the settlers per owner and each player's buildings, flags and streets;
     # with --ticks it prints the tick times and the bytes the ticks allocated on the tick thread ("allocated a tick": the
-    # systems, the net tick check, the records; the first ticks after a load include the searches' map-sized arrays)
+    # systems, the net tick check, the records; the first ticks after a load include the searches' map-sized arrays), and the
+    # same for the steps after the warm-up ("steady from step 1001"; --steady-from=<steps> sets the warm-up, default 1,000);
+    # --events[=<rows>] counts the events of the steps' records by their concrete type (after each step, outside its
+    # measurement) with each type's instance size, the records' arrays of references and the motion samples; --gc prints the
+    # collector during the steps (collections per generation, pauses, the longest inside one step, the process's allocations)
+    # and the heap after a full collection taken after the last step, while the run still holds what it keeps
+    # (--map and --load alike); --stream (--map without --commands) reads each step's records as it returns them and keeps
+    # none, where the run by default keeps every record for its end report: the same report, for a long run's measurement
 dotnet run --project src/Sadk.Headless -- world --map=C01 --ticks=5000 --game-folder=src/Sadk.Game
     # a campaign map (map type 1, its own slots) with its map script: the quests, messages and script requests per tick,
     # every cinematic finished at once (core.game.cinematicfinished), the sd_ store and the script's reports at the end

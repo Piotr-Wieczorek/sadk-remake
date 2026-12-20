@@ -191,32 +191,53 @@ static partial class Program
             // without a script one tick at a time: a building's destroy countdown starting (a player's demolish order on an attacked
             // building, or a computer player burning a building it expects to lose, ai-player.md §3.13) shows no event
             var countdowns = new List<string>();
+            // the report's event lines of a run with --stream, made as its steps returned their records (none is kept)
+            List<string>? streamed = null;
             Sadk.Session.FrameTicks frame;
             if (scripted || !world.TryGetSystem<Core.Game.Village.VillageSystem>(out var countdownVillage)) frame = host.Step(ticks);
             else
             {
                 var running = new HashSet<Sadk.Engine.Simulation.EntityId>();
+                // --stream: each step's records are read when it returns them and none is kept (a long run's measurement); by
+                // default every record is kept for the end report
+                bool stream = opts.ContainsKey("stream");
                 var records = new List<Sadk.Session.TickRecord>();
-                var tickTimes = new List<(double Ms, int Tick, string Part)>(ticks);
+                var lines = new List<string>();
+                var census = opts.ContainsKey("events") ? new EventCensus() : null;
+                var watch = opts.ContainsKey("gc") ? new GcWatch() : null;
+                var tickTimes = new List<StepTime>(ticks);
                 double slowMs = SlowTickOption(world, opts);
                 long allocated = 0;
                 for (int t = 0; t < ticks; t++)
                 {
                     long a0 = GC.GetAllocatedBytesForCurrentThread();
+                    var p0 = GC.GetTotalPauseDuration();
                     long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                     var stepped = host.Step(1).Records;
                     double tickMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-                    allocated += GC.GetAllocatedBytesForCurrentThread() - a0;
+                    long bytes = GC.GetAllocatedBytesForCurrentThread() - a0;
+                    double pauseMs = (GC.GetTotalPauseDuration() - p0).TotalMilliseconds;
+                    allocated += bytes;
                     PrintSlowTick(world, tickMs, slowMs);
-                    records.AddRange(stepped);
-                    var check = stepped.Select(r => r.Checksum).FirstOrDefault(c => c is not null);
-                    tickTimes.Add((tickMs, world.Tick, check is { } c ? Sadk.Engine.Simulation.NetTickCheck.PartName(c.Part, world.CheckParts) : "-"));
+                    if (!stream) records.AddRange(stepped);
+                    else
+                        foreach (var r in stepped)
+                            foreach (var e in r.Events.Span)
+                                if (ReportLine(r, e) is { } line) lines.Add(line);
+                    census?.Add(stepped);
+                    var check = FirstCheck(stepped);
+                    tickTimes.Add(new StepTime(tickMs, world.Tick, check is { } c ? Sadk.Engine.Simulation.NetTickCheck.PartName(c.Part, world.CheckParts) : "-", bytes, pauseMs));
                     foreach (var b in countdownVillage.Buildings)
                         if (b.DestroyCountdown >= 0 && running.Add(b.Id))
                             countdowns.Add($"  tick {world.Tick}: building {b.Id} ({b.Type?.Key} of player {b.Owner} at {b.Cell}): destroy countdown {b.DestroyCountdown} started");
                 }
                 frame = new Sadk.Session.FrameTicks(records, ticks, false);
-                PrintTickTimes(tickTimes, allocated);
+                // what the run keeps alive is measured while it is still held: the records of a run without --stream
+                watch?.Print(tickTimes);
+                GC.KeepAlive(records);
+                PrintTickTimes(tickTimes, allocated, SteadyFrom(opts));
+                census?.Print(ticks, IntOption(opts, "events", 30));
+                streamed = stream ? lines : null;
             }
             long ms = clock.ElapsedMilliseconds;
             // a script's milestones and its end summary cover the ticks run after it
@@ -226,22 +247,14 @@ static partial class Program
             Console.WriteLine($"{ticks} ticks in {ms} ms: tick {world.Tick}, net tick {host.Net.NetTick}, state hash {log.EndStateHash:x8}");
             if (!scripted)
             {
-                // without a script: the buildings placed and completed (a computer player's build order) and per player the
-                // buildings by type, flags, streets and depot stock
-                foreach (var r in frame.Records)
-                    foreach (var e in r.Events.ToArray())
-                        if (e is Sadk.Engine.Simulation.BuildingAdded { Reason: Sadk.Engine.Simulation.AddReason.Placed } a)
-                            Console.WriteLine($"  tick {r.Tick}: building {a.Id} placed: {a.Type?.Key} of player {a.Owner} at {a.Cell}");
-                        else if (e is Sadk.Engine.Simulation.BuildingCompleted c)
-                            Console.WriteLine($"  tick {r.Tick}: building {c.Id} completed");
-                        else if (e is Sadk.Engine.Simulation.StreetUpgraded u)
-                            Console.WriteLine($"  tick {r.Tick}: street {u.Street} of player {u.Owner} upgraded");
-                        else if (e is Sadk.Engine.Simulation.MessagePosted { MessageKey: "!You are under attack!" } m)
-                            // the attacks: StartAttack's message to the defender
-                            Console.WriteLine($"  tick {r.Tick}: player {m.Player}: {m.MessageKey} at {m.Cell}");
-                        else if (e is Sadk.Engine.Simulation.BuildingRemoved { Type.Definition: Sadk.Engine.Content.BuildingDef { Military.TerritoryBuilding: true } } rm && rm.Reason != Sadk.Engine.Simulation.RemoveReason.TypeChanged)
-                            // a territory building gone (captured, destroyed, burnt by its owner's destroy countdown)
-                            Console.WriteLine($"  tick {r.Tick}: building {rm.Id} removed: {rm.Type?.Key} of player {rm.Owner} at {rm.Cell} ({rm.Reason})");
+                // without a script: the buildings placed and completed (a computer player's build order), the attacks and the
+                // territory buildings removed (ReportLine), then per player the buildings by type, flags, streets and depot stock
+                if (streamed is not null)
+                    foreach (var line in streamed) Console.WriteLine(line);
+                else
+                    foreach (var r in frame.Records)
+                        foreach (var e in r.Events.Span)
+                            if (ReportLine(r, e) is { } line) Console.WriteLine(line);
                 foreach (var line in countdowns) Console.WriteLine(line);
                 PrintPlayerSummary(world);
             }
@@ -292,17 +305,24 @@ static partial class Program
     }
 
     // the tick times, and the bytes the ticks allocated on the thread that ran them (the host's step: the systems, the net tick
-    // check, the records), a tick on average
-    static void PrintTickTimes(List<(double Ms, int Tick, string Part)> times, long allocated)
+    // check, the records), a tick on average; then the same for the steps after the warm-up (steadyFrom), when the run has them
+    static void PrintTickTimes(List<StepTime> times, long allocated, int steadyFrom)
     {
         if (times.Count == 0) return;
         Console.WriteLine($"allocated a tick: {allocated / (double)times.Count / 1024:F1} KB ({allocated} bytes in {times.Count} ticks)");
         var sorted = times.Select(t => t.Ms).Order().ToArray();
         Console.WriteLine($"tick times (ms): mean {sorted.Average():F2}, median {sorted[sorted.Length / 2]:F2}, " +
                           $"p99 {sorted[Math.Min(sorted.Length - 1, (int)(sorted.Length * 0.99))]:F2}, slowest {sorted[^1]:F2}");
-        foreach (var (ms, tick, part) in times.OrderByDescending(t => t.Ms).Take(5))
-            Console.WriteLine($"  tick {tick}: {ms:F2} ms, part in turn {part}");
+        foreach (var s in times.OrderByDescending(t => t.Ms).Take(5))
+            Console.WriteLine($"  tick {s.Tick}: {s.Ms:F2} ms, part in turn {s.Part}");
         var byPart = times.GroupBy(t => t.Part).Select(g => (Part: g.Key, Mean: g.Average(t => t.Ms), Max: g.Max(t => t.Ms))).OrderByDescending(p => p.Mean).Take(8);
         Console.WriteLine("  by part in turn (mean / slowest ms): " + string.Join(", ", byPart.Select(p => $"{p.Part} {p.Mean:F2}/{p.Max:F2}")));
+        if (times.Count <= steadyFrom) return;
+        var steady = times.Skip(steadyFrom).ToList();
+        long bytes = steady.Sum(t => t.Bytes);
+        var ms = steady.Select(t => t.Ms).Order().ToArray();
+        Console.WriteLine($"steady from step {steadyFrom + 1} (ticks {steady[0].Tick} to {steady[^1].Tick}): allocated a tick {bytes / (double)steady.Count / 1024:F1} KB " +
+                          $"({bytes} bytes in {steady.Count} ticks); tick times (ms): mean {ms.Average():F2}, median {ms[ms.Length / 2]:F2}, " +
+                          $"p99 {ms[Math.Min(ms.Length - 1, (int)(ms.Length * 0.99))]:F2}, slowest {ms[^1]:F2}");
     }
 }

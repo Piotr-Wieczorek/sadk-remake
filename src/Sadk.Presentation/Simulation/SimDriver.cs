@@ -151,26 +151,41 @@ public sealed partial class SimDriver : Node
     /// </summary>
     public const double SlowFrameMs = 10;
 
+    /// <summary>
+    /// The last frame's hand-over as the profile measured it (<see cref="Profile"/>; default without it), for the per-frame
+    /// record of the statistics (<c>--frame-log</c>, docs/development.md "Game").
+    /// </summary>
+    public DriverFrame LastFrame { get; private set; }
+
     public override void _Process(double delta)
     {
         if (Host is not { } host || Failure is not null) return;
         long start = 0;
         TimeSpan jitTime = default;
         long jitMethods = 0;
+        int waitingBefore = 0, keptBefore = 0;
         if (Profile)
         {
             start = Stopwatch.GetTimestamp();
             jitTime = System.Runtime.JitInfo.GetCompilationTime(currentThread: true);
             jitMethods = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true);
             FrameProfile.Begin();
+            // the queue before the advance drains it: read after, it would miss the frame's peak
+            if (host is SimHost threaded)
+            {
+                waitingBefore = threaded.RecordsWaiting;
+                keptBefore = threaded.KeptBack.Records;
+            }
         }
         FrameTicks frame;
+        long advanced = 0;
         try
         {
             // the pause and the hold are the host's to keep: its clock stands, on whichever thread it runs
             host.SetPaused(GetTree().Paused || PauseWhenMinimised && DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Minimized);
             host.SetHeld(Hold);
             using (FrameProfile.Time("advance")) frame = host.Advance(delta, PresentationClock.Current.RealDelta);
+            if (Profile) advanced = Stopwatch.GetTimestamp();
         }
         catch (Exception e)
         {
@@ -188,10 +203,16 @@ public sealed partial class SimDriver : Node
             foreach (var record in frame.Records) Published?.Invoke(record);
             Advanced?.Invoke(frame);
         }
-        ConsumersTotalMs += Stopwatch.GetElapsedTime(consumers).TotalMilliseconds;
+        double consumersMs = Stopwatch.GetElapsedTime(consumers).TotalMilliseconds;
+        ConsumersTotalMs += consumersMs;
         TicksTotal += frame.Ticks;
         OwedTotal += frame.Owed;
-        if (Profile) Report(frame, start, jitTime, jitMethods);
+        if (Profile)
+        {
+            LastFrame = new DriverFrame(Godot.Engine.GetProcessFrames(), waitingBefore, keptBefore, frame.Records.Count, frame.Ticks, frame.Owed,
+                Stopwatch.GetElapsedTime(start, advanced).TotalMilliseconds, consumersMs);
+            Report(frame, start, jitTime, jitMethods);
+        }
         float speed = host.Clock.TimeScale;
         if (speed > 0 && Math.Abs(Godot.Engine.TimeScale - speed) > 1e-6) PresentationClock.SetGameSpeed(speed);
     }
@@ -248,3 +269,18 @@ public sealed partial class SimDriver : Node
         if (Godot.Engine.TimeScale != 1) PresentationClock.SetGameSpeed(1);
     }
 }
+
+/// <summary>
+/// One frame's hand-over as the driver's profile measured it (<see cref="SimDriver.LastFrame"/>).
+/// </summary>
+/// <param name="ProcessFrame">Godot's process frame (<c>Engine.GetProcessFrames</c>) it was measured in</param>
+/// <param name="WaitingBefore">the records waiting for the main thread before the advance took them (a host with the ticks on
+/// their own thread, else 0)</param>
+/// <param name="KeptBackBefore">the records kept back on the simulation's side then</param>
+/// <param name="Records">the records the advance took</param>
+/// <param name="Ticks">the logic ticks among them</param>
+/// <param name="Owed">the due ticks that had not run</param>
+/// <param name="AdvanceMs">the advance's milliseconds (with the pause and hold requests before it)</param>
+/// <param name="ConsumersMs">the milliseconds of the records' consumers</param>
+public readonly record struct DriverFrame(ulong ProcessFrame, int WaitingBefore, int KeptBackBefore, int Records, int Ticks, int Owed,
+    double AdvanceMs, double ConsumersMs);

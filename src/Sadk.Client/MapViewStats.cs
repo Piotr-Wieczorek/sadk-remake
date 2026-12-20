@@ -43,15 +43,13 @@ public sealed partial class MapViewStats : Node
         publishAt = driver?.Host?.PublishTotalMs ?? 0;
     }
     readonly Sadk.Presentation.Rendering.FrustumPlanes frustum = new();
-    double clock, window;
-    int frames;
+    // the settling time, the window, its frames, its longest frame with the collector's pause in it and its longest pause
+    readonly Sadk.Presentation.Diagnostics.FrameWindow frameWindow = new(Settle, Window);
     double between, drawing, setup, mainCpu, mainGpu, mirrorCpu, mirrorGpu, draws, primitives, objects, changes, uploads, bookkeeping, missed, mirrorMissed;
     int missedMost, mirrorMissedMost;
     double terrainMs;
-    // the longest frame of the window (real time), the longest process step and the terrain's longest main-thread share
-    double worstFrame, worstProcess, worstTerrain;
-    // the collector's longest pause in one frame of the window, and where the window started (pauses, collections, bytes)
-    double worstGc, worstFrameGc;
+    // the longest process step and the terrain's longest main-thread share of the window
+    double worstProcess, worstTerrain;
     // Godot's pipeline compilations by cause (RenderingServer.RenderingInfo: while drawing, building the surface cache, loading
     // a mesh, optimizing in the background), as counted at the last frame and at the window's start
     readonly long[] pipelinesNow = new long[4], pipelinesAtWindow = new long[4];
@@ -79,6 +77,8 @@ public sealed partial class MapViewStats : Node
         Name = "Stats";
         this.renderer = renderer;
         this.driver = driver;
+        // after every other node's update, so a frame's sample holds the driver's advance of the same frame
+        ProcessPriority = int.MaxValue - 1;
     }
 
     /// <summary>
@@ -104,12 +104,34 @@ public sealed partial class MapViewStats : Node
     {
         RenderingServer.FramePreDraw += OnPreDraw;
         RenderingServer.FramePostDraw += OnPostDraw;
+        if (frameLog is null && FrameLogFromLaunch is { } path)
+        {
+            try
+            {
+                frameLog = new Sadk.Presentation.Diagnostics.FrameLog(path);
+                (sampleGen0, sampleGen1, sampleGen2) = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2));
+                (sampleAllocated, sampleJit) = (GC.GetTotalAllocatedBytes(), System.Runtime.JitInfo.GetCompilationTime(currentThread: true));
+                if (driver?.Host is Sadk.Session.SimHost host) sampleHandovers = host.Handovers;
+                GD.Print($"core.game.stats: every frame recorded to {path}");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                GD.PrintErr($"core.game.stats: the frame log {path} cannot be written: {e.Message}");
+            }
+        }
     }
 
     public override void _ExitTree()
     {
         RenderingServer.FramePreDraw -= OnPreDraw;
         RenderingServer.FramePostDraw -= OnPostDraw;
+        if (frameLog is { } log)
+        {
+            frameLog = null;
+            log.Dispose();
+            if (log.Failure is { } failure) GD.PrintErr($"core.game.stats: the frame log failed: {failure}");
+            else GD.Print($"core.game.stats: {log.Count} frames recorded");
+        }
     }
 
     void OnPreDraw()
@@ -154,9 +176,9 @@ public sealed partial class MapViewStats : Node
             pipelinesNow.CopyTo(pipelinesAtWindow, 0);
             return;
         }
-        if (clock < Settle || (made[0] + made[1] == 0 && real * 1000 < LongFrameMs)) return;
+        if (frameWindow.Settling || (made[0] + made[1] == 0 && real * 1000 < LongFrameMs)) return;
         GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"LONG FRAME t={clock:0.0}s frame={real * 1000:0.0}ms setup={RenderingServer.GetFrameSetupTimeCpu():0.0}ms")
+            $"LONG FRAME t={frameWindow.Clock:0.0}s frame={real * 1000:0.0}ms setup={RenderingServer.GetFrameSetupTimeCpu():0.0}ms")
             + string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $" main cpu={RenderingServer.ViewportGetMeasuredRenderTimeCpu(GetViewport().GetViewportRid()):0.0}ms mirror cpu={RenderingServer.ViewportGetMeasuredRenderTimeCpu(renderer.Environment.Mirror.GetViewportRid()):0.0}ms")
             + $" pipelines draw/surface/mesh/background={made[0]}/{made[1]}/{made[2]}/{made[3]}"
@@ -191,7 +213,7 @@ public sealed partial class MapViewStats : Node
     {
         var c = System.Globalization.CultureInfo.InvariantCulture;
         double n = Math.Max(1, passFrames);
-        var line = string.Create(c, $"PASSES t={clock:0.0}s main visible draws={passSums[0] / n:0} primitives={passSums[1] / n:0}")
+        var line = string.Create(c, $"PASSES t={frameWindow.Clock:0.0}s main visible draws={passSums[0] / n:0} primitives={passSums[1] / n:0}")
                    + string.Create(c, $" shadow draws={passSums[2] / n:0} primitives={passSums[3] / n:0}")
                    + string.Create(c, $" | mirror visible draws={passSums[4] / n:0} primitives={passSums[5] / n:0}")
                    + string.Create(c, $" shadow draws={passSums[6] / n:0} primitives={passSums[7] / n:0}");
@@ -204,7 +226,6 @@ public sealed partial class MapViewStats : Node
     {
         using var timedFrame = Sadk.Presentation.Simulation.FrameProfile.Time(this, "_Process");
         double real = PresentationClock.Current.RealDelta;
-        clock += real;
         var layer = renderer.Layer<ObjectLayer>();
         var counters = layer?.TakeCounters() ?? default;
         var terrain = renderer.Layer<Terrain.TerrainLayer>();
@@ -212,21 +233,20 @@ public sealed partial class MapViewStats : Node
         var pause = GC.GetTotalPauseDuration();
         double gcMs = (pause - gcPause).TotalMilliseconds;
         gcPause = pause;
+        if (frameLog is not null) Sample(real, gcMs);
+        // the collector's pause inside the window's longest frame beside the window's longest pause: the two maxima can be
+        // different frames, and only the first says whether the long frame was the collector's
+        bool counted = frameWindow.Add(real, gcMs);
         TakePipelines(real, gcMs);
-        if (clock < Settle)
+        if (!counted)
         {
             (gen0, gen1, gen2, allocated) = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalAllocatedBytes());
             betweenFrame = drawingFrame = 0;
             MarkDriver();
             return;
         }
-        worstGc = Math.Max(worstGc, gcMs);
         if (Passes) TakePasses();
         terrainMs += tc.Milliseconds;
-        // the collector's pause inside the window's longest frame, beside the window's longest pause (worstGc): the two
-        // maxima can be different frames, and only this one says whether the long frame was the collector's
-        if (real * 1000 > worstFrame) worstFrameGc = gcMs;
-        worstFrame = Math.Max(worstFrame, real * 1000);
         worstProcess = Math.Max(worstProcess, Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000);
         between += betweenFrame;
         drawing += drawingFrame;
@@ -235,8 +255,6 @@ public sealed partial class MapViewStats : Node
         worstTerrain = Math.Max(worstTerrain, tc.Milliseconds);
         var main = GetViewport().GetViewportRid();
         var mirror = renderer.Environment.Mirror.GetViewportRid();
-        frames++;
-        window += real;
         mainCpu += RenderingServer.ViewportGetMeasuredRenderTimeCpu(main);
         mainGpu += RenderingServer.ViewportGetMeasuredRenderTimeGpu(main);
         mirrorCpu += RenderingServer.ViewportGetMeasuredRenderTimeCpu(mirror);
@@ -259,14 +277,14 @@ public sealed partial class MapViewStats : Node
                 mirrorMissedMost = Math.Max(mirrorMissedMost, mm);
             }
         }
-        if (window < Window) return;
-        double n = frames;
+        if (!frameWindow.Full) return;
+        double n = frameWindow.Frames, window = frameWindow.Seconds;
         var (withVisual, inView, inBatches) = layer?.Visibility() ?? default;
         var c = System.Globalization.CultureInfo.InvariantCulture;
         int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
         long bytes = GC.GetTotalAllocatedBytes();
-        GD.Print(string.Create(c, $"STATS t={clock:0.0}s fps={n / window:0.0} worst frame={worstFrame:0.0}ms process={worstProcess:0.0}ms between={between / n:0.0}ms drawing={drawing / n:0.0}ms sim={((driver?.Host?.TickTotalMs ?? 0) - tickMsAt) / (window * 10):0}% ticks/frame={((driver?.TicksTotal ?? 0) - ticksAt) / n:0.0} owed/frame={((driver?.OwedTotal ?? 0) - owedAt) / n:0.0} consumers={((driver?.ConsumersTotalMs ?? 0) - consumersAt) / n:0.0}ms publish={((driver?.Host?.PublishTotalMs ?? 0) - publishAt) / n:0.00}ms setup={setup / n:0.0}ms terrain={worstTerrain:0.00}ms")
-                 + string.Create(c, $" gc={worstGc:0.0}ms gc in worst frame={worstFrameGc:0.0}ms gen0/1/2={g0 - gen0}/{g1 - gen1}/{g2 - gen2} alloc={(bytes - allocated) / 1048576.0 / window:0.0}MB/s heap={GC.GetGCMemoryInfo().HeapSizeBytes / 1048576.0:0}MB")
+        GD.Print(string.Create(c, $"STATS t={frameWindow.Clock:0.0}s fps={n / window:0.0} worst frame={frameWindow.WorstFrameMs:0.0}ms process={worstProcess:0.0}ms between={between / n:0.0}ms drawing={drawing / n:0.0}ms sim={((driver?.Host?.TickTotalMs ?? 0) - tickMsAt) / (window * 10):0}% ticks/frame={((driver?.TicksTotal ?? 0) - ticksAt) / n:0.0} owed/frame={((driver?.OwedTotal ?? 0) - owedAt) / n:0.0} consumers={((driver?.ConsumersTotalMs ?? 0) - consumersAt) / n:0.0}ms publish={((driver?.Host?.PublishTotalMs ?? 0) - publishAt) / n:0.00}ms setup={setup / n:0.0}ms terrain={worstTerrain:0.00}ms")
+                 + string.Create(c, $" gc={frameWindow.WorstGcMs:0.0}ms gc in worst frame={frameWindow.WorstFrameGcMs:0.0}ms gen0/1/2={g0 - gen0}/{g1 - gen1}/{g2 - gen2} alloc={(bytes - allocated) / 1048576.0 / window:0.0}MB/s heap={GC.GetGCMemoryInfo().HeapSizeBytes / 1048576.0:0}MB")
                  + MemoryLine()
                  + PipelinesLine()
                  + string.Create(c, $" main cpu={mainCpu / n:0.00}ms gpu={mainGpu / n:0.00}ms")
@@ -277,13 +295,80 @@ public sealed partial class MapViewStats : Node
                  + OcclusionLine()
                  + TerrainLine(terrain, n));
         if (Passes) GD.Print(PassesLine());
-        frames = missedMost = mirrorMissedMost = 0;
+        frameWindow.Reset();
+        missedMost = mirrorMissedMost = 0;
         MarkDriver();
-        window = between = drawing = setup = mainCpu = mainGpu = mirrorCpu = mirrorGpu = draws = primitives = objects = changes = uploads = bookkeeping = 0;
+        between = drawing = setup = mainCpu = mainGpu = mirrorCpu = mirrorGpu = draws = primitives = objects = changes = uploads = bookkeeping = 0;
         missed = mirrorMissed = 0;
         terrainMs = 0;
-        worstFrame = worstProcess = worstTerrain = worstGc = worstFrameGc = 0;
+        worstProcess = worstTerrain = 0;
         (gen0, gen1, gen2, allocated) = (g0, g1, g2, bytes);
+        // the window's frames go to the file on the log's own thread
+        frameLog?.Flush();
+    }
+
+    /// <summary>
+    /// The launch option <c>--frame-log=&lt;file&gt;</c> (after Godot's <c>--</c>): with the statistics on, every frame of the
+    /// match is recorded (<see cref="Sadk.Presentation.Diagnostics.FrameLog"/>) and written to the file as comma-separated
+    /// lines; null without it.
+    /// </summary>
+    public static string? FrameLogFromLaunch
+    {
+        get
+        {
+            foreach (var a in OS.GetCmdlineUserArgs())
+                if (a.StartsWith("--frame-log=", StringComparison.Ordinal) && a.Length > "--frame-log=".Length) return a["--frame-log=".Length..];
+            return null;
+        }
+    }
+
+    Sadk.Presentation.Diagnostics.FrameLog? frameLog;
+    // the values at the last sample: collections per generation, bytes allocated, the main thread's compile time, the host's
+    // hand-over counts
+    int sampleGen0, sampleGen1, sampleGen2;
+    long sampleAllocated;
+    TimeSpan sampleJit;
+    Sadk.Session.HandoverCounts sampleHandovers;
+
+    // this frame's sample: numbers only (FrameSample), the driver's measurement of its advance in this frame (the node runs after
+    // the others, ProcessPriority) and the host's hand-over counts since the last sample
+    void Sample(double real, double gcMs)
+    {
+        int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
+        long bytes = GC.GetTotalAllocatedBytes();
+        var jit = System.Runtime.JitInfo.GetCompilationTime(currentThread: true);
+        var s = new Sadk.Presentation.Diagnostics.FrameSample
+        {
+            Timestamp = System.Diagnostics.Stopwatch.GetTimestamp(),
+            ProcessFrame = Godot.Engine.GetProcessFrames(),
+            RealMs = (float)(real * 1000),
+            GcMs = (float)gcMs,
+            Gen0 = g0 - sampleGen0, Gen1 = g1 - sampleGen1, Gen2 = g2 - sampleGen2,
+            Allocated = bytes - sampleAllocated,
+            JitMs = (float)(jit - sampleJit).TotalMilliseconds,
+            DrawingMs = (float)drawingFrame,
+            DriverFrame = -1,
+        };
+        (sampleGen0, sampleGen1, sampleGen2, sampleAllocated, sampleJit) = (g0, g1, g2, bytes, jit);
+        if (driver is not null)
+        {
+            var d = driver.LastFrame;
+            s.DriverFrame = (long)d.ProcessFrame;
+            (s.WaitingBefore, s.KeptBackBefore, s.Records, s.Ticks, s.Owed) = (d.WaitingBefore, d.KeptBackBefore, d.Records, d.Ticks, d.Owed);
+            (s.AdvanceMs, s.ConsumersMs) = ((float)d.AdvanceMs, (float)d.ConsumersMs);
+            if (driver.Host is Sadk.Session.SimHost host)
+            {
+                var h = host.Handovers;
+                s.KeepBacks = (int)(h.KeepBacks - sampleHandovers.KeepBacks);
+                s.Thinned = (int)(h.Thinned - sampleHandovers.Thinned);
+                s.ThinnedAgain = (int)(h.ThinnedAgain - sampleHandovers.ThinnedAgain);
+                s.CompactedArrays = (int)(h.CompactedArrays - sampleHandovers.CompactedArrays);
+                s.SamplesCopied = h.SamplesCopied - sampleHandovers.SamplesCopied;
+                s.Releases = (int)(h.Releases - sampleHandovers.Releases);
+                sampleHandovers = h;
+            }
+        }
+        frameLog!.Add(s);
     }
 
     // the process's memory beside the managed heap: its resident set, Godot's own allocations, its objects and resources and the

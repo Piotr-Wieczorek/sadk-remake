@@ -57,22 +57,30 @@ static partial class Program
         else if (ticks > 0)
         {
             var stepping = Stopwatch.StartNew();
-            var tickTimes = new List<(double Ms, int Tick, string Part)>(ticks);
+            var tickTimes = new List<StepTime>(ticks);
+            var census = opts.ContainsKey("events") ? new EventCensus() : null;
+            var watch = opts.ContainsKey("gc") ? new GcWatch() : null;
             double slowMs = SlowTickOption(world, opts);
             long allocated = 0;
             for (int t = 0; t < ticks; t++)
             {
                 long a0 = GC.GetAllocatedBytesForCurrentThread();
+                var p0 = GC.GetTotalPauseDuration();
                 long t0 = Stopwatch.GetTimestamp();
                 var stepped = host.Step(1).Records;
                 double tickMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-                allocated += GC.GetAllocatedBytesForCurrentThread() - a0;
+                long bytes = GC.GetAllocatedBytesForCurrentThread() - a0;
+                double pauseMs = (GC.GetTotalPauseDuration() - p0).TotalMilliseconds;
+                allocated += bytes;
                 PrintSlowTick(world, tickMs, slowMs);
-                var check = stepped.Select(r => r.Checksum).FirstOrDefault(c => c is not null);
-                tickTimes.Add((tickMs, world.Tick, check is { } c ? NetTickCheck.PartName(c.Part, world.CheckParts) : "-"));
+                census?.Add(stepped);
+                var check = FirstCheck(stepped);
+                tickTimes.Add(new StepTime(tickMs, world.Tick, check is { } c ? NetTickCheck.PartName(c.Part, world.CheckParts) : "-", bytes, pauseMs));
             }
             Console.WriteLine($"{ticks} ticks in {stepping.ElapsedMilliseconds} ms");
-            PrintTickTimes(tickTimes, allocated);
+            watch?.Print(tickTimes);
+            PrintTickTimes(tickTimes, allocated, SteadyFrom(opts));
+            census?.Print(ticks, IntOption(opts, "events", 30));
         }
         Console.WriteLine($"tick {world.Tick}: state hash {world.ComputeStateHash():x8}");
         if (opts.ContainsKey("hash-cost")) PrintHashCost(world, IntOption(opts, "hash-cost", 20));
