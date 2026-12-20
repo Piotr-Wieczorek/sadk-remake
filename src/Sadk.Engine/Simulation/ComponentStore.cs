@@ -601,6 +601,9 @@ public sealed class ComponentStore : IComponentView
     {
         var state = type.Create(new ComponentContext(world, holder.EntityId, use) { Holder = holder });
         var stateType = state.GetType();
+        // its setting properties take the match's values, as a system's do (SimulationCatalog.StateParameters)
+        if (world.Catalog.StateParameters.TryGetValue(stateType, out var parameters))
+            for (int i = 0; i < parameters.Count; i++) parameters[i].Property.SetValue(state, parameters[i].Value(world.MatchSettings));
         if (!ticking.TryGetValue(stateType, out bool ticks))
             ticking[stateType] = ticks = stateType.GetMethod(nameof(ComponentState.Tick), BindingFlags.Public | BindingFlags.Instance,
                 [typeof(ComponentContext).MakeByRefType()])!.DeclaringType != typeof(ComponentState);

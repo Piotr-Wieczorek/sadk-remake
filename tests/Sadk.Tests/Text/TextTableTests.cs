@@ -136,7 +136,7 @@ public sealed partial class TextTableTests
         }
         // the mods' declared settings the options panel lists: !<name> and !<name>.<choice> (core.game's)
         var mods = new ModSettings();
-        mods.Declare("core.game", new Core.Game.Rendering.CoreGameSettings());
+        Core.Game.Rendering.CoreGameSettings.DeclareAll(mods);
         foreach (var d in mods.Declarations)
         {
             keys.Add("!" + d.Name);

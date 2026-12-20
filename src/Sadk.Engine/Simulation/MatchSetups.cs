@@ -34,11 +34,12 @@ public static class MatchSetups
     /// <summary>
     /// A slot list: one entry per slot from slot 0, separated by commas; each entry
     /// <c>kind[:tribe[:team[:level[:colour[:name]]]]]</c>, where an empty field keeps the slot's value and the slots after the
-    /// list keep theirs. Kinds: <c>closed</c>, <c>computer</c>, <c>human</c> (the local player), <c>remote</c>, or the
+    /// list keep theirs, then the slot's values of slot settings (<see cref="MatchSlot.Values"/>), each <c>;name=value</c> by the
+    /// setting's full name. Kinds: <c>closed</c>, <c>computer</c>, <c>human</c> (the local player), <c>remote</c>, or the
     /// original's numbers 0..3 (not the lobby's). A tribe is a registry key (<c>bavarians</c>), a tribe's name or an
     /// original id in hex.
     /// <code><![CDATA[
-    /// human:bavarians,computer:egyptians::2,closed
+    /// human:bavarians,computer:egyptians::2;handicap.factor=80,closed
     /// ]]></code>
     /// </summary>
     public static IReadOnlyList<MatchSlot> ParseSlots(string spec, Registry.Registry registry, IReadOnlyList<MatchSlot> defaults)
@@ -48,8 +49,15 @@ public static class MatchSetups
         if (entries.Length > slots.Length) throw new FormatException($"{entries.Length} slots; there are {slots.Length}");
         for (int i = 0; i < entries.Length; i++)
         {
-            var f = entries[i].Split(':');
+            var parts = entries[i].Split(';');
+            var f = parts[0].Split(':');
             var s = slots[i];
+            foreach (var value in parts.Skip(1))
+            {
+                int eq = value.IndexOf('=');
+                if (eq <= 0) throw new FormatException($"slot {i}: \"{value}\" is no slot setting's name=value");
+                s = s.WithValue(value[..eq].Trim(), value[(eq + 1)..].Trim());
+            }
             string Field(int k) => k < f.Length ? f[k].Trim() : "";
             int Int(int k, int keep) => Field(k) is { Length: > 0 } v
                 ? int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : throw new FormatException($"slot {i}: \"{v}\" is no number")

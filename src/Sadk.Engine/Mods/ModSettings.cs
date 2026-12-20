@@ -136,14 +136,19 @@ public sealed class ModSettings
 
     /// <summary>
     /// Declares what a mod's code declares by attribute (<see cref="ModSettingAttribute"/> with a default,
-    /// <see cref="OptionsSectionAttribute"/>), for the mod whose stage runs: first the sections of every class, then the
-    /// settings, the classes in the order of their full names, a class's own attributes before its properties' (in their order
-    /// in the source), stably by <see cref="ModSettingAttribute.Order"/>. A property's default must have the property's type.
+    /// <see cref="OptionsTabAttribute"/>, <see cref="OptionsSectionAttribute"/>), for the mod whose stage runs: first the tabs of
+    /// every class, then their sections, then the settings, the classes in the order of their full names, a class's own
+    /// attributes before its properties' (in their order in the source), stably by <see cref="ModSettingAttribute.Order"/>. A
+    /// property's default must have the property's type; an <see cref="ModSettingAttribute.Unlisted"/> setting stands in no
+    /// section.
     /// </summary>
     /// <exception cref="ArgumentException">a default of another type than its property's, or of no setting type</exception>
     void DeclareAttributes(IReadOnlyList<Type> code)
     {
         var types = code.Distinct().OrderBy(t => t.FullName, StringComparer.Ordinal).ToList();
+        foreach (var t in types)
+            foreach (var tab in t.GetCustomAttributes<OptionsTabAttribute>(false))
+                Tab(tab.Id, tab.Title ?? TitleOf(CurrentMod));
         foreach (var t in types)
             foreach (var place in t.GetCustomAttributes<OptionsSectionAttribute>(false))
                 Section(place.Id, place.Title, place.Tab);
@@ -157,8 +162,12 @@ public sealed class ModSettings
                 foreach (var a in p.GetCustomAttributes<ModSettingAttribute>(false))
                 {
                     if (a.Default is null) continue;
-                    if (a.Default.GetType() != p.PropertyType)
-                        throw new ArgumentException($"{t.FullName}.{p.Name}: the default of the setting {a.Name} is a {a.Default.GetType().Name}, the property a {p.PropertyType.Name}");
+                    // a slot setting's property takes a value per slot: an IReadOnlyList of the default's type
+                    var takes = a.Scope == SettingScope.Slot ? typeof(IReadOnlyList<>).MakeGenericType(a.Default.GetType()) : a.Default.GetType();
+                    if (takes != p.PropertyType)
+                        throw new ArgumentException(a.Scope == SettingScope.Slot
+                            ? $"{t.FullName}.{p.Name}: the slot setting {a.Name}'s property takes an IReadOnlyList<{a.Default.GetType().Name}>, not a {p.PropertyType.Name}"
+                            : $"{t.FullName}.{p.Name}: the default of the setting {a.Name} is a {a.Default.GetType().Name}, the property a {p.PropertyType.Name}");
                     found.Add((a, $"{t.FullName}.{p.Name}"));
                 }
         }
@@ -169,10 +178,11 @@ public sealed class ModSettings
             var choices = type.IsEnum ? System.Enum.GetNames(type) : a.Choices;
             if (choices is { Length: > 0 } && !choices.Contains(SettingValue.Format(a.Default)))
                 throw new ArgumentException($"{where}: the setting {a.Name}'s default {SettingValue.Format(a.Default)} is none of its choices");
-            // the section it names, or the mod's own (Place)
+            // the section it names, or the mod's own (Place), or none
             unlisted = false;
             currentSection = null;
-            if (a.Section is { } section) Section(section);
+            if (a.Unlisted) unlisted = true;
+            else if (a.Section is { } section) Section(section);
             Declare(a.Name, a.Default, a.Scope, a.Description, choices, a.Min, a.Max);
         }
     }
@@ -257,17 +267,19 @@ public sealed class ModSettings
         var d = new SettingDescriptor(CurrentMod, full, scope, @default, description, choices, min, max) { TextKey = "!" + full };
         if (!d.Accepts(@default)) throw new ArgumentException($"setting {full}: the default is outside its range");
         if (!declarations.TryAdd(full, d)) throw new InvalidOperationException($"setting {full} declared twice");
-        Place(CurrentMod, full);
+        // a slot setting is chosen slot by slot in the match set-up, not in the options
+        if (scope != SettingScope.Slot) Place(CurrentMod, full);
     }
 
     /// <summary>
-    /// Values from the profile, as text; ones that do not parse to the declared type keep the default.
+    /// Values from the profile, as text; ones that do not parse to the declared type keep the default. A slot setting has no value
+    /// here (its values are each match set-up's): a stored one is left out.
     /// </summary>
     public void SetValues(IEnumerable<(string Name, string Value)> stored)
     {
         foreach (var (name, text) in stored)
         {
-            if (!declarations.TryGetValue(name, out var d)) continue;
+            if (!declarations.TryGetValue(name, out var d) || d.Scope == SettingScope.Slot) continue;
             if (d.Parse(text) is { } v && d.Accepts(v)) values[name] = v;
         }
     }
@@ -276,25 +288,29 @@ public sealed class ModSettings
     /// A <see cref="SettingScope.Startup"/> or <see cref="SettingScope.User"/> setting's current value (its default when none
     /// was stored). A <see cref="SettingScope.Match"/> setting is refused: a running match reads its own values
     /// (<c>World.MatchSettings</c>, the same on every machine), and the value the next match starts with is
-    /// <see cref="GetMatchDefault{T}"/>; the profile's value read in the simulation would differ between peers.
+    /// <see cref="GetMatchDefault{T}"/>; the profile's value read in the simulation would differ between peers. A
+    /// <see cref="SettingScope.Slot"/> setting is refused too: its values are each match set-up's.
     /// </summary>
     /// <exception cref="KeyNotFoundException">no setting of that name is declared</exception>
-    /// <exception cref="InvalidOperationException">the setting is a match setting</exception>
+    /// <exception cref="InvalidOperationException">the setting is a match or a slot setting</exception>
     [ModApi]
     public T Get<T>(string name) where T : notnull => (T)Value(name);
 
     /// <summary>
     /// A <see cref="SettingScope.Startup"/> or <see cref="SettingScope.User"/> setting's current value (its default when none
-    /// was stored); a <see cref="SettingScope.Match"/> setting is refused, as by <see cref="Get{T}"/>.
+    /// was stored); a <see cref="SettingScope.Match"/> setting is refused, as by <see cref="Get{T}"/>, and so is a
+    /// <see cref="SettingScope.Slot"/> setting, whose values are each match set-up's (<c>World.MatchSettings.SlotValue</c>).
     /// </summary>
     /// <exception cref="KeyNotFoundException">no setting of that name is declared</exception>
-    /// <exception cref="InvalidOperationException">the setting is a match setting</exception>
+    /// <exception cref="InvalidOperationException">the setting is a match or a slot setting</exception>
     [ModApi]
     public object Value(string name)
     {
         var d = Declaration(name);
         if (d.Scope == SettingScope.Match)
             throw new InvalidOperationException($"{name} is a match setting: a match reads World.MatchSettings, the next match's value is GetMatchDefault");
+        if (d.Scope == SettingScope.Slot)
+            throw new InvalidOperationException($"{name} is a slot setting: its values are the match set-up's (MatchSlot.Values), a match reads World.MatchSettings.SlotValue");
         return Stored(d);
     }
 
@@ -335,13 +351,15 @@ public sealed class ModSettings
     /// Changes a <see cref="SettingScope.User"/> setting while the mods run (the options screen), or the value of a
     /// <see cref="SettingScope.Match"/> setting that the next match starts with (a running match keeps its own,
     /// <c>World.MatchSettings</c>, which only its command changes); the game keeps it in the profile. A startup setting cannot
-    /// change here: it needs the data stage again (<see cref="SetPending"/>).
+    /// change here: it needs the data stage again (<see cref="SetPending"/>); nor can a slot setting, whose values are each match
+    /// set-up's (<c>MatchSlot.Values</c>).
     /// </summary>
     [ModApi]
     public void Set(string name, object value)
     {
         if (!declarations.TryGetValue(name, out var d)) throw new KeyNotFoundException($"no setting {name}");
         if (d.Scope == SettingScope.Startup) throw new InvalidOperationException($"{name} is a startup setting; it changes for the next load of the mods (SetPending)");
+        if (d.Scope == SettingScope.Slot) throw new InvalidOperationException($"{name} is a slot setting; its values are the match set-up's (MatchSlot.Values)");
         if (value.GetType() != d.Default.GetType()) throw new ArgumentException($"{name} takes a {d.Default.GetType().Name}, not a {value.GetType().Name}");
         if (!d.Accepts(value)) throw new ArgumentException($"{name}: {SettingValue.Format(value)} is outside its choices or range");
         values[name] = value;

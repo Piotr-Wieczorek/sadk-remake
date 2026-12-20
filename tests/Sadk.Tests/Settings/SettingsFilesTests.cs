@@ -54,7 +54,7 @@ public sealed class SettingsFilesTests : IDisposable
     }
 
     static SettingsSection[] Sections() =>
-        EngineOptions.Sections.Append(typeof(InputSettings)).Select(t => (SettingsSection)Activator.CreateInstance(t)!).ToArray();
+        EngineOptions.Sections.Entries.Select(e => e.Type).Append(typeof(InputSettings)).Select(t => (SettingsSection)Activator.CreateInstance(t)!).ToArray();
 
     string SettingsFile()
     {
@@ -88,9 +88,9 @@ public sealed class SettingsFilesTests : IDisposable
         try
         {
             var settings = new ModSettings();
-            settings.Declare("core.mainmenu", new Core.MainMenu.MainMenuSettings());
-            settings.Declare("core.game", new Core.Game.Rendering.CoreGameSettings());
-            settings.Declare("core.mapeditor", new Core.MapEditor.EditorSettings());
+            settings.DeclareMod("core.mainmenu", new[] { typeof(Core.MainMenu.MainMenuSettings) });
+            Core.Game.Rendering.CoreGameSettings.DeclareAll(settings);
+            Core.MapEditor.EditorSettings.DeclareAll(settings);
             foreach (var (id, name) in Mods)
             {
                 var built = Path.Combine(AppContext.BaseDirectory, "testmods", name, "bin", name + ".dll");

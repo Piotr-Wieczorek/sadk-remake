@@ -8,8 +8,8 @@ namespace Sadk.Engine.Simulation;
 /// A startup setting (<see cref="SettingScope.Startup"/>; a name without a dot is the mod's own), declared here when the
 /// attribute has a <see cref="ModSettingAttribute.Default"/> (<see cref="ModSettingAttribute"/>). On a property of a game rule,
 /// a named implementation (<see cref="SlotImplementationAttribute"/>: placement rules, work behaviours, component types,
-/// carriers' decision points) or a system it gives the property the setting's value when the mod set's simulation is collected
-/// (a system's when its world makes it): the parameter that a mod's option sets, the same in every match of the set. The
+/// carriers' decision points), a system or a component's state it gives the property the setting's value when the mod set's
+/// simulation is collected (a system's when its world makes it, a component state's when its type makes it): the parameter that a mod's option sets, the same in every match of the set. The
 /// property is public, settable and of the setting's type (<c>bool</c>, <c>int</c>, <c>float</c>, <c>double</c>,
 /// <c>string</c> or an enum). The values are part of the implementation as a match records it (<c>owner:class[name=value]</c>),
 /// so a save, a log and the checksum name them with it; the startup values are part of the mod set's identity.
@@ -33,9 +33,10 @@ public sealed class StartupSettingAttribute(string name) : ModSettingAttribute(n
 /// <summary>
 /// A match setting (<see cref="SettingScope.Match"/>; a name without a dot is the mod's own), declared here when the attribute
 /// has a <see cref="ModSettingAttribute.Default"/> (<see cref="ModSettingAttribute"/>). On a property of a game rule, a named
-/// implementation (<see cref="SlotImplementationAttribute"/>) or a system it gives the property the value of each match: the
-/// world sets it when it is made (<see cref="RuleSet.ForMatch"/>, <see cref="NamedImplementations.ForMatch"/>: a layer or
-/// piece reading a match setting is made for each world; a system is made for each world anyway), and it stays for the match;
+/// implementation (<see cref="SlotImplementationAttribute"/>), a system or a component's state it gives the property the value
+/// of each match: the world sets it when it is made (<see cref="RuleSet.ForMatch"/>, <see cref="NamedImplementations.ForMatch"/>:
+/// a layer or piece reading a match setting is made for each world; a system is made for each world anyway; a component state
+/// gets it when its type makes it), and it stays for the match;
 /// the property is public, settable and of the setting's type. Its value is part of the layer or piece as the match's checksum
 /// and record name it (<c>owner:class[name=value]</c>), as a startup setting's is; a system's is in the match's settings,
 /// which its saves, logs and checksum hold. Simulation code reads a match setting this way, never by its name.
@@ -64,23 +65,64 @@ public sealed class MatchSettingAttribute(string name) : ModSettingAttribute(nam
 }
 
 /// <summary>
+/// A slot setting (<see cref="SettingScope.Slot"/>, mod-surface.md P18; a name without a dot is the mod's own): a value per player
+/// slot of a match, declared here when the attribute has a <see cref="ModSettingAttribute.Default"/>
+/// (<see cref="ModSettingAttribute"/>; the default's type is the setting's, as for any setting). The values are the match
+/// set-up's (<see cref="MatchSlot.Values"/>): saved with it, sent with it to a room's guests, the declared default in every slot
+/// that has no value of its own; nothing changes them while the match runs. On a property of a game rule, a named implementation
+/// (<see cref="SlotImplementationAttribute"/>), a system or a component's state it gives the property every slot's value, by slot
+/// index (<see cref="MatchSetup.SlotCount"/> of them), when the world makes it: the property is public, settable and an
+/// <c>IReadOnlyList&lt;T&gt;</c> of the setting's type. A slot setting is no switch and stands in no options section; the values
+/// enter the match's checksum and identity only where a slot holds one that is not the default
+/// (<see cref="MatchSettings.SlotRecord"/>).
+/// <code><![CDATA[
+/// [SimSystem("handicap.production", After = "core.game.village")]
+/// public sealed class Handicap : SimSystem
+/// {
+///     [SlotSetting("factor", Default = 100, Min = 25, Max = 200, Description = "Production in percent")]
+///     public IReadOnlyList<int> Factor { get; set; } = Array.Empty<int>();    // Factor[slot]
+/// }
+/// ]]></code>
+/// </summary>
+[ModApi(Since = "0.4")]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+public sealed class SlotSettingAttribute(string name) : ModSettingAttribute(name)
+{
+    public override SettingScope Scope => SettingScope.Slot;
+}
+
+/// <summary>
 /// A setting property of a game rule's or a named implementation's class: the property, the name its attribute gives (the
 /// record's label), the setting's full name, its scope and, for a startup setting, its value as the set was resolved.
 /// </summary>
 sealed record RuleParameter(PropertyInfo Property, string Label, string Setting, SettingScope Scope, object? StartupValue)
 {
     /// <summary>
-    /// The value the property takes in a match with <paramref name="settings"/>: a match setting's value there, else the
-    /// startup value.
+    /// The value the property takes in a match with <paramref name="settings"/>: a match setting's value there, a slot setting's
+    /// values by slot (<see cref="MatchSettings.SlotValues"/>), else the startup value.
     /// </summary>
-    public object Value(MatchSettings settings) => Scope == SettingScope.Match ? settings.Value(Setting) : StartupValue!;
+    public object Value(MatchSettings settings) => Scope switch
+    {
+        SettingScope.Match => settings.Value(Setting),
+        SettingScope.Slot => settings.SlotValues(Setting),
+        _ => StartupValue!,
+    };
+
+    /// <summary>
+    /// Whether the match decides the value: a match or a slot setting.
+    /// </summary>
+    public bool MatchBound => Scope is SettingScope.Match or SettingScope.Slot;
 
     /// <summary>
     /// The record's suffix of <paramref name="parameters"/> with their values in a match with <paramref name="settings"/>:
-    /// <c>[name=value,…]</c> in property name order, empty without any.
+    /// <c>[name=value,…]</c> in property name order, empty without any. A slot setting's values are not in it: the match records
+    /// them once, where a slot holds one that is not the default (<see cref="MatchSettings.SlotRecord"/>).
     /// </summary>
-    public static string Suffix(IReadOnlyList<RuleParameter> parameters, MatchSettings settings) =>
-        parameters.Count == 0 ? "" : $"[{string.Join(",", parameters.Select(p => $"{p.Label}={SettingValue.Format(p.Value(settings))}"))}]";
+    public static string Suffix(IReadOnlyList<RuleParameter> parameters, MatchSettings settings)
+    {
+        var shown = parameters.Where(p => p.Scope != SettingScope.Slot).ToList();
+        return shown.Count == 0 ? "" : $"[{string.Join(",", shown.Select(p => $"{p.Label}={SettingValue.Format(p.Value(settings))}"))}]";
+    }
 }
 
 /// <summary>
@@ -120,9 +162,11 @@ static class SimulationSettings
     }
 
     /// <summary>
-    /// The setting properties of a game rule's, a named implementation's or a system's class (<see cref="StartupSettingAttribute"/>,
-    /// <see cref="MatchSettingAttribute"/>) in property name order, a startup setting's with its value. A property that is not public and settable, a setting
-    /// that is not declared in the attribute's scope or one of another type is an error; false then.
+    /// The setting properties of a game rule's, a named implementation's, a system's or a component state's class
+    /// (<see cref="StartupSettingAttribute"/>, <see cref="MatchSettingAttribute"/>, <see cref="SlotSettingAttribute"/>) in property
+    /// name order, a startup setting's with its value. A property that is not public and settable, a setting that is not declared
+    /// in the attribute's scope or one of another type (a slot setting's property: an <c>IReadOnlyList&lt;T&gt;</c> of its type) is
+    /// an error; false then.
     /// </summary>
     public static bool RuleParameters(Type type, string owner, string where, ModSettings? settings, Diagnostics diagnostics,
         out IReadOnlyList<RuleParameter> parameters)
@@ -135,13 +179,14 @@ static class SimulationSettings
         {
             var (name, scope) = p.GetCustomAttribute<StartupSettingAttribute>(false) is { } s ? (s.Name, SettingScope.Startup)
                 : p.GetCustomAttribute<MatchSettingAttribute>(false) is { } m ? (m.Name, SettingScope.Match)
+                : p.GetCustomAttribute<SlotSettingAttribute>(false) is { } l ? (l.Name, SettingScope.Slot)
                 : (null, SettingScope.User);
             if (name is null) continue;
             var full = FullName(name, owner);
-            var kind = scope == SettingScope.Startup ? "startup" : "match";
+            var kind = scope.ToString().ToLowerInvariant();
             if (p.SetMethod is not { IsPublic: true })
             {
-                diagnostics.Error(owner, $"its [{(scope == SettingScope.Startup ? "Startup" : "Match")}Setting] property {p.Name} needs a public setter", where);
+                diagnostics.Error(owner, $"its [{scope}Setting] property {p.Name} needs a public setter", where);
                 ok = false;
             }
             else if (settings?.Find(full) is not { } declaration || declaration.Scope != scope)
@@ -149,13 +194,22 @@ static class SimulationSettings
                 diagnostics.Error(owner, $"its property {p.Name} reads {full}, which is no declared {kind} setting", where);
                 ok = false;
             }
-            else if (declaration.Type != p.PropertyType)
+            else if (PropertyTypeOf(declaration) is var wanted && wanted != p.PropertyType)
             {
-                diagnostics.Error(owner, $"its property {p.Name} is a {p.PropertyType.Name}; the setting {full} is a {declaration.Type.Name}", where);
+                diagnostics.Error(owner, $"its property {p.Name} is a {Name(p.PropertyType)}; the setting {full} is a {Name(wanted)}", where);
                 ok = false;
             }
             else list.Add(new RuleParameter(p, name, full, scope, scope == SettingScope.Startup ? settings.Value(full) : null));
         }
         return ok;
     }
+
+    /// <summary>
+    /// The type of a property that takes a setting's value: the setting's type, for a slot setting an <c>IReadOnlyList&lt;T&gt;</c>
+    /// of it (a value per slot).
+    /// </summary>
+    public static Type PropertyTypeOf(SettingDescriptor setting) =>
+        setting.Scope == SettingScope.Slot ? typeof(IReadOnlyList<>).MakeGenericType(setting.Type) : setting.Type;
+
+    static string Name(Type t) => t.IsGenericType ? $"{t.Name[..t.Name.IndexOf('`')]}<{string.Join(",", t.GetGenericArguments().Select(Name))}>" : t.Name;
 }

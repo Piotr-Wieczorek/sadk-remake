@@ -16,7 +16,7 @@ public sealed class ToolChoicesTests
     static ModSettings Declared()
     {
         var s = new ModSettings();
-        new EditorSettings().Declare(s);
+        EditorSettings.DeclareAll(s);
         return s;
     }
 

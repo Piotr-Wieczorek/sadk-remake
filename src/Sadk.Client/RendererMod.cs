@@ -17,8 +17,8 @@ public sealed class RendererMod : IClientMod
 {
     public void OnLoad(ModContext ctx)
     {
-        // core.game's user settings (the options of the original's panel that belong to this game, the remake's own)
-        ctx.AddSettingsStage(new CoreGameSettings());
+        // core.game's user settings (the options of the original's panel that belong to this game, the remake's own), declared by
+        // their attributes on CoreGameSettings
         CoreGameSettings.Current = ctx.Settings;
         // the terrain's own globals (its levels of detail, renderer.md §10.3), before any terrain shader is compiled
         Global(ctx, Terrain.TerrainLayer.EyeGlobal, RenderingServer.GlobalShaderParameterType.Vec2, Vector2.Zero);

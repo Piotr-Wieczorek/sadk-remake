@@ -5,11 +5,19 @@ namespace Core.MapEditor;
 
 /// <summary>
 /// The editor's settings (docs/remake/map-editor.md §2, §3; <see cref="SettingScope.User"/>, kept in the mod profile and listed in no
-/// section of the options): the maps opened last (File), the status bar's fields in the user's order (§2), the last file and size
-/// of Render map (§3.1), where the icon bar stands (§2, View), and whether trees and stones go on any land (§4.2).
+/// section of the options), declared by their attributes on this class: the maps opened last (File), the status bar's fields in
+/// the user's order (§2), the last file and size of Render map (§3.1), where the icon bar stands (§2, View), whether trees and
+/// stones go on any land (§4.2), the editor's look and the tools' choices (this class's other parts).
 /// </summary>
 [ModApi(Since = "0.3")]
-public sealed partial class EditorSettings : ISettingsStage
+[UserSetting(Recent, Default = "", Unlisted = true, Order = 1, Description = "The maps opened last")]
+[UserSetting(StatusFields, Default = "", Unlisted = true, Order = 2, Description = "The status bar's fields")]
+[UserSetting(RenderFile, Default = "", Unlisted = true, Order = 3, Description = "Render map: the picture's file")]
+[UserSetting(RenderWidth, Default = 2048, Unlisted = true, Order = 4, Description = "Render map: width")]
+[UserSetting(RenderHeight, Default = 2048, Unlisted = true, Order = 5, Description = "Render map: height")]
+[UserSetting(Toolbar, Default = ToolbarHorizontal, Unlisted = true, Order = 6, Description = "Where the icon bar stands")]
+[UserSetting(DepositsOnAnyLand, Default = true, Unlisted = true, Order = 7, Description = "Trees and stones on any land")]
+public sealed partial class EditorSettings
 {
     /// <summary>
     /// The maps opened or saved last, newest first, their logical paths separated by <c>|</c> (File: the four maps opened last).
@@ -57,26 +65,11 @@ public sealed partial class EditorSettings : ISettingsStage
     /// </summary>
     public static int RecentCount { get; set; } = 4;
 
-    public void Declare(ModSettings s)
-    {
-        s.Unlisted();
-        var user = SettingScope.User;
-        s.String(Recent, "", user, "The maps opened last");
-        s.String(StatusFields, "", user, "The status bar's fields");
-        s.String(RenderFile, "", user, "Render map: the picture's file");
-        s.Int(RenderWidth, 2048, user, "Render map: width");
-        s.Int(RenderHeight, 2048, user, "Render map: height");
-        s.String(Toolbar, ToolbarHorizontal, user, "Where the icon bar stands");
-        s.Bool(DepositsOnAnyLand, true, user, "Trees and stones on any land");
-        DeclareLook(s, user);
-        DeclareTools(s, user);
-    }
-
-    // the settings of the editor's look (the panels' sizes) and of its tools (the View menu's choices, the modes' options), each
-    // declared in its own part of this class (EditorSettings.Look.cs, EditorSettings.Tools.cs)
-    partial void DeclareLook(ModSettings s, SettingScope scope);
-
-    partial void DeclareTools(ModSettings s, SettingScope scope);
+    /// <summary>
+    /// Declares the editor's settings into <paramref name="s"/> as the mod set does from core.mapeditor's code (owner
+    /// <c>core.mapeditor</c>): for a tool or a test that has no mod set.
+    /// </summary>
+    public static void DeclareAll(ModSettings s) => s.DeclareMod("core.mapeditor", new[] { typeof(EditorSettings) });
 
     /// <summary>
     /// The maps opened last, newest first.

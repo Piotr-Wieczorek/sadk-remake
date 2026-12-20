@@ -109,14 +109,15 @@ public static class GameMods
         EnteredMap = Maps?.Admission,
         Maps = Maps,
         // source mods (mods.md §7.5): their builds in the user data's cache, Godot's generators (client parts), the read
-        // model's (every part, sim-boundary.md §4.4) and the slots' (every part: a mod's own rules get their layer classes)
-        // from the game's sdk/
+        // model's (every part, sim-boundary.md §4.4), the slots' (every part: a mod's own rules get their layer classes) and
+        // the game's analyzers (every part: SADK1003 over a simulation part) from the game's sdk/
         Sources = new SourceCompiler(Path.Combine(UserData.Root, "cache", "mods"),
                                      new[] { Path.Combine(Boot.GameFolder, "sdk", "analyzers", "Godot.SourceGenerators.dll") },
                                      generators: new[]
                                      {
                                          Path.Combine(Boot.GameFolder, "sdk", "analyzers", "Sadk.ReadModel.Generator.dll"),
                                          Path.Combine(Boot.GameFolder, "sdk", "analyzers", "Sadk.Slots.Generator.dll"),
+                                         Path.Combine(Boot.GameFolder, "sdk", "analyzers", "Sadk.Analyzers.dll"),
                                      }),
         // the values of the mods' settings the player changed (on the options' tabs)
         SettingValues = Profile.SettingValues,

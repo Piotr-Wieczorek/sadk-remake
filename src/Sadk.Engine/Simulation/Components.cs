@@ -95,7 +95,9 @@ public readonly record struct ComponentContext(World World, EntityId Entity, Slo
 /// a state, nothing of this is written. <see cref="SavedComponentState"/> does the saving and hashing from <c>[Saved]</c>
 /// members.
 /// <para>
-/// A state that implements <see cref="IInspectable"/> brings rows into its building's info box.
+/// A state that implements <see cref="IInspectable"/> brings rows into its building's info box. Its setting properties
+/// (<see cref="StartupSettingAttribute"/>, <see cref="MatchSettingAttribute"/>, <see cref="SlotSettingAttribute"/>) take the
+/// match's values on every state its type makes, as a system's do (<see cref="SimulationCatalog.Build"/> finds them).
 /// </para>
 /// </summary>
 [ModApi]

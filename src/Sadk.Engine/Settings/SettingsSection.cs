@@ -20,6 +20,7 @@ namespace Sadk.Engine.Settings;
 /// writes the file shortly after.
 /// </para>
 /// </summary>
+[ModApi(Since = "0.4")]
 public abstract class SettingsSection
 {
     /// <summary>
@@ -53,6 +54,7 @@ public abstract class SettingsSection
 /// <c>&lt;prefix&gt;.&lt;enum type&gt;.&lt;value&gt;</c>, a listed number <c>&lt;label key&gt;.&lt;number&gt;</c> when a table has it, a
 /// hint <c>&lt;label key&gt;.tip</c> when a table has it.
 /// </summary>
+[ModApi(Since = "0.4")]
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class SettingsSectionAttribute : Attribute
 {
@@ -73,6 +75,7 @@ public sealed class SettingsSectionAttribute : Attribute
 /// element <c>element</c> of the section's element, or of the section's element itself. Its type is <c>bool</c>, <c>int</c>,
 /// <c>float</c>, <c>double</c>, <c>string</c> or an enum (written by name).
 /// </summary>
+[ModApi(Since = "0.4")]
 [AttributeUsage(AttributeTargets.Property, Inherited = false)]
 public sealed class SettingAttribute : Attribute
 {

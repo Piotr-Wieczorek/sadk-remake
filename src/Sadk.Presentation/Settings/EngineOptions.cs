@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Settings;
 using Sadk.Presentation.Rendering;
@@ -72,36 +73,37 @@ public static class EngineOptions
     public static string Item<T>(string property) where T : SettingsSection => $"{typeof(T).Name}.{property}";
 
     /// <summary>
-    /// The engine's sections whose settings an item can name, by type name.
+    /// The settings sections the options find an item's setting in (<c>&lt;section type&gt;.&lt;property&gt;</c>): the engine's
+    /// own, each registered by its owner with the prefix of its controls' names, as a mod's settings are declared by their mod
+    /// (the run's objects, which the game keeps in <c>settings.xml</c>). The options builder, both options screens and core.game's
+    /// options panel go through it, not through a list of section types.
     /// </summary>
-    public static IReadOnlyList<Type> Sections { get; } = new[]
+    [ModApi(Since = "0.4")]
+    public static SettingsSections Sections { get; } = EngineSections();
+
+    static SettingsSections EngineSections()
     {
-        typeof(RenderSettings), typeof(WindowSettings), typeof(AudioSettings), typeof(InterfaceSettings), typeof(NetworkSettings),
-        typeof(UpdateSettings),
-    };
+        var sections = new SettingsSections();
+        sections.Register(RenderSettings.Current, controlPrefix: "gfx");
+        sections.Register(WindowSettings.Current, controlPrefix: "win");
+        sections.Register(AudioSettings.Current, controlPrefix: "aud");
+        sections.Register(InterfaceSettings.Current, controlPrefix: "ifc");
+        sections.Register(NetworkSettings.Current, controlPrefix: "net");
+        sections.Register(UpdateSettings.Current, controlPrefix: "upd");
+        return sections;
+    }
 
     /// <summary>
-    /// The run's object of an engine section type (<c>RenderSettings.Current</c>, ...), which the game keeps in <c>settings.xml</c>.
+    /// The run's object of a registered section type (<c>RenderSettings.Current</c>, ...).
     /// </summary>
     public static SettingsSection CurrentOf(Type section) =>
-        section == typeof(RenderSettings) ? RenderSettings.Current
-        : section == typeof(WindowSettings) ? WindowSettings.Current
-        : section == typeof(AudioSettings) ? AudioSettings.Current
-        : section == typeof(InterfaceSettings) ? InterfaceSettings.Current
-        : section == typeof(NetworkSettings) ? NetworkSettings.Current
-        : section == typeof(UpdateSettings) ? UpdateSettings.Current
-        : throw new ArgumentException($"{section.Name} is no engine section of the options");
+        Sections.Of(section)?.Section ?? throw new ArgumentException($"{section.Name} is no registered section of the options");
 
     /// <summary>
-    /// The engine setting an item names (its section type and setting), or null for another item.
+    /// The registered setting an item names (its section type and setting), or null for another item.
     /// </summary>
-    public static (Type Section, SettingInfo Setting)? SettingOf(string item)
-    {
-        int dot = item.IndexOf('.');
-        if (dot <= 0) return null;
-        var type = Sections.FirstOrDefault(t => t.Name == item[..dot]);
-        return type is not null && SettingsSchema.Of(type).Find(item[(dot + 1)..]) is { } s ? (type, s) : null;
-    }
+    public static (Type Section, SettingInfo Setting)? SettingOf(string item) =>
+        Sections.SettingOf(item) is var (entry, s) ? (entry.Type, s) : null;
 
     /// <summary>
     /// The renderer's settings on the options, by section: its tab, id and title, then its settings in their order. Every

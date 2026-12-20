@@ -155,6 +155,8 @@ public sealed partial class World : IWorldView
         MatchSettings = catalog.MatchSettings(defaults: recorded is not null);
         if (recorded is not null)
             foreach (var problem in MatchSettings.Apply(recorded)) warnings.Add(problem);
+        // the slot settings' values: the set-up's (a save's and a log's are their set-up's)
+        foreach (var problem in MatchSettings.TakeSlots(setup.Slots)) warnings.Add(problem);
         Rules = catalog.Rules.ForMatch(MatchSettings);
         Named = catalog.Named.ForMatch(MatchSettings);
         // the set's patches on simulation code now: those its mods made after the load too (mod-surface.md §3.2 P8)
@@ -242,6 +244,7 @@ public sealed partial class World : IWorldView
         MatchSettings = MatchSettings.Record,
         Patches = MatchIdentity.PatchesOf(SimulationPatches),
         MapScript = mapScript,
+        SlotSettings = MatchSettings.SlotRecord is { Count: > 0 } slots ? slots : null,
     };
 
     /// <summary>
@@ -831,9 +834,9 @@ public sealed partial class World : IWorldView
     /// What the match's mods and settings add to the checksum and the state hash: the rule set's fingerprint
     /// (<see cref="RuleSet.WriteChecksum"/>), the match settings that no layer, piece or system switch reads, by their values
     /// (<see cref="MatchSettings"/>), the named implementations' fingerprint (<see cref="NamedImplementations.WriteChecksum"/>),
-    /// the id of every system a match setting switched on, in tick order, then the fingerprint of the patches on simulation code
-    /// (<see cref="SimulationPatches"/>, <c>target=owner:kind</c> joined by <c>;</c>) when there are any. Nothing for the base
-    /// game alone.
+    /// the id of every system a match setting switched on, in tick order, the fingerprint of the patches on simulation code
+    /// (<see cref="SimulationPatches"/>, <c>target=owner:kind</c> joined by <c>;</c>) when there are any, then the slot settings'
+    /// values that are not their defaults (<see cref="Simulation.MatchSettings.SlotRecord"/>). Nothing for the base game alone.
     /// </summary>
     void WriteMatchChecksum(ChecksumWriter w)
     {
@@ -843,6 +846,7 @@ public sealed partial class World : IWorldView
         foreach (var type in systemTypes)
             if (type.Switch is not null) w.String(type.Id);
         if (SimulationPatches.Count > 0) w.String(patchFingerprint);
+        MatchSettings.WriteSlotChecksum(w);
     }
 
     /// <summary>

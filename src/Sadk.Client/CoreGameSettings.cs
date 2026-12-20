@@ -91,11 +91,47 @@ public enum PauseBar
 /// (<see cref="OriginalControls"/>). The defaults are the original's
 /// (<c>UserProfile_ResetSettingsDefaults</c> S 00579c00) where it has the option.
 /// <para>
-/// Declared by the client entry point's settings stage; until a mod set with core.game's client code is loaded (headless runs,
-/// tests) every value reads as its default.
+/// Declared by the attributes on this class (<see cref="UserSettingAttribute"/>, <see cref="OptionsTabAttribute"/>,
+/// <see cref="OptionsSectionAttribute"/>), which the mod set reads from core.game's code as any mod's; until a mod set with
+/// core.game's client code is loaded (headless runs, tests) every value reads as its default.
 /// </para>
 /// </summary>
-public sealed class CoreGameSettings : ISettingsStage
+[OptionsTab(MultiplayerTab, Title = "!MULTIPLAYER")]
+// the camera and the cursor: the original's !INPUT group, inserted into the engine's keys tab above the key bindings
+[OptionsSection("input", Title = "!INPUT", Tab = Sadk.Presentation.Settings.EngineOptions.KeysTab)]
+// the game's options: the original's !GAME group on the engine's game tab, after the interface
+[OptionsSection("game", Title = "!GAME", Tab = GameTab)]
+// the network games: a tab of core.game's own, after the engine's tabs
+[OptionsSection(MultiplayerTab, Title = "!MULTIPLAYER", Tab = MultiplayerTab)]
+[UserSetting(CameraStyle, Default = nameof(MatchCameraStyle.Original), Choices = new[] { nameof(MatchCameraStyle.Original), nameof(MatchCameraStyle.Free) },
+    Section = "input", Order = 1, Description = "The match camera")]
+[UserSetting(ZoomName, Default = nameof(MatchCameraZoom.Unlocked), Choices = new[] { nameof(MatchCameraZoom.Unlocked), nameof(MatchCameraZoom.Steps) },
+    Section = "input", Order = 2, Description = "The original camera's zoom")]
+[UserSetting(ScrollSpeedName, Default = 0.25f, Min = 0, Max = 1, Section = "input", Order = 3, Description = "Scroll speed")]
+[UserSetting(InvertScrollingName, Default = false, Section = "input", Order = 4, Description = "Invert scrolling")]
+[UserSetting(BorderScrollingName, Default = true, Section = "input", Order = 5, Description = "Border scrolling")]
+[UserSetting(InvertLookName, Default = false, Section = "input", Order = 6, Description = "Invert mouse")]
+[UserSetting(SmartCursorName, Default = true, Section = "input", Order = 7, Description = "Smart cursor")]
+[UserSetting(PauseBarName, Default = nameof(PauseBar.FullWidth), Choices = new[] { nameof(PauseBar.FullWidth), nameof(PauseBar.Original) },
+    Section = "game", Order = 8, Description = "Pause band")]
+[UserSetting(AutosaveName, Default = 600, Section = "game", Order = 9, Description = "Autosave interval in seconds, 0 off")]
+[UserSetting(PauseMinimisedName, Default = true, Section = "game", Order = 10, Description = "Pause while minimised")]
+// the maps' weather and day (the remake's own additions of a map's environment)
+[UserSetting(WeatherName, Default = nameof(MapWeather.Full), Choices = new[] { nameof(MapWeather.Full), nameof(MapWeather.Low), nameof(MapWeather.Off) },
+    Section = "game", Order = 11, Description = "The maps' weather")]
+[UserSetting(DayName, Default = true, Section = "game", Order = 12, Description = "The maps' time of day runs")]
+[UserSetting(Callsign, Default = DefaultCallsign, Section = MultiplayerTab, Order = 13, Description = "Callsign")]
+[UserSetting(HostPort, Default = Sadk.Net.TinCat.TinCatConstants.DefaultGamePort, Section = MultiplayerTab, Order = 14, Description = "Host port")]
+[UserSetting(PublicLanGame, Default = false, Section = MultiplayerTab, Order = 15, Description = "Make LAN game public")]
+// stored only (NotShown)
+[UserSetting(LobbyInvertMouse, Default = false, Unlisted = true, Order = 16, Description = "Lobby invert mouse")]
+[UserSetting(LobbySaveUsername, Default = false, Unlisted = true, Order = 17, Description = "Remember lobby login")]
+[UserSetting(LobbySavedUsername, Default = "", Unlisted = true, Order = 18, Description = "Saved lobby username")]
+[UserSetting(LobbySavedCdKey, Default = "", Unlisted = true, Order = 19, Description = "Saved lobby CD key")]
+[UserSetting(LobbyServerHost, Default = "", Unlisted = true, Order = 20, Description = "Optional lobby server host override")]
+[UserSetting(LobbyServerPort, Default = 0, Unlisted = true, Order = 21, Description = "Optional lobby server port override")]
+[UserSetting(LanLastAddress, Default = "", Unlisted = true, Order = 22, Description = "Address last joined with IP")]
+public sealed class CoreGameSettings
 {
     /// <summary>
     /// The match camera: <c>Original</c> or <c>Free</c> (the remake's own).
@@ -252,46 +288,11 @@ public sealed class CoreGameSettings : ISettingsStage
         LanLastAddress,
     };
 
-    public void Declare(ModSettings s) => DeclareAll(s);
-
     /// <summary>
-    /// Declares core.game's user settings into <paramref name="s"/>.
+    /// Declares core.game's user settings into <paramref name="s"/> as the mod set does from core.game's code (owner
+    /// <c>core.game</c>): for a tool or a test that has no mod set.
     /// </summary>
-    public static void DeclareAll(ModSettings s)
-    {
-        var user = SettingScope.User;
-        // the camera and the cursor: the original's !INPUT group, inserted into the engine's keys tab above the key bindings
-        s.Section("input", "!INPUT", tab: Sadk.Presentation.Settings.EngineOptions.KeysTab);
-        s.Choice(CameraStyle, nameof(MatchCameraStyle.Original), Enum.GetNames<MatchCameraStyle>(), user, "The match camera");
-        s.Choice(ZoomName, nameof(MatchCameraZoom.Unlocked), Enum.GetNames<MatchCameraZoom>(), user, "The original camera's zoom");
-        s.Float(ScrollSpeedName, 0.25f, 0f, 1f, user, "Scroll speed");
-        s.Bool(InvertScrollingName, false, user, "Invert scrolling");
-        s.Bool(BorderScrollingName, true, user, "Border scrolling");
-        s.Bool(InvertLookName, false, user, "Invert mouse");
-        s.Bool(SmartCursorName, true, user, "Smart cursor");
-        // the game's options: the original's !GAME group on the engine's game tab, after the interface
-        s.Section("game", "!GAME", tab: GameTab);
-        s.Choice(PauseBarName, nameof(PauseBar.FullWidth), Enum.GetNames<PauseBar>(), user, "Pause band");
-        s.Int(AutosaveName, 600, user, "Autosave interval in seconds, 0 off");
-        s.Bool(PauseMinimisedName, true, user, "Pause while minimised");
-        // the maps' weather and day (the remake's own additions of a map's environment)
-        s.Choice(WeatherName, nameof(MapWeather.Full), Enum.GetNames<MapWeather>(), user, "The maps' weather");
-        s.Bool(DayName, true, user, "The maps' time of day runs");
-        // the network games: a tab of core.game's own, after the engine's tabs
-        s.Tab(MultiplayerTab, "!MULTIPLAYER");
-        s.Section(MultiplayerTab, "!MULTIPLAYER", tab: MultiplayerTab);
-        s.String(Callsign, DefaultCallsign, user, "Callsign");
-        s.Int(HostPort, Sadk.Net.TinCat.TinCatConstants.DefaultGamePort, user, "Host port");
-        s.Bool(PublicLanGame, false, user, "Make LAN game public");
-        s.Unlisted();
-        s.Bool(LobbyInvertMouse, false, user, "Lobby invert mouse");
-        s.Bool(LobbySaveUsername, false, user, "Remember lobby login");
-        s.String(LobbySavedUsername, "", user, "Saved lobby username");
-        s.String(LobbySavedCdKey, "", user, "Saved lobby CD key");
-        s.String(LobbyServerHost, "", user, "Optional lobby server host override");
-        s.Int(LobbyServerPort, 0, user, "Optional lobby server port override");
-        s.String(LanLastAddress, "", user, "Address last joined with IP");
-    }
+    public static void DeclareAll(ModSettings s) => s.DeclareMod("core.game", new[] { typeof(CoreGameSettings) });
 
     /// <summary>
     /// The loaded set's settings (core.game's client entry point sets them at its load and takes them back at its unload);

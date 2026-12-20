@@ -1,3 +1,4 @@
+using Sadk.Engine.Settings;
 using Sadk.Engine.Mods;
 using Sadk.Presentation.Rendering;
 using Sadk.Presentation.Lobby;
@@ -23,6 +24,21 @@ public sealed class OptionTargets
     /// A release's updates (the remake's, no control of the original's).
     /// </summary>
     public UpdateSettings Update { get; init; } = UpdateSettings.Current;
+
+    /// <summary>
+    /// The object a registered section's controls change: this target's own for a section it names (a test's), else the
+    /// registered one (<see cref="SettingsSectionEntry.Section"/>).
+    /// </summary>
+    public SettingsSection SectionOf(SettingsSectionEntry entry) => entry.Section switch
+    {
+        RenderSettings => Render,
+        WindowSettings => Window,
+        AudioSettings => Audio,
+        NetworkSettings => Network,
+        InterfaceSettings => Interface,
+        UpdateSettings => Update,
+        var other => other,
+    };
 
     /// <summary>
     /// core.game's user settings (<see cref="CoreGameSettings"/>).

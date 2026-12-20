@@ -3024,7 +3024,6 @@ System.Void Core.Game.Rendering.Cinematics.CutscenePath.Start()
 System.Void Core.Game.Rendering.Cinematics.CutscenePath.Stop()
 System.Void Core.Game.Rendering.Cinematics.CutscenePath.Update(System.Single dt)
 static Core.Game.Rendering.Cinematics.CutscenePath Core.Game.Rendering.Cinematics.CutscenePath.Read(System.ReadOnlySpan<System.Byte> latin1, System.String chunkName, System.Action<System.String> log)
-System.Void Core.Game.Rendering.CoreGameSettings.Declare(Sadk.Engine.Mods.ModSettings s)
 type record struct Core.Game.Rendering.ExtraValues : System.IEquatable<Core.Game.Rendering.ExtraValues>
 Core.Game.Rendering.ExtraValues.ctor(Godot.Vector4 Zenith, System.Single Exposure, System.Single Sun, Core.Game.Rendering.WeatherMix Weather)
 Core.Game.Rendering.WeatherMix Core.Game.Rendering.ExtraValues.Weather { get; init; }
@@ -3611,9 +3610,31 @@ System.Void Core.Game.Rendering.Objects.ObjectLayer.ReleaseAll()
 System.Void Core.Game.Rendering.Objects.ObjectLayer.Report(System.Collections.Generic.List<System.String> lines)
 System.Void Core.Game.Rendering.Objects.ObjectLayer.Show(Core.Game.Rendering.MapRenderer renderer, Core.Game.Rendering.MapData map)
 Godot.Aabb Core.Game.Rendering.Objects.ObjectVisual.Bounds { get; init; }
+type abstract class Core.Game.Rendering.Options.OptionsControlKind
+abstract System.Action? Core.Game.Rendering.Options.OptionsControlKind.Bind(Godot.Control control, Core.Game.Rendering.Options.OptionsItem item, Core.Game.Rendering.Options.OptionsValue value)
+abstract System.Boolean Core.Game.Rendering.Options.OptionsControlKind.Shows(Core.Game.Rendering.Options.OptionsItem item)
+abstract System.Xml.Linq.XElement Core.Game.Rendering.Options.OptionsControlKind.Element(Core.Game.Rendering.Options.OptionsItem item)
+protected Core.Game.Rendering.Options.OptionsControlKind.ctor()
+type static class Core.Game.Rendering.Options.OptionsControlKinds
+static Core.Game.Rendering.Options.OptionsControlKind? Core.Game.Rendering.Options.OptionsControlKinds.Of(Core.Game.Rendering.Options.OptionsItem item)
+static System.Collections.Generic.IReadOnlyList<Core.Game.Rendering.Options.OptionsControlKind> Core.Game.Rendering.Options.OptionsControlKinds.Base { get; }
+static readonly Sadk.Engine.Mods.RegistryKey<Core.Game.Rendering.Options.OptionsControlKind> Core.Game.Rendering.Options.OptionsControlKinds.Registry
+type sealed class Core.Game.Rendering.Options.OptionsItem
+Core.Game.Rendering.Options.OptionsItem.ctor() [obsolete ]
+Sadk.Engine.Settings.SettingDescriptor Core.Game.Rendering.Options.OptionsItem.Descriptor { get; init; }
+System.Boolean Core.Game.Rendering.Options.OptionsItem.FreeText { get; init; }
+System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Object, System.String>>? Core.Game.Rendering.Options.OptionsItem.Choices { get; init; }
+System.String Core.Game.Rendering.Options.OptionsItem.ControlName { get; init; }
+System.String Core.Game.Rendering.Options.OptionsItem.Label { get; init; }
+static Core.Game.Rendering.Options.OptionsItem Core.Game.Rendering.Options.OptionsItem.OfEngine(Sadk.Engine.Settings.SettingsSectionEntry section, Sadk.Engine.Settings.SettingInfo s, System.Func<System.String, System.Boolean> hasText)
+static Core.Game.Rendering.Options.OptionsItem Core.Game.Rendering.Options.OptionsItem.OfMod(Sadk.Engine.Settings.SettingDescriptor d, System.Func<System.String, System.Boolean> hasText)
 override System.Void Core.Game.Rendering.Options.OptionsOverlay.Closed()
 protected override System.Object? Core.Game.Rendering.Options.OptionsOverlay.Open(Core.Game.Rendering.Options.OptionsParams p)
 protected override System.Void Core.Game.Rendering.Options.OptionsOverlay.Reopen(Core.Game.Rendering.Options.OptionsParams p)
+type sealed record Core.Game.Rendering.Options.OptionsValue : System.IEquatable<Core.Game.Rendering.Options.OptionsValue>
+Core.Game.Rendering.Options.OptionsValue.ctor(System.Func<System.Object> Get, System.Action<System.Object> Set)
+System.Action<System.Object> Core.Game.Rendering.Options.OptionsValue.Set { get; init; }
+System.Func<System.Object> Core.Game.Rendering.Options.OptionsValue.Get { get; init; }
 type record struct Core.Game.Rendering.Panels.ArrangementEntry : System.IEquatable<Core.Game.Rendering.Panels.ArrangementEntry>
 Core.Game.Rendering.Panels.ArrangementEntry.ctor(System.Int32 BuildingType, System.Single Weight)
 System.Int32 Core.Game.Rendering.Panels.ArrangementEntry.BuildingType { get; init; }
@@ -6331,7 +6352,6 @@ static readonly Sadk.Engine.Mods.RegistryKey<System.Func<System.Boolean>> Core.M
 System.Void Core.MainMenu.MainMenuMod.OnLoad(Sadk.Engine.Mods.ModContext ctx)
 override System.Void Core.MainMenu.MainMenuMode.Exit()
 protected override System.Object? Core.MainMenu.MainMenuMode.Enter(Core.MainMenu.MainMenuParams p)
-System.Void Core.MainMenu.MainMenuSettings.Declare(Sadk.Engine.Mods.ModSettings s)
 type sealed record Core.MainMenu.MenuItem : System.IEquatable<Core.MainMenu.MenuItem>
 Core.MainMenu.MenuItem.ctor(System.String Id, System.String? Text = null, System.String? Emit = null, System.String? Params = null, System.Int32 Order = 900, System.String? Panel = null, System.String? Button = null, System.String? Tip = null, System.String? Hotkey = null, System.String? Enabled = null)
 Sadk.Engine.Intents.Intent? Core.MainMenu.MenuItem.Intent { get; }
@@ -6978,9 +6998,8 @@ System.Void Core.MapEditor.EditorSession.UseScriptFolder(System.String folder, S
 System.Xml.Linq.XElement? Core.MapEditor.EditorSession.SidecarRead { get; set; }
 event System.Action? Core.MapEditor.EditorSession.FormatChanged
 static Core.MapEditor.EditorSession Core.MapEditor.EditorSession.Open(Sadk.Engine.Simulation.SimulationCatalog catalog, Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.LoadedMap map)
-type sealed class Core.MapEditor.EditorSettings : Sadk.Engine.Mods.ISettingsStage
+type sealed class Core.MapEditor.EditorSettings [UserSetting("core.mapeditor.deposits.anyland", Default = true, Description = "Trees and stones on any land", Order = 7, Unlisted = true), UserSetting("core.mapeditor.leftpanel.width", Default = 0, Description = "The object list's width", Order = 9, Unlisted = true), UserSetting("core.mapeditor.look", Default = "game", Choices = System.Collections.ObjectModel.ReadOnlyCollection`1[System.Reflection.CustomAttributeTypedArgument], Description = "The editor's look", Order = 8, Unlisted = true), UserSetting("core.mapeditor.recent", Default = "", Description = "The maps opened last", Order = 1, Unlisted = true), UserSetting("core.mapeditor.render.file", Default = "", Description = "Render map: the picture's file", Order = 3, Unlisted = true), UserSetting("core.mapeditor.render.height", Default = 2048, Description = "Render map: height", Order = 5, Unlisted = true), UserSetting("core.mapeditor.render.width", Default = 2048, Description = "Render map: width", Order = 4, Unlisted = true), UserSetting("core.mapeditor.statusfields", Default = "", Description = "The status bar's fields", Order = 2, Unlisted = true), UserSetting("core.mapeditor.toolbar", Default = "horizontal", Description = "Where the icon bar stands", Order = 6, Unlisted = true), UserSetting("core.mapeditor.tools", Default = "", Description = "The editor's view and tool choices", Order = 10, Unlisted = true)]
 Core.MapEditor.EditorSettings.ctor()
-System.Void Core.MapEditor.EditorSettings.Declare(Sadk.Engine.Mods.ModSettings s)
 const System.String Core.MapEditor.EditorSettings.Choices = "core.mapeditor.tools"
 const System.String Core.MapEditor.EditorSettings.DepositsOnAnyLand = "core.mapeditor.deposits.anyland"
 const System.String Core.MapEditor.EditorSettings.LeftPanelWidth = "core.mapeditor.leftpanel.width"
@@ -7002,6 +7021,7 @@ static System.Collections.Generic.IReadOnlyList<System.String> Core.MapEditor.Ed
 static System.Int32 Core.MapEditor.EditorSettings.Number(Sadk.Engine.Mods.ModSettings s, System.String name, System.Int32 fallback)
 static System.Int32 Core.MapEditor.EditorSettings.RecentCount { get; set; }
 static System.String Core.MapEditor.EditorSettings.Text(Sadk.Engine.Mods.ModSettings s, System.String name, System.String fallback = "")
+static System.Void Core.MapEditor.EditorSettings.DeclareAll(Sadk.Engine.Mods.ModSettings s)
 static System.Void Core.MapEditor.EditorSettings.KeepPaste(Core.MapEditor.ToolMemory m, System.String prefix, Core.MapEditor.Shaping.PasteOptions o)
 static System.Void Core.MapEditor.EditorSettings.Put(Sadk.Engine.Mods.ModSettings s, System.String name, System.Object value)
 static System.Void Core.MapEditor.EditorSettings.Remember(Sadk.Engine.Mods.ModSettings s, System.String path)
@@ -10608,6 +10628,7 @@ Sadk.Engine.Mods.ModReferenceCheck+Result.ctor(System.Collections.Generic.IReadO
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Mods.ModReferenceCheck+Result.Missing { get; init; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Mods.ModReferenceCheck+Result.Unmarked { get; init; }
 type abstract class Sadk.Engine.Mods.ModSettingAttribute : System.Attribute
+System.Boolean Sadk.Engine.Mods.ModSettingAttribute.Unlisted { get; set; }
 System.Double Sadk.Engine.Mods.ModSettingAttribute.Max { get; set; }
 System.Double Sadk.Engine.Mods.ModSettingAttribute.Min { get; set; }
 System.Int32 Sadk.Engine.Mods.ModSettingAttribute.Order { get; set; }
@@ -10650,6 +10671,10 @@ Sadk.Engine.Mods.OptionsSectionAttribute.ctor(System.String id)
 System.String Sadk.Engine.Mods.OptionsSectionAttribute.Id { get; }
 System.String? Sadk.Engine.Mods.OptionsSectionAttribute.Tab { get; set; }
 System.String? Sadk.Engine.Mods.OptionsSectionAttribute.Title { get; set; }
+type sealed class Sadk.Engine.Mods.OptionsTabAttribute : System.Attribute
+Sadk.Engine.Mods.OptionsTabAttribute.ctor(System.String id)
+System.String Sadk.Engine.Mods.OptionsTabAttribute.Id { get; }
+System.String? Sadk.Engine.Mods.OptionsTabAttribute.Title { get; set; }
 type record struct Sadk.Engine.Mods.Registrar : System.IEquatable<Sadk.Engine.Mods.Registrar>
 Sadk.Engine.Mods.Registrar.ctor(Sadk.Engine.Mods.RegistrySet Scope, System.String Owner)
 Sadk.Engine.Mods.RegistrySet Sadk.Engine.Mods.Registrar.Scope { get; init; }
@@ -10732,6 +10757,7 @@ System.Void Sadk.Engine.Mods.SetHandover.Put(System.String key, System.Object wh
 T? Sadk.Engine.Mods.SetHandover.Take<T>(System.String key)
 type enum Sadk.Engine.Mods.SettingScope : System.Int32
 enum Sadk.Engine.Mods.SettingScope.Match = 1
+enum Sadk.Engine.Mods.SettingScope.Slot = 3
 enum Sadk.Engine.Mods.SettingScope.Startup = 0
 enum Sadk.Engine.Mods.SettingScope.User = 2
 type sealed class Sadk.Engine.Mods.UserSettingAttribute : Sadk.Engine.Mods.ModSettingAttribute
@@ -10887,6 +10913,15 @@ Sadk.Engine.Registry.Registry Sadk.Engine.Registry.ValidationContext.Registry { 
 Sadk.Engine.Registry.RegistryEntry Sadk.Engine.Registry.ValidationContext.Entry { get; }
 System.Void Sadk.Engine.Registry.ValidationContext.Error(System.String message)
 System.Void Sadk.Engine.Registry.ValidationContext.Warning(System.String message)
+type sealed class Sadk.Engine.Settings.SettingAttribute : System.Attribute
+Sadk.Engine.Settings.SettingAttribute.ctor(System.String attribute)
+Sadk.Engine.Settings.SettingAttribute.ctor(System.String element, System.String attribute)
+System.Double Sadk.Engine.Settings.SettingAttribute.Max { get; set; }
+System.Double Sadk.Engine.Settings.SettingAttribute.Min { get; set; }
+System.Double Sadk.Engine.Settings.SettingAttribute.Step { get; set; }
+System.Int32[]? Sadk.Engine.Settings.SettingAttribute.Choices { get; set; }
+System.String Sadk.Engine.Settings.SettingAttribute.Attribute { get; }
+System.String Sadk.Engine.Settings.SettingAttribute.Element { get; }
 type sealed record Sadk.Engine.Settings.SettingDescriptor : System.IEquatable<Sadk.Engine.Settings.SettingDescriptor>
 Sadk.Engine.Mods.SettingScope Sadk.Engine.Settings.SettingDescriptor.Scope { get; init; }
 Sadk.Engine.Settings.SettingDescriptor.ctor(System.String Owner, System.String Name, Sadk.Engine.Mods.SettingScope Scope, System.Object Default, System.String Description, System.Collections.Generic.IReadOnlyList<System.String>? Choices = null, System.Double Min = NaN, System.Double Max = NaN)
@@ -10910,6 +10945,69 @@ System.String Sadk.Engine.Settings.SettingDescriptor.Owner { get; init; }
 System.String Sadk.Engine.Settings.SettingDescriptor.TextKey { get; init; }
 System.String? Sadk.Engine.Settings.SettingDescriptor.Check(System.Object value)
 System.Type Sadk.Engine.Settings.SettingDescriptor.Type { get; }
+type sealed class Sadk.Engine.Settings.SettingInfo
+Sadk.Engine.Settings.SettingDescriptor Sadk.Engine.Settings.SettingInfo.Descriptor { get; }
+System.Boolean Sadk.Engine.Settings.SettingInfo.HasRange { get; }
+System.Boolean Sadk.Engine.Settings.SettingInfo.IsInteger { get; }
+System.Boolean Sadk.Engine.Settings.SettingInfo.IsNumber { get; }
+System.Boolean Sadk.Engine.Settings.SettingInfo.TryParse(System.String text, out System.Object value)
+System.Double Sadk.Engine.Settings.SettingInfo.Max { get; }
+System.Double Sadk.Engine.Settings.SettingInfo.Min { get; }
+System.Double Sadk.Engine.Settings.SettingInfo.Step { get; }
+System.Int32[]? Sadk.Engine.Settings.SettingInfo.Choices { get; }
+System.Object Sadk.Engine.Settings.SettingInfo.Default { get; }
+System.Object Sadk.Engine.Settings.SettingInfo.FromNumber(System.Double v)
+System.Object Sadk.Engine.Settings.SettingInfo.Get(System.Object section)
+System.Reflection.PropertyInfo Sadk.Engine.Settings.SettingInfo.Property { get; }
+System.String Sadk.Engine.Settings.SettingInfo.Attribute { get; }
+System.String Sadk.Engine.Settings.SettingInfo.ChoiceKey(System.Int32 value)
+System.String Sadk.Engine.Settings.SettingInfo.Element { get; }
+System.String Sadk.Engine.Settings.SettingInfo.HeadingKey { get; }
+System.String Sadk.Engine.Settings.SettingInfo.Name { get; }
+System.String Sadk.Engine.Settings.SettingInfo.TextKey { get; }
+System.String Sadk.Engine.Settings.SettingInfo.TextPrefix { get; }
+System.String Sadk.Engine.Settings.SettingInfo.ValueKey(System.Object value)
+System.String Sadk.Engine.Settings.SettingInfo.Where(System.String section)
+System.String? Sadk.Engine.Settings.SettingInfo.Check(System.Object value)
+System.Type Sadk.Engine.Settings.SettingInfo.Type { get; }
+System.Void Sadk.Engine.Settings.SettingInfo.Set(System.Object section, System.Object value)
+type sealed class Sadk.Engine.Settings.SettingsSchema
+Sadk.Engine.Settings.SettingInfo? Sadk.Engine.Settings.SettingsSchema.Find(System.String propertyName)
+System.Collections.Generic.IReadOnlyList<Sadk.Engine.Settings.SettingInfo> Sadk.Engine.Settings.SettingsSchema.Settings { get; }
+System.String Sadk.Engine.Settings.SettingsSchema.Element { get; }
+System.String Sadk.Engine.Settings.SettingsSchema.TextPrefix { get; }
+System.Type Sadk.Engine.Settings.SettingsSchema.Type { get; }
+System.Void Sadk.Engine.Settings.SettingsSchema.Read(System.Xml.Linq.XElement? section, Sadk.Engine.Settings.SettingsSection target, System.Collections.Generic.ICollection<System.String> problems)
+System.Void Sadk.Engine.Settings.SettingsSchema.Reset(Sadk.Engine.Settings.SettingsSection target)
+System.Void Sadk.Engine.Settings.SettingsSchema.Write(System.Xml.Linq.XElement section, Sadk.Engine.Settings.SettingsSection target)
+static Sadk.Engine.Settings.SettingsSchema Sadk.Engine.Settings.SettingsSchema.Of(System.Type type)
+static Sadk.Engine.Settings.SettingsSchema Sadk.Engine.Settings.SettingsSchema.Of<T>()
+type abstract class Sadk.Engine.Settings.SettingsSection
+System.Void Sadk.Engine.Settings.SettingsSection.NotifyChanged()
+event System.Action? Sadk.Engine.Settings.SettingsSection.Changed
+protected Sadk.Engine.Settings.SettingsSection.ctor()
+protected virtual System.Void Sadk.Engine.Settings.SettingsSection.ReadElement(System.Xml.Linq.XElement? element, System.Collections.Generic.ICollection<System.String> problems)
+protected virtual System.Void Sadk.Engine.Settings.SettingsSection.WriteElement(System.Xml.Linq.XElement element)
+type sealed class Sadk.Engine.Settings.SettingsSectionAttribute : System.Attribute
+Sadk.Engine.Settings.SettingsSectionAttribute.ctor(System.String element, System.String textPrefix)
+System.String Sadk.Engine.Settings.SettingsSectionAttribute.Element { get; }
+System.String Sadk.Engine.Settings.SettingsSectionAttribute.TextPrefix { get; }
+type sealed record Sadk.Engine.Settings.SettingsSectionEntry : System.IEquatable<Sadk.Engine.Settings.SettingsSectionEntry>
+Sadk.Engine.Settings.SettingsSchema Sadk.Engine.Settings.SettingsSectionEntry.Schema { get; }
+Sadk.Engine.Settings.SettingsSection Sadk.Engine.Settings.SettingsSectionEntry.Section { get; init; }
+Sadk.Engine.Settings.SettingsSectionEntry.ctor(Sadk.Engine.Settings.SettingsSection Section, System.String Owner, System.String ControlPrefix)
+System.String Sadk.Engine.Settings.SettingsSectionEntry.ControlPrefix { get; init; }
+System.String Sadk.Engine.Settings.SettingsSectionEntry.Name { get; }
+System.String Sadk.Engine.Settings.SettingsSectionEntry.Owner { get; init; }
+System.Type Sadk.Engine.Settings.SettingsSectionEntry.Type { get; }
+type sealed class Sadk.Engine.Settings.SettingsSections
+Sadk.Engine.Settings.SettingsSectionEntry Sadk.Engine.Settings.SettingsSections.Register(Sadk.Engine.Settings.SettingsSection section, System.String owner = "engine", System.String? controlPrefix = null)
+Sadk.Engine.Settings.SettingsSectionEntry? Sadk.Engine.Settings.SettingsSections.Named(System.String name)
+Sadk.Engine.Settings.SettingsSectionEntry? Sadk.Engine.Settings.SettingsSections.Of(System.Type type)
+Sadk.Engine.Settings.SettingsSections.ctor()
+System.Collections.Generic.IReadOnlyList<Sadk.Engine.Settings.SettingsSectionEntry> Sadk.Engine.Settings.SettingsSections.Entries { get; }
+System.ValueTuple<Sadk.Engine.Settings.SettingsSectionEntry, Sadk.Engine.Settings.SettingInfo>? Sadk.Engine.Settings.SettingsSections.SettingOf(System.String item)
+static System.String Sadk.Engine.Settings.SettingsSections.Item(System.Type section, System.String property)
 type sealed record Sadk.Engine.Simulation.ActionTimerStarted : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.ActionTimerStarted>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
 Sadk.Engine.Simulation.ActionTimerStarted.ctor(Sadk.Engine.Simulation.EntityId Entity, System.Int32 Kind, System.Single TotalTicks)
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.ActionTimerStarted.Entity { get; init; }
@@ -11868,9 +11966,14 @@ type sealed class Sadk.Engine.Simulation.MatchSettings
 Sadk.Engine.Settings.SettingDescriptor? Sadk.Engine.Simulation.MatchSettings.Find(System.String name)
 System.Boolean Sadk.Engine.Simulation.MatchSettings.Has(System.String name)
 System.Collections.Generic.IEnumerable<Sadk.Engine.Settings.SettingDescriptor> Sadk.Engine.Simulation.MatchSettings.Declarations { get; }
+System.Collections.Generic.IEnumerable<Sadk.Engine.Settings.SettingDescriptor> Sadk.Engine.Simulation.MatchSettings.SlotDeclarations { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Sadk.Engine.Simulation.MatchSettings.Apply(System.Collections.Generic.IEnumerable<System.ValueTuple<System.String, System.String>> record)
+System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Int32, System.String, System.String>> Sadk.Engine.Simulation.MatchSettings.SlotRecord { get; }
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.String, System.String>> Sadk.Engine.Simulation.MatchSettings.Record { get; }
+System.Collections.Generic.IReadOnlyList<T> Sadk.Engine.Simulation.MatchSettings.SlotValues<T>(System.String name)
+System.Collections.IList Sadk.Engine.Simulation.MatchSettings.SlotValues(System.String name)
 System.Int32 Sadk.Engine.Simulation.MatchSettings.Count { get; }
+System.Object Sadk.Engine.Simulation.MatchSettings.SlotValue(System.String name, System.Int32 slot)
 System.Object Sadk.Engine.Simulation.MatchSettings.Value(System.String name)
 System.String? Sadk.Engine.Simulation.MatchSettings.Check(System.String name, System.String text, out System.Object? value)
 T Sadk.Engine.Simulation.MatchSettings.Get<T>(System.String name)
@@ -11902,13 +12005,17 @@ static System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MatchSlot
 static System.Int32 Sadk.Engine.Simulation.MatchSetup.FormatVersion { get; }
 static System.Int32 Sadk.Engine.Simulation.MatchSetup.SlotCount { get; }
 type sealed record Sadk.Engine.Simulation.MatchSlot : System.IEquatable<Sadk.Engine.Simulation.MatchSlot>
+Sadk.Engine.Simulation.MatchSlot Sadk.Engine.Simulation.MatchSlot.WithValue(System.String name, System.String? value)
 Sadk.Engine.Simulation.MatchSlot.ctor(Sadk.Engine.Simulation.SlotKind Kind = 0, System.Int32 Tribe = -1, System.Int32 Colour = 0, System.Int32 Team = -1, System.Int32 AiLevel = 0, System.String Name = "<invalid>")
 Sadk.Engine.Simulation.SlotKind Sadk.Engine.Simulation.MatchSlot.Kind { get; init; }
+System.Boolean Sadk.Engine.Simulation.MatchSlot.Equals(Sadk.Engine.Simulation.MatchSlot? other)
+System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> Sadk.Engine.Simulation.MatchSlot.Values { get; init; }
 System.Int32 Sadk.Engine.Simulation.MatchSlot.AiLevel { get; init; }
 System.Int32 Sadk.Engine.Simulation.MatchSlot.Colour { get; init; }
 System.Int32 Sadk.Engine.Simulation.MatchSlot.Team { get; init; }
 System.Int32 Sadk.Engine.Simulation.MatchSlot.Tribe { get; init; }
 System.String Sadk.Engine.Simulation.MatchSlot.Name { get; init; }
+override System.Int32 Sadk.Engine.Simulation.MatchSlot.GetHashCode()
 type sealed record Sadk.Engine.Simulation.MessagePosted : Sadk.Engine.Simulation.SimEvent, System.IEquatable<Sadk.Engine.Simulation.MessagePosted>, System.IEquatable<Sadk.Engine.Simulation.SimEvent>
 Sadk.Engine.Simulation.MapPos Sadk.Engine.Simulation.MessagePosted.Cell { get; init; }
 Sadk.Engine.Simulation.MessagePosted.ctor(System.Int32 Player, System.String MessageKey, System.Int32 Type, Sadk.Engine.Simulation.MapPos Cell)
@@ -12559,6 +12666,9 @@ enum Sadk.Engine.Simulation.SlotKind.LocalHuman = 2
 enum Sadk.Engine.Simulation.SlotKind.RemoteHuman = 3
 type static class Sadk.Engine.Simulation.SlotKinds
 static Sadk.Engine.Simulation.SlotKind Sadk.Engine.Simulation.SlotKinds.Shared(Sadk.Engine.Simulation.SlotKind kind)
+type sealed class Sadk.Engine.Simulation.SlotSettingAttribute : Sadk.Engine.Mods.ModSettingAttribute
+Sadk.Engine.Simulation.SlotSettingAttribute.ctor(System.String name)
+override Sadk.Engine.Mods.SettingScope Sadk.Engine.Simulation.SlotSettingAttribute.Scope { get; }
 type record struct Sadk.Engine.Simulation.SlotUseSite : System.IEquatable<Sadk.Engine.Simulation.SlotUseSite>
 Sadk.Engine.Content.SlotOfAttribute Sadk.Engine.Simulation.SlotUseSite.Slot { get; init; }
 Sadk.Engine.Content.SlotUse Sadk.Engine.Simulation.SlotUseSite.Use { get; init; }
@@ -13150,8 +13260,11 @@ const System.Int32 Sadk.Presentation.Rendering.WorldRenderer.CameraProcessPriori
 type static class Sadk.Presentation.Rendering.WorldServices
 static Sadk.Engine.Mods.RegistryKey<Sadk.Engine.Mods.ScopeService<Sadk.Presentation.Rendering.WorldRenderer>> Sadk.Presentation.Rendering.WorldServices.Of(System.String world)
 static System.Void Sadk.Presentation.Rendering.WorldServices.ApplyAll(System.String world, Sadk.Presentation.Rendering.WorldRenderer renderer, Sadk.Presentation.Rendering.RenderServices services)
+static Sadk.Engine.Settings.SettingsSections Sadk.Presentation.Settings.EngineOptions.Sections { get; }
 static System.Boolean Sadk.Presentation.Settings.InputActions.Declare(System.String action, System.Collections.Generic.IEnumerable<Godot.InputEvent> defaultEvents)
 static System.Void Sadk.Presentation.Settings.InputActions.Remove(System.String action)
+protected override System.Void Sadk.Presentation.Settings.InputSettings.ReadElement(System.Xml.Linq.XElement? element, System.Collections.Generic.ICollection<System.String> problems)
+protected override System.Void Sadk.Presentation.Settings.InputSettings.WriteElement(System.Xml.Linq.XElement element)
 System.Boolean Sadk.Presentation.Simulation.SimDriver.Hold { get; set; }
 type static class Sadk.Presentation.Ui.CursorMode
 static Sadk.Presentation.Ui.CursorState Sadk.Presentation.Ui.CursorMode.Current { get; }

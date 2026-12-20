@@ -145,6 +145,10 @@ func fill(project: String, target: String, bundle: bool) -> PackedStringArray:
 	var slots := repo.path_join("src/Sadk.Game/sdk/analyzers/Sadk.Slots.Generator.dll")
 	if DirAccess.copy_absolute(slots, sdk.path_join("analyzers/Sadk.Slots.Generator.dll")) != OK:
 		problems.append("%s is missing: the SDK has no slots generator (build Sadk.Game first)" % slots)
+	# the game's analyzers (SADK1003: a mod's simulation code reads no setting by its name, mods.md §6.2), from the same folder
+	var analyzers := repo.path_join("src/Sadk.Game/sdk/analyzers/Sadk.Analyzers.dll")
+	if DirAccess.copy_absolute(analyzers, sdk.path_join("analyzers/Sadk.Analyzers.dll")) != OK:
+		problems.append("%s is missing: the SDK has no analyzers (build Sadk.Game first)" % analyzers)
 	print("export: sdk/")
 
 	DirAccess.make_dir_recursive_absolute(target.path_join("licenses"))

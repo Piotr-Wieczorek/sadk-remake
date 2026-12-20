@@ -27,9 +27,10 @@ public sealed class SimulationCatalog
         Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases, RuleSet rules, NamedImplementations named,
         IReadOnlyList<(string Id, string Version)> matchSet, IReadOnlyList<(string Name, string Value)> startupSettings,
         IReadOnlyList<string> extendedBy, Mods.ModSettings? settings, IReadOnlyList<(string Id, string Hash)> contentHashes,
-        IReadOnlyList<Type> publishers, IReadOnlyList<Type> grids)
+        IReadOnlyList<Type> publishers, IReadOnlyList<Type> grids, IReadOnlyDictionary<Type, IReadOnlyList<RuleParameter>> stateParameters)
     {
         this.settings = settings;
+        StateParameters = stateParameters;
         Publishers = publishers;
         Grids = grids;
         ContentHashes = contentHashes;
@@ -48,6 +49,14 @@ public sealed class SimulationCatalog
     /// The systems in the order a build phase calls them: the tick order with the moves of <see cref="BuildOrderAttribute"/>.
     /// </summary>
     public IReadOnlyList<SystemType> PhaseOrder(WorldBuildPhase phase) => phases.GetValueOrDefault(phase) ?? Systems;
+
+    /// <summary>
+    /// The setting properties of the component states of the set's simulation code (<see cref="ComponentState"/> classes with
+    /// <see cref="StartupSettingAttribute"/>, <see cref="MatchSettingAttribute"/> or <see cref="SlotSettingAttribute"/> properties),
+    /// by the state's class: the world's store sets them on every state its type makes (<see cref="ComponentStore"/>). A class
+    /// without such a property is not in it.
+    /// </summary>
+    internal IReadOnlyDictionary<Type, IReadOnlyList<RuleParameter>> StateParameters { get; }
 
     public CommandRegistry Commands { get; }
 
@@ -185,6 +194,7 @@ public sealed class SimulationCatalog
         var publishers = new List<Type>();
         var grids = new List<Type>();
         var ruleSources = new List<(string, IReadOnlyList<Type>)>();
+        var stateParameters = new Dictionary<Type, IReadOnlyList<RuleParameter>>();
         var modStates = new ModStates.Check();
         var sourceList = mods.ToList();
         foreach (var source in new[] { Engine }.Concat(sourceList))
@@ -208,6 +218,11 @@ public sealed class SimulationCatalog
                         diagnostics.Error(source.Owner, $"{t.FullName}: a [PublishedGrid] must be a concrete PublishedGrid with a constructor without parameters");
                     else grids.Add(t);
                 }
+                // a component state's setting properties, set on each state its type makes
+                if (typeof(ComponentState).IsAssignableFrom(t) && !t.IsAbstract
+                    && SimulationSettings.RuleParameters(t, source.Owner, t.FullName ?? t.Name, settings, diagnostics, out var stateSettings)
+                    && stateSettings.Count > 0)
+                    stateParameters[t] = stateSettings;
                 if (t.GetCustomAttribute<SimSystemAttribute>() is not { } s) continue;
                 var where = t.FullName ?? t.Name;
                 string? matchSwitch = null;
@@ -248,7 +263,7 @@ public sealed class SimulationCatalog
         var extendedBy = (matchSet ?? Array.Empty<(string, string)>()).Select(m => m.Id).Where(id => !builtIn.Contains(id)).ToList();
         return new SimulationCatalog(commands, ordered, diagnostics, PhaseOrders(ordered, diagnostics), rules, named,
             matchSet ?? Array.Empty<(string, string)>(), settings?.Startup().ToList() ?? new List<(string, string)>(), extendedBy, settings,
-            contentHashes ?? Array.Empty<(string, string)>(), publishers, grids);
+            contentHashes ?? Array.Empty<(string, string)>(), publishers, grids, stateParameters);
     }
 
     /// <summary>

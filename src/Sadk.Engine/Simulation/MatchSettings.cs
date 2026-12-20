@@ -23,21 +23,26 @@ public sealed class MatchSettings
 {
     readonly SortedDictionary<string, SettingDescriptor> declarations = new(StringComparer.Ordinal);
     readonly Dictionary<string, object> values = new(StringComparer.Ordinal);
+    readonly SortedDictionary<string, SettingDescriptor> slotDeclarations = new(StringComparer.Ordinal);
+    // a slot setting's values by slot (MatchSetup.SlotCount of them), present once a slot holds one of its own
+    readonly Dictionary<string, object[]> slotValues = new(StringComparer.Ordinal);
 
-    MatchSettings(IEnumerable<SettingDescriptor> declared)
+    MatchSettings(IEnumerable<SettingDescriptor> declared, IEnumerable<SettingDescriptor> slots)
     {
         foreach (var d in declared) declarations[d.Name] = d;
+        foreach (var d in slots) slotDeclarations[d.Name] = d;
     }
 
     /// <summary>
     /// The match settings of a mod set with the settings' current values (<see cref="ModSettings.MatchDefault"/>: the profile's, which
     /// a new match starts with), or with their declared defaults (<paramref name="defaults"/>: a save or a log that records none).
-    /// None without <paramref name="settings"/>.
+    /// The slot settings (<see cref="SettingScope.Slot"/>) start at their defaults in every slot: their values are the set-up's
+    /// (<see cref="TakeSlots"/>). None without <paramref name="settings"/>.
     /// </summary>
     public static MatchSettings From(ModSettings? settings, bool defaults = false)
     {
         var declared = settings?.OfScope(SettingScope.Match).ToList() ?? new List<SettingDescriptor>();
-        var m = new MatchSettings(declared);
+        var m = new MatchSettings(declared, settings?.OfScope(SettingScope.Slot) ?? Array.Empty<SettingDescriptor>());
         if (!defaults)
             foreach (var d in declared) m.values[d.Name] = settings!.MatchDefault(d.Name);
         return m;
@@ -104,6 +109,113 @@ public sealed class MatchSettings
     }
 
     void Set(string name, object value) => values[name] = value;
+
+    // ── the slot settings (mod-surface.md P18) ──
+
+    /// <summary>
+    /// The declarations of the mod set's slot settings (<see cref="SettingScope.Slot"/>), in name order (ordinal).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IEnumerable<SettingDescriptor> SlotDeclarations => slotDeclarations.Values;
+
+    /// <summary>
+    /// A slot setting's value in slot <paramref name="slot"/> of this match: the set-up's (<see cref="MatchSlot.Values"/>), else
+    /// the declared default; a <c>KeyNotFoundException</c> for a name no mod of the set declares as a slot setting.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public object SlotValue(string name, int slot) =>
+        slotValues.TryGetValue(name, out var v) && (uint)slot < (uint)v.Length ? v[slot]
+        : slotDeclarations.TryGetValue(name, out var d) ? d.Default
+        : throw new KeyNotFoundException($"no slot setting {name}");
+
+    /// <summary>
+    /// A slot setting's values in this match by slot index, <see cref="MatchSetup.SlotCount"/> of them, as an
+    /// <c>IReadOnlyList&lt;T&gt;</c> of the setting's type (what a <see cref="SlotSettingAttribute"/> property takes; a new list on
+    /// every call); a <c>KeyNotFoundException</c> for a name no mod of the set declares as a slot setting.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public System.Collections.IList SlotValues(string name)
+    {
+        var d = slotDeclarations.TryGetValue(name, out var found) ? found : throw new KeyNotFoundException($"no slot setting {name}");
+        var list = Array.CreateInstance(d.Type, MatchSetup.SlotCount);
+        for (int i = 0; i < list.Length; i++) list.SetValue(SlotValue(name, i), i);
+        return list;
+    }
+
+    /// <summary>
+    /// A slot setting's values in this match by slot index, as <see cref="SlotValues(string)"/>, typed.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IReadOnlyList<T> SlotValues<T>(string name) where T : notnull => (T[])SlotValues(name);
+
+    /// <summary>
+    /// Takes the slot settings' values of a set-up (<see cref="MatchSlot.Values"/>, slot by slot); returns what did not apply (a
+    /// setting this mod set does not declare as a slot setting, a value that does not parse or fit, a slot beyond
+    /// <see cref="MatchSetup.SlotCount"/>), each as a message: those slots keep the default.
+    /// </summary>
+    internal IReadOnlyList<string> TakeSlots(IReadOnlyList<MatchSlot> slots)
+    {
+        var problems = new List<string>();
+        slotValues.Clear();
+        for (int slot = 0; slot < slots.Count; slot++)
+            foreach (var (name, text) in slots[slot].Values.OrderBy(v => v.Key, StringComparer.Ordinal))
+            {
+                if (!slotDeclarations.TryGetValue(name, out var d))
+                {
+                    problems.Add($"the slot setting {name}={text} of slot {slot} is declared by no mod of this set: ignored");
+                    continue;
+                }
+                if (slot >= MatchSetup.SlotCount)
+                {
+                    problems.Add($"the slot setting {name}={text} of slot {slot} is beyond the match's {MatchSetup.SlotCount} slots: ignored");
+                    continue;
+                }
+                if (d.Parse(text) is not { } v || !d.Accepts(v))
+                {
+                    problems.Add($"the slot setting {name}={text} of slot {slot} is no value of it here: the slot keeps {SettingValue.Format(d.Default)}");
+                    continue;
+                }
+                if (!slotValues.TryGetValue(name, out var values))
+                {
+                    values = new object[MatchSetup.SlotCount];
+                    Array.Fill(values, d.Default);
+                    slotValues[name] = values;
+                }
+                values[slot] = v;
+            }
+        var record = new List<(int, string, string)>();
+        for (int slot = 0; slot < MatchSetup.SlotCount; slot++)
+            foreach (var (name, d) in slotDeclarations)
+                if (SettingValue.Format(SlotValue(name, slot)) is var text && text != SettingValue.Format(d.Default))
+                    record.Add((slot, name, text));
+        slotRecord = record;
+        return problems;
+    }
+
+    IReadOnlyList<(int Slot, string Name, string Value)> slotRecord = Array.Empty<(int, string, string)>();
+
+    /// <summary>
+    /// The slot settings' values that are not the declared default, as slot, name and value (<see cref="SettingValue.Format"/>), by
+    /// slot, then name: what the match identity and the checksum record of them (<see cref="MatchIdentity.SlotSettings"/>); empty
+    /// when every slot holds the default, so a match without slot values records nothing.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IReadOnlyList<(int Slot, string Name, string Value)> SlotRecord => slotRecord;
+
+    /// <summary>
+    /// The slot settings' values that are not the default (<see cref="SlotRecord"/>) as slot, name and value; nothing when there are
+    /// none, so a match without slot values keeps its checksum.
+    /// </summary>
+    internal void WriteSlotChecksum(ChecksumWriter w)
+    {
+        for (int i = 0; i < slotRecord.Count; i++)
+        {
+            var (slot, name, value) = slotRecord[i];
+            w.Int32(slot);
+            w.String(name);
+            w.String(value);
+        }
+    }
 
     /// <summary>
     /// The values that no game rule reads as its switch or parameter (<paramref name="readByRules"/>: those enter through the

@@ -65,7 +65,6 @@ public sealed class MainMenuMod : IClientMod
     public void OnLoad(ModContext ctx)
     {
         this.ctx = ctx;
-        ctx.AddSettingsStage(new MainMenuSettings());
         // BtContinue is enabled only with a last save (S 005e1dfd)
         ctx.Register(MainMenuConditions.Registry, MainMenuConditions.LastSave, () => UserProfile.Current.LastSaveName.Length > 0);
     }

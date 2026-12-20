@@ -2045,7 +2045,9 @@ already), ticks them after the village's update building by building, keeps them
 building changes hands, and removes them with the building. A state is simulation state like a system's: integers and the
 world's random generator, its `[Saved]` members (or your own `Save`, `Load` and `WriteChecksum` on a plain
 `ComponentState`); the base game saves it in its own block of the save, so a load without your mod skips it with a warning. A work behaviour reaches its building's components with
-`job.Building.Component<YeastState>("brewery.yeast")`.
+`job.Building.Component<YeastState>("brewery.yeast")`. A state's setting properties (`[StartupSetting]`, `[MatchSetting]`,
+`[SlotSetting]`, as on a system) take the match's values on every state your type makes, a load's too; a property that names
+a setting no mod declares keeps your mod from loading.
 
 **State on anything that exists.** Components are not for buildings only. The world keeps them in one store,
 `World.Components` (`ComponentStore`), for every entity (a settler, a ship, a flag, a street, a package, a deposit, an
@@ -2161,8 +2163,10 @@ slider, `Choices` (a text that is one of a list) and an enum a combo box. `[Star
 property of a game rule, a named piece or a system the setting's value (a system's when its world is made);
 `[UserSetting]` declares a setting your client code reads with `ctx.Settings.Get<T>(name)`. An attribute without a
 `Default` only names a setting declared elsewhere (a second property that reads the same one). Simulation code reads a
-setting through such a property, never by its name (the shipped mods' simulation assemblies are built with the error
-`SADK1003` for a read by name).
+setting through such a property, never by its name: the SDK builds your simulation assembly with the game's analyzers
+(`sdk/analyzers/Sadk.Analyzers.dll`), which make a read by name the error `SADK1003`, and the game runs them over a source
+mod's simulation part too. Client code may read by name (`ctx.Settings`). A deprecated name of the surface is the
+warning its `[Obsolete]` carries (`SADK0005` for the old slot attributes such as `[Named]`).
 
 ```csharp
 [OptionsSection("vikings", Title = "!vikings.options", Tab = "game")]          // where the options show them
@@ -2187,8 +2191,29 @@ another. A settings stage of your own (a class implementing `ISettingsStage`, ad
 once), `Startup` (read during the data stage and by game rules, named pieces and systems, part of the mod set, the host's
 values win; a change applies the next time the mods load) and `Match` (part of the match: a new match starts with the
 options' value, a network match with the host's, the match keeps it to its end and saves, logs and checksums it:
-read through a `[MatchSetting]` property; a change in the options applies to the next match). A setting is labelled by the text key `!<full name>` from your text
+read through a `[MatchSetting]` property; a change in the options applies to the next match) and `Slot` (a value per
+player slot of the match, see below). A setting is labelled by the text key `!<full name>` from your text
 tables (a choice by `!<full name>.<choice>`), else by its description.
+
+A **slot setting** (`[SlotSetting]`, `SettingScope.Slot`) has a value for each player slot of a match: a handicap, a computer
+player's personality, a start rule per player. Its values are the match set-up's, slot by slot (`MatchSlot.Values`, by the
+setting's full name, as text; `slot.WithValue(name, value)`), and a slot without a value of its own has the default. The
+set-up keeps them in its saves and logs and takes them to every guest of a room; nothing changes them while the match runs.
+A property of a game rule, a named piece, a system or a component's state takes every slot's value, by slot index, when the
+world is made: it is an `IReadOnlyList<T>` of the setting's type. A slot setting is no switch and stands in no options
+section; a match records its values (in the identity and the checksum) only where a slot holds one that is not the default,
+so a match without them keeps the bytes it had. The set-up screens do not show a mod's slot setting yet; the slot list of
+`core.game.match` carries values (`slots=human:bavarians;vikings.handicap=80,computer:scots`), and a mod or a map's code
+that builds a `MatchSetup` sets them on its slots.
+
+```csharp
+[SimSystem("vikings.handicap", After = "core.game.village")]
+public sealed class Handicap : SimSystem
+{
+    [SlotSetting("handicap", Default = 100, Min = 25, Max = 200, Description = "Production in percent")]
+    public IReadOnlyList<int> Percent { get; set; } = Array.Empty<int>();      // Percent[slot]
+}
+```
 
 A setting of type bool also switches a piece of your simulation code on and off: `Setting` on a game rule
 (`[SlotImplementation(Setting = …)]`), on any named implementation (a placement rule, a work behaviour, a component type, a carrier's
@@ -2207,6 +2232,9 @@ section and is not in the match's record. A rule's or a named implementation's n
 | recorded | the startup settings and the layers, pieces and systems that are in | the match's layers, pieces (with their values) and systems, and the match settings, in the save and the log |
 | network | part of the mod set, which the join compares | the host's values go to every peer |
 
+A slot setting's property is decided as a match setting's (for each match, when its world is made); its values travel with
+the set-up rather than with the match settings.
+
 The join of a network match compares the mod sets, not anyone's match options: two machines whose options hold other
 values of your match settings may play together, both with the host's. A match with every match-switched layer, piece and
 system of your mod off checksums as the original's (a match setting a system's property reads enters the checksum by its
@@ -2221,19 +2249,25 @@ note. Sections stand in the order they are inserted (the engine's first, then th
 bindings come last). A section that names no tab, or one no loaded mod adds, goes onto a tab of your own under your mod's
 title, and so do settings declared before any `Section`. Every section is always shown; `Unlisted()` keeps the settings
 after it stored but out of the options. A match setting's control sets the value
-the next match starts with (the match settings stand under a note that says so); a running match keeps its own.
+the next match starts with (the match settings stand under a note that says so); a running match keeps its own. By
+attribute the same: `[OptionsTab(id, Title = …)]` adds a tab, `[OptionsSection(id, Title = …, Tab = …)]` a section, a
+setting's `Section` names its section and `Unlisted = true` keeps it out of the options (the base game declares its own
+settings this way: `CoreGameSettings`, `MainMenuSettings`, `EditorSettings`).
 
 ```csharp
-public sealed class VikingsSettings : ISettingsStage               // ctx.AddSettingsStage(new VikingsSettings()) in OnLoad
-{
-    public void Declare(ModSettings s)
-    {
-        s.Tab("vikings.sagas", "!vikings.sagas");                  // a tab of your own; other mods may add sections to it
-        s.Section("sagas", tab: "vikings.sagas");
-        s.Bool("skaldVoices", true, SettingScope.User, "Skalds sing the sagas");
-    }
-}
+[OptionsTab("vikings.sagas", Title = "!vikings.sagas")]           // a tab of your own; other mods may add sections to it
+[OptionsSection("sagas", Tab = "vikings.sagas")]
+[UserSetting("skaldVoices", Default = true, Section = "sagas", Description = "Skalds sing the sagas")]
+[UserSetting("lastSaga", Default = "", Unlisted = true)]           // stored, read by your own screens
+public static class VikingsSettings;
 ```
+
+core.game's options panel shows each setting by a **control kind**: a switch, a list (an enum, choices, offered numbers), a
+range (a slider with its typed value) or a free text, chosen by what the setting is. A kind of your own
+(`OptionsControlKind`: `Shows(item)` says which settings it takes, `Element(item)` makes its layout element from the options
+layout's templates, `Bind(control, item, value)` binds the built control) registered on `OptionsControlKinds.Registry` is
+tried before them: `ctx.Register(OptionsControlKinds.Registry, "vikings.runes", new RuneControl())`. The engine's sections
+an options item names (`RenderSettings.Shadows`) are registered in `EngineOptions.Sections` (`SettingsSections`).
 
 ### Your own node types
 
@@ -3188,6 +3222,8 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `MinimapSymbolsQuestion` (since 0.3), `MinimapSymbolsShown` (since 0.3), `MinimapWorldSymbol` (since 0.3)
 - `Core.Game.Rendering.Objects`: `IObjectPlaces`, `MapObjectRecord`, `ObjectLayer.Hide` (since 0.3),
   `ObjectLayer.NearFade`, `ObjectLayer.Records`, `ObjectVisual.Bounds`
+- `Core.Game.Rendering.Options`: `OptionsControlKind` (since 0.4), `OptionsControlKinds` (since 0.4),
+  `OptionsItem` (since 0.4), `OptionsValue` (since 0.4)
 - `Core.Game.Rendering.Panels`: `ArrangementEntry` (since 0.3), `ArrangementGroup` (since 0.3),
   `PlayerSettingsQuestion` (since 0.3), `PlayerSettingsShown` (since 0.3)
 - `Core.Game.Rendering.Particles`: `IEffectHandle`, `IMovieHandle`, `IParticles`
@@ -3410,15 +3446,18 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ModSettings.GetMatchDefault` (since 0.3), `ModSettings.Has`, `ModSettings.Int`,
   `ModSettings.MatchDefault` (since 0.3), `ModSettings.Section`, `ModSettings.Set`, `ModSettings.String`,
   `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`, `NamedRegistry<T>`,
-  `OptionsSectionAttribute` (since 0.4), `Registrar` (since 0.4), `Registry<T>` (since 0.4),
-  `RegistryEntry<T>` (since 0.4), `RegistryEntryAttribute` (since 0.4), `RegistryKey<T>` (since 0.4),
-  `RegistrySet` (since 0.4), `RegistryTie` (since 0.4), `ScopeService<TScope>` (since 0.4),
-  `ServiceContainer` (since 0.4), `SetHandover` (since 0.3), `SettingScope`, `UserSettingAttribute` (since 0.4)
+  `OptionsSectionAttribute` (since 0.4), `OptionsTabAttribute` (since 0.4), `Registrar` (since 0.4),
+  `Registry<T>` (since 0.4), `RegistryEntry<T>` (since 0.4), `RegistryEntryAttribute` (since 0.4),
+  `RegistryKey<T>` (since 0.4), `RegistrySet` (since 0.4), `RegistryTie` (since 0.4),
+  `ScopeService<TScope>` (since 0.4), `ServiceContainer` (since 0.4), `SetHandover` (since 0.3), `SettingScope`,
+  `UserSettingAttribute` (since 0.4)
 - `Sadk.Engine.Registry`: `AttachedSection`, `CanonicalNameAttribute`, `Def`, `DefList<T>`, `DefSection`, `Freezable`,
   `IDefCollection`, `IDefMap`, `OmitWhenEmptyAttribute`, `PresentationAttribute`, `Ref`, `Ref<T>`,
   `RefMap<TKey, TValue>`, `Registry`, `RegistryEntry`, `RegistryException`, `RegistryIgnoreAttribute`, `RegistryKind`,
   `ValidationContext`
-- `Sadk.Engine.Settings`: `SettingDescriptor` (since 0.4)
+- `Sadk.Engine.Settings`: `SettingAttribute` (since 0.4), `SettingDescriptor` (since 0.4), `SettingInfo` (since 0.4),
+  `SettingsSchema` (since 0.4), `SettingsSection` (since 0.4), `SettingsSectionAttribute` (since 0.4),
+  `SettingsSectionEntry` (since 0.4), `SettingsSections` (since 0.4)
 - `Sadk.Engine.Simulation`: `ActionTimerStarted`, `AddReason`, `BuildOrderAttribute`, `BuildingAdded`,
   `BuildingBuffState`, `BuildingCompleted`, `BuildingRemoved`, `BuildingRenderInputs` (since 0.3),
   `BuildingRenderInputsChanged` (since 0.3), `BuildingRequest`, `BuildingStockChanged`,
@@ -3461,9 +3500,9 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ShipRenderInputsChanged` (since 0.3), `ShipRouteServedChanged` (since 0.3), `SimBinaryReader` (since 0.3),
   `SimBinaryWriter` (since 0.3), `SimEvent`, `SimRandom`, `SimSystem`, `SimSystemAttribute`,
   `SiteStockChanged` (since 0.3), `SlotAttribute` (since 0.4), `SlotImplementationAttribute` (since 0.4),
-  `SlotKind` (since 0.3), `SlotKinds` (since 0.3), `SlotUseSite` (since 0.4), `SlotUses` (since 0.4),
-  `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`, `SpawnTriggered`,
-  `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`, `StartupSettingAttribute`,
+  `SlotKind` (since 0.3), `SlotKinds` (since 0.3), `SlotSettingAttribute` (since 0.4), `SlotUseSite` (since 0.4),
+  `SlotUses` (since 0.4), `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SoldierPromoted`, `SoldierTrained`,
+  `SpawnTriggered`, `SpeedChanged`, `StackedPiece<TSelf, TContract>`, `StackedRule<TRule>`, `StartupSettingAttribute`,
   `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`,
   `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`,
   `WorkBehaviourTraits`, `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`,
@@ -3498,7 +3537,7 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `WorldRenderer.CameraProcessPriority`, `WorldRenderer.Focus`, `WorldRenderer.Preparing`,
   `WorldRenderer.ReferenceEyeDistance`, `WorldRenderer.Services`, `WorldRenderer.SetView`,
   `WorldRenderer.Warmup` (since 0.3), `WorldServices` (since 0.4)
-- `Sadk.Presentation.Settings`: `InputActions.Declare`, `InputActions.Remove`
+- `Sadk.Presentation.Settings`: `EngineOptions.Sections` (since 0.4), `InputActions.Declare`, `InputActions.Remove`
 - `Sadk.Presentation.Simulation`: `SimDriver.Hold` (since 0.3)
 - `Sadk.Presentation.Ui`: `CursorMode`, `CursorState`, `GoodSlot`, `IPreparingView` (since 0.3), `UiCursor`,
   `UiCursorDef`, `UiCursors`, `UiGoodButton.SetIndicator`, `UiGoodButton.Shows`, `UiRadialMenu`, `UiTextBlock`,

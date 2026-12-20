@@ -76,7 +76,7 @@ test, and no handover costs more as the world grows.
 | M7 | **Attached state** (components, mod states, grid layers) | keep state on anything that exists | components and mod states built (api-13, api-14); grid layers [TODO] (api-15) |
 | M8 | **Records, questions and the grid mirror** (the read model) | read the game from the main thread; stream its own state | built by pattern 3; the doors for mods [TODO] (§5) |
 | M9 | **Commands** | add a player action, or wrap one | built; ownership as a declaration and one wire form [TODO] |
-| M10 | **Settings** (one declaration, one descriptor) | make a value a startup, match or user choice | built (api-10 in part); the slot scope [TODO] |
+| M10 | **Settings** (one declaration, one descriptor) | make a value a startup, match, slot or user choice | built (api-10 in part) |
 | M11 | **Presentation registries and services** (scoped, owned) | add, replace or wrap a presentation part | built (api-11, api-12) |
 | M12 | **Layouts, widgets, intents and looks** | change or add UI elements and how kinds of things look | layouts and intents built; widget kinds in part; looks [TODO] |
 | M13 | **Lifecycle and packaging** | load, get ready, unload; ship code, data and assets | built (api-9); one `Mod.props` [TODO] (api-43) |
@@ -313,20 +313,25 @@ ticks (`Sadk.Session/SimHost.cs`, `Submit`).
 ### M10. Settings
 
 **Built** [implemented, 2529c606; mods.md §6.2]. A setting is declared once, by its attribute on the property that reads
-it: `ModSettingAttribute` and its kinds `[StartupSetting]`, `[MatchSetting]`, `[UserSetting]`, with `[OptionsSection]` for
-its place in the options. One descriptor (`SettingDescriptor`, `Sadk.Engine/Settings/SettingDescriptor.cs`) and one codec
-(`SettingValue`) stand behind the engine's sections and the mods' settings. Rules, pieces and systems take their setting
-properties' values per match. The analyzer SADK1003 forbids reading a setting by its name in simulation assemblies
-(`src/Sadk.Analyzers/SettingReadAnalyzer.cs`).
+it: `ModSettingAttribute` and its kinds `[StartupSetting]`, `[MatchSetting]`, `[SlotSetting]`, `[UserSetting]`, with
+`[OptionsSection]` for its place in the options. One descriptor (`SettingDescriptor`, `Sadk.Engine/Settings/SettingDescriptor.cs`)
+and one codec (`SettingValue`) stand behind the engine's sections and the mods' settings. Rules, pieces and systems take their
+setting properties' values per match. The analyzer SADK1003 forbids reading a setting by its name in simulation code (the
+SDK's `analyzers/` carries it to mods built outside the repository and the game runs it over source parts, 0.4.0)
+(`src/Sadk.Analyzers/SettingReadAnalyzer.cs`). A component state's setting properties take the match's values when its
+type makes it (`SimulationCatalog.StateParameters`) [implemented, 0.4.0]. The **slot scope** (mod-surface.md P18) [implemented, 0.4.0]: a value per
+player slot, the set-up's (`MatchSlot.Values`, set-up form 8 only when a slot holds one), taken by a property as an
+`IReadOnlyList<T>` by slot, carried with the room's set-up to its guests, in the identity and the checksum only where a slot
+holds a value that is not the default (`MatchSettings.SlotRecord`). The settings sections are a registry
+(`SettingsSections`, the engine's in `EngineOptions.Sections`) and core.game's options panel shows typed items by registrable
+control kinds (`OptionsItem`, `OptionsControlKinds.Registry`); core.game, core.mainmenu and core.mapeditor declare their user
+settings by attribute (`[OptionsTab]`, `Unlisted`), their options plan byte-equal (`SettingsDumpTests`) [implemented, 0.4.0].
 
 **[TODO]** (`docs/known-bugs.md` "One settings model: what is left").
-- The **slot scope** (mod-surface.md P18): a value per player slot (`MatchSlot.Values`), carried from host to joiners, a
-  column in the free game and the room; `SettingScope` has `Startup`, `Match` and `User` today.
-- The engine's sections registered as a mod's are; typed options items bound to a descriptor; setting properties on
-  components.
-- The analyzer in the SDK's `analyzers/` for mods built outside the repository (today the repository's mods get it
-  through `src/Mods/Mod.props`).
-- core.game's, core.mainmenu's and core.mapeditor's own user settings still declared by settings stages.
+- The slot scope's column in the free game and the room; a room that builds its set-up from the session's slots
+  (`BuildRoomSetup`) carries no slot values.
+- A settings section a mod registers is neither stored nor placed; the engine's own options screen builds its mod rows by
+  type.
 
 ### M11. Presentation registries and services
 
@@ -826,7 +831,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-7 | B | generic slot-use check; base names out of the engine | M | api-5 | done, e7a44760 (with the spelling of decision 1) |
 | api-8 | B | systems: settings, periods, lifecycle, capabilities | M | api-5 | partly: `Every`, `[Capability]` 2cbe54e0, settings 2529c606; left `OnWorldDropped`, core.game's own counters and services by type (M4) |
 | api-9 | B | mod lifecycle and services | M | — | done, 2529c606 |
-| api-10 | B | one settings model | L | api-5 | partly, 2529c606; left the slot scope, engine sections, typed items, settings on components, the SDK's analyzer (M10) |
+| api-10 | B | one settings model | L | api-5 | partly, 2529c606, the slot scope, settings on component states, the sections registry, typed options items, the base game's settings by attribute and the analyzer in the SDK 0.4.0; left the slot column in the set-up screens, a room built from the session's slots, a mod's own settings section, the engine screen's rows (M10) |
 | api-11 | B | one presentation registry with scopes and owners | L | — | done, 39f92e88; the remaining statics in M11 |
 | api-12 | B | service containers; presentation slots | M | api-5, api-11 | partly, 39f92e88: services done; presentation slots open, no user |
 | api-13 | C | components on every entity, player and the world | L | api-4 | done, 72621dd0; components on screen in §5.6 |

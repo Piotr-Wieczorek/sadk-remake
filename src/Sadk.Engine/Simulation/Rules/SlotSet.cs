@@ -30,9 +30,9 @@ internal sealed class SlotSet
         ConstructorInfo? Replaces, object? BasePiece, string? Switch, IReadOnlyList<RuleParameter> Parameters)
     {
         /// <summary>
-        /// Whether a match setting decides the class: its switch, or a parameter.
+        /// Whether the match decides the class: its switch, or a parameter of a match or a slot setting.
         /// </summary>
-        public bool MatchBound => Switch is not null || Parameters.Any(p => p.Scope == SettingScope.Match);
+        public bool MatchBound => Switch is not null || Parameters.Any(p => p.MatchBound);
 
         public (string, string) Slot => (Registry, Name);
     }
@@ -64,7 +64,7 @@ internal sealed class SlotSet
             boundSlots.Add(l.Slot);
             if (l.Switch is { } s) bound.Add(s);
             foreach (var p in l.Parameters)
-                if (p.Scope == SettingScope.Match) bound.Add(p.Setting);
+                if (p.MatchBound) bound.Add(p.Setting);
         }
         MatchBound = bound;
         foreach (var m in made)
@@ -90,7 +90,7 @@ internal sealed class SlotSet
     public MatchSettings Values { get; }
 
     /// <summary>
-    /// The match settings that the classes read as switches or parameters (full names).
+    /// The match and slot settings that the classes read as switches or parameters (full names).
     /// </summary>
     public IReadOnlySet<string> MatchBound { get; }
 

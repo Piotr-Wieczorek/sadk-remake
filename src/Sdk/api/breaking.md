@@ -9,6 +9,60 @@ minor while the game is 0.x (`docs/development.md` "Versions"); a member to be r
 
 ## 0.4.0
 
+**The slot scope of settings** (`[SlotSetting]`, `SettingScope.Slot`, `MatchSlot.Values`, docs/remake/mods.md §6.2; no line of
+the marked surface removed, a mod built against 0.3 compiles unchanged).
+
+- Added: `SettingScope.Slot` (appended after `User`), `SlotSettingAttribute`, `MatchSlot.Values` and `MatchSlot.WithValue`,
+  `MatchSettings.SlotDeclarations`, `.SlotValue`, `.SlotValues`, `.SlotRecord`.
+- Behaviour, no line changed: two `MatchSlot`s are equal when their `Values` hold the same entries too (a record's equality
+  compared the dictionary by reference); `MatchSetup.FormatVersion` is 8, and a set-up whose slots hold a value writes form 8
+  (one without writes the form and bytes it wrote before).
+- Behaviour, no line changed: `ModSettings.Get`, `Value` and `Set` refuse a slot setting, as `Get` refuses a match setting
+  (its values are each set-up's); `SetValues` leaves a stored value of one out.
+- Behaviour, no line changed: a `ComponentState` class's `[StartupSetting]`, `[MatchSetting]` and `[SlotSetting]` properties
+  take the match's values on every state its type makes; a mod whose state class names a setting nobody declares no longer
+  loads (before, the attribute was ignored there).
+
+Release note: a setting may have a value per player slot (`[SlotSetting]`): its values are the match set-up's, a property
+takes them as an `IReadOnlyList<T>` by slot, and a set-up without them keeps its bytes.
+
+**The game's analyzers in the SDK** (`sdk/analyzers/Sadk.Analyzers.dll`, docs/remake/mods.md §6.2; no line of the marked
+surface changed).
+
+- Behaviour, no line changed: a mod built with the SDK's `Mod.props` gets the analyzers: a simulation assembly that reads a
+  setting by its name (`ModSettings.Get`, `Value`, `GetMatchDefault`, `MatchDefault`, `NextValue`, `MatchSettings.Get`,
+  `Value`) no longer builds (error SADK1003); take the setting as a `[StartupSetting]`, `[MatchSetting]` or `[SlotSetting]`
+  property. The game runs the same analyzers over a source mod's simulation part, which then no longer loads. Client code
+  is not checked. The open-by-default rule (SADK1001) checks only core.game's own projects.
+
+Release note: a mod's simulation code that reads a setting by its name is now an error (SADK1003) when built with the SDK
+and when loaded as source.
+
+**The base game's settings by attribute, the settings sections as a registry, typed options items** (`[OptionsTab]`,
+`ModSettingAttribute.Unlisted`, `SettingsSections`, `OptionsItem`, `OptionsControlKinds`, docs/remake/mods.md §6.2; the
+options plan and every declaration as before, `SettingsDumpTests`).
+
+- Removed: `System.Void Core.Game.Rendering.CoreGameSettings.Declare(Sadk.Engine.Mods.ModSettings s)`,
+  `System.Void Core.MainMenu.MainMenuSettings.Declare(Sadk.Engine.Mods.ModSettings s)`,
+  `System.Void Core.MapEditor.EditorSettings.Declare(Sadk.Engine.Mods.ModSettings s)`, and the interface of
+  `type sealed class Core.MapEditor.EditorSettings : Sadk.Engine.Mods.ISettingsStage`: the three classes declare their settings
+  by attributes (core.game's, core.mainmenu's and core.mapeditor's code is read as any mod's), so they are no settings stage.
+  Replacement: nothing to call; a tool or a test without a mod set declares them with `CoreGameSettings.DeclareAll(s)` and
+  `EditorSettings.DeclareAll(s)` (core.game's, core.mapeditor's), or `s.DeclareMod("core.mainmenu", new[] { typeof(MainMenuSettings) })`.
+  `MainMenuSettings` is a static class.
+- Added: `OptionsTabAttribute` (a tab by attribute), `ModSettingAttribute.Unlisted`; `SettingsSections`, `SettingsSectionEntry`
+  and `EngineOptions.Sections` (the registered sections with their owner and control prefix); the section model
+  `SettingsSection`, `SettingsSectionAttribute`, `SettingAttribute`, `SettingsSchema`, `SettingInfo` marked (unchanged);
+  core.game's `OptionsItem`, `OptionsValue`, `OptionsControlKind`, `OptionsControlKinds` (`Registry`, `Base`, `Of`).
+- Unmarked, changed: `EngineOptions.Sections` was the list of section types and is the registry; `OptionsLayout.Generic`,
+  `.ModElement`, `.ModSlider` and `.ControlPrefixes` are gone (`OptionsLayout.Element(item)`, `OptionsItem.OfEngine`, `.OfMod`,
+  `SettingsSectionEntry.ControlPrefix`), and `OptionsLayout.SliderOf`, `.SliderValue`, `.SettingValue` take a
+  `SettingDescriptor`.
+- Behaviour, no line changed: `ModSettings.DeclareMod` declares every class's `[OptionsTab]` before the sections.
+
+Release note: a mod adds an options tab by attribute and shows its settings by a control kind of its own
+(`OptionsControlKinds.Registry`).
+
 **The HUD's services, the in-game menu and the typed commands as registries** (`HudFrame.Services`, `GameMenu`,
 `TypedCommands`, docs/remake/mods.md §14.5; no line of the marked surface removed, a mod built against 0.3 compiles
 unchanged unless it used the unmarked classes below).

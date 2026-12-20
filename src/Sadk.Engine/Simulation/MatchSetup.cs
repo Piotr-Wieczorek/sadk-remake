@@ -35,7 +35,40 @@ public static class SlotKinds
 /// </summary>
 [ModApi(Since = "0.3")]
 public sealed record MatchSlot(SlotKind Kind = SlotKind.Closed, int Tribe = -1, int Colour = 0, int Team = -1, int AiLevel = 0,
-    string Name = "<invalid>");
+    string Name = "<invalid>")
+{
+    /// <summary>
+    /// The values of the mod set's slot settings for this slot (<see cref="Mods.SettingScope.Slot"/>, mod-surface.md P18), by the
+    /// setting's full name, as text (<see cref="Settings.SettingValue.Format"/>); a setting the slot has no value for has its
+    /// declared default (<see cref="MatchSettings.SlotValue"/>). A remake addition, empty for every slot of the original's set-ups:
+    /// a set-up writes them only when a slot holds one (<see cref="MatchSetup.Form"/> 8), so a set-up without them keeps its bytes.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IReadOnlyDictionary<string, string> Values { get; init; } = NoValues;
+
+    static readonly IReadOnlyDictionary<string, string> NoValues = new SortedDictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// This slot with the slot setting <paramref name="name"/> (its full name) at <paramref name="value"/>, as text; null takes
+    /// the slot's own value away, so it has the declared default.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public MatchSlot WithValue(string name, string? value)
+    {
+        var values = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (k, v) in Values) values[k] = v;
+        if (value is null) values.Remove(name);
+        else values[name] = value;
+        return this with { Values = values };
+    }
+
+    public bool Equals(MatchSlot? other) =>
+        other is not null && Kind == other.Kind && Tribe == other.Tribe && Colour == other.Colour && Team == other.Team
+        && AiLevel == other.AiLevel && Name == other.Name && Values.Count == other.Values.Count
+        && Values.All(v => other.Values.TryGetValue(v.Key, out var o) && o == v.Value);
+
+    public override int GetHashCode() => HashCode.Combine(Kind, Tribe, Colour, Team, AiLevel, Name, Values.Count);
+}
 
 /// <summary>
 /// A map package the world is built from: its logical path and the content hash of its manifest (assets.md §7), so a
@@ -176,14 +209,15 @@ public sealed record MatchSetup
     /// <summary>
     /// The newest version of <see cref="Write"/>'s form.
     /// </summary>
-    public static int FormatVersion => 7;
+    public static int FormatVersion => 8;
 
     /// <summary>
-    /// The version of the form <see cref="Write"/> writes this setup in: 7 for a match with a seed of its own
-    /// (<see cref="MatchSeed"/>), 6 for a match with the map's C# script (<see cref="RunsMapScript"/>), else 5, whose bytes are what
-    /// they were before either. What stores a setup stores this beside it.
+    /// The version of the form <see cref="Write"/> writes this setup in: 8 when a slot holds a value of a slot setting
+    /// (<see cref="MatchSlot.Values"/>), 7 for a match with a seed of its own (<see cref="MatchSeed"/>), 6 for a match with the
+    /// map's C# script (<see cref="RunsMapScript"/>), else 5, whose bytes are what they were before any of them. What stores a
+    /// setup stores this beside it.
     /// </summary>
-    public int Form => MatchSeed != 0 ? 7 : RunsMapScript ? 6 : 5;
+    public int Form => Slots.Any(s => s.Values.Count > 0) ? 8 : MatchSeed != 0 ? 7 : RunsMapScript ? 6 : 5;
 
     public void Write(SimBinaryWriter w)
     {
@@ -216,14 +250,26 @@ public sealed record MatchSetup
         w.VarUInt((ulong)GodPlayers.Count);
         foreach (var p in GodPlayers) w.VarInt(p);
         w.String(Victory);
-        if (Form >= 6) w.Bool(RunsMapScript);
-        if (Form >= 7) w.UInt32(MatchSeed);
+        int form = Form;
+        if (form >= 6) w.Bool(RunsMapScript);
+        if (form >= 7) w.UInt32(MatchSeed);
+        if (form >= 8)
+            foreach (var s in Slots)
+            {
+                w.VarUInt((ulong)s.Values.Count);
+                foreach (var (name, value) in s.Values.OrderBy(v => v.Key, StringComparer.Ordinal))
+                {
+                    w.String(name);
+                    w.String(value);
+                }
+            }
     }
 
     /// <summary>
     /// Reads a setup written in <c>version</c>'s form (1: seed, net tick length and players only; 2: without
     /// <see cref="Network"/>, an offline session; 3: without <see cref="GodPlayers"/>, none; 4: without <see cref="Victory"/>,
-    /// none; 5: without <see cref="RunsMapScript"/>, false; 6: without <see cref="MatchSeed"/>, 0).
+    /// none; 5: without <see cref="RunsMapScript"/>, false; 6: without <see cref="MatchSeed"/>, 0; 7: without the slots'
+    /// <see cref="MatchSlot.Values"/>, none).
     /// </summary>
     public static MatchSetup Read(SimBinaryReader r, int version = 5)
     {
@@ -250,6 +296,17 @@ public sealed record MatchSetup
         string? victory = version >= 5 ? r.String() : null;
         bool script = version >= 6 && r.Bool();
         uint matchSeed = version >= 7 ? r.UInt32() : 0;
+        if (version >= 8)
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var values = new SortedDictionary<string, string>(StringComparer.Ordinal);
+                for (int n = r.Count(2); n > 0; n--)
+                {
+                    var name = r.String() ?? "";
+                    values[name] = r.String() ?? "";
+                }
+                if (values.Count > 0) slots[i] = slots[i] with { Values = values };
+            }
         return setup with
         {
             Map = map, MapType = mapType, StartResources = resources, RevealMap = reveal, WinCondition = win, GameSeed = gameSeed,

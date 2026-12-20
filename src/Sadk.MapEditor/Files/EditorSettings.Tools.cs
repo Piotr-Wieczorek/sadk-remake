@@ -4,6 +4,7 @@ using Sadk.Engine.Mods;
 
 namespace Core.MapEditor;
 
+[UserSetting(EditorSettings.Choices, Default = "", Unlisted = true, Order = 10, Description = "The editor's view and tool choices")]
 public sealed partial class EditorSettings
 {
     /// <summary>
@@ -11,9 +12,6 @@ public sealed partial class EditorSettings
     /// View menu's overlays and regions and every mode's options, one <c>key=value</c> line each.
     /// </summary>
     public const string Choices = "core.mapeditor.tools";
-
-    partial void DeclareTools(ModSettings s, SettingScope scope) =>
-        s.String(Choices, "", scope, "The editor's view and tool choices");
 
     /// <summary>
     /// The choices kept in the open editor's <see cref="EditorContext.Memory"/> (map-editor.md §2, "The user's choices"): the

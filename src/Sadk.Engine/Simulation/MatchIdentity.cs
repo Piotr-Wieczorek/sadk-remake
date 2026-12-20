@@ -21,12 +21,13 @@ namespace Sadk.Engine.Simulation;
 public sealed record MatchIdentity
 {
     /// <summary>
-    /// The newest form <see cref="Write"/> writes: 5 with <see cref="MapScript"/>, 4 with <see cref="ContentHashes"/> or <see cref="Patches"/> (neither empty), 3
-    /// with <see cref="EngineVersion"/> or <see cref="MatchSettings"/>, 2 with <see cref="Named"/> alone; without any of them,
-    /// form 1, which ends after the startup settings. The base game alone has neither part of form 4 and writes form 3, its
-    /// bytes as before those parts existed.
+    /// The newest form <see cref="Write"/> writes: 6 with <see cref="SlotSettings"/>, 5 with <see cref="MapScript"/>, 4 with
+    /// <see cref="ContentHashes"/> or <see cref="Patches"/> (neither empty), 3 with <see cref="EngineVersion"/> or
+    /// <see cref="MatchSettings"/>, 2 with <see cref="Named"/> alone; without any of them, form 1, which ends after the startup
+    /// settings. The base game alone has none of the parts of form 4 and later and writes form 3, its bytes as before those parts
+    /// existed.
     /// </summary>
-    public const int FormatVersion = 5;
+    public const int FormatVersion = 6;
 
     /// <summary>
     /// The registry checksum of the mod set; empty when not recorded.
@@ -95,6 +96,13 @@ public sealed record MatchIdentity
     public string? MapScript { get; init; }
 
     /// <summary>
+    /// The slot settings' values the match ran with that are not their defaults, as slot, setting and value, by slot, then name
+    /// (<see cref="Simulation.MatchSettings.SlotRecord"/>: the set-up's <see cref="MatchSlot.Values"/>, which the save and the log
+    /// keep with their set-up); null when every slot held the defaults, which a file of before form 6 cannot have.
+    /// </summary>
+    public IReadOnlyList<(int Slot, string Name, string Value)>? SlotSettings { get; init; }
+
+    /// <summary>
     /// The <see cref="Patches"/> part of a patch list: null for none (so the identity keeps the form without it), else each
     /// patch's target, owner and kind in the list's order.
     /// </summary>
@@ -146,12 +154,12 @@ public sealed record MatchIdentity
     /// The identity in the simulation's binary form: the form version, the registry checksum, then each part as its count plus
     /// one (0: not recorded) and its entries as strings; <see cref="Named"/> from form 2 on, <see cref="EngineVersion"/> and
     /// <see cref="MatchSettings"/> from form 3 on, <see cref="ContentHashes"/> and <see cref="Patches"/> (target, owner, kind)
-    /// from form 4 on, which is written only when one of them has an entry, <see cref="MapScript"/> in form 5, written only with
-    /// one (<see cref="FormatVersion"/>).
+    /// from form 4 on, which is written only when one of them has an entry, <see cref="MapScript"/> from form 5 on, written only
+    /// with one, and <see cref="SlotSettings"/> (slot, name, value) in form 6, written only with an entry (<see cref="FormatVersion"/>).
     /// </summary>
     public void Write(SimBinaryWriter w)
     {
-        uint form = MapScript is not null ? 5u : ContentHashes is { Count: > 0 } || Patches is { Count: > 0 } ? 4u
+        uint form = SlotSettings is { Count: > 0 } ? 6u : MapScript is not null ? 5u : ContentHashes is { Count: > 0 } || Patches is { Count: > 0 } ? 4u
             : EngineVersion.Length > 0 || MatchSettings is not null ? 3u : Named is not null ? 2u : 1u;
         w.VarUInt(form);
         w.String(RegistryChecksum);
@@ -186,6 +194,11 @@ public sealed record MatchIdentity
             }
         }
         if (form >= 5) w.String(MapScript);
+        if (form >= 6)
+        {
+            w.VarUInt((ulong)SlotSettings!.Count + 1);
+            foreach (var (slot, name, value) in SlotSettings) { w.VarInt(slot); w.String(name); w.String(value); }
+        }
     }
 
     /// <summary>
@@ -222,11 +235,17 @@ public sealed record MatchIdentity
             for (int i = 0; i < patchCount; i++) patches.Add((r.String() ?? "", r.String() ?? "", r.String() ?? ""));
         }
         var script = version >= 5 ? r.String() : null;
+        List<(int, string, string)>? slotSettings = null;
+        if (version >= 6 && Present(r) is int slotCount)
+        {
+            slotSettings = new(slotCount);
+            for (int i = 0; i < slotCount; i++) slotSettings.Add(((int)r.VarInt(), r.String() ?? "", r.String() ?? ""));
+        }
         return new MatchIdentity
         {
             RegistryChecksum = checksum, Mods = mods, Systems = systems, Rules = rules, StartupSettings = startup, Named = named,
             EngineVersion = engine, MatchSettings = match, ContentHashes = hashes, Patches = patches,
-            MapScript = script,
+            MapScript = script, SlotSettings = slotSettings,
         };
     }
 
@@ -263,7 +282,9 @@ public sealed record MatchIdentity
     /// take the recorded values, <see cref="World.MatchSettings"/>) and the content hash of each mod both record one for. The
     /// patches on simulation code are compared whether recorded or not (a missing part is none): a match patched otherwise than
     /// it was recorded runs other code. The map's C# script is compared when both ran one: that a match goes on without its script
-    /// is the world's to say (<see cref="World.BuildWarnings"/>).
+    /// is the world's to say (<see cref="World.BuildWarnings"/>). The slot settings' values are compared when both record them: a
+    /// load and a replay take them from their set-up, and a name the running set does not declare the world names
+    /// (<see cref="World.BuildWarnings"/>).
     /// <paramref name="what"/> names the record ("the save", "the log").
     /// </summary>
     public IReadOnlyList<string> Compare(MatchIdentity current, string what)
@@ -306,6 +327,8 @@ public sealed record MatchIdentity
             warnings.Add($"{what} ran with the simulation patches {PatchList(patched)}; this mod set's are {PatchList(patching)}");
         if (MapScript is { } ran && current.MapScript is { } runs && ran != runs)
             warnings.Add($"{what} ran with another C# script of the map ({Short(ran)}…); the map's is {Short(runs)}… now");
+        if (SlotSettings is { } slots && current.SlotSettings is { } taken && !slots.SequenceEqual(taken))
+            warnings.Add($"{what} ran with the slot settings {SlotList(slots)}; this match has {SlotList(taken)}");
         return warnings;
     }
 
@@ -327,6 +350,9 @@ public sealed record MatchIdentity
         }
         return changed;
     }
+
+    static string SlotList(IReadOnlyList<(int Slot, string Name, string Value)> values) =>
+        values.Count == 0 ? "none" : string.Join(", ", values.Select(v => $"{v.Slot}:{v.Name}={v.Value}"));
 
     static string PatchList(IReadOnlyList<(string Target, string Owner, string Kind)> patches) =>
         patches.Count == 0 ? "none" : string.Join(", ", patches.Select(p => $"{p.Owner}: {p.Kind} {p.Target}"));

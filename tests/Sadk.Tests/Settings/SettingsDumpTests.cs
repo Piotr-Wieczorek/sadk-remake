@@ -35,16 +35,17 @@ public sealed class SettingsDumpTests
     };
 
     /// <summary>
-    /// The base game's settings: the built-in mods' stages, in their load order.
+    /// The base game's settings: what the built-in mods' code declares by attribute, as the mod set declares it (their whole
+    /// assemblies: core.game's simulation and client, core.mainmenu's, core.mapeditor's), in their load order.
     /// </summary>
     static ModSettings BaseGame()
     {
         var mods = new ModSettings();
         foreach (var (id, title) in new[] { ("core.mainmenu", "Main menu"), ("core.game", "The Settlers: Rise of Cultures"), ("core.mapeditor", "Map editor") })
             mods.SetTitle(id, title);
-        mods.Declare("core.mainmenu", new Core.MainMenu.MainMenuSettings());
-        mods.Declare("core.game", new Core.Game.Rendering.CoreGameSettings());
-        mods.Declare("core.mapeditor", new Core.MapEditor.EditorSettings());
+        mods.DeclareMod("core.mainmenu", new[] { typeof(Core.MainMenu.MainMenuSettings).Assembly });
+        mods.DeclareMod("core.game", new[] { typeof(Core.Game.PlayerTable).Assembly, typeof(Core.Game.Rendering.CoreGameSettings).Assembly });
+        mods.DeclareMod("core.mapeditor", new[] { typeof(Core.MapEditor.EditorSettings).Assembly });
         return mods;
     }
 
@@ -61,7 +62,7 @@ public sealed class SettingsDumpTests
     static IReadOnlyList<string> Dump()
     {
         var lines = new List<string> { "[engine sections]" };
-        foreach (var type in EngineOptions.Sections.Append(typeof(InputSettings)))
+        foreach (var type in EngineOptions.Sections.Entries.Select(e => e.Type).Append(typeof(InputSettings)))
         {
             var schema = SettingsSchema.Of(type);
             foreach (var s in schema.Settings)

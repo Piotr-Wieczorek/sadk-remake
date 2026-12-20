@@ -70,6 +70,13 @@ public abstract class ModSettingAttribute(string name) : Attribute
     public int Order { get; set; }
 
     /// <summary>
+    /// Stored and read as any, but shown in no section of the options (<see cref="ModSettings.Unlisted"/>): a value the mod's
+    /// own screens keep (a dialog's last choice, a list of recent files).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool Unlisted { get; set; }
+
+    /// <summary>
     /// The setting's scope.
     /// </summary>
     public abstract SettingScope Scope { get; }
@@ -88,6 +95,30 @@ public abstract class ModSettingAttribute(string name) : Attribute
 public sealed class UserSettingAttribute(string name) : ModSettingAttribute(name)
 {
     public override SettingScope Scope => SettingScope.User;
+}
+
+/// <summary>
+/// A tab of the mod's own in the options (mods.md §6.2), its id and title, after the engine's tabs and those of the mods loaded
+/// before: any mod may put a section into it by its id (<see cref="OptionsSectionAttribute.Tab"/>). The same as
+/// <see cref="ModSettings.Tab"/> in a stage. A mod's tabs are added before its sections.
+/// <code><![CDATA[
+/// [OptionsTab("vikings.sagas", Title = "!vikings.sagas")]
+/// [OptionsSection("sagas", Tab = "vikings.sagas")]
+/// [UserSetting("skaldVoices", Default = true, Section = "sagas", Description = "Skalds sing the sagas")]
+/// public static class VikingsSettings;
+/// ]]></code>
+/// </summary>
+/// <param name="id">the tab's id</param>
+[ModApi(Since = "0.4")]
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+public sealed class OptionsTabAttribute(string id) : Attribute
+{
+    public string Id { get; } = id;
+
+    /// <summary>
+    /// A text key or a title as it is shown; null: the mod's title.
+    /// </summary>
+    public string? Title { get; set; }
 }
 
 /// <summary>

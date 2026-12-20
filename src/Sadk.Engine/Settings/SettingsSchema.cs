@@ -8,6 +8,7 @@ namespace Sadk.Engine.Settings;
 /// <summary>
 /// One setting of a section, as <see cref="SettingAttribute"/> declares it.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class SettingInfo
 {
     internal SettingInfo(string section, PropertyInfo property, SettingAttribute a, object defaultValue, string textPrefix)
@@ -126,6 +127,7 @@ public sealed class SettingInfo
 /// does not have and reports what it has wrong; writing sets every setting's attribute and leaves every other element and
 /// attribute as it is, so a file written by a newer version keeps what this one does not know.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed class SettingsSchema
 {
     static readonly ConcurrentDictionary<Type, SettingsSchema> cache = new();

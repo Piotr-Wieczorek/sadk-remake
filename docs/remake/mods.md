@@ -176,21 +176,45 @@ A setting is declared once, on the code that reads it [implemented, 0.4.0]: `[St
 `[UserSetting]` (`ModSettingAttribute`) with a `Default` carry the default (whose type is the setting's, on a property the
 property's), the bounds, the choices, the description, the section and an order; on a property of a rule, a piece or a
 system the setting's value is then the property's, on a class it declares a switch or a value the mod reads itself.
-`[OptionsSection(id, Title, Tab)]` places a section. The mod set writes the stage from them: step 4 runs the stages the mod
+`[OptionsTab(id, Title)]` adds a tab, `[OptionsSection(id, Title, Tab)]` places a section, and `Unlisted = true` keeps a
+setting out of the options (stored and read as any). The base game declares its own user settings the same way
+(`CoreGameSettings`, `MainMenuSettings`, `EditorSettings`: attributes on the class, no stage). The mod set writes the stage from them: step 4 runs the stages the mod
 added (`ISettingsStage`, `ctx.AddSettingsStage`: settings declared in code, tabs and sections), then declares what the
 mod's code declares by attribute, the classes in the order of their full names, a class's own before its properties' in
 source order, stably by `Order` (`ModSettings.DeclareMod`); a default of another type than its property's is a load error
 naming the property. An attribute without a default only names a setting declared elsewhere. Simulation code reads a
 setting through such a property, never by its name: the analyzer `SADK1003` (`src/Sadk.Analyzers/SettingReadAnalyzer.cs`)
 makes a call of `ModSettings.Get`/`Value`/`GetMatchDefault`/`MatchDefault`/`NextValue` or `MatchSettings.Get`/`Value` an error
-in a compilation that references the engine and not Godot (core.game's simulation, the shipped mods' simulation
-assemblies; a mod of one assembly with client code is not checked). Three scopes, after Factorio:
+in a compilation that references the engine and not Godot: core.game's simulation, the repository's mods
+(`src/Mods/Mod.props`), every mod built with the SDK (`sdk/analyzers/Sadk.Analyzers.dll` in `sdk/Mod.props`) and a source
+mod's simulation part (the game runs the SDK's analyzers over every part; the open-by-default rule in the same assembly checks
+only a project that sets `SadkOpenByDefault`) [implemented, 0.4.0]. The check is per compilation and that is exact: the
+simulation runs only a mod's simulation code (`SimulationCatalog` reads `LoadedMod.SimulationCode`), which is an assembly
+or a source part without Godot (`ModSet.AddSimulationCode` refuses a simulation assembly that references Godot, a
+simulation part is compiled without it); an assembly with client code, a mod's only one included, holds no code the
+simulation runs, so a check per file or namespace there would find nothing to protect and would flag client code. Four scopes, the first three after Factorio:
 
 | Scope | Meaning | In multiplayer |
 |---|---|---|
 | `startup` | read during the data stage; changes the registry | part of the mod set's identity; the host's values win; changing one needs the data stage again |
 | `match` | read by simulation code at run time (rules, named pieces, systems) | stored in the match, its saves and its command log; set by the host before the match, fixed for the match; every peer takes the host's values, and the join compares the mod set with each match setting at its declared default |
+| `slot` | a value per player slot, read by simulation code at run time like a match setting ([mod-surface.md](mod-surface.md) P18) | the match set-up's (`MatchSlot.Values`): saved and logged with it, carried with it from the host to every peer; fixed for the match |
 | `user` | presentation and input only | local; never read by simulation code |
+
+**The slot scope** [implemented, 0.4.0]. `[SlotSetting]` declares a setting whose values are the match set-up's, slot by slot:
+`MatchSlot.Values` holds a slot's own values by the setting's full name as text, and a slot without one has the declared
+default. A property of a rule, a named piece or a system takes every slot's value as an `IReadOnlyList<T>` of the setting's
+type, by slot index, when the world is made (`MatchSettings.SlotValues`); such a class is made for each world, as one that
+reads a match setting. The profile keeps no value of a slot setting and the options show none: the set-up chooses it. A
+set-up writes the values only when a slot holds one (`MatchSetup.Form` 8), a match records the values that differ from the
+default in its identity (`MatchIdentity.SlotSettings`, form 6) and adds them to its checksum (`MatchSettings.SlotRecord`), and
+a rule's record names none of them; so a set-up, a save, a log and a session description without slot values keep their
+bytes, and an older set-up (forms 1 to 7) reads with none. A value for a setting no mod of the set declares, or one that does
+not fit, is a warning of the world's build, and the slot keeps the default. A room whose description carries the host's
+set-up (`NetSession.Host`) gives its guests the values with it; the slot list of `core.game.match` carries them as
+`;name=value` after a slot's fields (`MatchSetups.ParseSlots`). [TODO] the free game's and the room's slot rows show no
+control for a mod's slot setting, and a room that builds its set-up from the session's slots (`BuildRoomSetup`: the online
+lobby's and the LAN's rooms) carries none (`docs/known-bugs.md`).
 
 A setting's name is `<mod id>.<name>`: a mod declares only in its own namespace (a dotted name that starts with another
 id is refused at its settings stage). `ModSettings.Get`/`Value` read startup and user settings; a match setting read
@@ -228,7 +252,9 @@ placement changes: who owns a setting, where it is stored and its scope stay as 
   mod's user settings first, its startup settings under the startup note.
 - There is no Mods tab. A mod that names no place, or names a tab no loaded mod adds, gets a tab of its own under its
   title [the remake's own default].
-- The API, in the settings stage: `ModSettings.Tab(id, title)` adds a tab; `Section(id, title?, tab?)` opens a
+- By attribute, every class's `[OptionsTab]` first, then every class's `[OptionsSection]`, then the settings; a setting
+  names its section (`Section`), else stands in the mod's own, or in none (`Unlisted`).
+- The API, in a settings stage of code: `ModSettings.Tab(id, title)` adds a tab; `Section(id, title?, tab?)` opens a
   section that the settings declared after it (to the end of the stage) stand in; `Unlisted()` keeps the settings
   after it out of the options (stored and read as any). A section id taken already becomes `<mod id>.<id>`; a tab
   added twice is reported and its sections go to the first.
@@ -239,6 +265,19 @@ placement changes: who owns a setting, where it is stored and its scope stay as 
 - Both options screens are made from the registry: core.game's panel in the original's look (a section named like one
   of the original's groups takes that group's bar and title; tab buttons beyond the template's eight go on along its
   row, 90 apart [the remake's own]) and the engine's own screen without core.game (which has no key bindings).
+- **The settings sections** [implemented, 0.4.0]: an item `<section type>.<property>` names a setting of a section
+  registered in `EngineOptions.Sections` (`SettingsSections`: the object, its owner and the prefix of its controls'
+  names; the engine registers its six, `RenderSettings` .. `UpdateSettings`), and the builder, both screens and the panel
+  find it there, not in a list of types. Where a section is stored is the host's (`GameFolderSettings.Bind`): [TODO] a
+  section a mod registers is shown and changed, but neither stored nor placed by anything yet.
+- **Typed items** [implemented, 0.4.0]: core.game's panel makes each setting an `OptionsItem` (its descriptor, control
+  name, label and a list's values with their texts; `OptionsItem.OfEngine`, `OfMod`) and shows it by the first control
+  kind that takes it (`OptionsControlKinds.Of`): the kinds a mod registers on `OptionsControlKinds.Registry`
+  (`OptionsControlKind`: `Shows`, its layout element made from the options layout's templates, `Bind`), then the base
+  kinds: a switch, a list, a range with its typed value, a free text (a mod's other settings; an engine setting no kind
+  takes is not shown). The panel binds each control by the kind that made it. The original's own controls, the window's
+  size, the screen, the preset, the language, the volumes and the key bindings keep their own elements. [TODO] the
+  engine's own screen (`Sadk.Game` `OptionsScreen`, without core.game) builds its mod rows by the setting's type still.
 
 Declarations are validated: `Choice(...)` and ranged `Int`/`Float`, the attributes' defaults alike; `SetPending`/`NextValue` hold a startup
 setting's next value; `TitleOf` gives the owning mod's title for its own tab and its untitled sections. [implemented
@@ -1360,6 +1399,10 @@ named implementations, the base game's code moves into its base implementation u
   also refuses an unknown name and a name listed twice, on any kind of definition) and creates one
   `ComponentState` (`[ModApi]`: `Tick`, `Save`, `Load`, `WriteChecksum`, `WriteState`) per instance from a
   `ComponentContext` (the world, the entity, the use, the holder); integers and the simulation's random generator only.
+  A state class's setting properties (`[StartupSetting]`, `[MatchSetting]`, `[SlotSetting]`) take the match's values on every
+  state the type makes, as a system's do when its world makes it [implemented, 0.4.0]: the catalog finds them among the set's
+  `ComponentState` classes (`SimulationCatalog.StateParameters`; one that names a setting no mod declares is a load error)
+  and the store sets them right after `IComponentType.Create`, a load's states included.
   The states are kept by the engine's **component store** (`World.Components`, `ComponentStore`; below), for every kind
   of holder. The village of core.game owns the buildings' (`ComponentStore.Claim`) and makes the states when a building's construction
   completes (`IComponentType.OnConstructionSite` makes them at placement), brings them in line with the type when it

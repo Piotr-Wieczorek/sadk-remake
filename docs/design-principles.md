@@ -508,6 +508,7 @@ Lua systems and no Lua forms of extension points.
   |---|---|---|
   | `Startup` | the data stage | the mod set's identity; the host's values win |
   | `Match` | simulation code | the match and its saves, fixed for the match |
+  | `Slot` | simulation code, a value per player slot | the match set-up and its saves, fixed for the match |
   | `User` | the presentation only | the local profile; simulation code never reads it |
 
 ---

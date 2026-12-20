@@ -17,6 +17,9 @@
        - Godot's source generators, so the mod may define its own node types;
        - the read model's source generator, so the mod's [Published] views get their snapshots and publishers
          (docs/remake/sim-boundary.md §4.4, sdk/README.md);
+       - the game's analyzers (analyzers/Sadk.Analyzers.dll): simulation code reads no setting by its name (the error
+         SADK1003, mods.md §6.2); a deprecated name of the marked surface is the warning its [Obsolete] names
+         (SADK0001 to SADK0999, SADK0005 for the old slot attributes), which the game's assemblies carry;
        - after a build, the mod copied into the game's mods/<id>/ folder (CopyModToGame=false switches that off);
        - `dotnet run`: the game started with the mod switched on (GameArguments: the game's own options).
        A mod whose code must run headless (simulation code, mods.md §7.1) sets ModUsesGodot to false. -->
@@ -82,6 +85,11 @@
     <Reference Include="$(SadkGameData)/0Harmony.dll" Private="false" />
     <Analyzer Include="$(MSBuildThisFileDirectory)analyzers/Sadk.ReadModel.Generator.dll" />
     <Analyzer Include="$(MSBuildThisFileDirectory)analyzers/Sadk.Slots.Generator.dll" />
+    <Analyzer Include="$(MSBuildThisFileDirectory)analyzers/Sadk.Analyzers.dll" />
+  </ItemGroup>
+  <!-- the analyzers' open-by-default rule is core.game's own (SadkOpenByDefault): a mod is not checked by it -->
+  <ItemGroup>
+    <CompilerVisibleProperty Include="SadkOpenByDefault" />
   </ItemGroup>
   <ItemGroup Condition="'$(ModUsesGodot)' != 'false' and '$(SadkSourceRepository)' == ''">
     <Reference Include="$(SadkGameData)/Sadk.Presentation.dll" Private="false" />
@@ -103,6 +111,7 @@
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Game/Sadk.Game.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.ReadModel.Generator/Sadk.ReadModel.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Slots.Generator/Sadk.Slots.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="$(SadkSourceRepository)/Sadk.Analyzers/Sadk.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup Condition="'$(ModUsesGodot)' != 'false' and '$(SadkSourceRepository)' != ''">
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Presentation/Sadk.Presentation.csproj" Private="false" />

@@ -37,7 +37,6 @@ public sealed partial class MapEditorMod
     partial void ToolsLoaded(ModContext ctx)
     {
         intents = ctx.Intents;
-        ctx.AddSettingsStage(new EditorSettings());
         EditorMaps.Mount(ctx.Vfs);
         vfs = ctx.Vfs;
         if (Godot.Engine.GetMainLoop() is SceneTree tree) tree.Root.FocusEntered += RefreshMaps;
