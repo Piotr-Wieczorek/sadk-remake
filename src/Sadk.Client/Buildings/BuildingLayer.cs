@@ -186,7 +186,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     /// A building's box in world space (its parts and frame at rest on its node), or null when there is no such building; a
     /// projectile aims at it (<c>Projectile::ComputeImpactPoint</c> S 006a3610).
     /// </summary>
-    public Aabb? WorldBounds(long id) => records.TryGetValue(id, out var r) ? r.Node.Transform * r.Visual.Bounds : null;
+    public Aabb? WorldBounds(long id) => records.TryGetValue(id, out var r) ? WorldBoxes.Transformed(r.Node.Transform, r.Visual.Bounds) : null;
 
     /// <summary>
     /// A building's box as the world picks test it (<c>Building::GetWorldBounds</c> S 006ab270, vtable slot 2): the box of LOD
@@ -224,7 +224,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
 
     public bool Contains(long id, Vector3 point) =>
         PickOf(id) is var (mesh, world, plane, count) && records.TryGetValue(id, out var r)
-        && mesh.Encloses(point, world, plane, count, (world * r.Visual.Bounds).Size.Length());
+        && mesh.Encloses(point, world, plane, count, WorldBoxes.Transformed(world, r.Visual.Bounds).Size.Length());
 
     public (Transform3D World, Aabb Local)? TurnedBounds(long id) =>
         records.TryGetValue(id, out var r) ? (r.Node.Transform, r.Visual.Bounds) : null;
@@ -307,7 +307,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             fog.Changed += FogChanged;
         }
         notifiers = new NotifierSet<Record>(RenderLayers.Objects, renderer.Environment.Sun,
-            r => (r.Node.Transform * r.Visual.Bounds, r.Base.Y), ViewChanged);
+            r => (WorldBoxes.Transformed(r.Node.Transform, r.Visual.Bounds), r.Base.Y), ViewChanged);
         decals = new HouseDecalSet<Record>(rc, map, Root, Report);
         Connect();
     }
@@ -728,7 +728,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     {
         if (occlusion is null) return;
         float grown = r.State.UnderConstruction ? MathF.Floor((r.State.Frame + r.State.Build) / 2 * 4) / 4 : 1;
-        occlusion.SetOccluder(new(OcclusionSource, r.Id), Terrain.Occluder.Of(r.Node.Transform * r.Visual.Bounds, r.Base.Y, grown));
+        occlusion.SetOccluder(new(OcclusionSource, r.Id), Terrain.Occluder.Of(WorldBoxes.Transformed(r.Node.Transform, r.Visual.Bounds), r.Base.Y, grown));
     }
 
     // "upgrade started": the target's parts and frame join the node, its decal replaces the building's (S 006ab5b0)
@@ -816,7 +816,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             return r.Visual.FireBones.Select(b => sk.FindBone(b) is int i and >= 0 ? sk.Transform * sk.GetBoneGlobalRest(i).Origin : Vector3.Zero)
                 .ToArray();
         var toNode = r.Node.Transform.AffineInverse();
-        return BuildingRules.FallbackFirePoints(r.Node.Transform * r.Visual.Bounds, fireStream.Unit).Select(p => toNode * p).ToArray();
+        return BuildingRules.FallbackFirePoints(WorldBoxes.Transformed(r.Node.Transform, r.Visual.Bounds), fireStream.Unit).Select(p => toNode * p).ToArray();
     }
 
     // UpdateFireEffects S 006abbb0: the first `burning` fire points run BuildingFire (a running one is kept), the others are
@@ -863,7 +863,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         foreach (var r in records.Values)
         {
             if (r.Gone) continue;
-            var box = r.Node.Transform * r.Visual.Bounds;
+            var box = WorldBoxes.Transformed(r.Node.Transform, r.Visual.Bounds);
             if (!Touches(boxes, box)) continue;
             var basePos = g.CellCenter(new Sadk.Formats.Map.Cell(r.Node.Cell.X, r.Node.Cell.Y));
             // a building lays its decal again at its world matrix as last built (Building::RefreshGroundPlacement S 006ab420
@@ -934,7 +934,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         const int block = MapGeometry.BlockCells;
         int x0 = r.Node.Cell.X / block * block, y0 = r.Node.Cell.Y / block * block;
         int x1 = Math.Min(x0 + block, g.Map.Width - 1), y1 = Math.Min(y0 + block, g.Map.Height - 1);
-        var box = r.Node.Transform * r.Visual.Bounds;
+        var box = WorldBoxes.Transformed(r.Node.Transform, r.Visual.Bounds);
         for (int y = y0; y <= y1; y++)
             for (int x = x0; x <= x1; x++)
                 box = box.Expand(g.CellCenter(new Sadk.Formats.Map.Cell(x, y)));

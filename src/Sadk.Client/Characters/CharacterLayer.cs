@@ -248,6 +248,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     public void SetMoving(long id, bool moving)
     {
         if (!records.TryGetValue(id, out var r)) return;
+        calls?.Add($"moving {id} {moving}");
         r.Moving = moving;
         sounds.SetMoving(id, moving);
     }
@@ -258,7 +259,9 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// </summary>
     public void SetSnapToTerrain(long id, bool snap)
     {
-        if (records.TryGetValue(id, out var r)) r.NoSnap = !snap;
+        if (!records.TryGetValue(id, out var r)) return;
+        calls?.Add($"terrain {id} {snap}");
+        r.NoSnap = !snap;
     }
 
     /// <summary>
@@ -274,6 +277,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// <inheritdoc cref="SetSpeedEffect(long, bool)"/>
     internal void SetSpeedEffect(CharacterRecord r, bool on)
     {
+        calls?.Add($"speed {r.Id} {on}");
         if (r.SpeedFlag == on) return;
         r.SpeedFlag = on;
         if (on) speedy.Add(r);
@@ -291,6 +295,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// <inheritdoc cref="BelowWaterLevel(long)"/>
     internal bool BelowWaterLevel(CharacterRecord r)
     {
+        if (held && map is null) return heldBelowWater?.Invoke(r.Current) ?? false;
         if (map is null || r.Visual is not { } v) return false;
         float half = r.HalfHeight;
         if (float.IsNaN(half))
@@ -502,11 +507,12 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// </summary>
     public bool Add(long id, CharacterSpec spec, int tick, CharacterPose pose)
     {
-        if (map is null || library is null || records.ContainsKey(id)) return false;
-        var visual = library.Get(spec.Family, spec.Type);
+        if (!held && (map is null || library is null) || records.ContainsKey(id)) return false;
+        calls?.Add($"add {id} {spec} {tick} {Exact(pose)}");
+        var visual = library?.Get(spec.Family, spec.Type);
         pose = OnGround(spec, pose);
         var r = new CharacterRecord { Id = id, Spec = spec, Visual = visual, Previous = pose, Current = pose, SampleTick = tick };
-        if (visual?.SlotMap is { } slotMap && visual.Look.Palettes && library.NewPalette(slotMap) is { } palette)
+        if (visual?.SlotMap is { } slotMap && visual.Look.Palettes && library!.NewPalette(slotMap) is { } palette)
         {
             r.Palette = library.Atlas.Add(palette);
             if (r.Palette is null) Report("the palette atlas is full: further settlers share no palette");
@@ -514,16 +520,48 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
         r.Colour = CharacterInstance.Colour(spec.Owner, r.Palette, 1);
         r.Custom = CharacterInstance.Custom(-1, false, 0);
         records[id] = r;
-        r.Node = new CharacterNode
+        // a held layer (Hold) makes no proxy node
+        if (Root is { } root)
         {
-            Name = $"Character {id}", Entity = id, Family = spec.Family, Type = spec.Type, Player = spec.Owner,
-            Kind = visual?.Look.Kind ?? "", Look = visual?.Look.Key ?? "", SampleTick = tick,
-            Palette = r.Palette is { } p ? new Vector2I(p.X, p.Y) : new Vector2I(-1, -1),
-        };
-        Root!.AddChild(r.Node);
+            r.Node = new CharacterNode
+            {
+                Name = $"Character {id}", Entity = id, Family = spec.Family, Type = spec.Type, Player = spec.Owner,
+                Kind = visual?.Look.Kind ?? "", Look = visual?.Look.Key ?? "", SampleTick = tick,
+                Palette = r.Palette is { } p ? new Vector2I(p.X, p.Y) : new Vector2I(-1, -1),
+            };
+            root.AddChild(r.Node);
+        }
         Place(r);
         return true;
     }
+
+    /// <summary>
+    /// The layer holds the characters it is fed without a shown map: records without visuals or proxy nodes, nothing drawn and
+    /// no Godot object made, for runs without Godot (the record consumers' tests and measurements). With
+    /// <paramref name="calls"/> it writes each call of the feeds' interface that finds its character into that list, in order,
+    /// each with its arguments and every float as its bits: <see cref="Add"/>, <see cref="Remove"/>, the samples, the walking,
+    /// terrain and speed effect flags, the logic state, the clips and the instance values. Without a map there is no water
+    /// level: <paramref name="belowWater"/> answers the swim test (<see cref="BelowWaterLevel(long)"/>) by a figure's current
+    /// pose, none for false.
+    /// </summary>
+    public void Hold(List<string>? calls = null, Func<CharacterPose, bool>? belowWater = null)
+    {
+        held = true;
+        this.calls = calls;
+        heldBelowWater = belowWater;
+    }
+
+    // the layer holds characters without a shown map, the list its calls are written to (null: none written) and the swim
+    // test it answers (Hold)
+    bool held;
+    List<string>? calls;
+    Func<CharacterPose, bool>? heldBelowWater;
+
+    // a pose with every float as its bits (the calls Hold writes)
+    static string Exact(CharacterPose p) =>
+        $"{Bits(p.Position.X)},{Bits(p.Position.Y)},{Bits(p.Position.Z)} {Bits(p.Heading)} {Bits(p.Lateral)} {Bits(p.Height)}";
+
+    static string Bits(float f) => BitConverter.SingleToInt32Bits(f).ToString("x8");
 
     /// <summary>
     /// Removes a character; false when there is none with this id.
@@ -531,6 +569,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     public bool Remove(long id)
     {
         if (!records.Remove(id, out var r)) return false;
+        calls?.Add($"remove {id}");
         r.SpeedFlag = false;
         StopSpeedEffect(r);
         Forget(r);
@@ -555,6 +594,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     public bool Sample(long id, int tick, CharacterPose pose, bool snap, bool snapPosition = false, CharacterPose? previous = null)
     {
         if (!records.TryGetValue(id, out var r)) return false;
+        calls?.Add($"sample {id} {tick} {Exact(pose)} {snap} {snapPosition} {(previous is { } was ? Exact(was) : "-")}");
         if (previous is { } before) r.Previous = r.NoSnap ? before : OnGround(r.Spec, before);
         else if (tick != r.SampleTick) r.Previous = r.Current;
         r.Current = r.NoSnap ? pose : OnGround(r.Spec, pose);
@@ -587,6 +627,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     public bool Play(long id, ClipRequest clip)
     {
         if (!records.TryGetValue(id, out var r)) return false;
+        calls?.Add($"clip {id} {clip.Clip} {clip.StartTick} {clip.Once} {Bits(clip.Speed)}");
         r.SlotType = -1;
         r.Clip = clip.Clip;
         r.Once = clip.Once;
@@ -618,7 +659,9 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// </summary>
     public bool PlayType(long id, int type, double startTick, bool? once = null, string? item = null, string? building = null, float speed = 1)
     {
-        if (!records.TryGetValue(id, out var r) || r.Visual is not { } v) return false;
+        if (!records.TryGetValue(id, out var r)) return false;
+        calls?.Add($"type {id} {type} {startTick} {once} {item} {building} {Bits(speed)}");
+        if (r.Visual is not { } v) return false;
         if (AnimationChoice.Resolve(v.Animations, v.Slots, type, building, r.Spec.Profession, item, r.Spec.TribeId) is not { } a) return false;
         if (!Play(id, new ClipRequest(a.Name, startTick, once ?? AnimationChoice.PlaysOnce(type), speed))) return false;
         r.SlotType = type;
@@ -643,6 +686,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// <inheritdoc cref="SetLogicState(long, Sadk.Engine.Simulation.MapPos, bool, bool)"/>
     internal void SetLogicState(CharacterRecord r, Sadk.Engine.Simulation.MapPos cell, bool inside, bool aboard)
     {
+        calls?.Add($"logic {r.Id} {cell} {inside} {aboard}");
         r.Cell = cell;
         r.Inside = inside;
         r.Aboard = aboard;
@@ -660,6 +704,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     public bool SetInstanceValue(long id, float value)
     {
         if (!records.TryGetValue(id, out var r)) return false;
+        calls?.Add($"value {id} {Bits(value)}");
         if (r.InstanceValue == value) return true;
         r.InstanceValue = value;
         r.Custom = r.Custom with { A = value };
@@ -675,7 +720,9 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     /// </summary>
     public bool SetInstanceTime(long id, double? tick, double offset)
     {
-        if (!records.TryGetValue(id, out var r) || r.Palette is not null) return false;
+        if (!records.TryGetValue(id, out var r)) return false;
+        calls?.Add($"time {id} {tick} {offset}");
+        if (r.Palette is not null) return false;
         double time = offset;
         if (tick is { } t)
         {
@@ -1149,14 +1196,14 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
 
     // the look's bounds on the instance transform of a pose (TransformOf), kept for the last pose asked: the box of a sample's
     // previous pose is the one its current pose had at the sample before. The same arithmetic as Godot's Transform3D * Aabb
-    // (CharacterBoxes.Transformed), without its indexers
+    // (WorldBoxes.Transformed), without its indexers
     Aabb BoxAt(CharacterRecord r, CharacterPose pose)
     {
         var at = DrawnAt(r, pose);
         if (r.HasBox && BitEqual(at, r.BoxAt) && BitConverter.SingleToInt32Bits(pose.Heading) == BitConverter.SingleToInt32Bits(r.BoxHeading))
             return r.Box;
         float s = r.Visual!.Look.Scale;
-        var box = CharacterBoxes.Transformed(new Transform3D(new Basis(Vector3.Up, -pose.Heading).Scaled(new Vector3(s, s, s)), at),
+        var box = WorldBoxes.Transformed(new Transform3D(new Basis(Vector3.Up, -pose.Heading).Scaled(new Vector3(s, s, s)), at),
             r.Visual.Look.Bounds);
         r.BoxAt = at;
         r.BoxHeading = pose.Heading;
@@ -1194,51 +1241,5 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget, ICharacterPlac
     void Report(string line)
     {
         if (reported.Add(line)) log.Add(line);
-    }
-}
-
-/// <summary>
-/// The world boxes of the character layer: a box on a transform with the arithmetic of Godot's <c>Transform3D * Aabb</c>
-/// (each axis of the result from the origin, adding the smaller and the larger of the basis row's products with the box's
-/// two corners, axis by axis in order), bit for bit the same, without its indexers (the character layer makes one per moving
-/// figure and frame).
-/// </summary>
-public static class CharacterBoxes
-{
-    /// <summary>
-    /// <paramref name="box"/> on <paramref name="t"/>, as <c>t * box</c> gives it.
-    /// </summary>
-    public static Aabb Transformed(in Transform3D t, Aabb box)
-    {
-        var min = box.Position;
-        var max = box.Position + box.Size;
-        var o = t.Origin;
-        Axis(t.Basis.Row0, min, max, o.X, out float x0, out float x1);
-        Axis(t.Basis.Row1, min, max, o.Y, out float y0, out float y1);
-        Axis(t.Basis.Row2, min, max, o.Z, out float z0, out float z1);
-        var low = new Vector3(x0, y0, z0);
-        return new Aabb(low, new Vector3(x1, y1, z1) - low);
-    }
-
-    static void Axis(Vector3 row, Vector3 min, Vector3 max, float origin, out float low, out float high)
-    {
-        low = high = origin;
-        Add(row.X * min.X, row.X * max.X, ref low, ref high);
-        Add(row.Y * min.Y, row.Y * max.Y, ref low, ref high);
-        Add(row.Z * min.Z, row.Z * max.Z, ref low, ref high);
-    }
-
-    static void Add(float e, float f, ref float low, ref float high)
-    {
-        if (e < f)
-        {
-            low += e;
-            high += f;
-        }
-        else
-        {
-            low += f;
-            high += e;
-        }
     }
 }

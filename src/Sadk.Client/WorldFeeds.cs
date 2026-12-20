@@ -135,8 +135,7 @@ public sealed class WorldFeeds : IDisposable
         {
             Items = renderer.Services.Get<IPlacedItems>(),
             Particles = renderer.Services.Get<Particles.IParticles>(),
-            WaterCell = cell => grids() is { } waterMap && waterMap.InMap(cell)
-                                && (waterMap.GridStates[cell.Y * waterMap.Width + cell.X] & GridBits.Water) != 0,
+            Grids = grids,
         };
         boatFrames = () => boats.Frame(id => characters.Get(id) is { Moving: true });
         characters.Framed += boatFrames;

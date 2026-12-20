@@ -223,7 +223,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
             fog.Changed += FogChanged;
         }
         notifiers = new NotifierSet<MapObjectRecord>(RenderLayers.Objects, renderer.Environment.Sun,
-            r => (r.Transform * r.Visual!.Bounds, r.Transform.Origin.Y), Apply);
+            r => (WorldBoxes.Transformed(r.Transform, r.Visual!.Bounds), r.Transform.Origin.Y), Apply);
         // the harbour places' decals are drawn as the buildings': the original draws them in the same HouseDecalRenderer
         decals = new HouseDecalSet<ObjectId>(rc, map, Root, decalLog.Add);
 
@@ -475,7 +475,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     {
         int missed = 0;
         foreach (var r in records.Values)
-            if (r.Visual is { } v && !Drawn(r) && MirrorRequests.InFrustum(frustum, r.Transform * v.Bounds)) missed++;
+            if (r.Visual is { } v && !Drawn(r) && MirrorRequests.InFrustum(frustum, WorldBoxes.Transformed(r.Transform, v.Bounds))) missed++;
         return missed;
     }
 
@@ -495,7 +495,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     public MapObjectRecord? Get(ObjectId id) => records.GetValueOrDefault(id);
 
     /// <inheritdoc/>
-    public Aabb? WorldBounds(ObjectId id) => Get(id) is { Visual: { } v } r ? r.Transform * v.Bounds : null;
+    public Aabb? WorldBounds(ObjectId id) => Get(id) is { Visual: { } v } r ? WorldBoxes.Transformed(r.Transform, v.Bounds) : null;
 
     public void ProvideServices(RenderServices services) => services.Provide<IObjectPlaces>(this);
 
@@ -813,7 +813,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener, IObjectPlaces
     void Occlude(MapObjectRecord r)
     {
         if (occlusion is null || r.Visual is not { } v || !(v.CastsShadow || v.ShadowMesh.IsValid)) return;
-        occlusion.SetOccluder(new(OcclusionSource, r.Id.Entity, r.Id.Sub), Terrain.Occluder.Of(r.Transform * v.Bounds, r.Transform.Origin.Y));
+        occlusion.SetOccluder(new(OcclusionSource, r.Id.Entity, r.Id.Sub), Terrain.Occluder.Of(WorldBoxes.Transformed(r.Transform, v.Bounds), r.Transform.Origin.Y));
     }
 
     // whether the object is drawn: it has a visual, no hide picks it, and it is in view or has no notifier

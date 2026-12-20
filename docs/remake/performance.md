@@ -208,8 +208,16 @@ and the earlier records keep only what that run needs (`SettlerFeed.Between`, `C
 | a search of a list for an item it may already hold (a path change per figure, `List.Contains`) | a flag on the item |
 | the same value made twice in a row (a moving figure's box of its previous pose, which its sample before made as its current one) | the last result kept with the inputs it was made for, compared bit for bit (`CharacterLayer.BoxAt`) |
 | a lookup by id of an object the consumer made itself (the settler feed's figures' layer records, three to five times a frame each) | the reference kept, with the owner's mark that it still holds it (`SettlerFeed.RecordOf`, `CharacterRecord.Live`) |
-| a delegate or property read per item for a value that is one for the match (the tick's length through the characters' clock, per carrier) | read once per record (`SettlerFeed.TickInterval`) |
-| Godot's math through its indexers in a hot loop (`Transform3D * Aabb` reads `Basis[i][j]` and `Vector3[j]`, a switch each) | the same arithmetic in the same order on the fields, checked bit for bit against Godot's (`CharacterBoxes.Transformed`) |
+| a delegate or property read per item for a value that is one for the match (the tick's length through the characters' clock, the grid mirror through a closure and the match context, per carrier) | read once per record (`SettlerFeed.TickInterval`, `CarrierBoats.Grids`) |
+| work over a whole row or the whole map for a change of a rectangle (the water's shore overlay over whole rows, the mirror request's boxes from all 65,536 blocks) | only the texels and blocks the rectangle can reach, the rest kept: every changed value lies in a change's rectangle (`WaterMesher.OverlayColumns`, `MirrorBoxesChanged`) |
+| the same choice made twice in one record (a figure's type after its sample and again at the record's end) | passed over when nothing it reads changed in between (`SettlerFeed`: `AnimatedSerial`) |
+| Godot's math through its indexers in a hot loop (`Transform3D * Aabb` reads `Basis[i][j]` and `Vector3[j]`, a switch each) | the same arithmetic in the same order on the fields, checked bit for bit against Godot's (`WorldBoxes.Transformed`: the characters', the buildings', the objects' and the items' world boxes) |
+
+A kept lookup or a skipped update keeps its plain path (`Plain` on `SettlerFeed`, `CarrierBoats`): the
+record consumers' equivalence test (`Renderer/ConsumerEquivalenceTests`) drives a feed on each path over a match's records,
+grouped into frames, with figures and buildings added and removed inside a record's events, and compares every call the
+character layer and the feed's interfaces get, in order, every float by its bits, and the state after every frame. A change
+of such a shortcut comes with a mutation that the test must fail.
 
 ### 3.6 Pieces and rules on the simulation's hot paths
 

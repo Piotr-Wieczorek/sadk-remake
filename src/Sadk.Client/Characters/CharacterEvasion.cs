@@ -174,7 +174,11 @@ public sealed class CharacterEvasion
     public void Add(long id, CharacterPose pose)
     {
         var record = layer.Get(id);
-        var w = new Walker(id) { Radius = RadiusOf(record), Pose = pose, LogicPos = pose.Position, Turn = InitialTurn(pose.Heading), Sent = pose };
+        var w = new Walker(id)
+        {
+            Radius = RadiusOf(record), Pose = pose, LogicPos = pose.Position, Turn = InitialTurn(pose.Heading, Facings ?? InitialFacings),
+            Sent = pose,
+        };
         // the constructor raises a logic position at or below the sea level to it (TerrainGrid::GetSeaLevelHeight); the drawn
         // pose is the ground's all the same (the frames snap it to the terrain)
         if (Geometry is { } g && w.LogicPos.Y <= g.WaterY) w.LogicPos = w.LogicPos with { Y = g.WaterY };
@@ -299,16 +303,26 @@ public sealed class CharacterEvasion
     static readonly Sadk.Engine.Simulation.SimRandom InitialFacings = new(0x7c0);
 
     /// <summary>
+    /// The generator the new figures' facings are drawn from (<see cref="InitialTurn(float, Sadk.Engine.Simulation.SimRandom)"/>);
+    /// null: the process's own, seeded once as the original's. Two evasions that are to draw alike in one process (the record
+    /// consumers' equivalence tests) get one each.
+    /// </summary>
+    public Sadk.Engine.Simulation.SimRandom? Facings { get; set; }
+
+    /// <summary>
     /// The yaw of a new figure (<c>CharacterMovement::ctor</c> S 006c5540 → <c>RandomizeInitialFacing</c> S 006c53f0): drawn
     /// at <paramref name="drawn"/> (yaw 0 in the original, which draws the figure unturned until its first logic update), its
     /// target a random hex direction (<c>RandomGenerator::NextInRange(0, 5)</c> S 006ec3a0) taken at once by the first update
     /// (the snap flag). The constructor has no spline yet, so the original's other branch (toward an end of the spline) is
     /// never taken.
     /// </summary>
-    public static CharacterTurn InitialTurn(float drawn)
+    public static CharacterTurn InitialTurn(float drawn) => InitialTurn(drawn, InitialFacings);
+
+    /// <inheritdoc cref="InitialTurn(float)"/>
+    public static CharacterTurn InitialTurn(float drawn, Sadk.Engine.Simulation.SimRandom facings)
     {
         var turn = CharacterTurn.At(drawn);
-        turn.Target = CharacterTurn.HexYaw((int)(InitialFacings.Next() % 6));
+        turn.Target = CharacterTurn.HexYaw((int)(facings.Next() % 6));
         turn.Snap = true;
         return turn;
     }

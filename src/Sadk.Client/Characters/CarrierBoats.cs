@@ -86,9 +86,31 @@ public sealed class CarrierBoats(CharacterLayer layer, CharacterEvasion evasion,
     public IParticles? Particles { get; set; }
 
     /// <summary>
-    /// Whether a logic cell has the water bit 0x4 (<see cref="GridBits.Water"/>); null: none has.
+    /// Whether a logic cell has the water bit 0x4 (<see cref="GridBits.Water"/>), where no <see cref="Grids"/> are given;
+    /// null: none has.
     /// </summary>
     public Func<MapPos, bool>? WaterCell { get; set; }
+
+    /// <summary>
+    /// The grids the logic cells' water bit 0x4 (<see cref="GridBits.Water"/>) is read from (in a match the grid mirror, which
+    /// the records' patches keep), asked once per record (<see cref="NewRecord"/>); null: <see cref="WaterCell"/> answers.
+    /// </summary>
+    public Func<IMapView?>? Grids { get; set; }
+
+    /// <summary>
+    /// The plain path: the <see cref="Grids"/> asked at every cell, as the record consumers' equivalence test's reference
+    /// (<c>Renderer/ConsumerEquivalenceTests</c>). Off in the game.
+    /// </summary>
+    public bool Plain { get; init; }
+
+    // the grids as asked for the record being applied (NewRecord)
+    IMapView? grid;
+    bool gridAsked;
+
+    /// <summary>
+    /// A record is applied: the <see cref="Grids"/> are asked again at the next cell (the feed calls it with every record).
+    /// </summary>
+    public void NewRecord() => gridAsked = false;
 
     /// <summary>
     /// The water streets with a boat drawn.
@@ -230,7 +252,19 @@ public sealed class CarrierBoats(CharacterLayer layer, CharacterEvasion evasion,
     // CharacterMovement_IsOnWaterTile S 006c8e80: the walk's drawn street is a water street (its virtual +0x10), else the
     // logic cell's water bit
     bool OnWaterTile(long id, MapPos cell) =>
-        streets.Count > 0 && streets.ContainsKey(evasion.StreetOf(id)) || cell.X >= 0 && WaterCell?.Invoke(cell) == true;
+        streets.Count > 0 && streets.ContainsKey(evasion.StreetOf(id)) || cell.X >= 0 && WaterAt(cell);
+
+    // the logic cell's water bit: from the grids as asked for the record, else WaterCell
+    bool WaterAt(MapPos cell)
+    {
+        if (Grids is not { } grids) return WaterCell?.Invoke(cell) == true;
+        if (Plain || !gridAsked)
+        {
+            grid = grids();
+            gridAsked = true;
+        }
+        return grid is { } map && map.InMap(cell) && (map.GridStates[cell.Y * map.Width + cell.X] & GridBits.Water) != 0;
+    }
 
     /// <summary>
     /// <c>CharacterCarrier::UpdateAttachedItem</c> S 006c8ee0 for every carrier with a boat, after the characters' frame (see
