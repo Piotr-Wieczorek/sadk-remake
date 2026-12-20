@@ -60,7 +60,7 @@ public readonly record struct HitThresholdQuery(int Player, int BlockingChance, 
 /// <summary>
 /// The query of <see cref="IStrikeRule.StrikeValue"/>: the striker's owner, its base value (the hit damage times its owner's
 /// damage bonus, + 0.5, truncated: <see cref="StrikeRules.HitDamageOf(Settlers.Soldier)"/>), the group multiplier (1 outside a sword
-/// group: <see cref="StrikeRules.StrikeMultiplier(int, int, int, int?, bool, double)"/>), whether it fights from afar, and
+/// group: <see cref="ISoldierKind.StrikeMultiplier"/>), whether it fights from afar, and
 /// its group's members standing (0 outside one).
 /// </summary>
 [ModApi]

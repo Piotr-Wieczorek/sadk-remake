@@ -253,7 +253,8 @@ public sealed partial class VillageSystem
     /// <c>Construction::Complete</c> S 0055ef00 on the effective construction: the depot's ware requests cleared, both fractions
     /// 0; when work was left, the
     /// "building completed" event and, for a territory building whose territory is not active yet, the initial soldier kind
-    /// (<c>Military::SelectInitialSoldierKind</c> S 0055fce0: 1 when the owner has no stocked soldier of class 0, else 0); then
+    /// (<c>Military::SelectInitialSoldierKind</c> S 0055fce0: 1 when the owner has no stocked soldier of class 0, else 0; the base
+    /// game's two kinds, a mod's kind is the mod's to set, <see cref="Garrisons.ChangeSoldierKind"/>); then
     /// the remake's components of the finished building (<see cref="SyncComponents"/>, mods.md §14.2; none for the original's
     /// types).
     /// </summary>
@@ -266,7 +267,7 @@ public sealed partial class VillageSystem
         site.RemainingB = 0f;
         if (!wasUnderConstruction) return;
         World.Emit(new BuildingCompleted(b.Id));
-        if (b.Definition.Military.TerritoryBuilding && !b.TerritoryActive) b.SoldierKind = CountStockedSoldiersOfKind(b.Owner, 0) == 0 ? 1 : 0;
+        if (b.Definition.Military.TerritoryBuilding && !b.TerritoryActive) b.SoldierKind = CountStockedSoldiersOfKind(b.Owner, SoldierKind.Sword) == 0 ? SoldierKind.Bow : SoldierKind.Sword;
         SyncComponents(b);
     }
 

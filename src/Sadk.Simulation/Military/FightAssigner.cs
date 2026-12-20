@@ -66,14 +66,17 @@ public sealed class FightAssigner : MilitaryPart
     }
 
     /// <summary>
-    /// <c>FightAssigner::Update</c> S 00577ec0.
+    /// <c>FightAssigner::Update</c> S 00577ec0: each side's target kind (the enemy's swords, else its bows:
+    /// <see cref="MilitarySystem.TargetKindAgainst"/>), the trim, the retarget, then per kind (in the order of their numbers) and
+    /// side the assignment.
     /// </summary>
     internal void Assign(Fight f)
     {
-        for (int side = 0; side < 2; side++) f.SetTargetKind(side, f.Sides[1 - side].CountByKind[0] == 0 ? 1 : 0);
+        for (int side = 0; side < 2; side++) f.SetTargetKind(side, Military.TargetKindAgainst(f.Sides[1 - side]));
         Trim(f);
         RetargetToAttackers(f);
-        for (int kind = 0; kind < 2; kind++)
+        int kinds = Military.KindCount;
+        for (int kind = 0; kind < kinds; kind++)
             for (int side = 0; side < 2; side++)
                 AssignSide(f, side, kind);
     }
@@ -81,12 +84,13 @@ public sealed class FightAssigner : MilitaryPart
     // TrimAllGroups S 00577c90 / TrimOversizedGroups S 005777b0 / RemoveExcessMembers S 00577670
     void Trim(Fight f)
     {
-        for (int kind = 0; kind < 2; kind++)
+        var kinds = Military.KindTable;
+        for (int kind = 0; kind < kinds.Length; kind++)
             for (int side = 0; side < 2; side++)
             {
                 int own = f.Sides[side].CountByKind[kind], enemy = f.Sides[1 - side].CountByKind[f.TargetKind[side]];
                 if (own <= 0 || enemy <= 0) continue;
-                var plan = FightGroupSizePlan.Create(kind, own, enemy);
+                var plan = FightGroupSizePlan.Create(kinds[kind].GroupCap, own, enemy);
                 int ceilSeen = 0, floorSeen = 0;
                 var remaining = new List<FightGroup>();
                 foreach (var g in f.GroupsOf(side).Where(g => g.Kind == kind).ToArray())
@@ -152,7 +156,7 @@ public sealed class FightAssigner : MilitaryPart
     {
         int own = f.Sides[side].CountByKind[kind], enemy = f.Sides[1 - side].CountByKind[f.TargetKind[side]];
         if (own <= 0 || enemy <= 0) return;
-        var plan = FightGroupSizePlan.Create(kind, own, enemy);
+        var plan = FightGroupSizePlan.Create(Military.KindTable[kind].GroupCap, own, enemy);
         var unassigned = FightController.SideSoldiers(f, side).Where(s => s.SoldierKind == kind && !s.FightState.LeftFight && s.FightState.Group is null).ToList();
         int targetKind = f.TargetKind[side];
         // counter-attack: an enemy group of the target kind targets the soldier
@@ -172,7 +176,9 @@ public sealed class FightAssigner : MilitaryPart
             if (FindJoinableGroup(f, side, kind, plan, s) is { } join)
             {
                 FightController.LinkMember(join, s);
-                if (kind == 0 && join.Members.Count == 2 && SoldierById(join.Target) is { SoldierKind: 0 } target)
+                // a sword group's second member against a sword: both retarget (kinds that fight at close quarters)
+                if (join.Members.Count == 2 && Military.IsMeleeKind(kind) && SoldierById(join.Target) is { } target
+                    && Military.IsMeleeKind(target.SoldierKind))
                 {
                     if (target.FightState.Opponent.IsValid) target.FightState.Retarget = true;
                     if (SoldierById(join.Members[0]) is { } first && first.FightState.Opponent.IsValid) first.FightState.Retarget = true;

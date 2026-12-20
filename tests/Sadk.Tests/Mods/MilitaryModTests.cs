@@ -534,8 +534,8 @@ public sealed class MilitaryModTests : IDisposable
         Assert.Equal(0.5, strikes.SuperiorityRule.Superiority(new GroupSuperiorityQuery(0, 3, view)));
         Assert.Equal(StrikeRules.Superiority, strikes.SuperiorityRule.Superiority(new GroupSuperiorityQuery(1, 3, view)));
         // three standing swordsmen deal twice one soldier's net damage (armour 0), with the original's 0.2 1.4 times
-        Assert.Equal(2.0, 3 * StrikeRules.StrikeMultiplier(0, 3, 10, 0, true, 0.5), 5);
-        Assert.Equal(1.4, 3 * StrikeRules.StrikeMultiplier(0, 3, 10, 0, true), 5);
+        Assert.Equal(2.0, 3 * StrikeRules.StrikeMultiplier(false, 3, 10, 0, true, 0.5), 5);
+        Assert.Equal(1.4, 3 * StrikeRules.StrikeMultiplier(false, 3, 10, 0, true), 5);
     }
 
     [Heavy]

@@ -80,7 +80,7 @@ public sealed partial class MilitarySystem : ISaveSection
         var groupIds = new List<(Fight Fight, List<EntityId>[] Ids)>(n);
         for (int i = 0; i < n; i++)
         {
-            var f = Fight.Load(r, out var ids, out bool noDefender);
+            var f = Fight.Load(r, KindCount, out var ids, out bool noDefender);
             if (noDefender) legacyDefender.Add(f);
             FightController.List.Add(f);
             groupIds.Add((f, ids));

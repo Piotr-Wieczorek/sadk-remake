@@ -126,7 +126,7 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
             : World.Config<MilitaryConfigDef>(BaseKinds.MilitaryConfigKey);
         if (config is null) return 0;
         int sum = 0;
-        for (int kind = 0; kind < SoldierTable.Kinds; kind++)
+        for (int kind = 0; kind < SoldierTable.KindCount(config); kind++)
             foreach (int level in SoldierTable.LevelRange(config, tribe, kind, false))
                 if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.Id is { } id) sum += p.Stock.CountOf(id);
         return sum;

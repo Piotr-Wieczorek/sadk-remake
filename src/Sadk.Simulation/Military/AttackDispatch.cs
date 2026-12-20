@@ -334,13 +334,26 @@ public sealed class AttackDispatch : MilitaryPart
     /// target, persistent) + 0.5) + 1</c> to the count of its soldier kind (<c>Military+0x68</c>; the scale is not applied); every
     /// other building of the target's owner <see cref="ScaledAttackerCount"/> of its <c>GetAvailableAttackers(target, building,
     /// persistent)</c> and the scale. The computer player's attack and defence scores call it with persistent = 1 and the scale 1.0
-    /// (S 0059e810, S 0059ea50). [deviation: crash] S 005760a0: the original indexes the counts by the kind unchecked; kinds 0 and 1 only
-    /// here (as
-    /// <see cref="CountAttackersByKind(int, EntityId, float, bool)"/>).
+    /// (S 0059e810, S 0059ea50). The base game's two kinds, as the attack menu shows them (<see cref="CountDefendersByKind(Building,
+    /// bool, float, Span{int})"/> counts every kind).
     /// </summary>
     public (int Sword, int Bow) CountDefendersByKind(Building target, bool persistent, float scale)
     {
-        var counts = new int[2];
+        int kinds = Military.KindCount;
+        Span<int> counts = kinds <= StackKinds ? stackalloc int[kinds] : new int[kinds];
+        CountDefendersByKind(target, persistent, scale, counts);
+        return (counts[SoldierKind.Sword], counts[SoldierKind.Bow]);
+    }
+
+    /// <summary>
+    /// <see cref="CountDefendersByKind(Building, bool, float)"/> into <paramref name="counts"/>, by the kinds' numbers
+    /// (<see cref="MilitarySystem.Kinds"/>), emptied first; returns their sum. [deviation: crash] S 005760a0: the original indexes the
+    /// counts by the kind unchecked; a kind beyond <paramref name="counts"/> is not counted here.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public int CountDefendersByKind(Building target, bool persistent, float scale, Span<int> counts)
+    {
+        counts.Clear();
         int owner = target.Owner;
         foreach (var b in Village.TerritoryBuildings.ToArray())
         {
@@ -350,10 +363,10 @@ public sealed class AttackDispatch : MilitaryPart
                 {
                     int kind = b.SoldierKind;
                     int n = ScaledAttackerCount(AvailableAttackers(target, b, persistent), 1f) + 1;
-                    if (kind is 0 or 1) counts[kind] += n;
+                    if ((uint)kind < (uint)counts.Length) counts[kind] += n;
                 }
                 else if (Garrisons.TribeOf(owner) is { } tribe)
-                    for (int kind = 0; kind < 2; kind++)
+                    for (int kind = 0; kind < counts.Length && kind < SoldierTable.KindCount(Config); kind++)
                         foreach (int level in SoldierTable.LevelRange(Config, tribe, kind, false))
                             if (SoldierTable.GetSoldier(Config, tribe, kind, level)?.Entry is { } good) counts[kind] += b.OutputStock.GetCount(good);
             }
@@ -361,16 +374,22 @@ public sealed class AttackDispatch : MilitaryPart
             {
                 int kind = b.SoldierKind;
                 int n = ScaledAttackerCount(AvailableAttackers(target, b, persistent), scale);
-                if (kind is 0 or 1) counts[kind] += n;
+                if ((uint)kind < (uint)counts.Length) counts[kind] += n;
             }
         }
-        return (counts[0], counts[1]);
+        int sum = 0;
+        foreach (int n in counts) sum += n;
+        return sum;
     }
+
+    // the per-kind counts of the queries live on the stack up to this many kinds
+    const int StackKinds = 32;
 
     /// <summary>
     /// <c>AttackConnector::SendSoldiersFromBuilding</c> S 00575490: a depot turns its whole stock into soldiers
-    /// (<see cref="SpawnAllStockedSoldiers"/>) and sends every sword, then every bow soldier, leaving its kind at 1; another
-    /// building sends up to <paramref name="count"/> (<see cref="AssignBestSoldiers"/>).
+    /// (<see cref="SpawnAllStockedSoldiers"/>) and sends every sword, then every bow soldier, leaving its kind at 1 (every soldier
+    /// of each kind in the order of their numbers, leaving it at the last); another building sends up to <paramref name="count"/>
+    /// (<see cref="AssignBestSoldiers"/>).
     /// </summary>
     void SendSoldiers(Fight f, Building b, int count) => SendSoldiers(f, b, count, EntityId.None);
 
@@ -379,10 +398,11 @@ public sealed class AttackDispatch : MilitaryPart
         if (b.Definition.Depot)
         {
             SpawnAllStockedSoldiers(b);
-            b.SoldierKind = 0;
-            AssignBestSoldiers(f, b, int.MaxValue, ship);
-            b.SoldierKind = 1;
-            AssignBestSoldiers(f, b, int.MaxValue, ship);
+            for (int kind = 0; kind < Military.KindCount; kind++)
+            {
+                b.SoldierKind = kind;
+                AssignBestSoldiers(f, b, int.MaxValue, ship);
+            }
             return;
         }
         AssignBestSoldiers(f, b, count, ship);
@@ -421,14 +441,17 @@ public sealed class AttackDispatch : MilitaryPart
 
     /// <summary>
     /// <c>Military_SpawnAllStockedSoldiers</c> S 005750e0: per round up to two soldiers of kind 0 and one of kind 1 (each kind from
-    /// its highest level down) are made from the stock at the door, garrison members in state 0xc with their remembered life
-    /// points (<c>StockSoldierCursor::SpawnNext</c>), until both kinds are exhausted.
+    /// its highest level down; every kind in the order of their numbers, <see cref="ISoldierKind.DepotSpawnsPerRound"/> of each) are
+    /// made from the stock at the door, garrison members in state 0xc with their remembered life points
+    /// (<c>StockSoldierCursor::SpawnNext</c>), until every kind is exhausted.
     /// </summary>
     void SpawnAllStockedSoldiers(Building b)
     {
         if (Garrisons.TribeOf(b.Owner) is not { } tribe) return;
-        var kinds = new[] { new Queue<int>(SoldierTable.LevelRange(Config, tribe, 0, false)), new Queue<int>(SoldierTable.LevelRange(Config, tribe, 1, false)) };
-        bool[] done = new bool[2];
+        var table = Military.KindTable;
+        var kinds = new Queue<int>[table.Length];
+        for (int k = 0; k < kinds.Length; k++) kinds[k] = new Queue<int>(SoldierTable.LevelRange(Config, tribe, k, false));
+        bool[] done = new bool[table.Length];
         bool SpawnNext(int kind)
         {
             var q = kinds[kind];
@@ -448,12 +471,12 @@ public sealed class AttackDispatch : MilitaryPart
             }
             return false;
         }
-        while (!done[0] || !done[1])
-        {
-            if (!done[0] && !SpawnNext(0)) done[0] = true;
-            if (!done[0] && !SpawnNext(0)) done[0] = true;
-            if (!done[1] && !SpawnNext(1)) done[1] = true;
-        }
+        // a kind that makes none per round is left out (it would never be exhausted)
+        for (int k = 0; k < table.Length; k++) done[k] = table[k].DepotSpawnsPerRound == 0;
+        while (Array.IndexOf(done, false) >= 0)
+            for (int k = 0; k < table.Length; k++)
+                for (int i = 0; i < table[k].DepotSpawnsPerRound; i++)
+                    if (!done[k] && !SpawnNext(k)) done[k] = true;
     }
 
     // ── the menu's queries (pure: the transient cache) ─────────────────────────────────────────────────────────────────
@@ -493,8 +516,9 @@ public sealed class AttackDispatch : MilitaryPart
         var c = SeaContext(persistent);
         if (sea.IsInReach(c, b, player))
         {
-            var (sword, bow) = CountAttackersByKind(b, player, 1f, persistent);
-            return sword + bow != 0 ? 0 : 8;
+            int kinds = Military.KindCount;
+            Span<int> counts = kinds <= StackKinds ? stackalloc int[kinds] : new int[kinds];
+            return CountAttackersByKind(b, player, 1f, persistent, counts) != 0 ? 0 : 8;
         }
         if (sea.FindLanding(c, b, player) is not null) return 1;
         // S 005759f0's table; the reason is the sea link's (decision 15: the original's is the last harbour evaluated), and a code
@@ -534,10 +558,9 @@ public sealed class AttackDispatch : MilitaryPart
     /// building <c>FILD</c> the count of <c>GetAvailableAttackers</c> S 00575dc0, <c>FMUL float</c> scale, <c>FADD double</c> 0.5
     /// (S 007d4a90), <c>_ftol2</c> S 006f2af0, added to <c>outCounts[building→military→soldierKind]</c>. With
     /// <c>checkAvailability</c>, a non-zero <c>GetAttackAvailability</c> S 005759f0 returns at once with the counts untouched,
-    /// and the caller <c>AttackSlider::UpdateLabels</c> S 006247a0 has zeroed them, so (0, 0) is what it shows. The original
-    /// does not clear the counts itself and indexes them by the kind unchecked (S 0057607c <c>ADD [EBP + ESI*4]</c>,
-    /// ESI = military+0x68); [deviation: crash] S 00575fd0: the remake counts kinds 0 and 1 only, which never differs for the
-    /// soldier kinds the military table defines (<see cref="SoldierTable.Kinds"/>).
+    /// and the caller <c>AttackSlider::UpdateLabels</c> S 006247a0 has zeroed them, so (0, 0) is what it shows. The base game's
+    /// two kinds, as the attack slider shows them (<see cref="CountAttackersByKind(int, Building, float, bool, bool, Span{int})"/>
+    /// counts every kind).
     /// <para>The menu passes persistent = 0 (S 00623f37, S 00623f50, S 0062473f); the computer player's overload below forwards
     /// persistent = 1 to <c>GetAvailableAttackers</c> (S 00575fd0 passes [ESP+0x20] through) and to the availability.</para>
     /// </summary>
@@ -551,20 +574,41 @@ public sealed class AttackDispatch : MilitaryPart
     /// </summary>
     public (int Sword, int Bow) CountAttackersByKind(int player, Building b, float scale, bool checkAvailability, bool persistent)
     {
-        if (checkAvailability && Availability(player, b, persistent) != 0) return (0, 0);
-        return CountAttackersByKind(b, player, scale, persistent);
+        int kinds = Military.KindCount;
+        Span<int> counts = kinds <= StackKinds ? stackalloc int[kinds] : new int[kinds];
+        CountAttackersByKind(player, b, scale, checkAvailability, persistent, counts);
+        return (counts[SoldierKind.Sword], counts[SoldierKind.Bow]);
     }
 
-    (int Sword, int Bow) CountAttackersByKind(Building target, int player, float scale, bool persistent)
+    /// <summary>
+    /// <see cref="CountAttackersByKind(int, Building, float, bool, bool)"/> into <paramref name="counts"/>, by the kinds' numbers
+    /// (<see cref="MilitarySystem.Kinds"/>), emptied first; returns their sum. The original does not clear the counts itself and
+    /// indexes them by the kind unchecked (S 0057607c <c>ADD [EBP + ESI*4]</c>, ESI = military+0x68); [deviation: crash]
+    /// S 00575fd0: a kind beyond <paramref name="counts"/> is not counted here.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public int CountAttackersByKind(int player, Building b, float scale, bool checkAvailability, bool persistent, Span<int> counts)
     {
-        var counts = new int[2];
+        counts.Clear();
+        if (checkAvailability && Availability(player, b, persistent) != 0) return 0;
+        return CountAttackersByKind(b, player, scale, persistent, counts);
+    }
+
+    int CountAttackersByKind(Building target, int player, float scale, bool persistent, Span<int> counts)
+    {
+        counts.Clear();
+        int sum = 0;
         foreach (var own in Village.TerritoryBuildings.ToArray())
             if (own.Owner == player)
             {
                 int kind = own.SoldierKind;
                 int n = ScaledAttackerCount(AvailableAttackers(target, own, persistent), scale);
-                if (kind is 0 or 1) counts[kind] += n;
+                if ((uint)kind < (uint)counts.Length)
+                {
+                    counts[kind] += n;
+                    sum += n;
+                }
             }
-        return (counts[0], counts[1]);
+        return sum;
     }
 }

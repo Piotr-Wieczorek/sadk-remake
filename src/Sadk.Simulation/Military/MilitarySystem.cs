@@ -167,6 +167,78 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     {
         Initialised = true;
         ResolveSeams();
+        _ = KindTable;
+    }
+
+    // ── the soldier kinds ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    SoldierKind[]? kinds;
+    int[]? meleeKinds, targetOrder;
+
+    /// <summary>
+    /// The world's soldier kinds (<see cref="ISoldierKind"/>, docs/remake/mods.md §14.6), in the order of their numbers: a kind's
+    /// number is its place here and in every per-kind array of the match. Resolved once per world, when the military starts.
+    /// </summary>
+    public IReadOnlyList<SoldierKind> Kinds => KindTable;
+
+    internal SoldierKind[] KindTable => kinds ??= SoldierKind.Resolve(World.Named, World.Registry);
+
+    /// <summary>
+    /// The number of soldier kinds of the match (2 with the base game alone).
+    /// </summary>
+    public int KindCount => KindTable.Length;
+
+    /// <summary>
+    /// The kind with the number, null for a number no kind has.
+    /// </summary>
+    public SoldierKind? KindOf(int kind)
+    {
+        var table = KindTable;
+        return (uint)kind < (uint)table.Length ? table[kind] : null;
+    }
+
+    /// <summary>
+    /// Whether the kind with the number fights at close quarters (not <see cref="ISoldierKind.Ranged"/>); false for a number no
+    /// kind has.
+    /// </summary>
+    public bool IsMeleeKind(int kind) => KindOf(kind) is { Ranged: false };
+
+    /// <summary>
+    /// The numbers of the kinds that fight at close quarters, ascending (the original's sword alone).
+    /// </summary>
+    public IReadOnlyList<int> MeleeKinds => MeleeKindTable;
+
+    int[] MeleeKindTable => meleeKinds ??= Array.ConvertAll(Array.FindAll(KindTable, k => !k.Ranged), k => k.Id);
+
+    /// <summary>
+    /// The order in which a side looks for the enemy's soldiers to fight (<c>FightAssigner::Update</c> S 00577ec0: the sword,
+    /// else the bow): the kinds that fight at close quarters by their numbers, then those that shoot.
+    /// </summary>
+    public IReadOnlyList<int> TargetOrder => TargetOrderTable;
+
+    int[] TargetOrderTable => targetOrder ??= MeleeKindTable.Concat(Array.ConvertAll(Array.FindAll(KindTable, k => k.Ranged), k => k.Id)).ToArray();
+
+    /// <summary>
+    /// Whether a side has no current soldier of a kind that fights at close quarters (the original's <c>countByKind[0] == 0</c>,
+    /// S 00577210, S 005715a0).
+    /// </summary>
+    public bool HasNoMelee(FightSoldierList side)
+    {
+        foreach (int kind in MeleeKindTable)
+            if (side.CountByKind[kind] != 0) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// The kind a side fights of <paramref name="enemy"/> (S 00577ec0: the enemy's swords, else its bows): the first kind of
+    /// <see cref="TargetOrder"/> the enemy has current soldiers of, else the last.
+    /// </summary>
+    public int TargetKindAgainst(FightSoldierList enemy)
+    {
+        var order = TargetOrderTable;
+        for (int i = 0; i < order.Length - 1; i++)
+            if (enemy.CountByKind[order[i]] != 0) return order[i];
+        return order[^1];
     }
 
     /// <summary>

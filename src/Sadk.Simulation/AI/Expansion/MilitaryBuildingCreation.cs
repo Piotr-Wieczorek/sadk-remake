@@ -173,7 +173,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     {
         var config = player.System.MilitaryConfig;
         if (config is null || player.Tribe?.Entry is not { } tribe) return false;
-        for (int kind = 0; kind < SoldierTable.Kinds; kind++)
+        for (int kind = 0; kind < SoldierTable.KindCount(config); kind++)
             foreach (int level in SoldierTable.LevelRange(config, tribe, kind, true))
                 if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.Id is { } id && player.Stock(id) > 0) return true;
         return false;

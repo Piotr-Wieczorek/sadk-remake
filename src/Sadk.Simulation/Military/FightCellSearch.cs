@@ -32,7 +32,7 @@ public sealed class FightCellSearch : MilitaryPart
         var target = own is null ? null : SoldierById(own.Target);
         if (target is null) return own?.Cell ?? MapPos.None;
         var g = FightController.GroupByMemberAndTarget(f, 1 - side, target.Id, s.Id);
-        if (s.SoldierKind == 0)
+        if (Military.IsMeleeKind(s.SoldierKind))
         {
             if (target.FightState.CellB.X != -1 && !target.FightState.Retarget) return target.FightState.CellB;
             return g?.Cell ?? own!.Cell;
@@ -85,7 +85,8 @@ public sealed class FightCellSearch : MilitaryPart
         Map.InMap(n) && (Map.GridStateAt(n) & GridBits.Street) == 0 && !Map.ObjectAt(n, CellLayer.Flag).IsValid;
 
     /// <summary>
-    /// <c>Fight::IsCellFree</c> S 005711e0: no soldier of either side has <c>cellB</c> on it and no sword group has its cell on it.
+    /// <c>Fight::IsCellFree</c> S 005711e0: no soldier of either side has <c>cellB</c> on it and no sword group (a group of a kind that
+    /// fights at close quarters) has its cell on it.
     /// </summary>
     bool IsCellFree(Fight f, MapPos n)
     {
@@ -94,13 +95,14 @@ public sealed class FightCellSearch : MilitaryPart
             foreach (var id in f.Sides[side].SoldierList)
                 if (SoldierById(id) is { } s && s.FightState.CellB == n) return false;
             foreach (var g in f.GroupsOf(side))
-                if (g.Kind == 0 && g.Cell == n) return false;
+                if (g.Cell == n && Military.IsMeleeKind(g.Kind)) return false;
         }
         return true;
     }
 
     /// <summary>
-    /// <c>Fight::IsCellFreeForGroup</c> S 00571300: no group has its cell on it and no member of a bow group has <c>cellB</c> on it.
+    /// <c>Fight::IsCellFreeForGroup</c> S 00571300: no group has its cell on it and no member of a bow group (a group of a kind that
+    /// fights from afar) has <c>cellB</c> on it.
     /// </summary>
     bool IsCellFreeForGroup(Fight f, MapPos n)
     {
@@ -108,7 +110,7 @@ public sealed class FightCellSearch : MilitaryPart
             foreach (var g in f.GroupsOf(side))
             {
                 if (g.Cell == n) return false;
-                if (g.Kind != 1) continue;
+                if (Military.KindOf(g.Kind) is not { Ranged: true }) continue;
                 foreach (var id in g.Members)
                     if (SoldierById(id) is { } m && m.FightState.CellB == n) return false;
             }
@@ -132,11 +134,12 @@ public sealed class FightCellSearch : MilitaryPart
 
     /// <summary>
     /// <c>Fight::FindFreeGatheringCell</c> S 00572810 (a soldier without a group): the flood fill from the gathering cell of the
-    /// soldier's slot (<see cref="FightController.PickGatheringSlot"/>); the result is the last cell tested when none is accepted.
+    /// soldier's slot (<see cref="FightController.PickGatheringSlot"/> of its kind, with its own reach); the result is the last cell
+    /// tested when none is accepted.
     /// </summary>
-    internal MapPos FindFreeGatheringCell(Fight f, int side, bool ranged, MapPos exempt)
+    public MapPos FindFreeGatheringCell(Fight f, int side, Soldier s, MapPos exempt)
     {
-        int slot = FightController.PickGatheringSlot(f, side, ranged);
+        int slot = FightController.PickGatheringSlot(f, side, s.SoldierKind, s.IsRanged);
         var start = slot is >= 0 and < 3 ? f.Gathering[slot] : MapPos.None;
         if (!Map.InMap(start)) return start;
         var search = new CellSearch(this, f, exempt, false);
@@ -145,11 +148,12 @@ public sealed class FightCellSearch : MilitaryPart
     }
 
     /// <summary>
-    /// <c>Fight::FindFreeGatheringCellForGroup</c> S 00572ab0.
+    /// <c>Fight::FindFreeGatheringCellForGroup</c> S 00572ab0: from the slot of a group of the kind (the original passes
+    /// <c>kind != 0</c>, the bow's, as whether it fights from afar: <see cref="ISoldierKind.Ranged"/>).
     /// </summary>
     internal MapPos FindFreeGroupCell(Fight f, int side, int kind, MapPos exempt)
     {
-        int slot = FightController.PickGatheringSlot(f, side, kind != 0);
+        int slot = FightController.PickGatheringSlot(f, side, kind, Military.KindTable[kind].Ranged);
         var start = slot is >= 0 and < 3 ? f.Gathering[slot] : MapPos.None;
         if (!Map.InMap(start)) return start;
         var search = new CellSearch(this, f, exempt, true);
@@ -206,8 +210,8 @@ public sealed class FightCellSearch : MilitaryPart
     /// <c>MilitaryGatheringPositions_Compute</c> S 00576fb0 with <c>Military_GetAttackOriginCell</c> S 00576d00: the path from the
     /// target's entrance flag cell <c>F</c> to the attackers' origin (non-random); <c>d</c> = hex distance origin–<c>F</c>; on the
     /// path, every cell tested in order and the last match kept: centre at <c>d / 2</c> from <c>F</c>, far at
-    /// <c>min(d/2 + r/2, d)</c>, near at <c>max(d/2 − r/2, 0)</c> (<c>r</c> the smallest bow range of both sides; with no bow
-    /// soldier far = <c>d</c>, near = 0). [deviation: crash] S 00576fb0: where the original dereferences a null harbour (no
+    /// <c>min(d/2 + r/2, d)</c>, near at <c>max(d/2 − r/2, 0)</c> (<c>r</c> the smallest bow range of the soldiers of both sides
+    /// whose kind fights from afar; with no such soldier far = <c>d</c>, near = 0). [deviation: crash] S 00576fb0: where the original dereferences a null harbour (no
     /// path and no water-body harbour) the positions are left as they are.
     /// </summary>
     internal void ComputeGatheringPositions(Fight f)
@@ -227,7 +231,8 @@ public sealed class FightCellSearch : MilitaryPart
         int r = int.MaxValue;
         for (int side = 0; side < 2; side++)
             foreach (var id in f.Sides[side].SoldierList)
-                if (SoldierById(id) is { SoldierKind: 1 } bow && (bow.SoldierGood?.BowRange ?? int.MaxValue) < r) r = bow.SoldierGood!.BowRange;
+                if (SoldierById(id) is { } bow && Military.KindOf(bow.SoldierKind) is { Ranged: true } && (bow.SoldierGood?.BowRange ?? int.MaxValue) < r)
+                    r = bow.SoldierGood!.BowRange;
         int d = HexGrid.Distance(origin, flag);
         int half = d / 2;
         int far = r == int.MaxValue ? d : Math.Min(half + r / 2, d);

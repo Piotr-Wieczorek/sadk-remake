@@ -266,6 +266,27 @@ public sealed partial class Ship : MapEntity, IShipView
     /// </summary>
     public List<EntityId> Settlers { get; } = new();
 
+    // ── The type (the remake's) ─────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The ship's type (<see cref="NavySystem.Types"/>, docs/remake/mods.md §14.6): its speed, cargo, wait, sinking and
+    /// construction times and its expedition's building, which the rules read here where the original read the one ship
+    /// configuration. The base type for every ship of the base game; a mod's type comes from the shipyard that names it
+    /// (<see cref="Sadk.Engine.Content.ShipTypeDef.Shipyards"/>) or <see cref="NavySystem.CreateShip(int, MapPos, ShipType)"/>.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ShipType Type => type ?? OwnNavy.BaseType;
+
+    // null for the base type, which neither the save nor the state hash names
+    ShipType? type;
+
+    internal void SetType(ShipType? value) => type = value is { IsBase: false } ? value : null;
+
+    /// <summary>
+    /// Whether the ship is of a mod's type (the save's tail and the state hash name it).
+    /// </summary>
+    internal ShipType? ModType => type;
+
     // ── Condition (+0x3c), military (+0x40), sinking timer (+0x44) ─────────────────────────────────────────────────
 
     /// <summary>

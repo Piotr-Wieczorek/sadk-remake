@@ -1155,6 +1155,25 @@ list only), or in code with `sacrifice.OfferTo(World, player)`.
 
 ### Ships
 
+A ship has a type (`ship.Type`, `ShipType`; docs/remake/mods.md §14.6): its speed per tribe, its cargo (`StockLimit`), its wait
+at a harbour, its sinking and construction times and its expedition's building, which every rule reads where the original
+read the one ship configuration. The base game's one type is that configuration (`navy.BaseType`, `navy.Config`, the
+`config` entry `ship`); a type of your own is a `config` entry of the type `ShipTypeDef`, written from the base type's values
+and the shipyards that build it:
+
+```xml
+<Defs>
+  <Config key="fleet.cog" type="ShipTypeDef" parent="ship" StockLimit="20" SinkingTime="60">
+    <Shipyards><Item>myShipyard</Item></Shipyards>
+  </Config>
+</Defs>
+```
+
+A shipyard its type names builds its ships (`navy.TypeBuiltBy(building type)`; any other the base type), and
+`navy.CreateShip(player, cell, navy.TypeNamed("fleet.cog"))` makes one in code. A ship keeps its type through an owner's
+change and a save (the navy's section names a mod's types only, so a base game's save does not change); the base game's
+interface and computer players draw and use every ship as the base game's.
+
 The ships' state machine is the named piece `navy.ferry` (`ShipFerry`, `[SlotImplementation]`): the original's `NNavy::Ship::Update`
 with one virtual handler per state (`OnSearchShipRoute`, `OnWaitForPassengers`, `OnLoading`, `OnUnloading`,
 `OnExpedition`, `OnMilitaryMission`), `NeedsRoute` (whether a ship without a route in a state leaves its service) and
@@ -1350,13 +1369,36 @@ armour and the kill credit), any other settler, which has no life points, dies (
 `StrikeRules.HitDamageOf(good, player)` is what a soldier of that good would deal with the player's bonus.
 
 How a soldier fights is its good's data: `<Soldier Reach="Ranged"/>` shoots from afar over its `BowRange`, `Reach="Melee"`
-strikes at its opponent's side; without it the soldier fights as its kind does in the original (the bow from afar, the
-sword at close quarters). Every rule of a soldier's own fighting asks it (`soldier.IsRanged`: a strike's duration and hit
-chance, the sword group's superiority, the gathering cell, the first contact that opens fire, the melee approach), so a
-javelin thrower in the sword's table (`SoldierType="Sword" Reach="Ranged"`) serves in the sword garrisons and levels and
-shoots. The kind's index (`SoldierType`, `soldier.SoldierKind`) stays the soldier's place in the military table, its
-building's garrison kind and the fight's two lists and groups, as the original's save and checksum keep them. The mod
+strikes at its opponent's side; without it the soldier fights as its kind does (the bow from afar, the sword at close
+quarters). Every rule of a soldier's own fighting asks it (`soldier.IsRanged`: a strike's duration and hit chance, the
+sword group's superiority, the gathering cell, the first contact that opens fire, the melee approach), so a javelin thrower
+of the sword's kind (`Kind="0" Reach="Ranged"`) serves in the sword garrisons and levels and shoots. The mod
 `src/Mods/Archery` is a watchtower upgrade that shoots at enemy carriers.
+
+The soldier kinds are a kind (docs/remake/mods.md §14.6), `military.soldierKind` (`SoldierKindBase`,
+`[SlotImplementation]`): the base game's sword (`military.soldier.sword`, number 0) and bow (`military.soldier.bow`, 1)
+are the original's. A soldier good names its kind by number (`<Soldier Kind="2"/>`, `gp_setSoldierType`), the military
+table holds the kind's soldiers per tribe and level at that number (`MilitaryConfigDef.SoldierKinds`, `SetSoldier`), and a
+building wants one kind (`b.SoldierKind`, `b.ChangeSoldierKind(kind)`). A kind of your own takes the next number (2; the
+numbers of a mod set have no gap) and chooses the base game's fight rules by its flags: `Ranged` (its groups as the bow's,
+else as the sword's: fought first, holding their cell), `GroupCap` (the most on one enemy; the sword's 6), and
+`DepotSpawnsPerRound`; it may bring its own group strike (`StrikeMultiplier`, S 005735b0) and gathering place
+(`GatheringSlot`, S 00576b80). Its soldiers then garrison a building of its kind, are counted and sent by the attack
+(`military.AttackDispatch.CountAttackersByKind(player, target, scale, check, persistent, counts)` counts every kind; the
+attack slider's pair shows the base game's two) and fight in the fight's groups; a match saves its counts. The base game's
+interface, barracks and computer players know the base game's two kinds, so a kind of your own brings its own training
+(`military.Garrisons.SpawnSoldier(b, kind, level)`, or a production of your own) and its own way to choose it:
+
+```csharp
+[SlotImplementation("pikes.pikemen")]
+public sealed class Pikemen : SoldierKindBase
+{
+    public override int Id => 2;            // after the sword and the bow
+    public override int GroupCap => 3;      // at most three on one enemy
+    public override float StrikeMultiplier(in GroupStrikeQuery q) => base.StrikeMultiplier(q) * 1.5f;
+}
+// the data stage: goods with <Soldier Kind="2"/>, their table in the military config (SoldierKinds.Add, SetSoldier)
+```
 
 A fight's end is the event `FightEnded(Fight, Attacker, Defender, Target, TargetCell, Outcome)`, sent right before the
 fight's `EntityRemoved`, for every fight: `Won` (the target is the attacker's: after a capture the attacker's building
@@ -2965,16 +3007,19 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `MapPointsChanged` (since 0.3), `MapSystem`
 - `Core.Game.MapScript`: `MapComputer` (since 0.3), `MapQuest` (since 0.3), `MapScript` (since 0.3), `MapScriptLibrary`,
   `PlaceSize` (since 0.3), `QuestSlot`, `QuestSlots`, `Scene` (since 0.3)
-- `Core.Game.Military`: `AttackDispatch.CachedPathLength`, `AttackDispatch.DispatchAttackers`,
+- `Core.Game.Military`: `AttackDispatch.CachedPathLength`, `AttackDispatch.CountAttackersByKind` (since 0.4),
+  `AttackDispatch.CountDefendersByKind` (since 0.4), `AttackDispatch.DispatchAttackers`,
   `AttackDispatch.DispatchDefenders`, `AttackDispatch.OverlandReach`, `AttackDispatch.Reach`,
-  `AttackDispatch.SeaContext`, `AttackReachLayer`, `AttackReachQuery`, `DamageQuery`,
-  `EnemyDistances.UpdateBuildingDistances`, `Fight`, `FightController.OutcomeOf`, `FightController.Rebind`,
-  `FightController.UnlinkFromFight`, `FightGroup`, `FightSoldierList`, `GarrisonContext`, `GarrisonOrder`,
-  `GarrisonPolicies`, `GarrisonPolicy`, `GarrisonPolicyAttribute`, `Garrisons`, `GroupSuperiorityLayer`,
+  `AttackDispatch.SeaContext`, `AttackReachLayer`, `AttackReachQuery`, `CoreGameBowSoldiers` (since 0.4),
+  `CoreGameSwordSoldiers` (since 0.4), `DamageQuery`, `EnemyDistances.UpdateBuildingDistances`, `Fight`,
+  `FightController.OutcomeOf`, `FightController.Rebind`, `FightController.UnlinkFromFight`, `FightGroup`,
+  `FightSoldierList`, `GarrisonContext`, `GarrisonOrder`, `GarrisonPolicies`, `GarrisonPolicy`,
+  `GarrisonPolicyAttribute`, `Garrisons`, `GroupStrikeQuery` (since 0.4), `GroupSuperiorityLayer`,
   `GroupSuperiorityQuery`, `HitThresholdQuery`, `IAttackReachRule`, `IGarrisonPolicy`, `IGroupSuperiorityRule`,
-  `IMilitarySacrifices`, `ISeaLink`, `IStrikeRule`, `MilitaryComponent.EnemyDistanceA`, `MilitaryNames`,
-  `MilitarySystem`, `OriginalAttackReach`, `Projectile`, `ProjectileOwner`, `SeaLinkAttribute`, `SeaLinkContext`,
-  `SeaLinkPair`, `SoldierTable`, `StrikeLayer`, `StrikeRules.ArmorOf`, `StrikeRules.DamageOf`,
+  `IMilitarySacrifices`, `ISeaLink`, `ISoldierKind` (since 0.4), `IStrikeRule`, `MilitaryComponent.EnemyDistanceA`,
+  `MilitaryNames`, `MilitarySystem`, `OriginalAttackReach`, `Projectile`, `ProjectileOwner`, `SeaLinkAttribute`,
+  `SeaLinkContext`, `SeaLinkPair`, `SoldierKind` (since 0.4), `SoldierKindBase` (since 0.4),
+  `SoldierKindNames` (since 0.4), `SoldierTable`, `StrikeLayer`, `StrikeRules.ArmorOf`, `StrikeRules.DamageOf`,
   `StrikeRules.HitDamageOf`, `StrikeRules.HitSettler`, `StrikeRules.HitThreshold`, `StrikeRules.HitThresholdOf`,
   `StrikeRules.StrikeMultiplier`, `StrikeRules.StrikeValue`, `StrikeRules.StrikeValueOf`, `StrikeRules.SuperiorityOf`,
   `StrikeRules.TakeDamage`, `StrikeValueQuery`
@@ -2993,7 +3038,7 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ShipCargo.IsAboard`, `ShipCargo.IsEmpty`, `ShipCargo.IsFull`, `ShipCargo.LinkCargoSettler`,
   `ShipCargo.LoadAtHarbour`, `ShipCargo.UnassignPendingSettlers`, `ShipCargo.UnlinkCargoSettler`,
   `ShipCargo.UnloadOnePackage`, `ShipCargo.UnloadStep`, `ShipCompleted`, `ShipExpedition`, `ShipFerry`,
-  `ShipMoveStates`, `ShipMovement`, `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`
+  `ShipMoveStates`, `ShipMovement`, `ShipNavigation.MoveToTile`, `ShipRoute`, `ShipStates`, `ShipType` (since 0.4)
 - `Core.Game.Net`: `CoreGameStreetSplit` (since 0.3), `CoreGameStreetUpgrade` (since 0.3), `Flag`, `IStreetSplitRule`,
   `IStreetUpgradeRule`, `IWaterStreetRule`, `OriginalWaterStreet`, `Street`, `StreetNetSystem`, `StreetPlanner.ctor`,
   `StreetSplitLayer`, `StreetSplitQuery`, `StreetUpgradeLayer`, `StreetUpgradeQuery`, `WaterStreetCellQuery`,
@@ -3246,10 +3291,10 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `DoodadDef`, `DoodadType`, `FavoriteSacrifice`, `GameConfigDef`, `GoodAiSection`, `GoodAmount`, `GoodAmountList`,
   `GoodDef`, `GoodType`, `HarbourDef`, `MilitaryConfigDef`, `MilitarySection`, `PatternDef`, `PlacementSection`,
   `Position`, `ProductionSection`, `ProjectileType`, `RemainsDef`, `Rgba`, `SacrificeCategory`, `SacrificeDef`,
-  `SacrificeEffect`, `SacrificeEffectType`, `SacrificeTarget`, `SettlerType`, `ShipConfigDef`, `SignDoodad`, `SignList`,
-  `SignTableDef`, `SlotOfAttribute` (since 0.4), `SlotParameter`, `SlotRegistries` (since 0.4), `SlotUse`,
-  `SoldierKindTable`, `SoldierLevelTable`, `SoldierReach`, `SoldierSection`, `SoldierType`, `SoundDef`, `SoundType`,
-  `SpawnPointTypeDef`, `SpawnType`, `TribeDef`, `UseList`
+  `SacrificeEffect`, `SacrificeEffectType`, `SacrificeTarget`, `SettlerType`, `ShipConfigDef`,
+  `ShipTypeDef` (since 0.4), `SignDoodad`, `SignList`, `SignTableDef`, `SlotOfAttribute` (since 0.4), `SlotParameter`,
+  `SlotRegistries` (since 0.4), `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`, `SoldierReach`, `SoldierSection`,
+  `SoundDef`, `SoundType`, `SpawnPointTypeDef`, `SpawnType`, `TribeDef`, `UseList`
 - `Sadk.Engine.Data`: `DataStageContext`, `DataSubStage`, `IDataStage`, `ModLog`, `ModdingReference` (since 0.3),
   `XmlDefinitions`
 - `Sadk.Engine.Intents`: `EventAttribute`, `HandlerAttribute`, `IIntentHost` (since 0.3), `IMapMode` (since 0.3),

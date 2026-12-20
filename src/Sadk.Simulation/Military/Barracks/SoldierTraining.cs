@@ -44,7 +44,9 @@ public sealed partial class SoldierTraining
     }
 
     /// <summary>
-    /// +0x04 / +0x08: slot 0 trains the kind-0 (sword) soldier, slot 1 the kind-1 (bow) soldier.
+    /// +0x04 / +0x08: slot 0 trains the kind-0 (sword) soldier, slot 1 the kind-1 (bow) soldier. The base game's barracks trains its
+    /// own two kinds (decision 5 of docs/remake/mod-api.md §4); a mod's kind is trained by the mod
+    /// (<see cref="Garrisons.SpawnSoldier(Village.Building, int, int)"/>, or a production of its own).
     /// </summary>
     public IReadOnlyList<TrainingSlot> Slots => slots;
 
@@ -99,7 +101,7 @@ public sealed partial class SoldierTraining
     {
         for (int tries = 0; ; )
         {
-            CurrentSlotIndex = (CurrentSlotIndex + 1) % 2;
+            CurrentSlotIndex = (CurrentSlotIndex + 1) % slots.Length;
             var slot = slots[CurrentSlotIndex];
             if (slot.CanStart(building.InputStock, locks))
             {

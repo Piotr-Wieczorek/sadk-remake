@@ -63,9 +63,9 @@ public sealed class MilitaryTests(ITestOutputHelper output)
     [Fact]
     public void GroupSizePlansSpreadTheSoldiersEvenly()
     {
-        Assert.Equal(new FightGroupSizePlan(2, 3, 1, 1), FightGroupSizePlan.Create(0, 5, 2));
-        Assert.Equal(new FightGroupSizePlan(6, 6, 2, 0), FightGroupSizePlan.Create(0, 13, 2));
-        Assert.Equal(new FightGroupSizePlan(1, 1, 0, 1), FightGroupSizePlan.Create(0, 1, 3));
+        Assert.Equal(new FightGroupSizePlan(2, 3, 1, 1), FightGroupSizePlan.Create(6, 5, 2));
+        Assert.Equal(new FightGroupSizePlan(6, 6, 2, 0), FightGroupSizePlan.Create(6, 13, 2));
+        Assert.Equal(new FightGroupSizePlan(1, 1, 0, 1), FightGroupSizePlan.Create(6, 1, 3));
     }
 
     [Fact]
@@ -74,11 +74,11 @@ public sealed class MilitaryTests(ITestOutputHelper output)
         // alone: trunc(10 × 1 + 0.99) = 10, net 10 − 5 = 5: 20 hits kill a halberd 0 of 100 life points
         Assert.Equal(10, StrikeRules.StrikeValue(10, 1f));
         // a group of two standing swords against a valid target: f = 1.2 / 2, m = (5 + 5 × 0.6) / 10 = 0.8, trunc(8 + 0.99) = 8
-        float m = StrikeRules.StrikeMultiplier(0, 2, 10, 5, true);
+        float m = StrikeRules.StrikeMultiplier(false, 2, 10, 5, true);
         Assert.Equal(0.8f, m, 5);
         Assert.Equal(8, StrikeRules.StrikeValue(10, m));
         // a bow soldier's value is its base
-        Assert.Equal(1f, StrikeRules.StrikeMultiplier(1, 3, 10, 5, true));
+        Assert.Equal(1f, StrikeRules.StrikeMultiplier(true, 3, 10, 5, true));
     }
 
     // military.strike: core.game's rule answers as the original's formulas; a mod's wrapper loaded in a match changes what the

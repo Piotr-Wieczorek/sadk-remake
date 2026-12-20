@@ -28,7 +28,8 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     ShipStepCost StepCost => stepCost ??= new ShipStepCost(Map);
 
     /// <summary>
-    /// Slot 10, <c>Movement::GetSpeed</c> S 005b93b0: <c>ShipConfig::GetSpeed(tribe of the owner)</c> times the owner's effective
+    /// Slot 10, <c>Movement::GetSpeed</c> S 005b93b0: <c>ShipConfig::GetSpeed(tribe of the owner)</c> (of the ship's type,
+    /// <see cref="Ship.Type"/>) times the owner's effective
     /// sacrifice modifier 9 (<c>SacrificeModifiers::GetShipSpeed</c> S 006632d0), a float32 product. A tribe without a speed (fatal in
     /// the original) gives 0: the ship does not move.
     /// </summary>
@@ -36,7 +37,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     {
         float speed = 0f;
         if (PlayerTable.IsSlot(s.Owner) && Players[s.Owner].Tribe is { } tribe
-            && Config.Speed.TryGetValue(Sadk.Engine.Registry.Ref<Sadk.Engine.Content.TribeDef>.To(tribe), out var v)) speed = v;
+            && s.Type.Values.Speed.TryGetValue(Sadk.Engine.Registry.Ref<Sadk.Engine.Content.TribeDef>.To(tribe), out var v)) speed = v;
         float factor = World.TryGetSystem<SacrificeSystem>(out var sacrifices) ? sacrifices.ShipSpeedFactor(s.Owner) : 1f;
         return speed * factor;
     }

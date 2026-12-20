@@ -55,7 +55,8 @@ public sealed class Shipyards(NavySystem navy) : NavyPart(navy)
     /// <c>Constructor::UpdateShipConstruction</c> S 0065e770: state 1 starts the walk to the site's flag (state 4; a failed start →
     /// home). State 4 finished on the site's flag cell: a site that already has a ship links the builder to it; otherwise the launch
     /// cell (<see cref="CoastQueries.FindShipPlacement"/> from the building cell within the type's working radius) gets a new
-    /// unfinished ship linked to the builder and the site; then <see cref="ConstructShip"/> (state 0x1c,
+    /// unfinished ship of the site's ship type (<see cref="NavySystem.TypeBuiltBy"/>: the base type unless a mod's type names the
+    /// building) linked to the builder and the site; then <see cref="ConstructShip"/> (state 0x1c,
     /// <see cref="SettlerStates.ConstructShip"/>). No launch cell: <c>!No Place for Ship found!</c> (kind 6, the type's name, at the
     /// building) and the site removed. State 0x1c finished: the builder unlinked from the ship; a finished ship unlinks the site and
     /// the site is removed. Every other end sends the builder home.
@@ -81,7 +82,7 @@ public sealed class Shipyards(NavySystem navy) : NavyPart(navy)
                     var (water, shore) = Navy.Coast.FindShipPlacement(site.Cell, site.Definition.Production.WorkingRadius, builder.Player);
                     if (Map.InMap(water))
                     {
-                        var ship = Navy.CreateShipAtPlacement(builder.Player, water, shore);
+                        var ship = Navy.CreateShipAtPlacement(builder.Player, water, shore, Navy.TypeBuiltBy(site.Type!));
                         LinkShipConstructor(ship, builder);
                         ship.Shipyard = site.Id;
                         builder.SetStateAndStartMovie(MovieOf(builder), SettlerStates.ConstructShip);

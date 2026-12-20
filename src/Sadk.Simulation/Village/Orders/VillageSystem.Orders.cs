@@ -445,7 +445,7 @@ public sealed partial class VillageSystem
     internal EntityId SpawnSettlerForOrderOriginal(Building supplier, SettlerOrder order)
     {
         if ((!CategoryOf(order).Restock || ReferenceEquals(SecondCarrierOf(supplier.Owner), order.Good)) && IsSoldierGood(order.Good))
-            return SpawnSoldierForOrder(supplier, order, (int)((GoodDef)order.Good.Definition!).Soldier.SoldierType);
+            return SpawnSoldierForOrder(supplier, order, ((GoodDef)order.Good.Definition!).Soldier.Kind);
         return SpawnSettlerOfGood(supplier, order.Good);
     }
 

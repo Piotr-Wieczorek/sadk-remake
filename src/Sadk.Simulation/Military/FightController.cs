@@ -88,7 +88,7 @@ public sealed class FightController : MilitaryPart
     /// </summary>
     internal Fight CreateFight(int attacker)
     {
-        var f = new Fight(World.Ids.NewId(), attacker, Config.WaitForTacticTime);
+        var f = new Fight(World.Ids.NewId(), attacker, Config.WaitForTacticTime, Military.KindCount);
         List.Add(f);
         World.Emit(new EntityAdded(f.Id, EntityKind.Fight, null, attacker, MapPos.None, new FinePos(-1, -1), AddReason.Placed));
         return f;
@@ -183,7 +183,8 @@ public sealed class FightController : MilitaryPart
     /// <summary>
     /// <c>NMilitary::Fight::Update</c> S 005715a0: inactive → nothing; the start countdown goes down and at 0 the defenders are
     /// dispatched with the target's defence fraction, the fight recorded for the computer players, the gathering positions and
-    /// slots computed and, when a side has no sword soldier (side 0 tested first), both contact flags set; then, not ending, a
+    /// slots computed and, when a side has no sword soldier (side 0 tested first; no soldier of a kind that fights at close
+    /// quarters, <see cref="MilitarySystem.HasNoMelee"/>), both contact flags set; then, not ending, a
     /// player in peace time while the phase is Fighting sets ending with the end countdown 0; ending, at countdown 0 every
     /// attacker is flagged and the countdown goes down (not below −1, not while the cinematic flag is set); last the assignment
     /// pass when dirty and started.
@@ -199,7 +200,7 @@ public sealed class FightController : MilitaryPart
             FightCellSearch.ComputeGatheringPositions(f);
             UpdateGatheringSlots(f);
             for (int side = 0; side < 2; side++)
-                if (f.Sides[side].CountByKind[0] == 0)
+                if (Military.HasNoMelee(f.Sides[side]))
                 {
                     f.OpenFire();
                     break;
@@ -473,13 +474,14 @@ public sealed class FightController : MilitaryPart
     // ── gathering slots ────────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// <c>Fight::UpdateGatheringSlots</c> S 00570710: the mode (S 00577210: side 0 without sword soldier + 1, side 1 + 2), then
+    /// <c>Fight::UpdateGatheringSlots</c> S 00570710: the mode (S 00577210: side 0 without sword soldier + 1, side 1 + 2; without a
+    /// soldier of a kind that fights at close quarters, <see cref="MilitarySystem.HasNoMelee"/>), then
     /// each side's slot (<c>GetSlotForSide</c> S 00576b10: mode 0 both centre; 1 attackers centre, defenders far; 2 attackers
     /// near, defenders centre; 3 the current slots when both are set and differ, else as 2).
     /// </summary>
     void UpdateGatheringSlots(Fight f)
     {
-        f.GatheringMode = (f.Sides[0].CountByKind[0] == 0 ? 1 : 0) + (f.Sides[1].CountByKind[0] == 0 ? 2 : 0);
+        f.GatheringMode = (Military.HasNoMelee(f.Sides[0]) ? 1 : 0) + (Military.HasNoMelee(f.Sides[1]) ? 2 : 0);
         for (int side = 0; side < 2; side++) f.Sides[side].GatheringSlot = SlotForSide(f, side, f.GatheringMode);
     }
 
@@ -508,17 +510,13 @@ public sealed class FightController : MilitaryPart
     }
 
     /// <summary>
-    /// <c>MilitaryFight_PickGatheringSide</c> S 00576b80: a sword soldier (kind 0, one that fights at its opponent's side) the
-    /// side's slot; a bow attacker (kind 1, one that fights from afar) slot 1 when the side's slot is 0, else 0; a bow defender
-    /// slot 2 when the side's slot is 0, else 0.
+    /// <c>MilitaryFight_PickGatheringSide</c> S 00576b80: the gathering slot the soldier kind <paramref name="kind"/> gives on the
+    /// side (<see cref="ISoldierKind.GatheringSlot"/>; the original's: a sword soldier, one that fights at its opponent's side,
+    /// the side's slot; a bow attacker, one that fights from afar, slot 1 when the side's slot is 0, else 0; a bow defender slot
+    /// 2 when the side's slot is 0, else 0).
     /// </summary>
-    internal static int PickGatheringSlot(Fight f, int side, bool ranged)
-    {
-        int slot = f.Sides[side].GatheringSlot;
-        if (!ranged) return slot;
-        if (side == 0) return slot == 0 ? 1 : 0;
-        return slot == 0 ? 2 : 0;
-    }
+    public int PickGatheringSlot(Fight f, int side, int kind, bool ranged) =>
+        Military.KindTable[kind].Kind.GatheringSlot(side, f.Sides[side].GatheringSlot, ranged);
 
     /// <summary>
     /// <c>Fight::RequestReassignForSoldier</c> S 00570c90: assignDirty; a sword soldier whose opponent stands still sets both
@@ -578,7 +576,7 @@ public sealed class FightController : MilitaryPart
         int side = SideOf(f, s);
         if (GroupContaining(f, side, s) is not { } own) return false;
         var g = GroupByMemberAndTarget(f, 1 - side, own.Target, s.Id);
-        if (g is null || g.Kind != 0) return true;
+        if (g is null || !Military.IsMeleeKind(g.Kind)) return true;
         if (own.Members.Count < g.Members.Count) return false;
         if (own.Members.Count > g.Members.Count) return true;
         return side == 0;

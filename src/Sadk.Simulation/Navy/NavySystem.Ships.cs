@@ -18,11 +18,13 @@ public sealed partial class NavySystem
     /// parts (the movement marks its start cell as the anchorage when it is in the map and water at the owner's coast,
     /// <c>Movement::ctor</c> S 005b9580), state 0, then the new unique id (<c>Unique::AssignNew</c>), the build position or the
     /// cleared work, the name number from the owner's counter (<c>nameIndex</c>, which then advances and wraps after 20), the
-    /// "ship added" event. The caller appends it to the vector.
+    /// "ship added" event. The caller appends it to the vector. The ship is of <paramref name="type"/> (null: the base type).
+    /// [decision: closed — the constructors' shared body: <see cref="CreateShip(int, MapPos)"/>, <see cref="CreateShipAtPlacement(int, MapPos, MapPos)"/> and their typed forms are its open doors]
     /// </summary>
-    Ship NewShip(int player, MapPos cell, MapPos? buildCell)
+    Ship NewShip(int player, MapPos cell, MapPos? buildCell, ShipType? type = null)
     {
         var s = new Ship { Owner = player, Navy = this };
+        s.SetType(type);
         s.Movement.Cell = cell;
         s.Movement.Target = cell;
         s.SyncCell();
@@ -52,10 +54,25 @@ public sealed partial class NavySystem
     public Ship CreateShip(int player, MapPos cell) => NewShip(player, cell, null);
 
     /// <summary>
+    /// <see cref="CreateShip(int, MapPos)"/> with the ship's type (<see cref="Types"/>; a mod's ship of its own type).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public Ship CreateShip(int player, MapPos cell, ShipType type) => NewShip(player, cell, null, CheckedType(type));
+
+    ShipType CheckedType(ShipType type) =>
+        type.Number < TypeTable.Length && TypeTable[type.Number] == type ? type
+            : throw new ArgumentException($"the ship type '{type.Name}' is not one of this match's", nameof(type));
+
+    /// <summary>
     /// <c>NNavy::System::CreateShipAtPlacement(player, water, shore)</c> S 005b4260: an unfinished ship on the water cell whose
     /// constructor hammers at the shore cell, appended to the vector.
     /// </summary>
     public Ship CreateShipAtPlacement(int player, MapPos water, MapPos shore) => NewShip(player, water, shore);
+
+    /// <summary>
+    /// <see cref="CreateShipAtPlacement(int, MapPos, MapPos)"/> with the ship's type (a shipyard's, <see cref="TypeBuiltBy"/>).
+    /// </summary>
+    public Ship CreateShipAtPlacement(int player, MapPos water, MapPos shore, ShipType type) => NewShip(player, water, shore, CheckedType(type));
 
     /// <summary>
     /// <c>NNavy::System::EraseShipByUnique</c> S 005b3890 (<c>na_destroyShip</c>, an ownership transfer, a removed ship-building site):
@@ -141,18 +158,20 @@ public sealed partial class NavySystem
     public bool SailToHarbour(Ship s, Harbour h) => Navigation.MoveToHarbour(s, h);
 
     /// <summary>
-    /// <c>Ship::BeginSinking</c> S 005bb010: condition −100; lying still → state 6 with the sinking timer at <c>sinkingTime</c>;
-    /// otherwise the stop request (retried on the next still tick, since the condition stays below 1).
+    /// <c>Ship::BeginSinking</c> S 005bb010: condition −100; lying still → state 6 with the sinking timer at <c>sinkingTime</c>
+    /// (the ship's type's, <see cref="Ship.Type"/>); otherwise the stop request (retried on the next still tick, since the
+    /// condition stays below 1).
     /// </summary>
     internal void BeginSinking(Ship s)
     {
         s.Condition = -100;
         if (s.Movement.LyingStill)
         {
+            int time = s.Type.Values.SinkingTime;
             s.State = ShipStates.Sinking;
             s.SinkTimerId = 6;
-            s.SinkTimerLeft = Config.SinkingTime;
-            s.SinkTimerInitial = Config.SinkingTime;
+            s.SinkTimerLeft = time;
+            s.SinkTimerInitial = time;
         }
         else s.Movement.Interrupted = true;
     }
@@ -254,8 +273,8 @@ public sealed partial class NavySystem
     /// <c>NNavy::System::TransferShipsOfPlayer(from, to)</c> S 005b44e0, the last step of <c>TransferPlayerAssets</c> S 00529040: every
     /// ship of <paramref name="from"/> in vector order is erased (<see cref="EraseShip"/>, the loop going on at the erase position); an
     /// unfinished one is simply gone, a finished one is re-created for <paramref name="to"/> on its cell (<see cref="CreateShip"/>: a
-    /// new id and name number, no cargo, state 0, appended at the end, where the loop meets it again and skips it). Route, cargo,
-    /// expedition and mission are not carried over. The temporary <c>NLogic::Stock</c> the original makes and resets has no effect.
+    /// new id and name number, no cargo, state 0, appended at the end, where the loop meets it again and skips it; its type kept).
+    /// Route, cargo, expedition and mission are not carried over. The temporary <c>NLogic::Stock</c> the original makes and resets has no effect.
     /// <para>
     /// With <paramref name="from"/> equal to <paramref name="to"/> the original never ends (each re-created ship is met again as a
     /// ship of <paramref name="from"/>); the remake does nothing then.
@@ -275,8 +294,9 @@ public sealed partial class NavySystem
             // unfinished: Construction +0x48 or +0x4c above 0
             bool unfinished = s.RemainingMain > 0f || s.RemainingFrame > 0f;
             var cell = s.Movement.Cell;
+            var type = s.ModType;
             EraseShip(s.Id);
-            if (!unfinished) CreateShip(to, cell);
+            if (!unfinished) NewShip(to, cell, null, type);
         }
     }
 }

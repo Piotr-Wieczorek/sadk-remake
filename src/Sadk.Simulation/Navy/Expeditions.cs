@@ -243,9 +243,18 @@ public sealed class Expeditions(NavySystem navy) : NavyPart(navy)
     /// with; null for no slot, no tribe or no entry (fatal in the original). The expedition asks it through its piece
     /// (<see cref="ShipExpedition.BuildingType"/>).
     /// </summary>
-    public RegistryEntry? ExpeditionBuilding(int player) =>
+    public RegistryEntry? ExpeditionBuilding(int player) => ExpeditionBuilding(player, Navy.BaseType);
+
+    /// <summary>
+    /// <see cref="ExpeditionBuilding(int)"/> of the ship's type (<see cref="Ship.Type"/>) for its owner: the building the ship's
+    /// expedition founds its colony with.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public RegistryEntry? ExpeditionBuilding(Ship ship) => ExpeditionBuilding(ship.Owner, ship.Type);
+
+    RegistryEntry? ExpeditionBuilding(int player, ShipType type) =>
         PlayerTable.IsSlot(player) && Players[player].Tribe is { } tribe
-        && Config.ExpeditionBuilding.TryGetValue((TribeDef)tribe.Definition, out var b) ? b.Entry : null;
+        && type.Values.ExpeditionBuilding.TryGetValue((TribeDef)tribe.Definition, out var b) ? b.Entry : null;
 
     // frameCost ++ cost (GoodAmountList_AddList S 00552bb0: a good already listed gets the amount added, a new one is appended)
     internal static List<(RegistryEntry Good, int Count)> BuildingCost(BuildingDef d)

@@ -63,7 +63,8 @@ public sealed partial class VillageSystem
     /// <c>OrderSystem_GetAcceptableSoldierGoods(tribe, good, category)</c> S 005619d0: a promotion's category
     /// (<see cref="OrderCategory.PromotionZone"/>, the original's 1 and 2) the same kind from the requested level up to the
     /// maximum, a replacement's (<see cref="OrderCategory.Replacement"/>, 5) exactly the good, an expedition's
-    /// (<see cref="OrderCategory.EverySoldierKind"/>, 6) every soldier of both kinds, any other the tribe's soldiers of the
+    /// (<see cref="OrderCategory.EverySoldierKind"/>, 6) every soldier of both kinds (of every kind of the military table), any other
+    /// the tribe's soldiers of the
     /// good's kind. Into <paramref name="into"/>, emptied first: a list of the caller's own, which it keeps between calls (the
     /// orders ask every tick).
     /// </summary>
@@ -72,7 +73,7 @@ public sealed partial class VillageSystem
         into.Clear();
         if (tribe is null || good.Definition is not GoodDef def) return;
         var config = MilitaryConfig;
-        int kind = (int)def.Soldier.SoldierType;
+        int kind = def.Soldier.Kind;
         if (category.PromotionZone != 0)
         {
             int max = SoldierTable.GetMaxSoldierLevel(config, tribe, kind);
@@ -82,8 +83,7 @@ public sealed partial class VillageSystem
         else if (category.Replacement) into.Add(good);
         else if (category.EverySoldierKind)
         {
-            AddSoldiersOfKind(into, config, tribe, 0);
-            AddSoldiersOfKind(into, config, tribe, 1);
+            for (int k = 0; k < SoldierTable.KindCount(config); k++) AddSoldiersOfKind(into, config, tribe, k);
         }
         else AddSoldiersOfKind(into, config, tribe, kind);
     }

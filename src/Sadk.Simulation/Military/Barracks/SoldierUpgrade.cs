@@ -24,7 +24,8 @@ public sealed class SoldierUpgrade
     public bool Enabled { get; internal set; } = true;
 
     /// <summary>
-    /// +0x08: the soldier kind the last promotion tried (0 sword, 1 bow); flipped before each try.
+    /// +0x08: the soldier kind the last promotion tried (0 sword, 1 bow); flipped before each try. The base game's barracks promotes
+    /// its own two kinds (decision 5 of docs/remake/mod-api.md §4).
     /// </summary>
     public int SoldierType { get; internal set; } = 1;
 
@@ -59,7 +60,8 @@ public sealed class SoldierUpgrade
     /// <c>SoldierUpgrade::HasUpgradableSoldier</c> S 00569940: <see cref="FindUpgradableSoldier"/> finds one for kind 0 or 1.
     /// </summary>
     public static bool HasUpgradableSoldier(MilitaryConfigDef config, RegistryEntry? tribe, Stock output, JobLocks locks) =>
-        FindUpgradableSoldier(config, tribe, output, 0, locks) is not null || FindUpgradableSoldier(config, tribe, output, 1, locks) is not null;
+        FindUpgradableSoldier(config, tribe, output, SoldierKind.Sword, locks) is not null
+        || FindUpgradableSoldier(config, tribe, output, SoldierKind.Bow, locks) is not null;
 
     /// <summary>
     /// <c>VillageSoldierUpgrade_CanStart</c> S 00569b60: switched on, the input stock holds the cost (a coin) and the output
@@ -129,7 +131,7 @@ public sealed class SoldierUpgrade
         for (int tries = 0; ; )
         {
             if (!Active) return made;
-            SoldierType = (SoldierType + 1) % 2;
+            SoldierType = (SoldierType + 1) % SoldierKind.BaseCount;
             int max = tribe is null ? -1 : SoldierTable.GetMaxSoldierLevel(config, tribe, SoldierType);
             int first = Math.Max(0, rule.FirstLevel(new SoldierUpgradeQuery(owner, SoldierType)));
             foreach (int level in LevelsTried(order, new PromotionOrderQuery(owner, SoldierType, first, max)))

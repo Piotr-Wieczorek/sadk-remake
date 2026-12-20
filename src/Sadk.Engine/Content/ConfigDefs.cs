@@ -150,7 +150,9 @@ public class MilitaryConfigDef : Def
     int regenerationRate, waitForTacticTime = 100, actionsInFightDelayTime = 300, healthExchangeDistance = 200;
 
     /// <summary>
-    /// The soldier tables per kind (<c>[0]</c> sword, <c>[1]</c> bow), filled by <c>mi_setSoldierId</c> (§3.3).
+    /// The soldier tables per kind (<c>[0]</c> sword, <c>[1]</c> bow), filled by <c>mi_setSoldierId</c> (§3.3); a mod's soldier kind
+    /// (core.game's <c>military.soldierKind</c>) adds its table at its number (<c>SoldierKinds.Add</c>, then
+    /// <see cref="SetSoldier"/>).
     /// </summary>
     public DefList<SoldierKindTable> SoldierKinds { get; } = new() { new SoldierKindTable(), new SoldierKindTable() };
 
@@ -303,6 +305,24 @@ public class ShipConfigDef : Def
             if (!ExpeditionBuilding.ContainsKey(Ref<TribeDef>.To(t))) ctx.Warning($"tribe '{t.Key}' has no expedition building");
         }
     }
+}
+
+/// <summary>
+/// A ship type of a mod (core.game's ship types, docs/remake/mods.md §14.6): an entry of the <c>config</c> kind of this type,
+/// whose values are a ship configuration's (<see cref="ShipConfigDef"/>: the speed per tribe, the cargo, the wait at a harbour,
+/// the sinking and construction times, the expedition's building), usually written from the base type's converted values
+/// (<c>&lt;Config key="fleet.cog" type="ShipTypeDef" parent="ship" StockLimit="20"/&gt;</c>). The base game's one type is the
+/// <c>ship</c> entry itself, so the base registry and its checksum do not change; a match's ships of a mod's type carry it
+/// (core.game's <c>Ship.Type</c>).
+/// </summary>
+[ModApi(Since = "0.4")]
+public sealed class ShipTypeDef : ShipConfigDef
+{
+    /// <summary>
+    /// The shipyards (building types) whose ships are of this type; a shipyard no type names builds the base type. One shipyard
+    /// builds one type.
+    /// </summary>
+    public DefList<Ref<BuildingDef>> Shipyards { get; } = new();
 }
 
 /// <summary>

@@ -25,7 +25,7 @@ All a mod's `defs/*.xml` can state, made from the code's own types. How the file
 | `aiProfile` | `<AiProfile key="…">`, `<Update kind="aiProfile" key="…">` | [AiProfileDef](#aiprofiledef) |
 | `harbour` | `<Harbour key="…">`, `<Update kind="harbour" key="…">` | [HarbourDef](#harbourdef) |
 | `sound` | `<Sound key="…">`, `<Update kind="sound" key="…">` | [SoundDef](#sounddef) |
-| `config` | `<Config key="…">`, `<Update kind="config" key="…">` | [GameConfigDef](#gameconfigdef), [MilitaryConfigDef](#militaryconfigdef), [ShipConfigDef](#shipconfigdef), [SignTableDef](#signtabledef) |
+| `config` | `<Config key="…">`, `<Update kind="config" key="…">` | [GameConfigDef](#gameconfigdef), [MilitaryConfigDef](#militaryconfigdef), [ShipConfigDef](#shipconfigdef), [ShipTypeDef](#shiptypedef), [SignTableDef](#signtabledef) |
 | `componentSection` | `<ComponentSection key="…">`, `<Update kind="componentSection" key="…">` | [ComponentSectionDef](#componentsectiondef) |
 
 <a id="tribedef"></a>
@@ -346,7 +346,7 @@ All a mod's `defs/*.xml` can state, made from the code's own types. How the file
 
 | Field | Takes | Default | Meaning |
 |---|---|---|---|
-| `SoldierKinds` | list of: [SoldierKindTable](#soldierkindtable) |  | The soldier tables per kind (`[0]` sword, `[1]` bow), filled by `mi_setSoldierId` (§3.3). |
+| `SoldierKinds` | list of: [SoldierKindTable](#soldierkindtable) |  | The soldier tables per kind (`[0]` sword, `[1]` bow), filled by `mi_setSoldierId` (§3.3); a mod's soldier kind (core.game's `military.soldierKind`) adds its table at its number (`SoldierKinds.Add`, then `MilitaryConfigDef.SetSoldier`). |
 | `RegenerationRate` | whole number | `0` | `mi_setRegenerationRate`. The original's ctor does not initialise it; `military.lua` sets 100. The remake starts at 0. Readers: `Hitpoints::Update` S 0055b910, `SettlerSpawn::Update` S 00564780, `Livepoints::UpdateRegeneration` S 0065dbc0. |
 | `WaitForTacticTime` | whole number | `100` | `mi_setWaitForTacticTime`; default 100. |
 | `ActionsInFightDelayTime` | whole number | `300` | `mi_setActionsInFightDelayTime`; default 300. |
@@ -361,6 +361,24 @@ All a mod's `defs/*.xml` can state, made from the code's own types. How the file
 
 | Field | Takes | Default | Meaning |
 |---|---|---|---|
+| `Speed` | per tribe (`key="…"`): number |  | `sh_setSpeed(tribe, v)`: [known] hex cells per simulation tick, keyed by the owner's tribe (`player+0x44`), times the owner's sacrifice ship-speed factor (`SacrificeModifiers::GetShipSpeed` S 006632d0, `effective[9]`); the step rate is `1 / (hexDistance / speed)` computed in x87 with the distance as double (`NMovement::Base::BeginStep` S 007728d0), advanced once per tick (`Interpolator::Advance` S 00774a10 via `NNavy::Ship::Update` S 005bb500). A missing key hits `_invalid_parameter_noinfo` in `GetSpeed` S 005554d0. |
+| `Size` | whole number | `1` | `sh_setSize`; default 1. |
+| `ConstructTime` | number | `50` | `sh_setConstructTime`; default 50. |
+| `StockLimit` | whole number | `12` | `sh_setStockLimit`; default 12. |
+| `WaitTime` | whole number | `40` | `sh_setWaitTime`: ticks; default 40. |
+| `SinkingTime` | whole number | `30` | `sh_setSinkingTime`: ticks; default 30. |
+| `ExpeditionBuilding` | per tribe (`key="…"`): key of a building, or empty |  | `sh_setExpeditionBuilding(tribe, b)`; the tribe key must exist (`GetExpeditionBuilding` S 00555510). |
+| `Components` | list of: a use of code by name: `use="…"` with its parameters |  | The components of the type by name (mods.md §14.2), in their written order: each a use of a component type (`IComponentType`, registered by name; `<Components><Component use="brewery.yeast" limit="6"/></Components>`) with its parameters, of which the simulation makes one state per instance. Building types only so far. Empty for every type of the original, whose canonical form it leaves as it was. |
+| `Attached` | list of: [attached section](#attached-sections) |  | The typed sections code attached (`AttachedSection`), in the order they were added. The canonical form writes them under the name `Components` (`CanonicalNameAttribute`), which keeps the base records' canonical form and the base game's registry checksum. |
+
+<a id="shiptypedef"></a>
+### `config`: ShipTypeDef
+
+A ship type of a mod (core.game's ship types, docs/remake/mods.md §14.6): an entry of the `config` kind of this type, whose values are a ship configuration's (`ShipConfigDef`: the speed per tribe, the cargo, the wait at a harbour, the sinking and construction times, the expedition's building), usually written from the base type's converted values (`<Config key="fleet.cog" type="ShipTypeDef" parent="ship" StockLimit="20"/>`). The base game's one type is the `ship` entry itself, so the base registry and its checksum do not change; a match's ships of a mod's type carry it (core.game's `Ship.Type`).
+
+| Field | Takes | Default | Meaning |
+|---|---|---|---|
+| `Shipyards` | list of: key of a building, or empty |  | The shipyards (building types) whose ships are of this type; a shipyard no type names builds the base type. One shipyard builds one type. |
 | `Speed` | per tribe (`key="…"`): number |  | `sh_setSpeed(tribe, v)`: [known] hex cells per simulation tick, keyed by the owner's tribe (`player+0x44`), times the owner's sacrifice ship-speed factor (`SacrificeModifiers::GetShipSpeed` S 006632d0, `effective[9]`); the step rate is `1 / (hexDistance / speed)` computed in x87 with the distance as double (`NMovement::Base::BeginStep` S 007728d0), advanced once per tick (`Interpolator::Advance` S 00774a10 via `NNavy::Ship::Update` S 005bb500). A missing key hits `_invalid_parameter_noinfo` in `GetSpeed` S 005554d0. |
 | `Size` | whole number | `1` | `sh_setSize`; default 1. |
 | `ConstructTime` | number | `50` | `sh_setConstructTime`; default 50. |
@@ -460,8 +478,8 @@ The soldier fields of a good (properties-data.md §2.4; rules in military.md).
 
 | Field | Takes | Default | Meaning |
 |---|---|---|---|
-| `SoldierType` | [SoldierType](#soldiertype) | `Sword` | `gp_setSoldierType`; default sword. The kind's index (0 sword, 1 bow) is the soldier's place in the military table (`MilitaryConfig`), a military building's garrison kind and the fight lists; how the soldier fights is `SoldierSection.IsRanged`. |
-| `Reach` | [SoldierReach](#soldierreach) | `OfKind` | How the soldier fights (docs/remake/mods.md §14.4, soldier kinds as data): `Reach="Ranged"` from afar (it shoots projectiles over its `SoldierSection.BowRange`), `Reach="Melee"` at its opponent's side. `SoldierReach.OfKind`, as every good of the original: by `SoldierSection.SoldierType`, the original's only distinction (the bow fights from afar, military.md §3.5); it is left out of the registry checksum. Read `SoldierSection.IsRanged`. |
+| `Kind` | whole number | `0` | `gp_setSoldierType`: the number of the soldier's kind (core.game's `military.soldierKind`: the original's 0 sword, 1 bow, a mod's kind from 2 on); default 0. It is the soldier's place in the military table (`MilitaryConfig`, `MilitaryConfigDef.SoldierKinds`), a military building's garrison kind and the fight's counts by kind. The registry checksum keeps its original name. |
+| `Reach` | [SoldierReach](#soldierreach) | `OfKind` | How the soldier fights (docs/remake/mods.md §14.6): `Reach="Ranged"` from afar (it shoots projectiles over its `SoldierSection.BowRange`), `Reach="Melee"` at its opponent's side; `SoldierReach.OfKind`, as every good of the original, as its kind does (the bow from afar, the sword at close quarters; a mod's kind by its own flag). It is left out of the registry checksum while it is `SoldierReach.OfKind`. |
 | `HitDamage` | whole number | `0` | `gp_setHitDamage`: base damage per strike. |
 | `Health` | whole number | `0` | `gp_setHealth`: maximum life points; cached by `mi_setSoldierId` at its call (§3.3). |
 | `Armor` | whole number | `0` | `gp_setArmor`: subtracted from every hit taken. |
@@ -719,13 +737,6 @@ The signs of one good (null = the original's key -1, the "nothing found" sign), 
 | `Good` | key of a good, or empty |  |  |
 | `Signs` | list of: [SignDoodad](#signdoodad) |  |  |
 
-<a id="soldiertype"></a>
-### SoldierType
-
-`GoodProperty.soldierType`: `soldierType_Sword` 0, `soldierType_Bow` 1; also the kind index of the soldier tables (properties-data.md §2.4, §3.3).
-
-Values: `Sword` (0), `Bow` (1).
-
 <a id="soldierreach"></a>
 ### SoldierReach
 
@@ -733,7 +744,7 @@ How a soldier fights (`SoldierSection.Reach`).
 
 | Value | Number | Meaning |
 |---|---|---|
-| `OfKind` | 0 | By its kind, as the original: a bow from afar, a sword at its opponent's side. |
+| `OfKind` | 0 | By its kind, as the original: a bow from afar, a sword at its opponent's side, a mod's kind by its flag. |
 | `Melee` | 1 | At its opponent's side (the sword's way). |
 | `Ranged` | 2 | From afar, shooting projectiles (the bow's way). |
 

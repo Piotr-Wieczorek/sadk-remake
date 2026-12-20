@@ -805,7 +805,7 @@ public sealed partial class AiMilitarySystem
             foreach (var s in settlers.Of(SettlerType.Soldier))
                 if (s.Owner == player) sum += StatisticsSystem.StrengthWeight(SoldierTable.FindSoldierLevel(config, tribe, s.Profession));
         if (p.Tribe is { } t)
-            for (int kind = 0; kind < SoldierTable.Kinds; kind++)
+            for (int kind = 0; kind < SoldierTable.KindCount(config); kind++)
                 foreach (int level in SoldierTable.LevelRange(config, t, kind, false))
                     if (SoldierTable.GetSoldier(config, t, kind, level)?.Entry?.Id is int id)
                         sum += p.Stock.CountOf(id) * StatisticsSystem.StrengthWeight(level);
@@ -1064,6 +1064,8 @@ public sealed partial class AiMilitarySystem
             {
                 if (military.SoldierById(id) is not { SoldierGood: { } good } s || s.FightState.LeftFight) continue;
                 int kind = s.SoldierKind;
+                // the computer players' tally knows the base game's two kinds (StrengthTally S 0059efe0): a mod's kind is not counted
+                if ((uint)kind >= (uint)tally.Strength.Length) continue;
                 tally.Strength[kind] = tally.Strength[kind] + StrengthOf(military, good, s.HitPoints, s.Player);
                 tally.Count[kind]++;
             }

@@ -278,7 +278,7 @@ public sealed class PropertiesBindingsTests
 
         var m = h.Db.Military;
         var tribe = h.Registry.Get(BaseKinds.Tribe, "bavarians");
-        var kind = m.SoldierKinds[(int)SoldierType.Sword];
+        var kind = m.SoldierKinds[Core.Game.Military.SoldierKind.Sword];
         Assert.Equal("good_soldierHalberd0", kind.Levels[0].Soldier[Ref<TribeDef>.To(tribe)].Entry!.Key);
         Assert.Equal(100, kind.Levels[0].Health[Ref<TribeDef>.To(tribe)]);
         Assert.Equal(300, kind.Levels[2].Health[Ref<TribeDef>.To(tribe)]);

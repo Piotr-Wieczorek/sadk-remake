@@ -7,7 +7,8 @@ namespace Core.Game.Navy;
 
 /// <summary>
 /// <c>NMovie::ShipConstruct</c> (<c>Start</c> S 0077fa30, <c>Update</c> S 0077f9c0; read 2026-10-16; navy.md §3.3 step d): the hammering
-/// at the hull. <c>Start</c>: <c>strokes = trunc(constructTime)</c> of the ship configuration, <c>workPerStroke = 1 / (n ·
+/// at the hull. <c>Start</c>: <c>strokes = trunc(constructTime)</c> of the ship configuration (the type of the ship under
+/// construction, <see cref="Ship.Type"/>; the base type without one), <c>workPerStroke = 1 / (n ·
 /// constructTime)</c> with <c>n</c> the total count of the site type's frame list while the ship's frame work is not done
 /// (<c>1 − remaining &lt; 1</c>), else of its main list. <c>Update</c>, every tick: while strokes are left the hammer animation (kind 4
 /// for <c>constructTime</c>) restarts when it ran out, one stroke and one portion of work; at none left one more portion, finished.
@@ -27,9 +28,10 @@ public sealed class ShipConstruct(Constructor owner, NavySystem navy) : Movie(ow
     /// <inheritdoc/>
     public override bool Start()
     {
-        float constructTime = navy.Config.ConstructTime;
+        var building = navy.ShipById(owner.ConstructionShip);
+        float constructTime = (building?.Type ?? navy.BaseType).Values.ConstructTime;
         StrokesLeft = (int)constructTime;
-        if (navy.ShipById(owner.ConstructionShip) is not { } ship || navy.Village?.ById(owner.Site) is not { } site) return true;
+        if (building is not { } ship || navy.Village?.ById(owner.Site) is not { } site) return true;
         var type = site.Definition.Construction;
         int n = 1f - ship.RemainingFrame < 1f ? GoodLists.TotalUnits(type.FrameCost) : GoodLists.TotalUnits(type.Cost);
         WorkPerStroke = ComputeWorkPerStroke(n, constructTime);
@@ -51,7 +53,7 @@ public sealed class ShipConstruct(Constructor owner, NavySystem navy) : Movie(ow
         var ship = navy.ShipById(owner.ConstructionShip);
         if (StrokesLeft > 0)
         {
-            if (Owner.Timer.RanOut) Owner.Timer.Start(ActionKinds.Work, navy.Config.ConstructTime);
+            if (Owner.Timer.RanOut) Owner.Timer.Start(ActionKinds.Work, (ship?.Type ?? navy.BaseType).Values.ConstructTime);
             StrokesLeft--;
             if (ship is not null) Shipyards.AddWork(ship, WorkPerStroke);
             return false;

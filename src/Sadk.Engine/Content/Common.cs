@@ -141,13 +141,6 @@ public enum GoodType { Invalid = -1, Ware = 0, Settler = 1, WareGroup = 2, Eithe
 public enum SettlerType { None = -1, Worker = 0, Constructor = 1, Carrier = 2, Soldier = 3, Specialist = 4, Npc = 5 }
 
 /// <summary>
-/// <c>GoodProperty.soldierType</c>: <c>soldierType_Sword</c> 0, <c>soldierType_Bow</c> 1; also the kind index of the soldier tables
-/// (properties-data.md §2.4, §3.3).
-/// </summary>
-[ModApi]
-public enum SoldierType { Sword = 0, Bow = 1 }
-
-/// <summary>
 /// <c>GoodProperty.projectileType</c> (properties-data.md §2.4): 1 is not set by any script (the catapult stone, set in
 /// code, military.md §2.1).
 /// </summary>

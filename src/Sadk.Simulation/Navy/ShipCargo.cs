@@ -42,10 +42,11 @@ public sealed class ShipCargo(NavySystem navy) : NavyPart(navy)
     }
 
     /// <summary>
-    /// <c>NavyCargo_IsFull</c> S 005bcc30: the package count reached <c>stockLimit</c>; settlers do not count.
+    /// <c>NavyCargo_IsFull</c> S 005bcc30: the package count reached <c>stockLimit</c> (the ship's type's, <see cref="Ship.Type"/>);
+    /// settlers do not count.
     /// </summary>
     [ModApi]
-    public bool IsFull(Ship s) => s.Packages.Count >= Config.StockLimit;
+    public bool IsFull(Ship s) => s.Packages.Count >= s.Type.Values.StockLimit;
 
     /// <summary>
     /// <c>Package::IsUntargetedOrAtPosition</c> S 00651620: the package has neither a building nor a ship target, or its next

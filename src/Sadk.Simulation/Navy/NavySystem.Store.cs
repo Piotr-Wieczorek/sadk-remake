@@ -66,16 +66,20 @@ public sealed partial class NavySystem : IMapPartSource, ISaveSection
 
     /// <summary>
     /// The remake's own fields of the ships (<see cref="Ship.SaveTail"/>) in vector order, each after its id; the ships themselves
-    /// are in the map part (<see cref="ExportMap"/>).
+    /// are in the map part (<see cref="ExportMap"/>). With a ship of a mod's type (<see cref="Ship.Type"/>) the section is
+    /// version 2 and each ship's fields end with its type's key (empty for the base type); without one it stays version 1, so a
+    /// base game's save does not change.
     /// </summary>
     public void Save(SaveWriter w)
     {
-        w.Section("Remake Navy Ships", 1);
+        bool typed = ships.Exists(s => s.ModType is not null);
+        w.Section("Remake Navy Ships", typed ? 2 : 1);
         w.Count(ships.Count);
         foreach (var s in ships)
         {
             w.Unique(s.Id);
             s.SaveTail(w);
+            if (typed) w.String(s.ModType?.Name ?? "");
         }
     }
 
@@ -98,7 +102,8 @@ public sealed partial class NavySystem : IMapPartSource, ISaveSection
     /// </summary>
     public void Load(SaveReader r, SaveLoad load)
     {
-        if (r.Section("Remake Navy Ships", 0, 1) == 0)
+        int version = r.Section("Remake Navy Ships", 0, 1, 2);
+        if (version == 0)
         {
             LoadVersion0(r, load);
             return;
@@ -108,6 +113,11 @@ public sealed partial class NavySystem : IMapPartSource, ISaveSection
             var id = r.Unique();
             if (ShipById(id) is not { } s) throw r.Fail($"the ship {id} of the navy's section is not in the map part");
             s.LoadTail(r);
+            if (version >= 2 && r.String() is { Length: > 0 } name)
+            {
+                if (TypeNamed(name) is { } type) s.SetType(type);
+                else load.Warn($"the ship {id} is of the type '{name}', which no mod of the match defines: it is of the base type");
+            }
         }
     }
 

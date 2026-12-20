@@ -119,6 +119,48 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
     /// </summary>
     public ShipConfigDef Config => config ??= World.Config<ShipConfigDef>(BaseKinds.ShipConfigKey) ?? new ShipConfigDef();
 
+    ShipType[]? types;
+    Dictionary<int, ShipType>? typeByShipyard;
+
+    ShipType[] TypeTable
+    {
+        get
+        {
+            if (types is null) (types, typeByShipyard) = ShipType.Resolve(Config, World.Registry);
+            return types;
+        }
+    }
+
+    /// <summary>
+    /// The match's ship types (docs/remake/mods.md §14.6): the base type, the configuration (<see cref="Config"/>), first, then
+    /// the mods' <see cref="ShipTypeDef"/> entries by key. Resolved once per world.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IReadOnlyList<ShipType> Types => TypeTable;
+
+    /// <summary>
+    /// The base game's ship type (<see cref="Config"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ShipType BaseType => TypeTable[0];
+
+    /// <summary>
+    /// The type with the key (<see cref="ShipType.Name"/>), null for none.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ShipType? TypeNamed(string name) => Array.Find(TypeTable, t => t.Name == name);
+
+    /// <summary>
+    /// The type a shipyard of the building type builds (<see cref="ShipTypeDef.Shipyards"/>), the base type for one no type
+    /// names.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public ShipType TypeBuiltBy(Sadk.Engine.Registry.RegistryEntry shipyard)
+    {
+        _ = TypeTable;
+        return typeByShipyard!.GetValueOrDefault(shipyard.Id) ?? BaseType;
+    }
+
     internal MapSystem Map => map ??= World.System<MapSystem>();
 
     internal StreetNetSystem? Net { get; private set; }

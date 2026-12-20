@@ -311,7 +311,7 @@ public sealed partial class Ship
     /// <summary>
     /// The ship's part of the state hash beyond its record (the navy writes it per ship after the routes and harbours): the
     /// sinking timer, which the original does not save; the movement's path flag and heading and the empty-cargo flag, which
-    /// the save keeps and the checksum's record leaves out.
+    /// the save keeps and the checksum's record leaves out; then, for a ship of a mod's type only, the type's number.
     /// </summary>
     internal void WriteState(ChecksumWriter w)
     {
@@ -321,5 +321,6 @@ public sealed partial class Ship
         w.Bool(Movement.PathActive);
         w.Int32(Movement.Heading);
         w.Bool(CargoEmptyCache);
+        if (type is not null) w.Int32(type.Number);
     }
 }

@@ -1,3 +1,4 @@
+using Core.Game.Military;
 using Core.Game.Net;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
@@ -110,7 +111,7 @@ public sealed partial class VillageSystem
     void OnBuildWorkDone(Building b)
     {
         World.Emit(new BuildingCompleted(b.Id));
-        if (b.Definition.Military.TerritoryBuilding && !b.TerritoryActive) b.SoldierKind = CountStockedSoldiersOfKind(b.Owner, 0) == 0 ? 1 : 0;
+        if (b.Definition.Military.TerritoryBuilding && !b.TerritoryActive) b.SoldierKind = CountStockedSoldiersOfKind(b.Owner, SoldierKind.Sword) == 0 ? SoldierKind.Bow : SoldierKind.Sword;
     }
 
     /// <summary>

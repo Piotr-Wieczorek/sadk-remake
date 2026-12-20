@@ -573,7 +573,7 @@ public sealed class SoldierJobs : MilitaryPart
         if (FightController.GroupTargetOf(f, s) is not { } target)
         {
             fs.CellB = MapPos.None;
-            fs.CellB = FightCellSearch.FindFreeGatheringCell(f, FightController.SideOf(f, s), s.IsRanged, MapPos.None);
+            fs.CellB = FightCellSearch.FindFreeGatheringCell(f, FightController.SideOf(f, s), s, MapPos.None);
         }
         else
         {

@@ -314,7 +314,7 @@ public sealed class GoodsArrangement
     void SetSoldierGoodFlags(Building b, bool enable)
     {
         if (!b.Finished || player.System.MilitaryConfig is not { } config || player.System.Players[b.Owner].Tribe is not { } tribe) return;
-        for (int kind = 0; kind < SoldierTable.Kinds; kind++)
+        for (int kind = 0; kind < SoldierTable.KindCount(config); kind++)
             foreach (int level in SoldierTable.LevelRange(config, tribe, kind, false))
                 if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry is { } soldier) player.Village.SetGoodFlag(b, soldier, enable);
     }

@@ -506,11 +506,25 @@ public sealed class Garrisons : MilitaryPart
         !b.Fight.IsValid && AllSoldiersOfKind(b, b.SoldierKind) && !GarrisonOf(b).Any(s => s.FightState.IsInFight);
 
     /// <summary>
-    /// <c>Military::ToggleSoldierKind</c> S 005600d0: the kind flipped, the building's orders cancelled, slots 0 and 2 cleared.
+    /// <c>Military::ToggleSoldierKind</c> S 005600d0: the kind flipped (<see cref="ChangeSoldierKind"/>). The base game's toggle
+    /// switches between its own two kinds (decision 5 of docs/remake/mod-api.md §4): a building that wants the sword gets the bow,
+    /// any other the sword.
     /// </summary>
-    public void ToggleSoldierKind(Building b)
+    public void ToggleSoldierKind(Building b) =>
+        ChangeSoldierKind(b, b.SoldierKind == SoldierKind.Sword ? SoldierKind.Bow : SoldierKind.Sword);
+
+    /// <summary>
+    /// The building wants soldiers of the kind (a number of <see cref="MilitarySystem.Kinds"/>): <c>Military::ToggleSoldierKind</c>
+    /// S 005600d0 with the kind given (the original's toggle flips 0 and 1): the kind set, the building's orders cancelled, the
+    /// exchange slots 0 and 2 cleared, the garrison announced. It tests nothing (<see cref="CanToggleSoldierKind"/> is the
+    /// toggle's test); its garrison then exchanges the soldiers of the other kind as the toggle's does.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">the match has no kind of the number</exception>
+    [ModApi(Since = "0.4")]
+    public void ChangeSoldierKind(Building b, int kind)
     {
-        b.SoldierKind = (b.SoldierKind + 1) % 2;
+        if (Military.KindOf(kind) is null) throw new ArgumentOutOfRangeException(nameof(kind), kind, "no soldier kind of the match has the number");
+        b.SoldierKind = kind;
         Village.CancelAllOrdersOf(b);
         ClearSlot(b, 0);
         ClearSlot(b, 2);
@@ -521,9 +535,18 @@ public sealed class Garrisons : MilitaryPart
     /// <c>Soldiers::SpawnSoldier(level)</c> S 00566440: a soldier of kind 0 and the level for the owner's tribe made at the door,
     /// linked to the garrison, in state 0xc (S 00658770).
     /// </summary>
-    public Soldier? SpawnSoldier(Building b, int level)
+    public Soldier? SpawnSoldier(Building b, int level) => SpawnSoldier(b, SoldierKind.Sword, level);
+
+    /// <summary>
+    /// <see cref="SpawnSoldier(Building, int)"/> for a soldier of the kind (a number of <see cref="MilitarySystem.Kinds"/>; the
+    /// original makes kind 0): the soldier of the kind and the level for the owner's tribe (<see cref="SoldierTable.GetSoldier"/>)
+    /// made at the door, linked to the garrison, in state 0xc; null when the tribe has no such soldier. A mod's training of its
+    /// own kind makes its soldiers with it.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public Soldier? SpawnSoldier(Building b, int kind, int level)
     {
-        if (TribeOf(b.Owner) is not { } tribe || SoldierTable.GetSoldier(Config, tribe, 0, level)?.Entry is not { } good) return null;
+        if (TribeOf(b.Owner) is not { } tribe || SoldierTable.GetSoldier(Config, tribe, kind, level)?.Entry is not { } good) return null;
         if (World.System<SettlerSystem>().CreateSettler(b.Owner, b.Entrance, good, false) is not Soldier s) return null;
         LinkSoldier(b, s);
         s.State = SettlerStates.IdleOutside;

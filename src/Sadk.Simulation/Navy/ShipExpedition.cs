@@ -311,12 +311,13 @@ public class ShipExpedition : StackedPiece<ShipExpedition, IShipExpedition>, ISh
     }
 
     /// <summary>
-    /// <c>ShipConfig::GetExpeditionBuilding</c> S 00555510 for the ship owner's tribe (<see cref="Expeditions.ExpeditionBuilding"/>).
+    /// <c>ShipConfig::GetExpeditionBuilding</c> S 00555510 for the ship owner's tribe, of the ship's type
+    /// (<see cref="Expeditions.ExpeditionBuilding(Ship)"/>).
     /// </summary>
     public virtual RegistryEntry? BuildingType(in ExpeditionContext c)
     {
         if (Below is { } below) return below.BuildingType(c);
-        return c.Navy.Expeditions.ExpeditionBuilding(c.Ship.Owner);
+        return c.Navy.Expeditions.ExpeditionBuilding(c.Ship);
     }
 
     /// <summary>

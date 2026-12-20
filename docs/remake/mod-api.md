@@ -106,7 +106,10 @@ registries beside 23 rules (`[Slot(…, Pieces = true)]`): the settler classes, 
 effects, victory conditions, garrison policies, placement rules, component types, command handlers, the computer
 players' tasks, the village's orders and production, and the transport's and the navy's pieces. A kind that is only
 data (no behaviour of its own) stays a registry kind with its definitions. The rules for a kind are mods.md §14.6; api-16 applied them to the
-order categories, the sacrifice modifiers, the building buffs and the expansion producers (6b8e9edb).
+order categories, the sacrifice modifiers, the building buffs and the expansion producers (6b8e9edb), api-18 to the soldier kinds
+(`military.soldierKind`: the fight's per-kind counts sized by the match's kinds, a mod's kind trained, garrisoned, sent and
+fought with; decision 5) and, as data, to the ship types (`ShipTypeDef` entries beside the base type's configuration,
+`Ship.Type`).
 
 **Rules.**
 - A new `enum` over content is a review finding; so is a literal id compared in code. Enums stay only for contracts
@@ -120,8 +123,7 @@ order categories, the sacrifice modifiers, the building buffs and the expansion 
 
 **[TODO].**
 - The kinds still closed as enums or integer codes: api-16's remainder (statistics series, projectile ends, chest
-  contents, a full abstract order target) and api-17 to api-19 (placement classes, street kinds, soldier kinds, ship
-  types).
+  contents, a full abstract order target) and api-17 (placement classes, street kinds).
 - Defaults as data (api-19): the computer players', the military's, the gatherers', the homes' and the animals'
   constants.
 - core.game's literal-id tables are C# (`GoodRulesDef.AttachOriginalRules`, `AiGoodRolesDef.AttachOriginalRoles`, called
@@ -832,7 +834,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-15 | C | declared grid layers | XL | — (the grid patches exist) | open |
 | api-16 | C | the kinds pattern and the simple simulation kinds | L | api-1 | partly (6b8e9edb): order categories, sacrifice modifiers, building buffs, expansion producers; left: statistics series, projectile ends, chest contents |
 | api-17 | C | placement classes and street kinds | L | api-16 | open |
-| api-18 | C | soldier kinds and ship types | XL | api-16 | open |
+| api-18 | C | soldier kinds and ship types | XL | api-16 | done: soldier kinds, ship types; a mod type's look and the base interface's view of the kinds and types in known-bugs.md |
 | api-19 | C | defaults as data | L | api-16 | open |
 | api-20 | D | the match's host: `IMatchHost`, `IMatchDriver`, wiring off the surface | M | api-12, api-24 | open; §5.2 |
 | api-21 | D | a route per marked view; change streams from the generator; work views as members | L | api-13 | open; §5.3 |

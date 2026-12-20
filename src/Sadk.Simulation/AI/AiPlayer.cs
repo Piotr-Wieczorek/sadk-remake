@@ -525,7 +525,7 @@ public sealed partial class AiPlayer
         var config = System.MilitaryConfig;
         if (config is null || Tribe?.Entry is not { } tribe) return 0;
         int sum = 0;
-        for (int kind = 0; kind < SoldierTable.Kinds; kind++)
+        for (int kind = 0; kind < SoldierTable.KindCount(config); kind++)
             foreach (int level in SoldierTable.LevelRange(config, tribe, kind, true))
                 if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.Id is { } id) sum += Stock(id);
         return sum;

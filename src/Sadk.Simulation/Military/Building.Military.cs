@@ -95,6 +95,13 @@ public sealed partial class Building
         Village.World.System<MilitarySystem>().ShootAt(this, target, damage, type);
 
     /// <summary>
+    /// This building wants soldiers of the kind (a number of <see cref="MilitarySystem.Kinds"/>):
+    /// <see cref="Garrisons.ChangeSoldierKind"/>.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public void ChangeSoldierKind(int kind) => Village.World.System<MilitarySystem>().Garrisons.ChangeSoldierKind(this, kind);
+
+    /// <summary>
     /// The reason the "building removed" event carries when the military removes it (a capture: transferred; a catapult or a
     /// castle conquest: destroyed); null for the village's own reasons.
     /// </summary>

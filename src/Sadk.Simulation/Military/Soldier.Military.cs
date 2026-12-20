@@ -35,16 +35,20 @@ public sealed partial class Soldier : ISoldierView
     public SoldierSection? SoldierGood => (Profession.Definition as GoodDef)?.Soldier;
 
     /// <summary>
-    /// <c>GoodProperty+0x80</c>: 0 sword, 1 bow; the soldier's place in the military table, its building's garrison kind and
-    /// the fight's lists and groups. How it fights is <see cref="IsRanged"/>.
+    /// <c>GoodProperty+0x80</c>: the number of the soldier's kind (<see cref="SoldierSection.Kind"/>: 0 sword, 1 bow, a mod's
+    /// kind from 2 on; <see cref="MilitarySystem.Kinds"/>); the soldier's place in the military table, its building's garrison kind
+    /// and the fight's lists and groups. How it fights is <see cref="IsRanged"/>.
     /// </summary>
-    public int SoldierKind => (int)(SoldierGood?.SoldierType ?? SoldierType.Sword);
+    public int SoldierKind => SoldierGood?.Kind ?? 0;
 
     /// <summary>
-    /// The soldier fights from afar (<see cref="SoldierSection.IsRanged"/>: the bow in the original, a mod's soldier with
-    /// <c>Reach="Ranged"</c>); every rule of a soldier's own fighting the original keys by kind 1 asks this.
+    /// The soldier fights from afar: its good's <see cref="SoldierSection.Reach"/>, else its kind's
+    /// <see cref="ISoldierKind.Ranged"/> (the bow in the original); every rule of a soldier's own fighting the original keys by
+    /// kind 1 asks this. False without a good or a military.
     /// </summary>
-    public bool IsRanged => SoldierGood?.IsRanged ?? false;
+    public bool IsRanged => SoldierGood is { } good && (good.Reach == SoldierReach.OfKind
+        ? Military?.KindOf(good.Kind) is { Ranged: true }
+        : good.Reach == SoldierReach.Ranged);
 
     /// <summary>
     /// <c>GoodProperty+0x88</c> <c>health</c>: the maximum life points.

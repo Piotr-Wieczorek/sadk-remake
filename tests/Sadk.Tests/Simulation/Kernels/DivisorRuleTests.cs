@@ -20,10 +20,10 @@ public sealed class DivisorRuleTests
     {
         // three standing: f = (max(2 × 0.2, 0) + 1) / 3; the armor term (a + (d − a) × f) / d has no meaning at d = 0
         float f = (float)((Math.Max(2 * 0.2, 0) + 1) / 3);
-        Assert.Equal(f, StrikeRules.StrikeMultiplier(0, 3, 0, 10, true, 0.2));
-        Assert.True(float.IsFinite(StrikeRules.StrikeMultiplier(0, 1, 0, 0, true, 0.2)));
+        Assert.Equal(f, StrikeRules.StrikeMultiplier(false, 3, 0, 10, true, 0.2));
+        Assert.True(float.IsFinite(StrikeRules.StrikeMultiplier(false, 1, 0, 0, true, 0.2)));
         // a striker with hit damage keeps the original's formula
-        Assert.Equal((float)((10.0 + (20.0 - 10.0) * f) / 20.0), StrikeRules.StrikeMultiplier(0, 3, 20, 10, true, 0.2));
+        Assert.Equal((float)((10.0 + (20.0 - 10.0) * f) / 20.0), StrikeRules.StrikeMultiplier(false, 3, 20, 10, true, 0.2));
     }
 
     [Fact]
@@ -85,10 +85,10 @@ public sealed class DivisorRuleTests
     [Fact]
     public void WithoutSoldiersOnASideThereIsNoGroup()
     {
-        Assert.Equal(new FightGroupSizePlan(1, 1, 0, 0), FightGroupSizePlan.Create(1, 5, 0));
-        Assert.Equal(new FightGroupSizePlan(1, 1, 0, 0), FightGroupSizePlan.Create(0, 0, 3));
+        Assert.Equal(new FightGroupSizePlan(1, 1, 0, 0), FightGroupSizePlan.Create(0, 5, 0));
+        Assert.Equal(new FightGroupSizePlan(1, 1, 0, 0), FightGroupSizePlan.Create(6, 0, 3));
         // both sides: 7 bows against 3, ratio 2.33: one group of 3 and two of 2
-        Assert.Equal(new FightGroupSizePlan(2, 3, 1, 2), FightGroupSizePlan.Create(1, 7, 3));
+        Assert.Equal(new FightGroupSizePlan(2, 3, 1, 2), FightGroupSizePlan.Create(0, 7, 3));
     }
 
     [Fact]

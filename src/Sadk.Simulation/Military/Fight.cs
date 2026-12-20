@@ -12,11 +12,12 @@ namespace Core.Game.Military;
 [ModApi]
 public sealed partial class Fight : IFightView
 {
-    internal Fight(EntityId id, int attacker, int startCountdown)
+    internal Fight(EntityId id, int attacker, int startCountdown, int kinds)
     {
         Id = id;
         AttackerPlayer = attacker;
         StartCountdown = startCountdown;
+        sides = new[] { new FightSoldierList(kinds), new FightSoldierList(kinds) };
     }
 
     public EntityId Id { get; }
@@ -57,7 +58,7 @@ public sealed partial class Fight : IFightView
     public MapPos TargetCell { get; internal set; } = MapPos.None;
 
     readonly List<FightGroup>[] groups = { new(), new() };
-    readonly FightSoldierList[] sides = { new(), new() };
+    readonly FightSoldierList[] sides;
     readonly int[] targetKind = new int[2];
     readonly MapPos[] gathering = { MapPos.None, MapPos.None, MapPos.None };
     readonly List<EntityId> ships = new();
@@ -79,7 +80,8 @@ public sealed partial class Fight : IFightView
     public IReadOnlyList<FightSoldierList> Sides => sides;
 
     /// <summary>
-    /// <c>FightAssigner+8/+0xc</c>: the kind each side fights (0 sword, 1 bow), set by the assignment pass (<see cref="FightAssigner"/>).
+    /// <c>FightAssigner+8/+0xc</c>: the kind each side fights (a number of <see cref="MilitarySystem.Kinds"/>: the original's 0 sword,
+    /// 1 bow), set by the assignment pass (<see cref="FightAssigner"/>).
     /// </summary>
     public IReadOnlyList<int> TargetKind => targetKind;
 
@@ -166,12 +168,19 @@ public sealed partial class Fight : IFightView
 }
 
 /// <summary>
-/// <c>ai::military::FightSoldierList</c> (0x2c, S 00576710): a side's soldiers, its gathering slot and the counts by kind.
+/// <c>ai::military::FightSoldierList</c> (0x2c, S 00576710): a side's soldiers, its gathering slot and the counts by kind, one per
+/// soldier kind of the match (<see cref="MilitarySystem.Kinds"/>; the original's two).
 /// </summary>
 [ModApi]
 public sealed partial class FightSoldierList
 {
-    readonly int[] countByKind = new int[2], everAddedByKind = new int[2];
+    readonly int[] countByKind, everAddedByKind;
+
+    internal FightSoldierList(int kinds)
+    {
+        countByKind = new int[kinds];
+        everAddedByKind = new int[kinds];
+    }
 
     /// <summary>
     /// <c>+0x04</c>: the soldiers in adding order.
@@ -202,7 +211,15 @@ public sealed partial class FightSoldierList
     /// <summary>
     /// <c>Military_IsSubObjEmpty</c> S 00570980 on the defender list: nobody was ever added.
     /// </summary>
-    public bool NeverHadMembers => everAddedByKind[0] == 0 && everAddedByKind[1] == 0;
+    public bool NeverHadMembers
+    {
+        get
+        {
+            foreach (int n in everAddedByKind)
+                if (n != 0) return false;
+            return true;
+        }
+    }
 
     /// <summary>
     /// <c>FightSoldierList::Add</c> S 00576710: the soldier appended, its kind counted now and ever.
@@ -223,15 +240,26 @@ public sealed partial class FightSoldierList
     }
 
     /// <summary>
-    /// A loaded list: the soldiers, no current counts (<see cref="Recount"/>), the counts ever added.
+    /// A loaded list: the soldiers, no current counts (<see cref="Recount"/>), the counts ever added of the base game's two kinds
+    /// (the others come from the fight's record tail, <see cref="RestoreEverAdded"/>).
     /// </summary>
     internal void Restore(IEnumerable<EntityId> soldiers, int everSword, int everBow)
     {
         SoldierList.Clear();
         SoldierList.AddRange(soldiers);
-        countByKind[0] = countByKind[1] = 0;
-        everAddedByKind[0] = everSword;
-        everAddedByKind[1] = everBow;
+        Array.Clear(countByKind);
+        Array.Clear(everAddedByKind);
+        everAddedByKind[SoldierKind.Sword] = everSword;
+        everAddedByKind[SoldierKind.Bow] = everBow;
+    }
+
+    /// <summary>
+    /// The count ever added of a kind beyond the base game's, from the fight's record tail; a kind the match does not have is
+    /// left out.
+    /// </summary>
+    internal void RestoreEverAdded(int kind, int count)
+    {
+        if ((uint)kind < (uint)everAddedByKind.Length) everAddedByKind[kind] = count;
     }
 
     /// <summary>
@@ -239,7 +267,7 @@ public sealed partial class FightSoldierList
     /// </summary>
     internal void Recount(IEnumerable<int> kinds)
     {
-        countByKind[0] = countByKind[1] = 0;
+        Array.Clear(countByKind);
         foreach (int kind in kinds) countByKind[kind]++;
     }
 }
@@ -295,7 +323,7 @@ public sealed partial class FightGroup
     public int Side { get; }
 
     /// <summary>
-    /// <c>+0x70</c>: the members' kind.
+    /// <c>+0x70</c>: the members' kind (a number of <see cref="MilitarySystem.Kinds"/>).
     /// </summary>
     public int Kind { get; }
 }

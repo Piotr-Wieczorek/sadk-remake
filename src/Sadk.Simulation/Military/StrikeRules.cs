@@ -116,7 +116,8 @@ public sealed class StrikeRules : MilitaryPart
 
     /// <summary>
     /// <c>Fight::ComputeSoldierStrikeValue</c> S 005721a0: <c>trunc(f32(base × m) + 0.99)</c>, <c>base</c> the hit damage times the
-    /// owner's damage bonus (+0.5, truncated; S 00658f20), <c>m</c> the group multiplier of a sword soldier in a group, else 1.
+    /// owner's damage bonus (+0.5, truncated; S 00658f20), <c>m</c> the group multiplier of a soldier in a group (its kind's,
+    /// <see cref="ISoldierKind.StrikeMultiplier"/>: a sword soldier's group formula, a bow's 1), else 1.
     /// </summary>
     public int StrikeValue(Fight f, Soldier s)
     {
@@ -130,7 +131,8 @@ public sealed class StrikeRules : MilitaryPart
                 if (SoldierById(id) is { } member && !member.Movement.IsBusy) standing++;
             var target = SoldierById(g.Target);
             double superiority = s.IsRanged ? Superiority : SuperiorityOf(s.Player, standing);
-            m = StrikeMultiplier(s.IsRanged ? 1 : 0, standing, good.HitDamage, target?.SoldierGood?.Armor, target is not null, superiority);
+            m = Military.KindTable[s.SoldierKind].Kind.StrikeMultiplier(new GroupStrikeQuery(s.Player, s.IsRanged, standing, good.HitDamage,
+                target?.SoldierGood?.Armor, target is not null, superiority));
         }
         return StrikeValueOf(new StrikeValueQuery(s.Player, baseValue, m, s.IsRanged, standing));
     }
@@ -199,22 +201,23 @@ public sealed class StrikeRules : MilitaryPart
     }
 
     /// <summary>
-    /// <c>FightGroup::GetStrikeMultiplier</c> S 005735b0: 1 for a bow (<paramref name="kind"/> 1: the caller passes 1 for a soldier
-    /// that fights from afar, <see cref="Soldier.IsRanged"/>); for a sword with <paramref name="standing"/> members not
-    /// moving: <c>r = max(n, 1)</c>, <c>f = (max((r − 1) × 0.2, 0) + 1) / r</c> (S 0052de30), then with a valid target
+    /// <c>FightGroup::GetStrikeMultiplier</c> S 005735b0: 1 for a bow (the original tests the group's kind 1; the caller passes
+    /// whether the soldier fights from afar, <see cref="Soldier.IsRanged"/>); for a sword with <paramref name="standing"/> members
+    /// not moving: <c>r = max(n, 1)</c>, <c>f = (max((r − 1) × 0.2, 0) + 1) / r</c> (S 0052de30), then with a valid target
     /// <c>(A + (D − A) × f) / D</c> (<c>D</c> the striker's hit damage, <c>A</c> the target's armor).
     /// </summary>
-    public static float StrikeMultiplier(int kind, int standing, int hitDamage, int? targetArmor, bool targetValid) =>
-        StrikeMultiplier(kind, standing, hitDamage, targetArmor, targetValid, Superiority);
+    public static float StrikeMultiplier(bool ranged, int standing, int hitDamage, int? targetArmor, bool targetValid) =>
+        StrikeMultiplier(ranged, standing, hitDamage, targetArmor, targetValid, Superiority);
 
     /// <summary>
-    /// <see cref="StrikeMultiplier(int, int, int, int?, bool)"/> with the superiority <paramref name="superiority"/> in place of
-    /// the constant 0.2 (S 0052de30; the world's is <see cref="SuperiorityOf"/>).
+    /// <see cref="StrikeMultiplier(bool, int, int, int?, bool)"/> with the superiority <paramref name="superiority"/> in place of
+    /// the constant 0.2 (S 0052de30; the world's is <see cref="SuperiorityOf"/>); the base of every kind's
+    /// <see cref="ISoldierKind.StrikeMultiplier"/>.
     /// </summary>
     [ModApi]
-    public static float StrikeMultiplier(int kind, int standing, int hitDamage, int? targetArmor, bool targetValid, double superiority)
+    public static float StrikeMultiplier(bool ranged, int standing, int hitDamage, int? targetArmor, bool targetValid, double superiority)
     {
-        if (kind == 1) return 1f;
+        if (ranged) return 1f;
         double r = Math.Max(standing, 1);
         float f = (float)((Math.Max((r - 1) * superiority, 0) + 1) / r);
         // a striker without hit damage (a mod's soldier) has no armor term: the original divides by D = 0 and gets an

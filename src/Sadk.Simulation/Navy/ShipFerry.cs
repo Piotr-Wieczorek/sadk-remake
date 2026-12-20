@@ -281,9 +281,10 @@ public class ShipFerry : StackedPiece<ShipFerry, IShipFerry>, IShipFerry
         var navy = c.Navy;
         var s = c.Ship;
         if (navy.Cargo.LoadAtHarbour(s) || navy.Cargo.UnloadOnePackage(s, true)) return;
-        if (s.StateCountdown <= navy.Config.WaitTime)
+        int wait = s.Type.Values.WaitTime;
+        if (s.StateCountdown <= wait)
         {
-            s.StateCountdown += navy.Cargo.IsFull(s) ? navy.Config.WaitTime + 1 : 1;
+            s.StateCountdown += navy.Cargo.IsFull(s) ? wait + 1 : 1;
             return;
         }
         if (!navy.Cargo.IsEmpty(s))

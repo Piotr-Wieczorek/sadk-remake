@@ -982,6 +982,8 @@ Sadk.Engine.Simulation.CommandResult Core.Game.MapScript.ScriptCallback.Validate
 System.Void Core.Game.MapScript.ScriptCallback.Execute(Sadk.Engine.Simulation.CommandContext ctx)
 Core.Game.Military.SeaLinkContext Core.Game.Military.AttackDispatch.SeaContext(System.Boolean persistent)
 System.Int32 Core.Game.Military.AttackDispatch.CachedPathLength(Sadk.Engine.Simulation.MapPos from, Sadk.Engine.Simulation.MapPos to, System.Boolean persistent)
+System.Int32 Core.Game.Military.AttackDispatch.CountAttackersByKind(System.Int32 player, Core.Game.Village.Building b, System.Single scale, System.Boolean checkAvailability, System.Boolean persistent, System.Span<System.Int32> counts)
+System.Int32 Core.Game.Military.AttackDispatch.CountDefendersByKind(Core.Game.Village.Building target, System.Boolean persistent, System.Single scale, System.Span<System.Int32> counts)
 System.Single Core.Game.Military.AttackDispatch.OverlandReach(Core.Game.Village.Building b, Core.Game.Village.Building target)
 System.Single Core.Game.Military.AttackDispatch.Reach(in Core.Game.Military.SeaLinkContext c, Core.Game.Village.Building b, Core.Game.Village.Building target)
 System.Void Core.Game.Military.AttackDispatch.DispatchAttackers(System.Int32 attacker, Core.Game.Village.Building target, System.Single fraction, System.Action<Core.Game.Village.Building, System.Int32> overland, System.Action<Core.Game.Village.Building, System.Int32> bySea)
@@ -1036,6 +1038,15 @@ override System.Boolean Core.Game.Military.CatapultAttack.Start()
 override System.Boolean Core.Game.Military.CatapultAttack.Update()
 override System.Void Core.Game.Military.CatapultAttack.Load(Sadk.Engine.Simulation.SaveReader r)
 override System.Void Core.Game.Military.CatapultAttack.Save(Sadk.Engine.Simulation.SaveWriter w)
+type sealed class Core.Game.Military.CoreGameBowSoldiers : Core.Game.Military.SoldierKindBase, Core.Game.Military.ISoldierKind [SlotImplementation("military.soldier.bow")]
+Core.Game.Military.CoreGameBowSoldiers.ctor()
+override System.Boolean Core.Game.Military.CoreGameBowSoldiers.Ranged { get; }
+override System.Int32 Core.Game.Military.CoreGameBowSoldiers.Id { get; }
+type sealed class Core.Game.Military.CoreGameSwordSoldiers : Core.Game.Military.SoldierKindBase, Core.Game.Military.ISoldierKind [SlotImplementation("military.soldier.sword")]
+Core.Game.Military.CoreGameSwordSoldiers.ctor()
+override System.Int32 Core.Game.Military.CoreGameSwordSoldiers.DepotSpawnsPerRound { get; }
+override System.Int32 Core.Game.Military.CoreGameSwordSoldiers.GroupCap { get; }
+override System.Int32 Core.Game.Military.CoreGameSwordSoldiers.Id { get; }
 type record struct Core.Game.Military.DamageQuery : System.IEquatable<Core.Game.Military.DamageQuery>
 Core.Game.Military.DamageQuery.ctor(System.Int32 AttackerPlayer, System.Int32 VictimPlayer, System.Int32 Value, System.Int32 Armor)
 System.Int32 Core.Game.Military.DamageQuery.Armor { get; init; }
@@ -1067,6 +1078,7 @@ System.Int32 Core.Game.Military.Fight.StartCountdown { get; }
 System.Void Core.Game.Military.Fight.AddShip(Sadk.Engine.Simulation.EntityId ship)
 System.Void Core.Game.Military.Fight.RemoveLastShip()
 System.Void Core.Game.Military.Fight.RemoveShip(Sadk.Engine.Simulation.EntityId ship)
+const System.String Core.Game.Military.Fight.KindsTail = "military.fightkinds"
 Sadk.Engine.Simulation.FightOutcome Core.Game.Military.FightController.OutcomeOf(Core.Game.Military.Fight f)
 System.Void Core.Game.Military.FightController.Rebind(Core.Game.Village.Building b, System.Collections.Generic.List<Sadk.Engine.Simulation.EntityId> attackers, Sadk.Engine.Simulation.EntityId fight)
 System.Void Core.Game.Military.FightController.UnlinkFromFight(Core.Game.Settlers.Soldier s, Core.Game.Military.Fight f)
@@ -1079,7 +1091,6 @@ System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.EntityId> Core.G
 System.Int32 Core.Game.Military.FightGroup.Kind { get; }
 System.Int32 Core.Game.Military.FightGroup.Side { get; }
 type sealed class Core.Game.Military.FightSoldierList
-Core.Game.Military.FightSoldierList.ctor()
 System.Boolean Core.Game.Military.FightSoldierList.NeverHadMembers { get; }
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.EntityId> Core.Game.Military.FightSoldierList.Soldiers { get; }
 System.Collections.Generic.IReadOnlyList<System.Int32> Core.Game.Military.FightSoldierList.CountByKind { get; }
@@ -1102,6 +1113,7 @@ type class Core.Game.Military.GarrisonPolicy : Sadk.Engine.Simulation.StackedPie
 Core.Game.Military.GarrisonPolicy.ctor()
 Core.Game.Settlers.Soldier? Core.Game.Military.GarrisonPolicy.Weakest(in Core.Game.Military.GarrisonContext g, System.Boolean presentOnly)
 protected Core.Game.Military.GarrisonPolicy.ctor(Core.Game.Military.IGarrisonPolicy below)
+static System.Int32 Core.Game.Military.GarrisonPolicy.MajorityKind(Core.Game.Military.FightSoldierList attackers)
 virtual Core.Game.Military.GarrisonOrder? Core.Game.Military.GarrisonPolicy.Replacement(in Core.Game.Military.GarrisonContext g, Core.Game.Settlers.Soldier s)
 virtual Core.Game.Settlers.Soldier? Core.Game.Military.GarrisonPolicy.Surplus(in Core.Game.Military.GarrisonContext g)
 virtual Sadk.Engine.Registry.RegistryEntry? Core.Game.Military.GarrisonPolicy.NextOrder(in Core.Game.Military.GarrisonContext g)
@@ -1119,6 +1131,7 @@ Core.Game.Military.GarrisonPolicyAttribute.ctor(System.String name)
 type sealed class Core.Game.Military.Garrisons : Core.Game.Military.MilitaryPart
 Core.Game.Military.IGarrisonPolicy Core.Game.Military.Garrisons.PolicyOf(Sadk.Engine.Content.BuildingDef type)
 Core.Game.Settlers.Soldier? Core.Game.Military.Garrisons.GarrisonAt(Core.Game.Village.Building b, System.Int32 i)
+Core.Game.Settlers.Soldier? Core.Game.Military.Garrisons.SpawnSoldier(Core.Game.Village.Building b, System.Int32 kind, System.Int32 level)
 Core.Game.Settlers.Soldier? Core.Game.Military.Garrisons.SpawnSoldier(Core.Game.Village.Building b, System.Int32 level)
 Sadk.Engine.Registry.RegistryEntry? Core.Game.Military.Garrisons.TribeOf(System.Int32 player)
 Sadk.Engine.Simulation.MapPos Core.Game.Military.Garrisons.EntranceFlagCell(Sadk.Engine.Simulation.EntityId building)
@@ -1134,6 +1147,7 @@ System.Int32 Core.Game.Military.Garrisons.ToggleSoldierKindBlockReason(Core.Game
 System.Int32 Core.Game.Military.Garrisons.WantedGarrison(Core.Game.Village.Building b)
 System.Single Core.Game.Military.Garrisons.Fraction(System.Int32 player, System.Int32 zone)
 System.ValueTuple<Core.Game.Military.IGarrisonPolicy, Core.Game.Military.GarrisonContext> Core.Game.Military.Garrisons.PolicyOf(Core.Game.Village.Building b)
+System.Void Core.Game.Military.Garrisons.ChangeSoldierKind(Core.Game.Village.Building b, System.Int32 kind)
 System.Void Core.Game.Military.Garrisons.LinkSlotSoldier(Core.Game.Settlers.Soldier soldier, Core.Game.Village.Orders.SettlerOrder order)
 System.Void Core.Game.Military.Garrisons.LinkSoldier(Core.Game.Village.Building b, Core.Game.Settlers.Soldier s)
 System.Void Core.Game.Military.Garrisons.OnSlotOrderRemoved(Core.Game.Village.Orders.SettlerOrder order)
@@ -1154,6 +1168,15 @@ static System.Int32 Core.Game.Military.Garrisons.ProximityZoneA(Core.Game.Villag
 static System.Int32 Core.Game.Military.Garrisons.ProximityZoneB(Core.Game.Village.Building b)
 static System.Int32 Core.Game.Military.Garrisons.WantedGarrison(System.Int32 capacity, System.Single fraction, System.Boolean occupied)
 static System.Int32 Core.Game.Military.Garrisons.Zone(System.Int32 distance)
+type record struct Core.Game.Military.GroupStrikeQuery : System.IEquatable<Core.Game.Military.GroupStrikeQuery>
+Core.Game.Military.GroupStrikeQuery.ctor(System.Int32 Player, System.Boolean Ranged, System.Int32 Standing, System.Int32 HitDamage, System.Int32? TargetArmor, System.Boolean TargetValid, System.Double Superiority)
+System.Boolean Core.Game.Military.GroupStrikeQuery.Ranged { get; init; }
+System.Boolean Core.Game.Military.GroupStrikeQuery.TargetValid { get; init; }
+System.Double Core.Game.Military.GroupStrikeQuery.Superiority { get; init; }
+System.Int32 Core.Game.Military.GroupStrikeQuery.HitDamage { get; init; }
+System.Int32 Core.Game.Military.GroupStrikeQuery.Player { get; init; }
+System.Int32 Core.Game.Military.GroupStrikeQuery.Standing { get; init; }
+System.Int32? Core.Game.Military.GroupStrikeQuery.TargetArmor { get; init; }
 type abstract class Core.Game.Military.GroupSuperiorityLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Military.IGroupSuperiorityRule>, Core.Game.Military.IGroupSuperiorityRule
 protected Core.Game.Military.GroupSuperiorityLayer.ctor(Core.Game.Military.IGroupSuperiorityRule below)
 virtual System.Double Core.Game.Military.GroupSuperiorityLayer.Superiority(in Core.Game.Military.GroupSuperiorityQuery query)
@@ -1209,6 +1232,13 @@ System.Boolean Core.Game.Military.ISeaLink.IsReachableBySea(in Core.Game.Militar
 System.Int32 Core.Game.Military.ISeaLink.LandingFailure(in Core.Game.Military.SeaLinkContext c, Core.Game.Village.Building target, System.Int32 player)
 System.Int32 Core.Game.Military.ISeaLink.SeaDistanceToEnemy(in Core.Game.Military.SeaLinkContext c, Sadk.Engine.Simulation.MapPos cell, System.Int32 player, System.Boolean useIgnoreFlags, System.Int32 best)
 System.Single Core.Game.Military.ISeaLink.Reach(in Core.Game.Military.SeaLinkContext c, Core.Game.Village.Building building, Core.Game.Village.Building target)
+type interface Core.Game.Military.ISoldierKind [Slot("military.soldierKind", Pieces = true)]
+System.Boolean Core.Game.Military.ISoldierKind.Ranged { get; }
+System.Int32 Core.Game.Military.ISoldierKind.DepotSpawnsPerRound { get; }
+System.Int32 Core.Game.Military.ISoldierKind.GatheringSlot(System.Int32 side, System.Int32 sideSlot, System.Boolean ranged)
+System.Int32 Core.Game.Military.ISoldierKind.GroupCap { get; }
+System.Int32 Core.Game.Military.ISoldierKind.Id { get; }
+System.Single Core.Game.Military.ISoldierKind.StrikeMultiplier(in Core.Game.Military.GroupStrikeQuery query)
 type interface Core.Game.Military.IStrikeRule [Slot("military.strike")]
 System.Int32 Core.Game.Military.IStrikeRule.Damage(in Core.Game.Military.DamageQuery query)
 System.Int32 Core.Game.Military.IStrikeRule.HitThreshold(in Core.Game.Military.HitThresholdQuery query)
@@ -1233,12 +1263,15 @@ Core.Game.Military.MilitarySystem.ctor()
 Core.Game.Military.Projectile Core.Game.Military.MilitarySystem.ShootAt(Core.Game.Village.Building source, Core.Game.Settlers.Settler target, System.Int32 damage, Sadk.Engine.Content.ProjectileType type)
 Core.Game.Military.ProjectileList Core.Game.Military.MilitarySystem.ProjectileList { get; }
 Core.Game.Military.SoldierJobs Core.Game.Military.MilitarySystem.SoldierJobs { get; }
+Core.Game.Military.SoldierKind? Core.Game.Military.MilitarySystem.KindOf(System.Int32 kind)
 Core.Game.Military.StrikeRules Core.Game.Military.MilitarySystem.StrikeRules { get; }
 Core.Game.Settlers.Soldier? Core.Game.Military.MilitarySystem.SoldierById(Sadk.Engine.Simulation.EntityId id)
 Sadk.Engine.Content.GameConfigDef Core.Game.Military.MilitarySystem.GameConfig { get; }
 Sadk.Engine.Content.MilitaryConfigDef Core.Game.Military.MilitarySystem.Config { get; }
 System.Boolean Core.Game.Military.MilitarySystem.CinematicActive { get; }
+System.Boolean Core.Game.Military.MilitarySystem.HasNoMelee(Core.Game.Military.FightSoldierList side)
 System.Boolean Core.Game.Military.MilitarySystem.Initialised { get; }
+System.Boolean Core.Game.Military.MilitarySystem.IsMeleeKind(System.Int32 kind)
 System.Boolean Core.Game.Military.MilitarySystem.IsPlayerAttacking(System.Int32 attacker, System.Int32 attacked)
 System.Boolean Core.Game.Military.MilitarySystem.IsPlayerInvolved(System.Int32 player)
 System.Boolean Core.Game.Military.MilitarySystem.IsPresentInBuilding(Core.Game.Settlers.Soldier s, System.Boolean ignoreFight)
@@ -1246,9 +1279,14 @@ System.Boolean Core.Game.Military.MilitarySystem.TryGetEntity(Sadk.Engine.Simula
 System.Collections.Generic.IReadOnlyList<Core.Game.Military.Fight> Core.Game.Military.MilitarySystem.Fights { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Military.FightGroup> Core.Game.Military.MilitarySystem.Groups { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Military.Projectile> Core.Game.Military.MilitarySystem.Projectiles { get; }
+System.Collections.Generic.IReadOnlyList<Core.Game.Military.SoldierKind> Core.Game.Military.MilitarySystem.Kinds { get; }
+System.Collections.Generic.IReadOnlyList<System.Int32> Core.Game.Military.MilitarySystem.MeleeKinds { get; }
+System.Collections.Generic.IReadOnlyList<System.Int32> Core.Game.Military.MilitarySystem.TargetOrder { get; }
 System.Collections.Generic.List<Sadk.Engine.Simulation.EntityId> Core.Game.Military.MilitarySystem.BuildingRemoved(Core.Game.Village.Building b)
 System.Int32 Core.Game.Military.MilitarySystem.Availability(System.Int32 player, Sadk.Engine.Simulation.EntityId target)
+System.Int32 Core.Game.Military.MilitarySystem.KindCount { get; }
 System.Int32 Core.Game.Military.MilitarySystem.LevelOf(Core.Game.Settlers.Soldier s)
+System.Int32 Core.Game.Military.MilitarySystem.TargetKindAgainst(Core.Game.Military.FightSoldierList enemy)
 System.Single Core.Game.Military.MilitarySystem.MinAttackerFraction(System.Int32 player, Sadk.Engine.Simulation.EntityId target)
 System.ValueTuple<System.Int32, System.Int32> Core.Game.Military.MilitarySystem.CountAttackersByKind(System.Int32 player, Sadk.Engine.Simulation.EntityId target, System.Single scale, System.Boolean checkAvailability)
 System.Void Core.Game.Military.MilitarySystem.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
@@ -1338,14 +1376,39 @@ protected Core.Game.Military.SeaLinkPair.ctor(Core.Game.Military.SeaLinkPair ori
 virtual System.Type Core.Game.Military.SeaLinkPair.EqualityContract { protected get; }
 override System.Boolean Core.Game.Military.ShootCatapult.Start()
 override System.Boolean Core.Game.Military.ShootCatapult.Update()
+type sealed class Core.Game.Military.SoldierKind
+Core.Game.Military.ISoldierKind Core.Game.Military.SoldierKind.Kind { get; }
+Core.Game.Military.SoldierKind.ctor(System.String name, Core.Game.Military.ISoldierKind kind)
+System.Boolean Core.Game.Military.SoldierKind.FightsFromAfar(Sadk.Engine.Content.SoldierSection good)
+System.Boolean Core.Game.Military.SoldierKind.Ranged { get; }
+System.Int32 Core.Game.Military.SoldierKind.DepotSpawnsPerRound { get; }
+System.Int32 Core.Game.Military.SoldierKind.GroupCap { get; }
+System.Int32 Core.Game.Military.SoldierKind.Id { get; }
+System.String Core.Game.Military.SoldierKind.Name { get; }
+const System.Int32 Core.Game.Military.SoldierKind.Bow = 1
+const System.Int32 Core.Game.Military.SoldierKind.Sword = 0
+override System.String Core.Game.Military.SoldierKind.ToString()
+static System.Int32 Core.Game.Military.SoldierKind.BaseCount { get; }
+type abstract class Core.Game.Military.SoldierKindBase : Core.Game.Military.ISoldierKind
+abstract System.Int32 Core.Game.Military.SoldierKindBase.Id { get; }
+protected Core.Game.Military.SoldierKindBase.ctor()
+virtual System.Boolean Core.Game.Military.SoldierKindBase.Ranged { get; }
+virtual System.Int32 Core.Game.Military.SoldierKindBase.DepotSpawnsPerRound { get; }
+virtual System.Int32 Core.Game.Military.SoldierKindBase.GatheringSlot(System.Int32 side, System.Int32 sideSlot, System.Boolean ranged)
+virtual System.Int32 Core.Game.Military.SoldierKindBase.GroupCap { get; }
+virtual System.Single Core.Game.Military.SoldierKindBase.StrikeMultiplier(in Core.Game.Military.GroupStrikeQuery query)
+type static class Core.Game.Military.SoldierKindNames
+const System.String Core.Game.Military.SoldierKindNames.Bow = "military.soldier.bow"
+const System.String Core.Game.Military.SoldierKindNames.Registry = "military.soldierKind"
+const System.String Core.Game.Military.SoldierKindNames.Sword = "military.soldier.sword"
 type static class Core.Game.Military.SoldierTable
-const System.Int32 Core.Game.Military.SoldierTable.Kinds = 2
 const System.Int32 Core.Game.Military.SoldierTable.Levels = 5
 static Sadk.Engine.Registry.Ref<Sadk.Engine.Content.GoodDef>? Core.Game.Military.SoldierTable.GetSoldier(Sadk.Engine.Content.MilitaryConfigDef config, Sadk.Engine.Registry.RegistryEntry tribe, System.Int32 kind, System.Int32 level)
 static System.Collections.Generic.IEnumerable<System.Int32> Core.Game.Military.SoldierTable.LevelRange(Sadk.Engine.Content.MilitaryConfigDef config, Sadk.Engine.Registry.RegistryEntry tribe, System.Int32 kind, System.Boolean ascending)
 static System.Int32 Core.Game.Military.SoldierTable.FindSoldierKind(Sadk.Engine.Content.MilitaryConfigDef config, Sadk.Engine.Registry.RegistryEntry tribe, Sadk.Engine.Registry.RegistryEntry good)
 static System.Int32 Core.Game.Military.SoldierTable.FindSoldierLevel(Sadk.Engine.Content.MilitaryConfigDef config, Sadk.Engine.Registry.RegistryEntry tribe, Sadk.Engine.Registry.RegistryEntry good)
 static System.Int32 Core.Game.Military.SoldierTable.GetMaxSoldierLevel(Sadk.Engine.Content.MilitaryConfigDef config, Sadk.Engine.Registry.RegistryEntry tribe, System.Int32 kind)
+static System.Int32 Core.Game.Military.SoldierTable.KindCount(Sadk.Engine.Content.MilitaryConfigDef config)
 Sadk.Engine.Simulation.CommandResult Core.Game.Military.StartAttack.Validate(Sadk.Engine.Simulation.CommandContext ctx)
 System.Void Core.Game.Military.StartAttack.Execute(Sadk.Engine.Simulation.CommandContext ctx)
 type abstract class Core.Game.Military.StrikeLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Military.IStrikeRule>, Core.Game.Military.IStrikeRule
@@ -1366,7 +1429,7 @@ System.Int32 Core.Game.Military.StrikeRules.StrikeValueOf(in Core.Game.Military.
 System.Int32 Core.Game.Military.StrikeRules.TakeDamage(Core.Game.Settlers.Soldier victim, System.Int32 attackerPlayer, System.Int32 value)
 static System.Int32 Core.Game.Military.StrikeRules.HitThreshold(System.Int32 blockingChance, System.Boolean opponentMoving, System.Boolean bow, System.Single archerHitChanceFactor)
 static System.Int32 Core.Game.Military.StrikeRules.StrikeValue(System.Int32 baseValue, System.Single m)
-static System.Single Core.Game.Military.StrikeRules.StrikeMultiplier(System.Int32 kind, System.Int32 standing, System.Int32 hitDamage, System.Int32? targetArmor, System.Boolean targetValid, System.Double superiority)
+static System.Single Core.Game.Military.StrikeRules.StrikeMultiplier(System.Boolean ranged, System.Int32 standing, System.Int32 hitDamage, System.Int32? targetArmor, System.Boolean targetValid, System.Double superiority)
 type record struct Core.Game.Military.StrikeValueQuery : System.IEquatable<Core.Game.Military.StrikeValueQuery>
 Core.Game.Military.StrikeValueQuery.ctor(System.Int32 Player, System.Int32 BaseValue, System.Single Multiplier, System.Boolean Ranged, System.Int32 Standing)
 System.Boolean Core.Game.Military.StrikeValueQuery.Ranged { get; init; }
@@ -1421,6 +1484,7 @@ const System.Int32 Core.Game.Navy.ExpeditionStates.WaitingForOrders = 5
 type sealed class Core.Game.Navy.Expeditions : Core.Game.Navy.NavyPart
 Core.Game.Navy.Expeditions.ctor(Core.Game.Navy.NavySystem navy)
 Core.Game.Navy.Harbour? Core.Game.Navy.Expeditions.ChooseStartHarbour(Core.Game.Navy.Ship s)
+Sadk.Engine.Registry.RegistryEntry? Core.Game.Navy.Expeditions.ExpeditionBuilding(Core.Game.Navy.Ship ship)
 Sadk.Engine.Registry.RegistryEntry? Core.Game.Navy.Expeditions.ExpeditionBuilding(System.Int32 player)
 Sadk.Engine.Simulation.MapPos Core.Game.Navy.Expeditions.FindBuildingPosition(Core.Game.Navy.Harbour harbour, Sadk.Engine.Content.BuildingDef type, System.Int32 player)
 Sadk.Engine.Simulation.MapPos Core.Game.Navy.Expeditions.FindBuildingPosition(Core.Game.Navy.Ship s)
@@ -1545,7 +1609,9 @@ Core.Game.Navy.IShipFerry Core.Game.Navy.NavySystem.Ferry { get; }
 Core.Game.Navy.NavySystem.ctor()
 Core.Game.Navy.SeaRoutes Core.Game.Navy.NavySystem.SeaRoutes { get; }
 Core.Game.Navy.Ship Core.Game.Navy.NavySystem.CreateShip(System.Int32 player, Sadk.Engine.Simulation.MapPos cell)
+Core.Game.Navy.Ship Core.Game.Navy.NavySystem.CreateShip(System.Int32 player, Sadk.Engine.Simulation.MapPos cell, Core.Game.Navy.ShipType type)
 Core.Game.Navy.Ship Core.Game.Navy.NavySystem.CreateShipAtPlacement(System.Int32 player, Sadk.Engine.Simulation.MapPos water, Sadk.Engine.Simulation.MapPos shore)
+Core.Game.Navy.Ship Core.Game.Navy.NavySystem.CreateShipAtPlacement(System.Int32 player, Sadk.Engine.Simulation.MapPos water, Sadk.Engine.Simulation.MapPos shore, Core.Game.Navy.ShipType type)
 Core.Game.Navy.Ship? Core.Game.Navy.NavySystem.FindNearestIdleShipAtHarbourExit(System.Int32 player, Core.Game.Navy.HarbourExit exit)
 Core.Game.Navy.Ship? Core.Game.Navy.NavySystem.FindShipAtPosition(Sadk.Engine.Simulation.MapPos cell)
 Core.Game.Navy.Ship? Core.Game.Navy.NavySystem.PlayerShipOn(Core.Game.Navy.ShipRoute r, System.Int32 player)
@@ -1555,6 +1621,9 @@ Core.Game.Navy.ShipNavigation Core.Game.Navy.NavySystem.Navigation { get; }
 Core.Game.Navy.ShipRoute Core.Game.Navy.NavySystem.CreateRoute(System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.MapPos> path, Core.Game.Navy.Harbour a, Core.Game.Navy.Harbour b)
 Core.Game.Navy.ShipRoute? Core.Game.Navy.NavySystem.FindRouteByPathCell(Sadk.Engine.Simulation.MapPos cell)
 Core.Game.Navy.ShipRoute? Core.Game.Navy.NavySystem.RouteById(Sadk.Engine.Simulation.EntityId id)
+Core.Game.Navy.ShipType Core.Game.Navy.NavySystem.BaseType { get; }
+Core.Game.Navy.ShipType Core.Game.Navy.NavySystem.TypeBuiltBy(Sadk.Engine.Registry.RegistryEntry shipyard)
+Core.Game.Navy.ShipType? Core.Game.Navy.NavySystem.TypeNamed(System.String name)
 Core.Game.Navy.Shipyards Core.Game.Navy.NavySystem.Shipyards { get; }
 Core.Game.Net.Flag? Core.Game.Navy.NavySystem.HarbourFlagOf(Sadk.Engine.Simulation.EntityId ship)
 Sadk.Engine.Content.ShipConfigDef Core.Game.Navy.NavySystem.Config { get; }
@@ -1574,6 +1643,7 @@ System.Collections.Generic.IEnumerable<Core.Game.Navy.ShipRoute> Core.Game.Navy.
 System.Collections.Generic.IReadOnlyList<Core.Game.Navy.Harbour> Core.Game.Navy.NavySystem.Harbours { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Navy.Ship> Core.Game.Navy.NavySystem.Ships { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Navy.ShipRoute> Core.Game.Navy.NavySystem.Routes { get; }
+System.Collections.Generic.IReadOnlyList<Core.Game.Navy.ShipType> Core.Game.Navy.NavySystem.Types { get; }
 System.Collections.Generic.IReadOnlyList<System.String> Core.Game.Navy.NavySystem.MapSections { get; }
 System.Int32 Core.Game.Navy.NavySystem.DetachHarbour(Core.Game.Navy.Harbour h)
 System.Int32 Core.Game.Navy.NavySystem.DetachRoute(Core.Game.Navy.ShipRoute r)
@@ -1674,6 +1744,7 @@ System.Void Core.Game.Navy.SeaRoutes.UpdateSeaStreet(Core.Game.Navy.ShipRoute r)
 type sealed class Core.Game.Navy.Ship : Core.Game.Entities.MapEntity, Sadk.Engine.Simulation.IEntityView, Sadk.Engine.Simulation.IShipView
 Core.Game.Navy.Ship.ctor()
 Core.Game.Navy.ShipMovement Core.Game.Navy.Ship.Movement { get; }
+Core.Game.Navy.ShipType Core.Game.Navy.Ship.Type { get; }
 Sadk.Engine.Simulation.EntityId Core.Game.Navy.Ship.Constructor { get; }
 Sadk.Engine.Simulation.EntityId Core.Game.Navy.Ship.MilitaryFight { get; }
 Sadk.Engine.Simulation.EntityId Core.Game.Navy.Ship.Shipyard { get; }
@@ -1831,6 +1902,11 @@ const System.Int32 Core.Game.Navy.ShipStates.Sinking = 6
 const System.Int32 Core.Game.Navy.ShipStates.Sunk = 7
 const System.Int32 Core.Game.Navy.ShipStates.Unloading = 3
 const System.Int32 Core.Game.Navy.ShipStates.WaitForPassengers = 1
+type sealed class Core.Game.Navy.ShipType
+Sadk.Engine.Content.ShipConfigDef Core.Game.Navy.ShipType.Values { get; }
+System.Boolean Core.Game.Navy.ShipType.IsBase { get; }
+System.Int32 Core.Game.Navy.ShipType.Number { get; }
+System.String Core.Game.Navy.ShipType.Name { get; }
 Sadk.Engine.Simulation.CommandResult Core.Game.Net.CancelStreet.Validate(Sadk.Engine.Simulation.CommandContext ctx)
 System.Void Core.Game.Net.CancelStreet.Execute(Sadk.Engine.Simulation.CommandContext ctx)
 type class Core.Game.Net.CoreGameStreetSplit : Core.Game.Net.IStreetSplitRule [SlotImplementation()]
@@ -5250,6 +5326,7 @@ System.Void Core.Game.Village.Building.AddInput(Sadk.Engine.Registry.RegistryEnt
 System.Void Core.Game.Village.Building.AddOutput(Sadk.Engine.Registry.RegistryEntry good, System.Int32 amount = 1)
 System.Void Core.Game.Village.Building.AddWorker(Core.Game.Settlers.Settler worker)
 System.Void Core.Game.Village.Building.CancelOrders()
+System.Void Core.Game.Village.Building.ChangeSoldierKind(System.Int32 kind)
 System.Void Core.Game.Village.Building.ChangeType(Sadk.Engine.Content.BuildingDef type)
 System.Void Core.Game.Village.Building.ChangeType(Sadk.Engine.Registry.RegistryEntry type)
 System.Void Core.Game.Village.Building.Complete()
@@ -9576,6 +9653,9 @@ System.Int32 Sadk.Engine.Content.ShipConfigDef.StockLimit { get; set; }
 System.Int32 Sadk.Engine.Content.ShipConfigDef.WaitTime { get; set; }
 System.Single Sadk.Engine.Content.ShipConfigDef.ConstructTime { get; set; }
 override System.Void Sadk.Engine.Content.ShipConfigDef.Validate(Sadk.Engine.Registry.ValidationContext ctx)
+type sealed class Sadk.Engine.Content.ShipTypeDef : Sadk.Engine.Content.ShipConfigDef
+Sadk.Engine.Content.ShipTypeDef.ctor()
+Sadk.Engine.Registry.DefList<Sadk.Engine.Registry.Ref<Sadk.Engine.Content.BuildingDef>> Sadk.Engine.Content.ShipTypeDef.Shipyards { get; }
 type sealed record Sadk.Engine.Content.SignDoodad : System.IEquatable<Sadk.Engine.Content.SignDoodad>
 Sadk.Engine.Content.SignDoodad.ctor(System.Int32 Threshold, Sadk.Engine.Registry.Ref<Sadk.Engine.Content.DoodadDef>? Doodad)
 Sadk.Engine.Registry.Ref<Sadk.Engine.Content.DoodadDef>? Sadk.Engine.Content.SignDoodad.Doodad { get; init; }
@@ -9633,9 +9713,7 @@ type class Sadk.Engine.Content.SoldierSection : Sadk.Engine.Registry.DefSection
 Sadk.Engine.Content.ProjectileType Sadk.Engine.Content.SoldierSection.ProjectileType { get; set; }
 Sadk.Engine.Content.SoldierReach Sadk.Engine.Content.SoldierSection.Reach { get; set; } [OmitWhenEmpty()]
 Sadk.Engine.Content.SoldierSection.ctor()
-Sadk.Engine.Content.SoldierType Sadk.Engine.Content.SoldierSection.SoldierType { get; set; }
 Sadk.Engine.Registry.DefList<System.Int32> Sadk.Engine.Content.SoldierSection.HitTimes { get; }
-System.Boolean Sadk.Engine.Content.SoldierSection.IsRanged { get; } [RegistryIgnore()]
 System.Int32 Sadk.Engine.Content.SoldierSection.Armor { get; set; }
 System.Int32 Sadk.Engine.Content.SoldierSection.AttackTime { get; set; }
 System.Int32 Sadk.Engine.Content.SoldierSection.AttackWaitTime { get; set; }
@@ -9643,9 +9721,7 @@ System.Int32 Sadk.Engine.Content.SoldierSection.BlockingChance { get; set; }
 System.Int32 Sadk.Engine.Content.SoldierSection.BowRange { get; set; }
 System.Int32 Sadk.Engine.Content.SoldierSection.Health { get; set; }
 System.Int32 Sadk.Engine.Content.SoldierSection.HitDamage { get; set; }
-type enum Sadk.Engine.Content.SoldierType : System.Int32
-enum Sadk.Engine.Content.SoldierType.Bow = 1
-enum Sadk.Engine.Content.SoldierType.Sword = 0
+System.Int32 Sadk.Engine.Content.SoldierSection.Kind { get; set; } [CanonicalName("SoldierType")]
 type class Sadk.Engine.Content.SoundDef : Sadk.Engine.Registry.Def [Presentation()]
 Sadk.Engine.Content.SoundDef.ctor()
 Sadk.Engine.Content.SoundType Sadk.Engine.Content.SoundDef.Type { get; set; }

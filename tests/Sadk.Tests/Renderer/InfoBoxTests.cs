@@ -179,7 +179,7 @@ public sealed class InfoBoxTests
             {
                 var good = content.DepotSoldiers[kind][i].Good;
                 int present = castle.Military.Garrison.Select(military.SoldierById)
-                    .Count(s => s is not null && military.IsPresentInBuilding(s, true) && (int?)(s.Profession.Definition as GoodDef)?.Soldier.SoldierType == kind
+                    .Count(s => s is not null && military.IsPresentInBuilding(s, true) && (s.Profession.Definition as GoodDef)?.Soldier.Kind == kind
                         && military.LevelOf(s) == levels[i]);
                 Assert.Equal((good is null ? 0 : stock.GetValueOrDefault(good)) + present, content.DepotSoldiers[kind][i].Amount);
             }

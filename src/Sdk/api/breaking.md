@@ -889,6 +889,31 @@ rules and pieces do. A settings stage stays for what no attribute says.
 
 Release note: engine and mod settings share one descriptor (`SettingDescriptor`) and one codec (`SettingValue`).
 
+**Soldier kinds are a kind** (api-18 of the mod API review, docs/remake/mods.md §14.6; a break in source for a mod that names
+a soldier's kind by the enum, reads the kind count as a constant or calls the group strike by kind number):
+
+- `type enum Sadk.Engine.Content.SoldierType : System.Int32` and its members
+  `enum Sadk.Engine.Content.SoldierType.Sword = 0`, `enum Sadk.Engine.Content.SoldierType.Bow = 1`
+- `Sadk.Engine.Content.SoldierType Sadk.Engine.Content.SoldierSection.SoldierType { get; set; }`
+  A soldier good names its kind by number: `SoldierSection.Kind` (`int`; core.game's `SoldierKind.Sword` 0 and
+  `SoldierKind.Bow` 1, a mod's kind its own number), in XML `<Soldier Kind="1"/>` (before `SoldierType="Bow"`). The
+  registry checksum writes the field under its old name, so the base game's checksum is unchanged.
+- `System.Boolean Sadk.Engine.Content.SoldierSection.IsRanged { get; } [RegistryIgnore()]`
+  Whether a soldier fights from afar depends on its kind, which the engine no longer knows: `soldier.IsRanged` for a
+  soldier, `military.KindOf(section.Kind)?.FightsFromAfar(section)` (`SoldierKind.FightsFromAfar`) for a good's data.
+- `const System.Int32 Core.Game.Military.SoldierTable.Kinds = 2`
+  `SoldierTable.KindCount(config)` (the military table's kinds) or `MilitarySystem.KindCount` (the match's kinds);
+  `SoldierKind.BaseCount` for the base game's two.
+- `static System.Single Core.Game.Military.StrikeRules.StrikeMultiplier(System.Int32 kind, System.Int32 standing, System.Int32 hitDamage, System.Int32? targetArmor, System.Boolean targetValid, System.Double superiority)`
+  `StrikeRules.StrikeMultiplier(bool ranged, …)`: the original's formula asked by whether the group fights from afar
+  (`kind == 1` became `ranged`); a soldier's strike asks its kind (`ISoldierKind.StrikeMultiplier`, `GroupStrikeQuery`).
+- `Core.Game.Military.FightSoldierList.ctor()`
+  A fight's side is sized by the match's kinds and made by the fight; a mod reads it (`fight.Sides[side]`).
+
+Release note: the soldier kinds are an open kind: a mod adds one (`ISoldierKind`, `SoldierKindBase`) with its goods and its
+table in the military config, trains it (`Garrisons.SpawnSoldier(b, kind, level)`), sets a building to it
+(`Building.ChangeSoldierKind`), and the base game garrisons it, sends it to attack and fights with it; a soldier good names
+its kind by number (`<Soldier Kind="…"/>`).
 **The conversion's kinds and a mod's raw files** (docs/remake/assets.md §4.2, §5.2; additions to the marked surface, no
 marked line changed: `Sadk.Convert` carried no marks before 0.4).
 
