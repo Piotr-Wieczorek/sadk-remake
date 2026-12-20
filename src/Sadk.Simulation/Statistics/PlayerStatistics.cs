@@ -85,6 +85,7 @@ public sealed partial class PlayerStatistics
     /// <c>InitGoodAndJobHistories</c> S 0053b8f0: for every good of the tribe's goods list and then every good of its jobs list,
     /// in list order, a 0 appended to the good's history (made when missing; a good in both lists gets two). [deviation: crash]
     /// S 0053b8f0: a player without a tribe gets no history (the original reads the tribe unchecked).
+    /// [decision: closed — a step of the statistics' tick 0]
     /// </summary>
     internal void Activate(TribeDef? tribe)
     {
@@ -110,6 +111,7 @@ public sealed partial class PlayerStatistics
     /// <summary>
     /// <c>PlayerStatistics::AddGoodAmount</c> S 0053af40: the amount added to the last element of the good's history. The
     /// original's lookup fails on a good without a history (a good outside the tribe's lists); here it changes nothing.
+    /// [decision: closed — a step of StatisticsSystem.AddGoodAmount, which is open]
     /// </summary>
     internal void AddGoodAmount(RegistryEntry good, int amount)
     {

@@ -273,7 +273,7 @@ public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
             Math.Clamp(center.X + radius + 1, 0, Width - 1), Math.Clamp(center.Y + radius + 1, 0, Height - 1));
         for (int p = 0; p < PlayerTable.SlotCount; p++)
         {
-            if (!players[p].Active || players[p].IsEnemyOf(who)) continue;
+            if (!players[p].Active || !who.SharesSightWith(players[p])) continue;
             RevealHexArea(center, radius, p);
             World.Emit(new MapChanged(MapLayer.Exploration, rect, p));
         }

@@ -74,6 +74,7 @@ public sealed class SettingsPanelTests
         public bool MinesNeedFood => false;
         public bool HasSpotted(int other) => Spotted?.Contains(other) ?? false;
         public bool HasReached(int other) => false;
+        public bool IsEnemyOf(int other) => other != Index;
         public IMilitarySettingsView Military => throw new NotSupportedException();
     }
 

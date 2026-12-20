@@ -1846,7 +1846,9 @@ build warning and by Check map, and not on the map.
 - **The ground stays clean**: the `.s2m` holds nothing these objects mark (building and ship cells, the blocked anchor, the chest's
   bit, land, border, sight, the id counter: their ids are of a range of their own, `UniqueIds.ForSetUp`), as the original's save
   leaves none (`GameFile_ResetWorldForMapExport` S 005aa150); only the levelled ground stays. Opening a map and starting a match
-  place the buildings on that ground without levelling it again (`MapSystem.KeepsGround`).
+  place the buildings on that ground without levelling it again (`MapSystem.KeepsGround`). The editor's world asks every
+  system with the capability `IEditorSetUp` (`PlaceForEditing`, `TakeOffMarks`), in tick order: core.game's village, navy and
+  chests, and a mod's system with a section of its own.
 - **In a match** (a new game; a save has them already) they come after the players and their start buildings, in the
   sections' order, buildings first, staffed as batch editing staffs them; those of a slot nobody plays are left out. A player
   with a headquarters on the map starts with it and gets no other. Where two players' lands meet, nobody is told of land lost.

@@ -908,7 +908,7 @@ the operation it names (the original's code path, cited in its description) and 
 | a settler | `s.SendHome()`, `s.Remove()` | `Settler.StopAndSetState3` (S 00656740: the job lost, home to the nearest depot), `SettlerSystem.RemoveSettler` (S 00654c20: erased at once) |
 | a map figure | `npc.MoveTo(cell)` | `Npc.SetMoveTargetCell` (`se_moveNPCTo` S 0065df90) |
 | the world | `World.SpawnAnimal(type, cell, walking)`, `animal.Kill(World)` | `ResourceSystem.SpawnAnimal` (S 00540f40), `SpawnAnimalWalking`, `Kill` (S 00541b00: dead as by a hunter's shot) |
-| the players | `players.ChangeTeam(player, team)`, `players.Rename(player, name)` | `NLogic::System::SetPlayerTeam` (S 00527b30: the team, the shared view, the spotted allies), `Player::SetName` announced |
+| the players | `players.ChangeTeam(player, team)`, `players.Rename(player, name)`, `players.SetRelation(a, b, relation)` (since 0.4) | `NLogic::System::SetPlayerTeam` (S 00527b30: the team, the shared view, the spotted allies, `PlayerTeamChanged`), `Player::SetName` announced; the relation is the remake's (`PlayerRelationChanged`) |
 
 The world reaches a type's test as an argument (`World` in a system, `c.World` in a component, `site.World` in a placement
 rule): a definition belongs to the mod set, not to one match, so it does not know the match it is asked about.
@@ -1606,6 +1606,95 @@ public sealed class HighestFirst(IPromotionOrderRule below) : PromotionOrderLaye
         var levels = base.Levels(query).ToArray();      // the order of the rules below
         Array.Reverse(levels);
         return levels;
+    }
+}
+```
+
+### Players and the match (since 0.4)
+
+The player table (`Core.Game.PlayerTable`, the system `core.game.players`) holds eight slots and the neutral player. Who is
+whose enemy is the rule `players.hostility` (`IHostilityRule`, core.game's `CoreGameHostility`): `IsEnemy` answers
+`Player.IsEnemyOf` (the victory rules, attack and catapult targets, sea attacks, sacrifice targets, the computer players),
+`SharesSight` answers `Player.SharesSightWith` (the shared exploration of `MapSystem.ExploreArea`, the spotting of
+`RevealAllies` and `ChangeTeam`). The original has one formula for both, `Player::IsEnemyOf` S 005be280: another team, or no
+team, and the base game keeps it.
+
+Beside the teams the table keeps a **relation** per pair of slots (`PlayerRelation`: `ByTeam`, the original's and every
+pair's at the start; `Hostile`, `Allied`, `Truce`; or one of your own by name, `PlayerRelation.Named("mymod.vassal")`), set
+for both players with `players.SetRelation(a, b, relation)` and read with `RelationOf(a, b)`, `IsEnemy(a, b)`,
+`SharesSight(a, b)`. A relation is saved with the players (their record tails) and hashed, only while one is set; a change
+is the event `PlayerRelationChanged`, a team change `PlayerTeamChanged`. Setting a relation changes who is an enemy at once;
+what the players have seen stays, the sight is shared from their next exploration on, and `RevealAllies()` marks the
+players that share it now as spotted. The interface reads the answer per slot from the players' rows
+(`PlayerRow.Enemies`, `IsEnemyOf`).
+
+A relation of your own means what your layer of the rule says; the base game reads it as `ByTeam`:
+
+```csharp
+[SlotImplementation]
+public sealed class Vassals(IHostilityRule below) : HostilityLayer(below)
+{
+    public static PlayerRelation Vassal => PlayerRelation.Named("mymod.vassal");
+
+    public override bool IsEnemy(in HostilityQuery q) => q.Relation != Vassal && base.IsEnemy(q);
+    public override bool SharesSight(in HostilityQuery q) => q.Relation != Vassal && base.SharesSight(q);
+}
+```
+
+The table asks the rule only while a mod layers it or a relation is set; a match of the base game computes the formula and
+records nothing new. The base game's `SharesSight` answers from its own `IsEnemy`: a layer that changes who is an enemy and
+wants the sight to follow overrides both.
+
+**A player's start.** What the start resources of the set-up mean beyond the level is the rule `players.startLevel`
+(`IStartLevelRule`, core.game's `CoreGameStartLevel`): `GetsStartBonus` (the tribe's bonus list in the start stock,
+`Player::IsStateDefault` S 005be350: a computer at level 3, anyone else at 0 or 1) and `MinesNeedFood`
+(`Player::IsStateNotDefault` S 005be330), asked by `Player.GetsStartBonus` and `Player.MinesNeedFood` with the slot, its kind
+as every machine sees it and its level (`StartLevelQuery`). The village's mines still decide their food from the owner's kind
+and level, not from `MinesNeedFood` (docs/known-bugs.md). Where and with what each player of a new game starts is the rule
+`match.playerStart` (`IPlayerStartRule.Plan`, core.game's `CoreGamePlayerStart`): the query carries the slot, kind, tribe,
+level and the original's plan (`StartPlan`: the position, the start building type, the map's goods for the tribe, the bonus
+list; `Game_CreatePlayersFromDescriptor` S 005abb60 step 7, `Depot::AddInitialStock` S 0055b020); the answer is where the
+computer player starts and what the start building's depot holds. A plan outside the map, or a start building that is no
+building type, is refused. Each start is the event `PlayerStarted`.
+
+**Running short.** What a player is warned of running short of is the rule `players.lowStock` (`ILowStockRule`, core.game's
+`CoreGameLowStock`; `Player::Update` S 005bf8a0 phase 10): `Goods` lists the goods with their thresholds (`!low resources`
+for each whose building and mobile stocks together hold fewer; the original's: the costs of the tribe's construction good from
+20 down by 10, then the worker tool at 5, `PlayerTable.LowResourceThresholds`) and `Soldiers` the stocked soldiers below
+which `!low soldiers` is posted (the original's 5). The table asks it once per player and tribe and keeps the answer
+(`players.LowStockOf(player)`); the warnings' timing stays the original's.
+
+**Handing a realm over.** `players.TransferAssets(from, to)` gives everything of one active player to another, as the map
+scripts' `logic.pl_changePlayer` does (`NLogic::System::TransferPlayerAssets` S 00529040): the buildings change hands, the
+settlers of `from` are removed, its flags and land streets are laid again for `to` (each street with a new carrier,
+`StreetNetSystem.SpawnCarrier`, `NNet::Street::SpawnCarrier` S 00668be0), its ships change hands; then the event
+`PlayerAssetsTransferred`.
+
+**Cinematics.** While a campaign map's cinematic screen is open, the systems with the capability `ICinematicPause`
+(`Core.Game.MapScript`, `[Capability]`) stand still: `GameCinematic.Begin(world)` and `End(world)` call each one's
+`BeginCinematic` and `EndCinematic` in tick order (`nGame::System::BeginCinematic` S 00782b60, `EndCinematic` S 00782bb0:
+core.game's computer players, sacrifices and chests). A system of yours that should wait too implements it:
+
+```csharp
+[SimSystem("mymod.raids", After = "core.game.military")]
+public sealed class Raids : SimSystem, ICinematicPause
+{
+    [Saved] public bool Paused;
+
+    public void BeginCinematic() => Paused = true;
+    public void EndCinematic() => Paused = false;
+    public override void Update() { if (!Paused) { /* … */ } }
+}
+```
+
+```csharp
+[SlotImplementation]
+public sealed class ExtraPlanks(IPlayerStartRule below) : PlayerStartLayer(below)
+{
+    public override StartPlan Plan(in PlayerStartQuery q)
+    {
+        var plan = base.Plan(q);
+        return q.Kind == SlotKind.Computer ? plan : plan with { InitialGoods = [.. plan.InitialGoods, (PlankId, 10)] };
     }
 }
 ```
@@ -2714,6 +2803,13 @@ of each):
   `EditorMode`, `[EditorDialog("mymod.noise", "!mymod.noise.title", Order = 900)]` on a class over `EditDialog`, each with a
   public constructor taking the `EditorContext`; registered for your mod when the mod set loads. A mode with a `Keep` (its options
   kept between sessions) is registered in `OnLoad` with `MapEditorParts.Modes`.
+
+A system of yours whose objects come from a section of the map (`MapSections`) shows them in the editor's world with the
+capability `IEditorSetUp` (`Core.Game.Editing`, `[Capability]`): when the world is made, after the players are seated,
+`PlaceForEditing` places them as the map has them, with ids of the range the map does not count (`UniqueIds.ForSetUp`,
+opened around the call); when the map is exported, `TakeOffMarks` takes off what they mark on the exported grid bits.
+core.game's buildings, ships and chests do the same, in tick order.
+
 ### Assets and the conversion
 
 The player's installation is converted once into open formats (`docs/remake/assets.md` §4, §6.1). What you put into
@@ -2934,6 +3030,27 @@ original's five cheats, and yours. A command gets the line, the local player's `
 
 ```csharp
 ctx.Register(TypedCommands.Registry, "ShowMeTheMoney", c => c.Submit(new MyGrant()));
+```
+
+What a cheat does in the simulation is a named piece (`ICheat`, `Core.Game.Debug`, registry `CheatNames.Registry`): the
+command `CheatCommand(name)` runs the cheat of the name for its sender, after the checks all cheats share (offline, an
+active sender: `Cheats.Allowed`) and the cheat's own `Validate`. core.game's are `CheatNames.Explore` (`WhatCanEyeSee`) and
+`CheatNames.Jackpot` (`ItsLikeAJackpot`), which the commands `CheatExplore` and `CheatJackpot` run; a piece of the same name
+replaces one, a piece of a new name adds one. A piece keeps no state (one object serves every match of the mod set):
+
+```csharp
+[SlotImplementation("mymod.cheat.peace")]
+public sealed class PeaceCheat : ICheat
+{
+    public void Apply(World world, int player)
+    {
+        var table = world.System<PlayerTable>();
+        foreach (var p in table.ActivePlayers)
+            if (p.Index != player) table.SetRelation(player, p.Index, PlayerRelation.Allied);
+    }
+}
+
+ctx.Register(TypedCommands.Registry, "GivePeaceAChance", c => c.Submit(new CheatCommand("mymod.cheat.peace")));
 ```
 
 The message list's kinds are `MessageKinds.Registry` (`Core.Game.Rendering.Messages`), one `MessageKind` per message
@@ -3538,7 +3655,14 @@ member outside the marked surface is counted in the log and never refused.
 The marked types and members (the test `ModApiSurfaceTests` keeps this list equal to the marks):
 
 <!-- ModApi list: kept by ModApiSurfaceTests -->
-- `Core.Game`: `GameSystem`, `INewPlayerHandler`, `Player`, `PlayerStart`, `PlayerTable`
+- `Core.Game`: `CoreGameHostility` (since 0.4), `CoreGameLowStock` (since 0.4), `CoreGamePlayerStart` (since 0.4),
+  `CoreGameStartLevel` (since 0.4), `GameSystem`, `HostilityLayer` (since 0.4), `HostilityQuery` (since 0.4),
+  `IHostilityRule` (since 0.4), `ILowStockRule` (since 0.4), `INewPlayerHandler`, `IPlayerStartRule` (since 0.4),
+  `IStartLevelRule` (since 0.4), `LowStockLayer` (since 0.4), `LowStockQuery` (since 0.4), `Player`,
+  `PlayerAssetsTransferred` (since 0.4), `PlayerRelation` (since 0.4), `PlayerRelationChanged` (since 0.4),
+  `PlayerStart`, `PlayerStartLayer` (since 0.4), `PlayerStartQuery` (since 0.4), `PlayerStarted` (since 0.4),
+  `PlayerTable`, `PlayerTeamChanged` (since 0.4), `StartLevelLayer` (since 0.4), `StartLevelQuery` (since 0.4),
+  `StartPlan` (since 0.4)
 - `Core.Game.AI`: `AiData` (since 0.4), `AiPlayer.Deactivate`, `AiPlayer.RunSteps` (since 0.4), `AiPlayer.TryUpgrade`,
   `AiPlayer.Want`, `AiTask`, `AiTaskAfterAttribute` (since 0.4), `AiTaskAttribute`, `AiTaskContext`, `AiTaskNames`,
   `ComputerPlayerExtensions`, `ComputerPlayerSystem.ExpansionProducers` (since 0.4),
@@ -3567,10 +3691,12 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `ChestOpenedLayer`, `ChestOpenedQuery`, `ChestSystem`, `CoreGameGoodsContent` (since 0.4),
   `CoreGameRefereeContent` (since 0.4), `IChestContent` (since 0.4), `IChestOpenedRule`, `MapChest` (since 0.3),
   `MapChests` (since 0.3)
+- `Core.Game.Debug`: `CheatCommand` (since 0.4), `CheatNames` (since 0.4), `Cheats` (since 0.4),
+  `CoreGameExploreCheat` (since 0.4), `CoreGameJackpotCheat` (since 0.4), `ICheat` (since 0.4)
 - `Core.Game.Editing`: `BuildingCheck` (since 0.3), `CliffRule` (since 0.3), `EditObjectKinds` (since 0.3),
   `EditRecord` (since 0.3), `EditorWorlds` (since 0.3), `GridBitPasses` (since 0.3), `HarbourCheck` (since 0.3),
-  `IEditChange` (since 0.3), `IEditObjectKind` (since 0.3), `MapEditing` (since 0.3), `RouteCosts` (since 0.3),
-  `RouteLeg` (since 0.3), `RouteSearch` (since 0.3), `SpawnPointEditKind` (since 0.3)
+  `IEditChange` (since 0.3), `IEditObjectKind` (since 0.3), `IEditorSetUp` (since 0.4), `MapEditing` (since 0.3),
+  `RouteCosts` (since 0.3), `RouteLeg` (since 0.3), `RouteSearch` (since 0.3), `SpawnPointEditKind` (since 0.3)
 - `Core.Game.Entities`: `AmbientAdded` (since 0.3), `AmbientRemoved` (since 0.3), `AmbientSystem.Add` (since 0.3),
   `AmbientSystem.FindAt` (since 0.3), `AmbientSystem.Insert` (since 0.3), `AmbientSystem.RemoveAt` (since 0.3),
   `AmbientSystem.RemoveIndex` (since 0.3), `Animal`, `AnimalBehaviourNames` (since 0.4), `AnimalContext` (since 0.4),
@@ -3608,8 +3734,9 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `SiteTestLayer` (since 0.4), `SiteTestQuery` (since 0.4), `SiteTests` (since 0.4), `TerrainWalkLayer` (since 0.4),
   `TerrainWalkQuery` (since 0.4), `TerrainWalks` (since 0.4)
 - `Core.Game.Map.Kernels`: `AStarQuery` (since 0.4), `IAStarStepCost` (since 0.4), `TerrainWalk` (since 0.4)
-- `Core.Game.MapScript`: `MapComputer` (since 0.3), `MapQuest` (since 0.3), `MapScript` (since 0.3), `MapScriptLibrary`,
-  `PlaceSize` (since 0.3), `QuestSlot`, `QuestSlots`, `Scene` (since 0.3)
+- `Core.Game.MapScript`: `GameCinematic` (since 0.4), `ICinematicPause` (since 0.4), `MapComputer` (since 0.3),
+  `MapQuest` (since 0.3), `MapScript` (since 0.3), `MapScriptLibrary`, `PlaceSize` (since 0.3), `QuestSlot`,
+  `QuestSlots`, `Scene` (since 0.3)
 - `Core.Game.Military`: `AttackContext` (since 0.4), `AttackDispatch` (since 0.4),
   `AttackDispatch.AssignBestSoldiers` (since 0.4), `AttackDispatch.AttackTargetState` (since 0.4),
   `AttackDispatch.AttackTargetStates` (since 0.4), `AttackDispatch.Availability` (since 0.4),

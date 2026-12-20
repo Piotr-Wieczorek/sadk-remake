@@ -9,6 +9,33 @@ minor while the game is 0.x (`docs/development.md` "Versions"); a member to be r
 
 ## 0.4.0
 
+**The players and the match opened** (`Core.Game`, `Core.Game.MapScript`, docs/remake/mod-api.md api-33; source compatible).
+
+- `type sealed class Core.Game.Chests.ChestSystem : Sadk.Engine.Simulation.SimSystem, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.ISaveSection [BuildOrder(2, Before = "core.game.spawns"), SaveSection(0, After = "core.game.sacrifices"), SimSystem("core.game.chests", After = "core.game.spawns")]`
+  and `type sealed class Core.Game.Sacrifices.SacrificeSystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Military.IMilitarySacrifices, Core.Game.Village.IVillageSacrifices, Sadk.Engine.Simulation.ISacrificesView, Sadk.Engine.Simulation.ISaveSection [SaveSection(0, After = "core.game.mapscript"), SimSystem("core.game.sacrifices", After = "core.game.ai")]`
+  implement `Core.Game.MapScript.ICinematicPause` (the cinematic capability, which `GameCinematic.Begin` and `End` call
+  for every system of the match in tick order); `ChestSystem` also implements `Core.Game.Editing.IEditorSetUp` (the map
+  editor's set-up capability, which `EditorWorlds.Build` and `ExportMap` call in tick order).
+- `type sealed class Core.Game.Navy.NavySystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Military.IMilitaryNavy, Core.Game.Navy.IVillageNavy, Core.Game.Net.IStreetNetHooks, Core.Game.Sacrifices.ISacrificeNavy, Core.Game.Settlers.ISettlerShips, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapPartSource, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.IMotionSource, Sadk.Engine.Simulation.INavyQueries, Sadk.Engine.Simulation.IRenderInputSource, Sadk.Engine.Simulation.ISaveSection [BuildOrder(2, Before = "core.game.settlers"), SaveSection(1), SimSystem("core.game.navy", After = "core.game.military")]`
+  and `type sealed class Core.Game.Village.VillageSystem : Sadk.Engine.Simulation.SimSystem, Core.Game.Entities.IResourceLinkHandler, Core.Game.INewPlayerHandler, Core.Game.Net.IStreetNetHooks, Core.Game.Settlers.IConstructorJobs, Core.Game.Settlers.ISettlerBuildings, Core.Game.Settlers.ISettlerHomes, Core.Game.Settlers.ISettlerWorkplaces, Core.Game.Settlers.ISpecialistJobs, Core.Game.Settlers.IWorkerJobs, Core.Game.Transport.ITransportVillage, Sadk.Engine.Simulation.IBuildingBuffsView, Sadk.Engine.Simulation.IComponentView, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMapSectionSource, Sadk.Engine.Simulation.IPlayerBuildingsView, Sadk.Engine.Simulation.IPlayerStockView, Sadk.Engine.Simulation.IRenderInputSource, Sadk.Engine.Simulation.ISaveSection, Sadk.Engine.Simulation.IUpgradeQueries, Sadk.Engine.Simulation.IWorkBehaviourView [SaveSection(0, After = "core.game.players"), SimSystem("core.game.village", After = "core.game.mapbatch.begin")]`
+  implement `Core.Game.Editing.IEditorSetUp`; nothing else of these types changed.
+- Behaviour, no line changed: `Player.IsEnemyOf` asks `players.hostility` while a mod layers it or a relation is set;
+  `Player.GetsStartBonus` and `MinesNeedFood` ask `players.startLevel` while a mod layers it; a new game's start is
+  `match.playerStart`'s plan; the low-stock warnings are `players.lowStock`'s. With the base game alone each computes what it
+  computed before.
+- Marked from 0.4.0 on: `IHostilityRule`, `HostilityQuery`, `CoreGameHostility`, `PlayerRelation`,
+  `PlayerRelationChanged`, `PlayerTeamChanged`, `PlayerTable.SetRelation`, `RelationOf`, `IsEnemy`, `SharesSight`,
+  `RevealAllies`, `Player.SharesSightWith`, `RelationTo`, `PlayerRow.Enemies`, `IsEnemyOf`; `IStartLevelRule`,
+  `StartLevelQuery`, `CoreGameStartLevel`, `IPlayerStartRule`, `PlayerStartQuery`, `StartPlan`, `CoreGamePlayerStart`,
+  `PlayerStarted`; `ILowStockRule`, `LowStockQuery`, `CoreGameLowStock`, `PlayerTable.LowStockOf`;
+  `PlayerTable.TransferAssets`, `PlayerAssetsTransferred`, `StreetNetSystem.SpawnCarrier`; `ICinematicPause`,
+  `GameCinematic`; `IEditorSetUp`; `ICheat`, `CheatNames`, `CoreGameExploreCheat`, `CoreGameJackpotCheat`, `CheatCommand`, `Cheats`
+  (`JackpotAmount` a property now, no longer a constant).
+
+Release note: a mod makes alliances, truces and vassals between players, gives a slot its own handicap and start, changes
+what a player is warned of running short of, hands a realm over, keeps its own systems still during a cinematic,
+brings or replaces a cheat and shows its own section's objects in the map editor.
+
 **The profile, the host and the main menu opened** (docs/remake/mod-api.md M11, M13, api-38; source compatible for a mod
 that declares its panels in `intents.xml`, which all of the shipped mods do).
 

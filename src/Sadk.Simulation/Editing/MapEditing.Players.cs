@@ -42,6 +42,7 @@ public sealed partial class MapEditing
     /// other, as in every shipped map, so a free game on the map starts with its rows open (<c>FreeGamePanel::SetMap</c>
     /// S 005e8410 keeps the map's closed and computer kinds). The remake's own: the original editor's tool leaves the slots as
     /// they are, and the free game then shows every row but the player's closed.
+    /// [decision: closed — a step of the editor's start positions; the slots are the map's data, edited in the editor]
     /// </summary>
     static MatchSlot[] Seated(MatchSlot[] slots, int starts)
     {

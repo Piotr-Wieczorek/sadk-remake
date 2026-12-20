@@ -122,6 +122,7 @@ static class Distribution
     /// refused where the original reads out of its tables): a slot of the player table, a good the
     /// registry has (<c>PropertiesDb::GetGoodProperty</c> S 00547560 dereferences <c>end()</c> for an unknown id), a group
     /// for it (<c>FindGroupForGood</c> returns null, which the executors use unchecked).
+    /// [decision: closed — the shared validation of the two distribution commands]
     /// </summary>
     public static CommandResult Group(CommandContext ctx, int good, out ArrangementGroup? group)
     {

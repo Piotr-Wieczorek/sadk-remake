@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Map;
 using Core.Game.Village;
 using Sadk.Engine.Content;
@@ -13,15 +14,18 @@ namespace Core.Game.Debug;
 /// path; the remake sends each cheat that changes the world as a command of its own (<see cref="CheatExplore"/>,
 /// <see cref="CheatJackpot"/>), so the command log and a replay hold it and a faithful match stays deterministic. The commands
 /// are the remake's (no original id: the original has no event for them) and are refused in a network match, as the original
-/// never runs them there. The god mode (<see cref="GodModeSystem"/>) uses the same rules.
+/// never runs them there. The god mode (<see cref="GodModeSystem"/>) uses the same rules. The cheats themselves are named
+/// pieces (<see cref="ICheat"/>, <see cref="CheatNames.Registry"/>): the commands run the piece of their name, so a mod replaces
+/// one or adds its own, run by <see cref="CheatCommand"/>.
 /// </summary>
+[ModApi(Since = "0.4")]
 public static class Cheats
 {
     /// <summary>
     /// The count <c>ItsLikeAJackpot</c> adds of each good (the <c>GoodAmount</c>'s amount, a constant of
     /// <c>Cheat_FillStoreWithGoods</c> S 005eba50).
     /// </summary>
-    public const int JackpotAmount = 10;
+    public static int JackpotAmount => 10;
 
     /// <summary>
     /// <c>WhatCanEyeSee</c> (S 005ec340): <c>MapModifier::ExploreArea((width / 2, height / 2), height, player)</c> S 00674800
@@ -68,45 +72,59 @@ public static class Cheats
     /// The checks every cheat command shares: offline only (<see cref="MatchSetup.Network"/>; the original's role-0 test
     /// S 004083d0), and an active sender.
     /// </summary>
-    internal static CommandResult Allowed(CommandContext ctx)
+    public static CommandResult Allowed(CommandContext ctx)
     {
         if (ctx.World.Setup.Network) return CommandResult.Refused("cheat-offline-only");
         if (!ctx.World.System<PlayerTable>().IsActive(ctx.Sender)) return CommandResult.Refused("player-inactive");
         return CommandResult.Ok;
     }
+
+    /// <summary>
+    /// The cheat registered under the name in the world's mod set (<see cref="ICheat"/>), or null.
+    /// </summary>
+    public static ICheat? Of(World world, string name) =>
+        world.Named.TryGet<ICheat>(CheatNames.Registry, name, out var cheat) ? cheat : null;
+
+    /// <summary>
+    /// A cheat command's validation: <see cref="Allowed"/>, then a cheat of the name (else <c>no-cheat</c>), then its own
+    /// <see cref="ICheat.Validate"/>.
+    /// </summary>
+    public static CommandResult Validate(CommandContext ctx, string name)
+    {
+        var allowed = Allowed(ctx);
+        if (!allowed.Accepted) return allowed;
+        return Of(ctx.World, name) is { } cheat ? cheat.Validate(ctx.World, ctx.Sender) : CommandResult.Refused("no-cheat");
+    }
+
+    /// <summary>
+    /// Runs the cheat of the name for the command's sender (<see cref="ICheat.Apply"/>), after <see cref="Validate"/>.
+    /// </summary>
+    public static void Run(CommandContext ctx, string name) => Of(ctx.World, name)?.Apply(ctx.World, ctx.Sender);
 }
 
 /// <summary>
-/// The typed cheat <c>WhatCanEyeSee</c> for the sender (<see cref="Cheats.Explore"/>). The remake's command: the original
-/// explores from the interface (S 005ec340); refused in a network match.
+/// The typed cheat <c>WhatCanEyeSee</c> for the sender: the cheat <see cref="CheatNames.Explore"/> (core.game's
+/// <see cref="CoreGameExploreCheat"/>, <see cref="Cheats.Explore"/>). The remake's command: the original explores from the
+/// interface (S 005ec340); refused in a network match.
 /// </summary>
 [GameCommand("core.game.cheat.explore")]
 public sealed record CheatExplore : IGameCommand
 {
-    public CommandResult Validate(CommandContext ctx)
-    {
-        var allowed = Cheats.Allowed(ctx);
-        if (!allowed.Accepted) return allowed;
-        return ctx.World.TryGetSystem<MapSystem>(out _) ? CommandResult.Ok : CommandResult.Refused("no-map");
-    }
+    public CommandResult Validate(CommandContext ctx) => Cheats.Validate(ctx, CheatNames.Explore);
 
-    public void Execute(CommandContext ctx) => Cheats.Explore(ctx.World, ctx.Sender);
+    public void Execute(CommandContext ctx) => Cheats.Run(ctx, CheatNames.Explore);
 }
 
 /// <summary>
-/// The typed cheat <c>ItsLikeAJackpot</c> for the sender (<see cref="Cheats.Jackpot"/>). The remake's command: the original
-/// fills the stock from the interface (S 005ec340, S 005eba50); refused in a network match. Without a finished depot it is
-/// accepted and does nothing, as the original's call does.
+/// The typed cheat <c>ItsLikeAJackpot</c> for the sender: the cheat <see cref="CheatNames.Jackpot"/> (core.game's
+/// <see cref="CoreGameJackpotCheat"/>, <see cref="Cheats.Jackpot"/>). The remake's command: the original fills the stock from
+/// the interface (S 005ec340, S 005eba50); refused in a network match. Without a finished depot it is accepted and does
+/// nothing, as the original's call does.
 /// </summary>
 [GameCommand("core.game.cheat.jackpot")]
 public sealed record CheatJackpot : IGameCommand
 {
-    public CommandResult Validate(CommandContext ctx)
-    {
-        var allowed = Cheats.Allowed(ctx);
-        if (!allowed.Accepted) return allowed;
-        return ctx.World.TryGetSystem<VillageSystem>(out _) ? CommandResult.Ok : CommandResult.Refused("no-village");
-    }
+    public CommandResult Validate(CommandContext ctx) => Cheats.Validate(ctx, CheatNames.Jackpot);
 
-    public void Execute(CommandContext ctx) => Cheats.Jackpot(ctx.World, ctx.Sender);
+    public void Execute(CommandContext ctx) => Cheats.Run(ctx, CheatNames.Jackpot);
 }

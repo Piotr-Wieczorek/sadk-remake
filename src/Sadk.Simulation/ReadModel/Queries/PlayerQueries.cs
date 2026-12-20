@@ -35,6 +35,19 @@ public readonly record struct PlayerRow(int Index, bool Active, string Name, boo
     public static PlayerRow None(int index) => new(index, false, "", false, SlotKind.Closed, null, 0, -1, 0, false, 0, 0, 0);
 
     /// <summary>
+    /// Bit <c>i</c>: the player is slot <c>i</c>'s enemy (<see cref="IPlayerView.IsEnemyOf"/>: <c>players.hostility</c>, the
+    /// original's team formula S 005be280 in the base game).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public uint Enemies { get; init; }
+
+    /// <summary>
+    /// The player is the other slot's enemy (<see cref="Enemies"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public bool IsEnemyOf(int other) => other is >= 0 and < 32 && (Enemies >> other & 1) != 0;
+
+    /// <summary>
     /// The player has spotted the other slot's (<see cref="IPlayerView.HasSpotted"/>).
     /// </summary>
     public bool HasSpotted(int other) => other is >= 0 and < 32 && (Spotted >> other & 1) != 0;
@@ -49,14 +62,15 @@ public readonly record struct PlayerRow(int Index, bool Active, string Name, boo
     /// </summary>
     public static PlayerRow Of(IPlayerView p, IVictoryView? victory, int slots)
     {
-        uint spotted = 0, reached = 0;
+        uint spotted = 0, reached = 0, enemies = 0;
         for (int other = 0; other < slots && other < 32; other++)
         {
             if (p.HasSpotted(other)) spotted |= 1u << other;
             if (p.HasReached(other)) reached |= 1u << other;
+            if (p.IsEnemyOf(other)) enemies |= 1u << other;
         }
         return new(p.Index, p.Active, p.Name, p.NameIsKey, p.Kind, p.Tribe, p.ColorIndex, p.Team, p.State, p.MinesNeedFood, spotted, reached,
-            victory?.StateOf(p.Index) ?? 0);
+            victory?.StateOf(p.Index) ?? 0) { Enemies = enemies };
     }
 }
 

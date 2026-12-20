@@ -299,13 +299,13 @@ public sealed partial class LogicLibrary
 
     /// <summary>
     /// <c>logic.pl_changePlayer(from, to)</c> S 005ad4e0 → <c>NLogic::System::TransferPlayerAssets</c> S 00529040
-    /// (<see cref="MapOperations.TransferAssets"/>).
+    /// (<see cref="PlayerTable.TransferAssets"/>).
     /// </summary>
     [LuaFunction("pl_changePlayer", Class = BindingClass.Sim)]
     public LuaResult ChangePlayer(LuaArgs a)
     {
         if (ActivePlayer(a, 0) is not { } from || ActivePlayer(a, 1) is not { } to) return LuaResult.None;
-        MapOperations.TransferAssets(World, from.Index, to.Index);
+        Sys<PlayerTable>()!.TransferAssets(from.Index, to.Index);
         return LuaResult.None;
     }
 

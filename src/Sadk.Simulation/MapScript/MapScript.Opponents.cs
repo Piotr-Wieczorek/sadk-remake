@@ -152,7 +152,7 @@ public abstract partial class MapScript
     /// </summary>
     public void GiveEverything(int from, int to)
     {
-        if (from != to && PlayerOf(from) is not null && PlayerOf(to) is not null) MapOperations.TransferAssets(World, from, to);
+        if (from != to && PlayerOf(from) is not null && PlayerOf(to) is not null) System<PlayerTable>()!.TransferAssets(from, to);
     }
 
     /// <summary>

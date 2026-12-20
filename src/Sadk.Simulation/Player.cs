@@ -17,8 +17,15 @@ public sealed partial class Player : IPlayerView
 {
     readonly bool[] spotted = new bool[PlayerTable.SlotCount], reached = new bool[PlayerTable.SlotCount];
     readonly MapPos[] reachedPos = Enumerable.Repeat(MapPos.None, PlayerTable.SlotCount).ToArray();
+    // the row of the relations table (PlayerTable.RelationOf), written by the table for both players of a pair
+    readonly PlayerRelation[] relations = new PlayerRelation[PlayerTable.SlotCount];
+    readonly PlayerTable? table;
 
-    internal Player(int slot) => Slot = slot;
+    internal Player(int slot, PlayerTable? table = null)
+    {
+        Slot = slot;
+        this.table = table;
+    }
 
     /// <summary>
     /// The slot this entry occupies in the table (the neutral player's is −1).
@@ -130,28 +137,64 @@ public sealed partial class Player : IPlayerView
     }
 
     /// <summary>
-    /// <c>Player::IsEnemyOf</c> S 005be280 (players-victory.md §3.1): another index and another team, or no team.
+    /// <c>Player::IsEnemyOf</c> S 005be280 (players-victory.md §3.1): another index, and <c>players.hostility</c>'s
+    /// <see cref="IHostilityRule.IsEnemy"/> for the pair (the original's: another team, or no team). A player is never its own
+    /// enemy.
     /// </summary>
-    public bool IsEnemyOf(Player other) => Index != other.Index && (Team != other.Team || Team == -1);
+    public bool IsEnemyOf(Player other)
+    {
+        if (Index == other.Index) return false;
+        return table?.Hostility is { } rule ? rule.IsEnemy(HostilityWith(other)) : CoreGameHostility.ByTeam(Team, other.Team);
+    }
 
     /// <summary>
-    /// <c>Player::IsStateDefault</c> S 005be350 (read 2026-10-16): whether the start stock gets the tribe's bonus list: a
-    /// computer at start resources 3, anyone else at 0 or 1.
+    /// Whether <paramref name="other"/> explores what this player explores and is spotted by it: <c>players.hostility</c>'s
+    /// <see cref="IHostilityRule.SharesSight"/> (the original's: not an enemy, the <c>!IsEnemyOf</c> of S 00674800 and
+    /// S 005bdf70). A player always shares its own sight.
     /// </summary>
-    public bool GetsStartBonus => Kind == SlotKind.Computer
-        ? State == StartResourceLevels.Hardcore
-        : State is StartResourceLevels.High or StartResourceLevels.Medium;
+    public bool SharesSightWith(Player other)
+    {
+        if (Index == other.Index) return true;
+        return table?.Hostility is { } rule ? rule.SharesSight(HostilityWith(other)) : !CoreGameHostility.ByTeam(Team, other.Team);
+    }
 
     /// <summary>
-    /// <c>Player::IsStateNotDefault</c> S 005be330: whether the player's mines need food: a computer unless at start
-    /// resources 3, anyone else unless at 0.
+    /// The relation to another slot in the table (<see cref="PlayerTable.RelationOf"/>); <see cref="PlayerRelation.ByTeam"/> for
+    /// an index that is no slot.
     /// </summary>
-    public bool MinesNeedFood => Kind == SlotKind.Computer ? State != StartResourceLevels.Hardcore : State != StartResourceLevels.High;
+    public PlayerRelation RelationTo(int other) => PlayerTable.IsSlot(other) ? relations[other] : PlayerRelation.ByTeam;
+
+    internal void SetRelation(int other, PlayerRelation relation) => relations[other] = relation;
+
+    bool IPlayerView.IsEnemyOf(int other) => table is not null && PlayerTable.IsSlot(other) && IsEnemyOf(table[other]);
+
+    // the pair as the rule is asked about it
+    HostilityQuery HostilityWith(Player other) =>
+        new(Index, other.Index, Team, other.Team, PlayerTable.IsSlot(Index) ? RelationTo(other.Index) : PlayerRelation.ByTeam);
+
+    /// <summary>
+    /// <c>Player::IsStateDefault</c> S 005be350 (read 2026-10-16): whether the start stock gets the tribe's bonus list,
+    /// <c>players.startLevel</c>'s <see cref="IStartLevelRule.GetsStartBonus"/> (the original's: a computer at start resources
+    /// 3, anyone else at 0 or 1).
+    /// </summary>
+    public bool GetsStartBonus => table?.StartLevel is { } rule
+        ? rule.GetsStartBonus(new StartLevelQuery(Index, Kind.Shared(), State))
+        : CoreGameStartLevel.OriginalGetsStartBonus(Kind, State);
+
+    /// <summary>
+    /// <c>Player::IsStateNotDefault</c> S 005be330: whether the player's mines need food, <c>players.startLevel</c>'s
+    /// <see cref="IStartLevelRule.MinesNeedFood"/> (the original's: a computer unless at start resources 3, anyone else unless
+    /// at 0).
+    /// </summary>
+    public bool MinesNeedFood => table?.StartLevel is { } rule
+        ? rule.MinesNeedFood(new StartLevelQuery(Index, Kind.Shared(), State))
+        : CoreGameStartLevel.OriginalMinesNeedFood(Kind, State);
 
     /// <summary>
     /// <c>Player::Init</c> S 005bea90 (players-victory.md §3.3): index and colour, name, kind, a fresh building count and
     /// relation flags (itself spotted and reached), the load flag of both stocks (<see cref="GoodStock.LoadFlag"/>), the update
     /// phase, team, state, active, the tribe, then the default priorities and distribution of the tribe.
+    /// [decision: closed — a step of the table's player creation; a player's start is match.playerStart's]
     /// </summary>
     internal void Init(int index, string name, SlotKind kind, RegistryEntry? tribe, int tribeId, int team, int state, Action<string> warn)
     {
@@ -165,6 +208,7 @@ public sealed partial class Player : IPlayerView
         Array.Clear(spotted);
         Array.Clear(reached);
         Array.Fill(reachedPos, MapPos.None);
+        Array.Clear(relations);
         if (index != -1)
         {
             spotted[index] = true;
@@ -182,7 +226,8 @@ public sealed partial class Player : IPlayerView
 
     /// <summary>
     /// Writes <see cref="Team"/> (<c>NLogic::System::SetPlayerTeam</c> S 00527b30's first step; the map script's
-    /// <c>logic.pl_changeTeam</c>).
+    /// <c>logic.pl_changeTeam</c>); the rest of it, and the event, are <see cref="PlayerTable.ChangeTeam"/>'s:
+    /// [decision: closed — a step of <see cref="PlayerTable.ChangeTeam"/>]
     /// </summary>
     internal void SetTeam(int team) => Team = team;
 
@@ -195,6 +240,7 @@ public sealed partial class Player : IPlayerView
     /// <summary>
     /// <c>ai::player::Player::Reset</c> S 005bea50: priorities, distribution, both stocks emptied, inactive; the military
     /// settings and ship names stay.
+    /// [decision: closed — a step of the table's player removal and load]
     /// </summary>
     internal void Reset()
     {

@@ -105,6 +105,7 @@ public sealed partial class GodModeSystem : SimSystem, IVillageBatchEditing
 
     /// <summary>
     /// <c>WhatCanEyeSee</c> (S 005ec340), <see cref="Cheats.Explore"/>.
+    /// [decision: closed — a step of Set; the sight is Cheats.Explore's, open]
     /// </summary>
     void Reveal(int player) => Cheats.Explore(World, player);
 
@@ -122,6 +123,7 @@ public sealed partial class GodModeSystem : SimSystem, IVillageBatchEditing
     /// <summary>
     /// The goods of <c>Cheat_FillStoreWithGoods</c> S 005eba50 (<see cref="Cheats.JackpotGoods"/>: the tribe's goods, then its
     /// jobs; good types 2 and 3 skipped) brought up to <see cref="StockLevel"/> in the building's output stock; a settler good only where the building takes it.
+    /// [decision: closed — a step of the god mode's tick]
     /// </summary>
     void TopUp(VillageSystem village, Building b, TribeDef tribe)
     {

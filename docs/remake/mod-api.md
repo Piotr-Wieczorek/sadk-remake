@@ -255,8 +255,8 @@ A moment is vetoed by a rule's `Allows` or a piece step's `Accepts`, never by an
 
 **[TODO].** The missing moments, each with its address (api-27): `GoodDelivered`, `NeedServed`, `DepositHarvested`,
 `DepositSown`, `BuildingOccupied`, `TerritoryChanged`, `OrderUnserved`, `GoodsSpilled`, `ConstructionStroke`,
-`SoldierKilled`, `AttackStarted`, `BuildingConquered`, `PlayerRelationChanged`, `PlayerTeamChanged`, `PlayerLockChanged`,
-`ShipConditionChanged`. None exists on master.
+`SoldierKilled`, `AttackStarted`, `BuildingConquered`, `PlayerLockChanged`, `ShipConditionChanged`. None exists on master;
+`PlayerRelationChanged` and `PlayerTeamChanged` came with api-33 [implemented, 0.4.0].
 
 ### M6. Operations
 
@@ -271,7 +271,8 @@ operations (`MapOperations`) move onto their owners. Ambient modes become parame
 
 **[TODO].** The sweep, area by area, removing lines from the analyzer's suppression file (api-27 to api-33): the
 editor's set-up operations and `MapOperations` (`Sadk.Simulation/MapScript/MapOperations.cs`) are still internal
-statics; placing keeps its ambient fields.
+statics (the asset transfer moved onto its owner, `PlayerTable.TransferAssets`, with api-33); placing keeps its ambient
+fields.
 
 ### M7. Attached state
 
@@ -910,7 +911,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-30 | F | military and navy | XL | api-18, api-14 | partly: `military.fight` (`FightTactics`: target kind, score, group plan, cells, leaving, conquest; `Retreat`, `LinkToFight`), `military.attack` (`AttackPolicy`: target state, availability, who provides, who goes), `military.catapult` (`CatapultPolicy`: target, candidates, choice, hit; event `BuildingHit`), `military.soldierJobs` (`SoldierStateMachine`: a handler per state, mod states, the match's state table), the rule `military.regeneration`, `navy.seaStreet` (`SeaStreet`), the rule `navy.shipCapacity`, `Fight` and `Ship` state by P14 role (their links and transitions public); the menu's path cache out of the state hash; left (known-bugs.md "The military and the navy: what api-30 leaves"): the remaining closed ports of `Military/**`, `Navy/**` and `Victory/**`, the base game's look of the new events and states |
 | api-31 | F | world, transport and routing | L | api-17, api-13 | done: `net.routing` (the street net's searches over a struct provider), `terrain.walk` (one table per world), the animals' behaviour piece, `map.siteTest`, `map.cellOwner`, `map.resourceConsume`, the flag's and street's state by role, the files' suppression lines gone; left in other areas' files: docs/known-bugs.md |
 | api-32 | F | computer players | XL | api-3, api-19 | partly: the bundled base tasks as named steps with the profile's periods (`AiTaskNames.StepsOf`, `AiPlayer.RunSteps`, a profile's task after a step); `ai.siteScore`, `ai.streetKind`; `ai.buildingRole` and good roles by name; the upgrade target by `village.upgradeTarget`, the site search's bound by the world's walking table; left: order owners by name, `ai.profile`, A5–A8, the AI's constants, the sweep (`docs/known-bugs.md` "Computer players: what api-32 left") |
-| api-33 | F | players, match, statistics, cheats, editor set-up | L | api-13, api-16 | open |
+| api-33 | F | players, match, statistics, cheats, editor set-up | L | api-13, api-16 | done: `players.hostility` with the relations table, `players.startLevel`, `match.playerStart`, `players.lowStock`, `PlayerTable.TransferAssets`, the capabilities `ICinematicPause` and `IEditorSetUp`, the cheats as the piece registry `debug.cheat`; the area's ports open or closed; left: known-bugs.md's api-33 row (the client's copies of the hostility formula, the mines' food decision, the statistics and god mode unmarked, the rest of `MapOperations`, the player locks) |
 | api-34 | G | selection and build mode | L | api-12, api-22 | partly: `selection.box` and `selection.actions` as presentation rules (`SelectionDecisions`); the hover tips' sources ordered in `core.game.hoverTips`; the placement classes' looks by name (`core.game.plotLooks`: tab, icon, help, lift, dust, the extent's pick) and the street preview by the kind's `OnWater`; left the selectable-kind registry (backlog row) |
 | api-35 | G | entities and world rendering | XL | api-23, api-21, api-12 | open |
 | api-36 | G | HUD content kinds and match screen rules | L | api-11, api-16, api-25 | partly: message kinds (`core.game.messageKinds`), the map scripts' interface handlers (`core.game.scriptUiHandlers`); the match outcome a service (api-25) and the options sections (api-10); left the overlay kinds, the camera modes, the statistics over api-16's series and the graphics presets (backlog rows) |
@@ -973,9 +974,22 @@ What each open gap changes (the review's findings, in short; the files are those
   order owners [TODO]]; `ai.profile` with the slot scope [TODO] (`docs/known-bugs.md` "Computer players: what api-32
   left").
 - **api-33** `Player.cs`, `PlayerTable*.cs`, `MapScript/GameCinematic.cs`, `Debug/*.cs`, `Editing/*.cs`, `Statistics/*.cs`:
-  `players.hostility` with the relations table, `players.startLevel`, `match.playerStart`, `players.lowStock`;
-  `PlayerTable.TransferAssets` (today `MapOperations`); a cinematic capability; cheats as a named contract; an editor
-  set-up capability.
+  `players.hostility` with the relations table [implemented, 0.4.0: `IHostilityRule` (`IsEnemy`, `SharesSight`) asked by
+  `Player.IsEnemyOf` and `SharesSightWith` only while a mod layers it or a relation is set; `PlayerRelation` per pair in the
+  players' record tails; `PlayerRelationChanged`, `PlayerTeamChanged`; the players' rows carry `Enemies` for the interface],
+  `players.startLevel`, `match.playerStart` [implemented, 0.4.0: `IStartLevelRule` asked by `Player.GetsStartBonus` and
+  `MinesNeedFood` while layered (the village's mines still decide by `MineOwner`, api-29's `production.mustEat`),
+  `IPlayerStartRule.Plan` over the original's `StartPlan`, `PlayerStarted`], `players.lowStock` [implemented, 0.4.0:
+  `ILowStockRule` (`Goods`, `Soldiers`), asked once per player and tribe, `PlayerTable.LowStockOf`];
+  `PlayerTable.TransferAssets` [implemented, 0.4.0: with `PlayerAssetsTransferred` and `StreetNetSystem.SpawnCarrier`];
+  a cinematic capability [implemented, 0.4.0: `ICinematicPause` (`[Capability]`), which `GameCinematic.Begin`/`End` call
+  in tick order; core.game's computer players, chests and sacrifices implement it]; cheats as a named contract
+  [implemented, 0.4.0: the piece registry `debug.cheat` (`ICheat`: `Validate`, `Apply`), core.game's explore and jackpot,
+  `CheatCommand` by name, `Cheats.Allowed` marked]; an editor set-up capability [implemented, 0.4.0: `IEditorSetUp`
+  (`PlaceForEditing`, `TakeOffMarks`), which `EditorWorlds.Build` and `ExportMap` call in tick order; core.game's
+  village, navy and chests implement it]. The area's suppression lines are gone: every port of `Player.cs`,
+  `PlayerTable*.cs`, `PlayerCommands.cs`, `Debug/*.cs`, `Editing/*.cs` and `Statistics/*.cs` is open or closed with its reason [implemented,
+  0.4.0]; what is left is known-bugs.md's api-33 row.
 - **api-34** `Selection/*.cs`, `BuildMode/*.cs`: a selectable-kind registry (exists, owner, box, ring, bounds, ray test,
   hover tip, cell); slots `selection.box` and `selection.actions`; hover tips ordered in a registry; plot classes from
   api-17. Built: the two slots as presentation rules (`ISelectionBoxRule`, `ISelectionActionsRule`, core.game's
