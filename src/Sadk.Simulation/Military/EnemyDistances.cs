@@ -47,6 +47,7 @@ public sealed class EnemyDistances : MilitaryPart
     /// search where the rows alone are farther than the nearest enemy found: a hex step changes the row by at most 1. Nothing
     /// the pass does changes a building's owner, occupation or place, so the index holds for the whole pass.
     /// </para>
+    /// [decision: closed — a step of the military's tick]
     /// </summary>
     internal void Update()
     {

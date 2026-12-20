@@ -97,6 +97,7 @@ public sealed class SacrificeModifiers
 
     /// <summary>
     /// The neutral state (<c>Slot_InitFloatDefaults</c> S 006634f0, S 00663530): flags 0, the three float arrays 1.0.
+    /// [decision: closed — a step of the tables' rebuild from the running sacrifices (SacrificeSystem.StartSacrifice, RemoveSacrifice); a mod's effect changes a table through Apply]
     /// </summary>
     internal void Reset()
     {
@@ -112,6 +113,7 @@ public sealed class SacrificeModifiers
     /// only when its definition has effects; then <c>ApplyEffectList</c> S 00663560: every effect in list order offered to the
     /// table (<see cref="ISacrificeEffect.Modify"/>): the modifiers' effects apply the own rule when the sacrifice's owner is
     /// this table's player, the hostile rule otherwise (<see cref="Apply"/>); the others do nothing.
+    /// [decision: closed — a step of the tables' rebuild from the running sacrifices; a mod's effect changes a table through Apply]
     /// </summary>
     internal void ApplySacrifice(RunningSacrifice sacrifice, SacrificeSystem.ResolvedEffect[] effects)
     {

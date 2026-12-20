@@ -21,6 +21,7 @@ public sealed partial class NavySystem
     /// <summary>
     /// A finished ship placed in the map editor's world (<see cref="CreateShip"/> S 005b42f0); its id is of the range the map does
     /// not count (<see cref="UniqueIds.ForSetUp"/>).
+    /// [decision: closed — the map editor's placing (Core.Game.Editing), on a world that stands still; a match makes a ship with CreateShip]
     /// </summary>
     internal Ship PlaceShipForEditing(int slot, MapPos cell) => World.Ids.ForSetUp(() => NewShip(slot, cell, null));
 
@@ -60,6 +61,7 @@ public sealed partial class NavySystem
     }
 
     // the name numbers as a match gives them to the ships in their order (Counter08_IncrementWrap20 S 005c17f0)
+    // [decision: closed — a step of the map editor's ships (Core.Game.Editing), on a world that stands still]
     void NumberShips()
     {
         for (int i = 0; i < PlayerTable.SlotCount; i++) Players[i].ShipNameIndex = 0;

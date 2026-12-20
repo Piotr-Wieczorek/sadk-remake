@@ -37,6 +37,7 @@ public sealed partial class VillageSystem
     /// owner's sight and the contacts between players, which belong to a match) and the finished construction. The worker, the
     /// soldier and the first stock of the original's batch editing come when a match places the building
     /// (<see cref="PlaceMapBuildings"/>): the section holds none of them.
+    /// [decision: closed — a step of PlaceBuilding and of the map editor's placing]
     /// </summary>
     void PlaceSetUp(Building b, MapSystem map)
     {
@@ -49,6 +50,7 @@ public sealed partial class VillageSystem
     /// Takes a building off the map editor's world, as the original's removal in batch editing leaves it (S 00559db0 with
     /// <c>destroyed</c> set: nothing spilled, no remains, the settlers deleted, of which there are none here): its flag, its cells,
     /// its land. The object keeps its state for <see cref="ReattachBuilding"/>.
+    /// [decision: closed — the map editor's removal on a world that stands still (Core.Game.Editing); a match removes with RemoveBuilding]
     /// </summary>
     internal void DetachBuilding(Building b)
     {

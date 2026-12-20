@@ -1797,6 +1797,7 @@ System.Boolean Core.Game.Military.Garrisons.AllSoldiersOfKind(Core.Game.Village.
 System.Boolean Core.Game.Military.Garrisons.CanToggleSoldierKind(Core.Game.Village.Building b)
 System.Boolean Core.Game.Military.Garrisons.IsAvailableInBuilding(Core.Game.Settlers.Soldier s)
 System.Boolean Core.Game.Military.Garrisons.IsIdleInBuilding(Core.Game.Settlers.Soldier s)
+System.Boolean Core.Game.Military.Garrisons.IsOnHomeBuildingCell(Core.Game.Settlers.Soldier s)
 System.Boolean Core.Game.Military.Garrisons.IsPresentInBuilding(Core.Game.Settlers.Soldier s, System.Boolean ignoreFight)
 System.Collections.Generic.IEnumerable<Core.Game.Settlers.Soldier> Core.Game.Military.Garrisons.GarrisonOf(Core.Game.Village.Building b)
 System.Int32 Core.Game.Military.Garrisons.CapacityOf(Core.Game.Village.Building b)
@@ -1808,20 +1809,28 @@ System.Int32 Core.Game.Military.Garrisons.Zone(System.Int32 distance)
 System.Single Core.Game.Military.Garrisons.Fraction(System.Int32 player, System.Int32 zone)
 System.ValueTuple<Core.Game.Military.IGarrisonPolicy, Core.Game.Military.GarrisonContext> Core.Game.Military.Garrisons.PolicyOf(Core.Game.Village.Building b)
 System.Void Core.Game.Military.Garrisons.ChangeSoldierKind(Core.Game.Village.Building b, System.Int32 kind)
+System.Void Core.Game.Military.Garrisons.ClearSlot(Core.Game.Village.Building b, System.Int32 slot)
+System.Void Core.Game.Military.Garrisons.CreateSoldierOrder(Core.Game.Village.Building b, System.Int32 slot, Core.Game.Settlers.Soldier old, Sadk.Engine.Registry.RegistryEntry good)
 System.Void Core.Game.Military.Garrisons.LinkSlotSoldier(Core.Game.Settlers.Soldier soldier, Core.Game.Village.Orders.SettlerOrder order)
 System.Void Core.Game.Military.Garrisons.LinkSoldier(Core.Game.Village.Building b, Core.Game.Settlers.Soldier s)
+System.Void Core.Game.Military.Garrisons.LinkToOrderSlot(Core.Game.Settlers.Soldier s, Core.Game.Village.Building b, System.Int32 slot)
 System.Void Core.Game.Military.Garrisons.OnSlotOrderRemoved(Core.Game.Village.Orders.SettlerOrder order)
 System.Void Core.Game.Military.Garrisons.ReleaseSoldier(Core.Game.Village.Building b, Core.Game.Settlers.Soldier s)
 System.Void Core.Game.Military.Garrisons.StartDestroyCountdown(Core.Game.Village.Building b)
 System.Void Core.Game.Military.Garrisons.ToggleSoldierKind(Core.Game.Village.Building b)
+System.Void Core.Game.Military.Garrisons.UnlinkFromOrderSlot(Core.Game.Settlers.Soldier s, Core.Game.Village.Building b)
+System.Void Core.Game.Military.Garrisons.UnlinkOrderAndPairing(Core.Game.Settlers.Soldier s)
+System.Void Core.Game.Military.Garrisons.UnlinkPair(Core.Game.Settlers.Soldier a, Core.Game.Settlers.Soldier b)
 System.Void Core.Game.Military.Garrisons.UnlinkSoldier(Core.Game.Village.Building b, Core.Game.Settlers.Soldier s)
 System.Void Core.Game.Military.Garrisons.UpdateBuilding(Core.Game.Village.Building b)
 static System.Int32 Core.Game.Military.Garrisons.Capacity(Core.Game.Village.Building b)
 static System.Int32 Core.Game.Military.Garrisons.Capacity(System.Single hitpointRatio, System.Int32 soldierLimit)
 static System.Int32 Core.Game.Military.Garrisons.ProximityZoneA(Core.Game.Village.Building b)
 static System.Int32 Core.Game.Military.Garrisons.ProximityZoneB(Core.Game.Village.Building b)
+static System.Int32 Core.Game.Military.Garrisons.StoredSoldiers(Core.Game.Village.Building b)
 static System.Int32 Core.Game.Military.Garrisons.WantedGarrison(System.Int32 capacity, System.Single fraction, System.Boolean occupied)
 static System.Int32 Core.Game.Military.Garrisons.Zone(Sadk.Engine.Content.MilitaryLimitsSection limits, System.Int32 distance)
+static System.Void Core.Game.Military.Garrisons.LinkPair(Core.Game.Settlers.Soldier a, Core.Game.Settlers.Soldier b)
 type record struct Core.Game.Military.GroupStrikeQuery : System.IEquatable<Core.Game.Military.GroupStrikeQuery>
 Core.Game.Military.GroupStrikeQuery.ctor(System.Int32 Player, System.Boolean Ranged, System.Int32 Standing, System.Int32 HitDamage, System.Int32? TargetArmor, System.Boolean TargetValid, System.Double Superiority)
 System.Boolean Core.Game.Military.GroupStrikeQuery.Ranged { get; init; }
@@ -2262,6 +2271,7 @@ const System.Int32 Core.Game.Navy.ExpeditionStates.WaitingForOrders = 5
 type sealed class Core.Game.Navy.Expeditions : Core.Game.Navy.NavyPart
 Core.Game.Navy.Expeditions.ctor(Core.Game.Navy.NavySystem navy)
 Core.Game.Navy.Harbour? Core.Game.Navy.Expeditions.ChooseStartHarbour(Core.Game.Navy.Ship s)
+Core.Game.Navy.Ship? Core.Game.Navy.Expeditions.FindIdleShipForRoute(Core.Game.Navy.ShipRoute r, System.Int32 player)
 Sadk.Engine.Registry.RegistryEntry? Core.Game.Navy.Expeditions.ExpeditionBuilding(Core.Game.Navy.Ship ship)
 Sadk.Engine.Registry.RegistryEntry? Core.Game.Navy.Expeditions.ExpeditionBuilding(System.Int32 player)
 Sadk.Engine.Simulation.MapPos Core.Game.Navy.Expeditions.FindBuildingPosition(Core.Game.Navy.Harbour harbour, Sadk.Engine.Content.BuildingDef type, System.Int32 player)
@@ -2281,6 +2291,8 @@ System.Void Core.Game.Navy.Expeditions.ReleaseAndDeactivate(Core.Game.Navy.Ship 
 System.Void Core.Game.Navy.Expeditions.ReleaseUnitsAndOrders(Core.Game.Navy.Ship s)
 const System.Int32 Core.Game.Navy.Expeditions.ArrivalExploreRadius = 10
 const System.Int32 Core.Game.Navy.Expeditions.SupplyReportPeriod = 1000
+static System.Collections.Generic.List<System.ValueTuple<Sadk.Engine.Registry.RegistryEntry, System.Int32>> Core.Game.Navy.Expeditions.BuildingCost(Sadk.Engine.Content.BuildingDef d)
+static System.Void Core.Game.Navy.Expeditions.UnlinkShipUnit(Core.Game.Settlers.Settler settler, Core.Game.Navy.Ship s)
 type sealed class Core.Game.Navy.FerryAttribute : Sadk.Engine.Simulation.NamedAttribute [obsolete SADK0005]
 Core.Game.Navy.FerryAttribute.ctor(System.String name)
 type record struct Core.Game.Navy.FerryContext : System.IEquatable<Core.Game.Navy.FerryContext>
@@ -2419,11 +2431,14 @@ System.Boolean Core.Game.Navy.NavySystem.AllMilitarySoldiersLeftFight(Core.Game.
 System.Boolean Core.Game.Navy.NavySystem.AreContinentsConnectedForPlayer(System.Int32 player, System.Int32 a, System.Int32 b)
 System.Boolean Core.Game.Navy.NavySystem.AssignNearestIdleShip(Core.Game.Navy.ShipRoute r, System.Int32 player)
 System.Boolean Core.Game.Navy.NavySystem.BoardMilitarySoldiers(Core.Game.Navy.Ship s, System.Boolean returning)
+System.Boolean Core.Game.Navy.NavySystem.CanLieAt(Sadk.Engine.Simulation.MapPos cell)
 System.Boolean Core.Game.Navy.NavySystem.HasActivePlayerExpedition(Core.Game.Navy.ShipRoute r, System.Int32 player)
 System.Boolean Core.Game.Navy.NavySystem.HasPlayerShip(Core.Game.Navy.ShipRoute r, System.Int32 player)
+System.Boolean Core.Game.Navy.NavySystem.HasRouteToEnemyHarbour(Core.Game.Navy.Harbour h, System.Int32 player, System.Boolean filterDiplomacy)
 System.Boolean Core.Game.Navy.NavySystem.Initialized { get; }
 System.Boolean Core.Game.Navy.NavySystem.IsPlayerExpeditionWaitingForOrders(Core.Game.Navy.ShipRoute r, System.Int32 player)
 System.Boolean Core.Game.Navy.NavySystem.IsServed(Core.Game.Navy.ShipRoute route)
+System.Boolean Core.Game.Navy.NavySystem.IsValidExit(Core.Game.Navy.HarbourExit e)
 System.Boolean Core.Game.Navy.NavySystem.SailToHarbour(Core.Game.Navy.Ship s, Core.Game.Navy.Harbour h)
 System.Boolean Core.Game.Navy.NavySystem.TryGetEntity(Sadk.Engine.Simulation.EntityId id, out System.Object entity)
 System.Collections.Generic.IEnumerable<Core.Game.Navy.ShipRoute> Core.Game.Navy.NavySystem.RoutesOf(Sadk.Engine.Simulation.EntityId harbour)
@@ -2481,6 +2496,7 @@ System.Void Core.Game.Navy.NavySystem.StartMission(Core.Game.Navy.Ship s, Core.G
 System.Void Core.Game.Navy.NavySystem.TakeOffRoute(Core.Game.Navy.Ship s)
 System.Void Core.Game.Navy.NavySystem.TransferShipsOfPlayer(System.Int32 from, System.Int32 to)
 System.Void Core.Game.Navy.NavySystem.UnlinkMilitaryFight(Core.Game.Military.Fight? f, Core.Game.Navy.Ship s)
+System.Void Core.Game.Navy.NavySystem.UnlinkMilitaryRoute(Core.Game.Navy.ShipRoute r, Core.Game.Navy.Ship s)
 System.Void Core.Game.Navy.NavySystem.UnlinkMilitarySoldier(Core.Game.Settlers.Soldier soldier)
 System.Void Core.Game.Navy.NavySystem.UpdateShipConstruction(Core.Game.Settlers.Constructor builder, Core.Game.Village.Building site, Core.Game.Settlers.GoToConstructionPlace walk)
 const System.Int32 Core.Game.Navy.NavySystem.ConnectedHarbourRange = 25
@@ -5568,12 +5584,20 @@ System.Void Core.Game.Sacrifices.SacrificeSystem.BeginCinematic()
 System.Void Core.Game.Sacrifices.SacrificeSystem.CancelOrder(Core.Game.Village.Building b)
 System.Void Core.Game.Sacrifices.SacrificeSystem.CancelResearch(System.Int32 player)
 System.Void Core.Game.Sacrifices.SacrificeSystem.EndCinematic()
+System.Void Core.Game.Sacrifices.SacrificeSystem.GiveGoods(Core.Game.Sacrifices.RunningSacrifice s, Sadk.Engine.Registry.RegistryEntry? good, System.Int32 count)
+System.Void Core.Game.Sacrifices.SacrificeSystem.HealOwnUnits(Core.Game.Sacrifices.RunningSacrifice s)
 System.Void Core.Game.Sacrifices.SacrificeSystem.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.Sacrifices.SacrificeSystem.LockSacrifice(System.Int32 player, System.Int32 defId)
 System.Void Core.Game.Sacrifices.SacrificeSystem.OnBuildingDestroyed(Core.Game.Village.Building b)
 System.Void Core.Game.Sacrifices.SacrificeSystem.Order(Core.Game.Village.Building b, System.Int32 defId, System.Boolean useFreeTicket = false)
 System.Void Core.Game.Sacrifices.SacrificeSystem.PostLoad(Sadk.Engine.Simulation.SaveLoad load)
+System.Void Core.Game.Sacrifices.SacrificeSystem.RecalcTerritoryForPlayer(System.Int32 player, System.Boolean enable)
 System.Void Core.Game.Sacrifices.SacrificeSystem.Relink(Sadk.Engine.Simulation.SaveLoad load)
+System.Void Core.Game.Sacrifices.SacrificeSystem.RemoveSacrifice(Core.Game.Sacrifices.RunningSacrifice s, Core.Game.Village.Building? building = null)
+System.Void Core.Game.Sacrifices.SacrificeSystem.RevealHarbours(Core.Game.Sacrifices.RunningSacrifice s, System.Int32 radius)
+System.Void Core.Game.Sacrifices.SacrificeSystem.RevealMap(Core.Game.Sacrifices.RunningSacrifice s)
+System.Void Core.Game.Sacrifices.SacrificeSystem.RevealTargetBuildings(Core.Game.Sacrifices.RunningSacrifice s)
+System.Void Core.Game.Sacrifices.SacrificeSystem.RunScript(Core.Game.Sacrifices.RunningSacrifice s)
 System.Void Core.Game.Sacrifices.SacrificeSystem.Save(Sadk.Engine.Simulation.SaveWriter w)
 System.Void Core.Game.Sacrifices.SacrificeSystem.SetTarget(Core.Game.Village.Building b, System.Int32 target)
 System.Void Core.Game.Sacrifices.SacrificeSystem.StartOrdered(Core.Game.Village.Building b)
@@ -6322,6 +6346,24 @@ System.Boolean Core.Game.Statistics.IStatisticSeries.AtCommit { get; }
 System.Int32 Core.Game.Statistics.IStatisticSeries.Id { get; }
 System.Int32 Core.Game.Statistics.IStatisticSeries.Phase { get; }
 System.Void Core.Game.Statistics.IStatisticSeries.Sample(Core.Game.Statistics.StatisticsSystem statistics, System.Int32[] values)
+type sealed class Core.Game.Statistics.PlayerStatistics
+Core.Game.Statistics.PlayerStatistics.ctor()
+System.Boolean Core.Game.Statistics.PlayerStatistics.Active { get; }
+System.Collections.Generic.IReadOnlyDictionary<Sadk.Engine.Registry.RegistryEntry, System.Collections.Generic.List<System.Int32>> Core.Game.Statistics.PlayerStatistics.Histories { get; }
+System.Collections.Generic.IReadOnlyList<System.Int32> Core.Game.Statistics.PlayerStatistics.Series(System.Int32 index)
+System.Collections.Generic.IReadOnlyList<System.Int32>? Core.Game.Statistics.PlayerStatistics.History(Sadk.Engine.Registry.RegistryEntry good)
+System.Int32 Core.Game.Statistics.PlayerStatistics.CoinCount { get; }
+System.Int32 Core.Game.Statistics.PlayerStatistics.KillCount { get; }
+System.Int32 Core.Game.Statistics.PlayerStatistics.LatestValue(System.Int32 index)
+System.Int32 Core.Game.Statistics.PlayerStatistics.RegionSize { get; }
+System.Int32 Core.Game.Statistics.PlayerStatistics.SeriesCount { get; }
+System.Void Core.Game.Statistics.PlayerStatistics.AddSample(System.Int32 index, System.Int32 value)
+System.Void Core.Game.Statistics.PlayerStatistics.CommitSamplePeriod()
+System.Void Core.Game.Statistics.PlayerStatistics.Load(Sadk.Engine.Simulation.SaveReader r, System.Int32 player, System.Collections.Generic.IReadOnlyList<Core.Game.Statistics.StatisticSeries> series)
+System.Void Core.Game.Statistics.PlayerStatistics.Save(Sadk.Engine.Simulation.SaveWriter w, System.Int32 player, System.Collections.Generic.IReadOnlyList<Core.Game.Statistics.StatisticSeries> series)
+System.Void Core.Game.Statistics.PlayerStatistics.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
+const System.String Core.Game.Statistics.PlayerStatistics.SeriesTail = "statistics.series"
+static System.Int32 Core.Game.Statistics.PlayerStatistics.Cap { get; }
 type sealed class Core.Game.Statistics.StatisticSeries
 Core.Game.Statistics.IStatisticSeries Core.Game.Statistics.StatisticSeries.Kind { get; }
 System.Boolean Core.Game.Statistics.StatisticSeries.AtCommit { get; }
@@ -6349,11 +6391,30 @@ const System.String Core.Game.Statistics.StatisticSeriesNames.Registry = "statis
 const System.String Core.Game.Statistics.StatisticSeriesNames.StoredGoods = "statistics.storedGoods"
 const System.String Core.Game.Statistics.StatisticSeriesNames.Strength = "statistics.strength"
 const System.String Core.Game.Statistics.StatisticSeriesNames.Territory = "statistics.territory"
+type sealed class Core.Game.Statistics.StatisticsSystem : Sadk.Engine.Simulation.SimSystem, Sadk.Engine.Simulation.ISaveSection, Sadk.Engine.Simulation.IStatisticsView [SaveSection(0, After = "core.game.ai"), SimSystem("core.game.statistics", After = "core.game.navy")]
+Core.Game.Statistics.PlayerStatistics Core.Game.Statistics.StatisticsSystem.Item[System.Int32 player] { get; }
+Core.Game.Statistics.StatisticSeries? Core.Game.Statistics.StatisticsSystem.SeriesOf(System.Int32 id)
+Core.Game.Statistics.StatisticsSystem.ctor()
+Core.Game.Village.Kernels.ProductivityTable Core.Game.Statistics.StatisticsSystem.Productivity { get; }
+System.Boolean Core.Game.Statistics.StatisticsSystem.Initialized { get; }
+System.Collections.Generic.IReadOnlyList<Core.Game.Statistics.StatisticSeries> Core.Game.Statistics.StatisticsSystem.Series { get; }
+System.Int32[] Core.Game.Statistics.StatisticsSystem.ComputeAverageProductivityPerPlayer()
+System.Int32[] Core.Game.Statistics.StatisticsSystem.ComputeMilitaryStrengthPerPlayer()
+System.Int32[] Core.Game.Statistics.StatisticsSystem.ComputeTerritoryShare(System.Int32[] cells)
+System.Int32[] Core.Game.Statistics.StatisticsSystem.CountBuildingsPerPlayer()
+System.Int32[] Core.Game.Statistics.StatisticsSystem.CountPopulationPerPlayer()
+System.Int32[] Core.Game.Statistics.StatisticsSystem.SumStoredGoodsPerPlayer()
+System.Void Core.Game.Statistics.StatisticsSystem.AddGoodAmount(System.Int32 player, Sadk.Engine.Registry.RegistryEntry good, System.Int32 amount)
+System.Void Core.Game.Statistics.StatisticsSystem.AddKill(System.Int32 player)
 System.Void Core.Game.Statistics.StatisticsSystem.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.Statistics.StatisticsSystem.Save(Sadk.Engine.Simulation.SaveWriter w)
 override System.Void Core.Game.Statistics.StatisticsSystem.Start(Sadk.Engine.Simulation.MatchSetup setup)
 override System.Void Core.Game.Statistics.StatisticsSystem.Update()
 override System.Void Core.Game.Statistics.StatisticsSystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
+static System.Double Core.Game.Statistics.StatisticsSystem.StrengthFactor { get; }
+static System.Int32 Core.Game.Statistics.StatisticsSystem.Period { get; }
+static System.Int32 Core.Game.Statistics.StatisticsSystem.StrengthWeight(System.Int32 level)
+static System.UInt32 Core.Game.Statistics.StatisticsSystem.PhaseOf(System.Int32 tick)
 Sadk.Engine.Simulation.CommandResult Core.Game.ToggleIgnoreDistance.Validate(Sadk.Engine.Simulation.CommandContext ctx)
 System.Void Core.Game.ToggleIgnoreDistance.Execute(Sadk.Engine.Simulation.CommandContext ctx)
 type sealed class Core.Game.Transport.CarrierBehaviourAttribute : Sadk.Engine.Simulation.NamedAttribute [obsolete SADK0005]
@@ -6746,6 +6807,17 @@ type sealed class Core.Game.Victory.VictoryConditionTitleAttribute : System.Attr
 Core.Game.Victory.VictoryConditionTitleAttribute.ctor(System.String title)
 System.String Core.Game.Victory.VictoryConditionTitleAttribute.Title { get; }
 static System.String? Core.Game.Victory.VictoryConditionTitleAttribute.Of(System.Type condition)
+type sealed class Core.Game.Victory.VictoryConditions
+Core.Game.Victory.VictoryConditions.ctor()
+System.Boolean[] Core.Game.Victory.VictoryConditions.Won { get; }
+System.Collections.Generic.IReadOnlyList<Core.Game.Victory.VictoryEntry> Core.Game.Victory.VictoryConditions.Entries { get; }
+System.Int32[] Core.Game.Victory.VictoryConditions.State { get; }
+System.Int32[] Core.Game.Victory.VictoryConditions.StateTime { get; }
+System.Void Core.Game.Victory.VictoryConditions.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
+const System.Int32 Core.Game.Victory.VictoryConditions.Eliminated = 1
+const System.Int32 Core.Game.Victory.VictoryConditions.Lost = 2
+const System.Int32 Core.Game.Victory.VictoryConditions.Playing = 0
+const System.Int32 Core.Game.Victory.VictoryConditions.QuestFailed = 3
 type record struct Core.Game.Victory.VictoryContext : System.IEquatable<Core.Game.Victory.VictoryContext>
 Core.Game.MapScript.QuestSlots? Core.Game.Victory.VictoryContext.Quests { get; }
 Core.Game.PlayerTable Core.Game.Victory.VictoryContext.Players { get; }
@@ -6754,18 +6826,34 @@ Core.Game.Victory.VictoryContext.ctor(Core.Game.Victory.VictorySystem Victory, S
 Core.Game.Victory.VictorySystem Core.Game.Victory.VictoryContext.Victory { get; init; }
 Sadk.Engine.Simulation.World Core.Game.Victory.VictoryContext.World { get; }
 System.Int32 Core.Game.Victory.VictoryContext.Mode { get; init; }
+type sealed class Core.Game.Victory.VictoryEntry
+Core.Game.Victory.VictoryEntry.ctor()
+System.Int32 Core.Game.Victory.VictoryEntry.EnemiesWithoutHq { get; set; }
+System.Int32 Core.Game.Victory.VictoryEntry.EnemyCount { get; set; }
+System.Int32 Core.Game.Victory.VictoryEntry.Mode2Value { get; set; }
+System.Int32 Core.Game.Victory.VictoryEntry.Mode3Value { get; set; }
+type sealed class Core.Game.Victory.VictorySystem : Sadk.Engine.Simulation.SimSystem, Sadk.Engine.Simulation.ISaveSection, Sadk.Engine.Simulation.IVictoryView [SaveSection(1), SimSystem("core.game.victory", After = "core.game.chests")]
 Core.Game.Victory.IVictoryCondition Core.Game.Victory.VictorySystem.Condition { get; }
+Core.Game.Victory.LocalOutcomeWrites Core.Game.Victory.VictorySystem.LocalOutcome { get; }
+Core.Game.Victory.VictoryConditions Core.Game.Victory.VictorySystem.Conditions { get; }
 Core.Game.Victory.VictoryContext Core.Game.Victory.VictorySystem.Context { get; }
+Core.Game.Victory.VictorySystem.ctor()
+Core.Game.Village.Building? Core.Game.Victory.VictorySystem.FindHeadquarters(System.Int32 player)
 System.Boolean Core.Game.Victory.VictorySystem.IsVictoryReached(System.Int32 i)
+System.Int32 Core.Game.Victory.VictorySystem.WinCondition { get; }
 System.String Core.Game.Victory.VictorySystem.ConditionName { get; }
 System.ValueTuple<System.Int32, System.Int32> Core.Game.Victory.VictorySystem.ProgressOf(System.Int32 player)
+System.Void Core.Game.Victory.VictorySystem.CheckPlayerEliminated(System.Int32 player)
 System.Void Core.Game.Victory.VictorySystem.DeclareLoser(System.Int32 player)
 System.Void Core.Game.Victory.VictorySystem.DeclareWinner(System.Int32 w)
 System.Void Core.Game.Victory.VictorySystem.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.Victory.VictorySystem.PostLoad(Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.Victory.VictorySystem.Save(Sadk.Engine.Simulation.SaveWriter w)
+const System.String Core.Game.Victory.VictorySystem.DefeatLetterFormat = "{0}: {1} ({2})"
 override System.Void Core.Game.Victory.VictorySystem.Update()
 override System.Void Core.Game.Victory.VictorySystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
+static System.Int32 Core.Game.Victory.VictorySystem.CoinThreshold { get; }
+static System.Int32 Core.Game.Victory.VictorySystem.TerritoryThreshold { get; }
 type static class Core.Game.Victory.WinConditions
 const System.Int32 Core.Game.Victory.WinConditions.Coin = 3
 const System.Int32 Core.Game.Victory.WinConditions.Conquer = 2
@@ -6911,6 +6999,10 @@ System.Void Core.Game.Village.ContinueConstruction.Execute(Sadk.Engine.Simulatio
 type class Core.Game.Village.CoreGameLevelPlot : Core.Game.Village.ILevelPlotRule [SlotImplementation()]
 Core.Game.Village.CoreGameLevelPlot.ctor()
 virtual System.Boolean Core.Game.Village.CoreGameLevelPlot.LevelsNeighbours(in Core.Game.Village.LevelPlotQuery query)
+type class Core.Game.Village.CoreGameMustEat : Core.Game.Village.IMustEatRule [SlotImplementation()]
+Core.Game.Village.CoreGameMustEat.ctor()
+static System.Boolean Core.Game.Village.CoreGameMustEat.Original(System.Boolean minesNeedFood, System.Int32 minerNeedNoFood)
+virtual System.Boolean Core.Game.Village.CoreGameMustEat.MustEat(in Core.Game.Village.MustEatQuery q)
 type class Core.Game.Village.CoreGamePlaceBuilding : Core.Game.Village.IPlaceBuildingRule [SlotImplementation()]
 Core.Game.Village.CoreGamePlaceBuilding.ctor()
 protected static System.Boolean Core.Game.Village.CoreGamePlaceBuilding.OfTribe(in Core.Game.Village.PlaceBuildingQuery query)
@@ -6931,6 +7023,8 @@ System.Int32 Core.Game.Village.GoodsSpilled.Owner { get; init; }
 override System.Type Core.Game.Village.GoodsSpilled.EqualityContract { protected get; }
 type interface Core.Game.Village.ILevelPlotRule [Slot("village.levelPlot")]
 System.Boolean Core.Game.Village.ILevelPlotRule.LevelsNeighbours(in Core.Game.Village.LevelPlotQuery query)
+type interface Core.Game.Village.IMustEatRule [Slot("production.mustEat")]
+System.Boolean Core.Game.Village.IMustEatRule.MustEat(in Core.Game.Village.MustEatQuery q)
 type interface Core.Game.Village.IPlaceBuildingRule [Slot("village.placeBuilding")]
 System.Boolean Core.Game.Village.IPlaceBuildingRule.Allows(in Core.Game.Village.PlaceBuildingQuery query)
 type interface Core.Game.Village.IProductionCycle [Slot("productionCycle", Pieces = true)]
@@ -7013,10 +7107,34 @@ System.String Core.Game.Village.Kernels.IBuildingBuff.Effect { get; }
 type interface Core.Game.Village.Kernels.IWareRequests
 System.Int32 Core.Game.Village.Kernels.IWareRequests.CountRequested(Sadk.Engine.Registry.RegistryEntry good)
 System.Void Core.Game.Village.Kernels.IWareRequests.AddRequest(Sadk.Engine.Registry.RegistryEntry good)
+type record struct Core.Game.Village.Kernels.MineOwner : System.IEquatable<Core.Game.Village.Kernels.MineOwner>
+Core.Game.Village.Kernels.MineOwner.ctor(System.Boolean MinesNeedFood, System.Boolean MustEat)
+System.Boolean Core.Game.Village.Kernels.MineOwner.MinesNeedFood { get; init; }
+System.Boolean Core.Game.Village.Kernels.MineOwner.MustEat { get; init; }
+static Core.Game.Village.Kernels.MineOwner Core.Game.Village.Kernels.MineOwner.Original(System.Int32 playerKind, System.Int32 startResourcesLevel, System.Int32 minerNeedNoFoodFlag)
 static System.Collections.Generic.IEnumerable<Sadk.Engine.Registry.RegistryEntry> Core.Game.Village.Kernels.ProductionRules.GroupMembers(Sadk.Engine.Registry.RegistryEntry group, Sadk.Engine.Content.TribeDef tribe)
 static System.Collections.Generic.IReadOnlyList<Sadk.Engine.Content.GoodAmount> Core.Game.Village.Kernels.ProductionRules.RecipeOf(Sadk.Engine.Content.BuildingDef type)
 static System.Int32 Core.Game.Village.Kernels.ProductionRules.HpScaledStockLimit(Sadk.Engine.Content.BuildingDef type, System.Int32 hitpoints)
 static System.Int32 Core.Game.Village.Kernels.ProductionRules.RequestMissingInput(Sadk.Engine.Registry.RegistryEntry good, System.Int32 target, Core.Game.Logic.Stock input, Core.Game.Village.Kernels.IWareRequests requests)
+type sealed class Core.Game.Village.Kernels.ProductivityTable
+Core.Game.Village.Kernels.ProductivityTable.ctor()
+System.Boolean Core.Game.Village.Kernels.ProductivityTable.TryGet(System.UInt64 building, out System.Single value)
+System.Collections.Generic.IEnumerable<System.UInt64> Core.Game.Village.Kernels.ProductivityTable.Buildings { get; }
+System.Int32 Core.Game.Village.Kernels.ProductivityTable.DecayCount(System.UInt64 building)
+System.Single Core.Game.Village.Kernels.ProductivityTable.Get(System.UInt64 building)
+System.Void Core.Game.Village.Kernels.ProductivityTable.Decay(System.Func<System.UInt64, System.Boolean?> finished)
+System.Void Core.Game.Village.Kernels.ProductivityTable.Load(Sadk.Engine.Simulation.SaveReader r)
+System.Void Core.Game.Village.Kernels.ProductivityTable.RegisterEvent(System.UInt64 building)
+System.Void Core.Game.Village.Kernels.ProductivityTable.Reset(System.UInt64 building)
+System.Void Core.Game.Village.Kernels.ProductivityTable.Save(Sadk.Engine.Simulation.SaveWriter w)
+System.Void Core.Game.Village.Kernels.ProductivityTable.WriteChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
+static System.Boolean Core.Game.Village.Kernels.ProductivityTable.IsDecayTick(System.Int32 tick)
+static System.Double Core.Game.Village.Kernels.ProductivityTable.DecayStep { get; }
+static System.Single Core.Game.Village.Kernels.ProductivityTable.EventStep { get; }
+static System.Single Core.Game.Village.Kernels.ProductivityTable.MaxValue { get; }
+static System.Single Core.Game.Village.Kernels.ProductivityTable.NoEntry { get; }
+static System.Single Core.Game.Village.Kernels.ProductivityTable.StartValue { get; }
+static System.UInt32 Core.Game.Village.Kernels.ProductivityTable.DecayPeriod { get; }
 type abstract class Core.Game.Village.LevelPlotLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Village.ILevelPlotRule>, Core.Game.Village.ILevelPlotRule
 protected Core.Game.Village.LevelPlotLayer.ctor(Core.Game.Village.ILevelPlotRule below)
 virtual System.Boolean Core.Game.Village.LevelPlotLayer.LevelsNeighbours(in Core.Game.Village.LevelPlotQuery query)
@@ -7033,6 +7151,16 @@ System.String Core.Game.Village.MapBuilding.Type { get; init; }
 type static class Core.Game.Village.MapBuildings
 const System.String Core.Game.Village.MapBuildings.SectionId = "core.game.buildings"
 static System.Collections.Generic.IReadOnlyList<Core.Game.Village.MapBuilding> Core.Game.Village.MapBuildings.Of(Sadk.Formats.Map.S2mMap map)
+type abstract class Core.Game.Village.MustEatLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Village.IMustEatRule>, Core.Game.Village.IMustEatRule
+protected Core.Game.Village.MustEatLayer.ctor(Core.Game.Village.IMustEatRule below)
+virtual System.Boolean Core.Game.Village.MustEatLayer.MustEat(in Core.Game.Village.MustEatQuery q)
+type record struct Core.Game.Village.MustEatQuery : System.IEquatable<Core.Game.Village.MustEatQuery>
+Core.Game.Village.Building Core.Game.Village.MustEatQuery.Building { get; init; }
+Core.Game.Village.MustEatQuery.ctor(Core.Game.Village.Building Building, Sadk.Engine.Content.BuildingDef Type, System.Int32 Owner, System.Boolean MinesNeedFood, System.Int32 MinerNeedNoFood)
+Sadk.Engine.Content.BuildingDef Core.Game.Village.MustEatQuery.Type { get; init; }
+System.Boolean Core.Game.Village.MustEatQuery.MinesNeedFood { get; init; }
+System.Int32 Core.Game.Village.MustEatQuery.MinerNeedNoFood { get; init; }
+System.Int32 Core.Game.Village.MustEatQuery.Owner { get; init; }
 type record struct Core.Game.Village.OrderContext : System.IEquatable<Core.Game.Village.OrderContext>
 Core.Game.Village.OrderContext.ctor(Core.Game.Village.VillageSystem Village, System.Int32 Player, Sadk.Engine.Registry.RegistryEntry Good, Core.Game.Village.Orders.OrderCategory Category)
 Core.Game.Village.Orders.OrderCategory Core.Game.Village.OrderContext.Category { get; init; }
@@ -7265,6 +7393,7 @@ Core.Game.MapScript.JobLocks Core.Game.Village.VillageSystem.JobLocksOf(Core.Gam
 Core.Game.Military.Barracks.IPromotionOrderRule Core.Game.Village.VillageSystem.PromotionOrderRule { get; }
 Core.Game.Military.Barracks.ISoldierUpgradeRule Core.Game.Village.VillageSystem.SoldierUpgradeRule { get; }
 Core.Game.Net.Flag? Core.Game.Village.VillageSystem.EntranceFlagOf(Core.Game.Village.Building b)
+Core.Game.Net.Flag? Core.Game.Village.VillageSystem.TargetFlag(Core.Game.Village.Orders.SettlerOrder o)
 Core.Game.Settlers.HomeBuilding Core.Game.Village.VillageSystem.FindNearest(System.Int32 player, Sadk.Engine.Simulation.MapPos pos, Core.Game.Settlers.HomeList list, System.Int32 maxDistance, Core.Game.Settlers.HomeSearch mode)
 Core.Game.Settlers.Settler? Core.Game.Village.VillageSystem.SpawnWorker(Core.Game.Village.Building b)
 Core.Game.Settlers.SettlerSystem? Core.Game.Village.VillageSystem.SettlerSys { get; }
@@ -7284,11 +7413,13 @@ Core.Game.Village.Building? Core.Game.Village.VillageSystem.FindNearestConnected
 Core.Game.Village.Building? Core.Game.Village.VillageSystem.FindNearestConnectedWithGood(Core.Game.Net.Flag from, Sadk.Engine.Registry.RegistryEntry? good, System.Boolean ignoreGoodFlags)
 Core.Game.Village.Building? Core.Game.Village.VillageSystem.FindNearestSupplierWithAllGoods(Core.Game.Net.Flag from, System.Collections.Generic.IReadOnlyList<Sadk.Engine.Content.GoodAmount> goods, System.Boolean ignoreGoodFlags)
 Core.Game.Village.Building? Core.Game.Village.VillageSystem.FindSupplierBuilding(System.Int32 player, Sadk.Engine.Registry.RegistryEntry good, Sadk.Engine.Simulation.MapPos pos, Core.Game.Village.Orders.OrderCategory category)
+Core.Game.Village.Building? Core.Game.Village.VillageSystem.FindSupplierOriginal(System.Int32 player, Sadk.Engine.Registry.RegistryEntry good, Sadk.Engine.Simulation.MapPos pos, Core.Game.Village.Orders.OrderCategory category)
 Core.Game.Village.Building? Core.Game.Village.VillageSystem.FirstFinishedDepot(System.Int32 player)
 Core.Game.Village.Building? Core.Game.Village.VillageSystem.NearestBuildingOfType(System.Int32 player, Sadk.Engine.Simulation.MapPos from, Sadk.Engine.Content.BuildingDef type, System.Int32 maxDist, System.Boolean completedOnly)
 Core.Game.Village.Building? Core.Game.Village.VillageSystem.PlaceExpeditionBuilding(System.Int32 player, Sadk.Engine.Simulation.MapPos cell, Sadk.Engine.Registry.RegistryEntry type)
 Core.Game.Village.Building? Core.Game.Village.VillageSystem.TransferBuildingOwnership(Core.Game.Village.Building old, System.Int32 newOwner, System.Boolean notify)
 Core.Game.Village.ILevelPlotRule Core.Game.Village.VillageSystem.LevelPlotRule { get; }
+Core.Game.Village.IMustEatRule? Core.Game.Village.VillageSystem.MustEatRule { get; }
 Core.Game.Village.IPlaceBuildingRule Core.Game.Village.VillageSystem.PlaceRule { get; }
 Core.Game.Village.IProductionCycle Core.Game.Village.VillageSystem.CycleOf(Core.Game.Village.Building b)
 Core.Game.Village.IProductionCycle Core.Game.Village.VillageSystem.CycleOf(Sadk.Engine.Content.BuildingDef type)
@@ -7310,6 +7441,8 @@ Core.Game.Village.Orders.SettlerOrder Core.Game.Village.VillageSystem.CreateShip
 Core.Game.Village.Orders.SettlerOrder Core.Game.Village.VillageSystem.CreateSlotOrder(Core.Game.Village.Building b, System.Int32 slot, Sadk.Engine.Simulation.EntityId oldSoldier, Sadk.Engine.Registry.RegistryEntry good)
 Core.Game.Village.Orders.SettlerOrder Core.Game.Village.VillageSystem.CreateStreetOrder(Sadk.Engine.Simulation.EntityId street, Core.Game.Net.Flag streetFlag, Sadk.Engine.Registry.RegistryEntry good)
 Core.Game.Village.Orders.SettlerOrder? Core.Game.Village.VillageSystem.OrderById(Sadk.Engine.Simulation.EntityId id)
+Core.Game.Village.Orders.SettlerOrder? Core.Game.Village.VillageSystem.SelectOrderOriginal(System.Collections.Generic.IReadOnlyList<Core.Game.Village.Orders.SettlerOrder> candidates, Sadk.Engine.Registry.RegistryEntry good, Core.Game.Net.Flag node, Core.Game.Village.Orders.OrderCategory category)
+Core.Game.Village.Orders.SettlerOrder? Core.Game.Village.VillageSystem.SelectPromotionOrderOriginal(System.Collections.Generic.IReadOnlyList<Core.Game.Village.Orders.SettlerOrder> candidates, Core.Game.Net.Flag node, Core.Game.Village.Orders.OrderCategory category)
 Core.Game.Village.ProductionContext Core.Game.Village.VillageSystem.ProductionOf(Core.Game.Village.Building b)
 Core.Game.Village.VillageHomes Core.Game.Village.VillageSystem.Homes { get; }
 Core.Game.Village.VillageStreetNetHooks Core.Game.Village.VillageSystem.StreetNetHooks { get; }
@@ -7332,6 +7465,7 @@ Sadk.Engine.Simulation.BuildingBuffState Core.Game.Village.VillageSystem.BuffsOf
 Sadk.Engine.Simulation.BuildingRenderInputs Core.Game.Village.VillageSystem.RenderInputsOf(Core.Game.Village.Building b)
 Sadk.Engine.Simulation.EntityId Core.Game.Village.VillageSystem.NearestOfType(System.Int32 player, Sadk.Engine.Simulation.MapPos from, Sadk.Engine.Registry.RegistryEntry type, System.Int32 maxDist, System.Boolean completedOnly)
 Sadk.Engine.Simulation.EntityId Core.Game.Village.VillageSystem.SpawnCarrier(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry carrierGood)
+Sadk.Engine.Simulation.EntityId Core.Game.Village.VillageSystem.SpawnSettlerForOrderOriginal(Core.Game.Village.Building supplier, Core.Game.Village.Orders.SettlerOrder order)
 Sadk.Engine.Simulation.EntityId Core.Game.Village.VillageSystem.SpawnSettlerOfGood(Core.Game.Village.Building supplier, Sadk.Engine.Registry.RegistryEntry good)
 Sadk.Engine.Simulation.GoodBalance Core.Game.Village.VillageSystem.StockAndPending(System.Int32 player, Sadk.Engine.Registry.RegistryEntry good)
 Sadk.Engine.Simulation.IProductAmountRule Core.Game.Village.VillageSystem.ProductAmount { get; }
@@ -7339,11 +7473,14 @@ Sadk.Engine.Simulation.MapPos Core.Game.Village.VillageSystem.EntranceFlagCell(C
 Sadk.Engine.Simulation.WorkBehaviourTraits Core.Game.Village.VillageSystem.TraitsOf(Sadk.Engine.Content.BuildingDef type)
 System.Boolean Core.Game.Village.VillageSystem.BuilderCanWork(Core.Game.Village.Building b)
 System.Boolean Core.Game.Village.VillageSystem.CanAcceptSettler(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry settlerGood)
+System.Boolean Core.Game.Village.VillageSystem.CanBuildingSupplyOriginal(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good, Core.Game.Village.Orders.OrderCategory category)
 System.Boolean Core.Game.Village.VillageSystem.CanStartProduction(Core.Game.Village.Building b)
 System.Boolean Core.Game.Village.VillageSystem.CanStartTraining(Core.Game.Village.Building b)
 System.Boolean Core.Game.Village.VillageSystem.CanTakeAsWorker(Core.Game.Village.Building b, Core.Game.Settlers.Settler settler)
+System.Boolean Core.Game.Village.VillageSystem.ConsumeFieldResource(Core.Game.Village.Building b)
 System.Boolean Core.Game.Village.VillageSystem.ContinueConstruction(Core.Game.Village.Building b)
 System.Boolean Core.Game.Village.VillageSystem.FinishConstructAction(Core.Game.Village.Building b)
+System.Boolean Core.Game.Village.VillageSystem.HasPresentSoldier(Core.Game.Village.Building b)
 System.Boolean Core.Game.Village.VillageSystem.Initialized { get; }
 System.Boolean Core.Game.Village.VillageSystem.IsGoodFlagEnabled(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good)
 System.Boolean Core.Game.Village.VillageSystem.IsOccupied(Core.Game.Village.Building b)
@@ -7364,6 +7501,7 @@ System.Collections.Generic.IReadOnlyList<Core.Game.Village.Orders.SettlerOrder> 
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ComponentSection> Core.Game.Village.VillageSystem.SectionsOf(Sadk.Engine.Simulation.ComponentHolder holder)
 System.Collections.Generic.IReadOnlyList<Sadk.Engine.Simulation.ComponentSection> Core.Game.Village.VillageSystem.SectionsOf(Sadk.Engine.Simulation.EntityId entity)
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<Sadk.Engine.Registry.RegistryEntry, System.Int32>> Core.Game.Village.VillageSystem.OnProductionFinished(Core.Game.Village.Building b)
+System.Int32 Core.Game.Village.VillageSystem.CountStockedSoldiersOfKind(System.Int32 player, System.Int32 kind)
 System.Int32 Core.Game.Village.VillageSystem.FlagPathCost(Core.Game.Net.Flag from, Core.Game.Net.Flag to, System.Int32 kind)
 System.Int32 Core.Game.Village.VillageSystem.GetSupplyStatus(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good)
 System.Int32 Core.Game.Village.VillageSystem.GetSupplyStatus(System.Int32 player, Sadk.Engine.Registry.RegistryEntry good, Sadk.Engine.Simulation.MapPos pos)
@@ -7398,6 +7536,7 @@ System.Void Core.Game.Village.VillageSystem.HealBuilding(Core.Game.Village.Build
 System.Void Core.Game.Village.VillageSystem.HuntedAnimalUnlinked(Sadk.Engine.Simulation.EntityId building, Core.Game.Entities.Animal animal)
 System.Void Core.Game.Village.VillageSystem.KeepStock(Core.Game.Village.Building b)
 System.Void Core.Game.Village.VillageSystem.LinkBuilder(Core.Game.Village.Building b, Sadk.Engine.Simulation.EntityId settler)
+System.Void Core.Game.Village.VillageSystem.LinkSettlerToDestinationOriginal(Sadk.Engine.Simulation.EntityId settler, Core.Game.Village.Orders.SettlerOrder order)
 System.Void Core.Game.Village.VillageSystem.LinkWorker(Core.Game.Village.Building b, Sadk.Engine.Simulation.EntityId settler)
 System.Void Core.Game.Village.VillageSystem.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.Village.VillageSystem.MarkBuildingsOutsideTerritoryNear(Sadk.Engine.Simulation.MapPos pos, System.Int32 radius)
@@ -7410,9 +7549,11 @@ System.Void Core.Game.Village.VillageSystem.PostMilitaryMessage(System.Int32 pla
 System.Void Core.Game.Village.VillageSystem.Query(Sadk.Engine.Simulation.EntityKind kind, Sadk.Engine.Simulation.GridRect cells, System.Collections.Generic.ICollection<Sadk.Engine.Simulation.EntityId> into)
 System.Void Core.Game.Village.VillageSystem.RecountStocks(Core.Game.Player player)
 System.Void Core.Game.Village.VillageSystem.RefreshTerritory(Core.Game.Village.Building b, Core.Game.Map.MapSystem map)
+System.Void Core.Game.Village.VillageSystem.ReleaseBuilder(Core.Game.Village.Building b)
 System.Void Core.Game.Village.VillageSystem.Relink(Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.Village.VillageSystem.RemoveBuilding(Core.Game.Village.Building b, System.Boolean spill)
 System.Void Core.Game.Village.VillageSystem.RemoveOrder(Core.Game.Village.Orders.SettlerOrder o)
+System.Void Core.Game.Village.VillageSystem.RemoveRemains(Core.Game.Village.Remains r)
 System.Void Core.Game.Village.VillageSystem.RequestAllInputs(Core.Game.Village.Building b)
 System.Void Core.Game.Village.VillageSystem.RequestTrainingInputs(Core.Game.Village.Building b)
 System.Void Core.Game.Village.VillageSystem.Save(Sadk.Engine.Simulation.SaveWriter w)
@@ -7439,9 +7580,12 @@ override System.Void Core.Game.Village.VillageSystem.Start(Sadk.Engine.Simulatio
 override System.Void Core.Game.Village.VillageSystem.Update()
 override System.Void Core.Game.Village.VillageSystem.WriteChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
 override System.Void Core.Game.Village.VillageSystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
+static Sadk.Engine.Content.BuildingDef Core.Game.Village.VillageSystem.OwnSiteType(Core.Game.Village.Building b)
 static Sadk.Engine.Registry.RegistryEntry? Core.Game.Village.VillageSystem.ProductMiningGood(Sadk.Engine.Content.BuildingDef d)
+static Sadk.Engine.Simulation.MapPos Core.Game.Village.VillageSystem.EntrancePosition(Core.Game.Village.Building b)
 static System.Boolean Core.Game.Village.VillageSystem.CanSupplyGood(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good)
 static System.Boolean Core.Game.Village.VillageSystem.HasHealthySettler(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good)
+static System.Boolean Core.Game.Village.VillageSystem.IsGroundLevel(Sadk.Engine.Simulation.MapPos anchor, Core.Game.Map.MapSystem map)
 static System.Boolean Core.Game.Village.VillageSystem.IsHeadquartersType(Sadk.Engine.Content.BuildingDef d)
 static System.Boolean Core.Game.Village.VillageSystem.ProducesGoods(Sadk.Engine.Content.BuildingDef d)
 static System.Int32 Core.Game.Village.VillageSystem.OrderStockScoreFactor { get; }
@@ -14585,8 +14729,7 @@ type sealed record Sadk.Engine.Simulation.SoldierKilled : Sadk.Engine.Simulation
 Sadk.Engine.Registry.RegistryEntry? Sadk.Engine.Simulation.SoldierKilled.VictimGood { get; init; }
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.SoldierKilled.Killer { get; init; }
 Sadk.Engine.Simulation.EntityId Sadk.Engine.Simulation.SoldierKilled.Victim { get; init; }
-Sadk.Engine.Simulation.SoldierKilled.ctor(Sadk.Engine.Simulation.EntityId Victim, System.Int32 VictimPlayer, Sadk.Engine.Registry.RegistryEntry? VictimGood, Sadk.Engine.Simulation.EntityId Killer, System.Int32 KillerPlayer, System.Boolean Overkill)
-System.Boolean Sadk.Engine.Simulation.SoldierKilled.Overkill { get; init; }
+Sadk.Engine.Simulation.SoldierKilled.ctor(Sadk.Engine.Simulation.EntityId Victim, System.Int32 VictimPlayer, Sadk.Engine.Registry.RegistryEntry? VictimGood, Sadk.Engine.Simulation.EntityId Killer, System.Int32 KillerPlayer)
 System.Int32 Sadk.Engine.Simulation.SoldierKilled.KillerPlayer { get; init; }
 System.Int32 Sadk.Engine.Simulation.SoldierKilled.VictimPlayer { get; init; }
 override System.Type Sadk.Engine.Simulation.SoldierKilled.EqualityContract { protected get; }

@@ -89,6 +89,7 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// <c>NVillage::System::UnindexBuilding</c> S 00558f80: the building out of every category list.
+    /// [decision: closed — the category lists are a cache of the buildings' types, kept by PlaceBuilding, ChangeType and RemoveBuilding]
     /// </summary>
     void UnindexBuilding(Building b)
     {
@@ -120,6 +121,7 @@ public sealed partial class VillageSystem
     /// S 005606f0 reads none of theirs. The fight's phase there is evaluated with the building being removed, which the original
     /// still reaches through the fight's target reference (<see cref="MilitarySystem.BuildingRemoved"/>).
     /// </para>
+    /// [decision: closed — a step of RemoveBuilding, which a mod calls]
     /// </summary>
     void DestroyComponents(Building b, MapSystem map, bool leavesRemains)
     {
@@ -162,6 +164,7 @@ public sealed partial class VillageSystem
     /// <c>CreateRemains</c> S 005598a0 with <c>Remains::ctor</c> S 00564210: a new id, the footprint blocked with the building's
     /// size mask, the burning time of the remains type, the "remains added" event; then the construction flags within radius 4
     /// invalidated.
+    /// [decision: closed — a step of RemoveBuilding, which a mod calls; the remains' moments are RemainsAdded and RemainsRemoved]
     /// </summary>
     void CreateRemains(RegistryEntry type, RegistryEntry? buildingType, MapPos cell, int size, int variant, RegistryEntry? tribe, MapSystem map)
     {
@@ -184,7 +187,7 @@ public sealed partial class VillageSystem
     /// [TODO] S 00558ec0: that doodad is not placed, a remains type with one is reported); the construction flags within
     /// radius 4 invalidated.
     /// </summary>
-    void RemoveRemains(Remains r)
+    public void RemoveRemains(Remains r)
     {
         var map = World.System<MapSystem>();
         remains.Remove(r.Id);
@@ -216,6 +219,7 @@ public sealed partial class VillageSystem
     /// The last step of <c>RemoveBuilding</c> S 00559db0: the owner's flag on the cell removed (<c>NNet::System::RemoveFlag</c>
     /// S 00665c10) when <c>Flag::CanBeRemoved</c> S 0066a350 holds (remove block reason 0), all its package stacks are empty and
     /// it has no street link.
+    /// [decision: closed — a step of RemoveBuilding, which a mod calls]
     /// </summary>
     void RemoveEntranceFlagIfUnused(MapPos cell, int owner, MapSystem map)
     {
@@ -231,6 +235,7 @@ public sealed partial class VillageSystem
     /// list and <c>+0x4c</c> for the frame cost, <see cref="SiteShip"/>), the unused site stock of an effective construction with
     /// work left, every plain ware of the output and then the input stock, spilled onto the flag until a good finds it full
     /// (<see cref="RemovalSpill.Spill"/>); then <see cref="GoodsSpilled"/>, made while wanted.
+    /// [decision: closed — a step of RemoveBuilding(spill: true), which a mod calls; the moment is GoodsSpilled]
     /// </summary>
     void SpillGoods(Building b)
     {
@@ -274,6 +279,7 @@ public sealed partial class VillageSystem
     /// <c>SettlerSpawn::ReleaseAllStockedSettlers</c> S 00564f40: the spawn busy, <c>FillDefaultSettlers</c> S 005646e0 (the
     /// tribe's second carrier made from its cost list while the stock can afford it), then one settler per unit of every
     /// settler good of the output stock at the entrance, each entry zeroed.
+    /// [decision: closed — a step of RemoveBuilding, which a mod calls]
     /// </summary>
     void ReleaseAllStockedSettlers(Building b)
     {

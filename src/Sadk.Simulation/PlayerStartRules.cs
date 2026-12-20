@@ -23,9 +23,8 @@ public readonly record struct StartLevelQuery(int Player, SlotKind Kind, int Sta
 /// <see cref="Player.GetsStartBonus"/> and <see cref="Player.MinesNeedFood"/> ask it while a mod layers it (the table holds it,
 /// <see cref="PlayerTable.StartLevel"/>); else they compute the original's formula. The start stock reads
 /// <see cref="Player.GetsStartBonus"/> (<see cref="PlayerStart.Bonus"/>, the village's <c>Depot::AddInitialStock</c> S 0055b020),
-/// the interface reads <see cref="Player.MinesNeedFood"/>. [TODO] S 00565bd0, S 005657c0: the village's mines decide whether
-/// they must eat by the owner's kind and level (<c>MineOwner</c>, <c>MineRules.IsStateNotDefault</c>), not by this rule:
-/// api-29's <c>production.mustEat</c> (mod-surface.md E4) reads it (docs/known-bugs.md, api-33's row).
+/// the interface and the village's mines read <see cref="Player.MinesNeedFood"/> (<c>Village.VillageSystem.MineOwnerOf</c>: a mine
+/// files its food requests only then, S 00565a70, and <c>production.mustEat</c> takes the answer, S 00565bd0, S 005657c0).
 /// </para>
 /// </summary>
 [ModApi(Since = "0.4")]

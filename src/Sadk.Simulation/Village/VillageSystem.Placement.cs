@@ -178,6 +178,7 @@ public sealed partial class VillageSystem
     /// <c>Depot::AddInitialStock</c> S 0055b020: the map's starting goods for the owner's tribe (<c>MapInfo::GetInitialGoods</c>),
     /// then the tribe's bonus list (<c>tp_addBonusResources</c>) when the owner gets it (<c>Player::IsStateDefault</c>,
     /// <see cref="Player.GetsStartBonus"/>), into the output stock. A good the registry lacks is reported and skipped.
+    /// [decision: closed — a step of PlaceBuilding (a depot's start stock, match.playerStart's bonus)]
     /// </summary>
     void AddInitialStock(Building b, Player owner)
     {
@@ -195,7 +196,7 @@ public sealed partial class VillageSystem
     /// tribe (the stored number as is, <c>MapPos::StepDirection</c>), or the anchor when the type has no entry for the tribe
     /// (97 of the 104 shipped types have none; village-buildings.md §3.2).
     /// </summary>
-    static MapPos EntrancePosition(Building b)
+    public static MapPos EntrancePosition(Building b)
     {
         if (b.Tribe?.Definition is TribeDef tribe && b.Definition.Construction.DoorOffsetDirection.TryGetValue(tribe, out int dir) && dir is >= 0 and <= 7)
             return HexGrid.Step(b.Cell, dir);
@@ -212,6 +213,7 @@ public sealed partial class VillageSystem
     /// is made once, before the first); then the construction starts with the type (<see cref="StartConstruction"/>).
     /// [original-bug] S 00567f70: the original levels the neighbours for the size mask 4 alone, not for the large military
     /// types (0x44; <see cref="CoreGameLevelPlot"/>).
+    /// [decision: closed — a step of PlaceBuilding and of the upgrade's start]
     /// </summary>
     internal void BeginBulldozing(Building b, RegistryEntry type, MapSystem map) => BeginBulldozing(b, type, map, PlaceOptions.Play);
 
@@ -238,7 +240,7 @@ public sealed partial class VillageSystem
     /// [deviation: crash] S 00567e90: the original reads a neighbour outside the vertex grid unchecked; here such a neighbour
     /// counts as not level.
     /// </summary>
-    static bool IsGroundLevel(MapPos anchor, MapSystem map)
+    public static bool IsGroundLevel(MapPos anchor, MapSystem map)
     {
         int centre = map.HeightAt(HexGrid.SampleVertex(anchor));
         var n = HexGrid.Step(anchor, 4);
@@ -272,6 +274,7 @@ public sealed partial class VillageSystem
     /// <c>Construction::RequestMaterials</c> S 0055eb50: one request per unit not yet built in and not in the site stock, frame
     /// cost first (the kernel's <see cref="Village.Kernels.ConstructionSite.RequestMaterials(IReadOnlyList{GoodAmount}, IReadOnlyList{GoodAmount}, Action{RegistryEntry})"/>).
     /// The requests draw no ids (village-buildings.md §3.2); they stay with the building until transport serves them.
+    /// [decision: closed — a step of PlaceBuilding; ContinueConstruction requests again]
     /// </summary>
     static void RequestMaterials(Building b, BuildingDef type) =>
         b.EffectiveConstruction.RequestMaterials(type.Construction.FrameCost, type.Construction.Cost, b.Requests.AddRequest);
@@ -371,6 +374,7 @@ public sealed partial class VillageSystem
     /// <c>TerritoryUpdater::DetectBorderContacts</c> S 005651e0 (read 2026-10-16): for a type with a territory range above 0,
     /// <see cref="MapSystem.DetectTerritoryContacts"/> around the anchor for the owner, first with the territory range
     /// (<see cref="Building.TerritoryRange"/>, the ring at range + 1), then with half of it (the ring at range / 2 + 1).
+    /// [decision: closed — a step of the territory's activation and refresh (RefreshTerritory, open)]
     /// </summary>
     void DetectBorderContacts(Building b, MapSystem map)
     {
@@ -401,6 +405,7 @@ public sealed partial class VillageSystem
     /// recomputed from the remaining sources without notification, then the border bits, the construction flags, the foreign
     /// streets and the buildings now outside their owner's territory marked, which the village's next update removes); then
     /// <see cref="BuildingTerritoryChanged"/>, made while wanted.
+    /// [decision: closed — a step of the building's removal (RemoveBuilding, open); a territory source's change is BuildingTerritoryChanged]
     /// </summary>
     void RemoveTerritory(Building b, MapSystem map)
     {

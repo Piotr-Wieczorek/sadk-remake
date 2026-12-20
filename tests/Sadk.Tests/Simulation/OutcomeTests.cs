@@ -464,6 +464,26 @@ public sealed class OutcomeTests
         Assert.True(run.World.Execute(new PlayerLeft(5), -1).Accepted);          // no castle: nothing
     }
 
+    [Fact]
+    public void AModsSystemHasASlotWithoutACastleOutAtOnceAndOnlyOnce()
+    {
+        var run = Make(players: 2, win: 1);
+        run.TickUntil(10);
+        Assert.Equal(VictoryConditions.Playing, run.Victory.Conditions.State[1]);
+        run.Victory.CheckPlayerEliminated(1);                    // it still owns its castle: nothing
+        Assert.Equal(VictoryConditions.Playing, run.Victory.Conditions.State[1]);
+        run.Village.RemoveBuilding(run.Victory.FindHeadquarters(1)!, true);
+        run.Victory.CheckPlayerEliminated(1);
+        Assert.Equal((VictoryConditions.Eliminated, 10), (run.Victory.Conditions.State[1], run.Victory.Conditions.StateTime[1]));
+        var defeated = run.World.TakeEvents().OfType<PlayerDefeated>().ToList();
+        Assert.Equal(1, Assert.Single(defeated).Index);
+        run.Victory.CheckPlayerEliminated(1);                    // out already: no second elimination
+        run.Victory.CheckPlayerEliminated(9);                    // no slot
+        Assert.Empty(run.World.TakeEvents().OfType<PlayerDefeated>());
+        run.Tick();
+        Assert.Empty(run.Events.Where(e => e.Tick == 11).Select(e => e.Event).OfType<PlayerDefeated>());
+    }
+
     [Theory]
     [InlineData(new[] { 0, 0, 1, 1 }, 1, 146, 0, 246, 2, new[] { 1, 1, 0, 0 }, new[] { false, false, true, true }, new[] { 246, 146, 246, 0 })]
     [InlineData(new[] { 0, 1, 0, 1 }, 2, 177, 0, 277, 1, new[] { 1, 0, 1, 0 }, new[] { false, true, false, true }, new[] { 277, 277, 177, 0 })]

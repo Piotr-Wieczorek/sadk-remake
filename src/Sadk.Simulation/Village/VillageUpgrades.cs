@@ -104,6 +104,7 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// <see cref="VillageSystem.UpdateConstructionSite"/>); once no work is left and no builder is bound any more, the completion
     /// (<see cref="Complete"/>). The builder finishes the last unit in the settlers' step and leaves the site in the same
     /// update, so the completion comes in the village step of the next tick.
+    /// [decision: closed — a step of Building::Update in the village's tick, one call per building per tick]
     /// </summary>
     internal void Update(Building b)
     {
@@ -122,6 +123,7 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// its site stock reset, the builder released) and the bulldozing helper; <c>bActive</c> cleared; the building's type
     /// replaced by the target (<see cref="SetType"/>); the hit points rescaled to the new type (<see cref="RescaleHitpoints"/>,
     /// done via <see cref="ChangeType"/>, which clamps the input stock, §3.19); the target cleared.
+    /// [decision: closed — a step of Update when the upgrade's work is done; the type change itself is ChangeType, open]
     /// </summary>
     void Complete(Building b)
     {
@@ -137,6 +139,7 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// The upgrade's construction and bulldozing deleted (<c>Construction::dtor</c> S 0055e8c0, while the upgrade is still the
     /// effective construction): the site stock reset (<c>Stock::Reset</c>: what is left in it is gone), the builder released
     /// (<see cref="VillageSystem.ReleaseBuilder"/>: a bound builder unlinked, else the open constructor orders cancelled).
+    /// [decision: closed — a step of the upgrade's completion and cancel (CancelUpgrade, open)]
     /// </summary>
     void DeleteSite(Building b)
     {
@@ -159,6 +162,7 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// category lists, its own construction (still typed with the old type) and its stocks. Last, the remake's components follow
     /// the new type (<see cref="VillageSystem.SyncComponents"/>, mods.md §14.2: kept by name, the new type's made, the ones it
     /// lacks dropped).
+    /// [decision: closed — a step of ChangeType, which a mod calls]
     /// </summary>
     void SetType(Building b, RegistryEntry type)
     {
@@ -182,6 +186,7 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// __ftol2_sse</c>): <c>hitpoints = trunc(float(hp / maxHitpoints) × newHealth)</c>, <c>maxHitpoints = newHealth</c>, then
     /// the change handler (<see cref="VillageSystem.OnHitpointsChanged"/>: input requests rebalanced, the input stock clamped to
     /// the new type's scaled stock limit without changing its total, a building below 1 hit point removed).
+    /// [decision: closed — a step of ChangeType, which a mod calls]
     /// </summary>
     void RescaleHitpoints(Building b)
     {
@@ -217,6 +222,7 @@ public sealed class VillageUpgrades(VillageSystem village, TransportSystem? tran
     /// <summary>
     /// <c>__ftol2_sse</c> S 006f2af0: truncation toward 0; NaN and values outside the 32-bit range give the integer indefinite
     /// 0x80000000 (a type without hit points divides by 0 here).
+    /// [decision: closed — algorithm: the C runtime's conversion as the upgrade's hit points use it]
     /// </summary>
     static int Ftol(float v) => float.IsNaN(v) || v >= 2147483648f || v < -2147483648f ? int.MinValue : (int)v;
 

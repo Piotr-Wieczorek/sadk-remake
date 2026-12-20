@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Logic;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -12,6 +13,7 @@ namespace Core.Game.Statistics;
 /// the tribe (+0x88, one element per 600-tick period) and the three counters: coin events (+0x98), kills (+0x9c) and the
 /// owned cells of the last territory sample (+0xa4).
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed partial class PlayerStatistics
 {
     /// <summary>

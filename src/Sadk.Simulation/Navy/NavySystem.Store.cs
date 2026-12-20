@@ -185,6 +185,7 @@ public sealed partial class NavySystem : IMapPartSource, ISaveSection
     /// per harbour its type id and <c>Harbor::StoreUntagged</c> S 005b52b0: the global next-id counter in place of its own id
     /// (<c>LogicId_StoreGlobal</c> S 00538760), the owner, the cell, the exits (<c>HarborExit::SerializeNoTag</c> S 005bc3b0: the
     /// docks, each its ship and cell; the route; the exit cell), the flag.
+    /// [decision: closed — format]
     /// </summary>
     void WriteChecksumRecord(SaveWriter w, ulong next)
     {

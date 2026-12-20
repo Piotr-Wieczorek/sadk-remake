@@ -68,6 +68,26 @@ public sealed class StatisticSeriesKindTests
         Assert.Equal(new[] { 3, 603, 1203 }, ((IStatisticsView)loaded.System<StatisticsSystem>()).Series(1, 9));
     }
 
+    [Fact]
+    public void AModsCodeFeedsAndReadsAPlayersStatisticsAndTheProductivityThroughTheMarkedSystem()
+    {
+        if (!MatchKit.Available) return;
+        // the marked StatisticsSystem, PlayerStatistics and ProductivityTable: a kill counted, a building's
+        // productivity raised by an event (RegisterProductionEvent S 00538460) and read back
+        var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        Run(world, 2);
+        var stats = world.System<StatisticsSystem>();
+        PlayerStatistics p0 = stats[0];
+        int kills = p0.KillCount;
+        stats.AddKill(0);
+        Assert.Equal(kills + 1, p0.KillCount);
+        var castle = world.System<Core.Game.Village.VillageSystem>().Buildings.First(b => b.Owner == 0);
+        Core.Game.Village.Kernels.ProductivityTable table = stats.Productivity;
+        float before = table.Get((ulong)castle.Id.Value);
+        table.RegisterEvent((ulong)castle.Id.Value);
+        Assert.True(table.Get((ulong)castle.Id.Value) > before);
+    }
+
     [SlotImplementation("test.clashingSeries")]
     sealed class ClashingSeries : StatisticSeriesKind
     {

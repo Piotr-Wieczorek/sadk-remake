@@ -15,6 +15,7 @@ public sealed partial class SoldierTraining
     /// <c>SoldierTraining::Store</c> S 00566a90 (<c>VillageCasern</c> v1, military.md §7): the two training slots
     /// (<see cref="TrainingSlot.Save"/>), the upgrade (<see cref="SoldierUpgrade.Save"/>), the required and the unrequired goods,
     /// <c>running</c>, <c>currentSlotIndex</c>.
+    /// [decision: closed — format]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -29,6 +30,7 @@ public sealed partial class SoldierTraining
 
     /// <summary>
     /// The load (S 00566a90's mirror): <c>currentSlotIndex</c> from v1 (the constructor's 1 before).
+    /// [decision: closed — format]
     /// </summary>
     internal void Load(SaveReader r)
     {

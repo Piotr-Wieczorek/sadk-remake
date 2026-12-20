@@ -33,7 +33,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     /// sacrifice modifier 9 (<c>SacrificeModifiers::GetShipSpeed</c> S 006632d0), a float32 product. A tribe without a speed (fatal in
     /// the original) gives 0: the ship does not move.
     /// </summary>
-    float Speed(Ship s)
+    public float Speed(Ship s)
     {
         float speed = 0f;
         if (PlayerTable.IsSlot(s.Owner) && Players[s.Owner].Tribe is { } tribe
@@ -45,6 +45,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// <c>NMovement::Base::BeginStep</c> S 007728d0: <c>progress = carry</c>; the step goes to <paramref name="next"/>; false for
     /// distance 0; else <c>stepRate = 1 / ((float)distance / speed)</c>, the speed read here once per cell.
+    /// [decision: closed — a step of the movement's step, once per cell; the speed is Speed's]
     /// </summary>
     bool BeginStep(Ship s, MapPos next)
     {
@@ -60,12 +61,15 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     }
 
     // slot 6, Movement::HasNextCell S 005b9690: the path valid, cells left, not interrupted
+    // [decision: closed — a step of the movement's path walk]
     static bool HasNextCell(ShipMovement m) => m.PathValid && m.PathIndex != 0 && !m.Interrupted;
 
     // slot 7, PopNextCell S 005436d0
+    // [decision: closed — a step of the movement's path walk]
     static MapPos PopNextCell(ShipMovement m) => m.Path[(int)--m.PathIndex];
 
     // slot 4, ClearPath S 00543690 (PathBase::Reset S 00772d30)
+    // [decision: closed — a step of the movement's stop and of the ship's removal]
     internal static void ClearPath(ShipMovement m)
     {
         m.Path.Clear();
@@ -80,7 +84,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     /// <see cref="PlanPath"/>); with a cell to pop the interpolator is zeroed, the target stored and cells popped until a step
     /// begins; else the path is cleared (slot 4) and false.
     /// </summary>
-    bool StartMoveTo(Ship s, MapPos target)
+    public bool StartMoveTo(Ship s, MapPos target)
     {
         var m = s.Movement;
         if (HexGrid.Distance(target, m.Cell) == 0) return false;
@@ -117,6 +121,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     /// then the stop request cleared. Route state 3: the stored route's cells between the two cells (<see cref="ExtractSegment"/>),
     /// always a path; otherwise the ship A* (<see cref="ShipStepCost"/>) and, when found, the cells read back randomised in the
     /// order destination..start (<c>BuildPathReversed</c>, appending for neighbouring ends). The cells are popped from the end.
+    /// [decision: closed — a step of StartMoveTo, which is open]
     /// </summary>
     void PlanPath(Ship s, MapPos from, MapPos to)
     {
@@ -190,6 +195,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     /// <c>NMovement::Base::Update</c> S 00772950: only while under way; the interpolator advances; past 1 the next cell becomes the
     /// current one, the path's new flag is cleared (slot 8, <c>OnCellReached</c> S 005b96b0), and the next cell begins a step while
     /// one is left and the ship is not interrupted; otherwise the interpolator is reset and the path cleared.
+    /// [decision: closed — a step of the navy's tick, one call per moving ship per tick]
     /// </summary>
     void UpdateStep(Ship s)
     {
@@ -216,6 +222,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     /// when <c>(tick + id) % 111 == 0</c> (released when the cell is no longer at the owner's coast); without one, after the
     /// cooldown, the nearest anchorage within 30 cells (<see cref="CoastQueries.FloodSearchShipTile"/>) is reserved and sailed to, and the
     /// cooldown set to 100.
+    /// [decision: closed — a step of the navy's tick, one call per ship per tick; the ship's behaviour is navy.ferry]
     /// </summary>
     internal void UpdateMovement(Ship s)
     {
@@ -255,7 +262,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     /// <c>Movement::MarkTile</c> S 005b9220: the anchorage stored, its bit 0x10000 set, the construction flags around it invalidated
     /// (<c>MapUpdateBatch::InvalidateConstructionAroundCell</c> S 00532400).
     /// </summary>
-    internal void MarkTile(Ship s, MapPos cell)
+    public void MarkTile(Ship s, MapPos cell)
     {
         s.Movement.MarkedTile = cell;
         if (!Map.InMap(cell)) return;
@@ -266,7 +273,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// <c>Movement::UnmarkTile</c> S 005b9260: the bit cleared, the construction flags invalidated, the anchorage (−1, −1).
     /// </summary>
-    internal void UnmarkTile(Ship s)
+    public void UnmarkTile(Ship s)
     {
         var cell = s.Movement.MarkedTile;
         if (Map.InMap(cell))
@@ -280,7 +287,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// <c>Movement::MarkTileAndMoveTo</c> S 005b98a0: the anchorage reserved, then the move started.
     /// </summary>
-    void MarkTileAndMoveTo(Ship s, MapPos cell)
+    public void MarkTileAndMoveTo(Ship s, MapPos cell)
     {
         MarkTile(s, cell);
         StartMoveTo(s, cell);
@@ -315,7 +322,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     /// old docking position is released either way; a docking position at <paramref name="h"/> is reserved; already on it → true;
     /// state 1 → <see cref="AdvanceRouteLeg"/>; else a plain move to the docking cell.
     /// </summary>
-    internal bool MoveToHarbour(Ship s, Harbour h)
+    public bool MoveToHarbour(Ship s, Harbour h)
     {
         var m = s.Movement;
         m.State = ShipMoveStates.AtHarbour;
@@ -334,7 +341,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// <c>Movement::SailToOppositeRouteEnd</c> S 005b9990: to B when the ship's harbour is A, else to A.
     /// </summary>
-    internal void SailToOppositeRouteEnd(Ship s)
+    public void SailToOppositeRouteEnd(Ship s)
     {
         if (RouteById(s.Movement.Route) is not { } r) return;
         if (HarbourById(r.Opposite(s.Movement.TargetHarbour)) is { } h) MoveToHarbour(s, h);
@@ -344,6 +351,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     /// <c>Movement::AdvanceRouteLeg</c> S 005b99d0 (navy.md §3.4): state 1 → 2, to <c>path[1]</c> when the first cell is strictly
     /// nearer than the last, else to <c>path[n−2]</c> (A*); state 2 → 3, to <c>path[1]</c> unless the ship is there, then
     /// <c>path[n−2]</c> (the stored route segment); state 3 → 4, to the docking cell reserved at the target harbour (A*).
+    /// [decision: closed — a step of the movement's update on a route (UpdateMovement)]
     /// </summary>
     bool AdvanceRouteLeg(Ship s)
     {
@@ -381,7 +389,7 @@ public sealed class ShipNavigation(NavySystem navy) : NavyPart(navy)
     /// <c>Movement::MoveToWaypoint</c> S 005b92a0: already there → true without moving (the next tick's update goes on with the next
     /// leg); else <see cref="StartMoveTo"/>.
     /// </summary>
-    bool MoveToWaypoint(Ship s, MapPos cell) => s.Movement.Cell == cell || StartMoveTo(s, cell);
+    public bool MoveToWaypoint(Ship s, MapPos cell) => s.Movement.Cell == cell || StartMoveTo(s, cell);
 
     /// <summary>
     /// <c>NNavy::Movement::MoveToTile(target)</c> S 005b9920 (<c>logic.na_sendShip</c>): the ship's anchorage released when it has

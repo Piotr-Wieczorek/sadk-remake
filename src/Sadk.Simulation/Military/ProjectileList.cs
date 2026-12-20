@@ -30,7 +30,7 @@ public sealed class ProjectileList : MilitaryPart
     /// trunc(hexDistance × cfg_setBowFlightTimeFactor)</c> (the FPU set to truncation, S 0065f2cd), the strike value as damage;
     /// a miss is unlinked from the target at once and lands as a position.
     /// </summary>
-    internal void Shoot(Soldier shooter, Soldier target, bool miss)
+    public void Shoot(Soldier shooter, Soldier target, bool miss)
     {
         var p = new Projectile(World.Ids.NewId())
         {
@@ -125,6 +125,7 @@ public sealed class ProjectileList : MilitaryPart
     /// <summary>
     /// <c>ProjectileOwner::ClearSettler</c> S 00570530 through <c>MilitaryLink_UnlinkProjectileFromTargetSettler</c> S 0053cee0:
     /// the soldier forgets the projectile, the target becomes a position at the soldier's current cell.
+    /// [decision: closed — one side of the projectile's target link, under the miss and the target's death]
     /// </summary>
     internal void ClearProjectileSettler(Projectile p, Soldier target)
     {
@@ -142,6 +143,7 @@ public sealed class ProjectileList : MilitaryPart
     /// target's end lands it (<see cref="IProjectileEnd"/>: the original's kind 0 a soldier takes the damage, the source's player
     /// credited, with a strike event at the source's fine cell; kind 1 a building takes the catapult hit; else a position,
     /// nothing); the projectile is deleted.
+    /// [decision: closed — a step of the military's tick; a projectile's landing is its end's (military.projectileEnd)]
     /// </summary>
     internal void Update()
     {
@@ -215,6 +217,7 @@ public sealed class ProjectileList : MilitaryPart
 
     // the projectile's destructor (MilitaryProjectile::Destruct S 00572ca0): its link at the target (its end's), the shooter's
     // bow and the catapult go
+    // [decision: closed — a step of the projectiles' pass, after a projectile landed]
     void DeleteProjectile(Projectile p)
     {
         Military.ProjectileEndOf(p.Target.Kind).Unlink(Military, p);
@@ -227,6 +230,7 @@ public sealed class ProjectileList : MilitaryPart
     /// (<c>MilitaryLink_UnlinkProjectileFromTargetBuilding</c> S 0053ce30) and the catapult's own projectile
     /// (<c>Catapult::dtor</c> S 005676d0 → S 0053cdd0, its source) lose the building: <c>ProjectileOwner::ClearBuilding</c>
     /// S 005704c0 keeps the building's anchor as the cell and makes the owner a position (kind 2); the player stays.
+    /// [decision: closed — a step of the building's removal (RemoveBuilding, open)]
     /// </summary>
     internal void UnlinkBuildingProjectiles(Building b)
     {

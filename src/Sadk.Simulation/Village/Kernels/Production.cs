@@ -26,20 +26,24 @@ public interface IWareRequests
 }
 
 /// <summary>
-/// What the mine food rule asks of the owner (village-buildings.md §3.8): the player kind (<c>Player+0x08</c>), the
-/// match's start-resources level (<c>Player+0xec</c>) and the sacrifice modifier flag 7 (<c>Effect_MinerNeedNoFood</c>).
+/// The owner's two answers for a mine's food (village-buildings.md §3.8): whether its mines need food (<see cref="MinesNeedFood"/>,
+/// <c>Player::IsStateNotDefault</c> S 005be330: <c>players.startLevel</c>'s answer) and whether the mine must eat
+/// (<see cref="MustEat"/>, <c>production.mustEat</c>'s: the first answer and the owner's sacrifice flag 7,
+/// <c>Effect_MinerNeedNoFood</c>, not 1). <see cref="VillageSystem.MineOwnerOf"/> asks both for a building.
 /// </summary>
-public readonly record struct MineOwner(int PlayerKind, int StartResourcesLevel, int MinerNeedNoFoodFlag)
+/// <param name="MinesNeedFood">the owner's mines need food: only then a mine files its food requests (S 00565a70)</param>
+/// <param name="MustEat">the mine must eat: it starts a cycle only with its food in stock and takes it at the start
+/// (S 00565bd0, S 005657c0)</param>
+[ModApi(Since = "0.4")]
+public readonly record struct MineOwner(bool MinesNeedFood, bool MustEat)
 {
     /// <summary>
-    /// <see cref="MineRules.MustEat"/> of this owner.
+    /// The original's answers for an owner of the player kind (<c>Player+0x08</c>, 1 = computer), the match's
+    /// start-resources level (<c>Player+0xec</c>) and the sacrifice flag 7: <see cref="MineRules.IsStateNotDefault"/> and
+    /// <see cref="MineRules.MustEat"/>.
     /// </summary>
-    public bool MustEat => MineRules.MustEat(PlayerKind, StartResourcesLevel, MinerNeedNoFoodFlag);
-
-    /// <summary>
-    /// <see cref="MineRules.IsStateNotDefault"/> of this owner.
-    /// </summary>
-    public bool IsStateNotDefault => MineRules.IsStateNotDefault(PlayerKind, StartResourcesLevel);
+    public static MineOwner Original(int playerKind, int startResourcesLevel, int minerNeedNoFoodFlag) =>
+        new(MineRules.IsStateNotDefault(playerKind, startResourcesLevel), MineRules.MustEat(playerKind, startResourcesLevel, minerNeedNoFoodFlag));
 }
 
 /// <summary>
@@ -282,7 +286,7 @@ public static class ProductionRules
     /// <summary>
     /// <c>RequestAllInputs</c> S 00565a70: nothing without a product in slot 0, for a mine (<see cref="IWorkBehaviour.IsMine"/>
     /// of the type's <paramref name="work"/>) whose owner fails
-    /// <see cref="MineRules.IsStateNotDefault"/>, with <c>ignoreGoodCosts</c> or an empty recipe. First input an
+    /// <see cref="MineOwner.MinesNeedFood"/> (<c>players.startLevel</c>; the original's <see cref="MineRules.IsStateNotDefault"/>), with <c>ignoreGoodCosts</c> or an empty recipe. First input an
     /// <c>EitherGroup</c>: every alternative up to the unscaled <c>stockLimit</c>, further entries not looked at. Otherwise
     /// every recipe entry up to <see cref="HpScaledStockLimit"/>.
     /// </summary>
@@ -296,7 +300,7 @@ public static class ProductionRules
     public static void RequestAllInputs(BuildingDef type, IWorkBehaviour work, Stock input, IWareRequests requests, TribeDef ownerTribe,
         MineOwner owner, int hitpoints, IReadOnlyList<GoodAmount> recipe)
     {
-        if (work.IsMine(type) && !owner.IsStateNotDefault) return;
+        if (work.IsMine(type) && !owner.MinesNeedFood) return;
         if (type.Production.Product.Good is null) return;
         ThrowIfCasern(type);
         if (type.Production.IgnoreGoodCosts) return;

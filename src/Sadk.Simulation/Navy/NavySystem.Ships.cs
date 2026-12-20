@@ -44,6 +44,7 @@ public sealed partial class NavySystem
     }
 
     // Counter08_IncrementWrap20 S 005c17f0
+    // [decision: closed — algorithm: the name counter's wrap of the original's twenty names]
     static uint NextShipName(uint index) => index + 1 > 20 ? 0u : index + 1;
 
     /// <summary>
@@ -94,6 +95,7 @@ public sealed partial class NavySystem
     /// (constructor, site); the movement's destructor S 005b96c0 (docking position released, the ship taken off its route, the move
     /// stopped, the anchorage cleared); the cargo's <c>ReleaseAll</c> S 005bd0f0 (every package discarded, every settler aboard
     /// removed from the game, the others unlinked); the expedition's orders and units released.
+    /// [decision: closed — the ship's destructor under EraseShip and the sinking, which a mod calls]
     /// </summary>
     void DestroyShip(Ship s, RemoveReason reason)
     {
@@ -118,6 +120,7 @@ public sealed partial class NavySystem
     /// <summary>
     /// <c>NNavy::Ship::Update</c> S 005bb500 (navy.md §3.7), one ship of the navy's tick: the named piece <c>navy.ferry</c>
     /// (<see cref="ShipFerry"/>).
+    /// [decision: closed — a step of the navy's tick, one call per ship per tick; the ship's behaviour is navy.ferry]
     /// </summary>
     void UpdateShip(Ship s) => Ferry.Update(new FerryContext(this, s));
 

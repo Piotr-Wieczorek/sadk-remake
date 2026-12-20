@@ -82,7 +82,7 @@ public sealed partial class NavySystem
     }
 
     // HarborExit::IsValid S 005bbf40: the exit cell has the water bit and every dock lies on the exit cell's continent
-    bool IsValidExit(HarbourExit e)
+    public bool IsValidExit(HarbourExit e)
     {
         if (!Map.HasBits(e.Cell, GridBits.Water)) return false;
         int continent = Map.ContinentAt(e.Cell);

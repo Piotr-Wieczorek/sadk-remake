@@ -122,6 +122,7 @@ public sealed class SoldierUpgrade
     /// Returns the soldier made and the soldier good its cost held (<see cref="SoldierIn"/>; none for a level made without a
     /// soldier), for <see cref="SoldierPromoted"/>; null when the promotion made none.
     /// </para>
+    /// [decision: closed — a step of the barracks' cycle (village.training); its choices are the rules military.soldierUpgrade and military.promotionOrder]
     /// </summary>
     internal (RegistryEntry? From, RegistryEntry To)? Finish(MilitaryConfigDef config, RegistryEntry? tribe, Stock input, Stock output,
         Village.Kernels.IWareRequests requests, Action<RegistryEntry> produced, ISoldierUpgradeRule rule, IPromotionOrderRule order, int owner)
@@ -175,6 +176,7 @@ public sealed class SoldierUpgrade
 
     /// <summary>
     /// <c>SoldierUpgrade::Store</c> S 00569ac0 (<c>VillageUpgrading</c> v0): enabled, the soldier kind, active.
+    /// [decision: closed — format]
     /// </summary>
     internal void Save(SaveWriter w)
     {

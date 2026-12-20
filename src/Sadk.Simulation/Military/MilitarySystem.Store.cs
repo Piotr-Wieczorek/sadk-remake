@@ -25,6 +25,7 @@ public sealed partial class MilitarySystem : ISaveSection
     /// <summary>
     /// The record of <see cref="Save"/>; with <paramref name="next"/> the checksum's form, <c>NMilitary::System::StoreUntagged</c>
     /// S 00570120 (each projectile, fight and group with the global next-id counter in place of its own id).
+    /// [decision: closed — format]
     /// </summary>
     void WriteRecord(SaveWriter w, ulong? next)
     {

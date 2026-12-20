@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Village;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -14,6 +15,7 @@ namespace Core.Game.Statistics;
 /// </para>
 /// </summary>
 [SimSystem("core.game.statistics", After = "core.game.navy")]
+[ModApi(Since = "0.4")]
 public sealed partial class StatisticsSystem : SimSystem, IStatisticsView
 {
     /// <summary>

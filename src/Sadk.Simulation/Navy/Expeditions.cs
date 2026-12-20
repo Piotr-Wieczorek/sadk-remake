@@ -67,7 +67,7 @@ public sealed class Expeditions(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// <c>Settler_UnlinkShip</c> S 0053bfe0: the ship link cleared and the settler out of the expedition's units.
     /// </summary>
-    internal static void UnlinkShipUnit(Settler settler, Ship s)
+    public static void UnlinkShipUnit(Settler settler, Ship s)
     {
         settler.Ship = EntityId.None;
         s.ExpeditionUnits.Remove(settler.Id);
@@ -77,7 +77,7 @@ public sealed class Expeditions(NavySystem navy) : NavyPart(navy)
 
     // FindNearestIdleShipAtHarborExit(player, path[0]) S 005b3450: the exit at the route's first cell (HarborList::FindByExitPos,
     // Harbor::FindExitAt), then its finder
-    Ship? FindIdleShipForRoute(ShipRoute r, int player)
+    public Ship? FindIdleShipForRoute(ShipRoute r, int player)
     {
         if (r.Path.Count == 0) return null;
         var harbours = Navy.Harbours;
@@ -257,7 +257,7 @@ public sealed class Expeditions(NavySystem navy) : NavyPart(navy)
         && type.Values.ExpeditionBuilding.TryGetValue((TribeDef)tribe.Definition, out var b) ? b.Entry : null;
 
     // frameCost ++ cost (GoodAmountList_AddList S 00552bb0: a good already listed gets the amount added, a new one is appended)
-    internal static List<(RegistryEntry Good, int Count)> BuildingCost(BuildingDef d)
+    public static List<(RegistryEntry Good, int Count)> BuildingCost(BuildingDef d)
     {
         var list = new List<(RegistryEntry Good, int Count)>();
         foreach (var part in new[] { d.Construction.FrameCost, d.Construction.Cost })
@@ -273,6 +273,7 @@ public sealed class Expeditions(NavySystem navy) : NavyPart(navy)
 
     // GoodAmountList::RemoveAmount S 005525b0: the first entry of the good loses the amount; at exactly 0 the last entry is
     // copied over it and the list shrinks; no entry, nothing
+    // [decision: closed — a list helper of the expedition's loading]
     internal static void RemoveAmount(List<(RegistryEntry Good, int Count)> list, RegistryEntry good, int amount)
     {
         int i = list.FindIndex(x => ReferenceEquals(x.Good, good));

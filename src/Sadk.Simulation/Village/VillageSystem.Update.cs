@@ -159,6 +159,7 @@ public sealed partial class VillageSystem
     /// search, the settler spawn, the military's countdown, a store's or barracks' stock keeping, the sacrifice (working mode 9,
     /// <see cref="IVillageSacrifices.UpdateBuilding"/>) and the hit points. The type is read after the upgrade, which may have
     /// replaced it.
+    /// [decision: closed — a step of the village's tick, one call per building per tick]
     /// </summary>
     void UpdateBuilding(Building b)
     {
@@ -186,6 +187,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>Building::UpdateWorkerRequest</c> S 0055ccd0: the ticker always ticks; when it fires, the worker count differs from the
     /// type's limit and the building has no open order at all, an order for the type's worker good is created.
+    /// [decision: closed — a step of Building::Update in the village's tick, one call per building per tick]
     /// </summary>
     void UpdateWorkerRequest(Building b)
     {
@@ -206,6 +208,7 @@ public sealed partial class VillageSystem
     /// up; otherwise it goes to 0 and a building of mode 1 or 2 (<see cref="IWorkBehaviour.LinksDeposit"/>) without a linked
     /// deposit, whose product's mining good has deposits, links the nearest free deposit of that good within its working radius
     /// (the area as <c>work.area</c> answers, <see cref="WorkSearch.Deposit"/>).
+    /// [decision: closed — a step of Building::Update in the village's tick; the area is work.area's]
     /// </summary>
     void UpdateDepositSearch(Building b)
     {
@@ -230,6 +233,7 @@ public sealed partial class VillageSystem
     /// <see cref="IWorkBehaviour.HuntsAnimal"/>) without a linked animal links the nearest huntable animal within its working radius
     /// (the area as <c>work.area</c> answers, <see cref="WorkSearch.Prey"/>); otherwise the counter goes up. The
     /// two searches together run every 51 ticks, first in the 51st update of the finished branch (§3.9).
+    /// [decision: closed — a step of Building::Update in the village's tick; the area is work.area's]
     /// </summary>
     void UpdateHuntTargetSearch(Building b)
     {
@@ -254,6 +258,7 @@ public sealed partial class VillageSystem
     /// <c>work.area</c> answers, <see cref="WorkSearch.MineCell"/>) is linked; when none
     /// is found, production is on and the productivity is below 0.5, <c>!No resources found.</c> (category 3) is posted or
     /// refreshed at the building.
+    /// [decision: closed — a step of Building::Update in the village's tick; the area is work.area's]
     /// </summary>
     void UpdateResourceSearch(Building b)
     {
@@ -289,6 +294,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>SettlerSpawn::Update</c> S 00564780: the spawn cooldown down to 0, the healing timer of stored soldiers +2 and, past the
     /// regeneration rate, their remembered values healed (<see cref="HealStoredSoldiers"/>).
+    /// [decision: closed — a step of Building::Update in the village's tick, one call per building per tick]
     /// </summary>
     void UpdateSettlerSpawn(Building b)
     {
@@ -300,6 +306,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>Military::Update</c> S 005609b0 (§3.5): the military's upkeep (<see cref="Garrisons.UpdateBuilding"/>); without a
     /// military only the destroy countdown: a headquarters type skips it; a countdown above 0 goes down by one.
+    /// [decision: closed — a step of Building::Update in the village's tick; the military's upkeep is Garrisons.UpdateBuilding]
     /// </summary>
     void UpdateMilitary(Building b)
     {
@@ -328,6 +335,7 @@ public sealed partial class VillageSystem
     /// hit points are below the type's <c>health</c>, <c>lastRegenTick = tick</c>; then, unless a cinematic runs
     /// (<c>GameSystem+0xec</c>, <see cref="IVillageSacrifices.CinematicActive"/>), one hit point more and the change handler.
     /// During a cinematic the timer so restarts without the point.
+    /// [decision: closed — a step of Building::Update in the village's tick, one call per building per tick]
     /// </summary>
     void UpdateHitpoints(Building b)
     {
@@ -352,6 +360,7 @@ public sealed partial class VillageSystem
     /// <c>Hitpoints::OnChanged</c> S 0055b8b0: the input requests rebalanced when production is on (<c>AdjustInputRequest</c>
     /// S 00565620), the input stock clamped for a type that is not a depot (<c>ClampStockToLimit</c> S 0055b090), and the
     /// building removed below 1 hit point.
+    /// [decision: closed — the change handler of ApplyBuildingDamage and the regeneration; a mod changes hit points through ApplyBuildingDamage]
     /// </summary>
     internal void OnHitpointsChanged(Building b)
     {
@@ -364,6 +373,7 @@ public sealed partial class VillageSystem
     /// The first half of <c>Hitpoints::OnChanged</c> S 0055b8b0: the input requests rebalanced when production is on (through
     /// the building's production cycle, <see cref="IProductionCycle.RebalanceInputs"/>), the input stock clamped for a type that
     /// is not a depot, both to the hit-point-scaled stock limit.
+    /// [decision: closed — a step of the hit points' change handler and of ChangeType]
     /// </summary>
     internal void FitInputsToLimit(Building b)
     {

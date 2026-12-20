@@ -17,6 +17,7 @@ public sealed partial class Fight
     /// S 0053e370), its soldier list (<see cref="FightSoldierList.Save"/>) and its contact bool; the gathering mode
     /// (<c>Military GatheringPositionState</c> S 00577240), the three gathering cells (<c>Military GatheringPositions</c>
     /// S 00576bc0), i32 end countdown, bool ending, i32 defender, the ship references (<c>Logic ReferncesShip</c> S 007757f0).
+    /// [decision: closed — format]
     /// </summary>
     internal void Save(SaveWriter w, ulong? next = null)
     {
@@ -142,6 +143,7 @@ public sealed partial class Fight
     /// <summary>
     /// A reference container (<c>NLogic::References*::Store</c>, S 0053d500 and its siblings): its tag v0, the u32 count, each
     /// reference's unique (S 00538db0).
+    /// [decision: closed — format]
     /// </summary>
     internal static void SaveRefs(SaveWriter w, string tag, IReadOnlyCollection<EntityId> ids)
     {
@@ -175,6 +177,7 @@ public sealed partial class FightSoldierList
     /// (<c>Soldiers Container</c> S 0053d500), i32 gathering slot, <c>everAddedByKind</c> of the base game's two kinds as two i32
     /// (S 00574f10; a mod's kinds in the fight's record tail, <see cref="Fight.KindsTail"/>). The current counts are not stored:
     /// the post-load pass recounts them.
+    /// [decision: closed — format]
     /// </summary>
     internal void Save(SaveWriter w, bool checksum = false)
     {
@@ -189,6 +192,7 @@ public sealed partial class FightSoldierList
     /// <summary>
     /// <c>FightSoldierList::Load</c> S 00576810: the soldier references; below v2 one int read and discarded; the gathering slot;
     /// <c>everAddedByKind</c> from v1. The counts by kind start at 0 and are recounted in the military's relink.
+    /// [decision: closed — format]
     /// </summary>
     internal void Load(SaveReader r)
     {
@@ -217,6 +221,7 @@ public sealed partial class FightGroup
     /// <summary>
     /// <c>FightGroup::Store</c> S 00573230: tag <c>Military FightGroup</c> v1, unique, the fight reference, the cell, the target
     /// soldier reference, the member references (<c>Soldiers Container</c>), i32 side, i32 kind.
+    /// [decision: closed — format]
     /// </summary>
     internal void Save(SaveWriter w, ulong? next = null)
     {
@@ -234,6 +239,7 @@ public sealed partial class FightGroup
     /// <summary>
     /// The load of a fight group (the reader of <c>FightGroup::Store</c> S 00573230): the record, then the group made with its
     /// fight, which the fight list just read must hold (a group never outlives its fight); a group without one is dropped.
+    /// [decision: closed — format]
     /// </summary>
     internal static FightGroup? Load(SaveReader r, Func<EntityId, Fight?> fightById, SaveLoad load)
     {

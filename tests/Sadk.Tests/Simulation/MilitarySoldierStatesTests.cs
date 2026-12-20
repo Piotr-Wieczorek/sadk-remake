@@ -33,6 +33,31 @@ public sealed class MilitarySoldierStatesTests(ITestOutputHelper output)
             table.States);
     }
 
+    [Fact]
+    public void AModsCodePairsTwoSoldiersAndDissolvesThePairThroughTheGarrisons()
+    {
+        // the garrisons' opened links: MilitaryLink_LinkSoldierPair S 0053d270, MilitaryLink_UnlinkSoldierPair S 0053d290,
+        // Soldier::UnlinkOrderAndPairing S 006588d0; the stored soldiers of a building's stock
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        var garrisons = world.System<MilitarySystem>().Garrisons;
+        var castle = world.System<Core.Game.Village.VillageSystem>().Buildings.First(b => b.Owner == 0);
+        var good = world.Registry!.Get(Sadk.Engine.Content.BaseKinds.Good, "good_soldierHalberd0");
+        var settlers = world.System<SettlerSystem>();
+        var a = Assert.IsAssignableFrom<Soldier>(settlers.CreateSettler(0, castle.Entrance, good, false));
+        var b = Assert.IsAssignableFrom<Soldier>(settlers.CreateSettler(0, castle.Entrance, good, false));
+        Garrisons.LinkPair(a, b);
+        Assert.Equal((b.Id, a.Id), (a.PairedSoldier, b.PairedSoldier));
+        garrisons.UnlinkPair(a, b);
+        Assert.Equal((EntityId.None, EntityId.None), (a.PairedSoldier, b.PairedSoldier));
+        Garrisons.LinkPair(a, b);
+        garrisons.UnlinkOrderAndPairing(a);
+        Assert.False(a.PairedSoldier.IsValid || b.PairedSoldier.IsValid);
+        int before = Garrisons.StoredSoldiers(castle);
+        castle.OutputStock.AddEntry(good, 2);
+        Assert.Equal(before + 2, Garrisons.StoredSoldiers(castle));
+    }
+
     [Heavy]
     [Fact]
     public void AModsStateIsEnteredKeptBySavesAndLeft()

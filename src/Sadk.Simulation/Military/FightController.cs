@@ -45,6 +45,7 @@ public sealed class FightController : MilitaryPart
     /// <summary>
     /// The fights' pass of <c>NMilitary::System::Update</c> S 0056ffb0: in creation order, each updated
     /// (<see cref="UpdateFight"/>), then deleted when inactive.
+    /// [decision: closed — a step of the military's tick; a fight's decisions are military.fight's]
     /// </summary>
     internal void UpdateFights()
     {
@@ -118,6 +119,7 @@ public sealed class FightController : MilitaryPart
     /// remaining soldiers are unlinked (the soldier lists' destructors); then the ships, last first
     /// (<see cref="IMilitaryNavy.FightDeleted"/>). The remake's <see cref="FightEnded"/> (its target and outcome read as the
     /// deletion begins, <see cref="OutcomeOf"/>) goes right before the fight's <see cref="EntityRemoved"/>.
+    /// [decision: closed — a step of the fights' pass, after the fight's end (FightEnded); a fight ends by its phase]
     /// </summary>
     void DeleteFight(Fight f)
     {
@@ -164,6 +166,7 @@ public sealed class FightController : MilitaryPart
     /// <c>Fight::GetPhase</c> S 005708a0 with the target building given: the original reads the target through its reference's
     /// cached pointer (<c>Generic_GetDword18</c>), so a building inside its own destructor still counts; the remake has already
     /// taken it out of the village's index then (<see cref="ReleaseTargetBuilding"/>).
+    /// [decision: closed — the phase test of the fight's deletion with its dying target; a fight's phase is OutcomeOf and Fight's state]
     /// </summary>
     static FightPhase PhaseWith(Fight f, Building? target)
     {
@@ -189,6 +192,7 @@ public sealed class FightController : MilitaryPart
     /// player in peace time while the phase is Fighting sets ending with the end countdown 0; ending, at countdown 0 every
     /// attacker is flagged and the countdown goes down (not below −1, not while the cinematic flag is set); last the assignment
     /// pass when dirty and started.
+    /// [decision: closed — a step of the fights' pass; a fight's decisions are military.fight's]
     /// </summary>
     void UpdateFight(Fight f)
     {
@@ -231,7 +235,7 @@ public sealed class FightController : MilitaryPart
     /// <summary>
     /// <c>Fight::ReleaseAttackers</c> S 005714a0: every attacker retreats (<see cref="Retreat"/>).
     /// </summary>
-    void ReleaseAttackers(Fight f)
+    public void ReleaseAttackers(Fight f)
     {
         foreach (var id in f.Sides[0].SoldierList)
             if (SoldierById(id) is { } s) Retreat(s);
@@ -473,6 +477,7 @@ public sealed class FightController : MilitaryPart
 
     /// <summary>
     /// <c>FightGroupList::RemoveById</c> S 00574570 with the group's destructor: members, target and fight unlinked.
+    /// [decision: closed — a step of the fight's deletion and of RemoveDeadGroups]
     /// </summary>
     void DeleteGroup(FightGroup g)
     {
@@ -707,6 +712,7 @@ public sealed class FightController : MilitaryPart
 
     /// <summary>
     /// <c>FightGroupList::Update</c> S 005744c0: groups whose target is gone or that have no member are deleted.
+    /// [decision: closed — a step of the military's tick]
     /// </summary>
     internal void RemoveDeadGroups()
     {

@@ -21,13 +21,41 @@ namespace Core.Game.Village;
 public sealed partial class VillageSystem
 {
     /// <summary>
-    /// What the mine food rule asks of the owner: the player kind (<c>Player+0x08</c>, 1 = computer), the match's
-    /// start-resources level (<c>Player+0xec</c>) and the sacrifice flag 7.
+    /// The owner's answers for the building's food as a mine (<see cref="MineOwner"/>): whether the owner's mines need food
+    /// (<see cref="Player.MinesNeedFood"/>, <c>players.startLevel</c>; false for no player) and whether the mine must eat
+    /// (<c>production.mustEat</c>, <see cref="IMustEatRule"/>, with the owner's sacrifice flag 7). The rule is asked only while
+    /// a mod layers it and only for a mine; else the answer is the original's <see cref="CoreGameMustEat.Original"/>.
     /// </summary>
     public MineOwner MineOwnerOf(Building b)
     {
-        var p = PlayerTable.IsSlot(b.Owner) ? World.System<PlayerTable>()[b.Owner] : null;
-        return new MineOwner(p is null ? 0 : (int)p.Kind, p?.State ?? 0, Sacrifices?.MinerNeedNoFoodFlag(b.Owner) ?? 0);
+        bool needFood = PlayerTable.IsSlot(b.Owner) && World.System<PlayerTable>()[b.Owner].MinesNeedFood;
+        int flag = Sacrifices?.MinerNeedNoFoodFlag(b.Owner) ?? 0;
+        var d = b.Definition;
+        bool mustEat = MustEatRule is { } rule && WorkOf(d).IsMine(d)
+            ? rule.MustEat(new MustEatQuery(b, d, b.Owner, needFood, flag))
+            : CoreGameMustEat.Original(needFood, flag);
+        return new MineOwner(needFood, mustEat);
+    }
+
+    IMustEatRule? mustEatRule;
+    bool mustEatResolved;
+
+    /// <summary>
+    /// The match's <c>production.mustEat</c> while a mod layers it (<see cref="IMustEatRule"/>), null with core.game's alone
+    /// (the village computes the original's answer then).
+    /// </summary>
+    public IMustEatRule? MustEatRule
+    {
+        get
+        {
+            if (!mustEatResolved)
+            {
+                var slot = World.Rules.Slot<IMustEatRule>();
+                mustEatRule = slot.IsBase ? null : slot.Top;
+                mustEatResolved = true;
+            }
+            return mustEatRule;
+        }
     }
 
     /// <summary>
@@ -169,7 +197,7 @@ public sealed partial class VillageSystem
     /// linked cell (<see cref="GroundResources.ConsumeAnyResourceAt"/>): true when the cell had a type and is not empty
     /// afterwards (1000 never runs out); a cell of amount <c>n</c> gives <c>min(n, 8) − 1</c> products.
     /// </summary>
-    internal bool ConsumeFieldResource(Building b)
+    public bool ConsumeFieldResource(Building b)
     {
         var map = World.System<MapSystem>();
         return map.InMap(b.FieldConnection) && map.ConsumeAnyResourceAt(b.FieldConnection);

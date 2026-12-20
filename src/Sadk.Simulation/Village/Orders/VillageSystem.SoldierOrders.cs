@@ -67,6 +67,7 @@ public sealed partial class VillageSystem
     /// the tribe's soldiers of the
     /// good's kind. Into <paramref name="into"/>, emptied first: a list of the caller's own, which it keeps between calls (the
     /// orders ask every tick).
+    /// [decision: closed — a step of the soldier supplier search under FindSupplierOriginal, which a mod calls]
     /// </summary>
     void AcceptableSoldierGoods(List<RegistryEntry> into, RegistryEntry? tribe, RegistryEntry good, OrderCategory category)
     {
@@ -89,6 +90,7 @@ public sealed partial class VillageSystem
     }
 
     // the tribe's soldiers of a kind, level 0 up to its maximum (SoldierLevelRange S 005703d0, ascending)
+    // [decision: closed — a step of the soldier supplier search under FindSupplierOriginal, which a mod calls]
     static void AddSoldiersOfKind(List<RegistryEntry> into, MilitaryConfigDef config, RegistryEntry tribe, int kind)
     {
         int max = SoldierTable.GetMaxSoldierLevel(config, tribe, kind);
@@ -106,6 +108,7 @@ public sealed partial class VillageSystem
     /// holding an acceptable good (a replacement's, <see cref="OrderCategory.Replacement"/>, the original's 5, also a healthy
     /// one), a replacement's then rejected unless the flag path cost is below <c>mi_setHealthExchangeDistance</c>; a store's the
     /// nearest barracks holding the good whose good flag is off.
+    /// [decision: closed — the soldier branch of FindSupplierOriginal, which a mod calls]
     /// </summary>
     Building? FindSoldierSupplier(int player, RegistryEntry good, MapPos pos, OrderCategory category)
     {
@@ -157,6 +160,7 @@ public sealed partial class VillageSystem
     /// taken from the stock (<c>ConsumeSettlerGood</c>), the soldier made at the entrance (state 1, not leaving) and given the
     /// highest remembered value when the stock now holds fewer units than values (<c>TakeSettlerValue</c> S 00564c90, through
     /// <c>Livepoints::Damage</c>).
+    /// [decision: closed — the soldier branch of SpawnSettlerForOrderOriginal, which a mod calls; a stocked soldier is released by SpawnStockedSoldier]
     /// </summary>
     EntityId SpawnSoldierForOrder(Building supplier, SettlerOrder order, int kind)
     {
@@ -187,6 +191,7 @@ public sealed partial class VillageSystem
     }
 
     // SettlerSpawn::TakeSettlerValue S 00564c90
+    // [decision: closed — one side of the stocked soldiers' remembered values, under SpawnStockedSoldier]
     static int TakeSettlerValue(Building b, Soldier s)
     {
         if (!b.WoundedMemory.TryGetValue(s.Profession, out var values) || b.OutputStock.GetCount(s.Profession) >= values.Count) return s.HitPoints;
@@ -201,6 +206,7 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// <c>SettlerSpawn::RememberSettlerValue</c> S 00564c40: a soldier entering below its health has its life points remembered.
+    /// [decision: closed — one side of the stocked soldiers' remembered values, under the store's intake]
     /// </summary>
     static void RememberSoldierValue(Building b, Soldier s)
     {
@@ -212,6 +218,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// The healing of <c>SettlerSpawn::Update</c> S 00564780: past <c>mi_setRegenerationRate</c> every remembered value grows by one,
     /// a value reaching the good's health is forgotten, and the timer restarts.
+    /// [decision: closed — a step of the settler spawn's update in the village's tick]
     /// </summary>
     void HealStoredSoldiers(Building b)
     {
@@ -248,7 +255,7 @@ public sealed partial class VillageSystem
     /// first accumulates its load weight (<c>(1 / A²) / open orders</c>, skipped while A is −1, S 00568910); the highest weight
     /// wins (strictly), and its weight is reset to 0.
     /// </summary>
-    internal SettlerOrder? SelectPromotionOrderOriginal(IReadOnlyList<SettlerOrder> candidates, Flag node, OrderCategory category)
+    public SettlerOrder? SelectPromotionOrderOriginal(IReadOnlyList<SettlerOrder> candidates, Flag node, OrderCategory category)
     {
         int zone = category.PromotionZone;
         SettlerOrder? best = null;
@@ -271,6 +278,7 @@ public sealed partial class VillageSystem
     /// (<see cref="OrderCategory.ReleasesUnsupplied"/>, the original's 4) only: an order is selected for the node and, when its
     /// building's cooldown is 0, the waiting wrong-kind soldier (<c>order+0x100</c>) is released (<c>Military::ReleaseSoldier</c>
     /// S 0055fc40, cooldown 10).
+    /// [decision: closed — a step of the order system's tick, for a category that releases the unsupplied]
     /// </summary>
     void ReleaseUnsuppliedExchange(OrderEntry entry, Flag node, OrderCategory category)
     {
@@ -282,7 +290,7 @@ public sealed partial class VillageSystem
     /// <c>Soldiers::CountPresentSoldiers</c> above 0 (<c>Building::IsOccupied</c> S 0055c400): a garrison soldier stands in the
     /// building.
     /// </summary>
-    bool HasPresentSoldier(Building b)
+    public bool HasPresentSoldier(Building b)
     {
         if (MilitarySys is not { } military) return false;
         // by index: the buildings' render inputs ask after every tick (no closure, no enumerator)
@@ -295,7 +303,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>Player_CountStockedSoldiersOfClass</c> S 005324d0: the player's stock of the kind's soldier goods over all levels.
     /// </summary>
-    int CountStockedSoldiersOfKind(int player, int kind)
+    public int CountStockedSoldiersOfKind(int player, int kind)
     {
         if (!PlayerTable.IsSlot(player) || World.System<PlayerTable>()[player] is not { Tribe: { } tribe } p) return 0;
         int total = 0;

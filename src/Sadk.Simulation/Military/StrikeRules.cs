@@ -47,6 +47,7 @@ public sealed class StrikeRules : MilitaryPart
 
     /// <summary>
     /// <c>NMovie::Fight::Start</c> S 007798d0: duration, threshold, one draw <c>% 100</c>, the hit flag, the timer (kind 4).
+    /// [decision: closed — a step of the fight movie, one call per fighting soldier per strike; the hit is military.strike's]
     /// </summary>
     internal void StartStrike(Soldier s)
     {
@@ -68,6 +69,7 @@ public sealed class StrikeRules : MilitaryPart
     /// <c>NMovie::Fight::TryApplyStrike</c> S 00779980: a hit time of the good in <c>(from, to]</c> fires: a sword soldier with the
     /// hit flag and an opponent deals its strike value (<see cref="TakeDamage"/>, the strike event at its figure); a bow shoots
     /// at its opponent (<see cref="ProjectileList.Shoot"/>), the projectile unlinked at once when the hit flag is clear.
+    /// [decision: closed — a step of the fight movie, one call per fighting soldier per tick; the hit is military.strike's]
     /// </summary>
     internal void TryApplyStrike(Soldier s, float from, float to)
     {
@@ -231,16 +233,23 @@ public sealed class StrikeRules : MilitaryPart
     /// <summary>
     /// <c>Soldier::TakeDamage</c> S 00659260: armor <c>trunc(armor × factor + 0.5)</c>, the damage of the world's
     /// <c>military.strike</c> rule taken (the original's <c>max(1, value − armor)</c>; not while the cinematic flag is set);
-    /// below 1 life point afterwards the attacker's player is credited a kill
-    /// (<see cref="StatisticsSystem.AddKill"/>, whatever the soldier's life points before, so an overkill counts again) and the
-    /// fight state is released. Returns the net damage.
+    /// below 1 life point afterwards the fight state is released and, when the hit took the soldier's last life point, the
+    /// attacker's player is credited a kill (<see cref="StatisticsSystem.AddKill"/>). Returns the net damage.
+    /// <para>
+    /// [original-bug] S 00659260: the original credits the kill for every hit that leaves the soldier below 1 life point, a hit
+    /// on a soldier that is down already too. A fallen soldier lets the projectiles flying at it go only in its own update
+    /// (<c>Soldier::Update</c> S 0065a130 → <c>ReleaseHomeAndProjectiles</c> S 00659400), and <c>MilitaryProjectile::Update</c>
+    /// S 00572fa0 lands a settler projectile without asking its target's life points: a second arrow landing in the same
+    /// projectile pass, or an arrow landing before the update of a soldier a sword felled, counts the fall again in the kill
+    /// statistics. core.game credits it once.
+    /// </para>
     /// </summary>
     [ModApi]
     public int TakeDamage(Soldier victim, int attackerPlayer, int value) => TakeDamage(victim, attackerPlayer, value, EntityId.None);
 
     /// <summary>
     /// <see cref="TakeDamage(Soldier, int, int)"/> by <paramref name="attacker"/> (the striking soldier or the projectile's
-    /// source): a fall is announced as <see cref="SoldierKilled"/> at the credit, made while wanted.
+    /// source): a fall is announced as <see cref="SoldierKilled"/> at the credit, once per fall, made while wanted.
     /// </summary>
     [ModApi(Since = "0.4")]
     public int TakeDamage(Soldier victim, int attackerPlayer, int value, EntityId attacker)
@@ -252,9 +261,13 @@ public sealed class StrikeRules : MilitaryPart
         LifeChanged(victim);
         if (victim.HitPoints < 1)
         {
-            if (PlayerTable.IsSlot(attackerPlayer) && World.TryGetSystem<StatisticsSystem>(out var stats)) stats.AddKill(attackerPlayer);
-            if (World.Wants<SoldierKilled>())
-                World.Emit(new SoldierKilled(victim.Id, victim.Player, victim.Profession, attacker, attackerPlayer, fallen));
+            // a soldier down already is not credited again (the original's double count, S 00659260)
+            if (!fallen)
+            {
+                if (PlayerTable.IsSlot(attackerPlayer) && World.TryGetSystem<StatisticsSystem>(out var stats)) stats.AddKill(attackerPlayer);
+                if (World.Wants<SoldierKilled>())
+                    World.Emit(new SoldierKilled(victim.Id, victim.Player, victim.Profession, attacker, attackerPlayer));
+            }
             if (victim.FightState.IsInFight) FightController.ReleaseAll(victim);
         }
         return net;

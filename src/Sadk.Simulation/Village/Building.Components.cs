@@ -83,6 +83,7 @@ public sealed partial class Building
 
     /// <summary>
     /// <c>Workers::AddWorker</c> S 0055b420: the first empty slot, the count up; nothing with all ten taken.
+    /// [decision: closed — one side of the worker link; VillageSystem.LinkWorker sets both]
     /// </summary>
     internal bool AddWorker(EntityId settler)
     {
@@ -104,6 +105,7 @@ public sealed partial class Building
     /// S 0055b6f0 closes the holes, so a loaded or resynced game answered differently from the uninterrupted one. Compact
     /// slots keep the workers' order, so save and checksum, which write the occupied slots in order, are unchanged.
     /// </para>
+    /// [decision: closed — one side of the worker link; VillageSystem.UnlinkWorker clears both]
     /// </summary>
     internal bool RemoveWorker(EntityId settler)
     {

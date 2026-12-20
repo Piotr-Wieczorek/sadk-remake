@@ -53,6 +53,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// The ordering component's update (S 00563f40) for a <c>depot</c> or <c>casern</c> type: once the building's own
     /// construction is done, when <c>(tick + unique id) mod 30 == 0</c>, <see cref="KeepStock"/>.
+    /// [decision: closed — a step of Building::Update in the village's tick; the keeping itself is KeepStock]
     /// </summary>
     void UpdateStockKeeping(Building b)
     {

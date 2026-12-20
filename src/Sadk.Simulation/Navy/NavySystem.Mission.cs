@@ -101,7 +101,7 @@ public sealed partial class NavySystem
     /// <c>NavyLink_UnlinkMilitaryRoute</c> S 0053c100: the ship out of the route's list first, then the route cleared, then a mission
     /// still active finished (the reverse of <see cref="SeaRoutes.UnlinkMovementRoute"/>).
     /// </summary>
-    void UnlinkMilitaryRoute(ShipRoute r, Ship s)
+    public void UnlinkMilitaryRoute(ShipRoute r, Ship s)
     {
         RemoveRouteShip(r, s);
         ClearRoute(s);

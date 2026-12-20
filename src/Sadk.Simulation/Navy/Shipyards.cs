@@ -115,6 +115,7 @@ public sealed class Shipyards(NavySystem navy) : NavyPart(navy)
 
     // NavyLink_UnlinkShipConstructor S 0053c360: the ship construction's constructor reference (+8) and the builder's ship
     // reference (+0x120) cleared
+    // [decision: closed — one side of the construction link; UnlinkShipConstructor(builder) unlinks both and is open]
     static void UnlinkShipConstructor(Ship s, Constructor builder)
     {
         s.Constructor = EntityId.None;

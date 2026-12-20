@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Logic;
 using Sadk.Engine.Simulation;
 
@@ -9,6 +10,7 @@ namespace Core.Game.Village.Kernels;
 /// ticks. Its readers are the "no resources found" messages of mines and gatherers (below 0.5, <see cref="Get"/>) and the
 /// statistics screen.
 /// </summary>
+[ModApi(Since = "0.4")]
 public sealed partial class ProductivityTable
 {
     /// <summary>

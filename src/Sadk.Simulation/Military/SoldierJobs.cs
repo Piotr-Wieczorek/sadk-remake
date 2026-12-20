@@ -187,6 +187,7 @@ public sealed class SoldierJobs : MilitaryPart
     /// <summary>
     /// <c>Soldier::OnEnterBuilding</c> S 00659300: a fight state still held is released; with an order building (the newcomer of
     /// an exchange) the paired old soldier is unlinked from the entered building and this one linked instead.
+    /// [decision: closed — the soldier's side of entering a building, a step of its movie; the states are military.soldierJobs']
     /// </summary>
     internal void OnSoldierEnteredBuilding(Soldier s, EntityId building)
     {

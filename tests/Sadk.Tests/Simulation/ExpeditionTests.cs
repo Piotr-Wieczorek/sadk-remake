@@ -40,6 +40,28 @@ public sealed class ExpeditionTests(ITestOutputHelper output)
         return new Run(world, world.System<NavySystem>(), world.System<StreetNetSystem>());
     }
 
+    [Fact]
+    public void AModsCodeAsksTheNavysOpenedQueriesAndPutsAShipOnAndOffARoute()
+    {
+        // the navy's opened operations: Movement::GetSpeed S 005b93b0, the free water test of the editor's ships, HarborExit::IsValid
+        // S 005bbf40, NavyShipRoute::AddMovementRef S 005b73a0 and RemoveMovementRef S 005b73d0
+        if (Open() is not { } run) return;
+        run.Step();
+        var navy = run.Navy;
+        var home = navy.HarbourById(HomeHarbour)!;
+        var route = navy.RouteById(Route)!;
+        var exit = home.Exits[0];
+        Assert.True(navy.IsValidExit(exit));
+        Assert.True(navy.CanLieAt(exit.Cell));
+        var ship = navy.CreateShip(0, exit.Cell);
+        Assert.False(navy.CanLieAt(exit.Cell));
+        Assert.True(navy.Navigation.Speed(ship) > 0);
+        navy.SeaRoutes.AddRouteShip(route, ship);
+        Assert.Contains(ship.Id, route.Ships);
+        navy.SeaRoutes.RemoveRouteShip(route, ship);
+        Assert.DoesNotContain(ship.Id, route.Ships);
+    }
+
     [Heavy]
     [Fact]
     public void AnExpeditionLandsAndPlacesItsBuilding()

@@ -362,6 +362,7 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
 
     // ── The mission's calls into the parts (NavySystem.Mission.cs: the NavyLink_*Military* functions and S 005b9f30) ─────
 
+    // [decision: closed — the mission's door to SeaRoutes.AddRouteShip, which is open]
     void AddRouteShip(ShipRoute r, Ship s) => SeaRoutes.AddRouteShip(r, s);
 
     void RemoveRouteShip(ShipRoute r, Ship s) => SeaRoutes.RemoveRouteShip(r, s);

@@ -236,6 +236,7 @@ public sealed partial class FightSoldierList
 
     /// <summary>
     /// <c>FightSoldierList::Add</c> S 00576710: the soldier appended, its kind counted now and ever.
+    /// [decision: closed — one side of the fight link; LinkToFight sets both]
     /// </summary>
     internal void Add(EntityId soldier, int kind)
     {

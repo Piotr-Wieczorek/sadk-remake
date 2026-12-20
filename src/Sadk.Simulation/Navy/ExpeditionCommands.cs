@@ -78,6 +78,7 @@ static class RouteCommandChecks
     /// <summary>
     /// The route exists (<c>no-such-route</c>) and the player the command names is its sender (<c>not-the-sender</c>): a player
     /// orders only its own ships ([original-bug] S 00781ad0, S 00781b70, S 00781c10, <see cref="AssignShipToRoute"/>).
+    /// [decision: closed — the shared validation of the route commands; a mod wraps a command by its handler]
     /// </summary>
     public static CommandResult Route(CommandContext ctx, long route, int player)
     {

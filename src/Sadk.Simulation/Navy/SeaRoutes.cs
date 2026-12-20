@@ -135,6 +135,7 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
 
     /// <summary>
     /// The street net removed a sea street (<c>NNet::Street::dtor</c> S 00669210, its last step: the ship route unlinked).
+    /// [decision: closed — the street net's removal of a sea street (IStreetNetHooks), a step of RemoveStreet]
     /// </summary>
     internal void SeaStreetRemoved(Street street)
     {
@@ -146,7 +147,7 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
     /// <c>NavyShipRoute::AddMovementRef</c> S 005b73a0: the ship appended to the route's list; with no street the sea street is
     /// updated.
     /// </summary>
-    internal void AddRouteShip(ShipRoute r, Ship s)
+    public void AddRouteShip(ShipRoute r, Ship s)
     {
         r.Ships.Add(s.Id);
         if (!r.Street.IsValid) UpdateSeaStreet(r);
@@ -155,7 +156,7 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
     /// <summary>
     /// <c>NavyShipRoute::RemoveMovementRef</c> S 005b73d0: the ship taken out of the list; with a street the sea street is updated.
     /// </summary>
-    internal void RemoveRouteShip(ShipRoute r, Ship s)
+    public void RemoveRouteShip(ShipRoute r, Ship s)
     {
         r.Ships.Remove(s.Id);
         if (r.Street.IsValid) UpdateSeaStreet(r);
@@ -190,7 +191,7 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
     /// <c>NavyLink_UnlinkExpeditionRoute</c> S 0053c040: <see cref="RemoveRouteShip"/>, <see cref="ShipNavigation.ClearRoute"/>, then
     /// the expedition released and deactivated.
     /// </summary>
-    internal void UnlinkExpeditionRoute(ShipRoute r, Ship s)
+    public void UnlinkExpeditionRoute(ShipRoute r, Ship s)
     {
         RemoveRouteShip(r, s);
         Navigation.ClearRoute(s);
@@ -201,7 +202,7 @@ public sealed class SeaRoutes(NavySystem navy) : NavyPart(navy)
     /// <c>NavyShipRoute::UnlinkMovementsOfPlayer</c> S 005b7050: over a copy of the list, every ship of the player taken off the route
     /// (an active expedition through <see cref="UnlinkExpeditionRoute"/>, others through <see cref="UnlinkMovementRoute"/>).
     /// </summary>
-    internal void UnlinkMovementsOfPlayer(ShipRoute r, int player)
+    public void UnlinkMovementsOfPlayer(ShipRoute r, int player)
     {
         foreach (var id in r.Ships.ToArray())
         {

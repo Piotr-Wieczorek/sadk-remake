@@ -228,6 +228,7 @@ public sealed class WareRequests : IWareRequests
 
     // one element of ClearAll / CancelAllRequestsOfGood: with a package NeedSystem::ReleasePackageAndRemoveNeed S 00651b00, else
     // NeedSystem::RemoveUnassignedNeed S 00651a30; then the element erased
+    // [decision: closed — a step of the list's removals (Remove, RemoveAllOf, ClearAll), which keep the original's order]
     void RemoveAt(int index)
     {
         var r = requests[index];

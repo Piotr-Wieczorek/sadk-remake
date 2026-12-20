@@ -109,4 +109,42 @@ public sealed class SacrificeCheckTests
         Assert.Equal(VillageSacrifice.Running, flame.Sacrifice.State);
         Assert.Single(sacrifices.RunningOf(0));
     }
+
+    /// <summary>
+    /// The effects' operations a mod's effect calls (S 0065ffc0, S 00660020) and the end of a running sacrifice
+    /// (S 006620a0): goods into the building, the map explored, the sacrifice removed as its expiry removes it.
+    /// </summary>
+    [Fact]
+    public void AModsCodeGivesGoodsRevealsAndEndsARunningSacrifice()
+    {
+        if (!MatchKit.Available) return;
+        var map = MatchKit.Map("MP_2P_steinfjord");
+        var world = MatchKit.Build(map, MatchKit.WithoutComputers(map), MatchKit.Catalog(SimulationSource.Of("test", typeof(FreeSacrifices))));
+        world.TakeEvents();
+        var sacrifices = world.System<SacrificeSystem>();
+        var flame = SacrificeTests.PlaceFlame(world, 0);
+        var fish = world.Registry!.Get(BaseKinds.Sacrifice, "sacrifice_GE_fishScots");
+        Assert.True(world.Execute(new OrderSacrifice(flame.Id.Value, fish.OriginalId!.Value), 0).Accepted);
+        world.BeginTick();
+        world.UpdateSystems();
+        var running = sacrifices.ActiveOf(flame)!;
+        world.TakeEvents();
+
+        var plank = world.Registry.Get(BaseKinds.Good, "plank");
+        int before = flame.OutputStock.GetCount(plank);
+        sacrifices.GiveGoods(running, plank, 3);
+        Assert.Equal(before + 3, flame.OutputStock.GetCount(plank));
+        var mapSystem = world.System<Core.Game.Map.MapSystem>();
+        int Explored() => Enumerable.Range(0, mapSystem.Width * mapSystem.Height)
+            .Count(i => mapSystem.IsExplored(new MapPos(i % mapSystem.Width, i / mapSystem.Width), 0));
+        int unexplored = Explored();
+        sacrifices.RevealMap(running);
+        Assert.True(Explored() > unexplored);
+
+        sacrifices.RemoveSacrifice(running);
+        Assert.Empty(sacrifices.RunningOf(0));
+        Assert.Equal(VillageSacrifice.Spent, flame.Sacrifice.State);
+        Assert.Contains(world.TakeEvents(), e => e is SacrificeState { State: SacrificeStateKind.Removed } s && s.Sacrifice == running.Id);
+        Assert.Contains(sacrifices.CooldownsOf(0), c => ReferenceEquals(c.Item1, fish));
+    }
 }

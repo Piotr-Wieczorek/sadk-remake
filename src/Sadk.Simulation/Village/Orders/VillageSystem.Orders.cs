@@ -191,7 +191,7 @@ public sealed partial class VillageSystem
     /// flag; the slot building's entrance flag; the flag of the linked ship's harbour (ship +0x24 → +0x60 → harbour +0x38); null
     /// when none resolves.
     /// </summary>
-    Flag? TargetFlag(SettlerOrder o)
+    public Flag? TargetFlag(SettlerOrder o)
     {
         if (!World.TryGetSystem<StreetNetSystem>(out var net)) return null;
         if (o.Flag.IsValid) return net.FlagById(o.Flag);
@@ -216,6 +216,7 @@ public sealed partial class VillageSystem
     /// an order's mark set is announced as <see cref="OrderUnserved"/>, cleared at the first visit that finds a supplier as
     /// <see cref="OrderSupplierFound"/>, each made while wanted; while the node's orders are all marked, or none is, a visit
     /// tests the node's summary and walks no order.
+    /// [decision: closed — the order system's tick; its decisions are the piece village.orders (ISettlerOrders)]
     /// </summary>
     void UpdateOrders()
     {
@@ -364,7 +365,7 @@ public sealed partial class VillageSystem
     /// greater; S 00652ab0, S 00651330); the others (the original's 0, 4, 5 and 6), the oldest order (smallest tick) whose target
     /// flag is in the node's goods network, the earlier on a tie.
     /// </summary>
-    internal SettlerOrder? SelectOrderOriginal(IReadOnlyList<SettlerOrder> candidates, RegistryEntry good, Flag node, OrderCategory category)
+    public SettlerOrder? SelectOrderOriginal(IReadOnlyList<SettlerOrder> candidates, RegistryEntry good, Flag node, OrderCategory category)
     {
         SettlerOrder? best = null;
         int bestScore = 0;
@@ -413,7 +414,7 @@ public sealed partial class VillageSystem
     /// The base game's supplier search (<see cref="SettlerOrderService.FindSupplier"/>), S 00562280 as
     /// <see cref="FindSupplierBuilding"/> describes it.
     /// </summary>
-    internal Building? FindSupplierOriginal(int player, RegistryEntry good, MapPos pos, OrderCategory category)
+    public Building? FindSupplierOriginal(int player, RegistryEntry good, MapPos pos, OrderCategory category)
     {
         if (good.Definition is not GoodDef def) return null;
         if (IsSoldierGood(good)) return FindSoldierSupplier(player, good, pos, category);
@@ -510,7 +511,7 @@ public sealed partial class VillageSystem
     /// output stock holds it; otherwise <c>SettlerSpawn::CanSupplyGood</c> S 005643c0 (the
     /// output stock holds it or can afford its cost list, an empty list always). Soldier goods come with the military.
     /// </summary>
-    internal bool CanBuildingSupplyOriginal(Building b, RegistryEntry good, OrderCategory category)
+    public bool CanBuildingSupplyOriginal(Building b, RegistryEntry good, OrderCategory category)
     {
         if (b.SpawnCooldown != 0) return false;
         if (IsSoldierGood(good))
@@ -532,7 +533,7 @@ public sealed partial class VillageSystem
     /// S 00564e00 on the supplier: the good taken from its output stock (<see cref="ConsumeSettlerGood"/>), then the settler
     /// made at its entrance for its owner, leaving the building (carriers and soldiers have creators of their own).
     /// </summary>
-    internal EntityId SpawnSettlerForOrderOriginal(Building supplier, SettlerOrder order)
+    public EntityId SpawnSettlerForOrderOriginal(Building supplier, SettlerOrder order)
     {
         if ((!CategoryOf(order).Restock || ReferenceEquals(SecondCarrierOf(supplier.Owner), order.Good)) && IsSoldierGood(order.Good))
             return SpawnSoldierForOrder(supplier, order, ((GoodDef)order.Good.Definition!).Soldier.Kind);
@@ -550,6 +551,7 @@ public sealed partial class VillageSystem
     /// <c>SettlerSpawn::ConsumeSettlerGood</c> S 00564360: unless the spawn is busy, the cooldown is set to 10 and one unit of
     /// the good leaves the output stock; a stock without the good first exchanges its cost list for one
     /// (<c>Stock::ExchangeCostForGood</c>).
+    /// [decision: closed — a step of the settler's release (SpawnSettlerForOrderOriginal, SpawnStockedSoldier), which a mod calls]
     /// </summary>
     void ConsumeSettlerGood(Building b, RegistryEntry good)
     {
@@ -566,7 +568,7 @@ public sealed partial class VillageSystem
     /// original's 3), the building becomes the settler's destination;
     /// otherwise by settler type, a worker joins the building's worker slots, a builder is bound to the site.
     /// </summary>
-    internal void LinkSettlerToDestinationOriginal(EntityId settler, SettlerOrder order)
+    public void LinkSettlerToDestinationOriginal(EntityId settler, SettlerOrder order)
     {
         if (!settler.IsValid) return;
         if (order.SoldierSlot >= 0)

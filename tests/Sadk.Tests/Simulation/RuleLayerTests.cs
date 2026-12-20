@@ -287,6 +287,7 @@ public sealed class RuleLayerTests
         "players.hostility=core.game:Core.Game.CoreGameHostility",
         "players.lowStock=core.game:Core.Game.CoreGameLowStock",
         "players.startLevel=core.game:Core.Game.CoreGameStartLevel",
+        "production.mustEat=core.game:Core.Game.Village.CoreGameMustEat",
         "production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount>rulelayers:RuleLayers.DoubleHarvest",
         "resources.depositGrowth=core.game:Core.Game.Entities.CoreGameDepositGrowth",
         "sacrifice.abort=core.game:Core.Game.Sacrifices.CoreGameSacrificeAbort",

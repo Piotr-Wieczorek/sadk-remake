@@ -9,6 +9,17 @@ minor while the game is 0.x (`docs/development.md` "Versions"); a member to be r
 
 ## 0.4.0
 
+**A fall credited once** (`Sadk.Engine.Simulation`, `Core.Game.Military`, docs/known-bugs.md "Bugs of the original that core.game
+fixes"; the event was added within 0.4.0).
+
+- Removed: `SoldierKilled.Overkill`, so the record's constructor changed:
+  `Sadk.Engine.Simulation.SoldierKilled.ctor(Sadk.Engine.Simulation.EntityId Victim, System.Int32 VictimPlayer, Sadk.Engine.Registry.RegistryEntry? VictimGood, Sadk.Engine.Simulation.EntityId Killer, System.Int32 KillerPlayer, System.Boolean Overkill)`
+  and `System.Boolean Sadk.Engine.Simulation.SoldierKilled.Overkill { get; init; }`. Instead: the constructor without it.
+  `StrikeRules.TakeDamage` credits a kill and announces `SoldierKilled` only for the hit that takes a soldier's last life point;
+  a hit on a soldier down already shows only as its `SoldierLifeChanged`.
+
+Release note: a soldier felled by one arrow is no longer counted as killed again by a second arrow of the same moment.
+
 **A mod's grid layers in the map file** (`Sadk.Engine.Simulation`, docs/remake/mod-api.md api-15; no line removed or changed).
 
 - Added: `IMapMove.SourceCell` and `SourceVertex` (default members: none), which the map editor's Resize answers;

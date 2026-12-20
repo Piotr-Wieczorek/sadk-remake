@@ -55,6 +55,7 @@ public static class WinConditions
 /// whether the remake changes either is an open decision.
 /// </para>
 /// </summary>
+[ModApi(Since = "0.4")]
 [SimSystem("core.game.victory", After = "core.game.chests")]
 public sealed partial class VictorySystem : SimSystem, IVictoryView
 {
@@ -217,21 +218,26 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
     /// presentation composes in its language and keeps as the message's text. Offline it never goes, whatever kind the map stores for a slot (the
     /// campaign maps C01 and C04 store a kind-3 slot).
     /// </para>
+    /// <para>
+    /// The tick asks it for every slot still playing; a mod's system that took a slot's last castle by its own means may ask it
+    /// at once. A slot outside 0..7 or one that no longer plays is left as it is.
+    /// </para>
     /// </summary>
-    void CheckPlayerEliminated(int i)
+    public void CheckPlayerEliminated(int player)
     {
-        if (!Condition.IsEliminated(Context, i)) return;
+        if (!PlayerTable.IsSlot(player) || Conditions.State[player] != VictoryConditions.Playing) return;
+        if (!Condition.IsEliminated(Context, player)) return;
         int tick = World.Tick;
-        Conditions.State[i] = VictoryConditions.Eliminated;
-        Conditions.StateTime[i] = tick;
+        Conditions.State[player] = VictoryConditions.Eliminated;
+        Conditions.StateTime[player] = tick;
         var table = World.System<PlayerTable>();
-        var p = table[i];
-        World.Emit(new PlayerDefeated(i, tick, p.Active));
+        var p = table[player];
+        World.Emit(new PlayerDefeated(player, tick, p.Active));
         if (!p.Active || !World.Setup.Network || !IsHuman(p)) return;
         foreach (var r in table.ActivePlayers)
-            if (r.Index != i && IsHuman(r) && Conditions.State[r.Index] != VictoryConditions.Eliminated)
+            if (r.Index != player && IsHuman(r) && Conditions.State[r.Index] != VictoryConditions.Eliminated)
                 World.Emit(new MessagePosted(r.Index, "!DEFEAT", 8, MapPos.None)
-                    { Args = new[] { p.Name, i.ToString(CultureInfo.InvariantCulture) }, TextFormat = DefeatLetterFormat });
+                    { Args = new[] { p.Name, player.ToString(CultureInfo.InvariantCulture) }, TextFormat = DefeatLetterFormat });
     }
 
     /// <summary>
@@ -245,6 +251,7 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
     /// <c>VictoryCond_UpdateProgress</c> S 0053a770, only for an active player: the condition's
     /// <see cref="IVictoryCondition.UpdateProgress"/> (mode 1 counts the enemies and their castles, mode 2 takes the latest
     /// territory sample, mode 3 the coin counter).
+    /// [decision: closed — a step of the victory tick; the progress is the condition's UpdateProgress, which a mod's condition overrides]
     /// </summary>
     void UpdateProgress(int i)
     {

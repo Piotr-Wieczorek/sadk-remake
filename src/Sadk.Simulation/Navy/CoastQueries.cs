@@ -51,7 +51,7 @@ public sealed class CoastQueries(NavySystem navy) : NavyPart(navy)
     /// <c>GameQuery_IsMilitaryBuildingOnContinent</c> S 00534000: the village's territory buildings (<c>NVillage::System +0x3c</c>)
     /// hold one of the player whose territory source is active and whose cell lies on the continent.
     /// </summary>
-    bool IsMilitaryBuildingOnContinent(int player, int continent)
+    public bool IsMilitaryBuildingOnContinent(int player, int continent)
     {
         if (Village is not { } village) return false;
         foreach (var b in village.TerritoryBuildings)

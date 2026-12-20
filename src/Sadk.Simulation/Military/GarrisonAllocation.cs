@@ -40,6 +40,7 @@ public sealed class GarrisonAllocation : MilitaryPart
     /// ends the process (<c>Soldiers::GetSoldierObject</c> → <c>_invalid_parameter</c>); here nobody is dismissed then
     /// (military.md §10 Q4).
     /// </para>
+    /// [decision: closed — a step of the military's tick; the wanted size is the garrison policy's]
     /// </summary>
     internal void Update()
     {

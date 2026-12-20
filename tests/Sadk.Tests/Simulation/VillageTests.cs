@@ -343,6 +343,23 @@ public sealed class VillageTests
         Assert.Equal($"remove {remains.Id.Value} Vanish", sink.Calls[^1]);
     }
 
+    [Fact]
+    public void AModsCodeReadsABuildingsPlacesAndRemovesItsRemainsAtOnce()
+    {
+        // the village's opened operations: GetEntrancePosition S 0055d1f0, the site's own type, RemoveRemains S 00558ec0
+        var run = Make();
+        var b = run.Place("bakeryNow", new MapPos(12, 12));
+        Assert.Equal(b.Entrance, VillageSystem.EntrancePosition(b));
+        Assert.Same(b.Definition, VillageSystem.OwnSiteType(b));
+        Assert.False(run.Village.HasPresentSoldier(b));
+        Assert.True(run.World.Execute(new DestroyBuilding(b.Id.Value), 0).Accepted);
+        run.World.TakeEvents();
+        var remains = Assert.Single(run.Village.AllRemains);
+        run.Village.RemoveRemains(remains);
+        Assert.Empty(run.Village.AllRemains);
+        Assert.Contains(run.World.TakeEvents(), e => e is EntityRemoved r && r.Kind == EntityKind.Remains && r.Id == remains.Id);
+    }
+
     sealed class RuinSink : Core.Game.Rendering.Buildings.IBuildingSink
     {
         public List<Core.Game.Rendering.Buildings.RemainsSpawn> Ruins { get; } = new();
@@ -515,6 +532,51 @@ public sealed class VillageTests
         miner.State = 0x23;
         run.Tick();
         Assert.False(run.Village.MineOwnerOf(mine).MustEat);
+        Assert.Empty(mine.NeedGoods);
+    }
+
+    [Fact]
+    public void AMustEatLayerLetsAMineWorkWithoutEatingTheFoodItStillAsksFor()
+    {
+        // production.mustEat asked only while layered and only for a mine: CanStartProduction S 00565bd0 and
+        // Production::Start S 005657c0 take its answer, the requests (S 00565a70) the owner's MinesNeedFood
+        var plain = Make(startResources: 1);
+        Assert.Null(plain.Village.MustEatRule);
+        var run = Make(1, 8, SimulationSource.Of("test", typeof(SimTestTypes.MinersFast)));
+        Assert.IsType<SimTestTypes.MinersFast>(run.Village.MustEatRule);
+        var mine = run.Place("coalMineNow", new MapPos(12, 12));
+        var miner = run.World.System<SettlerSystem>().CreateSettler(0, mine.Entrance, run.Good("good_miner"), false)!;
+        run.Village.LinkWorker(mine, miner.Id);
+        miner.State = 0x23;
+        Assert.Equal(new MineOwner(MinesNeedFood: true, MustEat: false), run.Village.MineOwnerOf(mine));
+        run.Tick();
+        Assert.NotEmpty(mine.NeedGoods);
+        var map = run.World.System<MapSystem>();
+        map.SetResource(HexGrid.Step(mine.Cell, 0, 2), new CellResource(3, run.Good("coal").OriginalId!.Value));
+        run.Tick(100);
+        Assert.False(mine.FieldConnection.IsNone);
+        // no food in stock: the mine starts and takes none
+        run.Village.CollectGoods(mine, run.Good("bread"));
+        Assert.True(run.Village.CanStartProduction(mine));
+        run.Village.StartProductionCycle(mine);
+        Assert.Equal(1, mine.InputStock.GetCount(run.Good("bread")));
+        // a non-mine is not asked: the bakery's owner answers the original's
+        var bakery = run.Place("bakeryNow", new MapPos(20, 20));
+        Assert.True(run.Village.MineOwnerOf(bakery).MustEat);
+    }
+
+    [Fact]
+    public void AStartLevelLayerThatFreesASlotsMinesFromFoodIsObeyedByTheMines()
+    {
+        // players.startLevel's MinesNeedFood (Player::IsStateNotDefault S 005be330) is what the mines read: slot 0's mines
+        // under Handicaps neither request nor eat food
+        var run = Make(1, 8, SimulationSource.Of("test", typeof(SimTestTypes.Handicaps)));
+        var mine = run.Place("coalMineNow", new MapPos(12, 12));
+        var miner = run.World.System<SettlerSystem>().CreateSettler(0, mine.Entrance, run.Good("good_miner"), false)!;
+        run.Village.LinkWorker(mine, miner.Id);
+        miner.State = 0x23;
+        run.Tick();
+        Assert.Equal(new MineOwner(MinesNeedFood: false, MustEat: false), run.Village.MineOwnerOf(mine));
         Assert.Empty(mine.NeedGoods);
     }
 

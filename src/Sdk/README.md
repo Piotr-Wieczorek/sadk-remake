@@ -1071,6 +1071,11 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
   upgraded to, null for none; core.game answers its type's `upgrade` (`UpgradeTargetQuery.Upgrade`). The block reason (1:
   none), the upgrade's start and the read model's `UpgradeTargetOf` ask it, so a layer upgrades one building of a type and
   not another, or skips a step of a chain (`base.Target(q)`'s own `upgrade`); `village.UpgradeTargetOf(b)` answers it;
+- `production.mustEat` (`IMustEatRule`, base `CoreGameMustEat`, layer `MustEatLayer`; since 0.4): whether a mine must eat
+  for its cycle (`MustEatQuery`: the mine, its type and owner, the owner's `MinesNeedFood` and sacrifice flag 7); core.game's
+  is the original's (the flag is not 1 and the mines need food). A mine that must eat starts only with its food in stock
+  and takes it at the start (S 00565bd0, S 005657c0); asked only while layered and only for a mine, the answer in
+  `village.MineOwnerOf(b)`. Whether a mine asks for food at all is the owner's `MinesNeedFood` (`players.startLevel`);
 - `map.cellOwner` (`ICellOwnerRule`, base `CoreGameCellOwner`, layer `CellOwnerLayer`; since 0.4): which player owns a
   cell after a territory source came or went (`CellOwnerQuery`: the cell and the sources in the original's order; the
   original's formula is `MapSystem.ComputeCellOwner`). An area's and the whole map's recomputation resolve it once and ask
@@ -1302,6 +1307,13 @@ that names an effect no loaded mod registers, or parameters it refuses (`CheckPa
 sacrifice is offered at the temples of the tribes whose `OfferedSacrifices` name it (the original offers the map file's
 list only), or in code with `sacrifice.OfferTo(World, player)`.
 
+What core.game's effects do is the sacrifice system's, open for your effect to call (since 0.4): `GiveGoods(s, good, n)`
+(S 0065ffc0: into the building's output stock, counted in the statistics), `HealOwnUnits(s)` (S 00660270), `RevealTargetBuildings(s)`
+(S 00660190), `RevealHarbours(s, radius)` (S 00660100), `RevealMap(s)` (S 00660020), `RunScript(s)` (the map script's
+`sacrifice_execute`) and `RecalcTerritoryForPlayer(player, enable)` (S 00538d10, the territory toggle's). A running
+sacrifice ends through `RemoveSacrifice(s)` (S 006620a0, as its expiry ends it: the building's sacrifice spent, the cool-down
+started, the tables rebuilt, every effect's `Ended`), found by `FindRunning(id)` or `ActiveOf(building)`.
+
 Whether a temple may order, start, abort or research a sacrifice are four rules (since 0.4), each over the facts the
 original's test reads, read before the rule is asked: `sacrifice.order` (`SacrificeOrderQuery`: `Ready`, `ResearchHere`,
 `Researched`, `CoolingDown`, `HasEnemy`, `Locked`; S 00561240), `sacrifice.start` (`SacrificeStartQuery`: `Running`, `Spent`,
@@ -1342,7 +1354,10 @@ with one virtual handler per state (`OnSearchShipRoute`, `OnWaitForPassengers`, 
 100 otherwise, below 1 it sinks) and `FindDock` (which docking position of a harbour exit a ship reserves; the original
 gives a second ship of the same player none). `ship.Damage(n, source)` and `ship.Repair(n, source)` change a ship's
 condition from a mod, and `ShipConditionChanged` announces every change to whoever wants it. A state of your own is a `ModState` (below): enter one with `FerryContext.Enter`, handle it in an override
-of `UpdateState` and pass every other state to the base. The mod `src/Mods/Fleet` docks
+of `UpdateState` and pass every other state to the base. A handler of your own moves the ship with the navy's operations
+(since 0.4): `ShipNavigation.StartMoveTo`, `MoveToHarbour`, `MoveToWaypoint`, `MarkTile`/`UnmarkTile` (the anchorage),
+`SailToOppositeRouteEnd`, `Speed`; the route links `SeaRoutes.AddRouteShip`, `RemoveRouteShip`, `UnlinkExpeditionRoute` and
+the harbour queries `HarbourLinks.FindDockingPositionForShip`, `NavySystem.HasRouteToEnemyHarbour`. The mod `src/Mods/Fleet` docks
 ships off the routes and lets several ferries of a player serve one route (its startup setting `fleet.ferriesPerRoute`):
 
 ```csharp
@@ -1527,7 +1542,10 @@ dismisses), `Accepts` (which soldier a supplier sends: the original sends the hi
 `Captured`/`TakeIn` (the conquest), `Threat` (the computer players' estimate). The military keeps the mechanics around
 them (the orders, the exchanges, the links, the cooldowns). A policy keeps no state: what it remembers of a building is a
 component on it (`b.Component<T>(name)`), set by the `ComponentAction` command. `Garrisons.PolicyOf(b)` gives a building's
-policy and its context; `Garrisons.CapacityOf(b)` and `WantedGarrison(b)` ask it. A policy under a name another mod
+policy and its context; `Garrisons.CapacityOf(b)` and `WantedGarrison(b)` ask it. The links a mod's exchange of its own
+sets are open on `Garrisons` (since 0.4): `LinkPair`/`UnlinkPair` (the old and the new soldier, S 0053d270, S 0053d290),
+`LinkToOrderSlot`/`UnlinkFromOrderSlot`, `CreateSoldierOrder`, `ClearSlot`, `UnlinkOrderAndPairing` and
+`StoredSoldiers(b)`. A policy under a name another mod
 registers (`garrison.original` for every building that names none) wraps it when its constructor takes `IGarrisonPolicy`
 (see "Named pieces stack"). The mod `src/Mods/GarrisonSlots` keeps slots by soldier level.
 
@@ -1811,7 +1829,13 @@ public sealed class HoldTheHill : VictoryCondition
 }
 ```
 
-`VictorySystem.Condition` and `ConditionName` say which condition a match runs.
+`VictorySystem.Condition` and `ConditionName` say which condition a match runs. The victory system is marked whole (since
+0.4): its state is `Conditions` (`VictoryConditions`: per slot `Won`, `State` with the codes `Playing`, `Eliminated`, `Lost`,
+`QuestFailed`, and `StateTime`; `Entries`, one `VictoryEntry` per slot with the progress values core.game's conditions
+write), its operations `CheckPlayerEliminated(player)` (the condition's `IsEliminated` asked now, S 00535b90, with
+`PlayerDefeated`: for a slot a mod's system took the last castle of), `DeclareWinner(player)` (S 00535990, `MatchDecided`) and
+`DeclareLoser(player)` (`PlayerDefeated`), its reads `FindHeadquarters(player)` (S 005579a0), `IsVictoryReached(player)` and
+`ProgressOf(player)`.
 
 A condition the base game does not have is **offered in the free game's lobby** after the original's four, under the
 title its attribute gives (`[SlotImplementation("hill.hold"), VictoryConditionTitle("!HOLD_THE_HILL")]`, a text key or a text; the name
@@ -1959,7 +1983,10 @@ a class derived from `StatisticSeriesKind` under a name of your own, with an id 
 original's 0..7, `StatisticSeriesNames`). Once per 600-tick period at its `Phase` the statistics sample it for every player
 with active statistics, keep the samples beside the original's series (saved in the records' tail, so the base game's saves
 do not change) and announce each one (`StatisticsSampled` with the series' id). `StatisticsSystem.Series` lists a match's
-series, `IStatisticsView.Series(player, id)` reads one.
+series, `IStatisticsView.Series(player, id)` reads one. The system, a player's statistics (`statistics[player]`:
+`KillCount`, `CoinCount`, `RegionSize`, the goods' `History`) and the buildings' productivity table
+(`StatisticsSystem.Productivity`: `Get`, `RegisterEvent`, `Reset`) are marked since 0.4; a mod feeds the counters through
+`AddGoodAmount` and `AddKill`.
 
 ```csharp
 [SlotImplementation("hill.held")]
@@ -2296,7 +2323,10 @@ that takes the contract to wrap the piece before it (see "Named pieces stack"):
   S 00561e20: a settler of a kind of your own goes nowhere until your `Deliver` links him). The order system's loop around
   them stays the village's: per player, category, good and goods network one order a tick, the supplier's `SpawnCooldown`
   between two. The categories are a kind (docs/remake/mods.md §14.6): `OrderContext.Category` is the match's
-  `OrderCategory`, whose flags (`Restock`, `PromotionZone`, …) and name say what the original's number said;
+  `OrderCategory`, whose flags (`Restock`, `PromotionZone`, …) and name say what the original's number said. A piece of
+  your own that keeps the original's steps for some orders calls them on `VillageSystem` (since 0.4):
+  `FindSupplierOriginal`, `CanBuildingSupplyOriginal`, `SelectOrderOriginal`, `SelectPromotionOrderOriginal`,
+  `SpawnSettlerForOrderOriginal`, `LinkSettlerToDestinationOriginal` and the order's `TargetFlag`;
 - `transport.goodsOrders` (`GoodsOrderService`, `[SlotImplementation]`; since 0.4): how the transport serves the goods its
   buildings and ships need, beside `village.orders`: `SelectNeed` (which open need of a good is served first at a goods
   network, S 00652e00: a store's by age less its stock, a ship's the oldest, a building's by the goods distribution),
@@ -4102,8 +4132,8 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.Statistics`: `CoreGameBuildingsSeries` (since 0.4), `CoreGameCoinsSeries` (since 0.4),
   `CoreGameKillsSeries` (since 0.4), `CoreGamePopulationSeries` (since 0.4), `CoreGameProductivitySeries` (since 0.4),
   `CoreGameStoredGoodsSeries` (since 0.4), `CoreGameStrengthSeries` (since 0.4), `CoreGameTerritorySeries` (since 0.4),
-  `IStatisticSeries` (since 0.4), `StatisticSeries` (since 0.4), `StatisticSeriesKind` (since 0.4),
-  `StatisticSeriesNames` (since 0.4)
+  `IStatisticSeries` (since 0.4), `PlayerStatistics` (since 0.4), `StatisticSeries` (since 0.4),
+  `StatisticSeriesKind` (since 0.4), `StatisticSeriesNames` (since 0.4), `StatisticsSystem` (since 0.4)
 - `Core.Game.Transport`: `CarrierBehaviourAttribute`, `CarrierContext`, `ExchangeChoiceContext`, `FlagAdmission`,
   `FlagAdmissionAttribute`, `FlagAdmissionContext`, `FlagOverflowLayer`, `FlagOverflowQuery`,
   `GoodsOrderContext` (since 0.4), `GoodsOrderService` (since 0.4), `ICarrierBehaviour`, `IFlagAdmission`,
@@ -4116,15 +4146,15 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.Victory`: `CoinVictory`, `ConquerVictory`, `DestroyAllEnemiesVictory`, `EndlessVictory`,
   `IVictoryCondition`, `IVictoryConditionRule`, `LocalOutcomeWrites`, `ScenarioVictory`, `SideSumVictory`,
   `VictoryCondition`, `VictoryConditionAttribute`, `VictoryConditionLayer`, `VictoryConditionNames`,
-  `VictoryConditionQuery`, `VictoryConditionTitleAttribute` (since 0.4), `VictoryContext`, `VictorySystem.Condition`,
-  `VictorySystem.ConditionName`, `VictorySystem.Context`, `VictorySystem.DeclareLoser` (since 0.3),
-  `VictorySystem.DeclareWinner`, `WinConditions`
+  `VictoryConditionQuery`, `VictoryConditionTitleAttribute` (since 0.4), `VictoryConditions` (since 0.4),
+  `VictoryContext`, `VictoryEntry` (since 0.4), `VictorySystem` (since 0.4), `WinConditions`
 - `Core.Game.Village`: `Building`, `BuildingExtensions`, `BuildingOccupied` (since 0.4),
   `BuildingTerritoryChanged` (since 0.4), `ComponentAction`, `ConstructionStroke` (since 0.4),
-  `CoreGameLevelPlot` (since 0.3), `CoreGamePlaceBuilding` (since 0.3), `CoreGameUpgradeTarget` (since 0.4),
-  `GoodsSpilled` (since 0.4), `ILevelPlotRule`, `IPlaceBuildingRule`, `IProductionCycle`, `ISettlerOrders`,
-  `IUpgradeTargetRule` (since 0.4), `LevelPlotLayer`, `LevelPlotQuery`, `MapBuilding` (since 0.3),
-  `MapBuildings` (since 0.3), `OrderContext`, `OrderSupplierFound` (since 0.4), `OrderUnserved` (since 0.4),
+  `CoreGameLevelPlot` (since 0.3), `CoreGameMustEat` (since 0.4), `CoreGamePlaceBuilding` (since 0.3),
+  `CoreGameUpgradeTarget` (since 0.4), `GoodsSpilled` (since 0.4), `ILevelPlotRule`, `IMustEatRule` (since 0.4),
+  `IPlaceBuildingRule`, `IProductionCycle`, `ISettlerOrders`, `IUpgradeTargetRule` (since 0.4), `LevelPlotLayer`,
+  `LevelPlotQuery`, `MapBuilding` (since 0.3), `MapBuildings` (since 0.3), `MustEatLayer` (since 0.4),
+  `MustEatQuery` (since 0.4), `OrderContext`, `OrderSupplierFound` (since 0.4), `OrderUnserved` (since 0.4),
   `PlaceBuildingLayer`, `PlaceBuildingQuery`, `PlaceOptions` (since 0.4), `ProductionContext`, `ProductionCycle`,
   `ProductionCycleAttribute`, `ProductsDelivered`, `SettlerOrderCreated`, `SettlerOrderRemoved`, `SettlerOrderServed`,
   `SettlerOrderService`, `SettlerOrdersAttribute`, `TrainingCycle` (since 0.4), `UpgradeTargetLayer` (since 0.4),
@@ -4133,8 +4163,8 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `BuildingBuffNames` (since 0.4), `BuildingBuffSet` (since 0.4), `CoreGameArmorBuff` (since 0.4),
   `CoreGameMinersFedBuff` (since 0.4), `CoreGameProductBuff` (since 0.4), `CoreGameProductionTimeBuff` (since 0.4),
   `CoreGameTerritoryBuff` (since 0.4), `CoreGameWorkerPauseBuff` (since 0.4), `IBuildingBuff` (since 0.4),
-  `IWareRequests`, `ProductionRules.GroupMembers`, `ProductionRules.HpScaledStockLimit`, `ProductionRules.RecipeOf`,
-  `ProductionRules.RequestMissingInput`
+  `IWareRequests`, `MineOwner` (since 0.4), `ProductionRules.GroupMembers`, `ProductionRules.HpScaledStockLimit`,
+  `ProductionRules.RecipeOf`, `ProductionRules.RequestMissingInput`, `ProductivityTable` (since 0.4)
 - `Core.Game.Village.Orders`: `CoreGameCommonOrders` (since 0.4), `CoreGameExpeditionOrders` (since 0.4),
   `CoreGameKindExchangeOrders` (since 0.4), `CoreGamePromotionFarOrders` (since 0.4),
   `CoreGamePromotionNearOrders` (since 0.4), `CoreGameReplacementOrders` (since 0.4),

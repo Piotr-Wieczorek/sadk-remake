@@ -186,6 +186,7 @@ public sealed partial class SacrificeSystem
     /// <c>VillageSacrifice::OnExpired(sacrifice)</c> S 00561870, from the removal's unlink: the reference cleared, state 0, and
     /// <c>!Sacrifice expired!</c> (type 4, the definition's name, at the building) to the owner when the sacrifice has expired or
     /// the building is marked outside its territory (set by its destruction too), and the definition is abortable.
+    /// [decision: closed — the building's side of RemoveSacrifice's unlink, which is open]
     /// </summary>
     void OnExpired(Building b, RunningSacrifice sacrifice)
     {
@@ -306,12 +307,14 @@ public sealed partial class SacrificeSystem
 
     /// <summary>
     /// <c>PlayerMessages_SendToPlayer(4, player, key, arg, (−1, −1))</c> S 005c00e0.
+    /// [decision: closed — the messages of Order and StartOrdered; a mod posts its own MessagePosted]
     /// </summary>
     void Send(int player, string key, string arg) =>
         World.Emit(new MessagePosted(player, key, MessageType, MapPos.None) { Args = new[] { arg } });
 
     /// <summary>
     /// <c>PlayerMessages_SendToAllExcept(4, except, key, arg, (−1, −1))</c> S 005c0120: every active player but one.
+    /// [decision: closed — the messages of Order and StartOrdered; a mod posts its own MessagePosted]
     /// </summary>
     void SendToAllExcept(int except, string key, string arg)
     {

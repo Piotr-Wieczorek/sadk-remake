@@ -142,9 +142,11 @@ public sealed record GarrisonChanged(EntityId Building, int FlagSoldiers, int Zo
 public sealed record SoldierLifeChanged(EntityId Soldier, int LifePoints, float Ratio) : SimEvent;
 
 /// <summary>
-/// A soldier fell (docs/remake/mod-api.md M5, api-27; <c>Soldier::TakeDamage</c> S 00659260 at its credit): a hit left it below 1
-/// life point, the attacker's player is credited a kill and its fight state released. The original credits a hit on a soldier
-/// that had fallen already again (<see cref="Overkill"/>). Emitted after its <see cref="SoldierLifeChanged"/>. Made while wanted
+/// A soldier fell (docs/remake/mod-api.md M5, api-27; <c>Soldier::TakeDamage</c> S 00659260 at its credit): a hit took its last
+/// life point, the attacker's player is credited a kill and its fight state released. Once per fall: a hit on a soldier that is
+/// down already (a second arrow of the same pass) credits nothing and is not announced, where the original counts the kill
+/// again ([original-bug] S 00659260; docs/known-bugs.md "Bugs of the original that core.game fixes"); its
+/// <see cref="SoldierLifeChanged"/> is. Emitted after its <see cref="SoldierLifeChanged"/>. Made while wanted
 /// (<see cref="World.Wants{T}"/>).
 /// </summary>
 /// <param name="Victim">the soldier</param>
@@ -152,9 +154,8 @@ public sealed record SoldierLifeChanged(EntityId Soldier, int LifePoints, float 
 /// <param name="VictimGood">its soldier good (kind and level)</param>
 /// <param name="Killer">the striking soldier or the projectile's source; none where the caller named none</param>
 /// <param name="KillerPlayer">the player credited (−1 for none)</param>
-/// <param name="Overkill">the soldier had no life point left before the hit</param>
 [ModApi(Since = "0.4")]
-public sealed record SoldierKilled(EntityId Victim, int VictimPlayer, RegistryEntry? VictimGood, EntityId Killer, int KillerPlayer, bool Overkill)
+public sealed record SoldierKilled(EntityId Victim, int VictimPlayer, RegistryEntry? VictimGood, EntityId Killer, int KillerPlayer)
     : SimEvent;
 
 /// <summary>

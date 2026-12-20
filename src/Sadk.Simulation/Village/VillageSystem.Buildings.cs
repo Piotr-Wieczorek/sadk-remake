@@ -96,6 +96,7 @@ public sealed partial class VillageSystem : IEntityProvider
 
     /// <summary>
     /// <c>NVillage::System::IndexBuilding</c> S 00559940: the building into every category list its type selects.
+    /// [decision: closed — the category lists are a cache of the buildings' types, kept by PlaceBuilding, ChangeType and RemoveBuilding]
     /// </summary>
     void IndexBuilding(Building b)
     {

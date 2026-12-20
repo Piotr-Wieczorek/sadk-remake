@@ -24,7 +24,7 @@ public class ProductionKernelTests
         public int CountRequested(RegistryEntry good) => Filed.Count(g => ReferenceEquals(g, good));
     }
 
-    static MineOwner Human(int level) => new(0, level, 0);
+    static MineOwner Human(int level) => MineOwner.Original(0, level, 0);
 
     [Fact]
     public void TheBakeryConsumesItsRecipeAndRequestsItAgainAtOnce()
@@ -148,7 +148,7 @@ public class ProductionKernelTests
     [InlineData(1, 1, 1, false)]
     [InlineData(0, 1, 2, true)]    // the flag must be exactly 1
     public void TheMineFoodRule(int kind, int level, int flag, bool mustEat) =>
-        Assert.Equal(mustEat, new MineOwner(kind, level, flag).MustEat);
+        Assert.Equal(mustEat, MineOwner.Original(kind, level, flag).MustEat);
 
     [Fact]
     public void AMineStartsOnALinkedCellAndOnFoodOnlyWhenItMustEat()

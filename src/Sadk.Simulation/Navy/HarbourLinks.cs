@@ -82,7 +82,7 @@ public sealed class HarbourLinks(NavySystem navy) : NavyPart(navy)
     /// → that exit's answer (possibly none); otherwise the first exit with a route that yields a position (the original's
     /// water-body test compares the ship's cell with itself).
     /// </summary>
-    DockingPosition? FindDockingPositionForShip(Harbour h, Ship ship)
+    public DockingPosition? FindDockingPositionForShip(Harbour h, Ship ship)
     {
         if (ship.Movement.Route.IsValid && h.ExitForRoute(ship.Movement.Route) is { } own) return FindNearestFreeDockingPosition(own, ship);
         foreach (var e in h.Exits)
@@ -92,6 +92,7 @@ public sealed class HarbourLinks(NavySystem navy) : NavyPart(navy)
 
     /// <summary>
     /// <c>HarborExit::FindNearestFreeDockingPosition</c> S 005bc060: the ship's state machine's choice (<see cref="ShipFerry.FindDock"/>).
+    /// [decision: closed — the door to navy.ferry's FindDock, which a mod's ferry overrides]
     /// </summary>
     DockingPosition? FindNearestFreeDockingPosition(HarbourExit exit, Ship ship) => Navy.Ferry.FindDock(new FerryContext(Navy, ship), exit);
 
@@ -99,7 +100,7 @@ public sealed class HarbourLinks(NavySystem navy) : NavyPart(navy)
     /// <c>Harbor::FindDockingPositionOf</c> S 005b4da0: the position the ship reserved; null where the original returns its static
     /// empty position (cell (−1, −1)).
     /// </summary>
-    static DockingPosition? FindDockingPositionOf(Harbour h, Ship ship)
+    public static DockingPosition? FindDockingPositionOf(Harbour h, Ship ship)
     {
         foreach (var e in h.Exits)
             foreach (var d in e.Docks)

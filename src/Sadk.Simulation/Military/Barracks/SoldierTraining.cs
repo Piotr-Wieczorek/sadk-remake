@@ -197,6 +197,7 @@ public sealed partial class SoldierTraining
     /// <c>VillageSoldierTraining_RebuildGoodLists</c> S 00566840: both lists emptied; the cost list of each slot, in slot order,
     /// added to <see cref="RequiredGoods"/> when the slot is on, else to <see cref="UnrequiredGoods"/>; then the promotion's cost
     /// the same way.
+    /// [decision: closed — a step of the training's switches and slot goods (SetSlotGood, VillageSystem.SetTrainingSlot), which a mod calls]
     /// </summary>
     void RebuildGoodLists()
     {
