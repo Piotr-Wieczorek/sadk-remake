@@ -90,7 +90,8 @@ public interface IStreetSource
 /// (drawn paved) when one of its streets is upgraded (<c>StreetSet::PromoteStreetToKind1</c> S 0067f1a0) and stays so; one
 /// made by an upgraded street stays plain in the original (<c>AttachFlagNodes</c> registers the node before attaching the
 /// street, <c>RegisterCrossing</c> S 006c3160), or turns kind 1 at once with the look setting
-/// <see cref="RenderSettings.StreetCrossings"/> <see cref="StreetCrossingMode.Paved"/>; its corners in a water street's direction keep the centre's height
+/// <see cref="RenderSettings.StreetCrossings"/> <see cref="StreetCrossingMode.Paved"/> (the nodes and their kinds:
+/// <see cref="FlagNodes"/>); its corners in a water street's direction keep the centre's height
 /// (<c>StreetFlagNode::GetCornerPoint</c> S 006d1310).</description></item>
 /// <item><description>Every building has a door path, a straight strip from its entrance flag's cell to its anchor cell
 /// (<c>Building::CreateEntranceStreet</c> S 006aa7b0, <c>StreetDecal::BuildStraight</c> S 006e0e30), drawn with the
@@ -126,14 +127,6 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         public bool WorldKnown;
     }
 
-    sealed class FlagNode
-    {
-        public readonly List<long> Streets = new();
-        // drawn as a kind-1 (paved) crossing; promoted: one of its streets was upgraded while it existed (the original's kind 1)
-        public bool Kind1, Promoted;
-        public MeshInstance3D? Node;
-    }
-
     sealed class DoorRecord(DoorPathSpawn spawn)
     {
         public readonly DoorPathSpawn Spawn = spawn;
@@ -145,7 +138,11 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     }
 
     readonly Dictionary<long, StreetRecord> streets = new();
-    readonly Dictionary<MapPos, FlagNode> nodes = new();
+    // the flag nodes with their streets and crossing kinds (the look set by Show), and each one's drawn crossing
+    readonly FlagNodes nodes = new(StreetCrossingMode.Paved);
+    readonly Dictionary<MapPos, MeshInstance3D> crossingNodes = new();
+    // the cells whose crossing kind an upgrade or a look change changed
+    readonly List<MapPos> changedKinds = new();
     readonly Dictionary<long, DoorRecord> doors = new();
     readonly List<DoorRecord> leavingDoors = new();
     readonly List<string> log = new();
@@ -252,10 +249,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     /// <summary>
     /// The cells that hold a crossing.
     /// </summary>
-    public IEnumerable<MapPos> Crossings => nodes.Where(n => n.Value.Streets.Count > 0).Select(n => n.Key);
-
-    // the crossing look the nodes are drawn with (RenderSettings.StreetCrossings)
-    StreetCrossingMode crossings;
+    public IEnumerable<MapPos> Crossings => nodes.Cells;
 
     public void Show(MapRenderer renderer, MapData map)
     {
@@ -267,7 +261,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         gfx = map.Settings.Street;
         heightMode = map.Geometry.HeightMode;
         lod = map.Geometry.Lod;
-        crossings = renderer.Settings.StreetCrossings;
+        nodes.SetLook(renderer.Settings.StreetCrossings, null);
         Root = new Node3D { Name = "Streets" };
         renderer.AddChild(Root);
         if (gfx is null || gfx.NumSegments < 1 || gfx.Width <= 0)
@@ -378,6 +372,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         dirtyDoors.Clear();
         streets.Clear();
         nodes.Clear();
+        crossingNodes.Clear();
         doors.Clear();
         leavingDoors.Clear();
         if (Root is not null)
@@ -397,7 +392,20 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     public void Report(List<string> lines)
     {
         lines.Add($"streets: {streets.Count} ({streets.Values.Count(r => r.Spawn.Type == StreetType.Water)} water), " +
-                  $"crossings: {nodes.Count(n => n.Value.Streets.Count > 0)}, door paths: {doors.Count}");
+                  $"crossings: {nodes.Count}, door paths: {doors.Count}");
+        // the crossings as drawn, by their mesh's material: all of them and those where an upgraded street ends
+        int paved = 0, plain = 0, upgradedPaved = 0, upgradedPlain = 0;
+        foreach (var (cell, shown) in crossingNodes)
+        {
+            if (!nodes.TryGet(cell, out var node) || shown.Mesh is not { } mesh || mesh.GetSurfaceCount() == 0) continue;
+            ulong drawn = mesh.SurfaceGetMaterial(0)?.GetInstanceId() ?? 0;
+            bool isPaved = drawn != 0 && drawn == materials[3]?.GetInstanceId(), isPlain = drawn != 0 && drawn == materials[2]?.GetInstanceId();
+            bool upgraded = nodes.HasUpgraded(node);
+            if (isPaved) { paved++; if (upgraded) upgradedPaved++; }
+            if (isPlain) { plain++; if (upgraded) upgradedPlain++; }
+        }
+        lines.Add($"crossings drawn ({nodes.Look}): {paved} paved, {plain} plain; where an upgraded street ends: {upgradedPaved} paved, " +
+                  $"{upgradedPlain} plain");
         lines.AddRange(log);
     }
 
@@ -436,17 +444,11 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     /// </summary>
     public void ApplySettings()
     {
-        if (renderer?.Settings.StreetCrossings is { } look && look != crossings)
+        if (renderer?.Settings.StreetCrossings is { } look && look != nodes.Look)
         {
-            crossings = look;
-            foreach (var (cell, node) in nodes)
-            {
-                bool kind1 = node.Promoted || look == StreetCrossingMode.Paved
-                    && node.Streets.Any(id => streets.TryGetValue(id, out var s) && s.Spawn.Type == StreetType.Upgraded);
-                if (kind1 == node.Kind1) continue;
-                node.Kind1 = kind1;
-                if (node.Streets.Count > 0) RebuildCrossing(cell, node);
-            }
+            changedKinds.Clear();
+            nodes.SetLook(look, changedKinds);
+            foreach (var cell in changedKinds) RebuildCrossing(cell);
         }
         if (BuoyCast is var cast && cast != buoyCast)
         {
@@ -459,8 +461,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
             heightMode = map.Geometry.HeightMode;
             lod = map.Geometry.Lod;
             foreach (var r in streets.Values) Rebuild(r);
-            foreach (var (cell, node) in nodes)
-                if (node.Streets.Count > 0) RebuildCrossing(cell, node);
+            foreach (var cell in nodes.Cells) RebuildCrossing(cell);
             foreach (var d in doors.Values.Concat(leavingDoors)) RebuildDoor(d);
         }
         foreach (var d in doors.Values) ApplyHidden(d);
@@ -502,15 +503,8 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         if (street.Type == StreetType.Sea) return;
         var r = new StreetRecord(street);
         streets[street.Id] = r;
-        // StreetSet::AttachFlagNodes S 0069eeb0: the node on the first and the last cell, made by the first street ending there
-        // (RegisterCrossing S 006c3160 before the street is attached: a new node is plain, an existing one keeps its kind);
-        // with paved crossings an upgraded street makes it kind 1 at once
-        foreach (var cell in new[] { street.Path[0], street.Path[^1] })
-        {
-            if (!nodes.TryGetValue(cell, out var node)) nodes[cell] = node = new FlagNode();
-            node.Streets.Add(street.Id);
-            if (street.Type == StreetType.Upgraded && crossings == StreetCrossingMode.Paved) node.Kind1 = true;
-        }
+        // StreetSet::AttachFlagNodes S 0069eeb0: the nodes on the first and the last cell and their kinds (FlagNodes.Add)
+        nodes.Add(street.Id, street.Path[0], street.Path[^1], street.Type);
         Rebuild(r);
         RefreshNodes(street.Path[0], street.Path[^1], street.Id);
     }
@@ -520,10 +514,9 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         if (!streets.Remove(id, out var r)) return;
         r.Node?.QueueFree();
         r.Buoys?.QueueFree();
-        var ends = new[] { r.Spawn.Path[0], r.Spawn.Path[^1] };
-        foreach (var cell in ends)
-            if (nodes.TryGetValue(cell, out var node)) node.Streets.Remove(id);
-        RefreshNodes(ends[0], ends[1], id);
+        // DetachFlagNodes S 0069e880: a node goes with its last street
+        nodes.Remove(id);
+        RefreshNodes(r.Spawn.Path[0], r.Spawn.Path[^1], id);
     }
 
     public void Upgrade(long id)
@@ -532,14 +525,9 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         r.Spawn = r.Spawn with { Type = StreetType.Upgraded };
         Rebuild(r);
         // StreetSet::PromoteStreetToKind1 S 0067f1a0: both flag nodes become kind-1 crossings
-        foreach (var cell in new[] { r.Spawn.Path[0], r.Spawn.Path[^1] })
-            if (nodes.TryGetValue(cell, out var node))
-            {
-                node.Promoted = true;
-                if (node.Kind1) continue;
-                node.Kind1 = true;
-                RebuildCrossing(cell, node);
-            }
+        changedKinds.Clear();
+        nodes.Upgrade(id, changedKinds);
+        foreach (var cell in changedKinds) RebuildCrossing(cell);
     }
 
     public void HeightsChanged(GridRect vertices)
@@ -549,8 +537,8 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         var cells = new GridRect(vertices.X0 / 4 - 1, vertices.Y0 / 4 - 1, vertices.X1 / 4 + 1, vertices.Y1 / 4 + 1);
         foreach (var r in streets.Values)
             if (Overlaps(r.Cells, cells)) Rebuild(r);
-        foreach (var (cell, node) in nodes)
-            if (cells.Contains(cell) && node.Streets.Count > 0) RebuildCrossing(cell, node);
+        foreach (var cell in nodes.Cells)
+            if (cells.Contains(cell)) RebuildCrossing(cell);
         // CStreet::OnTerrainRegionChanged S 006ccaf0: the door path's cell bounds
         foreach (var d in doors.Values.Concat(leavingDoors))
             if (Overlaps(d.Cells, cells)) RebuildDoor(d);
@@ -583,14 +571,13 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
     {
         foreach (var cell in new[] { a, b })
         {
-            if (!nodes.TryGetValue(cell, out var node)) continue;
-            if (node.Streets.Count == 0)
+            // a node gone with its last street takes its crossing along
+            if (!nodes.TryGet(cell, out var node))
             {
-                node.Node?.QueueFree();
-                nodes.Remove(cell);
+                if (crossingNodes.Remove(cell, out var shown)) shown.QueueFree();
                 continue;
             }
-            RebuildCrossing(cell, node);
+            RebuildCrossing(cell);
             foreach (var id in node.Streets)
                 if (id != except && streets.TryGetValue(id, out var other)) Rebuild(other);
         }
@@ -614,8 +601,8 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         var g = map!.Geometry;
         var spawn = r.Spawn;
         var path = spawn.Path;
-        bool trimStart = nodes.TryGetValue(path[0], out var s) && s.Streets.Count > 1;
-        bool trimEnd = nodes.TryGetValue(path[^1], out var e) && e.Streets.Count > 1;
+        bool trimStart = nodes.TryGet(path[0], out var s) && s.Streets.Count > 1;
+        bool trimEnd = nodes.TryGet(path[^1], out var e) && e.Streets.Count > 1;
         var street = gfx!;
         var material = materials[spawn.Type == StreetType.Upgraded ? 1 : 0];
         var chain = g.Lod;
@@ -676,13 +663,13 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         OwnedMeshes.Replace(r.Buoys, multi);
     }
 
-    void RebuildCrossing(MapPos cell, FlagNode node)
+    void RebuildCrossing(MapPos cell)
     {
         if (map is null || Root is null || gfx is null) return;
         dirtyCrossings.Add(cell);
     }
 
-    Lay CrossingLay(MapPos cell, FlagNode node)
+    Lay CrossingLay(MapPos cell, FlagNodes.Node node)
     {
         var g = map!.Geometry;
         var centre = g.CellCenter(cell);
@@ -693,14 +680,15 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         // a land corner's normal: the plane normal of the terrain triangle under it (SampleHeightAndNormal S 00687e60)
         return new Lay(() => FollowLevels(StreetMesher.Crossing(centre, radius, g.HeightAt, water, StreetMesher.CrossingPieces, g.PlaneNormalAt), g, chain), data =>
         {
-            if (!nodes.TryGetValue(cell, out var shown) || shown != node || node.Streets.Count == 0) return;
-            node.Node = Place(node.Node, $"Crossing {cell}", data, material);
+            if (!nodes.TryGet(cell, out var current) || current != node) return;
+            if (Place(crossingNodes.GetValueOrDefault(cell), $"Crossing {cell}", data, material) is { } placed) crossingNodes[cell] = placed;
+            else crossingNodes.Remove(cell);
         });
     }
 
     // the hex directions in which a water street leaves the node (StreetFlagNode +0x40 streets[direction], the direction to the
     // street's second or second-to-last cell, CStreet::GetDirectionToPathPoint S 006ccd70)
-    int WaterDirections(MapPos cell, FlagNode node)
+    int WaterDirections(MapPos cell, FlagNodes.Node node)
     {
         int mask = 0;
         foreach (var id in node.Streets)
@@ -764,7 +752,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener, IS
         foreach (var id in dirtyStreets)
             if (streets.TryGetValue(id, out var r) && r.Spawn.Type != StreetType.Water) lays.Add(StreetLay(r));
         foreach (var cell in dirtyCrossings)
-            if (nodes.TryGetValue(cell, out var node) && node.Streets.Count > 0) lays.Add(CrossingLay(cell, node));
+            if (nodes.TryGet(cell, out var node)) lays.Add(CrossingLay(cell, node));
         foreach (var d in dirtyDoors)
             if (doors.TryGetValue(d.Spawn.Building, out var current) && current == d || leavingDoors.Contains(d)) lays.Add(DoorLay(d));
         dirtyStreets.Clear();

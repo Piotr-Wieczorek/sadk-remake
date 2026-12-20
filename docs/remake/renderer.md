@@ -2041,7 +2041,11 @@ deliberate omission, not a `[TODO]`; a mod that wants the ribbon draws its own.
   as in the original (`AttachFlagNodes` registers the node before attaching the street, `RegisterCrossing`
   S 006c3160), so a loaded match shows plain crossings between paved streets. The look setting `<Streets crossings>`
   draws such a crossing with set 1 at once (`Paved`, the default by the maintainer's decision of 2026-11-30; `Original`
-  keeps the original's look, principle 7).
+  keeps the original's look, principle 7). A settings file keeps the value it holds, since every save writes every
+  setting: one saved while `Original` was the default (2026-11-07 to 2026-11-30) keeps `Original` until Options,
+  Graphics, Objects, *Paved crossings* is set. The nodes and their kinds are `FlagNodes` (Godot-free, so
+  `StreetCrossingTests` covers each case: an upgraded street added, an upgrade, a later upgraded street at a node, a
+  removal, a look change both ways and a load under both looks).
 - **Differences from the original**: the strip is a grid sampled from the heights, not the strip clipped against
   the terrain triangles; every flag node gets a crossing; the other streets at a node are rebuilt when its street
   count changes [inferred]; water streets are not drawn yet, sea routes by decision (above); the normal map's
