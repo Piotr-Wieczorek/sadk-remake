@@ -204,6 +204,12 @@ and the earlier records keep only what that run needs (`SettlerFeed.Between`, `C
 | a call into Godot for a value that changes only on an event (every street's world box, asked every frame by the street evasion) | kept and made again by the event that changes it (`StreetLayer.WorldBounds`: after a lay, or when the root moves) |
 | a lookup or a call for an item that cannot produce anything (the box of a street with fewer than two figures, which has no pair) | the cheap test first (`CharacterEvasion.Tick`) |
 | a profile scope per event (`FrameProfile.Time`: two timestamps and a dictionary write while a frame is timed) | the shares summed in locals and added once per record (`FrameProfile.Add`, `WorldFeeds.ApplyEventsTimed`) |
+| the per-frame update of an item whose inputs did not change and whose update would change nothing (a standing figure's logic update and pose check in the street evasion, every frame) | the item marked at rest when its update is a fixed point bit for bit, skipped until an input changes, and every writer of an input clears the mark (`CharacterEvasion`: `CharacterTurn.Rests`; `ConsumerShortcutTests` runs it beside a copy kept from resting) |
+| a search of a list for an item it may already hold (a path change per figure, `List.Contains`) | a flag on the item |
+| the same value made twice in a row (a moving figure's box of its previous pose, which its sample before made as its current one) | the last result kept with the inputs it was made for, compared bit for bit (`CharacterLayer.BoxAt`) |
+| a lookup by id of an object the consumer made itself (the settler feed's figures' layer records, three to five times a frame each) | the reference kept, with the owner's mark that it still holds it (`SettlerFeed.RecordOf`, `CharacterRecord.Live`) |
+| a delegate or property read per item for a value that is one for the match (the tick's length through the characters' clock, per carrier) | read once per record (`SettlerFeed.TickInterval`) |
+| Godot's math through its indexers in a hot loop (`Transform3D * Aabb` reads `Basis[i][j]` and `Vector3[j]`, a switch each) | the same arithmetic in the same order on the fields, checked bit for bit against Godot's (`CharacterBoxes.Transformed`) |
 
 ### 3.6 Pieces and rules on the simulation's hot paths
 
