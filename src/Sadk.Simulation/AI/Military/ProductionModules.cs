@@ -11,11 +11,6 @@ namespace Core.Game.AI.Military;
 /// </summary>
 public abstract class ProductionModule
 {
-    /// <summary>
-    /// The seconds of game time per added need that must pass before the next (<c>FMUL [0x007ea018]</c>, 600.0).
-    /// </summary>
-    public const float StepSeconds = 600f;
-
     private protected readonly AiPlayer Player;
 
     private protected ProductionModule(AiPlayer player) => Player = player;
@@ -26,7 +21,8 @@ public abstract class ProductionModule
     public bool Active { get; internal set; }
 
     /// <summary>
-    /// +0x0c: the needs added (1 after the activation): the next one waits this many <see cref="StepSeconds"/>.
+    /// +0x0c: the needs added (1 after the activation): the next one waits this many times the profile's
+    /// <see cref="Sadk.Engine.Content.AiLimitsSection.ProductionStepSeconds"/>.
     /// </summary>
     public int NeedsAdded { get; internal set; }
 
@@ -37,6 +33,7 @@ public abstract class ProductionModule
 
     /// <summary>
     /// <c>AiProduction_Activate</c> S 00598880: one need counted, active.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -46,6 +43,7 @@ public abstract class ProductionModule
 
     /// <summary>
     /// <c>Generic_ClearByte08</c> S 0058c1d0 from <c>MilitarySystem::Deactivate</c> S 00585970: not active.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Deactivate() => Active = false;
 
@@ -56,7 +54,7 @@ public abstract class ProductionModule
     /// entry) to <c>Sum</c> and is productive at 0.1 or more (a double constant: <c>FCOMP [0x007db630]</c>); every other one
     /// makes the walk not all productive, and an unproductive one of the first kind is remembered (the last such one).
     /// </summary>
-    private protected (float Count, float Sum, bool AllProductive, AiBuilding? Unproductive) Walk(int good)
+    public (float Count, float Sum, bool AllProductive, AiBuilding? Unproductive) Walk(int good)
     {
         float count = 0f, sum = 0f;
         bool all = true;
@@ -80,13 +78,14 @@ public abstract class ProductionModule
     }
 
     /// <summary>
-    /// The time step both updates share: when <see cref="NeedsAdded"/> · <see cref="StepSeconds"/> is below the game time since
+    /// The time step both updates share: when <see cref="NeedsAdded"/> · the profile's
+    /// <see cref="Sadk.Engine.Content.AiLimitsSection.ProductionStepSeconds"/> (<c>FMUL [0x007ea018]</c>, 600.0) is below the game time since
     /// <see cref="LastNeedTime"/> (single precision), that time moves up by it and the step is taken.
     /// </summary>
     private protected bool TakeStep()
     {
         float now = Player.Now;
-        float step = NeedsAdded * StepSeconds;
+        float step = NeedsAdded * Player.Limits.ProductionStepSeconds;
         if (!(step < now - LastNeedTime)) return false;
         LastNeedTime = now - step;
         return true;
@@ -106,7 +105,8 @@ public sealed class WeaponProduction : ProductionModule
     /// productive: the remembered unproductive building requests its missing inputs
     /// (<see cref="AiPlayer.RequestMissingInputs"/>). All productive, fewer than the profile's <c>MaximumSmithies</c>
     /// (the count truncated) and the time step taken: one need counted, and when the average productivity is 0.9 or more (a
-    /// double constant) or the stocked soldiers are fewer than <c>trunc(territory / 48) / max(1, needs of the good)</c>, one
+    /// double constant; the profile's <see cref="Sadk.Engine.Content.AiLimitsSection.ProductivityPercent"/>) or the stocked soldiers are fewer than <c>trunc(territory / 48) / max(1, needs of the good)</c> (48 the profile's
+    /// <see cref="Sadk.Engine.Content.AiLimitsSection.SoldierQuotaTerritory"/>), one
     /// more and a need of the good at the first depot.
     /// </summary>
     public void Update()
@@ -128,12 +128,12 @@ public sealed class WeaponProduction : ProductionModule
                     continue;
                 }
                 if ((int)count >= profile.MaximumSmithies || !TakeStep()) continue;
-                int quota = (int)(Player.Territory / 48f);
+                int quota = (int)(Player.Territory / (float)Player.Limits.SoldierQuotaTerritory);
                 int needs = Player.CountNeedsOfType(good);
                 int divisor = needs >= 1 ? needs : 1;
                 NeedsAdded++;
                 float average = sum / count;
-                if (!((double)average >= 0.9) && Player.StockedSoldiers() >= quota / divisor) continue;
+                if (!((double)average >= Player.Limits.ProductivityPercent / 100.0) && Player.StockedSoldiers() >= quota / divisor) continue;
                 NeedsAdded++;
                 Player.AddNeedAtFirstDepot(good);
             }
@@ -169,7 +169,7 @@ public sealed class CoinProduction : ProductionModule
         if ((int)count >= profile.MaximumMints || !TakeStep()) return;
         NeedsAdded++;
         float average = sum / count;
-        if (!((double)average >= 0.9)) return;
+        if (!((double)average >= Player.Limits.ProductivityPercent / 100.0)) return;
         NeedsAdded++;
         Player.AddNeedAtFirstDepot(coin);
     }

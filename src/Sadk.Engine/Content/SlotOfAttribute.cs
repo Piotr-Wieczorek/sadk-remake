@@ -54,8 +54,8 @@ public sealed class SlotOfAttribute(string registry) : Attribute
 /// <summary>
 /// The keys of the piece registries that the engine's definition types name (<see cref="SlotOfAttribute"/>) without
 /// declaring their contracts: the contracts, the base pieces and their names are the base game's (core.game's
-/// <c>IWorkBehaviour</c> and <c>WorkBehaviourNames</c>, <c>ISacrificeEffect</c>, <c>IAiTask</c>, <c>ISettlerClass</c>,
-/// <c>IProductionCycle</c>).
+/// <c>IWorkBehaviour</c> and <c>WorkBehaviourNames</c>, <c>ISacrificeEffect</c>, <c>IAiTask</c>, <c>IAiOrderOwner</c>,
+/// <c>ISettlerClass</c>, <c>IProductionCycle</c>).
 /// </summary>
 [ModApi(Since = "0.4")]
 public static class SlotRegistries
@@ -71,6 +71,9 @@ public static class SlotRegistries
 
     /// <summary>The computer players' tasks (<see cref="AiProfileDef.Tasks"/>).</summary>
     public const string AiTask = "aiTask";
+
+    /// <summary>The computer players' order owners (<see cref="AiProfileDef.OrderOwners"/>).</summary>
+    public const string AiOrderOwner = "aiOrderOwner";
 
     /// <summary>The settler classes (<see cref="GoodDef.SettlerClass"/>).</summary>
     public const string SettlerClass = "settlerClass";

@@ -69,6 +69,7 @@ public sealed partial class NeedsArrangement
 
     /// <summary>
     /// S 00594650.
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     internal void Update()
     {
@@ -96,7 +97,7 @@ public sealed partial class NeedsArrangement
     /// one before it; the roll is <c>rand % total</c> (one draw) and picks the first total above it; the child need is made and
     /// linked.
     /// </summary>
-    bool InstantiateGroupNeed(AiNeed group)
+    public bool InstantiateGroupNeed(AiNeed group)
     {
         weights.Clear();
         int total = 0;
@@ -143,7 +144,7 @@ public sealed partial class NeedsArrangement
     /// (the first acceptable cell until a lower score below 100000 beats it), or posts the kind-3 expansion request; a
     /// resource-bound need not queued with the resource system is placed by the expansion (Expansion/).
     /// </summary>
-    bool TryPlaceNeed(AiNeed n)
+    public bool TryPlaceNeed(AiNeed n)
     {
         if (!AreInputsSupplied(n.GoodId)) return !TryQueueMissingInput(n.GoodId);
         if ((!n.EnableDeposits && !n.EnableFields) || n.GoodId == PlantedResourceType)
@@ -154,7 +155,7 @@ public sealed partial class NeedsArrangement
             bool collected = false;
             foreach (var cell in player.Cells.All)
             {
-                if (!cell.CanAcceptNeed(n)) continue;
+                if (!cell.CanAcceptNeed(n, player.Limits.CellNeeds)) continue;
                 best ??= cell;
                 if (!collected)
                 {
@@ -190,25 +191,26 @@ public sealed partial class NeedsArrangement
 
     /// <summary>
     /// <c>NeedsArrangement::AreInputsSupplied</c> S 00593aa0: a good with inputs and <c>aiNeedsCosts</c> needs every input as
-    /// a production in some cell or at least 6 in stock.
+    /// a production in some cell or at least 6 in stock (<see cref="Sadk.Engine.Content.AiLimitsSection.InputStock"/>).
     /// </summary>
-    bool AreInputsSupplied(int good)
+    public bool AreInputsSupplied(int good)
     {
         var g = player.Data.Good(good);
         if (g is null || g.Costs.Count == 0 || !g.Ai.NeedsCosts) return true;
         foreach (int input in AiData.InputsOf(g))
-            if (!AnyCellHasObjectOfType(input) && player.Stock(input) < 6) return false;
+            if (!AnyCellHasObjectOfType(input) && player.Stock(input) < player.Limits.InputStock) return false;
         return true;
     }
 
     /// <summary>
-    /// <c>NeedsArrangement::TryQueueMissingInput</c> S 00593b50: the first input that no cell produces, with a stock below 6 and
+    /// <c>NeedsArrangement::TryQueueMissingInput</c> S 00593b50: the first input that no cell produces, with a stock below 6
+    /// (<see cref="Sadk.Engine.Content.AiLimitsSection.InputStock"/>) and
     /// no need without a building gets a need (false); true when there is none.
     /// </summary>
-    bool TryQueueMissingInput(int good)
+    public bool TryQueueMissingInput(int good)
     {
         foreach (int input in AiData.InputsOf(player.Data.Good(good)))
-            if (!AnyCellHasObjectOfType(input) && player.Stock(input) < 6 && player.FindNeedOfTypeWithoutBuilding(input) is null)
+            if (!AnyCellHasObjectOfType(input) && player.Stock(input) < player.Limits.InputStock && player.FindNeedOfTypeWithoutBuilding(input) is null)
             {
                 player.AddNeed(input);
                 return false;
@@ -219,7 +221,7 @@ public sealed partial class NeedsArrangement
     /// <summary>
     /// <c>CellSystem::AnyCellHasObjectOfType</c> S 0058ac60.
     /// </summary>
-    bool AnyCellHasObjectOfType(int good)
+    public bool AnyCellHasObjectOfType(int good)
     {
         var cells = player.Cells.All;
         for (int i = 0; i < cells.Count; i++)
@@ -353,6 +355,7 @@ public sealed partial class NeedsArrangement
 
     /// <summary>
     /// <c>NeedsArrangement::Store</c> S 005938d0: the tag <c>AI NeedsArrangement</c> v0, active, the request.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -363,6 +366,7 @@ public sealed partial class NeedsArrangement
 
     /// <summary>
     /// <c>NeedsArrangement::Load</c> S 00593a10, the mirror of <see cref="Save"/>.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {

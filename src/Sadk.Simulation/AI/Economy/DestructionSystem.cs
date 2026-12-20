@@ -16,6 +16,8 @@ namespace Core.Game.AI.Economy;
 public sealed class DestructionSystem
 {
     readonly AiPlayer player;
+    // the cells as they stood before the demolitions, reused per call
+    readonly List<AiCell> cells = new();
 
     internal DestructionSystem(AiPlayer player) => this.player = player;
 
@@ -34,6 +36,7 @@ public sealed class DestructionSystem
 
     /// <summary>
     /// <c>Generic_Activate_Zero0C_Invalid10_14</c> S 005a1f10: flag cursor 0, building cursor −1, active.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -78,15 +81,24 @@ public sealed class DestructionSystem
         }
         else if (AiPlayer.Due(t, player.Periods.CellDemolition))
         {
-            foreach (var cell in player.Cells.All.ToList())
+            cells.Clear();
+            cells.AddRange(player.Cells.All);
+            foreach (var cell in cells)
             {
                 if (!cell.DemolishTrigger.Active) continue;
-                var victim = cell.Default.FirstOrDefault(b => b.Village?.Definition.Size == cell.DemolishType);
+                AiBuilding? victim = null;
+                foreach (var b in cell.Default)
+                    if (b.Village?.Definition.Size == cell.DemolishType)
+                    {
+                        victim = b;
+                        break;
+                    }
                 if (victim is null) continue;
                 Demolish(victim);
                 cell.DemolishTrigger.Stop();
                 cell.DemolishType = 0;
             }
+            cells.Clear();
         }
         else if (player.World.TryGetSystem<StreetNetSystem>(out var net))
         {
@@ -138,7 +150,7 @@ public sealed class DestructionSystem
     /// (<c>NVillage::System::RemoveBuilding(unique, true)</c>, <see cref="VillageSystem.RemoveBuilding"/>), whose removal
     /// notification drops the mirror.
     /// </summary>
-    void Demolish(AiBuilding b)
+    public void Demolish(AiBuilding b)
     {
         foreach (var p in b.Productions.ToList())
         {
@@ -167,6 +179,7 @@ public sealed class DestructionSystem
     /// <summary>
     /// <c>DestructionSystem::Store</c> S 0058d9f0: the tag <c>Ai DestructionSystem</c> v2, active, the flag cursor (u32), the
     /// building cursor (one 64-bit write).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -179,6 +192,7 @@ public sealed class DestructionSystem
     /// <summary>
     /// <c>DestructionSystem::Load</c> S 0058da40: up to version 1 a 64-bit value in place of the flag cursor (read and dropped,
     /// cursor 0); the building cursor only from version 1 (else −1).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {

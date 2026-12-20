@@ -74,8 +74,8 @@ public class AuditTests : IClassFixture<AuditTests.Run>
     [Fact]
     public void FindsTheClosedSacrificeCategorySwitch() =>
         // the modifier types' switch went with the modifier kind (docs/remake/mods.md §14.6); the AI's switch over the
-        // sacrifice categories remains
-        Assert.Contains(Of(Category.ClosedDispatch, "enum-switch"), f => f.File.EndsWith("AI/Sacrifices/AiSacrificeState.cs") && f.Subject == "SacrificeCategory");
+        // sacrifice categories remains in the original of the piece ai.sacrificePolicy, which a mod replaces
+        Assert.Contains(Of(Category.ClosedDispatch, "enum-switch"), f => f.File.EndsWith("AI/Sacrifices/SacrificePolicyPiece.cs") && f.Subject == "SacrificeCategory");
 
     [Fact]
     public void FindsCrossSystemCallsThroughPartialClasses() =>

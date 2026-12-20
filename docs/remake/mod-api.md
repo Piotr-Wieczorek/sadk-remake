@@ -125,18 +125,23 @@ fought with; decision 5) and, as data, to the ship types (`ShipTypeDef` entries 
   cooldown, the upkeep, message, distance and allocation periods, the flag's soldier cap, the replacement's health divisor,
   the path cache's lifetime, the fight's target weights, the sea reach, the strike pause), `GameConfigDef.Gatherers`,
   `.Settlers`, `.Buildings`, `.Animals`, `AnimalDef.Limits`, and per computer-player profile `AiProfileDef.Periods` (the
-  period of every piece of the player's work; 0 turns it off) and `AiProfileDef.BuildOrder` (the needs' stage times). `[OmitWhenDefault]` (`Sadk.Engine/Registry/Def.cs`) leaves
+  period of every piece of the player's work; 0 turns it off), `AiProfileDef.BuildOrder` (the needs' stage times),
+  `AiProfileDef.Orders` (the priorities and radii of the modules' construction requests) and `AiProfileDef.Limits` (the
+  stock limits, distances, counts and search bounds inside the tasks). `[OmitWhenDefault]` (`Sadk.Engine/Registry/Def.cs`) leaves
   a field or section out of the registry checksum while it equals a new instance's, so the base checksum stays; a mod's
   change enters it. A constant that is part of a rule's formula stays in the rule's base implementation (the strike's
   moving penalty and superiority, `military.hitThreshold`, `military.groupSuperiority`; the attack reach's falloff,
-  `military.attackReach`); roundings, sentinels and the fine grid's geometry stay code
-  (`[decision: closed — algorithm]`).
+  `military.attackReach`; the computer players' scoring weights, `ai.siteScore`, `ai.attack`, `ai.attackTargeting` and the
+  named task steps, while their thresholds are `AiProfileDef.Limits`); roundings, sentinels and the fine grid's geometry stay
+  code (`[decision: closed — algorithm]`).
 
 **[TODO].**
 - The kinds still closed as enums or integer codes: api-16's remainder (a full abstract order target); the statistics
   screen's view of a mod's series; a mod's projectile end aimed at a settler or a building of its own.
-- Defaults as data (api-19): the computer players' radii, priorities and limits inside their tasks are still code; their
-  scoring formulas' constants go to the rules of api-32.
+- Defaults as data (api-19): the computer players' scoring formulas' constants (the site score, the expansion's and the
+  military allocation's scores, the military ranking, the construction score, the attack's mode factors) are code in the
+  formulas, to go to the rules of api-32 (A8) with them; the shared resource maps' sweep (S 00588aa0) and the radii of the
+  site scores' own searches are code too (`docs/known-bugs.md` "The executable's constants still in code").
 - core.game's literal-id tables are C# (`GoodRulesDef.AttachOriginalRules`, `AiGoodRolesDef.AttachOriginalRoles`, called
   from `CoreGameMod`): they become data-stage records keyed by key.
 
@@ -954,7 +959,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-16 | C | the kinds pattern and the simple simulation kinds | L | api-1 | partly (6b8e9edb): order categories, sacrifice modifiers, building buffs, expansion producers, statistics series, projectile ends, chest contents; left (backlog rows): the statistics screen's view of a mod's series, a mod's projectile end aimed at a settler or a building |
 | api-17 | C | placement classes and street kinds | L | api-16 | done in the simulation (`placement.class`, `net.streetKind`, `net.streetSearch`); left (backlog rows): the client's plot-class vocabulary and street looks, the size mask's bits still read in the AI and the work code |
 | api-18 | C | soldier kinds and ship types | XL | api-16 | done: soldier kinds, ship types; a mod type's look and the base interface's view of the kinds and types in known-bugs.md |
-| api-19 | C | defaults as data | L | api-16 | done: `[OmitWhenDefault]`, the military's, gatherers', settlers', buildings' and animals' constants, the computer players' periods and build-order stages; left (backlog): the computer players' radii, priorities and limits inside their tasks |
+| api-19 | C | defaults as data | L | api-16 | done: `[OmitWhenDefault]`, the military's, gatherers', settlers', buildings' and animals' constants, the computer players' periods, build-order stages, request priorities and radii and their tasks' limits; left (backlog): the computer players' scoring formulas' constants, with the rules of api-32 |
 | api-20 | D | the match's host: `IMatchHost`, `IMatchDriver`, wiring off the surface | M | api-12, api-24 | open; §5.2 |
 | api-21 | D | a route per marked view; change streams from the generator; work views as members | L | api-13 | open; §5.3 |
 | api-22 | D | questions for availability, placement, planner, box choice | M | — | done, 395c3631, 2c766e60; the last door with api-20 |
@@ -967,7 +972,7 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-29 | F | village and economy | XL | api-5, api-16 | partly: the production cycle per building type (`ProductionSection.Cycle`, the barracks' `village.training`), the sacrifice checks as rules, `village.upgradeTarget`, `production.mustEat` (`IMustEatRule`, asked only while layered and only for a mine), `PlaceOptions`; the closed ports swept (the format and the placement's steps closed; the sacrifices': their effects' operations and `RemoveSacrifice` open; the village's: the order code's original selectors, the soldier counts, the building's places and `RemoveRemains` open; the tick's steps and caches closed with reasons); `transport.goodsOrders` built in api-28's lane (`IGoodsOrders`, `GoodsOrderService`, E1); not built: the services found by type as slots (M2) |
 | api-30 | F | military and navy | XL | api-18, api-14 | partly: `military.fight` (`FightTactics`: target kind, score, group plan, cells, leaving, conquest; `Retreat`, `LinkToFight`), `military.attack` (`AttackPolicy`: target state, availability, who provides, who goes), `military.catapult` (`CatapultPolicy`: target, candidates, choice, hit; event `BuildingHit`), `military.soldierJobs` (`SoldierStateMachine`: a handler per state, mod states, the match's state table), the rule `military.regeneration`, `navy.seaStreet` (`SeaStreet`), the rule `navy.shipCapacity`, `Fight` and `Ship` state by P14 role (their links and transitions public); the menu's path cache out of the state hash; the victory system marked whole (`VictorySystem`, `VictoryConditions`, `VictoryEntry`; `CheckPlayerEliminated` opened, the tick's progress step closed); the military's and the navy's closed ports swept (the garrison's links, `ReleaseAttackers`, `Shoot`, the ship's movement operations, the route links and the harbour queries open; the format, the tick's steps and the one-sided links closed with reasons); left (known-bugs.md "The military and the navy: what api-30 leaves"): the lobby's gate by a condition's sides (mod-surface.md A11, the client's), the base game's look of the new events and states |
 | api-31 | F | world, transport and routing | L | api-17, api-13 | done: `net.routing` (the street net's searches over a struct provider), `terrain.walk` (one table per world), the animals' behaviour piece, `map.siteTest`, `map.cellOwner`, `map.resourceConsume`, the flag's and street's state by role, the files' suppression lines gone; left in other areas' files: docs/known-bugs.md |
-| api-32 | F | computer players | XL | api-3, api-19 | partly: the bundled base tasks as named steps with the profile's periods (`AiTaskNames.StepsOf`, `AiPlayer.RunSteps`, a profile's task after a step); `ai.siteScore`, `ai.streetKind`; `ai.buildingRole` and good roles by name; the upgrade target by `village.upgradeTarget`, the site search's bound by the world's walking table; left: order owners by name, `ai.profile`, A5–A8, the AI's constants, the sweep (`docs/known-bugs.md` "Computer players: what api-32 left") |
+| api-32 | F | computer players | XL | api-3, api-19 | partly: the bundled base tasks as named steps with the profile's periods (`AiTaskNames.StepsOf`, `AiPlayer.RunSteps`, a profile's task after a step); `ai.siteScore`, `ai.streetKind`; `ai.buildingRole` and good roles by name; the upgrade target by `village.upgradeTarget`, the site search's bound by the world's walking table; the construction's order owners by name (`aiOrderOwner`, `IAiOrderOwner`, `AiProfileDef.OrderOwners`); the tasks' priorities, radii and limits as data (`AiProfileDef.Orders`, `.Limits`); `ai.profile` (a mod's choice; the base game's per-slot choice waits for the room's column); the pure rules of A8 (`ai.constructionScore`, `ai.militaryRanking`, `ai.siteRank`, `ai.soldierKind`); the closed ports of `AI/**` swept (71 opened, 221 closed with a reason); the pieces A5–A7 (`ai.buildOrder`, `ai.attackTargeting`, `ai.sacrificePolicy`); left: the other formulas' constants (`docs/known-bugs.md` "Computer players: what api-32 left") |
 | api-33 | F | players, match, statistics, cheats, editor set-up | L | api-13, api-16 | done: `players.hostility` with the relations table, `players.startLevel`, `match.playerStart`, `players.lowStock`, `PlayerTable.TransferAssets`, the capabilities `ICinematicPause` and `IEditorSetUp`, the cheats as the piece registry `debug.cheat`, which the god mode's sight and top-up go through (`IGoodsCheat`); the area's ports open or closed; the mines obey `MinesNeedFood` (api-29's `production.mustEat`); `StatisticsSystem`, `PlayerStatistics` and `ProductivityTable` marked; left: known-bugs.md's api-33 row (the client's copies of the hostility formula, the god mode unmarked, the rest of `MapOperations`, the player locks) |
 | api-34 | G | selection and build mode | L | api-12, api-22 | partly: `selection.box` and `selection.actions` as presentation rules (`SelectionDecisions`); the hover tips' sources ordered in `core.game.hoverTips`; the placement classes' looks by name (`core.game.plotLooks`: tab, icon, help, lift, dust, the extent's pick) and the street preview by the kind's `OnWater`; left the selectable-kind registry (backlog row) |
 | api-35 | G | entities and world rendering | XL | api-23, api-21, api-12 | open |
@@ -1034,10 +1039,26 @@ What each open gap changes (the review's findings, in short; the files are those
   original's, S 00534830, for the place search and the demolition) and `ai.streetKind` (`IAiStreetKindRule`: the kind of
   every street a computer player lays, S 005a3050), each asked only while layered]; building roles and good roles by name
   [implemented, 0.4.0: `ai.buildingRole` (`IAiBuildingRoleRule`, `AiRoleNames`: the original's tests of the tribe finders
-  S 0059f580 .. S 0059fb80 and of the mine size) and `AiGoodRolesDef.Has`/`Names`; the producer rule's normal map still
-  tests the mine size itself]; order owners and expansion producers by name [expansion producers implemented (6b8e9edb);
-  order owners [TODO]]; `ai.profile` with the slot scope [TODO] (`docs/known-bugs.md` "Computer players: what api-32
-  left").
+  S 0059f580 .. S 0059fb80 and of the mine size) and `AiGoodRolesDef.Has`/`Names`; the producer rule's normal map asks the role `mine` too
+  (`AiProducerQuery.Roles`, `OriginalAiProducer.IsNormal(BuildingDef, IAiBuildingRoleRule)`)]; order owners and expansion producers by name [expansion producers implemented (6b8e9edb);
+  order owners implemented, 0.4.0: the piece registry `aiOrderOwner` (`IAiOrderOwner`, `AiOrderOwner`: `Id`, `RequestOf`,
+  `Placed`, `Finished`), the original's nine as `CoreGame…Orders` under `AiOrderOwnerNames` polled by every player in the
+  original's order, a mod's owner (an id above 9) polled after them by the players whose profile lists it
+  (`AiProfileDef.OrderOwners`), one registration path for a new and a loaded player
+  (`ConstructionSystem.RegisterOrderOwners`), the active owner saved by its id as before]; `ai.profile` [implemented, 0.4.0:
+  `IAiProfileRule` (slot, level, tribe, map type and the level's profile → a profile's key), asked for each computer slot of a
+  new match and for a former human's slot a load makes a computer (`ComputerPlayerSystem.ProfileFor`) while a mod layers it;
+  the base game's answer is the level's profile, S 005abb60; `ActivateComputer`'s last parameter is the profile's id, as the
+  original's `level` was; [TODO] the base game's own choice per slot, with the room's column (`docs/known-bugs.md`
+  "Computer players: what api-32 left")]; the pure rules of mod-surface.md A8 [implemented, 0.4.0: `ai.constructionScore`
+  (`IAiConstructionScoreRule`, S 00593190), `ai.militaryRanking` (`IAiMilitaryRankingRule`, S 005a8310), `ai.siteRank`
+  (`IAiSiteRankRule` over the facts of S 005a8040, `CoreGameAiSiteRank`'s limits as properties), `ai.soldierKind`
+  (`IAiSoldierKindRule`, S 0059f370, the draw passed in), each asked only while a mod layers it; the base runs the base
+  class's `Original`]; the pieces A5 to A7 [implemented, 0.4.0: `ai.buildOrder` (`IAiBuildOrder`: `Advances`, `StageNeeds`,
+  `GrowthQuota`, `GrowthPeriod`, S 0058d370), `ai.attackTargeting` (`IAiAttackTargeting`: `IsTargetPlayer`, `AreaValue`,
+  `Radius`, `CandidateKey`, S 005a8750, S 005a0dd0) and `ai.sacrificePolicy` (`IAiSacrificePolicy`: `CanUse`, `ConditionMet`,
+  `TargetCandidates`, S 0059ce50, S 0059cb10, S 0059d120; the draw stays), each a piece registry with the original's class
+  under its name, asked while a mod registers its own; `ISacrificeEffect.GivenGood`].
 - **api-33** `Player.cs`, `PlayerTable*.cs`, `MapScript/GameCinematic.cs`, `Debug/*.cs`, `Editing/*.cs`, `Statistics/*.cs`:
   `players.hostility` with the relations table [implemented, 0.4.0: `IHostilityRule` (`IsEnemy`, `SharesSight`) asked by
   `Player.IsEnemyOf` and `SharesSightWith` only while a mod layers it or a relation is set; `PlayerRelation` per pair in the

@@ -28,6 +28,7 @@ public sealed partial class ConstructionSystem
 
     /// <summary>
     /// The three modules with their constructor values (StreetConstruction S 005a33e4).
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     void CreateStreetModules()
     {
@@ -39,6 +40,7 @@ public sealed partial class ConstructionSystem
     /// <summary>
     /// <c>ConstructionSystem::Activate</c> S 00592a20: StreetConstruction (S 005a1f10), StreetOptimizer (S 005a43e0),
     /// StreetRouteOptimizer (S 005a45e0) activated.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     void ActivateStreetModules()
     {

@@ -40,6 +40,7 @@ public sealed partial class ComputerPlayerSystem : ISaveSection
 
     /// <summary>
     /// <c>NAI::System::StoreBody</c> S 00581b90: <see cref="Save"/> after its tag, the record the checksum hashes.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     void WriteBody(SaveWriter w)
     {
@@ -148,6 +149,7 @@ public sealed partial class ComputerPlayerSystem : ISaveSection
     /// start position), mirroring the buildings and harbours it owns; the mpsave mod does the same for its former humans
     /// (multiplayer-save.md "Loading a network save offline"). At the tick, not in the load: the activation takes ids, which a load
     /// must not. Every machine of a match loads with the same seats, so all activate the same players at the same tick.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     void ActivateFormerHumans()
     {
@@ -158,7 +160,7 @@ public sealed partial class ComputerPlayerSystem : ISaveSection
             var p = Players[i];
             if (!p.Active || p.Kind != SlotKind.Computer || players[i].Active || i >= starts.Count) continue;
             int raw = i < setup.Slots.Count ? setup.Slots[i].AiLevel : 0;
-            ActivateComputer(p, starts[i], World.Registry is { } registry ? AiLevels.ProfileId(registry, raw) : 1);
+            ActivateComputer(p, starts[i], ProfileFor(i, raw));
         }
         formerHumans.Clear();
     }
@@ -171,6 +173,7 @@ public sealed partial class ComputerPlayerSystem : ISaveSection
     /// (<c>NAI::System::ActivatePlayer</c> S 00581c40 with the profile of the slot's level, its start position), mirroring the
     /// buildings and harbours it owns now. A remake-only repair: the original never writes such a save. Scripts' own
     /// <c>ai_enable</c> profiles of such a save are not restored.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     void RepairUnsavedComputers()
     {
@@ -183,7 +186,7 @@ public sealed partial class ComputerPlayerSystem : ISaveSection
             var p = Players[i];
             if (!p.Active || p.Kind != SlotKind.Computer || players[i].Active || i >= starts.Count) continue;
             int raw = i < setup.Slots.Count ? setup.Slots[i].AiLevel : 0;
-            ActivateComputer(p, starts[i], World.Registry is { } registry ? AiLevels.ProfileId(registry, raw) : 1);
+            ActivateComputer(p, starts[i], ProfileFor(i, raw));
         }
     }
 }

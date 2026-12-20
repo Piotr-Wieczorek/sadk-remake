@@ -81,18 +81,19 @@ sealed class AnimalStepCost : IAStarStepCost
 /// of the spiral of radius 2 around it; otherwise it becomes the target and the countdown goes down; the search stops
 /// when the countdown is below 1.
 /// </summary>
-sealed class AnimalRoamSearch : IFloodFillPredicate
+sealed class AnimalRoamSearch(MapSystem map, ResourceSystem resources) : IFloodFillPredicate
 {
-    readonly MapSystem map;
-    readonly ResourceSystem resources;
-    readonly AnimalDef animal;
-    readonly MapPos centre;
+    AnimalDef animal = null!;
+    MapPos centre;
     int countdown;
 
-    public AnimalRoamSearch(MapSystem map, ResourceSystem resources, AnimalDef animal, MapPos home, SimRandom random)
+    /// <summary>
+    /// The search set up for an animal (<c>Init</c> S 00543950, one draw), its result cleared: the resource system keeps one, so
+    /// a roam allocates nothing.
+    /// [decision: closed — the roam's own search object, set up by ResourceSystem.Roam; a mod roams an animal through Roam or its behaviour]
+    /// </summary>
+    public AnimalRoamSearch Reset(AnimalDef animal, MapPos home, SimRandom random)
     {
-        this.map = map;
-        this.resources = resources;
         this.animal = animal;
         centre = home;
         int d = animal.MoveDistance;
@@ -100,6 +101,9 @@ sealed class AnimalRoamSearch : IFloodFillPredicate
         uint rnd = random.Next();
         // the original divides by n with no test (a type with move distance 0 would stop the game); the remake takes 1
         countdown = n > 0 ? (int)(rnd % (uint)n) + 1 : 1;
+        Target = MapPos.None;
+        Fallback = MapPos.None;
+        return this;
     }
 
     /// <summary>
@@ -148,23 +152,25 @@ sealed class AnimalRoamSearch : IFloodFillPredicate
 /// being removed, and for a key with <see cref="Logic.GoodRulesDef.FreeDepositNeedsNoTimer"/> (the original's
 /// <c>wood</c> and <c>stone</c>) without a running time-to-live.
 /// </summary>
-sealed class FreeDepositSearch : IFloodFillPredicate
+sealed class FreeDepositSearch(MapSystem map, ResourceSystem resources) : IFloodFillPredicate
 {
-    readonly MapSystem map;
-    readonly ResourceSystem resources;
-    readonly MapPos centre;
-    readonly RegistryEntry? key;
-    readonly int radius;
-    readonly bool needsNoTimer;
+    MapPos centre;
+    RegistryEntry? key;
+    int radius;
+    bool needsNoTimer;
 
-    public FreeDepositSearch(MapSystem map, ResourceSystem resources, MapPos centre, RegistryEntry? key, int radius)
+    /// <summary>
+    /// The search set up for another question, its result cleared: the resource system keeps one, so a search allocates
+    /// nothing.
+    /// </summary>
+    public FreeDepositSearch Reset(MapPos centre, RegistryEntry? key, int radius)
     {
-        this.map = map;
-        this.resources = resources;
         this.centre = centre;
         this.key = key;
         this.radius = radius;
         needsNoTimer = key is not null && Logic.GoodRulesDef.Of(key)?.FreeDepositNeedsNoTimer == true;
+        Found = null;
+        return this;
     }
 
     public Deposit? Found { get; private set; }

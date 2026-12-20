@@ -154,6 +154,82 @@ namespace Sadk.Tests.Registry
             Assert.Contains(Assert.Throws<RegistryException>(r2.Freeze).Errors, d => d.Message.Contains("Periods.Streets is -1"));
         }
 
+        /// <summary>
+        /// The computer players' construction priorities and radii and their tasks' limits, value for value as the code held them
+        /// (S 0059e4c0 15, S 0059d500 10, S 005a41d0 50, S 005a5d00 10 and 16, S 00593070 10, S 00599220 20 and 8, S 00598110 30,
+        /// S 0059abb0 20, 12, 20; S 00582f00 10, S 005824d0 40, S 0058d130 20, S 00594a20 19, S 0059d500 2, 5, 5, S 005a41d0 40, 10,
+        /// 40, S 00599780 20, S 00597ea0 25, 48, S 005a9010 8, S 005a91e0 10, S 005a94e0 10, S 005a2950 5, S 00593aa0 6,
+        /// S 0058ced0 5, S 0058ccd0 4, S 0058c7e0 36, S 0058c600 40, S 0058b9e0 40, 60, 9216, S 0059a1b0 3, S 005a8cc0 40,
+        /// S 005a6430 600); a profile's update reaches them, a section at those values leaves the checksum as it was, and a value
+        /// the game cannot use is a load error.
+        /// </summary>
+        [Fact]
+        public void TheComputerPlayersOrdersAndLimitsAreTheExecutablesAndAProfileChangesThem()
+        {
+            var o = new AiProfileDef().Orders;
+            Assert.Equal(new[] { 15, 10, 50, 10, 16, 10, 20, 8, 30, 20, 12, 20 }, new[] { o.DepotPriority, o.ClearingPriority, o.ForesterPriority,
+                o.ShipyardPriority, o.ShipyardRadius, o.NeedsPriority, o.CatapultPriority, o.CatapultRadius, o.CasernPriority, o.MilitaryPriority,
+                o.MilitaryTargetRadius, o.MilitaryFreeRadius });
+            var l = new AiProfileDef().Limits;
+            Assert.Equal(new[] { 10, 40, 20, 19, 2, 5, 5, 40, 10, 40, 20, 25, 48 }, new[] { l.ToolStock, l.StockMargin, l.FreeToolStock, l.CellNeeds,
+                l.ClearingProducers, l.ClearingAmountPerProducer, l.ClearingTimberExtra, l.ForesterStock, l.ForesterLowAmount, l.ForesterHighAmount,
+                l.TrainingMargin, l.CasernSpacing, l.CasernEnemyDistance });
+            Assert.Equal(new[] { 8, 10, 10, 5, 6, 5, 4, 36, 40, 40, 60, 9216, 3 }, new[] { l.SiteSearchDistance, l.SiteSearchSteps, l.FlagSearchRadius,
+                l.StreetRetries, l.InputStock, l.StoneMineStock, l.MineStock, l.FrontLineDistance, l.BalanceSpread, l.ProductionLimit,
+                l.ProductionLimitPerTerritory, l.ProductionTerritoryUnit, l.MilitaryCooldown });
+            Assert.Equal((40f, 600f), (l.MilitaryThreatLimit, l.FullMarkSeconds));
+            Assert.Equal(new[] { 50, 16, 48, 90, 4, 15, 5, 6, 11, 11 }, new[] { l.AllocationPause, l.AttackNearDistance, l.SoldierQuotaTerritory,
+                l.ProductivityPercent, l.FarmSpacing, l.SupplierDistance, l.TerritorySpacing, l.TerritoryNoGainDistance, l.DepotSiteSpacing,
+                l.CasernSiteSpacing });
+            Assert.Equal((600f, 0.25f, 0.5f, 0.5f, 5f), (l.ProductionStepSeconds, l.AttackWeakRatio, l.SafeAttackWeakRatio, l.RetreatRatio, l.ExchangeStock));
+            Assert.Equal(0.9, l.ProductivityPercent / 100.0);
+            Assert.Equal(Checksum(new AiProfileDef()), Checksum(new AiProfileDef()));
+            var changed = new AiProfileDef();
+            changed.Orders.CasernPriority = 60;
+            Assert.NotEqual(Checksum(new AiProfileDef()), Checksum(changed));
+            var limited = new AiProfileDef();
+            limited.Limits.FullMarkSeconds = 300f;
+            Assert.NotEqual(Checksum(new AiProfileDef()), Checksum(limited));
+
+            var r = new Registry();
+            BaseKinds.Register(r, "engine");
+            r.Define(BaseKinds.AiProfile, "ai_strong", new AiProfileDef { Name = "strong" }, "core.game", 3);
+            var errors = XmlDefinitions.Apply(r, "tuning", DataSubStage.Updates, new[] { ("defs/ai.xml", Encoding.UTF8.GetBytes("""
+                <Defs>
+                  <Update kind="aiProfile" key="ai_strong"><Orders CasernPriority="60" CatapultRadius="4"/><Limits ToolStock="5" MilitaryThreatLimit="20.5" DepotSiteSpacing="7" AttackWeakRatio="0.4"/></Update>
+                </Defs>
+                """)) }, _ => null).Select(d => d.Message).ToList();
+            Assert.Empty(errors);
+            r.Freeze();
+            var strong = r.Get(BaseKinds.AiProfile, "ai_strong").As<AiProfileDef>();
+            Assert.Equal((60, 4, 5, 20.5f, 15), (strong.Orders.CasernPriority, strong.Orders.CatapultRadius, strong.Limits.ToolStock,
+                strong.Limits.MilitaryThreatLimit, strong.Orders.DepotPriority));
+            Assert.Equal((7, 0.4f, 11), (strong.Limits.DepotSiteSpacing, strong.Limits.AttackWeakRatio, strong.Limits.CasernSiteSpacing));
+            Assert.Equal(41, Core.Game.AI.Economy.ProductionControl.Limit(new AiProfileDef().Limits, 154));
+            var doubled = new AiProfileDef();
+            doubled.Limits.ProductionLimitPerTerritory = 120;
+            Assert.Equal(42, Core.Game.AI.Economy.ProductionControl.Limit(doubled.Limits, 154));
+
+            foreach (var (bad, text) in new (Action<AiProfileDef>, string)[]
+            {
+                (p => p.Orders.ForesterPriority = -1, "Orders.ForesterPriority is -1"),
+                (p => p.Limits.SiteSearchSteps = 0, "Limits.SiteSearchSteps is 0"),
+                (p => p.Limits.ProductionTerritoryUnit = 0, "Limits.ProductionTerritoryUnit is 0"),
+                (p => p.Limits.FullMarkSeconds = -1f, "Limits.FullMarkSeconds is -1"),
+                (p => p.Limits.SoldierQuotaTerritory = 0, "Limits.SoldierQuotaTerritory is 0"),
+                (p => p.Limits.DepotSiteSpacing = -1, "Limits.DepotSiteSpacing is -1"),
+                (p => p.Limits.AttackWeakRatio = float.NaN, "Limits.AttackWeakRatio is not a number"),
+            })
+            {
+                var profile = new AiProfileDef();
+                bad(profile);
+                var r2 = new Registry();
+                BaseKinds.Register(r2, "engine");
+                r2.Define(BaseKinds.AiProfile, "bad", profile, "core.game", 7);
+                Assert.Contains(Assert.Throws<RegistryException>(r2.Freeze).Errors, d => d.Message.Contains(text));
+            }
+        }
+
         [Fact]
         public void AValueTheGameCannotUseIsALoadError()
         {

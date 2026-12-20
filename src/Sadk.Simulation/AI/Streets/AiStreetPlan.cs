@@ -254,7 +254,7 @@ public sealed class AiStreetPlan : IAStarStepCost
     /// latched street; a cell with an object in layer 0 only as the start cell. Cost: the free walkers' base cost
     /// <c>a → b</c> plus <c>b → a</c> (S 00676840, <see cref="FreeWalkStepCost"/>), −1 when the first is −1.
     /// </summary>
-    int DefaultStepCost(AStarQuery q, GridCell a, GridCell b, bool isStart, int arg)
+    public int DefaultStepCost(AStarQuery q, GridCell a, GridCell b, bool isStart, int arg)
     {
         // [deviation: crash] S 005894a0: the original reads the player through the bound flag unguarded
         if (Flag is not { } flag) return -1;
@@ -279,7 +279,7 @@ public sealed class AiStreetPlan : IAStarStepCost
     /// to the way there. A step costs 7, 5, 4 for the slope classes −3, −2, −1 and 3 for any other, 2 more onto a cell with
     /// the deposit bit.
     /// </summary>
-    int WalkBothWays(AStarQuery q, GridCell a, GridCell b, int arg)
+    public int WalkBothWays(AStarQuery q, GridCell a, GridCell b, int arg)
     {
         if (arg == 0 && !grid.IsWalkable(b) && b != q.From) return -1;
         int ha = grid.VertexHeight(grid.CenterOf(a)), hb = grid.VertexHeight(grid.CenterOf(b));
@@ -297,7 +297,7 @@ public sealed class AiStreetPlan : IAStarStepCost
     /// border 0x20, no logic object 0x400 (unless <c>arg</c>, the search's ignore-terrain argument, is set), no ship tile
     /// 0x10000, and belong to the player: 8 with the shore bit 0x8, else 5 on shallow water, else −1.
     /// </summary>
-    int WaterStepCost(MapPos cell, bool isStart, int arg)
+    public int WaterStepCost(MapPos cell, bool isStart, int arg)
     {
         if (Flag is not { } flag) return -1;
         int player = flag.Owner;

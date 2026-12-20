@@ -27,6 +27,7 @@ public sealed partial class CellSystem
     /// <summary>
     /// <c>CellSystem::Activate</c> S 0058a890: CellDepotCreation (its depot type looked up) and CellClearing (its cursor reset,
     /// its two producer types looked up) activated.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     void ActivateEconomySteps()
     {

@@ -32,6 +32,11 @@ public sealed class AiData
     }
 
     /// <summary>
+    /// The match's <c>ai.buildingRole</c> (<see cref="Economy.IAiBuildingRoleRule"/>; the original's without one).
+    /// </summary>
+    public Economy.IAiBuildingRoleRule BuildingRoles => buildingRoles;
+
+    /// <summary>
     /// The building type has the role (<see cref="Economy.AiRoleNames"/>) by the match's <c>ai.buildingRole</c>
     /// (<see cref="Economy.IAiBuildingRoleRule"/>).
     /// </summary>
@@ -172,6 +177,7 @@ public sealed class AiData
 /// ai-player.md §2.2): x and y, (−1, −1) for none. Map positions convert with a signed division rounding towards zero, as
 /// <c>CellPosition::ctor_FromWorldPos</c> S 00597bb0 does (<c>(v + (v &gt;&gt; 31 &amp; 15)) &gt;&gt; 4</c>).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public readonly record struct GridPos(int X, int Y)
 {
     public static GridPos None => new(-1, -1);

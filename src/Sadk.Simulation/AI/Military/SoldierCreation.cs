@@ -11,11 +11,6 @@ namespace Core.Game.AI.Military;
 /// </summary>
 public sealed class SoldierCreation
 {
-    /// <summary>
-    /// The stock every soldier input must reach (<c>Player::IsGoodStockBelowMargin</c> S 005824d0: <c>margin + 0x28</c>).
-    /// </summary>
-    public const int StockFloor = 40;
-
     readonly AiPlayer player;
 
     internal SoldierCreation(AiPlayer player) => this.player = player;
@@ -119,13 +114,13 @@ public sealed class SoldierCreation
     /// <c>NAI::SoldierCreation::ShouldEnableSlot</c> S 00599780: a slot stays off when an input of the tribe's construction good
     /// (<c>TribeProperty+0xb4</c>'s recipe, in order) that the slot's soldier costs (a positive amount) is short:
     /// <see cref="AiPlayer.IsGoodStockBelowMargin"/> with the margin 0 for a slot that is on and 20 for one that is off (the
-    /// update has just switched every slot off, so 20).
+    /// update has just switched every slot off, so 20; the profile's <see cref="Sadk.Engine.Content.AiLimitsSection.TrainingMargin"/>).
     /// </summary>
     public bool ShouldEnableSlot(Building building, int slot)
     {
         if (building.Training is not { } t) return false;
         var trainingSlot = t.Slots[slot];
-        int margin = trainingSlot.Enabled ? 0 : 20;
+        int margin = trainingSlot.Enabled ? 0 : player.Limits.TrainingMargin;
         if (player.Tribe?.ConstructionGood?.Entry?.Definition is not GoodDef construction) return true;
         foreach (var input in construction.Costs)
         {

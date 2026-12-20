@@ -16,30 +16,17 @@ namespace Core.Game.AI.Expansion;
 /// result back. As an order owner its id is 3 (slot 3 of its order-owner vtable S 007ea450 is <c>ReturnConst3</c> S 0059af50;
 /// slot 1 S 0059a1b0, slot 2 S 0059af60).
 /// </summary>
-public sealed class MilitaryBuildingCreation : IOrderOwner
+public sealed class MilitaryBuildingCreation
 {
     /// <summary>
-    /// The order radius of a site found towards the expansion target (<c>Update</c> S 0059abb0: <c>PUSH 0xc</c> at S 0059ad64) and
-    /// of one found without a target (<c>PUSH 0x14</c> at S 0059acfd).
-    /// </summary>
-    public const int TargetSiteRadius = 12, FreeSiteRadius = 20;
-
-    /// <summary>
     /// The radius that makes an order a cell order (<c>IssueConstructionOrder</c> S 0059a0b0: <c>CMP 0x10</c> at S 0059a0ea); the
-    /// cell-mode retry of <c>OnOrderFinished</c> S 0059af60 passes it (S 0059afe3).
+    /// cell-mode retry of <c>OnOrderFinished</c> S 0059af60 passes it (S 0059afe3). The order's radii and priority are the
+    /// profile's (<see cref="Sadk.Engine.Content.AiOrdersSection.MilitaryTargetRadius"/>,
+    /// <see cref="Sadk.Engine.Content.AiOrdersSection.MilitaryFreeRadius"/>, <see cref="Sadk.Engine.Content.AiOrdersSection.MilitaryPriority"/>),
+    /// the site's threat limit too (<see cref="Sadk.Engine.Content.AiLimitsSection.MilitaryThreatLimit"/>).
+    /// [decision: closed — the mode's mark: the original tells a cell order from a ring order by this radius]
     /// </summary>
     public const int CellOrderRadius = 16;
-
-    /// <summary>
-    /// The priority of its orders (<c>PUSH 0x14</c> at S 0059ad37, S 0059a0fd, S 0059a129).
-    /// </summary>
-    public const int OrderPriority = 20;
-
-    /// <summary>
-    /// The enemy-minus-allied threat from which a low-res cell is no site (<c>LowResSiteQuery::ScoreCell</c> S 005a8cc0: the float
-    /// 40.0 at S 007e2a4c).
-    /// </summary>
-    public const float ThreatLimit = 40.0f;
 
     readonly AiPlayer player;
 
@@ -79,12 +66,12 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     /// </summary>
     public MilitaryBuildingRanking Ranking { get; }
 
-    public int OwnerId => 3;
 
     public ConstructionOrder Request => Order;
 
     /// <summary>
     /// S 00599f80: the ranking built, active.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -97,6 +84,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     /// (<c>MilitaryBuildingRanking::Clear</c> S 005a8220), a pending order invalidated (<c>ConstructionOrder::Invalidate</c>
     /// S 005a1640, when +0x30 != −1), a remembered target's kind 0 (<c>Generic_SetMode04_0</c> S 00774b90 on +0x3c, when +0x40
     /// != 0; position and time stay), the active byte cleared.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Deactivate()
     {
@@ -141,13 +129,13 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
                     expansion.OnExpansionFailed();
                     return;
                 }
-                IssueOrderForSite(site, TargetSiteRadius);
+                IssueOrderForSite(site, player.Orders.MilitaryTargetRadius);
                 break;
             }
             case 2:
             {
                 int rank = Ranking.ComputeSiteRank(request.Pos, false, 0);
-                InitAtCell(GridPos.CellOf(request.Pos), Ranking.GetTypeForRank(rank), OrderPriority);
+                InitAtCell(GridPos.CellOf(request.Pos), Ranking.GetTypeForRank(rank), player.Orders.MilitaryPriority);
                 break;
             }
             case 3:
@@ -158,7 +146,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
                     expansion.OnExpansionFailed();
                     return;
                 }
-                IssueOrderForSite(site, FreeSiteRadius);
+                IssueOrderForSite(site, player.Orders.MilitaryFreeRadius);
                 break;
             }
         }
@@ -169,7 +157,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     /// The soldier test of S 0059abb0: for kind 0, then 1, the tribe's levels (<c>SoldierLevelRange</c>) until one soldier good
     /// is in the player's stock.
     /// </summary>
-    bool HasStockedSoldier()
+    public bool HasStockedSoldier()
     {
         var config = player.System.MilitaryConfig;
         if (config is null || player.Tribe?.Entry is not { } tribe) return false;
@@ -182,22 +170,22 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     /// <summary>
     /// <c>IssueOrderForSite</c> S 0059a150: the rank of the site with the retry index as bias, then the order.
     /// </summary>
-    void IssueOrderForSite(MapPos pos, int radius) => IssueConstructionOrder(pos, radius, Ranking.ComputeSiteRank(pos, false, AttemptIndex));
+    public void IssueOrderForSite(MapPos pos, int radius) => IssueConstructionOrder(pos, radius, Ranking.ComputeSiteRank(pos, false, AttemptIndex));
 
     /// <summary>
     /// <c>IssueConstructionOrder</c> S 0059a0b0: the type of the rank; radius 16 orders by the AI cell of <c>pos</c>, any other
     /// radius by position and radius; priority 20.
     /// </summary>
-    void IssueConstructionOrder(MapPos pos, int radius, int rank)
+    public void IssueConstructionOrder(MapPos pos, int radius, int rank)
     {
         int type = Ranking.GetTypeForRank(rank);
-        if (radius == CellOrderRadius) InitAtCell(GridPos.CellOf(pos), type, OrderPriority);
+        if (radius == CellOrderRadius) InitAtCell(GridPos.CellOf(pos), type, player.Orders.MilitaryPriority);
         else
         {
             Order.Pos = pos;
             Order.Radius = radius;
             Order.BuildingType = type;
-            Order.Priority = OrderPriority;
+            Order.Priority = player.Orders.MilitaryPriority;
             Order.Mode = 1;
             Order.Timestamp = player.Now;
         }
@@ -206,6 +194,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     /// <summary>
     /// <c>ConstructionOrder::InitAtCell</c> S 005a17e0: the cell, type, priority, mode 0 and now; position and radius are left as
     /// they are.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     void InitAtCell(GridPos cell, int type, int priority)
     {
@@ -230,7 +219,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
         var e = player.TerritoryMap.At(GridPos.LowResOf(OrderPos));
         e.Counters[TerritoryMapElement.FailedMilitaryOrders] >>= 1;
         Order.Invalidate();
-        CooldownTicks = 3;
+        CooldownTicks = player.Limits.MilitaryCooldown;
     }
 
     /// <summary>
@@ -281,7 +270,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     /// cell whose upgrade can start (<c>Upgrade::GetBlockReason</c> 0) and whose upgrade type's frame cost and cost (once) the
     /// player's stock holds is upgraded (<see cref="VillageSystem.StartUpgrade"/>).
     /// </summary>
-    bool TryUpgradeNearbyBuilding()
+    public bool TryUpgradeNearbyBuilding()
     {
         if (Order.Mode == 0)
         {
@@ -391,6 +380,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     /// <summary>
     /// <c>LowResSiteQuery::CanExpandCell</c> S 005a8bf0: the start cell always; another cell when <c>(8 x, 8 y)</c> is on the map,
     /// on the continent of the player's start position (read now) and inside the player's military map.
+    /// [decision: closed — its signature carries the port's own unopened types]
     /// </summary>
     bool CanExpandCell(in SiteQuery q, GridPos from, GridPos to)
     {
@@ -409,6 +399,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     /// score = 100 / (4 * d + max(1, ownThreat)) / (counters[0] + 1)      d = hexDistance((8x, 8y), target), 1 without a target
     /// ]]></code>
     /// a strictly higher score keeps <c>(8 x, 8 y)</c>. It never stops the fill.
+    /// [decision: closed — its signature carries the port's own unopened types]
     /// </summary>
     void ScoreCell(ref SiteQuery q, GridPos cell)
     {
@@ -417,7 +408,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
         var e = own.At(cell);
         // the conjunction is pure: the neighbour tests first, the threat sum over every slot's 3 x 3 last
         if (!own.HasNeighborWithNonzeroThreat(cell) && !(e.Score != 0 && e.ThreatUnfinished == 0 && own.HasNeighborWithZeroScore(cell))) return;
-        if (!(player.Military.EnemyMinusAllied(0, cell, q.Active, q.Enemy) < ThreatLimit)) return;
+        if (!(player.Military.EnemyMinusAllied(0, cell, q.Active, q.Enemy) < player.Limits.MilitaryThreatLimit)) return;
         var territory = player.TerritoryMap.At(cell);
         var full = new MapPos(cell.X * 8, cell.Y * 8);
         float distance = q.Target.X != -1 ? HexGrid.Distance(full, q.Target) : 1.0f;
@@ -434,6 +425,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     /// <summary>
     /// <c>MilitaryBuildingCreation::Store</c> S 00599fd0: the tag <c>Ai MilitaryBuildingCreation</c> v0; active; the order; the
     /// target; the cooldown; the retry index.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -448,6 +440,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     /// <summary>
     /// <c>MilitaryBuildingCreation::Load</c> S 0059a030: the fields of <see cref="Save"/>, then the ranking rebuilt
     /// (<c>MilitaryBuildingRanking::Build</c> S 005a8310).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {
@@ -467,13 +460,6 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
 /// </summary>
 public sealed class MilitaryBuildingRanking
 {
-    /// <summary>
-    /// The limits of <c>ComputeSiteRank</c> S 005a8040: an enemy distance below 19 (<c>CMP 0x12; JG</c> at S 005a8088), the distance
-    /// 24 (<c>CMP 0x18; SETZ</c> at S 005a80a7), more than 30 stocked soldiers (S 005a80c7), more than 40 of the construction good's
-    /// last input (S 005a81b8).
-    /// </summary>
-    public const int NearDistance = 19, MediumDistance = 24, SoldierStockLimit = 30, InputStockLimit = 40;
-
     readonly AiPlayer player;
     readonly List<int> rankToType = new();
 
@@ -487,20 +473,29 @@ public sealed class MilitaryBuildingRanking
     /// <summary>
     /// <c>MilitaryBuildingRanking::Build</c> S 005a8310: over the tribe's buildings in script order, a territory building with a
     /// soldier limit above 0 enters a map soldier limit → type (an equal limit: the later type replaces the earlier); the
-    /// types in ascending limit become ranks 0..n−1.
+    /// types in ascending limit become ranks 0..n−1. The key is <c>ai.militaryRanking</c>'s
+    /// (<see cref="IAiMilitaryRankingRule"/>) while a mod layers it.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Build()
     {
         rankToType.Clear();
         if (player.Tribe is not { } tribe) return;
+        var rule = player.System.MilitaryRankingRule;
         var byLimit = new SortedDictionary<int, int>();
-        foreach (var b in AiData.BuildingsOf(tribe))
-            if (b.Military.TerritoryBuilding && b.Military.SoldierLimit > 0) byLimit[b.Military.SoldierLimit] = AiData.IdOf(b);
+        foreach (var r in tribe.Buildings)
+        {
+            if (r.Entry is not { Definition: BuildingDef b } entry) continue;
+            var query = new AiMilitaryRankingQuery(player.Slot, entry, b.Military.TerritoryBuilding, b.Military.SoldierLimit);
+            int key = rule is null ? CoreGameAiMilitaryRanking.Original(query) : rule.Key(query);
+            if (key >= 0) byLimit[key] = AiData.IdOf(b);
+        }
         rankToType.AddRange(byLimit.Values);
     }
 
     /// <summary>
     /// <c>MilitaryBuildingRanking::Clear</c> S 005a8220: the rank → type map emptied (its tree erased, size 0).
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Clear() => rankToType.Clear();
 
@@ -538,24 +533,26 @@ public sealed class MilitaryBuildingRanking
     /// rank = max(r, 0) - bias
     /// ]]></code>
     /// The aggressive store test is <see cref="HasOwnStoreWithin4"/> (the nearest reachable own depot, then casern-list
-    /// building). Only the military half's upgrade rule passes <c>aggressive</c>.
+    /// building). Only the military half's upgrade rule passes <c>aggressive</c>. The facts go to <c>ai.siteRank</c>
+    /// (<see cref="IAiSiteRankRule"/>, the sum above <see cref="CoreGameAiSiteRank.Original"/>) while a mod layers it; the
+    /// soldiers are counted only when aggressive and the enemy's sighting only before tick 18000 while none does, as the
+    /// original does.
     /// </summary>
     public int ComputeSiteRank(MapPos pos, bool aggressive, int bias)
     {
         var ai = player.System;
+        var rule = ai.SiteRankRule;
         int d = ai.MinDistanceToEnemyMilitary(pos, player.GamePlayer.Index);
-        int r;
-        if (d < NearDistance) r = aggressive ? 1 : -1;
-        else r = d == MediumDistance ? 1 : -1;
-        if (aggressive && StockedSoldiers() > SoldierStockLimit) r++;
-        if (ai.ResourceMap.HasKind1ResourceInRadius(ai, new GridPos(pos.X / 4, pos.Y / 4), 4)) r++;
-        if (aggressive && HasOwnStoreWithin4(pos)) r++;
-        if (player.Tribe is { } tribe && player.System.TribeData(tribe).ConstructionInputs is { Count: > 0 } inputs && player.Stock(inputs[^1]) > InputStockLimit) r++;
-        if ((uint)player.World.Tick < 18000u && !player.HasSpottedEnemy()) r--;
-        return Math.Max(r, 0) - bias;
+        int tick = player.World.Tick;
+        int soldiers = aggressive || rule is not null ? player.StockedSoldiers() : 0;
+        bool resource = ai.ResourceMap.HasKind1ResourceInRadius(ai, new GridPos(pos.X / 4, pos.Y / 4), 4);
+        bool store = aggressive && HasOwnStoreWithin4(pos);
+        int input = player.Tribe is { } tribe && ai.TribeData(tribe).ConstructionInputs is { Count: > 0 } inputs ? player.Stock(inputs[^1]) : 0;
+        bool spotted = ((uint)tick < (uint)CoreGameAiSiteRank.Early || rule is not null) && player.HasSpottedEnemy();
+        var query = new AiSiteRankQuery(player.Slot, pos, aggressive, bias, d, soldiers, resource, store, input, tick, spotted);
+        return rule is null ? CoreGameAiSiteRank.Original(query, CoreGameAiSiteRank.Near, CoreGameAiSiteRank.Medium,
+            CoreGameAiSiteRank.Soldiers, CoreGameAiSiteRank.Inputs, CoreGameAiSiteRank.Early) : rule.Rank(query);
     }
-
-    int StockedSoldiers() => player.StockedSoldiers();
 
     /// <summary>
     /// The aggressive store test of S 005a8040 [known]: the nearest reachable own depot-list building
@@ -564,7 +561,7 @@ public sealed class MilitaryBuildingRanking
     /// <c>HasOwnBuildingWithin4</c> S 005a7f60: the nearest reachable own casern-list building (S 00558700, same arguments)
     /// with hex distance &lt; 5.
     /// </summary>
-    bool HasOwnStoreWithin4(MapPos pos)
+    public bool HasOwnStoreWithin4(MapPos pos)
     {
         var village = player.Village;
         int me = player.GamePlayer.Index;

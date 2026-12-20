@@ -268,7 +268,10 @@ All a mod's `defs/*.xml` can state, made from the code's own types. How the file
 | `Sacrifices` | [AiSacrificeSection](#aisacrificesection) |  |  |
 | `Periods` | [AiPeriodsSection](#aiperiodssection) |  | The periods of the computer player's work in ticks (the executable's constants, docs/remake/mod-api.md M1); left out of the registry checksum while they are the executable's. |
 | `BuildOrder` | [AiBuildOrderSection](#aibuildordersection) |  | The times of the needs' build-order stages in game seconds (the executable's constants); left out of the registry checksum while they are the executable's. |
+| `Orders` | [AiOrdersSection](#aiorderssection) |  | The priorities and radii of the construction requests the computer player's modules make (the executable's constants); left out of the registry checksum while they are the executable's. |
+| `Limits` | [AiLimitsSection](#ailimitssection) |  | The stock limits, distances, counts and search bounds inside the computer player's tasks (the executable's constants); left out of the registry checksum while they are the executable's. |
 | `Tasks` | list of uses, each named by its element |  | The tasks a mod adds that this profile's computer players run beside the base ones (core.game's `AiTaskNames`), each named by its element with its parameters as the profile's preferences (`<Tasks><towers.upgrade every="31" nearEnemy="12"/></Tasks>`). A remake addition: none in the original's profiles. |
+| `OrderOwners` | list of uses, each named by its element |  | The order owners a mod adds that this profile's computer players poll for construction requests after the base game's nine (core.game's `AiOrderOwnerNames`, `IAiOrderOwner`), in this order (`<OrderOwners><frontier.towers/></OrderOwners>`). A remake addition: the original registers its nine modules alone (`Player::Activate` S 00582870). |
 | `Level` | whole number | `0` | The computer level the match setups offer this profile as, when `AiProfileDef.LevelText` names it: the number a player slot stores (`MatchSlot.AiLevel`, a map's computer level per slot) and the menus' order (`AiLevels`). core.game's data gives the original's three their levels 0..2 (`defs/ai-levels.xml`); a mod's profile takes the next free one (`<AiProfile key="master.master" parent="ai_strong" Level="3" LevelText="!CPU Master"/>`). A remake addition: the original chooses the profile by a fixed rule (`Game_CreatePlayersFromDescriptor` S 005abb60). |
 | `LevelText` | text |  | The text key (or text) the setup screens show for `AiProfileDef.Level` (`!CPU Hard`); empty, the default: the profile is no level, a map script's or a mod's code alone starts it. A remake addition. |
 | `Components` | list of: a use of code by name: `use="…"` with its parameters |  | The components of the type by name (mods.md §14.2), in their written order: each a use of a component type (`IComponentType`, registered by name; `<Components><Component use="brewery.yeast" limit="6"/></Components>`) with its parameters, of which the simulation makes one state per instance. Building types only so far. Empty for every type of the original, whose canonical form it leaves as it was. |
@@ -785,6 +788,77 @@ The needs' build-order stages of a computer player (`NeedCreation::Update` S 005
 | `ThirdStageAfter` | number | `800` | Stage 3 comes when the game time reaches this (S 0058d370); default 800. |
 | `FourthStageAfter` | number | `1200` | Stage 4 comes when the game time is above this (S 0058d370); default 1200. |
 | `RestockPeriod` | number | `600` | The first restock of the construction goods comes when the game time is above this, each next one above twice the last (S 0058d370: `PeriodMultiplier · 600 < now`); default 600, 0 or more. |
+
+<a id="aiorderssection"></a>
+### AiOrdersSection
+
+The construction requests of a computer player's order owners (docs/remake/mod-api.md M1, "defaults as data"): the priority each module's request carries (a request scores `(now − timestamp) · priority`, `ConsiderNeedRequest` S 00592070: 0 never wins) and the radius of a request by position; each default the executable's constant at the address its field names.
+
+| Field | Takes | Default | Meaning |
+|---|---|---|---|
+| `DepotPriority` | whole number | `15` | A cell's depot (`CellDepotCreation::Update` S 0059e4c0); default 15. |
+| `ClearingPriority` | whole number | `10` | A cell's woodcutter or stone gatherer (`CellClearing::Update` S 0059d500); default 10. |
+| `ForesterPriority` | whole number | `50` | A cell's forester (`ForesterConstruction::Update` S 005a41d0); default 50. |
+| `ShipyardPriority` | whole number | `10` | A shipyard at a harbour (`ShipConstruction` S 005a5d00); default 10. |
+| `ShipyardRadius` | whole number | `16` | The radius around the harbour flag a shipyard is sought in (S 005a5d00, constant 0x10); default 16. |
+| `NeedsPriority` | whole number | `10` | The producer of a need in its cell (`NeedsConstruction::TryStartRequest` S 00593070); default 10. |
+| `CatapultPriority` | whole number | `20` | The catapult building (`InitAtPos(…, 8, type, 0x14)` at S 00599220); default 20. |
+| `CatapultRadius` | whole number | `8` | The radius around the best low-res cell the catapult building is sought in (S 00599220); default 8. |
+| `CasernPriority` | whole number | `30` | The casern (`InitAtCell(…, 0x1e)` at `NAI::Casern::UpdateBestPosition` S 00598110); default 30. |
+| `MilitaryPriority` | whole number | `20` | A military building of the expansion (`MilitaryBuildingCreation`, `PUSH 0x14` at S 0059ad37, S 0059a0fd, S 0059a129); default 20. |
+| `MilitaryTargetRadius` | whole number | `12` | The radius of a military site found towards the expansion's target (`MilitaryBuildingCreation::Update` S 0059abb0, `PUSH 0xc` at S 0059ad64); default 12. A radius of 16 makes the request a cell order (`IssueConstructionOrder` S 0059a0b0 compares with 16). |
+| `MilitaryFreeRadius` | whole number | `20` | The radius of a military site found without a target (S 0059abb0, `PUSH 0x14` at S 0059acfd); default 20; 16 makes a cell order as for `AiOrdersSection.MilitaryTargetRadius`. |
+
+<a id="ailimitssection"></a>
+### AiLimitsSection
+
+The limits inside a computer player's tasks (docs/remake/mod-api.md M1, "defaults as data"): the stocks its modules wait for, the counts and distances they compare with and the bounds of its searches; each default the executable's constant at the address its field names. The weights of its scoring formulas stay in the formulas' code.
+
+| Field | Takes | Default | Meaning |
+|---|---|---|---|
+| `ToolStock` | whole number | `10` | The worker tools in stock the cells' clearing, the catapults and the casern need before they order anything (`NAI_IsCountBelow10` S 00582f00, from S 0059d500, S 00599220, S 00598110); default 10. |
+| `StockMargin` | whole number | `40` | What a good's stock must reach above a caller's margin to count as stocked (`Player::IsGoodStockBelowMargin` S 005824d0: `margin + 0x28`, halved while a cell holds a producer of the good); default 40. |
+| `FreeToolStock` | whole number | `20` | The tool stock below which the lock smith makes its tool need and keeps the tool producer on (S 0058d130, constant 0x14); default 20. |
+| `CellNeeds` | whole number | `19` | The needs a cell takes beyond which only needs with fields join it (`Cell::CanAcceptNeed` S 00594a20: more than 19 refused); default 19. |
+| `ClearingProducers` | whole number | `2` | The producers of a resource a cell may have before the clearing orders no more (`CellClearing::Update` S 0059d500: `n < 2`); default 2. |
+| `ClearingAmountPerProducer` | whole number | `5` | The resource amount each producer in the cell takes before the clearing orders another (S 0059d500: `A > 5n`); default 5. |
+| `ClearingTimberExtra` | whole number | `5` | The amount beyond that a woodcutter needs, the stone gatherer coming first (S 0059d500: `A > 5n + 5`); default 5. |
+| `ForesterStock` | whole number | `40` | The stock of the forester's frame good and its input together from which the foresters' amount is low (`ForesterConstruction::Update` S 005a41d0: `39 < sum`); default 40. |
+| `ForesterLowAmount` | whole number | `10` | The cell's amount of wood below which a forester is ordered and above which its foresters stop, while the stock reaches `AiLimitsSection.ForesterStock` (S 005a41d0); default 10. |
+| `ForesterHighAmount` | whole number | `40` | The same amount while the stock is below `AiLimitsSection.ForesterStock` (S 005a41d0); default 40. |
+| `TrainingMargin` | whole number | `20` | The margin a switched-off training slot's inputs need beyond `AiLimitsSection.StockMargin` before the slot trains again (`NAI::SoldierCreation::ShouldEnableSlot` S 00599780; a slot that is on needs none); default 20. |
+| `CasernSpacing` | whole number | `25` | The distance from the player's other caserns within which a cell gets no casern (`NAI::Casern::ScorePosition` S 00597ea0); default 25. |
+| `CasernEnemyDistance` | whole number | `48` | The distance of the enemy military beyond which a cell's casern score is halved (S 00597ea0); default 48. |
+| `SiteSearchDistance` | whole number | `8` | How far from its cell's centre a cell order's site may be (`SearchConstructionPlace` S 005a9010); default 8. |
+| `SiteSearchSteps` | whole number | `10` | The candidates the site search looks at per step (S 005a91e0); default 10, at least 1. |
+| `FlagSearchRadius` | whole number | `10` | How far a street's search for a flag to connect to walks (`AiFlagSearchQuery::CanExpandCell` S 005a94e0); default 10. |
+| `StreetRetries` | whole number | `5` | The retries of a street before its construction moves on (`StreetConstruction::RetryOrAdvanceStep` S 005a2950: past 5); default 5. |
+| `InputStock` | whole number | `6` | The stock of an input no cell produces that counts as supplied (`NeedsArrangement::AreInputsSupplied` S 00593aa0, `TryQueueMissingInput` S 00593b50); default 6. |
+| `StoneMineStock` | whole number | `5` | The stock of the stone mine's product below which the food goes to it first (`FoodArrangement::Update` S 0058ced0); default 5. |
+| `MineStock` | whole number | `4` | The stock of a mine's good above which its food weight is lowest (`FoodArrangement::UpdateProducerPriority` S 0058ccd0); default 4. |
+| `FrontLineDistance` | whole number | `36` | The enemy distance within which a depot is on the front line (`GoodsArrangement` S 0058c7e0, constant 0x24); default 36. |
+| `BalanceSpread` | whole number | `40` | The stock spread between depots above which a good is balanced (S 0058c600, constant 0x28); default 40. |
+| `ProductionLimit` | whole number | `40` | The production control's stock limit without territory (`ProductionControl::IsStockBelowLimit` S 0058b9e0: `territory · 60 / 9216 + 40`, constant 0x28); default 40. |
+| `ProductionLimitPerTerritory` | whole number | `60` | What each `AiLimitsSection.ProductionTerritoryUnit` of territory adds to the limit (S 0058b9e0, constant 0x3c); default 60. |
+| `ProductionTerritoryUnit` | whole number | `9216` | The territory in cells that adds `AiLimitsSection.ProductionLimitPerTerritory` (S 0058b9e0, constant 0x2400); default 9216, above 0. |
+| `MilitaryCooldown` | whole number | `3` | The military building creation's pause after a placement, in its updates (`MilitaryBuildingCreation::OnPlaced` S 0059a1b0); default 3. |
+| `MilitaryThreatLimit` | number | `40` | The enemy-minus-allied threat from which a low-res cell is no military site (`LowResSiteQuery::ScoreCell` S 005a8cc0, the float at S 007e2a4c); default 40. |
+| `FullMarkSeconds` | number | `600` | The game seconds a cell's "full" mark for a good lasts per time it expired before (`CellFull` expiry S 005a6430: `expireCount · 600`); default 600. |
+| `AllocationPause` | whole number | `50` | The military allocation's pause after a change, in its calls (`MOV [ESI+0xc], 0x32` at S 00599df1, S 00599ebd); default 50. |
+| `AttackNearDistance` | whole number | `16` | The hex distance below which a position is near an attack slot's target (`AttackExecution::IsNearAnySlotCell` S 005a07b0: `CMP EAX,0x10; JL` at S 005a07ce); default 16. |
+| `ProductionStepSeconds` | number | `600` | The game seconds per added need before the weapon and coin productions add the next (`FMUL [0x007ea018]`, S 00598950, S 00598640); default 600. |
+| `SoldierQuotaTerritory` | whole number | `48` | The territory cells per stocked soldier the weapon production wants before it adds a weapon need with less than full productivity (`trunc(territory / 48)`, `NAI::WeaponProduction::Update` S 00598950); default 48, at least 1. |
+| `ProductivityPercent` | whole number | `90` | The mean productivity, in percent, at which the weapon and coin productions add their second need (the double 0.9 of S 00598950 and S 00598640); default 90. |
+| `FarmSpacing` | whole number | `4` | The site score's spacing from the nearest farm of the tribe's first farm type (`ScoreSite` S 00534830 step 11: within 4, 3 for a planter; a site closer than half of it scores 0, a farther one a fifth); default 4. |
+| `SupplierDistance` | whole number | `15` | The distance from the nearest supplier at which an input's part of a site's score falls to its floor of 1 (`ScoreSupplierProximity` S 00532640: `max(1, 15 − distance)`); default 15. |
+| `TerritorySpacing` | whole number | `5` | The distance from an own territory building below which a territory site scores 0 (`ScoreTerritoryGain` S 005345d0); default 5. |
+| `TerritoryNoGainDistance` | whole number | `6` | The distance from an own territory building below which a territory site that gains no cell scores 0 (S 005345d0); default 6. |
+| `DepotSiteSpacing` | whole number | `11` | The distance from an own depot below which a depot site scores 0 (`ScoreSpacingFromOwnStockBuildings` S 00533760); default 11. |
+| `CasernSiteSpacing` | whole number | `11` | The distance from an own casern-list building (no depot) below which a casern site scores 0 (`ScoreEnemyMilitaryDistance` S 00534230); default 11. |
+| `AttackWeakRatio` | number | `0.25` | The strength ratio below which a candidate is too weak to attack (`AttackExecution::Update` S 005a0dd0, the base game's `ai.attack`); default 0.25. |
+| `SafeAttackWeakRatio` | number | `0.5` | The same in the Safe military mode (S 005a0dd0); default 0.5. |
+| `RetreatRatio` | number | `0.5` | The live strength ratio of the computer player's side in a watched fight below which it draws for a retreat or for the lost building's destruction (`AiAttackWatch_Evaluate` S 0059b2f0); default 0.5. |
+| `ExchangeStock` | number | `5` | The stock of the good an exchange sacrifice gives below which the exchange pays (`AiSacrificeState::ScoreSacrifice` S 0059cbc0: `5 − stock` plus the smallest stock per cost, chosen when above 0); default 5. |
 
 <a id="position"></a>
 ### Position

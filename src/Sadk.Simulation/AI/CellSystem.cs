@@ -27,7 +27,7 @@ public sealed class MinMaxCellIterator
     /// <summary>
     /// The limit as a save holds it (<c>MinMaxCellIterator::Load</c> S 005a7e30).
     /// </summary>
-    internal void Set(int limitX, int limitY)
+    public void Set(int limitX, int limitY)
     {
         LimitX = limitX;
         LimitY = limitY;
@@ -144,6 +144,7 @@ public sealed partial class CellSystem
     /// S 00595b72), so only its last building leaves the cell; the others keep the removed cell as theirs (in the original a
     /// reference to freed memory). No caller reaches it with consumers left (see <see cref="RemoveCell"/>).
     /// </para>
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     void Shutdown(AiCell c)
     {
@@ -188,7 +189,7 @@ public sealed partial class CellSystem
     /// </summary>
     public void ExpireFullMarks()
     {
-        foreach (var c in cells) c.ExpireFullMarks(Player.Now);
+        foreach (var c in cells) c.ExpireFullMarks(Player.Now, Player.Limits.FullMarkSeconds);
     }
 
     /// <summary>
@@ -232,7 +233,7 @@ public sealed partial class CellSystem
     /// y inner, −1..+1) that are interior to the cursor's range and hold a cell, the first perimeter position of the block in
     /// the region of that cell's centre (<see cref="FindPerimeterPos"/>); (−1, −1) when none.
     /// </summary>
-    MapPos FindConnectedPos(GridPos pos)
+    public MapPos FindConnectedPos(GridPos pos)
     {
         for (int nx = pos.X - 1; nx <= pos.X + 1; nx++)
             for (int ny = pos.Y - 1; ny <= pos.Y + 1; ny++)
@@ -251,7 +252,7 @@ public sealed partial class CellSystem
     /// row, the bottom row (<c>y1 − 1</c>), the left column and the right column (<c>x1 − 1</c>), in that order; the first cell
     /// owned by the player on the continent of <c>reference</c>.
     /// </summary>
-    MapPos FindPerimeterPos(GridPos pos, MapPos reference)
+    public MapPos FindPerimeterPos(GridPos pos, MapPos reference)
     {
         var map = Player.Map;
         if (!map.InMap(reference)) return MapPos.None;

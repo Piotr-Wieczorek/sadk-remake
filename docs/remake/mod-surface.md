@@ -359,12 +359,12 @@ statistics graph's eight fixed series. The AI's two soldier kinds stay (the deci
 |---|---|---|---|---|
 | A1 | [implemented, 0.4.0: `IHostilityRule`, `PlayerRelation`, `PlayerTable.SetRelation`/`RelationOf`/`IsEnemy`/`SharesSight`, `Player.SharesSightWith`, the table in the players' record tails, `PlayerRow.Enemies` for the interface; the client's copies still compute the formula, docs/known-bugs.md] **relations**: a symmetric pairwise table in `PlayerTable` (`RelationOf`, `SetRelation`: `ByTeam`, `Hostile`, `Allied`, `Truce`), rule `players.hostility` (`IsEnemy`, `SharesSight`), events `PlayerRelationChanged` and `PlayerTeamChanged` (from `ChangeTeam`, S 00527b30), the client's `IPlayersView.IsEnemy(a, b)` read by both client copies; `IsEnemyOf` keeps its signature and asks the rule. The table is a remake save section written only when non-empty | the original's formula, S 005be280, S 005bdf70 | ideas 9, 12, 15, 29 | M |
 | A2 | [`PlayerTable.TransferAssets` implemented, 0.4.0, with `PlayerAssetsTransferred`; the AI's operations are api-32's] operations marked or moved: `PlayerTable.TransferAssets(from, to)` (S 00529040, out of the binding, with `PlayerAssetsTransferred`), `AiPlayer.ExcludeEnemy`/`IncludeEnemy` (S 00584840, S 00583650), `ComputerPlayerSystem.Activate(player, start, AiProfileDef)` (S 00581c40), the AI switches as properties, `AiPlayer.Slot`/`World`/`Village`, the session surface SadkMcp uses | the original's | ideas 12, 13, 15 | S |
-| A3 | rule `ai.profile` (`Slot, Level, Chosen, Tribe, MapType` → a profile key) with `AiProfileDef.Title`/`Offered`; the lobby lists offered profiles after the three levels and writes `Values["ai.profile"]` (P18) | `Chosen`, else level 1→"2", 2→"3", else "1", S 005abb60 | idea 10 | S + M (lobby) |
+| A3 | rule `ai.profile` (`Slot, Level, Tribe, MapType, LevelProfile` → a profile key) [implemented, 0.4.0: `IAiProfileRule`, asked by `ComputerPlayerSystem.ProfileFor` for each computer slot of a new match while a mod layers it; a mod's per-slot choice is a slot setting of its layer (P18)]; [TODO] the base game's choice per slot (`Chosen`, a slot setting of core.game) with `AiProfileDef.Title`/`Offered` and the lobby listing the offered profiles after the three levels, with the room's slot column (`docs/known-bugs.md` "One settings model") | `Chosen`, else level 1→"2", 2→"3", else "1", S 005abb60 | idea 10 | S + M (lobby) |
 | A4 | **AI pieces named by the profile**: `AiProfileDef.Uses` names, per AI slot, the stack that decides it; context `AiPieceContext(AiPlayer, World)` (pieces may read the world, draws stay in the base code); the original's profiles name nothing | the moved code | idea 10 | M |
-| A5 | piece `ai.buildOrder` (`Advances`, `StageNeeds`, `GrowthQuota`, `GrowthPeriod`) | S 0058d370: stages at 0/300/800/1200 s, growth every 600·2ⁿ s, quotas territory/32 and /16 | ideas 10, 18 | M |
-| A6 | piece `ai.attackTargeting` (`IsTargetPlayer`, `AreaValue`, `Radius`, `CandidateKey`); the grid walk, the −100 start and "strictly greater" stay in the base loop; `ai.attack` stays a rule | S 005a8750, S 005a0dd0 | ideas 9, 10, 15 | M |
-| A7 | piece `ai.sacrificePolicy` (`CanUse`, `ConditionMet`, `TargetCandidates`; the draw stays) and `ISacrificeEffect.GivenGood(use)` replacing a string compare (`AiSacrificeState.cs:182`) | S 0059ce50, S 0059cb10, S 0059d120 | ideas 9, 10 | M |
-| A8 | pure rules `ai.constructionScore` (S 00593190, f32), `ai.buildingRole` (the finders of `AiGoodRoles.cs`, roles `hunter`, `planter`, `gatherer`, `mine`, `plainDepot`, `shipyard`, `sacrifice`), `ai.militaryRanking` (S 005a8310), `ai.siteRank` (S 005a8040, its limits as properties), `ai.soldierKind` (S 0059f370, the draw passed in) | the moved code | ideas 10, 18 | S each |
+| A5 | [implemented, 0.4.0: `IAiBuildOrder`, `AiBuildOrder` under `AiBuildOrderNames`, asked while a mod registers its own] piece `ai.buildOrder` (`Advances`, `StageNeeds`, `GrowthQuota`, `GrowthPeriod`) | S 0058d370: stages at 0/300/800/1200 s, growth every 600·2ⁿ s, quotas territory/32 and /16 | ideas 10, 18 | M |
+| A6 | [implemented, 0.4.0: `IAiAttackTargeting`, `AiAttackTargeting` under `AiAttackTargetingNames`, asked while a mod registers its own; `AreaValue` answers −∞ for no candidate] piece `ai.attackTargeting` (`IsTargetPlayer`, `AreaValue`, `Radius`, `CandidateKey`); the grid walk, the −100 start and "strictly greater" stay in the base loop; `ai.attack` stays a rule | S 005a8750, S 005a0dd0 | ideas 9, 10, 15 | M |
+| A7 | [implemented, 0.4.0: `IAiSacrificePolicy`, `AiSacrificePolicy` under `AiSacrificePolicyNames`, asked while a mod registers its own; `ISacrificeEffect.GivenGood(use, registry)`, the exchange effect's good by its use] piece `ai.sacrificePolicy` (`CanUse`, `ConditionMet`, `TargetCandidates`; the draw stays) and `ISacrificeEffect.GivenGood(use)` replacing a string compare | S 0059ce50, S 0059cb10, S 0059d120 | ideas 9, 10 | M |
+| A8 | [implemented, 0.4.0: each asked only while a mod layers it, the base class's static `Original` the formula the base game runs] pure rules `ai.constructionScore` (S 00593190, f32), `ai.buildingRole` (the finders of `AiGoodRoles.cs`, roles `hunter`, `planter`, `gatherer`, `mine`, `plainDepot`, `shipyard`, `sacrifice`), `ai.militaryRanking` (S 005a8310), `ai.siteRank` (S 005a8040, its limits as properties), `ai.soldierKind` (S 0059f370, the draw passed in) | the moved code | ideas 10, 18 | S each |
 | A9 | [implemented, 0.4.0: `IPlayerStartRule` over `StartPlan`, `IStartLevelRule`, `PlayerStarted`; the village's mines read the owner's kind and level, not `MinesNeedFood` (api-29), docs/known-bugs.md] rules `match.playerStart` (start building, initial goods, bonus; S 005abb60 step 7, S 0055b020) and `players.startLevel` (start bonus, "mines need food"; S 005be350, S 005be330), event `PlayerStarted` | the query's own values | ideas 11, 14 | S |
 | A10 | [partly, 0.4.0, api-27: `PlayerLocks` and `MapScriptSystem.Locks` marked, `PlayerLockChanged` made while wanted; open: a mod's locks saved in a remake section] player locks: `Lock`/`Unlock`/`IsLocked` marked, `PlayerLockChanged`, a mod's locks saved in a remake section (map-script locks stay unsaved, as the original's) | S 005be970 | idea 14 | S–M |
 | A11 | `VictoryConditionAttribute.MinimumSides` (default 2, `victory.endless` 0) read by the lobby's gate (`src/Sadk.Client/FreeGame/FreeGameSetup.cs:239`, S 005e77c0) | the original's gate | idea 15 | S |
@@ -372,6 +372,32 @@ statistics graph's eight fixed series. The AI's two soldier kinds stay (the deci
 | A13 | `MapScriptSystem.Call(name, args)` marked; the UI-callback names as an open set | — | ideas 9, 14 | S |
 | A14 | rule `sacrifice.targets` (`Def, Owner, Candidate, IsEnemy` → may target) and `SacrificeDef.TargetGroup` (`[OmitWhenEmpty]`); the client's target panel asks the same rule's view | the five enum branches of `SacrificeSystem.Building.cs` | idea 9 | M |
 | A15 | data: a chest's content kind as a name with a component; kinds other than 0/1 saved in a remake section (today saved as kind 0, `src/Sadk.Simulation/Chests/Chest.cs:37`) | kinds 0/1 unchanged | obvious next | S |
+
+**Proposal: street strategies and route planning by street kind** [proposal, for the maintainer's decision; not built].
+The computer player connects a flag in two parts. First the flag search (`AiFlagSearch`, `Init` S 005a94a0, the walk
+S 005a2db0) picks a target flag within the profile's radius. Then `StreetConstruction::EvaluateStrategy` S 005a34a0 tries
+six ways of reaching it, one per update: (1) a direct street; (2) a street to an inner cell of one of the target's streets;
+(3) and (4) rerouting a latched street from the target's or the source's side; (5) going through a cell of the first plan's
+path; (6) a water street under the player's `waterStreets` switch. Each try remembers its cost, and step 7 builds the
+cheapest (`BuildBest`, `BuildStreetTo` S 005a3050, `BuildPathInSegments` S 005a3170). The surface would be a piece registry
+`aiStreetStrategy`, built like A5 to A7. Each strategy is one named piece with two methods. `Evaluate(player, from, to)`
+answers a cost, or none, plus what building needs (the via cell, the latched street). `Build(player, from, to, variant)`
+lays it. The base game registers the six under `ai.street.direct`, `ai.street.toTargetStreet`, `ai.street.rerouteFromTarget`,
+`ai.street.rerouteFromSource`, `ai.street.viaPathCell` and `ai.street.water`, and the profile names its list
+(`AiProfileDef.StreetStrategies`, by default these six in this order). `StrategyStep` and `BestStrategy` (both saved) become indices into that
+list: the saved section keeps its layout, and a mod's strategy joins the list by name. Until a mod registers its own, the base game
+runs today's switch.
+
+The route itself is chosen by `AiStreetPlan`, from the original's step costs: `CanSearch` S 005895f0, the land step
+`GetStepCostDefault` S 005894a0, the water step `GetStepCostWaterCell` S 005896d0, and the optimizer's detour cost of 4 in
+`OptimizeRouteBetween` S 005a4f30. Only after that does `ai.streetKind` name the kind that `StreetPlanner` (S 005a3050) lays.
+A mod's kind with costs of its own therefore cannot shape the route. The surface would be a second piece, `ai.streetCost`:
+`StepCost(player, kind, from, to)` answers an integer cost or "not passable", and `CanEnd(player, kind, cell)` answers the
+`CanSearch` test. Its base would be today's land and water costs and the optimizer's 4. The plan asks the kind first and
+then plans with that kind's costs. Costs stay integers, so the lockstep is not at risk, and the piece is asked only while a
+mod registers its own. The decisions for the maintainer: whether a strategy list belongs to the profile or to the match;
+whether `ai.streetCost` takes the kind from `ai.streetKind` or chooses it itself; and whether the optimizer
+(`StreetRouteOptimizer` S 005a4b60) asks the same piece.
 
 ## 5. Mod ideas that need Harmony today
 

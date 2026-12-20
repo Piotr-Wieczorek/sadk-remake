@@ -52,6 +52,12 @@ public interface ISacrificeEffect : ISlotUseCheck
     /// The one-shot action, on the first tick the sacrifice's progress reaches the effect's threshold.
     /// </summary>
     void Fire(in SacrificeEffectContext c);
+
+    /// <summary>
+    /// The good a named use of the effect gives the sacrificing player, if any (the computer players score a sacrifice by it,
+    /// <c>AiSacrificeState.GivenGood</c>); null by default.
+    /// </summary>
+    RegistryEntry? GivenGood(SlotUse use, Registry registry) => null;
 }
 
 /// <summary>
@@ -189,6 +195,9 @@ public abstract class NamedSacrificeEffect : StackedPiece<NamedSacrificeEffect, 
     /// <inheritdoc/>
     public virtual void Fire(in SacrificeEffectContext c) => Below?.Fire(c);
 
+    /// <inheritdoc/>
+    public virtual RegistryEntry? GivenGood(SlotUse use, Registry registry) => Below?.GivenGood(use, registry);
+
     /// <summary>
     /// The problems of a named use's parameters; the base checks <c>arg1</c>, <c>arg2</c> (integers) and <c>threshold</c>
     /// (a number), or asks the effect below.
@@ -290,6 +299,13 @@ public class GoodExchangeEffect : NamedSacrificeEffect
             : c.Use?.Get("good") is { } key && c.World.Registry is { } r && r.TryGet(BaseKinds.Good, key, out var e) ? e : null;
         c.Sacrifices.GiveGoods(c.Sacrifice, good, c.Arg2);
     }
+
+    /// <summary>
+    /// The good the use names (<c>good="plank"</c>), or the one below's.
+    /// </summary>
+    public override RegistryEntry? GivenGood(SlotUse use, Registry registry) =>
+        Below is not null ? base.GivenGood(use, registry)
+        : use.Get("good") is { } key && registry.TryGet(BaseKinds.Good, key, out var good) ? good : null;
 
     /// <inheritdoc/>
     public override IEnumerable<string> CheckParameters(SlotUse use, Registry registry)

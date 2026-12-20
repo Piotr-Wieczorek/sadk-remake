@@ -169,6 +169,7 @@ public sealed class AiSacrificeManager
     /// <summary>
     /// <c>Stock::HasAll</c> S 00539a90 over the player's stock: every entry's amount is there, in order; an entry without a good
     /// counts as a good the stock never holds.
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     bool StockHolds(GoodAmountList list)
     {

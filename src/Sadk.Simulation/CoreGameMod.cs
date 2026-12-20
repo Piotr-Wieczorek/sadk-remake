@@ -119,6 +119,7 @@ public sealed class CoreGameLoadCheck : ILoadCheck
     public static void Check(Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.NamedImplementations named, Sadk.Engine.Diagnostics problems)
     {
         AI.AiTaskNames.Check(registry, named, problems);
+        AI.Construction.AiOrderOwnerNames.Check(registry, named, problems);
         Settlers.SettlerClassNames.Check(registry, problems);
     }
 }

@@ -431,9 +431,12 @@ public sealed partial class ResourceSystem
     public Deposit? FindNearestFreeDeposit(MapPos start, RegistryEntry good, int radius)
     {
         var key = (good.Definition as GoodDef)?.MiningGood?.Entry;
-        var search = new FreeDepositSearch(Map, this, start, key, radius);
+        var search = (freeDepositSearch ??= new FreeDepositSearch(Map, this)).Reset(start, key, radius);
         return Flood.Run(MapGrid.Of(start), search) ? search.Found : null;
     }
+
+    // the one free-deposit search, set up again per question (the searches run one at a time)
+    FreeDepositSearch? freeDepositSearch;
 
     /// <summary>
     /// <c>NResources::System::RemoveResourceAt(cell)</c> S 0053f790: the deposit of the cell's object layer 3 removed at once

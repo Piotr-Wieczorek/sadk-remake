@@ -77,5 +77,15 @@ public sealed partial class ComputerPlayerSystem
     /// <c>FloodFillSearch::Run_StreetFlag</c> S 005a2db0 with an <see cref="AiFlagSearch"/>: the breadth-first search from the
     /// cell for a target flag; the flag or null.
     /// </summary>
-    internal Flag? FindStreetFlag(AiFlagSearch query) => StreetFlagFill.Run(MapGrid.Of(query.Origin), query) ? query.Found : null;
+    public Flag? FindStreetFlag(AiFlagSearch query) => StreetFlagFill.Run(MapGrid.Of(query.Origin), query) ? query.Found : null;
+
+    AiFlagSearch? flagSearch;
+
+    /// <summary>
+    /// The system's one <see cref="AiFlagSearch"/>, set up for the question (<see cref="AiFlagSearch.Reset"/>): the searches run
+    /// one at a time on the simulation thread, so the computer players share it and a search allocates nothing.
+    /// </summary>
+    public AiFlagSearch FlagSearch(MapPos origin, int player, IReadOnlyList<MapPos> tried, EntityId sourceContinent, bool allowShallowWater, int radius) =>
+        flagSearch is null ? flagSearch = new AiFlagSearch(Map, StreetNet, origin, player, tried, sourceContinent, allowShallowWater, radius)
+            : flagSearch.Reset(origin, player, tried, sourceContinent, allowShallowWater, radius);
 }

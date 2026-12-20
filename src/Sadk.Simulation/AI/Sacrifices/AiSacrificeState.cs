@@ -23,6 +23,14 @@ public sealed class AiSacrificeState
     internal AiSacrificeState(AiPlayer player) => this.player = player;
 
     /// <summary>
+    /// The computer player whose state it is.
+    /// </summary>
+    public AiPlayer Player => player;
+
+    // the candidates of PickTarget, kept between questions
+    readonly List<int> targetCandidates = new();
+
+    /// <summary>
     /// +0x04: the definition of every finished sacrifice building of the player that has one (ordered, running, or spent
     /// while its output stock empties; <c>VillageSacrifice +0x10</c>), in the village's order.
     /// </summary>
@@ -101,44 +109,27 @@ public sealed class AiSacrificeState
     /// <c>AiSacrificeState::CanUseSacrifice</c> S 0059ce50: not in progress, and by the category: economic needs an enemy when it
     /// is aimed at enemies (<see cref="PlayerTable.HasEnemyOf"/>); military and fight need a spotted enemy; navy a ready own ship
     /// when aimed at the owner, a ready enemy ship when aimed at enemies; an exchange is never usable here (the manager scores
-    /// those, <see cref="Score"/>); another category always.
+    /// those, <see cref="Score"/>); another category always (<see cref="AiSacrificePolicy.OriginalCanUse"/>; <c>ai.sacrificePolicy</c>'s
+    /// answer, <see cref="IAiSacrificePolicy.CanUse"/>, while a mod registers one).
     /// </summary>
     public bool CanUse(int id)
     {
         if (IsInProgress(id)) return false;
         // [deviation: crash] S 0059ce50: a definition the registry lacks is read unchecked in the original
         if (Def(id) is not { } def) return false;
-        return def.Category switch
-        {
-            SacrificeCategory.Economic => def.Target != SacrificeTarget.Enemies || player.System.Players.HasEnemyOf(player.GamePlayer.Index),
-            SacrificeCategory.Military or SacrificeCategory.Fight => HasSpottedEnemy,
-            SacrificeCategory.Navy => def.Target switch
-            {
-                SacrificeTarget.Owner => OwnShipReady,
-                SacrificeTarget.Enemies => EnemyShipReady,
-                _ => true,
-            },
-            SacrificeCategory.Exchange => false,
-            _ => true,
-        };
+        return player.System.SacrificePolicyPiece is { } policy ? policy.CanUse(this, def) : AiSacrificePolicy.OriginalCanUse(this, def);
     }
 
     /// <summary>
     /// <c>AiSacrificeState::IsCategoryConditionMet</c> S 0059cb10, the start's test: military needs a spotted enemy; navy a ready
     /// own ship aimed at the owner, a ready enemy ship aimed at enemies; fight that the player is in a fight (not a spotted
-    /// enemy, as <see cref="CanUse"/> asks); every other category holds.
+    /// enemy, as <see cref="CanUse"/> asks); every other category holds (<see cref="AiSacrificePolicy.OriginalConditionMet"/>;
+    /// <c>ai.sacrificePolicy</c>'s <see cref="IAiSacrificePolicy.ConditionMet"/> while a mod registers one).
     /// </summary>
     public bool IsCategoryConditionMet(int id)
     {
         if (Def(id) is not { } def) return false;
-        return def.Category switch
-        {
-            SacrificeCategory.Military => HasSpottedEnemy,
-            SacrificeCategory.Navy when def.Target == SacrificeTarget.Owner => OwnShipReady,
-            SacrificeCategory.Navy when def.Target == SacrificeTarget.Enemies => EnemyShipReady,
-            SacrificeCategory.Fight => InvolvedInFight,
-            _ => true,
-        };
+        return player.System.SacrificePolicyPiece is { } policy ? policy.ConditionMet(this, def) : AiSacrificePolicy.OriginalConditionMet(this, def);
     }
 
     /// <summary>
@@ -151,13 +142,14 @@ public sealed class AiSacrificeState
 
     /// <summary>
     /// <c>AiSacrificeState::ScoreSacrifice</c> S 0059cbc0, in single precision: <c>5 − stock of the good the sacrifice gives</c>
+    /// (5 the profile's <see cref="Sadk.Engine.Content.AiLimitsSection.ExchangeStock"/>)
     /// (<see cref="GivenGood"/>) plus the smallest <c>stock / amount</c> over its cost entries in order (starting at 100), the
     /// stock being the player's.
     /// </summary>
     public float Score(int id)
     {
         if (Def(id) is not { } def) return 0f;
-        float bonus = 5f - (float)player.Stock(GivenGood(def));
+        float bonus = player.Limits.ExchangeStock - (float)player.Stock(GivenGood(def));
         float min = 100f;
         foreach (var cost in def.Costs)
         {
@@ -169,8 +161,9 @@ public sealed class AiSacrificeState
 
     /// <summary>
     /// <c>SacrificeProperty::GetGiveGoodsEffectGoodId</c> S 005565e0: the good of the first effect of type
-    /// <c>FunctionGoodExchange</c> (1001) in <see cref="SacrificeDef.Effects"/>. The remake looks at the named effects next (a
-    /// mod's <c>sacrifice.functionGoodExchange</c> with its <c>good</c>). Without one the original returns what its register
+    /// <c>FunctionGoodExchange</c> (1001) in <see cref="SacrificeDef.Effects"/>. The remake asks the named effects next, in
+    /// order (<see cref="ISacrificeEffect.GivenGood"/>: the base game's <c>sacrifice.functionGoodExchange</c> its <c>good</c>, a
+    /// mod's effect what it declares). Without one the original returns what its register
     /// holds: the number of effect rows, which the score then reads as a good id; with no rows at all a stale value, here −1
     /// (no good) [deviation].
     /// </summary>
@@ -178,10 +171,11 @@ public sealed class AiSacrificeState
     {
         foreach (var e in def.Effects)
             if (e.Type == SacrificeEffectType.FunctionGoodExchange) return e.Good is { } g ? AiData.IdOf(g) : e.Arg1;
-        foreach (var use in def.NamedEffects)
-            if (use.Use == "sacrifice.functionGoodExchange" && use.Get("good") is { } key && player.World.Registry is { } r
-                && r.TryGet(BaseKinds.Good, key, out var good))
-                return good.Id;
+        if (player.World.Registry is { } r)
+            foreach (var use in def.NamedEffects)
+                if (player.World.Named.TryGet<ISacrificeEffect>(SacrificeEffectNames.Registry, use.Use, out var effect)
+                    && effect.GivenGood(use, r) is { } good)
+                    return good.Id;
         return def.Effects.Count > 0 ? def.Effects.Count : -1;
     }
 
@@ -191,39 +185,16 @@ public sealed class AiSacrificeState
     /// owner of every ready enemy ship in the navy's order (a player with more ready ships is more likely); fight every active
     /// enemy the player attacks or is attacked by (<c>FightList::IsPlayerAttackingPlayer</c> S 005738c0, both ways); then one
     /// logic random number picks one (<c>rand % count</c>). [deviation: crash] S 0059d120: with no candidate the original divides
-    /// by zero; here −1, no random number is drawn and the manager does not start the sacrifice.
+    /// by zero; here −1, no random number is drawn and the manager does not start the sacrifice. The candidates are
+    /// <c>ai.sacrificePolicy</c>'s (<see cref="IAiSacrificePolicy.TargetCandidates"/>) while a mod registers one; the draw stays.
     /// </summary>
     public int PickTarget(int id)
     {
         if (Def(id) is not { } def) return -1;
-        var players = player.System.Players;
-        var candidates = new List<int>();
-        switch (def.Category)
-        {
-            case SacrificeCategory.Economic:
-                for (int i = 0; i < PlayerTable.SlotCount; i++)
-                    if (players[i].Active && player.IsEnemy(i)) candidates.Add(i);
-                break;
-            case SacrificeCategory.Military:
-                for (int i = 0; i < PlayerTable.SlotCount; i++)
-                    if (players[i].Active && player.IsEnemy(i) && player.GamePlayer.HasSpotted(i)) candidates.Add(i);
-                break;
-            case SacrificeCategory.Navy:
-                if (player.World.TryGetSystem<NavySystem>(out var navy))
-                    foreach (var ship in navy.Ships)
-                        if (player.IsEnemy(ship.Owner) && IsReady(ship)) candidates.Add(ship.Owner);
-                break;
-            case SacrificeCategory.Fight:
-                if (player.World.TryGetSystem<MilitarySystem>(out var military))
-                {
-                    int me = player.GamePlayer.Index;
-                    for (int i = 0; i < PlayerTable.SlotCount; i++)
-                        if (players[i].Active && player.IsEnemy(i)
-                            && (military.IsPlayerAttacking(me, i) || military.IsPlayerAttacking(i, me)))
-                            candidates.Add(i);
-                }
-                break;
-        }
+        var candidates = targetCandidates;
+        candidates.Clear();
+        if (player.System.SacrificePolicyPiece is { } policy) policy.TargetCandidates(this, def, candidates);
+        else AiSacrificePolicy.OriginalTargetCandidates(this, def, candidates);
         if (candidates.Count == 0) return -1;
         return candidates[(int)(player.World.Random.Next() % (uint)candidates.Count)];
     }

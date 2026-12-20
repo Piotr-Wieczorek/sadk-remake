@@ -98,12 +98,15 @@ public sealed partial class ResourceSystem
     public void Roam(Animal a, AnimalDef def)
     {
         var start = HexGrid.Distance(a.Home, a.Cell) > def.Range ? a.Home : a.Cell;
-        var search = new AnimalRoamSearch(Map, this, def, a.Home, World.Random);
+        var search = (roamSearch ??= new AnimalRoamSearch(Map, this)).Reset(def, a.Home, World.Random);
         Flood.Run(MapGrid.Of(start), search);
         var to = !search.Target.IsNone ? search.Target : search.Fallback;
         if (to.X != -1) StartWalk(a, to);
         else a.Counter = def.Limits.RoamRetryTicks;
     }
+
+    // the one roam search, set up again per roam (the searches run one at a time)
+    AnimalRoamSearch? roamSearch;
 
     /// <summary>
     /// <c>NResources::Animal::StartMoveTo</c> S 00541b50: <c>timeStamp = (float)tick / 10</c>, the movement's walk

@@ -84,6 +84,7 @@ public sealed class ResourceMapElements
 
     /// <summary>
     /// <c>ResourceMapElements::Store</c> S 0059c1a0: the tag <c>AI ResourceMapElements</c> v0, the count, each element.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -94,6 +95,7 @@ public sealed class ResourceMapElements
 
     /// <summary>
     /// <c>ResourceMapElements::Load</c> S 0059c990: the list as saved (appended, not merged).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {
@@ -105,6 +107,7 @@ public sealed class ResourceMapElements
 
     /// <summary>
     /// <c>ResourceMapElement::Store</c> S 0059c040: the tag <c>AI ResourceMapElement</c> v0, resource, kind, amount, area.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal static void SaveElement(SaveWriter w, ResourceMapElement e)
     {
@@ -117,6 +120,7 @@ public sealed class ResourceMapElements
 
     /// <summary>
     /// <c>ResourceMapElement::Load</c> S 0059c090.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal static ResourceMapElement LoadElement(SaveReader r)
     {
@@ -162,6 +166,7 @@ public sealed class ResourceMap
 
     /// <summary>
     /// S 00588aa0 with S 00587490.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void ResizeForMap(int mapWidth, int mapHeight)
     {
@@ -178,6 +183,7 @@ public sealed class ResourceMap
 
     /// <summary>
     /// S 00588330: every cell, x outer, y inner.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void RebuildAll(ComputerPlayerSystem ai)
     {
@@ -187,6 +193,7 @@ public sealed class ResourceMap
 
     /// <summary>
     /// S 00588300.
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     internal void UpdateStep(ComputerPlayerSystem ai)
     {
@@ -200,6 +207,7 @@ public sealed class ResourceMap
     /// <summary>
     /// S 00587550: x + 1 inside the block, then the next row of the block; past the block the next block (x fastest,
     /// wrapping to block (0, 0)) from its first cell; repeated while the cursor lies off the grid.
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     void AdvanceScanPosition()
     {
@@ -244,6 +252,7 @@ public sealed class ResourceMap
     /// A deposit type without a good gives resource −1 (the original reads the id of a null property and would fault). A
     /// cyclic deposit chain, an endless loop in the original, is cut after 1000 links.
     /// </para>
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     internal void UpdateCell(ComputerPlayerSystem ai, GridPos pos)
     {
@@ -309,6 +318,7 @@ public sealed class ResourceMap
     /// <summary>
     /// <c>NAI::ResourceMap::Store</c> S 00587750: the tag <c>Ai ResourceMap</c> v1; initialized; width; height; every cell's list
     /// (no count); the scan position; the block position; <c>cellsPerStep</c>.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -326,6 +336,7 @@ public sealed class ResourceMap
     /// <c>NAI::ResourceMap::Load</c> S 00588b70: the cells resized to width × height; version 0 holds one element per cell, added
     /// (<see cref="ResourceMapElements.Add"/>) when its resource is not −1; from version 1 each cell's list; then the two scan
     /// positions, <c>cellsPerStep</c> and the block grid recomputed (<c>InitLowResSize</c> S 00587490).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {
@@ -390,6 +401,7 @@ public sealed class LowResResourceMap
 
     /// <summary>
     /// S 00589080.
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     internal void UpdateStep(ResourceMap parent)
     {
@@ -407,6 +419,7 @@ public sealed class LowResResourceMap
     /// <summary>
     /// <c>NAI::LowResResourceMap::UpdateCell</c> S 00588ea0: the list cleared, then every element of the 4 x 4 resource cells
     /// (x outer, y inner, valid cells only) merged into it in list order (<see cref="ResourceMapElements.Add"/>).
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     internal void UpdateCell(ResourceMap parent, GridPos pos)
     {
@@ -425,6 +438,7 @@ public sealed class LowResResourceMap
     /// <summary>
     /// <c>NAI::LowResResourceMap::Store</c> S 00588d90: the tag <c>Ai LowResResourceMap</c> v0; initialized; width; height; every
     /// cell's list; the cursor.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -438,6 +452,7 @@ public sealed class LowResResourceMap
 
     /// <summary>
     /// <c>NAI::LowResResourceMap::Load</c> S 005892c0, the mirror of <see cref="Save"/>.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {

@@ -59,7 +59,7 @@ public static class SiteScore
         if (bp.Military.Casern) score = EnemyMilitaryDistance(ai, player, pos);
         if (notMine)
         {
-            int maxDist = 4 - (planter ? 1 : 0);
+            int maxDist = LimitsOf(ai, player).FarmSpacing - (planter ? 1 : 0);
             var farm = FirstFarmType(ai, player);
             var near = farm is null ? null : ai.Village.NearestBuildingOfType(player, pos, farm, maxDist, false);
             if (near is not null && near.Cell != pos)
@@ -108,7 +108,8 @@ public static class SiteScore
     /// that produces the good (<c>PropertiesDb::FindBuildingProducingGood</c> S 00546070, the first of the building map;
     /// <c>FindNearestBuildingOfType(..., false, 1000)</c> S 00557830: distance at most 1000, the first of equal distances in the
     /// village's order); without a producing type the nearest finished own depot whose continent is reachable from the site's
-    /// (<c>FindNearestReachable_ListDef54_AnyDist</c> S 005586d0, mode 1, any distance). <c>max(1, 15 − distance)</c>, 0.1 when
+    /// (<c>FindNearestReachable_ListDef54_AnyDist</c> S 005586d0, mode 1, any distance). <c>max(1, 15 − distance)</c> (15 the profile's
+    /// <see cref="AiLimitsSection.SupplierDistance"/>), 0.1 when
     /// there is none.
     /// </summary>
     public static float SupplierProximity(ComputerPlayerSystem ai, int player, int good, MapPos pos)
@@ -122,7 +123,7 @@ public static class SiteScore
         }
         else if (ai.Village.NearestBuildingOfType(player, pos, producer, 1000, false) is { } b) at = b.Cell;
         if (at is not { } cell) return 0.1f;
-        float v = 15.0f - HexGrid.Distance(cell, pos);
+        float v = LimitsOf(ai, player).SupplierDistance - HexGrid.Distance(cell, pos);
         return 1.0f <= v ? v : 1.0f;
     }
 
@@ -191,7 +192,7 @@ public static class SiteScore
     /// (<c>CanPlaceDepositWithClearance</c> S 0052ef40) or holds a deposit planting the same good.
     /// </summary>
     // whether one of the spawn's animals stacks the good among its goods
-    static bool SpawnGives(SpawnPointTypeDef spawn, int good)
+    public static bool SpawnGives(SpawnPointTypeDef spawn, int good)
     {
         foreach (var u in spawn.UniqueIds)
         {
@@ -221,58 +222,69 @@ public static class SiteScore
 
     /// <summary>
     /// <c>ScoreTerritoryGain</c> S 005345d0 (read 2026-10-16): 0 when an own building of the village's territory-building list
-    /// (+0x3c) is closer than 5; else, with <c>d</c> the distance to the nearest of them (100 without one), the cells of the
+    /// (+0x3c) is closer than 5 (<see cref="AiLimitsSection.TerritorySpacing"/>); else, with <c>d</c> the distance to the nearest of them (100 without one), the cells of the
     /// rings 0..range on the site's continent not owned by the player, plus <c>d</c>; 0 when no cell is gained and <c>d</c> is below
-    /// 6.
+    /// 6 (<see cref="AiLimitsSection.TerritoryNoGainDistance"/>).
     /// </summary>
     public static float TerritoryGain(ComputerPlayerSystem ai, int player, MapPos pos, int range)
     {
         var map = ai.Map;
+        var limits = LimitsOf(ai, player);
         int nearest = 100;
         foreach (var b in ai.Village.TerritoryBuildings)
         {
             if (b.Owner != player) continue;
             int d = HexGrid.Distance(b.Cell, pos);
-            if (d < 5) return 0f;
+            if (d < limits.TerritorySpacing) return 0f;
             if (d < nearest) nearest = d;
         }
         int continent = map.InMap(pos) ? map.ContinentAt(pos) : -1, gain = 0;
         foreach (var c in HexGrid.SpiralWalk(pos, range))
             if (map.InMap(c) && map.ContinentAt(c) == continent && map.TerritoryAt(c) != player) gain++;
-        if (gain == 0 && nearest < 6) return 0f;
+        if (gain == 0 && nearest < limits.TerritoryNoGainDistance) return 0f;
         return gain + nearest;
     }
 
     /// <summary>
-    /// <c>ScoreSpacingFromOwnStockBuildings</c> S 00533760: 0 with an own building of the depot list (+0x20) closer than 11, else 1.
+    /// <c>ScoreSpacingFromOwnStockBuildings</c> S 00533760: 0 with an own building of the depot list (+0x20) closer than 11
+    /// (<see cref="AiLimitsSection.DepotSiteSpacing"/>), else 1.
     /// </summary>
     public static float SpacingFromOwnDepots(ComputerPlayerSystem ai, int player, MapPos pos)
     {
         var depots = ai.Village.DepotBuildings;
+        int spacing = LimitsOf(ai, player).DepotSiteSpacing;
         for (int i = 0; i < depots.Count; i++)
-            if (depots[i].Owner == player && HexGrid.Distance(depots[i].Cell, pos) < 11) return 0f;
+            if (depots[i].Owner == player && HexGrid.Distance(depots[i].Cell, pos) < spacing) return 0f;
         return 1f;
     }
 
     /// <summary>
     /// <c>ScoreEnemyMilitaryDistance</c> S 00534230: 0 with an own building of the casern list (+0x74) whose type is no depot
-    /// closer than 11; else <c>MinDistanceToEnemyMilitaryBuilding(pos, player, 1, 1)</c> S 005337e0.
+    /// closer than 11 (<see cref="AiLimitsSection.CasernSiteSpacing"/>); else <c>MinDistanceToEnemyMilitaryBuilding(pos, player, 1, 1)</c> S 005337e0.
     /// </summary>
     public static float EnemyMilitaryDistance(ComputerPlayerSystem ai, int player, MapPos pos)
     {
         var caserns = ai.Village.CasernBuildings;
+        int spacing = LimitsOf(ai, player).CasernSiteSpacing;
         for (int i = 0; i < caserns.Count; i++)
         {
             var b = caserns[i];
-            if (b.Owner == player && !b.Definition.Depot && HexGrid.Distance(b.Cell, pos) < 11) return 0f;
+            if (b.Owner == player && !b.Definition.Depot && HexGrid.Distance(b.Cell, pos) < spacing) return 0f;
         }
         return ai.MinDistanceToEnemyMilitary(pos, player);
     }
 
     /// <summary>
+    /// The limits of the player's profile (<see cref="AiPlayer.Limits"/>), the defaults for a player the system does not run.
+    /// </summary>
+    static AiLimitsSection LimitsOf(ComputerPlayerSystem ai, int player) => ai.Of(player)?.Limits ?? DefaultLimits;
+
+    static readonly AiLimitsSection DefaultLimits = new();
+
+    /// <summary>
     /// <c>Player_FindBuildingTypeOfKind2</c> S 00533ab0: the first building type of the tribe with working mode 2.
     /// </summary>
-    static BuildingDef? FirstFarmType(ComputerPlayerSystem ai, int player) =>
+    public static BuildingDef? FirstFarmType(ComputerPlayerSystem ai, int player) =>
         ai.Players[player].TribeDef is { } t ? ai.TribeData(t).FirstFarm : null;
 }
 

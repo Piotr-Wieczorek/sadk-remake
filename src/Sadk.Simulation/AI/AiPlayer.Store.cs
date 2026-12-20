@@ -30,6 +30,7 @@ public sealed partial class AiPlayer
     /// DestructionSystem; NeedCreation; LockSmith; FoodArrangement; GoodsArrangement; ProductionControl; ConqueredContinents; the
     /// nine switches; the harbour map (S 00582690); the forbidden harbour positions; the enemy exclusions (S 00582710: a u32
     /// count, an int each); <c>bEnabled</c>.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -95,6 +96,7 @@ public sealed partial class AiPlayer
     /// <summary>
     /// <c>NAI::Building::Store</c> S 00596780: the tag <c>Ai Building</c> v1; active; the Unique; the village building; the cell;
     /// the needs; the productions.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     static void SaveBuilding(SaveWriter w, AiBuilding b)
     {
@@ -110,6 +112,7 @@ public sealed partial class AiPlayer
     /// <summary>
     /// <c>NAI::Need::Store</c> S 005972a0 per need: the tag <c>Ai Need</c> v0; active; the Unique; the good; the cell, production
     /// and building references; the resource position; <c>placementPending</c>; the child and the parent need.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     static void SaveNeeds(SaveWriter w, SortedList<EntityId, AiNeed> needs)
     {
@@ -139,6 +142,7 @@ public sealed partial class AiPlayer
     /// the enemy exclusions (from 5) and <c>bEnabled</c> (from 6, else 1). Then the post-load's six order owners (S 00582e10):
     /// NeedsConstruction, CellDepotCreation, CellClearing, MilitaryBuildingCreation (CatapultConstruction and Casern are the
     /// military half's). The references are resolved at the relink (<see cref="Relink"/>).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r, AiLoad ctx)
     {
@@ -202,13 +206,10 @@ public sealed partial class AiPlayer
             for (int i = 0; i < n; i++) EnemyExclusions.Add(r.Int32());
         }
         Enabled = v < 6 || r.Bool();
-        Construction.RegisterOrderOwner(NeedsConstruction);
-        RegisterCellOwners();
-        Construction.RegisterOrderOwner(Military.MilitaryCreation);
-        Construction.RegisterOrderOwner(Military.Catapults);
-        Construction.RegisterOrderOwner(Military.Casern);
+        Construction.RegisterOrderOwners();
     }
 
+    /// <summary>[decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]</summary>
     void LoadBuildings(SaveReader r, AiLoad ctx)
     {
         Buildings.Clear();
@@ -243,6 +244,7 @@ public sealed partial class AiPlayer
         }
     }
 
+    /// <summary>[decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]</summary>
     void LoadNeeds(SaveReader r, AiLoad ctx, SortedList<EntityId, AiNeed> into)
     {
         into.Clear();
@@ -306,6 +308,7 @@ public sealed partial class AiPlayer
     /// <summary>
     /// <c>Harbor::Load</c> S 0058a6a0 per harbour (valid, the Unique, the flag, the cell, the exits, the continent); the flag's
     /// cell is the harbour flag's (its post-load resolves the reference).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     void LoadHarbors(SaveReader r, AiLoad ctx)
     {
@@ -333,6 +336,7 @@ public sealed partial class AiPlayer
     /// The post-load's reference resolution of the player (<c>NAI::Player::PostLoad</c> S 00582e10 over the building, need and
     /// production maps, the cells, the resource system and the harbours), run once every section is loaded; then the shared
     /// grids' widths for the two annotation grids.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void Relink(AiLoad ctx)
     {

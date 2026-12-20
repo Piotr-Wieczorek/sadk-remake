@@ -215,7 +215,8 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
     /// is not 0: <c>CreatePlayer(i, name, kind, tribe, team, state = start resources)</c>, then its colour;</description></item>
     /// <item><description><c>RevealAllies</c>: every active player spots every active player that is not its enemy;</description></item>
     /// <item><description>for each active slot in order: a computer's AI activated with the profile of its slot's level
-    /// (the original's level 0..2 → profile 1..3; the remake's levels are data, <see cref="AiLevels.ProfileId"/>) and, when the
+    /// (the original's level 0..2 → profile 1..3; the remake's levels are data, <see cref="AiLevels.ProfileId"/>, and the choice
+    /// is <c>ai.profile</c>'s, <see cref="AI.ComputerPlayerSystem.ProfileFor"/>: the set-up's chosen profile first) and, when the
     /// slots came from the setup, renamed to the text key <c>&lt;tribe name&gt;_AI_&lt;level&gt;_&lt;slot&gt;</c>; the start building and
     /// its stock (<see cref="INewPlayerHandler"/>); with the fog of war off, <c>ExploreArea((W/2, H/2), 2·max(W, H))</c>.</description></item>
     /// </list>
@@ -275,7 +276,8 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
             if (p.Kind == SlotKind.Computer)
             {
                 int raw = SlotAt(i).AiLevel;
-                int profile = AiLevels.ProfileId(registry, raw);
+                int profile = World.TryGetSystem<AI.ComputerPlayerSystem>(out var computers) ? computers.ProfileFor(i, raw, build.Warn)
+                    : AiLevels.ProfileId(registry, raw);
                 foreach (var h in handlers) h.ActivateComputer(p, plan.Position, profile);
                 if (!fromMap)
                 {

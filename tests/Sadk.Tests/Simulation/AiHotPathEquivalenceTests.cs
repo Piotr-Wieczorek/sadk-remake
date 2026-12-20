@@ -238,7 +238,7 @@ public sealed class AiHotPathEquivalenceTests(AiHotPathEquivalenceTests.Match ma
             if (!own.Contains(cell)) return;
             var e = own.At(cell);
             var territory = player.TerritoryMap.At(cell);
-            if (!(player.Military.EnemyMinusAllied(0, cell) < MilitaryBuildingCreation.ThreatLimit)) return;
+            if (!(player.Military.EnemyMinusAllied(0, cell) < player.Limits.MilitaryThreatLimit)) return;
             if (!own.HasNeighborWithNonzeroThreat(cell) && !(e.Score != 0 && e.ThreatUnfinished == 0 && own.HasNeighborWithZeroScore(cell))) return;
             var full = new MapPos(cell.X * 8, cell.Y * 8);
             float distance = target.X != -1 ? HexGrid.Distance(full, target) : 1.0f;

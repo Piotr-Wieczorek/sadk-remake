@@ -171,6 +171,7 @@ public sealed partial class AiPlayer
     /// destruction (every tick), need creation (47), locksmith (337), food and goods arrangement (643), production control
     /// (67), conquered continents (1323), sacrifices (647, with the switch)), each followed by the tasks the profile adds after
     /// it; a row that calls several of the original's functions runs them as its steps (<see cref="RunSteps"/>).
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     internal void Update(int tick)
     {

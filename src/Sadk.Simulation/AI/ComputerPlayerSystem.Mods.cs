@@ -32,20 +32,91 @@ public sealed partial class ComputerPlayerSystem
     public IAiProducerRule ProducerRule => producerRule ??=
         World.Rules.TryGet<IAiProducerRule>(out var r) ? r : OriginalAiProducer.Instance;
 
-    // ai.siteScore and ai.streetKind, held only while a mod layers them (asked once per world)
+    // ai.siteScore, ai.streetKind and the pure rules of mod-surface.md A8, held only while a mod layers them (asked once per world)
     IAiSiteScoreRule? siteScoreRule;
     IAiStreetKindRule? streetKindRule;
+    Expansion.IAiMilitaryRankingRule? militaryRankingRule;
+    Expansion.IAiSiteRankRule? siteRankRule;
+    Military.IAiSoldierKindRule? soldierKindRule;
+    IAiConstructionScoreRule? constructionScoreRule;
     bool siteRulesResolved;
 
     void ResolveSiteRules()
     {
         if (siteRulesResolved) return;
-        var site = World.Rules.Slot<IAiSiteScoreRule>();
-        siteScoreRule = site.IsBase ? null : site.Top;
-        var street = World.Rules.Slot<IAiStreetKindRule>();
-        streetKindRule = street.IsBase ? null : street.Top;
+        siteScoreRule = Layered<IAiSiteScoreRule>();
+        streetKindRule = Layered<IAiStreetKindRule>();
+        militaryRankingRule = Layered<Expansion.IAiMilitaryRankingRule>();
+        siteRankRule = Layered<Expansion.IAiSiteRankRule>();
+        soldierKindRule = Layered<Military.IAiSoldierKindRule>();
+        constructionScoreRule = Layered<IAiConstructionScoreRule>();
         siteRulesResolved = true;
     }
+
+    Needs.IAiBuildOrder? buildOrderPiece;
+    Military.IAiAttackTargeting? attackTargetingPiece;
+    Sacrifices.IAiSacrificePolicy? sacrificePolicyPiece;
+    bool piecesResolved;
+
+    // the named pieces of mod-surface.md A5..A7, held only while a mod registers its own under the base name (asked once per world)
+    void ResolvePieces()
+    {
+        if (piecesResolved) return;
+        buildOrderPiece = ModsPiece<Needs.IAiBuildOrder, Needs.AiBuildOrder>(Needs.AiBuildOrderNames.Registry, Needs.AiBuildOrderNames.BuildOrder);
+        attackTargetingPiece = ModsPiece<Military.IAiAttackTargeting, Military.AiAttackTargeting>(Military.AiAttackTargetingNames.Registry,
+            Military.AiAttackTargetingNames.AttackTargeting);
+        sacrificePolicyPiece = ModsPiece<Sacrifices.IAiSacrificePolicy, Sacrifices.AiSacrificePolicy>(Sacrifices.AiSacrificePolicyNames.Registry,
+            Sacrifices.AiSacrificePolicyNames.SacrificePolicy);
+        piecesResolved = true;
+    }
+
+    TContract? ModsPiece<TContract, TBase>(string registry, string name) where TContract : class =>
+        World.Named.TryGet<TContract>(registry, name, out var piece) && piece.GetType() != typeof(TBase) ? piece : null;
+
+    /// <summary>
+    /// The match's <c>ai.buildOrder</c> while a mod registers its own (<see cref="Needs.IAiBuildOrder"/>); null: the
+    /// original's (<see cref="Needs.AiBuildOrder"/>'s statics).
+    /// </summary>
+    internal Needs.IAiBuildOrder? BuildOrderPiece { get { ResolvePieces(); return buildOrderPiece; } }
+
+    /// <summary>
+    /// The match's <c>ai.attackTargeting</c> while a mod registers its own (<see cref="Military.IAiAttackTargeting"/>); null:
+    /// the original's loops.
+    /// </summary>
+    internal Military.IAiAttackTargeting? AttackTargetingPiece { get { ResolvePieces(); return attackTargetingPiece; } }
+
+    /// <summary>
+    /// The match's <c>ai.sacrificePolicy</c> while a mod registers its own (<see cref="Sacrifices.IAiSacrificePolicy"/>); null:
+    /// the original's (<see cref="Sacrifices.AiSacrificePolicy"/>'s statics).
+    /// </summary>
+    internal Sacrifices.IAiSacrificePolicy? SacrificePolicyPiece { get { ResolvePieces(); return sacrificePolicyPiece; } }
+
+    T? Layered<T>() where T : class
+    {
+        var slot = World.Rules.Slot<T>();
+        return slot.IsBase ? null : slot.Top;
+    }
+
+    /// <summary>
+    /// The match's <c>ai.militaryRanking</c> while a mod layers it (<see cref="Expansion.IAiMilitaryRankingRule"/>); null: the
+    /// original's key (<see cref="Expansion.CoreGameAiMilitaryRanking.Original"/>).
+    /// </summary>
+    internal Expansion.IAiMilitaryRankingRule? MilitaryRankingRule { get { ResolveSiteRules(); return militaryRankingRule; } }
+
+    /// <summary>
+    /// The match's <c>ai.siteRank</c> while a mod layers it (<see cref="Expansion.IAiSiteRankRule"/>); null: the original's sum.
+    /// </summary>
+    internal Expansion.IAiSiteRankRule? SiteRankRule { get { ResolveSiteRules(); return siteRankRule; } }
+
+    /// <summary>
+    /// The match's <c>ai.soldierKind</c> while a mod layers it (<see cref="Military.IAiSoldierKindRule"/>); null: the original's.
+    /// </summary>
+    internal Military.IAiSoldierKindRule? SoldierKindRule { get { ResolveSiteRules(); return soldierKindRule; } }
+
+    /// <summary>
+    /// The match's <c>ai.constructionScore</c> while a mod layers it (<see cref="IAiConstructionScoreRule"/>); null: the original's.
+    /// </summary>
+    internal IAiConstructionScoreRule? ConstructionScoreRule { get { ResolveSiteRules(); return constructionScoreRule; } }
 
     /// <summary>
     /// The score of a site for a building type in a computer player's eyes: the original's (<see cref="SiteScore.Score"/>,
@@ -72,6 +143,46 @@ public sealed partial class ComputerPlayerSystem
         ResolveSiteRules();
         return streetKindRule is null ? type : streetKindRule.Kind(new AiStreetKindQuery(player, from, target, type));
     }
+
+    IAiOrderOwner[]? orderOwners;
+
+    /// <summary>
+    /// The base game's order owners as the match registers them, in the order every computer player polls them
+    /// (<see cref="AiOrderOwnerNames.Base"/>; a mod's piece under a base name wraps or replaces it); a player's own list adds its
+    /// profile's after them (<see cref="ConstructionSystem.Owners"/>).
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IReadOnlyList<IAiOrderOwner> BaseOrderOwners => OrderOwnerTable;
+
+    internal IAiOrderOwner[] OrderOwnerTable => orderOwners ??= ResolveOrderOwners(World.Named);
+
+    /// <summary>
+    /// The first base order owners that are the construction system's own modules (<c>ConstructionSystem::Activate</c>
+    /// S 00592a20 registers them; its load only while it is active).
+    /// </summary>
+    internal const int ConstructionOwnedOwners = 3;
+
+    // the base nine by name, each the base class where the set registers none (a catalog built without core.game's registrations)
+    static IAiOrderOwner[] ResolveOrderOwners(NamedImplementations named)
+    {
+        var table = new IAiOrderOwner[AiOrderOwnerNames.Base.Count];
+        for (int i = 0; i < table.Length; i++)
+            table[i] = named.TryGet<IAiOrderOwner>(AiOrderOwnerNames.Registry, AiOrderOwnerNames.Base[i], out var owner) ? owner : BaseOrderOwner(i);
+        return table;
+    }
+
+    static IAiOrderOwner BaseOrderOwner(int i) => i switch
+    {
+        0 => new CoreGameForesterOrders(),
+        1 => new CoreGameShipOrders(),
+        2 => new CoreGameHunterOrders(),
+        3 => new CoreGameNeedsOrders(),
+        4 => new CoreGameDepotOrders(),
+        5 => new CoreGameClearingOrders(),
+        6 => new CoreGameMilitaryBuildingOrders(),
+        7 => new CoreGameCatapultOrders(),
+        _ => new CoreGameCasernOrders(),
+    };
 
     /// <summary>
     /// The computer player of a slot, null for a slot outside 0..7 or one no computer plays (not activated).

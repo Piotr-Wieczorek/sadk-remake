@@ -50,11 +50,13 @@ public sealed class OriginalAiGoodPriority : IAiGoodPriorityRule
 }
 
 /// <summary>
-/// The good whose producer a computer player looks up (<see cref="IAiProducerRule"/>): the tribe, the good's id and whether
-/// the special map is asked (mines, <c>size</c> 8, and fishers, working mode 3) or the normal one (every other type).
+/// The good whose producer a computer player looks up (<see cref="IAiProducerRule"/>): the tribe, the good's id, whether
+/// the special map is asked (mines, <c>size</c> 8, and fishers, working mode 3) or the normal one (every other type), and the
+/// match's building roles (<c>ai.buildingRole</c>, <see cref="AiData.BuildingRoles"/>): a mine is a type of the role
+/// <see cref="Economy.AiRoleNames.Mine"/>, the original's <c>size</c> 8 test without them.
 /// </summary>
 [ModApi]
-public readonly record struct AiProducerQuery(TribeDef Tribe, int Good, bool Special);
+public readonly record struct AiProducerQuery(TribeDef Tribe, int Good, bool Special, Economy.IAiBuildingRoleRule? Roles = null);
 
 /// <summary>
 /// Which building type a computer player builds for a good (<c>NeedsConstruction::RebuildTypeMaps</c> S 005936e0 with
@@ -89,11 +91,23 @@ public sealed class OriginalAiProducer : IAiProducerRule
     /// </summary>
     public static OriginalAiProducer Instance { get; } = new();
 
-    public BuildingDef? Producer(in AiProducerQuery query) =>
-        query.Special ? AiData.FindProducer(query.Tribe, query.Good, b => !IsNormal(b)) : AiData.FindProducer(query.Tribe, query.Good, IsNormal);
+    public BuildingDef? Producer(in AiProducerQuery query)
+    {
+        var roles = query.Roles;
+        return query.Special ? AiData.FindProducer(query.Tribe, query.Good, b => !IsNormal(b, roles))
+            : AiData.FindProducer(query.Tribe, query.Good, b => IsNormal(b, roles));
+    }
 
     /// <summary>
     /// The normal map's types of S 005936e0: <c>size</c> ≠ 8 and working mode ≠ 3 (fishing).
     /// </summary>
     public static bool IsNormal(BuildingDef b) => b.Size != 8 && b.Production.WorkingMode != BuildingWorkingMode.Fishing;
+
+    /// <summary>
+    /// The normal map's types of S 005936e0 by the match's building roles: no mine (the role
+    /// <see cref="Economy.AiRoleNames.Mine"/>, the original's <c>size</c> 8) and working mode ≠ 3 (fishing); without
+    /// <paramref name="roles"/> the original's test (<see cref="IsNormal(BuildingDef)"/>).
+    /// </summary>
+    public static bool IsNormal(BuildingDef b, Economy.IAiBuildingRoleRule? roles) => roles is null ? IsNormal(b)
+        : !roles.Has(new Economy.AiBuildingRoleQuery(b, Economy.AiRoleNames.Mine)) && b.Production.WorkingMode != BuildingWorkingMode.Fishing;
 }

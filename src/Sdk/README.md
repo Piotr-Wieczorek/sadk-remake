@@ -327,14 +327,18 @@ counts and the update at which a depleted deposit is removed (`GameConfigDef.Gat
 settlers' strays and the street carriers' look, retry and swap periods (`GameConfigDef.Settlers`), the buildings' timings
 (`GameConfigDef.Buildings`), the animals' block limits and roam searches (`GameConfigDef.Animals`), an animal type's step
 costs and roaming (`AnimalDef.Limits`), and a computer-player profile's periods of work and build-order stages
-(`AiProfileDef.Periods`, `.BuildOrder`; a period of 0 turns that work off). Change them as any other field:
+(`AiProfileDef.Periods`, `.BuildOrder`; a period of 0 turns that work off), the priorities and radii of its construction
+requests (`.Orders`) and the stock limits, distances, counts and search bounds of its tasks, with its scoring thresholds:
+the site spacings, the attack's weak ratios, the retreat ratio, the exchange stock (`.Limits`). Change them as any
+other field:
 
 ```xml
 <Defs>
   <Update kind="config" key="military"><Limits UpkeepPeriod="10" NearZone="15"/></Update>
   <Update kind="config" key="game"><Gatherers DigSearchRadius="8"/><Animals BreedingBlockLimit="30"/></Update>
   <Update kind="animal" key="deer"><Limits StreetStepCost="0"/></Update>
-  <Update kind="aiProfile" key="ai_strong"><Periods MilitaryCreation="150"/><BuildOrder SecondStageAfter="200"/></Update>
+  <Update kind="aiProfile" key="ai_strong"><Periods MilitaryCreation="150"/><BuildOrder SecondStageAfter="200"/>
+    <Orders CasernPriority="60"/><Limits ToolStock="5" FrontLineDistance="48"/></Update>
 </Defs>
 ```
 
@@ -1146,8 +1150,9 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
   never negative and must not change while nothing it reads changes (the route is walked back by asking again). While no mod
   layers it, the searches ask the original's answers directly (`NetLinkCosts`, `StreetNetSystem.LinkCosts`);
 - `victory.condition` (`IVictoryConditionRule`): which victory condition a match runs (below, "Victory conditions");
-- `ai.goodPriority`, `ai.producer`, `ai.attack`, `ai.strength`, `ai.siteScore`, `ai.streetKind`, `ai.buildingRole`: the
-  computer players' (below, "Computer players");
+- `ai.goodPriority`, `ai.producer`, `ai.attack`, `ai.strength`, `ai.siteScore`, `ai.streetKind`, `ai.buildingRole`,
+  `ai.profile`, `ai.constructionScore`, `ai.militaryRanking`, `ai.siteRank`, `ai.soldierKind`: the computer players' (below,
+  "Computer players");
 - `transport.flagOverflow` (`IFlagOverflowRule`): how many packages a flag holds beyond its six stacks (0 in the original):
   a package no stack takes goes there, the default chooser and the flag's view see it, a carrier lets go of it there; a
   package registered there on its carrier's way counts as on the flag, as one on a stack does (admitted, let go).
@@ -1858,7 +1863,25 @@ street a computer player lays, the plan's land or water street in the base game;
 computer players) and `ai.buildingRole` (`Core.Game.AI.Economy.IAiBuildingRoleRule`, since 0.4: whether a building type
 has a role of the computer players' economy by name, `AiRoleNames`: `mine`, `shipyard`, `plainDepot`, `hunter`,
 `gatherer`, `fisher`, `planter`, `sacrifice`; the base game answers the original's tests, so a mod's building of its own
-placement class is the computer players' mine where its layer says so). A good's roles go by name as well
+placement class is the computer players' mine where its layer says so) and `ai.profile` (`Core.Game.AI.IAiProfileRule`, since
+0.4: which AI profile a computer slot of a new match plays, by its key; the query carries the slot, its level, the tribe, the
+map type and the level's profile, which the base game plays; a per-slot choice is a slot setting of the layer, the set-up's
+value for each slot; a key no profile has plays the level's, with a warning). Four pure rules carry the original's formulas
+(since 0.4, each asked only while a mod layers it, the base class's `Original` the formula the base game runs):
+`ai.constructionScore` (`Core.Game.AI.Needs.IAiConstructionScoreRule`: how much a computer player wants another producer of
+a good, S 00593190), `ai.militaryRanking` (`Core.Game.AI.Expansion.IAiMilitaryRankingRule`: which building types are its
+military buildings and in which order, S 005a8310), `ai.siteRank` (`IAiSiteRankRule`: the rank of military building it
+wants at a site, from the facts the original weighs, S 005a8040; `CoreGameAiSiteRank`'s limits are properties a derived
+class changes) and `ai.soldierKind` (`Core.Game.AI.Military.IAiSoldierKindRule`: the soldier kind a military building should
+hold, the draw passed in, S 0059f370). Three of the computer players' decisions are pieces by name (since 0.4; derive from the base class
+and register it under the base name, or wrap the one below): the build order (`Core.Game.AI.Needs.IAiBuildOrder`,
+`AiBuildOrder` under `ai.buildOrder`: when a stage goes on, its needs, the growth's period and quota, S 0058d370), the attack
+targeting (`Core.Game.AI.Military.IAiAttackTargeting`, `AiAttackTargeting` under `ai.attackTargeting`: the target players, an
+area's worth, its radius, the candidates' key, S 005a8750 and S 005a0dd0) and the sacrifice policy
+(`Core.Game.AI.Sacrifices.IAiSacrificePolicy`, `AiSacrificePolicy` under `ai.sacrificePolicy`: whether a sacrifice is usable,
+its category's condition and the players it may be aimed at, the draw staying the game's, S 0059ce50, S 0059cb10, S 0059d120).
+A sacrifice effect names the good it gives (`ISacrificeEffect.GivenGood`), which the computer players score it by.
+A good's roles go by name as well
 (`AiGoodRolesDef.Has`: the original's `timber`, `stone`, `fish`, `ship` by their flags, a mod's own in `Names`), and the
 tribe finders take both names (`EconomyTribe.FindBuildingWithRole`, `FindProducerOfResource`, `FindPlanterOf`,
 `FirstGoodWithRole`) over the registry view `AiData` (`AiPlayer.Data`). A computer player builds a mod's building when its tribe lists the type and the good, the good has a priority and
@@ -1873,6 +1896,20 @@ id of 5 or more, is asked after them every 29 ticks (`TargetOf(player)`: its req
 2 at, 3 anywhere, with its position and time; strictly older wins) and is told the result of its request
 (`Finish(player, succeeded)`, where it drops the request); it keeps its requests per player where it likes (a component, a
 mod state). The match's producers are `ComputerPlayerSystem.ExpansionProducers`.
+
+What a computer player builds next is the best request of its **order owners** (`aiOrderOwner`,
+`Core.Game.AI.Construction.IAiOrderOwner`, since 0.4, a kind): every 50 ticks without an active order its construction
+system polls them in their order, scores each valid request `(now − timestamp) · priority` and builds the strictly best one.
+core.game's nine are the original's modules in its order, `ai.order.forester` 4, `.ships` 7, `.hunter` 8, `.needs` 2,
+`.depots` 1, `.clearing` 6, `.militaryBuildings` 3, `.catapults` 5, `.casern` 9 (`AiOrderOwnerNames`), each polled by every
+computer player; a class under one of the names wraps it (derive from `AiOrderOwner`, its constructor takes
+`IAiOrderOwner`, and call `base.RequestOf`). An owner of your own takes an id above 9, gives the player's request
+(`RequestOf(player)`: a `ConstructionOrder` by cell or by position and radius, `IsValid` false for none), is told where its
+building stands (`Placed`) or why the order ended (`Finished(player, couldNotAfford)`), and keeps its request per player in
+saved state of its own (a component, a `[Saved]` member). It is polled after the nine by the computer players whose profile
+lists it (`<AiProfile key="ai_strong"><OrderOwners><frontier.towers/></OrderOwners></AiProfile>`, `AiProfileDef.OrderOwners`);
+a save keeps the active owner by its id. `ConstructionSystem.Owners` is a player's list, `ComputerPlayerSystem.BaseOrderOwners`
+the match's nine.
 
 What a computer player does each AI tick is a list of **tasks** (`Core.Game.AI.IAiTask`), the original's steps as
 core.game registers them, in this order: `ai.arrangement`, `ai.selection`, `ai.cells` (a player without cells stops here),
@@ -3865,27 +3902,43 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `PlayerTable`, `PlayerTeamChanged` (since 0.4), `StartLevelLayer` (since 0.4), `StartLevelQuery` (since 0.4),
   `StartPlan` (since 0.4)
 - `Core.Game.AI`: `AiData` (since 0.4), `AiPlayer.Deactivate`, `AiPlayer.RunSteps` (since 0.4), `AiPlayer.TryUpgrade`,
-  `AiPlayer.Want`, `AiTask`, `AiTaskAfterAttribute` (since 0.4), `AiTaskAttribute`, `AiTaskContext`, `AiTaskNames`,
-  `ComputerPlayerExtensions`, `ComputerPlayerSystem.ExpansionProducers` (since 0.4),
+  `AiPlayer.Want`, `AiProfileLayer` (since 0.4), `AiProfileQuery` (since 0.4), `AiTask`,
+  `AiTaskAfterAttribute` (since 0.4), `AiTaskAttribute`, `AiTaskContext`, `AiTaskNames`, `ComputerPlayerExtensions`,
+  `ComputerPlayerSystem.BaseOrderOwners` (since 0.4), `ComputerPlayerSystem.ExpansionProducers` (since 0.4),
   `ComputerPlayerSystem.GoodPriorityRule`, `ComputerPlayerSystem.Of`, `ComputerPlayerSystem.ProducerRule`,
-  `ComputerPlayerSystem.ScoreSite` (since 0.4), `ComputerPlayerSystem.StreetKindFor` (since 0.4), `IAiTask`,
-  `IAiTaskOrder` (since 0.3)
-- `Core.Game.AI.Construction`: `AiSiteScoreLayer` (since 0.4), `AiSiteScoreQuery` (since 0.4),
-  `CoreGameAiSiteScore` (since 0.4), `IAiSiteScoreRule` (since 0.4)
+  `ComputerPlayerSystem.ProfileFor` (since 0.4), `ComputerPlayerSystem.ScoreSite` (since 0.4),
+  `ComputerPlayerSystem.StreetKindFor` (since 0.4), `CoreGameAiProfile` (since 0.4), `GridPos` (since 0.4),
+  `IAiProfileRule` (since 0.4), `IAiTask`, `IAiTaskOrder` (since 0.3)
+- `Core.Game.AI.Construction`: `AiOrderOwner` (since 0.4), `AiOrderOwnerNames` (since 0.4),
+  `AiSiteScoreLayer` (since 0.4), `AiSiteScoreQuery` (since 0.4), `ConstructionOrder` (since 0.4),
+  `CoreGameAiSiteScore` (since 0.4), `CoreGameCasernOrders` (since 0.4), `CoreGameCatapultOrders` (since 0.4),
+  `CoreGameClearingOrders` (since 0.4), `CoreGameDepotOrders` (since 0.4), `CoreGameForesterOrders` (since 0.4),
+  `CoreGameHunterOrders` (since 0.4), `CoreGameMilitaryBuildingOrders` (since 0.4), `CoreGameNeedsOrders` (since 0.4),
+  `CoreGameShipOrders` (since 0.4), `IAiOrderOwner` (since 0.4), `IAiSiteScoreRule` (since 0.4)
 - `Core.Game.AI.Economy`: `AiBuildingRoleLayer` (since 0.4), `AiBuildingRoleQuery` (since 0.4),
   `AiGoodRolesDef.Has` (since 0.4), `AiGoodRolesDef.Names` (since 0.4), `AiRoleNames` (since 0.4),
   `CoreGameAiBuildingRole` (since 0.4), `EconomyTribe.FindBuildingWithRole` (since 0.4),
   `EconomyTribe.FindPlanterOf` (since 0.4), `EconomyTribe.FindProducerOfResource` (since 0.4),
   `EconomyTribe.FirstGoodWithRole` (since 0.4), `EconomyTribe.HasRole` (since 0.4), `IAiBuildingRoleRule` (since 0.4)
-- `Core.Game.AI.Expansion`: `CoreGameAttackFallbackProducer` (since 0.4), `CoreGameCellsProducer` (since 0.4),
+- `Core.Game.AI.Expansion`: `AiMilitaryRankingLayer` (since 0.4), `AiMilitaryRankingQuery` (since 0.4),
+  `AiSiteRankLayer` (since 0.4), `AiSiteRankQuery` (since 0.4), `CoreGameAiMilitaryRanking` (since 0.4),
+  `CoreGameAiSiteRank` (since 0.4), `CoreGameAttackFallbackProducer` (since 0.4), `CoreGameCellsProducer` (since 0.4),
   `CoreGameNeedsArrangementProducer` (since 0.4), `CoreGameResourcesProducer` (since 0.4),
-  `ExpansionProducerNames` (since 0.4), `IExpansionProducer` (since 0.4)
-- `Core.Game.AI.Military`: `AiAttackLayer`, `AiAttackQuery`, `AiAttackWeights`, `AiMilitarySystem.AttackRule`,
-  `AiMilitarySystem.StrengthOf`, `AiMilitarySystem.StrengthRule`, `AiSoldierStrengthQuery`, `AiStrengthLayer`,
-  `AiStrengthRatioQuery`, `IAiAttackRule`, `IAiStrengthRule`, `StrengthTally`
-- `Core.Game.AI.Needs`: `AiGoodPriorityLayer`, `AiGoodPriorityQuery`, `AiProducerLayer`, `AiProducerQuery`,
-  `ExpansionTarget` (since 0.4), `IAiGoodPriorityRule`, `IAiProducerRule`
-- `Core.Game.AI.Sacrifices`: `AiSacrificeManager`, `AiSacrificeState`
+  `ExpansionProducerNames` (since 0.4), `IAiMilitaryRankingRule` (since 0.4), `IAiSiteRankRule` (since 0.4),
+  `IExpansionProducer` (since 0.4)
+- `Core.Game.AI.Military`: `AiAttackLayer`, `AiAttackQuery`, `AiAttackTargeting` (since 0.4),
+  `AiAttackTargetingNames` (since 0.4), `AiAttackWeights`, `AiMilitarySystem.AttackRule`, `AiMilitarySystem.StrengthOf`,
+  `AiMilitarySystem.StrengthRule`, `AiSoldierKindLayer` (since 0.4), `AiSoldierKindQuery` (since 0.4),
+  `AiSoldierStrengthQuery`, `AiStrengthLayer`, `AiStrengthRatioQuery`, `AttackTarget` (since 0.4),
+  `CoreGameAiSoldierKind` (since 0.4), `IAiAttackRule`, `IAiAttackTargeting` (since 0.4),
+  `IAiSoldierKindRule` (since 0.4), `IAiStrengthRule`, `StrengthTally`
+- `Core.Game.AI.Needs`: `AiBuildOrder` (since 0.4), `AiBuildOrderNames` (since 0.4),
+  `AiConstructionScoreLayer` (since 0.4), `AiConstructionScoreQuery` (since 0.4), `AiGoodPriorityLayer`,
+  `AiGoodPriorityQuery`, `AiProducerLayer`, `AiProducerQuery`, `CoreGameAiConstructionScore` (since 0.4),
+  `ExpansionTarget` (since 0.4), `IAiBuildOrder` (since 0.4), `IAiConstructionScoreRule` (since 0.4),
+  `IAiGoodPriorityRule`, `IAiProducerRule`
+- `Core.Game.AI.Sacrifices`: `AiSacrificeManager`, `AiSacrificePolicy` (since 0.4),
+  `AiSacrificePolicyNames` (since 0.4), `AiSacrificeState`, `IAiSacrificePolicy` (since 0.4)
 - `Core.Game.AI.Streets`: `AiStreetKindLayer` (since 0.4), `AiStreetKindQuery` (since 0.4),
   `CoreGameAiStreetKind` (since 0.4), `IAiStreetKindRule` (since 0.4)
 - `Core.Game.Chests`: `Chest`, `ChestContentKind` (since 0.4), `ChestContentNames` (since 0.4), `ChestOpened`,
@@ -4294,18 +4347,19 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `TextTableImporter` (since 0.4), `TextureImporter` (since 0.4), `TextureRules` (since 0.4),
   `VfsLayer.Imports` (since 0.4)
 - `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiBuildOrderSection` (since 0.4),
-  `AiCatapultSection`, `AiLevel` (since 0.3), `AiLevels` (since 0.3), `AiMilitaryMode`, `AiPeriodsSection` (since 0.4),
-  `AiProfileDef`, `AiSacrificeSection`, `AiSpecialSection`, `AnimalDef`, `AnimalLimitsSection` (since 0.4),
-  `AnimalScheduleSection` (since 0.4), `BaseKinds`, `BuildingAiSection`, `BuildingDef`,
-  `BuildingTimingsSection` (since 0.4), `BuildingWorkingMode`, `ConstructionSection`, `DepositDef`, `DoodadDef`,
-  `DoodadType`, `FavoriteSacrifice`, `GameConfigDef`, `GathererLimitsSection` (since 0.4), `GoodAiSection`,
-  `GoodAmount`, `GoodAmountList`, `GoodDef`, `GoodType`, `HarbourDef`, `MilitaryConfigDef`,
-  `MilitaryLimitsSection` (since 0.4), `MilitarySection`, `PatternDef`, `PlacementSection`, `Position`,
-  `ProductionSection`, `ProjectileType`, `RemainsDef`, `Rgba`, `SacrificeCategory`, `SacrificeDef`, `SacrificeEffect`,
-  `SacrificeEffectType`, `SacrificeTarget`, `SettlerLimitsSection` (since 0.4), `SettlerType`, `ShipConfigDef`,
-  `ShipTypeDef` (since 0.4), `SignDoodad`, `SignList`, `SignTableDef`, `SlotOfAttribute` (since 0.4), `SlotParameter`,
-  `SlotRegistries` (since 0.4), `SlotUse`, `SoldierKindTable`, `SoldierLevelTable`, `SoldierReach`, `SoldierSection`,
-  `SoundDef`, `SoundType`, `SpawnPointTypeDef`, `SpawnType`, `TribeDef`, `UseList`
+  `AiCatapultSection`, `AiLevel` (since 0.3), `AiLevels` (since 0.3), `AiLimitsSection` (since 0.4), `AiMilitaryMode`,
+  `AiOrdersSection` (since 0.4), `AiPeriodsSection` (since 0.4), `AiProfileDef`, `AiSacrificeSection`,
+  `AiSpecialSection`, `AnimalDef`, `AnimalLimitsSection` (since 0.4), `AnimalScheduleSection` (since 0.4), `BaseKinds`,
+  `BuildingAiSection`, `BuildingDef`, `BuildingTimingsSection` (since 0.4), `BuildingWorkingMode`,
+  `ConstructionSection`, `DepositDef`, `DoodadDef`, `DoodadType`, `FavoriteSacrifice`, `GameConfigDef`,
+  `GathererLimitsSection` (since 0.4), `GoodAiSection`, `GoodAmount`, `GoodAmountList`, `GoodDef`, `GoodType`,
+  `HarbourDef`, `MilitaryConfigDef`, `MilitaryLimitsSection` (since 0.4), `MilitarySection`, `PatternDef`,
+  `PlacementSection`, `Position`, `ProductionSection`, `ProjectileType`, `RemainsDef`, `Rgba`, `SacrificeCategory`,
+  `SacrificeDef`, `SacrificeEffect`, `SacrificeEffectType`, `SacrificeTarget`, `SettlerLimitsSection` (since 0.4),
+  `SettlerType`, `ShipConfigDef`, `ShipTypeDef` (since 0.4), `SignDoodad`, `SignList`, `SignTableDef`,
+  `SlotOfAttribute` (since 0.4), `SlotParameter`, `SlotRegistries` (since 0.4), `SlotUse`, `SoldierKindTable`,
+  `SoldierLevelTable`, `SoldierReach`, `SoldierSection`, `SoundDef`, `SoundType`, `SpawnPointTypeDef`, `SpawnType`,
+  `TribeDef`, `UseList`
 - `Sadk.Engine.Data`: `DataStageContext`, `DataSubStage`, `IDataStage`, `ModLog`, `ModdingReference` (since 0.3),
   `XmlDefinitions`
 - `Sadk.Engine.Intents`: `EventAttribute`, `HandlerAttribute`, `IIntentHost` (since 0.3), `IMapMode` (since 0.3),

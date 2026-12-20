@@ -268,6 +268,7 @@ public sealed partial class AiMilitarySystem
     /// the ranking built), MilitarySettings, the AttackSystem and the limiter (<see cref="ActivateAttacks"/>), SoldierCreation,
     /// CatapultConstruction (S 005991a0), WeaponProduction and CoinProduction (S 00598880), MilitaryUpgrade (S 005981b0), the
     /// Casern (S 00597cf0), then its byte.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -286,6 +287,7 @@ public sealed partial class AiMilitarySystem
     /// <summary>
     /// <c>MilitarySystem::Deactivate</c> S 00585970 (from <c>Player::Deactivate</c> S 005839a0): MilitaryBuildingCreation, the attack
     /// modules (<see cref="DeactivateAttacks"/>), MilitaryUpgrade (S 005981d0), then its byte.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Deactivate()
     {
@@ -304,6 +306,7 @@ public sealed partial class AiMilitarySystem
     /// <summary>
     /// The attack modules' part of <c>MilitarySystem::Activate</c> S 00584d00: <c>AttackSystem::Activate</c> S 00599a40 and the
     /// limiter (<c>StreetOptimizer::Activate</c> S 005a43e0 by identical code folding: next tick 0, active).
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     void ActivateAttacks()
     {
@@ -316,6 +319,7 @@ public sealed partial class AiMilitarySystem
     /// The attack modules' part of <c>MilitarySystem::Deactivate</c> S 00585970: <c>AttackSystem::Deactivate</c> S 00599a70 (the
     /// selection's set positions reset, <c>AttackExecution::Reset</c> S 005a0770: an open expansion request's kind cleared, every
     /// target position (−1, −1), inactive), every attack watch removed, the limiter inactive.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     void DeactivateAttacks()
     {
@@ -380,62 +384,43 @@ public sealed partial class AiMilitarySystem
     /// (<see cref="HasNeighborOwnHarborCandidate"/>); the value
     /// <c>((mapWidth − hexDist(cell·8, ownStartLowRes·8)) · 20 + (threatUnfinished + score + ownScore − enemyMinusAllied(0)))
     /// / (counters[3] + counters[1]) · 0.2 + 1)</c> (float32 in that order) replaces the best (start −100, S 007ea954) when
-    /// strictly greater. The best becomes the slot's target with the radius 12 and the game time.
+    /// strictly greater. The best becomes the slot's target with the radius 12 and the game time. The players, the value and the
+    /// radius are <c>ai.attackTargeting</c>'s (<see cref="IAiAttackTargeting"/>) while a mod registers one.
     /// </summary>
-    internal void ChooseNewAttackTarget()
+    public void ChooseNewAttackTarget()
     {
         var sel = Attack.Selection;
         AttackTarget? free = null;
         for (int i = 0; i < 3; i++)
             if (sel.Targets[i].Pos.X < 0) free = sel.Targets[i];
         if (free is null) return;
+        var piece = Player.System.AttackTargetingPiece;
         var maps = Player.System.MilitaryMaps;
         var own = maps[Player.GamePlayer.Index];
         var terr = Player.TerritoryMap;
         float best = -100f;
         int bestPlayer = -1;
         var bestPos = GridPos.None;
+        // pure per slot: the activity and enmity once for the scan, the threat sum once per cell
+        int targets = 0;
+        for (int p = 0; p < PlayerTable.SlotCount; p++)
+            if (piece is null ? Player.System.Players[p].Active && Player.IsEnemy(p) : piece.IsTargetPlayer(Player, p)) targets |= 1 << p;
+        SlotMasks(out int sumActive, out int sumEnemy);
         var ownLow = GridPos.LowResOf(Player.Start);
         var ownFull = new MapPos(ownLow.X * 8, ownLow.Y * 8);
-        // pure per slot: the activity and enmity once for the scan, the threat sum once per cell
-        int active = 0, enemy = 0;
-        for (int p = 0; p < PlayerTable.SlotCount; p++)
-        {
-            if (Player.System.Players[p].Active) active |= 1 << p;
-            if (Player.IsEnemy(p)) enemy |= 1 << p;
-        }
-        SlotMasks(out int sumActive, out int sumEnemy);
         for (int x = 0; x < terr.Width; x++)
             for (int y = 0; y < terr.Height; y++)
             {
                 var c = new GridPos(x, y);
                 if (sel.IsTargetCell(c)) continue;
-                var te = terr.At(c);
-                bool ownThreat = own.HasNeighborWithNonzeroThreat(c);
+                bool ownThreat = piece is null && own.HasNeighborWithNonzeroThreat(c);
                 float threat = 0f;
                 bool threatKnown = false;
                 for (int p = 0; p < PlayerTable.SlotCount; p++)
                 {
-                    if ((active & enemy & (1 << p)) == 0) continue;
-                    var map = maps[p];
-                    var e = map.At(c);
-                    int score = e.Score;
-                    float fScore = score;
-                    if (fScore == 0f) continue;
-                    if (!ownThreat && !HasNeighborOwnHarborCandidate(map, c)) continue;
-                    float a = e.ThreatUnfinished + fScore;
-                    float b = a + own.At(c).Score;
-                    if (!threatKnown)
-                    {
-                        threat = EnemyMinusAllied(0, c, sumActive, sumEnemy);
-                        threatKnown = true;
-                    }
-                    float d = b - threat;
-                    int dist = HexGrid.Distance(new MapPos(x * 8, y * 8), ownFull);
-                    float v = (Player.Map.Width - dist) * 20 + d;
-                    uint n = unchecked(te.Counters[TerritoryMapElement.AttackMisses] +
-                        te.Counters[TerritoryMapElement.AttacksWithoutCapture]);
-                    float value = v / ((float)n * 0.2f + 1f);
+                    if ((targets & (1 << p)) == 0) continue;
+                    float value = piece is null ? AreaValue(c, p, own, ownFull, ownThreat, ref threat, ref threatKnown, sumActive, sumEnemy)
+                        : piece.AreaValue(Player, c, p);
                     if (best < value)
                     {
                         bestPos = c;
@@ -444,7 +429,52 @@ public sealed partial class AiMilitarySystem
                     }
                 }
             }
-        if (bestPos.X >= 0) free.Set(bestPos, 12, bestPlayer, Player.Now);
+        if (bestPos.X >= 0)
+            free.Set(bestPos, piece is null ? AiAttackTargeting.OriginalRadius : piece.Radius(Player, bestPos, bestPlayer), bestPlayer, Player.Now);
+    }
+
+    /// <summary>
+    /// The value of the low-resolution area <paramref name="c"/> of the enemy <paramref name="p"/> in S 005a8750 (the original's
+    /// <see cref="IAiAttackTargeting.AreaValue"/>): <see cref="float.NegativeInfinity"/> when the enemy's military map scores 0
+    /// there, or when neither the own map has a threat in one of the 8 neighbours nor the enemy's map a reachable harbour there
+    /// (<see cref="HasNeighborOwnHarborCandidate"/>); else the value of <see cref="ChooseNewAttackTarget"/>'s formula.
+    /// </summary>
+    public float AreaValueOf(GridPos c, int p)
+    {
+        var own = Player.System.MilitaryMaps[Player.GamePlayer.Index];
+        SlotMasks(out int sumActive, out int sumEnemy);
+        float threat = 0f;
+        bool threatKnown = false;
+        var ownLow = GridPos.LowResOf(Player.Start);
+        return AreaValue(c, p, own, new MapPos(ownLow.X * 8, ownLow.Y * 8), own.HasNeighborWithNonzeroThreat(c), ref threat, ref threatKnown,
+            sumActive, sumEnemy);
+    }
+
+    /// <summary>
+    /// The value of S 005a8750 for one cell and enemy, the threat sum asked once per cell (it is the same for every enemy).
+    /// [decision: closed — the hot inner step of ChooseNewAttackTarget's grid walk; a mod asks AreaValueOf or registers ai.attackTargeting]
+    /// </summary>
+    float AreaValue(GridPos c, int p, MilitaryMap own, MapPos ownFull, bool ownThreat, ref float threat, ref bool threatKnown, int sumActive,
+        int sumEnemy)
+    {
+        var map = Player.System.MilitaryMaps[p];
+        var e = map.At(c);
+        float fScore = e.Score;
+        if (fScore == 0f) return float.NegativeInfinity;
+        if (!ownThreat && !HasNeighborOwnHarborCandidate(map, c)) return float.NegativeInfinity;
+        float a = e.ThreatUnfinished + fScore;
+        float b = a + own.At(c).Score;
+        if (!threatKnown)
+        {
+            threat = EnemyMinusAllied(0, c, sumActive, sumEnemy);
+            threatKnown = true;
+        }
+        float d = b - threat;
+        int dist = HexGrid.Distance(new MapPos(c.X * 8, c.Y * 8), ownFull);
+        float v = (Player.Map.Width - dist) * 20 + d;
+        var te = Player.TerritoryMap.At(c);
+        uint n = unchecked(te.Counters[TerritoryMapElement.AttackMisses] + te.Counters[TerritoryMapElement.AttacksWithoutCapture]);
+        return v / ((float)n * 0.2f + 1f);
     }
 
     /// <summary>
@@ -455,7 +485,7 @@ public sealed partial class AiMilitarySystem
     /// [deviation: crash] S 00586160: the original dereferences the harbour without a null test; a cell without one is skipped
     /// here.
     /// </summary>
-    bool HasNeighborOwnHarborCandidate(MilitaryMap map, GridPos c)
+    public bool HasNeighborOwnHarborCandidate(MilitaryMap map, GridPos c)
     {
         if (!Player.World.TryGetSystem<NavySystem>(out var navy)) return false;
         for (int dir = 0; dir < 8; dir++)
@@ -476,6 +506,7 @@ public sealed partial class AiMilitarySystem
     /// <c>AttackTargetSelection::ReportTargetResult(slot, result)</c> S 005a8550: on the territory element of the slot's area result
     /// 0 raises <c>counters[3]</c>, 1 <c>counters[5]</c> and <c>counters[3]</c>, 2 <c>counters[1]</c>; then the slot's position is
     /// reset.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     void ReportTargetResult(int slot, int result)
     {
@@ -501,6 +532,7 @@ public sealed partial class AiMilitarySystem
     /// <c>AttackExecution::ReleaseSlot(slot)</c> S 005a07f0 with <c>AttackTargetSelection::ReleaseTarget</c> S 005a8510: on the
     /// area's territory element <c>counters[6]</c>, then <c>counters[3]</c>, <c>[1]</c> and <c>[5]</c> halved; the slot's position
     /// reset; its primary and secondary targets cleared.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     void ReleaseAttackSlot(int slot)
     {
@@ -540,6 +572,7 @@ public sealed partial class AiMilitarySystem
     /// the last candidate with <c>Military_GetMinAttackerFraction</c> when available (the secondary target set) and ends the
     /// update; false reports result 1. Without a fallback (every ratio below 0) nothing.</description></item>
     /// </list>
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     internal void UpdateAttackExecution()
     {
@@ -561,7 +594,7 @@ public sealed partial class AiMilitarySystem
                         if (military.FightController.FightById(sb.Fight) is { } sf && sf.StartCountdown != 0) continue;
                         keep = true;
                     }
-                    else if (!exec.IsNearAnySlotCell(exec.Secondary[slot], false))
+                    else if (!exec.IsNearAnySlotCell(exec.Secondary[slot], false, Player.Limits.AttackNearDistance))
                         Player.TerritoryMap.At(t.Pos).Counters[TerritoryMapElement.StandingSecondaryTargets]++;
                 }
                 if (!keep) exec.Secondary[slot] = MapPos.None;
@@ -583,18 +616,20 @@ public sealed partial class AiMilitarySystem
     }
 
     // the candidate part of S 005a0dd0 for one slot; true when the whole update ends
+    /// <summary>[decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]</summary>
     bool RunAttackCandidates(MilitarySystem military, AiProfileDef profile, int slot, AttackTarget t)
     {
         var exec = Attack.Execution;
         var area = new MapPos(t.Pos.X * 8, t.Pos.Y * 8);
         var query = Player.Map.Query;
+        var targeting = Player.System.AttackTargetingPiece;
         var candidates = new SortedDictionary<float, Building>(DescendingFloat.Instance);
         foreach (var b in Player.Village.TerritoryBuildings.ToArray())
         {
             if (b.Owner != t.Player || military.AttackDispatch.AttackTargetState(b) != AttackDispatch.AttackTargetStates.Attackable) continue;
             if (HexGrid.Distance(b.Cell, area) > t.Radius) continue;
             if (!Player.Map.IsExplored(b.Cell, Player.GamePlayer.Index) && b.Military.EnemyDistanceA > UnexploredCandidateDistance) continue;
-            float key = query.SumOwnBuildingWeightAround(b);
+            float key = targeting is null ? query.SumOwnBuildingWeightAround(b) : targeting.CandidateKey(Player, b, t);
             candidates.TryAdd(key, b);
         }
         if (candidates.Count == 0)
@@ -663,7 +698,7 @@ public sealed partial class AiMilitarySystem
     /// The mode factor <c>k</c> of S 005a0dd0 [known: disassembly S 005a1244..005a12d2]: one draw for the modes 0..2, each step
     /// rounded to a float (<c>FILD; FSUB double; FDIV double 100; FSUBR double</c>); 1.0 without a draw for another mode.
     /// </summary>
-    float ModeFactor(AiMilitaryMode mode) => mode switch
+    public float ModeFactor(AiMilitaryMode mode) => mode switch
     {
         AiMilitaryMode.Safe => 1.25f - ((int)(Rng.Next() % 100) - 35f) / 100f,
         AiMilitaryMode.Normal => 1f - ((int)(Rng.Next() % 60) - 30f) / 100f,
@@ -678,11 +713,11 @@ public sealed partial class AiMilitarySystem
     /// <c>specialAttackMinFactor</c> (+0x8c); then one draw: <c>rand % 100 &gt; counters[6] + specialAttackRandomValue</c> (+0x90,
     /// signed).
     /// </summary>
-    bool ShouldAttackWeakestCandidate(MilitarySystem military, AiProfileDef profile, AttackTarget t, SortedDictionary<float, Building> candidates, float maxRatio)
+    public bool ShouldAttackWeakestCandidate(MilitarySystem military, AiProfileDef profile, AttackTarget t, SortedDictionary<float, Building> candidates, float maxRatio)
     {
         if (candidates.Count <= 1 || !(profile.Special.AttackBestChance <= maxRatio)) return false;
         var last = candidates.Values.Last();
-        if (Attack.Execution.IsNearAnySlotCell(last.Cell, true)) return false;
+        if (Attack.Execution.IsNearAnySlotCell(last.Cell, true, Player.Limits.AttackNearDistance)) return false;
         float min = military.AttackDispatch.MinAttackerFraction(Player.GamePlayer.Index, last, true);
         if (!(min <= profile.Special.AttackMinFactor)) return false;
         uint standing = Player.TerritoryMap.At(t.Pos).Counters[TerritoryMapElement.StandingSecondaryTargets];
@@ -761,7 +796,7 @@ public sealed partial class AiMilitarySystem
 
     // the common tail of S 0059e930 / S 0059e810 / S 0059ea50: one draw, then
     // ratio[2] · ((r % 101) / 100) + (ratio[0] · factor + ratio[1] · h), each product and sum rounded to a float
-    float CombineScore(AiProfileDef profile, float factor, float h)
+    public float CombineScore(AiProfileDef profile, float factor, float h)
     {
         float random = (int)(Rng.Next() % 101) / 100f;
         var ratio = profile.Battle.BattleCalcRatio;
@@ -828,7 +863,7 @@ public sealed partial class AiMilitarySystem
     /// in a fight) and adds <c>min(n, p)</c> to the count and <c>min(n, p) · sum / p</c> to the strength of its soldier kind
     /// (<c>Military+0x68</c>).
     /// </summary>
-    void CountBuilding(MilitarySystem military, StrengthTally tally, int counterPlayer, Building b, int n)
+    public void CountBuilding(MilitarySystem military, StrengthTally tally, int counterPlayer, Building b, int n)
     {
         var config = military.Config;
         if (b.Definition.Depot)
@@ -918,6 +953,7 @@ public sealed partial class AiMilitarySystem
     /// neighbourhood comparison (<see cref="IsOwnScoreDominant"/>) false, <c>specialDefenseFactor</c> instead; the value goes to the
     /// target's defence fraction (<c>Military+0x64</c>), which <c>StartAttack</c> overwrites with the owner's setting in its next
     /// statement. The watch is filed by the fight's Unique, replacing one with the same key.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void AddAttackWatch(Fight f)
     {
@@ -938,7 +974,7 @@ public sealed partial class AiMilitarySystem
     /// each of the 3 × 3 low-res cells around the building (dx outer, dy inner) that is a target area of the selection
     /// (<see cref="AttackTargetSelection.IsTargetCell"/>); one draw; true when the chance is below <c>rand % 100</c>.
     /// </summary>
-    bool RollIgnoreAttack(AiProfileDef profile, Building b)
+    public bool RollIgnoreAttack(AiProfileDef profile, Building b)
     {
         int chance = profile.Special.DefenseRandomValue;
         var c = GridPos.LowResOf(b.Cell);
@@ -954,7 +990,7 @@ public sealed partial class AiMilitarySystem
     /// elsewhere: <c>balance = w · (threat − threatUnfinished) + balance</c>, <c>score = w · score + score</c>; true when
     /// <c>score &gt; balance · 1.5</c>.
     /// </summary>
-    bool IsOwnScoreDominant(Building b)
+    public bool IsOwnScoreDominant(Building b)
     {
         var map = Player.System.MilitaryMaps[Player.GamePlayer.Index];
         var c = GridPos.LowResOf(b.Cell);
@@ -975,6 +1011,7 @@ public sealed partial class AiMilitarySystem
     /// <summary>
     /// <c>MilitarySystem::RemoveAttackWatch(fight)</c> S 00585810: the fight's watch dropped. [deviation: crash] S 00585810: the
     /// original's map lookup is unchecked (a fight without a watch is not expected); here nothing happens then.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void RemoveAttackWatch(Fight f) => AttackWatches.Remove(f.Id);
 
@@ -990,7 +1027,7 @@ public sealed partial class AiMilitarySystem
     /// <summary>
     /// <c>AiAttackWatch_Evaluate(watch)</c> S 0059b2f0 [known: disassembly]: not handled; the fight started (start countdown +0x24 at
     /// 0), with a target (+0x38) owned by the fight's defender (+0x1c); the live ratio of the computer player's side
-    /// (<see cref="LiveStrengthRatio"/>) below 0.5. The attacker, while the fight's phase is Fighting (<c>Military_IsField8A0Zero</c>
+    /// (<see cref="LiveStrengthRatio"/>) below 0.5 (the profile's <see cref="AiLimitsSection.RetreatRatio"/>). The attacker, while the fight's phase is Fighting (<c>Military_IsField8A0Zero</c>
     /// S 00570d10), draws once and retreats (<c>Military_RequestCancel</c> S 00570900) when <c>rand % 100 &lt; retreatChance</c>
     /// (+0x54); the defender, while the building's destroy countdown is not running and it is not a headquarters type
     /// (S 00532610), draws once and starts the countdown (<c>NVillage::Military::StartDestroyCountdown</c> S 0055fc10:
@@ -1005,7 +1042,7 @@ public sealed partial class AiMilitarySystem
         if (f.StartCountdown != 0 || !f.Target.IsValid) return;
         if (Player.Village.ById(f.Target) is not { } target || target.Owner != f.DefenderPlayer) return;
         int own = Player.GamePlayer.Index;
-        if (!(LiveStrengthRatio(military, f, own) < 0.5f)) return;
+        if (!(LiveStrengthRatio(military, f, own) < Player.Limits.RetreatRatio)) return;
         if (f.AttackerPlayer == own)
         {
             if (military.FightController.PhaseOf(f) != FightPhase.Fighting) return;
@@ -1059,6 +1096,7 @@ public sealed partial class AiMilitarySystem
     /// S 0059be60 with the record of <c>AiFightData::InitFromWatch</c> S 0059b5b0 (the target's cell, we-defend = the fight's
     /// attacker is another player, the other party, the sizes of the two side lists): a record with the same side flag and cell is
     /// overwritten (the opponent is no part of the key), else the record is appended.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void RecordFightStart(Fight f)
     {

@@ -12,7 +12,7 @@ namespace Core.Game.AI.Needs;
 /// producer (priority 10); as an order owner (id 2, <c>Generic_ReturnConst2</c> in its vtable S 007ea1ec) it offers that
 /// request to the construction system.
 /// </summary>
-public sealed partial class NeedsConstruction : IOrderOwner
+public sealed partial class NeedsConstruction
 {
     readonly AiPlayer player;
     readonly SortedDictionary<int, int>[] typeMaps = { new(), new() };
@@ -31,7 +31,6 @@ public sealed partial class NeedsConstruction : IOrderOwner
     /// </summary>
     public EntityId Target { get; private set; } = EntityId.None;
 
-    public int OwnerId => 2;
 
     public ConstructionOrder Request => Order;
 
@@ -46,6 +45,7 @@ public sealed partial class NeedsConstruction : IOrderOwner
     /// (types with <c>size</c> ≠ 8 and working mode ≠ 3) and in the special map (<c>size</c> 8 or working mode 3), each the
     /// first tribe building that produces the good in slot 0 or 1 (<c>FindProducerBuilding</c> S 00592c40): the rule
     /// <c>ai.producer</c> (<see cref="IAiProducerRule"/>).
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void RebuildTypeMaps()
     {
@@ -53,10 +53,11 @@ public sealed partial class NeedsConstruction : IOrderOwner
         typeMaps[1].Clear();
         if (player.Tribe is not { } tribe) return;
         var rule = player.System.ProducerRule;
+        var roles = player.Data.BuildingRoles;
         foreach (int good in player.Data.GoodsOf(tribe))
         {
-            if (rule.Producer(new AiProducerQuery(tribe, good, false)) is { } normal) typeMaps[0][good] = AiData.IdOf(normal);
-            if (rule.Producer(new AiProducerQuery(tribe, good, true)) is { } special) typeMaps[1][good] = AiData.IdOf(special);
+            if (rule.Producer(new AiProducerQuery(tribe, good, false, roles)) is { } normal) typeMaps[0][good] = AiData.IdOf(normal);
+            if (rule.Producer(new AiProducerQuery(tribe, good, true, roles)) is { } special) typeMaps[1][good] = AiData.IdOf(special);
         }
     }
 
@@ -78,8 +79,10 @@ public sealed partial class NeedsConstruction : IOrderOwner
     /// score = (planned - existing) * aiPriority(G, tribe)   // the rule ai.goodPriority
     ///       * max((100 - max(stock + mobile, 1)) / 100, 0.001) / max(existing, 0.2) * max(averageProductivity, 0.1)
     /// ]]></code>
-    /// the highest score above 0 wins (strictly). Its first need in <c>needsA</c> with a cell and without a production becomes the
-    /// request (<see cref="TryStartRequest"/>); a refused one has its claim released and leaves its cell.
+    /// the highest score above 0 wins (strictly; the score is <c>ai.constructionScore</c>'s, <see cref="IAiConstructionScoreRule"/>,
+    /// while a mod layers it). Its first need in <c>needsA</c> with a cell and without a production becomes the request
+    /// (<see cref="TryStartRequest"/>); a refused one has its claim released and leaves its cell.
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     internal void SelectConstruction()
     {
@@ -99,6 +102,7 @@ public sealed partial class NeedsConstruction : IOrderOwner
             if (needs.GetValueAtIndex(i) is { Cell: not null } n) planned[n.GoodId] = planned.GetValueOrDefault(n.GoodId) + 1;
         float bestScore = 0f;
         int bestType = -1;
+        var rule = player.System.ConstructionScoreRule;
         for (int i = 0; i < planned.Count; i++)
         {
             int good = planned.GetKeyAtIndex(i), count = planned.GetValueAtIndex(i);
@@ -106,16 +110,9 @@ public sealed partial class NeedsConstruction : IOrderOwner
             if (g is null || !IsProductionWanted(g) || !CanStaffProducer(good)) continue;
             int priority = player.Tribe is { } t ? player.System.GoodPriorityRule.Priority(new AiGoodPriorityQuery(player.Slot, t, g)) : 0;
             int ex = existing.GetValueOrDefault(good);
-            float score = (count - ex) * priority;
             int stock = player.MobileStock(good) + player.Stock(good);
-            float s = 1.0f < stock ? stock : 1.0f;
-            float f = (100.0f - s) / 100.0f;
-            if (f <= 0.001f) f = 0.001f;
-            float exf = ex;
-            if (exf < 0.2f) exf = 0.2f;
-            score = f * score / exf;
-            float prod = AverageProductivity(good);
-            score = (0.1f <= prod ? prod : 0.1f) * score;
+            var query = new AiConstructionScoreQuery(player.Slot, g, count, ex, priority, stock, AverageProductivity(good));
+            float score = rule is null ? CoreGameAiConstructionScore.Original(query) : rule.Score(query);
             if (score <= bestScore) continue;
             bestType = good;
             bestScore = score;
@@ -136,7 +133,7 @@ public sealed partial class NeedsConstruction : IOrderOwner
     /// <c>ProductionControl::IsProductionWanted</c> S 0058bb80 (§3.9), the economy's, as <c>SelectConstruction</c> S 00593190
     /// asks it.
     /// </summary>
-    bool IsProductionWanted(GoodDef g) => player.ProductionControl.IsProductionWanted(g);
+    public bool IsProductionWanted(GoodDef g) => player.ProductionControl.IsProductionWanted(g);
 
     /// <summary>
     /// <c>NeedsConstruction::GetAverageProductivity</c> S 00592fa0: the mean productivity statistic of the buildings of the
@@ -166,7 +163,7 @@ public sealed partial class NeedsConstruction : IOrderOwner
     /// worker in stock: true; else the plain goods (type 0) of the worker's cost list: one in stock: true; some checked but none
     /// in stock: false; none checked: true.
     /// </summary>
-    bool CanStaffProducer(int good)
+    public bool CanStaffProducer(int good)
     {
         int type = ProducerType(good, false);
         if (type == -1) type = ProducerType(good, true);
@@ -189,14 +186,14 @@ public sealed partial class NeedsConstruction : IOrderOwner
     /// <summary>
     /// <c>NeedsConstruction::TryStartRequest</c> S 00593070: "special" when the need's claimed resource cell holds the wanted
     /// resource first as a map-table entry (source kind 1) and never as another kind (Expansion/); a need that is not special
-    /// with fields but no deposits is refused; otherwise the order by cell with the good's producer of that map, priority 10,
-    /// now, and the need as the target.
+    /// with fields but no deposits is refused; otherwise the order by cell with the good's producer of that map, priority 10
+    /// (<see cref="Sadk.Engine.Content.AiOrdersSection.NeedsPriority"/>), now, and the need as the target.
     /// </summary>
-    bool TryStartRequest(AiCell cell, AiNeed need)
+    public bool TryStartRequest(AiCell cell, AiNeed need)
     {
         bool special = need.ResourcePos.X >= 0 && IsSpecialResource(need);
         if (!special && need.EnableFields && !need.EnableDeposits) return false;
-        Order.SetCell(ProducerType(need.GoodId, special), cell.Pos, 10, player.Now);
+        Order.SetCell(ProducerType(need.GoodId, special), cell.Pos, player.Orders.NeedsPriority, player.Now);
         Target = need.Id;
         return true;
     }
@@ -233,6 +230,7 @@ public sealed partial class NeedsConstruction : IOrderOwner
     /// <summary>
     /// <c>NeedsConstruction::Store</c> S 00592bf0: the tag <c>AI NeedsConstruction</c> v0, active, the order, the target need's
     /// Unique.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -245,6 +243,7 @@ public sealed partial class NeedsConstruction : IOrderOwner
     /// <summary>
     /// <c>NeedsConstruction::Load</c> S 005937a0: the fields of <see cref="Save"/>, then the two type maps rebuilt
     /// (<see cref="RebuildTypeMaps"/>). Its <c>Reset</c> of an initialised module is the fresh module's state here.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {

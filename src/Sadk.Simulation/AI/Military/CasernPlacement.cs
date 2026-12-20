@@ -9,17 +9,12 @@ namespace Core.Game.AI.Military;
 /// order owner (id 9) of the construction system. Its switch (<c>+0x64</c>) is <see cref="AiPlayer.CasernPlacementEnabled"/>,
 /// which the need creation sets from stage 2.
 /// </summary>
-public sealed class CasernPlacement : IOrderOwner
+public sealed class CasernPlacement
 {
     /// <summary>
     /// The score the best position starts from after a sweep (<c>FLT_MIN</c>, 0x00800000): only a positive score qualifies.
     /// </summary>
     public const float NoScore = 1.1754944e-38f;
-
-    /// <summary>
-    /// The priority of the casern's construction order (<c>InitAtCell(..., 0x1e)</c> at S 00598110).
-    /// </summary>
-    public const int OrderPriority = 30;
 
     readonly AiPlayer player;
 
@@ -56,7 +51,6 @@ public sealed class CasernPlacement : IOrderOwner
     /// </summary>
     public int CasernType { get; internal set; } = -1;
 
-    public int OwnerId => 9;
 
     public ConstructionOrder Request => Order;
 
@@ -64,6 +58,7 @@ public sealed class CasernPlacement : IOrderOwner
     /// <c>NAI::Casern::ResetPlacement</c> S 00597cf0 (from <c>MilitarySystem::Activate</c> S 00584d00): the sweep reset
     /// (<c>AiCellPair_Reset</c> S 005a7e70), the casern type looked up, no best position, the score <see cref="NoScore"/>, the
     /// switch off, active.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -77,6 +72,7 @@ public sealed class CasernPlacement : IOrderOwner
 
     /// <summary>
     /// <c>NAI::Casern::Deactivate</c> S 00597d30: a pending order invalidated, not active, no casern type.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Deactivate()
     {
@@ -87,6 +83,7 @@ public sealed class CasernPlacement : IOrderOwner
 
     /// <summary>
     /// The casern type again after a load (<c>NAI::Casern::Load</c> S 00597da0: it is not saved).
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Resolve() => CasernType = FindCasernType();
 
@@ -100,16 +97,17 @@ public sealed class CasernPlacement : IOrderOwner
 
     /// <summary>
     /// <c>NAI::Casern::UpdateBestPosition</c> S 00598110 (every 3 ticks): with a casern type, the switch on, no order pending and a
-    /// tool stock of at least 10 (<c>NAI_IsCountBelow10</c> S 00582f00), the sweep steps on; when it wraps and a best position was
-    /// found, the casern is ordered there (by cell, priority <see cref="OrderPriority"/>) and the best is reset. Then the
+    /// tool stock of at least 10 (<c>NAI_IsCountBelow10</c> S 00582f00, <see cref="Sadk.Engine.Content.AiLimitsSection.ToolStock"/>),
+    /// the sweep steps on; when it wraps and a best position was found, the casern is ordered there (by cell, priority 30,
+    /// <see cref="Sadk.Engine.Content.AiOrdersSection.CasernPriority"/>) and the best is reset. Then the
     /// position under the sweep is scored (<see cref="Score"/>) and becomes the best when it beats it.
     /// </summary>
     public void Update()
     {
-        if (CasernType == -1 || !player.CasernPlacementEnabled || Order.IsValid || player.Stock(player.ToolGood) < 10) return;
+        if (CasernType == -1 || !player.CasernPlacementEnabled || Order.IsValid || player.Stock(player.ToolGood) < player.Limits.ToolStock) return;
         if (Cursor.Advance() && BestPos.X >= 0)
         {
-            Order.SetCell(CasernType, BestPos, OrderPriority, player.Now);
+            Order.SetCell(CasernType, BestPos, player.Orders.CasernPriority, player.Now);
             BestPos = GridPos.None;
             BestScore = NoScore;
         }
@@ -127,11 +125,13 @@ public sealed class CasernPlacement : IOrderOwner
     /// S 005338d0); else minus the enemy-minus-allied threat of value 0 summed over the cell's 2 × 2 low-res positions (x outer,
     /// y inner; <c>MilitarySystem::GetEnemyMinusAlliedGridValue</c> S 00585240), divided by <c>(counters[4] + 1)²</c> of the
     /// cell's territory element, halved when the cell's enemy military is farther than 48
-    /// (<see cref="AiPlayer.MinDistanceToEnemyMilitary(AiCell)"/>).
+    /// (<see cref="AiPlayer.MinDistanceToEnemyMilitary(AiCell)"/>); 25 and 48 are the profile's
+    /// <see cref="Sadk.Engine.Content.AiLimitsSection.CasernSpacing"/> and <see cref="Sadk.Engine.Content.AiLimitsSection.CasernEnemyDistance"/>.
     /// </summary>
     public float Score(GridPos pos)
     {
-        if (player.Cells.At(pos) is not { } cell || MinDistanceToOwnCasern(cell.Centre) < 25) return -1f;
+        var limits = player.Limits;
+        if (player.Cells.At(pos) is not { } cell || MinDistanceToOwnCasern(cell.Centre) < limits.CasernSpacing) return -1f;
         var corner = GridPos.LowResOf(new MapPos(pos.X << 4, pos.Y << 4));
         float sum = 0f;
         for (int dx = 0; dx < 2; dx++)
@@ -139,13 +139,13 @@ public sealed class CasernPlacement : IOrderOwner
                 sum = player.Military.EnemyMinusAllied(0, new GridPos(corner.X + dx, corner.Y + dy)) + sum;
         uint n = player.TerritoryMap.At(corner).Counters[TerritoryMapElement.Caserns] + 1;
         float score = -sum / (float)(n * n);
-        if (player.MinDistanceToEnemyMilitary(cell) > 48) score *= 0.5f;
+        if (player.MinDistanceToEnemyMilitary(cell) > limits.CasernEnemyDistance) score *= 0.5f;
         return score;
     }
 
     // GameQuery_MinDistanceToOwnBuildingList78 S 005338d0 with skipFlag54: the hex distance (cap 1000) to the player's nearest
     // building of the village's casern list (+0x74) that is no depot (BuildingProperty+0x54)
-    int MinDistanceToOwnCasern(MapPos pos)
+    public int MinDistanceToOwnCasern(MapPos pos)
     {
         int best = 1000;
         foreach (var b in player.Village.CasernBuildings)

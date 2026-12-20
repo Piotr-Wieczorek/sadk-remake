@@ -37,6 +37,7 @@ public sealed class MilitaryUpgrade
 
     /// <summary>
     /// <c>MilitaryUpgrade::Activate</c> S 005981b0: the index 0, the ranking built, active.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -47,6 +48,7 @@ public sealed class MilitaryUpgrade
 
     /// <summary>
     /// <c>MilitaryUpgrade::Deactivate</c> S 005981d0: the ranking emptied, not active.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Deactivate()
     {
@@ -103,7 +105,9 @@ public sealed class MilitaryUpgrade
     /// <code><![CDATA[
     /// ratio[2] · draw + (ratio[0] · swordBowRatio + ratio[1] · stockShare)     (the profile's BattleCalcRatio, SwordBowRatio)
     /// ]]></code>
-    /// Above the buildings' share plus <c>1/n</c>: swordsmen; below it less <c>1/n</c>: bowmen; between: the building's kind.
+    /// Above the buildings' share plus <c>1/n</c>: swordsmen; below it less <c>1/n</c>: bowmen; between: the building's kind
+    /// (<see cref="CoreGameAiSoldierKind.Original"/>; <c>ai.soldierKind</c>'s answer, <see cref="IAiSoldierKindRule"/>, while a
+    /// mod layers it).
     /// </summary>
     public int ChooseSoldierKind(AiBuilding building)
     {
@@ -134,12 +138,8 @@ public sealed class MilitaryUpgrade
                 }
         float stockShare = total != 0 ? (float)swords / total : buildingShare;
         var ratio = profile.Battle.BattleCalcRatio;
-        float a = ratio[1] * stockShare;
-        float sum = ratio[0] * swordBow + a;
-        float score = ratio[2] * draw + sum;
-        float step = 1f / n;
-        if (score > buildingShare + step) return 0;
-        if (buildingShare - step <= score) return own.SoldierKind;
-        return 1;
+        var query = new AiSoldierKindQuery(player.Slot, own.Cell, own.SoldierKind, count, buildingShare, stockShare, swordBow,
+            ratio[1], ratio[0], ratio[2], draw);
+        return player.System.SoldierKindRule is { } rule ? rule.Kind(query) : CoreGameAiSoldierKind.Original(query);
     }
 }

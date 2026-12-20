@@ -29,11 +29,13 @@ public sealed partial class CellSystem
 
     /// <summary>
     /// <c>TerritoryMap::OnCellAdded</c> S 00591260.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     void CellAdded(AiCell c) => Player.TerritoryMap.SetCell(c, true);
 
     /// <summary>
     /// <c>TerritoryMap::OnCellRemoved</c> S 00591330.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     void CellRemoved(AiCell c) => Player.TerritoryMap.SetCell(c, false);
 
@@ -75,6 +77,7 @@ public sealed partial class AiCell
     /// centre (<see cref="Military.AiMilitarySystem.EnemyMinusAllied(int, GridPos)"/>), the counter that of the territory element at the low-res cell of the
     /// block's corner (float, <c>counters[0]</c> unsigned). A score above 0 arms an idle trigger (<c>Trigger::Start</c>, then the
     /// value = score; an armed trigger keeps its value); a score of 0 or below disarms it.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     void UpdateThreatTrigger()
     {
@@ -100,6 +103,7 @@ public sealed partial class AiCell
     /// <summary>
     /// <c>Cell::AddHarbor</c> S 005957e0 (through <c>NAI_LinkHarborCell</c> S 00597b70): the harbour's cell set, filed, the centre
     /// refined with the harbour flag's position, the threat trigger recomputed.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void AddHarbor(AiHarbor h)
     {
@@ -112,6 +116,7 @@ public sealed partial class AiCell
     /// <summary>
     /// <c>Cell::RemoveHarbor</c> S 00594770 (through <c>NAI_UnlinkHarborCell</c> S 00597b90): the harbour's entry taken off the cell
     /// by its Unique (<c>AiReferences_RemoveByUniqueId</c>); the centre and the threat trigger stay.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void RemoveHarbor(AiHarbor h)
     {

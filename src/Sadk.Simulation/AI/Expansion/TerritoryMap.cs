@@ -54,6 +54,7 @@ public sealed class TerritoryMap
 
     /// <summary>
     /// S 00591dd0.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Initialize(int mapWidth, int mapHeight)
     {
@@ -65,6 +66,7 @@ public sealed class TerritoryMap
 
     /// <summary>
     /// <c>TerritoryMap::Reset</c> (from <c>Player::Deactivate</c> S 005839a0): the grid released.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Reset()
     {
@@ -75,6 +77,7 @@ public sealed class TerritoryMap
 
     /// <summary>
     /// S 00591260 / S 00591330: the 2 x 2 elements from <c>(2x, 2y)</c> inside the grid get the cell's Unique, or −1.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void SetCell(AiCell cell, bool added)
     {
@@ -89,6 +92,7 @@ public sealed class TerritoryMap
     /// <summary>
     /// <c>NAI::TerritoryMap::Store</c> S 005915d0: the tag <c>Ai TerritoryMap</c> v0; initialized; width; height; per element (no
     /// count) the tag <c>AI TerritoryMap Element</c> v2, the cell's Unique and the 7 counters (u32).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -108,6 +112,7 @@ public sealed class TerritoryMap
     /// <c>NAI::TerritoryMap::Load</c> S 00591e90: the fields of <see cref="Save"/>, the grid resized to width × height fresh
     /// elements; an element's counters by its version (<c>TerritoryMapElement::Load</c> S 005910c0: 5 at version 0, 6 at 1, 7
     /// from 2; the others stay 0).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {
@@ -164,6 +169,7 @@ public sealed class ResourceMapAdds
 
     /// <summary>
     /// <c>ResourceMapAdds::ClaimCell</c> S 0058f030: the cell at the need's resource position gets the need's Unique.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void Claim(AiNeed n)
     {
@@ -172,6 +178,7 @@ public sealed class ResourceMapAdds
 
     /// <summary>
     /// <c>ResourceMapAdds::UnclaimCell</c> S 0058efc0: the cell at the need's resource position gets −1.
+    /// [decision: closed — the player's mirror of the village, kept by the village's events in the original's order; a call out of that order breaks its links]
     /// </summary>
     internal void Unclaim(AiNeed n)
     {
@@ -252,6 +259,7 @@ public sealed class ResourceMapAdds
     /// <summary>
     /// <c>NAI::ResourceMapAdds::Store</c> S 0058f130: the tag <c>Ai ResourceMapAdds</c> v0; initialized; the count; per element
     /// (S 0058ec60) the tag <c>Ai ResourceMapAddsElement</c> v0, the claim's Unique, the byte +0x18 (always 0).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -270,6 +278,7 @@ public sealed class ResourceMapAdds
     /// <c>NAI::ResourceMapAdds::Load</c> S 005901e0 with the element's S 0058eca0: the claims as saved. The grid's width is the
     /// shared resource map's (<see cref="SetWidth"/>, once that map is loaded: the original's object reads it through its
     /// pointer to the map).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {
@@ -337,6 +346,7 @@ public sealed class LowResResourceMapAdds
     /// <summary>
     /// <c>NAI::LowResResourceMapAdds::Store</c> S 0058e3a0: the tag <c>Ai LowResResourceMapAdds</c> v0; initialized; the count; per
     /// element (S 0058e200) the tag <c>Ai LowResResourceMapAddsElement</c> v1, the count 2 and the two values.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -356,6 +366,7 @@ public sealed class LowResResourceMapAdds
     /// <c>NAI::LowResResourceMapAdds::Load</c> S 0058eba0 with the element's S 0058e250: version 0 holds <c>value0</c> only
     /// (<c>value1</c> 0); from version 1 a count and that many values from +0x04 on (the original writes past the element for a
     /// count above 2; here the values beyond the two are read and dropped). The width is the shared map's (<see cref="SetWidth"/>).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {

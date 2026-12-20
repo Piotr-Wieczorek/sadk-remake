@@ -61,7 +61,8 @@ public interface IAiAttackRule
 
 /// <summary>
 /// core.game's <c>ai.attack</c>, the original's tests of S 005a0dd0 [known: disassembly S 005a0dd0..005a163a]: too weak below a
-/// ratio of 0.25 (0.5 in the Safe mode); an attack when <c>sqrt(enemyStrength / max(ownStrength, 1)) · k + failed · 0.1 &lt;=
+/// ratio of 0.25 (0.5 in the Safe mode; the profile's <see cref="AiLimitsSection.AttackWeakRatio"/> and
+/// <see cref="AiLimitsSection.SafeAttackWeakRatio"/>); an attack when <c>sqrt(enemyStrength / max(ownStrength, 1)) · k + failed · 0.1 &lt;=
 /// ratio</c>, each step a float.
 /// </summary>
 [SlotImplementation]
@@ -72,7 +73,7 @@ public sealed class OriginalAiAttack : IAiAttackRule
     /// </summary>
     public static OriginalAiAttack Instance { get; } = new();
 
-    public bool TooWeak(in AiAttackQuery query) => query.Ratio < 0.25f || (query.Mode == AiMilitaryMode.Safe && query.Ratio < 0.5f);
+    public bool TooWeak(in AiAttackQuery query) => query.Ratio < query.Profile.Limits.AttackWeakRatio || (query.Mode == AiMilitaryMode.Safe && query.Ratio < query.Profile.Limits.SafeAttackWeakRatio);
 
     public bool Attacks(in AiAttackQuery query, in AiAttackWeights weights)
     {

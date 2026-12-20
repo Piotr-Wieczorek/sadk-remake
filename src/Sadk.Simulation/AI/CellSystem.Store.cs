@@ -18,6 +18,7 @@ public sealed partial class CellSystem
     /// <c>Ai CellExpansion</c> v0, active, the request); the cell count and every cell in vector order; CellValidator (the tag
     /// <c>AI CellValidator</c> v0, active, the cursor); CellClearing. The remake keeps one active byte for the system and its
     /// validator (both set by <c>CellSystem::Activate</c> and cleared together); it is written for both.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -39,6 +40,7 @@ public sealed partial class CellSystem
     /// <c>CellSystem::Load</c> S 0058b360: the fields of <see cref="Save"/>; each cell is made (<c>Cell::ctor</c>), loaded, filed by
     /// Unique and appended to the vector. The territory map is not stamped here: its own record holds the cell ids. The
     /// validator's active byte is read and, as the remake keeps one byte, dropped.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r, AiLoad ctx)
     {

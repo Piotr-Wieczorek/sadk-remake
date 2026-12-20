@@ -1,4 +1,3 @@
-using Core.Game.Military;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.AI.Needs;
@@ -55,6 +54,9 @@ public sealed class NeedCreation
     /// [deviation: crash] S 0058d370: the original links the stage-1 needs of <c>C[0]</c> to the depot unchecked; here a missing depot
     /// leaves them unattached
     /// as every other branch does.
+    /// The decisions (when a stage goes on, its needs, the growth's period and quota) are <c>ai.buildOrder</c>'s
+    /// (<see cref="IAiBuildOrder"/>) while a mod registers one, the original's (<see cref="AiBuildOrder"/>'s statics) otherwise.
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     internal void Update()
     {
@@ -62,58 +64,39 @@ public sealed class NeedCreation
         float now = player.Now;
         var depot = player.Buildings.Values.FirstOrDefault(b => b.IsDepot);
         var c = player.System.TribeData(tribe).ConstructionInputs;
+        var piece = player.System.BuildOrderPiece;
         void Add(int good)
         {
             var n = player.AddNeed(good);
             if (depot is not null) AiPlayer.LinkBuildingNeed(depot, n);
         }
-        if (now > 0.0f && Stage == 0 && c.Count >= 2)
+        // the four stage tests in the original's order: one update may pass several
+        for (int stage = 0; stage < 4; stage++)
         {
-            Stage = 1;
-            int count = player.Profile?.StartFrameProducerCount ?? 1;
-            for (int i = 0; i < count || i == 0; i++) Add(c[0]);
-            Add(c[1]);
+            if (Stage != stage || !(piece is null ? AiBuildOrder.OriginalAdvances(player, stage, now) : piece.Advances(player, stage, now)))
+                continue;
+            Stage = stage + 1;
+            stageGoods.Clear();
+            if (piece is null) AiBuildOrder.OriginalStageNeeds(player, Stage, stageGoods);
+            else piece.StageNeeds(player, Stage, stageGoods);
+            foreach (int good in stageGoods) Add(good);
+            if (Stage == 2) EnableCasernPlacement();
         }
-        var order = player.BuildOrder;
-        if (now > order.SecondStageAfter && Stage == 1)
+        float period = piece is null ? AiBuildOrder.OriginalGrowthPeriod(player, PeriodMultiplier) : piece.GrowthPeriod(player, PeriodMultiplier);
+        if (period < now && c.Count >= 2)
         {
-            var produced = new HashSet<int>();
-            foreach (var cell in player.Cells.All)
-                foreach (int good in c)
-                    if (cell.CountObjectsOfType(good) > 0) produced.Add(good);
-            if (produced.Count == c.Count)
-            {
-                Stage = 2;
-                if ((player.Profile?.MaximumSmithies ?? 100) != 0 && player.System.MilitaryConfig is { } config && player.GamePlayer.Tribe is { } tribeEntry)
-                    for (int kind = 0; kind < 2; kind++)
-                        if (SoldierTable.GetSoldier(config, tribeEntry, kind, 0)?.Entry?.Definition is Sadk.Engine.Content.GoodDef soldier)
-                            foreach (int input in AiData.InputsOf(soldier)) Add(input);
-                EnableCasernPlacement();
-            }
-        }
-        if (now >= order.ThirdStageAfter && Stage == 2)
-        {
-            Stage = 3;
-            if (tribe.SecondCarrier?.Entry?.Definition is Sadk.Engine.Content.GoodDef carrier && carrier.Costs.Count > 0)
-                foreach (int input in AiData.InputsOf(carrier)) Add(input);
-        }
-        if (now > order.FourthStageAfter && Stage == 3)
-        {
-            Stage = 4;
-            if (player.CoinProductionEnabled && (player.Profile?.MaximumMints ?? 100) != 0) Add(AiData.IdOf(tribe.SoldierUpgradeGood));
-        }
-        if (PeriodMultiplier * order.RestockPeriod < now && c.Count >= 2)
-        {
-            float territory = player.Territory;
-            int quota0 = (int)(territory * (1f / 32f));
+            int quota0 = piece is null ? AiBuildOrder.OriginalGrowthQuota(player, 0, c[0]) : piece.GrowthQuota(player, 0, c[0]);
             int needs0 = Math.Max(1, player.CountNeedsOfType(c[0]));
-            int quota1 = (int)(territory * (1f / 16f));
+            int quota1 = piece is null ? AiBuildOrder.OriginalGrowthQuota(player, 1, c[1]) : piece.GrowthQuota(player, 1, c[1]);
             int needs1 = Math.Max(1, player.CountNeedsOfType(c[1]));
             PeriodMultiplier *= 2;
             if (player.Stock(c[0]) < quota0 / needs0) Add(c[0]);
             if (player.Stock(c[1]) < quota1 / needs1) Add(c[1]);
         }
     }
+
+    // the goods of a stage the build order names (AiBuildOrder.StageNeeds), kept between updates
+    readonly List<int> stageGoods = new();
 
     /// <summary>
     /// <c>Casern.placementEnabled</c> (MilitarySystem +0x268): switches the military half's casern placement on (§3.10,
@@ -123,6 +106,7 @@ public sealed class NeedCreation
 
     /// <summary>
     /// <c>NeedCreation::Store</c> S 0058d2d0: the tag <c>AI NeedCreation</c> v0, active, the stage, the period multiplier.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -134,6 +118,7 @@ public sealed class NeedCreation
 
     /// <summary>
     /// <c>NeedCreation::Load</c> S 0058d320.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {

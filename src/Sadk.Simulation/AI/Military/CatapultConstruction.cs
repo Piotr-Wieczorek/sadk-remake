@@ -10,13 +10,8 @@ namespace Core.Game.AI.Military;
 /// <c>NAI::CatapultConstruction</c> (<c>MilitarySystem+0x154</c>; ai-player.md §3.14): where the computer player builds its
 /// catapult building, and when that building works. An order owner of the construction system.
 /// </summary>
-public sealed class CatapultConstruction : IOrderOwner
+public sealed class CatapultConstruction
 {
-    /// <summary>
-    /// The radius and priority of the catapult building's order (<c>InitAtPos(..., 8, type, 0x14)</c> at S 00599220).
-    /// </summary>
-    public const int OrderRadius = 8, OrderPriority = 20;
-
     readonly AiPlayer player;
 
     internal CatapultConstruction(AiPlayer player) => this.player = player;
@@ -64,7 +59,6 @@ public sealed class CatapultConstruction : IOrderOwner
     /// <summary>
     /// The owner's id (<c>GetOwnerKind</c> S 00598de0, slot 3 of the order face 007ea384).
     /// </summary>
-    public int OwnerId => 5;
 
     public ConstructionOrder Request => Order;
 
@@ -72,6 +66,7 @@ public sealed class CatapultConstruction : IOrderOwner
     /// <c>NAI::CatapultConstruction::Activate</c> S 005991a0: the sweep at the grid's size (so the first step wraps at once), the
     /// best score <c>FLT_MAX</c>, the cells per call <c>max(1, w · h / (catapultConstructionTime / 5))</c>, no best cell, active,
     /// the building type resolved.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -90,6 +85,7 @@ public sealed class CatapultConstruction : IOrderOwner
 
     /// <summary>
     /// <c>NAI::CatapultConstruction::Deactivate</c> S 00598c90: a pending order invalidated, not active.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Deactivate()
     {
@@ -100,6 +96,7 @@ public sealed class CatapultConstruction : IOrderOwner
     /// <summary>
     /// <c>NAI::CatapultConstruction::ResolveBuildingType</c> S 00599110: the first of the tribe's buildings with the catapult flag
     /// (<c>AiTribe_FindCatapultBuilding</c> S 0059f770) and the first good of its slot-0 product's recipe.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Resolve()
     {
@@ -120,13 +117,15 @@ public sealed class CatapultConstruction : IOrderOwner
     /// local switch, the ammunition input not short (<see cref="AiPlayer.IsGoodStockBelowMargin"/>, margin 0), a tool stock of at
     /// least 10 and no order pending, <see cref="CellsPerStep"/> low-res cells of the sweep are scored
     /// (<see cref="ScoreSite"/>), the best kept; when the sweep wraps, the best cell (if any) gets the order at its map position
-    /// (cell · 8, radius 8, priority 20), and the best is reset to the profile's <c>constructCatapultRating</c>.
+    /// (cell · 8, radius 8, priority 20: the profile's <see cref="Sadk.Engine.Content.AiOrdersSection.CatapultRadius"/> and
+    /// <see cref="Sadk.Engine.Content.AiOrdersSection.CatapultPriority"/>), and the best is reset to the profile's
+    /// <c>constructCatapultRating</c>; the tool stock is the profile's <see cref="Sadk.Engine.Content.AiLimitsSection.ToolStock"/>.
     /// </summary>
     public void Update()
     {
         if (player.Profile is not { } profile || !profile.Catapult.Enabled || BuildingType == -1 || !player.CatapultsLocalEnabled) return;
         // pure tests, the cheap ones first
-        if (player.Stock(player.ToolGood) < 10 || Order.IsValid || player.IsGoodStockBelowMargin(ProductGood, 0)) return;
+        if (player.Stock(player.ToolGood) < player.Limits.ToolStock || Order.IsValid || player.IsGoodStockBelowMargin(ProductGood, 0)) return;
         var grid = player.TerritoryMap;
         for (uint step = 0; step < CellsPerStep; step++)
         {
@@ -138,7 +137,7 @@ public sealed class CatapultConstruction : IOrderOwner
                 if (grid.Height <= y)
                 {
                     y = 0;
-                    if (BestPos.X >= 0) Order.SetRing(BuildingType, new MapPos(BestPos.X * 8, BestPos.Y * 8), OrderRadius, OrderPriority, player.Now);
+                    if (BestPos.X >= 0) Order.SetRing(BuildingType, new MapPos(BestPos.X * 8, BestPos.Y * 8), player.Orders.CatapultRadius, player.Orders.CatapultPriority, player.Now);
                     BestPos = GridPos.None;
                     BestScore = profile.Catapult.ConstructRating;
                 }
@@ -194,7 +193,7 @@ public sealed class CatapultConstruction : IOrderOwner
 
     // TerritoryMap::SumCounterAround S 005913f0: the counter (u32) over the 3 x 3 low-res cells around the position inside the
     // grid (dx outer, dy inner), weight 0.5 but 1.0 at (+1, +1)
-    static float SumCounterAround(TerritoryMap grid, int counter, GridPos p)
+    public static float SumCounterAround(TerritoryMap grid, int counter, GridPos p)
     {
         float sum = 0f;
         for (int dx = -1; dx < 2; dx++)
@@ -246,7 +245,7 @@ public sealed class CatapultConstruction : IOrderOwner
     }
 
     // CellSystem::FindNearestCell S 0058abe0: the cell whose centre is nearest (strictly, from 1000000), the first on a tie
-    AiCell? NearestCell(MapPos pos)
+    public AiCell? NearestCell(MapPos pos)
     {
         AiCell? best = null;
         int bestDistance = 1000000;
@@ -264,7 +263,7 @@ public sealed class CatapultConstruction : IOrderOwner
 
     // GameQueryHelper::MinDistanceToEnemyUnit S 00533f60 with includeBusy: the hex distance (cap 1000) to the nearest building of
     // the village's catapult list (+0x58) whose owner is an enemy of the player
-    int MinDistanceToEnemyCatapult(MapPos pos)
+    public int MinDistanceToEnemyCatapult(MapPos pos)
     {
         int best = 1000;
         var players = player.System.Players;

@@ -1,6 +1,7 @@
 # The marked surface (ModApiBaselineTests; written with SADK_API_WRITE=1): one line per signature.
 type sealed class Core.Game.AI.AiData
 Core.Game.AI.AiData.ctor(Sadk.Engine.Registry.Registry? registry, Core.Game.AI.Economy.IAiBuildingRoleRule? buildingRoles = null)
+Core.Game.AI.Economy.IAiBuildingRoleRule Core.Game.AI.AiData.BuildingRoles { get; }
 Sadk.Engine.Content.AiProfileDef? Core.Game.AI.AiData.Profile(System.Int32 id)
 Sadk.Engine.Content.BuildingDef? Core.Game.AI.AiData.Building(System.Int32 id)
 Sadk.Engine.Content.GoodDef? Core.Game.AI.AiData.Good(System.Int32 id)
@@ -25,6 +26,16 @@ Core.Game.AI.AiNeed? Core.Game.AI.AiPlayer.Want(System.Int32 good)
 System.Boolean Core.Game.AI.AiPlayer.TryUpgrade(Core.Game.Village.Building b)
 System.Void Core.Game.AI.AiPlayer.Deactivate()
 System.Void Core.Game.AI.AiPlayer.RunSteps(System.String task, in Core.Game.AI.AiTaskContext c)
+type abstract class Core.Game.AI.AiProfileLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.AI.IAiProfileRule>, Core.Game.AI.IAiProfileRule
+protected Core.Game.AI.AiProfileLayer.ctor(Core.Game.AI.IAiProfileRule below)
+virtual System.String Core.Game.AI.AiProfileLayer.Profile(in Core.Game.AI.AiProfileQuery q)
+type record struct Core.Game.AI.AiProfileQuery : System.IEquatable<Core.Game.AI.AiProfileQuery>
+Core.Game.AI.AiProfileQuery.ctor(System.Int32 Slot, System.Int32 Level, System.Int32 Tribe, System.Int32 MapType, System.String LevelProfile)
+System.Int32 Core.Game.AI.AiProfileQuery.Level { get; init; }
+System.Int32 Core.Game.AI.AiProfileQuery.MapType { get; init; }
+System.Int32 Core.Game.AI.AiProfileQuery.Slot { get; init; }
+System.Int32 Core.Game.AI.AiProfileQuery.Tribe { get; init; }
+System.String Core.Game.AI.AiProfileQuery.LevelProfile { get; init; }
 type abstract class Core.Game.AI.AiTask : Sadk.Engine.Simulation.StackedPiece<Core.Game.AI.AiTask, Core.Game.AI.IAiTask>, Core.Game.AI.IAiTask, Sadk.Engine.Simulation.ISlotUseCheck
 protected Core.Game.AI.AiTask.ctor()
 protected Core.Game.AI.AiTask.ctor(Core.Game.AI.IAiTask below)
@@ -100,9 +111,11 @@ Core.Game.AI.AiPlayer? Core.Game.AI.ComputerPlayerSystem.Of(System.Int32 player)
 Core.Game.AI.Needs.IAiGoodPriorityRule Core.Game.AI.ComputerPlayerSystem.GoodPriorityRule { get; }
 Core.Game.AI.Needs.IAiProducerRule Core.Game.AI.ComputerPlayerSystem.ProducerRule { get; }
 Sadk.Engine.Simulation.StreetType Core.Game.AI.ComputerPlayerSystem.StreetKindFor(System.Int32 player, Sadk.Engine.Simulation.MapPos from, Sadk.Engine.Simulation.MapPos target, Sadk.Engine.Simulation.StreetType type)
+System.Collections.Generic.IReadOnlyList<Core.Game.AI.Construction.IAiOrderOwner> Core.Game.AI.ComputerPlayerSystem.BaseOrderOwners { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.AI.Expansion.IExpansionProducer> Core.Game.AI.ComputerPlayerSystem.ExpansionProducers { get; }
+System.Int32 Core.Game.AI.ComputerPlayerSystem.ProfileFor(System.Int32 slot, System.Int32 level, System.Action<System.String>? warn = null)
 System.Single Core.Game.AI.ComputerPlayerSystem.ScoreSite(System.Int32 player, System.Int32 type, Sadk.Engine.Simulation.MapPos cell)
-System.Void Core.Game.AI.ComputerPlayerSystem.ActivateComputer(Core.Game.Player player, Sadk.Engine.Simulation.MapPos start, System.Int32 level)
+System.Void Core.Game.AI.ComputerPlayerSystem.ActivateComputer(Core.Game.Player player, Sadk.Engine.Simulation.MapPos start, System.Int32 profile)
 System.Void Core.Game.AI.ComputerPlayerSystem.BeginCinematic()
 System.Void Core.Game.AI.ComputerPlayerSystem.EndCinematic()
 System.Void Core.Game.AI.ComputerPlayerSystem.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
@@ -114,6 +127,27 @@ override System.Void Core.Game.AI.ComputerPlayerSystem.Update()
 override System.Void Core.Game.AI.ComputerPlayerSystem.WriteChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
 override System.Void Core.Game.AI.ComputerPlayerSystem.WriteStatePiece(System.Int32 piece, System.Int32 pieces, Sadk.Engine.Simulation.ChecksumWriter w)
 override System.Void Core.Game.AI.ConqueredTask.Run(in Core.Game.AI.AiTaskContext c)
+type abstract class Core.Game.AI.Construction.AiOrderOwner : Sadk.Engine.Simulation.StackedPiece<Core.Game.AI.Construction.AiOrderOwner, Core.Game.AI.Construction.IAiOrderOwner>, Core.Game.AI.Construction.IAiOrderOwner
+protected Core.Game.AI.Construction.AiOrderOwner.ctor()
+protected Core.Game.AI.Construction.AiOrderOwner.ctor(Core.Game.AI.Construction.IAiOrderOwner below)
+virtual Core.Game.AI.Construction.ConstructionOrder Core.Game.AI.Construction.AiOrderOwner.RequestOf(Core.Game.AI.AiPlayer player)
+virtual System.Int32 Core.Game.AI.Construction.AiOrderOwner.Id { get; }
+virtual System.Void Core.Game.AI.Construction.AiOrderOwner.Finished(Core.Game.AI.AiPlayer player, System.Boolean couldNotAfford)
+virtual System.Void Core.Game.AI.Construction.AiOrderOwner.Placed(Core.Game.AI.AiPlayer player, Sadk.Engine.Simulation.MapPos pos)
+type static class Core.Game.AI.Construction.AiOrderOwnerNames
+const System.Int32 Core.Game.AI.Construction.AiOrderOwnerNames.LastBaseId = 9
+const System.String Core.Game.AI.Construction.AiOrderOwnerNames.Casern = "ai.order.casern"
+const System.String Core.Game.AI.Construction.AiOrderOwnerNames.Catapults = "ai.order.catapults"
+const System.String Core.Game.AI.Construction.AiOrderOwnerNames.Clearing = "ai.order.clearing"
+const System.String Core.Game.AI.Construction.AiOrderOwnerNames.Depots = "ai.order.depots"
+const System.String Core.Game.AI.Construction.AiOrderOwnerNames.Forester = "ai.order.forester"
+const System.String Core.Game.AI.Construction.AiOrderOwnerNames.Hunter = "ai.order.hunter"
+const System.String Core.Game.AI.Construction.AiOrderOwnerNames.MilitaryBuildings = "ai.order.militaryBuildings"
+const System.String Core.Game.AI.Construction.AiOrderOwnerNames.Needs = "ai.order.needs"
+const System.String Core.Game.AI.Construction.AiOrderOwnerNames.Registry = "aiOrderOwner"
+const System.String Core.Game.AI.Construction.AiOrderOwnerNames.Ships = "ai.order.ships"
+static System.Collections.Generic.IReadOnlyList<System.String> Core.Game.AI.Construction.AiOrderOwnerNames.Base { get; }
+static System.Void Core.Game.AI.Construction.AiOrderOwnerNames.Check(Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.NamedImplementations named, Sadk.Engine.Diagnostics diagnostics)
 type abstract class Core.Game.AI.Construction.AiSiteScoreLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.AI.Construction.IAiSiteScoreRule>, Core.Game.AI.Construction.IAiSiteScoreRule
 protected Core.Game.AI.Construction.AiSiteScoreLayer.ctor(Core.Game.AI.Construction.IAiSiteScoreRule below)
 virtual System.Single Core.Game.AI.Construction.AiSiteScoreLayer.Score(in Core.Game.AI.Construction.AiSiteScoreQuery q)
@@ -123,15 +157,91 @@ Sadk.Engine.Registry.RegistryEntry Core.Game.AI.Construction.AiSiteScoreQuery.Ty
 Sadk.Engine.Simulation.MapPos Core.Game.AI.Construction.AiSiteScoreQuery.Cell { get; init; }
 System.Int32 Core.Game.AI.Construction.AiSiteScoreQuery.Player { get; init; }
 System.Single Core.Game.AI.Construction.AiSiteScoreQuery.Score { get; init; }
+type sealed class Core.Game.AI.Construction.ConstructionOrder
+Core.Game.AI.Construction.ConstructionOrder.ctor()
+Core.Game.AI.GridPos Core.Game.AI.Construction.ConstructionOrder.CellPos { get; set; }
+Sadk.Engine.Simulation.MapPos Core.Game.AI.Construction.ConstructionOrder.Pos { get; set; }
+System.Boolean Core.Game.AI.Construction.ConstructionOrder.IsValid { get; }
+System.Int32 Core.Game.AI.Construction.ConstructionOrder.BuildingType { get; set; }
+System.Int32 Core.Game.AI.Construction.ConstructionOrder.Mode { get; set; }
+System.Int32 Core.Game.AI.Construction.ConstructionOrder.Priority { get; set; }
+System.Int32 Core.Game.AI.Construction.ConstructionOrder.Radius { get; set; }
+System.Single Core.Game.AI.Construction.ConstructionOrder.Timestamp { get; set; }
+System.Void Core.Game.AI.Construction.ConstructionOrder.CopyFrom(Core.Game.AI.Construction.ConstructionOrder o)
+System.Void Core.Game.AI.Construction.ConstructionOrder.Invalidate()
+System.Void Core.Game.AI.Construction.ConstructionOrder.SetCell(System.Int32 type, Core.Game.AI.GridPos cell, System.Int32 priority, System.Single now)
+System.Void Core.Game.AI.Construction.ConstructionOrder.SetRing(System.Int32 type, Sadk.Engine.Simulation.MapPos pos, System.Int32 radius, System.Int32 priority, System.Single now)
 System.Boolean Core.Game.AI.Construction.ConstructionStepCost.CanSearch(Core.Game.Map.Kernels.AStarQuery query, System.Int32 arg)
 System.Int32 Core.Game.AI.Construction.ConstructionStepCost.GetStepCost(Core.Game.Map.Kernels.AStarQuery query, Core.Game.Map.Kernels.GridCell a, Core.Game.Map.Kernels.GridCell b, System.Int32 arg)
 System.Void Core.Game.AI.Construction.ConstructionStepCost.PrepareSearch(Core.Game.Map.Kernels.AStarQuery query)
 type class Core.Game.AI.Construction.CoreGameAiSiteScore : Core.Game.AI.Construction.IAiSiteScoreRule [SlotImplementation()]
 Core.Game.AI.Construction.CoreGameAiSiteScore.ctor()
 virtual System.Single Core.Game.AI.Construction.CoreGameAiSiteScore.Score(in Core.Game.AI.Construction.AiSiteScoreQuery q)
+type class Core.Game.AI.Construction.CoreGameCasernOrders : Core.Game.AI.Construction.AiOrderOwner, Core.Game.AI.Construction.IAiOrderOwner [SlotImplementation("ai.order.casern")]
+Core.Game.AI.Construction.CoreGameCasernOrders.ctor()
+override Core.Game.AI.Construction.ConstructionOrder Core.Game.AI.Construction.CoreGameCasernOrders.RequestOf(Core.Game.AI.AiPlayer player)
+override System.Int32 Core.Game.AI.Construction.CoreGameCasernOrders.Id { get; }
+override System.Void Core.Game.AI.Construction.CoreGameCasernOrders.Finished(Core.Game.AI.AiPlayer player, System.Boolean couldNotAfford)
+override System.Void Core.Game.AI.Construction.CoreGameCasernOrders.Placed(Core.Game.AI.AiPlayer player, Sadk.Engine.Simulation.MapPos pos)
+type class Core.Game.AI.Construction.CoreGameCatapultOrders : Core.Game.AI.Construction.AiOrderOwner, Core.Game.AI.Construction.IAiOrderOwner [SlotImplementation("ai.order.catapults")]
+Core.Game.AI.Construction.CoreGameCatapultOrders.ctor()
+override Core.Game.AI.Construction.ConstructionOrder Core.Game.AI.Construction.CoreGameCatapultOrders.RequestOf(Core.Game.AI.AiPlayer player)
+override System.Int32 Core.Game.AI.Construction.CoreGameCatapultOrders.Id { get; }
+override System.Void Core.Game.AI.Construction.CoreGameCatapultOrders.Finished(Core.Game.AI.AiPlayer player, System.Boolean couldNotAfford)
+override System.Void Core.Game.AI.Construction.CoreGameCatapultOrders.Placed(Core.Game.AI.AiPlayer player, Sadk.Engine.Simulation.MapPos pos)
+type class Core.Game.AI.Construction.CoreGameClearingOrders : Core.Game.AI.Construction.AiOrderOwner, Core.Game.AI.Construction.IAiOrderOwner [SlotImplementation("ai.order.clearing")]
+Core.Game.AI.Construction.CoreGameClearingOrders.ctor()
+override Core.Game.AI.Construction.ConstructionOrder Core.Game.AI.Construction.CoreGameClearingOrders.RequestOf(Core.Game.AI.AiPlayer player)
+override System.Int32 Core.Game.AI.Construction.CoreGameClearingOrders.Id { get; }
+override System.Void Core.Game.AI.Construction.CoreGameClearingOrders.Finished(Core.Game.AI.AiPlayer player, System.Boolean couldNotAfford)
+override System.Void Core.Game.AI.Construction.CoreGameClearingOrders.Placed(Core.Game.AI.AiPlayer player, Sadk.Engine.Simulation.MapPos pos)
+type class Core.Game.AI.Construction.CoreGameDepotOrders : Core.Game.AI.Construction.AiOrderOwner, Core.Game.AI.Construction.IAiOrderOwner [SlotImplementation("ai.order.depots")]
+Core.Game.AI.Construction.CoreGameDepotOrders.ctor()
+override Core.Game.AI.Construction.ConstructionOrder Core.Game.AI.Construction.CoreGameDepotOrders.RequestOf(Core.Game.AI.AiPlayer player)
+override System.Int32 Core.Game.AI.Construction.CoreGameDepotOrders.Id { get; }
+override System.Void Core.Game.AI.Construction.CoreGameDepotOrders.Finished(Core.Game.AI.AiPlayer player, System.Boolean couldNotAfford)
+override System.Void Core.Game.AI.Construction.CoreGameDepotOrders.Placed(Core.Game.AI.AiPlayer player, Sadk.Engine.Simulation.MapPos pos)
+type class Core.Game.AI.Construction.CoreGameForesterOrders : Core.Game.AI.Construction.AiOrderOwner, Core.Game.AI.Construction.IAiOrderOwner [SlotImplementation("ai.order.forester")]
+Core.Game.AI.Construction.CoreGameForesterOrders.ctor()
+override Core.Game.AI.Construction.ConstructionOrder Core.Game.AI.Construction.CoreGameForesterOrders.RequestOf(Core.Game.AI.AiPlayer player)
+override System.Int32 Core.Game.AI.Construction.CoreGameForesterOrders.Id { get; }
+override System.Void Core.Game.AI.Construction.CoreGameForesterOrders.Finished(Core.Game.AI.AiPlayer player, System.Boolean couldNotAfford)
+override System.Void Core.Game.AI.Construction.CoreGameForesterOrders.Placed(Core.Game.AI.AiPlayer player, Sadk.Engine.Simulation.MapPos pos)
+type class Core.Game.AI.Construction.CoreGameHunterOrders : Core.Game.AI.Construction.AiOrderOwner, Core.Game.AI.Construction.IAiOrderOwner [SlotImplementation("ai.order.hunter")]
+Core.Game.AI.Construction.CoreGameHunterOrders.ctor()
+override Core.Game.AI.Construction.ConstructionOrder Core.Game.AI.Construction.CoreGameHunterOrders.RequestOf(Core.Game.AI.AiPlayer player)
+override System.Int32 Core.Game.AI.Construction.CoreGameHunterOrders.Id { get; }
+override System.Void Core.Game.AI.Construction.CoreGameHunterOrders.Finished(Core.Game.AI.AiPlayer player, System.Boolean couldNotAfford)
+override System.Void Core.Game.AI.Construction.CoreGameHunterOrders.Placed(Core.Game.AI.AiPlayer player, Sadk.Engine.Simulation.MapPos pos)
+type class Core.Game.AI.Construction.CoreGameMilitaryBuildingOrders : Core.Game.AI.Construction.AiOrderOwner, Core.Game.AI.Construction.IAiOrderOwner [SlotImplementation("ai.order.militaryBuildings")]
+Core.Game.AI.Construction.CoreGameMilitaryBuildingOrders.ctor()
+override Core.Game.AI.Construction.ConstructionOrder Core.Game.AI.Construction.CoreGameMilitaryBuildingOrders.RequestOf(Core.Game.AI.AiPlayer player)
+override System.Int32 Core.Game.AI.Construction.CoreGameMilitaryBuildingOrders.Id { get; }
+override System.Void Core.Game.AI.Construction.CoreGameMilitaryBuildingOrders.Finished(Core.Game.AI.AiPlayer player, System.Boolean couldNotAfford)
+override System.Void Core.Game.AI.Construction.CoreGameMilitaryBuildingOrders.Placed(Core.Game.AI.AiPlayer player, Sadk.Engine.Simulation.MapPos pos)
+type class Core.Game.AI.Construction.CoreGameNeedsOrders : Core.Game.AI.Construction.AiOrderOwner, Core.Game.AI.Construction.IAiOrderOwner [SlotImplementation("ai.order.needs")]
+Core.Game.AI.Construction.CoreGameNeedsOrders.ctor()
+override Core.Game.AI.Construction.ConstructionOrder Core.Game.AI.Construction.CoreGameNeedsOrders.RequestOf(Core.Game.AI.AiPlayer player)
+override System.Int32 Core.Game.AI.Construction.CoreGameNeedsOrders.Id { get; }
+override System.Void Core.Game.AI.Construction.CoreGameNeedsOrders.Finished(Core.Game.AI.AiPlayer player, System.Boolean couldNotAfford)
+override System.Void Core.Game.AI.Construction.CoreGameNeedsOrders.Placed(Core.Game.AI.AiPlayer player, Sadk.Engine.Simulation.MapPos pos)
+type class Core.Game.AI.Construction.CoreGameShipOrders : Core.Game.AI.Construction.AiOrderOwner, Core.Game.AI.Construction.IAiOrderOwner [SlotImplementation("ai.order.ships")]
+Core.Game.AI.Construction.CoreGameShipOrders.ctor()
+override Core.Game.AI.Construction.ConstructionOrder Core.Game.AI.Construction.CoreGameShipOrders.RequestOf(Core.Game.AI.AiPlayer player)
+override System.Int32 Core.Game.AI.Construction.CoreGameShipOrders.Id { get; }
+override System.Void Core.Game.AI.Construction.CoreGameShipOrders.Finished(Core.Game.AI.AiPlayer player, System.Boolean couldNotAfford)
+override System.Void Core.Game.AI.Construction.CoreGameShipOrders.Placed(Core.Game.AI.AiPlayer player, Sadk.Engine.Simulation.MapPos pos)
+type interface Core.Game.AI.Construction.IAiOrderOwner [Slot("aiOrderOwner", Pieces = true)]
+Core.Game.AI.Construction.ConstructionOrder Core.Game.AI.Construction.IAiOrderOwner.RequestOf(Core.Game.AI.AiPlayer player)
+System.Int32 Core.Game.AI.Construction.IAiOrderOwner.Id { get; }
+System.Void Core.Game.AI.Construction.IAiOrderOwner.Finished(Core.Game.AI.AiPlayer player, System.Boolean couldNotAfford)
+System.Void Core.Game.AI.Construction.IAiOrderOwner.Placed(Core.Game.AI.AiPlayer player, Sadk.Engine.Simulation.MapPos pos)
 type interface Core.Game.AI.Construction.IAiSiteScoreRule [Slot("ai.siteScore")]
 System.Single Core.Game.AI.Construction.IAiSiteScoreRule.Score(in Core.Game.AI.Construction.AiSiteScoreQuery q)
 override System.Void Core.Game.AI.ConstructionTask.Run(in Core.Game.AI.AiTaskContext c)
+type class Core.Game.AI.CoreGameAiProfile : Core.Game.AI.IAiProfileRule [SlotImplementation()]
+Core.Game.AI.CoreGameAiProfile.ctor()
+virtual System.String Core.Game.AI.CoreGameAiProfile.Profile(in Core.Game.AI.AiProfileQuery q)
 override System.Void Core.Game.AI.CoreGameCellClearingStep.Run(in Core.Game.AI.AiTaskContext c)
 override System.Void Core.Game.AI.CoreGameCellDepotCreationStep.Run(in Core.Game.AI.AiTaskContext c)
 override System.Void Core.Game.AI.CoreGameCellExpansionStep.Run(in Core.Game.AI.AiTaskContext c)
@@ -198,6 +308,44 @@ static System.Int32 Core.Game.AI.Economy.EconomyTribe.FirstGoodWithRole(Sadk.Eng
 type interface Core.Game.AI.Economy.IAiBuildingRoleRule [Slot("ai.buildingRole")]
 System.Boolean Core.Game.AI.Economy.IAiBuildingRoleRule.Has(in Core.Game.AI.Economy.AiBuildingRoleQuery q)
 override System.Void Core.Game.AI.EconomyTask.Run(in Core.Game.AI.AiTaskContext c)
+type abstract class Core.Game.AI.Expansion.AiMilitaryRankingLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.AI.Expansion.IAiMilitaryRankingRule>, Core.Game.AI.Expansion.IAiMilitaryRankingRule
+protected Core.Game.AI.Expansion.AiMilitaryRankingLayer.ctor(Core.Game.AI.Expansion.IAiMilitaryRankingRule below)
+virtual System.Int32 Core.Game.AI.Expansion.AiMilitaryRankingLayer.Key(in Core.Game.AI.Expansion.AiMilitaryRankingQuery q)
+type record struct Core.Game.AI.Expansion.AiMilitaryRankingQuery : System.IEquatable<Core.Game.AI.Expansion.AiMilitaryRankingQuery>
+Core.Game.AI.Expansion.AiMilitaryRankingQuery.ctor(System.Int32 Player, Sadk.Engine.Registry.RegistryEntry Type, System.Boolean TerritoryBuilding, System.Int32 SoldierLimit)
+Sadk.Engine.Registry.RegistryEntry Core.Game.AI.Expansion.AiMilitaryRankingQuery.Type { get; init; }
+System.Boolean Core.Game.AI.Expansion.AiMilitaryRankingQuery.TerritoryBuilding { get; init; }
+System.Int32 Core.Game.AI.Expansion.AiMilitaryRankingQuery.Player { get; init; }
+System.Int32 Core.Game.AI.Expansion.AiMilitaryRankingQuery.SoldierLimit { get; init; }
+type abstract class Core.Game.AI.Expansion.AiSiteRankLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.AI.Expansion.IAiSiteRankRule>, Core.Game.AI.Expansion.IAiSiteRankRule
+protected Core.Game.AI.Expansion.AiSiteRankLayer.ctor(Core.Game.AI.Expansion.IAiSiteRankRule below)
+virtual System.Int32 Core.Game.AI.Expansion.AiSiteRankLayer.Rank(in Core.Game.AI.Expansion.AiSiteRankQuery q)
+type record struct Core.Game.AI.Expansion.AiSiteRankQuery : System.IEquatable<Core.Game.AI.Expansion.AiSiteRankQuery>
+Core.Game.AI.Expansion.AiSiteRankQuery.ctor(System.Int32 Player, Sadk.Engine.Simulation.MapPos Pos, System.Boolean Aggressive, System.Int32 Bias, System.Int32 EnemyDistance, System.Int32 StockedSoldiers, System.Boolean ResourceNear, System.Boolean StoreNear, System.Int32 LastInputStock, System.Int32 Tick, System.Boolean SpottedEnemy)
+Sadk.Engine.Simulation.MapPos Core.Game.AI.Expansion.AiSiteRankQuery.Pos { get; init; }
+System.Boolean Core.Game.AI.Expansion.AiSiteRankQuery.Aggressive { get; init; }
+System.Boolean Core.Game.AI.Expansion.AiSiteRankQuery.ResourceNear { get; init; }
+System.Boolean Core.Game.AI.Expansion.AiSiteRankQuery.SpottedEnemy { get; init; }
+System.Boolean Core.Game.AI.Expansion.AiSiteRankQuery.StoreNear { get; init; }
+System.Int32 Core.Game.AI.Expansion.AiSiteRankQuery.Bias { get; init; }
+System.Int32 Core.Game.AI.Expansion.AiSiteRankQuery.EnemyDistance { get; init; }
+System.Int32 Core.Game.AI.Expansion.AiSiteRankQuery.LastInputStock { get; init; }
+System.Int32 Core.Game.AI.Expansion.AiSiteRankQuery.Player { get; init; }
+System.Int32 Core.Game.AI.Expansion.AiSiteRankQuery.StockedSoldiers { get; init; }
+System.Int32 Core.Game.AI.Expansion.AiSiteRankQuery.Tick { get; init; }
+type class Core.Game.AI.Expansion.CoreGameAiMilitaryRanking : Core.Game.AI.Expansion.IAiMilitaryRankingRule [SlotImplementation()]
+Core.Game.AI.Expansion.CoreGameAiMilitaryRanking.ctor()
+static System.Int32 Core.Game.AI.Expansion.CoreGameAiMilitaryRanking.Original(in Core.Game.AI.Expansion.AiMilitaryRankingQuery q)
+virtual System.Int32 Core.Game.AI.Expansion.CoreGameAiMilitaryRanking.Key(in Core.Game.AI.Expansion.AiMilitaryRankingQuery q)
+type class Core.Game.AI.Expansion.CoreGameAiSiteRank : Core.Game.AI.Expansion.IAiSiteRankRule [SlotImplementation()]
+Core.Game.AI.Expansion.CoreGameAiSiteRank.ctor()
+static System.Int32 Core.Game.AI.Expansion.CoreGameAiSiteRank.Original(in Core.Game.AI.Expansion.AiSiteRankQuery q, System.Int32 near, System.Int32 medium, System.Int32 soldierStock, System.Int32 inputStock, System.Int32 earlyTicks)
+virtual System.Int32 Core.Game.AI.Expansion.CoreGameAiSiteRank.EarlyTicks { get; }
+virtual System.Int32 Core.Game.AI.Expansion.CoreGameAiSiteRank.InputStockLimit { get; }
+virtual System.Int32 Core.Game.AI.Expansion.CoreGameAiSiteRank.MediumDistance { get; }
+virtual System.Int32 Core.Game.AI.Expansion.CoreGameAiSiteRank.NearDistance { get; }
+virtual System.Int32 Core.Game.AI.Expansion.CoreGameAiSiteRank.Rank(in Core.Game.AI.Expansion.AiSiteRankQuery q)
+virtual System.Int32 Core.Game.AI.Expansion.CoreGameAiSiteRank.SoldierStockLimit { get; }
 type sealed class Core.Game.AI.Expansion.CoreGameAttackFallbackProducer : Core.Game.AI.Expansion.IExpansionProducer [SlotImplementation("ai.expansion.attackFallback")]
 Core.Game.AI.Expansion.CoreGameAttackFallbackProducer.ctor()
 Core.Game.AI.Needs.ExpansionTarget Core.Game.AI.Expansion.CoreGameAttackFallbackProducer.TargetOf(Core.Game.AI.AiPlayer player)
@@ -224,11 +372,27 @@ const System.String Core.Game.AI.Expansion.ExpansionProducerNames.Cells = "ai.ex
 const System.String Core.Game.AI.Expansion.ExpansionProducerNames.NeedsArrangement = "ai.expansion.needsArrangement"
 const System.String Core.Game.AI.Expansion.ExpansionProducerNames.Registry = "ai.expansionProducer"
 const System.String Core.Game.AI.Expansion.ExpansionProducerNames.Resources = "ai.expansion.resources"
+type interface Core.Game.AI.Expansion.IAiMilitaryRankingRule [Slot("ai.militaryRanking")]
+System.Int32 Core.Game.AI.Expansion.IAiMilitaryRankingRule.Key(in Core.Game.AI.Expansion.AiMilitaryRankingQuery q)
+type interface Core.Game.AI.Expansion.IAiSiteRankRule [Slot("ai.siteRank")]
+System.Int32 Core.Game.AI.Expansion.IAiSiteRankRule.Rank(in Core.Game.AI.Expansion.AiSiteRankQuery q)
 type interface Core.Game.AI.Expansion.IExpansionProducer [Slot("ai.expansionProducer", Pieces = true)]
 Core.Game.AI.Needs.ExpansionTarget Core.Game.AI.Expansion.IExpansionProducer.TargetOf(Core.Game.AI.AiPlayer player)
 System.Int32 Core.Game.AI.Expansion.IExpansionProducer.Id { get; }
 System.Void Core.Game.AI.Expansion.IExpansionProducer.Finish(Core.Game.AI.AiPlayer player, System.Boolean succeeded)
 override System.Void Core.Game.AI.ExpansionTask.Run(in Core.Game.AI.AiTaskContext c)
+type record struct Core.Game.AI.GridPos : System.IEquatable<Core.Game.AI.GridPos>
+Core.Game.AI.GridPos.ctor(System.Int32 X, System.Int32 Y)
+System.Boolean Core.Game.AI.GridPos.IsValid { get; }
+System.Int32 Core.Game.AI.GridPos.X { get; init; }
+System.Int32 Core.Game.AI.GridPos.Y { get; init; }
+override System.String Core.Game.AI.GridPos.ToString()
+static Core.Game.AI.GridPos Core.Game.AI.GridPos.CellOf(Sadk.Engine.Simulation.MapPos p)
+static Core.Game.AI.GridPos Core.Game.AI.GridPos.LowResOf(Sadk.Engine.Simulation.MapPos p)
+static Core.Game.AI.GridPos Core.Game.AI.GridPos.None { get; }
+static Core.Game.AI.GridPos Core.Game.AI.GridPos.ResourceOf(Sadk.Engine.Simulation.MapPos p)
+type interface Core.Game.AI.IAiProfileRule [Slot("ai.profile")]
+System.String Core.Game.AI.IAiProfileRule.Profile(in Core.Game.AI.AiProfileQuery q)
 type interface Core.Game.AI.IAiTask : Sadk.Engine.Simulation.ISlotUseCheck [Slot("aiTask", Pieces = true)]
 System.Void Core.Game.AI.IAiTask.Run(in Core.Game.AI.AiTaskContext c)
 type interface Core.Game.AI.IAiTaskOrder
@@ -244,6 +408,17 @@ Sadk.Engine.Content.AiMilitaryMode Core.Game.AI.Military.AiAttackQuery.Mode { ge
 Sadk.Engine.Content.AiProfileDef Core.Game.AI.Military.AiAttackQuery.Profile { get; init; }
 System.Int32 Core.Game.AI.Military.AiAttackQuery.Player { get; init; }
 System.Single Core.Game.AI.Military.AiAttackQuery.Ratio { get; init; }
+type class Core.Game.AI.Military.AiAttackTargeting : Sadk.Engine.Simulation.StackedPiece<Core.Game.AI.Military.AiAttackTargeting, Core.Game.AI.Military.IAiAttackTargeting>, Core.Game.AI.Military.IAiAttackTargeting [SlotImplementation("ai.attackTargeting")]
+Core.Game.AI.Military.AiAttackTargeting.ctor()
+const System.Int32 Core.Game.AI.Military.AiAttackTargeting.OriginalRadius = 12
+protected Core.Game.AI.Military.AiAttackTargeting.ctor(Core.Game.AI.Military.IAiAttackTargeting below)
+virtual System.Boolean Core.Game.AI.Military.AiAttackTargeting.IsTargetPlayer(Core.Game.AI.AiPlayer player, System.Int32 other)
+virtual System.Int32 Core.Game.AI.Military.AiAttackTargeting.Radius(Core.Game.AI.AiPlayer player, Core.Game.AI.GridPos cell, System.Int32 enemy)
+virtual System.Single Core.Game.AI.Military.AiAttackTargeting.AreaValue(Core.Game.AI.AiPlayer player, Core.Game.AI.GridPos cell, System.Int32 enemy)
+virtual System.Single Core.Game.AI.Military.AiAttackTargeting.CandidateKey(Core.Game.AI.AiPlayer player, Core.Game.Village.Building candidate, Core.Game.AI.Military.AttackTarget area)
+type static class Core.Game.AI.Military.AiAttackTargetingNames
+const System.String Core.Game.AI.Military.AiAttackTargetingNames.AttackTargeting = "ai.attackTargeting"
+const System.String Core.Game.AI.Military.AiAttackTargetingNames.Registry = "aiAttackTargeting"
 type record struct Core.Game.AI.Military.AiAttackWeights : System.IEquatable<Core.Game.AI.Military.AiAttackWeights>
 Core.Game.AI.Military.AiAttackWeights.ctor(System.Single ModeFactor, System.Single OwnStrength, System.Single EnemyStrength, System.UInt32 AttacksWithoutCapture)
 System.Single Core.Game.AI.Military.AiAttackWeights.EnemyStrength { get; init; }
@@ -253,6 +428,22 @@ System.UInt32 Core.Game.AI.Military.AiAttackWeights.AttacksWithoutCapture { get;
 Core.Game.AI.Military.IAiAttackRule Core.Game.AI.Military.AiMilitarySystem.AttackRule { get; }
 Core.Game.AI.Military.IAiStrengthRule Core.Game.AI.Military.AiMilitarySystem.StrengthRule { get; }
 System.Single Core.Game.AI.Military.AiMilitarySystem.StrengthOf(Core.Game.Military.MilitarySystem military, Sadk.Engine.Content.SoldierSection good, System.Int32 health, System.Int32 player)
+type abstract class Core.Game.AI.Military.AiSoldierKindLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.AI.Military.IAiSoldierKindRule>, Core.Game.AI.Military.IAiSoldierKindRule
+protected Core.Game.AI.Military.AiSoldierKindLayer.ctor(Core.Game.AI.Military.IAiSoldierKindRule below)
+virtual System.Int32 Core.Game.AI.Military.AiSoldierKindLayer.Kind(in Core.Game.AI.Military.AiSoldierKindQuery q)
+type record struct Core.Game.AI.Military.AiSoldierKindQuery : System.IEquatable<Core.Game.AI.Military.AiSoldierKindQuery>
+Core.Game.AI.Military.AiSoldierKindQuery.ctor(System.Int32 Player, Sadk.Engine.Simulation.MapPos Building, System.Int32 CurrentKind, System.Int32 CellBuildings, System.Single BuildingShare, System.Single StockShare, System.Single SwordBowRatio, System.Single StockWeight, System.Single RatioWeight, System.Single DrawWeight, System.Single Draw)
+Sadk.Engine.Simulation.MapPos Core.Game.AI.Military.AiSoldierKindQuery.Building { get; init; }
+System.Int32 Core.Game.AI.Military.AiSoldierKindQuery.CellBuildings { get; init; }
+System.Int32 Core.Game.AI.Military.AiSoldierKindQuery.CurrentKind { get; init; }
+System.Int32 Core.Game.AI.Military.AiSoldierKindQuery.Player { get; init; }
+System.Single Core.Game.AI.Military.AiSoldierKindQuery.BuildingShare { get; init; }
+System.Single Core.Game.AI.Military.AiSoldierKindQuery.Draw { get; init; }
+System.Single Core.Game.AI.Military.AiSoldierKindQuery.DrawWeight { get; init; }
+System.Single Core.Game.AI.Military.AiSoldierKindQuery.RatioWeight { get; init; }
+System.Single Core.Game.AI.Military.AiSoldierKindQuery.StockShare { get; init; }
+System.Single Core.Game.AI.Military.AiSoldierKindQuery.StockWeight { get; init; }
+System.Single Core.Game.AI.Military.AiSoldierKindQuery.SwordBowRatio { get; init; }
 type record struct Core.Game.AI.Military.AiSoldierStrengthQuery : System.IEquatable<Core.Game.AI.Military.AiSoldierStrengthQuery>
 Core.Game.AI.Military.AiSoldierStrengthQuery.ctor(System.Int32 Player, Sadk.Engine.Content.SoldierSection Good, System.Int32 Health, System.Single DamageFactor, System.Single ArmorFactor)
 Sadk.Engine.Content.SoldierSection Core.Game.AI.Military.AiSoldierStrengthQuery.Good { get; init; }
@@ -268,9 +459,28 @@ type record struct Core.Game.AI.Military.AiStrengthRatioQuery : System.IEquatabl
 Core.Game.AI.Military.AiStrengthRatioQuery.ctor(Core.Game.AI.Military.StrengthTally Ours, Core.Game.AI.Military.StrengthTally Theirs)
 Core.Game.AI.Military.StrengthTally Core.Game.AI.Military.AiStrengthRatioQuery.Ours { get; init; }
 Core.Game.AI.Military.StrengthTally Core.Game.AI.Military.AiStrengthRatioQuery.Theirs { get; init; }
+type sealed class Core.Game.AI.Military.AttackTarget
+Core.Game.AI.GridPos Core.Game.AI.Military.AttackTarget.Pos { get; }
+Core.Game.AI.Military.AttackTarget.ctor()
+System.Boolean Core.Game.AI.Military.AttackTarget.IsSet { get; }
+System.Int32 Core.Game.AI.Military.AttackTarget.Player { get; }
+System.Int32 Core.Game.AI.Military.AttackTarget.Radius { get; }
+System.Single Core.Game.AI.Military.AttackTarget.Time { get; }
+System.Void Core.Game.AI.Military.AttackTarget.Set(Core.Game.AI.GridPos pos, System.Int32 radius, System.Int32 player, System.Single now)
+type class Core.Game.AI.Military.CoreGameAiSoldierKind : Core.Game.AI.Military.IAiSoldierKindRule [SlotImplementation()]
+Core.Game.AI.Military.CoreGameAiSoldierKind.ctor()
+static System.Int32 Core.Game.AI.Military.CoreGameAiSoldierKind.Original(in Core.Game.AI.Military.AiSoldierKindQuery q)
+virtual System.Int32 Core.Game.AI.Military.CoreGameAiSoldierKind.Kind(in Core.Game.AI.Military.AiSoldierKindQuery q)
 type interface Core.Game.AI.Military.IAiAttackRule [Slot("ai.attack")]
 System.Boolean Core.Game.AI.Military.IAiAttackRule.Attacks(in Core.Game.AI.Military.AiAttackQuery query, in Core.Game.AI.Military.AiAttackWeights weights)
 System.Boolean Core.Game.AI.Military.IAiAttackRule.TooWeak(in Core.Game.AI.Military.AiAttackQuery query)
+type interface Core.Game.AI.Military.IAiAttackTargeting [Slot("aiAttackTargeting", Pieces = true)]
+System.Boolean Core.Game.AI.Military.IAiAttackTargeting.IsTargetPlayer(Core.Game.AI.AiPlayer player, System.Int32 other)
+System.Int32 Core.Game.AI.Military.IAiAttackTargeting.Radius(Core.Game.AI.AiPlayer player, Core.Game.AI.GridPos cell, System.Int32 enemy)
+System.Single Core.Game.AI.Military.IAiAttackTargeting.AreaValue(Core.Game.AI.AiPlayer player, Core.Game.AI.GridPos cell, System.Int32 enemy)
+System.Single Core.Game.AI.Military.IAiAttackTargeting.CandidateKey(Core.Game.AI.AiPlayer player, Core.Game.Village.Building candidate, Core.Game.AI.Military.AttackTarget area)
+type interface Core.Game.AI.Military.IAiSoldierKindRule [Slot("ai.soldierKind")]
+System.Int32 Core.Game.AI.Military.IAiSoldierKindRule.Kind(in Core.Game.AI.Military.AiSoldierKindQuery q)
 type interface Core.Game.AI.Military.IAiStrengthRule [Slot("ai.strength")]
 System.Single Core.Game.AI.Military.IAiStrengthRule.Ratio(in Core.Game.AI.Military.AiStrengthRatioQuery query)
 System.Single Core.Game.AI.Military.IAiStrengthRule.Soldier(in Core.Game.AI.Military.AiSoldierStrengthQuery query)
@@ -284,6 +494,32 @@ static System.Single Core.Game.AI.Military.StrengthTally.RatioSquared(Core.Game.
 static System.Single Core.Game.AI.Military.StrengthTally.SuperiorityFactor(System.Single x)
 override System.Void Core.Game.AI.MilitaryTask.Run(in Core.Game.AI.AiTaskContext c)
 override System.Void Core.Game.AI.NeedCreationTask.Run(in Core.Game.AI.AiTaskContext c)
+type class Core.Game.AI.Needs.AiBuildOrder : Sadk.Engine.Simulation.StackedPiece<Core.Game.AI.Needs.AiBuildOrder, Core.Game.AI.Needs.IAiBuildOrder>, Core.Game.AI.Needs.IAiBuildOrder [SlotImplementation("ai.buildOrder")]
+Core.Game.AI.Needs.AiBuildOrder.ctor()
+protected Core.Game.AI.Needs.AiBuildOrder.ctor(Core.Game.AI.Needs.IAiBuildOrder below)
+static System.Boolean Core.Game.AI.Needs.AiBuildOrder.OriginalAdvances(Core.Game.AI.AiPlayer player, System.Int32 stage, System.Single now)
+static System.Int32 Core.Game.AI.Needs.AiBuildOrder.OriginalGrowthQuota(Core.Game.AI.AiPlayer player, System.Int32 index, System.Int32 good)
+static System.Single Core.Game.AI.Needs.AiBuildOrder.OriginalGrowthPeriod(Core.Game.AI.AiPlayer player, System.Int32 multiplier)
+static System.Void Core.Game.AI.Needs.AiBuildOrder.OriginalStageNeeds(Core.Game.AI.AiPlayer player, System.Int32 stage, System.Collections.Generic.List<System.Int32> goods)
+virtual System.Boolean Core.Game.AI.Needs.AiBuildOrder.Advances(Core.Game.AI.AiPlayer player, System.Int32 stage, System.Single now)
+virtual System.Int32 Core.Game.AI.Needs.AiBuildOrder.GrowthQuota(Core.Game.AI.AiPlayer player, System.Int32 index, System.Int32 good)
+virtual System.Single Core.Game.AI.Needs.AiBuildOrder.GrowthPeriod(Core.Game.AI.AiPlayer player, System.Int32 multiplier)
+virtual System.Void Core.Game.AI.Needs.AiBuildOrder.StageNeeds(Core.Game.AI.AiPlayer player, System.Int32 stage, System.Collections.Generic.List<System.Int32> goods)
+type static class Core.Game.AI.Needs.AiBuildOrderNames
+const System.String Core.Game.AI.Needs.AiBuildOrderNames.BuildOrder = "ai.buildOrder"
+const System.String Core.Game.AI.Needs.AiBuildOrderNames.Registry = "aiBuildOrder"
+type abstract class Core.Game.AI.Needs.AiConstructionScoreLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.AI.Needs.IAiConstructionScoreRule>, Core.Game.AI.Needs.IAiConstructionScoreRule
+protected Core.Game.AI.Needs.AiConstructionScoreLayer.ctor(Core.Game.AI.Needs.IAiConstructionScoreRule below)
+virtual System.Single Core.Game.AI.Needs.AiConstructionScoreLayer.Score(in Core.Game.AI.Needs.AiConstructionScoreQuery q)
+type record struct Core.Game.AI.Needs.AiConstructionScoreQuery : System.IEquatable<Core.Game.AI.Needs.AiConstructionScoreQuery>
+Core.Game.AI.Needs.AiConstructionScoreQuery.ctor(System.Int32 Player, Sadk.Engine.Content.GoodDef Good, System.Int32 Planned, System.Int32 Existing, System.Int32 Priority, System.Int32 Stock, System.Single Productivity)
+Sadk.Engine.Content.GoodDef Core.Game.AI.Needs.AiConstructionScoreQuery.Good { get; init; }
+System.Int32 Core.Game.AI.Needs.AiConstructionScoreQuery.Existing { get; init; }
+System.Int32 Core.Game.AI.Needs.AiConstructionScoreQuery.Planned { get; init; }
+System.Int32 Core.Game.AI.Needs.AiConstructionScoreQuery.Player { get; init; }
+System.Int32 Core.Game.AI.Needs.AiConstructionScoreQuery.Priority { get; init; }
+System.Int32 Core.Game.AI.Needs.AiConstructionScoreQuery.Stock { get; init; }
+System.Single Core.Game.AI.Needs.AiConstructionScoreQuery.Productivity { get; init; }
 type abstract class Core.Game.AI.Needs.AiGoodPriorityLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.AI.Needs.IAiGoodPriorityRule>, Core.Game.AI.Needs.IAiGoodPriorityRule
 protected Core.Game.AI.Needs.AiGoodPriorityLayer.ctor(Core.Game.AI.Needs.IAiGoodPriorityRule below)
 virtual System.Int32 Core.Game.AI.Needs.AiGoodPriorityLayer.Priority(in Core.Game.AI.Needs.AiGoodPriorityQuery query)
@@ -296,10 +532,15 @@ type abstract class Core.Game.AI.Needs.AiProducerLayer : Sadk.Engine.Simulation.
 protected Core.Game.AI.Needs.AiProducerLayer.ctor(Core.Game.AI.Needs.IAiProducerRule below)
 virtual Sadk.Engine.Content.BuildingDef? Core.Game.AI.Needs.AiProducerLayer.Producer(in Core.Game.AI.Needs.AiProducerQuery query)
 type record struct Core.Game.AI.Needs.AiProducerQuery : System.IEquatable<Core.Game.AI.Needs.AiProducerQuery>
-Core.Game.AI.Needs.AiProducerQuery.ctor(Sadk.Engine.Content.TribeDef Tribe, System.Int32 Good, System.Boolean Special)
+Core.Game.AI.Economy.IAiBuildingRoleRule? Core.Game.AI.Needs.AiProducerQuery.Roles { get; init; }
+Core.Game.AI.Needs.AiProducerQuery.ctor(Sadk.Engine.Content.TribeDef Tribe, System.Int32 Good, System.Boolean Special, Core.Game.AI.Economy.IAiBuildingRoleRule? Roles = null)
 Sadk.Engine.Content.TribeDef Core.Game.AI.Needs.AiProducerQuery.Tribe { get; init; }
 System.Boolean Core.Game.AI.Needs.AiProducerQuery.Special { get; init; }
 System.Int32 Core.Game.AI.Needs.AiProducerQuery.Good { get; init; }
+type class Core.Game.AI.Needs.CoreGameAiConstructionScore : Core.Game.AI.Needs.IAiConstructionScoreRule [SlotImplementation()]
+Core.Game.AI.Needs.CoreGameAiConstructionScore.ctor()
+static System.Single Core.Game.AI.Needs.CoreGameAiConstructionScore.Original(in Core.Game.AI.Needs.AiConstructionScoreQuery q)
+virtual System.Single Core.Game.AI.Needs.CoreGameAiConstructionScore.Score(in Core.Game.AI.Needs.AiConstructionScoreQuery q)
 type sealed class Core.Game.AI.Needs.ExpansionTarget
 Core.Game.AI.Needs.ExpansionTarget.ctor()
 Sadk.Engine.Simulation.MapPos Core.Game.AI.Needs.ExpansionTarget.Pos { get; set; }
@@ -309,6 +550,13 @@ System.Single Core.Game.AI.Needs.ExpansionTarget.Time { get; set; }
 System.Void Core.Game.AI.Needs.ExpansionTarget.Clear()
 System.Void Core.Game.AI.Needs.ExpansionTarget.CopyFrom(Core.Game.AI.Needs.ExpansionTarget o)
 System.Void Core.Game.AI.Needs.ExpansionTarget.Set(System.Int32 kind, Sadk.Engine.Simulation.MapPos pos, System.Single now)
+type interface Core.Game.AI.Needs.IAiBuildOrder [Slot("aiBuildOrder", Pieces = true)]
+System.Boolean Core.Game.AI.Needs.IAiBuildOrder.Advances(Core.Game.AI.AiPlayer player, System.Int32 stage, System.Single now)
+System.Int32 Core.Game.AI.Needs.IAiBuildOrder.GrowthQuota(Core.Game.AI.AiPlayer player, System.Int32 index, System.Int32 good)
+System.Single Core.Game.AI.Needs.IAiBuildOrder.GrowthPeriod(Core.Game.AI.AiPlayer player, System.Int32 multiplier)
+System.Void Core.Game.AI.Needs.IAiBuildOrder.StageNeeds(Core.Game.AI.AiPlayer player, System.Int32 stage, System.Collections.Generic.List<System.Int32> goods)
+type interface Core.Game.AI.Needs.IAiConstructionScoreRule [Slot("ai.constructionScore")]
+System.Single Core.Game.AI.Needs.IAiConstructionScoreRule.Score(in Core.Game.AI.Needs.AiConstructionScoreQuery q)
 type interface Core.Game.AI.Needs.IAiGoodPriorityRule [Slot("ai.goodPriority")]
 System.Int32 Core.Game.AI.Needs.IAiGoodPriorityRule.Priority(in Core.Game.AI.Needs.AiGoodPriorityQuery query)
 type interface Core.Game.AI.Needs.IAiProducerRule [Slot("ai.producer")]
@@ -323,7 +571,20 @@ System.Void Core.Game.AI.Sacrifices.AiSacrificeManager.OrderRandom()
 System.Void Core.Game.AI.Sacrifices.AiSacrificeManager.StartReady()
 System.Void Core.Game.AI.Sacrifices.AiSacrificeManager.TryOrder(System.Int32 id, Core.Game.Village.Building building)
 System.Void Core.Game.AI.Sacrifices.AiSacrificeManager.Update()
+type class Core.Game.AI.Sacrifices.AiSacrificePolicy : Sadk.Engine.Simulation.StackedPiece<Core.Game.AI.Sacrifices.AiSacrificePolicy, Core.Game.AI.Sacrifices.IAiSacrificePolicy>, Core.Game.AI.Sacrifices.IAiSacrificePolicy [SlotImplementation("ai.sacrificePolicy")]
+Core.Game.AI.Sacrifices.AiSacrificePolicy.ctor()
+protected Core.Game.AI.Sacrifices.AiSacrificePolicy.ctor(Core.Game.AI.Sacrifices.IAiSacrificePolicy below)
+static System.Boolean Core.Game.AI.Sacrifices.AiSacrificePolicy.OriginalCanUse(Core.Game.AI.Sacrifices.AiSacrificeState state, Sadk.Engine.Content.SacrificeDef def)
+static System.Boolean Core.Game.AI.Sacrifices.AiSacrificePolicy.OriginalConditionMet(Core.Game.AI.Sacrifices.AiSacrificeState state, Sadk.Engine.Content.SacrificeDef def)
+static System.Void Core.Game.AI.Sacrifices.AiSacrificePolicy.OriginalTargetCandidates(Core.Game.AI.Sacrifices.AiSacrificeState state, Sadk.Engine.Content.SacrificeDef def, System.Collections.Generic.List<System.Int32> candidates)
+virtual System.Boolean Core.Game.AI.Sacrifices.AiSacrificePolicy.CanUse(Core.Game.AI.Sacrifices.AiSacrificeState state, Sadk.Engine.Content.SacrificeDef def)
+virtual System.Boolean Core.Game.AI.Sacrifices.AiSacrificePolicy.ConditionMet(Core.Game.AI.Sacrifices.AiSacrificeState state, Sadk.Engine.Content.SacrificeDef def)
+virtual System.Void Core.Game.AI.Sacrifices.AiSacrificePolicy.TargetCandidates(Core.Game.AI.Sacrifices.AiSacrificeState state, Sadk.Engine.Content.SacrificeDef def, System.Collections.Generic.List<System.Int32> candidates)
+type static class Core.Game.AI.Sacrifices.AiSacrificePolicyNames
+const System.String Core.Game.AI.Sacrifices.AiSacrificePolicyNames.Registry = "aiSacrificePolicy"
+const System.String Core.Game.AI.Sacrifices.AiSacrificePolicyNames.SacrificePolicy = "ai.sacrificePolicy"
 type sealed class Core.Game.AI.Sacrifices.AiSacrificeState
+Core.Game.AI.AiPlayer Core.Game.AI.Sacrifices.AiSacrificeState.Player { get; }
 Core.Game.Village.Building? Core.Game.AI.Sacrifices.AiSacrificeState.IdleBuilding { get; }
 Sadk.Engine.Content.SacrificeDef? Core.Game.AI.Sacrifices.AiSacrificeState.Def(System.Int32 id)
 System.Boolean Core.Game.AI.Sacrifices.AiSacrificeState.CanUse(System.Int32 id)
@@ -342,6 +603,10 @@ System.Int32 Core.Game.AI.Sacrifices.AiSacrificeState.PickTarget(System.Int32 id
 System.Single Core.Game.AI.Sacrifices.AiSacrificeState.Score(System.Int32 id)
 System.Void Core.Game.AI.Sacrifices.AiSacrificeState.Refresh()
 static System.Boolean Core.Game.AI.Sacrifices.AiSacrificeState.IsReady(Core.Game.Navy.Ship ship)
+type interface Core.Game.AI.Sacrifices.IAiSacrificePolicy [Slot("aiSacrificePolicy", Pieces = true)]
+System.Boolean Core.Game.AI.Sacrifices.IAiSacrificePolicy.CanUse(Core.Game.AI.Sacrifices.AiSacrificeState state, Sadk.Engine.Content.SacrificeDef def)
+System.Boolean Core.Game.AI.Sacrifices.IAiSacrificePolicy.ConditionMet(Core.Game.AI.Sacrifices.AiSacrificeState state, Sadk.Engine.Content.SacrificeDef def)
+System.Void Core.Game.AI.Sacrifices.IAiSacrificePolicy.TargetCandidates(Core.Game.AI.Sacrifices.AiSacrificeState state, Sadk.Engine.Content.SacrificeDef def, System.Collections.Generic.List<System.Int32> candidates)
 override System.Void Core.Game.AI.SacrificesTask.Run(in Core.Game.AI.AiTaskContext c)
 override System.Void Core.Game.AI.SelectionTask.Run(in Core.Game.AI.AiTaskContext c)
 type abstract class Core.Game.AI.Streets.AiStreetKindLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.AI.Streets.IAiStreetKindRule>, Core.Game.AI.Streets.IAiStreetKindRule
@@ -948,7 +1213,7 @@ type interface Core.Game.ILowStockRule [Slot("players.lowStock")]
 System.Collections.Generic.IReadOnlyList<System.ValueTuple<Sadk.Engine.Registry.RegistryEntry, System.Int32>> Core.Game.ILowStockRule.Goods(in Core.Game.LowStockQuery query)
 System.Int32 Core.Game.ILowStockRule.Soldiers(in Core.Game.LowStockQuery query)
 type interface Core.Game.INewPlayerHandler
-default System.Void Core.Game.INewPlayerHandler.ActivateComputer(Core.Game.Player player, Sadk.Engine.Simulation.MapPos start, System.Int32 level)
+default System.Void Core.Game.INewPlayerHandler.ActivateComputer(Core.Game.Player player, Sadk.Engine.Simulation.MapPos start, System.Int32 profile)
 default System.Void Core.Game.INewPlayerHandler.PlaceStart(Core.Game.PlayerStart start)
 type interface Core.Game.IPlayerStartRule [Slot("match.playerStart")]
 Core.Game.StartPlan Core.Game.IPlayerStartRule.Plan(in Core.Game.PlayerStartQuery query)
@@ -5317,6 +5582,7 @@ override System.Void Core.Game.Sacrifices.FlagValueModifier.Own(ref Core.Game.Sa
 protected Core.Game.Sacrifices.FlagValueModifier.ctor()
 type class Core.Game.Sacrifices.GoodExchangeEffect : Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("sacrifice.functionGoodExchange")]
 Core.Game.Sacrifices.GoodExchangeEffect.ctor()
+override Sadk.Engine.Registry.RegistryEntry? Core.Game.Sacrifices.GoodExchangeEffect.GivenGood(Sadk.Engine.Content.SlotUse use, Sadk.Engine.Registry.Registry registry)
 override System.Collections.Generic.IEnumerable<System.String> Core.Game.Sacrifices.GoodExchangeEffect.CheckParameters(Sadk.Engine.Content.SlotUse use, Sadk.Engine.Registry.Registry registry)
 override System.Void Core.Game.Sacrifices.GoodExchangeEffect.Fire(in Core.Game.Sacrifices.SacrificeEffectContext c)
 type interface Core.Game.Sacrifices.ISacrificeAbortRule [Slot("sacrifice.abort")]
@@ -5327,6 +5593,7 @@ System.Void Core.Game.Sacrifices.ISacrificeEffect.Ended(in Core.Game.Sacrifices.
 System.Void Core.Game.Sacrifices.ISacrificeEffect.Fire(in Core.Game.Sacrifices.SacrificeEffectContext c)
 System.Void Core.Game.Sacrifices.ISacrificeEffect.Modify(in Core.Game.Sacrifices.SacrificeModifierContext c)
 System.Void Core.Game.Sacrifices.ISacrificeEffect.Started(in Core.Game.Sacrifices.SacrificeEffectContext c)
+default Sadk.Engine.Registry.RegistryEntry? Core.Game.Sacrifices.ISacrificeEffect.GivenGood(Sadk.Engine.Content.SlotUse use, Sadk.Engine.Registry.Registry registry)
 type interface Core.Game.Sacrifices.ISacrificeModifier [Slot("sacrifice.modifier", Pieces = true)]
 System.Int32 Core.Game.Sacrifices.ISacrificeModifier.Id { get; }
 System.Void Core.Game.Sacrifices.ISacrificeModifier.Hostile(ref Core.Game.Sacrifices.SacrificeModifierValue value, System.Int32 arg1)
@@ -5354,6 +5621,7 @@ protected Core.Game.Sacrifices.ModifierEffect.ctor(System.String modifier)
 type abstract class Core.Game.Sacrifices.NamedSacrificeEffect : Sadk.Engine.Simulation.StackedPiece<Core.Game.Sacrifices.NamedSacrificeEffect, Core.Game.Sacrifices.ISacrificeEffect>, Core.Game.Sacrifices.ISacrificeEffect, Sadk.Engine.Simulation.ISlotUseCheck
 protected Core.Game.Sacrifices.NamedSacrificeEffect.ctor()
 protected Core.Game.Sacrifices.NamedSacrificeEffect.ctor(Core.Game.Sacrifices.ISacrificeEffect below)
+virtual Sadk.Engine.Registry.RegistryEntry? Core.Game.Sacrifices.NamedSacrificeEffect.GivenGood(Sadk.Engine.Content.SlotUse use, Sadk.Engine.Registry.Registry registry)
 virtual System.Boolean Core.Game.Sacrifices.NamedSacrificeEffect.FiresOnce { get; }
 virtual System.Collections.Generic.IEnumerable<System.String> Core.Game.Sacrifices.NamedSacrificeEffect.CheckParameters(Sadk.Engine.Content.SlotUse use, Sadk.Engine.Registry.Registry registry)
 virtual System.Void Core.Game.Sacrifices.NamedSacrificeEffect.Ended(in Core.Game.Sacrifices.SacrificeEffectContext c)
@@ -11527,10 +11795,69 @@ type static class Sadk.Engine.Content.AiLevels
 static Sadk.Engine.Content.AiLevel? Sadk.Engine.Content.AiLevels.Find(Sadk.Engine.Registry.Registry registry, System.Int32 level)
 static System.Collections.Generic.IReadOnlyList<Sadk.Engine.Content.AiLevel> Sadk.Engine.Content.AiLevels.Of(Sadk.Engine.Registry.Registry registry)
 static System.Int32 Sadk.Engine.Content.AiLevels.ProfileId(Sadk.Engine.Registry.Registry registry, System.Int32 level)
+type class Sadk.Engine.Content.AiLimitsSection : Sadk.Engine.Registry.DefSection
+Sadk.Engine.Content.AiLimitsSection.ctor()
+System.Int32 Sadk.Engine.Content.AiLimitsSection.AllocationPause { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.AttackNearDistance { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.BalanceSpread { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.CasernEnemyDistance { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.CasernSiteSpacing { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.CasernSpacing { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.CellNeeds { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.ClearingAmountPerProducer { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.ClearingProducers { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.ClearingTimberExtra { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.DepotSiteSpacing { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.FarmSpacing { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.FlagSearchRadius { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.ForesterHighAmount { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.ForesterLowAmount { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.ForesterStock { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.FreeToolStock { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.FrontLineDistance { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.InputStock { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.MilitaryCooldown { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.MineStock { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.ProductionLimit { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.ProductionLimitPerTerritory { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.ProductionTerritoryUnit { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.ProductivityPercent { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.SiteSearchDistance { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.SiteSearchSteps { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.SoldierQuotaTerritory { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.StockMargin { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.StoneMineStock { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.StreetRetries { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.SupplierDistance { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.TerritoryNoGainDistance { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.TerritorySpacing { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.ToolStock { get; set; }
+System.Int32 Sadk.Engine.Content.AiLimitsSection.TrainingMargin { get; set; }
+System.Single Sadk.Engine.Content.AiLimitsSection.AttackWeakRatio { get; set; }
+System.Single Sadk.Engine.Content.AiLimitsSection.ExchangeStock { get; set; }
+System.Single Sadk.Engine.Content.AiLimitsSection.FullMarkSeconds { get; set; }
+System.Single Sadk.Engine.Content.AiLimitsSection.MilitaryThreatLimit { get; set; }
+System.Single Sadk.Engine.Content.AiLimitsSection.ProductionStepSeconds { get; set; }
+System.Single Sadk.Engine.Content.AiLimitsSection.RetreatRatio { get; set; }
+System.Single Sadk.Engine.Content.AiLimitsSection.SafeAttackWeakRatio { get; set; }
 type enum Sadk.Engine.Content.AiMilitaryMode : System.Int32
 enum Sadk.Engine.Content.AiMilitaryMode.Aggressive = 2
 enum Sadk.Engine.Content.AiMilitaryMode.Normal = 1
 enum Sadk.Engine.Content.AiMilitaryMode.Safe = 0
+type class Sadk.Engine.Content.AiOrdersSection : Sadk.Engine.Registry.DefSection
+Sadk.Engine.Content.AiOrdersSection.ctor()
+System.Int32 Sadk.Engine.Content.AiOrdersSection.CasernPriority { get; set; }
+System.Int32 Sadk.Engine.Content.AiOrdersSection.CatapultPriority { get; set; }
+System.Int32 Sadk.Engine.Content.AiOrdersSection.CatapultRadius { get; set; }
+System.Int32 Sadk.Engine.Content.AiOrdersSection.ClearingPriority { get; set; }
+System.Int32 Sadk.Engine.Content.AiOrdersSection.DepotPriority { get; set; }
+System.Int32 Sadk.Engine.Content.AiOrdersSection.ForesterPriority { get; set; }
+System.Int32 Sadk.Engine.Content.AiOrdersSection.MilitaryFreeRadius { get; set; }
+System.Int32 Sadk.Engine.Content.AiOrdersSection.MilitaryPriority { get; set; }
+System.Int32 Sadk.Engine.Content.AiOrdersSection.MilitaryTargetRadius { get; set; }
+System.Int32 Sadk.Engine.Content.AiOrdersSection.NeedsPriority { get; set; }
+System.Int32 Sadk.Engine.Content.AiOrdersSection.ShipyardPriority { get; set; }
+System.Int32 Sadk.Engine.Content.AiOrdersSection.ShipyardRadius { get; set; }
 type class Sadk.Engine.Content.AiPeriodsSection : Sadk.Engine.Registry.DefSection
 Sadk.Engine.Content.AiPeriodsSection.ctor()
 System.Int32 Sadk.Engine.Content.AiPeriodsSection.Allocation { get; set; }
@@ -11576,11 +11903,14 @@ Sadk.Engine.Content.AiAttackLimiterSection Sadk.Engine.Content.AiProfileDef.Atta
 Sadk.Engine.Content.AiBattleSection Sadk.Engine.Content.AiProfileDef.Battle { get; }
 Sadk.Engine.Content.AiBuildOrderSection Sadk.Engine.Content.AiProfileDef.BuildOrder { get; } [OmitWhenDefault()]
 Sadk.Engine.Content.AiCatapultSection Sadk.Engine.Content.AiProfileDef.Catapult { get; }
+Sadk.Engine.Content.AiLimitsSection Sadk.Engine.Content.AiProfileDef.Limits { get; } [OmitWhenDefault()]
 Sadk.Engine.Content.AiMilitaryMode Sadk.Engine.Content.AiProfileDef.MilitaryMode { get; set; }
+Sadk.Engine.Content.AiOrdersSection Sadk.Engine.Content.AiProfileDef.Orders { get; } [OmitWhenDefault()]
 Sadk.Engine.Content.AiPeriodsSection Sadk.Engine.Content.AiProfileDef.Periods { get; } [OmitWhenDefault()]
 Sadk.Engine.Content.AiProfileDef.ctor()
 Sadk.Engine.Content.AiSacrificeSection Sadk.Engine.Content.AiProfileDef.Sacrifices { get; }
 Sadk.Engine.Content.AiSpecialSection Sadk.Engine.Content.AiProfileDef.Special { get; }
+Sadk.Engine.Content.UseList Sadk.Engine.Content.AiProfileDef.OrderOwners { get; } [OmitWhenEmpty(), SlotOf("aiOrderOwner", What = "order owner", Unique = true, Unknown = "unknown computer player order owner '{name}'")]
 Sadk.Engine.Content.UseList Sadk.Engine.Content.AiProfileDef.Tasks { get; } [OmitWhenEmpty(), SlotOf("aiTask", What = "task", Unique = true, Unknown = "unknown computer player task '{name}'")]
 System.Boolean Sadk.Engine.Content.AiProfileDef.Allocation { get; set; }
 System.Boolean Sadk.Engine.Content.AiProfileDef.CoinArrangement { get; set; }
@@ -12036,6 +12366,7 @@ Sadk.Engine.Content.SlotParameter.ctor(System.String Name, System.String Value)
 System.String Sadk.Engine.Content.SlotParameter.Name { get; init; }
 System.String Sadk.Engine.Content.SlotParameter.Value { get; init; }
 type static class Sadk.Engine.Content.SlotRegistries
+const System.String Sadk.Engine.Content.SlotRegistries.AiOrderOwner = "aiOrderOwner"
 const System.String Sadk.Engine.Content.SlotRegistries.AiTask = "aiTask"
 const System.String Sadk.Engine.Content.SlotRegistries.ProductionCycle = "productionCycle"
 const System.String Sadk.Engine.Content.SlotRegistries.SacrificeEffect = "sacrificeEffect"

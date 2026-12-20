@@ -8,6 +8,7 @@ namespace Core.Game.AI.Construction;
 /// <c>ConstructionOrder</c> (ai-player.md §7; <c>Store</c> S 005a1690): one construction request of an order owner: by cell
 /// (mode 0) or by map position and radius (mode 1), the building type (−1 = no request), priority and timestamp (game time).
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class ConstructionOrder
 {
     /// <summary>
@@ -69,40 +70,13 @@ public sealed class ConstructionOrder
 }
 
 /// <summary>
-/// An order owner of the construction system (<c>IOrderOwner</c>; ai-player.md §3.5): it offers at most one request, is told
-/// the result, and answers its id (vtable +0xc).
-/// </summary>
-public interface IOrderOwner
-{
-    /// <summary>
-    /// Slot +0xc: the owner's id (the construction system's <c>activeNeedId</c>; never 0).
-    /// </summary>
-    int OwnerId { get; }
-
-    /// <summary>
-    /// Slot 0: the pending request (<see cref="ConstructionOrder.IsValid"/> false for none).
-    /// </summary>
-    ConstructionOrder Request { get; }
-
-    /// <summary>
-    /// Slot +4: the building was placed at <c>pos</c>.
-    /// </summary>
-    void OnPlaced(MapPos pos);
-
-    /// <summary>
-    /// Slot +8: the order ended without a placement; <c>couldNotAfford</c> = state 4 (true) or 5 "no place" (false).
-    /// </summary>
-    void OnOrderFinished(bool couldNotAfford);
-}
-
-/// <summary>
-/// <c>NAI::ConstructionSystem</c> (ai-player.md §3.5): the registered order owners, the one active order with its
+/// <c>NAI::ConstructionSystem</c> (ai-player.md §3.5): the registered order owners (<see cref="IAiOrderOwner"/>), the one active order with its
 /// <see cref="BuildingConstruction"/>, the back-off, and the periodic street, forester, ship and sacrifice-site modules
 /// (<c>ConstructionSystem::Tick</c> S 00592210, read 2026-10-16).
 /// </summary>
 public sealed partial class ConstructionSystem
 {
-    readonly List<IOrderOwner> owners = new();
+    readonly List<IAiOrderOwner> owners = new();
 
     internal ConstructionSystem(AiPlayer player)
     {
@@ -135,11 +109,15 @@ public sealed partial class ConstructionSystem
 
     public int BackoffLimit { get; private set; }
 
-    public IReadOnlyList<IOrderOwner> Owners => owners;
+    /// <summary>
+    /// The order owners this player polls, in their order (<see cref="RegisterOrderOwners"/>).
+    /// </summary>
+    public IReadOnlyList<IAiOrderOwner> Owners => owners;
 
     /// <summary>
     /// <c>ConstructionSystem::Activate</c> S 00592a20: active; ForesterConstruction, ShipConstruction and ConstructionHunter
-    /// activated and registered as order owners first.
+    /// activated (their registration as the first order owners is <see cref="RegisterOrderOwners"/>).
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     internal void Activate()
     {
@@ -148,13 +126,32 @@ public sealed partial class ConstructionSystem
         ActivateStreetModules();
     }
 
-    public void RegisterOrderOwner(IOrderOwner owner) => owners.Add(owner);
+    /// <summary>
+    /// The order owners registered, one path for a new player and a loaded one (<see cref="AiOrderOwnerNames.Base"/>): the
+    /// forester, ship and hunter constructions while the system is active (<c>ConstructionSystem::Activate</c> S 00592a20,
+    /// <c>ConstructionSystem::Load</c> S 00592860), then the needs' construction, the cells' depot creation and clearing and
+    /// the military's building creation, catapults and casern (<c>Player::Activate</c> S 00582870, <c>Player::Load</c>), each as
+    /// the mod set registers it under its name; then the owners the profile adds (<see cref="Sadk.Engine.Content.AiProfileDef.OrderOwners"/>) in
+    /// its order, those this match switched off left out. A registration has no effect of its own, so the original's
+    /// interleaving with the modules' activation is not observable; a second activation registers the list anew (the original
+    /// appends the nine again, which no score can tell from one list: a later equal score never wins).
+    /// [decision: closed — the player's activation and load, which register the list whole; a mod's owner is a piece the profile lists]
+    /// </summary>
+    internal void RegisterOrderOwners()
+    {
+        owners.Clear();
+        var table = Player.System.OrderOwnerTable;
+        for (int i = Active ? 0 : ComputerPlayerSystem.ConstructionOwnedOwners; i < table.Length; i++) owners.Add(table[i]);
+        if (Player.Profile is not { } profile) return;
+        foreach (var use in profile.OrderOwners)
+            if (Player.World.Named.TryGet<IAiOrderOwner>(AiOrderOwnerNames.Registry, use.Use, out var added)) owners.Add(added);
+    }
 
     // the first owner with the active order's id
-    IOrderOwner? ActiveOwner()
+    IAiOrderOwner? ActiveOwner()
     {
         foreach (var o in owners)
-            if (o.OwnerId == ActiveOwnerId) return o;
+            if (o.Id == ActiveOwnerId) return o;
         return null;
     }
 
@@ -180,7 +177,7 @@ public sealed partial class ConstructionSystem
             }
             if (Player.Stock(Player.ToolGood) == 0) return;
             float best = 0f;
-            foreach (var owner in owners) ConsiderRequest(owner, ref best);
+            for (int i = 0; i < owners.Count; i++) ConsiderRequest(owners[i], ref best);
             if (ActiveOwnerId != 0) Building.Start(Order);
             return;
         }
@@ -191,12 +188,12 @@ public sealed partial class ConstructionSystem
         int state = Building.State;
         if (state is BuildingConstruction.States.CannotAfford or BuildingConstruction.States.NoPlace)
         {
-            ActiveOwner()?.OnOrderFinished(state != BuildingConstruction.States.NoPlace);
+            ActiveOwner()?.Finished(Player, state != BuildingConstruction.States.NoPlace);
             Finish();
         }
         else if (state == BuildingConstruction.States.Placed)
         {
-            ActiveOwner()?.OnPlaced(Building.Result);
+            ActiveOwner()?.Placed(Player, Building.Result);
             Finish();
             BackoffLimit = BackoffLimit * 2 + 2;
         }
@@ -212,15 +209,16 @@ public sealed partial class ConstructionSystem
     /// <summary>
     /// <c>ConstructionSystem::ConsiderNeedRequest</c> S 00592070: a valid request scores <c>(now − timestamp) · priority</c>
     /// (float); a score strictly above the best copies the request and makes its owner the active one.
+    /// [decision: closed — a step of the poll in <see cref="UpdateOrders"/>; the request and its priority are the owner's (<see cref="IAiOrderOwner.RequestOf"/>)]
     /// </summary>
-    void ConsiderRequest(IOrderOwner owner, ref float best)
+    void ConsiderRequest(IAiOrderOwner owner, ref float best)
     {
-        var r = owner.Request;
+        var r = owner.RequestOf(Player);
         if (!r.IsValid) return;
         float score = (Player.Now - r.Timestamp) * r.Priority;
         if (!(best < score)) return;
         Order.CopyFrom(r);
-        ActiveOwnerId = owner.OwnerId;
+        ActiveOwnerId = owner.Id;
         best = score;
     }
 
@@ -229,6 +227,7 @@ public sealed partial class ConstructionSystem
     /// BuildingConstruction; StreetConstruction; ForesterConstruction; StreetOptimizer; StreetRouteOptimizer; ShipConstruction;
     /// ConstructionHunter; the sacrifice site. The back-off pair is not part of it (the remake keeps it in its extension,
     /// <see cref="AiRemakeStateSystem"/>).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -248,8 +247,9 @@ public sealed partial class ConstructionSystem
     /// <summary>
     /// <c>ConstructionSystem::Load</c> S 00592860: the fields of <see cref="Save"/>; a module the version does not hold
     /// (ShipConstruction before 1, ConstructionHunter before 2, the sacrifice site before 4) is activated instead when the player
-    /// is active; then, when the system is active, ForesterConstruction, ShipConstruction and ConstructionHunter are registered as
-    /// order owners, in that order. The back-off pair keeps the constructor's 0 (a save of the original does not hold it).
+    /// is active; the order owners are registered by the player's load at its end (<see cref="RegisterOrderOwners"/>). The
+    /// back-off pair keeps the constructor's 0 (a save of the original does not hold it).
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r, bool playerActive)
     {
@@ -264,7 +264,6 @@ public sealed partial class ConstructionSystem
         LoadStreetOptimizers(r);
         LoadShipsHunterSacrifice(r, v, playerActive);
         BackoffCounter = BackoffLimit = 0;
-        if (Active) RegisterEconomyOwners();
     }
 
     /// <summary>
@@ -336,6 +335,7 @@ public sealed class BuildingConstruction
     /// (mode 1), state 2; else state 4. State 2: one search step while the search has candidates; at its end the best cell is
     /// the result and the state 3 (found) or 5. State 3: the type still fits the construction flags there: the village places
     /// the building (<see cref="VillageSystem.PlaceBuilding"/>), state 6; else back to 1.
+    /// [decision: closed — a step of the computer player's tasks in the original's order; a mod wraps or replaces the task by its name (ai.task)]
     /// </summary>
     internal void Update()
     {
@@ -387,6 +387,7 @@ public sealed class BuildingConstruction
     /// <summary>
     /// <c>BuildingConstruction::Store</c> S 005a1900: the tag <c>AI BuildingConstruction</c> v0; active; state; the order; the
     /// search; the result.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Save(SaveWriter w)
     {
@@ -400,6 +401,7 @@ public sealed class BuildingConstruction
 
     /// <summary>
     /// <c>BuildingConstruction::Load</c> S 005a1960, the mirror of <see cref="Save"/>.
+    /// [decision: closed — the computer player's save, written and read whole by its system in the original's section order; a mod keeps its own state in its own saved fields]
     /// </summary>
     internal void Load(SaveReader r)
     {

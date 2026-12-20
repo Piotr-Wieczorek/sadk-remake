@@ -6,7 +6,7 @@ namespace Core.Game.AI;
 /// <remarks>
 /// <para>
 /// The player's economy modules (ai-player.md §3.9, §4 rows 8 and 10 to 12, §7): DestructionSystem, LockSmith,
-/// FoodArrangement, GoodsArrangement, ProductionControl, and the registration of the cell system's two order owners.
+/// FoodArrangement, GoodsArrangement, ProductionControl.
 /// </para>
 /// </remarks>
 public sealed partial class AiPlayer
@@ -34,19 +34,10 @@ public sealed partial class AiPlayer
     }
 
     /// <summary>
-    /// <c>Player::Activate</c> S 00582870: CellDepotCreation (id 1), then CellClearing (id 6) registered right after the cell
-    /// system's activation.
-    /// </summary>
-    void RegisterCellOwners()
-    {
-        Construction.RegisterOrderOwner(Cells.DepotCreation);
-        Construction.RegisterOrderOwner(Cells.Clearing);
-    }
-
-    /// <summary>
     /// <c>Player::Activate</c> S 00582870: DestructionSystem (S 005a1f10), LockSmith (its byte), FoodArrangement (S 0058cc60),
     /// GoodsArrangement (S 0058c540), ProductionControl (S 0058c000). The original activates the last four after need creation;
     /// none of them draws an id or a random number, so the order is not observable.
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     void ActivateEconomy()
     {
@@ -62,6 +53,7 @@ public sealed partial class AiPlayer
     /// <c>ResourceSystem::Deactivate</c>: DestructionSystem and NeedCreation <c>Generic_ClearByte08</c> S 0058c1d0 (active byte);
     /// LockSmith S 0058d0b0 (need Unique −1, inactive); FoodArrangement and GoodsArrangement S 0058c1d0; ProductionControl
     /// S 0058b9a0 (cursor −1, second carrier id invalidated, inactive).
+    /// [decision: closed — the player's activation, deactivation and load call it in the original's order (AiPlayer.Activate, Deactivate, Load)]
     /// </summary>
     void DeactivateEconomy()
     {

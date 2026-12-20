@@ -22,22 +22,40 @@ public sealed class AiFlagSearch : IFloodFillPredicate
     readonly StreetNetSystem net;
 
     public AiFlagSearch(MapSystem map, StreetNetSystem net, MapPos origin, int player, IReadOnlyList<MapPos> tried, EntityId sourceContinent,
-        bool allowShallowWater)
+        bool allowShallowWater, int radius = 10)
     {
         this.map = map;
         this.net = net;
+        Reset(origin, player, tried, sourceContinent, allowShallowWater, radius);
+    }
+
+    /// <summary>
+    /// The search set up again for another question (<c>Init</c> S 005a94a0), its result cleared: the computer players keep
+    /// one per system (<see cref="ComputerPlayerSystem.FlagSearch"/>), so a search allocates nothing.
+    /// </summary>
+    public AiFlagSearch Reset(MapPos origin, int player, IReadOnlyList<MapPos> tried, EntityId sourceContinent, bool allowShallowWater, int radius)
+    {
+        Radius = radius;
         Origin = origin;
         Player = player;
         Tried = tried;
         SourceContinent = sourceContinent;
         AllowShallowWater = allowShallowWater;
+        Found = null;
+        return this;
     }
 
-    public MapPos Origin { get; }
-    public int Player { get; }
-    public IReadOnlyList<MapPos> Tried { get; }
-    public EntityId SourceContinent { get; }
-    public bool AllowShallowWater { get; }
+    public MapPos Origin { get; private set; }
+
+    /// <summary>
+    /// How far from <see cref="Origin"/> the search walks (10 in the original, <c>CanExpandCell</c> S 005a94e0; the profile's
+    /// <see cref="Sadk.Engine.Content.AiLimitsSection.FlagSearchRadius"/>).
+    /// </summary>
+    public int Radius { get; private set; }
+    public int Player { get; private set; }
+    public IReadOnlyList<MapPos> Tried { get; private set; } = Array.Empty<MapPos>();
+    public EntityId SourceContinent { get; private set; }
+    public bool AllowShallowWater { get; private set; }
 
     /// <summary>
     /// +0x10: the flag the search stopped at.
@@ -49,7 +67,7 @@ public sealed class AiFlagSearch : IFloodFillPredicate
         if (from == to) return true;
         var c = MapGrid.Of(to);
         // the distance first: every test is a pure read, so the cheapest decides first
-        if (HexGrid.Distance(c, Origin) > 10) return false;
+        if (HexGrid.Distance(c, Origin) > Radius) return false;
         if (map.HasBits(c, GridBits.Deposit)) return false;
         return map.Grid.IsWalkable(to) || (AllowShallowWater && StreetRules.IsShallowWaterCell(map, c, net.MaxWaterStreetDepth));
     }

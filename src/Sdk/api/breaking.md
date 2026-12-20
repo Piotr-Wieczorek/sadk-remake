@@ -9,6 +9,30 @@ minor while the game is 0.x (`docs/development.md` "Versions"); a member to be r
 
 ## 0.4.0
 
+**The computer player's profile by the rule `ai.profile`** (`Core.Game`, `Core.Game.AI`, docs/remake/mod-api.md api-32; source
+compatible but for a named argument).
+
+- `System.Void Core.Game.AI.ComputerPlayerSystem.ActivateComputer(Core.Game.Player player, Sadk.Engine.Simulation.MapPos start, System.Int32 level)`
+  and `default System.Void Core.Game.INewPlayerHandler.ActivateComputer(Core.Game.Player player, Sadk.Engine.Simulation.MapPos start, System.Int32 level)`:
+  the last parameter is `profile` now, the id of the AI profile the player starts with (the original's `level` was that id:
+  1..3 for the set-up's levels 0..2). A call by position and an implementation keep compiling; a call that names the argument
+  `level:` writes `profile:`.
+- Added: the rule `ai.profile` (`IAiProfileRule`, `AiProfileQuery`, `CoreGameAiProfile`, `AiProfileLayer`) and
+  `ComputerPlayerSystem.ProfileFor`, which a new match asks for each computer slot.
+
+Release note: a mod chooses which AI profile a computer slot plays (by slot, tribe, map type or a slot setting of its own).
+
+**The computer players' producer map asks the building roles** (`Core.Game.AI.Needs`, docs/remake/mod-api.md api-32; source
+compatible).
+
+- `Core.Game.AI.Needs.AiProducerQuery.ctor(Sadk.Engine.Content.TribeDef Tribe, System.Int32 Good, System.Boolean Special)` takes a
+  fourth parameter `Roles` (`IAiBuildingRoleRule?`, default null: the original's size test): the match's `ai.buildingRole`,
+  which the base game's `ai.producer` asks for the role `mine` where the original tests `size` 8
+  (`OriginalAiProducer.IsNormal(BuildingDef, IAiBuildingRoleRule?)`). A query made with three arguments compiles as before.
+- Added: `AiData.BuildingRoles`.
+
+Release note: a mod's building that is the computer players' mine is built as a mine for its goods, not as a normal producer.
+
 **A fall credited once** (`Sadk.Engine.Simulation`, `Core.Game.Military`, docs/known-bugs.md "Bugs of the original that core.game
 fixes"; the event was added within 0.4.0).
 

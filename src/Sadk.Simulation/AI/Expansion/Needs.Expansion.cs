@@ -13,7 +13,7 @@ public sealed partial class NeedsArrangement
     /// released, the new cell claimed, the need taken off the resource system's queue, then filed in the cell (placed). None: the
     /// need queued with the resource system (<c>placementPending</c>), not placed.
     /// </summary>
-    bool PlaceResourceNeed(AiNeed n)
+    public bool PlaceResourceNeed(AiNeed n)
     {
         int good = player.MiningGoodOf(n);
         var goodDef = player.Data.Good(n.GoodId);
@@ -24,7 +24,7 @@ public sealed partial class NeedsArrangement
         bool collected = false;
         foreach (var cell in player.Cells.All)
         {
-            if (!cell.CanAcceptNeed(n)) continue;
+            if (!cell.CanAcceptNeed(n, player.Limits.CellNeeds)) continue;
             var r = player.ResourceAdds.FindBestOwnedCell(player, player.System.ResourceMap, cell.Pos, good);
             if (r.X < 0) continue;
             if (!collected)
@@ -70,7 +70,7 @@ public sealed partial class NeedsConstruction
     /// resource map that hold the need's mining good, the first one a map-table element (kind 1) and none after it of another
     /// kind. A claimed position off the resource map (a fault in the original) is not special.
     /// </summary>
-    bool IsSpecialResource(AiNeed need)
+    public bool IsSpecialResource(AiNeed need)
     {
         var map = player.System.ResourceMap;
         if (!map.IsValid(need.ResourcePos)) return false;
