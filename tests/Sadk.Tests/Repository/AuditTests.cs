@@ -63,8 +63,13 @@ public class AuditTests : IClassFixture<AuditTests.Run>
         Assert.DoesNotContain(Of(Category.ExtensionPoint, "fixed-decision"), f => f.Subject == "StreetCarrier.IsAtDestinationFlag");
 
     [Fact]
-    public void FindsTheSupplierDecisionWithItsCallers() =>
-        Assert.Contains(Of(Category.ExtensionPoint, "fixed-decision"), f => f.Subject == "TransportSystem.NearestConnectedSupplier" && f.Reason.Contains("TransportSystem.Dispatch"));
+    public void FindsAFixedDecisionWithItsCallers() =>
+        Assert.Contains(Of(Category.ExtensionPoint, "fixed-decision"), f => f.Subject == "BuildingRules.HasMilitaryFlag" && f.Reason.Contains("called from BuildingFlags.HasFlag"));
+
+    [Fact]
+    public void TheSupplierDecisionIsAStepOfTheGoodsOrders() =>
+        // the need dispatcher asks the supplier search through transport.goodsOrders (GoodsOrderService.FindSupplier, since 0.4)
+        Assert.DoesNotContain(Of(Category.ExtensionPoint, "fixed-decision"), f => f.Subject == "TransportSystem.NearestConnectedSupplier");
 
     [Fact]
     public void FindsTheClosedSacrificeCategorySwitch() =>

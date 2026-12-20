@@ -261,10 +261,11 @@ public sealed partial class SettlerSystem : SimSystem
     /// </summary>
     public override void Update() => lists.Update(OnEntered, OnErased);
 
-    // UpdateSettlerVector S 00654a10, state 2: the owner's nearest home by distance without a limit (no distance test here)
+    // UpdateSettlerVector S 00654a10, state 2: the owner's nearest home by distance without a limit (no distance test here;
+    // settlers.home, HomeSearchSite.Entered)
     void OnEntered(Settler s)
     {
-        var home = Homes?.FindNearest(s.Player, s.Cell, s.HomeListOf, -2, HomeSearch.ByDistance) ?? HomeBuilding.None;
+        var home = FindHome(s, HomeSearchSite.Entered, s.Cell, -2, HomeSearch.ByDistance);
         entered = home.Id;
         if (home.Found) Homes!.OnSettlerEntered(home.Id, s);
     }

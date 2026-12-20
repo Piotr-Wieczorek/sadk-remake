@@ -79,3 +79,39 @@ public sealed class TallyStep : IJobStepKind
 
     public int Cost(in WorkContext job, JobStep step) => step.Parameters!.Int("ticks", 0);
 }
+
+/// <summary>
+/// A layer over the library's <c>work.step.act</c> (<see cref="JobStepKinds.Act"/>): every act of every job takes half its
+/// ticks.
+/// </summary>
+[SlotImplementation(JobStepKinds.Act)]
+public sealed class HalfActs(IJobStepKind below) : IJobStepKind
+{
+    static JobStep Halved(JobStep step) => step with { Ticks = step.Ticks / 2 };
+
+    public IEnumerable<string> CheckParameters(Sadk.Engine.Content.SlotUse use, Sadk.Engine.Registry.Registry registry) =>
+        below.CheckParameters(use, registry);
+
+    public StepOutcome Begin(in WorkContext job, JobState state, JobStep step) => below.Begin(job, state, Halved(step));
+
+    public StepOutcome Continue(in WorkContext job, JobState state, JobStep step) => below.Continue(job, state, step);
+
+    public int Cost(in WorkContext job, JobStep step) => below.Cost(job, Halved(step));
+}
+
+/// <summary>
+/// A target query of a mod's own (<see cref="ITargetQueryKind"/>): the cell <c>argument</c> steps from the building's entrance
+/// flag cell in direction 0.
+/// </summary>
+[SlotImplementation(Name)]
+public sealed class StraightAheadQuery : ITargetQueryKind
+{
+    public const string Name = "test.straightAhead";
+
+    public MapPos Find(in WorkContext job, int argument)
+    {
+        var cell = HexGrid.Step(job.Building.Cell, 1);
+        for (int i = 0; i < argument; i++) cell = HexGrid.Step(cell, 0);
+        return cell;
+    }
+}

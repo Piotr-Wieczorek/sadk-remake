@@ -49,6 +49,8 @@ namespace Sadk.Tests.Registry
             Assert.Equal((5, 80.0f, 10, 7, 5, 11, 4), (g.DigSearchRadius, g.DigDuration, g.DigsPerStart, g.FoundResourceMessageDistance,
                 g.FellingTtlMargin, g.PlantingCandidates, g.PlantingOverreach));
             Assert.Equal((26, 1), (game.Settlers.StrayRetries, game.Settlers.StrayDamage));
+            Assert.Equal((20, 10, 200), (game.Settlers.CarrierLookPeriod, game.Settlers.CarrierRetryPeriod, game.Settlers.CarrierSwapPeriod));
+            Assert.Equal(20, g.DepletedRemovalTicks);
             Assert.Equal((100, 10, 30), (game.Buildings.WorkerTickerPeriod, game.Buildings.SpawnCooldown, game.Buildings.StockKeepingPeriod));
             Assert.Equal((2, 19, 4), (game.Animals.RoamSearchesPerTick, game.Animals.BreedingBlockLimit, game.Animals.SpawnBlockLimit));
             var a = new AnimalDef().Limits;
@@ -89,7 +91,8 @@ namespace Sadk.Tests.Registry
             var errors = XmlDefinitions.Apply(r, "tuning", DataSubStage.Updates, new[] { ("defs/tuning.xml", Encoding.UTF8.GetBytes("""
                 <Defs>
                   <Update kind="config" key="military"><Limits NearZone="10" MediumZone="30" UpkeepPeriod="5"/></Update>
-                  <Update kind="config" key="game"><Gatherers DigSearchRadius="8"/><Animals BreedingBlockLimit="40"/></Update>
+                  <Update kind="config" key="game"><Gatherers DigSearchRadius="8" DepletedRemovalTicks="5"/><Animals BreedingBlockLimit="40"/>
+                    <Settlers CarrierLookPeriod="5" CarrierSwapPeriod="50"/></Update>
                   <Update kind="animal" key="deer"><Limits StreetStepCost="0" RoamRetryTicks="50"/></Update>
                 </Defs>
                 """)) }, _ => null).Select(d => d.Message).ToList();
@@ -100,6 +103,8 @@ namespace Sadk.Tests.Registry
             Assert.Equal(new[] { 2, 1, 1, 0 }, new[] { 9, 10, 30, 31 }.Select(d => Garrisons.Zone(limits, d)));
             var game = r.Get(BaseKinds.Config, BaseKinds.GameConfigKey).As<GameConfigDef>();
             Assert.Equal((8, 40), (game.Gatherers.DigSearchRadius, game.Animals.BreedingBlockLimit));
+            Assert.Equal((5, 5, 10, 50), (game.Gatherers.DepletedRemovalTicks, game.Settlers.CarrierLookPeriod, game.Settlers.CarrierRetryPeriod,
+                game.Settlers.CarrierSwapPeriod));
             var deer = r.Get(BaseKinds.Animal, "deer").As<AnimalDef>().Limits;
             Assert.Equal((0, 50, 4), (deer.StreetStepCost, deer.RoamRetryTicks, deer.MiningStepCost));
         }

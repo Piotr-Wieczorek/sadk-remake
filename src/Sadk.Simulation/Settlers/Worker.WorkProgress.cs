@@ -10,7 +10,7 @@ namespace Core.Game.Settlers;
 /// rule of the simulation reads it, so its float arithmetic changes no state.
 /// </para>
 /// </remarks>
-public sealed partial class Worker
+public partial class Worker
 {
     /// <summary>
     /// <c>NSettlers::Worker::GetWorkProgress</c> S 0065ce80: the progress 0..1 of the work step, by the workplace's working mode

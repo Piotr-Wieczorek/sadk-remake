@@ -22,12 +22,18 @@ public sealed partial class ResourceSystem
     /// <c>NResources::Deposit::Update</c> S 005431a0 (read 2026-10-16): while the growth is below 1 and at least the type's start
     /// size it grows by the type's speed (float32, <c>speed + growth</c>); then, while not depleting, a positive time-to-live
     /// counts down when no building reserves the deposit and at 0 the deposit is marked depleted; while depleting the removal
-    /// counter goes up.
+    /// counter goes up. The growth is <c>resources.depositGrowth</c>'s while a mod layers it (<see cref="IDepositGrowthRule"/>).
+    /// <c>[decision: closed — the active list's update; its growth is resources.depositGrowth, its removal update data]</c>
     /// </summary>
     void UpdateDeposit(Deposit d)
     {
         var def = DefOf(d);
-        if (d.Growth < 1.0f && d.Growth >= def.GrowingStartSize) d.Growth = def.GrowingSpeed + d.Growth;
+        var rule = GrowthRule;
+        if (rule.IsBase)
+        {
+            if (d.Growth < 1.0f && d.Growth >= def.GrowingStartSize) d.Growth = def.GrowingSpeed + d.Growth;
+        }
+        else d.Growth = NextGrowth(rule, d, def);
         if (d.DepletedTicks == 0)
         {
             if (d.TtlWithoutOwner > 0 && !d.ReservingBuilding.IsValid && --d.TtlWithoutOwner == 0) MarkDepleted(d);
@@ -35,9 +41,23 @@ public sealed partial class ResourceSystem
         else d.DepletedTicks++;
     }
 
+    RuleSlot<IDepositGrowthRule>? growthRule;
+
+    RuleSlot<IDepositGrowthRule> GrowthRule => growthRule ??= World.Rules.Slot<IDepositGrowthRule>();
+
+    // a layered resources.depositGrowth's answer for the deposit, checked: finite, the growth's sign kept
+    static float NextGrowth(RuleSlot<IDepositGrowthRule> rule, Deposit d, DepositDef def)
+    {
+        float next = rule.Top.Next(new DepositGrowthQuery(d, def, d.Growth));
+        if (!float.IsFinite(next) || (next < 0f) != (d.Growth < 0f))
+            throw new InvalidOperationException($"resources.depositGrowth answered {next} for deposit {d.Id} at {d.Cell} (growth {d.Growth}): it must be finite and keep the growth's sign");
+        return next;
+    }
+
     /// <summary>
     /// <c>Deposit::MarkDepleted</c> S 00542de0: the removal counter starts at 1; a deposit the scene knows (growth ≥ 0) is
     /// announced as disappearing (<see cref="DepositDepleted"/>).
+    /// <c>[decision: closed — the countdown's end; a mod depletes a deposit through SetDepositTtl, which puts it on the active list]</c>
     /// </summary>
     void MarkDepleted(Deposit d)
     {
@@ -49,7 +69,8 @@ public sealed partial class ResourceSystem
     /// <c>NResources::System::RemoveResource</c> S 0053f2a0: out of the active list (its first occurrence) and the vector, the
     /// deposit destroyed, out of the id index, the construction flags around its cell invalidated.
     /// </summary>
-    void RemoveDeposit(Deposit d, RemoveReason reason)
+    [ModApi(Since = "0.4")]
+    public void RemoveDeposit(Deposit d, RemoveReason reason)
     {
         active.Remove(d);
         deposits.Remove(d);
@@ -62,6 +83,7 @@ public sealed partial class ResourceSystem
     /// <summary>
     /// <c>Deposit::dtor</c> S 005430a0: object layer 3, grid bit 0x80 and, for a blocking type, bit 0x1 of its cell cleared; the
     /// "deposit removed" event for a deposit the scene knows (growth ≥ 0); the reserving building unlinked.
+    /// <c>[decision: closed — a step of RemoveDeposit, which takes the deposit out of every list first]</c>
     /// </summary>
     void Destroy(Deposit d, RemoveReason reason)
     {
@@ -81,7 +103,10 @@ public sealed partial class ResourceSystem
         }
     }
 
-    // the two constructors' common part (S 005432d0, S 00542f80): a new id, the type's time-to-live, layer 3 and the bits
+    /// <summary>
+    /// The two constructors' common part (S 005432d0, S 00542f80): a new id, the type's time-to-live.
+    /// <c>[decision: closed — a step of CreateDeposit and AddDepositFull, the operations that place a deposit]</c>
+    /// </summary>
     Deposit NewDeposit(RegistryEntry type, MapPos cell)
     {
         var d = new Deposit { Type = type, TypeId = type.Id, Cell = cell };
@@ -142,6 +167,7 @@ public sealed partial class ResourceSystem
 
     /// <summary>
     /// <c>Deposit::SetAmountFull</c> S 00542dc0: growth 1 and "deposit shown".
+    /// <c>[decision: closed — a step of the creation, which announces the deposit once; its growth is resources.depositGrowth]</c>
     /// </summary>
     void SetAmountFull(Deposit d, AddReason reason)
     {
@@ -151,6 +177,7 @@ public sealed partial class ResourceSystem
 
     /// <summary>
     /// <c>Deposit::ResetAmountFromProperty</c> S 00542da0: growth = the type's start size and "deposit shown".
+    /// <c>[decision: closed — a step of the creation from a script and of Sow, which announce the deposit once]</c>
     /// </summary>
     void ResetAmountFromProperty(Deposit d)
     {
@@ -210,6 +237,7 @@ public sealed partial class ResourceSystem
     /// <see cref="SetCellPattern(MapPos, int)"/>, but no announcement and no construction invalidation; a changed cell only grows
     /// the modifier's cell dirty rectangle (<c>MapRect::ExpandToPoint</c> S 00676550 on +0x2c), which
     /// <see cref="ExchangePatternInRect"/> flushes.
+    /// <c>[decision: closed — a step of ExchangePatternInRect, which flushes the dirty rectangle]</c>
     /// </summary>
     void SetCellPatternDeferred(MapPos cell, int pattern, ref GridRect dirty)
     {
@@ -274,6 +302,7 @@ public sealed partial class ResourceSystem
     /// <summary>
     /// The common part of both <c>SetCellPattern</c> paths (S 00674360): false when the cell already has the pattern; else the
     /// bits refreshed and the pattern stored.
+    /// <c>[decision: closed — a step of SetCellPattern and ExchangePatternInRect, which announce the change]</c>
     /// </summary>
     bool ApplyCellPattern(MapPos cell, int pattern)
     {

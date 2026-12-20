@@ -8,7 +8,7 @@ namespace Core.Game.Settlers;
 /// part of the state hash, in one place; the base's are <see cref="Settler"/>'s (Settler.Store.cs).
 /// </para>
 /// </remarks>
-public sealed partial class Specialist
+public partial class Specialist
 {
     /// <summary>
     /// <c>Specialist::Store</c> S 0065eb20: the tag <c>SettlersSpecialist</c> v0, <c>MoveToWorkingPlace</c> and
@@ -17,6 +17,7 @@ public sealed partial class Specialist
     internal override void SaveRecord(SaveWriter w)
     {
         WriteClassRecord(w);
+        SaveDerived(w, typeof(Specialist));
         SaveBase(w);
     }
 
@@ -36,6 +37,7 @@ public sealed partial class Specialist
         TargetFlag = r.Unique();
         Movies ??= new SpecialistMovies(this);
         Movies.GoDigging.Load(r);
+        LoadDerived(r, load, typeof(Specialist));
         LoadBase(r);
     }
 
@@ -51,6 +53,7 @@ public sealed partial class Specialist
     public override void WriteUntagged(ChecksumWriter w)
     {
         w.Record(this, static (s, scholar) => scholar.WriteClassRecord(s));
+        WriteDerivedChecksum(w, typeof(Specialist));
         WriteBaseUntagged(w);
     }
 }

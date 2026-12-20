@@ -77,6 +77,7 @@ public sealed partial class TransportSystem : SimSystem
         chooser = Named<IPackageChooser>(TransportNames.PackageChooserRegistry, TransportNames.ChoosePackage);
         streetCarrier = Named<ICarrierBehaviour>(TransportNames.CarrierBehaviourRegistry, TransportNames.StreetCarrier);
         returnDepot = Named<IReturnDepot>(TransportNames.ReturnDepotRegistry, TransportNames.ReturnDepot);
+        goodsOrders = Named<IGoodsOrders>(TransportNames.GoodsOrdersRegistry, TransportNames.GoodsOrders);
     }
 
     IVillageSacrifices? sacrifices;
@@ -85,6 +86,7 @@ public sealed partial class TransportSystem : SimSystem
     IPackageChooser chooser = null!;
     ICarrierBehaviour streetCarrier = null!;
     IReturnDepot returnDepot = null!;
+    IGoodsOrders goodsOrders = null!;
 
     /// <summary>
     /// The match's flag admission, <see cref="TransportNames.FlagAdmission"/>.
@@ -110,6 +112,12 @@ public sealed partial class TransportSystem : SimSystem
     /// The match's return-depot choice, <see cref="TransportNames.ReturnDepot"/>.
     /// </summary>
     public IReturnDepot ReturnDepot => returnDepot;
+
+    /// <summary>
+    /// The match's goods orders, <see cref="TransportNames.GoodsOrders"/>: the need dispatcher's choices.
+    /// </summary>
+    [ModApi(Since = "0.4")]
+    public IGoodsOrders GoodsOrders => goodsOrders;
 
     T Named<T>(string registry, string name) where T : class =>
         World.Named.TryGet<T>(registry, name, out var implementation) ? implementation

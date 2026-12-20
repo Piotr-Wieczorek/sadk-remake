@@ -288,10 +288,12 @@ public sealed class RuleLayerTests
         "players.lowStock=core.game:Core.Game.CoreGameLowStock",
         "players.startLevel=core.game:Core.Game.CoreGameStartLevel",
         "production.productAmount=core.game:Core.Game.Rules.CoreGameProductAmount>rulelayers:RuleLayers.DoubleHarvest",
+        "resources.depositGrowth=core.game:Core.Game.Entities.CoreGameDepositGrowth",
         "sacrifice.abort=core.game:Core.Game.Sacrifices.CoreGameSacrificeAbort",
         "sacrifice.order=core.game:Core.Game.Sacrifices.CoreGameSacrificeOrder",
         "sacrifice.research=core.game:Core.Game.Sacrifices.CoreGameSacrificeResearch",
         "sacrifice.start=core.game:Core.Game.Sacrifices.CoreGameSacrificeStart",
+        "settlers.home=core.game:Core.Game.Settlers.CoreGameSettlerHome",
         "terrain.walk=core.game:Core.Game.Map.CoreGameTerrainWalk",
         "transport.flagOverflow=core.game:Core.Game.Transport.OriginalFlagOverflow>antistall:AntiStallMod.OneOverflowPlace",
         "transport.groupMembership=core.game:Core.Game.Rules.CoreGameGroupMembership",
@@ -299,5 +301,7 @@ public sealed class RuleLayerTests
         "village.levelPlot=core.game:Core.Game.Village.CoreGameLevelPlot",
         "village.placeBuilding=core.game:Core.Game.Village.CoreGamePlaceBuilding",
         "village.upgradeTarget=core.game:Core.Game.Village.CoreGameUpgradeTarget",
+        "work.area=core.game:Core.Game.Work.CoreGameWorkArea",
+        "work.restTime=core.game:Core.Game.Work.CoreGameRestTime",
     };
 }

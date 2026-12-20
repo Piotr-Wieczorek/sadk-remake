@@ -183,7 +183,7 @@ public class GameConfigDef : Def
 public class GathererLimitsSection : DefSection
 {
     int digSearchRadius = 5, digsPerStart = 10, foundResourceMessageDistance = 7, fellingTtlMargin = 5, plantingCandidates = 11;
-    int plantingOverreach = 4;
+    int plantingOverreach = 4, depletedRemovalTicks = 20;
     float digDuration = 80.0f;
 
     /// <summary>
@@ -225,8 +225,15 @@ public class GathererLimitsSection : DefSection
     /// </summary>
     public int PlantingOverreach { get => plantingOverreach; set => Set(ref plantingOverreach, value); }
 
+    /// <summary>
+    /// The resource system's update of a depleted deposit (a felled forest, a used-up stone) at which it is removed
+    /// (<c>NResources::System::Update</c> S 00540340 compares <c>depletedTicks</c> with 20); default 20, at least 1.
+    /// </summary>
+    public int DepletedRemovalTicks { get => depletedRemovalTicks; set => Set(ref depletedRemovalTicks, value); }
+
     internal void Check(ValidationContext ctx)
     {
+        if (DepletedRemovalTicks < 1) ctx.Error($"Gatherers.DepletedRemovalTicks is {DepletedRemovalTicks}: it must be 1 or more");
         foreach (var (name, value) in new[] { (nameof(DigSearchRadius), DigSearchRadius), (nameof(DigsPerStart), DigsPerStart),
             (nameof(FoundResourceMessageDistance), FoundResourceMessageDistance), (nameof(PlantingCandidates), PlantingCandidates),
             (nameof(PlantingOverreach), PlantingOverreach) })
@@ -242,7 +249,7 @@ public class GathererLimitsSection : DefSection
 [ModApi(Since = "0.4")]
 public class SettlerLimitsSection : DefSection
 {
-    int strayRetries = 0x1a, strayDamage = 1;
+    int strayRetries = 0x1a, strayDamage = 1, carrierLookPeriod = 20, carrierRetryPeriod = 10, carrierSwapPeriod = 200;
 
     /// <summary>
     /// The strays a settler without a home makes before it gives up (<c>LeaveMap</c> S 00776bd0, step 0x19: <c>CMP 0x1a</c>);
@@ -255,9 +262,30 @@ public class SettlerLimitsSection : DefSection
     /// </summary>
     public int StrayDamage { get => strayDamage; set => Set(ref strayDamage, value); }
 
+    /// <summary>
+    /// The phase period of a waiting street carrier's look for a package at his working position (<c>WaitForPackage::Update</c>
+    /// S 0077ac50: <c>(tick + id) mod 20</c>, <c>PhaseSchedule</c>); default 20, at least 1.
+    /// </summary>
+    public int CarrierLookPeriod { get => carrierLookPeriod; set => Set(ref carrierLookPeriod, value); }
+
+    /// <summary>
+    /// The phase period of a carrier's flag test again when the flag he carries to was full (<c>GoToPackageTarget::Update</c>
+    /// S 0077a2f0, step 0x14: every 10th tick of his phase); default 10, at least 1.
+    /// </summary>
+    public int CarrierRetryPeriod { get => carrierRetryPeriod; set => Set(ref carrierRetryPeriod, value); }
+
+    /// <summary>
+    /// The phase period of the street swap after a failed flag test (<c>GoToPackageTarget::Update</c> S 0077a2f0: every 200th
+    /// tick of his phase); default 200, at least 1.
+    /// </summary>
+    public int CarrierSwapPeriod { get => carrierSwapPeriod; set => Set(ref carrierSwapPeriod, value); }
+
     internal void Check(ValidationContext ctx)
     {
         if (StrayRetries < 0) ctx.Error($"Settlers.StrayRetries is {StrayRetries}: it must be 0 or more");
+        foreach (var (name, value) in new[] { (nameof(CarrierLookPeriod), CarrierLookPeriod), (nameof(CarrierRetryPeriod), CarrierRetryPeriod),
+            (nameof(CarrierSwapPeriod), CarrierSwapPeriod) })
+            if (value < 1) ctx.Error($"Settlers.{name} is {value}: it must be 1 or more");
     }
 }
 

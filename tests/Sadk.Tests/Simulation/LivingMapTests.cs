@@ -63,8 +63,8 @@ public sealed class LivingMapTests
         return m;
     }
 
-    static World Flat(PropertiesHarness types, S2mMap? map = null) =>
-        new(MatchKit.Catalog(), new MatchSetup
+    static World Flat(PropertiesHarness types, S2mMap? map = null, params Type[] mod) =>
+        new(mod.Length == 0 ? MatchKit.Catalog() : MatchKit.Catalog(SimulationSource.Of("test", mod)), new MatchSetup
         {
             Map = new MapRef("maps/flat.sadkmap", ""),
             Slots = Enumerable.Range(0, 8).Select(i => new MatchSlot(Colour: i)).ToArray(),
@@ -154,6 +154,63 @@ public sealed class LivingMapTests
         Assert.Contains(world.TakeEvents(), e => e is EntityRemoved r && r.Id == field.Id);
         Assert.False(map.HasBits(new MapPos(4, 4), GridBits.Deposit));
         Assert.Equal(EntityId.None, map.ObjectAt(new MapPos(4, 4), CellLayer.Deposit));
+    }
+
+    /// <summary>
+    /// <c>resources.depositGrowth</c> (<see cref="IDepositGrowthRule"/>): a layer that halves the growth grows the tree by half
+    /// the type's speed per update, and the growth the screen extrapolates (<see cref="ResourceSystem.PerTickOf"/>) is the
+    /// layer's; an answer that hides a known deposit is refused.
+    /// </summary>
+    [Fact]
+    public void ADepositsGrowthIsTheRulesWhileAModLayersIt()
+    {
+        var types = Types();
+        var world = Flat(types, null, typeof(SimTestTypes.HalvedGrowth));
+        var resources = world.System<ResourceSystem>();
+        var tree = resources.CreateDepositFromScript(Entry(types, "deposit", 0x11), new MapPos(5, 5), full: false)!;
+        float expected = 0.1f + (0.0009f + 0.1f - 0.1f) / 2;
+        Assert.Equal(expected - 0.1f, resources.PerTickOf(tree).Growth);
+        Tick(world);
+        Assert.Equal(expected, tree.Growth);
+        var grown = Flat(types, null);
+        var plain = grown.System<ResourceSystem>().CreateDepositFromScript(Entry(types, "deposit", 0x11), new MapPos(5, 5), full: false)!;
+        Tick(grown);
+        Assert.True(plain.Growth > tree.Growth);
+
+        var refused = Flat(types, null, typeof(SimTestTypes.HiddenGrowth));
+        refused.System<ResourceSystem>().CreateDepositFromScript(Entry(types, "deposit", 0x11), new MapPos(5, 5), full: false);
+        Assert.Throws<InvalidOperationException>(() => Tick(refused));
+    }
+
+    /// <summary>
+    /// The removal's update is data (<see cref="GathererLimitsSection.DepletedRemovalTicks"/>, the executable's 20 at
+    /// S 00540340): at 5 a depleted field is removed on the update its counter reaches 5.
+    /// </summary>
+    [Fact]
+    public void ADepletedDepositIsRemovedAtTheConfiguredUpdate()
+    {
+        var types = Types();
+        types.Call("cfg_setSettlerSpeed", 0.058);
+        types.Get<GameConfigDef>(BaseKinds.Config, BaseKinds.GameConfigKey).Gatherers.DepletedRemovalTicks = 5;
+        var world = Flat(types);
+        var resources = world.System<ResourceSystem>();
+        var field = resources.CreateDeposit(Entry(types, "deposit", 0x12), new MapPos(4, 4), full: true);
+        resources.SetDepositTtl(field, 1);
+        Tick(world);
+        Assert.Equal(1, field.DepletedTicks);
+        Tick(world, 3);
+        Assert.Equal(4, field.DepletedTicks);
+        Assert.NotNull(resources.DepositById(field.Id));
+        Tick(world);
+        Assert.Null(resources.DepositById(field.Id));
+        // a mod removes a deposit by the transition (open since 0.4): out of the lists, the cell cleared, announced
+        var tree = resources.CreateDeposit(Entry(types, "deposit", 0x11), new MapPos(6, 6), full: true);
+        world.TakeEvents();
+        resources.RemoveDeposit(tree, RemoveReason.Removed);
+        Assert.Null(resources.DepositById(tree.Id));
+        Assert.DoesNotContain(tree, resources.Deposits);
+        Assert.Equal(EntityId.None, world.System<MapSystem>().ObjectAt(new MapPos(6, 6), CellLayer.Deposit));
+        Assert.Contains(world.TakeEvents(), e => e is EntityRemoved r && r.Id == tree.Id);
     }
 
     /// <summary>

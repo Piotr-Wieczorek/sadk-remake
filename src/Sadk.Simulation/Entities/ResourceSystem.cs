@@ -55,7 +55,8 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     FloodFill? flood;
 
     /// <summary>
-    /// The update at which a depleted deposit is removed (S 00540340 compares <c>depletedTicks</c> with 20).
+    /// The executable's update at which a depleted deposit is removed (S 00540340 compares <c>depletedTicks</c> with 20), the
+    /// default of <see cref="GathererLimitsSection.DepletedRemovalTicks"/>; the world removes at its configuration's value.
     /// </summary>
     public static int RemovalTicks => 20;
 
@@ -207,11 +208,12 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     public override void Update()
     {
         removal.Clear();
+        int removalTicks = Config.Gatherers.DepletedRemovalTicks;
         for (int i = 0; i < active.Count;)
         {
             var d = active[i];
             UpdateDeposit(d);
-            if (d.DepletedTicks == RemovalTicks) removal.Add(d);
+            if (d.DepletedTicks == removalTicks) removal.Add(d);
             else if (d.NeedsUpdate) i++;
             else active.RemoveAt(i);
         }
@@ -246,6 +248,7 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     /// <c>NResources::System::Load</c> S 00540fd0 (read 2026-10-16): the deposits in file order into the vector and the id
     /// index, each active iff depleting, growing or counting down; the animals into the id map; the density grid made
     /// empty; the roam values; the tree set.
+    /// <c>[decision: closed — the system's load from the map, which the world runs when it is built]</c>
     /// </summary>
     void Load(WorldBuild build)
     {
@@ -303,6 +306,7 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     /// then every animal in ascending id order (<c>Animal::PostLoad</c> S 00541bf0: registered on its cell, its time stamp
     /// clamped to the tick counter read as unsigned over 10, so not at the map's tick −1, the "animal added" event; then
     /// counted in its home block).
+    /// <c>[decision: closed — the system's step after a load, which the world runs]</c>
     /// </summary>
     void PostLoad()
     {

@@ -2,7 +2,7 @@ using Core.Game.Work;
 
 namespace Core.Game.Settlers;
 
-public sealed partial class Worker
+public partial class Worker
 {
     /// <summary>
     /// The job a step-built work behaviour runs (<see cref="StepBehaviour"/>, docs/remake/mods.md §14.1), null without one:

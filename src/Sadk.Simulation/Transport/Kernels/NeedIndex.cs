@@ -4,8 +4,10 @@ namespace Core.Game.Transport.Kernels;
 
 /// <summary>
 /// One bucket entry of the open-need index (0x18 bytes: the needs at +4/+8, the good at +0x10, the category at +0x14):
-/// the open needs of one good in one category of one player, in insertion order.
+/// the open needs of one good in one category of one player, in insertion order. A view for mods
+/// (<see cref="IGoodsOrders.SelectNeed"/>): the index changes it.
 /// </summary>
+[Sadk.Engine.ModApi(Since = "0.4")]
 public sealed class NeedBucket<TNeed> where TNeed : class
 {
     internal readonly List<TNeed> needs = new();

@@ -242,6 +242,7 @@ public sealed partial class TransportSystem : IEntityProvider, IPackageRouting<P
     /// <summary>
     /// <c>TransportTarget::Set</c> S 0064edb0: <c>hasTarget = 1</c>, <c>hasNextWaypoint = 0</c>, the waypoint and the cache
     /// cleared; no search yet.
+    /// <c>[decision: closed — one side of a link: AssignToNeed and the return building's assignment set both]</c>
     /// </summary>
     internal void SetTarget(Package p, Building? building, EntityId ship)
     {
@@ -253,6 +254,7 @@ public sealed partial class TransportSystem : IEntityProvider, IPackageRouting<P
 
     /// <summary>
     /// The target cleared (S 0064eee0): <c>hasTarget = 0</c>, the cache cleared, the waypoint left as it is.
+    /// <c>[decision: closed — one side of a link: ReleaseAssignedPackage and the return building's release clear both]</c>
     /// </summary>
     internal void ClearTarget(Package p)
     {

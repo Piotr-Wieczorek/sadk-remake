@@ -1228,6 +1228,50 @@ Release note: the soldier kinds are an open kind: a mod adds one (`ISoldierKind`
 table in the military config, trains it (`Garrisons.SpawnSoldier(b, kind, level)`), sets a building to it
 (`Building.ChangeSoldierKind`), and the base game garrisons it, sends it to attack and fights with it; a soldier good names
 its kind by number (`<Soldier Kind="…"/>`).
+**The settlers' and the work's decisions open** (api-28 of the mod API review, docs/remake/mod-api.md; source compatible:
+every line removed is still there for a mod's code, and no shipped mod changed).
+
+- `protected virtual System.Void Core.Game.Settlers.NamedSettler.SaveOwn(Sadk.Engine.Simulation.SaveWriter w)`,
+  `protected virtual System.Void Core.Game.Settlers.NamedSettler.LoadOwn(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)` and
+  `protected virtual System.Void Core.Game.Settlers.NamedSettler.WriteOwnChecksum(Sadk.Engine.Simulation.ChecksumWriter w)` are declared on `Settler`: a
+  `NamedSettler` overrides them as before (source and binary compatible), and a class derived from one of the base game's
+  classes overrides the same three.
+- `type sealed class Core.Game.Settlers.Npc : Core.Game.Settlers.Settler, Core.Game.Settlers.Kernels.IListedSettler, Sadk.Engine.Simulation.IActionTimerView, Sadk.Engine.Simulation.IEntityView, Sadk.Engine.Simulation.ISettlerView`
+  and `type sealed class Core.Game.Settlers.Soldier : Core.Game.Settlers.Settler, Core.Game.Settlers.Kernels.IListedSettler, Sadk.Engine.Simulation.IActionTimerView, Sadk.Engine.Simulation.IEntityView, Sadk.Engine.Simulation.ISettlerView, Sadk.Engine.Simulation.ISoldierView`
+  are `type class`: no longer sealed, nor are `Worker`, `Carrier`, `Constructor` and `Specialist`, which are marked from
+  0.4.0 on: each has a constructor
+  `protected X(SettlerInit init)` for a mod's class under a settler class name (`ISettlerClass`); a derived class's
+  `[Saved]` members and own bytes go in a block after its base class's record, which the base game's classes leave out, so
+  their saves are unchanged.
+- Unmarked, changed: the twelve base work behaviours (`ForestingWork` … `SacrificeWork`) are no longer sealed and are
+  marked with `GatheringWork` and `ProductionWork` (their template steps `protected`); `StepBehaviour`'s `ActTicks`,
+  `ProductivityEvents`, `StartWalk`, `AtHome`, `DropCarried` and `Produce` are public.
+- Marked from 0.4.0 on: `WorkBehaviourLayer`; the step library's steps as step kinds (`LibrarySteps`, `LibraryStep`,
+  `CoreGameFindStep` … `CoreGameProduceStep` under `JobStepKinds.Find` … `JobStepKinds.Take`, `JobStepKindSet`,
+  `VillageSystem.StepKinds`); the piece registry `work.targetQuery` (`ITargetQueryKind`, `TargetQueryNames`,
+  `CoreGameShoreQuery`, `TargetQueries.Named`); the rules `work.area` (`IWorkAreaRule`, `WorkAreaQuery`, `WorkArea`,
+  `WorkSearch`, `CoreGameWorkArea`), `work.restTime` (`IRestTimeRule`, `RestTimeQuery`, `CoreGameRestTime`) through
+  `WorkAreas` (`VillageSystem.WorkAreas`), and `settlers.home` (`ISettlerHomeRule`, `SettlerHomeQuery`, `HomeSearchSite`,
+  `CoreGameSettlerHome`, `SettlerSystem.FindHome`), and `resources.depositGrowth` (`IDepositGrowthRule`,
+  `DepositGrowthQuery`, `CoreGameDepositGrowth`); the piece registry `transport.goodsOrders` (`IGoodsOrders`,
+  `GoodsOrderContext`, `GoodsOrderService`, `TransportNames.GoodsOrders`, `TransportSystem.GoodsOrders` and the originals
+  `SelectNeedOriginal`, `HasFreePackageInNetwork`, `FindNearestFreePackage`, `PrefersPackageOriginal`) with `NeedGood` and
+  `NeedBucket` as views, and `TransportSystem.AssignToNeed` (a package given to a need, both sides of the link; `Package`'s
+  doc names each member's role), `ResourceSystem.RemoveDeposit` (a deposit removed by the transition, with its reason); the
+  data fields `GathererLimitsSection.DepletedRemovalTicks` and
+  `SettlerLimitsSection.CarrierLookPeriod`, `.CarrierRetryPeriod`, `.CarrierSwapPeriod`.
+- Unmarked, removed: `WaitForPackage.LookPeriod`, `GoToPackageTarget.RetryPeriod` and `GoToPackageTarget.SwapPeriod` (the
+  street carriers' periods) are data, `GameConfigDef.Settlers.CarrierLookPeriod`, `.CarrierRetryPeriod` and
+  `.CarrierSwapPeriod` (the executable's 20, 10 and 200 as defaults); `ResourceSystem.RemovalTicks` stays the executable's
+  20, and the world removes a depleted deposit at `GameConfigDef.Gatherers.DepletedRemovalTicks`.
+- Behaviour, no line changed: a step list refuses a library step written by its piece's name (`<Use name="work.step.act"/>`);
+  it is written as its element.
+
+Release note: a mod replaces or wraps a step of the step library for every job, adds a query of `<Find/>` by its name, wraps
+a base work behaviour or derives from one, moves a workplace's search area or a worker's rest, decides which building a
+settler goes home to, how a deposit grows, when a depleted one is removed and how often a carrier looks again, which need
+of a good the transport serves first and from where, and derives a settler class from the base game's worker, carrier, builder, scholar, figure or soldier.
+
 **The conversion's kinds and a mod's raw files** (docs/remake/assets.md §4.2, §5.2; additions to the marked surface, no
 marked line changed: `Sadk.Convert` carried no marks before 0.4).
 

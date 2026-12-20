@@ -12,7 +12,6 @@ BuilderProfession: Core.Game.Logic.Stock
 BuilderProfession: Core.Game.Logic.Stock.AddList
 BuilderProfession: Core.Game.Logic.Stock.HasAll
 BuilderProfession: Core.Game.Logic.Stock.RemoveList
-BuilderProfession: Core.Game.Settlers.Constructor.Site
 BuilderProfession: Core.Game.Transport.Kernels.FlagStacks`1.IsFullForGood
 BuilderProfession: Core.Game.Village.Kernels.RemovalSpill
 BuilderProfession: Core.Game.Village.Kernels.RemovalSpill.Spill

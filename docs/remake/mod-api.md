@@ -704,8 +704,9 @@ state.
   the main thread's copy, the differential test. core.game has three of them (`SettlerRenderInputs`,
   `BuildingRenderInputs`, `ShipRenderInputs`); no shipped mod has one.
 - `ISettlerWorkView` answers by type tests on the settler's class (`Sadk.Simulation/Settlers/SettlerSystem.WorkViews.cs`:
-  `is Worker`, `is Constructor`, `is Carrier`, a switch in `RenderInputsOf`): a mod's settler class (a `NamedSettler`) gets
-  no work target, site or street in its render inputs, since the three classes are sealed and it cannot be one of them.
+  `is Worker`, `is Constructor`, `is Carrier`, a switch in `RenderInputsOf`): a mod's settler class derived from one of the
+  three (open since 0.4.0) gets theirs; one derived from `NamedSettler` gets no work target, site or street in its render
+  inputs.
 - The two rules' queries with concrete classes (M2): `BuilderFinishedQuery` is no pure rule (it acts on the builder) and
   belongs to a piece; `AiAttackQuery` carries a `Building` where an id and the view would do.
 
@@ -921,8 +922,8 @@ Sizes: S an hour, M a day, L several days, XL a round. The dependencies are thos
 | api-25 | E | HUD services, in-game menu, typed commands | M | api-12 | done |
 | api-26 | E | one layout interpreter: global widget kinds, open widgets, theme data | L | api-11 | done: every kind global, `IUiWidget` open, `action="intent"`, fonts and button styles as registries (M12); left: the theme data as a document, three original kinds unported (M12 [TODO]) |
 | api-27 | F | operations and events sweep | XL | api-3, api-4 | open |
-| api-28 | F | settlers | L | api-5, api-6 | open (with §5.8 question 5) |
-| api-29 | F | village and economy | XL | api-5, api-16 | partly: the production cycle per building type (`ProductionSection.Cycle`, the barracks' `village.training`), the sacrifice checks as rules, `village.upgradeTarget`, `PlaceOptions`; the closed ports' sweep begun (the format, the placement's steps); not built: `transport.goodsOrders` (the transport's lane), the rest of the sweep |
+| api-28 | F | settlers | L | api-5, api-6 | partly (with §5.8 question 5 open; the leftovers in docs/known-bugs.md, "what api-28 leaves": the services by slot, the working mode read beside the traits, the closed ports of `Settlers/**`): the step library's steps as step kinds (`work.step.*`, `LibrarySteps`) and its queries as the piece registry `work.targetQuery` (E10); work behaviours on the layer base (`WorkBehaviourLayer`), the base game's unsealed (E5); `work.area` over the original's five searches and `work.restTime` (E6); the rule `settlers.home` over the settler code's five home searches; the six settler classes open, a derived class's state saved in a block after its base's; `resources.depositGrowth` (E7) and the carriers' periods and the deposit removal as data; `Package`'s state by P14 role (`AssignToNeed` opened); the resource system's closed ports opened or closed with a reason |
+| api-29 | F | village and economy | XL | api-5, api-16 | partly: the production cycle per building type (`ProductionSection.Cycle`, the barracks' `village.training`), the sacrifice checks as rules, `village.upgradeTarget`, `PlaceOptions`; the closed ports' sweep begun (the format, the placement's steps); `transport.goodsOrders` built in api-28's lane (`IGoodsOrders`, `GoodsOrderService`, E1); not built: the rest of the sweep |
 | api-30 | F | military and navy | XL | api-18, api-14 | partly: `military.fight` (`FightTactics`: target kind, score, group plan, cells, leaving, conquest; `Retreat`, `LinkToFight`), `military.attack` (`AttackPolicy`: target state, availability, who provides, who goes), `military.catapult` (`CatapultPolicy`: target, candidates, choice, hit; event `BuildingHit`), `military.soldierJobs` (`SoldierStateMachine`: a handler per state, mod states, the match's state table), the rule `military.regeneration`, `navy.seaStreet` (`SeaStreet`), the rule `navy.shipCapacity`, `Fight` and `Ship` state by P14 role (their links and transitions public); the menu's path cache out of the state hash; left (known-bugs.md "The military and the navy: what api-30 leaves"): the remaining closed ports of `Military/**`, `Navy/**` and `Victory/**`, the base game's look of the new events and states |
 | api-31 | F | world, transport and routing | L | api-17, api-13 | done: `net.routing` (the street net's searches over a struct provider), `terrain.walk` (one table per world), the animals' behaviour piece, `map.siteTest`, `map.cellOwner`, `map.resourceConsume`, the flag's and street's state by role, the files' suppression lines gone; left in other areas' files: docs/known-bugs.md |
 | api-32 | F | computer players | XL | api-3, api-19 | partly: the bundled base tasks as named steps with the profile's periods (`AiTaskNames.StepsOf`, `AiPlayer.RunSteps`, a profile's task after a step); `ai.siteScore`, `ai.streetKind`; `ai.buildingRole` and good roles by name; the upgrade target by `village.upgradeTarget`, the site search's bound by the world's walking table; left: order owners by name, `ai.profile`, A5–A8, the AI's constants, the sweep (`docs/known-bugs.md` "Computer players: what api-32 left") |
@@ -959,11 +960,14 @@ What each open gap changes (the review's findings, in short; the files are those
   defaults and addresses.
 - **api-27** `Sadk.Simulation/**`: M6 across core.game by P14 role; M5's missing moments.
 - **api-28** `Work/*.cs`, `Settlers/*.cs`, `Entities/ResourceSystem*.cs`: the built-in job steps registered as job step
-  kinds; a `work.targetQuery` registry; work behaviours on the layer base, the core ones unsealed, their traits declared
-  once; the gatherers' rules keeping the single draw; `settlers.home`; the settler classes unsealed; the services by slot
-  (M2).
+  kinds [implemented, 0.4.0: `work.step.find` … `work.step.take`, `LibrarySteps`, resolved per world in `JobStepKindSet`]; a
+  `work.targetQuery` registry [implemented, 0.4.0: `ITargetQueryKind`, `work.query.shore`]; work behaviours on the layer base,
+  the core ones unsealed [implemented, 0.4.0: `WorkBehaviourLayer`, the twelve base classes open with their template steps
+  protected], their traits declared once; the gatherers' rules keeping the single draw [implemented, 0.4.0: `work.area` (`IWorkAreaRule`, `WorkSearch`) asked before the search, `work.restTime`, through `WorkAreas`]; `settlers.home` [implemented, 0.4.0: a rule (`ISettlerHomeRule`, `HomeSearchSite`, `SettlerSystem.FindHome`)]; the settler classes
+  unsealed [implemented, 0.4.0: `Worker`, `Carrier`, `Constructor`, `Specialist`, `Npc`, `Soldier` with a `protected X(SettlerInit)` constructor; `SaveOwn`, `LoadOwn`, `WriteOwnChecksum` on `Settler`]; the services by slot (M2).
 - **api-29** `Village/**`, `Transport/TransportSystem.Needs.cs`, `Sacrifices/*.cs`: `transport.goodsOrders` beside
-  `village.orders`; production per definition (`village.training` for barracks) [implemented: `ProductionSection.Cycle`,
+  `village.orders` [implemented, 0.4.0: `IGoodsOrders` (`SelectNeed`, `HasFreePackage`, `FindFreePackage`, `FindSupplier`,
+  `PreferPackage`), `GoodsOrderService`, `NeedGood` and `NeedBucket` as views]; production per definition (`village.training` for barracks) [implemented: `ProductionSection.Cycle`,
   `VillageSystem.CycleOf`, `TrainingCycle`]; sacrifice checks as rules [implemented: `sacrifice.order`, `sacrifice.start`,
   `sacrifice.abort`, `sacrifice.research`]; `village.upgradeTargets` [implemented as `village.upgradeTarget`: the command
   names no target, so a building has one, the rule's answer]; `PlaceOptions` [implemented: `VillageSystem.PlaceBuilding(owner,

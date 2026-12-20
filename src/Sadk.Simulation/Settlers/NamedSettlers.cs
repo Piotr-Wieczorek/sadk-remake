@@ -192,8 +192,8 @@ public sealed class NpcClass : ISettlerClass
 /// <see cref="Act"/> (the action timer, <see cref="IsActing"/> while it runs), <see cref="GoHome"/> (to the nearest depot,
 /// where it enters and is gone), <see cref="Settler.Kill"/>.</item>
 /// <item>Its state: <see cref="SavedAttribute"/> members are saved with the settler, loaded and in the lockstep checksum
-/// and the state hash (<see cref="SavedFields"/>); <see cref="SaveOwn"/>, <see cref="LoadOwn"/> and
-/// <see cref="WriteOwnChecksum"/> add bytes of your own (a movie's steps).</item>
+/// and the state hash (<see cref="SavedFields"/>); <see cref="Settler.SaveOwn"/>, <see cref="Settler.LoadOwn"/> and
+/// <see cref="Settler.WriteOwnChecksum"/> add bytes of your own (a movie's steps).</item>
 /// </list>
 /// <code><![CDATA[
 /// public sealed class Herald(SettlerInit init) : NamedSettler(init)
@@ -290,22 +290,7 @@ public abstract class NamedSettler : Settler
     internal sealed override void DestroyClass() => Destroyed();
 
     /// <summary>
-    /// Bytes of your own after the <see cref="SavedAttribute"/> members (a movie's steps); read them in <see cref="LoadOwn"/>.
-    /// </summary>
-    protected virtual void SaveOwn(SaveWriter w) { }
-
-    /// <summary>
-    /// Reads what <see cref="SaveOwn"/> wrote.
-    /// </summary>
-    protected virtual void LoadOwn(SaveReader r, SaveLoad load) { }
-
-    /// <summary>
-    /// Bytes of your own in the checksum, after the <see cref="SavedAttribute"/> members.
-    /// </summary>
-    protected virtual void WriteOwnChecksum(ChecksumWriter w) { }
-
-    /// <summary>
-    /// The record: the tag <c>Settlers Named</c> v0, a block with the saved members and <see cref="SaveOwn"/>, then the base
+    /// The record: the tag <c>Settlers Named</c> v0, a block with the saved members and <see cref="Settler.SaveOwn"/>, then the base
     /// record (<c>Settler::Store</c> S 00656a20).
     /// </summary>
     internal sealed override void SaveRecord(SaveWriter w)
@@ -330,7 +315,7 @@ public abstract class NamedSettler : Settler
     }
 
     /// <summary>
-    /// The checksum record: the saved members, <see cref="WriteOwnChecksum"/>, then the base's
+    /// The checksum record: the saved members, <see cref="Settler.WriteOwnChecksum"/>, then the base's
     /// (<c>Settler::StoreUntagged</c> S 00656b90).
     /// </summary>
     public sealed override void WriteUntagged(ChecksumWriter w)

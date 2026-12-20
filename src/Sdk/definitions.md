@@ -817,6 +817,7 @@ The gatherers' constants of the executable (settlers-jobs.md; docs/remake/mod-ap
 | `FellingTtlMargin` | whole number | `5` | The ticks a felled tree's time-to-live runs beyond the work's duration (`Working::Start` S 0077eda0: `trunc(duration) + 5`); default 5. |
 | `PlantingCandidates` | whole number | `11` | The candidate cells a planter's search collects before it stops (S 0077e660); default 11, at least 1. |
 | `PlantingOverreach` | whole number | `4` | How far beyond the working radius a planter's search runs before it stops (S 0077e660); default 4. |
+| `DepletedRemovalTicks` | whole number | `20` | The resource system's update of a depleted deposit (a felled forest, a used-up stone) at which it is removed (`NResources::System::Update` S 00540340 compares `depletedTicks` with 20); default 20, at least 1. |
 
 <a id="settlerlimitssection"></a>
 ### SettlerLimitsSection
@@ -827,6 +828,9 @@ The settlers' and homes' constants of the executable (settlers-jobs.md §6; docs
 |---|---|---|---|
 | `StrayRetries` | whole number | `26` | The strays a settler without a home makes before it gives up (`LeaveMap` S 00776bd0, step 0x19: `CMP 0x1a`); default 26. |
 | `StrayDamage` | whole number | `1` | The life points a homeless soldier loses per stray (S 00776bd0); default 1. |
+| `CarrierLookPeriod` | whole number | `20` | The phase period of a waiting street carrier's look for a package at his working position (`WaitForPackage::Update` S 0077ac50: `(tick + id) mod 20`, `PhaseSchedule`); default 20, at least 1. |
+| `CarrierRetryPeriod` | whole number | `10` | The phase period of a carrier's flag test again when the flag he carries to was full (`GoToPackageTarget::Update` S 0077a2f0, step 0x14: every 10th tick of his phase); default 10, at least 1. |
+| `CarrierSwapPeriod` | whole number | `200` | The phase period of the street swap after a failed flag test (`GoToPackageTarget::Update` S 0077a2f0: every 200th tick of his phase); default 200, at least 1. |
 
 <a id="buildingtimingssection"></a>
 ### BuildingTimingsSection

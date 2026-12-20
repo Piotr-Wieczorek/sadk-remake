@@ -1,3 +1,4 @@
+using Sadk.Engine;
 using Core.Game.Entities;
 using Core.Game.Map;
 using Core.Game.Settlers;
@@ -28,6 +29,7 @@ namespace Core.Game.Work;
 /// "Stamp" sets <c>lastWorkTick</c>, "count" registers a production event of the workplace
 /// (<c>Statistics::RegisterProductionEvent</c>).
 /// </summary>
+[ModApi(Since = "0.4")]
 public abstract class GatheringWork : WorkBehaviour
 {
     /// <summary>
@@ -101,8 +103,9 @@ public abstract class GatheringWork : WorkBehaviour
 /// <summary>
 /// Working mode 0 (<c>BuildingWorkingMode_Foresting</c>): the forester plants and sows.
 /// </summary>
+[ModApi(Since = "0.4")]
 [SlotImplementation(WorkBehaviourNames.Foresting)]
-public sealed class ForestingWork : GatheringWork
+public class ForestingWork : GatheringWork
 {
     /// <summary>
     /// <c>GoAfforest</c> (0x1d).
@@ -150,8 +153,9 @@ public sealed class ForestingWork : GatheringWork
 /// <summary>
 /// Working mode 1 (<c>BuildingWorkingMode_Mining</c>): the woodcutter and the stone pit harvest the linked deposit.
 /// </summary>
+[ModApi(Since = "0.4")]
 [SlotImplementation(WorkBehaviourNames.Mining)]
-public sealed class MiningWork : GatheringWork
+public class MiningWork : GatheringWork
 {
     /// <summary>
     /// <c>GoMining</c> (0x1d).
@@ -204,8 +208,9 @@ public sealed class MiningWork : GatheringWork
 /// <summary>
 /// Working mode 2 (<c>BuildingWorkingMode_Farming</c>): the farmer reaps a linked deposit, or sows a field.
 /// </summary>
+[ModApi(Since = "0.4")]
 [SlotImplementation(WorkBehaviourNames.Farming)]
-public sealed class FarmingWork : GatheringWork
+public class FarmingWork : GatheringWork
 {
     /// <summary>
     /// <c>StartMiningOrAfforestJob</c> S 0065c490: with a linked deposit <c>GoMining</c> (0x1d), else <c>GoAfforest</c> (0x1e).
@@ -271,8 +276,9 @@ public sealed class FarmingWork : GatheringWork
 /// <summary>
 /// Working mode 3 (<c>BuildingWorkingMode_Fishing</c>): the fisher takes from a fishing spot.
 /// </summary>
+[ModApi(Since = "0.4")]
 [SlotImplementation(WorkBehaviourNames.Fishing)]
-public sealed class FishingWork : GatheringWork
+public class FishingWork : GatheringWork
 {
     /// <summary>
     /// <c>GoFishing</c> (0x1d).
@@ -326,8 +332,9 @@ public sealed class FishingWork : GatheringWork
 /// <summary>
 /// Working mode 7 (<c>BuildingWorkingMode_Hunting</c>): the hunter hunts the linked animal.
 /// </summary>
+[ModApi(Since = "0.4")]
 [SlotImplementation(WorkBehaviourNames.Hunting)]
-public sealed class HuntingWork : GatheringWork
+public class HuntingWork : GatheringWork
 {
     /// <summary>
     /// <c>GoHunting</c> (0x1d).

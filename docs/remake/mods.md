@@ -1317,9 +1317,10 @@ in the engine, core.game's behaviours wrapped coarse, as the original's code; sp
   `src/Sadk.Simulation/Work/StepListWork.cs`), a `StepBehaviour` whose `Plan` reads the definition's
   `Production.Behaviour` children in order, one `Job` builder call each (once per production section, the plan kept beside
   it and shared by every worker of the type: `StepListWork.PlanOf`), so a linear job without decisions needs no code:
-  `<Find shore="n|radius"/>` (a query of the step library named by the step's one parameter, its value the argument;
-  `shore`: `TargetQueries.NearestShore`, `radius` the building's `WorkingRadius`; the queries are a list over the step
-  library's own, and a job that needs another query is a coded `StepBehaviour`, whose `Find` takes any `ITargetQuery`),
+  `<Find shore="n|radius"/>` (a registered query named by the step's one parameter, its value the argument: the piece
+  registry `work.targetQuery`, `ITargetQueryKind`, core.game's `work.query.shore` for the word `shore`, a mod's under its own
+  name, `<Find salzfeld.well="radius"/>`; `radius` the building's `WorkingRadius`; a coded `StepBehaviour`'s `Find` takes any
+  `ITargetQuery`, `TargetQueries.Named(name, argument)` a registered one) [implemented, 0.4.0],
   `<WalkTo target="found|door"/>` (the last `Find`'s target, or home), `<Act kind="…" ticks="n"/>` (kinds `handlingFirstHalf`
   2, `handling` 3, `work` 4, `alternativeWork` 5 of `ActionKinds`), `<Carry good="key"/>`, `<Deliver/>`,
   `<Consume/>`, `<Produce good="key" amount="n"/>` (without `good` the building's product, its amount unless `amount` says otherwise;
@@ -1729,7 +1730,7 @@ definition, an implementation registered by name, the base game's code moved as 
     sacrifice system.
   A save's or log's identity lists every rule; a rule one side does not record compares as equal while it runs its base
   implementation alone (`MatchIdentity.Compare`), so files from before a new rule load without a warning. Left in these
-  areas: the remaining fixed decisions (the supplier search S 00557da0, the stack and swap tests, the catapults, the fight
+  areas: the remaining fixed decisions (the supplier search S 00557da0, a step of `transport.goodsOrders` since 0.4.0; the stack and swap tests, the catapults, the fight
   cell search, the coast and expedition queries), setters of packages, flags, fights and ships, and the systems' own
   cross-system calls turned into events.
   **Round 2** [implemented, sadk-remake 6f69bbb] covers the village, the settlers and the simulation core, the computer
@@ -1752,7 +1753,9 @@ definition, an implementation registered by name, the base game's code moved as 
     systems called privately opened (construction, territory, damage and healing, stock in and out, orders, settler spawns,
     messages) with friendly forms on the building. The mod `src/Mods/Guild`. The step list's vocabulary is open: a mod's
     `[SlotImplementation]` (`IJobStepKind`: `Begin`, `Continue`, `Cost`, its parameter check) is a step by its name in a list and
-    `Job.Do` in code, its progress in the job's saved phase, timer and cost [implemented, sadk-remake 89fdab3]. Left: the
+    `Job.Do` in code, its progress in the job's saved phase, timer and cost [implemented, sadk-remake 89fdab3]; the library's
+    own steps are core.game's step kinds under `work.step.find` … `work.step.take` (`LibrarySteps`, `JobStepKinds`), resolved
+    once per world (`JobStepKindSet`), so a mod replaces or wraps a library step for every job [implemented, 0.4.0]. Left: the
     store's settler acceptance, occupancy, the stock-keeping and decay ticks;
   - the settlers and core: settler classes and soldier kinds (above); the settlers' friendly forms (`SpawnSettler`,
     `SendHome`, `Remove`, `Npc.MoveTo`, `SpawnAnimal`, `Kill`), `OnSettlerSpawned`/`OnSettlerRemoved`,

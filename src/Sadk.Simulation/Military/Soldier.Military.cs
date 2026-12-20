@@ -13,7 +13,7 @@ namespace Core.Game.Settlers;
 /// the fight state and the movies of the military states.
 /// </summary>
 [ModApi]
-public sealed partial class Soldier : ISoldierView
+public partial class Soldier : ISoldierView
 {
     GoToWorkingPlace? goToWorkingPlace;
     MoveToAttackBuilding? moveToAttackBuilding;

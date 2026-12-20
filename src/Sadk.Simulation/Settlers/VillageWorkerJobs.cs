@@ -258,8 +258,9 @@ public sealed class VillageWorkerJobs(VillageSystem village, TransportSystem? tr
     }
 
     /// <summary>
-    /// <c>Rest::Start</c> S 0077b6d0: <c>trunc(restTime × effective[13])</c> of the workplace's owner (float32).
+    /// <c>Rest::Start</c> S 0077b6d0: <c>trunc(restTime × effective[13])</c> of the workplace's owner (float32), or what
+    /// <c>work.restTime</c> answers while a mod layers it (<see cref="WorkAreas.RestTicks"/>).
     /// </summary>
     int IWorkplaceWorld.RestTicks(SettlerCore worker) =>
-        WorkplaceOf(worker) is { } b ? (int)(b.Definition.Production.RestTime * (sacrifices?.WorkerPauseFactor(b.Owner) ?? 1f)) : 0;
+        WorkplaceOf(worker) is { } b ? village.WorkAreas.RestTicks(b, b.Definition.Production.RestTime, sacrifices?.WorkerPauseFactor(b.Owner) ?? 1f) : 0;
 }

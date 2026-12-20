@@ -323,9 +323,10 @@ Production.Prodcut: no such member of ProductionSection`.
 The numbers the original keeps in its code rather than in its data are definition fields too, with the executable's values
 as defaults and the address that holds each in its doc comment (`sdk/definitions.md` lists them): the military's zone limits,
 cooldowns, periods and target weights (`MilitaryConfigDef.Limits`, the `config` entry `military`), the gatherers' radii and
-counts (`GameConfigDef.Gatherers`, entry `game`), the homeless settlers' strays (`GameConfigDef.Settlers`), the buildings'
-timings (`GameConfigDef.Buildings`), the animals' block limits and roam searches (`GameConfigDef.Animals`), an animal
-type's step costs and roaming (`AnimalDef.Limits`), and a computer-player profile's periods of work and build-order stages
+counts and the update at which a depleted deposit is removed (`GameConfigDef.Gatherers`, entry `game`), the homeless
+settlers' strays and the street carriers' look, retry and swap periods (`GameConfigDef.Settlers`), the buildings' timings
+(`GameConfigDef.Buildings`), the animals' block limits and roam searches (`GameConfigDef.Animals`), an animal type's step
+costs and roaming (`AnimalDef.Limits`), and a computer-player profile's periods of work and build-order stages
 (`AiProfileDef.Periods`, `.BuildOrder`; a period of 0 turns that work off). Change them as any other field:
 
 ```xml
@@ -1071,6 +1072,15 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
   0.4): what a cell of ground resources holds after one unit was taken (a mine's or a fisher's product; the original's is
   `GroundResources.OriginalConsume`: an unlimited cell unchanged, else one unit less, empty at 0), so a cell can last
   longer, never run dry or turn into another resource;
+- `work.area` (`IWorkAreaRule`, base `CoreGameWorkArea`, layer `WorkAreaLayer`; since 0.4): where a workplace searches for
+  its work (`WorkAreaQuery`: the building, the search, the original's centre and working radius; `WorkSearch.Deposit` the
+  woodcutters', stone pits' and farmers' deposit, `Prey` the hunter's animal, `MineCell` a mine's resource cell,
+  `PlantPlace` the forester's empty place, `FishingSpot` the fisher's shore), answered as a centre and radius
+  (`WorkArea`), so buildings can work around a chosen cell or in a wider circle. Asked before the search, only while a mod
+  layers it: the forester's and the fisher's one random pick among the cells found stays one; a negative radius is refused;
+- `work.restTime` (`IRestTimeRule`, base `CoreGameRestTime`, layer `RestTimeLayer`; since 0.4): how many ticks a worker
+  rests between two works (`RestTimeQuery`: the building, its type's rest time, the owner's worker-pause factor of the
+  sacrifices; the original's `trunc(restTime × factor)` is `CoreGameRestTime.Original`); a negative answer is refused;
 - `map.siteTest` (`ISiteTestRule`, base `CoreGameSiteTest`, layer `SiteTestLayer`; since 0.4): whether a building site that
   fails one of the original's sub-tests (`SiteTests`: territory, the territory buildings' spacing of 4 cells, the entrance,
   the open neighbours, the neighbours' slope, the mine's anchor, the footprint, the clearance and its ring, the levelling
@@ -1091,6 +1101,18 @@ for its areas (the interfaces in its namespaces, `Core.Game.AI`, `Core.Game.Enti
   and its running traffic average;
 - `movement.stepSpeed` (`IStepSpeedRule`): a step's slope factor and speed, asked at every step start with the walker's
   owner, tribe, kind and, for a street carrier on his own street, that street's type;
+- `resources.depositGrowth` (`IDepositGrowthRule`, base `CoreGameDepositGrowth`, layer `DepositGrowthLayer`; since 0.4): a
+  deposit's growth after one update of the resource system (`DepositGrowthQuery`: the deposit, its type, its growth; the
+  original's is `CoreGameDepositGrowth.Original`: the type's speed added while below 1 and at least the start size), so
+  trees can grow faster in a season or not on a player's land. Asked for every growing deposit at every update while a mod
+  layers it, and for the growth the screen extrapolates (`ResourceSystem.PerTickOf`); an answer is finite and keeps the
+  growth's sign;
+- `settlers.home` (`ISettlerHomeRule`, base `CoreGameSettlerHome`, layer `SettlerHomeLayer`; since 0.4): which building
+  a settler goes home to (`SettlerHomeQuery`: the settler, the search's place `HomeSearchSite` (`TowardsHome`, `FromFront`,
+  `Far` of the walk home, `Arrived` when it ends, `Entered` for the home that takes the settler's value), the cell, the home
+  list, the limit and mode; `q.Original()` is the original's nearest home). Asked only while a mod layers it; an answer is
+  `HomeBuilding.None` (no home: the settler strays, `settlers.noHome`) or a building the homes resolve; code asks it through
+  `SettlerSystem.FindHome`;
 - `terrain.walk` (`ITerrainWalkRule`, base `CoreGameTerrainWalk`, layer `TerrainWalkLayer`; since 0.4): the speed factor of
   a step of each slope class (`SpeedFactor`: 0.8, 0.6, 0.4 uphill in the original) and the free walkers' path search cost of
   one (`StepCost`: 3, 4, 5, 7 for the walker going up, 2 more onto a deposit cell), asked once when a world is built into its
@@ -2117,8 +2139,9 @@ stack"). The step list is built on the
 **step library**: derive from `StepBehaviour` and plan the worker's job with the same steps, which the library walks,
 times and saves for you:
 
-- `Find(query, out target)`: a target cell (`TargetQueries.NearestShore(radius)`; your own `ITargetQuery`); nothing
-  found: the job runs its next branch (`Otherwise()`, several tried in order; none left: it ends);
+- `Find(query, out target)`: a target cell (`TargetQueries.NearestShore(radius)`, a registered query by name with
+  `TargetQueries.Named(name, argument)`; your own `ITargetQuery`); nothing found: the job runs its next branch
+  (`Otherwise()`, several tried in order; none left: it ends);
 - `WalkTo(target)`: there, leaving the building first; `WalkTo(JobTarget.Door)`: home, inside;
 - `Act(kind, ticks)`: the worker's action timer where it stands; the kind picks the clip (`ActionKinds.Work` the work
   loop, `ActionKinds.HandlingFirstHalf` and `HandlingSecondHalf` a pick-up's two halves); a behaviour with `ScalesWithProductionSpeed` has the sacrifices'
@@ -2170,7 +2193,31 @@ A step the library lacks is a **step kind** of your own: a class with `[SlotImpl
 branch runs) or `Running`; a running step sets the job's `Phase` (not 0) and gets `Continue` every tick until it is done
 or fails. Keep its progress in the job's `Phase`, `Timer` and `Cost` (the save keeps them; the building's progress counts
 `Cost` less `Timer` as done), and give `Cost` ahead so the progress bar knows the step's length before it starts.
-`CheckParameters` checks each use when the mods load, so a malformed step stops the load like the base game's:
+`CheckParameters` checks each use when the mods load, so a malformed step stops the load like the base game's.
+The library's own steps are step kinds too (since 0.4): core.game's pieces under `work.step.find`, `work.step.walkTo`,
+`work.step.act`, `work.step.carry`, `work.step.deliver`, `work.step.consume`, `work.step.take`, `work.step.produce` and
+`work.step.rest` (`JobStepKinds`, classes `CoreGame…Step` in `LibrarySteps`). A class under one of those names with a
+constructor that takes `IJobStepKind` wraps the step for every job, step lists and coded behaviours alike; a step list still
+writes it as `<Act …/>`, and the step's values are the same `JobStep` fields:
+
+```csharp
+[SlotImplementation(JobStepKinds.Act)]                 // every Act of every job takes half its ticks
+public sealed class HalfActs(IJobStepKind below) : IJobStepKind
+{
+    static JobStep Halved(JobStep step) => step with { Ticks = step.Ticks / 2 };
+    public IEnumerable<string> CheckParameters(SlotUse use, Registry registry) => below.CheckParameters(use, registry);
+    public StepOutcome Begin(in WorkContext job, JobState state, JobStep step) => below.Begin(job, state, Halved(step));
+    public StepOutcome Continue(in WorkContext job, JobState state, JobStep step) => below.Continue(job, state, step);
+    public int Cost(in WorkContext job, JobStep step) => below.Cost(job, Halved(step));
+}
+```
+
+A `<Find/>` names a **target query** by its parameter: `shore` is core.game's `work.query.shore`, and a query of your own
+is a class with `[SlotImplementation("mymod.well")]` implementing `ITargetQueryKind` (`Find(job, argument)`: a cell, or
+`MapPos.None`), written `<Find mymod.well="radius"/>` (`radius` the building's `WorkingRadius`, else a number). A query reads
+the world and may draw `World.Random`, nothing else.
+
+A step kind of your own:
 
 ```csharp
 [SlotImplementation("guild.pray")]
@@ -2197,6 +2244,22 @@ Salzfeld's other files in `mods\salzfeld`: `defs\salzfeld.xml` (the building, a 
 `patches\salzfeld.xml` (its model descriptor in `buildings.xml` and its build-menu icon) and its texts in
 `assets\game\language\<language>\salzfeld.txt` (a building's name is its text key). A behaviour that is no job of steps
 overrides `WorkBehaviour`'s members directly (`IWorkBehaviour` describes each with the original's decision point).
+A base game's behaviour is changed in two ways (since 0.4). To **wrap** one for every building that runs it, derive from
+`WorkBehaviourLayer` and register under its name with a constructor that takes `IWorkBehaviour`: every member asks the
+behaviour below (core.game's, or another mod's layer), so you override only what you change and call `base` for the rest:
+
+```csharp
+[SlotImplementation(WorkBehaviourNames.Mining)]             // every woodcutter and stone pit
+public sealed class TiredMiners(IWorkBehaviour below) : WorkBehaviourLayer(below)
+{
+    public override bool Start(in WorkContext job) => job.Village.World.Tick % 2 == 0 && base.Start(job);
+}
+```
+
+To **replace** one, or make a variant of your own, derive from its base class: `ForestingWork`, `MiningWork`,
+`FarmingWork`, `FishingWork`, `HuntingWork` (their template steps `Start(job, movies)`, `UpdateJob(job, movies)`,
+`JobMovie`, `WayBackProgress` protected over `GatheringWork`), `ProducingWork`, `SettlerBreedingWork`, `AnimalBreedingWork`
+(`Produced` over `ProductionWork`), `CatapultWork`, `ScholarWork`, `IdlingWork`, `SacrificeWork`.
 
 ### Production and orders
 
@@ -2225,6 +2288,16 @@ that takes the contract to wrap the piece before it (see "Named pieces stack"):
   them stays the village's: per player, category, good and goods network one order a tick, the supplier's `SpawnCooldown`
   between two. The categories are a kind (docs/remake/mods.md §14.6): `OrderContext.Category` is the match's
   `OrderCategory`, whose flags (`Restock`, `PromotionZone`, …) and name say what the original's number said;
+- `transport.goodsOrders` (`GoodsOrderService`, `[SlotImplementation]`; since 0.4): how the transport serves the goods its
+  buildings and ships need, beside `village.orders`: `SelectNeed` (which open need of a good is served first at a goods
+  network, S 00652e00: a store's by age less its stock, a ship's the oldest, a building's by the goods distribution),
+  `HasFreePackage` and `FindFreePackage` (a free package in the network, the nearest to the need's flag, S 006501d0,
+  S 006502d0), `FindSupplier` (the depot that sends the good, S 00557da0) and `PreferPackage` (the free package or a new
+  carrier from the depot, S 00652170's path cost comparison). The dispatcher's loop stays the transport's (every 20th tick,
+  per player, category, good by rank and goods network), and so do the stamp of the chosen need and the marking of the
+  distribution group around `SelectNeed`; `NeedGood` and `NeedBucket` are views. The originals are
+  `transport.SelectNeedOriginal`, `HasFreePackageInNetwork`, `FindNearestFreePackage`, `NearestConnectedSupplier` and
+  `PrefersPackageOriginal`;
 - `village.orderCategory` (`OrderCategoryKind`, `[SlotImplementation]`): a category of orders of your own, a bucket of the
   order index served after the base game's seven (`Id` 7 or more), its flags choosing the base game's rules; order a settler
   under it with `village.CreateBuildingOrder(b, good, village.CategoryNamed("mymod.urgent"))`. A save keeps its orders.
@@ -2406,6 +2479,32 @@ enters and is gone), `Kill()`. The movies of the base game (`Core.Game.Settlers.
 `se_createSettler`, and a save reads it back by the class its profession names. A good that names a class no loaded mod
 registers stops the load naming the good. A class under a base name wraps or replaces it (see "Named pieces stack"). What
 the screen shows of a mod's profession (its figure, its animations) is the presentation's data, as for the base game's.
+
+To change one of the base game's own settlers, derive from its class (since 0.4): `Worker`, `Carrier`, `Constructor`,
+`Specialist`, `Npc` and `Soldier` are open, each with a constructor that takes the `SettlerInit`. Register your class under
+the base name (`settler.worker` replaces every worker of the match) or under a name of your own that a good names; override
+`UpdateClass()` and call `base.UpdateClass()` for the base game's job, and the class's slots (`HasNotArrived`,
+`IsInWorkCycle`, `OnEnteredBuilding`, ...) as you need. `[Saved]` members and `SaveOwn`/`LoadOwn`/`WriteOwnChecksum` are
+saved and checksummed as for a `NamedSettler`, in a block after the base class's record:
+
+```csharp
+[SlotImplementation(SettlerClassNames.Worker)]
+public sealed class TiredWorkerClass : ISettlerClass
+{
+    public Settler Create(in SettlerInit init) => new TiredWorker(init);
+}
+
+public sealed class TiredWorker(SettlerInit init) : Worker(init)
+{
+    [Saved] public int Works;                                                // saved, loaded, checksummed
+
+    protected override void UpdateClass()
+    {
+        if (State == SettlerStates.Work && Timer.RanOut) Works++;
+        base.UpdateClass();                                                  // the base game's job
+    }
+}
+```
 
 ### Components and panel sections
 
@@ -3740,22 +3839,24 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
 - `Core.Game.Entities`: `AmbientAdded` (since 0.3), `AmbientRemoved` (since 0.3), `AmbientSystem.Add` (since 0.3),
   `AmbientSystem.FindAt` (since 0.3), `AmbientSystem.Insert` (since 0.3), `AmbientSystem.RemoveAt` (since 0.3),
   `AmbientSystem.RemoveIndex` (since 0.3), `Animal`, `AnimalBehaviourNames` (since 0.4), `AnimalContext` (since 0.4),
-  `CoreGamePatternFlush` (since 0.3), `CoreGameResourceConsume` (since 0.4), `DoodadSystem.Add`, `DoodadSystem.ById`,
+  `CoreGameDepositGrowth` (since 0.4), `CoreGamePatternFlush` (since 0.3), `CoreGameResourceConsume` (since 0.4),
+  `DepositGrowthLayer` (since 0.4), `DepositGrowthQuery` (since 0.4), `DoodadSystem.Add`, `DoodadSystem.ById`,
   `DoodadSystem.FindAt`, `DoodadSystem.FindAtCell`, `DoodadSystem.Obstructed` (since 0.3),
   `DoodadSystem.Reattach` (since 0.3), `DoodadSystem.Remove`, `GroundResources.AddResourceAt`,
   `GroundResources.CanHoldResourceAt`, `GroundResources.Cap`, `GroundResources.ConsumeAnyResourceAt`,
   `GroundResources.ConsumeResourceAt`, `GroundResources.FindNearestResourceCell`,
   `GroundResources.OriginalConsume` (since 0.4), `GroundResources.Unlimited`, `IAnimalBehaviour` (since 0.4),
-  `IPatternFlushRule`, `IResourceConsumeRule` (since 0.4), `MapEntity`, `PatternFlushLayer`, `PatternFlushQuery`,
-  `ResourceConsumeLayer` (since 0.4), `ResourceConsumeQuery` (since 0.4), `ResourceSystem.AnimalById`,
-  `ResourceSystem.AnimalTime` (since 0.4), `ResourceSystem.AnimalsAt`, `ResourceSystem.BehaviourOf` (since 0.4),
-  `ResourceSystem.CanPlaceDepositAt`, `ResourceSystem.CanPlaceDepositWithClearance`, `ResourceSystem.CreateDeposit`,
-  `ResourceSystem.DepositAt`, `ResourceSystem.DepositById`, `ResourceSystem.DetachAnimal` (since 0.3),
-  `ResourceSystem.DetachDeposit` (since 0.3), `ResourceSystem.EraseAnimal`, `ResourceSystem.FindHuntableAnimalAt`,
-  `ResourceSystem.FindNearestFreeDeposit`, `ResourceSystem.FindNearestHuntableAnimal`,
-  `ResourceSystem.HarvestDepositAt`, `ResourceSystem.IsDiggable`, `ResourceSystem.Kill`, `ResourceSystem.KillDepositAt`,
-  `ResourceSystem.PerTickOf` (since 0.3), `ResourceSystem.ReattachAnimal` (since 0.3),
-  `ResourceSystem.ReattachDeposit` (since 0.3), `ResourceSystem.RemoveDepositAt`, `ResourceSystem.Roam` (since 0.4),
+  `IDepositGrowthRule` (since 0.4), `IPatternFlushRule`, `IResourceConsumeRule` (since 0.4), `MapEntity`,
+  `PatternFlushLayer`, `PatternFlushQuery`, `ResourceConsumeLayer` (since 0.4), `ResourceConsumeQuery` (since 0.4),
+  `ResourceSystem.AnimalById`, `ResourceSystem.AnimalTime` (since 0.4), `ResourceSystem.AnimalsAt`,
+  `ResourceSystem.BehaviourOf` (since 0.4), `ResourceSystem.CanPlaceDepositAt`,
+  `ResourceSystem.CanPlaceDepositWithClearance`, `ResourceSystem.CreateDeposit`, `ResourceSystem.DepositAt`,
+  `ResourceSystem.DepositById`, `ResourceSystem.DetachAnimal` (since 0.3), `ResourceSystem.DetachDeposit` (since 0.3),
+  `ResourceSystem.EraseAnimal`, `ResourceSystem.FindHuntableAnimalAt`, `ResourceSystem.FindNearestFreeDeposit`,
+  `ResourceSystem.FindNearestHuntableAnimal`, `ResourceSystem.HarvestDepositAt`, `ResourceSystem.IsDiggable`,
+  `ResourceSystem.Kill`, `ResourceSystem.KillDepositAt`, `ResourceSystem.PerTickOf` (since 0.3),
+  `ResourceSystem.ReattachAnimal` (since 0.3), `ResourceSystem.ReattachDeposit` (since 0.3),
+  `ResourceSystem.RemoveDeposit` (since 0.4), `ResourceSystem.RemoveDepositAt`, `ResourceSystem.Roam` (since 0.4),
   `ResourceSystem.SetAnimalState` (since 0.4), `ResourceSystem.SpawnAnimal`, `ResourceSystem.SpawnAnimalWalking`,
   `ResourceSystem.StartWalk` (since 0.4), `ResourceSystem.UpdateAnimal` (since 0.4),
   `ResourceSystem.UpdateMovement` (since 0.4), `SpawnPointSystem.AddSpawn` (since 0.3),
@@ -3950,14 +4051,17 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `SacrificeResearchQuery` (since 0.4), `SacrificeStartLayer` (since 0.4), `SacrificeStartQuery` (since 0.4),
   `SacrificeSystem`, `ShipSpeedEffect`, `SoldierArmorEffect`, `SoldierDamageEffect`, `SoldierHealEffect`,
   `SoldierSpeedEffect`, `SpawnSoldierEffect`, `SwitchModifier` (since 0.4), `WorkerPauseEffect`
-- `Core.Game.Settlers`: `BuilderFinishedLayer`, `BuilderFinishedQuery`, `HomeBuilding`, `HomeList`, `HomeSearch`,
-  `HomelessSettler`, `IBuilderFinishedRule`, `IHomelessSettler`, `ISettlerClass`, `ISettlerHomes`, `IStepSpeedRule`,
-  `LeaveMap.StrayRetries`, `NamedSettler`, `NoHomeAttribute`, `NoHomeContext`, `Npc`, `Settler`,
-  `SettlerClassAttribute`, `SettlerClassNames`, `SettlerExtensions`, `SettlerInit`, `SettlerNames`, `SettlerStates`,
-  `SettlerSystem`, `Soldier`, `StepSpeed`, `StepSpeedLayer`, `StepSpeedQuery`, `VillageGathererJobs.GatherersOf`,
-  `VillageGathererJobs.LinkedDeposit`, `VillageGathererJobs.RegisterProductionEvent`, `VillageGathererJobs.Stamp`,
-  `VillageGathererJobs.UnlinkDeposit`, `VillageScholarJobs.TryStartDigging`, `VillageScholarJobs.UpdateDigging`,
-  `VillageWorkerJobs.MoviesOf`, `VillageWorkerJobs.TryStartCatapultAttack`
+- `Core.Game.Settlers`: `BuilderFinishedLayer`, `BuilderFinishedQuery`, `Carrier` (since 0.4),
+  `Constructor` (since 0.4), `CoreGameSettlerHome` (since 0.4), `HomeBuilding`, `HomeList`, `HomeSearch`,
+  `HomeSearchSite` (since 0.4), `HomelessSettler`, `IBuilderFinishedRule`, `IHomelessSettler`, `ISettlerClass`,
+  `ISettlerHomeRule` (since 0.4), `ISettlerHomes`, `IStepSpeedRule`, `LeaveMap.StrayRetries`, `NamedSettler`,
+  `NoHomeAttribute`, `NoHomeContext`, `Npc`, `Settler`, `SettlerClassAttribute`, `SettlerClassNames`,
+  `SettlerExtensions`, `SettlerHomeLayer` (since 0.4), `SettlerHomeQuery` (since 0.4), `SettlerInit`, `SettlerNames`,
+  `SettlerStates`, `SettlerSystem`, `Soldier`, `Specialist` (since 0.4), `StepSpeed`, `StepSpeedLayer`,
+  `StepSpeedQuery`, `VillageGathererJobs.GatherersOf`, `VillageGathererJobs.LinkedDeposit`,
+  `VillageGathererJobs.RegisterProductionEvent`, `VillageGathererJobs.Stamp`, `VillageGathererJobs.UnlinkDeposit`,
+  `VillageScholarJobs.TryStartDigging`, `VillageScholarJobs.UpdateDigging`, `VillageWorkerJobs.MoviesOf`,
+  `VillageWorkerJobs.TryStartCatapultAttack`, `Worker` (since 0.4)
 - `Core.Game.Settlers.Kernels`: `ActionKinds`, `ActionTimer`, `IArgMovie<T>`, `MoveToFinePosition`, `MoveToPosition`,
   `Movie`, `MoviePackage`, `MovieSteps`, `ReturnToLogicGrid`, `SettlerCore`
 - `Core.Game.Statistics`: `CoreGameBuildingsSeries` (since 0.4), `CoreGameCoinsSeries` (since 0.4),
@@ -3966,13 +4070,14 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `IStatisticSeries` (since 0.4), `StatisticSeries` (since 0.4), `StatisticSeriesKind` (since 0.4),
   `StatisticSeriesNames` (since 0.4)
 - `Core.Game.Transport`: `CarrierBehaviourAttribute`, `CarrierContext`, `ExchangeChoiceContext`, `FlagAdmission`,
-  `FlagAdmissionAttribute`, `FlagAdmissionContext`, `FlagOverflowLayer`, `FlagOverflowQuery`, `ICarrierBehaviour`,
-  `IFlagAdmission`, `IFlagOverflowRule`, `INextHop`, `IPackageChooser`, `IReturnDepot`, `NetNextHop`,
-  `NextHopAttribute`, `NextHopContext`, `NextHopPurpose`, `Package`, `PackageChooser`, `PackageChooserAttribute`,
-  `RefusedAtFlagContext`, `ReturnDepotAttribute`, `ReturnDepotChooser`, `ReturnDepotContext`, `StreetCarrier`,
-  `StreetChoiceContext`, `TransportNames`, `TransportSystem`
+  `FlagAdmissionAttribute`, `FlagAdmissionContext`, `FlagOverflowLayer`, `FlagOverflowQuery`,
+  `GoodsOrderContext` (since 0.4), `GoodsOrderService` (since 0.4), `ICarrierBehaviour`, `IFlagAdmission`,
+  `IFlagOverflowRule`, `IGoodsOrders` (since 0.4), `INextHop`, `IPackageChooser`, `IReturnDepot`,
+  `NeedGood` (since 0.4), `NetNextHop`, `NextHopAttribute`, `NextHopContext`, `NextHopPurpose`, `Package`,
+  `PackageChooser`, `PackageChooserAttribute`, `RefusedAtFlagContext`, `ReturnDepotAttribute`, `ReturnDepotChooser`,
+  `ReturnDepotContext`, `StreetCarrier`, `StreetChoiceContext`, `TransportNames`, `TransportSystem`
 - `Core.Game.Transport.Kernels`: `FlagStacks<TPackage>.HasOverflowRoom`, `FlagStacks<TPackage>.Overflow`,
-  `FlagStacks<TPackage>.OverflowCapacity`
+  `FlagStacks<TPackage>.OverflowCapacity`, `NeedBucket<TNeed>` (since 0.4)
 - `Core.Game.Victory`: `CoinVictory`, `ConquerVictory`, `DestroyAllEnemiesVictory`, `EndlessVictory`,
   `IVictoryCondition`, `IVictoryConditionRule`, `LocalOutcomeWrites`, `ScenarioVictory`, `SideSumVictory`,
   `VictoryCondition`, `VictoryConditionAttribute`, `VictoryConditionLayer`, `VictoryConditionNames`,
@@ -3998,9 +4103,21 @@ The marked types and members (the test `ModApiSurfaceTests` keeps this list equa
   `CoreGamePromotionNearOrders` (since 0.4), `CoreGameReplacementOrders` (since 0.4),
   `CoreGameRestockOrders` (since 0.4), `IOrderCategory` (since 0.4), `OrderCategory` (since 0.4),
   `OrderCategoryKind` (since 0.4), `OrderCategoryNames` (since 0.4), `SettlerOrder`
-- `Core.Game.Work`: `IJobStepKind`, `ITargetQuery`, `IWorkBehaviour`, `Job`, `JobState`, `JobStep`, `JobStepKind`,
-  `JobStepKindAttribute`, `JobStepKinds`, `JobTarget`, `StepBehaviour`, `StepOutcome`, `TargetQueries`, `WorkBehaviour`,
-  `WorkBehaviourAttribute`, `WorkBehaviourNames`, `WorkContext`
+- `Core.Game.Work`: `AnimalBreedingWork` (since 0.4), `CatapultWork` (since 0.4), `CoreGameActStep` (since 0.4),
+  `CoreGameCarryStep` (since 0.4), `CoreGameConsumeStep` (since 0.4), `CoreGameDeliverStep` (since 0.4),
+  `CoreGameFindStep` (since 0.4), `CoreGameProduceStep` (since 0.4), `CoreGameRestStep` (since 0.4),
+  `CoreGameRestTime` (since 0.4), `CoreGameShoreQuery` (since 0.4), `CoreGameTakeStep` (since 0.4),
+  `CoreGameWalkToStep` (since 0.4), `CoreGameWorkArea` (since 0.4), `FarmingWork` (since 0.4),
+  `FishingWork` (since 0.4), `ForestingWork` (since 0.4), `GatheringWork` (since 0.4), `HuntingWork` (since 0.4),
+  `IJobStepKind`, `IRestTimeRule` (since 0.4), `ITargetQuery`, `ITargetQueryKind` (since 0.4),
+  `IWorkAreaRule` (since 0.4), `IWorkBehaviour`, `IdlingWork` (since 0.4), `Job`, `JobState`, `JobStep`, `JobStepKind`,
+  `JobStepKindAttribute`, `JobStepKindSet` (since 0.4), `JobStepKinds`, `JobTarget`, `LibraryStep` (since 0.4),
+  `LibrarySteps` (since 0.4), `MiningWork` (since 0.4), `ProducingWork` (since 0.4), `ProductionWork` (since 0.4),
+  `RestTimeLayer` (since 0.4), `RestTimeQuery` (since 0.4), `SacrificeWork` (since 0.4), `ScholarWork` (since 0.4),
+  `SettlerBreedingWork` (since 0.4), `StepBehaviour`, `StepOutcome`, `TargetQueries`, `TargetQueryNames` (since 0.4),
+  `WorkArea` (since 0.4), `WorkAreaLayer` (since 0.4), `WorkAreaQuery` (since 0.4), `WorkAreas` (since 0.4),
+  `WorkBehaviour`, `WorkBehaviourAttribute`, `WorkBehaviourLayer` (since 0.4), `WorkBehaviourNames`, `WorkContext`,
+  `WorkSearch` (since 0.4)
 - `Core.MainMenu`: `CampaignMapChosen`, `IMenuPanelController` (since 0.4), `MainMenuButton` (since 0.4),
   `MainMenuConditions`, `MainMenuMod.RegisterEntries` (since 0.4), `MenuItem`, `MenuPanel`,
   `MenuPanelContext` (since 0.4), `MenuPanelControllers` (since 0.4)

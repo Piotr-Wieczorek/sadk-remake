@@ -10,7 +10,7 @@ namespace Core.Game.Settlers;
 /// part of the state hash, in one place; the base's are <see cref="Settler"/>'s (Settler.Store.cs).
 /// </para>
 /// </remarks>
-public sealed partial class Carrier
+public partial class Carrier
 {
     /// <summary>
     /// <c>Carrier::Store</c> S 0065a840: the tag <c>SettlersCarrier</c> v1, its own <c>LeaveBuilding</c>, the job movies
@@ -20,6 +20,7 @@ public sealed partial class Carrier
     internal override void SaveRecord(SaveWriter w)
     {
         WriteClassRecord(w, System.World.System<TransportSystem>());
+        SaveDerived(w, typeof(Carrier));
         SaveBase(w);
     }
 
@@ -50,6 +51,7 @@ public sealed partial class Carrier
         NotYetOnStreet = r.Bool();
         ReservedPackage = r.Unique();
         SendingBuilding = v > 0 ? r.Unique() : Sadk.Engine.Simulation.EntityId.None;
+        LoadDerived(r, load, typeof(Carrier));
         LoadBase(r);
         transport.AdoptLoadedMovies(this, movies);
     }
@@ -62,6 +64,7 @@ public sealed partial class Carrier
     {
         w.Record(this, static (s, carrier) =>
             carrier.WriteClassRecord(s, carrier.System.World.TryGetSystem<TransportSystem>(out var t) ? t : null));
+        WriteDerivedChecksum(w, typeof(Carrier));
         WriteBaseUntagged(w);
     }
 }

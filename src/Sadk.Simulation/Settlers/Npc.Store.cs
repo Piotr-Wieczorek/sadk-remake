@@ -8,7 +8,7 @@ namespace Core.Game.Settlers;
 /// of the state hash, in one place; the base's are <see cref="Settler"/>'s (Settler.Store.cs).
 /// </para>
 /// </remarks>
-public sealed partial class Npc
+public partial class Npc
 {
     /// <summary>
     /// <c>NPC::Store</c> S 0065dc60: the tag <c>SettlersNPC</c> v0, the target cell, the target vertex, byte active, then the
@@ -20,6 +20,7 @@ public sealed partial class Npc
         w.Cell(TargetCell);
         w.Fine(TargetFine);
         w.Bool(ActiveFlag);
+        SaveDerived(w, typeof(Npc));
         SaveBase(w);
     }
 
@@ -29,6 +30,7 @@ public sealed partial class Npc
         TargetCell = r.Cell();
         TargetFine = r.Fine();
         ActiveFlag = r.Bool();
+        LoadDerived(r, load, typeof(Npc));
         LoadBase(r);
     }
 
@@ -37,6 +39,7 @@ public sealed partial class Npc
         w.Int32(TargetCell.X); w.Int32(TargetCell.Y);
         w.Int32(TargetFine.X); w.Int32(TargetFine.Y);
         w.Bool(ActiveFlag);
+        WriteDerivedChecksum(w, typeof(Npc));
         WriteBaseUntagged(w);
     }
 }

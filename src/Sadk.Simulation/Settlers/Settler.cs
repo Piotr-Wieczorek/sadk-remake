@@ -314,7 +314,7 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
                 break;
             case SettlerStates.GoingHome:
                 if (!LeaveMap.Update()) return;
-                var home = System.Homes?.FindNearest(Player, Cell, HomeListOf, -2, HomeSearch.ByDistance) ?? HomeBuilding.None;
+                var home = System.FindHome(this, HomeSearchSite.Arrived, Cell, -2, HomeSearch.ByDistance);
                 if (home.Found && HexGrid.Distance(home.Anchor, Cell) < 2) State = SettlerStates.Entered;
                 else StartDying();
                 break;

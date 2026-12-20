@@ -76,6 +76,16 @@ public static class TransportNames
     /// into (<see cref="ReturnDepotChooser"/>).
     /// </summary>
     public const string ReturnDepot = "transport.returnDepot";
+
+    /// <summary>
+    /// The registry of <see cref="IGoodsOrders"/>.
+    /// </summary>
+    public const string GoodsOrdersRegistry = "goodsOrders";
+
+    /// <summary>
+    /// How the transport serves its buildings' and ships' needs of goods (<see cref="GoodsOrderService"/>).
+    /// </summary>
+    public const string GoodsOrders = "transport.goodsOrders";
 }
 
 /// <summary>

@@ -781,6 +781,10 @@ Core.Game.Entities.Animal Core.Game.Entities.AnimalContext.Animal { get; init; }
 Core.Game.Entities.AnimalContext.ctor(Core.Game.Entities.ResourceSystem Resources, Core.Game.Entities.Animal Animal, Sadk.Engine.Content.AnimalDef Definition)
 Core.Game.Entities.ResourceSystem Core.Game.Entities.AnimalContext.Resources { get; init; }
 Sadk.Engine.Content.AnimalDef Core.Game.Entities.AnimalContext.Definition { get; init; }
+type class Core.Game.Entities.CoreGameDepositGrowth : Core.Game.Entities.IDepositGrowthRule [SlotImplementation()]
+Core.Game.Entities.CoreGameDepositGrowth.ctor()
+static System.Single Core.Game.Entities.CoreGameDepositGrowth.Original(System.Single growth, Sadk.Engine.Content.DepositDef type)
+virtual System.Single Core.Game.Entities.CoreGameDepositGrowth.Next(in Core.Game.Entities.DepositGrowthQuery q)
 type class Core.Game.Entities.CoreGamePatternFlush : Core.Game.Entities.IPatternFlushRule [SlotImplementation()]
 Core.Game.Entities.CoreGamePatternFlush.ctor()
 virtual Sadk.Engine.Simulation.GridRect Core.Game.Entities.CoreGamePatternFlush.ConstructionRect(in Core.Game.Entities.PatternFlushQuery query)
@@ -788,6 +792,14 @@ type class Core.Game.Entities.CoreGameResourceConsume : Core.Game.Entities.IReso
 Core.Game.Entities.CoreGameResourceConsume.ctor()
 virtual Sadk.Engine.Simulation.CellResource Core.Game.Entities.CoreGameResourceConsume.After(in Core.Game.Entities.ResourceConsumeQuery q)
 override Sadk.Engine.Simulation.EntityAdded Core.Game.Entities.Deposit.Added(Sadk.Engine.Simulation.AddReason reason)
+type abstract class Core.Game.Entities.DepositGrowthLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Entities.IDepositGrowthRule>, Core.Game.Entities.IDepositGrowthRule
+protected Core.Game.Entities.DepositGrowthLayer.ctor(Core.Game.Entities.IDepositGrowthRule below)
+virtual System.Single Core.Game.Entities.DepositGrowthLayer.Next(in Core.Game.Entities.DepositGrowthQuery query)
+type record struct Core.Game.Entities.DepositGrowthQuery : System.IEquatable<Core.Game.Entities.DepositGrowthQuery>
+Core.Game.Entities.Deposit Core.Game.Entities.DepositGrowthQuery.Deposit { get; init; }
+Core.Game.Entities.DepositGrowthQuery.ctor(Core.Game.Entities.Deposit Deposit, Sadk.Engine.Content.DepositDef Type, System.Single Growth)
+Sadk.Engine.Content.DepositDef Core.Game.Entities.DepositGrowthQuery.Type { get; init; }
+System.Single Core.Game.Entities.DepositGrowthQuery.Growth { get; init; }
 Core.Game.Entities.Doodad Core.Game.Entities.DoodadSystem.Add(Sadk.Engine.Registry.RegistryEntry type, Sadk.Engine.Simulation.FinePos at, Sadk.Engine.Simulation.AddReason reason = 0)
 Core.Game.Entities.Doodad? Core.Game.Entities.DoodadSystem.ById(Sadk.Engine.Simulation.EntityId id)
 Core.Game.Entities.Doodad? Core.Game.Entities.DoodadSystem.FindAt(Sadk.Engine.Simulation.FinePos v)
@@ -809,6 +821,8 @@ static System.Void Core.Game.Entities.GroundResources.AddResourceAt(Core.Game.Ma
 static System.Void Core.Game.Entities.GroundResources.ConsumeResourceAt(Core.Game.Map.MapSystem map, Sadk.Engine.Simulation.MapPos cell, System.Int32 type)
 type interface Core.Game.Entities.IAnimalBehaviour [Slot("animalBehaviour", Pieces = true)]
 System.Boolean Core.Game.Entities.IAnimalBehaviour.Update(in Core.Game.Entities.AnimalContext animal)
+type interface Core.Game.Entities.IDepositGrowthRule [Slot("resources.depositGrowth")]
+System.Single Core.Game.Entities.IDepositGrowthRule.Next(in Core.Game.Entities.DepositGrowthQuery query)
 type interface Core.Game.Entities.IPatternFlushRule [Slot("map.patternFlush")]
 Sadk.Engine.Simulation.GridRect Core.Game.Entities.IPatternFlushRule.ConstructionRect(in Core.Game.Entities.PatternFlushQuery query)
 type interface Core.Game.Entities.IResourceConsumeRule [Slot("map.resourceConsume")]
@@ -869,6 +883,7 @@ System.Void Core.Game.Entities.ResourceSystem.KillDepositAt(Sadk.Engine.Simulati
 System.Void Core.Game.Entities.ResourceSystem.Load(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
 System.Void Core.Game.Entities.ResourceSystem.ReattachAnimal(Core.Game.Entities.Animal a, System.Int32 state)
 System.Void Core.Game.Entities.ResourceSystem.ReattachDeposit(Core.Game.Entities.Deposit d, System.Int32 index)
+System.Void Core.Game.Entities.ResourceSystem.RemoveDeposit(Core.Game.Entities.Deposit d, Sadk.Engine.Simulation.RemoveReason reason)
 System.Void Core.Game.Entities.ResourceSystem.RemoveDepositAt(Sadk.Engine.Simulation.MapPos cell)
 System.Void Core.Game.Entities.ResourceSystem.Roam(Core.Game.Entities.Animal a, Sadk.Engine.Content.AnimalDef def)
 System.Void Core.Game.Entities.ResourceSystem.Save(Sadk.Engine.Simulation.SaveWriter w)
@@ -5588,7 +5603,19 @@ Core.Game.Settlers.BuilderFinishedQuery.ctor(Core.Game.Village.Building Site, Co
 Core.Game.Settlers.Constructor Core.Game.Settlers.BuilderFinishedQuery.Builder { get; init; }
 Core.Game.Village.Building Core.Game.Settlers.BuilderFinishedQuery.Site { get; init; }
 Core.Game.Village.VillageSystem Core.Game.Settlers.BuilderFinishedQuery.Village { get; init; }
+type class Core.Game.Settlers.Carrier : Core.Game.Settlers.Settler, Core.Game.Settlers.Kernels.IListedSettler, Sadk.Engine.Simulation.IActionTimerView, Sadk.Engine.Simulation.IEntityView, Sadk.Engine.Simulation.ISettlerView
+Core.Game.Settlers.Kernels.LeaveBuilding Core.Game.Settlers.Carrier.OwnLeaveBuilding { get; }
+Sadk.Engine.Simulation.EntityId Core.Game.Settlers.Carrier.ReservedPackage { get; set; }
+Sadk.Engine.Simulation.EntityId Core.Game.Settlers.Carrier.SendingBuilding { get; set; }
+Sadk.Engine.Simulation.EntityId Core.Game.Settlers.Carrier.Street { get; set; }
+System.Boolean Core.Game.Settlers.Carrier.NotYetOnStreet { get; set; }
+override Sadk.Engine.Content.SettlerType Core.Game.Settlers.Carrier.SettlerType { get; }
+override Sadk.Engine.Simulation.EntityId Core.Game.Settlers.Carrier.Workplace { get; }
+override Sadk.Engine.Simulation.MapPos Core.Game.Settlers.Carrier.WorkingPlaceCell { get; }
+override System.Boolean Core.Game.Settlers.Carrier.HasNotArrived { get; }
+override System.Boolean Core.Game.Settlers.Carrier.IsInWorkCycle { get; }
 override System.Void Core.Game.Settlers.Carrier.WriteUntagged(Sadk.Engine.Simulation.ChecksumWriter w)
+protected Core.Game.Settlers.Carrier.ctor(Core.Game.Settlers.SettlerInit init)
 protected override System.Void Core.Game.Settlers.Carrier.ReleaseLinks()
 protected override System.Void Core.Game.Settlers.Carrier.UpdateClass()
 override System.Boolean Core.Game.Settlers.Construct.Start()
@@ -5599,8 +5626,20 @@ override System.Boolean Core.Game.Settlers.ConstructBuilding.Start()
 override System.Boolean Core.Game.Settlers.ConstructBuilding.Update()
 override System.Void Core.Game.Settlers.ConstructBuilding.Load(Sadk.Engine.Simulation.SaveReader r)
 override System.Void Core.Game.Settlers.ConstructBuilding.Save(Sadk.Engine.Simulation.SaveWriter w)
+type class Core.Game.Settlers.Constructor : Core.Game.Settlers.Settler, Core.Game.Settlers.Kernels.IListedSettler, Sadk.Engine.Simulation.IActionTimerView, Sadk.Engine.Simulation.IEntityView, Sadk.Engine.Simulation.ISettlerView
+Core.Game.Settlers.BuilderMovies? Core.Game.Settlers.Constructor.Movies { get; }
+Sadk.Engine.Simulation.EntityId Core.Game.Settlers.Constructor.ConstructionShip { get; set; }
+Sadk.Engine.Simulation.EntityId Core.Game.Settlers.Constructor.Site { get; set; }
+override Sadk.Engine.Content.SettlerType Core.Game.Settlers.Constructor.SettlerType { get; }
+override Sadk.Engine.Simulation.EntityId Core.Game.Settlers.Constructor.Workplace { get; }
+override Sadk.Engine.Simulation.MapPos Core.Game.Settlers.Constructor.WorkingPlaceCell { get; }
+override System.Boolean Core.Game.Settlers.Constructor.HasNotArrived { get; }
 override System.Void Core.Game.Settlers.Constructor.WriteUntagged(Sadk.Engine.Simulation.ChecksumWriter w)
+protected Core.Game.Settlers.Constructor.ctor(Core.Game.Settlers.SettlerInit init)
 protected override System.Void Core.Game.Settlers.Constructor.UpdateClass()
+type class Core.Game.Settlers.CoreGameSettlerHome : Core.Game.Settlers.ISettlerHomeRule [SlotImplementation()]
+Core.Game.Settlers.CoreGameSettlerHome.ctor()
+virtual Core.Game.Settlers.HomeBuilding Core.Game.Settlers.CoreGameSettlerHome.Find(in Core.Game.Settlers.SettlerHomeQuery q)
 Sadk.Engine.Simulation.CommandResult Core.Game.Settlers.DebugSpawnSettlers.Validate(Sadk.Engine.Simulation.CommandContext ctx)
 System.Void Core.Game.Settlers.DebugSpawnSettlers.Execute(Sadk.Engine.Simulation.CommandContext ctx)
 override System.Boolean Core.Game.Settlers.DigForResources.Start()
@@ -5646,6 +5685,12 @@ enum Core.Game.Settlers.HomeList.Depot = 0
 type enum Core.Game.Settlers.HomeSearch : System.Int32
 enum Core.Game.Settlers.HomeSearch.ByDistance = 1
 enum Core.Game.Settlers.HomeSearch.Connected = 0
+type enum Core.Game.Settlers.HomeSearchSite : System.Int32
+enum Core.Game.Settlers.HomeSearchSite.Arrived = 3
+enum Core.Game.Settlers.HomeSearchSite.Entered = 4
+enum Core.Game.Settlers.HomeSearchSite.Far = 2
+enum Core.Game.Settlers.HomeSearchSite.FromFront = 1
+enum Core.Game.Settlers.HomeSearchSite.TowardsHome = 0
 type class Core.Game.Settlers.HomelessSettler : Sadk.Engine.Simulation.StackedPiece<Core.Game.Settlers.HomelessSettler, Core.Game.Settlers.IHomelessSettler>, Core.Game.Settlers.IHomelessSettler [SlotImplementation("settlers.noHome")]
 Core.Game.Settlers.HomelessSettler.ctor()
 protected Core.Game.Settlers.HomelessSettler.ctor(Core.Game.Settlers.IHomelessSettler below)
@@ -5660,6 +5705,8 @@ type interface Core.Game.Settlers.ISettlerClass [Slot("settlerClass", Pieces = t
 Core.Game.Settlers.Settler Core.Game.Settlers.ISettlerClass.Create(in Core.Game.Settlers.SettlerInit init)
 default System.Boolean Core.Game.Settlers.ISettlerClass.AlwaysLeavesBuilding { get; }
 default System.Boolean Core.Game.Settlers.ISettlerClass.LeavesBuilding { get; }
+type interface Core.Game.Settlers.ISettlerHomeRule [Slot("settlers.home")]
+Core.Game.Settlers.HomeBuilding Core.Game.Settlers.ISettlerHomeRule.Find(in Core.Game.Settlers.SettlerHomeQuery query)
 type interface Core.Game.Settlers.ISettlerHomes
 Core.Game.Settlers.HomeBuilding Core.Game.Settlers.ISettlerHomes.FindNearest(System.Int32 player, Sadk.Engine.Simulation.MapPos pos, Core.Game.Settlers.HomeList list, System.Int32 maxDistance, Core.Game.Settlers.HomeSearch mode)
 Core.Game.Settlers.HomeBuilding Core.Game.Settlers.ISettlerHomes.Resolve(Sadk.Engine.Simulation.EntityId building)
@@ -5841,9 +5888,6 @@ protected System.Void Core.Game.Settlers.NamedSettler.GoHome()
 protected abstract System.Void Core.Game.Settlers.NamedSettler.UpdateState(System.Int32 state)
 protected override System.Void Core.Game.Settlers.NamedSettler.UpdateClass()
 protected virtual System.Void Core.Game.Settlers.NamedSettler.Destroyed()
-protected virtual System.Void Core.Game.Settlers.NamedSettler.LoadOwn(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
-protected virtual System.Void Core.Game.Settlers.NamedSettler.SaveOwn(Sadk.Engine.Simulation.SaveWriter w)
-protected virtual System.Void Core.Game.Settlers.NamedSettler.WriteOwnChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
 type sealed class Core.Game.Settlers.NoHomeAttribute : Sadk.Engine.Simulation.NamedAttribute [obsolete SADK0005]
 Core.Game.Settlers.NoHomeAttribute.ctor(System.String name)
 type record struct Core.Game.Settlers.NoHomeContext : System.IEquatable<Core.Game.Settlers.NoHomeContext>
@@ -5857,7 +5901,7 @@ Sadk.Engine.Simulation.World Core.Game.Settlers.NoHomeContext.World { get; }
 System.Collections.Generic.IReadOnlyList<Core.Game.Navy.Harbour> Core.Game.Settlers.NoHomeContext.NearestHarbours()
 System.Int32 Core.Game.Settlers.NoHomeContext.Landmass { get; }
 System.Int32 Core.Game.Settlers.NoHomeContext.Player { get; }
-type sealed class Core.Game.Settlers.Npc : Core.Game.Settlers.Settler, Core.Game.Settlers.Kernels.IListedSettler, Sadk.Engine.Simulation.IActionTimerView, Sadk.Engine.Simulation.IEntityView, Sadk.Engine.Simulation.ISettlerView
+type class Core.Game.Settlers.Npc : Core.Game.Settlers.Settler, Core.Game.Settlers.Kernels.IListedSettler, Sadk.Engine.Simulation.IActionTimerView, Sadk.Engine.Simulation.IEntityView, Sadk.Engine.Simulation.ISettlerView
 Sadk.Engine.Simulation.FinePos Core.Game.Settlers.Npc.TargetFine { get; }
 Sadk.Engine.Simulation.MapPos Core.Game.Settlers.Npc.TargetCell { get; }
 System.Boolean Core.Game.Settlers.Npc.ActiveFlag { get; set; }
@@ -5866,6 +5910,7 @@ System.Void Core.Game.Settlers.Npc.SetMoveTargetFinePos(Sadk.Engine.Simulation.F
 override Sadk.Engine.Content.SettlerType Core.Game.Settlers.Npc.SettlerType { get; }
 override System.Boolean Core.Game.Settlers.Npc.HasNotArrived { get; }
 override System.Void Core.Game.Settlers.Npc.WriteUntagged(Sadk.Engine.Simulation.ChecksumWriter w)
+protected Core.Game.Settlers.Npc.ctor(Core.Game.Settlers.SettlerInit init)
 protected override System.Void Core.Game.Settlers.Npc.UpdateClass()
 override System.Boolean Core.Game.Settlers.ReturnHome.Start()
 override System.Boolean Core.Game.Settlers.ReturnHome.Update()
@@ -5931,8 +5976,11 @@ protected System.Void Core.Game.Settlers.Settler.SaveBase(Sadk.Engine.Simulation
 protected System.Void Core.Game.Settlers.Settler.UpdateBase()
 protected System.Void Core.Game.Settlers.Settler.WriteBaseUntagged(Sadk.Engine.Simulation.ChecksumWriter w)
 protected abstract System.Void Core.Game.Settlers.Settler.UpdateClass()
+protected virtual System.Void Core.Game.Settlers.Settler.LoadOwn(Sadk.Engine.Simulation.SaveReader r, Sadk.Engine.Simulation.SaveLoad load)
 protected virtual System.Void Core.Game.Settlers.Settler.ReleaseBeforeDying()
 protected virtual System.Void Core.Game.Settlers.Settler.ReleaseLinks()
+protected virtual System.Void Core.Game.Settlers.Settler.SaveOwn(Sadk.Engine.Simulation.SaveWriter w)
+protected virtual System.Void Core.Game.Settlers.Settler.WriteOwnChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
 virtual Sadk.Engine.Simulation.EntityId Core.Game.Settlers.Settler.Workplace { get; }
 virtual Sadk.Engine.Simulation.MapPos Core.Game.Settlers.Settler.WorkingPlaceCell { get; }
 virtual System.Boolean Core.Game.Settlers.Settler.IsInWorkCycle { get; }
@@ -5962,6 +6010,19 @@ static System.Boolean Core.Game.Settlers.SettlerExtensions.Remove(Core.Game.Sett
 static System.Void Core.Game.Settlers.SettlerExtensions.Kill(Core.Game.Entities.Animal animal, Sadk.Engine.Simulation.World world)
 static System.Void Core.Game.Settlers.SettlerExtensions.MoveTo(Core.Game.Settlers.Npc npc, Sadk.Engine.Simulation.MapPos cell)
 static System.Void Core.Game.Settlers.SettlerExtensions.SendHome(Core.Game.Settlers.Settler settler)
+type abstract class Core.Game.Settlers.SettlerHomeLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Settlers.ISettlerHomeRule>, Core.Game.Settlers.ISettlerHomeRule
+protected Core.Game.Settlers.SettlerHomeLayer.ctor(Core.Game.Settlers.ISettlerHomeRule below)
+virtual Core.Game.Settlers.HomeBuilding Core.Game.Settlers.SettlerHomeLayer.Find(in Core.Game.Settlers.SettlerHomeQuery query)
+type record struct Core.Game.Settlers.SettlerHomeQuery : System.IEquatable<Core.Game.Settlers.SettlerHomeQuery>
+Core.Game.Settlers.HomeBuilding Core.Game.Settlers.SettlerHomeQuery.Original()
+Core.Game.Settlers.HomeList Core.Game.Settlers.SettlerHomeQuery.List { get; init; }
+Core.Game.Settlers.HomeSearch Core.Game.Settlers.SettlerHomeQuery.Mode { get; init; }
+Core.Game.Settlers.HomeSearchSite Core.Game.Settlers.SettlerHomeQuery.Site { get; init; }
+Core.Game.Settlers.ISettlerHomes Core.Game.Settlers.SettlerHomeQuery.Homes { get; init; }
+Core.Game.Settlers.Settler Core.Game.Settlers.SettlerHomeQuery.Settler { get; init; }
+Core.Game.Settlers.SettlerHomeQuery.ctor(Core.Game.Settlers.Settler Settler, Core.Game.Settlers.HomeSearchSite Site, Sadk.Engine.Simulation.MapPos From, Core.Game.Settlers.HomeList List, System.Int32 MaxDistance, Core.Game.Settlers.HomeSearch Mode, Core.Game.Settlers.ISettlerHomes Homes)
+Sadk.Engine.Simulation.MapPos Core.Game.Settlers.SettlerHomeQuery.From { get; init; }
+System.Int32 Core.Game.Settlers.SettlerHomeQuery.MaxDistance { get; init; }
 type struct Core.Game.Settlers.SettlerInit
 Core.Game.Settlers.SettlerSystem Core.Game.Settlers.SettlerInit.System { get; }
 Sadk.Engine.Registry.RegistryEntry Core.Game.Settlers.SettlerInit.Profession { get; }
@@ -6008,6 +6069,7 @@ const System.Int32 Core.Game.Settlers.SettlerStates.ToPackageTargetOrNpcWalk = 1
 const System.Int32 Core.Game.Settlers.SettlerStates.Work = 29
 static System.Boolean Core.Game.Settlers.SettlerStates.IsActive(System.Int32 state)
 type sealed class Core.Game.Settlers.SettlerSystem : Sadk.Engine.Simulation.SimSystem, Sadk.Engine.Simulation.IEntityProvider, Sadk.Engine.Simulation.IMotionSource, Sadk.Engine.Simulation.ISaveSection, Sadk.Engine.Simulation.ISettlerWorkView [SaveSection(0, After = "core.game.village"), SimSystem("core.game.settlers", After = "core.game.mapbatch.end")]
+Core.Game.Settlers.HomeBuilding Core.Game.Settlers.SettlerSystem.FindHome(Core.Game.Settlers.Settler settler, Core.Game.Settlers.HomeSearchSite site, Sadk.Engine.Simulation.MapPos from, System.Int32 maxDistance, Core.Game.Settlers.HomeSearch mode)
 Core.Game.Settlers.ICarrierJobs? Core.Game.Settlers.SettlerSystem.CarrierJobs { get; }
 Core.Game.Settlers.IConstructorJobs? Core.Game.Settlers.SettlerSystem.ConstructorJobs { get; }
 Core.Game.Settlers.IHomelessSettler Core.Game.Settlers.SettlerSystem.Homeless { get; }
@@ -6054,7 +6116,7 @@ override System.Void Core.Game.Settlers.SettlerSystem.Start(Sadk.Engine.Simulati
 override System.Void Core.Game.Settlers.SettlerSystem.Update()
 override System.Void Core.Game.Settlers.SettlerSystem.WriteChecksum(Sadk.Engine.Simulation.ChecksumWriter w)
 override System.Void Core.Game.Settlers.SettlerSystem.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
-type sealed class Core.Game.Settlers.Soldier : Core.Game.Settlers.Settler, Core.Game.Settlers.Kernels.IListedSettler, Sadk.Engine.Simulation.IActionTimerView, Sadk.Engine.Simulation.IEntityView, Sadk.Engine.Simulation.ISettlerView, Sadk.Engine.Simulation.ISoldierView
+type class Core.Game.Settlers.Soldier : Core.Game.Settlers.Settler, Core.Game.Settlers.Kernels.IListedSettler, Sadk.Engine.Simulation.IActionTimerView, Sadk.Engine.Simulation.IEntityView, Sadk.Engine.Simulation.ISettlerView, Sadk.Engine.Simulation.ISoldierView
 Core.Game.Military.MoveToAttackBuilding Core.Game.Settlers.Soldier.MoveToAttackBuildingMovie { get; }
 Core.Game.Military.Projectile? Core.Game.Settlers.Soldier.LastProjectile { get; set; }
 Core.Game.Military.ReturnToMilitaryBuilding Core.Game.Settlers.Soldier.ReturnToMilitaryBuildingMovie { get; }
@@ -6087,10 +6149,20 @@ override System.Boolean Core.Game.Settlers.Soldier.IsInWorkCycle { get; }
 override System.Void Core.Game.Settlers.Soldier.OnEnteredBuilding(Sadk.Engine.Simulation.EntityId building)
 override System.Void Core.Game.Settlers.Soldier.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
 override System.Void Core.Game.Settlers.Soldier.WriteUntagged(Sadk.Engine.Simulation.ChecksumWriter w)
+protected Core.Game.Settlers.Soldier.ctor(Core.Game.Settlers.SettlerInit init)
 protected override System.Void Core.Game.Settlers.Soldier.ReleaseBeforeDying()
 protected override System.Void Core.Game.Settlers.Soldier.ReleaseLinks()
 protected override System.Void Core.Game.Settlers.Soldier.UpdateClass()
+type class Core.Game.Settlers.Specialist : Core.Game.Settlers.Settler, Core.Game.Settlers.Kernels.IListedSettler, Sadk.Engine.Simulation.IActionTimerView, Sadk.Engine.Simulation.IEntityView, Sadk.Engine.Simulation.ISettlerView
+Core.Game.Settlers.SpecialistMovies? Core.Game.Settlers.Specialist.Movies { get; }
+Sadk.Engine.Simulation.EntityId Core.Game.Settlers.Specialist.TargetFlag { get; set; }
+override Sadk.Engine.Content.SettlerType Core.Game.Settlers.Specialist.SettlerType { get; }
+override Sadk.Engine.Simulation.EntityId Core.Game.Settlers.Specialist.Workplace { get; }
+override Sadk.Engine.Simulation.MapPos Core.Game.Settlers.Specialist.WorkingPlaceCell { get; }
+override System.Boolean Core.Game.Settlers.Specialist.HasNotArrived { get; }
+override System.Boolean Core.Game.Settlers.Specialist.IsInWorkCycle { get; }
 override System.Void Core.Game.Settlers.Specialist.WriteUntagged(Sadk.Engine.Simulation.ChecksumWriter w)
+protected Core.Game.Settlers.Specialist.ctor(Core.Game.Settlers.SettlerInit init)
 protected override System.Void Core.Game.Settlers.Specialist.ReleaseLinks()
 protected override System.Void Core.Game.Settlers.Specialist.UpdateClass()
 type record struct Core.Game.Settlers.StepSpeed : System.IEquatable<Core.Game.Settlers.StepSpeed>
@@ -6127,10 +6199,28 @@ override System.Boolean Core.Game.Settlers.WaitForPackage.Start()
 override System.Boolean Core.Game.Settlers.WaitForPackage.Update()
 override System.Void Core.Game.Settlers.WaitForPackage.Load(Sadk.Engine.Simulation.SaveReader r)
 override System.Void Core.Game.Settlers.WaitForPackage.Save(Sadk.Engine.Simulation.SaveWriter w)
+type class Core.Game.Settlers.Worker : Core.Game.Settlers.Settler, Core.Game.Settlers.Kernels.IListedSettler, Sadk.Engine.Simulation.IActionTimerView, Sadk.Engine.Simulation.IEntityView, Sadk.Engine.Simulation.ISettlerView
+Core.Game.Settlers.Kernels.GoToWorkingPlace Core.Game.Settlers.Worker.GoToWorkingPlace { get; }
+Core.Game.Settlers.WorkerMovies? Core.Game.Settlers.Worker.Movies { get; }
+Core.Game.Work.JobState? Core.Game.Settlers.Worker.StepJob { get; }
+Sadk.Engine.Simulation.EntityId Core.Game.Settlers.Worker.WorkplaceBuilding { get; set; }
+System.Boolean Core.Game.Settlers.Worker.IsAwayFromWorkplace { get; }
+System.Single Core.Game.Settlers.Worker.WorkProgress { get; }
+System.UInt32 Core.Game.Settlers.Worker.LastWorkTick { get; set; }
+override Sadk.Engine.Content.SettlerType Core.Game.Settlers.Worker.SettlerType { get; }
+override Sadk.Engine.Simulation.EntityId Core.Game.Settlers.Worker.Workplace { get; }
+override Sadk.Engine.Simulation.MapPos Core.Game.Settlers.Worker.WorkingPlaceCell { get; }
+override System.Boolean Core.Game.Settlers.Worker.HasNotArrived { get; }
+override System.Boolean Core.Game.Settlers.Worker.IsInWorkCycle { get; }
 override System.Void Core.Game.Settlers.Worker.WriteState(Sadk.Engine.Simulation.ChecksumWriter w)
 override System.Void Core.Game.Settlers.Worker.WriteUntagged(Sadk.Engine.Simulation.ChecksumWriter w)
+protected Core.Game.Settlers.Worker.ctor(Core.Game.Settlers.SettlerInit init)
 protected override System.Void Core.Game.Settlers.Worker.ReleaseLinks()
 protected override System.Void Core.Game.Settlers.Worker.UpdateClass()
+static System.Single Core.Game.Settlers.Worker.BringGoodHomeProgress(System.Int32 step)
+static System.Single Core.Game.Settlers.Worker.ProduceGoodProgress(System.Single total, System.Single remaining)
+static System.Single Core.Game.Settlers.Worker.ReturnHomeProgress(System.Int32 step)
+static System.Single Core.Game.Settlers.Worker.StepProgress(System.Int32 step)
 override System.Boolean Core.Game.Settlers.Working.Start()
 override System.Boolean Core.Game.Settlers.Working.Update()
 type abstract class Core.Game.StartLevelLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.IStartLevelRule>, Core.Game.IStartLevelRule
@@ -6263,6 +6353,21 @@ virtual System.Int32 Core.Game.Transport.FlagOverflowLayer.Capacity(in Core.Game
 type record struct Core.Game.Transport.FlagOverflowQuery : System.IEquatable<Core.Game.Transport.FlagOverflowQuery>
 Core.Game.Transport.FlagOverflowQuery.ctor(System.Int32 Player)
 System.Int32 Core.Game.Transport.FlagOverflowQuery.Player { get; init; }
+type record struct Core.Game.Transport.GoodsOrderContext : System.IEquatable<Core.Game.Transport.GoodsOrderContext>
+Core.Game.Transport.GoodsOrderContext.ctor(Core.Game.Transport.TransportSystem Transport, System.Int32 Player, Sadk.Engine.Registry.RegistryEntry Good, System.Int32 Category)
+Core.Game.Transport.TransportSystem Core.Game.Transport.GoodsOrderContext.Transport { get; init; }
+Sadk.Engine.Registry.RegistryEntry Core.Game.Transport.GoodsOrderContext.Good { get; init; }
+Sadk.Engine.Simulation.World Core.Game.Transport.GoodsOrderContext.World { get; }
+System.Int32 Core.Game.Transport.GoodsOrderContext.Category { get; init; }
+System.Int32 Core.Game.Transport.GoodsOrderContext.Player { get; init; }
+type class Core.Game.Transport.GoodsOrderService : Sadk.Engine.Simulation.StackedPiece<Core.Game.Transport.GoodsOrderService, Core.Game.Transport.IGoodsOrders>, Core.Game.Transport.IGoodsOrders [SlotImplementation("transport.goodsOrders")]
+Core.Game.Transport.GoodsOrderService.ctor()
+protected Core.Game.Transport.GoodsOrderService.ctor(Core.Game.Transport.IGoodsOrders below)
+virtual Core.Game.Transport.NeedGood? Core.Game.Transport.GoodsOrderService.SelectNeed(in Core.Game.Transport.GoodsOrderContext c, Core.Game.Transport.Kernels.NeedBucket<Core.Game.Transport.NeedGood> bucket, Core.Game.Net.Flag node)
+virtual Core.Game.Transport.Package? Core.Game.Transport.GoodsOrderService.FindFreePackage(in Core.Game.Transport.GoodsOrderContext c, Core.Game.Net.Flag target)
+virtual Core.Game.Village.Building? Core.Game.Transport.GoodsOrderService.FindSupplier(in Core.Game.Transport.GoodsOrderContext c, Core.Game.Net.Flag from, System.Boolean ignoreGoodFlags)
+virtual System.Boolean Core.Game.Transport.GoodsOrderService.HasFreePackage(in Core.Game.Transport.GoodsOrderContext c, Core.Game.Net.Flag node)
+virtual System.Boolean Core.Game.Transport.GoodsOrderService.PreferPackage(in Core.Game.Transport.GoodsOrderContext c, Core.Game.Transport.NeedGood need, Core.Game.Transport.Package package, Core.Game.Village.Building? supplier)
 type interface Core.Game.Transport.ICarrierBehaviour [Slot("carrierBehaviour", Pieces = true)]
 System.Boolean Core.Game.Transport.ICarrierBehaviour.IsRetryDue(in Core.Game.Transport.CarrierContext carrier, System.UInt32 tick)
 System.Void Core.Game.Transport.ICarrierBehaviour.OnRefusedAtFlag(in Core.Game.Transport.RefusedAtFlagContext refused)
@@ -6272,6 +6377,12 @@ System.Boolean Core.Game.Transport.IFlagAdmission.CanDrop(in Core.Game.Transport
 System.Boolean Core.Game.Transport.IFlagAdmission.TryPlace(in Core.Game.Transport.FlagAdmissionContext admission)
 type interface Core.Game.Transport.IFlagOverflowRule [Slot("transport.flagOverflow")]
 System.Int32 Core.Game.Transport.IFlagOverflowRule.Capacity(in Core.Game.Transport.FlagOverflowQuery query)
+type interface Core.Game.Transport.IGoodsOrders [Slot("goodsOrders", Pieces = true)]
+Core.Game.Transport.NeedGood? Core.Game.Transport.IGoodsOrders.SelectNeed(in Core.Game.Transport.GoodsOrderContext c, Core.Game.Transport.Kernels.NeedBucket<Core.Game.Transport.NeedGood> bucket, Core.Game.Net.Flag node)
+Core.Game.Transport.Package? Core.Game.Transport.IGoodsOrders.FindFreePackage(in Core.Game.Transport.GoodsOrderContext c, Core.Game.Net.Flag target)
+Core.Game.Village.Building? Core.Game.Transport.IGoodsOrders.FindSupplier(in Core.Game.Transport.GoodsOrderContext c, Core.Game.Net.Flag from, System.Boolean ignoreGoodFlags)
+System.Boolean Core.Game.Transport.IGoodsOrders.HasFreePackage(in Core.Game.Transport.GoodsOrderContext c, Core.Game.Net.Flag node)
+System.Boolean Core.Game.Transport.IGoodsOrders.PreferPackage(in Core.Game.Transport.GoodsOrderContext c, Core.Game.Transport.NeedGood need, Core.Game.Transport.Package package, Core.Game.Village.Building? supplier)
 type interface Core.Game.Transport.INextHop [Slot("nextHop", Pieces = true)]
 Sadk.Engine.Simulation.MapPos Core.Game.Transport.INextHop.NextHop(in Core.Game.Transport.NextHopContext hop)
 type interface Core.Game.Transport.IPackageChooser [Slot("packageChooser", Pieces = true)]
@@ -6282,6 +6393,18 @@ Core.Game.Village.Building? Core.Game.Transport.IReturnDepot.Choose(in Core.Game
 System.Boolean Core.Game.Transport.Kernels.FlagStacks<TPackage>.HasOverflowRoom { get; }
 System.Collections.Generic.IReadOnlyList<TPackage> Core.Game.Transport.Kernels.FlagStacks<TPackage>.Overflow { get; }
 System.Int32 Core.Game.Transport.Kernels.FlagStacks<TPackage>.OverflowCapacity { get; set; }
+type sealed class Core.Game.Transport.Kernels.NeedBucket<TNeed>
+Sadk.Engine.Registry.RegistryEntry Core.Game.Transport.Kernels.NeedBucket<TNeed>.Good { get; }
+System.Collections.Generic.IReadOnlyList<TNeed> Core.Game.Transport.Kernels.NeedBucket<TNeed>.Needs { get; }
+System.Int32 Core.Game.Transport.Kernels.NeedBucket<TNeed>.Category { get; }
+type sealed class Core.Game.Transport.NeedGood
+Core.Game.Transport.Package? Core.Game.Transport.NeedGood.Serving { get; }
+Core.Game.Village.Building? Core.Game.Transport.NeedGood.Building { get; }
+Sadk.Engine.Registry.RegistryEntry Core.Game.Transport.NeedGood.Good { get; }
+Sadk.Engine.Simulation.EntityId Core.Game.Transport.NeedGood.Ship { get; }
+System.Int32 Core.Game.Transport.NeedGood.IndexedCategory { get; }
+System.Int32 Core.Game.Transport.NeedGood.Stamp { get; }
+override System.String Core.Game.Transport.NeedGood.ToString()
 type class Core.Game.Transport.NetNextHop : Sadk.Engine.Simulation.StackedPiece<Core.Game.Transport.NetNextHop, Core.Game.Transport.INextHop>, Core.Game.Transport.INextHop [SlotImplementation("transport.nextHop")]
 Core.Game.Transport.NetNextHop.ctor()
 protected Core.Game.Transport.NetNextHop.ctor(Core.Game.Transport.INextHop below)
@@ -6381,6 +6504,8 @@ const System.String Core.Game.Transport.TransportNames.CarrierBehaviourRegistry 
 const System.String Core.Game.Transport.TransportNames.ChoosePackage = "transport.choosePackage"
 const System.String Core.Game.Transport.TransportNames.FlagAdmission = "transport.flagAdmission"
 const System.String Core.Game.Transport.TransportNames.FlagAdmissionRegistry = "flagAdmission"
+const System.String Core.Game.Transport.TransportNames.GoodsOrders = "transport.goodsOrders"
+const System.String Core.Game.Transport.TransportNames.GoodsOrdersRegistry = "goodsOrders"
 const System.String Core.Game.Transport.TransportNames.NextHop = "transport.nextHop"
 const System.String Core.Game.Transport.TransportNames.NextHopRegistry = "nextHop"
 const System.String Core.Game.Transport.TransportNames.PackageChooserRegistry = "packageChooser"
@@ -6396,6 +6521,7 @@ Core.Game.Settlers.CarrierMovies Core.Game.Transport.TransportSystem.MoviesOf(Co
 Core.Game.Settlers.Kernels.ICarryWorld Core.Game.Transport.TransportSystem.Carry { get; }
 Core.Game.Transport.ICarrierBehaviour Core.Game.Transport.TransportSystem.StreetCarrierBehaviour { get; }
 Core.Game.Transport.IFlagAdmission Core.Game.Transport.TransportSystem.Admission { get; }
+Core.Game.Transport.IGoodsOrders Core.Game.Transport.TransportSystem.GoodsOrders { get; }
 Core.Game.Transport.INextHop Core.Game.Transport.TransportSystem.NextHopRule { get; }
 Core.Game.Transport.IPackageChooser Core.Game.Transport.TransportSystem.Chooser { get; }
 Core.Game.Transport.IReturnDepot Core.Game.Transport.TransportSystem.ReturnDepot { get; }
@@ -6405,10 +6531,12 @@ Core.Game.Transport.Kernels.PackageChoice<Core.Game.Net.Flag, Core.Game.Transpor
 Core.Game.Transport.NeedGood Core.Game.Transport.TransportSystem.AddRequest(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good)
 Core.Game.Transport.NeedGood Core.Game.Transport.TransportSystem.AddShipRequest(Core.Game.Navy.Ship ship, Sadk.Engine.Registry.RegistryEntry good)
 Core.Game.Transport.NeedGood? Core.Game.Transport.TransportSystem.NeedServedBy(Core.Game.Transport.Package p)
+Core.Game.Transport.NeedGood? Core.Game.Transport.TransportSystem.SelectNeedOriginal(System.Int32 player, Core.Game.Transport.Kernels.NeedBucket<Core.Game.Transport.NeedGood> bucket, Core.Game.Net.Flag node)
 Core.Game.Transport.Package Core.Game.Transport.TransportSystem.CreateCarriedPackage(Core.Game.Settlers.Settler s, Sadk.Engine.Registry.RegistryEntry good)
 Core.Game.Transport.Package Core.Game.Transport.TransportSystem.CreatePackage(System.Int32 owner, Sadk.Engine.Registry.RegistryEntry good, Sadk.Engine.Simulation.MapPos cell, Sadk.Engine.Simulation.FinePos fine)
 Core.Game.Transport.Package Core.Game.Transport.TransportSystem.PutPackageOnFlag(Core.Game.Net.Flag flag, Sadk.Engine.Registry.RegistryEntry good)
 Core.Game.Transport.Package? Core.Game.Transport.TransportSystem.ChoosePackageOnStreet(Core.Game.Settlers.Carrier c)
+Core.Game.Transport.Package? Core.Game.Transport.TransportSystem.FindNearestFreePackage(Sadk.Engine.Registry.RegistryEntry good, Core.Game.Net.Flag t)
 Core.Game.Transport.Package? Core.Game.Transport.TransportSystem.FindSwapPackageAtStreetEnd(Core.Game.Settlers.Carrier c, Core.Game.Net.Flag flag)
 Core.Game.Transport.Package? Core.Game.Transport.TransportSystem.PackageById(Sadk.Engine.Simulation.EntityId id)
 Core.Game.Transport.Package? Core.Game.Transport.TransportSystem.PackageOf(Core.Game.Settlers.Settler s)
@@ -6423,10 +6551,12 @@ Sadk.Engine.Simulation.IGroupMembershipRule Core.Game.Transport.TransportSystem.
 Sadk.Engine.Simulation.MapPos Core.Game.Transport.TransportSystem.ComputeNextHop(Core.Game.Transport.Package p, Sadk.Engine.Simulation.MapPos from, System.Boolean force)
 Sadk.Engine.Simulation.MapPos Core.Game.Transport.TransportSystem.GetNextWaypoint(Core.Game.Transport.Package p)
 Sadk.Engine.Simulation.MapPos Core.Game.Transport.TransportSystem.NextHopOf(Core.Game.Transport.Package p, Core.Game.Net.Flag from, Core.Game.Net.Flag target, Core.Game.Transport.NextHopPurpose purpose)
+System.Boolean Core.Game.Transport.TransportSystem.HasFreePackageInNetwork(Sadk.Engine.Registry.RegistryEntry good, Core.Game.Net.Flag node)
 System.Boolean Core.Game.Transport.TransportSystem.HoldsInHand(Core.Game.Settlers.Settler s)
 System.Boolean Core.Game.Transport.TransportSystem.Initialised { get; }
 System.Boolean Core.Game.Transport.TransportSystem.IsFree(Core.Game.Transport.Package p)
 System.Boolean Core.Game.Transport.TransportSystem.IsNextWaypointTargetFlag(Core.Game.Transport.Package p)
+System.Boolean Core.Game.Transport.TransportSystem.PrefersPackageOriginal(Core.Game.Transport.NeedGood need, Core.Game.Transport.Package package, Core.Game.Village.Building? supplier)
 System.Boolean Core.Game.Transport.TransportSystem.ReleaseAssignedPackage(Sadk.Engine.Simulation.EntityId package)
 System.Boolean Core.Game.Transport.TransportSystem.RemoveUnassignedNeed(Core.Game.Village.Building b, Sadk.Engine.Registry.RegistryEntry good)
 System.Boolean Core.Game.Transport.TransportSystem.ShouldKeepWalkingToFlag(Core.Game.Settlers.Carrier c, Core.Game.Net.Flag flag)
@@ -6441,6 +6571,7 @@ System.Collections.Generic.IReadOnlyList<Core.Game.Transport.Package> Core.Game.
 System.Int32 Core.Game.Transport.TransportSystem.RankOf(System.Int32 player, Sadk.Engine.Registry.RegistryEntry good)
 System.Void Core.Game.Transport.TransportSystem.AnnounceMarkedRenderInputs()
 System.Void Core.Game.Transport.TransportSystem.AnnounceRenderInputs()
+System.Void Core.Game.Transport.TransportSystem.AssignToNeed(Core.Game.Transport.Package p, Core.Game.Transport.NeedGood n)
 System.Void Core.Game.Transport.TransportSystem.AttachToFlag(Core.Game.Transport.Package p, Core.Game.Net.Flag flag)
 System.Void Core.Game.Transport.TransportSystem.BeginDropAtFlag(Core.Game.Settlers.Settler s)
 System.Void Core.Game.Transport.TransportSystem.CancelShipRequestForPackage(Core.Game.Navy.Ship ship, Core.Game.Transport.Package p)
@@ -7097,6 +7228,8 @@ Core.Game.Village.VillageUpgrades Core.Game.Village.VillageSystem.Upgrades { get
 Core.Game.Village.VillageWorkplaces Core.Game.Village.VillageSystem.Workplaces { get; }
 Core.Game.Work.IWorkBehaviour Core.Game.Village.VillageSystem.WorkOf(Core.Game.Village.Building b)
 Core.Game.Work.IWorkBehaviour Core.Game.Village.VillageSystem.WorkOf(Sadk.Engine.Content.BuildingDef type)
+Core.Game.Work.JobStepKindSet Core.Game.Village.VillageSystem.StepKinds { get; }
+Core.Game.Work.WorkAreas Core.Game.Village.VillageSystem.WorkAreas { get; }
 Sadk.Engine.Content.GameConfigDef Core.Game.Village.VillageSystem.GameConfig { get; }
 Sadk.Engine.Content.MilitaryConfigDef Core.Game.Village.VillageSystem.MilitaryConfig { get; }
 Sadk.Engine.Content.TribeDef? Core.Game.Village.VillageSystem.OwnerTribeDef(Core.Game.Village.Building b)
@@ -7240,34 +7373,125 @@ System.Void Core.Game.Village.WareRequests.ClearAll()
 System.Void Core.Game.Village.WareRequests.Destroy()
 System.Void Core.Game.Village.WareRequests.LinkPackage(Core.Game.Transport.Package p)
 System.Void Core.Game.Village.WareRequests.UnlinkPackage(Sadk.Engine.Simulation.EntityId package)
+type class Core.Game.Work.AnimalBreedingWork : Core.Game.Work.ProductionWork, Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.animalBreeding")]
+Core.Game.Work.AnimalBreedingWork.ctor()
+override System.Boolean Core.Game.Work.AnimalBreedingWork.LimitsAnimalsInBlock { get; }
+override System.Boolean Core.Game.Work.AnimalBreedingWork.ScalesWithProductionSpeed { get; }
 override System.Boolean Core.Game.Work.AnimalBreedingWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.AnimalBreedingWork.Release(in Core.Game.Work.WorkContext job)
+type class Core.Game.Work.CatapultWork : Core.Game.Work.WorkBehaviour, Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.catapult")]
+Core.Game.Work.CatapultWork.ctor()
 override System.Boolean Core.Game.Work.CatapultWork.Start(in Core.Game.Work.WorkContext job)
 override System.Boolean Core.Game.Work.CatapultWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.CatapultWork.UpdateSecondWork(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.CatapultWork.UpdateWork(in Core.Game.Work.WorkContext job)
+type class Core.Game.Work.CoreGameActStep : Core.Game.Work.LibraryStep, Core.Game.Work.IJobStepKind, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.step.act")]
+Core.Game.Work.CoreGameActStep.ctor()
+override Core.Game.Work.StepOutcome Core.Game.Work.CoreGameActStep.Begin(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState state, Core.Game.Work.JobStep step)
+override Core.Game.Work.StepOutcome Core.Game.Work.CoreGameActStep.Continue(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState state, Core.Game.Work.JobStep step)
+override System.Int32 Core.Game.Work.CoreGameActStep.Cost(in Core.Game.Work.WorkContext job, Core.Game.Work.JobStep step)
+type class Core.Game.Work.CoreGameCarryStep : Core.Game.Work.LibraryStep, Core.Game.Work.IJobStepKind, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.step.carry")]
+Core.Game.Work.CoreGameCarryStep.ctor()
+override Core.Game.Work.StepOutcome Core.Game.Work.CoreGameCarryStep.Begin(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState state, Core.Game.Work.JobStep step)
+type class Core.Game.Work.CoreGameConsumeStep : Core.Game.Work.LibraryStep, Core.Game.Work.IJobStepKind, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.step.consume")]
+Core.Game.Work.CoreGameConsumeStep.ctor()
+override Core.Game.Work.StepOutcome Core.Game.Work.CoreGameConsumeStep.Begin(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState state, Core.Game.Work.JobStep step)
+type class Core.Game.Work.CoreGameDeliverStep : Core.Game.Work.LibraryStep, Core.Game.Work.IJobStepKind, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.step.deliver")]
+Core.Game.Work.CoreGameDeliverStep.ctor()
+override Core.Game.Work.StepOutcome Core.Game.Work.CoreGameDeliverStep.Begin(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState state, Core.Game.Work.JobStep step)
+type class Core.Game.Work.CoreGameFindStep : Core.Game.Work.LibraryStep, Core.Game.Work.IJobStepKind, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.step.find")]
+Core.Game.Work.CoreGameFindStep.ctor()
+override Core.Game.Work.StepOutcome Core.Game.Work.CoreGameFindStep.Begin(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState state, Core.Game.Work.JobStep step)
+type class Core.Game.Work.CoreGameProduceStep : Core.Game.Work.LibraryStep, Core.Game.Work.IJobStepKind, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.step.produce")]
+Core.Game.Work.CoreGameProduceStep.ctor()
+override Core.Game.Work.StepOutcome Core.Game.Work.CoreGameProduceStep.Begin(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState state, Core.Game.Work.JobStep step)
+type class Core.Game.Work.CoreGameRestStep : Core.Game.Work.LibraryStep, Core.Game.Work.IJobStepKind, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.step.rest")]
+Core.Game.Work.CoreGameRestStep.ctor()
+override Core.Game.Work.StepOutcome Core.Game.Work.CoreGameRestStep.Begin(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState state, Core.Game.Work.JobStep step)
+override Core.Game.Work.StepOutcome Core.Game.Work.CoreGameRestStep.Continue(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState state, Core.Game.Work.JobStep step)
+override System.Int32 Core.Game.Work.CoreGameRestStep.Cost(in Core.Game.Work.WorkContext job, Core.Game.Work.JobStep step)
+type class Core.Game.Work.CoreGameRestTime : Core.Game.Work.IRestTimeRule [SlotImplementation()]
+Core.Game.Work.CoreGameRestTime.ctor()
+static System.Int32 Core.Game.Work.CoreGameRestTime.Original(System.Int32 restTime, System.Single factor)
+virtual System.Int32 Core.Game.Work.CoreGameRestTime.Ticks(in Core.Game.Work.RestTimeQuery q)
+type class Core.Game.Work.CoreGameShoreQuery : Core.Game.Work.ITargetQueryKind [SlotImplementation("work.query.shore")]
+Core.Game.Work.CoreGameShoreQuery.ctor()
+virtual Sadk.Engine.Simulation.MapPos Core.Game.Work.CoreGameShoreQuery.Find(in Core.Game.Work.WorkContext job, System.Int32 argument)
+type class Core.Game.Work.CoreGameTakeStep : Core.Game.Work.LibraryStep, Core.Game.Work.IJobStepKind, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.step.take")]
+Core.Game.Work.CoreGameTakeStep.ctor()
+override Core.Game.Work.StepOutcome Core.Game.Work.CoreGameTakeStep.Begin(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState state, Core.Game.Work.JobStep step)
+type class Core.Game.Work.CoreGameWalkToStep : Core.Game.Work.LibraryStep, Core.Game.Work.IJobStepKind, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.step.walkTo")]
+Core.Game.Work.CoreGameWalkToStep.ctor()
+const System.Int32 Core.Game.Work.CoreGameWalkToStep.GoingHome = 3
+const System.Int32 Core.Game.Work.CoreGameWalkToStep.Leaving = 1
+const System.Int32 Core.Game.Work.CoreGameWalkToStep.Walking = 2
+override Core.Game.Work.StepOutcome Core.Game.Work.CoreGameWalkToStep.Begin(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState state, Core.Game.Work.JobStep step)
+override Core.Game.Work.StepOutcome Core.Game.Work.CoreGameWalkToStep.Continue(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState state, Core.Game.Work.JobStep step)
+type class Core.Game.Work.CoreGameWorkArea : Core.Game.Work.IWorkAreaRule [SlotImplementation()]
+Core.Game.Work.CoreGameWorkArea.ctor()
+virtual Core.Game.Work.WorkArea Core.Game.Work.CoreGameWorkArea.Area(in Core.Game.Work.WorkAreaQuery q)
+type class Core.Game.Work.FarmingWork : Core.Game.Work.GatheringWork, Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.farming")]
+Core.Game.Work.FarmingWork.ctor()
 override Sadk.Engine.Simulation.FinePos? Core.Game.Work.FarmingWork.WorkTarget(in Core.Game.Work.WorkContext job)
+override System.Boolean Core.Game.Work.FarmingWork.LinksDeposit { get; }
+override System.Boolean Core.Game.Work.FarmingWork.PutsDownExtraUnits { get; }
 override System.Boolean Core.Game.Work.FarmingWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Int32 Core.Game.Work.FarmingWork.WorkActionKind(in Core.Game.Work.WorkContext job, System.Boolean grown)
 override System.Void Core.Game.Work.FarmingWork.FinishWorking(in Core.Game.Work.WorkContext job)
+protected override Core.Game.Settlers.Kernels.MoviePackage Core.Game.Work.FarmingWork.JobMovie(Core.Game.Settlers.GathererMovies g)
+protected override System.Boolean Core.Game.Work.FarmingWork.Start(in Core.Game.Work.WorkContext job, Core.Game.Settlers.GathererMovies g)
+protected override System.Boolean Core.Game.Work.FarmingWork.UpdateJob(in Core.Game.Work.WorkContext job, Core.Game.Settlers.GathererMovies g)
+type class Core.Game.Work.FishingWork : Core.Game.Work.GatheringWork, Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.fishing")]
+Core.Game.Work.FishingWork.ctor()
 override Sadk.Engine.Simulation.FinePos? Core.Game.Work.FishingWork.WorkTarget(in Core.Game.Work.WorkContext job)
+override System.Boolean Core.Game.Work.FishingWork.PutsDownExtraUnits { get; }
 override System.Boolean Core.Game.Work.FishingWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.FishingWork.FinishWorking(in Core.Game.Work.WorkContext job)
+protected override Core.Game.Settlers.Kernels.MoviePackage Core.Game.Work.FishingWork.JobMovie(Core.Game.Settlers.GathererMovies g)
+protected override System.Boolean Core.Game.Work.FishingWork.Start(in Core.Game.Work.WorkContext job, Core.Game.Settlers.GathererMovies g)
+protected override System.Boolean Core.Game.Work.FishingWork.UpdateJob(in Core.Game.Work.WorkContext job, Core.Game.Settlers.GathererMovies g)
+type class Core.Game.Work.ForestingWork : Core.Game.Work.GatheringWork, Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.foresting")]
+Core.Game.Work.ForestingWork.ctor()
 override Sadk.Engine.Simulation.FinePos? Core.Game.Work.ForestingWork.WorkTarget(in Core.Game.Work.WorkContext job)
 override System.Boolean Core.Game.Work.ForestingWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.ForestingWork.FinishWorking(in Core.Game.Work.WorkContext job)
+protected override Core.Game.Settlers.Kernels.MoviePackage Core.Game.Work.ForestingWork.JobMovie(Core.Game.Settlers.GathererMovies g)
+protected override System.Boolean Core.Game.Work.ForestingWork.Start(in Core.Game.Work.WorkContext job, Core.Game.Settlers.GathererMovies g)
+protected override System.Boolean Core.Game.Work.ForestingWork.UpdateJob(in Core.Game.Work.WorkContext job, Core.Game.Settlers.GathererMovies g)
+protected override System.Single? Core.Game.Work.ForestingWork.WayBackProgress(Core.Game.Settlers.Worker worker, Core.Game.Settlers.GathererMovies g)
+type abstract class Core.Game.Work.GatheringWork : Core.Game.Work.WorkBehaviour, Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck
 override System.Boolean Core.Game.Work.GatheringWork.Start(in Core.Game.Work.WorkContext job)
 override System.Boolean Core.Game.Work.GatheringWork.UpdateJob(in Core.Game.Work.WorkContext job)
 override System.Single Core.Game.Work.GatheringWork.Progress(in Core.Game.Work.WorkContext job)
+protected Core.Game.Work.GatheringWork.ctor()
+protected abstract Core.Game.Settlers.Kernels.MoviePackage Core.Game.Work.GatheringWork.JobMovie(Core.Game.Settlers.GathererMovies g)
+protected abstract System.Boolean Core.Game.Work.GatheringWork.Start(in Core.Game.Work.WorkContext job, Core.Game.Settlers.GathererMovies g)
+protected abstract System.Boolean Core.Game.Work.GatheringWork.UpdateJob(in Core.Game.Work.WorkContext job, Core.Game.Settlers.GathererMovies g)
+protected static Sadk.Engine.Simulation.FinePos? Core.Game.Work.GatheringWork.DepositCell(in Core.Game.Work.WorkContext job)
+protected static System.Void Core.Game.Work.GatheringWork.BringHomeOrReturn(in Core.Game.Work.WorkContext job, Core.Game.Settlers.GathererMovies g, System.Boolean caught)
+protected virtual System.Single? Core.Game.Work.GatheringWork.WayBackProgress(Core.Game.Settlers.Worker worker, Core.Game.Settlers.GathererMovies g)
+type class Core.Game.Work.HuntingWork : Core.Game.Work.GatheringWork, Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.hunting")]
+Core.Game.Work.HuntingWork.ctor()
 override Sadk.Engine.Simulation.FinePos? Core.Game.Work.HuntingWork.WorkTarget(in Core.Game.Work.WorkContext job)
+override System.Boolean Core.Game.Work.HuntingWork.HuntsAnimal { get; }
+override System.Boolean Core.Game.Work.HuntingWork.PutsDownExtraUnits { get; }
 override System.Boolean Core.Game.Work.HuntingWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Int32 Core.Game.Work.HuntingWork.ProductGood(in Core.Game.Work.WorkContext job, System.Int32 product)
+protected override Core.Game.Settlers.Kernels.MoviePackage Core.Game.Work.HuntingWork.JobMovie(Core.Game.Settlers.GathererMovies g)
+protected override System.Boolean Core.Game.Work.HuntingWork.Start(in Core.Game.Work.WorkContext job, Core.Game.Settlers.GathererMovies g)
+protected override System.Boolean Core.Game.Work.HuntingWork.UpdateJob(in Core.Game.Work.WorkContext job, Core.Game.Settlers.GathererMovies g)
 type interface Core.Game.Work.IJobStepKind : Sadk.Engine.Simulation.ISlotUseCheck [Slot("jobStep", Pieces = true)]
 Core.Game.Work.StepOutcome Core.Game.Work.IJobStepKind.Begin(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState state, Core.Game.Work.JobStep step)
 default Core.Game.Work.StepOutcome Core.Game.Work.IJobStepKind.Continue(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState state, Core.Game.Work.JobStep step)
 default System.Int32 Core.Game.Work.IJobStepKind.Cost(in Core.Game.Work.WorkContext job, Core.Game.Work.JobStep step)
+type interface Core.Game.Work.IRestTimeRule [Slot("work.restTime")]
+System.Int32 Core.Game.Work.IRestTimeRule.Ticks(in Core.Game.Work.RestTimeQuery query)
 type interface Core.Game.Work.ITargetQuery
 Sadk.Engine.Simulation.MapPos Core.Game.Work.ITargetQuery.Find(in Core.Game.Work.WorkContext job)
+type interface Core.Game.Work.ITargetQueryKind [Slot("work.targetQuery", Pieces = true)]
+Sadk.Engine.Simulation.MapPos Core.Game.Work.ITargetQueryKind.Find(in Core.Game.Work.WorkContext job, System.Int32 argument)
+type interface Core.Game.Work.IWorkAreaRule [Slot("work.area")]
+Core.Game.Work.WorkArea Core.Game.Work.IWorkAreaRule.Area(in Core.Game.Work.WorkAreaQuery query)
 type interface Core.Game.Work.IWorkBehaviour : Sadk.Engine.Simulation.ISlotUseCheck [Slot("workBehaviour", Pieces = true)]
 Sadk.Engine.Simulation.FinePos? Core.Game.Work.IWorkBehaviour.WorkTarget(in Core.Game.Work.WorkContext job)
 System.Boolean Core.Game.Work.IWorkBehaviour.HuntsAnimal { get; }
@@ -7291,7 +7515,10 @@ System.Void Core.Game.Work.IWorkBehaviour.Release(in Core.Game.Work.WorkContext 
 System.Void Core.Game.Work.IWorkBehaviour.UpdateSecondWork(in Core.Game.Work.WorkContext job)
 System.Void Core.Game.Work.IWorkBehaviour.UpdateWork(in Core.Game.Work.WorkContext job)
 default System.Boolean Core.Game.Work.IWorkBehaviour.WorkTargetMoves(in Core.Game.Work.WorkContext job)
+type class Core.Game.Work.IdlingWork : Core.Game.Work.WorkBehaviour, Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.idling")]
+Core.Game.Work.IdlingWork.ctor()
 override System.Boolean Core.Game.Work.IdlingWork.Start(in Core.Game.Work.WorkContext job)
+override System.Boolean Core.Game.Work.IdlingWork.StartsInWork { get; }
 override System.Boolean Core.Game.Work.IdlingWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.IdlingWork.BringOutFinished(in Core.Game.Work.WorkContext job)
 type sealed class Core.Game.Work.Job
@@ -7349,27 +7576,82 @@ enum Core.Game.Work.JobStepKind.Take = 8
 enum Core.Game.Work.JobStepKind.WalkTo = 1
 type sealed class Core.Game.Work.JobStepKindAttribute : Sadk.Engine.Simulation.NamedAttribute [obsolete SADK0005]
 Core.Game.Work.JobStepKindAttribute.ctor(System.String name)
+type sealed class Core.Game.Work.JobStepKindSet
+Core.Game.Work.IJobStepKind Core.Game.Work.JobStepKindSet.Item[Core.Game.Work.JobStepKind kind] { get; }
+Core.Game.Work.IJobStepKind Core.Game.Work.JobStepKindSet.Of(Core.Game.Work.JobStep step)
+static Core.Game.Work.JobStepKindSet Core.Game.Work.JobStepKindSet.Base { get; }
+static Core.Game.Work.JobStepKindSet Core.Game.Work.JobStepKindSet.Resolve(Sadk.Engine.Simulation.NamedImplementations? named)
 type static class Core.Game.Work.JobStepKinds
+const System.String Core.Game.Work.JobStepKinds.Act = "work.step.act"
+const System.String Core.Game.Work.JobStepKinds.Carry = "work.step.carry"
+const System.String Core.Game.Work.JobStepKinds.Consume = "work.step.consume"
+const System.String Core.Game.Work.JobStepKinds.Deliver = "work.step.deliver"
+const System.String Core.Game.Work.JobStepKinds.Find = "work.step.find"
+const System.String Core.Game.Work.JobStepKinds.Produce = "work.step.produce"
 const System.String Core.Game.Work.JobStepKinds.Registry = "jobStep"
+const System.String Core.Game.Work.JobStepKinds.Rest = "work.step.rest"
+const System.String Core.Game.Work.JobStepKinds.Take = "work.step.take"
+const System.String Core.Game.Work.JobStepKinds.WalkTo = "work.step.walkTo"
+static System.Boolean Core.Game.Work.JobStepKinds.IsLibraryStep(System.String name)
+static System.String? Core.Game.Work.JobStepKinds.NameOf(Core.Game.Work.JobStepKind kind)
 type record struct Core.Game.Work.JobTarget : System.IEquatable<Core.Game.Work.JobTarget>
 Core.Game.Work.JobTarget.ctor(System.Int32 Index)
 System.Boolean Core.Game.Work.JobTarget.IsDoor { get; }
 System.Int32 Core.Game.Work.JobTarget.Index { get; init; }
 static Core.Game.Work.JobTarget Core.Game.Work.JobTarget.Door { get; }
+type abstract class Core.Game.Work.LibraryStep : Core.Game.Work.IJobStepKind, Sadk.Engine.Simulation.ISlotUseCheck
+abstract Core.Game.Work.StepOutcome Core.Game.Work.LibraryStep.Begin(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState state, Core.Game.Work.JobStep step)
+protected Core.Game.Work.LibraryStep.ctor()
+virtual Core.Game.Work.StepOutcome Core.Game.Work.LibraryStep.Continue(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState state, Core.Game.Work.JobStep step)
+virtual System.Collections.Generic.IEnumerable<System.String> Core.Game.Work.LibraryStep.CheckParameters(Sadk.Engine.Content.SlotUse use, Sadk.Engine.Registry.Registry registry)
+virtual System.Int32 Core.Game.Work.LibraryStep.Cost(in Core.Game.Work.WorkContext job, Core.Game.Work.JobStep step)
+type static class Core.Game.Work.LibrarySteps
+static Core.Game.Work.IJobStepKind[] Core.Game.Work.LibrarySteps.All()
+type class Core.Game.Work.MiningWork : Core.Game.Work.GatheringWork, Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.mining")]
+Core.Game.Work.MiningWork.ctor()
 override Sadk.Engine.Simulation.FinePos? Core.Game.Work.MiningWork.WorkTarget(in Core.Game.Work.WorkContext job)
+override System.Boolean Core.Game.Work.MiningWork.LinksDeposit { get; }
+override System.Boolean Core.Game.Work.MiningWork.PutsDownExtraUnits { get; }
 override System.Boolean Core.Game.Work.MiningWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
+override System.Boolean Core.Game.Work.MiningWork.WorksAtDeposit { get; }
 override System.Void Core.Game.Work.MiningWork.FinishWorking(in Core.Game.Work.WorkContext job)
+protected override Core.Game.Settlers.Kernels.MoviePackage Core.Game.Work.MiningWork.JobMovie(Core.Game.Settlers.GathererMovies g)
+protected override System.Boolean Core.Game.Work.MiningWork.Start(in Core.Game.Work.WorkContext job, Core.Game.Settlers.GathererMovies g)
+protected override System.Boolean Core.Game.Work.MiningWork.UpdateJob(in Core.Game.Work.WorkContext job, Core.Game.Settlers.GathererMovies g)
+type class Core.Game.Work.ProducingWork : Core.Game.Work.ProductionWork, Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.producing")]
+Core.Game.Work.ProducingWork.ctor()
 override System.Boolean Core.Game.Work.ProducingWork.IsMine(Sadk.Engine.Content.BuildingDef type)
+override System.Boolean Core.Game.Work.ProducingWork.ScalesWithProductionSpeed { get; }
 override System.Boolean Core.Game.Work.ProducingWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
+protected override System.Void Core.Game.Work.ProducingWork.Produced(in Core.Game.Work.WorkContext job)
+type abstract class Core.Game.Work.ProductionWork : Core.Game.Work.WorkBehaviour, Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck
 override System.Boolean Core.Game.Work.ProductionWork.Start(in Core.Game.Work.WorkContext job)
 override System.Single Core.Game.Work.ProductionWork.Progress(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.ProductionWork.UpdateWork(in Core.Game.Work.WorkContext job)
+protected Core.Game.Work.ProductionWork.ctor()
+protected virtual System.Void Core.Game.Work.ProductionWork.Produced(in Core.Game.Work.WorkContext job)
+type abstract class Core.Game.Work.RestTimeLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Work.IRestTimeRule>, Core.Game.Work.IRestTimeRule
+protected Core.Game.Work.RestTimeLayer.ctor(Core.Game.Work.IRestTimeRule below)
+virtual System.Int32 Core.Game.Work.RestTimeLayer.Ticks(in Core.Game.Work.RestTimeQuery query)
+type record struct Core.Game.Work.RestTimeQuery : System.IEquatable<Core.Game.Work.RestTimeQuery>
+Core.Game.Village.Building Core.Game.Work.RestTimeQuery.Building { get; init; }
+Core.Game.Work.RestTimeQuery.ctor(Core.Game.Village.Building Building, System.Int32 RestTime, System.Single Factor)
+System.Int32 Core.Game.Work.RestTimeQuery.RestTime { get; init; }
+System.Single Core.Game.Work.RestTimeQuery.Factor { get; init; }
+type class Core.Game.Work.SacrificeWork : Core.Game.Work.WorkBehaviour, Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.sacrifice")]
+Core.Game.Work.SacrificeWork.ctor()
+override System.Boolean Core.Game.Work.SacrificeWork.IsSacrifice { get; }
 override System.Boolean Core.Game.Work.SacrificeWork.Start(in Core.Game.Work.WorkContext job)
 override System.Boolean Core.Game.Work.SacrificeWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.SacrificeWork.BringOutFinished(in Core.Game.Work.WorkContext job)
+type class Core.Game.Work.ScholarWork : Core.Game.Work.WorkBehaviour, Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.scholar")]
+Core.Game.Work.ScholarWork.ctor()
+override System.Boolean Core.Game.Work.ScholarWork.IsScholar { get; }
 override System.Boolean Core.Game.Work.ScholarWork.Start(in Core.Game.Work.WorkContext job)
 override System.Boolean Core.Game.Work.ScholarWork.UpdateJob(in Core.Game.Work.WorkContext job)
 override System.Boolean Core.Game.Work.ScholarWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
+type class Core.Game.Work.SettlerBreedingWork : Core.Game.Work.ProductionWork, Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck [SlotImplementation("work.settlerBreeding")]
+Core.Game.Work.SettlerBreedingWork.ctor()
 override System.Boolean Core.Game.Work.SettlerBreedingWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Void Core.Game.Work.SettlerBreedingWork.Release(in Core.Game.Work.WorkContext job)
 type abstract class Core.Game.Work.StepBehaviour : Core.Game.Work.WorkBehaviour, Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck
@@ -7379,6 +7661,12 @@ override System.Boolean Core.Game.Work.StepBehaviour.UpdateJob(in Core.Game.Work
 override System.Single Core.Game.Work.StepBehaviour.Progress(in Core.Game.Work.WorkContext job)
 protected Core.Game.Work.StepBehaviour.ctor()
 protected abstract Core.Game.Work.Job Core.Game.Work.StepBehaviour.Plan(in Core.Game.Work.WorkContext job)
+static System.Boolean Core.Game.Work.StepBehaviour.AtHome(in Core.Game.Work.WorkContext job)
+static System.Boolean Core.Game.Work.StepBehaviour.StartWalk(Core.Game.Settlers.Worker worker, Sadk.Engine.Simulation.MapPos dest)
+static System.Int32 Core.Game.Work.StepBehaviour.ActTicks(in Core.Game.Work.WorkContext job, System.Int32 ticks)
+static System.Int32 Core.Game.Work.StepBehaviour.ProductivityEvents(in Core.Game.Work.WorkContext job, Core.Game.Work.JobState s)
+static System.Void Core.Game.Work.StepBehaviour.DropCarried(Core.Game.Transport.TransportSystem transport, Core.Game.Settlers.Worker worker)
+static System.Void Core.Game.Work.StepBehaviour.Produce(in Core.Game.Work.WorkContext job, Sadk.Engine.Registry.RegistryEntry good, System.Int32 amount, System.Int32 events)
 System.Collections.Generic.IEnumerable<System.String> Core.Game.Work.StepListWork.CheckParameters(Sadk.Engine.Content.SlotUse use, Sadk.Engine.Registry.Registry registry, Sadk.Engine.Simulation.NamedImplementations? named)
 override System.Boolean Core.Game.Work.StepListWork.WorkTargetMoves(in Core.Game.Work.WorkContext job)
 override System.Collections.Generic.IEnumerable<System.String> Core.Game.Work.StepListWork.CheckParameters(Sadk.Engine.Content.SlotUse use, Sadk.Engine.Registry.Registry registry)
@@ -7388,7 +7676,30 @@ enum Core.Game.Work.StepOutcome.Done = 1
 enum Core.Game.Work.StepOutcome.Failed = 2
 enum Core.Game.Work.StepOutcome.Running = 0
 type static class Core.Game.Work.TargetQueries
+static Core.Game.Work.ITargetQuery Core.Game.Work.TargetQueries.Named(System.String name, System.Int32 argument)
 static Core.Game.Work.ITargetQuery Core.Game.Work.TargetQueries.NearestShore(System.Int32 radius)
+static Core.Game.Work.ITargetQueryKind? Core.Game.Work.TargetQueries.KindOf(Sadk.Engine.Simulation.NamedImplementations? named, System.String name)
+type static class Core.Game.Work.TargetQueryNames
+const System.String Core.Game.Work.TargetQueryNames.Registry = "work.targetQuery"
+const System.String Core.Game.Work.TargetQueryNames.Shore = "work.query.shore"
+static System.String Core.Game.Work.TargetQueryNames.NameOf(System.String parameter)
+type record struct Core.Game.Work.WorkArea : System.IEquatable<Core.Game.Work.WorkArea>
+Core.Game.Work.WorkArea.ctor(Sadk.Engine.Simulation.MapPos Center, System.Int32 Radius)
+Sadk.Engine.Simulation.MapPos Core.Game.Work.WorkArea.Center { get; init; }
+System.Int32 Core.Game.Work.WorkArea.Radius { get; init; }
+type abstract class Core.Game.Work.WorkAreaLayer : Sadk.Engine.Simulation.StackedRule<Core.Game.Work.IWorkAreaRule>, Core.Game.Work.IWorkAreaRule
+protected Core.Game.Work.WorkAreaLayer.ctor(Core.Game.Work.IWorkAreaRule below)
+virtual Core.Game.Work.WorkArea Core.Game.Work.WorkAreaLayer.Area(in Core.Game.Work.WorkAreaQuery query)
+type record struct Core.Game.Work.WorkAreaQuery : System.IEquatable<Core.Game.Work.WorkAreaQuery>
+Core.Game.Village.Building Core.Game.Work.WorkAreaQuery.Building { get; init; }
+Core.Game.Work.WorkAreaQuery.ctor(Core.Game.Village.Building Building, Core.Game.Work.WorkSearch Search, Sadk.Engine.Simulation.MapPos Center, System.Int32 Radius)
+Core.Game.Work.WorkSearch Core.Game.Work.WorkAreaQuery.Search { get; init; }
+Sadk.Engine.Simulation.MapPos Core.Game.Work.WorkAreaQuery.Center { get; init; }
+System.Int32 Core.Game.Work.WorkAreaQuery.Radius { get; init; }
+type sealed class Core.Game.Work.WorkAreas
+Core.Game.Work.WorkArea Core.Game.Work.WorkAreas.Of(Core.Game.Village.Building b, Core.Game.Work.WorkSearch search, Sadk.Engine.Simulation.MapPos center, System.Int32 radius)
+Core.Game.Work.WorkAreas.ctor(Sadk.Engine.Simulation.RuleSet rules)
+System.Int32 Core.Game.Work.WorkAreas.RestTicks(Core.Game.Village.Building b, System.Int32 restTime, System.Single factor)
 type abstract class Core.Game.Work.WorkBehaviour : Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck
 protected Core.Game.Work.WorkBehaviour.ctor()
 virtual Sadk.Engine.Simulation.FinePos? Core.Game.Work.WorkBehaviour.WorkTarget(in Core.Game.Work.WorkContext job)
@@ -7416,6 +7727,31 @@ virtual System.Void Core.Game.Work.WorkBehaviour.UpdateSecondWork(in Core.Game.W
 virtual System.Void Core.Game.Work.WorkBehaviour.UpdateWork(in Core.Game.Work.WorkContext job)
 type sealed class Core.Game.Work.WorkBehaviourAttribute : Sadk.Engine.Simulation.NamedAttribute [obsolete SADK0005]
 Core.Game.Work.WorkBehaviourAttribute.ctor(System.String name)
+type abstract class Core.Game.Work.WorkBehaviourLayer : Sadk.Engine.Simulation.Layer<Core.Game.Work.IWorkBehaviour>, Core.Game.Work.IWorkBehaviour, Sadk.Engine.Simulation.ISlotUseCheck
+protected Core.Game.Work.WorkBehaviourLayer.ctor(Core.Game.Work.IWorkBehaviour below)
+virtual Sadk.Engine.Simulation.FinePos? Core.Game.Work.WorkBehaviourLayer.WorkTarget(in Core.Game.Work.WorkContext job)
+virtual System.Boolean Core.Game.Work.WorkBehaviourLayer.HuntsAnimal { get; }
+virtual System.Boolean Core.Game.Work.WorkBehaviourLayer.IsMine(Sadk.Engine.Content.BuildingDef type)
+virtual System.Boolean Core.Game.Work.WorkBehaviourLayer.IsSacrifice { get; }
+virtual System.Boolean Core.Game.Work.WorkBehaviourLayer.IsScholar { get; }
+virtual System.Boolean Core.Game.Work.WorkBehaviourLayer.LimitsAnimalsInBlock { get; }
+virtual System.Boolean Core.Game.Work.WorkBehaviourLayer.LinksDeposit { get; }
+virtual System.Boolean Core.Game.Work.WorkBehaviourLayer.PutsDownExtraUnits { get; }
+virtual System.Boolean Core.Game.Work.WorkBehaviourLayer.ScalesWithProductionSpeed { get; }
+virtual System.Boolean Core.Game.Work.WorkBehaviourLayer.Start(in Core.Game.Work.WorkContext job)
+virtual System.Boolean Core.Game.Work.WorkBehaviourLayer.StartsInWork { get; }
+virtual System.Boolean Core.Game.Work.WorkBehaviourLayer.UpdateJob(in Core.Game.Work.WorkContext job)
+virtual System.Boolean Core.Game.Work.WorkBehaviourLayer.WorkTargetMoves(in Core.Game.Work.WorkContext job)
+virtual System.Boolean Core.Game.Work.WorkBehaviourLayer.WorksAtDeposit { get; }
+virtual System.Collections.Generic.IEnumerable<System.String> Core.Game.Work.WorkBehaviourLayer.CheckParameters(Sadk.Engine.Content.SlotUse use, Sadk.Engine.Registry.Registry registry)
+virtual System.Int32 Core.Game.Work.WorkBehaviourLayer.ProductGood(in Core.Game.Work.WorkContext job, System.Int32 product)
+virtual System.Int32 Core.Game.Work.WorkBehaviourLayer.WorkActionKind(in Core.Game.Work.WorkContext job, System.Boolean grown)
+virtual System.Single Core.Game.Work.WorkBehaviourLayer.Progress(in Core.Game.Work.WorkContext job)
+virtual System.Void Core.Game.Work.WorkBehaviourLayer.BringOutFinished(in Core.Game.Work.WorkContext job)
+virtual System.Void Core.Game.Work.WorkBehaviourLayer.FinishWorking(in Core.Game.Work.WorkContext job)
+virtual System.Void Core.Game.Work.WorkBehaviourLayer.Release(in Core.Game.Work.WorkContext job)
+virtual System.Void Core.Game.Work.WorkBehaviourLayer.UpdateSecondWork(in Core.Game.Work.WorkContext job)
+virtual System.Void Core.Game.Work.WorkBehaviourLayer.UpdateWork(in Core.Game.Work.WorkContext job)
 type static class Core.Game.Work.WorkBehaviourNames
 const System.String Core.Game.Work.WorkBehaviourNames.AnimalBreeding = "work.animalBreeding"
 const System.String Core.Game.Work.WorkBehaviourNames.Catapult = "work.catapult"
@@ -7438,6 +7774,12 @@ Core.Game.Settlers.Worker Core.Game.Work.WorkContext.Worker { get; init; }
 Core.Game.Village.Building Core.Game.Work.WorkContext.Building { get; init; }
 Core.Game.Village.VillageSystem Core.Game.Work.WorkContext.Village { get; init; }
 Core.Game.Work.WorkContext.ctor(Core.Game.Village.VillageSystem Village, Core.Game.Settlers.Worker Worker, Core.Game.Village.Building Building)
+type enum Core.Game.Work.WorkSearch : System.Int32
+enum Core.Game.Work.WorkSearch.Deposit = 0
+enum Core.Game.Work.WorkSearch.FishingSpot = 4
+enum Core.Game.Work.WorkSearch.MineCell = 2
+enum Core.Game.Work.WorkSearch.PlantPlace = 3
+enum Core.Game.Work.WorkSearch.Prey = 1
 type sealed record Core.MainMenu.CampaignMapChosen : System.IEquatable<Core.MainMenu.CampaignMapChosen> [Event("core.mainmenu.campaignmap")]
 Core.MainMenu.CampaignMapChosen.ctor(System.String Map, System.Int32 Resources, System.String Campaign = "", System.Int32 Index = -1)
 System.Int32 Core.MainMenu.CampaignMapChosen.Index { get; init; }
@@ -11193,6 +11535,7 @@ System.UInt32 Sadk.Engine.Content.GameConfigDef.IdleOutsideDelay { get; set; }
 override System.Void Sadk.Engine.Content.GameConfigDef.Validate(Sadk.Engine.Registry.ValidationContext ctx)
 type class Sadk.Engine.Content.GathererLimitsSection : Sadk.Engine.Registry.DefSection
 Sadk.Engine.Content.GathererLimitsSection.ctor()
+System.Int32 Sadk.Engine.Content.GathererLimitsSection.DepletedRemovalTicks { get; set; }
 System.Int32 Sadk.Engine.Content.GathererLimitsSection.DigSearchRadius { get; set; }
 System.Int32 Sadk.Engine.Content.GathererLimitsSection.DigsPerStart { get; set; }
 System.Int32 Sadk.Engine.Content.GathererLimitsSection.FellingTtlMargin { get; set; }
@@ -11406,6 +11749,9 @@ enum Sadk.Engine.Content.SacrificeTarget.Enemies = 1
 enum Sadk.Engine.Content.SacrificeTarget.Owner = 0
 type class Sadk.Engine.Content.SettlerLimitsSection : Sadk.Engine.Registry.DefSection
 Sadk.Engine.Content.SettlerLimitsSection.ctor()
+System.Int32 Sadk.Engine.Content.SettlerLimitsSection.CarrierLookPeriod { get; set; }
+System.Int32 Sadk.Engine.Content.SettlerLimitsSection.CarrierRetryPeriod { get; set; }
+System.Int32 Sadk.Engine.Content.SettlerLimitsSection.CarrierSwapPeriod { get; set; }
 System.Int32 Sadk.Engine.Content.SettlerLimitsSection.StrayDamage { get; set; }
 System.Int32 Sadk.Engine.Content.SettlerLimitsSection.StrayRetries { get; set; }
 type enum Sadk.Engine.Content.SettlerType : System.Int32

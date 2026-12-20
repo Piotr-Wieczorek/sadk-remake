@@ -1,3 +1,4 @@
+using Core.Game.Work;
 using Core.Game.Entities;
 using Core.Game.Map;
 using Core.Game.Map.Kernels;
@@ -137,7 +138,8 @@ public sealed partial class GoAfforest : MoviePackage
 
 /// <summary>
 /// <c>NMovie::LookForEmptyPlace</c> (<c>Start</c> S 00779330, <c>Update</c> the constant true S 005e4e90): the flood fill of
-/// <see cref="ResourceSystem.FindEmptyPlaces"/> around the workplace's anchor for the building's planting type; when it was
+/// <see cref="ResourceSystem.FindEmptyPlaces"/> around the workplace's anchor within its working radius (the area as
+/// <c>work.area</c> answers, <see cref="WorkSearch.PlantPlace"/>) for the building's planting type; when it was
 /// stopped with candidates, <b>one draw</b> <c>rnd % count</c> picks the place. Otherwise the place is (−1, −1) and the start
 /// fails, without a draw.
 /// </summary>
@@ -156,7 +158,8 @@ public sealed partial class LookForEmptyPlace(Worker worker, VillageSystem villa
         candidates.Clear();
         if (village.ById(worker.WorkplaceBuilding) is { } b && b.Definition.Production.PlantingDeposit?.Entry?.Definition is DepositDef type
             && village.World.TryGetSystem<ResourceSystem>(out var resources)
-            && resources.FindEmptyPlaces(b.Cell, b.Definition.Production.WorkingRadius, type, b.Owner, candidates) && candidates.Count > 0)
+            && village.WorkAreas.Of(b, WorkSearch.PlantPlace, b.Cell, b.Definition.Production.WorkingRadius) is var area
+            && resources.FindEmptyPlaces(area.Center, area.Radius, type, b.Owner, candidates) && candidates.Count > 0)
         {
             Result = candidates[(int)(village.World.Random.Next() % (uint)candidates.Count)];
             return true;

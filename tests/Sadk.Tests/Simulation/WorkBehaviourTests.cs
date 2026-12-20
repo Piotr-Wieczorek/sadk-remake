@@ -79,6 +79,32 @@ public sealed class WorkBehaviourTests
         Assert.Contains(read.Compare(other, "the save"), x => x.Contains("named implementations"));
     }
 
+    /// <summary>
+    /// A mod wraps a base behaviour on the layer base (every member asks the one below unless it overrides it) or derives a
+    /// behaviour of its own from an unsealed base class.
+    /// </summary>
+    [Fact]
+    public void AModWrapsABaseBehaviourOnTheLayerBaseOrDerivesFromIt()
+    {
+        var c = SimKit.Catalog(SimKit.CoreGame, Mod(typeof(IdleMiners), typeof(PlainMining)));
+        var village = VillageOf(c);
+        var woodcutter = new BuildingDef { Name = "woodcutter" };
+        woodcutter.Production.WorkingMode = BuildingWorkingMode.Mining;
+        var layer = Assert.IsType<IdleMiners>(village.WorkOf(woodcutter));
+        Assert.IsType<MiningWork>(layer.Lower);
+        Assert.False(layer.Start(default));
+        Assert.True(layer.LinksDeposit);
+        Assert.True(layer.PutsDownExtraUnits);
+        Assert.True(layer.WorksAtDeposit);
+        Assert.False(layer.WorkTargetMoves(default));
+        Assert.Contains(("workBehaviour:work.mining", $"core.game:{typeof(MiningWork).FullName}>test:{typeof(IdleMiners).FullName}"), c.Named.Record!);
+        var own = new BuildingDef { Name = "plainpit" };
+        own.Production.Behaviour = new SlotUse("test.plainMining");
+        var plain = Assert.IsType<PlainMining>(village.WorkOf(own));
+        Assert.True(plain.LinksDeposit);
+        Assert.False(plain.PutsDownExtraUnits);
+    }
+
     [Fact]
     public void ANameNothingRegistersIsALoadErrorNamingTheBuilding()
     {

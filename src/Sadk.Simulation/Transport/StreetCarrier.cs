@@ -315,13 +315,14 @@ public class StreetCarrier : StackedPiece<StreetCarrier, ICarrierBehaviour>, ICa
 
     /// <summary>
     /// The retry period of step 0x14 (<c>GoToPackageTarget::Update</c> S 0077a2f0): every 10th tick of the carrier's phase
-    /// (<see cref="PhaseSchedule"/>, <see cref="GoToPackageTarget.RetryPeriod"/>).
+    /// (<see cref="PhaseSchedule"/>, <see cref="Sadk.Engine.Content.SettlerLimitsSection.CarrierRetryPeriod"/>).
     /// </summary>
     public virtual bool IsRetryDue(in CarrierContext c, uint tick) =>
-        Below?.IsRetryDue(c, tick) ?? PhaseSchedule.IsDue(tick, c.Carrier.IdLo, GoToPackageTarget.RetryPeriod);
+        Below?.IsRetryDue(c, tick) ?? PhaseSchedule.IsDue(tick, c.Carrier.IdLo, (uint)c.Carrier.System.Config.Settlers.CarrierRetryPeriod);
 
     /// <summary>
-    /// After a failed flag test in step 0x14 (S 0077a2f0): at the 200-tick phase (<see cref="GoToPackageTarget.SwapPeriod"/>),
+    /// After a failed flag test in step 0x14 (S 0077a2f0): at the 200-tick phase
+    /// (<see cref="Sadk.Engine.Content.SettlerLimitsSection.CarrierSwapPeriod"/>),
     /// with a flag there, the street swap (<see cref="TransportSystem.TryStreetSwap"/>, streets-transport.md §3.10), which may
     /// restart his walk. A mod that resolves a jam sooner (a hand-to-hand exchange) overrides it.
     /// </summary>
@@ -333,7 +334,8 @@ public class StreetCarrier : StackedPiece<StreetCarrier, ICarrierBehaviour>, ICa
             return;
         }
         var c = r.Carrier;
-        if (PhaseSchedule.IsDue(r.Tick, c.Carrier.IdLo, GoToPackageTarget.SwapPeriod) && r.Flag is not null && c.Street is not null)
+        if (PhaseSchedule.IsDue(r.Tick, c.Carrier.IdLo, (uint)c.Carrier.System.Config.Settlers.CarrierSwapPeriod) && r.Flag is not null
+            && c.Street is not null)
             c.Transport.TryStreetSwap(c.Carrier, r.Package, c.Street, r.Flag, r.Target);
     }
 

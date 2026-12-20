@@ -47,6 +47,27 @@ public sealed partial class SettlerSystem
 
     IHomelessSettler? homeless;
 
+    RuleSlot<ISettlerHomeRule>? homeRule;
+
+    /// <summary>
+    /// A settler's home searched at one of the settler code's places (<c>settlers.home</c>, <see cref="ISettlerHomeRule"/>): the
+    /// village's <see cref="ISettlerHomes.FindNearest"/> unless a mod layers the rule; none without homes.
+    /// </summary>
+    [Sadk.Engine.ModApi(Since = "0.4")]
+    public HomeBuilding FindHome(Settler settler, HomeSearchSite site, MapPos from, int maxDistance, HomeSearch mode)
+    {
+        if (Homes is not { } homes) return HomeBuilding.None;
+        var list = settler.HomeListOf;
+        var rule = homeRule ??= World.Rules.Slot<ISettlerHomeRule>();
+        if (rule.IsBase) return homes.FindNearest(settler.Player, from, list, maxDistance, mode);
+        var answer = rule.Top.Find(new SettlerHomeQuery(settler, site, from, list, maxDistance, mode, homes));
+        if (!answer.Found) return HomeBuilding.None;
+        var home = homes.Resolve(answer.Id);
+        if (!home.Found)
+            throw new InvalidOperationException($"settlers.home answered {answer.Id} for {settler} ({site}): no building the homes resolve");
+        return home;
+    }
+
     /// <summary>
     /// The village's building flags and doors (<see cref="ISettlerBuildings"/>).
     /// </summary>

@@ -55,6 +55,21 @@ public sealed partial class VillageSystem : IWorkBehaviourView
             }
     }
 
+    JobStepKindSet? stepKinds;
+    WorkAreas? workAreas;
+
+    /// <summary>
+    /// The workplaces' search areas and rests (<c>work.area</c>, <c>work.restTime</c>, <see cref="Work.WorkAreas"/>) of this
+    /// world.
+    /// </summary>
+    public WorkAreas WorkAreas => workAreas ??= new WorkAreas(World.Rules);
+
+    /// <summary>
+    /// The step kinds the jobs of the step library run by in this world (<see cref="JobStepKindSet"/>): the library's steps as
+    /// the match's named implementations hold them, resolved at the first job.
+    /// </summary>
+    public JobStepKindSet StepKinds => stepKinds ??= JobStepKindSet.Resolve(World.Named);
+
     /// <inheritdoc/>
     public WorkBehaviourTraits TraitsOf(BuildingDef type)
     {

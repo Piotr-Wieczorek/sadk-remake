@@ -38,3 +38,25 @@ public sealed class TestIdling : WorkBehaviour
 /// </summary>
 [SlotImplementation("test.loose")]
 public sealed class LooseBehaviour;
+
+/// <summary>
+/// A layer over core.game's <c>work.mining</c> (<see cref="WorkBehaviourLayer"/>): no harvest starts; every other member is
+/// the behaviour's below.
+/// </summary>
+[SlotImplementation(WorkBehaviourNames.Mining)]
+public sealed class IdleMiners(IWorkBehaviour below) : WorkBehaviourLayer(below)
+{
+    public override bool Start(in WorkContext job) => false;
+
+    public IWorkBehaviour Lower => Below;
+}
+
+/// <summary>
+/// A behaviour of its own derived from core.game's unsealed <see cref="MiningWork"/>: the original's harvest without the
+/// extra units at the flag.
+/// </summary>
+[SlotImplementation("test.plainMining")]
+public sealed class PlainMining : MiningWork
+{
+    public override bool PutsDownExtraUnits => false;
+}
